@@ -111,11 +111,29 @@ describe('OptionWindow: Neuz\'s Option window, its Game / Audio page (APP_OPTEX_
     expect(check('guide').disabled).toBe(true);
   });
 
-  it('2026-11-20 (phone-camera-invert): the desktop page has no "Invert Camera" (the mouse does not read it)', () => {
-    const { w, check } = make();
-    expect(w.frame.element.textContent).not.toContain('Invert Camera');
-    expect(check('invertCameraUp')).toBeNull();
-    expect(check('invertCameraTurn')).toBeNull();
+  it('2026-11-21 (desktop-camera-invert): the desktop page has "Invert Camera" between Duel Requests and Party Invites', () => {
+    const { w, host, calls, check, radio } = make();
+    const heading = w.frame.element.querySelector<HTMLElement>('[data-static="camera"]')!;
+    expect(heading.textContent).toBe('Invert Camera');
+    const up = check('invertCameraUp');
+    const turn = check('invertCameraTurn');
+    expect(up.getAttribute('aria-label')).toBe('Invert Camera: Up/Down');
+    expect(turn.getAttribute('aria-label')).toBe('Invert Camera: Left/Right');
+    // the page's 8,208 heading and 8,228 / 104,228 checks, at (15, 6) of the client area: as a pair of radios stands
+    expect([heading.style.left, heading.style.top]).toEqual(['23px', '214px']);
+    expect([up.style.left, up.style.top]).toEqual(['23px', '234px']);
+    expect([turn.style.left, turn.style.top]).toEqual(['119px', '234px']);
+    expect([turn.style.left, up.style.left]).toEqual([radio('duel', 'off').style.left, radio('duel', 'on').style.left]);
+    const top = (element: HTMLElement) => parseFloat(element.style.top);
+    const bottom = (element: HTMLElement) => top(element) + parseFloat(element.style.height);
+    const party = w.frame.element.querySelector<HTMLElement>('[data-static="party"]')!;
+    expect(top(heading)).toBeGreaterThanOrEqual(bottom(radio('duel', 'on')));
+    expect(bottom(up)).toBeLessThanOrEqual(top(party));
+    up.click();
+    turn.click();
+    expect([host.game.invertCameraUp, host.game.invertCameraTurn]).toEqual([true, true]);
+    expect(calls).toEqual(['saveGame', 'saveGame']);
+    expect(up.getAttribute('aria-checked')).toBe('true');
   });
 
   it('2026-11-20 (phone-camera-invert): the phone has "Invert Camera", Up/Down and Left/Right side by side, kept with the options', () => {

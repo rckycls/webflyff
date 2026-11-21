@@ -27,10 +27,12 @@
 // takes the arrow keys (Piece 6 M2's ruling 2). Each change applies at once.
 //
 // The phone (the compact V15 panels, docs/2026-11-14-phone-panels.md): the same controls, the groups in four columns, the
-// window at its content's size. 2026-11-20 (phone-camera-invert, docs/2026-11-20-phone-camera-invert.md): on the phone
-// only, one more group, "Invert Camera" (not Neuz's), its two checks side by side as a pair of radios: "Up/Down" and
-// "Left/Right" turn the finger drag's camera the other way (options/gameOptions.ts `invertCameraUp`, `invertCameraTurn`).
-// The desktop page stays as Neuz has it: the mouse's drag does not read them.
+// window at its content's size. 2026-11-20 (phone-camera-invert, docs/2026-11-20-phone-camera-invert.md): one more
+// group, "Invert Camera" (not Neuz's), its two checks side by side as a pair of radios: "Up/Down" and "Left/Right" turn
+// the camera drag the other way (options/gameOptions.ts `invertCameraUp`, `invertCameraTurn`). On the phone under
+// Automatic Attack; 2026-11-21 (desktop-camera-invert) on the desktop too, read by the mouse's drag, in the left
+// column's free place between Duel Requests and Party Invites (where Automatic P.K Mode's radios stood before
+// `OnInitialUpdate` moved Duel Requests up).
 
 import type { GameAudio } from '../../audio/gameAudio';
 import type { FriendOptions } from '../friends/messenger';
@@ -72,7 +74,7 @@ type Rect = readonly [left: number, top: number, right: number, bottom: number];
 /** A pair of radios (one option), the first one "on". */
 export type PairId = 'trade' | 'say' | 'messenger' | 'duel' | 'party' | 'autoAttack' | 'equip' | 'join';
 type CheckId = 'instantHelp' | 'guide' | 'translucent' | 'battleMusic' | CameraCheck;
-/** 2026-11-20 (phone-camera-invert): the phone's "Invert Camera" checks, named as the options they set. */
+/** 2026-11-20 (phone-camera-invert): the "Invert Camera" checks, named as the options they set. */
 type CameraCheck = 'invertCameraUp' | 'invertCameraTurn';
 
 interface PairSpec {
@@ -141,11 +143,15 @@ const CHECKS: ReadonlyArray<{ id: CheckId; label: string; rect: Rect; tip?: stri
   { id: 'battleMusic', label: 'Battle Music', rect: [240, 288, 470, 304] },
 ];
 
-/** 2026-11-20 (phone-camera-invert): the phone's "Invert Camera" group, its checks in the order they stand. */
+/**
+ * 2026-11-20 (phone-camera-invert): the "Invert Camera" group, its checks in the order they stand; 2026-11-21
+ * (desktop-camera-invert): the desktop's rects, as a pair of radios stands (Duel Requests' spacing, 46 px a group).
+ */
 const CAMERA_TITLE = 'Invert Camera';
-const CAMERA_CHECKS: ReadonlyArray<{ id: CameraCheck; label: string; tip: string }> = [
-  { id: 'invertCameraUp', label: 'Up/Down', tip: 'A finger dragged up tilts the camera down.' },
-  { id: 'invertCameraTurn', label: 'Left/Right', tip: 'A finger dragged right turns the camera left.' },
+const CAMERA_HEADER: Rect = [8, 208, 222, 226];
+const CAMERA_CHECKS: ReadonlyArray<{ id: CameraCheck; label: string; tip: string; rect: Rect }> = [
+  { id: 'invertCameraUp', label: 'Up/Down', tip: 'Drag up to tilt the camera down.', rect: [8, 228, 108, 244] },
+  { id: 'invertCameraTurn', label: 'Left/Right', tip: 'Drag right to turn the camera left.', rect: [104, 228, 204, 244] },
 ];
 
 const BARS: Readonly<Record<Volume, readonly [number, number]>> = { music: [348, 244], effects: [348, 266] };
@@ -180,7 +186,8 @@ function desktopPlacement(): Placement {
     radios.set(pair.id, [rectOf(pair.radios[0]), rectOf(pair.radios[1])]);
   }
   for (const s of STATICS) statics.set(s.id, rectOf(s.rect));
-  const checks = new Map(CHECKS.map((c) => [c.id, rectOf(c.rect)] as const));
+  statics.set('camera', rectOf(CAMERA_HEADER));
+  const checks = new Map([...CHECKS, ...CAMERA_CHECKS].map((c) => [c.id, rectOf(c.rect)] as const));
   const bars = new Map((Object.keys(BARS) as Volume[]).map((v) => {
     const [x, y] = BARS[v];
     return [v, { left: PAGE.x + x, top: PAGE.y + y, width: BAR_WIDTH, height: BAR_HEIGHT }] as const;
@@ -327,7 +334,7 @@ export class OptionWindow {
       this.pairs.set(pair.id, [make(0), make(1)]);
     }
     for (const check of [...CHECKS, ...CAMERA_CHECKS]) {
-      // the camera's checks only where the placement has them (the phone)
+      // every check where the placement has it (both placements have every one since 2026-11-21)
       const rect = at.checks.get(check.id);
       if (rect === undefined) continue;
       const camera = CAMERA_CHECKS.some((c) => c.id === check.id);
