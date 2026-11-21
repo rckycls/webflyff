@@ -72,8 +72,8 @@ Desktop round (2026-11-21, desktop-camera-invert):
   The direction tests now run for the finger and the mouse both.
 - `npm run typecheck`: clean.
 - `$env:E2E_CLIENT_PORT='5187'; npx playwright test -c apps/client/playwright.config.ts --project=phone --project=chromium apps/client/e2e/cameraInvert.spec.ts apps/client/e2e/controls.spec.ts apps/client/e2e/mouseDrag.spec.ts apps/client/e2e/viewEquipOptions.spec.ts`:
-  see the session's report. `phoneCamera.spec.ts` is now `cameraInvert.spec.ts` and runs on both projects (the
-  right mouse drag on the desktop).
+  9 passed, 1 skipped (mouseDrag's desktop-only test on the phone project). `phoneCamera.spec.ts` is now
+  `cameraInvert.spec.ts` and runs on both projects (the right mouse drag on the desktop).
 
 ## Full suites (for the owner, in this worktree)
 
