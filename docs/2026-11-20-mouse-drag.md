@@ -30,7 +30,9 @@ V15 settings used: Interface 1 (the only one V15's Option window offers: right d
 
 Kept as it was (owner's earlier choice, Piece 5 M1): a vertical mouse drag DOWN lowers the camera. V15 is the other
 way (a drag down lifts it). One constant flips it: `DRAG_UP_SIGN` in `cameraControls.ts` (-1 now, 1 = V15). Arrows
-already match V15. The phone's touch drag is unchanged.
+already match V15. The phone's touch drag is unchanged. 2026-11-21 (desktop-camera-invert,
+`docs/2026-11-20-phone-camera-invert.md`): the owner chose V15's way, `DRAG_UP_SIGN = 1`, with the Option window's
+"Invert Camera" Up/Down giving the old way back.
 
 Not done: the Option window's Video tab (greyed) has V15's "Camera lock" and zoom-limit checkboxes; the options exist
 (`gameOptions.ts` `cameraLock`, `zoomLimit`, both on as in V15) but have no switch yet.

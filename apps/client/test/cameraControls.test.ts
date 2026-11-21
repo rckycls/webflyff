@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { forwardOf } from '@flyffweb/scene';
 import { BackCamera } from '../src/world/backCamera';
-import { CameraControls, TOUCH_DOWN_SIGN } from '../src/world/cameraControls';
-import type { TouchInvert } from '../src/world/cameraControls';
+import { CameraControls, DRAG_UP_SIGN, TOUCH_DOWN_SIGN } from '../src/world/cameraControls';
+import type { CameraInvert } from '../src/world/cameraControls';
 
 function pointer(target: EventTarget, type: string, id: number, x: number, y: number, button = 0, pointerType = 'touch') {
   target.dispatchEvent(Object.assign(new Event(type), { pointerId: id, clientX: x, clientY: y, button, pointerType }));
@@ -20,63 +20,76 @@ describe('camera gestures', () => {
     controls.dispose();
   });
 
-  describe('2026-11-20 (phone-camera-invert): the finger drag turns the view as the phone games do', () => {
-    /** A finger dragged by (dx, dy) on a fresh BackCamera through CameraControls, as WorldScreen wires them. */
-    function drag(dx: number, dy: number, invert: TouchInvert | null = null): { camera: BackCamera; heading0: number; rotY0: number } {
-      const canvas = new EventTarget();
-      const camera = new BackCamera();
-      camera.heading = 0;
-      const rotY0 = camera.rotY;
-      const controls = new CameraControls(canvas as HTMLElement, (x, y) => camera.rotate(x, y));
-      if (invert !== null) controls.touchInvert = () => invert;
-      pointer(canvas, 'pointerdown', 1, 100, 100);
-      pointer(canvas, 'pointermove', 1, 100 + dx, 100 + dy);
-      controls.dispose();
-      return { camera, heading0: 0, rotY0 };
-    }
-    /** How far the view's new forward leans to its old right: positive, the view turned right. */
-    function turnedRight(heading0: number, heading: number): number {
-      const [fx, fz] = forwardOf(heading0);
-      const [nx, nz] = forwardOf(heading);
-      // the screen's right of a camera looking along (fx, fz) with y up is (-fz, fx)
-      return nx * -fz + nz * fx;
-    }
+  /** How far the view's new forward leans to its old right: positive, the view turned right. */
+  function turnedRight(heading0: number, heading: number): number {
+    const [fx, fz] = forwardOf(heading0);
+    const [nx, nz] = forwardOf(heading);
+    // the screen's right of a camera looking along (fx, fz) with y up is (-fz, fx)
+    return nx * -fz + nz * fx;
+  }
 
-    it('a finger dragged up tilts the view up (the camera lower); dragged down, down (the camera higher)', () => {
-      expect(TOUCH_DOWN_SIGN).toBe(-1);
-      const up = drag(0, -40);
-      expect(up.camera.rotY).toBeLessThan(up.rotY0);
-      const down = drag(0, 40);
-      expect(down.camera.rotY).toBeGreaterThan(down.rotY0);
+  /**
+   * A finger, or the mouse's right button, dragged by (dx, dy) on a fresh BackCamera through CameraControls, as
+   * WorldScreen wires them (the finger through `rotate`, the mouse through `view`).
+   */
+  function drag(by: 'touch' | 'mouse', dx: number, dy: number, invert: CameraInvert | null = null) {
+    const canvas = new EventTarget();
+    const camera = new BackCamera();
+    camera.heading = 0;
+    const rotY0 = camera.rotY;
+    const controls = new CameraControls(canvas as HTMLElement, (x, y) => camera.rotate(x, y));
+    controls.view = {
+      turn: (yaw, up) => camera.turn(yaw, up), wheel: () => {}, page: () => {}, behind: () => {}, unlock: () => {},
+    };
+    if (invert !== null) controls.invert = () => invert;
+    const button = by === 'mouse' ? 2 : 0;
+    pointer(canvas, 'pointerdown', 1, 100, 100, button, by);
+    pointer(canvas, 'pointermove', 1, 100 + dx, 100 + dy, button, by);
+    controls.dispose();
+    return { camera, heading0: 0, rotY0 };
+  }
+
+  for (const by of ['touch', 'mouse'] as const) {
+    describe(`2026-11-20/21 (phone-camera-invert, desktop-camera-invert): the ${by} drag turns the view as other games do`, () => {
+      it('dragged up, the view tilts up (the camera lower); dragged down, down (the camera higher)', () => {
+        expect(TOUCH_DOWN_SIGN).toBe(-1);
+        expect(DRAG_UP_SIGN).toBe(1);
+        const up = drag(by, 0, -40);
+        expect(up.camera.rotY).toBeLessThan(up.rotY0);
+        const down = drag(by, 0, 40);
+        expect(down.camera.rotY).toBeGreaterThan(down.rotY0);
+      });
+
+      it('dragged right, the view turns right', () => {
+        const right = drag(by, 40, 0);
+        expect(turnedRight(right.heading0, right.camera.heading!)).toBeGreaterThan(0);
+        const left = drag(by, -40, 0);
+        expect(turnedRight(left.heading0, left.camera.heading!)).toBeLessThan(0);
+      });
+
+      it('"Invert Camera" turns either axis round, and only that axis', () => {
+        const upInverted = drag(by, 0, -40, { up: true, turn: false });
+        expect(upInverted.camera.rotY).toBeGreaterThan(upInverted.rotY0);
+        const rightUpInverted = drag(by, 40, 0, { up: true, turn: false });
+        expect(turnedRight(0, rightUpInverted.camera.heading!)).toBeGreaterThan(0);
+        const turnInverted = drag(by, 40, 0, { up: false, turn: true });
+        expect(turnedRight(0, turnInverted.camera.heading!)).toBeLessThan(0);
+        const upTurnInverted = drag(by, 0, -40, { up: false, turn: true });
+        expect(upTurnInverted.camera.rotY).toBeLessThan(upTurnInverted.rotY0);
+        const both = drag(by, 40, -40, { up: true, turn: true });
+        expect(turnedRight(0, both.camera.heading!)).toBeLessThan(0);
+        expect(both.camera.rotY).toBeGreaterThan(both.rotY0);
+      });
     });
+  }
 
-    it('a finger dragged right turns the view right, as before', () => {
-      const right = drag(40, 0);
-      expect(turnedRight(right.heading0, right.camera.heading!)).toBeGreaterThan(0);
-      const left = drag(-40, 0);
-      expect(turnedRight(left.heading0, left.camera.heading!)).toBeLessThan(0);
-    });
-
-    it('"Invert Camera" turns either axis round, and only that axis', () => {
-      const upInverted = drag(0, -40, { up: true, turn: false });
-      expect(upInverted.camera.rotY).toBeGreaterThan(upInverted.rotY0);
-      const rightUpInverted = drag(40, 0, { up: true, turn: false });
-      expect(turnedRight(0, rightUpInverted.camera.heading!)).toBeGreaterThan(0);
-      const turnInverted = drag(40, 0, { up: false, turn: true });
-      expect(turnedRight(0, turnInverted.camera.heading!)).toBeLessThan(0);
-      const upTurnInverted = drag(0, -40, { up: false, turn: true });
-      expect(upTurnInverted.camera.rotY).toBeLessThan(upTurnInverted.rotY0);
-      const both = drag(40, -40, { up: true, turn: true });
-      expect(turnedRight(0, both.camera.heading!)).toBeLessThan(0);
-      expect(both.camera.rotY).toBeGreaterThan(both.rotY0);
-    });
-
-    it('the inverts are read at each move, so a change in the Option window applies to the next drag at once', () => {
+  describe('2026-11-20/21: the inverts read at each move', () => {
+    it('so a change in the Option window applies to the next drag at once', () => {
       const canvas = new EventTarget();
       const turns: number[][] = [];
-      const invert: TouchInvert = { up: false, turn: false };
+      const invert: CameraInvert = { up: false, turn: false };
       const controls = new CameraControls(canvas as HTMLElement, (x, y) => turns.push([x, y]));
-      controls.touchInvert = () => invert;
+      controls.invert = () => invert;
       pointer(canvas, 'pointerdown', 1, 0, 0);
       pointer(canvas, 'pointermove', 1, 20, 20);
       invert.up = true;
@@ -86,14 +99,36 @@ describe('camera gestures', () => {
       controls.dispose();
     });
 
-    it('the mouse drag and the arrows do not read them (desktop unchanged)', () => {
+    it('the mouse drag reads them at each move too; the arrows and the air\'s steering never do', () => {
       const canvas = new EventTarget();
-      const turns: number[][] = [];
-      const controls = new CameraControls(canvas as HTMLElement, (x, y) => turns.push([x, y]));
-      controls.touchInvert = () => ({ up: true, turn: true });
+      const keys = new EventTarget();
+      const calls: string[] = [];
+      const steered: number[][] = [];
+      const invert: CameraInvert = { up: false, turn: false };
+      const controls = new CameraControls(canvas as HTMLElement, () => {}, keys);
+      controls.view = {
+        turn: (yaw, up) => calls.push(`turn ${yaw.toFixed(2)} ${up.toFixed(2)}`),
+        wheel: () => {}, page: () => {}, behind: () => {}, unlock: () => {},
+      };
+      controls.invert = () => invert;
       pointer(canvas, 'pointerdown', 1, 10, 10, 2, 'mouse');
-      pointer(canvas, 'pointermove', 1, 30, 15, 2, 'mouse');
-      expect(turns).toEqual([[20, 5]]);
+      pointer(canvas, 'pointermove', 1, 20, 15, 2, 'mouse');
+      invert.up = true;
+      invert.turn = true;
+      pointer(canvas, 'pointermove', 1, 30, 20, 2, 'mouse');
+      expect(calls).toEqual(['turn 2.00 1.00', 'turn -2.00 -1.00']);
+      pointer(canvas, 'pointerup', 1, 30, 20, 2, 'mouse');
+      // the arrows: as they were (ArrowUp lifts the camera, ArrowRight turns right)
+      for (const code of ['ArrowRight', 'ArrowUp']) keys.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { code }));
+      controls.step();
+      expect(calls.at(-1)).toBe('turn 4.00 2.00');
+      for (const code of ['ArrowRight', 'ArrowUp']) keys.dispatchEvent(Object.assign(new Event('keyup', { cancelable: true }), { code }));
+      // the air's right drag steers the flier with the mouse's own pixels
+      controls.flying = () => true;
+      controls.steer = (dx, dy) => { steered.push([dx, dy]); return true; };
+      pointer(canvas, 'pointerdown', 2, 30, 20, 2, 'mouse');
+      pointer(canvas, 'pointermove', 2, 34, 22, 2, 'mouse');
+      expect(steered).toEqual([[4, 2]]);
       controls.dispose();
     });
   });
@@ -145,7 +180,8 @@ describe('camera gestures', () => {
     pointer(target, 'pointerdown', 2, 10, 10, 2, 'mouse');
     pointer(target, 'pointermove', 2, 30, 15, 2, 'mouse');
     pointer(target, 'pointermove', 2, 35, 17, 2, 'mouse');
-    expect(deltas).toEqual([[20, 5], [5, 2]]);
+    // 2026-11-21 (desktop-camera-invert): a drag down lifts the camera (V15's way), a negative dy for `rotate`
+    expect(deltas).toEqual([[20, -5], [5, -2]]);
     controls.dispose();
   });
 
@@ -197,7 +233,8 @@ describe("V15's mouse camera (2026-11-20, mouse-drag: WndWorld.cpp:7121-7613)", 
     mouse(canvas, 'pointerdown', 100, 100, 2, 2);
     mouse(canvas, 'pointermove', 101, 102, -1, 2);
     mouse(canvas, 'pointermove', 111, 102, -1, 2);
-    expect(calls).toEqual(['turn 0.20 -0.40', 'turn 2.00 0.00']);
+    // 2026-11-21 (desktop-camera-invert): a drag down lifts the camera, as V15's `m_fRoty += dy`
+    expect(calls).toEqual(['turn 0.20 0.40', 'turn 2.00 0.00']);
     mouse(canvas, 'pointerup', 111, 102, 2, 0);
     mouse(canvas, 'pointermove', 150, 102, -1, 0);
     expect(calls).toHaveLength(2);

@@ -15,7 +15,9 @@
 //
 // A phone keeps its own drag (0.005 rad a pixel, ×1.5 round and ×0.35 up and down, past 8 px). 2026-11-20
 // (phone-camera-invert, docs/2026-11-20-phone-camera-invert.md): it turns the view as the phone games' finger drag does
-// (`TOUCH_DOWN_SIGN`), and the Option window's "Invert Camera" turns either way round (`touchInvert`).
+// (`TOUCH_DOWN_SIGN`), and the Option window's "Invert Camera" turns either way round (`invert`). 2026-11-21
+// (desktop-camera-invert): the mouse's camera drag goes V15's way up and down (`DRAG_UP_SIGN`) and reads "Invert Camera"
+// too; the arrows and the air's steering do not.
 
 /** What the camera's input turns, in V15's units (`BackCamera`, with the own mover's angle bound in for `behind`). */
 export interface CameraView {
@@ -34,10 +36,13 @@ export interface CameraView {
 /** `fRotSpeed` for m_MouseSpeed 1 (`WndWorld.cpp:7555-7567`): degrees a pixel. */
 export const MOUSE_DEGREES_PER_PIXEL = 0.2;
 /**
- * Which way a vertical mouse drag lifts the camera: -1, a drag down lowers it, as this client has had it since Piece 5
- * M1 (`docs/piece5-m1-checkpoint.md`). V15 is the other way (`m_fRoty += dy`, :7586: a drag down lifts the camera): 1.
+ * Which way a vertical mouse drag lifts the camera: 1, a drag down lifts it (the view tilts down) and a drag up lowers
+ * it (the view tilts up), as V15 has it (`m_fRoty += dy`, :7586) and as the finger drag (`TOUCH_DOWN_SIGN`) and other
+ * games' mouse-look do. 2026-11-21 (desktop-camera-invert, docs/2026-11-20-phone-camera-invert.md): the owner's choice;
+ * from Piece 5 M1 (`docs/piece5-m1-checkpoint.md`) to then it was -1 (a drag down lowered the camera), which the
+ * Option window's "Invert Camera" Up/Down gives back.
  */
-export const DRAG_UP_SIGN = -1;
+export const DRAG_UP_SIGN = 1;
 /** The phone's finger drag: `rotate`'s pixels for each pixel round, and up and down. */
 const TOUCH_TURN = 1.5;
 const TOUCH_UP = .35;
@@ -50,8 +55,11 @@ const TOUCH_UP = .35;
  */
 export const TOUCH_DOWN_SIGN = -1;
 
-/** 2026-11-20 (phone-camera-invert): the Option window's "Invert Camera": either axis of the finger drag turned round. */
-export interface TouchInvert {
+/**
+ * 2026-11-20 (phone-camera-invert): the Option window's "Invert Camera": either axis of the finger drag turned round;
+ * 2026-11-21 (desktop-camera-invert): of the mouse's camera drag too (the ground's right drag, the air's middle drag).
+ */
+export interface CameraInvert {
   up: boolean;
   turn: boolean;
 }
@@ -98,8 +106,11 @@ export class CameraControls {
   flying: (() => boolean) | null = null;
   /** 2026-11-20: while true the wheel and PageUp / PageDown do not zoom (a piece of furniture being placed, :7348). */
   zoomBlocked: (() => boolean) | null = null;
-  /** 2026-11-20 (phone-camera-invert): the finger drag's inverts, read at each move (the options, kept per browser). */
-  touchInvert: (() => TouchInvert) | null = null;
+  /**
+   * 2026-11-20 (phone-camera-invert): the finger drag's inverts, read at each move (the options, kept per browser);
+   * 2026-11-21 (desktop-camera-invert): the mouse's camera drag reads them too. The arrows and the flier's steering do not.
+   */
+  invert: (() => CameraInvert) | null = null;
 
   constructor(
     private readonly canvas: HTMLElement,
@@ -282,11 +293,24 @@ export class CameraControls {
     if (this.middle && flying) this.turnBy(dx, dy, event);
   };
 
-  /** A mouse drag's turn: V15's degrees through `view`, else the old pixels. */
+  /** -1 for each axis the Option window's "Invert Camera" turns round, else 1. */
+  private inverts(): { turn: 1 | -1; up: 1 | -1 } {
+    const invert = this.invert?.();
+    return { turn: invert?.turn === true ? -1 : 1, up: invert?.up === true ? -1 : 1 };
+  }
+
+  /**
+   * A mouse drag's turn: V15's degrees through `view`, else `rotate`'s pixels (where a positive dy lowers the camera).
+   * (+ 0: no -0 for a move along one axis)
+   */
   private turnBy(dx: number, dy: number, event: PointerEvent): void {
     event.preventDefault();
-    if (this.view !== null) this.view.turn(dx * MOUSE_DEGREES_PER_PIXEL, DRAG_UP_SIGN * dy * MOUSE_DEGREES_PER_PIXEL);
-    else this.rotate(dx, dy);
+    const { turn, up } = this.inverts();
+    if (this.view !== null) {
+      this.view.turn(turn * dx * MOUSE_DEGREES_PER_PIXEL + 0, up * DRAG_UP_SIGN * dy * MOUSE_DEGREES_PER_PIXEL + 0);
+    } else {
+      this.rotate(turn * dx + 0, -up * DRAG_UP_SIGN * dy + 0);
+    }
   }
 
   private touchMove(event: PointerEvent): void {
@@ -309,9 +333,7 @@ export class CameraControls {
     press.x = event.clientX;
     press.y = event.clientY;
     event.preventDefault();
-    const invert = this.touchInvert?.();
-    const turn = invert?.turn === true ? -1 : 1;
-    const up = invert?.up === true ? -1 : 1;
+    const { turn, up } = this.inverts();
     // (+ 0: no -0 for a move along one axis)
     this.rotate(turn * dx * TOUCH_TURN + 0, up * TOUCH_DOWN_SIGN * dy * TOUCH_UP + 0);
   }
