@@ -41,6 +41,11 @@ export class ChatHistory {
     if (this.lines.length > MAX_HISTORY) this.lines.shift();
     this.recalled = -1; this.draft = '';
   }
+
+  /** 2026-11-24 (owner): the chat closed: the line typed and not sent is gone, and Arrow Down brings it back no more. */
+  forgetDraft(): void {
+    this.recalled = -1; this.draft = '';
+  }
 }
 
 /**

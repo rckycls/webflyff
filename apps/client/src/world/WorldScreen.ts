@@ -181,7 +181,7 @@ import { expNeeded, expPercent } from './sim/params';
 import { dialogueStays, ownStands } from './hud/dialogue/dialogueStays';
 import { SHOP_DRAG, ShopWindow } from './hud/shopWindow';
 import { wordChange } from './hud/chatSend';
-import { PersonalShop, cameraDistance } from './vendor/personalShop';
+import { PersonalShop } from './vendor/personalShop';
 import {
   encodeBuyPVendorItem, encodeChatting, encodeCloseChattingRoom, encodeEnterChattingRoom, encodeOpenChattingRoom, encodePVendorClose,
   encodePVendorOpen, encodeQueryPVendorItem, encodeRegisterPVendorItem, encodeUnregisterPVendorItem,
@@ -3164,6 +3164,8 @@ export class WorldScreen {
       (press) => {
         // 2026-11-15 (social): any press in the world ends the follow (m_objidTracking = NULL_ID, OnLButtonDown, WndWorld.cpp:6723)
         this.tracking.stop();
+        // 2026-11-24 (shop-chat-fixes): and the walk to a seller's shop (a press on a seller starts it again below)
+        this.personalShop?.cancelApproach();
         // 2026-11-15 (housing): a piece being placed takes the press (WndWorld.cpp:6814-6826); a finger's goes to its bar
         if (this.placement?.active === true) {
           if (!press.touch) this.confirmPlacement();
@@ -3189,9 +3191,9 @@ export class WorldScreen {
         if (press.mover === null) attackLoop.onGroundPressed(press.double);
         // in the air no NPC menu opens (WndWorld.cpp:7059, !IsFly()): the press goes to the air's selection (Piece 7 M5)
         else if (pressed?.kind === 'npc' && this.world?.self()?.act.isFlying() !== true) this.pressNpc(press.mover);
-        // 2026-11-10: a seller's shop asked for (WndWorld.cpp:7019-7048): within 20 of the camera, without Alt
-        else if (pressed?.kind === 'player' && !pressed.isSelf && this.stage !== undefined
-          && this.personalShop?.press(press.mover, cameraDistance(this.stage.camera, this.views?.placeOf(press.mover)?.at ?? [1e9, 1e9, 1e9]), press.alt) === true) {
+        // 2026-11-10: a seller's shop asked for (WndWorld.cpp:7019-7048), without Alt; 2026-11-24 (owner): within 20 m of the
+        // character at once, farther after a walk to it (personalShop.ts `request`), where Neuz measured from the camera
+        else if (pressed?.kind === 'player' && !pressed.isSelf && this.personalShop?.press(press.mover, press.alt) === true) {
           attackLoop.stop('move');
           this.focus?.select(press.mover);
         // 2026-11-15 (social): Z held on a player follows it, not in the air (OnLButtonDown, WndWorld.cpp:7055-7066)
@@ -4166,7 +4168,10 @@ export class WorldScreen {
       // (WndWorldControlPlayer.cpp:341, :422-433, :487-505)
       if (intent.forward !== 0 || jump || tap !== null) this.itemCast?.interrupt();
       // 2026-11-15 (social): a move or turn key ends the follow too (WndWorldControlPlayer.cpp:385-403)
-      if (movesOrTurns(intent)) { loop.stop('move'); this.tracking.stop(); this.autoPlay?.onEvent({ kind: 'manualControl' }); }
+      // 2026-11-24 (shop-chat-fixes): and the walk to a seller's shop
+      if (movesOrTurns(intent)) {
+        loop.stop('move'); this.tracking.stop(); this.personalShop?.cancelApproach(); this.autoPlay?.onEvent({ kind: 'manualControl' });
+      }
       this.itemActions?.step(now);
       // the task bar's skills, then the reserved skill's branch of Process, which leaves neither the attack nor the controls
       const skillBranch = this.skillUse!.step(own, (objectId) => world.movers.get(objectId));
@@ -4175,6 +4180,8 @@ export class WorldScreen {
         // 2026-11-15 (social): ControlGround's follow (WndWorldControlPlayer.cpp:406-417); a shop window ends it (WndVendor.cpp:63-65)
         if (this.personalShop?.blocksWorld === true) this.tracking.stop();
         this.tracking.step(own.act.body.pos, (objectId) => world.movers.get(objectId)?.act.body.pos, (objectId) => loop.followTo(objectId));
+        // 2026-11-24 (shop-chat-fixes): the walk to a seller, its shop asked for on arrival
+        this.personalShop?.stepApproach();
       }
     }
     world.step();
@@ -4406,6 +4413,8 @@ this.follow(world, stage);
       (menuNpc === null ? !ownStands(self) : !dialogueStays(world.movers.get(menuNpc), self))) this.moverMenu.close();
     // 2026-11-15: the siege's NPC windows go when the player moves (WndWorld.cpp:8402-8436)
     if (this.guildCombatHud?.isOpen === true && !ownStands(self)) this.guildCombatHud.closeForMove();
+    // 2026-11-24 (owner): another's shop window goes when the player moves, with the bag it opened (WndWorld.cpp:8056-8114)
+    if (this.personalShop?.browsing === true && !ownStands(self)) this.personalShop.moved();
     this.shopWindow?.update();
     // 2026-11-10: the personal shop's slots follow the bag (the names and counts of the own items)
     if (this.own !== undefined && this.own.inventoryRevision !== this.vendorRevision) {
@@ -5493,6 +5502,14 @@ this.follow(world, stage);
   private pick(ndcX: number, ndcY: number, groundOnly = false): TapHit | null {
     const { stage, views } = this;
     if (stage === undefined || views === undefined || !this.cameraPlaced) return null;
+    // 2026-11-24 (shop-chat-fixes): a seller's balloon is part of its seller. Off a phone the balloons let the mouse through
+    // (style.css), and a click on one walked the player to the ground behind it instead of opening the shop.
+    const canvas = this.page?.renderer.domElement;
+    if (!groundOnly && this.personalShop !== undefined && canvas !== undefined) {
+      const box = canvas.getBoundingClientRect();
+      const seller = this.personalShop.signAt(box.left + ((ndcX + 1) / 2) * box.width, box.top + ((1 - ndcY) / 2) * box.height);
+      if (seller !== null && this.world?.movers.has(seller) === true) return { mover: seller };
+    }
     return pickOnStage(stage, views, this.world?.self(), ndcX, ndcY, groundOnly);
   }
 
@@ -5705,6 +5722,7 @@ this.follow(world, stage);
           if (this.own === undefined) return;
           if (!inventoryWindow.frame.isOpen) { inventoryWindow.toggle(this.own); void this.makePortrait(true); }
         },
+        close: () => inventoryWindow.frame.close(),
         frame: inventoryWindow.frame,
         reserve: (objectId, on) => this.reserveItem(objectId, on),
         held: (objectId) => this.bagHeld(objectId),
@@ -5731,11 +5749,43 @@ this.follow(world, stage);
         (anchor.closest('.hud-window')?.parentElement ?? doc.body).append(tooltip);
         positionItemDetails(tooltip, anchor, doc);
       },
+      // 2026-11-24 (shop-chat-fixes): the walk to a seller out of reach (SetDestObj with its arrival range, as the NPC's walk),
+      // and the stop before a query in reach (`ClearDest`, as ShowMoverMenu's in reach, WndWorld.cpp:6533; stopOwnMover's
+      // move part: the keys held stay held, and a player still walking by them closes the shop as it opens)
+      walkTo: (objectId, range) => {
+        this.autoRun?.stop();
+        this.attackLoop?.walkTo(objectId, range);
+      },
+      stopWalk: () => {
+        this.autoRun?.stop();
+        this.ownMover?.stop(this.world?.self());
+      },
     });
+    // 2026-11-24 (shop-chat-fixes): a phone's tap on a balloon is a press on its seller: what a press in the world ends, ends
+    shop.onSign = (objectId) => this.pressShopSign(objectId);
     // the sellers already in view (their ADD_OBJ came before the windows), and the balloons under every window
     for (const mover of this.world?.movers.values() ?? []) shop.added(mover.added);
     this.hud?.element.prepend(shop.signs.element);
     return shop;
+  }
+
+  /**
+   * 2026-11-24 (shop-chat-fixes): a phone's tap on a seller's balloon, as the world's press on the seller (`TapToWalk`'s
+   * handler): nothing while furniture is placed, frozen, with a shop window or Jewel Setting open, or a summon armed; the
+   * follow, the auto-run and Auto Play's turn end; then the shop is asked for, or walked to, and the seller selected.
+   */
+  private pressShopSign(objectId: number): void {
+    const shop = this.personalShop;
+    if (shop === undefined) return;
+    if (this.placement?.active === true || isFrozen(this.world?.self()) || shop.blocksWorld ||
+      this.jewels?.setting.isOpen === true || this.itemWindows?.armed === true) return;
+    this.tracking.stop();
+    shop.cancelApproach();
+    this.autoPlay?.onEvent({ kind: 'manualControl' });
+    this.autoRun?.stop();
+    if (!shop.request(objectId)) return;
+    this.attackLoop?.stop('move');
+    this.focus?.select(objectId);
   }
 
   /**

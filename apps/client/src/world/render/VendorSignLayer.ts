@@ -1,7 +1,8 @@
 // The personal shop's title balloon over each seller (2026-11-10, personal-shop research §3.1): `CDialogMsg::
 // AddVendorMessage` and its part of `CDialogMsg::Render` (`_Common/DialogMsg.cpp:930-998, :630-716`). Each is an element
 // over the world, placed each frame at the seller's projected head, so that a finger on a phone can tap it (Neuz's balloon
-// is not clicked: the seller is). The look is Neuz's: texDialogBox_left, _center stretched over the text, _right, alpha 200,
+// is not clicked: the seller is; 2026-11-24, off a phone a click on it is the seller's, `at`). The look is Neuz's:
+// texDialogBox_left, _center stretched over the text, _right, alpha 200,
 // the text in red or blue at random, never fading.
 //
 //   AddVendorMessage   :930-998    cx = the text's width + 16, rounded up to 16; one line is 32 high; the colour
@@ -96,6 +97,23 @@ export class VendorSignLayer {
 
   has(objectId: number): boolean {
     return this.signs.has(objectId);
+  }
+
+  /**
+   * 2026-11-24 (owner, shop-chat-fixes): the seller whose balloon is shown under the point (`clientX`, `clientY`, the page's
+   * CSS pixels), the one drawn last (on top) first; null for none, or for `except`'s (the own). Off a phone the balloons let
+   * the mouse through to the world (style.css), which would walk the player to the ground behind a balloon clicked: the world
+   * screen's pick asks this first, so that a balloon is part of its seller there (a click, a right click, the cursor).
+   */
+  at(clientX: number, clientY: number, except?: number): number | null {
+    const elements = [...this.element.children] as HTMLElement[];
+    for (const element of elements.reverse()) {
+      const objectId = Number(element.dataset.objectId);
+      if (element.hidden || objectId === except || !this.signs.has(objectId)) continue;
+      const box = element.getBoundingClientRect();
+      if (clientX >= box.left && clientX < box.right && clientY >= box.top && clientY < box.bottom) return objectId;
+    }
+    return null;
   }
 
   /**

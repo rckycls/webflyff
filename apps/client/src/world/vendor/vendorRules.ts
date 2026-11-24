@@ -4,7 +4,8 @@
 //   CWndVendor::OnChildNotify      _Interface/WndVendor.cpp:242-465     the drop on a slot (:250-300), OK (:308-379)
 //   CWndRegVend::OnChildNotify     _Interface/WndRegVend.cpp:272-349    the registration's count, price and gold check
 //   CWndVendorCtrl::OnDraw         _Interface/WndVendorCtrl.cpp:79-233  the slots' places, names, prices and colours
-//   CWndWorld::OnLButtonDown       _Interface/WndWorld.cpp:7019-7048    the click that opens another's shop
+//   CWndWorld::OnLButtonDown       _Interface/WndWorld.cpp:7019-7048    the click that opens another's shop (2026-11-24:
+//                                                                       its reach from the character, `SHOP_REACH`)
 
 import { MAX_VENDOR_REVISION, MAX_VENDITEM } from '@flyffweb/protocol';
 
@@ -18,8 +19,27 @@ export const MAX_PRICE = 0x7fffffff;
 /** The shop's name in bytes: 6 to 32 (`__RULE_0615`, WndVendor.cpp:351-353). */
 export const MIN_NAME = 6;
 export const MAX_NAME = 32;
-/** A click opens another's shop within this distance of the camera (`m_fDistCamera < 20`, the zoom limit on by default). */
-export const OPEN_CAMERA_RANGE = 20;
+/**
+ * 2026-11-24 (owner, shop-chat-fixes): a click or tap on a seller asks for its shop at once within this distance of the
+ * character (3-D, metres), the reach of V15's mover menu (`ShowMoverMenu`'s `fDistSq < 20.0f * 20.0f`, WndWorld.cpp:6527-6531).
+ * Farther, the character walks to the seller first (vendor/personalShop.ts). Neuz measured `m_fDistCamera < 20` from the
+ * camera (WndWorld.cpp:7019-7048), which sits 16 m behind the character at the default zoom (`4 + m_fZoom * 2`, backCamera.ts),
+ * up to 18 m zoomed out: a seller 5 m in front of it was out of reach
+ * while one 10 m to its side was not, so the same click opened the shop or not as the camera turned. The world server takes
+ * the query from any distance (`CDPSrvr::OnQueryPVendorItem`, DPSrvr.cpp:7017-7050).
+ */
+export const SHOP_REACH = 20;
+/**
+ * The walk to a seller out of reach: `SetDestObj( seller, APPROACH_RANGE )`, the arrival range the rules and the server
+ * both stop at (`IsRangeObj`: the distance under 0.8 of each radius plus the range), 4 m inside the reach for the radii.
+ */
+export const APPROACH_RANGE = SHOP_REACH - 4;
+
+/** Whether a seller at `seller` is within `SHOP_REACH` of the character at `own` (3-D, as the menu's `D3DXVec3LengthSq`). */
+export function inShopReach(own: readonly number[], seller: readonly number[]): boolean {
+  const dx = own[0]! - seller[0]!, dy = own[1]! - seller[1]!, dz = own[2]! - seller[2]!;
+  return dx * dx + dy * dy + dz * dz < SHOP_REACH * SHOP_REACH;
+}
 /** `IK3_CLOAK`, `IK3_QUEST` (Resource/defineItemkind.h:92, :118); `CItemElem::expired` (`m_byFlag`, Item.h:119). */
 const IK3_CLOAK = 24;
 const IK3_QUEST = 43;
