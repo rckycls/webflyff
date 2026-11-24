@@ -3,6 +3,7 @@
 // settings) and two rules of the bots: no looting at all, and no weekly hours (never counted, never limited).
 // `AutoPlayFeed` is `WorldScreen.autoPlayChanges` and the message part of `autoPlayMessage` without the whispers and the
 // GM talk (bots answer whispers; they do not stop for them), the party, the Pet Filter or the loot texts.
+import type { RealPlayerClaims } from './claims';
 import type { Vec3 } from '@flyffweb/protocol';
 import type { WorldMessage } from '@flyffweb/protocol';
 import type { AutoPlay, AutoPlayHooks } from '@flyffweb/client/src/world/autoplay/controller';
@@ -51,13 +52,13 @@ export interface PartyHooks {
   resurrectSkill(): number | null;
 }
 
-export function headlessHooks(p: BotParts, party?: PartyHooks): AutoPlayHooks {
+export function headlessHooks(p: BotParts, party?: PartyHooks, claims?: RealPlayerClaims): AutoPlayHooks {
   const skillLevel = (skillIndex: number): { reqMp: number; reqFp: number; cooldown: number } | undefined => {
     const slot = p.own()?.skills[skillIndex];
     if (slot === undefined || slot.level <= 0) return undefined;
     return p.data.skills.get(slot.skill)?.levels[slot.level - 1];
   };
-  return {
+  const hooks: AutoPlayHooks = {
     now: () => p.world()?.nowMs() ?? 0,
     worldId: () => p.worldId(),
     inDuel: () => false, // bots refuse every duel
@@ -77,7 +78,11 @@ export function headlessHooks(p: BotParts, party?: PartyHooks): AutoPlayHooks {
     rankOf: (m) => p.data.movers.get((m as Mover).added.index)?.rank ?? 0,
     attackable: (m) => {
       const self = p.world()?.self();
-      return self !== undefined && attackAble(m as Mover, p.data.movers, self.act.isFlying());
+      if (self === undefined || !attackAble(m as Mover, p.data.movers, self.act.isFlying())) return false;
+      if (claims === undefined || !claims.claimed(m, p.world()?.movers.values() ?? [])) return true;
+      // a real player fights it: leave it (Auto Play's fight step drops the target without letting go of the attack)
+      if (p.focus()?.targetId === m.objectId) hooks.disengage();
+      return false;
     },
     isPlayer: (objectId) => p.world()?.movers.get(objectId)?.kind === 'player',
     partyIds: () => party?.partyIds() ?? NO_PARTY,
@@ -145,6 +150,7 @@ export function headlessHooks(p: BotParts, party?: PartyHooks): AutoPlayHooks {
     usageLeftMin: () => null,
     usageTick: () => {},
   };
+  return hooks;
 }
 
 /** Tells Auto Play what the world played: `WorldScreen.autoPlayChanges` and `autoPlayMessage`, for a bot. */
@@ -152,7 +158,7 @@ export class AutoPlayFeed {
   private lastExp: { level: number; exp: bigint | number } | null = null;
   private bagRevision = -1;
 
-  constructor(private readonly play: AutoPlay, private readonly p: BotParts) {}
+  constructor(private readonly play: AutoPlay, private readonly p: BotParts, private readonly claims?: RealPlayerClaims) {}
 
   /** A bundle's message, after the world applied it. */
   onMessage(objectId: number, value: WorldMessage): void {
@@ -176,6 +182,7 @@ export class AutoPlayFeed {
     const self = world.self();
     for (const event of changes.combat) {
       if (event.kind === 'hit') {
+        this.claims?.hit(event.attackerId, event.victimId);
         this.play.onEvent({ kind: 'hit', attackerId: event.attackerId, victimId: event.victimId });
         if (self !== undefined && event.victimId === self.objectId && event.attackerId !== self.objectId) {
           const attacker = world.movers.get(event.attackerId);

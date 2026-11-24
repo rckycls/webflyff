@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { RealPlayerClaims } from '../src/claims';
 import { headlessHooks } from '../src/hooks';
 import type { BotParts } from '../src/hooks';
 
@@ -67,5 +68,35 @@ describe('headlessHooks', () => {
     expect(hooks.partyIds().size).toBe(0);
     hooks.walkTo([5, 0, 5]);
     expect(walked).toEqual([[5, 0, 5]]);
+  });
+
+  describe('a monster a real player fights', () => {
+    /** The fakes, with a real player 2 who fights monster 3, and the bot's focus on 3. */
+    function claimed() {
+      const base = fakeParts();
+      const stopped: string[] = [];
+      const selected: Array<number | null> = [];
+      let cleared = 0;
+      const world = base.parts.world() as unknown as { self(): { act: { clearDest(): void } }; movers: Map<number, Record<string, unknown>> };
+      world.self().act.clearDest = () => { cleared++; };
+      world.movers.set(2, { objectId: 2, kind: 'player', name: 'Alice', dest: { targetId: 3 } });
+      world.movers.set(3, { objectId: 3, kind: 'monster', name: '', hp: 1, maxHp: 1, flying: false, added: { index: 20, isPlayer: false, belligerence: 0 }, dest: { targetId: 2 }, act: { body: { pos: [0, 0, 0] }, isDie: () => false }, state: 0 });
+      const parts = { ...base.parts, data: { ...base.parts.data, movers: new Map([[20, { killable: 1 }]]) }, world: () => world, attack: () => ({ stop: (why: string) => stopped.push(why) }), focus: () => ({ targetId: 3, select: (id: number | null) => selected.push(id) }) } as unknown as BotParts;
+      return { parts, stopped, selected, cleared: () => cleared, monster: world.movers.get(3)! };
+    }
+
+    it('attackable false for a claimed monster', () => {
+      const c = claimed();
+      expect(headlessHooks(c.parts, undefined, new RealPlayerClaims(() => false, () => 0)).attackable(c.monster as never)).toBe(false);
+      expect(headlessHooks(c.parts, undefined, new RealPlayerClaims(() => true, () => 0)).attackable(c.monster as never)).toBe(true);
+    });
+
+    it('fight step drops a claimed target and disengages', () => {
+      const c = claimed();
+      headlessHooks(c.parts, undefined, new RealPlayerClaims(() => false, () => 0)).attackable(c.monster as never);
+      expect(c.stopped).toEqual(['ground']);
+      expect(c.selected).toEqual([null]);
+      expect(c.cleared()).toBe(1);
+    });
   });
 });

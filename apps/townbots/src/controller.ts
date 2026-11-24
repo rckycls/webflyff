@@ -13,6 +13,7 @@ import { isFrozen } from '@flyffweb/client/src/world/gmModes';
 import { fightsPlain, typeLine, typingStyle } from './persona';
 import type { TypingStyle } from './persona';
 import type { BotBody } from './body';
+import { RealPlayerClaims } from './claims';
 import { AutoPlayFeed, headlessHooks } from './hooks';
 import type { PartyHooks } from './hooks';
 import { PartyMembers, acceptsInvite, pickPartner, supportSkills } from './party';
@@ -505,9 +506,11 @@ export class BotController {
 
   /** Auto Play for this bot, with its feed of the world's events. */
   private farmControl(): FarmControl {
-    const play = new AutoPlay(headlessHooks(this.body, this.partyHooks()), defaultSettings());
+    // 2026-11-25: a monster a real player fights is left to them (claims), whatever Auto Play's own others check says
+    const claims = new RealPlayerClaims((name) => this.w.botNames.has(name), () => this.body.world()?.nowMs() ?? 0);
+    const play = new AutoPlay(headlessHooks(this.body, this.partyHooks(), claims), defaultSettings());
     play.onError = (error) => this.w.log(`${this.name}: auto play: ${(error as Error).message}`);
-    const feed = new AutoPlayFeed(play, this.body);
+    const feed = new AutoPlayFeed(play, this.body, claims);
     return {
       get farm() { return play.farm; },
       set farm(_value) { /* Auto Play's own */ },
