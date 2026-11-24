@@ -6,7 +6,7 @@ import { terrainGround } from '@flyffweb/client/src/world/sim/collision';
 import type { CollisionObject } from '@flyffweb/client/src/world/sim/collision';
 import { webMoverOf } from '../../client/test/helpers/movers';
 import { MERCENARY, STARTER_EQUIPMENT, VAGRANT, ownAdded, ownGameData } from '../../client/test/helpers/ownState';
-import { cutOff, entryWalk, linkWalks, routeWalks, stuckLine, walker } from '../scripts/placesWalk';
+import { cutOff, entryWalk, exitProblems, linkWalks, routeWalks, stuckLine, walker } from '../scripts/placesWalk';
 import type { PlannedWalk } from '../scripts/placesWalk';
 import type { Spot } from '../src/settings';
 
@@ -117,5 +117,18 @@ describe('entryWalk', () => {
     const w = entryWalk('mine', [LODESTAR, R0, R1]);
     expect(w).toMatchObject({ what: 'entry mine', from: LODESTAR, settle: true });
     expect(w.points.map((p) => p.name)).toEqual(['entry.walk[1]', 'entry.walk[2]']);
+  });
+});
+
+describe('exitProblems', () => {
+  const exits = [{ minX: 100, maxX: 110, minZ: 0, maxZ: 10 }];
+  it('lists town, route and spot points within 3 m of an exit', () => {
+    const out = exitProblems({ town: [[97.5, 0, 5], [50, 0, 5]], routes: { r: [[112.9, 0, 5], [113.1, 0, 5]] }, spots: [spot('s', [105, 0, 5], 'r')], exits });
+    expect(out).toEqual([
+      'town[0] 98,0,5 is within 3 m of an exit', 'routes.r[0] 113,0,5 is within 3 m of an exit', 'spot s 105,0,5 is within 3 m of an exit',
+    ]);
+  });
+  it('is empty without exits', () => {
+    expect(exitProblems({ town: [[105, 0, 5]], routes: {}, spots: [], exits: undefined })).toEqual([]);
   });
 });

@@ -7,6 +7,10 @@
 // none. With --write-links it first finds the town walks a bot gets along (each way it walks them) and writes them into
 // the file as `townLinks`.
 //   npx tsx apps/townbots/scripts/checkPlaces.ts <places.json> [assets dir] [world id] [--write-links]
+// Also: no route point, spot centre or town point within 3 m of one of the place's `exits` boxes, and
+//   npx tsx apps/townbots/scripts/checkPlaces.ts --entry <roster.json> <region> [assets dir]
+// walks that region's `entry.walk` on world 1 from its first point (the revival point the bot wakes at) and prints the
+// problems or "all clear".
 import { readFileSync, writeFileSync } from 'node:fs';
 import type { WorldManifest } from '@flyffweb/formats';
 import type { Vec3 } from '@flyffweb/protocol';
@@ -16,15 +20,43 @@ import type { Ground } from '@flyffweb/client/src/world/sim/collision';
 import { STARTER_EQUIPMENT, ownAdded } from '../../client/test/helpers/ownState';
 import { parseSettings } from '../src/settings';
 import { townNodes } from '../src/townGraph';
-import { OBJECTS_RADIUS, nearExit, objectCenters } from '../src/worlds';
-import { cutOff, entryWalk, linkWalks, routeWalks, stuckLine, walker } from './placesWalk';
+import { OBJECTS_RADIUS, objectCenters } from '../src/worlds';
+import { cutOff, entryWalk, exitProblems, linkWalks, routeWalks, stuckLine, walker } from './placesWalk';
 import type { PlannedWalk } from './placesWalk';
 
 /** The walker: a level 60 character in a new character's clothes (the client tests' own); every player walks as fast. */
 const WALKER_LEVEL = 60;
 
+/** --entry: the region's walk into its world, walked on world 1 as a bot walks. */
+async function entryCheck(rosterPath: string, name: string, assetsDir: string | undefined): Promise<void> {
+  const roster = JSON.parse(readFileSync(rosterPath, 'utf8')) as { regions?: Record<string, { entry?: { walk?: Vec3[] } }> };
+  const walkPoints = roster.regions?.[name]?.entry?.walk;
+  if (walkPoints === undefined || walkPoints.length === 0) throw new Error(`region "${name}" has no entry.walk in ${rosterPath}`);
+  const assets = assetsDir === undefined ? DiskAssets.open() : DiskAssets.open(assetsDir);
+  const data = await loadGameData(assets);
+  const manifest = assets.readJson<WorldManifest>(`worlds/${data.worlds.get(1)}/manifest.json`);
+  const terrain = new Terrain(assets, manifest);
+  const objects = await placedObjectsAround(assets, manifest, walkPoints.map((p): [number, number] => [p[0], p[2]]), OBJECTS_RADIUS);
+  const ground: Ground = { ...terrain.ground, objectsNear: (x, z, range) => objects.objectsNear(x, z, range) };
+  const problems: string[] = [];
+  walkPoints.forEach((p, i) => {
+    if (terrain.heightAt(p[0], p[2]) === null) problems.push(`entry.walk[${i}] ${p.map(Math.round).join(',')} has no ground`);
+  });
+  const planned = entryWalk(name, walkPoints);
+  const stuck = walker(data, ground, ownAdded(WALKER_LEVEL), STARTER_EQUIPMENT)(planned);
+  if (stuck !== undefined) problems.push(stuckLine(planned, stuck));
+  for (const line of problems) console.log(line);
+  console.log(problems.length === 0 ? 'all clear' : `${problems.length} problems`);
+  process.exitCode = problems.length === 0 ? 0 : 1;
+}
+
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
+  if (args[0] === '--entry') {
+    const [, rosterPath, region, assets] = args;
+    if (rosterPath === undefined || region === undefined) throw new Error('usage: checkPlaces.ts --entry <roster.json> <region> [assets dir]');
+    return entryCheck(rosterPath, region, assets);
+  }
   const writeLinks = args.includes('--write-links');
   const [placesPath, assetsDir, worldArg] = args.filter((a) => a !== '--write-links');
   if (placesPath === undefined) throw new Error('usage: checkPlaces.ts <places.json> [assets dir] [world id] [--write-links]');
@@ -75,6 +107,8 @@ async function main(): Promise<void> {
   }));
   for (const [name, points] of Object.entries(places.routes)) points.forEach((p, i) => point(`routes.${name}[${i}]`, p));
   for (const spot of places.spots) point(`spot ${spot.id}`, spot.center);
+
+  problems.push(...exitProblems(places));
 
   // every route walked whole, out and home
   const routes = routeWalks(places);

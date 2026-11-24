@@ -9,6 +9,9 @@ describe('entry on foot', () => {
     expect(needsArrival(region, 1, new Set([5]))).toBe('entry');
     expect(needsArrival(region, 200, new Set([5]))).toBe('here');
     expect(needsArrival({ world: 200, arriveItem: 5 }, 1, new Set([5]))).toBe('use');
+    // in a world that is not the entry walk's: the old way (the Blinkwing if held, else stands still)
+    expect(needsArrival(region, 203, new Set([5]))).toBe('use');
+    expect(needsArrival(region, 203, new Set())).toBe('stuck');
   });
 });
 

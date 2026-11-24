@@ -24,13 +24,17 @@ export function fixedDuration(role: BotRole, random: () => number): number {
   return min === Infinity ? Infinity : min + random() * (max - min);
 }
 
+/** The world an `entry.walk` is in. */
+export const ENTRY_WORLD = 1;
+
 /**
  * Whether a bot in world `worldId` is where its region is (`here`), can go there with the region's Blinkwing it holds
- * (`use`), or cannot (`stuck`: it stands still). A region with an `entry` is reached on foot (`entry`: `EntryWalk`), never with a Blinkwing.
+ * (`use`), or cannot (`stuck`: it stands still). A region with an `entry` is reached on foot (`entry`: `EntryWalk`) from world 1, not with a Blinkwing.
  */
 export function needsArrival(region: Pick<Region, 'world' | 'arriveItem' | 'entry'>, worldId: number, held: ReadonlySet<number>): 'here' | 'use' | 'stuck' | 'entry' {
   if (worldId === region.world) return 'here';
-  if (region.entry !== undefined) return 'entry';
+  // the entry walk's points are world 1's: a bot in another world (a tower floor, a town elsewhere) takes the old way
+  if (region.entry !== undefined && worldId === ENTRY_WORLD) return 'entry';
   return region.arriveItem !== undefined && held.has(region.arriveItem) ? 'use' : 'stuck';
 }
 
