@@ -1177,6 +1177,10 @@ export class WorldScreen {
     if (added !== undefined) {
       this.own = new OwnState(this.data!, added, this.entry.character.equipment,
         (questId) => this.questCatalog?.get(questId)?.repeat === true);
+      // 2026-11-05: the server's numbers (awakenings, sets, sockets, the run) stay over a world change, as it sends them
+      // only anew; 2026-11-24: kept before the bundle, so that the own mover is made with them (its run, `syncOwnRun`),
+      // and the new world's HIGH_RATE_STATS in the bundle, if any, replaces them
+      this.own.keepServerStats(previousOwn);
       // 2026-11-10: the angel's EXP and level (ObjSerializeOpt.cpp:582-583)
       this.angelInfo = { exp: added.player?.own?.angelExp ?? 0n, level: added.player?.own?.angelLevel ?? 0 };
       // 2026-11-14: the cheer points and the ms to the next one (ObjSerializeOpt.cpp:569-570)
@@ -1188,8 +1192,6 @@ export class WorldScreen {
     this.world = new WorldState(this.data!, this.entry.clock, this.ground, this.own);
     this.entered = pos;
     this.apply(messages, true);
-    // 2026-11-05: the server's numbers (awakenings, sets, sockets) stay over a world change, as it sends them only anew
-    if (this.own !== previousOwn) this.own?.keepServerStats(previousOwn);
     // (2026-11-13: the own buffs come with the new world's own ADD_OBJ, read now, as at a log-in: none is carried over)
     this.loadTimer = setTimeout(() => { if (generation === this.stageGeneration) this.end(TOO_SLOW_TEXT); }, LOAD_LIMIT_MS);
     void this.openStage(folder, services, generation).catch((error: unknown) => {

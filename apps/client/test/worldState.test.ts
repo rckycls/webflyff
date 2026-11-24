@@ -1116,6 +1116,80 @@ describe('WorldState: the own character\'s numbers (OwnState, one source of its 
     expect(() => world.step()).not.toThrow();
   });
 
+  describe("2026-11-24 (owner, speed awakening at log-in): the own run is the server's HIGH_RATE_STATS", () => {
+    /**
+     * HIGH_RATE_STATS as `CUser::Notify` sends it (`WORLDSERVER/User.cpp`): `values[12]` the run, `GetSpeed( m_fSpeed )`
+     * times 1000000, with every worn item's, awakening's and buff's DST_SPEED. A Male's 0.1 with a 5% speed awakening is
+     * 0.105, which the browser's own sum (the worn items' rows and the buffs) cannot know: the awakening is not in a row.
+     */
+    const profile = (run: number): WorldMessage =>
+      ({ type: 'profileStats', values: [15, 15, 15, 15, 230, 63, 31, 49, 24, 1, 42, 840000, run, 0] });
+    const AWAKENED = 105000;
+    const PLAIN = 100000;
+
+    it('reaches the own numbers through the world, as the JOIN bundle brings it after the own ADD_OBJ', () => {
+      const { world, own, self } = combatWorld();
+      expect(self.act.body.speed).toBe(f32(0.1)); // the browser's own sum: the awakening is not in it
+      world.apply(OWN_ID, profile(AWAKENED), true);
+      expect(own.profileStats?.[12]).toBe(AWAKENED);
+      expect(self.act.body.speed).toBe(f32(0.105));
+      // another mover's numbers are not the own ones
+      world.apply(OWN_ID + 1, profile(PLAIN));
+      expect(self.act.body.speed).toBe(f32(0.105));
+    });
+
+    it("runs at the server's speed from the first step, and PLAYERMOVED's prediction counts the same speed", () => {
+      const { world, self } = combatWorld();
+      world.apply(OWN_ID, profile(AWAKENED), true);
+      const [x0, , z0] = self.act.body.pos;
+      const ahead = self.act.presuppose(45);
+      self.act.sendActMsg(ActMsg.FORWARD);
+      const predicted = self.act.presuppose(45);
+      // 45 steps at 0.105 (floats at x 100 lose a little); 4.5 without the awakening
+      expect(Math.hypot(predicted.pos[0] - ahead.pos[0], predicted.pos[2] - ahead.pos[2])).toBeCloseTo(45 * 0.105, 2);
+      world.step();
+      expect(Math.hypot(self.act.body.pos[0] - x0, self.act.body.pos[2] - z0)).toBeCloseTo(0.105, 4);
+    });
+
+    it("an own mover made after the numbers came (a world change keeps them) runs at the server's speed", () => {
+      const data = combatData();
+      const added: AddedMover = { ...ownAdded(1), pos: AT, angle: 90, state: ObjSta.STAND };
+      const before = new OwnState(data, added, STARTER_EQUIPMENT);
+      before.apply(profile(AWAKENED), OWN_ID);
+      const own = new OwnState(data, added, STARTER_EQUIPMENT);
+      own.keepServerStats(before);
+      const { world } = newWorld(data, terrainGround(() => 0), own);
+      world.apply(OWN_ID, { type: 'addMover', mover: added }, true);
+      expect(world.self()!.act.body.speed).toBe(f32(0.105));
+    });
+
+    it("an unequip and a re-equip follow the server's run, and SETDESTPARAM never adds the awakening a second time", () => {
+      const { world, own, self } = combatWorld();
+      world.apply(OWN_ID, profile(AWAKENED), true);
+      // the unequip: ResetDestParamEquip's RESETDESTPARAM_SYNC (the World's total without the awakening), then the new run
+      world.apply(OWN_ID, { type: 'resetDestParamSync', dst: Dst.SPEED, adj: 5, total: 0 });
+      world.apply(OWN_ID, profile(PLAIN));
+      expect(self.act.body.speed).toBe(f32(0.1));
+      // the re-equip: SetDestParamEquip's SETDESTPARAM, then the new run
+      world.apply(OWN_ID, { type: 'setDestParam', dst: Dst.SPEED, adj: 5, chg: -1 });
+      world.apply(OWN_ID, profile(AWAKENED));
+      expect(self.act.body.speed).toBe(f32(0.105));
+      // the browser's own sum has the SETDESTPARAM's 5 in it, but the run stays the server's: never 0.11
+      expect(own.adj.get(Dst.SPEED)).toBe(5);
+      world.apply(OWN_ID, { type: 'setDestParam', dst: Dst.SPEED, adj: 5, chg: -1 });
+      expect(self.act.body.speed).toBe(f32(0.105));
+      // a stop the server sets (a run of 0) is the own run too, as GetSpeed's DST_SPEED change makes it
+      world.apply(OWN_ID, profile(0));
+      expect(self.act.body.speed).toBe(0);
+    });
+
+    it("without the server's numbers the run is the browser's own sum, as before", () => {
+      const { world, self } = combatWorld();
+      world.apply(OWN_ID, { type: 'setDestParam', dst: Dst.SPEED, adj: 30, chg: -1 });
+      expect(self.act.body.speed).toBe(f32(f32(0.1) * f32(1.3)));
+    });
+  });
+
   it('the own death: OwnState\'s HP 0 and its event, the death\'s last HP, the dead state', () => {
     const { world, own, self } = combatWorld();
     add(world, aibatt(MONSTER));
