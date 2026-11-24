@@ -135,7 +135,7 @@ describe('AutoPlayWindow: Potions tab', () => {
 describe('AutoPlayWindow: Farm tab', () => {
   const farm = (w: AutoPlayWindow) => w.frame.element.querySelector<HTMLElement>('.auto-farm')!;
 
-  it('radius + from 30 stays 30; - from 15 → 10, saved', () => {
+  it('radius + from 30 → 35 and from 60 stays 60 (owner 2026-11-24: up to 60 m); - from 15 → 10, saved', () => {
     const s = defaultSettings();
     const { w, play, saves, press } = rig(s);
     w.open();
@@ -144,8 +144,12 @@ describe('AutoPlayWindow: Farm tab', () => {
     expect(saves()).toBe(1);
     play.settings.farm.radius = 30;
     press(farm(w), 'Radius larger');
-    expect(play.settings.farm.radius).toBe(30);
-    expect(farm(w).querySelector('.auto-farm-radius')!.textContent).toBe('30 m');
+    expect(play.settings.farm.radius).toBe(35);
+    expect(farm(w).querySelector('.auto-farm-radius')!.textContent).toBe('35 m');
+    play.settings.farm.radius = 60;
+    press(farm(w), 'Radius larger');
+    expect(play.settings.farm.radius).toBe(60);
+    expect(farm(w).querySelector('.auto-farm-radius')!.textContent).toBe('60 m');
   });
 
   it('stop after: off → 1h → 2h, and back to off', () => {

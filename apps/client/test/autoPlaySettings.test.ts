@@ -58,12 +58,23 @@ describe('Auto Play settings (custom, owner 2026-11-15)', () => {
     expect(() => saveSettings(null, 5, defaultSettings())).not.toThrow();
   });
 
-  it('radius 17 → 15, 99 → 30, 1 → 5', () => {
+  it('radius 17 → 15, 99 → 60, 1 → 5', () => {
     const at = (radius: unknown) => clampSettings({ ...defaultSettings(), farm: { radius, loot: true, stopAfterMin: 0 } }).farm.radius;
     expect(at(17)).toBe(15);
-    expect(at(99)).toBe(30);
+    expect(at(99)).toBe(60);
     expect(at(1)).toBe(5);
     expect(at('x')).toBe(15);
+  });
+
+  it('radius up to 60 m (owner 2026-11-24): an old saved 30 loads as 30; 45 and 60 kept; 62 → 60; the default 15', () => {
+    const at = (radius: unknown) => clampSettings({ ...defaultSettings(), farm: { radius, loot: true, stopAfterMin: 0 } }).farm.radius;
+    expect([at(30), at(45), at(60), at(62), at(64)]).toEqual([30, 45, 60, 60, 60]);
+    expect(defaultSettings().farm.radius).toBe(15);
+    const storage = fakeStore();
+    const old = defaultSettings();
+    old.farm.radius = 30;
+    saveSettings(storage, 5, old);
+    expect(loadSettings(storage, 5).farm.radius).toBe(30);
   });
 
   it('below 7 → 10, 93 → 90, 52 → 50', () => {
