@@ -34,6 +34,22 @@ describe('rulesStep', () => {
     } as never, 123, () => calls.push('role'));
     expect(calls).toEqual(['onReleased', 'role', 'skillUse.step', 'attack.step false 123', 'control', 'world.step', 'corrected', 'take', 'views.step']);
   });
+
+  it('presses the jump key in that step when a jump was asked for (2026-11-24, owner: jump when stuck)', () => {
+    const jumps: boolean[] = [];
+    const own = { objectId: 1 };
+    const parts = {
+      world: { self: () => own, movers: new Map(), step: () => {} },
+      ownMover: { control: (_o: unknown, _i: unknown, _t: unknown, _w?: boolean, jump?: boolean) => jumps.push(jump === true), corrected: () => {} },
+      attack: { onReleased: () => {}, step: () => true },
+      skillUse: { step: () => false },
+      take: () => {},
+      views: { step: () => {} },
+    };
+    rulesStep(parts as never, 0, undefined, true);
+    rulesStep(parts as never, 0);
+    expect(jumps).toEqual([true, false]);
+  });
 });
 
 describe('letterRefusal', () => {

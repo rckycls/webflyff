@@ -511,6 +511,7 @@ export class BotController {
       step: () => play.step(),
       stop: (reason) => { play.stop(reason); this.feed = undefined; },
       fighting: () => play.farm === 'running' && (play.phase === 'fighting' || this.body.focus()?.targetId != null),
+      seeking: () => play.farm === 'running' && play.phase === 'seeking',
     };
   }
 
@@ -703,6 +704,7 @@ export class BotController {
       onDrop: (role) => this.w.planner.drop(this.key, role),
       putBacks: () => body.putBacks,
       trapped: () => { this.trappedNow = true; },
+      jump: () => body.jump(),
       moveInfo: () => {
         const s = self();
         if (s === undefined) return 'not in the world';

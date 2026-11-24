@@ -70,6 +70,8 @@ export class RouteWalker {
     } else if (now - this.progressAt > STUCK_MS) {
       this.turnBack(pos, now);
     } else if (now - this.askedAt > ASK_AGAIN_MS) {
+      // no progress for a while: a jump first (2026-11-24, owner: jump when stuck), then the walk asked again
+      if (now - this.progressAt > ASK_AGAIN_MS) this.io.jump();
       this.ask(target, now);
     }
     return this.status;

@@ -1,5 +1,5 @@
-// The town roles: wandering between the places players gather (standing, in combat stance now and then, a motion now
-// and then), AFK (one place for the whole role), and upgrading by the upgrade NPC (real tries on the bot's own spare
+// The town roles: wandering between the places players gather (standing 4-20 s, in combat stance now and then, a motion now
+// and then), AFK (a place for 2-6 minutes, then another free one), and upgrading by the upgrade NPC (real tries on the bot's own spare
 // gear: everyone nearby sees the success or fail sparkle the server sends; each upgrader stands a few metres from the
 // NPC on a side of its own). Nobody sits, and a town place another bot of the region holds is never taken
 // (`RoleIo.pickPlace`): with none free, or a walk that gets stuck, the bot stays where it is and asks again.
@@ -30,6 +30,8 @@ export class WanderRole implements RoleRunner {
   private walk: TownWalk | null = null;
   /** Idle at a place until then. */
   private idleUntil = 0;
+  /** The place it last walked to: the next is another one (2026-11-24, owner: not idle in one place). */
+  private last: Vec3 | null = null;
 
   constructor(private readonly town: readonly Vec3[], private readonly io: RoleIo, duration: () => number, private readonly motions: readonly number[]) {
     this.until = io.now() + duration();
@@ -40,12 +42,13 @@ export class WanderRole implements RoleRunner {
     if (now >= this.until) return 'done';
     if (this.walk === null) {
       if (now < this.idleUntil) return 'running';
-      const place = this.io.pickPlace(this.town);
+      const place = this.io.pickPlace(this.last === null ? this.town : this.town.filter((p) => p !== this.last));
       if (place === undefined) {
         this.idleUntil = now + NO_PLACE_WAIT_MS;
         return 'running';
       }
       this.walk = new TownWalk(place, this.io);
+      this.last = place;
     }
     if (this.walk.tick() !== 'walking') {
       this.walk = null;
@@ -58,21 +61,32 @@ export class WanderRole implements RoleRunner {
 
   stop(): void {}
 
-  /** At a place, for 10-60 s: plays a friendly motion (1 in 4), takes combat stance (1 in 4), or just stands. */
+  /**
+   * At a place, for 4-20 s (2026-11-24, owner: a bot that walks round is not idle long): plays a friendly motion (1 in 4),
+   * takes combat stance (1 in 4), or just stands.
+   */
   private arrive(now: number): void {
     const roll = this.io.random();
     if (roll < 0.25 && this.motions.length > 0) this.io.motion(pick(this.motions, this.io.random));
     else if (roll < 0.5) this.io.combatStance();
     else this.io.peaceStance();
-    this.idleUntil = now + between(this.io.random, 10 * SEC, 60 * SEC);
+    this.idleUntil = now + between(this.io.random, 4 * SEC, 20 * SEC);
   }
 }
+
+/** An AFK bot stands at one place this long, then moves to another free one (ms; 2026-11-24, owner). */
+const AFK_STAY_MS: [number, number] = [2 * MIN, 6 * MIN];
 
 export class AfkRole implements RoleRunner {
   readonly role = 'afk' as const;
   private readonly until: number;
   private walk: TownWalk | null = null;
   private settled = false;
+  /** When it moves on to another place (2026-11-24, owner: idle bots not in one place, nor in the same place). */
+  private moveAt = Infinity;
+  /** The place it stands at, and the one it walks to. */
+  private at: Vec3 | null = null;
+  private to: Vec3 | null = null;
   /** No free place: asks again then. */
   private askAt = 0;
 
@@ -83,15 +97,23 @@ export class AfkRole implements RoleRunner {
   tick(): RoleStatus {
     const now = this.io.now();
     if (now >= this.until) return 'done';
+    if (this.settled && now >= this.moveAt) this.settled = false;
     if (this.settled) return 'running';
     if (this.walk === null) {
       if (now < this.askAt) return 'running';
-      const place = this.io.pickPlace(this.town);
+      // moving on: another place than the one it stood at (with none other free, it stays a while longer)
+      const place = this.io.pickPlace(this.at === null ? this.town : this.town.filter((p) => p !== this.at));
       if (place === undefined) {
+        if (this.at !== null) {
+          this.settled = true;
+          this.moveAt = now + between(this.io.random, AFK_STAY_MS[0], AFK_STAY_MS[1]);
+          return 'running';
+        }
         this.askAt = now + NO_PLACE_WAIT_MS;
         return 'running';
       }
       this.walk = new TownWalk(place, this.io);
+      this.to = place;
     }
     const status = this.walk.tick();
     if (status === 'failed') {
@@ -103,6 +125,9 @@ export class AfkRole implements RoleRunner {
       if (this.io.random() < 0.5) this.io.combatStance();
       else this.io.peaceStance();
       this.settled = true;
+      this.walk = null;
+      this.at = this.to;
+      this.moveAt = now + between(this.io.random, AFK_STAY_MS[0], AFK_STAY_MS[1]);
     }
     return 'running';
   }

@@ -64,6 +64,8 @@ export interface RoleIo {
    * clear): its run a step, its state and flags, whether it has a walk target, dead, frozen.
    */
   moveInfo(): string;
+  /** A jump, as the jump key (2026-11-24, owner: jump when stuck and while looking for monsters). */
+  jump(): void;
   log(line: string): void;
 }
 
@@ -76,6 +78,8 @@ export interface FarmControl {
   stop(reason: string): void;
   /** A monster targeted or a fight on (the role does not end mid-fight). */
   fighting(): boolean;
+  /** Auto Play looking for a monster (none in reach yet). */
+  seeking(): boolean;
 }
 
 /** Ground distance (x, z). */

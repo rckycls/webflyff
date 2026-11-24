@@ -110,13 +110,14 @@ export function renameMover(world: Pick<WorldState, 'moverByPlayerId'>, playerId
  * shot, `AttackLoop.automaticShot`), the own mover where that is `ControlPlayer`, every mover's step, the PLAYERCORR it
  * may owe, what the step played, and the views' step.
  */
-export function rulesStep(p: RulesStepParts, now: number, role?: () => void): void {
+export function rulesStep(p: RulesStepParts, now: number, role?: () => void, jump = false): void {
   const own = p.world.self();
   p.attack.onReleased();
   role?.();
   if (own !== undefined) {
     const skillBranch = p.skillUse.step(own, (objectId) => p.world.movers.get(objectId));
-    if (p.attack.step(skillBranch, now)) p.ownMover.control(own, STAND, null);
+    // 2026-11-24 (owner: jump when stuck, and while looking for monsters): the jump key pressed in this step
+    if (p.attack.step(skillBranch, now)) p.ownMover.control(own, STAND, null, false, jump);
   }
   p.world.step();
   p.ownMover.corrected(own);
@@ -137,6 +138,7 @@ export class BotBody implements BotParts {
   private own_: OwnState | undefined;
   private worldId_ = 0;
   private putBacks_ = 0;
+  private jumpNext = false;
   private ground_: Ground | undefined;
   private ownMover_: OwnMover | undefined;
   private focus_: Focus | undefined;
@@ -254,11 +256,18 @@ export class BotBody implements BotParts {
     }
   }
 
+  /** A jump at the next rules step, as the jump key (2026-11-24). */
+  jump(): void {
+    this.jumpNext = true;
+  }
+
   /** One rules step (`rulesStep`), with `role` where the screen steps Auto Play: before the attack loop reads its commands. */
   step(role?: () => void): void {
     const world = this.world_, ownMover = this.ownMover_, attack = this.attack_, skillUse = this.skillUse_, views = this.views;
     if (!this.playing || world === undefined || ownMover === undefined || attack === undefined || skillUse === undefined || views === undefined) return;
-    rulesStep({ world, ownMover, attack, skillUse, views, take: () => this.take(world) }, performance.now(), role);
+    const jump = this.jumpNext;
+    this.jumpNext = false;
+    rulesStep({ world, ownMover, attack, skillUse, views, take: () => this.take(world) }, performance.now(), role, jump);
   }
 
   private async handOver(lobby: HeadlessLobby, slot: number): Promise<WorldEntry> {

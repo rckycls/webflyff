@@ -7,6 +7,7 @@ import type { AutoPlaySettings } from '@flyffweb/client/src/world/autoplay/setti
 import type { Spot } from '../settings';
 import { RouteWalker } from './route';
 import type { FarmControl, RoleIo, RoleRunner, RoleStatus } from './types';
+import { between } from './types';
 
 /** A real player fighting within this of the spot's centre (m)... */
 const PLAYER_NEAR_M = 15;
@@ -51,7 +52,16 @@ export function farmSettings(spot: Spot, potion: number, readySkills: readonly n
   return s;
 }
 
-type Phase = 'out' | 'waiting' | 'farming' | 'back' | 'reviving' | 'done';
+type Phase = 'out' | 'spreading' | 'waiting' | 'farming' | 'back' | 'reviving' | 'done';
+
+/**
+ * 2026-11-24 (owner: hunters of a field did the same things and stood stacked): from the spot's centre each hunter walks
+ * to a point of its own this far away (m) and starts Auto Play there, with a radius of its own (the spot's, 0.8 to 1.2
+ * times); while Auto Play looks for monsters it jumps now and then (ms between jumps).
+ */
+const SPREAD_M: [number, number] = [3, 10];
+const RADIUS_FACTOR: [number, number] = [0.8, 1.2];
+const SEEK_JUMP_MS: [number, number] = [5_000, 15_000];
 
 /** A support waits this long at the spot for a party mate before it hunts on its own (ms). */
 const MATE_WAIT_MS = 60_000;
@@ -72,6 +82,9 @@ export class FarmRole implements RoleRunner {
   /** A support's Auto Play runs Support mode; when it hunts alone, when it looks for a mate next. */
   private supporting = false;
   private mateCheckAt = 0;
+  /** Its own Auto Play radius (m), and when it jumps next while Auto Play looks for monsters (0: not looking). */
+  private readonly radius: number;
+  private jumpAt = 0;
 
   constructor(
     private readonly spot: Spot,
@@ -83,6 +96,7 @@ export class FarmRole implements RoleRunner {
   ) {
     // through town to the route's start, then the route out, then the spot
     this.walker = new RouteWalker([...io.pathTo(route[0]!), ...route.slice(1), spot.center], io);
+    this.radius = Math.max(6, Math.round(spot.radius * (RADIUS_FACTOR[0] + (RADIUS_FACTOR[1] - RADIUS_FACTOR[0]) * io.random())));
   }
 
   tick(): RoleStatus {
@@ -103,11 +117,16 @@ export class FarmRole implements RoleRunner {
           if (this.plan.support !== undefined && !this.plan.support.mateInView()) {
             this.waitUntil = this.io.now() + MATE_WAIT_MS;
             this.phase = 'waiting';
-          } else this.startFarming();
+          } else if (this.plan.support !== undefined) this.startFarming();
+          else this.spread();
         }
         else if (status === 'failed') this.phase = 'done';
         break;
       }
+      case 'spreading':
+        // at its own point, or stuck on the way to it: Auto Play from where it stands
+        if (this.walker.tick() !== 'walking') this.startFarming();
+        break;
       case 'waiting':
         if (this.plan.support?.mateInView() === true || this.io.now() >= this.waitUntil) this.startFarming();
         break;
@@ -145,7 +164,7 @@ export class FarmRole implements RoleRunner {
     const potion = held(this.plan.potions);
     const farm = this.makeFarm();
     this.farm = farm;
-    const settings = farmSettings(this.spot, potion, this.plan.readySkills, this.plan.buffs, held(this.plan.mpPotions), held(this.plan.fpPotions));
+    const settings = farmSettings({ ...this.spot, radius: this.radius }, potion, this.plan.readySkills, this.plan.buffs, held(this.plan.mpPotions), held(this.plan.fpPotions));
     this.supporting = this.plan.support?.mateInView() === true;
     if (this.supporting) {
       settings.mode = 'support';
@@ -162,10 +181,25 @@ export class FarmRole implements RoleRunner {
     this.phase = 'farming';
   }
 
+  /** From the spot's centre to a point of its own in the field (`SPREAD_M`). */
+  private spread(): void {
+    const r = this.io.random, c = this.spot.center;
+    const d = SPREAD_M[0] + (SPREAD_M[1] - SPREAD_M[0]) * r(), angle = 2 * Math.PI * r();
+    this.walker = new RouteWalker([[c[0] + Math.cos(angle) * d, c[1], c[2] + Math.sin(angle) * d]], this.io);
+    this.phase = 'spreading';
+  }
+
   private farmStep(): void {
     const farm = this.farm!;
     farm.step();
     const now = this.io.now();
+    // looking for monsters: a jump now and then (owner 2026-11-24)
+    if (!farm.seeking()) this.jumpAt = 0;
+    else if (this.jumpAt === 0) this.jumpAt = now + between(this.io.random, SEEK_JUMP_MS[0], SEEK_JUMP_MS[1]);
+    else if (now >= this.jumpAt) {
+      this.io.jump();
+      this.jumpAt = now + between(this.io.random, SEEK_JUMP_MS[0], SEEK_JUMP_MS[1]);
+    }
     if (this.io.playersFightingNear(this.spot.center, PLAYER_NEAR_M)) this.playerSince ??= now;
     else this.playerSince = null;
     const playerTookIt = this.playerSince !== null && now - this.playerSince >= PLAYER_NEAR_MS;

@@ -72,6 +72,22 @@ describe('RouteWalker', () => {
     expect(io.calls.at(-1)).toBe('walk 10,0,0');
   });
 
+  it('jumps when a leg made no progress for 5 s, as it asks again (owner 2026-11-24: jump when stuck)', () => {
+    const io = fakeIo();
+    const walker = new RouteWalker([[10, 0, 0], [20, 0, 0], [30, 0, 0]], io);
+    walker.tick();
+    walker.tick(); // at 10, on to 20 (the fake's walks arrive at once)
+    io.stuck = true;
+    for (let t = 0; t <= 4000; t += 1000) {
+      io.t = t;
+      walker.tick();
+    }
+    expect(io.calls).not.toContain('jump');
+    io.t = 6000;
+    walker.tick();
+    expect(io.calls.slice(-2)).toEqual(['jump', 'walk 30,0,0']);
+  });
+
   it('walks a route backwards', () => {
     const io = fakeIo();
     const walker = new RouteWalker([[10, 0, 0], [20, 0, 0]], io, { reverse: true });
