@@ -5,7 +5,7 @@ const MIN = 60_000;
 
 describe('fixed roles', () => {
   it('runs each fixed role as the role that does it', () => {
-    expect(FIXED_ROLE).toEqual({ idle: 'afk', patrol: 'wandering', hunter: 'farming', vendor: 'shop' });
+    expect(FIXED_ROLE).toEqual({ idle: 'afk', patrol: 'wandering', hunter: 'farming', vendor: 'shop', giants: 'giants' });
   });
 
   it('idles 10-25 minutes, patrols 20-60, hunts 1-3 hours, keeps its shop open 20-40, then starts the same role again', () => {

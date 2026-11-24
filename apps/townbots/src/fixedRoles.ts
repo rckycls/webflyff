@@ -8,11 +8,11 @@ import type { RoleRunner, RoleStatus } from './roles/types';
 const MIN = 60_000;
 
 /** The role that does each fixed role's work. */
-export const FIXED_ROLE: Readonly<Record<BotRole, Role>> = { idle: 'afk', patrol: 'wandering', hunter: 'farming', vendor: 'shop' };
+export const FIXED_ROLE: Readonly<Record<BotRole, Role>> = { idle: 'afk', patrol: 'wandering', hunter: 'farming', vendor: 'shop', giants: 'giants' };
 
 /** One run of each fixed role (ms): from the first to the second; a vendor closes for a short break after each run. */
 const DURATION: Readonly<Record<BotRole, readonly [number, number]>> = {
-  idle: [10 * MIN, 25 * MIN], patrol: [20 * MIN, 60 * MIN], hunter: [60 * MIN, 180 * MIN], vendor: [20 * MIN, 40 * MIN],
+  idle: [10 * MIN, 25 * MIN], patrol: [20 * MIN, 60 * MIN], hunter: [60 * MIN, 180 * MIN], vendor: [20 * MIN, 40 * MIN], giants: [60 * MIN, 180 * MIN],
 };
 
 /** When its role cannot start (every spot taken, fighting off), the bot stands about this long and tries again (ms). */

@@ -4,21 +4,24 @@
 // what it refused, so a broken file says where it is broken.
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { chatBytes, validateCharacterName } from '@flyffweb/protocol';
+import { chatBytes, isGameText, validateCharacterName } from '@flyffweb/protocol';
 import type { Vec3 } from '@flyffweb/protocol';
 import type { NameWords } from './names';
 import { townNodes } from './townGraph';
 
 export type Group = 'rookie' | 'first' | 'veteran' | 'hero';
-export type Role = 'farming' | 'wandering' | 'upgrading' | 'shop' | 'afk';
-export const ROLES: readonly Role[] = ['farming', 'wandering', 'upgrading', 'shop', 'afk'];
+export type Role = 'farming' | 'wandering' | 'upgrading' | 'shop' | 'afk' | 'giants';
+export const ROLES: readonly Role[] = ['farming', 'wandering', 'upgrading', 'shop', 'afk', 'giants'];
+/** The language a bot now and then talks in: Vietnamese, Thai (in Latin letters), Brazilian Portuguese, American English. */
+export type Lang = 'vi' | 'th' | 'pt' | 'en';
+const LANGS: readonly Lang[] = ['vi', 'th', 'pt', 'en'];
 /**
  * A bot's own role for good (2026-11-24, 120 bots: the owner gives each place so many of each): standing about town
  * (`idle`), walking round it (`patrol`), hunting its `spots` (`hunter`) or keeping its shop (`vendor`). A bot with none
  * takes turns at the region's roles (`Region.roleTargets`), as before.
  */
-export type BotRole = 'idle' | 'patrol' | 'hunter' | 'vendor';
-export const BOT_ROLES: readonly BotRole[] = ['idle', 'patrol', 'hunter', 'vendor'];
+export type BotRole = 'idle' | 'patrol' | 'hunter' | 'vendor' | 'giants';
+export const BOT_ROLES: readonly BotRole[] = ['idle', 'patrol', 'hunter', 'vendor', 'giants'];
 const GROUPS: readonly Group[] = ['rookie', 'first', 'veteran', 'hero'];
 /** Each group's levels and job ids: [min level, max level, min job, max job]. */
 const GROUP_RANGES: Record<Group, [number, number, number, number]> = {
@@ -49,8 +52,8 @@ export interface BotSpec {
   /** Its party (bots with the same id hunt together) and whether it is the party's support. */
   party?: string;
   support: boolean;
-  /** `vi`: it now and then says a line in Vietnamese. */
-  lang?: 'vi';
+  /** The language it now and then says a line in (`TalkPlan.viLines`, or `TalkPlan.langs[lang]`). */
+  lang?: Lang;
   /** It is one of the bots that shout. */
   shout: boolean;
 }
@@ -84,6 +87,8 @@ export interface Places {
    * along, never a place it goes to. Without them a bot revived in a spot no straight walk leaves stayed there.
    */
   revival?: Vec3[];
+  /** Boxes (world x/z) a bot leaving the place on foot may stand in at the end of its walk: the place's exits. */
+  exits?: Array<{ minX: number; maxX: number; minZ: number; maxZ: number }>;
 }
 
 export interface ItemPlan {
@@ -112,7 +117,11 @@ export interface ItemPlan {
  * `arriveItem`: the Blinkwing that brings a bot back there (after a death sends it to another town or world);
  * `homeItem`: the Blinkwing to its town (2026-11-24: a hunter that cannot hunt goes home with it; `arriveItem` when none).
  */
-export interface Region { roleTargets: Record<Role, number>; places: Places; world: number; arriveItem?: number; homeItem?: number }
+export interface Region {
+  roleTargets: Record<Role, number>; places: Places; world: number; arriveItem?: number; homeItem?: number;
+  /** How a bot gets in on foot after it arrives: the way points (world 1, at least one) and the tower floor it starts on. */
+  entry?: { walk: Vec3[]; towerFloor?: 1 | 2 | 3 | 4 | 5 };
+}
 
 /** Setup's job changes and skill lines, by the bot's final job id. */
 export interface SetupPlan { jobChains: Record<string, number[]>; skillLines: Record<string, string[]> }
@@ -146,7 +155,15 @@ export interface TalkPlan {
   fullShout?: number;
   /** How often a shout comes across all the bots, from and to (seconds; 2026-11-24; 180-300 when not given). */
   shoutEverySeconds?: [number, number];
+  /** The other languages' own talk, by language (not Vietnamese: it has its own lists above). */
+  langs?: Partial<Record<Exclude<Lang, 'vi'>, LangTalk>>;
 }
+
+/** One language's talk: shouts, small talk, replies, a line on dying and on a kill, and scripted talks between bots. */
+export interface LangTalk { shouts: string[]; lines: string[]; replies: string[]; deaths: string[]; kills: string[]; scripts: Script[] }
+
+/** A talk between 2 or 3 bots: 3 to 8 lines, `who` being the speaker's number. */
+export interface Script { speakers: 2 | 3; lines: Array<{ who: 0 | 1 | 2; text: string }> }
 
 const DEFAULT_PORT = 8095;
 const MAX_REPLY = 100;
@@ -215,9 +232,10 @@ function bot(value: unknown, path: string): BotSpec {
   };
   const role = b.role === undefined ? undefined : b.role as BotRole;
   if (role !== undefined && !BOT_ROLES.includes(role)) fail(`${path}.role`, `must be one of ${BOT_ROLES.join(', ')}`);
-  if (b.lang !== undefined && b.lang !== 'vi') fail(`${path}.lang`, 'must be vi');
+  if (b.lang !== undefined && !LANGS.includes(b.lang as Lang)) fail(`${path}.lang`, `must be one of ${LANGS.join(', ')}`);
   const title = b.title === undefined ? undefined : str(b.title, `${path}.title`);
   if (title !== undefined && title.length > MAX_TITLE) fail(`${path}.title`, `is longer than ${MAX_TITLE} characters`);
+  if (title !== undefined && !gameText(title)) fail(`${path}.title`, 'has a character the game cannot show (windows-1252 only)');
   return {
     account: str(b.account, `${path}.account`).trim().toLowerCase(),
     password: str(b.password, `${path}.password`),
@@ -232,7 +250,7 @@ function bot(value: unknown, path: string): BotSpec {
     ...(b.stock === undefined ? {} : { stock: str(b.stock, `${path}.stock`) }),
     ...(b.party === undefined ? {} : { party: str(b.party, `${path}.party`) }),
     support: flag('support'),
-    ...(b.lang === undefined ? {} : { lang: 'vi' as const }),
+    ...(b.lang === undefined ? {} : { lang: b.lang as Lang }),
     shout: flag('shout'),
   };
 }
@@ -244,6 +262,10 @@ function checkRole(b: BotSpec, path: string, home: Region, vendorSpots: Map<numb
   if (b.role === 'hunter') {
     if (b.spots === undefined || b.spots.length === 0) fail(`${path}.spots`, 'must name at least one of its region\'s spots');
     b.spots.forEach((id, i) => { if (!p.spots.some((s) => s.id === id)) fail(`${path}.spots[${i}]`, `names no spot in ${b.home}`); });
+  }
+  if (b.role === 'giants') {
+    if (p.spots.length === 0) fail(`${path}.role`, `needs spots: ${b.home} has none`);
+    b.spots?.forEach((id, i) => { if (!p.spots.some((s) => s.id === id)) fail(`${path}.spots[${i}]`, `names no spot in ${b.home}`); });
   }
   if (b.role === 'vendor') {
     if (b.shopSpot === undefined) fail(`${path}.shopSpot`, 'must be given for a vendor');
@@ -284,6 +306,15 @@ function places(value: unknown, path: string): Places {
     const npc = obj(p.upgradeNpc, `${path}.upgradeNpc`);
     parsed.upgradeNpc = { pos: vec(npc.pos, `${path}.upgradeNpc.pos`), npcId: str(npc.npcId, `${path}.upgradeNpc.npcId`) };
   }
+  if (p.exits !== undefined) {
+    parsed.exits = arr(p.exits, `${path}.exits`).map((value, i) => {
+      const at = `${path}.exits[${i}]`, e = obj(value, at);
+      const box = { minX: num(e.minX, `${at}.minX`), maxX: num(e.maxX, `${at}.maxX`), minZ: num(e.minZ, `${at}.minZ`), maxZ: num(e.maxZ, `${at}.maxZ`) };
+      if (box.minX > box.maxX) fail(at, 'must have minX at most maxX');
+      if (box.minZ > box.maxZ) fail(at, 'must have minZ at most maxZ');
+      return box;
+    });
+  }
   if (p.revival !== undefined) parsed.revival = vecs(p.revival, `${path}.revival`);
   if (p.townLinks !== undefined) {
     const names = townNodes(parsed);
@@ -309,12 +340,20 @@ function region(value: unknown, path: string): Region {
   const r = obj(value, path);
   const parsed = places(r.places, `${path}.places`);
   const targetsJson = r.roleTargets === undefined ? {} : obj(r.roleTargets, `${path}.roleTargets`);
-  const roleTargets = Object.fromEntries(ROLES.map((role) => [role, targetsJson[role] === undefined && r.roleTargets === undefined ? 0 : int(targetsJson[role], `${path}.roleTargets.${role}`, 0)])) as Record<Role, number>;
+  const roleTargets = Object.fromEntries(ROLES.map((role) => [role, targetsJson[role] === undefined && (r.roleTargets === undefined || role === 'giants') ? 0 : int(targetsJson[role], `${path}.roleTargets.${role}`, 0)])) as Record<Role, number>;
   for (const [role, missing, what] of CANNOT) {
     if (roleTargets[role] > 0 && missing(parsed)) fail(`${path}.roleTargets.${role}`, `must be 0: the region has ${what}`);
   }
+  let entry: Region['entry'];
+  if (r.entry !== undefined) {
+    const e = obj(r.entry, `${path}.entry`);
+    const walk = vecs(e.walk, `${path}.entry.walk`);
+    if (walk.length === 0) fail(`${path}.entry.walk`, 'must have at least one point');
+    entry = { walk, ...(e.towerFloor === undefined ? {} : { towerFloor: int(e.towerFloor, `${path}.entry.towerFloor`, 1, 5) as 1 | 2 | 3 | 4 | 5 }) };
+  }
   return {
     roleTargets, places: parsed,
+    ...(entry === undefined ? {} : { entry }),
     world: r.world === undefined ? 1 : int(r.world, `${path}.world`, 1, 9999),
     ...(r.arriveItem === undefined ? {} : { arriveItem: int(r.arriveItem, `${path}.arriveItem`, 1) }),
     ...(r.homeItem === undefined ? {} : { homeItem: int(r.homeItem, `${path}.homeItem`, 1) }),
@@ -421,7 +460,10 @@ export function parseSettings(json: unknown): TownBotsSettings {
   });
   const replies = arr(root.replies, 'replies').map((v, i) => str(v, `replies[${i}]`));
   if (replies.length === 0) fail('replies', 'must hold at least one line');
-  replies.forEach((line, i) => { if (line.length > MAX_REPLY) fail(`replies[${i}]`, `is longer than ${MAX_REPLY} characters`); });
+  replies.forEach((text, i) => {
+    if (text.length > MAX_REPLY) fail(`replies[${i}]`, `is longer than ${MAX_REPLY} characters`);
+    if (!gameText(text)) fail(`replies[${i}]`, 'has a character the game cannot show (windows-1252 only)');
+  });
   return {
     gatewayConfig: str(root.gatewayConfig, 'gatewayConfig'),
     listenPort: root.listenPort === undefined ? DEFAULT_PORT : int(root.listenPort, 'listenPort', 1, 65535),
@@ -436,14 +478,57 @@ export function parseSettings(json: unknown): TownBotsSettings {
   };
 }
 
+/** Whether every character of `text` is a printable windows-1252 one (the game's own code page: no Thai script, no emoji). */
+export function gameText(text: string): boolean {
+  return isGameText(text);
+}
+
+/** One line of talk: at most 100 characters, windows-1252 only, sendable by the chat. */
+function line(value: unknown, path: string): string {
+  const text = str(value, path);
+  if (text.length > MAX_REPLY) fail(path, `is longer than ${MAX_REPLY} characters`);
+  if (!gameText(text)) fail(path, 'has a character the game cannot show (windows-1252 only)');
+  try { chatBytes(text); } catch { fail(path, 'has a character the game\'s chat cannot send'); }
+  return text;
+}
+
 /** A talk list: lines the game's chat can send, at most 100 characters each. */
 function lines(value: unknown, path: string): string[] {
-  return arr(value, path).map((v, i) => {
-    const line = str(v, `${path}[${i}]`);
-    if (line.length > MAX_REPLY) fail(`${path}[${i}]`, `is longer than ${MAX_REPLY} characters`);
-    try { chatBytes(line); } catch { fail(`${path}[${i}]`, 'has a character the game\'s chat cannot send'); }
-    return line;
+  return arr(value, path).map((v, i) => line(v, `${path}[${i}]`));
+}
+
+function script(value: unknown, path: string): Script {
+  const s = obj(value, path);
+  const speakers = int(s.speakers, `${path}.speakers`, 2, 3) as 2 | 3;
+  const list = arr(s.lines, `${path}.lines`);
+  if (list.length < 3 || list.length > 8) fail(`${path}.lines`, 'must have 3 to 8 lines');
+  const spoken = new Set<number>();
+  const parsed = list.map((value, i) => {
+    const at = `${path}.lines[${i}]`, l = obj(value, at);
+    const who = int(l.who, `${at}.who`, 0, speakers - 1) as 0 | 1 | 2;
+    spoken.add(who);
+    return { who, text: line(l.text, `${at}.text`) };
   });
+  if (spoken.size < speakers) fail(`${path}.lines`, 'must have every speaker say at least one line');
+  return { speakers, lines: parsed };
+}
+
+function langTalk(value: unknown, path: string): LangTalk {
+  const t = obj(value, path);
+  return {
+    shouts: lines(t.shouts, `${path}.shouts`), lines: lines(t.lines, `${path}.lines`), replies: lines(t.replies, `${path}.replies`),
+    deaths: lines(t.deaths, `${path}.deaths`), kills: lines(t.kills, `${path}.kills`),
+    scripts: arr(t.scripts, `${path}.scripts`).map((v, i) => script(v, `${path}.scripts[${i}]`)),
+  };
+}
+
+function langs(value: unknown, path: string): NonNullable<TalkPlan['langs']> {
+  const out: NonNullable<TalkPlan['langs']> = {};
+  for (const [key, v] of Object.entries(obj(value, path))) {
+    if (key !== 'th' && key !== 'pt' && key !== 'en') fail(`${path}.${key}`, 'must be th, pt or en');
+    out[key] = langTalk(v, `${path}.${key}`);
+  }
+  return out;
 }
 
 function talk(value: unknown, path: string): TalkPlan {
@@ -452,6 +537,7 @@ function talk(value: unknown, path: string): TalkPlan {
     shouts: lines(t.shouts, `${path}.shouts`), viShouts: lines(t.viShouts, `${path}.viShouts`), viLines: lines(t.viLines, `${path}.viLines`),
     ...(t.fullShout === undefined ? {} : { fullShout: int(t.fullShout, `${path}.fullShout`, 1) }),
     ...(t.shoutEverySeconds === undefined ? {} : { shoutEverySeconds: secondsRange(t.shoutEverySeconds, `${path}.shoutEverySeconds`) }),
+    ...(t.langs === undefined ? {} : { langs: langs(t.langs, `${path}.langs`) }),
   };
 }
 

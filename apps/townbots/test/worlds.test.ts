@@ -3,7 +3,7 @@ import type { Region } from '../src/settings';
 import { objectCenters } from '../src/worlds';
 
 const region = (world: number, at: number): Region => ({
-  world, roleTargets: { farming: 0, wandering: 0, upgrading: 0, shop: 0, afk: 0 },
+  world, roleTargets: { farming: 0, wandering: 0, upgrading: 0, shop: 0, afk: 0, giants: 0 },
   places: {
     town: [[at + 1, 0, at + 1]], lodestar: [at, 0, at], shopSpots: [[at + 2, 0, at + 2]],
     spots: [{ id: 's', center: [at + 500, 0, at + 500], radius: 10, kinds: [1], minLevel: 1, maxLevel: 9, route: 'r', max: 2 }],

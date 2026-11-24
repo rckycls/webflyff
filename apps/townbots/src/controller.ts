@@ -469,6 +469,8 @@ export class BotController {
           ...(spec.support && party !== undefined ? { support: this.supportPlan() } : {}) };
         return new FarmRole(spot, places.routes[spot.route]!, plan, io, () => this.farmControl(), duration);
       }
+      case 'giants':
+        return undefined; // the giants role comes with its own task
       case 'wandering':
         return new WanderRole(places.town, io, duration, FRIENDLY_MOTIONS);
       case 'afk':

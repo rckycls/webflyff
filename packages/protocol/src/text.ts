@@ -43,3 +43,14 @@ export function encodeGameText(text: string, max: number, lineBreaks = false): U
     return byte ?? 0;
   }));
 }
+
+/**
+ * Whether `text` can be sent as game text: every character is one of the code page's own printable ones (no control
+ * character, no C1 hole such as 0x81, nothing outside windows-1252, so no emoji and no other script).
+ */
+export function isGameText(text: string): boolean {
+  return Array.from(text).every((character) => {
+    const byte = characters.get(character);
+    return byte !== undefined && byte >= 0x20 && byte !== 0x7f && !(byte >= 0x80 && byte <= 0x9f && character.charCodeAt(0) <= 0x9f);
+  });
+}

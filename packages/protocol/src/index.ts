@@ -1,6 +1,6 @@
 export { ProtocolError } from './errors';
 export { bytesToHex, hexToBytes } from './hex';
-export { decodeText, encodeAscii, encodeGameText } from './text';
+export { decodeText, encodeAscii, encodeGameText, isGameText } from './text';
 export { ArReader } from './ar/ArReader';
 export { ArWriter } from './ar/ArWriter';
 export { crc32 } from './framing/crc32';
