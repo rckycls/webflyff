@@ -82,6 +82,12 @@ const RESTRICTED_SCROLLS: ReadonlySet<number> = new Set([26461, 26462, 26563, 10
 const VENDOR_TAB_MAX = 100;
 /** The movers whose drop roll the level gap does not cut (CMover::DropItem, Mover.cpp:7818-7823). */
 const NO_LEVEL_CUT = ['MI_CLOCKWORK1', 'MI_DEMIAN5', 'MI_KEAKOON5', 'MI_MUFFRIN5'];
+/**
+ * RANK_BOSS (Resource/defineAttribute.h:162): the giants. Since server patch 2026-11-24-giants-buffpang
+ * (owner, "giants should drop their normal loot even when the player is overleveled") CMover::DropItem does not cut
+ * their drop roll by the level gap either.
+ */
+const RANK_BOSS = 4;
 /** LANG_KOR (Resource/lang.h:6): the World halves the Buff Breaker's world-wide drop outside Korea. */
 const LANG_KOR = 0;
 /** WorldServer.rc's IDS_LANG and IDS_SUBLANG when WorldServer.ini gives none: LANG_ENG, sub-language 0. */
@@ -340,7 +346,7 @@ export function buildItemDirectory(res: ResourceReader, warn: (source: string, m
       name: prop.name, level: prop.level, rank: prop.rank, maxItems: own?.maxItems ?? 0, spawns: [],
       ...(prop.flying ? { flying: true as const } : {}),
       ...(prop.killable === 1 ? { killable: true as const } : {}),
-      ...(noCut.has(id) ? { noLevelCut: true as const } : {}),
+      ...(noCut.has(id) || prop.rank === RANK_BOSS ? { noLevelCut: true as const } : {}),
     };
     monsters[String(id)] = monster;
     return monster;

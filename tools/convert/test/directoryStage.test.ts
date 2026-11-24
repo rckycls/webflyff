@@ -126,6 +126,12 @@ describe('the directory stage', () => {
     expect(dir.monsters['23']!.reach).toEqual({ a: [0, 0], b: [1, 1] });
   });
 
+  it('a giant (RANK_BOSS) has no level-gap cut, as the World since 2026-11-24; a common monster keeps it', () => {
+    const dir = buildItemDirectory(resource(BASE_FILES, world), () => {});
+    expect(dir.monsters['23']!.noLevelCut).toBe(true);
+    expect(dir.monsters['20']!.noLevelCut).toBeUndefined();
+  });
+
   it('a DropKind: the kind\'s items of the level range (level - 5 to - 2) share the roll', () => {
     const dir = buildItemDirectory(resource(BASE_FILES, world), () => {});
     const rows = ['502', '503'].map((id) => dir.items[id]!.find((s) => s.t === 'kind'));
