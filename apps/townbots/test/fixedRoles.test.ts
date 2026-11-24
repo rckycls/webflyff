@@ -35,6 +35,19 @@ describe('needsArrival', () => {
   });
 });
 
+describe('TrapEscape (2026-11-24: a bot no walk gets out from)', () => {
+  it("uses its town's Blinkwing at once, then at most every 10 minutes; without one it says so as often", async () => {
+    const { TrapEscape } = await import('../src/fixedRoles');
+    const escape = new TrapEscape();
+    expect(escape.ask(0, true)).toBe('use');
+    expect(escape.ask(5 * MIN, true)).toBe('wait');
+    expect(escape.ask(10 * MIN, true)).toBe('use');
+    expect(escape.ask(11 * MIN, false)).toBe('wait');
+    expect(escape.ask(20 * MIN, false)).toBe('none');
+    expect(escape.ask(21 * MIN, false)).toBe('wait');
+  });
+});
+
 describe('HuntRecovery (2026-11-24)', () => {
   it('after two hunts in a row that farmed under a minute, the hunter goes home, and counts afresh', () => {
     const r = new HuntRecovery();

@@ -54,6 +54,11 @@ export interface RoleIo {
   onDrop(role: Role): void;
   /** How often the World put the bot back (its own SETPOS, a refused position) so far (2026-11-24). */
   putBacks(): number;
+  /**
+   * A town walk failed from every start (`TownWalk`): no straight walk gets the bot out of where it stands (2026-11-24,
+   * the first run of 120: bots left on fenced grass by the bridge since round 2). It takes its town's Blinkwing.
+   */
+  trapped(): void;
   log(line: string): void;
 }
 

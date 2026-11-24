@@ -59,6 +59,24 @@ export class HuntRecovery {
   }
 }
 
+/** A trapped bot uses its town's Blinkwing at most this often (ms). */
+const TRAP_ESCAPE_EVERY_MS = 10 * MIN;
+
+/**
+ * A bot no walk gets out from where it stands (2026-11-24, the first run of 120: bots left on fenced grass since round
+ * 2; `RoleIo.trapped`): it uses its town's Blinkwing (`use`), at most every 10 minutes (`wait` in between); holding
+ * none, `none` as often (the refill brings 3).
+ */
+export class TrapEscape {
+  private last = -Infinity;
+
+  ask(now: number, holdsWing: boolean): 'use' | 'wait' | 'none' {
+    if (now - this.last < TRAP_ESCAPE_EVERY_MS) return 'wait';
+    this.last = now;
+    return holdsWing ? 'use' : 'none';
+  }
+}
+
 /** The item that takes a bot of `region` to its town: the town's own Blinkwing, else the region's arrival one. */
 export function homeItem(region: Pick<Region, 'homeItem' | 'arriveItem'>): number | undefined {
   return region.homeItem ?? region.arriveItem;

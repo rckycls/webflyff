@@ -22,7 +22,7 @@ import { RenameTimer, mayRename } from './rename';
 import { ReviveWatch } from './revive';
 import { pickCombatSkills } from './combat';
 import type { Gear } from './combat';
-import { FIXED_FALLBACK_MS, FIXED_ROLE, HuntRecovery, StandRole, VendorRelog, fixedDuration, homeItem, needsArrival, vendorBreakMs } from './fixedRoles';
+import { FIXED_FALLBACK_MS, FIXED_ROLE, HuntRecovery, StandRole, TrapEscape, VendorRelog, fixedDuration, homeItem, needsArrival, vendorBreakMs } from './fixedRoles';
 import { RolePlanner } from './roles';
 import { FarmRole, SpotBook } from './roles/farm';
 import type { FarmPlan } from './roles/farm';
@@ -96,6 +96,9 @@ export class BotController {
   private readonly rename: RenameTimer;
   /** 2026-11-24: a hunter's failed hunts in a row (two: home first). */
   private readonly hunts = new HuntRecovery();
+  /** 2026-11-24: a town walk said the bot is trapped (`RoleIo.trapped`), and when it last took a Blinkwing out. */
+  private trappedNow = false;
+  private readonly trap = new TrapEscape();
   /** 2026-11-24: its party in the game, and when its leader last invited each mate (by account). */
   private readonly party = new PartyMembers();
   private readonly invitedAt = new Map<string, number>();
@@ -224,6 +227,37 @@ export class BotController {
       return;
     }
     if (this.runner.tick() === 'done') this.nextRole(true);
+    if (this.trappedNow) {
+      this.trappedNow = false;
+      this.escapeTrap();
+    }
+  }
+
+  /**
+   * No walk gets the bot out of where it stands (2026-11-24, the first run of 120: bots left on fenced grass by the
+   * bridge since round 2, every walk "stuck" within 20 s of the log-in): it takes its town's Blinkwing (every bot holds 3),
+   * at most every 10 minutes, waits for the cast, and starts its role again from where it lands.
+   */
+  private escapeTrap(): void {
+    const itemId = homeItem(this.w.region);
+    const wing = itemId === undefined ? undefined : [...this.bag().values()].find((it) => it.itemId === itemId && it.count > 0);
+    const answer = this.trap.ask(Date.now(), wing !== undefined);
+    if (answer === 'wait') return;
+    const pos = this.body.self()?.act.body.pos;
+    const at = pos === undefined ? 'its place' : `${Math.round(pos[0])},${Math.round(pos[2])}`;
+    if (answer === 'none' || wing === undefined) {
+      this.w.log(`${this.name}: trapped at ${at} (no walk gets out) and no Blinkwing: refill`);
+      return;
+    }
+    this.body.session?.sendUseItem(wing.objectId);
+    this.w.log(`${this.name}: trapped at ${at} (no walk gets out): a Blinkwing home`);
+    this.runner?.stop();
+    this.w.spots.release(this.key);
+    this.w.places.release(this.key);
+    this.releaseField();
+    this.feed = undefined;
+    const castUntil = Date.now() + HOME_CAST_MS;
+    this.runner = { role: 'afk', tick: () => (Date.now() < castUntil ? 'running' : 'done'), busy: () => false, stop: () => {} };
   }
 
   /** What the bot holds of `ids` (not worn), while it is in the world. */
@@ -667,6 +701,7 @@ export class BotController {
       },
       onDrop: (role) => this.w.planner.drop(this.key, role),
       putBacks: () => body.putBacks,
+      trapped: () => { this.trappedNow = true; },
       log: (line) => this.w.log(`${this.name}: ${line}`),
     };
   }

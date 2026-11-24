@@ -109,6 +109,25 @@ describe('TownWalk', () => {
     expect(status).toBe('failed');
   });
 
+  it('says the bot is trapped once every start failed (2026-11-24: bots left behind fences by the bridge), not before', async () => {
+    const { TownWalk } = await import('../src/roles/route');
+    const io = fakeIo();
+    io.stuck = true;
+    let starts = 0;
+    io.pathTo = (target, skip = 0) => { starts = skip + 1; return [[10 + skip * 10, 0, 0], target]; };
+    const walk = new TownWalk([200, 0, 0], io);
+    let status = 'walking';
+    for (let t = 0; t <= 400_000 && status === 'walking'; t += 1000) {
+      io.t = t;
+      status = walk.tick();
+      if (starts < 8) expect(io.trappedCount).toBe(0);
+    }
+    expect(status).toBe('failed');
+    expect(io.trappedCount).toBe(1);
+    walk.tick();
+    expect(io.trappedCount).toBe(1);
+  });
+
   it('arrives on a later start once that way is clear', async () => {
     const { TownWalk } = await import('../src/roles/route');
     const io = fakeIo();

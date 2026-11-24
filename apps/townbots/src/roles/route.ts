@@ -124,11 +124,12 @@ const TOWN_WALK_STARTS = 8;
  * A walk to one place in town, through the places on the way (`RoleIo.pathTo`): the route walker (asked again every
  * few seconds, stuck after 20 s), and `arrived` as soon as the bot is within reach of the place, even in the tick that
  * asked for the walk. A stuck walk starts again from the next nearest place (the nearest may be behind a fence from
- * where the bot stands), `failed` after the 8th.
+ * where the bot stands), `failed` after the 8th, and then the bot is trapped (`RoleIo.trapped`, said once).
  */
 export class TownWalk {
   private walker: RouteWalker;
   private starts = 1;
+  private trappedSaid = false;
 
   constructor(private readonly target: Vec3, private readonly io: RoleIo) {
     this.walker = new RouteWalker(io.pathTo(target), io);
@@ -142,6 +143,10 @@ export class TownWalk {
     }
     const pos = this.io.position();
     if (status === 'walking' && pos !== undefined && groundDistance(pos, this.target) <= ARRIVE_M) return 'arrived';
+    if (status === 'failed' && !this.trappedSaid) {
+      this.trappedSaid = true;
+      this.io.trapped();
+    }
     return status;
   }
 }
