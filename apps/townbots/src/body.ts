@@ -74,9 +74,9 @@ const LETTER_PLAY_FIRST = 0x41, LETTER_PLAY_LAST = 0x46, LETTER_SETUP = 0x50;
 /**
  * Why the bot must not play with the letter its own ADD_OBJ carries (`player.authorization`), or undefined: in the setup
  * only P, otherwise only A-F. A bot left GM by a setup that was cut off never plays as an administrator. 2026-11-24 (the
- * first run of 120): the letter the World gives is the account's, or for a VIP account its character's; the game copies
- * the account's letter onto the character at each log-in, so a P a setup left on a VIP character went at the next one.
- * The bot leaves and tries again (the runner's waits); a letter that stays wrong shows in TownBots -Status.
+ * first run of 120): the letter the World gives is the account's, or for a VIP account its character's, and a setup
+ * left P on the characters (the install and the maintenance now set the characters' letters too). The bot leaves and
+ * tries again (the runner's waits); a letter that stays wrong shows in TownBots -Status.
  */
 export function letterRefusal(authorization: number, setup: boolean): string | undefined {
   const letter = String.fromCharCode(authorization);

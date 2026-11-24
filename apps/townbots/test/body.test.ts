@@ -46,7 +46,7 @@ describe('letterRefusal', () => {
     expect(letterRefusal(0x45, true)).toMatch(/setup/);
   });
 
-  it('says the bot tries again, not to install again (2026-11-24: the P a setup left on a VIP character went at the next log-in)', () => {
+  it('says the bot tries again, not to install again (2026-11-24: a P a setup left on a VIP character; -Maintenance sets the letters again)', () => {
     expect(letterRefusal(0x50, false)).not.toMatch(/Install-TownBots/);
     expect(letterRefusal(0x50, false)).toMatch(/tries again/);
   });
