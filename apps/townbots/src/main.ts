@@ -22,6 +22,7 @@ import { RolePlanner } from './roles';
 import { SpotBook } from './roles/farm';
 import { PlaceBook } from './roles/places';
 import { PartyBook } from './party';
+import { ConversationBook } from './conversations';
 import { LinePicker, ShoutClock } from './talk';
 import { Runner } from './runner';
 import type { BotHandle } from './runner';
@@ -166,6 +167,11 @@ async function main(): Promise<void> {
     const online = shouters.filter((c) => c.body.playing);
     online[Math.floor(Math.random() * online.length)]?.shout(shoutLines, viShoutLines);
   }, 5_000);
+  // 2026-11-25: scripted conversations between bots of one language (this program's bots only)
+  const scripts = Object.fromEntries(Object.entries(settings.talk?.langs ?? {}).map(([lang, t]) => [lang, t.scripts]));
+  const book = new ConversationBook(scripts, Math.random, () => Date.now());
+  const talkers = controllers.map((c) => c.talker());
+  const talkTimer = setInterval(() => book.tick(talkers), 2_000);
   log(`town bots: ${handles.length} bots in ${regions.size} regions, their gateway on 127.0.0.1:${gateway.port}`);
   // what the bots cost the server, every 10 minutes
   let cpu = process.cpuUsage();

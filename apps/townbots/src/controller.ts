@@ -38,6 +38,7 @@ import { ShopRole } from './roles/shop';
 import { AfkRole, UpgradeRole, WanderRole } from './roles/town';
 import type { FarmControl, RoleIo, RoleRunner } from './roles/types';
 import { groundDistance } from './roles/types';
+import type { Talker } from './conversations';
 import { SafetyNet } from './safety';
 import { gearToEquip } from './setup';
 import type { TownGraph } from './townGraph';
@@ -643,6 +644,25 @@ export class BotController {
       if (groundDistance(m.act.body.pos as Vec3, self.act.body.pos as Vec3) <= range) return true;
     }
     return false;
+  }
+
+  /**
+   * 2026-11-25: the view the program's ConversationBook takes. Busy: not in the game, dead, shop open, or mid-fight/upgrade.
+   */
+  talker(): Talker {
+    const self = this;
+    return {
+      name: this.name,
+      lang: this.body.spec.lang,
+      get worldId() { return self.body.worldId(); },
+      get pos() { return self.body.self()?.act.body.pos as Vec3 | undefined; },
+      get busy() {
+        const me = self.body.self();
+        return !self.body.playing || me === undefined || isDie(me) || self.runner?.role === 'shop' || self.runner?.busy() === true;
+      },
+      realPlayerWithin: (m) => this.playerNear(m),
+      say: (line) => this.say('nearby', typeLine(line, this.typing, this.w.random)),
+    };
   }
 
   /** A chat line; one the game cannot take is dropped. */
