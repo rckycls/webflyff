@@ -69,7 +69,10 @@ export interface TradeContext {
 
 const emptySide = (): TradeSide => ({ slots: Array.from({ length: MAX_TRADE }, () => null), gold: 0, ok: false });
 
-/** The partner's inventory as TRADE sends it: its items by object ID and `m_apIndex`. */
+/**
+ * The partner's inventory as TRADE sends it: its items by object ID and `m_apIndex`. (Its usable places are not sent; the
+ * own items given are added to it only to be read here, never shown.)
+ */
 function containerOf(message: MessageOf<'trade'>): ItemContainer {
   return { items: new Map(message.items.map((item) => [item.objectId, item])), slots: [...message.slots], positions: BAG_POSITIONS };
 }

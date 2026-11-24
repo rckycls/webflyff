@@ -16,6 +16,7 @@ import { usableFromBag } from '../items/travelItems';
 import { isRide } from '../items/rideItems';
 import { itemIconOf, itemName } from '../pets/petStatus';
 import type { WebItemProp } from '@flyffweb/formats';
+import { BAG_PLACES } from '@flyffweb/protocol';
 import type { InventoryItem } from '@flyffweb/protocol';
 import vipPerinIcon from '../../icons/vip_perin.svg';
 import vipSortIcon from '../../icons/vip_sort.svg';
@@ -67,6 +68,8 @@ export interface InventoryActions {
   hasBuff?(buffType: number, id: number): boolean;
   /** 2026-11-20 (mouse-drag-ui): a line in the system messages (`PutString( prj.GetText( tid ) )`). */
   say?(tid: string): void;
+  /** 2026-11-24 (vip-bag-slots): a line of this client's own in the system messages (the locked places have no game text). */
+  notice?(text: string): void;
   /**
    * 2026-11-20 (mouse-drag-ui): the TID that refuses a ground drop now, before any box opens (a shop, a bank, the trade...
    * open: TID_GAME_TRADELIMITITEM, WndWorld.cpp:7776-7808), or null.
@@ -76,6 +79,9 @@ export interface InventoryActions {
 
 /** 2026-11-20: the penya sack's picture, dragged at the cursor (`CWndGold::OnInitialUpdate`, WndField.cpp:504-507). */
 const PENYA_ICON = 'ui/item/itm_golgolseed.png';
+
+/** 2026-11-24 (vip-bag-slots): said when an item is dropped on a locked place (the server would refuse the move). */
+export const LOCKED_PLACE_TEXT = 'That bag slot is locked. Take items out of it, or get VIP for more slots.';
 
 export class InventoryWindow {
   readonly frame: WindowFrame;
@@ -242,17 +248,21 @@ export class InventoryWindow {
     scroll.addEventListener('touchcancel', finishTouch);
     const grid = this.doc.createElement('div'); grid.className = 'inventory-grid';
     grid.setAttribute('aria-label', 'Inventory bag');
-    for (let slot = 0; slot < 42; slot++) {
+    // 2026-11-24 (vip-bag-slots): the bag's 102 places; from `own.bagLimit` on they are locked (drawn so, refused as a
+    // drop's target, their items still used, moved out, sold, traded or dropped)
+    for (let slot = 0; slot < BAG_PLACES; slot++) {
       const id = own.inventorySlots[slot]!, item = own.inventory.get(id), prop = item && this.data.itemProps.get(item.itemId);
       const cell = this.doc.createElement('button'); cell.type = 'button'; cell.dataset.bagSlot = String(slot); cell.dataset.silent = '';
       cell.className = 'inventory-cell'; cell.classList.toggle('is-selected', id === this.selected && item !== undefined);
+      const locked = own.isLockedPlace(slot);
+      if (locked) { cell.classList.add('is-locked'); cell.dataset.locked = ''; cell.title = 'Locked slot (VIP)'; }
       // 2026-11-05: an item in use drawn at alpha 60 (CWndItemCtrl::OnDraw, WndItemCtrl.cpp:472-487): one a window holds
       // (SetExtra), which is not used nor dragged, and the ticket in use (GetTicket)
       const held = item !== undefined && this.actions.held?.(id) === true;
       if (item !== undefined && (held || this.actions.inUse?.(id) === true)) cell.classList.add('is-in-use');
       // 2026-11-09 (pets R2): the name of `GetName` (a raised pet's "Cage"), the icon of `SetTexture` (by its pet's level)
       const name = item !== undefined && prop !== undefined ? itemName(item, prop, this.data) : 'Unknown item';
-      cell.setAttribute('aria-label', item ? `${name} ×${item.count}, slot ${slot + 1}` : `Empty slot ${slot + 1}`);
+      cell.setAttribute('aria-label', (item ? `${name} ×${item.count}, slot ${slot + 1}` : `Empty slot ${slot + 1}`) + (locked ? ', locked' : ''));
       const iconKey = item === undefined ? null : itemIconOf(item, prop);
       if (iconKey) {
         const icon = this.doc.createElement('img'); icon.src = this.art.url(iconKey); icon.alt = ''; cell.append(icon);
@@ -260,6 +270,7 @@ export class InventoryWindow {
         if (((item?.flag ?? 0) & ITEM_EXPIRED) !== 0) cell.append(this.expiredTint(iconKey));
       } else if (item) cell.append('?');
       if (item) { const count = this.doc.createElement('span'); count.textContent = String(item.count - (this.actions.reservedCount?.(id) ?? 0)); cell.append(count); }
+      if (locked) { const lock = this.doc.createElement('i'); lock.className = 'inventory-lock'; lock.setAttribute('aria-hidden', 'true'); cell.append(lock); }
       cell.addEventListener('click', () => {
         // 2026-11-05: in the upgrade mode a click is its target's (CWndItemCtrl::OnLButtonDown); an empty cell does nothing
         if (this.actions.upgrade?.active() === true) { if (item) this.actions.upgrade.pick(id); return; }
@@ -511,6 +522,10 @@ export class InventoryWindow {
         // the bar, or a quick slot by Attack, which the bag covers: it closes first, the pick kept)
         const pick = this.actions.pickShortcut?.bind(this.actions);
         if (pick) button('taskbar', 'Task bar', () => { this.frame.close(); pick(item.objectId, this.frame.element); });
+        // 2026-11-24 (vip-bag-slots): the phone has no drag in the bag: an item in a locked place moves to the first free
+        // usable one (the move the server allows), when there is one
+        const place = own.inventorySlots.indexOf(item.objectId), free = own.firstFreeUsablePlace();
+        if (own.isLockedPlace(place) && free >= 0) button('unlock', 'Move out', () => this.actions.move(place, free));
         button('drop', 'Drop', () => this.requestDrop(item.objectId));
       }
     }
@@ -679,10 +694,16 @@ export class InventoryWindow {
     event.preventDefault();
     const current = this.own?.inventory?.get(drag.id);
     const source = this.own?.inventorySlots.indexOf(drag.id) ?? -1;
-    if (current?.itemId !== drag.itemId || source < 0 || source >= 42 || this.own!.equipmentObjectIds.includes(drag.id)) return;
+    if (current?.itemId !== drag.itemId || source < 0 || source >= BAG_PLACES || this.own!.equipmentObjectIds.includes(drag.id)) return;
     const target = event.target as Element | null;
     const slot = target?.closest?.<HTMLElement>('[data-bag-slot]');
-    if (slot && this.frame.element.contains(slot)) { this.actions.move(source, Number(slot.dataset.bagSlot)); return; }
+    if (slot && this.frame.element.contains(slot)) {
+      const destination = Number(slot.dataset.bagSlot);
+      // 2026-11-24 (vip-bag-slots): the server takes nothing into a locked place; said here, not sent
+      if (destination !== source && !this.own!.canMoveInBag(source, destination)) { this.actions.notice?.(LOCKED_PLACE_TEXT); return; }
+      this.actions.move(source, destination);
+      return;
+    }
     const equipment = target?.closest?.<HTMLElement>('[data-equipment-part]');
     if (equipment && this.frame.element.contains(equipment)) {
       const item = this.own?.inventory?.get(drag.id);

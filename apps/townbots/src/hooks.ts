@@ -88,7 +88,7 @@ export function headlessHooks(p: BotParts): AutoPlayHooks {
     },
     pick: () => false,
     itemThere: () => false,
-    bagFull: () => bagIsFull(p.own()?.inventory ?? null, p.own()?.inventorySlots ?? []),
+    bagFull: () => bagIsFull(p.own()?.inventory ?? null, p.own()?.inventorySlots ?? [], p.own()?.bagLimit ?? 0),
     holdsWand: () => {
       const world = p.world(), self = world?.self();
       const hand = self === undefined || world === undefined ? null : world.handItem(self);

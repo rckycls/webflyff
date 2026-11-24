@@ -1,4 +1,4 @@
-import { vipShopPrice } from '@flyffweb/protocol';
+import { BAG_PLACES, vipShopPrice } from '@flyffweb/protocol';
 import { createItemDetails, ownTooltipContext, ownVipLevel, positionItemDetails } from './itemDetails';
 import { COUNT_KEYS, CountPad, isPhone, numpad, textButton } from './numpad';
 import type { WebItemProp, WebNpc } from '@flyffweb/formats';
@@ -128,7 +128,7 @@ export class ShopWindow {
   }
   private bag(): InventoryItem[] {
     const own = this.own(); if (!own?.inventory) return [];
-    return own.inventorySlots.slice(0, 42).flatMap((id) => {
+    return own.inventorySlots.slice(0, BAG_PLACES).flatMap((id) => {
       const item = own.inventory!.get(id);
       return item && !own.equipmentObjectIds.includes(id) ? [item] : [];
     });
@@ -340,8 +340,10 @@ export class ShopWindow {
       if (chips && count * cost > chipsHeld(own.inventory.values())) { this.alert('TID_GAME_CANNTBUY_REDCHIP'); return; }
       if (!chips && own.gold <= 0) { this.feedback('Not enough penya.'); return; }
       const pack = Math.max(1, prop.packMax), bag = this.bag();
-      const free = own.inventorySlots.slice(0, 42).filter((id) => !own.inventory!.has(id)).length * pack;
-      const room = bag.filter((entry) => entry.itemId === item.itemId).reduce((total, entry) => total + Math.max(0, pack - entry.count), free);
+      // 2026-11-24 (vip-bag-slots): the usable places only (the server's IsFull), and the stacks there
+      const free = own.freeUsablePlaces() * pack;
+      const room = bag.filter((entry) => entry.itemId === item.itemId && !own.isLockedPlace(own.inventorySlots.indexOf(entry.objectId)))
+        .reduce((total, entry) => total + Math.max(0, pack - entry.count), free);
       // a chip buy also goes on when the chips paid free a slot (OnBuyChipItem, DPSrvr.cpp:12162-12188)
       const chipPack = this.data.itemProps.get(II_CHP_RED)?.packMax ?? 9999;
       if (room < count && !(chips && chipsFreeSlot(own.inventory.values(), count * cost, chipPack))) { this.feedback('Your inventory is full.'); return; }

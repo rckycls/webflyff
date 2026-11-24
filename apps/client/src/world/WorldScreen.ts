@@ -2392,6 +2392,8 @@ export class WorldScreen {
         || this.beautyShop?.hair.isOpen === true ? 'TID_GAME_TRADELIMITITEM'
         : this.itemNpc?.repair.isOpen === true ? 'TID_GAME_REPAIR_NOTDROP' : null),
       say: (tid) => this.say(tid),
+      // 2026-11-24 (vip-bag-slots): a line of this client's own (the locked bag places have no game text)
+      notice: (text) => this.hud?.messages.add(text, this.data?.texts.get('TID_GAME_LACKSPACE')?.color ?? 0xffffffff),
       // 2026-11-10: no move inside the bag while trading (CWndInventory::OnDropIcon, WndField.cpp:2862-2876)
       move: (source, dest) => { if (!this.tradeLimit()) itemActions.move(source, dest); },
       shortcut: (id, slot) => taskBar.setInventoryShortcut(id, slot),
@@ -4911,7 +4913,7 @@ this.follow(world, stage);
       },
       pick: (objectId) => this.itemActions?.pick(objectId, performance.now()) ?? false,
       itemThere: (objectId) => this.world?.groundItems.has(objectId) === true,
-      bagFull: () => bagIsFull(this.own?.inventory ?? null, this.own?.inventorySlots ?? []),
+      bagFull: () => bagIsFull(this.own?.inventory ?? null, this.own?.inventorySlots ?? [], this.own?.bagLimit ?? 0),
       holdsWand: () => this.autoPlayHoldsWand(),
       wandHold: (on) => { if (on) this.attackLoop?.attackButtonDown(performance.now()); else this.attackLoop?.attackButtonUp(performance.now()); },
       alert: () => this.autoPlayAlert(),

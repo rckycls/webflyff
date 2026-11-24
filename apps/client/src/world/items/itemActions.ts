@@ -1,4 +1,5 @@
 import type { WebItemProp } from '@flyffweb/formats';
+import { BAG_PLACES } from '@flyffweb/protocol';
 import type { GroundItem, Vec3 } from '@flyffweb/protocol';
 import type { OwnState } from '../OwnState';
 import type { WorldSession } from '../WorldSession';
@@ -22,8 +23,10 @@ export class ItemActions {
   move(source: number, destination: number): boolean {
     const own = this.own();
     if (!own || own.hp <= 0 || !Number.isInteger(source) || !Number.isInteger(destination) ||
-      source < 0 || source >= 42 || destination < 0 || destination >= 42 || source === destination ||
+      source < 0 || source >= BAG_PLACES || destination < 0 || destination >= BAG_PLACES || source === destination ||
       !own.inventory?.has(own.inventorySlots[source]!)) return false;
+    // 2026-11-24 (vip-bag-slots): the moves the server refuses are not sent (nothing into a locked place)
+    if (!own.canMoveInBag(source, destination)) return false;
     this.session.sendMoveItem(source, destination); return true;
   }
   drop(id: number, count: number): boolean {

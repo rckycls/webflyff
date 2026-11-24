@@ -3,6 +3,7 @@ import { ProtocolError } from '../errors';
 import { readInventoryItem } from './own';
 import type { InventoryItem } from './types';
 import { clientPacket } from './packet';
+import { INVENTORY_SLOTS } from './bagSlots';
 
 export interface ShopMessage { type: 'shopStock'; tabs: InventoryItem[][] }
 /** OnOpenShopWnd: four CItemContainer<CItemElem> containers of 100 positions each (ProjectCmn.h). */
@@ -42,6 +43,6 @@ export function encodeBuyChipItem(tab: number, id: number, count: number, itemId
   return clientPacket(0xff00b6).u8(tab).u8(id).i16(count).u32(itemId).toBytes();
 }
 export function encodeSellItem(id: number, count: number): Uint8Array {
-  integer(id, 72); integer(count, 32767, 1);
+  integer(id, INVENTORY_SLOTS - 1); integer(count, 32767, 1); // vip-bag-slots: 133 slots
   return clientPacket(0xff00b4).u8(id).i16(count).toBytes();
 }

@@ -15,9 +15,10 @@ import { PacketType } from '../constants';
 import type { Vec3 } from '../constants';
 import { clientPacket } from './packet';
 import type { MessageOf } from './types';
+import { INVENTORY_SLOTS } from './bagSlots';
 
 function checkId(id: number): void {
-  if (!Number.isInteger(id) || id < 0 || id >= 73) throw new RangeError('invalid inventory index');
+  if (!Number.isInteger(id) || id < 0 || id >= INVENTORY_SLOTS) throw new RangeError('invalid inventory index');
 }
 function checkU32(value: number): void {
   if (!Number.isInteger(value) || value < 0 || value > 0xffffffff) throw new RangeError('invalid id');

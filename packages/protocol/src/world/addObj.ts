@@ -214,13 +214,17 @@ function readOwnEquipment(
   const checkedQuests = readQuestIds(r); // m_nCheckedQuestSize (BYTE), then m_aCheckedQuest (WORD) (__VER >= 15)
   r.u32(); // m_idMurderer
   const remainGP = r.i16(); // n1, m_nRemainGP
-  r.i16(); // n2, unused
+  // n2: always 0 before 2026-11-24; since then the World server sends the bag's usable places here (vip-bag-slots,
+  // `m_Inventory.GetUsableSize()`), which every server-side reader skips
+  const bagLimit = r.i16();
   const equipmentObjectIds: number[] = [];
   for (let i = 0; i < MAX_HUMAN_PARTS; i++) equipmentObjectIds.push(r.u32()); // m_aEquipInfo[i].dwId
   return {
     equipmentObjectIds,
     numbers: {
       ...stats, manaPoint, fatiguePoint, exp, skillLevel, skillPoint, deathExp, deathLevel, remainGP, ...(gold ? { gold } : {}),
+      // like gold: only when the server sent one (an older server sends 0)
+      ...(bagLimit ? { bagLimit } : {}),
       // like gold, only when there are some
       ...(quests.length > 0 ? { quests } : {}),
       ...(completedQuests.length > 0 ? { completedQuests } : {}),

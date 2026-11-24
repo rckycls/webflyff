@@ -32,7 +32,7 @@ const RWEAPON = 10;
 const BULLET = 25;
 /** The hand item's place in the inventory (the Wooden Sword's in a new Vagrant's), and the arrows'. */
 const WEAPON_OBJECT = 44;
-const ARROW_OBJECT = 3; // a bag slot: 42 and up are the equipment's (m_apIndex)
+const ARROW_OBJECT = 3; // a bag slot (2026-11-24: the bag's places are 0-101, the equipment's 102 and up, m_apIndex)
 /** `JOB_MAGICIAN` and `SI_MAG_MAG_MENTALSTRIKE` (`Resource/defineJob.h`, `defineSkill.h:64`). */
 const JOB_MAGICIAN = 4;
 const MENTAL_STRIKE = 121;

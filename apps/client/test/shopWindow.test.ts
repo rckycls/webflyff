@@ -36,7 +36,7 @@ it('uses confirmed stock/inventory, validates quantity and refuses stale, equipp
 
 it('recognizes native empty positions whose index still points at an empty object slot', () => {
   const own = newVagrant(), data = ownGameData(); own.gold = 1000; own.inventory!.clear();
-  own.inventorySlots = Array.from({ length: 73 }, (_, i) => i < 42 ? i : 0xffffffff);
+  own.inventorySlots = Array.from({ length: 133 }, (_, i) => i < 102 ? i : 0xffffffff);
   data.itemProps.set(2800, { ...itemProp({ id: 2800, part: -1, packMax: 99 }), cost: 10 });
   const actions = { open: vi.fn(), close: vi.fn(), buy: vi.fn(), sell: vi.fn() };
   const ui = new ShopWindow({ url: () => '', sheets: null }, data, () => own, () => true, actions);

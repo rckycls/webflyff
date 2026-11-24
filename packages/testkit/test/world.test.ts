@@ -536,8 +536,9 @@ const ownNumbers: OwnCharacter = {
     { objectId: 45, itemId: 2800, count: 3 },
   ],
   inventoryError: null,
-  // the bag's positions their own slots, the parts the worn objects: 7 at PARTS_UPPER_BODY (2), 0 at 13
-  inventorySlots: Array.from({ length: 73 }, (_, i) => (i < 42 ? i : i === 44 ? 7 : i === 55 ? 0 : NULL_ID)),
+  // the bag's positions their slots (2026-11-24: 42-101 the slots 73-132), the parts the worn objects: 7 at
+  // PARTS_UPPER_BODY (2), 0 at 13
+  inventorySlots: Array.from({ length: 133 }, (_, i) => (i < 42 ? i : i < 102 ? i + 31 : i === 104 ? 7 : i === 115 ? 0 : NULL_ID)),
 };
 const otherPlayer: AddedMover = {
   ...moverBase, index: 11, scale: 1, angle: 90.5, objectId: 31, isPlayer: true,
@@ -622,13 +623,15 @@ it('writeAddSelf writes the equipment IDs, the skill pairs, the fields up to the
   for (const id of ownPlayer.player!.equipmentObjectIds) expected.u32(id);
   for (const slot of ownNumbers.skills) expected.u32(slot.skill).u32(slot.level);
   expected.bytes(new Uint8Array(1 + 4 + 1 + 3 * 4 + 3 * 4 + 4 + 3 + 8 + 4));
-  // `CItemContainer::Serialize` (`_Common/Item.h:898-922`) over the 42 + 31 slots: `m_apIndex` as a container with the
-  // worn items on has it (the bag's 42 positions hold their own slot, each part its worn object or NULL_ID), the count,
-  // each item's slot and `CItemElem::Serialize`, then the object indexes, a fresh container's (`Clear`, :480-496).
+  // `CItemContainer::Serialize` (`_Common/Item.h:898-922`) over the 102 + 31 slots (2026-11-24, vip-bag-slots):
+  // `m_apIndex` as a bag the Database server moved from the old size has it, with the worn items on (places 0-41 their
+  // own slot, 42-101 the slots 73-132, each part its worn object or NULL_ID), the count, each item's slot and
+  // `CItemElem::Serialize`, then the object indexes: each slot's place, NULL_ID for one in none.
+  const index = Array.from({ length: 133 }, (_, i) => (i < 42 ? i : i < 102 ? i + 31 : ownPlayer.player!.equipmentObjectIds[i - 102]!));
   const fresh = (w: ArWriter): void => {
-    for (let i = 0; i < 73; i++) w.u32(i < 42 ? i : NULL_ID);
+    for (let slot = 0; slot < 133; slot++) { const place = index.indexOf(slot); w.u32(place < 0 ? NULL_ID : place); }
   };
-  for (let i = 0; i < 73; i++) expected.u32(i < 42 ? i : ownPlayer.player!.equipmentObjectIds[i - 42]!);
+  for (const id of index) expected.u32(id);
   expected.u8(3);
   for (const item of ownNumbers.inventory!) {
     expected.u8(item.objectId) // ch
@@ -648,7 +651,7 @@ it('writeAddSelf writes the equipment IDs, the skill pairs, the fields up to the
   expect(bytesToHex(pairs.subarray(8, 16))).toBe('0200000001000000');
   expect(bytesToHex(pairs.subarray(56, 64))).toBe('ffffffff00000000');
   // The last item, 79 bytes before the object indexes: slot 45 (0x2d), item 2800 (0x0af0), serial 0, '', count 3.
-  const lollipops = fields.subarray(fields.byteLength - 4 * 73 - 79);
+  const lollipops = fields.subarray(fields.byteLength - 4 * 133 - 79);
   expect(bytesToHex(lollipops.subarray(0, 19))).toBe('2d' + '2d000000' + 'f00a0000' + '00000000' + '00000000' + '0300');
 });
 
@@ -674,7 +677,9 @@ it("a character's numbers, skills and inventory read back slot by slot", () => {
   const mover = readSelf({ ...ownPlayer, player: { ...ownPlayer.player!, own } });
   // m_apIndex: the bag's positions hold their own slot, the parts the worn objects (Piece 7 M2: a DOEQUIP reads them)
   const worn = ownPlayer.player!.equipmentObjectIds;
-  expect(mover.player?.own).toEqual({ ...own, inventorySlots: Array.from({ length: 73 }, (_, i) => i < 42 ? i : worn[i - 42]) });
+  expect(mover.player?.own).toEqual({
+    ...own, inventorySlots: Array.from({ length: 133 }, (_, i) => i < 42 ? i : i < 102 ? i + 31 : worn[i - 102]),
+  });
   expect(mover.player?.own?.skills).toHaveLength(MAX_SKILL_JOB);
   mover.player?.own?.skills.forEach((slot, i) => expect(slot, `slot ${i}`).toEqual(skills[i]));
   expect(mover.player?.own?.inventory).toEqual(inventory);
@@ -687,7 +692,7 @@ it('an own character without numbers is written with nothing in them', () => {
   expect(mover.player?.own).toEqual({
     str: 0, sta: 0, dex: 0, int: 0, manaPoint: 0, fatiguePoint: 0, exp: 0n, skillLevel: 0, skillPoint: 0,
     deathExp: 0n, deathLevel: 0, remainGP: 0, skills: skillSlots([]), inventory: [], inventoryError: null,
-    inventorySlots: Array.from({ length: 73 }, (_, i) => i < 42 ? i : ownPlayer.player!.equipmentObjectIds[i - 42]),
+    inventorySlots: Array.from({ length: 133 }, (_, i) => i < 42 ? i : i < 102 ? i + 31 : ownPlayer.player!.equipmentObjectIds[i - 102]),
   });
   expect(mover.player?.equipmentObjectIds).toEqual(ownPlayer.player!.equipmentObjectIds);
 });
@@ -711,7 +716,7 @@ it('the ADD_OBJ writers refuse a mover of the other kind', () => {
   const withNumbers = { ...otherPlayer.player!, own: ownNumbers };
   expect(() => writeAddPlayer(31, { ...otherPlayer, player: withNumbers })).toThrow(/own must be null/);
   // The inventory is a list (a failed read's null and error are the reader's), in the slot order the storing side
-  // writes, each slot one of the 73.
+  // writes, each slot one of the 133.
   const withInventory = (inventory: OwnCharacter['inventory'], inventoryError: string | null = null): AddedMover => (
     { ...ownPlayer, player: { ...own, own: { ...ownNumbers, inventory, inventoryError } } }
   );
@@ -722,5 +727,5 @@ it('the ADD_OBJ writers refuse a mover of the other kind', () => {
     .toThrow(/object ID 1 after 45/);
   expect(() => writeAddSelf(32, withInventory([{ objectId: 1, ...lollipops }, { objectId: 1, ...lollipops }])))
     .toThrow(/object ID 1 after 1/);
-  expect(() => writeAddSelf(32, withInventory([{ objectId: 73, ...lollipops }]))).toThrow(/object ID 73 is not one of/);
+  expect(() => writeAddSelf(32, withInventory([{ objectId: 133, ...lollipops }]))).toThrow(/object ID 133 is not one of/);
 });

@@ -5,6 +5,7 @@ import type { GroundItem, MessageOf } from './types';
 import { PacketType } from '../constants';
 import type { Vec3 } from '../constants';
 import { clientPacket } from './packet';
+import { BAG_PLACES, INVENTORY_SLOTS } from './bagSlots';
 
 function index(r: ArReader, max: number): number {
   const at = r.position(), value = r.u8();
@@ -15,8 +16,8 @@ function index(r: ArReader, max: number): number {
 export function readCreateItem(r: ArReader): MessageOf<'createItem'> {
   const itemType = r.u8();
   const item = readInventoryItem(r);
-  const count = index(r, 43);
-  const ids = Array.from({ length: count }, () => index(r, 73));
+  const count = index(r, BAG_PLACES + 1); // the stacks Add touched: at most the bag's places (vip-bag-slots: 102)
+  const ids = Array.from({ length: count }, () => index(r, INVENTORY_SLOTS));
   const stacks = ids.map((objectId) => {
     const count = r.i16();
     if (count < 0) throw new ProtocolError('negative item stack', r.position() - 2);
@@ -29,19 +30,19 @@ export function readCreateItem(r: ArReader): MessageOf<'createItem'> {
  * `char cParam` (only `UI_RANDOMOPTITEMID` 10 does anything, `CMover::UpdateItemEx`), `__int64 iValue`. An inventory item.
  */
 export function readUpdateItemEx(r: ArReader): MessageOf<'updateItemEx'> {
-  return { type: 'updateItemEx', objectId: index(r, 73), param: r.u8(), value: r.i64() };
+  return { type: 'updateItemEx', objectId: index(r, INVENTORY_SLOTS), param: r.u8(), value: r.i64() };
 }
 /** V15 PETVIS always appends dwTime, even for ordinary stack updates. UI_NUM=0; UI_COOLTIME=8 also sets count. */
 export function readUpdateItem(r: ArReader): MessageOf<'updateItem'> {
-  return { type: 'updateItem', itemType: r.u8(), objectId: index(r, 73), param: r.u8(), value: r.u32(), time: r.u32() };
+  return { type: 'updateItem', itemType: r.u8(), objectId: index(r, INVENTORY_SLOTS), param: r.u8(), value: r.u32(), time: r.u32() };
 }
 /** Positions, not item object IDs (CItemContainer::Swap). */
 export function readMoveItem(r: ArReader): MessageOf<'moveItem'> {
-  return { type: 'moveItem', itemType: r.u8(), source: index(r, 42), destination: index(r, 42) };
+  return { type: 'moveItem', itemType: r.u8(), source: index(r, BAG_PLACES), destination: index(r, BAG_PLACES) };
 }
 /** EQUIP_INFO has three padding bytes after byFlag on x86 (12 bytes total). */
 export function readEquipItem(r: ArReader): MessageOf<'equipItem'> {
-  const objectId = index(r, 73);
+  const objectId = index(r, INVENTORY_SLOTS);
   r.u32(); // guild id
   const equip = r.u8() !== 0, itemId = r.u32(), option = r.i32(), flag = r.u8();
   r.bytes(3);
@@ -58,7 +59,7 @@ export function readGroundItem(r: ArReader): GroundItem {
   return { index, scale, pos, angle, item };
 }
 
-function checkId(id: number, max = 73): void {
+function checkId(id: number, max = INVENTORY_SLOTS): void {
   if (!Number.isInteger(id) || id < 0 || id >= max) throw new RangeError('invalid inventory index');
 }
 /**
@@ -80,7 +81,7 @@ export function encodeEquipItem(objectId: number, part = -1, flightSpeed = -1): 
   return clientPacket(PacketType.DOEQUIP).u32(objectId).i32(part).f32(flightSpeed).toBytes();
 }
 export function encodeMoveItem(source: number, destination: number): Uint8Array {
-  checkId(source, 42); checkId(destination, 42);
+  checkId(source, BAG_PLACES); checkId(destination, BAG_PLACES);
   return clientPacket(0x00ff0006).u8(0).u8(source).u8(destination).toBytes();
 }
 /** SendDropItem: DWORD ITYPE_ITEM, inventory object id, short count, D3DXVECTOR3. */

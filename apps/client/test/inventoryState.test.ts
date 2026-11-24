@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { OwnState } from '../src/world/OwnState';
-import { ownAdded, ownGameData, itemProp } from './helpers/ownState';
+import { movedBagSlots, ownAdded, ownGameData, itemProp } from './helpers/ownState';
 import { equipmentPart } from '../src/world/items/equipment';
 import { ServerClock } from '../src/net/serverClock';
 import { terrainGround } from '../src/world/sim/collision';
@@ -9,7 +9,7 @@ import { WorldState } from '../src/world/WorldState';
 function setup() {
   const added = ownAdded();
   added.player!.own!.inventory = [{ objectId: 6, itemId: 2800, count: 3 }, { objectId: 7, itemId: 2800, count: 8 }];
-  added.player!.own!.inventorySlots = Array.from({ length: 73 }, (_, i) => i < 42 ? i : 0xffffffff);
+  added.player!.own!.inventorySlots = movedBagSlots();
   const data = ownGameData();
   data.itemProps.set(2800, itemProp({ id: 2800, part: -1, packMax: 10 }));
   data.itemProps.set(700, itemProp({ id: 700, part: 20 }));
@@ -20,8 +20,8 @@ describe('authoritative inventory state', () => {
   it('uses native inventory equipment positions instead of stale appearance-header references', () => {
     const added = ownAdded(), own = added.player!.own!;
     own.inventory = [{ objectId: 42, itemId: 502, count: 1 }, { objectId: 6, itemId: 21, count: 1 }];
-    own.inventorySlots = Array.from({ length: 73 }, (_, i) => i < 42 ? i : 0xffffffff);
-    own.inventorySlots[44] = 42; // suit's actual equipment position
+    own.inventorySlots = movedBagSlots();
+    own.inventorySlots[102 + 2] = 42; // suit's actual equipment position (2026-11-24: the parts start at 102)
     added.player!.equipmentObjectIds[2] = 6; // unrelated object in stale header
     const state = new OwnState(ownGameData(), added, []);
     expect(state.equipmentObjectIds[2]).toBe(42);
@@ -101,7 +101,7 @@ describe('authoritative inventory state', () => {
   it('the world hands UPDATE_ITEM_EX to the own numbers (2026-11-05)', () => {
     const added = ownAdded();
     added.player!.own!.inventory = [{ objectId: 6, itemId: 2800, count: 3 }];
-    added.player!.own!.inventorySlots = Array.from({ length: 73 }, (_, i) => i < 42 ? i : 0xffffffff);
+    added.player!.own!.inventorySlots = movedBagSlots();
     const data = ownGameData();
     const own = new OwnState(data, added, []);
     const world = new WorldState(data, new ServerClock(() => 0), terrainGround(() => 0), own);

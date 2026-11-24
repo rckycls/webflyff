@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { InventoryWindow } from '../src/world/hud/inventoryWindow';
+import { InventoryWindow, LOCKED_PLACE_TEXT } from '../src/world/hud/inventoryWindow';
 import { newVagrant, ownGameData, itemProp } from './helpers/ownState';
 
 describe('inventory window', () => {
@@ -19,7 +19,7 @@ describe('inventory window', () => {
     expect(ui.frame.element.querySelector('.inventory-money')?.textContent).toBe('123,456');
     ui.dispose();
   });
-  it('has 42 bag cells, inspects unknown items safely, and keeps counts while requests wait', () => {
+  it('has 102 bag cells, inspects unknown items safely, and keeps counts while requests wait', () => {
     const own = newVagrant(), data = ownGameData();
     own.inventory!.set(6, { objectId: 6, itemId: 999999, count: 7 });
     const use = vi.fn(), move = vi.fn();
@@ -32,13 +32,76 @@ describe('inventory window', () => {
     expect(ui.frame.element.style.height).toBe('464px');
     expect(ui.frame.element.querySelector('[data-equipment-part="10"]')).not.toBeNull();
     expect(ui.frame.element.querySelector('.inventory-preview')).not.toBeNull();
-    expect(ui.frame.element.querySelectorAll('[data-bag-slot]')).toHaveLength(42);
+    expect(ui.frame.element.querySelectorAll('[data-bag-slot]')).toHaveLength(102); // 2026-11-24 (vip-bag-slots)
     const cell = ui.frame.element.querySelector<HTMLButtonElement>('[data-bag-slot="6"]')!;
     expect(cell.textContent).toContain('7'); cell.click();
     cell.dispatchEvent(new MouseEvent('mouseenter'));
     expect(ui.frame.element.textContent).toContain('Unknown item');
     expect(ui.frame.element.querySelector('[data-item-action]')).toBeNull();
     expect(own.inventory!.get(6)?.count).toBe(7);
+    ui.dispose();
+  });
+  it("2026-11-24 (vip-bag-slots): a regular player's places from 54 are locked, drawn so, and take no dropped item", () => {
+    // the bag's own catalog knows the potion stacks (OwnState's packMax), as the window's does
+    const data = ownGameData();
+    data.itemProps.set(2800, itemProp({ id: 2800, part: -1, packMax: 10 }));
+    const own = newVagrant(1, undefined, data);
+    expect(own.bagLimit).toBe(54);
+    own.inventory!.set(6, { objectId: 6, itemId: 2800, count: 2 });
+    own.inventory!.set(90, { objectId: 90, itemId: 2800, count: 3 }); // place 59 (slot 90): locked, the potions still there
+    own.inventory!.set(20, { objectId: 20, itemId: 21, count: 1 });
+    const move = vi.fn(), notice = vi.fn();
+    const ui = new InventoryWindow({ url: () => '', sheets: null }, data, {
+      use: vi.fn(), equip: vi.fn(), drop: vi.fn(), move, shortcut: vi.fn(), notice,
+    });
+    document.body.append(ui.frame.element); ui.toggle(own);
+    const cell = (place: number) => ui.frame.element.querySelector<HTMLButtonElement>(`[data-bag-slot="${place}"]`)!;
+    const locked = [...ui.frame.element.querySelectorAll<HTMLElement>('[data-bag-slot][data-locked]')].map((c) => Number(c.dataset.bagSlot));
+    expect(locked).toEqual(Array.from({ length: 48 }, (_, i) => 54 + i));
+    expect(cell(53).classList.contains('is-locked')).toBe(false);
+    expect(cell(59).classList.contains('is-locked')).toBe(true);
+    expect(cell(59).getAttribute('aria-label')).toMatch(/slot 60, locked$/);
+    expect(cell(59).querySelector('span')?.textContent).toBe('3'); // its item still drawn
+    expect(cell(59).querySelector('.inventory-lock')).not.toBeNull();
+    const drag = (from: number, to: number) => {
+      cell(from).dispatchEvent(new Event('dragstart', { bubbles: true, cancelable: true }));
+      cell(to).dispatchEvent(new Event('drop', { bubbles: true, cancelable: true }));
+    };
+    // into a locked place: said here, not sent
+    drag(6, 70);
+    expect(move).not.toHaveBeenCalled();
+    expect(notice).toHaveBeenCalledWith(LOCKED_PLACE_TEXT);
+    // out of a locked place to an empty usable one, and onto a stack of its own kind: sent
+    drag(59, 30);
+    expect(move).toHaveBeenLastCalledWith(59, 30);
+    drag(59, 6);
+    expect(move).toHaveBeenLastCalledWith(59, 6);
+    // a swap with an item of another kind would put it into the locked place: refused
+    drag(59, 20);
+    expect(move).toHaveBeenCalledTimes(2);
+    expect(notice).toHaveBeenCalledTimes(2);
+    ui.dispose();
+  });
+  it('2026-11-24 (vip-bag-slots): on the phone an item in a locked place has Move out, to the first free usable place', () => {
+    const own = newVagrant(), data = ownGameData();
+    data.itemProps.set(2800, itemProp({ id: 2800, part: -1, kind2: 14 }));
+    own.inventory!.set(90, { objectId: 90, itemId: 2800, count: 3 }); // place 59: locked
+    own.inventory!.set(6, { objectId: 6, itemId: 2800, count: 1 }); // place 6: usable
+    const move = vi.fn();
+    const ui = new InventoryWindow({ url: () => '', sheets: null }, data, { use: vi.fn(), equip: vi.fn(), drop: vi.fn(), move, shortcut: vi.fn() });
+    document.body.append(ui.frame.element); ui.toggle(own);
+    ui.frame.element.setAttribute('data-mobile-window', ''); ui.update(own, true);
+    const tap = (selector: string) => ui.frame.element.querySelector<HTMLButtonElement>(selector)!.click();
+    const actions = () => [...ui.frame.element.querySelectorAll<HTMLElement>('[data-item-action]')].map((el) => el.dataset.itemAction);
+    tap('[data-bag-slot="6"]');
+    expect(actions()).not.toContain('unlock');
+    tap('[data-bag-slot="59"]');
+    expect(actions()).toContain('unlock');
+    expect(ui.frame.element.querySelector('[data-item-action="unlock"]')!.textContent).toBe('Move out');
+    tap('[data-item-action="unlock"]');
+    // the new Vagrant's places 0-2 hold its items, so 3 is the first free usable one
+    expect(move).toHaveBeenCalledWith(59, own.firstFreeUsablePlace());
+    expect(own.firstFreeUsablePlace()).toBe(3);
     ui.dispose();
   });
   it('shows native descriptions only while hovering the desktop item and wheels exactly one row', () => {

@@ -41,6 +41,7 @@ it('writes and reads back through the own ADD_OBJ unchanged', () => {
   expect(read.mismatched).toEqual([]);
   expect(read.messages).toEqual([{ objectId: 9, type: MessageType.ADD_OBJ, value: { type: 'addMover', mover: {
     ...SELF, player: { ...SELF.player!, own: { ...SELF.player!.own!,
-      inventorySlots: Array.from({ length: 73 }, (_, i) => i < 42 ? i : NULL_ID) } },
+      // 2026-11-24 (vip-bag-slots): a bag moved from the old size: places 42-101 hold slots 73-132, then the parts
+      inventorySlots: Array.from({ length: 133 }, (_, i) => i < 42 ? i : i < 102 ? i + 31 : NULL_ID) } },
   } } }]);
 });
