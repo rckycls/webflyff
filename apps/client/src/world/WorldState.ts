@@ -1,4 +1,4 @@
-import { AttackFlag, DstParam, NULL_ID, STATE_BASEMOTION_MODE, StateModeFlag } from '@flyffweb/protocol';
+import { AttackFlag, BAG_PLACES, DstParam, NULL_ID, STATE_BASEMOTION_MODE, StateModeFlag } from '@flyffweb/protocol';
 import type { WebSkill } from '@flyffweb/formats';
 import type { AddedMover, AddedPlayer, Vec3, WorldMessage } from '@flyffweb/protocol';
 import type { ServerClock } from '../net/serverClock';
@@ -1875,6 +1875,6 @@ function rideItemOf(added: AddedMover): number | undefined {
   const worn = player.worn.find((w) => w.part === PARTS_RIDE)?.itemId;
   if (worn !== undefined || player.own === null) return worn;
   const slots = player.own.inventorySlots;
-  const objectId = slots !== undefined ? slots[42 + PARTS_RIDE] : player.equipmentObjectIds[PARTS_RIDE];
+  const objectId = slots !== undefined ? slots[BAG_PLACES + PARTS_RIDE] : player.equipmentObjectIds[PARTS_RIDE];
   return player.own.inventory?.find((item) => item.objectId === objectId)?.itemId;
 }

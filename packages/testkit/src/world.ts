@@ -610,10 +610,16 @@ const SM_MAX = 26;
 const MAX_JOB = 32;
 /**
  * `MAX_INVENTORY` (`_Common/ProjectCmn.h:7`), the bag's slots; with one per part, `m_Inventory`'s `m_dwItemMax`
- * (`SetItemContainer( ITYPE_ITEM, MAX_INVENTORY, MAX_HUMAN_PARTS )`, `_Common/Mover.cpp:1460`).
+ * (`SetItemContainer( ITYPE_ITEM, MAX_INVENTORY, MAX_HUMAN_PARTS )`, `_Common/Mover.cpp:1460`). 102 since 2026-11-24
+ * (vip-bag-slots; 42 before), so 133 slots. `OLD_BAG` is the 42 of before: every save is still of the old size when the
+ * update comes, and the Database server moves it into the new bag once (`CDbManager::LoadBagIndex`): the 42 old places
+ * keep their slots, the 60 new places (42-101) get the 60 new slots (73-132), and the parts keep theirs (42-72).
  */
-const MAX_INVENTORY = 42;
+const MAX_INVENTORY = 102;
+const OLD_BAG = 42;
 const INVENTORY_SLOTS = MAX_INVENTORY + MAX_HUMAN_PARTS;
+/** The slot a bag place holds in a bag the Database server moved from the old size (see `MAX_INVENTORY`). */
+const placeSlot = (place: number): number => (place < OLD_BAG ? place : place + MAX_HUMAN_PARTS);
 
 /**
  * What an own character without `own` is written with, a mover that has nothing yet: zero stats, MP, FP, EXP and
@@ -727,12 +733,12 @@ export function writeAddPlayer(objectId: number, p: AddedMover): ScriptMessage {
 /**
  * `m_Inventory.Serialize( ar )` (`ObjSerializeOpt.cpp:254`): `CItemContainer<CItemElem>::Serialize`, the storing
  * side (`_Common/Item.h:898-922`). `m_apIndex` is written as a container with `worn` on has it: the bag's positions
- * hold their own slot (`CItemContainer::Clear`, :480-496), each part the object worn there (`worn`, the own ADD_OBJ's
- * equipment object IDs), `NULL_ID` for none (Piece 7 M2: the browser reads the parts as a DOEQUIP changes them); the
- * object indexes as a fresh container has them. Then the count and, per item, its slot (`ch`) and `CItemElem::Serialize`
+ * hold the slots a moved old save gives them (`placeSlot`: 0-41 their own, 42-101 slots 73-132), each part the object
+ * worn there (`worn`, the own ADD_OBJ's equipment object IDs), `NULL_ID` for none (Piece 7 M2: the browser reads the
+ * parts as a DOEQUIP changes them); the object indexes to match. Then the count and, per item, its slot (`ch`) and `CItemElem::Serialize`
  * (`ObjSerialize.cpp:33-37` and :51-88) with only the three kept values in it: no serial number, text, options,
  * piercing, keep time or pet. The storing side lists the filled slots in slot order, so `items` must be in rising
- * `objectId` order, each one of the 73 slots.
+ * `objectId` order, each one of the 133 slots.
  */
 function writeInventory(w: ArWriter, items: readonly InventoryItem[], worn: readonly number[]): void {
   items.forEach((item, i) => {
@@ -744,10 +750,15 @@ function writeInventory(w: ArWriter, items: readonly InventoryItem[], worn: read
         + `${items[i - 1].objectId}`);
     }
   });
+  const index = Array.from({ length: INVENTORY_SLOTS }, (_, i) =>
+    (i < MAX_INVENTORY ? placeSlot(i) : worn[i - MAX_INVENTORY] ?? NULL_ID));
   const fresh = (): void => {
-    for (let i = 0; i < INVENTORY_SLOTS; i++) w.u32(i < MAX_INVENTORY ? i : NULL_ID);
+    for (let slot = 0; slot < INVENTORY_SLOTS; slot++) {
+      const place = index.indexOf(slot);
+      w.u32(place < 0 ? NULL_ID : place);
+    }
   };
-  for (let i = 0; i < INVENTORY_SLOTS; i++) w.u32(i < MAX_INVENTORY ? i : worn[i - MAX_INVENTORY] ?? NULL_ID); // m_apIndex
+  for (const id of index) w.u32(id); // m_apIndex
   w.u8(items.length); // chSize
   for (const item of items) {
     w.u8(item.objectId); // ch
@@ -903,7 +914,8 @@ export function writeAddSelf(
     w.u8(ids.length);
     for (const id of ids) w.u16(id);
   }
-  w.u32(0).i16(own.remainGP).i16(0); // m_idMurderer, (short)m_nRemainGP, (short)0
+  // m_idMurderer, (short)m_nRemainGP, and since 2026-11-24 the bag's usable places (vip-bag-slots; 0: none sent)
+  w.u32(0).i16(own.remainGP).i16(own.bagLimit ?? 0);
   for (const id of player.equipmentObjectIds) w.u32(id); // m_aEquipInfo[i].dwId
   for (const slot of own.skills) w.u32(slot.skill).u32(slot.level); // m_aJobSkill[i]: dwSkill, dwLevel
   w.u8(0).u32(0) // (BYTE)m_nCheerPoint, m_dwTickCheer - GetTickCount()

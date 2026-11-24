@@ -42,8 +42,12 @@ describe('the trade snapshots', () => {
     expect(trade.objectId).toBe(OTHER);
     expect(trade.value).toMatchObject({ type: 'trade', playerId: 70002, items });
     if (trade.value.type !== 'trade') throw new Error('not a trade');
+    // 2026-11-24 (vip-bag-slots): the 133 slots of a bag moved from the old size: places 0-41 their own slots, 42-101
+    // the new slots 73-132, then the 31 parts
+    expect(trade.value.slots).toHaveLength(133);
     expect(trade.value.slots.slice(0, 42)).toEqual(Array.from({ length: 42 }, (_, i) => i));
-    expect(trade.value.slots.slice(42)).toEqual(Array.from({ length: 31 }, () => NULL_ID));
+    expect(trade.value.slots.slice(42, 102)).toEqual(Array.from({ length: 60 }, (_, i) => 73 + i));
+    expect(trade.value.slots.slice(102)).toEqual(Array.from({ length: 31 }, () => NULL_ID));
     expect(result.messages.slice(1).map((m) => [m.objectId, m.value])).toEqual([
       [OTHER, { type: 'confirmTrade' }],
       [SELF, { type: 'confirmTradeCancel' }],

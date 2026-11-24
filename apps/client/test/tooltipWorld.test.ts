@@ -108,8 +108,9 @@ describe('the comparison tooltips on screen', () => {
   });
 
   it('the bag: a bag sword shows the sword held right of it; the held one, and an item not gear, show none', () => {
-    // the right hand (PARTS_RWEAPON 10) holds object 44, at inventory position 42 + 10
-    const inventorySlots = Array.from({ length: 73 }, (_, i) => (i < 42 ? i : i === 52 ? 44 : 0xffffffff));
+    // the right hand (PARTS_RWEAPON 10) holds object 44, at inventory position 102 + 10 (2026-11-24: the parts start
+    // at 102; places 42-101 hold slots 73-132)
+    const inventorySlots = Array.from({ length: 133 }, (_, i) => (i < 42 ? i : i < 102 ? i + 31 : i === 112 ? 44 : 0xffffffff));
     const inventory = [{ objectId: 3, itemId: 21, count: 1, abilityOption: 5 }, { objectId: 4, itemId: 502, count: 1 }, { objectId: 44, itemId: 21, count: 1 }];
     const texts = new Map([['TID_GAME_EQUIPED_ITEM', { id: 'TID_GAME_EQUIPED_ITEM', text: 'Equipped', color: 0 }]]);
     const data = ownGameData({ texts });

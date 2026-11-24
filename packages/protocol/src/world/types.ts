@@ -479,6 +479,11 @@ export interface OwnCharacter {
   /** `m_nRemainGP`: the unspent stat points (a `short` on the wire). */
   remainGP: number;
   /**
+   * 2026-11-24 (vip-bag-slots): the bag's usable places as the server counts them (the short after `m_nRemainGP`, which
+   * was always 0 before); `usableBagSlots` (bagSlots.ts) turns it into the limit to use. Absent in hand-made characters.
+   */
+  bagLimit?: number;
+  /**
    * `m_aJobSkill`, always `MAX_SKILL_JOB` (45) slots: 3 of the first job, 20 expert, 20 professional, the master and
    * the hero skill. The index is what shortcuts and skill packets call the skill; a slot holding no skill has
    * `skill` `NULL_ID`.
@@ -490,7 +495,7 @@ export interface OwnCharacter {
    * numbers and skills above are still the message's.
    */
   inventory: InventoryItem[] | null;
-  /** Bag positions 0..41, equipment positions 42..72 -> inventory object IDs, including empty allocations. */
+  /** Bag positions 0..101, equipment positions 102..132 -> inventory object IDs, including empty allocations. */
   inventorySlots?: number[];
   /**
    * 2026-11-10 (Summon Angel): `m_nAngelExp` and `m_nAngelLevel` (`ObjSerializeOpt.cpp:582-583`), the summoned angel's EXP

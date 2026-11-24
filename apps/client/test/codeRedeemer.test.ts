@@ -38,11 +38,16 @@ describe('codeFormatOk and freeBagSlots', () => {
     for (const bad of ['abc', 'a'.repeat(33), 'ABCD!', '']) expect(codeFormatOk(bad), bad).toBe(false);
   });
 
-  it('counts the empty slots of the main bag only (0-41)', () => {
-    const slots = Array.from({ length: 73 }, (_, i) => 1000 + i);
-    const inventory = new Map<number, unknown>([[1000, {}], [1001, {}], [1050, {}]]);
-    expect(freeBagSlots({ inventory, inventorySlots: slots })).toBe(40);
-    expect(freeBagSlots({ inventory: null, inventorySlots: slots })).toBe(0);
+  it('counts the empty usable slots of the main bag only (2026-11-24: 0 to the limit; the locked ones do not count)', () => {
+    const slots = Array.from({ length: 133 }, (_, i) => 1000 + i);
+    const inventory = new Map<number, unknown>([[1000, {}], [1001, {}], [1050, {}], [1060, {}], [1110, {}]]);
+    // a regular character: places 0-53, three of them full
+    expect(freeBagSlots({ inventory, inventorySlots: slots, bagLimit: 54 })).toBe(51);
+    // VIP1: places 0-65, four full
+    expect(freeBagSlots({ inventory, inventorySlots: slots, bagLimit: 66 })).toBe(62);
+    // VIP4: the whole bag, 0-101; the worn slots 102-132 never count
+    expect(freeBagSlots({ inventory, inventorySlots: slots, bagLimit: 102 })).toBe(98);
+    expect(freeBagSlots({ inventory: null, inventorySlots: slots, bagLimit: 54 })).toBe(0);
   });
 });
 

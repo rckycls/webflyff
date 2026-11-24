@@ -59,6 +59,15 @@ export const BOOTS = itemProp({ id: 510, name: 'Cotton Boots', kind2: 8, kind3: 
 export const STARTER_EQUIPMENT = [502, 506, 510, 21];
 
 /** The catalogs a Vagrant's numbers need: the job row, the EXP table and the starter items' rows. */
+/**
+ * 2026-11-24 (vip-bag-slots): the 133 slots of a bag the Database server moved from the old 42 places
+ * (`CDbManager::LoadBagIndex`): places 0-41 their own slots, 42-101 the slots 73-132, then each part's worn object
+ * (`parts`, by part) or NULL_ID.
+ */
+export function movedBagSlots(parts: Readonly<Record<number, number>> = {}): number[] {
+  return Array.from({ length: 133 }, (_, i) => (i < 42 ? i : i < 102 ? i + 31 : parts[i - 102] ?? 0xffffffff));
+}
+
 export function ownGameData(parts: Partial<GameData> = {}): GameData {
   return gameDataOf({
     jobs: [VAGRANT],

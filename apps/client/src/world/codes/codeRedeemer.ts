@@ -54,11 +54,14 @@ export function codeFormatOk(text: string): boolean {
   return /^[A-Z0-9]{4,32}$/.test(text.replace(/[\s-]+/g, '').toUpperCase());
 }
 
-/** The empty slots of the main bag (its first 42 slots; worn gear and the Backpack pockets are not counted). */
-export function freeBagSlots(own: { inventory: Map<number, unknown> | null; inventorySlots: number[] }): number {
+/**
+ * The empty slots of the main bag that take items (2026-11-24, vip-bag-slots: its first `bagLimit` slots; the locked
+ * ones, worn gear and the Backpack pockets are not counted).
+ */
+export function freeBagSlots(own: { inventory: Map<number, unknown> | null; inventorySlots: number[]; bagLimit: number }): number {
   if (own.inventory === null) return 0;
   const inventory = own.inventory;
-  return own.inventorySlots.slice(0, BAG_POSITIONS).filter((id) => !inventory.has(id)).length;
+  return own.inventorySlots.slice(0, Math.min(own.bagLimit, BAG_POSITIONS)).filter((id) => !inventory.has(id)).length;
 }
 
 /** The calls the window makes (site/vipApi.ts VipApi). */

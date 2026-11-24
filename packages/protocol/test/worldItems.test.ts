@@ -43,7 +43,11 @@ describe('native inventory snapshots', () => {
     expect([drop.u32(), drop.u32(), drop.i16(), drop.vec3()]).toEqual([0, 6, 2, [1, 2, 3]]);
     expect(encodeRevival()).toHaveLength(8);
     expect(() => encodeDropItem(6, -1, [1, 2, 3])).toThrow();
-    expect(() => encodeMoveItem(0, 42)).toThrow();
+    // 2026-11-24 (vip-bag-slots): the bag's places are 0-101 (the server's own limit checks the locked ones)
+    expect(encodeMoveItem(0, 101).slice(8)).toEqual(Uint8Array.of(0, 0, 101));
+    expect(() => encodeMoveItem(0, 102)).toThrow();
+    expect(() => encodeUseItem(133)).toThrow();
+    expect(new ArReader(encodeUseItem(132)).bytes(8).length).toBe(8);
   });
   it('reads a ground CItem and CREATEITEM with separate stack arrays', () => {
     const w = new ArWriter().u8(4).u32(2800).u8(4).u32(2800).u16(100).vec3([10, 2, 20]).i16(900).u32(123).bytes(item());
@@ -52,7 +56,11 @@ describe('native inventory snapshots', () => {
     } });
     expect(read(3, new ArWriter().u8(0).bytes(item()).u8(2).u8(6).u8(8).i16(2).i16(1).toBytes()))
       .toMatchObject({ type: 'createItem', stacks: [{ objectId: 6, count: 2 }, { objectId: 8, count: 1 }] });
-    expect(() => read(3, new ArWriter().u8(0).bytes(item()).u8(43).toBytes())).toThrow();
+    // 2026-11-24: at most the bag's 102 places' stacks, each slot one of the 133
+    expect(() => read(3, new ArWriter().u8(0).bytes(item()).u8(103).toBytes())).toThrow();
+    expect(read(3, new ArWriter().u8(0).bytes(item()).u8(1).u8(132).i16(1).toBytes()))
+      .toMatchObject({ type: 'createItem', stacks: [{ objectId: 132, count: 1 }] });
+    expect(() => read(3, new ArWriter().u8(0).bytes(item()).u8(1).u8(133).i16(1).toBytes())).toThrow();
     expect(() => read(0xf0, w.toBytes().slice(0, -1))).toThrow();
   });
   it('reads UPDATE_ITEM count and PETVIS time without losing the boundary', () => {
@@ -63,7 +71,8 @@ describe('native inventory snapshots', () => {
     // BYTE id, char cParam (UI_RANDOMOPTITEMID 10), __int64 iValue
     expect(read(0x140, new ArWriter().u8(6).u8(10).i64(0x0123456789abcdefn).toBytes()))
       .toEqual({ type: 'updateItemEx', objectId: 6, param: 10, value: 0x0123456789abcdefn });
-    expect(() => read(0x140, new ArWriter().u8(73).u8(10).i64(1n).toBytes())).toThrow();
+    expect(read(0x140, new ArWriter().u8(132).u8(10).i64(1n).toBytes())).toMatchObject({ objectId: 132 });
+    expect(() => read(0x140, new ArWriter().u8(133).u8(10).i64(1n).toBytes())).toThrow();
   });
   it('reads bag positions for MOVEITEM, independently of item object IDs', () => {
     expect(read(4, new ArWriter().u8(0).u8(2).u8(41).toBytes()))
@@ -75,7 +84,9 @@ describe('native inventory snapshots', () => {
       .toEqual({ type: 'equipItem', objectId: 6, equip: true, itemId: 21, option: 3, flag: 2, part: 10 });
   });
   it('rejects out-of-range bag positions and truncated updates', () => {
-    expect(() => read(4, new ArWriter().u8(0).u8(42).u8(0).toBytes())).toThrow();
+    // 2026-11-24 (vip-bag-slots): MOVEITEM's places are 0-101
+    expect(read(4, new ArWriter().u8(0).u8(101).u8(60).toBytes())).toMatchObject({ source: 101, destination: 60 });
+    expect(() => read(4, new ArWriter().u8(0).u8(102).u8(0).toBytes())).toThrow();
     expect(() => read(0x18, new Uint8Array(10))).toThrow();
   });
 });

@@ -15,6 +15,7 @@
 // seller (SetDestObj with APPROACH_RANGE, as Neuz walks to an NPC, ShowMoverMenu WndWorld.cpp:6700-6708) and asks once the
 // walk has arrived. Another's shop window closes when the player moves, and the bag with it when the shop opened it.
 
+import { BAG_PLACES } from '@flyffweb/protocol';
 import type { InventoryItem } from '@flyffweb/protocol';
 import type { PerspectiveCamera } from 'three';
 import type { Vec3 } from '@flyffweb/formats';
@@ -525,7 +526,7 @@ export class PersonalShop {
     const item = own?.inventory?.get(objectId);
     if (own === undefined || item === undefined) return;
     const bagSlot = own.inventorySlots.indexOf(objectId);
-    const worn = bagSlot < 0 || bagSlot >= 42 || own.equipmentObjectIds.includes(objectId);
+    const worn = bagSlot < 0 || bagSlot >= BAG_PLACES || own.equipmentObjectIds.includes(objectId);
     const held = this.host.inventory.held(objectId) || this.book.heldObjectIds().includes(objectId);
     if (!canPutUp(item, this.host.data.itemProps.get(item.itemId)?.kind3, held, worn)) return;
     this.sell.open(slot, objectId, item.count);

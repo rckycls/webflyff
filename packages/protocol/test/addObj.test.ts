@@ -19,10 +19,33 @@ const MAX_SKILL_JOB = 45;
 const SI_GEN_EVE = [317, 318, 319, 320];
 /**
  * `m_Inventory`'s `m_dwItemMax`: `SetItemContainer( ITYPE_ITEM, MAX_INVENTORY, MAX_HUMAN_PARTS )`
- * (`_Common/Mover.cpp:1460`, `Item.h:498-503`), `MAX_INVENTORY` 42 (`_Common/ProjectCmn.h:7`) + 31.
+ * (`_Common/Mover.cpp:1460`, `Item.h:498-503`), `MAX_INVENTORY` 102 (`_Common/ProjectCmn.h:7`, 42 before 2026-11-24's
+ * vip-bag-slots) + 31.
  */
-const MAX_INVENTORY = 42;
+const MAX_INVENTORY = 102;
 const INVENTORY_SLOTS = MAX_INVENTORY + MAX_HUMAN_PARTS;
+/** The bag before 2026-11-24: 42 places, then the parts (73 slots), the size every save still has at the update. */
+const OLD_BAG = 42;
+const OLD_SLOTS = OLD_BAG + MAX_HUMAN_PARTS;
+
+/**
+ * 2026-11-24 (vip-bag-slots): what the Database server sends of a save of the old size (`CDbManager::LoadBagIndex`): the
+ * 42 old places keep their slots, each part moves up 60 places, the 60 new places (42-101) get the 60 new slots
+ * (73-132); each slot's place moves the same way. A shorter list leaves the old container's defaults (place k slot k
+ * below 42, no item in a part; slots from 42 up in no place).
+ */
+function movedFromOldBag(oldIndex: readonly number[], oldObjIndex: readonly number[]): { index: number[]; objIndex: number[] } {
+  const shift = MAX_INVENTORY - OLD_BAG;
+  const at = (list: readonly number[], k: number): number => list[k] ?? (k < OLD_BAG ? k : NULL_ID);
+  const index = Array.from({ length: INVENTORY_SLOTS }, (_, k) =>
+    (k < OLD_BAG ? at(oldIndex, k) : k < MAX_INVENTORY ? OLD_SLOTS + (k - OLD_BAG) : at(oldIndex, k - shift)));
+  const objIndex = Array.from({ length: INVENTORY_SLOTS }, (_, i) => {
+    if (i >= OLD_SLOTS) return OLD_BAG + (i - OLD_SLOTS);
+    const o = at(oldObjIndex, i);
+    return o === NULL_ID || o < OLD_BAG ? o : o + shift;
+  });
+  return { index, objIndex };
+}
 
 /** The bundle's player object ID: an ADD_OBJ with this object ID is the player's own character. */
 const PLAYER = 0x1234;
@@ -241,7 +264,8 @@ describe('ADD_OBJ (OnAddObj)', () => {
   // each item as `objectId,itemId,bEquip,nTrade,text,m_nItemNum,m_nRepairNumber,m_nHitPoint,...`
   // (`CDbManager::GetOneItem`, `_Database/DbManagerFun.cpp:1426-1450`), and `m_apIndex` and `m_dwObjIndex` put the
   // suit, gauntlets, boots and sword in parts 2, 4, 5 and 10 (`PARTS_UPPER_BODY`, `_HAND`, `_FOOT`, `_RWEAPON`,
-  // `Resource/defineNeuz.h:26-34`), slots 42 + part.
+  // `Resource/defineNeuz.h:26-34`), slots 42 + part in the row; since 2026-11-24 the Database server moves them to
+  // 102 + part (`movedFromOldBag`), which is what the World server sends.
   const STARTER_INVENTORY: InventoryItem[] = [
     { objectId: 0, itemId: 502, count: 1 }, // II_ARM_M_VAG_SUIT01 (Resource/defineItem.h:248), worn
     { objectId: 1, itemId: 2801, count: 1 }, // II_GEN_FOO_INS_BISCUIT (:1064)
@@ -258,15 +282,19 @@ describe('ADD_OBJ (OnAddObj)', () => {
   const STARTER_WORN: ReadonlyMap<number, number> = new Map([[2, 0], [4, 42], [5, 43], [10, 44]]);
   /** `m_aEquipInfo[i].dwId`: the worn items' object IDs, `m_apIndex[MAX_INVENTORY + i]` (`Obj.cpp:494-506`). */
   const STARTER_EQUIPMENT = Array.from({ length: MAX_HUMAN_PARTS }, (_, i) => STARTER_WORN.get(i) ?? NULL_ID);
-  /** The row's `m_apIndex`: the object ID at each position of the bag (42), then of each part (31). */
-  const STARTER_AP_INDEX = [
-    45, ...Array.from({ length: MAX_INVENTORY - 1 }, (_, i) => i + 1), ...STARTER_EQUIPMENT,
+  /** The row's `m_apIndex`: the object ID at each position of the old bag (42), then of each part (31). */
+  const ROW_AP_INDEX = [
+    45, ...Array.from({ length: OLD_BAG - 1 }, (_, i) => i + 1), ...STARTER_EQUIPMENT,
   ];
   /** The row's `m_dwObjIndex`: each slot's position in `m_apIndex`, `NULL_ID` for the slots no item uses. */
-  const STARTER_OBJ_INDEX = [
-    44, ...Array.from({ length: MAX_INVENTORY - 1 }, (_, i) => i + 1), 46, 47, 52, 0,
-    ...Array.from({ length: INVENTORY_SLOTS - MAX_INVENTORY - 4 }, () => NULL_ID),
+  const ROW_OBJ_INDEX = [
+    44, ...Array.from({ length: OLD_BAG - 1 }, (_, i) => i + 1), 46, 47, 52, 0,
+    ...Array.from({ length: OLD_SLOTS - OLD_BAG - 4 }, () => NULL_ID),
   ];
+  /** 2026-11-24: the row as the World server sends it, moved into the 133 slots. */
+  const MOVED = movedFromOldBag(ROW_AP_INDEX, ROW_OBJ_INDEX);
+  const STARTER_AP_INDEX = MOVED.index;
+  const STARTER_OBJ_INDEX = MOVED.objIndex;
 
   /**
    * An ADD_OBJ's own numbers with a new character's stats (15 in each, MP 63, FP 32, no EXP or points) and its
@@ -295,8 +323,8 @@ describe('ADD_OBJ (OnAddObj)', () => {
       { skill: 0, level: 0 }, { skill: 4, level: 0xffffffff }, { skill: 0xfffffffe, level: 19 },
       ...SI_GEN_EVE.map((skill, i) => ({ skill, level: i })),
     ]),
-    // The count is a `short`; the last of the 73 slots is 72.
-    inventory: [{ objectId: 7, itemId: 0xfffffffe, count: -2 }, { objectId: 72, itemId: 4805, count: 32767 }],
+    // The count is a `short`; the last of the 133 slots is 132.
+    inventory: [{ objectId: 7, itemId: 0xfffffffe, count: -2 }, { objectId: 132, itemId: 4805, count: 32767 }],
     inventoryError: null,
   };
 
@@ -413,7 +441,8 @@ describe('ADD_OBJ (OnAddObj)', () => {
       .u8(1).u16(40) // m_nCompleteQuestSize, then WORDs
       .u8(1).u16(51) // m_nCheckedQuestSize (__IMPROVE_QUEST_INTERFACE), then WORDs
       .u32(0) // m_idMurderer
-      .i16(own.remainGP).i16(0); // (short)m_nRemainGP, (short)0
+      // (short)m_nRemainGP, and (2026-11-24) the bag's usable places (0 before: none sent)
+      .i16(own.remainGP).i16(own.bagLimit ?? 0);
     for (const id of options.equipment ?? ownEquipment) w.u32(id); // m_aEquipInfo[i].dwId
     for (const slot of own.skills) w.u32(slot.skill).u32(slot.level); // m_aJobSkill[i]: dwSkill, dwLevel
     if (options.inventory ?? true) inventoryFields(beforeInventory(w), own.inventory ?? [], options.extras);
@@ -503,8 +532,40 @@ describe('ADD_OBJ (OnAddObj)', () => {
     expect(own?.skills[2]).toEqual({ skill: 0xfffffffe, level: 19 });
     // ch is a BYTE, m_dwItemId a DWORD, m_nItemNum a short.
     expect(own?.inventory).toEqual([
-      { objectId: 7, itemId: 0xfffffffe, count: -2 }, { objectId: 72, itemId: 4805, count: 32767 },
+      { objectId: 7, itemId: 0xfffffffe, count: -2 }, { objectId: 132, itemId: 4805, count: 32767 },
     ]);
+  });
+
+  it('2026-11-24 (vip-bag-slots): the short after m_nRemainGP is the bag\'s usable places; 0 (an older server) is left out', () => {
+    for (const limit of [54, 66, 78, 90, 102]) {
+      const own = ownOf(readOne(PLAYER, selfFields({ ...veteran, bagLimit: limit })));
+      expect(own?.bagLimit).toBe(limit);
+      expect(own?.inventoryError).toBeNull();
+    }
+    const none = ownOf(readOne(PLAYER, selfFields(veteran)));
+    expect(none).not.toHaveProperty('bagLimit');
+  });
+
+  it('2026-11-24 (vip-bag-slots): the 133 slots of a save moved from the old bag: the 42 places, 60 new, the parts at 102', () => {
+    // the row's own places and parts, where LoadBagIndex puts them
+    expect(STARTER_AP_INDEX).toHaveLength(INVENTORY_SLOTS);
+    expect(STARTER_AP_INDEX.slice(0, OLD_BAG)).toEqual(ROW_AP_INDEX.slice(0, OLD_BAG));
+    expect(STARTER_AP_INDEX.slice(OLD_BAG, MAX_INVENTORY)).toEqual(Array.from({ length: 60 }, (_, i) => OLD_SLOTS + i));
+    expect(STARTER_AP_INDEX.slice(MAX_INVENTORY)).toEqual(STARTER_EQUIPMENT);
+    // each slot's place points back at it: one place a slot, the worn ones in the parts
+    STARTER_AP_INDEX.forEach((slot, place) => { if (slot !== NULL_ID) expect(STARTER_OBJ_INDEX[slot]).toBe(place); });
+    expect(STARTER_OBJ_INDEX[0]).toBe(MAX_INVENTORY + 2); // the suit, part 2 (was 44)
+    expect(STARTER_OBJ_INDEX[44]).toBe(MAX_INVENTORY + 10); // the sword, part 10 (was 52)
+    expect(STARTER_OBJ_INDEX[45]).toBe(0); // the lollipops, still the first place
+    // the client reads the moved bag: the same items, the worn ones in the parts
+    const own = ownOf(readOne(PLAYER, selfFields(newCharacter, { equipment: STARTER_EQUIPMENT })));
+    expect(own?.inventoryError).toBeNull();
+    expect(own?.inventorySlots?.slice(MAX_INVENTORY)).toEqual(STARTER_EQUIPMENT);
+    // a shorter old list keeps the old defaults before it moves (no item in a part it does not name)
+    const short = movedFromOldBag([5, 1], []);
+    expect(short.index.slice(0, 3)).toEqual([5, 1, 2]);
+    expect(short.index.slice(MAX_INVENTORY)).toEqual(Array.from({ length: MAX_HUMAN_PARTS }, () => NULL_ID));
+    expect(short.objIndex.slice(OLD_BAG, OLD_SLOTS)).toEqual(Array.from({ length: MAX_HUMAN_PARTS }, () => NULL_ID));
   });
 
   it('the own inventory is read', () => {
@@ -576,7 +637,7 @@ describe('ADD_OBJ (OnAddObj)', () => {
 
   it('a broken inventory still gives the numbers', () => {
     // The starter character's message cut 30 bytes before the end of its third item: the four items after it and the
-    // 73 object indexes are missing. The message ends on its boundary all the same and is kept.
+    // 133 object indexes are missing. The message ends on its boundary all the same and is kept.
     const whole = selfFields(newCharacter, { rest: 0 });
     const itemSize = itemFields(new ArWriter(), STARTER_INVENTORY[3]).toBytes().byteLength;
     const cut = whole.subarray(0, whole.byteLength - 4 * INVENTORY_SLOTS - 4 * itemSize - 30);
@@ -606,17 +667,23 @@ describe('ADD_OBJ (OnAddObj)', () => {
     // Nothing after the skill array: the cheer point is missing.
     expect(errorOf(selfFields(newCharacter, { inventory: false, rest: 0 })))
       .toMatch(/^before the inventory: need 1 bytes but only 0 remain/);
-    // More items than the 73 slots (the storing side writes one per filled slot).
+    // More items than the 133 slots (the storing side writes one per filled slot).
     expect(errorOf(afterSkills((w) => {
       indexes(w);
       w.u8(INVENTORY_SLOTS + 1);
-    }))).toMatch(/^the inventory: 74 items, more than its 73 slots at offset \d+$/);
+    }))).toMatch(/^the inventory: 134 items, more than its 133 slots at offset \d+$/);
     // A slot past the last (m_apItem[ch] would write outside the array).
     expect(errorOf(afterSkills((w) => {
       indexes(w);
       itemFields(w.u8(1), { objectId: INVENTORY_SLOTS, itemId: 2801, count: 1 });
       indexes(w);
-    }))).toMatch(/^item 1 of 1: slot 73 is outside the inventory's 73 slots at offset \d+$/);
+    }))).toMatch(/^item 1 of 1: slot 133 is outside the inventory's 133 slots at offset \d+$/);
+    // 2026-11-24: an inventory of the old 73 slots (an older World server) does not read as one of 133
+    expect(errorOf(afterSkills((w) => {
+      for (let i = 0; i < OLD_SLOTS; i++) w.u32(i < OLD_BAG ? i : NULL_ID);
+      w.u8(0);
+      for (let i = 0; i < OLD_SLOTS; i++) w.u32(i < OLD_BAG ? i : NULL_ID);
+    }))).toMatch(/inventory|bytes/);
     // An item text longer than `ReadString( m_szItemText, 32 )` holds.
     expect(errorOf(afterSkills((w) => {
       indexes(w);

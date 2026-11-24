@@ -3,6 +3,7 @@ import { ProtocolError } from '../errors';
 import { readBuffs } from './buffs';
 import { readHonorCounts } from './honor';
 import { readPet } from './pets';
+import { INVENTORY_SLOTS } from './bagSlots';
 import type { AddedBuff, InventoryItem, OwnBank, OwnCharacter, OwnPocket, SkillSlot } from './types';
 
 /**
@@ -11,12 +12,9 @@ import type { AddedBuff, InventoryItem, OwnBank, OwnCharacter, OwnPocket, SkillS
  * `m_aJobSkill`.
  */
 export const MAX_SKILL_JOB = 45;
-/**
- * `m_Inventory`'s `m_dwItemMax`, its number of slots: `SetItemContainer( ITYPE_ITEM, MAX_INVENTORY, MAX_HUMAN_PARTS )`
- * (`_Common/Mover.cpp:1460`) makes it `MAX_INVENTORY` 42 (`_Common/ProjectCmn.h:7`), the bag, plus `MAX_HUMAN_PARTS`
- * 31 (`Resource/defineNeuz.h:62`), one per part (`CItemContainer::SetItemContainer`, `_Common/Item.h:498-503`).
- */
-const INVENTORY_SLOTS = 42 + 31;
+// `m_Inventory`'s `m_dwItemMax`, its number of slots: `SetItemContainer( ITYPE_ITEM, MAX_INVENTORY, MAX_HUMAN_PARTS )`
+// (`_Common/Mover.cpp:1460`) makes it `MAX_INVENTORY`, the bag, plus `MAX_HUMAN_PARTS` 31, one per part: 102 + 31 = 133
+// since 2026-11-24 (vip-bag-slots; 42 + 31 = 73 before). `INVENTORY_SLOTS` is bagSlots.ts's.
 /** The `nBufSize` of `ReadString( m_szItemText, 32 )` (`ObjSerialize.cpp:43`). */
 const ITEM_TEXT_BUFFER = 32;
 
@@ -206,7 +204,7 @@ function readInventoryPart(
 
 /**
  * 2026-11-10 (trade research §7): a whole inventory as `CItemContainer<CItemElem>::Serialize` stores it (`Item.h:892-944`):
- * `m_apIndex` (73 DWORDs, bag positions then parts to object IDs), the items (`readInventory`) and the object indexes, read
+ * `m_apIndex` (133 DWORDs, bag positions then parts to object IDs), the items (`readInventory`) and the object indexes, read
  * past. TRADE sends the other player's inventory this way (`CUser::AddTrade`, `WORLDSERVER/User.cpp:798-808`).
  */
 export function readItemContainer(r: ArReader): { slots: number[]; items: InventoryItem[] } {

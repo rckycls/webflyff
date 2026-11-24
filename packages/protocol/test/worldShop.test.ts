@@ -10,7 +10,7 @@ it('writes native vendor and script requests with the correct field sizes', () =
   expect(encodeSellItem(7, 3)).toHaveLength(11);
   const script = new ArReader(encodeNpcDialog(12, '#init', 0, 0, 50)); script.u32(); expect(script.u32()).toBe(0xff00b0);
   expect([script.u32(), script.string(255), script.i32(), script.i32(), script.i32(), script.i32()]).toEqual([12, '#init', 0, 0, 12, 50]);
-  expect(() => encodeBuyItem(4, 0, 1, 2800)).toThrow(); expect(() => encodeSellItem(73, 1)).toThrow();
+  expect(() => encodeBuyItem(4, 0, 1, 2800)).toThrow(); expect(() => encodeSellItem(133, 1)).toThrow(); expect(encodeSellItem(132, 1)).toHaveLength(11);
   expect(() => encodeBuyItem(0, 0, 0, 2800)).toThrow();
 });
 it("writes a chip vendor's buy as SendBuyChipItem: BUYCHIPITEM with BUYITEM's body (2026-11-15)", () => {

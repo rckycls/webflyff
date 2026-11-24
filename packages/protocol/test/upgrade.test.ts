@@ -36,7 +36,9 @@ describe('the upgrade packets', () => {
   });
 
   it('refuse an object id outside the inventory', () => {
-    for (const id of [-1, 73, 0.5]) expect(() => encodeEnchant(id, 3)).toThrow();
+    // 2026-11-24 (vip-bag-slots): 133 slots, 0-132
+    expect(() => encodeEnchant(132, 3)).not.toThrow();
+    for (const id of [-1, 133, 0.5]) expect(() => encodeEnchant(id, 3)).toThrow();
   });
 
   it('ULTIMATE is read (state, result), so a bundle goes on after it', () => {
@@ -99,7 +101,7 @@ describe('the jewel windows\' packets (2026-11-10, jewels research §5)', () => 
   it('ULTIMATE_MAKEGEM: the weapon (SendUltimateMakeGem, DPClient.cpp:16347-16352)', () => {
     expect(words(encodeUltimateMakeGem(12))).toEqual([NULL_ID, 0xf000f111, 12]);
     expect(decodeWorldPacket(encodeUltimateMakeGem(12))).toEqual({ type: 'ultimateMakeGem', weaponId: 12 });
-    expect(() => encodeUltimateMakeGem(73)).toThrow();
+    expect(() => encodeUltimateMakeGem(133)).toThrow();
   });
 
   it('ULTIMATE_SETGEM: the weapon, then the jewel (SendUltimateSetGem, :16363-16369)', () => {
@@ -142,7 +144,7 @@ describe('the item NPC windows\' packets (2026-11-11, docs/superpowers/specs/202
     expect(words(encodeUltimateMakeItem(ids))).toEqual([NULL_ID, 0xf000f110, ...ids]);
     expect(decodeWorldPacket(encodeUltimateMakeItem(ids))).toEqual({ type: 'ultimateMakeItem', itemIds: ids });
     expect(() => encodeUltimateMakeItem([1, 2, 3])).toThrow();
-    expect(() => encodeUltimateMakeItem([...ids.slice(0, 9), 73])).toThrow();
+    expect(() => encodeUltimateMakeItem([...ids.slice(0, 9), 133])).toThrow();
   });
 
   it('ULTIMATE_TRANSWEAPON: the weapon, then the two stones (SendUltimateTransWeapon, :16299-16306)', () => {

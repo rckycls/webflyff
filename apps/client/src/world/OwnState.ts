@@ -1,12 +1,12 @@
 import { GAME_DATA_KEYS } from '@flyffweb/formats';
 import type { WebItemProp, WebJob } from '@flyffweb/formats';
-import { DstParam, NULL_ID, QS_END } from '@flyffweb/protocol';
+import { BAG_PLACES, DstParam, INVENTORY_SLOTS, NULL_ID, QS_END, isLockedPlace, usableBagSlots } from '@flyffweb/protocol';
 import type { AddedMover, InitStat, InventoryItem, OwnQuest, PetData, SkillSlot, TaskBar, WorldMessage } from '@flyffweb/protocol';
 import { GameDataMissingError } from './gameData';
 import { IK3_EGG, PetLevel, petItemId } from './pets/raisedPet';
 import { MAX_VIS } from './pets/buffPet';
 import type { VisPet } from './pets/buffPet';
-import { BAG_POSITIONS, containerAdd, tradeConsent } from './trade/itemContainer';
+import { containerAdd, tradeConsent } from './trade/itemContainer';
 import { BankBook } from './bank/bankBook';
 import { PocketBook } from './pocket/pocketBook';
 import type { ItemContainer, TradeSlot } from './trade/itemContainer';
@@ -208,6 +208,12 @@ export class OwnState {
   inventory: Map<number, InventoryItem> | null;
   inventorySlots: number[];
   readonly equipmentObjectIds: number[];
+  /**
+   * 2026-11-24 (vip-bag-slots): the bag's usable places (54 to 102), the server's number from the own ADD_OBJ (else the
+   * letter's, bagSlots.ts). The places from it to 101 are locked: their items stay and can be taken out, but the
+   * server's Add and UnEquip never use them and it refuses a move into one, so this client's copies of those do the same.
+   */
+  readonly bagLimit: number;
   /** Bumped when what the bag and the shop draw changes (an item, its count, id, level, name or flags). */
   inventoryRevision = 0;
   /**
@@ -309,10 +315,12 @@ export class OwnState {
     this.quests = new Map((own.quests ?? []).map((quest) => [quest.id, { ...quest, kills: [...quest.kills] as [number, number] }]));
     this.completedQuests = [...(own.completedQuests ?? [])];
     this.checkedQuests = [...(own.checkedQuests ?? [])];
-    // CWndInventory/RedoEquip(FALSE) reads m_Inventory.GetEquip(part), whose source is m_apIndex[42 + part].
-    this.equipmentObjectIds = own.inventorySlots ? own.inventorySlots.slice(42, 73) : [...player.equipmentObjectIds];
-    this.inventorySlots = own.inventorySlots ? [...own.inventorySlots] : Array.from({ length: 73 }, (_, i) =>
-      i < 42 ? i : this.equipmentObjectIds[i - 42] ?? 0xffffffff);
+    // CWndInventory/RedoEquip(FALSE) reads m_Inventory.GetEquip(part), whose source is m_apIndex[BAG_PLACES + part].
+    this.equipmentObjectIds = own.inventorySlots ? own.inventorySlots.slice(BAG_PLACES, INVENTORY_SLOTS) : [...player.equipmentObjectIds];
+    // (with none read: the bag as the Database server moves an old save into the new size, places 42-101 slots 73-132)
+    this.inventorySlots = own.inventorySlots ? [...own.inventorySlots] : Array.from({ length: INVENTORY_SLOTS }, (_, i) =>
+      i < 42 ? i : i < BAG_PLACES ? i + 31 : this.equipmentObjectIds[i - BAG_PLACES] ?? 0xffffffff);
+    this.bagLimit = usableBagSlots(own.bagLimit, player.authorization);
     this.worn = wornBy(equipment, data);
     this.adjust = equipAdjust(this.worn);
     this.petSlot = own.petSlot ?? null;
@@ -380,7 +388,7 @@ export class OwnState {
   bagAdd(item: InventoryItem): void {
     if (this.inventory === null) return;
     const before = new Map(this.inventory);
-    containerAdd({ items: this.inventory, slots: this.inventorySlots, positions: BAG_POSITIONS }, item, this.packMax);
+    containerAdd({ items: this.inventory, slots: this.inventorySlots, positions: this.bagLimit }, item, this.packMax);
     for (const [id, now] of this.inventory) if (before.get(id) !== now) this.keepVisEnds(now);
     this.inventoryRevision++;
   }
@@ -395,7 +403,7 @@ export class OwnState {
     if (this.inventory === null) return;
     const before = new Map(this.inventory);
     const packMax = (itemId: number): number => this.data.itemProps.get(itemId)?.packMax ?? 1;
-    tradeConsent({ items: this.inventory, slots: this.inventorySlots, positions: BAG_POSITIONS }, mine, partner, theirs, packMax);
+    tradeConsent({ items: this.inventory, slots: this.inventorySlots, positions: this.bagLimit }, mine, partner, theirs, packMax);
     for (const [id, item] of this.inventory) if (before.get(id)?.itemId !== item.itemId) this.keepVisEnds(item);
     for (const id of before.keys()) if (!this.inventory.has(id)) { this.visEnds.delete(id); this.keepEnds.delete(id); }
     this.inventoryRevision++;
@@ -892,9 +900,50 @@ export class OwnState {
     return param === UI_TRANSFORM_VISPET ? [] : [{ kind: 'visPet', change: { kind: 'vis' } }];
   }
 
+  /** 2026-11-24 (vip-bag-slots): bag place `place` is locked (from `bagLimit` to the bag's end). */
+  isLockedPlace(place: number): boolean {
+    return isLockedPlace(place, this.bagLimit);
+  }
+
+  /**
+   * 2026-11-24 (vip-bag-slots): the empty usable places, the ones the server's `GetEmptyCount` counts (and `Add` fills):
+   * below `bagLimit`, holding a real slot (one of the 133) with no item in it.
+   */
+  freeUsablePlaces(): number {
+    let free = 0;
+    for (let i = 0; i < this.bagLimit; i++) if (this.isFreePlace(i)) free++;
+    return free;
+  }
+
+  /** 2026-11-24 (vip-bag-slots): the first empty usable place (where `Add` puts a new stack), or -1. */
+  firstFreeUsablePlace(): number {
+    for (let i = 0; i < this.bagLimit; i++) if (this.isFreePlace(i)) return i;
+    return -1;
+  }
+
+  private isFreePlace(place: number): boolean {
+    const id = this.inventorySlots[place];
+    return this.inventory !== null && id !== undefined && id < INVENTORY_SLOTS && !this.inventory.has(id);
+  }
+
+  /**
+   * 2026-11-24 (vip-bag-slots): what the server lets MOVEITEM do (`CDPSrvr::OnMoveItem`): nothing goes into a locked
+   * place; an item leaves one for an empty place or onto a stack of its own kind (`Swap` merges those).
+   */
+  canMoveInBag(source: number, destination: number): boolean {
+    if (this.inventory === null || source === destination || source < 0 || destination < 0
+      || source >= BAG_PLACES || destination >= BAG_PLACES) return false;
+    const src = this.inventory.get(this.inventorySlots[source]!);
+    if (src === undefined || this.isLockedPlace(destination)) return false;
+    if (!this.isLockedPlace(source)) return true;
+    const dst = this.inventory.get(this.inventorySlots[destination]!);
+    return dst === undefined || (src.itemId === dst.itemId && (src.flag ?? 0) === (dst.flag ?? 0)
+      && (src.charged ?? 0) === (dst.charged ?? 0) && this.packMax(src.itemId) > 1);
+  }
+
   /** Server MOVEITEM executes CItemContainer::Swap, including automatic stack merging. */
   private moveInventory(source: number, destination: number): void {
-    if (!this.inventory || source === destination || source >= 42 || destination >= 42) return;
+    if (!this.inventory || source === destination || source >= BAG_PLACES || destination >= BAG_PLACES) return;
     const a = this.inventorySlots[source]!, b = this.inventorySlots[destination]!;
     const src = this.inventory.get(a), dst = this.inventory.get(b);
     if (!src) return;
@@ -915,20 +964,21 @@ export class OwnState {
   /** Native DoEquip/UnEquip allocate the first free object/empty bag position, retaining item identity. */
   private equipInventory(objectId: number, part: number, equip: boolean): void {
     if (!this.inventory?.has(objectId) || part < 0 || part >= 31) return;
-    const at = 42 + part;
+    const at = BAG_PLACES + part;
     const old = this.inventorySlots[at]!;
     if (equip) {
       if (old === objectId) return;
       if (this.inventory.has(old)) this.equipInventory(old, part, false);
       const source = this.inventorySlots.indexOf(objectId);
-      const free = Array.from({ length: 73 }, (_, i) => i).find((id) =>
+      const free = Array.from({ length: INVENTORY_SLOTS }, (_, i) => i).find((id) =>
         !this.inventory!.has(id) && !this.inventorySlots.includes(id));
-      if (source < 0 || source >= 42 || free === undefined) return;
+      if (source < 0 || source >= BAG_PLACES || free === undefined) return;
       this.inventorySlots[source] = free;
       this.inventorySlots[at] = objectId;
     } else {
       if (old !== objectId) return;
-      const bag = this.inventorySlots.findIndex((id, i) => i < 42 && id < 73 && !this.inventory!.has(id));
+      // UnEquip: the first empty usable place (vip-bag-slots: never a locked one)
+      const bag = this.inventorySlots.findIndex((id, i) => i < this.bagLimit && id < INVENTORY_SLOTS && !this.inventory!.has(id));
       if (bag < 0) return;
       this.inventorySlots[bag] = objectId;
       this.inventorySlots[at] = 0xffffffff;

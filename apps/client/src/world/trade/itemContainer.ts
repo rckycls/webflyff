@@ -10,10 +10,14 @@
 //   CVTInfo::TradeConsent       MoverItem.cpp:132-215      the own traded items out (into a 25-slot container), the
 //                                                          other's in, the container to the other, the penya
 
+import { BAG_PLACES } from '@flyffweb/protocol';
 import type { InventoryItem } from '@flyffweb/protocol';
 
-/** `MAX_INVENTORY` (`_Common/ProjectCmn.h:7`): the bag's positions, `m_dwIndexNum` of the inventory. */
-export const BAG_POSITIONS = 42;
+/**
+ * `MAX_INVENTORY` (`_Common/ProjectCmn.h:7`): the bag's positions, `m_dwIndexNum` of the inventory (102 since 2026-11-24,
+ * vip-bag-slots). The own bag's `Add` walks only its usable ones (`OwnState.bagLimit`).
+ */
+export const BAG_POSITIONS = BAG_PLACES;
 /** `MAX_TRADE` (`ProjectCmn.h:11`). */
 export const TRADE_SLOTS = 25;
 /** `NULL_ID`. */

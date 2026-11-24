@@ -109,7 +109,7 @@ function flierOf(objectId: number, extra: Partial<AddedMover> = {}, self = false
   if (self) {
     // the own ADD_OBJ leaves worn empty (addObj.ts): the ride is the inventory item in the equipment's PARTS_RIDE slot
     const own = ownAdded().player!.own!;
-    const slots = Array.from({ length: 73 }, (_, i) => (i === 42 + 13 ? 3 : 0xffffffff));
+    const slots = Array.from({ length: 133 }, (_, i) => (i === 102 + 13 ? 3 : 0xffffffff)); // 2026-11-24: parts from 102
     added.player!.own = { ...own, inventory: [...(own.inventory ?? []), { objectId: 3, itemId: 5000, count: 1 }], inventorySlots: slots };
   } else {
     added.player!.worn = [{ part: 13, itemId: 5000, flag: 0 }];
