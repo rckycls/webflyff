@@ -41,6 +41,7 @@ import type { AssembledCharacter, CollisionObject, EffectTextureProvider, Ground
 import type { Object3D, WebGLRenderer } from 'three';
 import { Vector2, Vector3 } from 'three';
 import { isUpright } from '../landscape';
+import { isTurned } from '../turn/turnedFrame';
 import { UNEXPECTED_PROBLEM } from '../lobby/errorText';
 import type { WorldEntry } from '../lobby/LoginFlow';
 import { h } from '../lobby/views/dom';
@@ -3292,6 +3293,7 @@ export class WorldScreen {
     this.ownMover = new OwnMover(this.session, this.entry.clock, this.mark);
     doc.addEventListener('visibilitychange', this.onVisibility);
     view.addEventListener('blur', this.onBlur);
+    this.wasTurned = isTurned(doc);
     view.addEventListener('resize', this.onResize);
     // 2026-11-15: the game's screen never scrolls, a focused text box's scroll into view included (hud/scrollPin.ts)
     this.scrollPin?.dispose();
@@ -6436,14 +6438,21 @@ this.follow(world, stage);
    * landscape cover is up over the world (`isUpright`, landscape.ts) and the game under it is inert: a finger held on the
    * joystick or on the world may never be seen to lift, so both let go now, and the player stops at the next step as at a
    * lifted finger. The keys stay: a PC's cover leaves them to the player, and the fight goes on (Review Focus 5).
+   * 2026-11-24: a touch screen is never covered, it turns the game on its side (turn/turnedFrame.ts); as it turns or
+   * unturns, a held finger's points turn with it, so the controls let go the same.
    */
   /** 2026-11-15: keeps the page and the world's layers unscrolled (hud/scrollPin.ts). */
   private scrollPin: ScrollPin | undefined;
+  /** Whether the game was drawn turned at the last resize (turn/turnedFrame.ts). */
+  private wasTurned = false;
 
   private readonly onResize = (): void => {
     this.resized = true;
     this.page?.overlay.setCompact(this.element.ownerDocument.defaultView?.matchMedia?.('(max-width: 1000px) and (pointer: coarse)').matches === true);
-    if (isUpright(this.element.ownerDocument.defaultView ?? window)) {
+    const turned = isTurned(this.element.ownerDocument);
+    const turnedNow = turned !== this.wasTurned;
+    this.wasTurned = turned;
+    if (turnedNow || isUpright(this.element.ownerDocument.defaultView ?? window)) {
       this.cameraControls?.reset();
       this.joystick?.reset();
       this.tap?.reset();
