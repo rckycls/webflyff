@@ -155,6 +155,7 @@ export class GiantRole implements RoleRunner {
   private farmStep(): void {
     const control = this.control;
     control.step();
+    for (let n = control.takeBigKills(); n > 0; n--) this.io.react('kill');
     const now = this.io.now();
     if (control.farm !== 'running') {
       this.goBack();

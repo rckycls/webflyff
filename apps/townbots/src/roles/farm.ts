@@ -192,6 +192,7 @@ export class FarmRole implements RoleRunner {
   private farmStep(): void {
     const farm = this.farm!;
     farm.step();
+    for (let n = farm.takeBigKills(); n > 0; n--) this.io.react('kill');
     const now = this.io.now();
     // looking for monsters: a jump now and then (owner 2026-11-24)
     if (!farm.seeking()) this.jumpAt = 0;

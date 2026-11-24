@@ -9,6 +9,7 @@ import { useMotion } from '@flyffweb/client/src/world/motion/motionRules';
 import { MotId } from '@flyffweb/client/src/world/motion/motionTable';
 import { ObjSta, ObjStaF } from '@flyffweb/client/src/world/sim/constants';
 import { isDie } from '@flyffweb/client/src/world/WorldState';
+import type { WorldChanges } from '@flyffweb/client/src/world/WorldState';
 import { isFrozen } from '@flyffweb/client/src/world/gmModes';
 import { fightsPlain, typeLine, typingStyle } from './persona';
 import type { TypingStyle } from './persona';
@@ -17,7 +18,7 @@ import { RealPlayerClaims } from './claims';
 import { AutoPlayFeed, headlessHooks, leaveClaimedFocus } from './hooks';
 import type { PartyHooks } from './hooks';
 import { PartyMembers, acceptsInvite, pickPartner, supportSkills } from './party';
-import { LinePicker, ShoutFullWatch, TalkTimer } from './talk';
+import { LinePicker, Reactor, ShoutFullWatch, TalkTimer, isBigRank, langLines, repliesFor, shoutLine } from './talk';
 import type { PartyBook, PartyMate } from './party';
 import { ignName } from './names';
 import type { BotNames } from './names';
@@ -125,6 +126,11 @@ export class BotController {
   private readonly talkTimer: TalkTimer;
   private readonly talkLines: LinePicker;
   private fullShoutAt = 0;
+  /** 2026-11-25: its own language's shouts and small talk, its death and kill lines (one a minute), and the captain/boss kills not yet reacted to. */
+  private readonly langShouts: LinePicker;
+  private readonly reactor: Reactor;
+  private bigKills = 0;
+  private deathSaid = false;
   private readonly shoutFull = new ShoutFullWatch(() => Date.now());
   private noScrollSaid = false;
 
@@ -134,6 +140,8 @@ export class BotController {
     this.rename = new RenameTimer(w.random, () => Date.now(), body.spec.renameSoon);
     this.talkTimer = new TalkTimer(w.random, () => Date.now());
     this.talkLines = new LinePicker(w.random);
+    this.langShouts = new LinePicker(w.random);
+    this.reactor = new Reactor(w.random, () => Date.now(), (line) => this.say('nearby', typeLine(line, this.typing, w.random)));
     this.typing = typingStyle(account, body.spec.lang);
     const session = () => body.session;
     this.refusals = new Refusals({
@@ -143,7 +151,7 @@ export class BotController {
       friendNo: (askerId) => session()?.sendFriendCancel(askerId),
       coupleNo: () => session()?.sendVendor(encodeRefuse()),
       whisper: (to, text) => { try { session()?.sendChat('whisper', text, to); } catch { /* a name the chat cannot take */ } },
-    }, w.settings.replies, w.random, () => Date.now(), {
+    }, repliesFor(w.settings.replies, w.settings.talk, body.spec.lang), w.random, () => Date.now(), {
       ownName: () => this.name,
       isBot: (other) => w.botNames.has(other),
       ofObject: (id) => body.nameOf(id),
@@ -162,6 +170,7 @@ export class BotController {
       this.feed?.onMessage(objectId, message);
     };
     body.onChanges = (changes) => {
+      this.countBigKills(changes);
       this.feed?.onChanges(changes);
       const own = body.own();
       if (own !== undefined) this.safety.onOwn({ level: own.level, exp: Number(own.exp) });
@@ -216,7 +225,12 @@ export class BotController {
       body.session?.sendRevivalToLodestar();
       this.w.log(`${this.name} died: revived at the lodestar`);
     }
+    if (!dead) this.deathSaid = false;
     if (dead) {
+      if (!this.deathSaid) {
+        this.deathSaid = true;
+        this.reactor.react('death', this.w.settings.talk, body.spec.lang);
+      }
       if (this.runner !== undefined) {
         if (this.runner instanceof FarmRole) this.hunts.ended(0, true);
         this.runner.stop();
@@ -560,6 +574,7 @@ export class BotController {
       stop: (reason) => { play.stop(reason); this.feed = undefined; },
       fighting: () => play.farm === 'running' && (play.phase === 'fighting' || this.body.focus()?.targetId != null),
       seeking: () => play.farm === 'running' && play.phase === 'seeking',
+      takeBigKills: () => { const n = this.bigKills; this.bigKills = 0; return n; },
     };
   }
 
@@ -570,8 +585,7 @@ export class BotController {
   shout(shouts: LinePicker, viShouts: LinePicker): boolean {
     const talk = this.w.settings.talk;
     if (talk === undefined || !this.body.playing) return false;
-    const vi = this.body.spec.lang === 'vi' && talk.viShouts.length > 0;
-    const picked = vi ? viShouts.pick(talk.viShouts) : shouts.pick(talk.shouts);
+    const picked = shoutLine(talk, this.body.spec.lang, shouts, viShouts, this.langShouts);
     if (picked === undefined) return false;
     const line = typeLine(picked, this.typing, this.w.random);
     this.say('shout', line);
@@ -587,8 +601,9 @@ export class BotController {
       this.fullShoutAt = now + FULL_SHOUT_CHECK_MS;
       this.keepFullShout(talk.fullShout);
     }
-    if (spec.lang === 'vi' && talk.viLines.length > 0 && this.talkTimer.ready() && this.talkTimer.due(this.playerNear(TALK_NEAR_M))) {
-      const line = this.talkLines.pick(talk.viLines);
+    const lines = spec.lang === 'vi' ? talk.viLines : langLines(talk, spec.lang, 'lines');
+    if (lines.length > 0 && this.talkTimer.ready() && this.talkTimer.due(this.playerNear(TALK_NEAR_M))) {
+      const line = this.talkLines.pick(lines);
       if (line !== undefined) this.say('nearby', typeLine(line, this.typing, this.w.random));
     }
   }
@@ -603,6 +618,20 @@ export class BotController {
     if (scroll === undefined) return;
     this.body.session?.sendUseItem(scroll.objectId);
     this.w.log(`${this.name}: a Full Shout on`);
+  }
+
+  /**
+   * A captain or boss the bot itself killed: the world's death event (attacker = the bot, victim a monster of those
+   * ranks), not a fight that merely ended (a giant a real player claimed is let go without a kill).
+   */
+  private countBigKills(changes: WorldChanges): void {
+    const world = this.body.world(), self = world?.self();
+    if (world === undefined || self === undefined) return;
+    for (const event of changes.combat) {
+      if (event.kind !== 'death' || event.attackerId !== self.objectId) continue;
+      const victim = world.movers.get(event.victimId);
+      if (victim?.kind === 'monster' && isBigRank(this.body.data.movers.get(victim.added.index)?.rank ?? 0)) this.bigKills++;
+    }
   }
 
   /** Whether a real player (not a bot) is within `range` of the bot. */
@@ -754,6 +783,7 @@ export class BotController {
       putBacks: () => body.putBacks,
       trapped: () => { this.trappedNow = true; },
       jump: () => body.jump(),
+      react: (kind) => this.reactor.react(kind, this.w.settings.talk, this.body.spec.lang),
       moveInfo: () => {
         const s = self();
         if (s === undefined) return 'not in the world';

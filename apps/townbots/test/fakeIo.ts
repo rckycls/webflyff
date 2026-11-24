@@ -59,6 +59,7 @@ export function fakeIo(random: () => number = () => 0.5): FakeIo {
     trapped: () => { io.trappedCount++; },
     moveInfo: () => io.moveText,
     jump: () => { io.calls.push('jump'); },
+    react: (kind) => { io.calls.push(`react ${kind}`); },
     log: (line) => io.logs.push(line),
   };
   return io;
@@ -69,10 +70,11 @@ export function item(objectId: number, itemId: number, count = 1, upgrade = 0): 
 }
 
 /** Auto Play as the farm role drives it: started with some settings, then running until told to stop. */
-export function fakeFarm(): FarmControl & { started: unknown[]; stops: string[]; steps: number; isSeeking: boolean } {
+export function fakeFarm(): FarmControl & { started: unknown[]; stops: string[]; steps: number; isSeeking: boolean; bigKills: number } {
   const farm = {
     farm: 'off' as 'off' | 'running' | 'stopped',
-    started: [] as unknown[], stops: [] as string[], steps: 0, isSeeking: false,
+    started: [] as unknown[], stops: [] as string[], steps: 0, isSeeking: false, bigKills: 0,
+    takeBigKills() { const n = farm.bigKills; farm.bigKills = 0; return n; },
     start(settings: unknown) { farm.started.push(settings); farm.farm = 'running'; return true; },
     step() { farm.steps++; },
     stop(reason: string) { farm.stops.push(reason); farm.farm = 'stopped'; },
