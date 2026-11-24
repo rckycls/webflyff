@@ -205,6 +205,13 @@ export interface ItemProp {
   /** 2026-11-09: `bPermanence`, -1 for `=`: TRUE (1) is not used up (`CItemElem::UseItem`, Item.cpp:272-276). */
   permanence: number;
   /**
+   * 2026-11-24 (item directory): `dwItemRare`, the level a monster's DropKind and an NPC's AddVendorItem pick an item by
+   * (CProject::OnAfterLoadPropItem's `m_minMaxIdxAry`), -1 for `=`.
+   */
+  itemRare: number;
+  /** 2026-11-24 (item directory): `dwShopAble`; -1 keeps the item out of every NPC shop (CMover::GenerateVendorItem). */
+  shopAble: number;
+  /**
    * The five `fItemResist*` columns in file order (electricity, fire, wind, water, earth), each as LoadPropItem keeps it:
    * `(int)( scanner.GetFloat() * 100.0f )` (ProjectCmn.cpp:436-440), in float32.
    */
@@ -323,6 +330,9 @@ const KEPT: ReadonlySet<string> = new Set([
   'dwItemLV',
   'dwLimitLevel1',
   'dwCircleTime',
+  // 2026-11-24: the item directory (DropKind, NPC shops)
+  'dwItemRare',
+  'dwShopAble',
 ]);
 
 /** The five resistance columns, in file order (ProjectCmn.cpp:436-440). */
@@ -481,6 +491,8 @@ export function readPropItem(
         referTarget2: kept.dwReferTarget2,
         referValue1: kept.dwReferValue1,
         permanence: kept.bPermanence,
+        itemRare: kept.dwItemRare,
+        shopAble: kept.dwShopAble,
         // a float times 100.0f is a float (/fp:precise, SSE2), then truncated to int
         resists: RESISTS.map((column) => Math.trunc(Math.fround(floats[column]! * 100))),
       });

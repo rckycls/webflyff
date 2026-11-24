@@ -25,6 +25,8 @@ export const USAGE = [
   '                           and music as "audio": with --only they are rebuilt only if a glob matches the name,',
   '                           so --only effects,ui,data rebuilds just those three stages (--only data just the',
   '                           catalogs, --only audio,data the sounds, the music and data/audio.json)',
+  '  --resource <dir>         The server Resource folder, read-only, for the item directory (--only directory)',
+  '                           (default: $FLYFF_RESOURCE, else <repo>/Resource)',
   '  --jobs <n>               Files converted in parallel (default: CPU count - 1, at least 1)',
   '  --max-texture-size <n>   Largest texture width or height in pixels (default: no limit)',
   '  --allow-failures         Exit 0 even when some files failed (report.json always lists them)',
@@ -34,7 +36,7 @@ export const USAGE = [
 ].join('\n');
 
 export type CliOptions = Required<Pick<RunOptions, 'client' | 'out' | 'allowFailures' | 'jobs'>> &
-  Pick<RunOptions, 'only' | 'maxTextureSize'>;
+  Pick<RunOptions, 'only' | 'maxTextureSize' | 'resource'>;
 
 export type ParsedCli =
   | { kind: 'help' }
@@ -56,6 +58,7 @@ export function parseCli(argv: string[], env: NodeJS.ProcessEnv): ParsedCli {
         client: { type: 'string' },
         out: { type: 'string' },
         only: { type: 'string' },
+        resource: { type: 'string' },
         jobs: { type: 'string' },
         'max-texture-size': { type: 'string' },
         'allow-failures': { type: 'boolean' },
@@ -69,7 +72,7 @@ export function parseCli(argv: string[], env: NodeJS.ProcessEnv): ParsedCli {
   }
   if (values.help) return { kind: 'help' };
 
-  for (const name of ['client', 'out', 'only'] as const) {
+  for (const name of ['client', 'out', 'only', 'resource'] as const) {
     if (values[name] === '') return { kind: 'error', message: `--${name} needs a value` };
   }
   let jobs = defaultJobs();
@@ -90,6 +93,8 @@ export function parseCli(argv: string[], env: NodeJS.ProcessEnv): ParsedCli {
   }
 
   const client = values.client ?? (env.FLYFF_CLIENT ? env.FLYFF_CLIENT : path.join(FLYFFWEB_ROOT, '..', 'Client'));
+  // 2026-11-24 (item directory): the server's Resource folder, beside the client folder in the outer repo
+  const resource = values.resource ?? (env.FLYFF_RESOURCE ? env.FLYFF_RESOURCE : path.join(FLYFFWEB_ROOT, '..', 'Resource'));
   return {
     kind: 'run',
     options: {
@@ -99,6 +104,7 @@ export function parseCli(argv: string[], env: NodeJS.ProcessEnv): ParsedCli {
       allowFailures: values['allow-failures'] ?? false,
       jobs,
       maxTextureSize,
+      resource: path.resolve(resource),
     },
   };
 }

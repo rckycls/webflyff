@@ -50,6 +50,8 @@ export const AppId = {
   REDEEM_CODE: 9006,
   /** custom (owner 2026-11-20): the Quick Job Change window, the client's own id. */
   QUICK_JOB_CHANGE: 9007,
+  /** custom (owner 2026-11-24): the Item Directory window, the client's own id. */
+  ITEM_DIRECTORY: 9008,
 } as const;
 
 /**
@@ -129,6 +131,9 @@ export const APPLETS: ReadonlyMap<number, Applet> = new Map([
   // custom (owner 2026-11-20): the Quick Job Change window, last in the Start menu's Extras folder, no hotkey; its own icon
   // (ownIcons.ts: a sword and a staff under a rising gold arrow). It also pops up by itself when a job change is due.
   [AppId.QUICK_JOB_CHANGE, applet('APP_QUICK_JOB_CHANGE', OWN_ICON_FILES.jobChange, 'Job Change')],
+  // custom (owner 2026-11-24): the Item Directory window, in the Start menu's Extras folder, no hotkey; its icon the magic
+  // book's (Itm_GenGemMagicBook.dds, already converted)
+  [AppId.ITEM_DIRECTORY, applet('APP_ITEM_DIRECTORY', 'ui/item/itm_gengemmagicbook.png', 'Item Directory')],
 ]);
 
 /** The text `text` names: the catalog's for a TID (`texts`, '' for one it lacks), the C++'s own otherwise. */

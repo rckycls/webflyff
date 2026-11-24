@@ -214,6 +214,8 @@ import { ItemUse } from './items/itemUse';
 import { PET_FILTER_NONE, loadPetFilter, petFilterBlocks, savePetFilter } from './items/petFilter';
 import { PetFilterWindow } from './hud/petFilterWindow';
 import { TeleportWindow } from './hud/teleportWindow'; // custom (owner 2026-11-19)
+import { ItemDirectoryWindow } from './directory/itemDirectoryWindow'; // custom (owner 2026-11-24)
+import { loadItemDirectory } from './directory/directoryData'; // custom (owner 2026-11-24)
 import { QuickJobChangeWindow } from './jobs/quickJobChangeWindow'; // custom (owner 2026-11-20)
 import { dueTier, jobPopupOff, ownExpPercent, shouldPopUp } from './jobs/quickJobChange'; // custom (owner 2026-11-20)
 import type { JobTier } from './jobs/quickJobChange'; // custom (owner 2026-11-20)
@@ -834,6 +836,8 @@ export class WorldScreen {
   private petFilterWindow: PetFilterWindow | undefined;
   /** custom (owner 2026-11-19): the Teleport window, from the Start menu's Extras folder (hud/teleportWindow.ts). */
   private teleportWindow: TeleportWindow | undefined;
+  /** custom (owner 2026-11-24): the Item Directory, from Start -> Extras; its catalog loads the first time it opens. */
+  private itemDirectoryWindow: ItemDirectoryWindow | undefined;
   /** custom (owner 2026-11-20): the Redeem Code window, from the Start menu's Extras folder (codes/redeemCodeWindow.ts). */
   private redeemCodeWindow: RedeemCodeWindow | undefined;
   /**
@@ -910,6 +914,8 @@ export class WorldScreen {
   /** 2026-11-20: the picture it shows (a Theme/Default file), and the page's asset store once it is had. */
   private loadingPicture = '';
   private pageStore: { url(key: string): string | null } | undefined;
+  /** custom (owner 2026-11-24): the same store, for the Item Directory's catalog (loaded when the window first opens). */
+  private directoryStore: { url(key: string): string | null; json<T>(key: string): Promise<T> } | undefined;
   /** 2026-11-20: this world's glyph sheets are in (the loading bar's last part). */
   private windowsIn = false;
   /** 2026-11-11: where the mouse is over the world (normalized device coordinates), for its cursor; null off it. */
@@ -1058,6 +1064,7 @@ export class WorldScreen {
       // the optional catalogs beside the game data (2026-11-04 loading audit: they waited for it), from the page's index
       const store = await pageAssets();
       this.pageStore = store;
+      this.directoryStore = store;
       if (this.loading !== undefined) this.dressLoading(this.loading);
       const optional = Promise.all([
         loadWorldMap(store, (error) => this.reportOnce(`world map: ${messageOf(error)}`, error)),
@@ -2636,6 +2643,16 @@ export class WorldScreen {
       sayTid: (tid) => this.sayRefusal({ kind: 'say', tid }),
       send: (place) => this.session.sendTeleportWindow(place),
     }, this.hudArt!, doc);
+    // custom (owner 2026-11-24): the Item Directory: the item table the client holds, and data/itemDirectory.json on first open
+    this.itemDirectoryWindow = new ItemDirectoryWindow({
+      data: () => this.data,
+      viewer: () => (this.own === undefined ? null : { sex: this.own.sex, job: this.own.job, level: this.own.level }),
+      load: async () => {
+        const store = this.directoryStore;
+        if (store === undefined) return null;
+        return loadItemDirectory(store, (error) => this.reportOnce(`item directory: ${messageOf(error)}`, error));
+      },
+    }, this.hudArt!, doc);
     // custom (owner 2026-11-20): the Quick Job Change window (jobs/quickJobChangeWindow.ts): it pops up by itself when a job
     // change is due (checkQuickJob) and opens from Start -> Extras; the World checks it all again
     this.quickJobWindow = new QuickJobChangeWindow({
@@ -3124,6 +3141,7 @@ export class WorldScreen {
       this.teleportWindow.element, // custom (owner 2026-11-19)
       this.redeemCodeWindow.element, // custom (owner 2026-11-20)
       this.quickJobWindow.element, // custom (owner 2026-11-20)
+      this.itemDirectoryWindow.element, // custom (owner 2026-11-24)
       // 2026-11-12: the phone's quick slots around Attack (bar 8's first slots; style.css shows them on a phone only)
       taskBar.element, taskBar.quickSlots, taskBar.actionSlotWindow.frame.element, this.attackButton.element, this.jumpButton.element,
       this.actionSlotButton.element, this.flightButtons.element,
@@ -4506,6 +4524,7 @@ this.follow(world, stage);
     if (window === 'teleport') { this.teleportWindow?.toggle(); return; } // custom (owner 2026-11-19): the Teleport window
     if (window === 'redeemCode') { this.redeemCodeWindow?.toggle(); return; } // custom (owner 2026-11-20): the Redeem Code window
     if (window === 'quickJob') { this.quickJobWindow?.toggle(); return; } // custom (owner 2026-11-20): the Quick Job Change window
+    if (window === 'itemDirectory') { this.itemDirectoryWindow?.toggle(); return; } // custom (owner 2026-11-24): the Item Directory
     if (window === 'couple') { this.social?.coupleWindow.toggle(); return; } // 2026-11-15 (social)
     // 2026-11-15 (owner, Guild Siege C2): the Siege Ranking window, from the Start menu and the icons
     if (window === 'siegeRanking') { this.guildCombatHud?.siegeRanking.toggle(); return; }

@@ -110,6 +110,11 @@ export class ScriptReader {
     return tok === undefined ? undefined : this.replace(tok);
   }
 
+  /** 2026-11-24 (item directory): puts the last token read back (CScanner::SetMark / GoMark, a look at the next one). */
+  unread(): void {
+    if (this.pos > 0) this.pos--;
+  }
+
   /** CScript::GetToken, or undefined at the end of the script. */
   tokenOrEnd(): ScriptToken | undefined {
     const tok = this.tokens[this.pos];

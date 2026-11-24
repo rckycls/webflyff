@@ -49,6 +49,11 @@ export interface MoverProp {
   atk1: number;
   /** `dwSndIdle1`: the sound a click on the mover plays (WndWorld.cpp:7063), when it names one. */
   sndIdle1?: number;
+  /**
+   * 2026-11-24 (item directory): `dwCorrectionValue`, the percent a DropKind's luck is scaled by (CMover::DropItem,
+   * Mover.cpp:8085-8086).
+   */
+  correctionValue?: number;
 }
 
 const READER = 'readPropMover';
@@ -128,6 +133,7 @@ export function readPropMover(
     let element = 0;
     let atk1 = 0;
     let sndIdle1 = 0;
+    let correctionValue = 0;
     for (const [column, kind] of MOVER_COLUMNS) {
       if (kind === 'float') {
         const value = r.float(column);
@@ -147,6 +153,7 @@ export function readPropMover(
         else if (column === 'eElementType') element = value;
         else if (column === 'dwAtk1') atk1 = value;
         else if (column === 'dwSndIdle1') sndIdle1 = value;
+        else if (column === 'dwCorrectionValue') correctionValue = value;
       }
     }
     r.token('the last column'); // the column after dwSndIdle2, which the C++ reads and drops
@@ -154,6 +161,7 @@ export function readPropMover(
     movers.push({
       index, name, speed, ai, flying, level, addHp, expValue, rank, belligerence, killable, hideLevel, element, atk1,
       ...(sndIdle1 > 0 ? { sndIdle1 } : {}),
+      ...(correctionValue !== 0 ? { correctionValue } : {}),
     });
   }
 

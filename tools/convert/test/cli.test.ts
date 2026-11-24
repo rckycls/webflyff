@@ -28,8 +28,17 @@ describe('parseCli', () => {
         allowFailures: false,
         jobs: Math.max(1, os.availableParallelism() - 1),
         maxTextureSize: undefined,
+        // 2026-11-24 (item directory): the server's Resource folder beside the client's
+        resource: path.resolve(FLYFFWEB, '../Resource'),
       },
     });
+  });
+
+  it('2026-11-24: takes the Resource folder from FLYFF_RESOURCE, and --resource wins over it', () => {
+    const envResource = path.join(os.tmpdir(), 'env-resource');
+    expect(parseCli([], { FLYFF_RESOURCE: envResource })).toMatchObject({ kind: 'run', options: { resource: envResource } });
+    expect(parseCli(['--resource', 'r'], { FLYFF_RESOURCE: envResource })).toMatchObject({ kind: 'run', options: { resource: path.resolve('r') } });
+    expect(parseCli(['--resource', ''], {})).toEqual({ kind: 'error', message: '--resource needs a value' });
   });
 
   it('takes the client folder from FLYFF_CLIENT, and --client wins over it', () => {
@@ -55,6 +64,7 @@ describe('parseCli', () => {
         allowFailures: true,
         jobs: 3,
         maxTextureSize: 1024,
+        resource: path.resolve(FLYFFWEB, '../Resource'),
       },
     });
   });
