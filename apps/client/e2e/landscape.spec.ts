@@ -101,12 +101,16 @@ async function holdJoystick(page: Page): Promise<() => Promise<void>> {
 }
 
 test.describe('landscape (spec §3.10)', () => {
+  // 2026-11-24 (owner): a touch phone upright is never covered, the game turns on its side (turnedPhone.spec.ts); a PC's
+  // tall window keeps the cover, and nothing of it is turned
   test('the cover shows over the login form while the page is upright, and goes once it is wide again', async ({ page }) => {
+    test.skip(isTouch(), 'a touch screen turns the game on its side: turnedPhone.spec.ts');
     await page.setViewportSize(UPRIGHT);
     await page.goto('/play/');
     const logInButton = page.getByRole('button', { name: 'Log in' });
-    await expect(page.getByRole('dialog', { name: isTouch() ? TOUCH_TEXT : PC_TEXT })).toBeVisible();
-    await expect(cover(page)).toHaveText(isTouch() ? TOUCH_TEXT : PC_TEXT);
+    await expect(page.getByRole('dialog', { name: PC_TEXT })).toBeVisible();
+    await expect(cover(page)).toHaveText(PC_TEXT);
+    expect(await page.evaluate(() => document.documentElement.hasAttribute('data-turned'))).toBe(false);
     await expect(cover(page)).toBeFocused();
     // over the form: a tap on Log in lands on the cover
     expect(await tapLandsOn(logInButton)).toBe(false);
@@ -301,9 +305,9 @@ test.describe('landscape (spec §3.10)', () => {
     expect(await tapLandsOn(apply)).toBe(true);
   });
 
-  // A finger held on the joystick as the phone turns upright: the game under the cover is inert, and the finger's let-go may
-  // never reach the joystick, so the world screen lets go itself, and the player stops
-  test('turning upright lets go of a finger held on the joystick: the player stops under the cover', async ({ page }) => {
+  // A finger held on the joystick as the phone turns upright: 2026-11-24, the game turns on its side (turnedPhone.spec.ts),
+  // and the held finger's points turn with it, so the world screen lets go itself, and the player stops
+  test('turning upright lets go of a finger held on the joystick: the game turns, the player stops', async ({ page }) => {
     test.skip(!isTouch(), "the joystick is a touch screen's");
     const gateway = await playGateway(page);
     await enterFlaris(page);
@@ -312,9 +316,10 @@ test.describe('landscape (spec §3.10)', () => {
     await expect.poll(() => movesOf(gateway).length, { timeout: 60_000 }).toBeGreaterThan(0);
     expect(movedState(movesOf(gateway).at(-1)!) & OBJSTA_MOVE_ALL).toBe(OBJSTA_FMOVE);
 
-    // the cover shows and goes at the resize, which the page takes between its frames: a wait on the frame loop (R28)
+    const turned = (): Promise<boolean> => page.evaluate(() => document.documentElement.hasAttribute('data-turned'));
     await turn(page, UPRIGHT);
-    await expect(cover(page)).toBeVisible(ON_FRAMES);
+    await expect.poll(turned, ON_FRAMES).toBe(true);
+    await expect(cover(page)).toBeHidden();
     // the stop goes out, with the finger still down
     await expect.poll(() => movedState(movesOf(gateway).at(-1)!) & OBJSTA_MOVE_ALL, { timeout: 60_000 }).toBe(OBJSTA_STAND);
     const stopped = await ownAt(page);
@@ -322,7 +327,7 @@ test.describe('landscape (spec §3.10)', () => {
     expect(await ownAt(page)).toEqual(stopped);
     await release();
     await turn(page, SAFARI_LANDSCAPE);
-    await expect(cover(page)).toBeHidden(ON_FRAMES);
+    await expect.poll(turned, ON_FRAMES).toBe(false);
     expect(await ownAt(page)).toEqual(stopped);
   });
 

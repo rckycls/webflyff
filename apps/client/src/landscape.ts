@@ -8,7 +8,10 @@
 //   reads from the window still reach it. The focus goes to the cover as it shows, and back where it was as it goes. A turn
 //   of the device is looked at as it is said and again 300 ms later, for an iOS that gives the new size late.
 // - play taps may request landscape orientation without requesting fullscreen. Unsupported locks are ignored;
-//   the cover remains the fallback on phones and narrow desktop windows.
+//   the cover remains the fallback on narrow desktop windows.
+// - 2026-11-24 (owner: "phones should only have landscape mode. no way to go portrait"): a touch screen held upright is
+//   not covered: the game is drawn turned on its side (turn/turnedFrame.ts, installed before this), whose window is wider
+//   than tall, so `isUpright` says no. The touch text stays for a touch screen the turn does not reach.
 //
 // Neuz has nothing of this: its window is the size the player picked, always wider than tall.
 

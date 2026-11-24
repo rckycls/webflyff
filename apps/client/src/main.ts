@@ -2,6 +2,8 @@ import { watchTouch } from '@flyffweb/scene';
 import { clientConfig } from './config';
 import { installFloatingKeyboard } from './keyboard/floatingKeyboard';
 import { installLandscape } from './landscape';
+import { installTurnedFrame } from './turn/turnedFrame';
+import type { TurnedFrame } from './turn/turnedFrame';
 import { autoPlayLimit } from './world/autoplay/usageLimit';
 import { LobbyApp } from './lobby/LobbyApp';
 import { LoginFlow, systemClock } from './lobby/LoginFlow';
@@ -25,10 +27,14 @@ if (root === null) throw new Error('index.html has no #app');
 // game's rules at will (ten seconds of them in one frame), and `movers()` and `own()` read its state, which no player needs.
 if (import.meta.env.DEV || import.meta.env.VITE_TEST_HOOKS === '1') installTestHooks();
 
-// The whole game is landscape (spec §3.10): a cover over the page while it is taller than wide, and on a touch screen full
-// screen and the landscape lock asked for by the taps that log in and enter the world. A touch screen is told by the
-// one touch rule, the joystick's (`watchTouch`).
-const touch = watchTouch(window);
+// The whole game is landscape (spec §3.10). 2026-11-24 (owner: "phones should only have landscape mode. no way to go
+// portrait"): a touch screen held upright draws the game turned on its side (turn/turnedFrame.ts), its rotation lock on or
+// not; installed before the rest of the game, which then reads the turned frame's size and points. A PC's window taller
+// than wide gets the cover (landscape.ts); the taps that log in and enter the world still ask for the landscape lock,
+// which turns a phone that allows it for real. A touch screen is told by the one touch rule, the joystick's (`watchTouch`).
+let turnedFrame: TurnedFrame | undefined;
+const touch = watchTouch(window, () => turnedFrame?.update());
+turnedFrame = installTurnedFrame(window, touch);
 const landscape = installLandscape(root, touch);
 
 // 2026-11-14 (owner): on a touch screen every text box of the game, from the login to the chat, types on the game's own
