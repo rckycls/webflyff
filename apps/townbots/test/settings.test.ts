@@ -392,3 +392,11 @@ describe('the kinds of bots added with the 150 (neutral test data)', () => {
     expect(() => parseSettings(v)).toThrow(/replies\[0\]/);
   });
 });
+
+describe('giants role target', () => {
+  it('must be 0 where a region has no spots', () => {
+    const v = valid();
+    v.regions.b.roleTargets.giants = 1;
+    expect(() => parseSettings(v)).toThrow(/regions\.b\.roleTargets\.giants/);
+  });
+});

@@ -30,6 +30,7 @@ import { FIXED_FALLBACK_MS, FIXED_ROLE, HuntRecovery, StandRole, TrapEscape, Ven
 import { RolePlanner } from './roles';
 import { FarmRole, SpotBook } from './roles/farm';
 import type { FarmPlan } from './roles/farm';
+import { GiantRole } from './roles/giants';
 import type { PlaceBook } from './roles/places';
 import { ShopRole } from './roles/shop';
 import { AfkRole, UpgradeRole, WanderRole } from './roles/town';
@@ -470,8 +471,13 @@ export class BotController {
           ...(spec.support && party !== undefined ? { support: this.supportPlan() } : {}) };
         return new FarmRole(spot, places.routes[spot.route]!, plan, io, () => this.farmControl(), duration);
       }
-      case 'giants':
-        return undefined; // the giants role comes with its own task
+      case 'giants': {
+        if (!this.w.fighting.allowed) return undefined;
+        const mine = spec.role === 'giants' && spec.spots !== undefined ? places.spots.filter((s) => spec.spots!.includes(s.id)) : places.spots;
+        if (mine.length === 0) return undefined;
+        const plan: FarmPlan = { potions: settings.items.potions, mpPotions: settings.items.mpPotions, fpPotions: settings.items.fpPotions, ...this.combatPlan() };
+        return new GiantRole(mine, this.w.spots, io, this.farmControl(), duration, { routes: places.routes, plan, key: this.key });
+      }
       case 'wandering':
         return new WanderRole(places.town, io, duration, FRIENDLY_MOTIONS);
       case 'afk':

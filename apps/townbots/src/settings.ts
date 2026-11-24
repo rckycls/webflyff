@@ -334,6 +334,7 @@ const CANNOT: Array<[Role, (p: Places) => boolean, string]> = [
   ['upgrading', (p) => p.upgradeNpc === undefined, 'no upgrade NPC'],
   ['wandering', (p) => p.town.length === 0, 'no town points'],
   ['afk', (p) => p.town.length === 0, 'no town points'],
+  ['giants', (p) => p.spots.length === 0, 'no field spots'],
 ];
 
 function region(value: unknown, path: string): Region {

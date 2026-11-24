@@ -106,3 +106,10 @@ describe('vendors (2026-11-24)', () => {
     expect(role.busy()).toBe(false);
   });
 });
+
+describe('fixedDuration giants', () => {
+  it('hunts giants 1-3 hours', () => {
+    expect(fixedDuration('giants', () => 0)).toBe(60 * MIN);
+    expect(fixedDuration('giants', () => 0.999999)).toBeLessThan(180 * MIN + 1);
+  });
+});
