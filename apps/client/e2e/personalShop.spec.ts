@@ -4,7 +4,7 @@
 // mouse (drag, keypad, double click); on the landscape phone by taps and number fields.
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { ArReader, NULL_ID, VendorPacket } from '@flyffweb/protocol';
+import { ArReader, NULL_ID, PacketType, VendorPacket } from '@flyffweb/protocol';
 import type { AddedMover } from '@flyffweb/protocol';
 import {
   createWorldScript, newVagrantOwn, writeAddPlayer, writeAddSelf, writeChattingNew, writePVendorItemNum, writePVendorItems,
@@ -254,4 +254,48 @@ test('the buyer: the balloon, the shop asked for, a buy with a quantity, the sho
     await expect(menu).toBeVisible();
     expect(await menu.locator('[data-menu-entry]').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.menuEntry))).toEqual(['24']);
   }
+});
+
+test('2026-11-24: a seller out of reach is walked to and its shop asked for on arrival; a step away shuts it and its bag', async ({ page, isMobile }) => {
+  // 25 m ahead (south) of the player, past the 20 m reach (vendorRules.ts SHOP_REACH)
+  const at: [number, number, number] = [SQUARE[0], groundAt(SQUARE[0], SQUARE[2] - 25), SQUARE[2] - 25];
+  const seller: AddedMover = {
+    ...BASE, index: MI_MALE, pos: at, angle: 0, objectId: SELLER_ID, isPlayer: true,
+    player: {
+      ...SELF_PLAYER, self: false, name: 'Seller', playerId: SELLER_PLAYER, equipmentObjectIds: [], shopTitle: 'Far potions here',
+      worn: MALE_VAGRANT.map((itemId, part) => ({ part: [2, 4, 5][part]!, itemId, flag: 0 })),
+    },
+  };
+  const script = scriptOf([seller]);
+  const gateway = await playGateway(page, script);
+  await enterFlaris(page);
+  const sign = page.locator(`.vendor-sign[data-object-id="${SELLER_ID}"]`);
+  await expect(sign).toBeVisible(ON_FRAMES);
+  // the phone taps the balloon; the desktop clicks it, which its pick takes for the seller (the balloon lets the mouse through)
+  if (isMobile) await sign.tap();
+  else {
+    const box = (await sign.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  }
+  // the walk to it (PLAYERSETDESTOBJ, arrival range 16), and the query once it has arrived within 20 m
+  await expect.poll(() => sent(gateway, PacketType.PLAYERSETDESTOBJ).length).toBeGreaterThan(0);
+  const walk = fields(sent(gateway, PacketType.PLAYERSETDESTOBJ)[0]!.body);
+  expect([walk.u32(), walk.f32()]).toEqual([SELLER_ID, 16]);
+  await expect.poll(() => sent(gateway, VendorPacket.QUERY_PVENDOR_ITEM).length, { timeout: 20_000 }).toBe(1);
+  const pos = (await page.evaluate((id) => window.__client!.movers().find((m) => m.objectId === id)?.pos, SELF_ID))!;
+  expect(Math.hypot(pos[0] - at[0], pos[1] - at[1], pos[2] - at[2])).toBeLessThan(20);
+  gateway.pushCache(script.later([writePVendorItems(SELLER_ID, [
+    { slot: 0, item: { objectId: 3, itemId: POTION, count: 20 }, count: 10, cost: 50 },
+  ], false)]));
+  const shop = page.locator('.hud-vendor');
+  const bag = page.locator('.hud-inventory');
+  await expect(shop).toBeVisible();
+  await expect(bag).toBeVisible();
+  // a step forward: the shop window shuts (PVENDOR_CLOSE with the seller's id), and the bag it opened with it
+  await page.keyboard.down('w');
+  await expect(shop).toBeHidden();
+  await page.keyboard.up('w');
+  await expect(bag).toBeHidden();
+  await expect.poll(() => sent(gateway, VendorPacket.PVENDOR_CLOSE).length).toBe(1);
+  expect(fields(sent(gateway, VendorPacket.PVENDOR_CLOSE)[0]!.body).u32()).toBe(SELLER_ID);
 });

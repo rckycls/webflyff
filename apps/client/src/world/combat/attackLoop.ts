@@ -618,13 +618,14 @@ export class AttackLoop {
   /**
    * A press on an NPC farther than the menu's range (`CWndWorld::ShowMoverMenu`, `WndWorld.cpp:6707-6708`):
    * `g_pPlayer->SetDestObj( pTarget )`, range 0, with no command, so nothing opens on arrival (`MoverMove.cpp:256-259`).
+   * 2026-11-24 (shop-chat-fixes): `range` the arrival range (`SetDestObj( pTarget, fRange )`), the walk to a seller's.
    */
-  walkTo(objectId: number): void {
+  walkTo(objectId: number, range = 0): void {
     if (this.world.self()?.act.isFlying() === true) return; // Piece 7 M5: nobody walks in the air
     const own = this.world.self();
     if (own === undefined) return;
     this.stop('move');
-    this.setDestObj(own, objectId, 0);
+    this.setDestObj(own, objectId, range);
   }
 
   /**

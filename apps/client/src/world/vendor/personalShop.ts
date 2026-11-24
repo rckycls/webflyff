@@ -8,6 +8,12 @@
 //   CDPClient::OnPVendor*   Neuz/DPClient.cpp:13798-14062        the windows the snapshots open and close
 //   CDPClient::OnChatting   :15054-15166                         the chat room's lines
 //   CWndWorld::OnLButtonDown  _Interface/WndWorld.cpp:7019-7048  the click on a seller
+//   CWndWorld::Process        _Interface/WndWorld.cpp:8056-8114  the player moves: the shop window goes, with the bag
+//
+// 2026-11-24 (owner, shop-chat-fixes): a click or tap on a seller (or its balloon) asks for its shop at once within
+// SHOP_REACH of the character, and with the walk stopped so that the window stays; farther, the character walks to the
+// seller (SetDestObj with APPROACH_RANGE, as Neuz walks to an NPC, ShowMoverMenu WndWorld.cpp:6700-6708) and asks once the
+// walk has arrived. Another's shop window closes when the player moves, and the bag with it when the shop opened it.
 
 import type { InventoryItem } from '@flyffweb/protocol';
 import type { PerspectiveCamera } from 'three';
@@ -26,7 +32,7 @@ import { VendorSignLayer } from '../render/VendorSignLayer';
 import { VendorBook } from './vendorBook';
 import type { VendorEvent } from './vendorBook';
 import {
-  OPEN_CAMERA_RANGE, VENDOR_SLOTS, canPutUp, checkShopName, openGoldOk, registerGoldOk,
+  APPROACH_RANGE, VENDOR_SLOTS, canPutUp, checkShopName, inShopReach, openGoldOk, registerGoldOk,
 } from './vendorRules';
 
 /** What the shop sends (`CDPClient::Send*`, world/vendor.ts's encoders through the session). */
@@ -59,6 +65,8 @@ export interface ShopHost {
   /** The bag: shown, its frame, an item held (`SetExtra`) or let go, and the phone's tap-to-pick. */
   inventory: {
     open(): void;
+    /** 2026-11-24: the bag shut (the browsed shop's, as the player moves). */
+    close(): void;
     frame: WindowFrame;
     reserve(objectId: number, on: boolean): void;
     held(objectId: number): boolean;
@@ -75,10 +83,19 @@ export interface ShopHost {
   wordChange(text: string): string;
   /** The item's tooltip as APP_VENDOR puts it (with the price), over `anchor`; null hides it. */
   tooltip(item: InventoryItem | null, cost: number, anchor: HTMLElement | null): void;
+  /**
+   * 2026-11-24: the walk to a seller out of reach, `SetDestObj( objectId, range )` (PLAYERSETDESTOBJ when it changes), the
+   * auto-run ended; the rules and the server stop it at `range`.
+   */
+  walkTo(objectId: number, range: number): void;
+  /** 2026-11-24: the character stops where it is (`ClearDest`, a walk to a point or a mover), before a query in reach. */
+  stopWalk(): void;
 }
 
 const RED = 0xffff0000;
 const BLUE = 0xff0000ff;
+/** 2026-11-24: a walk to a seller that a wall keeps ending short of the reach is given up after this many tries. */
+export const MAX_SHORT_STOPS = 5;
 /** `IK3_*` of the items that stack: `dwPackMax > 1` (WndVendorCtrl.cpp:223). */
 const FLAG_EXPIRED = 0x01;
 
@@ -91,10 +108,22 @@ export class PersonalShop {
   readonly chat: VendorChatWindow;
   /** The shop the window shows: the own mover's or a seller's (`m_pVendor`). */
   private shown: number | null = null;
+  /** 2026-11-24: the seller the character walks to, its shop asked for on arrival; null for none. */
+  private approaching: number | null = null;
+  /** The walk to it ended short of the reach (a wall) this many times; it gives up at `MAX_SHORT_STOPS`. */
+  private shortStops = 0;
+  private walkedLastStep = false;
+  /** 2026-11-24: the bag was shut when another's shop opened, and opened with it: it shuts with it as the player moves. */
+  private bagOpenedForShop = false;
+  /**
+   * 2026-11-24: a tap on a seller's balloon (a phone's): the world screen's, which ends what a press in the world ends and
+   * then asks `request`; by default `request` alone.
+   */
+  onSign: (objectId: number) => void = (objectId) => { this.request(objectId); };
 
   constructor(private readonly host: ShopHost) {
     const { doc, art } = host;
-    this.signs = new VendorSignLayer(doc, art, (objectId) => this.tapSign(objectId));
+    this.signs = new VendorSignLayer(doc, art, (objectId) => this.onSign(objectId));
     this.window = new VendorWindow(art, {
       ok: (name) => this.ok(name),
       cancel: () => this.cancel(),
@@ -156,23 +185,101 @@ export class PersonalShop {
     return this.window.isOpen;
   }
 
+  /** 2026-11-24: another's shop is in the window (`m_pVendor` not the own mover). */
+  get browsing(): boolean {
+    return this.window.isOpen && this.shown !== null && this.shown !== this.selfId;
+  }
+
+  /** 2026-11-24: the seller the character walks to (its shop asked for on arrival), or null. */
+  get approachingId(): number | null {
+    return this.approaching;
+  }
+
   /**
-   * A left press on a mover (WndWorld.cpp:7019-7048): another player with an open shop, the own partner empty, within 20 of
-   * the camera and Alt not held asks for its shop. True when it did.
+   * A left press on a mover (WndWorld.cpp:7019-7048): another player with an open shop, Alt not held, asks for it
+   * (`request`). True when it did, or when the character walks to it to ask.
    */
-  press(objectId: number, cameraDistance: number, alt: boolean): boolean {
-    const mover = this.host.mover(objectId);
-    if (mover?.kind !== 'player' || mover.isSelf || !this.hasShop(objectId) || this.book.browsed !== null) return false;
-    if (cameraDistance >= OPEN_CAMERA_RANGE || alt) return false;
-    this.host.send.query(objectId);
+  press(objectId: number, alt: boolean): boolean {
+    if (alt) return false;
+    return this.request(objectId);
+  }
+
+  /**
+   * 2026-11-24 (owner): a click or tap on a seller, or on its balloon (the phone's tap was from any distance before). Another
+   * player with an open shop, the own partner empty (`GetOther() == NULL`), no shop window open and no item up: within
+   * `SHOP_REACH` of the character the walk stops (a moving player's shop window closes, `moved`) and QUERY_PVENDOR_ITEM
+   * goes; farther, on the ground, the character walks to it (`stepApproach` asks on arrival). True when either began.
+   */
+  request(objectId: number): boolean {
+    this.approaching = null;
+    const own = this.host.self();
+    const seller = this.host.mover(objectId);
+    if (own === undefined || seller === undefined || !this.canAsk(objectId)) return false;
+    if (inShopReach(own.act.body.pos, seller.act.body.pos)) {
+      if (!own.act.isFlying()) this.host.stopWalk();
+      this.host.send.query(objectId);
+      return true;
+    }
+    // nobody walks in the air (attackLoop.walkTo), nor dead
+    if (own.act.isFlying() || own.act.isDie()) return false;
+    this.approaching = objectId;
+    this.shortStops = 0;
+    this.walkedLastStep = false;
+    this.host.walkTo(objectId, APPROACH_RANGE);
     return true;
   }
 
-  /** The phone's tap on a balloon: the same query, from any distance in view (the phone's own way in). */
-  private tapSign(objectId: number): void {
-    if (objectId === this.selfId || this.book.browsed !== null || this.window.isOpen) return;
-    if (!this.hasShop(objectId)) return;
-    this.host.send.query(objectId);
+  /** 2026-11-24: the walk to a seller given up (a press in the world, a move key, the joystick). The walk itself goes on. */
+  cancelApproach(): void {
+    this.approaching = null;
+  }
+
+  /**
+   * 2026-11-24: each rules step the controls run (ControlGround's, as the follow's, social/follow.ts): the walk to the seller.
+   * It ends with the seller gone or its shop shut, the own player dead or flying, a shop window open, or the walk taken by
+   * something else (a skill's, a tap's). While the walk goes to the seller the rules walk it; once it has stopped (arrived
+   * at `APPROACH_RANGE`) within reach the query goes; stopped short (a wall) it walks again, `MAX_SHORT_STOPS` times.
+   */
+  stepApproach(): void {
+    const id = this.approaching;
+    if (id === null) return;
+    const own = this.host.self();
+    const seller = this.host.mover(id);
+    if (own === undefined || seller === undefined || own.act.isDie() || own.act.isFlying() || !this.canAsk(id)) {
+      this.approaching = null;
+      return;
+    }
+    const dest = own.dest;
+    const walking = dest === null ? null : dest.pos !== null ? 'point' : dest.targetId;
+    if (walking === id) { this.walkedLastStep = true; return; }
+    if (walking !== null) { this.approaching = null; return; }
+    if (inShopReach(own.act.body.pos, seller.act.body.pos)) {
+      this.approaching = null;
+      this.host.send.query(id);
+      return;
+    }
+    if (this.walkedLastStep && ++this.shortStops > MAX_SHORT_STOPS) { this.approaching = null; return; }
+    this.walkedLastStep = false;
+    this.host.walkTo(id, APPROACH_RANGE);
+  }
+
+  /**
+   * 2026-11-24 (owner): the player moved (`CWndWorld::Process`, WndWorld.cpp:8056-8114: not standing, or walking back):
+   * another's shop window goes (its PVENDOR_CLOSE, `destroyed`), and the bag with it when the shop opened it. Neuz destroys
+   * the bag whoever opened it; a bag the player had open on purpose stays here. The own shop's window is not touched.
+   */
+  moved(): void {
+    if (!this.browsing) return;
+    const bag = this.bagOpenedForShop;
+    this.window.close();
+    if (bag && this.host.inventory.frame.isOpen) this.host.inventory.close();
+  }
+
+  /** The shop of `objectId` may be asked for: another player's, open; none browsed or open here; no item up. */
+  private canAsk(objectId: number): boolean {
+    const mover = this.host.mover(objectId);
+    if (mover?.kind !== 'player' || mover.isSelf || objectId === this.selfId) return false;
+    return this.hasShop(objectId) && this.book.browsed === null && !this.window.isOpen && !this.book.isVendor;
   }
 
   /** The Start menu's "Private Shop" (`APP_VENDOR_REVISION`): opens the own shop, or shuts the window (`ObjectExecutor`). */
@@ -199,9 +306,15 @@ export class PersonalShop {
     this.handle(this.book.apply(objectId, value, this.selfId, (id) => own?.inventory?.get(id)));
   }
 
-  /** Each frame: the balloons placed. */
+  /** Each frame: the balloons placed. A bag the shop opened and the player shut is no longer the shop's (2026-11-24). */
   frame(camera: PerspectiveCamera, canvas: DOMRect, layer: DOMRect, placeOf: (objectId: number) => { at: Vec3; head: Vec3 } | null): void {
     this.signs.update(camera, canvas, layer, placeOf);
+    if (this.bagOpenedForShop && !this.host.inventory.frame.isOpen) this.bagOpenedForShop = false;
+  }
+
+  /** 2026-11-24: the seller whose balloon is under the page's point, for the world's pick off a phone (VendorSignLayer.at). */
+  signAt(clientX: number, clientY: number): number | null {
+    return this.signs.at(clientX, clientY, this.selfId);
   }
 
   /** The own bag changed: the slots' names and counts drawn again. */
@@ -221,6 +334,8 @@ export class PersonalShop {
     this.book.reset();
     this.signs.clear();
     this.shown = null;
+    this.approaching = null;
+    this.bagOpenedForShop = false;
     this.host.inventory.pick(undefined);
   }
 
@@ -287,6 +402,7 @@ export class PersonalShop {
 
   /** `OnPVendorItem` (DPClient.cpp:14031-14055): another's shop in the window, ENTERCHTTING, its chat if the room is open. */
   private browse(sellerId: number, chatting: boolean): void {
+    const bagOfOldShop = this.window.isOpen && this.bagOpenedForShop;
     if (this.window.isOpen) {
       // one shop window at a time (CreateApplet gives the open one): the old one goes first
       this.window.frame.onClose = undefined;
@@ -294,12 +410,16 @@ export class PersonalShop {
       this.window.frame.onClose = () => this.destroyed();
     }
     this.shown = sellerId;
+    this.approaching = null;
     this.window.setMode(false, this.book.titles.get(sellerId) ?? '');
     this.window.setTitle(this.text('TID_GAME_VENDOR_TITLE', 'Private Shop'));
     this.window.setOpen(false);
     this.window.setHint('Tap an item to buy it.');
     this.drawSlots();
+    // 2026-11-24: the bag this shop opens (it was shut) shuts with it as the player moves (`moved`)
+    const bagWasOpen = this.host.inventory.frame.isOpen;
     this.placeBesideBag();
+    this.bagOpenedForShop = bagOfOldShop || (!bagWasOpen && this.host.inventory.frame.isOpen);
     const playerId = this.host.mover(sellerId)?.added.player?.playerId;
     if (playerId !== undefined) this.host.send.enterChat(playerId);
     if (chatting && !this.chat.isOpen) this.chat.open(false);
@@ -490,6 +610,7 @@ export class PersonalShop {
     if (this.shown !== null && this.shown !== self) this.book.leave();
     if (this.shown !== null) this.host.send.close(this.shown);
     this.shown = null;
+    this.bagOpenedForShop = false; // shut by its close button, Escape or the seller: the bag stays, as Neuz's OnDestroy leaves it
     this.sell.close();
     this.buyPad.close();
     if (this.chat.isOpen) {
@@ -552,10 +673,3 @@ export class PersonalShop {
     }
   }
 }
-
-/** The camera's distance to a mover's feet (`m_fDistCamera`, World3D.cpp:671). */
-export function cameraDistance(camera: { position: { x: number; y: number; z: number } }, at: Vec3): number {
-  const dx = camera.position.x - at[0], dy = camera.position.y - at[1], dz = camera.position.z - at[2];
-  return Math.sqrt(dx * dx + dy * dy + dz * dz);
-}
-

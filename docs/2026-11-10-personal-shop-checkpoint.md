@@ -79,6 +79,20 @@ Branch `personal-shop` (worktree `FlyffWeb-worktrees/personal-shop`), from main 
 - E2E: `npx playwright test -c apps/client/playwright.config.ts personalShop.spec.ts --project=chromium --project=phone`
   (with `E2E_CLIENT_PORT` set if 5174 is busy) → 4 passed.
 
+## 2026-11-24 (owner, branch `shop-chat-fixes`)
+
+- **Reach from the character, not the camera**: a click or tap on a seller (or its balloon) asks for the shop at once within
+  20 m of the character (`SHOP_REACH`, the mover menu's reach), the walk stopped first. Neuz's `m_fDistCamera < 20` (kept
+  until now) measured from the camera, 16 m behind the character: a seller 5 m in front was out of reach, one 10 m to the
+  side was not, so the same click worked or not as the camera turned.
+- **Farther**: the character walks to the seller (`PLAYERSETDESTOBJ` with arrival range 16) and asks on arrival. A press in
+  the world, a move key or the joystick gives it up. This replaces the phone's balloon tap from any distance.
+- **The desktop balloon**: it lets the mouse through, and a click on it walked to the ground behind it; the world's pick
+  now takes a balloon for its seller (click, right click).
+- **Walking with another's shop open** closes it (`CWndWorld::Process`, WndWorld.cpp:8056-8114), and the bag with it when
+  the shop opened the bag; a bag already open stays. The own shop's window is left as it was.
+- E2E: the spec has a third test (the far seller, both projects): 6 runs.
+
 ## Convert for the main folder
 
 UI only (does not touch `itemProps.json`):
