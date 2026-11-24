@@ -54,7 +54,14 @@ export interface AutoPlaySettings {
 
 export type BuffEntry = AutoPlaySettings['skills']['buffs'][number];
 
-export const RADIUS = { min: 5, max: 30, step: 5, initial: 15 } as const;
+/**
+ * The hunting radius in metres. 2026-11-24 (owner, "double it and make it 60m"): at most 60 (was 30); a saved radius up to
+ * 30 loads as it was. The World sends each player the monsters within 2 link cells of 32 m around them
+ * (`CLinkMap::Init`, `m_nVisibilityRange[0] = 2 * nView`, `nView` 1, WorldFile.cpp:237): at least 64 m every way, so
+ * 60 m around the centre is mostly known; the far side of the circle, when the player is away from the centre, may come
+ * in only as it walks closer.
+ */
+export const RADIUS = { min: 5, max: 60, step: 5, initial: 15 } as const;
 export const BELOW = { min: 10, max: 90, step: 5 } as const;
 export const STOP_AFTER = { min: 60, max: 720, step: 60 } as const;
 export const MAX_READY = 4;

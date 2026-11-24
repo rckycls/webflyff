@@ -113,7 +113,7 @@ target → fight. At most **one** new command per step to the attack loop, skill
 (6.6).
 
 ### 6.3 Choosing a target
-- **Anchor**: the player's position when Start is pressed. The radius (default 15 m, 5-30 m in 5 m steps) is around
+- **Anchor**: the player's position when Start is pressed. The radius (default 15 m, 5-30 m in 5 m steps; 5-60 m since 2026-11-24, owner) is around
   the anchor, not the player.
 - Candidates: movers that are monsters, alive, `attackAble()`, on the ground, inside the radius, not in the skip list.
 - **Always skipped**: bosses, mid-bosses and giants (`rank` RANK_BOSS 4, RANK_MIDBOSS 5, RANK_SUPER 7) unless they hit
