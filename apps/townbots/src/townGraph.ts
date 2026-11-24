@@ -25,6 +25,12 @@ export function townNodes(places: Pick<Places, 'town' | 'lodestar' | 'upgradeNpc
 const distance = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[2] - b[2]);
 /** Places closer than this are one place to start from (m): the routes share their first points. */
 const SAME_PLACE_M = 1;
+/**
+ * A walk starts from a place no more than this above or below the bot (m; 2026-11-24 night: a bot on a dock
+ * started from the pit's revival point under it and walked down into the pit), when there is one.
+ */
+const START_HEIGHT_M = 4;
+const isRevival = (name: string): boolean => name.startsWith('revival[');
 
 export class TownGraph {
   /** The town's places, then the routes' points (`routes.<name>[i]`) and the fields' centres (`spots.<id>`). */
@@ -33,9 +39,10 @@ export class TownGraph {
 
   constructor(places: Places) {
     this.nodes = townNodes(places);
+    // 2026-11-24 night: a revival point's link to a town place is a way out only (no path goes into the pit)
     const link = (a: string, b: string): void => {
-      this.links.set(a, [...(this.links.get(a) ?? []), b]);
-      this.links.set(b, [...(this.links.get(b) ?? []), a]);
+      if (!(isRevival(b) && !isRevival(a))) this.links.set(a, [...(this.links.get(a) ?? []), b]);
+      if (!(isRevival(a) && !isRevival(b))) this.links.set(b, [...(this.links.get(b) ?? []), a]);
     };
     for (const [a, b] of places.townLinks ?? []) link(a, b);
     for (const [name, points] of Object.entries(places.routes)) {
@@ -59,7 +66,7 @@ export class TownGraph {
    * got stuck. Just `[to]` when no links join the two.
    */
   path(from: Vec3, to: Vec3, skip = 0): Vec3[] {
-    const start = this.byDistance(from)[skip], end = this.byDistance(to)[0];
+    const start = this.byDistance(from, true)[skip], end = this.byDistance(to)[0];
     if (start === undefined || end === undefined) return [to];
     const at = (name: string): Vec3 => this.nodes.get(name)!;
     if (start === end) return distance(at(start), to) > 0.01 ? [at(start), to] : [to];
@@ -82,9 +89,14 @@ export class TownGraph {
     return points;
   }
 
-  /** The places by their distance from `p`, nearest first, one for each spot (the first named there). */
-  private byDistance(p: Vec3): string[] {
-    const sorted = [...this.nodes].sort(([, a], [, b]) => distance(a, p) - distance(b, p));
+  /**
+   * The places by their distance from `p`, nearest first, one for each spot (the first named there); `level`: only
+   * those within `START_HEIGHT_M` of its height, when there are some (where a walk starts).
+   */
+  private byDistance(p: Vec3, level = false): string[] {
+    const all = [...this.nodes];
+    const near = level ? all.filter(([, q]) => Math.abs(q[1] - p[1]) <= START_HEIGHT_M) : all;
+    const sorted = (near.length > 0 ? near : all).sort(([, a], [, b]) => distance(a, p) - distance(b, p));
     const kept: Array<[string, Vec3]> = [];
     for (const node of sorted) if (!kept.some(([, q]) => distance(q, node[1]) < SAME_PLACE_M)) kept.push(node);
     return kept.map(([name]) => name);
