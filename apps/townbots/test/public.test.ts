@@ -18,7 +18,7 @@ it('names no town the bots live in', () => {
   const found = [...files(join(app, 'src')), ...files(join(app, 'scripts')), ...files(join(app, 'test')), join(app, 'README.md')]
     .filter((path) => !path.endsWith('public.test.ts'))
     .flatMap((path) => readFileSync(path, 'utf8').split('\n').map((line, i) => [path, i + 1, line] as const))
-    .filter(([, , line]) => /flaris|saint ?morning|darkon|darken/i.test(line))
+    .filter(([, , line]) => /flaris|saint ?morning|darkon|darken|shaduwar|harmonin|volcan/i.test(line))
     .map(([path, n]) => `${path.slice(app.length)}:${n}`);
   expect(found).toEqual([]);
 });

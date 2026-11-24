@@ -26,6 +26,18 @@ function fakeParts() {
 }
 
 describe('headlessHooks', () => {
+  it('a party (2026-11-24): its members in view, the partner a support looks after, its Resurrection', () => {
+    const partner = { objectId: 2, hp: 1, maxHp: 2, pos: [0, 0, 0] as [number, number, number], dead: false, buffs: [] };
+    const hooks = headlessHooks(fakeParts().parts, { partyIds: () => new Set([2]), partner: () => partner, resurrectSkill: () => 4 });
+    expect([...hooks.partyIds()]).toEqual([2]);
+    expect(hooks.partner(99)).toBe(partner);
+    expect(hooks.resurrectSkill()).toBe(4);
+    const plain = headlessHooks(fakeParts().parts);
+    expect(plain.partyIds().size).toBe(0);
+    expect(plain.partner(1)).toBeNull();
+    expect(plain.resurrectSkill()).toBeNull();
+  });
+
   it('has no weekly hours: no limit, nothing counted', () => {
     const hooks = headlessHooks(fakeParts().parts);
     expect(hooks.usageLeftMin()).toBeNull();

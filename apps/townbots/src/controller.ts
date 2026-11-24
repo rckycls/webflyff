@@ -11,13 +11,21 @@ import { ObjSta, ObjStaF } from '@flyffweb/client/src/world/sim/constants';
 import { isDie } from '@flyffweb/client/src/world/WorldState';
 import type { BotBody } from './body';
 import { AutoPlayFeed, headlessHooks } from './hooks';
+import type { PartyHooks } from './hooks';
+import { PartyMembers, acceptsInvite, pickPartner, supportSkills } from './party';
+import { LinePicker, ShoutFullWatch, TalkTimer } from './talk';
+import type { PartyBook, PartyMate } from './party';
 import { ignName } from './names';
 import type { BotNames } from './names';
 import { Refusals } from './refusals';
-import { RenameTimer } from './rename';
+import { RenameTimer, mayRename } from './rename';
 import { ReviveWatch } from './revive';
+import { pickCombatSkills } from './combat';
+import type { Gear } from './combat';
+import { FIXED_FALLBACK_MS, FIXED_ROLE, HuntRecovery, StandRole, VendorRelog, fixedDuration, homeItem, needsArrival, vendorBreakMs } from './fixedRoles';
 import { RolePlanner } from './roles';
 import { FarmRole, SpotBook } from './roles/farm';
+import type { FarmPlan } from './roles/farm';
 import type { PlaceBook } from './roles/places';
 import { ShopRole } from './roles/shop';
 import { AfkRole, UpgradeRole, WanderRole } from './roles/town';
@@ -27,10 +35,23 @@ import { SafetyNet } from './safety';
 import { gearToEquip } from './setup';
 import type { TownGraph } from './townGraph';
 import { supplyCounts } from './stock';
-import type { Region, Role, TownBotsSettings } from './settings';
+import type { BotSpec, Region, Role, TownBotsSettings } from './settings';
 
-/** The bots' world: every region they live in is in Madrigal (`WI_WORLD_MADRIGAL`). */
-export const BOT_WORLD = 1;
+/** A Blinkwing that brought no world change is used again after this long (ms): its cast, the loading. */
+const ARRIVE_RETRY_MS = 30_000;
+/** A hunter going home waits this long for its Blinkwing's cast before it walks to a town place (ms). */
+const HOME_CAST_MS = 15_000;
+/** A party's leader invites a mate within this of it (m)... */
+const INVITE_RANGE_M = 25;
+/** ...at most this often (ms). */
+const INVITE_EVERY_MS = 20_000;
+/** A support heals a member under this share of its HP (%), and itself under SELF_HEAL_BELOW. */
+const PARTNER_HEAL_BELOW = 70;
+const SELF_HEAL_BELOW = 50;
+/** A shouter checks its Full Shout this often (ms). */
+const FULL_SHOUT_CHECK_MS = 10 * 60_000;
+/** A Vietnamese speaker talks when a player is within this (m). */
+const TALK_NEAR_M = 20;
 /** Gear sent by ITEM_SEND_TBL reaches the bag a moment after entering: it is put on this long after (ms). */
 const EQUIP_AFTER_MS = 8_000;
 /** The friendly motions of the Motion window a wandering bot plays (tilt head, nod, shake head, parade rest, attention). */
@@ -49,11 +70,16 @@ export interface BotWorld {
   botNames: BotNames;
   /** The town's clear walks, for crossing town place to place. */
   town: TownGraph;
+  /** 2026-11-24: the roster's parties (this program's bots). */
+  parties: PartyBook;
   /** False once any bot's safety net tripped: nobody farms. */
   fighting: { allowed: boolean };
   random: () => number;
   log: (line: string) => void;
 }
+
+/** One side of a party invite (ADDPARTYMEMBER takes both back). */
+type PartySide = Parameters<NonNullable<BotBody['session']>['sendAddPartyMember']>[0];
 
 export class BotController {
   private runner: RoleRunner | undefined;
@@ -62,16 +88,39 @@ export class BotController {
   private readonly refusals: Refusals;
   private readonly safety: SafetyNet;
   private elsewhereSaid = false;
+  /** When the region's Blinkwing may be used again. */
+  private arriveAt = 0;
   private readonly revive = new ReviveWatch();
   /** The role ended with a death: the next one is a switch. */
   private afterDeath = false;
   private readonly rename: RenameTimer;
+  /** 2026-11-24: a hunter's failed hunts in a row (two: home first). */
+  private readonly hunts = new HuntRecovery();
+  /** 2026-11-24: its party in the game, and when its leader last invited each mate (by account). */
+  private readonly party = new PartyMembers();
+  private readonly invitedAt = new Map<string, number>();
+  /** 2026-11-24: when a sold-out vendor last relogged for its restock. */
+  private readonly relogs = new VendorRelog(Date.now());
+  /** When a party's leader next looks for its mates in view (ms). */
+  private inviteScanAt = 0;
+  /**
+   * Set by the program: the bot leaves the game and logs in again a little later (a vendor's restock, an item send, is
+   * handed over at a login).
+   */
+  relog: (() => void) | undefined;
+  /** 2026-11-24: a Vietnamese speaker's small talk, and when a shouter next checks its Full Shout. */
+  private readonly talkTimer: TalkTimer;
+  private readonly talkLines: LinePicker;
+  private fullShoutAt = 0;
+  private readonly shoutFull = new ShoutFullWatch(() => Date.now());
   private noScrollSaid = false;
 
   constructor(readonly body: BotBody, private readonly w: BotWorld) {
     const account = body.spec.account;
     if (w.botNames.nameOf(account) === undefined) w.botNames.set(account, body.spec.name);
     this.rename = new RenameTimer(w.random, () => Date.now(), body.spec.renameSoon);
+    this.talkTimer = new TalkTimer(w.random, () => Date.now());
+    this.talkLines = new LinePicker(w.random);
     const session = () => body.session;
     this.refusals = new Refusals({
       partyNo: (leaderId, memberId) => session()?.sendPartyMemberCancel(leaderId, memberId, 0),
@@ -92,7 +141,10 @@ export class BotController {
     });
     body.onMessage = (objectId, message) => {
       if (message.type === 'setPlayerName') this.renamed(message.playerId, message.name);
-      this.refusals.onMessage(objectId, message);
+      this.party.onMessage(message);
+      this.shoutFull.onMessage(message);
+      // an invite from its own party's leader is taken; every other one is refused, as before
+      if (!(message.type === 'partyRequest' && this.takeInvite(message.leaderName, message.leader, message.member))) this.refusals.onMessage(objectId, message);
       this.feed?.onMessage(objectId, message);
     };
     body.onChanges = (changes) => {
@@ -119,12 +171,24 @@ export class BotController {
   private roleStep(): void {
     const body = this.body;
     if (!body.playing) return;
-    if (body.worldId() !== BOT_WORLD) {
-      if (!this.elsewhereSaid) this.w.log(`${this.name} is in world ${body.worldId()}, not Madrigal: it stands still`);
-      this.elsewhereSaid = true;
+    const now = Date.now();
+    // in its region's world, or on its way back there (a death in a hunting ground of its own world wakes the bot in a
+    // town of another: the region's Blinkwing brings it back, as a player comes back); with no Blinkwing it stands still
+    const arrival = body.worldId() === this.w.region.world ? 'here' : needsArrival(this.w.region, body.worldId(), new Set([...this.bag().values()].map((it) => it.itemId)));
+    if (arrival !== 'here') {
+      if (arrival === 'use' && now >= this.arriveAt) {
+        const wing = [...this.bag().values()].find((it) => it.itemId === this.w.region.arriveItem);
+        if (wing !== undefined) {
+          body.session?.sendUseItem(wing.objectId);
+          this.w.log(`${this.name}: a Blinkwing back to its hunting ground`);
+        }
+        this.arriveAt = now + ARRIVE_RETRY_MS;
+      } else if (arrival === 'stuck' && !this.elsewhereSaid) {
+        this.w.log(`${this.name} is in world ${body.worldId()}, not its region's ${this.w.region.world}, with no way back: it stands still`);
+        this.elsewhereSaid = true;
+      }
       return;
     }
-    const now = Date.now();
     // dead, wherever and whatever its role: the role ends, the bot is revived at the lodestar (again while it stays
     // dead), and takes its next role from there once alive
     const self = body.self();
@@ -135,6 +199,7 @@ export class BotController {
     }
     if (dead) {
       if (this.runner !== undefined) {
+        if (this.runner instanceof FarmRole) this.hunts.ended(0, true);
         this.runner.stop();
         this.runner = undefined;
         this.afterDeath = true;
@@ -146,6 +211,8 @@ export class BotController {
       this.putOnGear();
     }
     this.renameStep();
+    this.inviteMates(now);
+    this.talkStep(now);
     if (!this.w.fighting.allowed && this.runner?.role === 'farming') {
       this.runner.stop();
       this.runner = undefined;
@@ -168,13 +235,16 @@ export class BotController {
   }
 
   /** The bot left the world (or is changing worlds): its role ends and is free. */
-  end(): void {
+  end(sessionOver = false): void {
+    // a new session: the server gives the party again (a world change keeps it)
+    if (sessionOver) this.party.ids = [];
     this.runner?.stop();
     this.runner = undefined;
     this.feed = undefined;
     this.w.spots.release(this.key);
     this.w.places.release(this.key);
     this.w.planner.release(this.key);
+    this.releaseField();
   }
 
   private begin(): void {
@@ -189,6 +259,7 @@ export class BotController {
 
   /** Its rename when one is due: a Scroll of Name Change from the bag, with a new name; a refused one is tried again. */
   private renameStep(): void {
+    if (!mayRename(this.body.spec)) return;
     const scrollId = this.w.settings.items.renameScroll, words = this.w.settings.names;
     if (scrollId === undefined || words === undefined) return;
     const timer = this.rename;
@@ -233,7 +304,10 @@ export class BotController {
   private putOnGear(): void {
     const own = this.body.own();
     if (own === undefined || own.inventory === null) return;
-    for (const objectId of gearToEquip(own.inventory, own.equipmentObjectIds, this.w.settings.items.gear)) {
+    // never what it sells (a vendor's rare weapons and armour are gear too)
+    const selling = new Set(this.stockList().map((s) => s.itemId));
+    const gear = this.w.settings.items.gear.filter((id) => !selling.has(id));
+    for (const objectId of gearToEquip(own.inventory, own.equipmentObjectIds, gear)) {
       this.body.session?.sendEquipItem(objectId, -1);
     }
   }
@@ -241,10 +315,19 @@ export class BotController {
   /** A role for the bot: its first (`switching` false) or the next one; one it cannot start now falls back to wandering. */
   private nextRole(switching: boolean): void {
     const { planner } = this.w;
+    const last = this.runner;
     this.runner?.stop();
     this.w.spots.release(this.key);
     this.w.places.release(this.key);
+    this.releaseField();
     this.feed = undefined;
+    const own = this.body.spec.role;
+    if (own !== undefined) {
+      if (own === 'hunter' && last instanceof FarmRole && this.hunts.ended(last.farmedMs(), false) === 'home') this.goHome();
+      else if (own === 'vendor' && last instanceof ShopRole) this.vendorAfter(last);
+      else this.nextFixedRole(own);
+      return;
+    }
     let role: Role = switching ? planner.switchRole(this.key, this.body.spec.group) : planner.assign(this.key, this.body.spec.group);
     let runner = this.make(role);
     if (runner === undefined) {
@@ -257,17 +340,94 @@ export class BotController {
     this.w.log(`${this.name}: ${runner.role}`);
   }
 
-  private make(role: Role): RoleRunner | undefined {
+  /**
+   * A bot with a role of its own (2026-11-24) starts it again: for one run (a hunter walks home now and then); when it
+   * cannot start (every spot taken, fighting off) it stands about for a while and tries again.
+   */
+  private nextFixedRole(own: NonNullable<BotSpec['role']>): void {
+    const until = Date.now() + fixedDuration(own, this.w.random);
+    let runner = this.make(FIXED_ROLE[own], () => Math.max(0, until - Date.now()));
+    if (runner === undefined) {
+      const wait = Date.now() + FIXED_FALLBACK_MS;
+      runner = new AfkRole(this.w.region.places.town, this.io(), () => Math.max(0, wait - Date.now()));
+    }
+    this.runner = runner;
+    this.w.log(`${this.name}: ${runner.role}`);
+  }
+
+  /**
+   * A vendor's shop run ended (2026-11-24): its time up, it closes for a short break ("brb") and opens again with what it
+   * holds; sold out, it relogs for its restock (at most every 30 minutes; in between it waits at its spot).
+   */
+  private vendorAfter(last: ShopRole): void {
+    if (last.soldOut()) {
+      if (this.relog !== undefined && this.relogs.soldOut(Date.now()) === 'relog') {
+        this.w.log(`${this.name} sold out: it relogs for its restock`);
+        this.runner = undefined;
+        this.relog();
+        return;
+      }
+      this.runner = new StandRole(() => Date.now(), FIXED_FALLBACK_MS);
+      return;
+    }
+    // still selling: every 6 hours a break is a relog, for the restock written meanwhile
+    if (this.relog !== undefined && this.relogs.atBreak(Date.now())) {
+      this.w.log(`${this.name} relogs for its restock`);
+      this.runner = undefined;
+      this.relog();
+      return;
+    }
+    this.runner = new StandRole(() => Date.now(), vendorBreakMs(this.w.random));
+  }
+
+  /** What the bot sells: its own stock list (a vendor's `stock`), else the shop list, at their prices. */
+  private stockList(): Array<{ itemId: number; price: number }> {
+    const own = this.body.spec.stock, items = this.w.settings.items;
+    return own === undefined ? items.shop : (items.vendorStock[own] ?? []).map(({ itemId, price }) => ({ itemId, price }));
+  }
+
+  /**
+   * Two hunts in a row did not work out (2026-11-24): the hunter takes its town's Blinkwing when it holds one, waits for
+   * the cast, and rests in town for a while before it hunts again (where it stands, with no Blinkwing).
+   */
+  private goHome(): void {
+    const itemId = homeItem(this.w.region);
+    const wing = itemId === undefined ? undefined : [...this.bag().values()].find((it) => it.itemId === itemId && it.count > 0);
+    if (wing !== undefined) this.body.session?.sendUseItem(wing.objectId);
+    this.w.log(`${this.name}: two hunts did not work out: ${wing === undefined ? 'no Blinkwing, rests here' : 'a Blinkwing home'}, then rests`);
+    const now = Date.now(), castUntil = wing === undefined ? now : now + HOME_CAST_MS, restUntil = now + FIXED_FALLBACK_MS;
+    const town = this.w.region.places.town, io = this.io();
+    let rest: AfkRole | undefined;
+    this.runner = {
+      role: 'afk',
+      tick: () => {
+        if (Date.now() < castUntil) return 'running';
+        rest ??= new AfkRole(town, io, () => Math.max(0, restUntil - Date.now()));
+        return rest.tick();
+      },
+      busy: () => false,
+      stop: () => rest?.stop(),
+    };
+  }
+
+  private make(role: Role, runFor?: () => number): RoleRunner | undefined {
     const { settings, planner } = this.w;
+    const spec = this.body.spec;
     const places = this.w.region.places;
     const io = this.io();
-    const duration = (): number => planner.remaining(this.key);
+    const duration = runFor ?? ((): number => planner.remaining(this.key));
     switch (role) {
       case 'farming': {
         if (!this.w.fighting.allowed) return undefined;
-        const spot = this.w.spots.take(this.key, this.body.spec.level);
+        const only = spec.role === 'hunter' ? spec.spots : undefined;
+        // a party hunts one field, with room for all its members
+        const party = spec.party;
+        const spot = party === undefined ? this.w.spots.take(this.key, spec.level, only)
+          : this.w.parties.spotFor(party, this.key, () => this.w.spots.take(`party:${party}`, spec.level, only, this.w.parties.size(party)));
         if (spot === undefined) return undefined;
-        return new FarmRole(spot, places.routes[spot.route]!, { potions: settings.items.potions, readySkills: [] }, io, () => this.farmControl(), duration);
+        const plan: FarmPlan = { potions: settings.items.potions, mpPotions: settings.items.mpPotions, fpPotions: settings.items.fpPotions, ...this.combatPlan(),
+          ...(spec.support && party !== undefined ? { support: this.supportPlan() } : {}) };
+        return new FarmRole(spot, places.routes[spot.route]!, plan, io, () => this.farmControl(), duration);
       }
       case 'wandering':
         return new WanderRole(places.town, io, duration, FRIENDLY_MOTIONS);
@@ -276,16 +436,33 @@ export class BotController {
       case 'upgrading':
         return places.upgradeNpc === undefined ? undefined : new UpgradeRole(places.upgradeNpc.pos, settings.items.upgrade, io, duration);
       case 'shop': {
-        // a shop spot no other bot of the region holds or stands within 8 m of
-        const spot = io.pickPlace(places.shopSpots);
-        return spot === undefined ? undefined : new ShopRole(spot, settings.items, io, duration);
+        // a vendor's own spot; else a shop spot no other bot of the region holds or stands within 8 m of
+        const own = spec.role === 'vendor' && spec.shopSpot !== undefined ? places.shopSpots[spec.shopSpot] : undefined;
+        const spot = own !== undefined ? (this.w.places.take(this.key, [own], () => 0) ?? own) : io.pickPlace(places.shopSpots);
+        // its own stock and title (a vendor's); else the shop list and a title from the list, as before
+        const titles = spec.title === undefined ? settings.items.shopTitles : [spec.title];
+        return spot === undefined ? undefined : new ShopRole(spot, { shop: this.stockList(), shopTitles: titles }, io, duration);
       }
     }
   }
 
+  /**
+   * What the bot hunts with (2026-11-24): its learned attack skills and its own buffs (`pickCombatSkills`), by the
+   * weapon in its hand; a Master or Hero (job 16 and up) may use any of its skills.
+   */
+  private combatPlan(): { readySkills: number[]; buffs: number[] } {
+    const own = this.body.own();
+    const world = this.body.world(), self = world?.self();
+    if (own === undefined) return { readySkills: [], buffs: [] };
+    const hand = self === undefined || world === undefined ? null : world.handItem(self);
+    const handed = hand === null ? undefined : this.body.data.itemProps.get(hand)?.handed;
+    const pick = pickCombatSkills(own.skills, this.body.data.skills, own.level, { handed, ...this.gear(), ignoreLevel: own.job >= 16 });
+    return { readySkills: pick.attacks, buffs: pick.buffs };
+  }
+
   /** Auto Play for this bot, with its feed of the world's events. */
   private farmControl(): FarmControl {
-    const play = new AutoPlay(headlessHooks(this.body), defaultSettings());
+    const play = new AutoPlay(headlessHooks(this.body, this.partyHooks()), defaultSettings());
     play.onError = (error) => this.w.log(`${this.name}: auto play: ${(error as Error).message}`);
     const feed = new AutoPlayFeed(play, this.body);
     return {
@@ -299,6 +476,151 @@ export class BotController {
       step: () => play.step(),
       stop: (reason) => { play.stop(reason); this.feed = undefined; },
       fighting: () => play.farm === 'running' && (play.phase === 'fighting' || this.body.focus()?.targetId != null),
+    };
+  }
+
+  /**
+   * A shout, the program's shout clock having picked this bot (2026-11-24): a Vietnamese speaker shouts its own lines.
+   * False when it could not (not in the game, no lines).
+   */
+  shout(shouts: LinePicker, viShouts: LinePicker): boolean {
+    const talk = this.w.settings.talk;
+    if (talk === undefined || !this.body.playing) return false;
+    const vi = this.body.spec.lang === 'vi' && talk.viShouts.length > 0;
+    const line = vi ? viShouts.pick(talk.viShouts) : shouts.pick(talk.shouts);
+    if (line === undefined) return false;
+    this.say('shout', line);
+    this.w.log(`${this.name} shouts ${line}`);
+    return true;
+  }
+
+  /** A shouter keeps its Full Shout on (every 10 minutes it looks); a Vietnamese speaker talks now and then. */
+  private talkStep(now: number): void {
+    const talk = this.w.settings.talk, spec = this.body.spec;
+    if (talk === undefined) return;
+    if (spec.shout && talk.fullShout !== undefined && now >= this.fullShoutAt) {
+      this.fullShoutAt = now + FULL_SHOUT_CHECK_MS;
+      this.keepFullShout(talk.fullShout);
+    }
+    if (spec.lang === 'vi' && talk.viLines.length > 0 && this.talkTimer.ready() && this.talkTimer.due(this.playerNear(TALK_NEAR_M))) {
+      const line = this.talkLines.pick(talk.viLines);
+      if (line !== undefined) this.say('nearby', line);
+    }
+  }
+
+  /**
+   * Its Full Shout on, from the bag when it is off (a shout then reaches the whole channel); the server refuses one more
+   * while it is on, without taking the scroll.
+   */
+  private keepFullShout(itemId: number): void {
+    if (this.shoutFull.on()) return;
+    const scroll = [...this.bag().values()].find((it) => it.itemId === itemId && it.count > 0);
+    if (scroll === undefined) return;
+    this.body.session?.sendUseItem(scroll.objectId);
+    this.w.log(`${this.name}: a Full Shout on`);
+  }
+
+  /** Whether a real player (not a bot) is within `range` of the bot. */
+  private playerNear(range: number): boolean {
+    const world = this.body.world(), self = world?.self();
+    if (world === undefined || self === undefined) return false;
+    for (const m of world.movers.values()) {
+      if (m.kind !== 'player' || m.isSelf || this.w.botNames.has(m.name)) continue;
+      if (groundDistance(m.act.body.pos as Vec3, self.act.body.pos as Vec3) <= range) return true;
+    }
+    return false;
+  }
+
+  /** A chat line; one the game cannot take is dropped. */
+  private say(channel: 'nearby' | 'shout', text: string): void {
+    try { this.body.session?.sendChat(channel, text); } catch (error) { this.w.log(`${this.name}: could not say "${text}": ${(error as Error).message}`); }
+  }
+
+  /** The party's field is free of this bot (the last member back frees it in the spot book). */
+  private releaseField(): void {
+    this.w.parties.release(this.key, (party) => this.w.spots.release(`party:${party}`));
+  }
+
+  /** An invite from its own party's leader (by the name the game shows it by now) is taken (ADDPARTYMEMBER). */
+  private takeInvite(leaderName: string, leader: PartySide, member: PartySide): boolean {
+    const party = this.body.spec.party;
+    const leaderAccount = party === undefined ? undefined : this.w.parties.leader(party);
+    if (leaderAccount === undefined || leaderAccount === this.key || !acceptsInvite(leaderName, this.w.botNames.nameOf(leaderAccount))) return false;
+    this.body.session?.sendAddPartyMember(leader, member);
+    this.w.log(`${this.name} joins ${leaderName}'s party`);
+    return true;
+  }
+
+  /** A party's leader invites each mate in view within 25 m that is not in its party (every 20 s at most). */
+  private inviteMates(now: number): void {
+    const party = this.body.spec.party;
+    if (party === undefined || this.w.parties.leader(party) !== this.key || now < this.inviteScanAt) return;
+    this.inviteScanAt = now + 2_000;
+    const world = this.body.world(), self = world?.self();
+    if (world === undefined || self === undefined) return;
+    for (const mate of this.w.parties.mates(this.key)) {
+      if (now - (this.invitedAt.get(mate) ?? -Infinity) < INVITE_EVERY_MS) continue;
+      const name = this.w.botNames.nameOf(mate);
+      if (name === undefined) continue;
+      const lower = name.toLowerCase();
+      const m = [...world.movers.values()].find((x) => x.kind === 'player' && !x.isSelf && x.name.toLowerCase() === lower);
+      const playerId = m?.added.player?.playerId;
+      if (m === undefined || playerId === undefined || this.party.has(playerId)) continue;
+      if (groundDistance(m.act.body.pos as Vec3, self.act.body.pos as Vec3) > INVITE_RANGE_M) continue;
+      this.invitedAt.set(mate, now);
+      this.body.session?.sendPartyMemberRequest(playerId);
+    }
+  }
+
+  /** Its party's members in view (not itself), as Support mode reads its partner. */
+  private matesInView(): PartyMate[] {
+    const world = this.body.world();
+    if (world === undefined) return [];
+    const out: PartyMate[] = [];
+    for (const playerId of this.party.ids) {
+      const m = world.moverByPlayerId(playerId);
+      if (m === undefined || m.isSelf) continue;
+      out.push({ playerId, objectId: m.objectId, hp: m.hp, maxHp: m.maxHp ?? m.hp, pos: m.act.body.pos as [number, number, number], dead: isDie(m), buffs: m.buffs.list(world.nowMs()) });
+    }
+    return out;
+  }
+
+  /** A support's skills now (its skill list changes with its level). */
+  private supportSkillsNow(): ReturnType<typeof supportSkills> {
+    return supportSkills(this.body.own()?.skills ?? [], this.body.data.skills, this.gear());
+  }
+
+  /** What the bot holds: its weapon's kind and whether a shield is on (for the skills the World lets it use). */
+  private gear(): Gear {
+    const world = this.body.world(), self = world?.self(), own = this.body.own();
+    const hand = self === undefined || world === undefined ? null : world.handItem(self);
+    const props = this.body.data.itemProps;
+    const worn = own?.inventory === null || own === undefined ? [] : own.equipmentObjectIds.map((id) => own.inventory!.get(id)?.itemId);
+    return { weapon: hand === null ? undefined : props.get(hand)?.kind3, shield: worn.some((id) => id !== undefined && props.get(id)?.kind3 === 16) };
+  }
+
+  /** Auto Play's party for a bot in one (2026-11-24): its mates in view, the one its support looks after, its Resurrection. */
+  private partyHooks(): PartyHooks | undefined {
+    if (this.body.spec.party === undefined) return undefined;
+    return {
+      partyIds: () => new Set(this.matesInView().map((m) => m.objectId)),
+      partner: () => {
+        const skills = this.supportSkillsNow(), own = this.body.own();
+        const buffIds = skills.buffs.map((i) => own?.skills[i]?.skill).filter((id): id is number => id !== undefined);
+        return pickPartner(this.matesInView(), PARTNER_HEAL_BELOW, buffIds, this.party.ids[0] ?? 0);
+      },
+      resurrectSkill: () => this.supportSkillsNow().resurrect,
+    };
+  }
+
+  /** What a party's support runs: Support mode once a mate is in view (`partnerPlayerId` is only not 0: the hooks pick). */
+  private supportPlan(): NonNullable<FarmPlan['support']> {
+    return {
+      settings: () => {
+        const skills = this.supportSkillsNow();
+        return { partnerPlayerId: 1, partnerName: '', heals: skills.heals, partnerBelow: PARTNER_HEAL_BELOW, selfBelow: SELF_HEAL_BELOW, buffs: skills.buffs, resurrect: true };
+      },
+      mateInView: () => this.matesInView().length > 0,
     };
   }
 

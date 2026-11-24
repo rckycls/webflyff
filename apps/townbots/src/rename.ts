@@ -64,3 +64,8 @@ export class RenameTimer {
     return min + this.random() * (max - min);
   }
 }
+
+/** 2026-11-24 (review): only a bot the roster lets rename renames (a vendor never does, scrolls in its bag or not). */
+export function mayRename(spec: { rename: boolean }): boolean {
+  return spec.rename;
+}

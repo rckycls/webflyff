@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { FIXED_FALLBACK_MS, FIXED_ROLE, HuntRecovery, StandRole, VendorRelog, fixedDuration, homeItem, needsArrival, vendorBreakMs } from '../src/fixedRoles';
+
+const MIN = 60_000;
+
+describe('fixed roles', () => {
+  it('runs each fixed role as the role that does it', () => {
+    expect(FIXED_ROLE).toEqual({ idle: 'afk', patrol: 'wandering', hunter: 'farming', vendor: 'shop' });
+  });
+
+  it('idles 10-25 minutes, patrols 20-60, hunts 1-3 hours, keeps its shop open 20-40, then starts the same role again', () => {
+    expect(fixedDuration('idle', () => 0)).toBe(10 * MIN);
+    expect(fixedDuration('idle', () => 0.999999)).toBeLessThan(25 * MIN + 1);
+    expect(fixedDuration('patrol', () => 0)).toBe(20 * MIN);
+    expect(fixedDuration('hunter', () => 0)).toBe(60 * MIN);
+    expect(fixedDuration('hunter', () => 0.999999)).toBeLessThan(180 * MIN + 1);
+    expect(fixedDuration('vendor', () => 0)).toBe(20 * MIN);
+    expect(fixedDuration('vendor', () => 0.999999)).toBeLessThan(40 * MIN + 1);
+  });
+
+  it('waits five minutes when its role cannot start (every spot taken)', () => {
+    expect(FIXED_FALLBACK_MS).toBe(5 * MIN);
+  });
+});
+
+describe('needsArrival', () => {
+  it('a bot in another world than its region uses the region\'s Blinkwing when it holds one', () => {
+    expect(needsArrival({ world: 203, arriveItem: 4811 }, 1, new Set([4811]))).toBe('use');
+    expect(needsArrival({ world: 203, arriveItem: 4811 }, 1, new Set())).toBe('stuck');
+    expect(needsArrival({ world: 203 }, 1, new Set([4811]))).toBe('stuck');
+  });
+
+  it('a bot in its region\'s world goes on', () => {
+    expect(needsArrival({ world: 1, arriveItem: 4808 }, 1, new Set([4808]))).toBe('here');
+  });
+});
+
+describe('HuntRecovery (2026-11-24)', () => {
+  it('after two hunts in a row that farmed under a minute, the hunter goes home, and counts afresh', () => {
+    const r = new HuntRecovery();
+    expect(r.ended(10_000, false)).toBe('again');
+    expect(r.ended(5_000, false)).toBe('home');
+    expect(r.ended(5_000, false)).toBe('again');
+    expect(r.ended(0, false)).toBe('home');
+  });
+
+  it('a good hunt or a death in between starts the count again', () => {
+    const r = new HuntRecovery();
+    expect(r.ended(0, false)).toBe('again');
+    expect(r.ended(20 * MIN, false)).toBe('again');
+    expect(r.ended(0, false)).toBe('again');
+    expect(r.ended(0, true)).toBe('again');
+    expect(r.ended(0, false)).toBe('again');
+  });
+});
+
+describe('homeItem', () => {
+  it("is the region's own town Blinkwing, else the one that brings it there", () => {
+    expect(homeItem({ homeItem: 4806, arriveItem: undefined })).toBe(4806);
+    expect(homeItem({ homeItem: undefined, arriveItem: 4811 })).toBe(4811);
+    expect(homeItem({ homeItem: undefined, arriveItem: undefined })).toBeUndefined();
+  });
+});
+
+describe('vendors (2026-11-24)', () => {
+  it('closes its shop for a 30-90 s break ("brb") between two runs', () => {
+    expect(vendorBreakMs(() => 0)).toBe(30_000);
+    expect(vendorBreakMs(() => 0.999999)).toBeLessThan(90_001);
+  });
+
+  it('a sold-out vendor relogs for its restock, at most every 30 minutes (none in its first 30: it just logged in)', () => {
+    const r = new VendorRelog(0);
+    expect(r.soldOut(10 * MIN)).toBe('wait');
+    expect(r.soldOut(31 * MIN)).toBe('relog');
+    expect(r.soldOut(40 * MIN)).toBe('wait');
+    expect(r.soldOut(62 * MIN)).toBe('relog');
+  });
+
+  it('a vendor that still sells relogs at a break once 6 hours passed since its last login (2026-11-24 review)', () => {
+    const r = new VendorRelog(0);
+    expect(r.atBreak(5 * 60 * MIN)).toBe(false);
+    expect(r.atBreak(6 * 60 * MIN)).toBe(true);
+    expect(r.atBreak(6 * 60 * MIN + 1)).toBe(false);
+    expect(r.soldOut(6 * 60 * MIN + 10 * MIN)).toBe('wait');
+  });
+
+  it('StandRole: stands where it is for its time, then is done', () => {
+    let t = 0;
+    const role = new StandRole(() => t, 5_000);
+    expect(role.tick()).toBe('running');
+    t = 5_000;
+    expect(role.tick()).toBe('done');
+    expect(role.busy()).toBe(false);
+  });
+});

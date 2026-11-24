@@ -4,7 +4,7 @@
 // what it refused, so a broken file says where it is broken.
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { validateCharacterName } from '@flyffweb/protocol';
+import { chatBytes, validateCharacterName } from '@flyffweb/protocol';
 import type { Vec3 } from '@flyffweb/protocol';
 import type { NameWords } from './names';
 import { townNodes } from './townGraph';
@@ -12,6 +12,13 @@ import { townNodes } from './townGraph';
 export type Group = 'rookie' | 'first' | 'veteran' | 'hero';
 export type Role = 'farming' | 'wandering' | 'upgrading' | 'shop' | 'afk';
 export const ROLES: readonly Role[] = ['farming', 'wandering', 'upgrading', 'shop', 'afk'];
+/**
+ * A bot's own role for good (2026-11-24, 120 bots: the owner gives each place so many of each): standing about town
+ * (`idle`), walking round it (`patrol`), hunting its `spots` (`hunter`) or keeping its shop (`vendor`). A bot with none
+ * takes turns at the region's roles (`Region.roleTargets`), as before.
+ */
+export type BotRole = 'idle' | 'patrol' | 'hunter' | 'vendor';
+export const BOT_ROLES: readonly BotRole[] = ['idle', 'patrol', 'hunter', 'vendor'];
 const GROUPS: readonly Group[] = ['rookie', 'first', 'veteran', 'hero'];
 /** Each group's levels and job ids: [min level, max level, min job, max job]. */
 const GROUP_RANGES: Record<Group, [number, number, number, number]> = {
@@ -29,6 +36,23 @@ export interface BotSpec {
   level: number; job: number; look: BotLook;
   /** Renames itself within its first 30 minutes in the world (an old-style name), not only every 5-7 hours. */
   renameSoon: boolean;
+  /** False: it never renames itself (a vendor players know by name). */
+  rename: boolean;
+  /** Its own role; none: it takes turns at the region's roles. */
+  role?: BotRole;
+  /** A hunter's spots (ids in its region's `places.spots`): it hunts one of them at a time. */
+  spots?: string[];
+  /** A vendor's shop spot (an index into its region's `places.shopSpots`), its title and its stock list's name. */
+  shopSpot?: number;
+  title?: string;
+  stock?: string;
+  /** Its party (bots with the same id hunt together) and whether it is the party's support. */
+  party?: string;
+  support: boolean;
+  /** `vi`: it now and then says a line in Vietnamese. */
+  lang?: 'vi';
+  /** It is one of the bots that shout. */
+  shout: boolean;
 }
 
 export interface Spot {
@@ -38,6 +62,8 @@ export interface Spot {
   minLevel: number; maxLevel: number;
   /** The route (in `Places.routes`) from the town square out to the spot. */
   route: string;
+  /** How many bots hunt there at once (2 when not given). */
+  max: number;
 }
 
 export interface Places {
@@ -56,6 +82,9 @@ export interface Places {
 
 export interface ItemPlan {
   potions: number[];
+  /** MP and FP potions, best first, for the hunters' skills (2026-11-24; none when not given). */
+  mpPotions: number[];
+  fpPotions: number[];
   upgrade: { materials: number[]; spares: number[] };
   /** What a shop may sell, at the NPC's price. */
   shop: Array<{ itemId: number; price: number }>;
@@ -64,10 +93,20 @@ export interface ItemPlan {
   gear: number[];
   /** The Scroll of Name Change a bot renames itself with; no renames without it. */
   renameScroll?: number;
+  /**
+   * 2026-11-24: the vendors' own stock lists, by name (a vendor's `stock`): what it sells, how many it holds when full
+   * (the install's sends and restocks), and its price. A vendor never wears what it sells. None when not given.
+   */
+  vendorStock: Record<string, Array<{ itemId: number; count: number; price: number }>>;
 }
 
-/** A town and its fields: where its bots go, and about how many of them do what at a time. */
-export interface Region { roleTargets: Record<Role, number>; places: Places }
+/**
+ * A town and its fields, or a hunting ground: where its bots go, and about how many of the bots with no role of their
+ * own do what at a time (all 0 when not given). `world`: the world it is in (1, Madrigal, when not given);
+ * `arriveItem`: the Blinkwing that brings a bot back there (after a death sends it to another town or world);
+ * `homeItem`: the Blinkwing to its town (2026-11-24: a hunter that cannot hunt goes home with it; `arriveItem` when none).
+ */
+export interface Region { roleTargets: Record<Role, number>; places: Places; world: number; arriveItem?: number; homeItem?: number }
 
 /** Setup's job changes and skill lines, by the bot's final job id. */
 export interface SetupPlan { jobChains: Record<string, number[]>; skillLines: Record<string, string[]> }
@@ -89,10 +128,22 @@ export interface TownBotsSettings {
   setup: SetupPlan;
   /** The words the bots' new names are made of; no renames without them. */
   names?: NameWords;
+  /** 2026-11-24: what the bots shout and say (`talk.ts`); no shouts or small talk without it. */
+  talk?: TalkPlan;
+}
+
+/** What the shouters shout, the Vietnamese speakers' own shouts and small talk, and the Full Shout item shouters keep on. */
+export interface TalkPlan {
+  shouts: string[];
+  viShouts: string[];
+  viLines: string[];
+  fullShout?: number;
 }
 
 const DEFAULT_PORT = 8095;
 const MAX_REPLY = 100;
+/** A private shop's title, at most (the game's own field is longer). */
+const MAX_TITLE = 30;
 
 type Json = Record<string, unknown>;
 
@@ -150,14 +201,49 @@ function bot(value: unknown, path: string): BotSpec {
   const pin = str(b.bankPin, `${path}.bankPin`);
   if (!/^\d{4}$/.test(pin)) fail(`${path}.bankPin`, 'must be 4 digits');
   const look = obj(b.look, `${path}.look`);
-  if (b.renameSoon !== undefined && typeof b.renameSoon !== 'boolean') fail(`${path}.renameSoon`, 'must be true or false');
+  const flag = (key: string): boolean => {
+    if (b[key] !== undefined && typeof b[key] !== 'boolean') fail(`${path}.${key}`, 'must be true or false');
+    return b[key] === true;
+  };
+  const role = b.role === undefined ? undefined : b.role as BotRole;
+  if (role !== undefined && !BOT_ROLES.includes(role)) fail(`${path}.role`, `must be one of ${BOT_ROLES.join(', ')}`);
+  if (b.lang !== undefined && b.lang !== 'vi') fail(`${path}.lang`, 'must be vi');
+  const title = b.title === undefined ? undefined : str(b.title, `${path}.title`);
+  if (title !== undefined && title.length > MAX_TITLE) fail(`${path}.title`, `is longer than ${MAX_TITLE} characters`);
   return {
     account: str(b.account, `${path}.account`).trim().toLowerCase(),
     password: str(b.password, `${path}.password`),
     bankPin: pin, name, home: str(b.home, `${path}.home`), group, level, job,
     look: { sex: int(look.sex, `${path}.look.sex`, 0, 1) as 0 | 1, hair: int(look.hair, `${path}.look.hair`, 0), face: int(look.face, `${path}.look.face`, 0) },
-    renameSoon: b.renameSoon === true,
+    renameSoon: flag('renameSoon'),
+    rename: b.rename === undefined ? true : flag('rename'),
+    ...(role === undefined ? {} : { role }),
+    ...(b.spots === undefined ? {} : { spots: arr(b.spots, `${path}.spots`).map((v, i) => str(v, `${path}.spots[${i}]`)) }),
+    ...(b.shopSpot === undefined ? {} : { shopSpot: int(b.shopSpot, `${path}.shopSpot`, 0) }),
+    ...(title === undefined ? {} : { title }),
+    ...(b.stock === undefined ? {} : { stock: str(b.stock, `${path}.stock`) }),
+    ...(b.party === undefined ? {} : { party: str(b.party, `${path}.party`) }),
+    support: flag('support'),
+    ...(b.lang === undefined ? {} : { lang: 'vi' as const }),
+    shout: flag('shout'),
   };
+}
+
+/** A fixed role's needs, checked once the bot's region is known (the bots' paths: `bots[i]`). */
+function checkRole(b: BotSpec, path: string, home: Region, vendorSpots: Map<number, string>): void {
+  const p = home.places;
+  if ((b.role === 'idle' || b.role === 'patrol') && p.town.length === 0) fail(`${path}.role`, `needs town points: ${b.home} has none`);
+  if (b.role === 'hunter') {
+    if (b.spots === undefined || b.spots.length === 0) fail(`${path}.spots`, 'must name at least one of its region\'s spots');
+    b.spots.forEach((id, i) => { if (!p.spots.some((s) => s.id === id)) fail(`${path}.spots[${i}]`, `names no spot in ${b.home}`); });
+  }
+  if (b.role === 'vendor') {
+    if (b.shopSpot === undefined) fail(`${path}.shopSpot`, 'must be given for a vendor');
+    if (b.shopSpot >= p.shopSpots.length) fail(`${path}.shopSpot`, `must be below ${p.shopSpots.length} (${b.home}'s shop spots)`);
+    const key = b.shopSpot;
+    if (vendorSpots.has(key)) fail(`${path}.shopSpot`, `is ${vendorSpots.get(key)}'s already`);
+    vendorSpots.set(key, path);
+  }
 }
 
 function places(value: unknown, path: string): Places {
@@ -168,8 +254,8 @@ function places(value: unknown, path: string): Places {
     routes[name] = vecs(points, `${path}.routes.${name}`);
     if (routes[name].length === 0) fail(`${path}.routes.${name}`, 'must have at least one point');
   }
+  // a hunting ground may have none (nobody stands about there): the roles that need them say so
   const town = vecs(p.town, `${path}.town`);
-  if (town.length === 0) fail(`${path}.town`, 'must have at least one point');
   const spots = arr(p.spots, `${path}.spots`).map((value, i): Spot => {
     const at = `${path}.spots[${i}]`;
     const s = obj(value, at);
@@ -179,6 +265,7 @@ function places(value: unknown, path: string): Places {
     return {
       id: str(s.id, `${at}.id`), center: vec(s.center, `${at}.center`), radius: int(s.radius, `${at}.radius`, 1, 100),
       kinds: ints(s.kinds, `${at}.kinds`), minLevel, maxLevel: int(s.maxLevel, `${at}.maxLevel`, minLevel, 150), route,
+      max: s.max === undefined ? 2 : int(s.max, `${at}.max`, 1, 20),
     };
   });
   const parsed: Places = {
@@ -205,17 +292,24 @@ const CANNOT: Array<[Role, (p: Places) => boolean, string]> = [
   ['farming', (p) => p.spots.length === 0, 'no field spots'],
   ['shop', (p) => p.shopSpots.length === 0, 'no shop spots'],
   ['upgrading', (p) => p.upgradeNpc === undefined, 'no upgrade NPC'],
+  ['wandering', (p) => p.town.length === 0, 'no town points'],
+  ['afk', (p) => p.town.length === 0, 'no town points'],
 ];
 
 function region(value: unknown, path: string): Region {
   const r = obj(value, path);
   const parsed = places(r.places, `${path}.places`);
-  const targetsJson = obj(r.roleTargets, `${path}.roleTargets`);
-  const roleTargets = Object.fromEntries(ROLES.map((role) => [role, int(targetsJson[role], `${path}.roleTargets.${role}`, 0)])) as Record<Role, number>;
+  const targetsJson = r.roleTargets === undefined ? {} : obj(r.roleTargets, `${path}.roleTargets`);
+  const roleTargets = Object.fromEntries(ROLES.map((role) => [role, targetsJson[role] === undefined && r.roleTargets === undefined ? 0 : int(targetsJson[role], `${path}.roleTargets.${role}`, 0)])) as Record<Role, number>;
   for (const [role, missing, what] of CANNOT) {
     if (roleTargets[role] > 0 && missing(parsed)) fail(`${path}.roleTargets.${role}`, `must be 0: the region has ${what}`);
   }
-  return { roleTargets, places: parsed };
+  return {
+    roleTargets, places: parsed,
+    world: r.world === undefined ? 1 : int(r.world, `${path}.world`, 1, 9999),
+    ...(r.arriveItem === undefined ? {} : { arriveItem: int(r.arriveItem, `${path}.arriveItem`, 1) }),
+    ...(r.homeItem === undefined ? {} : { homeItem: int(r.homeItem, `${path}.homeItem`, 1) }),
+  };
 }
 
 function items(value: unknown, path: string): ItemPlan {
@@ -231,15 +325,25 @@ function items(value: unknown, path: string): ItemPlan {
   gear.forEach((id, i) => {
     if (shop.some((s) => s.itemId === id) || spares.includes(id)) fail(`${path}.gear[${i}]`, 'is also a shop item or an upgrade spare');
   });
+  const vendorStock: ItemPlan['vendorStock'] = {};
+  for (const [name, list] of Object.entries(it.vendorStock === undefined ? {} : obj(it.vendorStock, `${path}.vendorStock`))) {
+    vendorStock[name] = arr(list, `${path}.vendorStock.${name}`).map((value, i) => {
+      const p = `${path}.vendorStock.${name}[${i}]`, s = obj(value, p);
+      return { itemId: int(s.itemId, `${p}.itemId`, 1), count: int(s.count, `${p}.count`, 1), price: int(s.price, `${p}.price`, 1) };
+    });
+  }
   const renameScroll = it.renameScroll === undefined ? undefined : int(it.renameScroll, `${path}.renameScroll`, 1);
   if (renameScroll !== undefined && gear.includes(renameScroll)) fail(`${path}.renameScroll`, 'is also a gear item');
   return {
     potions: ints(it.potions, `${path}.potions`),
+    mpPotions: it.mpPotions === undefined ? [] : ints(it.mpPotions, `${path}.mpPotions`),
+    fpPotions: it.fpPotions === undefined ? [] : ints(it.fpPotions, `${path}.fpPotions`),
     upgrade: { materials: ints(upgrade.materials, `${path}.upgrade.materials`), spares },
     shop,
     shopTitles: arr(it.shopTitles, `${path}.shopTitles`).map((v, i) => str(v, `${path}.shopTitles[${i}]`)),
     gear,
     ...(renameScroll === undefined ? {} : { renameScroll }),
+    vendorStock,
   };
 }
 
@@ -291,11 +395,21 @@ export function parseSettings(json: unknown): TownBotsSettings {
   for (const [name, value] of Object.entries(regionsJson)) regions[name] = region(value, `regions.${name}`);
   if (Object.keys(regions).length === 0) fail('regions', 'must name at least one region');
   bots.forEach((b, i) => { if (!Object.hasOwn(regions, b.home)) fail(`bots[${i}].home`, 'names no region in regions'); });
+  const vendorSpots = new Map<string, Map<number, string>>();
+  bots.forEach((b, i) => {
+    if (!vendorSpots.has(b.home)) vendorSpots.set(b.home, new Map());
+    checkRole(b, `bots[${i}]`, regions[b.home]!, vendorSpots.get(b.home)!);
+  });
   for (const [name, r] of Object.entries(regions)) {
-    const living = bots.filter((b) => b.home === name).length;
+    // the targets are for the bots with no role of their own
+    const living = bots.filter((b) => b.home === name && b.role === undefined).length;
     const total = ROLES.reduce((sum, role) => sum + r.roleTargets[role], 0);
-    if (total > living) fail(`regions.${name}.roleTargets`, `add up to ${total}, more than the ${living} bots living there`);
+    if (total > living) fail(`regions.${name}.roleTargets`, `add up to ${total}, more than the ${living} bots living there with no role of their own`);
   }
+  const itemPlan = items(root.items, 'items');
+  bots.forEach((b, i) => {
+    if (b.stock !== undefined && !Object.hasOwn(itemPlan.vendorStock, b.stock)) fail(`bots[${i}].stock`, 'names no list in items.vendorStock');
+  });
   const replies = arr(root.replies, 'replies').map((v, i) => str(v, `replies[${i}]`));
   if (replies.length === 0) fail('replies', 'must hold at least one line');
   replies.forEach((line, i) => { if (line.length > MAX_REPLY) fail(`replies[${i}]`, `is longer than ${MAX_REPLY} characters`); });
@@ -306,9 +420,28 @@ export function parseSettings(json: unknown): TownBotsSettings {
     logFile: str(root.logFile, 'logFile'),
     ...(root.stockFile === undefined ? {} : { stockFile: str(root.stockFile, 'stockFile') }),
     regions, bots, replies,
-    items: items(root.items, 'items'),
+    items: itemPlan,
     setup: setup(root.setup, 'setup'),
     ...(root.names === undefined ? {} : { names: names(root.names, 'names') }),
+    ...(root.talk === undefined ? {} : { talk: talk(root.talk, 'talk') }),
+  };
+}
+
+/** A talk list: lines the game's chat can send, at most 100 characters each. */
+function lines(value: unknown, path: string): string[] {
+  return arr(value, path).map((v, i) => {
+    const line = str(v, `${path}[${i}]`);
+    if (line.length > MAX_REPLY) fail(`${path}[${i}]`, `is longer than ${MAX_REPLY} characters`);
+    try { chatBytes(line); } catch { fail(`${path}[${i}]`, 'has a character the game\'s chat cannot send'); }
+    return line;
+  });
+}
+
+function talk(value: unknown, path: string): TalkPlan {
+  const t = obj(value, path);
+  return {
+    shouts: lines(t.shouts, `${path}.shouts`), viShouts: lines(t.viShouts, `${path}.viShouts`), viLines: lines(t.viLines, `${path}.viLines`),
+    ...(t.fullShout === undefined ? {} : { fullShout: int(t.fullShout, `${path}.fullShout`, 1) }),
   };
 }
 
@@ -320,11 +453,11 @@ function readPart(value: unknown, base: string): unknown {
   return JSON.parse(text) as unknown;
 }
 
-/** Reads and checks the settings file; `items`, `replies`, `setup`, `names` and each region's `places` may be file names beside it. */
+/** Reads and checks the settings file; `items`, `replies`, `setup`, `names`, `talk` and each region's `places` may be file names beside it. */
 export function loadSettings(path: string): TownBotsSettings {
   const root = obj(JSON.parse(readFileSync(path, 'utf8')) as unknown, 'settings');
   const base = dirname(path);
-  for (const key of ['items', 'replies', 'setup', 'names'] as const) root[key] = readPart(root[key], base);
+  for (const key of ['items', 'replies', 'setup', 'names', 'talk'] as const) root[key] = readPart(root[key], base);
   if (typeof root.regions === 'object' && root.regions !== null) {
     for (const region of Object.values(root.regions as Json)) {
       if (typeof region === 'object' && region !== null) (region as Json).places = readPart((region as Json).places, base);

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { AutoPlaySettings } from '@flyffweb/client/src/world/autoplay/settings';
-import { FarmRole, SpotBook } from '../src/roles/farm';
+import { FarmRole, SpotBook, farmSettings } from '../src/roles/farm';
 import type { Spot } from '../src/settings';
 import { fakeFarm, fakeIo, item } from './fakeIo';
 
-const SPOT: Spot = { id: 'north', center: [100, 0, 100], radius: 15, kinds: [20, 21], minLevel: 1, maxLevel: 14, route: 'north' };
+const SPOT: Spot = { id: 'north', center: [100, 0, 100], radius: 15, kinds: [20, 21], minLevel: 1, maxLevel: 14, route: 'north', max: 2 };
 const ROUTE: [number, number, number][] = [[10, 0, 10], [100, 0, 100]];
 const MIN = 60_000;
 
@@ -12,9 +12,25 @@ function farmRole() {
   const io = fakeIo();
   io.items.set(5, item(5, 2000, 50));
   const farm = fakeFarm();
-  const role = new FarmRole(SPOT, ROUTE, { potions: [2000], readySkills: [] }, io, () => farm, () => 40 * MIN);
+  const role = new FarmRole(SPOT, ROUTE, { potions: [2000], readySkills: [], buffs: [] }, io, () => farm, () => 40 * MIN);
   return { io, farm, role };
 }
+
+describe('farmSettings', () => {
+  it("fights with the bot's attack skills and keeps its own buffs up (2026-11-24)", () => {
+    const s = farmSettings(SPOT, 7, [3, 1, 0, 2, 9], [4, 5]);
+    expect(s.skills).toEqual({ actionSlot: false, ready: [3, 1, 0, 2], buffs: [{ kind: 'skill', index: 4 }, { kind: 'skill', index: 5 }] });
+    expect(s.pots.rows.hp).toEqual({ itemIndex: 7, below: 50, on: true });
+  });
+
+  it('drinks MP and FP potions for its skills when it holds them', () => {
+    const s = farmSettings(SPOT, 0, [], [], 2535, 2548);
+    expect(s.pots.enabled).toBe(true);
+    expect(s.pots.rows.mp).toEqual({ itemIndex: 2535, below: 30, on: true });
+    expect(s.pots.rows.fp).toEqual({ itemIndex: 2548, below: 30, on: true });
+    expect(farmSettings(SPOT, 7, [], []).pots.rows.mp.on).toBe(false);
+  });
+});
 
 /** Ticks until the role says done, or `max` ticks. */
 function run(role: { tick(): string }, max = 50): string {
@@ -71,6 +87,86 @@ describe('FarmRole', () => {
   });
 });
 
+describe('FarmRole: how long it farmed (2026-11-24, for the recovery)', () => {
+  it('counts the time Auto Play ran at the spot', () => {
+    const { role, io } = farmRole();
+    for (let i = 0; i < 5; i++) role.tick();
+    io.t = 41 * MIN;
+    expect(run(role)).toBe('done');
+    expect(role.farmedMs()).toBe(41 * MIN);
+  });
+
+  it('none when Auto Play would not start there', () => {
+    const { role, farm } = farmRole();
+    farm.start = () => false;
+    expect(run(role)).toBe('done');
+    expect(role.farmedMs()).toBe(0);
+  });
+
+  it('none when the walk out failed', () => {
+    const { role, io } = farmRole();
+    io.stuck = true;
+    for (let i = 0; i < 400 && role.tick() !== 'done'; i++) io.t += 1_000;
+    expect(role.farmedMs()).toBe(0);
+  });
+});
+
+describe('FarmRole: a party support (2026-11-24)', () => {
+  const support = (inView: () => boolean) => ({
+    settings: () => ({ partnerPlayerId: 1, partnerName: '', heals: [0], partnerBelow: 70, selfBelow: 50, buffs: [2], resurrect: true }),
+    mateInView: inView,
+  });
+  const supportRole = (inView: () => boolean) => {
+    const io = fakeIo();
+    const farm = fakeFarm();
+    const role = new FarmRole(SPOT, ROUTE, { potions: [], readySkills: [3], buffs: [], support: support(inView) }, io, () => farm, () => 40 * MIN);
+    return { io, farm, role };
+  };
+
+  it('supports its party at the spot once a mate is in view: Support mode, its heals and partner buffs', () => {
+    let seen = false;
+    const { io, farm, role } = supportRole(() => seen);
+    for (let i = 0; i < 5; i++) role.tick();
+    expect(farm.started).toHaveLength(0);
+    io.t = 20_000;
+    seen = true;
+    role.tick();
+    expect(farm.started).toHaveLength(1);
+    const s = farm.started[0] as AutoPlaySettings;
+    expect(s.mode).toBe('support');
+    expect(s.support.heals).toEqual([0]);
+    expect(s.support.buffs).toEqual([2]);
+    expect(s.support.partnerPlayerId).toBe(1);
+  });
+
+  it('hunting alone, it looks every 30 s and switches to Support mode once a mate is in view (2026-11-24 review)', () => {
+    let seen = false;
+    const { io, farm, role } = supportRole(() => seen);
+    for (let i = 0; i < 5; i++) role.tick();
+    io.t = 61_000;
+    role.tick();
+    expect((farm.started[0] as AutoPlaySettings).mode).toBe('farm');
+    seen = true;
+    io.t = 75_000;
+    role.tick();
+    expect(farm.started).toHaveLength(1);
+    io.t = 92_000;
+    role.tick();
+    expect(farm.stops).toEqual(['its party is here']);
+    expect(farm.started).toHaveLength(2);
+    expect((farm.started[1] as AutoPlaySettings).mode).toBe('support');
+  });
+
+  it('with no mate in view for a minute, it hunts on its own', () => {
+    const { io, farm, role } = supportRole(() => false);
+    for (let i = 0; i < 5; i++) role.tick();
+    io.t = 61_000;
+    role.tick();
+    expect(farm.started).toHaveLength(1);
+    expect((farm.started[0] as AutoPlaySettings).mode).toBe('farm');
+  });
+});
+
 describe('SpotBook', () => {
   it('gives a spot that fits the level, at most two bots each', () => {
     const book = new SpotBook([SPOT]);
@@ -83,5 +179,36 @@ describe('SpotBook', () => {
 
   it('gives a veteran no spot', () => {
     expect(new SpotBook([SPOT]).take('v', 70)).toBeUndefined();
+  });
+
+  it("holds as many bots as a spot's max", () => {
+    const book = new SpotBook([{ ...SPOT, max: 3 }]);
+    expect(['a', 'b', 'c', 'd'].map((bot) => book.take(bot, 9)?.id)).toEqual(['north', 'north', 'north', undefined]);
+  });
+
+  it('a party takes room for all its members (2026-11-24)', () => {
+    const book = new SpotBook([{ ...SPOT, max: 3 }]);
+    expect(book.take('party:p', 9, undefined, 3)?.id).toBe('north');
+    expect(book.take('a', 9)).toBeUndefined();
+    book.release('party:p');
+    expect(book.take('a', 9)?.id).toBe('north');
+    expect(book.take('party:q', 9, undefined, 3)).toBeUndefined();
+  });
+
+  it('a party bigger than a spot takes the whole spot when it is free, and only then', () => {
+    const book = new SpotBook([SPOT]);
+    expect(book.take('party:p', 9, undefined, 3)?.id).toBe('north');
+    expect(book.take('a', 9)).toBeUndefined();
+    book.release('party:p');
+    expect(book.take('a', 9)?.id).toBe('north');
+    expect(book.take('party:p', 9, undefined, 3)).toBeUndefined();
+  });
+
+  it('gives a hunter only its own spots, by level when one fits, else any of them', () => {
+    const SOUTH = { ...SPOT, id: 'south', minLevel: 20, maxLevel: 30 };
+    const book = new SpotBook([SPOT, SOUTH], () => 0);
+    expect(book.take('a', 9, ['south'])?.id).toBe('south');
+    expect(book.take('b', 25, ['north', 'south'])?.id).toBe('south');
+    expect(book.take('c', 9, ['nowhere'])).toBeUndefined();
   });
 });

@@ -41,6 +41,15 @@ const NO_OBJECTS: ReturnType<Ground['objectsNear']> = Object.freeze([]);
 const sleep = (ms: number): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** What every bot shares: the converted files, the game data, the worlds' terrain and placed objects, and the gateway. */
+/**
+ * 2026-11-24 (review): the join bundle's messages the controller hears too (the others only after the join): the bot's
+ * party (PARTYMEMBER) and its SM modes (a Full Shout), which the server gives once, at the login.
+ */
+const JOIN_HEARD: ReadonlySet<string> = new Set(['partyMember', 'smMode', 'smModeAll']);
+export function heardWhileJoining(type: string): boolean {
+  return JOIN_HEARD.has(type);
+}
+
 export interface Shared {
   assets: DiskAssets;
   data: GameData;
@@ -396,7 +405,7 @@ export class BotBody implements BotParts {
       }
       world.apply(objectId, value, joining);
       this.skillUse_?.onMessage(objectId, value, world.self());
-      if (!joining) this.onMessage?.(objectId, value);
+      if (!joining || heardWhileJoining(value.type)) this.onMessage?.(objectId, value);
     }
     this.take(world);
   }

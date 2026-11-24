@@ -4,7 +4,7 @@
 import type { BotBody } from './body';
 import type { Log } from './log';
 import type { TownBotsSettings } from './settings';
-import { setupCommands } from './setup';
+import { setupLinesFor } from './setup';
 
 const sleep = (ms: number): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, ms));
 /** After entering, the JOIN's numbers are in; a moment for the rest (ms). */
@@ -24,10 +24,20 @@ export async function runSetup(
       await sleep(SETTLE_MS);
       const own = body.own();
       if (own === undefined) throw new Error('its own numbers did not come');
-      if (own.level === spec.level && own.job === spec.job) {
-        log(`setup ${spec.name}: level ${spec.level}, job ${spec.job} already`);
+      const lines = setupLinesFor(spec, own, jobTitle, settings.setup.skillLines);
+      if (lines.length === 0) {
+        log(`setup ${spec.name}: level ${spec.level}, job ${spec.job} and its skills already`);
+      } else if (own.level === spec.level && own.job === spec.job) {
+        // at its level and job, its skills never learned (2026-11-24: a bot set up before the skill lines)
+        for (const line of lines) {
+          body.session?.sendChat('nearby', line);
+          await sleep(LINE_GAP_MS);
+        }
+        await sleep(SETTLE_MS);
+        const learned = (body.own()?.skills ?? []).some((slot) => slot.level > 0);
+        log(`setup ${spec.name}: ${learned ? 'its skills learned' : 'its skill lines sent, no skill learned yet (is the account GM for the setup?)'}`);
       } else {
-        for (const line of setupCommands(spec, jobTitle, settings.setup.skillLines)) {
+        for (const line of lines) {
           body.session?.sendChat('nearby', line);
           await sleep(LINE_GAP_MS);
         }

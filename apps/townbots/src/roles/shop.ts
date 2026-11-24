@@ -18,6 +18,8 @@ export class ShopRole implements RoleRunner {
   private open = false;
   /** The registered items' object ids. */
   private registered: number[] = [];
+  /** 2026-11-24: it ended sold out, or with nothing of its stock to show (a vendor relogs for its restock). */
+  private sold = false;
 
   constructor(
     private readonly spot: Vec3,
@@ -43,6 +45,7 @@ export class ShopRole implements RoleRunner {
       this.close();
       this.io.log('shop sold out: refill');
       this.io.onDrop('shop');
+      this.sold = true;
       return 'done';
     }
     if (this.io.now() >= this.until) {
@@ -54,6 +57,9 @@ export class ShopRole implements RoleRunner {
 
   busy(): boolean { return false; }
 
+  /** Whether it ended sold out, or had nothing of its stock to show. */
+  soldOut(): boolean { return this.sold; }
+
   stop(): void {
     this.close();
   }
@@ -63,6 +69,7 @@ export class ShopRole implements RoleRunner {
     const goods = [...this.io.bag().values()].filter((it) => prices.has(it.itemId) && it.count > 0).slice(0, MAX_SHOP_ITEMS);
     if (goods.length === 0 || this.stock.shopTitles.length === 0) {
       this.io.onDrop('shop');
+      this.sold = goods.length === 0;
       return 'done';
     }
     goods.forEach((it, slot) => this.io.vendorRegister(slot, it.objectId, Math.min(it.count, MAX_COUNT), prices.get(it.itemId)!));

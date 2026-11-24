@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RenameTimer } from '../src/rename';
+import { RenameTimer, mayRename } from '../src/rename';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -78,5 +78,12 @@ describe('RenameTimer', () => {
     expect(timer.due()).toBe(false);
     now += 2 * HOUR;
     expect(timer.due()).toBe(true);
+  });
+});
+
+describe('mayRename (2026-11-24 review: the kept vendors renamed with the scrolls they held)', () => {
+  it('only a bot whose roster lets it', () => {
+    expect(mayRename({ rename: true })).toBe(true);
+    expect(mayRename({ rename: false })).toBe(false);
   });
 });

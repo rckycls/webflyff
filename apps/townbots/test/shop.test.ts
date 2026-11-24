@@ -41,6 +41,34 @@ describe('ShopRole', () => {
   });
 });
 
+describe('ShopRole: sold out (2026-11-24, a vendor relogs for its restock)', () => {
+  it('sold out: says so', () => {
+    const io = fakeIo(() => 0);
+    io.items.set(5, item(5, 2000, 40));
+    const role = new ShopRole([7, 0, 7], STOCK, io, () => 60 * MIN);
+    role.tick();
+    io.items.delete(5);
+    expect(role.tick()).toBe('done');
+    expect(role.soldOut()).toBe(true);
+  });
+
+  it('nothing to show: says so too', () => {
+    const role = new ShopRole([7, 0, 7], STOCK, fakeIo(() => 0), () => 60 * MIN);
+    expect(role.tick()).toBe('done');
+    expect(role.soldOut()).toBe(true);
+  });
+
+  it('its time up, or stuck on the way: not sold out', () => {
+    const io = fakeIo(() => 0);
+    io.items.set(5, item(5, 2001, 2));
+    const role = new ShopRole([7, 0, 7], STOCK, io, () => 30 * MIN);
+    role.tick();
+    io.t = 31 * MIN;
+    expect(role.tick()).toBe('done');
+    expect(role.soldOut()).toBe(false);
+  });
+});
+
 describe('ShopRole, stuck', () => {
   it('a shop that cannot reach its spot gives up without opening', () => {
     const io = fakeIo(() => 0);

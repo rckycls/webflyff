@@ -41,7 +41,17 @@ export interface BotParts {
   now(): number;
 }
 
-export function headlessHooks(p: BotParts): AutoPlayHooks {
+/**
+ * 2026-11-24: a bot in a party: its members in view (object ids), the member its support looks after (whatever partner
+ * Support mode asks for), and its Resurrection slot. Without them: no party, no partner, no Resurrection.
+ */
+export interface PartyHooks {
+  partyIds(): ReadonlySet<number>;
+  partner(): ReturnType<AutoPlayHooks['partner']>;
+  resurrectSkill(): number | null;
+}
+
+export function headlessHooks(p: BotParts, party?: PartyHooks): AutoPlayHooks {
   const skillLevel = (skillIndex: number): { reqMp: number; reqFp: number; cooldown: number } | undefined => {
     const slot = p.own()?.skills[skillIndex];
     if (slot === undefined || slot.level <= 0) return undefined;
@@ -70,7 +80,7 @@ export function headlessHooks(p: BotParts): AutoPlayHooks {
       return self !== undefined && attackAble(m as Mover, p.data.movers, self.act.isFlying());
     },
     isPlayer: (objectId) => p.world()?.movers.get(objectId)?.kind === 'player',
-    partyIds: () => NO_PARTY,
+    partyIds: () => party?.partyIds() ?? NO_PARTY,
     flying: () => p.world()?.self()?.act.isFlying() === true,
     engage: (objectId) => {
       const loop = p.attack();
@@ -124,14 +134,14 @@ export function headlessHooks(p: BotParts): AutoPlayHooks {
       const self = p.world()?.self();
       return self !== undefined && sightBlocked(p.ground(), self.act.body.pos, m.act.body.pos);
     },
-    partner: () => null,
+    partner: () => party?.partner() ?? null,
     castOn: (skillIndex, objectId) => {
       const self = p.world()?.self();
       p.focus()?.select(self !== undefined && objectId === self.objectId ? null : objectId);
       p.skillUse()?.useSlot(skillIndex);
     },
     follow: (objectId) => p.attack()?.followTo(objectId),
-    resurrectSkill: () => null,
+    resurrectSkill: () => party?.resurrectSkill() ?? null,
     usageLeftMin: () => null,
     usageTick: () => {},
   };

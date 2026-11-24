@@ -19,7 +19,26 @@ export function setupCommands(bot: BotSpec, jobTitle: (job: number) => string, s
   const title = jobTitle(named);
   if (!/^[A-Za-z]+$/.test(title)) throw new Error(`the job ${named} has no one-word name for /level ("${title}")`);
   const level = hero ? `/level ${title} ${bot.level} 2` : `/level ${title} ${bot.level}`;
-  return [level, ...(skillLines[String(bot.job)] ?? []).filter((line) => !/createitem|^\/ci\d?\b/i.test(line))];
+  return [level, ...skillLinesOf(bot, skillLines)];
+}
+
+/** The skill lines of `bot`'s job, then those for every job (`*`, 2026-11-24: `/skilllevelAll`); never an item made by command. */
+function skillLinesOf(bot: BotSpec, skillLines: Readonly<Record<string, readonly string[]>>): string[] {
+  return [...(skillLines[String(bot.job)] ?? []), ...(skillLines['*'] ?? [])].filter((line) => !/createitem|^\/ci\d?\b/i.test(line));
+}
+
+/**
+ * What the setup sends a bot that came in as `own`: every line when it is not at its level and job; the skill lines
+ * alone when it is but has learned none of its skills (`/level` leaves them all at 0: the bots set up before
+ * 2026-11-24); nothing otherwise.
+ */
+export function setupLinesFor(
+  bot: BotSpec, own: { level: number; job: number; skills: ReadonlyArray<{ level: number }> },
+  jobTitle: (job: number) => string, skillLines: Readonly<Record<string, readonly string[]>>,
+): string[] {
+  if (own.level !== bot.level || own.job !== bot.job) return setupCommands(bot, jobTitle, skillLines);
+  if (own.skills.length > 0 && own.skills.every((slot) => slot.level === 0)) return skillLinesOf(bot, skillLines);
+  return [];
 }
 
 /** The object ids of the bag items in `gear` that are not worn (EQUIP toggles: a worn one would come off). */

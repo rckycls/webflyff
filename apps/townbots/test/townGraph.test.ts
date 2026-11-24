@@ -50,7 +50,7 @@ describe('TownGraph with the fields', () => {
   const R0: Vec3 = [5, 0, 5], R1: Vec3 = [10, 0, 50], R2: Vec3 = [10, 0, 100], FIELD: Vec3 = [10, 0, 130];
   const withField: Places = {
     town: [A, B, C], lodestar: A, shopSpots: [],
-    spots: [{ id: 'north', center: FIELD, radius: 12, kinds: [1], minLevel: 1, maxLevel: 10, route: 'north' }],
+    spots: [{ id: 'north', center: FIELD, radius: 12, kinds: [1], minLevel: 1, maxLevel: 10, route: 'north', max: 2 }],
     routes: { north: [R0, R1, R2] },
     townLinks: [['town[0]', 'town[1]'], ['town[1]', 'town[2]'], ['town[1]', 'routes.north[0]']],
   };

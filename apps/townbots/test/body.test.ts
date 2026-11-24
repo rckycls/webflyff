@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { letterRefusal, renameMover, rulesStep } from '../src/body';
+import { letterRefusal, renameMover, rulesStep, heardWhileJoining } from '../src/body';
+
+describe('heardWhileJoining (2026-11-24 review)', () => {
+  it("passes on the join bundle's party and SM modes (its party, its Full Shout); nothing else", () => {
+    expect(['partyMember', 'smMode', 'smModeAll'].every(heardWhileJoining)).toBe(true);
+    expect(heardWhileJoining('chat')).toBe(false);
+    expect(heardWhileJoining('moverDeath')).toBe(false);
+  });
+});
 
 describe('renameMover', () => {
   it("gives a renamed player's mover its new name, as WorldScreen.renamePlayer does", () => {

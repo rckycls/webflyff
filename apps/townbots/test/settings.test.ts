@@ -108,6 +108,16 @@ describe('loadSettings', () => {
     expect(s.items.potions).toEqual([2000]);
     expect(s.replies).toEqual(['hello!', 'hi there']);
   });
+
+  it('takes MP and FP potion lists for the hunters\' skills (none when not given)', () => {
+    const v = valid();
+    v.items.mpPotions = [2535, 2531];
+    v.items.fpPotions = [2548];
+    const s = parseSettings(v);
+    expect(s.items.mpPotions).toEqual([2535, 2531]);
+    expect(s.items.fpPotions).toEqual([2548]);
+    expect(parseSettings(valid()).items.mpPotions).toEqual([]);
+  });
 });
 
 describe('names and renames', () => {
@@ -186,4 +196,89 @@ describe('town links', () => {
     v.regions.b.places.townLinks = [['town[0]', 'upgradeNpc']];
     expect(() => parseSettings(v)).toThrow(/regions\.b\.places\.townLinks\[0\]/);
   });
+});
+
+describe('fixed roles (2026-11-24: 120 bots, each with its own role)', () => {
+  const fixed = (): Record<string, any> => {
+    const v = valid();
+    Object.assign(v.bots[0], { role: 'hunter', spots: ['north'] });
+    Object.assign(v.bots[1], { role: 'patrol' });
+    Object.assign(v.bots[2], { role: 'vendor', shopSpot: 0, title: 'test shop', rename: false, stock: 'mats' });
+    v.items.vendorStock = { mats: [{ itemId: 9001, count: 50, price: 1000 }] };
+    delete v.regions.a.roleTargets;
+    delete v.regions.b.roleTargets;
+    return v;
+  };
+
+  it("takes a fixed role for each bot, with a hunter's spots and a vendor's spot, title and stock", () => {
+    const s = parseSettings(fixed());
+    expect(s.bots.map((b) => b.role)).toEqual(['hunter', 'patrol', 'vendor']);
+    expect(s.bots[0]!.spots).toEqual(['north']);
+    expect(s.bots[2]).toMatchObject({ shopSpot: 0, title: 'test shop', rename: false, stock: 'mats' });
+    expect(s.bots[0]!.rename).toBe(true);
+    expect(s.regions.a!.roleTargets).toEqual({ farming: 0, wandering: 0, upgrading: 0, shop: 0, afk: 0 });
+  });
+
+  it("takes the vendors' own stock lists (2026-11-24): item, count and price; none when not given", () => {
+    expect(parseSettings(fixed()).items.vendorStock).toEqual({ mats: [{ itemId: 9001, count: 50, price: 1000 }] });
+    expect(parseSettings(valid()).items.vendorStock).toEqual({});
+  });
+
+  it('takes what the bots say (2026-11-24): shouts, Vietnamese shouts and small talk, the Full Shout item; none when not given', () => {
+    const v = fixed();
+    v.talk = { shouts: ['shout one'], viShouts: ['shout two'], viLines: ['line three'], fullShout: 9002 };
+    expect(parseSettings(v).talk).toEqual({ shouts: ['shout one'], viShouts: ['shout two'], viLines: ['line three'], fullShout: 9002 });
+    expect(parseSettings(fixed()).talk).toBeUndefined();
+  });
+
+  it('takes the rest of a bot: its party, support, language and shouts', () => {
+    const v = fixed();
+    Object.assign(v.bots[0], { party: 'p1', support: true, lang: 'vi', shout: true });
+    expect(parseSettings(v).bots[0]).toMatchObject({ party: 'p1', support: true, lang: 'vi', shout: true });
+    expect(parseSettings(fixed()).bots[1]).toMatchObject({ support: false, shout: false });
+  });
+
+  it("takes a region's world, the Blinkwing back to it, and how many bots a spot holds", () => {
+    const v = fixed();
+    Object.assign(v.regions.a, { world: 203, arriveItem: 4811 });
+    v.regions.a.places.spots[0].max = 5;
+    const s = parseSettings(v);
+    expect(s.regions.a).toMatchObject({ world: 203, arriveItem: 4811 });
+    expect(s.regions.a!.places.spots[0]!.max).toBe(5);
+    expect(s.regions.b!.world).toBe(1);
+    expect(parseSettings(valid()).regions.a!.places.spots[0]!.max).toBe(2);
+  });
+
+  it('a region where nobody stands in town may have no town points', () => {
+    const v = fixed();
+    Object.assign(v.bots[1], { role: 'hunter', spots: ['north'] });
+    v.regions.a.places.town = [];
+    expect(() => parseSettings(v)).not.toThrow();
+  });
+
+  const broken: Array<[string, (v: Record<string, any>) => void, RegExp]> = [
+    ['an unknown role', (v) => { v.bots[1].role = 'dancer'; }, /bots\[1\]\.role/],
+    ['a hunter with no spots', (v) => { delete v.bots[0].spots; }, /bots\[0\]\.spots/],
+    ["a hunter's spot from another region", (v) => { v.bots[0].spots = ['south']; }, /bots\[0\]\.spots\[0\]/],
+    ['a vendor with no shop spot', (v) => { delete v.bots[2].shopSpot; }, /bots\[2\]\.shopSpot/],
+    ['a vendor shop spot out of range', (v) => { v.bots[2].shopSpot = 5; }, /bots\[2\]\.shopSpot/],
+    ['two vendors on one shop spot', (v) => { v.bots.push({ ...v.bots[2], account: 'testbot04', name: 'Mnop' }); }, /bots\[3\]\.shopSpot/],
+    ['a patrol bot where there are no town points', (v) => { v.regions.a.places.town = []; }, /bots\[1\]\.role/],
+    ['a language other than vi', (v) => { v.bots[0].lang = 'fr'; }, /bots\[0\]\.lang/],
+    ['role targets beyond the bots without a fixed role', (v) => { v.regions.a.roleTargets = { farming: 1, wandering: 0, upgrading: 0, shop: 0, afk: 0 }; }, /regions\.a\.roleTargets/],
+    ['a world that is not a whole number', (v) => { v.regions.a.world = 'x'; }, /regions\.a\.world/],
+    ['a shop title over 30 characters', (v) => { v.bots[2].title = 'x'.repeat(31); }, /bots\[2\]\.title/],
+    ['a stock list that items.vendorStock does not have', (v) => { v.bots[2].stock = 'cards'; }, /bots\[2\]\.stock/],
+    ['a stock price of 0', (v) => { v.items.vendorStock.mats[0].price = 0; }, /items\.vendorStock\.mats\[0\]\.price/],
+    ['a stock count of 0', (v) => { v.items.vendorStock.mats[0].count = 0; }, /items\.vendorStock\.mats\[0\]\.count/],
+    ['a line the game cannot send', (v) => { v.talk = { shouts: ['\u0103n c\u01a1m'], viShouts: [], viLines: [] }; }, /talk\.shouts\[0\]/],
+    ['a shout over 100 characters', (v) => { v.talk = { shouts: ['x'.repeat(101)], viShouts: [], viLines: [] }; }, /talk\.shouts\[0\]/],
+  ];
+  for (const [what, breakIt, path] of broken) {
+    it(`refuses ${what}, naming the place`, () => {
+      const v = fixed();
+      breakIt(v);
+      expect(() => parseSettings(v)).toThrow(path);
+    });
+  }
 });
