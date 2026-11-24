@@ -144,6 +144,8 @@ export interface TalkPlan {
   viShouts: string[];
   viLines: string[];
   fullShout?: number;
+  /** How often a shout comes across all the bots, from and to (seconds; 2026-11-24; 180-300 when not given). */
+  shoutEverySeconds?: [number, number];
 }
 
 const DEFAULT_PORT = 8095;
@@ -449,7 +451,17 @@ function talk(value: unknown, path: string): TalkPlan {
   return {
     shouts: lines(t.shouts, `${path}.shouts`), viShouts: lines(t.viShouts, `${path}.viShouts`), viLines: lines(t.viLines, `${path}.viLines`),
     ...(t.fullShout === undefined ? {} : { fullShout: int(t.fullShout, `${path}.fullShout`, 1) }),
+    ...(t.shoutEverySeconds === undefined ? {} : { shoutEverySeconds: secondsRange(t.shoutEverySeconds, `${path}.shoutEverySeconds`) }),
   };
+}
+
+/** From and to, in seconds: 10 to 3600, the first no more than the second. */
+function secondsRange(value: unknown, path: string): [number, number] {
+  const pair = arr(value, path);
+  if (pair.length !== 2) fail(path, 'must be two numbers of seconds, from and to');
+  const min = int(pair[0], `${path}[0]`, 10, 3600), max = int(pair[1], `${path}[1]`, 10, 3600);
+  if (min > max) fail(path, 'must go from the smaller to the larger');
+  return [min, max];
 }
 
 /** Reads a part given as a file name beside the settings file: JSON, or a .txt of one line each (blank lines skipped). */

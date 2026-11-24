@@ -10,6 +10,8 @@ import { MotId } from '@flyffweb/client/src/world/motion/motionTable';
 import { ObjSta, ObjStaF } from '@flyffweb/client/src/world/sim/constants';
 import { isDie } from '@flyffweb/client/src/world/WorldState';
 import { isFrozen } from '@flyffweb/client/src/world/gmModes';
+import { fightsPlain, typeLine, typingStyle } from './persona';
+import type { TypingStyle } from './persona';
 import type { BotBody } from './body';
 import { AutoPlayFeed, headlessHooks } from './hooks';
 import type { PartyHooks } from './hooks';
@@ -100,6 +102,8 @@ export class BotController {
   /** 2026-11-24: a town walk said the bot is trapped (`RoleIo.trapped`), and when it last took a Blinkwing out. */
   private trappedNow = false;
   private readonly trap = new TrapEscape();
+  /** 2026-11-24 (owner): how it types (a capital first letter or not, its own endings), from its key. */
+  private readonly typing: TypingStyle;
   /** 2026-11-24: its party in the game, and when its leader last invited each mate (by account). */
   private readonly party = new PartyMembers();
   private readonly invitedAt = new Map<string, number>();
@@ -125,6 +129,7 @@ export class BotController {
     this.rename = new RenameTimer(w.random, () => Date.now(), body.spec.renameSoon);
     this.talkTimer = new TalkTimer(w.random, () => Date.now());
     this.talkLines = new LinePicker(w.random);
+    this.typing = typingStyle(account);
     const session = () => body.session;
     this.refusals = new Refusals({
       partyNo: (leaderId, memberId) => session()?.sendPartyMemberCancel(leaderId, memberId, 0),
@@ -492,7 +497,8 @@ export class BotController {
     const hand = self === undefined || world === undefined ? null : world.handItem(self);
     const handed = hand === null ? undefined : this.body.data.itemProps.get(hand)?.handed;
     const pick = pickCombatSkills(own.skills, this.body.data.skills, own.level, { handed, ...this.gear(), ignoreLevel: own.job >= 16 });
-    return { readySkills: pick.attacks, buffs: pick.buffs };
+    // 2026-11-24 (owner): about 4 hunters in 10 fight with Auto Play's plain attacks only, the rest with their skills too
+    return { readySkills: fightsPlain(this.key) ? [] : pick.attacks, buffs: pick.buffs };
   }
 
   /** Auto Play for this bot, with its feed of the world's events. */
@@ -523,8 +529,9 @@ export class BotController {
     const talk = this.w.settings.talk;
     if (talk === undefined || !this.body.playing) return false;
     const vi = this.body.spec.lang === 'vi' && talk.viShouts.length > 0;
-    const line = vi ? viShouts.pick(talk.viShouts) : shouts.pick(talk.shouts);
-    if (line === undefined) return false;
+    const picked = vi ? viShouts.pick(talk.viShouts) : shouts.pick(talk.shouts);
+    if (picked === undefined) return false;
+    const line = typeLine(picked, this.typing, this.w.random);
     this.say('shout', line);
     this.w.log(`${this.name} shouts ${line}`);
     return true;
@@ -540,7 +547,7 @@ export class BotController {
     }
     if (spec.lang === 'vi' && talk.viLines.length > 0 && this.talkTimer.ready() && this.talkTimer.due(this.playerNear(TALK_NEAR_M))) {
       const line = this.talkLines.pick(talk.viLines);
-      if (line !== undefined) this.say('nearby', line);
+      if (line !== undefined) this.say('nearby', typeLine(line, this.typing, this.w.random));
     }
   }
 

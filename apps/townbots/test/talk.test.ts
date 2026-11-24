@@ -26,6 +26,20 @@ describe('ShoutClock (2026-11-24: one shout every 3-5 minutes across the program
     expect(clock.due()).toBe(true);
   });
 
+  it('takes its own gap from the settings (owner 2026-11-24: a busier chat), in seconds', () => {
+    let t = 0;
+    const clock = new ShoutClock(() => 0, () => t, 1, [40, 100]);
+    t = 39_000;
+    expect(clock.due()).toBe(false);
+    t = 40_000;
+    expect(clock.due()).toBe(true);
+    const late = new ShoutClock(() => 0.999999, () => t, 1, [40, 100]);
+    t = 40_000 + 99_000;
+    expect(late.due()).toBe(false);
+    t = 40_000 + 100_000;
+    expect(late.due()).toBe(true);
+  });
+
   it('a program with no shouters never shouts', () => {
     let t = 0;
     const clock = new ShoutClock(() => 0, () => t, 0);

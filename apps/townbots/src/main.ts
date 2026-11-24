@@ -164,7 +164,8 @@ async function main(): Promise<void> {
   // 2026-11-24: a shout every 3-5 minutes from one shouter in the game; each program shouts its share of them
   const shouters = controllers.filter((c) => c.body.spec.shout);
   const allShouters = all.bots.filter((b) => b.shout).length;
-  const clock = new ShoutClock(Math.random, () => Date.now(), settings.talk === undefined || allShouters === 0 ? 0 : shouters.length / allShouters);
+  const clock = new ShoutClock(Math.random, () => Date.now(), settings.talk === undefined || allShouters === 0 ? 0 : shouters.length / allShouters,
+    settings.talk?.shoutEverySeconds);
   const shoutLines = new LinePicker(Math.random), viShoutLines = new LinePicker(Math.random);
   const shoutTimer = setInterval(() => {
     if (!clock.due()) return;

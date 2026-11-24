@@ -240,6 +240,11 @@ describe('fixed roles (2026-11-24: 120 bots, each with its own role)', () => {
     v.talk = { shouts: ['shout one'], viShouts: ['shout two'], viLines: ['line three'], fullShout: 9002 };
     expect(parseSettings(v).talk).toEqual({ shouts: ['shout one'], viShouts: ['shout two'], viLines: ['line three'], fullShout: 9002 });
     expect(parseSettings(fixed()).talk).toBeUndefined();
+    // 2026-11-24: how often a shout comes, in seconds, when given
+    v.talk = { shouts: ['shout one'], viShouts: [], viLines: [], shoutEverySeconds: [40, 100] };
+    expect(parseSettings(v).talk!.shoutEverySeconds).toEqual([40, 100]);
+    v.talk = { shouts: ['shout one'], viShouts: [], viLines: [], shoutEverySeconds: [100, 40] };
+    expect(() => parseSettings(v)).toThrow(/talk.shoutEverySeconds/);
   });
 
   it('takes the rest of a bot: its party, support, language and shouts', () => {
