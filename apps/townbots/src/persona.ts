@@ -1,3 +1,5 @@
+import type { Lang } from './settings';
+
 // A bot's own habits (2026-11-24, the owner: hunters of a field did the same things, and every chat line was small
 // letters with no ! or ?): whether a hunter fights with Auto Play's plain attacks only or with its skills too, and how
 // it types (a capital first letter or not, an ending of its own). Each habit comes from the bot's key, so it is the
@@ -17,8 +19,6 @@ export function keyHash(key: string): number {
 export function fightsPlain(key: string): boolean {
   return keyHash(`${key}:fight`) % 10 < 4;
 }
-
-import type { Lang } from './settings';
 
 /** How a bot types: a capital first letter or not, and the ending it puts after a line now and then. */
 export interface TypingStyle {
@@ -51,10 +51,10 @@ const LANG_MARKS: Record<'th' | 'pt' | 'en', readonly string[]> = {
 };
 const STRETCH_CHANCE = 0.4;
 
-/** `lang` th, pt or en types that language's way; anything else (none, vi, or a stray value such as `map`'s index) the old way. */
-export function typingStyle(key: string, lang?: Lang | number): TypingStyle {
+/** `lang` th, pt or en types that language's way; none or vi types the old way. */
+export function typingStyle(key: string, lang?: Lang): TypingStyle {
   const h = keyHash(`${key}:type`);
-  if (lang !== 'th' && lang !== 'pt' && lang !== 'en') {
+  if (lang === undefined || lang === 'vi') {
     return { capital: h % 3 === 0, mark: MARKS[(h >>> 4) % MARKS.length]!, markChance: 0.3 + ((h >>> 12) % 6) / 10 };
   }
   const marks = LANG_MARKS[lang];
@@ -75,7 +75,7 @@ export function typeLine(line: string, style: TypingStyle, random: () => number)
   if (style.caps !== undefined && random() < style.caps) out = out.toUpperCase();
   if (style.stretch === true && /[aeiou]$/i.test(out) && random() < STRETCH_CHANCE) {
     const extra = 2 + Math.floor(random() * 3);
-    out += out[out.length - 1]!.repeat(Math.min(extra, MAX_LINE - out.length));
+    out += out[out.length - 1]!.repeat(Math.max(0, Math.min(extra, MAX_LINE - out.length)));
   }
   if (style.laugh !== undefined && style.laugh !== '' && out.length + 1 + style.laugh.length <= MAX_LINE && random() < (style.laughChance ?? 0)) {
     return out + ' ' + style.laugh;

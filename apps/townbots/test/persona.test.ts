@@ -17,7 +17,7 @@ describe('a bot\'s own habits (owner 2026-11-24: hunters and chats that do not a
   });
 
   it('a typing style each: a third start with a capital, endings of their own', () => {
-    const styles = keys.map(typingStyle);
+    const styles = keys.map((k) => typingStyle(k));
     const capital = styles.filter((s) => s.capital).length;
     expect(capital).toBeGreaterThanOrEqual(25);
     expect(capital).toBeLessThanOrEqual(55);
