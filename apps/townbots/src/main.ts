@@ -30,17 +30,11 @@ import { writeStock } from './stock';
 import type { TownBotsSettings } from './settings';
 import { runSetup } from './setupRun';
 import { TownGraph } from './townGraph';
-import { objectCenters } from './worlds';
+import { OBJECTS_RADIUS, objectCenters } from './worlds';
 import { processPart } from './process';
 
 /** The bots' gateway takes only this origin, and listens on 127.0.0.1 alone. */
 const ORIGIN = 'http://townbots.localhost';
-/**
- * The placed objects are loaded once per world, this many tiles around every place the bots go (`objectCenters`: towns,
- * routes, fields; the route points stand at most about 100 m apart, so one tile round each covers every walk, and far
- * fewer tiles load than two would round points kilometres apart).
- */
-const OBJECTS_RADIUS = 1;
 
 /** The bots' own gateway: the public one's routes, on loopback only, for one origin, with room for every bot. */
 function botGatewayConfig(settings: TownBotsSettings): { config: GatewayConfig; certifierAddress: string } {

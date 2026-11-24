@@ -1,8 +1,8 @@
 // The town's walkable links: buildings stand between a town's squares, so a bot crosses town from place to place along
 // straight walks known to be clear (`places.townLinks`, which apps/townbots/scripts/checkPlaces.ts --write-links finds
-// by walking every pair with the movers' collision rules). The fields are reached the same way: every route's points
-// and its field's centre are places too, linked along the route both ways (the routes are drawn so that each leg is
-// clear), so a bot out in a field walks home back along its route. 2026-11-21: a bot that came into the world in a
+// by walking every pair as a bot walks, with the client's own movement). The fields are reached the same way: every
+// route's points and its field's centre are places too, linked along the route both ways (the routes are drawn, and
+// checked, so that a bot walks each whole route out and home), so a bot out in a field walks home back along its route. 2026-11-21: a bot that came into the world in a
 // field (the program restarted while it farmed) walked straight to the nearest town place, into the river and the
 // fences at the foot of the bridge, and stood there; the World refused the 70-90 m it claimed when its own walk and
 // the server's parted. A walk to a place no link reaches is a straight one.
@@ -30,7 +30,19 @@ const SAME_PLACE_M = 1;
  * started from the pit's revival point under it and walked down into the pit), when there is one.
  */
 const START_HEIGHT_M = 4;
-const isRevival = (name: string): boolean => name.startsWith('revival[');
+/** A revival point of the town (`Places.revival`): a way out, never a place a bot walks to. */
+export const isRevival = (name: string): boolean => name.startsWith('revival[');
+
+/**
+ * The ways a bot walks the link between the places `a` and `b`, as [from, to]: both, but a revival point's link to a
+ * town place a way out only (2026-11-24 night: no path goes into the pit). The places check walks each of them.
+ */
+export function linkWays(a: string, b: string): Array<[string, string]> {
+  const ways: Array<[string, string]> = [];
+  if (!(isRevival(b) && !isRevival(a))) ways.push([a, b]);
+  if (!(isRevival(a) && !isRevival(b))) ways.push([b, a]);
+  return ways;
+}
 
 export class TownGraph {
   /** The town's places, then the routes' points (`routes.<name>[i]`) and the fields' centres (`spots.<id>`). */
@@ -39,10 +51,8 @@ export class TownGraph {
 
   constructor(places: Places) {
     this.nodes = townNodes(places);
-    // 2026-11-24 night: a revival point's link to a town place is a way out only (no path goes into the pit)
     const link = (a: string, b: string): void => {
-      if (!(isRevival(b) && !isRevival(a))) this.links.set(a, [...(this.links.get(a) ?? []), b]);
-      if (!(isRevival(a) && !isRevival(b))) this.links.set(b, [...(this.links.get(b) ?? []), a]);
+      for (const [from, to] of linkWays(a, b)) this.links.set(from, [...(this.links.get(from) ?? []), to]);
     };
     for (const [a, b] of places.townLinks ?? []) link(a, b);
     for (const [name, points] of Object.entries(places.routes)) {

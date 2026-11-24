@@ -15,4 +15,9 @@ npm run townbots -- --config <settings.json> --setup    first-time setup of each
 ```
 
 The settings file is checked by `src/settings.ts`, which says what each field holds. A region's places file is checked
-against the converted map with `scripts/checkPlaces.ts` (`--write-links` writes its clear town walks).
+against the converted map with `scripts/checkPlaces.ts`, which walks every route and town link as a bot walks it, with
+the client's own movement (`--write-links` writes the town walks a bot gets along):
+
+```
+npx tsx apps/townbots/scripts/checkPlaces.ts <places.json> <assets dir> <world id> [--write-links]
+```

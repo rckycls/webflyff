@@ -1,0 +1,156 @@
+// The places check's walks (checkPlaces.ts), walked as a bot walks: the client's own world and rules (`WorldState`),
+// the own mover, and a bot's walk to each point (`botWalkTo`: it slides along what it meets and walks on over a drop),
+// a point reached within the bots' `ARRIVE_M`, and the next one walked from where the bot really got to. 2026-11-24
+// night: the check before walked each leg alone, from its exact start, with the movers' collision rules, and passed
+// 15 routes and 20 town links that the bots got stuck on.
+import type { AddedMover, Vec3 } from '@flyffweb/protocol';
+import { ServerClock } from '@flyffweb/client/src/net/serverClock';
+import type { GameData } from '@flyffweb/client/src/world/gameData';
+import { OwnState } from '@flyffweb/client/src/world/OwnState';
+import { OwnMover } from '@flyffweb/client/src/world/ownMover';
+import type { OwnMoverSession } from '@flyffweb/client/src/world/ownMover';
+import type { Ground } from '@flyffweb/client/src/world/sim/collision';
+import { ObjSta } from '@flyffweb/client/src/world/sim/constants';
+import { WorldState } from '@flyffweb/client/src/world/WorldState';
+import { botWalkTo } from '../src/body';
+import { ARRIVE_M } from '../src/roles/route';
+import { groundDistance } from '../src/roles/types';
+import type { Places } from '../src/settings';
+import { isRevival, linkWays } from '../src/townGraph';
+
+/** No keys held: the bot's walk alone moves it. */
+const STAND = { forward: 0, turn: 0, run: false };
+const NO_SENDS: OwnMoverSession = { sendMoved: () => {}, sendBehavior: () => {}, sendDestPos: () => {}, sendCorr: () => {} };
+const STEPS_PER_SECOND = 60;
+/** A walk that gets no 0.3 m nearer its point for 4 s is stuck. */
+const PROGRESS_M = 0.3;
+const STUCK_STEPS = 4 * STEPS_PER_SECOND;
+/** No point is walked to for longer than this (steps). */
+const POINT_STEPS = 20_000;
+/** A walk along a town link starts 1 m over its place and settles on what is under it (a bridge, a deck, the land). */
+const SETTLE_HEIGHT_M = 1;
+const SETTLE_STEPS = 30;
+
+/** A point of a walk, with its name in the places file. */
+export interface WalkPoint { name: string; pos: Vec3 }
+
+/** One walk of the check: from `from` through `points` in turn; `settle`: set down 1 m over `from` and settled first. */
+export interface PlannedWalk { what: string; from: Vec3; points: WalkPoint[]; settle: boolean }
+
+/** Where a walk got stuck: the point it was walking to (its index in `points`), where it stood, and how far short. */
+export interface Stuck { point: number; at: Vec3; short: number }
+
+/** Walks a planned walk: undefined when it gets to its last point, else where it got stuck. */
+export type Walker = (walk: PlannedWalk) => Stuck | undefined;
+
+/**
+ * A walker on `ground`, with a world of its own for each walk: the own character `added`, wearing `equipment`, set
+ * down at the walk's start facing east, each point walked to as a bot walks (`botWalkTo`), the rules stepped with no
+ * key held, 60 steps a second.
+ */
+export function walker(data: GameData, ground: Ground, added: AddedMover, equipment: number[]): Walker {
+  return (walk) => {
+    const { from } = walk;
+    const start: AddedMover = {
+      ...added, pos: walk.settle ? [from[0], from[1] + SETTLE_HEIGHT_M, from[2]] : [from[0], from[1], from[2]], angle: 90, state: ObjSta.STAND,
+    };
+    const time = { now: 1000 };
+    const clock = new ServerClock(() => time.now);
+    clock.start(1000, 1_000_000_000_000n);
+    const world = new WorldState(data, clock, ground, new OwnState(data, start, equipment));
+    world.apply(start.objectId, { type: 'addMover', mover: start }, true);
+    const mover = new OwnMover(NO_SENDS, clock, { show: () => {} });
+    const self = world.self();
+    if (self === undefined) throw new Error('the world kept no own character');
+    if (walk.settle) for (let i = 0; i < SETTLE_STEPS; i++) world.step();
+    for (const [point, { pos: to }] of walk.points.entries()) {
+      if (groundDistance(self.act.body.pos, to) <= ARRIVE_M) continue;
+      botWalkTo(mover, self, to);
+      let best = Infinity, still = 0;
+      for (let step = 0; ; step++) {
+        mover.control(self, STAND, null);
+        world.step();
+        mover.corrected(self);
+        time.now += 1000 / STEPS_PER_SECOND;
+        const at = self.act.body.pos, short = groundDistance(at, to);
+        if (short <= ARRIVE_M) break;
+        if (short < best - PROGRESS_M) {
+          best = short;
+          still = 0;
+        } else if (++still > STUCK_STEPS || step > POINT_STEPS) {
+          return { point, at: [at[0], at[1], at[2]], short };
+        }
+      }
+    }
+    return undefined;
+  };
+}
+
+/**
+ * The walks of every route, for each of its fields (or the route alone, when no field is on it): out from the lodestar
+ * along the route to the field's centre, and home from there along the route backwards.
+ */
+export function routeWalks(places: Pick<Places, 'lodestar' | 'routes' | 'spots'>): PlannedWalk[] {
+  const walks: PlannedWalk[] = [];
+  for (const [name, route] of Object.entries(places.routes)) {
+    const points = route.map((pos, i): WalkPoint => ({ name: `routes.${name}[${i}]`, pos }));
+    const fields = places.spots.filter((spot) => spot.route === name).map((spot): WalkPoint => ({ name: `spot ${spot.id}`, pos: spot.center }));
+    for (const field of fields.length > 0 ? fields : [undefined]) {
+      const to = field === undefined ? '' : ` (${field.name})`;
+      walks.push({ what: `routes.${name} out${to}`, from: places.lodestar, points: field === undefined ? points : [...points, field], settle: false });
+      walks.push({ what: `routes.${name} home${to}`, from: (field ?? points[points.length - 1]!).pos, points: [...points].reverse(), settle: false });
+    }
+  }
+  return walks;
+}
+
+/**
+ * The walks of the town link between the places `a` and `b` (of `nodes`): each way a bot walks it (`linkWays`), from
+ * the place itself. A bot stops anywhere within 2 m of a place, and a link walk can pass from the place and stick from
+ * a metre off it, or the other way round (2026-11-24: in the two biggest towns one link walk in ten to one in six sticks
+ * from some start a metre off its place, and one or two from most): one start per way is what the check walks.
+ */
+export function linkWalks(nodes: ReadonlyMap<string, Vec3>, a: string, b: string): PlannedWalk[] {
+  const at = (name: string): Vec3 => {
+    const pos = nodes.get(name);
+    if (pos === undefined) throw new Error(`${name} is not a town place`);
+    return pos;
+  };
+  return linkWays(a, b).map(([from, to]) => ({ what: `townLinks ${from} to ${to}`, from: at(from), points: [{ name: to, pos: at(to) }], settle: true }));
+}
+
+const rounded = (p: Vec3): string => p.map(Math.round).join(',');
+
+/** A stuck walk, as the check prints it. */
+export function stuckLine(walk: PlannedWalk, stuck: Stuck): string {
+  const to = walk.points[stuck.point]!;
+  const way = walk.points.length > 1 ? ` on the way to ${to.name} ${rounded(to.pos)}` : '';
+  return `${walk.what}: stuck at ${rounded(stuck.at)}${way} (${Math.round(stuck.short)} m short)`;
+}
+
+/**
+ * The town is one piece: every place of `names` gets to the lodestar along the links (`noWayHome` lists those that do
+ * not), and the lodestar to every place a bot walks to (`noWayThere`; never to a revival point), each link walked only
+ * the ways a bot walks it (`linkWays`).
+ */
+export function cutOff(names: readonly string[], links: ReadonlyArray<readonly [string, string]>): { noWayHome: string[]; noWayThere: string[] } {
+  const ways = links.flatMap(([a, b]) => linkWays(a, b));
+  const reached = (along: Array<[string, string]>): Set<string> => {
+    const got = new Set(['lodestar']);
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const [from, to] of along) {
+        if (got.has(from) && !got.has(to)) {
+          got.add(to);
+          grew = true;
+        }
+      }
+    }
+    return got;
+  };
+  const there = reached(ways), home = reached(ways.map(([from, to]): [string, string] => [to, from]));
+  return {
+    noWayHome: names.filter((name) => !home.has(name)),
+    noWayThere: names.filter((name) => !isRevival(name) && !there.has(name)),
+  };
+}
