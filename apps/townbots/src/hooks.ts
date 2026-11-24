@@ -7,6 +7,7 @@ import type { RealPlayerClaims } from './claims';
 import type { Vec3 } from '@flyffweb/protocol';
 import type { WorldMessage } from '@flyffweb/protocol';
 import type { AutoPlay, AutoPlayHooks } from '@flyffweb/client/src/world/autoplay/controller';
+import { NEVER_CHOSEN_RANKS } from '@flyffweb/client/src/world/autoplay/targets';
 import type { TargetMover } from '@flyffweb/client/src/world/autoplay/targets';
 import { bagIsFull } from '@flyffweb/client/src/world/autoplay/bag';
 import { AttackLoop, attackAble } from '@flyffweb/client/src/world/combat/attackLoop';
@@ -58,7 +59,7 @@ export function headlessHooks(p: BotParts, party?: PartyHooks, claims?: RealPlay
     if (slot === undefined || slot.level <= 0) return undefined;
     return p.data.skills.get(slot.skill)?.levels[slot.level - 1];
   };
-  const hooks: AutoPlayHooks = {
+  return {
     now: () => p.world()?.nowMs() ?? 0,
     worldId: () => p.worldId(),
     inDuel: () => false, // bots refuse every duel
@@ -79,10 +80,7 @@ export function headlessHooks(p: BotParts, party?: PartyHooks, claims?: RealPlay
     attackable: (m) => {
       const self = p.world()?.self();
       if (self === undefined || !attackAble(m as Mover, p.data.movers, self.act.isFlying())) return false;
-      if (claims === undefined || !claims.claimed(m, p.world()?.movers.values() ?? [])) return true;
-      // a real player fights it: leave it (Auto Play's fight step drops the target without letting go of the attack)
-      if (p.focus()?.targetId === m.objectId) hooks.disengage();
-      return false;
+      return !giantClaimed(p, claims, m);
     },
     isPlayer: (objectId) => p.world()?.movers.get(objectId)?.kind === 'player',
     partyIds: () => party?.partyIds() ?? NO_PARTY,
@@ -150,7 +148,25 @@ export function headlessHooks(p: BotParts, party?: PartyHooks, claims?: RealPlay
     usageLeftMin: () => null,
     usageTick: () => {},
   };
-  return hooks;
+}
+
+/** A giant (the ranks Auto Play's "Avoid giants" skips) a real player fights: the bots leave it to them. */
+export function giantClaimed(p: BotParts, claims: RealPlayerClaims | undefined, m: TargetMover): boolean {
+  if (claims === undefined || m.kind !== 'monster') return false;
+  const rank = p.data.movers.get((m as Mover).added.index)?.rank ?? 0;
+  return NEVER_CHOSEN_RANKS.has(rank) && claims.claimed(m, p.world()?.movers.values() ?? []);
+}
+
+/**
+ * After an Auto Play step: when the bot's focus is a giant a real player fights, let go of it (the fight step drops the
+ * target without a disengage, and the attack would go on chasing it). True when it let go.
+ */
+export function leaveClaimedFocus(p: BotParts, claims: RealPlayerClaims, disengage: () => void): boolean {
+  const id = p.focus()?.targetId ?? null;
+  const m = id === null ? undefined : p.world()?.movers.get(id);
+  if (m === undefined || !giantClaimed(p, claims, m)) return false;
+  disengage();
+  return true;
 }
 
 /** Tells Auto Play what the world played: `WorldScreen.autoPlayChanges` and `autoPlayMessage`, for a bot. */

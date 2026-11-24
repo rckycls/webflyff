@@ -6,31 +6,42 @@ import { OTHERS_HIT_MS } from '@flyffweb/client/src/world/autoplay/targets';
 type Named = TargetMover & { readonly name?: string };
 
 export class RealPlayerClaims {
-  /** monster id -> attacker id -> when it hit */
+  /** monster id -> attacker id -> when it hit; entries older than the window go */
   private readonly hits = new Map<number, Map<number, number>>();
+  private sweptAt = 0;
 
   constructor(private readonly isBot: (name: string) => boolean, private readonly now: () => number) {}
 
   /** An attacker hit a monster (every hit seen; who is real is read when asked). */
   hit(attackerId: number, monsterId: number): void {
+    const now = this.now();
+    if (now - this.sweptAt > OTHERS_HIT_MS) this.sweep(now);
     let by = this.hits.get(monsterId);
     if (by === undefined) this.hits.set(monsterId, by = new Map());
-    by.set(attackerId, this.now());
+    by.set(attackerId, now);
   }
 
-  /** Whether a real player fights the monster: it targets it, the monster follows it, or it hit it in the last 10 s. */
-  claimed(monster: TargetMover, movers: Iterable<TargetMover>): boolean {
-    const real = new Map<number, Named>();
-    for (const m of movers as Iterable<Named>) {
-      if (m.kind === 'player' && !this.isBot(m.name ?? '')) real.set(m.objectId, m);
+  private sweep(now: number): void {
+    this.sweptAt = now;
+    for (const [monster, by] of this.hits) {
+      for (const [attacker, at] of by) if (now - at > OTHERS_HIT_MS) by.delete(attacker);
+      if (by.size === 0) this.hits.delete(monster);
     }
+  }
+
+  /**
+   * Whether a real player fights the monster: it targets it, the monster follows it, or it hit it in the last 10 s.
+   * One pass over the movers, no allocation: the cheap tests first, the name test only for a player that passes one.
+   */
+  claimed(monster: TargetMover, movers: Iterable<TargetMover>): boolean {
     const followed = monster.dest?.targetId ?? null;
-    if (followed !== null && real.has(followed)) return true;
-    for (const p of real.values()) if (p.dest?.targetId === monster.objectId) return true;
     const by = this.hits.get(monster.objectId);
-    if (by === undefined) return false;
     const now = this.now();
-    for (const [attacker, at] of by) if (real.has(attacker) && now - at <= OTHERS_HIT_MS) return true;
+    for (const m of movers as Iterable<Named>) {
+      if (m.kind !== 'player') continue;
+      const hitRecently = by !== undefined && now - (by.get(m.objectId) ?? -Infinity) <= OTHERS_HIT_MS;
+      if ((m.dest?.targetId === monster.objectId || m.objectId === followed || hitRecently) && !this.isBot(m.name ?? '')) return true;
+    }
     return false;
   }
 }
