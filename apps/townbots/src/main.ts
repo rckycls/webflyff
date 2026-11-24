@@ -82,8 +82,10 @@ function makeShared(settings: TownBotsSettings, assets: DiskAssets, data: Shared
       objects.set(worldId, 'loading');
       // every place the bots of this world go: towns, routes, fields (objectCenters)
       const centers = objectCenters(settings.regions, worldId);
+      // how long it took (2026-11-24): the tiles are read in one go, and the bots stand still meanwhile
+      const from = Date.now();
       placedObjectsAround(assets, world(worldId).manifest, centers, OBJECTS_RADIUS).then(
-        (shapes) => { objects.set(worldId, shapes); log(`placed objects of world ${worldId} loaded`); },
+        (shapes) => { objects.set(worldId, shapes); log(`placed objects of world ${worldId} loaded (${centers.length} places, ${((Date.now() - from) / 1000).toFixed(1)} s)`); },
         (error: Error) => { objects.set(worldId, 'failed'); log(`placed objects of world ${worldId}: ${error.message}`); },
       );
       return undefined;

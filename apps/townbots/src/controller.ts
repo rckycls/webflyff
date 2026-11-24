@@ -666,6 +666,7 @@ export class BotController {
         return false;
       },
       onDrop: (role) => this.w.planner.drop(this.key, role),
+      putBacks: () => body.putBacks,
       log: (line) => this.w.log(`${this.name}: ${line}`),
     };
   }

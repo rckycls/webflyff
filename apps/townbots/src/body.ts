@@ -73,13 +73,16 @@ const LETTER_PLAY_FIRST = 0x41, LETTER_PLAY_LAST = 0x46, LETTER_SETUP = 0x50;
 
 /**
  * Why the bot must not play with the letter its own ADD_OBJ carries (`player.authorization`), or undefined: in the setup
- * only P, otherwise only A-F. A bot left GM by a setup that was cut off never plays as an administrator.
+ * only P, otherwise only A-F. A bot left GM by a setup that was cut off never plays as an administrator. 2026-11-24 (the
+ * first run of 120): the letter the World gives is the account's, or for a VIP account its character's; the game copies
+ * the account's letter onto the character at each log-in, so a P a setup left on a VIP character went at the next one.
+ * The bot leaves and tries again (the runner's waits); a letter that stays wrong shows in TownBots -Status.
  */
 export function letterRefusal(authorization: number, setup: boolean): string | undefined {
   const letter = String.fromCharCode(authorization);
   if (setup) return authorization === LETTER_SETUP ? undefined : `the setup needs the GM letter P, but the account has the letter ${letter}`;
   return authorization >= LETTER_PLAY_FIRST && authorization <= LETTER_PLAY_LAST ? undefined
-    : `the account has the letter ${letter}, not a player's letter (A-F): it does not play (run Install-TownBots again)`;
+    : `the World gave it the letter ${letter}, not a player's letter (A-F): it does not play now and tries again later`;
 }
 
 /** The parts of one rules step. */
@@ -133,6 +136,7 @@ export class BotBody implements BotParts {
   private world_: WorldState | undefined;
   private own_: OwnState | undefined;
   private worldId_ = 0;
+  private putBacks_ = 0;
   private ground_: Ground | undefined;
   private ownMover_: OwnMover | undefined;
   private focus_: Focus | undefined;
@@ -380,10 +384,19 @@ export class BotBody implements BotParts {
   }
 
   /** A bundle's messages, in order, as the live test's `apply` (`WorldScreen.apply`). */
+  /**
+   * How often the World put the bot back where it has it (its own SETPOS: the move check refused a position it claimed,
+   * `CUser::RefuseMove`) since the program started (2026-11-24: said in a stuck walk's log line).
+   */
+  get putBacks(): number {
+    return this.putBacks_;
+  }
+
   private apply(messages: BundleMessage<WorldMessage>[], joining = false): void {
     const world = this.world_;
     if (world === undefined) return;
     for (const { objectId, value } of messages) {
+      if (value.type === 'setPos' && !joining && objectId === world.self()?.objectId) this.putBacks_++;
       if (value.type === 'replace') {
         const self = world.self();
         if (self !== undefined) world.apply(self.objectId, { type: 'setPos', pos: value.pos });

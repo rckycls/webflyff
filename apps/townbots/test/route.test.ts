@@ -31,6 +31,46 @@ describe('RouteWalker', () => {
     expect(status).toBe('failed');
   });
 
+  it('a stuck line says where the bot stands and how often the World put it back on that leg (2026-11-24, first live run)', () => {
+    const io = fakeIo();
+    const walker = new RouteWalker([[10, 0, 0], [20, 0, 0], [30, 0, 0]], io);
+    walker.tick(); // to 10 (the fake's walks arrive at once)
+    walker.tick(); // at 10, on to 20
+    io.stuck = true;
+    io.putBackCount = 2; // before the leg to 30: not counted
+    for (let t = 0; t <= 21_000; t += 1000) {
+      io.t = t;
+      if (t === 5000) io.putBackCount = 5;
+      walker.tick();
+    }
+    expect(io.logs).toEqual(['stuck at 20,0,0 on the way to 30,0,0 (the World put it back 3 times): turning back']);
+  });
+
+  it('time the program stood still is no time stuck (2026-11-24): the 20 s count only while it runs', () => {
+    const io = fakeIo();
+    const walker = new RouteWalker([[10, 0, 0], [20, 0, 0], [30, 0, 0]], io);
+    walker.tick();
+    walker.tick(); // at 10, on to 20
+    io.stuck = true;
+    for (let t = 0; t <= 4000; t += 1000) {
+      io.t = t; // the leg to 30 starts at 0
+      walker.tick();
+    }
+    // the program stood still 26 s: the walker's next tick comes that late
+    io.t = 30_000;
+    expect(walker.tick()).toBe('walking');
+    expect(io.calls.at(-1)).not.toBe('walk 10,0,0');
+    // still no progress once it runs again: stuck after 20 s of running (4 s before the stand-still, 16 s after)
+    for (let t = 31_000; t <= 46_000; t += 1000) {
+      io.t = t;
+      walker.tick();
+    }
+    expect(io.calls.at(-1)).not.toBe('walk 10,0,0');
+    io.t = 47_000;
+    walker.tick();
+    expect(io.calls.at(-1)).toBe('walk 10,0,0');
+  });
+
   it('walks a route backwards', () => {
     const io = fakeIo();
     const walker = new RouteWalker([[10, 0, 0], [20, 0, 0]], io, { reverse: true });

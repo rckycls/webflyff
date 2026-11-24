@@ -52,6 +52,8 @@ export interface RoleIo {
   playersFightingNear(center: Vec3, range: number): boolean;
   /** The bot cannot do `role` any more (out of stock): the planner stops giving it. */
   onDrop(role: Role): void;
+  /** How often the World put the bot back (its own SETPOS, a refused position) so far (2026-11-24). */
+  putBacks(): number;
   log(line: string): void;
 }
 

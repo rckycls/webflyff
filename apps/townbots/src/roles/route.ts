@@ -11,6 +11,12 @@ export const ARRIVE_M = 2;
 const ASK_AGAIN_MS = 5_000;
 /** No progress of a metre for this long: stuck (ms). */
 const STUCK_MS = 20_000;
+/**
+ * Ticks this far apart mean the program stood still in between (it ticks many times a second): that time is not counted
+ * as time without progress (2026-11-24, first run of 120: every walking bot of a program said "stuck" in the same few
+ * seconds) (ms).
+ */
+const STOOD_STILL_MS = 5_000;
 
 export type WalkStatus = 'walking' | 'arrived' | 'failed';
 
@@ -23,15 +29,25 @@ export class RouteWalker {
   private askedAt: number;
   private returning = false;
   private status: WalkStatus = 'walking';
+  private lastTickAt: number;
+  /** The World's put-backs of the bot when the leg began (`RoleIo.putBacks`). */
+  private legPutBacks = 0;
 
   constructor(points: readonly Vec3[], private readonly io: RoleIo, opts: { reverse?: boolean } = {}) {
     this.points = opts.reverse === true ? [...points].reverse() : [...points];
     this.progressAt = io.now();
     this.askedAt = io.now();
+    this.lastTickAt = io.now();
   }
 
   tick(): WalkStatus {
     if (this.status !== 'walking') return this.status;
+    const at = this.io.now(), gap = at - this.lastTickAt;
+    this.lastTickAt = at;
+    if (gap > STOOD_STILL_MS) {
+      this.progressAt += gap;
+      this.askedAt += gap;
+    }
     const pos = this.io.position();
     if (pos === undefined) return this.status;
     // past every point already within reach
@@ -73,6 +89,7 @@ export class RouteWalker {
     if (this.best === Infinity) {
       this.best = pos === undefined ? Infinity : groundDistance(pos, target);
       this.progressAt = now;
+      this.legPutBacks = this.io.putBacks();
     }
   }
 
@@ -82,7 +99,10 @@ export class RouteWalker {
       this.status = 'failed';
       return;
     }
-    this.io.log(`stuck on the way to ${this.points[this.index]!.map(Math.round).join(',')}: turning back`);
+    // where it stands, and whether the World kept putting it back (its move check refused the positions it claimed)
+    const n = this.io.putBacks() - this.legPutBacks;
+    const back = n === 0 ? 'the World never put it back' : n === 1 ? 'the World put it back once' : `the World put it back ${n} times`;
+    this.io.log(`stuck at ${pos.map(Math.round).join(',')} on the way to ${this.points[this.index]!.map(Math.round).join(',')} (${back}): turning back`);
     this.returning = true;
     this.points = this.points.slice(0, this.index).reverse();
     this.index = 0;

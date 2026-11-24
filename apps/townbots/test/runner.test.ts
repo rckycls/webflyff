@@ -17,6 +17,18 @@ function logins(s: LoginScheduler, clock: { t: number }, from: number, to: numbe
   return out;
 }
 
+describe('StallWatch', () => {
+  it('says how long the program stood still when a loop comes 5 s late or more (2026-11-24)', async () => {
+    const { StallWatch } = await import('../src/runner');
+    const watch = new StallWatch();
+    expect(watch.seen(0)).toBeUndefined();
+    expect(watch.seen(8)).toBeUndefined();
+    expect(watch.seen(4_000)).toBeUndefined();
+    expect(watch.seen(30_000)).toBe(26_000);
+    expect(watch.seen(30_010)).toBeUndefined();
+  });
+});
+
 describe('LoginScheduler', () => {
   it('reconnects are staggered and back off', () => {
     const clock = { t: 0 };

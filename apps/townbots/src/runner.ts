@@ -23,6 +23,22 @@ export interface RunnerDeps {
 const PUMP_MS = 250;
 const LOOP_MS = 8;
 const ERROR_EVERY_MS = 60_000;
+/** Loops this far apart (the loop runs every few ms): the program stood still in between (ms). */
+const STOOD_STILL_MS = 5_000;
+
+/**
+ * Says how long the program stood still when a loop comes `STOOD_STILL_MS` late or more (2026-11-24, first run of 120:
+ * whether a busy server stops the bots' program for seconds, as every walking bot then said "stuck" at once).
+ */
+export class StallWatch {
+  private last: number | undefined;
+
+  seen(now: number): number | undefined {
+    const gap = this.last === undefined ? 0 : now - this.last;
+    this.last = now;
+    return gap >= STOOD_STILL_MS ? gap : undefined;
+  }
+}
 
 export class Runner {
   private readonly scheduler: LoginScheduler;
@@ -30,6 +46,7 @@ export class Runner {
   private readonly entering = new Set<string>();
   private readonly lastError = new Map<string, number>();
   private readonly stepper = new FixedStepper();
+  private readonly stall = new StallWatch();
   private pumpTimer: ReturnType<typeof setInterval> | undefined;
   private loopTimer: ReturnType<typeof setInterval> | undefined;
   private last = performance.now();
@@ -84,6 +101,8 @@ export class Runner {
   }
 
   private loop(): void {
+    const stood = this.stall.seen(this.deps.now());
+    if (stood !== undefined) this.deps.log(`the program stood still for ${(stood / 1000).toFixed(1)} s (a walk does not count that time as stuck)`);
     const now = performance.now();
     const steps = this.stepper.advance((now - this.last) / 1000);
     this.last = now;
