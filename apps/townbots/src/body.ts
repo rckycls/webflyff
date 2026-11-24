@@ -96,6 +96,19 @@ export interface RulesStepParts {
   take(): void;
 }
 
+/**
+ * A bot's walk to `pos` (2026-11-24, the first live run): as a click on the ground (`OwnMover.walkTo` with `send`: the
+ * destination set and sent, DESTPOS), but not ended where it meets something or starts to fall. A tap sets `m_nCorr`
+ * -1, and the client's OnActCollision / OnActDrop then clear the walk and stand; the World never ends a player's walk
+ * there (it asks where the player is, QUERYGETPOS, and walks on). So a bot against a fence or on a ledge stood still
+ * ("no walk target"), or the World walked it on alone, behind a fence. With `m_nCorr` 0 the bot slides along what it
+ * meets and walks on over a drop, as the World does and as the places check (`checkPlaces.ts`) walks its legs.
+ */
+export function botWalkTo(ownMover: Pick<OwnMover, 'walkTo'>, self: Mover, pos: [number, number, number]): void {
+  ownMover.walkTo(self, pos, true);
+  self.nCorr = 0;
+}
+
 /** A player renamed (QUERYSETPLAYERNAME's answer): its mover in view gets the new name (`WorldScreen.renamePlayer`). */
 export function renameMover(world: Pick<WorldState, 'moverByPlayerId'>, playerId: number, name: string): void {
   const mover = world.moverByPlayerId(playerId);
@@ -187,12 +200,12 @@ export class BotBody implements BotParts {
   clockTick(): bigint { return this.entry?.clock.tick() ?? 0n; }
 
   /**
-   * A straight walk to `pos`, as a click on the ground there: the destination set and sent (DESTPOS), standing up first
-   * when sitting (`OwnMover.walkTo` with `send`). Auto Play's own short walks keep the screen's way (`headlessHooks`).
+   * A straight walk to `pos`: the destination set and sent (DESTPOS), standing up first when sitting (`botWalkTo`). Auto
+   * Play's own short walks keep the screen's way (`headlessHooks`).
    */
   walkTo(pos: [number, number, number]): void {
     const self = this.self();
-    if (self !== undefined) this.ownMover_?.walkTo(self, pos, true);
+    if (self !== undefined && this.ownMover_ !== undefined) botWalkTo(this.ownMover_, self, pos);
   }
 
   /**
