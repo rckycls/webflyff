@@ -4,10 +4,14 @@
 // whole, as the converter's data stage writes an item (`webItemPropOf`): named from Resource/propItem.txt.txt, its
 // model from Resource/mdlDyna.inc when that model is converted. No worn part model is made for it (items.json).
 // FLYFF_RESOURCE names another Resource folder (a worktree's); the backup goes next to it, in Output.
+// 2026-11-24 (fashion shops, CUSTOM): the NPC shops' prices and tab names come from Resource too. Isruel and Is sell the
+// fashion set boxes (10M / 30M, dwShopAble 1) on Male and Female tabs that only Resource has; the client packs keep the
+// boxes at cost 0 and the shops without those tabs. An item an NPC shop may sell (dwShopAble not -1) takes Resource's
+// dwCost, and an NPC with AddVendorSlot tabs in Resource takes their names (data/npcs.json).
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { decodeScript, parseDefines, readModelIndex, readPropItem, readStringTable } from '@flyffweb/formats';
-import type { ModelElem, WebItemProp } from '@flyffweb/formats';
+import { decodeScript, parseDefines, readCharacterInc, readModelIndex, readPropItem, readStringTable } from '@flyffweb/formats';
+import type { ModelElem, WebItemProp, WebNpc } from '@flyffweb/formats';
 import { webItemPropOf } from './convert/src/data/gameDataStage';
 import { AssetWriter } from './convert/src/output/AssetWriter';
 
@@ -64,14 +68,55 @@ for (const id of [...gearIds].sort((a, b) => a - b)) {
   added.push(`${id} ${row.name}`);
 }
 catalog.sort((a, b) => a.id - b.id);
+
+// 2026-11-24 (fashion shops): the World charges Resource's dwCost (OnBuyItem, GetCost), so the shop shows it
+let prices = 0;
+for (const item of catalog) {
+  const row = byId.get(item.id);
+  if (!row || row.shopAble === -1 || item.cost === row.cost) continue;
+  if (row.cost === undefined) delete item.cost;
+  else item.cost = row.cost;
+  prices++;
+}
+
+// 2026-11-24 (fashion shops): the shop tab names (AddVendorSlot), from the three character files as the converter reads them
+const npcKey = 'data/npcs.json';
+const npcPath = index.files[npcKey];
+if (!npcPath) throw new Error('Existing NPC catalog is missing');
+const npcBytes = await fs.readFile(path.join(out, npcPath));
+const npcs = JSON.parse(npcBytes.toString('utf8')) as WebNpc[];
+const npcStrings = new Map<string, string>();
+for (const name of ['character.txt.txt', 'character-etc.txt.txt', 'character-school.txt.txt']) {
+  for (const [entry, value] of readStringTable(await readText(name), name)) npcStrings.set(entry, value);
+}
+const resourceTabs = new Map<string, Record<number, string>>();
+for (const name of ['character.inc', 'character-etc.inc', 'character-school.inc']) {
+  for (const character of readCharacterInc(await readText(name), defines, npcStrings, name)) {
+    // CProject::LoadCharacter: the later character of a key wins whole
+    if (character.vendorTabs) resourceTabs.set(character.key.toLowerCase(), character.vendorTabs);
+    else resourceTabs.delete(character.key.toLowerCase());
+  }
+}
+const tabsChanged: string[] = [];
+for (const npc of npcs) {
+  const tabs = resourceTabs.get(npc.key.toLowerCase());
+  if (!tabs || JSON.stringify(npc.vendorTabs) === JSON.stringify(tabs)) continue;
+  npc.vendorTabs = { ...tabs };
+  tabsChanged.push(npc.key);
+}
+
 const backup = path.join(root, 'Output/before-resource-gear-catalog');
 await fs.mkdir(backup, { recursive: true });
-for (const [name, bytes] of [['index.json', indexBytes], ['itemProps.json', currentBytes]] as const) {
+for (const [name, bytes] of [['index.json', indexBytes], ['itemProps.json', currentBytes], ['npcs.json', npcBytes]] as const) {
   try { await fs.writeFile(path.join(backup, name), bytes, { flag: 'wx' }); }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; }
 }
 const writer = new AssetWriter(out);
 index.files[key] = await writer.write(key, new TextEncoder().encode(JSON.stringify(catalog)), 'Resource/propItem.txt');
+if (tabsChanged.length > 0) {
+  index.files[npcKey] = await writer.write(npcKey, new TextEncoder().encode(JSON.stringify(npcs)), 'Resource/character.inc');
+}
 await fs.writeFile(indexFile, JSON.stringify(index));
 console.log(`Updated ${changed} existing gear catalog entries; ${catalog.length} total items; ${index.files[key]}`);
 if (added.length > 0) console.log(`Added ${added.length} gear items only Resource has: ${added.join(', ')}`);
+console.log(`Updated ${prices} NPC shop prices; shop tabs of ${tabsChanged.length} NPCs${tabsChanged.length > 0 ? ` (${tabsChanged.join(', ')}); ${index.files[npcKey]}` : ''}`);
