@@ -10,13 +10,15 @@ import type { Vec3 } from '@flyffweb/protocol';
 import type { Places } from './settings';
 
 /** Every place a bot stops at in town, by name: the town points, the lodestar, the upgrade NPC, the shop spots, the routes' starts. */
-export function townNodes(places: Pick<Places, 'town' | 'lodestar' | 'upgradeNpc' | 'shopSpots' | 'routes'>): Map<string, Vec3> {
+export function townNodes(places: Pick<Places, 'town' | 'lodestar' | 'upgradeNpc' | 'shopSpots' | 'routes' | 'revival'>): Map<string, Vec3> {
   const nodes = new Map<string, Vec3>();
   places.town.forEach((p, i) => nodes.set(`town[${i}]`, p));
   nodes.set('lodestar', places.lodestar);
   if (places.upgradeNpc !== undefined) nodes.set('upgradeNpc', places.upgradeNpc.pos);
   places.shopSpots.forEach((p, i) => nodes.set(`shopSpots[${i}]`, p));
   for (const [name, points] of Object.entries(places.routes)) nodes.set(`routes.${name}[0]`, points[0]!);
+  // 2026-11-24: where the game revives a bot, and the way out of there (`Places.revival`)
+  (places.revival ?? []).forEach((p, i) => nodes.set(`revival[${i}]`, p));
   return nodes;
 }
 

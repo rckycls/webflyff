@@ -76,6 +76,7 @@ async function main(): Promise<void> {
   point('lodestar', places.lodestar);
   if (places.upgradeNpc !== undefined) point('upgradeNpc.pos', places.upgradeNpc.pos);
   places.shopSpots.forEach((p, i) => point(`shopSpots[${i}]`, p));
+  (places.revival ?? []).forEach((p, i) => point(`revival[${i}]`, p));
   // the places a bot holds stand 8 m apart (`PlaceBook`): two closer than that are never held at once
   const held: Array<[string, Vec3]> = [...places.town.map((p, i): [string, Vec3] => [`town[${i}]`, p]), ...places.shopSpots.map((p, i): [string, Vec3] => [`shopSpots[${i}]`, p])];
   held.forEach(([a, p], i) => held.slice(i + 1).forEach(([b, q]) => {

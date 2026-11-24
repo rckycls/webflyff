@@ -78,6 +78,12 @@ export interface Places {
   routes: Record<string, Vec3[]>;
   /** The town walks known to be clear, by place name (`townGraph.ts`): a bot crosses town along them. */
   townLinks?: Array<[string, string]>;
+  /**
+   * 2026-11-24 (the first live run): where the game revives a bot (REVIVAL_TO_LODESTAR) and a Blinkwing lands, and the
+   * points that lead out of there to the town (`revival[i]` in `townLinks`): nodes of the town graph a bot walks out
+   * along, never a place it goes to. Without them a bot revived in a spot no straight walk leaves stayed there.
+   */
+  revival?: Vec3[];
 }
 
 export interface ItemPlan {
@@ -276,11 +282,12 @@ function places(value: unknown, path: string): Places {
     const npc = obj(p.upgradeNpc, `${path}.upgradeNpc`);
     parsed.upgradeNpc = { pos: vec(npc.pos, `${path}.upgradeNpc.pos`), npcId: str(npc.npcId, `${path}.upgradeNpc.npcId`) };
   }
+  if (p.revival !== undefined) parsed.revival = vecs(p.revival, `${path}.revival`);
   if (p.townLinks !== undefined) {
     const names = townNodes(parsed);
     parsed.townLinks = arr(p.townLinks, `${path}.townLinks`).map((value, i) => {
       const pair = arr(value, `${path}.townLinks[${i}]`);
-      if (pair.length !== 2 || !names.has(String(pair[0])) || !names.has(String(pair[1]))) fail(`${path}.townLinks[${i}]`, "must be two names of the region's town places (town[i], lodestar, upgradeNpc, shopSpots[i], routes.<name>[0])");
+      if (pair.length !== 2 || !names.has(String(pair[0])) || !names.has(String(pair[1]))) fail(`${path}.townLinks[${i}]`, "must be two names of the region's town places (town[i], lodestar, upgradeNpc, shopSpots[i], routes.<name>[0], revival[i])");
       return [String(pair[0]), String(pair[1])];
     });
   }

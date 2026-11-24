@@ -68,3 +68,19 @@ describe('TownGraph with the fields', () => {
     expect(graph.path([0.5, 0, 0], FIELD)).toEqual([A, B, R0, R1, R2, FIELD]);
   });
 });
+
+describe('revival points (2026-11-24, the first live run: bots revived in a pit no walk left)', () => {
+  // where the game revives a bot (and a Blinkwing lands): a chain of points out to the town, nodes of the graph only
+  const R0: Vec3 = [-30, 0, 0], R1: Vec3 = [-20, 0, 5];
+  const withRevival = (): Places => ({
+    ...places([['town[0]', 'town[1]'], ['revival[0]', 'revival[1]'], ['revival[1]', 'town[0]']]), revival: [R0, R1],
+  });
+
+  it('are town nodes by name, after the places a bot stops at', () => {
+    expect([...townNodes(withRevival()).keys()].slice(-2)).toEqual(['revival[0]', 'revival[1]']);
+  });
+
+  it('lead a bot revived there out along their links', () => {
+    expect(new TownGraph(withRevival()).path([-29.5, 0, 0], B)).toEqual([R0, R1, A, B]);
+  });
+});

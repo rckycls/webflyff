@@ -191,6 +191,17 @@ describe('town links', () => {
     expect(() => parseSettings(v)).toThrow(/regions\.a\.places\.townLinks\[0\]/);
   });
 
+  it('may name the revival points (2026-11-24), which must be points', () => {
+    const v = valid();
+    v.regions.a.places.revival = [[1, 2, 3], [4, 5, 6]];
+    v.regions.a.places.townLinks = [['revival[0]', 'revival[1]'], ['revival[1]', 'town[0]']];
+    const places = parseSettings(v).regions.a!.places;
+    expect(places.revival).toEqual([[1, 2, 3], [4, 5, 6]]);
+    expect(places.townLinks).toEqual([['revival[0]', 'revival[1]'], ['revival[1]', 'town[0]']]);
+    v.regions.a.places.revival = [[1, 2]];
+    expect(() => parseSettings(v)).toThrow(/regions.a.places.revival/);
+  });
+
   it('cannot name an upgrade NPC a region has not', () => {
     const v = valid();
     v.regions.b.places.townLinks = [['town[0]', 'upgradeNpc']];
