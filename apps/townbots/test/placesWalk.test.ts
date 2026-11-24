@@ -6,7 +6,7 @@ import { terrainGround } from '@flyffweb/client/src/world/sim/collision';
 import type { CollisionObject } from '@flyffweb/client/src/world/sim/collision';
 import { webMoverOf } from '../../client/test/helpers/movers';
 import { MERCENARY, STARTER_EQUIPMENT, VAGRANT, ownAdded, ownGameData } from '../../client/test/helpers/ownState';
-import { cutOff, linkWalks, routeWalks, stuckLine, walker } from '../scripts/placesWalk';
+import { cutOff, entryWalk, linkWalks, routeWalks, stuckLine, walker } from '../scripts/placesWalk';
 import type { PlannedWalk } from '../scripts/placesWalk';
 import type { Spot } from '../src/settings';
 
@@ -109,5 +109,13 @@ describe('cutOff', () => {
   it('names a revival point with no way out', () => {
     expect(cutOff(names, [['lodestar', 'town[0]'], ['town[0]', 'town[1]'], ['town[1]', 'town[2]']]))
       .toEqual({ noWayHome: ['revival[0]'], noWayThere: [] });
+  });
+});
+
+describe('entryWalk', () => {
+  it('walks from the first point (the revival point) through the rest, settled', () => {
+    const w = entryWalk('mine', [LODESTAR, R0, R1]);
+    expect(w).toMatchObject({ what: 'entry mine', from: LODESTAR, settle: true });
+    expect(w.points.map((p) => p.name)).toEqual(['entry.walk[1]', 'entry.walk[2]']);
   });
 });

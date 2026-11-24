@@ -50,6 +50,11 @@ export interface AutoPlaySettings {
   };
   /** Which mode the AUTO button starts: the one last started. */
   mode: 'farm' | 'support';
+  /**
+   * Worlds the farm mode may run in although `FARM_BLOCKED_WORLDS` has them (the town bots' program only; the game window
+   * never sets it, and a stored setting never loads it: `clampSettings` drops it).
+   */
+  openWorlds?: readonly number[];
 }
 
 export type BuffEntry = AutoPlaySettings['skills']['buffs'][number];

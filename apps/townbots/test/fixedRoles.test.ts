@@ -3,6 +3,15 @@ import { FIXED_FALLBACK_MS, FIXED_ROLE, HuntRecovery, StandRole, VendorRelog, fi
 
 const MIN = 60_000;
 
+describe('entry on foot', () => {
+  it('controller with entry never uses the arrive Blinkwing', () => {
+    const region = { world: 200, arriveItem: 5, entry: { walk: [[0, 0, 0]] as [number, number, number][] } };
+    expect(needsArrival(region, 1, new Set([5]))).toBe('entry');
+    expect(needsArrival(region, 200, new Set([5]))).toBe('here');
+    expect(needsArrival({ world: 200, arriveItem: 5 }, 1, new Set([5]))).toBe('use');
+  });
+});
+
 describe('fixed roles', () => {
   it('runs each fixed role as the role that does it', () => {
     expect(FIXED_ROLE).toEqual({ idle: 'afk', patrol: 'wandering', hunter: 'farming', vendor: 'shop', giants: 'giants' });

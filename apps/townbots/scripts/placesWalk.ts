@@ -119,6 +119,14 @@ export function linkWalks(nodes: ReadonlyMap<string, Vec3>, a: string, b: string
   return linkWays(a, b).map(([from, to]) => ({ what: `townLinks ${from} to ${to}`, from: at(from), points: [{ name: to, pos: at(to) }], settle: true }));
 }
 
+/**
+ * A region's walk into its world on foot (`Region.entry`), in world 1: from its first point (by data convention the
+ * revival point the bot wakes at, set down and settled) through the rest, each point reached within 2 m.
+ */
+export function entryWalk(region: string, walk: readonly Vec3[]): PlannedWalk {
+  return { what: `entry ${region}`, from: walk[0]!, points: walk.slice(1).map((pos, i): WalkPoint => ({ name: `entry.walk[${i + 1}]`, pos })), settle: true };
+}
+
 const rounded = (p: Vec3): string => p.map(Math.round).join(',');
 
 /** A stuck walk, as the check prints it. */

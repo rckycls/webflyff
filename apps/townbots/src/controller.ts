@@ -30,6 +30,7 @@ import { FIXED_FALLBACK_MS, FIXED_ROLE, HuntRecovery, StandRole, TrapEscape, Ven
 import { RolePlanner } from './roles';
 import { FarmRole, SpotBook } from './roles/farm';
 import type { FarmPlan } from './roles/farm';
+import { EntryWalk } from './roles/entry';
 import { GiantRole } from './roles/giants';
 import type { PlaceBook } from './roles/places';
 import { ShopRole } from './roles/shop';
@@ -95,6 +96,8 @@ export class BotController {
   private elsewhereSaid = false;
   /** When the region's Blinkwing may be used again. */
   private arriveAt = 0;
+  /** The walk into the region's world, for a region with an `entry`. */
+  private entryWalk: EntryWalk | undefined;
   private readonly revive = new ReviveWatch();
   /** The role ended with a death: the next one is a switch. */
   private afterDeath = false;
@@ -186,6 +189,11 @@ export class BotController {
     // in its region's world, or on its way back there (a death in a hunting ground of its own world wakes the bot in a
     // town of another: the region's Blinkwing brings it back, as a player comes back); with no Blinkwing it stands still
     const arrival = body.worldId() === this.w.region.world ? 'here' : needsArrival(this.w.region, body.worldId(), new Set([...this.bag().values()].map((it) => it.itemId)));
+    if (arrival === 'here') this.entryWalk = undefined;
+    if (arrival === 'entry') {
+      this.entryStep(now);
+      return;
+    }
     if (arrival !== 'here') {
       if (arrival === 'use' && now >= this.arriveAt) {
         const wing = [...this.bag().values()].find((it) => it.itemId === this.w.region.arriveItem);
@@ -239,6 +247,24 @@ export class BotController {
       this.trappedNow = false;
       this.escapeTrap();
     }
+  }
+
+  /** In another world than its region's, which is reached on foot: revived when dead, else the walk in (`EntryWalk`). */
+  private entryStep(now: number): void {
+    const body = this.body, entry = this.w.region.entry, session = body.session;
+    if (entry === undefined || session === undefined) return;
+    const self = body.self();
+    const dead = self !== undefined && isDie(self);
+    if (this.revive.tick(dead, now)) {
+      session.sendRevivalToLodestar();
+      this.w.log(`${this.name} died: revived at the lodestar`);
+    }
+    if (dead) {
+      this.entryWalk = undefined;
+      return;
+    }
+    this.entryWalk ??= new EntryWalk(entry, this.io(), session, () => body.own()?.gold ?? 0);
+    this.entryWalk.step();
   }
 
   /**
@@ -522,7 +548,8 @@ export class BotController {
       get farm() { return play.farm; },
       set farm(_value) { /* Auto Play's own */ },
       start: (settings) => {
-        play.settings = settings;
+        // a region in the mine's world (200): Auto Play is blocked there for players, not for the bots
+        play.settings = this.w.region.world === 200 ? { ...settings, openWorlds: [200] } : settings;
         this.feed = feed;
         return play.start();
       },

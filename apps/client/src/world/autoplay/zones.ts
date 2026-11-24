@@ -24,9 +24,12 @@ export const POTS_BLOCKED_WORLDS: ReadonlySet<number> = new Set([
   ...range(241, 244), // WI_WORLD_GUILDWAR1TO1_0 .. _L
 ]);
 
-/** Whether the farm bot may not run in `worldId`, or at all while the own player is in a duel. */
-export function farmBlocked(worldId: number, inDuel: boolean): boolean {
-  return inDuel || FARM_BLOCKED_WORLDS.has(worldId);
+/**
+ * Whether the farm bot may not run in `worldId`, or at all while the own player is in a duel. `open`: worlds the caller
+ * opens up (`AutoPlaySettings.openWorlds`: only the town bots' program sets it, never the game window).
+ */
+export function farmBlocked(worldId: number, inDuel: boolean, open?: readonly number[]): boolean {
+  return inDuel || (FARM_BLOCKED_WORLDS.has(worldId) && open?.includes(worldId) !== true);
 }
 
 /** Whether the auto pots are off in `worldId`, or while the own player is in a duel. */

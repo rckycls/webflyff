@@ -16,8 +16,8 @@ import type { Ground } from '@flyffweb/client/src/world/sim/collision';
 import { STARTER_EQUIPMENT, ownAdded } from '../../client/test/helpers/ownState';
 import { parseSettings } from '../src/settings';
 import { townNodes } from '../src/townGraph';
-import { OBJECTS_RADIUS, objectCenters } from '../src/worlds';
-import { cutOff, linkWalks, routeWalks, stuckLine, walker } from './placesWalk';
+import { OBJECTS_RADIUS, nearExit, objectCenters } from '../src/worlds';
+import { cutOff, entryWalk, linkWalks, routeWalks, stuckLine, walker } from './placesWalk';
 import type { PlannedWalk } from './placesWalk';
 
 /** The walker: a level 60 character in a new character's clothes (the client tests' own); every player walks as fast. */

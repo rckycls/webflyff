@@ -26,10 +26,11 @@ export function fixedDuration(role: BotRole, random: () => number): number {
 
 /**
  * Whether a bot in world `worldId` is where its region is (`here`), can go there with the region's Blinkwing it holds
- * (`use`), or cannot (`stuck`: it stands still).
+ * (`use`), or cannot (`stuck`: it stands still). A region with an `entry` is reached on foot (`entry`: `EntryWalk`), never with a Blinkwing.
  */
-export function needsArrival(region: Pick<Region, 'world' | 'arriveItem'>, worldId: number, held: ReadonlySet<number>): 'here' | 'use' | 'stuck' {
+export function needsArrival(region: Pick<Region, 'world' | 'arriveItem' | 'entry'>, worldId: number, held: ReadonlySet<number>): 'here' | 'use' | 'stuck' | 'entry' {
   if (worldId === region.world) return 'here';
+  if (region.entry !== undefined) return 'entry';
   return region.arriveItem !== undefined && held.has(region.arriveItem) ? 'use' : 'stuck';
 }
 

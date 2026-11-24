@@ -243,7 +243,7 @@ export class AutoPlay {
   start(): boolean {
     const h = this.hooks;
     if (this.farm === 'running' && this.mode === 'farm') return true;
-    const refused = farmBlocked(h.worldId(), h.inDuel()) ? 'not allowed here' : h.flying() ? 'flying' : !h.alive() ? 'you died'
+    const refused = farmBlocked(h.worldId(), h.inDuel(), this.settings.openWorlds) ? 'not allowed here' : h.flying() ? 'flying' : !h.alive() ? 'you died'
       : this.outOfHours() ? 'weekly limit reached' : null;
     const self = h.self();
     if (refused !== null || self === undefined) {
@@ -525,7 +525,7 @@ export class AutoPlay {
 
   private stepFarm(): void {
     const h = this.hooks, now = h.now();
-    if (farmBlocked(h.worldId(), h.inDuel())) { this.stop('not allowed here'); return; }
+    if (farmBlocked(h.worldId(), h.inDuel(), this.settings.openWorlds)) { this.stop('not allowed here'); return; }
     if (!h.alive()) return; // the died event stops it
     const stopAfter = this.settings.farm.stopAfterMin;
     if (stopAfter > 0 && now - this.startedAt >= stopAfter * 60_000) { this.stop('time limit'); return; }
