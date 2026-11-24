@@ -29,7 +29,7 @@ export { readTerrainIndex } from './inc/terrainIndex';
 export type { TerrainTexture } from './inc/terrainIndex';
 export { modelFileName, readModelIndex } from './inc/modelIndex';
 export type { ModelElem } from './inc/modelIndex';
-export { loadStrings, readStringTable } from './inc/strings';
+export { STRING_FILES, loadStrings, readStringTable } from './inc/strings';
 export { readPropMover } from './inc/propMover';
 export type { MoverProp } from './inc/propMover';
 export { readPropItem } from './inc/propItem';
@@ -40,6 +40,7 @@ export { readPropSkillAdd } from './inc/propSkillAdd';
 export type { SkillAddProp } from './inc/propSkillAdd';
 export { readCharacterInc } from './inc/character';
 export { readPropQuest } from './inc/propQuest';
+export type { QuestDrop } from './inc/propQuest';
 export type { CharacterDef } from './inc/character';
 export { readPkSetting } from './inc/pkSetting';
 export type { PkColors } from './inc/pkSetting';
@@ -68,6 +69,24 @@ export type { WebQuest, WebQuestGoal, WebQuestItem } from './web/quests';
 export { readIdFileScript } from './inc/soundScript';
 export { readRegions } from './world/regions';
 export type { RegionRow } from './world/regions';
+// 2026-11-24 (item directory): the World's item-source scripts and the .rgn spawns
+export { readRespawns } from './world/respawns';
+export type { CtrlDrops, RespawnRow, TitledRegion } from './world/respawns';
+export {
+  readDropEvents, readExcept, readExchanges, readExpDropLuck, readGiftboxes, readPackItems, readPropMoverExDrops,
+} from './inc/dropScripts';
+export type {
+  DropEventLine, ExceptRules, ExchangeSet, GiftboxEntry, MoverDropEntry, MoverDrops, ScriptWarn,
+} from './inc/dropScripts';
+export { DROP_ROLL, ITEM_DIRECTORY_KEY } from './web/itemDirectory';
+export {
+  ROLL, TWO_32, belowChance, chestChances, dropRoll, exchangePayChances, giftboxChance, itemChanceFactor, kindItemChance,
+  kindThreshold, listChances, luckRowOf, pickChance, questDropChance, round6,
+} from './web/dropMath';
+export type { ChestDrops, ListEntry } from './web/dropMath';
+export type {
+  ChancePair, WebDirEventDrop, WebDirMonster, WebDirSource, WebDirSpawn, WebItemDirectory,
+} from './web/itemDirectory';
 export { AUDIO_KEY } from './web/audio';
 export type { WebAudio, WebWorldMusic } from './web/audio';
 export { readWorldInc } from './inc/worldInc';

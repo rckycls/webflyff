@@ -5679,3 +5679,141 @@ fieldset:disabled .btn {
   .hud-redeem .auto-word { min-width: 44px; height: 28px; font-size: 12px; line-height: 26px; }
   .hud-redeem [data-control="WIDC_BUTTONS"] .auto-word { min-width: 96px; }
 }
+
+/* custom (owner 2026-11-24): the Item Directory (world/directory/itemDirectoryWindow.ts), 624 x 472 in V15's look: the search
+   and its matches in the edit tiles on the left, the item's name in the group bar, its icon and tooltip lines, the tab strip
+   under the sources' pages (the siege result window's pale page box), the foot's small words. No new colours: the list's,
+   the tooltip's (blue 0x2e70a9, green 0x005d00, red, purple 0x7f00ff) and the list's orange. */
+.hud-item-dir [data-control='WIDC_BACK'] { display: none; }
+.hud-item-dir .item-dir-results > [role='option'] { display: flex; align-items: center; gap: 4px; height: 20px; line-height: 20px; padding: 0 2px; }
+.hud-item-dir .item-dir-results > [data-unknown]:not([aria-selected='true']) { color: rgb(128, 128, 128); }
+.hud-item-dir .item-dir-results > [aria-selected='true'] { background: rgba(240, 0, 0, 0.235); }
+.hud-item-dir .item-dir-row-icon { flex: none; width: 18px; height: 18px; object-fit: contain; }
+.hud-item-dir .item-dir-row-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.hud-item-dir .item-dir-row-tag { flex: none; color: rgb(128, 128, 128); font-size: 10px; }
+.hud-item-dir .item-dir-note { padding: 4px 6px; color: rgb(64, 64, 64); white-space: normal; line-height: 14px; }
+.hud-item-dir .item-dir-more {
+  display: block; width: 100%; margin: 2px 0; padding: 2px; border: 0; background: none; font: inherit; line-height: 15px;
+  color: rgb(46, 112, 169); text-decoration: underline; cursor: pointer; text-align: center;
+}
+.hud-item-dir .item-dir-more:hover, .hud-item-dir .item-dir-link:hover { color: rgb(255, 128, 0); }
+.hud-item-dir .item-dir-icon > img { position: absolute; left: calc(50% - 16px); top: calc(50% - 16px); width: 32px; height: 32px; }
+.hud-item-dir .item-dir-line { white-space: pre-wrap; }
+.hud-item-dir .item-dir-kind { color: rgb(46, 112, 169); }
+.hud-item-dir .item-dir-page {
+  box-sizing: border-box; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; background: #f6f1ea;
+  border: 1px solid #8f8f8f;
+}
+.hud-item-dir .item-dir-sort {
+  position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 6px; padding: 2px 6px; line-height: 15px;
+  background: #f6f1ea; border-bottom: 1px solid #c8b8a8; color: rgb(64, 64, 64);
+}
+.hud-item-dir .item-dir-sort button, .hud-item-dir .item-dir-link {
+  border: 0; background: none; padding: 0 2px; font: inherit; color: rgb(46, 112, 169); cursor: pointer;
+}
+.hud-item-dir .item-dir-link { text-decoration: underline; }
+.hud-item-dir .item-dir-sort button[data-chosen] { color: rgb(255, 128, 0); font-weight: bold; }
+.hud-item-dir :is(.item-dir-mon, .item-dir-src) { padding: 3px 6px; border-bottom: 1px solid #e2d6c8; line-height: 14px; color: #000000; }
+.hud-item-dir :is(.item-dir-mon-top, .item-dir-src-head) { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.hud-item-dir .item-dir-mon-name { font-weight: bold; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-item-dir .item-dir-giant { flex: none; color: #ff0000; font-size: 10px; font-weight: bold; }
+.hud-item-dir .item-dir-boss { flex: none; color: #7f00ff; font-size: 10px; font-weight: bold; }
+.hud-item-dir .item-dir-chance { flex: none; margin-left: auto; color: #005d00; font-weight: bold; white-space: nowrap; }
+.hud-item-dir :is(.item-dir-mon-info, .item-dir-src-info) { display: flex; flex-wrap: wrap; gap: 0 6px; color: rgb(64, 64, 64); font-size: 11px; }
+.hud-item-dir .item-dir-base { margin-left: auto; color: rgb(128, 128, 128); white-space: nowrap; }
+.hud-item-dir .item-dir-places { color: rgb(46, 112, 169); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-item-dir .item-dir-foot { top: 3px !important; height: 37px !important; color: rgb(64, 64, 64); font-size: 10px; line-height: 12px; }
+.hud-item-dir .item-dir-rule { display: none; }
+.hud-item-dir [data-control='WIDC_STATIC3'] .hud-res-static-text { font-size: 11px; }
+
+/* The phone: a compact panel over the open bag (overBag), the Teleport window's frame and pale backing, in one column. The list
+   view shows the search and its matches (rows 32 px for a finger); a pick shows the item: Back and its name, its icon and
+   lines (a third of the height, scrolled), then the tabs and their pages, which scroll by the finger; never sideways. */
+@media (max-width: 1000px) and (pointer: coarse) {
+  .hud-item-dir:not([hidden]) {
+    left: calc(50% - min(320px, 50% - 8px)) !important; top: 8px !important; transform: none !important;
+    width: min(640px, calc(100% - 16px)) !important; height: calc(100% - var(--hud-taskbar-height, 48px) - 16px) !important;
+    display: flex !important; flex-direction: column; overflow: hidden;
+  }
+  .hud-item-dir { background: none !important; box-shadow: none !important; border-radius: 0 !important; }
+  .hud-item-dir > .hud-window-frame {
+    display: grid !important; grid-template-columns: 16px minmax(0, 1fr) 16px; grid-template-rows: 16px 16px minmax(0, 1fr) 16px;
+  }
+  .hud-item-dir > .hud-window-frame > div { position: static !important; width: auto !important; height: auto !important; }
+  .hud-item-dir > .hud-window-title {
+    height: 18px !important; padding-top: 3px; background: none !important; border-radius: 0 !important; box-shadow: none !important;
+    font-size: 12px !important; line-height: 14px !important;
+  }
+  .hud-item-dir > .hud-window-close { left: auto !important; right: 7px !important; }
+  .hud-item-dir > .hud-window-close::before { content: ''; position: absolute; inset: -8px -8px -10px -12px; }
+  .hud-item-dir::before {
+    content: ''; position: absolute; inset: 3px 5px 7px 3px; border-radius: 4px; background: rgba(250, 238, 230, 0.92); pointer-events: none;
+  }
+  .hud-item-dir .hud-edit-tiles {
+    position: absolute !important; inset: 0 !important; display: grid !important; grid-template-columns: 8px minmax(0, 1fr) 8px;
+    grid-template-rows: 8px minmax(0, 1fr) 10px; pointer-events: none;
+  }
+  .hud-item-dir .hud-edit-tiles:not(:has(> :nth-child(7))) { grid-template-rows: 8px 10px; }
+  .hud-item-dir .hud-edit-tiles > div { position: static !important; width: auto !important; height: auto !important; }
+  .hud-item-dir > .hud-window-body {
+    position: relative !important; left: auto !important; top: auto !important; width: auto !important; height: auto !important;
+    flex: 1 1 auto; min-height: 0; box-sizing: border-box; margin: 22px 8px 10px 4px; padding: 4px 6px 6px;
+    font: 12px/15px Verdana, Tahoma, sans-serif; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; overflow: hidden;
+  }
+  .hud-item-dir :is(.hud-res-static, .hud-res-text, .hud-res-list, .hud-res-custom, .hud-res-edit, .hud-picture-button) {
+    position: relative !important; left: auto !important; top: auto !important; min-width: 0;
+  }
+  .hud-item-dir :is(.hud-res-static, .hud-res-text, .hud-res-list, .hud-res-custom, .hud-res-edit) { width: auto !important; height: auto !important; }
+  .hud-item-dir :is(.hud-res-text, .hud-res-list) > .hud-res-scroll { display: none; }
+  /* the list view */
+  .hud-item-dir[data-view='list'] > .hud-window-body { grid-template-rows: 36px 16px minmax(0, 1fr); }
+  .hud-item-dir[data-view='list'] :is([data-control='WIDC_STATIC1'], [data-control='WIDC_CUSTOM1'], [data-control='WIDC_TEXT1'],
+    [data-control='WIDC_CUSTOM2'], [data-control='WIDC_TEXT2'], [data-control='WIDC_BACK']) { display: none !important; }
+  .hud-item-dir [data-control='WIDC_EDIT1'] input { font-size: 16px; line-height: 22px; padding: 4px 6px; }
+  .hud-item-dir .hud-res-list-rows {
+    position: absolute !important; inset: 3px 3px 5px !important; width: auto !important; height: auto !important; padding: 0 2px;
+    overflow-x: hidden; overscroll-behavior: contain; touch-action: pan-y;
+  }
+  .hud-item-dir .item-dir-results > [role='option'] { height: 32px; line-height: 32px; gap: 8px; padding: 0 6px; border-bottom: 1px solid #f0e2d8; }
+  .hud-item-dir .item-dir-row-icon { width: 24px; height: 24px; }
+  .hud-item-dir .item-dir-row-tag { font-size: 11px; }
+  .hud-item-dir .item-dir-more { min-height: 36px; font-size: 13px; }
+  /* the item view */
+  .hud-item-dir[data-view='item'] > .hud-window-body {
+    grid-template-columns: 44px minmax(0, 1fr); grid-template-rows: 30px minmax(48px, 22%) minmax(0, 1fr);
+  }
+  /* the foot's rule is the last line of the monsters' list here, so the rows have the room */
+  .hud-item-dir[data-view='item'] :is([data-control='WIDC_EDIT1'], [data-control='WIDC_STATIC3'], [data-control='WIDC_LISTBOX1'],
+    [data-control='WIDC_TEXT2']) { display: none !important; }
+  .hud-item-dir .item-dir-rule { display: block; font-size: 11px; line-height: 14px; }
+  .hud-item-dir [data-control='WIDC_BACK'] { grid-area: 1 / 1 / 2 / 2; }
+  .hud-item-dir[data-view='item'] [data-control='WIDC_BACK'] { display: block; }
+  .hud-item-dir [data-control='WIDC_STATIC1'] { grid-area: 1 / 2 / 2 / 3; min-height: 22px; align-self: center; }
+  .hud-item-dir [data-control='WIDC_STATIC1'] .hud-res-static-text { overflow: hidden; text-overflow: ellipsis; right: 4px; }
+  .hud-item-dir [data-control='WIDC_CUSTOM1'] { grid-area: 2 / 1 / 3 / 2; width: 40px !important; height: 40px !important; }
+  .hud-item-dir [data-control='WIDC_TEXT1'] { grid-area: 2 / 2 / 3 / 3; min-height: 0; }
+  .hud-item-dir [data-control='WIDC_TEXT1'] .hud-res-text-body {
+    position: absolute !important; inset: 3px 4px 5px !important; width: auto !important; height: auto !important; padding: 2px 4px;
+    overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; touch-action: pan-y;
+  }
+  .hud-item-dir [data-control='WIDC_CUSTOM2'] { grid-area: 3 / 1 / 4 / 3; min-height: 0; }
+  .hud-item-dir .item-dir-page { touch-action: pan-y; }
+  .hud-item-dir .item-dir-sort { padding: 2px 6px; gap: 10px; }
+  .hud-item-dir .item-dir-sort button { min-height: 26px; padding: 0 8px; font-size: 13px; }
+  .hud-item-dir :is(.item-dir-mon, .item-dir-src) { padding: 4px 8px; line-height: 16px; }
+  .hud-item-dir .item-dir-mon-name { white-space: normal; overflow-wrap: anywhere; }
+  .hud-item-dir .item-dir-places { white-space: normal; overflow-wrap: anywhere; font-size: 12px; }
+  .hud-item-dir :is(.item-dir-mon-info, .item-dir-src-info) { font-size: 12px; }
+  .hud-item-dir .item-dir-link { min-height: 28px; padding: 0 4px; }
+  .hud-item-dir .hud-picture-button[data-word] {
+    box-sizing: border-box; width: 44px !important; height: 28px !important; margin: 0; padding: 0;
+    border: 1px solid #a3a3a3 !important; border-radius: 5px !important;
+    background: linear-gradient(#ffffff, #f6f6f6 45%, #e1e1e1 55%, #f3f3f3) !important;
+    box-shadow: inset 0 1px 0 #ffffff, 0 1px 1px #00000033 !important;
+    color: #ffffff !important; font: bold 11px/26px Verdana, Tahoma, sans-serif !important; text-align: center; white-space: nowrap;
+    text-shadow: 1px 0 #7d7d7d, -1px 0 #7d7d7d, 0 1px #7d7d7d, 0 -1px #7d7d7d, 1px 1px #7d7d7d !important;
+  }
+  .hud-item-dir .hud-picture-button[data-word]::after { content: attr(data-word); }
+  .hud-item-dir .hud-picture-button[data-word]:active { background: linear-gradient(#e9e9e9, #dadada) !important; }
+  .world:has(.hud-item-dir:not([hidden])) :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
+}

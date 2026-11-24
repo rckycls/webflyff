@@ -34,6 +34,13 @@ export interface CharacterDef {
   image?: string;
   /** The first token of the block as written (`CHARACTER::m_szKey`; the C++ looks characters up in lower case). */
   key: string;
+  /**
+   * 2026-11-24 (item directory), only with `vendor`: `AddVendorItem` (and `AddVendorItemLang` for the World's language)
+   * rows, `m_venderItemAry[ slot ]`: the items of a kind, job and `dwItemRare` range the shop tab sells.
+   */
+  vendorItems?: Array<{ slot: number; kind3: number; job: number; min: number; max: number }>;
+  /** 2026-11-24, only with `vendor`: `AddVendorItem2( slot, item )`, `m_venderItemAry2` (a chip vendor's own list). */
+  vendorItems2?: Array<{ slot: number; item: number }>;
   /** `m_strName`: the text of `SetName ( IDS_... )` or `m_szName = ...`, the last one in the block; '' if none. */
   name: string;
 }
@@ -83,6 +90,7 @@ export function readCharacterInc(
   defines: ReadonlyMap<string, number>,
   strings: ReadonlyMap<string, string>,
   file = 'character.inc',
+  vendor?: { language: number; subLanguage: number },
 ): CharacterDef[] {
   const r = new ScriptReader(text, defines, strings, { file, reader: READER, cppRef: CPP_REF });
   const characters: CharacterDef[] = [];
@@ -193,6 +201,32 @@ export function readCharacterInc(
           break;
         }
         default: {
+          // 2026-11-24 (item directory): the shop lists, kept only when asked (Project.cpp:3120-3175)
+          if (vendor !== undefined && /^AddVend[oe]rItem(Lang|2)?$/.test(statement.text)) {
+            const n = (what: string): number => {
+              const value = r.number(what);
+              r.token(`the separator after ${what}`);
+              return value;
+            };
+            r.token("'('");
+            if (statement.text.endsWith('2')) {
+              const slot = n('the vendor tab');
+              const item = n('the item');
+              (character.vendorItems2 ??= []).push({ slot, item });
+            } else {
+              const lang = statement.text.endsWith('Lang') ? [n('the language'), n('the sub-language')] : null;
+              const slot = n('the vendor tab');
+              const kind3 = n('the kind');
+              const job = n('the job');
+              const min = n('the first unique');
+              const max = n('the last unique');
+              n('the total');
+              if (lang === null || (lang[0] === vendor.language && lang[1] === vendor.subLanguage)) {
+                (character.vendorItems ??= []).push({ slot, kind3, job, min, max });
+              }
+            }
+            break;
+          }
           const pattern = STATEMENTS.get(statement.text);
           if (pattern !== undefined) {
             const what = `an argument of ${statement.text}`;

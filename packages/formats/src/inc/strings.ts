@@ -107,7 +107,7 @@ export function readStringTable(text: string, file = '<string table>'): Map<stri
  * the packs, and the readers here do not need them.) `lordskill` is read for `__VER >= 12`, `honorList` for
  * `__VER >= 13`.
  */
-const STRING_FILES: readonly string[] = [
+export const STRING_FILES: readonly string[] = [
   'character.txt.txt',
   'character-etc.txt.txt',
   'character-school.txt.txt',

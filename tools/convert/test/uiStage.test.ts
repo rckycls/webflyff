@@ -22,7 +22,8 @@ describe('ui stage', () => {
     const names = DEFAULT_STAGES.map((s) => s.name);
     expect(names.indexOf('ui')).toBe(names.indexOf('effects') + 1);
     expect(names.indexOf('ui')).toBeLessThan(names.indexOf('worlds'));
-    expect(names.indexOf('data')).toBe(names.length - 1);
+    // 2026-11-24: the item directory's stage after data (it reads the server's Resource folder only)
+    expect(names.indexOf('data')).toBe(names.length - 2);
   });
 });
 

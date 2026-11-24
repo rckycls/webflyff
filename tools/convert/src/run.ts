@@ -5,6 +5,7 @@ import { audioStage } from './audio/audioStage';
 import { chatStage } from './data/chatCatalog';
 import { ultimateStage } from './data/ultimateCatalog';
 import { gameDataStage } from './data/gameDataStage';
+import { directoryStage } from './directory/directoryStage';
 import { effectsStage } from './effects/effectsStage';
 import { modelsStage } from './models/modelsStage';
 import { AssetWriter } from './output/AssetWriter';
@@ -26,6 +27,8 @@ export interface StageContext {
   maxTextureSize?: number;
   /** Absolute output folder. */
   outDir: string;
+  /** 2026-11-24 (item directory): the server's Resource folder, if one was found (read-only). */
+  resource?: string;
 }
 
 export interface Stage {
@@ -52,6 +55,8 @@ export const DEFAULT_STAGES: readonly Stage[] = [
   // 2026-11-10: the jewel windows' catalog, on its own (`--only ultimate`); it names no other stage's file
   ultimateStage,
   gameDataStage,
+  // custom (owner 2026-11-24): the Item Directory's catalog, from the server's Resource folder (`--only directory`)
+  directoryStage,
 ];
 
 export interface RunOptions {
@@ -63,6 +68,8 @@ export interface RunOptions {
   allowFailures?: boolean;
   jobs?: number;
   maxTextureSize?: number;
+  /** 2026-11-24 (item directory): the server's Resource folder (read-only); the directory stage needs it. */
+  resource?: string;
   stages?: readonly Stage[];
   /** Progress and summary lines; defaults to the console. */
   log?: (line: string) => void;
@@ -101,6 +108,7 @@ export async function run(opts: RunOptions): Promise<number> {
     jobs: opts.jobs ?? defaultJobs(),
     maxTextureSize: opts.maxTextureSize,
     outDir,
+    ...(opts.resource !== undefined ? { resource: path.resolve(opts.resource) } : {}),
   };
 
   log(`Converting ${client.root} to ${outDir}`);

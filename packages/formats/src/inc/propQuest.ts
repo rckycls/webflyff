@@ -64,12 +64,27 @@ function numberOf(arg: Arg | undefined): number {
 const textOf = (arg: Arg | undefined): string => arg?.map((tok) => tok.text).join('') ?? '';
 const languageOf = (arg: Arg | undefined): number => LANGUAGES[textOf(arg)] ?? numberOf(arg);
 
+/**
+ * 2026-11-24 (item directory): one `QuestItem( mover, item, probability, number )` of a quest (Project.cpp:2304-2321,
+ * :2434-2449): the mover drops the item while the killer has the quest in `state` (0 for one outside a state block).
+ */
+export interface QuestDrop {
+  quest: number;
+  state: number;
+  mover: number;
+  item: number;
+  /** Out of 3,000,000,000, unsigned (`xRandom( 3000000000 ) <= dwProbability`, Mover.cpp:7540). */
+  probability: number;
+  number: number;
+}
+
 export function readPropQuest(
   text: string,
   defines: ReadonlyMap<string, number>,
   strings: ReadonlyMap<string, string>,
   file = 'propQuest.inc',
   skip?: (error: FormatError) => void,
+  drops?: (drop: QuestDrop) => void,
 ): WebQuest[] {
   const r = new ScriptReader(text, defines, strings, { file, reader: READER, cppRef: CPP_REF });
   const quests: WebQuest[] = [];
@@ -258,6 +273,12 @@ export function readPropQuest(
         // TRUE whatever the arguments (`SetEndRewardPetLevelup();`, Project.cpp:2167-2170)
         case 'SetEndRewardPetLevelup': rewards().petLevelup = true; break;
         case 'SetDesc': if (state !== undefined) quest.states[state] = textOf(args[0]); break;
+        // 2026-11-24 (item directory): the quest's monster drops, told to `drops` only (not in WebQuest)
+        case 'QuestItem':
+          if (drops !== undefined && args.length >= 4) {
+            drops({ quest: quest.id, state: state ?? 0, mover: n(0), item: n(1), probability: n(2) >>> 0, number: n(3) });
+          }
+          break;
         default:
           if (name.startsWith('SetBeginCond') && args.some((arg) => numberOf(arg) !== 0)) quest.beginUnsupported = true;
           // Other statements are read and dropped (SetDialog, QuestItem, ...).
