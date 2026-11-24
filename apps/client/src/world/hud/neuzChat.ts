@@ -268,8 +268,9 @@ export class NeuzChat {
     frame.element.classList.add('hud-neuz-chat');
     frame.onResize = () => { this.layout(); this.keepPlace(); };
     frame.onPlaced = () => this.keepPlace();
-    // closed by its Close or by Escape: the line given up, its place kept to open there again
-    frame.onClose = () => { this.close(); this.at = frame.position; };
+    // closed by its Close or by Escape: the line given up, its place kept to open there again; 2026-11-24 (owner): and what
+    // was typed and not sent cleared, so that the chat opens again on an empty line (on the phone's docked chat too)
+    frame.onClose = () => { this.close(); this.clearLine(); this.at = frame.position; };
     this.strip = doc.createElement('div');
     this.strip.className = 'neuz-chat-strip';
     frame.body.before(this.strip);
@@ -534,6 +535,14 @@ export class NeuzChat {
   /** Closes the chat (`WIDC_CLOSE`); the System window stays as it is. */
   hide(): void {
     this.frame.close();
+  }
+
+  /** 2026-11-24 (owner): the line emptied as the chat closes: the words not sent, the command list, the recalled draft. */
+  private clearLine(): void {
+    this.input.value = '';
+    this.history.forgetDraft();
+    this.suggestions.hide();
+    this.drawMacro();
   }
 
   /** help.inc's texts (`data/chat.json`), for the Help button's window. */

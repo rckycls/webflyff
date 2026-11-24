@@ -102,6 +102,57 @@ describe('NeuzChat: the window', () => {
     expect(chat.typing).toBe(false);
   });
 
+  it('2026-11-24 (owner): words typed and not sent go as the chat closes, by Close or Escape; it opens on an empty line', () => {
+    const { chat, send } = make();
+    chat.open();
+    type(chat, 'half a sentence');
+    expect($(chat, '.neuz-chat-macro').dataset.full).toBe('true');
+    $<HTMLButtonElement>(chat, '[aria-label="Close"]').click();
+    expect(input(chat).value).toBe('');
+    expect($(chat, '.neuz-chat-macro').dataset.full).toBeUndefined();
+    chat.open();
+    expect(input(chat).value).toBe('');
+    type(chat, 'other words');
+    key(input(chat), 'Escape');
+    expect(chat.element.hidden).toBe(true);
+    expect(input(chat).value).toBe('');
+    chat.open();
+    expect(input(chat).value).toBe('');
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('2026-11-24: leaving the line with the chat open keeps the words; a draft once cleared is not brought back by Arrow Down', () => {
+    const { chat } = make();
+    chat.open();
+    type(chat, 'sent before');
+    key(input(chat), 'Enter');
+    chat.open();
+    type(chat, 'kept while open');
+    document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    expect(chat.typing).toBe(false);
+    expect(input(chat).value).toBe('kept while open');
+    // Arrow Up keeps the draft aside; the chat closes; Arrow Down has nothing to bring back
+    chat.open();
+    key(input(chat), 'ArrowUp');
+    expect(input(chat).value).toBe('sent before');
+    chat.hide();
+    chat.open();
+    expect(input(chat).value).toBe('');
+    key(input(chat), 'ArrowDown');
+    expect(input(chat).value).toBe('');
+  });
+
+  it("2026-11-24: the phone's docked chat clears its line as its Close shuts it", () => {
+    const { chat } = make();
+    chat.dock({ left: 0, top: 680, width: 640 });
+    chat.open();
+    type(chat, 'typed on the phone');
+    $<HTMLButtonElement>(chat, '[aria-label="Close"]').click();
+    expect(chat.element.hidden).toBe(true);
+    chat.open();
+    expect(input(chat).value).toBe('');
+  });
+
   it('F1 to F9 typed in the line reach the game (Neuz.cpp:1222-1223); the other keys do not', () => {
     const worldKey = vi.fn();
     window.addEventListener('keydown', worldKey);
