@@ -23,12 +23,14 @@ export interface FakeIo extends RoleIo {
   logs: string[];
   /** How often a town walk said the bot is trapped. */
   trappedCount: number;
+  /** What `moveInfo` says. */
+  moveText: string;
 }
 
 export function fakeIo(random: () => number = () => 0.5): FakeIo {
   const io: FakeIo = {
     t: 0, pos: [0, 0, 0], isDead: false, isCombat: false, places: new PlaceBook(), dest: null, items: new Map(), calls: [], dropped: [],
-    playersNear: false, stuck: false, putBackCount: 0, logs: [], trappedCount: 0,
+    playersNear: false, stuck: false, putBackCount: 0, logs: [], trappedCount: 0, moveText: 'run 0.100',
     now: () => io.t,
     random,
     position: () => io.pos,
@@ -55,6 +57,7 @@ export function fakeIo(random: () => number = () => 0.5): FakeIo {
     onDrop: (role) => io.dropped.push(role),
     putBacks: () => io.putBackCount,
     trapped: () => { io.trappedCount++; },
+    moveInfo: () => io.moveText,
     log: (line) => io.logs.push(line),
   };
   return io;

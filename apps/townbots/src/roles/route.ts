@@ -30,8 +30,9 @@ export class RouteWalker {
   private returning = false;
   private status: WalkStatus = 'walking';
   private lastTickAt: number;
-  /** The World's put-backs of the bot when the leg began (`RoleIo.putBacks`). */
+  /** The World's put-backs of the bot when the leg began (`RoleIo.putBacks`), and where the leg began. */
   private legPutBacks = 0;
+  private legFrom: Vec3 | undefined;
 
   constructor(points: readonly Vec3[], private readonly io: RoleIo, opts: { reverse?: boolean } = {}) {
     this.points = opts.reverse === true ? [...points].reverse() : [...points];
@@ -90,6 +91,7 @@ export class RouteWalker {
       this.best = pos === undefined ? Infinity : groundDistance(pos, target);
       this.progressAt = now;
       this.legPutBacks = this.io.putBacks();
+      this.legFrom = pos;
     }
   }
 
@@ -102,7 +104,8 @@ export class RouteWalker {
     // where it stands, and whether the World kept putting it back (its move check refused the positions it claimed)
     const n = this.io.putBacks() - this.legPutBacks;
     const back = n === 0 ? 'the World never put it back' : n === 1 ? 'the World put it back once' : `the World put it back ${n} times`;
-    this.io.log(`stuck at ${pos.map(Math.round).join(',')} on the way to ${this.points[this.index]!.map(Math.round).join(',')} (${back}): turning back`);
+    const moved = this.legFrom === undefined ? 0 : groundDistance(pos, this.legFrom);
+    this.io.log(`stuck at ${pos.map(Math.round).join(',')} on the way to ${this.points[this.index]!.map(Math.round).join(',')} (moved ${moved.toFixed(1)} m; ${this.io.moveInfo()}; ${back}): turning back`);
     this.returning = true;
     this.points = this.points.slice(0, this.index).reverse();
     this.index = 0;

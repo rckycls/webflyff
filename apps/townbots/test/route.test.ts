@@ -43,7 +43,8 @@ describe('RouteWalker', () => {
       if (t === 5000) io.putBackCount = 5;
       walker.tick();
     }
-    expect(io.logs).toEqual(['stuck at 20,0,0 on the way to 30,0,0 (the World put it back 3 times): turning back']);
+    // 2026-11-24 (evening): how far it got on the leg and what its own mover says (its run, state, walk), for the log
+    expect(io.logs).toEqual(['stuck at 20,0,0 on the way to 30,0,0 (moved 0.0 m; run 0.100; the World put it back 3 times): turning back']);
   });
 
   it('time the program stood still is no time stuck (2026-11-24): the 20 s count only while it runs', () => {

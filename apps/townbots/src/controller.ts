@@ -9,6 +9,7 @@ import { useMotion } from '@flyffweb/client/src/world/motion/motionRules';
 import { MotId } from '@flyffweb/client/src/world/motion/motionTable';
 import { ObjSta, ObjStaF } from '@flyffweb/client/src/world/sim/constants';
 import { isDie } from '@flyffweb/client/src/world/WorldState';
+import { isFrozen } from '@flyffweb/client/src/world/gmModes';
 import type { BotBody } from './body';
 import { AutoPlayFeed, headlessHooks } from './hooks';
 import type { PartyHooks } from './hooks';
@@ -702,6 +703,15 @@ export class BotController {
       onDrop: (role) => this.w.planner.drop(this.key, role),
       putBacks: () => body.putBacks,
       trapped: () => { this.trappedNow = true; },
+      moveInfo: () => {
+        const s = self();
+        if (s === undefined) return 'not in the world';
+        const hex = (n: number): string => `0x${(n >>> 0).toString(16)}`;
+        // what the game keeps of a character from one log-in to the next too: its buffs and its mode
+        const buffs = s.buffs.list(Date.now()).map((b) => b.id).join(' ') || 'none';
+        return `run ${s.act.body.speed.toFixed(3)}, state ${hex(s.act.state)}/${hex(s.act.stateFlag)}, motion ${s.act.motion}, ${s.dest === null ? 'no walk target' : 'a walk target'}`
+          + `${isDie(s) ? ', dead' : ''}${isFrozen(s) ? ', frozen' : ''}, mode ${hex(s.added.player?.mode ?? 0)}, buffs ${buffs}`;
+      },
       log: (line) => this.w.log(`${this.name}: ${line}`),
     };
   }

@@ -59,6 +59,11 @@ export interface RoleIo {
    * the first run of 120: bots left on fenced grass by the bridge since round 2). It takes its town's Blinkwing.
    */
   trapped(): void;
+  /**
+   * What the bot's own mover says now, for a stuck walk's log line (2026-11-24, evening: walks stuck though the way is
+   * clear): its run a step, its state and flags, whether it has a walk target, dead, frozen.
+   */
+  moveInfo(): string;
   log(line: string): void;
 }
 
