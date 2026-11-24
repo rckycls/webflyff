@@ -29,11 +29,14 @@ export interface Talker {
 
 interface Running { speakers: Talker[]; world: number; script: Script; next: number; nextAt: number; key: string }
 
-interface Group { readyAt: number; recent: Script[] }
+/** What a group of speakers last played (the last 20 scripts); the 10-20 min wait is per bot (`readyAt`). */
+interface Group { recent: Script[] }
 
 export class ConversationBook {
   private readonly running: Running[] = [];
   private readonly groups = new Map<string, Group>();
+  /** When a bot may start a script again (ms), by name: a changed group does not shorten its wait. */
+  private readonly readyAt = new Map<string, number>();
 
   constructor(
     private readonly scripts: Readonly<Partial<Record<Lang, Script[]>>>,
@@ -64,7 +67,7 @@ export class ConversationBook {
       if (inScript.has(seed.name)) continue;
       const scripts = this.scripts[seed.lang!];
       if (scripts === undefined || scripts.length === 0) continue;
-      const cluster = this.cluster(seed, free, inScript);
+      const cluster = this.cluster(seed, free, inScript).filter((b) => now >= (this.readyAt.get(b.name) ?? 0));
       if (cluster.length < 2 || !cluster.some((b) => b.realPlayerWithin(PLAYER_M))) continue;
       const started = this.start(cluster, scripts, now);
       if (started) for (const s of started.speakers) inScript.add(s.name);
@@ -102,8 +105,7 @@ export class ConversationBook {
     const size = eligible[0]!.speakers;
     const speakers = cluster.slice(0, size);
     const key = speakers.map((s) => s.name).sort().join('\n');
-    const group = this.groups.get(key) ?? { readyAt: 0, recent: [] };
-    if (now < group.readyAt) return undefined;
+    const group = this.groups.get(key) ?? { recent: [] };
     if (this.random() >= this.startChance) return undefined;
     const sized = eligible.filter((s) => s.speakers === size);
     const n = Math.min(AVOID_LAST, sized.length - 1);
@@ -112,7 +114,8 @@ export class ConversationBook {
     const script = fresh[Math.min(fresh.length - 1, Math.floor(this.random() * fresh.length))]!;
     group.recent.push(script);
     if (group.recent.length > AVOID_LAST) group.recent.shift();
-    group.readyAt = now + GROUP_WAIT_MIN_MS + this.random() * GROUP_WAIT_SPAN_MS;
+    const readyAt = now + GROUP_WAIT_MIN_MS + this.random() * GROUP_WAIT_SPAN_MS;
+    for (const s of speakers) this.readyAt.set(s.name, readyAt);
     this.groups.set(key, group);
     const run: Running = { speakers, world: speakers[0]!.worldId, script, next: 1, nextAt: 0, key };
     this.sayLine(run, script.lines[0]!);

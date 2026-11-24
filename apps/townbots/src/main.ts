@@ -171,7 +171,9 @@ async function main(): Promise<void> {
   const scripts = Object.fromEntries(Object.entries(settings.talk?.langs ?? {}).map(([lang, t]) => [lang, t.scripts]));
   const book = new ConversationBook(scripts, Math.random, () => Date.now());
   const talkers = controllers.map((c) => c.talker());
-  const talkTimer = setInterval(() => book.tick(talkers), 2_000);
+  const talkTimer = setInterval(() => {
+    try { book.tick(talkers); } catch (error) { log(`conversations: ${(error as Error).message}`); }
+  }, 2_000);
   log(`town bots: ${handles.length} bots in ${regions.size} regions, their gateway on 127.0.0.1:${gateway.port}`);
   // what the bots cost the server, every 10 minutes
   let cpu = process.cpuUsage();
@@ -209,6 +211,7 @@ async function main(): Promise<void> {
     clearInterval(usage);
     clearInterval(stockTimer);
     clearInterval(shoutTimer);
+    clearInterval(talkTimer);
     saveStock();
     log('stopping: every bot leaves');
     void runner.stop().then(() => gateway.close()).finally(() => process.exit(0));

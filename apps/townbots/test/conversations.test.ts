@@ -178,4 +178,22 @@ describe('ConversationBook', () => {
     expect(book.active()).toBe(1);
     expect(c.said.length).toBe(0);
   });
+
+  it("the wait follows each bot: A, B, C together, AB talked, B busy: A and C do not start at once", () => {
+    const { clock, book } = setup([two]);
+    const a = bot("A", 0), b = bot("B", 5), c = bot("C", 8);
+    book.tick([a, b, c]);
+    expect(a.said).toEqual(["a0"]);
+    clock.t = 10_000; book.tick([a, b, c]);
+    clock.t = 20_000; book.tick([a, b, c]);
+    expect(book.active()).toBe(0);
+    b.busy = true;
+    clock.t = 30_000; book.tick([a, b, c]);
+    expect(c.said.length).toBe(0);
+    expect(a.said).toEqual(["a0", "a2"]);
+    clock.t = 10 * MIN - 1; book.tick([a, b, c]);
+    expect(c.said.length).toBe(0);
+    clock.t = 20 * MIN + 1; book.tick([a, b, c]);
+    expect(a.said.length).toBe(3);
+  });
 });
