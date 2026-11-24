@@ -68,3 +68,42 @@ describe('TownGraph with the fields', () => {
     expect(graph.path([0.5, 0, 0], FIELD)).toEqual([A, B, R0, R1, R2, FIELD]);
   });
 });
+
+describe('revival points (2026-11-24, the first live run: bots revived in a pit no walk left)', () => {
+  // where the game revives a bot (and a Blinkwing lands): a chain of points out to the town, nodes of the graph only
+  const R0: Vec3 = [-30, 0, 0], R1: Vec3 = [-20, 0, 5];
+  const withRevival = (): Places => ({
+    ...places([['town[0]', 'town[1]'], ['revival[0]', 'revival[1]'], ['revival[1]', 'town[0]']]), revival: [R0, R1],
+  });
+
+  it('are town nodes by name, after the places a bot stops at', () => {
+    expect([...townNodes(withRevival()).keys()].slice(-2)).toEqual(['revival[0]', 'revival[1]']);
+  });
+
+  it('lead a bot revived there out along their links', () => {
+    expect(new TownGraph(withRevival()).path([-29.5, 0, 0], B)).toEqual([R0, R1, A, B]);
+  });
+});
+
+describe('revival points are ways out only, and a walk starts at its own height (2026-11-24 night: bots walked back into the pit)', () => {
+  // the town at height 0; a pit 14 m below, its revival point and the way up joined to town[0]
+  const A2: Vec3 = [0, 0, 0], B2: Vec3 = [10, 0, 0], C2: Vec3 = [20, 0, 0], X2: Vec3 = [-25, 0, 40];
+  const PIT: Vec3 = [-30, -14, 0], UP: Vec3 = [-20, -14, 5];
+  const pitTown = (): Places => ({
+    town: [A2, B2, C2, X2], lodestar: A2, shopSpots: [], spots: [], routes: {}, revival: [PIT, UP],
+    townLinks: [['town[0]', 'town[1]'], ['town[1]', 'town[2]'], ['revival[0]', 'revival[1]'], ['revival[1]', 'town[0]'], ['revival[1]', 'town[3]']],
+  });
+
+  it('a bot standing in the town above the pit starts from a town place at its height, not from the pit below it', () => {
+    expect(new TownGraph(pitTown()).path([-21, 0, 5], C2)).toEqual([A2, B2, C2]);
+  });
+
+  it('never goes through the pit between two town places', () => {
+    // town[3] is joined to the rest only through the pit's way up: no path in, so a straight walk
+    expect(new TownGraph(pitTown()).path([-25, 0, 39], A2)).toEqual([A2]);
+  });
+
+  it('a bot in the pit walks out along them', () => {
+    expect(new TownGraph(pitTown()).path([-29.5, -14, 0], C2)).toEqual([PIT, UP, A2, B2, C2]);
+  });
+});

@@ -30,17 +30,11 @@ import { writeStock } from './stock';
 import type { TownBotsSettings } from './settings';
 import { runSetup } from './setupRun';
 import { TownGraph } from './townGraph';
-import { objectCenters } from './worlds';
+import { OBJECTS_RADIUS, objectCenters } from './worlds';
 import { processPart } from './process';
 
 /** The bots' gateway takes only this origin, and listens on 127.0.0.1 alone. */
 const ORIGIN = 'http://townbots.localhost';
-/**
- * The placed objects are loaded once per world, this many tiles around every place the bots go (`objectCenters`: towns,
- * routes, fields; the route points stand at most about 100 m apart, so one tile round each covers every walk, and far
- * fewer tiles load than two would round points kilometres apart).
- */
-const OBJECTS_RADIUS = 1;
 
 /** The bots' own gateway: the public one's routes, on loopback only, for one origin, with room for every bot. */
 function botGatewayConfig(settings: TownBotsSettings): { config: GatewayConfig; certifierAddress: string } {
@@ -82,8 +76,10 @@ function makeShared(settings: TownBotsSettings, assets: DiskAssets, data: Shared
       objects.set(worldId, 'loading');
       // every place the bots of this world go: towns, routes, fields (objectCenters)
       const centers = objectCenters(settings.regions, worldId);
+      // how long it took (2026-11-24): the tiles are read in one go, and the bots stand still meanwhile
+      const from = Date.now();
       placedObjectsAround(assets, world(worldId).manifest, centers, OBJECTS_RADIUS).then(
-        (shapes) => { objects.set(worldId, shapes); log(`placed objects of world ${worldId} loaded`); },
+        (shapes) => { objects.set(worldId, shapes); log(`placed objects of world ${worldId} loaded (${centers.length} places, ${((Date.now() - from) / 1000).toFixed(1)} s)`); },
         (error: Error) => { objects.set(worldId, 'failed'); log(`placed objects of world ${worldId}: ${error.message}`); },
       );
       return undefined;
@@ -162,7 +158,8 @@ async function main(): Promise<void> {
   // 2026-11-24: a shout every 3-5 minutes from one shouter in the game; each program shouts its share of them
   const shouters = controllers.filter((c) => c.body.spec.shout);
   const allShouters = all.bots.filter((b) => b.shout).length;
-  const clock = new ShoutClock(Math.random, () => Date.now(), settings.talk === undefined || allShouters === 0 ? 0 : shouters.length / allShouters);
+  const clock = new ShoutClock(Math.random, () => Date.now(), settings.talk === undefined || allShouters === 0 ? 0 : shouters.length / allShouters,
+    settings.talk?.shoutEverySeconds);
   const shoutLines = new LinePicker(Math.random), viShoutLines = new LinePicker(Math.random);
   const shoutTimer = setInterval(() => {
     if (!clock.due()) return;

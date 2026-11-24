@@ -3,6 +3,13 @@
 // town, and a world of their own, need their own objects, not only the town's round its lodestar).
 import type { Region } from './settings';
 
+/**
+ * The placed objects are loaded once per world, this many tiles around every place the bots go (`objectCenters`: towns,
+ * routes, fields; the route points stand at most about 100 m apart, so one tile round each covers every walk, and far
+ * fewer tiles load than two would round points kilometres apart). The places check loads the same.
+ */
+export const OBJECTS_RADIUS = 1;
+
 /** The (x, z) of every place the regions in `worldId` use. */
 export function objectCenters(regions: Readonly<Record<string, Region>>, worldId: number): Array<[number, number]> {
   const centers: Array<[number, number]> = [];

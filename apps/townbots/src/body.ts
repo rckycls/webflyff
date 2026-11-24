@@ -73,13 +73,16 @@ const LETTER_PLAY_FIRST = 0x41, LETTER_PLAY_LAST = 0x46, LETTER_SETUP = 0x50;
 
 /**
  * Why the bot must not play with the letter its own ADD_OBJ carries (`player.authorization`), or undefined: in the setup
- * only P, otherwise only A-F. A bot left GM by a setup that was cut off never plays as an administrator.
+ * only P, otherwise only A-F. A bot left GM by a setup that was cut off never plays as an administrator. 2026-11-24 (the
+ * first run of 120): the letter the World gives is the account's, or for a VIP account its character's, and a setup
+ * left P on the characters (the install and the maintenance now set the characters' letters too). The bot leaves and
+ * tries again (the runner's waits); a letter that stays wrong shows in TownBots -Status.
  */
 export function letterRefusal(authorization: number, setup: boolean): string | undefined {
   const letter = String.fromCharCode(authorization);
   if (setup) return authorization === LETTER_SETUP ? undefined : `the setup needs the GM letter P, but the account has the letter ${letter}`;
   return authorization >= LETTER_PLAY_FIRST && authorization <= LETTER_PLAY_LAST ? undefined
-    : `the account has the letter ${letter}, not a player's letter (A-F): it does not play (run Install-TownBots again)`;
+    : `the World gave it the letter ${letter}, not a player's letter (A-F): it does not play now and tries again later`;
 }
 
 /** The parts of one rules step. */
@@ -91,6 +94,19 @@ export interface RulesStepParts {
   views: Pick<MoverViews, 'step'>;
   /** What the step played, to the views and the listeners. */
   take(): void;
+}
+
+/**
+ * A bot's walk to `pos` (2026-11-24, the first live run): as a click on the ground (`OwnMover.walkTo` with `send`: the
+ * destination set and sent, DESTPOS), but not ended where it meets something or starts to fall. A tap sets `m_nCorr`
+ * -1, and the client's OnActCollision / OnActDrop then clear the walk and stand; the World never ends a player's walk
+ * there (it asks where the player is, QUERYGETPOS, and walks on). So a bot against a fence or on a ledge stood still
+ * ("no walk target"), or the World walked it on alone, behind a fence. With `m_nCorr` 0 the bot slides along what it
+ * meets and walks on over a drop, as the World does and as the places check (`checkPlaces.ts`) walks its legs.
+ */
+export function botWalkTo(ownMover: Pick<OwnMover, 'walkTo'>, self: Mover, pos: [number, number, number]): void {
+  ownMover.walkTo(self, pos, true);
+  self.nCorr = 0;
 }
 
 /** A player renamed (QUERYSETPLAYERNAME's answer): its mover in view gets the new name (`WorldScreen.renamePlayer`). */
@@ -107,13 +123,14 @@ export function renameMover(world: Pick<WorldState, 'moverByPlayerId'>, playerId
  * shot, `AttackLoop.automaticShot`), the own mover where that is `ControlPlayer`, every mover's step, the PLAYERCORR it
  * may owe, what the step played, and the views' step.
  */
-export function rulesStep(p: RulesStepParts, now: number, role?: () => void): void {
+export function rulesStep(p: RulesStepParts, now: number, role?: () => void, jump = false): void {
   const own = p.world.self();
   p.attack.onReleased();
   role?.();
   if (own !== undefined) {
     const skillBranch = p.skillUse.step(own, (objectId) => p.world.movers.get(objectId));
-    if (p.attack.step(skillBranch, now)) p.ownMover.control(own, STAND, null);
+    // 2026-11-24 (owner: jump when stuck, and while looking for monsters): the jump key pressed in this step
+    if (p.attack.step(skillBranch, now)) p.ownMover.control(own, STAND, null, false, jump);
   }
   p.world.step();
   p.ownMover.corrected(own);
@@ -133,6 +150,8 @@ export class BotBody implements BotParts {
   private world_: WorldState | undefined;
   private own_: OwnState | undefined;
   private worldId_ = 0;
+  private putBacks_ = 0;
+  private jumpNext = false;
   private ground_: Ground | undefined;
   private ownMover_: OwnMover | undefined;
   private focus_: Focus | undefined;
@@ -181,12 +200,12 @@ export class BotBody implements BotParts {
   clockTick(): bigint { return this.entry?.clock.tick() ?? 0n; }
 
   /**
-   * A straight walk to `pos`, as a click on the ground there: the destination set and sent (DESTPOS), standing up first
-   * when sitting (`OwnMover.walkTo` with `send`). Auto Play's own short walks keep the screen's way (`headlessHooks`).
+   * A straight walk to `pos`: the destination set and sent (DESTPOS), standing up first when sitting (`botWalkTo`). Auto
+   * Play's own short walks keep the screen's way (`headlessHooks`).
    */
   walkTo(pos: [number, number, number]): void {
     const self = this.self();
-    if (self !== undefined) this.ownMover_?.walkTo(self, pos, true);
+    if (self !== undefined && this.ownMover_ !== undefined) botWalkTo(this.ownMover_, self, pos);
   }
 
   /**
@@ -250,11 +269,18 @@ export class BotBody implements BotParts {
     }
   }
 
+  /** A jump at the next rules step, as the jump key (2026-11-24). */
+  jump(): void {
+    this.jumpNext = true;
+  }
+
   /** One rules step (`rulesStep`), with `role` where the screen steps Auto Play: before the attack loop reads its commands. */
   step(role?: () => void): void {
     const world = this.world_, ownMover = this.ownMover_, attack = this.attack_, skillUse = this.skillUse_, views = this.views;
     if (!this.playing || world === undefined || ownMover === undefined || attack === undefined || skillUse === undefined || views === undefined) return;
-    rulesStep({ world, ownMover, attack, skillUse, views, take: () => this.take(world) }, performance.now(), role);
+    const jump = this.jumpNext;
+    this.jumpNext = false;
+    rulesStep({ world, ownMover, attack, skillUse, views, take: () => this.take(world) }, performance.now(), role, jump);
   }
 
   private async handOver(lobby: HeadlessLobby, slot: number): Promise<WorldEntry> {
@@ -380,10 +406,19 @@ export class BotBody implements BotParts {
   }
 
   /** A bundle's messages, in order, as the live test's `apply` (`WorldScreen.apply`). */
+  /**
+   * How often the World put the bot back where it has it (its own SETPOS: the move check refused a position it claimed,
+   * `CUser::RefuseMove`) since the program started (2026-11-24: said in a stuck walk's log line).
+   */
+  get putBacks(): number {
+    return this.putBacks_;
+  }
+
   private apply(messages: BundleMessage<WorldMessage>[], joining = false): void {
     const world = this.world_;
     if (world === undefined) return;
     for (const { objectId, value } of messages) {
+      if (value.type === 'setPos' && !joining && objectId === world.self()?.objectId) this.putBacks_++;
       if (value.type === 'replace') {
         const self = world.self();
         if (self !== undefined) world.apply(self.objectId, { type: 'setPos', pos: value.pos });

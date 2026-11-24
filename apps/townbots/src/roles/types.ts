@@ -52,6 +52,20 @@ export interface RoleIo {
   playersFightingNear(center: Vec3, range: number): boolean;
   /** The bot cannot do `role` any more (out of stock): the planner stops giving it. */
   onDrop(role: Role): void;
+  /** How often the World put the bot back (its own SETPOS, a refused position) so far (2026-11-24). */
+  putBacks(): number;
+  /**
+   * A town walk failed from every start (`TownWalk`): no straight walk gets the bot out of where it stands (2026-11-24,
+   * the first run of 120: bots left on fenced grass by the bridge since round 2). It takes its town's Blinkwing.
+   */
+  trapped(): void;
+  /**
+   * What the bot's own mover says now, for a stuck walk's log line (2026-11-24, evening: walks stuck though the way is
+   * clear): its run a step, its state and flags, whether it has a walk target, dead, frozen.
+   */
+  moveInfo(): string;
+  /** A jump, as the jump key (2026-11-24, owner: jump when stuck and while looking for monsters). */
+  jump(): void;
   log(line: string): void;
 }
 
@@ -64,6 +78,8 @@ export interface FarmControl {
   stop(reason: string): void;
   /** A monster targeted or a fight on (the role does not end mid-fight). */
   fighting(): boolean;
+  /** Auto Play looking for a monster (none in reach yet). */
+  seeking(): boolean;
 }
 
 /** Ground distance (x, z). */

@@ -11,6 +11,12 @@ export const ARRIVE_M = 2;
 const ASK_AGAIN_MS = 5_000;
 /** No progress of a metre for this long: stuck (ms). */
 const STUCK_MS = 20_000;
+/**
+ * Ticks this far apart mean the program stood still in between (it ticks many times a second): that time is not counted
+ * as time without progress (2026-11-24, first run of 120: every walking bot of a program said "stuck" in the same few
+ * seconds) (ms).
+ */
+const STOOD_STILL_MS = 5_000;
 
 export type WalkStatus = 'walking' | 'arrived' | 'failed';
 
@@ -23,15 +29,26 @@ export class RouteWalker {
   private askedAt: number;
   private returning = false;
   private status: WalkStatus = 'walking';
+  private lastTickAt: number;
+  /** The World's put-backs of the bot when the leg began (`RoleIo.putBacks`), and where the leg began. */
+  private legPutBacks = 0;
+  private legFrom: Vec3 | undefined;
 
   constructor(points: readonly Vec3[], private readonly io: RoleIo, opts: { reverse?: boolean } = {}) {
     this.points = opts.reverse === true ? [...points].reverse() : [...points];
     this.progressAt = io.now();
     this.askedAt = io.now();
+    this.lastTickAt = io.now();
   }
 
   tick(): WalkStatus {
     if (this.status !== 'walking') return this.status;
+    const at = this.io.now(), gap = at - this.lastTickAt;
+    this.lastTickAt = at;
+    if (gap > STOOD_STILL_MS) {
+      this.progressAt += gap;
+      this.askedAt += gap;
+    }
     const pos = this.io.position();
     if (pos === undefined) return this.status;
     // past every point already within reach
@@ -53,6 +70,8 @@ export class RouteWalker {
     } else if (now - this.progressAt > STUCK_MS) {
       this.turnBack(pos, now);
     } else if (now - this.askedAt > ASK_AGAIN_MS) {
+      // no progress for a while: a jump first (2026-11-24, owner: jump when stuck), then the walk asked again
+      if (now - this.progressAt > ASK_AGAIN_MS) this.io.jump();
       this.ask(target, now);
     }
     return this.status;
@@ -73,6 +92,8 @@ export class RouteWalker {
     if (this.best === Infinity) {
       this.best = pos === undefined ? Infinity : groundDistance(pos, target);
       this.progressAt = now;
+      this.legPutBacks = this.io.putBacks();
+      this.legFrom = pos;
     }
   }
 
@@ -82,7 +103,11 @@ export class RouteWalker {
       this.status = 'failed';
       return;
     }
-    this.io.log(`stuck on the way to ${this.points[this.index]!.map(Math.round).join(',')}: turning back`);
+    // where it stands, and whether the World kept putting it back (its move check refused the positions it claimed)
+    const n = this.io.putBacks() - this.legPutBacks;
+    const back = n === 0 ? 'the World never put it back' : n === 1 ? 'the World put it back once' : `the World put it back ${n} times`;
+    const moved = this.legFrom === undefined ? 0 : groundDistance(pos, this.legFrom);
+    this.io.log(`stuck at ${pos.map(Math.round).join(',')} on the way to ${this.points[this.index]!.map(Math.round).join(',')} (moved ${moved.toFixed(1)} m; ${this.io.moveInfo()}; ${back}): turning back`);
     this.returning = true;
     this.points = this.points.slice(0, this.index).reverse();
     this.index = 0;
@@ -104,11 +129,12 @@ const TOWN_WALK_STARTS = 8;
  * A walk to one place in town, through the places on the way (`RoleIo.pathTo`): the route walker (asked again every
  * few seconds, stuck after 20 s), and `arrived` as soon as the bot is within reach of the place, even in the tick that
  * asked for the walk. A stuck walk starts again from the next nearest place (the nearest may be behind a fence from
- * where the bot stands), `failed` after the 8th.
+ * where the bot stands), `failed` after the 8th, and then the bot is trapped (`RoleIo.trapped`, said once).
  */
 export class TownWalk {
   private walker: RouteWalker;
   private starts = 1;
+  private trappedSaid = false;
 
   constructor(private readonly target: Vec3, private readonly io: RoleIo) {
     this.walker = new RouteWalker(io.pathTo(target), io);
@@ -122,6 +148,10 @@ export class TownWalk {
     }
     const pos = this.io.position();
     if (status === 'walking' && pos !== undefined && groundDistance(pos, this.target) <= ARRIVE_M) return 'arrived';
+    if (status === 'failed' && !this.trappedSaid) {
+      this.trappedSaid = true;
+      this.io.trapped();
+    }
     return status;
   }
 }

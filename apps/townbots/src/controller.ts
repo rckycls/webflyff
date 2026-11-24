@@ -9,6 +9,9 @@ import { useMotion } from '@flyffweb/client/src/world/motion/motionRules';
 import { MotId } from '@flyffweb/client/src/world/motion/motionTable';
 import { ObjSta, ObjStaF } from '@flyffweb/client/src/world/sim/constants';
 import { isDie } from '@flyffweb/client/src/world/WorldState';
+import { isFrozen } from '@flyffweb/client/src/world/gmModes';
+import { fightsPlain, typeLine, typingStyle } from './persona';
+import type { TypingStyle } from './persona';
 import type { BotBody } from './body';
 import { AutoPlayFeed, headlessHooks } from './hooks';
 import type { PartyHooks } from './hooks';
@@ -22,7 +25,7 @@ import { RenameTimer, mayRename } from './rename';
 import { ReviveWatch } from './revive';
 import { pickCombatSkills } from './combat';
 import type { Gear } from './combat';
-import { FIXED_FALLBACK_MS, FIXED_ROLE, HuntRecovery, StandRole, VendorRelog, fixedDuration, homeItem, needsArrival, vendorBreakMs } from './fixedRoles';
+import { FIXED_FALLBACK_MS, FIXED_ROLE, HuntRecovery, StandRole, TrapEscape, VendorRelog, fixedDuration, homeItem, needsArrival, vendorBreakMs } from './fixedRoles';
 import { RolePlanner } from './roles';
 import { FarmRole, SpotBook } from './roles/farm';
 import type { FarmPlan } from './roles/farm';
@@ -96,6 +99,11 @@ export class BotController {
   private readonly rename: RenameTimer;
   /** 2026-11-24: a hunter's failed hunts in a row (two: home first). */
   private readonly hunts = new HuntRecovery();
+  /** 2026-11-24: a town walk said the bot is trapped (`RoleIo.trapped`), and when it last took a Blinkwing out. */
+  private trappedNow = false;
+  private readonly trap = new TrapEscape();
+  /** 2026-11-24 (owner): how it types (a capital first letter or not, its own endings), from its key. */
+  private readonly typing: TypingStyle;
   /** 2026-11-24: its party in the game, and when its leader last invited each mate (by account). */
   private readonly party = new PartyMembers();
   private readonly invitedAt = new Map<string, number>();
@@ -121,6 +129,7 @@ export class BotController {
     this.rename = new RenameTimer(w.random, () => Date.now(), body.spec.renameSoon);
     this.talkTimer = new TalkTimer(w.random, () => Date.now());
     this.talkLines = new LinePicker(w.random);
+    this.typing = typingStyle(account);
     const session = () => body.session;
     this.refusals = new Refusals({
       partyNo: (leaderId, memberId) => session()?.sendPartyMemberCancel(leaderId, memberId, 0),
@@ -224,6 +233,37 @@ export class BotController {
       return;
     }
     if (this.runner.tick() === 'done') this.nextRole(true);
+    if (this.trappedNow) {
+      this.trappedNow = false;
+      this.escapeTrap();
+    }
+  }
+
+  /**
+   * No walk gets the bot out of where it stands (2026-11-24, the first run of 120: bots left on fenced grass by the
+   * bridge since round 2, every walk "stuck" within 20 s of the log-in): it takes its town's Blinkwing (every bot holds 3),
+   * at most every 10 minutes, waits for the cast, and starts its role again from where it lands.
+   */
+  private escapeTrap(): void {
+    const itemId = homeItem(this.w.region);
+    const wing = itemId === undefined ? undefined : [...this.bag().values()].find((it) => it.itemId === itemId && it.count > 0);
+    const answer = this.trap.ask(Date.now(), wing !== undefined);
+    if (answer === 'wait') return;
+    const pos = this.body.self()?.act.body.pos;
+    const at = pos === undefined ? 'its place' : `${Math.round(pos[0])},${Math.round(pos[2])}`;
+    if (answer === 'none' || wing === undefined) {
+      this.w.log(`${this.name}: trapped at ${at} (no walk gets out) and no Blinkwing: refill`);
+      return;
+    }
+    this.body.session?.sendUseItem(wing.objectId);
+    this.w.log(`${this.name}: trapped at ${at} (no walk gets out): a Blinkwing home`);
+    this.runner?.stop();
+    this.w.spots.release(this.key);
+    this.w.places.release(this.key);
+    this.releaseField();
+    this.feed = undefined;
+    const castUntil = Date.now() + HOME_CAST_MS;
+    this.runner = { role: 'afk', tick: () => (Date.now() < castUntil ? 'running' : 'done'), busy: () => false, stop: () => {} };
   }
 
   /** What the bot holds of `ids` (not worn), while it is in the world. */
@@ -457,7 +497,8 @@ export class BotController {
     const hand = self === undefined || world === undefined ? null : world.handItem(self);
     const handed = hand === null ? undefined : this.body.data.itemProps.get(hand)?.handed;
     const pick = pickCombatSkills(own.skills, this.body.data.skills, own.level, { handed, ...this.gear(), ignoreLevel: own.job >= 16 });
-    return { readySkills: pick.attacks, buffs: pick.buffs };
+    // 2026-11-24 (owner): about 4 hunters in 10 fight with Auto Play's plain attacks only, the rest with their skills too
+    return { readySkills: fightsPlain(this.key) ? [] : pick.attacks, buffs: pick.buffs };
   }
 
   /** Auto Play for this bot, with its feed of the world's events. */
@@ -476,6 +517,7 @@ export class BotController {
       step: () => play.step(),
       stop: (reason) => { play.stop(reason); this.feed = undefined; },
       fighting: () => play.farm === 'running' && (play.phase === 'fighting' || this.body.focus()?.targetId != null),
+      seeking: () => play.farm === 'running' && play.phase === 'seeking',
     };
   }
 
@@ -487,8 +529,9 @@ export class BotController {
     const talk = this.w.settings.talk;
     if (talk === undefined || !this.body.playing) return false;
     const vi = this.body.spec.lang === 'vi' && talk.viShouts.length > 0;
-    const line = vi ? viShouts.pick(talk.viShouts) : shouts.pick(talk.shouts);
-    if (line === undefined) return false;
+    const picked = vi ? viShouts.pick(talk.viShouts) : shouts.pick(talk.shouts);
+    if (picked === undefined) return false;
+    const line = typeLine(picked, this.typing, this.w.random);
     this.say('shout', line);
     this.w.log(`${this.name} shouts ${line}`);
     return true;
@@ -504,7 +547,7 @@ export class BotController {
     }
     if (spec.lang === 'vi' && talk.viLines.length > 0 && this.talkTimer.ready() && this.talkTimer.due(this.playerNear(TALK_NEAR_M))) {
       const line = this.talkLines.pick(talk.viLines);
-      if (line !== undefined) this.say('nearby', line);
+      if (line !== undefined) this.say('nearby', typeLine(line, this.typing, this.w.random));
     }
   }
 
@@ -666,6 +709,18 @@ export class BotController {
         return false;
       },
       onDrop: (role) => this.w.planner.drop(this.key, role),
+      putBacks: () => body.putBacks,
+      trapped: () => { this.trappedNow = true; },
+      jump: () => body.jump(),
+      moveInfo: () => {
+        const s = self();
+        if (s === undefined) return 'not in the world';
+        const hex = (n: number): string => `0x${(n >>> 0).toString(16)}`;
+        // what the game keeps of a character from one log-in to the next too: its buffs and its mode
+        const buffs = s.buffs.list(Date.now()).map((b) => b.id).join(' ') || 'none';
+        return `run ${s.act.body.speed.toFixed(3)}, state ${hex(s.act.state)}/${hex(s.act.stateFlag)}, motion ${s.act.motion}, ${s.dest === null ? 'no walk target' : 'a walk target'}`
+          + `${isDie(s) ? ', dead' : ''}${isFrozen(s) ? ', frozen' : ''}, mode ${hex(s.added.player?.mode ?? 0)}, buffs ${buffs}`;
+      },
       log: (line) => this.w.log(`${this.name}: ${line}`),
     };
   }

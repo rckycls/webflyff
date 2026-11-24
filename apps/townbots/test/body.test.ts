@@ -34,6 +34,22 @@ describe('rulesStep', () => {
     } as never, 123, () => calls.push('role'));
     expect(calls).toEqual(['onReleased', 'role', 'skillUse.step', 'attack.step false 123', 'control', 'world.step', 'corrected', 'take', 'views.step']);
   });
+
+  it('presses the jump key in that step when a jump was asked for (2026-11-24, owner: jump when stuck)', () => {
+    const jumps: boolean[] = [];
+    const own = { objectId: 1 };
+    const parts = {
+      world: { self: () => own, movers: new Map(), step: () => {} },
+      ownMover: { control: (_o: unknown, _i: unknown, _t: unknown, _w?: boolean, jump?: boolean) => jumps.push(jump === true), corrected: () => {} },
+      attack: { onReleased: () => {}, step: () => true },
+      skillUse: { step: () => false },
+      take: () => {},
+      views: { step: () => {} },
+    };
+    rulesStep(parts as never, 0, undefined, true);
+    rulesStep(parts as never, 0);
+    expect(jumps).toEqual([true, false]);
+  });
 });
 
 describe('letterRefusal', () => {
@@ -44,5 +60,10 @@ describe('letterRefusal', () => {
     for (const letter of 'GHLOZ') expect(letterRefusal(letter.charCodeAt(0), false)).toMatch(new RegExp(`letter ${letter}`));
     expect(letterRefusal(0x44, true)).toMatch(/setup/);
     expect(letterRefusal(0x45, true)).toMatch(/setup/);
+  });
+
+  it('says the bot tries again, not to install again (2026-11-24: a P a setup left on a VIP character; -Maintenance sets the letters again)', () => {
+    expect(letterRefusal(0x50, false)).not.toMatch(/Install-TownBots/);
+    expect(letterRefusal(0x50, false)).toMatch(/tries again/);
   });
 });

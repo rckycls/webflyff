@@ -42,8 +42,11 @@ function run(role: { tick(): string }, max = 50): string {
 describe('FarmRole', () => {
   it('walks out, then runs Auto Play with no looting, the spot\'s kinds and its potion', () => {
     const { farm, role, io } = farmRole();
-    for (let i = 0; i < 5; i++) role.tick();
-    expect(io.pos).toEqual([100, 0, 100]);
+    for (let i = 0; i < 6; i++) role.tick();
+    // 2026-11-24 (owner: hunters stacked): from the centre to a point of its own in the field, 3-10 m away
+    const off = Math.hypot(io.pos[0] - 100, io.pos[2] - 100);
+    expect(off).toBeGreaterThanOrEqual(3);
+    expect(off).toBeLessThanOrEqual(10);
     expect(farm.started).toHaveLength(1);
     const settings = farm.started[0] as AutoPlaySettings;
     expect(settings.farm.loot).toBe(false);
@@ -84,6 +87,47 @@ describe('FarmRole', () => {
     io.t = 91_000;
     expect(run(role)).toBe('done');
     expect(farm.stops).toHaveLength(1);
+  });
+});
+
+describe('FarmRole: hunters that do not look alike (owner 2026-11-24)', () => {
+  it('each starts Auto Play at a point of its own and with a radius of its own', () => {
+    const at = (r: number) => {
+      const io = fakeIo(() => r);
+      const farm = fakeFarm();
+      const role = new FarmRole(SPOT, ROUTE, { potions: [], readySkills: [], buffs: [] }, io, () => farm, () => 40 * MIN);
+      for (let i = 0; i < 6; i++) role.tick();
+      return { pos: io.pos, radius: (farm.started[0] as AutoPlaySettings).farm.radius };
+    };
+    const a = at(0.1), b = at(0.8);
+    expect(Math.hypot(a.pos[0] - b.pos[0], a.pos[2] - b.pos[2])).toBeGreaterThan(3);
+    expect(a.radius).not.toBe(b.radius);
+    expect(a.radius).toBeGreaterThanOrEqual(12);
+    expect(b.radius).toBeLessThanOrEqual(18);
+  });
+
+  it('a stuck walk to its own point starts Auto Play where it stands', () => {
+    const { farm, role, io } = farmRole();
+    for (let i = 0; i < 3; i++) role.tick(); // at the centre
+    io.stuck = true;
+    for (let t = 0; t <= 45_000; t += 1000) {
+      io.t = t;
+      role.tick();
+    }
+    expect(farm.started).toHaveLength(1);
+  });
+
+  it('jumps now and then while Auto Play looks for monsters, never while it fights', () => {
+    const { farm, role, io } = farmRole();
+    for (let i = 0; i < 6; i++) role.tick();
+    expect(farm.started).toHaveLength(1);
+    const jumps = () => io.calls.filter((c) => c === 'jump').length;
+    for (let t = 0; t <= 60_000; t += 500) { io.t = t; role.tick(); }
+    expect(jumps()).toBe(0);
+    farm.isSeeking = true;
+    for (let t = 60_000; t <= 120_000; t += 500) { io.t = t; role.tick(); }
+    expect(jumps()).toBeGreaterThanOrEqual(3);
+    expect(jumps()).toBeLessThanOrEqual(13);
   });
 });
 

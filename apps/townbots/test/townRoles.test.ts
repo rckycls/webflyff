@@ -25,15 +25,40 @@ describe('WanderRole', () => {
 });
 
 describe('AfkRole', () => {
-  it('goes to one town point and stays there for the whole role', () => {
+  it('stands at a town point, and every 2-6 minutes moves to another free one (owner 2026-11-24: not idle in one place)', () => {
     const io = fakeIo(() => 0.1);
     const role = new AfkRole([[50, 0, 50], [60, 0, 60]], io, () => 60 * MIN);
-    for (let t = 0; t < 60 * MIN; t += 60_000) {
+    for (let t = 0; t < 60 * MIN; t += 30_000) {
+      io.t = t;
+      role.tick();
+    }
+    const walks = io.calls.filter((c) => c.startsWith('walk')).length;
+    expect(walks).toBeGreaterThanOrEqual(10);
+    expect(walks).toBeLessThanOrEqual(30);
+    expect(io.isCombat).toBe(true);
+  });
+
+  it('stays at least 2 minutes at a place', () => {
+    const io = fakeIo(() => 0.1);
+    const role = new AfkRole([[50, 0, 50], [60, 0, 60]], io, () => 60 * MIN);
+    for (let t = 0; t <= 110_000; t += 10_000) {
       io.t = t;
       role.tick();
     }
     expect(io.calls.filter((c) => c.startsWith('walk'))).toHaveLength(1);
-    expect(io.isCombat).toBe(true);
+  });
+});
+
+describe('WanderRole: short stops (owner 2026-11-24: not idle too long)', () => {
+  it('stands 4-20 s at a place, then walks on', () => {
+    const io = fakeIo(() => 0.99);
+    const role = new WanderRole([[1, 0, 1], [20, 0, 20], [40, 0, 40]], io, () => 30 * MIN, []);
+    role.tick();
+    const first = io.calls.filter((c) => c.startsWith('walk')).length;
+    io.t = 21_000;
+    role.tick();
+    role.tick();
+    expect(io.calls.filter((c) => c.startsWith('walk')).length).toBeGreaterThan(first);
   });
 });
 
@@ -99,11 +124,13 @@ describe('town walks that get stuck', () => {
     const walks = io.calls.filter((c) => c.startsWith('walk')).length;
     tickFor(role, io, 30_000, 60);
     expect(io.calls.filter((c) => c.startsWith('walk')).length).toBeGreaterThan(walks);
-    // once a walk gets there, it settles
+    // once a walk gets there, it settles: no walk for the next 2 minutes (2026-11-24: then it moves on, 2-6 minutes)
     io.stuck = false;
-    tickFor(role, io, 100_000, 120);
+    let at = 100_000;
+    for (; at < 220_000 && !io.isCombat; at += 1000) { io.t = at; role.tick(); }
+    expect(io.isCombat).toBe(true);
     const settled = io.calls.filter((c) => c.startsWith('walk')).length;
-    tickFor(role, io, 300_000, 120);
+    tickFor(role, io, at, 110);
     expect(io.calls.filter((c) => c.startsWith('walk')).length).toBe(settled);
   });
 

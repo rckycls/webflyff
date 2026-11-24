@@ -74,3 +74,16 @@ describe('pickCombatSkills: what the World and the field allow (2026-11-24 revie
     expect(names(pickCombatSkills(own, D, 129, opts(undefined)).attacks)).toEqual([70, 71, 72]);
   });
 });
+
+describe('pickCombatSkills: no NPC event buffs (2026-11-24, the first live run: hunters stood still buffing)', () => {
+  it("never picks a skill whose level is '=' (-1): the Vagrant's four event buffs are the NPC's to give, the World refuses them", () => {
+    // SI_GEN_EVE_QUICKSTEP .. SI_GEN_EVE_ACCURACY: reqLevel -1, a self buff of an hour, no cost; Auto Play cast them again
+    // every 5 s as they never showed, and the hunter never fought
+    const data = new Map<number, S>([[1, skill(1, 1, 17, -1)], [317, skill(317, -1, 1, 0, 0, -1, 3_600_000)], [318, skill(318, -1, 1, 0, 0, -1, 3_600_000)], [5, skill(5, 10, 1, 0)]]);
+    const own = slots([1, 317, 318, 5]);
+    const picked = pickCombatSkills(own, data, 15, { handed: undefined, ignoreLevel: false });
+    expect(picked.buffs.map((i) => own[i]!.skill)).toEqual([5]);
+    expect(pickCombatSkills(own, data, 15, { handed: undefined, ignoreLevel: true }).buffs.map((i) => own[i]!.skill)).toEqual([5]);
+    expect(picked.attacks.map((i) => own[i]!.skill)).toEqual([1]);
+  });
+});

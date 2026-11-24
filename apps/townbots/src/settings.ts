@@ -78,6 +78,12 @@ export interface Places {
   routes: Record<string, Vec3[]>;
   /** The town walks known to be clear, by place name (`townGraph.ts`): a bot crosses town along them. */
   townLinks?: Array<[string, string]>;
+  /**
+   * 2026-11-24 (the first live run): where the game revives a bot (REVIVAL_TO_LODESTAR) and a Blinkwing lands, and the
+   * points that lead out of there to the town (`revival[i]` in `townLinks`): nodes of the town graph a bot walks out
+   * along, never a place it goes to. Without them a bot revived in a spot no straight walk leaves stayed there.
+   */
+  revival?: Vec3[];
 }
 
 export interface ItemPlan {
@@ -138,6 +144,8 @@ export interface TalkPlan {
   viShouts: string[];
   viLines: string[];
   fullShout?: number;
+  /** How often a shout comes across all the bots, from and to (seconds; 2026-11-24; 180-300 when not given). */
+  shoutEverySeconds?: [number, number];
 }
 
 const DEFAULT_PORT = 8095;
@@ -276,11 +284,12 @@ function places(value: unknown, path: string): Places {
     const npc = obj(p.upgradeNpc, `${path}.upgradeNpc`);
     parsed.upgradeNpc = { pos: vec(npc.pos, `${path}.upgradeNpc.pos`), npcId: str(npc.npcId, `${path}.upgradeNpc.npcId`) };
   }
+  if (p.revival !== undefined) parsed.revival = vecs(p.revival, `${path}.revival`);
   if (p.townLinks !== undefined) {
     const names = townNodes(parsed);
     parsed.townLinks = arr(p.townLinks, `${path}.townLinks`).map((value, i) => {
       const pair = arr(value, `${path}.townLinks[${i}]`);
-      if (pair.length !== 2 || !names.has(String(pair[0])) || !names.has(String(pair[1]))) fail(`${path}.townLinks[${i}]`, "must be two names of the region's town places (town[i], lodestar, upgradeNpc, shopSpots[i], routes.<name>[0])");
+      if (pair.length !== 2 || !names.has(String(pair[0])) || !names.has(String(pair[1]))) fail(`${path}.townLinks[${i}]`, "must be two names of the region's town places (town[i], lodestar, upgradeNpc, shopSpots[i], routes.<name>[0], revival[i])");
       return [String(pair[0]), String(pair[1])];
     });
   }
@@ -442,7 +451,17 @@ function talk(value: unknown, path: string): TalkPlan {
   return {
     shouts: lines(t.shouts, `${path}.shouts`), viShouts: lines(t.viShouts, `${path}.viShouts`), viLines: lines(t.viLines, `${path}.viLines`),
     ...(t.fullShout === undefined ? {} : { fullShout: int(t.fullShout, `${path}.fullShout`, 1) }),
+    ...(t.shoutEverySeconds === undefined ? {} : { shoutEverySeconds: secondsRange(t.shoutEverySeconds, `${path}.shoutEverySeconds`) }),
   };
+}
+
+/** From and to, in seconds: 10 to 3600, the first no more than the second. */
+function secondsRange(value: unknown, path: string): [number, number] {
+  const pair = arr(value, path);
+  if (pair.length !== 2) fail(path, 'must be two numbers of seconds, from and to');
+  const min = int(pair[0], `${path}[0]`, 10, 3600), max = int(pair[1], `${path}[1]`, 10, 3600);
+  if (min > max) fail(path, 'must go from the smaller to the larger');
+  return [min, max];
 }
 
 /** Reads a part given as a file name beside the settings file: JSON, or a .txt of one line each (blank lines skipped). */

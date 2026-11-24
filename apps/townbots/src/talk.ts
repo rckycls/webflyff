@@ -8,11 +8,15 @@ const MIN = 60_000;
 /** Lines said lately that are not said again. */
 const AVOID_LAST = 20;
 
-/** When one program's next shout is due: every 3-5 minutes, stretched by 1 / `share` (its part of all shouters). */
+/**
+ * When one program's next shout is due: every 3-5 minutes (2026-11-24, owner: busier: the settings' `everySeconds`),
+ * stretched by 1 / `share` (its part of all shouters).
+ */
 export class ShoutClock {
   private next: number;
 
-  constructor(private readonly random: () => number, private readonly now: () => number, private readonly share: number) {
+  constructor(private readonly random: () => number, private readonly now: () => number, private readonly share: number,
+    private readonly everySeconds: readonly [number, number] = [180, 300]) {
     this.next = this.share > 0 ? now() + this.gap() : Infinity;
   }
 
@@ -25,7 +29,8 @@ export class ShoutClock {
   }
 
   private gap(): number {
-    return ((3 + 2 * this.random()) * MIN) / this.share;
+    const [min, max] = this.everySeconds;
+    return ((min + (max - min) * this.random()) * 1000) / this.share;
   }
 }
 

@@ -9,6 +9,11 @@
 const ATTACK_TARGETS: ReadonlySet<number> = new Set([4, 14, 16, 17, 18]);
 /** Buffs a bot casts on itself: EXT_SELFCHGPARAMET 1 (itself), EXT_ANOTHERWITH 9 (another or itself). */
 const SELF_BUFF_TARGETS: ReadonlySet<number> = new Set([1, 9]);
+/**
+ * 2026-11-24 (the first live run): a skill whose level is `=` (`reqLevel` -1) is never picked: those are the Vagrant's
+ * four event buffs (SI_GEN_EVE_QUICKSTEP 317 .. SI_GEN_EVE_ACCURACY 320), which an NPC gives (CDPSrvr::OnNPCBuff) and a
+ * player cannot cast. Auto Play cast them again every 5 s, as they never showed, and the hunters never fought.
+ */
 /** Buffs never kept up: SI_BLD_HERO_DEFFENCE 237 (the caster cannot move while it lasts). */
 const NO_BUFF: ReadonlySet<number> = new Set([237]);
 /** A buff kept up lasts at least this long (ms): a shorter one would be cast again all the time. */
@@ -70,7 +75,7 @@ export function pickCombatSkills(
   const gear: Gear = { weapon: opts.weapon, shield: opts.shield === true };
   const usable = slots.map((slot, index) => ({ index, slot, prop: data.get(slot.skill) }))
     .filter((s): s is { index: number; slot: { skill: number; level: number }; prop: CombatSkill } =>
-      s.prop !== undefined && s.slot.level > 0 && (opts.ignoreLevel || s.prop.reqLevel <= level) && weaponFits(s.prop.linkKind, gear))
+      s.prop !== undefined && s.slot.level > 0 && s.prop.reqLevel >= 0 && (opts.ignoreLevel || s.prop.reqLevel <= level) && weaponFits(s.prop.linkKind, gear))
     .sort((a, b) => b.prop.reqLevel - a.prop.reqLevel);
   const attacks = usable.filter((s) => s.prop.evildoing < 0 && ATTACK_TARGETS.has(s.prop.exeTarget)
     && (s.prop.handed === 0 || opts.handed === undefined || s.prop.handed === opts.handed));
