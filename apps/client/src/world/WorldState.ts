@@ -480,6 +480,13 @@ export class WorldState {
       case 'vipInventorySort':
         this.toOwn(message, objectId);
         return;
+      case 'profileStats':
+        // 2026-11-24 (owner, "speed awakening sometimes needs a re-equip"): HIGH_RATE_STATS, the server's own numbers
+        // (CUser::Notify), was read but never passed on, so the own run was the browser's sum, which has no awakening in
+        // it; the run follows the numbers now (`syncOwnRun`), and the other numbers' readers (stats, maxima, swing) too
+        this.toOwn(message, objectId);
+        if (this.own !== undefined) this.syncOwnRun(this.own);
+        return;
       case 'equipItem': {
         this.toOwn(message, objectId);
         const mover = this.byId.get(objectId);
@@ -661,7 +668,7 @@ export class WorldState {
       case 'resetDestParamSync':
         if (this.numbersOf(m) === undefined) break;
         this.toOwn(message, objectId);
-        if (message.dst === Dst.SPEED) m.act.body.speed = buffedSpeed(m.baseSpeed, this.numbers?.adj.get(Dst.SPEED) ?? 0);
+        if (message.dst === Dst.SPEED) this.syncOwnRun(m);
         break;
       case 'magicAttack':
         // OnMagicAttack (:3841-3857): DoAttackMagic, or kept for the end of the attack under way (busy, 0)
@@ -958,7 +965,7 @@ export class WorldState {
       numbers.applyJoinBuffs(joinBuffParams(
         added.buffs ?? [], (id, level) => this.data.skills.get(id)?.levels[level - 1], (id) => this.data.itemProps.get(id),
       ));
-      act.body.speed = buffedSpeed(speed, numbers.adj.get(Dst.SPEED) ?? 0);
+      this.syncOwnRun(mover);
     }
     syncMountSpeed(mover); // 2026-11-18 (ground mount): another player that comes in mounted
     act.findMover = (id) => this.byId.get(id)?.act;
@@ -1037,6 +1044,21 @@ export class WorldState {
   /** The own character's numbers, when `m` is the own mover and the world has them. */
   private numbersOf(m: Mover): OwnState | undefined {
     return m.isSelf && this.numbers?.objectId === m.objectId ? this.numbers : undefined;
+  }
+
+  /**
+   * 2026-11-24 (owner, speed awakening at log-in): the own run a step, one number for the rules' step (`getSpeed`), the
+   * PLAYERMOVED prediction (`presuppose`, which reads `body.speed`) and the views. The server's once its HIGH_RATE_STATS
+   * came (`values[12]`, `GetSpeed( m_fSpeed )` with every worn item's, awakening's, set's and buff's DST_SPEED, which the
+   * World's move check counts too); before that the browser's own sum, `m_fSpeed` with the worn items' rows and the
+   * buffs' DST_SPEED (`buffedSpeed`). The server's number is the whole: a SETDESTPARAM on DST_SPEED adds nothing to it,
+   * the HIGH_RATE_STATS after it (the same snapshot, `CUser::Notify` ends each) sets the new run.
+   */
+  private syncOwnRun(m: Mover): void {
+    const numbers = this.numbersOf(m);
+    if (numbers === undefined) return;
+    const server = m.profileSpeed?.();
+    m.act.body.speed = server !== undefined ? f32(server) : buffedSpeed(m.baseSpeed, numbers.adj.get(Dst.SPEED) ?? 0);
   }
 
   /**
