@@ -134,7 +134,7 @@ export class BotController {
     this.rename = new RenameTimer(w.random, () => Date.now(), body.spec.renameSoon);
     this.talkTimer = new TalkTimer(w.random, () => Date.now());
     this.talkLines = new LinePicker(w.random);
-    this.typing = typingStyle(account);
+    this.typing = typingStyle(account, body.spec.lang);
     const session = () => body.session;
     this.refusals = new Refusals({
       partyNo: (leaderId, memberId) => session()?.sendPartyMemberCancel(leaderId, memberId, 0),
