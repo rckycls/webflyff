@@ -884,6 +884,13 @@ export class WorldScreen {
   private ownMover: OwnMover | undefined;
   /** The own character's numbers (`ownState`). */
   private own: OwnState | undefined;
+  /**
+   * 2026-11-24 (owner, "exiting and entering other worlds like arena, forsaken tower, coral island etc removes the
+   * awakening effects"): the own numbers of the world left, from `disposeWorld` (which clears `own` with the rest of the
+   * world) to the next world's `enter`, so that the server's numbers (HIGH_RATE_STATS: the awakenings, sets, sockets and
+   * the run, which the World sends again only when one changes) are kept over the world change (`keepServerStats`).
+   */
+  private ownLeft: OwnState | undefined;
   /** The chase camera behind the own mover, which follows it once a rules step. */
   private backCamera = new BackCamera();
   private simulationClock: SimulationClock | undefined;
@@ -1180,7 +1187,9 @@ export class WorldScreen {
     for (const { value } of messages) {
       if (value.type === 'addMover' && value.mover.player?.self === true) added ??= value.mover;
     }
-    const previousOwn = this.own;
+    // a world change has disposed of the world left, `own` with it: its numbers are `ownLeft` (2026-11-24)
+    const previousOwn = this.own ?? this.ownLeft;
+    this.ownLeft = undefined;
     if (added !== undefined) {
       this.own = new OwnState(this.data!, added, this.entry.character.equipment,
         (questId) => this.questCatalog?.get(questId)?.repeat === true);
@@ -6703,6 +6712,8 @@ this.follow(world, stage);
     this.paused = false;
     this.askedSteps = 0;
     for (const { reject } of this.stepsDrawn.splice(0)) reject(new Error('the world changed'));
+    // 2026-11-24: the own numbers wait for the next world's `enter`, which keeps the server's numbers from them
+    if (this.own !== undefined) this.ownLeft = this.own;
     for (const key of ['world', 'own', 'stage', 'views', 'tags', 'indicators', 'speechBubbles', 'keyboard', 'walkKey', 'autoRun', 'joystick', 'tap',
       'focus', 'attackLoop', 'skillUse', 'mark', 'effects', 'effectRenderer', 'effectTextures', 'numbers', 'marks',
       'hud', 'hudArt', 'taskBar', 'attackButton', 'cameraControls', 'jumpButton', 'actionSlotButton', 'logOutBox', 'reviveWindow',
