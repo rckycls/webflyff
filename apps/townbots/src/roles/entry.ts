@@ -3,6 +3,7 @@
 // NPC and holds the fee), or, for a mine, nothing at all: the last point stands inside the walk-in trigger, and the
 // World moves the bot. The walk starts (and starts again) at its point nearest the bot: the town Blinkwing a hunter
 // takes home lands it on the walk's first point, a revival puts it on a later one (2026-11-25, final review).
+import type { Vec3 } from '@flyffweb/protocol';
 import { RouteWalker } from './route';
 import { groundDistance } from './types';
 import type { RoleIo } from './types';
@@ -19,6 +20,34 @@ const FAILS_BEFORE_WAIT = 3;
 /** ...and then it waits this long before it tries again (ms). */
 const FAILED_WAIT_MS = 10 * 60_000;
 
+/**
+ * 2026-11-26 (owner, live with 270: floor 3 bots out of penya stood on top of each other by the tower's NPC, where every
+ * floor's walk ends): a tower bot that has to wait stands aside, 5 or 9 m from the walk's last point, on a spot no other
+ * waiting bot of its program holds (`EntryAside`, spots at least this far apart, m), and walks back when it tries again.
+ */
+export const ASIDE_APART_M = 3.5;
+const ASIDE_RINGS_M: readonly number[] = [5, 9];
+const ASIDE_DIRECTIONS = 8;
+
+/** The spots round a tower walk's last point `end` a waiting bot may stand on: two rings of 8. */
+export function asideSpots(end: Vec3): Vec3[] {
+  const spots: Vec3[] = [];
+  ASIDE_RINGS_M.forEach((r, ring) => {
+    for (let i = 0; i < ASIDE_DIRECTIONS; i++) {
+      const angle = (2 * Math.PI * (i + ring / 2)) / ASIDE_DIRECTIONS;
+      spots.push([end[0] + Math.cos(angle) * r, end[1], end[2] + Math.sin(angle) * r]);
+    }
+  });
+  return spots;
+}
+
+/** The waiting spots by the tower's NPC (one book for the program's bots of every floor: their walks end on one point). */
+export interface EntryAside {
+  /** A free one of `candidates`, now this bot's; undefined when none is. */
+  take(candidates: readonly Vec3[]): Vec3 | undefined;
+  release(): void;
+}
+
 export type EntryStatus = 'walking' | 'sent' | 'waiting';
 
 export class EntryWalk {
@@ -29,12 +58,15 @@ export class EntryWalk {
   private poorSaid = false;
   private fails = 0;
   private failSaid = false;
+  /** The walk to its waiting spot, while it waits there. */
+  private asideWalk: RouteWalker | undefined;
 
   constructor(
     private readonly entry: NonNullable<Region['entry']>,
     private readonly io: RoleIo,
     private readonly session: { sendHeavenTowerTeleport(floor: number): void },
     private readonly penya: () => number,
+    private readonly aside?: EntryAside,
   ) {}
 
   step(): EntryStatus {
@@ -44,7 +76,11 @@ export class EntryWalk {
       this.sentAt = null;
       this.failed(now);
     }
-    if (now < this.retryAt) return 'waiting';
+    if (now < this.retryAt) {
+      this.asideWalk?.tick();
+      return 'waiting';
+    }
+    if (this.asideWalk !== undefined) this.leaveAside();
     this.walker ??= this.fromNearest();
     const status = this.walker.tick();
     if (status === 'failed') {
@@ -64,11 +100,32 @@ export class EntryWalk {
         this.io.log(`the tower's floor ${floor} costs ${fee} penya and it holds ${this.penya()}: it waits and asks again in 10 minutes`);
       }
       this.retryAt = now + RETRY_MS;
+      this.standAside();
       return 'waiting';
     }
     this.session.sendHeavenTowerTeleport(floor);
     this.sentAt = now;
     return 'sent';
+  }
+
+  /** The bot is gone from the waiting spot it held (in, dead, or out of the world). */
+  dispose(): void {
+    if (this.asideWalk !== undefined) this.leaveAside();
+  }
+
+  /** A tower bot that has to wait: off the walk's last point to a spot of its own; the next try walks back from there. */
+  private standAside(): void {
+    const end = this.entry.walk[this.entry.walk.length - 1];
+    if (this.aside === undefined || this.entry.towerFloor === undefined || end === undefined) return;
+    const spot = this.aside.take(asideSpots(end));
+    if (spot === undefined) return;
+    this.walker = undefined;
+    this.asideWalk = new RouteWalker([spot], this.io);
+  }
+
+  private leaveAside(): void {
+    this.asideWalk = undefined;
+    this.aside?.release();
   }
 
   /** The entry walk from its point nearest where the bot stands (the first when it is nowhere yet). */
@@ -90,6 +147,7 @@ export class EntryWalk {
     if (++this.fails < FAILS_BEFORE_WAIT) return;
     this.fails = 0;
     this.retryAt = now + FAILED_WAIT_MS;
+    this.standAside();
     if (this.failSaid) return;
     this.failSaid = true;
     const pos = this.io.position();

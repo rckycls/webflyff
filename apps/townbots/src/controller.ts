@@ -74,6 +74,8 @@ export interface BotWorld {
   spots: SpotBook;
   /** The town places (and shop spots) the region's bots hold. */
   places: PlaceBook;
+  /** 2026-11-26: the waiting spots by the tower's NPC, one book for the program's tower bots of every floor. */
+  entrySpots?: PlaceBook;
   /** Every bot's live name: bots never talk to bots, and never count as players. */
   botNames: BotNames;
   /** The town's clear walks, for crossing town place to place. */
@@ -199,7 +201,7 @@ export class BotController {
     // in its region's world, or on its way back there (a death in a hunting ground of its own world wakes the bot in a
     // town of another: the region's Blinkwing brings it back, as a player comes back); with no Blinkwing it stands still
     const arrival = body.worldId() === this.w.region.world ? 'here' : needsArrival(this.w.region, body.worldId(), new Set([...this.bag().values()].map((it) => it.itemId)));
-    if (arrival === 'here') this.entryWalk = undefined;
+    if (arrival === 'here') this.dropEntryWalk();
     if (arrival === 'entry') {
       this.entryStep(now);
       return;
@@ -264,6 +266,12 @@ export class BotController {
     }
   }
 
+  /** The walk in is over (in its world, dead, or out of the world): its waiting spot is free again. */
+  private dropEntryWalk(): void {
+    this.entryWalk?.dispose();
+    this.entryWalk = undefined;
+  }
+
   /** In another world than its region's, which is reached on foot: revived when dead, else the walk in (`EntryWalk`). */
   private entryStep(now: number): void {
     const body = this.body, entry = this.w.region.entry, session = body.session;
@@ -275,10 +283,12 @@ export class BotController {
       this.w.log(`${this.name} died: revived at the lodestar`);
     }
     if (dead) {
-      this.entryWalk = undefined;
+      this.dropEntryWalk();
       return;
     }
-    this.entryWalk ??= new EntryWalk(entry, this.io(), session, () => body.own()?.gold ?? 0);
+    const spots = this.w.entrySpots;
+    const aside = spots === undefined ? undefined : { take: (candidates: readonly Vec3[]) => spots.take(this.key, candidates, this.w.random), release: () => spots.release(this.key) };
+    this.entryWalk ??= new EntryWalk(entry, this.io(), session, () => body.own()?.gold ?? 0, aside);
     this.entryWalk.step();
   }
 
@@ -326,6 +336,7 @@ export class BotController {
     this.feed = undefined;
     this.w.spots.release(this.key);
     this.w.places.release(this.key);
+    this.dropEntryWalk();
     this.w.planner.release(this.key);
     this.releaseField();
   }
