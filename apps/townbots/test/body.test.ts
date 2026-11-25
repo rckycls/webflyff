@@ -1,5 +1,33 @@
 import { describe, expect, it } from 'vitest';
-import { letterRefusal, renameMover, rulesStep, heardWhileJoining } from '../src/body';
+import { OwnMover } from '@flyffweb/client/src/world/ownMover';
+import { ActMsg, ObjSta, ObjStaF } from '@flyffweb/client/src/world/sim/constants';
+import { addedPlayer, moverFrom } from '@flyffweb/client/test/helpers/movers';
+import { botWalkTo, letterRefusal, ownMoverSends, renameMover, rulesStep, heardWhileJoining } from '../src/body';
+
+describe('ownMoverSends (2026-11-26, live with 270: sitting hunters never stood up)', () => {
+  it('a walk asked of a sitting bot sends STANDUP first, then the DESTPOS', () => {
+    const sent: string[] = [];
+    const session = {
+      sendMoved: () => sent.push('moved'),
+      sendBehavior: () => sent.push('behavior'),
+      sendDestPos: (pos: number[]) => sent.push(`destPos ${pos.join(',')}`),
+      sendCorr: () => sent.push('corr'),
+      sendMotion: (message: number) => sent.push(`motion ${message}`),
+    };
+    const own = moverFrom(addedPlayer(1, { self: true }, { pos: [100, 0, 100], angle: 0, state: ObjSta.SIT, stateFlag: ObjStaF.SIT }));
+    const mover = new OwnMover(ownMoverSends(session as never), { tick: () => 1n }, { show: () => {} });
+    botWalkTo(mover, own, [120, 0, 100]);
+    expect(sent).toEqual([`motion ${ActMsg.STANDUP}`, 'destPos 120,0,100']);
+  });
+
+  it('a standing bot just walks', () => {
+    const sent: string[] = [];
+    const session = { sendMoved: () => {}, sendBehavior: () => {}, sendCorr: () => {}, sendDestPos: () => sent.push('destPos'), sendMotion: () => sent.push('motion') };
+    const own = moverFrom(addedPlayer(1, { self: true }, { pos: [100, 0, 100], angle: 0, state: ObjSta.STAND, stateFlag: 0 }));
+    botWalkTo(new OwnMover(ownMoverSends(session as never), { tick: () => 1n }, { show: () => {} }), own, [120, 0, 100]);
+    expect(sent).toEqual(['destPos']);
+  });
+});
 
 describe('heardWhileJoining (2026-11-24 review)', () => {
   it("passes on the join bundle's party and SM modes (its party, its Full Shout); nothing else", () => {

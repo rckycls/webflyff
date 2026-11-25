@@ -1,8 +1,8 @@
 // Giant hunters (2026-11-25): walk a circuit of giant spots. At a spot with a live giant no real player fights, run Auto
-// Play there (avoidGiants off, the giant's kind only, no looting); once it is dead rest 2-6 minutes in town (sitting, on
-// a point of its own a few metres from where the walk home ended: every route starts at the lodestar), then the next
-// spot. No live giant (or one a real player fights: Auto Play will not pick or keep it, `claims`) and the bot moves on
-// after 20-40 s. Between spots it walks home along the spot's route and out along the next one. A walk out that gets
+// Play there (avoidGiants off, the giant's kind only, no looting); once it is dead, straight on to the next spot. No live
+// giant (or one a real player fights: Auto Play will not pick or keep it, `claims`) and the bot moves on after 20-40 s.
+// Nobody sits and nobody rests in town (2026-11-26, owner, live with 270: "I don't want players stacking like this and
+// doing nothing": the hunters of a region rested 2-6 minutes sitting round its lodestar, where every route starts). Between spots it walks home along the spot's route and out along the next one. A walk out that gets
 // stuck has already turned back (`RouteWalker`): the next spot then; two in a row and the role ends `stuck` (the
 // controller sends the bot home with its town's Blinkwing).
 import type { Vec3 } from '@flyffweb/protocol';
@@ -15,10 +15,6 @@ import { between } from './types';
 
 /** No giant to fight at a spot: the bot waits this long (ms) before the next spot. */
 const NO_GIANT_MS: [number, number] = [20_000, 40_000];
-/** After a kill the bot rests this long (ms)... */
-const REST_MS: [number, number] = [2 * 60_000, 6 * 60_000];
-/** ...on a point this far from where its walk home ended (m), as a hunter spreads in its field (`FarmRole`). */
-const REST_SPREAD_M: [number, number] = [3, 10];
 /** Not fighting for this long after a fight began: the giant is dead (or was let go) (ms). */
 const FIGHT_OVER_MS = 3_000;
 /** Walks out in a row that get stuck before the role ends. */
@@ -32,7 +28,7 @@ export interface GiantExtras {
   key: string;
 }
 
-type Phase = 'out' | 'farming' | 'back' | 'settling' | 'resting' | 'reviving' | 'done';
+type Phase = 'out' | 'farming' | 'back' | 'waiting' | 'reviving' | 'done';
 
 export class GiantRole implements RoleRunner {
   readonly role = 'giants' as const;
@@ -47,7 +43,8 @@ export class GiantRole implements RoleRunner {
   private fightSince = 0;
   private idleSince = 0;
   private engaged = false;
-  private restUntil = 0;
+  /** Every spot full: it looks again then. */
+  private lookAgainAt = 0;
   /** Walks out in a row that got stuck, and whether the role ended for that. */
   private walkFails = 0;
   private ended = false;
@@ -94,21 +91,12 @@ export class GiantRole implements RoleRunner {
         const status = this.walker!.tick();
         if (status === 'walking') break;
         if (this.timeUp()) this.finish();
-        else if (this.restUntil > this.io.now()) this.toRest();
         else this.nextSpot();
         break;
       }
-      case 'settling':
-        // at its own point, or stuck on the way to it: it rests where it stands
-        if (this.timeUp()) { this.finish(); break; }
-        if (this.walker!.tick() === 'walking') break;
-        this.io.peaceStance();
-        this.io.sit();
-        this.phase = 'resting';
-        break;
-      case 'resting':
+      case 'waiting':
         if (this.timeUp()) this.finish();
-        else if (this.io.now() >= this.restUntil) this.nextSpot();
+        else if (this.io.now() >= this.lookAgainAt) this.nextSpot();
         break;
     }
     return (this.phase as Phase) === 'done' ? 'done' : 'running';
@@ -166,21 +154,8 @@ export class GiantRole implements RoleRunner {
       return;
     }
     // every spot is full: stand a while, then look again
-    this.restUntil = this.io.now() + between(this.io.random, NO_GIANT_MS[0], NO_GIANT_MS[1]);
-    this.phase = 'resting';
-  }
-
-  /** Home after a kill: to a point of its own a few metres off (the hunters of a region share the routes' start), to sit. */
-  private toRest(): void {
-    const at = this.io.position();
-    if (at === undefined) {
-      this.phase = 'resting';
-      return;
-    }
-    const r = this.io.random;
-    const d = REST_SPREAD_M[0] + (REST_SPREAD_M[1] - REST_SPREAD_M[0]) * r(), angle = 2 * Math.PI * r();
-    this.walker = new RouteWalker([[at[0] + Math.cos(angle) * d, at[1], at[2] + Math.sin(angle) * d]], this.io);
-    this.phase = 'settling';
+    this.lookAgainAt = this.io.now() + between(this.io.random, NO_GIANT_MS[0], NO_GIANT_MS[1]);
+    this.phase = 'waiting';
   }
 
   private startFarming(): void {
@@ -215,10 +190,9 @@ export class GiantRole implements RoleRunner {
       return;
     }
     if (this.engaged) {
-      // the giant is dead (or a real player's: Auto Play let it go): rest, then on
+      // the giant is dead (or a real player's: Auto Play let it go): on to the next spot
       if (now - this.fightSince >= FIGHT_OVER_MS) {
         control.stop('giant down');
-        this.restUntil = now + between(this.io.random, REST_MS[0], REST_MS[1]);
         this.goBack();
       }
     } else if (now >= this.waitUntil || this.timeUp()) {

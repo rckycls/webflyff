@@ -69,7 +69,8 @@ describe('GiantRole', () => {
     expect((c.farm.started[1] as AutoPlaySettings).farm.only).toEqual([901]);
   });
 
-  it('rests 2-6 min after a kill, then goes to the next spot', () => {
+  // 2026-11-26 (owner, live with 270: hunters sitting round the lodestar, "doing nothing"): no rest in town
+  it('after a kill goes straight on to the next spot, never sitting', () => {
     const c = make();
     tick(c, 6);
     c.setFight(true);
@@ -79,8 +80,10 @@ describe('GiantRole', () => {
     let n = 0;
     while (c.farm.started.length < 2 && n++ < 1000) tick(c, 1);
     expect(c.farm.stops).toHaveLength(1);
-    expect(c.io.t - killedAt).toBeGreaterThanOrEqual(2 * MIN);
-    expect(c.io.t - killedAt).toBeLessThanOrEqual(6 * MIN + 10 * SEC);
+    expect(c.farm.started).toHaveLength(2);
+    // the giant's end (3 s), home and out again: well under the 20 s it waits at a spot with no giant
+    expect(c.io.t - killedAt).toBeLessThan(20 * SEC);
+    expect(c.io.calls.some((x) => /sit/i.test(x))).toBe(false);
   });
 
   it('wraps the circuit', () => {
@@ -100,45 +103,6 @@ describe('GiantRole', () => {
     let status = 'running';
     for (let i = 0; i < 50 && status === 'running'; i++) { c.io.t += SEC; status = c.role.tick(); }
     expect(status).toBe('done');
-  });
-
-  // 2026-11-25 (final review I1): every route starts at the lodestar, and the hunters rested on that one point, standing
-  it('rests after a kill on a point of its own 3-10 m from where its walk home ended, sitting', () => {
-    const c = make();
-    tick(c, 6);
-    c.setFight(true);
-    tick(c, 3);
-    c.setFight(false);
-    let n = 0;
-    while (!c.io.calls.includes('sit') && n++ < 100) tick(c, 1);
-    const walks = c.io.calls.slice(0, c.io.calls.indexOf('sit')).filter((x) => x.startsWith('walk '));
-    // home along the route backwards (its far end first, the lodestar last), then a few metres off
-    expect(walks.slice(-2, -1)).toEqual(['walk 10,0,10']);
-    const rest = walks[walks.length - 1]!.slice(5).split(',').map(Number);
-    const off = Math.hypot(rest[0]! - 10, rest[2]! - 10);
-    expect(off).toBeGreaterThanOrEqual(3);
-    expect(off).toBeLessThanOrEqual(10);
-    expect(c.io.pos).toEqual(rest);
-    // it stays there, sitting, until the rest is over
-    const after = c.io.calls.length;
-    tick(c, 60);
-    expect(c.io.calls.slice(after).filter((x) => x.startsWith('walk '))).toEqual([]);
-  });
-
-  it('two hunters resting at one lodestar rest on points of their own', () => {
-    const at = (rnd: () => number): string => {
-      const c = make(undefined, undefined, rnd);
-      tick(c, 6);
-      c.setFight(true);
-      tick(c, 3);
-      c.setFight(false);
-      let n = 0;
-      while (!c.io.calls.includes('sit') && n++ < 100) tick(c, 1);
-      return c.io.pos.join(',');
-    };
-    let k = 0;
-    const cycle = [0.1, 0.1, 0.1, 0.3, 0.8];
-    expect(at(() => 0.1)).not.toBe(at(() => cycle[k++ % cycle.length]!));
   });
 
   // 2026-11-25 (final review I2): a walk out that fails already turned back to its start

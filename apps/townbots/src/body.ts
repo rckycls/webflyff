@@ -109,6 +109,22 @@ export function botWalkTo(ownMover: Pick<OwnMover, 'walkTo'>, self: Mover, pos: 
   self.nCorr = 0;
 }
 
+/**
+ * What the bot's own mover sends, MOTION included: a walk asked of a sitting bot stands it up first (`OwnMover.walkTo`,
+ * `SendMotion( OBJMSG_STANDUP )`). 2026-11-26, live with 270: without it the stand-up was skipped, and a giant hunter
+ * that sat to rest stayed sitting at the lodestar for good, every walk asked again and never made ("state 0x3/0x4,
+ * motion 21, a walk target": OBJSTA_SIT, MTI_SITSTAND).
+ */
+export function ownMoverSends(session: Pick<WorldSession, 'sendMoved' | 'sendBehavior' | 'sendDestPos' | 'sendCorr' | 'sendMotion'>): Required<OwnMoverSession> {
+  return {
+    sendMoved: (move) => session.sendMoved(move),
+    sendBehavior: (move) => session.sendBehavior(move),
+    sendDestPos: (pos, forward) => session.sendDestPos(pos, forward),
+    sendCorr: (move) => session.sendCorr(move),
+    sendMotion: (message) => session.sendMotion(message),
+  };
+}
+
 /** A player renamed (QUERYSETPLAYERNAME's answer): its mover in view gets the new name (`WorldScreen.renamePlayer`). */
 export function renameMover(world: Pick<WorldState, 'moverByPlayerId'>, playerId: number, name: string): void {
   const mover = world.moverByPlayerId(playerId);
@@ -358,13 +374,7 @@ export class BotBody implements BotParts {
     this.world_ = new WorldState(this.data, entry.clock, ground, this.own_);
     this.views?.dispose();
     this.views = headlessViews(this.shared.assets, this.data, entry.character.equipment, () => {});
-    const sends: OwnMoverSession = {
-      sendMoved: (move) => session.sendMoved(move),
-      sendBehavior: (move) => session.sendBehavior(move),
-      sendDestPos: (pos, forward) => session.sendDestPos(pos, forward),
-      sendCorr: (move) => session.sendCorr(move),
-    };
-    this.ownMover_ = new OwnMover(sends, entry.clock, { show: () => {} });
+    this.ownMover_ = new OwnMover(ownMoverSends(session), entry.clock, { show: () => {} });
     this.apply(messages, true);
     this.startAttack(session, entry, this.world_, ground);
     this.itemUse_ = new ItemUse(() => this.own_, this.data.itemProps, session);

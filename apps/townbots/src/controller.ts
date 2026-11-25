@@ -790,7 +790,6 @@ export class BotController {
       pickPlace: (candidates) => this.w.places.take(this.key, candidates, this.w.random),
       combatStance: () => { if (((self()?.act.stateFlag ?? 0) & ObjStaF.COMBAT) === 0) motion(MotId.BATTLE); },
       peaceStance: () => { if (((self()?.act.stateFlag ?? 0) & ObjStaF.COMBAT) !== 0) motion(MotId.BATTLE); },
-      sit: () => { if (((self()?.act.stateFlag ?? 0) & ObjStaF.SIT) === 0) motion(MotId.SIT); },
       motion,
       revive: () => body.session?.sendRevivalToLodestar(),
       bag: () => this.bag(),
