@@ -15,6 +15,7 @@ import { SiegeCache } from './siege';
 import { PreregSettings, SignUpBook } from './signUpBook';
 import { sqlAccountStore } from './sqlAccountStore';
 import { loadStatus, StatusCache } from './status';
+import { OffsetSetting, StatusOffset } from './statusOffset';
 import { TicketBook } from './ticket';
 import { startVip } from './vip/startVip';
 
@@ -64,6 +65,10 @@ prereg.rule(); // its state in the log from the start
 
 const clock = () => Date.now();
 const store = sqlAccountStore(config.sql);
+// the public status's count, plus STATUS_COUNT_OFFSET from the --env file when it is set (statusOffset.ts; off by default)
+const offsetSetting = new OffsetSetting(envPath, consoleLogger);
+const statusOffset = new StatusOffset(() => offsetSetting.range(), clock);
+offsetSetting.range(); // its state in the log from the start
 // Support / VIP (vip/startVip.ts): off without web.config.json's vip section, never stops the site
 const vip = startVip(config, consoleLogger, clock);
 // The home page's Discord button (discord.ts): off without web.config.json's discord section, never stops the site
@@ -83,7 +88,7 @@ const server = createWebServer({
   ticketsByAddress: new HourlyLimit(config.limits.ticketsPerHourPerAddress, clock),
   signUps,
   prereg: () => prereg.rule(),
-  status: new StatusCache(() => loadStatus(config, store), clock),
+  status: new StatusCache(async () => statusOffset.apply(await loadStatus(config, store)), clock),
   siege: new SiegeCache(store, clock),
   vip: vip.routes,
   discord,

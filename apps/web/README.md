@@ -42,6 +42,11 @@ A bad or missing value stops the service at start with a line `web: cannot use <
 `flyffweb_site`, which may run `usp_CreateNewAccount` and the new `usp_WebOnlineCount` and nothing else, and checks that
 it can log in. Run it again to change the password.
 
+**The players count.** `STATUS_COUNT_OFFSET` in the `--env` file (`C:\flyff-web\.env` on a hosted machine) is added to
+the count `/api/status` gives while the game is online: `N`, or `A-B` for a number from A to B that stays 5 minutes and
+then moves a little. No line, or `0`: the count as it is. It is read again on each check (every 30 seconds): no restart.
+The admin panel always shows the count as it is.
+
 ## Limits
 
 Kept in memory: a restart (`nssm restart flyffweb-site`) clears them.
