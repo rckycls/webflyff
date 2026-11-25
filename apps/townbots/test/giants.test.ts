@@ -101,4 +101,96 @@ describe('GiantRole', () => {
     for (let i = 0; i < 50 && status === 'running'; i++) { c.io.t += SEC; status = c.role.tick(); }
     expect(status).toBe('done');
   });
+
+  // 2026-11-25 (final review I1): every route starts at the lodestar, and the hunters rested on that one point, standing
+  it('rests after a kill on a point of its own 3-10 m from where its walk home ended, sitting', () => {
+    const c = make();
+    tick(c, 6);
+    c.setFight(true);
+    tick(c, 3);
+    c.setFight(false);
+    let n = 0;
+    while (!c.io.calls.includes('sit') && n++ < 100) tick(c, 1);
+    const walks = c.io.calls.slice(0, c.io.calls.indexOf('sit')).filter((x) => x.startsWith('walk '));
+    // home along the route backwards (its far end first, the lodestar last), then a few metres off
+    expect(walks.slice(-2, -1)).toEqual(['walk 10,0,10']);
+    const rest = walks[walks.length - 1]!.slice(5).split(',').map(Number);
+    const off = Math.hypot(rest[0]! - 10, rest[2]! - 10);
+    expect(off).toBeGreaterThanOrEqual(3);
+    expect(off).toBeLessThanOrEqual(10);
+    expect(c.io.pos).toEqual(rest);
+    // it stays there, sitting, until the rest is over
+    const after = c.io.calls.length;
+    tick(c, 60);
+    expect(c.io.calls.slice(after).filter((x) => x.startsWith('walk '))).toEqual([]);
+  });
+
+  it('two hunters resting at one lodestar rest on points of their own', () => {
+    const at = (rnd: () => number): string => {
+      const c = make(undefined, undefined, rnd);
+      tick(c, 6);
+      c.setFight(true);
+      tick(c, 3);
+      c.setFight(false);
+      let n = 0;
+      while (!c.io.calls.includes('sit') && n++ < 100) tick(c, 1);
+      return c.io.pos.join(',');
+    };
+    let k = 0;
+    const cycle = [0.1, 0.1, 0.1, 0.3, 0.8];
+    expect(at(() => 0.1)).not.toBe(at(() => cycle[k++ % cycle.length]!));
+  });
+
+  // 2026-11-25 (final review I2): a walk out that fails already turned back to its start
+  it('a walk out that fails is not walked back from the route\'s far end: the next spot is tried', () => {
+    const c = make();
+    tick(c, 1);
+    expect(c.io.pos).toEqual([10, 0, 10]);
+    c.io.stuck = true;
+    let n = 0;
+    while (c.io.logs.length === 0 && n++ < 100) tick(c, 1);
+    expect(c.io.logs[0]).toContain('stuck at 10,0,10 on the way to 100,0,100');
+    const from = c.io.calls.length;
+    tick(c, 3);
+    const walks = c.io.calls.slice(from).filter((x) => x.startsWith('walk '));
+    expect(walks).not.toContain('walk 100,0,100');
+    expect(walks[0]).toBe('walk 200,0,200');
+  });
+
+  it('two walks out failing in a row end the role, stuck (the controller sends it home)', () => {
+    const c = make();
+    tick(c, 1);
+    c.io.stuck = true;
+    let status = 'running', n = 0;
+    while (status === 'running' && n++ < 200) { c.io.t += SEC; status = c.role.tick(); }
+    expect(status).toBe('done');
+    expect(c.role.stuck()).toBe(true);
+    expect(c.farm.started).toHaveLength(0);
+    // its spot is free again
+    expect(c.book.take('x', 0, ['ga'])).toBeDefined();
+    expect(c.book.take('y', 0, ['ga'])).toBeDefined();
+  });
+
+  it('a walk out that gets there starts the count again: one spot it never reaches does not end the role', () => {
+    const c = make();
+    const walkTo = c.io.walkTo;
+    c.io.walkTo = (pos) => { if (pos.join(',') === '100,0,100') c.io.calls.push(`walk ${pos.join(',')}`); else walkTo(pos); };
+    tick(c, 30 * 60);
+    expect(c.role.tick()).toBe('running');
+    expect(c.role.stuck()).toBe(false);
+    expect((c.farm.started as AutoPlaySettings[]).map((s) => s.farm.only[0])).toContain(901);
+    expect(c.farm.started.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('after a giant it walks home along the route backwards, from the spot to the route\'s first point', () => {
+    const c = make();
+    tick(c, 6);
+    c.setFight(true);
+    tick(c, 3);
+    c.setFight(false);
+    const from = c.io.calls.length;
+    tick(c, 6);
+    const walks = c.io.calls.slice(from).filter((x) => x.startsWith('walk '));
+    expect(walks[0]).toBe('walk 10,0,10');
+  });
 });

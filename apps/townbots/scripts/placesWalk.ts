@@ -122,7 +122,8 @@ export function linkWalks(nodes: ReadonlyMap<string, Vec3>, a: string, b: string
 
 /**
  * A region's walk into its world on foot (`Region.entry`), in world 1: from its first point (by data convention the
- * revival point the bot wakes at, set down and settled) through the rest, each point reached within 2 m.
+ * revival point the bot wakes at; 2026-11-25: where the town Blinkwing lands it, the walk passing the revival point), set
+ * down and settled, through the rest, each point reached within 2 m.
  */
 export function entryWalk(region: string, walk: readonly Vec3[]): PlannedWalk {
   return { what: `entry ${region}`, from: walk[0]!, points: walk.slice(1).map((pos, i): WalkPoint => ({ name: `entry.walk[${i + 1}]`, pos })), settle: true };

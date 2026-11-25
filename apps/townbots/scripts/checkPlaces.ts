@@ -9,8 +9,8 @@
 //   npx tsx apps/townbots/scripts/checkPlaces.ts <places.json> [assets dir] [world id] [--write-links]
 // Also: no route point, spot centre or town point within 3 m of one of the place's `exits` boxes, and
 //   npx tsx apps/townbots/scripts/checkPlaces.ts --entry <roster.json> <region> [assets dir]
-// walks that region's `entry.walk` on world 1 from its first point (the revival point the bot wakes at) and prints the
-// problems or "all clear".
+// walks that region's `entry.walk` on world 1 from its first point (where the town Blinkwing lands a bot; the walk
+// passes the revival point, and a bot starts it at its point nearest it) and prints the problems or "all clear".
 import { readFileSync, writeFileSync } from 'node:fs';
 import type { WorldManifest } from '@flyffweb/formats';
 import type { Vec3 } from '@flyffweb/protocol';

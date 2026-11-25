@@ -16,7 +16,7 @@ const GAP_LENGTH_MS = 4000;
 const GAP_JITTER_MS = 2000;
 const GAP_FULL_LENGTH = 60;
 
-/** One bot as the book sees it. `busy` is fighting, dead, a shop open, or not in the game. */
+/** One bot as the book sees it. `busy` is fighting or upgrading, dead, or not in the game (a vendor at its open shop chats). */
 export interface Talker {
   name: string;
   lang?: Lang;

@@ -71,4 +71,65 @@ describe('EntryWalk', () => {
     io.pos = [5, 0, 0];
     expect(walk.step()).toBe('walking');
   });
+
+  // 2026-11-25 (final review C1): a hunter's town Blinkwing lands it ~200 m from the revival point, where the walk
+  // began; from there a walk to walk[0] got stuck for good
+  it('starts at the walk point nearest the bot, not the first', () => {
+    const { io, walk } = setup({ walk: [[0, 0, 0], [100, 0, 0], [200, 0, 0], [300, 0, 0]], towerFloor: 1 }, 50_000);
+    io.pos = [195, 0, 5];
+    walk.step();
+    expect(io.calls[0]).toBe('walk 200,0,0');
+    expect(io.calls).not.toContain('walk 0,0,0');
+  });
+
+  it('a failed walk starts again from the point nearest where the bot got to', () => {
+    const { io, walk } = setup({ walk: [[0, 0, 0], [20, 0, 0], [40, 0, 0], [60, 0, 0]], towerFloor: 1 }, 50_000);
+    walk.step();
+    walk.step();
+    expect(io.pos).toEqual([40, 0, 0]);
+    io.stuck = true;
+    const before = io.calls.length;
+    // stuck on the way to 60, turned back, stuck again: failed (each leg 20 s without progress)
+    for (let i = 0; i < 60; i++) { io.t += 1000; walk.step(); }
+    const walks = io.calls.slice(before).filter((c) => c.startsWith('walk '));
+    expect(walks).toContain('walk 60,0,0');
+    expect(walks).not.toContain('walk 0,0,0');
+    expect(walks[walks.length - 1]).toBe('walk 60,0,0');
+  });
+
+  it('three failed walks in a row: says so once, waits 10 minutes, then walks again', () => {
+    const { io, walk } = setup({ walk: [[0, 0, 0], [20, 0, 0]], towerFloor: 1 }, 50_000);
+    io.stuck = true;
+    let status = walk.step();
+    let n = 0;
+    while (status !== 'waiting' && n++ < 500) { io.t += 1000; status = walk.step(); }
+    expect(status).toBe('waiting');
+    const waitedAt = io.t;
+    const said = () => io.logs.filter((l) => l.includes('10 minutes')).length;
+    expect(said()).toBe(1);
+    const walks = () => io.calls.filter((c) => c.startsWith('walk ')).length;
+    const walksThen = walks();
+    for (let i = 0; i < 9 * 60; i++) { io.t += 1000; expect(walk.step()).toBe('waiting'); }
+    expect(walks()).toBe(walksThen);
+    while (io.t < waitedAt + 10 * MIN + 1000) { io.t += 1000; walk.step(); }
+    expect(walks()).toBeGreaterThan(walksThen);
+    // failing on: it waits again, and says nothing more
+    n = 0;
+    status = walk.step();
+    while (status !== 'waiting' && n++ < 500) { io.t += 1000; status = walk.step(); }
+    expect(status).toBe('waiting');
+    expect(said()).toBe(1);
+  });
+
+  it('three teleports that did not move the bot: no more for 10 minutes', () => {
+    const { io, sent, walk } = setup({ walk: [[0, 0, 0]], towerFloor: 1 }, 1_000_000);
+    expect(walk.step()).toBe('sent');
+    for (let i = 0; i < 3 * 31; i++) { io.t += 1000; walk.step(); }
+    expect(sent).toEqual([1, 1, 1]);
+    expect(walk.step()).toBe('waiting');
+    for (let i = 0; i < 9 * 60; i++) { io.t += 1000; walk.step(); }
+    expect(sent).toEqual([1, 1, 1]);
+    for (let i = 0; i < 2 * 60; i++) { io.t += 1000; walk.step(); }
+    expect(sent.length).toBeGreaterThan(3);
+  });
 });

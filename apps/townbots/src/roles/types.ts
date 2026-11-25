@@ -37,6 +37,8 @@ export interface RoleIo {
   combatStance(): void;
   /** Out of combat stance, when the bot is in it. */
   peaceStance(): void;
+  /** The Motion window's Sit Down, when the bot is not sitting (2026-11-25: a giant hunter's rest; a walk stands it up). */
+  sit(): void;
   /** A motion of the Motion window, by its `MOT_BASE_*` id. */
   motion(id: number): void;
   /** REVIVAL_TO_LODESTAR, as the revive window's button. */

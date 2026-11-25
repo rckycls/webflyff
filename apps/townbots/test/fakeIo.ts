@@ -46,6 +46,7 @@ export function fakeIo(random: () => number = () => 0.5): FakeIo {
     pickPlace: (candidates) => { io.calls.push('pick'); return io.places.take('me', candidates, random); },
     combatStance: () => { if (!io.isCombat) { io.calls.push('combat'); io.isCombat = true; } },
     peaceStance: () => { if (io.isCombat) { io.calls.push('peace'); io.isCombat = false; } },
+    sit: () => { io.calls.push('sit'); },
     motion: (id) => io.calls.push(`motion ${id}`),
     revive: () => io.calls.push('revive'),
     bag: () => io.items,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIXED_FALLBACK_MS, FIXED_ROLE, HuntRecovery, StandRole, VendorRelog, fixedDuration, homeItem, needsArrival, vendorBreakMs } from '../src/fixedRoles';
+import { FIXED_FALLBACK_MS, FIXED_ROLE, HuntRecovery, StandRole, VendorRelog, autoPlayWorlds, fixedDuration, homeItem, needsArrival, vendorBreakMs } from '../src/fixedRoles';
 
 const MIN = 60_000;
 
@@ -12,6 +12,16 @@ describe('entry on foot', () => {
     // in a world that is not the entry walk's: the old way (the Blinkwing if held, else stands still)
     expect(needsArrival(region, 203, new Set([5]))).toBe('use');
     expect(needsArrival(region, 203, new Set())).toBe('stuck');
+  });
+});
+
+describe('autoPlayWorlds (2026-11-25, final review M2)', () => {
+  it('a region reached on foot opens its own world to Auto Play (blocked for players in the mine); the others nothing', () => {
+    const entry = { walk: [[0, 0, 0]] as [number, number, number][] };
+    expect(autoPlayWorlds({ world: 200, entry })).toEqual([200]);
+    expect(autoPlayWorlds({ world: 23, entry })).toEqual([23]);
+    expect(autoPlayWorlds({ world: 1 })).toBeUndefined();
+    expect(autoPlayWorlds({ world: 203 })).toBeUndefined();
   });
 });
 

@@ -38,6 +38,14 @@ export function needsArrival(region: Pick<Region, 'world' | 'arriveItem' | 'entr
   return region.arriveItem !== undefined && held.has(region.arriveItem) ? 'use' : 'stuck';
 }
 
+/**
+ * The worlds a bot of `region` opens up to Auto Play (`AutoPlaySettings.openWorlds`): a region reached on foot (`entry`)
+ * hunts in its own world, which Auto Play may block for players (the mine's); the others none (2026-11-25, final review).
+ */
+export function autoPlayWorlds(region: Pick<Region, 'world' | 'entry'>): number[] | undefined {
+  return region.entry !== undefined ? [region.world] : undefined;
+}
+
 /** A hunt that farmed less than this (ms) did not work out: the walk out failed, or Auto Play stopped at once. */
 const HUNT_WORKED_MS = MIN;
 /** Hunts in a row that did not work out before the hunter goes home. */

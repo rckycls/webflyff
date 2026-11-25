@@ -27,7 +27,7 @@ import { RenameTimer, mayRename } from './rename';
 import { ReviveWatch } from './revive';
 import { pickCombatSkills } from './combat';
 import type { Gear } from './combat';
-import { FIXED_FALLBACK_MS, FIXED_ROLE, HuntRecovery, StandRole, TrapEscape, VendorRelog, fixedDuration, homeItem, needsArrival, vendorBreakMs } from './fixedRoles';
+import { FIXED_FALLBACK_MS, FIXED_ROLE, HuntRecovery, StandRole, TrapEscape, VendorRelog, autoPlayWorlds, fixedDuration, homeItem, needsArrival, vendorBreakMs } from './fixedRoles';
 import { RolePlanner } from './roles';
 import { FarmRole, SpotBook } from './roles/farm';
 import type { FarmPlan } from './roles/farm';
@@ -407,6 +407,8 @@ export class BotController {
     const own = this.body.spec.role;
     if (own !== undefined) {
       if (own === 'hunter' && last instanceof FarmRole && this.hunts.ended(last.farmedMs(), false) === 'home') this.goHome();
+      // 2026-11-25 (final review): a giant hunter whose walks out got stuck twice in a row (`GiantRole.stuck`) goes home too
+      else if (own === 'giants' && last instanceof GiantRole && last.stuck()) this.goHome('two walks out to giants got stuck');
       else if (own === 'vendor' && last instanceof ShopRole) this.vendorAfter(last);
       else this.nextFixedRole(own);
       return;
@@ -470,14 +472,15 @@ export class BotController {
   }
 
   /**
-   * Two hunts in a row did not work out (2026-11-24): the hunter takes its town's Blinkwing when it holds one, waits for
-   * the cast, and rests in town for a while before it hunts again (where it stands, with no Blinkwing).
+   * Two hunts in a row did not work out (2026-11-24; 2026-11-25: or a giant hunter's two walks out in a row got stuck, `why`):
+   * the hunter takes its town's Blinkwing when it holds one, waits for the cast, and rests in town for a while before it
+   * hunts again (where it stands, with no Blinkwing).
    */
-  private goHome(): void {
+  private goHome(why = 'two hunts did not work out'): void {
     const itemId = homeItem(this.w.region);
     const wing = itemId === undefined ? undefined : [...this.bag().values()].find((it) => it.itemId === itemId && it.count > 0);
     if (wing !== undefined) this.body.session?.sendUseItem(wing.objectId);
-    this.w.log(`${this.name}: two hunts did not work out: ${wing === undefined ? 'no Blinkwing, rests here' : 'a Blinkwing home'}, then rests`);
+    this.w.log(`${this.name}: ${why}: ${wing === undefined ? 'no Blinkwing, rests here' : 'a Blinkwing home'}, then rests`);
     const now = Date.now(), castUntil = wing === undefined ? now : now + HOME_CAST_MS, restUntil = now + FIXED_FALLBACK_MS;
     const town = this.w.region.places.town, io = this.io();
     let rest: AfkRole | undefined;
@@ -563,8 +566,9 @@ export class BotController {
       get farm() { return play.farm; },
       set farm(_value) { /* Auto Play's own */ },
       start: (settings) => {
-        // a region in the mine's world (200): Auto Play is blocked there for players, not for the bots
-        play.settings = this.w.region.world === 200 ? { ...settings, openWorlds: [200] } : settings;
+        // a region reached on foot hunts in its own world: Auto Play blocks some for players (the mine's), not for the bots
+        const open = autoPlayWorlds(this.w.region);
+        play.settings = open === undefined ? settings : { ...settings, openWorlds: open };
         this.feed = feed;
         return play.start();
       },
@@ -647,7 +651,8 @@ export class BotController {
   }
 
   /**
-   * 2026-11-25: the view the program's ConversationBook takes. Busy: not in the game, dead, shop open, or mid-fight/upgrade.
+   * 2026-11-25: the view the program's ConversationBook takes. Busy: not in the game, dead, or mid-fight/upgrade (a vendor
+   * at its open shop chats too: final review; a conversation only says lines, it never walks).
    */
   talker(): Talker {
     const self = this;
@@ -658,7 +663,7 @@ export class BotController {
       get pos() { return self.body.self()?.act.body.pos as Vec3 | undefined; },
       get busy() {
         const me = self.body.self();
-        return !self.body.playing || me === undefined || isDie(me) || self.runner?.role === 'shop' || self.runner?.busy() === true;
+        return !self.body.playing || me === undefined || isDie(me) || self.runner?.busy() === true;
       },
       realPlayerWithin: (m) => this.playerNear(m),
       say: (line) => this.say('nearby', typeLine(line, this.typing, this.w.random)),
@@ -785,6 +790,7 @@ export class BotController {
       pickPlace: (candidates) => this.w.places.take(this.key, candidates, this.w.random),
       combatStance: () => { if (((self()?.act.stateFlag ?? 0) & ObjStaF.COMBAT) === 0) motion(MotId.BATTLE); },
       peaceStance: () => { if (((self()?.act.stateFlag ?? 0) & ObjStaF.COMBAT) !== 0) motion(MotId.BATTLE); },
+      sit: () => { if (((self()?.act.stateFlag ?? 0) & ObjStaF.SIT) === 0) motion(MotId.SIT); },
       motion,
       revive: () => body.session?.sendRevivalToLodestar(),
       bag: () => this.bag(),
