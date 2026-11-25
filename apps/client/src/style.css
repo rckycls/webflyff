@@ -5686,7 +5686,7 @@ fieldset:disabled .btn {
   .hud-redeem [data-control="WIDC_BUTTONS"] .auto-word { min-width: 96px; }
 }
 
-/* custom (owner 2026-11-26, GTOP100 daily vote): the Vote window (world/vote/voteWindow.ts), 336 x 298 in the Redeem Code
+/* custom (owner 2026-11-26, GTOP100 daily vote): the Vote window (world/vote/voteWindow.ts), 368 x 298 in the Redeem Code
    window's V15 look: the heading in the item tooltip's blue, the reward's icons and names on the box of words, the quiet
    lines in grey, the state in the tooltip's green once the vote is confirmed and V15's red when something failed, the
    word buttons in Auto Play's silver (above) with Vote Now the widest. No new colours. */
@@ -5707,7 +5707,7 @@ fieldset:disabled .btn {
 .hud-vote .vote-state[data-state="cooldown"] .vote-state-line { color: #2e70a9; }
 .hud-vote .vote-state:is([data-state="failed"], [data-state="unreachable"]) .vote-state-line { color: #c00000; }
 .hud-vote .vote-state:is([data-state="pending"], [data-state="loading"], [data-state="off"]) .vote-state-line { color: #5a5a5a; }
-.hud-vote .vote-note { color: #5a5a5a; }
+.hud-vote .vote-message.is-note { font-weight: normal; color: #5a5a5a; }
 .hud-vote .vote-message { overflow: hidden; font: bold 12px/15px Verdana, Tahoma, sans-serif; color: #d00000; }
 .hud-vote .vote-link { color: #2e70a9; text-decoration: underline; }
 .hud-vote [data-control="WIDC_PASSWORD_OK"], .hud-vote [data-control="WIDC_BUTTONS"] { display: flex; align-items: center; gap: 6px; }

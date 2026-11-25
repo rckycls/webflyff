@@ -441,6 +441,12 @@ play.example.com {
 			request_buffers 8MB
 		}
 	}
+	handle /api/vote/gtop100 {
+		request_body {
+			max_size 64KB
+		}
+		reverse_proxy 127.0.0.1:8091
+	}
 	handle /api/* {
 		request_body {
 			max_size 4KB
@@ -478,7 +484,7 @@ What it does:
 - `/connect/*` goes to the gateway. Caddy passes WebSocket connections through by itself and adds the player's address in the `X-Forwarded-For` header, which is what the gateway reads (because of `trustedProxies`).
 - `/assets/*` is read from `FlyffWeb\dist`, so `/assets/x` is the file `FlyffWeb\dist\assets\x`: where `npm run convert` writes.
 - The `respond /assets/report.json 404` line keeps one file private. `npm run convert` leaves a `report.json` in that folder, and it holds the folder paths of the computer that did the converting. Everything else in `dist\assets` is meant to be public, so only this file is blocked: a visitor who asks for it gets "not found". The line sits inside the `/assets/*` block, before `file_server`, so it takes effect before the file is served. Step 9 checks it.
-- `/api/*` goes to the web service (step 6b), with bodies of at most 4 KB (a sign-up is a few hundred bytes; the service itself takes at most 1 KB). The one exception is `/api/vip/requests`, a player's payment receipt (step 8c): up to 8 MB (a 5 MB picture sent as text), and Caddy reads it whole before passing it on (`request_buffers`), so a slow phone upload does not run out the service's 10-second limit. Caddy puts the more exact `handle /api/vip/requests` before `handle /api/*` by itself.
+- `/api/*` goes to the web service (step 6b), with bodies of at most 4 KB (a sign-up is a few hundred bytes; the service itself takes at most 1 KB). The one exception is `/api/vip/requests`, a player's payment receipt (step 8c): up to 8 MB (a 5 MB picture sent as text), and Caddy reads it whole before passing it on (`request_buffers`), so a slow phone upload does not run out the service's 10-second limit. Caddy puts the more exact `handle /api/vip/requests` before `handle /api/*` by itself. The other is `/api/vote/gtop100` (2026-11-26), where GTOP100 sends its vote pingbacks: up to 50 votes in one JSON body, so up to 64 KB (docs/2026-11-26-gtop-vote.md).
 - Everything else is read from `FlyffWeb\apps\client\dist`: the home page, `/sign-up/`, the game at `/play/`, and their files under `/client/`. `/play` and `/sign-up` without the slash find their page too (`try_files {path} {path}/index.html`). A path with no page or file behind it gets the "Page not found" page, `404.html`, with the status 404 (`handle_errors 404`; it needs Caddy 2.8 or newer). Old bookmarks of the game at `/` now land on the home page, whose **Play** button leads to `/play/`.
 - `(site-headers)` is the set of security headers every answer gets, error pages included (`import site-headers`). They are the same as `apps/client/siteHeaders.ts`, which the automated tests run the game under; a test checks this guide carries them word for word:
   - `Strict-Transport-Security`: browsers use only HTTPS for the site for a year (Caddy already sends `http://` to `https://`).

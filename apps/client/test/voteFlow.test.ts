@@ -6,7 +6,7 @@ import { encodeQueryGetMailItem } from '@flyffweb/protocol';
 import type { InventoryItem, Mail } from '@flyffweb/protocol';
 import type { Answer, VoteClaimView, VoteStatusView } from '../src/site/vipApi';
 import { CodeMailTaker, VOTE_MAILS, expectedCodeUses, expectedVoteClaims } from '../src/world/codes/codeMailTaker';
-import { GTOP100_LISTING, VOTE_TAB_NAME, openVotePage, voteUrl } from '../src/world/vote/votePage';
+import { GTOP100_LISTING, VOTE_TAB_NAME, forgetVoteTab, openVotePage, voteUrl } from '../src/world/vote/votePage';
 import { VOTE_PRESS_GAP_MS, VOTE_RECHECK_MS, VOTE_TEXTS, VOTE_TIMEOUT_MS, VoteFlow, leftText } from '../src/world/vote/voteFlow';
 import type { VoteApiLike } from '../src/world/vote/voteFlow';
 
@@ -19,7 +19,7 @@ const status = (over: Partial<VoteStatusView> = {}): VoteStatusView => ({
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-function setUp(api: Partial<VoteApiLike> = {}, options: { free?: number; open?: 'opened' | 'blocked'; account?: string } = {}) {
+function setUp(api: Partial<VoteApiLike> = {}, options: { free?: number; open?: 'opened' | 'already' | 'blocked'; account?: string } = {}) {
   let clock = 1_000_000;
   let free = options.free ?? 10;
   const calls = { claims: [] as Array<[number, string]>, opened: [] as string[], expected: [] as number[], said: [] as string[], statuses: [] as boolean[] };
@@ -58,18 +58,29 @@ describe('the GTOP100 link and tab', () => {
     expect(voteUrl('ABCDEFGHJK23456&x=1')).toBe(GTOP100_LISTING);
   });
 
-  it('reuses one named tab, cuts its opener, and says blocked when nothing opened', () => {
-    const tab = { opener: {} as unknown, location: { href: '' }, focus: vi.fn() };
+  it('opens one tab per link while it is open, cuts its opener, and says blocked when nothing opened', () => {
+    forgetVoteTab();
+    const tab = { opener: {} as unknown, closed: false, location: { href: '' }, focus: vi.fn() };
     const win = { open: vi.fn(() => tab as unknown as Window) };
     expect(openVotePage(win, voteUrl(TOKEN))).toBe('opened');
     expect(win.open).toHaveBeenCalledWith('', VOTE_TAB_NAME);
     expect(tab.opener).toBeNull();
     expect(tab.location.href).toBe(voteUrl(TOKEN));
-    expect(tab.focus).toHaveBeenCalled();
+    expect(tab.focus).toHaveBeenCalledTimes(1);
+    // a press again while it is open on the same link: brought forward, nothing new
+    tab.location.href = 'https://gtop100.com/Flyff';
+    expect(openVotePage(win, voteUrl(TOKEN))).toBe('already');
+    expect(win.open).toHaveBeenCalledTimes(1);
+    expect(tab.focus).toHaveBeenCalledTimes(2);
+    // another link (the token came): a tab for it
+    expect(openVotePage(win, GTOP100_LISTING)).toBe('opened');
+    expect(win.open).toHaveBeenCalledTimes(2);
+    // the player closed it: the next press opens one (here a blocker says no)
+    tab.closed = true;
     expect(openVotePage({ open: () => null }, GTOP100_LISTING)).toBe('blocked');
     expect(openVotePage({ open: () => { throw new Error('no'); } }, GTOP100_LISTING)).toBe('blocked');
-    // a GTOP100 tab of an earlier press: its opener cannot be set (another site's page), the tab is used all the same
-    const old = { location: { href: 'https://gtop100.com/Flyff' }, focus: () => {} };
+    // a GTOP100 tab of an earlier page found by its name: its opener cannot be set (another site's page), used all the same
+    const old = { closed: false, location: { href: 'https://gtop100.com/Flyff' }, focus: () => {} };
     Object.defineProperty(old, 'opener', { set: () => { throw new Error('SecurityError'); } });
     expect(openVotePage({ open: () => old as unknown as Window }, GTOP100_LISTING)).toBe('opened');
     expect(old.location.href).toBe(GTOP100_LISTING);
@@ -112,11 +123,27 @@ describe('VoteFlow', () => {
     expect(calls.opened).toHaveLength(2);
   });
 
-  it('shows the link when the browser blocked the tab', async () => {
-    const { flow } = setUp({}, { open: 'blocked' });
+  it('shows the link when the browser blocked the tab, keeps it over a check, and the link marks the vote opened', async () => {
+    const { flow, calls } = setUp({}, { open: 'blocked' });
     await flow.opened();
     flow.voteNow();
     expect(flow.view).toMatchObject({ message: VOTE_TEXTS.blocked, blockedUrl: voteUrl(TOKEN) });
+    expect(calls.statuses).toEqual([false]);
+    await flow.refresh();
+    expect(flow.view).toMatchObject({ message: VOTE_TEXTS.blocked, blockedUrl: voteUrl(TOKEN) });
+    flow.linkUsed();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(flow.view).toMatchObject({ message: null, blockedUrl: null, note: VOTE_TEXTS.opened });
+    expect(calls.statuses).toEqual([false, false, true]);
+  });
+
+  it('says the tab is already open, and marks the vote opened again', async () => {
+    const { flow, calls } = setUp({}, { open: 'already' });
+    await flow.opened();
+    flow.voteNow();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(flow.view.note).toBe(VOTE_TEXTS.already);
+    expect(calls.statuses).toEqual([false, true]);
   });
 
   it('checks again every 20 s while pending and open, never once delayed or closed', async () => {
@@ -161,7 +188,7 @@ describe('VoteFlow', () => {
     expect(flow.view.line).toMatch(/^Reward claimed\. Next reward: .+ \(in 5h 20m\)\.$/);
     flow.voteNow();
     expect(calls.opened).toEqual([GTOP100_LISTING]);
-    expect(flow.view.note).toMatch(/gives no reward \(your next reward is at /);
+    expect(flow.view.note).toMatch(/gives no reward \(next reward at /);
     expect(calls.statuses).toEqual([false]);
     advance(3 * 3_600_000);
     flow.tick();
@@ -180,14 +207,14 @@ describe('VoteFlow', () => {
     await flow.opened();
     expect(flow.view).toMatchObject({ line: VOTE_TEXTS.ready, canClaim: true });
     await flow.claim();
-    expect(flow.view.message).toBe('Make room in your bag: the reward needs 4 free slots (you have 3). Your vote stays saved.');
+    expect(flow.view.message).toBe('Your bag needs 4 free slots (you have 3). Your vote stays saved.');
     expect(calls.claims).toEqual([]);
     expect(flow.view.canClaim).toBe(true);
     setFree(4);
     await flow.claim();
     expect(calls.claims).toEqual([[3, 'press-1']]);
     expect(calls.expected).toEqual([5]);
-    expect(calls.said).toEqual([VOTE_TEXTS.done]);
+    expect(calls.said).toEqual([VOTE_TEXTS.doneChat]);
     expect(flow.view).toMatchObject({ shown: 'cooldown', canClaim: false, note: VOTE_TEXTS.done });
     expect(flow.view.line).toMatch(/\(in 24h\)\.$/);
   });

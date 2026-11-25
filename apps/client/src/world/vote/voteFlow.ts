@@ -12,6 +12,7 @@
 
 import type { Answer, VipError, VoteClaimView, VoteStatusView } from '../../site/vipApi';
 import { voteUrl } from './votePage';
+import type { OpenResult } from './votePage';
 
 export const VOTE_TIMEOUT_MS = 15_000;
 /** While pending and open: the state again this often (the website turns it to delayed after 15 minutes). */
@@ -26,15 +27,19 @@ export const VOTE_REWARD_SHOWN: ReadonlyArray<{ itemId: number; count: number }>
   { itemId: 10270, count: 1 }, { itemId: 10218, count: 1 }, { itemId: 10207, count: 1 }, { itemId: 10208, count: 1 },
 ];
 
+/**
+ * The window's words. The state's line has three lines of room (`failed` cuts GTOP100's reason to fit); a press's note
+ * and a refusal share the two lines under it (the refusal wins); the chat gets the claim's whole line (`doneChat`).
+ */
 export const VOTE_TEXTS = {
   heading: 'Support Our Server!',
   intro: 'Enjoying the server? Vote for us on GTOP100 and receive a daily reward!',
-  foot: 'Daily voting reward: available once every 24 hours after a verified vote.',
-  bound: "Bound to your character: these items can't be traded, sold in a shop or stored.",
+  foot: 'Daily reward: once every 24 hours after a verified vote.',
+  bound: 'Bound to your character: no trade, no shop, no bank.',
   loading: 'Checking your vote…',
-  vote: 'Press Vote Now, vote on the GTOP100 page, then come back here.',
+  vote: 'Press Vote Now, vote on GTOP100, then come back here.',
   pending: 'Waiting for GTOP100 to confirm your vote… This window checks again by itself.',
-  delayed: "GTOP100 hasn't confirmed a vote yet. If you voted, it may be late: check again later. If you didn't finish voting, press Vote Now.",
+  delayed: "GTOP100 hasn't confirmed a vote yet. If you voted, it may be late: check again later. If not, press Vote Now.",
   failed: 'GTOP100 did not count the vote: {reason}. Press Vote Now to try again.',
   ready: 'Vote confirmed! Press Claim Reward.',
   cooldown: 'Reward claimed. Next reward: {time} (in {left}).',
@@ -44,18 +49,27 @@ export const VOTE_TEXTS = {
   password: 'Type your password to use vote rewards.',
   wrong: 'Wrong password.',
   banned: 'This account is banned.',
-  opened: 'GTOP100 opened in your browser. Vote there, then come back: this window checks for you.',
-  noReward: 'GTOP100 opened. Thank you! This vote helps the server, but it gives no reward ({why}).',
-  noRewardCooldown: 'your next reward is at {time}',
-  noRewardOff: 'rewards are not available right now',
-  blocked: 'Your browser blocked the GTOP100 page. Allow pop-ups for this site, or use the link below.',
-  bag: 'Make room in your bag: the reward needs {needed} free slots (you have {free}). Your vote stays saved.',
-  done: 'Reward claimed! Your items arrive in your bag within about a minute. If your bag is full by then, they wait in your mailbox (Post) for 15 days.',
+  opened: 'GTOP100 opened in your browser. Vote there, then come back.',
+  already: 'GTOP100 is already open in another tab: vote there, then come back.',
+  noReward: 'GTOP100 opened. This vote helps the server but gives no reward ({why}).',
+  noRewardCooldown: 'next reward at {time}',
+  noRewardOff: 'rewards are off right now',
+  blocked: "Your browser blocked GTOP100's tab: allow pop-ups, or tap",
+  bag: 'Your bag needs {needed} free slots (you have {free}). Your vote stays saved.',
+  done: 'Reward claimed! It arrives in your bag in about a minute (or waits in your mailbox).',
+  doneChat: 'Vote reward claimed! Your items arrive in your bag within about a minute. If your bag is full by then, they wait in your mailbox (Post) for 15 days.',
   character: "Couldn't find your character. Log in again and retry.",
   notVerified: 'GTOP100 has not confirmed your vote yet.',
   tooMany: 'Too many tries. Wait a little and try again.',
   server: 'Something went wrong. Nothing was claimed. Try again.',
 } as const;
+/** GTOP100's reason, as much of it as the state's three lines hold. */
+const REASON_CHARS = 60;
+const reasonText = (reason: string | null): string => {
+  const text = (reason ?? '').trim().replace(/[.\s]+$/, '');
+  if (text === '') return 'no reason given';
+  return text.length > REASON_CHARS ? `${text.slice(0, REASON_CHARS - 1)}…` : text;
+};
 
 const fill = (text: string, values: Record<string, string | number>): string => text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ''));
 
@@ -97,7 +111,7 @@ export interface VoteFlowHost {
   /** A steady clock in ms (performance.now): the waits shown count from the server's seconds, never the PC's date. */
   now(): number;
   /** The player's browser, for the GTOP100 tab. */
-  openPage(url: string): 'opened' | 'blocked';
+  openPage(url: string): OpenResult;
   /** One chat line (the claim's line goes there too, so a window closed meanwhile loses nothing). */
   say(text: string): void;
 }
@@ -166,7 +180,7 @@ export class VoteFlow {
     let line: string;
     if (this.step === 'password') line = VOTE_TEXTS.password;
     else if (this.step === 'loading' || shown === null) line = VOTE_TEXTS.loading;
-    else if (shown === 'failed') line = fill(VOTE_TEXTS.failed, { reason: status?.reason ?? 'no reason given' });
+    else if (shown === 'failed') line = fill(VOTE_TEXTS.failed, { reason: reasonText(status?.reason ?? null) });
     else if (shown === 'cooldown') line = fill(status?.verified === true ? VOTE_TEXTS.cooldownVerified : VOTE_TEXTS.cooldown, { time: timeText(status?.nextAt ?? null), left: leftText(left) });
     else line = VOTE_TEXTS[shown];
     const settled = this.step === 'shown';
@@ -216,6 +230,8 @@ export class VoteFlow {
   }
 
   private take(status: VoteStatusView): void {
+    // a press's line belongs to the state it was made in ("GTOP100 opened" is old news once the vote is confirmed)
+    if (this.shown !== null && status.state !== this.shown && status.state !== 'pending') this.note = null;
     this.status = status;
     this.shown = status.state;
     this.waitUntil = status.waitSec > 0 ? this.host.now() + status.waitSec * 1000 : null;
@@ -232,7 +248,8 @@ export class VoteFlow {
     this.step = 'shown';
     if (answer.ok) {
       this.take(answer.value);
-      this.message = null;
+      // a blocked tab's line stays with its link
+      if (this.blockedUrl === null) this.message = null;
     } else if (answer.error === 'off') {
       this.shown = 'off';
       this.status = null;
@@ -298,13 +315,27 @@ export class VoteFlow {
       this.blockedUrl = url;
       this.note = null;
       this.message = VOTE_TEXTS.blocked;
+    } else if (result === 'already') {
+      this.blockedUrl = null;
+      this.note = VOTE_TEXTS.already;
     } else {
       this.blockedUrl = null;
       this.note = token !== null ? VOTE_TEXTS.opened
         : fill(VOTE_TEXTS.noReward, { why: shown === 'cooldown' ? fill(VOTE_TEXTS.noRewardCooldown, { time: timeText(this.status?.nextAt ?? null) }) : VOTE_TEXTS.noRewardOff });
     }
     this.show();
-    // the tab was opened (or the link shown): the website starts the vote's pending wait either way
+    // the tab is open: the website starts (or starts again) the vote's pending wait (a blocked tab waits for the link)
+    if (token !== null && result !== 'blocked') void this.refresh(true);
+  }
+
+  /** The player opened GTOP100 by the link shown for a blocked tab (the link itself opens it). */
+  linkUsed(): void {
+    const shown = this.shown;
+    const token = shown !== null && OPEN_STATES.includes(shown) ? this.status?.token ?? null : null;
+    this.blockedUrl = null;
+    this.message = null;
+    this.note = token !== null ? VOTE_TEXTS.opened : null;
+    this.show();
     if (token !== null) void this.refresh(true);
   }
 
@@ -328,7 +359,7 @@ export class VoteFlow {
     if (answer.ok) {
       this.requestId = null;
       this.host.expectMails(answer.value.claimId);
-      this.host.say(VOTE_TEXTS.done);
+      this.host.say(VOTE_TEXTS.doneChat);
       this.note = VOTE_TEXTS.done;
       this.shown = 'cooldown';
       this.status = this.status === null ? null : { ...this.status, state: 'cooldown', token: null, nextAt: answer.value.nextAt, waitSec: answer.value.waitSec, verified: false };

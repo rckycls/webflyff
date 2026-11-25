@@ -31,20 +31,20 @@ export interface VoteWindowHost extends VoteFlowHost {
 
 export const VOTE_LAYOUT: ResLayout = {
   title: 'Vote for OSFlyFF',
-  width: 336,
+  width: 368,
   height: 298,
   controls: [
-    { kind: 'custom', id: 'WIDC_HEAD', rect: [8, 6, 320, 22] },
-    { kind: 'custom', id: 'WIDC_INTRO', rect: [8, 23, 320, 53] },
-    { kind: 'custom', id: 'WIDC_REWARD', rect: [8, 55, 320, 113], tile: EDIT },
-    { kind: 'custom', id: 'WIDC_BOUND', rect: [8, 115, 320, 129] },
-    { kind: 'custom', id: 'WIDC_STATE', rect: [8, 132, 320, 178] },
-    { kind: 'static', id: 'WIDC_STATIC1', rect: [8, 160, 74, 176], text: 'Password' },
-    { kind: 'edit', id: 'WIDC_PASSWORD', rect: [76, 156, 248, 176], tile: EDIT, maxLength: 64 },
-    { kind: 'custom', id: 'WIDC_PASSWORD_OK', rect: [254, 155, 320, 177] },
-    { kind: 'custom', id: 'WIDC_MESSAGE', rect: [8, 180, 320, 210] },
-    { kind: 'custom', id: 'WIDC_BUTTONS', rect: [8, 213, 320, 237] },
-    { kind: 'custom', id: 'WIDC_FOOT', rect: [8, 240, 320, 256] },
+    { kind: 'custom', id: 'WIDC_HEAD', rect: [8, 6, 352, 22] },
+    { kind: 'custom', id: 'WIDC_INTRO', rect: [8, 23, 352, 53] },
+    { kind: 'custom', id: 'WIDC_REWARD', rect: [8, 55, 352, 111], tile: EDIT },
+    { kind: 'custom', id: 'WIDC_BOUND', rect: [8, 113, 352, 127] },
+    { kind: 'custom', id: 'WIDC_STATE', rect: [8, 130, 352, 176] },
+    { kind: 'static', id: 'WIDC_STATIC1', rect: [8, 154, 74, 170], text: 'Password' },
+    { kind: 'edit', id: 'WIDC_PASSWORD', rect: [76, 151, 280, 171], tile: EDIT, maxLength: 64 },
+    { kind: 'custom', id: 'WIDC_PASSWORD_OK', rect: [286, 150, 352, 172] },
+    { kind: 'custom', id: 'WIDC_MESSAGE', rect: [8, 178, 352, 208] },
+    { kind: 'custom', id: 'WIDC_BUTTONS', rect: [8, 211, 352, 235] },
+    { kind: 'custom', id: 'WIDC_FOOT', rect: [8, 239, 352, 255] },
   ],
 };
 
@@ -185,12 +185,14 @@ export class VoteWindow {
     }));
 
     this.state.dataset.state = view.step === 'password' ? 'password' : view.shown ?? 'loading';
-    const lines = [this.line(view.line, 'vote-state-line')];
-    if (view.note !== null && !asking) lines.push(this.line(view.note, 'vote-note'));
-    this.state.replaceChildren(...lines);
+    this.state.replaceChildren(this.line(view.line, 'vote-state-line'));
 
+    // the line under the state: a refusal in red, else the last press's note in grey
     const parts: Array<Node> = [];
+    const note = view.message === null && view.note !== null && !asking;
+    this.message.classList.toggle('is-note', note);
     if (view.message !== null) parts.push(this.doc.createTextNode(view.message));
+    else if (note) parts.push(this.doc.createTextNode(view.note!));
     if (view.blockedUrl !== null) {
       const link = this.doc.createElement('a');
       link.href = view.blockedUrl;
@@ -198,6 +200,8 @@ export class VoteWindow {
       link.rel = 'noopener noreferrer';
       link.className = 'vote-link';
       link.textContent = 'Open GTOP100';
+      // the link opens the tab itself; the website is told, as for Vote Now
+      link.addEventListener('click', () => this.flow.linkUsed());
       parts.push(this.doc.createTextNode(' '), link);
     }
     this.message.replaceChildren(...parts);
