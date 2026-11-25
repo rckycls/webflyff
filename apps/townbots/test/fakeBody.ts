@@ -1,0 +1,83 @@
+// A whole bot for the real controller (`BotController`), without a server: its body a few plain fields (where it
+// stands, its world, its bag) and a world made of `clear` straight walks (a walk that is not clear does not move it).
+// The clock is the test's (`vi.useFakeTimers`): the controller reads `Date.now()`.
+import { vi } from 'vitest';
+import type { InventoryItem, Vec3 } from '@flyffweb/protocol';
+import { BotController } from '../src/controller';
+import type { BotWorld } from '../src/controller';
+import type { BotBody } from '../src/body';
+import { BotNames } from '../src/names';
+import { PlaceBook } from '../src/roles/places';
+import { SpotBook } from '../src/roles/farm';
+import type { BotSpec, Region } from '../src/settings';
+
+export interface RigOptions {
+  at: Vec3;
+  worldId: number;
+  region: Region;
+  /** Whether a straight walk from `a` to `b` gets there. */
+  clear: (a: Vec3, b: Vec3) => boolean;
+  spec?: Partial<BotSpec>;
+  bag?: InventoryItem[];
+  /** The shop list (`items.shop`) at its prices. */
+  shop?: Array<{ itemId: number; price: number }>;
+}
+
+export function controllerRig(o: RigOptions) {
+  const pos: Vec3 = [...o.at] as Vec3;
+  const walks: string[] = [];
+  const floors: number[] = [];
+  const used: number[] = [];
+  const logs: string[] = [];
+  const self = {
+    act: { body: { pos, speed: 0.1, angle: 0 }, isDie: () => false, state: 0, stateFlag: 0, motion: 0, clearDest: () => {}, report: () => ({}) },
+    hp: 100, dest: null, name: 'Tester', buffs: { list: () => [] }, added: { player: { mode: 0, playerId: 1 } },
+  };
+  const session = {
+    sendHeavenTowerTeleport: (floor: number) => { floors.push(floor); },
+    sendRevivalToLodestar: () => {},
+    sendUseItem: (objectId: number) => { used.push(objectId); },
+    sendChat: () => {},
+    sendMotion: () => {},
+    sendBehavior: () => {},
+    sendVendor: () => {},
+  };
+  const spec: BotSpec = {
+    account: 'tester', password: '-', bankPin: '0000', name: 'Tester', home: 'home', group: 'veteran', level: 100, job: 7,
+    look: { sex: 0, hair: 0, face: 0 }, renameSoon: false, rename: false, role: 'hunter', support: false, shout: false, ...o.spec,
+  } as BotSpec;
+  const inventory = new Map((o.bag ?? []).map((it) => [it.objectId, it]));
+  const body = {
+    spec, playing: true, session, putBacks: 0, data: { skills: new Map(), itemProps: new Map(), movers: new Map() },
+    worldId: () => o.worldId,
+    self: () => self,
+    own: () => ({ gold: 1_000_000, inventory, equipmentObjectIds: [], level: spec.level, exp: 0, job: spec.job, skills: [], hp: 100, maxHp: () => 100 }),
+    world: () => undefined,
+    focus: () => undefined,
+    step: (role?: () => void) => role?.(),
+    walkTo: (to: Vec3) => {
+      walks.push(to.join(','));
+      if (o.clear(pos, to)) { pos[0] = to[0]; pos[1] = to[1]; pos[2] = to[2]; }
+    },
+    jump: () => {},
+    clockTick: () => 0n,
+    nameOf: () => undefined,
+    nameOfPlayer: () => undefined,
+  } as unknown as BotBody;
+  const world = {
+    settings: { replies: ['-'], items: { gear: [], shop: o.shop ?? [], vendorStock: {}, potions: [], mpPotions: [], fpPotions: [] } },
+    region: o.region, botNames: new BotNames(), fighting: { allowed: true }, random: () => 0.5, log: (line: string) => logs.push(line),
+    spots: new SpotBook(o.region.places?.spots ?? [], () => 0.5), places: new PlaceBook(),
+    town: { path: (_at: Vec3, target: Vec3) => [target] },
+    parties: { release: () => {} },
+  } as unknown as BotWorld;
+  const controller = new BotController(body, world);
+  /** Steps the controller every 200 ms for `ms`, or until `until` holds. */
+  const run = (ms: number, until?: () => boolean): void => {
+    for (let t = 0; t < ms && until?.() !== true; t += 200) {
+      vi.advanceTimersByTime(200);
+      controller.step();
+    }
+  };
+  return { controller, pos, walks, floors, used, logs, run };
+}

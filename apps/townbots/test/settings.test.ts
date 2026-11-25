@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { loadSettings, parseSettings } from '../src/settings';
+import { gameText, loadSettings, parseSettings } from '../src/settings';
 
 /** A small valid settings object with made-up data (the real roster is private): two regions, a field and a shop one. */
 function valid(): Record<string, any> {
@@ -227,7 +227,7 @@ describe('fixed roles (2026-11-24: 120 bots, each with its own role)', () => {
     expect(s.bots[0]!.spots).toEqual(['north']);
     expect(s.bots[2]).toMatchObject({ shopSpot: 0, title: 'test shop', rename: false, stock: 'mats' });
     expect(s.bots[0]!.rename).toBe(true);
-    expect(s.regions.a!.roleTargets).toEqual({ farming: 0, wandering: 0, upgrading: 0, shop: 0, afk: 0 });
+    expect(s.regions.a!.roleTargets).toEqual({ farming: 0, wandering: 0, upgrading: 0, shop: 0, afk: 0, giants: 0 });
   });
 
   it("takes the vendors' own stock lists (2026-11-24): item, count and price; none when not given", () => {
@@ -297,4 +297,106 @@ describe('fixed roles (2026-11-24: 120 bots, each with its own role)', () => {
       expect(() => parseSettings(v)).toThrow(path);
     });
   }
+});
+
+describe('the kinds of bots added with the 150 (neutral test data)', () => {
+  const lt = (): Record<string, any> => ({ shouts: ['hey all'], lines: ['hello'], replies: ['hi'], deaths: ['ouch'], kills: ['got it'], scripts: [] });
+  const script = (): Record<string, any> => ({ speakers: 2, lines: [{ who: 0, text: 'a' }, { who: 1, text: 'b' }, { who: 0, text: 'c' }] });
+  const withTalk = (v: Record<string, any>, langs: Record<string, any>): void => {
+    v.talk = { shouts: ['s'], viShouts: ['v'], viLines: ['w'], langs };
+  };
+
+  it("takes lang th, pt and en, and refuses 'xx'", () => {
+    for (const lang of ['th', 'pt', 'en']) {
+      const v = valid();
+      v.bots[0].lang = lang;
+      expect(parseSettings(v).bots[0]!.lang).toBe(lang);
+    }
+    const v = valid();
+    v.bots[0].lang = 'xx';
+    expect(() => parseSettings(v)).toThrow(/bots\[0\]\.lang/);
+  });
+
+  it("takes role 'giants' for a region with spots, and refuses it for one without", () => {
+    const v = valid();
+    v.bots[0].role = 'giants';
+    v.regions.a.roleTargets.wandering = 0;
+    expect(parseSettings(v).bots[0]!.role).toBe('giants');
+    const w = valid();
+    w.bots[2].role = 'giants';
+    expect(() => parseSettings(w)).toThrow(/bots\[2\]\.role/);
+  });
+
+  it('parses an entry; refuses an empty walk and tower floor 6', () => {
+    const v = valid();
+    v.regions.a.entry = { walk: [[1, 2, 3], [4, 5, 6]], towerFloor: 5 };
+    expect(parseSettings(v).regions.a!.entry).toEqual({ walk: [[1, 2, 3], [4, 5, 6]], towerFloor: 5 });
+    v.regions.a.entry = { walk: [[1, 2, 3]] };
+    expect(parseSettings(v).regions.a!.entry).toEqual({ walk: [[1, 2, 3]] });
+    v.regions.a.entry = { walk: [] };
+    expect(() => parseSettings(v)).toThrow(/regions\.a\.entry\.walk/);
+    v.regions.a.entry = { walk: [[1, 2, 3]], towerFloor: 6 };
+    expect(() => parseSettings(v)).toThrow(/regions\.a\.entry\.towerFloor/);
+  });
+
+  it('parses exits; refuses minX above maxX', () => {
+    const v = valid();
+    v.regions.a.places.exits = [{ minX: 0, maxX: 5, minZ: 1, maxZ: 2 }];
+    expect(parseSettings(v).regions.a!.places.exits).toEqual([{ minX: 0, maxX: 5, minZ: 1, maxZ: 2 }]);
+    v.regions.a.places.exits = [{ minX: 6, maxX: 5, minZ: 1, maxZ: 2 }];
+    expect(() => parseSettings(v)).toThrow(/regions\.a\.places\.exits\[0\]/);
+  });
+
+  it('parses per-language talk with scripts', () => {
+    const v = valid();
+    withTalk(v, { th: { ...lt(), scripts: [script(), { speakers: 3, lines: [{ who: 0, text: 'a' }, { who: 1, text: 'b' }, { who: 2, text: 'c' }] }] } });
+    const t = parseSettings(v).talk!.langs!.th!;
+    expect(t.scripts).toHaveLength(2);
+    expect(t.kills).toEqual(['got it']);
+  });
+
+  it('refuses a script with 2 lines, who 2 in a 2-speaker script, and a silent speaker', () => {
+    const v = valid();
+    withTalk(v, { th: { ...lt(), scripts: [{ speakers: 2, lines: [{ who: 0, text: 'a' }, { who: 1, text: 'b' }] }] } });
+    expect(() => parseSettings(v)).toThrow(/talk\.langs\.th\.scripts\[0\]\.lines/);
+    const w = valid();
+    const s = script();
+    s.lines[1].who = 2;
+    withTalk(w, { th: { ...lt(), scripts: [s] } });
+    expect(() => parseSettings(w)).toThrow(/talk\.langs\.th\.scripts\[0\]\.lines\[1\]\.who/);
+    const x = valid();
+    withTalk(x, { pt: { ...lt(), scripts: [{ speakers: 3, lines: [{ who: 0, text: 'a' }, { who: 1, text: 'b' }, { who: 0, text: 'c' }] }] } });
+    expect(() => parseSettings(x)).toThrow(/talk\.langs\.pt\.scripts\[0\]\.lines/);
+  });
+
+  it('refuses Thai script in a line, naming the line; and an emoji title', () => {
+    const v = valid();
+    const t = lt();
+    t.lines = ['สวัสดี'];
+    withTalk(v, { th: t });
+    expect(() => parseSettings(v)).toThrow('talk.langs.th.lines[0]');
+    const w = valid();
+    w.bots[0].title = 'Shop \u{1F600}';
+    expect(() => parseSettings(w)).toThrow(/bots\[0\]\.title/);
+  });
+
+  it('accepts accented Latin text and refuses controls', () => {
+    expect(gameText('não, á é ç')).toBe(true);
+    expect(gameText('plain ’ text')).toBe(true);
+    expect(gameText('tab\t')).toBe(false);
+    expect(gameText('ส')).toBe(false);
+    const v = valid();
+    v.replies = ['não, á é ç'];
+    expect(parseSettings(v).replies).toEqual(['não, á é ç']);
+    v.replies = ['ส'];
+    expect(() => parseSettings(v)).toThrow(/replies\[0\]/);
+  });
+});
+
+describe('giants role target', () => {
+  it('must be 0 where a region has no spots', () => {
+    const v = valid();
+    v.regions.b.roleTargets.giants = 1;
+    expect(() => parseSettings(v)).toThrow(/regions\.b\.roleTargets\.giants/);
+  });
 });

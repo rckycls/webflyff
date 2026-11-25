@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { AfkRole, UpgradeRole, WanderRole } from '../src/roles/town';
-import { fakeIo, item } from './fakeIo';
+import { fakeFarm, fakeIo, item } from './fakeIo';
+import { FarmRole, SpotBook } from '../src/roles/farm';
+import { GiantRole } from '../src/roles/giants';
+import type { Spot } from '../src/settings';
 
 const TOWN: [number, number, number][] = [[1, 0, 1], [20, 0, 20], [40, 0, 40]];
 const MIN = 60_000;
@@ -164,5 +167,49 @@ describe('town walks that get stuck', () => {
     const role = new WanderRole([[50, 0, 50], [60, 0, 60]], io, () => 30 * MIN, [5]);
     tickFor(role, io, 0, 100);
     expect(io.calls.filter((c) => c.startsWith('walk')).length).toBeGreaterThan(1);
+  });
+});
+
+describe('kill reactions (2026-11-25: only a real captain or boss kill)', () => {
+  const SPOT: Spot = { id: 'rk', center: [100, 0, 100], radius: 15, kinds: [20], minLevel: 1, maxLevel: 99, route: 'rk', max: 2 };
+  const ROUTE: [number, number, number][] = [[10, 0, 10], [100, 0, 100]];
+
+  function farming() {
+    const io = fakeIo();
+    const farm = fakeFarm();
+    const role = new FarmRole(SPOT, ROUTE, { potions: [], readySkills: [], buffs: [] }, io, () => farm, () => 40 * MIN);
+    for (let i = 0; i < 8; i++) { io.t += 1000; role.tick(); }
+    return { io, farm, role };
+  }
+
+  it('FarmRole: a captain kill reacts, a normal kill does not', () => {
+    const { io, farm, role } = farming();
+    expect(farm.started).toHaveLength(1);
+    io.t += 1000; role.tick();
+    expect(io.calls).not.toContain('react kill');
+    farm.bigKills = 1;
+    io.t += 1000; role.tick();
+    expect(io.calls.filter((c) => c === 'react kill')).toHaveLength(1);
+    io.t += 1000; role.tick();
+    expect(io.calls.filter((c) => c === 'react kill')).toHaveLength(1);
+  });
+
+  it('GiantRole: a fight that ends with no kill (a player took the giant) does not react; a boss kill does', () => {
+    const rnd = () => 0.1;
+    const io = fakeIo(rnd);
+    const farm = fakeFarm();
+    let fight = false;
+    farm.fighting = () => fight;
+    const spots: Spot[] = [{ ...SPOT, id: 'g1', route: 'g1' }];
+    const role = new GiantRole(spots, new SpotBook(spots, rnd), io, farm, () => 10_000 * MIN, { routes: { g1: ROUTE }, key: 'me' });
+    const tick = (n: number) => { for (let i = 0; i < n; i++) { io.t += 1000; role.tick(); } };
+    tick(8);
+    fight = true; tick(3); fight = false; tick(6);
+    expect(farm.stops).toContain('giant down');
+    expect(io.calls).not.toContain('react kill');
+    // a second round, ending with a boss kill
+    tick(7 * 60);
+    fight = true; tick(2); farm.bigKills = 1; tick(1);
+    expect(io.calls.filter((c) => c === 'react kill')).toHaveLength(1);
   });
 });

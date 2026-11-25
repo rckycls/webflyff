@@ -40,9 +40,9 @@ export interface FarmPlan {
  * Auto Play's settings for a bot on `spot`: its attack skills in the ready slots, its own buffs kept up, its HP potion
  * (`potion`) below half and its MP (`mp`) and FP (`fp`) potions below 30 % (0: none).
  */
-export function farmSettings(spot: Spot, potion: number, readySkills: readonly number[], buffs: readonly number[] = [], mp = 0, fp = 0): AutoPlaySettings {
+export function farmSettings(spot: Spot, potion: number, readySkills: readonly number[], buffs: readonly number[] = [], mp = 0, fp = 0, avoidGiants = true): AutoPlaySettings {
   const s = defaultSettings();
-  s.farm = { radius: spot.radius, loot: false, stopAfterMin: 0, avoidGiants: true, only: spot.kinds.slice(0, MAX_ONLY), center: 'start' };
+  s.farm = { radius: spot.radius, loot: false, stopAfterMin: 0, avoidGiants, only: spot.kinds.slice(0, MAX_ONLY), center: 'start' };
   s.pots.enabled = potion > 0 || mp > 0 || fp > 0;
   s.pots.rows.hp = { itemIndex: potion, below: 50, on: potion > 0 };
   s.pots.rows.mp = { itemIndex: mp, below: 30, on: mp > 0 };
@@ -192,6 +192,7 @@ export class FarmRole implements RoleRunner {
   private farmStep(): void {
     const farm = this.farm!;
     farm.step();
+    for (let n = farm.takeBigKills(); n > 0; n--) this.io.react('kill');
     const now = this.io.now();
     // looking for monsters: a jump now and then (owner 2026-11-24)
     if (!farm.seeking()) this.jumpAt = 0;

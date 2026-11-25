@@ -17,6 +17,7 @@ import { ARRIVE_M } from '../src/roles/route';
 import { groundDistance } from '../src/roles/types';
 import type { Places } from '../src/settings';
 import { isRevival, linkWays } from '../src/townGraph';
+import { nearExit } from '../src/worlds';
 
 /** No keys held: the bot's walk alone moves it. */
 const STAND = { forward: 0, turn: 0, run: false };
@@ -117,6 +118,27 @@ export function linkWalks(nodes: ReadonlyMap<string, Vec3>, a: string, b: string
     return pos;
   };
   return linkWays(a, b).map(([from, to]) => ({ what: `townLinks ${from} to ${to}`, from: at(from), points: [{ name: to, pos: at(to) }], settle: true }));
+}
+
+/**
+ * A region's walk into its world on foot (`Region.entry`), in world 1: from its first point (by data convention the
+ * revival point the bot wakes at; 2026-11-25: where the town Blinkwing lands it, the walk passing the revival point), set
+ * down and settled, through the rest, each point reached within 2 m.
+ */
+export function entryWalk(region: string, walk: readonly Vec3[]): PlannedWalk {
+  return { what: `entry ${region}`, from: walk[0]!, points: walk.slice(1).map((pos, i): WalkPoint => ({ name: `entry.walk[${i + 1}]`, pos })), settle: true };
+}
+
+/** Every town point, route point and spot centre within 3 m of one of the place's exits (`nearExit`), as problem lines. */
+export function exitProblems(places: Pick<Places, 'town' | 'routes' | 'spots' | 'exits'>): string[] {
+  const out: string[] = [];
+  const check = (what: string, p: Vec3): void => {
+    if (nearExit(p, places.exits)) out.push(`${what} ${p.map(Math.round).join(',')} is within 3 m of an exit`);
+  };
+  places.town.forEach((p, i) => check(`town[${i}]`, p));
+  for (const [name, points] of Object.entries(places.routes)) points.forEach((p, i) => check(`routes.${name}[${i}]`, p));
+  for (const spot of places.spots) check(`spot ${spot.id}`, spot.center);
+  return out;
 }
 
 const rounded = (p: Vec3): string => p.map(Math.round).join(',');

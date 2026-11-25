@@ -1,3 +1,5 @@
+import type { Lang } from './settings';
+
 // A bot's own habits (2026-11-24, the owner: hunters of a field did the same things, and every chat line was small
 // letters with no ! or ?): whether a hunter fights with Auto Play's plain attacks only or with its skills too, and how
 // it types (a capital first letter or not, an ending of its own). Each habit comes from the bot's key, so it is the
@@ -25,15 +27,41 @@ export interface TypingStyle {
   mark: string;
   /** How often it puts it (0-1). */
   markChance: number;
+  /** A language's habit (th, pt, en only): small letters all through the line. */
+  lower?: boolean;
+  /** A laugh put after a line now and then, in place of the ending (th 555 / 5555+, pt kkkk, en lmao). */
+  laugh?: string;
+  /** How often it puts the laugh (0-1). */
+  laughChance?: number;
+  /** th: stretches a last vowel ("jaaa") now and then. */
+  stretch?: boolean;
+  /** en: the chance of a whole line in capitals (0-1). */
+  caps?: number;
 }
 
 const MARKS = ['', '!', '!!', '!!!', '...', '~', ' :)', ' xD', ' haha'] as const;
 /** A chat line is at most this long (the settings check the written lines to it). */
 const MAX_LINE = 100;
 
-export function typingStyle(key: string): TypingStyle {
+/** Endings by language (few question marks and no ! for th and pt: they type small letters, plain). */
+const LANG_MARKS: Record<'th' | 'pt' | 'en', readonly string[]> = {
+  th: ['', '', '', '~', '...'],
+  pt: ['', '', '', '...', '!'],
+  en: ['', '', '!', '!!', '...'],
+};
+const STRETCH_CHANCE = 0.4;
+
+/** `lang` th, pt or en types that language's way; none or vi types the old way. */
+export function typingStyle(key: string, lang?: Lang): TypingStyle {
   const h = keyHash(`${key}:type`);
-  return { capital: h % 3 === 0, mark: MARKS[(h >>> 4) % MARKS.length]!, markChance: 0.3 + ((h >>> 12) % 6) / 10 };
+  if (lang === undefined || lang === 'vi') {
+    return { capital: h % 3 === 0, mark: MARKS[(h >>> 4) % MARKS.length]!, markChance: 0.3 + ((h >>> 12) % 6) / 10 };
+  }
+  const marks = LANG_MARKS[lang];
+  const base: TypingStyle = { capital: false, mark: marks[(h >>> 4) % marks.length]!, markChance: 0.2 + ((h >>> 12) % 4) / 10, lower: true };
+  if (lang === 'th') return { ...base, laugh: (h >>> 16) % 2 === 0 ? '555' : '5555+', laughChance: 0.25, stretch: true };
+  if (lang === 'pt') return { ...base, laugh: 'kkkk', laughChance: 0.25 };
+  return { ...base, laugh: 'lmao', laughChance: 0.15, caps: 0.1 };
 }
 
 /**
@@ -43,6 +71,15 @@ export function typingStyle(key: string): TypingStyle {
  */
 export function typeLine(line: string, style: TypingStyle, random: () => number): string {
   let out = line;
+  if (style.lower === true) out = out.toLowerCase();
+  if (style.caps !== undefined && random() < style.caps) out = out.toUpperCase();
+  if (style.stretch === true && /[aeiou]$/i.test(out) && random() < STRETCH_CHANCE) {
+    const extra = 2 + Math.floor(random() * 3);
+    out += out[out.length - 1]!.repeat(Math.max(0, Math.min(extra, MAX_LINE - out.length)));
+  }
+  if (style.laugh !== undefined && style.laugh !== '' && out.length + 1 + style.laugh.length <= MAX_LINE && random() < (style.laughChance ?? 0)) {
+    return out + ' ' + style.laugh;
+  }
   if (style.capital && /^[a-z]/.test(out)) out = out[0]!.toUpperCase() + out.slice(1);
   if (style.mark !== '' && /[A-Za-z0-9]$/.test(out) && out.length + style.mark.length <= MAX_LINE && random() < style.markChance) out += style.mark;
   return out;

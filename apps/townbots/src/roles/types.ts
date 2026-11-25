@@ -37,6 +37,8 @@ export interface RoleIo {
   combatStance(): void;
   /** Out of combat stance, when the bot is in it. */
   peaceStance(): void;
+  /** The Motion window's Sit Down, when the bot is not sitting (2026-11-25: a giant hunter's rest; a walk stands it up). */
+  sit(): void;
   /** A motion of the Motion window, by its `MOT_BASE_*` id. */
   motion(id: number): void;
   /** REVIVAL_TO_LODESTAR, as the revive window's button. */
@@ -66,6 +68,8 @@ export interface RoleIo {
   moveInfo(): string;
   /** A jump, as the jump key (2026-11-24, owner: jump when stuck and while looking for monsters). */
   jump(): void;
+  /** A line in nearby chat on its own death or a captain/boss kill, in its language (2026-11-25; the controller limits it to one a minute). */
+  react(kind: 'death' | 'kill'): void;
   log(line: string): void;
 }
 
@@ -80,6 +84,8 @@ export interface FarmControl {
   fighting(): boolean;
   /** Auto Play looking for a monster (none in reach yet). */
   seeking(): boolean;
+  /** How many captain or boss monsters the bot killed since the last call (a real death seen in the world, 2026-11-25). */
+  takeBigKills(): number;
 }
 
 /** Ground distance (x, z). */

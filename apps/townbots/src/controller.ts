@@ -9,14 +9,16 @@ import { useMotion } from '@flyffweb/client/src/world/motion/motionRules';
 import { MotId } from '@flyffweb/client/src/world/motion/motionTable';
 import { ObjSta, ObjStaF } from '@flyffweb/client/src/world/sim/constants';
 import { isDie } from '@flyffweb/client/src/world/WorldState';
+import type { WorldChanges } from '@flyffweb/client/src/world/WorldState';
 import { isFrozen } from '@flyffweb/client/src/world/gmModes';
 import { fightsPlain, typeLine, typingStyle } from './persona';
 import type { TypingStyle } from './persona';
 import type { BotBody } from './body';
-import { AutoPlayFeed, headlessHooks } from './hooks';
+import { RealPlayerClaims } from './claims';
+import { AutoPlayFeed, headlessHooks, leaveClaimedFocus } from './hooks';
 import type { PartyHooks } from './hooks';
 import { PartyMembers, acceptsInvite, pickPartner, supportSkills } from './party';
-import { LinePicker, ShoutFullWatch, TalkTimer } from './talk';
+import { LinePicker, Reactor, ShoutFullWatch, TalkTimer, isBigRank, langLines, repliesFor, shoutLine } from './talk';
 import type { PartyBook, PartyMate } from './party';
 import { ignName } from './names';
 import type { BotNames } from './names';
@@ -25,15 +27,18 @@ import { RenameTimer, mayRename } from './rename';
 import { ReviveWatch } from './revive';
 import { pickCombatSkills } from './combat';
 import type { Gear } from './combat';
-import { FIXED_FALLBACK_MS, FIXED_ROLE, HuntRecovery, StandRole, TrapEscape, VendorRelog, fixedDuration, homeItem, needsArrival, vendorBreakMs } from './fixedRoles';
+import { FIXED_FALLBACK_MS, FIXED_ROLE, HuntRecovery, StandRole, TrapEscape, VendorRelog, autoPlayWorlds, fixedDuration, homeItem, needsArrival, vendorBreakMs } from './fixedRoles';
 import { RolePlanner } from './roles';
 import { FarmRole, SpotBook } from './roles/farm';
 import type { FarmPlan } from './roles/farm';
+import { EntryWalk } from './roles/entry';
+import { GiantRole } from './roles/giants';
 import type { PlaceBook } from './roles/places';
 import { ShopRole } from './roles/shop';
 import { AfkRole, UpgradeRole, WanderRole } from './roles/town';
 import type { FarmControl, RoleIo, RoleRunner } from './roles/types';
 import { groundDistance } from './roles/types';
+import type { Talker } from './conversations';
 import { SafetyNet } from './safety';
 import { gearToEquip } from './setup';
 import type { TownGraph } from './townGraph';
@@ -93,6 +98,8 @@ export class BotController {
   private elsewhereSaid = false;
   /** When the region's Blinkwing may be used again. */
   private arriveAt = 0;
+  /** The walk into the region's world, for a region with an `entry`. */
+  private entryWalk: EntryWalk | undefined;
   private readonly revive = new ReviveWatch();
   /** The role ended with a death: the next one is a switch. */
   private afterDeath = false;
@@ -120,6 +127,11 @@ export class BotController {
   private readonly talkTimer: TalkTimer;
   private readonly talkLines: LinePicker;
   private fullShoutAt = 0;
+  /** 2026-11-25: its own language's shouts and small talk, its death and kill lines (one a minute), and the captain/boss kills not yet reacted to. */
+  private readonly langShouts: LinePicker;
+  private readonly reactor: Reactor;
+  private bigKills = 0;
+  private deathSaid = false;
   private readonly shoutFull = new ShoutFullWatch(() => Date.now());
   private noScrollSaid = false;
 
@@ -129,7 +141,9 @@ export class BotController {
     this.rename = new RenameTimer(w.random, () => Date.now(), body.spec.renameSoon);
     this.talkTimer = new TalkTimer(w.random, () => Date.now());
     this.talkLines = new LinePicker(w.random);
-    this.typing = typingStyle(account);
+    this.langShouts = new LinePicker(w.random);
+    this.reactor = new Reactor(w.random, () => Date.now(), (line) => this.say('nearby', typeLine(line, this.typing, w.random)));
+    this.typing = typingStyle(account, body.spec.lang);
     const session = () => body.session;
     this.refusals = new Refusals({
       partyNo: (leaderId, memberId) => session()?.sendPartyMemberCancel(leaderId, memberId, 0),
@@ -138,7 +152,7 @@ export class BotController {
       friendNo: (askerId) => session()?.sendFriendCancel(askerId),
       coupleNo: () => session()?.sendVendor(encodeRefuse()),
       whisper: (to, text) => { try { session()?.sendChat('whisper', text, to); } catch { /* a name the chat cannot take */ } },
-    }, w.settings.replies, w.random, () => Date.now(), {
+    }, repliesFor(w.settings.replies, w.settings.talk, body.spec.lang), w.random, () => Date.now(), {
       ownName: () => this.name,
       isBot: (other) => w.botNames.has(other),
       ofObject: (id) => body.nameOf(id),
@@ -157,6 +171,7 @@ export class BotController {
       this.feed?.onMessage(objectId, message);
     };
     body.onChanges = (changes) => {
+      this.countBigKills(changes);
       this.feed?.onChanges(changes);
       const own = body.own();
       if (own !== undefined) this.safety.onOwn({ level: own.level, exp: Number(own.exp) });
@@ -184,6 +199,11 @@ export class BotController {
     // in its region's world, or on its way back there (a death in a hunting ground of its own world wakes the bot in a
     // town of another: the region's Blinkwing brings it back, as a player comes back); with no Blinkwing it stands still
     const arrival = body.worldId() === this.w.region.world ? 'here' : needsArrival(this.w.region, body.worldId(), new Set([...this.bag().values()].map((it) => it.itemId)));
+    if (arrival === 'here') this.entryWalk = undefined;
+    if (arrival === 'entry') {
+      this.entryStep(now);
+      return;
+    }
     if (arrival !== 'here') {
       if (arrival === 'use' && now >= this.arriveAt) {
         const wing = [...this.bag().values()].find((it) => it.itemId === this.w.region.arriveItem);
@@ -206,7 +226,12 @@ export class BotController {
       body.session?.sendRevivalToLodestar();
       this.w.log(`${this.name} died: revived at the lodestar`);
     }
+    if (!dead) this.deathSaid = false;
     if (dead) {
+      if (!this.deathSaid) {
+        this.deathSaid = true;
+        this.reactor.react('death', this.w.settings.talk, body.spec.lang);
+      }
       if (this.runner !== undefined) {
         if (this.runner instanceof FarmRole) this.hunts.ended(0, true);
         this.runner.stop();
@@ -237,6 +262,24 @@ export class BotController {
       this.trappedNow = false;
       this.escapeTrap();
     }
+  }
+
+  /** In another world than its region's, which is reached on foot: revived when dead, else the walk in (`EntryWalk`). */
+  private entryStep(now: number): void {
+    const body = this.body, entry = this.w.region.entry, session = body.session;
+    if (entry === undefined || session === undefined) return;
+    const self = body.self();
+    const dead = self !== undefined && isDie(self);
+    if (this.revive.tick(dead, now)) {
+      session.sendRevivalToLodestar();
+      this.w.log(`${this.name} died: revived at the lodestar`);
+    }
+    if (dead) {
+      this.entryWalk = undefined;
+      return;
+    }
+    this.entryWalk ??= new EntryWalk(entry, this.io(), session, () => body.own()?.gold ?? 0);
+    this.entryWalk.step();
   }
 
   /**
@@ -364,6 +407,8 @@ export class BotController {
     const own = this.body.spec.role;
     if (own !== undefined) {
       if (own === 'hunter' && last instanceof FarmRole && this.hunts.ended(last.farmedMs(), false) === 'home') this.goHome();
+      // 2026-11-25 (final review): a giant hunter whose walks out got stuck twice in a row (`GiantRole.stuck`) goes home too
+      else if (own === 'giants' && last instanceof GiantRole && last.stuck()) this.goHome('two walks out to giants got stuck');
       else if (own === 'vendor' && last instanceof ShopRole) this.vendorAfter(last);
       else this.nextFixedRole(own);
       return;
@@ -427,14 +472,15 @@ export class BotController {
   }
 
   /**
-   * Two hunts in a row did not work out (2026-11-24): the hunter takes its town's Blinkwing when it holds one, waits for
-   * the cast, and rests in town for a while before it hunts again (where it stands, with no Blinkwing).
+   * Two hunts in a row did not work out (2026-11-24; 2026-11-25: or a giant hunter's two walks out in a row got stuck, `why`):
+   * the hunter takes its town's Blinkwing when it holds one, waits for the cast, and rests in town for a while before it
+   * hunts again (where it stands, with no Blinkwing).
    */
-  private goHome(): void {
+  private goHome(why = 'two hunts did not work out'): void {
     const itemId = homeItem(this.w.region);
     const wing = itemId === undefined ? undefined : [...this.bag().values()].find((it) => it.itemId === itemId && it.count > 0);
     if (wing !== undefined) this.body.session?.sendUseItem(wing.objectId);
-    this.w.log(`${this.name}: two hunts did not work out: ${wing === undefined ? 'no Blinkwing, rests here' : 'a Blinkwing home'}, then rests`);
+    this.w.log(`${this.name}: ${why}: ${wing === undefined ? 'no Blinkwing, rests here' : 'a Blinkwing home'}, then rests`);
     const now = Date.now(), castUntil = wing === undefined ? now : now + HOME_CAST_MS, restUntil = now + FIXED_FALLBACK_MS;
     const town = this.w.region.places.town, io = this.io();
     let rest: AfkRole | undefined;
@@ -468,6 +514,13 @@ export class BotController {
         const plan: FarmPlan = { potions: settings.items.potions, mpPotions: settings.items.mpPotions, fpPotions: settings.items.fpPotions, ...this.combatPlan(),
           ...(spec.support && party !== undefined ? { support: this.supportPlan() } : {}) };
         return new FarmRole(spot, places.routes[spot.route]!, plan, io, () => this.farmControl(), duration);
+      }
+      case 'giants': {
+        if (!this.w.fighting.allowed) return undefined;
+        const mine = spec.role === 'giants' && spec.spots !== undefined ? places.spots.filter((s) => spec.spots!.includes(s.id)) : places.spots;
+        if (mine.length === 0) return undefined;
+        const plan: FarmPlan = { potions: settings.items.potions, mpPotions: settings.items.mpPotions, fpPotions: settings.items.fpPotions, ...this.combatPlan() };
+        return new GiantRole(mine, this.w.spots, io, this.farmControl(), duration, { routes: places.routes, plan, key: this.key });
       }
       case 'wandering':
         return new WanderRole(places.town, io, duration, FRIENDLY_MOTIONS);
@@ -503,21 +556,30 @@ export class BotController {
 
   /** Auto Play for this bot, with its feed of the world's events. */
   private farmControl(): FarmControl {
-    const play = new AutoPlay(headlessHooks(this.body, this.partyHooks()), defaultSettings());
+    // 2026-11-25: a monster a real player fights is left to them (claims, giants only), whatever Auto Play's own others check says
+    const claims = new RealPlayerClaims((name) => this.w.botNames.has(name), () => this.body.world()?.nowMs() ?? 0);
+    const hooks = headlessHooks(this.body, this.partyHooks(), claims);
+    const play = new AutoPlay(hooks, defaultSettings());
     play.onError = (error) => this.w.log(`${this.name}: auto play: ${(error as Error).message}`);
-    const feed = new AutoPlayFeed(play, this.body);
+    const feed = new AutoPlayFeed(play, this.body, claims);
     return {
       get farm() { return play.farm; },
       set farm(_value) { /* Auto Play's own */ },
       start: (settings) => {
-        play.settings = settings;
+        // a region reached on foot hunts in its own world: Auto Play blocks some for players (the mine's), not for the bots
+        const open = autoPlayWorlds(this.w.region);
+        play.settings = open === undefined ? settings : { ...settings, openWorlds: open };
         this.feed = feed;
         return play.start();
       },
-      step: () => play.step(),
+      step: () => {
+        play.step();
+        leaveClaimedFocus(this.body, claims, () => hooks.disengage());
+      },
       stop: (reason) => { play.stop(reason); this.feed = undefined; },
       fighting: () => play.farm === 'running' && (play.phase === 'fighting' || this.body.focus()?.targetId != null),
       seeking: () => play.farm === 'running' && play.phase === 'seeking',
+      takeBigKills: () => { const n = this.bigKills; this.bigKills = 0; return n; },
     };
   }
 
@@ -528,8 +590,7 @@ export class BotController {
   shout(shouts: LinePicker, viShouts: LinePicker): boolean {
     const talk = this.w.settings.talk;
     if (talk === undefined || !this.body.playing) return false;
-    const vi = this.body.spec.lang === 'vi' && talk.viShouts.length > 0;
-    const picked = vi ? viShouts.pick(talk.viShouts) : shouts.pick(talk.shouts);
+    const picked = shoutLine(talk, this.body.spec.lang, shouts, viShouts, this.langShouts);
     if (picked === undefined) return false;
     const line = typeLine(picked, this.typing, this.w.random);
     this.say('shout', line);
@@ -545,8 +606,9 @@ export class BotController {
       this.fullShoutAt = now + FULL_SHOUT_CHECK_MS;
       this.keepFullShout(talk.fullShout);
     }
-    if (spec.lang === 'vi' && talk.viLines.length > 0 && this.talkTimer.ready() && this.talkTimer.due(this.playerNear(TALK_NEAR_M))) {
-      const line = this.talkLines.pick(talk.viLines);
+    const lines = spec.lang === 'vi' ? talk.viLines : langLines(talk, spec.lang, 'lines');
+    if (lines.length > 0 && this.talkTimer.ready() && this.talkTimer.due(this.playerNear(TALK_NEAR_M))) {
+      const line = this.talkLines.pick(lines);
       if (line !== undefined) this.say('nearby', typeLine(line, this.typing, this.w.random));
     }
   }
@@ -563,6 +625,20 @@ export class BotController {
     this.w.log(`${this.name}: a Full Shout on`);
   }
 
+  /**
+   * A captain or boss the bot itself killed: the world's death event (attacker = the bot, victim a monster of those
+   * ranks), not a fight that merely ended (a giant a real player claimed is let go without a kill).
+   */
+  private countBigKills(changes: WorldChanges): void {
+    const world = this.body.world(), self = world?.self();
+    if (world === undefined || self === undefined) return;
+    for (const event of changes.combat) {
+      if (event.kind !== 'death' || event.attackerId !== self.objectId) continue;
+      const victim = world.movers.get(event.victimId);
+      if (victim?.kind === 'monster' && isBigRank(this.body.data.movers.get(victim.added.index)?.rank ?? 0)) this.bigKills++;
+    }
+  }
+
   /** Whether a real player (not a bot) is within `range` of the bot. */
   private playerNear(range: number): boolean {
     const world = this.body.world(), self = world?.self();
@@ -572,6 +648,26 @@ export class BotController {
       if (groundDistance(m.act.body.pos as Vec3, self.act.body.pos as Vec3) <= range) return true;
     }
     return false;
+  }
+
+  /**
+   * 2026-11-25: the view the program's ConversationBook takes. Busy: not in the game, dead, or mid-fight/upgrade (a vendor
+   * at its open shop chats too: final review; a conversation only says lines, it never walks).
+   */
+  talker(): Talker {
+    const self = this;
+    return {
+      name: this.name,
+      lang: this.body.spec.lang,
+      get worldId() { return self.body.worldId(); },
+      get pos() { return self.body.self()?.act.body.pos as Vec3 | undefined; },
+      get busy() {
+        const me = self.body.self();
+        return !self.body.playing || me === undefined || isDie(me) || self.runner?.busy() === true;
+      },
+      realPlayerWithin: (m) => this.playerNear(m),
+      say: (line) => this.say('nearby', typeLine(line, this.typing, this.w.random)),
+    };
   }
 
   /** A chat line; one the game cannot take is dropped. */
@@ -694,6 +790,7 @@ export class BotController {
       pickPlace: (candidates) => this.w.places.take(this.key, candidates, this.w.random),
       combatStance: () => { if (((self()?.act.stateFlag ?? 0) & ObjStaF.COMBAT) === 0) motion(MotId.BATTLE); },
       peaceStance: () => { if (((self()?.act.stateFlag ?? 0) & ObjStaF.COMBAT) !== 0) motion(MotId.BATTLE); },
+      sit: () => { if (((self()?.act.stateFlag ?? 0) & ObjStaF.SIT) === 0) motion(MotId.SIT); },
       motion,
       revive: () => body.session?.sendRevivalToLodestar(),
       bag: () => this.bag(),
@@ -712,6 +809,7 @@ export class BotController {
       putBacks: () => body.putBacks,
       trapped: () => { this.trappedNow = true; },
       jump: () => body.jump(),
+      react: (kind) => this.reactor.react(kind, this.w.settings.talk, this.body.spec.lang),
       moveInfo: () => {
         const s = self();
         if (s === undefined) return 'not in the world';

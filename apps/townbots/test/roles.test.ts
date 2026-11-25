@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { RolePlanner } from '../src/roles';
 import type { Group } from '../src/settings';
 
-const TARGETS = { farming: 15, wandering: 5, upgrading: 3, shop: 3, afk: 4 };
+const TARGETS = { farming: 15, wandering: 5, upgrading: 3, shop: 3, afk: 4, giants: 0 };
 const MIN = 60_000;
 
 function seeded(seed: number): () => number {
@@ -54,14 +54,14 @@ describe('RolePlanner', () => {
 
   it('ends AFK after 10 to 25 minutes, so its bots get up and walk again', () => {
     let now = 0;
-    const long = new RolePlanner({ farming: 0, wandering: 0, upgrading: 0, shop: 0, afk: 1 }, () => 0.999, () => now);
+    const long = new RolePlanner({ farming: 0, wandering: 0, upgrading: 0, shop: 0, afk: 1, giants: 0 }, () => 0.999, () => now);
     expect(long.assign('b0', 'veteran')).toBe('afk');
     now = 24 * MIN;
     expect(long.due('b0')).toBe(false);
     now = 25 * MIN;
     expect(long.due('b0')).toBe(true);
     now = 0;
-    const short = new RolePlanner({ farming: 0, wandering: 0, upgrading: 0, shop: 0, afk: 1 }, () => 0, () => now);
+    const short = new RolePlanner({ farming: 0, wandering: 0, upgrading: 0, shop: 0, afk: 1, giants: 0 }, () => 0, () => now);
     short.assign('b0', 'veteran');
     now = 10 * MIN;
     expect(short.due('b0')).toBe(true);
@@ -69,7 +69,7 @@ describe('RolePlanner', () => {
 
   it('lets a shop last up to 90 minutes, at least 30', () => {
     let now = 0;
-    const planner = new RolePlanner({ farming: 0, wandering: 0, upgrading: 0, shop: 1, afk: 0 }, () => 0.999, () => now);
+    const planner = new RolePlanner({ farming: 0, wandering: 0, upgrading: 0, shop: 1, afk: 0, giants: 0 }, () => 0.999, () => now);
     expect(planner.assign('b0', 'veteran')).toBe('shop');
     now = 61 * MIN;
     expect(planner.due('b0')).toBe(false);
@@ -79,7 +79,7 @@ describe('RolePlanner', () => {
 
   it('frees a role when the bot is released, and never gives a dropped role again', () => {
     let now = 0;
-    const planner = new RolePlanner({ farming: 0, wandering: 1, upgrading: 0, shop: 1, afk: 0 }, () => 0, () => now);
+    const planner = new RolePlanner({ farming: 0, wandering: 1, upgrading: 0, shop: 1, afk: 0, giants: 0 }, () => 0, () => now);
     const first = planner.assign('b0', 'veteran');
     planner.release('b0');
     expect(planner.counts()[first]).toBe(0);
@@ -91,7 +91,7 @@ describe('RolePlanner', () => {
   });
 
   it('moves a due bot to the most needed role other than its own, so roles rotate', () => {
-    const planner = new RolePlanner({ farming: 1, wandering: 1, upgrading: 0, shop: 0, afk: 0 }, () => 0, () => 0);
+    const planner = new RolePlanner({ farming: 1, wandering: 1, upgrading: 0, shop: 0, afk: 0, giants: 0 }, () => 0, () => 0);
     expect(planner.assign('b0', 'rookie')).toBe('farming');
     expect(planner.assign('b1', 'rookie')).toBe('wandering');
     expect(planner.switchRole('b0', 'rookie')).toBe('wandering');
@@ -100,14 +100,14 @@ describe('RolePlanner', () => {
   });
 
   it('keeps a due bot in its role when it can take no other', () => {
-    const planner = new RolePlanner({ farming: 1, wandering: 0, upgrading: 0, shop: 0, afk: 0 }, () => 0, () => 0);
+    const planner = new RolePlanner({ farming: 1, wandering: 0, upgrading: 0, shop: 0, afk: 0, giants: 0 }, () => 0, () => 0);
     planner.assign('b0', 'rookie');
     for (const role of ['wandering', 'upgrading', 'shop', 'afk'] as const) planner.drop('b0', role);
     expect(planner.switchRole('b0', 'rookie')).toBe('farming');
   });
 
   it('with every role full, gives the eligible role least over its target', () => {
-    const planner = new RolePlanner({ farming: 1, wandering: 1, upgrading: 0, shop: 0, afk: 1 }, () => 0, () => 0);
+    const planner = new RolePlanner({ farming: 1, wandering: 1, upgrading: 0, shop: 0, afk: 1, giants: 0 }, () => 0, () => 0);
     planner.assign('b0', 'rookie');
     planner.assign('b1', 'hero');
     planner.assign('b2', 'hero');
@@ -117,7 +117,7 @@ describe('RolePlanner', () => {
 
   it('a role with target 0 is never given', () => {
     let now = 0;
-    const planner = new RolePlanner({ farming: 0, wandering: 2, upgrading: 1, shop: 0, afk: 2 }, seeded(7), () => now);
+    const planner = new RolePlanner({ farming: 0, wandering: 2, upgrading: 1, shop: 0, afk: 2, giants: 0 }, seeded(7), () => now);
     for (let i = 0; i < 20; i++) {
       expect(['farming', 'shop']).not.toContain(planner.assign(`b${i}`, 'rookie'));
       now += MIN;
@@ -126,12 +126,12 @@ describe('RolePlanner', () => {
   });
 
   it('a veteran may farm', () => {
-    const planner = new RolePlanner({ farming: 1, wandering: 1, upgrading: 0, shop: 0, afk: 0 }, () => 0, () => 0);
+    const planner = new RolePlanner({ farming: 1, wandering: 1, upgrading: 0, shop: 0, afk: 0, giants: 0 }, () => 0, () => 0);
     expect(planner.assign('b0', 'veteran')).toBe('farming');
   });
 
   it('a hero never farms', () => {
-    const planner = new RolePlanner({ farming: 3, wandering: 1, upgrading: 0, shop: 0, afk: 0 }, seeded(5), () => 0);
+    const planner = new RolePlanner({ farming: 3, wandering: 1, upgrading: 0, shop: 0, afk: 0, giants: 0 }, seeded(5), () => 0);
     for (let i = 0; i < 10; i++) {
       expect(planner.assign('h', 'hero')).not.toBe('farming');
       expect(planner.switchRole('h', 'hero')).not.toBe('farming');
@@ -139,7 +139,7 @@ describe('RolePlanner', () => {
   });
 
   it('a bot with nothing it may do still wanders', () => {
-    const planner = new RolePlanner({ farming: 1, wandering: 0, upgrading: 0, shop: 0, afk: 0 }, () => 0, () => 0);
+    const planner = new RolePlanner({ farming: 1, wandering: 0, upgrading: 0, shop: 0, afk: 0, giants: 0 }, () => 0, () => 0);
     expect(planner.assign('h', 'hero')).toBe('wandering');
   });
 });

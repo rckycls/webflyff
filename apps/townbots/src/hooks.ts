@@ -3,9 +3,11 @@
 // settings) and two rules of the bots: no looting at all, and no weekly hours (never counted, never limited).
 // `AutoPlayFeed` is `WorldScreen.autoPlayChanges` and the message part of `autoPlayMessage` without the whispers and the
 // GM talk (bots answer whispers; they do not stop for them), the party, the Pet Filter or the loot texts.
+import type { RealPlayerClaims } from './claims';
 import type { Vec3 } from '@flyffweb/protocol';
 import type { WorldMessage } from '@flyffweb/protocol';
 import type { AutoPlay, AutoPlayHooks } from '@flyffweb/client/src/world/autoplay/controller';
+import { NEVER_CHOSEN_RANKS } from '@flyffweb/client/src/world/autoplay/targets';
 import type { TargetMover } from '@flyffweb/client/src/world/autoplay/targets';
 import { bagIsFull } from '@flyffweb/client/src/world/autoplay/bag';
 import { AttackLoop, attackAble } from '@flyffweb/client/src/world/combat/attackLoop';
@@ -51,7 +53,7 @@ export interface PartyHooks {
   resurrectSkill(): number | null;
 }
 
-export function headlessHooks(p: BotParts, party?: PartyHooks): AutoPlayHooks {
+export function headlessHooks(p: BotParts, party?: PartyHooks, claims?: RealPlayerClaims): AutoPlayHooks {
   const skillLevel = (skillIndex: number): { reqMp: number; reqFp: number; cooldown: number } | undefined => {
     const slot = p.own()?.skills[skillIndex];
     if (slot === undefined || slot.level <= 0) return undefined;
@@ -77,7 +79,8 @@ export function headlessHooks(p: BotParts, party?: PartyHooks): AutoPlayHooks {
     rankOf: (m) => p.data.movers.get((m as Mover).added.index)?.rank ?? 0,
     attackable: (m) => {
       const self = p.world()?.self();
-      return self !== undefined && attackAble(m as Mover, p.data.movers, self.act.isFlying());
+      if (self === undefined || !attackAble(m as Mover, p.data.movers, self.act.isFlying())) return false;
+      return !giantClaimed(p, claims, m);
     },
     isPlayer: (objectId) => p.world()?.movers.get(objectId)?.kind === 'player',
     partyIds: () => party?.partyIds() ?? NO_PARTY,
@@ -147,12 +150,31 @@ export function headlessHooks(p: BotParts, party?: PartyHooks): AutoPlayHooks {
   };
 }
 
+/** A giant (the ranks Auto Play's "Avoid giants" skips) a real player fights: the bots leave it to them. */
+export function giantClaimed(p: BotParts, claims: RealPlayerClaims | undefined, m: TargetMover): boolean {
+  if (claims === undefined || m.kind !== 'monster') return false;
+  const rank = p.data.movers.get((m as Mover).added.index)?.rank ?? 0;
+  return NEVER_CHOSEN_RANKS.has(rank) && claims.claimed(m, p.world()?.movers.values() ?? []);
+}
+
+/**
+ * After an Auto Play step: when the bot's focus is a giant a real player fights, let go of it (the fight step drops the
+ * target without a disengage, and the attack would go on chasing it). True when it let go.
+ */
+export function leaveClaimedFocus(p: BotParts, claims: RealPlayerClaims, disengage: () => void): boolean {
+  const id = p.focus()?.targetId ?? null;
+  const m = id === null ? undefined : p.world()?.movers.get(id);
+  if (m === undefined || !giantClaimed(p, claims, m)) return false;
+  disengage();
+  return true;
+}
+
 /** Tells Auto Play what the world played: `WorldScreen.autoPlayChanges` and `autoPlayMessage`, for a bot. */
 export class AutoPlayFeed {
   private lastExp: { level: number; exp: bigint | number } | null = null;
   private bagRevision = -1;
 
-  constructor(private readonly play: AutoPlay, private readonly p: BotParts) {}
+  constructor(private readonly play: AutoPlay, private readonly p: BotParts, private readonly claims?: RealPlayerClaims) {}
 
   /** A bundle's message, after the world applied it. */
   onMessage(objectId: number, value: WorldMessage): void {
@@ -176,6 +198,7 @@ export class AutoPlayFeed {
     const self = world.self();
     for (const event of changes.combat) {
       if (event.kind === 'hit') {
+        this.claims?.hit(event.attackerId, event.victimId);
         this.play.onEvent({ kind: 'hit', attackerId: event.attackerId, victimId: event.victimId });
         if (self !== undefined && event.victimId === self.objectId && event.attackerId !== self.objectId) {
           const attacker = world.movers.get(event.attackerId);

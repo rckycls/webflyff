@@ -8,11 +8,11 @@ import type { RoleRunner, RoleStatus } from './roles/types';
 const MIN = 60_000;
 
 /** The role that does each fixed role's work. */
-export const FIXED_ROLE: Readonly<Record<BotRole, Role>> = { idle: 'afk', patrol: 'wandering', hunter: 'farming', vendor: 'shop' };
+export const FIXED_ROLE: Readonly<Record<BotRole, Role>> = { idle: 'afk', patrol: 'wandering', hunter: 'farming', vendor: 'shop', giants: 'giants' };
 
 /** One run of each fixed role (ms): from the first to the second; a vendor closes for a short break after each run. */
 const DURATION: Readonly<Record<BotRole, readonly [number, number]>> = {
-  idle: [10 * MIN, 25 * MIN], patrol: [20 * MIN, 60 * MIN], hunter: [60 * MIN, 180 * MIN], vendor: [20 * MIN, 40 * MIN],
+  idle: [10 * MIN, 25 * MIN], patrol: [20 * MIN, 60 * MIN], hunter: [60 * MIN, 180 * MIN], vendor: [20 * MIN, 40 * MIN], giants: [60 * MIN, 180 * MIN],
 };
 
 /** When its role cannot start (every spot taken, fighting off), the bot stands about this long and tries again (ms). */
@@ -24,13 +24,26 @@ export function fixedDuration(role: BotRole, random: () => number): number {
   return min === Infinity ? Infinity : min + random() * (max - min);
 }
 
+/** The world an `entry.walk` is in. */
+export const ENTRY_WORLD = 1;
+
 /**
  * Whether a bot in world `worldId` is where its region is (`here`), can go there with the region's Blinkwing it holds
- * (`use`), or cannot (`stuck`: it stands still).
+ * (`use`), or cannot (`stuck`: it stands still). A region with an `entry` is reached on foot (`entry`: `EntryWalk`) from world 1, not with a Blinkwing.
  */
-export function needsArrival(region: Pick<Region, 'world' | 'arriveItem'>, worldId: number, held: ReadonlySet<number>): 'here' | 'use' | 'stuck' {
+export function needsArrival(region: Pick<Region, 'world' | 'arriveItem' | 'entry'>, worldId: number, held: ReadonlySet<number>): 'here' | 'use' | 'stuck' | 'entry' {
   if (worldId === region.world) return 'here';
+  // the entry walk's points are world 1's: a bot in another world (a tower floor, a town elsewhere) takes the old way
+  if (region.entry !== undefined && worldId === ENTRY_WORLD) return 'entry';
   return region.arriveItem !== undefined && held.has(region.arriveItem) ? 'use' : 'stuck';
+}
+
+/**
+ * The worlds a bot of `region` opens up to Auto Play (`AutoPlaySettings.openWorlds`): a region reached on foot (`entry`)
+ * hunts in its own world, which Auto Play may block for players (the mine's); the others none (2026-11-25, final review).
+ */
+export function autoPlayWorlds(region: Pick<Region, 'world' | 'entry'>): number[] | undefined {
+  return region.entry !== undefined ? [region.world] : undefined;
 }
 
 /** A hunt that farmed less than this (ms) did not work out: the walk out failed, or Auto Play stopped at once. */

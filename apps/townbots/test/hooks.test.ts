@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { headlessHooks } from '../src/hooks';
+import { RealPlayerClaims } from '../src/claims';
+import { headlessHooks, leaveClaimedFocus } from '../src/hooks';
 import type { BotParts } from '../src/hooks';
 
 /** The parts the hooks read, as small fakes: only what each test looks at. */
@@ -67,5 +68,46 @@ describe('headlessHooks', () => {
     expect(hooks.partyIds().size).toBe(0);
     hooks.walkTo([5, 0, 5]);
     expect(walked).toEqual([[5, 0, 5]]);
+  });
+
+  describe('a giant a real player fights', () => {
+    /** The fakes, with a real player 2 who fights monster 3, and the bot's focus on 3. */
+    function claimed() {
+      const base = fakeParts();
+      const stopped: string[] = [];
+      const selected: Array<number | null> = [];
+      let cleared = 0;
+      const world = base.parts.world() as unknown as { self(): { act: { clearDest(): void } }; movers: Map<number, Record<string, unknown>> };
+      world.self().act.clearDest = () => { cleared++; };
+      world.movers.set(2, { objectId: 2, kind: 'player', name: 'Alice', dest: { targetId: 3 } });
+      world.movers.set(3, { objectId: 3, kind: 'monster', name: '', hp: 1, maxHp: 1, flying: false, added: { index: 20, isPlayer: false, belligerence: 0 }, dest: { targetId: 2 }, act: { body: { pos: [0, 0, 0] }, isDie: () => false }, state: 0 });
+      const parts = { ...base.parts, data: { ...base.parts.data, movers: new Map([[20, { killable: 1, rank: 4 }], [21, { killable: 1, rank: 0 }]]) }, world: () => world, attack: () => ({ stop: (why: string) => stopped.push(why) }), focus: () => ({ targetId: 3, select: (id: number | null) => selected.push(id) }) } as unknown as BotParts;
+      world.movers.set(4, { ...world.movers.get(3)!, objectId: 4, added: { index: 21, isPlayer: false, belligerence: 0 } });
+      return { parts, stopped, selected, cleared: () => cleared, monster: world.movers.get(3)!, normal: world.movers.get(4)! };
+    }
+
+    it('attackable false for a claimed giant, a pure predicate', () => {
+      const c = claimed();
+      const hooks = headlessHooks(c.parts, undefined, new RealPlayerClaims(() => false, () => 0));
+      expect(hooks.attackable(c.monster as never)).toBe(false);
+      expect(c.stopped).toEqual([]);
+      expect(c.selected).toEqual([]);
+      expect(headlessHooks(c.parts, undefined, new RealPlayerClaims(() => true, () => 0)).attackable(c.monster as never)).toBe(true);
+    });
+
+    it('a claimed normal monster stays attackable', () => {
+      const c = claimed();
+      const hooks = headlessHooks(c.parts, undefined, new RealPlayerClaims(() => false, () => 0));
+      expect(hooks.attackable(c.normal as never)).toBe(true);
+    });
+
+    it('after the step, a claimed giant in focus is let go of; a bot-fought one or another focus is not', () => {
+      const c = claimed();
+      let letGo = 0;
+      expect(leaveClaimedFocus(c.parts, new RealPlayerClaims(() => false, () => 0), () => letGo++)).toBe(true);
+      expect(letGo).toBe(1);
+      expect(leaveClaimedFocus(c.parts, new RealPlayerClaims(() => true, () => 0), () => letGo++)).toBe(false);
+      expect(letGo).toBe(1);
+    });
   });
 });
