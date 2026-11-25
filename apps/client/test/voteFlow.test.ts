@@ -201,6 +201,16 @@ describe('VoteFlow', () => {
     expect(flow.view.shown).toBe('vote');
   });
 
+  it('ignores the PC clock: a date moved two days on changes neither the wait shown nor Claim', async () => {
+    const { flow, answer } = setUp();
+    answer({ ok: true, value: status({ state: 'cooldown', token: null, nextAt: '2026-11-27T08:00:00Z', waitSec: 5 * 3600 }) });
+    await flow.opened();
+    vi.setSystemTime(Date.now() + 2 * 86_400_000);
+    flow.tick();
+    expect(flow.view.line).toMatch(/\(in 5h\)\.$/);
+    expect(flow.view.canClaim).toBe(false);
+  });
+
   it('claims once GTOP100 confirmed: the bag first, the playing character, the mails, the chat line, then the wait', async () => {
     const { flow, calls, answer, setFree } = setUp({}, { free: 3 });
     answer({ ok: true, value: status({ state: 'ready', token: null, verified: true }) });
