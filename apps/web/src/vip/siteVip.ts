@@ -12,6 +12,7 @@
 // - custom (owner 2026-11-17): `GET /api/autoplay` and `POST /api/autoplay/tick`: Auto Play's weekly hours of the
 //   session's account, `{usedMin, limitMin, resetsAt}` (limitMin null: no limit), by its live VIP level
 //   (vip/autoPlayUsage.ts); `{error: 'off'}` (404) without the usage book.
+// - 2026-11-26 (GTOP100 daily vote): `POST /api/vote/status` and `POST /api/vote/claim` on the session (vote/siteVote.ts).
 //
 // Every POST: Origin = siteOrigin (403), JSON (415), a size limit (413). Every POST but login: a live session from the
 // `__Host-flyff` cookie (401) and X-Site-Token = its CSRF token (403); these are checked from the headers before a
@@ -27,6 +28,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { hashPassword, normalizeAccount } from '@flyffweb/protocol';
 import type { SessionBook } from '../admin/sessions';
 import type { CodeRoutes } from '../codes/siteCodes';
+import type { VoteRoutes } from '../vote/siteVote';
 import type { WebConfig } from '../config';
 import type { HourlyLimit } from '../hourlyLimit';
 import type { Logger } from '../log';
@@ -61,6 +63,8 @@ export interface SiteVipDeps {
   autoPlay?: AutoPlayUsage;
   /** 2026-11-20 (redeem codes): `/api/codes/*` on the session (codes/siteCodes.ts); absent: they answer 503 off. */
   codes?: CodeRoutes;
+  /** 2026-11-26 (GTOP100 daily vote): `/api/vote/status|claim` on the session (vote/siteVote.ts); absent: 503 off. */
+  vote?: VoteRoutes;
 }
 
 /** An account's VIP level is read again after this long (ms): a tick a minute does not ask the database each time. */
@@ -347,6 +351,16 @@ export function siteVipRoutes(deps: SiteVipDeps): (req: IncomingMessage, res: Se
       const session = postSession(req, res);
       if (session === undefined) return true;
       return deps.codes(req, res, path, address, session.user);
+    }
+    if (path === '/api/vote/status' || path === '/api/vote/claim') {
+      // 2026-11-26 (GTOP100 daily vote): off without the vote; else on the session, checked from the headers first
+      if (deps.vote === undefined) {
+        refuseUnread(req, res, 503, { error: 'off' });
+        return true;
+      }
+      const session = postSession(req, res);
+      if (session === undefined) return true;
+      return deps.vote(req, res, path, address, session.user);
     }
     if (path === '/api/autoplay/tick') {
       const session = postSession(req, res);

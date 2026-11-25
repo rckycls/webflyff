@@ -5,7 +5,11 @@
 // 2026-11-19 (VIP perks): with the admin section, the VIP job (vipPerksJob.ts) runs a minute after start, then every
 // 5 minutes: the in-game VIP letters follow the VIP list, and the gift boxes go out by in-game mail.
 // 2026-11-20 (redeem codes): with the admin section, /api/codes/* (codes/siteCodes.ts) and the code mails.
+// 2026-11-26 (GTOP100 daily vote, docs/2026-11-26-gtop-vote.md): with the admin section and a VoteSetup, /api/vote/* on
+// the session (vote/siteVote.ts), GTOP100's pingback (vote/pingback.ts) and the vote mails (vote/voteDelivery.ts); it
+// answers off until the --env file has GTOP100_PINGBACK_KEY (vote/voteSettings.ts).
 
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import { SessionBook } from '../admin/sessions';
 import { deliverOne } from '../codes/codeDelivery';
@@ -26,6 +30,13 @@ import { VipFiles } from './vipFiles';
 import { VipPerksJob } from './vipPerksJob';
 import type { VipAdminStore, VipCharacterStore, VipSiteStore } from './vipStore';
 import type { VipConfig } from './vipConfig';
+import { handlePingback, PINGBACK_BAD_KEYS_PER_HOUR } from '../vote/pingback';
+import { VOTE_CLAIMS_PER_HOUR, VOTE_STATUS_PER_HOUR, voteRoutes } from '../vote/siteVote';
+import type { VoteRoutes } from '../vote/siteVote';
+import { sqlVoteAdminStore, sqlVoteMailStore, sqlVoteSiteStore } from '../vote/sqlVoteStore';
+import { deliverVoteClaim, VoteMailJob } from '../vote/voteDelivery';
+import type { VoteSettings } from '../vote/voteSettings';
+import type { VoteAdminStore, VoteMailStore, VoteSiteStore } from '../vote/voteStore';
 
 /** A player's site session: 60 minutes without a request, 12 hours at most. */
 export const PLAYER_SESSION_IDLE_MS = 60 * 60_000;
@@ -42,8 +53,23 @@ export const RECEIPT_SWEEP_EVERY_MS = 6 * 3_600_000;
 
 type Closable<T> = T & { close(): Promise<void> };
 
+/** 2026-11-26 (GTOP100 daily vote): GTOP100's pingback, `POST /api/vote/gtop100` (no session). */
+export type VotePingback = (req: IncomingMessage, res: ServerResponse, address: string) => Promise<void>;
+
+/** 2026-11-26 (GTOP100 daily vote): the settings from the --env file, and the stores (the SQL ones when not given). */
+export interface VoteSetup {
+  settings(): VoteSettings | null;
+  site?(): Closable<VoteSiteStore>;
+  admin?(login: AdminConfig['sql']): Closable<VoteAdminStore>;
+  mail?(login: AdminConfig['sql']): Closable<VoteMailStore>;
+  /** The mail job's first run and period (tests). */
+  jobMs?: { first: number; every: number };
+}
+
 export interface StartedVip {
   routes: VipRoutes | undefined;
+  /** 2026-11-26: GTOP100's pingback; none while the vote cannot run (no vip or admin section, or no VoteSetup). */
+  votePingback?: VotePingback;
   /** `codes` (2026-11-20): the panel's Codes view. */
   admin: { store: VipAdminStore; files: VipFiles; codes?: CodeAdminStore } | undefined;
   close(): Promise<void>;
@@ -80,7 +106,7 @@ export async function forgetOldReceipts(vip: VipConfig, store: VipAdminStore, fi
 export function startVip(config: WebConfig, log: Logger, now: () => number, stores: VipStores = {
   site: () => sqlVipSiteStore(config.sql),
   admin: (login) => sqlVipAdminStore(config.sql, login),
-}): StartedVip {
+}, voteSetup?: VoteSetup): StartedVip {
   const off: StartedVip = { routes: undefined, admin: undefined, close: async () => undefined };
   if (config.vipProblem !== undefined) {
     log.warn(`vip: off: ${config.vipProblem}`);
@@ -116,8 +142,35 @@ export function startVip(config: WebConfig, log: Logger, now: () => number, stor
       deliver: (useId) => deliverOne(delivery, log, useId),
     });
   }
+  // 2026-11-26 (GTOP100 daily vote): only with the admin section too, whose login writes the vote mails
+  let voteSite: Closable<VoteSiteStore> | undefined;
+  let voteAdmin: Closable<VoteAdminStore> | undefined;
+  let voteMail: Closable<VoteMailStore> | undefined;
+  let vote: VoteRoutes | undefined;
+  let votePingback: VotePingback | undefined;
+  let voteJob: VoteMailJob | undefined;
+  if (voteSetup !== undefined && admin !== undefined && config.admin !== undefined) {
+    const login = config.admin.sql;
+    const voteStore = voteSetup.site?.() ?? sqlVoteSiteStore(config.sql);
+    voteSite = voteStore;
+    voteAdmin = voteSetup.admin?.(login) ?? sqlVoteAdminStore(config.sql, login);
+    voteMail = voteSetup.mail?.(login) ?? sqlVoteMailStore(config.sql, login);
+    const delivery = { admin: voteAdmin, mail: voteMail };
+    const settings = (): VoteSettings | null => voteSetup.settings();
+    vote = voteRoutes({
+      store: voteStore, settings, log,
+      statusByAccount: new HourlyLimit(VOTE_STATUS_PER_HOUR, now),
+      claimsByAccount: new HourlyLimit(VOTE_CLAIMS_PER_HOUR, now),
+      deliver: (claimId) => deliverVoteClaim(delivery, log, claimId),
+    });
+    const badKeys = new HourlyLimit(PINGBACK_BAD_KEYS_PER_HOUR, now);
+    votePingback = (req, res, address) => handlePingback(req, res, address, { store: voteStore, settings, badKeys, log });
+    voteJob = new VoteMailJob(delivery, log);
+    voteJob.start(voteSetup.jobMs?.first, voteSetup.jobMs?.every);
+  }
   const routes = siteVipRoutes({
     codes,
+    vote,
     config, vip, store: site, files, log,
     sessions: new SessionBook(now, PLAYER_SESSION_IDLE_MS, PLAYER_SESSION_MAX_MS),
     loginFailsByAddress: new HourlyLimit(LOGIN_FAILS_PER_HOUR, now),
@@ -145,11 +198,14 @@ export function startVip(config: WebConfig, log: Logger, now: () => number, stor
   }
   return {
     routes,
+    ...(votePingback === undefined ? {} : { votePingback }),
     admin: admin === undefined ? undefined : { store: admin, files, ...(codeAdmin === undefined ? {} : { codes: codeAdmin }) },
     close: async () => {
       for (const timer of timers) clearTimeout(timer);
       job?.stop();
-      await Promise.all([site.close(), admin?.close(), characters?.close(), codeSite?.close(), codeAdmin?.close(), codeMail?.close()]);
+      voteJob?.stop();
+      await Promise.all([site.close(), admin?.close(), characters?.close(), codeSite?.close(), codeAdmin?.close(), codeMail?.close(),
+        voteSite?.close(), voteAdmin?.close(), voteMail?.close()]);
     },
   };
 }

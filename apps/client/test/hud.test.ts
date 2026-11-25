@@ -992,10 +992,12 @@ describe('TaskBar (CWndTaskBar, WndTaskBar.cpp)', () => {
     const extrasItems = [...extrasMenu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
     // custom (owner 2026-11-20): and the Redeem Code window
     // custom (owner 2026-11-20): and the Quick Job Change window's line, last
-    // custom (owner 2026-11-24): and the Item Directory's line, last
-    expect(extrasItems.map((item) => item.getAttribute('aria-label'))).toEqual(['Pet Filter', 'Awaken', 'Teleport', 'Redeem Code', 'Job Change', 'Item Directory']);
-    expect(extrasItems.map((item) => item.querySelector('.hud-menu-hotkey')!.textContent)).toEqual(['U', '', '', '', '', '']);
+    // custom (owner 2026-11-24): and the Item Directory's line
+    // custom (owner 2026-11-26): and the Vote window's line, last
+    expect(extrasItems.map((item) => item.getAttribute('aria-label'))).toEqual(['Pet Filter', 'Awaken', 'Teleport', 'Redeem Code', 'Job Change', 'Item Directory', 'Vote']);
+    expect(extrasItems.map((item) => item.querySelector('.hud-menu-hotkey')!.textContent)).toEqual(['U', '', '', '', '', '', '']);
     expect(extrasItems[5]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/item/itm_gengemmagicbook.png');
+    expect(extrasItems[6]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/item/itm_chrsysscrupcut.png');
     expect(extrasItems[4]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_jobchange.png');
     expect(extrasItems[1]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_awaken.png');
     expect(extrasItems[2]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_teleport.png');
@@ -1165,6 +1167,8 @@ describe('APPLETS (CWndMgr::AddAllApplet, FuncApplet.cpp:178-301)', () => {
     expect(APPLETS.get(9007)).toEqual({ name: 'APP_QUICK_JOB_CHANGE', icon: 'Icon_JobChange.png', desc: { text: 'Job Change' }, hotkey: null });
     // custom (owner 2026-11-24): and the Item Directory's, the magic book's icon
     expect(APPLETS.get(9008)).toEqual({ name: 'APP_ITEM_DIRECTORY', icon: 'ui/item/itm_gengemmagicbook.png', desc: { text: 'Item Directory' }, hotkey: null });
+    // custom (owner 2026-11-26): and the Vote window's, the Upcut Stone's icon
+    expect(APPLETS.get(9009)).toEqual({ name: 'APP_VOTE', icon: 'ui/item/itm_chrsysscrupcut.png', desc: { text: 'Vote' }, hotkey: null });
     for (const id of [9001, 9002, 9003, 9004, 9005, 9007]) {
       const file = APPLETS.get(id)!.icon!;
       for (const key of [themeKey(file), bareIconKey(file)]) {

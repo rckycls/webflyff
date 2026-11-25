@@ -5529,14 +5529,14 @@ fieldset:disabled .btn {
 :is(.hud-auto-play, .hud-awaken-confirm) .auto-v15-check[data-frame='3'] { background-position: -42px 0; }
 :is(.hud-auto-play, .hud-awaken-confirm) .auto-check:hover .auto-v15-check[data-frame='1'] { background-position: 0 0; }
 :is(.hud-auto-play, .hud-awaken-confirm) .auto-check:hover .auto-v15-check[data-frame='3'] { background-position: -28px 0; }
-:is(.hud-auto-play, .hud-awaken, .hud-redeem, .hud-quick-job) .auto-word {
+:is(.hud-auto-play, .hud-awaken, .hud-redeem, .hud-quick-job, .hud-vote) .auto-word {
   box-sizing: border-box; min-width: 22px; height: 22px; padding: 0 6px; border: 1px solid #a3a3a3; border-radius: 5px;
   background: linear-gradient(#ffffff, #f6f6f6 45%, #e1e1e1 55%, #f3f3f3); box-shadow: inset 0 1px 0 #ffffff, 0 1px 1px #00000033;
   color: #ffffff; font: bold 11px/20px Verdana, Tahoma, sans-serif; white-space: nowrap; cursor: pointer;
   text-shadow: 1px 0 #7d7d7d, -1px 0 #7d7d7d, 0 1px #7d7d7d, 0 -1px #7d7d7d, 1px 1px #7d7d7d;
 }
-:is(.hud-auto-play, .hud-awaken, .hud-redeem, .hud-quick-job) .auto-word:active:not(:disabled) { background: linear-gradient(#e9e9e9, #dadada); }
-:is(.hud-auto-play, .hud-awaken, .hud-redeem, .hud-quick-job) .auto-word:disabled { opacity: 0.5; cursor: default; }
+:is(.hud-auto-play, .hud-awaken, .hud-redeem, .hud-quick-job, .hud-vote) .auto-word:active:not(:disabled) { background: linear-gradient(#e9e9e9, #dadada); }
+:is(.hud-auto-play, .hud-awaken, .hud-redeem, .hud-quick-job, .hud-vote) .auto-word:disabled { opacity: 0.5; cursor: default; }
 /* custom (owner 2026-11-19): the Awaken window (items/awakenWindow.ts): Awaken as wide as Cancel's picture, the awakening's
    lines in the tooltip's blue on the box of words, "Not awakened" in black, the box's check box in its words' font */
 .hud-awaken [data-control="WIDC_AWAKEN"] .auto-word {
@@ -5684,6 +5684,42 @@ fieldset:disabled .btn {
 @media (max-width: 1000px) and (pointer: coarse) {
   .hud-redeem .auto-word { min-width: 44px; height: 28px; font-size: 12px; line-height: 26px; }
   .hud-redeem [data-control="WIDC_BUTTONS"] .auto-word { min-width: 96px; }
+}
+
+/* custom (owner 2026-11-26, GTOP100 daily vote): the Vote window (world/vote/voteWindow.ts), 336 x 298 in the Redeem Code
+   window's V15 look: the heading in the item tooltip's blue, the reward's icons and names on the box of words, the quiet
+   lines in grey, the state in the tooltip's green once the vote is confirmed and V15's red when something failed, the
+   word buttons in Auto Play's silver (above) with Vote Now the widest. No new colours. */
+.hud-vote [data-control="WIDC_STATIC1"] .hud-res-static-text { color: #000000; }
+.hud-vote [data-control][hidden] { display: none !important; }
+.hud-vote .vote-head { font: bold 13px/16px Verdana, Tahoma, sans-serif; color: #2e70a9; }
+.hud-vote .vote-intro { font: 12px/15px Verdana, Tahoma, sans-serif; color: #000000; }
+.hud-vote .vote-reward {
+  position: absolute; inset: 5px 6px; display: grid; grid-template-columns: 1fr 1fr; align-content: center; gap: 2px 6px;
+  font: bold 11px/14px Verdana, Tahoma, sans-serif; color: #2e70a9;
+}
+.hud-vote .vote-gift { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud-vote .vote-icon { flex: none; width: 24px; height: 24px; background: no-repeat center / contain; }
+.hud-vote .vote-quiet { font: 11px/14px Verdana, Tahoma, sans-serif; color: #5a5a5a; }
+.hud-vote .vote-foot { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud-vote .vote-state { display: flex; flex-direction: column; gap: 2px; overflow: hidden; font: 12px/15px Verdana, Tahoma, sans-serif; color: #000000; }
+.hud-vote .vote-state[data-state="ready"] .vote-state-line { color: #005d00; font-weight: bold; }
+.hud-vote .vote-state[data-state="cooldown"] .vote-state-line { color: #2e70a9; }
+.hud-vote .vote-state:is([data-state="failed"], [data-state="unreachable"]) .vote-state-line { color: #c00000; }
+.hud-vote .vote-state:is([data-state="pending"], [data-state="loading"], [data-state="off"]) .vote-state-line { color: #5a5a5a; }
+.hud-vote .vote-note { color: #5a5a5a; }
+.hud-vote .vote-message { overflow: hidden; font: bold 12px/15px Verdana, Tahoma, sans-serif; color: #d00000; }
+.hud-vote .vote-link { color: #2e70a9; text-decoration: underline; }
+.hud-vote [data-control="WIDC_PASSWORD_OK"], .hud-vote [data-control="WIDC_BUTTONS"] { display: flex; align-items: center; gap: 6px; }
+.hud-vote [data-control="WIDC_BUTTONS"] { justify-content: center; gap: 8px; }
+.hud-vote [data-control="WIDC_BUTTONS"] .auto-word { min-width: 72px; }
+.hud-vote [data-control="WIDC_BUTTONS"] .auto-word.vote-main { min-width: 96px; }
+.hud-vote input { -webkit-user-select: text; user-select: text; }
+/* the phone: finger-sized buttons; the window keeps its size (it fits over the open bag above the task bar) */
+@media (max-width: 1000px) and (pointer: coarse) {
+  .hud-vote .auto-word { min-width: 44px; height: 28px; font-size: 12px; line-height: 26px; }
+  .hud-vote [data-control="WIDC_BUTTONS"] .auto-word { min-width: 88px; }
+  .hud-vote [data-control="WIDC_BUTTONS"] .auto-word.vote-main { min-width: 100px; }
 }
 
 /* custom (owner 2026-11-24): the Item Directory (world/directory/itemDirectoryWindow.ts), 624 x 472 in V15's look: the search

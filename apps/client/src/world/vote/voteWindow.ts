@@ -1,0 +1,206 @@
+// custom (owner 2026-11-26, GTOP100 daily vote; docs/2026-11-26-gtop-vote.md): the Vote window, from the Start menu's
+// Extras folder. It is no window of Neuz's; it is built like the Redeem Code window (the V15 tiled frame, the edit tile
+// as its box, Auto Play's silver word buttons). What it does is voteFlow.ts; this is its look:
+//
+//   the heading   "Support Our Server!" and the invitation
+//   the reward    the four items' icons, names and counts on the box of words, with the bound line under it
+//   the state     what the website says: vote, waiting for GTOP100, delayed, not counted, confirmed, the next reward's
+//                 time counted down; after a press, what it did (GTOP100 opened, the reward claimed)
+//   password      only after a lost session: the box (Enter) and OK
+//   the message   a refusal or a problem in red; the GTOP100 link when the browser blocked the tab
+//   the buttons   Vote Now, Claim Reward (only once GTOP100 confirmed the vote and the wait is over) and Close
+//   the foot      "Daily voting reward: available once every 24 hours after a verified vote."
+//
+// The phone: the same window with finger-sized buttons over the open bag (style.css, `.hud-vote`).
+
+import type { UiArt } from '../hud/art';
+import { textButton } from '../hud/numpad';
+import { ResWindow } from '../hud/resWindow';
+import type { ResLayout } from '../hud/resWindow';
+import { VOTE_REWARD_SHOWN, VOTE_TEXTS, VoteFlow } from './voteFlow';
+import type { VoteFlowHost, VoteView } from './voteFlow';
+
+const EDIT = 'WndEditTile00.tga';
+/** While a wait shows, its line is counted down this often. */
+const COUNTDOWN_MS = 30_000;
+
+export interface VoteWindowHost extends VoteFlowHost {
+  /** An item's name and icon picture (null: none). */
+  item(itemId: number): { name: string; iconUrl: string | null };
+}
+
+export const VOTE_LAYOUT: ResLayout = {
+  title: 'Vote for OSFlyFF',
+  width: 336,
+  height: 298,
+  controls: [
+    { kind: 'custom', id: 'WIDC_HEAD', rect: [8, 6, 320, 22] },
+    { kind: 'custom', id: 'WIDC_INTRO', rect: [8, 23, 320, 53] },
+    { kind: 'custom', id: 'WIDC_REWARD', rect: [8, 55, 320, 113], tile: EDIT },
+    { kind: 'custom', id: 'WIDC_BOUND', rect: [8, 115, 320, 129] },
+    { kind: 'custom', id: 'WIDC_STATE', rect: [8, 132, 320, 178] },
+    { kind: 'static', id: 'WIDC_STATIC1', rect: [8, 160, 74, 176], text: 'Password' },
+    { kind: 'edit', id: 'WIDC_PASSWORD', rect: [76, 156, 248, 176], tile: EDIT, maxLength: 64 },
+    { kind: 'custom', id: 'WIDC_PASSWORD_OK', rect: [254, 155, 320, 177] },
+    { kind: 'custom', id: 'WIDC_MESSAGE', rect: [8, 180, 320, 210] },
+    { kind: 'custom', id: 'WIDC_BUTTONS', rect: [8, 213, 320, 237] },
+    { kind: 'custom', id: 'WIDC_FOOT', rect: [8, 240, 320, 256] },
+  ],
+};
+
+export class VoteWindow {
+  readonly window: ResWindow;
+  private readonly flow: VoteFlow;
+  private readonly password: HTMLInputElement;
+  private readonly reward: HTMLElement;
+  private readonly state: HTMLElement;
+  private readonly message: HTMLElement;
+  private readonly voteButton: HTMLButtonElement;
+  private readonly claimButton: HTMLButtonElement;
+  private readonly okButton: HTMLButtonElement;
+  private countdown: ReturnType<typeof setInterval> | null = null;
+  private readonly onVisibility = (): void => { if (this.doc.visibilityState === 'visible') this.flow.visible(); };
+
+  constructor(private readonly host: VoteWindowHost, private readonly art: UiArt, private readonly doc: Document = document) {
+    const window = new ResWindow(VOTE_LAYOUT, art, doc);
+    window.frame.element.classList.add('hud-vote');
+    // above the phone's open bag, as the other windows a Start menu line opens
+    window.frame.overBag = true;
+    this.window = window;
+
+    const head = window.control('WIDC_HEAD');
+    head.classList.add('vote-head');
+    head.textContent = VOTE_TEXTS.heading;
+    const intro = window.control('WIDC_INTRO');
+    intro.classList.add('vote-intro');
+    intro.textContent = VOTE_TEXTS.intro;
+    this.reward = doc.createElement('div');
+    this.reward.className = 'vote-reward';
+    window.control('WIDC_REWARD').append(this.reward);
+    const bound = window.control('WIDC_BOUND');
+    bound.classList.add('vote-quiet');
+    bound.textContent = VOTE_TEXTS.bound;
+    this.state = window.control('WIDC_STATE');
+    this.state.classList.add('vote-state');
+    this.state.setAttribute('role', 'status');
+    this.state.setAttribute('aria-live', 'polite');
+    const foot = window.control('WIDC_FOOT');
+    foot.classList.add('vote-quiet', 'vote-foot');
+    foot.textContent = VOTE_TEXTS.foot;
+
+    this.password = window.input('WIDC_PASSWORD');
+    this.password.type = 'password';
+    this.password.setAttribute('aria-label', 'Password');
+    this.password.autocomplete = 'current-password';
+    this.password.addEventListener('keydown', (event) => { if (event.key === 'Enter') void this.sendPassword(); });
+    this.okButton = textButton(doc, 'OK', () => void this.sendPassword(), 'ok', 'vote');
+    this.okButton.classList.add('auto-word');
+    window.control('WIDC_PASSWORD_OK').append(this.okButton);
+
+    // Vote Now opens the tab inside the click itself (voteFlow.ts voteNow): nothing may wait before it
+    this.voteButton = textButton(doc, 'Vote Now', () => this.flow.voteNow(), 'vote', 'vote');
+    this.claimButton = textButton(doc, 'Claim Reward', () => void this.flow.claim(), 'claim', 'vote');
+    const close = textButton(doc, 'Close', () => this.close(), 'close', 'vote');
+    for (const b of [this.voteButton, this.claimButton, close]) b.classList.add('auto-word');
+    this.voteButton.classList.add('vote-main');
+    window.control('WIDC_BUTTONS').append(this.voteButton, this.claimButton, close);
+
+    this.message = window.control('WIDC_MESSAGE');
+    this.message.classList.add('vote-message');
+
+    this.flow = new VoteFlow(host, (view) => this.render(view));
+    window.onClose = () => this.stopWatching();
+    this.render(this.flow.view);
+  }
+
+  get isOpen(): boolean {
+    return this.window.isOpen;
+  }
+
+  /** What goes in the windows' layer. */
+  get element(): HTMLElement {
+    return this.window.element;
+  }
+
+  open(): void {
+    this.window.open();
+    this.doc.addEventListener('visibilitychange', this.onVisibility);
+    if (this.countdown === null) this.countdown = setInterval(() => { if (this.flow.view.shown === 'cooldown') this.flow.tick(); }, COUNTDOWN_MS);
+    void this.flow.opened();
+  }
+
+  /** The Start menu line: open it, or close it when it is open. */
+  toggle(): void {
+    if (this.window.isOpen) this.close();
+    else this.open();
+  }
+
+  close(): void {
+    this.window.close();
+  }
+
+  dispose(): void {
+    this.stopWatching();
+    this.window.dispose();
+  }
+
+  private stopWatching(): void {
+    this.flow.closed();
+    this.doc.removeEventListener('visibilitychange', this.onVisibility);
+    if (this.countdown !== null) clearInterval(this.countdown);
+    this.countdown = null;
+  }
+
+  private async sendPassword(): Promise<void> {
+    const text = this.password.value;
+    this.password.value = ''; // never kept
+    await this.flow.password(text);
+  }
+
+  private line(text: string, className: string): HTMLElement {
+    const line = this.doc.createElement('div');
+    line.className = className;
+    line.textContent = text;
+    return line;
+  }
+
+  private render(view: VoteView): void {
+    const asking = view.step === 'password';
+    this.window.control('WIDC_STATIC1').hidden = !asking;
+    this.password.closest<HTMLElement>('[data-control]')!.hidden = !asking;
+    this.window.control('WIDC_PASSWORD_OK').hidden = !asking;
+    this.okButton.disabled = view.step === 'busy';
+    this.voteButton.disabled = !view.canVote;
+    this.claimButton.disabled = !view.canClaim;
+
+    const reward = view.status !== null && view.status.reward.length > 0 ? view.status.reward : VOTE_REWARD_SHOWN;
+    this.reward.replaceChildren(...reward.map((stack) => {
+      const item = this.host.item(stack.itemId);
+      const row = this.line(`${item.name} ×${stack.count}`, 'vote-gift');
+      const icon = this.doc.createElement('span');
+      icon.className = 'vote-icon';
+      if (item.iconUrl !== null) icon.style.backgroundImage = `url(${JSON.stringify(item.iconUrl)})`;
+      row.prepend(icon);
+      return row;
+    }));
+
+    this.state.dataset.state = view.step === 'password' ? 'password' : view.shown ?? 'loading';
+    const lines = [this.line(view.line, 'vote-state-line')];
+    if (view.note !== null && !asking) lines.push(this.line(view.note, 'vote-note'));
+    this.state.replaceChildren(...lines);
+
+    const parts: Array<Node> = [];
+    if (view.message !== null) parts.push(this.doc.createTextNode(view.message));
+    if (view.blockedUrl !== null) {
+      const link = this.doc.createElement('a');
+      link.href = view.blockedUrl;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.className = 'vote-link';
+      link.textContent = 'Open GTOP100';
+      parts.push(this.doc.createTextNode(' '), link);
+    }
+    this.message.replaceChildren(...parts);
+    this.message.hidden = parts.length === 0;
+  }
+}

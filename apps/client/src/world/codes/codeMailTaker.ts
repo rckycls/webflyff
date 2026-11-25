@@ -7,6 +7,8 @@
 // - The mailbox is asked 20 seconds after a redeem, then every 20 seconds for 3 minutes, and when the new-mail notice comes;
 //   a "wait" answer (the server still loading the box) is asked again 5 seconds later.
 // - No room: nothing is taken, and the chat says once per use that the items wait in the mailbox (Post, 15 days).
+// 2026-11-26 (GTOP100 daily vote): the same for a claimed vote reward's mails (`Vote reward #<claim id>`), with a taker of
+// its own (VOTE_MAILS): the code mails and the vote mails never mix.
 
 import { encodeQueryGetMailItem, encodeQueryMailBox } from '@flyffweb/protocol';
 import type { PostMessage } from '@flyffweb/protocol';
@@ -14,8 +16,17 @@ import type { PostMessage } from '@flyffweb/protocol';
 /** The use ids redeemed while this page is open. */
 export const expectedCodeUses = new Set<number>();
 export const WAITING_TEXT = 'Your code items are waiting in your mailbox (Post).';
+/** 2026-11-26: the vote claims made while this page is open. */
+export const expectedVoteClaims = new Set<number>();
 
 const TITLE = /^Code reward #(\d+)$/;
+
+/** Which mails a taker takes: their title (the id in it), the ids it waits for, and its waiting line. */
+export interface MailKind { title: RegExp; expected: Set<number>; waitingText: string }
+export const CODE_MAILS: MailKind = { title: TITLE, expected: expectedCodeUses, waitingText: WAITING_TEXT };
+export const VOTE_MAILS: MailKind = {
+  title: /^Vote reward #(\d+)$/, expected: expectedVoteClaims, waitingText: 'Your vote reward is waiting in your mailbox (Post).',
+};
 const FIRST_ASK_MS = 20_000;
 const ASK_EVERY_MS = 20_000;
 const ASK_FOR_MS = 3 * 60_000;
@@ -42,16 +53,16 @@ export class CodeMailTaker {
   private readonly takenUses = new Set<number>();
   private readonly waitingSaid = new Set<number>();
 
-  constructor(private readonly host: CodeMailHost) {}
+  constructor(private readonly host: CodeMailHost, private readonly kind: MailKind = CODE_MAILS) {}
 
   expect(useId: number, now: number): void {
-    expectedCodeUses.add(useId);
+    this.kind.expected.add(useId);
     this.asksUntil = now + ASK_FOR_MS;
     this.nextAsk = now + FIRST_ASK_MS;
   }
 
   mailNotice(now: number): void {
-    if (expectedCodeUses.size > 0) this.ask(now);
+    if (this.kind.expected.size > 0) this.ask(now);
   }
 
   /** Whether the own MODE_MAILBOX was on at the last frame: a new world starts with it off. */
@@ -68,14 +79,14 @@ export class CodeMailTaker {
 
   /** A world starts while uses are still expected (redeemed before a log out and in): ask again for a while. */
   resume(now: number): void {
-    if (expectedCodeUses.size === 0) return;
+    if (this.kind.expected.size === 0) return;
     this.asksUntil = now + ASK_FOR_MS;
     this.nextAsk = now + RESUME_ASK_MS;
   }
 
   update(now: number): void {
     if (this.nextAsk === null || now < this.nextAsk) return;
-    if (expectedCodeUses.size === 0 || now > this.asksUntil) {
+    if (this.kind.expected.size === 0 || now > this.asksUntil) {
       this.nextAsk = null;
       return;
     }
@@ -89,23 +100,23 @@ export class CodeMailTaker {
 
   handle(message: PostMessage, now: number): void {
     if (message.type === 'mailBoxReq') {
-      if (message.hasMail && expectedCodeUses.size > 0) this.nextAsk = now + WAIT_ANSWER_MS;
+      if (message.hasMail && this.kind.expected.size > 0) this.nextAsk = now + WAIT_ANSWER_MS;
       return;
     }
     if (message.type !== 'mailBox') return;
     let free = this.host.freeSlots();
     const left = new Set<number>();
     for (const mail of message.mails) {
-      const match = TITLE.exec(mail.title);
+      const match = this.kind.title.exec(mail.title);
       if (match === null || mail.senderId !== 0 || mail.item === undefined) continue;
       const useId = Number(match[1]);
-      if (!expectedCodeUses.has(useId)) continue;
+      if (!this.kind.expected.has(useId)) continue;
       left.add(useId);
       if (this.taken.has(mail.id)) continue;
       if (free <= 0) {
         if (!this.waitingSaid.has(useId)) {
           this.waitingSaid.add(useId);
-          this.host.say(WAITING_TEXT);
+          this.host.say(this.kind.waitingText);
         }
         continue;
       }
@@ -115,9 +126,9 @@ export class CodeMailTaker {
       free--;
     }
     // a use whose mails were taken from and have no item left is done
-    for (const useId of [...expectedCodeUses]) {
+    for (const useId of [...this.kind.expected]) {
       if (this.takenUses.has(useId) && !left.has(useId)) {
-        expectedCodeUses.delete(useId);
+        this.kind.expected.delete(useId);
         this.takenUses.delete(useId);
       }
     }
