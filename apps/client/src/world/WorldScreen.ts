@@ -3064,7 +3064,10 @@ export class WorldScreen {
       this.personalShop?.isOpen === true || this.summonAngel?.isOpen === true || this.guildBankHud?.isOpen === true ||
       // 2026-11-17: and beside the Backpack, whose taps go to and from the bag
       this.pocketHud?.isOpen === true ||
-      this.awaken?.isOpen === true; // custom (owner 2026-11-19): and beside the Awaken window
+      this.awaken?.isOpen === true || // custom (owner 2026-11-19): and beside the Awaken window
+      // 2026-11-25 (owner, "I cant buy anything since the whole big inventory is showing"): and beside the NPC shop, which
+      // takes no worn item either: on a small phone the whole bag left the shop a strip with its Buy and Sell cut off
+      this.shopWindow?.frame.isOpen === true;
     // the phone has no drag: a tap on a bag item or on the penya puts it in the trade
     inventoryWindow.trade = {
       // 2026-11-10: and a tap on a bag item puts it in the open jewel window, where a drop would take it
