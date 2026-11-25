@@ -118,6 +118,12 @@ const FILTER_CHECKS = [
  */
 export const PHONE_SCALE = 0.56;
 export const PHONE_HEIGHT = 104;
+/**
+ * 2026-11-25 (owner: "the chatbox in mobile ... just the width of the taskbar and positioned on the most left"): on a phone
+ * the System window (SYSTEM) is docked too: as wide as the bar, at its left, this high (CSS px, drawn at its own size) on
+ * the docked chat's top, never over the chat's tabs and line.
+ */
+export const PHONE_LOG_HEIGHT = 80;
 
 /** The chat's help key (APP_COMMUNICATION_CHAT's, resdata.inc:21607, resData.txt.txt). */
 const HELP_KEY = 'Chatting Window';
@@ -517,6 +523,15 @@ export class NeuzChat {
     this.frame.movable = bar === null && !this.moveLock.checked;
     // the move lock has nothing to lock on the bar
     this.moveLock.element.hidden = bar !== null;
+    // 2026-11-25: the System window docked with it (`dockSystem`), and a desktop's again as Neuz's
+    const log = this.systemWindow;
+    if (bar === null && log.docked) {
+      log.docked = false;
+      log.resizable = true;
+      log.movable = true;
+      log.setSize(LOG_WIDTH, LOG_HEIGHT);
+      this.logText.place({ left: 0, top: 0, width: LOG_WIDTH - 10, height: LOG_HEIGHT - 10 });
+    }
     if (bar === null || bar.width <= 0) return;
     this.frame.setSize(Math.round(bar.width / PHONE_SCALE), PHONE_HEIGHT);
     const { width, height } = this.frame.size;
@@ -524,6 +539,25 @@ export class NeuzChat {
     this.at = { x: bar.left, y: bar.top - height * scale };
     if (this.frame.isOpen) this.frame.open(this.at);
     this.layout();
+    if (log.isOpen) this.dockSystem();
+  }
+
+  /**
+   * 2026-11-25 (owner): the phone's System window docked: as wide as the bar, at its left, `PHONE_LOG_HEIGHT` high, its
+   * bottom on the docked chat's top. Before, it opened at the desktop's 272 x 128 beside the chat's unscaled width: over
+   * the chat's tabs and line, or in the middle of a wide phone's screen.
+   */
+  private dockSystem(): void {
+    const bar = this.docked;
+    if (bar === null || bar.width <= 0) return;
+    const log = this.systemWindow;
+    log.docked = true;
+    log.resizable = false;
+    log.movable = false;
+    const width = Math.round(bar.width);
+    log.setSize(width, PHONE_LOG_HEIGHT);
+    this.logText.place({ left: 0, top: 0, width: width - 10, height: PHONE_LOG_HEIGHT - 10 });
+    log.open({ x: bar.left, y: this.at.y - PHONE_LOG_HEIGHT });
   }
 
   /** Leaves the line: the focus goes back to the world. */
@@ -736,6 +770,8 @@ export class NeuzChat {
   private showSystem(shown: boolean): void {
     this.system.checked = shown;
     if (!shown) { this.systemWindow.close(); return; }
+    // 2026-11-25: a phone's, docked on the chat's top (`dockSystem`)
+    if (this.docked !== null) { this.dockSystem(); this.logText.toEnd(); return; }
     const { x, y } = this.frame.position;
     const { width } = this.frame.size;
     const logWidth = this.systemWindow.size.width - INSETS[0] - INSETS[2];

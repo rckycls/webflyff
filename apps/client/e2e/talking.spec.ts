@@ -152,9 +152,14 @@ test('talking: chat typing, channels, peaceful NPC dialogue and authoritative bu
   expect(await shop.locator('.shop-tab-strip > [data-tile]').count()).toBeGreaterThanOrEqual(4 * 4 + 4);
   expect(await shop.locator('.shop-tabs button').first().evaluate(el => getComputedStyle(el).backgroundImage)).toBe('none');
   await page.screenshot({ path: info.outputPath('shop-tabs.png') });
-  if (normalBag) {
+  if (normalBag && !isMobile) {
     expect(inventoryRect.width).toBeCloseTo(normalBag.width, 0); expect(inventoryRect.height).toBeCloseTo(normalBag.height, 0);
     expect(inventoryRect.x).toBeCloseTo(normalBag.x, 0); expect(inventoryRect.y).toBeCloseTo(normalBag.y, 0);
+  }
+  // 2026-11-25 (owner): the phone's bag beside the shop shows its items alone (phoneShopBag.spec.ts), narrower than the whole
+  if (normalBag && isMobile) {
+    await expect(inventory).toHaveClass(/inventory-items-only/);
+    expect(inventoryRect.width).toBeLessThan(normalBag.width);
   }
   await expect(shop.locator('.shop-money')).toHaveCount(0);
   await expect(shop.locator('.shop-feedback')).toBeHidden();
