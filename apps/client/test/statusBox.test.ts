@@ -6,6 +6,8 @@ it.each([
   [{ online: true, players: 12, checkedAt: '' }, 'Online · 12 players'], [{ online: true, players: 1, checkedAt: '' }, 'Online · 1 player'],
   [{ online: true, players: 0, checkedAt: '' }, 'Online · 0 players'],
   [{ online: true, players: null, checkedAt: '' }, 'Online'], [{ online: false, players: 0, checkedAt: '' }, 'Offline'],
+  [{ online: true, players: 7, checkedAt: '', maintenance: true }, 'Maintenance'],
+  [{ online: false, players: null, checkedAt: '', maintenance: true }, 'Maintenance'],
 ])('says %j as %s', (answer, text) => expect(statusText(answer as never)).toBe(text));
 
 /** A document whose visibility the test sets. */
@@ -80,4 +82,12 @@ it.each([
   watchStatus(el, fetchFn as unknown as typeof fetch, new FakeDocument() as unknown as Document);
   await vi.waitFor(() => expect(el.textContent).toBe('Status unavailable'));
   expect(el.dataset.state).toBe('unknown');
+});
+
+it('shows Maintenance with its own dot while the game is closed for maintenance', async () => {
+  const el = { textContent: '', dataset: {} } as unknown as HTMLElement;
+  const fetchFn = answering({ online: true, players: 2, checkedAt: 'x', maintenance: true });
+  watchStatus(el, fetchFn as unknown as typeof fetch, new FakeDocument() as unknown as Document);
+  await vi.waitFor(() => expect(el.textContent).toBe('Maintenance'));
+  expect(el.dataset.state).toBe('maintenance');
 });

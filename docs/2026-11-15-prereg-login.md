@@ -78,6 +78,23 @@ the player's address and the account name:
 
 To list them all: `Select-String -Path C:\flyff-logs\gateway.log -Pattern 'prereg-refused'`
 
+## Maintenance: the game closed while you check (added 2026-11-26)
+
+After an update you may want to check the game before players come back. `MAINTENANCE=true` in the same file closes
+it: only the accounts of `PREREG_ALLOWED_ACCOUNTS` may log in, whatever `PREREG_ONLY` says. Everyone else gets
+"The server is down for maintenance. Please try again in a little while." in the login box (the connection ends with
+4011). The home page's status says **Maintenance**, with an amber dot. Sign-up and its cap are not touched. The town
+bots log in through their own gateway inside their programs, so they keep playing.
+
+On the server, `run.bat Maintenance -On` writes the line and `run.bat Maintenance -Off` sets it back to false.
+`run.bat Maintenance` alone says which it is and who may log in. They change only that one line. `-On` refuses
+when `PREREG_ALLOWED_ACCOUNTS` is empty, because then nobody could log in, you included. List your GM account and any
+test account there first.
+
+Players already in the game are not thrown out; `Stop-Servers.bat` does that, and it saves everyone first.
+The gateway log shows `maintenance: on, only 2 account(s) may log in: ...` and, for each refused try,
+`maintenance-refused <address> account=<name>`.
+
 ## Sign-up cap and the VIP list (added 2026-11-17)
 
 This is for the free month of VIP for pre-registration accounts: it stops one person from making a pile of accounts.

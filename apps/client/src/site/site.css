@@ -61,6 +61,7 @@ html.has-art .home-hero .site-logo { height: min(24vh, 26vw, 200px); }
 .site-status::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--quiet); }
 .site-status[data-state='online']::before { background: #5ee08a; box-shadow: 0 0 8px #5ee08a; }
 .site-status[data-state='offline']::before { background: #ff7b6e; }
+.site-status[data-state='maintenance']::before { background: #ffc94d; box-shadow: 0 0 8px #ffc94d; }
 .home-new { color: var(--muted); font-size: 15px; }
 .ghost-button {
   display: inline-block; margin-left: 4px; padding: 4px 14px; border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 999px;

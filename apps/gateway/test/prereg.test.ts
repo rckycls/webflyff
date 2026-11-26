@@ -94,6 +94,29 @@ describe('PreregLock', () => {
     expect(logs).toEqual([`prereg: on, 2 account(s) may log in: owner, friend (${path})`]);
   });
 
+  it('during maintenance lets in only the listed accounts, whatever PREREG_ONLY says, and says why the rest may not', () => {
+    const { lock, logs, path } = lockOn('PREREG_ONLY=false\nMAINTENANCE=true\nPREREG_ALLOWED_ACCOUNTS=Owner');
+    expect(lock.verdict('owner')).toBe(true);
+    expect(lock.verdict('OWNER')).toBe(true);
+    expect(lock.verdict('player')).toBe('maintenance');
+    expect(lock.allows('player')).toBe(false);
+    expect(logs).toEqual([`maintenance: on, only 1 account(s) may log in: owner (${path})`]);
+
+    save(path, 'PREREG_ONLY=true\nMAINTENANCE=false\nPREREG_ALLOWED_ACCOUNTS=Owner');
+    expect(lock.verdict('player')).toBe(false); // the pre-registration lock's refusal again
+    save(path, 'MAINTENANCE=false\nPREREG_ALLOWED_ACCOUNTS=Owner');
+    expect(lock.verdict('player')).toBe(true);
+    expect(logs.slice(1)).toEqual([
+      `prereg: on, 1 account(s) may log in: owner (${path})`, `prereg: off, everyone may log in (${path})`,
+    ]);
+  });
+
+  it('during maintenance with an empty list lets nobody in, and says so', () => {
+    const { lock, logs, path } = lockOn('MAINTENANCE=on');
+    expect(lock.verdict('owner')).toBe('maintenance');
+    expect(logs).toEqual([`maintenance: on, nobody may log in: PREREG_ALLOWED_ACCOUNTS is empty (${path})`]);
+  });
+
   it('lets nobody in with the lock on and an empty list', () => {
     const { lock, logs, path } = lockOn('PREREG_ONLY=true\nPREREG_ALLOWED_ACCOUNTS=');
     expect(lock.allows('owner')).toBe(false);

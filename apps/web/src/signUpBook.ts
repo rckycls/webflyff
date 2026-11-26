@@ -144,6 +144,8 @@ export class PreregSettings {
         }
       }
     }
+    // 2026-11-26: the home page says Maintenance while it is on (the gateway is what keeps players out)
+    if (rule.maintenance) line += '; maintenance: on, the home page says Maintenance';
     if (line !== this.lastLine) {
       for (const warning of rule.warnings) this.log.warn(`prereg: ${warning}`);
       this.log.info(line);

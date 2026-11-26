@@ -52,7 +52,7 @@ export type {
   AddedCtrl, AddedMover, AddedNpc, AddedPlayer, GroundItem, InventoryItem, MonsterRate, OwnBank, OwnCharacter, Shortcut, SkillSlot, TaskBar,
   WorldMessage, WornPart, MessageOf, PartyBlock, PartyRequestSide, PlayerDataRecord,
 } from './world/types';
-export { CloseCode, PREREG_ONLY_TEXT } from './gatewayCloseCodes';
+export { CloseCode, MAINTENANCE_TEXT, PREREG_ONLY_TEXT } from './gatewayCloseCodes';
 export { parseRecording } from './recording';
 export type { RecordedPacket, Recording } from './recording';
 export * from './world/chat';

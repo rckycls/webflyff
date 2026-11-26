@@ -63,6 +63,10 @@ describe('closeText', () => {
   });
 
   it('says the gateway cannot be reached for any other code', () => {
-    for (const code of [1000, 1001, 1006, 1011, 4000, 4011, 0]) expect(closeText(code), `code ${code}`).toBe('Cannot reach the game gateway.');
+    for (const code of [1000, 1001, 1006, 1011, 4000, 4012, 0]) expect(closeText(code), `code ${code}`).toBe('Cannot reach the game gateway.');
+  });
+
+  it('says the server is down for maintenance for 4011 (2026-11-26)', () => {
+    expect(closeText(4011)).toBe('The server is down for maintenance. Please try again in a little while.');
   });
 });
