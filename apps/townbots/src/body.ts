@@ -87,7 +87,7 @@ export function letterRefusal(authorization: number, setup: boolean): string | u
 
 /** The parts of one rules step. */
 export interface RulesStepParts {
-  world: Pick<WorldState, 'self' | 'movers' | 'step'>;
+  world: Pick<WorldState, 'self' | 'movers' | 'step' | 'stepsMover'>;
   ownMover: Pick<OwnMover, 'control' | 'corrected'>;
   attack: Pick<AttackLoop, 'onReleased' | 'step'>;
   skillUse: Pick<SkillUse, 'step'>;
@@ -151,12 +151,27 @@ export function rulesStep(p: RulesStepParts, now: number, role?: () => void, jum
   p.world.step();
   p.ownMover.corrected(own);
   p.take();
-  p.views.step(p.world.movers);
+  p.views.step(p.world.movers, (m) => p.world.stepsMover(m));
+}
+
+/**
+ * 2026-11-27 (owner: lag; each bot program took a whole core): the movers a bot's rules step, besides its own: the
+ * monsters (a hunter's prey, and those after it), its target, its pet, and what `also` adds (the controller's party).
+ * The other players and the NPCs are not stepped: a bot reads only where they are, and one walking is put at once where
+ * it walks to (`WorldState.stepsOthers`). `TOWNBOTS_STEP_ALL=1` in the program's environment steps every mover again.
+ */
+export function botSteps(
+  self: () => Mover | undefined, target: () => number | null, also: (m: Mover) => boolean, env: NodeJS.ProcessEnv = process.env,
+): ((m: Mover) => boolean) | null {
+  if (env.TOWNBOTS_STEP_ALL === '1') return null;
+  return (m) => m.kind === 'monster' || m.objectId === target() || (m.petOwner !== undefined && m.petOwner === self()?.objectId) || also(m);
 }
 
 export class BotBody implements BotParts {
   readonly data: GameData;
   playing = false;
+  /** 2026-11-27: other movers the rules step for the bot (`botSteps`), besides the monsters and its target: its party. */
+  stepsAlso: (m: Mover) => boolean = () => false;
   /** The text of the `ended` event, once the session has ended. */
   endedWith: string | undefined;
   /** The character the bot plays, once the list came. */
@@ -372,6 +387,8 @@ export class BotBody implements BotParts {
     const ground: Ground = { ...terrain.ground, objectsNear: (x, z, range) => this.shared.objects(this.worldId_)?.objectsNear(x, z, range) ?? NO_OBJECTS };
     this.ground_ = ground;
     this.world_ = new WorldState(this.data, entry.clock, ground, this.own_);
+    const world = this.world_;
+    world.stepsOthers = botSteps(() => world.self(), () => this.focus_?.targetId ?? null, (m) => this.stepsAlso(m));
     this.views?.dispose();
     this.views = headlessViews(this.shared.assets, this.data, entry.character.equipment, () => {});
     this.ownMover_ = new OwnMover(ownMoverSends(session), entry.clock, { show: () => {} });

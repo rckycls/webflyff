@@ -198,7 +198,7 @@ function tidyCorr(m: SimMover): void {
  * `ClearDestPos`, `ClearDestObj`, `ClearDest` and `ClearDestAngle` (`Mover.h:1006-1015`). `ClearDestObj` is also what a
  * kill does to the killer (`CDPClient::OnMoverDeath`, `DPClient.cpp:2009`).
  */
-function clearDestPos(m: SimMover): void {
+export function clearDestPos(m: SimMover): void {
   if (m.dest) m.dest.pos = null;
   tidyDest(m);
 }

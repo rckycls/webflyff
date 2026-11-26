@@ -18,11 +18,20 @@
 
 import type { BufferAttribute as BufferAttributeType, Mesh, Object3D, SkinnedMesh } from 'three';
 import {
-  AddEquation, Box3, BufferAttribute, BufferGeometry, Color, CustomBlending, OneFactor, OneMinusSrcAlphaFactor, Points,
+  AddEquation, Box3, BufferAttribute, BufferGeometry, Color, CustomBlending, Matrix4, OneFactor, OneMinusSrcAlphaFactor, Points,
   ShaderMaterial, Vector2, Vector3,
 } from 'three';
 import type { WingGlowLevel } from '../items/wingCards';
 import { NO_WING_GLOW, wingGlowColour } from '../items/wingCards';
+import { STEPS_PER_SECOND } from '../sim/stepper';
+
+/**
+ * 2026-11-27 (owner: fps drops): the most tail points one `step` adds, however long the frame was. A 4/4 cape had cost a
+ * town's frame 13 ms: each of its ~1,500 points inverted the holder's matrix again (`worldToLocal`), and the frame's
+ * second pass with no time added a tail point all the same, so the work doubled with the frames drawn.
+ */
+const MAX_TAIL_POINTS_A_STEP = 4;
+const toHolder = new Matrix4();
 
 /** What a card count draws. */
 export interface WispKnobs {
@@ -308,6 +317,8 @@ export class WingGlow {
   private time = 0;
   /** Steps taken: a tail point's own number is `steps - k`, so the dust stays where it fell. */
   private steps = 0;
+  /** 2026-11-27: the part of a 60th of a second `step` was given and has not made a tail point of yet. */
+  private carry = 0;
   private sparkles = 0;
   private flares = 0;
   private points: Points | null = null;
@@ -375,19 +386,29 @@ export class WingGlow {
     if (count === 0 && this.points !== null) this.points.geometry.setDrawRange(0, 0);
   }
 
-  /** One frame of `dt` seconds: each wisp moves on round its loop, its tail kept where it was in the world. */
+  /**
+   * One frame of `dt` seconds: each wisp moves on round its loop, its tail kept where it was in the world, a tail point
+   * every 60th of a second (2026-11-27: whatever the frame rate, and none for a frame with no time, at most
+   * `MAX_TAIL_POINTS_A_STEP`); then the points are drawn anew, once.
+   */
   step(dt: number): void {
-    if (this.released || this.knobs === null) return;
-    this.time += dt;
-    this.steps++;
+    if (this.released || this.knobs === null || !(dt > 0)) return;
+    this.carry = Math.min(this.carry + dt * STEPS_PER_SECOND, MAX_TAIL_POINTS_A_STEP);
+    if (this.carry < 1 - 1e-6) return;
     const box = this.wingBox();
     const { speed, trail } = this.knobs;
-    for (const wisp of this.wisps) {
-      wispAt(wisp.path, this.time, speed, box, head);
-      const world = this.holder.localToWorld(head.clone());
-      if (wisp.tail.length > 0 && wisp.tail[0]!.distanceTo(world) > TAIL_BREAK) wisp.tail.length = 0;
-      wisp.tail.unshift(world);
-      if (wisp.tail.length > trail) wisp.tail.length = trail;
+    while (this.carry >= 1 - 1e-6) {
+      this.carry = Math.max(0, this.carry - 1);
+      this.time += 1 / STEPS_PER_SECOND;
+      this.steps++;
+      for (const wisp of this.wisps) {
+        wispAt(wisp.path, this.time, speed, box, head);
+        // the tail's last point is used again for the new one (no new object a wisp a step)
+        const world = (wisp.tail.length >= trail ? wisp.tail.pop()! : new Vector3()).copy(head);
+        this.holder.localToWorld(world);
+        if (wisp.tail.length > 0 && wisp.tail[0]!.distanceTo(world) > TAIL_BREAK) wisp.tail.length = 0;
+        wisp.tail.unshift(world);
+      }
     }
     this.draw();
   }
@@ -459,11 +480,12 @@ export class WingGlow {
     const spins = geometry.getAttribute('spin') as BufferAttribute;
     const knobs = this.knobs!;
     const local = new Vector3();
+    // 2026-11-27: the world-to-holder matrix once a draw (`worldToLocal` inverted it again for every point)
+    toHolder.copy(this.holder.matrixWorld).invert();
     let n = 0;
     const put = (at: Vector3, c: Color, bright: number, size: number, shape = 0, spin = 0): void => {
       if (n >= MAX_WISP_POINTS) return;
-      local.copy(at);
-      this.holder.worldToLocal(local);
+      local.copy(at).applyMatrix4(toHolder);
       positions.setXYZ(n, local.x, local.y, local.z);
       colours.setXYZ(n, c.r * bright, c.g * bright, c.b * bright);
       sizes.setX(n, size);

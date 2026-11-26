@@ -186,8 +186,11 @@ export class Minimap {
       const sprite = marker.kind === 'npc' ? 1 : marker.kind === 'monster' ? 2 : marker.kind === 'party' ? 4 : 0;
       if (dot.title !== marker.name) dot.title = marker.name;
       if (dot.dataset.kind !== marker.kind) dot.dataset.kind = marker.kind;
-      if (this.moved(dot, point.x, point.y, sprite)) {
-        dot.style.left = `${point.x - 2}px`; dot.style.top = `${point.y - 2}px`;
+      // 2026-11-27 (owner: fps drops): at whole pixels, so a dot is written only when it moves on the map (a walking
+      // mover's fraction of a pixel rewrote every dot of a town's crowd every frame)
+      const x = Math.round(point.x), y = Math.round(point.y);
+      if (this.moved(dot, x, y, sprite)) {
+        dot.style.left = `${x - 2}px`; dot.style.top = `${y - 2}px`;
         dot.style.backgroundPosition = `${-(sprite % 4) * 5}px ${-Math.floor(sprite / 4) * 5}px`;
       }
     }

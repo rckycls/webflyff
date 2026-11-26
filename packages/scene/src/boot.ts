@@ -13,6 +13,11 @@ import type { Overlay } from './overlay/Overlay';
 
 const CLEAR_COLOR = 0x101418;
 const MAX_PIXEL_RATIO = 2;
+/**
+ * 2026-11-27 (owner: fps drops): a touch screen's most. A phone's GPU drew a town crowd at its 2x with 4x antialiasing;
+ * at 1.5x it fills 44% fewer pixels, a little softer.
+ */
+const MAX_TOUCH_PIXEL_RATIO = 1.5;
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -30,7 +35,8 @@ export function createRenderer(container: HTMLElement, overlay: Overlay): WebGLR
     throw new Error(`WebGL is not available: ${messageOf(error)}`, { cause: error });
   }
   installShaderErrorHandler(renderer, overlay);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
+  const touch = window.matchMedia?.('(pointer: coarse)').matches === true;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, touch ? MAX_TOUCH_PIXEL_RATIO : MAX_PIXEL_RATIO));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setClearColor(CLEAR_COLOR);
   installContextLossHandlers(renderer.domElement, overlay);

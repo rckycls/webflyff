@@ -30,6 +30,8 @@ interface Sign {
   title: string;
   /** cx: the text's width plus 16, rounded up to 16. */
   width: number;
+  /** 2026-11-27: the transform last written. */
+  transform?: string;
 }
 
 const point = new Vector3();
@@ -131,7 +133,12 @@ export class VendorSignLayer {
       const x = headX - sign.width / 2;
       const y = headY - 32;
       sign.element.hidden = false;
-      sign.element.style.transform = `translate(${Math.round(x - 24)}px, ${Math.round(y - 42)}px)`;
+      // 2026-11-27 (owner: fps drops): written only when it moves a pixel
+      const transform = `translate(${Math.round(x - 24)}px, ${Math.round(y - 42)}px)`;
+      if (sign.transform !== transform) {
+        sign.transform = transform;
+        sign.element.style.transform = transform;
+      }
     }
   }
 

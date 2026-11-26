@@ -1,6 +1,7 @@
 import {
   AnimationClip, AnimationMixer, Bone, BoxGeometry, BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, NumberKeyframeTrack, Object3D, SRGBColorSpace, Scene, ShaderLib, Skeleton, SkinnedMesh, Vector3,
+  MeshStandardMaterial, NumberKeyframeTrack, Object3D, PerspectiveCamera, SRGBColorSpace, Scene, ShaderLib, Skeleton, SkinnedMesh,
+  Vector3,
 } from 'three';
 import type { AnimationAction, IUniform, Material, WebGLProgramParametersWithUniforms, WebGLRenderer } from 'three';
 import { describe, expect, it, vi } from 'vitest';
@@ -1078,6 +1079,77 @@ describe('MoverViews', () => {
         warn.mockRestore();
       }
     });
+  });
+});
+
+// 2026-11-27 (owner: lag and fps drops in the towns full of town bots)
+describe('MoverViews.cull: the movers a frame draws', () => {
+  /** A camera at web (0, 2, 10) looking down -z, at web (0, 1, 0). */
+  function camera(): PerspectiveCamera {
+    const c = new PerspectiveCamera(45, 16 / 9, 0.1, 500);
+    c.position.set(0, 2, 10);
+    c.lookAt(0, 1, 0);
+    return c;
+  }
+
+  /** Three NPCs (D3D z is web -z): 1 in front and near, 2 behind the camera, 3 in front and far. */
+  async function three(): Promise<{ r: Rig; models: Map<number, ReturnType<typeof fakeModel>> }> {
+    const models = new Map<number, ReturnType<typeof fakeModel>>();
+    const r = rig(async () => {
+      const model = fakeModel();
+      models.set(models.size + 1, model);
+      return model;
+    });
+    r.add(moverFrom(addedNpc(1, 21, {}, { pos: [0, 0, 0] })));
+    r.add(moverFrom(addedNpc(2, 21, {}, { pos: [0, 0, -20] })));
+    r.add(moverFrom(addedNpc(3, 21, {}, { pos: [0, 0, 30] })));
+    await r.views.settled();
+    r.views.update(r.movers, 0);
+    return { r, models };
+  }
+
+  it('draws those in view, the nearest first up to the limit; the rest are out of the scene, unnamed and unpicked', async () => {
+    const { r, models } = await three();
+    r.views.cull(camera(), [0, 0, 0], 1, () => false);
+    expect(inScene(r.scene, models.get(1)!.root)).toBe(true);
+    expect(inScene(r.scene, models.get(2)!.root)).toBe(false); // behind the camera
+    expect(inScene(r.scene, models.get(3)!.root)).toBe(false); // past the nearest 1
+    expect(r.views.culledCount()).toBe(2);
+    expect(r.views.placeOf(1)).not.toBeNull();
+    expect(r.views.placeOf(2)).toBeNull();
+    expect(r.views.placeOf(3)).toBeNull();
+    expect(r.views.pickCandidates(undefined).map((c) => c.objectId)).toEqual([1]);
+    expect(r.views.pickCandidate(3)).toBeNull();
+    // the target (`keep`) is drawn past the limit, and all are drawn again once in view and under it
+    r.views.cull(camera(), [0, 0, 0], 1, (objectId) => objectId === 3);
+    expect(inScene(r.scene, models.get(3)!.root)).toBe(true);
+    r.views.cull(camera(), [0, 0, 0], 5, () => false);
+    expect(inScene(r.scene, models.get(3)!.root)).toBe(true);
+    expect(inScene(r.scene, models.get(2)!.root)).toBe(false);
+    r.views.dispose();
+  });
+
+  it('does not animate a mover it left out, and plays the time it missed once it is drawn again', async () => {
+    const { r, models } = await three();
+    const spy = vi.spyOn(models.get(3)!.mixer, 'update');
+    r.views.cull(camera(), [0, 0, 0], 1, () => false);
+    r.views.update(r.movers, 0.5);
+    r.views.update(r.movers, 0.25);
+    expect(spy).not.toHaveBeenCalled();
+    r.views.cull(camera(), [0, 0, 0], 5, () => false);
+    r.views.update(r.movers, 0.125);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0]![0]).toBeCloseTo(0.875, 9);
+    r.views.dispose();
+  });
+
+  it('does not put a removed mover back', async () => {
+    const { r, models } = await three();
+    r.views.cull(camera(), [0, 0, 0], 1, () => false);
+    r.remove(3);
+    r.views.cull(camera(), [0, 0, 0], 5, () => false);
+    expect(inScene(r.scene, models.get(3)!.root)).toBe(false);
+    r.views.dispose();
   });
 });
 

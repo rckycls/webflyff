@@ -38,6 +38,8 @@ export interface AudioPlayed {
 }
 
 const GESTURES = ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click'] as const;
+/** 2026-11-27: the most sound ids `played.sounds` keeps (it drops the older half past it). */
+const PLAYED_SOUNDS_KEPT = 1000;
 
 export class GameAudio {
   readonly music: MusicPort;
@@ -118,7 +120,12 @@ export class GameAudio {
   /** `PLAYSND( id, pos )`: an effect at a FlyFF position, or 2D (full volume, centred) without one. */
   play(id: number, at?: Vec): void {
     const key = this.catalog?.sounds[id];
-    if (key !== undefined && this.playKey(key, at)) this.played.sounds.push(id);
+    if (key !== undefined && this.playKey(key, at)) {
+      this.played.sounds.push(id);
+      // 2026-11-27: the latest only (the test hooks read it): a town's footsteps filled it by the hundred a second, all
+      // session long
+      if (this.played.sounds.length > PLAYED_SOUNDS_KEPT) this.played.sounds.splice(0, this.played.sounds.length - PLAYED_SOUNDS_KEPT / 2);
+    }
   }
 
   /**

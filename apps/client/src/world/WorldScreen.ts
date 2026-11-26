@@ -351,6 +351,18 @@ const PARTS_RWEAPON = 10;
 const PARTS_CLOAK = 8;
 const TRANSPARENT_MODE = 0x2;
 const WING_CHECK_MS = 1100;
+/**
+ * 2026-11-27 (owner: lag and fps drops in the towns full of town bots): the most movers of a crowd a frame draws, the
+ * nearest on screen (`MoverViews.cull`), on a desktop and on a touch screen.
+ */
+const DRAWN_LIMIT = 60;
+const DRAWN_LIMIT_TOUCH = 30;
+/** 2026-11-27: the weapons' upgrade glow is drawn on another's weapon this near the camera's focus (m). */
+const WEAPON_GLOW_RANGE = 25;
+/** 2026-11-27: with no frame drawn for this long (ms), the clock's pulse plays the animation itself (`simulate`). */
+const FRAMES_STOPPED_MS = 250;
+/** 2026-11-27: the most animation time kept owed for the next frame (s). */
+const ANIMATION_OWED_MAX = 1;
 /** `MTI_STAND2` (`Resource/defineNeuz.h`): the female model's GenStand2, the sex change preview's pose (2026-11-05). */
 const MTI_STAND2 = 199;
 import { BLINKPOOL_NOT_YET, SkillUse } from './skills/skillUse';
@@ -358,6 +370,7 @@ import { transformCoord } from './sim/d3dx';
 import { isEmptyDest } from './sim/moverRules';
 import { STEPS_PER_SECOND, catchUp } from './sim/stepper';
 import { SimulationClock } from './simulationClock';
+import { watchOpenWindows } from './hud/openWindows';
 import { WorldSession } from './WorldSession';
 import type { WorldEvent } from './WorldSession';
 import { WorldState, isDie, isLive } from './WorldState';
@@ -595,6 +608,7 @@ export class WorldScreen {
   private actionSlotButton: AttackButton | undefined;
   private jumpRequested = false;
   private releaseBrowserGestures: () => void = () => {};
+  private stopWatchingWindows: () => void = () => {};
   private logOutBox: LogOutBox | undefined;
   /**
    * The revive window (`CWndRevival`, Piece 4 §3.5), which the own death and Escape while dead open, and the Character
@@ -927,6 +941,14 @@ export class WorldScreen {
   private lastTime = 0;
   /** The time the rules steps took since the last frame (`simulate`), in ms, for the frame's `cpu`. */
   private simulatedMs = 0;
+  /**
+   * 2026-11-27 (owner: lag and fps drops in the towns full of town bots): the animation time the rules steps ran since
+   * it was last played (s). A drawn frame plays it once (`drawFrame`); before, every clock pulse posed every model and
+   * every frame posed them again with no time, two or three full passes over a town's crowd a frame.
+   */
+  private animationOwed = 0;
+  /** When a frame was last drawn (performance.now() ms): with none for a while, the clock's pulse plays the animation. */
+  private lastDrawnAt = -Infinity;
   /** When the world was first drawn (`ClientPerf.onScreenAt`), in ms since 1970; null before. */
   private onScreenAt: number | null = null;
   /** This world's stage has been drawn once; reset with the stage (travel). */
@@ -1002,6 +1024,8 @@ export class WorldScreen {
     this.element.dataset.loading = ''; // 2026-11-11: CUR_DELAY until the world is first drawn (cursors.ts)
     root.append(this.element);
     this.releaseBrowserGestures = blockBrowserGestures(this.element, this.element.ownerDocument.defaultView ?? window);
+    // 2026-11-27 (owner: fps drops): the open windows the style sheet asks about, as the world's `data-has-*` attributes
+    this.stopWatchingWindows = watchOpenWindows(this.element);
     // from here to every ending, closing, reloading or leaving the page asks the player first; the ending lifts it
     this.stopAsking = askBeforeLeaving(this.element.ownerDocument.defaultView ?? window);
     this.unregister = registerWorld({
@@ -3623,7 +3647,7 @@ export class WorldScreen {
       for (const [id, mover] of world.movers) {
         const player = mover.added.player;
         if (player === undefined || (player.mode & TRANSPARENT_MODE) !== 0) continue;
-        const held = views.heldWeapons(id);
+        const held = views.heldWeapons(id, WEAPON_GLOW_RANGE); // 2026-11-27: drawn, and near
         if (held.length === 0) continue;
         const glowing: GlowingWeapon[] = [];
         for (const { hand, object } of held) {
@@ -4017,6 +4041,9 @@ export class WorldScreen {
   }
 
   private frame(now: number): void {
+    // 2026-11-27: the rules steps owed by now run first, so the frame draws the world as it is (the clock's pulses alone
+    // left a frame now with two steps, the next with none: the town froze a frame, then jumped)
+    if (!this.paused) this.simulationClock?.pump();
     // the Stats panel's `cpu`: this frame's own work and the rules steps run since the last one (Piece 6 M5, part B), the
     // page's script time per frame; a frame time well over it is the GPU's
     const started = performance.now();
@@ -4048,9 +4075,11 @@ export class WorldScreen {
       this.measureRadii(world, views);
       const steps = asked ?? 0;
       for (let i = 0; i < steps; i++) this.step(world, stage, views, now);
-      views.update(world.movers, steps / STEPS_PER_SECOND);
-      this.angelLayer?.update(this.angelsShown(world), steps / STEPS_PER_SECOND); // 2026-11-10
-      this.tickGlows(steps); // 2026-11-09: the held weapons' upgrade and element glow
+      // the animation this frame plays (below, once the camera is placed): paused, its own steps'; else the time the
+      // clock's steps ran since the last frame (`simulate`)
+      const animated = asked !== null ? steps / STEPS_PER_SECOND : this.takeAnimationOwed();
+      if (asked !== null) this.tickGlows(steps); // 2026-11-09: the held weapons' upgrade and element glow
+      this.lastDrawnAt = performance.now();
       // the mark goes once the walk to its point is over: arrived, or ended by a key, a stop or the server
       this.mark!.follow(world.self()?.dest?.pos ?? null);
 
@@ -4073,6 +4102,11 @@ export class WorldScreen {
       const view = this.backCamera.view ?? this.follow(world, stage);
       stage.setCamera(view.position, view.target);
       this.cameraPlaced = true;
+      // 2026-11-27: the movers this frame draws (on screen, the nearest of a crowd), then their poses, once
+      const kept = this.keptDrawn();
+      views.cull(stage.camera, this.ownAt(), this.drawnLimit(), (objectId) => kept.has(objectId));
+      views.update(world.movers, animated);
+      this.angelLayer?.update(this.angelsShown(world), animated); // 2026-11-10
       this.groundItems?.update(world.groundItems, stage.camera, this.stepsRun);
       this.ctrlModels?.update(world.ctrls, now / 1000); // 2026-11-15 (housing)
       // 2026-11-15 (post-merge): their collision objects, fetched only where the movers collide with them
@@ -4175,8 +4209,14 @@ export class WorldScreen {
     try {
       this.syncViews(); this.measureRadii(world, views);
       catchUp(steps, this.audio ? (on) => this.audio!.hold(on) : undefined, () => this.step(world, stage, views, now));
-      views.update(world.movers, steps / STEPS_PER_SECOND);
-      this.angelLayer?.update(this.angelsShown(world), steps / STEPS_PER_SECOND); // 2026-11-10
+      // 2026-11-27: the drawn frame plays the animation, once (`drawFrame`); with no frame drawn for a while (a hidden
+      // page, Auto Play's battery saver) the pulse plays it, as before
+      this.animationOwed = Math.min(this.animationOwed + steps / STEPS_PER_SECOND, ANIMATION_OWED_MAX);
+      if (now - this.lastDrawnAt > FRAMES_STOPPED_MS) {
+        const animated = this.takeAnimationOwed();
+        views.update(world.movers, animated);
+        this.angelLayer?.update(this.angelsShown(world), animated); // 2026-11-10
+      }
       this.tickGlows(steps); // 2026-11-09: the held weapons' upgrade and element glow
       stage.focus(this.ownAt());
     } catch (error) { this.reportOnce(`simulation: ${messageOf(error)}`, error instanceof Error ? error : new Error(String(error))); }
@@ -4919,6 +4959,32 @@ this.follow(world, stage);
       kinds.set(m.added.index, { index: m.added.index, name: m.name || (this.data.movers.get(m.added.index)?.name ?? '?'), level: m.level, count: 1, dist });
     }
     return [...kinds.values()].sort((a, b) => a.dist - b.dist).map(({ index, name, level, count }) => ({ index, name, level, count }));
+  }
+
+  /** 2026-11-27: the movers every frame draws, however many are near (`MoverViews.cull`): the target and the party. */
+  private keptDrawn(): ReadonlySet<number> {
+    const ids = new Set(this.autoPlayParty());
+    const target = this.focus?.targetId ?? null;
+    if (target !== null && target !== NULL_ID) ids.add(target);
+    return ids;
+  }
+
+  /**
+   * 2026-11-27: the most movers of a crowd a frame draws (`MoverViews.cull`), the nearest: fewer on a phone, whose CPU
+   * poses and submits them at a quarter of a laptop's speed or less.
+   */
+  private drawnLimit(): number {
+    this.coarsePointer ??= this.element.ownerDocument.defaultView?.matchMedia?.('(pointer: coarse)') ?? null;
+    return this.coarsePointer?.matches === true ? DRAWN_LIMIT_TOUCH : DRAWN_LIMIT;
+  }
+
+  private coarsePointer: MediaQueryList | null | undefined;
+
+  /** 2026-11-27: the animation time owed since it was last played (`animationOwed`), taken. */
+  private takeAnimationOwed(): number {
+    const owed = this.animationOwed;
+    this.animationOwed = 0;
+    return owed;
   }
 
   /** custom (owner 2026-11-15): the party members' object ids in view. */
@@ -6815,6 +6881,7 @@ this.follow(world, stage);
     this.screenAwake?.release();
     this.session.leave();
     this.releaseBrowserGestures();
+    this.stopWatchingWindows();
     this.stopAsking();
     this.disposeWorld();
     this.loading?.dispose(); // 2026-11-20

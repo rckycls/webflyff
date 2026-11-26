@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { OwnMover } from '@flyffweb/client/src/world/ownMover';
 import { ActMsg, ObjSta, ObjStaF } from '@flyffweb/client/src/world/sim/constants';
 import { addedPlayer, moverFrom } from '@flyffweb/client/test/helpers/movers';
-import { botWalkTo, letterRefusal, ownMoverSends, renameMover, rulesStep, heardWhileJoining } from '../src/body';
+import { botSteps, botWalkTo, letterRefusal, ownMoverSends, renameMover, rulesStep, heardWhileJoining } from '../src/body';
 
 describe('ownMoverSends (2026-11-26, live with 270: sitting hunters never stood up)', () => {
   it('a walk asked of a sitting bot sends STANDUP first, then the DESTPOS', () => {
@@ -77,6 +77,25 @@ describe('rulesStep', () => {
     rulesStep(parts as never, 0, undefined, true);
     rulesStep(parts as never, 0);
     expect(jumps).toEqual([true, false]);
+  });
+});
+
+// 2026-11-27 (owner: lag; each bot program took a whole core)
+describe('botSteps', () => {
+  const mover = (objectId: number, kind: string, extra: object = {}) => ({ objectId, kind, added: { player: { playerId: objectId + 100 } }, ...extra });
+  it('steps the monsters, the target, its own pet and its party; not the other players or the NPCs', () => {
+    const self = { objectId: 1 };
+    const steps = botSteps(() => self as never, () => 9, (m) => m.added.player?.playerId === 105, {})!;
+    expect(steps(mover(2, 'monster') as never)).toBe(true);
+    expect(steps(mover(9, 'player') as never)).toBe(true); // the target
+    expect(steps(mover(5, 'player') as never)).toBe(true); // the party
+    expect(steps(mover(6, 'npc', { petOwner: 1 }) as never)).toBe(true); // its pet
+    expect(steps(mover(7, 'npc', { petOwner: 3 }) as never)).toBe(false); // another's
+    expect(steps(mover(3, 'player') as never)).toBe(false);
+    expect(steps(mover(4, 'npc') as never)).toBe(false);
+  });
+  it('steps every mover with TOWNBOTS_STEP_ALL=1', () => {
+    expect(botSteps(() => undefined, () => null, () => false, { TOWNBOTS_STEP_ALL: '1' })).toBeNull();
   });
 });
 
