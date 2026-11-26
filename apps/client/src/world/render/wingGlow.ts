@@ -1,5 +1,5 @@
-// custom (owner 2026-11-26, wing cape cards, items/wingCards.ts): a wing cape shows the cards in it, in the colour of the
-// card kind it holds most of. First drawn as a glow on the wings; the owner then asked for "wisps rather than actual
+// custom (owner 2026-11-26, wing cape cards, items/wingCards.ts): a wing cape shows the cards in it, first in the colour
+// of the card kind it held most of. First drawn as a glow on the wings; the owner then asked for "wisps rather than actual
 // glow ... from less wisps to more wisps that follows through": no light on the wings themselves, but small glowing
 // wisps that weave around and through the wings, 2, 4, 7 and 12 of them for 1/4 to 4/4. Each wisp leaves a fading tail;
 // the tail is kept where the wisp was in the world, so when the wearer moves the tails stream out behind.
@@ -9,6 +9,9 @@
 // Then "make it more glittery with flares": at 4/4 each head also carries a starburst flare (a long thin cross with
 // fainter diagonals) that turns slowly and bursts bright now and then, each wisp at its own time; the dust is twice as
 // thick, scattered round the tail, some of it stars and some glinting into small flares.
+// Then "combine the colors of wings if the cards are mixed": each card kind its own colour, the wisps shared out among
+// the kinds by their cards (`wispKinds`), so 2 STR, 1 DEX and 1 STA at 4/4 are 6 red, 3 green and 3 blue wisps, each
+// wing a mix, each wisp's shades, flare and dust in its own colour.
 //
 // No Neuz rule: all the wisps of a cape are one `Points` draw in the cape holder's space (a point a tail step, each with
 // its own size, colour, shape and turn), made with three.js; the shapes are drawn in the fragment shader.
@@ -235,8 +238,46 @@ void main() {
   gl_FragColor = vec4(colour * a, min(1.0, a * 0.55 * bright));
 }`;
 
+/**
+ * Which card kind (1 STR, 2 DEX, 3 INT, 4 STA) each of `wisps` wisps shows for a cape holding `mix` (how many of each):
+ * shared out by the cards, each kind coming round by turns, the first half for the right wing and the rest for the left
+ * (the wisps go by turns on each wing, `wispPath`), so each wing has the mix. Gold (0) for every one when no cards.
+ */
+export function wispKinds(mix: readonly number[], wisps: number): number[] {
+  const total = mix.reduce((sum, n) => sum + n, 0);
+  if (total === 0) return new Array<number>(wisps).fill(0);
+  // the order the colours come round: each next the kind most owed its share so far
+  const given = [0, 0, 0, 0];
+  const order: number[] = [];
+  for (let i = 0; i < wisps; i++) {
+    let best = 0, owed = -Infinity;
+    for (let k = 0; k < 4; k++) {
+      const n = mix[k] ?? 0;
+      if (n === 0) continue;
+      const due = (n * (i + 1)) / total - given[k]!;
+      if (due > owed + 1e-9) {
+        owed = due;
+        best = k;
+      }
+    }
+    given[best]!++;
+    order.push(best + 1);
+  }
+  const right = Math.ceil(wisps / 2);
+  return order.map((_, i) => order[i % 2 === 0 ? i / 2 : right + (i - 1) / 2]!);
+}
+
+/** A kind's colours: the tails' of each shade, the heads' (each paler), and the dust's. */
+interface Palette {
+  shades: [Color, Color, Color];
+  cores: [Color, Color, Color];
+  dust: Color;
+}
+
 interface Wisp {
   path: WispPath;
+  /** Its card kind (1-4; 0 gold): its colour. */
+  kind: number;
   /** Where it was in the world, newest first (at most the knobs' `trail`). */
   tail: Vector3[];
   /** Its head's shape and shade (shape 0, bright, below 4/4), and how fast its head turns (radians a second). */
@@ -251,16 +292,15 @@ const drawSize = new Vector2();
 
 /**
  * One wing cape's wisps. `wings` is the cape's glb scene (where the wisps go round); `holder` the item hung on the back,
- * which holds them. `set` the card count and kind as often as wanted (a change adds or drops wisps), `step` once a frame
+ * which holds them. `set` the cards as often as wanted (a change adds or drops wisps), `step` once a frame
  * while the wings are drawn, `release` with the cape.
  */
 export class WingGlow {
   private readonly meshes: Mesh[] = [];
-  private readonly colour = new Color();
-  /** The tails' colour of each shade, and the heads' (each paler). */
-  private readonly shades = [new Color(), new Color(), new Color()];
-  private readonly cores = [new Color(), new Color(), new Color()];
-  private readonly dust = new Color();
+  /** By card kind, 0 (gold) to 4. */
+  private readonly palettes: Palette[] = [0, 1, 2, 3, 4].map(() => ({
+    shades: [new Color(), new Color(), new Color()], cores: [new Color(), new Color(), new Color()], dust: new Color(),
+  }));
   private box: Box3 | null = null;
   private level: WingGlowLevel = NO_WING_GLOW;
   private knobs: WispKnobs | null = null;
@@ -279,7 +319,7 @@ export class WingGlow {
     });
   }
 
-  /** The cards and kind shown now. */
+  /** The cards shown now. */
   get current(): WingGlowLevel {
     return this.level;
   }
@@ -306,20 +346,27 @@ export class WingGlow {
 
   set(level: WingGlowLevel): void {
     if (this.released) return;
-    if (level.count === this.level.count && level.kind === this.level.kind) return;
-    this.level = { count: level.count, kind: level.kind };
+    const mix = [0, 1, 2, 3].map((k) => level.mix[k] ?? 0);
+    if (level.count === this.level.count && mix.every((n, k) => n === this.level.mix[k])) return;
+    this.level = { count: level.count, mix };
     this.knobs = wispKnobs(level.count);
-    this.colour.setHex(wingGlowColour(level.kind));
     const fancy = this.knobs?.fancy === true;
-    for (let shade = 0; shade < 3; shade++) {
-      wispShade(this.colour, shade, this.shades[shade]!);
-      this.cores[shade]!.copy(this.shades[shade]!).lerp(WHITE, fancy ? 0.3 : 0.55);
+    for (const [kind, palette] of this.palettes.entries()) {
+      const colour = new Color(wingGlowColour(kind));
+      for (let shade = 0; shade < 3; shade++) {
+        wispShade(colour, shade, palette.shades[shade]!);
+        palette.cores[shade]!.copy(palette.shades[shade]!).lerp(WHITE, fancy ? 0.3 : 0.55);
+      }
+      palette.dust.copy(colour).lerp(WHITE, 0.6);
     }
-    this.dust.copy(this.colour).lerp(WHITE, 0.6);
     const count = this.knobs?.count ?? 0;
     if (this.wisps.length > count) this.wisps.length = count;
-    for (let i = this.wisps.length; i < count; i++) this.wisps.push({ path: wispPath(i), tail: [], shape: 0, shade: 1, turn: 0 });
+    for (let i = this.wisps.length; i < count; i++) {
+      this.wisps.push({ path: wispPath(i), kind: 0, tail: [], shape: 0, shade: 1, turn: 0 });
+    }
+    const kinds = wispKinds(mix, count);
     for (const [i, wisp] of this.wisps.entries()) {
+      wisp.kind = kinds[i]!;
       const look = fancy ? wispLook(i) : { shape: 0, shade: 1 };
       wisp.shape = look.shape;
       wisp.shade = look.shade;
@@ -431,14 +478,14 @@ export class WingGlow {
       // the head: a paler, twinkling dot (at 4/4 a spinning shape, swelling as its flare bursts)
       const pulse = 1 + 0.15 * Math.sin(this.time * 7 + w * 1.3);
       const scale = knobs.fancy ? SHAPE_SCALE[wisp.shape]! * (1 + 0.35 * flareBurst(this.time, w)) : 1;
-      put(tail[0]!, this.cores[wisp.shade]!, 1, knobs.size * scale * pulse, wisp.shape, wisp.turn * this.time + w);
+      put(tail[0]!, this.palettes[wisp.kind]!.cores[wisp.shade]!, 1, knobs.size * scale * pulse, wisp.shape, wisp.turn * this.time + w);
       // the tail: WISP_SUB dots a step back to where it was, narrowing and fading to its end
       for (let k = 0; k + 1 < tail.length; k++) {
         for (let j = 1; j <= WISP_SUB; j++) {
           const t = k + j / WISP_SUB;
           const f = 1 - t / knobs.trail; // near 1 by the head, 0 at the tail's end
           between.lerpVectors(tail[k]!, tail[k + 1]!, j / WISP_SUB);
-          put(between, this.shades[wisp.shade]!, 0.6 * f * f, knobs.size * (0.22 + 0.55 * f));
+          put(between, this.palettes[wisp.kind]!.shades[wisp.shade]!, 0.6 * f * f, knobs.size * (0.22 + 0.55 * f));
         }
       }
     }
@@ -449,7 +496,7 @@ export class WingGlow {
       for (const [w, wisp] of this.wisps.entries()) {
         if (wisp.tail.length === 0) continue;
         const burst = flareBurst(this.time, w);
-        put(wisp.tail[0]!, this.cores[wisp.shade]!, 0.75 + 1.1 * burst, knobs.size * FLARE_SCALE * (1 + 0.7 * burst),
+        put(wisp.tail[0]!, this.palettes[wisp.kind]!.cores[wisp.shade]!, 0.75 + 1.1 * burst, knobs.size * FLARE_SCALE * (1 + 0.7 * burst),
           FLARE_SHAPE, (w % 2 === 0 ? 0.35 : -0.35) * this.time + w * 0.4);
         flares++;
       }
@@ -469,8 +516,9 @@ export class WingGlow {
           between.z += (hash(seed + 2) - 0.5) * 0.16;
           between.y -= (0.25 + 0.25 * hash(seed + 3)) * (k / knobs.trail);
           const roll = hash(seed);
-          if (roll < 0.15) put(between, this.dust, (0.25 + 1.2 * sharp) * f, 0.36 * (0.45 + 0.9 * sharp), FLARE_SHAPE, born * 0.37);
-          else put(between, this.dust, (0.3 + 0.8 * sharp) * f, 0.13 * (0.55 + 0.8 * twinkle), roll < 0.4 ? 4 : 1, born * 0.37);
+          const dust = this.palettes[wisp.kind]!.dust;
+          if (roll < 0.15) put(between, dust, (0.25 + 1.2 * sharp) * f, 0.36 * (0.45 + 0.9 * sharp), FLARE_SHAPE, born * 0.37);
+          else put(between, dust, (0.3 + 0.8 * sharp) * f, 0.13 * (0.55 + 0.8 * twinkle), roll < 0.4 ? 4 : 1, born * 0.37);
           sparkles++;
         }
       }

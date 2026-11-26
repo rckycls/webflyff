@@ -122,7 +122,7 @@ export interface ClientHooks {
    */
   wingCapes?(): Array<{
     objectId: number; itemId: number; drawn: boolean; playing: 'idle' | 'flap' | 'stand' | 'walk' | null;
-    glow: { count: number; kind: number }; wisps: number; points: number;
+    glow: { count: number; mix: readonly number[] }; wisps: number; points: number;
   }>;
   /**
    * 2026-11-18 (ground mount): each player with the mount's buff: whether its wolf is drawn under it, and its run a step

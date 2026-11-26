@@ -1,12 +1,13 @@
 // custom (owner 2026-11-26): wing cape cards, a feature of this server with no Neuz rule. The 11 CUSTOM wing capes
 // (20250-20260, render/wingCapes.ts) take up to 4 card slots, opened at the Piercing NPC like a suit's (a Moonstone and
-// 100,000 penya at the suit odds; a failed try never breaks the cape), and only the 4 wing cards go in. A card adds 5 to
-// one stat while the cape is worn, and the wings glow more with each card (render/wingGlow.ts), in the colour of the
-// card kind the cape holds most of.
+// 100,000 penya at the suit odds; a failed try never breaks the cape), and only the 4 wing cards go in. A card adds 30
+// to one stat while the cape is worn (first 5; the owner: "make it 30 per card"), and more wisps go round the wings with
+// each card (render/wingGlow.ts), each kind in its own colour, mixed as the cards are (the owner: "combine the colors of
+// wings if the cards are mixed"; before, all in the colour of the kind held most).
 //
 // The server's side is the outer repo's Source/_Common/WingCapeCards.h (patch 2026-11-26-wing-cape-cards): the same ids,
-// the same glow rule (`wingGlowOf`), and the glow carried to other players in the cape's equip option, bits 8-15
-// (`wingGlowFromOption`). The cards live only in the server's Resource (propItem.txt, propItemEtc.inc), so the game data
+// and the cards carried to other players in the cape's equip option, bits 8-15, as a mix code counted in the same
+// order (`wingGlowFromOption`). The cards live only in the server's Resource (propItem.txt, propItemEtc.inc), so the game data
 // adds them here when the converted catalogs lack them, as the Craft Stone (craftCardRules.ts): no convert is needed.
 
 import type { WebItemProp, WebPiercingAvail } from '@flyffweb/formats';
@@ -20,7 +21,7 @@ export const IK3_WINGCARD = 149;
 /** MAX_PIERCING_WINGCAPE (WingCapeCards.h). */
 export const MAX_PIERCING_WING_CAPE = 4;
 /** What one card adds to its stat (propItemEtc.inc). */
-export const WING_CARD_BONUS = 5;
+export const WING_CARD_BONUS = 30;
 
 /** Whether `itemId` is one of the 11 wing capes. */
 export const isWingCapeId = (itemId: number): boolean => itemId >= WING_CAPE_FIRST && itemId <= WING_CAPE_LAST;
@@ -35,7 +36,7 @@ export interface WingCard {
   word: string;
   /** DST_STR 1, DST_DEX 2, DST_INT 3, DST_STA 4 (Resource/defineAttribute.h). */
   dst: number;
-  /** The wings' glow in this kind's colour. */
+  /** The colour of this kind's wisps. */
   colour: number;
   /** An element card's picture of the same colour (the cards have no art of their own). */
   icon: string;
@@ -59,42 +60,52 @@ export function wingGlowColour(kind: number): number {
   return WING_CARDS[kind - 1]?.colour ?? 0xffd36b;
 }
 
-/** How a wing cape glows: the cards in it (0-4) and the glow's kind (0 none, else `WingCardKind`). */
+/** How a wing cape's wisps go: the cards in it (0-4), and how many of each kind (STR, DEX, INT, STA). */
 export interface WingGlowLevel {
   count: number;
-  kind: number;
+  mix: readonly number[];
 }
 
-export const NO_WING_GLOW: WingGlowLevel = { count: 0, kind: 0 };
+export const NO_WING_GLOW: WingGlowLevel = { count: 0, mix: [0, 0, 0, 0] };
 
-/**
- * A cape's glow from its slots (`WingCapeGlowBits`, WingCapeCards.h): the cards in it, and the kind it holds most of;
- * between kinds held as often, the one put in last (cards fill the first empty slot, so the highest slot is the newest).
- */
+/** A cape's wisps from its slots: the wing cards in them, by kind (at most 4). */
 export function wingGlowOf(slots: readonly number[]): WingGlowLevel {
-  const counts = [0, 0, 0, 0, 0];
-  let cards = 0;
+  const mix = [0, 0, 0, 0];
+  let count = 0;
   for (const id of slots) {
     const card = BY_ID.get(id);
-    if (card === undefined) continue;
-    counts[card.kind]!++;
-    cards++;
+    if (card === undefined || count >= MAX_PIERCING_WING_CAPE) continue;
+    mix[card.kind - 1]!++;
+    count++;
   }
-  if (cards === 0) return NO_WING_GLOW;
-  const most = Math.max(...counts.slice(1));
-  let kind = 0;
-  for (let i = slots.length - 1; i >= 0 && kind === 0; i--) {
-    const card = BY_ID.get(slots[i]!);
-    if (card !== undefined && counts[card.kind] === most) kind = card.kind;
-  }
-  return { count: Math.min(cards, MAX_PIERCING_WING_CAPE), kind };
+  return count === 0 ? NO_WING_GLOW : { count, mix };
 }
 
-/** Another player's cape glow, as the server packs it into the cape's equip option: bits 8-11 the count, 12-15 the kind. */
+/**
+ * Every mix of at most 4 cards, by its code (`WingCardMixCode`, WingCapeCards.h): counted STR, then DEX, INT and STA
+ * rising, so code 0 is none and there are 70 in all.
+ */
+const MIXES: ReadonlyArray<readonly number[]> = (() => {
+  const all: number[][] = [];
+  const most = MAX_PIERCING_WING_CAPE;
+  for (let a = 0; a <= most; a++)
+    for (let b = 0; a + b <= most; b++)
+      for (let c = 0; a + b + c <= most; c++) for (let d = 0; a + b + c + d <= most; d++) all.push([a, b, c, d]);
+  return all;
+})();
+
+/** The mix code of `mix` (how many STR, DEX, INT, STA), as the server packs it; 0 for none or more than 4 cards. */
+export function wingMixCode(mix: readonly number[]): number {
+  const code = MIXES.findIndex((m) => m.every((n, k) => n === (mix[k] ?? 0)));
+  return code < 0 ? 0 : code;
+}
+
+/** Another player's cape wisps, from the mix code the server packs into the cape's equip option, bits 8-15. */
 export function wingGlowFromOption(option: number): WingGlowLevel {
-  const count = Math.min((option >>> 8) & 0xf, MAX_PIERCING_WING_CAPE);
-  const kind = (option >>> 12) & 0xf;
-  return count === 0 ? NO_WING_GLOW : { count, kind: kind <= 4 ? kind : 0 };
+  const mix = MIXES[(option >>> 8) & 0xff];
+  if (mix === undefined) return NO_WING_GLOW;
+  const count = mix.reduce((sum, n) => sum + n, 0);
+  return count === 0 ? NO_WING_GLOW : { count, mix: [...mix] };
 }
 
 /** The card as the catalog would have it: a copy of the element cards' row (IK1_GENERAL 3, IK2_MATERIAL 17), stacking to 99. */
@@ -102,7 +113,7 @@ function cardProp(card: WingCard): WebItemProp {
   return {
     id: card.id,
     name: `Wing Card of ${card.word}`,
-    description: `+${WING_CARD_BONUS} ${card.stat} when placed in a wing cape. Each card adds glowing wisps round the wings.`,
+    description: `+${WING_CARD_BONUS} ${card.stat} when placed in a wing cape. Each card adds glowing wisps in its colour round the wings.`,
     cost: 20000,
     packMax: 99,
     kind1: 3,

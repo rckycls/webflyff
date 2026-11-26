@@ -9,7 +9,7 @@ not changed (a Neuz player sees capes without slots or glow).
 | Question | Answer |
 | --- | --- |
 | Look | First "A. Mix" (a glow); then "wisps rather than actual glow ... from less wisps to more wisps that follows through": 2, 4, 7 and 12 glowing wisps weaving round and through the wings, their tails streaming behind as the wearer moves; then "more extravagant for max upgrade like same colors different shapes and shades": at 4/4 the heads are six spinning shapes in three shades of the card colour, and the tails shed sparkle dust; then "make it more glittery with flares": a starburst flare on each 4/4 head, bursting now and then, and twice the dust with glints |
-| Cards | 4 kinds, +5 each: STR (red), DEX (green), INT (violet), STA (blue). The glow takes the colour of the kind the cape holds most of; a tie goes to the card put in last |
+| Cards | 4 kinds: STR (red), DEX (green), INT (violet), STA (blue); first +5 each, then "the stats are low for a high server make it 30 per card": +30 each. First the wisps took the colour of the kind held most (a tie to the card put in last); then "combine the colors of wings if the cards are mixed": each kind's cards bring wisps of its own colour, shared out by the cards (2 STR, 1 DEX, 1 STA at 4/4: 6 red, 3 green, 3 blue), each wing a mix |
 | Getting them | Cards drop from every monster of level 1-150 (the four together about as often as a Craft Stone) and GMs can make them. Slots open at the Piercing NPC as a suit's (Moonstone, 100,000 penya, the suit odds); a failed try never breaks the cape |
 | Neuz | Web client only |
 
@@ -23,8 +23,9 @@ not changed (a Neuz player sees capes without slots or glow).
   generic `IsPierceAble`.
 - The cards and their stats exist only in the server's Resource, so `items/wingCards.ts` adds them to the game data when
   the converted catalogs lack them (as the Craft Stone): no convert and no gear sync.
-- Another player's glow comes from the cape's equip option (`m_aEquipInfo[PARTS_CLOAK].nOption`, bits 8-11 the cards,
-  12-15 the kind), which the World now fills for a wing cape (`GetAttrOption`). The own cape's comes from its slots in
+- Another player's cards come from the cape's equip option (`m_aEquipInfo[PARTS_CLOAK].nOption`, bits 8-15: the mix
+  code, one of 70 numbers for how many STR, DEX, INT and STA cards, counted the same on both sides: `WingCardMixCode`,
+  `wingMixCode`), which the World now fills for a wing cape (`GetAttrOption`). The own cape's comes from its slots in
   the bag. No glow while flying (the cape is hidden) or invisible (as the weapon glow).
 - The character select and lobby pictures show no glow.
 

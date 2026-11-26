@@ -1,9 +1,9 @@
 // 2026-11-26 (wing cape cards, a custom feature of this server, items/wingCards.ts): a wing cape takes up to 4 wing
-// cards, and more glowing wisps go round its wings with each card, in the colour of the kind it holds most of
-// (render/wingGlow.ts).
-// Webby wears the Elegant Black Wings Cape with two Strength cards and a Dexterity card (3/4, red); in front of it five
-// players wear capes of 0/4 to 4/4, each in another kind's colour, as the server tells another player's glow (the cape's
-// equip option, bits 8-15). The bag holds another cape (2/4) and wing cards, whose tooltips are checked. Each test leaves
+// cards (+30 to one stat each), and more glowing wisps go round its wings with each card, each card kind in its own
+// colour, mixed as the cards are (render/wingGlow.ts).
+// Webby wears the Elegant Black Wings Cape with two Strength cards and a Dexterity card (3/4: red and green); in front of
+// it five players wear capes of 0/4 to 4/4 with other mixes, as the server tells another player's cards (the cape's
+// equip option, bits 8-15, the mix code). The bag holds another cape (2/4) and wing cards, whose tooltips are checked. Each test leaves
 // pictures in its output folder. The capes are Resource-only items: without the gear sync the tests are skipped.
 
 import { expect, test } from '@playwright/test';
@@ -11,6 +11,7 @@ import type { Page } from '@playwright/test';
 import type { AssetIndex, WebItemProp } from '@flyffweb/formats';
 import type { AddedMover, Vec3, WornPart } from '@flyffweb/protocol';
 import { NULL_ID } from '@flyffweb/protocol';
+import { wingMixCode } from '../src/world/items/wingCards';
 import { createWorldScript, newVagrantOwn, writeAddPlayer, writeAddSelf } from '@flyffweb/testkit';
 import {
   BASE, FEMALE_VAGRANT, MADRIGAL, MALE_VAGRANT, MI_FEMALE, MI_MALE, ON_FRAMES, SELF_ID, SELF_PLAYER, SQUARE, enterFlaris,
@@ -33,8 +34,8 @@ const hasCapes = (): boolean => catalog().some((item) => item.id === ELEGANT);
 const ground = (x: number, z: number): Vec3 => [x, groundAt(x, z), z];
 const clothes = (female: boolean): WornPart[] =>
   female ? FEMALE_VAGRANT : MALE_VAGRANT.map((itemId, i) => ({ part: [2, 4, 5][i]!, itemId, flag: 0 }));
-/** A cape's equip option with `count` cards glowing in `kind` (WingCapeGlowBits, WingCapeCards.h). */
-const optionOf = (count: number, kind: number): number => (count | (kind << 4)) << 8;
+/** A cape's equip option holding `mix` (how many STR, DEX, INT, STA cards: WingCapeGlowBits, WingCapeCards.h). */
+const optionOf = (mix: number[]): number => wingMixCode(mix) << 8;
 
 /** A player wearing `cape` with the glow `option`, its back to the camera. */
 function wearer(objectId: number, female: boolean, cape: number, pos: Vec3, option: number): AddedMover {
@@ -47,10 +48,10 @@ function wearer(objectId: number, female: boolean, cape: number, pos: Vec3, opti
   };
 }
 
-/** 0/4 to 4/4: none, STR (red), DEX (green), INT (violet), STA (blue). */
-const GLOWS = [[0, 0], [1, 1], [2, 2], [3, 3], [4, 4]] as const;
-const ROW: AddedMover[] = GLOWS.map(([count, kind], i) =>
-  wearer(9400 + i, i % 2 === 1, i % 2 === 1 ? ANGELIC : ELEGANT, ground(SQUARE[0] - 4 + 2 * i, SQUARE[2] - 4.5), optionOf(count, kind)));
+/** 0/4 to 4/4: none; STR (red); DEX and INT; 3 INT (violet); one of each. */
+const MIXES = [[0, 0, 0, 0], [1, 0, 0, 0], [0, 1, 1, 0], [0, 0, 3, 0], [1, 1, 1, 1]];
+const ROW: AddedMover[] = MIXES.map((mix, i) =>
+  wearer(9400 + i, i % 2 === 1, i % 2 === 1 ? ANGELIC : ELEGANT, ground(SQUARE[0] - 4 + 2 * i, SQUARE[2] - 4.5), optionOf(mix)));
 
 /** Webby's worn cape, and in the bag another cape and two kinds of card. */
 const CAPE_OBJECT = 46;
@@ -79,16 +80,17 @@ test.beforeEach(() => {
   test.skip(!hasCapes(), 'the catalog lacks the wing capes: run the gear sync after `npm run convert -- --only data`');
 });
 
-test('wing cape cards: wisps go round the wings by the cards in them, the own from the bag, the others from the server', async ({ page }, info) => {
+test('wing cape cards: wisps go round the wings by the cards in them, mixed colours, the own from the bag, the others from the server', async ({ page }, info) => {
   await playGateway(page, script());
   await enterFlaris(page);
   await expect.poll(async () => (await capesOf(page)).length, ON_FRAMES).toBe(6);
   await expect.poll(async () => (await capesOf(page)).find((c) => c.objectId === SELF_ID)?.glow, ON_FRAMES)
-    .toEqual({ count: 3, kind: 1 });
+    .toEqual({ count: 3, mix: [2, 1, 0, 0] });
   const capes = await capesOf(page);
   for (const [i, mover] of ROW.entries()) {
-    const [count, kind] = GLOWS[i]!;
-    expect(capes.find((c) => c.objectId === mover.objectId)?.glow).toEqual(count === 0 ? { count: 0, kind: 0 } : { count, kind });
+    const mix = MIXES[i]!;
+    const count = mix.reduce((sum, n) => sum + n, 0);
+    expect(capes.find((c) => c.objectId === mover.objectId)?.glow).toEqual({ count, mix });
   }
   // 2026-11-26 later (the owner: wisps rather than a glow): 0, 2, 4, 7 and 12 wisps, each drawing its head and tail
   const of = (objectId: number) => capes.find((c) => c.objectId === objectId)!;
@@ -122,13 +124,13 @@ test("wing cape cards: a cape's tooltip shows its cards (2/4) and their stats; a
   await expect(details).toBeVisible();
   await expect(details).toContainText('Angelic Wings Cape');
   await expect(details).toContainText('(2/4)');
-  await expect(details).toContainText(/INT\s*\+\s*5/);
-  await expect(details).toContainText(/STA\s*\+\s*5/);
+  await expect(details).toContainText(/INT\s*\+\s*30/);
+  await expect(details).toContainText(/STA\s*\+\s*30/);
   await page.screenshot({ path: info.outputPath('cape-tooltip.png') });
   if (isTouch()) await bag.locator('.inventory-details-close').tap();
   await show(BAG_CARD);
   await expect(details).toContainText('Wing Card of Strength');
-  await expect(details).toContainText('+5 STR when placed in a wing cape');
+  await expect(details).toContainText('+30 STR when placed in a wing cape');
   await page.screenshot({ path: info.outputPath('card-tooltip.png') });
   expect((await page.evaluate(() => window.__client!.stats())).errors).toEqual([]);
 });
