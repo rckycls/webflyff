@@ -3,14 +3,17 @@
 // glow ... from less wisps to more wisps that follows through": no light on the wings themselves, but small glowing
 // wisps that weave around and through the wings, 2, 4, 7 and 12 of them for 1/4 to 4/4. Each wisp leaves a fading tail;
 // the tail is kept where the wisp was in the world, so when the wearer moves the tails stream out behind.
+// Then "more extravagant for max upgrade like same colors different shapes and shades": at 4/4 the wisps' heads are six
+// spinning shapes (orb, sparkle, diamond, ring, star, flower) in three shades of the card colour (pale, bright, deep),
+// with longer tails that shed twinkling sparkle dust, drifting down where it fell.
 //
 // No Neuz rule: all the wisps of a cape are one `Points` draw in the cape holder's space (a point a tail step, each with
-// its own size and colour), made with three.js.
+// its own size, colour, shape and turn), made with three.js; the shapes are drawn in the fragment shader.
 
 import type { BufferAttribute as BufferAttributeType, Mesh, Object3D, SkinnedMesh } from 'three';
 import {
-  AddEquation, Box3, BufferAttribute, BufferGeometry, Color, CustomBlending, DataTexture, OneFactor,
-  OneMinusSrcAlphaFactor, Points, RGBAFormat, ShaderMaterial, Vector2, Vector3,
+  AddEquation, Box3, BufferAttribute, BufferGeometry, Color, CustomBlending, OneFactor, OneMinusSrcAlphaFactor, Points,
+  ShaderMaterial, Vector2, Vector3,
 } from 'three';
 import type { WingGlowLevel } from '../items/wingCards';
 import { NO_WING_GLOW, wingGlowColour } from '../items/wingCards';
@@ -25,14 +28,16 @@ export interface WispKnobs {
   trail: number;
   /** How much faster than the slowest the wisps go round. */
   speed: number;
+  /** The max upgrade's show: heads of six shapes in three shades, spinning, and tails shedding sparkle dust. */
+  fancy: boolean;
 }
 
 /** By card count, 1/4 to 4/4. */
 const WISPS: readonly WispKnobs[] = [
-  { count: 2, size: 0.22, trail: 20, speed: 1 },
-  { count: 4, size: 0.23, trail: 24, speed: 1.1 },
-  { count: 7, size: 0.24, trail: 28, speed: 1.2 },
-  { count: 12, size: 0.26, trail: 32, speed: 1.3 },
+  { count: 2, size: 0.22, trail: 20, speed: 1, fancy: false },
+  { count: 4, size: 0.23, trail: 24, speed: 1.1, fancy: false },
+  { count: 7, size: 0.24, trail: 28, speed: 1.2, fancy: false },
+  { count: 12, size: 0.27, trail: 36, speed: 1.3, fancy: true },
 ];
 
 /** What `count` cards (0-4) draw; null for none. */
@@ -42,10 +47,34 @@ export function wispKnobs(count: number): WispKnobs | null {
 
 /** Dots drawn a tail step: the ones between keep a fast tail one streak, not a row of dots. */
 export const WISP_SUB = 3;
-/** The most points a cape draws (the 4/4 wisps' heads and tails). */
-export const MAX_WISP_POINTS = 12 * (1 + 31 * WISP_SUB);
+/** At 4/4, a speck of sparkle dust is left every this many steps of a tail. */
+export const SPARKLE_EVERY = 4;
+/** The most points a cape draws: every count's heads, tails and sparkle dust, the largest. */
+export const MAX_WISP_POINTS = Math.max(...WISPS.map((k) =>
+  k.count * (1 + (k.trail - 1) * WISP_SUB + (k.fancy ? Math.ceil(k.trail / SPARKLE_EVERY) : 0))));
 /** A tail step longer than this (a teleport, a world change) starts the tail again at the head. */
 const TAIL_BREAK = 2;
+
+/** The heads' shapes at 4/4, as the fragment shader draws them (0 is the soft round dot of the tails and lower counts). */
+export const WISP_SHAPES = ['orb', 'sparkle', 'diamond', 'ring', 'star', 'flower'] as const;
+/** How big each shape is drawn against the orb: the thin ones larger so they read as well. */
+const SHAPE_SCALE = [1.25, 1.9, 1.5, 1.55, 1.65, 1.55];
+/** The shades of the card colour at 4/4: 0 pale, 1 bright (the colour), 2 deep. */
+export const WISP_SHADES = ['pale', 'bright', 'deep'] as const;
+
+/** The `i`th wisp's shape and shade at 4/4: each of the 12 its own pair, each wing all six shapes in all three shades. */
+export function wispLook(i: number): { shape: number; shade: number } {
+  return { shape: (i + Math.floor(i / 6)) % 6, shade: (i * 2 + Math.floor(i / 6)) % 3 };
+}
+
+/** `colour` in `shade` (WISP_SHADES) into `out`: pale towards white, deep with the weaker channels pressed down. */
+export function wispShade(colour: Color, shade: number, out: Color): Color {
+  if (shade === 0) return out.copy(colour).lerp(WHITE, 0.45);
+  if (shade !== 2) return out.copy(colour);
+  out.setRGB(colour.r * colour.r, colour.g * colour.g, colour.b * colour.b);
+  const top = Math.max(out.r, out.g, out.b, 1e-3);
+  return out.multiplyScalar(0.92 / top);
+}
 
 /** One wisp's way round: a tilted loop beside one wing, weaving through the wing's plane twice a turn. */
 export interface WispPath {
@@ -93,56 +122,96 @@ export function wispAt(path: WispPath, time: number, speed: number, box: Box3, o
   return out.set(cx + a * c - b * s, cy + a * s + b * c, cz + depth * Math.sin(theta * 2 + path.weave));
 }
 
-let wispTexture: DataTexture | null = null;
-
-/** A soft round dot, white with its brightness in alpha (made once, kept for the page). */
-function dotTexture(): DataTexture {
-  if (wispTexture !== null) return wispTexture;
-  const size = 32;
-  const data = new Uint8Array(size * size * 4);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const d = Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / (size / 2);
-      const a = d >= 1 ? 0 : d < 0.2 ? 1 : d < 0.55 ? 1 - ((d - 0.2) / 0.35) * 0.75 : 0.25 * (1 - (d - 0.55) / 0.45);
-      const i = (y * size + x) * 4;
-      data[i] = data[i + 1] = data[i + 2] = 255;
-      data[i + 3] = Math.round(a * 255);
-    }
-  }
-  wispTexture = new DataTexture(data, size, size, RGBAFormat);
-  wispTexture.needsUpdate = true;
-  return wispTexture;
-}
-
 const VERTEX = `
 attribute float size;
 attribute vec3 color;
+attribute float shape;
+attribute float spin;
 uniform float uScale;
 varying vec3 vColor;
+varying float vShape;
+varying float vSpin;
 void main() {
   vColor = color;
+  vShape = shape;
+  vSpin = spin;
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   gl_PointSize = size * uScale / max(-mv.z, 0.05);
   gl_Position = projectionMatrix * mv;
 }`;
 
 const FRAGMENT = `
-uniform sampler2D uMap;
 varying vec3 vColor;
+varying float vShape;
+varying float vSpin;
+
+// the soft round dot: the tails, and the heads below 4/4
+float orb(float r) {
+  if (r >= 1.0) return 0.0;
+  if (r < 0.2) return 1.0;
+  if (r < 0.55) return 1.0 - (r - 0.2) / 0.35 * 0.75;
+  return 0.25 * (1.0 - (r - 0.55) / 0.45);
+}
+
+// a five-point star's signed distance (Inigo Quilez's sdStar5)
+float star5(vec2 p, float r, float rf) {
+  const vec2 k1 = vec2(0.809016994375, -0.587785252292);
+  const vec2 k2 = vec2(-0.809016994375, -0.587785252292);
+  p.x = abs(p.x);
+  p -= 2.0 * max(dot(k1, p), 0.0) * k1;
+  p -= 2.0 * max(dot(k2, p), 0.0) * k2;
+  p.x = abs(p.x);
+  p.y -= r;
+  vec2 ba = rf * vec2(-k1.y, k1.x) - vec2(0.0, 1.0);
+  float h = clamp(dot(p, ba) / dot(ba, ba), 0.0, r);
+  return length(p - ba * h) * sign(p.y * ba.x - p.x * ba.y);
+}
+
 void main() {
-  float a = texture2D(uMap, gl_PointCoord).a;
+  vec2 q = gl_PointCoord * 2.0 - 1.0;
+  q.y = -q.y;
+  float c = cos(vSpin), s = sin(vSpin);
+  q = vec2(c * q.x - s * q.y, s * q.x + c * q.y);
+  float r = length(q);
+  int shape = int(vShape + 0.5);
+  float a;
+  float hot = 0.0;
+  if (shape == 0) {
+    a = orb(r);
+  } else {
+    vec2 d = abs(q);
+    float body;
+    if (shape == 1) body = 1.0 - smoothstep(0.72, 0.86, sqrt(d.x) + sqrt(d.y)); // four thin rays
+    else if (shape == 2) body = 1.0 - smoothstep(0.86, 1.0, d.x / 0.5 + d.y / 0.9); // a tall diamond
+    else if (shape == 3) body = exp(-pow((r - 0.6) / 0.14, 2.0)); // a ring
+    else if (shape == 4) body = 1.0 - smoothstep(-0.04, 0.04, star5(q, 0.9, 0.42)); // a star
+    else { // a flower of six petals
+      float t = atan(q.y, q.x + 1e-5);
+      float edge = 0.38 + 0.52 * abs(cos(3.0 * t));
+      body = 1.0 - smoothstep(edge - 0.12, edge, r);
+    }
+    a = max(body, 0.22 * pow(max(0.0, 1.0 - r), 2.0)); // and a soft glow round it
+    hot = body * exp(-r * r * 10.0) * 0.55; // a white-hot middle
+  }
   if (a < 0.01) discard;
+  float bright = max(vColor.r, max(vColor.g, vColor.b));
+  vec3 colour = mix(vColor, vec3(bright), hot);
   // premultiplied: the colour added, and what is behind dimmed a little by the dot's brightness, so a wisp still shows
   // on bright daylight ground (adding alone washes out there) and glows on dark
-  gl_FragColor = vec4(vColor * a, a * 0.55 * max(vColor.r, max(vColor.g, vColor.b)));
+  gl_FragColor = vec4(colour * a, a * 0.55 * bright);
 }`;
 
 interface Wisp {
   path: WispPath;
   /** Where it was in the world, newest first (at most the knobs' `trail`). */
   tail: Vector3[];
+  /** Its head's shape and shade (shape 0, bright, below 4/4), and how fast its head turns (radians a second). */
+  shape: number;
+  shade: number;
+  turn: number;
 }
 
+const WHITE = new Color(0xffffff);
 const head = new Vector3();
 const drawSize = new Vector2();
 
@@ -154,12 +223,18 @@ const drawSize = new Vector2();
 export class WingGlow {
   private readonly meshes: Mesh[] = [];
   private readonly colour = new Color();
-  private readonly core = new Color();
+  /** The tails' colour of each shade, and the heads' (each paler). */
+  private readonly shades = [new Color(), new Color(), new Color()];
+  private readonly cores = [new Color(), new Color(), new Color()];
+  private readonly dust = new Color();
   private box: Box3 | null = null;
   private level: WingGlowLevel = NO_WING_GLOW;
   private knobs: WispKnobs | null = null;
   private wisps: Wisp[] = [];
   private time = 0;
+  /** Steps taken: a tail point's own number is `steps - k`, so the dust stays where it fell. */
+  private steps = 0;
+  private sparkles = 0;
   private points: Points | null = null;
   private released = false;
 
@@ -179,9 +254,14 @@ export class WingGlow {
     return this.wisps.length;
   }
 
-  /** The points drawn now: the wisps' heads and tails (for the tests). */
+  /** The points drawn now: the wisps' heads and tails and the sparkle dust (for the tests). */
   get pointCount(): number {
     return this.points?.geometry.drawRange.count ?? 0;
+  }
+
+  /** The specks of sparkle dust drawn now (4/4 only; for the tests). */
+  get sparkleCount(): number {
+    return this.sparkles;
   }
 
   set(level: WingGlowLevel): void {
@@ -190,10 +270,21 @@ export class WingGlow {
     this.level = { count: level.count, kind: level.kind };
     this.knobs = wispKnobs(level.count);
     this.colour.setHex(wingGlowColour(level.kind));
-    this.core.copy(this.colour).lerp(new Color(0xffffff), 0.55);
+    const fancy = this.knobs?.fancy === true;
+    for (let shade = 0; shade < 3; shade++) {
+      wispShade(this.colour, shade, this.shades[shade]!);
+      this.cores[shade]!.copy(this.shades[shade]!).lerp(WHITE, fancy ? 0.3 : 0.55);
+    }
+    this.dust.copy(this.colour).lerp(WHITE, 0.6);
     const count = this.knobs?.count ?? 0;
     if (this.wisps.length > count) this.wisps.length = count;
-    for (let i = this.wisps.length; i < count; i++) this.wisps.push({ path: wispPath(i), tail: [] });
+    for (let i = this.wisps.length; i < count; i++) this.wisps.push({ path: wispPath(i), tail: [], shape: 0, shade: 1, turn: 0 });
+    for (const [i, wisp] of this.wisps.entries()) {
+      const look = fancy ? wispLook(i) : { shape: 0, shade: 1 };
+      wisp.shape = look.shape;
+      wisp.shade = look.shade;
+      wisp.turn = fancy ? (i % 2 === 0 ? 1 : -1) * (0.9 + (i % 3) * 0.7) : 0;
+    }
     if (count === 0 && this.points !== null) this.points.geometry.setDrawRange(0, 0);
   }
 
@@ -201,6 +292,7 @@ export class WingGlow {
   step(dt: number): void {
     if (this.released || this.knobs === null) return;
     this.time += dt;
+    this.steps++;
     const box = this.wingBox();
     const { speed, trail } = this.knobs;
     for (const wisp of this.wisps) {
@@ -253,8 +345,10 @@ export class WingGlow {
       geometry.setAttribute('position', new BufferAttribute(new Float32Array(MAX_WISP_POINTS * 3), 3));
       geometry.setAttribute('color', new BufferAttribute(new Float32Array(MAX_WISP_POINTS * 3), 3));
       geometry.setAttribute('size', new BufferAttribute(new Float32Array(MAX_WISP_POINTS), 1));
+      geometry.setAttribute('shape', new BufferAttribute(new Float32Array(MAX_WISP_POINTS), 1));
+      geometry.setAttribute('spin', new BufferAttribute(new Float32Array(MAX_WISP_POINTS), 1));
       const material = new ShaderMaterial({
-        uniforms: { uMap: { value: dotTexture() }, uScale: { value: 400 } },
+        uniforms: { uScale: { value: 400 } },
         vertexShader: VERTEX, fragmentShader: FRAGMENT,
         transparent: true, depthWrite: false, blending: CustomBlending, blendEquation: AddEquation,
         blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
@@ -274,36 +368,63 @@ export class WingGlow {
     const positions = geometry.getAttribute('position') as BufferAttribute;
     const colours = geometry.getAttribute('color') as BufferAttribute;
     const sizes = geometry.getAttribute('size') as BufferAttribute;
+    const shapes = geometry.getAttribute('shape') as BufferAttribute;
+    const spins = geometry.getAttribute('spin') as BufferAttribute;
     const knobs = this.knobs!;
     const local = new Vector3();
     let n = 0;
-    const put = (at: Vector3, c: Color, bright: number, size: number): void => {
+    const put = (at: Vector3, c: Color, bright: number, size: number, shape = 0, spin = 0): void => {
+      if (n >= MAX_WISP_POINTS) return;
       local.copy(at);
       this.holder.worldToLocal(local);
       positions.setXYZ(n, local.x, local.y, local.z);
       colours.setXYZ(n, c.r * bright, c.g * bright, c.b * bright);
       sizes.setX(n, size);
+      shapes.setX(n, shape);
+      spins.setX(n, spin);
       n++;
     };
     const between = new Vector3();
     for (const [w, wisp] of this.wisps.entries()) {
       const tail = wisp.tail;
       if (tail.length === 0) continue;
-      // the head: a paler, twinkling dot
-      put(tail[0]!, this.core, 1, knobs.size * (1 + 0.15 * Math.sin(this.time * 7 + w * 1.3)));
+      // the head: a paler, twinkling dot (at 4/4 a spinning shape)
+      const pulse = 1 + 0.15 * Math.sin(this.time * 7 + w * 1.3);
+      const scale = knobs.fancy ? SHAPE_SCALE[wisp.shape]! : 1;
+      put(tail[0]!, this.cores[wisp.shade]!, 1, knobs.size * scale * pulse, wisp.shape, wisp.turn * this.time + w);
       // the tail: WISP_SUB dots a step back to where it was, narrowing and fading to its end
       for (let k = 0; k + 1 < tail.length; k++) {
-        for (let j = 1; j <= WISP_SUB && n < MAX_WISP_POINTS; j++) {
+        for (let j = 1; j <= WISP_SUB; j++) {
           const t = k + j / WISP_SUB;
           const f = 1 - t / knobs.trail; // near 1 by the head, 0 at the tail's end
           between.lerpVectors(tail[k]!, tail[k + 1]!, j / WISP_SUB);
-          put(between, this.colour, 0.6 * f * f, knobs.size * (0.22 + 0.55 * f));
+          put(between, this.shades[wisp.shade]!, 0.6 * f * f, knobs.size * (0.22 + 0.55 * f));
         }
       }
     }
+    // 4/4: the tails shed sparkle dust, a speck every SPARKLE_EVERY steps where the wisp was, twinkling as it drifts down
+    let sparkles = 0;
+    if (knobs.fancy) {
+      for (const [w, wisp] of this.wisps.entries()) {
+        const tail = wisp.tail;
+        for (let k = 1; k < tail.length; k++) {
+          const born = this.steps - k;
+          if (born % SPARKLE_EVERY !== 0) continue;
+          const f = 1 - k / knobs.trail;
+          const twinkle = 0.5 + 0.5 * Math.sin(this.time * 11 + born * 1.7 + w * 2.3);
+          between.copy(tail[k]!);
+          between.y -= 0.35 * (k / knobs.trail);
+          put(between, this.dust, (0.35 + 0.65 * twinkle) * Math.min(1, f * 1.6), 0.15 * (0.6 + 0.7 * twinkle), 1, born * 0.37);
+          sparkles++;
+        }
+      }
+    }
+    this.sparkles = sparkles;
     geometry.setDrawRange(0, n);
     positions.needsUpdate = true;
     colours.needsUpdate = true;
     sizes.needsUpdate = true;
+    shapes.needsUpdate = true;
+    spins.needsUpdate = true;
   }
 }

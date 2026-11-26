@@ -8,7 +8,7 @@ not changed (a Neuz player sees capes without slots or glow).
 
 | Question | Answer |
 | --- | --- |
-| Look | First "A. Mix" (a glow); then "wisps rather than actual glow ... from less wisps to more wisps that follows through": 2, 4, 7 and 12 glowing wisps weaving round and through the wings, their tails streaming behind as the wearer moves |
+| Look | First "A. Mix" (a glow); then "wisps rather than actual glow ... from less wisps to more wisps that follows through": 2, 4, 7 and 12 glowing wisps weaving round and through the wings, their tails streaming behind as the wearer moves; then "more extravagant for max upgrade like same colors different shapes and shades": at 4/4 the heads are six spinning shapes in three shades of the card colour, and the tails shed sparkle dust |
 | Cards | 4 kinds, +5 each: STR (red), DEX (green), INT (violet), STA (blue). The glow takes the colour of the kind the cape holds most of; a tie goes to the card put in last |
 | Getting them | Cards drop from every monster of level 1-150 (the four together about as often as a Craft Stone) and GMs can make them. Slots open at the Piercing NPC as a suit's (Moonstone, 100,000 penya, the suit odds); a failed try never breaks the cape |
 | Neuz | Web client only |
@@ -38,7 +38,13 @@ not changed (a Neuz player sees capes without slots or glow).
 - All of a cape's wisps are one `Points` draw in the cape holder's space, three dots a tail step so a fast tail is
   one streak; the head paler and twinkling, the tail narrowing and fading. Drawn premultiplied: the colour added and what
   is behind dimmed a little by the dot's brightness, so wisps show on bright daylight ground and glow on dark.
-- Cost: one draw a cape with cards (at most 12 x 94 points); nothing at 0/4.
+- 4/4, the max upgrade's show (`fancy` in the knobs): each of the 12 heads is one of six shapes (orb, four-ray
+  sparkle, diamond, ring, five-point star, six-petal flower), drawn in the fragment shader and spinning, in one of three
+  shades of the card colour (pale towards white, the colour, deep with the weaker channels pressed down; `wispLook`
+  gives each wisp its own pair, each wing all six shapes in all three shades). The heads are larger, the tails longer
+  (36 steps), and every 4th step of a tail leaves a twinkling speck of sparkle dust that stays where it fell and drifts
+  down as it fades. 1/4 to 3/4 are as before.
+- Cost: one draw a cape with cards (at most 12 x 115 points at 4/4); nothing at 0/4.
 
 ## Files
 
