@@ -102,7 +102,7 @@ function cardProp(card: WingCard): WebItemProp {
   return {
     id: card.id,
     name: `Wing Card of ${card.word}`,
-    description: `+${WING_CARD_BONUS} ${card.stat} when placed in a wing cape. Each card makes the wings glow brighter.`,
+    description: `+${WING_CARD_BONUS} ${card.stat} when placed in a wing cape. Each card adds glowing wisps round the wings.`,
     cost: 20000,
     packMax: 99,
     kind1: 3,
