@@ -8,7 +8,7 @@ not changed (a Neuz player sees capes without slots or glow).
 
 | Question | Answer |
 | --- | --- |
-| Glow | "A. Mix" from the samples: 1/4 faint inner light; 2/4 brighter, slow pulse, a halo; 3/4 + specks drifting up; 4/4 a second halo, fast pulse, many specks |
+| Look | First "A. Mix" (a glow); then "wisps rather than actual glow ... from less wisps to more wisps that follows through": 2, 4, 7 and 12 glowing wisps weaving round and through the wings, their tails streaming behind as the wearer moves |
 | Cards | 4 kinds, +5 each: STR (red), DEX (green), INT (violet), STA (blue). The glow takes the colour of the kind the cape holds most of; a tie goes to the card put in last |
 | Getting them | Cards drop from every monster of level 1-150 (the four together about as often as a Craft Stone) and GMs can make them. Slots open at the Piercing NPC as a suit's (Moonstone, 100,000 penya, the suit odds); a failed try never breaks the cape |
 | Neuz | Web client only |
@@ -30,18 +30,21 @@ not changed (a Neuz player sees capes without slots or glow).
 
 ## How it is drawn (`render/wingGlow.ts`)
 
-- Inner light: the wing material's fragment shader adds the glow colour by the texture's brightness.
-- Halo: a copy of the wing mesh on the same skeleton, each vertex pushed out from the mesh's middle, drawn adding its
-  colour, in the opaque pass after the world (render order 1) and before the wings (2): the solid feathers cover it, so
-  it shows only past the edges and through the gaps between feathers.
-- Specks: one `Points` object in the cape holder's space, made at random wing vertices, drifting up and fading.
-- Cost at 4/4: two halo draws and one speck draw a glowing player; nothing at 0/4.
+- No light on the wings themselves. Each wisp goes round a tilted loop beside one wing (by turns left and right), in and
+  out through the wing's plane twice a turn, each a little different (fixed by its number, so a cape always looks
+  alike). 1/4 to 4/4: 2, 4, 7, 12 wisps; heads 0.22 to 0.26 m; tails of 20 to 32 steps (a third to half a second).
+- The tail is kept where the wisp was in the world: standing it traces the loop, running it streams out behind. A step
+  longer than 2 m (a teleport) starts the tail again.
+- All of a cape's wisps are one `Points` draw in the cape holder's space, three dots a tail step so a fast tail is
+  one streak; the head paler and twinkling, the tail narrowing and fading. Drawn premultiplied: the colour added and what
+  is behind dimmed a little by the dot's brightness, so wisps show on bright daylight ground and glow on dark.
+- Cost: one draw a cape with cards (at most 12 x 94 points); nothing at 0/4.
 
 ## Files
 
 - `apps/client/src/world/items/wingCards.ts`: ids, cards, the glow rule (`wingGlowOf`, same as the server's
   `WingCapeGlowBits`), `wingGlowFromOption`, the catalog additions.
-- `apps/client/src/world/render/wingGlow.ts`: the glow; `moverModels.ts` makes one per wing cape; `MoverViews.ts` sets
+- `apps/client/src/world/render/wingGlow.ts`: the wisps; `moverModels.ts` makes one per wing cape; `MoverViews.ts` sets
   and steps it (option `wingGlowOf`); `WorldScreen.ts` says each mover's glow.
 - Piercing rules: `upgradeItems.ts` (card on cape), `upgradeNpcWindows.ts` (`isPierceAble`, Safe Piercing's 4),
   `removalWindows.ts` (card removal).

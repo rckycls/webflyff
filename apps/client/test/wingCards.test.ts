@@ -1,7 +1,7 @@
 // Wing cape cards (custom, owner 2026-11-26): the cards' catalog rows, the glow rule the server shares
 // (Source/_Common/WingCapeCards.h), the piercing rules that let a wing cape take them, and the glow drawn on the wings.
 
-import { BufferAttribute, BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Points } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMaterial, Points, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { WebItemProp } from '@flyffweb/formats';
 import type { InventoryItem } from '@flyffweb/protocol';
@@ -12,7 +12,7 @@ import {
 import type { ItemEtc } from '../src/world/items/itemTooltip';
 import { upgradeKindOf, upgradeRefusal } from '../src/world/items/upgradeItems';
 import { isPierceAble } from '../src/world/items/upgradeNpcWindows';
-import { WingGlow, pulseAt, wingGlowKnobs } from '../src/world/render/wingGlow';
+import { MAX_WISP_POINTS, WISP_SUB, WingGlow, wispAt, wispKnobs, wispPath } from '../src/world/render/wingGlow';
 
 const [STR, DEX, INT, STA] = WING_CARDS.map((card) => card.id) as [number, number, number, number];
 
@@ -126,90 +126,122 @@ describe('a wing cape takes the wing cards (IsPierceAble)', () => {
   });
 });
 
-describe('the glow by card count ("A. Mix", wingGlow.ts)', () => {
-  it('grows with each card: light, then halo and pulse, then specks, then a second halo', () => {
-    const knobs = [0, 1, 2, 3, 4].map(wingGlowKnobs);
-    expect(knobs.map((k) => k.inner)).toEqual([0, 0.15, 0.25, 0.35, 0.5]);
-    expect(knobs.map((k) => k.halos.length)).toEqual([0, 0, 1, 1, 2]);
-    expect(knobs.map((k) => k.sparkRate)).toEqual([0, 0, 0, 10, 26]);
-    expect(knobs.map((k) => k.pulse > 0)).toEqual([false, false, true, true, true]);
-    expect(wingGlowKnobs(9)).toBe(wingGlowKnobs(4));
+describe('the wisps by card count (wingGlow.ts)', () => {
+  it('2, 4, 7 then 12 wisps, a little bigger and longer-tailed each card; none with no cards', () => {
+    expect(wispKnobs(0)).toBeNull();
+    expect([1, 2, 3, 4].map((n) => wispKnobs(n)!.count)).toEqual([2, 4, 7, 12]);
+    const sizes = [1, 2, 3, 4].map((n) => wispKnobs(n)!.size);
+    expect([...sizes].sort((a, b) => a - b)).toEqual(sizes);
+    expect(wispKnobs(9)).toBe(wispKnobs(4));
+    expect(12 * (1 + (wispKnobs(4)!.trail - 1) * WISP_SUB)).toBeLessThanOrEqual(MAX_WISP_POINTS);
   });
 
-  it('pulses around 1', () => {
-    expect(pulseAt(wingGlowKnobs(1), 0.3)).toBe(1);
-    const k = wingGlowKnobs(4);
-    expect(pulseAt(k, 0)).toBeCloseTo(1);
-    expect(pulseAt(k, 1 / (4 * k.pulseSpeed))).toBeCloseTo(1 + k.pulse);
+  it('the wisps go by turns on each wing, round loops beside it, in and out through its plane', () => {
+    const box = new Box3(new Vector3(-1, 0, -0.1), new Vector3(1, 1, 0.1));
+    expect([0, 1, 2, 3].map((i) => wispPath(i).side)).toEqual([1, -1, 1, -1]);
+    const right = wispPath(0), left = wispPath(1), at = new Vector3();
+    const xs = [], zs = [];
+    for (let t = 0; t < right.period; t += 0.05) {
+      wispAt(right, t, 1, box, at);
+      xs.push(at.x);
+      zs.push(at.z);
+      expect(at.y).toBeGreaterThan(-0.3);
+      expect(at.y).toBeLessThan(1.3);
+    }
+    expect(Math.min(...xs)).toBeGreaterThan(0); // the right wing's wisp stays on the right
+    expect(Math.min(...zs)).toBeLessThan(0); // behind the wing and in front of it
+    expect(Math.max(...zs)).toBeGreaterThan(0);
+    expect(wispAt(left, 0, 1, box, at).x).toBeLessThan(0);
+    // a turn brings it back
+    const a = wispAt(right, 0.3, 1, box, new Vector3()), b = wispAt(right, 0.3 + right.period, 1, box, new Vector3());
+    expect(a.distanceTo(b)).toBeLessThan(1e-6);
   });
 });
 
-/** A cape: a holder with a scene holding one wing mesh (a quad), as moverModels' `wingCape` builds it. */
-function cape(): { holder: Group; scene: Group; wing: Mesh; glow: WingGlow } {
+/** A cape: a holder with a scene holding one wing mesh (a 2 x 1 quad), as moverModels' `wingCape` builds it. */
+function cape(): { holder: Group; scene: Group; glow: WingGlow } {
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3));
-  const wing = new Mesh(geometry, new MeshStandardMaterial());
   const scene = new Group();
-  scene.add(wing);
+  scene.add(new Mesh(geometry, new MeshStandardMaterial()));
   const holder = new Group();
   holder.add(scene);
   holder.updateMatrixWorld(true);
-  let seed = 0;
-  const random = (): number => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
-  return { holder, scene, wing, glow: new WingGlow(scene, holder, random) };
+  return { holder, scene, glow: new WingGlow(scene, holder) };
 }
 
-describe('WingGlow (wingGlow.ts)', () => {
-  it('draws nothing with no cards', () => {
-    const { scene, glow } = cape();
+const pointsOf = (holder: Group): Points | undefined => holder.children.find((child): child is Points => child instanceof Points);
+
+describe('WingGlow: the wisps (wingGlow.ts)', () => {
+  it('draws nothing with no cards, and never lights the wings themselves', () => {
+    const { holder, scene, glow } = cape();
     glow.set(NO_WING_GLOW);
     glow.step(1);
-    expect(glow.haloMeshes).toHaveLength(0);
-    expect(glow.speckCount).toBe(0);
-    expect(scene.children).toHaveLength(1);
-  });
-
-  it('adds halos beside the wing as cards go in, in the kind colour, drawn before the wing', () => {
-    const { scene, wing, glow } = cape();
-    glow.set({ count: 2, kind: 2 });
-    expect(glow.haloMeshes).toHaveLength(1);
-    expect(scene.children).toContain(glow.haloMeshes[0]);
-    expect(glow.haloMeshes[0]!.renderOrder).toBeLessThan(wing.renderOrder);
-    expect(glow.haloMeshes[0]!.geometry).toBe(wing.geometry);
-    expect((glow.haloMeshes[0]!.material as MeshBasicMaterial).color.getHex()).toBe(wingGlowColour(2));
-    glow.set({ count: 4, kind: 2 });
-    expect(glow.haloMeshes).toHaveLength(2);
+    expect(glow.wispCount).toBe(0);
+    expect(pointsOf(holder)).toBeUndefined();
     glow.set({ count: 4, kind: 1 });
-    expect((glow.haloMeshes[1]!.material as MeshBasicMaterial).color.getHex()).toBe(wingGlowColour(1));
-    glow.set({ count: 1, kind: 1 });
-    expect(glow.haloMeshes).toHaveLength(0);
-    expect(scene.children).toEqual([wing]);
-    expect(wing.renderOrder).toBe(0);
-  });
-
-  it('makes specks from 3 cards on, kept to a limit, and none once the cards are out', () => {
-    const { holder, glow } = cape();
-    glow.set({ count: 3, kind: 3 });
-    glow.step(0.5);
-    expect(glow.speckCount).toBe(5);
-    expect(holder.children.some((child) => child instanceof Points)).toBe(true);
-    glow.set({ count: 4, kind: 3 });
-    for (let i = 0; i < 20; i++) glow.step(0.05);
-    expect(glow.speckCount).toBeGreaterThan(0);
-    expect(glow.speckCount).toBeLessThanOrEqual(64);
-    glow.set({ count: 2, kind: 3 });
-    expect(glow.speckCount).toBe(0);
-  });
-
-  it('lets its halos and specks go with the cape, once', () => {
-    const { holder, scene, glow } = cape();
-    glow.set({ count: 4, kind: 4 });
-    glow.step(0.5);
-    glow.release();
-    glow.release();
+    glow.step(1 / 60);
     expect(scene.children).toHaveLength(1);
-    expect(holder.children.some((child) => child instanceof Points)).toBe(false);
+    expect((scene.children[0] as Mesh).material).toBeInstanceOf(MeshStandardMaterial);
+  });
+
+  it('adds wisps as cards go in, each growing a tail up to its length', () => {
+    const { holder, glow } = cape();
+    glow.set({ count: 1, kind: 2 });
+    expect(glow.wispCount).toBe(2);
+    glow.step(1 / 60);
+    expect(glow.pointCount).toBe(2); // two heads
+    for (let i = 0; i < 40; i++) glow.step(1 / 60);
+    expect(glow.pointCount).toBe(2 * (1 + (wispKnobs(1)!.trail - 1) * WISP_SUB)); // a head, and WISP_SUB dots a step
+    glow.set({ count: 3, kind: 2 });
+    expect(glow.wispCount).toBe(7);
+    glow.set({ count: 4, kind: 2 });
+    for (let i = 0; i < 40; i++) glow.step(1 / 60);
+    expect(glow.wispCount).toBe(12);
+    expect(glow.pointCount).toBe(12 * (1 + (wispKnobs(4)!.trail - 1) * WISP_SUB));
+    glow.set({ count: 2, kind: 2 });
+    expect(glow.wispCount).toBe(4);
+    expect(pointsOf(holder)).toBeDefined();
+  });
+
+  it('heads in a paler card colour, tails in the colour, fading to the end', () => {
+    const { holder, glow } = cape();
+    glow.set({ count: 1, kind: 1 });
+    for (let i = 0; i < 40; i++) glow.step(1 / 60);
+    const colours = pointsOf(holder)!.geometry.getAttribute('color');
+    const red = wingGlowColour(1);
+    const headR = colours.getX(0), headB = colours.getZ(0);
+    expect(headB).toBeGreaterThan((red & 0xff) / 255); // paler: mixed with white
+    expect(headR).toBeGreaterThan(headB);
+    const trail = wispKnobs(1)!.trail;
+    expect(colours.getX(1)).toBeGreaterThan(colours.getX((trail - 1) * WISP_SUB));
+  });
+
+  it("keeps a tail where the wisp was in the world: the wearer's move leaves it behind; a long jump starts it again", () => {
+    const { holder, glow } = cape();
+    glow.set({ count: 1, kind: 3 });
+    for (let i = 0; i < 20; i++) glow.step(1 / 60);
+    holder.position.x += 0.5; // the wearer moves 0.5 m in a frame
+    holder.updateMatrixWorld(true);
+    glow.step(1 / 60);
+    const positions = pointsOf(holder)!.geometry.getAttribute('position');
+    // the step before (WISP_SUB dots back) is 0.5 m back, in the holder's space
+    expect(positions.getX(WISP_SUB)).toBeLessThan(positions.getX(0) - 0.3);
+    holder.position.x += 10; // a teleport
+    holder.updateMatrixWorld(true);
+    glow.step(1 / 60);
+    expect(glow.pointCount).toBe(2); // two heads, their tails started again
+  });
+
+  it('lets its wisps go with the cape, once', () => {
+    const { holder, glow } = cape();
     glow.set({ count: 4, kind: 4 });
-    expect(glow.haloMeshes).toHaveLength(0);
+    glow.step(0.1);
+    glow.release();
+    glow.release();
+    expect(pointsOf(holder)).toBeUndefined();
+    glow.set({ count: 4, kind: 4 });
+    glow.step(0.1);
+    expect(glow.wispCount).toBe(0);
   });
 });

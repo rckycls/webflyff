@@ -949,15 +949,15 @@ export class MoverViews {
   /** 2026-11-17 (wing capes, for the tests): the wing capes on the movers' backs, whether drawn, and their motion (a flap too). */
   wingCapes(): Array<{
     objectId: number; itemId: number; drawn: boolean; playing: WingPlaying | null;
-    /** 2026-11-26 (wing cape cards): its glow now, the halos drawn and the specks alive. */
-    glow: WingGlowLevel; halos: number; specks: number;
+    /** 2026-11-26 (wing cape cards): its cards and kind now, its wisps and the points they draw (heads and tails). */
+    glow: WingGlowLevel; wisps: number; points: number;
   }> {
     return [...this.views.values()].flatMap((view) => view.held.flatMap((held) =>
       held.slot === 'back' && held.item.parent !== null
         ? [{
           objectId: view.mover.objectId, itemId: view.look?.held.back ?? -1, drawn: held.item.visible,
           playing: held.wing?.playing ?? null, glow: held.glow?.current ?? NO_WING_GLOW,
-          halos: held.glow?.haloMeshes.length ?? 0, specks: held.glow?.speckCount ?? 0,
+          wisps: held.glow?.wispCount ?? 0, points: held.glow?.pointCount ?? 0,
         }]
         : []));
   }

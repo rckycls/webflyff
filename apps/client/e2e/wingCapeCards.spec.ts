@@ -1,5 +1,6 @@
 // 2026-11-26 (wing cape cards, a custom feature of this server, items/wingCards.ts): a wing cape takes up to 4 wing
-// cards, and its wings glow more with each card, in the colour of the kind it holds most of (render/wingGlow.ts).
+// cards, and more glowing wisps go round its wings with each card, in the colour of the kind it holds most of
+// (render/wingGlow.ts).
 // Webby wears the Elegant Black Wings Cape with two Strength cards and a Dexterity card (3/4, red); in front of it five
 // players wear capes of 0/4 to 4/4, each in another kind's colour, as the server tells another player's glow (the cape's
 // equip option, bits 8-15). The bag holds another cape (2/4) and wing cards, whose tooltips are checked. Each test leaves
@@ -78,7 +79,7 @@ test.beforeEach(() => {
   test.skip(!hasCapes(), 'the catalog lacks the wing capes: run the gear sync after `npm run convert -- --only data`');
 });
 
-test('wing cape cards: the wings glow by the cards in them, the own from the bag, the others from the server', async ({ page }, info) => {
+test('wing cape cards: wisps go round the wings by the cards in them, the own from the bag, the others from the server', async ({ page }, info) => {
   await playGateway(page, script());
   await enterFlaris(page);
   await expect.poll(async () => (await capesOf(page)).length, ON_FRAMES).toBe(6);
@@ -89,17 +90,18 @@ test('wing cape cards: the wings glow by the cards in them, the own from the bag
     const [count, kind] = GLOWS[i]!;
     expect(capes.find((c) => c.objectId === mover.objectId)?.glow).toEqual(count === 0 ? { count: 0, kind: 0 } : { count, kind });
   }
-  // the halos come with 2 cards and double at 4; the specks from 3 cards
+  // 2026-11-26 later (the owner: wisps rather than a glow): 0, 2, 4, 7 and 12 wisps, each drawing its head and tail
   const of = (objectId: number) => capes.find((c) => c.objectId === objectId)!;
-  expect([0, 1].map((i) => of(ROW[i]!.objectId).halos)).toEqual([0, 0]);
-  expect(of(ROW[2]!.objectId).halos).toBeGreaterThan(0);
-  expect(of(ROW[4]!.objectId).halos).toBe(2 * of(ROW[3]!.objectId).halos);
+  expect(ROW.map((mover) => of(mover.objectId).wisps)).toEqual([0, 2, 4, 7, 12]);
+  expect(of(SELF_ID).wisps).toBe(7);
   await page.waitForTimeout(2000);
   const later = await capesOf(page);
-  expect(later.find((c) => c.objectId === ROW[1]!.objectId)!.specks).toBe(0);
-  expect(later.find((c) => c.objectId === ROW[4]!.objectId)!.specks).toBeGreaterThan(0);
-  expect(later.find((c) => c.objectId === SELF_ID)!.specks).toBeGreaterThan(0);
-  await page.screenshot({ path: info.outputPath('glows.png') });
+  const points = (objectId: number) => later.find((c) => c.objectId === objectId)!.points;
+  expect(points(ROW[0]!.objectId)).toBe(0);
+  expect(points(ROW[1]!.objectId)).toBeGreaterThan(2); // the heads and their tails
+  expect(points(ROW[4]!.objectId)).toBeGreaterThan(points(ROW[1]!.objectId));
+  expect(points(SELF_ID)).toBeGreaterThan(7);
+  await page.screenshot({ path: info.outputPath('wisps.png') });
   expect((await page.evaluate(() => window.__client!.stats())).errors).toEqual([]);
 });
 
