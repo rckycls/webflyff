@@ -12,6 +12,11 @@ export { PREREG_OFF, parsePreregEnv, type PreregRule };
 
 /** The log line for a rule read from `path`. */
 export function describeRule(rule: PreregRule, path: string): string {
+  // 2026-11-26: maintenance comes first: while it is on, it alone says who may log in
+  if (rule.maintenance) {
+    if (rule.allowed.size === 0) return `maintenance: on, nobody may log in: PREREG_ALLOWED_ACCOUNTS is empty (${path})`;
+    return `maintenance: on, only ${rule.allowed.size} account(s) may log in: ${[...rule.allowed].join(', ')} (${path})`;
+  }
   if (!rule.on) return `prereg: off, everyone may log in (${path})`;
   if (rule.allowed.size === 0) return `prereg: on, nobody may log in: PREREG_ALLOWED_ACCOUNTS is empty (${path})`;
   return `prereg: on, ${rule.allowed.size} account(s) may log in: ${[...rule.allowed].join(', ')} (${path})`;
@@ -39,10 +44,20 @@ export class PreregLock {
     }
   }
 
-  /** Whether `account` may log in now (always, while the lock is off). The file is looked at first. */
+  /** Whether `account` may log in now (always, while the lock and maintenance are off). The file is looked at first. */
   allows(account: string): boolean {
+    return this.verdict(account) === true;
+  }
+
+  /**
+   * As `allows`, and why not: true, it may; `'maintenance'`, the game is closed for maintenance and the account is not
+   * on the list; false, the pre-registration lock refuses it. The file is looked at first.
+   */
+  verdict(account: string): boolean | 'maintenance' {
     this.refresh();
-    return !this.rule.on || this.rule.allowed.has(account.trim().toLowerCase());
+    const listed = this.rule.allowed.has(account.trim().toLowerCase());
+    if (this.rule.maintenance && !listed) return 'maintenance';
+    return !this.rule.on || listed;
   }
 
   /** Reads the file again if it changed since the last look. */

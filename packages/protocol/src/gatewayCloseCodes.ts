@@ -23,9 +23,14 @@ export const CloseCode = {
   GATEWAY_FULL: 4009,
   /** The pre-registration lock is on and the account is not on its list. The gateway sends `PREREG_ONLY_TEXT` first. */
   PREREG_ONLY: 4010,
+  /** 2026-11-26: the game is closed for maintenance and the account is not on the list. `MAINTENANCE_TEXT` comes first. */
+  MAINTENANCE: 4011,
 } as const;
 
 export type CloseCode = (typeof CloseCode)[keyof typeof CloseCode];
 
 /** What a player the pre-registration lock refuses is told in the login error box (ERROR_STRING, then close 4010). */
 export const PREREG_ONLY_TEXT = "Pre-registration only: the server isn't open yet.";
+
+/** What a player is told while the game is closed for maintenance (ERROR_STRING, then close 4011). */
+export const MAINTENANCE_TEXT = 'The server is down for maintenance. Please try again in a little while.';

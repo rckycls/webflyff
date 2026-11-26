@@ -14,7 +14,7 @@ import { createWebServer } from './server';
 import { SiegeCache } from './siege';
 import { PreregSettings, SignUpBook } from './signUpBook';
 import { sqlAccountStore } from './sqlAccountStore';
-import { loadStatus, StatusCache } from './status';
+import { loadStatus, StatusCache, withMaintenance } from './status';
 import { OffsetSetting, StatusOffset } from './statusOffset';
 import { TicketBook } from './ticket';
 import { startVip } from './vip/startVip';
@@ -92,7 +92,8 @@ const server = createWebServer({
   ticketsByAddress: new HourlyLimit(config.limits.ticketsPerHourPerAddress, clock),
   signUps,
   prereg: () => prereg.rule(),
-  status: new StatusCache(async () => statusOffset.apply(await loadStatus(config, store)), clock),
+  // 2026-11-26: "Maintenance" on the home page while the --env file has MAINTENANCE on (the gateway lets in only the list)
+  status: new StatusCache(async () => withMaintenance(statusOffset.apply(await loadStatus(config, store)), prereg.rule().maintenance), clock),
   siege: new SiegeCache(store, clock),
   vip: vip.routes,
   ...(vip.votePingback === undefined ? {} : { votePingback: vip.votePingback }),

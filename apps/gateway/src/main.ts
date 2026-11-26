@@ -39,7 +39,7 @@ try {
 const lock = envPath === undefined ? undefined : new PreregLock(envPath, consoleLogger);
 if (lock === undefined) consoleLogger.info('prereg: off, everyone may log in (no --env file given)');
 
-const gateway = await startGateway(config, consoleLogger, lock === undefined ? {} : { allowAccount: (account) => lock.allows(account) })
+const gateway = await startGateway(config, consoleLogger, lock === undefined ? {} : { allowAccount: (account) => lock.verdict(account) })
   .catch((error: Error) => fail(`gateway: cannot listen on ${config.listen.host}:${config.listen.port}: ${error.message}`, 1));
 console.log(`gateway listening on ws://${config.listen.host}:${gateway.port}`);
 

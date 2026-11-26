@@ -42,7 +42,7 @@ interface SetupOptions extends Partial<Pick<GatewayConfig, 'trustedProxies' | 's
   /** Where the login route leads (default: the fake server). */
   loginPort?: number;
   /** The pre-registration lock (default: none). */
-  allowAccount?: (account: string) => boolean;
+  allowAccount?: (account: string) => boolean | 'maintenance';
 }
 
 /** A fake server, and a gateway whose certifier and login routes lead to it. */
@@ -450,4 +450,16 @@ it('logs every account the pre-registration lock refuses, with 4010, and lets a 
   await t.fake.waitForBodies(1);
   expect(bytesToHex(t.fake.received[0]!)).toBe(bytesToHex(certify));
   for (const line of t.logs) expect(line).not.toContain(hashPassword('abc12345'));
+});
+
+it('logs an account refused while the game is closed for maintenance, with 4011', async () => {
+  const t = await setup({ allowAccount: (account) => (account.toLowerCase() === 'owner' ? true : 'maintenance') });
+  const refused = await t.browser(CERTIFIER);
+  refused.ws.send(encodeCertify('Stranger', hashPassword('abc12345')));
+  await expect(refused.closed).resolves.toBe(4011);
+  await expect.poll(() => t.logs.filter((line) => line.startsWith('maintenance-refused '))).toEqual([
+    'maintenance-refused 127.0.0.1 account=Stranger',
+  ]);
+  expect(t.logs.filter((line) => line.startsWith('prereg-refused '))).toEqual([]);
+  expect(t.fake.received).toEqual([]);
 });

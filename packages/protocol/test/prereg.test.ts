@@ -17,3 +17,14 @@ it('uses 3, with a warning, for a cap that is not a whole number from 0 to 1000'
     });
   }
 });
+
+it('reads MAINTENANCE as PREREG_ONLY: off by default, on for true, 1, yes or on, on with a warning for a typo', () => {
+  expect(parsePreregEnv('PREREG_ONLY=true').maintenance).toBe(false);
+  for (const value of ['', 'false', '0', 'no', 'off']) expect(parsePreregEnv(`MAINTENANCE=${value}`).maintenance, value).toBe(false);
+  for (const value of ['true', 'TRUE', '1', 'yes', 'on']) {
+    expect(parsePreregEnv(`MAINTENANCE=${value}`), value).toMatchObject({ maintenance: true, on: false, warnings: [] });
+  }
+  expect(parsePreregEnv('maintenance=ture')).toMatchObject({
+    maintenance: true, warnings: ['MAINTENANCE=ture is neither true nor false: maintenance is on'],
+  });
+});

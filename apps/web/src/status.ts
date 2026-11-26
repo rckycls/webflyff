@@ -6,8 +6,11 @@ import { connect } from 'node:net';
 import type { AccountStore } from './accountStore';
 import type { WebConfig } from './config';
 
-/** The home page's type (apps/client/src/site/statusBox.ts has the same: the two share no package for it). */
-export interface StatusAnswer { online: boolean; players: number | null; checkedAt: string }
+/**
+ * The home page's type (apps/client/src/site/statusBox.ts has the same: the two share no package for it).
+ * 2026-11-26: `maintenance` is there, true, while the --env file has MAINTENANCE on (`withMaintenance`).
+ */
+export interface StatusAnswer { online: boolean; players: number | null; checkedAt: string; maintenance?: true }
 
 export const PROBE_TIMEOUT_MS = 1000;
 export const COUNT_TIMEOUT_MS = 2000;
@@ -44,6 +47,11 @@ export async function loadStatus(config: WebConfig, store: AccountStore): Promis
     withTimeout(store.onlineCount(), COUNT_TIMEOUT_MS).then((count) => count, () => null),
   ]);
   return { online: certifierUp && loginUp, players, checkedAt: new Date().toISOString() };
+}
+
+/** The answer as the home page gets it: marked while the game is closed for maintenance (MAINTENANCE in the --env file). */
+export function withMaintenance(answer: StatusAnswer, maintenance: boolean): StatusAnswer {
+  return maintenance ? { ...answer, maintenance: true } : answer;
 }
 
 /** One answer for `ttlMs`; the callers that ask while it loads share the load. A failed load is not kept. */

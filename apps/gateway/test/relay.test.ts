@@ -2,7 +2,7 @@ import net from 'node:net';
 import type { WebSocket } from 'ws';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
-  ArWriter, CloseCode, DPID_UNKNOWN, PREREG_ONLY_TEXT, PacketType, bytesToHex, decodeCertifierMessage, encodeCertify,
+  ArWriter, CloseCode, DPID_UNKNOWN, MAINTENANCE_TEXT, PREREG_ONLY_TEXT, PacketType, bytesToHex, decodeCertifierMessage, encodeCertify,
   encodeCloseExistingConnection, encodeErrorReply, encodeGatewayClientAddr, encodeKeepAlive, encodeProtocolIdBody,
   encodeServerFrame, encodeWorldKeepAlive, hashPassword,
 } from '@flyffweb/protocol';
@@ -504,6 +504,18 @@ it('refuses a CLOSE_EXISTING_CONNECTION of an account the lock does not allow, h
   const h = await harness(relayOptions(server.port, 'certifier', { allowAccount: onlyOwner }));
   h.client.send(encodeCloseExistingConnection('hero_01', hashPassword('abc12345')));
   await expect(h.result).resolves.toMatchObject({ closeCode: 4010, preregRefused: 'hero_01' });
+  expect(server.received).toEqual([]);
+});
+
+it('refuses an account while the game is closed for maintenance: MAINTENANCE_TEXT, then 4011, and the certifier gets nothing', async () => {
+  const server = await fakeServer();
+  const h = await harness(relayOptions(server.port, 'certifier', { allowAccount: (a) => (onlyOwner(a) ? true : 'maintenance') }));
+  h.client.send(encodeCertify('hero_01', hashPassword('abc12345')));
+  await expect(h.closed).resolves.toEqual({ code: CloseCode.MAINTENANCE });
+  const result = await h.result;
+  expect(result).toMatchObject({ closeCode: 4011, maintenanceRefused: 'hero_01' });
+  expect(result).not.toHaveProperty('preregRefused');
+  expect(h.messages.map((m) => decodeCertifierMessage(m))).toEqual([{ type: 'errorString', text: MAINTENANCE_TEXT }]);
   expect(server.received).toEqual([]);
 });
 

@@ -4,7 +4,7 @@ import type { AddressInfo, Server } from 'node:net';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { AccountStore } from '../src/accountStore';
 import type { WebConfig } from '../src/config';
-import { loadStatus, probePort, StatusCache, withTimeout } from '../src/status';
+import { loadStatus, probePort, StatusCache, withMaintenance, withTimeout } from '../src/status';
 import type { StatusAnswer } from '../src/status';
 
 const servers: Server[] = [];
@@ -103,4 +103,10 @@ it('does not keep a load that failed', async () => {
   await expect(cache.get()).rejects.toThrow('x');
   fail = false;
   await expect(cache.get()).resolves.toMatchObject({ checkedAt: 'y' });
+});
+
+it('marks the answer only while maintenance is on', () => {
+  const answer: StatusAnswer = { online: true, players: 3, checkedAt: 'x' };
+  expect(withMaintenance(answer, false)).toBe(answer);
+  expect(withMaintenance(answer, true)).toEqual({ online: true, players: 3, checkedAt: 'x', maintenance: true });
 });

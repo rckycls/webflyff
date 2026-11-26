@@ -1,8 +1,11 @@
 // The home page's server status (website spec §3.2): `GET /api/status` (the web service, apps/web) now and every 60 s
 // while the page is visible, and at once when it becomes visible again.
 
-/** The web service's answer (apps/web/src/status.ts has the same type: the client and the service share no package for it). */
-export interface StatusAnswer { online: boolean; players: number | null; checkedAt: string }
+/**
+ * The web service's answer (apps/web/src/status.ts has the same type: the client and the service share no package for it).
+ * 2026-11-26: `maintenance`, true while the game is closed for maintenance.
+ */
+export interface StatusAnswer { online: boolean; players: number | null; checkedAt: string; maintenance?: true }
 
 export const STATUS_EVERY_MS = 60_000;
 
@@ -10,6 +13,7 @@ export const STATUS_EVERY_MS = 60_000;
 export function statusText(answer: StatusAnswer | 'unreachable' | 'checking'): string {
   if (answer === 'checking') return 'Checking…';
   if (answer === 'unreachable') return 'Status unavailable';
+  if (answer.maintenance === true) return 'Maintenance';
   if (!answer.online) return 'Offline';
   if (answer.players === null) return 'Online';
   return `Online · ${answer.players} ${answer.players === 1 ? 'player' : 'players'}`;
@@ -17,8 +21,8 @@ export function statusText(answer: StatusAnswer | 'unreachable' | 'checking'): s
 
 function isStatusAnswer(value: unknown): value is StatusAnswer {
   if (typeof value !== 'object' || value === null) return false;
-  const { online, players, checkedAt } = value as Record<string, unknown>;
-  return typeof online === 'boolean' && typeof checkedAt === 'string'
+  const { online, players, checkedAt, maintenance } = value as Record<string, unknown>;
+  return typeof online === 'boolean' && typeof checkedAt === 'string' && (maintenance === undefined || maintenance === true)
     && (players === null || (typeof players === 'number' && Number.isInteger(players) && players >= 0));
 }
 
@@ -39,8 +43,9 @@ export function watchStatus(el: HTMLElement, fetchFn: typeof fetch, doc: Documen
   let stopped = false;
   const show = (answer: StatusAnswer | 'unreachable' | 'checking') => {
     el.textContent = statusText(answer);
-    // for the page's dot: green online, grey offline, none when not known
-    el.dataset.state = answer === 'checking' ? 'checking' : answer === 'unreachable' ? 'unknown' : answer.online ? 'online' : 'offline';
+    // for the page's dot: green online, red offline, amber maintenance, none when not known
+    el.dataset.state = answer === 'checking' ? 'checking' : answer === 'unreachable' ? 'unknown'
+      : answer.maintenance === true ? 'maintenance' : answer.online ? 'online' : 'offline';
   };
   show('checking');
   const ask = async () => {

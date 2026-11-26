@@ -1,7 +1,7 @@
 import net from 'node:net';
 import type { WebSocket } from 'ws';
 import {
-  ArWriter, CloseCode, DPID_UNKNOWN, PREREG_ONLY_TEXT, PacketType, ProtocolError, ServerFrameReader, encodeClientFrame,
+  ArWriter, CloseCode, DPID_UNKNOWN, MAINTENANCE_TEXT, PREREG_ONLY_TEXT, PacketType, ProtocolError, ServerFrameReader, encodeClientFrame,
   encodeErrorString, encodeGatewayClientAddr, encodePing, encodeWorldKeepAlive, readProtocolId,
 } from '@flyffweb/protocol';
 import { certifierAccount, checkCertifierPacket, type CertifierRefusal } from './certifierFilter';
@@ -23,9 +23,10 @@ export interface RelayOptions {
   limits: Limits;
   /**
    * The pre-registration lock: whether an account may log in. Asked on a certifier route for the account of each
-   * CERTIFY and CLOSE_EXISTING_CONNECTION; without it every account may.
+   * CERTIFY and CLOSE_EXISTING_CONNECTION; without it every account may. 2026-11-26: `'maintenance'` refuses it too,
+   * with `MAINTENANCE_TEXT` and 4011 (the game is closed for maintenance; prereg.ts `verdict`).
    */
-  allowAccount?: (account: string) => boolean;
+  allowAccount?: (account: string) => boolean | 'maintenance';
 }
 
 export interface RelayResult {
@@ -43,6 +44,8 @@ export interface RelayResult {
   refused?: CertifierRefusal;
   /** The account the pre-registration lock refused, when it did (the connection then ends with 4010). */
   preregRefused?: string;
+  /** The account refused while the game is closed for maintenance, when it was (the connection then ends with 4011). */
+  maintenanceRefused?: string;
 }
 
 /**
@@ -97,7 +100,8 @@ function closeCodeOfWsError(error: Error): number {
  *   more than `maxPacketsPerSecond` packets, or too many before the protocol ID (4004). When the browser leaves
  *   first, the TCP connection is destroyed.
  * - On a certifier route with `allowAccount`, a CERTIFY or CLOSE_EXISTING_CONNECTION whose account it refuses is
- *   never passed on: the browser gets an ERROR_STRING with `PREREG_ONLY_TEXT`, and the connection ends with 4010.
+ *   never passed on: the browser gets an ERROR_STRING with `PREREG_ONLY_TEXT`, and the connection ends with 4010
+ *   (for maintenance, `MAINTENANCE_TEXT` and 4011).
  * - A browser that sleeps leaves a WebSocket that never closes: every `pingIntervalMs` the relay pings it, and if no
  *   pong comes within `pongTimeoutMs` of the first unanswered ping, the WebSocket is terminated and, with it, the
  *   TCP connection, so the server does not keep the session.
@@ -127,6 +131,7 @@ export function startRelay(ws: WebSocket, opts: RelayOptions): { done: Promise<R
   let bytesDown = 0;
   let refused: CertifierRefusal | undefined;
   let preregRefused: string | undefined;
+  let maintenanceRefused: string | undefined;
 
   ws.binaryType = 'nodebuffer';
   const tcp = net.connect({ host: route.host, port: route.port });
@@ -168,13 +173,24 @@ export function startRelay(ws: WebSocket, opts: RelayOptions): { done: Promise<R
     if (closeWebSocket && ws.readyState === ws.OPEN) ws.close(code);
   };
 
-  /** True, with the account kept for the log, when the pre-registration lock refuses the account this body names. */
-  const refusedByLock = (body: Uint8Array): boolean => {
+  /**
+   * How the lock refuses the account this body names, with the account kept for the log: `'prereg'` or
+   * `'maintenance'`; undefined when it may log in or the body names none. Only `true` lets it in (the string
+   * 'maintenance' is truthy).
+   */
+  const refusedByLock = (body: Uint8Array): 'prereg' | 'maintenance' | undefined => {
     const account = certifierAccount(body);
-    if (account === undefined || opts.allowAccount!(account)) return false;
+    if (account === undefined) return undefined;
+    const verdict = opts.allowAccount!(account);
+    if (verdict === true) return undefined;
+    if (verdict === 'maintenance') {
+      maintenanceRefused = account;
+      return 'maintenance';
+    }
     preregRefused = account;
-    return true;
+    return 'prereg';
   };
+  let lockRefusal: 'prereg' | 'maintenance' | undefined;
 
   /** Passes a browser body to the server. Only once the protocol ID is known. */
   const forward = (body: Uint8Array): void => {
@@ -237,6 +253,7 @@ export function startRelay(ws: WebSocket, opts: RelayOptions): { done: Promise<R
       closeCode, bytesUp, bytesDown,
       ...(refused !== undefined ? { refused } : {}),
       ...(preregRefused !== undefined ? { preregRefused } : {}),
+      ...(maintenanceRefused !== undefined ? { maintenanceRefused } : {}),
     });
   });
 
@@ -258,10 +275,12 @@ export function startRelay(ws: WebSocket, opts: RelayOptions): { done: Promise<R
     } else if (route.role === 'certifier' && (refused = checkCertifierPacket(body)) !== undefined) {
       // the certifier allow-list (website spec §3.5): only the browser's four packets, with checked names and hashes
       finish(CloseCode.FORBIDDEN_PACKET);
-    } else if (route.role === 'certifier' && opts.allowAccount !== undefined && refusedByLock(body)) {
-      // the pre-registration lock: the certifier never sees the account; the player reads why in the login box
-      if (ws.readyState === ws.OPEN) ws.send(encodeErrorString(PREREG_ONLY_TEXT), { binary: true });
-      finish(CloseCode.PREREG_ONLY);
+    } else if (route.role === 'certifier' && opts.allowAccount !== undefined && (lockRefusal = refusedByLock(body)) !== undefined) {
+      // the pre-registration lock, or maintenance: the certifier never sees the account; the player reads why in the
+      // login box
+      const closed = lockRefusal === 'maintenance';
+      if (ws.readyState === ws.OPEN) ws.send(encodeErrorString(closed ? MAINTENANCE_TEXT : PREREG_ONLY_TEXT), { binary: true });
+      finish(closed ? CloseCode.MAINTENANCE : CloseCode.PREREG_ONLY);
     } else if (protocolId !== undefined) {
       forward(body);
     } else if (held.length < limits.maxHeldPackets) {
