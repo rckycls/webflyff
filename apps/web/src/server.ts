@@ -10,6 +10,8 @@
 // - `/api/account/*` and `/api/vip*`: Support / VIP (vip/siteVip.ts), or `503 {error:'off'}` without web.config.json's
 //   `vip` section;
 // - `/api/codes/*` (2026-11-20, redeem codes): through Support / VIP's routes, on the player's session (codes/siteCodes.ts);
+// - `POST /api/vote/gtop100` (2026-11-26, GTOP100 daily vote): GTOP100's pingback, no session (vote/pingback.ts), or
+//   `503 {error:'off'}` without it; `/api/vote/status|claim` through Support / VIP's routes (vote/siteVote.ts);
 // - anything else: `404 {error:'not_found'}`.
 //
 // Every answer is JSON with `Cache-Control: no-store`, and no CORS headers: only the site's own pages may call it.
@@ -32,6 +34,8 @@ export type VipRoutes = (req: IncomingMessage, res: ServerResponse, path: string
 
 export type WebServerDeps = SignUpDeps & {
   status: StatusCache; siege: SiegeCache; ticketsByAddress: HourlyLimit; vip?: VipRoutes;
+  /** 2026-11-26 (GTOP100 daily vote): GTOP100's pingback (vote/pingback.ts); none: `/api/vote/gtop100` answers off. */
+  votePingback?: (req: IncomingMessage, res: ServerResponse, address: string) => Promise<void>;
   /** Without web.config.json's `discord` section, none: `/api/discord` is off. */
   discord?: DiscordCache;
 };
@@ -144,8 +148,18 @@ export function createWebServer(deps: WebServerDeps): Server {
       send(res, answer.status, answer.body);
       return;
     }
+    if (path === '/api/vote/gtop100') {
+      // 2026-11-26 (GTOP100 daily vote): GTOP100's pingback, checked by its key (vote/pingback.ts)
+      if (deps.votePingback === undefined) {
+        send(res, 503, { error: 'off' }, !req.readableEnded);
+        if (!req.readableEnded) res.once('finish', () => req.socket.destroy());
+        return;
+      }
+      await deps.votePingback(req, res, address);
+      return;
+    }
     if (path.startsWith('/api/account/') || path === '/api/vip' || path.startsWith('/api/vip/') || path === '/api/autoplay' || path.startsWith('/api/autoplay/')
-      || path.startsWith('/api/codes/')) {
+      || path.startsWith('/api/codes/') || path.startsWith('/api/vote/')) {
       if (deps.vip === undefined) {
         send(res, 503, { error: 'off' });
         return;

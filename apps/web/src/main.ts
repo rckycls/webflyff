@@ -18,6 +18,7 @@ import { loadStatus, StatusCache } from './status';
 import { OffsetSetting, StatusOffset } from './statusOffset';
 import { TicketBook } from './ticket';
 import { startVip } from './vip/startVip';
+import { VoteSetting } from './vote/voteSettings';
 
 const USAGE = [
   'Usage: npm run web',
@@ -69,8 +70,11 @@ const store = sqlAccountStore(config.sql);
 const offsetSetting = new OffsetSetting(envPath, consoleLogger);
 const statusOffset = new StatusOffset(() => offsetSetting.range(), clock);
 offsetSetting.range(); // its state in the log from the start
-// Support / VIP (vip/startVip.ts): off without web.config.json's vip section, never stops the site
-const vip = startVip(config, consoleLogger, clock);
+// Support / VIP (vip/startVip.ts): off without web.config.json's vip section, never stops the site.
+// 2026-11-26: the GTOP100 daily vote rides on it (vote/), on while the --env file has GTOP100_PINGBACK_KEY.
+const voteSetting = new VoteSetting(envPath, consoleLogger);
+voteSetting.current(); // its state in the log from the start
+const vip = startVip(config, consoleLogger, clock, undefined, { settings: () => voteSetting.current() });
 // The home page's Discord button (discord.ts): off without web.config.json's discord section, never stops the site
 if (config.discordProblem !== undefined) consoleLogger.warn(`discord: off: ${config.discordProblem}`);
 const discordConfig = config.discord;
@@ -91,6 +95,7 @@ const server = createWebServer({
   status: new StatusCache(async () => statusOffset.apply(await loadStatus(config, store)), clock),
   siege: new SiegeCache(store, clock),
   vip: vip.routes,
+  ...(vip.votePingback === undefined ? {} : { votePingback: vip.votePingback }),
   discord,
 });
 

@@ -52,6 +52,8 @@ export const AppId = {
   QUICK_JOB_CHANGE: 9007,
   /** custom (owner 2026-11-24): the Item Directory window, the client's own id. */
   ITEM_DIRECTORY: 9008,
+  /** custom (owner 2026-11-26): the GTOP100 Vote window, the client's own id. */
+  VOTE: 9009,
 } as const;
 
 /**
@@ -134,6 +136,9 @@ export const APPLETS: ReadonlyMap<number, Applet> = new Map([
   // custom (owner 2026-11-24): the Item Directory window, in the Start menu's Extras folder, no hotkey; its icon the magic
   // book's (Itm_GenGemMagicBook.dds, already converted)
   [AppId.ITEM_DIRECTORY, applet('APP_ITEM_DIRECTORY', 'ui/item/itm_gengemmagicbook.png', 'Item Directory')],
+  // custom (owner 2026-11-26): the GTOP100 Vote window, in the Start menu's Extras folder, no hotkey; its icon the Upcut
+  // Stone's, the reward's first item (Itm_ChrSysScrUpcut.dds, already converted)
+  [AppId.VOTE, applet('APP_VOTE', 'ui/item/itm_chrsysscrupcut.png', 'Vote')],
 ]);
 
 /** The text `text` names: the catalog's for a TID (`texts`, '' for one it lacks), the C++'s own otherwise. */

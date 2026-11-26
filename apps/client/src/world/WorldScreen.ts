@@ -57,9 +57,11 @@ import { sightBlocked } from './combat/lineOfSight';
 import { bagIsFull } from './autoplay/bag';
 import { autoPlayLimit } from './autoplay/usageLimit';
 import { VipApi } from '../site/vipApi'; // custom (owner 2026-11-20): the Redeem Code window's site API
-import { CodeMailTaker } from './codes/codeMailTaker';
+import { CodeMailTaker, VOTE_MAILS } from './codes/codeMailTaker';
 import { freeBagSlots } from './codes/codeRedeemer';
 import { RedeemCodeWindow } from './codes/redeemCodeWindow';
+import { openVotePage } from './vote/votePage'; // custom (owner 2026-11-26): the GTOP100 daily vote
+import { VoteWindow } from './vote/voteWindow';
 
 /** custom (owner 2026-11-20): how often the world touches the site session (it ends after 60 idle minutes). */
 const SITE_KEEP_ALIVE_MS = 30 * 60_000;
@@ -851,6 +853,14 @@ export class WorldScreen {
   private quickJobDismissed = false;
   /** custom (owner 2026-11-20): moves a redeemed code's mails into the bag (codes/codeMailTaker.ts). */
   private codeMailTaker: CodeMailTaker | undefined;
+  /** custom (owner 2026-11-26): the GTOP100 Vote window (Start -> Extras), and the taker of its reward mails. */
+  private voteWindow: VoteWindow | undefined;
+  private voteMailTaker: CodeMailTaker | undefined;
+  /**
+   * custom (owner 2026-11-26, "Vote should pop up on login if not voted yet"): the log-in's vote check was made (once per
+   * log-in: never again on a change of world, nor in the world a reconnect enters).
+   */
+  private votePopUpAsked = false;
   /** custom (owner 2026-11-20): the site session kept alive while in the world (60 minutes idle), for the codes. */
   private siteKeepAlive: ReturnType<typeof setInterval> | undefined;
   private petFilterSent = PET_FILTER_NONE;
@@ -970,6 +980,7 @@ export class WorldScreen {
     reconnected: boolean,
   ) {
     this.endingsAreDrops = reconnected;
+    this.votePopUpAsked = reconnected; // custom (owner 2026-11-26)
     // the session takes over the login-server connection first, so that an ending below closes it too
     this.session = new WorldSession(open, entry, (event) => this.onEvent(event));
     this.shown = new Promise<void>((resolve, reject) => {
@@ -1323,6 +1334,7 @@ export class WorldScreen {
         if (objectId === self?.objectId) {
           this.postHud?.handle(value);
           this.codeMailTaker?.handle(value, performance.now()); // custom (owner 2026-11-20): code mails into the bag
+          this.voteMailTaker?.handle(value, performance.now()); // custom (owner 2026-11-26): vote reward mails too
         }
         continue;
       }
@@ -2705,6 +2717,29 @@ export class WorldScreen {
         return { name: prop?.name || `Item ${itemId}`, iconUrl: prop?.icon ? this.hudArt!.url(prop.icon) : null };
       },
     }, this.hudArt!, doc);
+    // custom (owner 2026-11-26): the GTOP100 Vote window, on the same site session; its reward comes by mail too, with a
+    // taker of its own (`Vote reward #<claim id>`)
+    this.voteMailTaker = new CodeMailTaker({
+      send: (bytes) => this.session.sendBankMail(bytes),
+      freeSlots: () => (this.own === undefined ? 0 : freeBagSlots(this.own)),
+      say: (text) => this.chatWindow?.append('system', '', text, undefined, this.data?.texts.get('TID_MAIL_RECEIVE')?.color),
+    }, VOTE_MAILS);
+    this.voteMailTaker.resume(performance.now());
+    this.voteWindow = new VoteWindow({
+      api: codeApi,
+      account: () => this.entry.account,
+      playerId: () => this.entry.character.playerId,
+      freeSlots: () => (this.own === undefined ? 0 : freeBagSlots(this.own)),
+      expectMails: (claimId) => this.voteMailTaker?.expect(claimId, performance.now()),
+      newRequestId,
+      now: () => performance.now(),
+      openPage: (url) => openVotePage(doc.defaultView ?? globalThis.window, url),
+      say: (text) => this.chatWindow?.append('system', '', text, undefined, this.data?.texts.get('TID_MAIL_RECEIVE')?.color),
+      item: (itemId) => {
+        const prop = this.data?.itemProps.get(itemId);
+        return { name: prop?.name || `Item ${itemId}`, iconUrl: prop?.icon ? this.hudArt!.url(prop.icon) : null };
+      },
+    }, this.hudArt!, doc);
     if (this.siteKeepAlive !== undefined) clearInterval(this.siteKeepAlive);
     this.siteKeepAlive = setInterval(() => { void codeApi.session(); }, SITE_KEEP_ALIVE_MS);
     // 2026-11-20 (owner, "the autoplay icon on display should open the autoplay window when clicked"): it opens the window
@@ -3159,6 +3194,7 @@ export class WorldScreen {
       this.redeemCodeWindow.element, // custom (owner 2026-11-20)
       this.quickJobWindow.element, // custom (owner 2026-11-20)
       this.itemDirectoryWindow.element, // custom (owner 2026-11-24)
+      this.voteWindow.element, // custom (owner 2026-11-26)
       // 2026-11-12: the phone's quick slots around Attack (bar 8's first slots; style.css shows them on a phone only)
       taskBar.element, taskBar.quickSlots, taskBar.actionSlotWindow.frame.element, this.attackButton.element, this.jumpButton.element,
       this.actionSlotButton.element, this.flightButtons.element,
@@ -4088,6 +4124,11 @@ export class WorldScreen {
       this.resolveShown();
       // custom (owner 2026-11-20): the Quick Job Change window pops up at the login while a job change is due
       if (!this.stageDrawn) this.checkQuickJob(true);
+      // custom (owner 2026-11-26): and the Vote window once per log-in while no vote was made yet (vote/voteWindow.ts)
+      if (!this.votePopUpAsked && this.voteWindow !== undefined) {
+        this.votePopUpAsked = true;
+        void this.voteWindow.popUpIfDue();
+      }
       this.stageDrawn = true;
       delete this.element.dataset.loading;
       this.onScreenAt ??= performance.timeOrigin + performance.now();
@@ -4476,11 +4517,13 @@ this.follow(world, stage);
     this.guildHouseHud?.update(); // 2026-11-15: the guild house's time left, its storage and strip
     this.postHud?.update();
     this.codeMailTaker?.update(performance.now()); // custom (owner 2026-11-20): asks the mailbox after a redeem
+    this.voteMailTaker?.update(performance.now()); // custom (owner 2026-11-26): and after a vote reward claim
     // the new-mail notice follows the own MODE_MAILBOX (ADD_OBJ, MODIFYMODE)
     const mailOn = ((self?.added.player?.mode ?? 0) & Mode.MAILBOX) !== 0;
     if (this.mailNotice !== undefined && this.mailNotice.shown !== mailOn) this.mailNotice.set(mailOn);
     // custom (owner 2026-11-20): the mode turning on (at entry too, where no MODIFYMODE comes) asks for code mails
     this.codeMailTaker?.mailMode(mailOn, performance.now());
+    this.voteMailTaker?.mailMode(mailOn, performance.now());
     if (this.questTracker !== undefined || this.questWindow !== undefined) {
       const questState = this.questState();
       this.questTracker?.update(questState);
@@ -4552,6 +4595,7 @@ this.follow(world, stage);
     if (window === 'redeemCode') { this.redeemCodeWindow?.toggle(); return; } // custom (owner 2026-11-20): the Redeem Code window
     if (window === 'quickJob') { this.quickJobWindow?.toggle(); return; } // custom (owner 2026-11-20): the Quick Job Change window
     if (window === 'itemDirectory') { this.itemDirectoryWindow?.toggle(); return; } // custom (owner 2026-11-24): the Item Directory
+    if (window === 'vote') { this.voteWindow?.toggle(); return; } // custom (owner 2026-11-26): the GTOP100 Vote window
     if (window === 'couple') { this.social?.coupleWindow.toggle(); return; } // 2026-11-15 (social)
     // 2026-11-15 (owner, Guild Siege C2): the Siege Ranking window, from the Start menu and the icons
     if (window === 'siegeRanking') { this.guildCombatHud?.siegeRanking.toggle(); return; }
@@ -6510,6 +6554,7 @@ this.follow(world, stage);
     if (this.siteKeepAlive !== undefined) clearInterval(this.siteKeepAlive);
     this.siteKeepAlive = undefined;
     this.redeemCodeWindow?.dispose();
+    this.voteWindow?.dispose(); // custom (owner 2026-11-26): its checks and countdown stop with the world
     // custom (owner 2026-11-15): Auto Play ends with its world; the screen may sleep again
     this.autoPlay?.dispose();
     this.screenAwake?.release();

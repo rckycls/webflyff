@@ -275,8 +275,8 @@ test.describe('landscape (spec §3.10)', () => {
       await expect(extras).toBeVisible();
       await expectOnScreen(extras, `the Extras sub-menu at ${size.width} x ${size.height}`, await barTop(page));
       // 2026-11-20 (custom): and the Redeem Code and Job Change windows' lines
-      // 2026-11-24 (custom): and the Item Directory's
-      await expect(extras.getByRole('menuitem')).toHaveText([/Pet Filter/, /Awaken/, /Teleport/, /Redeem Code/, /Job Change/, /Item Directory/]);
+      // 2026-11-24 (custom): and the Item Directory's; 2026-11-26 (custom): and the Vote window's
+      await expect(extras.getByRole('menuitem')).toHaveText([/Pet Filter/, /Awaken/, /Teleport/, /Redeem Code/, /Job Change/, /Item Directory/, /Vote/]);
       for (const [name, file] of [['Pet Filter', 'icon_petfilter'], ['Awaken', 'icon_awaken'], ['Teleport', 'icon_teleport'], ['Job Change', 'icon_jobchange']] as const) {
         await expect(extras.getByRole('menuitem', { name }).locator('.hud-menu-icon')).toHaveCSS('background-image', new RegExp(`/icons/${file}\\.png`));
       }

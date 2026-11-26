@@ -35,13 +35,35 @@ export interface CodeRedeemView { useId: number; offer: CodeOfferView; vip: VipL
 export type CodeError = 'format' | 'unknown' | 'expired' | 'inactive' | 'claimed' | 'key_used' | 'mine' | 'not_listed' | 'lower_vip' | 'confirm' | 'character';
 const CODE_ERRORS: readonly CodeError[] = ['format', 'unknown', 'expired', 'inactive', 'claimed', 'key_used', 'mine', 'not_listed', 'lower_vip', 'confirm', 'character'];
 
+// 2026-11-26 (GTOP100 daily vote): the vote routes' answers (apps/web/src/vote/siteVote.ts)
+export type VoteStateName = 'off' | 'vote' | 'pending' | 'delayed' | 'failed' | 'ready' | 'cooldown';
+const VOTE_STATES: readonly VoteStateName[] = ['off', 'vote', 'pending', 'delayed', 'failed', 'ready', 'cooldown'];
+export interface VoteStatusView {
+  state: VoteStateName;
+  /** The open vote's token (GTOP100's pingUsername), or null. */
+  token: string | null;
+  nextAt: string | null;
+  /** Seconds until nextAt, on the server's clock. */
+  waitSec: number;
+  verified: boolean;
+  reason: string | null;
+  reward: Array<{ itemId: number; count: number }>;
+  cooldownHours: number;
+}
+export interface VoteClaimView { claimId: number; repeat: boolean; nextAt: string; waitSec: number }
+/** The vote refusals (world/vote/voteFlow.ts says each). */
+export type VoteError = 'not_verified' | 'cooldown';
+
 export type VipError =
   | 'off' | 'wrong' | 'banned' | 'too_many' | 'session' | 'forbidden' | 'invalid' | 'size' | 'reference' | 'repeat' | 'slow_down'
-  | 'server' | 'unreachable' | CodeError;
-/** A refusal keeps the code's `offer` and the account's live `vip` when the answer has them (a code refusal). */
-export type Answer<T> = { ok: true; value: T } | { ok: false; error: VipError; field?: string; max?: number; offer?: CodeOfferView | null; vip?: VipLive | null };
+  | 'server' | 'unreachable' | CodeError | VoteError;
+/**
+ * A refusal keeps the code's `offer` and the account's live `vip` when the answer has them (a code refusal), and the
+ * vote's `waitSec` (2026-11-26).
+ */
+export type Answer<T> = { ok: true; value: T } | { ok: false; error: VipError; field?: string; max?: number; offer?: CodeOfferView | null; vip?: VipLive | null; waitSec?: number };
 
-const NAMED: readonly VipError[] = ['off', 'wrong', 'banned', 'too_many', 'session', 'forbidden', 'invalid', 'size', 'reference', 'repeat', 'slow_down', 'server', ...CODE_ERRORS];
+const NAMED: readonly VipError[] = ['off', 'wrong', 'banned', 'too_many', 'session', 'forbidden', 'invalid', 'size', 'reference', 'repeat', 'slow_down', 'server', ...CODE_ERRORS, 'not_verified', 'cooldown'];
 
 async function bodyOf(response: Response): Promise<Record<string, unknown>> {
   try {
@@ -74,8 +96,8 @@ function readLive(value: unknown): VipLive | null {
 }
 
 /** A refusal by the body's `{error, field, max}`; an unnamed one is `server`. */
-async function refusal(response: Response): Promise<{ ok: false; error: VipError; field?: string; max?: number; offer?: CodeOfferView | null; vip?: VipLive | null }> {
-  const { error, field, max, offer, vip } = await bodyOf(response);
+async function refusal(response: Response): Promise<{ ok: false; error: VipError; field?: string; max?: number; offer?: CodeOfferView | null; vip?: VipLive | null; waitSec?: number }> {
+  const { error, field, max, offer, vip, waitSec } = await bodyOf(response);
   const named = NAMED.find((e) => e === error) ?? (response.status === 403 ? 'forbidden' : 'server');
   return {
     ok: false, error: named,
@@ -83,6 +105,21 @@ async function refusal(response: Response): Promise<{ ok: false; error: VipError
     ...(typeof max === 'number' ? { max } : {}),
     ...(offer !== undefined ? { offer: readOffer(offer) } : {}),
     ...(vip !== undefined ? { vip: readLive(vip) } : {}),
+    ...(typeof waitSec === 'number' ? { waitSec } : {}),
+  };
+}
+
+/** 2026-11-26: the vote's status answer; an unknown state is `off` (nothing is claimed on it). */
+function readVoteStatus(b: Record<string, unknown>): VoteStatusView {
+  const state = VOTE_STATES.find((s) => s === b.state) ?? 'off';
+  const token = typeof b.token === 'string' && /^[A-Z0-9]{16}$/.test(b.token) ? b.token : null;
+  const reward = Array.isArray(b.reward) ? b.reward.map(record).filter((r): r is Record<string, unknown> => r !== null) : [];
+  return {
+    state, token, nextAt: typeof b.nextAt === 'string' ? b.nextAt : null,
+    waitSec: Math.max(0, Number(b.waitSec ?? 0) || 0), verified: b.verified === true,
+    reason: typeof b.reason === 'string' ? b.reason.slice(0, 100) : null,
+    reward: reward.map((r) => ({ itemId: Number(r.itemId ?? 0), count: Number(r.count ?? 0) })).filter((r) => r.itemId > 0 && r.count > 0),
+    cooldownHours: Number(b.cooldownHours ?? 24) || 24,
   };
 }
 
@@ -178,6 +215,18 @@ export class VipApi {
   codeRedeem(code: string, character: number, requestId: string, confirm: boolean): Promise<Answer<CodeRedeemView>> {
     return this.post('/api/codes/redeem', { code, character, requestId, confirm }, (b) => ({
       useId: Number(b.useId ?? 0), offer: readOffer(b.offer)!, vip: readLive(b.vip), repeat: b.repeat === true,
+    }));
+  }
+
+  /** 2026-11-26 (GTOP100 daily vote): the session account's vote; `opened`: the game just opened GTOP100 (Vote Now). */
+  voteStatus(opened: boolean): Promise<Answer<VoteStatusView>> {
+    return this.post('/api/vote/status', opened ? { opened: true } : {}, readVoteStatus);
+  }
+
+  /** 2026-11-26 (GTOP100 daily vote): claims the verified vote's reward for `character` (the playing character's id). */
+  voteClaim(character: number, requestId: string): Promise<Answer<VoteClaimView>> {
+    return this.post('/api/vote/claim', { character, requestId }, (b) => ({
+      claimId: Number(b.claimId ?? 0), repeat: b.repeat === true, nextAt: String(b.nextAt ?? ''), waitSec: Math.max(0, Number(b.waitSec ?? 0) || 0),
     }));
   }
 

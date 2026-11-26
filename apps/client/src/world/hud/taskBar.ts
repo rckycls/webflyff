@@ -61,7 +61,7 @@ import { itemIconOf } from '../pets/petStatus';
 /** The windows of Piece 4 a press on the task bar opens. */
 export type TaskBarWindow = 'character' | 'status' | 'skills' | 'inventory' | 'chat' | 'navigator' | 'worldmap' | 'option'
   | 'quests' | 'party' | 'messenger' | 'vendor' | 'guild' | 'lordSkill' | 'motion' | 'housing' | 'guildFurniture' | 'couple'
-  | 'siegeRanking' | 'autoPlay' | 'bagEx' | 'petFilter' | 'awaken' | 'teleport' | 'redeemCode' | 'quickJob' | 'itemDirectory';
+  | 'siegeRanking' | 'autoPlay' | 'bagEx' | 'petFilter' | 'awaken' | 'teleport' | 'redeemCode' | 'quickJob' | 'itemDirectory' | 'vote';
 /**
  * 2026-11-15 (owner, Guild Siege C2): the Siege Ranking window's own id: it is no applet of Neuz's (no hotkey); its Start menu
  * line and the icons open it. 2026-11-17 (owner): it, Auto Play and the Pet Filter have FlyffWeb's own icons (`APPLETS`).
@@ -125,6 +125,7 @@ const WINDOWS: ReadonlyMap<number, TaskBarWindow> = new Map([
   [AppId.REDEEM_CODE, 'redeemCode'], // custom (owner 2026-11-20)
   [AppId.QUICK_JOB_CHANGE, 'quickJob'], // custom (owner 2026-11-20)
   [AppId.ITEM_DIRECTORY, 'itemDirectory'], // custom (owner 2026-11-24)
+  [AppId.VOTE, 'vote'], // custom (owner 2026-11-26)
 ]);
 
 /**
@@ -186,6 +187,8 @@ export const MENU: ReadonlyArray<{ id: number; text: string } | { folder: string
     { id: AppId.QUICK_JOB_CHANGE, text: 'Job Change' },
     // custom (owner 2026-11-24): the Item Directory (world/directory/itemDirectoryWindow.ts)
     { id: AppId.ITEM_DIRECTORY, text: 'Item Directory' },
+    // custom (owner 2026-11-26): the GTOP100 Vote window (world/vote/voteWindow.ts)
+    { id: AppId.VOTE, text: 'Vote' },
   ] },
   // CWndTaskMenu's APP_OPTIONEX line, 'Option' (TID_APP_OPTION), just before Log out (WndTaskBar.cpp:2638)
   { id: AppId.OPTIONEX, text: 'Option' },
