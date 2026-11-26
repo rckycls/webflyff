@@ -117,9 +117,13 @@ export interface ClientHooks {
   bubbles?(): Array<{ objectId: number; kind: 'say' | 'shout'; picture: boolean }>;
   /**
    * 2026-11-17 (wing capes): the wing capes hung on the movers' backs: the mover, the cape's item, whether it is drawn (not
-   * while flying), and the motion its wings play.
+   * while flying), and the motion its wings play. 2026-11-26 (wing cape cards): its glow (the cards and their kind), the
+   * halos drawn and the specks alive.
    */
-  wingCapes?(): Array<{ objectId: number; itemId: number; drawn: boolean; playing: 'idle' | 'flap' | 'stand' | 'walk' | null }>;
+  wingCapes?(): Array<{
+    objectId: number; itemId: number; drawn: boolean; playing: 'idle' | 'flap' | 'stand' | 'walk' | null;
+    glow: { count: number; kind: number }; halos: number; specks: number;
+  }>;
   /**
    * 2026-11-18 (ground mount): each player with the mount's buff: whether its wolf is drawn under it, and its run a step
    * (the rules' `body.speed`).

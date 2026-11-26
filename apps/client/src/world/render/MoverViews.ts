@@ -43,6 +43,8 @@ import {
 import type { SparkInfo, SparkUniforms } from './sparks';
 import { playWing } from './wingCapes';
 import type { WingMotion, WingPlaying } from './wingCapes';
+import { NO_WING_GLOW } from '../items/wingCards';
+import type { WingGlowLevel } from '../items/wingCards';
 
 /** `m_fBlendWeight += 0.05f` a frame move (`CModelObject::FrameMove`, `ModelObject.cpp:1749-1754`): 20 steps of blending. */
 const BLEND_SECONDS = 20 / STEPS_PER_SECOND;
@@ -263,6 +265,11 @@ export interface MoverViewsOptions {
    */
   mountedOf?: (mover: Mover) => boolean;
   loadMount?: () => Promise<MountModel>;
+  /**
+   * 2026-11-26 (wing cape cards, custom): how a mover's wing cape glows (the cards in it and their kind,
+   * `items/wingCards.ts`); none without it.
+   */
+  wingGlowOf?: (mover: Mover) => WingGlowLevel;
 }
 
 /**
@@ -893,6 +900,11 @@ export class MoverViews {
       if (held.slot !== 'back') continue;
       held.item.visible = !flying;
       if (!flying && held.wing !== undefined) playWing(held.wing, want, dt);
+      // 2026-11-26 (wing cape cards): the glow of the cards in it, while the wings are drawn
+      if (held.glow !== undefined) {
+        held.glow.set(flying ? NO_WING_GLOW : this.options.wingGlowOf?.(view.mover) ?? NO_WING_GLOW);
+        if (!flying) held.glow.step(dt);
+      }
     }
   }
 
@@ -935,10 +947,18 @@ export class MoverViews {
   }
 
   /** 2026-11-17 (wing capes, for the tests): the wing capes on the movers' backs, whether drawn, and their motion (a flap too). */
-  wingCapes(): Array<{ objectId: number; itemId: number; drawn: boolean; playing: WingPlaying | null }> {
+  wingCapes(): Array<{
+    objectId: number; itemId: number; drawn: boolean; playing: WingPlaying | null;
+    /** 2026-11-26 (wing cape cards): its glow now, the halos drawn and the specks alive. */
+    glow: WingGlowLevel; halos: number; specks: number;
+  }> {
     return [...this.views.values()].flatMap((view) => view.held.flatMap((held) =>
       held.slot === 'back' && held.item.parent !== null
-        ? [{ objectId: view.mover.objectId, itemId: view.look?.held.back ?? -1, drawn: held.item.visible, playing: held.wing?.playing ?? null }]
+        ? [{
+          objectId: view.mover.objectId, itemId: view.look?.held.back ?? -1, drawn: held.item.visible,
+          playing: held.wing?.playing ?? null, glow: held.glow?.current ?? NO_WING_GLOW,
+          halos: held.glow?.haloMeshes.length ?? 0, specks: held.glow?.speckCount ?? 0,
+        }]
         : []));
   }
 

@@ -10,6 +10,7 @@
 
 import type { WebItemProp } from '@flyffweb/formats';
 import type { InventoryItem } from '@flyffweb/protocol';
+import { IK3_WINGCARD, MAX_PIERCING_WING_CAPE, isWingCapeId } from './wingCards';
 
 /** What a material sends: ENCHANT, ULTIMATE_ENCHANTWEAPON, PIERCING, RANDOMSCROLL or DO_USE_ITEM_TARGET. */
 export type UpgradeKind = 'enchant' | 'ultimate' | 'piercing' | 'randomScroll' | 'target';
@@ -48,7 +49,7 @@ const SMELPROT = 10464, SMELPROT3 = 10488, SMELPROT4 = 26473;
 export function upgradeKindOf(prop: WebItemProp): UpgradeKind | null {
   if (prop.id === ULTIMATE_GEM) return 'ultimate';
   if (prop.kind3 === IK3_ELECARD || prop.kind3 === IK3_ENCHANT || prop.kind3 === IK3_PIERDICE) return 'enchant';
-  if (prop.kind3 === IK3_SOCKETCARD || prop.kind3 === IK3_SOCKETCARD2) return 'piercing';
+  if (prop.kind3 === IK3_SOCKETCARD || prop.kind3 === IK3_SOCKETCARD2 || prop.kind3 === IK3_WINGCARD) return 'piercing';
   if (prop.kind3 === IK3_RANDOM_SCROLL) return 'randomScroll';
   if (prop.exeTarget === EXT_ITEM) return 'target';
   return null;
@@ -61,9 +62,13 @@ const diceRefinable = (p: WebItemProp): boolean =>
 const eleRefinable = (p: WebItemProp): boolean =>
   p.kind3 === IK3_SUIT || p.kind2 === IK2_WEAPON_MAGIC || p.kind2 === IK2_WEAPON_DIRECT;
 
-/** `IsPierceAble( card's kind3 )`: a suit takes the suit cards (up to 4 sockets), a shield or weapon the others (10). */
+/**
+ * `IsPierceAble( card's kind3 )`: a suit takes the suit cards (up to 4 sockets), a shield or weapon the others (10).
+ * 2026-11-26 (wing cape cards, custom): a wing cape takes only the wing cards (up to 4).
+ */
 function pierceable(target: WebItemProp, sockets: number, cardKind: number): boolean {
   if (target.kind3 === IK3_SUIT) return sockets <= MAX_PIERCING_SUIT && cardKind === IK3_SOCKETCARD;
+  if (isWingCapeId(target.id)) return sockets <= MAX_PIERCING_WING_CAPE && cardKind === IK3_WINGCARD;
   if (target.kind3 === IK3_SHIELD || target.kind2 === IK2_WEAPON_DIRECT || target.kind2 === IK2_WEAPON_MAGIC) {
     return sockets <= MAX_PIERCING_WEAPON && cardKind === IK3_SOCKETCARD2;
   }

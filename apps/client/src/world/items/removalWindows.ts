@@ -17,6 +17,7 @@ import {
 } from './npcWindowKit';
 import type { BagPress, NpcWindowHost } from './npcWindowKit';
 import { isPierceAble } from './upgradeNpcWindows';
+import { MAX_PIERCING_WING_CAPE, isWingCapeId } from './wingCards';
 
 const EDIT = 'WndEditTile00.tga';
 const START: ResControl = { kind: 'button', id: 'WIDC_START', rect: [0, 0, 0, 0], picture: 'ButtStart.bmp', label: 'Start', quarter: 64 };
@@ -186,7 +187,8 @@ export class RemovePiercingWindow extends NpcWindow {
   /** The bag's double-click (:2165-2188): a suit or weapon not held goes to `SetItem`; others are used. */
   take(objectId: number): BagPress {
     const prop = propOf(this.host, objectId);
-    if (prop === undefined || !isEleRefinable(prop) || this.host.reserved(objectId) > 0) return 'pass';
+    // 2026-11-26 (wing cape cards, custom): a wing cape too
+    if (prop === undefined || !(isEleRefinable(prop) || isWingCapeId(prop.id)) || this.host.reserved(objectId) > 0) return 'pass';
     this.setItem(objectId);
     return 'taken';
   }
@@ -232,8 +234,9 @@ export class RemovePiercingWindow extends NpcWindow {
     drawSlotIcon(this.host, box, prop);
     box.toggleAttribute('data-filled', this.item !== null);
     const sockets = this.item === null ? [] : this.host.own()?.inventory?.get(this.item)?.piercing ?? [];
-    const suit = prop?.kind3 === IK3_SUIT;
-    const max = suit ? 4 : 10;
+    // 2026-11-26 (wing cape cards): a wing cape has four slots too
+    const suit = prop?.kind3 === IK3_SUIT || (prop !== undefined && isWingCapeId(prop.id));
+    const max = suit ? MAX_PIERCING_WING_CAPE : 10;
     ROWS.forEach((id, i) => {
       slotBox(window, id).toggleAttribute('data-unused', prop !== undefined && suit && i >= 4);
       window.setText(id, prop !== undefined && sockets.length <= max && i < sockets.length ? this.cardText(sockets[i]!) : '');

@@ -25,6 +25,7 @@ import { heldModels } from './looks';
 import type { MoverLook } from './looks';
 import { applyWingFit, flapGap, idleOf, playWing, wingFit } from './wingCapes';
 import type { WingMotions } from './wingCapes';
+import { WingGlow } from './wingGlow';
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -219,8 +220,13 @@ async function wingCape(
   const item = new Group();
   item.name = 'wing cape';
   item.add(scene);
+  // 2026-11-26 (wing cape cards): the glow of the cards in it, set each frame by its view (none until then)
+  const glow = new WingGlow(scene, item);
   const release = releaser(item, keys, services.textures);
-  return { item, slot: 'back', hand: null, wing, release: () => { wing.mixer.stopAllAction(); release(); } };
+  return {
+    item, slot: 'back', hand: null, wing, glow,
+    release: () => { glow.release(); wing.mixer.stopAllAction(); release(); },
+  };
 }
 
 /**
@@ -291,6 +297,8 @@ export interface HeldItem {
   hand?: 'right' | 'left' | null;
   /** 2026-11-17: a wing cape's (slot `back`) motions, posed at its idle's first frame (the stand's); `playWing` flaps it. */
   wing?: WingMotions;
+  /** 2026-11-26 (wing cape cards): a wing cape's glow, by the cards in it (`render/wingGlow.ts`). */
+  glow?: WingGlow;
   /** Gives the textures back to the cache and disposes the geometry and materials. Safe to call twice. */
   release(): void;
 }
