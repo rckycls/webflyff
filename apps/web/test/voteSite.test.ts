@@ -349,3 +349,29 @@ it('takes pingbacks only from GTOP100_PINGBACK_FROM when it lists addresses', as
   site.setSettings({ pingbackKey: KEY, siteId: SITE, from: ['127.0.0.1'] });
   expect((await pingback(site.port, [jsonVote(token)])).body.counted).toBe(1);
 });
+
+it('counts wrong keys sent side by side (the final review): a burst is cut at the hour limit', async () => {
+  const site = await start();
+  const replies = await Promise.all(Array.from({ length: PINGBACK_BAD_KEYS_PER_HOUR + 10 }, (_, i) => pingback(site.port, [], { pingbackkey: `guess${i}` })));
+  expect(replies.filter((r) => r.status === 403).length).toBeLessThanOrEqual(PINGBACK_BAD_KEYS_PER_HOUR);
+  expect(replies.filter((r) => r.status === 429).length).toBeGreaterThanOrEqual(10);
+  // the right key does not use up the place it held
+  const other = await start();
+  for (let i = 0; i < PINGBACK_BAD_KEYS_PER_HOUR + 5; i++) expect((await pingback(other.port, [])).status).toBe(200);
+});
+
+it('answers a claim press again only within the hour: an old press id claims the next vote as a new press (the final review)', async () => {
+  const site = await start();
+  const headers = await logIn(site.port);
+  const first = (await status(site.port, headers, true)).body.token as string;
+  await pingback(site.port, [jsonVote(first)]);
+  const claimed = await claim(site.port, headers, { requestId: 'kept-press' });
+  expect(claimed.body.ok).toBe(true);
+  site.advance(25 * HOUR);
+  const later = await logIn(site.port);
+  const second = (await status(site.port, later, true)).body.token as string;
+  await pingback(site.port, [jsonVote(second, 0, 'Vote accepted', 2)]);
+  const again = await claim(site.port, later, { requestId: 'kept-press' });
+  expect(again.body).toMatchObject({ ok: true, repeat: false });
+  expect(again.body.claimId).not.toBe(claimed.body.claimId);
+});

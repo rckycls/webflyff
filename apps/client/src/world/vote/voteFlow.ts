@@ -165,6 +165,8 @@ export class VoteFlow {
   private resume: (() => Promise<void>) | null = null;
   /** The claim press's request id: kept after a lost answer, so a press again gets the first answer. */
   private requestId: string | null = null;
+  /** The last claim press got no answer (the website may have taken it). */
+  private lostClaim = false;
   private lastPress = -Infinity;
   private recheck: ReturnType<typeof setTimeout> | null = null;
   private open = false;
@@ -250,6 +252,16 @@ export class VoteFlow {
       this.take(answer.value);
       // a blocked tab's line stays with its link
       if (this.blockedUrl === null) this.message = null;
+      // a claim press's id lives only while the vote it was for can be claimed (the final review: an old id must never
+      // answer for a later vote); a press whose answer was lost and that the website did take now shows the wait: its
+      // first answer once more, so its mails are still moved into the bag
+      const pressId = this.requestId;
+      if (pressId !== null && answer.value.state !== 'ready') {
+        const lost = this.lostClaim;
+        this.requestId = null;
+        this.lostClaim = false;
+        if (lost && answer.value.state === 'cooldown') await this.recoverClaim(pressId);
+      }
     } else if (answer.error === 'off') {
       this.shown = 'off';
       this.status = null;
@@ -263,6 +275,15 @@ export class VoteFlow {
     }
     this.show();
     this.planRecheck();
+  }
+
+  /** The first answer of a claim press whose answer was lost (the website answers a repeat within the hour). */
+  private async recoverClaim(pressId: string): Promise<void> {
+    const again = await timed(this.host.api.voteClaim(this.host.playerId(), pressId), UNREACHABLE as Answer<VoteClaimView>);
+    if (!again.ok) return;
+    this.host.expectMails(again.value.claimId);
+    this.host.say(VOTE_TEXTS.doneChat);
+    this.note = VOTE_TEXTS.done;
   }
 
   private planRecheck(): void {
@@ -358,6 +379,7 @@ export class VoteFlow {
     this.step = 'shown';
     if (answer.ok) {
       this.requestId = null;
+      this.lostClaim = false;
       this.host.expectMails(answer.value.claimId);
       this.host.say(VOTE_TEXTS.doneChat);
       this.note = VOTE_TEXTS.done;
@@ -369,11 +391,13 @@ export class VoteFlow {
     }
     if (answer.error === 'unreachable' || answer.error === 'server') {
       // the same request id on the next press: a claim the website made before the answer was lost answers again
+      this.lostClaim = true;
       this.message = answer.error === 'unreachable' ? VOTE_TEXTS.unreachable : VOTE_TEXTS.server;
       this.show();
       return;
     }
     this.requestId = null;
+    this.lostClaim = false;
     if (answer.error === 'character') this.message = VOTE_TEXTS.character;
     else if (answer.error === 'too_many') this.message = VOTE_TEXTS.tooMany;
     else if (answer.error === 'not_verified') this.message = VOTE_TEXTS.notVerified;

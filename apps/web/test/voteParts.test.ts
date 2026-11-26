@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { countedOf, readPingback, sameKey, tokenOf } from '../src/vote/pingback';
+import { canonicalAddress, countedOf, readPingback, sameAddress, sameKey, tokenOf } from '../src/vote/pingback';
 import { stateOf } from '../src/vote/siteVote';
 import { deliverVoteClaims, VOTE_MAIL_TEXT, voteMailTitle, VoteMailJob } from '../src/vote/voteDelivery';
 import { parseVoteEnv, VoteSetting } from '../src/vote/voteSettings';
@@ -44,7 +44,7 @@ describe('settings', () => {
     expect(setting.current()?.pingbackKey).toBe('abcdefgh12345678');
     now += 5_000;
     setting.current();
-    expect(lines).toEqual(['vote: off (no GTOP100_PINGBACK_KEY)', 'vote: on, GTOP100 listing 107338']);
+    expect(lines).toEqual(['vote: off (no GTOP100_PINGBACK_KEY)', 'vote: on, GTOP100 listing 107338 (the pingback key is short: 24 or more characters are much harder to guess)']);
     expect(new VoteSetting(undefined, { info: () => {}, warn: () => {} }).current()).toBeNull();
   });
 });
@@ -61,6 +61,16 @@ describe('the pingback readers', () => {
     expect(sameKey('k'.repeat(20), 'k'.repeat(20))).toBe(true);
     expect(sameKey('k'.repeat(19), 'k'.repeat(20))).toBe(false);
     expect(sameKey(undefined, 'k'.repeat(20))).toBe(false);
+  });
+
+  it('compares the senders however they are written (the final review)', () => {
+    expect(sameAddress('2001:DB8::1', '2001:db8:0:0:0:0:0:1')).toBe(true);
+    expect(sameAddress('[2001:db8::1]', '2001:db8::0001')).toBe(true);
+    expect(sameAddress('::ffff:203.0.113.9', '203.0.113.9')).toBe(true);
+    expect(canonicalAddress('::FFFF:CB00:7109')).toBe('203.0.113.9');
+    expect(sameAddress(' 203.0.113.9 ', '203.0.113.9')).toBe(true);
+    expect(sameAddress('203.0.113.9', '203.0.113.10')).toBe(false);
+    expect(sameAddress('2001:db8::1', '2001:db8::2')).toBe(false);
   });
 
   it('reads the JSON of GTOP100 page, one vote per Common entry', () => {
@@ -156,6 +166,9 @@ describe('vote.sql', () => {
     expect(claim.indexOf('requestId = @requestId')).toBeLessThan(claim.indexOf('BEGIN TRANSACTION'));
     expect(claim).toContain('WHEN @next > @now THEN -2 WHEN @verified IS NULL THEN -1 ELSE 1');
     expect(body('usp_WebVotePingback')).toContain('IF @verified IS NOT NULL');
+    // never under 24 hours whatever the caller sends; a repeat only within the hour (the final review)
+    for (const name of ['usp_WebVoteState', 'usp_WebVoteClaim']) expect(body(name)).toContain('IF @cooldownHours IS NULL OR @cooldownHours < 24 SET @cooldownHours = 24');
+    expect(claim.split('requestId = @requestId AND claimedAt > DATEADD(hour, -1, @now)')).toHaveLength(3);
   });
 
   it('mails the reward bound, once, and gives each login only its own procedures', () => {

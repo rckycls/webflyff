@@ -17,6 +17,8 @@ import type { Logger } from '../log';
 export const GTOP100_DEFAULT_SITE_ID = 107338;
 const KEY_NAMES = ['GTOP100_PINGBACK_KEY', 'GTOP100_SITE_ID', 'GTOP100_PINGBACK_FROM'] as const;
 const READ_EVERY_MS = 5_000;
+/** A shorter key still works (GTOP100 may make its own), with a warning in the log (the final review). */
+export const SAFE_KEY_LENGTH = 24;
 
 export interface VoteSettings {
   pingbackKey: string;
@@ -78,7 +80,9 @@ export class VoteSetting {
         warn = parsed.problem !== undefined;
         line = parsed.problem !== undefined ? `vote: off: ${parsed.problem}`
           : settings === null ? 'vote: off (no GTOP100_PINGBACK_KEY)'
-            : `vote: on, GTOP100 listing ${settings.siteId}${settings.from.length > 0 ? `, pingbacks only from ${settings.from.join(', ')}` : ''}`;
+            : `vote: on, GTOP100 listing ${settings.siteId}${settings.from.length > 0 ? `, pingbacks only from ${settings.from.join(', ')}` : ''}`
+              + (settings.pingbackKey.length < SAFE_KEY_LENGTH ? ` (the pingback key is short: ${SAFE_KEY_LENGTH} or more characters are much harder to guess)` : '');
+        if (settings !== null && settings.pingbackKey.length < SAFE_KEY_LENGTH) warn = true;
       } catch (error) {
         line = `vote: off (cannot read ${this.path}: ${(error as NodeJS.ErrnoException).code ?? (error as Error).message})`;
       }

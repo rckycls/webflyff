@@ -258,6 +258,37 @@ describe('VoteFlow', () => {
     expect(other.flow.view).toMatchObject({ message: VOTE_TEXTS.character, canClaim: true });
   });
 
+  it('a claim whose answer was lost and that the website took: its first answer once more, its mails expected (the final review)', async () => {
+    const claim = vi.fn<VoteApiLike['voteClaim']>()
+      .mockResolvedValueOnce({ ok: false, error: 'unreachable' })
+      .mockResolvedValueOnce({ ok: true, value: { claimId: 12, repeat: true, nextAt: '2026-11-27T08:00:00Z', waitSec: 86_000 } });
+    const { flow, calls, answer } = setUp({ voteClaim: claim });
+    answer({ ok: true, value: status({ state: 'ready', token: null, verified: true }) });
+    await flow.opened();
+    await flow.claim();
+    answer({ ok: true, value: status({ state: 'cooldown', token: null, waitSec: 86_000, nextAt: '2026-11-27T08:00:00Z' }) });
+    await flow.refresh();
+    expect(claim.mock.calls.map((c) => c[1])).toEqual(['press-1', 'press-1']);
+    expect(calls.expected).toEqual([12]);
+    expect(flow.view).toMatchObject({ shown: 'cooldown', note: VOTE_TEXTS.done });
+  });
+
+  it('drops an old claim press id once its vote is gone, so the next vote gets a new one (the final review)', async () => {
+    const claim = vi.fn<VoteApiLike['voteClaim']>().mockResolvedValueOnce({ ok: false, error: 'server' })
+      .mockResolvedValue({ ok: true, value: { claimId: 13, repeat: false, nextAt: '2026-11-28T08:00:00Z', waitSec: 86_400 } });
+    const { flow, answer } = setUp({ voteClaim: claim });
+    answer({ ok: true, value: status({ state: 'ready', token: null, verified: true }) });
+    await flow.opened();
+    await flow.claim();
+    // the website did not take it and the vote is open again (a new token): the old id is dropped
+    answer({ ok: true, value: status({ state: 'vote' }) });
+    await flow.refresh();
+    answer({ ok: true, value: status({ state: 'ready', token: null, verified: true }) });
+    await flow.refresh();
+    await flow.claim();
+    expect(claim.mock.calls.map((c) => c[1])).toEqual(['press-1', 'press-2']);
+  });
+
   it('asks for the password after a lost session (or a session of another account), then goes on', async () => {
     const lost = vi.fn<VoteApiLike['voteStatus']>().mockResolvedValueOnce({ ok: false, error: 'session' }).mockResolvedValueOnce({ ok: false, error: 'session' })
       .mockResolvedValue({ ok: true, value: status({ state: 'ready', token: null, verified: true }) });

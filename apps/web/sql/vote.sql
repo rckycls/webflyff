@@ -68,6 +68,8 @@ SET NOCOUNT ON
 SET XACT_ABORT ON
 DECLARE @now datetime2(0), @last datetime2(0), @next datetime2(0), @voteId int, @hasRow bit
 SET @now = SYSUTCDATETIME()
+-- never under 24 hours, whatever the caller sends (the final review: no free claims from a bad parameter)
+IF @cooldownHours IS NULL OR @cooldownHours < 24 SET @cooldownHours = 24
 BEGIN TRANSACTION
 SELECT @last = lastClaimAt, @hasRow = 1 FROM dbo.WEB_VOTE_ACCOUNT WITH (UPDLOCK, HOLDLOCK) WHERE account = @account
 IF @hasRow IS NULL
@@ -145,13 +147,15 @@ SET NOCOUNT ON
 SET XACT_ABORT ON
 DECLARE @now datetime2(0), @last datetime2(0), @next datetime2(0), @hasRow bit, @id int, @verified datetime2(0), @result int
 SET @now = SYSUTCDATETIME()
-SELECT @id = id FROM dbo.WEB_VOTE WHERE account = @account AND requestId = @requestId
+IF @cooldownHours IS NULL OR @cooldownHours < 24 SET @cooldownHours = 24
+-- a repeat is the same press within the hour (the final review: an old press id never answers for a later vote)
+SELECT @id = id FROM dbo.WEB_VOTE WHERE account = @account AND requestId = @requestId AND claimedAt > DATEADD(hour, -1, @now)
 IF @id IS NULL
 BEGIN
 	BEGIN TRANSACTION
 	SELECT @last = lastClaimAt, @hasRow = 1 FROM dbo.WEB_VOTE_ACCOUNT WITH (UPDLOCK, HOLDLOCK) WHERE account = @account
 	-- the same press may have won the race while this one waited for the lock
-	SELECT @id = id FROM dbo.WEB_VOTE WHERE account = @account AND requestId = @requestId
+	SELECT @id = id FROM dbo.WEB_VOTE WHERE account = @account AND requestId = @requestId AND claimedAt > DATEADD(hour, -1, @now)
 	IF @id IS NOT NULL
 		COMMIT
 	ELSE

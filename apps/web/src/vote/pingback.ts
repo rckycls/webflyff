@@ -20,6 +20,7 @@
 
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { isIP } from 'node:net';
 import type { HourlyLimit } from '../hourlyLimit';
 import type { Logger } from '../log';
 import { readBody } from '../server';
@@ -117,6 +118,30 @@ export function sameKey(sent: unknown, key: string): boolean {
   return timingSafeEqual(a, b);
 }
 
+/** An address in one spelling: IPv6 compressed in lower case (via URL), an IPv4-mapped IPv6 as its IPv4, else as given. */
+export function canonicalAddress(text: string): string {
+  let address = text.trim().toLowerCase();
+  if (address.startsWith('[') && address.endsWith(']')) address = address.slice(1, -1);
+  if (isIP(address) === 6) {
+    try {
+      address = new URL(`http://[${address}]/`).hostname.slice(1, -1);
+    } catch {
+      return address;
+    }
+    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(address);
+    if (mapped !== null) return mapped[1]!;
+    const hex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(address);
+    if (hex !== null) {
+      const high = parseInt(hex[1]!, 16), low = parseInt(hex[2]!, 16);
+      return `${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`;
+    }
+  }
+  return address;
+}
+
+/** Whether two addresses are the same, however each is written (GTOP100_PINGBACK_FROM against the sender). */
+export const sameAddress = (a: string, b: string): boolean => canonicalAddress(a) === canonicalAddress(b);
+
 /** GTOP100's "success": only 0 (or "0") is a vote that counted; anything else, or nothing, is not. */
 export function countedOf(success: unknown): boolean {
   return success === 0 || (typeof success === 'string' && success.trim() === '0');
@@ -150,7 +175,7 @@ export async function handlePingback(req: IncomingMessage, res: ServerResponse, 
     log.info(`${who} off`);
     return refuseUnread(req, res, 503, { error: 'off' });
   }
-  if (settings.from.length > 0 && !settings.from.includes(address)) {
+  if (settings.from.length > 0 && !settings.from.some((allowed) => sameAddress(allowed, address))) {
     log.warn(`${who} refused: not from GTOP100_PINGBACK_FROM`);
     return refuseUnread(req, res, 403, { error: 'from' });
   }
@@ -158,6 +183,9 @@ export async function handlePingback(req: IncomingMessage, res: ServerResponse, 
     log.info(`${who} too_many`);
     return refuseUnread(req, res, 429, { error: 'too_many' });
   }
+  // counted as a wrong try now, before the body is read, and taken back once the key is right: requests sent side by
+  // side all count (the final review, 2026-11-26)
+  deps.badKeys.add(address);
   const { body, whole } = await readBody(req, PINGBACK_BODY_LIMIT);
   if (!whole || body.length > PINGBACK_BODY_LIMIT) {
     log.warn(`${who} refused: over ${PINGBACK_BODY_LIMIT} bytes`);
@@ -169,10 +197,10 @@ export async function handlePingback(req: IncomingMessage, res: ServerResponse, 
     return send(res, read.refused === 'type' ? 415 : 400, { error: read.refused });
   }
   if (!sameKey(read.key, settings.pingbackKey)) {
-    deps.badKeys.add(address);
     log.warn(`${who} refused: wrong pingback key`);
     return send(res, 403, { error: 'key' });
   }
+  deps.badKeys.release(address);
   if (read.siteId !== undefined && read.siteId !== null && Number(read.siteId) !== settings.siteId) {
     log.warn(`${who} refused: siteid ${logWord(String(read.siteId))} is not ${settings.siteId}`);
     return send(res, 403, { error: 'site' });

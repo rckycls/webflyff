@@ -88,7 +88,8 @@ export class MemoryVoteStore implements VoteSiteStore, VoteAdminStore, VoteMailS
   async claim(request: { account: string; requestId: string; idPlayer: string; characterName: string; address: string }): Promise<VoteClaim> {
     this.check();
     const now = this.clock();
-    const before = this.votes.find((v) => this.key(v.account) === this.key(request.account) && v.requestId === request.requestId);
+    // a repeat is the same press within the hour (as usp_WebVoteClaim)
+    const before = this.votes.find((v) => this.key(v.account) === this.key(request.account) && v.requestId === request.requestId && v.claimedAt !== null && v.claimedAt > now - HOUR);
     if (before !== undefined) {
       const next = before.claimedAt! + VOTE_COOLDOWN_HOURS * HOUR;
       return { ok: true, claimId: before.id, repeat: true, nextAt: iso(next), waitSec: Math.max(0, Math.floor((next - now) / 1000)) };
