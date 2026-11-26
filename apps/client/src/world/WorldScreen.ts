@@ -856,6 +856,11 @@ export class WorldScreen {
   /** custom (owner 2026-11-26): the GTOP100 Vote window (Start -> Extras), and the taker of its reward mails. */
   private voteWindow: VoteWindow | undefined;
   private voteMailTaker: CodeMailTaker | undefined;
+  /**
+   * custom (owner 2026-11-26, "Vote should pop up on login if not voted yet"): the log-in's vote check was made (once per
+   * log-in: never again on a change of world, nor in the world a reconnect enters).
+   */
+  private votePopUpAsked = false;
   /** custom (owner 2026-11-20): the site session kept alive while in the world (60 minutes idle), for the codes. */
   private siteKeepAlive: ReturnType<typeof setInterval> | undefined;
   private petFilterSent = PET_FILTER_NONE;
@@ -975,6 +980,7 @@ export class WorldScreen {
     reconnected: boolean,
   ) {
     this.endingsAreDrops = reconnected;
+    this.votePopUpAsked = reconnected; // custom (owner 2026-11-26)
     // the session takes over the login-server connection first, so that an ending below closes it too
     this.session = new WorldSession(open, entry, (event) => this.onEvent(event));
     this.shown = new Promise<void>((resolve, reject) => {
@@ -4118,6 +4124,11 @@ export class WorldScreen {
       this.resolveShown();
       // custom (owner 2026-11-20): the Quick Job Change window pops up at the login while a job change is due
       if (!this.stageDrawn) this.checkQuickJob(true);
+      // custom (owner 2026-11-26): and the Vote window once per log-in while no vote was made yet (vote/voteWindow.ts)
+      if (!this.votePopUpAsked && this.voteWindow !== undefined) {
+        this.votePopUpAsked = true;
+        void this.voteWindow.popUpIfDue();
+      }
       this.stageDrawn = true;
       delete this.element.dataset.loading;
       this.onScreenAt ??= performance.timeOrigin + performance.now();

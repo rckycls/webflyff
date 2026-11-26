@@ -307,6 +307,43 @@ describe('VoteFlow', () => {
     expect(stranger.flow.view.step).toBe('password');
     expect(stranger.api.voteStatus).not.toHaveBeenCalled();
   });
+
+  it('at the log-in: due with no vote yet or a confirmed one to claim; quiet (no password row) and a no otherwise (owner 2026-11-26)', async () => {
+    const fresh = setUp();
+    expect(await fresh.flow.dueAtLogin()).toBe(true);
+    // one status call, not marking a vote opened, and nothing shown
+    expect(fresh.calls.statuses).toEqual([false]);
+    expect(fresh.calls.opened).toEqual([]);
+    expect(fresh.flow.view.step).toBe('loading');
+    const ready = setUp();
+    ready.answer({ ok: true, value: status({ state: 'ready', token: null, verified: true }) });
+    expect(await ready.flow.dueAtLogin()).toBe(true);
+    // voted (waiting for GTOP100 or late), refused by GTOP100, or the 24-hour wait: shut
+    for (const state of ['pending', 'delayed', 'failed', 'cooldown'] as const) {
+      const s = setUp();
+      s.answer({ ok: true, value: status({ state, token: state === 'cooldown' ? null : TOKEN, waitSec: state === 'cooldown' ? 3_600 : 0 }) });
+      expect(await s.flow.dueAtLogin(), state).toBe(false);
+    }
+    const off = setUp();
+    off.answer({ ok: false, error: 'off' });
+    expect(await off.flow.dueAtLogin()).toBe(false);
+    // a session of another account, or none: no status call and no password row
+    const stranger = setUp({}, { account: 'someone-else' });
+    expect(await stranger.flow.dueAtLogin()).toBe(false);
+    expect(stranger.api.voteStatus).not.toHaveBeenCalled();
+    expect(stranger.flow.view.step).toBe('loading');
+    const none = setUp({ session: vi.fn(async () => undefined) });
+    expect(await none.flow.dueAtLogin()).toBe(false);
+    // no answer within the 15 seconds: a no
+    const slow = setUp({ voteStatus: vi.fn(() => new Promise<Answer<VoteStatusView>>(() => {})) });
+    const late = slow.flow.dueAtLogin();
+    await vi.advanceTimersByTimeAsync(VOTE_TIMEOUT_MS);
+    expect(await late).toBe(false);
+    // the window opened after a yes asks again and shows it as usual
+    await fresh.flow.opened();
+    expect(fresh.calls.statuses).toEqual([false, false]);
+    expect(fresh.flow.view).toMatchObject({ step: 'shown', shown: 'vote', canVote: true });
+  });
 });
 
 describe('the vote reward mails', () => {

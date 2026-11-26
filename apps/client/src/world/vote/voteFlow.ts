@@ -1,7 +1,8 @@
 // custom (owner 2026-11-26, GTOP100 daily vote; docs/2026-11-26-gtop-vote.md): what the Vote window does, without the
 // window. Everything that counts is the website's (apps/web/src/vote/): the vote token, GTOP100's verification by its
 // pingback, the 24-hour wait on the server's clock and the one claim per vote. The game only shows it and asks:
-// - opening the window asks the state (on the site session the game opened at login, the game's own account);
+// - opening the window asks the state (on the site session the game opened at login, the game's own account); at the
+//   log-in the game asks it once quietly and opens the window by itself when no vote was made yet (dueAtLogin);
 // - Vote Now opens GTOP100 in the player's browser with the vote's token (votePage.ts) and tells the website, which
 //   starts the pending wait; while the window is open and the vote is pending, the state is asked again every 20 seconds
 //   and when the game's tab comes back to the front, never GTOP100 itself, and never once the website says delayed;
@@ -149,6 +150,12 @@ function timed<T>(promise: Promise<T>, fallback: T): Promise<T> {
 const sessionLost = (error: VipError): boolean => error === 'session' || error === 'forbidden';
 /** States whose vote has a token Vote Now can carry. */
 const OPEN_STATES: ReadonlyArray<VoteShown> = ['vote', 'pending', 'delayed', 'failed'];
+/**
+ * The states the window opens by itself for at the log-in (the owner 2026-11-26: "Vote should pop up on login if not
+ * voted yet"): no vote yet since the last reward (`vote`), and a confirmed vote still to claim (`ready`). A vote waiting
+ * for GTOP100, one GTOP100 refused, the 24-hour wait, off and no answer stay shut.
+ */
+export const VOTE_LOGIN_STATES: ReadonlyArray<VoteShown> = ['vote', 'ready'];
 
 export class VoteFlow {
   view: VoteView;
@@ -295,6 +302,18 @@ export class VoteFlow {
   private stopRecheck(): void {
     if (this.recheck !== null) clearTimeout(this.recheck);
     this.recheck = null;
+  }
+
+  /**
+   * The log-in check: whether the window should open by itself (VOTE_LOGIN_STATES). Quiet: only on a session of the game's
+   * own account (never the password row), and no answer is a no; one status call, never GTOP100.
+   */
+  async dueAtLogin(): Promise<boolean> {
+    const own = this.host.account().toLowerCase();
+    if ((await timed(this.host.api.session(), undefined))?.toLowerCase() !== own) return false;
+    this.ready = true;
+    const answer = await timed(this.host.api.voteStatus(false), UNREACHABLE as Answer<VoteStatusView>);
+    return answer.ok && VOTE_LOGIN_STATES.includes(answer.value.state);
   }
 
   /** The window opened: the state now. */

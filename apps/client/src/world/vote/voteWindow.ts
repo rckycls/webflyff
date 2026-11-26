@@ -1,5 +1,5 @@
 // custom (owner 2026-11-26, GTOP100 daily vote; docs/2026-11-26-gtop-vote.md): the Vote window, from the Start menu's
-// Extras folder. It is no window of Neuz's; it is built like the Redeem Code window (the V15 tiled frame, the edit tile
+// Extras folder, and by itself once per log-in while no vote was made yet (popUpIfDue). It is no window of Neuz's; it is built like the Redeem Code window (the V15 tiled frame, the edit tile
 // as its box, Auto Play's silver word buttons). What it does is voteFlow.ts; this is its look:
 //
 //   the heading   "Support Our Server!" and the invitation
@@ -59,6 +59,7 @@ export class VoteWindow {
   private readonly claimButton: HTMLButtonElement;
   private readonly okButton: HTMLButtonElement;
   private countdown: ReturnType<typeof setInterval> | null = null;
+  private disposed = false;
   private readonly onVisibility = (): void => { if (this.doc.visibilityState === 'visible') this.flow.visible(); };
 
   constructor(private readonly host: VoteWindowHost, private readonly art: UiArt, private readonly doc: Document = document) {
@@ -129,6 +130,18 @@ export class VoteWindow {
     void this.flow.opened();
   }
 
+  /**
+   * The log-in (owner 2026-11-26, "Vote should pop up on login if not voted yet"): opens by itself when the website says
+   * no vote was made yet, or a confirmed one waits to be claimed (voteFlow.ts dueAtLogin); else nothing shows.
+   */
+  async popUpIfDue(): Promise<boolean> {
+    const due = await this.flow.dueAtLogin();
+    // the world may have gone meanwhile (a change of world, a log out), or the player opened it already
+    if (!due || this.disposed || this.window.isOpen) return false;
+    this.open();
+    return true;
+  }
+
   /** The Start menu line: open it, or close it when it is open. */
   toggle(): void {
     if (this.window.isOpen) this.close();
@@ -140,6 +153,7 @@ export class VoteWindow {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.stopWatching();
     this.window.dispose();
   }

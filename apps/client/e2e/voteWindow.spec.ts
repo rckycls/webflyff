@@ -1,6 +1,6 @@
 // custom (owner 2026-11-26, GTOP100 daily vote; docs/2026-11-26-gtop-vote.md): the Vote window against the pretend world
-// server and a pretend vote service (page.route), and a pretend GTOP100 (no request leaves the PC): from the Start menu's
-// Extras folder, whole on the screen above the task bar; Vote Now opens GTOP100's listing with the vote's token in one
+// server and a pretend vote service (page.route), and a pretend GTOP100 (no request leaves the PC): by itself at the log-in
+// while no vote was made yet (never during the 24-hour wait), and from the Start menu's Extras folder, whole on the screen above the task bar; Vote Now opens GTOP100's listing with the vote's token in one
 // tab of its own, however often it is pressed, and tells the service; the confirmed vote's Claim Reward sends the playing
 // character, shows the next reward's wait, and the reward's mail (`Vote reward #5`) makes the game ask for its item. A
 // blocked tab shows a link; the service being off, or not answering, is never a success.
@@ -57,6 +57,14 @@ async function openVote(page: Page): Promise<Locator> {
   return win;
 }
 
+/** The window the log-in opened by itself (owner 2026-11-26: "Vote should pop up on login if not voted yet"). */
+async function popped(page: Page): Promise<Locator> {
+  const win = page.locator('.hud-vote');
+  await expect(win).toBeVisible();
+  await expect(win.locator('.hud-window-title')).toHaveText('Vote for OSFlyFF');
+  return win;
+}
+
 async function expectWhole(page: Page, win: Locator): Promise<void> {
   const box = (await win.boundingBox())!;
   const viewport = page.viewportSize()!;
@@ -84,7 +92,7 @@ async function expectWhole(page: Page, win: Locator): Promise<void> {
   }
 }
 
-test('Vote: Extras opens it; Vote Now opens GTOP100 once with the token; the confirmed vote is claimed and its mail goes into the bag', async ({ page }, info) => {
+test('Vote: it pops up at the log-in before a vote; Vote Now opens GTOP100 once with the token; the confirmed vote is claimed and its mail goes into the bag', async ({ page }, info) => {
   const gtop = await fakeGtop100(page);
   const statusCalls: unknown[] = [];
   const claims: unknown[] = [];
@@ -101,7 +109,8 @@ test('Vote: Extras opens it; Vote Now opens GTOP100 once with the token; the con
   const script = scriptOf();
   const gateway = await playGateway(page, script);
   await enterFlaris(page);
-  const win = await openVote(page);
+  // no vote yet: the log-in opens it by itself (its quiet check, then the window's own)
+  const win = await popped(page);
   await expect(win).toContainText('Support Our Server!');
   await expect(win).toContainText('Enjoying the server? Vote for us on GTOP100 and receive a daily reward!');
   await expect(win).toContainText('Daily reward: once every 24 hours after a verified vote.');
@@ -123,7 +132,7 @@ test('Vote: Extras opens it; Vote Now opens GTOP100 once with the token; the con
   await page.bringToFront();
   await expect(win).toContainText('Waiting for GTOP100 to confirm your vote');
   await expect(win).toContainText('GTOP100 opened in your browser.');
-  expect(statusCalls).toEqual([{}, { opened: true }]);
+  expect(statusCalls).toEqual([{}, {}, { opened: true }]);
   // a press again a moment later, the tab still open: no second tab, it says where the vote is
   await page.waitForTimeout(2_100);
   await press(win.locator('button[data-vote="vote"]'));
@@ -182,7 +191,7 @@ test('Vote: a blocked tab shows a link; a failed claim keeps the vote; off and n
   await page.route('**/api/vote/claim', (route) => { claimed++; return route.fulfill({ status: 500, json: { error: 'server' } }); });
   await playGateway(page, scriptOf());
   await enterFlaris(page);
-  const win = await openVote(page);
+  const win = await popped(page);
   await expect(win).toContainText('Press Vote Now');
   await press(win.locator('button[data-vote="vote"]'));
   await expect(win).toContainText("Your browser blocked GTOP100's tab");
@@ -226,4 +235,22 @@ test('Vote: a blocked tab shows a link; a failed claim keeps the vote; off and n
   await expect(win).toContainText("Can't reach the vote service.");
   await expect(win.locator('button[data-vote="claim"]')).toBeDisabled();
   await page.screenshot({ path: info.outputPath('vote-unreachable.png') });
+});
+
+test('Vote: no pop-up at the log-in during the 24-hour wait; the Start menu still opens it', async ({ page }) => {
+  const statusCalls: unknown[] = [];
+  await page.route('**/api/account/session', (route) => route.fulfill({ json: { account: 'webtester', csrf: 'tok' } }));
+  await page.route('**/api/vote/status', (route) => {
+    statusCalls.push(route.request().postDataJSON());
+    return route.fulfill({ json: status({ state: 'cooldown', token: null, nextAt: '2026-11-27T08:00:00Z', waitSec: 7_200 }) });
+  });
+  await playGateway(page, scriptOf());
+  await enterFlaris(page);
+  // the log-in asked once, and the window stays shut
+  await expect.poll(() => statusCalls.length).toBe(1);
+  await page.waitForTimeout(1_000);
+  await expect(page.locator('.hud-vote')).toBeHidden();
+  const win = await openVote(page);
+  await expect(win).toContainText(/Reward claimed\. Next reward: .+ \(in 2h\)\./);
+  expect(statusCalls).toEqual([{}, {}]);
 });
