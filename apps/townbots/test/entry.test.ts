@@ -2,7 +2,8 @@
 // last point inside the walk-in trigger.
 import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '@flyffweb/protocol';
-import { EntryWalk, TOWER_FEES } from '../src/roles/entry';
+import { ASIDE_APART_M, EntryWalk, TOWER_FEES, asideSpots } from '../src/roles/entry';
+import { PlaceBook } from '../src/roles/places';
 import { fakeIo } from './fakeIo';
 
 const MIN = 60_000;
@@ -131,5 +132,68 @@ describe('EntryWalk', () => {
     expect(sent).toEqual([1, 1, 1]);
     for (let i = 0; i < 2 * 60; i++) { io.t += 1000; walk.step(); }
     expect(sent.length).toBeGreaterThan(3);
+  });
+});
+
+// 2026-11-26 (owner, live with 270: floor 3 bots with no penya stood on top of each other by the tower's NPC)
+describe('EntryWalk: waiting aside', () => {
+  function withAside(book: PlaceBook, key: string, entry: { walk: Vec3[]; towerFloor?: 1 | 2 | 3 | 4 | 5 }, gold: number) {
+    const io = fakeIo();
+    const sent: number[] = [];
+    const state = { gold };
+    const aside = { take: (c: readonly Vec3[]) => book.take(key, c, io.random), release: () => book.release(key) };
+    const walk = new EntryWalk(entry, io, { sendHeavenTowerTeleport: (f) => sent.push(f) }, () => state.gold, aside);
+    return { io, sent, state, walk };
+  }
+  const run = (w: EntryWalk, n: number): void => { for (let i = 0; i < n; i++) w.step(); };
+  const away = (pos: Vec3): number => Math.hypot(pos[0] - 40, pos[2]);
+  /** How many of the 16 spots round the walk's end another bot could take now. */
+  const free = (book: PlaceBook): number => asideSpots([40, 0, 0]).filter((s) => {
+    const took = book.take('probe', [s], () => 0) !== undefined;
+    book.release('probe');
+    return took;
+  }).length;
+
+  it('a tower bot too poor to go in stands 5-9 m off the last point, then walks back and goes in once it can pay', () => {
+    const book = new PlaceBook(ASIDE_APART_M);
+    const { io, sent, state, walk } = withAside(book, 'a', { walk: WALK, towerFloor: 3 }, 0);
+    run(walk, 8);
+    expect(sent).toEqual([]);
+    expect(away(io.pos)).toBeGreaterThanOrEqual(5 - 0.01);
+    expect(away(io.pos)).toBeLessThanOrEqual(9 + 0.01);
+    state.gold = 50_000;
+    io.t += 10 * MIN + 1;
+    run(walk, 8);
+    expect(sent).toEqual([3]);
+    expect(io.pos).toEqual([40, 0, 0]);
+    // its spot is free again
+    expect(free(book)).toBe(16);
+  });
+
+  it('two bots waiting at once never stand on one spot', () => {
+    const book = new PlaceBook(ASIDE_APART_M);
+    const a = withAside(book, 'a', { walk: WALK, towerFloor: 3 }, 0);
+    const b = withAside(book, 'b', { walk: WALK, towerFloor: 5 }, 0);
+    run(a.walk, 8);
+    run(b.walk, 8);
+    expect(Math.hypot(a.io.pos[0] - b.io.pos[0], a.io.pos[2] - b.io.pos[2])).toBeGreaterThanOrEqual(ASIDE_APART_M);
+    expect(away(a.io.pos)).toBeGreaterThan(4);
+    expect(away(b.io.pos)).toBeGreaterThan(4);
+  });
+
+  it('dispose frees its spot', () => {
+    const book = new PlaceBook(ASIDE_APART_M);
+    const { walk } = withAside(book, 'a', { walk: WALK, towerFloor: 3 }, 0);
+    run(walk, 8);
+    expect(free(book)).toBeLessThan(16);
+    walk.dispose();
+    expect(free(book)).toBe(16);
+  });
+
+  it('a mine bot whose tries fail waits where it is: no spot aside (the mine walk ends on a slope)', () => {
+    const book = new PlaceBook(ASIDE_APART_M);
+    const { io, walk } = withAside(book, 'a', { walk: WALK }, 0);
+    for (let i = 0; i < 20; i++) { walk.step(); io.t += 31_000; }
+    expect(io.pos).toEqual([40, 0, 0]);
   });
 });

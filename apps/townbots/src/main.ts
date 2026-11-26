@@ -21,6 +21,7 @@ import { BotNames } from './names';
 import { RolePlanner } from './roles';
 import { SpotBook } from './roles/farm';
 import { PlaceBook } from './roles/places';
+import { ASIDE_APART_M } from './roles/entry';
 import { PartyBook } from './party';
 import { ConversationBook } from './conversations';
 import { LinePicker, ShoutClock } from './talk';
@@ -126,11 +127,14 @@ async function main(): Promise<void> {
   const fighting = { allowed: true };
   // the parties of this program's bots (a party's members are all of one region, so all in this program)
   const parties = new PartyBook(settings.bots);
+  // 2026-11-26: every tower floor's walk ends at one NPC: one book of waiting spots there for the program's bots
+  const entrySpots = new PlaceBook(ASIDE_APART_M);
   const regions = new Map<string, BotWorld>(Object.entries(settings.regions).map(([name, region]) => [name, {
     settings, region, botNames, fighting, parties, random: Math.random, log,
     planner: new RolePlanner(region.roleTargets, Math.random, () => Date.now()),
     spots: new SpotBook(region.places.spots),
     places: new PlaceBook(),
+    entrySpots,
     town: new TownGraph(region.places),
   }]));
   const controllers = settings.bots.map((spec) => new BotController(new BotBody(spec, shared, log), regions.get(spec.home)!));
