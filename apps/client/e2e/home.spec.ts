@@ -1,8 +1,21 @@
 // The home page (website spec §3.2): the status from /api/status (mocked here), the news, the about section and the
 // links, on a desktop, a landscape phone and an upright phone.
 
+import { readdirSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+
+/**
+ * 2026-11-27: the newest post's date, from the news files' names (`content/news/YYYY-MM-DD-slug.md`), so that a new post
+ * does not break the test (it said 2026-11-21 until the 2026-11-24 post came).
+ */
+const NEWEST = readdirSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../content/news'))
+  .map((name) => /^(\d{4}-\d{2}-\d{2})-.+\.md$/.exec(name)?.[1])
+  .filter((date): date is string => date !== undefined)
+  .sort()
+  .at(-1)!;
 
 async function statusAnswers(page: Page, body: unknown): Promise<void> {
   await page.route('**/api/status', (route) => route.fulfill({ json: body }));
@@ -24,7 +37,7 @@ test('shows the online count, the news and the links', async ({ page }) => {
   const posts = page.getByRole('region', { name: 'News posts' });
   await expect(posts.locator('article').first()).toBeVisible();
   expect(await posts.locator('article').count()).toBeGreaterThan(5);
-  await expect(posts.locator('article time').first()).toHaveText('2026-11-21');
+  await expect(posts.locator('article time').first()).toHaveText(NEWEST);
   await expect(posts.getByRole('heading', { name: 'Closed beta', exact: true })).toBeAttached();
   const box = await posts.evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight, overflow: getComputedStyle(el).overflowY }));
   expect(box.overflow).toBe('auto');

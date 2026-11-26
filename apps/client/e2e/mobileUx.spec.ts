@@ -106,18 +106,24 @@ test('the phone bag: its buttons close the tooltip, it scrolls a row at a time, 
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 1, x, y }] });
   const tops = new Set<number>();
+  let lastTop = start.top;
   for (let i = 1; i <= 16; i++) {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ id: 1, x, y: y - i * 7 }] });
     const now = await state();
     expect(now.top % 32).toBe(0);
     expect(now.art).toBe(start.art);
     tops.add(now.top);
+    lastTop = now.top;
   }
   await page.screenshot({ path: info.outputPath('bag-dragged.png') });
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await cdp.detach();
+  // row by row: the first row on the way, and the bag stays where the finger left it, at a whole row. 2026-11-27: the
+  // 112 px drag (at half the finger's speed) now ends two rows down; it stopped at one while the bag had 7 rows (that
+  // was its bound), before the 102-place bag of 2026-11-24
   expect([...tops]).toEqual(expect.arrayContaining([32]));
-  expect((await state()).top).toBe(32);
+  expect(lastTop).toBeGreaterThanOrEqual(32);
+  expect((await state()).top).toBe(lastTop);
   expect((await state()).art).toBe(start.art);
 
   await bag.locator('.hud-window-close').click();
