@@ -13,7 +13,8 @@ import type { ItemEtc } from '../src/world/items/itemTooltip';
 import { upgradeKindOf, upgradeRefusal } from '../src/world/items/upgradeItems';
 import { isPierceAble } from '../src/world/items/upgradeNpcWindows';
 import {
-  MAX_WISP_POINTS, SPARKLE_EVERY, WISP_SHAPES, WISP_SUB, WingGlow, wispAt, wispKnobs, wispLook, wispPath, wispShade,
+  FLARE_SHAPE, MAX_WISP_POINTS, SPARKLE_EVERY, WISP_SHAPES, WISP_SUB, WingGlow, flareBurst, wispAt, wispKnobs, wispLook,
+  wispPath, wispShade,
 } from '../src/world/render/wingGlow';
 
 const [STR, DEX, INT, STA] = WING_CARDS.map((card) => card.id) as [number, number, number, number];
@@ -136,7 +137,7 @@ describe('the wisps by card count (wingGlow.ts)', () => {
     expect([...sizes].sort((a, b) => a - b)).toEqual(sizes);
     expect(wispKnobs(9)).toBe(wispKnobs(4));
     const max = wispKnobs(4)!;
-    expect(12 * (1 + (max.trail - 1) * WISP_SUB + Math.ceil(max.trail / SPARKLE_EVERY))).toBeLessThanOrEqual(MAX_WISP_POINTS);
+    expect(12 * (1 + (max.trail - 1) * WISP_SUB + 1 + Math.ceil(max.trail / SPARKLE_EVERY))).toBeLessThanOrEqual(MAX_WISP_POINTS);
     expect([1, 2, 3, 4].map((n) => wispKnobs(n)!.fancy)).toEqual([false, false, false, true]); // the show is the max's
   });
 
@@ -147,6 +148,20 @@ describe('the wisps by card count (wingGlow.ts)', () => {
       const mine = looks.filter((_, i) => i % 2 === side);
       expect(new Set(mine.map((l) => l.shape)).size).toBe(WISP_SHAPES.length);
       expect(new Set(mine.map((l) => l.shade)).size).toBe(3);
+    }
+  });
+
+  it('each 4/4 flare bursts once a turn of its own, the wisps not all at once', () => {
+    for (const w of [0, 1, 4, 11]) {
+      const steps = Array.from({ length: 600 }, (_, i) => flareBurst(i / 60, w));
+      expect(Math.max(...steps)).toBeGreaterThan(0.9);
+      expect(steps.filter((b) => b > 0).length).toBeLessThan(steps.length / 3); // a flash, mostly dark between
+      const starts = steps.filter((b, i) => b > 0 && (i === 0 || steps[i - 1] === 0)).length;
+      expect(starts).toBeGreaterThanOrEqual(2);
+      expect(starts).toBeLessThanOrEqual(5);
+    }
+    for (let i = 0; i < 120; i++) { // the first 2 s: a few at a time
+      expect(Array.from({ length: 12 }, (_, w) => flareBurst(i / 60, w)).filter((burst) => burst > 0).length).toBeLessThanOrEqual(4);
     }
   });
 
@@ -225,8 +240,9 @@ describe('WingGlow: the wisps (wingGlow.ts)', () => {
     glow.set({ count: 4, kind: 2 });
     for (let i = 0; i < 40; i++) glow.step(1 / 60);
     expect(glow.wispCount).toBe(12);
-    expect(glow.sparkleCount).toBeGreaterThan(0); // and at 4/4 the sparkle dust
-    expect(glow.pointCount).toBe(12 * (1 + (wispKnobs(4)!.trail - 1) * WISP_SUB) + glow.sparkleCount);
+    expect(glow.flareCount).toBe(12); // and at 4/4 a flare a head, and the sparkle dust
+    expect(glow.sparkleCount).toBeGreaterThanOrEqual(12 * Math.floor((wispKnobs(4)!.trail - 1) / SPARKLE_EVERY));
+    expect(glow.pointCount).toBe(12 * (1 + (wispKnobs(4)!.trail - 1) * WISP_SUB) + glow.flareCount + glow.sparkleCount);
     glow.set({ count: 2, kind: 2 });
     expect(glow.wispCount).toBe(4);
     expect(pointsOf(holder)).toBeDefined();
@@ -245,7 +261,7 @@ describe('WingGlow: the wisps (wingGlow.ts)', () => {
     expect(colours.getX(1)).toBeGreaterThan(colours.getX((trail - 1) * WISP_SUB));
   });
 
-  it('below 4/4 round heads in one colour and no dust; at 4/4 six spinning shapes in three shades, and dust that falls', () => {
+  it('below 4/4 round heads in one colour, no flares, no dust; at 4/4 six spinning shapes in three shades, flares, and dust', () => {
     const { holder, glow } = cape();
     glow.set({ count: 3, kind: 1 });
     for (let i = 0; i < 40; i++) glow.step(1 / 60);
@@ -253,6 +269,7 @@ describe('WingGlow: the wisps (wingGlow.ts)', () => {
     const shapes = () => Array.from({ length: glow.pointCount }, (_, n) => geometry().getAttribute('shape').getX(n));
     expect(new Set(shapes())).toEqual(new Set([0]));
     expect(glow.sparkleCount).toBe(0);
+    expect(glow.flareCount).toBe(0);
     glow.set({ count: 4, kind: 1 });
     for (let i = 0; i < 60; i++) glow.step(1 / 60);
     const perWisp = 1 + (wispKnobs(4)!.trail - 1) * WISP_SUB;
@@ -264,10 +281,13 @@ describe('WingGlow: the wisps (wingGlow.ts)', () => {
     const spin = heads.map((n) => geometry().getAttribute('spin').getX(n));
     glow.step(1 / 60);
     expect(heads.some((n, i) => geometry().getAttribute('spin').getX(n) !== spin[i])).toBe(true);
-    // the dust: sparkles (shape 1) after the heads and tails, below where the tails were
-    const dust = 12 * perWisp;
+    // after the heads and tails a flare a head, then the dust: sparkles, stars and glints (small flares)
+    const flares = 12 * perWisp, dust = flares + 12;
     expect(glow.pointCount).toBe(dust + glow.sparkleCount);
-    for (let n = dust; n < glow.pointCount; n++) expect(geometry().getAttribute('shape').getX(n)).toBe(1);
+    const shape = (n: number) => geometry().getAttribute('shape').getX(n);
+    for (let n = flares; n < dust; n++) expect(shape(n)).toBe(FLARE_SHAPE);
+    const dustShapes = new Set(Array.from({ length: glow.sparkleCount }, (_, i) => shape(dust + i)));
+    expect(dustShapes).toEqual(new Set([1, 4, FLARE_SHAPE]));
   });
 
   it("keeps a tail where the wisp was in the world: the wearer's move leaves it behind; a long jump starts it again", () => {

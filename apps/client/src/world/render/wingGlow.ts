@@ -6,6 +6,9 @@
 // Then "more extravagant for max upgrade like same colors different shapes and shades": at 4/4 the wisps' heads are six
 // spinning shapes (orb, sparkle, diamond, ring, star, flower) in three shades of the card colour (pale, bright, deep),
 // with longer tails that shed twinkling sparkle dust, drifting down where it fell.
+// Then "make it more glittery with flares": at 4/4 each head also carries a starburst flare (a long thin cross with
+// fainter diagonals) that turns slowly and bursts bright now and then, each wisp at its own time; the dust is twice as
+// thick, scattered round the tail, some of it stars and some glinting into small flares.
 //
 // No Neuz rule: all the wisps of a cape are one `Points` draw in the cape holder's space (a point a tail step, each with
 // its own size, colour, shape and turn), made with three.js; the shapes are drawn in the fragment shader.
@@ -48,10 +51,31 @@ export function wispKnobs(count: number): WispKnobs | null {
 /** Dots drawn a tail step: the ones between keep a fast tail one streak, not a row of dots. */
 export const WISP_SUB = 3;
 /** At 4/4, a speck of sparkle dust is left every this many steps of a tail. */
-export const SPARKLE_EVERY = 4;
-/** The most points a cape draws: every count's heads, tails and sparkle dust, the largest. */
+export const SPARKLE_EVERY = 2;
+/** The most points a cape draws: every count's heads, tails, and at 4/4 flares and sparkle dust, the largest. */
 export const MAX_WISP_POINTS = Math.max(...WISPS.map((k) =>
-  k.count * (1 + (k.trail - 1) * WISP_SUB + (k.fancy ? Math.ceil(k.trail / SPARKLE_EVERY) : 0))));
+  k.count * (1 + (k.trail - 1) * WISP_SUB + (k.fancy ? 1 + Math.ceil(k.trail / SPARKLE_EVERY) : 0))));
+/** The flare's shape number in the fragment shader (after the six head shapes). */
+export const FLARE_SHAPE = 6;
+/** A head's flare against the head's size. */
+const FLARE_SCALE = 4;
+
+/**
+ * How much the `w`th wisp's flare bursts at `time` (0 to 1): a flash that fades in 0.4 s, once every 2.4 to 4.2 s, each
+ * wisp at its own time.
+ */
+export function flareBurst(time: number, w: number): number {
+  const period = 2.4 + (w % 5) * 0.45;
+  const start = ((w * 0.618034) % 1) * period; // the golden ratio: spread out over the turn, however many wisps
+  const t = (((time + start) % period) + period) % period;
+  return t < 0.4 ? (1 - t / 0.4) ** 2 : 0;
+}
+
+/** A steady 0-1 number for `n` (the dust's scatter and glints, the same each frame for the same speck). */
+function hash(n: number): number {
+  const x = Math.sin(n * 12.9898) * 43758.5453;
+  return x - Math.floor(x);
+}
 /** A tail step longer than this (a teleport, a world change) starts the tail again at the head. */
 const TAIL_BREAK = 2;
 
@@ -131,12 +155,14 @@ uniform float uScale;
 varying vec3 vColor;
 varying float vShape;
 varying float vSpin;
+varying float vPixels;
 void main() {
   vColor = color;
   vShape = shape;
   vSpin = spin;
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   gl_PointSize = size * uScale / max(-mv.z, 0.05);
+  vPixels = gl_PointSize;
   gl_Position = projectionMatrix * mv;
 }`;
 
@@ -144,6 +170,7 @@ const FRAGMENT = `
 varying vec3 vColor;
 varying float vShape;
 varying float vSpin;
+varying float vPixels;
 
 // the soft round dot: the tails, and the heads below 4/4
 float orb(float r) {
@@ -185,12 +212,19 @@ void main() {
     else if (shape == 2) body = 1.0 - smoothstep(0.86, 1.0, d.x / 0.5 + d.y / 0.9); // a tall diamond
     else if (shape == 3) body = exp(-pow((r - 0.6) / 0.14, 2.0)); // a ring
     else if (shape == 4) body = 1.0 - smoothstep(-0.04, 0.04, star5(q, 0.9, 0.42)); // a star
-    else { // a flower of six petals
+    else if (shape == 5) { // a flower of six petals
       float t = atan(q.y, q.x + 1e-5);
       float edge = 0.38 + 0.52 * abs(cos(3.0 * t));
       body = 1.0 - smoothstep(edge - 0.12, edge, r);
+    } else { // a flare: a long thin cross, fainter diagonals, a small soft halo (rays about 2-3 pixels wide)
+      float k = clamp(vPixels * 0.15, 6.0, 30.0);
+      float cross = exp(-d.y * k) * pow(max(0.0, 1.0 - d.x), 1.2) + exp(-d.x * k) * pow(max(0.0, 1.0 - d.y), 1.2);
+      vec2 e = abs(vec2(q.x + q.y, q.x - q.y)) * 0.70710678;
+      float diag = exp(-e.y * k * 1.5) * pow(max(0.0, 1.0 - e.x * 1.6), 1.5)
+        + exp(-e.x * k * 1.5) * pow(max(0.0, 1.0 - e.y * 1.6), 1.5);
+      body = min(1.0, cross + 0.45 * diag + 0.4 * exp(-r * r * 14.0));
     }
-    a = max(body, 0.22 * pow(max(0.0, 1.0 - r), 2.0)); // and a soft glow round it
+    a = shape == 6 ? body : max(body, 0.22 * pow(max(0.0, 1.0 - r), 2.0)); // and a soft glow round a head
     hot = body * exp(-r * r * 10.0) * 0.55; // a white-hot middle
   }
   if (a < 0.01) discard;
@@ -198,7 +232,7 @@ void main() {
   vec3 colour = mix(vColor, vec3(bright), hot);
   // premultiplied: the colour added, and what is behind dimmed a little by the dot's brightness, so a wisp still shows
   // on bright daylight ground (adding alone washes out there) and glows on dark
-  gl_FragColor = vec4(colour * a, a * 0.55 * bright);
+  gl_FragColor = vec4(colour * a, min(1.0, a * 0.55 * bright));
 }`;
 
 interface Wisp {
@@ -235,6 +269,7 @@ export class WingGlow {
   /** Steps taken: a tail point's own number is `steps - k`, so the dust stays where it fell. */
   private steps = 0;
   private sparkles = 0;
+  private flares = 0;
   private points: Points | null = null;
   private released = false;
 
@@ -262,6 +297,11 @@ export class WingGlow {
   /** The specks of sparkle dust drawn now (4/4 only; for the tests). */
   get sparkleCount(): number {
     return this.sparkles;
+  }
+
+  /** The heads' flares drawn now (4/4 only; for the tests). */
+  get flareCount(): number {
+    return this.flares;
   }
 
   set(level: WingGlowLevel): void {
@@ -388,9 +428,9 @@ export class WingGlow {
     for (const [w, wisp] of this.wisps.entries()) {
       const tail = wisp.tail;
       if (tail.length === 0) continue;
-      // the head: a paler, twinkling dot (at 4/4 a spinning shape)
+      // the head: a paler, twinkling dot (at 4/4 a spinning shape, swelling as its flare bursts)
       const pulse = 1 + 0.15 * Math.sin(this.time * 7 + w * 1.3);
-      const scale = knobs.fancy ? SHAPE_SCALE[wisp.shape]! : 1;
+      const scale = knobs.fancy ? SHAPE_SCALE[wisp.shape]! * (1 + 0.35 * flareBurst(this.time, w)) : 1;
       put(tail[0]!, this.cores[wisp.shade]!, 1, knobs.size * scale * pulse, wisp.shape, wisp.turn * this.time + w);
       // the tail: WISP_SUB dots a step back to where it was, narrowing and fading to its end
       for (let k = 0; k + 1 < tail.length; k++) {
@@ -402,23 +442,40 @@ export class WingGlow {
         }
       }
     }
-    // 4/4: the tails shed sparkle dust, a speck every SPARKLE_EVERY steps where the wisp was, twinkling as it drifts down
+    let flares = 0;
     let sparkles = 0;
     if (knobs.fancy) {
+      // 4/4: a starburst flare on each head, turning slowly, bursting bright now and then
+      for (const [w, wisp] of this.wisps.entries()) {
+        if (wisp.tail.length === 0) continue;
+        const burst = flareBurst(this.time, w);
+        put(wisp.tail[0]!, this.cores[wisp.shade]!, 0.75 + 1.1 * burst, knobs.size * FLARE_SCALE * (1 + 0.7 * burst),
+          FLARE_SHAPE, (w % 2 === 0 ? 0.35 : -0.35) * this.time + w * 0.4);
+        flares++;
+      }
+      // and the tails shed sparkle dust, a speck every SPARKLE_EVERY steps where the wisp was, scattered round it,
+      // twinkling as it drifts down: most four-ray sparkles, some stars, some glinting into small flares
       for (const [w, wisp] of this.wisps.entries()) {
         const tail = wisp.tail;
         for (let k = 1; k < tail.length; k++) {
           const born = this.steps - k;
           if (born % SPARKLE_EVERY !== 0) continue;
-          const f = 1 - k / knobs.trail;
-          const twinkle = 0.5 + 0.5 * Math.sin(this.time * 11 + born * 1.7 + w * 2.3);
+          const seed = born * 31 + w * 7;
+          const f = Math.min(1, (1 - k / knobs.trail) * 1.6);
+          const twinkle = 0.5 + 0.5 * Math.sin(this.time * 13 + born * 1.7 + w * 2.3);
+          const sharp = twinkle ** 3; // bright only a moment: a glint
           between.copy(tail[k]!);
-          between.y -= 0.35 * (k / knobs.trail);
-          put(between, this.dust, (0.35 + 0.65 * twinkle) * Math.min(1, f * 1.6), 0.15 * (0.6 + 0.7 * twinkle), 1, born * 0.37);
+          between.x += (hash(seed + 1) - 0.5) * 0.16;
+          between.z += (hash(seed + 2) - 0.5) * 0.16;
+          between.y -= (0.25 + 0.25 * hash(seed + 3)) * (k / knobs.trail);
+          const roll = hash(seed);
+          if (roll < 0.15) put(between, this.dust, (0.25 + 1.2 * sharp) * f, 0.36 * (0.45 + 0.9 * sharp), FLARE_SHAPE, born * 0.37);
+          else put(between, this.dust, (0.3 + 0.8 * sharp) * f, 0.13 * (0.55 + 0.8 * twinkle), roll < 0.4 ? 4 : 1, born * 0.37);
           sparkles++;
         }
       }
     }
+    this.flares = flares;
     this.sparkles = sparkles;
     geometry.setDrawRange(0, n);
     positions.needsUpdate = true;

@@ -8,7 +8,7 @@ not changed (a Neuz player sees capes without slots or glow).
 
 | Question | Answer |
 | --- | --- |
-| Look | First "A. Mix" (a glow); then "wisps rather than actual glow ... from less wisps to more wisps that follows through": 2, 4, 7 and 12 glowing wisps weaving round and through the wings, their tails streaming behind as the wearer moves; then "more extravagant for max upgrade like same colors different shapes and shades": at 4/4 the heads are six spinning shapes in three shades of the card colour, and the tails shed sparkle dust |
+| Look | First "A. Mix" (a glow); then "wisps rather than actual glow ... from less wisps to more wisps that follows through": 2, 4, 7 and 12 glowing wisps weaving round and through the wings, their tails streaming behind as the wearer moves; then "more extravagant for max upgrade like same colors different shapes and shades": at 4/4 the heads are six spinning shapes in three shades of the card colour, and the tails shed sparkle dust; then "make it more glittery with flares": a starburst flare on each 4/4 head, bursting now and then, and twice the dust with glints |
 | Cards | 4 kinds, +5 each: STR (red), DEX (green), INT (violet), STA (blue). The glow takes the colour of the kind the cape holds most of; a tie goes to the card put in last |
 | Getting them | Cards drop from every monster of level 1-150 (the four together about as often as a Craft Stone) and GMs can make them. Slots open at the Piercing NPC as a suit's (Moonstone, 100,000 penya, the suit odds); a failed try never breaks the cape |
 | Neuz | Web client only |
@@ -42,9 +42,12 @@ not changed (a Neuz player sees capes without slots or glow).
   sparkle, diamond, ring, five-point star, six-petal flower), drawn in the fragment shader and spinning, in one of three
   shades of the card colour (pale towards white, the colour, deep with the weaker channels pressed down; `wispLook`
   gives each wisp its own pair, each wing all six shapes in all three shades). The heads are larger, the tails longer
-  (36 steps), and every 4th step of a tail leaves a twinkling speck of sparkle dust that stays where it fell and drifts
-  down as it fades. 1/4 to 3/4 are as before.
-- Cost: one draw a cape with cards (at most 12 x 115 points at 4/4); nothing at 0/4.
+  (36 steps), and every 2nd step of a tail leaves a twinkling speck of sparkle dust, scattered round the tail, that
+  stays where it fell and drifts down as it fades: most four-ray sparkles, some stars, about one in seven a glint (a
+  small flare that flashes). Each head also carries a starburst flare (shape 6: a long thin cross, fainter diagonals, a
+  small halo; four times the head's size) that turns slowly and bursts bright for 0.4 s once every 2.4 to 4.2 s, each
+  wisp at its own time (`flareBurst`, golden-ratio starts, so only a few burst together). 1/4 to 3/4 are as before.
+- Cost: one draw a cape with cards (at most 12 x 125 points at 4/4); nothing at 0/4.
 
 ## Files
 
