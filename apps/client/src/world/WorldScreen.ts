@@ -245,6 +245,8 @@ import { ANGELS, angelPercent, angelTarget, isAngelBuff } from './angel/angelRul
 import { AngelGauges, AngelLayer } from './render/AngelLayer';
 import type { AngelModel, AngelShown } from './render/AngelLayer';
 import { WeaponGlows, glowOf, weaponOption } from './render/weaponGlow';
+import { NO_WING_GLOW, isWingCapeId, wingGlowFromOption, wingGlowOf } from './items/wingCards';
+import type { WingGlowLevel } from './items/wingCards';
 import { ParticleLayer } from './render/ParticleLayer';
 import { PetParticles, createPetParticle } from './pets/petParticles';
 import { isClientMade, petMoverId } from './pets/raisedPet';
@@ -345,6 +347,8 @@ const MTI_HEAD = 140;
 /** `PARTS_LWEAPON`, `PARTS_RWEAPON`; `TRANSPARENT_MODE` (authorization.h): the glow's parts, and no glow while invisible. */
 const PARTS_LWEAPON = 9;
 const PARTS_RWEAPON = 10;
+/** `PARTS_CLOAK`: where a wing cape is worn (2026-11-26, its card glow). */
+const PARTS_CLOAK = 8;
 const TRANSPARENT_MODE = 0x2;
 const WING_CHECK_MS = 1100;
 /** `MTI_STAND2` (`Resource/defineNeuz.h`): the female model's GenStand2, the sex change preview's pose (2026-11-05). */
@@ -1686,6 +1690,7 @@ export class WorldScreen {
         // 2026-11-18 (ground mount): a mounted player's wolf, with its rider seated on it
         mountedOf: (mover) => isGroundMounted(mover),
         loadMount: loadMountModel(services),
+        wingGlowOf: (mover) => this.wingGlowOfMover(mover), // 2026-11-26 (wing cape cards)
       },
     );
     this.world!.onEquipmentChange = (mover) => {
@@ -3588,6 +3593,22 @@ export class WorldScreen {
       if (press === 'refused') this.sayRefusal({ kind: 'say', tid: 'TID_SBEVE_NOTUSEITEM' });
     } else return false;
     return true;
+  }
+
+  /**
+   * 2026-11-26 (wing cape cards, custom): how a player's wing cape glows: the own cape's from its slots in the bag, another
+   * player's from the cape's `m_aEquipInfo[PARTS_CLOAK].nOption` (bits 8-15, `wingGlowFromOption`); none while
+   * invisible, as the weapons' glow.
+   */
+  private wingGlowOfMover(mover: Mover): WingGlowLevel {
+    const player = mover.added.player;
+    if (player === undefined || (player.mode & TRANSPARENT_MODE) !== 0) return NO_WING_GLOW;
+    if (mover.isSelf) {
+      const item = this.own?.inventory?.get(this.own.equipmentObjectIds[PARTS_CLOAK] ?? NULL_ID);
+      return item !== undefined && isWingCapeId(item.itemId) ? wingGlowOf(item.piercing ?? []) : NO_WING_GLOW;
+    }
+    const worn = player.worn.find((w) => w.part === PARTS_CLOAK);
+    return worn !== undefined && isWingCapeId(worn.itemId) ? wingGlowFromOption(worn.option ?? 0) : NO_WING_GLOW;
   }
 
   /**

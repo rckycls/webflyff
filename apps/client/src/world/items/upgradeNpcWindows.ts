@@ -19,6 +19,7 @@ import type { ResControl, ResLayout } from '../hud/resWindow';
 import type { OwnState } from '../OwnState';
 import { PIERCING } from './itemWindowLayouts';
 import { slotTooltip } from './npcWindowKit';
+import { MAX_PIERCING_WING_CAPE, isWingCapeId } from './wingCards';
 
 const NULL_ID = 0xffffffff;
 /** The Moonstones (II_GEN_MAT_MOONSTONE, _1), the Sunstones (ORICHALCUM01, _1), Shining Oricalkum (ORICHALCUM02). */
@@ -56,10 +57,14 @@ const MAX_PIERCING_WEAPON = 10;
 /** The piercing's cost (`__EXT_PIERCING`): a flat 100,000 Penya. */
 export const PIERCING_COST = 100000;
 
-/** `CItemElem::IsPierceAble( NULL_ID, bSize )` (Item.cpp:694-741): a suit to 4 sockets, a shield or a weapon to 10. */
+/**
+ * `CItemElem::IsPierceAble( NULL_ID, bSize )` (Item.cpp:694-741): a suit to 4 sockets, a shield or a weapon to 10.
+ * 2026-11-26 (wing cape cards, custom): a wing cape to 4 (`items/wingCards.ts`).
+ */
 export function isPierceAble(prop: WebItemProp, size: number, next: boolean): boolean {
   const after = size + (next ? 1 : 0);
   if (prop.kind3 === IK3_SUIT) return after <= MAX_PIERCING_SUIT;
+  if (isWingCapeId(prop.id)) return after <= MAX_PIERCING_WING_CAPE;
   if (prop.kind3 === IK3_SHIELD || prop.kind2 === IK2_WEAPON_DIRECT || prop.kind2 === IK2_WEAPON_MAGIC) return after <= MAX_PIERCING_WEAPON;
   return false;
 }
@@ -729,7 +734,11 @@ export class SmeltSafetyWindow {
   /** `GetDefaultMaxSmeltValue` (:25197-25234): 10, 20 for an accessory, 4 sockets for a suit. */
   private defaultMax(): number {
     if (this.mode === 'accessory' || this.mode === 'element') return 20;
-    if (this.mode === 'piercing') return this.targetProp()?.kind3 === IK3_SUIT ? MAX_PIERCING_SUIT : MAX_PIERCING_WEAPON;
+    if (this.mode === 'piercing') {
+      const prop = this.targetProp();
+      if (prop !== undefined && isWingCapeId(prop.id)) return MAX_PIERCING_WING_CAPE; // 2026-11-26 (wing cape cards)
+      return prop?.kind3 === IK3_SUIT ? MAX_PIERCING_SUIT : MAX_PIERCING_WEAPON;
+    }
     return 10;
   }
 

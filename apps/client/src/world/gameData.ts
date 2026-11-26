@@ -25,6 +25,7 @@ import { itemEtcOf } from './items/itemTooltip';
 import type { ItemEtc } from './items/itemTooltip';
 import { withGroundMount } from './mount/groundMount';
 import { withCraftStone } from './items/craftCardRules';
+import { withWingCardStats, withWingCards } from './items/wingCards';
 
 /** NULL_ID, written `=` in `propItem.txt`: the `exclusive` and `baseIgnore` of an item that takes off and hides nothing. */
 export const NO_PART = -1;
@@ -167,7 +168,9 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
     store.json<WebSkill[]>(GAME_DATA_KEYS.skills),
   ]);
   const noFly = store.url(WORLD_NO_FLY_KEY) === null ? [] : await store.json<number[]>(WORLD_NO_FLY_KEY);
-  const itemEtc = store.url(ITEM_ETC_KEY) === null ? undefined : itemEtcOf(await store.json<WebItemEtc>(ITEM_ETC_KEY));
+  // 2026-11-26: with the wing cards' stats, which only the server's Resource has (`items/wingCards.ts`)
+  const itemEtc = store.url(ITEM_ETC_KEY) === null
+    ? undefined : withWingCardStats(itemEtcOf(await store.json<WebItemEtc>(ITEM_ETC_KEY)));
   const chat = store.url(CHAT_KEY) === null ? undefined : await store.json<WebChat>(CHAT_KEY);
   const ultimate = store.url(ULTIMATE_KEY) === null ? undefined : await store.json<WebUltimate>(ULTIMATE_KEY);
   const pets = store.url(PETS_KEY) === null ? undefined : await store.json<WebPets>(PETS_KEY); // pets R1
@@ -183,8 +186,8 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
     honorNeeds: new Map(Object.entries(honorNeeds).map(([id, need]) => [Number(id), need])),
     worlds: new Map(Object.entries(worlds).map(([id, folder]) => [Number(id), folder])),
     // 2026-11-18: with the ground mount's item, a custom item the client's packs never had (`groundMount.ts`); 2026-11-19
-    // with the Craft Stone too (`items/craftCardRules.ts`)
-    itemProps: withCraftStone(withGroundMount(new Map(itemProps.map((prop) => [prop.id, withPackMax(prop)])))),
+    // with the Craft Stone too (`items/craftCardRules.ts`); 2026-11-26 and the wing cards (`items/wingCards.ts`)
+    itemProps: withWingCards(withCraftStone(withGroundMount(new Map(itemProps.map((prop) => [prop.id, withPackMax(prop)]))))),
     jobs: jobs.map(withTitle),
     exp: exp.map((row) => ({
       exp1: BigInt(row.exp1), exp2: BigInt(row.exp2), lpPoint: row.lpPoint, limitExp: BigInt(row.limitExp),
