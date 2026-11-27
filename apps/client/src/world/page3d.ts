@@ -11,6 +11,7 @@ import type { WebGLRenderer } from 'three';
 import { debugOverlayShownHere } from '../debugOverlay';
 import { pageAssets, pageGameData } from '../pageAssets';
 import type { GameData } from './gameData';
+import { isTouchScreen, loadGameOptions } from './options/gameOptions';
 
 /** The page's renderer and overlay. */
 export interface Page3d {
@@ -18,6 +19,8 @@ export interface Page3d {
   holder: HTMLElement;
   overlay: Overlay;
   renderer: WebGLRenderer;
+  /** 2026-11-28 (graphics-presets): whether the renderer was made antialiased (the Video page's Anti-Aliasing then). */
+  antialias: boolean;
   /**
    * The page let the renderer and its WebGL context go (`releaseRenderer`, as the page was thrown away): nothing is
    * drawn after, and nothing that fails for it is a fault to say.
@@ -47,6 +50,19 @@ function hasWebGL2(doc: Document): boolean {
 }
 
 /**
+ * 2026-11-28 (graphics-presets): whether the page's renderer is made antialiased: the kept Anti-Aliasing, or on a first
+ * visit the device's first step's (a PC's Best Looking: on; a phone's Balanced: off).
+ */
+export function pageAntialias(storage: Pick<Storage, 'getItem'> | null, view: { matchMedia?: Window['matchMedia'] } | undefined): boolean {
+  return loadGameOptions(storage, isTouchScreen(view)).antiAliasing;
+}
+
+/** The page's local storage, or null where it is blocked. */
+function storageOf(doc: Document): Storage | null {
+  try { return doc.defaultView?.localStorage ?? null; } catch { return null; }
+}
+
+/**
  * Calls `release` once, when the page is thrown away: at a `pagehide` that is not persisted (a page closed, or left for
  * another). A page kept in the back/forward cache (`persisted`) keeps its context, to be shown again as it was.
  */
@@ -72,14 +88,16 @@ export function page3d(doc: Document): Page3d {
     // 2026-11-12: hidden on a build made for the players, unless the address has ?stats (debugOverlay.ts)
     const overlay = new Overlay(holder, { hidden: !debugOverlayShownHere(doc.defaultView?.location.search ?? '') });
     let renderer: WebGLRenderer;
+    // 2026-11-28 (graphics-presets): the Video page's Anti-Aliasing, as kept (a reload applies a change)
+    const antialias = pageAntialias(storageOf(doc), doc.defaultView ?? undefined);
     try {
-      renderer = createRenderer(holder, overlay);
+      renderer = createRenderer(holder, overlay, { antialias });
     } catch (error) {
       throw new NoWebGLError(error);
     }
     // whatever nothing catches still ends up on the overlay, as in the viewer
     installGlobalErrorHandlers(window, overlay);
-    page = { holder, overlay, renderer, released: false };
+    page = { holder, overlay, renderer, antialias, released: false };
     releaseOnPageHide(window, releasePage3d);
   }
   return page;
