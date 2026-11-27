@@ -2374,9 +2374,13 @@ export class WorldScreen {
     ], doc, this.data!.texts.get('TID_GAME_TOOLTIP_HOTKEY')?.text);
     this.mobileTools = mobileTools;
     // custom (owner 2026-11-27, "can we do a full screen button?"): the full screen button, in a third row under the
-    // shortcuts' first (hud/fullscreenButton.ts); a PC holds Esc in full screen, a phone asks for the landscape lock
+    // shortcuts' first (hud/fullscreenButton.ts); a PC holds Esc in full screen, a phone asks for the landscape lock; an
+    // iPhone's press tells, in the message box, how to add the game to the Home Screen
     this.fullscreenButton?.dispose();
-    this.fullscreenButton = new FullscreenButton(this.hudArt!, doc, () => this.pointerKind() === 'touch');
+    this.fullscreenButton = new FullscreenButton(this.hudArt!, doc, {
+      touch: () => this.pointerKind() === 'touch',
+      homeScreenHint: (text) => this.messageBox?.open(text, 'ok', () => {}),
+    });
     mobileTools.element.append(this.fullscreenButton.element);
     // 2026-11-20 (owner, "allow opening a window while walking on mobile"): a second finger's tap on a button, a tab, a
     // window's close button... while the first walks clicks it (the phone's browser makes no click of it)

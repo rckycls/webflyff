@@ -103,16 +103,89 @@ test('the full screen button: under the first shortcut, in and out of full scree
   await expect(button).toBeVisible();
 });
 
-test('no full screen button where the browser cannot (iPhone Safari)', async ({ page }) => {
-  await page.addInitScript(() => {
+/**
+ * A browser with no full screen for a page, as Safari on an iPhone; `standalone` gives `navigator.standalone` as iOS
+ * does (false in Safari, true in the Home Screen app), or leaves it out (any other browser).
+ */
+async function noFullscreen(page: Page, standalone?: boolean): Promise<void> {
+  await page.addInitScript((standalone) => {
     Object.defineProperty(Document.prototype, 'fullscreenEnabled', { configurable: true, get: () => false });
     Object.defineProperty(Element.prototype, 'requestFullscreen', { configurable: true, value: undefined });
     // Chromium has Safari's old names too
     Object.defineProperty(Document.prototype, 'webkitFullscreenEnabled', { configurable: true, get: () => false });
     Object.defineProperty(Element.prototype, 'webkitRequestFullscreen', { configurable: true, value: undefined });
-  });
+    if (standalone !== undefined) Object.defineProperty(Navigator.prototype, 'standalone', { configurable: true, get: () => standalone });
+  }, standalone);
+}
+
+const characterShortcut = (page: Page) =>
+  page.getByRole('toolbar', { name: 'Window shortcuts' }).getByRole('button', { name: 'Character', exact: true });
+
+test('no full screen button where the browser has neither full screen nor a Home Screen app', async ({ page }) => {
+  await noFullscreen(page);
   await playGateway(page);
   await enterFlaris(page);
-  await expect(page.getByRole('toolbar', { name: 'Window shortcuts' }).getByRole('button', { name: 'Character', exact: true })).toBeVisible();
+  await expect(characterShortcut(page)).toBeVisible();
   await expect(page.locator('.hud-fullscreen')).toBeHidden();
+});
+
+// 2026-11-27 (owner, "Yes, add it"): the iPhone's way, the Home Screen app
+test('an iPhone in Safari: the button tells how to add the game to the Home Screen', async ({ page, isMobile }, info) => {
+  await noFullscreen(page, false);
+  await playGateway(page);
+  await enterFlaris(page);
+  const button = page.getByRole('toolbar', { name: 'Window shortcuts' }).getByRole('button', { name: 'Full Screen', exact: true });
+  await expect(button).toBeVisible();
+  if (isMobile) await button.tap();
+  else await button.click();
+  const box = page.locator('.hud-message').filter({ hasText: 'Add to Home Screen' });
+  await expect(box).toBeVisible();
+  await expect(box.locator('.hud-message-text')).toContainText('Add to Home Screen');
+  // the text fits the box: nothing cut off at its bottom
+  const fits = await box.locator('.hud-message-text').evaluate((text) => text.scrollHeight <= text.clientHeight + 1);
+  expect(fits).toBe(true);
+  await page.screenshot({ path: info.outputPath('home-screen-hint.png') });
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
+  const ok = box.getByRole('button', { name: 'OK' });
+  if (isMobile) await ok.tap();
+  else await ok.click();
+  await expect(box).toBeHidden();
+});
+
+test('in the Home Screen app (no browser bars already): no button', async ({ page }) => {
+  await noFullscreen(page, true);
+  await playGateway(page);
+  await enterFlaris(page);
+  await expect(characterShortcut(page)).toBeVisible();
+  await expect(page.locator('.hud-fullscreen')).toBeHidden();
+});
+
+test("the game page's Home Screen app: its manifest and icons", async ({ page }) => {
+  await page.goto('/play/');
+  const found = await page.evaluate(async () => {
+    const href = (rel: string): string => document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`)?.href ?? '';
+    const size = async (url: string): Promise<number> => {
+      const image = new Image();
+      image.src = url;
+      await image.decode().catch(() => {});
+      return image.naturalWidth;
+    };
+    const response = await fetch(href('manifest'));
+    const manifest = await response.json() as {
+      start_url: string; scope: string; display: string; orientation: string; short_name: string;
+      icons: Array<{ src: string; sizes: string; purpose: string }>;
+    };
+    const icons = await Promise.all(manifest.icons.map(async (icon) => `${icon.sizes} ${icon.purpose} ${await size(icon.src)}`));
+    return {
+      ok: response.ok, manifest: { ...manifest, icons }, appleIcon: await size(href('apple-touch-icon')),
+      capable: document.querySelector('meta[name="apple-mobile-web-app-capable"]')?.getAttribute('content'),
+    };
+  });
+  expect(found.ok).toBe(true);
+  expect(found.manifest).toMatchObject({
+    start_url: '/play/', scope: '/play/', display: 'fullscreen', orientation: 'landscape', short_name: 'FlyFF',
+  });
+  expect(found.manifest.icons).toEqual(['192x192 any 192', '512x512 any 512', '512x512 maskable 512']);
+  expect(found.appleIcon).toBe(180);
+  expect(found.capable).toBe('yes');
 });

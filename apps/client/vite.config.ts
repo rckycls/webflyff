@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { serveDist } from '@flyffweb/scene/vite/serveDist.ts';
 import { defineConfig } from 'vite';
 import { devGatewayProxy } from './devGatewayProxy.ts';
+import { APP_DIR, homeScreenApp } from './homeScreenApp.ts';
 import { siteContent } from './siteContent.ts';
 import { siteHeaders } from './siteHeaders.ts';
 import { siteRoutes } from './siteRoutes.ts';
@@ -26,7 +27,9 @@ export default defineConfig(({ command }) => {
     appType: 'mpa',
     // No publicDir: dist/assets is ~1 GB and a build would copy it. serveDist serves the world's assets in place, as for the viewer.
     publicDir: false,
-    plugins: [serveDist({ distDir: path.join(flyffwebRoot, 'dist') }), siteRoutes(), siteContent(path.join(clientRoot, 'content'))],
+    // (2026-11-27: homeScreenApp copies play/app/, the home-screen app's manifest and icons, into the build)
+    plugins: [serveDist({ distDir: path.join(flyffwebRoot, 'dist') }), siteRoutes(), siteContent(path.join(clientRoot, 'content')),
+      homeScreenApp(path.join(clientRoot, APP_DIR))],
     define: gateway?.define,
     // `host` makes the dev server reachable from a phone on the same Wi-Fi.
     // `/api` is the web service (apps/web), as Caddy passes it on the hosted site; `WEB_API` points elsewhere. Both proxies

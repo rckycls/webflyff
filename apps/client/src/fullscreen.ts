@@ -8,8 +8,9 @@
 //   target, closes a window, opens the Start menu: hud/escape.ts), and a plain press would leave full screen first. The
 //   browser then says "Press and hold Esc to exit full screen". A browser without Keyboard Lock leaves at the first Esc.
 // - A phone in full screen asks for the landscape lock, which Android grants only there: the screen turns for real.
-// - iPhone Safari has no full screen for a page (only for a video): `canFullscreen` says no and the button is not shown.
-//   iPad Safari has the `webkit` names.
+// - iPhone Safari has no full screen for a page (only for a video): `canFullscreen` says no. There the button tells how
+//   to add the game to the Home Screen (`needsHomeScreen`), whose app opens without Safari's bars (play/app/). iPad
+//   Safari has the `webkit` names. In the Home Screen app (`isHomeScreenApp`), any phone's, the button is not shown.
 
 /** The full screen API with Safari's older `webkit` names, which TypeScript's DOM types leave out. */
 interface WebkitDocument {
@@ -35,6 +36,25 @@ export function canFullscreen(doc: Document): boolean {
   const element = doc.documentElement as HTMLElement & WebkitElement;
   if (typeof element.requestFullscreen === 'function' && doc.fullscreenEnabled === true) return true;
   return typeof element.webkitRequestFullscreen === 'function' && webkit.webkitFullscreenEnabled === true;
+}
+
+/**
+ * Whether the page runs as an app opened from the Home Screen (play/app/manifest.webmanifest), which has no browser bars
+ * already: iOS's `navigator.standalone`, or the manifest's display mode (Android: full screen).
+ */
+export function isHomeScreenApp(view: Window): boolean {
+  if ((view.navigator as Navigator & { standalone?: boolean }).standalone === true) return true;
+  return view.matchMedia?.('(display-mode: fullscreen), (display-mode: standalone)').matches === true;
+}
+
+/**
+ * Whether only the Home Screen gives this browser a page without bars: an iPhone (every browser there is Safari's engine,
+ * with no full screen for a page). iOS gives `navigator.standalone`; an iPad has the full screen (`canFullscreen`).
+ */
+export function needsHomeScreen(doc: Document): boolean {
+  const view = doc.defaultView;
+  if (view === null || canFullscreen(doc) || isHomeScreenApp(view)) return false;
+  return 'standalone' in view.navigator || /iPhone|iPod/.test(view.navigator.userAgent);
 }
 
 /** Whether the page is in full screen now (the API's; a browser's own F11 full screen is not seen). */
