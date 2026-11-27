@@ -28,7 +28,7 @@ shortcuts' tooltip with its name. With `?stats`, the phone's Stats button follow
 
 The game page (`play/index.html`) links a web app manifest (`play/app/manifest.webmanifest`: "Oldskool FlyFF", short
 name "FlyFF", start and scope `/play/`, display full screen, landscape) and the iPhone's tags
-(`apple-mobile-web-app-capable`, a black-translucent status bar, `apple-touch-icon`). Added to the Home Screen, the game
+(`apple-mobile-web-app-capable`, a black status bar, `apple-touch-icon`). Added to the Home Screen, the game
 opens from its icon without the browser's bars: on an iPhone as a Safari-less app, on Android in full screen and
 landscape. In such an app the button is not shown (`isHomeScreenApp`). The app keeps its own log-ins and settings,
 apart from Safari's: a player logs in there once more.
@@ -57,3 +57,23 @@ apart from Safari's: a player logs in there once more.
   chromium + phone suite ran once before the move (518 passed; the failures were these specs).
 
 Code only: no convert, no gear sync, no server change.
+
+## The iPhone app's taps (2026-11-28)
+
+The owner added the game to an iPhone's Home Screen from Chrome and recorded it: "Touch is not accurate". In the
+recording (1290 x 2796, a 430 x 932 pt phone held upright, the game turned) the game took 780 pt of the 932:
+- 59 pt of black at the top, under the status bar;
+- 93 pt of black at the bottom.
+
+That fits the turned frame (`turn/turnRules.ts` `turnBox`) built from a page 873 pt high with insets 59 and 34. With
+`black-translucent` the app is drawn under the status bar, but iOS reported the page 59 pt shorter than the screen. In
+that state the phone's own hit testing (the keyboard's keys are buttons the browser finds under the finger) did not
+match what was drawn. The frame's own sums use one box for the picture and the points, so they cannot drift apart.
+
+The fix: `apple-mobile-web-app-status-bar-style` "black". The app then starts below the status bar, as a Safari page
+does, and nothing of the game lies under it. It looks the same: the black band with the status bar was already there.
+The `?stats` panel has a line for a report from a real phone: `screen` WxH @Nx, `page` (the visual viewport) with its
+offset, `game` (the turned frame), and `app` in a Home Screen app.
+
+Not checked on a real iPhone here; the owner's check is in the update's steps. iOS may keep what it read when the icon was
+added, so the check removes the old icon and adds the game to the Home Screen again.
