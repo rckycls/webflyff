@@ -38,7 +38,15 @@ const apart = (a: Box, b: Box) => Math.hypot(centre(a).x - centre(b).x, centre(a
 
 test('the phone: centre texts at half size, bar and docked desktop chat at the bottom left, Attack 20% bigger with seven quick slots; the desktop as Neuz', async ({ page, isMobile }, info) => {
   await levelUp(page);
-  const line = page.locator('.hud-messages > div').first();
+  // 2026-11-27: a line of the test's own beside the level-up's, as the messages draw theirs: the level-up's fades and is
+  // taken out a few seconds on, and a slow run read it as it went (its font then NaN)
+  await page.locator('.hud-messages').evaluate((messages) => {
+    const probe = messages.ownerDocument.createElement('div');
+    probe.dataset.probe = '';
+    probe.textContent = 'Probe';
+    messages.append(probe);
+  });
+  const line = page.locator('.hud-messages > div[data-probe]');
   const lineFont = await line.evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
   const bar = page.locator('.hud-taskbar-strip');
   if (!isMobile) {
