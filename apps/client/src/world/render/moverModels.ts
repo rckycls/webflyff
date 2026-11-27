@@ -91,9 +91,11 @@ export function loadMoverModel(
     if (loaded.length === 0) throw new Error(`none of its parts could be loaded (${look.parts.join(', ')})`);
     if (look.textureEx !== undefined) useTextureSet(loaded.map((part) => part.gltf.scene), look.textureEx, store, report);
     if (skeleton === null) return plainModel(loaded[0]!.gltf, textures);
-    const hair = loaded.find((part) => partSlot(part.key) === 'hair')?.gltf.scene.getObjectByName('lod0');
+    // 2026-11-28 (graphics-presets): every level of the hair (the character keeps lod1 and lod2 for the Video page's Detail)
+    const hairScene = loaded.find((part) => partSlot(part.key) === 'hair')?.gltf.scene;
+    const hair = ['lod0', 'lod1', 'lod2'].flatMap((name) => hairScene?.getObjectByName(name) ?? []);
     const character = await assembleCharacter(await skeleton, loaded.map((part) => part.gltf), textures);
-    if (hair !== undefined && look.hairColor !== null) tintHair(hair, look.hairColor);
+    if (look.hairColor !== null) for (const level of hair) tintHair(level, look.hairColor);
     return character;
   };
 }
@@ -139,6 +141,7 @@ async function plainModel(gltf: GLTF, textures: SceneServices['textures']): Prom
   return {
     root,
     mixer: new AnimationMixer(root),
+    setLevel: () => false, // 2026-11-28 (graphics-presets): a plain object keeps its lod0
     grips: null,
     events,
     box: () => unionModelBoxes(boxes),

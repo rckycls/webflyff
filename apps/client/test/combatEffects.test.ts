@@ -11,6 +11,8 @@ import { WARM_UP_EFFECTS, playCombatEvent, playOwnEvent } from '../src/world/fx/
 import type { CombatFxOut, CombatFxWorld, FxMover } from '../src/world/fx/combatEffects';
 import { Xi } from '../src/world/fx/EffectManager';
 import type { EffectRequest } from '../src/world/fx/EffectManager';
+import type { EffectParties } from '../src/world/fx/effectFilter';
+import type { CombatEvent } from '../src/world/WorldState';
 import { Ik3 } from '../src/world/sim/constants';
 import { normalize, sub } from '../src/world/sim/d3dx';
 
@@ -57,12 +59,17 @@ type Played =
   | { flash: [number, Vec3] | [number, Vec3, Vec3] }
   | { shake: number };
 
-function recorder(): { played: Played[]; out: CombatFxOut } {
+function recorder(): { played: Played[]; parties: EffectParties[]; out: CombatFxOut } {
   const played: Played[] = [];
+  const parties: EffectParties[] = [];
   return {
     played,
+    parties,
     out: {
-      effect: (request) => void played.push({ effect: request }),
+      effect: (request, who) => {
+        played.push({ effect: request });
+        parties.push(who); // 2026-11-28 (graphics-presets)
+      },
       number: (pos, value, ownHurt) => void played.push({ number: [pos, value, ownHurt] }),
       flash: (moverId, direction, color) => void played.push({ flash: color === undefined ? [moverId, direction] : [moverId, direction, color] }),
       shake: (moverId) => void played.push({ shake: moverId }),
@@ -440,5 +447,28 @@ describe('playCombatEvent: the first jobs\' skill effects (CCtrl::CreateSkillSfx
     const r = recorder();
     playCombatEvent(hit(146, OTHER_ID), { ...worldOf(), skills: skillsOf() }, r.out);
     expect(r.played).toEqual([{ effect: { xi: 400, pos: OWN_AT, followId: OTHER_ID, followDest: true, seconds: 30 } }]);
+  });
+
+  it('2026-11-28 (graphics-presets, Effects): a combat effect says its maker and its target; a level up, a spawn or an effect at a place says neither', () => {
+    const r = recorder();
+    const world = { ...worldOf(), skills: skillsOf() };
+    playCombatEvent(hit(146, OTHER_ID), world, r.out); // a lasting skill of OWN_ID's on OTHER_ID
+    playCombatEvent({ kind: 'cast', casterId: OTHER_ID, xi: 300 }, world, r.out);
+    playCombatEvent({ kind: 'hit', victimId: MONSTER_ID, attackerId: OWN_ID, hit: 60, flags: AttackFlag.CRITICAL1, attackerInView: true }, world, r.out);
+    playCombatEvent({ kind: 'attackerHit', attackerId: OWN_ID, victimId: MONSTER_ID, weapon: SWORD }, world, r.out);
+    playCombatEvent({ kind: 'sfxObj', xi: 5, pos: null, moverId: OTHER_ID }, world, r.out); // a skill's srcSfx on its user
+    playCombatEvent({ kind: 'levelUp', moverId: OTHER_ID }, world, r.out);
+    playCombatEvent({ kind: 'spawned', moverId: MONSTER_ID } as CombatEvent, world, r.out);
+    playCombatEvent({ kind: 'sfxObj', xi: 5, pos: [1, 2, 3], moverId: null }, world, r.out);
+    expect(r.parties).toEqual([
+      { by: OWN_ID, on: OTHER_ID },
+      { by: OTHER_ID, on: null },
+      { by: OWN_ID, on: MONSTER_ID },
+      { by: OWN_ID, on: MONSTER_ID },
+      { by: OTHER_ID, on: null },
+      { by: null, on: null },
+      { by: null, on: null },
+      { by: null, on: null },
+    ]);
   });
 });

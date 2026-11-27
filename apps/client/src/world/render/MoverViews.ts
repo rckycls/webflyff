@@ -12,7 +12,7 @@
 // flashes a model and shakes a monster's drawing (`sparks.ts`): `flash` and `shake`, stepped with the rules.
 
 import { attachHeld, geometryBytes, handPosition } from '@flyffweb/scene';
-import type { AssembledCharacter, LoopedMotion, ModelBox, Overlay } from '@flyffweb/scene';
+import type { AssembledCharacter, CharacterLevel, LoopedMotion, ModelBox, Overlay } from '@flyffweb/scene';
 import { toWebPosition } from '@flyffweb/formats';
 import type { MotionEvents, Vec3, WebItemProp, WebMover } from '@flyffweb/formats';
 import type { AnimationAction, AnimationMixer, Camera, Object3D, Scene } from 'three';
@@ -29,6 +29,7 @@ import { isDie } from '../WorldState';
 import type { Mover, WorldChanges } from '../WorldState';
 import { MI_FEMALE, MI_MALE, Parts } from './looks';
 import type { MoverLook } from './looks';
+import type { DetailLevel } from '../options/gameOptions';
 import type { HeldItem, MountModel, RideModel } from './moverModels';
 import {
   MOUNT_FEEL, MOUNT_FITS, WOLF_IDLE_AFTER_SECONDS, angleDelta, bankFor, ease, easeAngle, gallop, gallopStrength, isMoving,
@@ -37,6 +38,7 @@ import {
 import type { MountFit, WolfMotion } from '../mount/groundMount';
 import { findMountBones, holdWolf, saddleOf, seatRider, straddle, unstraddle } from '../mount/mountRig';
 import type { MountBones } from '../mount/mountRig';
+import { detailLevelOf } from './moverDetail';
 import { moverMatrix } from './picking';
 import type { PickCandidate } from './picking';
 import {
@@ -489,16 +491,23 @@ export class MoverViews {
    * off screen looks no different; past the nearest `limit` the farther ones of a crowd are not shown, as Neuz's own
    * view range leaves out the far ones.
    */
-  cull(camera: Camera, focus: Vec3, limit: number, keep: (objectId: number) => boolean): void {
+  cull(camera: Camera, focus: Vec3, limit: number, keep: (objectId: number) => boolean, detail: DetailLevel = 0): void {
     camera.updateMatrixWorld();
     CULL_FRUSTUM.setFromProjectionMatrix(CULL_MATRIX.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const inView = this.inView;
     inView.length = 0;
+    const eye = camera.position;
     for (const view of this.views.values()) {
       const { mover } = view;
       if (mover.isSelf || keep(mover.objectId)) {
         this.show(view, true);
+        this.setLevel(view, 0); // 2026-11-28 (graphics-presets): the own, the target, the party at full detail
         continue;
+      }
+      // 2026-11-28 (graphics-presets): the Video page's Detail, by the distance to the camera (`m_fDistCamera`)
+      if (view.model !== null) {
+        const [px, py, pz] = view.scrPos;
+        this.setLevel(view, detailLevelOf(Math.hypot(px - eye.x, py - eye.y, -pz - eye.z), detail));
       }
       const scale = mover.added.scale;
       const head = view.head ?? CULL_RADIUS;
@@ -520,6 +529,15 @@ export class MoverViews {
 
   /** The views `cull` found in view, nearest first (kept, so a frame makes no new array). */
   private readonly inView: View[] = [];
+
+  /**
+   * 2026-11-28 (graphics-presets, final review): the view's model at detail `level`. A level shown anew was off the
+   * model while the body faded or came whole again (assemble.ts), and a few parts' levels have materials of their own:
+   * the body's see-through is put on it again, or taken off.
+   */
+  private setLevel(view: View, level: CharacterLevel): void {
+    if (view.model?.setLevel(level) === true) this.fade(view, view.alpha);
+  }
 
   /** Puts a view's holder in the scene (drawn) or takes it out (`cull`). */
   private show(view: View, drawn: boolean): void {

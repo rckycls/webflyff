@@ -252,6 +252,27 @@ test.describe('fighting against the pretend world server', () => {
     expect((await page.evaluate(() => window.__client!.stats())).errors).toEqual([]);
   });
 
+  // 2026-11-28 (graphics-presets): a shader made the first time something is drawn freezes that frame; the fight's are
+  // made while the world loads
+  test('the shaders of the first fight are prepared while the world loads: no new one when it starts', async ({ page }) => {
+    const script = fight();
+    const answers: ScriptMessage[][] = [[writeDamage(MONSTER_ID, SELF_ID, 10, AttackFlag.GENERIC)]];
+    script.on('meleeAttack', () => answers.shift() ?? [], { until: 'meleeAttack' });
+    const gateway = await playGateway(page, script, { listed: NEW_CHARACTER });
+    await enterFlaris(page);
+    const programs = async (): Promise<string[]> => (await page.evaluate(() => window.__client!.perf())).shaders;
+    await page.waitForTimeout(500);
+    const loaded = await programs();
+    await tapMover(page, MONSTER_ID);
+    await expect.poll(() => targetsOf(gateway)).toEqual([[MONSTER_ID, 2]]);
+    await tapMover(page, MONSTER_ID);
+    await expect.poll(async () => countOf(await played(page), Xi.HIT_SWORD01), ON_FRAMES).toBeGreaterThan(0);
+    await expect.poll(async () => (await played(page)).numbers, ON_FRAMES).toMatchObject([{ value: 10, ownHurt: false }]);
+    await page.waitForTimeout(500);
+    // none made for the fight (some of the loading screen's may have gone)
+    expect((await programs()).filter((key) => !loaded.includes(key)).map((key) => key.slice(0, 120))).toEqual([]);
+  });
+
   // Spec §3.5: the Aibatt attacks Webby where it stands, then kills it; Lodestar brings it back where the server says
   test("the Aibatt's swing and an own-hurt number, then the own death and the lodestar's revival", async ({ page }) => {
     const script = fight();

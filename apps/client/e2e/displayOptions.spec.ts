@@ -66,6 +66,12 @@ async function openVideo(page: Page): Promise<ReturnType<Page['locator']>> {
 }
 
 test('the Video page: names, glow, characters, resolution and object range applied at once, and kept', async ({ page }) => {
+  // 2026-11-28 (graphics-presets): last week's settings kept (Custom), so that phones do not start at Balanced
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('kept') !== null) return;
+    sessionStorage.setItem('kept', '1');
+    localStorage.setItem('flyffweb.gameOptions', JSON.stringify({ graphics: 'custom', resolution: 0, crowd: 0, objectRange: 1 }));
+  });
   await enter(page);
   await expect.poll(() => tagOf(page, LEAD_ID), ON_FRAMES).toBe('Lead');
   await expect.poll(() => tagOf(page, aibatt.objectId), ON_FRAMES).toBe('Aibatt');
@@ -139,6 +145,66 @@ test('the options kept are drawn from the start of the next visit', async ({ pag
   expect(now.drawnLimit).toBe(isPhone() ? 20 : 30);
   const screen = await page.evaluate(() => Math.min(window.devicePixelRatio, matchMedia('(pointer: coarse)').matches ? 1.5 : 2));
   expect(now.pixelRatio).toBeCloseTo(screen * 0.75, 5);
+});
+
+test('2026-11-28 (graphics-presets): the Graphics slider sets every setting at once, a hand change makes it Custom', async ({ page }) => {
+  await enter(page);
+  const option = await openVideo(page);
+  const slider = option.locator('[data-option="graphics"]');
+  const stepName = option.locator('[data-static="graphicsStep"]');
+  const radio = (id: string, level: number) => option.locator(`.hud-radio[data-option="${id}"][data-value="${level}"]`);
+  // the first visit: a PC at Best Looking, a phone at Balanced
+  await expect(slider).toHaveAttribute('aria-valuenow', isPhone() ? '2' : '4');
+  await expect(stepName).toHaveText(isPhone() ? 'Balanced' : 'Best Looking');
+  await shot(page, 'graphics-first');
+  // (the phone's Balanced has Resolution Auto, which may have softened the view already: the screen's own ratio is used)
+  const screen = await page.evaluate(() => Math.min(window.devicePixelRatio, matchMedia('(pointer: coarse)').matches ? 1.5 : 2));
+  const before = { pixelRatio: screen };
+  // to Fastest: every setting the slider covers at its Fastest value, at once
+  await slider.focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowLeft');
+  await expect(stepName).toHaveText('Fastest');
+  await expect(radio('crowd', 2)).toHaveAttribute('aria-checked', 'true');
+  await expect(radio('detail', 2)).toHaveAttribute('aria-checked', 'true');
+  await expect(radio('frameRate', 0)).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(async () => (await display(page)).drawnLimit).toBe(isPhone() ? 10 : 15);
+  await expect.poll(async () => (await display(page)).pixelRatio).toBeCloseTo(before.pixelRatio / 2, 5);
+  await expect.poll(async () => (await display(page)).glows, ON_FRAMES).toBe(0);
+  await shot(page, 'graphics-fastest');
+  expect(await kept(page)).toMatchObject({
+    graphics: 0, resolution: 2, objectRange: 2, crowd: 2, detail: 2, effects: 2, othersItemGlow: false, frameRate: 0, antiAliasing: false,
+  });
+  // Anti-Aliasing changed on a PC (on at Best Looking): the reload line; a phone's renderer was made without it (Balanced)
+  if (isPhone()) await expect(option.locator('[data-static="reloadNote"]')).toBeHidden();
+  else await expect(option.locator('[data-static="reloadNote"]')).toBeVisible();
+  // a hand change: Custom; the names are not the slider's
+  await option.locator('.hud-six-frame[data-option="showOthersName"]').click();
+  await expect(stepName).toHaveText('Fastest');
+  await radio('detail', 0).click();
+  await expect(stepName).toHaveText('Custom');
+  expect(await kept(page)).toMatchObject({ graphics: 'custom', detail: 0 });
+  await page.waitForTimeout(300);
+  expect((await page.evaluate(() => window.__client!.perf())).errors).toEqual([]);
+});
+
+test('2026-11-28 (graphics-presets): a kept step is drawn from the start of the next visit', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('kept') !== null) return;
+    sessionStorage.setItem('kept', '1');
+    localStorage.setItem('flyffweb.gameOptions', JSON.stringify({
+      graphics: 0, resolution: 2, objectRange: 2, crowd: 2, detail: 2, effects: 2, myItemGlow: true, othersItemGlow: false,
+      frameRate: 0, antiAliasing: false,
+    }));
+  });
+  await enter(page);
+  const now = await display(page);
+  expect(now.drawnLimit).toBe(isPhone() ? 10 : 15);
+  const screen = await page.evaluate(() => Math.min(window.devicePixelRatio, matchMedia('(pointer: coarse)').matches ? 1.5 : 2));
+  expect(now.pixelRatio).toBeCloseTo(screen * 0.5, 5);
+  const option = await openVideo(page);
+  await expect(option.locator('[data-static="graphicsStep"]')).toHaveText('Fastest');
+  // made without antialiasing, as kept: no reload line
+  await expect(option.locator('[data-static="reloadNote"]')).toBeHidden();
 });
 
 /** Two fingers on the world, `from` px apart, moved to `to` px apart, then let go (CDP touches, as a phone's). */

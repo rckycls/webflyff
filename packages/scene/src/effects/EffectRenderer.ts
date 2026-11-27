@@ -1,9 +1,9 @@
 import { toWebMatrixInto } from '@flyffweb/formats';
 import type { Vec3 } from '@flyffweb/formats';
-import type { Camera, Scene, Texture } from 'three';
+import type { Camera, Texture } from 'three';
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, DataTexture, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, Group, Mesh,
-  NormalBlending, RGBAFormat, ShaderMaterial, UnsignedByteType,
+  NormalBlending, RGBAFormat, Scene, ShaderMaterial, UnsignedByteType,
 } from 'three';
 import { checkerTexture } from '../assets/placeholder';
 import type { TextureCache } from '../assets/loaders';
@@ -185,6 +185,20 @@ function effectMaterial(): ShaderMaterial {
   });
 }
 
+/** 2026-11-27 (weapon glow): a batch's material, additive, over `texture`. */
+function batchMaterial(texture: Texture | null): ShaderMaterial {
+  return new ShaderMaterial({
+    uniforms: { map: { value: texture } },
+    vertexShader: BATCH_VERTEX_SHADER,
+    fragmentShader: BATCH_FRAGMENT_SHADER,
+    transparent: true,
+    depthTest: true,
+    depthWrite: false,
+    side: DoubleSide,
+    blending: AdditiveBlending,
+  });
+}
+
 /** 2026-11-27 (weapon glow): a batch's buffers: positions, UVs and alphas of `vertices`, and `indices` 32-bit indices. */
 function batchGeometry(vertices: number, indices: number): BufferGeometry {
   const geometry = new BufferGeometry();
@@ -332,9 +346,31 @@ export class EffectRenderer {
     }
   }
 
+  /**
+   * 2026-11-28 (graphics-presets): a scene of one shown mesh of each shader the effects draw with (a part's, a batch's),
+   * for `renderer.compileAsync( scene, camera, stage )` while the world loads, so that the first effect does not stop a
+   * frame to build its shader. Its materials are kept until `dispose`, so that three.js keeps their programs.
+   */
+  warmUpScene(): Scene {
+    const scene = new Scene();
+    const part = effectMesh(this.quadGeometry);
+    part.visible = true;
+    const batch: EffectMesh = new Mesh(batchGeometry(3, 3), batchMaterial(null));
+    batch.frustumCulled = false;
+    this.warm.push(part, batch);
+    scene.add(part, batch);
+    return scene;
+  }
+
+  /** 2026-11-28 (graphics-presets): the warm-up scenes' meshes, freed with the renderer. */
+  private readonly warm: EffectMesh[] = [];
+
   /** Takes the meshes off the scene and frees them. The textures belong to whoever made `textures`. */
   dispose(): void {
     this.root.removeFromParent();
+    for (const mesh of this.warm) mesh.material.dispose();
+    this.warm[1]?.geometry.dispose();
+    this.warm.length = 0;
     this.quadGeometry.dispose();
     for (const mesh of this.quads) mesh.material.dispose();
     for (const { mesh } of this.cones) {
@@ -411,16 +447,7 @@ export class EffectRenderer {
     if (batch === undefined) {
       const vertexCapacity = Math.max(BATCH_FIRST_VERTICES, vertices);
       const indexCapacity = Math.max(BATCH_FIRST_VERTICES * 3, indices);
-      const material = new ShaderMaterial({
-        uniforms: { map: { value: texture } },
-        vertexShader: BATCH_VERTEX_SHADER,
-        fragmentShader: BATCH_FRAGMENT_SHADER,
-        transparent: true,
-        depthTest: true,
-        depthWrite: false,
-        side: DoubleSide,
-        blending: AdditiveBlending,
-      });
+      const material = batchMaterial(texture);
       const mesh: EffectMesh = new Mesh(batchGeometry(vertexCapacity, indexCapacity), material);
       // its vertices are in the scene already, and change every frame
       mesh.matrixAutoUpdate = false;

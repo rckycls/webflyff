@@ -27,6 +27,8 @@ export interface ClientPerf extends OverlaySnapshot {
    * budget counts what was asked for before it.
    */
   onScreenAt: number | null;
+  /** 2026-11-28 (graphics-presets): the shader programs three.js holds now, by their cache keys. */
+  shaders: string[];
 }
 
 /**

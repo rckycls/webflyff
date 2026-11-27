@@ -61,6 +61,13 @@ describe('Missiles: the wand\'s CSfxItemWandAtk1 (Sfx.cpp:836-951)', () => {
     expect(missiles.views()[0]).toMatchObject({ xi: XI_FIR_WAND01, scale: 1.7, loopFrame: 20 });
   });
 
+  it('2026-11-28 (graphics-presets, final review): a missile in flight says who shot it and at whom (the Video page\'s Effects)', () => {
+    const missiles = new Missiles(recorder().shots);
+    missiles.launch(wand());
+    missiles.launch(arrow({ sourceId: MONSTER, targetId: OWN }));
+    expect(missiles.views().map((v) => [v.sourceId, v.targetId])).toEqual([[OWN, MONSTER], [MONSTER, OWN]]);
+  });
+
   it("it arrives inside a third of the box's half sum, reports the next tick, and plays sfx_HitWand01 1 m up", () => {
     const { view } = world();
     const { reports, shots } = recorder();

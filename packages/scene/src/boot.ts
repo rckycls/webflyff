@@ -24,13 +24,22 @@ function messageOf(error: unknown): string {
 }
 
 /**
+ * The renderer's settings: antialiased unless `options.antialias` is false (2026-11-28, graphics-presets: the Video page's
+ * Anti-Aliasing, which a WebGL context cannot change once made), on the high-performance GPU.
+ */
+export function rendererParameters(options: { antialias?: boolean } = {}): { antialias: boolean; powerPreference: 'high-performance' } {
+  return { antialias: options.antialias ?? true, powerPreference: 'high-performance' };
+}
+
+/**
  * The page's renderer, its canvas appended to `container`, sized to the window and following it. Whatever goes wrong
  * with it (a shader that does not compile, a lost context) ends up on `overlay`; a browser without WebGL throws.
+ * 2026-11-28 (graphics-presets): `options.antialias`, see `rendererParameters`.
  */
-export function createRenderer(container: HTMLElement, overlay: Overlay): WebGLRenderer {
+export function createRenderer(container: HTMLElement, overlay: Overlay, options: { antialias?: boolean } = {}): WebGLRenderer {
   let renderer: WebGLRenderer;
   try {
-    renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer = new WebGLRenderer(rendererParameters(options));
   } catch (error) {
     throw new Error(`WebGL is not available: ${messageOf(error)}`, { cause: error });
   }

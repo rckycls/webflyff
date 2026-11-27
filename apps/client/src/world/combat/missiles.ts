@@ -131,6 +131,9 @@ export interface MissileView {
   scale: number;
   /** The frame the flight model goes back to 0 at (the wand's 20), or null: back to 0 at the model's end (the arrow). */
   loopFrame: number | null;
+  /** 2026-11-28 (graphics-presets, final review): who shot it and at whom (the Video page's Effects keeps the own side's). */
+  sourceId: number;
+  targetId: number;
 }
 
 /** A hit to show: its effect (`XI_*`) at `pos`, turned to `angle` (degrees), between `sourceId` and `targetId`. */
@@ -335,6 +338,7 @@ export class Missiles {
       const view: MissileView = {
         id: missile.id, xi: missile.flightXi, pos: missile.pos, rotation: missile.rotation, scale: missile.scale,
         loopFrame: missile.cls === 'wand' ? WAND_LOOP : null, // the yoyo's goes back at its end (:1320-1323)
+        sourceId: missile.sourceId, targetId: missile.targetId,
       };
       if (missile.cls !== 'junkBow') {
         views.push(view);

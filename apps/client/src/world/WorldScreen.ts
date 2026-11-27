@@ -169,8 +169,15 @@ import { MMI_ADD_MESSENGER, MMI_CHEER, MMI_DUEL, MMI_DUEL_PARTY, MMI_INVITE_COMP
 import { MMI_QUERYEQUIP } from './party/playerMenu';
 import { QueryEquipWindow } from './hud/queryEquipWindow';
 import type { QueryEquipTarget } from './hud/queryEquipWindow';
-import { CROWD_LIMITS, GLOW_LIMITS, RESOLUTION_SCALES, combatMusicOf, gameOptionCommand, loadGameOptions, saveGameOptions } from './options/gameOptions';
+import {
+  CROWD_LIMITS, FRAME_RATE_CAPS, GLOW_LIMITS, combatMusicOf, fixedResolutionScale, gameOptionCommand, isTouchScreen, loadGameOptions,
+  saveGameOptions,
+} from './options/gameOptions';
 import type { GameOptions } from './options/gameOptions';
+import { AutoResolution } from './options/autoResolution';
+import { FramePacer } from './options/framePacer';
+import { effectShown } from './fx/effectFilter';
+import type { EffectParties } from './fx/effectFilter';
 import type { QueryEquipPart } from '@flyffweb/protocol';
 import { vipLevelOf } from '@flyffweb/protocol';
 import { PartyHpBars } from './render/PartyHpBars';
@@ -400,6 +407,8 @@ const LOAD_LIMIT_MS = 60_000;
 const PRELOAD_WAIT_MS = 10_000;
 /** The tiles shown around the player: 3 x 3, as the viewer's world view by default. */
 const RADIUS = 1;
+/** 2026-11-28 (graphics-presets): the longest the shader warm-up holds the loading screen (`warmShaders`). */
+const WARM_UP_MS = 3000;
 /** What the test hooks keep of what was played (`ClientPlayed`): the latest of each kind, so a long session stays small. */
 const PLAYED_KEPT = 256;
 
@@ -725,7 +734,19 @@ export class WorldScreen {
    * 2026-11-17 (view-equip-options): the other `g_Option` settings of the Option window (options/gameOptions.ts): Trading,
    * Party Invites, Automatic Attack, Translucency and Battle Music, kept in the browser's storage.
    */
-  private readonly gameOptions = loadGameOptions(autoPlayStorage());
+  // 2026-11-28 (graphics-presets): the defaults and the first visit depend on the device (a phone: Balanced)
+  private readonly gameOptions = loadGameOptions(autoPlayStorage(), isTouchScreen(globalThis));
+  /** 2026-11-28 (graphics-presets): the Video page's Frame Rate: a frame is drawn on its schedule only (options/framePacer.ts). */
+  private readonly pacer = Object.assign(new FramePacer(), { cap: FRAME_RATE_CAPS[this.gameOptions.frameRate] });
+  /** 2026-11-28 (graphics-presets): Resolution Auto's controller while Resolution is Auto (options/autoResolution.ts), else null. */
+  private autoResolution: AutoResolution | null = null;
+
+  /** 2026-11-28 (graphics-presets): Resolution Auto from High again, its budget the Frame Rate's; none for a fixed Resolution. */
+  private resetAutoResolution(): void {
+    this.autoResolution = this.gameOptions.resolution === 3
+      ? new AutoResolution(() => 1000 / (FRAME_RATE_CAPS[this.gameOptions.frameRate] ?? 60))
+      : null;
+  }
   /** 2026-11-17 (view-equip-options): the View Equipment window (hud/queryEquipWindow.ts). */
   private queryEquipWindow: QueryEquipWindow | undefined;
   private friendHud: FriendHud | undefined;
@@ -1053,6 +1074,8 @@ export class WorldScreen {
         return {
           ...overlay.snapshot(), renderer: rendererCounts(renderer), loadedTiles: this.stage?.loadedTiles() ?? [],
           onScreenAt: this.onScreenAt,
+          // 2026-11-28 (graphics-presets): which shader programs exist, for the warm-up's test
+          shaders: (renderer.info.programs ?? []).map((program) => program.cacheKey),
         };
       },
       camera: () => toWebPosition(this.backCamera.view?.position ?? [0, 0, 0]),
@@ -1705,7 +1728,8 @@ export class WorldScreen {
     this.stage = stage;
     // 2026-11-27 (display-options): the Video page's Object Range and Resolution, as kept
     stage.setObjectRange(this.gameOptions.objectRange);
-    setRenderScale(services.renderer, RESOLUTION_SCALES[this.gameOptions.resolution]);
+    setRenderScale(services.renderer, fixedResolutionScale(this.gameOptions.resolution));
+    this.resetAutoResolution(); // 2026-11-28 (graphics-presets): Resolution Auto starts again at High
     // Piece 7 M5: the world's size for the flight collision's edge (ClipX, ClipZ)
     (this.ground as { extent?: readonly [number, number] }).extent = stage.ground().extent;
     const { size, mapSize, mpu } = stage.manifest;
@@ -1760,6 +1784,8 @@ export class WorldScreen {
     });
     const loaded = await Promise.all([stage.ready(), this.views.settled(), sheets]);
     if (this.over || generation !== this.stageGeneration) return;
+    await this.warmShaders(stage, services.renderer); // 2026-11-28 (graphics-presets)
+    if (this.over || generation !== this.stageGeneration) return;
     if (loaded[2]) {
       try {
         await this.indicators.loadArtwork(loaded[2], (key) => services.store.url(key));
@@ -1770,6 +1796,25 @@ export class WorldScreen {
     if (this.over || generation !== this.stageGeneration) return;
     clearTimeout(this.loadTimer);
     this.showWorld(loaded[2]);
+  }
+
+  /**
+   * 2026-11-28 (graphics-presets): the shaders of what the world draws, built while the loading screen is up (three.js'
+   * `compileAsync`, in the background where the browser can): the stage as it is (ground, objects, characters in view,
+   * water) and one mesh of each effect shader (`EffectRenderer.warmUpScene`), so that the first effect or monster does
+   * not stop a frame to build one. Given up after `WARM_UP_MS`; a failure only leaves them to be built when first drawn.
+   */
+  private async warmShaders(stage: WorldStage, renderer: WebGLRenderer): Promise<void> {
+    const warm = this.effectRenderer?.warmUpScene();
+    const compile = async (): Promise<void> => {
+      if (warm !== undefined) await renderer.compileAsync(warm, stage.camera, stage.scene);
+      await renderer.compileAsync(stage.scene, stage.camera);
+    };
+    try {
+      await Promise.race([compile(), new Promise<void>((resolve) => setTimeout(resolve, WARM_UP_MS))]);
+    } catch (error) {
+      this.reportOnce(`shader warm-up: ${messageOf(error)}`, error);
+    }
   }
 
   /**
@@ -3234,6 +3279,8 @@ export class WorldScreen {
       sendDuelRequests: (accept) => this.session.sendDuelRequests(accept),
       translucent: (on) => this.applyWindowAlpha(on),
       display: (option) => this.applyDisplay(option), // 2026-11-27 (display-options): the Video page
+      touch: () => this.pointerKind() === 'touch', // 2026-11-28 (graphics-presets): its Graphics steps
+      antialiasActive: this.page?.antialias ?? true,
     }, doc);
     this.applyWindowAlpha(this.gameOptions.translucent);
     this.queryEquipWindow = new QueryEquipWindow(this.hudArt!, this.data!, doc);
@@ -3914,8 +3961,11 @@ export class WorldScreen {
     const views = this.views!;
     const played = this.playedSoFar;
     const step = this.stepsRun;
+    // 2026-11-28 (graphics-presets): the Video page's Effects (fx/effectFilter.ts), the own side's always drawn
+    const shown = this.effectGate();
     const out: CombatFxOut = {
-      effect: (request) => {
+      effect: (request, parties) => {
+        if (shown !== null && !shown(parties, request.pos)) return;
         keep(played.effects, { xi: request.xi, step });
         effects.play(request);
       },
@@ -3942,7 +3992,7 @@ export class WorldScreen {
           out.effect({
             xi, pos: [caster.act.body.pos[0], caster.act.body.pos[1], caster.act.body.pos[2]], followId: id,
             whileTrue: () => ((world.movers.get(id)?.stateMode ?? 0) & STATE_BASEMOTION_MODE) !== 0,
-          });
+          }, { by: id, on: null });
         }
         continue;
       }
@@ -4088,6 +4138,10 @@ export class WorldScreen {
   }
 
   private frame(now: number): void {
+    // 2026-11-28 (graphics-presets): the Video page's Frame Rate skips the frames off its schedule, once the world is on
+    // screen (the first frame is always drawn) and not while the test hooks step it (paused); the rules steps are owed
+    // to the next drawn frame, as the clock's pulses go on alone
+    if (!this.paused && this.stageDrawn && !this.pacer.shouldDraw(now)) return;
     // 2026-11-27: the rules steps owed by now run first, so the frame draws the world as it is (the clock's pulses alone
     // left a frame now with two steps, the next with none: the town froze a frame, then jumped)
     if (!this.paused) this.simulationClock?.pump();
@@ -4110,6 +4164,10 @@ export class WorldScreen {
     this.lastTime = now;
     const { overlay, renderer } = this.page!;
     overlay.frame(elapsed);
+    // 2026-11-28 (graphics-presets): Resolution Auto reads the time between drawn frames, once the world is on screen
+    const auto = this.stageDrawn && !this.paused ? this.autoResolution : null;
+    const scale = auto?.sample(elapsed * 1000, now) ?? null;
+    if (scale !== null) setRenderScale(renderer, scale);
     // paused, the frame runs only the steps the test hooks asked for, and tells them once it is drawn (or has failed)
     const asked = this.paused ? this.askedSteps : null;
     const drawn = this.paused ? this.stepsDrawn.splice(0) : [];
@@ -4151,7 +4209,7 @@ export class WorldScreen {
       this.cameraPlaced = true;
       // 2026-11-27: the movers this frame draws (on screen, the nearest of a crowd), then their poses, once
       const kept = this.keptDrawn();
-      views.cull(stage.camera, this.ownAt(), this.drawnLimit(), (objectId) => kept.has(objectId));
+      views.cull(stage.camera, this.ownAt(), this.drawnLimit(), (objectId) => kept.has(objectId), this.gameOptions.detail);
       views.update(world.movers, animated);
       this.angelLayer?.update(this.angelsShown(world), animated); // 2026-11-10
       this.groundItems?.update(world.groundItems, stage.camera, this.stepsRun);
@@ -4380,13 +4438,7 @@ export class WorldScreen {
     this.stepAudio(world);
     this.effects?.step((objectId) => world.movers.get(objectId)?.act.body);
     // Piece 7 M2: the missiles' tick (`CSfx::Process` of each), their hits played, and their flight models' frames
-    const missiles = this.missiles;
-    if (missiles !== undefined && this.missileWorld !== undefined) {
-      for (const hit of missiles.step(this.missileWorld)) {
-        this.effects?.play({ xi: hit.xi, pos: hit.pos, angle: hit.angle, ...(hit.scale !== undefined ? { scale: hit.scale } : {}) });
-      }
-      this.effects?.stepMissiles(missiles.views());
-    }
+    this.stepMissiles();
     this.numbers?.step();
     this.stepAngels(world); // 2026-11-10: the angels (CMover::Process)
     this.petParticles.step(); // pets R1: g_ParticleMng.Process (Neuz.cpp:1100)
@@ -4479,13 +4531,7 @@ this.follow(world, stage);
     this.views?.step(world.movers);
     this.stepAudio(world);
     this.effects?.step((objectId) => world.movers.get(objectId)?.act.body);
-    const missiles = this.missiles;
-    if (missiles !== undefined && this.missileWorld !== undefined) {
-      for (const hit of missiles.step(this.missileWorld)) {
-        this.effects?.play({ xi: hit.xi, pos: hit.pos, angle: hit.angle, ...(hit.scale !== undefined ? { scale: hit.scale } : {}) });
-      }
-      this.effects?.stepMissiles(missiles.views());
-    }
+    this.stepMissiles();
     this.numbers?.step();
     this.stepAngels(world); // 2026-11-10: the angels (CMover::Process)
     this.petParticles.step(); // pets R1: g_ParticleMng.Process (Neuz.cpp:1100)
@@ -5034,12 +5080,61 @@ this.follow(world, stage);
     return [...kinds.values()].sort((a, b) => a.dist - b.dist).map(({ index, name, level, count }) => ({ index, name, level, count }));
   }
 
-  /** 2026-11-27: the movers every frame draws, however many are near (`MoverViews.cull`): the target and the party. */
+  /**
+   * 2026-11-27: the movers every frame draws, however many are near (`MoverViews.cull`): the target and the party;
+   * 2026-11-28 (graphics-presets) and the own pets (the raised pet, a pick-up or buff pet), which with the others are
+   * also drawn at full detail whatever the Video page's Detail.
+   */
   private keptDrawn(): ReadonlySet<number> {
-    const ids = new Set(this.autoPlayParty());
+    const ids = this.ownSide();
     const target = this.focus?.targetId ?? null;
     if (target !== null && target !== NULL_ID) ids.add(target);
     return ids;
+  }
+
+  /**
+   * 2026-11-28 (graphics-presets): the own character, its pets (the raised pet, a pick-up or buff pet) and the party's
+   * movers: what is always drawn at full detail (`keptDrawn`), and whose effects the Video page's Effects always draws.
+   */
+  private ownSide(): Set<number> {
+    const ids = new Set(this.autoPlayParty());
+    const self = this.world?.self();
+    if (self !== undefined) {
+      ids.add(self.objectId);
+      ids.add(petMoverId(self.objectId));
+      for (const mover of this.world!.movers.values()) if (mover.petOwner === self.objectId) ids.add(mover.objectId);
+    }
+    return ids;
+  }
+
+  /**
+   * 2026-11-28 (graphics-presets, final review): the Video page's Effects as a test of a combat effect from and onto
+   * `parties` at `at` (fx/effectFilter.ts), the own side's always drawn; null at High (every one drawn) or with no own
+   * character. The combat effects, the missiles' flights and their hits all go through it.
+   */
+  private effectGate(): ((parties: EffectParties, at: Vec3) => boolean) | null {
+    const level = this.gameOptions.effects;
+    const self = this.world?.self();
+    if (level === 0 || self === undefined) return null;
+    const own = { ids: this.ownSide(), at: self.act.body.pos };
+    return (parties, at) => effectShown(level, parties, at, own);
+  }
+
+  /**
+   * Piece 7 M2: the missiles' tick (`CSfx::Process` of each), their hits played, and their flight models' frames;
+   * 2026-11-28 (graphics-presets, final review) those the Video page's Effects leaves out neither drawn nor played (they
+   * still fly and hit: only the picture is left out).
+   */
+  private stepMissiles(): void {
+    const missiles = this.missiles;
+    if (missiles === undefined || this.missileWorld === undefined) return;
+    const shown = this.effectGate();
+    for (const hit of missiles.step(this.missileWorld)) {
+      if (shown !== null && !shown({ by: hit.sourceId, on: hit.targetId }, hit.pos)) continue;
+      this.effects?.play({ xi: hit.xi, pos: hit.pos, angle: hit.angle, ...(hit.scale !== undefined ? { scale: hit.scale } : {}) });
+    }
+    const views = missiles.views();
+    this.effects?.stepMissiles(shown === null ? views : views.filter((view) => shown({ by: view.sourceId, on: view.targetId }, view.pos)));
   }
 
   /**
@@ -6177,7 +6272,16 @@ this.follow(world, stage);
         this.stage?.setObjectRange(this.gameOptions.objectRange);
         break;
       case 'resolution':
-        if (this.services !== undefined) setRenderScale(this.services.renderer, RESOLUTION_SCALES[this.gameOptions.resolution]);
+        if (this.services !== undefined) setRenderScale(this.services.renderer, fixedResolutionScale(this.gameOptions.resolution));
+        this.resetAutoResolution();
+        break;
+      case 'frameRate': // 2026-11-28 (graphics-presets)
+        this.pacer.cap = FRAME_RATE_CAPS[this.gameOptions.frameRate];
+        // 2026-11-28 (final review): Auto's steps and waits were judged against the old cap's budget: from High again
+        if (this.gameOptions.resolution === 3) {
+          if (this.services !== undefined) setRenderScale(this.services.renderer, fixedResolutionScale(3));
+          this.resetAutoResolution();
+        }
         break;
       default:
         break;

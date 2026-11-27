@@ -65,7 +65,8 @@
 
 import type { GameAudio } from '../../audio/gameAudio';
 import type { FriendOptions } from '../friends/messenger';
-import type { DetailLevel, GameOptions, LevelOption } from '../options/gameOptions';
+import { GRAPHICS_STEP_NAMES, PRESET_OPTIONS, applyPreset } from '../options/gameOptions';
+import type { GameOptions, GraphicsStep, LevelOption } from '../options/gameOptions';
 import { EQUIP_DENIAL_MODE, PVPCONFIRM_MODE } from '@flyffweb/protocol';
 import type { UiArt } from './art';
 import { themeKey } from './art';
@@ -74,6 +75,8 @@ import type { ControlRect } from './button';
 import { WindowFrame } from './frame';
 import { radioButton, sixFrameButton } from './radio';
 import type { RadioButton } from './radio';
+import { stepSlider } from './stepSlider';
+import type { StepSlider } from './stepSlider';
 import { TAB_TILE, TAB_TILE_HEIGHT, editTiles, tabStrip } from './tiles';
 
 /** `IDS_RESDATA_INC_001290`, the Option window's title. */
@@ -187,7 +190,7 @@ const BARS: Readonly<Record<Volume, readonly [number, number]>> = { music: [348,
 
 /** 2026-11-27 (display-options): the Video page's checks, named as the options they set ('zoomExpand' is `!zoomLimit`). */
 type VideoCheck = 'zoomExpand' | 'cameraLock' | 'showMyName' | 'showOthersName' | 'showMonsterName' | 'showPetName'
-  | 'myItemGlow' | 'othersItemGlow';
+  | 'myItemGlow' | 'othersItemGlow' | 'antiAliasing';
 
 /** The radios of a level group: `IDS_RESDATA_INC_001232`... "High", "Middle", "Low". */
 const LEVEL_LABELS = ['High', 'Middle', 'Low'] as const;
@@ -195,19 +198,29 @@ const LEVEL_LABELS = ['High', 'Middle', 'Low'] as const;
 interface LevelSpec {
   id: LevelOption;
   title: string;
-  tips: readonly [string, string, string];
-  /** The static's rect and the three radios', in the page. */
+  /** The radios' labels, by value; High, Middle, Low unless given. */
+  labels?: readonly string[];
+  tips: readonly string[];
+  /** The static's rect and the radios', in the page. */
   header: Rect;
-  radios: readonly [Rect, Rect, Rect];
+  radios: readonly Rect[];
 }
 
-/** 2026-11-27 (display-options): the Video page's radio groups at V15's rows (STATIC1 / 3 / 4 and their radios). */
+/**
+ * 2026-11-27 (display-options): the Video page's radio groups at V15's rows (STATIC1 / 3 / 4 and their radios);
+ * 2026-11-28 (graphics-presets, CUSTOM) Resolution's Auto, Detail in Shadow Detail's row, Effects and Frame Rate under
+ * Item effect.
+ */
 const LEVELS: readonly LevelSpec[] = [
   {
-    // CUSTOM, in Field Detail's row (STATIC1, WIDC_TERRAIN_LOD_*)
-    id: 'resolution', title: 'Resolution',
-    tips: ['The 3D view at the screen\'s sharpness.', 'The 3D view a little softer: fewer pixels to draw.', 'The 3D view soft: a quarter of the pixels to draw.'],
-    header: [8, 28, 104, 46], radios: [[108, 30, 158, 46], [170, 30, 236, 46], [234, 30, 284, 46]],
+    // CUSTOM, in Field Detail's row (STATIC1, WIDC_TERRAIN_LOD_*); 2026-11-28 a fourth radio, Auto
+    id: 'resolution', title: 'Resolution', labels: ['High', 'Middle', 'Low', 'Auto'],
+    tips: [
+      'The 3D view at the screen\'s sharpness.', 'The 3D view a little softer: fewer pixels to draw.',
+      'The 3D view soft: a quarter of the pixels to draw.', 'Sharp, made softer only while the game runs slow.',
+    ],
+    // the four start under the end of its title, not V15's 108, to fit before the right column
+    header: [8, 28, 84, 46], radios: [[84, 30, 132, 46], [132, 30, 192, 46], [192, 30, 236, 46], [236, 30, 284, 46]],
   },
   {
     // STATIC3, WIDC_OBJECT_DISTANT_*
@@ -221,15 +234,48 @@ const LEVELS: readonly LevelSpec[] = [
     tips: ['The nearest 60 characters on screen drawn (30 on a phone).', 'The nearest 30 drawn (20 on a phone).', 'The nearest 15 drawn (10 on a phone).'],
     header: [8, 70, 108, 88], radios: [[108, 74, 158, 90], [170, 74, 236, 90], [234, 74, 284, 90]],
   },
+  {
+    // 2026-11-28 (graphics-presets, CUSTOM): V15's Object Detail a step lighter, in Shadow Detail's row (STATIC5)
+    id: 'detail', title: 'Detail',
+    tips: [
+      'Every character at full detail.', 'Characters far away drawn lighter (from 20 m).', 'Characters drawn lighter sooner (from 10 m).',
+    ],
+    header: [8, 96, 104, 114], radios: [[108, 100, 158, 116], [170, 100, 236, 116], [234, 100, 284, 116]],
+  },
+  {
+    // 2026-11-28 (graphics-presets, CUSTOM)
+    id: 'effects', title: 'Effects',
+    tips: [
+      'Every skill and hit effect.', 'Others\' effects only near you; yours, your pet\'s and your party\'s everywhere.',
+      'Only your, your pet\'s and your party\'s effects.',
+    ],
+    header: [8, 184, 104, 202], radios: [[108, 188, 158, 204], [170, 188, 236, 204], [234, 188, 284, 204]],
+  },
+  {
+    // 2026-11-28 (graphics-presets, CUSTOM): Dota's "Maximum frames per second"
+    id: 'frameRate', title: 'Frame Rate', labels: ['30', '60', 'Max'],
+    tips: [
+      'At most 30 frames a second: cooler, longer battery.', 'At most 60 frames a second.', 'As many frames as the screen shows.',
+    ],
+    header: [8, 210, 104, 228], radios: [[108, 214, 158, 230], [170, 214, 236, 230], [234, 214, 284, 230]],
+  },
 ];
 
 const VIDEO_STATICS: ReadonlyArray<{ id: string; title: string; rect: Rect }> = [
   { id: 'videoHeading', title: 'Video Option', rect: [2, 4, 122, 22] }, // STATIC2
   { id: 'itemEffect', title: 'Item effect', rect: [8, 128, 104, 144] }, // STATIC6
+  // 2026-11-28 (graphics-presets, CUSTOM): the reload line by Anti-Aliasing, and the Graphics slider's labels
+  { id: 'reloadNote', title: 'Applies after a reload.', rect: [288, 204, 490, 222] },
+  { id: 'graphics', title: 'Graphics', rect: [8, 256, 80, 274] },
+  { id: 'graphicsFastest', title: 'Fastest', rect: [84, 256, 140, 274] },
+  { id: 'graphicsBest', title: 'Best Looking', rect: [346, 256, 446, 274] },
+  { id: 'graphicsStep', title: '', rect: [140, 278, 340, 296] },
 ];
+/** 2026-11-28 (graphics-presets): the Graphics slider's bar, between Fastest and Best Looking. */
+const GRAPHICS_BAR: Rect = [142, 256, 342, 274];
 
 /** The phone's headings of the Video page's checks (CUSTOM: V15's right column has none). */
-const VIDEO_PHONE_TITLES: Readonly<Record<string, string>> = { videoNames: 'Names', videoCamera: 'Camera' };
+const VIDEO_PHONE_TITLES: Readonly<Record<string, string>> = { videoNames: 'Names', videoCamera: 'Camera', videoPicture: 'Picture' };
 
 const VIDEO_CHECKS: ReadonlyArray<{ id: VideoCheck; label: string; rect: Rect; tip?: string }> = [
   // CUSTOM: V15's Item effect slider (CUSTOM2 104,128-196,144) as two checks, the second in BG effect's row (CUSTOM3)
@@ -242,55 +288,83 @@ const VIDEO_CHECKS: ReadonlyArray<{ id: VideoCheck; label: string; rect: Rect; t
   { id: 'showOthersName', label: 'Show Others Name', rect: [288, 106, 478, 122], tip: 'Other players\' names, titles, guilds and icons.' },
   { id: 'showPetName', label: 'Show Pet Name', rect: [288, 132, 478, 148] }, // CUSTOM
   { id: 'cameraLock', label: 'Camera Fix', rect: [288, 158, 478, 174], tip: 'The camera turns behind you as you walk.' },
+  // 2026-11-28 (graphics-presets, CUSTOM): under Camera Fix, 26 px on
+  { id: 'antiAliasing', label: 'Anti-Aliasing', rect: [288, 184, 478, 200], tip: 'Smooth edges. Applies after a reload.' },
 ];
 
 interface VideoPlacement {
   statics: Map<string, ControlRect>;
-  levels: Map<LevelOption, [ControlRect, ControlRect, ControlRect]>;
+  levels: Map<LevelOption, ControlRect[]>;
   checks: Map<VideoCheck, ControlRect>;
+  /** 2026-11-28 (graphics-presets): the Graphics slider's bar. */
+  slider: ControlRect;
   height: number;
 }
 
 /** The desktop's Video page: every control at its rect above, in the window's client area. */
 function desktopVideoPlacement(): VideoPlacement {
   const statics = new Map<string, ControlRect>(VIDEO_STATICS.map((s) => [s.id, rectOf(s.rect)] as const));
-  const levels = new Map<LevelOption, [ControlRect, ControlRect, ControlRect]>();
+  const levels = new Map<LevelOption, ControlRect[]>();
   for (const level of LEVELS) {
     statics.set(level.id, rectOf(level.header));
-    levels.set(level.id, [rectOf(level.radios[0]), rectOf(level.radios[1]), rectOf(level.radios[2])]);
+    levels.set(level.id, level.radios.map(rectOf));
   }
   const checks = new Map(VIDEO_CHECKS.map((c) => [c.id, rectOf(c.rect)] as const));
-  return { statics, levels, checks, height: TABS.height };
+  const bar = rectOf(GRAPHICS_BAR);
+  return { statics, levels, checks, slider: { ...bar, height: BAR_HEIGHT }, height: TABS.height };
 }
 
+type PhoneGroup = LevelOption | 'itemEffect' | 'videoNames' | 'videoCamera' | 'videoPicture';
+
 /**
- * The phone's Video page, in the Game / Audio page's four columns: the three radio groups, a row of three radios each;
- * Item effect's two checks; the name checks; the camera checks.
+ * The phone's Video page, in the Game / Audio page's four columns: the radio groups, their radios side by side (four in
+ * two rows of two); Item effect's two checks; the name checks; the camera checks; 2026-11-28 (graphics-presets) the
+ * Graphics slider's row across the top, and Anti-Aliasing with its reload line.
  */
 function phoneVideoPlacement(at: { x: number; y: number }): VideoPlacement {
   const statics = new Map<string, ControlRect>();
-  const levels = new Map<LevelOption, [ControlRect, ControlRect, ControlRect]>();
+  const levels = new Map<LevelOption, ControlRect[]>();
   const checks = new Map<VideoCheck, ControlRect>();
-  const columns: Array<Array<LevelOption | 'itemEffect' | 'videoNames' | 'videoCamera'>> = [
-    ['resolution', 'objectRange', 'crowd'], ['itemEffect'], ['videoNames'], ['videoCamera'],
+  const columns: PhoneGroup[][] = [
+    ['resolution', 'objectRange', 'crowd', 'detail'], ['effects', 'frameRate', 'itemEffect'], ['videoNames'],
+    ['videoCamera', 'videoPicture'],
   ];
-  const groupChecks: Record<'itemEffect' | 'videoNames' | 'videoCamera', VideoCheck[]> = {
+  const groupChecks: Record<'itemEffect' | 'videoNames' | 'videoCamera' | 'videoPicture', VideoCheck[]> = {
     itemEffect: ['myItemGlow', 'othersItemGlow'], videoNames: ['showMyName', 'showOthersName', 'showMonsterName', 'showPetName'],
-    videoCamera: ['zoomExpand', 'cameraLock'],
+    videoCamera: ['zoomExpand', 'cameraLock'], videoPicture: ['antiAliasing'],
   };
+  // the slider's row: Graphics, Fastest, the bar, Best Looking, then the step's name
+  const top = at.y + PHONE_PAD;
+  const left = at.x + PHONE_PAD;
+  const label = (id: string, dx: number, width: number): void => void statics.set(id, { left: left + dx, top, width, height: PHONE_HEADER });
+  label('graphics', 0, 70);
+  label('graphicsFastest', 72, 56);
+  const slider: ControlRect = { left: left + 130, top, width: 200, height: BAR_HEIGHT };
+  label('graphicsBest', 336, 90);
+  label('graphicsStep', 460, 120);
   let height = 0;
   columns.forEach((groups, column) => {
-    const x = at.x + PHONE_PAD + column * (PHONE_COLUMN + PHONE_GAP);
-    let y = at.y + PHONE_PAD;
+    const x = left + column * (PHONE_COLUMN + PHONE_GAP);
+    let y = top + PHONE_HEADER + 8;
     const row = (width: number = PHONE_COLUMN, dx = 0): ControlRect => ({ left: x + dx, top: y, width, height: PHONE_HEADER });
     for (const group of groups) {
       statics.set(group, row());
       y += PHONE_HEADER + 2;
-      if (group === 'itemEffect' || group === 'videoNames' || group === 'videoCamera') {
+      if (group === 'itemEffect' || group === 'videoNames' || group === 'videoCamera' || group === 'videoPicture') {
         for (const check of groupChecks[group]) {
           checks.set(check, row());
           y += PHONE_ROW;
         }
+        if (group === 'videoPicture') {
+          statics.set('reloadNote', row());
+          y += PHONE_ROW;
+        }
+      } else if (LEVELS.find((spec) => spec.id === group)!.radios.length === 4) {
+        const half = Math.floor(PHONE_COLUMN / 2);
+        const first = [row(half - 2), row(half - 2, half)];
+        y += PHONE_ROW;
+        levels.set(group, [...first, row(half - 2), row(half - 2, half)]);
+        y += PHONE_ROW;
       } else {
         const third = Math.floor(PHONE_COLUMN / 3);
         levels.set(group, [row(third - 2), row(third - 2, third), row(third - 2, 2 * third)]);
@@ -300,7 +374,7 @@ function phoneVideoPlacement(at: { x: number; y: number }): VideoPlacement {
     }
     height = Math.max(height, y - at.y);
   });
-  return { statics, levels, checks, height: height + TAB_TILE_HEIGHT + 4 };
+  return { statics, levels, checks, slider, height: height + TAB_TILE_HEIGHT + 4 };
 }
 
 /** The phone's columns: four of groups, each group a heading and then its radios side by side, its checks a row each. */
@@ -419,6 +493,10 @@ export interface OptionHost {
   translucent(on: boolean): void;
   /** 2026-11-27 (display-options): a Video page option changed (set in `game` and kept): applied at once. */
   display(option: keyof GameOptions): void;
+  /** 2026-11-28 (graphics-presets): a touch screen, whose Graphics steps differ (Frame Rate). */
+  touch(): boolean;
+  /** 2026-11-28 (graphics-presets): whether the page's renderer was made antialiased (a change applies after a reload). */
+  readonly antialiasActive: boolean;
 }
 
 interface Slider {
@@ -437,8 +515,14 @@ export class OptionWindow {
   private readonly checks = new Map<CheckId, RadioButton>();
   private readonly sliders: Record<Volume, Slider>;
   /** 2026-11-27 (display-options): the Video page's radio groups and checks. */
-  private readonly levels = new Map<LevelOption, [RadioButton, RadioButton, RadioButton]>();
+  private readonly levels = new Map<LevelOption, RadioButton[]>();
   private readonly videoChecks = new Map<VideoCheck, RadioButton>();
+  /** 2026-11-28 (final review): whether the Graphics slider's knob has been put at a step yet (Custom keeps it there). */
+  private sliderPlaced = false;
+  /** 2026-11-28 (graphics-presets): the Graphics slider, the step's name under it and the reload line. */
+  private graphicsSlider!: StepSlider;
+  private graphicsStep!: HTMLElement;
+  private reloadNote!: HTMLElement;
   /** 2026-11-27 (display-options): the two pages, the chosen tab (0 Video, 1 Game / Audio) and its strip. */
   private readonly pages: readonly [HTMLElement, HTMLElement];
   private tab: 0 | 1 = 1;
@@ -579,19 +663,25 @@ export class OptionWindow {
       ...VIDEO_STATICS.map((s) => [s.id, s.title] as const), ...LEVELS.map((l) => [l.id, l.title] as const),
       ...Object.entries(VIDEO_PHONE_TITLES),
     ]);
-    for (const [id, rect] of at.statics) page.append(this.static(titles.get(id) ?? '', rect, id));
+    for (const [id, rect] of at.statics) {
+      const element = this.static(titles.get(id) ?? '', rect, id);
+      if (id === 'graphicsStep') this.graphicsStep = element;
+      if (id === 'reloadNote') this.reloadNote = element;
+      page.append(element);
+    }
     for (const spec of LEVELS) {
       const rects = at.levels.get(spec.id)!;
-      const make = (level: DetailLevel): RadioButton => {
-        const radio = radioButton(this.doc, this.art, LEVEL_LABELS[level], rects[level], () => this.chooseLevel(spec.id, level));
+      const labels = spec.labels ?? LEVEL_LABELS;
+      const make = (level: number): RadioButton => {
+        const radio = radioButton(this.doc, this.art, labels[level]!, rects[level]!, () => this.chooseLevel(spec.id, level));
         radio.element.dataset.option = spec.id;
         radio.element.dataset.value = String(level);
-        radio.element.setAttribute('aria-label', `${spec.title}: ${LEVEL_LABELS[level]}`);
-        radio.element.title = spec.tips[level];
+        radio.element.setAttribute('aria-label', `${spec.title}: ${labels[level]}`);
+        radio.element.title = spec.tips[level]!;
         page.append(radio.element);
         return radio;
       };
-      this.levels.set(spec.id, [make(0), make(1), make(2)]);
+      this.levels.set(spec.id, labels.map((_, level) => make(level)));
     }
     for (const check of VIDEO_CHECKS) {
       const box = sixFrameButton(this.doc, this.art, 'ButtCheck.bmp', 14, at.checks.get(check.id)!,
@@ -601,14 +691,39 @@ export class OptionWindow {
       this.videoChecks.set(check.id, box);
       page.append(box.element);
     }
+    // 2026-11-28 (graphics-presets): the Graphics slider, Fastest (0) to Best Looking (4)
+    this.graphicsSlider = stepSlider(this.doc, this.art, at.slider, {
+      name: 'Graphics', max: GRAPHICS_STEP_NAMES.length - 1, option: 'graphics',
+      valueText: (step) => GRAPHICS_STEP_NAMES[step as GraphicsStep], onStep: (step) => this.slideGraphics(step as GraphicsStep),
+    });
+    this.graphicsSlider.element.title = 'Fastest on the left, Best Looking on the right: sets every setting above it.';
+    page.append(this.graphicsSlider.element);
+  }
+
+  /**
+   * 2026-11-28 (graphics-presets): the Graphics slider moved to `step`: every setting it covers set to the step's, kept,
+   * the changed ones applied, and the page shown as it now is.
+   */
+  private slideGraphics(step: GraphicsStep): void {
+    const changed = applyPreset(this.host.game, step, this.host.touch());
+    this.host.saveGame();
+    for (const option of changed) this.host.display(option);
+    this.showVideo();
+  }
+
+  /** 2026-11-28 (graphics-presets): a setting the slider covers changed by hand: the slider says Custom. */
+  private handChanged(option: keyof GameOptions): void {
+    if ((PRESET_OPTIONS as readonly string[]).includes(option)) this.host.game.graphics = 'custom';
   }
 
   /** 2026-11-27 (display-options): a Video page radio pressed: the option set, kept and applied. */
-  private chooseLevel(id: LevelOption, level: DetailLevel): void {
-    this.host.game[id] = level;
+  private chooseLevel(id: LevelOption, level: number): void {
+    (this.host.game as unknown as Record<LevelOption, number>)[id] = level;
+    this.handChanged(id);
     this.host.saveGame();
     this.host.display(id);
     this.showLevel(id, level);
+    this.showGraphics();
   }
 
   /** 2026-11-27 (display-options): a Video page check pressed: the option set, kept and applied. */
@@ -623,12 +738,35 @@ export class OptionWindow {
       return;
     }
     this.host.game[id] = on;
+    this.handChanged(id);
     this.host.saveGame();
     this.host.display(id);
+    this.showGraphics();
   }
 
-  private showLevel(id: LevelOption, level: DetailLevel): void {
+  /** 2026-11-28: Resolution may be 3 (Auto), its fourth radio. */
+  private showLevel(id: LevelOption, level: number): void {
     this.levels.get(id)!.forEach((radio, i) => { radio.checked = i === level; });
+  }
+
+  /** 2026-11-28 (graphics-presets): the Video page's radios and checks as the options are now, and the slider. */
+  private showVideo(): void {
+    const { game } = this.host;
+    for (const { id } of LEVELS) this.showLevel(id, game[id]);
+    for (const [id, box] of this.videoChecks) box.checked = id === 'zoomExpand' ? !game.zoomLimit : game[id];
+    this.showGraphics();
+  }
+
+  /** 2026-11-28 (graphics-presets): the slider at the kept step (where it was for Custom), its name, and the reload line. */
+  private showGraphics(): void {
+    const { graphics, antiAliasing } = this.host.game;
+    // 2026-11-28 (final review): Custom keeps the knob where it was; a first visit's Custom (last week's settings) puts
+    // it at the device's first step, Balanced on a phone, Best Looking on a computer
+    if (graphics !== 'custom') this.graphicsSlider.show(graphics);
+    else this.graphicsSlider.show(this.sliderPlaced ? this.graphicsSlider.step : this.host.touch() ? 2 : 4, true);
+    this.sliderPlaced = true;
+    this.graphicsStep.querySelector('.hud-res-static-text')!.textContent = graphics === 'custom' ? 'Custom' : GRAPHICS_STEP_NAMES[graphics];
+    this.reloadNote.hidden = antiAliasing === this.host.antialiasActive;
   }
 
   get isOpen(): boolean {
@@ -662,9 +800,8 @@ export class OptionWindow {
       const box = this.checks.get(id);
       if (box !== undefined) box.checked = game[id];
     }
-    // 2026-11-27 (display-options): the Video page
-    for (const { id } of LEVELS) this.showLevel(id, game[id]);
-    for (const [id, box] of this.videoChecks) box.checked = id === 'zoomExpand' ? !game.zoomLimit : game[id];
+    // 2026-11-27 (display-options): the Video page; 2026-11-28 (graphics-presets) and its Graphics slider
+    this.showVideo();
     if (this.host.audio !== null) {
       const { music, effects } = this.host.audio.settings;
       this.show('music', music);
