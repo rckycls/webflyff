@@ -101,7 +101,7 @@ Graphics   Fastest [----|---------] Best Looking    Balanced
 | Item effect: Others' Items | off | off | on | on | on |
 | Frame Rate (phone) | 30 | 30 | 60 | 60 | 60 |
 | Frame Rate (PC) | 30 | 60 | 60 | Max | Max |
-| Water and Cloud Sea | off | off | on | on | on |
+| Water and Cloud Sea (left out, see below) | - | - | - | - | - |
 | Anti-Aliasing | off | off | off | on | on |
 
 My call, changed from the table the owner saw: on a PC, Good and Best Looking use **Max** (as today), because PC
@@ -149,6 +149,10 @@ most in every step, because 90/120 Hz phones heat up and slow down; Max stays av
   animation) and only the cloud sea's lower layer; on is today. Lakes and seas never disappear. The builder measures it:
   if off draws no fewer pixels than on where there is water or cloud sea (and the SwiftShader run shows no gain), the
   box is left out and the doc says so.
+  - **Left out (2026-11-28, while building).** Off would draw exactly the same pixels: the cloud sea's two layers are one
+    draw of the same meshes (one texture read fewer per pixel), and still water shows a frame where animated water
+    switches which texture it shows (no drawing at all). Nothing to measure, so no SwiftShader run: the box, its row in
+    the steps table and the `water` option are gone. Water stays as it is.
 - **Anti-Aliasing** (new, CUSTOM): the renderer's `antialias`. A WebGL context cannot change it, so the choice is read
   when the page makes its renderer (`createRenderer`); changing it shows a line saying it applies after a reload. The
   slider changing it shows the same line.

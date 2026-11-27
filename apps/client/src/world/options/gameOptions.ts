@@ -58,7 +58,6 @@
 //   effects         the combat effects drawn: 0 all, 1 others' within 25 m, 2 only those from or onto the own character,
 //                   pet or party
 //   frameRate       0 at most 30 frames a second, 1 at most 60, 2 the screen's own rate (`FRAME_RATE_CAPS`)
-//   water           the water animated and the cloud sea's two layers (as before); off: still water, one cloud layer
 //   antiAliasing    the renderer's antialias, read when the page makes its renderer (a reload applies it)
 //
 // The first visit after 2026-11-28 (no `graphics` kept): a phone gets Balanced, a PC Best Looking; a browser whose kept
@@ -110,8 +109,6 @@ export interface GameOptions {
   effects: DetailLevel;
   /** 2026-11-28 (graphics-presets, custom): the most frames a second (`FRAME_RATE_CAPS`). */
   frameRate: FrameRateChoice;
-  /** 2026-11-28 (graphics-presets, custom): the water animated and both cloud sea layers. */
-  water: boolean;
   /** 2026-11-28 (graphics-presets, custom): the renderer's antialias (after a reload). */
   antiAliasing: boolean;
 }
@@ -136,7 +133,7 @@ export type LevelOption = typeof LEVEL_OPTIONS[number];
 
 /** 2026-11-28 (graphics-presets): what the Graphics slider sets, in this order. */
 export const PRESET_OPTIONS = [
-  'resolution', 'objectRange', 'crowd', 'detail', 'effects', 'myItemGlow', 'othersItemGlow', 'frameRate', 'water', 'antiAliasing',
+  'resolution', 'objectRange', 'crowd', 'detail', 'effects', 'myItemGlow', 'othersItemGlow', 'frameRate', 'antiAliasing',
 ] as const;
 export type PresetOption = typeof PRESET_OPTIONS[number];
 type PresetValues = Pick<GameOptions, PresetOption>;
@@ -148,23 +145,23 @@ type PresetValues = Pick<GameOptions, PresetOption>;
 const STEPS: ReadonlyArray<Omit<PresetValues, 'frameRate'> & { frameRate: { touch: FrameRateChoice; desktop: FrameRateChoice } }> = [
   {
     resolution: 2, objectRange: 2, crowd: 2, detail: 2, effects: 2, myItemGlow: true, othersItemGlow: false,
-    frameRate: { touch: 0, desktop: 0 }, water: false, antiAliasing: false,
+    frameRate: { touch: 0, desktop: 0 }, antiAliasing: false,
   },
   {
     resolution: 1, objectRange: 2, crowd: 2, detail: 2, effects: 1, myItemGlow: true, othersItemGlow: false,
-    frameRate: { touch: 0, desktop: 1 }, water: false, antiAliasing: false,
+    frameRate: { touch: 0, desktop: 1 }, antiAliasing: false,
   },
   {
     resolution: 3, objectRange: 1, crowd: 1, detail: 1, effects: 1, myItemGlow: true, othersItemGlow: true,
-    frameRate: { touch: 1, desktop: 1 }, water: true, antiAliasing: false,
+    frameRate: { touch: 1, desktop: 1 }, antiAliasing: false,
   },
   {
     resolution: 0, objectRange: 1, crowd: 0, detail: 0, effects: 0, myItemGlow: true, othersItemGlow: true,
-    frameRate: { touch: 1, desktop: 2 }, water: true, antiAliasing: true,
+    frameRate: { touch: 1, desktop: 2 }, antiAliasing: true,
   },
   {
     resolution: 0, objectRange: 0, crowd: 0, detail: 0, effects: 0, myItemGlow: true, othersItemGlow: true,
-    frameRate: { touch: 1, desktop: 2 }, water: true, antiAliasing: true,
+    frameRate: { touch: 1, desktop: 2 }, antiAliasing: true,
   },
 ];
 

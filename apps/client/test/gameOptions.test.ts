@@ -20,7 +20,7 @@ describe('the game options (HwOption.cpp)', () => {
       showMyName: true, showOthersName: true, showMonsterName: true, showPetName: true, myItemGlow: true, othersItemGlow: true,
       // 2026-11-28 (graphics-presets): the Graphics slider's Best Looking, a PC's first step (Object Range High)
       objectRange: 0, crowd: 0, resolution: 0,
-      graphics: 4, detail: 0, effects: 0, frameRate: 2, water: true, antiAliasing: true,
+      graphics: 4, detail: 0, effects: 0, frameRate: 2, antiAliasing: true,
     });
     expect(loadGameOptions(null, false)).toEqual(DEFAULT_GAME_OPTIONS);
   });
@@ -96,17 +96,17 @@ describe('the game options (HwOption.cpp)', () => {
     it('each step sets the table\'s values, phone and PC', () => {
       expect(presetValues(0, true)).toEqual({
         resolution: 2, objectRange: 2, crowd: 2, detail: 2, effects: 2, myItemGlow: true, othersItemGlow: false, frameRate: 0,
-        water: false, antiAliasing: false,
+        antiAliasing: false,
       });
       expect(presetValues(2, true)).toEqual({
         resolution: 3, objectRange: 1, crowd: 1, detail: 1, effects: 1, myItemGlow: true, othersItemGlow: true, frameRate: 1,
-        water: true, antiAliasing: false,
+        antiAliasing: false,
       });
       expect(presetValues(4, false)).toEqual({
         resolution: 0, objectRange: 0, crowd: 0, detail: 0, effects: 0, myItemGlow: true, othersItemGlow: true, frameRate: 2,
-        water: true, antiAliasing: true,
+        antiAliasing: true,
       });
-      expect(presetValues(1, true)).toMatchObject({ resolution: 1, effects: 1, othersItemGlow: false, frameRate: 0, water: false });
+      expect(presetValues(1, true)).toMatchObject({ resolution: 1, effects: 1, othersItemGlow: false, frameRate: 0 });
       expect(presetValues(3, false)).toMatchObject({ resolution: 0, objectRange: 1, crowd: 0, detail: 0, frameRate: 2, antiAliasing: true });
       expect(presetValues(4, true).frameRate).toBe(1);
       expect(presetValues(1, false).frameRate).toBe(1);
@@ -122,7 +122,7 @@ describe('the game options (HwOption.cpp)', () => {
       const s = memory();
       s.data.set('flyffweb.gameOptions', JSON.stringify({ ...LAST_WEEK, crowd: 2 }));
       expect(loadGameOptions(s, true)).toMatchObject({
-        graphics: 'custom', crowd: 2, resolution: 0, objectRange: 1, detail: 1, effects: 1, frameRate: 1, water: true,
+        graphics: 'custom', crowd: 2, resolution: 0, objectRange: 1, detail: 1, effects: 1, frameRate: 1,
         antiAliasing: false,
       });
     });
@@ -153,7 +153,7 @@ describe('the game options (HwOption.cpp)', () => {
       const o = loadGameOptions(null, false);
       expect(applyPreset(o, 4, false)).toEqual([]);
       expect(applyPreset(o, 0, false)).toEqual([
-        'resolution', 'objectRange', 'crowd', 'detail', 'effects', 'othersItemGlow', 'frameRate', 'water', 'antiAliasing',
+        'resolution', 'objectRange', 'crowd', 'detail', 'effects', 'othersItemGlow', 'frameRate', 'antiAliasing',
       ]);
       expect(o).toMatchObject({ graphics: 0, ...presetValues(0, false), showOthersName: true });
     });
