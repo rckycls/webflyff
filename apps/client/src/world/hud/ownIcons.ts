@@ -16,6 +16,8 @@ import autoPlay from '../../icons/icon_autoplay.png';
 import awaken from '../../icons/icon_awaken.png';
 import jobChange from '../../icons/icon_jobchange.png';
 import jobChangeBare from '../../icons/bare/icon_jobchange.png';
+import fullscreenBare from '../../icons/bare/icon_fullscreen.png';
+import fullscreenExitBare from '../../icons/bare/icon_fullscreenexit.png';
 import petFilter from '../../icons/icon_petfilter.png';
 import siegeRanking from '../../icons/icon_siegeranking.png';
 import teleport from '../../icons/icon_teleport.png';
@@ -74,5 +76,8 @@ export const OWN_ICONS: ReadonlyMap<string, string> = new Map([
   ['ui/weeklymvp.png', weeklyMvp],
   ['ui/icon_jobchange.png', jobChange],
   ['ui/bare/icon_jobchange.png', jobChangeBare],
+  // custom (owner 2026-11-27): the full screen button's two icons (hud/fullscreenButton.ts), frameless only
+  ['ui/bare/icon_fullscreen.png', fullscreenBare],
+  ['ui/bare/icon_fullscreenexit.png', fullscreenExitBare],
   ...JOB_PORTRAITS,
 ]);

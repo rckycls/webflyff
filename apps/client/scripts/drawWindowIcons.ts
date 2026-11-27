@@ -72,6 +72,19 @@ function spiralArms(cx: number, cy: number, r: number, arms: number, start: numb
   }).join(' ');
 }
 
+/** The full screen icons' corners' blue (custom, 2026-11-27). */
+const CORNER_GRADIENT = `<linearGradient id="fsCorner" x1="0" y1="5" x2="0" y2="27" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#8ad8ff"/><stop offset=".5" stop-color="#3a8cf0"/><stop offset="1" stop-color="#2a50c8"/>
+  </linearGradient>`;
+
+/** The full screen icons' four corners (custom, 2026-11-27): each three points (x, y), a dark rim under a blue stroke. */
+function corners(lines: ReadonlyArray<readonly number[]>): string {
+  const paths = lines.map((p) => `M${p[0]} ${p[1]} L${p[2]} ${p[3]} L${p[4]} ${p[5]}`);
+  const draw = (stroke: string, width: number): string =>
+    paths.map((d) => `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
+  return draw('#1c2a7a', 4) + draw('url(#fsCorner)', 2.3);
+}
+
 /** The pictures, by the icons' web names (`themeKey('Icon_SiegeRanking.png')` is `ui/icon_siegeranking.png`). */
 const PICTURES: Record<string, string> = {
   // Siege Ranking: a castle of pale blue stone, its gate, a red flag on the keep
@@ -213,6 +226,21 @@ const PICTURES: Record<string, string> = {
 </g>
 <path d="M15.5 4.2 L21.4 11 H18 V19.6 H13 V11 H9.6 Z" fill="url(#jcArrow)" stroke="#7a4206" stroke-width=".9" stroke-linejoin="round"/>
 <path d="M15.5 6.4 L18.6 10.2" stroke="#fff" stroke-width=".7" opacity=".85" stroke-linecap="round"/>`,
+
+  // custom (owner 2026-11-27, "a full screen button"): the full screen button (hud/fullscreenButton.ts): a pale blue
+  // screen with four blue corners pointing out; and, while in full screen, the four corners pointing in
+  icon_fullscreen: `
+<defs>
+  <linearGradient id="fsScreen" x1="0" y1="11.6" x2="0" y2="20.8" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#c8ecff"/><stop offset="1" stop-color="#6ab4f0"/>
+  </linearGradient>
+  ${CORNER_GRADIENT}
+</defs>
+<rect x="10.6" y="11.6" width="9.8" height="9.2" rx=".9" fill="url(#fsScreen)" stroke="#1c2a7a" stroke-width=".9"/>
+${corners([[6, 11.6, 6, 6.8, 10.8, 6.8], [20.2, 6.8, 25, 6.8, 25, 11.6], [25, 20.8, 25, 25.6, 20.2, 25.6], [10.8, 25.6, 6, 25.6, 6, 20.8]])}`,
+  icon_fullscreenexit: `
+<defs>${CORNER_GRADIENT}</defs>
+${corners([[6.6, 12.4, 11.4, 12.4, 11.4, 7.6], [19.6, 7.6, 19.6, 12.4, 24.4, 12.4], [24.4, 20, 19.6, 20, 19.6, 24.8], [11.4, 24.8, 11.4, 20, 6.6, 20]])}`,
 };
 
 /** An SVG of 32 x 32: the rim and panel (framed only), then the orb and the picture, kept inside the panel. */

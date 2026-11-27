@@ -6,6 +6,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="data:," />
+    <!-- custom (owner 2026-11-27): the game added to a phone's Home Screen opens without the browser's bars (play/app/,
+         homeScreenApp.ts); an iPhone, which has no full screen for a page, has only this way -->
+    <link rel="manifest" href="/play/app/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/play/app/icon-180.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="FlyFF" />
+    <meta name="theme-color" content="#080a12" />
     <link rel="stylesheet" href="/src/style.css" />
     <title>FlyFF</title>
   </head>
