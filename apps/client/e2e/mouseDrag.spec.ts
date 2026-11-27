@@ -40,7 +40,11 @@ test('V15 mouse: wheel zoom, right drag from the first pixel, a walk at the pres
   await page.evaluate(() => window.__client!.step(30));
   expect(apart(await camera(), before)).toBeGreaterThan(.05);
 
-  // a left press on the ground held 400 ms walks as it went down (a SNAPSHOT with DESTPOS before the let-go)
+  // a left press on the ground held 400 ms walks as it went down (a SNAPSHOT with DESTPOS before the let-go).
+  // 2026-11-28: a left press within 200 ms of a right press is the two buttons' jump, no press (OnLButtonDown,
+  // WndWorld.cpp:6810-6813; controls.ts RIGHT_FIRST_MS): the right drag's press is waited out first. Once the steps
+  // above got fast (the 2026-11-27 speed work), the left press came 40-100 ms after the right one and was dropped.
+  await page.waitForTimeout(250);
   const walks = sentOf(gateway, PacketType.SNAPSHOT).length;
   await page.mouse.move(size.width * .5, size.height * .72);
   await page.mouse.down();
