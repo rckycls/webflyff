@@ -406,6 +406,8 @@ const LOAD_LIMIT_MS = 60_000;
 const PRELOAD_WAIT_MS = 10_000;
 /** The tiles shown around the player: 3 x 3, as the viewer's world view by default. */
 const RADIUS = 1;
+/** 2026-11-28 (graphics-presets): the longest the shader warm-up holds the loading screen (`warmShaders`). */
+const WARM_UP_MS = 3000;
 /** What the test hooks keep of what was played (`ClientPlayed`): the latest of each kind, so a long session stays small. */
 const PLAYED_KEPT = 256;
 
@@ -1068,6 +1070,8 @@ export class WorldScreen {
         return {
           ...overlay.snapshot(), renderer: rendererCounts(renderer), loadedTiles: this.stage?.loadedTiles() ?? [],
           onScreenAt: this.onScreenAt,
+          // 2026-11-28 (graphics-presets): which shader programs exist, for the warm-up's test
+          shaders: (renderer.info.programs ?? []).map((program) => program.cacheKey),
         };
       },
       camera: () => toWebPosition(this.backCamera.view?.position ?? [0, 0, 0]),
@@ -1776,6 +1780,8 @@ export class WorldScreen {
     });
     const loaded = await Promise.all([stage.ready(), this.views.settled(), sheets]);
     if (this.over || generation !== this.stageGeneration) return;
+    await this.warmShaders(stage, services.renderer); // 2026-11-28 (graphics-presets)
+    if (this.over || generation !== this.stageGeneration) return;
     if (loaded[2]) {
       try {
         await this.indicators.loadArtwork(loaded[2], (key) => services.store.url(key));
@@ -1786,6 +1792,25 @@ export class WorldScreen {
     if (this.over || generation !== this.stageGeneration) return;
     clearTimeout(this.loadTimer);
     this.showWorld(loaded[2]);
+  }
+
+  /**
+   * 2026-11-28 (graphics-presets): the shaders of what the world draws, built while the loading screen is up (three.js'
+   * `compileAsync`, in the background where the browser can): the stage as it is (ground, objects, characters in view,
+   * water) and one mesh of each effect shader (`EffectRenderer.warmUpScene`), so that the first effect or monster does
+   * not stop a frame to build one. Given up after `WARM_UP_MS`; a failure only leaves them to be built when first drawn.
+   */
+  private async warmShaders(stage: WorldStage, renderer: WebGLRenderer): Promise<void> {
+    const warm = this.effectRenderer?.warmUpScene();
+    const compile = async (): Promise<void> => {
+      if (warm !== undefined) await renderer.compileAsync(warm, stage.camera, stage.scene);
+      await renderer.compileAsync(stage.scene, stage.camera);
+    };
+    try {
+      await Promise.race([compile(), new Promise<void>((resolve) => setTimeout(resolve, WARM_UP_MS))]);
+    } catch (error) {
+      this.reportOnce(`shader warm-up: ${messageOf(error)}`, error);
+    }
   }
 
   /**

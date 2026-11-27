@@ -480,3 +480,28 @@ describe('EffectRenderer: mesh parts (CSfxPartMesh::Render; Piece 7 M2)', () => 
     expect(models).toHaveBeenCalledWith('models/missing.glb');
   });
 });
+
+describe('EffectRenderer: the shaders prepared while the world loads (2026-11-28, graphics-presets)', () => {
+  const shadersOf = (mesh: EffectMesh): string => {
+    const material = mesh.material as ShaderMaterial;
+    return `${material.vertexShader}\n${material.fragmentShader}`;
+  };
+
+  it('its warm-up scene holds a shown mesh of each shader a drawn effect uses: a part\'s and a batch\'s', () => {
+    const apart = rig();
+    frame(apart, [quad()], ORIGIN);
+    const batched = rig();
+    batched.renderer.begin();
+    batched.renderer.draw([quad()], ORIGIN, camera(), true);
+    batched.renderer.end();
+    const drawn = new Set([...apart.shown(), ...batched.shown()].map(shadersOf));
+    expect(drawn.size).toBe(2);
+
+    const warm = rig().renderer.warmUpScene();
+    const meshes = warm.children as EffectMesh[];
+    expect(meshes.every((mesh) => mesh.visible)).toBe(true);
+    expect(new Set(meshes.map(shadersOf))).toEqual(drawn);
+    // the same draw states, which three.js' programs do not depend on but the picture would
+    for (const mesh of meshes) expect((mesh.material as ShaderMaterial).transparent).toBe(true);
+  });
+});
