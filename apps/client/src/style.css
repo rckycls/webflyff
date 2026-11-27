@@ -5704,7 +5704,9 @@ fieldset:disabled .btn {
   position: absolute; inset: 5px 6px; display: grid; grid-template-columns: 1fr 1fr; align-content: center; gap: 2px 6px;
   font: bold 11px/14px Verdana, Tahoma, sans-serif; color: #2e70a9;
 }
-.hud-vote .vote-gift { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud-vote .vote-gift { display: flex; align-items: center; gap: 4px; min-width: 0; height: 24px; overflow: hidden; }
+/* 2026-11-27 (vote scrolls): a name takes two lines at most beside its icon (the 2-hour scrolls' are long) */
+.hud-vote .vote-gift-name { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 12px; }
 .hud-vote .vote-icon { flex: none; width: 24px; height: 24px; background: no-repeat center / contain; }
 .hud-vote .vote-quiet { font: 11px/14px Verdana, Tahoma, sans-serif; color: #5a5a5a; }
 .hud-vote .vote-foot { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

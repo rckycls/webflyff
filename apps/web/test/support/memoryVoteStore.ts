@@ -133,7 +133,7 @@ export class MemoryVoteStore implements VoteSiteStore, VoteAdminStore, VoteMailS
     return true;
   }
 
-  /** usp_AdminVoteMailSend with the reward's four stacks (the SQL store passes VOTE_REWARD). */
+  /** usp_AdminVoteMailSend with the reward's six stacks (the SQL store passes VOTE_REWARD). */
   async send(claim: PendingClaim, title: string, text: string, items: ReadonlyArray<{ itemId: number; count: number }> = VOTE_REWARD): Promise<VoteMailResult> {
     this.check();
     const before = this.sent.get(claim.id);

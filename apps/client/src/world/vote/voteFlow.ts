@@ -22,10 +22,12 @@ export const VOTE_RECHECK_MS = 20_000;
 export const VOTE_PRESS_GAP_MS = 2_000;
 /**
  * What the window shows until the website answers (apps/web/src/vote/voteStore.ts VOTE_REWARD is the one that counts):
- * Upcut Stone, Activition, Refresher Hold, Vital Drink X, one each.
+ * Upcut Stone, Activition, Refresher Hold, Vital Drink X and (2026-11-27) the two 2-hour scrolls (items/voteScrolls.ts),
+ * one each.
  */
 export const VOTE_REWARD_SHOWN: ReadonlyArray<{ itemId: number; count: number }> = [
   { itemId: 10270, count: 1 }, { itemId: 10218, count: 1 }, { itemId: 10207, count: 1 }, { itemId: 10208, count: 1 },
+  { itemId: 20281, count: 1 }, { itemId: 20282, count: 1 },
 ];
 
 /**
@@ -381,7 +383,7 @@ export class VoteFlow {
 
   async claim(): Promise<void> {
     if (!this.view.canClaim) return;
-    const needed = this.status?.reward.length ?? 4;
+    const needed = this.status?.reward.length ?? VOTE_REWARD_SHOWN.length;
     const free = this.host.freeSlots();
     if (free < needed) {
       this.message = fill(VOTE_TEXTS.bag, { needed, free });

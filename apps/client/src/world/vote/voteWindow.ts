@@ -3,7 +3,9 @@
 // as its box, Auto Play's silver word buttons). What it does is voteFlow.ts; this is its look:
 //
 //   the heading   "Support Our Server!" and the invitation
-//   the reward    the four items' icons, names and counts on the box of words, with the bound line under it
+//   the reward    the six items' icons, names and counts on the box of words, with the bound line under it
+//                 (2026-11-27: two rows more for the two 2-hour scrolls, and 32 px wider, so a long name takes two
+//                 lines beside its icon)
 //   the state     what the website says: vote, waiting for GTOP100, delayed, not counted, confirmed, the next reward's
 //                 time counted down; after a press, what it did (GTOP100 opened, the reward claimed)
 //   password      only after a lost session: the box (Enter) and OK
@@ -31,20 +33,20 @@ export interface VoteWindowHost extends VoteFlowHost {
 
 export const VOTE_LAYOUT: ResLayout = {
   title: 'Vote for OSFlyFF',
-  width: 368,
-  height: 298,
+  width: 400,
+  height: 328,
   controls: [
-    { kind: 'custom', id: 'WIDC_HEAD', rect: [8, 6, 352, 22] },
-    { kind: 'custom', id: 'WIDC_INTRO', rect: [8, 23, 352, 53] },
-    { kind: 'custom', id: 'WIDC_REWARD', rect: [8, 55, 352, 111], tile: EDIT },
-    { kind: 'custom', id: 'WIDC_BOUND', rect: [8, 113, 352, 127] },
-    { kind: 'custom', id: 'WIDC_STATE', rect: [8, 130, 352, 176] },
-    { kind: 'static', id: 'WIDC_STATIC1', rect: [8, 154, 74, 170], text: 'Password' },
-    { kind: 'edit', id: 'WIDC_PASSWORD', rect: [76, 151, 280, 171], tile: EDIT, maxLength: 64 },
-    { kind: 'custom', id: 'WIDC_PASSWORD_OK', rect: [286, 150, 352, 172] },
-    { kind: 'custom', id: 'WIDC_MESSAGE', rect: [8, 178, 352, 208] },
-    { kind: 'custom', id: 'WIDC_BUTTONS', rect: [8, 211, 352, 235] },
-    { kind: 'custom', id: 'WIDC_FOOT', rect: [8, 239, 352, 255] },
+    { kind: 'custom', id: 'WIDC_HEAD', rect: [8, 6, 384, 22] },
+    { kind: 'custom', id: 'WIDC_INTRO', rect: [8, 23, 384, 53] },
+    { kind: 'custom', id: 'WIDC_REWARD', rect: [8, 55, 384, 141], tile: EDIT },
+    { kind: 'custom', id: 'WIDC_BOUND', rect: [8, 143, 384, 157] },
+    { kind: 'custom', id: 'WIDC_STATE', rect: [8, 160, 384, 206] },
+    { kind: 'static', id: 'WIDC_STATIC1', rect: [8, 184, 74, 200], text: 'Password' },
+    { kind: 'edit', id: 'WIDC_PASSWORD', rect: [76, 181, 312, 201], tile: EDIT, maxLength: 64 },
+    { kind: 'custom', id: 'WIDC_PASSWORD_OK', rect: [318, 180, 384, 202] },
+    { kind: 'custom', id: 'WIDC_MESSAGE', rect: [8, 208, 384, 238] },
+    { kind: 'custom', id: 'WIDC_BUTTONS', rect: [8, 241, 384, 265] },
+    { kind: 'custom', id: 'WIDC_FOOT', rect: [8, 269, 384, 285] },
   ],
 };
 
@@ -190,11 +192,17 @@ export class VoteWindow {
     const reward = view.status !== null && view.status.reward.length > 0 ? view.status.reward : VOTE_REWARD_SHOWN;
     this.reward.replaceChildren(...reward.map((stack) => {
       const item = this.host.item(stack.itemId);
-      const row = this.line(`${item.name} ×${stack.count}`, 'vote-gift');
+      const row = this.doc.createElement('div');
+      row.className = 'vote-gift';
       const icon = this.doc.createElement('span');
       icon.className = 'vote-icon';
       if (item.iconUrl !== null) icon.style.backgroundImage = `url(${JSON.stringify(item.iconUrl)})`;
-      row.prepend(icon);
+      // 2026-11-27: the name in a box of its own, two lines at most beside the icon (the 2-hour scrolls' are long)
+      const name = this.doc.createElement('span');
+      name.className = 'vote-gift-name';
+      name.textContent = `${item.name} ×${stack.count}`;
+      row.title = name.textContent;
+      row.append(icon, name);
       return row;
     }));
 

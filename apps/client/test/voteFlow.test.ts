@@ -11,7 +11,11 @@ import { VOTE_PRESS_GAP_MS, VOTE_RECHECK_MS, VOTE_TEXTS, VOTE_TIMEOUT_MS, VoteFl
 import type { VoteApiLike } from '../src/world/vote/voteFlow';
 
 const TOKEN = 'ABCDEFGHJK234567';
-const REWARD = [{ itemId: 10270, count: 1 }, { itemId: 10218, count: 1 }, { itemId: 10207, count: 1 }, { itemId: 10208, count: 1 }];
+// 2026-11-27: with the two 2-hour scrolls (items/voteScrolls.ts)
+const REWARD = [
+  { itemId: 10270, count: 1 }, { itemId: 10218, count: 1 }, { itemId: 10207, count: 1 }, { itemId: 10208, count: 1 },
+  { itemId: 20281, count: 1 }, { itemId: 20282, count: 1 },
+];
 const status = (over: Partial<VoteStatusView> = {}): VoteStatusView => ({
   state: 'vote', token: TOKEN, nextAt: null, waitSec: 0, verified: false, reason: null, reward: REWARD, cooldownHours: 24, ...over,
 });
@@ -212,15 +216,15 @@ describe('VoteFlow', () => {
   });
 
   it('claims once GTOP100 confirmed: the bag first, the playing character, the mails, the chat line, then the wait', async () => {
-    const { flow, calls, answer, setFree } = setUp({}, { free: 3 });
+    const { flow, calls, answer, setFree } = setUp({}, { free: 5 });
     answer({ ok: true, value: status({ state: 'ready', token: null, verified: true }) });
     await flow.opened();
     expect(flow.view).toMatchObject({ line: VOTE_TEXTS.ready, canClaim: true });
     await flow.claim();
-    expect(flow.view.message).toBe('Your bag needs 4 free slots (you have 3). Your vote stays saved.');
+    expect(flow.view.message).toBe('Your bag needs 6 free slots (you have 5). Your vote stays saved.');
     expect(calls.claims).toEqual([]);
     expect(flow.view.canClaim).toBe(true);
-    setFree(4);
+    setFree(6);
     await flow.claim();
     expect(calls.claims).toEqual([[3, 'press-1']]);
     expect(calls.expected).toEqual([5]);
