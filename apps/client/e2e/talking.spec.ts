@@ -57,6 +57,12 @@ test('talking: chat typing, channels, peaceful NPC dialogue and authoritative bu
       return Math.abs(composer.y + composer.height - taskbar.y);
     }).toBeLessThan(1);
     await page.setViewportSize(viewport);
+    // 2026-11-27: and back on the bar once the viewport is whole again (the bar docks the chat at its next frame: read at
+    // once, the chat could still stand where the smaller viewport had it, 80 px up)
+    await expect.poll(async () => {
+      const composer = (await chat.boundingBox())!, taskbar = (await page.locator('.hud-taskbar-strip').boundingBox())!;
+      return Math.abs(composer.y + composer.height - taskbar.y);
+    }).toBeLessThan(1);
   }
   await expect(input).toBeFocused();
   const chatBox = (await chat.boundingBox())!;

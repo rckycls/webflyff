@@ -106,6 +106,9 @@ test('Redeem Code: a lost session asks for the password, then goes on; a higher 
     : route.fulfill({ status: 401, json: { error: 'session' } })));
   await playGateway(page, scriptOf());
   await enterFlaris(page);
+  // 2026-11-27: the game's login opened the site session too (the lobby's Auto Play limit signs in, main.ts); it is lost
+  // since (12 hours, a website restart), as this test is about
+  loggedIn = false;
   const win = await openRedeem(page);
   await typeCode(win, 'VIPONE');
   await press(win.locator('button[data-redeem="check"]'));
