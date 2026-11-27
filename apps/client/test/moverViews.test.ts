@@ -25,7 +25,7 @@ import { addedNpc, addedPlayer, gameDataOf, moverFrom } from './helpers/movers';
  * A model as the loader gives it: a 2 m box standing on its origin, a joint the motions drive, a release to count, and
  * the boxes added to it.
  */
-function fakeModel(): AssembledCharacter & { release: Mock<() => void>; setLevel: Mock<(level: CharacterLevel) => void>; added: ModelBox[] } {
+function fakeModel(): AssembledCharacter & { release: Mock<() => void>; setLevel: Mock<(level: CharacterLevel) => boolean>; added: ModelBox[] } {
   const root = new Group();
   const box = new Mesh(new BoxGeometry(1, 2, 1).translate(0, 1, 0));
   const joint = new Object3D();
@@ -39,7 +39,7 @@ function fakeModel(): AssembledCharacter & { release: Mock<() => void>; setLevel
     box: () => ({ min: [-0.5, 0, -0.5], max: [0.5, 2, 0.5] }),
     addBox: (b) => void added.push(b),
     release: vi.fn<() => void>(),
-    setLevel: vi.fn<(level: CharacterLevel) => void>(), // 2026-11-28 (graphics-presets)
+    setLevel: vi.fn<(level: CharacterLevel) => boolean>(() => false), // 2026-11-28 (graphics-presets)
     added,
   };
 }
@@ -1160,6 +1160,44 @@ describe('MoverViews.cull: the movers a frame draws', () => {
     r.views.cull(camera(), [0, 0, 0], 5, () => false, 0);
     expect(models.get(1)!.setLevel).toHaveBeenLastCalledWith(0);
     expect(models.get(3)!.setLevel).toHaveBeenLastCalledWith(0);
+    r.views.dispose();
+  });
+
+  it('2026-11-28 (final review): a level shown anew is see-through with the body, and whole again with it', async () => {
+    // the model hangs only the shown level under its root (assemble.ts): lod0 at first, lod2 from 20 m at Low
+    const model = fakeModel();
+    const lod0 = model.root.children[0] as Mesh;
+    lod0.material = new MeshStandardMaterial();
+    const lod2 = new Mesh(new BoxGeometry(1, 2, 1), new MeshStandardMaterial());
+    let shown: CharacterLevel = 0;
+    model.setLevel.mockImplementation((level) => {
+      const to: CharacterLevel = level === 0 ? 0 : 2;
+      if (to === shown) return false;
+      shown = to;
+      model.root.remove(to === 0 ? lod2 : lod0);
+      model.root.add(to === 0 ? lod0 : lod2);
+      return true;
+    });
+    const material = (mesh: Mesh): MeshStandardMaterial => mesh.material as MeshStandardMaterial;
+    let alpha = 80 / 255;
+    const r = rig(async () => model, undefined, undefined, { alphaOf: () => alpha });
+    r.add(moverFrom(addedNpc(7, 21, {}, { pos: [0, 0, 30] }))); // 40 m from the camera
+    await r.views.settled();
+    r.views.update(r.movers, 0);
+    expect(material(lod0).opacity).toBeCloseTo(80 / 255);
+
+    r.views.cull(camera(), [0, 0, 0], 5, () => false, 2);
+    expect(material(lod2).transparent).toBe(true); // at once, before the next frame's fade
+    expect(material(lod2).opacity).toBeCloseTo(80 / 255);
+
+    alpha = 1;
+    r.views.update(r.movers, 0);
+    expect(material(lod2).opacity).toBe(1);
+    // lod0 was taken off see-through: shown again, it is whole
+    r.views.cull(camera(), [0, 0, 0], 5, () => false, 0);
+    expect(material(lod0).transparent).toBe(false);
+    expect(material(lod0).opacity).toBe(1);
+    expect(material(lod0).depthWrite).toBe(true);
     r.views.dispose();
   });
 

@@ -37,13 +37,17 @@ export interface ModelBox {
 }
 
 export interface AssembledCharacter {
-  /** The shared skeleton and every part's lod0 (2026-11-28: and its lod1 and lod2, hidden until `setLevel`). */
+  /**
+   * The shared skeleton and every part's lod0 (2026-11-28: and its lod1 and lod2, hidden, until the first `setLevel`;
+   * from then on only the shown level of each part).
+   */
   root: Object3D;
   /**
    * 2026-11-28 (graphics-presets): shows level `level` of every part (V15's `CModelObject::SetGroup`), or the part's most
-   * detailed level under it that it has; lod0 at first. Nothing when it is already shown.
+   * detailed level under it that it has; lod0 at first. Whether the level shown changed. 2026-11-28 (final review): a
+   * level not shown is taken off the root, not hidden: three walks every child of the scene each frame, hidden or not.
    */
-  setLevel(level: CharacterLevel): void;
+  setLevel(level: CharacterLevel): boolean;
   /** An animation mixer on `root`: clips of the skeleton's motions bind to its joints by name. */
   mixer: AnimationMixer;
   /**
@@ -225,17 +229,31 @@ export async function assembleCharacter(
 
   let released = false;
   let shownLevel: CharacterLevel = 0;
+  /** Whether the levels not shown are off the root yet (the first `setLevel` takes them off). */
+  let trimmed = false;
   return {
     root,
     mixer,
     setLevel(level) {
-      if (level === shownLevel) return;
+      const changed = level !== shownLevel;
+      if (!changed && trimmed) return false;
       shownLevel = level;
+      trimmed = true;
       for (const levels of partLevels) {
         let shown: number = level;
         while (shown > 0 && levels[shown] === undefined) shown--;
-        levels.forEach((lod, i) => { if (lod !== undefined) lod.visible = i === shown; });
+        const next = levels[shown]!;
+        for (const lod of levels) {
+          if (lod === undefined || lod === next) continue;
+          lod.visible = false;
+          if (lod.parent !== root) continue;
+          if (next.parent === root) lod.removeFromParent();
+          else swapChild(root, lod, next);
+        }
+        next.visible = true;
+        if (next.parent !== root) root.add(next);
       }
+      return changed;
     },
     grips,
     events,
@@ -251,19 +269,30 @@ export async function assembleCharacter(
       mixer.stopAllAction();
       mixer.uncacheRoot(root);
       for (const key of keys) cache.release(key);
+      // 2026-11-28 (final review): the levels off the root too
+      const meshes = new Set<SkinnedMesh>();
+      const collect = (object: Object3D): void => { if (object instanceof SkinnedMesh) meshes.add(object); };
+      root.traverse(collect);
+      for (const levels of partLevels) for (const lod of levels) lod?.traverse(collect);
       const materials = new Set<Material>();
-      root.traverse((object) => {
-        if (!(object instanceof SkinnedMesh)) return;
-        object.geometry.dispose();
-        object.skeleton.dispose();
-        for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
-          materials.add(material);
-        }
-      });
+      for (const mesh of meshes) {
+        mesh.geometry.dispose();
+        mesh.skeleton.dispose();
+        for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(material);
+      }
       // A material's map belongs to the texture cache: dispose() leaves textures alone.
       for (const material of materials) material.dispose();
     },
   };
+}
+
+/** 2026-11-28 (final review): puts `next` under `parent` in `current`'s place, `current` taken off (the parts keep their order). */
+function swapChild(parent: Object3D, current: Object3D, next: Object3D): void {
+  const at = parent.children.indexOf(current);
+  current.removeFromParent();
+  parent.add(next);
+  parent.children.splice(parent.children.length - 1, 1);
+  parent.children.splice(at, 0, next);
 }
 
 /** Binds `mesh` to the bones of `bonesByName` named like its own, keeping its inverse bind and bind matrices. */

@@ -141,7 +141,7 @@ async function plainModel(gltf: GLTF, textures: SceneServices['textures']): Prom
   return {
     root,
     mixer: new AnimationMixer(root),
-    setLevel: () => {}, // 2026-11-28 (graphics-presets): a plain object keeps its lod0
+    setLevel: () => false, // 2026-11-28 (graphics-presets): a plain object keeps its lod0
     grips: null,
     events,
     box: () => unionModelBoxes(boxes),

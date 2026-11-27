@@ -564,7 +564,7 @@ describe('EffectManager: missiles in flight and hits turned their own way (Piece
   const expectMatrix = (actual: number[], expected: number[]): void =>
     actual.forEach((value, i) => expect(value, `element ${i}`).toBeCloseTo(expected[i]!, 5));
   const wandView = (over: Partial<{ rotation: Vec3; pos: Vec3 }> = {}) => ({
-    id: 1, xi: Xi.FIR_WAND01, pos: [5, 1, 5] as Vec3, rotation: [90, 0, 0] as Vec3, scale: 1, loopFrame: 20, ...over,
+    id: 1, xi: Xi.FIR_WAND01, pos: [5, 1, 5] as Vec3, rotation: [90, 0, 0] as Vec3, scale: 1, loopFrame: 20, sourceId: 5, targetId: 9, ...over,
   });
 
   it('knows the ids the missiles play (defineObj.h)', () => {

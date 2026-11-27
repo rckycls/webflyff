@@ -18,15 +18,19 @@ slider at the bottom. Phone: the slider across the top, the rest in the four col
 
 - **Graphics** (the slider): Fastest, Fast, Balanced, Good, Best Looking. Moving it sets every setting below that it
   covers, at once (no reload; Anti-Aliasing excepted). Under it, the step's name, or **Custom** once any of those
-  settings is changed by hand. Names and camera settings are never the slider's.
+  settings is changed by hand; the knob stays where it was, and a press on it (or an arrow toward its end) puts that
+  step's settings back. Names and camera settings are never the slider's.
 - **Resolution**: High, Middle, Low as last week, plus **Auto**: sharp, made softer a step only while frames are slow
-  (about 2 s over budget), sharper again when there is room (about 5 s); a step that did not make frames faster (the
-  processor was the limit, not the graphics chip) is taken back and not tried for 30 s.
+  (about 2 s over budget), then tried a step sharper after about 5 s on budget, and kept there if frames stay on
+  budget. A step that did not make frames faster (the processor was the limit, not the graphics chip) is taken back;
+  a step that was taken back is not tried again for 30 s, then 60, then 120. Changing Frame Rate starts Auto again
+  from sharp.
 - **Detail** (new): the other characters' lighter models by distance, as V15's Object Detail. High: everyone at full
   detail (as before). Middle: lod1 from 20 m, lod2 from 40 m (V15's High). Low: 10 m and 20 m (V15's default). The own
   character, the target, the party and the own pets are always at full detail.
 - **Effects** (new): High every skill and hit effect; Middle others' only within 25 m (yours, your pet's and your
-  party's everywhere); Low only yours, your pet's and your party's. Level ups, spawns and effects at a place always show.
+  party's everywhere); Low only yours, your pet's and your party's. Arrows and wand shots count as effects (they still
+  fly and hit; only their picture is left out). Level ups, spawns and effects at a place always show.
 - **Frame Rate** (new): 30, 60 or Max (the screen's own rate, as before).
 - **Anti-Aliasing** (new): smooth edges; read when the page starts, so a change says "Applies after a reload."
 
@@ -94,9 +98,12 @@ so triangles cost time there as they do on a phone's graphics chip.
 ## Checks
 
 - Unit: gameOptions, framePacer, autoResolution, moverDetail, moverViews, moverModels, assemble, effectFilter,
-  combatEffects, page3d, boot, terrain, effectRenderer, optionWindow. CHECKS_UNIT
+  combatEffects, page3d, boot, terrain, effectRenderer, optionWindow, missiles. Whole suite 6,597 passed; the only 2
+  failures are apps/web timeouts (vipImages, vipPerksJob) that fail on main too. Typecheck clean.
 - e2e (Chromium desktop + Pixel 7 landscape): displayOptions (the slider at once, Custom, a kept step from the start,
-  the window inside a landscape phone), viewEquipOptions, fight (no new shader at the first hit). CHECKS_E2E
+  the window inside a landscape phone), viewEquipOptions, fight (no new shader at the first hit). Whole browser suite
+  542 passed, 54 skipped, 1 failed: mouseDrag (a left press walking) fails 3 of 3 on main too. After the review
+  fixes, displayOptions, fight, viewEquipOptions, jobs and world again on both: 95 passed, 1 skipped.
 
 ## For the owner to check on real phones
 

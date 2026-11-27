@@ -453,4 +453,36 @@ describe('2026-11-28 (graphics-presets): the Video page\'s Graphics slider and i
     expect(slid.host.game.antiAliasing).toBe(false);
     expect(reloadNote(slid.w).hidden).toBe(false);
   });
+
+  describe('2026-11-28 (final review): from Custom', () => {
+    it('a first-visit Custom shows the knob at the device\'s step and says Custom to assistive tools', () => {
+      const { w } = make(undefined, 0, { graphics: 'custom', crowd: 2 });
+      expect(slider(w).getAttribute('aria-valuenow')).toBe('4'); // a PC: Best Looking
+      expect(slider(w).getAttribute('aria-valuetext')).toBe('Custom');
+      expect(stepName(w)).toBe('Custom');
+    });
+
+    it('the step under the knob can be applied again: an arrow at the end, or a press on the knob', () => {
+      const { w, host } = make();
+      radio(w, 'detail', 2).click();
+      expect(host.game.graphics).toBe('custom');
+      key(w, 'ArrowRight'); // the knob is at Best Looking already: Best Looking applied again
+      expect(host.game).toMatchObject({ graphics: 4, detail: 0 });
+      expect(slider(w).getAttribute('aria-valuetext')).toBe('Best Looking');
+      radio(w, 'detail', 2).click();
+      const knobX = 4 * Math.trunc(200 / 5) + 2; // the bar is 200 px, five steps
+      slider(w).dispatchEvent(new MouseEvent('pointerdown', { clientX: knobX, bubbles: true }));
+      slider(w).dispatchEvent(new MouseEvent('pointerup', { clientX: knobX, bubbles: true }));
+      expect(host.game).toMatchObject({ graphics: 4, detail: 0 });
+    });
+
+    it('a press on the knob at a step that is not Custom changes nothing', () => {
+      const { w, calls } = make();
+      calls.length = 0;
+      const knobX = 4 * Math.trunc(200 / 5) + 2;
+      slider(w).dispatchEvent(new MouseEvent('pointerdown', { clientX: knobX, bubbles: true }));
+      slider(w).dispatchEvent(new MouseEvent('pointerup', { clientX: knobX, bubbles: true }));
+      expect(calls).toEqual([]);
+    });
+  });
 });

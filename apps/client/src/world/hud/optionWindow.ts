@@ -517,6 +517,8 @@ export class OptionWindow {
   /** 2026-11-27 (display-options): the Video page's radio groups and checks. */
   private readonly levels = new Map<LevelOption, RadioButton[]>();
   private readonly videoChecks = new Map<VideoCheck, RadioButton>();
+  /** 2026-11-28 (final review): whether the Graphics slider's knob has been put at a step yet (Custom keeps it there). */
+  private sliderPlaced = false;
   /** 2026-11-28 (graphics-presets): the Graphics slider, the step's name under it and the reload line. */
   private graphicsSlider!: StepSlider;
   private graphicsStep!: HTMLElement;
@@ -691,7 +693,8 @@ export class OptionWindow {
     }
     // 2026-11-28 (graphics-presets): the Graphics slider, Fastest (0) to Best Looking (4)
     this.graphicsSlider = stepSlider(this.doc, this.art, at.slider, {
-      name: 'Graphics', max: GRAPHICS_STEP_NAMES.length - 1, option: 'graphics', onStep: (step) => this.slideGraphics(step as GraphicsStep),
+      name: 'Graphics', max: GRAPHICS_STEP_NAMES.length - 1, option: 'graphics',
+      valueText: (step) => GRAPHICS_STEP_NAMES[step as GraphicsStep], onStep: (step) => this.slideGraphics(step as GraphicsStep),
     });
     this.graphicsSlider.element.title = 'Fastest on the left, Best Looking on the right: sets every setting above it.';
     page.append(this.graphicsSlider.element);
@@ -757,7 +760,11 @@ export class OptionWindow {
   /** 2026-11-28 (graphics-presets): the slider at the kept step (where it was for Custom), its name, and the reload line. */
   private showGraphics(): void {
     const { graphics, antiAliasing } = this.host.game;
+    // 2026-11-28 (final review): Custom keeps the knob where it was; a first visit's Custom (last week's settings) puts
+    // it at the device's first step, Balanced on a phone, Best Looking on a computer
     if (graphics !== 'custom') this.graphicsSlider.show(graphics);
+    else this.graphicsSlider.show(this.sliderPlaced ? this.graphicsSlider.step : this.host.touch() ? 2 : 4, true);
+    this.sliderPlaced = true;
     this.graphicsStep.querySelector('.hud-res-static-text')!.textContent = graphics === 'custom' ? 'Custom' : GRAPHICS_STEP_NAMES[graphics];
     this.reloadNote.hidden = antiAliasing === this.host.antialiasActive;
   }

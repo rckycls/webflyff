@@ -55,6 +55,14 @@ describe('the frame pacer (Frame Rate 30 / 60 / Max)', () => {
     expect(drawn(capped(60), 60, 1000, 1000, (i) => (i % 2 === 0 ? -1.5 : 1.5))).toBe(60);
   });
 
+  it('2026-11-28 (final review): a screen a little faster than the cap (60.05 Hz, 61 Hz) drops no frame at cap 60', () => {
+    // 20 s of a 60.05 Hz screen: the frames come earlier by 0.014 ms each, which a fixed schedule turned into a dropped
+    // frame every few seconds
+    expect(drawn(capped(60), 60.05, 20_000)).toBe(Math.round(20 * 60.05));
+    expect(drawn(capped(60), 61, 5_000)).toBe(5 * 61);
+    expect(drawn(capped(60), 59.94, 20_000)).toBe(Math.round(20 * 59.94));
+  });
+
   it('a cap changed while drawing takes effect from the next frame', () => {
     const pacer = capped(null);
     expect(drawn(pacer, 60, 500, 1000)).toBe(30);

@@ -12,7 +12,7 @@
 // flashes a model and shakes a monster's drawing (`sparks.ts`): `flash` and `shake`, stepped with the rules.
 
 import { attachHeld, geometryBytes, handPosition } from '@flyffweb/scene';
-import type { AssembledCharacter, LoopedMotion, ModelBox, Overlay } from '@flyffweb/scene';
+import type { AssembledCharacter, CharacterLevel, LoopedMotion, ModelBox, Overlay } from '@flyffweb/scene';
 import { toWebPosition } from '@flyffweb/formats';
 import type { MotionEvents, Vec3, WebItemProp, WebMover } from '@flyffweb/formats';
 import type { AnimationAction, AnimationMixer, Camera, Object3D, Scene } from 'three';
@@ -501,13 +501,13 @@ export class MoverViews {
       const { mover } = view;
       if (mover.isSelf || keep(mover.objectId)) {
         this.show(view, true);
-        view.model?.setLevel(0); // 2026-11-28 (graphics-presets): the own, the target, the party at full detail
+        this.setLevel(view, 0); // 2026-11-28 (graphics-presets): the own, the target, the party at full detail
         continue;
       }
       // 2026-11-28 (graphics-presets): the Video page's Detail, by the distance to the camera (`m_fDistCamera`)
       if (view.model !== null) {
         const [px, py, pz] = view.scrPos;
-        view.model.setLevel(detailLevelOf(Math.hypot(px - eye.x, py - eye.y, -pz - eye.z), detail));
+        this.setLevel(view, detailLevelOf(Math.hypot(px - eye.x, py - eye.y, -pz - eye.z), detail));
       }
       const scale = mover.added.scale;
       const head = view.head ?? CULL_RADIUS;
@@ -529,6 +529,15 @@ export class MoverViews {
 
   /** The views `cull` found in view, nearest first (kept, so a frame makes no new array). */
   private readonly inView: View[] = [];
+
+  /**
+   * 2026-11-28 (graphics-presets, final review): the view's model at detail `level`. A level shown anew was off the
+   * model while the body faded or came whole again (assemble.ts), and a few parts' levels have materials of their own:
+   * the body's see-through is put on it again, or taken off.
+   */
+  private setLevel(view: View, level: CharacterLevel): void {
+    if (view.model?.setLevel(level) === true) this.fade(view, view.alpha);
+  }
 
   /** Puts a view's holder in the scene (drawn) or takes it out (`cull`). */
   private show(view: View, drawn: boolean): void {

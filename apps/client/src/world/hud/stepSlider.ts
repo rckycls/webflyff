@@ -3,6 +3,8 @@
 // :225-468): WndVolumeBar.tga stretched over the control, ButtSpin.tga 16 x 16 at `step * trunc( width / ( max + 1 ) )`;
 // a press on the knob drags it one step per move toward the pointer, a press elsewhere on the bar moves it one step
 // toward the press, and a focused bar takes the arrow keys. The Video page's Graphics slider (Fastest to Best Looking).
+// 2026-11-28 (final review): a slider can show Custom (a setting it covers changed by hand): the knob stays where it was,
+// and the step under it can be had again, by an arrow toward the end it is at or a press and let-go on the knob.
 
 import type { UiArt } from './art';
 import { themeKey } from './art';
@@ -16,19 +18,19 @@ export interface StepSlider {
   readonly element: HTMLElement;
   /** The step shown. */
   readonly step: number;
-  /** Shows `step` (kept to 0..max), without telling `onStep`. */
-  show(step: number): void;
+  /** Shows `step` (kept to 0..max), without telling `onStep`; `custom`, the knob there but no step chosen (Custom). */
+  show(step: number, custom?: boolean): void;
 }
 
 /**
  * A slider of steps 0..`max` at `rect`, named `name` for assistive tools; `onStep` is told each step the player moves it
- * to (not `show`'s). `option` names it in `data-option`.
+ * to (not `show`'s). `option` names it in `data-option`; `valueText` is a step's name for assistive tools.
  */
 export function stepSlider(
   doc: Document,
   art: Pick<UiArt, 'url'>,
   rect: ControlRect,
-  options: { name: string; max: number; option: string; onStep(step: number): void },
+  options: { name: string; max: number; option: string; valueText(step: number): string; onStep(step: number): void },
 ): StepSlider {
   const { max } = options;
   const stepPx = Math.trunc(rect.width / (max + 1));
@@ -51,15 +53,21 @@ export function stepSlider(
   bar.append(knob);
 
   let step = 0;
+  let custom = false;
   let dragging = false;
-  const show = (next: number): void => {
+  /** Whether the knob held now has moved since its press. */
+  let dragged = false;
+  const show = (next: number, isCustom = false): void => {
     step = clamp(next);
+    custom = isCustom;
     knob.style.left = `${step * stepPx}px`;
     bar.setAttribute('aria-valuenow', String(step));
+    bar.setAttribute('aria-valuetext', custom ? 'Custom' : options.valueText(step));
   };
+  /** The player moved the knob to `next`: told when it is another step, or the same one out of Custom. */
   const move = (next: number): void => {
     const to = clamp(next);
-    if (to === step) return;
+    if (to === step && !custom) return;
     show(to);
     options.onStep(to);
   };
@@ -74,6 +82,7 @@ export function stepSlider(
     const at = step * stepPx;
     if (x >= at && x < at + KNOB) {
       dragging = true;
+      dragged = false;
       const pointer = (event as PointerEvent).pointerId;
       if (pointer !== undefined) bar.setPointerCapture?.(pointer);
       return;
@@ -86,11 +95,16 @@ export function stepSlider(
     let next = step;
     if (x > next * stepPx + KNOB) next += 1;
     if (x < next * stepPx) next -= 1;
+    if (next === step) return;
+    dragged = true;
     move(next);
   });
-  const end = (): void => { dragging = false; };
-  bar.addEventListener('pointerup', end);
-  bar.addEventListener('pointercancel', end);
+  bar.addEventListener('pointerup', () => {
+    // a press and let-go on the knob, unmoved: out of Custom, the step under it
+    if (dragging && !dragged && custom) move(step);
+    dragging = false;
+  });
+  bar.addEventListener('pointercancel', () => { dragging = false; });
   bar.addEventListener('keydown', (event) => {
     const by = event.key === 'ArrowRight' || event.key === 'ArrowUp' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowDown' ? -1 : 0;
     if (by === 0) return;

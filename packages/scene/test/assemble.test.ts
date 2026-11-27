@@ -154,6 +154,16 @@ describe('assembleCharacter', () => {
       for (const mesh of meshes) mesh.skeleton.bones.forEach((bone, i) => expect(bone).toBe(skeleton.bones[i]));
     });
 
+    it('2026-11-28 (final review): from the first setLevel only the shown level hangs under the root (a hidden one costs nothing a frame)', async () => {
+      const skeleton = skeletonScene(NAMES);
+      const character = await assembleCharacter({ scene: skeleton.scene }, [partScene(NAMES, 'textures/upper.ktx2')], fakeCache());
+      expect(character.setLevel(0)).toBe(false); // lod0 was shown already
+      expect(levelsOf(character.root).map((m) => m.name)).toEqual(['lod0']);
+      expect(character.setLevel(2)).toBe(true);
+      expect(levelsOf(character.root).map((m) => [m.name, m.visible])).toEqual([['lod2', true]]);
+      expect(character.setLevel(2)).toBe(false);
+    });
+
     it('setLevel(2) shows lod2 only; a part without lod2 shows its lod1, without lod1 its lod0', async () => {
       const skeleton = skeletonScene(NAMES);
       const full = partScene(NAMES, 'textures/upper.ktx2');
@@ -170,12 +180,14 @@ describe('assembleCharacter', () => {
       expect(shown()).toEqual(['lod1', 'lod1', 'lod0']);
       character.setLevel(0);
       expect(shown()).toEqual(['lod0', 'lod0', 'lod0']);
+      expect(levelsOf(character.root)).toHaveLength(3);
     });
 
-    it('release() frees every level\'s geometry', async () => {
+    it('release() frees every level\'s geometry, the levels taken off the root too', async () => {
       const skeleton = skeletonScene(NAMES);
       const character = await assembleCharacter({ scene: skeleton.scene }, [partScene(NAMES, 'textures/upper.ktx2')], fakeCache());
       const disposed = levelsOf(character.root).map((m) => vi.spyOn(m.geometry, 'dispose'));
+      character.setLevel(2);
       character.release();
       for (const spy of disposed) expect(spy).toHaveBeenCalledOnce();
     });

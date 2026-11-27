@@ -177,6 +177,7 @@ import type { GameOptions } from './options/gameOptions';
 import { AutoResolution } from './options/autoResolution';
 import { FramePacer } from './options/framePacer';
 import { effectShown } from './fx/effectFilter';
+import type { EffectParties } from './fx/effectFilter';
 import type { QueryEquipPart } from '@flyffweb/protocol';
 import { vipLevelOf } from '@flyffweb/protocol';
 import { PartyHpBars } from './render/PartyHpBars';
@@ -3957,11 +3958,10 @@ export class WorldScreen {
     const played = this.playedSoFar;
     const step = this.stepsRun;
     // 2026-11-28 (graphics-presets): the Video page's Effects (fx/effectFilter.ts), the own side's always drawn
-    const effectLevel = this.gameOptions.effects;
-    const ownSide = effectLevel === 0 || self === undefined ? null : { ids: this.ownSide(), at: self.act.body.pos };
+    const shown = this.effectGate();
     const out: CombatFxOut = {
       effect: (request, parties) => {
-        if (ownSide !== null && !effectShown(effectLevel, parties, request.pos, ownSide)) return;
+        if (shown !== null && !shown(parties, request.pos)) return;
         keep(played.effects, { xi: request.xi, step });
         effects.play(request);
       },
@@ -4434,13 +4434,7 @@ export class WorldScreen {
     this.stepAudio(world);
     this.effects?.step((objectId) => world.movers.get(objectId)?.act.body);
     // Piece 7 M2: the missiles' tick (`CSfx::Process` of each), their hits played, and their flight models' frames
-    const missiles = this.missiles;
-    if (missiles !== undefined && this.missileWorld !== undefined) {
-      for (const hit of missiles.step(this.missileWorld)) {
-        this.effects?.play({ xi: hit.xi, pos: hit.pos, angle: hit.angle, ...(hit.scale !== undefined ? { scale: hit.scale } : {}) });
-      }
-      this.effects?.stepMissiles(missiles.views());
-    }
+    this.stepMissiles();
     this.numbers?.step();
     this.stepAngels(world); // 2026-11-10: the angels (CMover::Process)
     this.petParticles.step(); // pets R1: g_ParticleMng.Process (Neuz.cpp:1100)
@@ -4507,13 +4501,7 @@ this.follow(world, stage);
     this.views?.step(world.movers);
     this.stepAudio(world);
     this.effects?.step((objectId) => world.movers.get(objectId)?.act.body);
-    const missiles = this.missiles;
-    if (missiles !== undefined && this.missileWorld !== undefined) {
-      for (const hit of missiles.step(this.missileWorld)) {
-        this.effects?.play({ xi: hit.xi, pos: hit.pos, angle: hit.angle, ...(hit.scale !== undefined ? { scale: hit.scale } : {}) });
-      }
-      this.effects?.stepMissiles(missiles.views());
-    }
+    this.stepMissiles();
     this.numbers?.step();
     this.stepAngels(world); // 2026-11-10: the angels (CMover::Process)
     this.petParticles.step(); // pets R1: g_ParticleMng.Process (Neuz.cpp:1100)
@@ -5087,6 +5075,36 @@ this.follow(world, stage);
       for (const mover of this.world!.movers.values()) if (mover.petOwner === self.objectId) ids.add(mover.objectId);
     }
     return ids;
+  }
+
+  /**
+   * 2026-11-28 (graphics-presets, final review): the Video page's Effects as a test of a combat effect from and onto
+   * `parties` at `at` (fx/effectFilter.ts), the own side's always drawn; null at High (every one drawn) or with no own
+   * character. The combat effects, the missiles' flights and their hits all go through it.
+   */
+  private effectGate(): ((parties: EffectParties, at: Vec3) => boolean) | null {
+    const level = this.gameOptions.effects;
+    const self = this.world?.self();
+    if (level === 0 || self === undefined) return null;
+    const own = { ids: this.ownSide(), at: self.act.body.pos };
+    return (parties, at) => effectShown(level, parties, at, own);
+  }
+
+  /**
+   * Piece 7 M2: the missiles' tick (`CSfx::Process` of each), their hits played, and their flight models' frames;
+   * 2026-11-28 (graphics-presets, final review) those the Video page's Effects leaves out neither drawn nor played (they
+   * still fly and hit: only the picture is left out).
+   */
+  private stepMissiles(): void {
+    const missiles = this.missiles;
+    if (missiles === undefined || this.missileWorld === undefined) return;
+    const shown = this.effectGate();
+    for (const hit of missiles.step(this.missileWorld)) {
+      if (shown !== null && !shown({ by: hit.sourceId, on: hit.targetId }, hit.pos)) continue;
+      this.effects?.play({ xi: hit.xi, pos: hit.pos, angle: hit.angle, ...(hit.scale !== undefined ? { scale: hit.scale } : {}) });
+    }
+    const views = missiles.views();
+    this.effects?.stepMissiles(shown === null ? views : views.filter((view) => shown({ by: view.sourceId, on: view.targetId }, view.pos)));
   }
 
   /**
@@ -6229,6 +6247,11 @@ this.follow(world, stage);
         break;
       case 'frameRate': // 2026-11-28 (graphics-presets)
         this.pacer.cap = FRAME_RATE_CAPS[this.gameOptions.frameRate];
+        // 2026-11-28 (final review): Auto's steps and waits were judged against the old cap's budget: from High again
+        if (this.gameOptions.resolution === 3) {
+          if (this.services !== undefined) setRenderScale(this.services.renderer, fixedResolutionScale(3));
+          this.resetAutoResolution();
+        }
         break;
       default:
         break;

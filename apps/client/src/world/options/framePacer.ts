@@ -6,9 +6,15 @@
 // draws two frames of three (60 a second, unevenly) rather than one of two (45). A frame up to `tolerance` early is drawn,
 // so the browser's jitter of a ms or two never drops a frame of a 60 Hz screen at cap 60. After a gap (a hidden tab, a
 // long freeze) the schedule starts again from now, so the first frame back is drawn at once.
+//
+// 2026-11-28 (final review): a frame a hair early (1 ms or less) moves the schedule to itself. A screen a little faster
+// than the cap (60.05 Hz, 61 Hz at cap 60) brings every frame a little earlier; on a fixed schedule that added up to a
+// frame past the tolerance, dropped, every few seconds.
 
 /** At most this early, a frame is drawn on the due time's behalf (ms); never more than a quarter of the interval. */
 const MAX_TOLERANCE_MS = 4;
+/** A drawn frame at most this early (ms) starts the schedule again from itself. */
+const REANCHOR_MS = 1;
 
 export class FramePacer {
   /** The most frames a second; null, every frame the screen gives. */
@@ -29,7 +35,8 @@ export class FramePacer {
       return true;
     }
     if (now >= this.next - tolerance) {
-      this.next += interval;
+      const early = this.next - now;
+      this.next = early > 0 && early <= REANCHOR_MS ? now + interval : this.next + interval;
       return true;
     }
     return false;
