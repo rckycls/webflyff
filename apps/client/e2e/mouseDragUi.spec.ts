@@ -53,7 +53,10 @@ test('the shop drags: buy into the bag, sell onto the shop, each through its V15
   await expect(shop.locator('[data-stock-id="1"]')).toBeVisible();
   await expect(bag).toBeVisible();
   // a stock item into the bag: CWndConfirmBuy, its count 1; + and Max; OK sends the buy
-  await shop.locator('[data-stock-id="1"]').dragTo(bag.locator('[data-bag-slot="20"]'));
+  // 2026-11-28: the drags move in 5 steps. In one jump, Playwright decides on that single move whether a drag began (a
+  // dragstart before a setTimeout 0), and with the world's frames slow (Best Looking, ~77 ms here) it lost that race and
+  // let go without dropping, though the page's drag had started.
+  await shop.locator('[data-stock-id="1"]').dragTo(bag.locator('[data-bag-slot="20"]'), { steps: 5 });
   const buy = page.getByRole('dialog', { name: 'Purchase Confirmation', exact: true });
   await expect(buy).toBeVisible();
   const count = buy.getByLabel('Buy quantity');
@@ -74,7 +77,7 @@ test('the shop drags: buy into the bag, sell onto the shop, each through its V15
   gateway.pushCache(script.later([writeSetPointParam(SELF_ID, 10000, 980)]));
   await expect(bag.locator('.inventory-money')).toHaveText('980');
   // a bag stack onto the shop: CWndConfirmSell, filled with the whole stack; OK sells what it reads
-  await bag.locator('[data-bag-slot="6"]').dragTo(shop.locator('.shop-stock-grid'));
+  await bag.locator('[data-bag-slot="6"]').dragTo(shop.locator('.shop-stock-grid'), { steps: 5 });
   const sell = page.getByRole('dialog', { name: 'Selling Confirm', exact: true });
   await expect(sell).toBeVisible();
   await expect(sell.getByLabel('Sell quantity')).toHaveValue('3');
