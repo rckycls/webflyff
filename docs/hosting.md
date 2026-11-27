@@ -457,11 +457,15 @@ play.example.com {
 		respond /assets/report.json 404
 		@fingerprinted path_regexp fingerprinted \.[0-9a-f]{10}\.[a-z0-9]+$
 		header @fingerprinted Cache-Control "public, max-age=31536000, immutable"
+		@unhashed not path_regexp \.[0-9a-f]{10}\.[a-z0-9]+$
+		header @unhashed Cache-Control "no-cache"
 		root * "D:/FlyFF/Blouflash VS22 V15/FlyffWeb/dist"
 		file_server
 	}
 	handle {
 		root * "D:/FlyFF/Blouflash VS22 V15/FlyffWeb/apps/client/dist"
+		@pages not path /client/*
+		header @pages Cache-Control "no-cache"
 		try_files {path} {path}/index.html
 		file_server
 	}
@@ -480,6 +484,7 @@ What it does:
 
 - Sound and music (Piece 6, milestone 2) are plain files of `dist\assets`: `.wav` effects, `.ogg` music and `.mp3` copies, served as `audio/wav`, `audio/ogg` and `audio/mpeg`. Caddy's `file_server` sends those types and answers the Range requests a browser streams music with. They are already compressed, or small, so `encode` leaves them alone. They add about 240 MB to `dist\assets`, fetched only as each sound first plays.
 - `encode zstd gzip` compresses the types its `match` lists. Caddy's own list leaves out `application/octet-stream` and `model/gltf-binary`, which are the map tiles and collision files (`.bin`) and the models (`.glb`): about 16 MB a first entry into a world that compress to a fraction of that (a tile to 3-6 %). The list above is Caddy's usual text types plus those two. Fingerprinted game files are cached for one year as immutable; the mutable asset index and reports do not get this policy. New conversions produce new fingerprinted URLs.
+- `no-cache` (2026-11-28): the pages (`/`, `/play/`, `/sign-up/`, `/vip/`, the Home Screen app's files) and the game files without a fingerprint (`/assets/index.json`) are checked with the site on every load. An unchanged file answers "304 Not Modified" with no body, and a changed one comes at once. Without the header, a browser could keep using a page from before an update for hours. The game then ran the old client against the new website: the vote reward's two 2-hour scrolls showed as "Item 20281". The build's `/client/*` files carry a hash in their names, so a new build is new addresses: they keep the browser's usual caching.
 
 - `/connect/*` goes to the gateway. Caddy passes WebSocket connections through by itself and adds the player's address in the `X-Forwarded-For` header, which is what the gateway reads (because of `trustedProxies`).
 - `/assets/*` is read from `FlyffWeb\dist`, so `/assets/x` is the file `FlyffWeb\dist\assets\x`: where `npm run convert` writes.
