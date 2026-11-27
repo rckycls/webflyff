@@ -5,7 +5,9 @@
 //   the heading   "Support Our Server!" and the invitation
 //   the reward    the six items' icons, names and counts on the box of words, with the bound line under it
 //                 (2026-11-27: two rows more for the two 2-hour scrolls, and 32 px wider, so a long name takes two
-//                 lines beside its icon)
+//                 lines beside its icon; 2026-11-28, owner "make the item box responsive so it gets bigger if more items
+//                 are displayed": the box has a row for every two items the website names, and the window grows or
+//                 shrinks with it, everything under the box moving with it: `rewardGrowth`)
 //   the state     what the website says: vote, waiting for GTOP100, delayed, not counted, confirmed, the next reward's
 //                 time counted down; after a press, what it did (GTOP100 opened, the reward claimed)
 //   password      only after a lost session: the box (Enter) and OK
@@ -17,8 +19,9 @@
 
 import type { UiArt } from '../hud/art';
 import { textButton } from '../hud/numpad';
-import { ResWindow } from '../hud/resWindow';
+import { ResWindow, resRect } from '../hud/resWindow';
 import type { ResLayout } from '../hud/resWindow';
+import { EDIT as EDIT_PX, editTiles } from '../hud/tiles';
 import { VOTE_REWARD_SHOWN, VOTE_TEXTS, VoteFlow } from './voteFlow';
 import type { VoteFlowHost, VoteView } from './voteFlow';
 
@@ -50,6 +53,21 @@ export const VOTE_LAYOUT: ResLayout = {
   ],
 };
 
+/** The reward's items go two to a row (style.css `.vote-reward`), each row 24 px (an icon) with 2 px between rows. */
+const GIFTS_A_ROW = 2;
+const GIFT_ROW_PX = 24 + 2;
+/** VOTE_LAYOUT's box is drawn for three rows (the six items of 2026-11-27). */
+const LAYOUT_ROWS = 3;
+
+/**
+ * How much taller the reward box (and so the window) is for `count` items than VOTE_LAYOUT's three rows: a row for every
+ * two items, one row at least; fewer rows make it shorter (negative).
+ */
+export function rewardGrowth(count: number): number {
+  const rows = Math.max(1, Math.ceil(count / GIFTS_A_ROW));
+  return (rows - LAYOUT_ROWS) * GIFT_ROW_PX;
+}
+
 export class VoteWindow {
   readonly window: ResWindow;
   private readonly flow: VoteFlow;
@@ -62,6 +80,8 @@ export class VoteWindow {
   private readonly okButton: HTMLButtonElement;
   private countdown: ReturnType<typeof setInterval> | null = null;
   private disposed = false;
+  /** The reward box's growth now (`rewardGrowth`), 0 as VOTE_LAYOUT draws it. */
+  private growth = 0;
   private readonly onVisibility = (): void => { if (this.doc.visibilityState === 'visible') this.flow.visible(); };
 
   constructor(private readonly host: VoteWindowHost, private readonly art: UiArt, private readonly doc: Document = document) {
@@ -173,6 +193,32 @@ export class VoteWindow {
     await this.flow.password(text);
   }
 
+  /**
+   * The reward box made tall enough for `count` items (`rewardGrowth`): its tiles laid again at the new height, every
+   * control under it moved down (or up) as much, and the window as much taller; an open window is fitted and kept in
+   * the middle again (`refit`).
+   */
+  private fitReward(count: number): void {
+    const growth = rewardGrowth(count);
+    if (growth === this.growth) return;
+    this.growth = growth;
+    const body = this.window.frame.body;
+    const rewardBottom = VOTE_LAYOUT.controls.find((control) => control.id === 'WIDC_REWARD')!.rect[3];
+    for (const control of VOTE_LAYOUT.controls) {
+      const box = body.querySelector<HTMLElement>(`:scope > [data-control="${control.id}"]`);
+      if (box === null) continue;
+      const rect = resRect(control.rect);
+      if (control.id === 'WIDC_REWARD') {
+        const height = rect.height + growth;
+        box.style.height = `${height}px`;
+        box.querySelector(':scope > .hud-edit-tiles')
+          ?.replaceWith(editTiles(this.doc, this.art, Math.trunc(rect.width / EDIT_PX), Math.trunc(height / EDIT_PX), EDIT));
+      } else if (rect.top >= rewardBottom) box.style.top = `${rect.top + growth}px`;
+    }
+    this.window.frame.setSize(VOTE_LAYOUT.width, VOTE_LAYOUT.height + growth);
+    if (this.window.isOpen) this.window.frame.refit();
+  }
+
   private line(text: string, className: string): HTMLElement {
     const line = this.doc.createElement('div');
     line.className = className;
@@ -190,6 +236,7 @@ export class VoteWindow {
     this.claimButton.disabled = !view.canClaim;
 
     const reward = view.status !== null && view.status.reward.length > 0 ? view.status.reward : VOTE_REWARD_SHOWN;
+    this.fitReward(reward.length);
     this.reward.replaceChildren(...reward.map((stack) => {
       const item = this.host.item(stack.itemId);
       const row = this.doc.createElement('div');

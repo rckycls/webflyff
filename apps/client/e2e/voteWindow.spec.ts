@@ -270,3 +270,28 @@ test('Vote: no pop-up at the log-in during the 24-hour wait; the Start menu stil
   await expect(win).toContainText(/Reward claimed\. Next reward: .+ \(in 2h\)\./);
   expect(statusCalls).toEqual([{}, {}]);
 });
+
+// 2026-11-28 (owner, "make the item box responsive so it gets bigger if more items are displayed")
+test('Vote: eight reward items make the box a row taller, and the window with it; all of it whole', async ({ page }, info) => {
+  const eight = [...REWARD, { itemId: 10206, count: 5 }, { itemId: 4805, count: 2 }];
+  await page.route('**/api/account/session', (route) => route.fulfill({ json: { account: 'webtester', csrf: 'tok' } }));
+  await page.route('**/api/vote/status', (route) =>
+    route.fulfill({ json: status({ state: 'cooldown', token: null, nextAt: '2026-11-27T08:00:00Z', waitSec: 7_200, reward: eight }) }));
+  await playGateway(page, scriptOf());
+  await enterFlaris(page);
+  const win = await openVote(page);
+  await expect(win.locator('.vote-gift')).toHaveCount(8);
+  await expect(win.locator('.vote-gift').last()).not.toContainText('Item ');
+  const look = await win.evaluate((element) => {
+    const box = (id: string) => element.querySelector<HTMLElement>(`[data-control="${id}"]`)!;
+    const style = (id: string) => ({ top: parseFloat(box(id).style.top), height: parseFloat(box(id).style.height) });
+    return { reward: style('WIDC_REWARD'), bound: style('WIDC_BOUND'), foot: style('WIDC_FOOT'), height: parseFloat(element.style.height) };
+  });
+  // the box a row (26 px) taller than its six-item 86, the bound line right under it, the foot and the window as much lower
+  expect(look.reward.height).toBe(86 + 26);
+  expect(look.bound.top).toBe(143 + 26);
+  expect(look.foot.top).toBe(269 + 26);
+  if (!isPhone()) expect(look.height).toBe(328 + 26);
+  await expectWhole(page, win);
+  await page.screenshot({ path: info.outputPath('vote-eight.png') });
+});
