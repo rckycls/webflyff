@@ -174,6 +174,7 @@ import {
   saveGameOptions,
 } from './options/gameOptions';
 import type { GameOptions } from './options/gameOptions';
+import { AutoResolution } from './options/autoResolution';
 import { FramePacer } from './options/framePacer';
 import type { QueryEquipPart } from '@flyffweb/protocol';
 import { vipLevelOf } from '@flyffweb/protocol';
@@ -730,6 +731,15 @@ export class WorldScreen {
   private readonly gameOptions = loadGameOptions(autoPlayStorage(), isTouchScreen(globalThis));
   /** 2026-11-28 (graphics-presets): the Video page's Frame Rate: a frame is drawn on its schedule only (options/framePacer.ts). */
   private readonly pacer = Object.assign(new FramePacer(), { cap: FRAME_RATE_CAPS[this.gameOptions.frameRate] });
+  /** 2026-11-28 (graphics-presets): Resolution Auto's controller while Resolution is Auto (options/autoResolution.ts), else null. */
+  private autoResolution: AutoResolution | null = null;
+
+  /** 2026-11-28 (graphics-presets): Resolution Auto from High again, its budget the Frame Rate's; none for a fixed Resolution. */
+  private resetAutoResolution(): void {
+    this.autoResolution = this.gameOptions.resolution === 3
+      ? new AutoResolution(() => 1000 / (FRAME_RATE_CAPS[this.gameOptions.frameRate] ?? 60))
+      : null;
+  }
   /** 2026-11-17 (view-equip-options): the View Equipment window (hud/queryEquipWindow.ts). */
   private queryEquipWindow: QueryEquipWindow | undefined;
   private friendHud: FriendHud | undefined;
@@ -1710,6 +1720,7 @@ export class WorldScreen {
     // 2026-11-27 (display-options): the Video page's Object Range and Resolution, as kept
     stage.setObjectRange(this.gameOptions.objectRange);
     setRenderScale(services.renderer, fixedResolutionScale(this.gameOptions.resolution));
+    this.resetAutoResolution(); // 2026-11-28 (graphics-presets): Resolution Auto starts again at High
     // Piece 7 M5: the world's size for the flight collision's edge (ClipX, ClipZ)
     (this.ground as { extent?: readonly [number, number] }).extent = stage.ground().extent;
     const { size, mapSize, mpu } = stage.manifest;
@@ -4117,6 +4128,10 @@ export class WorldScreen {
     this.lastTime = now;
     const { overlay, renderer } = this.page!;
     overlay.frame(elapsed);
+    // 2026-11-28 (graphics-presets): Resolution Auto reads the time between drawn frames, once the world is on screen
+    const auto = this.stageDrawn && !this.paused ? this.autoResolution : null;
+    const scale = auto?.sample(elapsed * 1000, now) ?? null;
+    if (scale !== null) setRenderScale(renderer, scale);
     // paused, the frame runs only the steps the test hooks asked for, and tells them once it is drawn (or has failed)
     const asked = this.paused ? this.askedSteps : null;
     const drawn = this.paused ? this.stepsDrawn.splice(0) : [];
@@ -6159,6 +6174,7 @@ this.follow(world, stage);
         break;
       case 'resolution':
         if (this.services !== undefined) setRenderScale(this.services.renderer, fixedResolutionScale(this.gameOptions.resolution));
+        this.resetAutoResolution();
         break;
       case 'frameRate': // 2026-11-28 (graphics-presets)
         this.pacer.cap = FRAME_RATE_CAPS[this.gameOptions.frameRate];
