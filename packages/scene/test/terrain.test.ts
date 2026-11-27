@@ -283,6 +283,7 @@ function uniformValue(material: ShaderMaterial, name: string): unknown {
 
 const KEYS = ['textures/terrain/a.dds.ktx2', 'textures/terrain/b.dds.ktx2', 'textures/terrain/c.dds.ktx2'];
 
+// the whole tile, one mesh a layer kind (2026-11-28: the pieces are tested below)
 describe('TerrainTile', () => {
   const manifest = makeManifest(4, KEYS);
 
@@ -296,7 +297,7 @@ describe('TerrainTile', () => {
       ],
     });
     const textures = fakeTextures();
-    const terrain = new TerrainTile(tile, manifest, { textures: textures.cache });
+    const terrain = new TerrainTile(tile, manifest, { textures: textures.cache, piecesPerSide: 1 });
     await terrain.ready;
 
     const meshes = terrain.group.children as Mesh[];
@@ -310,7 +311,7 @@ describe('TerrainTile', () => {
 
   it('draws a layer that covers every patch once, opaque when it is the first', async () => {
     const tile = makeTile({ layers: [{ texture: 0, patches: 'all' }] });
-    const terrain = new TerrainTile(tile, manifest, { textures: fakeTextures().cache });
+    const terrain = new TerrainTile(tile, manifest, { textures: fakeTextures().cache, piecesPerSide: 1 });
     await terrain.ready;
     expect(terrain.group.children).toHaveLength(1);
     const mesh = terrain.group.children[0] as Mesh;
@@ -326,7 +327,7 @@ describe('TerrainTile', () => {
         { texture: 2, patches: [3] },
       ],
     });
-    const terrain = new TerrainTile(tile, manifest, { textures: fakeTextures().cache });
+    const terrain = new TerrainTile(tile, manifest, { textures: fakeTextures().cache, piecesPerSide: 1 });
     await terrain.ready;
     const meshes = terrain.group.children as Mesh[];
     expect(meshes).toHaveLength(3);
@@ -348,7 +349,7 @@ describe('TerrainTile', () => {
         { texture: 1, patches: [5, 6] },
       ],
     });
-    const terrain = new TerrainTile(tile, manifest, { textures: fakeTextures().cache });
+    const terrain = new TerrainTile(tile, manifest, { textures: fakeTextures().cache, piecesPerSide: 1 });
     await terrain.ready;
     const [first, second] = terrain.group.children as Mesh[];
     expect(first!.geometry.getAttribute('position')).toBe(second!.geometry.getAttribute('position'));
@@ -365,7 +366,7 @@ describe('TerrainTile', () => {
       ],
     });
     tile.layers[1]!.light[3] = 77;
-    const terrain = new TerrainTile(tile, manifest, { textures: fakeTextures().cache });
+    const terrain = new TerrainTile(tile, manifest, { textures: fakeTextures().cache, piecesPerSide: 1 });
     await terrain.ready;
     const lights = (terrain.group.children as Mesh[]).map((m) => uniformValue(m.material as ShaderMaterial, 'uLight') as DataTexture);
     expect(new Set(lights).size).toBe(2);
@@ -383,7 +384,7 @@ describe('TerrainTile', () => {
 
   it("lets go of each light map's pixels once it is on the GPU, and keeps the geometry and the byte count", async () => {
     const tile = makeTile({ layers: [{ texture: 0, patches: 'all' }] });
-    const terrain = new TerrainTile(tile, manifest, { textures: fakeTextures().cache });
+    const terrain = new TerrainTile(tile, manifest, { textures: fakeTextures().cache, piecesPerSide: 1 });
     await terrain.ready;
     const bytes = terrain.gpuBytes();
     const mesh = terrain.group.children[0] as Mesh;
@@ -403,7 +404,7 @@ describe('TerrainTile', () => {
     const tile = makeTile({ layers: [{ texture: 0, patches: 'all' }, { texture: 1, patches: [0] }] });
     const textures = fakeTextures();
     const open = textures.hold();
-    const terrain = new TerrainTile(tile, manifest, { textures: textures.cache });
+    const terrain = new TerrainTile(tile, manifest, { textures: textures.cache, piecesPerSide: 1 });
     expect(terrain.group.children).toHaveLength(0);
     // the references are taken at once, so a texture is never evicted while the tile waits for it
     expect(textures.acquired).toEqual([KEYS[0], KEYS[1]]);
@@ -415,7 +416,7 @@ describe('TerrainTile', () => {
   it('asks for the checkerboard (null) for a layer whose texture index the manifest does not have', async () => {
     const tile = makeTile({ layers: [{ texture: 99, patches: 'all' }] });
     const textures = fakeTextures();
-    const terrain = new TerrainTile(tile, manifest, { textures: textures.cache });
+    const terrain = new TerrainTile(tile, manifest, { textures: textures.cache, piecesPerSide: 1 });
     await terrain.ready;
     expect(textures.acquired).toEqual([null]);
     terrain.dispose();
@@ -431,7 +432,7 @@ describe('TerrainTile', () => {
       ],
     });
     const textures = fakeTextures();
-    const terrain = new TerrainTile(tile, manifest, { textures: textures.cache });
+    const terrain = new TerrainTile(tile, manifest, { textures: textures.cache, piecesPerSide: 1 });
     await terrain.ready;
     const meshes = terrain.group.children as Mesh[];
     const geometries = meshes.map((m) => watchDispose(m.geometry));
@@ -456,7 +457,7 @@ describe('TerrainTile', () => {
     const tile = makeTile({ layers: [{ texture: 0, patches: 'all' }, { texture: 1, patches: [0] }] });
     const textures = fakeTextures();
     const open = textures.hold();
-    const terrain = new TerrainTile(tile, manifest, { textures: textures.cache });
+    const terrain = new TerrainTile(tile, manifest, { textures: textures.cache, piecesPerSide: 1 });
     terrain.dispose();
     expect(textures.released.sort()).toEqual([KEYS[0], KEYS[1]]);
     open();
@@ -472,7 +473,7 @@ describe('TerrainTile', () => {
         { texture: 1, patches: [0, 1] },
       ],
     });
-    const terrain = new TerrainTile(tile, manifest, { textures: fakeTextures().cache });
+    const terrain = new TerrainTile(tile, manifest, { textures: fakeTextures().cache, piecesPerSide: 1 });
     await terrain.ready;
     const meshes = terrain.group.children as Mesh[];
     const attributes = geometryBytes(buildTerrainGeometry(tile, 4));
@@ -487,7 +488,7 @@ describe('TerrainTile', () => {
     // reaches the shader, and this shader works in (and writes) that space, so the chunk's plain mix is right and a
     // toStored(fogColor) would lighten the far ground (0x808080 would fade to about 0xbc).
     const tile = makeTile({ layers: [{ texture: 0, patches: 'all' }, { texture: 1, patches: [0] }] });
-    const terrain = new TerrainTile(tile, manifest, { textures: fakeTextures().cache });
+    const terrain = new TerrainTile(tile, manifest, { textures: fakeTextures().cache, piecesPerSide: 1 });
     await terrain.ready;
     for (const mesh of terrain.group.children as Mesh[]) {
       const material = mesh.material as ShaderMaterial;
@@ -503,7 +504,7 @@ describe('TerrainTile', () => {
 
   it('keeps the vertex indices in 16 bits: the tile has 16641 vertices', async () => {
     const tile = makeTile({ layers: [{ texture: 0, patches: 'all' }] });
-    const terrain = new TerrainTile(tile, manifest, { textures: fakeTextures().cache });
+    const terrain = new TerrainTile(tile, manifest, { textures: fakeTextures().cache, piecesPerSide: 1 });
     await terrain.ready;
     const index = (terrain.group.children[0] as Mesh).geometry.index!;
     expect(index.array).toBeInstanceOf(Uint16Array);
@@ -513,7 +514,7 @@ describe('TerrainTile', () => {
   it('shares the lighting the world view gives it between all its materials, unlit by default', async () => {
     const tile = makeTile({ layers: [{ texture: 0, patches: 'all' }, { texture: 1, patches: [0] }] });
     const lighting = new TerrainLighting();
-    const terrain = new TerrainTile(tile, manifest, { textures: fakeTextures().cache, lighting });
+    const terrain = new TerrainTile(tile, manifest, { textures: fakeTextures().cache, lighting, piecesPerSide: 1 });
     await terrain.ready;
     for (const mesh of terrain.group.children as Mesh[]) {
       expect(uniformValue(mesh.material as ShaderMaterial, 'uAmbient')).toBe(lighting.ambient);

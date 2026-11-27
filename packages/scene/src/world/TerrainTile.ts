@@ -92,7 +92,7 @@ export interface TerrainDeps {
  * into this many square pieces a side, each culled by the camera on its own (1: the whole tile, as before). More pieces
  * draw fewer triangles out of sight but issue more draw calls: chosen by measuring (the spec's "Always on").
  */
-export const GROUND_PIECES_PER_SIDE: 1 | 2 | 4 = 1;
+export const GROUND_PIECES_PER_SIDE: 1 | 2 | 4 = 2;
 
 const VERTEX_SHADER = /* glsl */ `
   attribute vec2 uv1;
