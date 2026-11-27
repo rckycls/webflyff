@@ -13,6 +13,11 @@ import type { Overlay } from './overlay/Overlay';
 
 const CLEAR_COLOR = 0x101418;
 const MAX_PIXEL_RATIO = 2;
+/**
+ * 2026-11-27 (owner: fps drops): a touch screen's most. A phone's GPU drew a town crowd at its 2x with 4x antialiasing;
+ * at 1.5x it fills 44% fewer pixels, a little softer.
+ */
+const MAX_TOUCH_PIXEL_RATIO = 1.5;
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -30,7 +35,7 @@ export function createRenderer(container: HTMLElement, overlay: Overlay): WebGLR
     throw new Error(`WebGL is not available: ${messageOf(error)}`, { cause: error });
   }
   installShaderErrorHandler(renderer, overlay);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
+  renderer.setPixelRatio(highestPixelRatio());
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setClearColor(CLEAR_COLOR);
   installContextLossHandlers(renderer.domElement, overlay);
@@ -38,11 +43,34 @@ export function createRenderer(container: HTMLElement, overlay: Overlay): WebGLR
   // the canvas's own colour and depth buffers are GPU memory too, and they follow its size
   const countDrawingBuffer = trackDrawingBuffer(renderer.getContext(), overlay);
   countDrawingBuffer();
+  drawingBufferCounters.set(renderer, countDrawingBuffer);
   window.addEventListener('resize', () => {
     renderer.setSize(window.innerWidth, window.innerHeight);
     countDrawingBuffer();
   });
   return renderer;
+}
+
+/** The pixel ratio the renderer draws at, at most: the screen's, at most 2, or 1.5 on a touch screen. */
+function highestPixelRatio(): number {
+  const touch = window.matchMedia?.('(pointer: coarse)').matches === true;
+  return Math.min(window.devicePixelRatio, touch ? MAX_TOUCH_PIXEL_RATIO : MAX_PIXEL_RATIO);
+}
+
+/** `createRenderer`'s count of the canvas's buffers, for `setRenderScale`. */
+const drawingBufferCounters = new WeakMap<WebGLRenderer, () => void>();
+
+/**
+ * 2026-11-27 (display-options, custom): the game's Video page's Resolution: the renderer at `scale` of its highest pixel
+ * ratio (1, 0.75 or 0.5), at once and with no reload (antialiasing, which only a new context could change, stays). The
+ * canvas keeps its size on the page; its buffers shrink and are stretched over it. The HTML windows are not drawn by it
+ * (their 3D portraits, drawn at the renderer's ratio, are). The same ratio again does nothing.
+ */
+export function setRenderScale(renderer: WebGLRenderer, scale: number): void {
+  const ratio = highestPixelRatio() * Math.min(1, Math.max(0.25, scale));
+  if (ratio === renderer.getPixelRatio()) return;
+  renderer.setPixelRatio(ratio);
+  drawingBufferCounters.get(renderer)?.();
 }
 
 /**

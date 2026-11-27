@@ -2,13 +2,13 @@ import { toWebMatrixInto } from '@flyffweb/formats';
 import type { Vec3 } from '@flyffweb/formats';
 import type { Camera, Scene, Texture } from 'three';
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, DataTexture, DoubleSide, Float32BufferAttribute, Group, Mesh, NormalBlending,
-  RGBAFormat, ShaderMaterial, UnsignedByteType,
+  AdditiveBlending, BufferAttribute, BufferGeometry, DataTexture, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, Group, Mesh,
+  NormalBlending, RGBAFormat, ShaderMaterial, UnsignedByteType,
 } from 'three';
 import { checkerTexture } from '../assets/placeholder';
 import type { TextureCache } from '../assets/loaders';
 import { EFFECT_QUAD, coneVertices } from './EffectModel';
-import type { EffectConeDraw, EffectDraw, EffectMeshDraw } from './EffectModel';
+import type { EffectConeDraw, EffectDraw, EffectMeshDraw, EffectQuadDraw } from './EffectModel';
 
 /** Piece 7 M2: one mesh of an effect's MESH model, its geometry in the web scene's handedness and its texture's key. */
 export interface EffectModelPart {
@@ -48,6 +48,10 @@ export interface EffectModelPart {
 const RENDER_ORDER_BASE = 0.5;
 /** One mesh further on; 10000 meshes in a frame still sort before 1. */
 const RENDER_ORDER_STEP = 0.00005;
+/** 2026-11-27 (weapon glow): the batched additive parts, after the water and before the sorted effects. */
+const BATCH_RENDER_ORDER = 0.45;
+/** A batch's first buffers, in vertices (they double as needed, and are kept). */
+const BATCH_FIRST_VERTICES = 4096;
 
 const VERTEX_SHADER = /* glsl */ `
 varying vec2 vUv;
@@ -73,7 +77,48 @@ void main() {
 }
 `;
 
+/**
+ * 2026-11-27 (weapon glow): the batched parts' shaders, the same stage 0 with the key alpha a vertex's (each part of the
+ * batch has its own).
+ */
+const BATCH_VERTEX_SHADER = /* glsl */ `
+attribute float alpha;
+varying vec2 vUv;
+varying float vAlpha;
+void main() {
+  vUv = uv;
+  vAlpha = alpha;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+}
+`;
+
+const BATCH_FRAGMENT_SHADER = /* glsl */ `
+uniform sampler2D map;
+varying vec2 vUv;
+varying float vAlpha;
+void main() {
+  vec4 texel = texture2D( map, vUv );
+  gl_FragColor = vec4( texel.rgb, step( 0.5, texel.a ) * vAlpha );
+  #include <colorspace_fragment>
+}
+`;
+
 type EffectMesh = Mesh<BufferGeometry, ShaderMaterial>;
+
+/**
+ * 2026-11-27 (weapon glow): one texture's additive quads and cones of the effects drawn `batched`, in one mesh: their
+ * vertices placed in the web scene on the CPU each frame, the key alpha with each vertex. A town of +10 weapons drew
+ * ~200 meshes a weapon (28 effects of a quad, about four particles and two 82-point cones, each its own draw call and,
+ * for a cone, its own buffer upload): 34 weapons, 7,100 draw calls. Batched they are one draw call a texture.
+ */
+interface GlowBatch {
+  mesh: EffectMesh;
+  /** The vertices and indices its buffers hold, and those written this frame. */
+  vertexCapacity: number;
+  indexCapacity: number;
+  vertices: number;
+  indices: number;
+}
 
 interface ConeSlot {
   mesh: EffectMesh;
@@ -140,6 +185,19 @@ function effectMaterial(): ShaderMaterial {
   });
 }
 
+/** 2026-11-27 (weapon glow): a batch's buffers: positions, UVs and alphas of `vertices`, and `indices` 32-bit indices. */
+function batchGeometry(vertices: number, indices: number): BufferGeometry {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(new Float32Array(vertices * 3), 3));
+  geometry.setAttribute('uv', new Float32BufferAttribute(new Float32Array(vertices * 2), 2));
+  geometry.setAttribute('alpha', new Float32BufferAttribute(new Float32Array(vertices), 1));
+  geometry.setIndex(new BufferAttribute(new Uint32Array(indices), 1));
+  for (const attribute of [...Object.values(geometry.attributes), geometry.index!]) {
+    (attribute as BufferAttribute).setUsage(DynamicDrawUsage);
+  }
+  return geometry;
+}
+
 function effectMesh(geometry: BufferGeometry): EffectMesh {
   const mesh: EffectMesh = new Mesh(geometry, effectMaterial());
   // the matrix is set whole each frame; the geometry is a unit quad or rebuilt, so its bounds are no use for culling
@@ -174,6 +232,9 @@ export class EffectRenderer {
   private batches: Batch[] = [];
   /** `toWebMatrix`'s input, reused. */
   private readonly scratch = new Float32Array(16);
+  /** 2026-11-27 (weapon glow): the additive batches by texture, kept from frame to frame, and those written this frame. */
+  private readonly glowBatches = new Map<Texture, GlowBatch>();
+  private readonly glowBatchesUsed: GlowBatch[] = [];
 
   /**
    * @param textures  The texture of a logical key (`textures/sfx/...`), or null while it is still loading, when the part
@@ -198,13 +259,24 @@ export class EffectRenderer {
     for (let i = 0; i < this.modelMeshesUsed; i++) this.modelMeshes[i]!.visible = false;
     this.quadsUsed = this.conesUsed = this.modelMeshesUsed = 0;
     this.batches = [];
+    for (const batch of this.glowBatchesUsed) {
+      batch.mesh.visible = false;
+      batch.vertices = batch.indices = 0;
+    }
+    this.glowBatchesUsed.length = 0;
   }
 
   /**
    * One effect's draw list, in part order, at `at` (D3D, where `CSfx::Render` puts `m_vPos`) as seen from `camera`, whose
    * `matrixWorld` is current. Parts whose texture is still loading are left out.
+   *
+   * 2026-11-27 (weapon glow): `batched`, its additive quads and cones go into the batch of their texture (`GlowBatch`)
+   * rather than a mesh each. Additive blending with the depth write off sums the same in any order (min(1, d + a + b)),
+   * so the far-to-near sort changes nothing among them; the batches are drawn before the sorted effects, so a BLEND part
+   * of another effect is drawn over them whatever the distances (Neuz would draw a nearer glow over it). Its other parts
+   * (BLEND, MESH) are drawn as before.
    */
-  draw(list: EffectDraw[], at: Vec3, camera: Camera): void {
+  draw(list: EffectDraw[], at: Vec3, camera: Camera, batched = false): void {
     const meshes: EffectMesh[] = [];
     for (const entry of list) {
       if (entry.kind === 'mesh') {
@@ -213,6 +285,10 @@ export class EffectRenderer {
       }
       const texture = entry.texture === null ? whiteTexture() : this.textures(entry.texture);
       if (texture === null) continue;
+      if (batched && entry.additive) {
+        this.batchDraw(texture, entry, at);
+        continue;
+      }
       const mesh = entry.kind === 'quad' ? this.takeQuad() : this.takeCone(entry);
       if (mesh === null) continue;
       const { uniforms } = mesh.material;
@@ -238,6 +314,22 @@ export class EffectRenderer {
       }
     }
     this.batches = [];
+    // 2026-11-27 (weapon glow): the batches written, uploaded as far as they were written
+    for (const batch of this.glowBatchesUsed) {
+      const { geometry } = batch.mesh;
+      for (const name of ['position', 'uv', 'alpha'] as const) {
+        const attribute = geometry.getAttribute(name) as BufferAttribute;
+        attribute.clearUpdateRanges();
+        attribute.addUpdateRange(0, batch.vertices * attribute.itemSize);
+        attribute.needsUpdate = true;
+      }
+      const index = geometry.index!;
+      index.clearUpdateRanges();
+      index.addUpdateRange(0, batch.indices);
+      index.needsUpdate = true;
+      geometry.setDrawRange(0, batch.indices);
+      batch.mesh.visible = batch.indices > 0;
+    }
   }
 
   /** Takes the meshes off the scene and frees them. The textures belong to whoever made `textures`. */
@@ -256,6 +348,107 @@ export class EffectRenderer {
     this.modelMeshes.length = 0;
     this.quadsUsed = this.conesUsed = this.modelMeshesUsed = 0;
     this.batches = [];
+    for (const { mesh } of this.glowBatches.values()) {
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
+    this.glowBatches.clear();
+    this.glowBatchesUsed.length = 0;
+  }
+
+  /**
+   * 2026-11-27 (weapon glow): a quad (the unit quad's fan as two triangles) or a cone (its strip's triangles) into the
+   * batch of `texture`, its vertices placed as `place` places a mesh: D3D's row vectors times the entry's matrix plus
+   * `at`, then z mirrored.
+   */
+  private batchDraw(texture: Texture, entry: EffectQuadDraw | EffectConeDraw, at: Vec3): void {
+    let positions: ArrayLike<number>, uvs: ArrayLike<number>;
+    if (entry.kind === 'quad') {
+      positions = EFFECT_QUAD.positions;
+      uvs = EFFECT_QUAD.uvs;
+    } else {
+      ({ positions, uvs } = coneVertices(entry));
+    }
+    const count = positions.length / 3;
+    if (count < 3) return;
+    const triangles = entry.kind === 'quad' ? 2 : count - 2;
+    const batch = this.glowBatch(texture, count, triangles * 3);
+    const { geometry } = batch.mesh;
+    const position = (geometry.getAttribute('position') as BufferAttribute).array as Float32Array;
+    const uv = (geometry.getAttribute('uv') as BufferAttribute).array as Float32Array;
+    const alpha = (geometry.getAttribute('alpha') as BufferAttribute).array as Float32Array;
+    const index = geometry.index!.array as Uint32Array;
+    const m = entry.matrix;
+    const tx = m[12]! + at[0], ty = m[13]! + at[1], tz = m[14]! + at[2];
+    const first = batch.vertices;
+    const a = entry.alpha / 255;
+    for (let v = 0; v < count; v++) {
+      const x = positions[v * 3]!, y = positions[v * 3 + 1]!, z = positions[v * 3 + 2]!;
+      const p = (first + v) * 3;
+      position[p] = x * m[0]! + y * m[4]! + z * m[8]! + tx;
+      position[p + 1] = x * m[1]! + y * m[5]! + z * m[9]! + ty;
+      position[p + 2] = -(x * m[2]! + y * m[6]! + z * m[10]! + tz);
+      uv[(first + v) * 2] = uvs[v * 2]!;
+      uv[(first + v) * 2 + 1] = uvs[v * 2 + 1]!;
+      alpha[first + v] = a;
+    }
+    let i = batch.indices;
+    if (entry.kind === 'quad') {
+      index[i++] = first; index[i++] = first + 1; index[i++] = first + 2;
+      index[i++] = first; index[i++] = first + 2; index[i++] = first + 3;
+    } else {
+      for (let k = 0; k < triangles; k++) {
+        index[i++] = first + k; index[i++] = first + k + 1; index[i++] = first + k + 2;
+      }
+    }
+    batch.vertices += count;
+    batch.indices = i;
+  }
+
+  /** The batch of `texture`, made or grown to take `vertices` and `indices` more, and counted as written this frame. */
+  private glowBatch(texture: Texture, vertices: number, indices: number): GlowBatch {
+    let batch = this.glowBatches.get(texture);
+    if (batch === undefined) {
+      const vertexCapacity = Math.max(BATCH_FIRST_VERTICES, vertices);
+      const indexCapacity = Math.max(BATCH_FIRST_VERTICES * 3, indices);
+      const material = new ShaderMaterial({
+        uniforms: { map: { value: texture } },
+        vertexShader: BATCH_VERTEX_SHADER,
+        fragmentShader: BATCH_FRAGMENT_SHADER,
+        transparent: true,
+        depthTest: true,
+        depthWrite: false,
+        side: DoubleSide,
+        blending: AdditiveBlending,
+      });
+      const mesh: EffectMesh = new Mesh(batchGeometry(vertexCapacity, indexCapacity), material);
+      // its vertices are in the scene already, and change every frame
+      mesh.matrixAutoUpdate = false;
+      mesh.frustumCulled = false;
+      mesh.visible = false;
+      mesh.renderOrder = BATCH_RENDER_ORDER;
+      this.root.add(mesh);
+      batch = { mesh, vertexCapacity, indexCapacity, vertices: 0, indices: 0 };
+      this.glowBatches.set(texture, batch);
+    }
+    if (batch.vertices === 0 && batch.indices === 0 && !this.glowBatchesUsed.includes(batch)) this.glowBatchesUsed.push(batch);
+    if (batch.vertices + vertices > batch.vertexCapacity || batch.indices + indices > batch.indexCapacity) {
+      // grown: twice what it needs, what this frame wrote copied over
+      const vertexCapacity = Math.max(batch.vertexCapacity, (batch.vertices + vertices) * 2);
+      const indexCapacity = Math.max(batch.indexCapacity, (batch.indices + indices) * 2);
+      const old = batch.mesh.geometry;
+      const grown = batchGeometry(vertexCapacity, indexCapacity);
+      for (const name of ['position', 'uv', 'alpha'] as const) {
+        const from = (old.getAttribute(name) as BufferAttribute).array as Float32Array;
+        ((grown.getAttribute(name) as BufferAttribute).array as Float32Array).set(from);
+      }
+      (grown.index!.array as Uint32Array).set(old.index!.array as Uint32Array);
+      old.dispose();
+      batch.mesh.geometry = grown;
+      batch.vertexCapacity = vertexCapacity;
+      batch.indexCapacity = indexCapacity;
+    }
+    return batch;
   }
 
   /**

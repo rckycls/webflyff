@@ -15,8 +15,10 @@ import { attachHeld, geometryBytes, handPosition } from '@flyffweb/scene';
 import type { AssembledCharacter, LoopedMotion, ModelBox, Overlay } from '@flyffweb/scene';
 import { toWebPosition } from '@flyffweb/formats';
 import type { MotionEvents, Vec3, WebItemProp, WebMover } from '@flyffweb/formats';
-import type { AnimationAction, AnimationMixer, Object3D, Scene } from 'three';
-import { AnimationClip, Box3, CapsuleGeometry, Group, LoopOnce, LoopRepeat, Matrix4, Mesh, MeshLambertMaterial, Vector3 } from 'three';
+import type { AnimationAction, AnimationMixer, Camera, Object3D, Scene } from 'three';
+import {
+  AnimationClip, Box3, CapsuleGeometry, Frustum, Group, LoopOnce, LoopRepeat, Matrix4, Mesh, MeshLambertMaterial, Sphere, Vector3,
+} from 'three';
 import { motionFor } from '../sim/ActionMover';
 import type { ModelFrame as ActionModelFrame, MotionHand } from '../sim/ActionMover';
 import { AniLoop, Ik3, Mop, Mti, ObjSta, ObjStaF } from '../sim/constants';
@@ -208,7 +210,25 @@ interface View {
     yaw: number | null; bank: number; lean: number; rise: number; gallop: number; back: number | null;
     saddle: Vector3 | null; bones: MountBones | null;
   } | null;
+  /**
+   * 2026-11-27 (owner: lag and fps drops in the towns full of town bots): not drawn this frame (`cull`): out of the
+   * camera's view, or past the nearest the frame draws. Its holder is out of the scene then, so three.js neither draws
+   * it nor poses its bones; its animation time waits in `owedDt` and is played in one go when it is drawn again.
+   */
+  culled: boolean;
+  owedDt: number;
+  /** `cull`'s distance (squared, metres) from the camera's focus, this frame. */
+  rank: number;
 }
+
+/** 2026-11-27: a mover's sphere for `cull` while it has no model (metres, at scale 1), and round a model's top. */
+const CULL_RADIUS = 3;
+const CULL_MARGIN = 1;
+/** The most animation time a view left out keeps owing (s): a looped motion comes back near where it would be. */
+const OWED_DT_MAX = 10;
+const CULL_MATRIX = new Matrix4();
+const CULL_FRUSTUM = new Frustum();
+const CULL_SPHERE = new Sphere();
 
 /** 2026-11-18: the wolf's blend between its motions, seconds. */
 const MOUNT_BLEND = 0.25;
@@ -398,9 +418,10 @@ export class MoverViews {
    * anew. The world screen hands the step's flashes and shakes over before this, so a hit's are counted on the step
    * it lands in, as `ProcessETC` at the end of the attacker's `Process` counts its own.
    */
-  step(movers: ReadonlyMap<number, Mover>): void {
+  step(movers: ReadonlyMap<number, Mover>, only?: (mover: Mover) => boolean): void {
     for (const view of this.views.values()) {
       if (movers.get(view.mover.objectId) !== view.mover) continue;
+      if (only !== undefined && !only(view.mover)) continue; // 2026-11-27: the rules did not step it either (the town bots)
       interpolate(view);
       this.syncRide(view);
       this.syncMount(view);
@@ -425,9 +446,16 @@ export class MoverViews {
    * new offset each frame), lights its skinned parts with its flash, starts the motions the rules set, and plays them on
    * by `dt` seconds.
    */
-  update(movers: ReadonlyMap<number, Mover>, dt: number): void {
+  update(movers: ReadonlyMap<number, Mover>, frameDt: number): void {
     for (const view of this.views.values()) {
       if (movers.get(view.mover.objectId) !== view.mover) continue;
+      // 2026-11-27: a view `cull` left out is not posed; the time it missed is played when it is drawn again
+      if (view.culled) {
+        view.owedDt = Math.min(view.owedDt + frameDt, OWED_DT_MAX);
+        continue;
+      }
+      const dt = frameDt + view.owedDt;
+      view.owedDt = 0;
       const { holder } = view;
       holder.position.set(...toWebPosition(this.shaken(view) ? shakenPos(view.scrPos, this.random) : view.scrPos));
       setSparkUniforms(view.sparkUniforms, view.spark);
@@ -450,6 +478,62 @@ export class MoverViews {
       const alpha = this.options.alphaOf?.(view.mover) ?? 1;
       if (alpha !== 1 || view.alpha !== 1) this.fade(view, alpha);
     }
+  }
+
+  /**
+   * 2026-11-27 (owner: "a lot of players are experiencing lags, glitchings and total fps drops", in towns where the town
+   * bots stand by the hundred): which movers this frame draws. One is drawn when a sphere round its model is in the
+   * camera's view and it is among the `limit` of those nearest to `focus` (the own character's web position); the own
+   * character, and those `keep` says (the target, the party), are always drawn. The rest are taken out of the scene
+   * (not drawn, their bones not posed, not animated, not picked, no name over them) until they are drawn again. A mover
+   * off screen looks no different; past the nearest `limit` the farther ones of a crowd are not shown, as Neuz's own
+   * view range leaves out the far ones.
+   */
+  cull(camera: Camera, focus: Vec3, limit: number, keep: (objectId: number) => boolean): void {
+    camera.updateMatrixWorld();
+    CULL_FRUSTUM.setFromProjectionMatrix(CULL_MATRIX.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const inView = this.inView;
+    inView.length = 0;
+    for (const view of this.views.values()) {
+      const { mover } = view;
+      if (mover.isSelf || keep(mover.objectId)) {
+        this.show(view, true);
+        continue;
+      }
+      const scale = mover.added.scale;
+      const head = view.head ?? CULL_RADIUS;
+      const [x, y, z] = view.scrPos;
+      CULL_SPHERE.center.set(x, y + (head * scale) / 2, -z);
+      CULL_SPHERE.radius = head * scale + CULL_MARGIN;
+      if (!CULL_FRUSTUM.intersectsSphere(CULL_SPHERE)) {
+        this.show(view, false);
+        continue;
+      }
+      const dx = x - focus[0], dy = y - focus[1], dz = -z - focus[2];
+      view.rank = dx * dx + dy * dy + dz * dz;
+      inView.push(view);
+    }
+    if (inView.length > limit) inView.sort((a, b) => a.rank - b.rank);
+    for (let i = 0; i < inView.length; i++) this.show(inView[i]!, i < limit);
+    inView.length = 0;
+  }
+
+  /** The views `cull` found in view, nearest first (kept, so a frame makes no new array). */
+  private readonly inView: View[] = [];
+
+  /** Puts a view's holder in the scene (drawn) or takes it out (`cull`). */
+  private show(view: View, drawn: boolean): void {
+    if (view.culled !== drawn) return;
+    view.culled = !drawn;
+    if (!drawn) view.holder.removeFromParent();
+    else if (!view.gone && view.holder.parent === null) this.scene.add(view.holder);
+  }
+
+  /** 2026-11-27: how many movers `cull` left out this frame (for the test hooks and the Stats panel). */
+  culledCount(): number {
+    let n = 0;
+    for (const view of this.views.values()) if (view.culled) n++;
+    return n;
   }
 
   /**
@@ -534,7 +618,8 @@ export class MoverViews {
 
   placeOf(objectId: number): { at: Vec3; head: Vec3 } | null {
     const view = this.views.get(objectId);
-    if (view === undefined || view.head === null) return null;
+    // 2026-11-27: one the frame does not draw (`cull`) has no name, balloon or sign over it either
+    if (view === undefined || view.head === null || view.culled) return null;
     const at = toWebPosition(view.scrPos);
     // 2026-11-18: a rider's name over its raised head (the seated pose's head is lower than a standing one's)
     const seat = view.mount?.model && view.model !== null ? view.model.root.position.y - SEATED_HEAD_DROP : 0;
@@ -554,6 +639,7 @@ export class MoverViews {
     const found: PickCandidate[] = [];
     for (const view of this.views.values()) {
       if (view.mover.objectId === except) continue;
+      if (view.culled) continue; // 2026-11-27: not drawn this frame (`cull`), so not under the press either
       // 2026-11-10: an invisible player is not clicked, whoever clicks (SelectObj, WndWorld.cpp:6372)
       if (this.options.unpickable?.(view.mover) === true) continue;
       const candidate = candidateOf(view);
@@ -581,7 +667,7 @@ export class MoverViews {
    */
   pickCandidate(objectId: number): PickCandidate | null {
     const view = this.views.get(objectId);
-    return view === undefined ? null : candidateOf(view);
+    return view === undefined || view.culled ? null : candidateOf(view);
   }
 
   /** The movers drawn with their own model. */
@@ -939,11 +1025,24 @@ export class MoverViews {
     return spine === null || neck === null ? null : { spine, neck };
   }
 
-  /** 2026-11-09: the weapons a mover holds now (its right and left weapon parts, drawn), for their glow. */
-  heldWeapons(objectId: number): Array<{ hand: 'right' | 'left'; object: Object3D }> {
+  /**
+   * 2026-11-09: the weapons a mover holds now (its right and left weapon parts, drawn), for their glow. 2026-11-27: none
+   * of a mover the frame does not draw (`cull`), nor of another farther than `within` metres from the camera's focus:
+   * a +10 weapon keeps up to 44 effects going, each its own draw, and the town bots' best hold two.
+   */
+  heldWeapons(objectId: number, within = Infinity): Array<{ hand: 'right' | 'left'; object: Object3D }> {
     const view = this.views.get(objectId);
-    if (view === undefined || view.model === null) return [];
+    if (view === undefined || view.model === null || view.culled) return [];
+    if (!view.mover.isSelf && view.rank > within * within) return [];
     return view.held.flatMap((held) => (held.hand && held.item.parent !== null ? [{ hand: held.hand, object: held.item }] : []));
+  }
+
+  /**
+   * 2026-11-27 (weapon glow): how near a mover's view was to the camera's focus at the last `cull`, as the square of the
+   * distance (m); 0 for the own, for one always drawn and for one never ranked; Infinity for no view.
+   */
+  rankOf(objectId: number): number {
+    return this.views.get(objectId)?.rank ?? Number.POSITIVE_INFINITY;
   }
 
   /** 2026-11-17 (wing capes, for the tests): the wing capes on the movers' backs, whether drawn, and their motion (a flap too). */
@@ -992,7 +1091,7 @@ export class MoverViews {
       // ADD_OBJ ends with InitInterpolation (ObjSerializeOpt.cpp:764): a new mover is drawn where it is
       scrPos: copy(mover.act.body.pos), scrAngle: mover.act.body.angle, frame: startFrame(mover.act.motionSets),
       action: null, played: -1, gone: false, spark: idleSpark(), sparkUniforms: sparkUniforms(), dmgCnt: 0,
-      scrAngleX: mover.act.angleX, ride: null, swap: null, alpha: 1, mount: null,
+      scrAngleX: mover.act.angleX, ride: null, swap: null, alpha: 1, mount: null, culled: false, owedDt: 0, rank: 0,
     };
     this.views.set(mover.objectId, view);
     const { look } = view;

@@ -131,6 +131,11 @@ export interface ClientHooks {
   mounts?(): Array<{ objectId: number; drawn: boolean; speed: number }>;
   /** 2026-11-19 (water): the water and cloud meshes in the scene, by name (`water 13_6 list 0`, `cloud 13_6`). */
   water?(): string[];
+  /**
+   * 2026-11-27 (display-options): what the Video page sets, as drawn: the renderer's pixel ratio, the most movers a frame
+   * draws and how many it left out, the camera's zoom (`m_fZoom`), the weapon glow effects playing.
+   */
+  display?(): { pixelRatio: number; drawnLimit: number; culled: number; zoom: number; glows: number } | null;
 }
 
 declare global {
@@ -171,6 +176,7 @@ export function createClientHooks(): ClientHooks {
     wingCapes: () => current().wingCapes?.() ?? [], // 2026-11-17
     mounts: () => current().mounts?.() ?? [], // 2026-11-18
     water: () => current().water?.() ?? [], // 2026-11-19
+    display: () => current().display?.() ?? null, // 2026-11-27
   };
 }
 

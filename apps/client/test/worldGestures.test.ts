@@ -82,4 +82,41 @@ describe('world touch ownership', () => {
     joystick.dispose();
     root.remove();
   });
+
+  it('2026-11-27 (display-options): a wide pinch, one finger on the stick\'s side, zooms and walks nobody', () => {
+    const root = document.createElement('div');
+    const canvas = document.createElement('canvas');
+    root.append(canvas);
+    document.body.append(root);
+    root.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 400 }) as DOMRect;
+    canvas.getBoundingClientRect = root.getBoundingClientRect;
+    const captured: string[] = [];
+    root.setPointerCapture = (id: number) => { captured.push(`root ${id}`); };
+    canvas.setPointerCapture = () => {};
+    const camera = new CameraControls(canvas, () => {});
+    const notches: number[] = [];
+    camera.view = { turn: () => {}, wheel: (n) => notches.push(n), page: () => {}, behind: () => {}, unlock: () => {} };
+    const joystick = new Joystick(root, { floating: true, mayClaim: () => !camera.pinching });
+    // fingers together, the left one in the stick's 40%: out (as a wheel rolled away)
+    pointer(canvas, 'pointerdown', 1, 300, 200);
+    pointer(canvas, 'pointerdown', 2, 600, 200, false);
+    expect(camera.pinching).toBe(true);
+    pointer(canvas, 'pointermove', 1, 350, 200);
+    pointer(canvas, 'pointermove', 2, 550, 200, false);
+    pointer(canvas, 'pointermove', 1, 400, 200);
+    expect(notches).toEqual([-2, -2, -2]);
+    expect(joystick.intent().forward).toBe(0);
+    expect(captured).toEqual([]);
+    pointer(canvas, 'pointerup', 1, 400, 200);
+    pointer(canvas, 'pointerup', 2, 550, 200, false);
+    expect(camera.pinching).toBe(false);
+    // alone, the same finger is the stick again
+    pointer(canvas, 'pointerdown', 3, 300, 200);
+    pointer(root, 'pointermove', 3, 300, 140);
+    expect(joystick.intent().forward).toBe(1);
+    expect(captured).toEqual(['root 3']);
+    camera.dispose();
+    joystick.dispose();
+    root.remove();
+  });
 });

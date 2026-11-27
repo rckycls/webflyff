@@ -207,6 +207,11 @@ export interface EffectRequest {
    * with Dark Illusion or in TRANSPARENT_MODE (`Sfx.cpp:2860-2870`).
    */
   hidden?: () => boolean;
+  /**
+   * 2026-11-27 (weapon glow): drawn with the others asked so, its additive parts one draw call a texture
+   * (`EffectRenderer.draw`'s `batched`): the held weapons' upgrade glow, 28 effects a weapon.
+   */
+  batched?: boolean;
 }
 
 /** One effect in the world: a `CSfx`. */
@@ -237,6 +242,8 @@ interface Playing {
   place: (() => { pos: Vec3; angle: number } | null) | null;
   /** 2026-11-09: `EffectRequest.ended`. */
   ended: (() => void) | null;
+  /** 2026-11-27: `EffectRequest.batched`. */
+  batched: boolean;
 }
 
 /**
@@ -374,7 +381,7 @@ export class EffectManager {
       if (effect.hidden?.() === true) continue;
       const list = effect.model.drawList(effect.angle, effect.scale, invView);
       if (list.length === 0) continue;
-      this.renderer.draw(list, [effect.pos[0], f32(effect.pos[1] + effect.lift), effect.pos[2]], camera);
+      this.renderer.draw(list, [effect.pos[0], f32(effect.pos[1] + effect.lift), effect.pos[2]], camera, effect.batched);
     }
     // Piece 7 M2: the missiles in flight, `Render2` at their position, unlifted (`CSfxItemWandAtk1::Render`, `Sfx.cpp:939-951`)
     for (const { model, view } of this.missiles.values()) {
@@ -500,6 +507,7 @@ export class EffectManager {
         then: request.then ?? null,
         place: request.place ?? null,
         ended: request.ended ?? null,
+        batched: request.batched === true,
       });
     } catch (error) {
       this.reportOnce(`start ${key}`, `effect ${key}: ${messageOf(error)}`);

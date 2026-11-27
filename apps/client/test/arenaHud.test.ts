@@ -301,7 +301,7 @@ describe('the quest tracker and the siege (final review, Important 2 and Minor 2
     const line = css.split('\n').find((l) => l.includes('.hud-quest-tracker') && l.includes("data-world-id='202'")) ?? '';
     expect(line).toMatch(/\{ display: none; \}/);
     const selectors = line.slice(0, line.indexOf('{')).split(/,(?![^(]*\))/).map((s) => s.trim());
-    expect(selectors).toContain(".world:has(.hud-siege[data-compact] .hud-siege-guild:not([hidden])) .hud-quest-tracker");
+    expect(selectors).toContain('.world[data-has-siege-guild-compact] .hud-quest-tracker'); // 2026-11-27: the :has() as a mark (hud/openWindows.ts)
     // the 202 one matches the tracker of a world screen in 202, and only there
     const world = document.createElement('div');
     world.className = 'world';

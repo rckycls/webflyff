@@ -4,7 +4,7 @@ import { Scene } from 'three';
 import type { SpriteMaterial } from 'three';
 import { readFileSync } from 'node:fs';
 import { BANNER_SIZE, NameTagLayer, VIP_SHIFT_PX, bannerPlace, trophyPlace, vipPlace } from '../src/world/render/NameTagLayer';
-import { badgeKey, legendMark, nameTagOf, tagOpacity, vipKey, vipTier } from '../src/world/render/nameTags';
+import { badgeKey, legendMark, nameShown, nameTagOf, tagOpacity, vipKey, vipTier } from '../src/world/render/nameTags';
 import { addedNpc, addedPlayer, gameDataOf, moverFrom, webMoverOf } from './helpers/movers';
 
 // The colours of PKSetting.inc are not all the code has: a different set shows the tag takes them from `nameColors`
@@ -333,5 +333,32 @@ describe('the VIP star (2026-11-17, owner: "like the mvp medal but smaller", "ma
     rocky.added.player!.authorization = auth('E');
     layer.recolor(movers, tagOf);
     expect(keys).toContain('ui/vipstar4.png');
+  });
+});
+
+describe('2026-11-27 (display-options): the Video page\'s name checks (RenderName, MoverRender.cpp:1224-1228, :1419)', () => {
+  const all = { showMyName: true, showOthersName: true, showMonsterName: true, showPetName: true };
+  const self = { kind: 'player' as const, isSelf: true };
+  const other = { kind: 'player' as const, isSelf: false };
+  const monster = { kind: 'monster' as const, isSelf: false };
+  const npc = { kind: 'npc' as const, isSelf: false };
+
+  it('show every tag with every check on', () => {
+    for (const m of [self, other, monster, npc]) expect(nameShown(m, false, all)).toBe(true);
+    expect(nameShown(npc, true, all)).toBe(true);
+  });
+
+  it('each check hides only its own: the own one, other players, monsters (the NPCs keep theirs), pets', () => {
+    expect(nameShown(self, false, { ...all, showMyName: false })).toBe(false);
+    expect(nameShown(other, false, { ...all, showMyName: false })).toBe(true);
+    expect(nameShown(other, false, { ...all, showOthersName: false })).toBe(false);
+    expect(nameShown(self, false, { ...all, showOthersName: false })).toBe(true);
+    expect(nameShown(monster, false, { ...all, showMonsterName: false })).toBe(false);
+    expect(nameShown(npc, false, { ...all, showMonsterName: false })).toBe(true);
+    // a raised pet's mover is an NPC, a pick-up pet's a monster: Show Pet Name decides for both, not the others
+    expect(nameShown(npc, true, { ...all, showPetName: false })).toBe(false);
+    expect(nameShown(monster, true, { ...all, showPetName: false })).toBe(false);
+    expect(nameShown(monster, true, { ...all, showMonsterName: false })).toBe(true);
+    expect(nameShown(monster, false, { ...all, showPetName: false })).toBe(true);
   });
 });

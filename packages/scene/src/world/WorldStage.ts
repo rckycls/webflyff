@@ -218,6 +218,14 @@ export class WorldStage {
     this.pool.update(position);
   }
 
+  /**
+   * 2026-11-27 (display-options): how far the objects are drawn, the Video page's Object Range (`m_nObjectDistant`: 0
+   * High, 1 Middle, 2 Low; `ObjectPool.setRange`), from the next `setCamera` on.
+   */
+  setObjectRange(level: number): void {
+    this.pool.setRange(level);
+  }
+
   /** Draws the stage with the page's renderer, at the aspect ratio the renderer's canvas has now. */
   render(): void {
     const aspect = aspectOf(this.renderer);

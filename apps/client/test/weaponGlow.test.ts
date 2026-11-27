@@ -1,7 +1,7 @@
 // The held weapons' upgrade and element glow (2026-11-09, render/weaponGlow.ts): which effect at which size, and the
 // stream along the sword-trail line (CMover::SetRenderPartsEffect, CModelObject::CreateParticle).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Group, Object3D } from 'three';
 import { GLOW_POINTS, GLOW_SLOTS, GLOW_SLOTS_2, WeaponGlows, bandScale, glowOf, weaponOption } from '../src/world/render/weaponGlow';
 import type { GlowEffect } from '../src/world/render/weaponGlow';
@@ -54,6 +54,30 @@ describe('WeaponGlows', () => {
     expect(made[0]!.place()!.pos[0]).toBe(20);
     weapon.removeFromParent();
     expect(made[0]!.place()).toBeNull();
+  });
+
+  it('2026-11-27: its effects are drawn batched, and a weapon is placed once a rules step for all of them', () => {
+    const hand = new Group();
+    const weapon = new Object3D();
+    weapon.userData.forces = [[0, 0, 0], [0, 2.8, 0]];
+    hand.add(weapon);
+    const made: GlowEffect[] = [];
+    let step = 1;
+    const glows = new WeaponGlows((effect) => made.push(effect), () => step);
+    const glow = { kind: 0, first: { xi: 1853, scale: 0.7 }, second: null };
+    for (let i = 0; i < 8; i++) glows.tick([[7, [{ object: weapon, glow }]]]);
+    expect(made).toHaveLength(2);
+    expect(made.every((effect) => effect.batched)).toBe(true);
+    const update = vi.spyOn(weapon, 'updateWorldMatrix');
+    hand.position.set(30, 0, 0);
+    // the same step: worked out once already, both effects keep the matrix
+    expect(made[0]!.place()!.pos[0]).toBe(0);
+    expect(made[1]!.place()!.pos[0]).toBe(0);
+    expect(update).not.toHaveBeenCalled();
+    step = 2;
+    expect(made[0]!.place()!.pos[0]).toBe(30);
+    expect(made[1]!.place()!.pos[0]).toBe(30);
+    expect(update).toHaveBeenCalledTimes(1);
   });
 
   /** A weapon in a hand with one line, and what its glows make. */

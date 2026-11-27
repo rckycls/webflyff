@@ -35,7 +35,7 @@ import type { Vec3, WebEffect, WebUiSheet, WebUiSheets, WebWorldMap } from '@fly
 import type { AddedCtrl, AddedMover, BundleMessage, InventoryItem, NpcAction, Shortcut, WorldMessage } from '@flyffweb/protocol';
 import {
   EffectRenderer, Joystick, KeyboardInput, WorldStage, effectTextureProvider, loadGltf, loopMotion, neuzRandom, attachHeld,
-  rendererCounts,
+  rendererCounts, setRenderScale,
 } from '@flyffweb/scene';
 import type { AssembledCharacter, CollisionObject, EffectTextureProvider, Ground, LoopedMotion, SceneServices } from '@flyffweb/scene';
 import type { Object3D, WebGLRenderer } from 'three';
@@ -168,7 +168,8 @@ import { MMI_ADD_MESSENGER, MMI_CHEER, MMI_DUEL, MMI_DUEL_PARTY, MMI_INVITE_COMP
 import { MMI_QUERYEQUIP } from './party/playerMenu';
 import { QueryEquipWindow } from './hud/queryEquipWindow';
 import type { QueryEquipTarget } from './hud/queryEquipWindow';
-import { combatMusicOf, gameOptionCommand, loadGameOptions, saveGameOptions } from './options/gameOptions';
+import { CROWD_LIMITS, GLOW_LIMITS, RESOLUTION_SCALES, combatMusicOf, gameOptionCommand, loadGameOptions, saveGameOptions } from './options/gameOptions';
+import type { GameOptions } from './options/gameOptions';
 import type { QueryEquipPart } from '@flyffweb/protocol';
 import { vipLevelOf } from '@flyffweb/protocol';
 import { PartyHpBars } from './render/PartyHpBars';
@@ -310,7 +311,7 @@ import type { MoverLook } from './render/looks';
 import { MoveMark } from './render/moveMark';
 import { loadHeldItems, loadMountModel, loadMoverModel, loadRideModel } from './render/moverModels';
 import { GROUND_MOUNT_ITEM, isGroundMounted } from './mount/groundMount';
-import { guildLine, nameTagOf } from './render/nameTags';
+import { guildLine, nameShown, nameTagOf } from './render/nameTags';
 import { GuildCombatBook } from './guildCombat/guildCombatBook';
 import { GuildCombatHud } from './guildCombat/guildCombatHud';
 import { MoverGcState, trophyOf } from './guildCombat/guildCombatRules';
@@ -318,7 +319,7 @@ import { SiegeRankingCache, SiegeWeeklyFeed, badgeOf } from './guildCombat/siege
 import { siegeDefenderLine, siegeHides, siegeNameColor, siegeSideOf } from './combat/siege';
 import { ArenaHud, ArenaState } from './hud/guildCombat/arenaHud';
 import { saveTextFile } from './hud/guildCombat/download';
-import type { GuildLine } from './render/nameTags';
+import type { GuildLine, NameTag } from './render/nameTags';
 import { pickMoverAt, pickRay } from './render/picking';
 import type { TapHit } from './render/picking';
 import { latestOnly, renderPortrait, renderPreview } from './render/portrait';
@@ -351,6 +352,17 @@ const PARTS_RWEAPON = 10;
 const PARTS_CLOAK = 8;
 const TRANSPARENT_MODE = 0x2;
 const WING_CHECK_MS = 1100;
+// 2026-11-27 (owner: lag and fps drops in the towns full of town bots): the most movers of a crowd a frame draws, the
+// nearest on screen (`MoverViews.cull`), on a desktop and on a touch screen, 60 and 30; 2026-11-27 (display-options) by the
+// Video page's Characters: `CROWD_LIMITS` (options/gameOptions.ts).
+/** `AII_PET` (`Resource/defineNeuz.h:9`): the `dwAI` of a pick-up pet's (and a buff pet's) mover. */
+const AII_PET = 5;
+/** 2026-11-27: the weapons' upgrade glow is drawn on another's weapon this near the camera's focus (m). */
+const WEAPON_GLOW_RANGE = 25;
+/** 2026-11-27: with no frame drawn for this long (ms), the clock's pulse plays the animation itself (`simulate`). */
+const FRAMES_STOPPED_MS = 250;
+/** 2026-11-27: the most animation time kept owed for the next frame (s). */
+const ANIMATION_OWED_MAX = 1;
 /** `MTI_STAND2` (`Resource/defineNeuz.h`): the female model's GenStand2, the sex change preview's pose (2026-11-05). */
 const MTI_STAND2 = 199;
 import { BLINKPOOL_NOT_YET, SkillUse } from './skills/skillUse';
@@ -358,6 +370,7 @@ import { transformCoord } from './sim/d3dx';
 import { isEmptyDest } from './sim/moverRules';
 import { STEPS_PER_SECOND, catchUp } from './sim/stepper';
 import { SimulationClock } from './simulationClock';
+import { watchOpenWindows } from './hud/openWindows';
 import { WorldSession } from './WorldSession';
 import type { WorldEvent } from './WorldSession';
 import { WorldState, isDie, isLive } from './WorldState';
@@ -595,6 +608,7 @@ export class WorldScreen {
   private actionSlotButton: AttackButton | undefined;
   private jumpRequested = false;
   private releaseBrowserGestures: () => void = () => {};
+  private stopWatchingWindows: () => void = () => {};
   private logOutBox: LogOutBox | undefined;
   /**
    * The revive window (`CWndRevival`, Piece 4 §3.5), which the own death and Escape while dead open, and the Character
@@ -639,7 +653,9 @@ export class WorldScreen {
   private angelFinish = false;
   private localEvents = new Map<number, number>();
   /** 2026-11-09: the held weapons' upgrade and element glow (render/weaponGlow.ts). */
-  private readonly weaponGlows = new WeaponGlows((effect) => this.effects?.play(effect));
+  private readonly weaponGlows = new WeaponGlows((effect) => this.effects?.play(effect), () => this.stepsRun);
+  /** 2026-11-27 (display-options): whether `weaponGlows` was ticked since both Item effect checks went off. */
+  private glowsShown = true;
   /** 2026-11-05: the movers whose buff wings show (`m_pSfxWing`), and when they were last looked at. */
   private readonly wingEffects = new Set<number>();
   private lastWingCheck = 0;
@@ -927,6 +943,14 @@ export class WorldScreen {
   private lastTime = 0;
   /** The time the rules steps took since the last frame (`simulate`), in ms, for the frame's `cpu`. */
   private simulatedMs = 0;
+  /**
+   * 2026-11-27 (owner: lag and fps drops in the towns full of town bots): the animation time the rules steps ran since
+   * it was last played (s). A drawn frame plays it once (`drawFrame`); before, every clock pulse posed every model and
+   * every frame posed them again with no time, two or three full passes over a town's crowd a frame.
+   */
+  private animationOwed = 0;
+  /** When a frame was last drawn (performance.now() ms): with none for a while, the clock's pulse plays the animation. */
+  private lastDrawnAt = -Infinity;
   /** When the world was first drawn (`ClientPerf.onScreenAt`), in ms since 1970; null before. */
   private onScreenAt: number | null = null;
   /** This world's stage has been drawn once; reset with the stage (travel). */
@@ -1002,6 +1026,8 @@ export class WorldScreen {
     this.element.dataset.loading = ''; // 2026-11-11: CUR_DELAY until the world is first drawn (cursors.ts)
     root.append(this.element);
     this.releaseBrowserGestures = blockBrowserGestures(this.element, this.element.ownerDocument.defaultView ?? window);
+    // 2026-11-27 (owner: fps drops): the open windows the style sheet asks about, as the world's `data-has-*` attributes
+    this.stopWatchingWindows = watchOpenWindows(this.element);
     // from here to every ending, closing, reloading or leaving the page asks the player first; the ending lifts it
     this.stopAsking = askBeforeLeaving(this.element.ownerDocument.defaultView ?? window);
     this.unregister = registerWorld({
@@ -1062,6 +1088,11 @@ export class WorldScreen {
         objectId: m.objectId, drawn: this.views?.mounted().includes(m.objectId) === true, speed: m.act.body.speed,
       }] : [])),
       water: () => this.stage?.waterMeshes() ?? [], // 2026-11-19 (water)
+      // 2026-11-27 (display-options)
+      display: () => (this.services === undefined ? null : {
+        pixelRatio: this.services.renderer.getPixelRatio(), drawnLimit: this.drawnLimit(), culled: this.views?.culledCount() ?? 0,
+        zoom: this.backCamera.zoom, glows: this.weaponGlows.glowing,
+      }),
     });
     void this.start();
   }
@@ -1666,6 +1697,9 @@ export class WorldScreen {
       return;
     }
     this.stage = stage;
+    // 2026-11-27 (display-options): the Video page's Object Range and Resolution, as kept
+    stage.setObjectRange(this.gameOptions.objectRange);
+    setRenderScale(services.renderer, RESOLUTION_SCALES[this.gameOptions.resolution]);
     // Piece 7 M5: the world's size for the flight collision's edge (ClipX, ClipZ)
     (this.ground as { extent?: readonly [number, number] }).extent = stage.ground().extent;
     const { size, mapSize, mpu } = stage.manifest;
@@ -1923,7 +1957,11 @@ export class WorldScreen {
     this.walkKey = new WalkKey(view);
     this.autoRun = new AutoRunKeys(view); // 2026-11-11
     // above the task bar (48 px, smaller on a narrow screen) and out of the safe area under it
-    this.joystick = new Joystick(this.element, { floating: true, onClaim: () => this.tap?.reset() });
+    this.joystick = new Joystick(this.element, {
+      floating: true, onClaim: () => this.tap?.reset(),
+      // 2026-11-27 (display-options): a pinch keeps both its fingers, the one on the stick's side too (cameraControls.ts)
+      mayClaim: () => this.cameraControls?.pinching !== true,
+    });
     this.focus = new Focus(this.session, (objectId) => this.isLive(objectId));
     // Piece 7 M3: the own item cast; a skill or an attack during it sends its cancel and is refused
     this.itemCast = new ItemCast(() => this.world?.self(), this.session);
@@ -3179,6 +3217,7 @@ export class WorldScreen {
       sendEquipSetting: (allow) => this.session.sendQueryEquipSetting(allow),
       sendDuelRequests: (accept) => this.session.sendDuelRequests(accept),
       translucent: (on) => this.applyWindowAlpha(on),
+      display: (option) => this.applyDisplay(option), // 2026-11-27 (display-options): the Video page
     }, doc);
     this.applyWindowAlpha(this.gameOptions.translucent);
     this.queryEquipWindow = new QueryEquipWindow(this.hudArt!, this.data!, doc);
@@ -3603,6 +3642,8 @@ export class WorldScreen {
   private wingGlowOfMover(mover: Mover): WingGlowLevel {
     const player = mover.added.player;
     if (player === undefined || (player.mode & TRANSPARENT_MODE) !== 0) return NO_WING_GLOW;
+    // 2026-11-27 (display-options): the Video page's Item effect checks: none of the wisps is then stepped or drawn
+    if (!(mover.isSelf ? this.gameOptions.myItemGlow : this.gameOptions.othersItemGlow)) return NO_WING_GLOW;
     if (mover.isSelf) {
       const item = this.own?.inventory?.get(this.own.equipmentObjectIds[PARTS_CLOAK] ?? NULL_ID);
       return item !== undefined && isWingCapeId(item.itemId) ? wingGlowOf(item.piercing ?? []) : NO_WING_GLOW;
@@ -3618,34 +3659,48 @@ export class WorldScreen {
   private tickGlows(steps: number): void {
     const world = this.world, views = this.views, data = this.data;
     if (world === undefined || views === undefined || data === undefined) return;
-    for (let i = 0; i < Math.min(steps, 4); i++) {
-      const weapons: Array<[number, GlowingWeapon[]]> = [];
-      for (const [id, mover] of world.movers) {
-        const player = mover.added.player;
-        if (player === undefined || (player.mode & TRANSPARENT_MODE) !== 0) continue;
-        const held = views.heldWeapons(id);
-        if (held.length === 0) continue;
-        const glowing: GlowingWeapon[] = [];
-        for (const { hand, object } of held) {
-          const part = hand === 'right' ? PARTS_RWEAPON : PARTS_LWEAPON;
-          let itemId: number | undefined, option: WeaponOption;
-          if (mover.isSelf) {
-            const item = this.own?.inventory?.get(this.own.equipmentObjectIds[part] ?? NULL_ID);
-            itemId = item?.itemId;
-            option = { upgrade: item?.abilityOption ?? 0, element: item?.resist ?? 0, elementLevel: item?.resistOption ?? 0 };
-          } else {
-            const worn = player.worn.find((w) => w.part === part);
-            itemId = worn?.itemId;
-            option = weaponOption(worn?.option ?? 0);
-          }
-          const prop = itemId === undefined ? undefined : data.itemProps.get(itemId);
-          const glow = prop === undefined ? null : glowOf(prop, option);
-          if (glow !== null) glowing.push({ object, glow });
-        }
-        if (glowing.length > 0) weapons.push([id, glowing]);
-      }
-      this.weaponGlows.tick(weapons);
+    // 2026-11-27 (display-options): the Video page's Item effect checks (V15's slider at 0: no glow, ModelObject.cpp:1252);
+    // with both off, one last empty tick ends the glow shown, and then nothing is looked at
+    const mine = this.gameOptions.myItemGlow, others = this.gameOptions.othersItemGlow;
+    if (!mine && !others) {
+      if (this.glowsShown) this.weaponGlows.tick([]);
+      this.glowsShown = false;
+      return;
     }
+    this.glowsShown = true;
+    if (steps <= 0) return;
+    // 2026-11-27 (weapon glow): the weapons that glow, worked out once for the frame's steps (the movers do not change
+    // between them); another player's only for the nearest `GLOW_LIMITS` holding a glowing weapon, the own always
+    const found: Array<[id: number, weapons: GlowingWeapon[], rank: number]> = [];
+    for (const [id, mover] of world.movers) {
+      const player = mover.added.player;
+      if (player === undefined || (player.mode & TRANSPARENT_MODE) !== 0) continue;
+      if (!(mover.isSelf ? mine : others)) continue;
+      const held = views.heldWeapons(id, WEAPON_GLOW_RANGE); // 2026-11-27: drawn, and near
+      if (held.length === 0) continue;
+      const glowing: GlowingWeapon[] = [];
+      for (const { hand, object } of held) {
+        const part = hand === 'right' ? PARTS_RWEAPON : PARTS_LWEAPON;
+        let itemId: number | undefined, option: WeaponOption;
+        if (mover.isSelf) {
+          const item = this.own?.inventory?.get(this.own.equipmentObjectIds[part] ?? NULL_ID);
+          itemId = item?.itemId;
+          option = { upgrade: item?.abilityOption ?? 0, element: item?.resist ?? 0, elementLevel: item?.resistOption ?? 0 };
+        } else {
+          const worn = player.worn.find((w) => w.part === part);
+          itemId = worn?.itemId;
+          option = weaponOption(worn?.option ?? 0);
+        }
+        const prop = itemId === undefined ? undefined : data.itemProps.get(itemId);
+        const glow = prop === undefined ? null : glowOf(prop, option);
+        if (glow !== null) glowing.push({ object, glow });
+      }
+      if (glowing.length > 0) found.push([id, glowing, mover.isSelf ? -1 : views.rankOf(id)]);
+    }
+    const limit = GLOW_LIMITS[this.pointerKind()][this.gameOptions.crowd] + (found.some(([, , rank]) => rank < 0) ? 1 : 0);
+    if (found.length > limit) found.sort((a, b) => a[2] - b[2]);
+    const weapons = found.slice(0, limit).map(([id, glowing]): [number, GlowingWeapon[]] => [id, glowing]);
+    for (let i = 0; i < Math.min(steps, 4); i++) this.weaponGlows.tick(weapons);
   }
 
   /**
@@ -3744,7 +3799,7 @@ export class WorldScreen {
     this.countDropped(changes.dropped);
     this.views!.sync(changes, world.movers);
     for (const objectId of changes.removed) this.guildCombatBook.forget(objectId);
-    this.tags!.sync(changes, world.movers, (mover) => nameTagOf(mover, world.self(), data.nameColors, data.honorTitles, this.inParty, data.jobs, this.guildTagOf, this.trophyTagOf, this.siegeColorOf, this.badgeTagOf));
+    this.tags!.sync(changes, world.movers, this.tagOf);
     this.play(changes);
   }
 
@@ -4017,6 +4072,9 @@ export class WorldScreen {
   }
 
   private frame(now: number): void {
+    // 2026-11-27: the rules steps owed by now run first, so the frame draws the world as it is (the clock's pulses alone
+    // left a frame now with two steps, the next with none: the town froze a frame, then jumped)
+    if (!this.paused) this.simulationClock?.pump();
     // the Stats panel's `cpu`: this frame's own work and the rules steps run since the last one (Piece 6 M5, part B), the
     // page's script time per frame; a frame time well over it is the GPU's
     const started = performance.now();
@@ -4048,9 +4106,11 @@ export class WorldScreen {
       this.measureRadii(world, views);
       const steps = asked ?? 0;
       for (let i = 0; i < steps; i++) this.step(world, stage, views, now);
-      views.update(world.movers, steps / STEPS_PER_SECOND);
-      this.angelLayer?.update(this.angelsShown(world), steps / STEPS_PER_SECOND); // 2026-11-10
-      this.tickGlows(steps); // 2026-11-09: the held weapons' upgrade and element glow
+      // the animation this frame plays (below, once the camera is placed): paused, its own steps'; else the time the
+      // clock's steps ran since the last frame (`simulate`)
+      const animated = asked !== null ? steps / STEPS_PER_SECOND : this.takeAnimationOwed();
+      if (asked !== null) this.tickGlows(steps); // 2026-11-09: the held weapons' upgrade and element glow
+      this.lastDrawnAt = performance.now();
       // the mark goes once the walk to its point is over: arrived, or ended by a key, a stop or the server
       this.mark!.follow(world.self()?.dest?.pos ?? null);
 
@@ -4073,6 +4133,11 @@ export class WorldScreen {
       const view = this.backCamera.view ?? this.follow(world, stage);
       stage.setCamera(view.position, view.target);
       this.cameraPlaced = true;
+      // 2026-11-27: the movers this frame draws (on screen, the nearest of a crowd), then their poses, once
+      const kept = this.keptDrawn();
+      views.cull(stage.camera, this.ownAt(), this.drawnLimit(), (objectId) => kept.has(objectId));
+      views.update(world.movers, animated);
+      this.angelLayer?.update(this.angelsShown(world), animated); // 2026-11-10
       this.groundItems?.update(world.groundItems, stage.camera, this.stepsRun);
       this.ctrlModels?.update(world.ctrls, now / 1000); // 2026-11-15 (housing)
       // 2026-11-15 (post-merge): their collision objects, fetched only where the movers collide with them
@@ -4175,8 +4240,14 @@ export class WorldScreen {
     try {
       this.syncViews(); this.measureRadii(world, views);
       catchUp(steps, this.audio ? (on) => this.audio!.hold(on) : undefined, () => this.step(world, stage, views, now));
-      views.update(world.movers, steps / STEPS_PER_SECOND);
-      this.angelLayer?.update(this.angelsShown(world), steps / STEPS_PER_SECOND); // 2026-11-10
+      // 2026-11-27: the drawn frame plays the animation, once (`drawFrame`); with no frame drawn for a while (a hidden
+      // page, Auto Play's battery saver) the pulse plays it, as before
+      this.animationOwed = Math.min(this.animationOwed + steps / STEPS_PER_SECOND, ANIMATION_OWED_MAX);
+      if (now - this.lastDrawnAt > FRAMES_STOPPED_MS) {
+        const animated = this.takeAnimationOwed();
+        views.update(world.movers, animated);
+        this.angelLayer?.update(this.angelsShown(world), animated); // 2026-11-10
+      }
       this.tickGlows(steps); // 2026-11-09: the held weapons' upgrade and element glow
       stage.focus(this.ownAt());
     } catch (error) { this.reportOnce(`simulation: ${messageOf(error)}`, error instanceof Error ? error : new Error(String(error))); }
@@ -4919,6 +4990,38 @@ this.follow(world, stage);
       kinds.set(m.added.index, { index: m.added.index, name: m.name || (this.data.movers.get(m.added.index)?.name ?? '?'), level: m.level, count: 1, dist });
     }
     return [...kinds.values()].sort((a, b) => a.dist - b.dist).map(({ index, name, level, count }) => ({ index, name, level, count }));
+  }
+
+  /** 2026-11-27: the movers every frame draws, however many are near (`MoverViews.cull`): the target and the party. */
+  private keptDrawn(): ReadonlySet<number> {
+    const ids = new Set(this.autoPlayParty());
+    const target = this.focus?.targetId ?? null;
+    if (target !== null && target !== NULL_ID) ids.add(target);
+    return ids;
+  }
+
+  /**
+   * 2026-11-27: the most movers of a crowd a frame draws (`MoverViews.cull`), the nearest: fewer on a phone, whose CPU
+   * poses and submits them at a quarter of a laptop's speed or less.
+   */
+  private drawnLimit(): number {
+    // 2026-11-27 (display-options): the Video page's Characters (custom), High being bcd43c0's 60 and 30
+    return CROWD_LIMITS[this.pointerKind()][this.gameOptions.crowd];
+  }
+
+  /** 2026-11-27: a touch screen (`(pointer: coarse)`) or a desktop, for the crowd's and the glow's limits. */
+  private pointerKind(): 'desktop' | 'touch' {
+    this.coarsePointer ??= this.element.ownerDocument.defaultView?.matchMedia?.('(pointer: coarse)') ?? null;
+    return this.coarsePointer?.matches === true ? 'touch' : 'desktop';
+  }
+
+  private coarsePointer: MediaQueryList | null | undefined;
+
+  /** 2026-11-27: the animation time owed since it was last played (`animationOwed`), taken. */
+  private takeAnimationOwed(): number {
+    const owed = this.animationOwed;
+    this.animationOwed = 0;
+    return owed;
   }
 
   /** custom (owner 2026-11-15): the party members' object ids in view. */
@@ -5992,11 +6095,51 @@ this.follow(world, stage);
     if ((mode & Mode.MAILBOX) !== 0 && mail !== undefined) this.chatWindow?.append('system', '', mail.text, undefined, line?.color ?? text('TID_ADMIN_NORMAL')?.color);
   }
 
-  /** The members changed: every name tag's colour again (`COLOR_PARTY`). */
+  /**
+   * The members changed: every name tag's colour again (`COLOR_PARTY`). 2026-11-27 (display-options): and a Video page
+   * name check changed: the tags it hides dropped, the ones it shows again made.
+   */
   private recolorTags(): void {
+    if (this.world === undefined || this.data === undefined) return;
+    this.tags?.recolor(this.world.movers, this.tagOf);
+  }
+
+  /**
+   * A mover's name tag (`nameTagOf`), or none: 2026-11-27 (display-options) none while the Video page's name checks hide
+   * it (`nameShown`), so a hidden tag is never made, placed or drawn.
+   */
+  private readonly tagOf = (mover: Mover): NameTag | null => {
     const world = this.world, data = this.data;
-    if (world === undefined || data === undefined) return;
-    this.tags?.recolor(world.movers, (mover) => nameTagOf(mover, world.self(), data.nameColors, data.honorTitles, this.inParty, data.jobs, this.guildTagOf, this.trophyTagOf, this.siegeColorOf, this.badgeTagOf));
+    if (world === undefined || data === undefined || !nameShown(mover, this.isPet(mover), this.gameOptions)) return null;
+    return nameTagOf(mover, world.self(), data.nameColors, data.honorTitles, this.inParty, data.jobs, this.guildTagOf, this.trophyTagOf, this.siegeColorOf, this.badgeTagOf);
+  };
+
+  /**
+   * 2026-11-27 (display-options): a pet, whose tag Show Pet Name hides: a raised pet's mover (the browser's own,
+   * `isClientMade`), or a pick-up or buff pet (a server NPC whose `dwAI` is AII_PET, items/premiumItems.ts).
+   */
+  private isPet(mover: Mover): boolean {
+    return isClientMade(mover.objectId) || mover.petOwner !== undefined || (!mover.added.isPlayer && this.data?.movers.get(mover.added.index)?.ai === AII_PET);
+  }
+
+  /**
+   * 2026-11-27 (display-options): the Option window's Video page changed `option`: applied at once. The name checks drop
+   * or make the tags; the glow checks, the crowd and the camera checks are read where they are used, each frame.
+   */
+  private applyDisplay(option: keyof GameOptions): void {
+    switch (option) {
+      case 'showMyName': case 'showOthersName': case 'showMonsterName': case 'showPetName':
+        this.recolorTags();
+        break;
+      case 'objectRange':
+        this.stage?.setObjectRange(this.gameOptions.objectRange);
+        break;
+      case 'resolution':
+        if (this.services !== undefined) setRenderScale(this.services.renderer, RESOLUTION_SCALES[this.gameOptions.resolution]);
+        break;
+      default:
+        break;
+    }
   }
 
   /** 2026-11-10: a player's guild line (`CMover::GetGuild`, `Mover.cpp:8137-8160`): its guild's name and logo, or none. */
@@ -6084,7 +6227,8 @@ this.follow(world, stage);
 
   /** The members in view but oneself whose model is drawn, for their HP bars (`CWndWorld::OnEraseBkgnd`, :1009-1031). */
   private partyBarMembers(world: WorldState, headOf: (objectId: number) => Vec3 | null): PartyHpMember[] {
-    if (this.party.size() === 0) return [];
+    // 2026-11-27 (display-options): Show Others Name off hides the bars too (`RenderHP`, MoverRender.cpp:1743-1744)
+    if (this.party.size() === 0 || !this.gameOptions.showOthersName) return [];
     const bars: PartyHpMember[] = [];
     for (const slot of this.party.members) {
       const mover = world.moverByPlayerId(slot.playerId);
@@ -6815,6 +6959,7 @@ this.follow(world, stage);
     this.screenAwake?.release();
     this.session.leave();
     this.releaseBrowserGestures();
+    this.stopWatchingWindows();
     this.stopAsking();
     this.disposeWorld();
     this.loading?.dispose(); // 2026-11-20

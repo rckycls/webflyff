@@ -140,6 +140,11 @@ export class BotController {
   constructor(readonly body: BotBody, private readonly w: BotWorld) {
     const account = body.spec.account;
     if (w.botNames.nameOf(account) === undefined) w.botNames.set(account, body.spec.name);
+    // 2026-11-27: the party's movers are stepped by the bot's rules, as its own and its target (`botSteps`)
+    body.stepsAlso = (m) => {
+      const playerId = m.added.player?.playerId;
+      return playerId !== undefined && this.party.has(playerId);
+    };
     this.rename = new RenameTimer(w.random, () => Date.now(), body.spec.renameSoon);
     this.talkTimer = new TalkTimer(w.random, () => Date.now());
     this.talkLines = new LinePicker(w.random);

@@ -862,6 +862,25 @@ describe('WorldState: the messages and the rules (OnMoverMoved and the others)',
     expect(runner.dest?.pos).toEqual([100, 0, 200]); // OnSetPosAngle clears no destination
     expect(runner.act.state).toBe(ObjSta.FMOVE);
   });
+
+  it('2026-11-27: a mover `stepsOthers` leaves out is not stepped, and is put where a DESTPOS sends it (the town bots)', () => {
+    const { world } = newWorld();
+    add(world, playerOf(1, 'Walker'));
+    add(world, playerOf(2, 'Stepped'));
+    world.stepsOthers = (m) => m.objectId === 2;
+    world.apply(1, { type: 'destPos', pos: [100, 0, 200], forward: true });
+    world.apply(2, { type: 'destPos', pos: [100, 0, 200], forward: true });
+    const walker = world.movers.get(1)!, stepped = world.movers.get(2)!;
+    const from = [...stepped.act.body.pos];
+    steps(world, 1);
+    expect(walker.act.body.pos).toEqual([100, 0, 200]);
+    expect(walker.dest).toBeNull();
+    expect(stepped.act.body.pos).not.toEqual(from); // walking there, a step at a time
+    expect(stepped.act.body.pos).not.toEqual([100, 0, 200]);
+    expect(world.stepsMover(walker)).toBe(false);
+    world.stepsOthers = null;
+    expect(world.stepsMover(walker)).toBe(true);
+  });
 });
 
 // ---- combat: the fight messages on the movers in view -------------------------------------------------------------

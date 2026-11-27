@@ -56,6 +56,15 @@ export const LOD_DISTANCES: readonly number[] = [0, 100, 200];
  * `fDistant[1]` of CWorld::Render (World3D.cpp:672-675), for the default `m_nObjectDistant` 1 (HwOption.cpp:170).
  */
 export const OBJECT_DISTANCES: readonly number[] = [250, 150, 60, 400];
+/**
+ * 2026-11-27 (display-options): the whole `fDistant` table, a row for each `m_nObjectDistant` (the Video page's Object
+ * Range: 0 High, 1 Middle, 2 Low), which `ObjectPool.setRange` picks.
+ */
+export const OBJECT_DISTANCE_ROWS: readonly (readonly number[])[] = [
+  [400, 200, 70, 400],
+  OBJECT_DISTANCES,
+  [150, 100, 40, 400],
+];
 
 /** `WebTileObject.model` of an object whose model the converter could not resolve. */
 const NO_MODEL = 0xffff;
@@ -103,6 +112,8 @@ interface ModelOnTile {
   positions: Float32Array;
   /** The view distance (OBJECT_DISTANCES); Infinity without the manifest's `modelDistant`. */
   limit: number;
+  /** 2026-11-27 (display-options): the model's class (`m_dwDistant`), for `setRange`; undefined without the column. */
+  distant: number | undefined;
   /** The objects' extent on the ground: web x and z from `minX`, `minZ` to `maxX`, `maxZ`. */
   minX: number;
   minZ: number;
@@ -185,9 +196,12 @@ function showLevel(model: ModelOnTile, band: number): void {
   });
 }
 
-/** The view distance of a model of class `distant`: Infinity without the manifest's column, or for an unknown class. */
-function viewDistance(distant: number | undefined): number {
-  return distant === undefined ? Infinity : (OBJECT_DISTANCES[distant] ?? Infinity);
+/**
+ * The view distance of a model of class `distant` in `row` of the table: Infinity without the manifest's column, or for an
+ * unknown class.
+ */
+function viewDistance(distant: number | undefined, row: readonly number[] = OBJECT_DISTANCES): number {
+  return distant === undefined ? Infinity : (row[distant] ?? Infinity);
 }
 
 /**
@@ -249,6 +263,8 @@ export class ObjectPool {
   /** The camera of the last `update`, and whether a tile was placed since: a still camera over the same tiles changes nothing. */
   private readonly lastCamera: [number, number, number] = [NaN, NaN, NaN];
   private placedSince = false;
+  /** 2026-11-27 (display-options): the `fDistant` row the objects are drawn by (`setRange`). */
+  private row: readonly number[] = OBJECT_DISTANCES;
 
   constructor(
     private readonly store: Pick<AssetStore, 'bytes'>,
@@ -316,7 +332,8 @@ export class ObjectPool {
         switching: meshes.filter((level) => level.length > 0).length > 1,
         placed: meshes.flat().map((mesh) => (mesh.instanceMatrix.array as Float32Array).slice()),
         positions: Float32Array.from(matrices.flatMap(({ elements: e }) => [e[12]!, e[13]!, e[14]!])),
-        limit: viewDistance(manifest.modelDistant?.[slot]),
+        limit: viewDistance(manifest.modelDistant?.[slot], this.row),
+        distant: manifest.modelDistant?.[slot],
         minX: Math.min(...xs),
         minZ: Math.min(...zs),
         maxX: Math.max(...xs),
@@ -352,6 +369,21 @@ export class ObjectPool {
         if (rewritten || (bandChanged && model.switching)) showLevel(model, band);
       }
     }
+  }
+
+  /**
+   * 2026-11-27 (display-options): the Video page's Object Range, `m_nObjectDistant` 0 (High), 1 (Middle, the default) or
+   * 2 (Low): every model's view distance from that row of `fDistant`, the next `update` drawing by it. The same row
+   * again changes nothing.
+   */
+  setRange(level: number): void {
+    const row = OBJECT_DISTANCE_ROWS[level] ?? OBJECT_DISTANCES;
+    if (row === this.row) return;
+    this.row = row;
+    for (const record of this.tiles.values()) {
+      for (const model of record.models) model.limit = viewDistance(model.distant, row);
+    }
+    this.placedSince = true;
   }
 
   /** Empties the group of the tile's objects and gives its models back. Nothing happens for an unknown tile. */

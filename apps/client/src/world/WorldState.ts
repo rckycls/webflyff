@@ -16,7 +16,7 @@ import type { Ground } from './sim/collision';
 import { ActMsg, Ext, Ik3, Kt, Mti, ObjSta, ObjStaF, Si, Sut } from './sim/constants';
 import {
   resetForRide, applyBehavior2, applyDestPos, applyMotion, applyMoved, applyMoved2, applyMoverAngle, applyMoverCorr, applyMoverCorr2,
-  buffedSpeed, clearDestObj, setDestAngle, setDestObj, setDestPos, stepMover,
+  buffedSpeed, clearDestObj, clearDestPos, setDestAngle, setDestObj, setDestPos, stepMover,
 } from './sim/moverRules';
 import { PetFlag, PetLevel, eggDestination, petModelIndex, petMoverId } from './pets/raisedPet';
 import { PARTS_RIDE } from './sim/constants';
@@ -782,6 +782,15 @@ export class WorldState {
     const now = this.nowMs();
     for (const m of this.byId.values()) {
       m.buffs.step(now);
+      if (!this.stepsMover(m)) {
+        // 2026-11-27: one the rules do not step (`stepsOthers`) is put where it walks to, so that where it is reads true
+        const to = m.dest?.pos;
+        if (to != null) {
+          m.act.body.pos = [to[0], to[1], to[2]];
+          clearDestPos(m);
+        }
+        continue;
+      }
       if (m.added.isPlayer) this.petStep(m); // pets R1: a pet made here is stepped later in this loop
       stepMover(m, this.find, this.ground);
       const flight = m.act.flight;
@@ -790,6 +799,19 @@ export class WorldState {
       if (flight.unequip && m.isSelf) this.land(m); // only the own player finds its ride (GetEquipItem)
       if (m.isSelf) this.pendingOwn.push({ kind: 'speed', shown: flight.speedShown });
     }
+  }
+
+  /**
+   * 2026-11-27 (owner: lag; the town bots' programs took a core each): which of the other movers `step` steps; null for
+   * every one, as the world screen has it. The town bots step only what their own play reads (`townbots/body.ts`): with
+   * 70 bots in a town each stepping all the others, 60 times a second, a program stepped some 300,000 movers a second.
+   * One not stepped is put at once where a DESTPOS sends it.
+   */
+  stepsOthers: ((m: Mover) => boolean) | null = null;
+
+  /** Whether `step` steps `m`: the own mover always, the others as `stepsOthers` says. */
+  stepsMover(m: Mover): boolean {
+    return m.isSelf || this.stepsOthers === null || this.stepsOthers(m);
   }
 
   /**

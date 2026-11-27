@@ -1,7 +1,9 @@
 // 2026-11-17 (view-equip-options): the Option window's other game options (options/gameOptions.ts).
 
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_GAME_OPTIONS, combatMusicOf, gameOptionCommand, loadGameOptions, saveGameOptions } from '../src/world/options/gameOptions';
+import {
+  CROWD_LIMITS, DEFAULT_GAME_OPTIONS, RESOLUTION_SCALES, combatMusicOf, gameOptionCommand, loadGameOptions, saveGameOptions,
+} from '../src/world/options/gameOptions';
 
 const memory = (): Pick<Storage, 'getItem' | 'setItem'> & { data: Map<string, string> } => {
   const data = new Map<string, string>();
@@ -13,8 +15,24 @@ describe('the game options (HwOption.cpp)', () => {
     expect(DEFAULT_GAME_OPTIONS).toEqual({
       trade: true, party: true, autoAttack: true, translucent: false, battleMusic: false, cameraLock: true, zoomLimit: true,
       invertCameraUp: false, invertCameraTurn: false,
+      // 2026-11-27 (display-options): the Video page's, as the browser drew before (m_nObjectDistant 1)
+      showMyName: true, showOthersName: true, showMonsterName: true, showPetName: true, myItemGlow: true, othersItemGlow: true,
+      objectRange: 1, crowd: 0, resolution: 0,
     });
     expect(loadGameOptions(null)).toEqual(DEFAULT_GAME_OPTIONS);
+  });
+
+  it('2026-11-27 (display-options): the Video page\'s levels are kept as 0, 1 or 2, anything else read as the default', () => {
+    const storage = memory();
+    saveGameOptions(storage, { ...DEFAULT_GAME_OPTIONS, crowd: 2, resolution: 1, objectRange: 0, showOthersName: false });
+    expect(loadGameOptions(storage)).toEqual({ ...DEFAULT_GAME_OPTIONS, crowd: 2, resolution: 1, objectRange: 0, showOthersName: false });
+    storage.setItem('flyffweb.gameOptions', '{"crowd":3,"resolution":"1","objectRange":true,"showPetName":0,"myItemGlow":false}');
+    expect(loadGameOptions(storage)).toEqual({ ...DEFAULT_GAME_OPTIONS, myItemGlow: false });
+    // a boolean option never takes a level, nor a level option a boolean
+    storage.setItem('flyffweb.gameOptions', '{"trade":1,"crowd":false}');
+    expect(loadGameOptions(storage)).toEqual(DEFAULT_GAME_OPTIONS);
+    expect(CROWD_LIMITS).toEqual({ desktop: [60, 30, 15], touch: [30, 20, 10] });
+    expect(RESOLUTION_SCALES).toEqual([1, 0.75, 0.5]);
   });
 
   it('2026-11-20 (phone-camera-invert): the camera inverts are kept per browser; options kept before them read as off', () => {

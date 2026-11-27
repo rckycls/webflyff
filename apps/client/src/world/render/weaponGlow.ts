@@ -116,6 +116,8 @@ export interface GlowEffect {
   place: () => { pos: Vec3; angle: number } | null;
   /** Its slot frees when the effect is over (the effect manager's `ended`). */
   ended: () => void;
+  /** 2026-11-27: drawn batched (the effect manager's `batched`): a weapon's 28 + 16 effects were ~200 draw calls. */
+  batched: true;
 }
 
 /**
@@ -141,8 +143,21 @@ export class WeaponGlows {
   private frame = 0;
   private readonly counters = new Map<number, number>();
   private readonly fires = new Map<Object3D, Fire>();
+  /** 2026-11-27: the rules step each weapon's world matrix was last worked out at (`stepOf`). */
+  private readonly placedAt = new WeakMap<Object3D, number>();
 
-  constructor(private readonly play: (effect: GlowEffect) => void) {}
+  /**
+   * @param play    Plays an effect (the effect manager's `play`).
+   * @param stepOf  2026-11-27: the rules step now (the world screen's `stepsRun`): a weapon's world matrix is worked out
+   *                once a step for all its effects, not by each (28 a weapon, each up the whole skeleton: 12% of a town's
+   *                frame with 34 +10 swords). None: by each, every time.
+   */
+  constructor(private readonly play: (effect: GlowEffect) => void, private readonly stepOf: () => number = () => Number.NaN) {}
+
+  /** 2026-11-27 (display-options, for the test hooks): the weapons glowing now. */
+  get glowing(): number {
+    return this.fires.size;
+  }
 
   tick(weaponsOf: Iterable<[objectId: number, weapons: readonly GlowingWeapon[]]>): void {
     this.frame++;
@@ -180,7 +195,11 @@ export class WeaponGlows {
           const at = lerp(from!, to!, t);
           const follow = (): { pos: Vec3; angle: number } | null => {
             if (!owner.alive || weapon.object.parent === null) return null; // a new kind, or the weapon was put away
-            weapon.object.updateWorldMatrix(true, false);
+            const step = this.stepOf();
+            if (this.placedAt.get(weapon.object) !== step) {
+              weapon.object.updateWorldMatrix(true, false);
+              this.placedAt.set(weapon.object, step);
+            }
             const web = toWebPosition(at);
             point.set(web[0], web[1], web[2]).applyMatrix4(weapon.object.matrixWorld);
             return { pos: toWebPosition([point.x, point.y, point.z]), angle: 0 };
@@ -189,11 +208,11 @@ export class WeaponGlows {
           if (start === null) continue;
           if (first !== null && owner.first < GLOW_SLOTS) {
             owner.first++;
-            this.play({ xi: first.xi, pos: start.pos, scale: bandScale(t) * first.scale, place: follow, ended: () => { owner.first--; } });
+            this.play({ xi: first.xi, pos: start.pos, scale: bandScale(t) * first.scale, place: follow, ended: () => { owner.first--; }, batched: true });
           }
           if (second !== null && t > 0.1 && t < 0.93 && owner.second < GLOW_SLOTS_2) {
             owner.second++;
-            this.play({ xi: second, pos: start.pos, place: follow, ended: () => { owner.second--; } });
+            this.play({ xi: second, pos: start.pos, place: follow, ended: () => { owner.second--; }, batched: true });
           }
         }
       }

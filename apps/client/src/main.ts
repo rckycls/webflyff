@@ -1,5 +1,6 @@
 import { watchTouch } from '@flyffweb/scene';
 import { clientConfig } from './config';
+import { skipSameHiddenWrites } from './domWrites';
 import { installFloatingKeyboard } from './keyboard/floatingKeyboard';
 import { installLandscape } from './landscape';
 import { installTurnedFrame } from './turn/turnedFrame';
@@ -18,6 +19,9 @@ import { lobbyAssets } from './lobby/skin';
 import { pageGameData } from './pageAssets';
 import { pageSessionStorage, takeSignUpAccount } from './site/handoff';
 import './lobby/lobby.css';
+
+// 2026-11-27 (owner: fps drops): `element.hidden = x` of the value it has is skipped, before any of the page is made
+skipSameHiddenWrites();
 
 const root = document.getElementById('app');
 if (root === null) throw new Error('index.html has no #app');

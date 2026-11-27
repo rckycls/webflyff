@@ -31,6 +31,7 @@ function make(settings: { effects: number; music: number } | null = { effects: 1
     sendEquipSetting: (allow) => calls.push(`equip ${allow}`),
     sendDuelRequests: (accept) => calls.push(`duel ${accept}`),
     translucent: (on) => calls.push(`translucent ${on}`),
+    display: (option) => calls.push(`display ${option}`),
   };
   const w = new OptionWindow(ART, host, document);
   made.push(w);
@@ -49,7 +50,7 @@ function make(settings: { effects: number; music: number } | null = { effects: 1
 }
 
 describe('OptionWindow: Neuz\'s Option window, its Game / Audio page (APP_OPTEX_GAME12, WndOptionGame.cpp)', () => {
-  it('has the two tabs, Video greyed and Game / Audio chosen, and every group of the page at its resdata.inc rect', () => {
+  it('has the two tabs, Game / Audio chosen (2026-11-27: Video no longer greyed), and every group of the page at its resdata.inc rect', () => {
     const { w, radio } = make();
     expect(w.frame.isOpen).toBe(true);
     const text = w.frame.element.textContent ?? '';
@@ -62,8 +63,10 @@ describe('OptionWindow: Neuz\'s Option window, its Game / Audio page (APP_OPTEX_
     expect(text).not.toContain('P.K');
     const tabs = [...w.frame.element.querySelectorAll<HTMLButtonElement>('.hud-tab-title')];
     expect(tabs.map((t) => t.textContent)).toEqual(['Video', 'Game / Audio']);
-    expect(tabs[0]!.disabled).toBe(true);
+    expect(tabs[0]!.disabled).toBe(false);
     expect(tabs[1]!.getAttribute('aria-selected')).toBe('true');
+    expect(w.frame.element.querySelector<HTMLElement>('[data-page="video"]')!.hidden).toBe(true);
+    expect(w.frame.element.querySelector<HTMLElement>('[data-page="game"]')!.hidden).toBe(false);
     // the page at (15, 6) of the client area (the tab control's 10, 6 and the page's 5): Trading's Allow at 8,44;
     // Duel Requests moved up to the hidden P.K mode's 8,182
     expect([radio('trade', 'on').style.left, radio('trade', 'on').style.top]).toEqual(['23px', '50px']);
@@ -246,6 +249,106 @@ describe('OptionWindow: Neuz\'s Option window, its Game / Audio page (APP_OPTEX_
     expect(knob('music').style.left).toBe('90px');
     expect(knob('effects').style.left).toBe('20px');
     expect(radio('trade', 'off').getAttribute('aria-checked')).toBe('true');
+  });
+
+  describe('2026-11-27 (display-options): the Video page (APP_OPTEX_AV12, CWndOptVideo)', () => {
+    const level = (w: OptionWindow, option: string, value: 0 | 1 | 2) =>
+      w.frame.element.querySelector<HTMLButtonElement>(`.hud-radio[data-option="${option}"][data-value="${value}"]`)!;
+    const video = (w: OptionWindow) => w.frame.element.querySelector<HTMLElement>('[data-page="video"]')!;
+    const tab = (w: OptionWindow, i: number) => w.frame.element.querySelectorAll<HTMLButtonElement>('.hud-tab-title')[i]!;
+
+    it('its tab shows the page, the other hidden, and the window opens again on the tab last chosen', () => {
+      const { w } = make();
+      tab(w, 0).click();
+      expect(video(w).hidden).toBe(false);
+      expect(w.frame.element.querySelector<HTMLElement>('[data-page="game"]')!.hidden).toBe(true);
+      expect(tab(w, 0).getAttribute('aria-selected')).toBe('true');
+      expect(tab(w, 1).getAttribute('aria-selected')).toBe('false');
+      const text = video(w).textContent ?? '';
+      for (const label of [
+        'Video Option', 'Resolution', 'Object Range', 'Characters', 'High', 'Middle', 'Low', 'Item effect', 'My Items',
+        "Others' Items", 'Expand Camera Viewpoint', 'Show Monster Name', 'Show My Name', 'Show Others Name', 'Show Pet Name',
+        'Camera Fix',
+      ]) expect(text).toContain(label);
+      // left out: what the browser does not have
+      for (const label of ['Field Detail', 'Object Detail', 'Shadow Detail', 'Gamma', 'Weather', 'View Mask']) expect(text).not.toContain(label);
+      w.toggle();
+      w.toggle();
+      expect(video(w).hidden).toBe(false);
+      tab(w, 1).click();
+      expect(video(w).hidden).toBe(true);
+    });
+
+    it('the desktop: the radios at V15\'s rows and rects, the checks down the right column 26 px apart', () => {
+      const { w, check } = make();
+      // the page at (15, 6): Resolution in Field Detail's row (WIDC_TERRAIN_LOD_HIGH 108,30), Object Range at its own
+      // (WIDC_OBJECT_DISTANT_MID 170,52), Characters in Object Detail's (WIDC_OBJECT_LOD_LOW 234,74)
+      expect([level(w, 'resolution', 0).style.left, level(w, 'resolution', 0).style.top]).toEqual(['123px', '36px']);
+      expect([level(w, 'objectRange', 1).style.left, level(w, 'objectRange', 1).style.top]).toEqual(['185px', '58px']);
+      expect([level(w, 'crowd', 2).style.left, level(w, 'crowd', 2).style.top]).toEqual(['249px', '80px']);
+      expect([check('zoomExpand').style.left, check('zoomExpand').style.top]).toEqual(['303px', '34px']);
+      expect(check('cameraLock').style.top).toBe('164px');
+      expect([check('myItemGlow').style.left, check('myItemGlow').style.top]).toEqual(['119px', '134px']);
+    });
+
+    it('shows the kept options: Object Range Middle, the crowd and the resolution High, every name and glow on', () => {
+      const { w, check } = make();
+      expect(level(w, 'objectRange', 1).getAttribute('aria-checked')).toBe('true');
+      expect(level(w, 'objectRange', 0).getAttribute('aria-checked')).toBe('false');
+      expect(level(w, 'crowd', 0).getAttribute('aria-checked')).toBe('true');
+      expect(level(w, 'resolution', 0).getAttribute('aria-checked')).toBe('true');
+      for (const id of ['showMyName', 'showOthersName', 'showMonsterName', 'showPetName', 'myItemGlow', 'othersItemGlow', 'cameraLock']) {
+        expect(check(id).getAttribute('aria-checked')).toBe('true');
+      }
+      // ZOOMLIMIT on: Expand Camera Viewpoint unticked (`SetCheck( !g_Option.m_bZoomLimit )`, WndOption.cpp:838)
+      expect(check('zoomExpand').getAttribute('aria-checked')).toBe('false');
+    });
+
+    it('a radio or a check sets its option, keeps it and has it applied at once', () => {
+      const { w, host, calls, check } = make();
+      level(w, 'crowd', 2).click();
+      level(w, 'resolution', 1).click();
+      level(w, 'objectRange', 0).click();
+      expect([host.game.crowd, host.game.resolution, host.game.objectRange]).toEqual([2, 1, 0]);
+      expect(level(w, 'crowd', 2).getAttribute('aria-checked')).toBe('true');
+      expect(level(w, 'crowd', 0).getAttribute('aria-checked')).toBe('false');
+      check('showOthersName').click();
+      check('othersItemGlow').click();
+      check('zoomExpand').click();
+      expect([host.game.showOthersName, host.game.othersItemGlow, host.game.zoomLimit]).toEqual([false, false, false]);
+      expect(calls).toEqual([
+        'saveGame', 'display crowd', 'saveGame', 'display resolution', 'saveGame', 'display objectRange',
+        'saveGame', 'display showOthersName', 'saveGame', 'display othersItemGlow', 'saveGame', 'display zoomLimit',
+      ]);
+      // shown as kept the next time it opens
+      w.toggle();
+      host.game.showPetName = false;
+      host.game.zoomLimit = true;
+      w.toggle();
+      expect(check('showPetName').getAttribute('aria-checked')).toBe('false');
+      expect(check('zoomExpand').getAttribute('aria-checked')).toBe('false');
+    });
+
+    it('the phone: four columns, a group\'s three radios in one row, the page within the window', () => {
+      const original = window.matchMedia;
+      window.matchMedia = vi.fn().mockReturnValue({ matches: true });
+      try {
+        const { w, check } = make();
+        const top = (element: HTMLElement) => parseFloat(element.style.top);
+        const left = (element: HTMLElement) => parseFloat(element.style.left);
+        const bottom = (element: HTMLElement) => top(element) + parseFloat(element.style.height);
+        expect(top(level(w, 'objectRange', 1))).toBe(top(level(w, 'objectRange', 0)));
+        expect(left(level(w, 'objectRange', 2))).toBeGreaterThan(left(level(w, 'objectRange', 1)));
+        expect(left(check('showMyName'))).toBeGreaterThan(left(check('myItemGlow')));
+        expect(left(check('zoomExpand'))).toBeGreaterThan(left(check('showMyName')));
+        expect(w.frame.element.querySelector('[data-static="videoNames"]')!.textContent).toBe('Names');
+        // nothing of the page under the strip of tabs
+        const strip = w.frame.element.querySelector<HTMLElement>('.hud-option-tabs')!;
+        for (const control of video(w).querySelectorAll<HTMLElement>('.hud-radio, .hud-six-frame')) {
+          expect(bottom(control)).toBeLessThanOrEqual(top(strip));
+        }
+      } finally { window.matchMedia = original; }
+    });
   });
 
   it('without sound the sliders are greyed and take nothing', () => {
