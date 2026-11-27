@@ -33,8 +33,10 @@ opens from its icon without the browser's bars: on an iPhone as a Safari-less ap
 landscape. In such an app the button is not shown (`isHomeScreenApp`). The app keeps its own log-ins and settings,
 apart from Safari's: a player logs in there once more.
 
-- Icons (`play/app/icon-180|192|512.png`, `icon-maskable-512.png`): the vote-site banners' logo, "OLDSKOOL" over
-  "FlyFF", on their night blue (`scripts/drawAppIcons.ts`, which needs Google Fonts to run).
+- Icons (`play/app/icon-180|192|512.png`, `icon-maskable-512.png`, `favicon-32|16.png`): since 2026-11-28 the owner's
+  picture (`scripts/appIcon.jpg`: a capped character's face on lime green with OSFLYFF behind), made by
+  `scripts/drawAppIcons.ts` (offline). The favicons are the cap and face only, linked from every page; the maskable
+  one is the picture at 86 % on its own lime. The manifest's splash background is that lime (#7ac729).
 - The build copies `play/app/` to `dist/play/app/` (`homeScreenApp.ts`). The site's Content-Security-Policy allows the
   manifest (same site). Nothing to change on the VPS beyond the usual website update.
 

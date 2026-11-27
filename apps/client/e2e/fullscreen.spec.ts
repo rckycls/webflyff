@@ -181,6 +181,9 @@ test("the game page's Home Screen app: its manifest and icons", async ({ page })
       capable: document.querySelector('meta[name="apple-mobile-web-app-capable"]')?.getAttribute('content'),
       // 2026-11-28: an opaque bar (a translucent one made the iPhone app's taps miss)
       statusBar: document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')?.getAttribute('content'),
+      // 2026-11-28 (the owner's picture): the tab's icons, at their sizes
+      favicons: await Promise.all([...document.querySelectorAll<HTMLLinkElement>('link[rel="icon"]')]
+        .map(async (link) => `${link.sizes.value} ${await size(link.href)}`)),
     };
   });
   expect(found.ok).toBe(true);
@@ -191,4 +194,5 @@ test("the game page's Home Screen app: its manifest and icons", async ({ page })
   expect(found.appleIcon).toBe(180);
   expect(found.capable).toBe('yes');
   expect(found.statusBar).toBe('black');
+  expect(found.favicons).toEqual(['32x32 32', '16x16 16']);
 });
