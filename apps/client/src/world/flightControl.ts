@@ -25,12 +25,22 @@ export interface FlightInput {
   dive: boolean;
   /** The nose up: W on the PC since 2026-11-11 (Neuz's S). */
   climb: boolean;
-  /** A and D: turn. */
+  /** A and D, or the phone's stick sideways: turn. */
   left: boolean;
   right: boolean;
+  /**
+   * 2026-11-28: the phone's stick turns at this share of the ride's rate (0..1; LTURN's parameter carries it, so the
+   * server turns the same); none for the full rate (the keys).
+   */
+  turnShare?: number;
+  /** 2026-11-28: the phone with Climb and Dive let go: the nose eases back to level. The PC's pitch stays put. */
+  level?: boolean;
   /** Space pressed this step: the thrust toggles. */
   accelerateToggle: boolean;
-  /** The phone's Accelerate, held (Decision 4): the thrust starts as it is pressed and stops as it is let go. */
+  /**
+   * The phone's thrust, held: the thrust starts as it is asked for and stops as it is let go. 2026-11-28: the stick's
+   * push or Climb or Dive held (it was the Go button, Decision 4); none leaves Space's toggle alone.
+   */
   accelerateHeld?: boolean;
   /** X pressed this step: the turbo toggles. */
   turboToggle: boolean;
@@ -118,11 +128,20 @@ export class FlightControl {
       if (fullHeight(ground, pos) < pos[1]) send(ActMsg.LOOKDOWN);
     } else if (input.climb) {
       send(ActMsg.LOOKUP);
+    } else if (input.level === true && Math.abs(act.angleX) > act.ride!.pitch) {
+      // 2026-11-28: back toward level at the ride's own pitch rate (LOOKUP raises a nose that points down), so the
+      // server pitches the same; the last part of a step is snapped below
+      send(act.angleX > 0 ? ActMsg.LOOKUP : ActMsg.LOOKDOWN);
     } else {
       send(ActMsg.STOP_LOOK);
+      if (input.level === true && act.angleX !== 0) {
+        act.angleX = 0;
+        this.anglePending = true; // FlushPlayerAngle tells the server within 30 steps
+      }
     }
 
-    const turn = Math.trunc(f32(act.ride!.turn * 100));
+    const full = Math.trunc(f32(act.ride!.turn * 100));
+    const turn = input.turnShare === undefined ? full : Math.max(1, Math.min(full, Math.trunc(full * input.turnShare)));
     if (input.left) {
       this.rollAngle = Math.max(-ROLL_MAX, this.rollAngle - 1);
       send(ActMsg.LTURN, turn);

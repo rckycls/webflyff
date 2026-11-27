@@ -115,6 +115,62 @@ describe('FlightControl', () => {
     expect(r.sent).toHaveLength(2);
   });
 
+  it('the phone stick turns at a share of the ride\'s rate: one PLAYERMOVED2 for each step change', () => {
+    const r = rig();
+    for (let i = 0; i < 10; i++) r.tick({ right: true, turnShare: 1 / 3 });
+    expect(r.act.state & ObjSta.TURN_ALL).toBe(ObjSta.RTURN);
+    expect(r.act.turnAngle).toBe(f32(0.2)); // trunc(60 / 3) / 100
+    expect(r.sent).toHaveLength(1);
+    for (let i = 0; i < 10; i++) r.tick({ right: true, turnShare: 1 });
+    expect(r.act.turnAngle).toBe(f32(0.6));
+    expect(r.sent).toHaveLength(2);
+  });
+
+  it('the phone\'s let-go of Climb levels the nose: LOOKDOWN toward 0, then STOP_LOOK, 0 and a PLAYERANGLE', () => {
+    const r = rig();
+    for (let i = 0; i < 10; i++) r.tick({ climb: true });
+    expect(r.act.angleX).toBe(-10);
+    r.tick({ level: true });
+    expect(r.act.state & ObjSta.LOOK_ALL).toBe(ObjSta.LOOKDOWN);
+    for (let i = 0; i < 40; i++) r.tick({ level: true });
+    expect(r.act.angleX).toBe(0);
+    expect(r.act.state & ObjSta.LOOK_ALL).toBe(0);
+    expect(r.sent.some((p) => p.type === 'angle')).toBe(true);
+    const sent = r.sent.length;
+    for (let i = 0; i < 60; i++) r.tick({ level: true });
+    expect(r.sent).toHaveLength(sent); // level: nothing more to send
+  });
+
+  it('a nose-down pitch levels with LOOKUP, never LOOKDOWN (Review Focus 3)', () => {
+    const r = rig();
+    for (let i = 0; i < 10; i++) r.tick({ dive: true });
+    expect(r.act.angleX).toBe(10);
+    for (let i = 0; i < 9; i++) {
+      r.tick({ level: true });
+      expect(r.act.state & ObjSta.LOOK_ALL).toBe(ObjSta.LOOKUP);
+    }
+    for (let i = 0; i < 5; i++) r.tick({ level: true });
+    expect(r.act.angleX).toBe(0);
+  });
+
+  it('without level (the PC), the pitch stays as the keys left it', () => {
+    const r = rig();
+    for (let i = 0; i < 10; i++) r.tick({ climb: true });
+    for (let i = 0; i < 30; i++) r.tick();
+    expect(r.act.angleX).toBe(-10);
+  });
+
+  it('accelerateHeld turns the thrust on and off; left undefined, Space\'s toggle stays (Review Focus 1)', () => {
+    const r = rig();
+    r.tick({ accelerateHeld: true });
+    expect(r.act.stateFlag & ObjStaF.ACC).toBe(ObjStaF.ACC);
+    r.tick({ accelerateHeld: false });
+    expect(r.act.stateFlag & ObjStaF.ACC).toBe(0);
+    r.tick({ accelerateToggle: true });
+    for (let i = 0; i < 10; i++) r.tick();
+    expect(r.act.stateFlag & ObjStaF.ACC).toBe(ObjStaF.ACC);
+  });
+
   it('entering flying sends PLAYERBEHAVIOR2 once', () => {
     const r = rig();
     r.control.entered(r.own);

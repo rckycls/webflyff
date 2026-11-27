@@ -34,18 +34,50 @@ const keys = (forward: number, turn: number, shift = false): ControlIntent =>
 const desired = (move: Desired['move'], turn: Desired['turn'], walk: boolean): Desired => ({ move, turn, walk });
 const NOTHING = { moved: false, behavior: false };
 
-describe('flightStick (Piece 7 M5, Decision 4)', () => {
-  it('the stick forward dives, back climbs, sideways turns', () => {
-    const push = (forward: number, turn: number): MoveIntent => ({ forward, turn, run: true });
-    expect(flightStick(push(1, 0))).toEqual({ dive: true, climb: false, left: false, right: false });
-    expect(flightStick(push(-1, 0))).toEqual({ dive: false, climb: true, left: false, right: false });
-    expect(flightStick(push(0, -1))).toEqual({ dive: false, climb: false, left: true, right: false });
-    expect(flightStick(push(0.7, 0.7))).toEqual({ dive: true, climb: false, left: false, right: true });
-    expect(flightStick(push(0, 0))).toEqual({ dive: false, climb: false, left: false, right: false });
-    // a share under 0.4 starts nothing; one that counts goes on down to 0.3
-    expect(flightStick(push(0.35, 1))).toEqual({ dive: false, climb: false, left: false, right: true });
-    const diving = flightStick(push(1, 0));
-    expect(flightStick(push(0.35, 1), diving).dive).toBe(true);
+describe('flightStick (2026-11-28, the phone flight remake)', () => {
+  const push = (forward: number, turn: number): MoveIntent => ({ forward, turn, run: true });
+
+  it('a push flies, a pull back or no push does not; sideways turns in three steps', () => {
+    expect(flightStick(push(1, 0))).toEqual({ thrust: true, left: false, right: false, turnStep: 0 });
+    expect(flightStick(push(-1, 0))).toEqual({ thrust: false, left: false, right: false, turnStep: 0 });
+    expect(flightStick(push(0, 0))).toEqual({ thrust: false, left: false, right: false, turnStep: 0 });
+    expect(flightStick(push(0, 1))).toEqual({ thrust: true, left: false, right: true, turnStep: 3 });
+    expect(flightStick(push(0, -1))).toEqual({ thrust: true, left: true, right: false, turnStep: 3 });
+    expect(flightStick(push(0.9, 0.3))).toEqual({ thrust: true, left: false, right: true, turnStep: 1 });
+    expect(flightStick(push(0.8, 0.6))).toEqual({ thrust: true, left: false, right: true, turnStep: 2 });
+    // pulled back and sideways: the brake, and the turn
+    expect(flightStick(push(-0.8, -0.6))).toEqual({ thrust: false, left: true, right: false, turnStep: 2 });
+  });
+
+  it('a short push starts no thrust, but a thrust goes on down to 0.15', () => {
+    expect(flightStick(push(0.2, 0)).thrust).toBe(false);
+    const flying = flightStick(push(1, 0));
+    expect(flightStick(push(0.2, 0), flying).thrust).toBe(true);
+    expect(flightStick(push(0.1, 0), flying).thrust).toBe(false);
+  });
+
+  it('the pull back that brakes has slack too: on at -0.4 and above, off at -0.5 and below once on', () => {
+    const flying = flightStick(push(1, 0));
+    expect(flightStick(push(-0.45, 0.89), flying).thrust).toBe(true);
+    expect(flightStick(push(-0.45, 0.89)).thrust).toBe(false);
+    expect(flightStick(push(-0.55, 0.83), flying).thrust).toBe(false);
+  });
+
+  it('a turn step goes on 0.07 below its edge, so a thumb on the edge does not flip it (Review Focus 2)', () => {
+    const two = flightStick(push(0.8, 0.6));
+    expect(flightStick(push(0.85, 0.5), two).turnStep).toBe(2);
+    expect(flightStick(push(0.85, 0.47), two).turnStep).toBe(1);
+    expect(flightStick(push(0.85, 0.5)).turnStep).toBe(1);
+    const one = flightStick(push(0.9, 0.3));
+    expect(flightStick(push(0.95, 0.2), one).turnStep).toBe(1);
+    expect(flightStick(push(0.95, 0.15), one).turnStep).toBe(0);
+  });
+
+  it('the PC keys pitch and turn; the stick only turns', () => {
+    const none = (): boolean => false;
+    expect(flightKeys(none, flightStick(push(1, 1)))).toEqual({ dive: false, climb: false, left: false, right: true });
+    expect(flightKeys((code) => code === 'KeyW')).toEqual({ dive: false, climb: true, left: false, right: false });
+    expect(flightKeys((code) => code === 'KeyS')).toEqual({ dive: true, climb: false, left: false, right: false });
   });
 });
 
@@ -519,9 +551,10 @@ describe('flightKeys (2026-11-11: the owner reversed W and S)', () => {
     expect(flightKeys(held('KeyD'))).toEqual({ dive: false, climb: false, left: false, right: true });
     expect(flightKeys(held())).toEqual({ dive: false, climb: false, left: false, right: false });
   });
-  it('the phone stick is unchanged: forward still dives', () => {
+  it('2026-11-28: the phone stick pushed forward flies and no longer dives', () => {
     const stick = flightStick({ forward: 1, turn: 0, run: true });
-    expect(flightKeys(held(), stick)).toEqual({ dive: true, climb: false, left: false, right: false });
+    expect(stick.thrust).toBe(true);
+    expect(flightKeys(held(), stick)).toEqual({ dive: false, climb: false, left: false, right: false });
   });
 });
 

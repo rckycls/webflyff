@@ -74,39 +74,71 @@ function axis(value: number, length: number, was: -1 | 0 | 1): -1 | 0 | 1 {
   return share >= AXIS_ON ? 1 : share <= -AXIS_ON ? -1 : 0;
 }
 
-/** Piece 7 M5: the stick's flight keys, as W, S, A and D. */
+/**
+ * 2026-11-28 (owner, "flying on the phone is hard"): the stick in flight. A push flies (the thrust held, as the old Go
+ * button was), sideways turns in `turnStep` thirds of the ride's rate, and the pitch is the Climb and Dive buttons'.
+ */
 export interface FlightStick {
+  /** The thrust: a push that is not pulled back. */
+  thrust: boolean;
+  left: boolean;
+  right: boolean;
+  /** How hard it turns: 0 none, then 1, 2 or 3 thirds of the ride's turn rate. */
+  turnStep: 0 | 1 | 2 | 3;
+}
+
+/** The pitch and turn keys of the PC, with the stick's turn. */
+export interface FlightKeys {
   dive: boolean;
   climb: boolean;
   left: boolean;
   right: boolean;
 }
 
-export const NO_FLIGHT_STICK: Readonly<FlightStick> = { dive: false, climb: false, left: false, right: false };
+export const NO_FLIGHT_STICK: Readonly<FlightStick> = { thrust: false, left: false, right: false, turnStep: 0 };
+
+/** A push this long (a share of the stick's radius) starts the thrust; a thrust under way goes on down to the second. */
+const THRUST_ON = 0.25;
+const THRUST_HELD = 0.15;
+/** A forward share at or below this is pulled back: the brake; a thrust under way goes on down to the second. */
+const BRAKE_ON = -0.4;
+const BRAKE_HELD = -0.5;
+/** The sideways push that starts each turn step (1, 2, 3); a step under way goes on down to `TURN_SLACK` below its edge. */
+const TURN_EDGES = [0.25, 0.55, 0.85] as const;
+const TURN_SLACK = 0.07;
 
 /**
- * 2026-11-11: the PC's flight keys, with the stick (`flightStick`): W climbs and S dives, the owner's choice, where Neuz's W
- * dives (`bUp` sends OBJMSG_LOOKDOWN, S OBJMSG_LOOKUP: `ControlFlying`, `WndWorldControlPlayer.cpp:847-861`); A and D
- * turn as in Neuz (:863-879), the way they turn on the ground. The phone's stick stays as it was (forward dives).
+ * 2026-11-11: the PC's flight keys, with the stick's turn (`flightStick`): W climbs and S dives, the owner's choice, where
+ * Neuz's W dives (`bUp` sends OBJMSG_LOOKDOWN, S OBJMSG_LOOKUP: `ControlFlying`, `WndWorldControlPlayer.cpp:847-861`); A
+ * and D turn as in Neuz (:863-879), the way they turn on the ground. 2026-11-28: the stick no longer pitches.
  */
-export function flightKeys(held: (code: string) => boolean, stick: Readonly<FlightStick> = NO_FLIGHT_STICK): FlightStick {
+export function flightKeys(held: (code: string) => boolean, stick: Readonly<FlightStick> = NO_FLIGHT_STICK): FlightKeys {
   return {
-    dive: held('KeyS') || stick.dive,
-    climb: held('KeyW') || stick.climb,
+    dive: held('KeyS'),
+    climb: held('KeyW'),
     left: held('KeyA') || stick.left,
     right: held('KeyD') || stick.right,
   };
 }
 
 /**
- * Piece 7 M5 (Decision 4): the stick in flight: forward dives (W), back climbs (S), sideways turns (A, D), each axis by
- * the walk's sectors (`AXIS_ON`, kept down to `AXIS_OFF` from `previous`).
+ * 2026-11-28: the stick in flight (`FlightStick`). `previous` is what the step before made of it: a thrust or a turn step
+ * under way goes on a little past its edge, so a thumb resting there does not send a PLAYERMOVED2 every frame.
  */
 export function flightStick(stick: MoveIntent, previous: Readonly<FlightStick> = NO_FLIGHT_STICK): FlightStick {
   const length = Math.hypot(stick.forward, stick.turn);
-  const forward = axis(stick.forward, length, previous.dive ? 1 : previous.climb ? -1 : 0);
-  const turn = axis(stick.turn, length, previous.right ? 1 : previous.left ? -1 : 0);
-  return { dive: forward === 1, climb: forward === -1, left: turn === -1, right: turn === 1 };
+  const was = previous.thrust;
+  const thrust = length >= (was ? THRUST_HELD : THRUST_ON) && stick.forward / length > (was ? BRAKE_HELD : BRAKE_ON);
+  const side = Math.abs(stick.turn);
+  let turnStep: FlightStick['turnStep'] = 0;
+  for (let step = 3; step >= 1; step--) {
+    const edge = TURN_EDGES[step - 1]!;
+    if (side >= (previous.turnStep >= step ? edge - TURN_SLACK : edge)) {
+      turnStep = step as 1 | 2 | 3;
+      break;
+    }
+  }
+  return { thrust, left: turnStep > 0 && stick.turn < 0, right: turnStep > 0 && stick.turn > 0, turnStep };
 }
 
 /**
