@@ -12,6 +12,10 @@ import { normalize, sub } from '../sim/d3dx';
 import type { CombatEvent } from '../WorldState';
 import { Xi } from './EffectManager';
 import type { EffectRequest } from './EffectManager';
+import type { EffectParties } from './effectFilter';
+
+/** 2026-11-28 (graphics-presets): an effect that is not a fight's: always drawn. */
+const NO_PARTIES: EffectParties = Object.freeze({ by: null, on: null });
 
 const f32 = Math.fround;
 
@@ -58,7 +62,8 @@ export interface CombatFxWorld {
 
 /** Where what is played goes: `EffectManager.play`, `DamageNumbers.add`, and `MoverViews.flash` and `shake`. */
 export interface CombatFxOut {
-  effect(request: EffectRequest): void;
+  /** 2026-11-28 (graphics-presets): `parties`, who it comes from and lands on, for the Video page's Effects (effectFilter.ts). */
+  effect(request: EffectRequest, parties: EffectParties): void;
   number(pos: Vec3, value: number, ownHurt: boolean): void;
   /**
    * The mover's model flashes: `m_SparkInfo` with `m_v3SparkDir` `direction` (D3D, a unit vector), in `color`
@@ -206,20 +211,21 @@ function playSkillHit(event: Extract<CombatEvent, { kind: 'skillHit' }>, world: 
   const time = skill.levels?.[(event.level ?? 1) - 1]?.skillTime ?? -1;
   const lasting = skill.sfxLasting ?? NO_SFX;
   const up1 = (p: Vec3): Vec3 => [p[0], f32(p[1] + SKILL_SFX_RAISE), p[2]];
+  const who: EffectParties = { by: caster.objectId, on: target.objectId };
   if (time > 0 && lasting !== NO_SFX) {
     // 2026-11-13: not while the caster has the buff (`HasBuff`, Ctrl.cpp:929-937): DOAPPLYUSESKILL comes after SETSKILLSTATE
     if (event.buffOn !== true) {
-      out.effect({ xi: lasting, pos: caster.act.body.pos, followId: target.objectId, followDest: true, seconds: Math.trunc(time / 1000) });
+      out.effect({ xi: lasting, pos: caster.act.body.pos, followId: target.objectId, followDest: true, seconds: Math.trunc(time / 1000) }, who);
     }
   } else {
     if (skill.sfxHit !== NO_SFX && skill.exeTarget !== Ext.MELEEATK) {
-      out.effect({ xi: skill.sfxHit, pos: up1(target.act.body.pos), followId: target.objectId, followDest: true });
+      out.effect({ xi: skill.sfxHit, pos: up1(target.act.body.pos), followId: target.objectId, followDest: true }, who);
     } else if (skill.sfxHit !== NO_SFX && skill.linkKind === Ik3.YOYO) {
-      out.effect({ xi: skill.sfxHit, pos: up1(target.act.body.pos), sourceAngle: caster.act.body.angle });
+      out.effect({ xi: skill.sfxHit, pos: up1(target.act.body.pos), sourceAngle: caster.act.body.angle }, who);
     }
     const own = skill.sfxCaster ?? NO_SFX;
     if (own !== NO_SFX && skill.linkKind !== Ik3.YOYO) {
-      out.effect({ xi: own, pos: caster.act.body.pos, followId: caster.objectId, followDest: true });
+      out.effect({ xi: own, pos: caster.act.body.pos, followId: caster.objectId, followDest: true }, who);
     }
   }
   if (skill.exeTarget === Ext.MELEEATK && skill.sfxHit !== NO_SFX && skill.linkKind !== Ik3.YOYO && !(time > 0 && lasting !== NO_SFX)) {
@@ -232,7 +238,7 @@ function playSkillHit(event: Extract<CombatEvent, { kind: 'skillHit' }>, world: 
       f32(y + SKILL_SFX_RAISE),
       f32(f32(f32(-f32(Math.cos(theta))) * SKILL_SFX_REACH) + z),
     ];
-    out.effect({ xi: skill.sfxHit, pos, sourceAngle: angle });
+    out.effect({ xi: skill.sfxHit, pos, sourceAngle: angle }, who);
   }
   if (event.landed) out.shake(event.targetId);
 }
@@ -240,13 +246,13 @@ function playSkillHit(event: Extract<CombatEvent, { kind: 'skillHit' }>, world: 
 /** CREATESFXOBJ's effect (`sfxObj`, see `playCombatEvent`). */
 function playSfxObj(event: Extract<CombatEvent, { kind: 'sfxObj' }>, world: CombatFxWorld, out: CombatFxOut): void {
   if (event.pos !== null) {
-    out.effect({ xi: event.xi, pos: event.pos });
+    out.effect({ xi: event.xi, pos: event.pos }, NO_PARTIES);
     return;
   }
   const mover = event.moverId === null ? undefined : world.movers.get(event.moverId);
   if (mover === undefined) return;
   const { pos, angle } = mover.act.body;
-  out.effect({ xi: event.xi, pos, followId: mover.objectId, followDest: true, sourceAngle: angle });
+  out.effect({ xi: event.xi, pos, followId: mover.objectId, followDest: true, sourceAngle: angle }, { by: mover.objectId, on: null });
 }
 
 /**
@@ -276,19 +282,20 @@ function playCast(event: Extract<CombatEvent, { kind: 'cast' }>, world: CombatFx
   const caster = world.movers.get(event.casterId);
   if (caster === undefined) return;
   const { pos, angle } = caster.act.body;
+  const by: EffectParties = { by: caster.objectId, on: null }; // 2026-11-28 (graphics-presets)
   if (FIRE_CASTING.has(event.xi)) {
-    out.effect({ xi: event.xi, pos: [pos[0], f32(f32(pos[1] + MADE_LIFT) + 1), pos[2]], fixed: true, angle: f32(180 - angle) });
+    out.effect({ xi: event.xi, pos: [pos[0], f32(f32(pos[1] + MADE_LIFT) + 1), pos[2]], fixed: true, angle: f32(180 - angle) }, by);
   } else if (event.xi === WIND_CASTING) {
-    out.effect({ xi: event.xi, pos, angle: 0 });
+    out.effect({ xi: event.xi, pos, angle: 0 }, by);
   } else {
-    followed(event.xi, caster, out);
+    followed(event.xi, caster, out, by);
   }
 }
 
-function followed(xi: number, mover: FxMover | undefined, out: CombatFxOut): void {
+function followed(xi: number, mover: FxMover | undefined, out: CombatFxOut, parties: EffectParties = NO_PARTIES): void {
   if (mover === undefined) return;
   const { pos, angle } = mover.act.body;
-  out.effect({ xi, pos, followId: mover.objectId, sourceAngle: angle });
+  out.effect({ xi, pos, followId: mover.objectId, sourceAngle: angle }, parties);
 }
 
 function playHit(event: Extract<CombatEvent, { kind: 'hit' }>, world: CombatFxWorld, out: CombatFxOut): void {
@@ -301,16 +308,17 @@ function playHit(event: Extract<CombatEvent, { kind: 'hit' }>, world: CombatFxWo
   const { flags, hit } = event;
   const pos = victim.act.body.pos;
   const ownHurt = event.victimId === own;
-  if (flags & AttackFlag.BLOCKING) out.effect({ xi: Xi.HIT_HITBLOCK01, pos: bannerAt(pos), scale: BANNER_SCALE });
+  const who: EffectParties = { by: event.attackerId, on: event.victimId };
+  if (flags & AttackFlag.BLOCKING) out.effect({ xi: Xi.HIT_HITBLOCK01, pos: bannerAt(pos), scale: BANNER_SCALE }, who);
   if (flags & AttackFlag.PARRY) {
-    out.effect({ xi: Xi.HIT_PARRY01, pos: bannerAt(pos), scale: BANNER_SCALE });
+    out.effect({ xi: Xi.HIT_PARRY01, pos: bannerAt(pos), scale: BANNER_SCALE }, who);
   } else if (flags & AttackFlag.RESIST) {
-    if (hit === 0) out.effect({ xi: Xi.HIT_MISS01, pos: bannerAt(pos), scale: BANNER_SCALE });
+    if (hit === 0) out.effect({ xi: Xi.HIT_MISS01, pos: bannerAt(pos), scale: BANNER_SCALE }, who);
     else out.number(pos, hit, ownHurt);
   } else if (flags & AttackFlag.MISS) {
-    out.effect({ xi: Xi.HIT_MISS01, pos: bannerAt(pos), scale: BANNER_SCALE });
+    out.effect({ xi: Xi.HIT_MISS01, pos: bannerAt(pos), scale: BANNER_SCALE }, who);
   } else {
-    if (flags & AttackFlag.CRITICAL) out.effect({ xi: Xi.HIT_CRITICAL01, pos: bannerAt(pos), scale: CRITICAL_SCALE });
+    if (flags & AttackFlag.CRITICAL) out.effect({ xi: Xi.HIT_CRITICAL01, pos: bannerAt(pos), scale: CRITICAL_SCALE }, who);
     out.number(pos, hit, ownHurt);
   }
 }
@@ -326,7 +334,7 @@ function playSpark(event: Extract<CombatEvent, { kind: 'attackerHit' }>, world: 
   if (victim === undefined || attacker === undefined) return;
   const prop = event.weapon === null ? undefined : world.itemProps.get(event.weapon);
   if (prop !== undefined && prop.sfxHit !== NO_SFX) {
-    out.effect({ xi: prop.sfxHit, pos: sparkAt(victim, attacker, prop.kind3) });
+    out.effect({ xi: prop.sfxHit, pos: sparkAt(victim, attacker, prop.kind3) }, { by: attacker.objectId, on: victim.objectId });
   }
   out.shake(event.victimId);
 }

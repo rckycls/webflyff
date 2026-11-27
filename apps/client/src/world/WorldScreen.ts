@@ -176,6 +176,7 @@ import {
 import type { GameOptions } from './options/gameOptions';
 import { AutoResolution } from './options/autoResolution';
 import { FramePacer } from './options/framePacer';
+import { effectShown } from './fx/effectFilter';
 import type { QueryEquipPart } from '@flyffweb/protocol';
 import { vipLevelOf } from '@flyffweb/protocol';
 import { PartyHpBars } from './render/PartyHpBars';
@@ -3928,8 +3929,12 @@ export class WorldScreen {
     const views = this.views!;
     const played = this.playedSoFar;
     const step = this.stepsRun;
+    // 2026-11-28 (graphics-presets): the Video page's Effects (fx/effectFilter.ts), the own side's always drawn
+    const effectLevel = this.gameOptions.effects;
+    const ownSide = effectLevel === 0 || self === undefined ? null : { ids: this.ownSide(), at: self.act.body.pos };
     const out: CombatFxOut = {
-      effect: (request) => {
+      effect: (request, parties) => {
+        if (ownSide !== null && !effectShown(effectLevel, parties, request.pos, ownSide)) return;
         keep(played.effects, { xi: request.xi, step });
         effects.play(request);
       },
@@ -3956,7 +3961,7 @@ export class WorldScreen {
           out.effect({
             xi, pos: [caster.act.body.pos[0], caster.act.body.pos[1], caster.act.body.pos[2]], followId: id,
             whileTrue: () => ((world.movers.get(id)?.stateMode ?? 0) & STATE_BASEMOTION_MODE) !== 0,
-          });
+          }, { by: id, on: null });
         }
         continue;
       }
@@ -5036,11 +5041,21 @@ this.follow(world, stage);
    * also drawn at full detail whatever the Video page's Detail.
    */
   private keptDrawn(): ReadonlySet<number> {
-    const ids = new Set(this.autoPlayParty());
+    const ids = this.ownSide();
     const target = this.focus?.targetId ?? null;
     if (target !== null && target !== NULL_ID) ids.add(target);
+    return ids;
+  }
+
+  /**
+   * 2026-11-28 (graphics-presets): the own character, its pets (the raised pet, a pick-up or buff pet) and the party's
+   * movers: what is always drawn at full detail (`keptDrawn`), and whose effects the Video page's Effects always draws.
+   */
+  private ownSide(): Set<number> {
+    const ids = new Set(this.autoPlayParty());
     const self = this.world?.self();
     if (self !== undefined) {
+      ids.add(self.objectId);
       ids.add(petMoverId(self.objectId));
       for (const mover of this.world!.movers.values()) if (mover.petOwner === self.objectId) ids.add(mover.objectId);
     }
