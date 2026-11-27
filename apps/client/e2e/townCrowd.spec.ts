@@ -12,18 +12,27 @@
 //   after:  60 fps (10 ms) at full speed, 11 fps at a phone's speed; the carded 40: 39 fps (14 ms)
 // `npm run test:perf:client -- townCrowd` (CROWD=n for another crowd, CARDS=0 for capes without cards; 2026-11-27
 // WEAPONS=1 for glowing swords, PROFILE=1 for the costliest functions, DISPLAY_OPTIONS=light for the Video page's light
-// options: docs/2026-11-27-display-options.md).
+// options: docs/2026-11-27-display-options.md). 2026-11-28 (graphics-presets, docs/2026-11-28-graphics-presets.md):
+// GRAPHICS=0..4 enters at that Graphics step (a phone's values: this page is a Pixel 7's), FAR=1 puts half the crowd
+// 20 to 60 m out (Detail's distances), FIGHT=1 has a third of the crowd use a skill on ten monsters, near and far
+// (Effects), every WALK_EVERY_MS.
 
 import { expect, test } from '@playwright/test';
 import type { CDPSession, Page } from '@playwright/test';
 import type { AddedMover, Vec3, WornPart } from '@flyffweb/protocol';
-import { createWorldScript, writeAddPlayer, writeAddSelf, writeDestPos } from '@flyffweb/testkit';
+import { AttackFlag } from '@flyffweb/protocol';
+import {
+  createWorldScript, writeAddMonster, writeAddPlayer, writeAddSelf, writeDamage, writeDestPos, writeUseSkill,
+} from '@flyffweb/testkit';
 import type { ScriptMessage } from '@flyffweb/testkit';
 import type { ClientPerf } from '../src/testHooks';
 import { wingMixCode } from '../src/world/items/wingCards';
+import { presetValues } from '../src/world/options/gameOptions';
+import type { GraphicsStep } from '../src/world/options/gameOptions';
+import { Sut } from '../src/world/sim/constants';
 import {
   BASE, FEMALE_VAGRANT, MADRIGAL, MALE_VAGRANT, MI_FEMALE, MI_MALE, SELF_ID, SELF_PLAYER, SQUARE, enterFlaris, groundAt,
-  playGateway, self,
+  aibatt, playGateway, self,
 } from './worldHarness';
 
 const CROWD = Number(process.env.CROWD ?? 100);
@@ -39,8 +48,17 @@ const LIGHT = {
   showOthersName: false, showMonsterName: false, showPetName: false, myItemGlow: false, othersItemGlow: false, crowd: 2,
   resolution: 2, objectRange: 2,
 };
+/** 2026-11-28 (graphics-presets): GRAPHICS=0..4, the step the page enters at (a phone's values). */
+const GRAPHICS = process.env.GRAPHICS === undefined || process.env.GRAPHICS === '' ? null : Number(process.env.GRAPHICS) as GraphicsStep;
 const DISPLAY: Record<string, unknown> | null = process.env.DISPLAY_OPTIONS === undefined || process.env.DISPLAY_OPTIONS === ''
-  ? null : process.env.DISPLAY_OPTIONS === 'light' ? LIGHT : JSON.parse(process.env.DISPLAY_OPTIONS) as Record<string, unknown>;
+  ? (GRAPHICS === null ? null : { graphics: GRAPHICS, ...presetValues(GRAPHICS, true) })
+  : process.env.DISPLAY_OPTIONS === 'light' ? LIGHT : JSON.parse(process.env.DISPLAY_OPTIONS) as Record<string, unknown>;
+const FAR = process.env.FAR === '1';
+const FIGHT = process.env.FIGHT === '1';
+/** FIGHT=1: the monsters' ids, and Flurry (a Vagrant's skill, skills.spec.ts) as the skill used. */
+const MONSTER_BASE_ID = 30_000;
+const MONSTERS = 10;
+const FLURRY = 2;
 /** II_WEA_SWO_WOODEN, worn on PARTS_RWEAPON. */
 const SWORD = 21;
 const PARTS_RWEAPON = 10;
@@ -69,11 +87,18 @@ function ground(x: number, z: number): Vec3 {
 const clothes = (female: boolean): WornPart[] =>
   female ? FEMALE_VAGRANT : MALE_VAGRANT.map((itemId, i) => ({ part: [2, 4, 5][i]!, itemId, flag: 0 }));
 
-/** A spot `i` of a spiral round the square, from 3 m to about 25 m out. */
+/** A spot `i` of a spiral round the square, from 3 m to about 25 m out; with FAR=1 every other one 20 to 60 m out. */
 function spot(i: number): Vec3 {
-  const r = 3 + 22 * Math.sqrt(i / 140);
+  const r = FAR && i % 2 === 0 ? 20 + 40 * Math.sqrt(i / CROWD) : 3 + 22 * Math.sqrt(i / 140);
   const a = i * 2.39996;
   return ground(SQUARE[0] + r * Math.sin(a), SQUARE[2] + r * Math.cos(a));
+}
+
+/** FIGHT=1: monster `k`, the first half 8 to 20 m from the square, the others 35 to 60 m. */
+function monster(k: number): AddedMover {
+  const r = k < MONSTERS / 2 ? 8 + (12 * k) / (MONSTERS / 2) : 35 + (25 * (k - MONSTERS / 2)) / (MONSTERS / 2);
+  const a = k * 1.7;
+  return { ...aibatt, objectId: MONSTER_BASE_ID + k, pos: ground(SQUARE[0] + r * Math.sin(a), SQUARE[2] + r * Math.cos(a)) };
 }
 
 function townie(i: number): AddedMover {
@@ -155,10 +180,15 @@ test(`a town crowd of ${CROWD}: the frame standing among them, and as more arriv
   test.setTimeout(240_000);
   const crowd = Array.from({ length: CROWD }, (_, i) => townie(i));
   const arrivals = Array.from({ length: ARRIVALS }, (_, i) => townie(CROWD + i));
+  const monsters = FIGHT ? Array.from({ length: MONSTERS }, (_, k) => monster(k)) : [];
   const script = createWorldScript({
     playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE, self: writeAddSelf(SELF_ID, self),
-    others: crowd.map((p) => writeAddPlayer(p.objectId, p)),
+    others: [...crowd.map((p) => writeAddPlayer(p.objectId, p)), ...monsters.map((m) => writeAddMonster(m.objectId, m))],
   });
+  // 2026-11-28 (graphics-presets): FIGHT=1, two of three of the standing (even) townies fight: a third of the crowd
+  const fighters = FIGHT ? crowd.filter((_, i) => i % 2 === 0 && i % 6 !== 4) : [];
+  if (FIGHT) console.log(`  fight: ${fighters.length} players on ${monsters.length} monsters`);
+  if (FAR) console.log('  far: half the crowd 20 to 60 m out');
   // half the crowd walks: one of 8 spots round its own every WALK_EVERY_MS, as the bots stroll (the heights first)
   const walkers = crowd.filter((_, i) => i % 2 === 1);
   const rings = walkers.map((p) => Array.from({ length: 8 }, (_, j) =>
@@ -176,6 +206,11 @@ test(`a town crowd of ${CROWD}: the frame standing among them, and as more arriv
   const walk = setInterval(() => {
     tick++;
     const messages: ScriptMessage[] = walkers.map((p, k) => writeDestPos(p.objectId, rings[k]![(tick + k) % 8]!, true));
+    // FIGHT=1: each fighter uses Flurry on its monster, which takes a blow (its hit banner and number)
+    fighters.forEach((p, k) => {
+      const target = monsters[k % monsters.length]!.objectId;
+      messages.push(writeUseSkill(p.objectId, FLURRY, 3, target, Sut.NORMAL, 1), writeDamage(target, p.objectId, 5, AttackFlag.MELEESKILL));
+    });
     try { gateway.pushCache(script.later(messages)); } catch { /* the page is gone */ }
   }, WALK_EVERY_MS);
 
@@ -206,7 +241,8 @@ test(`a town crowd of ${CROWD}: the frame standing among them, and as more arriv
     console.log(lines.join('\n'));
     test.info().annotations.push({ type: 'town crowd', description: [line('full speed', full), line('phone', phone), ...lines].join(' | ') });
     expect(p.errors).toEqual([]);
-    expect(full.fps, 'full speed').toBeGreaterThanOrEqual(TARGET_FPS);
+    // 2026-11-28 (graphics-presets): Frame Rate 30 holds the page at 30 at most
+    expect(full.fps, 'full speed').toBeGreaterThanOrEqual(DISPLAY?.frameRate === 0 ? TARGET_FPS * 0.9 : TARGET_FPS);
     // the page never stood still: the old frame loop froze a phone for seconds in such a crowd
     expect(phone.max, `CPU ${PHONE_CPU}x slower, the longest frame`).toBeLessThan(1_000);
   } finally {
