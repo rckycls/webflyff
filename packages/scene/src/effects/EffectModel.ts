@@ -429,13 +429,30 @@ export class EffectModel {
     };
   }
 
-  /** :2723-2740: move, speed up and grow (unless `repeatScal`) every live particle, one frame older; drop the old. */
+  /**
+   * :2723-2740: move, speed up and grow (unless `repeatScal`) every live particle, one frame older; drop the old.
+   * 2026-11-27 (weapon glow): in place, the same float sums as `vecAdd` (a town of +10 weapons steps ~40,000 particles a
+   * tick, and made three arrays for each).
+   */
   private advance(particles: Particle[], block: SfxParticle): void {
+    const ax = f32(block.accel[0]), ay = f32(block.accel[1]), az = f32(block.accel[2]);
+    // the part's, not the particle's
+    const gx = f32(block.scaleSpeed[0]), gy = f32(block.scaleSpeed[1]), gz = f32(block.scaleSpeed[2]);
     let kept = 0;
     for (const particle of particles) {
-      particle.pos = vecAdd(particle.pos, particle.speed);
-      particle.speed = vecAdd(particle.speed, floats(block.accel));
-      if (!block.repeatScal) particle.scale = vecAdd(particle.scale, floats(block.scaleSpeed)); // the part's, not the particle's
+      const { pos, speed } = particle;
+      pos[0] = f32(pos[0] + speed[0]);
+      pos[1] = f32(pos[1] + speed[1]);
+      pos[2] = f32(pos[2] + speed[2]);
+      speed[0] = f32(speed[0] + ax);
+      speed[1] = f32(speed[1] + ay);
+      speed[2] = f32(speed[2] + az);
+      if (!block.repeatScal) {
+        const { scale } = particle;
+        scale[0] = f32(scale[0] + gx);
+        scale[1] = f32(scale[1] + gy);
+        scale[2] = f32(scale[2] + gz);
+      }
       particle.age++;
       if (particle.age < block.disappear) particles[kept++] = particle;
     }

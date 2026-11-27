@@ -18,6 +18,8 @@ import { checkerTexture } from '../src/assets/placeholder';
 
 const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const ORIGIN: Vec3 = [0, 0, 0];
+/** EFFECT_QUAD's UVs. */
+const EFFECT_UVS = [0, 0, 1, 0, 1, 1, 0, 1];
 
 type EffectMesh = Mesh<BufferGeometry, ShaderMaterial>;
 
@@ -313,6 +315,95 @@ describe('EffectRenderer: frames and the pool', () => {
     expect(r.scene.getObjectByName('effects')).toBeUndefined();
     expect(geometryDispose.every((spy) => spy.mock.calls.length >= 1)).toBe(true);
     expect(materialDispose.every((spy) => spy.mock.calls.length === 1)).toBe(true);
+  });
+});
+
+describe('EffectRenderer: batched effects (2026-11-27, the weapon glow)', () => {
+  /** One frame of one effect's list, batched. */
+  function batchedFrame(r: Rig, list: EffectDraw[], at: Vec3 = ORIGIN): void {
+    r.renderer.begin();
+    r.renderer.draw(list, at, camera(), true);
+    r.renderer.end();
+    r.scene.updateMatrixWorld(true);
+  }
+
+  const turned = multiply(yawPitchRoll(0.4, -0.3, 1.1), multiply(scaling(0.5, 2, 1.5), translation(1, 2, 3)));
+
+  it('puts an additive quad and cone of one texture in one mesh, each vertex where its own mesh would put it', () => {
+    const list = [quad({ matrix: [...turned], alpha: 128 }), cone({ matrix: [...turned], alpha: 64 })];
+    const at: Vec3 = [5, 1, -2];
+    const apart = rig();
+    frame(apart, list, at);
+    const expected = apart.shown().flatMap((mesh) =>
+      Array.from({ length: mesh.geometry.getAttribute('position').count }, (_, i) => worldVertex(mesh, i)));
+    const together = rig();
+    batchedFrame(together, list, at);
+    const [batch, ...more] = together.shown();
+    expect(more).toHaveLength(0);
+    const conePoints = coneVertices(cone()).positions.length / 3;
+    expect(expected).toHaveLength(4 + conePoints);
+    expected.forEach((vertex, i) => expectVector(worldVertex(batch!, i), [vertex.x, vertex.y, vertex.z]));
+    // the quad's fan and the cone's strip as triangles, the key alpha with each vertex
+    expect(batch!.geometry.drawRange.count).toBe(6 + (conePoints - 2) * 3);
+    const alpha = batch!.geometry.getAttribute('alpha');
+    expect(alpha.getX(0)).toBeCloseTo(128 / 255, 6);
+    expect(alpha.getX(4)).toBeCloseTo(64 / 255, 6);
+    expect(Array.from(batch!.geometry.getAttribute('uv').array.slice(0, 8))).toEqual(EFFECT_UVS);
+    expect(batch!.material.blending).toBe(AdditiveBlending);
+    expect(batch!.material.depthWrite).toBe(false);
+    expect(batch!.material.fragmentShader).toMatch(/step\(\s*0\.5\s*,\s*\w+\.a\s*\)/);
+  });
+
+  it('draws its BLEND parts as meshes of their own, sorted, after the batches (themselves after the water)', () => {
+    const r = rig();
+    batchedFrame(r, [quad(), quad({ additive: false }), quad()]);
+    const shown = r.shown();
+    expect(shown).toHaveLength(2);
+    const blend = shown.find((mesh) => mesh.material.blending === NormalBlending)!;
+    const batch = shown.find((mesh) => mesh.material.blending === AdditiveBlending)!;
+    expect(batch.geometry.drawRange.count).toBe(12);
+    expect(batch.renderOrder).toBeGreaterThan(0.27);
+    expect(batch.renderOrder).toBeLessThan(blend.renderOrder);
+  });
+
+  it('keeps a batch a texture, empties them at begin, reuses them, and grows them keeping what the frame wrote', () => {
+    const r = rig({ tex: pixel(), other: pixel() });
+    batchedFrame(r, [quad(), quad({ texture: 'other' }), quad()]);
+    expect(r.shown()).toHaveLength(2);
+    const made = r.all();
+    r.renderer.begin();
+    expect(r.shown()).toHaveLength(0);
+    // 1,200 effects of a quad and a 20-point cone: far past the first buffers
+    r.renderer.begin();
+    for (let i = 0; i < 1200; i++) r.renderer.draw([quad(), cone({ points: 20 })], [i, 0, 0], camera(), true);
+    r.renderer.end();
+    r.scene.updateMatrixWorld(true);
+    const [batch, ...more] = r.shown();
+    expect(more).toHaveLength(0);
+    expect(r.all()).toEqual(made);
+    const perEffect = 4 + coneVertices(cone({ points: 20 })).positions.length / 3;
+    expect(batch!.geometry.getAttribute('position').count).toBeGreaterThanOrEqual(1200 * perEffect);
+    // the first effect's quad is still at x 0, the last one's at x 1199
+    expect(worldVertex(batch!, 0).x).toBeCloseTo(-0.5, 5);
+    expect(worldVertex(batch!, 1199 * perEffect).x).toBeCloseTo(1199 - 0.5, 4);
+    expect(batch!.geometry.drawRange.count).toBe(1200 * (6 + (perEffect - 4 - 2) * 3));
+  });
+
+  it('is not used unless asked: an effect drawn as before has a mesh a part', () => {
+    const r = rig();
+    frame(r, [quad(), quad(), cone()]);
+    expect(r.shown()).toHaveLength(3);
+  });
+
+  it('frees its batches when disposed', () => {
+    const r = rig();
+    batchedFrame(r, [quad()]);
+    const [batch] = r.shown();
+    const geometry = vi.spyOn(batch!.geometry, 'dispose');
+    const material = vi.spyOn(batch!.material, 'dispose');
+    r.renderer.dispose();
+    expect(geometry).toHaveBeenCalled();
+    expect(material).toHaveBeenCalled();
   });
 });
 

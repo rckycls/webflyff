@@ -23,7 +23,7 @@ applies at once, no reload.
 |---|---|---|---|
 | Resolution: High / Middle / Low | custom (in Field Detail's row) | the 3D view's pixel ratio at 100% / 75% / 50% of the screen's (at most 2, 1.5 on touch) | GPU fill: Middle draws 56% of the pixels, Low 25% |
 | Object Range: High / Middle / Low | `m_nObjectDistant` | V15's `fDistant` row: how far trees and buildings are drawn (Middle is what was drawn) | draw calls and triangles of far objects |
-| Characters: High / Middle / Low | custom (in Object Detail's row) | the nearest 60 / 30 / 15 movers on screen drawn (touch: 30 / 20 / 10) | the CPU's posing and the GPU's skinned meshes per mover left out |
+| Characters: High / Middle / Low | custom (in Object Detail's row) | the nearest 60 / 30 / 15 movers on screen drawn (touch: 30 / 20 / 10); and (branch `weapon-glow`) the weapon glow of the nearest 16 / 10 / 6 other players holding a glowing weapon (touch: 8 / 5 / 3) | the CPU's posing and the GPU's skinned meshes per mover left out; the glow's particles past the limit |
 | Item effect: My Items | `m_nSfxLevel` (split) | the own weapons' upgrade/element glow and the own wing cape cards' wisps | the glow's particles; the wisps' steps and points |
 | Item effect: Others' Items | `m_nSfxLevel` (split) | the same for every other player | the same, for the whole crowd |
 | Expand Camera Viewpoint | `!m_bZoomLimit` | the wheel and the pinch zoom out to 15, not 7 | (comfort) |
@@ -92,3 +92,30 @@ Measured in the phone e2e (Pixel 7 landscape): a 200 px pinch apart 6 → 2; two
   within 25 m (its 28 + 16 effects, `CPartsFire`'s slots). The names cost little on the CPU (their sprites are already
   placed only for the drawn movers). Resolution saves GPU fill, which a phone's GPU feels and the laptop's did not.
   At a phone's CPU speed most of the frame is the crowd's simulation and posing, which only Characters touches.
+
+## The weapon glow's cost (branch `weapon-glow`)
+
+The measurement above found the held weapons' upgrade glow by far the largest cost: about 200 draw calls for each
+glowing weapon within 25 m. Its cause, from a CPU profile of the town crowd with 34 +10 swords (`PROFILE=1`, 17 fps):
+each of a weapon's 28 effects (`sfx_itemnon01adv`: a quad, three particle sprays, two 82-point cones, all GLOW) was a
+mesh a part, each its own draw call, each cone's buffers uploaded every frame (three.js's draw path ~30% of the
+frame); each effect worked out its weapon's world matrix up the whole skeleton each step (~12%); the particles' step
+made three arrays a particle a tick (~10%); the effects' maths (`drawList`) the rest.
+
+- **Batched:** an effect played `batched` (the weapon glow's, `EffectRequest.batched`) has its additive quads and cones
+  in one mesh a texture (`EffectRenderer`'s `GlowBatch`), the vertices placed on the CPU, the key alpha a vertex's.
+  Additive blending with the depth write off sums the same in any order, so this draws what the meshes drew (pictures
+  of a +10 and a +10 fire sword compared); the batches draw before the sorted effects, so a BLEND effect is drawn
+  over a glow whatever their distances. Every other effect is drawn as before.
+- **A weapon placed once a step** for all its effects (`WeaponGlows`' `stepOf`, the world screen's `stepsRun`).
+- **Particles stepped in place** (`EffectModel.advance`, the same float sums).
+- **The nearest only:** others' glow for the nearest 16 / 10 / 6 players holding a glowing weapon by Characters
+  (touch 8 / 5 / 3), the own always (`GLOW_LIMITS`). Past the limit a weapon's glow ends, and grows back in (its 28
+  effects, about 2 s) when it is among the nearest again.
+
+| Town crowd, 34 +10 swords (`WEAPONS=1`) | full speed | 4x slower | draws |
+|---|---|---|---|
+| display-options (da62af1) | 17.3 fps, 55.7 ms | stalled | 7,113 |
+| batched, placed once, particles in place | 42.4 fps, 21.3 ms | 4.2 fps, 229 ms (no stall) | 444 |
+| and the nearest 8 (the perf page is a touch screen) | 58.1 fps, 14.6 ms | 9.1 fps, 99.8 ms | 444 |
+| (the swords with both glows off, above, for comparison) | 59 fps, 12.3 ms | 9.0 fps, 98 ms | 436 |

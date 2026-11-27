@@ -168,7 +168,7 @@ import { MMI_ADD_MESSENGER, MMI_CHEER, MMI_DUEL, MMI_DUEL_PARTY, MMI_INVITE_COMP
 import { MMI_QUERYEQUIP } from './party/playerMenu';
 import { QueryEquipWindow } from './hud/queryEquipWindow';
 import type { QueryEquipTarget } from './hud/queryEquipWindow';
-import { CROWD_LIMITS, RESOLUTION_SCALES, combatMusicOf, gameOptionCommand, loadGameOptions, saveGameOptions } from './options/gameOptions';
+import { CROWD_LIMITS, GLOW_LIMITS, RESOLUTION_SCALES, combatMusicOf, gameOptionCommand, loadGameOptions, saveGameOptions } from './options/gameOptions';
 import type { GameOptions } from './options/gameOptions';
 import type { QueryEquipPart } from '@flyffweb/protocol';
 import { vipLevelOf } from '@flyffweb/protocol';
@@ -653,7 +653,7 @@ export class WorldScreen {
   private angelFinish = false;
   private localEvents = new Map<number, number>();
   /** 2026-11-09: the held weapons' upgrade and element glow (render/weaponGlow.ts). */
-  private readonly weaponGlows = new WeaponGlows((effect) => this.effects?.play(effect));
+  private readonly weaponGlows = new WeaponGlows((effect) => this.effects?.play(effect), () => this.stepsRun);
   /** 2026-11-27 (display-options): whether `weaponGlows` was ticked since both Item effect checks went off. */
   private glowsShown = true;
   /** 2026-11-05: the movers whose buff wings show (`m_pSfxWing`), and when they were last looked at. */
@@ -3668,35 +3668,39 @@ export class WorldScreen {
       return;
     }
     this.glowsShown = true;
-    for (let i = 0; i < Math.min(steps, 4); i++) {
-      const weapons: Array<[number, GlowingWeapon[]]> = [];
-      for (const [id, mover] of world.movers) {
-        const player = mover.added.player;
-        if (player === undefined || (player.mode & TRANSPARENT_MODE) !== 0) continue;
-        if (!(mover.isSelf ? mine : others)) continue;
-        const held = views.heldWeapons(id, WEAPON_GLOW_RANGE); // 2026-11-27: drawn, and near
-        if (held.length === 0) continue;
-        const glowing: GlowingWeapon[] = [];
-        for (const { hand, object } of held) {
-          const part = hand === 'right' ? PARTS_RWEAPON : PARTS_LWEAPON;
-          let itemId: number | undefined, option: WeaponOption;
-          if (mover.isSelf) {
-            const item = this.own?.inventory?.get(this.own.equipmentObjectIds[part] ?? NULL_ID);
-            itemId = item?.itemId;
-            option = { upgrade: item?.abilityOption ?? 0, element: item?.resist ?? 0, elementLevel: item?.resistOption ?? 0 };
-          } else {
-            const worn = player.worn.find((w) => w.part === part);
-            itemId = worn?.itemId;
-            option = weaponOption(worn?.option ?? 0);
-          }
-          const prop = itemId === undefined ? undefined : data.itemProps.get(itemId);
-          const glow = prop === undefined ? null : glowOf(prop, option);
-          if (glow !== null) glowing.push({ object, glow });
+    if (steps <= 0) return;
+    // 2026-11-27 (weapon glow): the weapons that glow, worked out once for the frame's steps (the movers do not change
+    // between them); another player's only for the nearest `GLOW_LIMITS` holding a glowing weapon, the own always
+    const found: Array<[id: number, weapons: GlowingWeapon[], rank: number]> = [];
+    for (const [id, mover] of world.movers) {
+      const player = mover.added.player;
+      if (player === undefined || (player.mode & TRANSPARENT_MODE) !== 0) continue;
+      if (!(mover.isSelf ? mine : others)) continue;
+      const held = views.heldWeapons(id, WEAPON_GLOW_RANGE); // 2026-11-27: drawn, and near
+      if (held.length === 0) continue;
+      const glowing: GlowingWeapon[] = [];
+      for (const { hand, object } of held) {
+        const part = hand === 'right' ? PARTS_RWEAPON : PARTS_LWEAPON;
+        let itemId: number | undefined, option: WeaponOption;
+        if (mover.isSelf) {
+          const item = this.own?.inventory?.get(this.own.equipmentObjectIds[part] ?? NULL_ID);
+          itemId = item?.itemId;
+          option = { upgrade: item?.abilityOption ?? 0, element: item?.resist ?? 0, elementLevel: item?.resistOption ?? 0 };
+        } else {
+          const worn = player.worn.find((w) => w.part === part);
+          itemId = worn?.itemId;
+          option = weaponOption(worn?.option ?? 0);
         }
-        if (glowing.length > 0) weapons.push([id, glowing]);
+        const prop = itemId === undefined ? undefined : data.itemProps.get(itemId);
+        const glow = prop === undefined ? null : glowOf(prop, option);
+        if (glow !== null) glowing.push({ object, glow });
       }
-      this.weaponGlows.tick(weapons);
+      if (glowing.length > 0) found.push([id, glowing, mover.isSelf ? -1 : views.rankOf(id)]);
     }
+    const limit = GLOW_LIMITS[this.pointerKind()][this.gameOptions.crowd] + (found.some(([, , rank]) => rank < 0) ? 1 : 0);
+    if (found.length > limit) found.sort((a, b) => a[2] - b[2]);
+    const weapons = found.slice(0, limit).map(([id, glowing]): [number, GlowingWeapon[]] => [id, glowing]);
+    for (let i = 0; i < Math.min(steps, 4); i++) this.weaponGlows.tick(weapons);
   }
 
   /**
@@ -5001,9 +5005,14 @@ this.follow(world, stage);
    * poses and submits them at a quarter of a laptop's speed or less.
    */
   private drawnLimit(): number {
-    this.coarsePointer ??= this.element.ownerDocument.defaultView?.matchMedia?.('(pointer: coarse)') ?? null;
     // 2026-11-27 (display-options): the Video page's Characters (custom), High being bcd43c0's 60 and 30
-    return CROWD_LIMITS[this.coarsePointer?.matches === true ? 'touch' : 'desktop'][this.gameOptions.crowd];
+    return CROWD_LIMITS[this.pointerKind()][this.gameOptions.crowd];
+  }
+
+  /** 2026-11-27: a touch screen (`(pointer: coarse)`) or a desktop, for the crowd's and the glow's limits. */
+  private pointerKind(): 'desktop' | 'touch' {
+    this.coarsePointer ??= this.element.ownerDocument.defaultView?.matchMedia?.('(pointer: coarse)') ?? null;
+    return this.coarsePointer?.matches === true ? 'touch' : 'desktop';
   }
 
   private coarsePointer: MediaQueryList | null | undefined;

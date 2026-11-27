@@ -41,7 +41,8 @@
 //                                                            the wing cape cards' wisps, which are custom)
 //   showPetName     (not Neuz's)                             off: no tag over a pet (a raised pet, a pick-up or buff pet)
 //   crowd           (not Neuz's)                             0 High, 1 Middle, 2 Low: how many movers of a crowd a frame
-//                                                            draws (`CROWD_LIMITS`, WorldScreen's `drawnLimit`)
+//                                                            draws (`CROWD_LIMITS`, WorldScreen's `drawnLimit`), and
+//                                                            how many others' weapons glow (`GLOW_LIMITS`, 2026-11-27)
 //   resolution      (not Neuz's)                             0 High, 1 Middle, 2 Low: the 3D view's pixels, a share of
 //                                                            the screen's (`RESOLUTION_SCALES`, scene's `setRenderScale`)
 //
@@ -110,6 +111,16 @@ export const DEFAULT_GAME_OPTIONS: Readonly<GameOptions> = {
 export const CROWD_LIMITS: Readonly<Record<'desktop' | 'touch', readonly [number, number, number]>> = {
   desktop: [60, 30, 15],
   touch: [30, 20, 10],
+};
+
+/**
+ * 2026-11-27 (weapon glow, custom): with it, the most other players whose weapons' upgrade glow is drawn, the nearest
+ * (the own always glows). A glowing weapon is 28 effects (44 with an element), about 0.26 ms a frame on the owner's laptop
+ * and four times that on a phone; a town of bots with +10 weapons has dozens in view.
+ */
+export const GLOW_LIMITS: Readonly<Record<'desktop' | 'touch', readonly [number, number, number]>> = {
+  desktop: [16, 10, 6],
+  touch: [8, 5, 3],
 };
 
 /**

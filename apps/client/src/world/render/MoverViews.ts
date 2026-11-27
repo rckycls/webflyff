@@ -1037,6 +1037,14 @@ export class MoverViews {
     return view.held.flatMap((held) => (held.hand && held.item.parent !== null ? [{ hand: held.hand, object: held.item }] : []));
   }
 
+  /**
+   * 2026-11-27 (weapon glow): how near a mover's view was to the camera's focus at the last `cull`, as the square of the
+   * distance (m); 0 for the own, for one always drawn and for one never ranked; Infinity for no view.
+   */
+  rankOf(objectId: number): number {
+    return this.views.get(objectId)?.rank ?? Number.POSITIVE_INFINITY;
+  }
+
   /** 2026-11-17 (wing capes, for the tests): the wing capes on the movers' backs, whether drawn, and their motion (a flap too). */
   wingCapes(): Array<{
     objectId: number; itemId: number; drawn: boolean; playing: WingPlaying | null;

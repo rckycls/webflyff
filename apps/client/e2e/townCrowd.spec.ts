@@ -11,10 +11,11 @@
 //           a crowd of 40 with the carded capes: 6.4 fps (143 ms)
 //   after:  60 fps (10 ms) at full speed, 11 fps at a phone's speed; the carded 40: 39 fps (14 ms)
 // `npm run test:perf:client -- townCrowd` (CROWD=n for another crowd, CARDS=0 for capes without cards; 2026-11-27
-// WEAPONS=1 for glowing swords, DISPLAY_OPTIONS=light for the Video page's light options: docs/2026-11-27-display-options.md).
+// WEAPONS=1 for glowing swords, PROFILE=1 for the costliest functions, DISPLAY_OPTIONS=light for the Video page's light
+// options: docs/2026-11-27-display-options.md).
 
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { CDPSession, Page } from '@playwright/test';
 import type { AddedMover, Vec3, WornPart } from '@flyffweb/protocol';
 import { createWorldScript, writeAddPlayer, writeAddSelf, writeDestPos } from '@flyffweb/testkit';
 import type { ScriptMessage } from '@flyffweb/testkit';
@@ -122,6 +123,30 @@ async function read(page: Page): Promise<Reading> {
   return { ...f, fps: p.fps, cpuMs: p.cpuMs ?? 0, drawCalls: p.drawCalls ?? 0, triangles: p.triangles ?? 0 };
 }
 
+/** 2026-11-27 (weapon glow): PROFILE=1 prints the page's 25 costliest functions (self time) over 3 s at full speed. */
+const PROFILE = process.env.PROFILE === '1';
+
+interface ProfileNode { id: number; callFrame: { functionName: string; url: string; lineNumber: number }; hitCount?: number }
+
+async function profile(cdp: CDPSession): Promise<void> {
+  await cdp.send('Profiler.enable');
+  await cdp.send('Profiler.setSamplingInterval', { interval: 200 });
+  await cdp.send('Profiler.start');
+  await new Promise((resolve) => setTimeout(resolve, 3_000));
+  const { profile: p } = await cdp.send('Profiler.stop') as unknown as { profile: { nodes: ProfileNode[] } };
+  const self = new Map<string, number>();
+  let total = 0;
+  for (const node of p.nodes) {
+    const hits = node.hitCount ?? 0;
+    total += hits;
+    const { functionName, url, lineNumber } = node.callFrame;
+    const key = `${functionName || '(anonymous)'} ${url.split('/').pop()?.split('?')[0] ?? ''}:${lineNumber + 1}`;
+    self.set(key, (self.get(key) ?? 0) + hits);
+  }
+  const top = [...self].sort((a, b) => b[1] - a[1]).slice(0, 25);
+  console.log(top.map(([key, hits]) => `    ${((100 * hits) / total).toFixed(1).padStart(5)}%  ${key}`).join('\n'));
+}
+
 const line = (name: string, r: Reading): string => `${name}: ${r.fps.toFixed(1)} fps (cpu ${r.cpuMs.toFixed(1)} ms), frames `
   + `median ${r.median.toFixed(1)} / p95 ${r.p95.toFixed(1)} / max ${r.max.toFixed(0)} ms, ${r.over50} of ${r.count} over 50 ms, `
   + `draws ${r.drawCalls}, triangles ${r.triangles}`;
@@ -159,6 +184,9 @@ test(`a town crowd of ${CROWD}: the frame standing among them, and as more arriv
     await page.waitForTimeout(2_000);
     const full = await read(page);
     console.log(line('  full speed', full));
+    // 2026-11-27 (weapon glow): the weapons glowing, at most GLOW_LIMITS' (options/gameOptions.ts)
+    if (WEAPONS) console.log(`  weapons glowing: ${(await page.evaluate(() => window.__client!.display!()))?.glows ?? '?'}`);
+    if (PROFILE) await profile(cdp);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: PHONE_CPU });
     await page.waitForTimeout(2_000);
     const phone = await read(page);
