@@ -2,7 +2,8 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  CROWD_LIMITS, DEFAULT_GAME_OPTIONS, RESOLUTION_SCALES, combatMusicOf, gameOptionCommand, loadGameOptions, saveGameOptions,
+  CROWD_LIMITS, DEFAULT_GAME_OPTIONS, LAST_WEEK_VIDEO_DEFAULTS, RESOLUTION_SCALES, applyPreset, combatMusicOf, gameOptionCommand,
+  loadGameOptions, presetValues, saveGameOptions,
 } from '../src/world/options/gameOptions';
 
 const memory = (): Pick<Storage, 'getItem' | 'setItem'> & { data: Map<string, string> } => {
@@ -17,20 +18,23 @@ describe('the game options (HwOption.cpp)', () => {
       invertCameraUp: false, invertCameraTurn: false,
       // 2026-11-27 (display-options): the Video page's, as the browser drew before (m_nObjectDistant 1)
       showMyName: true, showOthersName: true, showMonsterName: true, showPetName: true, myItemGlow: true, othersItemGlow: true,
-      objectRange: 1, crowd: 0, resolution: 0,
+      // 2026-11-28 (graphics-presets): the Graphics slider's Best Looking, a PC's first step (Object Range High)
+      objectRange: 0, crowd: 0, resolution: 0,
+      graphics: 4, detail: 0, effects: 0, frameRate: 2, water: true, antiAliasing: true,
     });
-    expect(loadGameOptions(null)).toEqual(DEFAULT_GAME_OPTIONS);
+    expect(loadGameOptions(null, false)).toEqual(DEFAULT_GAME_OPTIONS);
   });
 
   it('2026-11-27 (display-options): the Video page\'s levels are kept as 0, 1 or 2, anything else read as the default', () => {
     const storage = memory();
     saveGameOptions(storage, { ...DEFAULT_GAME_OPTIONS, crowd: 2, resolution: 1, objectRange: 0, showOthersName: false });
-    expect(loadGameOptions(storage)).toEqual({ ...DEFAULT_GAME_OPTIONS, crowd: 2, resolution: 1, objectRange: 0, showOthersName: false });
+    expect(loadGameOptions(storage, false)).toEqual({ ...DEFAULT_GAME_OPTIONS, crowd: 2, resolution: 1, objectRange: 0, showOthersName: false });
     storage.setItem('flyffweb.gameOptions', '{"crowd":3,"resolution":"1","objectRange":true,"showPetName":0,"myItemGlow":false}');
-    expect(loadGameOptions(storage)).toEqual({ ...DEFAULT_GAME_OPTIONS, myItemGlow: false });
+    // 2026-11-28: no slider step kept and My Items changed from last week's: Custom, the rest at the PC's Best Looking
+    expect(loadGameOptions(storage, false)).toEqual({ ...DEFAULT_GAME_OPTIONS, myItemGlow: false, graphics: 'custom' });
     // a boolean option never takes a level, nor a level option a boolean
     storage.setItem('flyffweb.gameOptions', '{"trade":1,"crowd":false}');
-    expect(loadGameOptions(storage)).toEqual(DEFAULT_GAME_OPTIONS);
+    expect(loadGameOptions(storage, false)).toEqual(DEFAULT_GAME_OPTIONS);
     expect(CROWD_LIMITS).toEqual({ desktop: [60, 30, 15], touch: [30, 20, 10] });
     expect(RESOLUTION_SCALES).toEqual([1, 0.75, 0.5]);
   });
@@ -39,24 +43,24 @@ describe('the game options (HwOption.cpp)', () => {
     const storage = memory();
     saveGameOptions(storage, { ...DEFAULT_GAME_OPTIONS, invertCameraUp: true });
     expect(JSON.parse(storage.data.get('flyffweb.gameOptions')!)).toMatchObject({ invertCameraUp: true, invertCameraTurn: false });
-    expect(loadGameOptions(storage)).toEqual({ ...DEFAULT_GAME_OPTIONS, invertCameraUp: true });
+    expect(loadGameOptions(storage, false)).toEqual({ ...DEFAULT_GAME_OPTIONS, invertCameraUp: true });
     // a browser that kept its options before this change
     storage.setItem('flyffweb.gameOptions', '{"trade":false,"party":true,"autoAttack":true,"translucent":false,"battleMusic":false}');
-    expect(loadGameOptions(storage)).toEqual({ ...DEFAULT_GAME_OPTIONS, trade: false });
+    expect(loadGameOptions(storage, false)).toEqual({ ...DEFAULT_GAME_OPTIONS, trade: false });
     storage.setItem('flyffweb.gameOptions', '{"invertCameraTurn":true,"invertCameraUp":"yes"}');
-    expect(loadGameOptions(storage)).toEqual({ ...DEFAULT_GAME_OPTIONS, invertCameraTurn: true });
+    expect(loadGameOptions(storage, false)).toEqual({ ...DEFAULT_GAME_OPTIONS, invertCameraTurn: true });
   });
 
   it('are kept and read back; a broken or partial value falls back per option', () => {
     const storage = memory();
     saveGameOptions(storage, { ...DEFAULT_GAME_OPTIONS, trade: false, battleMusic: true });
-    expect(loadGameOptions(storage)).toEqual({ ...DEFAULT_GAME_OPTIONS, trade: false, battleMusic: true });
+    expect(loadGameOptions(storage, false)).toEqual({ ...DEFAULT_GAME_OPTIONS, trade: false, battleMusic: true });
     storage.setItem('flyffweb.gameOptions', '{"party":false,"autoAttack":"no"}');
-    expect(loadGameOptions(storage)).toEqual({ ...DEFAULT_GAME_OPTIONS, party: false });
+    expect(loadGameOptions(storage, false)).toEqual({ ...DEFAULT_GAME_OPTIONS, party: false });
     storage.setItem('flyffweb.gameOptions', 'not json');
-    expect(loadGameOptions(storage)).toEqual(DEFAULT_GAME_OPTIONS);
+    expect(loadGameOptions(storage, false)).toEqual(DEFAULT_GAME_OPTIONS);
     const throwing = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } };
-    expect(loadGameOptions(throwing)).toEqual(DEFAULT_GAME_OPTIONS);
+    expect(loadGameOptions(throwing, false)).toEqual(DEFAULT_GAME_OPTIONS);
     expect(() => saveGameOptions(throwing, DEFAULT_GAME_OPTIONS)).not.toThrow();
   });
 
@@ -78,5 +82,80 @@ describe('the game options (HwOption.cpp)', () => {
     expect(combatMusicOf(true, 1, true, 6968, 3328)).toBeNull();
     expect(combatMusicOf(true, 202, false, 6968, 3328)).toBeNull();
     expect(combatMusicOf(true, 220, false, 6968, 3328)).toBeNull();
+  });
+
+  describe('2026-11-28 (graphics-presets): the Graphics slider', () => {
+    /** What a browser kept on 2026-11-27: last week's options, without the slider's. */
+    const LAST_WEEK = {
+      trade: true, party: true, autoAttack: true, translucent: false, battleMusic: false, cameraLock: true, zoomLimit: true,
+      invertCameraUp: false, invertCameraTurn: false,
+      showMyName: true, showOthersName: true, showMonsterName: true, showPetName: true, myItemGlow: true, othersItemGlow: true,
+      objectRange: 1, crowd: 0, resolution: 0,
+    };
+
+    it('each step sets the table\'s values, phone and PC', () => {
+      expect(presetValues(0, true)).toEqual({
+        resolution: 2, objectRange: 2, crowd: 2, detail: 2, effects: 2, myItemGlow: true, othersItemGlow: false, frameRate: 0,
+        water: false, antiAliasing: false,
+      });
+      expect(presetValues(2, true)).toEqual({
+        resolution: 3, objectRange: 1, crowd: 1, detail: 1, effects: 1, myItemGlow: true, othersItemGlow: true, frameRate: 1,
+        water: true, antiAliasing: false,
+      });
+      expect(presetValues(4, false)).toEqual({
+        resolution: 0, objectRange: 0, crowd: 0, detail: 0, effects: 0, myItemGlow: true, othersItemGlow: true, frameRate: 2,
+        water: true, antiAliasing: true,
+      });
+      expect(presetValues(1, true)).toMatchObject({ resolution: 1, effects: 1, othersItemGlow: false, frameRate: 0, water: false });
+      expect(presetValues(3, false)).toMatchObject({ resolution: 0, objectRange: 1, crowd: 0, detail: 0, frameRate: 2, antiAliasing: true });
+      expect(presetValues(4, true).frameRate).toBe(1);
+      expect(presetValues(1, false).frameRate).toBe(1);
+      for (const step of [0, 1, 2, 3, 4] as const) expect(presetValues(step, true).frameRate).not.toBe(2);
+    });
+
+    it('a first visit with nothing stored: Balanced on a phone, Best Looking on a PC', () => {
+      expect(loadGameOptions(null, true)).toMatchObject({ graphics: 2, ...presetValues(2, true) });
+      expect(loadGameOptions(null, false)).toMatchObject({ graphics: 4, ...presetValues(4, false) });
+    });
+
+    it('a first visit after last week\'s Characters Low: Custom, kept, the new settings from the device\'s step', () => {
+      const s = memory();
+      s.data.set('flyffweb.gameOptions', JSON.stringify({ ...LAST_WEEK, crowd: 2 }));
+      expect(loadGameOptions(s, true)).toMatchObject({
+        graphics: 'custom', crowd: 2, resolution: 0, objectRange: 1, detail: 1, effects: 1, frameRate: 1, water: true,
+        antiAliasing: false,
+      });
+    });
+
+    it('a first visit after only names hidden or camera changed: the device\'s step, names still hidden', () => {
+      const s = memory();
+      s.data.set('flyffweb.gameOptions', JSON.stringify({ ...LAST_WEEK, showOthersName: false, cameraLock: false }));
+      expect(loadGameOptions(s, true)).toMatchObject({ graphics: 2, ...presetValues(2, true), showOthersName: false, cameraLock: false });
+      expect(LAST_WEEK_VIDEO_DEFAULTS).toEqual({ resolution: 0, objectRange: 1, crowd: 0, myItemGlow: true, othersItemGlow: true });
+    });
+
+    it('a stored step or Custom is kept as stored; bad values read as the device\'s step', () => {
+      const s = memory();
+      s.data.set('flyffweb.gameOptions', JSON.stringify({ ...LAST_WEEK, graphics: 'custom', resolution: 3, frameRate: 2 }));
+      expect(loadGameOptions(s, true)).toMatchObject({ graphics: 'custom', resolution: 3, frameRate: 2 });
+      s.data.set('flyffweb.gameOptions', JSON.stringify({ ...LAST_WEEK, graphics: 7 }));
+      expect(loadGameOptions(s, true)).toMatchObject({ graphics: 2, ...presetValues(2, true) });
+      s.data.set('flyffweb.gameOptions', JSON.stringify({ ...LAST_WEEK, graphics: 'custom', frameRate: 5, detail: 9 }));
+      expect(loadGameOptions(s, true)).toMatchObject({ graphics: 'custom', frameRate: 1, detail: 1 });
+    });
+
+    it('a blocked storage (private window) gives the device\'s step without throwing', () => {
+      expect(loadGameOptions({ getItem: () => { throw new Error('blocked'); } }, false)).toMatchObject({ graphics: 4 });
+      expect(loadGameOptions({ getItem: () => { throw new Error('blocked'); } }, true)).toMatchObject({ graphics: 2 });
+    });
+
+    it('applyPreset sets the step and returns only the keys that changed', () => {
+      const o = loadGameOptions(null, false);
+      expect(applyPreset(o, 4, false)).toEqual([]);
+      expect(applyPreset(o, 0, false)).toEqual([
+        'resolution', 'objectRange', 'crowd', 'detail', 'effects', 'othersItemGlow', 'frameRate', 'water', 'antiAliasing',
+      ]);
+      expect(o).toMatchObject({ graphics: 0, ...presetValues(0, false), showOthersName: true });
+    });
   });
 });

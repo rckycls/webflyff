@@ -291,10 +291,10 @@ describe('OptionWindow: Neuz\'s Option window, its Game / Audio page (APP_OPTEX_
       expect([check('myItemGlow').style.left, check('myItemGlow').style.top]).toEqual(['119px', '134px']);
     });
 
-    it('shows the kept options: Object Range Middle, the crowd and the resolution High, every name and glow on', () => {
+    it('shows the kept options: 2026-11-28 a PC\'s Best Looking, Object Range, the crowd and the resolution High, every name and glow on', () => {
       const { w, check } = make();
-      expect(level(w, 'objectRange', 1).getAttribute('aria-checked')).toBe('true');
-      expect(level(w, 'objectRange', 0).getAttribute('aria-checked')).toBe('false');
+      expect(level(w, 'objectRange', 0).getAttribute('aria-checked')).toBe('true');
+      expect(level(w, 'objectRange', 1).getAttribute('aria-checked')).toBe('false');
       expect(level(w, 'crowd', 0).getAttribute('aria-checked')).toBe('true');
       expect(level(w, 'resolution', 0).getAttribute('aria-checked')).toBe('true');
       for (const id of ['showMyName', 'showOthersName', 'showMonsterName', 'showPetName', 'myItemGlow', 'othersItemGlow', 'cameraLock']) {

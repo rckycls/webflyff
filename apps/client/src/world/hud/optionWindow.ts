@@ -627,7 +627,8 @@ export class OptionWindow {
     this.host.display(id);
   }
 
-  private showLevel(id: LevelOption, level: DetailLevel): void {
+  /** 2026-11-28: Resolution may be 3 (Auto), which none of the three radios shows. */
+  private showLevel(id: LevelOption, level: number): void {
     this.levels.get(id)!.forEach((radio, i) => { radio.checked = i === level; });
   }
 

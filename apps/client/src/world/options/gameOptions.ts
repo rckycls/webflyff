@@ -44,7 +44,26 @@
 //                                                            draws (`CROWD_LIMITS`, WorldScreen's `drawnLimit`), and
 //                                                            how many others' weapons glow (`GLOW_LIMITS`, 2026-11-27)
 //   resolution      (not Neuz's)                             0 High, 1 Middle, 2 Low: the 3D view's pixels, a share of
-//                                                            the screen's (`RESOLUTION_SCALES`, scene's `setRenderScale`)
+//                                                            the screen's (`RESOLUTION_SCALES`, scene's `setRenderScale`);
+//                                                            2026-11-28 3 Auto (lowered only while frames are slow)
+//
+// 2026-11-28 (graphics-presets, docs/superpowers/specs/2026-11-28-graphics-presets-design.md), all CUSTOM: the Video
+// page's Graphics slider, Fastest (0) to Best Looking (4), and the settings it sets with the ones above (`PRESET_OPTIONS`,
+// `presetValues`); changing one of them by hand makes the slider "Custom". Names and camera settings are never its.
+//
+//   graphics        the slider's step, or 'custom'
+//   detail          V15's Object Detail (`m_nObjectDetail`, MoverRender.cpp:363-384) made one step lighter: 0 every
+//                   character at full detail (as before), 1 V15's High (lod1 from 20 m, lod2 from 40 m), 2 V15's Middle
+//                   (10 m, 20 m)
+//   effects         the combat effects drawn: 0 all, 1 others' within 25 m, 2 only those from or onto the own character,
+//                   pet or party
+//   frameRate       0 at most 30 frames a second, 1 at most 60, 2 the screen's own rate (`FRAME_RATE_CAPS`)
+//   water           the water animated and the cloud sea's two layers (as before); off: still water, one cloud layer
+//   antiAliasing    the renderer's antialias, read when the page makes its renderer (a reload applies it)
+//
+// The first visit after 2026-11-28 (no `graphics` kept): a phone gets Balanced, a PC Best Looking; a browser whose kept
+// Resolution, Object Range, Characters or Item effect differ from last week's defaults (`LAST_WEEK_VIDEO_DEFAULTS`)
+// keeps them, and the slider says Custom.
 //
 // Neuz writes them to neuz.ini when it closes (HwOption.cpp:1069-1126); the browser keeps them in its storage at once, one
 // set for every character, as neuz.ini is one per client.
@@ -81,27 +100,110 @@ export interface GameOptions {
   objectRange: DetailLevel;
   /** 2026-11-27 (display-options, custom): the crowd drawn. */
   crowd: DetailLevel;
-  /** 2026-11-27 (display-options, custom): the 3D view's resolution. */
-  resolution: DetailLevel;
+  /** 2026-11-27 (display-options, custom): the 3D view's resolution; 2026-11-28 3 Auto. */
+  resolution: ResolutionLevel;
+  /** 2026-11-28 (graphics-presets, custom): the Graphics slider's step, or 'custom'. */
+  graphics: GraphicsStep | 'custom';
+  /** 2026-11-28 (graphics-presets, custom): the other characters' detail by distance. */
+  detail: DetailLevel;
+  /** 2026-11-28 (graphics-presets, custom): the combat effects drawn. */
+  effects: DetailLevel;
+  /** 2026-11-28 (graphics-presets, custom): the most frames a second (`FRAME_RATE_CAPS`). */
+  frameRate: FrameRateChoice;
+  /** 2026-11-28 (graphics-presets, custom): the water animated and both cloud sea layers. */
+  water: boolean;
+  /** 2026-11-28 (graphics-presets, custom): the renderer's antialias (after a reload). */
+  antiAliasing: boolean;
 }
 
 /** 2026-11-27 (display-options): a Video page radio group's choice: 0 High, 1 Middle, 2 Low (`WIDC_*_HIGH`, `_MID`, `_LOW`). */
 export type DetailLevel = 0 | 1 | 2;
+/** 2026-11-28 (graphics-presets): Resolution's choice, 3 being Auto. */
+export type ResolutionLevel = DetailLevel | 3;
+/** 2026-11-28 (graphics-presets): Frame Rate's choice: 0 at most 30, 1 at most 60, 2 the screen's own rate. */
+export type FrameRateChoice = 0 | 1 | 2;
+/** 2026-11-28 (graphics-presets): the Graphics slider's steps, 0 Fastest to 4 Best Looking. */
+export type GraphicsStep = 0 | 1 | 2 | 3 | 4;
 
-/** The options that are a `DetailLevel`, kept as a number (the rest are booleans). */
+/** 2026-11-28 (graphics-presets): the slider's steps' names. */
+export const GRAPHICS_STEP_NAMES = ['Fastest', 'Fast', 'Balanced', 'Good', 'Best Looking'] as const;
+/** 2026-11-28 (graphics-presets): the most frames a second by `frameRate`; null, no cap. */
+export const FRAME_RATE_CAPS: readonly [30, 60, null] = [30, 60, null];
+
+/** The Video page's High / Middle / Low radio groups. */
 export const LEVEL_OPTIONS = ['objectRange', 'crowd', 'resolution'] as const;
 export type LevelOption = typeof LEVEL_OPTIONS[number];
 
+/** 2026-11-28 (graphics-presets): what the Graphics slider sets, in this order. */
+export const PRESET_OPTIONS = [
+  'resolution', 'objectRange', 'crowd', 'detail', 'effects', 'myItemGlow', 'othersItemGlow', 'frameRate', 'water', 'antiAliasing',
+] as const;
+export type PresetOption = typeof PRESET_OPTIONS[number];
+type PresetValues = Pick<GameOptions, PresetOption>;
+
+/**
+ * 2026-11-28 (graphics-presets): the steps table (the spec's "The steps"), Fastest first. Frame Rate differs by device:
+ * a phone never gets the screen's own rate from a step (a 90/120 Hz phone heats up), a PC keeps it at Good and Best Looking.
+ */
+const STEPS: ReadonlyArray<Omit<PresetValues, 'frameRate'> & { frameRate: { touch: FrameRateChoice; desktop: FrameRateChoice } }> = [
+  {
+    resolution: 2, objectRange: 2, crowd: 2, detail: 2, effects: 2, myItemGlow: true, othersItemGlow: false,
+    frameRate: { touch: 0, desktop: 0 }, water: false, antiAliasing: false,
+  },
+  {
+    resolution: 1, objectRange: 2, crowd: 2, detail: 2, effects: 1, myItemGlow: true, othersItemGlow: false,
+    frameRate: { touch: 0, desktop: 1 }, water: false, antiAliasing: false,
+  },
+  {
+    resolution: 3, objectRange: 1, crowd: 1, detail: 1, effects: 1, myItemGlow: true, othersItemGlow: true,
+    frameRate: { touch: 1, desktop: 1 }, water: true, antiAliasing: false,
+  },
+  {
+    resolution: 0, objectRange: 1, crowd: 0, detail: 0, effects: 0, myItemGlow: true, othersItemGlow: true,
+    frameRate: { touch: 1, desktop: 2 }, water: true, antiAliasing: true,
+  },
+  {
+    resolution: 0, objectRange: 0, crowd: 0, detail: 0, effects: 0, myItemGlow: true, othersItemGlow: true,
+    frameRate: { touch: 1, desktop: 2 }, water: true, antiAliasing: true,
+  },
+];
+
+/** 2026-11-28 (graphics-presets): what step `step` sets, on a touch screen or a PC. */
+export function presetValues(step: GraphicsStep, touch: boolean): PresetValues {
+  const row = STEPS[step]!;
+  return { ...row, frameRate: touch ? row.frameRate.touch : row.frameRate.desktop };
+}
+
+/**
+ * 2026-11-28 (graphics-presets): the slider moved to `step`: `options` takes the step and its values; the keys whose value
+ * changed, in `PRESET_OPTIONS` order (what the page then applies).
+ */
+export function applyPreset(options: GameOptions, step: GraphicsStep, touch: boolean): PresetOption[] {
+  const values = presetValues(step, touch);
+  const changed = PRESET_OPTIONS.filter((key) => options[key] !== values[key]);
+  Object.assign(options, values);
+  options.graphics = step;
+  return changed;
+}
+
+/**
+ * 2026-11-28 (graphics-presets): last week's defaults of the settings the slider covers that existed then: a kept value
+ * different from these is a player's own choice, which the first visit keeps (Custom).
+ */
+export const LAST_WEEK_VIDEO_DEFAULTS: Readonly<Pick<GameOptions, 'resolution' | 'objectRange' | 'crowd' | 'myItemGlow' | 'othersItemGlow'>> = {
+  resolution: 0, objectRange: 1, crowd: 0, myItemGlow: true, othersItemGlow: true,
+};
+
 /**
  * `CHwOption::Init`'s values (HwOption.cpp:170-261), the two camera inverts off; 2026-11-27 (display-options) every name
- * shown, every glow drawn, the objects at `m_nObjectDistant` 1, and the crowd and the resolution at their highest (as
- * the browser drew them before).
+ * shown, every glow drawn; 2026-11-28 (graphics-presets) the Video settings at a PC's first step, Best Looking (the objects
+ * at `m_nObjectDistant` 0, High).
  */
 export const DEFAULT_GAME_OPTIONS: Readonly<GameOptions> = {
   trade: true, party: true, autoAttack: true, translucent: false, battleMusic: false, cameraLock: true, zoomLimit: true,
   invertCameraUp: false, invertCameraTurn: false,
-  showMyName: true, showOthersName: true, showMonsterName: true, showPetName: true, myItemGlow: true, othersItemGlow: true,
-  objectRange: 1, crowd: 0, resolution: 0,
+  showMyName: true, showOthersName: true, showMonsterName: true, showPetName: true,
+  ...presetValues(4, false), graphics: 4,
 };
 
 /**
@@ -131,26 +233,70 @@ export const RESOLUTION_SCALES: readonly [number, number, number] = [1, 0.75, 0.
 
 const isLevel = (value: unknown): value is DetailLevel => value === 0 || value === 1 || value === 2;
 
+/**
+ * 2026-11-28 (graphics-presets): the scale a fixed Resolution draws at; Auto (3) starts at High's, and `AutoResolution`
+ * lowers it while frames are slow.
+ */
+export function fixedResolutionScale(level: ResolutionLevel): number {
+  return RESOLUTION_SCALES[level === 3 ? 0 : level];
+}
+
+/** 2026-11-28 (graphics-presets): a touch screen (`(pointer: coarse)`), as `highestPixelRatio` and the crowd limits decide it. */
+export function isTouchScreen(view: { matchMedia?: Window['matchMedia'] } | undefined): boolean {
+  return view?.matchMedia?.('(pointer: coarse)').matches === true;
+}
+
 /** The alpha of the windows' pictures with Translucency (`CWndBase::m_nAlpha = g_Option.m_nWindowAlpha = 128`). */
 export const TRANSLUCENT_ALPHA = 128;
 
 const KEY = 'flyffweb.gameOptions';
 
-export function loadGameOptions(storage: Pick<Storage, 'getItem'> | null): GameOptions {
-  const options = { ...DEFAULT_GAME_OPTIONS };
+/** The kept value of `key` if it is one `key` can take, else undefined. */
+function validValue(key: keyof GameOptions, kept: unknown): GameOptions[keyof GameOptions] | undefined {
+  switch (key) {
+    case 'objectRange': case 'crowd': case 'detail': case 'effects':
+      return isLevel(kept) ? kept : undefined;
+    case 'resolution':
+      return isLevel(kept) || kept === 3 ? kept : undefined;
+    case 'frameRate':
+      return isLevel(kept) ? kept : undefined;
+    case 'graphics':
+      return kept === 'custom' || isLevel(kept) || kept === 3 || kept === 4 ? kept : undefined;
+    default:
+      return typeof kept === 'boolean' ? kept : undefined;
+  }
+}
+
+/**
+ * The options kept in `storage`, each checked (a value an option cannot take reads as its default); with none, or no
+ * storage, the defaults. 2026-11-28 (graphics-presets): the defaults are the device's first step (`touch`: a phone,
+ * Balanced; else Best Looking), and a first visit (no slider step kept) applies the first-visit rules (header).
+ */
+export function loadGameOptions(storage: Pick<Storage, 'getItem'> | null, touch: boolean): GameOptions {
+  const step: GraphicsStep = touch ? 2 : 4;
+  const options: GameOptions = { ...DEFAULT_GAME_OPTIONS, ...presetValues(step, touch), graphics: step };
+  let value: Partial<Record<keyof GameOptions, unknown>>;
   try {
     const raw = storage?.getItem(KEY);
     if (raw === null || raw === undefined) return options;
-    const value = JSON.parse(raw) as Partial<Record<keyof GameOptions, unknown>>;
-    for (const key of Object.keys(options) as Array<keyof GameOptions>) {
-      const kept = value[key];
-      if ((LEVEL_OPTIONS as readonly string[]).includes(key)) {
-        if (isLevel(kept)) (options as Record<LevelOption, DetailLevel>)[key as LevelOption] = kept;
-      } else if (typeof kept === 'boolean') {
-        (options as Record<string, boolean | DetailLevel>)[key] = kept;
-      }
+    value = JSON.parse(raw) as Partial<Record<keyof GameOptions, unknown>>;
+    if (typeof value !== 'object' || value === null) return options;
+  } catch {
+    return options; // storage blocked or not JSON: the defaults
+  }
+  const kept = (key: keyof GameOptions): GameOptions[keyof GameOptions] | undefined => validValue(key, value[key]);
+  const firstVisit = kept('graphics') === undefined;
+  const ownChoice = firstVisit && (Object.keys(LAST_WEEK_VIDEO_DEFAULTS) as Array<keyof typeof LAST_WEEK_VIDEO_DEFAULTS>)
+    .some((key) => kept(key) !== undefined && kept(key) !== LAST_WEEK_VIDEO_DEFAULTS[key]);
+  for (const key of Object.keys(options) as Array<keyof GameOptions>) {
+    if (firstVisit && (PRESET_OPTIONS as readonly string[]).includes(key)) {
+      // the first visit: the step's, but last week's own choices kept (the new settings were not there to choose)
+      if (!(ownChoice && key in LAST_WEEK_VIDEO_DEFAULTS)) continue;
     }
-  } catch { /* storage blocked or not JSON: the defaults */ }
+    const v = kept(key);
+    if (v !== undefined) (options as unknown as Record<string, unknown>)[key] = v;
+  }
+  if (firstVisit) options.graphics = ownChoice ? 'custom' : step;
   return options;
 }
 

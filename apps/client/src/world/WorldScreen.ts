@@ -169,7 +169,9 @@ import { MMI_ADD_MESSENGER, MMI_CHEER, MMI_DUEL, MMI_DUEL_PARTY, MMI_INVITE_COMP
 import { MMI_QUERYEQUIP } from './party/playerMenu';
 import { QueryEquipWindow } from './hud/queryEquipWindow';
 import type { QueryEquipTarget } from './hud/queryEquipWindow';
-import { CROWD_LIMITS, GLOW_LIMITS, RESOLUTION_SCALES, combatMusicOf, gameOptionCommand, loadGameOptions, saveGameOptions } from './options/gameOptions';
+import {
+  CROWD_LIMITS, GLOW_LIMITS, combatMusicOf, fixedResolutionScale, gameOptionCommand, isTouchScreen, loadGameOptions, saveGameOptions,
+} from './options/gameOptions';
 import type { GameOptions } from './options/gameOptions';
 import type { QueryEquipPart } from '@flyffweb/protocol';
 import { vipLevelOf } from '@flyffweb/protocol';
@@ -722,7 +724,8 @@ export class WorldScreen {
    * 2026-11-17 (view-equip-options): the other `g_Option` settings of the Option window (options/gameOptions.ts): Trading,
    * Party Invites, Automatic Attack, Translucency and Battle Music, kept in the browser's storage.
    */
-  private readonly gameOptions = loadGameOptions(autoPlayStorage());
+  // 2026-11-28 (graphics-presets): the defaults and the first visit depend on the device (a phone: Balanced)
+  private readonly gameOptions = loadGameOptions(autoPlayStorage(), isTouchScreen(globalThis));
   /** 2026-11-17 (view-equip-options): the View Equipment window (hud/queryEquipWindow.ts). */
   private queryEquipWindow: QueryEquipWindow | undefined;
   private friendHud: FriendHud | undefined;
@@ -1702,7 +1705,7 @@ export class WorldScreen {
     this.stage = stage;
     // 2026-11-27 (display-options): the Video page's Object Range and Resolution, as kept
     stage.setObjectRange(this.gameOptions.objectRange);
-    setRenderScale(services.renderer, RESOLUTION_SCALES[this.gameOptions.resolution]);
+    setRenderScale(services.renderer, fixedResolutionScale(this.gameOptions.resolution));
     // Piece 7 M5: the world's size for the flight collision's edge (ClipX, ClipZ)
     (this.ground as { extent?: readonly [number, number] }).extent = stage.ground().extent;
     const { size, mapSize, mpu } = stage.manifest;
@@ -6147,7 +6150,7 @@ this.follow(world, stage);
         this.stage?.setObjectRange(this.gameOptions.objectRange);
         break;
       case 'resolution':
-        if (this.services !== undefined) setRenderScale(this.services.renderer, RESOLUTION_SCALES[this.gameOptions.resolution]);
+        if (this.services !== undefined) setRenderScale(this.services.renderer, fixedResolutionScale(this.gameOptions.resolution));
         break;
       default:
         break;
