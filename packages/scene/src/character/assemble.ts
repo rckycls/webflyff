@@ -24,6 +24,11 @@ import { applyTextures } from '../assets/loaders';
 const SKELETON_NODE = 'skeleton';
 /** The most detailed LOD of a model (modelGlb.ts); the character view draws this one. */
 const LOD0 = 'lod0';
+/** 2026-11-28 (graphics-presets): a part glb's levels, most detailed first (modelGlb.ts writes all three). */
+const LODS = [LOD0, 'lod1', 'lod2'] as const;
+
+/** 2026-11-28 (graphics-presets): a character's level of detail, 0 the most detailed (`CModelObject::SetGroup`). */
+export type CharacterLevel = 0 | 1 | 2;
 
 /** An axis-aligned box in a model's own D3D space: `CModelObject::m_vMin` and `m_vMax`. */
 export interface ModelBox {
@@ -32,8 +37,13 @@ export interface ModelBox {
 }
 
 export interface AssembledCharacter {
-  /** The shared skeleton and every part's lod0. */
+  /** The shared skeleton and every part's lod0 (2026-11-28: and its lod1 and lod2, hidden until `setLevel`). */
   root: Object3D;
+  /**
+   * 2026-11-28 (graphics-presets): shows level `level` of every part (V15's `CModelObject::SetGroup`), or the part's most
+   * detailed level under it that it has; lod0 at first. Nothing when it is already shown.
+   */
+  setLevel(level: CharacterLevel): void;
   /** An animation mixer on `root`: clips of the skeleton's motions bind to its joints by name. */
   mixer: AnimationMixer;
   /**
@@ -181,31 +191,52 @@ export async function assembleCharacter(
   const grips = gripsOf(skeleton.scene);
 
   // Checked and re-bound before anything is acquired, so a failure leaves nothing to give back.
+  // 2026-11-28 (graphics-presets): each part's lod1 and lod2 too, hidden until `setLevel` shows them (V15's Object
+  // Detail, `CModelObject::SetGroup`); a level is uploaded to the GPU only once it is drawn.
   const partBoxes: ModelBox[] = [];
-  const lods = parts.map((part, i) => {
-    const lod = part.scene.getObjectByName(LOD0);
-    if (lod === undefined) throw new Error(`part ${i} has no "${LOD0}" node`);
+  const partLevels = parts.map((part, i) => {
+    const levels = LODS.map((name) => part.scene.getObjectByName(name));
+    if (levels[0] === undefined) throw new Error(`part ${i} has no "${LOD0}" node`);
     const box = modelBoxOf(part.scene, `part ${i}`);
     if (box !== null) partBoxes.push(box);
-    lod.traverse((object) => {
-      if (object instanceof SkinnedMesh) rebind(object, bonesByName, `part ${i}`);
-    });
-    return lod;
+    for (const lod of levels) {
+      lod?.traverse((object) => {
+        if (object instanceof SkinnedMesh) rebind(object, bonesByName, `part ${i}`);
+      });
+    }
+    return levels;
   });
   const events = parts.length === 0 ? [] : modelEventsOf(parts[0]!.scene, 'part 0');
 
   const root = new Group();
   root.name = 'character';
   root.add(joints);
-  for (const lod of lods) root.add(lod);
+  for (const levels of partLevels) {
+    levels.forEach((lod, level) => {
+      if (lod === undefined) return;
+      lod.visible = level === 0;
+      root.add(lod);
+    });
+  }
 
-  const keys = (await Promise.all(lods.map((lod) => applyTextures(lod, cache)))).flat();
+  // one call over every level, so that a material the levels share is given its texture (and acquires it) once
+  const keys = await applyTextures(root, cache);
   const mixer = new AnimationMixer(root);
 
   let released = false;
+  let shownLevel: CharacterLevel = 0;
   return {
     root,
     mixer,
+    setLevel(level) {
+      if (level === shownLevel) return;
+      shownLevel = level;
+      for (const levels of partLevels) {
+        let shown: number = level;
+        while (shown > 0 && levels[shown] === undefined) shown--;
+        levels.forEach((lod, i) => { if (lod !== undefined) lod.visible = i === shown; });
+      }
+    },
     grips,
     events,
     box() {

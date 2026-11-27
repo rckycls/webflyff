@@ -4173,7 +4173,7 @@ export class WorldScreen {
       this.cameraPlaced = true;
       // 2026-11-27: the movers this frame draws (on screen, the nearest of a crowd), then their poses, once
       const kept = this.keptDrawn();
-      views.cull(stage.camera, this.ownAt(), this.drawnLimit(), (objectId) => kept.has(objectId));
+      views.cull(stage.camera, this.ownAt(), this.drawnLimit(), (objectId) => kept.has(objectId), this.gameOptions.detail);
       views.update(world.movers, animated);
       this.angelLayer?.update(this.angelsShown(world), animated); // 2026-11-10
       this.groundItems?.update(world.groundItems, stage.camera, this.stepsRun);
@@ -5030,11 +5030,20 @@ this.follow(world, stage);
     return [...kinds.values()].sort((a, b) => a.dist - b.dist).map(({ index, name, level, count }) => ({ index, name, level, count }));
   }
 
-  /** 2026-11-27: the movers every frame draws, however many are near (`MoverViews.cull`): the target and the party. */
+  /**
+   * 2026-11-27: the movers every frame draws, however many are near (`MoverViews.cull`): the target and the party;
+   * 2026-11-28 (graphics-presets) and the own pets (the raised pet, a pick-up or buff pet), which with the others are
+   * also drawn at full detail whatever the Video page's Detail.
+   */
   private keptDrawn(): ReadonlySet<number> {
     const ids = new Set(this.autoPlayParty());
     const target = this.focus?.targetId ?? null;
     if (target !== null && target !== NULL_ID) ids.add(target);
+    const self = this.world?.self();
+    if (self !== undefined) {
+      ids.add(petMoverId(self.objectId));
+      for (const mover of this.world!.movers.values()) if (mover.petOwner === self.objectId) ids.add(mover.objectId);
+    }
     return ids;
   }
 

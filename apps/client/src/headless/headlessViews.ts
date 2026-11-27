@@ -31,6 +31,7 @@ export function headlessModel(assets: DiskAssets, data: GameData): (look: MoverL
     return {
       root,
       mixer: new AnimationMixer(root),
+      setLevel: () => {}, // 2026-11-28 (graphics-presets): nothing drawn
       grips: null,
       box: () => ({ min: [...box.min], max: [...box.max] }),
       addBox: () => {},

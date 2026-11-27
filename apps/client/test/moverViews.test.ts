@@ -9,7 +9,7 @@ import type { Mock } from 'vitest';
 import { objectLocalMatrix, toWebPosition } from '@flyffweb/formats';
 import type { JobProp, MotionEvents, Vec3, WebItemProp, WebMover } from '@flyffweb/formats';
 import { geometryBytes, loopMotion } from '@flyffweb/scene';
-import type { AssembledCharacter, HeldSlot, LoopedMotion, ModelBox } from '@flyffweb/scene';
+import type { AssembledCharacter, CharacterLevel, HeldSlot, LoopedMotion, ModelBox } from '@flyffweb/scene';
 import { MoverViews } from '../src/world/render/MoverViews';
 import type { MoverViewsOptions } from '../src/world/render/MoverViews';
 import type { MoverLook } from '../src/world/render/looks';
@@ -25,7 +25,7 @@ import { addedNpc, addedPlayer, gameDataOf, moverFrom } from './helpers/movers';
  * A model as the loader gives it: a 2 m box standing on its origin, a joint the motions drive, a release to count, and
  * the boxes added to it.
  */
-function fakeModel(): AssembledCharacter & { release: Mock<() => void>; added: ModelBox[] } {
+function fakeModel(): AssembledCharacter & { release: Mock<() => void>; setLevel: Mock<(level: CharacterLevel) => void>; added: ModelBox[] } {
   const root = new Group();
   const box = new Mesh(new BoxGeometry(1, 2, 1).translate(0, 1, 0));
   const joint = new Object3D();
@@ -39,6 +39,7 @@ function fakeModel(): AssembledCharacter & { release: Mock<() => void>; added: M
     box: () => ({ min: [-0.5, 0, -0.5], max: [0.5, 2, 0.5] }),
     addBox: (b) => void added.push(b),
     release: vi.fn<() => void>(),
+    setLevel: vi.fn<(level: CharacterLevel) => void>(), // 2026-11-28 (graphics-presets)
     added,
   };
 }
@@ -1140,6 +1141,25 @@ describe('MoverViews.cull: the movers a frame draws', () => {
     r.views.update(r.movers, 0.125);
     expect(spy).toHaveBeenCalledTimes(1);
     expect(spy.mock.calls[0]![0]).toBeCloseTo(0.875, 9);
+    r.views.dispose();
+  });
+
+  it('2026-11-28 (graphics-presets): Detail draws each character at the level of its camera distance; the kept ones at full detail', async () => {
+    const { r, models } = await three();
+    // the camera stands at web (0, 2, 10): NPC 1 about 10.2 m away, NPC 3 about 40 m
+    r.views.cull(camera(), [0, 0, 0], 5, () => false, 2);
+    expect(models.get(1)!.setLevel).toHaveBeenLastCalledWith(1); // Low: lod1 from 10 m
+    expect(models.get(3)!.setLevel).toHaveBeenLastCalledWith(2); // lod2 from 20 m
+    r.views.cull(camera(), [0, 0, 0], 5, () => false, 1);
+    expect(models.get(1)!.setLevel).toHaveBeenLastCalledWith(0); // Middle: lod1 from 20 m
+    expect(models.get(3)!.setLevel).toHaveBeenLastCalledWith(2); // lod2 from 40 m
+    // the target (`keep`) is the player's to look at: full detail at any distance
+    r.views.cull(camera(), [0, 0, 0], 5, (objectId) => objectId === 3, 2);
+    expect(models.get(3)!.setLevel).toHaveBeenLastCalledWith(0);
+    // High: everyone at full detail, as before
+    r.views.cull(camera(), [0, 0, 0], 5, () => false, 0);
+    expect(models.get(1)!.setLevel).toHaveBeenLastCalledWith(0);
+    expect(models.get(3)!.setLevel).toHaveBeenLastCalledWith(0);
     r.views.dispose();
   });
 

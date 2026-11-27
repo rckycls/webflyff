@@ -29,6 +29,7 @@ import { isDie } from '../WorldState';
 import type { Mover, WorldChanges } from '../WorldState';
 import { MI_FEMALE, MI_MALE, Parts } from './looks';
 import type { MoverLook } from './looks';
+import type { DetailLevel } from '../options/gameOptions';
 import type { HeldItem, MountModel, RideModel } from './moverModels';
 import {
   MOUNT_FEEL, MOUNT_FITS, WOLF_IDLE_AFTER_SECONDS, angleDelta, bankFor, ease, easeAngle, gallop, gallopStrength, isMoving,
@@ -37,6 +38,7 @@ import {
 import type { MountFit, WolfMotion } from '../mount/groundMount';
 import { findMountBones, holdWolf, saddleOf, seatRider, straddle, unstraddle } from '../mount/mountRig';
 import type { MountBones } from '../mount/mountRig';
+import { detailLevelOf } from './moverDetail';
 import { moverMatrix } from './picking';
 import type { PickCandidate } from './picking';
 import {
@@ -489,16 +491,23 @@ export class MoverViews {
    * off screen looks no different; past the nearest `limit` the farther ones of a crowd are not shown, as Neuz's own
    * view range leaves out the far ones.
    */
-  cull(camera: Camera, focus: Vec3, limit: number, keep: (objectId: number) => boolean): void {
+  cull(camera: Camera, focus: Vec3, limit: number, keep: (objectId: number) => boolean, detail: DetailLevel = 0): void {
     camera.updateMatrixWorld();
     CULL_FRUSTUM.setFromProjectionMatrix(CULL_MATRIX.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const inView = this.inView;
     inView.length = 0;
+    const eye = camera.position;
     for (const view of this.views.values()) {
       const { mover } = view;
       if (mover.isSelf || keep(mover.objectId)) {
         this.show(view, true);
+        view.model?.setLevel(0); // 2026-11-28 (graphics-presets): the own, the target, the party at full detail
         continue;
+      }
+      // 2026-11-28 (graphics-presets): the Video page's Detail, by the distance to the camera (`m_fDistCamera`)
+      if (view.model !== null) {
+        const [px, py, pz] = view.scrPos;
+        view.model.setLevel(detailLevelOf(Math.hypot(px - eye.x, py - eye.y, -pz - eye.z), detail));
       }
       const scale = mover.added.scale;
       const head = view.head ?? CULL_RADIUS;

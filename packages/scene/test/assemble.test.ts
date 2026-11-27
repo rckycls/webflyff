@@ -88,10 +88,12 @@ describe('assembleCharacter', () => {
     character.root.traverse((o) => {
       if ((o as SkinnedMesh).isSkinnedMesh) meshes.push(o as SkinnedMesh);
     });
-    expect(meshes.map((m) => m.name)).toEqual(['lod0', 'lod0']);
+    // 2026-11-28 (graphics-presets): each part's three levels, lod0 first
+    expect(meshes.map((m) => m.name)).toEqual(['lod0', 'lod1', 'lod2', 'lod0', 'lod1', 'lod2']);
     for (const [mesh, part] of [
       [meshes[0]!, upper],
-      [meshes[1]!, head],
+      [meshes[2]!, upper],
+      [meshes[3]!, head],
     ] as const) {
       expect(mesh.skeleton.bones).toHaveLength(skeleton.bones.length);
       mesh.skeleton.bones.forEach((bone, i) => expect(bone).toBe(skeleton.bones[i]));
@@ -125,14 +127,58 @@ describe('assembleCharacter', () => {
       cache,
     );
 
-    expect(cache.acquire.mock.calls.map(([key]) => key).sort()).toEqual(['textures/head.ktx2', 'textures/upper.ktx2']);
+    // 2026-11-28 (graphics-presets): every level's materials (these fakes' levels have a material each)
+    const acquired = cache.acquire.mock.calls.map(([key]) => key).sort();
+    expect([...new Set(acquired)]).toEqual(['textures/head.ktx2', 'textures/upper.ktx2']);
     const mesh = character.root.getObjectByName('lod0') as SkinnedMesh;
     expect((mesh.material as MeshStandardMaterial).map).toBe(cache.texture);
 
     character.release();
     character.release();
 
-    expect(cache.release.mock.calls.map(([key]) => key).sort()).toEqual(['textures/head.ktx2', 'textures/upper.ktx2']);
+    expect(cache.release.mock.calls.map(([key]) => key).sort()).toEqual(acquired);
+  });
+
+  describe('2026-11-28 (graphics-presets): the lighter levels (V15\'s Object Detail)', () => {
+    const levelsOf = (root: Object3D): SkinnedMesh[] => {
+      const meshes: SkinnedMesh[] = [];
+      root.traverse((o) => { if ((o as SkinnedMesh).isSkinnedMesh) meshes.push(o as SkinnedMesh); });
+      return meshes;
+    };
+
+    it('keeps lod1 and lod2 of each part, re-bound to the skeleton, hidden until setLevel', async () => {
+      const skeleton = skeletonScene(NAMES);
+      const character = await assembleCharacter({ scene: skeleton.scene }, [partScene(NAMES, 'textures/upper.ktx2')], fakeCache());
+      const meshes = levelsOf(character.root);
+      expect(meshes.map((m) => [m.name, m.visible])).toEqual([['lod0', true], ['lod1', false], ['lod2', false]]);
+      for (const mesh of meshes) mesh.skeleton.bones.forEach((bone, i) => expect(bone).toBe(skeleton.bones[i]));
+    });
+
+    it('setLevel(2) shows lod2 only; a part without lod2 shows its lod1, without lod1 its lod0', async () => {
+      const skeleton = skeletonScene(NAMES);
+      const full = partScene(NAMES, 'textures/upper.ktx2');
+      const noLod2 = partScene(NAMES, 'textures/head.ktx2');
+      noLod2.scene.remove(noLod2.scene.getObjectByName('lod2')!);
+      const lod0Only = partScene(NAMES, 'textures/foot.ktx2');
+      lod0Only.scene.remove(lod0Only.scene.getObjectByName('lod1')!, lod0Only.scene.getObjectByName('lod2')!);
+      const character = await assembleCharacter({ scene: skeleton.scene }, [full, noLod2, lod0Only], fakeCache());
+      const shown = (): string[] => levelsOf(character.root).filter((m) => m.visible).map((m) => m.name);
+
+      character.setLevel(2);
+      expect(shown()).toEqual(['lod2', 'lod1', 'lod0']);
+      character.setLevel(1);
+      expect(shown()).toEqual(['lod1', 'lod1', 'lod0']);
+      character.setLevel(0);
+      expect(shown()).toEqual(['lod0', 'lod0', 'lod0']);
+    });
+
+    it('release() frees every level\'s geometry', async () => {
+      const skeleton = skeletonScene(NAMES);
+      const character = await assembleCharacter({ scene: skeleton.scene }, [partScene(NAMES, 'textures/upper.ktx2')], fakeCache());
+      const disposed = levelsOf(character.root).map((m) => vi.spyOn(m.geometry, 'dispose'));
+      character.release();
+      for (const spy of disposed) expect(spy).toHaveBeenCalledOnce();
+    });
   });
 
   it('drives the shared skeleton through its mixer', async () => {
