@@ -171,6 +171,18 @@ describe('FlightControl', () => {
     expect(r.act.stateFlag & ObjStaF.ACC).toBe(ObjStaF.ACC);
   });
 
+  it('a landing with the stick pushed forgets the held thrust: the next take-off\'s first push flies (review finding 1)', () => {
+    const r = rig();
+    r.tick({ accelerateHeld: true });
+    expect(r.act.stateFlag & ObjStaF.ACC).toBe(ObjStaF.ACC);
+    r.act.modeGround(); // landed with the thumb still on the stick: no let-go step reaches the rules
+    r.control.reset();
+    r.act.modeFly(5000, BROOM, 1200);
+    r.tick();
+    for (let i = 0; i < 5; i++) r.tick({ accelerateHeld: true });
+    expect(r.act.stateFlag & ObjStaF.ACC).toBe(ObjStaF.ACC);
+  });
+
   it('entering flying sends PLAYERBEHAVIOR2 once', () => {
     const r = rig();
     r.control.entered(r.own);

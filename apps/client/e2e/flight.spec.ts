@@ -440,6 +440,13 @@ test.describe('the phone', () => {
     await touches('touchEnd');
     await expect.poll(async () => (await own(page)).angleX, ON_FRAMES).toBe(0);
     await expect.poll(async () => (await own(page)).stateFlag & ACC, ON_FRAMES).toBe(0);
+    // ... and an app switch (the page's blur) lets go of a Climb still held: the thrust stops, the nose levels
+    await touches('touchStart', finger);
+    await expect.poll(async () => (await own(page)).angleX, ON_FRAMES).toBeLessThan(-5);
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await expect.poll(async () => (await own(page)).stateFlag & ACC, ON_FRAMES).toBe(0);
+    await expect.poll(async () => (await own(page)).angleX, ON_FRAMES).toBe(0);
+    await touches('touchEnd');
 
     // 4. Turbo: disabled without turbo fuel, enabled by SETFUEL's accFuel; with the stick pushed, it turns the turbo on
     await expect(buttons.turbo).toBeDisabled();

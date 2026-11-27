@@ -6,7 +6,7 @@
 //   moved2       CDPClient::SendPlayerMoved2    DPClient.cpp:10150-10175: PresupposePos2 37 steps on, and nFrame
 //
 // Z (tracking), Tab (the targets in the air) and the attack are the air combat's (`attackLoop.ts`); the phone's held
-// Accelerate (Decision 4) is `accelerateHeld`.
+// thrust is `accelerateHeld` (2026-11-28: the stick's push or Climb or Dive held; it was the Go button, Decision 4).
 
 import type { AngleReport, FlightReport, Vec3 } from '@flyffweb/protocol';
 import type { WorldSession } from './WorldSession';
@@ -77,10 +77,19 @@ export class FlightControl {
   /** `m_pa.fValid` and `m_pa.nCounter` (`PostPlayerAngle`, `FlushPlayerAngle`). */
   private anglePending = false;
   private angleCounter = 0;
-  /** The phone's Accelerate as it was last step. */
+  /** The phone's held thrust (`accelerateHeld`) as it was last step. */
   private held = false;
 
   constructor(private readonly session: FlightSender, private readonly clock: { tick(): bigint }) {}
+
+  /**
+   * 2026-11-28: a landing or a world change forgets the phone's held thrust. `control` does not run on the ground, so a
+   * landing with the stick still pushed would otherwise leave `held` on, and the next take-off's first push would not
+   * start the thrust.
+   */
+  reset(): void {
+    this.held = false;
+  }
 
   /** `m_fRollAng`, in degrees. */
   get roll(): number {

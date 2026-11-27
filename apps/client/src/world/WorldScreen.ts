@@ -3859,7 +3859,7 @@ export class WorldScreen {
       }
     }
     // Piece 7 M5: the own mover took off (MODE_FLY: the focus goes, ActionMoverMsg.cpp:1084-1089) or entered flying
-    // (PLAYERBEHAVIOR2 once), or landed (the phone's Accelerate is let go)
+    // (PLAYERBEHAVIOR2 once), or landed (the phone's flight controls are let go: `endPhoneFlight`)
     const flier = this.world?.self();
     for (const event of changes.combat) {
       if (event.kind !== 'flight') continue;
@@ -4398,22 +4398,24 @@ this.follow(world, stage);
   }
 
   /**
-   * Piece 7 M5: a rules step of the own flier: `ControlFlying` (`FlightControl.control`) with the keys (W, S, A, D, Space,
-   * X, Z, Tab, Insert), the right drag, the phone's stick and buttons; the air attack (the attack loop's); the world's
-   * step; `FlushPlayerAngle`, and PLAYERCORR2 for a collision; then the views, the sounds, the effects and the camera
-   * as on the ground.
-   */
-  /**
    * 2026-11-28: a landing or a world change lets go of the phone's flight controls, so no Climb or Dive held at the
-   * landing climbs on the next take-off (Review Focus 4). The buttons' own let-go may come later and is then a no-op.
+   * landing climbs on the next take-off (Review Focus 4), and the rules forget the held thrust, so the next take-off's
+   * first push flies (`FlightControl.reset`). The buttons' own let-go may come later and is then a no-op.
    */
   private endPhoneFlight(): void {
     this.flightClimb = false;
     this.flightDive = false;
     this.flightThrustWas = false;
     this.flightStickWas = NO_FLIGHT_STICK;
+    this.flightControl?.reset();
   }
 
+  /**
+   * Piece 7 M5: a rules step of the own flier: `ControlFlying` (`FlightControl.control`) with the keys (W, S, A, D, Space,
+   * X, Z, Tab, Insert), the right drag, the phone's stick and buttons; the air attack (the attack loop's); the world's
+   * step; `FlushPlayerAngle`, and PLAYERCORR2 for a collision; then the views, the sounds, the effects and the camera
+   * as on the ground.
+   */
   private stepFlight(own: Mover, world: WorldState, stage: WorldStage, loop: AttackLoop, now: number): void {
     // the first step of a flier that entered the world flying (no take-off seen): PLAYERBEHAVIOR2 once
     if (this.flyingSeen !== own) {
@@ -6551,6 +6553,10 @@ this.follow(world, stage);
    * server's copy of a walk with W held does not run on.
    */
   private unfocused(): void {
+    // 2026-11-28: a Climb or Dive held as the page loses the focus lets go (its pointer's let-go may never come); the
+    // held thrust they asked for stops on the next step, which still sends its let-go (`flightThrustWas` is kept)
+    this.flightClimb = false;
+    this.flightDive = false;
     const own = this.world?.self();
     const goesOn = own !== undefined && goesOnUnfocused({
       autoRun: this.autoRun?.on === true, walkingToDest: !isEmptyDest(own), flying: own.act.isFlying(),
