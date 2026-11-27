@@ -15,7 +15,7 @@ test('camera gestures, jump and phone controls share the world without stray act
   });
   const gateway = await playGateway(page, script);
   await enterFlaris(page);
-  await expect(page.locator('.hud-fullscreen')).toHaveCount(0);
+  // (Piece 5 removed the first full screen button; the owner asked for one again on 2026-11-27: e2e/fullscreen.spec.ts)
   await page.evaluate(() => window.__client!.pause());
   const before = await ownAt(page);
   if (isMobile) await page.getByRole('button', { name: 'Jump', exact: true }).tap();

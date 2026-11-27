@@ -116,7 +116,8 @@ test('the phone: centre texts at half size, bar and docked desktop chat at the b
   expect(jump.y + jump.height).toBeLessThan(attack.y);
   // 2026-11-13 (owner): the fixed Action Slot button at Jump's top right ("move it on the right top of Jump"): as big, up
   // and right of it, clear of it, of the circles and of Attack, under the window shortcuts, right of the bar and the chat
-  const iconsBottom = async () => Math.max(...await page.locator('.hud-mobile-tools > button[data-icon]')
+  // (the full screen button, 2026-11-27, is in a third row at the shortcuts' left, away from it: e2e/fullscreen.spec.ts)
+  const iconsBottom = async () => Math.max(...await page.locator('.hud-mobile-tools > button[data-icon]:not(.hud-fullscreen)')
     .evaluateAll((buttons) => buttons.map((b) => b.getBoundingClientRect().bottom)));
   const trigger = (await page.getByRole('button', { name: 'Action Slot', exact: true }).boundingBox())!;
   expect(trigger.width).toBeCloseTo(jump.width, 0);

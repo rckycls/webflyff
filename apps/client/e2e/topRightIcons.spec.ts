@@ -23,7 +23,8 @@ const SHORTCUTS = [
   ['World Map', 'icon_applet'], ['Party', 'icon_troupe'], ['Messenger', 'icon_messenger'], ['Pet Filter', 'icon_petfilter'],
   ['Siege Ranking', 'icon_siegeranking'],
 ] as const;
-const LABELS = [...SHORTCUTS.map(([label]) => label), 'Stats'];
+// custom (owner 2026-11-27): the full screen button after them, in a third row under the first (e2e/fullscreen.spec.ts)
+const LABELS = [...SHORTCUTS.map(([label]) => label), 'Stats', 'Full Screen'];
 /** 2026-11-17 (owner): the Start-menu lines of the client's own windows and their own icons (src/icons/). */
 const OWN_ICON_LINES =[['Siege Ranking', 'icon_siegeranking'], ['Auto Play', 'icon_autoplay']] as const; // 2026-11-19: the Pet Filter's in Extras
 
@@ -305,8 +306,9 @@ async function expectDesktopIcons(page: Page, info: { outputPath: (name: string)
   await page.evaluate(() => window.__client!.step(1));
   await expect(page.locator('.hud-target')).toBeVisible();
   const at = await layout(page);
-  expect(at.labels).toEqual(SHORTCUTS.map(([label]) => label));
-  const [first, second] = [at.icons.slice(0, 5), at.icons.slice(5)];
+  // custom (owner 2026-11-27): the full screen button after the ten, in a third row (e2e/fullscreen.spec.ts)
+  expect(at.labels).toEqual([...SHORTCUTS.map(([label]) => label), 'Full Screen']);
+  const [first, second] = [at.icons.slice(0, 5), at.icons.slice(5, 10)];
   for (const row of [first, second]) {
     row.forEach((icon, i) => {
       expect(icon.y).toBeCloseTo(row[0]!.y, 0);

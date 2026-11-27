@@ -90,6 +90,7 @@ import { FlightControl } from './flightControl';
 import type { FlightInput } from './flightControl';
 import { FlightButtons } from './hud/flightButtons';
 import { MOBILE_SHORTCUTS, MobileTools } from './hud/mobileTools';
+import { FullscreenButton } from './hud/fullscreenButton';
 import { watchSecondFingerTaps } from './hud/secondFingerTaps';
 import { OWN_ICONS } from './hud/ownIcons';
 import { TurboGauge } from './render/TurboGauge';
@@ -506,6 +507,8 @@ export class WorldScreen {
   private flightButtons: FlightButtons | undefined;
   /** The phone's window shortcuts at the top right. */
   private mobileTools: MobileTools | undefined;
+  /** custom (owner 2026-11-27): the full screen button, with the shortcuts. */
+  private fullscreenButton: FullscreenButton | undefined;
   /** 2026-11-20 (owner): stops making clicks of second fingers' taps (secondFingerTaps.ts). */
   private stopSecondFingerTaps: (() => void) | undefined;
   private turboGauge: TurboGauge | undefined;
@@ -2370,6 +2373,11 @@ export class WorldScreen {
         : []),
     ], doc, this.data!.texts.get('TID_GAME_TOOLTIP_HOTKEY')?.text);
     this.mobileTools = mobileTools;
+    // custom (owner 2026-11-27, "can we do a full screen button?"): the full screen button, in a third row under the
+    // shortcuts' first (hud/fullscreenButton.ts); a PC holds Esc in full screen, a phone asks for the landscape lock
+    this.fullscreenButton?.dispose();
+    this.fullscreenButton = new FullscreenButton(this.hudArt!, doc, () => this.pointerKind() === 'touch');
+    mobileTools.element.append(this.fullscreenButton.element);
     // 2026-11-20 (owner, "allow opening a window while walking on mobile"): a second finger's tap on a button, a tab, a
     // window's close button... while the first walks clicks it (the phone's browser makes no click of it)
     this.stopSecondFingerTaps?.();
@@ -6814,6 +6822,8 @@ this.follow(world, stage);
     this.flightButtons = undefined;
     this.stopSecondFingerTaps?.();
     this.stopSecondFingerTaps = undefined;
+    this.fullscreenButton?.dispose();
+    this.fullscreenButton = undefined;
     this.mobileTools?.dispose();
     this.mobileTools = undefined;
     this.flightAccelerate = undefined;
