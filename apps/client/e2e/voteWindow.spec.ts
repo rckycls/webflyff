@@ -16,7 +16,11 @@ test.describe.configure({ timeout: 120_000 });
 
 const LISTING = 'https://gtop100.com/Flyff/server-107338';
 const TOKEN = 'K7Q2M9X4ZP3W8R5T';
-const REWARD = [{ itemId: 10270, count: 1 }, { itemId: 10218, count: 1 }, { itemId: 10207, count: 1 }, { itemId: 10208, count: 1 }];
+// 2026-11-27: with the two 2-hour scrolls (items/voteScrolls.ts)
+const REWARD = [
+  { itemId: 10270, count: 1 }, { itemId: 10218, count: 1 }, { itemId: 10207, count: 1 }, { itemId: 10208, count: 1 },
+  { itemId: 20281, count: 1 }, { itemId: 20282, count: 1 },
+];
 const status = (over: Record<string, unknown> = {}) => ({
   state: 'vote', token: TOKEN, nextAt: null, waitSec: 0, openedAgoSec: null, verified: false, reason: null, reward: REWARD, cooldownHours: 24, pendingSec: 900, ...over,
 });
@@ -85,6 +89,17 @@ async function expectWhole(page: Page, win: Locator): Promise<void> {
     .filter((e) => !e.hidden && (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1))
     .map((e) => `${e.dataset.control} ${e.scrollWidth}x${e.scrollHeight} in ${e.clientWidth}x${e.clientHeight}`));
   expect(cut).toEqual([]);
+  // 2026-11-27: the six reward names are whole (a long one in two lines beside its icon), the rows inside their box
+  const gifts = await win.evaluate((element) => {
+    const box = element.querySelector<HTMLElement>('[data-control="WIDC_REWARD"]')!.getBoundingClientRect();
+    return [...element.querySelectorAll<HTMLElement>('.vote-gift')].map((row) => {
+      const name = row.querySelector<HTMLElement>('.vote-gift-name')!;
+      const r = row.getBoundingClientRect();
+      const inside = r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5 && r.left >= box.left - 0.5 && r.right <= box.right + 0.5;
+      return name.scrollHeight > name.clientHeight + 1 || name.scrollWidth > name.clientWidth + 1 || !inside ? `${name.textContent} ${name.scrollWidth}x${name.scrollHeight} in ${name.clientWidth}x${name.clientHeight}${inside ? '' : ' outside'}` : null;
+    }).filter((x) => x !== null);
+  });
+  expect(gifts).toEqual([]);
   for (const button of await win.locator('[data-control="WIDC_BUTTONS"] button').all()) {
     const b = (await button.boundingBox())!;
     expect(b.x).toBeGreaterThanOrEqual(box.x);
@@ -115,7 +130,8 @@ test('Vote: it pops up at the log-in before a vote; Vote Now opens GTOP100 once 
   await expect(win).toContainText('Enjoying the server? Vote for us on GTOP100 and receive a daily reward!');
   await expect(win).toContainText('Daily reward: once every 24 hours after a verified vote.');
   await expect(win).toContainText('Bound to your character: no trade, no shop, no bank.');
-  await expect(win.locator('.vote-gift')).toHaveText(['Upcut Stone ×1', 'Activition ×1', 'Refresher Hold ×1', 'Vital Drink X ×1']);
+  await expect(win.locator('.vote-gift')).toHaveText(['Upcut Stone ×1', 'Activition ×1', 'Refresher Hold ×1', 'Vital Drink X ×1',
+    'Scroll of Amplification ES (2h) ×1', 'Scroll of Acquisition Low (2h) ×1']);
   await expect(win).toContainText('Press Vote Now, vote on GTOP100, then come back here.');
   await expect(win.locator('button[data-vote="claim"]')).toBeDisabled();
   await expectWhole(page, win);

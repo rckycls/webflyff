@@ -253,13 +253,14 @@ GO
 -- the most play time. One mail per item stack, from the game (sender 0), into server index 51 where the Database
 -- server's real-time mail (MAIL_STR_REALTIME 'S1') hands it to the player's mailbox; byFlag 2 (CItemElem::binds), so the
 -- items cannot be traded, dropped, mailed, put in a bank or guild bank, or sold in a private shop. The mails and the
--- sent mark are one transaction.
+-- sent mark are one transaction. 2026-11-27 (vote scrolls): six stacks (the two 2-hour scrolls joined the reward); the
+-- slots a caller leaves out are 0 and send nothing, so the website from before still runs against this procedure.
 IF OBJECT_ID(N'dbo.usp_AdminVoteMailSend', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminVoteMailSend
 GO
 CREATE PROCEDURE dbo.usp_AdminVoteMailSend
 	@claimId int, @account varchar(32), @idPlayer char(7), @title varchar(128), @text varchar(255),
 	@item1 int = 0, @count1 int = 0, @item2 int = 0, @count2 int = 0, @item3 int = 0, @count3 int = 0,
-	@item4 int = 0, @count4 int = 0
+	@item4 int = 0, @count4 int = 0, @item5 int = 0, @count5 int = 0, @item6 int = 0, @count6 int = 0
 AS
 SET NOCOUNT ON
 SET XACT_ABORT ON
@@ -286,10 +287,10 @@ BEGIN
 END
 SET @tmCreate = DATEDIFF(second, '1970-01-01', SYSUTCDATETIME())
 SET @slot = 1
-WHILE @slot <= 4
+WHILE @slot <= 6
 BEGIN
-	SELECT @item = CASE @slot WHEN 1 THEN @item1 WHEN 2 THEN @item2 WHEN 3 THEN @item3 ELSE @item4 END,
-		@count = CASE @slot WHEN 1 THEN @count1 WHEN 2 THEN @count2 WHEN 3 THEN @count3 ELSE @count4 END
+	SELECT @item = CASE @slot WHEN 1 THEN @item1 WHEN 2 THEN @item2 WHEN 3 THEN @item3 WHEN 4 THEN @item4 WHEN 5 THEN @item5 ELSE @item6 END,
+		@count = CASE @slot WHEN 1 THEN @count1 WHEN 2 THEN @count2 WHEN 3 THEN @count3 WHEN 4 THEN @count4 WHEN 5 THEN @count5 ELSE @count6 END
 	IF @item > 0 AND @count > 0
 	BEGIN
 		SELECT @nMail = ISNULL(MAX(nMail), 0) + 1 FROM dbo.MAIL_TBL WITH (UPDLOCK, HOLDLOCK) WHERE serverindex = '51'

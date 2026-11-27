@@ -244,7 +244,7 @@ it('gives a repeated claim press its first answer, and two claims at once one re
   expect(repeat.body).toMatchObject({ ok: true, repeat: true, claimId: first.body.claimId });
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(site.delivered).toEqual([first.body.claimId]);
-  expect(site.store.mails).toHaveLength(4);
+  expect(site.store.mails).toHaveLength(VOTE_REWARD.length);
 
   const other = await start();
   const tab1 = await logIn(other.port);
@@ -255,7 +255,7 @@ it('gives a repeated claim press its first answer, and two claims at once one re
   expect(both.filter((r) => r.body.ok === true)).toHaveLength(1);
   expect(both.filter((r) => r.body.error === 'cooldown')).toHaveLength(1);
   await new Promise((resolve) => setTimeout(resolve, 20));
-  expect(other.store.mails).toHaveLength(4);
+  expect(other.store.mails).toHaveLength(VOTE_REWARD.length);
 });
 
 it('refuses a character of another account and keeps the vote claimable', async () => {

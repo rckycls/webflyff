@@ -128,7 +128,7 @@ describe('the mails', () => {
     expect(await deliverVoteClaims({ admin: store, mail: store }, log)).toEqual({ sent: 1, waiting: 1 });
     expect(store.mails.map((m) => [m.itemId, m.count, m.title, m.text])).toEqual(VOTE_REWARD.map((r) => [r.itemId, r.count, voteMailTitle(1), VOTE_MAIL_TEXT]));
     expect(await deliverVoteClaims({ admin: store, mail: store }, log)).toEqual({ sent: 0, waiting: 1 });
-    expect(store.mails).toHaveLength(4);
+    expect(store.mails).toHaveLength(VOTE_REWARD.length);
     now += 1000;
     const job = new VoteMailJob({ admin: store, mail: store }, log);
     const [a, b] = await Promise.all([job.run(), job.run()]);
@@ -169,6 +169,18 @@ describe('vote.sql', () => {
     // never under 24 hours whatever the caller sends; a repeat only within the hour (the final review)
     for (const name of ['usp_WebVoteState', 'usp_WebVoteClaim']) expect(body(name)).toContain('IF @cooldownHours IS NULL OR @cooldownHours < 24 SET @cooldownHours = 24');
     expect(claim.split('requestId = @requestId AND claimedAt > DATEADD(hour, -1, @now)')).toHaveLength(3);
+  });
+
+  it('takes a slot per reward stack: the six of VOTE_REWARD, the two 2-hour scrolls among them (2026-11-27)', () => {
+    const mail = body('usp_AdminVoteMailSend');
+    expect(VOTE_REWARD.map((r) => r.itemId)).toEqual([10270, 10218, 10207, 10208, 20281, 20282]);
+    const last = VOTE_REWARD.length;
+    for (let slot = 1; slot <= last; slot++) {
+      expect(mail).toContain(`@item${slot} int = 0, @count${slot} int = 0`);
+      expect(mail).toContain(slot < last ? `WHEN ${slot} THEN @item${slot} ` : `ELSE @item${slot} END`);
+    }
+    expect(mail).not.toContain(`@item${last + 1}`);
+    expect(mail).toContain(`WHILE @slot <= ${last}\n`);
   });
 
   it('mails the reward bound, once, and gives each login only its own procedures', () => {
