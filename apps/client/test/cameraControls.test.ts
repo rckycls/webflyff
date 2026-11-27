@@ -325,11 +325,12 @@ describe("V15's mouse camera (2026-11-20, mouse-drag: WndWorld.cpp:7121-7613)", 
     expect(controls.steeringMode).toBe(false);
   });
 
-  it("the phone's pinch zooms: fingers apart go in", () => {
+  it("the phone's pinch zooms: fingers apart go in, a notch each 25 px (2026-11-27, was 40)", () => {
     const { canvas, calls } = rig();
     pointer(canvas, 'pointerdown', 1, 100, 100);
     pointer(canvas, 'pointerdown', 2, 140, 100);
-    pointer(canvas, 'pointermove', 2, 220, 100);
-    expect(calls).toEqual(['wheel 2']);
+    pointer(canvas, 'pointermove', 2, 240, 100);
+    pointer(canvas, 'pointermove', 2, 190, 100);
+    expect(calls).toEqual(['wheel 4', 'wheel -2']);
   });
 });

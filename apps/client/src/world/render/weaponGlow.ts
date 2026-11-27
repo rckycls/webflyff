@@ -144,6 +144,11 @@ export class WeaponGlows {
 
   constructor(private readonly play: (effect: GlowEffect) => void) {}
 
+  /** 2026-11-27 (display-options, for the test hooks): the weapons glowing now. */
+  get glowing(): number {
+    return this.fires.size;
+  }
+
   tick(weaponsOf: Iterable<[objectId: number, weapons: readonly GlowingWeapon[]]>): void {
     this.frame++;
     const make = (this.frame & 3) === 0;

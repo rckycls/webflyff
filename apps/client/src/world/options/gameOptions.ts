@@ -22,6 +22,29 @@
 //                                                            other way round (the phone Option window's "Invert
 //                                                            Camera"; docs/2026-11-20-phone-camera-invert.md)
 //
+// 2026-11-27 (display-options, docs/2026-11-27-display-options.md): the Video page's (APP_OPTEX_AV12, `CWndOptVideo`,
+// WndOption.cpp:731-1270), for the weaker PCs and phones:
+//
+//   showMyName      :247, "PRenderName"   m_nPlayerName       off: no tag over the own character (`RenderName`,
+//                                                            MoverRender.cpp:1224-1225)
+//   showOthersName  :248, "OPRenderName"  m_nOtherPlayerName  off: none over another player (:1227-1228), name, title,
+//                                                            guild line and logo, marks and stars all being one tag
+//                                                            here; nor its party HP bar (`RenderHP`, :1743-1744)
+//   showMonsterName :203, "NRenderName"   m_nMonName          off: none over a monster (:1419). V15's "Show NPC Name"
+//                                                            hid the NPCs' too; the owner asked for the monsters', and
+//                                                            the NPCs' stay (CUSTOM split)
+//   objectRange     :170, "distant"       m_nObjectDistant    0 High, 1 Middle, 2 Low: `fDistant`'s row, how far the
+//                                                            world's objects are drawn (World3D.cpp:672-683)
+//   myItemGlow      :230, "SFXLEVEL"      m_nSfxLevel         V15's Item effect slider (0 to 5, 0 none: ModelObject.cpp:
+//   othersItemGlow                                            1252) made two checks (CUSTOM): the own items' glow and
+//                                                            other players' (the weapons' upgrade and element glow, and
+//                                                            the wing cape cards' wisps, which are custom)
+//   showPetName     (not Neuz's)                             off: no tag over a pet (a raised pet, a pick-up or buff pet)
+//   crowd           (not Neuz's)                             0 High, 1 Middle, 2 Low: how many movers of a crowd a frame
+//                                                            draws (`CROWD_LIMITS`, WorldScreen's `drawnLimit`)
+//   resolution      (not Neuz's)                             0 High, 1 Middle, 2 Low: the 3D view's pixels, a share of
+//                                                            the screen's (`RESOLUTION_SCALES`, scene's `setRenderScale`)
+//
 // Neuz writes them to neuz.ini when it closes (HwOption.cpp:1069-1126); the browser keeps them in its storage at once, one
 // set for every character, as neuz.ini is one per client.
 
@@ -41,13 +64,61 @@ export interface GameOptions {
   invertCameraUp: boolean;
   /** 2026-11-20 (phone-camera-invert): a finger dragged right turns the camera left, not right. */
   invertCameraTurn: boolean;
+  /** 2026-11-27 (display-options): `m_nPlayerName`. */
+  showMyName: boolean;
+  /** 2026-11-27 (display-options): `m_nOtherPlayerName`. */
+  showOthersName: boolean;
+  /** 2026-11-27 (display-options): `m_nMonName`, the monsters' only (custom). */
+  showMonsterName: boolean;
+  /** 2026-11-27 (display-options, custom): the pets' tags. */
+  showPetName: boolean;
+  /** 2026-11-27 (display-options): `m_nSfxLevel` above 0, for the own items (custom split). */
+  myItemGlow: boolean;
+  /** 2026-11-27 (display-options): `m_nSfxLevel` above 0, for other players' items (custom split). */
+  othersItemGlow: boolean;
+  /** 2026-11-27 (display-options): `m_nObjectDistant`. */
+  objectRange: DetailLevel;
+  /** 2026-11-27 (display-options, custom): the crowd drawn. */
+  crowd: DetailLevel;
+  /** 2026-11-27 (display-options, custom): the 3D view's resolution. */
+  resolution: DetailLevel;
 }
 
-/** `CHwOption::Init`'s values (HwOption.cpp:173-261), and the two camera inverts off. */
+/** 2026-11-27 (display-options): a Video page radio group's choice: 0 High, 1 Middle, 2 Low (`WIDC_*_HIGH`, `_MID`, `_LOW`). */
+export type DetailLevel = 0 | 1 | 2;
+
+/** The options that are a `DetailLevel`, kept as a number (the rest are booleans). */
+export const LEVEL_OPTIONS = ['objectRange', 'crowd', 'resolution'] as const;
+export type LevelOption = typeof LEVEL_OPTIONS[number];
+
+/**
+ * `CHwOption::Init`'s values (HwOption.cpp:170-261), the two camera inverts off; 2026-11-27 (display-options) every name
+ * shown, every glow drawn, the objects at `m_nObjectDistant` 1, and the crowd and the resolution at their highest (as
+ * the browser drew them before).
+ */
 export const DEFAULT_GAME_OPTIONS: Readonly<GameOptions> = {
   trade: true, party: true, autoAttack: true, translucent: false, battleMusic: false, cameraLock: true, zoomLimit: true,
   invertCameraUp: false, invertCameraTurn: false,
+  showMyName: true, showOthersName: true, showMonsterName: true, showPetName: true, myItemGlow: true, othersItemGlow: true,
+  objectRange: 1, crowd: 0, resolution: 0,
 };
+
+/**
+ * 2026-11-27 (display-options, custom): the most movers of a crowd a frame draws (`MoverViews.cull`) by `crowd`, on a
+ * desktop and on a touch screen. High is what bcd43c0 drew (60, 30).
+ */
+export const CROWD_LIMITS: Readonly<Record<'desktop' | 'touch', readonly [number, number, number]>> = {
+  desktop: [60, 30, 15],
+  touch: [30, 20, 10],
+};
+
+/**
+ * 2026-11-27 (display-options, custom): the 3D view's pixel ratio by `resolution`, a share of its highest (the screen's,
+ * at most 2, or 1.5 on a touch screen): Middle fills 56% of the pixels, Low a quarter. The windows are not drawn by it.
+ */
+export const RESOLUTION_SCALES: readonly [number, number, number] = [1, 0.75, 0.5];
+
+const isLevel = (value: unknown): value is DetailLevel => value === 0 || value === 1 || value === 2;
 
 /** The alpha of the windows' pictures with Translucency (`CWndBase::m_nAlpha = g_Option.m_nWindowAlpha = 128`). */
 export const TRANSLUCENT_ALPHA = 128;
@@ -61,7 +132,12 @@ export function loadGameOptions(storage: Pick<Storage, 'getItem'> | null): GameO
     if (raw === null || raw === undefined) return options;
     const value = JSON.parse(raw) as Partial<Record<keyof GameOptions, unknown>>;
     for (const key of Object.keys(options) as Array<keyof GameOptions>) {
-      if (typeof value[key] === 'boolean') options[key] = value[key];
+      const kept = value[key];
+      if ((LEVEL_OPTIONS as readonly string[]).includes(key)) {
+        if (isLevel(kept)) (options as Record<LevelOption, DetailLevel>)[key as LevelOption] = kept;
+      } else if (typeof kept === 'boolean') {
+        (options as Record<string, boolean | DetailLevel>)[key] = kept;
+      }
     }
   } catch { /* storage blocked or not JSON: the defaults */ }
   return options;

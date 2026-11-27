@@ -33,10 +33,39 @@
 // Automatic Attack; 2026-11-21 (desktop-camera-invert) on the desktop too, read by the mouse's drag, in the left
 // column's free place between Duel Requests and Party Invites (where Automatic P.K Mode's radios stood before
 // `OnInitialUpdate` moved Duel Requests up).
+//
+// 2026-11-27 (display-options, docs/2026-11-27-display-options.md): the Video page (APP_OPTEX_AV12, ResData.inc:20199,
+// `CWndOptVideo`, WndOption.cpp:616-1270), for the weaker PCs and phones; its tab is no longer greyed, and the tabs
+// switch the pages (the window opens on Game / Audio, then on the page last chosen). Each change applies at once
+// (`OptionHost.display`) and is kept (options/gameOptions.ts). What V15's page has, and what the browser does with it:
+//
+//   Field Detail     TERRAIN_LOD_*      m_nViewArea          left out (the browser's ground has one detail); its row
+//                                                            holds Resolution (CUSTOM: the 3D view's pixels)
+//   Object Range     OBJECT_DISTANT_*   m_nObjectDistant     kept: how far the world's objects are drawn (`fDistant`)
+//   Object Detail    OBJECT_LOD_*       m_nObjectDetail      left out (the movers have one detail); its row holds
+//                                                            Characters (CUSTOM: how many of a crowd are drawn)
+//   Shadow Detail    SHADOW_*           m_nShadow            left out (no shadows are drawn)
+//   Item effect      CUSTOM2            m_nSfxLevel 0-5      made two checks (CUSTOM): My Items, Others' Items (the
+//                                                            weapons' glow and the wing cape cards' wisps); the second
+//                                                            in BG effect's row
+//   BG effect        CUSTOM3            m_bSFXRenderOff      left out (20 of mdlObj.inc's 1,207 models are affected)
+//   Gamma, Brightness, Shade  CUSTOM1/4/5                    left out (the browser cannot set the screen's)
+//   Expand Camera Viewpoint  CHECK1     !m_bZoomLimit        kept (the wheel and the pinch zoom out to 15, not 7)
+//   Show NPC Name    CHECK8             m_nMonName           kept as Show Monster Name (CUSTOM: the NPCs keep theirs)
+//   Display Damage   CHECK2             m_bDamageRender      left out
+//   Show My Name     CHECK6             m_nPlayerName        kept
+//   Show Others Name CHECK7             m_nOtherPlayerName   kept: the whole tag and the party HP bar
+//   (Show Pet Name)                                          CUSTOM: the pets' tags
+//   Weather, Window Mode, View Mask  CHECK3/4, VIEWMASK      left out (no weather; the browser's window; a server mode)
+//   Camera Fix       CHECK5             m_bCameraLock        kept
+//
+// The desktop: the radio groups at V15's rows (8,28 / 8,48 / 8,70), High / Middle / Low at V15's radios' rects; the
+// checks in V15's order down its right column (288, 26 px apart), the ones left out closed up. The phone: four columns,
+// as the Game / Audio page's.
 
 import type { GameAudio } from '../../audio/gameAudio';
 import type { FriendOptions } from '../friends/messenger';
-import type { GameOptions } from '../options/gameOptions';
+import type { DetailLevel, GameOptions, LevelOption } from '../options/gameOptions';
 import { EQUIP_DENIAL_MODE, PVPCONFIRM_MODE } from '@flyffweb/protocol';
 import type { UiArt } from './art';
 import { themeKey } from './art';
@@ -156,6 +185,124 @@ const CAMERA_CHECKS: ReadonlyArray<{ id: CameraCheck; label: string; tip: string
 
 const BARS: Readonly<Record<Volume, readonly [number, number]>> = { music: [348, 244], effects: [348, 266] };
 
+/** 2026-11-27 (display-options): the Video page's checks, named as the options they set ('zoomExpand' is `!zoomLimit`). */
+type VideoCheck = 'zoomExpand' | 'cameraLock' | 'showMyName' | 'showOthersName' | 'showMonsterName' | 'showPetName'
+  | 'myItemGlow' | 'othersItemGlow';
+
+/** The radios of a level group: `IDS_RESDATA_INC_001232`... "High", "Middle", "Low". */
+const LEVEL_LABELS = ['High', 'Middle', 'Low'] as const;
+
+interface LevelSpec {
+  id: LevelOption;
+  title: string;
+  tips: readonly [string, string, string];
+  /** The static's rect and the three radios', in the page. */
+  header: Rect;
+  radios: readonly [Rect, Rect, Rect];
+}
+
+/** 2026-11-27 (display-options): the Video page's radio groups at V15's rows (STATIC1 / 3 / 4 and their radios). */
+const LEVELS: readonly LevelSpec[] = [
+  {
+    // CUSTOM, in Field Detail's row (STATIC1, WIDC_TERRAIN_LOD_*)
+    id: 'resolution', title: 'Resolution',
+    tips: ['The 3D view at the screen\'s sharpness.', 'The 3D view a little softer: fewer pixels to draw.', 'The 3D view soft: a quarter of the pixels to draw.'],
+    header: [8, 28, 104, 46], radios: [[108, 30, 158, 46], [170, 30, 236, 46], [234, 30, 284, 46]],
+  },
+  {
+    // STATIC3, WIDC_OBJECT_DISTANT_*
+    id: 'objectRange', title: 'Object Range',
+    tips: ['Trees and buildings drawn far.', 'Trees and buildings drawn at the usual distance.', 'Trees and buildings drawn near only.'],
+    header: [8, 48, 108, 66], radios: [[108, 52, 158, 68], [170, 52, 236, 68], [234, 52, 284, 68]],
+  },
+  {
+    // CUSTOM, in Object Detail's row (STATIC4, WIDC_OBJECT_LOD_*)
+    id: 'crowd', title: 'Characters',
+    tips: ['The nearest 60 characters on screen drawn (30 on a phone).', 'The nearest 30 drawn (20 on a phone).', 'The nearest 15 drawn (10 on a phone).'],
+    header: [8, 70, 108, 88], radios: [[108, 74, 158, 90], [170, 74, 236, 90], [234, 74, 284, 90]],
+  },
+];
+
+const VIDEO_STATICS: ReadonlyArray<{ id: string; title: string; rect: Rect }> = [
+  { id: 'videoHeading', title: 'Video Option', rect: [2, 4, 122, 22] }, // STATIC2
+  { id: 'itemEffect', title: 'Item effect', rect: [8, 128, 104, 144] }, // STATIC6
+];
+
+/** The phone's headings of the Video page's checks (CUSTOM: V15's right column has none). */
+const VIDEO_PHONE_TITLES: Readonly<Record<string, string>> = { videoNames: 'Names', videoCamera: 'Camera' };
+
+const VIDEO_CHECKS: ReadonlyArray<{ id: VideoCheck; label: string; rect: Rect; tip?: string }> = [
+  // CUSTOM: V15's Item effect slider (CUSTOM2 104,128-196,144) as two checks, the second in BG effect's row (CUSTOM3)
+  { id: 'myItemGlow', label: 'My Items', rect: [104, 128, 200, 144], tip: 'The glow of your weapons and of your wing cape\'s cards.' },
+  { id: 'othersItemGlow', label: 'Others\' Items', rect: [104, 154, 200, 170], tip: 'The glow of other players\' weapons and wing cape cards.' },
+  // the right column, V15's order (CHECK1, CHECK8, CHECK6, CHECK7, then CHECK5), 26 px apart
+  { id: 'zoomExpand', label: 'Expand Camera Viewpoint', rect: [288, 28, 478, 44], tip: 'Zoom the camera out further.' },
+  { id: 'showMonsterName', label: 'Show Monster Name', rect: [288, 54, 478, 70] },
+  { id: 'showMyName', label: 'Show My Name', rect: [288, 80, 478, 96] },
+  { id: 'showOthersName', label: 'Show Others Name', rect: [288, 106, 478, 122], tip: 'Other players\' names, titles, guilds and icons.' },
+  { id: 'showPetName', label: 'Show Pet Name', rect: [288, 132, 478, 148] }, // CUSTOM
+  { id: 'cameraLock', label: 'Camera Fix', rect: [288, 158, 478, 174], tip: 'The camera turns behind you as you walk.' },
+];
+
+interface VideoPlacement {
+  statics: Map<string, ControlRect>;
+  levels: Map<LevelOption, [ControlRect, ControlRect, ControlRect]>;
+  checks: Map<VideoCheck, ControlRect>;
+  height: number;
+}
+
+/** The desktop's Video page: every control at its rect above, in the window's client area. */
+function desktopVideoPlacement(): VideoPlacement {
+  const statics = new Map<string, ControlRect>(VIDEO_STATICS.map((s) => [s.id, rectOf(s.rect)] as const));
+  const levels = new Map<LevelOption, [ControlRect, ControlRect, ControlRect]>();
+  for (const level of LEVELS) {
+    statics.set(level.id, rectOf(level.header));
+    levels.set(level.id, [rectOf(level.radios[0]), rectOf(level.radios[1]), rectOf(level.radios[2])]);
+  }
+  const checks = new Map(VIDEO_CHECKS.map((c) => [c.id, rectOf(c.rect)] as const));
+  return { statics, levels, checks, height: TABS.height };
+}
+
+/**
+ * The phone's Video page, in the Game / Audio page's four columns: the three radio groups, a row of three radios each;
+ * Item effect's two checks; the name checks; the camera checks.
+ */
+function phoneVideoPlacement(at: { x: number; y: number }): VideoPlacement {
+  const statics = new Map<string, ControlRect>();
+  const levels = new Map<LevelOption, [ControlRect, ControlRect, ControlRect]>();
+  const checks = new Map<VideoCheck, ControlRect>();
+  const columns: Array<Array<LevelOption | 'itemEffect' | 'videoNames' | 'videoCamera'>> = [
+    ['resolution', 'objectRange', 'crowd'], ['itemEffect'], ['videoNames'], ['videoCamera'],
+  ];
+  const groupChecks: Record<'itemEffect' | 'videoNames' | 'videoCamera', VideoCheck[]> = {
+    itemEffect: ['myItemGlow', 'othersItemGlow'], videoNames: ['showMyName', 'showOthersName', 'showMonsterName', 'showPetName'],
+    videoCamera: ['zoomExpand', 'cameraLock'],
+  };
+  let height = 0;
+  columns.forEach((groups, column) => {
+    const x = at.x + PHONE_PAD + column * (PHONE_COLUMN + PHONE_GAP);
+    let y = at.y + PHONE_PAD;
+    const row = (width: number = PHONE_COLUMN, dx = 0): ControlRect => ({ left: x + dx, top: y, width, height: PHONE_HEADER });
+    for (const group of groups) {
+      statics.set(group, row());
+      y += PHONE_HEADER + 2;
+      if (group === 'itemEffect' || group === 'videoNames' || group === 'videoCamera') {
+        for (const check of groupChecks[group]) {
+          checks.set(check, row());
+          y += PHONE_ROW;
+        }
+      } else {
+        const third = Math.floor(PHONE_COLUMN / 3);
+        levels.set(group, [row(third - 2), row(third - 2, third), row(third - 2, 2 * third)]);
+        y += PHONE_ROW;
+      }
+      y += PHONE_GROUP_GAP;
+    }
+    height = Math.max(height, y - at.y);
+  });
+  return { statics, levels, checks, height: height + TAB_TILE_HEIGHT + 4 };
+}
+
 /** The phone's columns: four of groups, each group a heading and then its radios side by side, its checks a row each. */
 const PHONE_COLUMN = 176;
 const PHONE_GAP = 8;
@@ -270,6 +417,8 @@ export interface OptionHost {
   sendDuelRequests(accept: boolean): void;
   /** Translucency changed: the windows' pictures at 128 or 255. */
   translucent(on: boolean): void;
+  /** 2026-11-27 (display-options): a Video page option changed (set in `game` and kept): applied at once. */
+  display(option: keyof GameOptions): void;
 }
 
 interface Slider {
@@ -287,12 +436,25 @@ export class OptionWindow {
   private readonly pairs = new Map<PairId, [RadioButton, RadioButton]>();
   private readonly checks = new Map<CheckId, RadioButton>();
   private readonly sliders: Record<Volume, Slider>;
+  /** 2026-11-27 (display-options): the Video page's radio groups and checks. */
+  private readonly levels = new Map<LevelOption, [RadioButton, RadioButton, RadioButton]>();
+  private readonly videoChecks = new Map<VideoCheck, RadioButton>();
+  /** 2026-11-27 (display-options): the two pages, the chosen tab (0 Video, 1 Game / Audio) and its strip. */
+  private readonly pages: readonly [HTMLElement, HTMLElement];
+  private tab: 0 | 1 = 1;
+  private strip: HTMLElement;
+  private readonly tabs: ControlRect;
+  private readonly drawn: number;
 
-  constructor(art: UiArt, private readonly host: OptionHost, private readonly doc: Document = document) {
+  constructor(private readonly art: UiArt, private readonly host: OptionHost, private readonly doc: Document = document) {
     this.mobile = doc.defaultView?.matchMedia?.('(max-width: 1000px) and (pointer: coarse)').matches === true;
     const phoneTabs = { x: 4, y: 4 };
     const at = this.mobile ? phonePlacement(phoneTabs) : desktopPlacement();
-    const tabs: ControlRect = this.mobile ? { left: phoneTabs.x, top: phoneTabs.y, width: at.width, height: at.height } : TABS;
+    const videoAt = this.mobile ? phoneVideoPlacement(phoneTabs) : desktopVideoPlacement();
+    // the phone's window holds the taller of its two pages
+    const tabs: ControlRect = this.mobile
+      ? { left: phoneTabs.x, top: phoneTabs.y, width: at.width, height: Math.max(at.height, videoAt.height) } : TABS;
+    this.tabs = tabs;
     // the client area is 4 px in and 22 px down, 8 right and 10 under (frame.ts)
     this.frame = new WindowFrame(TITLE, art, this.mobile
       ? { width: tabs.left * 2 + tabs.width + 12, height: tabs.top * 2 + tabs.height + 32, mobileScale: 1, fitWhole: true }
@@ -305,16 +467,24 @@ export class OptionWindow {
     this.frame.overBag = true;
     const body = this.frame.body;
     const drawn = this.mobile ? tabs.width : tabs.width - SHORT;
+    this.drawn = drawn;
     // the tab control's edit tiles, every 8 px over its whole height (CWndTabCtrl::AdditionalSkinTexture, :4320-4365)
     const tiles = editTiles(doc, art, Math.trunc(drawn / TAB_TILE), Math.trunc(tabs.height / 8));
     tiles.classList.add('hud-option-tiles');
     place(tiles, { ...tabs, width: drawn });
-    const page = doc.createElement('div');
-    page.className = 'hud-option-page';
-    page.dataset.page = 'game';
-    page.setAttribute('role', 'tabpanel');
-    page.setAttribute('aria-label', TAB_TITLES[1]);
-    body.append(tiles, page);
+    const pageOf = (name: string, title: string): HTMLElement => {
+      const element = doc.createElement('div');
+      element.className = 'hud-option-page';
+      element.dataset.page = name;
+      element.setAttribute('role', 'tabpanel');
+      element.setAttribute('aria-label', title);
+      return element;
+    };
+    const page = pageOf('game', TAB_TITLES[1]);
+    const video = pageOf('video', TAB_TITLES[0]);
+    this.pages = [video, page];
+    body.append(tiles, video, page);
+    this.buildVideo(video, videoAt);
 
     const titles = new Map<string, string>([
       ...PAIRS.map((p) => [p.id, p.title] as const), ...STATICS.map((s) => [s.id, s.title] as const), ['camera', CAMERA_TITLE],
@@ -375,21 +545,90 @@ export class OptionWindow {
     };
     this.sliders = { music: slider('music', 'BGM'), effects: slider('effects', 'Sound Effect') };
 
-    // the strip of tabs at the tab control's bottom, Game / Audio chosen; Video greyed
-    const strip = tabStrip(doc, art, drawn, TAB_TITLES, 1);
+    // the strip of tabs at the tab control's bottom, Game / Audio chosen first (2026-11-27: Video no longer greyed)
+    this.strip = this.makeStrip();
+    body.append(this.strip);
+    this.pages.forEach((p, i) => { p.hidden = i !== this.tab; });
+  }
+
+  /** 2026-11-27 (display-options): the chosen tab's page shown, the other hidden, the strip drawn with it chosen. */
+  showTab(tab: 0 | 1): void {
+    this.tab = tab;
+    this.pages.forEach((page, i) => { page.hidden = i !== tab; });
+    const strip = this.makeStrip();
+    this.strip.replaceWith(strip);
+    this.strip = strip;
+  }
+
+  private makeStrip(): HTMLElement {
+    const strip = tabStrip(this.doc, this.art, this.drawn, TAB_TITLES, this.tab, (tab) => this.showTab(tab === 0 ? 0 : 1));
     strip.classList.add('hud-option-tabs');
-    strip.style.left = `${tabs.left}px`;
-    strip.style.top = `${tabs.top + tabs.height - TAB_TILE_HEIGHT}px`;
+    strip.style.left = `${this.tabs.left}px`;
+    strip.style.top = `${this.tabs.top + this.tabs.height - TAB_TILE_HEIGHT}px`;
     strip.setAttribute('role', 'tablist');
     strip.querySelectorAll<HTMLButtonElement>('.hud-tab-title').forEach((tab, i) => {
       tab.setAttribute('role', 'tab');
-      tab.setAttribute('aria-selected', String(i === 1));
-      if (i === 0) {
-        tab.disabled = true;
-        tab.title = 'The video settings are not in this client.';
-      }
+      tab.setAttribute('aria-selected', String(i === this.tab));
     });
-    body.append(strip);
+    return strip;
+  }
+
+  /** 2026-11-27 (display-options): the Video page's statics, radio groups and checks at their places. */
+  private buildVideo(page: HTMLElement, at: VideoPlacement): void {
+    const titles = new Map<string, string>([
+      ...VIDEO_STATICS.map((s) => [s.id, s.title] as const), ...LEVELS.map((l) => [l.id, l.title] as const),
+      ...Object.entries(VIDEO_PHONE_TITLES),
+    ]);
+    for (const [id, rect] of at.statics) page.append(this.static(titles.get(id) ?? '', rect, id));
+    for (const spec of LEVELS) {
+      const rects = at.levels.get(spec.id)!;
+      const make = (level: DetailLevel): RadioButton => {
+        const radio = radioButton(this.doc, this.art, LEVEL_LABELS[level], rects[level], () => this.chooseLevel(spec.id, level));
+        radio.element.dataset.option = spec.id;
+        radio.element.dataset.value = String(level);
+        radio.element.setAttribute('aria-label', `${spec.title}: ${LEVEL_LABELS[level]}`);
+        radio.element.title = spec.tips[level];
+        page.append(radio.element);
+        return radio;
+      };
+      this.levels.set(spec.id, [make(0), make(1), make(2)]);
+    }
+    for (const check of VIDEO_CHECKS) {
+      const box = sixFrameButton(this.doc, this.art, 'ButtCheck.bmp', 14, at.checks.get(check.id)!,
+        { role: 'checkbox', name: check.label, label: check.label, ...(check.tip !== undefined ? { tooltip: check.tip } : {}) },
+        () => this.toggleVideo(check.id));
+      box.element.dataset.option = check.id;
+      this.videoChecks.set(check.id, box);
+      page.append(box.element);
+    }
+  }
+
+  /** 2026-11-27 (display-options): a Video page radio pressed: the option set, kept and applied. */
+  private chooseLevel(id: LevelOption, level: DetailLevel): void {
+    this.host.game[id] = level;
+    this.host.saveGame();
+    this.host.display(id);
+    this.showLevel(id, level);
+  }
+
+  /** 2026-11-27 (display-options): a Video page check pressed: the option set, kept and applied. */
+  private toggleVideo(id: VideoCheck): void {
+    const box = this.videoChecks.get(id)!;
+    const on = !box.checked;
+    box.checked = on;
+    if (id === 'zoomExpand') {
+      this.host.game.zoomLimit = !on;
+      this.host.saveGame();
+      this.host.display('zoomLimit');
+      return;
+    }
+    this.host.game[id] = on;
+    this.host.saveGame();
+    this.host.display(id);
+  }
+
+  private showLevel(id: LevelOption, level: DetailLevel): void {
+    this.levels.get(id)!.forEach((radio, i) => { radio.checked = i === level; });
   }
 
   get isOpen(): boolean {
@@ -423,6 +662,9 @@ export class OptionWindow {
       const box = this.checks.get(id);
       if (box !== undefined) box.checked = game[id];
     }
+    // 2026-11-27 (display-options): the Video page
+    for (const { id } of LEVELS) this.showLevel(id, game[id]);
+    for (const [id, box] of this.videoChecks) box.checked = id === 'zoomExpand' ? !game.zoomLimit : game[id];
     if (this.host.audio !== null) {
       const { music, effects } = this.host.audio.settings;
       this.show('music', music);

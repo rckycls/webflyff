@@ -72,8 +72,12 @@ const DOUBLE_PX = 2;
 /** A wheel event of this many pixels or more is a mouse's notch; smaller ones (a trackpad's) add up to 100 a notch. */
 const NOTCH_PIXELS = 100;
 const NOTCH_EVENT = 50;
-/** The phone's pinch: this many pixels of the fingers' spread make a notch. */
-const PINCH_PIXELS = 40;
+/**
+ * The phone's pinch: this many pixels of the fingers' spread make a notch (0.5 of zoom). 2026-11-27 (display-options): 25,
+ * was 40: a pinch of 200 px moved the zoom 2.5 of its 8.5 (16.5 with Expand Camera Viewpoint), most of a phone's width
+ * for a third of the range; now 4.
+ */
+const PINCH_PIXELS = 25;
 
 /** `PointerEvent.buttons`' bit of each `button`. */
 const BUTTON_BIT = [1, 4, 2] as const;
@@ -137,6 +141,13 @@ export class CameraControls {
 
   /** Whether the flier is steered by the mouse alone (`m_nMouseMode == 1`). */
   get steeringMode(): boolean { return this.steering; }
+
+  /**
+   * 2026-11-27 (display-options): two fingers are pinching the world. The floating joystick then leaves a finger that
+   * landed on its side to the pinch (`JoystickOptions.mayClaim`): a wide pinch's left finger walked the character before,
+   * and its claim of the pointer ended the pinch.
+   */
+  get pinching(): boolean { return this.pinch !== null; }
 
   /** Read held arrows and PageUp / PageDown once per 60Hz rules step. */
   step(): void {

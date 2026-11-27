@@ -205,6 +205,28 @@ function playerColor(player: AddedPlayer, colors: WebNameColors, inParty: boolea
   return inParty ? COLOR_PARTY : colors.general;
 }
 
+/** 2026-11-27 (display-options): the Video page's name checks (options/gameOptions.ts). */
+export interface NameOptions {
+  showMyName: boolean;
+  showOthersName: boolean;
+  showMonsterName: boolean;
+  showPetName: boolean;
+}
+
+/**
+ * 2026-11-27 (display-options): whether the Video page lets the mover have a tag (`RenderName`, MoverRender.cpp:1224-1228,
+ * :1419): the own character by Show My Name, another player by Show Others Name (the whole tag: the name, the title, the
+ * guild line and logo, the marks and the stars), a pet (`pet`: a raised pet or a pick-up / buff pet, custom) by Show Pet
+ * Name, a monster by Show Monster Name (V15's "Show NPC Name" hid the NPCs too: custom, the NPCs keep theirs). With a
+ * check off, `nameTagOf` is not asked and no tag is made: nothing of it is drawn or placed.
+ */
+export function nameShown(mover: Pick<Mover, 'kind' | 'isSelf'>, pet: boolean, options: NameOptions): boolean {
+  if (mover.isSelf) return options.showMyName;
+  if (mover.kind === 'player') return options.showOthersName;
+  if (pet) return options.showPetName;
+  return mover.kind === 'monster' ? options.showMonsterName : true;
+}
+
 /**
  * How opaque a tag is at `distance` metres from the camera: 1 up to `FADE_METRES` before `maxDistance`, then falling
  * linearly to 0 at `maxDistance` (Neuz draws it whole to the limit and then not at all).

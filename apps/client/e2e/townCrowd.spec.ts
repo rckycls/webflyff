@@ -10,7 +10,8 @@
 //   before: 22.6 fps (31 ms of work a frame) at full speed, 2.6 fps at a phone's speed, and the page froze after;
 //           a crowd of 40 with the carded capes: 6.4 fps (143 ms)
 //   after:  60 fps (10 ms) at full speed, 11 fps at a phone's speed; the carded 40: 39 fps (14 ms)
-// `npm run test:perf:client -- townCrowd` (CROWD=n for another crowd, CARDS=0 for capes without cards).
+// `npm run test:perf:client -- townCrowd` (CROWD=n for another crowd, CARDS=0 for capes without cards; 2026-11-27
+// WEAPONS=1 for glowing swords, DISPLAY_OPTIONS=light for the Video page's light options: docs/2026-11-27-display-options.md).
 
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -26,6 +27,22 @@ import {
 
 const CROWD = Number(process.env.CROWD ?? 100);
 const CARDS = process.env.CARDS !== '0';
+/**
+ * 2026-11-27 (display-options): WEAPONS=1 arms every third townie with a +10 sword (its glow, weaponGlow.ts);
+ * DISPLAY_OPTIONS=light enters with the Video page's light options (every name but the own and every glow off,
+ * Characters, Resolution and Object Range Low), or DISPLAY_OPTIONS='{"showOthersName":false}' with those options
+ * (options/gameOptions.ts).
+ */
+const WEAPONS = process.env.WEAPONS === '1';
+const LIGHT = {
+  showOthersName: false, showMonsterName: false, showPetName: false, myItemGlow: false, othersItemGlow: false, crowd: 2,
+  resolution: 2, objectRange: 2,
+};
+const DISPLAY: Record<string, unknown> | null = process.env.DISPLAY_OPTIONS === undefined || process.env.DISPLAY_OPTIONS === ''
+  ? null : process.env.DISPLAY_OPTIONS === 'light' ? LIGHT : JSON.parse(process.env.DISPLAY_OPTIONS) as Record<string, unknown>;
+/** II_WEA_SWO_WOODEN, worn on PARTS_RWEAPON. */
+const SWORD = 21;
+const PARTS_RWEAPON = 10;
 const ARRIVALS = 40;
 const PHONE_CPU = 4;
 const SETTLE_MS = 6_000;
@@ -66,6 +83,7 @@ function townie(i: number): AddedMover {
     const mix = CARDS && i % 4 === 0 ? [1, 1, 1, 1] : [0, 0, 0, 0];
     worn.push({ part: PARTS_CLOAK, itemId: WING_CAPES[i % WING_CAPES.length]!, flag: 0, option: wingMixCode(mix) << 8 });
   }
+  if (WEAPONS && i % 3 === 0) worn.push({ part: PARTS_RWEAPON, itemId: SWORD, flag: 0, option: 10 });
   return {
     ...BASE, index: female ? MI_FEMALE : MI_MALE, pos: spot(i), angle: (i * 37) % 360, objectId, isPlayer: true,
     player: {
@@ -120,6 +138,11 @@ test(`a town crowd of ${CROWD}: the frame standing among them, and as more arriv
   const walkers = crowd.filter((_, i) => i % 2 === 1);
   const rings = walkers.map((p) => Array.from({ length: 8 }, (_, j) =>
     ground(p.pos[0] + 4 * Math.sin((j * Math.PI) / 4), p.pos[2] + 4 * Math.cos((j * Math.PI) / 4))));
+  // 2026-11-27 (display-options): the Video page's options as a player who set them would enter with
+  if (DISPLAY !== null) {
+    await page.addInitScript((options) => localStorage.setItem('flyffweb.gameOptions', JSON.stringify(options)), DISPLAY);
+    console.log(`  display options: ${JSON.stringify(DISPLAY)}`);
+  }
   const gateway = await playGateway(page, script);
   await enterFlaris(page);
   await page.waitForTimeout(SETTLE_MS);

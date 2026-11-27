@@ -22,7 +22,7 @@ import {
 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { geometryBytes } from '../src/overlay/gpuMemory';
-import { LOD_DISTANCES, OBJECT_DISTANCES, ObjectPool } from '../src/world/objects';
+import { LOD_DISTANCES, OBJECT_DISTANCES, OBJECT_DISTANCE_ROWS, ObjectPool } from '../src/world/objects';
 
 const SIDE = MAP_SIZE + 1;
 const PATCHES = NUM_PATCHES_PER_SIDE * NUM_PATCHES_PER_SIDE;
@@ -331,6 +331,30 @@ describe('ObjectPool', () => {
       expect(box!.instanceMatrix.version).toBe(version);
       pool.update([100, 0, -111]); // 39 and 59 m: both
       expect(box!.instanceMatrix.version).toBeGreaterThan(version);
+    });
+
+    it('2026-11-27 (display-options): Object Range picks the row of fDistant, at once for the tiles in, and for the next', async () => {
+      expect(OBJECT_DISTANCE_ROWS).toEqual([[400, 200, 70, 400], [250, 150, 60, 400], [150, 100, 40, 400]]);
+      const { pool } = setup();
+      const group = await pool.place(makeTile(0, 0, [at(BOX, 100, 0, -150), at(BOX, 100, 0, -170)]), viewed);
+      const [box] = instancesOf(group);
+      pool.update([100, 0, -100]); // 50 and 70 m: class 2 is 60 m at Middle
+      expect(box!.count).toBe(1);
+      pool.setRange(0); // High: 70 m
+      pool.update([100, 0, -100]); // the same camera: drawn by the new row all the same
+      expect(box!.count).toBe(2);
+      pool.setRange(2); // Low: 40 m
+      pool.update([100, 0, -100]);
+      expect([box!.count, box!.visible]).toEqual([0, false]);
+      // a tile placed after is drawn by the row chosen
+      const later = await pool.place(makeTile(0, 1, [at(BOX, 100, 0, -630)]), viewed);
+      pool.update([100, 0, -595]); // 35 m
+      expect(instancesOf(later)[0]!.count).toBe(1);
+      pool.update([100, 0, -585]); // 45 m
+      expect(instancesOf(later)[0]!.count).toBe(0);
+      pool.setRange(1);
+      pool.update([100, 0, -585]);
+      expect(instancesOf(later)[0]!.count).toBe(1);
     });
   });
 

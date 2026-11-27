@@ -35,7 +35,7 @@ import type { Vec3, WebEffect, WebUiSheet, WebUiSheets, WebWorldMap } from '@fly
 import type { AddedCtrl, AddedMover, BundleMessage, InventoryItem, NpcAction, Shortcut, WorldMessage } from '@flyffweb/protocol';
 import {
   EffectRenderer, Joystick, KeyboardInput, WorldStage, effectTextureProvider, loadGltf, loopMotion, neuzRandom, attachHeld,
-  rendererCounts,
+  rendererCounts, setRenderScale,
 } from '@flyffweb/scene';
 import type { AssembledCharacter, CollisionObject, EffectTextureProvider, Ground, LoopedMotion, SceneServices } from '@flyffweb/scene';
 import type { Object3D, WebGLRenderer } from 'three';
@@ -168,7 +168,8 @@ import { MMI_ADD_MESSENGER, MMI_CHEER, MMI_DUEL, MMI_DUEL_PARTY, MMI_INVITE_COMP
 import { MMI_QUERYEQUIP } from './party/playerMenu';
 import { QueryEquipWindow } from './hud/queryEquipWindow';
 import type { QueryEquipTarget } from './hud/queryEquipWindow';
-import { combatMusicOf, gameOptionCommand, loadGameOptions, saveGameOptions } from './options/gameOptions';
+import { CROWD_LIMITS, RESOLUTION_SCALES, combatMusicOf, gameOptionCommand, loadGameOptions, saveGameOptions } from './options/gameOptions';
+import type { GameOptions } from './options/gameOptions';
 import type { QueryEquipPart } from '@flyffweb/protocol';
 import { vipLevelOf } from '@flyffweb/protocol';
 import { PartyHpBars } from './render/PartyHpBars';
@@ -310,7 +311,7 @@ import type { MoverLook } from './render/looks';
 import { MoveMark } from './render/moveMark';
 import { loadHeldItems, loadMountModel, loadMoverModel, loadRideModel } from './render/moverModels';
 import { GROUND_MOUNT_ITEM, isGroundMounted } from './mount/groundMount';
-import { guildLine, nameTagOf } from './render/nameTags';
+import { guildLine, nameShown, nameTagOf } from './render/nameTags';
 import { GuildCombatBook } from './guildCombat/guildCombatBook';
 import { GuildCombatHud } from './guildCombat/guildCombatHud';
 import { MoverGcState, trophyOf } from './guildCombat/guildCombatRules';
@@ -318,7 +319,7 @@ import { SiegeRankingCache, SiegeWeeklyFeed, badgeOf } from './guildCombat/siege
 import { siegeDefenderLine, siegeHides, siegeNameColor, siegeSideOf } from './combat/siege';
 import { ArenaHud, ArenaState } from './hud/guildCombat/arenaHud';
 import { saveTextFile } from './hud/guildCombat/download';
-import type { GuildLine } from './render/nameTags';
+import type { GuildLine, NameTag } from './render/nameTags';
 import { pickMoverAt, pickRay } from './render/picking';
 import type { TapHit } from './render/picking';
 import { latestOnly, renderPortrait, renderPreview } from './render/portrait';
@@ -351,12 +352,11 @@ const PARTS_RWEAPON = 10;
 const PARTS_CLOAK = 8;
 const TRANSPARENT_MODE = 0x2;
 const WING_CHECK_MS = 1100;
-/**
- * 2026-11-27 (owner: lag and fps drops in the towns full of town bots): the most movers of a crowd a frame draws, the
- * nearest on screen (`MoverViews.cull`), on a desktop and on a touch screen.
- */
-const DRAWN_LIMIT = 60;
-const DRAWN_LIMIT_TOUCH = 30;
+// 2026-11-27 (owner: lag and fps drops in the towns full of town bots): the most movers of a crowd a frame draws, the
+// nearest on screen (`MoverViews.cull`), on a desktop and on a touch screen, 60 and 30; 2026-11-27 (display-options) by the
+// Video page's Characters: `CROWD_LIMITS` (options/gameOptions.ts).
+/** `AII_PET` (`Resource/defineNeuz.h:9`): the `dwAI` of a pick-up pet's (and a buff pet's) mover. */
+const AII_PET = 5;
 /** 2026-11-27: the weapons' upgrade glow is drawn on another's weapon this near the camera's focus (m). */
 const WEAPON_GLOW_RANGE = 25;
 /** 2026-11-27: with no frame drawn for this long (ms), the clock's pulse plays the animation itself (`simulate`). */
@@ -654,6 +654,8 @@ export class WorldScreen {
   private localEvents = new Map<number, number>();
   /** 2026-11-09: the held weapons' upgrade and element glow (render/weaponGlow.ts). */
   private readonly weaponGlows = new WeaponGlows((effect) => this.effects?.play(effect));
+  /** 2026-11-27 (display-options): whether `weaponGlows` was ticked since both Item effect checks went off. */
+  private glowsShown = true;
   /** 2026-11-05: the movers whose buff wings show (`m_pSfxWing`), and when they were last looked at. */
   private readonly wingEffects = new Set<number>();
   private lastWingCheck = 0;
@@ -1086,6 +1088,11 @@ export class WorldScreen {
         objectId: m.objectId, drawn: this.views?.mounted().includes(m.objectId) === true, speed: m.act.body.speed,
       }] : [])),
       water: () => this.stage?.waterMeshes() ?? [], // 2026-11-19 (water)
+      // 2026-11-27 (display-options)
+      display: () => (this.services === undefined ? null : {
+        pixelRatio: this.services.renderer.getPixelRatio(), drawnLimit: this.drawnLimit(), culled: this.views?.culledCount() ?? 0,
+        zoom: this.backCamera.zoom, glows: this.weaponGlows.glowing,
+      }),
     });
     void this.start();
   }
@@ -1690,6 +1697,9 @@ export class WorldScreen {
       return;
     }
     this.stage = stage;
+    // 2026-11-27 (display-options): the Video page's Object Range and Resolution, as kept
+    stage.setObjectRange(this.gameOptions.objectRange);
+    setRenderScale(services.renderer, RESOLUTION_SCALES[this.gameOptions.resolution]);
     // Piece 7 M5: the world's size for the flight collision's edge (ClipX, ClipZ)
     (this.ground as { extent?: readonly [number, number] }).extent = stage.ground().extent;
     const { size, mapSize, mpu } = stage.manifest;
@@ -1947,7 +1957,11 @@ export class WorldScreen {
     this.walkKey = new WalkKey(view);
     this.autoRun = new AutoRunKeys(view); // 2026-11-11
     // above the task bar (48 px, smaller on a narrow screen) and out of the safe area under it
-    this.joystick = new Joystick(this.element, { floating: true, onClaim: () => this.tap?.reset() });
+    this.joystick = new Joystick(this.element, {
+      floating: true, onClaim: () => this.tap?.reset(),
+      // 2026-11-27 (display-options): a pinch keeps both its fingers, the one on the stick's side too (cameraControls.ts)
+      mayClaim: () => this.cameraControls?.pinching !== true,
+    });
     this.focus = new Focus(this.session, (objectId) => this.isLive(objectId));
     // Piece 7 M3: the own item cast; a skill or an attack during it sends its cancel and is refused
     this.itemCast = new ItemCast(() => this.world?.self(), this.session);
@@ -3203,6 +3217,7 @@ export class WorldScreen {
       sendEquipSetting: (allow) => this.session.sendQueryEquipSetting(allow),
       sendDuelRequests: (accept) => this.session.sendDuelRequests(accept),
       translucent: (on) => this.applyWindowAlpha(on),
+      display: (option) => this.applyDisplay(option), // 2026-11-27 (display-options): the Video page
     }, doc);
     this.applyWindowAlpha(this.gameOptions.translucent);
     this.queryEquipWindow = new QueryEquipWindow(this.hudArt!, this.data!, doc);
@@ -3627,6 +3642,8 @@ export class WorldScreen {
   private wingGlowOfMover(mover: Mover): WingGlowLevel {
     const player = mover.added.player;
     if (player === undefined || (player.mode & TRANSPARENT_MODE) !== 0) return NO_WING_GLOW;
+    // 2026-11-27 (display-options): the Video page's Item effect checks: none of the wisps is then stepped or drawn
+    if (!(mover.isSelf ? this.gameOptions.myItemGlow : this.gameOptions.othersItemGlow)) return NO_WING_GLOW;
     if (mover.isSelf) {
       const item = this.own?.inventory?.get(this.own.equipmentObjectIds[PARTS_CLOAK] ?? NULL_ID);
       return item !== undefined && isWingCapeId(item.itemId) ? wingGlowOf(item.piercing ?? []) : NO_WING_GLOW;
@@ -3642,11 +3659,21 @@ export class WorldScreen {
   private tickGlows(steps: number): void {
     const world = this.world, views = this.views, data = this.data;
     if (world === undefined || views === undefined || data === undefined) return;
+    // 2026-11-27 (display-options): the Video page's Item effect checks (V15's slider at 0: no glow, ModelObject.cpp:1252);
+    // with both off, one last empty tick ends the glow shown, and then nothing is looked at
+    const mine = this.gameOptions.myItemGlow, others = this.gameOptions.othersItemGlow;
+    if (!mine && !others) {
+      if (this.glowsShown) this.weaponGlows.tick([]);
+      this.glowsShown = false;
+      return;
+    }
+    this.glowsShown = true;
     for (let i = 0; i < Math.min(steps, 4); i++) {
       const weapons: Array<[number, GlowingWeapon[]]> = [];
       for (const [id, mover] of world.movers) {
         const player = mover.added.player;
         if (player === undefined || (player.mode & TRANSPARENT_MODE) !== 0) continue;
+        if (!(mover.isSelf ? mine : others)) continue;
         const held = views.heldWeapons(id, WEAPON_GLOW_RANGE); // 2026-11-27: drawn, and near
         if (held.length === 0) continue;
         const glowing: GlowingWeapon[] = [];
@@ -3768,7 +3795,7 @@ export class WorldScreen {
     this.countDropped(changes.dropped);
     this.views!.sync(changes, world.movers);
     for (const objectId of changes.removed) this.guildCombatBook.forget(objectId);
-    this.tags!.sync(changes, world.movers, (mover) => nameTagOf(mover, world.self(), data.nameColors, data.honorTitles, this.inParty, data.jobs, this.guildTagOf, this.trophyTagOf, this.siegeColorOf, this.badgeTagOf));
+    this.tags!.sync(changes, world.movers, this.tagOf);
     this.play(changes);
   }
 
@@ -4975,7 +5002,8 @@ this.follow(world, stage);
    */
   private drawnLimit(): number {
     this.coarsePointer ??= this.element.ownerDocument.defaultView?.matchMedia?.('(pointer: coarse)') ?? null;
-    return this.coarsePointer?.matches === true ? DRAWN_LIMIT_TOUCH : DRAWN_LIMIT;
+    // 2026-11-27 (display-options): the Video page's Characters (custom), High being bcd43c0's 60 and 30
+    return CROWD_LIMITS[this.coarsePointer?.matches === true ? 'touch' : 'desktop'][this.gameOptions.crowd];
   }
 
   private coarsePointer: MediaQueryList | null | undefined;
@@ -6058,11 +6086,51 @@ this.follow(world, stage);
     if ((mode & Mode.MAILBOX) !== 0 && mail !== undefined) this.chatWindow?.append('system', '', mail.text, undefined, line?.color ?? text('TID_ADMIN_NORMAL')?.color);
   }
 
-  /** The members changed: every name tag's colour again (`COLOR_PARTY`). */
+  /**
+   * The members changed: every name tag's colour again (`COLOR_PARTY`). 2026-11-27 (display-options): and a Video page
+   * name check changed: the tags it hides dropped, the ones it shows again made.
+   */
   private recolorTags(): void {
+    if (this.world === undefined || this.data === undefined) return;
+    this.tags?.recolor(this.world.movers, this.tagOf);
+  }
+
+  /**
+   * A mover's name tag (`nameTagOf`), or none: 2026-11-27 (display-options) none while the Video page's name checks hide
+   * it (`nameShown`), so a hidden tag is never made, placed or drawn.
+   */
+  private readonly tagOf = (mover: Mover): NameTag | null => {
     const world = this.world, data = this.data;
-    if (world === undefined || data === undefined) return;
-    this.tags?.recolor(world.movers, (mover) => nameTagOf(mover, world.self(), data.nameColors, data.honorTitles, this.inParty, data.jobs, this.guildTagOf, this.trophyTagOf, this.siegeColorOf, this.badgeTagOf));
+    if (world === undefined || data === undefined || !nameShown(mover, this.isPet(mover), this.gameOptions)) return null;
+    return nameTagOf(mover, world.self(), data.nameColors, data.honorTitles, this.inParty, data.jobs, this.guildTagOf, this.trophyTagOf, this.siegeColorOf, this.badgeTagOf);
+  };
+
+  /**
+   * 2026-11-27 (display-options): a pet, whose tag Show Pet Name hides: a raised pet's mover (the browser's own,
+   * `isClientMade`), or a pick-up or buff pet (a server NPC whose `dwAI` is AII_PET, items/premiumItems.ts).
+   */
+  private isPet(mover: Mover): boolean {
+    return isClientMade(mover.objectId) || mover.petOwner !== undefined || (!mover.added.isPlayer && this.data?.movers.get(mover.added.index)?.ai === AII_PET);
+  }
+
+  /**
+   * 2026-11-27 (display-options): the Option window's Video page changed `option`: applied at once. The name checks drop
+   * or make the tags; the glow checks, the crowd and the camera checks are read where they are used, each frame.
+   */
+  private applyDisplay(option: keyof GameOptions): void {
+    switch (option) {
+      case 'showMyName': case 'showOthersName': case 'showMonsterName': case 'showPetName':
+        this.recolorTags();
+        break;
+      case 'objectRange':
+        this.stage?.setObjectRange(this.gameOptions.objectRange);
+        break;
+      case 'resolution':
+        if (this.services !== undefined) setRenderScale(this.services.renderer, RESOLUTION_SCALES[this.gameOptions.resolution]);
+        break;
+      default:
+        break;
+    }
   }
 
   /** 2026-11-10: a player's guild line (`CMover::GetGuild`, `Mover.cpp:8137-8160`): its guild's name and logo, or none. */
@@ -6150,7 +6218,8 @@ this.follow(world, stage);
 
   /** The members in view but oneself whose model is drawn, for their HP bars (`CWndWorld::OnEraseBkgnd`, :1009-1031). */
   private partyBarMembers(world: WorldState, headOf: (objectId: number) => Vec3 | null): PartyHpMember[] {
-    if (this.party.size() === 0) return [];
+    // 2026-11-27 (display-options): Show Others Name off hides the bars too (`RenderHP`, MoverRender.cpp:1743-1744)
+    if (this.party.size() === 0 || !this.gameOptions.showOthersName) return [];
     const bars: PartyHpMember[] = [];
     for (const slot of this.party.members) {
       const mover = world.moverByPlayerId(slot.playerId);

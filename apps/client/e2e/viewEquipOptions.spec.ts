@@ -116,7 +116,9 @@ test('the Option window\'s Game / Audio page: the radios kept or sent; trades an
   const option = page.locator('.hud-option');
   for (const title of ['Trading', 'Whispers & Messages', 'Friend Invites', 'Duel Requests', 'Party Invites', 'Automatic Attack',
     'Allow Inventory View', 'Message Alarm', 'Window Effects', 'Battle Music']) await expect(option).toContainText(title);
-  await expect(option.getByRole('tab', { name: 'Video' })).toBeDisabled();
+  // 2026-11-27 (display-options): the Video page is in (displayOptions.spec.ts); the window opens on this one
+  await expect(option.getByRole('tab', { name: 'Video' })).toBeEnabled();
+  await expect(option.getByRole('tab', { name: 'Game / Audio' })).toHaveAttribute('aria-selected', 'true');
   const radio = (name: string, value: 'on' | 'off') => option.locator(`.hud-radio[data-option="${name}"][data-value="${value}"]`);
   await expect(radio('equip', 'on')).toHaveAttribute('aria-checked', 'true');
   await shot(page, 'option-window');
@@ -132,6 +134,9 @@ test('the Option window\'s Game / Audio page: the radios kept or sent; trades an
     trade: false, party: false, autoAttack: true, translucent: true, battleMusic: false,
     // 2026-11-20: the camera options kept beside them (mouse-drag, phone-camera-invert)
     cameraLock: true, zoomLimit: true, invertCameraUp: false, invertCameraTurn: false,
+    // 2026-11-27: the Video page's (display-options), as they start
+    showMyName: true, showOthersName: true, showMonsterName: true, showPetName: true, myItemGlow: true, othersItemGlow: true,
+    objectRange: 1, crowd: 0, resolution: 0,
   });
   await shot(page, 'option-window-changed');
   // a trade request from Lead: BLOCK 3, no window

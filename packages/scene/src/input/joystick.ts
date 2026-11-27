@@ -45,6 +45,11 @@ export interface JoystickOptions {
   floating?: boolean;
   /** A floating drag claimed the pointer, so a pending world tap must be cancelled. */
   onClaim?: () => void;
+  /**
+   * 2026-11-27 (display-options): asked as a floating press would become the stick (its first move past 8 px); false
+   * gives the finger up instead (a two-finger pinch began on the world: the camera's zoom, not a walk).
+   */
+  mayClaim?: () => boolean;
 }
 
 export class Joystick {
@@ -148,6 +153,11 @@ export class Joystick {
     if (this.options.floating) {
       if (!this.floatingActive) {
         if (Math.hypot(dx, dy) <= 8) return;
+        // 2026-11-27: a pinch holds this finger too: it stays the pinch's (the move goes on to the canvas)
+        if (this.options.mayClaim?.() === false) {
+          this.reset();
+          return;
+        }
         this.floatingActive = true;
         this.container.setPointerCapture(event.pointerId);
         this.options.onClaim?.();

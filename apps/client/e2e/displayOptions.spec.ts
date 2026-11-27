@@ -1,0 +1,179 @@
+// 2026-11-27 (display-options, docs/2026-11-27-display-options.md): the Option window's Video page, on the desktop and on
+// the phone, against the pretend servers: each option applied at once (the name tags dropped and made again, the weapon
+// glow ended, fewer movers drawn, the 3D view's pixels) and kept in the browser; and the camera's zoom on the phone, a
+// two-finger pinch, out to V15's 7 and, with Expand Camera Viewpoint, to 15.
+
+import { expect, test } from '@playwright/test';
+import type { CDPSession, Page } from '@playwright/test';
+import { NULL_ID } from '@flyffweb/protocol';
+import type { AddedMover, Vec3 } from '@flyffweb/protocol';
+import { createWorldScript, newVagrantOwn, writeAddMonster, writeAddPlayer, writeAddSelf } from '@flyffweb/testkit';
+import {
+  BASE, FEMALE_VAGRANT, MADRIGAL, MI_FEMALE, ON_FRAMES, SELF_ID, SELF_PLAYER, SQUARE, aibatt, enterFlaris, groundAt,
+  playGateway, self,
+} from './worldHarness';
+
+test.setTimeout(150_000);
+
+const LEAD_ID = 9300;
+const LEAD_AT: Vec3 = [6967, groundAt(6967, 3323), 3323];
+/** II_WEA_SWO_WOODEN on PARTS_RWEAPON, +10: it glows (weaponGlow.ts: a weapon without an element from +6). */
+const SWORD = 21;
+const lead: AddedMover = {
+  ...BASE, index: MI_FEMALE, pos: LEAD_AT, angle: 180, objectId: LEAD_ID, isPlayer: true,
+  player: {
+    ...SELF_PLAYER, self: false, name: 'Lead', sex: 1, playerId: 70002, level: 75, job: 16, equipmentObjectIds: [],
+    worn: [...FEMALE_VAGRANT, { part: 10, itemId: SWORD, flag: 0, option: 10 }],
+  },
+};
+
+const isPhone = (): boolean => test.info().project.use.hasTouch === true;
+const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}-${isPhone() ? 'phone' : 'desktop'}.png`) });
+const tagOf = async (page: Page, objectId: number): Promise<string | null> =>
+  (await page.evaluate(() => window.__client!.tags())).find((t) => t.objectId === objectId)?.text ?? null;
+const display = (page: Page) => page.evaluate(() => window.__client!.display!()!);
+const kept = async (page: Page): Promise<Record<string, unknown>> =>
+  JSON.parse((await page.evaluate(() => localStorage.getItem('flyffweb.gameOptions'))) ?? '{}') as Record<string, unknown>;
+
+async function enter(page: Page): Promise<void> {
+  const script = createWorldScript({
+    playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE,
+    self: writeAddSelf(SELF_ID, { ...self, player: { ...SELF_PLAYER, own: newVagrantOwn(), equipmentObjectIds: Array(31).fill(NULL_ID) } }),
+    others: [writeAddPlayer(LEAD_ID, lead), writeAddMonster(aibatt.objectId, aibatt)],
+  });
+  await playGateway(page, script);
+  await enterFlaris(page);
+}
+
+/** The Option window opened from the Start menu, on its Video page; the whole window on the screen. */
+async function openVideo(page: Page): Promise<ReturnType<Page['locator']>> {
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Option', exact: true }).click();
+  const option = page.locator('.hud-option');
+  await expect(option).toBeVisible();
+  await option.getByRole('tab', { name: 'Video' }).click();
+  // (a page is a box of no size holding its placed controls: they are what is seen)
+  await expect(option.locator('[data-page="video"] [data-static="objectRange"]')).toBeVisible();
+  await expect(option.locator('[data-page="game"] [data-static="trade"]')).toBeHidden();
+  await expect(option.getByRole('tab', { name: 'Video' })).toHaveAttribute('aria-selected', 'true');
+  const panel = (await option.boundingBox())!;
+  const size = page.viewportSize()!;
+  expect(panel.x).toBeGreaterThanOrEqual(0);
+  expect(panel.y).toBeGreaterThanOrEqual(0);
+  expect(panel.x + panel.width).toBeLessThanOrEqual(size.width + .5);
+  expect(panel.y + panel.height).toBeLessThanOrEqual(size.height + .5);
+  return option;
+}
+
+test('the Video page: names, glow, characters, resolution and object range applied at once, and kept', async ({ page }) => {
+  await enter(page);
+  await expect.poll(() => tagOf(page, LEAD_ID), ON_FRAMES).toBe('Lead');
+  await expect.poll(() => tagOf(page, aibatt.objectId), ON_FRAMES).toBe('Aibatt');
+  await expect.poll(() => tagOf(page, SELF_ID), ON_FRAMES).not.toBeNull();
+  await expect.poll(async () => (await display(page)).glows, ON_FRAMES).toBeGreaterThan(0);
+  const before = await display(page);
+  expect(before.drawnLimit).toBe(isPhone() ? 30 : 60);
+
+  const option = await openVideo(page);
+  await shot(page, 'video-page');
+  const check = (id: string) => option.locator(`.hud-six-frame[data-option="${id}"]`);
+  const radio = (id: string, level: 0 | 1 | 2) => option.locator(`.hud-radio[data-option="${id}"][data-value="${level}"]`);
+  for (const id of ['showMyName', 'showOthersName', 'showMonsterName', 'showPetName', 'myItemGlow', 'othersItemGlow', 'cameraLock']) {
+    await expect(check(id)).toHaveAttribute('aria-checked', 'true');
+  }
+  await expect(check('zoomExpand')).toHaveAttribute('aria-checked', 'false');
+  await expect(radio('objectRange', 1)).toHaveAttribute('aria-checked', 'true');
+
+  // the names: each check drops its own tags at once, and only those
+  await check('showOthersName').click();
+  await expect.poll(() => tagOf(page, LEAD_ID), ON_FRAMES).toBeNull();
+  expect(await tagOf(page, aibatt.objectId)).toBe('Aibatt');
+  await check('showMonsterName').click();
+  await expect.poll(() => tagOf(page, aibatt.objectId), ON_FRAMES).toBeNull();
+  await check('showMyName').click();
+  await expect.poll(() => tagOf(page, SELF_ID), ON_FRAMES).toBeNull();
+  // the glow of Lead's +10 sword ends
+  await check('othersItemGlow').click();
+  await expect.poll(async () => (await display(page)).glows, ON_FRAMES).toBe(0);
+  // fewer movers a frame, and the 3D view at half its pixel ratio
+  await radio('crowd', 2).click();
+  await radio('resolution', 2).click();
+  await radio('objectRange', 2).click();
+  await expect.poll(async () => (await display(page)).drawnLimit).toBe(isPhone() ? 10 : 15);
+  await expect.poll(async () => (await display(page)).pixelRatio).toBeCloseTo(before.pixelRatio / 2, 5);
+  await check('zoomExpand').click();
+  await shot(page, 'video-page-changed');
+  expect(await kept(page)).toMatchObject({
+    showMyName: false, showOthersName: false, showMonsterName: false, showPetName: true, myItemGlow: true, othersItemGlow: false,
+    crowd: 2, resolution: 2, objectRange: 2, zoomLimit: false, cameraLock: true,
+  });
+  // the page drew on with nothing hidden left behind, and nothing went wrong
+  await page.waitForTimeout(500);
+  expect((await page.evaluate(() => window.__client!.perf())).errors).toEqual([]);
+
+  // shown as kept when the window opens again; back on, the tags come back
+  await option.locator('.hud-window-close').click();
+  await expect(option).toBeHidden();
+  const again = await openVideo(page);
+  await expect(again.locator('.hud-six-frame[data-option="showOthersName"]')).toHaveAttribute('aria-checked', 'false');
+  await expect(again.locator('.hud-radio[data-option="crowd"][data-value="2"]')).toHaveAttribute('aria-checked', 'true');
+  await again.locator('.hud-six-frame[data-option="showOthersName"]').click();
+  await again.locator('.hud-six-frame[data-option="othersItemGlow"]').click();
+  await again.locator('.hud-radio[data-option="resolution"][data-value="0"]').click();
+  await expect.poll(() => tagOf(page, LEAD_ID), ON_FRAMES).toBe('Lead');
+  await expect.poll(async () => (await display(page)).glows, ON_FRAMES).toBeGreaterThan(0);
+  await expect.poll(async () => (await display(page)).pixelRatio).toBeCloseTo(before.pixelRatio, 5);
+  expect(await tagOf(page, aibatt.objectId)).toBeNull();
+});
+
+test('the options kept are drawn from the start of the next visit', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('kept') !== null) return;
+    sessionStorage.setItem('kept', '1');
+    localStorage.setItem('flyffweb.gameOptions', JSON.stringify({ showOthersName: false, crowd: 1, resolution: 1 }));
+  });
+  await enter(page);
+  await expect.poll(() => tagOf(page, aibatt.objectId), ON_FRAMES).toBe('Aibatt');
+  expect(await tagOf(page, LEAD_ID)).toBeNull();
+  const now = await display(page);
+  expect(now.drawnLimit).toBe(isPhone() ? 20 : 30);
+  const screen = await page.evaluate(() => Math.min(window.devicePixelRatio, matchMedia('(pointer: coarse)').matches ? 1.5 : 2));
+  expect(now.pixelRatio).toBeCloseTo(screen * 0.75, 5);
+});
+
+/** Two fingers on the world, `from` px apart, moved to `to` px apart, then let go (CDP touches, as a phone's). */
+async function pinch(page: Page, session: CDPSession, from: number, to: number): Promise<void> {
+  const size = page.viewportSize()!;
+  const y = size.height * .4;
+  const at = (spread: number) => [{ id: 1, x: size.width / 2 - spread / 2, y }, { id: 2, x: size.width / 2 + spread / 2, y }];
+  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at(from)[0]!] });
+  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(from) });
+  for (let i = 1; i <= 6; i++) {
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(from + ((to - from) * i) / 6) });
+  }
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+}
+
+test('the phone: a pinch zooms in and out, to 7 and with Expand Camera Viewpoint to 15', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'the pinch is the phone\'s');
+  await enter(page);
+  const session = await page.context().newCDPSession(page);
+  const zoom = async () => (await display(page)).zoom;
+  expect(await zoom()).toBe(6);
+  // fingers apart: in
+  await pinch(page, session, 80, 280);
+  const zoomedIn = await zoom();
+  expect(zoomedIn).toBeLessThan(3);
+  // fingers together: out, as far as V15's ZOOMLIMIT lets it (7)
+  await pinch(page, session, 300, 60);
+  await pinch(page, session, 300, 60);
+  expect(await zoom()).toBe(7);
+  const option = await openVideo(page);
+  await option.locator('.hud-six-frame[data-option="zoomExpand"]').click();
+  await option.locator('.hud-window-close').click();
+  await pinch(page, session, 300, 60);
+  await pinch(page, session, 300, 60);
+  expect(await zoom()).toBeGreaterThan(10);
+  await page.screenshot({ path: test.info().outputPath('pinch-zoomed-out-phone.png') });
+  await session.detach();
+});
