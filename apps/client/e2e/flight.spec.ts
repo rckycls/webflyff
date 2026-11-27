@@ -152,7 +152,7 @@ test('take off: the broom from the task bar sends DOUSEITEM with part 13 and its
 });
 
 test('fly and turn: Space sends PLAYERMOVED2 with ACC, Webby flies along its heading, D turns with one PLAYERMOVED2', async ({ page }) => {
-  test.skip(isTouch(), "Space and D are the PC's keys; the phone's stick and Accelerate have their own test");
+  test.skip(isTouch(), "Space and D are the PC's keys; the phone's stick and buttons have their own test");
   const script = scriptFor();
   const gateway = await playGateway(page, script, LISTED);
   await enterFlaris(page);
@@ -368,74 +368,102 @@ test.describe('the phone', () => {
   // Review Focus 5: an iPhone's Safari held on its side
   test.use({ viewport: { width: 750, height: 342 } });
 
-  test('Accelerate held while the stick turns, Turbo waits for the turbo fuel; no flight button covers the stick or Attack', async ({ page }) => {
+  test('the stick flies and turns by steps, Climb climbs and levels on its let-go, Turbo waits for the fuel; no button covers another', async ({ page }) => {
     test.skip(!isTouch(), "the flight buttons are a touch screen's");
     const script = scriptFor();
     const gateway = await playGateway(page, script, LISTED);
     await enterFlaris(page);
     await takeOff(page, gateway, script);
-    const accelerate = page.locator('[data-flight="accelerate"]');
-    const turbo = page.locator('[data-flight="turbo"]');
-    const land = page.locator('[data-flight="land"]');
+    const flight = (name: string): Locator => page.locator(`[data-flight="${name}"]`);
+    const buttons = { climb: flight('climb'), dive: flight('dive'), turbo: flight('turbo'), land: flight('land') };
     await expect(page.locator('.hud-flight')).toBeVisible(ON_FRAMES);
-    for (const button of [accelerate, turbo, land]) await expect(button).toBeVisible();
-    await expect(page.locator('.hud-jump')).toBeHidden(); // Accelerate takes the Jump's place
+    for (const button of Object.values(buttons)) await expect(button).toBeVisible();
+    await expect(flight('accelerate')).toHaveCount(0); // 2026-11-28: no Go button, the stick flies
+    await expect(page.locator('.hud-jump')).toBeHidden(); // Dive takes the Jump's place
+    await expect(page.locator('.hud-quick-slot').first()).toBeVisible(); // the quick slots stay in the air
 
-    // 4. the joystick held where a thumb holds it, and the Attack button: no flight button's box on either, each on screen
+    // 1. the stick held where a thumb holds it: no flight button's box on it, on Attack, on a quick slot or on another
     const session = await page.context().newCDPSession(page);
     const view = page.viewportSize()!;
     const thumb = { id: 1, x: 120, y: view.height * 0.65 };
-    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [thumb] });
-    const steer = { ...thumb, x: thumb.x + 60 }; // sideways: a right turn
-    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [steer] });
-    await expect(page.locator('.joystick')).toBeVisible();
-    const boxes = {
-      joystick: (await page.locator('.joystick').boundingBox())!, attack: (await page.locator('.hud-attack').boundingBox())!,
+    const touches = async (type: 'touchStart' | 'touchMove' | 'touchEnd', ...points: Array<typeof thumb>): Promise<void> => {
+      await session.send('Input.dispatchTouchEvent', { type, touchPoints: points });
     };
-    const overlaps = (a: { x: number; y: number; width: number; height: number }, b: typeof a): boolean =>
-      a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-    for (const [name, button] of [['accelerate', accelerate], ['turbo', turbo], ['land', land]] as const) {
-      const box = (await button.boundingBox())!;
-      expect(overlaps(box, boxes.joystick), `${name} over the joystick: ${JSON.stringify([box, boxes.joystick])}`).toBe(false);
-      expect(overlaps(box, boxes.attack), `${name} over Attack: ${JSON.stringify([box, boxes.attack])}`).toBe(false);
+    await touches('touchStart', thumb);
+    const ahead = { ...thumb, y: thumb.y - 60 }; // straight up: fly ahead
+    await touches('touchMove', ahead);
+    await expect(page.locator('.joystick')).toBeVisible();
+    type Box = { x: number; y: number; width: number; height: number };
+    const overlaps = (a: Box, b: Box): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    const others: Array<[string, Box]> = [
+      ['joystick', (await page.locator('.joystick').boundingBox())!], ['attack', (await page.locator('.hud-attack').boundingBox())!],
+    ];
+    for (const [i, slot] of (await page.locator('.hud-quick-slot').all()).entries()) {
+      if (await slot.isVisible()) others.push([`quick slot ${i}`, (await slot.boundingBox())!]);
+    }
+    const boxes: Array<[keyof typeof buttons, Box]> = [];
+    for (const [name, button] of Object.entries(buttons)) boxes.push([name as keyof typeof buttons, (await button.boundingBox())!]);
+    for (const [index, [name, box]] of boxes.entries()) {
+      for (const [other, otherBox] of [...others, ...boxes.slice(index + 1)]) {
+        expect(overlaps(box, otherBox), `${name} over ${other}: ${JSON.stringify([box, otherBox])}`).toBe(false);
+      }
       expect([box.x >= 0, box.y >= 0, box.x + box.width <= view.width, box.y + box.height <= view.height], `${name} on screen`)
         .toEqual([true, true, true, true]);
-      // the phone's text is 14 px at least (the plan's constraint)
-      const size = await button.evaluate((el) => parseFloat(getComputedStyle(el, '::after').fontSize));
-      expect(size, `${name}'s label`).toBeGreaterThanOrEqual(14);
+      // each a drawn picture (icons/flight_*.svg)
+      const picture = await buttons[name].evaluate((el) => getComputedStyle(el, '::before').backgroundImage);
+      expect(picture, `${name}'s picture`).toMatch(/^url\(/); // (Vite inlines the small SVGs)
     }
 
-    // 1. Accelerate held with a second finger while the stick turns: ACC_START (PLAYERMOVED2 with ACC), and the turn
-    const startAngle = (await own(page)).angle;
-    const accelBox = (await accelerate.boundingBox())!;
-    const finger = { id: 2, x: accelBox.x + accelBox.width / 2, y: accelBox.y + accelBox.height / 2 };
-    const sentBefore = moved2(gateway).length;
-    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [steer, finger] });
-    await expect.poll(() => moved2(gateway).slice(sentBefore).some((p) => (p.move.stateFlag & ACC) !== 0), ON_FRAMES).toBe(true);
+    // 2. the push flies: ACC_START (PLAYERMOVED2 with ACC), no button held
     await expect.poll(async () => (await own(page)).stateFlag & ACC, ON_FRAMES).toBe(ACC);
+    await expect.poll(() => moved2(gateway).some((p) => (p.move.stateFlag & ACC) !== 0), ON_FRAMES).toBe(true);
+    // a little to the right turns gently (a third of the broom's rate), all the way right at the full rate
+    await touches('touchMove', { ...thumb, x: thumb.x + 24, y: thumb.y - 50 });
+    await expect.poll(() => moved2(gateway).at(-1)!.move.state & RTURN, ON_FRAMES).toBe(RTURN);
+    const gentleRate = moved2(gateway).at(-1)!.move.turnAngle;
+    const startAngle = (await own(page)).angle;
+    await touches('touchMove', { ...thumb, x: thumb.x + 60 });
+    await expect.poll(() => moved2(gateway).at(-1)!.move.turnAngle, ON_FRAMES).toBeGreaterThan(gentleRate * 2);
     await expect.poll(async () => Math.abs(turned(startAngle, (await own(page)).angle)), ON_FRAMES).toBeGreaterThan(5);
-    // ... and its let-go stops it (ACC_STOP), the stick still held
-    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [finger] });
+    // ... and the let-go stops the thrust (ACC_STOP) and the turn
+    await touches('touchEnd');
     await expect.poll(async () => (await own(page)).stateFlag & ACC, ON_FRAMES).toBe(0);
     await expect.poll(() => moved2(gateway).at(-1)!.move.stateFlag & ACC, ON_FRAMES).toBe(0);
-    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect.poll(() => moved2(gateway).at(-1)!.move.state & (LTURN | RTURN), ON_FRAMES).toBe(0);
 
-    // 2. Turbo: disabled without turbo fuel, enabled by SETFUEL's accFuel
-    await expect(turbo).toBeDisabled();
-    gateway.pushCache(script.later([writeSetFuel(SELF_ID, 1200, 12_000)]));
-    await expect(turbo).toBeEnabled(ON_FRAMES);
-    // with the thrust on, Turbo turns the turbo on (PLAYERMOVED2 with TURBO)
-    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [finger] });
+    // 3. Climb held with the stick at rest: the thrust and the nose up; its let-go levels the nose and stops the thrust
+    const climbBox = (await buttons.climb.boundingBox())!;
+    const finger = { id: 2, x: climbBox.x + climbBox.width / 2, y: climbBox.y + climbBox.height / 2 };
+    await touches('touchStart', finger);
     await expect.poll(async () => (await own(page)).stateFlag & ACC, ON_FRAMES).toBe(ACC);
-    const turboBox = (await turbo.boundingBox())!;
+    await expect.poll(async () => (await own(page)).angleX, ON_FRAMES).toBeLessThan(-5);
+    await touches('touchEnd');
+    await expect.poll(async () => (await own(page)).angleX, ON_FRAMES).toBe(0);
+    await expect.poll(async () => (await own(page)).stateFlag & ACC, ON_FRAMES).toBe(0);
+    // ... and an app switch (the page's blur) lets go of a Climb still held: the thrust stops, the nose levels
+    await touches('touchStart', finger);
+    await expect.poll(async () => (await own(page)).angleX, ON_FRAMES).toBeLessThan(-5);
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await expect.poll(async () => (await own(page)).stateFlag & ACC, ON_FRAMES).toBe(0);
+    await expect.poll(async () => (await own(page)).angleX, ON_FRAMES).toBe(0);
+    await touches('touchEnd');
+
+    // 4. Turbo: disabled without turbo fuel, enabled by SETFUEL's accFuel; with the stick pushed, it turns the turbo on
+    await expect(buttons.turbo).toBeDisabled();
+    gateway.pushCache(script.later([writeSetFuel(SELF_ID, 1200, 12_000)]));
+    await expect(buttons.turbo).toBeEnabled(ON_FRAMES);
+    await touches('touchStart', thumb);
+    await touches('touchMove', ahead);
+    await expect.poll(async () => (await own(page)).stateFlag & ACC, ON_FRAMES).toBe(ACC);
+    const turboBox = (await buttons.turbo.boundingBox())!;
     const turboFinger = { id: 3, x: turboBox.x + turboBox.width / 2, y: turboBox.y + turboBox.height / 2 };
-    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [finger, turboFinger] });
-    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [turboFinger] });
+    await touches('touchStart', ahead, turboFinger);
+    await touches('touchEnd', turboFinger); // (the points that lift, as CDP takes them)
     await expect.poll(() => moved2(gateway).some((p) => (p.move.stateFlag & TURBO) !== 0), ON_FRAMES).toBe(true);
-    // the Turbo finger's let-go is not Accelerate's: the thrust goes on (Review Focus 5)
+    // the Turbo finger's let-go is not the stick's: the thrust goes on
     await page.waitForTimeout(300);
     expect((await own(page)).stateFlag & ACC).toBe(ACC);
-    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await touches('touchEnd');
     await session.detach();
     await expect.poll(async () => (await own(page)).stateFlag & ACC, ON_FRAMES).toBe(0);
 

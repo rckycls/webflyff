@@ -2895,8 +2895,10 @@ fieldset:disabled .btn {
 .hud-party-buffs[hidden] { display: none; }
 .hud-party-buff { pointer-events: auto; }
 .hud-party-buff-time { position: absolute; left: 2px; top: 20px; color: rgb(240, 240, 0); font-size: 12px; text-shadow: 1px 1px 0 #000; pointer-events: none; }
-/* Piece 7 M5: the phone's flight buttons (Decision 4). Accelerate takes the Jump's place, Turbo and Land sit above it;
-   the ground's Jump hides while they show. */
+/* Piece 7 M5: the phone's flight buttons (Decision 4); the ground's Jump and Action Slot button hide while they show.
+   2026-11-28 (owner, "flying on the phone is hard"): the stick's push flies, so the held Accelerate is gone; held Dive
+   takes Jump's place and held Climb the Action Slot button's, Turbo and Land beside them, each a drawn picture
+   (icons/flight_*.svg) as Attack and Jump are. Turbo and Land keep their places on a touch screen wider than a phone. */
 .hud-flight { position: absolute; inset: 0; pointer-events: none; }
 .hud-flight[hidden] { display: none !important; }
 .hud-flight-button {
@@ -2907,23 +2909,36 @@ fieldset:disabled .btn {
   border-radius: 50%;
   background: radial-gradient(circle at 35% 25%, #fffaf4, #fbe9dc 40%, #efcdb6 75%, #e2b394);
   box-shadow: 0 0 0 1px #795431, inset 0 1px 2px #fff, inset 0 -3px 6px #b07a5666, 0 3px 8px #0007;
-  color: #5a3320;
-  text-shadow: 0 1px 0 #fff8;
-  font: 700 14px/1 system-ui, sans-serif;
   pointer-events: auto;
   cursor: pointer;
   touch-action: none;
   -webkit-tap-highlight-color: transparent;
 }
 .hud-flight-button[hidden] { display: none !important; }
-.hud-flight-button::after { content: attr(data-label); }
+.hud-flight-button::before {
+  content: '';
+  position: absolute;
+  inset: 14%;
+  background: no-repeat center / contain;
+  filter: drop-shadow(0 1px 1px #79543188);
+  pointer-events: none;
+}
+.hud-flight-climb::before { background-image: url('./icons/flight_climb.svg'); }
+.hud-flight-dive::before { background-image: url('./icons/flight_dive.svg'); }
+.hud-flight-turbo::before { inset: 12%; background-image: url('./icons/flight_turbo.svg'); }
+.hud-flight-land::before { background-image: url('./icons/flight_land.svg'); }
 .hud-flight-button:active:not(:disabled) { transform: scale(.95); filter: brightness(.92); }
 .hud-flight-button:disabled { opacity: 0.72; filter: saturate(.3) brightness(.92); cursor: default; }
 .hud-flight-button:focus-visible { outline: 2px solid #c2e9ff; outline-offset: 3px; }
-.hud-flight-accelerate {
+.hud-flight-dive {
   right: calc(var(--game-safe-right, 0px) + 30px);
   bottom: calc(var(--hud-taskbar-height, 48px) + 108px);
-  width: 64px; height: 64px;
+  width: 56px; height: 56px;
+}
+.hud-flight-climb {
+  right: calc(var(--game-safe-right, 0px) + 16px);
+  bottom: calc(var(--hud-taskbar-height, 48px) + 172px);
+  width: 52px; height: 52px;
 }
 .hud-flight-turbo {
   right: calc(var(--game-safe-right, 0px) + 104px);
@@ -2936,24 +2951,15 @@ fieldset:disabled .btn {
   width: 52px; height: 52px;
 }
 .world[data-has-flight] :is(.hud-jump, .hud-action-trigger) { visibility: hidden; }
-@media (max-width: 1000px) and (max-height: 400px) and (pointer: coarse) {
-  .hud-flight-accelerate {
-    width: 52px; height: 52px;
-    right: calc(var(--game-safe-right, 0px) + 22px);
-    bottom: calc(var(--hud-taskbar-height, 48px) - var(--game-safe-bottom, 0px) + 98px);
-  }
-  .hud-flight-turbo, .hud-flight-land { width: 44px; height: 44px; right: calc(var(--game-safe-right, 0px) + 88px); }
-  .hud-flight-turbo { bottom: calc(var(--hud-taskbar-height, 48px) - var(--game-safe-bottom, 0px) + 92px); }
-  .hud-flight-land { bottom: calc(var(--hud-taskbar-height, 48px) - var(--game-safe-bottom, 0px) + 30px); }
-}
 /* a phone window over the world hides the flight buttons as it hides Jump and Attack */
 .world[data-has-quests-inventory-mobile] .hud-flight,
 .world[data-has-landscape-panels-or-travel] .hud-flight { visibility: hidden; }
 
 /* 2026-11-12 (owner, "like a phone MOBA, a little smaller"): a phone's right side. Attack 20% bigger in the bottom right
    corner (the bar and the chat stand at the bottom left now); the quick slots (TaskBar.quickSlots: bar 8's first four)
-   on an arc around it, from its left to its top; Jump further out between them; in flight, Turbo, Accelerate and Land in
-   the quick slots' places. --qx, --qy: a circle's centre from Attack's, in radii, to the left and up. */
+   on an arc around it, from its left to its top; Jump further out between them; the flight buttons placed from Jump's
+   and the Action Slot button's places (2026-11-28). --qx, --qy: a circle's centre from Attack's, in radii, to the left
+   and up. */
 .hud-quick-slots { display: none; }
 @media (max-width: 1000px) and (pointer: coarse) {
   .world-hud {
@@ -2986,18 +2992,38 @@ fieldset:disabled .btn {
     right: calc(var(--attack-right) + var(--attack-size) / 2 + var(--trigger-x) - var(--jump-size) / 2);
     bottom: calc(var(--attack-bottom) + var(--attack-size) / 2 + var(--trigger-y) - var(--jump-size) / 2);
   }
+  /* 2026-11-28 (owner, "flying on the phone is hard"): in the air, held Dive in Jump's place and held Climb in the Action
+     Slot button's (both hidden in flight), Turbo a Jump and 10 px left of Dive, Land as far above Turbo; the quick slots
+     stay. --flight-step: from one of Turbo's and Land's centres to the next */
+  .hud-flight-dive, .hud-flight-climb, .hud-flight-turbo, .hud-flight-land {
+    --flight-step: calc(var(--jump-size) + 10px);
+    width: var(--jump-size); height: var(--jump-size);
+  }
+  .hud-flight-dive {
+    right: calc(var(--attack-right) + (var(--attack-size) - var(--jump-size)) / 2 + var(--jump-out));
+    bottom: calc(var(--attack-bottom) + (var(--attack-size) - var(--jump-size)) / 2 + var(--jump-out));
+  }
+  .hud-flight-climb {
+    right: calc(var(--attack-right) + var(--attack-size) / 2 + var(--trigger-x) - var(--jump-size) / 2);
+    bottom: calc(var(--attack-bottom) + var(--attack-size) / 2 + var(--trigger-y) - var(--jump-size) / 2);
+  }
+  .hud-flight-turbo, .hud-flight-land {
+    right: calc(var(--attack-right) + (var(--attack-size) - var(--jump-size)) / 2 + var(--jump-out) + var(--flight-step));
+  }
+  .hud-flight-turbo { bottom: calc(var(--attack-bottom) + (var(--attack-size) - var(--jump-size)) / 2 + var(--jump-out)); }
+  .hud-flight-land {
+    bottom: calc(var(--attack-bottom) + (var(--attack-size) - var(--jump-size)) / 2 + var(--jump-out) + var(--flight-step));
+  }
   .hud-quick-slots { display: block; position: absolute; inset: 0; pointer-events: none; }
-  .hud-quick-slot,
-  .hud-flight-turbo, .hud-flight-accelerate, .hud-flight-land {
+  .hud-quick-slot {
     width: var(--quick-size); height: var(--quick-size);
     right: calc(var(--attack-right) + (var(--attack-size) - var(--quick-size)) / 2 + var(--quick-radius) * var(--qx));
     bottom: calc(var(--attack-bottom) + (var(--attack-size) - var(--quick-size)) / 2 + var(--quick-radius) * var(--qy));
   }
-  .hud-quick-slot[data-slot='0'], .hud-flight-turbo { --qx: 1; --qy: 0; }
+  .hud-quick-slot[data-slot='0'] { --qx: 1; --qy: 0; }
   .hud-quick-slot[data-slot='1'] { --qx: .866; --qy: .5; }
-  .hud-flight-accelerate { --qx: .707; --qy: .707; }
   .hud-quick-slot[data-slot='2'] { --qx: .5; --qy: .866; }
-  .hud-quick-slot[data-slot='3'], .hud-flight-land { --qx: 0; --qy: 1; }
+  .hud-quick-slot[data-slot='3'] { --qx: 0; --qy: 1; }
   /* 2026-11-13 (owner): three more in a row with the lowest (slot 1, at Attack's left), 20% smaller than the others, centred
      on its line, 8 px apart; --qk: how many of them are right of it */
   .hud-quick-slot[data-slot='4'] { --qk: 0; }
@@ -3032,7 +3058,7 @@ fieldset:disabled .btn {
     background: #fff1df; color: #463027; font: 13px Verdana, Geneva, Tahoma, sans-serif; box-shadow: 0 2px 6px #0006;
   }
   .hud-quick-remove[hidden] { display: none; }
-  .world[data-has-flight] .hud-quick-slots { visibility: hidden; }
+  /* 2026-11-28: the quick slots stay in the air (pots; a skill the air refuses, the server answers as on the PC) */
   /* 2026-11-13 (owner): the Action Slot window (actionSlotWindow.ts): its five slots, each skill with × to take it out, a
      line on the combo order, and the skills a tap adds after the last, greyed where Neuz's rules refuse them */
   .hud-action-slot-window > .hud-window-body {

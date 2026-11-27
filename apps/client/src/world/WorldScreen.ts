@@ -514,7 +514,10 @@ export class WorldScreen {
   private turboGauge: TurboGauge | undefined;
   /** Piece 7 M5: the right drag's steering since the last step, the phone's buttons, and the stick's flight keys. */
   private flightMouse = { dx: 0, dy: 0 };
-  private flightAccelerate: boolean | undefined;
+  /** 2026-11-28: the phone's Climb and Dive held, and whether the phone asked for the thrust the step before. */
+  private flightClimb = false;
+  private flightDive = false;
+  private flightThrustWas = false;
   private flightTurbo = false;
   private flightAttack = false;
   private flightStickWas: FlightStick = NO_FLIGHT_STICK;
@@ -2355,9 +2358,10 @@ export class WorldScreen {
       else if (!taskBar.actionSlotWindow.isOpen) taskBar.actionSlotWindow.toggle();
     }, doc, { label: 'Action Slot', className: 'hud-action-trigger' });
     this.actionSlotButton.element.style.setProperty('--action-icon', themeUrl(this.hudArt!, 'icon_ActionSkill.dds'));
-    // Piece 7 M5: Accelerate (held), Turbo and Land in the air (Decision 4)
+    // Piece 7 M5: the phone's flight buttons; 2026-11-28: Climb and Dive (held), Turbo and Land, the stick's push flying
     this.flightButtons = new FlightButtons(doc, {
-      accelerate: (held) => { this.flightAccelerate = held; },
+      climb: (held) => { this.flightClimb = held; },
+      dive: (held) => { this.flightDive = held; },
       turbo: () => { this.flightTurbo = true; },
       land: () => this.landRide(),
     });
@@ -3855,7 +3859,7 @@ export class WorldScreen {
       }
     }
     // Piece 7 M5: the own mover took off (MODE_FLY: the focus goes, ActionMoverMsg.cpp:1084-1089) or entered flying
-    // (PLAYERBEHAVIOR2 once), or landed (the phone's Accelerate is let go)
+    // (PLAYERBEHAVIOR2 once), or landed (the phone's flight controls are let go: `endPhoneFlight`)
     const flier = this.world?.self();
     for (const event of changes.combat) {
       if (event.kind !== 'flight') continue;
@@ -3865,7 +3869,7 @@ export class WorldScreen {
         this.focus?.select(null);
         this.tookOff = true;
       } else {
-        this.flightAccelerate = undefined;
+        this.endPhoneFlight();
         this.flyingSeen = null;
       }
     }
@@ -4394,6 +4398,19 @@ this.follow(world, stage);
   }
 
   /**
+   * 2026-11-28: a landing or a world change lets go of the phone's flight controls, so no Climb or Dive held at the
+   * landing climbs on the next take-off (Review Focus 4), and the rules forget the held thrust, so the next take-off's
+   * first push flies (`FlightControl.reset`). The buttons' own let-go may come later and is then a no-op.
+   */
+  private endPhoneFlight(): void {
+    this.flightClimb = false;
+    this.flightDive = false;
+    this.flightThrustWas = false;
+    this.flightStickWas = NO_FLIGHT_STICK;
+    this.flightControl?.reset();
+  }
+
+  /**
    * Piece 7 M5: a rules step of the own flier: `ControlFlying` (`FlightControl.control`) with the keys (W, S, A, D, Space,
    * X, Z, Tab, Insert), the right drag, the phone's stick and buttons; the air attack (the attack loop's); the world's
    * step; `FlushPlayerAngle`, and PLAYERCORR2 for a collision; then the views, the sounds, the effects and the camera
@@ -4412,10 +4429,23 @@ this.follow(world, stage);
     this.flightStickWas = stick;
     const mouse = this.flightMouse.dx !== 0 || this.flightMouse.dy !== 0 ? { ...this.flightMouse } : null;
     this.flightMouse = { dx: 0, dy: 0 };
+    // 2026-11-28 (phone flight remake): the stick's push, or Climb or Dive held, holds the thrust; it is sent while asked
+    // for and on the step it ends, and left out otherwise so Space's toggle stays (Review Focus 1). The stick turns by its
+    // step's share of the ride's rate, A and D at the full one; on a touch screen the nose levels once Climb and Dive
+    // are let go
+    const pitchKeys = flightKeys((code) => keys.held(code), stick);
+    const thrust = stick.thrust || this.flightClimb || this.flightDive;
+    const thrustAsked = thrust || this.flightThrustWas;
+    this.flightThrustWas = thrust;
+    const keyTurn = keys.held('KeyA') || keys.held('KeyD');
     const input: FlightInput = {
-      ...flightKeys((code) => keys.held(code), stick),
+      ...pitchKeys,
+      dive: pitchKeys.dive || this.flightDive,
+      climb: pitchKeys.climb || this.flightClimb,
+      ...(stick.turnStep > 0 && !keyTurn ? { turnShare: stick.turnStep / 3 } : {}),
+      ...(this.flightButtons?.touch === true ? { level: true } : {}),
       accelerateToggle: keys.takeJump(),
-      ...(this.flightAccelerate !== undefined ? { accelerateHeld: this.flightAccelerate } : {}),
+      ...(thrustAsked ? { accelerateHeld: thrust } : {}),
       turboToggle: keys.takePressed('KeyX') || this.flightTurbo,
       trackToggle: keys.takePressed('KeyZ'),
       nextTarget: keys.takePressed('Tab'),
@@ -6523,6 +6553,10 @@ this.follow(world, stage);
    * server's copy of a walk with W held does not run on.
    */
   private unfocused(): void {
+    // 2026-11-28: a Climb or Dive held as the page loses the focus lets go (its pointer's let-go may never come); the
+    // held thrust they asked for stops on the next step, which still sends its let-go (`flightThrustWas` is kept)
+    this.flightClimb = false;
+    this.flightDive = false;
     const own = this.world?.self();
     const goesOn = own !== undefined && goesOnUnfocused({
       autoRun: this.autoRun?.on === true, walkingToDest: !isEmptyDest(own), flying: own.act.isFlying(),
@@ -6830,7 +6864,7 @@ this.follow(world, stage);
     this.fullscreenButton = undefined;
     this.mobileTools?.dispose();
     this.mobileTools = undefined;
-    this.flightAccelerate = undefined;
+    this.endPhoneFlight();
     this.flightTurbo = false;
     this.flightAttack = false;
     this.flightMouse = { dx: 0, dy: 0 };
