@@ -56,7 +56,7 @@ import {
 } from 'three';
 import type { TextureCache } from '../assets/loaders';
 import { geometryBytes, textureBytes } from '../overlay/gpuMemory';
-import { PATCH_COUNT, buildTerrainGeometry, layerIndices } from './terrainGeometry';
+import { PATCH_COUNT, buildTerrainGeometry, layerIndices, patchesBoundingSphere, piecePatches } from './terrainGeometry';
 
 /** The light map is MAP_SIZE x MAP_SIZE texels per layer (lod.cpp:1682-1685), rgba. */
 const LIGHT_SIZE = 128;
@@ -83,7 +83,16 @@ export interface TerrainDeps {
   textures: Pick<TextureCache, 'acquire' | 'release'>;
   /** Shared with other tiles when given; each tile has its own, unlit, otherwise. */
   lighting?: TerrainLighting;
+  /** 2026-11-28 (graphics-presets): the pieces a side the ground is cut into; `GROUND_PIECES_PER_SIDE` by default. */
+  piecesPerSide?: 1 | 2 | 4;
 }
+
+/**
+ * 2026-11-28 (graphics-presets, docs/superpowers/specs/2026-11-28-graphics-presets-design.md): each layer's ground cut
+ * into this many square pieces a side, each culled by the camera on its own (1: the whole tile, as before). More pieces
+ * draw fewer triangles out of sight but issue more draw calls: chosen by measuring (the spec's "Always on").
+ */
+export const GROUND_PIECES_PER_SIDE: 1 | 2 | 4 = 1;
 
 const VERTEX_SHADER = /* glsl */ `
   attribute vec2 uv1;
@@ -180,13 +189,16 @@ function lightTexture(rgba: Uint8Array): DataTexture {
   return texture;
 }
 
-/** A geometry that has the tile's vertex attributes (the same objects, so they are uploaded once) and its own index. */
-function meshGeometry(vertices: BufferGeometry, patches: Uint8Array): BufferGeometry {
+/**
+ * A geometry that has the tile's vertex attributes (the same objects, so they are uploaded once) and its own index; its
+ * bounds the tile's, or (2026-11-28, a piece) those of its own patches.
+ */
+function meshGeometry(vertices: BufferGeometry, patches: Uint8Array, ownBounds = false): BufferGeometry {
   const geometry = new BufferGeometry();
   for (const [name, attribute] of Object.entries(vertices.attributes)) geometry.setAttribute(name, attribute);
   // 16641 vertices: indices fit in 16 bits, half the memory of the Uint32Array layerIndices makes
   geometry.setIndex(new BufferAttribute(Uint16Array.from(layerIndices(patches)), 1));
-  geometry.boundingSphere = vertices.boundingSphere!.clone();
+  geometry.boundingSphere = ownBounds ? patchesBoundingSphere(vertices, patches) : vertices.boundingSphere!.clone();
   return geometry;
 }
 
@@ -201,6 +213,8 @@ export class TerrainTile {
 
   private readonly vertices: BufferGeometry;
   private readonly meshes: Mesh[] = [];
+  /** 2026-11-28 (graphics-presets): one material a layer kind (opaque, blended), shared by its pieces. */
+  private readonly materials: ShaderMaterial[] = [];
   private readonly lights: DataTexture[] = [];
   /** The texture key of each layer, null for the checkerboard. Each one acquired once, so released once. */
   private readonly keys: (string | null)[] = [];
@@ -211,6 +225,7 @@ export class TerrainTile {
   constructor(tile: WebTile, manifest: WorldManifest, deps: TerrainDeps) {
     this.textures = deps.textures;
     const lighting = deps.lighting ?? new TerrainLighting();
+    const perSide = deps.piecesPerSide ?? GROUND_PIECES_PER_SIDE;
     this.vertices = buildTerrainGeometry(tile, manifest.mpu);
 
     const covered = new Uint8Array(PATCH_COUNT);
@@ -241,11 +256,19 @@ export class TerrainTile {
 
       for (const [patches, blended] of [[first, false], [later, true]] as const) {
         if (!patches.includes(1)) continue;
-        const geometry = meshGeometry(this.vertices, patches);
-        bytes += (geometry.index!.array as Uint16Array).byteLength;
-        const mesh = new Mesh(geometry, terrainMaterial(blended, uniforms, lighting));
-        if (blended) mesh.renderOrder = BLENDED_RENDER_ORDER + i;
-        this.meshes.push(mesh);
+        // 2026-11-28 (graphics-presets): in pieces, each with the bounds of its own patches, so that three.js' frustum
+        // test leaves out the ground the camera cannot see; a layer kind's pieces share its material
+        const material = terrainMaterial(blended, uniforms, lighting);
+        this.materials.push(material);
+        for (let piece = 0; piece < perSide * perSide; piece++) {
+          const mine = perSide === 1 ? patches : piecePatches(patches, piece, perSide);
+          if (!mine.includes(1)) continue;
+          const geometry = meshGeometry(this.vertices, mine, perSide !== 1);
+          bytes += (geometry.index!.array as Uint16Array).byteLength;
+          const mesh = new Mesh(geometry, material);
+          if (blended) mesh.renderOrder = BLENDED_RENDER_ORDER + i;
+          this.meshes.push(mesh);
+        }
       }
     });
     this.bytes = bytes;
@@ -265,10 +288,8 @@ export class TerrainTile {
     if (this.disposed) return;
     this.disposed = true;
     this.group.clear();
-    for (const mesh of this.meshes) {
-      mesh.geometry.dispose();
-      (mesh.material as ShaderMaterial).dispose();
-    }
+    for (const mesh of this.meshes) mesh.geometry.dispose();
+    for (const material of this.materials) material.dispose();
     this.vertices.dispose();
     // A light map is shared by its layer's meshes, and a layer texture belongs to the cache: neither is the mesh's.
     for (const light of this.lights) light.dispose();

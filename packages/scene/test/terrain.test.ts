@@ -1,12 +1,12 @@
 import { MAP_SIZE, NUM_PATCHES_PER_SIDE, PATCH_SIZE } from '@flyffweb/formats';
 import type { WebTile, WorldManifest } from '@flyffweb/formats';
 import type { BufferGeometry, Mesh, ShaderMaterial } from 'three';
-import { ClampToEdgeWrapping, DataTexture, LinearFilter, Texture, Vector3 } from 'three';
+import { ClampToEdgeWrapping, DataTexture, Frustum, LinearFilter, Matrix4, PerspectiveCamera, Texture, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { geometryBytes } from '../src/overlay/gpuMemory';
 import { sampleHeight } from '../src/world/heightSampler';
-import { TerrainLighting, TerrainTile } from '../src/world/TerrainTile';
-import { buildTerrainGeometry, layerIndices } from '../src/world/terrainGeometry';
+import { GROUND_PIECES_PER_SIDE, TerrainLighting, TerrainTile } from '../src/world/TerrainTile';
+import { buildTerrainGeometry, layerIndices, patchesBoundingSphere, piecePatches } from '../src/world/terrainGeometry';
 
 const SIDE = MAP_SIZE + 1;
 const PATCHES = NUM_PATCHES_PER_SIDE * NUM_PATCHES_PER_SIDE;
@@ -522,5 +522,84 @@ describe('TerrainTile', () => {
     }
     expect([lighting.ambient.x, lighting.ambient.y, lighting.ambient.z]).toEqual([1, 1, 1]);
     expect([lighting.sunColor.x, lighting.sunColor.y, lighting.sunColor.z]).toEqual([0, 0, 0]);
+  });
+});
+
+describe('2026-11-28 (graphics-presets): the ground in pieces, culled by the camera', () => {
+  const manifest = makeManifest(4, KEYS);
+  /** The triangles of an index list, each as its three vertex indices. */
+  const trianglesOf = (indices: ArrayLike<number>): Set<string> => {
+    const out = new Set<string>();
+    for (let i = 0; i < indices.length; i += 3) out.add(`${indices[i]},${indices[i + 1]},${indices[i + 2]}`);
+    return out;
+  };
+
+  it('can split a tile 1, 2 or 4 pieces a side (1, today\'s whole tile)', () => {
+    expect([1, 2, 4]).toContain(GROUND_PIECES_PER_SIDE);
+  });
+
+  it('the pieces of a layer hold exactly the layer\'s patches, each once', () => {
+    const patches = new Uint8Array(PATCHES);
+    for (const p of [0, 5, 17, 100, 119, 136, 200, 255]) patches[p] = 1;
+    const whole = trianglesOf(layerIndices(patches));
+    for (const perSide of [1, 2, 4] as const) {
+      const pieces = Array.from({ length: perSide * perSide }, (_, piece) => layerIndices(piecePatches(patches, piece, perSide)));
+      expect(pieces.reduce((n, p) => n + p.length, 0)).toBe(whole.size * 3);
+      const union = new Set<string>();
+      for (const piece of pieces) for (const t of trianglesOf(piece)) union.add(t);
+      expect(union).toEqual(whole);
+    }
+  });
+
+  it('a piece is a square of patches: piece 0 of 4 a side is patches 0-3 of rows 0-3, piece 5 patches 4-7 of rows 4-7', () => {
+    const all = new Uint8Array(PATCHES).fill(1);
+    const ids = (piece: number): number[] => [...piecePatches(all, piece, 4)].flatMap((on, p) => (on ? [p] : []));
+    expect(ids(0)).toEqual([0, 1, 2, 3, 16, 17, 18, 19, 32, 33, 34, 35, 48, 49, 50, 51]);
+    expect(ids(5)).toEqual([68, 69, 70, 71, 84, 85, 86, 87, 100, 101, 102, 103, 116, 117, 118, 119]);
+  });
+
+  it('each piece\'s bounding sphere holds every vertex of its patches', () => {
+    const tile = makeTile({ x: 1, y: 1, height: (col, row) => (col * 7 + row * 3) % 50 });
+    const geometry = buildTerrainGeometry(tile, 4);
+    const all = new Uint8Array(PATCHES).fill(1);
+    for (let piece = 0; piece < 16; piece++) {
+      const mine = piecePatches(all, piece, 4);
+      const sphere = patchesBoundingSphere(geometry, mine);
+      expect(sphere.radius).toBeLessThan(geometry.boundingSphere!.radius);
+      for (const i of layerIndices(mine)) {
+        expect(sphere.distanceToPoint(new Vector3(...vertex(geometry, i)))).toBeLessThanOrEqual(1e-3);
+      }
+    }
+  });
+
+  it('a piece with none of the layer\'s patches makes no mesh; the blended pieces keep their layer\'s draw order', async () => {
+    const tile = makeTile({ layers: [{ texture: 0, patches: 'all' }, { texture: 1, patches: [0, 1] }] });
+    const terrain = new TerrainTile(tile, manifest, { textures: fakeTextures().cache, piecesPerSide: 4 });
+    await terrain.ready;
+    const meshes = terrain.group.children as Mesh[];
+    expect(meshes.filter((m) => !(m.material as ShaderMaterial).transparent)).toHaveLength(16);
+    const blended = meshes.filter((m) => (m.material as ShaderMaterial).transparent);
+    expect(blended).toHaveLength(1); // patches 0 and 1 are both in piece 0
+    expect(blended[0]!.renderOrder).toBe(-1000 + 1);
+    expect(blended[0]!.geometry.index!.count).toBe(2 * INDICES_PER_PATCH);
+    // a layer's pieces share its material, and every piece its tile's vertices
+    const opaque = meshes.filter((m) => !(m.material as ShaderMaterial).transparent);
+    expect(new Set(opaque.map((m) => m.material)).size).toBe(1);
+    expect(new Set(meshes.map((m) => m.geometry.getAttribute('position'))).size).toBe(1);
+  });
+
+  it('a camera looking away from a tile\'s corner leaves that corner\'s pieces out of its frustum', async () => {
+    const tile = makeTile({ layers: [{ texture: 0, patches: 'all' }] });
+    const terrain = new TerrainTile(tile, manifest, { textures: fakeTextures().cache, piecesPerSide: 4 });
+    await terrain.ready;
+    // tile 0_0 spans web x 0..512 and z 0..-512; stand near the -x edge's middle and look further towards -x
+    const camera = new PerspectiveCamera(60, 16 / 9, 0.1, 400);
+    camera.position.set(100, 50, -256);
+    camera.lookAt(-100, 50, -256);
+    camera.updateMatrixWorld();
+    const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const seen = (terrain.group.children as Mesh[]).filter((m) => frustum.intersectsSphere(m.geometry.boundingSphere!));
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.length).toBeLessThanOrEqual(8); // the far (+x) half of the tile is behind the camera
   });
 });

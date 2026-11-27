@@ -18,7 +18,7 @@
 
 import { MAP_SIZE, NUM_PATCHES_PER_SIDE, PATCH_SIZE, cleanHeight } from '@flyffweb/formats';
 import type { WebTile } from '@flyffweb/formats';
-import { BufferAttribute, BufferGeometry } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, Sphere, Vector3 } from 'three';
 
 /** Vertices along one side of a tile. */
 export const VERTICES_PER_SIDE = MAP_SIZE + 1;
@@ -167,4 +167,43 @@ export function layerIndices(patchEnable: Uint8Array): Uint32Array {
     }
   }
   return out;
+}
+
+/**
+ * 2026-11-28 (graphics-presets): the patches of `patches` that lie in piece `piece` of a tile cut into `perSide` x
+ * `perSide` square pieces (piece = column + row * perSide, in patches' X and Y as `layerIndices` numbers them).
+ */
+export function piecePatches(patches: Uint8Array, piece: number, perSide: number): Uint8Array {
+  const side = NUM_PATCHES_PER_SIDE / perSide;
+  const firstX = (piece % perSide) * side;
+  const firstY = Math.floor(piece / perSide) * side;
+  const out = new Uint8Array(PATCH_COUNT);
+  for (let y = firstY; y < firstY + side; y++) {
+    for (let x = firstX; x < firstX + side; x++) {
+      const p = x + y * NUM_PATCHES_PER_SIDE;
+      if (patches[p] !== 0) out[p] = 1;
+    }
+  }
+  return out;
+}
+
+/**
+ * 2026-11-28 (graphics-presets): a sphere holding every vertex of the patches of `patches` (each patch's 9 x 9), for
+ * three.js' frustum test of a piece of ground; an empty sphere when there is none.
+ */
+export function patchesBoundingSphere(vertices: BufferGeometry, patches: Uint8Array): Sphere {
+  const position = vertices.getAttribute('position');
+  const box = new Box3();
+  const point = new Vector3();
+  for (let p = 0; p < PATCH_COUNT; p++) {
+    if (patches[p] === 0) continue;
+    const firstRow = Math.floor(p / NUM_PATCHES_PER_SIDE) * PATCH_SIZE;
+    const firstCol = (p % NUM_PATCHES_PER_SIDE) * PATCH_SIZE;
+    for (let row = firstRow; row <= firstRow + PATCH_SIZE; row++) {
+      for (let col = firstCol; col <= firstCol + PATCH_SIZE; col++) {
+        box.expandByPoint(point.fromBufferAttribute(position, row * VERTICES_PER_SIDE + col));
+      }
+    }
+  }
+  return box.isEmpty() ? new Sphere() : box.getBoundingSphere(new Sphere());
 }
