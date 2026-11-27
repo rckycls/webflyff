@@ -128,7 +128,7 @@ export const GRAPHICS_STEP_NAMES = ['Fastest', 'Fast', 'Balanced', 'Good', 'Best
 export const FRAME_RATE_CAPS: readonly [30, 60, null] = [30, 60, null];
 
 /** The Video page's High / Middle / Low radio groups. */
-export const LEVEL_OPTIONS = ['objectRange', 'crowd', 'resolution'] as const;
+export const LEVEL_OPTIONS = ['objectRange', 'crowd', 'resolution', 'detail', 'effects', 'frameRate'] as const;
 export type LevelOption = typeof LEVEL_OPTIONS[number];
 
 /** 2026-11-28 (graphics-presets): what the Graphics slider sets, in this order. */

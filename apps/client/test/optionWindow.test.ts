@@ -2,7 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OptionWindow } from '../src/world/hud/optionWindow';
 import type { OptionHost } from '../src/world/hud/optionWindow';
-import { DEFAULT_GAME_OPTIONS } from '../src/world/options/gameOptions';
+import { DEFAULT_GAME_OPTIONS, presetValues } from '../src/world/options/gameOptions';
+import type { GameOptions } from '../src/world/options/gameOptions';
 import { DEFAULT_OPTIONS } from '../src/world/friends/messenger';
 
 const ART = { url: (key: string) => key, sheets: null };
@@ -14,7 +15,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function make(settings: { effects: number; music: number } | null = { effects: 10, music: 5 }, mode = 0) {
+function make(settings: { effects: number; music: number } | null = { effects: 10, music: 5 }, mode = 0, game: Partial<GameOptions> = {}, antialiasActive = true) {
   const calls: string[] = [];
   const audio = settings === null ? null : {
     settings,
@@ -23,7 +24,7 @@ function make(settings: { effects: number; music: number } | null = { effects: 1
   };
   const host: OptionHost = {
     audio,
-    game: { ...DEFAULT_GAME_OPTIONS },
+    game: { ...DEFAULT_GAME_OPTIONS, ...game },
     friend: { ...DEFAULT_OPTIONS },
     saveGame: () => calls.push('saveGame'),
     saveFriend: () => calls.push('saveFriend'),
@@ -32,6 +33,8 @@ function make(settings: { effects: number; music: number } | null = { effects: 1
     sendDuelRequests: (accept) => calls.push(`duel ${accept}`),
     translucent: (on) => calls.push(`translucent ${on}`),
     display: (option) => calls.push(`display ${option}`),
+    touch: () => false, // 2026-11-28 (graphics-presets)
+    antialiasActive,
   };
   const w = new OptionWindow(ART, host, document);
   made.push(w);
@@ -283,7 +286,8 @@ describe('OptionWindow: Neuz\'s Option window, its Game / Audio page (APP_OPTEX_
       const { w, check } = make();
       // the page at (15, 6): Resolution in Field Detail's row (WIDC_TERRAIN_LOD_HIGH 108,30), Object Range at its own
       // (WIDC_OBJECT_DISTANT_MID 170,52), Characters in Object Detail's (WIDC_OBJECT_LOD_LOW 234,74)
-      expect([level(w, 'resolution', 0).style.left, level(w, 'resolution', 0).style.top]).toEqual(['123px', '36px']);
+      // 2026-11-28 (graphics-presets): 24 px left of V15's, so that Resolution's four radios (Auto too) fit its row
+      expect([level(w, 'resolution', 0).style.left, level(w, 'resolution', 0).style.top]).toEqual(['99px', '36px']);
       expect([level(w, 'objectRange', 1).style.left, level(w, 'objectRange', 1).style.top]).toEqual(['185px', '58px']);
       expect([level(w, 'crowd', 2).style.left, level(w, 'crowd', 2).style.top]).toEqual(['249px', '80px']);
       expect([check('zoomExpand').style.left, check('zoomExpand').style.top]).toEqual(['303px', '34px']);
@@ -356,5 +360,97 @@ describe('OptionWindow: Neuz\'s Option window, its Game / Audio page (APP_OPTEX_
     expect(bar('music').getAttribute('aria-disabled')).toBe('true');
     press('music', 80);
     expect(calls).toEqual([]);
+  });
+});
+
+describe('2026-11-28 (graphics-presets): the Video page\'s Graphics slider and its settings', () => {
+  const slider = (w: OptionWindow) => w.frame.element.querySelector<HTMLElement>('[data-option="graphics"]')!;
+  const stepName = (w: OptionWindow) => w.frame.element.querySelector<HTMLElement>('[data-static="graphicsStep"]')!.textContent;
+  const radio = (w: OptionWindow, option: string, value: number) =>
+    w.frame.element.querySelector<HTMLButtonElement>(`.hud-radio[data-option="${option}"][data-value="${value}"]`)!;
+  const key = (w: OptionWindow, name: string) => slider(w).dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
+  const reloadNote = (w: OptionWindow) => w.frame.element.querySelector<HTMLElement>('[data-static="reloadNote"]')!;
+
+  it('the slider shows the kept step and its name; Custom says "Custom"', () => {
+    const { w } = make();
+    expect(slider(w).getAttribute('role')).toBe('slider');
+    expect(slider(w).getAttribute('aria-valuemax')).toBe('4');
+    expect(slider(w).getAttribute('aria-valuenow')).toBe('4');
+    expect(stepName(w)).toBe('Best Looking');
+    const text = w.frame.element.textContent ?? '';
+    for (const label of ['Fastest', 'Best Looking', 'Graphics', 'Detail', 'Effects', 'Frame Rate', 'Auto', 'Max', 'Anti-Aliasing']) expect(text).toContain(label);
+    expect(text).not.toContain('Water');
+    expect(stepName(make(undefined, 0, { graphics: 'custom' }).w)).toBe('Custom');
+    expect(stepName(make(undefined, 0, { graphics: 2, ...presetValues(2, false) }).w)).toBe('Balanced');
+  });
+
+  it('a step down sets the step\'s values, keeps them, applies only those that changed, and shows them', () => {
+    const { w, host, calls } = make();
+    calls.length = 0;
+    key(w, 'ArrowLeft'); // Best Looking -> Good: only Object Range changes on a PC
+    expect(host.game).toMatchObject({ graphics: 3, ...presetValues(3, false) });
+    expect(calls).toEqual(['saveGame', 'display objectRange']);
+    expect(stepName(w)).toBe('Good');
+    calls.length = 0;
+    key(w, 'ArrowLeft'); // Good -> Balanced
+    expect(host.game).toMatchObject({ graphics: 2, ...presetValues(2, false) });
+    expect(calls).toEqual([
+      'saveGame', 'display resolution', 'display crowd', 'display detail', 'display effects', 'display frameRate', 'display antiAliasing',
+    ]);
+    expect(radio(w, 'resolution', 3).getAttribute('aria-checked')).toBe('true');
+    expect(radio(w, 'detail', 1).getAttribute('aria-checked')).toBe('true');
+    expect(radio(w, 'frameRate', 1).getAttribute('aria-checked')).toBe('true');
+    expect(slider(w).getAttribute('aria-valuenow')).toBe('2');
+  });
+
+  it('a press on the bar moves one step towards it, as the volume sliders do; never past the ends', () => {
+    const { w, host } = make();
+    slider(w).dispatchEvent(new MouseEvent('pointerdown', { clientX: 0, bubbles: true }));
+    expect(host.game.graphics).toBe(3);
+    key(w, 'ArrowRight');
+    key(w, 'ArrowRight');
+    expect(host.game.graphics).toBe(4);
+  });
+
+  it('a setting the slider covers changed by hand makes it say Custom; a name or camera check does not', () => {
+    const { w, host, check } = make();
+    radio(w, 'detail', 2).click();
+    expect(host.game).toMatchObject({ detail: 2, graphics: 'custom' });
+    expect(stepName(w)).toBe('Custom');
+    const other = make();
+    other.check('showOthersName').click();
+    other.check('cameraLock').click();
+    expect(other.host.game.graphics).toBe(4);
+    check('myItemGlow').click();
+    expect(host.game.graphics).toBe('custom');
+  });
+
+  it('Resolution has High, Middle, Low and Auto; Frame Rate 30, 60 and Max; Detail and Effects High, Middle, Low', () => {
+    const { w, host, calls } = make();
+    expect([0, 1, 2, 3].map((v) => radio(w, 'resolution', v).textContent)).toEqual(['High', 'Middle', 'Low', 'Auto']);
+    expect([0, 1, 2].map((v) => radio(w, 'frameRate', v).textContent)).toEqual(['30', '60', 'Max']);
+    for (const option of ['detail', 'effects']) expect([0, 1, 2].map((v) => radio(w, option, v).textContent)).toEqual(['High', 'Middle', 'Low']);
+    radio(w, 'resolution', 3).click();
+    radio(w, 'frameRate', 0).click();
+    expect(host.game).toMatchObject({ resolution: 3, frameRate: 0, graphics: 'custom' });
+    expect(calls).toContain('display resolution');
+    expect(calls).toContain('display frameRate');
+    expect(radio(w, 'resolution', 3).getAttribute('aria-checked')).toBe('true');
+    expect(radio(w, 'resolution', 0).getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('the reload line shows only while Anti-Aliasing differs from what the page\'s renderer was made with', () => {
+    const { w, host, check } = make();
+    expect(reloadNote(w).hidden).toBe(true);
+    check('antiAliasing').click();
+    expect(host.game.antiAliasing).toBe(false);
+    expect(reloadNote(w).hidden).toBe(false);
+    check('antiAliasing').click();
+    expect(reloadNote(w).hidden).toBe(true);
+    // the slider changing it says so too
+    const slid = make(undefined, 0, {}, true);
+    for (let i = 0; i < 2; i++) key(slid.w, 'ArrowLeft');
+    expect(slid.host.game.antiAliasing).toBe(false);
+    expect(reloadNote(slid.w).hidden).toBe(false);
   });
 });

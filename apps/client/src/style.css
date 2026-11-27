@@ -2720,6 +2720,8 @@ fieldset:disabled .btn {
   .hud-option[data-phone] .hud-res-static-text { font-family: Verdana, Tahoma, sans-serif; font-size: 12px; }
   .hud-option[data-phone] .hud-tab-title { font-family: Verdana, Tahoma, sans-serif; font-size: 12px; text-align: center; }
 }
+/* 2026-11-28 (graphics-presets): the Graphics slider's step name reads as a value, as the radios' labels do */
+.hud-option-static[data-static='graphicsStep'] .hud-res-static-text { color: #000000; text-shadow: none; }
 /* 2026-11-17 (view-equip-options): Translucency (`CWndBase::m_nAlpha` 128): the windows' own pictures at 128 of 255, their
    words and controls as they are (WndBase.cpp:661-690, RenderWnd) */
 .world-hud[data-translucent] .hud-window-frame { opacity: 0.502; }

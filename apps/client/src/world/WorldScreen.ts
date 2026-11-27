@@ -3274,6 +3274,8 @@ export class WorldScreen {
       sendDuelRequests: (accept) => this.session.sendDuelRequests(accept),
       translucent: (on) => this.applyWindowAlpha(on),
       display: (option) => this.applyDisplay(option), // 2026-11-27 (display-options): the Video page
+      touch: () => this.pointerKind() === 'touch', // 2026-11-28 (graphics-presets): its Graphics steps
+      antialiasActive: this.page?.antialias ?? true,
     }, doc);
     this.applyWindowAlpha(this.gameOptions.translucent);
     this.queryEquipWindow = new QueryEquipWindow(this.hudArt!, this.data!, doc);

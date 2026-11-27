@@ -17,6 +17,7 @@ import {
   self, sentOf, tapMover, targetsOf,
 } from './worldHarness';
 import type { Gateway } from './worldHarness';
+import { presetValues } from '../src/world/options/gameOptions';
 
 test.setTimeout(120_000);
 
@@ -109,6 +110,8 @@ test('View equipment: QUERYEQUIP for the player, the View window with its parts 
 });
 
 test('the Option window\'s Game / Audio page: the radios kept or sent; trades and party invites refused by them', async ({ page }) => {
+  const touch = test.info().project.use.hasTouch === true;
+  const firstStep = touch ? 2 : 4;
   const script = scriptOf();
   const gateway = await playGateway(page, script);
   await enterFlaris(page);
@@ -134,9 +137,9 @@ test('the Option window\'s Game / Audio page: the radios kept or sent; trades an
     trade: false, party: false, autoAttack: true, translucent: true, battleMusic: false,
     // 2026-11-20: the camera options kept beside them (mouse-drag, phone-camera-invert)
     cameraLock: true, zoomLimit: true, invertCameraUp: false, invertCameraTurn: false,
-    // 2026-11-27: the Video page's (display-options), as they start
-    showMyName: true, showOthersName: true, showMonsterName: true, showPetName: true, myItemGlow: true, othersItemGlow: true,
-    objectRange: 1, crowd: 0, resolution: 0,
+    // 2026-11-27: the Video page's (display-options), as they start; 2026-11-28 (graphics-presets) the device's first step
+    showMyName: true, showOthersName: true, showMonsterName: true, showPetName: true,
+    ...presetValues(firstStep, touch), graphics: firstStep,
   });
   await shot(page, 'option-window-changed');
   // a trade request from Lead: BLOCK 3, no window
