@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  JOB_CHAINS, JOB_NAMES, dueTier, jobDescription, jobSlots, nextChangeLevel, ownExpPercent,
+  JOB_CHAINS, JOB_NAMES, dueTier, jobDescription, jobSlots, nextChangeLevel, notDueText, ownExpPercent,
 } from '../src/world/jobs/quickJobChange';
 
 const none = (): boolean => false;
@@ -83,6 +83,7 @@ describe('the names, the texts and the chains', () => {
     expect(jobDescription(16)).toContain('level 60');
     expect(jobDescription(16)).toContain('Knight Master');
     expect(jobDescription(24)).toContain('level 121');
+    expect(jobDescription(24)).toContain('15 stat points'); // AddGPPoint( 15 ), mada_redrobegirl_8
     for (const job of JOB_NAMES.keys()) expect(jobDescription(job).length).toBeGreaterThan(40);
   });
 
@@ -105,5 +106,38 @@ describe('the names, the texts and the chains', () => {
 
   it('gives the next change\'s level', () => {
     expect([0, 1, 6, 16, 24].map(nextChangeLevel)).toEqual([15, 60, 120, 120, null]);
+  });
+});
+
+// owner 2026-11-28 ("review quick job change level and exp requirements"): the line while nothing is due names the change
+// and where the player stands; the second job's change is at 60, the 120 at 99.99% EXP is the Master's and the Hero's
+describe('notDueText: the next change, what it needs and where the player stands', () => {
+  it('a Vagrant below 15: the 1st job change at 15', () => {
+    expect(notDueText(0, 9, 4210)).toBe('Your 1st job change opens at level 15. You are level 9.');
+  });
+
+  it('a first job below 60: the 2nd job change at 60 (never 120)', () => {
+    expect(notDueText(1, 42, 5000)).toBe('Your 2nd job change opens at level 60. You are level 42.');
+    expect(notDueText(4, 59, 9999)).toBe('Your 2nd job change opens at level 60. You are level 59.');
+  });
+
+  it('a second job: the Master change at 120 with 99.99% EXP; at 120 the EXP it has', () => {
+    expect(notDueText(6, 98, 1234)).toBe('Your Master change opens at level 120 with 99.99% EXP. You are level 98.');
+    expect(notDueText(7, 120, 5421)).toBe('Your Master change opens at level 120 with 99.99% EXP. You are level 120 with 54.21% EXP.');
+    expect(notDueText(13, 120, 9998)).toBe('Your Master change opens at level 120 with 99.99% EXP. You are level 120 with 99.98% EXP.');
+  });
+
+  it('a Master: the Hero change at 120 with 99.99% EXP; a Hero: none', () => {
+    expect(notDueText(16, 60, 0)).toBe('Your Hero change opens at level 120 with 99.99% EXP. You are level 60.');
+    expect(notDueText(23, 120, 0)).toBe('Your Hero change opens at level 120 with 99.99% EXP. You are level 120 with 0.00% EXP.');
+    expect(notDueText(24, 121, 0)).toBe('There is no job change after Hero.');
+    expect(notDueText(31, 129, 0)).toBe('There is no job change after Hero.');
+  });
+
+  it('agrees with dueTier: each line is for a player not due, at the level nextChangeLevel names', () => {
+    for (const [job, level] of [[0, 14], [1, 59], [6, 119], [16, 119]] as const) {
+      expect(dueTier(job, level, 9999)).toBeNull();
+      expect(notDueText(job, level, 9999)).toContain(`opens at level ${nextChangeLevel(job)}`);
+    }
   });
 });

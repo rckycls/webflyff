@@ -153,12 +153,18 @@ describe('the Quick Job Change window', () => {
     expect(window.isOpen).toBe(false);
   });
 
-  it('toggle() at Lv14 says "Your next job change opens at level 15."', () => {
+  it('toggle() at Lv14 says "Your 1st job change opens at level 15. You are level 14."', () => {
     const fake = host(0, 14);
     const window = made(fake);
     window.toggle();
     expect(window.isOpen).toBe(false);
-    expect(fake.said).toEqual(['Your next job change opens at level 15.']);
+    expect(fake.said).toEqual(['Your 1st job change opens at level 15. You are level 14.']);
+  });
+
+  it('toggle() for a Lv120 Knight at 54.21% names the Master change and its EXP (owner 2026-11-28)', () => {
+    const fake = host(6, 120, 5421);
+    made(fake).toggle();
+    expect(fake.said).toEqual(['Your Master change opens at level 120 with 99.99% EXP. You are level 120 with 54.21% EXP.']);
   });
 
   it('jobChanged() closes both boxes', () => {
