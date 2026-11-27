@@ -2,7 +2,8 @@
 // addEventListener from its root, so a small fake root stands in for the document.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Overlay } from '../src/overlay/Overlay';
+import { Overlay, screenLine } from '../src/overlay/Overlay';
+import type { ScreenView } from '../src/overlay/Overlay';
 
 class FakeElement {
   hidden = false;
@@ -295,5 +296,21 @@ describe('Overlay hidden (2026-11-12, a build made for the players)', () => {
     overlay.frame(0.5);
     expect(overlay.snapshot().errors).toEqual(['A missing file']);
     expect(overlay.snapshot().fps).toBeCloseTo(2, 5);
+  });
+});
+
+// 2026-11-28 (owner's iPhone Home Screen app, "touch is not accurate"): the sizes line, for a report from a real phone
+describe('screenLine', () => {
+  it('says the screen, the page with its offset, the game, and "app" in a Home Screen app', () => {
+    const view: ScreenView = {
+      screen: { width: 430, height: 932 }, devicePixelRatio: 3, innerWidth: 780, innerHeight: 430,
+      visualViewport: { width: 430, height: 873, offsetLeft: 0, offsetTop: 0 }, navigator: { standalone: true },
+    };
+    expect(screenLine(view)).toBe('screen 430x932 @3x   page 430x873 at 0,0   game 780x430   app');
+  });
+  it('leaves out what a browser lacks, and is nothing without a screen (Node)', () => {
+    expect(screenLine({ screen: { width: 1280, height: 720 }, innerWidth: 1280, innerHeight: 720, matchMedia: () => ({ matches: false }) }))
+      .toBe('screen 1280x720 @1x   game 1280x720');
+    expect(screenLine({})).toBeNull();
   });
 });

@@ -225,6 +225,8 @@ export class Overlay {
       `tiles ${s.tiles}   models ${s.models}   textures ${s.textures}`,
       `device: ${s.device}`,
     ];
+    const sizes = screenLine(globalThis as unknown as ScreenView);
+    if (sizes !== null) lines.push(sizes);
     const r = this.renderCounts;
     if (r !== null) lines.splice(3, 0, `draws ${r.drawCalls}   triangles ${r.triangles.toLocaleString('en-US')}`);
     const m = this.messageCounts;
@@ -237,4 +239,33 @@ export class Overlay {
     }
     this.text.textContent = lines.join('\n');
   }
+}
+
+/** What `screenLine` reads of the window (the global object in a browser; nothing in Node). */
+export interface ScreenView {
+  screen?: { width: number; height: number };
+  devicePixelRatio?: number;
+  innerWidth?: number;
+  innerHeight?: number;
+  visualViewport?: { width: number; height: number; offsetLeft: number; offsetTop: number } | null;
+  navigator?: { standalone?: boolean };
+  matchMedia?: (query: string) => { matches: boolean };
+}
+
+/**
+ * 2026-11-28 (owner: the iPhone Home Screen app, "touch is not accurate"): the sizes a touch screen's layout depends on, for
+ * a report from a real phone: the screen, the page as the browser shows it (the visual viewport, never turned by
+ * turnedFrame.ts) with its offset, the game's own (`innerWidth` x `innerHeight`: the turned frame's when it is turned),
+ * and "app" inside a Home Screen app. Null where there is no screen (Node).
+ */
+export function screenLine(view: ScreenView): string | null {
+  const screen = view.screen;
+  if (screen === undefined) return null;
+  const round = (n: number): number => Math.round(n * 10) / 10;
+  const vv = view.visualViewport ?? null;
+  const app = view.navigator?.standalone === true || view.matchMedia?.('(display-mode: standalone)').matches === true
+    || view.matchMedia?.('(display-mode: fullscreen)').matches === true;
+  return `screen ${screen.width}x${screen.height} @${round(view.devicePixelRatio ?? 1)}x`
+    + (vv === null ? '' : `   page ${round(vv.width)}x${round(vv.height)} at ${round(vv.offsetLeft)},${round(vv.offsetTop)}`)
+    + `   game ${view.innerWidth ?? 0}x${view.innerHeight ?? 0}${app ? '   app' : ''}`;
 }

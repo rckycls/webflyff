@@ -179,6 +179,8 @@ test("the game page's Home Screen app: its manifest and icons", async ({ page })
     return {
       ok: response.ok, manifest: { ...manifest, icons }, appleIcon: await size(href('apple-touch-icon')),
       capable: document.querySelector('meta[name="apple-mobile-web-app-capable"]')?.getAttribute('content'),
+      // 2026-11-28: an opaque bar (a translucent one made the iPhone app's taps miss)
+      statusBar: document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')?.getAttribute('content'),
     };
   });
   expect(found.ok).toBe(true);
@@ -188,4 +190,5 @@ test("the game page's Home Screen app: its manifest and icons", async ({ page })
   expect(found.manifest.icons).toEqual(['192x192 any 192', '512x512 any 512', '512x512 maskable 512']);
   expect(found.appleIcon).toBe(180);
   expect(found.capable).toBe('yes');
+  expect(found.statusBar).toBe('black');
 });
