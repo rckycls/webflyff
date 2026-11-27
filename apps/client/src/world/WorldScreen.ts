@@ -170,9 +170,11 @@ import { MMI_QUERYEQUIP } from './party/playerMenu';
 import { QueryEquipWindow } from './hud/queryEquipWindow';
 import type { QueryEquipTarget } from './hud/queryEquipWindow';
 import {
-  CROWD_LIMITS, GLOW_LIMITS, combatMusicOf, fixedResolutionScale, gameOptionCommand, isTouchScreen, loadGameOptions, saveGameOptions,
+  CROWD_LIMITS, FRAME_RATE_CAPS, GLOW_LIMITS, combatMusicOf, fixedResolutionScale, gameOptionCommand, isTouchScreen, loadGameOptions,
+  saveGameOptions,
 } from './options/gameOptions';
 import type { GameOptions } from './options/gameOptions';
+import { FramePacer } from './options/framePacer';
 import type { QueryEquipPart } from '@flyffweb/protocol';
 import { vipLevelOf } from '@flyffweb/protocol';
 import { PartyHpBars } from './render/PartyHpBars';
@@ -726,6 +728,8 @@ export class WorldScreen {
    */
   // 2026-11-28 (graphics-presets): the defaults and the first visit depend on the device (a phone: Balanced)
   private readonly gameOptions = loadGameOptions(autoPlayStorage(), isTouchScreen(globalThis));
+  /** 2026-11-28 (graphics-presets): the Video page's Frame Rate: a frame is drawn on its schedule only (options/framePacer.ts). */
+  private readonly pacer = Object.assign(new FramePacer(), { cap: FRAME_RATE_CAPS[this.gameOptions.frameRate] });
   /** 2026-11-17 (view-equip-options): the View Equipment window (hud/queryEquipWindow.ts). */
   private queryEquipWindow: QueryEquipWindow | undefined;
   private friendHud: FriendHud | undefined;
@@ -4087,6 +4091,10 @@ export class WorldScreen {
   }
 
   private frame(now: number): void {
+    // 2026-11-28 (graphics-presets): the Video page's Frame Rate skips the frames off its schedule, once the world is on
+    // screen (the first frame is always drawn) and not while the test hooks step it (paused); the rules steps are owed
+    // to the next drawn frame, as the clock's pulses go on alone
+    if (!this.paused && this.stageDrawn && !this.pacer.shouldDraw(now)) return;
     // 2026-11-27: the rules steps owed by now run first, so the frame draws the world as it is (the clock's pulses alone
     // left a frame now with two steps, the next with none: the town froze a frame, then jumped)
     if (!this.paused) this.simulationClock?.pump();
@@ -6151,6 +6159,9 @@ this.follow(world, stage);
         break;
       case 'resolution':
         if (this.services !== undefined) setRenderScale(this.services.renderer, fixedResolutionScale(this.gameOptions.resolution));
+        break;
+      case 'frameRate': // 2026-11-28 (graphics-presets)
+        this.pacer.cap = FRAME_RATE_CAPS[this.gameOptions.frameRate];
         break;
       default:
         break;
