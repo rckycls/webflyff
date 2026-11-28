@@ -5,8 +5,8 @@
 // test/support/memoryQuizStore.ts. Times are UTC milliseconds.
 
 import type {
-  AnnouncementKind, EventQuestion, PoolQuestion, QuizAnnouncement, QuizCounts, QuizEvent, QuizEventStatus, QuizKind,
-  QuizParticipant, QuizSettings,
+  AnnouncementKind, ChoiceIndex, Choices, EventQuestion, PoolQuestion, QuizAnnouncement, QuizCounts, QuizEvent, QuizEventStatus,
+  QuizItem, QuizKind, QuizParticipant, QuizSettings,
 } from './quizTypes';
 
 /** One (Manila date, slot time) event to make when it is not there yet. */
@@ -68,4 +68,27 @@ export interface QuizStore {
   announcements(since: number): Promise<QuizAnnouncement[]>;
   /** Humans + bots. */
   registered(eventId: number): Promise<number>;
+}
+
+// The reward mails (Task 5), as `flyffweb_admin`: the rewards waiting for their mails, each written once.
+export interface QuizRewardRow { id: number; eventId: number; idPlayer: string; characterName: string; items: QuizItem[]; bound: boolean; tries: number }
+export interface QuizMailStore {
+  pendingRewards(limit: number, afterId: number): Promise<QuizRewardRow[]>;  // status waiting
+  pendingReward(id: number): Promise<QuizRewardRow | undefined>;
+  send(reward: QuizRewardRow, title: string, text: string): Promise<{ result: 0 | 1 }>; // 1 written now or before
+  markSent(id: number, at: number): Promise<void>;
+  markFailed(id: number, error: string, at: number): Promise<void>;          // tries + 1, lastError
+}
+
+// The panel's Quiz tab (Task 6), as `flyffweb_admin`.
+export interface QuizCategory { id: number; key: string; name: string; enabled: boolean; questions: number }
+export interface AdminQuestion { id: number; categoryId: number; text: string; choices: Choices; right: ChoiceIndex; explanation: string; enabled: boolean; deleted: boolean; uses: number; lastUsedAt: number | null }
+export interface AdminQuizEvent extends QuizEvent { rewardsSent: number; rewardsWaiting: number; rewardsFailed: number }
+export interface QuizAdminStore {
+  settings(): Promise<QuizSettings>; saveSettings(s: QuizSettings): Promise<void>;
+  categories(): Promise<QuizCategory[]>; saveCategory(c: { id?: number; name: string; enabled: boolean }): Promise<number>;
+  questions(q: { page: number; perPage: number; categoryId?: number; search?: string; showDeleted?: boolean }): Promise<{ rows: AdminQuestion[]; total: number }>;
+  saveQuestion(q: { id?: number; categoryId: number; text: string; choices: Choices; right: ChoiceIndex; explanation: string; enabled: boolean }): Promise<number | 'duplicate'>;
+  deleteQuestion(id: number): Promise<'deleted' | 'hidden'>;   // hidden (kept for history) once it was ever used
+  events(page: number, perPage: number): Promise<{ rows: AdminQuizEvent[]; total: number }>;
 }
