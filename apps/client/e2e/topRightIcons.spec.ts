@@ -17,11 +17,13 @@ test.setTimeout(120_000);
 // failed at 730 px: the target bar over an icon); 2026-11-17 (owner): FlyffWeb's own Start-menu icon (src/icons/), no longer the trophy
 // 2026-11-20 (owner, "replace autoplay icon with teleporter and rearrange the 10 icons"): the first row the player's own
 // windows and the Teleport, the second the map, the others and the extras; Auto Play's icon is the AUTO button's
+// 2026-11-28 (owner, "make the icons above 2x6, add item directory and redeem code"): two rows of six, the Item
+// Directory last of the first, the Redeem Code last of the second, each with its own icon
 const SHORTCUTS = [
   ['Character', 'icon_character'], ['Bag', 'icon_inventory'], ['Skill', 'icon_skill'], ['Quest', 'icon_quest'],
-  ['Teleport', 'icon_teleport'],
+  ['Teleport', 'icon_teleport'], ['Item Directory', 'icon_itemdirectory'],
   ['World Map', 'icon_applet'], ['Party', 'icon_troupe'], ['Messenger', 'icon_messenger'], ['Pet Filter', 'icon_petfilter'],
-  ['Siege Ranking', 'icon_siegeranking'],
+  ['Siege Ranking', 'icon_siegeranking'], ['Redeem Code', 'icon_redeemcode'],
 ] as const;
 // custom (owner 2026-11-27): the full screen button after them, in a third row under the first (e2e/fullscreen.spec.ts)
 const LABELS = [...SHORTCUTS.map(([label]) => label), 'Stats', 'Full Screen'];
@@ -66,7 +68,7 @@ async function layout(page: Page): Promise<{
   });
 }
 
-test('top-right shortcuts: the important Start-menu icons in two rows of five, on the phone and the desktop, named everywhere', async ({ page, isMobile }, info) => {
+test('top-right shortcuts: the important Start-menu icons in two rows of six, on the phone and the desktop, named everywhere', async ({ page, isMobile }, info) => {
   await playGateway(page, createWorldScript({
     playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE,
     self: writeAddSelf(SELF_ID, { ...self, player: { ...SELF_PLAYER, own: newVagrantOwn() } }),
@@ -172,9 +174,9 @@ test('top-right shortcuts: the important Start-menu icons in two rows of five, o
 
   // 2026-11-13 (owner): two rows left of the Navigator, the second an icon and 4 px under the first, column under column;
   // Stats under them; the target bar at the top centre; the quest list at the left, under the status window. 2026-11-18
-  // (owner): two rows of five.
-  const [first, second] = [icons.slice(0, 5), icons.slice(5)];
-  expect([first.length, second.length]).toEqual([5, 5]);
+  // (owner): two rows of five; 2026-11-28 (owner): of six.
+  const [first, second] = [icons.slice(0, 6), icons.slice(6)];
+  expect([first.length, second.length]).toEqual([6, 6]);
   for (const row of [first, second]) for (const icon of row) expect(icon.y).toBeCloseTo(row[0]!.y, 0);
   expect(second[0]!.y - first[0]!.y).toBeCloseTo(first[0]!.height + 4, 0);
   expect((await stats.boundingBox())!.y).toBeGreaterThanOrEqual(second[0]!.y + second[0]!.height);
@@ -308,7 +310,7 @@ async function expectDesktopIcons(page: Page, info: { outputPath: (name: string)
   const at = await layout(page);
   // custom (owner 2026-11-27): the full screen button after the ten, in a third row (e2e/fullscreen.spec.ts)
   expect(at.labels).toEqual([...SHORTCUTS.map(([label]) => label), 'Full Screen']);
-  const [first, second] = [at.icons.slice(0, 5), at.icons.slice(5, 10)];
+  const [first, second] = [at.icons.slice(0, 6), at.icons.slice(6, 12)]; // 2026-11-28: rows of six
   for (const row of [first, second]) {
     row.forEach((icon, i) => {
       expect(icon.y).toBeCloseTo(row[0]!.y, 0);
@@ -407,7 +409,7 @@ for (const { width, height, scale, safe } of [
   { width: 844, height: 390, scale: 3, safe: { left: 47, right: 47, bottom: 21 } },
   { width: 667, height: 375, scale: 2, safe: { left: 0, right: 0, bottom: 0 } },
 ]) {
-  test(`top-right shortcuts on an iPhone of ${width} x ${height} at ${scale}x: two rows of five, clear of the top`, async ({ browser, baseURL, isMobile }, info) => {
+  test(`top-right shortcuts on an iPhone of ${width} x ${height} at ${scale}x: two rows of six, clear of the top`, async ({ browser, baseURL, isMobile }, info) => {
     test.skip(!isMobile, 'the phone project only');
     const context = await browser.newContext({
       ...devices['Pixel 7 landscape'], viewport: { width, height }, deviceScaleFactor: scale, baseURL,

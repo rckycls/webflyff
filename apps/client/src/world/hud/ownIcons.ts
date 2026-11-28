@@ -8,6 +8,8 @@
 // champion's and MVP's crests over the name (`badgeKey`), which the name tags find the same way (WorldScreen's NameTagLayer).
 // 2026-11-20 (owner, "make one for Teleporter window and Awaken window"): the Teleport and Awaken windows' icons too, in
 // the place of the Blinkwing's and the Scroll of Awakening's item icons.
+// 2026-11-28 (owner, "create icons for Redeem Code, Item Directory and Vote"): those three windows' icons too, in the place
+// of the event coupon's, the magic book's and the Upcut Stone's item icons.
 
 // custom (owner 2026-11-20): the Quick Job Change window's icon (the same draw script) and its 24 job portraits, drawn
 // ahead from the game's own models by scripts/renderJobPortraits.ts (src/icons/jobs/job<N>_<m|f>.png).
@@ -18,9 +20,15 @@ import jobChange from '../../icons/icon_jobchange.png';
 import jobChangeBare from '../../icons/bare/icon_jobchange.png';
 import fullscreenBare from '../../icons/bare/icon_fullscreen.png';
 import fullscreenExitBare from '../../icons/bare/icon_fullscreenexit.png';
+import itemDirectory from '../../icons/icon_itemdirectory.png';
+import itemDirectoryBare from '../../icons/bare/icon_itemdirectory.png';
 import petFilter from '../../icons/icon_petfilter.png';
+import redeemCode from '../../icons/icon_redeemcode.png';
+import redeemCodeBare from '../../icons/bare/icon_redeemcode.png';
 import siegeRanking from '../../icons/icon_siegeranking.png';
 import teleport from '../../icons/icon_teleport.png';
+import vote from '../../icons/icon_vote.png';
+import voteBare from '../../icons/bare/icon_vote.png';
 import autoPlayBare from '../../icons/bare/icon_autoplay.png';
 import awakenBare from '../../icons/bare/icon_awaken.png';
 import petFilterBare from '../../icons/bare/icon_petfilter.png';
@@ -41,6 +49,9 @@ export const OWN_ICON_FILES = {
   awaken: 'Icon_Awaken.png',
   teleport: 'Icon_Teleport.png',
   jobChange: 'Icon_JobChange.png',
+  redeemCode: 'Icon_RedeemCode.png',
+  itemDirectory: 'Icon_ItemDirectory.png',
+  vote: 'Icon_Vote.png',
 } as const;
 
 /** The job portraits' URLs (the build's), by file name (`job6_m.png`). */
@@ -76,6 +87,12 @@ export const OWN_ICONS: ReadonlyMap<string, string> = new Map([
   ['ui/weeklymvp.png', weeklyMvp],
   ['ui/icon_jobchange.png', jobChange],
   ['ui/bare/icon_jobchange.png', jobChangeBare],
+  ['ui/icon_redeemcode.png', redeemCode],
+  ['ui/bare/icon_redeemcode.png', redeemCodeBare],
+  ['ui/icon_itemdirectory.png', itemDirectory],
+  ['ui/bare/icon_itemdirectory.png', itemDirectoryBare],
+  ['ui/icon_vote.png', vote],
+  ['ui/bare/icon_vote.png', voteBare],
   // custom (owner 2026-11-27): the full screen button's two icons (hud/fullscreenButton.ts), frameless only
   ['ui/bare/icon_fullscreen.png', fullscreenBare],
   ['ui/bare/icon_fullscreenexit.png', fullscreenExitBare],

@@ -51,13 +51,15 @@ export interface MobileTool {
 
 /**
  * The windows the phone's shortcuts open (2026-11-10, owner: "the important icons from the Start menu"), in two rows of
- * five (style.css), and their rank (`data-rank`). Status has no shortcut since 2026-11-15 (its window shows from the start).
+ * six (style.css; five until 2026-11-28), and their rank (`data-rank`). Status has no shortcut since 2026-11-15 (its window shows from the start).
  * Stats, the diagnostics panel, follows them, with no icon (WorldScreen).
  * 2026-11-20 (owner, "replace autoplay icon with teleporter and rearrange the 10 icons"): Auto Play's icon is the AUTO
  * button's now (autoPlay/autoButton.ts) and the Teleport window takes its place; the first row the player's own windows
  * (Character, Bag, Skill, Quest) and the Teleport, the second the map, the others and the extras (World Map, Party,
  * Messenger, Pet Filter, Siege Ranking). 2026-11-20 (owner, "add the 10 icons like mobile in desktop as well"): the
  * desktop shows the same ten (Stats has its own button there, on the diagnostics panel).
+ * 2026-11-28 (owner, "make the icons above 2x6, add item directory and redeem code"): twelve, the Item Directory last of
+ * the first row, the Redeem Code last of the second.
  */
 export const MOBILE_SHORTCUTS: ReadonlyArray<{ label: string; applet: number; window: TaskBarWindow; rank: number }> = [
   { label: 'Character', applet: AppId.CHARACTER3, window: 'character', rank: 3 },
@@ -65,12 +67,14 @@ export const MOBILE_SHORTCUTS: ReadonlyArray<{ label: string; applet: number; wi
   { label: 'Skill', applet: AppId.SKILL3, window: 'skills', rank: 2 },
   { label: 'Quest', applet: AppId.QUEST_EX_LIST, window: 'quests', rank: 4 },
   { label: 'Teleport', applet: AppId.TELEPORT, window: 'teleport', rank: 5 },
+  { label: 'Item Directory', applet: AppId.ITEM_DIRECTORY, window: 'itemDirectory', rank: 11 },
   { label: 'World Map', applet: AppId.MAP, window: 'worldmap', rank: 6 },
   { label: 'Party', applet: AppId.PARTY, window: 'party', rank: 7 },
   { label: 'Messenger', applet: AppId.MESSENGER_EX, window: 'messenger', rank: 8 },
   { label: 'Pet Filter', applet: AppId.PETFILTER, window: 'petFilter', rank: 9 },
   // 2026-11-15 (owner, Guild Siege C2): the Siege Ranking window, with FlyffWeb's own icon (2026-11-17, ownIcons.ts)
   { label: 'Siege Ranking', applet: AppId.SIEGE_RANKING, window: 'siegeRanking', rank: 10 },
+  { label: 'Redeem Code', applet: AppId.REDEEM_CODE, window: 'redeemCode', rank: 12 },
 ];
 
 /** 2026-11-20: the Start menu's name of an applet's line (a folder's too, taskBar.ts MENU), or null for none there. */

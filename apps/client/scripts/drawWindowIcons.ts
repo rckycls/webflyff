@@ -227,6 +227,77 @@ const PICTURES: Record<string, string> = {
 <path d="M15.5 4.2 L21.4 11 H18 V19.6 H13 V11 H9.6 Z" fill="url(#jcArrow)" stroke="#7a4206" stroke-width=".9" stroke-linejoin="round"/>
 <path d="M15.5 6.4 L18.6 10.2" stroke="#fff" stroke-width=".7" opacity=".85" stroke-linecap="round"/>`,
 
+  // 2026-11-28 (owner, "create icons for Redeem Code, Item Directory and Vote"):
+  // Redeem Code: a gold coupon, tilted, notched at both ends, its red stub torn along a dotted line, a red star on it
+  icon_redeemcode: `
+<defs>
+  <linearGradient id="rcTicket" x1="0" y1="-6" x2="0" y2="6" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#fff6c0"/><stop offset=".5" stop-color="#ffcc3a"/><stop offset="1" stop-color="#d88a10"/>
+  </linearGradient>
+  <linearGradient id="rcStub" x1="0" y1="-6" x2="0" y2="6" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#ff9a8a"/><stop offset=".5" stop-color="#e8322a"/><stop offset="1" stop-color="#a8141a"/>
+  </linearGradient>
+</defs>
+<g transform="translate(15.5 16.6) rotate(-18)">
+  <path d="M-10.5 -6 H10.5 V-2 A2 2 0 0 0 10.5 2 V6 H-10.5 V2 A2 2 0 0 0 -10.5 -2 Z" fill="url(#rcTicket)"/>
+  <path d="M-10.5 -6 H-4.5 V6 H-10.5 V2 A2 2 0 0 0 -10.5 -2 Z" fill="url(#rcStub)"/>
+  <path d="M-10.5 -6 H10.5 V-2 A2 2 0 0 0 10.5 2 V6 H-10.5 V2 A2 2 0 0 0 -10.5 -2 Z" fill="none" stroke="#6a3a06" stroke-width=".9" stroke-linejoin="round"/>
+  <path d="M-4.5 -5.3 V5.3" stroke="#6a3a06" stroke-width=".7" stroke-dasharray="1.1 .9"/>
+  <path d="${starPath(3.2, 0.2, 3.7, 1.55)}" fill="#e8322a" stroke="#7a1010" stroke-width=".7" stroke-linejoin="round"/>
+  <path d="M-3.4 -4.6 H9" stroke="#fff" stroke-width=".7" opacity=".75" stroke-linecap="round"/>
+  <circle cx="-7.6" cy="0" r="1" fill="#ffe0d8" stroke="#7a1010" stroke-width=".5"/>
+</g>
+<path d="${starPath(25, 6.8, 2.4, 0.55, 4)}" fill="#fff" stroke="#c87a08" stroke-width=".5" stroke-linejoin="round"/>`,
+
+  // Item Directory: a blue book with gold corners and pages showing, a magnifying glass over its lower right
+  icon_itemdirectory: `
+<defs>
+  <linearGradient id="idCover" x1="7" y1="0" x2="21" y2="0" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#2a4a9a"/><stop offset=".3" stop-color="#4a7ade"/><stop offset="1" stop-color="#2a4aa8"/>
+  </linearGradient>
+  <radialGradient id="idLens" cx="19.4" cy="18.8" r="4.8" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset=".7" stop-color="#cdeeff" stop-opacity=".85"/>
+    <stop offset="1" stop-color="#8ac8f0" stop-opacity=".9"/>
+  </radialGradient>
+  <linearGradient id="idRing" x1="0" y1="14" x2="0" y2="25" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#b8c4d8"/><stop offset="1" stop-color="#5a6680"/>
+  </linearGradient>
+</defs>
+<path d="M9.4 7.4 H22.4 V25 H9.4 Z" fill="#fffaf0" stroke="#5a4a3a" stroke-width=".8"/>
+<path d="M21 9 V24 M19.8 9 V24" stroke="#c8b8a0" stroke-width=".5"/>
+<path d="M7 5.6 H20.6 V23.6 H7 Z" fill="url(#idCover)" stroke="#142050" stroke-width="1" stroke-linejoin="round"/>
+<path d="M9.2 5.6 V23.6" stroke="#142050" stroke-width=".7"/>
+<path d="M7.6 6.4 V22.8" stroke="#8ab0ff" stroke-width=".6" opacity=".8"/>
+<path d="M17.6 5.6 H20.6 V8.6 Z M20.6 20.6 V23.6 H17.6 Z" fill="#ffc42a" stroke="#7a4a06" stroke-width=".5" stroke-linejoin="round"/>
+<path d="M14.8 9 L17 11.4 L14.8 13.8 L12.6 11.4 Z" fill="#ffd84a" stroke="#7a4a06" stroke-width=".6" stroke-linejoin="round"/>
+<path d="M11.6 16.4 H17.6 M11.6 18.4 H16" stroke="#9ab8ff" stroke-width=".7" opacity=".7"/>
+<path d="M22.6 22.2 L27.2 26.8" stroke="#2a1606" stroke-width="3.6" stroke-linecap="round"/>
+<path d="M22.6 22.2 L27.2 26.8" stroke="#a8682c" stroke-width="2.2" stroke-linecap="round"/>
+<circle cx="19.4" cy="18.8" r="4.8" fill="url(#idLens)" stroke="url(#idRing)" stroke-width="1.6"/>
+<circle cx="19.4" cy="18.8" r="5.6" fill="none" stroke="#2c2a4a" stroke-width=".7"/>
+<circle cx="19.4" cy="18.8" r="4" fill="none" stroke="#2c2a4a" stroke-width=".5"/>
+<path d="M17 16.6 A3 3 0 0 1 20 15.6" stroke="#fff" stroke-width=".8" fill="none" stroke-linecap="round"/>`,
+
+  // Vote: a white card with a green tick going into the slot of a blue ballot box with a gold star
+  icon_vote: `
+<defs>
+  <linearGradient id="vtBox" x1="7" y1="0" x2="24" y2="0" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#8ac8ff"/><stop offset=".45" stop-color="#3a84e0"/><stop offset="1" stop-color="#1e4aa0"/>
+  </linearGradient>
+  <linearGradient id="vtLid" x1="0" y1="13.4" x2="0" y2="16.8" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#4a8ae8"/><stop offset="1" stop-color="#1a3a8a"/>
+  </linearGradient>
+</defs>
+<g transform="translate(0 1.2) rotate(-8 15.5 10)">
+  <rect x="11" y="3.6" width="9" height="12" rx=".8" fill="#ffffff" stroke="#3a3a5a" stroke-width=".8"/>
+  <path d="M13 9.6 L15 11.8 L18.4 6.8" fill="none" stroke="#1f9a3a" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<rect x="7" y="16.2" width="17" height="10.4" rx=".8" fill="url(#vtBox)" stroke="#102a6a" stroke-width="1" stroke-linejoin="round"/>
+<rect x="5.8" y="13.6" width="19.4" height="3.2" rx=".8" fill="url(#vtLid)" stroke="#102a6a" stroke-width=".9"/>
+<rect x="10.6" y="14.6" width="9.8" height="1.2" rx=".5" fill="#0a1030"/>
+<path d="${starPath(15.5, 21.6, 3.3, 1.4)}" fill="#ffd84a" stroke="#7a4a06" stroke-width=".6" stroke-linejoin="round"/>
+<path d="M8 18 V25" stroke="#c8e6ff" stroke-width=".7" opacity=".7"/>`,
+
   // custom (owner 2026-11-27, "a full screen button"): the full screen button (hud/fullscreenButton.ts): a pale blue
   // screen with four blue corners pointing out; and, while in full screen, the four corners pointing in
   icon_fullscreen: `
