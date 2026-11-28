@@ -6,7 +6,9 @@ import {
   containerAdd, containerIsFull, freshContainer, tradeConsent,
 } from '../src/world/trade/itemContainer';
 import type { ItemContainer } from '../src/world/trade/itemContainer';
-import { TradeState, blockLine, dropAction, penyaText, quantityOf } from '../src/world/trade/tradeState';
+import {
+  MAX_PENYA, TradeState, blockLine, dropAction, overPenyaCap, overPenyaCapText, penyaText, quantityOf,
+} from '../src/world/trade/tradeState';
 import type { TradeContext } from '../src/world/trade/tradeState';
 
 const PACK: Record<number, number> = { 21: 1, 2029: 9999, 500: 100 };
@@ -189,6 +191,20 @@ describe('the drops and the quantity box', () => {
     expect(quantityOf('300', 12)).toBe(12);
     expect(quantityOf('7x', 12)).toBe(7);
     expect(quantityOf('5', 0)).toBe(0);
+  });
+
+  // owner 2026-11-28 ("Check gold trading", x100 penya): the World's last step cancels a trade that would take a side past
+  // INT_MAX (CheckTradeGold( m_pOwner, 0, nTraderGold )); the own side can be told before the OKs
+  it('finds the partner\'s penya that would pass the own penya limit, as the World\'s CheckTradeGold', () => {
+    expect(MAX_PENYA).toBe(2_147_483_647);
+    expect(overPenyaCap(2_147_483_647, 1)).toBe(true);
+    expect(overPenyaCap(2_147_483_646, 1)).toBe(false); // exactly at the limit: the World lets it through
+    expect(overPenyaCap(2_100_000_000, 100_000_000)).toBe(true);
+    expect(overPenyaCap(1_500_000_000, 1_500_000_000)).toBe(true);
+    expect(overPenyaCap(2_147_483_647, 0)).toBe(false); // no penya from the partner: nothing to warn of
+    expect(overPenyaCap(0, 2_147_483_647)).toBe(false);
+    expect(overPenyaCapText(2_000_000_000)).toBe('Their 2,000,000,000 penya would pass your 2,147,483,647 penya limit. '
+      + 'Cancel and trade for less.');
   });
 
   it('writes the penya with commas', () => {

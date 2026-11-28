@@ -32,11 +32,11 @@ const lead: AddedMover = {
 /** Lead's bag as TRADE sends it: three of item 4805 on its first object. */
 const LEAD_ITEMS: InventoryItem[] = [{ objectId: 0, itemId: 4805, count: 3 }];
 
-/** Webby with a stack of five (object 6), a sword (object 8) and 5000 penya; each object on its own bag position. */
-function scriptOf(): WorldScript {
+/** Webby with a stack of five (object 6), a sword (object 8) and 5000 penya (or `gold`); each object on its own bag position. */
+function scriptOf(gold = 5000): WorldScript {
   const own = newVagrantOwn();
   own.inventory = [{ objectId: 6, itemId: 2800, count: 5 }, { objectId: 8, itemId: 21, count: 1 }];
-  own.gold = 5000;
+  own.gold = gold;
   return createWorldScript({
     playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE,
     self: writeAddSelf(SELF_ID, { ...self, player: { ...SELF_PLAYER, own, equipmentObjectIds: Array(31).fill(NULL_ID) } }),
@@ -269,4 +269,30 @@ test('the asked side: the request window, its refusal, a cancel, and the partner
   gateway.pushCache(script.later([writeDelObj(LEAD_ID)]));
   await expect(trade(page)).toBeHidden();
   await expect(box(page)).toHaveCount(0);
+});
+
+// owner 2026-11-28 ("Check gold trading", x100 penya): Webby at the 2,147,483,647 cap, Lead putting 2,000,000,000 in. The
+// World would cancel at the end with no reason (CheckTradeGold); the window says why as the penya comes in, every digit shown
+test('ten-digit penya: the partner\'s penya past the own penya limit is red, with a box saying the trade will be cancelled', async ({ page }, info) => {
+  const script = scriptOf(2_147_483_647);
+  const gateway = await playGateway(page, script);
+  await enterFlaris(page);
+  await openLeadMenu(page, gateway);
+  await page.locator('.hud-mover-menu [data-menu-entry="2"]').click();
+  await expect.poll(() => sentOf(gateway, TradePacket.CONFIRMTRADE).length).toBe(1);
+  gateway.pushCache(script.later([writeTrade(LEAD_ID, LEAD, LEAD_ITEMS)]));
+  await expect(trade(page)).toBeVisible();
+  await expect(box(page)).toHaveCount(0);
+  gateway.pushCache(script.later([writeTradePutGold(LEAD_ID, 2_000_000_000)]));
+  const theirs = trade(page).locator('[data-trade="their-penya"]');
+  await expect(theirs).toContainText('2,000,000,000');
+  await expect(theirs).toHaveAttribute('data-over-cap', '');
+  await expect(box(page)).toHaveText('Their 2,000,000,000 penya would pass your 2,147,483,647 penya limit. Cancel and trade for less.');
+  // the whole text in the message box, nothing cut at its bottom (the phone's box is the narrow one)
+  expect(await box(page).evaluate((text) => text.scrollHeight <= text.clientHeight + 1)).toBe(true);
+  // every digit in its field, on both sides
+  const cut = await trade(page).locator('[data-trade$="penya"] .hud-res-static-text').evaluateAll((els) =>
+    els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
+  expect(cut).toEqual([]);
+  await page.screenshot({ path: info.outputPath('over-cap.png') });
 });

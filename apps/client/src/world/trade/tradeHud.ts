@@ -24,7 +24,7 @@ import { AmountBox } from '../hud/amountBox';
 import { ConfirmTradeWindow, TradeConfirmWindow, TradeWindow } from '../hud/trade/tradeWindows';
 import type { TradeCell } from '../hud/trade/tradeWindows';
 import type { ItemContainer, TradeSlot } from './itemContainer';
-import { TradeState, blockLine, dropAction, penyaText } from './tradeState';
+import { TradeState, blockLine, dropAction, overPenyaCap, overPenyaCapText, penyaText } from './tradeState';
 import type { TradeEvent } from './tradeState';
 
 /** What the trade sends (`WorldSession`'s). */
@@ -75,6 +75,8 @@ export interface TradeHudScreen {
 }
 
 const WHITE = 0xffffffff;
+/** `TID_GAME_LIMITPENYA`'s red. */
+const RED = 0xffff0000;
 
 /** What the quantity box is for: an item's count for a slot, or the penya. */
 type GoldTarget = { kind: 'item'; slot: number; objectId: number } | { kind: 'gold' };
@@ -90,6 +92,8 @@ export class TradeHud {
   private goldTarget: GoldTarget | null = null;
   /** The world left: the window closes with no TRADECANCEL (the session is gone). */
   private quiet = false;
+  /** custom (owner 2026-11-28): this trade's penya-limit warning was given (once a trade). */
+  private capWarned = false;
 
   constructor(art: UiArt, private readonly texts: Texts, private readonly screen: TradeHudScreen, doc: Document = document) {
     this.window = new TradeWindow(art, doc);
@@ -235,6 +239,7 @@ export class TradeHud {
           }
           if (!this.window.frame.isOpen) this.window.window.open();
           this.window.setLocked(false);
+          this.capWarned = false;
           break;
         case 'changed':
           this.draw();
@@ -253,6 +258,7 @@ export class TradeHud {
           this.screen.consent(event.mine, event.theirs, event.partner, event.gold);
           break;
         case 'closed':
+          this.capWarned = false;
           this.confirm.dismiss();
           this.gold.close();
           this.window.setLocked(false);
@@ -271,10 +277,19 @@ export class TradeHud {
       const item = s.itemAt(side, i, own);
       return slot === null || item === undefined ? null : { item, prop: this.screen.prop(item.itemId), count: slot.count };
     });
+    // custom (owner 2026-11-28): the partner's penya past the own penya limit: red in the window, and once a trade the box
+    // and the line saying why the World will cancel it (tradeState.ts overPenyaCap)
+    const overCap = s.open && overPenyaCap(this.screen.ownGold(), s.theirs.gold);
     this.window.draw({
       theirName: s.partnerName, myName: this.screen.ownName(), theirGold: penyaText(s.theirs.gold), myGold: penyaText(s.mine.gold),
-      theirOk: s.theirs.ok, myOk: s.mine.ok, mine: cells('mine'), theirs: cells('theirs'),
+      theirOk: s.theirs.ok, myOk: s.mine.ok, mine: cells('mine'), theirs: cells('theirs'), theirGoldOverCap: overCap,
     });
+    if (overCap && !this.capWarned) {
+      this.capWarned = true;
+      const text = overPenyaCapText(s.theirs.gold);
+      this.screen.say(text, RED);
+      this.screen.box(text);
+    }
     // the quantity box goes once its item is in the trade (`Process`)
     const target = this.goldTarget;
     if (target?.kind === 'item' && s.extraOf(target.objectId) > 0) this.gold.close();

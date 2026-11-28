@@ -123,6 +123,34 @@ describe('TradeHud', () => {
     expect(t.window.frame.element.querySelector('[data-side="mine"] [data-trade-slot="0"]')?.hasAttribute('data-filled')).toBe(true);
   });
 
+  // owner 2026-11-28 ("Check gold trading"): the World would cancel the trade at its end with no reason given
+  it('warns once a trade, in red and in a box, when the partner\'s penya would pass the own penya limit', () => {
+    gold = 2_100_000_000;
+    const t = opened();
+    const theirPenya = (): Element => t.window.frame.element.querySelector('[data-trade="their-penya"]')!;
+    // 2,100,000,000 + 40,000,000 stays under the limit: nothing said
+    t.handle(LEAD_ID, { type: 'tradePutGold', gold: 40_000_000 });
+    expect(theirPenya().hasAttribute('data-over-cap')).toBe(false);
+    expect(boxes).toEqual([]);
+    // + 100,000,000 passes it: the box, the red line, the red penya
+    t.handle(LEAD_ID, { type: 'tradePutGold', gold: 100_000_000 });
+    const text = 'Their 100,000,000 penya would pass your 2,147,483,647 penya limit. Cancel and trade for less.';
+    expect(boxes).toEqual([text]);
+    expect(lines.at(-1)).toEqual([text, 0xffff0000]);
+    expect(theirPenya().hasAttribute('data-over-cap')).toBe(true);
+    // a redraw (an item put in) keeps the red, and says nothing more
+    t.handle(OWN_ID, { type: 'tradePut', slot: 0, itemType: 0, itemObjectId: 8, count: 1 });
+    expect(boxes).toHaveLength(1);
+    expect(theirPenya().hasAttribute('data-over-cap')).toBe(true);
+    // the next trade starts clean and warns again
+    t.handle(OWN_ID, { type: 'tradeCancel', playerId: OWN_PLAYER, mode: 0 });
+    const trade: TradeMessage = { type: 'trade', playerId: OWN_PLAYER, slots: Array.from({ length: 73 }, (_, i) => (i < 42 ? i : 0xffffffff)), items: [] };
+    t.handle(LEAD_ID, trade);
+    expect(theirPenya().hasAttribute('data-over-cap')).toBe(false);
+    t.handle(LEAD_ID, { type: 'tradePutGold', gold: 100_000_000 });
+    expect(boxes.filter((b) => b === text)).toHaveLength(2);
+  });
+
   it('runs the OKs, the final box and the exchange, and closes with the destructor\'s TRADECANCEL', () => {
     const t = opened();
     t.handle(LEAD_ID, { type: 'tradeOk' });
