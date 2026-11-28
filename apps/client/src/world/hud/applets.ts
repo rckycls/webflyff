@@ -54,6 +54,8 @@ export const AppId = {
   ITEM_DIRECTORY: 9008,
   /** custom (owner 2026-11-26): the GTOP100 Vote window, the client's own id. */
   VOTE: 9009,
+  /** custom (owner 2026-11-28): the Quiz Event window, the client's own id. */
+  QUIZ: 9010,
 } as const;
 
 /**
@@ -139,6 +141,9 @@ export const APPLETS: ReadonlyMap<number, Applet> = new Map([
   // custom (owner 2026-11-26): the GTOP100 Vote window, in the Start menu's Extras folder, no hotkey; its icon the Upcut
   // Stone's, the reward's first item (Itm_ChrSysScrUpcut.dds, already converted)
   [AppId.VOTE, applet('APP_VOTE', 'ui/item/itm_chrsysscrupcut.png', 'Vote')],
+  // custom (owner 2026-11-28): the Quiz Event window, in the Start menu's Extras folder, no hotkey; its icon the quest
+  // parchment's (Itm_SysSysQueBookPi.dds, already converted), as the HUD icon draws a scroll
+  [AppId.QUIZ, applet('APP_QUIZ', 'ui/item/itm_syssysquebookpi.png', 'Quiz Event')],
 ]);
 
 /** The text `text` names: the catalog's for a TID (`texts`, '' for one it lacks), the C++'s own otherwise. */
