@@ -57,11 +57,14 @@ import { sightBlocked } from './combat/lineOfSight';
 import { bagIsFull } from './autoplay/bag';
 import { autoPlayLimit } from './autoplay/usageLimit';
 import { VipApi } from '../site/vipApi'; // custom (owner 2026-11-20): the Redeem Code window's site API
-import { CodeMailTaker, VOTE_MAILS } from './codes/codeMailTaker';
+import { CodeMailTaker, QUIZ_MAILS, VOTE_MAILS } from './codes/codeMailTaker';
 import { freeBagSlots } from './codes/codeRedeemer';
 import { RedeemCodeWindow } from './codes/redeemCodeWindow';
 import { openVotePage } from './vote/votePage'; // custom (owner 2026-11-26): the GTOP100 daily vote
 import { VoteWindow } from './vote/voteWindow';
+import { QuizIcon } from './quiz/quizIcon'; // custom (owner 2026-11-28): the Quiz Event
+import { QuizWatch } from './quiz/quizWatch';
+import { QuizWindow } from './quiz/quizWindow';
 
 /** custom (owner 2026-11-20): how often the world touches the site session (it ends after 60 idle minutes). */
 const SITE_KEEP_ALIVE_MS = 30 * 60_000;
@@ -908,6 +911,14 @@ export class WorldScreen {
    * log-in: never again on a change of world, nor in the world a reconnect enters).
    */
   private votePopUpAsked = false;
+  /**
+   * custom (owner 2026-11-28): the Quiz Event: the poller of its public state (chat announcements, the icon's countdown),
+   * its HUD icon with the shortcuts, its window (Start -> Extras, the icon, by itself at the start) and its reward mails.
+   */
+  private quizWatch: QuizWatch | undefined;
+  private quizIcon: QuizIcon | undefined;
+  private quizWindow: QuizWindow | undefined;
+  private quizMailTaker: CodeMailTaker | undefined;
   /** custom (owner 2026-11-20): the site session kept alive while in the world (60 minutes idle), for the codes. */
   private siteKeepAlive: ReturnType<typeof setInterval> | undefined;
   private petFilterSent = PET_FILTER_NONE;
@@ -1399,6 +1410,7 @@ export class WorldScreen {
           this.postHud?.handle(value);
           this.codeMailTaker?.handle(value, performance.now()); // custom (owner 2026-11-20): code mails into the bag
           this.voteMailTaker?.handle(value, performance.now()); // custom (owner 2026-11-26): vote reward mails too
+          this.quizMailTaker?.handle(value, performance.now()); // custom (owner 2026-11-28): and quiz reward mails
         }
         continue;
       }
@@ -2844,6 +2856,31 @@ export class WorldScreen {
         return { name: prop?.name || `Item ${itemId}`, iconUrl: prop?.icon ? this.hudArt!.url(prop.icon) : null };
       },
     }, this.hudArt!, doc);
+    // custom (owner 2026-11-28): the Quiz Event, on the same site session: the public state polled (its announcements as
+    // chat notice lines, as the system notice's, once per id in this tab), the HUD icon beside the full screen button,
+    // the window, and the reward's mails with a taker of their own (`Quiz reward #<reward id>`)
+    this.quizMailTaker = new CodeMailTaker({
+      send: (bytes) => this.session.sendBankMail(bytes),
+      freeSlots: () => (this.own === undefined ? 0 : freeBagSlots(this.own)),
+      say: (text) => this.chatWindow?.append('system', '', text, undefined, this.data?.texts.get('TID_MAIL_RECEIVE')?.color),
+    }, QUIZ_MAILS);
+    this.quizMailTaker.resume(performance.now());
+    this.quizWatch?.stop();
+    const quizWatch = new QuizWatch(codeApi, () => Date.now(), (() => { try { return view.sessionStorage; } catch { return null; } })());
+    quizWatch.onAnnouncement = (text) => {
+      this.chatWindow?.append('announcement', '', text);
+      this.hud?.caption.show(text);
+    };
+    this.quizWatch = quizWatch;
+    this.quizWindow = new QuizWindow({
+      api: codeApi,
+      account: () => this.entry.account,
+      playerId: () => this.entry.character.playerId,
+      expectMails: (rewardId) => this.quizMailTaker?.expect(rewardId, performance.now()),
+    }, quizWatch, this.hudArt!, doc);
+    this.quizIcon = new QuizIcon(() => quizWatch.iconState(), () => this.openWindow('quiz'), doc);
+    mobileTools.element.append(this.quizIcon.element);
+    quizWatch.start();
     if (this.siteKeepAlive !== undefined) clearInterval(this.siteKeepAlive);
     this.siteKeepAlive = setInterval(() => { void codeApi.session(); }, SITE_KEEP_ALIVE_MS);
     // 2026-11-20 (owner, "the autoplay icon on display should open the autoplay window when clicked"): it opens the window
@@ -3302,6 +3339,7 @@ export class WorldScreen {
       this.quickJobWindow.element, // custom (owner 2026-11-20)
       this.itemDirectoryWindow.element, // custom (owner 2026-11-24)
       this.voteWindow.element, // custom (owner 2026-11-26)
+      this.quizWindow.element, // custom (owner 2026-11-28)
       // 2026-11-12: the phone's quick slots around Attack (bar 8's first slots; style.css shows them on a phone only)
       taskBar.element, taskBar.quickSlots, taskBar.actionSlotWindow.frame.element, this.attackButton.element, this.jumpButton.element,
       this.actionSlotButton.element, this.flightButtons.element,
@@ -4698,12 +4736,14 @@ this.follow(world, stage);
     this.postHud?.update();
     this.codeMailTaker?.update(performance.now()); // custom (owner 2026-11-20): asks the mailbox after a redeem
     this.voteMailTaker?.update(performance.now()); // custom (owner 2026-11-26): and after a vote reward claim
+    this.quizMailTaker?.update(performance.now()); // custom (owner 2026-11-28): and after a quiz win
     // the new-mail notice follows the own MODE_MAILBOX (ADD_OBJ, MODIFYMODE)
     const mailOn = ((self?.added.player?.mode ?? 0) & Mode.MAILBOX) !== 0;
     if (this.mailNotice !== undefined && this.mailNotice.shown !== mailOn) this.mailNotice.set(mailOn);
     // custom (owner 2026-11-20): the mode turning on (at entry too, where no MODIFYMODE comes) asks for code mails
     this.codeMailTaker?.mailMode(mailOn, performance.now());
     this.voteMailTaker?.mailMode(mailOn, performance.now());
+    this.quizMailTaker?.mailMode(mailOn, performance.now());
     if (this.questTracker !== undefined || this.questWindow !== undefined) {
       const questState = this.questState();
       this.questTracker?.update(questState);
@@ -4737,6 +4777,9 @@ this.follow(world, stage);
     if (this.autoPlayWindow?.isOpen === true) this.autoPlayWindow.refresh(); // custom (owner 2026-11-15)
     this.awaken?.update(); // custom (owner 2026-11-19): its slots and panel follow the bag; nothing while closed
     this.autoButton?.refresh(); // custom (owner 2026-11-15)
+    // custom (owner 2026-11-28): the Quiz Event's icon and window follow the poller and the server's timers
+    this.quizIcon?.refresh();
+    this.quizWindow?.update();
   }
 
   /**
@@ -4776,6 +4819,7 @@ this.follow(world, stage);
     if (window === 'quickJob') { this.quickJobWindow?.toggle(); return; } // custom (owner 2026-11-20): the Quick Job Change window
     if (window === 'itemDirectory') { this.itemDirectoryWindow?.toggle(); return; } // custom (owner 2026-11-24): the Item Directory
     if (window === 'vote') { this.voteWindow?.toggle(); return; } // custom (owner 2026-11-26): the GTOP100 Vote window
+    if (window === 'quiz') { this.quizWindow?.toggle(); return; } // custom (owner 2026-11-28): the Quiz Event window
     if (window === 'couple') { this.social?.coupleWindow.toggle(); return; } // 2026-11-15 (social)
     // 2026-11-15 (owner, Guild Siege C2): the Siege Ranking window, from the Start menu and the icons
     if (window === 'siegeRanking') { this.guildCombatHud?.siegeRanking.toggle(); return; }
@@ -6870,6 +6914,14 @@ this.follow(world, stage);
     this.siteKeepAlive = undefined;
     this.redeemCodeWindow?.dispose();
     this.voteWindow?.dispose(); // custom (owner 2026-11-26): its checks and countdown stop with the world
+    // custom (owner 2026-11-28): the quiz's polls stop, its window goes (the next world makes them again and asks the
+    // server where the player is: no timer restarts); its icon goes with the shortcuts
+    this.quizWatch?.stop();
+    this.quizWatch = undefined;
+    this.quizWindow?.dispose();
+    this.quizWindow = undefined;
+    this.quizIcon?.element.remove();
+    this.quizIcon = undefined;
     // custom (owner 2026-11-15): Auto Play ends with its world; the screen may sleep again
     this.autoPlay?.dispose();
     this.screenAwake?.release();
