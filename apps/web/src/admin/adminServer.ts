@@ -32,6 +32,7 @@ import type { AdminSession, SessionBook } from './sessions';
 import type { PortState } from './serverState';
 import { matchTotp } from './totp';
 import { MAX_IMAGE_BODY_BYTES } from '../vip/images';
+import type { QuizAdminStore } from '../quiz/quizStore';
 import type { VipFiles } from '../vip/vipFiles';
 import type { CodeAdminStore } from '../codes/codeStore';
 import type { VipAdminStore } from '../vip/vipStore';
@@ -57,6 +58,8 @@ export interface AdminDeps {
   /** Support / VIP's store and pictures; `undefined` while it is off (web.config.json has no good vip section). */
   /** `codes` (2026-11-20, redeem codes): the Codes view's store, with the admin section. */
   vip?: { store: VipAdminStore; files: VipFiles; codes?: CodeAdminStore };
+  /** 2026-11-28 (Quiz Event): the Quiz tab's store and "mail the waiting rewards now"; undefined while the quiz is off. */
+  quiz?: { store: QuizAdminStore; runRewards(): Promise<number | undefined> };
 }
 
 export const ADMIN_BODY_LIMIT = 16 * 1024;
@@ -77,6 +80,7 @@ const SECURITY_HEADERS = {
 const READ_ACTIONS = [
   'status', 'accounts.search', 'accounts.page', 'accounts.get', 'characters.search', 'characters.page', 'characters.get',
   'sends.list', 'vip.requests', 'vip.tiers', 'vip.qrs', 'vip.giftItems', 'vip.giftLog',
+  'quiz.get', 'quiz.categories', 'quiz.questions', 'quiz.events',
 ];
 /** The one action that carries a picture: a bigger body, read only with a live session. */
 const UPLOAD_ACTION = 'vip.qrAdd';
