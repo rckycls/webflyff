@@ -92,7 +92,10 @@ export function jobDescription(job: number): string {
     return `Become a ${JOB_NAMES.get(job)}. You start again from level 60 with your stats reset, and gain your Master `
       + 'skill and 400 skill points.';
   }
-  if (job >= 24 && job <= 31) return `Become a ${JOB_NAMES.get(job)}. You go straight to level 121 and gain your Hero skill.`;
+  // mada_redrobegirl_8's Hero branch: ChangeJob, SetLevel( 121 ), AddGPPoint( 15 )
+  if (job >= 24 && job <= 31) {
+    return `Become a ${JOB_NAMES.get(job)}. You go straight to level 121, and gain your Hero skill and 15 stat points.`;
+  }
   return DESCRIPTIONS.get(job) ?? '';
 }
 
@@ -124,6 +127,23 @@ export function nextChangeLevel(job: number): number | null {
   if (job >= 1 && job <= 4) return 60;
   if (job >= 6 && job <= 23) return 120;
   return null;
+}
+
+/**
+ * The chat line of Start -> Extras -> Job Change while no change is due (owner 2026-11-28, "review quick job change level
+ * and exp requirements"): which change comes next, what it needs (dueTier's rules) and where the player stands. "Your next
+ * job change opens at level 120" read to a second job as if its own change were at 120; that one is at 60, and 120 at
+ * 99.99% EXP is the Master's and the Hero's.
+ */
+export function notDueText(job: number, level: number, expPercent: number): string {
+  if (job >= 24 && job <= 31) return 'There is no job change after Hero.';
+  const at = nextChangeLevel(job);
+  if (at === null) return 'No job change is waiting for you.';
+  const change = job === 0 ? 'Your 1st job change' : job <= 4 ? 'Your 2nd job change' : job <= 13 ? 'Your Master change' : 'Your Hero change';
+  if (at !== 120) return `${change} opens at level ${at}. You are level ${level}.`;
+  // at level 120 the EXP decides: GetExpPercent in units of 0.01 % (9999 is due, so this is at most 99.98)
+  const exp = level === 120 ? ` with ${(Math.max(0, expPercent) / 100).toFixed(2)}% EXP` : '';
+  return `${change} opens at level 120 with 99.99% EXP. You are level ${level}${exp}.`;
 }
 
 /**

@@ -19,7 +19,7 @@ import { textButton } from '../hud/numpad';
 import { jobPortraitKey } from '../hud/ownIcons';
 import { ResWindow } from '../hud/resWindow';
 import type { ResControl, ResLayout } from '../hud/resWindow';
-import { JOB_NAMES, dueTier, jobDescription, jobSlots, nextChangeLevel } from './quickJobChange';
+import { JOB_NAMES, dueTier, jobDescription, jobSlots, notDueText } from './quickJobChange';
 import type { JobSlot } from './quickJobChange';
 
 /** The edit tiles of the box of words, and the group box of the name (as the Teleport window's). */
@@ -173,11 +173,7 @@ export class QuickJobChangeWindow {
       return;
     }
     if (this.open()) return;
-    const job = this.host.job();
-    const level = nextChangeLevel(job);
-    if (level === null) this.host.say('There is no job change after Hero.');
-    else if (level === 120) this.host.say('Your next job change opens at level 120 with 99.99% EXP.');
-    else this.host.say(`Your next job change opens at level ${level}.`);
+    this.host.say(notDueText(this.host.job(), this.host.level(), this.host.expPercent()));
   }
 
   close(): void {

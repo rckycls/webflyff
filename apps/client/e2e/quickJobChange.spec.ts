@@ -103,7 +103,7 @@ test('a 568 x 320 phone: the window and its Yes/No box whole above the task bar,
   expect(yes.height).toBeGreaterThanOrEqual(24);
 });
 
-test('a Lv14 Vagrant: no pop-up; Start -> Extras -> Job Change says the next change opens at level 15', async ({ page }) => {
+test('a Lv14 Vagrant: no pop-up; Start -> Extras -> Job Change says the 1st job change opens at level 15', async ({ page }) => {
   const { world } = script(14);
   const gateway = await playGateway(page, world, { jobPopup: true });
   await enterFlaris(page);
@@ -112,7 +112,7 @@ test('a Lv14 Vagrant: no pop-up; Start -> Extras -> Job Change says the next cha
   await page.getByRole('button', { name: 'Start' }).click();
   await page.getByRole('menuitem', { name: 'Extras', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Job Change' }).click();
-  await expect(page.getByText('Your next job change opens at level 15.').first()).toBeVisible();
+  await expect(page.getByText('Your 1st job change opens at level 15. You are level 14.').first()).toBeVisible();
   await expect(page.locator('.hud-quick-job')).toBeHidden();
   expect(jobsSent(gateway)).toEqual([]);
 });
