@@ -126,16 +126,18 @@ before.
   server-clock offset from `serverNow`.
 - New announcements → one chat notice line each (remembered by id in `sessionStorage`, so a reload in the same tab does not
   print them again).
-- From the announcement until the event ends: a HUD icon (desktop and phone) with a scroll + question mark, gold border,
-  soft glow and the countdown `mm:ss` ("LIVE" while running). Pressing it opens the Quiz window.
+- From the announcement until the event ends: a HUD badge (desktop and phone), owner 2026-11-29: transparent, under the
+  Navigator (it follows the Navigator; top right while the Navigator is closed), "QUIZ EVENT" over the countdown `mm:ss`
+  ("LIVE" in red while running), white words with a dark outline. Pressing it opens the Quiz window.
 - Quiz window (custom applet 9010): title, schedule, countdown, short description, "N joined", JOIN / CLOSE. CLOSE only
   hides the window. At the start the window opens by itself for a player who joined, shows the 15 s countdown with the
   owner's two lines, then the questions: "3/10", progress bar, big timer (10–6 normal, 5–3 warning, 2–1 critical with a
   shake), the question and four big A–D buttons. Then right / Game Over (right answer + explanation) / Time's Up /
   Victory (the owner's lines) / the end text.
 - A reload or a second tab asks `/api/quiz/me` and continues where the server is: no timer restarts.
-- Look: the game's own V15 window frame and buttons; gold/parchment touches inside. Phones: fits the screen, no
-  sideways scroll, big buttons, both orientations.
+- Look (owner 2026-11-29): the game's own V15 window frame, buttons and colours only (black words, the V15 blue heads,
+  green and red), one plain window with no box inside, silver A–D buttons, even margins, CLOSE right under the content.
+  Phones: fits the screen, no sideways scroll, big buttons, both orientations.
 - The game's mail taker gets a third kind, `Quiz reward #<id>`.
 
 Where it hooks in (all in `apps/client/src`):

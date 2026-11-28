@@ -1,9 +1,9 @@
 // custom (owner 2026-11-28, Quiz Event; docs/superpowers/specs/2026-11-28-quiz-event-design.md "Game"): the Quiz window
 // (custom applet 9010), from the Start menu's Extras folder and the HUD icon (quizIcon.ts), and by itself at the start
 // for a player who joined (and on a reload while the player is still in the quiz). It is no window of Neuz's; it is built
-// like the Vote window (the V15 tiled frame, Auto Play's silver word buttons), with the quiz's own touches inside: a
-// parchment panel in a gold/bronze border, warm brown and cream words, a soft glow, four large A–D buttons, and the timer
-// in its normal / warning / critical look (style.css `.hud-quiz`). What it does is quizRun.ts's; the server alone
+// like the Vote window (the V15 tiled frame, Auto Play's silver word buttons) and, owner 2026-11-29, in the V15 window's
+// own colours only: one plain window (no box inside), black words, blue heads, four silver A–D buttons, and the timer in
+// its normal / warning / critical colour (style.css `.hud-quiz`). What it does is quizRun.ts's; the server alone
 // decides; this only shows:
 //
 //   info       the title, the schedule, the countdown to the start (LIVE while running), the short description,
@@ -34,18 +34,21 @@ import type { QuizWatch } from './quizWatch';
 
 const EDIT = 'WndEditTile00.tga';
 
+// owner 2026-11-29: one plain window, no empty band above CLOSE. The rare rows (the password a lapsed session asks for, a
+// refusal) sit over the panel's foot; the panel makes room for them while they show (`data-foot`, style.css).
 export const QUIZ_LAYOUT: ResLayout = {
   title: QUIZ_TEXTS.title,
   width: 400,
-  height: 422,
+  height: 272,
   controls: [
-    { kind: 'custom', id: 'WIDC_PANEL', rect: [8, 6, 392, 290] },
-    { kind: 'static', id: 'WIDC_STATIC1', rect: [8, 299, 74, 315], text: 'Password' },
-    { kind: 'edit', id: 'WIDC_PASSWORD', rect: [76, 296, 312, 316], tile: EDIT, maxLength: 64 },
-    { kind: 'custom', id: 'WIDC_PASSWORD_OK', rect: [318, 295, 392, 317] },
+    // fits the question screen (two-line question, two-line answers); anything longer scrolls
+    { kind: 'custom', id: 'WIDC_PANEL', rect: [8, 6, 384, 196] },
+    { kind: 'static', id: 'WIDC_STATIC1', rect: [8, 147, 74, 163], text: 'Password' },
+    { kind: 'edit', id: 'WIDC_PASSWORD', rect: [76, 144, 312, 164], tile: EDIT, maxLength: 64 },
+    { kind: 'custom', id: 'WIDC_PASSWORD_OK', rect: [318, 143, 384, 165] },
     // two lines: a refusal of about 50 characters takes two at this width
-    { kind: 'custom', id: 'WIDC_MESSAGE', rect: [8, 319, 392, 349] },
-    { kind: 'custom', id: 'WIDC_BUTTONS', rect: [8, 352, 392, 378] },
+    { kind: 'custom', id: 'WIDC_MESSAGE', rect: [8, 166, 384, 196] },
+    { kind: 'custom', id: 'WIDC_BUTTONS', rect: [8, 202, 384, 228] },
   ],
 };
 
@@ -207,6 +210,9 @@ export class QuizWindow {
     this.joinButton.disabled = !view.canJoin;
     this.message.textContent = view.message ?? '';
     this.message.hidden = view.message === null;
+    // the rows over the panel's foot: the panel keeps its last lines clear of them while they show
+    const foot = asking ? 'password' : view.message !== null ? 'message' : '';
+    if (this.panel.dataset.foot !== foot) this.panel.dataset.foot = foot;
 
     const endText = this.watch.endText();
     const key = JSON.stringify([

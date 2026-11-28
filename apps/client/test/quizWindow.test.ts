@@ -221,7 +221,8 @@ it('the icon: hidden with no event, then the label and the countdown', () => {
   expect(icon.element.hidden).toBe(false);
   expect(icon.element.querySelector('.hud-quiz-label')!.textContent).toBe('QUIZ EVENT');
   expect(icon.element.querySelector('.hud-quiz-countdown')!.textContent).toBe('14:59');
-  expect(icon.element.querySelector('svg')).not.toBeNull();
+  // owner 2026-11-29: transparent, words only (no drawn picture)
+  expect(icon.element.querySelector('svg')).toBeNull();
   icon.element.click();
   expect(press).toHaveBeenCalledTimes(1);
   state = { visible: true, label: 'QUIZ EVENT', countdown: 'LIVE' };

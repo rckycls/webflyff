@@ -2882,7 +2882,8 @@ export class WorldScreen {
       now: () => performance.now(),
     }, quizWatch, this.hudArt!, doc);
     this.quizIcon = new QuizIcon(() => quizWatch.iconState(), () => this.openWindow('quiz'), doc);
-    mobileTools.element.append(this.quizIcon.element);
+    // owner 2026-11-29: under the Navigator (placeQuizIcon), on the HUD's own layer as the Navigator is
+    this.hud!.element.append(this.quizIcon.element);
     quizWatch.start();
     if (this.siteKeepAlive !== undefined) clearInterval(this.siteKeepAlive);
     this.siteKeepAlive = setInterval(() => { void codeApi.session(); }, SITE_KEEP_ALIVE_MS);
@@ -4782,7 +4783,32 @@ this.follow(world, stage);
     this.autoButton?.refresh(); // custom (owner 2026-11-15)
     // custom (owner 2026-11-28): the Quiz Event's icon and window follow the poller and the server's timers
     this.quizIcon?.refresh();
+    this.placeQuizIcon();
     this.quizWindow?.update();
+  }
+
+  /**
+   * custom (owner 2026-11-29, "Put the QUIZ EVENT LIVE under navigator"): the Quiz Event badge, centred under the
+   * Navigator wherever it stands (it can be moved); at the top right while the Navigator is closed. Read from the
+   * frame's own numbers (its inline left/top and its size), so no frame forces a layout; written only on a change.
+   */
+  private placeQuizIcon(): void {
+    const icon = this.quizIcon?.element;
+    if (icon === undefined || icon.hidden) return;
+    const nav = this.minimap?.frame;
+    let spot = '';
+    if (nav !== undefined && nav.isOpen) {
+      const { x, y } = nav.position;
+      const { width, height } = nav.scaledSize;
+      spot = `${Math.round(x)} ${Math.round(y + height + 2)} ${Math.round(width)}`;
+    }
+    if (icon.dataset.spot === spot) return;
+    icon.dataset.spot = spot;
+    const [left, top, width] = spot === '' ? [] : spot.split(' ');
+    icon.classList.toggle('is-under-navigator', spot !== '');
+    icon.style.left = left === undefined ? '' : `${left}px`;
+    icon.style.top = top === undefined ? '' : `${top}px`;
+    icon.style.width = width === undefined ? '' : `${width}px`;
   }
 
   /**
