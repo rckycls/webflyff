@@ -137,7 +137,7 @@ function settingsView() {
       message.problem(error.message);
     }
   }
-  return { node: el('div', { class: 'vip-view' }, box), show: load };
+  return { node: el('div', { class: 'quiz-view' }, box), show: load };
 }
 
 function questionsView(shared) {
@@ -208,8 +208,8 @@ function questionsView(shared) {
     if (!confirmBox(`Delete this question?\n\n${q.text}\n\nOne that was ever asked is only hidden (the history keeps it); a new one is deleted for good.`)) return;
     try {
       const done = await api('quiz.deleteQuestion', { id: q.id }, { write: true });
+      await load();
       message.ok(done.result === 'hidden' ? 'Hidden: it was asked before, so it is kept for the history (tick "Show deleted" to see it).' : 'Deleted.');
-      void load();
     } catch (error) {
       message.problem(error.message);
     }
@@ -224,7 +224,7 @@ function questionsView(shared) {
   const add = el('button', { type: 'button', class: 'quiet', text: 'New question', onclick: () => fill(form, editor(null)) });
   search.addEventListener('keydown', (e) => { if (e.key === 'Enter') { page = 1; void load(); } });
   return {
-    node: el('div', { class: 'vip-view' }, el('div', { class: 'row' }, el('label', {}, 'Search ', search), el('label', {}, 'Category ', category),
+    node: el('div', { class: 'quiz-view' }, el('div', { class: 'row' }, el('label', {}, 'Search ', search), el('label', {}, 'Category ', category),
       el('label', { class: 'inline' }, showDeleted, ' Show deleted'), go, add), form, message.node, list, pg.node),
     show: () => { page = 1; return load(); },
   };
@@ -257,7 +257,7 @@ function categoriesView(shared) {
     }
   }
   return {
-    node: el('div', { class: 'vip-view' }, el('p', { class: 'small', text: 'A category that is off is not asked at all.' }), message.node, list),
+    node: el('div', { class: 'quiz-view' }, el('p', { class: 'small', text: 'A category that is off is not asked at all.' }), message.node, list),
     show: load,
   };
 }
@@ -292,7 +292,7 @@ function historyView() {
     }
   }
   return {
-    node: el('div', { class: 'vip-view' }, el('div', { class: 'row' }, retry),
+    node: el('div', { class: 'quiz-view' }, el('div', { class: 'row' }, retry),
       el('p', { class: 'small', text: 'Newest first. Out = players and bots that answered wrong or ran out of time. A bot winner is counted but never mailed. A waiting or failed reward is retried with the button.' }),
       message.node, list, pg.node),
     show: () => { page = 1; message.clear(); return load(); },

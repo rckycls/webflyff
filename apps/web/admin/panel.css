@@ -281,6 +281,7 @@ td.empty { color: var(--muted); }
 /* The VIP tab: requests and QRs as cards with their picture beside them (above them on a phone). */
 .vip-views button[aria-pressed="true"], .vip-filter button[aria-pressed="true"] { background: var(--gradient); color: #fff; border-color: transparent; }
 .vip-views { margin-bottom: 16px; }
+.quiz-view { display: grid; gap: 14px; }
 .vip-list { display: grid; gap: 14px; }
 .vip-card { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 18px; align-items: start; margin: 0; }
 .vip-receipt { display: block; overflow: hidden; border: 1px solid var(--line-2); border-radius: 12px; background: #fff; }
