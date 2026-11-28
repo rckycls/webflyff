@@ -299,7 +299,7 @@ async function expectDesktopIcons(page: Page, info: { outputPath: (name: string)
     const icon = button.locator('.hud-mobile-tool-icon');
     await expect(icon).toHaveCSS('background-image', new RegExp(`/bare/${file}\\.`));
     const box = (await icon.boundingBox())!;
-    expect([box.width, box.height]).toEqual([32, 32]);
+    expect([box.width, box.height]).toEqual([38, 38]); // 2026-11-29 (owner): 20% bigger than Client/Icon's 32
   }
   // pick the Aibatt, so the target bar shows at the top centre
   const point = (await page.evaluate((id) => window.__client!.screenOf(id), aibatt.objectId))!;
@@ -314,10 +314,10 @@ async function expectDesktopIcons(page: Page, info: { outputPath: (name: string)
   for (const row of [first, second]) {
     row.forEach((icon, i) => {
       expect(icon.y).toBeCloseTo(row[0]!.y, 0);
-      if (i > 0) expect(icon.x - row[i - 1]!.x).toBeCloseTo(36, 0);
+      if (i > 0) expect(icon.x - row[i - 1]!.x).toBeCloseTo(42, 0);
     });
   }
-  expect(second[0]!.y - first[0]!.y).toBeCloseTo(36, 0);
+  expect(second[0]!.y - first[0]!.y).toBeCloseTo(42, 0);
   second.forEach((icon, i) => expect(icon.x).toBeCloseTo(first[i]!.x, 0));
   expect(first[0]!.y).toBeCloseTo(2, 0);
   expect(at.navigator.x - (at.tools.x + at.tools.width)).toBeCloseTo(6, 0);
@@ -328,6 +328,14 @@ async function expectDesktopIcons(page: Page, info: { outputPath: (name: string)
   }
   await page.screenshot({ path: info.outputPath('icons-desktop.png'), clip: { x: 0, y: 0, width: size.width, height: 150 } });
   await page.screenshot({ path: info.outputPath('screen-desktop.png') });
+  // 2026-11-29: a window under 1012 px wide keeps the icons at 32 px in cells of 36, clear of the target bar
+  await page.setViewportSize({ width: 1000, height: size.height });
+  await page.evaluate(() => window.__client!.step(1));
+  const narrow = await layout(page);
+  expect(narrow.icons[0]!.width).toBeCloseTo(36, 0);
+  for (const icon of narrow.icons) expect(overlap(narrow.target!, icon), 'target over an icon at 1000 px').toBe(false);
+  await page.setViewportSize(size);
+  await page.evaluate(() => window.__client!.step(1));
 
   // the task bar's tooltip of an applet under the mouse
   await tools.getByRole('button', { name: 'Bag', exact: true }).hover();
@@ -373,6 +381,7 @@ async function expectAutoButton(page: Page, info: { outputPath: (name: string) =
   await expect(auto.locator('.hud-auto-icon')).toHaveCSS('background-image', /\/big\/icon_autoplay\./);
   const box = (await auto.boundingBox())!;
   expect(box.width).toBeCloseTo(box.height, 0);
+  if (where === 'desktop') expect(box.width).toBeCloseTo(48, 0); // 2026-11-29 (owner): 20% bigger on the desktop
   expect(await auto.evaluate((element) => getComputedStyle(element, '::before').animationName)).toBe('none');
   // the look while it runs (the state set by hand: the scripted world has no monster to farm)
   await auto.evaluate((element) => { (element as HTMLElement).dataset.state = 'running'; });

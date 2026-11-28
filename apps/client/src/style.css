@@ -1856,22 +1856,32 @@ fieldset:disabled .btn {
    the same two rows of five (2026-11-28: six) at the top right, left of the Navigator (144 px wide, at the top right where it opens) with
    6 px between, or at the right edge while it is closed; the icons at Client/Icon's 32 px, in cells of 36, under the
    windows as on the phone. The target bar at the top centre (200 px) stays clear of them down to a 1000 px wide window.
-   Stats is the diagnostics panel's own button there. Each icon's tooltip is the task bar's (mobileTools.ts). */
+   Stats is the diagnostics panel's own button there. Each icon's tooltip is the task bar's (mobileTools.ts).
+   2026-11-29 (owner, "make icons on top bottom 20% bigger on desktop"): the icons at 38 px (32 and 20%) in cells of 42
+   (--desktop-icon, --desktop-cell), and the AUTO button 48 px (below); a window under 1012 px wide keeps 32 and 36, where
+   the rows of 42 would meet the target bar. */
 @media not all and (max-width: 1000px) and (pointer: coarse) {
+  .world { --desktop-icon: 38px; --desktop-cell: 42px; }
   .hud-mobile-tools {
     display: grid;
-    grid-template-columns: repeat(6, 36px);
+    grid-template-columns: repeat(6, var(--desktop-cell, 36px));
     position: absolute;
     z-index: 0;
     top: 2px;
     right: 8px;
   }
   .world[data-has-navigator] .hud-mobile-tools { right: 150px; }
-  .hud-mobile-tools > button[data-icon] { width: 36px; min-width: 0; height: 36px; padding: 0; cursor: pointer; }
+  .hud-mobile-tools > button[data-icon] {
+    width: var(--desktop-cell, 36px); min-width: 0; height: var(--desktop-cell, 36px); padding: 0; cursor: pointer;
+  }
   .hud-mobile-tools > button[data-icon]:hover { filter: brightness(1.15); }
   .hud-mobile-tools > button[data-icon]:active { filter: brightness(1.4); }
-  .hud-mobile-tools .hud-mobile-tool-icon { width: 32px; height: 32px; }
+  .hud-mobile-tools .hud-mobile-tool-icon { width: var(--desktop-icon, 32px); height: var(--desktop-icon, 32px); }
   .hud-mobile-tools > button:not([data-icon]) { display: none; }
+  .world .hud-auto-button { width: 48px; height: 48px; }
+  @media (max-width: 1011px) {
+    .world { --desktop-icon: 32px; --desktop-cell: 36px; }
+  }
 }
 /* 2026-11-10 (owner): Attack, Jump and the flight buttons in the windows' colours (the phone panels' beige, #dba98c
    border, #795431 shade), a dark brown ring and shadow keeping them clear of the world behind */
