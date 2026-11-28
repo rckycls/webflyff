@@ -8,7 +8,8 @@
 //   a "wait" answer (the server still loading the box) is asked again 5 seconds later.
 // - No room: nothing is taken, and the chat says once per use that the items wait in the mailbox (Post, 15 days).
 // 2026-11-26 (GTOP100 daily vote): the same for a claimed vote reward's mails (`Vote reward #<claim id>`), with a taker of
-// its own (VOTE_MAILS): the code mails and the vote mails never mix.
+// its own (VOTE_MAILS): the code mails and the vote mails never mix. 2026-11-28 (Quiz Event): a third kind, a quiz win's
+// mails (`Quiz reward #<reward id>`, QUIZ_MAILS).
 
 import { encodeQueryGetMailItem, encodeQueryMailBox } from '@flyffweb/protocol';
 import type { PostMessage } from '@flyffweb/protocol';
@@ -26,6 +27,11 @@ export interface MailKind { title: RegExp; expected: Set<number>; waitingText: s
 export const CODE_MAILS: MailKind = { title: TITLE, expected: expectedCodeUses, waitingText: WAITING_TEXT };
 export const VOTE_MAILS: MailKind = {
   title: /^Vote reward #(\d+)$/, expected: expectedVoteClaims, waitingText: 'Your vote reward is waiting in your mailbox (Post).',
+};
+/** custom (owner 2026-11-28, Quiz Event): the quiz rewards won while this page is open (`Quiz reward #<reward id>`). */
+export const expectedQuizRewards = new Set<number>();
+export const QUIZ_MAILS: MailKind = {
+  title: /^Quiz reward #(\d+)$/, expected: expectedQuizRewards, waitingText: 'Your quiz reward is waiting in your mailbox (Post).',
 };
 const FIRST_ASK_MS = 20_000;
 const ASK_EVERY_MS = 20_000;
