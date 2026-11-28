@@ -3381,6 +3381,8 @@ fieldset:disabled .btn {
 }
 .hud-trade .hud-res-static-text { color: #000; text-shadow: none; left: 6px; top: 3px; }
 .hud-trade [data-trade$="penya"] .hud-res-static-text { left: auto; right: 6px; }
+/* custom (owner 2026-11-28): the partner's penya would pass the own penya limit (tradeState.ts overPenyaCap) */
+.hud-trade [data-trade="their-penya"][data-over-cap] .hud-res-static-text { color: #d00000; font-weight: 700; }
 .hud-trade.is-locked .hud-trade-grid, .hud-trade.is-locked .hud-picture-button { pointer-events: none; }
 .hud-trade-tooltip.hud-item-tooltip { position: fixed; right: auto; z-index: 95; pointer-events: none; }
 .hud-trade-confirm .hud-res-text-body { color: rgb(46, 112, 169); text-align: center; }

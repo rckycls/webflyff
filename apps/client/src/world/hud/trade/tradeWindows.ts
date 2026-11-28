@@ -167,12 +167,15 @@ export class TradeWindow {
   draw(state: {
     theirName: string; myName: string; theirGold: string; myGold: string; theirOk: boolean; myOk: boolean;
     mine: ReadonlyArray<TradeCell | null>; theirs: ReadonlyArray<TradeCell | null>;
+    /** custom (owner 2026-11-28): the partner's penya would take the own past the penya limit: written in red. */
+    theirGoldOverCap?: boolean;
   }): void {
     const w = this.window;
     w.setText('WIDC_STATIC1', state.theirName);
     w.setText('WIDC_STATIC2', state.myName);
     w.setText('WIDC_STATIC3', state.theirGold);
     w.setText('WIDC_STATIC4', state.myGold);
+    w.control('WIDC_STATIC3').parentElement!.toggleAttribute('data-over-cap', state.theirGoldOverCap === true);
     // an OK pressed is checked and disabled, which draws its fourth state (`RenderWndButton_4Texture`, ITheme.cpp:1352)
     w.button('WIDC_OK_YOU').disabled = state.theirOk;
     w.button('WIDC_OK_I').disabled = state.myOk;

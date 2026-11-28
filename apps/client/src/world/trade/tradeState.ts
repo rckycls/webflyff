@@ -289,3 +289,21 @@ export function penyaText(gold: number): string {
   const body = negative ? digits.slice(1) : digits;
   return (negative ? '-' : '') + body.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
+
+/** The most penya a character holds: `INT_MAX` (`CMover::AddGold` clamps there, Mover.cpp:573-606). */
+export const MAX_PENYA = 0x7fffffff;
+
+/**
+ * custom (owner 2026-11-28, "Check gold trading", x100 penya): whether the partner's penya would take the own bag's
+ * (already less the own penya put in, as the World's) past `MAX_PENYA`. The World's last step then cancels the trade
+ * (`CheckTradeGold( m_pOwner, 0, nTraderGold )`, MoverItem.cpp:365-371) with no word but "The trade has been cancelled.",
+ * after both OKs and the final box, so the window says it when the penya comes in.
+ */
+export function overPenyaCap(ownGold: number, theirGold: number): boolean {
+  return theirGold > 0 && ownGold + theirGold > MAX_PENYA;
+}
+
+/** The warning's words: how much, the limit, and what to do; no name, so that it fits the phone's message box in 4 lines. */
+export function overPenyaCapText(theirGold: number): string {
+  return `Their ${penyaText(theirGold)} penya would pass your ${penyaText(MAX_PENYA)} penya limit. Cancel and trade for less.`;
+}
