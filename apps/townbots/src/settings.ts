@@ -12,9 +12,12 @@ import { townNodes } from './townGraph';
 export type Group = 'rookie' | 'first' | 'veteran' | 'hero';
 export type Role = 'farming' | 'wandering' | 'upgrading' | 'shop' | 'afk' | 'giants';
 export const ROLES: readonly Role[] = ['farming', 'wandering', 'upgrading', 'shop', 'afk', 'giants'];
-/** The language a bot now and then talks in: Vietnamese, Thai (in Latin letters), Brazilian Portuguese, American English. */
-export type Lang = 'vi' | 'th' | 'pt' | 'en';
-const LANGS: readonly Lang[] = ['vi', 'th', 'pt', 'en'];
+/**
+ * The language a bot now and then talks in: Vietnamese, Thai (in Latin letters), Brazilian Portuguese, American English;
+ * 2026-11-29 (owner): and Tagalog (Taglish, as PH players type).
+ */
+export type Lang = 'vi' | 'th' | 'pt' | 'en' | 'tl';
+const LANGS: readonly Lang[] = ['vi', 'th', 'pt', 'en', 'tl'];
 /**
  * A bot's own role for good (2026-11-24, 120 bots: the owner gives each place so many of each): standing about town
  * (`idle`), walking round it (`patrol`), hunting its `spots` (`hunter`) or keeping its shop (`vendor`). A bot with none
@@ -526,7 +529,7 @@ function langTalk(value: unknown, path: string): LangTalk {
 function langs(value: unknown, path: string): NonNullable<TalkPlan['langs']> {
   const out: NonNullable<TalkPlan['langs']> = {};
   for (const [key, v] of Object.entries(obj(value, path))) {
-    if (key !== 'th' && key !== 'pt' && key !== 'en') fail(`${path}.${key}`, 'must be th, pt or en');
+    if (key !== 'th' && key !== 'pt' && key !== 'en' && key !== 'tl') fail(`${path}.${key}`, 'must be th, pt, en or tl');
     out[key] = langTalk(v, `${path}.${key}`);
   }
   return out;

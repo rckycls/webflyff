@@ -27,9 +27,9 @@ export interface TypingStyle {
   mark: string;
   /** How often it puts it (0-1). */
   markChance: number;
-  /** A language's habit (th, pt, en only): small letters all through the line. */
+  /** A language's habit (th, pt, en, tl): small letters all through the line (2026-11-29: a line written all in capitals stays so). */
   lower?: boolean;
-  /** A laugh put after a line now and then, in place of the ending (th 555 / 5555+, pt kkkk, en lmao). */
+  /** A laugh put after a line now and then, in place of the ending (th 555 / 5555+, pt kkkk, en lmao, tl hahaha / HAHAHA). */
   laugh?: string;
   /** How often it puts the laugh (0-1). */
   laughChance?: number;
@@ -44,14 +44,19 @@ const MARKS = ['', '!', '!!', '!!!', '...', '~', ' :)', ' xD', ' haha'] as const
 const MAX_LINE = 100;
 
 /** Endings by language (few question marks and no ! for th and pt: they type small letters, plain). */
-const LANG_MARKS: Record<'th' | 'pt' | 'en', readonly string[]> = {
+const LANG_MARKS: Record<'th' | 'pt' | 'en' | 'tl', readonly string[]> = {
   th: ['', '', '', '~', '...'],
   pt: ['', '', '', '...', '!'],
   en: ['', '', '!', '!!', '...'],
+  // 2026-11-29 (owner): Tagalog, typed as PH players type game chat
+  tl: ['', '', '!', '...', ' po'],
 };
 const STRETCH_CHANCE = 0.4;
 
-/** `lang` th, pt or en types that language's way; none or vi types the old way. */
+/** A line the settings wrote all in capitals (a WTS/WTB shout, owner 2026-11-29): it keeps them. */
+const ALL_CAPS = /^[^a-z]*[A-Z][^a-z]*$/;
+
+/** `lang` th, pt, en or tl types that language's way; none or vi types the old way. */
 export function typingStyle(key: string, lang?: Lang): TypingStyle {
   const h = keyHash(`${key}:type`);
   if (lang === undefined || lang === 'vi') {
@@ -61,6 +66,7 @@ export function typingStyle(key: string, lang?: Lang): TypingStyle {
   const base: TypingStyle = { capital: false, mark: marks[(h >>> 4) % marks.length]!, markChance: 0.2 + ((h >>> 12) % 4) / 10, lower: true };
   if (lang === 'th') return { ...base, laugh: (h >>> 16) % 2 === 0 ? '555' : '5555+', laughChance: 0.25, stretch: true };
   if (lang === 'pt') return { ...base, laugh: 'kkkk', laughChance: 0.25 };
+  if (lang === 'tl') return { ...base, laugh: (h >>> 16) % 3 === 0 ? 'HAHAHAHA' : 'hahaha', laughChance: 0.25, caps: 0.05 };
   return { ...base, laugh: 'lmao', laughChance: 0.15, caps: 0.1 };
 }
 
@@ -71,7 +77,7 @@ export function typingStyle(key: string, lang?: Lang): TypingStyle {
  */
 export function typeLine(line: string, style: TypingStyle, random: () => number): string {
   let out = line;
-  if (style.lower === true) out = out.toLowerCase();
+  if (style.lower === true && !ALL_CAPS.test(out)) out = out.toLowerCase();
   if (style.caps !== undefined && random() < style.caps) out = out.toUpperCase();
   if (style.stretch === true && /[aeiou]$/i.test(out) && random() < STRETCH_CHANCE) {
     const extra = 2 + Math.floor(random() * 3);
