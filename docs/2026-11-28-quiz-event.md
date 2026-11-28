@@ -69,5 +69,5 @@ end line with the winners and, in the game's mailbox, `Quiz reward #<id>` with t
 - Only **one** web service with the admin section should run. Two are safe (the database decides each step once) but
   they double the load.
 - A player on **Neuz** (the old client) sees no announcement and no Quiz window: it is a web-client feature.
-- To switch it off: untick **enabled** in the panel's Quiz tab (read again within seconds; a running event ends
-  normally, no new one opens).
+- To switch it off: untick **enabled** in the panel's Quiz tab (the website reads it from the database;
+  check on the VM that an event already running behaves as you want).
