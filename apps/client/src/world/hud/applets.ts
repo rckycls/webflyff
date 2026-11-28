@@ -127,18 +127,19 @@ export const APPLETS: ReadonlyMap<number, Applet> = new Map([
   // custom (owner 2026-11-19): the Teleport window, in the Start menu's Extras folder, no hotkey; 2026-11-20 (owner): its
   // own window icon (ownIcons.ts), in the place of the Blinkwing's
   [AppId.TELEPORT, applet('APP_TELEPORT', OWN_ICON_FILES.teleport, 'Teleport')],
-  // custom (owner 2026-11-20): the Redeem Code window, in the Start menu's Extras folder, no hotkey; its icon the event
-  // coupon's own (Itm_SysSysEveCoupon.dds, already converted)
-  [AppId.REDEEM_CODE, applet('APP_REDEEM_CODE', 'ui/item/itm_syssysevecoupon.png', 'Redeem Code')],
+  // custom (owner 2026-11-20): the Redeem Code window, in the Start menu's Extras folder, no hotkey; 2026-11-28 (owner,
+  // "create icons for Redeem Code, Item Directory and Vote"): its own window icon (ownIcons.ts), in the place of the event
+  // coupon's
+  [AppId.REDEEM_CODE, applet('APP_REDEEM_CODE', OWN_ICON_FILES.redeemCode, 'Redeem Code')],
   // custom (owner 2026-11-20): the Quick Job Change window, last in the Start menu's Extras folder, no hotkey; its own icon
   // (ownIcons.ts: a sword and a staff under a rising gold arrow). It also pops up by itself when a job change is due.
   [AppId.QUICK_JOB_CHANGE, applet('APP_QUICK_JOB_CHANGE', OWN_ICON_FILES.jobChange, 'Job Change')],
-  // custom (owner 2026-11-24): the Item Directory window, in the Start menu's Extras folder, no hotkey; its icon the magic
-  // book's (Itm_GenGemMagicBook.dds, already converted)
-  [AppId.ITEM_DIRECTORY, applet('APP_ITEM_DIRECTORY', 'ui/item/itm_gengemmagicbook.png', 'Item Directory')],
-  // custom (owner 2026-11-26): the GTOP100 Vote window, in the Start menu's Extras folder, no hotkey; its icon the Upcut
-  // Stone's, the reward's first item (Itm_ChrSysScrUpcut.dds, already converted)
-  [AppId.VOTE, applet('APP_VOTE', 'ui/item/itm_chrsysscrupcut.png', 'Vote')],
+  // custom (owner 2026-11-24): the Item Directory window, in the Start menu's Extras folder, no hotkey; 2026-11-28 (owner):
+  // its own window icon (ownIcons.ts), in the place of the magic book's
+  [AppId.ITEM_DIRECTORY, applet('APP_ITEM_DIRECTORY', OWN_ICON_FILES.itemDirectory, 'Item Directory')],
+  // custom (owner 2026-11-26): the GTOP100 Vote window, in the Start menu's Extras folder, no hotkey; 2026-11-28 (owner):
+  // its own window icon (ownIcons.ts), in the place of the Upcut Stone's
+  [AppId.VOTE, applet('APP_VOTE', OWN_ICON_FILES.vote, 'Vote')],
 ]);
 
 /** The text `text` names: the catalog's for a TID (`texts`, '' for one it lacks), the C++'s own otherwise. */

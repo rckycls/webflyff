@@ -996,12 +996,13 @@ describe('TaskBar (CWndTaskBar, WndTaskBar.cpp)', () => {
     // custom (owner 2026-11-26): and the Vote window's line, last
     expect(extrasItems.map((item) => item.getAttribute('aria-label'))).toEqual(['Pet Filter', 'Awaken', 'Teleport', 'Redeem Code', 'Job Change', 'Item Directory', 'Vote']);
     expect(extrasItems.map((item) => item.querySelector('.hud-menu-hotkey')!.textContent)).toEqual(['U', '', '', '', '', '', '']);
-    expect(extrasItems[5]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/item/itm_gengemmagicbook.png');
-    expect(extrasItems[6]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/item/itm_chrsysscrupcut.png');
+    // 2026-11-28 (owner, "create icons for Redeem Code, Item Directory and Vote"): their own icons
+    expect(extrasItems[5]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_itemdirectory.png');
+    expect(extrasItems[6]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_vote.png');
     expect(extrasItems[4]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_jobchange.png');
     expect(extrasItems[1]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_awaken.png');
     expect(extrasItems[2]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_teleport.png');
-    expect(extrasItems[3]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/item/itm_syssysevecoupon.png');
+    expect(extrasItems[3]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_redeemcode.png');
     extrasItems[2]!.click();
     expect(calls).toEqual(['open teleport']);
     calls.length = 0;
@@ -1163,16 +1164,18 @@ describe('APPLETS (CWndMgr::AddAllApplet, FuncApplet.cpp:178-301)', () => {
     // 2026-11-20 (owner): and the Awaken and Teleport windows'
     expect(APPLETS.get(9004)).toEqual({ name: 'APP_AWAKEN', icon: 'Icon_Awaken.png', desc: { text: 'Awaken' }, hotkey: null });
     expect(APPLETS.get(9005)).toEqual({ name: 'APP_TELEPORT', icon: 'Icon_Teleport.png', desc: { text: 'Teleport' }, hotkey: null });
+    // custom (owner 2026-11-20): and the Redeem Code window's (2026-11-28: its own icon)
+    expect(APPLETS.get(9006)).toEqual({ name: 'APP_REDEEM_CODE', icon: 'Icon_RedeemCode.png', desc: { text: 'Redeem Code' }, hotkey: null });
     // custom (owner 2026-11-20): and the Quick Job Change window's
     expect(APPLETS.get(9007)).toEqual({ name: 'APP_QUICK_JOB_CHANGE', icon: 'Icon_JobChange.png', desc: { text: 'Job Change' }, hotkey: null });
-    // custom (owner 2026-11-24): and the Item Directory's, the magic book's icon
-    expect(APPLETS.get(9008)).toEqual({ name: 'APP_ITEM_DIRECTORY', icon: 'ui/item/itm_gengemmagicbook.png', desc: { text: 'Item Directory' }, hotkey: null });
-    // custom (owner 2026-11-26): and the Vote window's, the Upcut Stone's icon
-    expect(APPLETS.get(9009)).toEqual({ name: 'APP_VOTE', icon: 'ui/item/itm_chrsysscrupcut.png', desc: { text: 'Vote' }, hotkey: null });
-    for (const id of [9001, 9002, 9003, 9004, 9005, 9007]) {
+    // custom (owner 2026-11-24): and the Item Directory's; custom (owner 2026-11-26): and the Vote window's (2026-11-28: their
+    // own icons, no longer the magic book's and the Upcut Stone's)
+    expect(APPLETS.get(9008)).toEqual({ name: 'APP_ITEM_DIRECTORY', icon: 'Icon_ItemDirectory.png', desc: { text: 'Item Directory' }, hotkey: null });
+    expect(APPLETS.get(9009)).toEqual({ name: 'APP_VOTE', icon: 'Icon_Vote.png', desc: { text: 'Vote' }, hotkey: null });
+    for (const id of [9001, 9002, 9003, 9004, 9005, 9006, 9007, 9008, 9009]) {
       const file = APPLETS.get(id)!.icon!;
       for (const key of [themeKey(file), bareIconKey(file)]) {
-        expect(OWN_ICONS.get(key), key).toMatch(/icon_(siegeranking|autoplay|petfilter|awaken|teleport|jobchange)\.png$/);
+        expect(OWN_ICONS.get(key), key).toMatch(/icon_(siegeranking|autoplay|petfilter|awaken|teleport|redeemcode|jobchange|itemdirectory|vote)\.png$/);
         expect(OWN_ICONS.get(key)!.includes('/bare/')).toBe(key.startsWith('ui/bare/'));
       }
     }
@@ -1183,7 +1186,7 @@ describe('APPLETS (CWndMgr::AddAllApplet, FuncApplet.cpp:178-301)', () => {
     // button's two, frameless only (hud/fullscreenButton.ts)
     expect(OWN_ICONS.get('ui/bare/icon_fullscreen.png')).toMatch(/bare\/icon_fullscreen\.png$/);
     expect(OWN_ICONS.get('ui/bare/icon_fullscreenexit.png')).toMatch(/bare\/icon_fullscreenexit\.png$/);
-    expect(OWN_ICONS.size).toBe(16 + 2 + 24 + 2);
+    expect(OWN_ICONS.size).toBe(16 + 2 + 24 + 2 + 6); // 2026-11-28: Redeem Code, Item Directory, Vote, framed and not
   });
 });
 

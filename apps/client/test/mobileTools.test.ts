@@ -37,17 +37,19 @@ describe('MOBILE_SHORTCUTS (2026-11-10, owner: the important windows of the Star
       ['Skill', AppId.SKILL3, 'skills'],
       ['Quest', AppId.QUEST_EX_LIST, 'quests'],
       ['Teleport', AppId.TELEPORT, 'teleport'],
+      ['Item Directory', AppId.ITEM_DIRECTORY, 'itemDirectory'], // 2026-11-28 (owner: rows of six)
       ['World Map', AppId.MAP, 'worldmap'],
       ['Party', AppId.PARTY, 'party'],
       ['Messenger', AppId.MESSENGER_EX, 'messenger'],
       ['Pet Filter', AppId.PETFILTER, 'petFilter'],
       ['Siege Ranking', AppId.SIEGE_RANKING, 'siegeRanking'],
+      ['Redeem Code', AppId.REDEEM_CODE, 'redeemCode'],
     ]);
   });
 
   it('ranks them in their order but Character after Bag and Skill', () => {
     const byRank = [...MOBILE_SHORTCUTS].sort((a, b) => a.rank - b.rank).map(({ label }) => label);
-    expect(byRank).toEqual(['Bag', 'Skill', 'Character', 'Quest', 'Teleport', 'World Map', 'Party', 'Messenger', 'Pet Filter', 'Siege Ranking']);
+    expect(byRank).toEqual(['Bag', 'Skill', 'Character', 'Quest', 'Teleport', 'World Map', 'Party', 'Messenger', 'Pet Filter', 'Siege Ranking', 'Item Directory', 'Redeem Code']);
   });
 
   it("shows the client's own windows' icons without their frame (src/icons/bare, ownIcons.ts)", () => {
@@ -57,6 +59,8 @@ describe('MOBILE_SHORTCUTS (2026-11-10, owner: the important windows of the Star
     expect(icon('Teleport')).toBe('url("/assets/ui/bare/icon_teleport.png")');
     expect(icon('Pet Filter')).toBe('url("/assets/ui/bare/icon_petfilter.png")');
     expect(icon('Siege Ranking')).toBe('url("/assets/ui/bare/icon_siegeranking.png")');
+    expect(icon('Item Directory')).toBe('url("/assets/ui/bare/icon_itemdirectory.png")');
+    expect(icon('Redeem Code')).toBe('url("/assets/ui/bare/icon_redeemcode.png")');
     tools.dispose();
   });
 
@@ -154,12 +158,12 @@ describe('the shortcuts\' tooltips (desktop)', () => {
   };
   const tip = () => document.querySelector<HTMLElement>('.hud-shortcut-tooltip');
 
-  it("names each of the ten as the Start menu's line does, with the Start menu's hotkey", () => {
+  it("names each of the twelve as the Start menu's line does, with the Start menu's hotkey", () => {
     expect(MOBILE_SHORTCUTS.map(({ applet, label }) => shortcutTip(applet, label).map((line) => line.map((run) => run.text).join(''))))
       .toEqual([
         ['Character', '[Hotkey H]'], ['Inventory', '[Hotkey I]'], ['Skills', '[Hotkey K]'], ['Quest Diary', '[Hotkey Q]'],
-        ['Teleport'], ['World Map', '[Hotkey M]'], ['Party', '[Hotkey P]'], ['Messenger', '[Hotkey E]'], ['Pet Filter', '[Hotkey U]'],
-        ['Siege Ranking'],
+        ['Teleport'], ['Item Directory'], ['World Map', '[Hotkey M]'], ['Party', '[Hotkey P]'], ['Messenger', '[Hotkey E]'], ['Pet Filter', '[Hotkey U]'],
+        ['Siege Ranking'], ['Redeem Code'],
       ]);
     expect(startMenuName(AppId.PARTY)).toBe('Party'); // in the Community folder
     expect(startMenuName(1)).toBeNull();

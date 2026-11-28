@@ -17,11 +17,13 @@ test.setTimeout(120_000);
 // failed at 730 px: the target bar over an icon); 2026-11-17 (owner): FlyffWeb's own Start-menu icon (src/icons/), no longer the trophy
 // 2026-11-20 (owner, "replace autoplay icon with teleporter and rearrange the 10 icons"): the first row the player's own
 // windows and the Teleport, the second the map, the others and the extras; Auto Play's icon is the AUTO button's
+// 2026-11-28 (owner, "make the icons above 2x6, add item directory and redeem code"): two rows of six, the Item
+// Directory last of the first, the Redeem Code last of the second, each with its own icon
 const SHORTCUTS = [
   ['Character', 'icon_character'], ['Bag', 'icon_inventory'], ['Skill', 'icon_skill'], ['Quest', 'icon_quest'],
-  ['Teleport', 'icon_teleport'],
+  ['Teleport', 'icon_teleport'], ['Item Directory', 'icon_itemdirectory'],
   ['World Map', 'icon_applet'], ['Party', 'icon_troupe'], ['Messenger', 'icon_messenger'], ['Pet Filter', 'icon_petfilter'],
-  ['Siege Ranking', 'icon_siegeranking'],
+  ['Siege Ranking', 'icon_siegeranking'], ['Redeem Code', 'icon_redeemcode'],
 ] as const;
 // custom (owner 2026-11-27): the full screen button after them, in a third row under the first (e2e/fullscreen.spec.ts)
 const LABELS = [...SHORTCUTS.map(([label]) => label), 'Stats', 'Full Screen'];
@@ -66,7 +68,7 @@ async function layout(page: Page): Promise<{
   });
 }
 
-test('top-right shortcuts: the important Start-menu icons in two rows of five, on the phone and the desktop, named everywhere', async ({ page, isMobile }, info) => {
+test('top-right shortcuts: the important Start-menu icons in two rows of six, on the phone and the desktop, named everywhere', async ({ page, isMobile }, info) => {
   await playGateway(page, createWorldScript({
     playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE,
     self: writeAddSelf(SELF_ID, { ...self, player: { ...SELF_PLAYER, own: newVagrantOwn() } }),
@@ -172,9 +174,9 @@ test('top-right shortcuts: the important Start-menu icons in two rows of five, o
 
   // 2026-11-13 (owner): two rows left of the Navigator, the second an icon and 4 px under the first, column under column;
   // Stats under them; the target bar at the top centre; the quest list at the left, under the status window. 2026-11-18
-  // (owner): two rows of five.
-  const [first, second] = [icons.slice(0, 5), icons.slice(5)];
-  expect([first.length, second.length]).toEqual([5, 5]);
+  // (owner): two rows of five; 2026-11-28 (owner): of six.
+  const [first, second] = [icons.slice(0, 6), icons.slice(6)];
+  expect([first.length, second.length]).toEqual([6, 6]);
   for (const row of [first, second]) for (const icon of row) expect(icon.y).toBeCloseTo(row[0]!.y, 0);
   expect(second[0]!.y - first[0]!.y).toBeCloseTo(first[0]!.height + 4, 0);
   expect((await stats.boundingBox())!.y).toBeGreaterThanOrEqual(second[0]!.y + second[0]!.height);
@@ -297,7 +299,7 @@ async function expectDesktopIcons(page: Page, info: { outputPath: (name: string)
     const icon = button.locator('.hud-mobile-tool-icon');
     await expect(icon).toHaveCSS('background-image', new RegExp(`/bare/${file}\\.`));
     const box = (await icon.boundingBox())!;
-    expect([box.width, box.height]).toEqual([32, 32]);
+    expect([box.width, box.height]).toEqual([38, 38]); // 2026-11-29 (owner): 20% bigger than Client/Icon's 32
   }
   // pick the Aibatt, so the target bar shows at the top centre
   const point = (await page.evaluate((id) => window.__client!.screenOf(id), aibatt.objectId))!;
@@ -308,14 +310,14 @@ async function expectDesktopIcons(page: Page, info: { outputPath: (name: string)
   const at = await layout(page);
   // custom (owner 2026-11-27): the full screen button after the ten, in a third row (e2e/fullscreen.spec.ts)
   expect(at.labels).toEqual([...SHORTCUTS.map(([label]) => label), 'Full Screen']);
-  const [first, second] = [at.icons.slice(0, 5), at.icons.slice(5, 10)];
+  const [first, second] = [at.icons.slice(0, 6), at.icons.slice(6, 12)]; // 2026-11-28: rows of six
   for (const row of [first, second]) {
     row.forEach((icon, i) => {
       expect(icon.y).toBeCloseTo(row[0]!.y, 0);
-      if (i > 0) expect(icon.x - row[i - 1]!.x).toBeCloseTo(36, 0);
+      if (i > 0) expect(icon.x - row[i - 1]!.x).toBeCloseTo(42, 0);
     });
   }
-  expect(second[0]!.y - first[0]!.y).toBeCloseTo(36, 0);
+  expect(second[0]!.y - first[0]!.y).toBeCloseTo(42, 0);
   second.forEach((icon, i) => expect(icon.x).toBeCloseTo(first[i]!.x, 0));
   expect(first[0]!.y).toBeCloseTo(2, 0);
   expect(at.navigator.x - (at.tools.x + at.tools.width)).toBeCloseTo(6, 0);
@@ -326,6 +328,14 @@ async function expectDesktopIcons(page: Page, info: { outputPath: (name: string)
   }
   await page.screenshot({ path: info.outputPath('icons-desktop.png'), clip: { x: 0, y: 0, width: size.width, height: 150 } });
   await page.screenshot({ path: info.outputPath('screen-desktop.png') });
+  // 2026-11-29: a window under 1012 px wide keeps the icons at 32 px in cells of 36, clear of the target bar
+  await page.setViewportSize({ width: 1000, height: size.height });
+  await page.evaluate(() => window.__client!.step(1));
+  const narrow = await layout(page);
+  expect(narrow.icons[0]!.width).toBeCloseTo(36, 0);
+  for (const icon of narrow.icons) expect(overlap(narrow.target!, icon), 'target over an icon at 1000 px').toBe(false);
+  await page.setViewportSize(size);
+  await page.evaluate(() => window.__client!.step(1));
 
   // the task bar's tooltip of an applet under the mouse
   await tools.getByRole('button', { name: 'Bag', exact: true }).hover();
@@ -371,6 +381,7 @@ async function expectAutoButton(page: Page, info: { outputPath: (name: string) =
   await expect(auto.locator('.hud-auto-icon')).toHaveCSS('background-image', /\/big\/icon_autoplay\./);
   const box = (await auto.boundingBox())!;
   expect(box.width).toBeCloseTo(box.height, 0);
+  if (where === 'desktop') expect(box.width).toBeCloseTo(48, 0); // 2026-11-29 (owner): 20% bigger on the desktop
   expect(await auto.evaluate((element) => getComputedStyle(element, '::before').animationName)).toBe('none');
   // the look while it runs (the state set by hand: the scripted world has no monster to farm)
   await auto.evaluate((element) => { (element as HTMLElement).dataset.state = 'running'; });
@@ -407,7 +418,7 @@ for (const { width, height, scale, safe } of [
   { width: 844, height: 390, scale: 3, safe: { left: 47, right: 47, bottom: 21 } },
   { width: 667, height: 375, scale: 2, safe: { left: 0, right: 0, bottom: 0 } },
 ]) {
-  test(`top-right shortcuts on an iPhone of ${width} x ${height} at ${scale}x: two rows of five, clear of the top`, async ({ browser, baseURL, isMobile }, info) => {
+  test(`top-right shortcuts on an iPhone of ${width} x ${height} at ${scale}x: two rows of six, clear of the top`, async ({ browser, baseURL, isMobile }, info) => {
     test.skip(!isMobile, 'the phone project only');
     const context = await browser.newContext({
       ...devices['Pixel 7 landscape'], viewport: { width, height }, deviceScaleFactor: scale, baseURL,
