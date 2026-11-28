@@ -54,7 +54,7 @@ function keyButtons(keys, label, message) {
 }
 
 /** One item stack row of the form: a search, a picked item, a count. */
-function itemRow(n, message) {
+export function itemRow(n, message) {
   const query = el('input', { autocomplete: 'off', placeholder: 'Search an item', 'aria-label': `Item ${n}` });
   const count = el('input', { type: 'number', min: '1', max: '9999', value: '1', size: 6, 'aria-label': `Item ${n} count` });
   const picks = el('div', { class: 'picks' });
@@ -79,6 +79,8 @@ function itemRow(n, message) {
     /** The stack, null when the row is empty, or 'unpicked' when text was typed but no item picked. */
     value: () => (query.value.trim() === '' ? null : itemId === 0 ? 'unpicked' : { itemId, count: Number(count.value) }),
     clear: () => { query.value = ''; itemId = 0; count.value = '1'; fill(picks); },
+    /** Puts a known item in the row (its name, or its id when the name is not known). */
+    set: (id, name, n2) => { itemId = id; query.value = name ?? `item ${id}`; count.value = String(n2); fill(picks); },
   };
 }
 

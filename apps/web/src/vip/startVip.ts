@@ -37,6 +37,13 @@ import { sqlVoteAdminStore, sqlVoteMailStore, sqlVoteSiteStore } from '../vote/s
 import { deliverVoteClaim, VoteMailJob } from '../vote/voteDelivery';
 import type { VoteSettings } from '../vote/voteSettings';
 import type { VoteAdminStore, VoteMailStore, VoteSiteStore } from '../vote/voteStore';
+import { QuizMailJob } from '../quiz/quizDelivery';
+import { QuizEngine } from '../quiz/quizEngine';
+import type { QuizPublicView } from '../quiz/quizEngine';
+import type { QuizAdminStore, QuizMailStore, QuizStore } from '../quiz/quizStore';
+import { QUIZ_ANSWERS_PER_HOUR, QUIZ_JOINS_PER_HOUR, QUIZ_ME_PER_HOUR, quizRoutes } from '../quiz/siteQuiz';
+import type { QuizRoutes } from '../quiz/siteQuiz';
+import { sqlQuizAdminStore, sqlQuizMailStore, sqlQuizStore } from '../quiz/sqlQuizStore';
 
 /** A player's site session: 60 minutes without a request, 12 hours at most. */
 export const PLAYER_SESSION_IDLE_MS = 60 * 60_000;
@@ -66,8 +73,23 @@ export interface VoteSetup {
   jobMs?: { first: number; every: number };
 }
 
+/** 2026-11-28 (Quiz Event): the stores (the SQL ones when not given); it runs only with the admin section, whose login writes the mails. */
+export interface QuizSetup {
+  store?(): Closable<QuizStore>;
+  admin?(login: AdminConfig['sql']): Closable<QuizAdminStore>;
+  mail?(login: AdminConfig['sql']): Closable<QuizMailStore>;
+  /** The mail job's first run and period, and the engine's tick (tests). */
+  jobMs?: { first: number; every: number };
+  tickMs?: number;
+  random?: () => number;
+}
+
 export interface StartedVip {
   routes: VipRoutes | undefined;
+  /** 2026-11-28 (Quiz Event): GET /api/quiz/public; none while the quiz cannot run here. */
+  quizPublic?: () => Promise<QuizPublicView>;
+  /** 2026-11-28: the panel's Quiz tab (Task 6): the admin store and "mail the waiting rewards now". */
+  quizAdmin?: { store: QuizAdminStore; runRewards: () => Promise<number | undefined> };
   /** 2026-11-26: GTOP100's pingback; none while the vote cannot run (no vip or admin section, or no VoteSetup). */
   votePingback?: VotePingback;
   /** `codes` (2026-11-20): the panel's Codes view. */
@@ -106,7 +128,7 @@ export async function forgetOldReceipts(vip: VipConfig, store: VipAdminStore, fi
 export function startVip(config: WebConfig, log: Logger, now: () => number, stores: VipStores = {
   site: () => sqlVipSiteStore(config.sql),
   admin: (login) => sqlVipAdminStore(config.sql, login),
-}, voteSetup?: VoteSetup): StartedVip {
+}, voteSetup?: VoteSetup, quizSetup?: QuizSetup): StartedVip {
   const off: StartedVip = { routes: undefined, admin: undefined, close: async () => undefined };
   if (config.vipProblem !== undefined) {
     log.warn(`vip: off: ${config.vipProblem}`);
@@ -168,9 +190,38 @@ export function startVip(config: WebConfig, log: Logger, now: () => number, stor
     voteJob = new VoteMailJob(delivery, log);
     voteJob.start(voteSetup.jobMs?.first, voteSetup.jobMs?.every);
   }
+  // 2026-11-28 (Quiz Event): only with the admin section too, whose login writes the reward mails
+  let quizStore: Closable<QuizStore> | undefined;
+  let quizAdminStore: Closable<QuizAdminStore> | undefined;
+  let quizMail: Closable<QuizMailStore> | undefined;
+  let quizEngine: QuizEngine | undefined;
+  let quizJob: QuizMailJob | undefined;
+  let quiz: QuizRoutes | undefined;
+  if (quizSetup !== undefined && admin !== undefined && config.admin !== undefined) {
+    const login = config.admin.sql;
+    quizStore = quizSetup.store?.() ?? sqlQuizStore(config.sql);
+    quizAdminStore = quizSetup.admin?.(login) ?? sqlQuizAdminStore(config.sql, login);
+    quizMail = quizSetup.mail?.(login) ?? sqlQuizMailStore(config.sql, login);
+    const job = new QuizMailJob(quizMail, log, now);
+    const engine = new QuizEngine({
+      store: quizStore, log, clock: now, ...(quizSetup.random === undefined ? {} : { random: quizSetup.random }),
+      onReward: (rewardId) => { void job.runOne(rewardId); },
+    });
+    quizJob = job;
+    quizEngine = engine;
+    quiz = quizRoutes({
+      engine, log,
+      meByAccount: new HourlyLimit(QUIZ_ME_PER_HOUR, now),
+      joinsByAccount: new HourlyLimit(QUIZ_JOINS_PER_HOUR, now),
+      answersByAccount: new HourlyLimit(QUIZ_ANSWERS_PER_HOUR, now),
+    });
+    engine.start(quizSetup.tickMs);
+    job.start(quizSetup.jobMs?.first, quizSetup.jobMs?.every);
+  }
   const routes = siteVipRoutes({
     codes,
     vote,
+    quiz,
     config, vip, store: site, files, log,
     sessions: new SessionBook(now, PLAYER_SESSION_IDLE_MS, PLAYER_SESSION_MAX_MS),
     loginFailsByAddress: new HourlyLimit(LOGIN_FAILS_PER_HOUR, now),
@@ -199,12 +250,17 @@ export function startVip(config: WebConfig, log: Logger, now: () => number, stor
   return {
     routes,
     ...(votePingback === undefined ? {} : { votePingback }),
+    ...(quizEngine === undefined ? {} : { quizPublic: () => quizEngine.publicView() }),
+    ...(quizAdminStore === undefined || quizJob === undefined ? {} : { quizAdmin: { store: quizAdminStore, runRewards: () => quizJob.run() } }),
     admin: admin === undefined ? undefined : { store: admin, files, ...(codeAdmin === undefined ? {} : { codes: codeAdmin }) },
     close: async () => {
       for (const timer of timers) clearTimeout(timer);
       job?.stop();
       voteJob?.stop();
-      await Promise.all([site.close(), admin?.close(), characters?.close(), codeSite?.close(), codeAdmin?.close(), codeMail?.close(),
+      quizEngine?.stop();
+      quizJob?.stop();
+      await Promise.all([quizStore?.close(), quizAdminStore?.close(), quizMail?.close(),
+site.close(), admin?.close(), characters?.close(), codeSite?.close(), codeAdmin?.close(), codeMail?.close(),
         voteSite?.close(), voteAdmin?.close(), voteMail?.close()]);
     },
   };

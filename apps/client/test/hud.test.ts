@@ -993,12 +993,14 @@ describe('TaskBar (CWndTaskBar, WndTaskBar.cpp)', () => {
     // custom (owner 2026-11-20): and the Redeem Code window
     // custom (owner 2026-11-20): and the Quick Job Change window's line, last
     // custom (owner 2026-11-24): and the Item Directory's line
-    // custom (owner 2026-11-26): and the Vote window's line, last
-    expect(extrasItems.map((item) => item.getAttribute('aria-label'))).toEqual(['Pet Filter', 'Awaken', 'Teleport', 'Redeem Code', 'Job Change', 'Item Directory', 'Vote']);
-    expect(extrasItems.map((item) => item.querySelector('.hud-menu-hotkey')!.textContent)).toEqual(['U', '', '', '', '', '', '']);
+    // custom (owner 2026-11-26): and the Vote window's line
+    // custom (owner 2026-11-28): and the Quiz Event window's line, last
+    expect(extrasItems.map((item) => item.getAttribute('aria-label'))).toEqual(['Pet Filter', 'Awaken', 'Teleport', 'Redeem Code', 'Job Change', 'Item Directory', 'Vote', 'Quiz Event']);
+    expect(extrasItems.map((item) => item.querySelector('.hud-menu-hotkey')!.textContent)).toEqual(['U', '', '', '', '', '', '', '']);
     // 2026-11-28 (owner, "create icons for Redeem Code, Item Directory and Vote"): their own icons
     expect(extrasItems[5]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_itemdirectory.png');
     expect(extrasItems[6]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_vote.png');
+    expect(extrasItems[7]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/item/itm_syssysquebookpi.png');
     expect(extrasItems[4]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_jobchange.png');
     expect(extrasItems[1]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_awaken.png');
     expect(extrasItems[2]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_teleport.png');
@@ -1015,6 +1017,11 @@ describe('TaskBar (CWndTaskBar, WndTaskBar.cpp)', () => {
     extras.click();
     extrasItems[4]!.click();
     expect(calls).toEqual(['open quickJob']);
+    calls.length = 0;
+    start.click();
+    extras.click();
+    extrasItems[7]!.click();
+    expect(calls).toEqual(['open quiz']);
     calls.length = 0;
     start.click();
     expect(submenu.hidden).toBe(true);
@@ -1034,7 +1041,8 @@ describe('TaskBar (CWndTaskBar, WndTaskBar.cpp)', () => {
     expect(bar.menuOpen).toBe(false);
     // its owner hears each opening and closing (the world screen hides the joystick meanwhile; 2026-11-18: Messenger's too)
     // 2026-11-19: and the Extras folder's Teleport; 2026-11-20: and its Redeem Code and Job Change
-    expect(changes).toEqual([true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false]);
+    // 2026-11-28: and its Quiz Event
+    expect(changes).toEqual([true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false]);
   });
 
   it('a press on an applet with a window in Piece 4 opens it; the other applets do nothing; a non-applet goes to the owner', () => {
@@ -1172,6 +1180,8 @@ describe('APPLETS (CWndMgr::AddAllApplet, FuncApplet.cpp:178-301)', () => {
     // own icons, no longer the magic book's and the Upcut Stone's)
     expect(APPLETS.get(9008)).toEqual({ name: 'APP_ITEM_DIRECTORY', icon: 'Icon_ItemDirectory.png', desc: { text: 'Item Directory' }, hotkey: null });
     expect(APPLETS.get(9009)).toEqual({ name: 'APP_VOTE', icon: 'Icon_Vote.png', desc: { text: 'Vote' }, hotkey: null });
+    // custom (owner 2026-11-28): and the Quiz Event window's, the quest parchment's icon
+    expect(APPLETS.get(9010)).toEqual({ name: 'APP_QUIZ', icon: 'ui/item/itm_syssysquebookpi.png', desc: { text: 'Quiz Event' }, hotkey: null });
     for (const id of [9001, 9002, 9003, 9004, 9005, 9006, 9007, 9008, 9009]) {
       const file = APPLETS.get(id)!.icon!;
       for (const key of [themeKey(file), bareIconKey(file)]) {

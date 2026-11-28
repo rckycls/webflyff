@@ -29,6 +29,7 @@ import { hashPassword, normalizeAccount } from '@flyffweb/protocol';
 import type { SessionBook } from '../admin/sessions';
 import type { CodeRoutes } from '../codes/siteCodes';
 import type { VoteRoutes } from '../vote/siteVote';
+import type { QuizRoutes } from '../quiz/siteQuiz';
 import type { WebConfig } from '../config';
 import type { HourlyLimit } from '../hourlyLimit';
 import type { Logger } from '../log';
@@ -65,6 +66,8 @@ export interface SiteVipDeps {
   codes?: CodeRoutes;
   /** 2026-11-26 (GTOP100 daily vote): `/api/vote/status|claim` on the session (vote/siteVote.ts); absent: 503 off. */
   vote?: VoteRoutes;
+  /** 2026-11-28 (Quiz Event): `/api/quiz/me|join|answer` on the session (quiz/siteQuiz.ts); absent: 503 off. */
+  quiz?: QuizRoutes;
 }
 
 /** An account's VIP level is read again after this long (ms): a tick a minute does not ask the database each time. */
@@ -361,6 +364,16 @@ export function siteVipRoutes(deps: SiteVipDeps): (req: IncomingMessage, res: Se
       const session = postSession(req, res);
       if (session === undefined) return true;
       return deps.vote(req, res, path, address, session.user);
+    }
+    if (path === '/api/quiz/me' || path === '/api/quiz/join' || path === '/api/quiz/answer') {
+      // 2026-11-28 (Quiz Event): off without the quiz; else on the session, checked from the headers first
+      if (deps.quiz === undefined) {
+        refuseUnread(req, res, 503, { error: 'off' });
+        return true;
+      }
+      const session = postSession(req, res);
+      if (session === undefined) return true;
+      return deps.quiz(req, res, path, address, session.user);
     }
     if (path === '/api/autoplay/tick') {
       const session = postSession(req, res);
