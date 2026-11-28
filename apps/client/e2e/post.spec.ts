@@ -70,6 +70,20 @@ test('the post: the notice, the inbox, reading and taking, a reply sent with an 
   await expect(notice).toBeVisible();
   await expect(notice).toHaveAttribute('aria-label', 'New mail has arrived');
   await shot('post-notice');
+  // 2026-11-28 (owner, "move the mail notif icon on bottom right edge for mobile"): a phone's notice in the bottom right
+  // corner, outside Attack's round button; the desktop's stays at the top
+  const noticeBox = (await notice.boundingBox())!;
+  const size = page.viewportSize()!;
+  if (isPhone()) {
+    expect(size.width - (noticeBox.x + noticeBox.width)).toBeLessThanOrEqual(6);
+    expect(size.height - (noticeBox.y + noticeBox.height)).toBeLessThanOrEqual(6);
+    const attack = (await page.locator('.hud-attack').boundingBox())!;
+    const [cx, cy, r] = [attack.x + attack.width / 2, attack.y + attack.height / 2, attack.width / 2];
+    expect(Math.hypot(cx - noticeBox.x, cy - noticeBox.y), 'the notice clear of Attack').toBeGreaterThan(r);
+    await page.screenshot({ path: info.outputPath('post-notice-corner.png'), clip: { x: size.width - 200, y: size.height - 200, width: 200, height: 200 } });
+  } else {
+    expect(noticeBox.y).toBeLessThan(10);
+  }
 
   // the Post Box: the bag and the post, disabled, on Inbox, asking for the box with the request box up
   await openPost(page, gateway);
