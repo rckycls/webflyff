@@ -36,6 +36,8 @@ export type WebServerDeps = SignUpDeps & {
   status: StatusCache; siege: SiegeCache; ticketsByAddress: HourlyLimit; vip?: VipRoutes;
   /** 2026-11-26 (GTOP100 daily vote): GTOP100's pingback (vote/pingback.ts); none: `/api/vote/gtop100` answers off. */
   votePingback?: (req: IncomingMessage, res: ServerResponse, address: string) => Promise<void>;
+  /** 2026-11-28 (Quiz Event): GET /api/quiz/public (quiz/quizEngine.ts publicView); none: 200 `{enabled:false, event:null, ...}`. */
+  quizPublic?: () => Promise<unknown>;
   /** Without web.config.json's `discord` section, none: `/api/discord` is off. */
   discord?: DiscordCache;
 };
@@ -132,6 +134,12 @@ export function createWebServer(deps: WebServerDeps): Server {
       send(res, 200, await deps.status.get());
       return;
     }
+    if (path === '/api/quiz/public' && req.method === 'GET') {
+      send(res, 200, deps.quizPublic === undefined
+        ? { serverNow: Date.now(), enabled: false, schedule: [], event: null, announcements: [] }
+        : await deps.quizPublic());
+      return;
+    }
     if (path === '/api/discord' && req.method === 'GET') {
       const answer = deps.discord === undefined ? 'off' : await deps.discord.get();
       if (answer === 'off') send(res, 404, { error: 'off' });
@@ -159,7 +167,7 @@ export function createWebServer(deps: WebServerDeps): Server {
       return;
     }
     if (path.startsWith('/api/account/') || path === '/api/vip' || path.startsWith('/api/vip/') || path === '/api/autoplay' || path.startsWith('/api/autoplay/')
-      || path.startsWith('/api/codes/') || path.startsWith('/api/vote/')) {
+      || path.startsWith('/api/codes/') || path.startsWith('/api/vote/') || path.startsWith('/api/quiz/')) {
       if (deps.vip === undefined) {
         send(res, 503, { error: 'off' });
         return;

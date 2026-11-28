@@ -74,7 +74,7 @@ offsetSetting.range(); // its state in the log from the start
 // 2026-11-26: the GTOP100 daily vote rides on it (vote/), on while the --env file has GTOP100_PINGBACK_KEY.
 const voteSetting = new VoteSetting(envPath, consoleLogger);
 voteSetting.current(); // its state in the log from the start
-const vip = startVip(config, consoleLogger, clock, undefined, { settings: () => voteSetting.current() });
+const vip = startVip(config, consoleLogger, clock, undefined, { settings: () => voteSetting.current() }, {}); // 2026-11-28: the Quiz Event (quiz/), on with the admin section
 // The home page's Discord button (discord.ts): off without web.config.json's discord section, never stops the site
 if (config.discordProblem !== undefined) consoleLogger.warn(`discord: off: ${config.discordProblem}`);
 const discordConfig = config.discord;
@@ -97,6 +97,7 @@ const server = createWebServer({
   siege: new SiegeCache(store, clock),
   vip: vip.routes,
   ...(vip.votePingback === undefined ? {} : { votePingback: vip.votePingback }),
+  ...(vip.quizPublic === undefined ? {} : { quizPublic: vip.quizPublic }),
   discord,
 });
 
