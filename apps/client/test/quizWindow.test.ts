@@ -178,6 +178,32 @@ it('opens by itself for the password when the site session lapsed at the start, 
   expect(w.panel().querySelector('.quiz-count')!.textContent).toBe('15');
 });
 
+// F1 (final review): the server holds the right answer while somebody may still answer that question
+it('Game Over with the right answer held: the waiting line, then the answer from a later me', async () => {
+  const w = setUp(true);
+  w.advance(70_000); // the quiz runs
+  w.setEvent({ status: 'running' });
+  w.setMe({ status: 'out', out: { reason: 'wrong', position: 1, rightChoice: null, explanation: null } });
+  await w.watch.poll();
+  w.window.open();
+  await flush();
+  w.window.update();
+  expect(w.panel().textContent).toContain(QUIZ_TEXTS.gameOver);
+  expect(w.panel().textContent).toContain(QUIZ_TEXTS.answerHeld);
+  expect(w.panel().querySelector('.quiz-answer')).toBeNull();
+  const asked = w.api.quizMe.mock.calls.length;
+  w.setMe({ out: { reason: 'wrong', position: 1, rightChoice: 2, explanation: 'Because the guard says so.' } });
+  w.advance(2_000);
+  w.window.update();
+  await flush();
+  w.window.update();
+  expect(w.api.quizMe.mock.calls.length).toBe(asked + 1);
+  expect(w.panel().textContent).toContain(QUIZ_TEXTS.gameOver);
+  expect(w.panel().textContent).not.toContain(QUIZ_TEXTS.answerHeld);
+  expect(w.panel().querySelector('.quiz-answer')!.textContent).toBe('The right answer: C');
+  expect(w.panel().querySelector('.quiz-explain')!.textContent).toBe('Because the guard says so.');
+});
+
 it("names the schedule's times in Manila time", () => {
   const base = { serverNow: 0, event: null, announcements: [] };
   expect(scheduleText({ ...base, enabled: true, schedule: [{ time: '07:00', label: 'm' }, { time: '15:00', label: 'a' }, { time: '23:00', label: 'e' }] }))

@@ -8,7 +8,7 @@ import type {
 } from '../src/site/vipApi';
 import { VipApi } from '../src/site/vipApi';
 import { QUIZ_MAILS, expectedQuizRewards } from '../src/world/codes/codeMailTaker';
-import { QUIZ_BACKOFF_MS, QUIZ_RETRY_MS, QuizRun, timerClass } from '../src/world/quiz/quizRun';
+import { QUIZ_BACKOFF_MS, QUIZ_HELD_ASK_MS, QUIZ_RETRY_MS, QuizRun, timerClass } from '../src/world/quiz/quizRun';
 import type { QuizApiLike } from '../src/world/quiz/quizRun';
 import { QUIZ_TEXTS } from '../src/world/quiz/quizTexts';
 
@@ -30,11 +30,14 @@ function fakeServer(clock: { now: number }, key: QuizChoiceIndex[]) {
   const s = {
     joined: true, status: 'active' as 'active' | 'out' | 'winner', position: 1, opensAt: QUIZ_STARTS, deadlineAt: QUIZ_STARTS + 10_000,
     out: null as QuizMeView['out'], rewardId: null as number | null, answered: new Set<number>(), runningAt: START,
+    /** Somebody may still answer the question the player went out on: the key is held (both null). */
+    held: false,
   };
   const outFor = (reason: 'wrong' | 'timeout') => {
     s.status = 'out';
     s.out = { reason, position: s.position, rightChoice: key[s.position - 1]!, explanation: `Because of ${s.position}.` };
   };
+  const shownOut = (): QuizMeView['out'] => (s.out === null || !s.held ? s.out : { ...s.out, rightChoice: null, explanation: null });
   const me = (): QuizMeView => {
     const now = clock.now;
     const running = now >= s.runningAt;
@@ -43,7 +46,7 @@ function fakeServer(clock: { now: number }, key: QuizChoiceIndex[]) {
     return {
       eventId: 7, joined: s.joined, status: s.joined ? s.status : 'none', position: s.position, total: key.length,
       opensInMs: active ? s.opensAt - now : null, deadlineInMs: active ? s.deadlineAt - now : null,
-      question: active && now >= s.opensAt ? question(s.position) : null, out: s.out, character: s.joined ? '3' : null, rewardId: s.rewardId,
+      question: active && now >= s.opensAt ? question(s.position) : null, out: shownOut(), character: s.joined ? '3' : null, rewardId: s.rewardId,
     };
   };
   const answer = (position: number, choice: QuizChoiceIndex): Answer<QuizAnswerResult> => {
@@ -55,11 +58,11 @@ function fakeServer(clock: { now: number }, key: QuizChoiceIndex[]) {
     s.answered.add(position);
     if (now > s.deadlineAt + 500) {
       outFor('timeout');
-      return { ok: true, value: { result: 'timeout', rightChoice: s.out!.rightChoice, explanation: s.out!.explanation } };
+      return { ok: true, value: { result: 'timeout', rightChoice: shownOut()!.rightChoice, explanation: shownOut()!.explanation } };
     }
     if (choice !== key[position - 1]) {
       outFor('wrong');
-      return { ok: true, value: { result: 'wrong', rightChoice: s.out!.rightChoice, explanation: s.out!.explanation } };
+      return { ok: true, value: { result: 'wrong', rightChoice: shownOut()!.rightChoice, explanation: shownOut()!.explanation } };
     }
     if (position === key.length) {
       s.status = 'winner';
@@ -368,6 +371,96 @@ describe('QuizRun', () => {
     expect(b.run.view).toMatchObject({ step: 'right', message: null });
   });
 
+  // F1 (final review): the server holds the right answer while somebody may still answer that question
+  it('Game Over with the key held: asked again every 2 s while the window is open, then shown as it comes', async () => {
+    const { run, api, server, advance } = setUp(undefined, { at: QUIZ_STARTS + 1_000 });
+    server.state.held = true;
+    run.sync(event({ status: 'running' }));
+    await run.opened();
+    await run.answer(3);
+    expect(run.view).toMatchObject({ step: 'out-wrong', out: { reason: 'wrong', position: 1, rightChoice: null, explanation: null, chosen: 3 } });
+    const asked = () => api.quizMe.mock.calls.length;
+    const first = asked();
+    advance(QUIZ_HELD_ASK_MS - 1);
+    await run.tick();
+    expect(asked()).toBe(first); // not at once: the answer just said it is held
+    advance(1);
+    await run.tick();
+    expect(asked()).toBe(first + 1);
+    expect(run.view.out).toMatchObject({ rightChoice: null, explanation: null });
+    // the window closed: nothing asked
+    advance(QUIZ_HELD_ASK_MS * 3);
+    await run.tick(false);
+    expect(asked()).toBe(first + 1);
+    // open again; everyone has answered question 1 by now
+    server.state.held = false;
+    await run.tick();
+    expect(asked()).toBe(first + 2);
+    expect(run.view).toMatchObject({ step: 'out-wrong', out: { rightChoice: 1, explanation: 'Because of 1.', chosen: 3 } });
+    expect(run.view.out?.question?.choices[1]).toBe('1b');
+    advance(60_000);
+    await run.tick();
+    expect(asked()).toBe(first + 2); // shown: no more asking
+  });
+
+  it('a key still held when the event is seen ended: one last ask, then no more', async () => {
+    const { run, api, server, advance } = setUp(undefined, { at: QUIZ_STARTS });
+    server.state.held = true;
+    run.sync(event({ status: 'running' }));
+    await run.opened();
+    advance(11_100);
+    await run.tick(); // Time's Up, held
+    expect(run.view).toMatchObject({ step: 'out-timeout', out: { reason: 'timeout', rightChoice: null } });
+    const first = api.quizMe.mock.calls.length;
+    run.sync(event({ status: 'done', endedAt: QUIZ_STARTS + 12_000 }));
+    for (let i = 0; i < 10; i++) {
+      advance(QUIZ_HELD_ASK_MS);
+      await run.tick();
+    }
+    // (a server that still held it after the end: the run stops anyway)
+    expect(api.quizMe.mock.calls.length).toBe(first + 1);
+    expect(run.view).toMatchObject({ step: 'out-timeout', out: { rightChoice: null } });
+  });
+
+  // F2 (final review): a cancelled or missed round keeps the player active with no time; nothing more is asked for it
+  it('asks nothing more once the round it waits for was cancelled or missed', async () => {
+    for (const status of ['cancelled', 'missed'] as const) {
+      const { run, api, server, advance } = setUp(undefined, { at: START - 1_000 });
+      server.state.runningAt = Infinity; // the server never starts it
+      run.sync(event());
+      await run.opened();
+      advance(1_000);
+      await run.tick(); // the start: asked (the server may not have started it yet)
+      expect(run.view.step).toBe('waiting');
+      const asked = api.quizMe.mock.calls.length;
+      run.sync(event({ status, endedAt: START + 1_000 }));
+      for (let i = 0; i < 10; i++) {
+        advance(QUIZ_RETRY_MS);
+        await run.tick();
+      }
+      expect(api.quizMe.mock.calls.length, status).toBe(asked);
+      expect(run.view.step).toBe('ended');
+    }
+  });
+
+  // F5 (final review): a press while a `me` is on its way would be dropped, so the choices wait for it
+  it('shows the choices busy while a me is on its way on a question', async () => {
+    const { run, api, server } = setUp(undefined, { at: QUIZ_STARTS + 1_000 });
+    run.sync(event({ status: 'running' }));
+    await run.opened();
+    expect(run.view).toMatchObject({ step: 'question', busy: false });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    api.quizMe.mockImplementationOnce(async () => { await gate; return { ok: true, value: server.me() } as Answer<QuizMeView>; });
+    const asking = run.opened(); // the window opened again mid-question
+    expect(run.view).toMatchObject({ step: 'question', busy: true });
+    await run.answer(0); // refused while busy: nothing sent
+    expect(api.quizAnswer).not.toHaveBeenCalled();
+    release();
+    await asking;
+    expect(run.view).toMatchObject({ step: 'question', busy: false });
+  });
+
   it('names the timer states by the seconds left', () => {
     expect([10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0].map(timerClass)).toEqual([
       'is-normal', 'is-normal', 'is-normal', 'is-normal', 'is-normal', 'is-warning', 'is-warning', 'is-warning', 'is-critical', 'is-critical', 'is-critical',
@@ -411,5 +504,23 @@ describe("VipApi's quiz answers", () => {
     expect(await answering({ ...me, out: { reason: 'timeout', position: 2, rightChoice: 3, explanation: 'Why.' } }).quizMe(7))
       .toMatchObject({ ok: true, value: { status: 'out', out: { reason: 'timeout', position: 2, rightChoice: 3, explanation: 'Why.' } } });
     expect(await answering({ ...me, status: 'none', joined: false, out: null }).quizMe(7)).toMatchObject({ ok: true, value: { status: 'none', out: null } });
+  });
+
+  // F1 (final review): both null while the server holds the key; a malformed one is still refused
+  it('reads a held key (both null) and still refuses a malformed one', async () => {
+    for (const result of ['wrong', 'timeout'] as const) {
+      expect(await answering({ result, rightChoice: null, explanation: null }).quizAnswer(7, 1, 2))
+        .toEqual({ ok: true, value: { result, rightChoice: null, explanation: null } });
+    }
+    for (const body of [{ result: 'wrong', rightChoice: '1', explanation: null }, { result: 'wrong', rightChoice: null, explanation: 'x' }, { result: 'wrong', rightChoice: null }]) {
+      expect(await answering(body).quizAnswer(7, 1, 2), JSON.stringify(body)).toEqual({ ok: false, error: 'server' });
+    }
+    const me = {
+      eventId: 7, joined: true, status: 'out', position: 2, total: 10, opensInMs: null, deadlineInMs: null, question: null, character: '3', rewardId: null,
+    };
+    expect(await answering({ ...me, out: { reason: 'wrong', position: 2, rightChoice: null, explanation: null } }).quizMe(7))
+      .toMatchObject({ ok: true, value: { status: 'out', out: { reason: 'wrong', position: 2, rightChoice: null, explanation: null } } });
+    expect(await answering({ ...me, out: { reason: 'wrong', position: 2, rightChoice: 4, explanation: null } }).quizMe(7)).toEqual({ ok: false, error: 'server' });
+    expect(await answering({ ...me, out: { reason: 'wrong', position: 2, rightChoice: null, explanation: 'x' } }).quizMe(7)).toEqual({ ok: false, error: 'server' });
   });
 });

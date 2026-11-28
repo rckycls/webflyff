@@ -90,6 +90,11 @@ describe('quiz texts and types', () => {
     expect(bad({ questionSec: 4 })).toMatchObject({ field: 'questionSec' });
     expect(bad({ botsMin: 9 })).toMatchObject({ field: 'botsMin' });
     expect(bad({ botDelayMaxMs: 10_000 })).toMatchObject({ field: 'botDelayMaxMs' });
+    // the slowest bot must answer in time: at most the question time minus the 1 s tick and the 500 ms grace (F6)
+    expect(bad({ botDelayMaxMs: 8500 })).toMatchObject({ botDelayMaxMs: 8500 });
+    expect(bad({ botDelayMaxMs: 8501 })).toEqual({ field: 'botDelayMaxMs', error: 'botDelayMaxMs must be at most the question time minus 1.5 s (8500).' });
+    expect(bad({ questionSec: 5 })).toMatchObject({ field: 'botDelayMaxMs' }); // the default 7000 is over 3500
+    expect(bad({ questionSec: 5, botDelayMaxMs: 3500 })).toMatchObject({ questionSec: 5, botDelayMaxMs: 3500 });
     expect(bad({ slots: [] })).toMatchObject({ field: 'slots' });
     const s = DEFAULT_QUIZ_SETTINGS.slots;
     expect(bad({ slots: [s[0], { ...s[1], time: '07:00' }] })).toMatchObject({ field: 'slots' });

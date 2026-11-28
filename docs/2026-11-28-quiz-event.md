@@ -1,8 +1,8 @@
 # Quiz Event (2026-11-28)
 
 A scheduled quiz for the players, three times a day at **07:00, 15:00 and 23:00 Manila time**. Each slot is announced
-15 minutes before (and again as it nears) in the game; at the hour the quiz runs question by question, wrong or missing
-answers drop a player out, and the survivors share the reward.
+in the game 15 minutes before; at the hour the quiz runs question by question, wrong or missing answers drop a player
+out, and the survivors share the reward.
 
 ## What was built
 
@@ -10,11 +10,13 @@ answers drop a player out, and the survivors share the reward.
   countdown before the first question, question time, questions per event, "not used in the last N events" picking. All
   of it is set in the panel.
 - **In the game:** a HUD icon appears when an event is announced or running; it opens the **Quiz window** (also Start →
-  Extras → Quiz Event, desktop and phone): join, the question with its timer, the answer buttons, the right answer and a
-  short explanation after each question, the end line with the winners. A reload in the middle puts the player back on
-  the same question with the time that is left.
+  Extras → Quiz Event, desktop and phone): join, the question with its timer, the answer buttons, the end line with the
+  winners. Only a player who is out (Game Over or Time's Up) sees the right answer and a short explanation, and only once
+  everyone has answered that question (each player has their own clock); until then the window says so and asks again.
+  A reload in the middle puts the player back on the same question with the time that is left.
 - **Bots:** the quiz has its own bots (not the town bots, no characters) that join and guess, so a small night crowd
-  still looks like a quiz. Their number, join timing, hit chance and whether they win rewards are panel settings.
+  still looks like a quiz. Their number, join timing, the chance that they take part in a round at all and whether they
+  win rewards are panel settings.
 - **Rewards:** the winners get the reward items by in-game mail `Quiz reward #<id>`, bound, written by the website with
   the game's own MAIL_STR (as the vote and the codes are), once per stack.
 - **Panel:** a **Quiz** tab: settings, slots, reward items, categories, questions (add, edit, hide, search, page), and
@@ -64,10 +66,18 @@ end line with the winners and, in the game's mailbox, `Quiz reward #<id>` with t
 2. `deploy\BB_QuizEvent.ps1 -Apply` (report first without `-Apply` if you like).
 3. Restart the web service.
 
+A later FlyffWeb update that changes `apps/web/sql/quiz.sql` needs `deploy\BB_QuizEvent.ps1 -Apply` again
+(`Update-FlyffWeb` does not run it). Never run it while a quiz is live (from its announcement to its end): it makes the
+procedures again, and a call in between can fail.
+
 ## Notes
 
 - Only **one** web service with the admin section should run. Two are safe (the database decides each step once) but
   they double the load.
 - A player on **Neuz** (the old client) sees no announcement and no Quiz window: it is a web-client feature.
-- To switch it off: untick **enabled** in the panel's Quiz tab (the website reads it from the database;
-  check on the VM that an event already running behaves as you want).
+- To switch it off: untick **enabled** in the panel's Quiz tab (the website reads it again within 10 seconds). Then:
+  a round already **running** finishes as usual (answers, timeouts, winners and their mails); an **announced** round
+  takes no more joins from players and is cancelled at its start time (with the cancel line in chat if anyone had
+  joined); a round not announced yet is cancelled, without a chat line, when its announcement time comes; no new rounds
+  are made. Ticking it again brings back the rounds whose announcement time has not come yet (the cancelled ones stay
+  cancelled). The same goes for one slot's own on/off.

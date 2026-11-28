@@ -74,6 +74,8 @@ export const ANSWER_GRACE_MS = 500;
 export const NEXT_QUESTION_PAUSE_MS = 1500;
 /** A service that was down at the start time still starts the event if it is back within this. */
 export const LATE_START_MS = 120_000;
+/** The slowest bot delay is at most the question time minus this: the 1 s tick and the 500 ms grace. */
+export const BOT_DELAY_MARGIN_MS = 1000 + ANSWER_GRACE_MS;
 
 /** The question without its answer or explanation: all a player may see while it runs. */
 export function publicOf(q: EventQuestion): PublicQuestion {
@@ -139,7 +141,10 @@ export function validateSettings(s: unknown): QuizSettings | Bad {
   if (!isInt(o.botDelayMinMs, 300, 1_000_000)) return bad('botDelayMinMs', 'botDelayMinMs must be at least 300.');
   if (!isInt(o.botDelayMaxMs, 300, 1_000_000)) return bad('botDelayMaxMs', 'botDelayMaxMs must be at least 300.');
   if (o.botDelayMinMs > o.botDelayMaxMs) return bad('botDelayMinMs', 'botDelayMinMs cannot be above botDelayMaxMs.');
-  if (o.botDelayMaxMs >= o.questionSec * 1000) return bad('botDelayMaxMs', 'botDelayMaxMs must be under the question time.');
+  // the slowest bot still answers in time: the tick that makes it answer comes up to 1 s late, then the 500 ms grace
+  if (o.botDelayMaxMs > o.questionSec * 1000 - BOT_DELAY_MARGIN_MS) {
+    return bad('botDelayMaxMs', `botDelayMaxMs must be at most the question time minus 1.5 s (${o.questionSec * 1000 - BOT_DELAY_MARGIN_MS}).`);
+  }
   if (typeof o.botRewards !== 'boolean') return bad('botRewards', 'botRewards must be true or false.');
 
   return {

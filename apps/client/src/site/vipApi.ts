@@ -81,21 +81,24 @@ export interface QuizPublicView {
   /** Those of the last 30 minutes. */
   announcements: Array<{ id: number; kind: QuizAnnouncementKind; text: string; at: number }>;
 }
-/** POST /api/quiz/me. `question` only once the current one is open; `out` only for a player who is out. */
+/**
+ * POST /api/quiz/me. `question` only once the current one is open; `out` only for a player who is out, its `rightChoice`
+ * and `explanation` both null while somebody may still answer that question (the server holds them; asked again).
+ */
 export interface QuizMeView {
   eventId: number; joined: boolean; status: 'none' | QuizParticipantStatus; position: number; total: number;
   opensInMs: number | null; deadlineInMs: number | null;
   question: QuizQuestion | null;
-  out: null | { reason: QuizOutReason; position: number; rightChoice: QuizChoiceIndex; explanation: string };
+  out: null | { reason: QuizOutReason; position: number; rightChoice: QuizChoiceIndex | null; explanation: string | null };
   character: string | null; rewardId: number | null;
 }
 /** POST /api/quiz/join's 200. */
 export interface QuizJoinResult { joined: true; repeat: boolean; registered: number }
-/** POST /api/quiz/answer's 200: the server's verdict, never the game's. */
+/** POST /api/quiz/answer's 200: the server's verdict, never the game's (the key held as in QuizMeView's `out`). */
 export type QuizAnswerResult =
   | { result: 'right'; nextInMs: number; position: number }
   | { result: 'winner'; rewardId: number | null }
-  | { result: 'wrong' | 'timeout'; rightChoice: QuizChoiceIndex; explanation: string };
+  | { result: 'wrong' | 'timeout'; rightChoice: QuizChoiceIndex | null; explanation: string | null };
 /** The quiz refusals (409): join's `closed` and `started`, answer's four. */
 export type QuizError = 'closed' | 'started' | 'answered' | 'position' | 'not_active' | 'not_running';
 const QUIZ_ERRORS: readonly QuizError[] = ['closed', 'started', 'answered', 'position', 'not_active', 'not_running'];
@@ -202,12 +205,22 @@ function readQuizPublic(b: Record<string, unknown>): QuizPublicView {
   };
 }
 
-/** A player's verdict as the server gave it, or null when it is not one (an unknown reason, no right choice). */
+/**
+ * The right choice and its explanation as the server gave them: both null while it holds them, else a shown index 0-3
+ * and its text; undefined for anything else (a right choice that is not one, missing, or null with an explanation).
+ */
+function readKey(rightChoice: unknown, explanation: unknown): { rightChoice: QuizChoiceIndex | null; explanation: string | null } | undefined {
+  if (rightChoice === null) return explanation === null ? { rightChoice: null, explanation: null } : undefined;
+  const index = choiceIndex(rightChoice);
+  return index === null ? undefined : { rightChoice: index, explanation: String(explanation ?? '') };
+}
+
+/** A player's verdict as the server gave it, or null when it is not one (an unknown reason, a right choice that is not one). */
 function readQuizOut(value: unknown): QuizMeView['out'] | null {
   const out = record(value);
-  const rightChoice = out === null ? null : choiceIndex(out.rightChoice);
-  if (out === null || (out.reason !== 'wrong' && out.reason !== 'timeout') || rightChoice === null) return null;
-  return { reason: out.reason, position: num(out.position), rightChoice, explanation: String(out.explanation ?? '') };
+  const key = out === null ? undefined : readKey(out.rightChoice, out.explanation);
+  if (out === null || (out.reason !== 'wrong' && out.reason !== 'timeout') || key === undefined) return null;
+  return { reason: out.reason, position: num(out.position), ...key };
 }
 
 /** `me`, or null for an answer that is not one (an unknown status, an `out` that is not the server's verdict). */
@@ -230,9 +243,9 @@ function readQuizAnswer(b: Record<string, unknown>): QuizAnswerResult | null {
     return nextInMs === null || position === null ? null : { result: 'right', nextInMs, position };
   }
   if (b.result === 'winner') return { result: 'winner', rewardId: numOrNull(b.rewardId) };
-  const rightChoice = choiceIndex(b.rightChoice);
-  if ((b.result !== 'wrong' && b.result !== 'timeout') || rightChoice === null) return null;
-  return { result: b.result, rightChoice, explanation: String(b.explanation ?? '') };
+  const key = readKey(b.rightChoice, b.explanation);
+  if ((b.result !== 'wrong' && b.result !== 'timeout') || key === undefined) return null;
+  return { result: b.result, ...key };
 }
 
 /** A 200 the reader could not take is a refusal (`server`): the game reads `me` again, never a verdict of its own. */

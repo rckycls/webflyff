@@ -3,7 +3,8 @@
 // deadline and ends an event once nobody is left in it. Every state is in the store (SQL) and every change there is
 // conditional, so a restart carries on where it was (no timer is ever extended) and a tick run twice changes nothing
 // twice. Answers are checked here on the server's clock; the right choice and the explanation only go to a player who is
-// out on that question, and the public view has no question at all.
+// out on that question, and only once nobody can still use them (no participant, player or bot, still active on that
+// question or one before it, or the event no longer running); the public view has no question at all.
 
 import type { Logger } from '../log';
 import { botAnswerDelay, botGuess, botJoinTimes, plannedBots } from './quizBots';
@@ -37,6 +38,8 @@ const MEND_EVERY_MS = 10_000;
 /** `missed` reasons: down at the start of an announced event (it gets the missed line), or over both its times. */
 const MISSED_LATE = 'late';
 const MISSED_UNANNOUNCED = 'unannounced';
+/** A failure that comes back every tick (the database down) is logged at most this often; the first one at once. */
+const FAILURE_LOG_EVERY_MS = 60_000;
 
 export interface QuizPublicView {
   serverNow: number; enabled: boolean; schedule: Array<{ time: string; label: string }>;
@@ -44,23 +47,58 @@ export interface QuizPublicView {
     quizStartsAt: number | null; registered: number; humanWinners: number | null; endedAt: number | null };
   announcements: Array<{ id: number; kind: AnnouncementKind; text: string; at: number }>;
 }
+/** `rightChoice` and `explanation` are both null while somebody may still answer that question (asked again later). */
 export interface QuizMeView {
   eventId: number; joined: boolean; status: 'none' | QuizParticipantStatus; position: number; total: number;
   opensInMs: number | null; deadlineInMs: number | null; question: PublicQuestion | null;
-  out: null | { reason: QuizOutReason; position: number; rightChoice: ChoiceIndex; explanation: string };
+  out: null | { reason: QuizOutReason; position: number; rightChoice: ChoiceIndex | null; explanation: string | null };
   character: string | null; rewardId: number | null;
 }
 export type JoinResult = { ok: true; repeat: boolean; registered: number } | { ok: false; error: 'closed' | 'started' | 'character' | 'off' };
 export type AnswerResult =
   | { ok: true; result: 'right'; nextInMs: number; position: number }
   | { ok: true; result: 'winner'; rewardId: number | null }
-  | { ok: true; result: 'wrong' | 'timeout'; rightChoice: ChoiceIndex; explanation: string }
+  | { ok: true; result: 'wrong' | 'timeout'; rightChoice: ChoiceIndex | null; explanation: string | null }
   | { ok: false; error: 'answered' | 'position' | 'not_active' | 'not_running' | 'invalid' };
 export interface QuizEngineDeps { store: QuizStore; log: Logger; clock: () => number; random?: () => number;
   /** A human won: the reward mail can go now (the mail job also runs every 5 minutes). */ onReward?: (rewardId: number) => void }
 
 const message = (error: unknown): string => String((error as Error)?.message ?? error).replace(/[\r\n]+/g, ' ');
 const named = (e: QuizEvent): string => `event ${e.id} (${e.label} ${e.date} ${e.time} Manila)`;
+
+/**
+ * One part of the tick that may fail again and again (the database down): the first failure is a warning line, then at
+ * most one a minute while it keeps failing (with how many were not logged), and one line once it works again.
+ */
+class FailureLog {
+  private failing: { loggedAt: number; failures: number; quiet: number } | null = null;
+
+  constructor(private readonly log: Logger) {}
+
+  failed(now: number, line: string): void {
+    const f = this.failing;
+    if (f === null) {
+      this.failing = { loggedAt: now, failures: 1, quiet: 0 };
+      this.log.warn(line);
+      return;
+    }
+    f.failures++;
+    if (now - f.loggedAt < FAILURE_LOG_EVERY_MS) {
+      f.quiet++;
+      return;
+    }
+    this.log.warn(`${line} (${f.quiet} more failure(s) not logged since the last line)`);
+    f.loggedAt = now;
+    f.quiet = 0;
+  }
+
+  /** It worked: one line, only when it had been failing. */
+  worked(line: string): void {
+    if (this.failing === null) return;
+    this.log.info(`${line} (after ${this.failing.failures} failure(s) in a row)`);
+    this.failing = null;
+  }
+}
 
 export class QuizEngine {
   private readonly store: QuizStore;
@@ -74,7 +112,18 @@ export class QuizEngine {
   private ensuredAt: number | null = null;
   private mendedAt: number | null = null;
   private publicMade: { at: number; view: QuizPublicView } | null = null;
+  /** The public view being made now: the callers that come meanwhile wait for the same one. */
+  private publicMaking: Promise<QuizPublicView> | null = null;
   private readonly picked = new Map<number, EventQuestion[]>();
+  /**
+   * Per running event, the lowest position a participant is still active at (Infinity: nobody), as last read from the
+   * store. It only rises (positions go up, an active participant only goes out or wins, nobody joins a running event),
+   * so a value read up to a tick ago can only hold a right answer longer, never show it early.
+   */
+  private readonly lowest = new Map<number, number>();
+  private readonly tickFailures: FailureLog;
+  private readonly mendFailures: FailureLog;
+  private readonly eventFailures = new Map<number, FailureLog>();
 
   constructor(deps: QuizEngineDeps) {
     this.store = deps.store;
@@ -82,16 +131,23 @@ export class QuizEngine {
     this.clock = deps.clock;
     this.random = deps.random ?? Math.random;
     this.onReward = deps.onReward;
+    this.tickFailures = new FailureLog(this.log);
+    this.mendFailures = new FailureLog(this.log);
   }
 
-  /** One pass of the scheduler; a call while one runs returns at once. Never throws: a failure is one warning line. */
+  /**
+   * One pass of the scheduler; a call while one runs returns at once. Never throws: a failure is a warning line (at most
+   * one a minute while it keeps failing, then one line when it works again).
+   */
   async tick(): Promise<void> {
     if (this.ticking) return;
     this.ticking = true;
+    const now = this.clock();
     try {
-      await this.runTick(this.clock());
+      await this.runTick(now);
+      this.tickFailures.worked('quiz: the tick works again');
     } catch (error) {
-      this.log.warn(`quiz: the tick failed (tried again in a second): ${message(error)}`);
+      this.tickFailures.failed(now, `quiz: the tick failed (tried again in a second): ${message(error)}`);
     } finally {
       this.ticking = false;
     }
@@ -108,12 +164,21 @@ export class QuizEngine {
     this.timer = null;
   }
 
-  /** What anyone may see (GET /api/quiz/public): never a question. Made at most once a second; serverNow is always now. */
+  /**
+   * What anyone may see (GET /api/quiz/public): never a question. Made at most once a second, and the callers that come
+   * while it is being made wait for that one (as StatusCache does), so the reads never run several times at once; a
+   * failed one is not kept. serverNow is always now.
+   */
   async publicView(): Promise<QuizPublicView> {
     const now = this.clock();
     if (this.publicMade !== null && now >= this.publicMade.at && now - this.publicMade.at < PUBLIC_CACHE_MS) {
       return { ...this.publicMade.view, serverNow: now };
     }
+    this.publicMaking ??= this.makePublic(now).finally(() => { this.publicMaking = null; });
+    return { ...(await this.publicMaking), serverNow: this.clock() };
+  }
+
+  private async makePublic(now: number): Promise<QuizPublicView> {
     const s = await this.settings(now);
     let event = (await this.store.liveEvents()).find((e) => e.status === 'open' || e.status === 'running');
     if (event === undefined) {
@@ -151,8 +216,9 @@ export class QuizEngine {
     // the current question's answer window shut (deadline + 500 ms)
     const shut = (x: QuizParticipant): boolean => live && x.status === 'active' && now > x.deadline + ANSWER_GRACE_MS;
     let p = joined;
+    let ended = false;
     if (shut(p) && event !== undefined) {
-      await this.timeOutLate(event, now);
+      ended = await this.timeOutLate(event, now);
       p = (await this.store.participantOf(eventId, account)) ?? p;
     }
     // the sweep writes it up to 250 ms later: until then a shut window already shows as out `timeout`
@@ -162,13 +228,16 @@ export class QuizEngine {
     const active = started && status === 'active';
     const current = questions.find((q) => q.position === p.position);
     const outOn = status === 'out' ? questions.find((q) => q.position === outPosition) : undefined;
+    // the key only once nobody can still answer that question (else both null: the game asks again)
+    const shown = outOn !== undefined && (ended || this.revealed(event, outOn.position));
     return {
       eventId, joined: true, status, position: p.position, total,
       opensInMs: active ? Math.max(0, p.opensAt - now) : null,
       deadlineInMs: active ? Math.max(0, p.deadline - now) : null,
       question: active && live && now >= p.opensAt && current !== undefined ? publicOf(current) : null,
       out: outOn === undefined ? null : {
-        reason: timedOut ? 'timeout' : (p.outReason ?? 'timeout'), position: outOn.position, rightChoice: outOn.right, explanation: outOn.explanation,
+        reason: timedOut ? 'timeout' : (p.outReason ?? 'timeout'), position: outOn.position,
+        rightChoice: shown ? outOn.right : null, explanation: shown ? outOn.explanation : null,
       },
       character: p.characterName, rewardId: p.rewardId,
     };
@@ -230,6 +299,9 @@ export class QuizEngine {
     if (!(await this.store.recordAnswer({ participantId: p.id, position, choice, right, at: now, outcome }))) {
       return this.notCounted(event.id, p.id, position, now);
     }
+    // this answer moved the lowest position still in play only if it was on it (or it is not known yet): read it again
+    const low = this.lowest.get(event.id);
+    if (low === undefined || low >= position) await this.readLowest(event.id);
     if (outcome.kind === 'next') return { ok: true, result: 'right', nextInMs: NEXT_QUESTION_PAUSE_MS, position: position + 1 };
     if (outcome.kind === 'out') {
       await this.finishIfEmpty(event, now);
@@ -257,8 +329,9 @@ export class QuizEngine {
       this.mendedAt = now;
       try {
         await this.mendAnnouncements(s, now);
+        this.mendFailures.worked('quiz: the chat lines can be checked again');
       } catch (error) {
-        this.log.warn(`quiz: the chat lines could not be checked (tried again in 10 s): ${message(error)}`);
+        this.mendFailures.failed(now, `quiz: the chat lines could not be checked (tried again in 10 s): ${message(error)}`);
       }
     }
     const events = (await this.store.liveEvents()).sort((a, b) => a.startAt - b.startAt);
@@ -266,17 +339,27 @@ export class QuizEngine {
       // one event's failure leaves the others to go on; it is tried again next tick
       try {
         await this.runEvent(event, now, s, events);
+        this.eventFailures.get(event.id)?.worked(`quiz: ${named(event)} works again`);
+        this.eventFailures.delete(event.id);
       } catch (error) {
-        this.log.warn(`quiz: ${named(event)}: ${message(error)} (tried again next tick)`);
+        const failures = this.eventFailures.get(event.id) ?? new FailureLog(this.log);
+        this.eventFailures.set(event.id, failures);
+        failures.failed(now, `quiz: ${named(event)}: ${message(error)} (tried again next tick)`);
       }
     }
+    // what is kept per event, only while it is live (running, for the lowest position)
+    for (const id of this.lowest.keys()) if (!events.some((e) => e.id === id && e.status === 'running')) this.lowest.delete(id);
+    for (const id of this.eventFailures.keys()) if (!events.some((e) => e.id === id)) this.eventFailures.delete(id);
   }
 
   private async runEvent(event: QuizEvent, now: number, s: QuizSettings, live: QuizEvent[]): Promise<void> {
     if (event.status === 'running') {
       // never before question 1 opens, and 250 ms after the answer path has stopped taking answers
       if (event.quizStartsAt !== null && now >= event.quizStartsAt) await this.store.timeOutDue(event.id, this.sweepBefore(now), now);
-      await this.runBots(event, now);
+      const people = await this.store.participants(event.id);
+      // the lowest position still in play, before the bots below answer (their answers can only raise it)
+      this.noteLowest(event.id, people);
+      await this.runBots(event, now, people);
       await this.finishIfEmpty(event, now);
     } else if (event.status === 'open') {
       if (now < event.startAt) await this.runBots(event, now);
@@ -315,8 +398,9 @@ export class QuizEngine {
    * The bots: while open, each bot whose join time came joins (the plan is worked out from the event's id, so a restart
    * makes the same one); while running, each active bot whose answer time came answers through answerAs, the same
    * checks as a player. A bot is only handed the public question. A failure of one bot does not stop the others.
+   * `people`: the running event's participants, as the tick just read them.
    */
-  private async runBots(event: QuizEvent, now: number): Promise<void> {
+  private async runBots(event: QuizEvent, now: number, people?: QuizParticipant[]): Promise<void> {
     if (event.botsPlanned <= 0) return;
     if (event.status === 'open') {
       const times = botJoinTimes(event.id, event.announceAt, event.startAt, event.botsPlanned, (await this.settings(now)).botJoin);
@@ -334,7 +418,7 @@ export class QuizEngine {
     if (event.status !== 'running') return;
     const s = await this.settings(now);
     const questions = await this.questionsOf(event.id);
-    for (const p of await this.store.participants(event.id)) {
+    for (const p of people ?? await this.store.participants(event.id)) {
       if (p.kind !== 'B' || p.status !== 'active' || p.botId === null) continue;
       const q = questions.find((x) => x.position === p.position);
       if (q === undefined) continue;
@@ -456,9 +540,34 @@ export class QuizEngine {
     return true;
   }
 
-  /** The sweep the next tick would do, now (same margin); ends the event if that left nobody. */
-  private async timeOutLate(event: QuizEvent, now: number): Promise<void> {
-    if ((await this.store.timeOutDue(event.id, this.sweepBefore(now), now)) > 0) await this.finishIfEmpty(event, now);
+  /**
+   * The sweep the next tick would do, now (same margin); ends the event if that left nobody (true when this call ended
+   * it), else reads the lowest position still in play again.
+   */
+  private async timeOutLate(event: QuizEvent, now: number): Promise<boolean> {
+    if ((await this.store.timeOutDue(event.id, this.sweepBefore(now), now)) === 0) return false;
+    if (await this.finishIfEmpty(event, now)) return true;
+    await this.readLowest(event.id);
+    return false;
+  }
+
+  /** The lowest position still in play from a read of the participants; never lowered (see `lowest`). */
+  private noteLowest(eventId: number, people: QuizParticipant[]): void {
+    const low = Math.min(...people.filter((p) => p.status === 'active').map((p) => p.position)); // Infinity: nobody
+    this.lowest.set(eventId, Math.max(low, this.lowest.get(eventId) ?? 0));
+  }
+
+  private async readLowest(eventId: number): Promise<void> {
+    this.noteLowest(eventId, await this.store.participants(eventId));
+  }
+
+  /**
+   * Whether question `position`'s right choice and explanation may be shown to one who is out on it: the event is no
+   * longer running, or no participant (player or bot) is still active on it or on one before it. Not known yet: held.
+   */
+  private revealed(event: QuizEvent | undefined, position: number): boolean {
+    if (event === undefined || event.status !== 'running') return true;
+    return (this.lowest.get(event.id) ?? 0) > position;
   }
 
   /**
@@ -474,10 +583,12 @@ export class QuizEngine {
     return timedOut ? this.outAnswer('timeout', eventId, position) : { ok: false, error: 'answered' };
   }
 
+  /** Out on `position`: the right choice and the explanation once nobody can still answer it, else both null. */
   private async outAnswer(reason: QuizOutReason, eventId: number, position: number): Promise<AnswerResult> {
     const q = (await this.questionsOf(eventId)).find((x) => x.position === position);
     if (q === undefined) return { ok: false, error: 'not_active' };
-    return { ok: true, result: reason, rightChoice: q.right, explanation: q.explanation };
+    const shown = this.revealed(await this.eventById(eventId), position);
+    return { ok: true, result: reason, rightChoice: shown ? q.right : null, explanation: shown ? q.explanation : null };
   }
 
   private async settings(now: number): Promise<QuizSettings> {

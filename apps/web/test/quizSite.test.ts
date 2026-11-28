@@ -209,7 +209,7 @@ it('refuses bad numbers with 400 invalid and the field', async () => {
   expect((await raw(site.port, '/api/quiz/me', JSON.stringify({ eventId: e, pad: 'x'.repeat(300) }), { 'Content-Type': 'application/json', Origin: ORIGIN, ...h })).status).toBe(413);
 });
 
-it('answers: not_running before the start, then right, nextInMs, winner with the reward id, wrong and timeout carry the explanation', async () => {
+it('answers: not_running before the start, then right, nextInMs, winner with the reward id, wrong and timeout carry the explanation once nobody can use it', async () => {
   const site = await opened();
   const e = site.eventId;
   const [h1, h2] = [site.headers, await logIn(site.port, 'tester2', 'password-two')];
@@ -223,13 +223,17 @@ it('answers: not_running before the start, then right, nextInMs, winner with the
   expect(me.body.question).toMatchObject({ position: 1 });
   expect(me.body.question.choices).toHaveLength(4);
   expect(JSON.stringify(me.body)).not.toContain(questions[0]!.explanation);
-  // tester2 answers wrong: out with the right choice and the explanation
+  // tester2 answers wrong: out, the right choice and the explanation held while tester1 is still on question 1 (F1)
   const wrong = await post(site.port, '/api/quiz/answer', { eventId: e, position: 1, choice: (questions[0]!.right + 1) % 4 }, h2);
-  expect(wrong).toEqual({ status: 200, body: { result: 'wrong', rightChoice: questions[0]!.right, explanation: questions[0]!.explanation } });
+  expect(wrong).toEqual({ status: 200, body: { result: 'wrong', rightChoice: null, explanation: null } });
+  expect((await post(site.port, '/api/quiz/me', { eventId: e }, h2)).body.out).toEqual({ reason: 'wrong', position: 1, rightChoice: null, explanation: null });
   expect((await post(site.port, '/api/quiz/answer', { eventId: e, position: 1, choice: 0 }, h2)).body).toEqual({ error: 'not_active' });
   // tester1 answers right, again at the same position (position), then wins at 10
   const right = await post(site.port, '/api/quiz/answer', { eventId: e, position: 1, choice: questions[0]!.right }, h1);
   expect(right.body).toEqual({ result: 'right', nextInMs: 1500, position: 2 });
+  // nobody is on question 1 any more: tester2's me has them now
+  expect((await post(site.port, '/api/quiz/me', { eventId: e }, h2)).body.out)
+    .toEqual({ reason: 'wrong', position: 1, rightChoice: questions[0]!.right, explanation: questions[0]!.explanation });
   expect((await post(site.port, '/api/quiz/answer', { eventId: e, position: 1, choice: questions[0]!.right }, h1)).body).toEqual({ error: 'position' });
   let last: Reply = right;
   for (let p = 2; p <= 10; p++) {

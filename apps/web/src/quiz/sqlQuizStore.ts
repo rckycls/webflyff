@@ -81,9 +81,13 @@ const firstRow = (result: sql.IProcedureResult<Row>): Row => rowsOf(result)[0] ?
 /** A page procedure's `@total` OUTPUT. */
 const totalOf = (result: sql.IProcedureResult<Row>): number => num((result.output as Row | undefined)?.total);
 
-/** Text safe inside an xml element; the characters xml cannot hold are left out. */
+/**
+ * Text safe inside an xml element; the characters xml cannot hold are left out: the control characters, a lone half of a
+ * surrogate pair (an emoji's two halves together stay), U+FFFE and U+FFFF.
+ */
 export function xmlText(value: string): string {
-  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '')
+    .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '')
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 

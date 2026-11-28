@@ -37,6 +37,8 @@ export const QUIZ_TEXTS = {
   timesUpLine: 'No answer in time.',
   yourAnswer: 'Your answer: {letter}',
   rightAnswer: 'The right answer: {answer}',
+  /** Game Over / Time's Up while the server still holds the right answer (somebody may still answer that question). */
+  answerHeld: 'The right answer shows once everyone has answered this question.',
   /** The owner's three victory lines. */
   winHead: '🏆 CONGRATULATIONS!',
   winLine: 'YOU HAVE SUCCESSFULLY COMPLETED THE FLYFF QUIZ EVENT!',

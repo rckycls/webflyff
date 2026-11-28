@@ -185,16 +185,23 @@ describe('a participant\'s run', () => {
     expect((await t.engine.me('alice', t.id)).question).toEqual({ position: 2, text: t.questions()[1]!.text, choices: t.questions()[1]!.choices });
   });
 
-  it('wrong answer → wrong with rightChoice and explanation; the next me shows out', async () => {
+  it('wrong answer → wrong, the key held while bob is still on question 1; the next me shows out, then the key once bob answered (F1)', async () => {
     const t = await running(['alice', 'bob']);
     const q1 = t.questions()[0]!;
     t.clock.now = QUIZ + 1000;
-    expect(await t.engine.answer('alice', t.id, 1, t.wrongAt(1))).toEqual({ ok: true, result: 'wrong', rightChoice: q1.right, explanation: q1.explanation });
+    expect(await t.engine.answer('alice', t.id, 1, t.wrongAt(1))).toEqual({ ok: true, result: 'wrong', rightChoice: null, explanation: null });
     expect(await t.engine.me('alice', t.id)).toMatchObject({
       status: 'out', question: null, opensInMs: null, deadlineInMs: null,
-      out: { reason: 'wrong', position: 1, rightChoice: q1.right, explanation: q1.explanation },
+      out: { reason: 'wrong', position: 1, rightChoice: null, explanation: null },
     });
+    await t.tickAt(QUIZ + 2000); // a tick reads who is in play again: bob still is
+    expect((await t.engine.me('alice', t.id)).out).toEqual({ reason: 'wrong', position: 1, rightChoice: null, explanation: null });
     expect(t.morning().status).toBe('running'); // bob is still in
+    t.clock.now = QUIZ + 3000;
+    expect(await t.engine.answer('bob', t.id, 1, t.rightAt(1))).toMatchObject({ result: 'right' });
+    // nobody is on question 1 any more: the key, with no tick in between
+    expect((await t.engine.me('alice', t.id)).out).toEqual({ reason: 'wrong', position: 1, rightChoice: q1.right, explanation: q1.explanation });
+    expect((await t.engine.me('bob', t.id)).out).toBeNull(); // bob, still in, has no key at all
   });
 
   it('no answer → after deadline + 500 ms a tick makes it timeout (250 ms margin); an answer then gets timeout', async () => {
@@ -203,11 +210,12 @@ describe('a participant\'s run', () => {
     const q1 = t.questions()[0]!;
     await t.tickAt(deadline + 500);
     expect(t.row('alice').status).toBe('active');
-    // the answer window is shut, but the sweep keeps 250 ms more for answers still on their way
+    // the answer window is shut, but the sweep keeps 250 ms more for answers still on their way: alice is still active on
+    // question 1 in the store until then, so its key is held (F1)
     await t.tickAt(deadline + 750);
     expect(t.row('alice').status).toBe('active');
     expect(await t.engine.me('alice', t.id)).toMatchObject({
-      status: 'out', question: null, deadlineInMs: null, out: { reason: 'timeout', position: 1, rightChoice: q1.right, explanation: q1.explanation },
+      status: 'out', question: null, deadlineInMs: null, out: { reason: 'timeout', position: 1, rightChoice: null, explanation: null },
     });
     await t.tickAt(deadline + 751);
     expect(t.row('alice')).toMatchObject({ status: 'out', outReason: 'timeout', outPosition: 1, endedAt: deadline + 751 });
@@ -223,12 +231,15 @@ describe('a participant\'s run', () => {
     t.clock.now = deadline + 400;
     expect(await t.engine.answer('alice', t.id, 1, t.rightAt(1))).toMatchObject({ ok: true, result: 'right' });
     t.clock.now = deadline + 600;
-    expect(await t.engine.answer('bob', t.id, 1, t.rightAt(1))).toMatchObject({ ok: true, result: 'timeout', rightChoice: t.rightAt(1) });
+    // bob's window shut, but the sweep has not written him out yet: still active on 1, so the key is held (F1)
+    expect(await t.engine.answer('bob', t.id, 1, t.rightAt(1))).toEqual({ ok: true, result: 'timeout', rightChoice: null, explanation: null });
     expect(await t.engine.answer('bob', t.id, 1, t.rightAt(1))).toMatchObject({ ok: true, result: 'timeout' }); // a second tab
     expect((await t.engine.me('bob', t.id)).out).toMatchObject({ reason: 'timeout', position: 1 });
     await t.tickAt(deadline + 751);
     expect(t.row('bob')).toMatchObject({ status: 'out', outReason: 'timeout', outPosition: 1 });
     expect(t.store.answers.map((a) => a.participantId)).toEqual([t.row('alice').id]);
+    // the sweep's tick read who is in play: alice alone, on 2
+    expect((await t.engine.me('bob', t.id)).out).toEqual({ reason: 'timeout', position: 1, rightChoice: t.rightAt(1), explanation: t.questions()[0]!.explanation });
   });
 
   it('a late answer from a stale read (a second tab) gets answered, not timeout, while the player is on the next question', async () => {
@@ -286,6 +297,73 @@ describe('a participant\'s run', () => {
     expect(await t.engine.answer('alice', t.id, 2, 4)).toEqual({ ok: false, error: 'invalid' });
     expect(await t.engine.answer('alice', t.id, 1.5, 0)).toEqual({ ok: false, error: 'invalid' });
     expect(t.store.answers).toHaveLength(2);
+  });
+});
+
+// F1 (final review): a player out on question n gets its right choice and explanation only once nobody (player or bot) is
+// still active on n or before it, or the event no longer runs; each player has their own clock, the letters are the
+// same for everyone
+describe('the right answer held until nobody can still use it (F1)', () => {
+  it('held while another player is on an earlier question, still while on the same one, shown once past it', async () => {
+    const t = await running(['alice', 'bob']);
+    const q3 = t.questions()[2]!;
+    t.clock.now = QUIZ + 1000;
+    await t.engine.answer('alice', t.id, 1, t.rightAt(1)); // alice: question 2 opens at QUIZ + 2.5 s
+    t.clock.now = QUIZ + 3000;
+    await t.engine.answer('alice', t.id, 2, t.rightAt(2)); // question 3 opens at QUIZ + 4.5 s
+    t.clock.now = QUIZ + 5000;
+    await t.engine.answer('bob', t.id, 1, t.rightAt(1)); // bob: question 2 opens at QUIZ + 6.5 s
+    t.clock.now = QUIZ + 5500;
+    expect(await t.engine.answer('alice', t.id, 3, t.wrongAt(3))).toEqual({ ok: true, result: 'wrong', rightChoice: null, explanation: null });
+    t.clock.now = QUIZ + 7000;
+    await t.engine.answer('bob', t.id, 2, t.rightAt(2)); // bob is on question 3 now: he can still use it
+    expect((await t.engine.me('alice', t.id)).out).toMatchObject({ position: 3, rightChoice: null, explanation: null });
+    t.clock.now = QUIZ + 9000;
+    await t.engine.answer('bob', t.id, 3, t.rightAt(3));
+    expect((await t.engine.me('alice', t.id)).out).toEqual({ reason: 'wrong', position: 3, rightChoice: q3.right, explanation: q3.explanation });
+  });
+
+  it('shown after the other player on that question times out (the tick), or once the event ends', async () => {
+    const t = await running(['alice', 'bob', 'carol']);
+    const q1 = t.questions()[0]!;
+    const shown = { reason: 'wrong', position: 1, rightChoice: q1.right, explanation: q1.explanation };
+    t.clock.now = QUIZ + 1000;
+    await t.engine.answer('alice', t.id, 1, t.wrongAt(1));
+    await t.engine.answer('carol', t.id, 1, t.rightAt(1));
+    expect((await t.engine.me('alice', t.id)).out?.rightChoice).toBeNull(); // bob never answers
+    await t.tickAt(QUIZ + 10_751); // the sweep: bob out timeout; carol alone, on 2
+    expect(t.row('bob')).toMatchObject({ status: 'out', outReason: 'timeout' });
+    expect((await t.engine.me('alice', t.id)).out).toEqual(shown);
+    expect((await t.engine.me('bob', t.id)).out).toEqual({ ...shown, reason: 'timeout' });
+
+    const ends = await running(['alice', 'bob']);
+    ends.clock.now = QUIZ + 1000;
+    expect(await ends.engine.answer('alice', ends.id, 1, ends.wrongAt(1))).toMatchObject({ rightChoice: null });
+    await ends.tickAt(QUIZ + 10_751); // bob out timeout: nobody left, the event is done
+    expect(ends.morning().status).toBe('done');
+    const first = ends.questions()[0]!;
+    expect((await ends.engine.me('alice', ends.id)).out).toEqual({ reason: 'wrong', position: 1, rightChoice: first.right, explanation: first.explanation });
+  });
+
+  it('a bot still on the question holds it too', async () => {
+    const t = setup({ settings: { botJoin: 'start', botsMin: 1, botsMax: 1 } });
+    await t.tickAt(at('06:44'));
+    await t.tickAt(at('06:45'));
+    await t.engine.join('alice', t.morning().id, idOf('alice'));
+    await t.tickAt(at('06:46')); // the bot joins within a minute of the opening
+    await t.tickAt(START);
+    const id = t.morning().id;
+    const bot = () => t.store.participantRows.find((p) => p.kind === 'B')!;
+    expect(bot()).toMatchObject({ status: 'active', position: 1 });
+    const q1 = t.store.eventQuestionRows.get(id)![0]!;
+    t.clock.now = QUIZ + 1000; // the bot answers 1.5 s to 7 s after the question opens
+    expect(await t.engine.answer('alice', id, 1, ((q1.right + 1) % 4) as ChoiceIndex)).toMatchObject({ result: 'wrong', rightChoice: null, explanation: null });
+    await t.tickAt(QUIZ + 1200);
+    expect(bot()).toMatchObject({ status: 'active', position: 1 });
+    expect((await t.engine.me('alice', id)).out).toMatchObject({ rightChoice: null, explanation: null });
+    await t.tickAt(QUIZ + 7000); // the bot's guess, right or wrong: it is off question 1 either way
+    expect(bot().status === 'active' ? bot().position : bot().status).not.toBe(1);
+    expect((await t.engine.me('alice', id)).out).toEqual({ reason: 'wrong', position: 1, rightChoice: q1.right, explanation: q1.explanation });
   });
 });
 
@@ -540,5 +618,66 @@ describe('joins and the public view', () => {
     expect((await t.engine.publicView()).announcements.map((a) => a.kind)).toEqual(['end']);
     t.clock.now = endedAt + 30 * 60_000 + 1000;
     expect((await t.engine.publicView()).announcements).toEqual([]);
+  });
+
+  it('callers while the public view is being made wait for that one: one round of reads; a failed one is not kept (F3)', async () => {
+    const t = setup();
+    await t.tickAt(at('06:45'));
+    let reads = 0;
+    const live = t.store.liveEvents.bind(t.store);
+    t.store.liveEvents = async () => { reads++; return live(); };
+    t.clock.now = at('06:45', 5);
+    const views = await Promise.all([t.engine.publicView(), t.engine.publicView(), t.engine.publicView()]);
+    expect(reads).toBe(1);
+    expect(views.map((v) => [v.serverNow, v.event?.status])).toEqual([[at('06:45', 5), 'open'], [at('06:45', 5), 'open'], [at('06:45', 5), 'open']]);
+    t.clock.now = at('06:45', 7);
+    t.store.failNext('announcements');
+    expect((await Promise.allSettled([t.engine.publicView(), t.engine.publicView()])).map((r) => r.status)).toEqual(['rejected', 'rejected']);
+    expect(reads).toBe(2);
+    expect((await t.engine.publicView()).event?.status).toBe('open'); // made again
+    expect(reads).toBe(3);
+  });
+});
+
+// F4 (final review): the database down must not write a warning every second
+describe('failure lines (F4)', () => {
+  const DOWN = 'the database is down';
+
+  it('a tick that keeps failing: the first line, then one a minute with how many were not logged, one line once it works', async () => {
+    const t = setup();
+    await t.tickAt(at('06:44'));
+    const live = t.store.liveEvents.bind(t.store);
+    t.store.liveEvents = async () => { throw new Error(DOWN); };
+    for (let s = 1; s <= 126; s++) await t.tickAt(at('06:44', s));
+    const tick = `quiz: the tick failed (tried again in a second): ${DOWN}`;
+    expect(t.lines.warn.filter((l) => l.startsWith('quiz: the tick'))).toEqual([
+      tick, `${tick} (59 more failure(s) not logged since the last line)`, `${tick} (59 more failure(s) not logged since the last line)`,
+    ]);
+    // the chat lines' check (every 10 s) fails on its own too: at 06:44:10, then a minute later
+    const mend = `quiz: the chat lines could not be checked (tried again in 10 s): ${DOWN}`;
+    expect(t.lines.warn.filter((l) => l.startsWith('quiz: the chat lines'))).toEqual([mend, `${mend} (5 more failure(s) not logged since the last line)`]);
+    expect(t.lines.warn).toHaveLength(5);
+    t.store.liveEvents = live;
+    await t.tickAt(at('06:44', 127));
+    expect(t.lines.info).toContain('quiz: the tick works again (after 126 failure(s) in a row)');
+    await t.tickAt(at('06:46', 10));
+    expect(t.lines.info).toContain('quiz: the chat lines can be checked again (after 12 failure(s) in a row)');
+    await t.tickAt(at('06:46', 11));
+    expect(t.lines.warn).toHaveLength(5);
+    expect(t.lines.info.filter((l) => / again /.test(l))).toHaveLength(2);
+  });
+
+  it('one event that keeps failing: its first line, then one a minute, one line once it works again', async () => {
+    const t = await running(['alice']);
+    const sweep = t.store.timeOutDue.bind(t.store);
+    t.store.timeOutDue = async () => { throw new Error(DOWN); };
+    for (let s = 0; s <= 61; s++) await t.tickAt(QUIZ + s * 1000);
+    const line = `quiz: event 1 (Morning 2026-12-01 07:00 Manila): ${DOWN} (tried again next tick)`;
+    expect(t.lines.warn).toEqual([line, `${line} (59 more failure(s) not logged since the last line)`]);
+    t.store.timeOutDue = sweep;
+    await t.tickAt(QUIZ + 62_000); // alice never answered: out, the event done
+    expect(t.morning().status).toBe('done');
+    expect(t.lines.info).toContain('quiz: event 1 (Morning 2026-12-01 07:00 Manila) works again (after 62 failure(s) in a row)');
+    expect(t.lines.warn).toHaveLength(2);
   });
 });

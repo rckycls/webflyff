@@ -92,7 +92,7 @@ function settingsView() {
       el('option', { value: 'spread', text: 'Spread over the waiting time', selected: s.botJoin === 'spread' }),
       el('option', { value: 'start', text: 'All at the start', selected: s.botJoin === 'start' }));
     const dMin = numberInput('Bot answer delay, fastest (ms, at least 300)', s.botDelayMinMs, { min: 300 });
-    const dMax = numberInput('Bot answer delay, slowest (ms, under the question time)', s.botDelayMaxMs, { min: 300 });
+    const dMax = numberInput('Bot answer delay, slowest (ms, at most the question time minus 1.5 s)', s.botDelayMaxMs, { min: 300 });
     const botRewards = checkbox('Bots can win the reward', s.botRewards);
 
     const save = el('button', { type: 'button', text: 'Save settings' });

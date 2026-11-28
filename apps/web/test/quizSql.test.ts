@@ -528,6 +528,9 @@ describe('the times and the xml', () => {
 
   it('escapes the text it puts in xml', () => {
     expect(xmlText('a < b && c > d\u0001')).toBe('a &lt; b &amp;&amp; c &gt; d');
+    // F7: a lone surrogate half (either one, at either end or inside) and U+FFFE / U+FFFF are left out; a pair stays
+    expect(xmlText('x\uD83Dy\uDCE2z￾￿📢\uD83D')).toBe('xyz📢');
+    expect(xmlText('\uDCE2📢\uD83D')).toBe('📢');
     expect(slotsXml([{ id: 1, time: '07:00', label: 'Morning & co', announceText: '📢 <go>', enabled: false }]))
       .toBe('<s id="1" time="07:00" on="0"><l>Morning &amp; co</l><a>📢 &lt;go&gt;</a></s>');
     expect(() => slotsXml([{ id: 1, time: '7:00" x="', label: 'x', announceText: 'y', enabled: true }])).toThrow();

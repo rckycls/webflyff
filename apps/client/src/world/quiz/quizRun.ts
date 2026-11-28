@@ -10,12 +10,14 @@
 //   countdown  from the start to the quiz's start (15 s): the owner's two lines over 15… 14… 13…
 //   question   n/10, the server's question and its four choices, the timer from deadlineInMs
 //   right      the server said right: 1.5 s, then the next question is asked from the server
-//   winner | out-wrong | out-timeout   the server's verdict (Game Over and Time's Up show its right choice and why)
+//   winner | out-wrong | out-timeout   the server's verdict (Game Over and Time's Up show its right choice and why,
+//              once the server gives them: it holds them while somebody may still answer that question)
 //   ended      the round is over (or started) without this player in it
 //
 // `me` is asked when the window opens, at every step (the start, each question's opening, a deadline passed) and after
 // a refused answer (a 409 `answered` from another tab, a replay). A step the server does not show yet is asked again
-// after 1 s; no answer or a 429 waits 2 s, then 5 s. A lost site session asks for the password, as the Vote window does
+// after 1 s; no answer or a 429 waits 2 s, then 5 s. A held right answer is asked for every 2 s while the window is open
+// and the event runs (once more when it ends). A lost site session asks for the password, as the Vote window does
 // (vote/voteFlow.ts). A win's reward comes by mail (`Quiz reward #<id>`, codes/codeMailTaker.ts QUIZ_MAILS).
 
 import type {
@@ -31,6 +33,8 @@ export const QUIZ_LATE_ASK_MS = 1_000;
 export const QUIZ_RETRY_MS = 1_000;
 /** After a failed ask (no answer, 429, a server error): the first wait, then every later one. */
 export const QUIZ_BACKOFF_MS = [2_000, 5_000] as const;
+/** Game Over / Time's Up whose right answer the server still holds (somebody may still answer it): asked again this often. */
+export const QUIZ_HELD_ASK_MS = 2_000;
 /** The pre-quiz countdown's length when the event's start is not known (the panel's default). */
 const PRE_COUNTDOWN_MS = 15_000;
 
@@ -68,8 +72,9 @@ export interface QuizRunHost {
 export interface QuizOut {
   reason: QuizOutReason;
   position: number;
-  rightChoice: QuizChoiceIndex;
-  explanation: string;
+  /** Both null while the server holds them (somebody may still answer that question). */
+  rightChoice: QuizChoiceIndex | null;
+  explanation: string | null;
   /** That question as it was shown, when this page saw it. */
   question: QuizQuestion | null;
   /** The choice this page sent for it, when it did. */
@@ -81,7 +86,7 @@ export interface QuizView {
   event: QuizEventView | null;
   joined: boolean;
   canJoin: boolean;
-  /** A join or an answer is on its way. */
+  /** A join or an answer is on its way (or, on a question, a `me`: the choices wait for it). */
   busy: boolean;
   /** "N joined": humans and bots. */
   registered: number;
@@ -163,6 +168,8 @@ export class QuizRun {
   /** A due step is not asked again before this (steady clock), and the failed asks in a row (the back-off). */
   private nextAsk = -Infinity;
   private failures = 0;
+  /** The event was seen ended while a right answer was held, and the one last `me` for it was asked. */
+  private heldEndAsked = false;
   private ready = false;
   private resume: (() => Promise<void>) | null = null;
 
@@ -179,17 +186,24 @@ export class QuizRun {
 
   /**
    * The timers again (each frame), and the step that is due asked from the server: the start, a question's opening, a
-   * deadline passed (or a step the server left without its time, asked again). Resolves when that ask is answered.
+   * deadline passed (or a step the server left without its time, asked again), and a right answer the server held while
+   * the window is `open`. Resolves when that ask is answered.
    */
-  tick(): Promise<void> {
+  tick(open = true): Promise<void> {
     let work: Promise<void> = Promise.resolve();
     const now = this.host.now();
     if (this.known && this.joined && !this.asking && this.calls === 0 && now >= this.nextAsk) {
-      const due = (this.step === 'waiting' && this.started())
+      // a cancelled or missed round keeps the player active with no time: nothing is coming, so nothing is asked (F2)
+      const ended = this.event !== null && ENDED.includes(this.event.status);
+      // while the event runs, and once more when it is seen ended (the server shows the key then)
+      const held = open && this.held() && !(ended && this.heldEndAsked);
+      const due = held
+        || (this.step === 'waiting' && this.started() && !ended)
         || ((this.step === 'countdown' || this.step === 'right') && (this.opensAt === null || now >= this.opensAt))
         || (this.step === 'question' && this.chosen === null && (this.deadlineAt === null || now >= this.deadlineAt + QUIZ_LATE_ASK_MS));
       if (due) {
-        this.nextAsk = now + QUIZ_RETRY_MS;
+        if (held && ended) this.heldEndAsked = true;
+        this.nextAsk = now + (held ? QUIZ_HELD_ASK_MS : QUIZ_RETRY_MS);
         work = this.refresh();
       }
     }
@@ -335,6 +349,11 @@ export class QuizRun {
     await resume();
   }
 
+  /** Out, with the right answer the server still holds (somebody may still answer that question). */
+  private held(): boolean {
+    return (this.step === 'out-wrong' || this.step === 'out-timeout') && this.out !== null && this.out.rightChoice === null;
+  }
+
   /** Whether the event's start has come (on the server's clock; from the countdown's end when no event is known). */
   private started(): boolean {
     if (this.event !== null) return this.clock() >= this.event.startAt;
@@ -361,6 +380,7 @@ export class QuizRun {
     this.pressMessage = null;
     this.nextAsk = -Infinity;
     this.failures = 0;
+    this.heldEndAsked = false;
   }
 
   /** The server's `me`: everything the run shows of a joined player comes from here or from an answer's result. */
@@ -419,6 +439,8 @@ export class QuizRun {
     this.step = out.reason === 'wrong' ? 'out-wrong' : 'out-timeout';
     this.question = null;
     this.chosen = null;
+    // the server just said it holds the key: asked again in 2 s, not at once
+    if (out.rightChoice === null) this.nextAsk = Math.max(this.nextAsk, this.host.now() + QUIZ_HELD_ASK_MS);
   }
 
   /**
@@ -461,7 +483,8 @@ export class QuizRun {
     return {
       step, event, joined: this.known && this.joined,
       canJoin: step === 'lobby' && this.calls === 0 && !this.asking,
-      busy: this.calls > 0,
+      // a press while a `me` is on its way would be dropped (answer refuses it): the choices wait for it instead (F5)
+      busy: this.calls > 0 || (step === 'question' && this.asking),
       registered: Math.max(event?.registered ?? 0, this.joinRegistered),
       position: this.position, total: this.total,
       question: step === 'question' ? this.question : null,

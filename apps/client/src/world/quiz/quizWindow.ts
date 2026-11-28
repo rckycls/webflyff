@@ -11,7 +11,8 @@
 //   countdown  the owner's two lines over 15… 14… 13…
 //   question   "Question 3/10", the progress bar, the big timer, the question and the four A–D buttons
 //   right      Correct! and the next question coming
-//   game over  GAME OVER (or TIME'S UP), the right answer and the server's explanation
+//   game over  GAME OVER (or TIME'S UP), the right answer and the server's explanation (once everyone has answered that
+//              question; until then a line saying so)
 //   victory    the owner's three lines, and the reward coming by mail
 //   password   only after a lost session: the box (Enter) and OK
 //   buttons    JOIN (while the player can join) and CLOSE, which only hides the window: the run goes on
@@ -162,7 +163,7 @@ export class QuizWindow {
   update(): void {
     const event = this.watch.view?.event ?? null;
     this.run.sync(event);
-    void this.run.tick();
+    void this.run.tick(this.window.isOpen);
     const view = this.run.view;
     // (an open window asked when it opened, and shows what the event's state says meanwhile)
     if (event !== null && (event.status === 'open' || event.status === 'running') && !view.joined && !this.window.isOpen) {
@@ -210,7 +211,7 @@ export class QuizWindow {
     const endText = this.watch.endText();
     const key = JSON.stringify([
       view.step, view.position, view.total, view.question?.text ?? null, view.chosen, view.busy, view.out?.reason ?? null,
-      view.out?.position ?? null, view.note, view.registered, view.event?.status ?? null, view.joined, endText,
+      view.out?.position ?? null, view.out?.rightChoice ?? null, view.note, view.registered, view.event?.status ?? null, view.joined, endText,
       scheduleText(this.watch.view),
     ]);
     if (key !== this.drawn) {
@@ -352,10 +353,15 @@ export class QuizWindow {
     }
     if (!wrong) parts.push(this.el('div', 'quiz-quiet', QUIZ_TEXTS.timesUpLine));
     if (wrong && out.chosen !== null) parts.push(this.el('div', 'quiz-your', fillQuiz(QUIZ_TEXTS.yourAnswer, { letter: QUIZ_LETTERS[out.chosen] })));
+    // held by the server while somebody may still answer it (the run asks again); shown as soon as it comes
+    if (out.rightChoice === null) {
+      parts.push(this.el('div', 'quiz-quiet', QUIZ_TEXTS.answerHeld));
+      return parts;
+    }
     const letter = QUIZ_LETTERS[out.rightChoice];
     const words = out.question?.choices[out.rightChoice];
     parts.push(this.el('div', 'quiz-answer', fillQuiz(QUIZ_TEXTS.rightAnswer, { answer: words === undefined ? letter : `${letter}. ${words}` })));
-    if (out.explanation !== '') parts.push(this.el('div', 'quiz-explain', out.explanation));
+    if (out.explanation !== null && out.explanation !== '') parts.push(this.el('div', 'quiz-explain', out.explanation));
     return parts;
   }
 
