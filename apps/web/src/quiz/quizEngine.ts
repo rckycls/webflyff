@@ -6,6 +6,7 @@
 // out on that question, and the public view has no question at all.
 
 import type { Logger } from '../log';
+import { botAnswerDelay, botGuess, botJoinTimes, plannedBots } from './quizBots';
 import { pickQuestions } from './quizPick';
 import type { AnswerOutcome, NewQuizEvent, QuizStore } from './quizStore';
 import { CANCEL_TEXT, endText, MISSED_TEXT } from './quizTexts';
@@ -310,8 +311,41 @@ export class QuizEngine {
     return now - ANSWER_GRACE_MS - SWEEP_MARGIN_MS;
   }
 
-  /** Task 3: the bots' joins while open and their due answers while running (through answerAs). Nothing yet. */
-  private async runBots(event: QuizEvent, now: number): Promise<void> {}
+  /**
+   * The bots: while open, each bot whose join time came joins (the plan is worked out from the event's id, so a restart
+   * makes the same one); while running, each active bot whose answer time came answers through answerAs, the same
+   * checks as a player. A bot is only handed the public question. A failure of one bot does not stop the others.
+   */
+  private async runBots(event: QuizEvent, now: number): Promise<void> {
+    if (event.botsPlanned <= 0) return;
+    if (event.status === 'open') {
+      const times = botJoinTimes(event.id, event.announceAt, event.startAt, event.botsPlanned, (await this.settings(now)).botJoin);
+      const due = times.filter((t) => t <= now).length;
+      if (due === 0) return;
+      const joined = (await this.store.participants(event.id)).filter((p) => p.kind === 'B').length;
+      if (joined >= due) return;
+      const bots = await this.store.ensureBots(event.botsPlanned);
+      for (const bot of bots.slice(0, due)) {
+        // null: the event started meanwhile; the bot is simply not in it
+        await this.store.join({ eventId: event.id, kind: 'B', account: null, idPlayer: null, characterName: bot.label, botId: bot.id, joinedAt: now });
+      }
+      return;
+    }
+    if (event.status !== 'running') return;
+    const s = await this.settings(now);
+    const questions = await this.questionsOf(event.id);
+    for (const p of await this.store.participants(event.id)) {
+      if (p.kind !== 'B' || p.status !== 'active' || p.botId === null) continue;
+      const q = questions.find((x) => x.position === p.position);
+      if (q === undefined) continue;
+      if (now < p.opensAt + botAnswerDelay(event.id, p.botId, p.position, s.botDelayMinMs, s.botDelayMaxMs)) continue;
+      try {
+        await this.answerAs(p, p.position, botGuess(publicOf(q), this.random), now);
+      } catch (error) {
+        this.log.warn(`quiz: ${named(event)}: bot ${p.botId}: ${message(error)}`);
+      }
+    }
+  }
 
   /** Today's and tomorrow's events of the enabled slots; a slot time already past is not made. */
   private eventsToMake(s: QuizSettings, now: number): NewQuizEvent[] {
@@ -355,7 +389,7 @@ export class QuizEngine {
     }
     const opened = await this.store.transition(event.id, 'scheduled', 'open', {
       questionSec: s.questionSec, questionsTotal: s.questionsPerEvent, reward: s.reward, rewardBound: s.rewardBound,
-      botRewards: s.botRewards, botsPlanned: 0,
+      botRewards: s.botRewards, botsPlanned: plannedBots(s, this.random),
     });
     if (!opened) return;
     await this.store.announce(event.id, 'soon', slot.announceText, now);
