@@ -6,9 +6,11 @@ import { describe, expect, it, vi } from 'vitest';
 import type {
   Answer, QuizAnswerResult, QuizChoiceIndex, QuizChoices, QuizEventView, QuizJoinResult, QuizMeView, QuizQuestion,
 } from '../src/site/vipApi';
+import { VipApi } from '../src/site/vipApi';
 import { QUIZ_MAILS, expectedQuizRewards } from '../src/world/codes/codeMailTaker';
-import { QuizRun, timerClass } from '../src/world/quiz/quizRun';
+import { QUIZ_BACKOFF_MS, QUIZ_RETRY_MS, QuizRun, timerClass } from '../src/world/quiz/quizRun';
 import type { QuizApiLike } from '../src/world/quiz/quizRun';
+import { QUIZ_TEXTS } from '../src/world/quiz/quizTexts';
 
 const START = 1_800_000_000_000;
 const QUIZ_STARTS = START + 15_000;
@@ -20,11 +22,14 @@ const question = (position: number): QuizQuestion => ({
   position, text: `Question ${position}?`, choices: [`${position}a`, `${position}b`, `${position}c`, `${position}d`] as QuizChoices,
 });
 
-/** The web service as the contract has it: it alone knows the answer key and decides; `*InMs` from its own clock. */
+/**
+ * The web service as the contract has it: it alone knows the answer key and decides; `*InMs` from its own clock, and
+ * none at all (null) until its own tick has started the event (`runningAt`, the start by default).
+ */
 function fakeServer(clock: { now: number }, key: QuizChoiceIndex[]) {
   const s = {
     joined: true, status: 'active' as 'active' | 'out' | 'winner', position: 1, opensAt: QUIZ_STARTS, deadlineAt: QUIZ_STARTS + 10_000,
-    out: null as QuizMeView['out'], rewardId: null as number | null, answered: new Set<number>(),
+    out: null as QuizMeView['out'], rewardId: null as number | null, answered: new Set<number>(), runningAt: START,
   };
   const outFor = (reason: 'wrong' | 'timeout') => {
     s.status = 'out';
@@ -32,8 +37,9 @@ function fakeServer(clock: { now: number }, key: QuizChoiceIndex[]) {
   };
   const me = (): QuizMeView => {
     const now = clock.now;
-    if (s.joined && s.status === 'active' && now > s.deadlineAt + 500) outFor('timeout');
-    const active = s.joined && s.status === 'active';
+    const running = now >= s.runningAt;
+    if (running && s.joined && s.status === 'active' && now > s.deadlineAt + 500) outFor('timeout');
+    const active = running && s.joined && s.status === 'active';
     return {
       eventId: 7, joined: s.joined, status: s.joined ? s.status : 'none', position: s.position, total: key.length,
       opensInMs: active ? s.opensAt - now : null, deadlineInMs: active ? s.deadlineAt - now : null,
@@ -42,6 +48,7 @@ function fakeServer(clock: { now: number }, key: QuizChoiceIndex[]) {
   };
   const answer = (position: number, choice: QuizChoiceIndex): Answer<QuizAnswerResult> => {
     const now = clock.now;
+    if (now < s.runningAt) return { ok: false, error: 'not_running' };
     if (s.answered.has(position)) return { ok: false, error: 'answered' };
     if (s.status !== 'active') return { ok: false, error: 'not_active' };
     if (position !== s.position) return { ok: false, error: 'position' };
@@ -83,7 +90,10 @@ function setUp(key: QuizChoiceIndex[] = [1, 2, 0, 3, 1, 2, 0, 3, 1, 2], options:
     }),
     quizAnswer: vi.fn(async (_eventId: number, position: number, choice: QuizChoiceIndex) => server.answer(position, choice)),
   } satisfies QuizApiLike;
-  const make = () => new QuizRun({ api, account: () => 'tester1', playerId: () => 3, expectMails: (id) => { expected.push(id); } }, () => clock.now);
+  // the page's steady clock and the server's run together here (the offset between them is QuizWatch's)
+  const make = () => new QuizRun({
+    api, account: () => 'tester1', playerId: () => 3, expectMails: (id) => { expected.push(id); }, now: () => clock.now,
+  }, () => clock.now);
   const run = make();
   return { run, make, api, server, clock, expected, advance: (ms: number) => { clock.now += ms; } };
 }
@@ -274,6 +284,90 @@ describe('QuizRun', () => {
     expect(api.quizMe).toHaveBeenCalledTimes(1);
   });
 
+  // review round 1 (critical): the server starts the event on its own 1 s tick, so the first `me` after our start may
+  // still give no time (null `*InMs`); the run waits and asks again, never a countdown frozen with nothing to end it
+  it('reaches question 1 when the first me after the start still says the event is not running', async () => {
+    const { run, api, server, advance } = setUp(undefined, { at: START - 1_000 });
+    server.state.runningAt = START + 700;
+    run.sync(event());
+    await run.opened();
+    expect(run.view.step).toBe('waiting');
+    expect(api.quizMe).toHaveLastResolvedWith({ ok: true, value: expect.objectContaining({ opensInMs: null, deadlineInMs: null }) });
+    advance(1_000);
+    await run.tick();
+    expect(api.quizMe).toHaveBeenCalledTimes(2);
+    expect(api.quizMe).toHaveLastResolvedWith({ ok: true, value: expect.objectContaining({ opensInMs: null }) });
+    expect(run.view.step).toBe('waiting');
+    advance(QUIZ_RETRY_MS - 1);
+    await run.tick();
+    expect(api.quizMe).toHaveBeenCalledTimes(2);
+    advance(1);
+    await run.tick();
+    expect(api.quizMe).toHaveBeenCalledTimes(3);
+    expect(run.view).toMatchObject({ step: 'countdown', secondsLeft: 14 });
+    advance(14_000);
+    await run.tick();
+    expect(run.view).toMatchObject({ step: 'question', position: 1, secondsLeft: 10 });
+    expect(run.view.question?.text).toBe('Question 1?');
+  });
+
+  it('waits 2 s, then 5 s, after asks that fail, showing why until one works', async () => {
+    const { run, api, advance } = setUp(undefined, { at: QUIZ_STARTS - 3_000 });
+    run.sync(event({ status: 'running' }));
+    await run.opened();
+    expect(run.view).toMatchObject({ step: 'countdown', secondsLeft: 3 });
+    expect(QUIZ_BACKOFF_MS).toEqual([2_000, 5_000]);
+    api.quizMe
+      .mockResolvedValueOnce({ ok: false, error: 'too_many' } as Answer<QuizMeView>)
+      .mockResolvedValueOnce({ ok: false, error: 'unreachable' } as Answer<QuizMeView>);
+    const asked = () => api.quizMe.mock.calls.length;
+    const first = asked();
+    advance(3_000);
+    await run.tick(); // the question's opening: 429
+    expect(asked()).toBe(first + 1);
+    expect(run.view.message).toBe(QUIZ_TEXTS.tooMany);
+    advance(1_999);
+    await run.tick();
+    expect(asked()).toBe(first + 1);
+    advance(1);
+    await run.tick(); // 2 s later: no answer
+    expect(asked()).toBe(first + 2);
+    expect(run.view.message).toBe(QUIZ_TEXTS.unreachable);
+    advance(4_999);
+    await run.tick();
+    expect(asked()).toBe(first + 2);
+    advance(1);
+    await run.tick(); // 5 s later: it works, the question with what is left of its time
+    expect(asked()).toBe(first + 3);
+    expect(run.view).toMatchObject({ step: 'question', secondsLeft: 3, message: null });
+  });
+
+  it('keeps a refusal shown until the next press, over the state read again', async () => {
+    // a join refused because the round started: read again, the refusal stays
+    const { run, api } = setUp(undefined, { at: START - 5_000, joined: false });
+    run.sync(event());
+    await run.opened();
+    api.quizJoin.mockResolvedValueOnce({ ok: false, error: 'started' } as Answer<QuizJoinResult>);
+    await run.join();
+    expect(api.quizMe).toHaveBeenCalledTimes(2);
+    expect(run.view.message).toBe(QUIZ_TEXTS.started);
+    await run.tick();
+    expect(run.view.message).toBe(QUIZ_TEXTS.started);
+    // an answer's 429, and an answer the game could not read (VipApi: `server`): read again, no verdict, the word stays
+    // until the next press
+    const b = setUp(undefined, { at: QUIZ_STARTS });
+    b.run.sync(event({ status: 'running' }));
+    await b.run.opened();
+    b.api.quizAnswer.mockResolvedValueOnce({ ok: false, error: 'too_many' } as Answer<QuizAnswerResult>);
+    await b.run.answer(0);
+    expect(b.run.view).toMatchObject({ step: 'question', chosen: null, out: null, message: QUIZ_TEXTS.tooMany });
+    b.api.quizAnswer.mockResolvedValueOnce({ ok: false, error: 'server' } as Answer<QuizAnswerResult>);
+    await b.run.answer(0);
+    expect(b.run.view).toMatchObject({ step: 'question', chosen: null, out: null, message: QUIZ_TEXTS.server });
+    await b.run.answer(1);
+    expect(b.run.view).toMatchObject({ step: 'right', message: null });
+  });
+
   it('names the timer states by the seconds left', () => {
     expect([10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0].map(timerClass)).toEqual([
       'is-normal', 'is-normal', 'is-normal', 'is-normal', 'is-normal', 'is-warning', 'is-warning', 'is-warning', 'is-critical', 'is-critical', 'is-critical',
@@ -287,5 +381,35 @@ describe('the quiz reward mails', () => {
     expect(QUIZ_MAILS.title.exec('Quiz reward #42')?.[1]).toBe('42');
     expect(QUIZ_MAILS.title.test('Vote reward #42')).toBe(false);
     expect(QUIZ_MAILS.title.test('Quiz reward #42 ')).toBe(false);
+  });
+});
+
+// review round 1: an answer (or a `me`) the game cannot read is a refusal, never a verdict or a right answer of its own
+describe("VipApi's quiz answers", () => {
+  const answering = (body: unknown, status = 200) => new VipApi(async () => new Response(JSON.stringify(body), { status }));
+
+  it('never turns an answer it cannot read into Time\'s Up', async () => {
+    for (const body of [{ result: 'oops' }, { result: 'wrong', rightChoice: 7, explanation: 'x' }, { result: 'timeout' }, { result: 'right' }, {}]) {
+      expect(await answering(body).quizAnswer(7, 1, 2), JSON.stringify(body)).toEqual({ ok: false, error: 'server' });
+    }
+    expect(await answering({ result: 'wrong', rightChoice: 0, explanation: 'Because.' }).quizAnswer(7, 1, 2))
+      .toEqual({ ok: true, value: { result: 'wrong', rightChoice: 0, explanation: 'Because.' } });
+    expect(await answering({ result: 'right', nextInMs: 1_500, position: 2 }).quizAnswer(7, 1, 2))
+      .toEqual({ ok: true, value: { result: 'right', nextInMs: 1_500, position: 2 } });
+    expect(await answering({ result: 'winner', rewardId: 42 }).quizAnswer(7, 1, 2)).toEqual({ ok: true, value: { result: 'winner', rewardId: 42 } });
+    expect(await answering({ error: 'answered' }, 409).quizAnswer(7, 1, 2)).toEqual({ ok: false, error: 'answered' });
+  });
+
+  it("never reads a player's verdict the server did not give", async () => {
+    const me = {
+      eventId: 7, joined: true, status: 'out', position: 2, total: 10, opensInMs: null, deadlineInMs: null, question: null, character: '3', rewardId: null,
+    };
+    expect(await answering({ ...me, out: { reason: 'late', position: 2, rightChoice: 1, explanation: 'x' } }).quizMe(7)).toEqual({ ok: false, error: 'server' });
+    expect(await answering({ ...me, out: { reason: 'wrong', position: 2, explanation: 'x' } }).quizMe(7)).toEqual({ ok: false, error: 'server' });
+    expect(await answering({ ...me, out: null }).quizMe(7)).toEqual({ ok: false, error: 'server' });
+    expect(await answering({ ...me, status: 'gone', out: null }).quizMe(7)).toEqual({ ok: false, error: 'server' });
+    expect(await answering({ ...me, out: { reason: 'timeout', position: 2, rightChoice: 3, explanation: 'Why.' } }).quizMe(7))
+      .toMatchObject({ ok: true, value: { status: 'out', out: { reason: 'timeout', position: 2, rightChoice: 3, explanation: 'Why.' } } });
+    expect(await answering({ ...me, status: 'none', joined: false, out: null }).quizMe(7)).toMatchObject({ ok: true, value: { status: 'none', out: null } });
   });
 });

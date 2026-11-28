@@ -30,7 +30,7 @@ export const QUIZ_TEXTS = {
   preLine: 'Prepare yourself, Madrigalian! Answer 10 questions correctly to win!',
   question: 'Question {position}/{total}',
   right: 'Correct!',
-  rightNext: 'Get ready for the next question…',
+  rightNext: 'Next: question {position}/{total}…',
   sending: 'Sending your answer…',
   gameOver: 'GAME OVER',
   timesUp: "TIME'S UP",

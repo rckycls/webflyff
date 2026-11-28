@@ -1,11 +1,12 @@
 // custom (owner 2026-11-28, Quiz Event; docs/superpowers/specs/2026-11-28-quiz-event-design.md "Game"): what the Quiz
 // window does, without the window. The web service is the only clock and the only judge (apps/web/src/quiz/): this run
-// never decides right or wrong and never starts a timer of its own. Every timer is the server's deadline, counted on
-// the server's clock (QuizWatch.serverNow), so a reload or a second tab asks /api/quiz/me and goes on where the server
-// is, with the time that is left.
+// never decides right or wrong and never starts a timer of its own. Every timer is the server's: its `*InMs` turned, at
+// the answer's arrival, into instants of the page's steady clock (performance.now), so no later poll's clock offset
+// moves them; the event's start is compared on the server's clock (QuizWatch.serverNow). A reload or a second tab asks
+// /api/quiz/me and goes on where the server is, with the time that is left.
 //
 //   lobby      the event is open and the player has not joined: JOIN
-//   waiting    joined; the start is still to come
+//   waiting    joined; the start is still to come (or the server has not started the event yet: asked again)
 //   countdown  from the start to the quiz's start (15 s): the owner's two lines over 15… 14… 13…
 //   question   n/10, the server's question and its four choices, the timer from deadlineInMs
 //   right      the server said right: 1.5 s, then the next question is asked from the server
@@ -13,8 +14,9 @@
 //   ended      the round is over (or started) without this player in it
 //
 // `me` is asked when the window opens, at every step (the start, each question's opening, a deadline passed) and after
-// a refused answer (a 409 `answered` from another tab, a replay). A lost site session asks for the password, as the Vote
-// window does (vote/voteFlow.ts). A win's reward comes by mail (`Quiz reward #<id>`, codes/codeMailTaker.ts QUIZ_MAILS).
+// a refused answer (a 409 `answered` from another tab, a replay). A step the server does not show yet is asked again
+// after 1 s; no answer or a 429 waits 2 s, then 5 s. A lost site session asks for the password, as the Vote window does
+// (vote/voteFlow.ts). A win's reward comes by mail (`Quiz reward #<id>`, codes/codeMailTaker.ts QUIZ_MAILS).
 
 import type {
   Answer, QuizAnswerResult, QuizChoiceIndex, QuizEventView, QuizJoinResult, QuizMeView, QuizOutReason, QuizQuestion, VipError,
@@ -25,8 +27,10 @@ import { QUIZ_TEXTS } from './quizTexts';
 export const QUIZ_CALL_TIMEOUT_MS = 15_000;
 /** A question's deadline passed this long ago (the server's grace is 500 ms): the server is asked, and says timeout. */
 export const QUIZ_LATE_ASK_MS = 1_000;
-/** A step that was due but the server did not show yet (the clocks a little apart) is asked again this often. */
-const RETRY_MS = 1_000;
+/** A step that was due but the server did not show yet (its 1 s tick, the clocks a little apart) is asked again this often. */
+export const QUIZ_RETRY_MS = 1_000;
+/** After a failed ask (no answer, 429, a server error): the first wait, then every later one. */
+export const QUIZ_BACKOFF_MS = [2_000, 5_000] as const;
 /** The pre-quiz countdown's length when the event's start is not known (the panel's default). */
 const PRE_COUNTDOWN_MS = 15_000;
 
@@ -56,6 +60,8 @@ export interface QuizRunHost {
   playerId(): number;
   /** A win's reward id, whose mails the game moves into the bag (QUIZ_MAILS). */
   expectMails(rewardId: number): void;
+  /** The page's steady clock in ms (performance.now): the server's `*InMs` count on it. */
+  now(): number;
 }
 
 /** The server's verdict on the question the player went out on. */
@@ -94,7 +100,7 @@ export interface QuizView {
   rewardId: number | null;
   /** What the last press did (joined), or null. */
   note: string | null;
-  /** A refusal or a problem, or null. */
+  /** A refusal or a problem, or null: a failed ask's until an ask works, else a press's until the next press. */
   message: string | null;
 }
 
@@ -136,7 +142,7 @@ export class QuizRun {
   private question: QuizQuestion | null = null;
   /** The questions this page was shown, by position (Game Over shows the right choice's words). */
   private readonly questions = new Map<number, QuizQuestion>();
-  /** When the current question opens and its deadline, on the server's clock. */
+  /** When the current question opens and its deadline, on the page's steady clock (host.now). */
   private opensAt: number | null = null;
   private deadlineAt: number | null = null;
   private chosen: QuizChoiceIndex | null = null;
@@ -148,16 +154,19 @@ export class QuizRun {
   private readonly expected = new Set<number>();
   private joinRegistered = 0;
   private note: string | null = null;
-  private message: string | null = null;
+  /** A failed ask's problem (gone once an ask works), and a press's refusal (gone at the next press). */
+  private askMessage: string | null = null;
+  private pressMessage: string | null = null;
   /** A join or an answer on its way, and a `me` on its way. */
   private calls = 0;
   private asking = false;
-  /** A due step is not asked again before this (server clock). */
+  /** A due step is not asked again before this (steady clock), and the failed asks in a row (the back-off). */
   private nextAsk = -Infinity;
+  private failures = 0;
   private ready = false;
   private resume: (() => Promise<void>) | null = null;
 
-  /** `clock`: the server's clock now (QuizWatch.serverNow), epoch ms. */
+  /** `clock`: the server's clock now (QuizWatch.serverNow), epoch ms: only the event's start is compared on it. */
   constructor(private readonly host: QuizRunHost, private readonly clock: () => number, private readonly onChange: (view: QuizView) => void = () => {}) {
     this.view = this.make();
   }
@@ -170,17 +179,17 @@ export class QuizRun {
 
   /**
    * The timers again (each frame), and the step that is due asked from the server: the start, a question's opening, a
-   * deadline passed. Resolves when that ask is answered.
+   * deadline passed (or a step the server left without its time, asked again). Resolves when that ask is answered.
    */
   tick(): Promise<void> {
     let work: Promise<void> = Promise.resolve();
-    const now = this.clock();
+    const now = this.host.now();
     if (this.known && this.joined && !this.asking && this.calls === 0 && now >= this.nextAsk) {
-      const due = (this.step === 'waiting' && now >= this.startAt())
-        || ((this.step === 'countdown' || this.step === 'right') && this.opensAt !== null && now >= this.opensAt)
-        || (this.step === 'question' && this.chosen === null && this.deadlineAt !== null && now >= this.deadlineAt + QUIZ_LATE_ASK_MS);
+      const due = (this.step === 'waiting' && this.started())
+        || ((this.step === 'countdown' || this.step === 'right') && (this.opensAt === null || now >= this.opensAt))
+        || (this.step === 'question' && this.chosen === null && (this.deadlineAt === null || now >= this.deadlineAt + QUIZ_LATE_ASK_MS));
       if (due) {
-        this.nextAsk = now + RETRY_MS;
+        this.nextAsk = now + QUIZ_RETRY_MS;
         work = this.refresh();
       }
     }
@@ -190,7 +199,7 @@ export class QuizRun {
 
   /** The window opened: the player's place now. */
   opened(): Promise<void> {
-    this.message = null;
+    this.pressMessage = null;
     return this.refresh();
   }
 
@@ -227,9 +236,15 @@ export class QuizRun {
     this.asking = false;
     if (answer !== undefined && this.event?.id === event.id) {
       if (answer.ok) {
-        this.message = null;
+        this.failures = 0;
+        this.askMessage = null;
         this.take(answer.value);
-      } else this.message = errorText(answer.error);
+      } else {
+        // no answer, a 429, a server error: shown until an ask works, and the next ask waits longer (2 s, then 5 s)
+        this.askMessage = errorText(answer.error);
+        this.nextAsk = this.host.now() + QUIZ_BACKOFF_MS[Math.min(this.failures, QUIZ_BACKOFF_MS.length - 1)]!;
+        this.failures++;
+      }
     }
     this.show();
   }
@@ -238,7 +253,7 @@ export class QuizRun {
     const event = this.event;
     if (event === null || !this.make().canJoin) return;
     this.calls++;
-    this.message = null;
+    this.pressMessage = null;
     this.show();
     const answer = await this.call(() => this.host.api.quizJoin(event.id, this.host.playerId()), () => this.join());
     this.calls--;
@@ -255,7 +270,8 @@ export class QuizRun {
       await this.refresh();
       return;
     }
-    this.message = errorText(answer.error);
+    // the refusal stays until the next press, over the state read again below
+    this.pressMessage = errorText(answer.error);
     this.show();
     // the server's state as it is now (the round started, or ended)
     if (answer.error === 'closed' || answer.error === 'started') await this.refresh();
@@ -269,7 +285,7 @@ export class QuizRun {
     this.chosen = choice;
     this.sent = { position, choice };
     this.calls++;
-    this.message = null;
+    this.pressMessage = null;
     this.show();
     const answer = await this.call(() => this.host.api.quizAnswer(event.id, position, choice), () => this.refresh());
     this.calls--;
@@ -282,7 +298,7 @@ export class QuizRun {
       if (result.result === 'right') {
         this.step = 'right';
         this.position = result.position;
-        this.opensAt = this.clock() + result.nextInMs;
+        this.opensAt = this.host.now() + result.nextInMs;
         this.deadlineAt = null;
         this.question = null;
         this.chosen = null;
@@ -292,9 +308,10 @@ export class QuizRun {
       this.show();
       return;
     }
-    // a 409 (another tab answered, a replay, a skip) or no answer: the server's state as it is now, never a verdict here
+    // a 409 (another tab answered, a replay, a skip), an answer the game could not read, or none: the server's state as
+    // it is now, never a verdict here; a problem stays shown until the next press
     this.chosen = null;
-    if (answer.error === 'too_many' || answer.error === 'unreachable' || answer.error === 'server') this.message = errorText(answer.error);
+    if (answer.error === 'too_many' || answer.error === 'unreachable' || answer.error === 'server') this.pressMessage = errorText(answer.error);
     await this.refresh();
   }
 
@@ -302,12 +319,12 @@ export class QuizRun {
     if (this.step !== 'password') return;
     if (text === '') return;
     this.calls++;
-    this.message = null;
+    this.pressMessage = null;
     this.show();
     const answer = await timed(this.host.api.login(this.host.account(), text), UNREACHABLE as Answer<string>);
     this.calls--;
     if (!answer.ok) {
-      this.message = answer.error === 'wrong' ? QUIZ_TEXTS.wrong : answer.error === 'banned' ? QUIZ_TEXTS.banned : QUIZ_TEXTS.unreachable;
+      this.pressMessage = answer.error === 'wrong' ? QUIZ_TEXTS.wrong : answer.error === 'banned' ? QUIZ_TEXTS.banned : QUIZ_TEXTS.unreachable;
       this.show();
       return;
     }
@@ -318,9 +335,10 @@ export class QuizRun {
     await resume();
   }
 
-  /** The event's start on the server's clock (from the countdown's end when no event is known). */
-  private startAt(): number {
-    return this.event?.startAt ?? (this.opensAt === null ? Infinity : this.opensAt - PRE_COUNTDOWN_MS);
+  /** Whether the event's start has come (on the server's clock; from the countdown's end when no event is known). */
+  private started(): boolean {
+    if (this.event !== null) return this.clock() >= this.event.startAt;
+    return this.opensAt !== null && this.host.now() >= this.opensAt - PRE_COUNTDOWN_MS;
   }
 
   private reset(): void {
@@ -339,13 +357,15 @@ export class QuizRun {
     this.rewardId = null;
     this.joinRegistered = 0;
     this.note = null;
-    this.message = null;
+    this.askMessage = null;
+    this.pressMessage = null;
     this.nextAsk = -Infinity;
+    this.failures = 0;
   }
 
   /** The server's `me`: everything the run shows of a joined player comes from here or from an answer's result. */
   private take(me: QuizMeView): void {
-    const now = this.clock();
+    const now = this.host.now();
     this.known = true;
     this.joined = me.joined;
     if (!me.joined) return;
@@ -353,9 +373,9 @@ export class QuizRun {
     this.total = me.total;
     // counted from the answer's arrival: a question is never asked for before it opens (it would show a second late)
     this.opensAt = me.opensInMs === null ? null : now + me.opensInMs;
+    this.deadlineAt = me.deadlineInMs === null ? null : now + me.deadlineInMs;
     // an opening the server named is asked for at that moment, not after the retry's wait
     if (me.opensInMs !== null && me.opensInMs > 0) this.nextAsk = -Infinity;
-    this.deadlineAt = me.deadlineInMs === null ? null : now + me.deadlineInMs;
     if (me.question !== null) this.questions.set(me.question.position, me.question);
     if (me.status === 'winner') {
       this.win(me.rewardId);
@@ -376,7 +396,10 @@ export class QuizRun {
       return;
     }
     this.question = null;
-    this.step = me.position <= 1 ? (now < this.startAt() ? 'waiting' : 'countdown') : 'right';
+    // before the first question: the server gives no time until it has started the event (its 1 s tick may come after
+    // our start), so the run waits, asking again, until it does
+    if (me.position <= 1) this.step = me.opensInMs !== null && this.started() ? 'countdown' : 'waiting';
+    else this.step = 'right';
   }
 
   private win(rewardId: number | null): void {
@@ -423,7 +446,7 @@ export class QuizRun {
   }
 
   private make(): QuizView {
-    const now = this.clock();
+    const now = this.host.now();
     const event = this.event;
     let step = this.step;
     if (step !== 'password') {
@@ -444,8 +467,8 @@ export class QuizRun {
       question: step === 'question' ? this.question : null,
       chosen: step === 'question' ? this.chosen : null,
       secondsLeft, timer: timerClass(secondsLeft),
-      startsInMs: event === null ? 0 : Math.max(0, event.startAt - now),
-      out: this.out, rewardId: this.rewardId, note: this.note, message: this.message,
+      startsInMs: event === null ? 0 : Math.max(0, event.startAt - this.clock()),
+      out: this.out, rewardId: this.rewardId, note: this.note, message: this.askMessage ?? this.pressMessage,
     };
   }
 

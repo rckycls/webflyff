@@ -36,19 +36,27 @@ const EDIT = 'WndEditTile00.tga';
 export const QUIZ_LAYOUT: ResLayout = {
   title: QUIZ_TEXTS.title,
   width: 400,
-  height: 412,
+  height: 422,
   controls: [
-    { kind: 'custom', id: 'WIDC_PANEL', rect: [8, 6, 392, 296] },
-    { kind: 'static', id: 'WIDC_STATIC1', rect: [8, 303, 74, 319], text: 'Password' },
-    { kind: 'edit', id: 'WIDC_PASSWORD', rect: [76, 300, 312, 320], tile: EDIT, maxLength: 64 },
-    { kind: 'custom', id: 'WIDC_PASSWORD_OK', rect: [318, 299, 392, 321] },
-    { kind: 'custom', id: 'WIDC_MESSAGE', rect: [8, 323, 392, 339] },
-    { kind: 'custom', id: 'WIDC_BUTTONS', rect: [8, 342, 392, 368] },
+    { kind: 'custom', id: 'WIDC_PANEL', rect: [8, 6, 392, 290] },
+    { kind: 'static', id: 'WIDC_STATIC1', rect: [8, 299, 74, 315], text: 'Password' },
+    { kind: 'edit', id: 'WIDC_PASSWORD', rect: [76, 296, 312, 316], tile: EDIT, maxLength: 64 },
+    { kind: 'custom', id: 'WIDC_PASSWORD_OK', rect: [318, 295, 392, 317] },
+    // two lines: a refusal of about 50 characters takes two at this width
+    { kind: 'custom', id: 'WIDC_MESSAGE', rect: [8, 319, 392, 349] },
+    { kind: 'custom', id: 'WIDC_BUTTONS', rect: [8, 352, 392, 378] },
   ],
 };
 
 /** The steps the window opens by itself for (a joined player at the start, or back in the quiz after a reload). */
 const IN_QUIZ: ReadonlyArray<QuizView['step']> = ['countdown', 'question', 'right'];
+
+/** Why the window opened by itself for a joined player: the quiz, or the password a lapsed session asks for at its start. */
+function autoOpenReason(view: QuizView): 'quiz' | 'password' | null {
+  if (!view.joined) return null;
+  if (IN_QUIZ.includes(view.step)) return 'quiz';
+  return view.step === 'password' ? 'password' : null;
+}
 
 /** '07:00' → '7:00 AM'. */
 function twelveHour(time: string): string {
@@ -79,8 +87,8 @@ export class QuizWindow {
   /** The panel's drawn state; a change draws it anew, the live parts (timer, countdowns) are set each frame. */
   private drawn = '';
   private live: { timer?: HTMLElement; count?: HTMLElement; clock?: HTMLElement } = {};
-  /** The event this page opened the window for by itself (once per event), and the quiet checks made. */
-  private autoOpenedFor: number | null = null;
+  /** What this page opened the window for by itself (`<event id>:<reason>`, once each), and the quiet checks made. */
+  private readonly autoOpened = new Set<string>();
   private checked = '';
 
   constructor(host: QuizWindowHost, private readonly watch: QuizWatch, art: UiArt, private readonly doc: Document = document) {
@@ -164,8 +172,10 @@ export class QuizWindow {
         void this.run.check();
       }
     }
-    if (event !== null && view.joined && IN_QUIZ.includes(view.step) && this.autoOpenedFor !== event.id) {
-      this.autoOpenedFor = event.id;
+    // once per event each: the quiz's start (or a reload in it), and a password asked for at its start (a lapsed session)
+    const reason = event === null ? null : autoOpenReason(view);
+    if (event !== null && reason !== null && !this.autoOpened.has(`${event.id}:${reason}`)) {
+      this.autoOpened.add(`${event.id}:${reason}`);
       if (!this.window.isOpen) this.open();
     }
     if (this.window.isOpen) this.render();
@@ -282,9 +292,10 @@ export class QuizWindow {
     return [this.el('div', 'quiz-banner', QUIZ_TEXTS.preHead), this.el('div', 'quiz-sub', QUIZ_TEXTS.preLine), count];
   }
 
-  private progress(view: QuizView, done: number): HTMLElement[] {
+  /** "Question `shown`/total" over the bar filled to `done` of the total. */
+  private progress(view: QuizView, shown: number, done: number): HTMLElement[] {
     const head = this.el('div', 'quiz-qhead');
-    head.append(this.el('span', 'quiz-qnum', fillQuiz(QUIZ_TEXTS.question, { position: view.position, total: view.total })));
+    head.append(this.el('span', 'quiz-qnum', fillQuiz(QUIZ_TEXTS.question, { position: shown, total: view.total })));
     const bar = this.el('div', 'quiz-progress');
     bar.setAttribute('role', 'progressbar');
     bar.setAttribute('aria-valuemin', '0');
@@ -297,7 +308,7 @@ export class QuizWindow {
   }
 
   private questionScreen(view: QuizView): HTMLElement[] {
-    const [head, bar] = this.progress(view, view.position);
+    const [head, bar] = this.progress(view, view.position, view.position);
     const timer = this.el('div', `quiz-timer ${view.timer}`);
     timer.setAttribute('role', 'timer');
     timer.setAttribute('aria-label', 'Seconds left');
@@ -322,9 +333,14 @@ export class QuizWindow {
     return parts;
   }
 
+  /** "Question 3/10" (the one just answered), Correct!, and the next one's number. */
   private rightScreen(view: QuizView): HTMLElement[] {
-    const [head, bar] = this.progress(view, view.position - 1);
-    return [head!, bar!, this.el('div', 'quiz-result is-right', `✔ ${QUIZ_TEXTS.right}`), this.el('div', 'quiz-sub', QUIZ_TEXTS.rightNext)];
+    const answered = Math.max(1, view.position - 1);
+    const [head, bar] = this.progress(view, answered, answered);
+    return [
+      head!, bar!, this.el('div', 'quiz-result is-right', `✔ ${QUIZ_TEXTS.right}`),
+      this.el('div', 'quiz-sub', fillQuiz(QUIZ_TEXTS.rightNext, { position: view.position, total: view.total })),
+    ];
   }
 
   private outScreen(view: QuizView): HTMLElement[] {

@@ -16,6 +16,12 @@ export const QUIZ_FAST_BEFORE_MS = 20 * 60_000;
 export const QUIZ_FAST_AFTER_MS = 2 * 60_000;
 /** One poll's answer waits this long at most (no answer: the next poll). */
 const POLL_TIMEOUT_MS = 15_000;
+/** An answer's offset within half its round trip and this much of the kept one leaves the kept one. */
+const OFFSET_SLACK_MS = 250;
+/** An end (`end`, `cancel`, `missed`) is said only while younger than this. */
+export const QUIZ_END_NEWS_MS = 10 * 60_000;
+/** A `soon` belongs to the open event when written at (or about) its announcement time. */
+const SOON_SLACK_MS = 60_000;
 /** The tab's announcement ids (sessionStorage); the newest this many are kept. */
 export const QUIZ_SEEN_KEY = 'flyffweb.quizAnnounced';
 const SEEN_KEPT = 100;
@@ -68,15 +74,16 @@ export class QuizWatch {
   view: QuizPublicView | null = null;
   /** A new announcement's text (once per id per tab). */
   onAnnouncement: (text: string) => void = () => {};
-  /** serverNow − the PC's clock, at the last answer. */
+  /** serverNow − the page's clock: kept while each answer agrees with it (no jitter), set again when one does not. */
   private offset = 0;
+  private synced = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private running = false;
   private asking = false;
   /** The ids said, when the tab's storage cannot keep them. */
   private readonly saidHere = new Set<number>();
 
-  /** `now`: the PC's epoch clock (Date.now); `storage`: the tab's sessionStorage. */
+  /** `now`: the page's epoch clock (performance.timeOrigin + performance.now); `storage`: the tab's sessionStorage. */
   constructor(private readonly api: QuizPublicApi, private readonly now: () => number, private readonly storage: QuizSeenStorage) {}
 
   /** Polls now, then on by itself at its speed (`nextDelay`). */
@@ -107,10 +114,16 @@ export class QuizWatch {
     const answer = await timed(this.api.quizPublic(), { ok: false, error: 'unreachable' } as Answer<QuizPublicView>);
     this.asking = false;
     if (answer.ok) {
-      // the server answered about halfway through the call
-      this.offset = answer.value.serverNow - (sent + this.now()) / 2;
+      // the server answered about halfway through the call, give or take half of it: an offset within that (and a
+      // little more) is kept, so the countdowns do not step back and forth from one poll to the next
+      const received = this.now();
+      const estimate = answer.value.serverNow - (sent + received) / 2;
+      if (!this.synced || Math.abs(estimate - this.offset) > (received - sent) / 2 + OFFSET_SLACK_MS) {
+        this.offset = estimate;
+        this.synced = true;
+      }
       this.view = answer.value;
-      this.announce(answer.value.announcements);
+      this.announce(answer.value);
     }
     if (this.running) this.timer = setTimeout(() => { this.timer = null; void this.poll(); }, this.nextDelay());
   }
@@ -158,10 +171,14 @@ export class QuizWatch {
     return ends.length === 0 ? null : ends.reduce((a, b) => (b.at >= a.at ? b : a)).text;
   }
 
-  /** Says each announcement not said yet in this tab, oldest first. */
-  private announce(announcements: QuizPublicView['announcements']): void {
+  /**
+   * Says each announcement not said yet in this tab, oldest first, while it is still news: a `soon` only while its
+   * event is still open, an `end`, `cancel` or `missed` only under 10 minutes old (a tab opened later does not hear
+   * "begins in 15 minutes" for a quiz already running). The others are marked as said, unsaid.
+   */
+  private announce(view: QuizPublicView): void {
     const seen = this.seen();
-    const fresh = announcements.filter((a) => !seen.has(a.id)).sort((a, b) => a.at - b.at || a.id - b.id);
+    const fresh = view.announcements.filter((a) => !seen.has(a.id)).sort((a, b) => a.at - b.at || a.id - b.id);
     if (fresh.length === 0) return;
     for (const a of fresh) {
       seen.add(a.id);
@@ -172,7 +189,11 @@ export class QuizWatch {
     } catch {
       // blocked storage: this watch still says each once (`saidHere`)
     }
-    for (const a of fresh) this.onAnnouncement(a.text);
+    const event = view.event;
+    const news = (a: QuizPublicView['announcements'][number]): boolean => (a.kind === 'soon'
+      ? event !== null && event.status === 'open' && a.at >= event.announceAt - SOON_SLACK_MS
+      : view.serverNow - a.at < QUIZ_END_NEWS_MS);
+    for (const a of fresh) if (news(a)) this.onAnnouncement(a.text);
   }
 
   private seen(): Set<number> {

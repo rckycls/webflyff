@@ -27,7 +27,8 @@ function setUp(joined: boolean) {
   let local = 0;
   let server = START - 60_000;
   let pub: QuizPublicView = { serverNow: server, enabled: true, schedule: [{ time: '15:00', label: 'afternoon' }], event: event(), announcements: [] };
-  // the server's own times; `*InMs` counted from its clock at each answer, the question shown once open
+  // the server's own times; `*InMs` counted from its clock at each answer (none until it has started the event), the
+  // question shown once open
   const opensAt = START + 15_000;
   const deadlineAt = opensAt + 10_000;
   let me: QuizMeView = {
@@ -35,7 +36,7 @@ function setUp(joined: boolean) {
     question: null, out: null, character: joined ? '3' : null, rewardId: null,
   };
   const QUESTION = { position: 1, text: 'Who is the Flarine guard?', choices: ['A1', 'B1', 'C1', 'D1'] as QuizChoices };
-  const meNow = (): QuizMeView => (me.status !== 'active' ? me : {
+  const meNow = (): QuizMeView => (me.status !== 'active' || server < START ? me : {
     ...me, opensInMs: opensAt - server, deadlineInMs: deadlineAt - server, question: server >= opensAt ? QUESTION : null,
   });
   const api = {
@@ -47,7 +48,9 @@ function setUp(joined: boolean) {
   } satisfies QuizApiLike;
   const watch = new QuizWatch({ quizPublic: async () => ({ ok: true, value: { ...pub, serverNow: server } }) }, () => local, null);
   const expected: number[] = [];
-  const window = new QuizWindow({ api, account: () => 'tester1', playerId: () => 3, expectMails: (id) => { expected.push(id); } }, watch, art);
+  const window = new QuizWindow({
+    api, account: () => 'tester1', playerId: () => 3, expectMails: (id) => { expected.push(id); }, now: () => local,
+  }, watch, art);
   document.body.append(window.element);
   const panel = () => window.element.querySelector<HTMLElement>('.quiz-panel')!;
   const join = () => window.element.querySelector<HTMLButtonElement>('[data-quiz="join"]')!;
@@ -124,14 +127,55 @@ it('opens by itself at the start for a joined player, counts down, asks, and sho
   expect([timer().textContent, timer().className]).toEqual(['2', 'quiz-timer is-critical']);
   const choices = [...w.panel().querySelectorAll<HTMLButtonElement>('.quiz-choice')];
   expect(choices.map((b) => b.dataset.choice)).toEqual(['A', 'B', 'C', 'D']);
+  // the server says right: Correct! under the question just answered (1/10), the next one named
+  w.api.quizAnswer.mockResolvedValueOnce({ ok: true, value: { result: 'right', nextInMs: 1_500, position: 2 } } as Answer<QuizAnswerResult>);
   choices[2]!.click();
   await flush();
   w.window.update();
   expect(w.api.quizAnswer).toHaveBeenCalledWith(7, 1, 2);
+  expect([...w.panel().children].map((c) => c.textContent)).toEqual(['Question 1/10', '', '✔ Correct!', 'Next: question 2/10…']);
+  // 1.5 s later the server is asked: it says the player won (its word, not this window's)
+  w.setMe({ status: 'winner', rewardId: 42 });
+  w.advance(1_500);
+  w.window.update();
+  await flush();
+  w.window.update();
   expect([...w.panel().children].map((c) => c.textContent)).toEqual([
     '🏆 CONGRATULATIONS!', 'YOU HAVE SUCCESSFULLY COMPLETED THE FLYFF QUIZ EVENT!', 'You are one of the winners!', QUIZ_TEXTS.reward,
   ]);
   expect(w.expected).toEqual([42]);
+});
+
+// review round 1: a lapsed site session at the start asks for the password; the joined player must see it
+it('opens by itself for the password when the site session lapsed at the start, then goes on', async () => {
+  const w = setUp(true);
+  await w.watch.poll();
+  w.window.update(); // the quiet check: joined
+  await flush();
+  w.window.update();
+  expect(w.window.isOpen).toBe(false);
+  // the start's `me` is refused for the session, and no fresh session comes
+  w.api.quizMe.mockResolvedValueOnce({ ok: false, error: 'session' } as Answer<QuizMeView>);
+  w.api.session.mockResolvedValue(undefined as unknown as string);
+  w.advance(60_000);
+  w.setEvent({ status: 'running' });
+  await w.watch.poll();
+  w.window.update();
+  await flush();
+  w.window.update();
+  expect(w.window.isOpen).toBe(true);
+  const input = w.window.window.input('WIDC_PASSWORD');
+  expect(input.closest<HTMLElement>('[data-control]')!.hidden).toBe(false);
+  expect(w.panel().textContent).toContain(QUIZ_TEXTS.password);
+  // the password: the run goes on, to the countdown
+  w.api.session.mockResolvedValue('tester1');
+  input.value = 'secret';
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+  await flush();
+  w.window.update();
+  expect(w.api.login).toHaveBeenCalledWith('tester1', 'secret');
+  expect(input.closest<HTMLElement>('[data-control]')!.hidden).toBe(true);
+  expect(w.panel().querySelector('.quiz-count')!.textContent).toBe('15');
 });
 
 it("names the schedule's times in Manila time", () => {

@@ -2866,7 +2866,9 @@ export class WorldScreen {
     }, QUIZ_MAILS);
     this.quizMailTaker.resume(performance.now());
     this.quizWatch?.stop();
-    const quizWatch = new QuizWatch(codeApi, () => Date.now(), (() => { try { return view.sessionStorage; } catch { return null; } })());
+    // on the page's steady epoch clock (a change of the PC's clock does not move the countdowns)
+    const quizWatch = new QuizWatch(codeApi, () => performance.timeOrigin + performance.now(),
+      (() => { try { return view.sessionStorage; } catch { return null; } })());
     quizWatch.onAnnouncement = (text) => {
       this.chatWindow?.append('announcement', '', text);
       this.hud?.caption.show(text);
@@ -2877,6 +2879,7 @@ export class WorldScreen {
       account: () => this.entry.account,
       playerId: () => this.entry.character.playerId,
       expectMails: (rewardId) => this.quizMailTaker?.expect(rewardId, performance.now()),
+      now: () => performance.now(),
     }, quizWatch, this.hudArt!, doc);
     this.quizIcon = new QuizIcon(() => quizWatch.iconState(), () => this.openWindow('quiz'), doc);
     mobileTools.element.append(this.quizIcon.element);

@@ -174,7 +174,8 @@ const QUIZ_EVENT_STATUSES: readonly QuizEventStatus[] = ['scheduled', 'open', 'r
 const QUIZ_KINDS: readonly QuizAnnouncementKind[] = ['soon', 'end', 'cancel', 'missed'];
 const num = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
 const numOrNull = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
-const choiceIndex = (value: unknown): QuizChoiceIndex => (value === 1 || value === 2 || value === 3 ? value : 0);
+/** A shown index 0-3, or null (never a guessed 0: the game shows no right answer the server did not give). */
+const choiceIndex = (value: unknown): QuizChoiceIndex | null => (value === 0 || value === 1 || value === 2 || value === 3 ? value : null);
 
 function readQuizQuestion(value: unknown): QuizQuestion | null {
   const q = record(value);
@@ -201,24 +202,43 @@ function readQuizPublic(b: Record<string, unknown>): QuizPublicView {
   };
 }
 
-function readQuizMe(b: Record<string, unknown>): QuizMeView {
-  const out = record(b.out);
-  const status = b.status === 'active' || b.status === 'out' || b.status === 'winner' ? b.status : 'none';
+/** A player's verdict as the server gave it, or null when it is not one (an unknown reason, no right choice). */
+function readQuizOut(value: unknown): QuizMeView['out'] | null {
+  const out = record(value);
+  const rightChoice = out === null ? null : choiceIndex(out.rightChoice);
+  if (out === null || (out.reason !== 'wrong' && out.reason !== 'timeout') || rightChoice === null) return null;
+  return { reason: out.reason, position: num(out.position), rightChoice, explanation: String(out.explanation ?? '') };
+}
+
+/** `me`, or null for an answer that is not one (an unknown status, an `out` that is not the server's verdict). */
+function readQuizMe(b: Record<string, unknown>): QuizMeView | null {
+  const status = b.status === 'none' || b.status === 'active' || b.status === 'out' || b.status === 'winner' ? b.status : null;
+  const out = b.out === null || b.out === undefined ? null : readQuizOut(b.out);
+  if (status === null || (b.out !== null && b.out !== undefined && out === null) || (status === 'out' && out === null)) return null;
   return {
     eventId: num(b.eventId), joined: b.joined === true, status, position: num(b.position), total: num(b.total),
     opensInMs: numOrNull(b.opensInMs), deadlineInMs: numOrNull(b.deadlineInMs), question: readQuizQuestion(b.question),
-    out: out === null ? null : {
-      reason: out.reason === 'wrong' ? 'wrong' : 'timeout', position: num(out.position), rightChoice: choiceIndex(out.rightChoice),
-      explanation: String(out.explanation ?? ''),
-    },
-    character: typeof b.character === 'string' ? b.character : null, rewardId: numOrNull(b.rewardId),
+    out, character: typeof b.character === 'string' ? b.character : null, rewardId: numOrNull(b.rewardId),
   };
 }
 
-function readQuizAnswer(b: Record<string, unknown>): QuizAnswerResult {
-  if (b.result === 'right') return { result: 'right', nextInMs: num(b.nextInMs), position: num(b.position) };
+/** An answer's verdict, or null for one that is not the contract's (never turned into a made-up Time's Up). */
+function readQuizAnswer(b: Record<string, unknown>): QuizAnswerResult | null {
+  if (b.result === 'right') {
+    const nextInMs = numOrNull(b.nextInMs);
+    const position = numOrNull(b.position);
+    return nextInMs === null || position === null ? null : { result: 'right', nextInMs, position };
+  }
   if (b.result === 'winner') return { result: 'winner', rewardId: numOrNull(b.rewardId) };
-  return { result: b.result === 'wrong' ? 'wrong' : 'timeout', rightChoice: choiceIndex(b.rightChoice), explanation: String(b.explanation ?? '') };
+  const rightChoice = choiceIndex(b.rightChoice);
+  if ((b.result !== 'wrong' && b.result !== 'timeout') || rightChoice === null) return null;
+  return { result: b.result, rightChoice, explanation: String(b.explanation ?? '') };
+}
+
+/** A 200 the reader could not take is a refusal (`server`): the game reads `me` again, never a verdict of its own. */
+function readable<T>(answer: Answer<T | null>): Answer<T> {
+  if (!answer.ok) return answer;
+  return answer.value === null ? { ok: false, error: 'server' } : { ok: true, value: answer.value };
 }
 
 /** A price as the page shows it: $2, $4.50, ₱115, ₱1,150. */
@@ -334,8 +354,8 @@ export class VipApi {
   }
 
   /** custom (owner 2026-11-28, Quiz Event): the session account's place in event `eventId`. */
-  quizMe(eventId: number): Promise<Answer<QuizMeView>> {
-    return this.post('/api/quiz/me', { eventId }, readQuizMe);
+  async quizMe(eventId: number): Promise<Answer<QuizMeView>> {
+    return readable(await this.post('/api/quiz/me', { eventId }, readQuizMe));
   }
 
   /** custom (owner 2026-11-28, Quiz Event): joins event `eventId` with `character` (the playing character's id). */
@@ -344,8 +364,8 @@ export class VipApi {
   }
 
   /** custom (owner 2026-11-28, Quiz Event): `choice` (the shown index) for question `position`; the server says right or wrong. */
-  quizAnswer(eventId: number, position: number, choice: QuizChoiceIndex): Promise<Answer<QuizAnswerResult>> {
-    return this.post('/api/quiz/answer', { eventId, position, choice }, readQuizAnswer);
+  async quizAnswer(eventId: number, position: number, choice: QuizChoiceIndex): Promise<Answer<QuizAnswerResult>> {
+    return readable(await this.post('/api/quiz/answer', { eventId, position, choice }, readQuizAnswer));
   }
 
   /** A request: the tier, the currency paid in, the reference number, the receipt as base64. A new request id each time. */

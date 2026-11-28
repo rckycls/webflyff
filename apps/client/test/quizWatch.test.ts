@@ -51,19 +51,76 @@ describe('QuizWatch', () => {
     reloaded.onAnnouncement = (text) => saidAgain.push(text);
     await reloaded.poll();
     expect(saidAgain).toEqual([]);
-    // another tab (its own sessionStorage) gets both, oldest first
+    // another tab (its own sessionStorage) gets the end, still news; not the "soon" of an event no longer open
     const other = new QuizWatch(api, () => 9_000, memoryStorage());
     const saidThere: string[] = [];
     other.onAnnouncement = (text) => saidThere.push(text);
     await other.poll();
-    expect(saidThere).toEqual([SOON.text, END.text]);
+    expect(saidThere).toEqual([END.text]);
     // no storage at all (blocked): still once per watch
     const blocked = new QuizWatch(api, () => 9_000, null);
     const saidBlocked: string[] = [];
     blocked.onAnnouncement = (text) => saidBlocked.push(text);
     await blocked.poll();
     await blocked.poll();
-    expect(saidBlocked).toEqual([SOON.text, END.text]);
+    expect(saidBlocked).toEqual([END.text]);
+  });
+
+  // review round 1: a tab opened later hears only what is still news
+  it('says a soon only while its event is open, and an end only under 10 minutes old', async () => {
+    const heard = async (answer: QuizPublicView): Promise<string[]> => {
+      const said: string[] = [];
+      const watch = new QuizWatch(apiOf(() => answer), () => 0, memoryStorage());
+      watch.onAnnouncement = (text) => said.push(text);
+      await watch.poll();
+      return said;
+    };
+    // open: the soon is news
+    expect(await heard(view({ serverNow: manila(14, 55), event: event(), announcements: [SOON] }))).toEqual([SOON.text]);
+    // running: "begins in 15 minutes" is not
+    expect(await heard(view({ serverNow: manila(15, 0, 30), event: event({ status: 'running' }), announcements: [SOON] }))).toEqual([]);
+    // a soon written well before the open event's announcement is not that event's
+    expect(await heard(view({ serverNow: manila(14, 50), event: event(), announcements: [{ ...SOON, at: manila(14, 20) }] }))).toEqual([]);
+    // an end 9:59 old is news; 10:00 old is not; a cancel and a missed the same
+    const ended = event({ status: 'done', endedAt: END.at });
+    expect(await heard(view({ serverNow: END.at + 599_999, event: ended, announcements: [SOON, END] }))).toEqual([END.text]);
+    expect(await heard(view({ serverNow: END.at + 600_000, event: ended, announcements: [SOON, END] }))).toEqual([]);
+    const cancel = { id: 13, kind: 'cancel' as const, text: 'The Quiz Event was cancelled this round.', at: manila(14, 45) };
+    const missed = { id: 14, kind: 'missed' as const, text: 'The Quiz Event could not start this round.', at: manila(15, 3) };
+    expect(await heard(view({ serverNow: manila(14, 50), event: event({ status: 'cancelled', endedAt: manila(14, 45) }), announcements: [cancel] })))
+      .toEqual([cancel.text]);
+    expect(await heard(view({ serverNow: manila(15, 20), event: event({ status: 'missed', endedAt: manila(15, 3) }), announcements: [missed] })))
+      .toEqual([]);
+    // what was not said is not said later either (it is marked as heard)
+    let answer = view({ serverNow: manila(15, 0, 30), event: event({ status: 'running' }), announcements: [SOON] });
+    const said: string[] = [];
+    const watch = new QuizWatch(apiOf(() => answer), () => 0, memoryStorage());
+    watch.onAnnouncement = (text) => said.push(text);
+    await watch.poll();
+    answer = view({ serverNow: manila(15, 2, 5), event: event({ status: 'done', endedAt: manila(15, 2) }), announcements: [SOON, END] });
+    await watch.poll();
+    expect(said).toEqual([END.text]);
+  });
+
+  it('keeps its clock offset while the answers agree with it, so the countdown does not jitter', async () => {
+    let local = 0;
+    let answer = view({ serverNow: manila(14, 45, 1), event: event() });
+    // each answer takes 100 ms: half of it, plus 250 ms, is what an answer may differ by and leave the offset
+    const api = { quizPublic: vi.fn(async () => { local += 100; return { ok: true, value: answer } as Answer<QuizPublicView>; }) };
+    const watch = new QuizWatch(api, () => local, null);
+    await watch.poll();
+    const first = watch.serverNow();
+    expect(first).toBe(manila(14, 45, 1) + 50);
+    // 5 s later the server's word is 290 ms past what the kept offset says (at the call's middle): kept
+    local += 4_900;
+    answer = view({ serverNow: first + 4_950 + 290, event: event() });
+    await watch.poll();
+    expect(watch.serverNow()).toBe(first + 5_000);
+    // 310 ms past: taken
+    local += 4_900;
+    answer = view({ serverNow: first + 9_950 + 310, event: event() });
+    await watch.poll();
+    expect(watch.serverNow()).toBe(first + 10_000 + 310);
   });
 
   it("counts the icon down on the server's clock, not the PC's", async () => {

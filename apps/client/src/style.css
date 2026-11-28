@@ -1874,8 +1874,10 @@ fieldset:disabled .btn {
 /* custom (owner 2026-11-28, Quiz Event): the Quiz Event icon (world/quiz/quizIcon.ts) with the shortcuts, in their third
    row right of the full screen button, on the desktop and the phone; hidden while no event is on. A drawn scroll with a
    question mark, "QUIZ EVENT" and the countdown under it, in a gold border on dark brown with a gentle pulsing glow.
-   92 px wide: within three of the phone's smallest cells (32 px), so the rows above keep their columns. */
-.hud-mobile-tools > button.hud-quiz-icon {
+   92 px wide: within three of the phone's smallest cells (32 px), so the rows above keep their columns. `:not([hidden])` makes
+   it outrank the shortcuts' own rules (`button:not([data-icon])` hides any button without an icon on the desktop), so
+   no order of the rules can hide it. */
+.hud-mobile-tools > button.hud-quiz-icon:not([hidden]) {
   grid-row: 3;
   grid-column: 2 / 5;
   justify-self: start;
@@ -5799,7 +5801,7 @@ fieldset:disabled .btn {
   .hud-vote [data-control="WIDC_BUTTONS"] .auto-word.vote-main { min-width: 100px; }
 }
 
-/* custom (owner 2026-11-28, Quiz Event): the Quiz window (world/quiz/quizWindow.ts), 400 x 412 in the Vote window's V15
+/* custom (owner 2026-11-28, Quiz Event): the Quiz window (world/quiz/quizWindow.ts), 400 x 422 in the Vote window's V15
    frame and silver word buttons (above), with the quiz's own touches inside: a parchment panel in a gold and bronze
    border with a soft glow, warm brown and cream words, four large A–D buttons, and the timer normal (10–6), warning
    (5–3) and critical (2–0, with a small shake). The phone: the window scaled to fit the screen whole (ResWindow), the
@@ -5807,13 +5809,15 @@ fieldset:disabled .btn {
 .hud-quiz [data-control][hidden] { display: none !important; }
 .hud-quiz [data-control="WIDC_STATIC1"] .hud-res-static-text { color: #000000; }
 .hud-quiz .quiz-panel {
-  display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 6px;
-  padding: 10px 12px; overflow: hidden;
+  display: flex; flex-direction: column; align-items: stretch; justify-content: safe center; gap: 6px;
+  padding: 10px 12px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
   border: 2px solid #c8962e; border-radius: 6px;
   background: radial-gradient(ellipse at 50% 0%, #fffaf0 0%, #f6e6bf 55%, #e9d29a 100%);
   box-shadow: inset 0 0 0 1px #fff3d0, inset 0 0 0 3px #8a5a24, inset 0 0 16px rgba(138, 90, 36, 0.35), 0 0 8px rgba(255, 196, 72, 0.5);
   color: #4a2f14; font: 12px/15px Verdana, Tahoma, sans-serif; text-align: center;
 }
+/* a long question or explanation scrolls the panel (its top stays reachable: `safe center`); nothing is squeezed */
+.hud-quiz .quiz-panel > * { flex: none; }
 .hud-quiz .quiz-heading { font: bold 16px/20px Georgia, 'Times New Roman', serif; color: #7a4a12; letter-spacing: 0.5px; text-shadow: 0 1px 0 #fff3d0; }
 .hud-quiz .quiz-schedule { color: #6b4a22; font-size: 11px; }
 .hud-quiz .quiz-clock { font: bold 18px/22px Verdana, Tahoma, sans-serif; color: #8a5a24; font-variant-numeric: tabular-nums; }
@@ -5874,7 +5878,11 @@ fieldset:disabled .btn {
 .hud-quiz .quiz-win-head { font: bold 22px/28px Georgia, 'Times New Roman', serif; color: #a8740f; text-shadow: 0 0 8px rgba(255, 200, 80, 0.9); }
 .hud-quiz .quiz-win-line { font: bold 13px/17px Verdana, Tahoma, sans-serif; color: #7a4a12; }
 .hud-quiz .quiz-win-sub { font: bold 14px/18px Verdana, Tahoma, sans-serif; color: #2e5a12; }
-.hud-quiz .quiz-message { overflow: hidden; font: bold 12px/15px Verdana, Tahoma, sans-serif; color: #d00000; white-space: nowrap; text-overflow: ellipsis; }
+/* a refusal wraps, two lines at most (its box is 30 px high) */
+.hud-quiz .quiz-message {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  font: bold 12px/15px Verdana, Tahoma, sans-serif; color: #d00000; white-space: normal; overflow-wrap: anywhere;
+}
 .hud-quiz [data-control="WIDC_PASSWORD_OK"], .hud-quiz [data-control="WIDC_BUTTONS"] { display: flex; align-items: center; gap: 6px; }
 .hud-quiz [data-control="WIDC_BUTTONS"] { justify-content: center; gap: 8px; }
 .hud-quiz [data-control="WIDC_BUTTONS"] .auto-word { min-width: 80px; }
@@ -5887,7 +5895,7 @@ fieldset:disabled .btn {
   .hud-quiz .quiz-choice { min-height: 56px; font-size: 13px; line-height: 15px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .hud-quiz .quiz-timer.is-critical, .hud-mobile-tools > button.hud-quiz-icon { animation: none; }
+  .hud-quiz .quiz-timer.is-critical, .hud-mobile-tools > button.hud-quiz-icon:not([hidden]) { animation: none; }
 }
 
 /* custom (owner 2026-11-24): the Item Directory (world/directory/itemDirectoryWindow.ts), 624 x 472 in V15's look: the search
