@@ -34,18 +34,24 @@ export interface QuizStore {
   transition(eventId: number, from: QuizEventStatus, to: QuizEventStatus, patch: EventPatch): Promise<boolean>;
   /** Enabled, not deleted questions; `recent` = used in the last N events. */
   questionPool(recentEvents: number): Promise<PoolQuestion[]>;
-  saveEventQuestions(eventId: number, questions: EventQuestion[]): Promise<void>;
+  /**
+   * The start, one transaction: only while the event is `open` → `running` with startedAt and quizStartsAt, the picked
+   * questions saved, and every participant armed (position 1, opensAt = quizStartsAt, this deadline). False when the
+   * event was not open (nothing written).
+   */
+  startEvent(eventId: number, s: { startedAt: number; quizStartsAt: number; deadline: number; questions: EventQuestion[] }): Promise<boolean>;
   eventQuestions(eventId: number): Promise<EventQuestion[]>;
   /** The character's name when `idPlayer` (7 digits) is the account's. */
   character(account: string, idPlayer: string): Promise<string | undefined>;
   ensureBots(count: number): Promise<Array<{ id: number; label: string }>>;
-  /** One per (event, account) for a player and per (event, botId) for a bot: a second one gives the first, `repeat`. */
+  /**
+   * Only while the event is `open`, in the same step (serialized with startEvent): one per (event, account) for a player
+   * and per (event, botId) for a bot; a second one gives the first with `repeat`. Null when the event is not open.
+   */
   join(p: { eventId: number; kind: QuizKind; account: string | null; idPlayer: string | null; characterName: string | null;
-    botId: number | null; joinedAt: number }): Promise<{ participant: QuizParticipant; repeat: boolean }>;
+    botId: number | null; joinedAt: number }): Promise<{ participant: QuizParticipant; repeat: boolean } | null>;
   participants(eventId: number): Promise<QuizParticipant[]>;
   participantOf(eventId: number, account: string): Promise<QuizParticipant | undefined>;
-  /** Every participant of the event: position 1 with these times. */
-  arm(eventId: number, opensAt: number, deadline: number): Promise<void>;
   /**
    * One transaction: only while the participant is `active` at `position` and no answer row exists for (participant,
    * position). Writes the answer row, then the outcome (`next`: position + 1 and the new times; `out`: `wrong` at

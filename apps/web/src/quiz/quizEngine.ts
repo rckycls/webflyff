@@ -27,6 +27,15 @@ const ENDED_SHOWN_MS = 10 * 60_000;
 const ANNOUNCEMENTS_SHOWN_MS = 30 * 60_000;
 /** The picked questions of this many events stay in memory (they never change once picked). */
 const QUESTION_CACHE_EVENTS = 10;
+/** The sweep times out 250 ms after the answer path stops taking answers, for answers still on their way. */
+const SWEEP_MARGIN_MS = 250;
+/** A start this close to its time counts the quiz from the start time itself (the tick's phase is not added). */
+const ON_TIME_MS = 1000;
+/** Lost chat lines are written again at most this often. */
+const MEND_EVERY_MS = 10_000;
+/** `missed` reasons: down at the start of an announced event (it gets the missed line), or over both its times. */
+const MISSED_LATE = 'late';
+const MISSED_UNANNOUNCED = 'unannounced';
 
 export interface QuizPublicView {
   serverNow: number; enabled: boolean; schedule: Array<{ time: string; label: string }>;
@@ -62,6 +71,7 @@ export class QuizEngine {
   private timer: NodeJS.Timeout | null = null;
   private settingsRead: { at: number; value: QuizSettings } | null = null;
   private ensuredAt: number | null = null;
+  private mendedAt: number | null = null;
   private publicMade: { at: number; view: QuizPublicView } | null = null;
   private readonly picked = new Map<number, EventQuestion[]>();
 
@@ -137,21 +147,27 @@ export class QuizEngine {
     const started = event !== undefined && event.status === 'running' && event.quizStartsAt !== null;
     // the countdown before question 1 is never a time to time anyone out or show a question
     const live = started && now >= event.quizStartsAt!;
+    // the current question's answer window shut (deadline + 500 ms)
+    const shut = (x: QuizParticipant): boolean => live && x.status === 'active' && now > x.deadline + ANSWER_GRACE_MS;
     let p = joined;
-    if (live && p.status === 'active' && now > p.deadline + ANSWER_GRACE_MS) {
+    if (shut(p) && event !== undefined) {
       await this.timeOutLate(event, now);
       p = (await this.store.participantOf(eventId, account)) ?? p;
     }
-    const active = started && p.status === 'active';
+    // the sweep writes it up to 250 ms later: until then a shut window already shows as out `timeout`
+    const timedOut = shut(p);
+    const status = timedOut ? 'out' : p.status;
+    const outPosition = timedOut ? p.position : (p.outPosition ?? p.position);
+    const active = started && status === 'active';
     const current = questions.find((q) => q.position === p.position);
-    const outOn = p.status === 'out' ? questions.find((q) => q.position === (p.outPosition ?? p.position)) : undefined;
+    const outOn = status === 'out' ? questions.find((q) => q.position === outPosition) : undefined;
     return {
-      eventId, joined: true, status: p.status, position: p.position, total,
+      eventId, joined: true, status, position: p.position, total,
       opensInMs: active ? Math.max(0, p.opensAt - now) : null,
       deadlineInMs: active ? Math.max(0, p.deadline - now) : null,
       question: active && live && now >= p.opensAt && current !== undefined ? publicOf(current) : null,
       out: outOn === undefined ? null : {
-        reason: p.outReason ?? 'timeout', position: outOn.position, rightChoice: outOn.right, explanation: outOn.explanation,
+        reason: timedOut ? 'timeout' : (p.outReason ?? 'timeout'), position: outOn.position, rightChoice: outOn.right, explanation: outOn.explanation,
       },
       character: p.characterName, rewardId: p.rewardId,
     };
@@ -167,8 +183,13 @@ export class QuizEngine {
     if (event.status === 'running' || now >= event.startAt) return { ok: false, error: 'started' };
     const name = await this.store.character(account, idPlayer);
     if (name === undefined) return { ok: false, error: 'character' };
-    const { repeat } = await this.store.join({ eventId, kind: 'H', account, idPlayer, characterName: name, botId: null, joinedAt: now });
-    return { ok: true, repeat, registered: await this.store.registered(eventId) };
+    const joined = await this.store.join({ eventId, kind: 'H', account, idPlayer, characterName: name, botId: null, joinedAt: now });
+    if (joined === null) {
+      // the event started (or ended) while the character was checked: the store took no row
+      const after = (await this.store.liveEvents()).find((e) => e.id === eventId);
+      return { ok: false, error: after?.status === 'running' ? 'started' : 'closed' };
+    }
+    return { ok: true, repeat: joined.repeat, registered: await this.store.registered(eventId) };
   }
 
   /** A player's answer: `choice` is the shown index (0-3) for the question at `position`. */
@@ -198,7 +219,7 @@ export class QuizEngine {
     if (q === undefined) return { ok: false, error: 'position' };
     if (now > p.deadline + ANSWER_GRACE_MS) {
       await this.timeOutLate(event, now);
-      return this.outAnswer('timeout', event.id, position);
+      return this.notCounted(event.id, p.id, position, now);
     }
     const right = choice === q.right;
     const opensAt = now + NEXT_QUESTION_PAUSE_MS;
@@ -206,10 +227,7 @@ export class QuizEngine {
       : position >= questions.length ? { kind: 'winner', reward: p.kind === 'H' ? 'mail' : event.botRewards ? 'bot' : null }
       : { kind: 'next', opensAt, deadline: opensAt + event.questionSec * 1000 };
     if (!(await this.store.recordAnswer({ participantId: p.id, position, choice, right, at: now, outcome }))) {
-      // another answer for this position got there first, or the tick timed the participant out meanwhile
-      const after = await this.participantById(event.id, p.id);
-      if (after?.status === 'out' && after.outReason === 'timeout' && after.outPosition === position) return this.outAnswer('timeout', event.id, position);
-      return { ok: false, error: 'answered' };
+      return this.notCounted(event.id, p.id, position, now);
     }
     if (outcome.kind === 'next') return { ok: true, result: 'right', nextInMs: NEXT_QUESTION_PAUSE_MS, position: position + 1 };
     if (outcome.kind === 'out') {
@@ -234,23 +252,62 @@ export class QuizEngine {
       await this.store.ensureEvents(this.eventsToMake(s, now));
       this.ensuredAt = now;
     }
-    const events = (await this.store.liveEvents()).sort((a, b) => a.startAt - b.startAt);
-    for (const event of events) {
-      if (event.status === 'running') {
-        await this.store.timeOutDue(event.id, now - ANSWER_GRACE_MS, now);
-        await this.runBots(event, now);
-        await this.finishIfEmpty(event, now);
-      } else if (event.status === 'open') {
-        if (now < event.startAt) await this.runBots(event, now);
-        else if (now - event.startAt > LATE_START_MS) await this.miss(event, now);
-        else await this.begin(event, now, s);
-      } else if (now >= event.startAt) {
-        // scheduled, and its start passed while the service was down: nobody was told, so no chat line
-        await this.miss(event, now);
-      } else if (now >= event.announceAt) {
-        await this.open(event, now, s, events);
+    if (this.mendedAt === null || now - this.mendedAt >= MEND_EVERY_MS) {
+      this.mendedAt = now;
+      try {
+        await this.mendAnnouncements(s, now);
+      } catch (error) {
+        this.log.warn(`quiz: the chat lines could not be checked (tried again in 10 s): ${message(error)}`);
       }
     }
+    const events = (await this.store.liveEvents()).sort((a, b) => a.startAt - b.startAt);
+    for (const event of events) {
+      // one event's failure leaves the others to go on; it is tried again next tick
+      try {
+        await this.runEvent(event, now, s, events);
+      } catch (error) {
+        this.log.warn(`quiz: ${named(event)}: ${message(error)} (tried again next tick)`);
+      }
+    }
+  }
+
+  private async runEvent(event: QuizEvent, now: number, s: QuizSettings, live: QuizEvent[]): Promise<void> {
+    if (event.status === 'running') {
+      // never before question 1 opens, and 250 ms after the answer path has stopped taking answers
+      if (event.quizStartsAt !== null && now >= event.quizStartsAt) await this.store.timeOutDue(event.id, this.sweepBefore(now), now);
+      await this.runBots(event, now);
+      await this.finishIfEmpty(event, now);
+    } else if (event.status === 'open') {
+      if (now < event.startAt) await this.runBots(event, now);
+      else if (now - event.startAt > LATE_START_MS) await this.miss(event, now);
+      else await this.begin(event, now, s);
+    } else if (now >= event.startAt) {
+      // scheduled, and its start passed while the service was down: nobody was told, so no chat line
+      await this.miss(event, now);
+    } else if (now >= event.announceAt) {
+      await this.open(event, now, s, live);
+    }
+  }
+
+  /**
+   * Each chat line is written once per (event, kind), so writing it again is safe: this mends one lost to a failure
+   * right after its status change (an open event's soon line; the end, cancel or missed line of the last ended one).
+   */
+  private async mendAnnouncements(s: QuizSettings, now: number): Promise<void> {
+    for (const event of await this.store.liveEvents()) {
+      const slot = event.status === 'open' ? this.slotOf(s, event) : undefined;
+      if (slot !== undefined) await this.store.announce(event.id, 'soon', slot.announceText, now);
+    }
+    const last = await this.store.lastEnded();
+    if (last === undefined || last.endedAt === null || now - last.endedAt > ENDED_SHOWN_MS) return;
+    if (last.status === 'done' && last.counts !== null) await this.store.announce(last.id, 'end', endText(last.counts.humanWinners), now);
+    else if (last.status === 'missed' && last.reason === MISSED_LATE) await this.store.announce(last.id, 'missed', MISSED_TEXT, now);
+    else if (last.status === 'cancelled' && (await this.store.registered(last.id)) > 0) await this.store.announce(last.id, 'cancel', CANCEL_TEXT, now);
+  }
+
+  /** Active players whose deadline is before this are out `timeout` (deadline + 500 ms + the 250 ms margin passed). */
+  private sweepBefore(now: number): number {
+    return now - ANSWER_GRACE_MS - SWEEP_MARGIN_MS;
   }
 
   /** Task 3: the bots' joins while open and their due answers while running (through answerAs). Nothing yet. */
@@ -317,17 +374,18 @@ export class QuizEngine {
       await this.cancelForQuestions(event, 'open', pool.length, event.questionsTotal, now);
       return;
     }
-    const quizStartsAt = now + s.preCountdownSec * 1000;
-    if (!(await this.store.transition(event.id, 'open', 'running', { startedAt: now, quizStartsAt }))) return;
+    // on time the countdown runs from the start time itself; a late start counts it from now
+    const late = now - event.startAt > ON_TIME_MS;
+    const quizStartsAt = (late ? now : event.startAt) + s.preCountdownSec * 1000;
+    // one step: running, the questions saved and everyone armed, or nothing at all
+    const started = await this.store.startEvent(event.id, {
+      startedAt: now, quizStartsAt, deadline: quizStartsAt + event.questionSec * 1000, questions: picked,
+    });
+    if (!started) return;
     const people = await this.store.participants(event.id);
-    // an empty event uses up no questions (they stay fresh for the next one)
-    if (people.length > 0) {
-      await this.store.arm(event.id, quizStartsAt, quizStartsAt + event.questionSec * 1000);
-      await this.store.saveEventQuestions(event.id, picked);
-    }
     const humans = people.filter((p) => p.kind === 'H').length;
-    const late = now - event.startAt >= 1000 ? `${Math.round((now - event.startAt) / 1000)} s late ` : '';
-    this.log.info(`quiz: ${named(event)} started ${late}with ${humans} player(s) and ${people.length - humans} bot(s)`);
+    const lateBy = late ? `${Math.round((now - event.startAt) / 1000)} s late ` : '';
+    this.log.info(`quiz: ${named(event)} started ${lateBy}with ${humans} player(s) and ${people.length - humans} bot(s)`);
     await this.finishIfEmpty(event, now);
   }
 
@@ -348,9 +406,10 @@ export class QuizEngine {
   /** The service was down at the start and more than 2 minutes went by (or it never opened): missed. */
   private async miss(event: QuizEvent, now: number): Promise<void> {
     const from = event.status === 'open' ? 'open' : 'scheduled';
-    if (!(await this.store.transition(event.id, from, 'missed', { reason: 'late', endedAt: now }))) return;
+    const reason = from === 'open' ? MISSED_LATE : MISSED_UNANNOUNCED;
+    if (!(await this.store.transition(event.id, from, 'missed', { reason, endedAt: now }))) return;
     if (from === 'open') await this.store.announce(event.id, 'missed', MISSED_TEXT, now);
-    this.log.warn(`quiz: ${named(event)} missed: the service was not running at its start`);
+    this.log.warn(`quiz: ${named(event)} missed: the service was not running at its ${from === 'open' ? 'start' : 'announcement or start'}`);
   }
 
   /** A running event with nobody active is done: the counts, the end line. True when this call ended it. */
@@ -363,9 +422,22 @@ export class QuizEngine {
     return true;
   }
 
-  /** Everyone in the event past their deadline + 500 ms is out `timeout` now (what the next tick would do). */
+  /** The sweep the next tick would do, now (same margin); ends the event if that left nobody. */
   private async timeOutLate(event: QuizEvent, now: number): Promise<void> {
-    if ((await this.store.timeOutDue(event.id, now - ANSWER_GRACE_MS, now)) > 0) await this.finishIfEmpty(event, now);
+    if ((await this.store.timeOutDue(event.id, this.sweepBefore(now), now)) > 0) await this.finishIfEmpty(event, now);
+  }
+
+  /**
+   * An answer that did not count: `timeout` (with the key) only when the participant really ran out of time on that
+   * position (out `timeout` there, or still on it with its window shut and the sweep not there yet); else `answered`
+   * (another tab's answer got there first, or this one came from a stale read).
+   */
+  private async notCounted(eventId: number, participantId: number, position: number, now: number): Promise<AnswerResult> {
+    const r = await this.participantById(eventId, participantId);
+    const timedOut = r !== undefined && (r.status === 'out'
+      ? r.outReason === 'timeout' && r.outPosition === position
+      : r.status === 'active' && r.position === position && now > r.deadline + ANSWER_GRACE_MS);
+    return timedOut ? this.outAnswer('timeout', eventId, position) : { ok: false, error: 'answered' };
   }
 
   private async outAnswer(reason: QuizOutReason, eventId: number, position: number): Promise<AnswerResult> {

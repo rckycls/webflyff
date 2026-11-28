@@ -1,8 +1,9 @@
 // Quiz Event (2026-11-28): the quiz store in memory, doing what apps/web/sql/quiz.sql's procedures do, for the tests.
 // Each call is one step with no await inside, as the procedures' transactions are, so the same conditions hold when two
-// calls race: a status changes only from the expected one, an answer counts only for the participant's current position
-// and once, one announcement per (event, kind), one join per (event, account) and per (event, bot). The rows are open so
-// a test can seed settings and questions, read what was written, or nudge a row.
+// calls race: a status changes only from the expected one, the start happens once and whole, a join only while the
+// event is open, an answer counts only for the participant's current position and once, one announcement per (event,
+// kind), one join per (event, account) and per (event, bot). The rows are open so a test can seed settings and
+// questions, read what was written, or nudge a row; failNext makes one call fail (the database down).
 
 import type { AnswerOutcome, EventPatch, NewQuizEvent, QuizStore } from '../../src/quiz/quizStore';
 import { DEFAULT_QUIZ_SETTINGS } from '../../src/quiz/quizTypes';
@@ -38,6 +39,7 @@ export class MemoryQuizStore implements QuizStore {
   readonly answers: MemoryAnswer[] = [];
   readonly rewards: MemoryReward[] = [];
   readonly announcementRows: QuizAnnouncement[] = [];
+  private readonly failing = new Map<keyof QuizStore, string>();
 
   constructor(private readonly characters: MemoryCharacter[] = [], settings: QuizSettings = DEFAULT_QUIZ_SETTINGS) {
     this.settingsRow = copy(settings);
@@ -58,6 +60,18 @@ export class MemoryQuizStore implements QuizStore {
     return added;
   }
 
+  /** The next call of `method` throws before it writes anything. */
+  failNext(method: keyof QuizStore, text = 'the database is down'): void {
+    this.failing.set(method, text);
+  }
+
+  private check(method: keyof QuizStore): void {
+    const text = this.failing.get(method);
+    if (text === undefined) return;
+    this.failing.delete(method);
+    throw new Error(text);
+  }
+
   private key = (account: string): string => account.toLowerCase();
 
   private event(eventId: number): QuizEvent | undefined {
@@ -65,10 +79,12 @@ export class MemoryQuizStore implements QuizStore {
   }
 
   async settings(): Promise<QuizSettings> {
+    this.check('settings');
     return copy(this.settingsRow);
   }
 
   async ensureEvents(events: NewQuizEvent[]): Promise<void> {
+    this.check('ensureEvents');
     for (const e of events) {
       if (this.events.some((x) => x.date === e.date && x.time === e.time)) continue;
       this.events.push({
@@ -80,15 +96,18 @@ export class MemoryQuizStore implements QuizStore {
   }
 
   async liveEvents(): Promise<QuizEvent[]> {
+    this.check('liveEvents');
     return copy(this.events.filter((e) => LIVE.has(e.status)).sort((a, b) => a.startAt - b.startAt));
   }
 
   async lastEnded(): Promise<QuizEvent | undefined> {
+    this.check('lastEnded');
     const ended = this.events.filter((e) => ENDED.has(e.status)).sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0) || b.id - a.id);
     return ended[0] === undefined ? undefined : copy(ended[0]);
   }
 
   async transition(eventId: number, from: QuizEventStatus, to: QuizEventStatus, patch: EventPatch): Promise<boolean> {
+    this.check('transition');
     const event = this.event(eventId);
     if (event === undefined || event.status !== from) return false;
     Object.assign(event, copy(patch), { status: to });
@@ -96,6 +115,7 @@ export class MemoryQuizStore implements QuizStore {
   }
 
   async questionPool(recentEvents: number): Promise<PoolQuestion[]> {
+    this.check('questionPool');
     const lately = this.events.filter((e) => this.eventQuestionRows.has(e.id))
       .sort((a, b) => b.startAt - a.startAt || b.id - a.id).slice(0, recentEvents);
     const recent = new Set(lately.flatMap((e) => this.eventQuestionRows.get(e.id)!.map((q) => q.questionId)));
@@ -105,27 +125,43 @@ export class MemoryQuizStore implements QuizStore {
     }));
   }
 
-  async saveEventQuestions(eventId: number, questions: EventQuestion[]): Promise<void> {
-    // the table's primary key (eventId, position): a second save of the same event fails
-    if (this.eventQuestionRows.has(eventId)) throw new Error(`PK_WEB_QUIZ_EVENT_QUESTION: event ${eventId} has its questions`);
-    this.eventQuestionRows.set(eventId, copy(questions));
+  async startEvent(eventId: number, s: { startedAt: number; quizStartsAt: number; deadline: number; questions: EventQuestion[] }): Promise<boolean> {
+    this.check('startEvent');
+    const event = this.event(eventId);
+    if (event === undefined || event.status !== 'open') return false;
+    event.status = 'running';
+    event.startedAt = s.startedAt;
+    event.quizStartsAt = s.quizStartsAt;
+    this.eventQuestionRows.set(eventId, copy(s.questions));
+    for (const p of this.participantRows) {
+      if (p.eventId !== eventId) continue;
+      p.position = 1;
+      p.opensAt = s.quizStartsAt;
+      p.deadline = s.deadline;
+    }
+    return true;
   }
 
   async eventQuestions(eventId: number): Promise<EventQuestion[]> {
+    this.check('eventQuestions');
     return copy(this.eventQuestionRows.get(eventId) ?? []);
   }
 
   async character(account: string, idPlayer: string): Promise<string | undefined> {
+    this.check('character');
     return this.characters.find((c) => this.key(c.account) === this.key(account) && c.idPlayer === idPlayer)?.name;
   }
 
   async ensureBots(count: number): Promise<Array<{ id: number; label: string }>> {
+    this.check('ensureBots');
     while (this.bots.length < count) this.bots.push({ id: this.bots.length + 1, label: `QuizBot${this.bots.length + 1}` });
     return copy(this.bots.slice(0, count));
   }
 
   async join(p: { eventId: number; kind: QuizKind; account: string | null; idPlayer: string | null; characterName: string | null;
-    botId: number | null; joinedAt: number }): Promise<{ participant: QuizParticipant; repeat: boolean }> {
+    botId: number | null; joinedAt: number }): Promise<{ participant: QuizParticipant; repeat: boolean } | null> {
+    this.check('join');
+    if (this.event(p.eventId)?.status !== 'open') return null;
     const before = this.participantRows.find((x) => x.eventId === p.eventId && x.kind === p.kind && (p.kind === 'H'
       ? x.account !== null && p.account !== null && this.key(x.account) === this.key(p.account)
       : x.botId === p.botId));
@@ -140,24 +176,18 @@ export class MemoryQuizStore implements QuizStore {
   }
 
   async participants(eventId: number): Promise<QuizParticipant[]> {
+    this.check('participants');
     return copy(this.participantRows.filter((p) => p.eventId === eventId));
   }
 
   async participantOf(eventId: number, account: string): Promise<QuizParticipant | undefined> {
+    this.check('participantOf');
     const row = this.participantRows.find((p) => p.eventId === eventId && p.kind === 'H' && p.account !== null && this.key(p.account) === this.key(account));
     return row === undefined ? undefined : copy(row);
   }
 
-  async arm(eventId: number, opensAt: number, deadline: number): Promise<void> {
-    for (const p of this.participantRows) {
-      if (p.eventId !== eventId) continue;
-      p.position = 1;
-      p.opensAt = opensAt;
-      p.deadline = deadline;
-    }
-  }
-
   async recordAnswer(a: { participantId: number; position: number; choice: number; right: boolean; at: number; outcome: AnswerOutcome }): Promise<boolean> {
+    this.check('recordAnswer');
     const p = this.participantRows.find((x) => x.id === a.participantId);
     if (p === undefined || p.status !== 'active' || p.position !== a.position) return false;
     if (this.answers.some((x) => x.participantId === a.participantId && x.position === a.position)) return false;
@@ -190,6 +220,7 @@ export class MemoryQuizStore implements QuizStore {
   }
 
   async timeOutDue(eventId: number, before: number, at: number): Promise<number> {
+    this.check('timeOutDue');
     let count = 0;
     for (const p of this.participantRows) {
       if (p.eventId !== eventId || p.status !== 'active' || p.deadline >= before) continue;
@@ -203,6 +234,7 @@ export class MemoryQuizStore implements QuizStore {
   }
 
   async finishIfEmpty(eventId: number, at: number): Promise<QuizCounts | null> {
+    this.check('finishIfEmpty');
     const event = this.event(eventId);
     if (event === undefined || event.status !== 'running') return null;
     const rows = this.participantRows.filter((p) => p.eventId === eventId);
@@ -221,15 +253,18 @@ export class MemoryQuizStore implements QuizStore {
   }
 
   async announce(eventId: number, kind: AnnouncementKind, text: string, at: number): Promise<void> {
+    this.check('announce');
     if (this.announcementRows.some((a) => a.eventId === eventId && a.kind === kind)) return;
     this.announcementRows.push({ id: this.announcementRows.length + 1, eventId, kind, text, at });
   }
 
   async announcements(since: number): Promise<QuizAnnouncement[]> {
+    this.check('announcements');
     return copy(this.announcementRows.filter((a) => a.at >= since));
   }
 
   async registered(eventId: number): Promise<number> {
+    this.check('registered');
     return this.participantRows.filter((p) => p.eventId === eventId).length;
   }
 }
