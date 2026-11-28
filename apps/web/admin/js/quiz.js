@@ -87,7 +87,7 @@ function settingsView() {
     const botsOn = checkbox('Bots join the event', s.botsEnabled);
     const botsMin = numberInput('Fewest bots (0-50)', s.botsMin, { min: 0, max: 50 });
     const botsMax = numberInput('Most bots (0-50)', s.botsMax, { min: 0, max: 50 });
-    const chance = numberInput('Chance a bot is right, % (0-100)', s.botChance, { min: 0, max: 100 });
+    const chance = numberInput('Chance bots join an event, % (0-100)', s.botChance, { min: 0, max: 100 });
     const join = el('select', { 'aria-label': 'When bots join' },
       el('option', { value: 'spread', text: 'Spread over the waiting time', selected: s.botJoin === 'spread' }),
       el('option', { value: 'start', text: 'All at the start', selected: s.botJoin === 'start' }));
