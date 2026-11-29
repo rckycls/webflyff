@@ -21,7 +21,7 @@ import { balloonText } from '../vendor/vendorRules';
 /** `m_pFontText` (Verdana 9 points, 12 px); 14 px on a phone (the owner's least). */
 const FONT_PX = 12;
 const PHONE_FONT_PX = 14;
-const PHONE = '(max-width: 1000px) and (pointer: coarse)';
+const PHONE = '(max-width: 1600px) and (pointer: coarse)';
 /** The pictures' alpha (`nAlpha = 200`) and the text's (`SetAlpha( 250 )`). */
 const PICTURE_ALPHA = 200 / 255;
 

@@ -15,7 +15,7 @@ export class GroundItems {
     this.element = doc.createElement('div'); this.element.className = 'world-ground-items';
   }
   update(items: ReadonlyMap<number, GroundItem>, camera: Camera, tick = 0): void {
-    const mobile = this.doc.defaultView?.matchMedia?.('(max-width: 1000px) and (pointer: coarse)').matches === true;
+    const mobile = this.doc.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true;
     this.models?.update(items, camera, tick, mobile);
     for (const [id, button] of this.buttons) if (!items.has(id)) { button.remove(); this.buttons.delete(id); }
     for (const [id, drop] of items) {

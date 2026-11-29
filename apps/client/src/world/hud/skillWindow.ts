@@ -358,7 +358,7 @@ export class SkillWindow {
     doc: Document = document,
   ) {
     this.doc = doc;
-    this.mobile = doc.defaultView?.matchMedia?.('(max-width: 1000px) and (pointer: coarse)').matches === true;
+    this.mobile = doc.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true;
     const frame = new WindowFrame(TITLE, art, this.mobile
       ? { width: 800, height: 440, mobileScale: 1, fitWhole: true }
       : { width: WIDTH, height: HEIGHT }, doc);

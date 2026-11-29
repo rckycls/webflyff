@@ -967,7 +967,7 @@ fieldset:disabled .btn {
 /* fingers: 30 px items on a 32 px pitch; 2026-11-14 (owner, "too big for mobile when there are too many options"): Neuz's
    12 px words, two columns from seven entries (moverMenu.ts `data-columns`, `--menu-rows`), top to bottom then the next,
    never past the room above the task bar (then scrolled); a pressed item greys as a hovered one does */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .hud-mover-menu-item {
     height: 30px;
     margin: 0;
@@ -1144,7 +1144,7 @@ fieldset:disabled .btn {
   transform-origin: 50% 0;
 }
 
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   /* 2026-11-12 (owner): on a landscape phone the screen-centre texts are drawn at half their size, their outline with
      them: the caption (a level up's) from its top at 184/768, the server messages about their centre at 520/768 */
   .hud-caption {
@@ -1632,7 +1632,7 @@ fieldset:disabled .btn {
   opacity: 0.45;
 }
 
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .hud-skill[data-chosen] {
     box-shadow: 0 0 0 2px rgb(255, 210, 0);
   }
@@ -1814,7 +1814,7 @@ fieldset:disabled .btn {
 /* The floating bar's dimensions and safe-area centering come from its native layout. */
 /* The HUD is already above the home-indicator inset; cancel it for the bar alone. */
 .hud-taskbar.is-floating { bottom: calc(0px - var(--game-safe-bottom, 0px)); }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .hud-mobile-tools {
     display: grid;
     grid-template-columns: repeat(6, auto);
@@ -1860,7 +1860,7 @@ fieldset:disabled .btn {
    2026-11-29 (owner, "make icons on top bottom 20% bigger on desktop"): the icons at 38 px (32 and 20%) in cells of 42
    (--desktop-icon, --desktop-cell), and the AUTO button 48 px (below); a window under 1012 px wide keeps 32 and 36, where
    the rows of 42 would meet the target bar. */
-@media not all and (max-width: 1000px) and (pointer: coarse) {
+@media not all and (max-width: 1600px) and (pointer: coarse) {
   .world { --desktop-icon: 38px; --desktop-cell: 42px; }
   .hud-mobile-tools {
     display: grid;
@@ -1916,7 +1916,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-quiz-icon .hud-quiz-label { font: bold 10px/12px Verdana, Tahoma, sans-serif; color: #ffffff; white-space: nowrap; }
 .hud-quiz-icon .hud-quiz-countdown { font: bold 15px/17px Verdana, Tahoma, sans-serif; color: #ffffff; font-variant-numeric: tabular-nums; }
 .hud-quiz-icon[data-live] .hud-quiz-countdown { color: #ff4c4c; }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .hud-quiz-icon .hud-quiz-label { font-size: 12px; line-height: 14px; }
   .hud-quiz-icon .hud-quiz-countdown { font-size: 18px; line-height: 20px; }
 }
@@ -1988,7 +1988,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 
 /* Short landscape screens need both actions below Navigator and above the composer.
    Like the bar/composer, their anchors cancel the HUD's home-indicator inset. */
-@media (max-width: 1000px) and (max-height: 400px) and (pointer: coarse) {
+@media (max-width: 1600px) and (max-height: 400px) and (pointer: coarse) {
   .hud-attack {
     width: 64px; height: 64px;
     bottom: calc(var(--hud-taskbar-height, 48px) - var(--game-safe-bottom, 0px) + 28px);
@@ -2042,7 +2042,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-drop-window, .hud-shop-confirm { font: 12px/14px Verdana, Tahoma, sans-serif; }
 .hud-drop-window .hud-res-static-text, .hud-shop-confirm .hud-res-static-text { white-space: normal; }
 .hud-shop-confirm [data-control='WIDC_STATIC2'] .hud-res-static-text { color: #000000; text-shadow: none; text-align: right; right: 4px; }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   :is(.hud-drop-window, .hud-shop-confirm) { top: 48px !important; transform: none !important; z-index: 70 !important; }
   :is(.hud-drop-window, .hud-shop-confirm)::before {
     content: ''; position: absolute; inset: 3px 5px 7px 3px; border-radius: 4px; background: rgba(250, 238, 230, 0.92); pointer-events: none;
@@ -2061,11 +2061,11 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .nearby-items-list span { line-height: 1.3; overflow-wrap: anywhere; }
 .nearby-pickup-all { display: block; width: 100%; margin-top: 5px; min-height: 28px; border: 1px solid #d7ac8f; border-radius: 3px; background: #f4e4d4; color: inherit; cursor: pointer; }
 .world[data-has-inventory] .hud-nearby-items { visibility: hidden; }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .hud-nearby-items { top: 48px; width: 160px; padding: 5px; }
   .nearby-items-list { max-height: max(34px, calc(100dvh - var(--hud-taskbar-height, 48px) - 300px)); }
 }
-@media (max-width: 1000px) and (max-height: 360px) and (pointer: coarse) {
+@media (max-width: 1600px) and (max-height: 360px) and (pointer: coarse) {
   .hud-nearby-items { right: calc(var(--game-safe-right, 0px) + 108px); }
 }
 .inventory-details strong { flex: 1 0 100%; color: #382b20; }
@@ -2108,7 +2108,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
   position: relative; inset: auto; width: auto; flex: 0 0 auto; max-height: var(--compare-max-height, none); overflow-y: auto;
   pointer-events: auto;
 }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .hud-inventory[data-mobile-window] .inventory-compare { font-family: Verdana, Tahoma, sans-serif; }
 }
 .inventory-details input[type=number] { width: 55px; }
@@ -2117,7 +2117,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-inventory[data-mobile-window] > .hud-window-title { height: 28px !important; background-image: var(--classic-inventory-art); background-size: 100% 590px; background-position: top left; box-shadow: 0 1px 2px #795431; }
 /* 2026-11-10 (owner): the picture's columns 0-232 only: its last 7 (the PC window's right frame and drop shadow), stretched
    across the phone's wide title, drew a second little frame right of the close button */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .hud-inventory[data-mobile-window] > .hud-window-title { background-size: calc(100% * 240 / 233) 590px; border-radius: 6px 6px 0 0; }
 }
 .hud-inventory[data-mobile-window] > .hud-window-body { top: 34px !important; width: calc(100% - 12px) !important; height: calc(100% - 42px) !important; }
@@ -2174,7 +2174,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .quest-row.selected { color: rgb(0, 0, 255); }
 .quest-filter-field { position: absolute; left: 3px; top: 0; right: 23px; height: 16px; padding: 0; border: 0; background: none; color: #000000; font: inherit; line-height: 16px; text-align: left; white-space: nowrap; overflow: hidden; cursor: pointer; }
 .quest-confirm-text { color: #000000; line-height: 14px; white-space: normal; }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   /* 2026-11-11 (owner): on a phone the two windows keep V15's layout at the frame's 0.7, as the Messenger does: the list in
      the middle above the task bar and, with a detail, the two centred together (QuestWindow.openDetail). The text is 14 px,
      the trees and texts scroll by finger, the rows are 26 px, and the buttons' press areas are larger than their pictures. */
@@ -2209,7 +2209,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 }
 /* On a touch phone (2026-11-13, owner: "on the left and a lot smaller"): at the left, under the status window (71 px high
    on a phone), in 10 px text, at most about four quests tall and scrolling, clear of the chat docked on the bar */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .hud-quest-tracker {
     top: calc(env(safe-area-inset-top, 0px) + 76px); left: calc(var(--game-safe-left, 0px) + 2px); right: auto; width: 150px;
     max-height: min(120px, calc(100% - var(--hud-taskbar-height, 48px) - 160px)); padding: 2px 4px; font-size: 10px; line-height: 13px;
@@ -2223,7 +2223,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .world-ground-items button.has-drop-model { color: transparent; }
 .world-ground-items button.has-drop-model img { visibility: hidden; }
 .hud-pickup { position: absolute; pointer-events: auto; right: max(12px, env(safe-area-inset-right)); bottom: calc(var(--hud-taskbar-height, 48px) + 168px); border: 1px solid #c7ad6c; border-radius: 16px; background: #263749dd; color: #fff4d5; padding: 6px 12px; }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .hud-pickup { min-height: 40px; }
   .world[data-has-inventory-mobile] .joystick,
   .world[data-has-inventory-mobile] .hud-jump,
@@ -2233,7 +2233,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
   /* 2026-11-10 (owner): the Navigator's edge and close button showed beside the bag's close button; it hides with the bag */
   .world[data-has-inventory-mobile] .hud-navigator { visibility: hidden; }
 }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .world-hud { overflow: visible; }
   /* 2026-11-13 (owner, "bring back the monster HP and name on the middle top"): at the top centre, as Neuz's, at .7 (it had
      gone under the window shortcuts' rows) */
@@ -2410,7 +2410,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-chat .chat-toolbar { min-height: 0; padding: 1px 3px; gap: 2px; margin: 0; cursor: default; }
 .hud-chat .chat-toolbar button { box-sizing: border-box; min-height: 14px; height: 14px; padding: 0 4px; font-size: 10px; line-height: 10px; }
 .hud-chat .chat-lock { margin-left: auto; }
-@media (min-width: 1001px), (pointer: fine) {
+@media (min-width: 1601px), (pointer: fine) {
   .hud-chat, .hud-chat:not([data-expanded]) { width: calc(var(--hud-taskbar-width, 100%) * .5); }
 }
 .hud-chat form { padding: 0; margin: 0; gap: 0; border-width: 1px; }
@@ -2439,7 +2439,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-shop .shop-feedback { flex-shrink: 0; font: 10px/12px Arial, sans-serif; min-height: 24px; max-height: 36px; overflow-y: auto; margin: 0; }
 .shop-active .hud-shop { left: var(--shop-window-left, 8px) !important; right: auto; top: var(--bag-window-top, 80px) !important; width: 264px !important; height: min(400px, calc(100% - var(--hud-taskbar-height, 48px) - 16px)) !important; transform: none !important; }
 .hud-shop .hud-window-close { left: auto !important; right: 7px; }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .shop-active .hud-shop { left: 12px !important; right: auto; top: 8px !important; height: calc(100% - var(--hud-taskbar-height, 48px) - 16px) !important; width: calc(100% - var(--bag-window-width, 60%) - 36px) !important; }
   .hud-shop > .hud-window-body { padding: 4px; gap: 2px; }
   .hud-shop .shop-heading { font-size: 11px; line-height: 12px; }
@@ -2467,13 +2467,13 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .shop-reference-filters input { width: 11px; height: 11px; margin: 0; accent-color: #d6b66f; }
 .shop-price { grid-column: 2; grid-row: 1 / 3; display: flex; flex-direction: column; color: #62818b; }
 .shop-price output { display: block; border: 1px solid #c4bdb4; border-radius: 8px; background-color: #fffaf6; padding: 0 5px; color: #70665b; }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .shop-active .hud-shop { border-radius: 6px; background: repeating-linear-gradient(#fdf5ee 0 2px, #f6e6dc 2px 4px); box-shadow: inset 0 0 0 2px #dba98c, 0 2px 8px #0005; overflow: hidden; }
   .shop-active .hud-shop > .hud-window-frame { display: none; }
   .shop-active .hud-shop > .hud-window-title { height: 28px !important; background-image: var(--classic-shop-art); background-size: 100% 590px; background-position: top left; box-shadow: 0 1px 2px #795431; }
   .shop-active .hud-shop > .hud-window-body { top: 34px !important; height: calc(100% - 42px) !important; }
 }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .hud-shop .shop-money { display: none; }
   .hud-shop .shop-feedback { min-height: 12px; max-height: 12px; }
 }
@@ -2494,7 +2494,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-shop .shop-controls button:active { background: linear-gradient(#64ffff, #009696c8, #00000032); }
 .hud-shop .classic-shop-edit { border: 0; border-radius: 0; padding: 2px 5px; background-color: transparent; background-repeat: no-repeat; background-position: left top,right top,left bottom,right bottom,center top,center bottom,left center,right center,center; background-size: 8px 10px,8px 10px,8px 10px,8px 10px,calc(100% - 16px) 10px,calc(100% - 16px) 10px,8px calc(100% - 16px),8px calc(100% - 16px),calc(100% - 16px) calc(100% - 16px); color: #2f2822; font: 12px Arial, sans-serif; }
 .hud-shop .shop-price output { border: 0; border-radius: 0; background-color: transparent; }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .hud-shop .shop-stock-grid { grid-template-columns: repeat(auto-fill, minmax(28px, 1fr)); }
   .hud-shop .shop-stock-grid img { max-width: 100%; }
 }
@@ -2516,7 +2516,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .world[data-has-landscape-panels] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
 /* the party window, fitted whole to a phone: the window's buttons off it, and its 12 px text in the columns laid out for it
    (2026-11-05: the phone's 14 px cut "Distribute Item"); the fit scales it up */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .world[data-has-party] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   .hud-party[data-mobile-window] { font-size: 12px; }
 }
@@ -2576,7 +2576,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
   .hud-taskbar-strip.is-mobile-layout::after { content: ''; position: absolute; top: 0; height: 48px; background-image: var(--taskbar-art); background-repeat: no-repeat; pointer-events: none; z-index: -1; }
   .hud-taskbar-strip.is-mobile-layout::before { left: 0; width: 100px; }
   .hud-taskbar-strip.is-mobile-layout::after { left: 100px; width: 520px; background-position: -280px 0; }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .hud-chat, .hud-chat:not([data-expanded]) {
     position: absolute; bottom: calc(var(--hud-taskbar-height, 48px) - var(--game-safe-bottom, 0px));
     display: grid; grid-template-columns: minmax(0, 1fr) auto;
@@ -2619,7 +2619,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .navigator-filters button::before { content: '□ '; }
 .navigator-filters button[aria-pressed=true]::before { content: '✓ '; }
 .navigator-filters button:hover { background: #d7e1ff; }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   /* left of the Navigator (2026-11-13: 144 px at 0.6, and 14 px) */
   .world[data-has-navigator] .hud-mobile-tools { right: calc(var(--game-safe-right, 0px) + 100px); }
 }
@@ -2634,7 +2634,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
   background: none; color: #000000; font: inherit; text-align: left; cursor: pointer;
 }
 .hud-village-radio-icon { flex: none; width: 14px; height: 14px; background-repeat: no-repeat; }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .world[data-has-select-village] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   .hud-village-radio::before { content: ''; position: absolute; inset: -4px 0; }
   /* the window stays at its own size on a phone (mobileScale 1): its words at the phones' 14 px */
@@ -2645,7 +2645,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .teleporter-map { position: absolute; inset: 0; background: center / 100% 100% no-repeat; }
 .teleporter-map button { position: absolute; width: 20px; height: 20px; min-height: 0; padding: 0; border: 0; background: center / 16px 16px no-repeat; transform: translate(-50%, -50%); cursor: pointer; }
 .teleporter-map button:hover, .teleporter-map button:focus-visible { background-size: 20px 20px; outline: 1px solid #fff8; }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .world[data-has-teleporter] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   .teleporter-map button::before { content: ''; position: absolute; inset: -12px; }
 }
@@ -2765,7 +2765,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-option :is(.hud-radio, .hud-six-frame) { color: #000000; font-size: 12px; }
 .hud-option .hud-six-frame:disabled { color: #8c8c8c; }
 .hud-option-tabs .hud-tab-title:disabled { color: #b8b8b8; cursor: default; }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .hud-option[data-phone] :is(.hud-radio, .hud-six-frame)::after { content: ''; position: absolute; inset: -2px -2px; }
   .hud-option[data-phone] .hud-res-static-text { font-family: Verdana, Tahoma, sans-serif; font-size: 12px; }
   .hud-option[data-phone] .hud-tab-title { font-family: Verdana, Tahoma, sans-serif; font-size: 12px; text-align: center; }
@@ -2789,7 +2789,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
   position: absolute; inset: 0; pointer-events: none; background: rgb(255, 100, 100); mix-blend-mode: multiply;
   -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
 }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .hud-query-equip-slot:not(:disabled)::after { content: ''; position: absolute; inset: -2px; }
   /* the card's close button clear of the name line */
   .hud-query-equip-tooltip .hud-item-tooltip-text { padding-right: 16px; }
@@ -2840,7 +2840,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 /* on a phone the window sits beside the status window (220 px at 0.63, Piece 7 M4: the party's quick view goes under it,
    M4 plan Decisions 10); 2026-11-05, the owner: the icons are half size (19.2 px, set in buffStatus.ts), their numbers as
    small as stays readable */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .hud-buffs { left: 147px; top: 8px; }
   .hud-buffs[data-phone] .hud-buff-seconds, .hud-buffs[data-phone] .hud-buff-time { left: 1px; top: 10px; font-size: 8px; }
 }
@@ -3013,7 +3013,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
    and the Action Slot button's places (2026-11-28). --qx, --qy: a circle's centre from Attack's, in radii, to the left
    and up. */
 .hud-quick-slots { display: none; }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .world-hud {
     --attack-size: 96px; /* 80 + 20% */
     --attack-right: calc(var(--game-safe-right, 0px) + 20px);
@@ -3153,7 +3153,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
   .hud-neuz-chat[data-mobile-window] :is(button, input, [role='radio'], [role='checkbox'], [data-press], .hud-res-scroll),
   .hud-neuz-chat[data-mobile-window]:focus-within .neuz-chat-text { pointer-events: auto; }
 }
-@media (max-width: 1000px) and (max-height: 400px) and (pointer: coarse) {
+@media (max-width: 1600px) and (max-height: 400px) and (pointer: coarse) {
   .world-hud {
     --attack-size: 77px; /* 64 + 20% */
     --attack-right: calc(var(--game-safe-right, 0px) + 16px);
@@ -3356,7 +3356,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-buffpet-back { position: absolute; background-repeat: no-repeat; pointer-events: none; }
 .hud-buffpet-face { position: absolute; pointer-events: none; }
 .hud-buffpet-face canvas { display: block; }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   /* 2026-11-12 (owner): the pet windows drawn at the Status window's scale (STATUS_MOBILE_SCALE) keep the 12 px text their
      rows are laid out for; the phone windows' 14 px (.hud-window[data-mobile-window]) would run them together */
   .hud-pet-status[data-mobile-window],
@@ -3395,7 +3395,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-message-edit[hidden] { display: none; }
 .hud-instant-text { position: absolute; padding: 2px 4px; box-sizing: border-box; overflow: hidden; line-height: 14px; white-space: pre-wrap; cursor: pointer; }
 .hud-instant-from { color: #0000ff; }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .world[data-has-messenger] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   :is(.hud-messenger, .hud-add-friend, .hud-friend-confirm, .hud-message, .hud-instant-message),
   :is(.hud-messenger, .hud-add-friend, .hud-friend-confirm, .hud-message, .hud-instant-message) :is(input, textarea),
@@ -3429,7 +3429,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
    more round each button for a finger; a tap on a bag item or on the penya puts it in (owner, 2026-11-14: "the original
    theme"). The request, the final box and the penya's box open over it as Neuz's: their own sizes, their buttons' pictures,
    in the middle. */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .world[data-has-trade] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   .hud-trade { left: 8px !important; top: 8px !important; transform: none !important; z-index: 60 !important; }
   .hud-trade .hud-picture-button::before { content: ''; position: absolute; inset: -8px -4px; }
@@ -3591,7 +3591,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 /* The phone: the window fitted whole on the screen (its frame's fitWhole), every word 14 px, the picture buttons short
    words a finger can read (as the trade's and the shop's), the text fields 16 px (no zoom on focus); a tap on a member
    opens its menu (no right click). The joystick and the shortcuts hide while the guild window is open. */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .world[data-has-guild] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   .hud-guild, .hud-guild-dialog, .hud-guild-menu,
   :is(.hud-guild, .hud-guild-dialog) :is(.hud-res-static-text, .hud-res-text-body, .hud-guild-member-text, .hud-window-title),
@@ -3615,7 +3615,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 /* The phone: Neuz's window in the middle above the task bar (2026-11-14, owner: the V15 look, compact): its frame, the
    description on its edit (whole up to 64 px, then scrolled), the seven floors on theirs, each 26 px high for a finger
    (Neuz's 15), 12 px; a tap is the click. */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .world[data-has-heaven-tower] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   .hud-heaven-tower:not([hidden]) {
     left: calc(50% - min(192px, 50% - 8px)) !important; top: 8px !important; transform: none !important;
@@ -3694,7 +3694,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 /* The phone: the same two columns in a compact panel over the open bag (overBag), as the other compact windows: the list
    on the left (lines 26 px for a finger, scrolled), the price and Apply (the phone panels' silver button) under it; the
    name, the map (4:3, as tall as the room leaves) and the line on the right. */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .hud-teleport:not([hidden]) {
     left: calc(50% - min(300px, 50% - 8px)) !important; top: 8px !important; transform: none !important;
     width: min(600px, calc(100% - 16px)) !important; height: auto !important; display: flex !important; flex-direction: column;
@@ -3771,7 +3771,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
    Teleport window's: the four portraits in one row (as tall as the room above the task bar leaves, up to their own 112 px),
    the name, the words (three lines, scrolled by the finger), then V15's arrows half as large again and Go! as the phone
    panels' silver button. The Yes/No box keeps its frame; its Yes and No grow to a finger's size. */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .hud-quick-job:not([hidden]) {
     left: calc(50% - min(280px, 50% - 8px)) !important; top: 8px !important; transform: none !important;
     width: min(560px, calc(100% - 16px)) !important; height: auto !important; display: flex !important; flex-direction: column;
@@ -3870,7 +3870,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
    takes it out, a tap on a bag item puts it in the bank shown, a tap on the penya moves penya (the count's box is the shop's
    number pad). 2026-11-14 (owner): in the V15 look, compact: the frame, 22 px tabs, the cells on Neuz's slot picture, six
    34 px cells to a row, Neuz's 12 px words. The PIN windows open over the panels; their buttons are words. */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .world[data-has-bank] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   .hud-bank-pin { z-index: 70 !important; }
   .hud-bank:not([hidden]) {
@@ -3954,7 +3954,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
    old flat panel: a striped box, 14 px Arial, beige buttons): Neuz's tiled frame (guildBankWindows.ts) with the panels' 12 px
    title, six 34 px cells to a row on Neuz's slot picture, a 24 px penya line, Neuz's 12 px words, the silver word buttons of
    the phone's other windows; the bag beside it shows its items alone, as beside the bank. */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .world[data-has-guild-bank] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   :is(.hud-guild-merit, .hud-guild-bank-log) { z-index: 70 !important; }
   .hud-guild-bank:not([hidden]) {
@@ -4042,13 +4042,13 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
    right corner, just outside Attack's round button (its place left of the Navigator is under the rows of shortcuts): 24 px
    6 px from the edges beside the 96 px Attack, 20 px 4 px from them beside the 77 px one of a phone up to 400 px high. It
    takes no touch, so a thumb by Attack still reaches it */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .hud-mail-notice, .world[data-has-navigator] .hud-mail-notice {
     top: auto; right: calc(var(--game-safe-right, 0px) + 6px); bottom: calc(6px - var(--game-safe-bottom, 0px));
     pointer-events: none;
   }
 }
-@media (max-width: 1000px) and (max-height: 400px) and (pointer: coarse) {
+@media (max-width: 1600px) and (max-height: 400px) and (pointer: coarse) {
   .hud-mail-notice, .world[data-has-navigator] .hud-mail-notice {
     width: 20px; height: 20px; right: calc(var(--game-safe-right, 0px) + 4px); bottom: calc(4px - var(--game-safe-bottom, 0px));
   }
@@ -4068,7 +4068,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
    of its row, a tap on a slot takes it out. 2026-11-14 (owner): in the V15 look, compact and across: the stones' four rows of
    34 px slots at the left with Reset, Cancel and Start (their pictures) under them; the words, the three angels' rates and
    the white angel's lines at the right; Neuz's 12 px. */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .world[data-has-summon-angel] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   .hud-summon-angel:not([hidden]) {
     left: 8px !important; top: 8px !important; transform: none !important; z-index: 60 !important; min-width: 0 !important;
@@ -4183,7 +4183,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 /* The phone: each Lord window a panel in the middle above the task bar, its controls in a column that scrolls; 2026-11-14
    (owner): in the V15 look, compact: the frame, Neuz's 12 px words, the edit tiles behind the boxes, the lists and the edits,
    rows of 26 px, the buttons their own pictures a quarter bigger. */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .world[data-has-lord] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   /* the event icons under the phone's rows of top icons */
   .hud-lord-events { top: 56px; }
@@ -4317,7 +4317,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .floating-keyboard-key[data-key="enter"] { background: linear-gradient(#e3efffFA, #5f8fc6c8, #00000032); }
 .floating-keyboard-key[aria-pressed="true"] { box-shadow: inset 0 0 0 2px #3d8bd6; }
 .floating-keyboard-key[data-down] { background: linear-gradient(#00000032, #969696c8, #fffffffA); }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   /* a landscape phone (an iPhone's game is about 730 x 320): keys as low as a finger allows, the keyboard a little over half
      the height, the number pad narrow */
   .floating-keyboard { --kb-gap: 3px; --kb-key: 28px; width: min(560px, 100%); padding: 20px 6px 6px; }
@@ -4340,7 +4340,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
    - the buttons their own pictures (the word is in the picture) a quarter bigger, a few px more round them to press;
    - a panel at the left beside the phone's bag, as wide as its content needs, as high as its content, cut to the room
      above the task bar and scrolled; on a landscape phone the slots and the button at the left, the words at the right. */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   :is(.hud-jewel:not(.hud-resist-item), .hud-smelt-safety, .hud-post, .hud-post-read, .hud-vendor, .hud-vendor-chat, .hud-trade, .hud-bank,
     .hud-heaven-tower, .hud-summon-angel, .hud-lord, .hud-gc, .hud-guild-bank, .hud-bagex) {
     background: none !important; box-shadow: none !important; border-radius: 0 !important;
@@ -4822,7 +4822,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
      as Neuz's picture buttons are: a silver pill, white words outlined grey, Verdana bold;
    - the Character and Skill windows' titles Neuz's 12 px, as every other window's;
    - the world map has one close, the map's own X (the web's second one, a pink X beside it, is now only its press area). */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   :is(.hud-messenger, .hud-party, .hud-guild, .hud-guild-dialog, .hud-quests, .hud-quest-detail, .hud-option, .hud-character-landscape,
     .hud-skills-landscape, .hud-add-friend, .hud-friend-confirm, .hud-instant-message, .hud-message, .hud-trade-request,
     .hud-trade-confirm, .hud-trade-gold, .hud-bank-pin, .hud-amount-box, .hud-select-village, .hud-teleporter)::before {
@@ -4873,7 +4873,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
    2026-11-15 (consistency scan): the Task bar button in the silver look of the skill window's Task bar and the phone's other
    word buttons (it was the old beige), the tabs' words Verdana 12 px as the couple window's, and the pale backing of the
    other phone windows */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .hud-motion-cell[data-chosen] { outline: 2px solid #795431; outline-offset: -2px; border-radius: 4px; }
   .hud-motion-cell[data-picked] { background-color: #ffe494; }
   .hud-motion .hud-tab-title { font-family: Verdana, Tahoma, sans-serif; font-size: 12px; text-align: center; }
@@ -4895,7 +4895,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
    phone's bag centred in the room left of it, across and up and down (above the task bar), each as big as it is; and the
    game's text boxes without the phone's own field look (iOS draws an inner shadow and its own rounding round an input unless
    told not to: a second box over Neuz's). */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   :is(.hud-jewel:not(.hud-resist-item), .hud-smelt-safety, .hud-post, .hud-post-read, .hud-vendor, .hud-bank, .hud-guild-bank, .hud-summon-angel, .hud-bagex,
     .hud-trade):not([hidden]) {
     left: 8px !important; right: calc(var(--bag-window-width, 60%) + 20px) !important;
@@ -4922,7 +4922,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
    bar, its four headers over the list, rows 26 px high for a finger, the item's words on two lines, Install and Remove as
    the silver word buttons; the House List and the House box keep their size, with word buttons. While a piece is placed
    the bar at the top turns it 45 degrees either way, places it (OK) or drops it (Cancel); a finger drag moves it. */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .world[data-has-housing] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   :is(.hud-housing, .hud-room-list, .hud-quit-room)::before {
     content: ''; position: absolute; inset: 3px 5px 7px 3px; border-radius: 4px; background: rgba(250, 238, 230, 0.92); pointer-events: none;
@@ -5015,7 +5015,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 
 /* The phone: the Guild House menu at the left under the status window; Furniture Storage as the Housing window's sheet in its
    448 px frame, its 40 px rows a finger's size; the fee's buttons as words; the placing bar below the "Installed" strip. */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .hud-guild-house:not([hidden]) { left: 4px !important; top: 86px !important; transform: none !important; }
   .world[data-has-gh-storage] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   :is(.hud-gh-storage, .hud-gh-upkeep, .hud-guild-house, .hud-gh-showone)::before {
@@ -5084,7 +5084,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 /* the phone: the same window fitted whole (WindowFrame fitWhole); its words in Verdana 12 px, the tabs' too; 2026-11-15
    (consistency scan): the pale backing of the other phone windows, here and on the duel's boxes, so the world's name tags
    do not show through their words */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .hud-couple :is(.hud-res-static-text, .hud-res-text-body, .hud-tab-title) { font-family: Verdana, Tahoma, sans-serif; font-size: 12px; }
   .hud-couple .hud-tab-title { text-align: center; }
   :is(.hud-couple, .hud-duel-confirm, .hud-duel-result)::before {
@@ -5099,7 +5099,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
   transform-origin: center;
 }
 .hud-duel-count[hidden] { display: none; }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   :is(.hud-duel-confirm, .hud-duel-result) .hud-res-text-body { font-family: Verdana, Tahoma, sans-serif; font-size: 12px; }
   /* 2026-11-15 (consistency scan): a duel request or its result over the bag and the side panels (z 60), as the trade's
      request, the bank PIN and the friend boxes */
@@ -5125,7 +5125,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
    panel lays them across, in the middle, on the tiled V15 frame: the two models and the prices with Reset, OK and Cancel
    at the left, the styles (or the two rows of faces) and the colour bars at the right. Every box keeps its size and its
    piece of the window's picture (beautyWindows.ts, crop), so the models, styles, faces and bars are Neuz's own. */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .world[data-has-beauty] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   :is(.hud-beauty, .hud-beauty-confirm) { background: none !important; box-shadow: none !important; border-radius: 0 !important; }
   :is(.hud-beauty, .hud-beauty-confirm) > .hud-window-frame {
@@ -5240,7 +5240,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 /* The phone: each window a panel in the middle above the task bar (the screen is about 800 x 350 and the status window is
    480 high), its controls in a column that scrolls, Neuz's 12 px words, the picture buttons as silver pills with their words
    (the pictures are 72 x 20: too small for a finger). */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .world[data-has-gc] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   .hud-gc:not([hidden]) {
     left: calc(50% - min(230px, 50% - 8px)) !important; top: 8px !important; transform: none !important; z-index: 60 !important;
@@ -5393,7 +5393,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-gc-rank-own { position: absolute; left: 0; right: 0; top: 240px; color: #0000ff; }
 .hud-gc-rank-c0, .hud-gc-rank-c3 { white-space: pre; }
 .hud-gc-rank-c1, .hud-gc-rank-c2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .hud-gc-result:not([hidden]) { width: min(520px, calc(100% - 16px)) !important; left: calc(50% - min(260px, 50% - 8px)) !important; }
   .hud-gc-result .hud-res-custom, .hud-gc-rank .hud-res-custom { flex: 1 1 100%; height: 196px !important; }
   .hud-gc-rank .hud-res-custom { height: 190px !important; }
@@ -5439,7 +5439,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-sr :is(.hud-sr-c1, .hud-sr-c2, .hud-sr-c3) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hud-sr-c0, .hud-sr-c4 { white-space: pre; }
 .hud-sr-note { padding: 40px 12px; text-align: center; font: 12px/18px Verdana, Arial, sans-serif; color: #000; }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .hud-sr-span { height: 24px; min-width: 76px; font-size: 12px; line-height: 22px; }
   .hud-sr-spans { height: 28px; }
   .hud-sr .hud-gc-page { top: 30px; }
@@ -5492,7 +5492,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
   display: flex; align-items: center; gap: 4px; min-height: 30px; padding: 1px 4px; border: 1px solid #d7ac8f;
   border-radius: 5px; background: #fffaf5; color: inherit; font: inherit; font-size: 10px; text-align: left;
 }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .auto-pot-row [data-auto-play] { min-width: 32px; height: 32px; }
 }
 
@@ -5503,7 +5503,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .auto-farm-radius, .auto-farm-stop-after { flex: none; width: 38px; text-align: center; }
 .auto-farm-state { font-weight: bold; }
 .auto-farm-stats { color: #6b5a4c; word-spacing: 4px; }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .auto-farm [data-auto-play] { min-width: 32px; height: 32px; }
 }
 
@@ -5550,7 +5550,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
   position: absolute; top: -5px; right: -5px; width: 16px; height: 16px; min-height: 0; padding: 0; border: 1px solid #ba9377;
   border-radius: 50%; background: #fff1df; color: #8a2b1f; font: bold 10px/1 Arial, sans-serif;
 }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .auto-slot-clear { width: 20px; height: 20px; font-size: 12px; }
 }
 
@@ -5558,7 +5558,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
    ButtCheck.bmp frames, as the chat filter's; the group bars' titles centred (`.is-centred`). On a phone: a check takes a
    press anywhere on its 20 px row, and Apply is the phone panels' silver button (white words outlined grey) */
 .hud-pet-filter .hud-six-frame { color: #000000; }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   /* the phone panels' pale backing inside the frame, so the world's name tags stay out of the words */
   .hud-pet-filter::before {
     content: ''; position: absolute; inset: 3px 5px 7px 3px; border-radius: 4px; background: rgba(250, 238, 230, 0.92); pointer-events: none;
@@ -5578,7 +5578,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 
 /* custom (owner 2026-11-15): a phone's AUTO button above the quick slot over Attack (slot 3, --qx 0 --qy 1), in Attack's
    column; and the Auto Play window as the phone's other compact windows */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .hud-auto-button {
     width: 44px; height: 44px;
     right: calc(var(--attack-right) + var(--attack-size) / 2 - 22px);
@@ -5658,7 +5658,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-auto-play .auto-slot-clear { top: -4px; right: -4px; width: 16px; min-width: 0; height: 16px; padding: 0; font-size: 10px; line-height: 14px; }
 .hud-auto-play .auto-pick { border: 1px solid #d8b8a4; border-radius: 3px; background: #ffffff; color: #000000; font: 11px Verdana, Tahoma, sans-serif; }
 .hud-auto-play .auto-pick .auto-icon { width: 24px; height: 24px; }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   :is(.hud-auto-play, .hud-awaken-confirm) .auto-check { min-height: 28px; }
   .hud-auto-play .auto-word { min-width: 30px; height: 30px; font-size: 12px; line-height: 28px; }
   /* 2026-11-20: the Start / Stop bar a finger's size */
@@ -5715,7 +5715,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
    hovers. A tap on a pocket's item takes it out, a tap on a bag item puts it in the pocket shown, or opens a closed pocket
    with an Extra Bag; counts on the number pad. The bank's compact V15 panel: the frame, 22 px tabs, the cells on Neuz's slot
    picture, six 34 px cells to a row, 12 px words. */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .world[data-has-bagex] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   .hud-bagex:not([hidden]) {
     transform: none !important; min-width: 0 !important;
@@ -5782,7 +5782,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-redeem .redeem-message { overflow: hidden; font: bold 12px/15px Verdana, Tahoma, sans-serif; color: #d00000; }
 .hud-redeem input { -webkit-user-select: text; user-select: text; }
 /* the phone: finger-sized buttons; the window keeps its size (it fits over the open bag above the task bar) */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .hud-redeem .auto-word { min-width: 44px; height: 28px; font-size: 12px; line-height: 26px; }
   .hud-redeem [data-control="WIDC_BUTTONS"] .auto-word { min-width: 96px; }
 }
@@ -5819,7 +5819,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-vote [data-control="WIDC_BUTTONS"] .auto-word.vote-main { min-width: 96px; }
 .hud-vote input { -webkit-user-select: text; user-select: text; }
 /* the phone: finger-sized buttons; the window keeps its size (it fits over the open bag above the task bar) */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .hud-vote .auto-word { min-width: 44px; height: 28px; font-size: 12px; line-height: 26px; }
   .hud-vote [data-control="WIDC_BUTTONS"] .auto-word { min-width: 88px; }
   .hud-vote [data-control="WIDC_BUTTONS"] .auto-word.vote-main { min-width: 100px; }
@@ -5905,7 +5905,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-quiz [data-control="WIDC_BUTTONS"] .auto-word.quiz-join { min-width: 104px; }
 .hud-quiz [data-control="WIDC_BUTTONS"] .auto-word[hidden] { display: none; }
 .hud-quiz input { -webkit-user-select: text; user-select: text; }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .hud-quiz .auto-word { min-width: 44px; height: 28px; font-size: 12px; line-height: 26px; }
   .hud-quiz [data-control="WIDC_BUTTONS"] .auto-word { min-width: 96px; }
   .hud-quiz .quiz-choice { min-height: 46px; font-size: 13px; line-height: 15px; }
@@ -5963,7 +5963,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 /* The phone: a compact panel over the open bag (overBag), the Teleport window's frame and pale backing, in one column. The list
    view shows the search and its matches (rows 32 px for a finger); a pick shows the item: Back and its name, its icon and
    lines (a third of the height, scrolled), then the tabs and their pages, which scroll by the finger; never sideways. */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   .hud-item-dir:not([hidden]) {
     left: calc(50% - min(320px, 50% - 8px)) !important; top: 8px !important; transform: none !important;
     width: min(640px, calc(100% - 16px)) !important; height: calc(100% - var(--hud-taskbar-height, 48px) - 16px) !important;

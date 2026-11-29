@@ -199,7 +199,7 @@
 #app.classic-lobby .cc-cancel { left: 284px; }
 
 /* Landscape phones: the same windows, laid out for a finger (28 px controls at least) and whole at 568 x 320 */
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   #app.classic-lobby:has(.select-char, .create-char) { padding: 8px; }
   #app.classic-lobby :is(.select-char, .create-char) {
     width: min(760px, calc(100vw - 16px)); height: min(420px, calc(100dvh - 16px));
@@ -254,7 +254,7 @@
 @media (pointer: fine) and (max-height: 480px) {
   #app.classic-lobby:has(.select-char, .create-char) > :is(.notice, .status:not(:empty)) { top: 4px; bottom: auto; }
 }
-@media (max-width: 1000px) and (pointer: coarse) {
+@media (max-width: 1600px) and (pointer: coarse) {
   #app.classic-lobby:has(.select-char, .create-char) > :is(.notice, .status:not(:empty)) { bottom: 4px; }
   #app.classic-lobby:has(.select-char, .create-char) > .notice > .alert,
   #app.classic-lobby:has(.select-char, .create-char) > .status:not(:empty) { padding: 4px 8px; font-size: 12px; }

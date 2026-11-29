@@ -510,7 +510,7 @@ export class GuildWindow {
   }
 }
 
-/** The phone rule (`(max-width: 1000px) and (pointer: coarse)`, frame.ts's). */
+/** The phone rule (`(max-width: 1600px) and (pointer: coarse)`, frame.ts's). */
 function phone(doc: Document): boolean {
-  return doc.defaultView?.matchMedia?.('(max-width: 1000px) and (pointer: coarse)').matches === true;
+  return doc.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true;
 }

@@ -56,7 +56,7 @@ const ANSWER = { width: 72, height: 20, step: 90 } as const;
 const PAPERS = {
   green: 'QuestUiPaperGreen.tga', red: 'QuestUiPaperRed.tga', gray: 'QuestUiPaperGray.tga', yellow: 'QuestUiPaperYellow.tga',
 } as const;
-const PHONE = '(max-width: 1000px) and (pointer: coarse)';
+const PHONE = '(max-width: 1600px) and (pointer: coarse)';
 
 /** An ARGB colour as CSS. */
 const css = (argb: number): string =>

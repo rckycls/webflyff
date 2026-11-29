@@ -241,7 +241,7 @@ export class CharacterWindow {
     private readonly onApply: (counts: StatCounts) => void,
     doc: Document = document,
   ) {
-    const mobile = doc.defaultView?.matchMedia?.('(max-width: 1000px) and (pointer: coarse)').matches === true;
+    const mobile = doc.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true;
     this.mobile = mobile;
     this.art = art;
     const tabRect = mobile ? { left: 8, top: 12, width: 464, height: 272 } : TAB;

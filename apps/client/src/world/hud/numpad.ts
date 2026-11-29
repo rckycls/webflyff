@@ -5,7 +5,7 @@
 import type { PadKey } from '../vendor/vendorKeypad';
 
 /** The rule every phone layout of the HUD follows (style.css's coarse-pointer blocks). */
-export const PHONE = '(max-width: 1000px) and (pointer: coarse)';
+export const PHONE = '(max-width: 1600px) and (pointer: coarse)';
 export const isPhone = (doc: Document): boolean => doc.defaultView?.matchMedia?.(PHONE).matches === true;
 
 /** A plain button of the phone panels; `name` goes in `data-<attribute>` (the shop's tests find theirs by it). */
