@@ -105,6 +105,12 @@ export class InventoryWindow {
    * Specialist window is open (a worn item cannot go in them): the bag is narrower and the window beside it wider.
    */
   itemsOnly?: () => boolean;
+  /**
+   * custom (owner 2026-11-29, bulk sell): while the NPC shop is open, the bag's Select button (left of the penya) and the
+   * ticks it makes: with Select on, a tap ticks or unticks an item (the shop's rules, shopWindow.ts), and the shop's Sell
+   * sells every ticked stack. `busy` while that sale is under way.
+   */
+  bulkSell?: { on(): boolean; busy(): boolean; switch(): void; ticked(id: number): boolean; tick(id: number): void };
   private own: OwnState | undefined;
   private selected: number | null = null;
   private revision = -1;
@@ -274,6 +280,8 @@ export class InventoryWindow {
       cell.addEventListener('click', () => {
         // 2026-11-05: in the upgrade mode a click is its target's (CWndItemCtrl::OnLButtonDown); an empty cell does nothing
         if (this.actions.upgrade?.active() === true) { if (item) this.actions.upgrade.pick(id); return; }
+        // custom (2026-11-29): with the bag's Select on, a tap ticks the item for the shop's Sell
+        if (this.bulkSell?.on() === true) { if (item) this.bulkSell.tick(id); return; }
         if (this.shopSelect) { this.selected = item ? id : null; this.actionsOpen = false; this.drawDetails(); this.shopSelect(item ? id : -1); return; }
         if (this.mobile && item && this.trade?.active() === true && this.trade.card?.() !== true) { if (!held) this.trade.tapItem(id); return; }
         this.selected = item ? id : null; this.actionsOpen = item !== undefined && (this.mobile || this.hoverAnchor === cell);
@@ -325,7 +333,12 @@ export class InventoryWindow {
       // a worn item shows the item tooltip (CWndInventory::OnMouseWndSurface, WndField.cpp:1151); an empty slot its name
       if (item) cell.removeAttribute('title'); else cell.title = `Equipment slot ${part}`;
       if (prop?.icon) { const img = this.doc.createElement('img'); img.src = this.art.url(prop.icon); img.alt = ''; cell.append(img); }
-      cell.addEventListener('click', () => { if (!item) return; if (this.shopSelect) { this.shopSelect(item.objectId); return; } this.selected = item.objectId; this.actionsOpen = this.mobile || this.hoverAnchor === cell; this.drawDetails(); });
+      cell.addEventListener('click', () => {
+        if (!item) return;
+        if (this.bulkSell?.on() === true) { this.bulkSell.tick(item.objectId); return; } // the shop says a worn item is not sold
+        if (this.shopSelect) { this.shopSelect(item.objectId); return; }
+        this.selected = item.objectId; this.actionsOpen = this.mobile || this.hoverAnchor === cell; this.drawDetails();
+      });
       this.hoverItem(cell, item?.objectId);
       cell.addEventListener('dblclick', (event) => {
         event.preventDefault();
@@ -362,12 +375,51 @@ export class InventoryWindow {
     footer.addEventListener('dragend', () => { this.penyaDragged = false; });
     footer.addEventListener('click', () => { if (this.mobile && this.trade?.active() === true) this.trade.tapPenya(); });
     bag.append(scroll, footer);
+    // custom (owner 2026-11-29, bulk sell): Select, left of the penya (and of the VIP icons), while the NPC shop is open
+    bag.classList.toggle('has-bulk-select', this.bulkSell !== undefined);
+    if (this.bulkSell !== undefined) bag.append(this.bulkButton());
     // custom (owner 2026-11-19, VIP perks): sort and Penya -> Perin beside the penya, for VIP1-VIP4 only
     if ((this.actions.vip?.level() ?? 0) > 0) bag.append(this.vipTools(own));
     bagBox.append(bag); equipmentBox.append(equipment); sections.append(equipmentBox, bagBox);
     body.append(sections);
     scroll.scrollTop = Math.round(scrollTop / 32) * 32;
     this.drawDetails();
+    this.drawTicks();
+  }
+
+  /** custom (owner 2026-11-29, bulk sell): the Select button, in the shop's word-button look; pressed while on. */
+  private bulkButton(): HTMLButtonElement {
+    const button = this.doc.createElement('button');
+    button.type = 'button'; button.className = 'inventory-bulk-select'; button.dataset.bagTool = 'select';
+    button.textContent = 'Select'; button.title = 'Tick items to sell them all at once';
+    button.setAttribute('aria-pressed', String(this.bulkSell?.on() === true));
+    button.addEventListener('click', (event) => { event.stopPropagation(); this.bulkSell?.switch(); });
+    return button;
+  }
+
+  /**
+   * custom (owner 2026-11-29, bulk sell): the ticks as the shop holds them, on the cells as they are (no rebuild): a ticked
+   * cell tinted, with ButtCheck.bmp's ticked frame in its top right; Select pressed while on, off while a sale is under way.
+   */
+  drawTicks(): void {
+    const own = this.own;
+    if (!own || !this.frame.isOpen) return;
+    const bulk = this.bulkSell, on = bulk?.on() === true;
+    this.frame.element.toggleAttribute('data-bulk-picking', on);
+    const button = this.frame.body.querySelector<HTMLButtonElement>('.inventory-bulk-select');
+    if (button !== null) { button.setAttribute('aria-pressed', String(on)); button.disabled = bulk?.busy() === true; }
+    for (const cell of this.frame.element.querySelectorAll<HTMLElement>('[data-bag-slot]')) {
+      const id = own.inventorySlots[Number(cell.dataset.bagSlot)];
+      const ticked = on && id !== undefined && own.inventory?.has(id) === true && bulk!.ticked(id);
+      cell.classList.toggle('is-ticked', ticked);
+      if (on) cell.setAttribute('aria-pressed', String(ticked)); else cell.removeAttribute('aria-pressed');
+      const mark = cell.querySelector('.inventory-tick');
+      if (ticked && mark === null) {
+        const tick = this.doc.createElement('i'); tick.className = 'inventory-tick'; tick.setAttribute('aria-hidden', 'true');
+        tick.style.backgroundImage = themeUrl(this.art, 'ButtCheck.bmp');
+        cell.append(tick);
+      } else if (!ticked) mark?.remove();
+    }
   }
 
   /**

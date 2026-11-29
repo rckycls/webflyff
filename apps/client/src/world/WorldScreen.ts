@@ -2685,8 +2685,10 @@ export class WorldScreen {
       buy: (tab, id, count, itemId) => { this.sounds?.shop(); session.sendBuyItem(tab, id, count, itemId); },
       // 2026-11-15: the Red Chip merchant's buy (SendBuyChipItem, WndShop.cpp:649-655, the same sound)
       buyChip: (tab, id, count, itemId) => { this.sounds?.shop(); session.sendBuyChipItem(tab, id, count, itemId); },
-      sell: (id, count) => { this.sounds?.shop(); session.sendSellItem(id, count); },
+      // custom (2026-11-29, bulk sell): a bulk sale's stacks after the first are quiet (one trade sound for the sale)
+      sell: (id, count, quiet) => { if (quiet !== true) this.sounds?.shop(); session.sendSellItem(id, count); },
       alert: (text) => { if (text !== '' && this.messageBox?.isOpen !== true) this.messageBox?.open(text, 'ok', () => {}); },
+      confirm: (text, ok) => { if (this.messageBox?.isOpen !== true) this.messageBox?.open(text, 'okCancel', ok); },
       // 2026-11-20 (mouse-drag-ui): the drags' boxes: a line, and the bag items a window holds
       say: (tid) => this.say(tid),
       held: (id) => this.bagHeld(id) || (this.tradeHud?.extraOf(id) ?? 0) > 0,
@@ -2694,15 +2696,22 @@ export class WorldScreen {
     this.shopWindow.onOpen = () => {
       this.hud!.element.classList.add('shop-active');
       inventoryWindow.shopSelect = id => this.shopWindow!.selectSell(id);
+      // custom (owner 2026-11-29): the bag's Select and its ticks, for the shop's bulk sale
+      const shop = this.shopWindow!;
+      inventoryWindow.bulkSell = {
+        on: () => shop.bulkPicking, busy: () => shop.bulkSelling, switch: () => shop.toggleBulk(),
+        ticked: (id) => shop.isTicked(id), tick: (id) => shop.tick(id),
+      };
       if (this.own) {
         if (!inventoryWindow.frame.isOpen) inventoryWindow.toggle(this.own);
         inventoryWindow.update(this.own, true); void this.makePortrait(true);
       }
     };
     this.shopWindow.onClosed = () => {
-      this.hud?.element.classList.remove('shop-active'); inventoryWindow.shopSelect = undefined;
+      this.hud?.element.classList.remove('shop-active'); inventoryWindow.shopSelect = undefined; inventoryWindow.bulkSell = undefined;
       if (this.own) inventoryWindow.update(this.own, true);
     };
+    this.shopWindow.onPickChange = () => inventoryWindow.drawTicks();
     inventoryWindow.onShopClose = () => this.shopWindow?.frame.close();
     // 2026-11-10: the personal shop (docs/superpowers/specs/2026-11-10-personal-shop-research.md)
     this.personalShop = this.makePersonalShop(inventoryWindow, messageBox, doc);
