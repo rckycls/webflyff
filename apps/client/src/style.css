@@ -5558,6 +5558,9 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
    ButtCheck.bmp frames, as the chat filter's; the group bars' titles centred (`.is-centred`). On a phone: a check takes a
    press anywhere on its 20 px row, and Apply is the phone panels' silver button (white words outlined grey) */
 .hud-pet-filter .hud-six-frame { color: #000000; }
+/* round 2 (2026-11-29): Check All and Clear All, the windows' silver word buttons, side by side left of Apply */
+.hud-pet-filter [data-control="WIDC_PF_ALL"] { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.hud-pet-filter [data-control="WIDC_PF_ALL"] .auto-word { min-width: 76px; }
 @media (max-width: 1600px) and (pointer: coarse) {
   /* the phone panels' pale backing inside the frame, so the world's name tags stay out of the words */
   .hud-pet-filter::before {
@@ -5565,7 +5568,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
   }
   .hud-pet-filter .hud-six-frame::after { content: ''; position: absolute; inset: -2px -4px; }
   .hud-pet-filter .hud-picture-button[data-word] {
-    box-sizing: border-box; width: 76px !important; height: 30px !important; margin: -5px 0 0 -12px; padding: 0;
+    box-sizing: border-box; width: 76px !important; height: 30px !important; margin: -5px 0 0 -26px; padding: 0;
     border: 1px solid #a3a3a3 !important; border-radius: 5px !important;
     background: linear-gradient(#ffffff, #f6f6f6 45%, #e1e1e1 55%, #f3f3f3) !important;
     box-shadow: inset 0 1px 0 #ffffff, 0 1px 1px #00000033 !important;
@@ -5574,6 +5577,9 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
   }
   .hud-pet-filter .hud-picture-button[data-word]::after { content: attr(data-word); }
   .hud-pet-filter .hud-picture-button[data-word]:active { background: linear-gradient(#e9e9e9, #dadada) !important; }
+  .hud-pet-filter [data-control="WIDC_PF_ALL"] .auto-word { height: 26px; font-size: 12px; line-height: 24px; }
+  /* round 2: the silver Apply (76 px, 26 px left of its 50 px picture) ends inside the window; the two buttons keep clear of it */
+  .hud-pet-filter [data-control="WIDC_PF_ALL"] { box-sizing: border-box; padding-right: 22px; }
 }
 
 /* custom (owner 2026-11-15): a phone's AUTO button above the quick slot over Attack (slot 3, --qx 0 --qy 1), in Attack's
@@ -5630,14 +5636,14 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 :is(.hud-auto-play, .hud-awaken-confirm) .auto-v15-check[data-frame='3'] { background-position: -42px 0; }
 :is(.hud-auto-play, .hud-awaken-confirm) .auto-check:hover .auto-v15-check[data-frame='1'] { background-position: 0 0; }
 :is(.hud-auto-play, .hud-awaken-confirm) .auto-check:hover .auto-v15-check[data-frame='3'] { background-position: -28px 0; }
-:is(.hud-auto-play, .hud-awaken, .hud-redeem, .hud-quick-job, .hud-vote, .hud-quiz) .auto-word {
+:is(.hud-auto-play, .hud-awaken, .hud-redeem, .hud-quick-job, .hud-vote, .hud-quiz, .hud-pet-filter) .auto-word {
   box-sizing: border-box; min-width: 22px; height: 22px; padding: 0 6px; border: 1px solid #a3a3a3; border-radius: 5px;
   background: linear-gradient(#ffffff, #f6f6f6 45%, #e1e1e1 55%, #f3f3f3); box-shadow: inset 0 1px 0 #ffffff, 0 1px 1px #00000033;
   color: #ffffff; font: bold 11px/20px Verdana, Tahoma, sans-serif; white-space: nowrap; cursor: pointer;
   text-shadow: 1px 0 #7d7d7d, -1px 0 #7d7d7d, 0 1px #7d7d7d, 0 -1px #7d7d7d, 1px 1px #7d7d7d;
 }
-:is(.hud-auto-play, .hud-awaken, .hud-redeem, .hud-quick-job, .hud-vote, .hud-quiz) .auto-word:active:not(:disabled) { background: linear-gradient(#e9e9e9, #dadada); }
-:is(.hud-auto-play, .hud-awaken, .hud-redeem, .hud-quick-job, .hud-vote, .hud-quiz) .auto-word:disabled { opacity: 0.5; cursor: default; }
+:is(.hud-auto-play, .hud-awaken, .hud-redeem, .hud-quick-job, .hud-vote, .hud-quiz, .hud-pet-filter) .auto-word:active:not(:disabled) { background: linear-gradient(#e9e9e9, #dadada); }
+:is(.hud-auto-play, .hud-awaken, .hud-redeem, .hud-quick-job, .hud-vote, .hud-quiz, .hud-pet-filter) .auto-word:disabled { opacity: 0.5; cursor: default; }
 /* custom (owner 2026-11-19): the Awaken window (items/awakenWindow.ts): Awaken as wide as Cancel's picture, the awakening's
    lines in the tooltip's blue on the box of words, "Not awakened" in black, the box's check box in its words' font */
 .hud-awaken [data-control="WIDC_AWAKEN"] .auto-word {

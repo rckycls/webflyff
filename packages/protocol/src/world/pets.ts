@@ -228,18 +228,19 @@ export function encodePickupPetAwakeningCancel(itemObjectId: number): Uint8Array
   return clientPacket(PacketType.PICKUP_PET_AWAKENING_CANCEL).u32(itemObjectId).toBytes();
 }
 
-/** The Pet Filter's 19 checks' bits (apps/client/src/world/items/petFilter.ts). */
-const PET_FILTER_BITS = 0x7ffff;
+/** The Pet Filter's second DWORD: boxes 32-34 (apps/client/src/world/items/petFilter.ts). */
+const PET_FILTER_HIGH_BITS = 0x7;
 
 /**
- * custom (owner 2026-11-16): the Pet Filter (apps/client/src/world/items/petFilter.ts, the Wakazaki pet filter's
- * `SendPlayerPetfilter`): one DWORD, a bit per kind of item the own pick-up pet leaves on the ground (HP Food 1 ... A Cards
- * 262144). Not in V15: the World server's patch (patches/2026-11-16-pet-filter.patch in the outer repo) keeps it on the
- * player (`CUser::m_dwPetfilter`) and `CAIPet::SubItemLoot` skips those items. A World server without the patch ignores it.
+ * custom (owner 2026-11-16, round 2 2026-11-29): the Pet Filter (apps/client/src/world/items/petFilter.ts): two DWORDs, a
+ * bit per box of items the own pick-up pet leaves on the ground (boxes 0-31, then 32-34). Not in V15: the World server's
+ * patch (patches/2026-11-29-pet-filter-2.patch in the outer repo) keeps them on the player (`CUser::m_dwPetfilter` and
+ * `m_dwPetfilterHigh`) and `CAIPet::SubItemLoot` skips those items. A World server without the patch ignores it.
  */
-export function encodePetFilter(mask: number): Uint8Array {
-  if (!Number.isInteger(mask) || mask < 0 || mask > PET_FILTER_BITS) throw new RangeError(`Invalid pet filter mask ${mask}`);
-  return clientPacket(PacketType.PET_FILTER).u32(mask).toBytes();
+export function encodePetFilter(lo: number, hi: number): Uint8Array {
+  if (!Number.isInteger(lo) || lo < 0 || lo > 0xffffffff) throw new RangeError(`Invalid pet filter mask ${lo}`);
+  if (!Number.isInteger(hi) || hi < 0 || hi > PET_FILTER_HIGH_BITS) throw new RangeError(`Invalid pet filter mask ${hi}`);
+  return clientPacket(PacketType.PET_FILTER).u32(lo).u32(hi).toBytes();
 }
 
 /** PET_RELEASE: `OnPetRelease` (`DPClient.cpp:16420-16448`): nothing more. */

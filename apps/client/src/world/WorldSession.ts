@@ -250,7 +250,7 @@ export class WorldSession {
   }
   sendPickupPetAwakeningCancel(itemObjectId: number): void { this.playingCache()?.send(encodePickupPetAwakeningCancel(itemObjectId)); }
   /** custom (owner 2026-11-16): the loot filter's mask for the own pick-up pet (a patched World server; others ignore it). */
-  sendPetFilter(mask: number): void { this.playingCache()?.send(encodePetFilter(mask)); }
+  sendPetFilter(lo: number, hi: number): void { this.playingCache()?.send(encodePetFilter(lo, hi)); }
   /** custom (owner 2026-11-19, VIP perks): the bag's VIP buttons (protocol world/vipBag.ts). */
   sendVipSortInventory(): void { this.playingCache()?.send(encodeVipSortInventory()); }
   sendVipPerinConvert(): void { this.playingCache()?.send(encodeVipPerinConvert()); }

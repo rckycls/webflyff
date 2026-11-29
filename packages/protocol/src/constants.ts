@@ -37,11 +37,11 @@ export const PacketType = {
   TRANSFORM_ITEM: 0x8fff000d,
   PICKUP_PET_AWAKENING_CANCEL: 0x8fff000f,
   /**
-   * custom (owner 2026-11-16): the Pet Filter's mask for the own pick-up pet (world/pets.ts). Not in V15: added by the outer
-   * repo's patches/2026-11-16-pet-filter.patch (`PACKETTYPE_PETFILTER`, `CDPSrvr::OnSetPetfilter`). It took the place of the
-   * Loot tab's 0x8fff0100, which no client sends now.
+   * custom (owner 2026-11-29, round 2): the Pet Filter's 35 boxes for the own pick-up pet (world/pets.ts). Not in V15: added by
+   * the outer repo's patches/2026-11-29-pet-filter-2.patch (`PACKETTYPE_PETFILTER2`, `CDPSrvr::OnSetPetfilter2`). It took the
+   * place of round 1's 0x8fff0101 (19 checks, one DWORD), which a patched World still reads, turned into boxes.
    */
-  PET_FILTER: 0x8fff0101,
+  PET_FILTER: 0x8fff0105,
   /** custom (owner 2026-11-19, VIP perks): the bag's VIP buttons (world/vipBag.ts; outer repo patch 2026-11-19-vip-bag-buttons). */
   VIP_SORT_INVENTORY: 0x8fff0102,
   VIP_PERIN_CONVERT: 0x8fff0103,

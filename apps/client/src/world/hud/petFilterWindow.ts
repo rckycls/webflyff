@@ -1,79 +1,80 @@
-// custom (owner 2026-11-16, "do something like this": RaGEZONE's "Fully working pet filter Wakazaki Style"): the Pet Filter
-// window, the post's APP_PETFILTER (its resdata.inc entry and CWndPetfilter, WndField.cpp) as a window of Neuz's look:
+// custom (owner 2026-11-16, round 2 2026-11-29): the Pet Filter window, in the look of the Wakazaki pet filter it started
+// from (RaGEZONE's APP_PETFILTER: WndTile00 tiles, group bars on WndEditTile200, ButtCheck.bmp checks, Apply on
+// ButtCharApply.tga, the line "Choose the items you DO NOT want to pick up"). Round 2 has a box for every kind of item that
+// drops (items/petFilter.ts): 35 in seven groups, five columns, with Check All and Clear All.
 //
-//   APP_PETFILTER "WndTile00.tga"   five group statics on WndEditTile200 (Food, Accessories, Cards, Equipment, Misc.), 19
-//                                   ButtCheck.bmp checks under them, Apply (ButtCharApply.tga) under Cards, and the line
-//                                   "Choose the items you DO NOT want to pick up" along the bottom
-//   CWndPetfilter::OnInitialUpdate  the checks from the kept filter (`g_Option.m_dwPetfilter`), the window centred
-//   CWndPetfilter::OnChildNotify    a check flips its bit in the window's own copy; Apply keeps it (Neuz.ini), sends it to
-//                                   the World server and closes; closing any other way drops the changes
+//   open           the checks from the kept filter, the window centred
+//   a check        flips its box in the window's own copy
+//   Check All / Clear All   every box, in the copy
+//   Apply          keeps the copy, sends it to the World server and closes; closing any other way drops the changes
 //
-// The entry's 432 px are cut to 396 (the post's picture shows the window that size: its controls end at 376); the height
-// is its 240. The rules of each check are items/petFilter.ts's.
+// 660 x 250: five columns 128 px apart, rows 20 px apart, as the round 1 window's.
 
 import type { UiArt } from './art';
 import { ResWindow } from './resWindow';
 import type { ResControl, ResLayout, ResRect } from './resWindow';
 import { sixFrameButton } from './radio';
 import type { RadioButton } from './radio';
-import { PET_FILTER_LABELS, petFilterBit } from '../items/petFilter';
-import type { PetFilterCheck } from '../items/petFilter';
+import { textButton } from './numpad';
+import { PET_FILTER_BOXES, PET_FILTER_LABELS, PET_FILTER_TIPS } from '../items/petFilter';
+import type { PetFilter, PetFilterBox } from '../items/petFilter';
 
 const GROUP = 'WndEditTile200.tga';
+/** The columns' left edges, and a row's top. */
+const COLUMN = [8, 136, 264, 392, 520] as const;
+const row = (r: number): number => 8 + 20 * r;
+/** A group bar over one column, or (`span` 2) over two. */
+const bar = (id: string, column: number, r: number, text: string, span = 1): ResControl => ({
+  kind: 'static', id, rect: [COLUMN[column]!, row(r), COLUMN[column]! + 120 + (span - 1) * 128, row(r) + 16], group: GROUP, text,
+});
 
-/** The groups' statics (WIDC_STATIC1 to 5) and the bottom line (WIDC_STATIC6), at the entry's rects. */
+/** The group bars, and the line along the bottom. */
 const STATICS: readonly ResControl[] = [
-  { kind: 'static', id: 'WIDC_STATIC1', rect: [8, 8, 120, 24], group: GROUP, text: 'Food' },
-  { kind: 'static', id: 'WIDC_STATIC2', rect: [132, 8, 244, 24], group: GROUP, text: 'Accessories' },
-  { kind: 'static', id: 'WIDC_STATIC4', rect: [256, 8, 368, 24], group: GROUP, text: 'Cards' },
-  { kind: 'static', id: 'WIDC_STATIC3', rect: [8, 88, 120, 104], group: GROUP, text: 'Equipment' },
-  { kind: 'static', id: 'WIDC_STATIC5', rect: [132, 88, 244, 104], group: GROUP, text: 'Misc.' },
-  { kind: 'static', id: 'WIDC_STATIC6', rect: [8, 184, 376, 200], group: GROUP, text: 'Choose the items you DO NOT want to pick up' },
+  bar('WIDC_PF_FOOD', 0, 0, 'Food'),
+  bar('WIDC_PF_JEWELLERY', 0, 5, 'Jewellery'),
+  bar('WIDC_PF_WEAPONS', 1, 0, 'Weapons'),
+  bar('WIDC_PF_ARMOUR', 1, 4, 'Armour'),
+  bar('WIDC_PF_CARDS', 2, 0, 'Cards', 2),
+  bar('WIDC_PF_MATERIALS', 2, 6, 'Materials', 2),
+  bar('WIDC_PF_MISC', 4, 0, 'Misc.'),
+  { kind: 'static', id: 'WIDC_PF_LINE', rect: [8, 190, 384, 206], group: GROUP, text: 'Choose the items you DO NOT want to pick up' },
 ];
 
-/** The checks (WIDC_PF_*) at the entry's rects. */
-const CHECKS: ReadonlyArray<{ check: PetFilterCheck; id: string; rect: ResRect }> = [
-  { check: 'hpFood', id: 'WIDC_PF_HPFOOD', rect: [8, 30, 104, 46] },
-  { check: 'mpFood', id: 'WIDC_PF_MPFOOD', rect: [8, 50, 104, 66] },
-  { check: 'fpFood', id: 'WIDC_PF_FPFOOD', rect: [8, 70, 120, 86] },
-  { check: 'necklace', id: 'WIDC_PF_NECKLACE', rect: [140, 30, 236, 46] },
-  { check: 'earring', id: 'WIDC_PF_EARRING', rect: [140, 50, 236, 66] },
-  { check: 'ring', id: 'WIDC_PF_RING', rect: [140, 70, 236, 86] },
-  { check: 'eleCard', id: 'WIDC_PF_ELECARD', rect: [258, 30, 358, 46] },
-  { check: 'card4', id: 'WIDC_PF_4PCARD', rect: [258, 50, 354, 66] },
-  { check: 'card7', id: 'WIDC_PF_7PCARD', rect: [258, 70, 354, 86] },
-  { check: 'cardB', id: 'WIDC_PF_BPIECARD', rect: [258, 90, 354, 106] },
-  { check: 'cardA', id: 'WIDC_PF_APIECARD', rect: [258, 110, 354, 126] },
-  { check: 'bWeapon', id: 'WIDC_PF_BWEAPON', rect: [8, 110, 120, 126] },
-  { check: 'gWeapon', id: 'WIDC_PF_GWEAPON', rect: [8, 130, 120, 146] },
-  { check: 'bSet', id: 'WIDC_PF_BSET', rect: [8, 150, 120, 166] },
-  { check: 'gSet', id: 'WIDC_PF_GSET', rect: [8, 168, 120, 184] },
-  { check: 'egg', id: 'WIDC_PF_EGG', rect: [136, 110, 232, 126] },
-  { check: 'sunstone', id: 'WIDC_PF_SUNSTONE', rect: [136, 130, 232, 146] },
-  { check: 'moonstone', id: 'WIDC_PF_MOONSTONE', rect: [136, 150, 232, 166] },
-  { check: 'quest', id: 'WIDC_PF_QUESTS', rect: [136, 168, 232, 184] },
-];
+/** Each box's place: column, row. */
+const PLACES: Readonly<Record<PetFilterBox, readonly [column: number, row: number]>> = {
+  hpFood: [0, 1], mpFood: [0, 2], fpFood: [0, 3], buff: [0, 4],
+  necklace: [0, 6], earring: [0, 7], ring: [0, 8],
+  weaponNormal: [1, 1], weaponGreen: [1, 2], weaponUltimate: [1, 3],
+  armourNormal: [1, 5], armourGreen: [1, 6], shield: [1, 7], fashion: [1, 8],
+  eleCard: [2, 1], card2: [2, 2], card3: [2, 3], card4: [2, 4], card7: [2, 5],
+  cardD: [3, 1], cardC: [3, 2], cardB: [3, 3], cardA: [3, 4], wingCard: [3, 5],
+  sunstone: [2, 7], moonstone: [2, 8], gems: [3, 7], craftStone: [3, 8],
+  quest: [4, 1], scroll: [4, 2], boxes: [4, 3], keys: [4, 4], egg: [4, 5], events: [4, 6], else: [4, 7],
+};
 
-/** The entry: 396 x 240, tiled, its statics and Apply (the checks are added beside them). */
+/** The entry: 660 x 250, tiled; its bars, the place of Check All and Clear All, and Apply (the checks are added beside). */
 export const PET_FILTER_LAYOUT: ResLayout = {
   title: 'Pet Filter',
-  width: 396,
-  height: 240,
+  width: 660,
+  height: 250,
   controls: [
     ...STATICS,
+    { kind: 'custom', id: 'WIDC_PF_ALL', rect: [392, 188, 584, 210] },
     // ButtCharApply.tga is 200 x 20, four states of 50
-    { kind: 'button', id: 'WIDC_BUTTON1', rect: [284, 150, 336, 170], picture: 'ButtCharApply.tga', label: 'Apply', quarter: 50 },
+    { kind: 'button', id: 'WIDC_BUTTON1', rect: [592, 189, 642, 209], picture: 'ButtCharApply.tga', label: 'Apply', quarter: 50 },
   ],
 };
 
-/** CWndPetfilter. */
+/** The Pet Filter window. */
 export class PetFilterWindow {
   readonly window: ResWindow;
-  /** Apply: the checked items' mask, to keep and send. The window then closes. */
-  onApply: (mask: number) => void = () => {};
-  /** The window's own copy (`dwPetfilter`), kept only by Apply. */
-  private draft = 0;
-  private readonly checks = new Map<PetFilterCheck, RadioButton>();
+  /** Apply: the checked boxes, to keep and send. The window then closes. */
+  onApply: (filter: PetFilter) => void = () => {};
+  /** The window's own copy, kept only by Apply. */
+  private draft = new Set<PetFilterBox>();
+  private readonly checks = new Map<PetFilterBox, RadioButton>();
+  private readonly checkAll: HTMLButtonElement;
+  private readonly clearAll: HTMLButtonElement;
 
   constructor(art: UiArt, doc: Document = document) {
     const window = new ResWindow(PET_FILTER_LAYOUT, art, doc);
@@ -81,23 +82,34 @@ export class PetFilterWindow {
     // 2026-11-16 (owner): above the phone's open bag, as the other windows a Start menu line opens
     window.frame.overBag = true;
     for (const control of STATICS) window.control(control.id).classList.add('is-centred');
-    for (const { check, id, rect: [left, top, right, bottom] } of CHECKS) {
-      const label = PET_FILTER_LABELS[check];
-      const box = sixFrameButton(doc, art, 'ButtCheck.bmp', 14, { left, top, width: right - left, height: bottom - top },
-        { role: 'checkbox', name: label, label }, () => {
-          this.draft ^= petFilterBit(check);
+    for (const box of PET_FILTER_BOXES) {
+      const [column, r] = PLACES[box];
+      const rect: ResRect = [COLUMN[column]!, row(r), COLUMN[column]! + 124, row(r) + 16];
+      const label = PET_FILTER_LABELS[box];
+      const check = sixFrameButton(doc, art, 'ButtCheck.bmp', 14, { left: rect[0], top: rect[1], width: rect[2] - rect[0], height: 16 },
+        { role: 'checkbox', name: label, label, tooltip: PET_FILTER_TIPS[box] }, () => {
+          if (this.draft.has(box)) this.draft.delete(box);
+          else this.draft.add(box);
           this.draw();
         });
-      box.element.dataset.control = id;
-      this.checks.set(check, box);
-      window.frame.body.append(box.element);
+      check.element.dataset.control = `WIDC_PF_${box.toUpperCase()}`;
+      this.checks.set(box, check);
+      window.frame.body.append(check.element);
     }
+    const word = (label: string, name: string, press: () => void): HTMLButtonElement => {
+      const button = textButton(doc, label, press, name, 'petFilter');
+      button.classList.add('auto-word');
+      return button;
+    };
+    this.checkAll = word('Check All', 'all', () => { this.draft = new Set(PET_FILTER_BOXES); this.draw(); });
+    this.clearAll = word('Clear All', 'none', () => { this.draft = new Set(); this.draw(); });
+    window.control('WIDC_PF_ALL').append(this.checkAll, this.clearAll);
     const apply = window.button('WIDC_BUTTON1');
     apply.title = 'Save the Pet Filter settings and close the window.';
     // the phone's silver button's word (style.css)
     apply.dataset.word = 'Apply';
     apply.addEventListener('click', () => {
-      this.onApply(this.draft);
+      this.onApply(new Set(this.draft));
       window.close();
     });
     this.window = window;
@@ -112,17 +124,17 @@ export class PetFilterWindow {
     return this.window.element;
   }
 
-  /** `OnInitialUpdate`: the checks from the kept filter, centred. */
-  open(mask: number): void {
-    this.draft = mask;
+  /** The checks from the kept filter, centred. */
+  open(filter: PetFilter): void {
+    this.draft = new Set(filter);
     this.draw();
     this.window.open();
   }
 
   /** The Start menu line and U: open it, or close it (dropping any change) when it is open. */
-  toggle(mask: number): void {
+  toggle(filter: PetFilter): void {
     if (this.window.isOpen) this.window.close();
-    else this.open(mask);
+    else this.open(filter);
   }
 
   close(): void {
@@ -133,8 +145,10 @@ export class PetFilterWindow {
     this.window.dispose();
   }
 
-  /** `SetButtonStatus`: each check as the window's copy has it. */
+  /** Each check as the window's copy has it; Check All and Clear All greyed when there is nothing for them to do. */
   private draw(): void {
-    for (const [check, box] of this.checks) box.checked = (this.draft & petFilterBit(check)) !== 0;
+    for (const [box, check] of this.checks) check.checked = this.draft.has(box);
+    this.checkAll.disabled = this.draft.size === PET_FILTER_BOXES.length;
+    this.clearAll.disabled = this.draft.size === 0;
   }
 }
