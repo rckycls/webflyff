@@ -31,6 +31,7 @@ const START_MS = 1000;
 const AII_MOVER = 1;
 const AII_MONSTER = 2;
 const AII_CLOCKWORKS = 4;
+const AII_PET = 5;
 
 const moverProp = (index: number, name: string, speed: number, ai = AII_MOVER, flying = false): WebMover =>
   webMoverOf({ index, name, speed, ai, flying });
@@ -610,6 +611,43 @@ describe('WorldState: stepping', () => {
       expect(walled.movers.get(id)!.act.body.pos).toEqual(free.movers.get(id)!.act.body.pos);
       near(walled.movers.get(id)!.act.body.pos[0], 100.9);
     }
+  });
+
+  it('a pick-up pet (AII_PET) goes through that wall as the patched World lets it (2026-11-29); the land still stops it', () => {
+    const wall = {
+      triangles: new Float32Array([
+        101.5, 0, 110, 101.5, 3, 110, 101.5, 0, 90, 101.5, 3, 110, 101.5, 3, 90, 101.5, 0, 90,
+      ]),
+      matrix: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
+    };
+    const base = gameData();
+    const data = { ...base, movers: new Map([...base.movers, [23, moverProp(23, 'Pick-up pet', 0.1, AII_PET)]]) };
+    const walled = newWorld(data, { terrainHeight: () => 0, landAttr: () => 0, objectsNear: () => [wall] }).world;
+    const free = newWorld(data).world;
+    for (const world of [walled, free]) {
+      add(world, npcOf(4, 23, '', { state: ObjSta.FMOVE, angle: 90 })); // the pet, 0.1 a step
+      add(world, npcOf(2, 20, '', { state: ObjSta.FMOVE, angle: 90 })); // the Aibatt beside it, 0.1 a step
+      add(world, playerOf(1, 'Runner', { state: ObjSta.FMOVE, angle: 90 }));
+    }
+    steps(walled, 40);
+    steps(free, 40);
+    const pet = walled.movers.get(4)!;
+    expect(pet.act.body.throughObjects).toBe(true);
+    expect(pet.act.body.pos).toEqual(free.movers.get(4)!.act.body.pos);
+    near(pet.act.body.pos[0], 104); // 40 steps of 0.1, past the wall at 101.5
+    for (const id of [1, 2]) {
+      expect(walled.movers.get(id)!.act.body.throughObjects).toBe(false);
+      near(walled.movers.get(id)!.act.body.pos[0], 100.9); // the monster and the player still stop at it
+    }
+    // NOWALK land from x = 102 on still takes the pet's x back (ProcessCollisionGround :235-268 is outside bColl)
+    const noWalk = newWorld(data, {
+      terrainHeight: () => 0, landAttr: (x) => (x >= 102 ? HAttr.NOWALK : HAttr.NONE), objectsNear: () => [wall],
+    }).world;
+    add(noWalk, npcOf(4, 23, '', { state: ObjSta.FMOVE, angle: 90 }));
+    steps(noWalk, 40);
+    const x = noWalk.movers.get(4)!.act.body.pos[0];
+    expect(x).toBeLessThan(102);
+    expect(x).toBeGreaterThan(101.85);
   });
 
   it('a mover runs at its speed times its speed factor, as CMover::GetSpeed gives it', () => {

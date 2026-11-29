@@ -4,7 +4,7 @@ import { ActionMover } from '../../src/world/sim/ActionMover';
 import type { MoverBody } from '../../src/world/sim/ActionMover';
 import { cameraBound } from '../../src/world/sim/camera';
 import {
-  HAttr, NO_CEILING, landTriangle, overHeight, processCollision, processUnderCollision, terrainGround,
+  HAttr, NO_CEILING, collideMove, landTriangle, overHeight, processCollision, processUnderCollision, terrainGround,
 } from '../../src/world/sim/collision';
 import type { CollisionObject, Ground } from '../../src/world/sim/collision';
 import { ActMsg, ObjSta } from '../../src/world/sim/constants';
@@ -313,6 +313,44 @@ describe('collision: land attributes (ProcessCollisionGround :235-268)', () => {
       near(act.body.pos[2], 12 * dz, 1e-6);
       expect(act.state).toBe(ObjSta.FMOVE);
     }
+  });
+});
+
+// ---- a pick-up pet goes through objects ---------------------------------------------------------------------------
+
+describe('collision: a pick-up pet goes through objects (2026-11-29, owner; MoverBody.throughObjects)', () => {
+  it('a wall that stops a mover does not stop a pet: it runs on as a free mover does', () => {
+    const g = ground([object(wallX(1, 0, 3, -5, 5))]);
+    const pet = running(90, [0, 0, 0], { throughObjects: true });
+    const free = running(90);
+    for (let i = 0; i < 30; i++) {
+      pet.step(g);
+      free.step();
+      expect(pet.body.pos).toEqual(free.body.pos);
+    }
+    near(pet.body.pos[0], 3, 1e-4);
+    expect(pet.state).toBe(ObjSta.FMOVE);
+    const walker = running(90);
+    steps(walker, 30, g);
+    near(walker.body.pos[0], 0.4); // the same wall still stops any other mover
+  });
+
+  it("the land's no-walk patch still stops the pet at its edge", () => {
+    const { dx } = runStep(90);
+    const pet = running(90, [0.75, 0, 0], { throughObjects: true });
+    steps(pet, 12, ground([object(wallX(1, 0, 3, -5, 5))], () => 0, (x) => (x >= 1 ? HAttr.NOWALK : HAttr.NONE)));
+    expect(pet.body.pos[0]).toBeLessThan(1);
+    near(pet.body.pos[0], 0.75 + 2 * dx);
+  });
+
+  it('collideMove with objects false tests no object: no hit, and the move is the step\'s own', () => {
+    const g = ground([object(wallX(1, 0, 3, -5, 5))]);
+    const pos: Vec3 = [0.5, 0, 0];
+    const { hit, move } = collideMove(pos, [0.1, 0, 0], g, false);
+    expect(hit).toBe(false);
+    near(move[0], 0.1);
+    near(pos[0], 0.6);
+    expect(collideMove([0.5, 0, 0], [0.1, 0, 0], g).hit).toBe(true); // objects default to true
   });
 });
 

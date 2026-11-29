@@ -169,14 +169,17 @@ function slideOnFirst(out: Vec3, objects: readonly CollisionObject[], pos: Vec3,
  * changes the mover's delta.
  *
  * Every mover collides: the exceptions for pets and returning NPCs (:173-191) are overruled by `bColl = TRUE;`
- * (:193), and `CObj::m_bCollision` is TRUE (`Obj.cpp:23`; only a debug window turns it off). Without `ground` nothing
- * is tested and the land allows everything. Left out: the world's edge (`ClipX`, `ClipZ`), ships (a mover on one,
- * `GetIAObjLink`, ignores the land), `HATTR_DIE` (`DoDie`: death is Piece 4) and the world server's `AIMSG_COLLISION`.
+ * (:193), and `CObj::m_bCollision` is TRUE (`Obj.cpp:23`; only a debug window turns it off). The one exception is
+ * `objects` false, a pick-up pet's (2026-11-29, owner, custom: the patched World's `bColl` is FALSE for an AII_PET
+ * mover): no object is tested, so the move is the step's own, and the land's attributes still take it back. Without
+ * `ground` nothing is tested and the land allows everything. Left out: the world's edge (`ClipX`, `ClipZ`), ships (a
+ * mover on one, `GetIAObjLink`, ignores the land), `HATTR_DIE` (`DoDie`: death is Piece 4) and the world server's
+ * `AIMSG_COLLISION`.
  */
-export function collideMove(pos: Vec3, deltaAccu: Vec3, ground?: Ground): { hit: boolean; move: Vec3 } {
+export function collideMove(pos: Vec3, deltaAccu: Vec3, ground?: Ground, objects = true): { hit: boolean; move: Vec3 } {
   const knee: Vec3 = [pos[0], f32(pos[1] + KNEE_HEIGHT), pos[2]];
   const move: Vec3 = [f32(deltaAccu[0] * COLL_TEST_DIR), 0, f32(deltaAccu[2] * COLL_TEST_DIR)];
-  const hit = ground !== undefined && vecLength(move) !== 0 && processCollision(move, knee, move, ground);
+  const hit = objects && ground !== undefined && vecLength(move) !== 0 && processCollision(move, knee, move, ground);
   const back = scale(move, INV_COLL_TEST_DIR);
   pos[0] = f32(pos[0] + back[0]);
   if (blocks(ground, pos[0], pos[2])) pos[0] = f32(pos[0] - back[0]);

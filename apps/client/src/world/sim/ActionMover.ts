@@ -33,6 +33,14 @@ export interface MoverBody {
    * and collides as a flier (Decision 6). Default `false`.
    */
   flying?: boolean;
+  /**
+   * 2026-11-29 (owner, custom: "make looter pets ignore collisions and go thru them"): a pick-up pet's mover (`dwAI`
+   * AII_PET, the World's `CAIPet`; buff pets too), which the patched World's `ProcessCollisionGround` no longer tests
+   * against the objects (patches/2026-11-29-pet-through-objects.patch, in place of `bColl = TRUE;`). Its move on the
+   * ground skips `processCollision`; the land's NOWALK and NOMOVE still stop it, and the height part is unchanged, as
+   * on the server. Default `false`: players, monsters, NPCs and raised pets collide.
+   */
+  throughObjects?: boolean;
 }
 
 /** Piece 7 M5: what a flying step gave its owner (`ProcessFlyMove` and `ProcessCollisionFly`). */
@@ -743,8 +751,9 @@ export class ActionMover {
    * only if there is land there (`GetWorld()->GetLandscape( vPos )`, a `terrainHeight` that is not null); otherwise the
    * mover stays where it was. The model's frame move (`:3862`), between the states and the collision, is its owner's,
    * after this. Where the move ends on no land the height part is skipped (the C++ measures it from no land, then does
-   * not place the mover). Every mover on the ground collides alike (`collideMove`). Without `ground` nothing is in the
-   * way and the mover keeps its height, as on a flat floor.
+   * not place the mover). Every mover on the ground collides alike (`collideMove`), but a pick-up pet goes through the
+   * objects (`MoverBody.throughObjects`, 2026-11-29). Without `ground` nothing is in the way and the mover keeps its
+   * height, as on a flat floor.
    *
    * `collided` is `ProcessCollision`'s answer where the mover was placed, for `OnActCollision` (`Mover.cpp:3899-3905`):
    * the move met an object (`CWorld::ProcessCollision`, which tests the objects only: steep land slides the mover in
@@ -763,7 +772,7 @@ export class ActionMover {
     const dy = this.deltaAccu[1]; // vDelta, the function's own copy of m_vDeltaAccu (:131)
     let collided = false; // fResult
     if (this.moved) {
-      const { hit, move } = collideMove(pos, this.deltaAccu, ground);
+      const { hit, move } = collideMove(pos, this.deltaAccu, ground, this.body.throughObjects !== true);
       collided = hit;
       // __FIX_COLLISION (:225-232); the height below still goes by vDelta
       if (hit && vecLength(move) > FIX_COLLISION_LENGTH) {
