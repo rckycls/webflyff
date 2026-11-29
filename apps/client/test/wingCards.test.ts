@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest';
 import type { WebItemProp } from '@flyffweb/formats';
 import type { InventoryItem } from '@flyffweb/protocol';
 import {
-  IK3_WINGCARD, NO_WING_GLOW, WING_CARDS, WING_CARD_PROPS, isWingCapeId, wingCardOf, wingGlowColour,
-  wingGlowFromOption, wingGlowOf, wingMixCode, withWingCardStats, withWingCards,
+  IK3_WINGCARD, NO_WING_GLOW, WING_CAPE_ICONS, WING_CARDS, WING_CARD_PROPS, isWingCapeId, wingCapeIcon, wingCardOf,
+  wingGlowColour, wingGlowFromOption, wingGlowOf, wingMixCode, withWingCardStats, withWingCards,
 } from '../src/world/items/wingCards';
 import type { WingGlowLevel } from '../src/world/items/wingCards';
 import type { ItemEtc } from '../src/world/items/itemTooltip';
@@ -58,6 +58,27 @@ describe('the wing cards (wingCards.ts)', () => {
     expect(props.get(STR)).toBe(converted);
     expect(props.get(STA)?.name).toBe('Wing Card of Stamina');
     expect(props.size).toBe(4);
+  });
+
+  // 2026-11-29 (owner, "change the icons for wing cards and also the wing capes add a distinction for inventory icons")
+  it('have their own icons, one each, no longer the element cards\'', () => {
+    expect(WING_CARDS.map((card) => card.icon)).toEqual([
+      'ui/ownitem/wingcard_str.png', 'ui/ownitem/wingcard_dex.png', 'ui/ownitem/wingcard_int.png', 'ui/ownitem/wingcard_sta.png',
+    ]);
+    expect(WING_CARD_PROPS.map((card) => card.icon)).toEqual(WING_CARDS.map((card) => card.icon));
+  });
+
+  it("give a wing cape its flying wing's icon marked with the cape, and leave the flying wing's own as it is", () => {
+    expect(wingCapeIcon('ui/item/itm_ridridwinfeather01.png')).toBe('ui/ownitem/cape_itm_ridridwinfeather01.png');
+    expect(wingCapeIcon('ui/item/itm_ridriddragonfly01.png')).toBe('ui/ownitem/cape_itm_ridriddragonfly01.png');
+    expect(wingCapeIcon('ui/item/itm_armclo001.png')).toBe('ui/item/itm_armclo001.png');
+    expect(WING_CAPE_ICONS).toHaveLength(9);
+    const flyingWing = prop({ id: 5819, icon: 'ui/item/itm_ridridwinfeather01.png' });
+    const cape = prop({ id: 20250, icon: 'ui/item/itm_ridridwinfeather01.png', name: 'Feather Wing Cape' });
+    const props = withWingCards(new Map([[5819, flyingWing], [20250, cape]]));
+    expect(props.get(20250)).toMatchObject({ name: 'Feather Wing Cape', icon: 'ui/ownitem/cape_itm_ridridwinfeather01.png' });
+    expect(props.get(5819)).toBe(flyingWing);
+    expect(cape.icon).toBe('ui/item/itm_ridridwinfeather01.png');
   });
 
   it("add their stats to the tooltip's socket cards", () => {

@@ -9,10 +9,11 @@
 // Chromium draws the SVG at 32 x 32 (its edges smoothed, as the game's downscaled pictures are); the rim is whole pixels.
 // The PNGs go to src/icons/ and src/icons/bare/, where the build takes them from; run this again after changing a picture.
 
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
+import { WING_CAPE_ICONS } from '../src/world/items/wingCards';
 
 const icons = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src/icons');
 
@@ -591,6 +592,77 @@ ${sparkle(8, 26, 2.2)}${sparkle(63.6, 26.6, 2.6)}${sparkle(53.4, 6.4, 1.8)}${spa
 /** The AUTO button's copy of Auto Play's icon: three times the Start menu's 32 px. */
 const BIG_SIZE = 96;
 
+// 2026-11-29 (owner, "change the icons for wing cards and also the wing capes add a distinction for inventory icons"):
+// item icons, 32 x 32 with no frame as Client/Item's (src/icons/items/; ownIcons.ts `ui/ownitem/<name>.png`):
+// - the four wing cards (items/wingCards.ts), which had the element cards' icons: a card leaning as V15's cards do, framed
+//   in its kind's wisp colour (STR red, DEX green, INT purple, STA blue), a pair of white wings glowing in that colour on
+//   its dark face, a gem under them;
+// - the wing capes (20250-20260), which had the flying wings' own icons (items/wingCards.ts WING_CAPE_ICONS): each icon as converted
+//   (dist/assets/ui/item), with a small crimson cape and its gold clasp in the bottom right corner.
+
+/** The cards' kinds: their light, middle and dark shades (the middle is the wisps' colour, wingCards.ts). */
+const WING_CARD_COLOURS: Record<string, readonly [string, string, string]> = {
+  wingcard_str: ['#ffb8a0', '#ff5a3c', '#8a1a0a'],
+  wingcard_dex: ['#d8ffe2', '#6dff9a', '#127a3a'],
+  wingcard_int: ['#ecdcff', '#b98bff', '#4a1e9a'],
+  wingcard_sta: ['#d4eeff', '#4fb6ff', '#0f4a8a'],
+};
+
+/** A wing card's picture: the card, its frame in `light`/`middle`/`dark`, the glowing wings, the gem, a sparkle. */
+function wingCard([light, middle, dark]: readonly [string, string, string]): string {
+  // the left wing from the middle, its feathers' tips scalloped along its lower edge; the right one mirrored
+  const wing = 'M0 1.2 C-1.6 -0.8 -3.8 -3.6 -7.6 -6 C-7.9 -3.4 -7.4 -0.8 -6 1 C-4.4 2.8 -2.2 3.2 0 2.8 Z';
+  return `<defs>
+  <linearGradient id="wcFrame" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${light}"/><stop offset=".45" stop-color="${middle}"/><stop offset="1" stop-color="${dark}"/></linearGradient>
+  <linearGradient id="wcFace" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${dark}"/><stop offset="1" stop-color="#0c0a1e"/></linearGradient>
+  <radialGradient id="wcGlow" cx="16" cy="14.6" r="8" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${middle}" stop-opacity=".95"/><stop offset="1" stop-color="${middle}" stop-opacity="0"/></radialGradient>
+  <linearGradient id="wcWing" x1="0" y1="-5" x2="0" y2="2.4" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="${light}"/></linearGradient>
+</defs>
+<g transform="rotate(-30 16 16)">
+  <rect x="7.4" y="3.6" width="17.2" height="24.8" rx="1.8" fill="url(#wcFrame)" stroke="#1a1020" stroke-width=".9"/>
+  <rect x="9.2" y="5.4" width="13.6" height="21.2" rx="1" fill="url(#wcFace)" stroke="${dark}" stroke-width=".6"/>
+  <circle cx="16" cy="14.6" r="8" fill="url(#wcGlow)"/>
+  <g transform="translate(16 15.2) rotate(30) scale(.95)" stroke="#1a1020" stroke-width=".55" stroke-linejoin="round" fill="url(#wcWing)">
+    <path d="${wing}"/><path d="${wing}" transform="scale(-1 1)"/>
+    <path d="M-1.4 1.6 L-6.6 -3.4 M-2.6 2.6 L-7.2 -0.6 M-1 0.4 L-5 -3.6" transform="scale(1 1)" stroke="${middle}" stroke-width=".5" fill="none"/>
+    <path d="M-1.4 1.6 L-6.6 -3.4 M-2.6 2.6 L-7.2 -0.6 M-1 0.4 L-5 -3.6" transform="scale(-1 1)" stroke="${middle}" stroke-width=".5" fill="none"/>
+  </g>
+  <circle cx="16" cy="15.6" r="1.3" fill="#ffffff" stroke="${dark}" stroke-width=".5"/>
+  <path d="M16 21.2 L17.8 23.4 L16 25.6 L14.2 23.4 Z" fill="${middle}" stroke="#1a1020" stroke-width=".55" stroke-linejoin="round"/>
+  <path d="M16 21.5 L17 22.9 L16 23.4 Z" fill="#ffffff" opacity=".8"/>
+  <path d="M8.6 4.8 H23.4" stroke="#ffffff" stroke-width=".6" opacity=".6" stroke-linecap="round"/>
+  <path d="${starPath(20.6, 8, 1.7, 0.4, 4)}" fill="#ffffff"/>
+  <path d="${starPath(11.6, 22.6, 1.1, 0.28, 4)}" fill="${light}"/>
+</g>`;
+}
+
+/** The small crimson cape with its gold clasp, in the bottom right corner, over a wing's icon. */
+const CAPE_BADGE = `<defs>
+  <linearGradient id="cbCloth" x1="0" y1="-6" x2="0" y2="7" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#ff6a78"/><stop offset=".5" stop-color="#c81e36"/><stop offset="1" stop-color="#6a0820"/>
+  </linearGradient>
+  <radialGradient id="cbClasp" cx=".35" cy=".35" r=".8"><stop offset="0" stop-color="#fffbe0"/><stop offset=".5" stop-color="#ffcc3a"/><stop offset="1" stop-color="#a86006"/></radialGradient>
+</defs>
+<g transform="translate(25.2 24.8)">
+  <path d="M-2.8 -5.6 Q0 -4.4 2.8 -5.6 Q5 -5 5.2 -2.6 L6.4 5.4 Q4.4 6.6 2.2 5.6 Q0 6.8 -2.2 5.6 Q-4.4 6.6 -6.4 5.4 L-5.2 -2.6 Q-5 -5 -2.8 -5.6 Z" fill="none" stroke="#fff6e8" stroke-width="2.4" stroke-linejoin="round" opacity=".85"/>
+  <path d="M-2.8 -5.6 Q0 -4.4 2.8 -5.6 Q5 -5 5.2 -2.6 L6.4 5.4 Q4.4 6.6 2.2 5.6 Q0 6.8 -2.2 5.6 Q-4.4 6.6 -6.4 5.4 L-5.2 -2.6 Q-5 -5 -2.8 -5.6 Z" fill="url(#cbCloth)" stroke="#2a0610" stroke-width=".9" stroke-linejoin="round"/>
+  <path d="M-1.2 -3.6 L-2.6 4.8 M1.2 -3.6 L2.6 4.8" stroke="#6a0820" stroke-width=".55"/>
+  <path d="M-2.4 -4.2 L-4.4 3.6" stroke="#ffc0c8" stroke-width=".6" opacity=".75" stroke-linecap="round"/>
+  <path d="M-3.4 -5.8 Q0 -4.2 3.4 -5.8" fill="none" stroke="#2a0610" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M-3.4 -5.8 Q0 -4.2 3.4 -5.8" fill="none" stroke="#ffcc3a" stroke-width=".7" stroke-linecap="round"/>
+  <circle cx="0" cy="-4.9" r="1.35" fill="url(#cbClasp)" stroke="#5a3006" stroke-width=".5"/>
+</g>`;
+
+/** A converted Client/Item picture in dist/assets/ui/item (`<name>.<hash>.png`, the newest when there are several). */
+async function convertedItemIcon(name: string): Promise<Buffer> {
+  const folder = path.resolve(icons, '../../../../dist/assets/ui/item');
+  const files = (await readdir(folder)).filter((file) => file.startsWith(`${name}.`) && file.endsWith('.png'));
+  if (files.length === 0) throw new Error(`${name}.png is not converted in ${folder}: run the converter (ui) first`);
+  const dated = await Promise.all(files.map(async (file) => ({ file, at: (await stat(path.join(folder, file))).mtimeMs })));
+  dated.sort((a, b) => b.at - a.at);
+  return readFile(path.join(folder, dated[0]!.file));
+}
+
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport: { width: 400, height: 100 }, deviceScaleFactor: 1 });
@@ -629,6 +701,20 @@ try {
     const file = path.join(icons, `${name}.png`);
     await writeFile(file, png);
     console.log(path.relative(process.cwd(), file));
+  }
+  // 2026-11-29: the wing cards' and the wing capes' item icons (above)
+  await mkdir(path.join(icons, 'items'), { recursive: true });
+  const item = async (name: string, inner: string): Promise<void> => {
+    await page.setContent(`<html><body style="margin:0;background:transparent"><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">${inner}</svg></body></html>`);
+    const png = await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: 32, height: 32 } });
+    const file = path.join(icons, 'items', `${name}.png`);
+    await writeFile(file, png);
+    console.log(path.relative(process.cwd(), file));
+  };
+  for (const [name, colours] of Object.entries(WING_CARD_COLOURS)) await item(name, wingCard(colours));
+  for (const name of WING_CAPE_ICONS) {
+    const wing = `data:image/png;base64,${(await convertedItemIcon(name)).toString('base64')}`;
+    await item(`cape_${name}`, `<image href="${wing}" x="0" y="0" width="32" height="32" style="image-rendering:pixelated"/>${CAPE_BADGE}`);
   }
 } finally {
   await browser.close();

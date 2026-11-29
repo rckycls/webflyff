@@ -1196,7 +1196,10 @@ describe('APPLETS (CWndMgr::AddAllApplet, FuncApplet.cpp:178-301)', () => {
     // button's two, frameless only (hud/fullscreenButton.ts)
     expect(OWN_ICONS.get('ui/bare/icon_fullscreen.png')).toMatch(/bare\/icon_fullscreen\.png$/);
     expect(OWN_ICONS.get('ui/bare/icon_fullscreenexit.png')).toMatch(/bare\/icon_fullscreenexit\.png$/);
-    expect(OWN_ICONS.size).toBe(16 + 2 + 24 + 2 + 6); // 2026-11-28: Redeem Code, Item Directory, Vote, framed and not
+    expect(OWN_ICONS.size).toBe(16 + 2 + 24 + 2 + 6 + 13); // 2026-11-28: Redeem Code, Item Directory, Vote, framed and not
+    // 2026-11-29 (owner): the own item icons, the four wing cards' and the nine wing capes' (items/wingCards.ts)
+    for (const card of ['str', 'dex', 'int', 'sta']) expect(OWN_ICONS.get(`ui/ownitem/wingcard_${card}.png`)).toMatch(/items\/wingcard_/);
+    expect(OWN_ICONS.get('ui/ownitem/cape_itm_ridridwinfeather01.png')).toMatch(/items\/cape_itm_ridridwinfeather01\.png$/);
   });
 });
 
