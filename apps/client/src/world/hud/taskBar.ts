@@ -471,9 +471,10 @@ export class TaskBar {
   private quickSwallow = -1;
   /**
    * 2026-11-12: where a phone's bar stands in its layer (CSS px: its left, its top, its width), for the chat docked on it
-   * (`NeuzChat.dock`); null with the desktop's bar.
+   * (`NeuzChat.dock`); null with the desktop's bar. custom (owner 2026-11-30): and its height, for the tab that folds the
+   * chat and the bar away (phoneBarFold.ts).
    */
-  phoneDock: { left: number; top: number; width: number } | null = null;
+  phoneDock: { left: number; top: number; width: number; height: number } | null = null;
   /** `m_nSlotIndex`: the bar shown, 0 to 7; 0 on every entry (`CWndTaskBar::CWndTaskBar`, :506). */
   private slotIndex = 0;
   /** The TASKBAR message the bars were loaded from (or the bars as the last edit put them back), and the bars. */
@@ -1172,7 +1173,7 @@ export class TaskBar {
     // the bar's top where it is drawn: a floating bar reaches past the layer's bottom by the home indicator's inset
     // (style.css, `.hud-taskbar.is-floating`)
     this.phoneDock = mobile && parent !== null
-      ? { left: phoneLeft, top: this.element.offsetTop || parent.clientHeight - height, width: layout.width * layout.scale } : null;
+      ? { left: phoneLeft, top: this.element.offsetTop || parent.clientHeight - height, width: layout.width * layout.scale, height } : null;
     this.gestures.closeMenu();
 
     this.placeRect(this.up, layout.up);

@@ -80,6 +80,7 @@ import { isBuffItemProp } from './autoplay/buffs';
 import { AutoPlayWindow } from './hud/autoPlay/autoPlayWindow';
 import type { AutoPlayItemChoice, AutoPlaySkillChoice } from './hud/autoPlay/autoPlayWindow';
 import { AutoButton, flashStoppedTitle } from './hud/autoPlay/autoButton';
+import { PhoneBarFold, foldObstacles } from './hud/phoneBarFold'; // custom (owner 2026-11-30)
 import { ScreenAwake } from './wakeLock';
 import { SaverScreen } from './hud/autoPlay/saverScreen';
 import { Missiles } from './combat/missiles';
@@ -872,6 +873,8 @@ export class WorldScreen {
   private autoPlay: AutoPlay | undefined;
   private autoPlayWindow: AutoPlayWindow | undefined;
   private autoButton: AutoButton | undefined;
+  /** custom (owner 2026-11-30): the tab that folds a phone's docked chat and task bar away to the left (phoneBarFold.ts). */
+  private barFold: PhoneBarFold | undefined;
   /** custom (owner 2026-11-15): the screen kept on while the farm bot runs; the phone's tip, once a page. */
   private screenAwake: ScreenAwake | undefined;
   /** custom (owner 2026-11-15): the battery saver screen (world drawing stops while it shows). */
@@ -2384,6 +2387,17 @@ export class WorldScreen {
       say: (text, color) => this.hud?.messages.add(text, color),
     }, doc);
     this.taskBar = taskBar;
+    // custom (owner 2026-11-30): a phone's chat and task bar fold away to the left behind one tab, the choice kept on the
+    // device; folding lets go of the chat's line and closes the Start menu (both hidden then)
+    this.barFold = new PhoneBarFold({
+      storage: (() => { try { return view.localStorage; } catch { return null; } })(),
+      onChange: (folded) => {
+        if (!folded) return;
+        if (this.chatWindow instanceof NeuzChat) this.chatWindow.close();
+        taskBar.menu.close();
+      },
+      doc,
+    });
     // T, the status window's key, waits while the bar carries a shortcut, as the bar's own hotkeys do
     this.hud!.carrying = () => taskBar.carrying;
     // the Start menu opens where the joystick stands, which is over the windows' layer: it hides while the menu is open
@@ -3356,7 +3370,8 @@ export class WorldScreen {
       this.voteWindow.element, // custom (owner 2026-11-26)
       this.quizWindow.element, // custom (owner 2026-11-28)
       // 2026-11-12: the phone's quick slots around Attack (bar 8's first slots; style.css shows them on a phone only)
-      taskBar.element, taskBar.quickSlots, taskBar.actionSlotWindow.frame.element, this.attackButton.element, this.jumpButton.element,
+      taskBar.element, this.barFold!.element, // custom (owner 2026-11-30): the fold tab, stacked with the bar
+      taskBar.quickSlots, taskBar.actionSlotWindow.frame.element, this.attackButton.element, this.jumpButton.element,
       this.actionSlotButton.element, this.flightButtons.element,
       mobileTools.element, logOutBox.element, messageBox.element,
       selectVillage.element, characterWindow.frame.element,
@@ -4666,6 +4681,10 @@ this.follow(world, stage);
     this.taskBar!.update(this.own, this.barData());
     // 2026-11-12 (owner): a phone's chat stands on its task bar, at the bar's left and width
     if (this.chatWindow instanceof NeuzChat) this.chatWindow.dock(this.taskBar!.phoneDock);
+    // custom (owner 2026-11-30): and the tab that folds them away, at their right (none on a desktop); the touch controls
+    // round Attack it must not cover are read only when the bar or the chat moved
+    this.barFold?.place(this.taskBar!.phoneDock, this.chatWindow instanceof NeuzChat ? this.chatWindow.dockedTop : null,
+      () => foldObstacles(this.hud?.element ?? null));
     this.nearbyItems?.update(world.groundItems, self?.act.body.pos ?? null);
     // 2026-11-05: the ticket in use (GetTicket), which the bag draws faded: redrawn when it changes
     const ticket = this.own?.inventory && self !== undefined ? ticketInUse(this.own.inventory.values(), this.data!.itemProps,
@@ -4838,7 +4857,8 @@ this.follow(world, stage);
       if (this.worldMap?.isOpen === true) this.releaseForMap();
       return;
     }
-    if (window === 'chat') { this.chatWindow?.open(); return; }
+    // custom (owner 2026-11-30): a folded phone chat comes back first (phoneBarFold.ts)
+    if (window === 'chat') { this.barFold?.unfold(); this.chatWindow?.open(); return; }
     if (window === 'party') { this.partyHud?.toggle(); return; }
     // 2026-11-10: APP_MESSENGER_EX, E (FuncApplet.cpp:260)
     if (window === 'messenger') { this.friendHud?.toggle(); return; }
@@ -6781,7 +6801,9 @@ this.follow(world, stage);
     if (this.chatWindow?.typing || this.dropBox !== undefined) return;
     if (event.key === 'Enter' && !event.repeat && !(event.target as HTMLElement | null)?.closest?.('input,textarea,select,[contenteditable="true"]')) {
       event.preventDefault();
-      // the chat shown if it was closed (2026-11-10, the owner's), its line focused
+      // the chat shown if it was closed (2026-11-10, the owner's), its line focused; custom (owner 2026-11-30): a folded
+      // phone chat (a tablet's keyboard) comes back first (phoneBarFold.ts)
+      this.barFold?.unfold();
       this.chatWindow?.open();
       return;
     }

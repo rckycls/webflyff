@@ -560,6 +560,14 @@ export class NeuzChat {
     log.open({ x: bar.left, y: this.at.y - PHONE_LOG_HEIGHT });
   }
 
+  /**
+   * custom (owner 2026-11-30): the docked chat's top in its layer (CSS px), for the tab that folds the chat and the task bar
+   * away (phoneBarFold.ts); null on a desktop or while the chat is closed.
+   */
+  get dockedTop(): number | null {
+    return this.docked !== null && this.frame.isOpen ? this.at.y : null;
+  }
+
   /** Leaves the line: the focus goes back to the world. */
   close(): void {
     this.suggestions.hide();
