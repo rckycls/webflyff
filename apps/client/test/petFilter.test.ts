@@ -1,122 +1,139 @@
-// custom (owner 2026-11-16): the Pet Filter's rules (items/petFilter.ts), the Wakazaki pet filter's checks on V15's items.
+// custom (owner 2026-11-16, round 2 2026-11-29): the Pet Filter's rules (items/petFilter.ts): a box for every item that drops.
 
 import { describe, expect, it } from 'vitest';
 import {
-  PET_FILTER_ALL, PET_FILTER_CHECKS, PET_FILTER_KEY, PET_FILTER_LABELS, PET_FILTER_NONE, clampPetFilter, loadPetFilter,
-  petFilterBit, petFilterBlocks, petFilterMatches, savePetFilter,
+  PET_FILTER_BOXES, PET_FILTER_KEY, PET_FILTER_LABELS, PET_FILTER_NONE, PET_FILTER_TIPS, loadPetFilter, petFilterBlocks,
+  petFilterBox, petFilterFromRound1, petFilterWords, savePetFilter,
 } from '../src/world/items/petFilter';
-import type { PetFilterCheck, PetFilterItem } from '../src/world/items/petFilter';
+import type { PetFilterBox, PetFilterItem } from '../src/world/items/petFilter';
 
-/**
- * V15 items' kinds and `dwReferStat1` (Resource/propItem.txt through the converter). The ids are V15's where a check reads
- * the id (eggs, stones, cards); the others are placeholders.
- */
 const item = (id: number, kind1: number, kind2: number, kind3: number, referStat1?: number): PetFilterItem =>
   (referStat1 === undefined ? { id, kind1, kind2, kind3 } : { id, kind1, kind2, kind3, referStat1 });
-const ITEMS: ReadonlyArray<[name: string, item: PetFilterItem, check: PetFilterCheck | null]> = [
+
+/** V15 items that drop (the Item Directory's monster, event, chest and ground sources), their kinds and `dwReferStat1`. */
+const DROPS: ReadonlyArray<[name: string, item: PetFilterItem, box: PetFilterBox | null]> = [
   ['Penya', item(12, 0, 0, 0), null],
-  ['Pizza', item(2401, 3, 14, 30), 'hpFood'],
+  ['Pizza', item(2807, 3, 14, 30), 'hpFood'],
   ['Gray Pill', item(2525, 3, 14, 59), 'hpFood'],
-  ['Fourth Refresher', item(2504, 3, 11, 25), 'mpFood'],
-  ['VitalDrink 300', item(2519, 3, 12, 35), 'fpFood'],
-  ['Antidote Potion', item(2521, 3, 12, 26), 'fpFood'],
-  ['Wooden Sword', item(21, 1, 2, 201, 0), 'bWeapon'],
-  ['Guardian Sword', item(5000, 1, 2, 201, 1), 'gWeapon'],
-  ["Lusaka's Sword", item(5100, 1, 2, 201, 2), null],
-  ['Police Club', item(30, 1, 2, 201), null],
-  ['Cotton Suit', item(500, 2, 7, 1), 'bSet'],
-  ['Pike Helmet', item(501, 2, 8, 2), 'bSet'],
-  ['Parmil Suit', item(502, 2, 7, 18, 3), 'gSet'],
-  ['Parmil Boots', item(503, 2, 8, 20, 3), 'gSet'],
-  ['a shield', item(504, 2, 7, 16), null],
-  ['Santa Suit (M)', item(505, 2, 9, 3), null],
-  ['Tiny Tanuki (a buff pet, PET_VIS 1)', item(21032, 3, 28, 100, 1), null],
-  ['Gore Necklace +1', item(2600, 3, 13, 28), 'necklace'],
-  ['Demol Earring +1', item(2601, 3, 13, 27), 'earring'],
-  ['Vigorring +1', item(2602, 3, 13, 29), 'ring'],
-  ['Egg', item(21029, 3, 28, 120), 'egg'],
-  ['White Tiger Cage', item(21039, 3, 28, 120), null],
+  ['First Refresher', item(2530, 3, 11, 25), 'mpFood'],
+  ['VitalDrink 100', item(2544, 3, 12, 35), 'fpFood'],
+  ['Antidote Potion', item(2540, 3, 12, 26), 'fpFood'],
+  ['Pink Cotton Candy (Event)', item(26549, 5, 29, 26), 'buff'],
+  ['Wings of an Angel', item(10223, 6, 29, 33), 'buff'],
+  ['Wooden Sword', item(21, 1, 2, 2, 0), 'weaponNormal'],
+  ['Kehin Sword (no grade)', item(6500, 1, 2, 2), 'weaponNormal'],
+  ['Guardian Sword', item(22026, 1, 2, 2, 1), 'weaponGreen'],
+  ["Lusaka's Sword", item(20148, 1, 2, 2, 2), 'weaponUltimate'],
+  ['Pike Helmet', item(500, 2, 8, 17), 'armourNormal'],
+  ['Cotton Suit', item(502, 2, 7, 18), 'armourNormal'],
+  ['Recorn Suit', item(22067, 2, 7, 18, 3), 'armourGreen'],
+  ['Green Shield', item(2001, 2, 7, 16), 'shield'],
+  ['Jester Hat of Iblis', item(20109, 2, 10, 21), 'fashion'],
+  ["Champion's Gore Necklace", item(20217, 3, 13, 28), 'necklace'],
+  ['Speedo+1', item(2707, 3, 13, 27), 'earring'],
+  ["Champion's Ring", item(20211, 3, 13, 29), 'ring'],
+  ['Flame Card', item(3206, 3, 17, 37), 'eleCard'],
+  ['Volcano Card(2%)', item(3204, 3, 17, 62), 'card2'],
+  ['Vacuum Card(3%)', item(3257, 3, 17, 62), 'card3'],
+  ['Earthquake Card(4%)', item(3222, 3, 17, 62), 'card4'],
+  ['Ocean Card(7%)', item(3213, 3, 17, 62), 'card7'],
+  ['Fire Card (D)', item(26594, 3, 17, 63), 'cardD'],
+  ['Land Card (C)', item(26611, 3, 17, 63), 'cardC'],
+  ['Wind Card (B)', item(26604, 3, 17, 63), 'cardB'],
+  ['Electric Card (A)', item(26609, 3, 17, 63), 'cardA'],
+  ['Wing Card STR', item(20290, 3, 17, 149), 'wingCard'],
   ['Sunstone', item(2035, 3, 17, 119), 'sunstone'],
-  ['Shining Oricalkum', item(2034, 3, 17, 119), 'sunstone'],
-  ['Event Sunstone', item(2082, 3, 17, 119), 'sunstone'],
   ['Sunstone Piece', item(26481, 5, 19, 50), 'sunstone'],
   ['Moonstone', item(2036, 3, 17, 61), 'moonstone'],
-  ['Event Moonstone', item(2083, 3, 17, 61), 'moonstone'],
   ['Moonstone Piece', item(26482, 5, 19, 50), 'moonstone'],
-  ['Twinkle Stone', item(3000, 3, 16, 34), 'quest'],
+  ['Diamond', item(2029, 3, 17, 102), 'gems'],
+  ['Ruby Piece', item(26484, 5, 19, 50), 'gems'],
+  ['Craft Stone', item(20280, 3, 17, 39), 'craftStone'],
+  ['Twinkle Stone', item(2950, 3, 16, 34), 'quest'],
   ['Small Burudeng Tooth', item(3100, 5, 19, 43), 'quest'],
-  ['Yellow Giftbox', item(3200, 5, 19, 34), null],
-  ['Flame Card', item(3206, 3, 17, 37), 'eleCard'],
-  ['Volcano Card(4%)', item(3207, 3, 17, 62), 'card4'],
-  ['Vacuum Card(4%)', item(3227, 3, 17, 62), 'card4'],
-  ['Volcano Card(7%)', item(3208, 3, 17, 62), 'card7'],
-  ['Earthquake Card(7%)', item(3223, 3, 17, 62), 'card7'],
-  ['Volcano Card(2%)', item(3204, 3, 17, 62), null],
-  ['Fire Card (B)', item(26596, 3, 17, 63), 'cardB'],
-  ['Land Card (B)', item(26612, 3, 17, 63), 'cardB'],
-  ['Fire Card (A)', item(26597, 3, 17, 63), 'cardA'],
-  ['Land Card (A)', item(26613, 3, 17, 63), 'cardA'],
-  ['Fire Card (C)', item(26595, 3, 17, 63), null],
+  ['Soulstone of Hero', item(10245, 5, 19, 42), 'quest'],
+  ['Scroll of SProtect', item(10464, 5, 19, 50), 'scroll'],
+  ['Scroll of Reversion', item(26462, 5, 19, 50), 'scroll'],
+  ['Gift Box', item(6330, 5, 19, 46), 'boxes'],
+  ['Aminus Treasure Box', item(30329, 5, 19, 46), 'boxes'],
+  ['Mysterious Box (a scroll)', item(22526, 5, 19, 50), 'boxes'],
+  ['Angel Box (a scroll)', item(26670, 5, 19, 50), 'boxes'],
+  ['Copper Key', item(10267, 5, 19, 148), 'keys'],
+  ['Egg', item(21029, 3, 28, 120), 'egg'],
+  ['White Tiger Cage (a hatched pet)', item(21039, 3, 28, 120), 'else'],
+  ['Flower', item(6317, 5, 19, 46), 'events'],
+  ['Couple Ring', item(3600, 3, 30, 46), 'events'],
+  ['Ruby of Joy', item(26244, 5, 19, 34), 'events'],
+  ['Fireshower', item(2905, 3, 15, 33), 'events'],
+  ['Pink Balloons (Event)', item(26554, 5, 19, 136), 'events'],
+  ['Hover Board', item(6315, 4, 20, 40), 'else'],
+  ['Sacred Bead of Iblis', item(26897, 5, 19, 138), 'else'],
 ];
 
-describe('the Pet Filter checks (the Wakazaki pet filter)', () => {
-  it('has its 19 checks with its FILTER_* bits and its labels', () => {
-    expect(PET_FILTER_CHECKS).toHaveLength(19);
-    expect(petFilterBit('hpFood')).toBe(1);
-    expect(petFilterBit('ring')).toBe(512);
-    expect(petFilterBit('quest')).toBe(8192);
-    expect(petFilterBit('card4')).toBe(32768);
-    expect(petFilterBit('cardA')).toBe(262144);
-    expect(PET_FILTER_ALL).toBe(0x7ffff);
-    expect(PET_FILTER_LABELS.card4).toBe('4% Cards');
-    expect(PET_FILTER_LABELS.bSet).toBe('Blue Set Items');
+describe('petFilterBox', () => {
+  it('has 35 boxes, each with its label and tooltip', () => {
+    expect(PET_FILTER_BOXES).toHaveLength(35);
+    for (const box of PET_FILTER_BOXES) {
+      expect(PET_FILTER_LABELS[box]).not.toBe('');
+      expect(PET_FILTER_TIPS[box]).not.toBe('');
+    }
   });
 
-  it.each(ITEMS)('%s is taken in by its check only', (_name, it_, check) => {
-    expect(PET_FILTER_CHECKS.filter((c) => petFilterMatches(c, it_))).toEqual(check === null ? [] : [check]);
+  it.each(DROPS)('%s goes in its box', (_name, it_, box) => {
+    expect(petFilterBox(it_)).toBe(box);
+  });
+
+  it('every box takes in at least one of the items above', () => {
+    const used = new Set(DROPS.map(([, , box]) => box));
+    expect(PET_FILTER_BOXES.filter((box) => !used.has(box))).toEqual([]);
   });
 });
 
 describe('petFilterBlocks', () => {
-  it('leaves nothing behind by default (V15), and picks up penya and an unknown item whatever is checked', () => {
-    for (const [, it_] of ITEMS) expect(petFilterBlocks(PET_FILTER_NONE, it_)).toBe(false);
-    expect(petFilterBlocks(PET_FILTER_ALL, ITEMS[0]![1])).toBe(false);
-    expect(petFilterBlocks(PET_FILTER_ALL, undefined)).toBe(false);
+  it('leaves nothing behind with no box checked, and always picks up penya and an unknown item', () => {
+    for (const [, it_] of DROPS) expect(petFilterBlocks(PET_FILTER_NONE, it_)).toBe(false);
+    const all = new Set(PET_FILTER_BOXES);
+    expect(petFilterBlocks(all, DROPS[0]![1])).toBe(false);
+    expect(petFilterBlocks(all, undefined)).toBe(false);
+    for (const [, it_, box] of DROPS.slice(1)) expect(petFilterBlocks(all, it_), String(box)).toBe(true);
   });
 
-  it('leaves an item behind when a check that takes it in is checked', () => {
-    const ring = item(2602, 3, 13, 29);
-    expect(petFilterBlocks(petFilterBit('ring'), ring)).toBe(true);
-    expect(petFilterBlocks(PET_FILTER_ALL & ~petFilterBit('ring'), ring)).toBe(false);
-    // the post's FP food check: IK2_POTION or IK3_DRINK; Soju (IK2_FOOD, IK3_DRINK) under HP and FP food both
-    const soju = item(2530, 3, 14, 35);
-    expect(petFilterBlocks(petFilterBit('fpFood'), soju)).toBe(true);
-    expect(petFilterBlocks(petFilterBit('hpFood'), soju)).toBe(true);
+  it('leaves an item behind only when its own box is checked', () => {
+    const card3 = item(3257, 3, 17, 62);
+    expect(petFilterBlocks(new Set<PetFilterBox>(['card3']), card3)).toBe(true);
+    expect(petFilterBlocks(new Set<PetFilterBox>(['card2', 'card4', 'eleCard']), card3)).toBe(false);
   });
 });
 
-describe('the kept filter', () => {
-  it('reads a whole number within the 19 bits, anything else as nothing left behind', () => {
-    expect(clampPetFilter(0x8200)).toBe(0x8200);
-    expect(clampPetFilter(0x7ffff)).toBe(0x7ffff);
-    expect(clampPetFilter(0x80000)).toBe(PET_FILTER_NONE);
-    expect(clampPetFilter(-1)).toBe(PET_FILTER_NONE);
-    expect(clampPetFilter(1.5)).toBe(PET_FILTER_NONE);
-    expect(clampPetFilter('3')).toBe(PET_FILTER_NONE);
+describe('the packet and the kept filter', () => {
+  it('puts boxes 0-31 in the first DWORD and 32-34 in the second', () => {
+    expect(petFilterWords(PET_FILTER_NONE)).toEqual([0, 0]);
+    expect(petFilterWords(new Set<PetFilterBox>(['hpFood', 'card3', 'keys', 'egg', 'else']))).toEqual([(1 | (1 << 16) | (1 << 31)) >>> 0, 1 | 4]);
+    expect(petFilterWords(new Set(PET_FILTER_BOXES))).toEqual([0xffffffff, 7]);
   });
 
-  it('is one setting of the browser, for every character, and survives a blocked or broken store', () => {
+  it("turns round 1's 19 Wakazaki bits into boxes", () => {
+    // FILTER_RING 512 | FILTER_4PCARD 32768 | FILTER_BSET 32
+    expect([...petFilterFromRound1(512 | 32768 | 32)].sort()).toEqual(['armourNormal', 'card4', 'ring']);
+    expect(petFilterFromRound1(0x7ffff).size).toBe(19);
+  });
+
+  it("keeps the boxes by name, reads round 1's number, and survives a blocked or broken store", () => {
     const store = new Map<string, string>();
     const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } };
-    expect(loadPetFilter(storage)).toBe(PET_FILTER_NONE);
-    savePetFilter(storage, 0x8200);
-    expect(store.get(PET_FILTER_KEY)).toBe(String(0x8200));
-    expect(loadPetFilter(storage)).toBe(0x8200);
+    expect(loadPetFilter(storage).size).toBe(0);
+    savePetFilter(storage, new Set<PetFilterBox>(['cardD', 'card2']));
+    expect(store.get(PET_FILTER_KEY)).toBe('["card2","cardD"]');
+    expect([...loadPetFilter(storage)]).toEqual(['card2', 'cardD']);
+    store.set(PET_FILTER_KEY, String(1 | 8192));
+    expect([...loadPetFilter(storage)].sort()).toEqual(['hpFood', 'quest']);
+    store.set(PET_FILTER_KEY, '["card3","nope"]');
+    expect([...loadPetFilter(storage)]).toEqual(['card3']);
     store.set(PET_FILTER_KEY, 'junk');
-    expect(loadPetFilter(storage)).toBe(PET_FILTER_NONE);
-    expect(loadPetFilter(null)).toBe(PET_FILTER_NONE);
+    expect(loadPetFilter(storage).size).toBe(0);
+    expect(loadPetFilter(null).size).toBe(0);
     const throwing = { getItem: (): string => { throw new Error('blocked'); }, setItem: (): void => { throw new Error('blocked'); } };
-    expect(loadPetFilter(throwing)).toBe(PET_FILTER_NONE);
-    expect(() => savePetFilter(throwing, 1)).not.toThrow();
+    expect(loadPetFilter(throwing).size).toBe(0);
+    expect(() => savePetFilter(throwing, new Set())).not.toThrow();
   });
 });

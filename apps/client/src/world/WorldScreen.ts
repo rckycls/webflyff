@@ -225,8 +225,9 @@ import { HonorBook } from './honor/honorBook';
 import { isArena } from './combat/arena';
 import { formatDefinedText } from './hud/messages';
 import { ItemUse } from './items/itemUse';
-// custom (owner 2026-11-16): the Pet Filter (the Wakazaki pet filter)
-import { PET_FILTER_NONE, loadPetFilter, petFilterBlocks, savePetFilter } from './items/petFilter';
+// custom (owner 2026-11-16, round 2 2026-11-29): the Pet Filter
+import { PET_FILTER_NONE, loadPetFilter, petFilterBlocks, petFilterWords, savePetFilter } from './items/petFilter';
+import type { PetFilter } from './items/petFilter';
 import { PetFilterWindow } from './hud/petFilterWindow';
 import { TeleportWindow } from './hud/teleportWindow'; // custom (owner 2026-11-19)
 import { ItemDirectoryWindow } from './directory/itemDirectoryWindow'; // custom (owner 2026-11-24)
@@ -881,11 +882,11 @@ export class WorldScreen {
   private autoPlayBagRevision = -1;
   private autoPlayDrops = new Set<number>();
   /**
-   * custom (owner 2026-11-16): the Pet Filter (items/petFilter.ts): the kept mask (the browser's, for every character, as
-   * the Wakazaki one keeps it in Neuz.ini), its window, and the mask the World server holds for the own pick-up pet:
-   * nothing left behind until the page sends another (a new player starts so, `CUser::Init` in the patch).
+   * custom (owner 2026-11-16, round 2 2026-11-29): the Pet Filter (items/petFilter.ts): the kept boxes (the browser's, for
+   * every character, as the Wakazaki one kept its mask in Neuz.ini), its window, and the two DWORDs the World server holds
+   * for the own pick-up pet: nothing left behind until the page sends others (a new player starts so, `CUser::Init`).
    */
-  private petFilter = PET_FILTER_NONE;
+  private petFilter: PetFilter = PET_FILTER_NONE;
   private petFilterWindow: PetFilterWindow | undefined;
   /** custom (owner 2026-11-19): the Teleport window, from the Start menu's Extras folder (hud/teleportWindow.ts). */
   private teleportWindow: TeleportWindow | undefined;
@@ -921,7 +922,7 @@ export class WorldScreen {
   private quizMailTaker: CodeMailTaker | undefined;
   /** custom (owner 2026-11-20): the site session kept alive while in the world (60 minutes idle), for the codes. */
   private siteKeepAlive: ReturnType<typeof setInterval> | undefined;
-  private petFilterSent = PET_FILTER_NONE;
+  private petFilterSent = '0,0';
   /** 2026-11-05: the item windows' flows (the name change, the tickets, the summons ...). */
   private itemWindows: ItemWindowFlows | undefined;
   /** 2026-11-05: the upgrade cursor, and whether its effect (XI_INT_INCHANT) is on the own mover. */
@@ -2772,10 +2773,10 @@ export class WorldScreen {
     }, doc);
     // custom (owner 2026-11-16): the Pet Filter window (Start menu, U): Apply keeps the filter and tells the World server
     this.petFilterWindow = new PetFilterWindow(this.hudArt!, doc);
-    this.petFilterWindow.onApply = (mask) => {
-      this.petFilter = mask;
-      savePetFilter(autoPlayStorage(), mask);
-      this.sendPetFilter(mask);
+    this.petFilterWindow.onApply = (filter) => {
+      this.petFilter = filter;
+      savePetFilter(autoPlayStorage(), filter);
+      this.sendPetFilter(filter);
     };
     // custom (owner 2026-11-19): the Teleport window: its own lines in the colour of V15's refusals; the World checks it all again
     this.teleportWindow = new TeleportWindow({
@@ -5454,13 +5455,15 @@ this.follow(world, stage);
   }
 
   /**
-   * custom (owner 2026-11-16): the Pet Filter's mask to the World server when it differs from what the server holds. A
-   * patched World keeps it for the own pick-up pet (`CAIPet::SubItemLoot` skips those items); others ignore it.
+   * custom (owner 2026-11-16, round 2 2026-11-29): the Pet Filter's two DWORDs to the World server when they differ from
+   * what the server holds. A patched World keeps them for the own pick-up pet (`CAIPet::SubItemLoot` skips those items);
+   * others ignore them.
    */
-  private sendPetFilter(mask: number): void {
-    if (mask === this.petFilterSent) return;
-    this.petFilterSent = mask;
-    this.session.sendPetFilter(mask);
+  private sendPetFilter(filter: PetFilter): void {
+    const [lo, hi] = petFilterWords(filter);
+    if (`${lo},${hi}` === this.petFilterSent) return;
+    this.petFilterSent = `${lo},${hi}`;
+    this.session.sendPetFilter(lo, hi);
   }
 
   /** 2026-11-09 (pets R4): the Pet Tamer's windows' packets, by WorldSession's senders. */
