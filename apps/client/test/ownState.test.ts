@@ -474,6 +474,28 @@ describe('TASKBAR (CDPClient::OnTaskBar)', () => {
     own.apply({ type: 'taskBar', taskBar: second }, OTHER_ID);
     expect(own.taskBar).toBe(second);
   });
+
+  // 2026-11-29 (owner, "the skill slots sometimes get emptied when I teleport"): a world change sends no TASKBAR
+  // (`CWorld::_replace`, `_Common/World.cpp:1612-1650`: REPLACE, then the own ADD_OBJ), as Neuz's task bar window lives on;
+  // the next world's own state is made from that ADD_OBJ, so it keeps the bars of the world left
+  it('keeps the bars of the world left over a world change, until a TASKBAR of the new world replaces them', () => {
+    const left = newVagrant();
+    const bars = taskBarOf(400);
+    left.apply({ type: 'taskBar', taskBar: bars }, OWN_ID);
+    const next = newVagrant();
+    expect(next.taskBar).toBeNull();
+    next.keepServerStats(left);
+    expect(next.taskBar).toBe(bars);
+    const sent = taskBarOf(401);
+    next.apply({ type: 'taskBar', taskBar: sent }, OWN_ID);
+    expect(next.taskBar).toBe(sent);
+    // nothing to keep: no world left, or one whose bars had not come
+    const first = newVagrant();
+    first.keepServerStats(undefined);
+    expect(first.taskBar).toBeNull();
+    first.keepServerStats(newVagrant());
+    expect(first.taskBar).toBeNull();
+  });
 });
 
 describe('messages that are not about the own character', () => {

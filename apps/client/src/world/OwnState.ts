@@ -269,9 +269,16 @@ export class OwnState {
    * 2026-11-05: the server's values of the own numbers before a world change, kept unless the new world sent its own: the
    * server sends HIGH_RATE_STATS only when they change (`CUser::Notify`), and these numbers are made anew from the next
    * world's ADD_OBJ, so without this the awakenings, sets and sockets were gone until a re-equip changed them.
+   *
+   * 2026-11-29 (owner, "the skill slots sometimes get emptied when I teleport"): the task bar too, as the world left had it
+   * (the edits made there with it). The server sends TASKBAR at a log-in (`CUser::Open`, `WORLDSERVER/User.cpp:346`) and
+   * after a skill reset, never on a world change (`CWorld::_replace`, `_Common/World.cpp:1612-1650`: REPLACE, then the
+   * own ADD_OBJ), as Neuz's `CWndTaskBar` lives on over `OnReplace`; without this every bar, the phone's quick slots and
+   * the action slot were drawn empty after a teleport to another world, until a relog.
    */
   keepServerStats(previous: OwnState | undefined): void {
     if (this.profileStats === null && previous?.profileStats != null) this.profileStats = previous.profileStats;
+    if (this.taskBar === null && previous?.taskBar != null) this.taskBar = previous.taskBar;
   }
 
   /**
