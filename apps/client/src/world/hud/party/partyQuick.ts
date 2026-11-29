@@ -20,12 +20,16 @@
 //
 // Neuz lights every member out of view while no member in view was clicked (two NULL pointers equal): the browser lights
 // the clicked member alone (plan Decisions 9).
+//
+// 2026-11-30 (party-window, the V15 look): the bars drawn by `Gauge` as `CTheme::RenderGauge` draws them (ITheme.cpp:
+// 1907-2080: cut in three, in whole 4 px slices, at the picture's own 8 px height), they were the pictures stretched; the
+// text in the theme's font (Verdana 9, 12 px), not cut at the row's edge (`TextOut` draws on past it).
 
 import { cutName, levelMark } from '../../party/partyRules';
 import type { UiArt } from '../art';
-import { themeUrl } from '../art';
 import { place } from '../button';
 import { WindowFrame } from '../frame';
+import { Gauge } from '../gauge';
 import { EDIT, editTiles } from '../tiles';
 import type { MemberView, PartyView } from './memberList';
 
@@ -65,6 +69,8 @@ export class PartyQuick {
   /** The small button: the party window on or off. */
   onDetail: () => void = () => {};
   private readonly rows: HTMLElement[];
+  /** Each row's HP fill. */
+  private readonly fills: Gauge[] = [];
   private readonly detail: HTMLButtonElement;
   /** `m_pFocusMember`: the member last clicked. */
   private lit: number | null = null;
@@ -78,17 +84,22 @@ export class PartyQuick {
       row.className = 'hud-party-quick-row';
       place(row, { left: ROW_LEFT, top: ROW_TOP + PITCH * k, width: ROW_WIDTH, height: ROW_HEIGHT });
       row.append(editTiles(doc, art, ROW_WIDTH / EDIT, ROW_HEIGHT / EDIT));
+      const lit = doc.createElement('div');
+      lit.className = 'hud-party-quick-lit';
+      row.append(lit);
       const text = doc.createElement('div');
       text.className = 'hud-party-quick-text';
-      place(text, { left: 5, top: 5, width: ROW_WIDTH - 5, height: 12 });
+      place(text, { left: 5, top: 5, width: ROW_WIDTH - 5, height: 14 });
+      // the bar from 18 px down at the picture's 8 px (past the row's 24 by 2), white; its fill red at alpha 0x64
       const bar = doc.createElement('div');
       bar.className = 'hud-party-quick-bar';
-      place(bar, { left: 2, top: BAR_TOP, width: BAR_WIDTH, height: ROW_HEIGHT - BAR_TOP });
-      bar.style.backgroundImage = themeUrl(art, 'GauEmptySmall.bmp');
-      const fill = doc.createElement('div');
-      fill.className = 'hud-party-quick-fill';
-      fill.style.backgroundImage = themeUrl(art, 'GauFillSmall.bmp');
-      bar.append(fill);
+      place(bar, { left: 2, top: BAR_TOP, width: BAR_WIDTH, height: 8 });
+      const empty = new Gauge(art, 'GauEmptySmall.bmp', 0xffffffff, 'party-quick-empty', doc);
+      empty.set(BAR_WIDTH);
+      const fill = new Gauge(art, 'GauFillSmall.bmp', 0x64ff0000, 'party-quick-hp', doc);
+      fill.element.classList.add('hud-party-quick-fill');
+      this.fills.push(fill);
+      bar.append(empty.element, fill.element);
       row.append(text, bar);
       row.hidden = true;
       row.addEventListener('click', () => this.press(k));
@@ -128,7 +139,7 @@ export class PartyQuick {
       text.textContent = cutName(`${member.level}${levelMark(member.job)}. ${member.name}`, NAME_BYTES);
       text.style.color = `#${hex(quickColor(member, k === 0)).slice(2)}`;
       const width = member.inView && member.maxHp > 0 ? Math.min(BAR_WIDTH, Math.trunc((member.hp * BAR_WIDTH) / member.maxHp)) : 0;
-      row.querySelector<HTMLElement>('.hud-party-quick-fill')!.style.width = `${width}px`;
+      this.fills[k]!.set(width);
     });
   }
 

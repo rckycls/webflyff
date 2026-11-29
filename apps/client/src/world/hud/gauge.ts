@@ -15,6 +15,8 @@ const PICTURES = {
   /** 2026-11-15 (social): the couple window's EXP fill (CWndCoupleTabInfo, WndField.cpp:23168-23169). */
   'GauFillNormal.bmp': { width: 12, height: 12 },
   'GauEmptySmall.bmp': { width: 12, height: 8 },
+  /** 2026-11-30 (party-window): the party quick view's HP fill (CWndPartyQuick::OnInitialUpdate, WndPartyQuick.cpp). */
+  'GauFillSmall.bmp': { width: 12, height: 8 },
 } as const;
 export type GaugePicture = keyof typeof PICTURES;
 

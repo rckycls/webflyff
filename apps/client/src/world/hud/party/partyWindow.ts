@@ -11,19 +11,32 @@
 //                                                                    points, the modes' radios, the buttons' states
 //   CWndPartyInfo                 WndParty.cpp:502-824               the member list (`memberList.ts`)
 //
-// The tab control ends at x 448, past the 436 px client area: it is cut at the client area's edge (ledger ruling). On a
-// phone the window is fitted whole on the screen (`fitWhole`), as the Character window is (plan Decisions 10).
+// The tab control ends at x 448, past the 436 px client area: its pages are cut at the client area's edge (ledger ruling).
+// On a phone the window is fitted whole on the screen (`fitWhole`), as the Character window is (plan Decisions 10).
+//
+// 2026-11-30 (party-window, the owner: "compare it to the original v15 party window look"), the controls as Neuz draws
+// them, which the window had not:
+//
+//   CWndStatic::Create / OnDraw   _Interface/WndControl.cpp:44-129   a group box (style 1) keeps DEF_CTRL_GROUP
+//                                                                    "WndEditTile200.tga" tiled (ResManager.h:9,
+//                                                                    WndNeuz.cpp:588-595), its title white at (4, 4); a
+//                                                                    plain static's title blue 0xff2e70a9 at (2, 2); both
+//                                                                    drawn twice a pixel apart, in the theme's text font
+//                                                                    (Verdana 9: propLang.txt)
+//   CWndTabCtrl                   WndControl.cpp:4183-4458           the edit tiles (WndEditTile00 to 08) over the tab
+//                                                                    control, 15 px short of its right, the pages on them;
+//                                                                    the strip (`tabStrip`) on its last 20 px; the titles
+//                                                                    at x + 2, 17 px above its bottom
 
 import type { Texts } from '../../gameData';
 import { handOverCheck, leaveTarget, modeChoice, partyExpText } from '../../party/partyRules';
 import type { UiArt } from '../art';
-import { themeUrl } from '../art';
 import { pictureButton, place } from '../button';
 import { radioButton } from '../radio';
 import type { RadioButton } from '../radio';
 import type { ControlRect } from '../button';
 import { WindowFrame } from '../frame';
-import { TAB_TILE, TAB_TILE_HEIGHT, chosenTabTiles, tabStripTiles } from '../tiles';
+import { EDIT, TAB_TILE_HEIGHT, editTiles, tabStrip } from '../tiles';
 import { MemberList, memberRows } from './memberList';
 import type { PartyView } from './memberList';
 import { PartySkillTab } from './partySkillTab';
@@ -34,10 +47,16 @@ const HEIGHT = 336;
 const TITLE = 'Party';
 /** The client area of a window with a caption: 448 − 4 − 8 wide. */
 const CLIENT_WIDTH = WIDTH - 12;
-/** WIDC_TABCTRL1 (resdata.inc:21556), cut at the client area's right edge. */
-const TABS: ControlRect = { left: 10, top: 118, width: CLIENT_WIDTH - 10, height: 148 };
-/** The strip of tabs at the tab control's bottom. */
+/** WIDC_TABCTRL1 (resdata.inc:21556), 10,118-448,266. */
+const TABS: ControlRect = { left: 10, top: 118, width: 438, height: 148 };
+/** `rect.right -= 15`: the tab control's tiles and strip stop 15 px short of its right (WndControl.cpp:4326, :4410). */
+const DRAWN = TABS.width - 15;
+/** The strip of tabs at the tab control's bottom: the pages take the rest (`InsertItem`, :4585-4587). */
 const STRIP = 18;
+/** A page: the tab control less its strip (438 x 130), shown as far as the client area's right edge. */
+const PAGE: ControlRect = { left: TABS.left, top: TABS.top, width: TABS.width, height: TABS.height - STRIP };
+/** DEF_CTRL_GROUP, a group box's tiles. */
+const GROUP_TILE = 'WndEditTile200.tga';
 /** The group boxes, the labels and the values (resdata.inc:21403-21547). */
 const GROUPS: ReadonlyArray<[string, ControlRect]> = [
   ['Party Information', { left: 8, top: 8, width: 138, height: 18 }],
@@ -108,7 +127,8 @@ export class PartyWindow {
   private readonly values = new Map<string, HTMLElement>();
   private view: PartyView | null = null;
   private tab = 0;
-  private readonly tabTiles: HTMLElement;
+  /** The strip of tabs, made again for each tab chosen. */
+  private strip: HTMLElement;
 
   constructor(private readonly art: UiArt, private readonly texts: Texts, private readonly doc: Document = document) {
     const mobile = doc.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true;
@@ -119,30 +139,39 @@ export class PartyWindow {
     // 2026-11-20 (mouse-drag-ui): its place kept for the next time (regInfo.dat, frame.ts `rememberAs`)
     frame.rememberAs = 'APP_PARTY';
     const body = frame.body;
-    for (const [title, rect] of GROUPS) body.append(this.label('hud-party-group', title, rect));
+    for (const [title, rect] of GROUPS) {
+      const group = this.label('hud-party-group', title, rect);
+      group.prepend(editTiles(doc, art, Math.trunc(rect.width / EDIT), Math.trunc(rect.height / EDIT), GROUP_TILE));
+      body.append(group);
+    }
     for (const [title, rect] of LABELS) body.append(this.label('hud-party-label', title, rect));
     for (const [key, rect] of VALUES) {
       const value = this.label('hud-party-value', '', rect);
-      value.dataset.value = key;
-      this.values.set(key, value);
+      const text = value.querySelector<HTMLElement>('.hud-party-static-text')!;
+      text.dataset.value = key;
+      this.values.set(key, text);
       body.append(value);
     }
-    const panelRect = { left: TABS.left, top: TABS.top, width: TABS.width, height: TABS.height - STRIP };
+    // the tab control's edit tiles, every 8 px over its whole height, under its pages (AdditionalSkinTexture, :4320-4365)
+    const tiles = editTiles(doc, art, Math.trunc(DRAWN / EDIT), Math.trunc(TABS.height / EDIT));
+    tiles.classList.add('hud-party-tab-tiles');
+    place(tiles, { ...TABS, width: Math.trunc(DRAWN / EDIT) * EDIT });
+    body.append(tiles);
+    // the pages, shown as far as the client area's edge; the skill grid of the whole page (`GetClientRect`, :885-887)
+    const shown = { ...PAGE, width: CLIENT_WIDTH - PAGE.left };
     this.members = new MemberList(art, doc);
     this.members.onPress = (playerId) => this.press(playerId);
     const skills = doc.createElement('div');
     skills.className = 'hud-party-skills';
-    this.skillTab = new PartySkillTab(art, { width: panelRect.width, height: panelRect.height }, doc);
+    this.skillTab = new PartySkillTab(art, { width: PAGE.width, height: PAGE.height }, doc);
     skills.append(this.skillTab.element);
     this.panels = [this.members.element, skills];
     for (const panel of this.panels) {
-      place(panel, panelRect);
+      place(panel, shown);
       body.append(panel);
     }
-    this.tabTiles = doc.createElement('div');
-    this.tabTiles.className = 'hud-party-tabs';
-    place(this.tabTiles, { left: TABS.left, top: TABS.top + TABS.height - TAB_TILE_HEIGHT, width: TABS.width, height: TAB_TILE_HEIGHT });
-    body.append(this.tabTiles);
+    this.strip = doc.createElement('div');
+    body.append(this.strip);
     for (const [name, label, picture, rect] of BUTTONS) {
       const button = pictureButton(doc, art, picture, rect, rect.width, () => this.pressButton(name));
       button.dataset.button = name;
@@ -236,29 +265,14 @@ export class PartyWindow {
   showTab(tab: number): void {
     this.tab = tab;
     this.panels.forEach((panel, i) => { panel.hidden = i !== tab; });
-    const columns = Math.trunc(TABS.width / TAB_TILE);
-    const tile = (index: number, left: number, width = TAB_TILE): HTMLElement => {
-      const element = this.doc.createElement('div');
-      place(element, { left, top: 0, width, height: TAB_TILE_HEIGHT });
-      element.style.backgroundImage = themeUrl(this.art, `WndTabTile${String(index).padStart(2, '0')}.bmp`);
-      element.style.backgroundSize = '100% 100%';
-      return element;
-    };
-    const tiles = tabStripTiles(columns, TAB_TITLES.length).map((index, i) => tile(index, i * TAB_TILE));
-    for (const chosen of chosenTabTiles(columns, TAB_TITLES.length, tab)) tiles.push(tile(chosen.index, chosen.left, chosen.width));
-    const length = Math.trunc(TABS.width / TAB_TITLES.length);
-    const titles = TAB_TITLES.map(([id, english], i) => {
-      const title = this.doc.createElement('button');
-      title.type = 'button';
-      title.className = 'hud-party-tab';
-      title.dataset.tab = String(i);
-      title.setAttribute('aria-pressed', String(i === tab));
-      title.textContent = this.text(id, english);
-      place(title, { left: i * length, top: 0, width: length, height: TAB_TILE_HEIGHT });
-      title.addEventListener('click', () => this.showTab(i));
-      return title;
-    });
-    this.tabTiles.replaceChildren(...tiles, ...titles);
+    // the strip on the tab control's last 20 px, 15 px short of its right; the chosen title black, the other white
+    const titles = TAB_TITLES.map(([id, english]) => this.text(id, english));
+    const strip = tabStrip(this.doc, this.art, DRAWN, titles, tab, (chosen) => this.showTab(chosen));
+    strip.classList.add('hud-party-tabs');
+    place(strip, { left: TABS.left, top: TABS.top + TABS.height - TAB_TILE_HEIGHT, width: DRAWN, height: TAB_TILE_HEIGHT });
+    for (const title of strip.querySelectorAll('.hud-tab-title')) title.classList.add('hud-party-tab');
+    this.strip.replaceWith(strip);
+    this.strip = strip;
   }
 
   get currentTab(): number {
@@ -279,10 +293,14 @@ export class PartyWindow {
     if (view !== null) this.update(view);
   }
 
+  /** A static at `rect`: its title in a span the style sheet places (2, 2) in, a group box's (4, 4). */
   private label(cls: string, text: string, rect: ControlRect): HTMLElement {
     const element = this.doc.createElement('div');
     element.className = cls;
-    element.textContent = text;
+    const title = this.doc.createElement('span');
+    title.className = 'hud-party-static-text';
+    title.textContent = text;
+    element.append(title);
     place(element, rect);
     return element;
   }

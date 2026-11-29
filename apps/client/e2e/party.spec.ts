@@ -97,7 +97,13 @@ test('invite from the player menu: MEMBERREQUEST; the new party fills the window
   await expect(rows(page)).toHaveCount(2);
   await expect(column(page, 'mark')).toHaveText(['L', 'M']);
   await expect(column(page, 'name')).toHaveText(['Webby', 'Lead']);
-  await expect(rows(page).nth(1).locator('.hud-party-hp-fill')).toHaveCSS('width', '110px');
+  // a full bar: 110 px asked, 108 drawn (RenderGauge's whole 4 px slices, 2026-11-30)
+  await expect(rows(page).nth(1).locator('.hud-party-hp-fill')).toHaveAttribute('data-width', '110');
+  await expect(rows(page).nth(1).locator('.hud-party-hp-fill')).toHaveCSS('width', '108px');
+  // 2026-11-30, the V15 look: the group titles white on their bars, the statics blue, the list on the white edit tiles
+  await expect(page.locator('.hud-party .hud-party-group .hud-party-static-text').first()).toHaveCSS('color', 'rgb(255, 255, 255)');
+  await expect(page.locator('.hud-party .hud-party-label .hud-party-static-text').first()).toHaveCSS('color', 'rgb(46, 112, 169)');
+  await expect(page.locator('.hud-party .hud-party-tab-tiles')).toBeVisible();
   // 2026-11-05: the tab pictures sit in one row inside their strip (each was a block, stacked into a long bar down the
   // screen), and the title is white
   const strip = (await page.locator('.hud-party .hud-party-tabs').boundingBox())!;

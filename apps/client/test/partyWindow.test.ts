@@ -84,7 +84,57 @@ describe('PartyWindow ([R §7.2])', () => {
     const rows = [...window.frame.element.querySelectorAll<HTMLElement>('.hud-party-row')];
     expect(rows.map((row) => row.dataset.player)).toEqual([String(WEBBY), String(LEAD), String(FAR)]);
     expect(rows[1]!.textContent).toContain('Leadingt...');
-    expect(rows[1]!.querySelector<HTMLElement>('.hud-party-hp-fill')!.style.width).toBe('55px');
+    const fill = rows[1]!.querySelector<HTMLElement>('.hud-party-hp-fill')!;
+    // 2026-11-30: 55 px asked, drawn as RenderGauge draws it in whole 4 px slices of GauEmptyNormal: 52
+    expect([fill.dataset.width, fill.style.width]).toEqual(['55', '52px']);
+    // out of view: the empty bar alone
+    expect(rows[2]!.querySelector<HTMLElement>('.hud-party-hp-fill')!.hidden).toBe(true);
+  });
+
+  it('2026-11-30, the V15 look: the group boxes on WndEditTile200, the statics in their own boxes', () => {
+    const window = open(party([WEBBY, LEAD]));
+    const element = window.frame.element;
+    const groups = [...element.querySelectorAll<HTMLElement>('.hud-party-group')];
+    expect(groups.map((group) => group.textContent)).toEqual(['Party Information', 'EXP Share', 'Distribute Item']);
+    expect(groups.map((group) => [group.style.left, group.style.top, group.style.width, group.style.height])).toEqual([
+      ['8px', '8px', '138px', '18px'], ['190px', '8px', '92px', '20px'], ['316px', '8px', '114px', '20px'],
+    ]);
+    // a group box's nine pieces of WndEditTile200 to 208 (DEF_CTRL_GROUP), the title over them
+    const pictures = [...groups[0]!.querySelectorAll<HTMLElement>('.hud-edit-tiles > div')].map((piece) => piece.style.backgroundImage);
+    expect(pictures[0]).toContain('wndedittile200');
+    expect(pictures.length > 0 && pictures.every((url) => /wndedittile20[0-8]/.test(url))).toBe(true);
+    expect(groups[0]!.lastElementChild!.className).toBe('hud-party-static-text');
+    const labels = [...element.querySelectorAll<HTMLElement>('.hud-party-label .hud-party-static-text')];
+    expect(labels.map((label) => label.textContent)).toEqual(['Name', 'Level', 'Exp', 'Points']);
+  });
+
+  it('2026-11-30, the V15 look: the tab control\'s edit tiles under the pages, 15 px short; the strip on its last 20 px', () => {
+    const window = open(party([WEBBY, LEAD]));
+    const body = window.frame.body;
+    const tiles = body.querySelector<HTMLElement>(':scope > .hud-party-tab-tiles')!;
+    // 438 - 15 = 423: 52 tiles of 8 px, 148 / 8 = 18 rows
+    expect([tiles.style.left, tiles.style.top, tiles.style.width, tiles.style.height]).toEqual(['10px', '118px', '416px', '148px']);
+    const children = [...body.children];
+    expect(children.indexOf(tiles)).toBeLessThan(children.indexOf(body.querySelector('.hud-party-members')!));
+    const strip = body.querySelector<HTMLElement>(':scope > .hud-party-tabs')!;
+    expect([strip.style.left, strip.style.top, strip.style.width]).toEqual(['10px', '246px', '423px']);
+    const titles = [...strip.querySelectorAll<HTMLButtonElement>('.hud-party-tab')];
+    expect(titles.map((title) => [title.textContent, title.getAttribute('aria-pressed')])).toEqual([['Information', 'true'], ['Skill', 'false']]);
+    titles[1]!.click();
+    expect(window.currentTab).toBe(1);
+    const again = body.querySelector<HTMLElement>(':scope > .hud-party-tabs')!;
+    expect(body.querySelectorAll('.hud-party-tabs')).toHaveLength(1);
+    expect([...again.querySelectorAll('.hud-party-tab')].map((title) => title.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+    expect(window.panels.map((panel) => panel.hidden)).toEqual([true, false]);
+  });
+
+  it('2026-11-30, the V15 look: each HP bar\'s empty gauge white at 108 px, its fill red at alpha 0x64', () => {
+    const window = open(party([WEBBY, LEAD]));
+    const bar = window.frame.element.querySelector<HTMLElement>('.hud-party-row .hud-party-hp')!;
+    const [empty, fill] = [...bar.querySelectorAll<HTMLElement>(':scope > .hud-gauge')];
+    expect([empty!.dataset.gauge, empty!.style.width, empty!.style.opacity]).toEqual(['party-hp-empty', '108px', '1']);
+    expect([fill!.dataset.gauge, fill!.style.width, fill!.style.opacity]).toEqual(['party-hp', '108px', String(0x64 / 255)]);
+    expect((fill!.children[1] as HTMLElement).style.backgroundColor).toBe('rgb(255, 0, 0)');
   });
 
   it('a click selects a row; another member in view becomes the target, the own row clears it, a far member leaves it', () => {
@@ -213,7 +263,7 @@ describe('MemberList: rows kept while their members stay (final review)', () => 
     // the HP of a member in a fight changes between the press and its let-go
     list.update([row(1, 0, 109), row(2, 1, 100, true)]);
     expect(second.isConnected).toBe(true);
-    expect(second.querySelector<HTMLElement>('.hud-party-hp-fill')!.style.width).toBe('100px');
+    expect(second.querySelector<HTMLElement>('.hud-party-hp-fill')!.dataset.width).toBe('100');
     expect(second.querySelector<HTMLElement>('.hud-party-selected')!.hidden).toBe(false);
     second.click();
     expect(pressed.mock.calls).toEqual([[2]]);
