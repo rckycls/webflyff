@@ -54,6 +54,14 @@ export const OWN_ICON_FILES = {
   vote: 'Icon_Vote.png',
 } as const;
 
+/**
+ * 2026-11-29 (owner, "change the icons for wing cards and also the wing capes add a distinction for inventory icons"): the
+ * own item icons' URLs (src/icons/items/: the wing cards', the wing capes' cape-marked ones), as `ui/ownitem/<file>`
+ * (items/wingCards.ts names them).
+ */
+const OWN_ITEM_ICONS = Object.entries(import.meta.glob<string>('../../icons/items/*.png', { eager: true, import: 'default' }))
+  .map(([file, url]): [string, string] => [`ui/ownitem/${file.slice(file.lastIndexOf('/') + 1)}`, url]);
+
 /** The job portraits' URLs (the build's), by file name (`job6_m.png`). */
 const JOB_PORTRAITS = Object.entries(import.meta.glob<string>('../../icons/jobs/*.png', { eager: true, import: 'default' }))
   .map(([file, url]): [string, string] => [`ui/jobs/${file.slice(file.lastIndexOf('/') + 1)}`, url]);
@@ -97,4 +105,5 @@ export const OWN_ICONS: ReadonlyMap<string, string> = new Map([
   ['ui/bare/icon_fullscreen.png', fullscreenBare],
   ['ui/bare/icon_fullscreenexit.png', fullscreenExitBare],
   ...JOB_PORTRAITS,
+  ...OWN_ITEM_ICONS,
 ]);

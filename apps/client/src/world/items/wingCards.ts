@@ -38,16 +38,22 @@ export interface WingCard {
   dst: number;
   /** The colour of this kind's wisps. */
   colour: number;
-  /** An element card's picture of the same colour (the cards have no art of their own). */
+  /** Its icon: 2026-11-29 (owner, "change the icons for wing cards") FlyffWeb's own (OWN_ITEM_ICON); was an element card's. */
   icon: string;
 }
 
+/**
+ * 2026-11-29: the key prefix of FlyffWeb's own item icons (src/icons/items/, drawn by scripts/drawWindowIcons.ts, found by
+ * hud/ownIcons.ts). Only the key is named here: this module also runs in Node (the e2e tests), which loads no pictures.
+ */
+const OWN_ITEM_ICON = 'ui/ownitem/';
+
 /** II_GEN_MAT_WINGCARD_STR, _DEX, _INT, _STA (Resource/defineItem.h 20290-20293). */
 export const WING_CARDS: readonly WingCard[] = [
-  { id: 20290, kind: 1, stat: 'STR', word: 'Strength', dst: 1, colour: 0xff5a3c, icon: 'ui/item/itm_genmatelefire.png' },
-  { id: 20291, kind: 2, stat: 'DEX', word: 'Dexterity', dst: 2, colour: 0x6dff9a, icon: 'ui/item/itm_genmatelewind.png' },
-  { id: 20292, kind: 3, stat: 'INT', word: 'Intelligence', dst: 3, colour: 0xb98bff, icon: 'ui/item/itm_genmatelewater.png' },
-  { id: 20293, kind: 4, stat: 'STA', word: 'Stamina', dst: 4, colour: 0x4fb6ff, icon: 'ui/item/itm_genmateleriver.png' },
+  { id: 20290, kind: 1, stat: 'STR', word: 'Strength', dst: 1, colour: 0xff5a3c, icon: `${OWN_ITEM_ICON}wingcard_str.png` },
+  { id: 20291, kind: 2, stat: 'DEX', word: 'Dexterity', dst: 2, colour: 0x6dff9a, icon: `${OWN_ITEM_ICON}wingcard_dex.png` },
+  { id: 20292, kind: 3, stat: 'INT', word: 'Intelligence', dst: 3, colour: 0xb98bff, icon: `${OWN_ITEM_ICON}wingcard_int.png` },
+  { id: 20293, kind: 4, stat: 'STA', word: 'Stamina', dst: 4, colour: 0x4fb6ff, icon: `${OWN_ITEM_ICON}wingcard_sta.png` },
 ];
 
 const BY_ID: ReadonlyMap<number, WingCard> = new Map(WING_CARDS.map((card) => [card.id, card]));
@@ -142,9 +148,35 @@ function cardProp(card: WingCard): WebItemProp {
 
 export const WING_CARD_PROPS: readonly WebItemProp[] = WING_CARDS.map(cardProp);
 
-/** The catalog with the wing cards, each added when the converted catalog lacks it. */
+/**
+ * The flying wings' icons the wing capes take (propItem.txt 20250-20260; Angel02 and Prophet02 share 01's), which have a
+ * cape-marked copy among FlyffWeb's own item icons (scripts/drawWindowIcons.ts).
+ */
+export const WING_CAPE_ICONS: readonly string[] = [
+  'itm_ridridwinfeather01', 'itm_ridridwinfeather02', 'itm_ridridwinangel01', 'itm_ridridwinprophet01',
+  'itm_ridridbutterpeacock01', 'itm_ridridbutterbujun01', 'itm_ridridbuttermolpo01', 'itm_ridridbuttertrans01',
+  'itm_ridriddragonfly01',
+];
+
+/**
+ * 2026-11-29 (owner, "the wing capes add a distinction for inventory icons"): a wing cape's icon, its flying wing's with
+ * a small crimson cape in the corner; any other icon as it is.
+ */
+export function wingCapeIcon(icon: string): string {
+  const name = /^ui\/item\/(.+)\.png$/.exec(icon)?.[1];
+  return name !== undefined && WING_CAPE_ICONS.includes(name) ? `${OWN_ITEM_ICON}cape_${name}.png` : icon;
+}
+
+/**
+ * The catalog with the wing cards, each added when the converted catalog lacks it; 2026-11-29: and the wing capes with
+ * their cape-marked icons (wingCapeIcon), so that a cape is told from the flying wing of the same picture.
+ */
 export function withWingCards(props: Map<number, WebItemProp>): Map<number, WebItemProp> {
   for (const prop of WING_CARD_PROPS) if (!props.has(prop.id)) props.set(prop.id, prop);
+  for (let id = WING_CAPE_FIRST; id <= WING_CAPE_LAST; id++) {
+    const cape = props.get(id);
+    if (cape?.icon) props.set(id, { ...cape, icon: wingCapeIcon(cape.icon) });
+  }
   return props;
 }
 
