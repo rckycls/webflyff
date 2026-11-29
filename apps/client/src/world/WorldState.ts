@@ -40,6 +40,11 @@ function syncMountSpeed(m: Mover): void {
 
 /** `AII_MONSTER` (`Resource/defineNeuz.h:6`): the `dwAI` of a monster in `propMover.txt`. */
 const AII_MONSTER = 2;
+/**
+ * `AII_PET` (`Resource/defineNeuz.h:9`): the `dwAI` of a pick-up pet's (and a buff pet's) mover, the World's `CAIPet`,
+ * which goes through objects (2026-11-29, `MoverBody.throughObjects`).
+ */
+const AII_PET = 5;
 /** `II_WEA_HAN_HAND` (`Resource/defineItem.h:25`): the bare hand's item, a player's active hand when it is empty. */
 const II_WEA_HAN_HAND = 11;
 /** `NULL_ID`, an item column written `=`: no item. */
@@ -775,7 +780,7 @@ export class WorldState {
    * monster (`Mover.flying`), which `CActionMover::ProcessCollision` moves with `ProcessCollisionFly`
    * (`ActionMover.cpp:176-191`). Players, monsters and NPCs collide alike: `CMover::Process` runs
    * `ProcessCollisionGround` for every other mover (`Mover.cpp:3884`), and its exceptions are overruled
-   * (`ActionMoverCollision.cpp:193`).
+   * (`ActionMoverCollision.cpp:193`). A pick-up pet goes through the objects (2026-11-29, `build`'s `throughObjects`).
    */
   step(): void {
     this.steps++;
@@ -934,7 +939,9 @@ export class WorldState {
     const halved = !added.isPlayer && prop?.ai === AII_MONSTER;
     const speed = f32((halved ? f32(tableSpeed / 2) : tableSpeed) * f32(speedFactor));
     const flyingNpc = !added.isPlayer && prop?.flying === true;
-    const act = new ActionMover({ pos: added.pos, angle: added.angle, speed, isPlayer: added.isPlayer, flying: flyingNpc });
+    // 2026-11-29 (owner): a pick-up pet goes through objects, as the patched World's ProcessCollisionGround lets it
+    const throughObjects = !added.isPlayer && prop?.ai === AII_PET;
+    const act = new ActionMover({ pos: added.pos, angle: added.angle, speed, isPlayer: added.isPlayer, flying: flyingNpc, throughObjects });
     act.motion = added.motion;
     act.stateFlag = added.stateFlag >>> 0;
     act.state = added.state >>> 0;
