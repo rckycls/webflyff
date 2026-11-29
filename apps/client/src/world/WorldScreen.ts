@@ -1282,7 +1282,8 @@ export class WorldScreen {
         (questId) => this.questCatalog?.get(questId)?.repeat === true);
       // 2026-11-05: the server's numbers (awakenings, sets, sockets, the run) stay over a world change, as it sends them
       // only anew; 2026-11-24: kept before the bundle, so that the own mover is made with them (its run, `syncOwnRun`),
-      // and the new world's HIGH_RATE_STATS in the bundle, if any, replaces them
+      // and the new world's HIGH_RATE_STATS in the bundle, if any, replaces them; 2026-11-29: the task bar too, which no
+      // world change sends again (a TASKBAR in the bundle would replace it)
       this.own.keepServerStats(previousOwn);
       // 2026-11-10: the angel's EXP and level (ObjSerializeOpt.cpp:582-583)
       this.angelInfo = { exp: added.player?.own?.angelExp ?? 0n, level: added.player?.own?.angelLevel ?? 0 };
