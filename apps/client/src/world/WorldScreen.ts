@@ -2012,7 +2012,7 @@ export class WorldScreen {
     this.hud!.element.append(this.buffStatus.element, this.targetBuffs.element);
     this.minimap?.open();
     this.element.addEventListener('contextmenu', this.onContextMenu);
-    this.page?.overlay.setCompact(view.matchMedia?.('(max-width: 1000px) and (pointer: coarse)').matches === true);
+    this.page?.overlay.setCompact(view.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true);
     this.keyboard = new KeyboardInput(view, { arrows: false });
     // Piece 7 M5: in the air Tab is the targets', not the page's focus
     this.keyboard.preventDefault = (code) => code === 'Tab' && this.world?.self()?.act.isFlying() === true;
@@ -2172,7 +2172,7 @@ export class WorldScreen {
       sendPiercingSize: (item, moon, protect) => this.session.sendPiercingSize(item, moon, protect),
       sendSmeltSafety: (item, material, scroll, smelting) => this.session.sendSmeltSafety(item, material, scroll, smelting),
       now: () => performance.now(),
-      mobile: () => doc.defaultView?.matchMedia?.('(max-width: 1000px) and (pointer: coarse)').matches === true,
+      mobile: () => doc.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true,
       bagOpen: () => this.inventoryWindow?.frame.isOpen === true,
       closeBag: () => this.inventoryWindow?.frame.close(),
       ui: { art: this.hudArt!, doc, layer: () => this.hud?.element ?? null },
@@ -2202,7 +2202,7 @@ export class WorldScreen {
       soundId: (id) => this.sounds?.serverSound(id),
       sendMakeGem: (weapon) => this.session.sendUltimateMakeGem(weapon),
       sendSetGem: (weapon, jewel) => this.session.sendUltimateSetGem(weapon, jewel),
-      mobile: () => doc.defaultView?.matchMedia?.('(max-width: 1000px) and (pointer: coarse)').matches === true,
+      mobile: () => doc.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true,
       bagOpen: () => this.inventoryWindow?.frame.isOpen === true,
       openBag: () => { if (this.inventoryWindow?.frame.isOpen !== true) this.openWindow('inventory'); },
       closeBag: () => this.inventoryWindow?.frame.close(),
@@ -2226,7 +2226,7 @@ export class WorldScreen {
       reserved: (id) => this.bagReserved.get(id) ?? 0,
       dieFlag: (on) => { this.bagDieFlag = on; if (this.own) this.inventoryWindow?.update(this.own, true); },
       send: (packet) => this.sendItemNpc(packet),
-      mobile: () => doc.defaultView?.matchMedia?.('(max-width: 1000px) and (pointer: coarse)').matches === true,
+      mobile: () => doc.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true,
       bagOpen: () => this.inventoryWindow?.frame.isOpen === true,
       openBag: () => { if (this.inventoryWindow?.frame.isOpen !== true) this.openWindow('inventory'); },
       closeBag: () => this.inventoryWindow?.frame.close(),
@@ -2288,7 +2288,7 @@ export class WorldScreen {
         const bag = frame.element.getBoundingClientRect(), at = layer.getBoundingClientRect();
         return { x: bag.left - at.left, y: bag.top - at.top, width: bag.width };
       },
-      mobile: () => doc.defaultView?.matchMedia?.('(max-width: 1000px) and (pointer: coarse)').matches === true,
+      mobile: () => doc.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true,
       ui: { art: this.hudArt!, doc, layer: () => this.hud?.element ?? null },
     });
     // 2026-11-15: the beauty shop's hair and face windows (beauty/beautyWindows.ts)
@@ -2313,7 +2313,7 @@ export class WorldScreen {
         const bag = frame.element.getBoundingClientRect(), at = layer.getBoundingClientRect();
         return { x: bag.left - at.left, y: bag.top - at.top, width: bag.width };
       },
-      mobile: () => doc.defaultView?.matchMedia?.('(max-width: 1000px) and (pointer: coarse)').matches === true,
+      mobile: () => doc.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true,
       pictures: {
         look: (change, held) => this.beautyLookOf(change, held),
         male: () => this.world?.self()?.added.player?.sex === 0,
@@ -2625,7 +2625,7 @@ export class WorldScreen {
     }, (error) => this.reportOnce(`buff pet portrait: ${messageOf(error)}`, error));
     // Neuz's chat window (2026-11-09, docs/superpowers/specs/2026-11-09-chat-desktop-research.md); 2026-11-12 (owner): the
     // phone's too, docked on its task bar each frame (NeuzChat.dock), in place of the phone's own chat (chatWindow.ts)
-    const phone = view.matchMedia?.('(max-width: 1000px) and (pointer: coarse)').matches === true;
+    const phone = view.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true;
     this.chatWindow ??= new NeuzChat({
       send: (text) => this.session.sendChat('nearby', text, ''),
       // 2026-11-11: the chat takes the keys only; a walk to a clicked point, the auto-run and a flight go on (letGoOfKeys)
@@ -6892,7 +6892,7 @@ this.follow(world, stage);
 
   private readonly onResize = (): void => {
     this.resized = true;
-    this.page?.overlay.setCompact(this.element.ownerDocument.defaultView?.matchMedia?.('(max-width: 1000px) and (pointer: coarse)').matches === true);
+    this.page?.overlay.setCompact(this.element.ownerDocument.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true);
     const turned = isTurned(this.element.ownerDocument);
     const turnedNow = turned !== this.wasTurned;
     this.wasTurned = turned;

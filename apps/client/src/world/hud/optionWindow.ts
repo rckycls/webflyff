@@ -531,7 +531,7 @@ export class OptionWindow {
   private readonly drawn: number;
 
   constructor(private readonly art: UiArt, private readonly host: OptionHost, private readonly doc: Document = document) {
-    this.mobile = doc.defaultView?.matchMedia?.('(max-width: 1000px) and (pointer: coarse)').matches === true;
+    this.mobile = doc.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true;
     const phoneTabs = { x: 4, y: 4 };
     const at = this.mobile ? phonePlacement(phoneTabs) : desktopPlacement();
     const videoAt = this.mobile ? phoneVideoPlacement(phoneTabs) : desktopVideoPlacement();

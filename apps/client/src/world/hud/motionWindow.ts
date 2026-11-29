@@ -85,7 +85,7 @@ export class MotionWindow {
   private tooltip: HTMLElement | null = null;
 
   constructor(private readonly art: UiArt, private readonly host: MotionWindowHost, private readonly doc: Document = document) {
-    this.mobile = doc.defaultView?.matchMedia?.('(max-width: 1000px) and (pointer: coarse)').matches === true;
+    this.mobile = doc.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true;
     this.tabs = this.mobile ? PHONE_TABS : TABS;
     const title = host.text('TID_APP_MOTION') || 'Motion';
     this.frame = new WindowFrame(title, art, this.mobile

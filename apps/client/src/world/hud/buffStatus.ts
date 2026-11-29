@@ -148,7 +148,7 @@ const PHONE_PITCH_X = 22;
 const pitchAcross = (scale: number): number => (scale === 1 ? PITCH : PHONE_PITCH_X);
 /** The time on an icon: one unit (2026-11-14), so two side by side never read as one; the tooltips keep their clocks. */
 const iconTime = (ms: number): string => formatDuration(ms, 'ms', 1);
-const PHONE_QUERY = '(max-width: 1000px) and (pointer: coarse)';
+const PHONE_QUERY = '(max-width: 1600px) and (pointer: coarse)';
 /** Plain names of the first jobs' buffs' parameters (`DST_*`); the catalog's tooltip texts are not converted. */
 const PARAM_NAMES: Readonly<Record<number, string>> = {
   1: 'STR', 2: 'DEX', 3: 'INT', 4: 'STA', 8: 'Ranged block', 11: 'Speed', 14: 'Melee block', 24: 'Attack speed',

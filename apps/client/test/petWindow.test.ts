@@ -300,7 +300,7 @@ describe('the portrait\'s drawing (render/petPortrait.ts, pets review)', () => {
 });
 
 describe('the pet windows on a landscape phone (2026-11-12, owner: as big as the Status window)', () => {
-  const PHONE = '(max-width: 1000px) and (pointer: coarse)';
+  const PHONE = '(max-width: 1600px) and (pointer: coarse)';
   const onPhone = (phone: boolean, run: () => void) => {
     Object.defineProperty(window, 'matchMedia', {
       configurable: true, value: (query: string) => ({ matches: phone && (query === PHONE || query === '(pointer: coarse)') }),

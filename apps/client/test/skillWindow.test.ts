@@ -126,7 +126,7 @@ describe('the skill window for the four first jobs (Piece 7 M2)', () => {
 /** Runs `body` with the phone's media query matched. */
 function onPhone(body: () => void): void {
   Object.defineProperty(window, 'matchMedia', {
-    configurable: true, value: (query: string) => ({ matches: query === '(max-width: 1000px) and (pointer: coarse)' }),
+    configurable: true, value: (query: string) => ({ matches: query === '(max-width: 1600px) and (pointer: coarse)' }),
   });
   try {
     body();

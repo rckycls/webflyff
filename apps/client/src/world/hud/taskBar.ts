@@ -1119,8 +1119,12 @@ export class TaskBar {
     const safeBottom = parseFloat(style?.getPropertyValue('--game-safe-bottom') ?? '') || 0;
     const available = Math.max(0, (parent?.clientWidth ?? 0) - safeLeft - safeRight);
     // Typing and compatibility mouse events must not swap a phone's layout to the desktop bar.
-    const mobile = (this.view.matchMedia?.('(pointer: coarse)').matches === true || this.touch()) &&
-      (parent?.clientWidth ?? 0) <= 1000;
+    // 2026-11-29 (tablets): a touch screen up to 1600 px wide has the phone's bar, as the style sheet's phone rule
+    // (`(max-width: 1600px) and (pointer: coarse)`); a computer touched (`touch()`, its mouse the main pointer) keeps the
+    // old 1000 px, so that a touch laptop's bar does not go to the phone's while its style sheet stays the desktop's.
+    const layerWidth = parent?.clientWidth ?? 0;
+    const mobile = (this.view.matchMedia?.('(pointer: coarse)').matches === true && layerWidth <= 1600) ||
+      (this.touch() && layerWidth <= 1000);
     // The width from equal gutters (as when it stood centred), even with an asymmetric notch; it stands at the left (below).
     const width = mobile
       ? Math.round(PHONE_BAR_SHARE * Math.min(720, Math.max(0, (parent?.clientWidth ?? 0) - 2 * Math.max(safeLeft, safeRight) - 32)))

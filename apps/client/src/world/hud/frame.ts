@@ -80,7 +80,7 @@ export interface FrameLayout {
 }
 
 /** The rule every phone layout of the HUD follows (numpad.ts `PHONE`): no edges drag there, and no place is kept. */
-const PHONE = '(max-width: 1000px) and (pointer: coarse)';
+const PHONE = '(max-width: 1600px) and (pointer: coarse)';
 
 /** `GetResizeDir`'s band: 6 px in from the window's edges. */
 const RESIZE_BAND = 6;
@@ -583,7 +583,7 @@ export class WindowFrame {
    * cuts nothing.
    */
   private fit(): void {
-    this.scale = this.view().matchMedia?.('(max-width: 1000px) and (pointer: coarse)').matches === true ? this.mobileScale : 1;
+    this.scale = this.view().matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true ? this.mobileScale : 1;
     const layer = this.element.parentElement;
     if (this.fitWhole && layer !== null && layer.clientWidth > 0 && layer.clientHeight > 0) {
       this.scale = Math.min(1, (layer.clientWidth - 16) / this.width,
@@ -657,7 +657,7 @@ export class WindowFrame {
   }
 
   private restack(stack: readonly WindowFrame[]): void {
-    const phone = this.view().matchMedia?.('(max-width: 1000px) and (pointer: coarse)').matches === true;
+    const phone = this.view().matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true;
     let over = 0;
     stack.forEach((frame, i) => {
       // over a style sheet's own level of the phone's panels too (Siege Ranking's `.hud-gc` is 60 there)

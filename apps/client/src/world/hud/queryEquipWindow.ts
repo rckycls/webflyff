@@ -116,7 +116,7 @@ export class QueryEquipWindow {
   constructor(
     private readonly art: UiArt, private readonly data: TooltipData, private readonly doc: Document = document,
   ) {
-    this.mobile = doc.defaultView?.matchMedia?.('(max-width: 1000px) and (pointer: coarse)').matches === true;
+    this.mobile = doc.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true;
     this.frame = new WindowFrame(TITLE, art, { width: WIDTH, height: HEIGHT, texture: 'WndQueryEquip.tga', mobileScale: 1, fitWhole: true }, doc);
     this.frame.element.classList.add('hud-query-equip');
     this.frame.element.toggleAttribute('data-phone', this.mobile);

@@ -1495,10 +1495,13 @@ describe('TaskBar: stackable items, names, focus and room (WndTaskBar.cpp)', () 
       expect(menuOn(750, 342).menu.style.transform).toBe('scale(0.85)');
       // a phone shorter than the menu at 0.85: as the room allows
       expect(menuOn(568, 220).menu.style.transform).toBe(`scale(${(220 - 48 * (Math.round(0.56 * (568 - 32)) / 620)) / 276})`); // 2026-11-18: 276 px, nine lines a column
-      // a tall touch screen, wider than a phone, keeps one column, up to twice its size
+      // 2026-11-29: a tablet (a touch screen up to 1600 px wide) has the phone's layout, its menu at most 0.85 too
       expect(menuOn(1024, 900).menu.style.width).toBe('192px');
+      expect(menuOn(1024, 900).menu.style.transform).toBe('scale(0.85)');
+      // a tall touch screen wider than any tablet keeps one column, up to twice its size
+      expect(menuOn(1700, 900).menu.style.width).toBe('192px');
       // (2026-11-15: 496 px with Housing, Couple, Siege Ranking and Auto Play, a little under twice in 852 px)
-      expect(menuOn(1024, 900).menu.style.transform).toBe(`scale(${(900 - 48) / 472})`); // 2026-11-18: 472 px with V15's folders
+      expect(menuOn(1700, 900).menu.style.transform).toBe(`scale(${(900 - 48) / 472})`); // 2026-11-18: 472 px with V15's folders
     });
   });
 
@@ -1536,6 +1539,28 @@ describe('TaskBar: stackable items, names, focus and room (WndTaskBar.cpp)', () 
     bar.update(newVagrantWithBar(), BAR_DATA);
     // a first touch makes an 844 px screen a phone's (2026-11-13: its menu at most 0.85)
     expect(menu.style.transform).toBe('scale(0.85)');
+  });
+
+  it('2026-11-29 (tablets): a touch screen up to 1600 px wide has the phone\'s bar; a touched computer only up to 1000', () => {
+    const applets = (bar: TaskBar) => bar.element.querySelectorAll('.hud-slot[data-row="applet"]').length;
+    onTouchScreen(() => {
+      // an Android tablet (1280 x 800), an iPad Air (1180 x 820), a 12.9" iPad Pro (1366 x 1024): the phone's bar, no
+      // applet slots (they are the Start icons), 56% of the room between the gutters at most 720 wide
+      for (const [width, height] of [[1280, 800], [1180, 820], [1366, 1024], [1600, 1000]] as const) {
+        const { bar } = menuOn(width, height);
+        expect(applets(bar)).toBe(0);
+        expect(bar.element.style.width).toBe(`${Math.round(0.56 * 720)}px`);
+      }
+      // wider than any tablet: the computer's bar
+      expect(applets(menuOn(1601, 1000).bar)).toBe(18);
+    });
+    // a computer whose mouse is the main pointer, touched once (a touch laptop): its bar stays the computer's past 1000 px
+    const { bar } = menuOn(1280, 800);
+    const touch = pointer('pointerdown', 10, 10);
+    Object.defineProperty(touch, 'pointerType', { value: 'touch' });
+    document.body.dispatchEvent(touch);
+    bar.update(newVagrantWithBar(), BAR_DATA);
+    expect(applets(bar)).toBe(18);
   });
 
   it('keeps the mobile taskbar bounds while typing or clicking Send on a phone', () => {
@@ -3198,7 +3223,7 @@ describe('TaskBar: the party skills (Piece 7 M4, [R §8.1], [R §7.2])', () => {
 
 describe('the Character and Skill windows: the 2026-11-04 audit', () => {
   describe('the Skill window on a phone', () => {
-    const PHONE = '(max-width: 1000px) and (pointer: coarse)';
+    const PHONE = '(max-width: 1600px) and (pointer: coarse)';
     const onPhone = (run: () => void) => {
       Object.defineProperty(window, 'matchMedia', {
         configurable: true, value: (query: string) => ({ matches: query === PHONE || query === '(pointer: coarse)' }),
