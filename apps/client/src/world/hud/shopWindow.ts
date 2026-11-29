@@ -1,5 +1,8 @@
 import { BAG_PLACES, vipShopPrice } from '@flyffweb/protocol';
-import { createItemDetails, ownTooltipContext, ownVipLevel, positionItemDetails } from './itemDetails';
+import { createItemDetails, ownTax, ownTooltipContext, ownVipLevel, positionItemDetails } from './itemDetails';
+import { shopSellPrice } from '../items/itemTooltip';
+import { BULK_SELL_GAP_MS, REFUSAL_TEXT, bulkSellPlan, bulkSellQuestion, saleOfStack, sellRefusal } from '../items/bulkSell';
+import type { BulkSale } from '../items/bulkSell';
 import { COUNT_KEYS, CountPad, isPhone, numpad, textButton } from './numpad';
 import type { WebItemProp, WebNpc } from '@flyffweb/formats';
 import type { InventoryItem } from '@flyffweb/protocol';
@@ -28,20 +31,33 @@ interface ShopActions {
   buy(tab: number, id: number, count: number, itemId: number): void;
   /** 2026-11-15: a chip vendor's buy (SendBuyChipItem); without it a chip vendor sells nothing. */
   buyChip?(tab: number, id: number, count: number, itemId: number): void;
-  sell(id: number, count: number): void;
+  /** A sale; custom (2026-11-29, bulk sell): `quiet` for a bulk sale's stacks after the first (one trade sound for all). */
+  sell(id: number, count: number, quiet?: boolean): void;
   /** 2026-11-15: `g_WndMng.OpenMessageBox( text )`, an OK box; the shop's status line without it. */
   alert?(text: string): void;
+  /** custom (2026-11-29, bulk sell): an OK / Cancel box (CWndMessageBox, MB_OKCANCEL); without it the sale goes at once. */
+  confirm?(text: string, ok: () => void): void;
   /** 2026-11-20 (mouse-drag-ui): a line in the system messages (`PutString( prj.GetText( tid ) )`). */
   say?(tid: string): void;
   /** 2026-11-20 (mouse-drag-ui): a bag item a window holds (`IsUsingItem`): its sell box goes. */
   held?(id: number): boolean;
 }
 type Selection = { kind: 'buy' | 'sell'; tab: number; id: number; itemId: number };
+/** custom (2026-11-29, bulk sell): a bulk sale under way: the stacks still to send, those sent, and when the last went. */
+interface BulkRun { queue: BulkSale[]; sent: Array<{ objectId: number; itemId: number }>; total: number; timer: ReturnType<typeof setTimeout> | null; lastAt: number | null }
+/** How long the shop waits for the last sales' answers before it says how many stayed. */
+const BULK_SETTLE_MS = 5000;
 
 export class ShopWindow {
   readonly frame: WindowFrame;
   onOpen?: () => void;
   onClosed?: () => void;
+  /** custom (2026-11-29, bulk sell): the ticks changed (the bag draws them again). */
+  onPickChange?: () => void;
+  /** custom (2026-11-29, bulk sell): the bag's Select is on, the bag items ticked, and the sale under way. */
+  private picking = false;
+  private readonly ticked = new Set<number>();
+  private run: BulkRun | null = null;
   private id: number | null = null;
   private name = '';
   private metadata: WebNpc | undefined;
@@ -71,7 +87,10 @@ export class ShopWindow {
     const editPieces = [0, 2, 6, 8, 1, 7, 3, 5, 4].map(index => themeUrl(art, 'WndEditTile' + String(index).padStart(2, '0') + '.tga'));
     this.quantity.style.backgroundImage = editPieces.join(','); this.quantity.classList.add('classic-shop-edit');
     this.status = doc.createElement('p'); this.status.setAttribute('role', 'status'); this.status.className = 'shop-feedback'; this.status.hidden = true;
-    this.frame.onClose = () => { this.hideDetails(); this.confirms.close(); if (this.id !== null) this.actions.close(); this.id = null; this.tabs = null; this.selection = null; this.pending = null; this.pad = null; this.onClosed?.(); };
+    this.frame.onClose = () => {
+      this.hideDetails(); this.confirms.close(); if (this.id !== null) this.actions.close(); this.id = null; this.tabs = null; this.selection = null; this.pending = null; this.pad = null;
+      this.stopBulk(); this.onClosed?.();
+    };
     this.confirms = new ShopConfirmWindows(art, doc);
     // 2026-11-20 (mouse-drag-ui): a bag item dropped on the shop sells it (CWndShop::OnChildNotify's WIN_ITEMDROP)
     this.frame.element.addEventListener('dragover', (event) => {
@@ -87,7 +106,7 @@ export class ShopWindow {
   open(id: number, name: string, metadata?: WebNpc): void {
     if (!this.valid(id)) return;
     this.frame.close(); this.metadata = metadata; this.id = id; this.name = name; this.tabs = null; this.tab = 0; this.selection = null;
-    this.pending = null; this.revision = -1; this.gold = -1; this.setStatus('');
+    this.pending = null; this.revision = -1; this.gold = -1; this.setStatus(''); this.stopBulk();
     this.frame.open({ x: 240, y: 70 }); this.update(); this.onOpen?.(); this.actions.open(id);
   }
   receive(id: number, tabs: InventoryItem[][]): void {
@@ -122,9 +141,142 @@ export class ShopWindow {
     if (!this.check()) return;
     const own = this.own(); if (!own) return;
     const changed = own.inventoryRevision !== this.revision || own.gold !== this.gold;
+    this.settleBulk(own);
     if (this.pending !== null && changed) this.feedback('');
     if (this.pending !== null && performance.now() - this.pending > 5000) this.feedback('Request not confirmed. Check your inventory before trying again.');
-    if (changed) { this.revision = own.inventoryRevision; this.gold = own.gold; this.draw(); }
+    if (changed) {
+      this.revision = own.inventoryRevision; this.gold = own.gold;
+      // custom (2026-11-29, bulk sell): ticks of items gone from the bag go too
+      if (this.picking && this.run === null) for (const id of this.ticked) if (this.tickable(own, id) === undefined) this.ticked.delete(id);
+      this.draw();
+    }
+  }
+
+  // ---- custom (owner 2026-11-29): the bulk sale (items/bulkSell.ts) ------------------------------------------------------
+
+  /** The bag's Select is on (its taps tick items). */
+  get bulkPicking(): boolean { return this.picking; }
+  /** A bulk sale is under way (the ticks stay as they are). */
+  get bulkSelling(): boolean { return this.run !== null; }
+  isTicked(id: number): boolean { return this.picking && this.ticked.has(id); }
+
+  /** The bag's Select: on (nothing ticked yet) or off (the ticks dropped). Not while a sale is under way. */
+  toggleBulk(): void {
+    if (!this.check() || this.run !== null) return;
+    this.picking = !this.picking; this.ticked.clear();
+    if (this.selection?.kind === 'sell') this.selection = null;
+    this.draw();
+    this.setStatus(this.picking ? 'Tap the items to sell, then press Sell.' : '', 'info');
+    this.onPickChange?.();
+  }
+
+  /** A bag item tapped while Select is on: ticked, or unticked; one the shop never takes says why. */
+  tick(id: number): void {
+    if (!this.check() || !this.picking || this.run !== null) return;
+    const own = this.own(), item = own?.inventory?.get(id);
+    if (!own || !item) return;
+    if (this.selection?.kind === 'buy') {
+      this.selection = null;
+      for (const cell of this.frame.body.querySelectorAll('[data-stock-id].is-selected')) cell.classList.remove('is-selected');
+    }
+    if (this.ticked.delete(id)) { this.pickChanged(); return; }
+    const refusal = sellRefusal(item, this.data.itemProps.get(item.itemId), own.equipmentObjectIds.includes(id), this.actions.held?.(id) === true);
+    if (refusal === 'equipped') { this.setStatus(this.data.texts.get('TID_GAME_EQUIPTRADE')?.text ?? 'Equipped items cannot be sold.'); return; }
+    if (refusal !== null) { this.setStatus(REFUSAL_TEXT[refusal]); return; }
+    this.ticked.add(id);
+    this.pickChanged();
+  }
+
+  private pickChanged(): void {
+    const count = this.ticked.size;
+    this.setStatus(count === 0 ? '' : `${count} ${count === 1 ? 'item' : 'items'} ticked.`, 'info');
+    this.drawPrice();
+    this.onPickChange?.();
+  }
+
+  /** The bag item `id` as a tick takes it now: in the bag, not worn, not refused; else undefined. */
+  private tickable(own: OwnState, id: number): InventoryItem | undefined {
+    const item = own.inventory?.get(id);
+    if (item === undefined || !own.inventorySlots.slice(0, BAG_PLACES).includes(id)) return undefined;
+    const refusal = sellRefusal(item, this.data.itemProps.get(item.itemId), own.equipmentObjectIds.includes(id), this.actions.held?.(id) === true);
+    return refusal === null ? item : undefined;
+  }
+
+  /** One piece's sale price as the bag's tooltip says it (with the upgrade and the tax). */
+  private unitOf(item: InventoryItem): number {
+    const prop = this.data.itemProps.get(item.itemId);
+    return prop === undefined ? 0 : shopSellPrice(prop, item.abilityOption ?? 0, ownTax());
+  }
+
+  /** The ticked stacks as they stand, in the bag's order. */
+  private tickedSales(own: OwnState): { sales: BulkSale[]; premium: number } {
+    const sales: BulkSale[] = [];
+    let premium = 0;
+    for (const id of own.inventorySlots.slice(0, BAG_PLACES)) {
+      if (!this.ticked.has(id)) continue;
+      const item = this.tickable(own, id);
+      if (item === undefined) continue;
+      sales.push(saleOfStack(item, this.unitOf(item)));
+      if (item.charged === 1 || (item.resistSMItemId ?? 0) !== 0) premium++;
+    }
+    return { sales, premium };
+  }
+
+  /** Sell with items ticked: one box for them all (how many, the penya), then each stack in turn. */
+  private bulkSell(): void {
+    const own = this.own();
+    if (!own?.inventory) return;
+    if (this.run !== null || this.pending !== null) { this.setStatus('Waiting for the previous request.'); return; }
+    const { sales, premium } = this.tickedSales(own);
+    if (sales.length === 0) { this.feedback('Tap the items to sell first.'); return; }
+    const plan = bulkSellPlan(sales, own.gold);
+    if (plan.go.length === 0) { this.alert('', `Your penya would pass 2,100,000,000. Nothing was sold.`); return; }
+    const go = (): void => { if (this.check() && this.picking && this.run === null) this.startBulk(plan.go); };
+    if (this.actions.confirm === undefined) go();
+    else this.actions.confirm(bulkSellQuestion(plan, premium), go);
+  }
+
+  private startBulk(sales: BulkSale[]): void {
+    this.run = { queue: [...sales], sent: [], total: sales.length, timer: null, lastAt: null };
+    this.stepBulk();
+  }
+
+  /** The next stack still sellable goes; the next one a little later (BULK_SELL_GAP_MS). */
+  private stepBulk(): void {
+    const run = this.run, own = this.own();
+    if (run === null) return;
+    run.timer = null;
+    if (!this.check() || !own?.inventory) { this.stopBulk(); return; }
+    while (run.queue.length > 0) {
+      const sale = run.queue.shift()!, item = this.tickable(own, sale.objectId);
+      if (item === undefined) continue;
+      try { this.actions.sell(sale.objectId, Math.min(sale.count, item.count), run.sent.length > 0); }
+      catch (error) { this.stopBulk(); this.feedback(error instanceof Error ? error.message : 'Shop request failed.'); return; }
+      run.sent.push({ objectId: sale.objectId, itemId: item.itemId });
+      break;
+    }
+    this.setStatus(`Selling ${run.sent.length} of ${run.total}...`, 'info');
+    if (run.queue.length > 0) run.timer = setTimeout(() => this.stepBulk(), BULK_SELL_GAP_MS);
+    else run.lastAt = performance.now();
+  }
+
+  /** Each frame after the last sale went: once every stack sent left the bag (or 5 s on), the sale ends and says so. */
+  private settleBulk(own: OwnState): void {
+    const run = this.run;
+    if (run === null || run.lastAt === null) return;
+    const stayed = run.sent.filter(({ objectId, itemId }) => own.inventory?.get(objectId)?.itemId === itemId).length;
+    if (stayed > 0 && performance.now() - run.lastAt < BULK_SETTLE_MS) return;
+    const sold = run.sent.length - stayed;
+    this.stopBulk();
+    this.draw();
+    this.setStatus(stayed === 0 ? `Sold ${sold} ${sold === 1 ? 'item' : 'items'}.` : `Sold ${sold}. ${stayed} not sold: check your inventory.`, stayed === 0 ? 'info' : undefined);
+    this.onPickChange?.();
+  }
+
+  /** Select off, the ticks and any sale under way dropped (the shop shut, opened again or the sale over). */
+  private stopBulk(): void {
+    if (this.run?.timer != null) clearTimeout(this.run.timer);
+    this.run = null; this.picking = false; this.ticked.clear();
   }
   private bag(): InventoryItem[] {
     const own = this.own(); if (!own?.inventory) return [];
@@ -143,8 +295,7 @@ export class ShopWindow {
   private select(item: InventoryItem, kind: 'buy' | 'sell'): void {
     this.selection = { kind, tab: this.tab, id: item.objectId, itemId: item.itemId }; this.quantity.value = '1';
     for (const cell of this.frame.body.querySelectorAll<HTMLElement>('[data-stock-id]')) cell.classList.toggle('is-selected', kind === 'buy' && Number(cell.dataset.stockId) === item.objectId);
-    const displayPrice = this.frame.body.querySelector('output');
-    if (displayPrice) displayPrice.textContent = String(this.priceOf(this.selection));
+    this.drawPrice();
     this.setStatus('');
     // 2026-11-13: a new item's amount starts again, so a number pad open for the last one goes
     if (this.pad !== null) { this.pad = null; this.draw(); }
@@ -176,7 +327,11 @@ export class ShopWindow {
     this.pad = null;
     this.draw();
   }
-  private setStatus(text: string): void { this.status.textContent = text; this.status.hidden = !text; }
+  /** The status line; custom (2026-11-29, bulk sell): `info` for a line that is no refusal (drawn dark, not red). */
+  private setStatus(text: string, tone?: 'info'): void {
+    this.status.textContent = text; this.status.hidden = !text;
+    if (tone === undefined) delete this.status.dataset.tone; else this.status.dataset.tone = tone;
+  }
   private hideDetails(): void {
     this.hoverDetails?.remove(); this.hoverDetails = undefined;
     this.doc.removeEventListener('pointerdown', this.onPressAfterTip, true);
@@ -237,9 +392,10 @@ export class ShopWindow {
       });
       list.append(button);
     }
-    const price = this.doc.createElement('label'); price.className = 'shop-price'; price.append('Item Price');
+    const price = this.doc.createElement('label'); price.className = 'shop-price';
+    const caption = this.doc.createElement('span'); caption.dataset.shopPrice = 'caption'; price.append(caption);
     const output = this.doc.createElement('output');
-    output.textContent = String(this.priceOf(this.selection)); output.classList.add('classic-shop-edit'); output.style.backgroundImage = this.quantity.style.backgroundImage; output.setAttribute('aria-label', 'Base item price'); price.append(output);
+    output.classList.add('classic-shop-edit'); output.style.backgroundImage = this.quantity.style.backgroundImage; price.append(output);
     const controls = this.doc.createElement('div'); controls.className = 'shop-controls';
     const phone = isPhone(this.doc);
     // 2026-11-13: the phone's amount, − count +, the count's tap opening the number pad; the desktop's the edit field
@@ -253,7 +409,30 @@ export class ShopWindow {
     const instead = phone && this.pad !== null ? this.phonePad() : null;
     if (instead !== null) { list.hidden = true; heading.hidden = true; }
     body.append(heading, list, ...(instead === null ? [] : [instead]), tabs, price, this.status, controls);
+    this.drawPrice();
     this.drawTabStrip(strip, tabs.clientWidth);
+  }
+
+  /**
+   * The price box: the chosen item's price; custom (2026-11-29, bulk sell): while the bag's Select is on, the total of the
+   * ticked stacks ("Total (3)").
+   */
+  private drawPrice(): void {
+    const caption = this.frame.body.querySelector<HTMLElement>('[data-shop-price="caption"]');
+    const output = this.frame.body.querySelector<HTMLOutputElement>('.shop-price output');
+    if (caption === null || output === null) return;
+    const own = this.own();
+    // a stock item chosen to buy shows its price; the next tick shows the total again
+    if (this.picking && own !== undefined && this.selection?.kind !== 'buy') {
+      const { sales } = this.tickedSales(own);
+      caption.textContent = `Total (${sales.length})`;
+      output.textContent = sales.reduce((sum, sale) => sum + sale.total, 0).toLocaleString('en-US');
+      output.setAttribute('aria-label', 'Total of the ticked items');
+    } else {
+      caption.textContent = 'Item Price';
+      output.textContent = String(this.priceOf(this.selection));
+      output.setAttribute('aria-label', 'Base item price');
+    }
   }
 
   /**
@@ -316,6 +495,8 @@ export class ShopWindow {
 
   private transact(kind: 'buy' | 'sell'): void {
     if (!this.check()) return;
+    // custom (2026-11-29): with the bag's Select on, Sell sells the ticked items
+    if (kind === 'sell' && this.picking) { this.bulkSell(); return; }
     const own = this.own(), selection = this.selection, count = Number(this.quantity.value);
     if (!own?.inventory || !selection || selection.kind !== kind) { this.feedback(`Select an item to ${kind}.`); return; }
     this.send(own, selection, count);
@@ -325,7 +506,7 @@ export class ShopWindow {
   private send(own: OwnState, selection: Selection, count: number): void {
     const kind = selection.kind;
     if (!own.inventory) return;
-    if (this.pending !== null) { this.setStatus('Waiting for the previous request.'); return; }
+    if (this.pending !== null || this.run !== null) { this.setStatus('Waiting for the previous request.'); return; }
     const item = kind === 'buy' ? this.tabs?.[selection.tab]?.find((item) => item.objectId === selection.id) : this.bag().find((item) => item.objectId === selection.id);
     const prop = item && this.data.itemProps.get(item.itemId);
     if (!item || item.itemId !== selection.itemId || !prop) { this.feedback('This item is no longer available. Select it again.'); return; }

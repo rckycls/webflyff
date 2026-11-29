@@ -41,6 +41,11 @@ export function ownVipLevel(): number {
   return world.vipLevel?.() ?? 0;
 }
 
+/** custom (owner 2026-11-29, bulk sell): the tax where the own player stands (`CTax`), null without one. */
+export function ownTax(): TooltipTax | null {
+  return world.tax?.() ?? null;
+}
+
 /**
  * The context the own player gives a tooltip: who judges the requirement colours, what is worn, whether this is; 2026-11-09
  * (pets R2) how many of an item the bag holds (`GetItemNumForClient`) and, when given, the own buffs (`hasBuff`); (pets B1)

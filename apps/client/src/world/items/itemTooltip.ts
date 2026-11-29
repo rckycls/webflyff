@@ -429,6 +429,26 @@ function itemCost(prop: WebItemProp, option: number): number {
   return Math.trunc(Math.fround(cost + Math.fround(cost * rise)));
 }
 
+/** A bag item's sale price at an NPC shop, before and after the sales tax: a quarter (DWORD), less the tax; below 1 is 1. */
+function saleOf(cost: number, taxed: TooltipTax | null): { sell: number; before: number } {
+  let sell = Math.trunc((cost >>> 0) / 4);
+  let before = sell;
+  if (taxed !== null) sell -= Math.trunc(Math.fround(Math.fround(sell) * taxed.sales));
+  if (sell < 1) sell = before = 1;
+  return { sell, before };
+}
+
+/**
+ * custom (owner 2026-11-29, bulk sell): one piece's sale price at an NPC shop, as the tooltip shows it (`PutItemGold`'s
+ * TID_GAME_TOOLTIP_SHELLCOST2): `GetCost()` with the upgrade, a quarter, less the tax where the player stands. 0 without a
+ * cost. OnSellItem (DPSrvr.cpp:13446) pays the same, times an event's shop factor (1 unless Event.lua says).
+ */
+export function shopSellPrice(prop: WebItemProp, abilityOption: number, tax: TooltipTax | null): number {
+  const cost = itemCost(prop, abilityOption);
+  if (cost === -1) return 0;
+  return saleOf(cost, tax !== null && taxApplies(prop.id) ? tax : null).sell;
+}
+
 // ---- the builder --------------------------------------------------------------------------------------------------------
 
 /** The lines of `item`'s tooltip (`MakeToolTipText`). `prop` is its row of propItem.txt. */
@@ -615,10 +635,7 @@ export function itemTooltip(item: InventoryItem, prop: WebItemProp, data: Toolti
     if (!chips && taxed !== null) beforeTax(before);
   } else if (ctx.flag === 'inventory' && ctx.shopOpen === true && cost !== -1) {
     // a quarter (DWORD), less the sales tax (`(DWORD)( dwCostTem * rate )`); below 1 is 1, before tax too
-    let sell = Math.trunc((cost >>> 0) / 4);
-    let before = sell;
-    if (taxed !== null) sell -= Math.trunc(Math.fround(Math.fround(sell) * taxed.sales));
-    if (sell < 1) sell = before = 1;
+    const { sell, before } = saleOf(cost, taxed);
     put(`\n${format('TID_GAME_TOOLTIP_SHELLCOST2', withCommas(sell))}`, GENERAL);
     if (taxed !== null) beforeTax(before);
   } else if (ctx.flag === 'vendor' && ctx.vendorCost !== undefined) {

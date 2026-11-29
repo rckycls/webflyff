@@ -2143,6 +2143,19 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .inventory-vip-tool:hover { background: linear-gradient(#fffbf0, #f6e2bd); border-color: #8a5a2e; }
 .inventory-vip-tool:focus-visible { outline: 2px solid #2376ad; outline-offset: 1px; }
 .inventory-vip-tool img { width: 16px; height: 16px; pointer-events: none; }
+/* custom (owner 2026-11-29, bulk sell): the bag's Select while the NPC shop is open, left of the penya and the VIP icons, in
+   the shop's word-button look (CTheme::RenderWndButton's frame and gradient, pressed while on); a ticked cell tinted, with
+   ButtCheck.bmp's ticked frame (the fourth of six 14 px frames) in its top right */
+.inventory-bulk-select { position: absolute; left: 4px; top: 154px; z-index: 2; box-sizing: border-box; width: 40px; height: 18px; min-height: 18px; padding: 0; border: 1px solid #3232329b; border-radius: 3px; background: linear-gradient(#fffffffA, #969696c8, #00000032); color: #fff; text-shadow: 1px 1px #000; box-shadow: inset 0 0 0 1px #c8c8c89b; font: 11px/16px Arial, sans-serif; cursor: pointer; }
+.inventory-bulk-select:hover { filter: brightness(1.1); }
+.inventory-bulk-select:active, .inventory-bulk-select[aria-pressed='true'] { background: linear-gradient(#64ffff, #009696c8, #00000032); }
+.inventory-bulk-select:disabled { filter: grayscale(1); opacity: 0.7; cursor: default; }
+.inventory-bag.has-bulk-select .inventory-vip-tools { left: 46px; }
+.hud-inventory[data-mobile-window] .inventory-bulk-select { left: 12px; top: 232px; }
+.hud-inventory[data-mobile-window] .inventory-bulk-select::before { content: ''; position: absolute; inset: -8px -4px; }
+.hud-inventory[data-mobile-window] .inventory-bag.has-bulk-select .inventory-vip-tools { left: 54px; }
+.inventory-cell.is-ticked { background: #9fd4ff66; box-shadow: inset 0 0 0 1px #2376ad; }
+.inventory-cell .inventory-tick { position: absolute; right: 0; top: 0; width: 14px; height: 14px; background-repeat: no-repeat; background-position: -42px 0; pointer-events: none; }
 .inventory-vip-ask { position: absolute; left: 0; bottom: 22px; width: 196px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; border: 2px solid #d5a188; border-radius: 4px; background: #fff6eb; box-shadow: 0 2px 5px #0005; color: #382b20; font-size: 11px; line-height: 1.35; }
 .inventory-vip-ask span { width: 100%; }
 .inventory-vip-ask button { min-height: 20px; padding: 0 10px; }
@@ -2509,6 +2522,8 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .shop-item-details { position: fixed; right: auto; pointer-events: none; z-index: 90; max-height: calc(100dvh - 16px); overflow: hidden; text-shadow: none; }
 .hud-shop .shop-feedback:empty { display: none; }
 .hud-shop .shop-feedback { color: #8b352b; }
+/* custom (owner 2026-11-29, bulk sell): a line that is no refusal (ticked, selling, sold) in the shop's dark text */
+.hud-shop .shop-feedback[data-tone='info'] { color: #2f2822; }
 
 /* Landscape mobile windows follow the classic wide Character and Skill Tree layouts. */
 .hud-character-landscape,
