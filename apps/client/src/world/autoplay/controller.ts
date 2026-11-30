@@ -101,6 +101,11 @@ export interface AutoPlayHooks {
   castOn(skillIndex: number, objectId: number): void;
   /** V15's walk to a mover, with no attack (`AttackLoop.followTo`). */
   follow(objectId: number): void;
+  /**
+   * 2026-11-30 (fly-follow): the screen's follow (social/follow.ts, the player menu's Follow) on the partner, which flies
+   * after them, takes off under them and lands by them; null lets go of it (only of the one this hook started).
+   */
+  followInAir(objectId: number | null): void;
   /** The slot of the resurrection skill, or null when not learned. */
   resurrectSkill(): number | null;
   // 2026-11-17 (owner): the weekly hours, counted by the web service (usageLimit.ts)
@@ -160,6 +165,8 @@ export class AutoPlay {
   mode: 'farm' | 'support' = 'farm';
   /** Since when the partner is out of view, or null. */
   private partnerLostSince: number | null = null;
+  /** 2026-11-30 (fly-follow): Support follows the partner with the screen's follow (`followInAir`). */
+  private airFollow = false;
   /** The last weekly-hours tick (2026-11-17). */
   private lastUsageTick = 0;
   phase: FarmPhase = 'seeking';
@@ -259,12 +266,12 @@ export class AutoPlay {
 
   /**
    * 2026-11-17 (owner): Support mode: follow the partner, heal and buff them, raise them; never attack. Refused with no
-   * partner, in PvP places and in a duel; dungeons allow it.
+   * partner, in PvP places and in a duel; dungeons allow it. 2026-11-30 (fly-follow): flying allows it (it follows).
    */
   startSupport(): boolean {
     const h = this.hooks;
     if (this.farm === 'running' && this.mode === 'support') return true;
-    const refused = supportBlocked(h.worldId(), h.inDuel()) ? 'not allowed here' : h.flying() ? 'flying' : !h.alive() ? 'you died'
+    const refused = supportBlocked(h.worldId(), h.inDuel()) ? 'not allowed here' : !h.alive() ? 'you died'
       : this.outOfHours() ? 'weekly limit reached' : this.settings.support.partnerPlayerId === 0 ? 'no partner' : null;
     const self = h.self();
     if (refused !== null || self === undefined) {
@@ -356,6 +363,7 @@ export class AutoPlay {
     this.target = null;
     this.looting = null;
     this.letGoWand();
+    this.letGoAirFollow();
     h.keepAwake(false);
     h.say(`Auto Play stopped: ${reason}.`);
     h.alert();
@@ -370,6 +378,7 @@ export class AutoPlay {
     this.target = null;
     this.looting = null;
     this.letGoWand();
+    this.letGoAirFollow();
     this.hooks.keepAwake(false);
   }
 
@@ -468,6 +477,8 @@ export class AutoPlay {
     }
     // Support mode: the partner's whispers are talk between the two, not a check
     if (this.mode === 'support' && e.kind === 'whisper' && e.from === this.settings.support.partnerName) return;
+    // 2026-11-30 (fly-follow): Support follows its partner into the air (its own take-off, or the player's)
+    if (this.mode === 'support' && e.kind === 'flying') return;
     const reason = stopReason(e, h.partyIds());
     if (reason !== null) this.stop(reason);
   }
@@ -487,6 +498,13 @@ export class AutoPlay {
     if (!this.wandHeld) return;
     this.wandHeld = false;
     this.hooks.wandHold(false);
+  }
+
+  /** 2026-11-30 (fly-follow): the screen's follow of the partner let go, if Support started it. */
+  private letGoAirFollow(): void {
+    if (!this.airFollow) return;
+    this.airFollow = false;
+    this.hooks.followInAir(null);
   }
 
   private potsAllowed(): boolean {
@@ -592,6 +610,16 @@ export class AutoPlay {
       return;
     }
     this.partnerLostSince = null;
+    // 2026-11-30 (fly-follow): CUSTOM, with either of the two flying, Support only follows, with the screen's follow (its
+    // flight, its take-off under the partner, its landing by them): no skill goes in the air (skills/skillUse.ts refuses a
+    // flier), and a partner in the air travels rather than fights. Both on the ground again, it lets go and works as before
+    if (h.flying() || partner.flying === true) {
+      this.airFollow = true;
+      h.followInAir(partner.objectId);
+      this.phase = 'following';
+      return;
+    }
+    this.letGoAirFollow();
     const g = h.gauges();
     const action = pickSupportAction({
       self: { objectId: self.objectId, hp: g.hp, maxHp: g.maxHp, pos: self.act.body.pos }, partner, settings: this.settings.support,

@@ -55,9 +55,10 @@ function world() {
     throwMovers: false,
     kinds: new Map<number, number>(),
     blockedIds: new Set<number>(),
-    partner: null as null | { objectId: number; hp: number; maxHp: number; pos: Vec3; dead: boolean; buffs: Array<{ buffType: number; id: number; level: number; leftMs: number; totalMs: number }> },
+    partner: null as null | { objectId: number; hp: number; maxHp: number; pos: Vec3; dead: boolean; buffs: Array<{ buffType: number; id: number; level: number; leftMs: number; totalMs: number }>; flying?: boolean },
     casts: [] as Array<[number, number]>,
     follows: [] as number[],
+    airFollows: [] as Array<number | null>,
     left: null as number | null,
     usageTicks: 0,
     usageMs: [] as number[],
@@ -107,6 +108,7 @@ function world() {
     partner: (playerId) => (playerId === 501 ? state.partner : null),
     castOn: (skillIndex, objectId) => { state.casts.push([skillIndex, objectId]); },
     follow: (objectId) => { state.follows.push(objectId); },
+    followInAir: (objectId) => { if (state.airFollows.at(-1) !== objectId) state.airFollows.push(objectId); },
     resurrectSkill: () => 9,
     usageLeftMin: () => state.left,
     usageTick: (ms) => { state.usageTicks++; state.usageMs.push(ms); },
@@ -783,6 +785,44 @@ describe('AutoPlay controller: Support mode (owner 2026-11-17)', () => {
     expect(play.farm).toBe('running');
     play.onEvent({ kind: 'whisper', from: 'GM_Ann' });
     expect(play.lastStop).toBe('message from GM_Ann');
+  });
+
+  it('2026-11-30 (fly-follow): a partner flying → the screen\'s follow, no cast; both landed → let go, casts again', () => {
+    const { state, play } = support();
+    play.startSupport();
+    state.partner!.flying = true;
+    state.partner!.hp = 600; // a heal would be due on the ground
+    run(play, state, 30);
+    expect(state.airFollows).toEqual([PAL]);
+    expect(state.casts).toEqual([]);
+    expect(play.phase).toBe('following');
+    state.partner!.flying = false;
+    run(play, state, 30);
+    expect(state.airFollows).toEqual([PAL, null]);
+    expect(state.casts).toEqual([[HEAL, PAL]]);
+  });
+
+  it('2026-11-30 (fly-follow): flying itself → only the follow; starts while flying; a take-off does not stop it', () => {
+    const { state, play } = support();
+    state.flying = true;
+    expect(play.startSupport()).toBe(true);
+    play.onEvent({ kind: 'flying' });
+    expect(play.farm).toBe('running');
+    state.partner!.buffs = [];
+    run(play, state, 30);
+    expect(state.casts).toEqual([]);
+    expect(state.airFollows).toEqual([PAL]);
+    play.stop('you took control');
+    expect(state.airFollows).toEqual([PAL, null]); // the screen's follow let go
+  });
+
+  it('2026-11-30 (fly-follow): the farm bot still stops at a take-off', () => {
+    const { state, hooks } = world();
+    state.mobs = [mob(21, 3, 0)];
+    const play = new AutoPlay(hooks, defaultSettings());
+    play.start();
+    play.onEvent({ kind: 'flying' });
+    expect(play.lastStop).toBe('flying');
   });
 
   it('startMode: the AUTO button starts the mode last started', () => {

@@ -325,6 +325,28 @@ describe("V15's mouse camera (2026-11-20, mouse-drag: WndWorld.cpp:7121-7613)", 
     expect(controls.steeringMode).toBe(false);
   });
 
+  it('2026-11-30 (fly-follow): a pointer lock granted after the right click\'s let-go (the air menu\'s) is let go at once', () => {
+    const doc = Object.assign(new EventTarget(), { pointerLockElement: null as unknown, exits: 0, exitPointerLock: () => {} });
+    doc.exitPointerLock = () => { doc.exits++; doc.pointerLockElement = null; };
+    let asked = 0;
+    const canvas = Object.assign(new EventTarget(), { ownerDocument: doc, requestPointerLock: () => { asked++; } });
+    const controls = new CameraControls(canvas as unknown as HTMLElement, () => {});
+    controls.flying = () => true;
+    controls.steer = () => true;
+    mouse(canvas, 'pointerdown', 100, 100, 2, 2, 1000);
+    mouse(canvas, 'pointerup', 100, 100, 2, 0, 1050);
+    expect(asked).toBe(1);
+    doc.pointerLockElement = canvas; // the browser's answer, after the let-go
+    doc.dispatchEvent(new Event('pointerlockchange'));
+    expect(doc.exits).toBe(1);
+    // a lock while the right button is held stays (the air's right drag steers with it)
+    mouse(canvas, 'pointerdown', 100, 100, 2, 2, 3000);
+    doc.pointerLockElement = canvas;
+    doc.dispatchEvent(new Event('pointerlockchange'));
+    expect(doc.exits).toBe(1);
+    controls.dispose();
+  });
+
   it("the phone's pinch zooms: fingers apart go in, a notch each 25 px (2026-11-27, was 40)", () => {
     const { canvas, calls } = rig();
     pointer(canvas, 'pointerdown', 1, 100, 100);

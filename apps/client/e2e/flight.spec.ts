@@ -16,7 +16,7 @@ import type { ScriptMessage, WorldScript } from '@flyffweb/testkit';
 import type { ClientMover } from '../src/testHooks';
 import {
   ANILOOP_LOOP, BASE, MADRIGAL, MALE_VAGRANT, MI_MALE, NPC_PART, OBJSTA_FMOVE, OBJSTA_MOVE_ALL, OBJSTA_STAND, ON_FRAMES,
-  SELF_ID, SELF_PLAYER, SQUARE, enterFlaris, groundAt, playGateway, self, sentOf, tapMover, targetsOf,
+  SELF_ID, SELF_PLAYER, SQUARE, enterFlaris, groundAt, hudTexts, playGateway, recordHudTexts, self, sentOf, tapMover, targetsOf,
 } from './worldHarness';
 import type { Gateway } from './worldHarness';
 
@@ -493,4 +493,101 @@ test.describe('the phone', () => {
     await expect(page.locator('.hud-jump')).toBeVisible();
     expect(await errorsOf(page)).toEqual([]);
   });
+});
+
+// 2026-11-30 (fly-follow): CUSTOM, the follow while flying (social/follow.ts): the player menu's Follow on Lead, a player on
+// a Hover Board. In the air it flies after Lead with the thrust (PLAYERMOVED2 with ACC) and lands by it once it landed; on
+// the ground under Lead's take-off it takes off with the broom from the bag (DOUSEITEM part 13), then flies after it.
+const LEAD_ID = 9080;
+
+/** Lead, a level-30 player at `pos`, on its Hover Board in the air or on foot. */
+function leadAt(pos: Vec3, flying: boolean): AddedMover {
+  const clothes = MALE_VAGRANT.map((itemId, i) => ({ part: [2, 4, 5][i]!, itemId, flag: 0 }));
+  return {
+    ...BASE, index: MI_MALE, pos, angle: 180, objectId: LEAD_ID, isPlayer: true, ...(flying ? { stateFlag: FLY } : {}),
+    player: {
+      ...SELF_PLAYER, self: false, name: 'Lead', playerId: 602, level: 30, equipmentObjectIds: [],
+      worn: flying ? [...clothes, { part: PARTS_RIDE, itemId: HOVER_BOARD, flag: 0 }] : clothes, ...(flying ? { fuel: 1200 } : {}),
+    },
+  };
+}
+
+/** Lead's menu: a right click on the PC (OnRButtonUp, in the air too); on the phone a tap to select, a second to open. */
+async function openLeadMenu(page: Page, gateway: Gateway): Promise<void> {
+  if (isTouch()) {
+    await tapMover(page, LEAD_ID);
+    await expect.poll(() => targetsOf(gateway).some(([target]) => target === LEAD_ID), ON_FRAMES).toBe(true);
+    await tapMover(page, LEAD_ID);
+  } else {
+    const at = (await page.evaluate((id) => window.__client!.screenOf(id), LEAD_ID))!;
+    const view = (await page.locator('.world-view canvas').boundingBox())!;
+    await page.mouse.click(view.x + view.width * at[0], view.y + view.height * at[1], { button: 'right' });
+  }
+  await expect(page.locator('.hud-mover-menu')).toBeVisible(ON_FRAMES);
+}
+
+const followEntry = (page: Page): Locator => page.locator('.hud-mover-menu [data-menu-entry="12"]');
+const distanceToLead = async (page: Page): Promise<number> => {
+  const a = await own(page), b = (await moverOf(page, LEAD_ID))!;
+  return Math.hypot(a.pos[0] - b.pos[0], a.pos[1] - b.pos[1], a.pos[2] - b.pos[2]);
+};
+const lines = async (page: Page): Promise<string[]> => (await hudTexts(page))?.lines ?? [];
+const rideUsed = (gateway: Gateway): boolean => uses(gateway).some((u) => u.objectId === BROOM_OBJECT && u.part === PARTS_RIDE);
+
+test('fly-follow: the menu\'s Follow in the air flies after Lead (thrust), and lands by it once it landed', async ({ page }) => {
+  const high: Vec3 = [SQUARE[0], SQUARE[1] + 12, SQUARE[2]];
+  const script = scriptFor({ pos: high }, [writeAddPlayer(LEAD_ID, leadAt([SQUARE[0] + 2, SQUARE[1] + 14, SQUARE[2] - 16], true))]);
+  const gateway = await playGateway(page, script, LISTED);
+  await enterFlaris(page);
+  await recordHudTexts(page);
+  await expect.poll(() => flagOf(page, LEAD_ID, FLY), ON_FRAMES).toBe(FLY);
+  await openLeadMenu(page, gateway);
+  await followEntry(page).click();
+  // the thrust (ACC_START: PLAYERMOVED2 with ACC), and Webby nears Lead, 16 m ahead
+  await expect.poll(() => moved2(gateway).some((p) => (p.move.stateFlag & ACC) !== 0), ON_FRAMES).toBe(true);
+  await expect.poll(() => distanceToLead(page), ON_FRAMES).toBeLessThan(7);
+  expect(rideUsed(gateway)).toBe(false);
+  // Lead lands (its DOEQUIP fEquip 0, part 13) and falls; Webby, over it, lands too: the broom used again
+  gateway.pushCache(script.later([writeDoEquip(LEAD_ID, 0, HOVER_BOARD, false, PARTS_RIDE)]));
+  await expect.poll(() => flagOf(page, LEAD_ID, FLY), ON_FRAMES).toBe(0);
+  await expect.poll(() => rideUsed(gateway), ON_FRAMES).toBe(true);
+  await expect.poll(() => lines(page), ON_FRAMES).toContain('Lead landed: you land to follow.');
+  expect(await errorsOf(page)).toEqual([]);
+});
+
+test('fly-follow: following Lead on the ground, its take-off takes Webby off with the broom, then after it in the air', async ({ page }) => {
+  const at = (x: number, z: number): Vec3 => [x, groundAt(x, z), z];
+  const script = scriptFor(null, [writeAddPlayer(LEAD_ID, leadAt(at(SQUARE[0] + 2, SQUARE[2] - 6), false))]);
+  const gateway = await playGateway(page, script, LISTED);
+  await enterFlaris(page);
+  await recordHudTexts(page);
+  await openLeadMenu(page, gateway);
+  await followEntry(page).click();
+  // V15's follow on the ground: SetDestObj( Lead )
+  await expect.poll(() => sentOf(gateway, PacketType.PLAYERSETDESTOBJ).length, ON_FRAMES).toBeGreaterThan(0);
+  // Lead takes off: the follow's take-off, the broom from the bag (DOUSEITEM with part 13), and its line
+  gateway.pushCache(script.later([writeDoEquip(LEAD_ID, 0, HOVER_BOARD, true, -1)]));
+  await expect.poll(() => flagOf(page, LEAD_ID, FLY), ON_FRAMES).toBe(FLY);
+  await expect.poll(() => rideUsed(gateway), ON_FRAMES).toBe(true);
+  // (once; it names the focus, Lead, as any item used from the task bar with Lead selected)
+  expect(uses(gateway).filter((u) => u.part === PARTS_RIDE)).toEqual([
+    { type: 'useItem', objectId: BROOM_OBJECT, targetId: LEAD_ID, part: PARTS_RIDE, flightSpeed: BROOM_FLOAT },
+  ]);
+  await expect.poll(() => lines(page), ON_FRAMES).toContain('Taking off to follow Lead.');
+  // the server's cast and DOEQUIP: Webby flies
+  gateway.pushCache(script.later([writeStateMode(SELF_ID, STATE_BASEMOTION_MODE, 0, MAGIC_BROOM)]));
+  await expect(page.locator('.cast-gauge')).toBeVisible(ON_FRAMES);
+  gateway.pushCache(script.later([writeStateMode(SELF_ID, 0, 1), writeDoEquip(SELF_ID, BROOM_OBJECT, MAGIC_BROOM, true, -1)]));
+  await expect.poll(() => flagOf(page, SELF_ID, FLY), ON_FRAMES).toBe(FLY);
+  // Lead flies 20 m on north and 8 m up (its MOVERMOVED2): Webby's thrust goes after it
+  const lead = (await moverOf(page, LEAD_ID))!;
+  const away: FlightReport = {
+    pos: [lead.pos[0], lead.pos[1] + 8, lead.pos[2] - 20], delta: [0, 0, 0], angle: 0, angleX: 0, accPower: 0, turnAngle: 0,
+    state: OBJSTA_FMOVE, stateFlag: FLY | ACC, motion: BOARD_FRUNNING, motionEx: 0, loop: ANILOOP_LOOP, motionOption: MOP_FIXED,
+    tick: SERVER_TICK,
+  };
+  gateway.pushCache(script.later([writeMoverMoved2(LEAD_ID, away, 37)]));
+  await expect.poll(() => moved2(gateway).some((p) => (p.move.stateFlag & ACC) !== 0), ON_FRAMES).toBe(true);
+  await expect.poll(async () => (await own(page)).pos[2], ON_FRAMES).toBeLessThan(lead.pos[2] - 8);
+  expect(await errorsOf(page)).toEqual([]);
 });

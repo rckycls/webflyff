@@ -42,6 +42,11 @@ export interface FlightInput {
    * push or Climb or Dive held (it was the Go button, Decision 4); none leaves Space's toggle alone.
    */
   accelerateHeld?: boolean;
+  /**
+   * 2026-11-30 (fly-follow): CUSTOM, the follow's thrust (social/follow.ts), as it should be: on, ACC_START (as Space
+   * does); off, ACC_STOP. None leaves the thrust to the player's inputs.
+   */
+  thrust?: boolean;
   /** X pressed this step: the turbo toggles. */
   turboToggle: boolean;
   /** Z pressed this step: tracking toggles (the air combat's). */
@@ -129,6 +134,15 @@ export class FlightControl {
         if (turning()) moved = true;
       }
       this.held = input.accelerateHeld;
+    }
+    if (input.thrust !== undefined) {
+      if (input.thrust && !accelerating()) {
+        if (act.actMsgError(ActMsg.ACC_START) === 1) send(ActMsg.FORWARD);
+      } else if (!input.thrust && accelerating()) {
+        act.sendActMsg(ActMsg.ACC_STOP); // as Space's stop: a PLAYERMOVED2 now when turning, else at the next step's STAND
+        if (turning()) moved = true;
+      }
+      this.held = false; // the phone's stick takes the thrust anew
     }
     if (input.turboToggle) send(act.stateFlag & ObjStaF.TURBO ? ActMsg.MODE_TURBO_OFF : ActMsg.MODE_TURBO_ON);
 

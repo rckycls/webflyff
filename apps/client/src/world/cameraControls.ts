@@ -273,7 +273,11 @@ export class CameraControls {
     this.mouseDown(event, event.button);
     if (event.button === RIGHT || event.button === MIDDLE) {
       this.press ??= { id: event.pointerId, x: event.clientX, y: event.clientY, dragging: true, touch: false };
-      this.canvas.setPointerCapture?.(event.pointerId);
+      // 2026-11-30 (fly-follow): with the pointer locked (the air's right press, granted at once) the capture is refused
+      // (InvalidStateError), and not needed: the lock brings every move here
+      try {
+        this.canvas.setPointerCapture?.(event.pointerId);
+      } catch { /* locked */ }
     }
   };
 
@@ -388,9 +392,14 @@ export class CameraControls {
     this.cancel(event);
   };
 
-  /** The pointer lock ended: Escape (or the page) let it go, so the steering without a button ends too. */
+  /**
+   * The pointer lock ended: Escape (or the page) let it go, so the steering without a button ends too. 2026-11-30
+   * (fly-follow): a lock granted after the right button's let-go (the browser answers the request later; a right click in
+   * the air, the player menu's) is let go at once, so the cursor shows again over the menu that click opened.
+   */
   private readonly lockChange = (): void => {
     if (!this.locked() && this.steering) this.steering = false;
+    else if (this.locked() && !this.right && !this.steering) this.unlockPointer();
   };
 
   private readonly onWheel = (event: Event): void => {

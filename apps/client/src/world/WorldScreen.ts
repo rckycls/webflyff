@@ -164,6 +164,8 @@ import { FriendHud } from './friends/friendHud';
 import { TradeHud } from './trade/tradeHud';
 import { SocialHud } from './social/socialHud'; // 2026-11-15 (social)
 import { Follow } from './social/follow'; // 2026-11-15 (social)
+import type { FollowLeader } from './social/follow'; // 2026-11-30 (fly-follow)
+import { isRide, rideRefusal } from './items/rideItems'; // 2026-11-30 (fly-follow)
 import { DuelBook } from './duel/duelBook'; // 2026-11-15 (social)
 import type { DuelFlag } from './duel/duelBook';
 import { Messenger, loadFriendOptions, saveFriendOptions } from './friends/messenger';
@@ -763,6 +765,13 @@ export class WorldScreen {
   private socialWaiting: Array<Parameters<SocialHud['onCouple']>[0]> = [];
   /** 2026-11-15 (social): the player followed (`m_objidTracking`, social/follow.ts). */
   private readonly tracking = new Follow();
+  /**
+   * 2026-11-30 (fly-follow): the follow drove the flier at the last flight step (its thrust is let go once it ends), the
+   * ride last worn (the follow's take-off uses it first), and the partner Auto Play's Support follows in the air.
+   */
+  private followDrove = false;
+  private lastRide: number | null = null;
+  private autoPlayFollowId: number | null = null;
   /** 2026-11-15 (social): the duels' fields of the movers in view, and the regions the server added (duel/duelBook.ts). */
   private readonly duels = new DuelBook({
     ownObjectId: () => this.world?.self()?.objectId,
@@ -3450,6 +3459,10 @@ export class WorldScreen {
           if (this.world?.self()?.act.isFlying() !== true) this.startFollow(press.mover);
         } else if (pressed?.kind === 'player' && !pressed.isSelf && (press.alt || (press.touch && this.focus?.targetId === press.mover))) {
           this.pressPlayer(press.mover);
+        // 2026-11-30 (fly-follow): CUSTOM, a finger in the air selects a player too (the air's press selects only a killable
+        // flier, Decision 5), so that a second tap opens the menu and its Follow; the PC has the right click (OnRButtonUp)
+        } else if (pressed?.kind === 'player' && !pressed.isSelf && press.touch && this.world?.self()?.act.isFlying() === true) {
+          this.focus?.select(press.mover);
         } else attackLoop.onMoverPressed(press.mover, press.time, press.double);
       },
       (mover) => {
@@ -4493,7 +4506,23 @@ export class WorldScreen {
         this.ownMover!.control(own, intent, tap, walkKey, jump);
         // 2026-11-15 (social): ControlGround's follow (WndWorldControlPlayer.cpp:406-417); a shop window ends it (WndVendor.cpp:63-65)
         if (this.personalShop?.blocksWorld === true) this.tracking.stop();
-        this.tracking.step(own.act.body.pos, (objectId) => world.movers.get(objectId)?.act.body.pos, (objectId) => loop.followTo(objectId));
+        // 2026-11-30 (fly-follow): CUSTOM, a player followed who flies: the take-off, or the walk below them
+        this.tracking.stepGround(
+          {
+            pos: own.act.body.pos, walkingTo: own.dest !== null && own.dest.targetId === this.tracking.targetId,
+            walking: !isEmptyDest(own), casting: this.itemCast?.casting === true,
+          },
+          (objectId) => this.followLeader(world, objectId),
+          {
+            walk: (objectId) => loop.followTo(objectId),
+            walkBelow: (at) => {
+              const height = this.ground.terrainHeight(at[0], at[2]) ?? own.act.body.pos[1];
+              this.ownMover!.walkTo(own, [at[0], height, at[2]], true, false);
+            },
+            takeOff: () => this.followTakeOff(own),
+            say: (text) => this.sayFollow(text),
+          },
+        );
         // 2026-11-24 (shop-chat-fixes): the walk to a seller, its shop asked for on arrival
         this.personalShop?.stepApproach();
       }
@@ -4561,14 +4590,39 @@ this.follow(world, stage);
     const thrustAsked = thrust || this.flightThrustWas;
     this.flightThrustWas = thrust;
     const keyTurn = keys.held('KeyA') || keys.held('KeyD');
+    const accelerateToggle = keys.takeJump();
+    // 2026-11-30 (fly-follow): CUSTOM, the follow in the air (social/follow.ts). The player's own flying (W, S, A, D, Space,
+    // the right drag, the stick, Climb or Dive) ends it, as a move key does on the ground (WndWorldControlPlayer.cpp:385-403),
+    // and Auto Play's turn; else the follow turns the nose toward the player followed (`steerTo`, Z's tracking) and works
+    // the thrust, with the phone's levelling left out; a follow that ended by itself lets its thrust go once
+    const manual = pitchKeys.dive || pitchKeys.climb || pitchKeys.left || pitchKeys.right || this.flightClimb || this.flightDive ||
+      accelerateToggle || thrust || mouse !== null;
+    if (manual) {
+      this.tracking.stop();
+      this.autoPlay?.onEvent({ kind: 'manualControl' });
+    }
+    const wornRide = this.own?.equipmentObjectIds[PARTS_RIDE];
+    if (wornRide !== undefined && this.own?.inventory?.has(wornRide) === true) this.lastRide = wornRide;
+    const plan = this.tracking.stepAir(
+      {
+        pos: own.act.body.pos, delta: own.act.delta, angle: own.act.body.angle, angleX: own.act.angleX,
+        accelerating: (own.act.stateFlag & ObjStaF.ACC) !== 0,
+      },
+      (objectId) => this.followLeader(world, objectId),
+      { land: () => this.landRide(), say: (text) => this.sayFollow(text) },
+    );
+    own.act.steerTo = plan?.steer ?? null;
+    const followThrust = plan !== null ? { thrust: plan.thrust } : this.followDrove && !manual ? { thrust: false } : {};
+    this.followDrove = plan !== null;
     const input: FlightInput = {
       ...pitchKeys,
       dive: pitchKeys.dive || this.flightDive,
       climb: pitchKeys.climb || this.flightClimb,
       ...(stick.turnStep > 0 && !keyTurn ? { turnShare: stick.turnStep / 3 } : {}),
-      ...(this.flightButtons?.touch === true ? { level: true } : {}),
-      accelerateToggle: keys.takeJump(),
+      ...(this.flightButtons?.touch === true && plan === null ? { level: true } : {}),
+      accelerateToggle,
       ...(thrustAsked ? { accelerateHeld: thrust } : {}),
+      ...followThrust,
       turboToggle: keys.takePressed('KeyX') || this.flightTurbo,
       trackToggle: keys.takePressed('KeyZ'),
       nextTarget: keys.takePressed('Tab'),
@@ -4619,6 +4673,41 @@ this.follow(world, stage);
     const objectId = own?.equipmentObjectIds[PARTS_RIDE];
     if (own === undefined || objectId === undefined || own.inventory?.get(objectId) === undefined) return;
     this.itemUse?.use(objectId, 'bar');
+  }
+
+  /** 2026-11-30 (fly-follow): the player followed as the follow reads it (social/follow.ts). */
+  private followLeader(world: WorldState, objectId: number): FollowLeader | undefined {
+    const m = world.movers.get(objectId);
+    return m === undefined ? undefined : { pos: m.act.body.pos, flying: m.act.isFlying(), name: m.name };
+  }
+
+  /**
+   * 2026-11-30 (fly-follow): CUSTOM, the follow's take-off under a player who flies: the ride last worn, else the first
+   * of the bag the level allows (`rideRefusal`'s level test), used as from the task bar (`ItemUse.use`, which says every
+   * V15 refusal: the world or land without flight, a disguise, a cast...), the player first stood still, as its cast
+   * wants (a walk would cancel it, `OnStateMode`, DPClient.cpp:12419-12422).
+   */
+  private followTakeOff(own: Mover): 'asked' | 'noRide' | 'refused' {
+    const state = this.own, props = this.data?.itemProps, bag = state?.inventory;
+    if (state === undefined || props === undefined || bag === undefined || bag === null || this.itemUse === undefined) return 'noRide';
+    const usable = (objectId: number): boolean => {
+      const item = bag.get(objectId), prop = item === undefined ? undefined : props.get(item.itemId);
+      return prop !== undefined && isRide(prop) &&
+        rideRefusal({ prop, level: state.level, worldFly: true, landAttr: HAttr.NONE, disguised: false, worn: false }) === null;
+    };
+    let ride = this.lastRide !== null && usable(this.lastRide) ? this.lastRide : null;
+    for (const item of bag.values()) {
+      if (ride !== null) break;
+      if (usable(item.objectId)) ride = item.objectId;
+    }
+    if (ride === null) return 'noRide';
+    this.ownMover?.stop(own);
+    return this.itemUse.use(ride, 'bar') ? 'asked' : 'refused';
+  }
+
+  /** 2026-11-30 (fly-follow): the follow's own lines (CUSTOM; V15's follow says nothing). */
+  private sayFollow(text: string): void {
+    this.hud?.messages.add(text, this.data?.texts.get('TID_GAME_LACKSPACE')?.color ?? 0xffffffff);
   }
 
   /**
@@ -5397,7 +5486,10 @@ this.follow(world, stage);
       partner: (playerId) => {
         const world = this.world, m = world?.moverByPlayerId(playerId);
         if (world === undefined || m === undefined || m.isSelf) return null;
-        return { objectId: m.objectId, hp: m.hp, maxHp: m.maxHp ?? m.hp, pos: m.act.body.pos, dead: isDie(m), buffs: m.buffs.list(world.nowMs()) };
+        return {
+          objectId: m.objectId, hp: m.hp, maxHp: m.maxHp ?? m.hp, pos: m.act.body.pos, dead: isDie(m), buffs: m.buffs.list(world.nowMs()),
+          flying: m.act.isFlying(), // 2026-11-30 (fly-follow)
+        };
       },
       castOn: (skillIndex, objectId) => {
         const self = this.world?.self();
@@ -5406,6 +5498,16 @@ this.follow(world, stage);
         this.skillUse?.useSlot(skillIndex);
       },
       follow: (objectId) => this.attackLoop?.followTo(objectId),
+      // 2026-11-30 (fly-follow): the partner followed with the menu's Follow (its flight, take-off and landing), or let go
+      followInAir: (objectId) => {
+        if (objectId === null) {
+          if (this.autoPlayFollowId !== null && this.tracking.targetId === this.autoPlayFollowId) this.tracking.stop();
+          this.autoPlayFollowId = null;
+        } else if (this.tracking.targetId !== objectId) {
+          this.startFollow(objectId);
+          this.autoPlayFollowId = objectId;
+        }
+      },
       // custom (owner 2026-11-17): the weekly hours, counted by the web service (autoplay/usageLimit.ts)
       usageLeftMin: () => autoPlayLimit.leftMin(),
       usageTick: (ms) => void autoPlayLimit.tick(ms),
@@ -6077,8 +6179,10 @@ this.follow(world, stage);
       return;
     }
     // 2026-11-15 (social): "Follow" (MMI_TRACE, WndWorld.cpp:5673-5679): the player tracked and walked to, not while flying
+    // 2026-11-30 (fly-follow): CUSTOM, while flying too (V15's menu offers it in the air and does nothing): the follow
+    // flies after them (social/follow.ts)
     if (entry === MMI_TRACE) {
-      if (player !== undefined && this.world?.self()?.act.isFlying() !== true) this.startFollow(id);
+      if (player !== undefined) this.startFollow(id);
       return;
     }
     // 2026-11-17 (view-equip-options): "View equipment" (MMI_QUERYEQUIP, WndWorld.cpp:5248-5255): SendQueryEquip to a player;
@@ -6139,7 +6243,8 @@ this.follow(world, stage);
   /** 2026-11-15 (social): `m_objidTracking = id; g_pPlayer->SetDestObj( id )` (WndWorld.cpp:5673-5679, :7062-7063). */
   private startFollow(id: number): void {
     this.tracking.start(id);
-    this.attackLoop?.followTo(id);
+    // 2026-11-30 (fly-follow): under a player who flies the follow's first step takes off instead (social/follow.ts)
+    if (this.world?.movers.get(id)?.act.isFlying() !== true) this.attackLoop?.followTo(id);
   }
 
   /**
@@ -6958,7 +7063,11 @@ this.follow(world, stage);
     this.tap?.reset();
     this.cameraControls?.reset();
     this.jumpRequested = false;
-    this.ownMover?.stop(this.world?.self());
+    // 2026-11-30 (fly-follow): a flier's walk is only cleared (ShowMoverMenu's ClearDest, WndWorld.cpp:6534, the menu the
+    // air follow starts from): the ground's stop sent a thrusting flier's STAND as a ground PLAYERMOVED
+    const self = this.world?.self();
+    if (self?.act.isFlying() === true) self.act.clearDest();
+    else this.ownMover?.stop(self);
   }
 
   /** Says an error on the overlay, and in the console with its stack, once for each message. */
