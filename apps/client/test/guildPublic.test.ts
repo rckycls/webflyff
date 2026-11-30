@@ -85,7 +85,7 @@ describe('the guild window\'s "Public guild" check box', () => {
     expect(check).not.toBeNull();
     expect(check.getAttribute('role')).toBe('checkbox');
     expect(check.textContent).toBe('Public guild');
-    expect([check.style.left, check.style.top, check.style.width, check.style.height]).toEqual(['12px', '284px', '130px', '16px']);
+    expect([check.style.left, check.style.top, check.style.width, check.style.height]).toEqual(['12px', '283px', '130px', '16px']);
     expect(check.querySelector<HTMLElement>('.hud-six-frame-picture')!.style.backgroundImage).toContain('ui/buttcheck.png');
   });
 

@@ -229,11 +229,12 @@ export class MemberSort {
 
 /**
  * The rank icons of a row (`OnDraw`, `:266-337`): the Master one icon, frame 44; the others `class + 1` icons of frame
- * 45-48, 10 px apart from x 22, less 5 for class 1 and 10 for class 2 (`icon_PlayerData.inc`).
+ * 45-48, 10 px apart from x 22, less 5 for class 1 and 10 for class 2 (`icon_PlayerData.inc`). 2026-11-30: the Master's
+ * one icon moves left by its class too (`nposx`, :271-282).
  */
 export function rankIcons(rank: number, rankClass: number): Array<{ frame: number; left: number }> {
-  if (rank === GuildRank.MASTER) return [{ frame: 44, left: 22 }];
   const left = 22 - 5 * Math.min(Math.max(rankClass, 0), 2);
+  if (rank === GuildRank.MASTER) return [{ frame: 44, left }];
   return Array.from({ length: Math.min(Math.max(rankClass, 0), 2) + 1 }, (_, j) => ({ frame: 44 + rank, left: left + j * 10 }));
 }
 
