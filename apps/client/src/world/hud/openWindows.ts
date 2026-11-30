@@ -38,7 +38,8 @@ export const OPEN_WINDOW_MARKS: readonly OpenWindowMark[] = [
   },
   { name: 'messenger', selector: '.hud-messenger:not([hidden])' },
   { name: 'trade', selector: '.hud-trade:not([hidden])' },
-  { name: 'guild', selector: '.hud-guild:not([hidden])' },
+  // custom (owner 2026-11-30): the Guild Finder too, so a phone's action buttons stand aside for it as for the guild window
+  { name: 'guild', selector: '.hud-guild:not([hidden]), .hud-guild-finder:not([hidden])' },
   { name: 'heaven-tower', selector: '.hud-heaven-tower:not([hidden])' },
   { name: 'bank', selector: '.hud-bank:not([hidden])' },
   { name: 'guild-bank', selector: '.hud-guild-bank:not([hidden])' },

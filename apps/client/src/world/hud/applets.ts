@@ -58,6 +58,8 @@ export const AppId = {
   QUIZ: 9010,
   /** custom (owner 2026-11-30): the Party Finder window, the client's own id. */
   PARTY_FINDER: 9011,
+  /** custom (owner 2026-11-30): the Guild Finder window, the client's own id. */
+  GUILD_FINDER: 9012,
 } as const;
 
 /**
@@ -150,6 +152,9 @@ export const APPLETS: ReadonlyMap<number, Applet> = new Map([
   // custom (owner 2026-11-30): the Party Finder, in the Start menu's Community folder after Guild, no hotkey; the party's
   // own icon (Icon_Troupe.dds)
   [AppId.PARTY_FINDER, applet('APP_PARTY_FINDER', 'Icon_Troupe.dds', 'Party Finder')],
+  // custom (owner 2026-11-30): the Guild Finder, in the Community folder after Party Finder, no hotkey; the Guild applet's
+  // own icon (APP_GUILD's Icon_Troupe.dds)
+  [AppId.GUILD_FINDER, applet('APP_GUILD_FINDER', 'Icon_Troupe.dds', 'Guild Finder')],
 ]);
 
 /** The text `text` names: the catalog's for a TID (`texts`, '' for one it lacks), the C++'s own otherwise. */

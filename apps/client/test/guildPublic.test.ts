@@ -152,3 +152,28 @@ describe('the check box in the guild HUD', () => {
     expect(decoded.power[4]! & 0x10000).toBe(0x10000);
   });
 });
+
+describe('the Guild Finder in the guild HUD (custom, owner 2026-11-30)', () => {
+  it('opening asks GUILD_FINDER; Join sends GUILD_FINDER_JOIN; the guild joined closes the Finder', () => {
+    const sent: Uint8Array[] = [];
+    const book = bookWith(null);
+    const data = (playerId: number): PlayerData => ({ name: playerId === OWN ? 'Webby' : 'Lead', job: 1, level: 20, sex: 0, version: 1, login: 1 });
+    const hud = new GuildHud(art, texts, {
+      send: (bytes) => { sent.push(bytes); }, ownPlayerId: () => OWN, say: () => {}, playerData: data, playerVersion: () => 0,
+      recolorTags: () => {}, setChatGuild: () => {}, playMusic: () => {}, nameCatalog: () => ({ invalidNames: [], letters: '' }),
+      openMessage: () => {}, now: () => 0,
+    }, book, () => '');
+    document.body.append(...hud.elements);
+    made.push(hud);
+    hud.finder.toggle();
+    expect(sent.map((bytes) => decodeWorldPacket(bytes))).toEqual([{ type: 'guildFinderAsk' }]);
+    hud.finder.setList([{ guildId: GUILD, name: 'Bakers', level: 1, members: 1, cap: 30, masterName: 'Lead' }]);
+    hud.finder.window.element.querySelector<HTMLElement>('[data-guild]')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(decodeWorldPacket(sent[1]!)).toEqual({ type: 'guildFinderJoin', guildId: GUILD });
+    expect(hud.finder.joinPending).toBe(true);
+    book.apply(-1, { type: 'createGuild', masterId: LEAD, guildId: GUILD, masterName: 'Lead', name: 'Bakers' }, ctx);
+    book.apply(-1, { type: 'guildMemberAdded', playerId: OWN, multiNo: 100, guildId: GUILD, name: 'Webby' }, ctx);
+    hud.handle(book.apply(OWN_OBJECT, { type: 'setGuild', guildId: GUILD }, ctx));
+    expect(hud.finder.isOpen).toBe(false);
+  });
+});

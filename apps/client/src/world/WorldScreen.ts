@@ -1363,6 +1363,8 @@ export class WorldScreen {
         else this.friendEvents.push(event);
       }
       if (this.friendHud !== undefined && this.friendEvents.length > 0) this.friendHud.handle(this.friendEvents.splice(0));
+      // custom (owner 2026-11-30): the Guild Finder's list (hud/guild/guildFinderWindow.ts)
+      if (value.type === 'guildFinderList') { this.guildHud?.finder.setList(value.guilds); continue; }
       // 2026-11-10: the guild's messages (guild/guildBook.ts); their events to the windows once they exist
       if (isGuildMessage(value)) {
         const guildEvents = this.guildBook.apply(objectId, value, this.guildContext(world));
@@ -5002,6 +5004,7 @@ this.follow(world, stage);
     if (window === 'vote') { this.voteWindow?.toggle(); return; } // custom (owner 2026-11-26): the GTOP100 Vote window
     if (window === 'quiz') { this.quizWindow?.toggle(); return; } // custom (owner 2026-11-28): the Quiz Event window
     if (window === 'partyFinder') { this.partyHud?.finder.toggle(); return; } // custom (owner 2026-11-30): the Party Finder
+    if (window === 'guildFinder') { this.guildHud?.finder.toggle(); return; } // custom (owner 2026-11-30): the Guild Finder
     if (window === 'couple') { this.social?.coupleWindow.toggle(); return; } // 2026-11-15 (social)
     // 2026-11-15 (owner, Guild Siege C2): the Siege Ranking window, from the Start menu and the icons
     if (window === 'siegeRanking') { this.guildCombatHud?.siegeRanking.toggle(); return; }
