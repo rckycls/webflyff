@@ -11,6 +11,8 @@
 //   under it     V15's small arrows (ButtLeft2 / ButtRight2) step through the open jobs; Go! between them
 //   Go!          a Yes/No box in the same theme; Yes sends QUICK_JOB_CHANGE 0x8fff0130 and waits up to 2 s for the change
 //                (as the Awaken window's lock); the World checks it all again and its job change closes the window
+//   a refusal    2026-11-30: the World's reason (`quickJobRefusal`) in an OK box over the window, for up to 10 s after the
+//                Yes: it went only to the chat and under the window before, so a folded phone chat showed nothing
 //
 // The phone: the same pieces in a compact panel over the open bag (style.css, `.hud-quick-job`).
 
@@ -31,6 +33,8 @@ const MASTER_MARK = 'ui/icon_mastermark1.png';
 const HERO_MARK = 'ui/icon_heromark.png';
 /** A Yes waits this long at most for the job change before Go! works again (the Awaken window's `LOCK_MS`). */
 const LOCK_MS = 2000;
+/** How long after a Yes a refusal line is still the World's answer to it (a slow phone network). */
+const ANSWER_MS = 10000;
 
 const yes = (id: string, rect: ResControl['rect']): ResControl =>
   ({ kind: 'button', id, rect, picture: 'ButtYes.tga', label: 'Yes', quarter: 72 });
@@ -66,6 +70,15 @@ export const QUICK_JOB_CONFIRM: ResLayout = {
   ],
 };
 
+/** 2026-11-30: the World's refusal, with OK (the same box as the Yes/No one). */
+export const QUICK_JOB_NOTICE: ResLayout = {
+  title: 'Quick Job Change', width: 336, height: 156, modal: true,
+  controls: [
+    { kind: 'text', id: 'WIDC_TEXT1', rect: [10, 10, 318, 84], tile: EDIT },
+    { kind: 'button', id: 'WIDC_OK', rect: [128, 96, 200, 116], picture: 'ButtOk.tga', label: 'OK', quarter: 72 },
+  ],
+};
+
 /** What the window asks of the world screen. */
 export interface QuickJobHost {
   /** The own player's job (`m_nJob`), level, EXP in units of 0.01 % (`GetExpPercent`) and sex (0 male, 1 female). */
@@ -89,6 +102,7 @@ const withArticle = (name: string): string => `${/^[AEIOU]/.test(name) ? 'an' : 
 export class QuickJobChangeWindow {
   readonly window: ResWindow;
   private readonly confirm: ResWindow;
+  private readonly notice: ResWindow;
   private readonly slotButtons: HTMLButtonElement[] = [];
   private readonly goButton: HTMLButtonElement;
   private slots: JobSlot[] = [];
@@ -96,6 +110,8 @@ export class QuickJobChangeWindow {
   /** When the last Yes's wait ends (`Date.now()`), or 0. */
   private lockUntil = 0;
   private lockTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Until when (`Date.now()`) a refusal is the answer to the last Yes, or 0. */
+  private answerUntil = 0;
   /** Whether a press went down on the window since it opened: on a phone the tap that opened it would otherwise click. */
   private pressed = false;
   /** Whether the window is closing by the code (a job change), not by the player. */
@@ -132,6 +148,8 @@ export class QuickJobChangeWindow {
     this.goButton = go;
     window.onClose = () => {
       this.confirm.close();
+      this.notice.close();
+      this.answerUntil = 0;
       if (!this.closingByCode) this.onClosed();
     };
     this.window = window;
@@ -141,6 +159,30 @@ export class QuickJobChangeWindow {
     confirm.button('WIDC_YES').addEventListener('click', () => this.yes());
     confirm.button('WIDC_NO').addEventListener('click', () => confirm.close());
     this.confirm = confirm;
+
+    const notice = new ResWindow(QUICK_JOB_NOTICE, art, doc);
+    notice.frame.element.classList.add('hud-quick-job-confirm', 'hud-quick-job-notice');
+    notice.button('WIDC_OK').addEventListener('click', () => notice.close());
+    this.notice = notice;
+  }
+
+  /** Whether a Yes is still waiting for the World's answer (the job change, or a refusal). */
+  get waiting(): boolean {
+    return this.window.isOpen && this.answerUntil !== 0 && Date.now() < this.answerUntil;
+  }
+
+  /**
+   * The World refused the last Yes (`quickJobRefusal`'s words): the wait ends and the reason shows in the OK box. False,
+   * and nothing shown, when no Yes is waiting (the line is someone else's then, and stays in the chat only).
+   */
+  refused(reason: string): boolean {
+    if (!this.waiting) return false;
+    this.answerUntil = 0;
+    this.endLock();
+    this.notice.setText('WIDC_TEXT1', reason);
+    if (!this.notice.element.isConnected) this.window.element.parentElement?.append(this.notice.element);
+    this.notice.open();
+    return true;
   }
 
   get isOpen(): boolean {
@@ -178,12 +220,14 @@ export class QuickJobChangeWindow {
 
   close(): void {
     this.confirm.close();
+    this.notice.close();
     this.window.close();
   }
 
-  /** The own job changed (SET_JOB_SKILL): both boxes close and the wait ends. */
+  /** The own job changed (SET_JOB_SKILL): the boxes close and the wait ends. */
   jobChanged(): void {
     this.endLock();
+    this.answerUntil = 0;
     this.closingByCode = true;
     try {
       this.close();
@@ -225,6 +269,8 @@ export class QuickJobChangeWindow {
     const job = this.slots[this.picked]?.job ?? null;
     if (job === null || this.locked() || !this.window.isOpen) return;
     this.host.send(job);
+    this.notice.close();
+    this.answerUntil = Date.now() + ANSWER_MS;
     this.lockUntil = Date.now() + LOCK_MS;
     this.lockTimer = setTimeout(() => this.endLock(), LOCK_MS);
     this.draw();

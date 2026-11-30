@@ -236,7 +236,7 @@ import { TeleportWindow } from './hud/teleportWindow'; // custom (owner 2026-11-
 import { ItemDirectoryWindow } from './directory/itemDirectoryWindow'; // custom (owner 2026-11-24)
 import { loadItemDirectory } from './directory/directoryData'; // custom (owner 2026-11-24)
 import { QuickJobChangeWindow } from './jobs/quickJobChangeWindow'; // custom (owner 2026-11-20)
-import { dueTier, jobPopupOff, ownExpPercent, shouldPopUp } from './jobs/quickJobChange'; // custom (owner 2026-11-20)
+import { dueTier, jobPopupOff, ownExpPercent, quickJobRefusal, shouldPopUp } from './jobs/quickJobChange'; // custom (owner 2026-11-20)
 import type { JobTier } from './jobs/quickJobChange'; // custom (owner 2026-11-20)
 import { SmTimers, skillPointsSpent } from './items/premiumItems';
 import { UpgradeCursor } from './items/upgradeCursor';
@@ -1351,6 +1351,7 @@ export class WorldScreen {
     for (const { objectId, value } of messages) {
       const self = world.self();
       if (!joining) this.autoPlayMessage(objectId, value, self); // custom (owner 2026-11-15)
+      if (!joining) this.quickJobAnswer(value); // 2026-11-30
       // Piece 7 M4: the player data and the party first (they ignore what is not theirs); their events to the windows
       this.playerData.apply(value);
       const partyEvents = this.party.apply(value);
@@ -5188,6 +5189,18 @@ this.follow(world, stage);
       else if (value.textId === TID_GAME_PRIORITYITEMPER && picking !== null) play.onEvent({ kind: 'pickRefused', id: picking });
       else if (value.textId === TID_GAME_REAPITEM && picking !== null) play.onEvent({ kind: 'picked', id: picking });
     }
+  }
+
+  /**
+   * 2026-11-30 (owner's video, a Lv60 Assist's Yes did nothing): the World's refusal of the Quick Job Change's Yes shows in
+   * its window (`quickJobRefusal`): it went only to the chat, folded on that phone, and to the line under the window.
+   */
+  private quickJobAnswer(value: WorldMessage): void {
+    const window = this.quickJobWindow, data = this.data;
+    if (window === undefined || data === undefined || !window.waiting) return;
+    if (value.type !== 'serverText' && value.type !== 'definedText') return;
+    const reason = quickJobRefusal(value, (textId, args) => formatDefinedText(data.texts, textId, args).text);
+    if (reason !== null) window.refused(reason);
   }
 
   /** custom (owner 2026-11-15): the step's hits, deaths, flight, own death, EXP, bag and new drops, for Auto Play. */
