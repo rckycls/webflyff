@@ -1,7 +1,7 @@
 // custom (owner 2026-12-01, the daily dungeon): the Dungeons window, the ready prompt and the chest window, played against a
 // scripted world server, on the desktop and as a phone: Start -> Extras -> Dungeons, a solo run to the chests, the leader's
 // ready check, a member's prompt, and the windows whole on the screen above the task bar. Webby is player 500; Lead, player
-// 70002. Pictures of each window go to DUNGEON_SHOTS (the hand-over folder) as the tests drive them.
+// 70002. Pictures of each window are written to the folder in DUNGEON_SHOTS, when that is set, as the tests drive them.
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -25,7 +25,7 @@ const IVILLIS_ENTRY: DungeonEntry = {
   worldId: IVILLIS, name: 'Ivillis', kind: 'daily', minLevel: 15, maxLevel: 120, minPlayers: 1, maxPlayers: 4, clearsPerReset: 1,
   myClears: 0, secondsToReset: 3600,
 };
-const SHOTS = process.env.DUNGEON_SHOTS ?? 'C:/Users/silec/Desktop/FlyFF/Bakbak/Blouflash-worktrees/daily-dungeon/docs/daily-dungeon/screenshots';
+const SHOTS = process.env.DUNGEON_SHOTS; // a folder: pictures are written only when it is set
 
 const scriptOf = (): WorldScript => createWorldScript({
   playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE, self: writeAddSelf(SELF_ID, self), others: [],
@@ -39,6 +39,7 @@ const decoded = (gateway: Gateway, type: number) => sentOf(gateway, type).map(({
 
 /** Waits until the window is fully shown (no fade-in running, opaque), then takes the picture. */
 async function shot(page: Page, name: string, selector: string): Promise<void> {
+  if (SHOTS === undefined) return;
   await expect.poll(() => page.locator(selector).first().evaluate((e) => e.getAnimations().length === 0 && Number(getComputedStyle(e).opacity) === 1)).toBe(true);
   // the pictures (frame, buttons, header bars) load by themselves: wait for every background image in the window
   await page.locator(selector).first().evaluate(async (e) => {
