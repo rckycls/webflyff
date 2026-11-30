@@ -25,6 +25,8 @@ import type { QueryEquipRequestPacket } from '../world/queryEquip';
 import { readCraftCardPacket } from '../world/craftCard';
 import { readPartyFinderPacket } from '../world/partyFinder';
 import type { PartyFinderPacket } from '../world/partyFinder';
+import { readGuildFinderPacket } from '../world/guildFinder';
+import type { GuildFinderPacket } from '../world/guildFinder';
 import type { CraftCardRequest } from '../world/craftCard';
 import { ArReader } from '../ar/ArReader';
 import { DPID_UNKNOWN, MessageType, PacketType } from '../constants';
@@ -435,6 +437,8 @@ export type WorldPacket =
   | ({ type: 'craftCard' } & CraftCardRequest)
   // custom (owner 2026-11-30): public parties and the Party Finder (world/partyFinder.ts)
   | PartyFinderPacket
+  // custom (owner 2026-11-30): public guilds and the Guild Finder (world/guildFinder.ts)
+  | GuildFinderPacket
   | { type: 'unknown'; packetType: number };
 
 /**
@@ -670,6 +674,8 @@ function decodeClientPacket(r: ArReader): WorldPacket {
       return { type: packetType === PacketType.VIP_SORT_INVENTORY ? 'vipSortInventory' : 'vipPerinConvert' };
     case PacketType.PARTY_PUBLIC: case PacketType.PARTY_FINDER: case PacketType.PARTY_FINDER_JOIN: // custom (owner 2026-11-30)
       return readPartyFinderPacket(packetType, r);
+    case PacketType.GUILD_PUBLIC: case PacketType.GUILD_FINDER: case PacketType.GUILD_FINDER_JOIN: // custom (owner 2026-11-30)
+      return readGuildFinderPacket(packetType, r);
     case PacketType.CRAFT_CARD: // custom (owner 2026-11-19)
       return readCraftCardPacket(r);
     case PacketType.TRANSFORM_ITEM: { // CTransformStuff::Serialize's loading side (pet.cpp:705-718), each part 8 bytes

@@ -3073,6 +3073,19 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
   .hud-party-finder[data-phone] :is([data-control='WIDC_JOIN'], [data-control='WIDC_REFRESH'])::after { content: ''; position: absolute; inset: -8px; }
 }
 
+/* custom (owner 2026-11-30): the Guild Finder (hud/guild/guildFinderWindow.ts), made as the Party Finder: V15's list box
+   under a group box's bar of column titles, Refresh and Join as picture buttons */
+.hud-guild-finder { color: #000000; font: 12px/15px Verdana, Arial, sans-serif; }
+.hud-guild-finder .hud-res-static.is-group .hud-res-static-text { left: 3px; }
+.hud-guild-finder-head { position: absolute; inset: 0; }
+.hud-guild-finder-cell { position: absolute; top: 0; box-sizing: border-box; padding-left: 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hud-guild-finder .hud-res-list-rows > [role='option'] { position: relative; }
+@media (max-width: 1600px) and (pointer: coarse) {
+  .hud-guild-finder[data-mobile-window] { font-size: 12px; }
+  .hud-guild-finder[data-phone] .hud-res-list-rows > [role='option'] { height: 36px; line-height: 36px; }
+  .hud-guild-finder[data-phone] :is([data-control='WIDC_JOIN'], [data-control='WIDC_REFRESH'])::after { content: ''; position: absolute; inset: -8px; }
+}
+
 /* Piece 7 M4: the party's quick view (CWndPartyQuick, hud/party/partyQuick.ts) */
 /* 2026-11-30 (party-window): the theme's Verdana 9 (12 px), the text not cut at the row's edge; the lit row's fill over the
    row's tiles, under its text and bar (OnDraw's order) */
@@ -3709,11 +3722,13 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
    the level, the name and the nickname in black, an offline member grey (0xff909090), the chosen blue. The logos are the
    24 x 24 Icon_CloakSLogo pictures, drawn opaque; the logo window rings the chosen one in magenta (WndGuildTabInfo.cpp:203-220). */
 .hud-guild, .hud-guild-dialog { color: #000000; font: 12px/16px Verdana, Arial, sans-serif; }
-.hud-guild-page, .hud-guild-tabs { position: absolute; }
+.hud-guild-page { position: absolute; }
 .hud-guild-page[hidden] { display: none; }
-.hud-guild-tabs > div { position: absolute; }
-.hud-guild-tab { position: absolute; padding: 0 4px; border: 0; background: transparent; color: #ffffff; font: 11px/20px Arial, sans-serif; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; }
-.hud-guild-tab[aria-pressed=true] { color: #000000; }
+/* 2026-11-30 (the V15 look): the shared strip's titles as CWndTabCtrl draws them, Verdana 12 at 3 px down; the tab
+   control's edit tiles under the pages; the notice's lines 5 px apart (CWndText m_nLineSpace) */
+.hud-guild .hud-guild-tab { box-sizing: border-box; padding: 3px 2px 0; font: 12px/14px Verdana, Arial, sans-serif; white-space: nowrap; overflow: hidden; }
+.hud-guild .hud-guild-tab-tiles { pointer-events: none; }
+.hud-guild [data-control="WIDC_TEXT1"] .hud-res-text-body { line-height: 20px; }
 .hud-guild-members { position: absolute; overflow: hidden auto; scrollbar-width: none; touch-action: pan-y; }
 .hud-guild-members::-webkit-scrollbar { display: none; }
 .hud-guild-spacer { position: absolute; pointer-events: none; }
@@ -3722,7 +3737,8 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-guild-member-text { white-space: nowrap; overflow: hidden; line-height: 14px; pointer-events: none; }
 .hud-guild-icon { background-repeat: no-repeat; pointer-events: none; }
 .hud-guild-icon[hidden] { display: none; }
-.hud-guild-icon[data-tint] { filter: sepia(1) saturate(5) hue-rotate(-40deg) brightness(1.05); }
+/* 2026-11-30: an offline member's job icons times 0xffff6464 (WndGuildTabMember.cpp:339-344), the window's SVG filter */
+.hud-guild-icon[data-tint] { filter: url(#hud-guild-offline); }
 .hud-guild-rank-icon { background-repeat: no-repeat; }
 .hud-guild .hud-res-custom[data-logo], .hud-guild-logo-cell { background-size: 24px 24px; background-repeat: no-repeat; }
 .hud-guild-logo-cell { position: absolute; padding: 0; border: 0; background-color: transparent; cursor: pointer; }
@@ -3739,9 +3755,15 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 @media (max-width: 1600px) and (pointer: coarse) {
   .world[data-has-guild] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   .hud-guild, .hud-guild-dialog, .hud-guild-menu,
-  :is(.hud-guild, .hud-guild-dialog) :is(.hud-res-static-text, .hud-res-text-body, .hud-guild-member-text, .hud-window-title),
-  .hud-guild .hud-guild-tab { font-size: 14px; }
-  .hud-guild .hud-guild-tab { padding: 0 2px; text-align: center; }
+  :is(.hud-guild, .hud-guild-dialog) :is(.hud-res-static-text, .hud-res-text-body, .hud-guild-member-text, .hud-window-title) { font-size: 14px; }
+  /* 2026-11-30: the tab titles in the phone's 14 px (the guild window's rule), Arial so "Information" fits V15's 80 px tabs */
+  .hud-guild .hud-guild-tab { padding: 0 1px; font: 14px/20px Arial, sans-serif; text-align: center; }
+  /* 2026-11-30: a finger's reach round the 20 px titles, unseen (as the party's) */
+  .hud-guild .hud-guild-tab::before { content: ''; position: absolute; inset: -6px 0 -4px; }
+  /* final review (2026-11-30): the Public guild box over the strip's reach, its own reach 6 px further down (the
+     buttons end 1 px above it) */
+  .hud-guild [data-check="public-guild"] { z-index: 1; }
+  .hud-guild [data-check="public-guild"]::after { content: ''; position: absolute; inset: -1px 0 -6px; }
   :is(.hud-guild, .hud-guild-dialog) .hud-res-static-text { text-shadow: none; }
   :is(.hud-guild-dialog) input, .hud-guild-notice-text { font-size: 16px; }
   :is(.hud-guild, .hud-guild-dialog) .hud-picture-button[data-word] {

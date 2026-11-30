@@ -12,7 +12,7 @@
 
 import { encodeAddGuildMember, encodeChgMaster, encodeDestroyGuild, encodeGuildAuthority, encodeGuildClass,
   encodeGuildInvite, encodeGuildLogo, encodeGuildMemberLevel, encodeGuildNickname, encodeGuildNotice, encodeGuildPenya,
-  encodeGuildSetName, encodeQueryPlayerData2, encodeQuerySetGuildName, encodeRemoveGuildMember } from '@flyffweb/protocol';
+  encodeGuildFinder, encodeGuildFinderJoin, encodeGuildPublic, encodeGuildSetName, encodeQueryPlayerData2, encodeQuerySetGuildName, encodeRemoveGuildMember } from '@flyffweb/protocol';
 import type { Texts } from '../gameData';
 import type { UiArt } from '../hud/art';
 import { formatText } from '../hud/format';
@@ -25,6 +25,7 @@ import {
 import type { GuildFieldWindow } from '../hud/guild/guildDialogs';
 import { GuildWindow } from '../hud/guild/guildWindow';
 import type { GuildView, InfoButton } from '../hud/guild/guildWindow';
+import { GuildFinderWindow } from '../hud/guild/guildFinderWindow'; // custom (owner 2026-11-30)
 import type { FriendRow } from '../friends/friendRules';
 import { FRS } from '../friends/messenger';
 import type { PlayerData } from '../party/playerData';
@@ -63,6 +64,8 @@ export interface GuildHudScreen {
 
 export class GuildHud {
   readonly window: GuildWindow;
+  /** custom (owner 2026-11-30): the Guild Finder (Start → Community), its list from the World (GUILD_FINDER). */
+  readonly finder: GuildFinderWindow;
   readonly invite: GuildInviteWindow;
   readonly nameWindow: GuildFieldWindow;
   readonly nicknameWindow: GuildFieldWindow;
@@ -108,6 +111,12 @@ export class GuildHud {
     this.messageBox = new MessageBox(art, doc);
     this.menu = new MoverMenu(doc);
     this.menu.element.className = 'hud-guild-menu';
+    this.finder = new GuildFinderWindow(art, {
+      ask: () => this.send(encodeGuildFinder()),
+      join: (guildId) => this.send(encodeGuildFinderJoin(guildId)),
+      inGuild: () => this.guild !== null,
+      say: (text) => this.screen.say(text, WHITE),
+    }, doc);
 
     this.window.onInfo = (button) => this.infoButton(button);
     this.window.onSort = (key) => this.sortBy(key);
@@ -115,6 +124,8 @@ export class GuildHud {
     this.window.onToggle = (rank, bit) => this.toggleRight(rank, bit);
     this.window.onApply = () => this.apply();
     this.window.onPay = (rank) => this.openPay(rank);
+    this.window.onPublic = (isPublic) => this.setPublic(isPublic);
+    this.window.onWar = () => this.screen.say('Guild Duel is not available yet.', WHITE);
     this.invite.onYes = () => this.send(encodeAddGuildMember(this.inviterId, this.own));
     this.nameWindow.onOk = (typed) => this.setName(typed);
     this.nicknameWindow.onOk = (typed) => this.setNickname(typed);
@@ -130,6 +141,7 @@ export class GuildHud {
       this.window.frame.element, this.invite.window.element, this.nameWindow.window.element,
       this.nicknameWindow.window.element, this.payWindow.window.element, this.notice.window.element,
       this.logo.window.element, this.disband.window.element, this.messageBox.element, this.menu.element,
+      this.finder.window.element,
     ];
   }
 
@@ -188,6 +200,8 @@ export class GuildHud {
         case 'joined':
           this.screen.playMusic(BGM_IN_COMPANY);
           this.screen.setChatGuild(true);
+          // custom (owner 2026-11-30): a Guild Finder join that worked closes the Finder
+          if (this.finder.joinPending) this.finder.close();
           break;
         case 'left': this.screen.setChatGuild(false); break;
         case 'tags': tags = true; break;
@@ -229,6 +243,7 @@ export class GuildHud {
     for (const window of [this.nameWindow, this.nicknameWindow, this.payWindow]) window.close();
     this.notice.close();
     this.invite.close();
+    if (this.finder.isOpen) this.finder.close();
     if (this.window.isOpen) this.window.frame.close();
   }
 
@@ -379,6 +394,19 @@ export class GuildHud {
     this.send(encodeGuildAuthority(this.own, guild.guildId, this.draft));
     this.powerChanged = false;
     this.update();
+  }
+
+  /**
+   * custom (owner 2026-11-30): the "Public guild" check box. The master's press asks the World (PACKETTYPE_GUILD_PUBLIC);
+   * the box follows V15's rights update. Anyone else gets V15's master-only line; during a guild war, V15's line for a
+   * rights change then (the Core refuses both too).
+   */
+  private setPublic(isPublic: boolean): void {
+    const guild = this.guild;
+    if (guild === null) return;
+    if (!isMaster(guild, this.own)) { this.line('TID_GAME_SECRETROOM_ISNOTGUILDMASTER', 'Only a Guild master can do it.', []); return; }
+    if (this.book.ownWarId !== 0) { this.line('TID_GAME_GUILDWARNOMEMBER', '', []); return; }
+    this.send(encodeGuildPublic(isPublic));
   }
 
   private openPay(rank: number): void {

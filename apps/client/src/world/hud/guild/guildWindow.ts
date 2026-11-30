@@ -3,7 +3,10 @@
 //
 //   resdata.inc APP_GUILD                Resource/resdata.inc:5243-5263    "WndTile07.tga" tiled, 448 x 368, "Guild Window":
 //                                                                          WIDC_TABCTRL1 18,6-434,330
-//   CWndGuild::OnInitialUpdate           _Interface/WndGuild.cpp:42-113    the tabs, each page at left 5, top 0; centred
+//   CWndGuild::OnInitialUpdate           _Interface/WndGuild.cpp:42-113    the tabs, each page made at left 5, top 0; centred
+//   CWndTabCtrl::InsertItem              _Interface/WndControl.cpp:4582-4592  every page moved to 0,0-416,306 of the
+//                                                                          control; a framed page's client 4 in (WndBase.cpp:1847)
+//   CWndTabCtrl::OnDraw / AdditionalSkin _Interface/WndControl.cpp:4222-4436  edit tiles and strip 15 px short of the right
 //   tab 0 CWndGuildTabInfo  APP_GUILD_TABINFO 325        resdata.inc:5060-5242   WndGuildTabInfo.cpp:396-618
 //   tab 1 CWndGuildTabMember APP_GUILD_TABMEMBER_EX 698  resdata.inc:14892-14948 WndGuildTabMember.cpp:218-981
 //   tab 2 CWndGuildTabApp   APP_GUILD_TABAPPELLATION 329 resdata.inc:5531-6064   WndGuildTabApp.cpp:30-712
@@ -13,7 +16,9 @@
 // Each page is its resdata.inc entry (a ResWindow's controls, moved into the page). The member list is drawn as Neuz
 // draws it: 18 px rows, the rank icons, the job icons, the level, the name and the nickname, offline members grey.
 // The Guild Duel tab's three buttons wait for the guild-war milestone (their windows, `CWndGuildWarDecl` ..., are not in
-// this branch): they are shown disabled.
+// this branch): 2026-11-30, drawn as V15 draws them (never greyed), a press does nothing yet.
+// 2026-11-30 (owner: the V15 look, docs/2026-11-30-guild-window.md): the tab control's edit tiles and the shared strip,
+// the pages at the control's client rect, the notice's scroll bar, 14 rows and the list's scroll bar where V15 puts it.
 
 import type { UiArt } from '../art';
 import { cssRgb, themeUrl } from '../art';
@@ -24,12 +29,13 @@ import { ResWindow, textScrollBar } from '../resWindow';
 import type { ResControl, ResLayout, TextScrollBar } from '../resWindow';
 import { sixFrameButton } from '../radio';
 import type { RadioButton } from '../radio';
-import { TAB_TILE, TAB_TILE_HEIGHT, chosenTabTiles, tabStripTiles } from '../tiles';
+import { EDIT, TAB_TILE_HEIGHT, editTiles, tabStrip } from '../tiles';
 import { phoneWords } from './guildDialogs';
 import { jobFrames, playerDataFrame } from '../../friends/friendRules';
 import type { Guild } from '../../guild/guildBook';
 import {
-  GuildRank, POWER_ROWS, RANK_NAMES, TITLE_ROWS, logoKey, maxOfRank, memberColor, memberName, rankCount, rankIcons,
+  GuildRank, POWER_ROWS, RANK_NAMES, TITLE_ROWS, isPublicGuild, logoKey, maxOfRank, memberColor, memberName, rankCount,
+  rankIcons,
 } from '../../guild/guildRules';
 import type { MemberRow, MemberSortKey } from '../../guild/guildRules';
 
@@ -37,8 +43,13 @@ const WIDTH = 448;
 const HEIGHT = 368;
 /** WIDC_TABCTRL1 (resdata.inc:5253): 18,6-434,330. */
 const TABS: ControlRect = { left: 18, top: 6, width: 416, height: 324 };
-/** A page's place in the tab control: left 5, top 0 (`WndGuild.cpp:51-53`). */
-const PAGE_LEFT = TABS.left + 5;
+/** The edit tiles and the strip stop 15 px short of the control's right (`WndControl.cpp:4323`, `:4407`). */
+const DRAWN = TABS.width - 15;
+/**
+ * A page's client rect: `InsertItem` puts every page at 0,0-416,306 of the control (the strip's 18 px below), and a page
+ * with a frame keeps 4 px of it each side and 10 at the bottom (`SetWndRect`, WndBase.cpp:1847-1853): 404 x 292.
+ */
+const PAGE: ControlRect = { left: TABS.left + 4, top: TABS.top + 4, width: 404, height: 292 };
 const TAB_TITLES: ReadonlyArray<[string, string]> = [
   ['TID_GAME_TOOLTIP_GUILDINFO', 'Information'], ['TID_GAME_TOOLTIP_GUILDMEMBER', 'Member'],
   ['TID_GAME_TOOLTIP_APPELLATION', 'Title'], ['TID_GAME_TOOLTIP_GUILDWAR', 'Guild Duel'], ['TID_GAME_TOOLTIP_AGIT', 'Permissions'],
@@ -54,7 +65,7 @@ const INFO: ResLayout = {
     { kind: 'static', id: 'WIDC_STATIC5', rect: [236, 6, 302, 26], text: 'Level' },
     { kind: 'static', id: 'WIDC_STATIC6', rect: [236, 24, 302, 44], text: 'Member' },
     { kind: 'static', id: 'WIDC_STATIC7', rect: [236, 42, 302, 62], text: 'Logo' },
-    { kind: 'text', id: 'WIDC_TEXT1', rect: [6, 84, 378, 254], tile: 'WndEditTile00.tga' },
+    { kind: 'text', id: 'WIDC_TEXT1', rect: [6, 84, 378, 254], tile: 'WndEditTile00.tga', scroll: true },
     { kind: 'static', id: 'WIDC_GUILDLEVEL', rect: [304, 6, 359, 22], text: '0' },
     { kind: 'static', id: 'WIDC_GUILDMASTER', rect: [66, 24, 166, 44] },
     { kind: 'static', id: 'WIDC_GUILDEXPMERIT', rect: [66, 42, 166, 62], text: '0' },
@@ -68,6 +79,13 @@ const INFO: ResLayout = {
     { kind: 'button', id: 'WIDC_BUTTON3', rect: [294, 262, 366, 282], picture: 'ButtDismiss.BMP', label: 'Disband Guild', quarter: 72 },
   ],
 };
+/**
+ * custom (owner 2026-11-30): the master's "Public guild" check box (ButtCheck.bmp, six frames of 14, as the party window's
+ * "Public party"), under the Information tab's buttons. The guild then shows in the Guild Finder (`guildFinderWindow.ts`);
+ * the flag is PF_PUBLIC_GUILD in the Rookie rank's rights (outer repo patches/2026-11-30-guild-finder.patch).
+ */
+const PUBLIC_CHECK: ControlRect = { left: 12, top: 283, width: 130, height: 16 };
+const PUBLIC_LABEL = 'Public guild';
 const INFO_TIPS: Record<string, string> = {
   WIDC_BUTTON4: "This establishes your guild's name. It can be done only once.", WIDC_BUTTON1: 'Setup Guild Notice',
   WIDC_BUTTON2: 'Setup Guild Logo', WIDC_BUTTON3: 'Disband Guild',
@@ -85,8 +103,13 @@ const MEMBER_HEADS: ReadonlyArray<[MemberSortKey, string, string, ControlRect]> 
 const ROWS = 14;
 const PITCH = 18;
 const LIST_TOP = 28;
-/** The scroll bar at width - 40 .. width - 25, from y 40 (`OnSize`, :666-681). */
-const LIST_RECT: ControlRect = { left: 0, top: LIST_TOP, width: 380, height: ROWS * PITCH + 10 };
+/** Exactly 14 rows shown (`:248-251`). */
+const LIST_RECT: ControlRect = { left: 0, top: LIST_TOP, width: 380, height: ROWS * PITCH };
+/**
+ * The scroll bar (`OnSize`, :666-673): x 376-391, y 40-296 of the page's window, a docking child, so 372,36 of its client,
+ * 16 x 256 (`textScrollBar` puts it at the rect's right, from the top; moved down after).
+ */
+const LIST_BAR: ControlRect = { left: 0, top: 36, width: 388, height: 256 };
 
 const TITLE_COLUMNS = [58, 124, 190, 256, 322];
 const TITLE_CHECK_LEFT = [72, 138, 204, 270, 336];
@@ -191,12 +214,19 @@ export class GuildWindow {
   onApply: () => void = () => {};
   /** A salary's Setup: the rank. */
   onPay: (rank: number) => void = () => {};
+  /** A Guild Duel button pressed (its windows are not built yet). */
+  onWar: () => void = () => {};
+  /** custom (owner 2026-11-30): "Public guild" pressed: the state asked for (the HUD checks the master). */
+  onPublic: (isPublic: boolean) => void = () => {};
   /** The chosen member (`m_nSelect`, kept by the player's id so a refresh does not move it to another member). */
   selected: number | null = null;
   private tab = 0;
-  private readonly tabTiles: HTMLElement;
+  /** The strip of tabs, made again for each tab chosen. */
+  private strip: HTMLElement;
   private readonly pages: HTMLElement[] = [];
   private readonly info: ResWindow;
+  private readonly publicCheck: RadioButton;
+  private isPublic = false;
   private readonly title: ResWindow;
   private readonly war: ResWindow;
   private readonly power: ResWindow;
@@ -215,16 +245,30 @@ export class GuildWindow {
     private readonly url: (key: string) => string,
     private readonly doc: Document = document,
   ) {
-    const frame = new WindowFrame('Guild Window', art, { width: WIDTH, height: HEIGHT, mobileScale: 1, fitWhole: true }, doc);
+    // 2026-11-30: fitted whole on a phone only; V15 never scales a window (as the party window)
+    const frame = new WindowFrame('Guild Window', art, phone(doc)
+      ? { width: WIDTH, height: HEIGHT, mobileScale: 1, fitWhole: true }
+      : { width: WIDTH, height: HEIGHT }, doc);
     frame.element.classList.add('hud-guild');
     // 2026-11-20 (mouse-drag-ui): its place kept for the next time (regInfo.dat, frame.ts `rememberAs`)
     frame.rememberAs = 'APP_GUILD';
     this.frame = frame;
+    // 2026-11-30: the tab control's edit tiles, every 8 px over its whole height, under its pages (AdditionalSkinTexture,
+    // WndControl.cpp:4319-4365)
+    const tiles = editTiles(doc, art, Math.trunc(DRAWN / EDIT), Math.trunc(TABS.height / EDIT));
+    tiles.classList.add('hud-guild-tab-tiles');
+    place(tiles, { ...TABS, width: Math.trunc(DRAWN / EDIT) * EDIT });
+    frame.body.append(tiles, offlineTint(doc));
 
     this.info = this.page(INFO, 'info');
     for (const [id, tip] of Object.entries(INFO_TIPS)) this.info.button(id).title = tip;
     const infoButtons: Array<[string, InfoButton]> = [['WIDC_BUTTON4', 'name'], ['WIDC_BUTTON1', 'notice'], ['WIDC_BUTTON2', 'logo'], ['WIDC_BUTTON3', 'disband']];
     for (const [id, button] of infoButtons) this.info.button(id).addEventListener('click', () => this.onInfo(button));
+    this.publicCheck = sixFrameButton(doc, art, 'ButtCheck.bmp', 14, PUBLIC_CHECK,
+      { role: 'checkbox', name: PUBLIC_LABEL, label: PUBLIC_LABEL }, () => this.onPublic(!this.isPublic));
+    this.publicCheck.element.dataset.check = 'public-guild';
+    this.publicCheck.element.hidden = true;
+    this.pages[0]!.append(this.publicCheck.element);
 
     // the member tab: its heads, the list and its scroll bar
     const member = this.doc.createElement('div');
@@ -248,7 +292,8 @@ export class GuildWindow {
     });
     this.list.addEventListener('click', (event) => this.press(event, phone(doc) ? 'menu' : 'select'));
     this.list.addEventListener('contextmenu', (event) => { event.preventDefault(); this.press(event, 'menu'); });
-    this.scroll = textScrollBar(doc, art, this.list, LIST_RECT);
+    this.scroll = textScrollBar(doc, art, this.list, LIST_BAR);
+    this.scroll.element.style.top = `${LIST_BAR.top}px`;
     member.append(this.list, this.scroll.element);
     this.mount(member);
 
@@ -273,8 +318,10 @@ export class GuildWindow {
     this.title.button('WIDC_OK').addEventListener('click', () => this.onApply());
     this.moveInto('title', this.title);
 
+    // the three buttons are never greyed (WndGuildTabWar.cpp:149-179); their windows are not built, so a press says so
+    // (final review, 2026-11-30: a live-looking button that does nothing reads as broken)
     this.war = this.page(WAR, 'war');
-    for (const id of ['WIDC_BUTTON1', 'WIDC_BUTTON2', 'WIDC_BUTTON3']) this.war.button(id).disabled = true;
+    for (const id of ['WIDC_BUTTON1', 'WIDC_BUTTON2', 'WIDC_BUTTON3']) this.war.button(id).addEventListener('click', () => this.onWar());
 
     this.power = this.pageOnly(POWER_LAYOUT);
     for (const [rank, , left] of POWER_COLUMNS) {
@@ -291,10 +338,8 @@ export class GuildWindow {
     this.power.button('WIDC_BUTTON11').disabled = true; // always (WndGuildTabPower.cpp:108-110)
     this.moveInto('power', this.power);
 
-    this.tabTiles = doc.createElement('div');
-    this.tabTiles.className = 'hud-guild-tabs';
-    place(this.tabTiles, { left: TABS.left, top: TABS.top + TABS.height - TAB_TILE_HEIGHT, width: TABS.width, height: TAB_TILE_HEIGHT });
-    frame.body.append(this.tabTiles);
+    this.strip = doc.createElement('div');
+    frame.body.append(this.strip);
     this.showTab(0);
   }
 
@@ -310,29 +355,15 @@ export class GuildWindow {
   showTab(tab: number): void {
     this.tab = tab;
     this.pages.forEach((page, i) => { page.hidden = i !== tab; });
-    const columns = Math.trunc(TABS.width / TAB_TILE);
-    const tile = (index: number, left: number, width = TAB_TILE): HTMLElement => {
-      const element = this.doc.createElement('div');
-      place(element, { left, top: 0, width, height: TAB_TILE_HEIGHT });
-      element.style.backgroundImage = themeUrl(this.art, `WndTabTile${String(index).padStart(2, '0')}.bmp`);
-      element.style.backgroundSize = '100% 100%';
-      return element;
-    };
-    const tiles = tabStripTiles(columns, TAB_TITLES.length).map((index, i) => tile(index, i * TAB_TILE));
-    for (const chosen of chosenTabTiles(columns, TAB_TITLES.length, tab)) tiles.push(tile(chosen.index, chosen.left, chosen.width));
-    const length = Math.trunc(TABS.width / TAB_TITLES.length);
-    const titles = TAB_TITLES.map(([id, english], i) => {
-      const title = this.doc.createElement('button');
-      title.type = 'button';
-      title.className = 'hud-guild-tab';
-      title.dataset.tab = String(i);
-      title.setAttribute('aria-pressed', String(i === tab));
-      title.textContent = this.text(id, english);
-      place(title, { left: i * length, top: 0, width: length, height: TAB_TILE_HEIGHT });
-      title.addEventListener('click', () => this.showTab(i));
-      return title;
-    });
-    this.tabTiles.replaceChildren(...tiles, ...titles);
+    // 2026-11-30: the shared strip on the control's last 20 px, 15 px short of its right, five titles of 80 px
+    // (WndControl.cpp:4222-4283, :4396-4436); the chosen title black, the others white
+    const titles = TAB_TITLES.map(([id, english]) => this.text(id, english));
+    const strip = tabStrip(this.doc, this.art, DRAWN, titles, tab, (chosen) => this.showTab(chosen));
+    strip.classList.add('hud-guild-tabs');
+    place(strip, { left: TABS.left, top: TABS.top + TABS.height - TAB_TILE_HEIGHT, width: DRAWN, height: TAB_TILE_HEIGHT });
+    for (const title of strip.querySelectorAll('.hud-tab-title')) title.classList.add('hud-guild-tab');
+    this.strip.replaceWith(strip);
+    this.strip = strip;
     this.scroll.draw();
   }
 
@@ -363,11 +394,17 @@ export class GuildWindow {
     info.setText('WIDC_GUILDPENYAMERIT', guild === null ? '' : String(guild.gold));
     info.setText('WIDC_TEXT1', guild?.notice ?? '');
     this.logo(info.control('WIDC_CUSTOM1'), guild?.logo ?? 0);
+    // custom (owner 2026-11-30): the Rookie rank's PF_PUBLIC_GUILD; not shown out of a guild
+    this.isPublic = guild !== null && isPublicGuild(guild.power);
+    this.publicCheck.checked = this.isPublic;
+    this.publicCheck.element.hidden = guild === null;
   }
 
   private updateMembers(view: GuildView): void {
     this.rows = view.rows;
     if (this.selected !== null && !view.rows.some((row) => row.playerId === this.selected)) this.selected = null;
+    // 2026-11-30: V15 opens with the first row chosen (`m_nSelect = 0`, :201, :888), blue (:254-256)
+    if (this.selected === null) this.selected = view.rows[0]?.playerId ?? null;
     this.list.replaceChildren(...view.rows.map((row, i) => this.rowElement(row, i, view.tipOf(row))));
     const spacer = this.doc.createElement('div');
     spacer.className = 'hud-guild-spacer';
@@ -446,7 +483,8 @@ export class GuildWindow {
     cell.dataset.column = column;
     cell.textContent = text;
     cell.style.color = color;
-    place(cell, { left, top: 2, width, height: 14 });
+    // the words at sy, the row's top + 4 (`:234-235`, `:403`, `:431-432`)
+    place(cell, { left, top: 4, width, height: 14 });
     return cell;
   }
 
@@ -504,10 +542,32 @@ export class GuildWindow {
   }
 
   private mount(page: HTMLElement): void {
-    place(page, { left: PAGE_LEFT, top: TABS.top, width: 404, height: TABS.height - TAB_TILE_HEIGHT });
+    place(page, PAGE);
     this.pages.push(page);
     this.frame.body.append(page);
   }
+}
+
+/**
+ * 2026-11-30: the offline tint as V15 multiplies it, 0xffff6464: red kept, green and blue times 100/255
+ * (WndGuildTabMember.cpp:339-344), an SVG filter the job icons' CSS names (`#hud-guild-offline`).
+ */
+function offlineTint(doc: Document): SVGSVGElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = doc.createElementNS(ns, 'svg');
+  svg.setAttribute('width', '0');
+  svg.setAttribute('height', '0');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.style.position = 'absolute';
+  const filter = doc.createElementNS(ns, 'filter');
+  filter.id = 'hud-guild-offline';
+  filter.setAttribute('color-interpolation-filters', 'sRGB');
+  const matrix = doc.createElementNS(ns, 'feColorMatrix');
+  matrix.setAttribute('type', 'matrix');
+  matrix.setAttribute('values', '1 0 0 0 0  0 0.392 0 0 0  0 0 0.392 0 0  0 0 0 1 0');
+  filter.append(matrix);
+  svg.append(filter);
+  return svg;
 }
 
 /** The phone rule (`(max-width: 1600px) and (pointer: coarse)`, frame.ts's). */

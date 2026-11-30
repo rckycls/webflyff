@@ -13,7 +13,7 @@
 import type {
   GuildMemberEntry, GuildMessage, GuildDirectMessage, GuildRanking, GuildSummary, GuildWarState,
 } from '@flyffweb/protocol';
-import { GuildRank } from './guildRules';
+import { GuildRank, PF_PUBLIC_GUILD } from './guildRules';
 import type { GuildLike } from './guildRules';
 
 /** A guild as the client keeps it; the own guild also has its whole fields. */
@@ -302,7 +302,13 @@ export class GuildBook {
       case 'guildAuthority': {
         const guild = this.own(ctx.ownPlayerId);
         if (guild === null) return [];
+        // custom (owner 2026-11-30): the master's Public check box changes only PF_PUBLIC_GUILD (guildRules.ts): no
+        // "titles changed" line for it, the box shows it
+        const onlyPublic = guild.power.length === message.power.length
+          && (((message.power[GuildRank.ROOKIE] ?? 0) ^ (guild.power[GuildRank.ROOKIE] ?? 0)) & PF_PUBLIC_GUILD) !== 0
+          && message.power.every((bits, rank) => ((bits ^ (guild.power[rank] ?? 0)) & ~(rank === GuildRank.ROOKIE ? PF_PUBLIC_GUILD : 0)) === 0);
         guild.power = [...message.power];
+        if (onlyPublic) return [{ kind: 'changed' }];
         return [{ kind: 'line', tid: 'TID_GAME_GUILDCHGWARRANT', english: 'Authority for each title has been changed.', args: [] }, { kind: 'changed' }];
       }
       case 'guildPenya': {

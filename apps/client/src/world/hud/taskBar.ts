@@ -64,7 +64,7 @@ import type { SlotKeys } from './slotKeys';
 export type TaskBarWindow = 'character' | 'status' | 'skills' | 'inventory' | 'chat' | 'navigator' | 'worldmap' | 'option'
   | 'quests' | 'party' | 'messenger' | 'vendor' | 'guild' | 'lordSkill' | 'motion' | 'housing' | 'guildFurniture' | 'couple'
   | 'siegeRanking' | 'autoPlay' | 'bagEx' | 'petFilter' | 'awaken' | 'teleport' | 'redeemCode' | 'quickJob' | 'itemDirectory' | 'vote'
-  | 'quiz' | 'partyFinder';
+  | 'quiz' | 'partyFinder' | 'guildFinder';
 /**
  * 2026-11-15 (owner, Guild Siege C2): the Siege Ranking window's own id: it is no applet of Neuz's (no hotkey); its Start menu
  * line and the icons open it. 2026-11-17 (owner): it, Auto Play and the Pet Filter have FlyffWeb's own icons (`APPLETS`).
@@ -131,6 +131,7 @@ const WINDOWS: ReadonlyMap<number, TaskBarWindow> = new Map([
   [AppId.VOTE, 'vote'], // custom (owner 2026-11-26)
   [AppId.QUIZ, 'quiz'], // custom (owner 2026-11-28)
   [AppId.PARTY_FINDER, 'partyFinder'], // custom (owner 2026-11-30)
+  [AppId.GUILD_FINDER, 'guildFinder'], // custom (owner 2026-11-30)
 ]);
 
 /**
@@ -176,8 +177,11 @@ export const MENU: ReadonlyArray<{ id: number; text: string } | { folder: string
     folder: 'Communication',
     items: [{ id: 1014, text: 'Chatting' }, { id: APP_MESSENGER_EX, text: 'Messenger' }, { id: APP_COUPLE_MAIN, text: 'Couple' }],
   },
-  // custom (owner 2026-11-30): the Party Finder after Guild
-  { folder: 'Community', items: [{ id: APP_PARTY, text: 'Party' }, { id: APP_GUILD, text: 'Guild' }, { id: AppId.PARTY_FINDER, text: 'Party Finder' }] },
+  // custom (owner 2026-11-30): the Party Finder after Guild, the Guild Finder after it
+  { folder: 'Community', items: [
+    { id: APP_PARTY, text: 'Party' }, { id: APP_GUILD, text: 'Guild' }, { id: AppId.PARTY_FINDER, text: 'Party Finder' },
+    { id: AppId.GUILD_FINDER, text: 'Guild Finder' },
+  ] },
   // 2026-11-15 (owner, Guild Siege C2): the Siege Ranking line, with no counterpart in Neuz, after the folders
   { id: APP_SIEGE_RANKING, text: 'Siege Ranking' },
   // custom (owner 2026-11-15): Auto Play (the farm bot, auto pots and auto skills), with no counterpart in Neuz, after Siege Ranking
