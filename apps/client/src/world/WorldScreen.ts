@@ -2935,6 +2935,7 @@ export class WorldScreen {
       carryPartySkill: (skill, event) => taskBar.carryPartySkill(skill, event),
       partyDuel: () => this.duels.own.duel === 2, // 2026-11-15 (post-merge): WndParty.cpp:309, :365
       partyRefused: () => !this.gameOptions.party, // 2026-11-17: the Option window's Party Invites
+      jobName: (job) => this.data?.jobs[job]?.title ?? '', // custom (owner 2026-11-30): the Party Finder's Job column
     }, this.party, this.partyModeIcons, doc);
     this.partyHud = partyHud;
     // 2026-11-10: the Messenger and the private messages (friends/friendHud.ts)
@@ -4860,6 +4861,7 @@ this.follow(world, stage);
     if (window === 'itemDirectory') { this.itemDirectoryWindow?.toggle(); return; } // custom (owner 2026-11-24): the Item Directory
     if (window === 'vote') { this.voteWindow?.toggle(); return; } // custom (owner 2026-11-26): the GTOP100 Vote window
     if (window === 'quiz') { this.quizWindow?.toggle(); return; } // custom (owner 2026-11-28): the Quiz Event window
+    if (window === 'partyFinder') { this.partyHud?.finder.toggle(); return; } // custom (owner 2026-11-30): the Party Finder
     if (window === 'couple') { this.social?.coupleWindow.toggle(); return; } // 2026-11-15 (social)
     // 2026-11-15 (owner, Guild Siege C2): the Siege Ranking window, from the Start menu and the icons
     if (window === 'siegeRanking') { this.guildCombatHud?.siegeRanking.toggle(); return; }

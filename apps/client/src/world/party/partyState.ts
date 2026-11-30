@@ -21,7 +21,7 @@
 //
 // Left out: the duel party (`m_idDuelParty`, duels are out of scope) and `m_dwSkillTime` (only a dead branch reads it).
 
-import type { MessageOf, Vec3, WorldMessage } from '@flyffweb/protocol';
+import type { MessageOf, PartyFinderEntry, Vec3, WorldMessage } from '@flyffweb/protocol';
 import { BGM_IN_FITUP } from '../../audio/soundIds';
 import { PARTY_MODE_SKILL, fullPartyTid } from './partyRules';
 
@@ -54,7 +54,9 @@ export type PartyEvent =
   /** custom (owner 2026-11-30): a line of the Party Finder's own (no TID), in the full-party line's colour. */
   | { kind: 'say'; text: string }
   /** custom (owner 2026-11-30): the Core refused a Party Finder join: the list again. */
-  | { kind: 'finderRefused' };
+  | { kind: 'finderRefused' }
+  /** custom (owner 2026-11-30): the World's list of public parties, for the Party Finder. */
+  | { kind: 'finderList'; parties: PartyFinderEntry[] };
 
 /** custom (owner 2026-11-30): the Core's Party Finder refusals (ERROR_PARTY_CLOSED, ERROR_PARTY_KICKED, `MsgHdr.h`). */
 export const FINDER_CLOSED_LINE = 'That party is no longer open.';
@@ -142,6 +144,8 @@ export class PartyState {
       case 'partyPublic': // custom (owner 2026-11-30)
         this.isPublic = message.isPublic;
         return [{ kind: 'changed' }];
+      case 'partyFinderList': // custom (owner 2026-11-30)
+        return [{ kind: 'finderList', parties: message.parties }];
       case 'partyMember':
         return this.onPartyMember(message);
       case 'setPartyMemberParam':

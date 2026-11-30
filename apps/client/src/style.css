@@ -2963,6 +2963,30 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-party-name-edit { position: absolute; }
 .hud-party-name-edit input { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 0 4px; border: 0; background: transparent; color: #000000; font: inherit; }
 
+/* custom (owner 2026-11-30): the Party Finder (hud/party/partyFinderWindow.ts): V15's list box under a group box's bar of
+   column titles, V15's Refresh picture and a V15 button with no picture for Join (CTheme::RenderWndButton: the rings, the
+   gradient, the word white over its black shadow) */
+.hud-party-finder { color: #000000; font: 12px/15px Verdana, Arial, sans-serif; }
+.hud-party-finder .hud-res-static.is-group .hud-res-static-text { left: 3px; }
+.hud-party-finder-head { position: absolute; inset: 0; }
+.hud-party-finder-cell { position: absolute; top: 0; box-sizing: border-box; padding-left: 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hud-party-finder .hud-res-list-rows > [role='option'] { position: relative; }
+.hud-party-finder-join {
+  position: absolute; box-sizing: border-box; padding: 1px; border: 1px solid rgba(50, 50, 50, 0.608);
+  box-shadow: inset 0 0 0 1px rgba(200, 200, 200, 0.608);
+  background: linear-gradient(rgba(150, 150, 150, 0.784) 0 1px, rgba(255, 255, 255, 0.98) 1px, rgba(0, 0, 0, 0.196) 40%, rgba(150, 150, 150, 0.784)) content-box;
+  color: #ffffff; font: 12px/16px Verdana, Arial, sans-serif; text-align: center; text-shadow: 1px 1px 0 #000000; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.hud-party-finder-join:active {
+  background: linear-gradient(rgba(0, 150, 150, 0.784) 0 1px, rgba(100, 255, 255, 1) 1px, rgba(0, 0, 0, 0.196) 40%, rgba(0, 150, 150, 0.784)) content-box;
+}
+/* the phone: the window fitted whole (as the party window), rows a finger can hit, the buttons' reach wider unseen */
+@media (max-width: 1600px) and (pointer: coarse) {
+  .hud-party-finder[data-phone] .hud-res-list-rows > [role='option'] { height: 24px; line-height: 24px; }
+  .hud-party-finder[data-phone] :is(.hud-party-finder-join, [data-control='WIDC_REFRESH'])::after { content: ''; position: absolute; inset: -8px; }
+}
+
 /* Piece 7 M4: the party's quick view (CWndPartyQuick, hud/party/partyQuick.ts) */
 /* 2026-11-30 (party-window): the theme's Verdana 9 (12 px), the text not cut at the row's edge; the lit row's fill over the
    row's tiles, under its text and bar (OnDraw's order) */
