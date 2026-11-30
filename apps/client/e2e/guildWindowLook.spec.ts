@@ -57,4 +57,24 @@ test('the guild window\'s five tabs', async ({ page }) => {
     if (tab === 1) await expect(guildWindow(page).locator('.hud-guild-member')).toHaveCount(16);
     await shoot(page, `${tab}-${pages[tab]}`);
   }
+  // final review (2026-11-30): the window whole above the task bar on a phone, and the Public guild box a finger can hit
+  // below its picture (the tab strip under it)
+  if (isPhone()) {
+    const box = (await guildWindow(page).boundingBox())!;
+    const view = page.viewportSize()!;
+    const bar = await page.locator('.hud-taskbar').first().boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(view.width + 0.5);
+    expect(box.y + box.height).toBeLessThanOrEqual((bar === null ? view.height : Math.min(view.height, bar.y)) + 0.5);
+    await guildWindow(page).locator('.hud-guild-tab[data-tab="0"]').click();
+    const check = (await guildWindow(page).locator('[data-check="public-guild"]').boundingBox())!;
+    const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('[data-check]')?.getAttribute('data-check') ?? null,
+      [check.x + 8, check.y + check.height + 4]);
+    expect(hit).toBe('public-guild');
+    // the five tab titles whole in V15's 80 px tabs
+    const cut = await guildWindow(page).locator('.hud-guild-tab').evaluateAll((tabs) =>
+      tabs.filter((tab) => tab.scrollWidth > tab.clientWidth + 1).map((tab) => tab.textContent));
+    expect(cut).toEqual([]);
+  }
 });

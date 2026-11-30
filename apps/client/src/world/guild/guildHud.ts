@@ -125,6 +125,7 @@ export class GuildHud {
     this.window.onApply = () => this.apply();
     this.window.onPay = (rank) => this.openPay(rank);
     this.window.onPublic = (isPublic) => this.setPublic(isPublic);
+    this.window.onWar = () => this.screen.say('Guild Duel is not available yet.', WHITE);
     this.invite.onYes = () => this.send(encodeAddGuildMember(this.inviterId, this.own));
     this.nameWindow.onOk = (typed) => this.setName(typed);
     this.nicknameWindow.onOk = (typed) => this.setNickname(typed);

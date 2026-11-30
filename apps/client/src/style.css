@@ -3696,10 +3696,14 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
   .world[data-has-guild] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   .hud-guild, .hud-guild-dialog, .hud-guild-menu,
   :is(.hud-guild, .hud-guild-dialog) :is(.hud-res-static-text, .hud-res-text-body, .hud-guild-member-text, .hud-window-title) { font-size: 14px; }
-  /* 2026-11-30: the tab titles 12 px, as the party window's on a phone: 14 px cut "Information" in V15's 80 px tabs */
-  .hud-guild .hud-guild-tab { padding: 0 2px; font-size: 12px; line-height: 20px; text-align: center; }
+  /* 2026-11-30: the tab titles in the phone's 14 px (the guild window's rule), Arial so "Information" fits V15's 80 px tabs */
+  .hud-guild .hud-guild-tab { padding: 0 1px; font: 14px/20px Arial, sans-serif; text-align: center; }
   /* 2026-11-30: a finger's reach round the 20 px titles, unseen (as the party's) */
   .hud-guild .hud-guild-tab::before { content: ''; position: absolute; inset: -6px 0 -4px; }
+  /* final review (2026-11-30): the Public guild box over the strip's reach, its own reach 6 px further down (the
+     buttons end 1 px above it) */
+  .hud-guild [data-check="public-guild"] { z-index: 1; }
+  .hud-guild [data-check="public-guild"]::after { content: ''; position: absolute; inset: -1px 0 -6px; }
   :is(.hud-guild, .hud-guild-dialog) .hud-res-static-text { text-shadow: none; }
   :is(.hud-guild-dialog) input, .hud-guild-notice-text { font-size: 16px; }
   :is(.hud-guild, .hud-guild-dialog) .hud-picture-button[data-word] {

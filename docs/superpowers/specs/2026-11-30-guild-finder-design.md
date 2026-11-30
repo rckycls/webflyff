@@ -83,7 +83,7 @@ the bit as it was, whatever the client sent (Neuz and the web client don't know 
 
 **Invites.** When the World delivers a guild invite (`InviteCompany` → `AddGuildInvite`) it tells the Core "guild G
 invited player P", sent before the invite reaches the client (as the party's). The Core keeps a record per (player,
-guild), 3 minutes, all of the player's records gone on a join.
+guild), 3 minutes (30 after the final review: V15's invite window has no time limit), all of the player's records gone on a join.
 
 **Joins by invite** (`OnAddGuildMember`, the client's raw ADD_GUILD_MEMBER): accepted only with a recent record for the
 inviter's guild; then V15's code as it is (its own checks and V15's in-memory wait unchanged). Without a record:

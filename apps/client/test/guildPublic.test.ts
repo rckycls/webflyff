@@ -177,3 +177,21 @@ describe('the Guild Finder in the guild HUD (custom, owner 2026-11-30)', () => {
     expect(hud.finder.isOpen).toBe(false);
   });
 });
+
+describe('the Guild Duel buttons (final review, 2026-11-30)', () => {
+  it('drawn live as in V15; a press says the duel windows are not here yet', () => {
+    const lines: string[] = [];
+    const book = bookWith(whole([0xff, 0, 0, 0, 0]));
+    const data = (playerId: number): PlayerData => ({ name: playerId === OWN ? 'Webby' : 'Lead', job: 1, level: 20, sex: 0, version: 1, login: 1 });
+    const hud = new GuildHud(art, texts, {
+      send: () => {}, ownPlayerId: () => OWN, say: (text) => { lines.push(text); }, playerData: data, playerVersion: () => 0,
+      recolorTags: () => {}, setChatGuild: () => {}, playMusic: () => {}, nameCatalog: () => ({ invalidNames: [], letters: '' }),
+      openMessage: () => {}, now: () => 0,
+    }, book, () => '');
+    document.body.append(...hud.elements);
+    made.push(hud);
+    hud.toggle();
+    document.querySelector<HTMLButtonElement>('.hud-guild-page[data-page="war"] [data-control="WIDC_BUTTON1"]')!.click();
+    expect(lines).toEqual(['Guild Duel is not available yet.']);
+  });
+});

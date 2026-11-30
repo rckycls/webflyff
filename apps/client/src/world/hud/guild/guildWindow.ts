@@ -214,6 +214,8 @@ export class GuildWindow {
   onApply: () => void = () => {};
   /** A salary's Setup: the rank. */
   onPay: (rank: number) => void = () => {};
+  /** A Guild Duel button pressed (its windows are not built yet). */
+  onWar: () => void = () => {};
   /** custom (owner 2026-11-30): "Public guild" pressed: the state asked for (the HUD checks the master). */
   onPublic: (isPublic: boolean) => void = () => {};
   /** The chosen member (`m_nSelect`, kept by the player's id so a refresh does not move it to another member). */
@@ -316,8 +318,10 @@ export class GuildWindow {
     this.title.button('WIDC_OK').addEventListener('click', () => this.onApply());
     this.moveInto('title', this.title);
 
-    // the three buttons are never greyed (WndGuildTabWar.cpp:149-179); their windows are not built, so a press does nothing
+    // the three buttons are never greyed (WndGuildTabWar.cpp:149-179); their windows are not built, so a press says so
+    // (final review, 2026-11-30: a live-looking button that does nothing reads as broken)
     this.war = this.page(WAR, 'war');
+    for (const id of ['WIDC_BUTTON1', 'WIDC_BUTTON2', 'WIDC_BUTTON3']) this.war.button(id).addEventListener('click', () => this.onWar());
 
     this.power = this.pageOnly(POWER_LAYOUT);
     for (const [rank, , left] of POWER_COLUMNS) {

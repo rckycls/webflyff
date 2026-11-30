@@ -18,11 +18,11 @@ window was the same day. Compared against `_Interface/WndGuild*.cpp`, `WndContro
 | The member list | exactly 14 rows; its scroll bar at 372,36, 256 high (`WndGuildTabMember.cpp:666-673`); text at the row's top + 4; the first row chosen (blue) on open | 14.5 rows; the bar at 364,0 beside the heads; text 2 px high; nothing chosen |
 | Offline job icons | times 0xffff6464 | a sepia filter; now an SVG colour matrix |
 | The Master's icon | moves left by its class too (`:271-282`) | always at 22 |
-| Guild Duel buttons | never greyed; a press checks the master (`WndGuildTabWar.cpp:149-179`) | greyed; now drawn normal, a press does nothing (their windows are not built) |
+| Guild Duel buttons | never greyed; a press checks the master (`WndGuildTabWar.cpp:149-179`) | greyed; now drawn normal, a press says "Guild Duel is not available yet." (their windows are not built) |
 | Scaling | never | fitted on short desktop browsers too; now on a phone only |
 
-Phone: the window still fitted whole above the task bar; the tab titles 12 px (14 px cut "Information" in an 80 px tab)
-with a finger's reach round them, as the party's.
+Phone: the window still fitted whole above the task bar; the tab titles in the phone's 14 px, Arial (Verdana cut
+"Information" in an 80 px tab), with a finger's reach round them, as the party's; the "Public guild" box's reach 6 px further down.
 
 ## Left as they were (rulings)
 
