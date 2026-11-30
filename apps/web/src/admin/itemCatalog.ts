@@ -16,11 +16,11 @@ export interface CatalogItem {
 /** IK1_WEAPON and IK1_ARMOR (Resource/defineItemkind.h). */
 const UPGRADABLE_KINDS = new Set([1, 2]);
 
-/** Custom items only the server's Resource has (the converted data never does), so that the panel can pick them: the Quiz
- * Gacha Box (2026-11-30, II_SYS_SYS_SCR_QUIZGACHA 20283), the Quiz Event's reward. The game adds it the same way
+/** Custom items only the server's Resource has (the converted data never does), so that the panel can pick them: the OSF
+ * Premium Gacha Box (2026-11-30, II_SYS_SYS_SCR_QUIZGACHA 20283), the Quiz Event's reward. The game adds it the same way
  * (apps/client/src/world/items/quizGacha.ts). */
 export const SERVER_ONLY_ITEMS: readonly CatalogItem[] = [
-  { id: 20283, name: 'Quiz Gacha Box', packMax: 99, upgradable: false },
+  { id: 20283, name: 'OSF Premium Gacha Box', packMax: 99, upgradable: false },
 ];
 
 /** The items with a name, by id, and the server-only ones it lacks; `[]` and one warning when the data cannot be read (the

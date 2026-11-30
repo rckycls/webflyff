@@ -49,7 +49,7 @@ function setUp(withQuiz = true) {
     catalog: [
       { id: 10270, name: 'Perin', packMax: 9999, upgradable: false }, { id: 10218, name: 'A', packMax: 99, upgradable: false },
       { id: 10207, name: 'B', packMax: 99, upgradable: false }, { id: 10208, name: 'C', packMax: 99, upgradable: false },
-      { id: 20283, name: 'Quiz Gacha Box', packMax: 99, upgradable: false },
+      { id: 20283, name: 'OSF Premium Gacha Box', packMax: 99, upgradable: false },
     ] as never,
   });
   if (withQuiz) deps.quiz = { store, runRewards: async () => sent };
@@ -78,9 +78,9 @@ it('gives the settings with the reward items named, and saves a changed one with
   const s = setUp();
   const got = await act('quiz.get', {}, s);
   expect(got.body.settings.slots).toHaveLength(3);
-  // 2026-11-30: the reward is 5 Quiz Gacha Boxes
+  // 2026-11-30: the reward is 5 OSF Premium Gacha Boxes
   expect(got.body.settings.reward).toEqual([{ itemId: 20283, count: 5 }]);
-  expect(got.body.itemNames).toEqual({ 20283: 'Quiz Gacha Box' });
+  expect(got.body.itemNames).toEqual({ 20283: 'OSF Premium Gacha Box' });
   const next = { ...got.body.settings, questionsPerEvent: 12, botChance: 40 };
   expect(await act('quiz.save', { settings: next }, s)).toMatchObject({ status: 200, body: { ok: true } });
   expect(s.store.current).toMatchObject({ questionsPerEvent: 12, botChance: 40 });

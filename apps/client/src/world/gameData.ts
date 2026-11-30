@@ -189,7 +189,7 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
     worlds: new Map(Object.entries(worlds).map(([id, folder]) => [Number(id), folder])),
     // 2026-11-18: with the ground mount's item, a custom item the client's packs never had (`groundMount.ts`); 2026-11-19
     // with the Craft Stone too (`items/craftCardRules.ts`); 2026-11-26 and the wing cards (`items/wingCards.ts`); 2026-11-27
-    // and the vote reward's two 2-hour scrolls (`items/voteScrolls.ts`); 2026-11-30 and the Quiz Gacha Box
+    // and the vote reward's two 2-hour scrolls (`items/voteScrolls.ts`); 2026-11-30 and the OSF Premium Gacha Box
     // (`items/quizGacha.ts`)
     itemProps: withQuizGacha(withVoteScrolls(withWingCards(withCraftStone(withGroundMount(
       new Map(itemProps.map((prop) => [prop.id, withPackMax(prop)]))))))),

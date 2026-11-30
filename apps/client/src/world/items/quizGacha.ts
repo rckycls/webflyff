@@ -1,6 +1,7 @@
-// custom (owner 2026-11-30): the Quiz Gacha Box, the Quiz Event's reward (5 per win, apps/web/sql/quiz.sql). Opening one
-// gives 1 of 25 items, each with the same chance (4%). The box and its items trade (owner 2026-11-30): neither is bound
-// (the quiz's rewardBound is off) nor a paid item (the server's bCharged 0, GiftBox3 flag 4).
+// custom (owner 2026-11-30): the OSF Premium Gacha Box (first named Quiz Gacha Box), the Quiz Event's reward (5 per win,
+// apps/web/sql/quiz.sql). Opening one gives 1 of 25 items, each with the same chance (4%). The box and its items trade
+// (owner 2026-11-30): neither is bound (the quiz's rewardBound is off) nor a paid item (the server's bCharged 0, GiftBox3
+// flag 4).
 //
 // The server's side is the outer repo's Resource: II_SYS_SYS_SCR_QUIZGACHA 20283, a copy of the Gacha Gacha Box's row
 // (II_SYS_SYS_EVE_COMMERGIFTBOX64 30331: a scroll, its icon), texts IDS_PROPITEM_TXT_012332-012333, and its GiftBox3
@@ -17,7 +18,7 @@ export const QUIZ_GACHA_BOX = 20283;
  * IK3_SCROLL 50, stacking to 99) with its own name and text, dropped as the scroll box (mdlDyna.inc SysSysScrBxCom). */
 export const QUIZ_GACHA_PROP: WebItemProp = {
   id: QUIZ_GACHA_BOX,
-  name: 'Quiz Gacha Box',
+  name: 'OSF Premium Gacha Box',
   description: 'A Quiz Event prize. Open it for 1 of 25 items, each with the same chance (4%): Refresher Hold, Vital Drink X, '
     + 'Bull Hamstern, Grilled Eel, Re-Stat, Full Shout, Activition, Common Bank, Party Skill and Party EXP scrolls, Extra Bag, '
     + 'name change and Guild House scrolls, Azria and Coral Island tickets.',

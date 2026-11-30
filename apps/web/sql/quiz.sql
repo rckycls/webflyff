@@ -307,7 +307,7 @@ IF NOT EXISTS (SELECT 1 FROM dbo.WEB_QUIZ_SLOT)
 		(2, '15:00', N'Afternoon', N'📢 [FLYFF QUIZ EVENT] Attention, Madrigalians! The Quiz Event will begin in 15 minutes! Prepare yourself and get ready to win exciting rewards!', 1),
 		(3, '23:00', N'Evening', N'📢 [FLYFF QUIZ EVENT] The Evening Quiz Event will begin in 15 minutes! Join now, test your FlyFF knowledge, and claim your rewards!', 1)
 GO
--- 5 Quiz Gacha Boxes (owner 2026-11-30; II_SYS_SYS_SCR_QUIZGACHA 20283, the server repo's Resource: 1 of 25 items per open)
+-- 5 OSF Premium Gacha Boxes (owner 2026-11-30; II_SYS_SYS_SCR_QUIZGACHA 20283, the server repo's Resource: 1 of 25 items per open)
 IF NOT EXISTS (SELECT 1 FROM dbo.WEB_QUIZ_REWARD_ITEM)
 	INSERT dbo.WEB_QUIZ_REWARD_ITEM (slot, itemId, itemCount)
 	VALUES (1, 20283, 5)

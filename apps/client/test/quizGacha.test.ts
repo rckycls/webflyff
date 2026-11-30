@@ -8,7 +8,7 @@ describe('withQuizGacha', () => {
   it('adds the box as a usable scroll with the Gacha Gacha Box\'s picture', () => {
     const props = withQuizGacha(new Map<number, WebItemProp>());
     expect(props.get(QUIZ_GACHA_BOX)).toMatchObject({
-      id: 20283, name: 'Quiz Gacha Box', icon: 'ui/item/itm_evebalpbox.png', kind1: 5, kind2: 19, kind3: 50, packMax: 99,
+      id: 20283, name: 'OSF Premium Gacha Box', icon: 'ui/item/itm_evebalpbox.png', kind1: 5, kind2: 19, kind3: 50, packMax: 99,
     });
     expect(QUIZ_GACHA_PROP.description).toMatch(/1 of 25 items, each with the same chance \(4%\)/);
     // the bag sends its use (DOUSEITEM); the World opens it (propGiftbox.inc)

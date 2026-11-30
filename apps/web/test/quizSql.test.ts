@@ -190,7 +190,7 @@ describe('quiz.sql', () => {
     expect(save).toContain("@slots.nodes('/s')");
   });
 
-  it('gives 5 Quiz Gacha Boxes by default, not bound, and turns only the untouched first default into them', () => {
+  it('gives 5 OSF Premium Gacha Boxes by default, not bound, and turns only the untouched first default into them', () => {
     expect(DEFAULT_QUIZ_SETTINGS.reward).toEqual([{ itemId: 20283, count: 5 }]);
     expect(DEFAULT_QUIZ_SETTINGS.rewardBound).toBe(false);
     expect(code).toMatch(/IF NOT EXISTS \(SELECT 1 FROM dbo\.WEB_QUIZ_REWARD_ITEM\)\n\tINSERT dbo\.WEB_QUIZ_REWARD_ITEM \(slot, itemId, itemCount\)\n\tVALUES \(1, 20283, 5\)\n/);

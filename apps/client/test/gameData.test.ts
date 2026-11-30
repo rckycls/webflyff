@@ -69,7 +69,7 @@ describe('loadGameData: the combat catalogs', () => {
     const data = await loadGameData(storeOf(catalogFiles({ [GAME_DATA_KEYS.itemProps]: [WOODEN_SWORD, other] })));
     // numbers, in file order; then the ground mount's custom item, which no client pack has (2026-11-18), and the Craft
     // Stone (custom, owner 2026-11-19), the wing cards (2026-11-26), the vote reward's 2-hour scrolls (2026-11-27) and the
-    // Quiz Gacha Box (2026-11-30)
+    // OSF Premium Gacha Box (2026-11-30)
     expect([...data.itemProps.keys()]).toEqual([
       21, 22, GROUND_MOUNT_ITEM, CRAFT_STONE, ...WING_CARDS.map((card) => card.id), AMPLIFICATION_ES_2H, ACQUISITION_LOW_2H,
       QUIZ_GACHA_BOX,
@@ -92,7 +92,7 @@ describe('loadGameData: the combat catalogs', () => {
     const later = { ...WOODEN_SWORD, name: 'Later' };
     const data = await loadGameData(storeOf(catalogFiles({ [GAME_DATA_KEYS.itemProps]: [WOODEN_SWORD, later] })));
     // the sword once, the ground mount's item (2026-11-18), the Craft Stone (2026-11-19), the 4 wing cards (2026-11-26)
-    // the 2 vote scrolls (2026-11-27) and the Quiz Gacha Box (2026-11-30)
+    // the 2 vote scrolls (2026-11-27) and the OSF Premium Gacha Box (2026-11-30)
     expect(data.itemProps.size).toBe(10);
     expect(data.itemProps.get(21)!.name).toBe('Later');
   });
