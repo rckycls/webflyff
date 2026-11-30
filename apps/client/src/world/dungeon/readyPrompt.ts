@@ -18,10 +18,10 @@ const WIDTH = 288;
 
 /** The Duel Request's layout with a second text for the seconds. */
 const READY_PROMPT: ResLayout = {
-  title: 'Ready check', width: WIDTH, height: 128,
+  title: 'Ready check', width: WIDTH, height: 152,
   controls: [
-    { kind: 'button', id: 'WIDC_YES', rect: [64, 94, 136, 114], picture: 'ButtYes.tga', label: 'Yes', quarter: 72 },
-    { kind: 'button', id: 'WIDC_NO', rect: [148, 94, 220, 114], picture: 'ButtNo.tga', label: 'No', quarter: 72 },
+    { kind: 'button', id: 'WIDC_YES', rect: [64, 98, 136, 118], picture: 'ButtYes.tga', label: 'Yes', quarter: 72 },
+    { kind: 'button', id: 'WIDC_NO', rect: [148, 98, 220, 118], picture: 'ButtNo.tga', label: 'No', quarter: 72 },
     { kind: 'text', id: 'WIDC_TEXT1', rect: [10, 8, 266, 62], tile: EDIT },
     { kind: 'text', id: 'WIDC_TEXT2', rect: [10, 66, 266, 90], tile: EDIT },
   ],

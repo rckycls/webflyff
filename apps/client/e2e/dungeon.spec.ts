@@ -37,7 +37,15 @@ const partyOf = (members: number[]): PartyBlock => ({
 const isPhone = (): boolean => test.info().project.use.hasTouch === true;
 const decoded = (gateway: Gateway, type: number) => sentOf(gateway, type).map(({ body }) => decodeWorldPacket(new Uint8Array(body)));
 
-async function shot(page: Page, name: string): Promise<void> {
+/** Waits until the window is fully shown (no fade-in running, opaque), then takes the picture. */
+async function shot(page: Page, name: string, selector: string): Promise<void> {
+  await expect.poll(() => page.locator(selector).first().evaluate((e) => e.getAnimations().length === 0 && Number(getComputedStyle(e).opacity) === 1)).toBe(true);
+  // the pictures (frame, buttons, header bars) load by themselves: wait for every background image in the window
+  await page.locator(selector).first().evaluate(async (e) => {
+    const urls = [e, ...e.querySelectorAll('*')].map((n) => /url\("?([^")]+)"?\)/.exec(getComputedStyle(n).backgroundImage)?.[1]).filter((u): u is string => u !== undefined);
+    await Promise.all(urls.map((u) => { const i = new Image(); i.src = u; return i.decode().catch(() => undefined); }));
+  });
+  await page.waitForTimeout(500);
   fs.mkdirSync(SHOTS, { recursive: true });
   await page.screenshot({ path: path.join(SHOTS, `${isPhone() ? 'phone' : 'desktop'}-${name}.png`) });
 }
@@ -79,10 +87,13 @@ test('solo: the list, Enter, the run, and the four chests', async ({ page }) => 
   await expect(row).toBeVisible();
   await expect(row.locator('[data-cell]')).toHaveText(['Ivillis', 'Lv 15-120', '1-4', 'Not cleared', /^Resets in 1 h/]);
   await expectWhole(page, '.hud-dungeons');
-  await shot(page, 'dungeons');
+  await shot(page, 'dungeons', '.hud-dungeons');
   await page.locator('.hud-dungeons [data-control="WIDC_ENTER"]').click();
   await expect.poll(() => sentOf(gateway, PacketType.DUNGEON_ENTER).length).toBe(1);
   expect(decoded(gateway, PacketType.DUNGEON_ENTER)[0]).toMatchObject({ type: 'dungeonEnter', worldId: IVILLIS });
+  // the World teleports the player into the run: the Dungeons window is gone before the chests come
+  await page.locator('.hud-dungeons .hud-window-close').click();
+  await expect(page.locator('.hud-dungeons')).toBeHidden();
   gateway.pushCache(script.later([
     writeDungeonRun(SELF_ID, { inside: true, worldId: IVILLIS, scrollsLeft: 3, secondsToLeave: 0 }),
     writeDungeonChestOffer(SELF_ID, 15),
@@ -91,7 +102,7 @@ test('solo: the list, Enter, the run, and the four chests', async ({ page }) => 
   await expect(chests).toHaveCount(4);
   await expect(page.locator('.hud-dungeon-chest')).toBeVisible();
   await expectWhole(page, '.hud-dungeon-chest');
-  await shot(page, 'chest-offer');
+  await shot(page, 'chest-offer', '.hud-dungeon-chest');
   await chests.nth(2).click();
   await expect.poll(() => sentOf(gateway, PacketType.DUNGEON_CHEST_PICK).length).toBe(1);
   expect(decoded(gateway, PacketType.DUNGEON_CHEST_PICK)[0]).toMatchObject({ type: 'dungeonChestPick', slot: 2 });
@@ -106,7 +117,7 @@ test('solo: the list, Enter, the run, and the four chests', async ({ page }) => 
   await expect(chests.nth(3)).toHaveAttribute('data-kind', 'platinum');
   expect(sentOf(gateway, PacketType.DUNGEON_CHEST_PICK)).toHaveLength(1);
   await expectWhole(page, '.hud-dungeon-chest');
-  await shot(page, 'chest-result');
+  await shot(page, 'chest-result', '.hud-dungeon-chest');
 });
 
 test('party leader: Ready check sends the check; every member ready lights Enter, which sends DUNGEON_ENTER', async ({ page }) => {
@@ -150,7 +161,7 @@ test('party member: the prompt shows, Yes sends READY_ANSWER 1, and a closed che
   await expect(prompt).toBeVisible();
   await expect(prompt).toContainText('Lead wants to enter Ivillis. Are you ready?');
   await expectWhole(page, '.hud-dungeon-ready');
-  await shot(page, 'ready-prompt');
+  await shot(page, 'ready-prompt', '.hud-dungeon-ready');
   await prompt.locator('[data-control="WIDC_YES"]').click();
   await expect.poll(() => sentOf(gateway, PacketType.DUNGEON_READY_ANSWER).length).toBe(1);
   expect(decoded(gateway, PacketType.DUNGEON_READY_ANSWER)[0]).toMatchObject({ type: 'dungeonReadyAnswer', ready: true });
@@ -182,4 +193,25 @@ test('the Dungeons window, the prompt and the chests stay whole on the screen, a
   gateway.pushCache(script.later([writeDungeonChestOffer(SELF_ID, 15)]));
   await expect(page.locator('.hud-dungeon-chest')).toBeVisible();
   await expectWhole(page, '.hud-dungeon-chest');
+});
+
+test('the chest window holds four chests and the reward, with the mail line too, inside its frame', async ({ page }) => {
+  const script = scriptOf();
+  const gateway = await playGateway(page, script);
+  await enterFlaris(page);
+  gateway.pushCache(script.later([writeDungeonChestOffer(SELF_ID, 15)]));
+  await expect(page.locator('.hud-dungeon-chest')).toBeVisible();
+  gateway.pushCache(script.later([
+    writeDungeonChestResult(SELF_ID, { picked: 3, kinds: ['gold', 'bronze', 'silver', 'platinum'], itemId: 20283, count: 1, mailed: true }),
+  ]));
+  await expect(page.locator('.hud-dungeon-chest')).toContainText('Your chest reward was sent by mail.');
+  await expectWhole(page, '.hud-dungeon-chest');
+  await shot(page, 'chest-result-mail', '.hud-dungeon-chest');
+  const frame = (await page.locator('.hud-dungeon-chest').boundingBox())!;
+  const inner = page.locator('.hud-dungeon-chest [data-chest], .hud-dungeon-chest [data-chest-word], .hud-dungeon-chest [data-control="WIDC_REWARD"]');
+  for (const box of await inner.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, r: r.right, b: r.bottom }; }))) {
+    expect(box.x).toBeGreaterThanOrEqual(frame.x + 4);
+    expect(box.r).toBeLessThanOrEqual(frame.x + frame.width - 4);
+    expect(box.b).toBeLessThanOrEqual(frame.y + frame.height - 8);
+  }
 });

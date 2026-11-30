@@ -1,4 +1,4 @@
-// custom (owner 2026-12-01, the daily dungeon): the chest window, 320 x 160, "Choose a chest". After a clear the World offers
+// custom (owner 2026-12-01, the daily dungeon): the chest window, 352 x 202, "Choose a chest". After a clear the World offers
 // four closed chests (DUNGEON_CHEST phase 0) and the player has 15 s to pick one.
 //
 //   offer(15)   four closed chests (64 x 64, src/icons/chest_*.png) and the seconds; the window stays open at 0 s, waiting for
@@ -17,7 +17,7 @@ import { ResWindow } from '../hud/resWindow';
 import type { ResControl, ResLayout } from '../hud/resWindow';
 
 const EDIT = 'WndEditTile00.tga';
-const WIDTH = 320;
+const WIDTH = 352;
 const CHESTS = 4;
 const REVEAL_MS = 5000;
 
@@ -28,7 +28,7 @@ const KIND_WORD: Readonly<Record<ChestKind, string>> = { bronze: 'Bronze', silve
 function chestControls(): ResControl[] {
   const controls: ResControl[] = [];
   for (let i = 0; i < CHESTS; i++) {
-    const left = 8 + i * 78;
+    const left = 12 + i * 82;
     controls.push({ kind: 'custom', id: `WIDC_CHEST${i}`, rect: [left, 6, left + 70, 92] });
   }
   return controls;
@@ -37,11 +37,11 @@ function chestControls(): ResControl[] {
 const LAYOUT: ResLayout = {
   title: 'Choose a chest',
   width: WIDTH,
-  height: 160,
+  height: 202,
   controls: [
     ...chestControls(),
-    { kind: 'static', id: 'WIDC_SECONDS', rect: [8, 96, 308, 114] },
-    { kind: 'text', id: 'WIDC_REWARD', rect: [8, 116, 308, 150], tile: EDIT },
+    { kind: 'static', id: 'WIDC_SECONDS', rect: [12, 96, 328, 114] },
+    { kind: 'text', id: 'WIDC_REWARD', rect: [12, 118, 328, 162], tile: EDIT },
   ],
 };
 

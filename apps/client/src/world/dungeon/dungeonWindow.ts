@@ -63,8 +63,8 @@ export const CLEARED_WEEK_LINE = 'You have already cleared this dungeon this wee
 
 /** The columns: their key, their title, their left and width in the list (420 px across). */
 const COLUMNS: ReadonlyArray<[string, string, number, number]> = [
-  ['name', 'Dungeon', 0, 100], ['level', 'Level', 100, 76], ['players', 'Players', 176, 52], ['cleared', 'Status', 228, 78],
-  ['reset', 'Resets', 306, 114],
+  ['name', 'Dungeon', 0, 92], ['level', 'Level', 92, 74], ['players', 'Players', 166, 60], ['cleared', 'Status', 226, 74],
+  ['reset', 'Resets', 300, 120],
 ];
 const MEMBER_COLUMNS: ReadonlyArray<[string, string, number, number]> = [['member', 'Member', 0, 170], ['state', 'Ready', 170, 250]];
 
