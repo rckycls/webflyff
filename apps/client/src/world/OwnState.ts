@@ -155,7 +155,8 @@ export function lodestarRate(level: number): number {
  * What the own character wears, from the lobby's item IDs, slotted as `looks.ts` slots them for drawing (`ownWorn`,
  * `CDPLoginClient::OnPlayerList`, `DPLoginClient.cpp:478-494`): the item of `PARTS_RWEAPON` is the weapon and the others
  * (a first right-hand weapon moved to the left hand included) are the rest, as `SetEquipDstParam` walks all of them. An ID
- * the item catalog lacks is skipped.
+ * the item catalog lacks is skipped. 2026-11-30 (attack-speed): only for an own ADD_OBJ whose bag could not be read; else
+ * `wornIn`, the World's own parts.
  */
 function wornBy(equipment: readonly number[], data: GameData): Equipped {
   let weapon: WebItemProp | null = null;
@@ -167,6 +168,21 @@ function wornBy(equipment: readonly number[], data: GameData): Equipped {
     else armour.push(prop);
   }
   return { weapon, armour };
+}
+
+/**
+ * 2026-11-30 (attack-speed): what the own character wears as the World has it: each part's bag object (`m_apIndex[
+ * BAG_PLACES + part]`, `equipmentObjectIds`) and that object's item, the slots kept (two rings share a catalog part and
+ * both add their parameters). The weapon is PARTS_RWEAPON's, the fists for none, as `GetActiveHandItemProp` reads
+ * `m_Inventory.GetEquip( PARTS_RWEAPON )` for the active mover in Neuz and the World alike (`_Common/Mover.cpp:2951-2974`);
+ * a Blade's left-hand sword (PARTS_LWEAPON) is with the rest. An object the bag lacks, or an item the catalog lacks, is none.
+ */
+function wornIn(equipmentObjectIds: readonly number[], inventory: ReadonlyMap<number, InventoryItem>, data: GameData): Equipped {
+  const parts = equipmentObjectIds.map((id) => data.itemProps.get(inventory.get(id)?.itemId ?? -1));
+  return {
+    weapon: parts[Parts.RWEAPON] ?? null,
+    armour: parts.filter((prop, at): prop is WebItemProp => prop !== undefined && at !== Parts.RWEAPON),
+  };
 }
 
 /**
@@ -282,8 +298,9 @@ export class OwnState {
   }
 
   /**
-   * `added` is the own ADD_OBJ (its HP is `m_nHitPoint`; its `player.own` the rest) and `equipment` the lobby's item IDs
-   * of the character, which dress it (`ownWorn`) and make `equipped`. Throws when `added` is not the own character's, and
+   * `added` is the own ADD_OBJ (its HP is `m_nHitPoint`; its `player.own` the rest, the worn parts among them, which make
+   * `equipped`) and `equipment` the lobby's item IDs of the character, which make it only when the ADD_OBJ's bag could
+   * not be read (`wornBy`; 2026-11-30, attack-speed). Throws when `added` is not the own character's, and
    * a `GameDataMissingError` when the job table has no row for its job: the game files are older than the server's.
    * `repeats` tells a repeatable quest (the catalog's `repeat`), which an end never adds to the completed quests.
    * `clock` is `time_null()`, whole seconds (2026-11-09, pets B1: the buff pet's vis times).
@@ -328,7 +345,14 @@ export class OwnState {
     this.inventorySlots = own.inventorySlots ? [...own.inventorySlots] : Array.from({ length: INVENTORY_SLOTS }, (_, i) =>
       i < 42 ? i : i < BAG_PLACES ? i + 31 : this.equipmentObjectIds[i - BAG_PLACES] ?? 0xffffffff);
     this.bagLimit = usableBagSlots(own.bagLimit, player.authorization);
-    this.worn = wornBy(equipment, data);
+    // 2026-11-30 (attack-speed, owner's Blade: "Please wait a moment before attacking again." on every swing, the HP of
+    // its target never moving): the hand and the rest are the ADD_OBJ's, the World's own (`wornIn`). They were the
+    // character list's of the log-in, which the world screen hands to every entry, a world change's too: a weapon put
+    // on or taken off since then was gone at the next world, and each MELEE_ATTACK carried the old hand's (or the
+    // fists') `fAttackSpeed`, which `CDPSrvr::OnMeleeAttack` refuses (`__HACK_1023`, `WORLDSERVER/DPSrvr.cpp:2040-2047`).
+    // The list arms it only when the ADD_OBJ brought no bag to read the parts in.
+    this.worn = this.inventory !== null && this.equipmentObjectIds.length > 0
+      ? wornIn(this.equipmentObjectIds, this.inventory, data) : wornBy(equipment, data);
     this.adjust = equipAdjust(this.worn);
     this.petSlot = own.petSlot ?? null;
     this.bank = new BankBook(own.bank);
@@ -991,10 +1015,7 @@ export class OwnState {
       this.inventorySlots[at] = 0xffffffff;
     }
     this.equipmentObjectIds[part] = equip ? objectId : 0xffffffff;
-    // Keep actual slots: two rings share a catalog part and must both contribute their parameters.
-    const parts = this.equipmentObjectIds.map((id) => this.data.itemProps.get(this.inventory!.get(id)?.itemId ?? -1));
-    this.equipped = { weapon: parts[Parts.RWEAPON] ?? null,
-      armour: parts.filter((prop, at): prop is WebItemProp => prop !== undefined && at !== Parts.RWEAPON) };
+    this.equipped = wornIn(this.equipmentObjectIds, this.inventory, this.data);
     this.inventoryRevision++;
   }
 

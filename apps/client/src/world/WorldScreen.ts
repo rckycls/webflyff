@@ -434,6 +434,11 @@ const TID_GAME_LACKSPACE = 626;
 const TID_GAME_REAPITEM = 628;
 const TID_GAME_PRIORITYITEMPER = 656;
 const TID_GAME_SKILLWAITTIME = 964;
+/**
+ * 2026-11-30 (attack-speed): "Please wait a moment before attacking again." (Resource/defineText.h:2294), the World's
+ * refusal of a MELEE_ATTACK whose `fAttackSpeed` is not its right hand's (`CDPSrvr::OnMeleeAttack`, DPSrvr.cpp:2040-2047).
+ */
+const TID_GAME_MODIFY_ATTACK_SPEED = 3456;
 
 /** The text an entry that failed ends with: its cause, where the player or the owner can do something about it. */
 function endingOf(error: unknown): string {
@@ -1606,6 +1611,8 @@ export class WorldScreen {
         const { text, color } = formatDefinedText(this.data.texts, value.textId, value.args);
         if (text) this.chatWindow?.append('system', '', text, undefined, color);
         if (text) this.shopWindow?.feedback(text);
+        // 2026-11-30 (attack-speed): no more swings into the same refusal (AttackLoop.swingRefused)
+        if (value.textId === TID_GAME_MODIFY_ATTACK_SPEED) this.attackLoop?.swingRefused();
       }
       if (value.type === 'replace') {
         if (self === undefined) continue;
@@ -5064,6 +5071,7 @@ this.follow(world, stage);
     else if (value.type === 'endSkillQueue') play.onEvent({ kind: 'chainEnded' });
     else if (value.type === 'definedText') {
       if (value.textId === TID_GAME_SKILLWAITTIME) play.onEvent({ kind: 'skillRefused', skillIndex: -1 });
+      if (value.textId === TID_GAME_MODIFY_ATTACK_SPEED) play.onEvent({ kind: 'attackRefused' }); // 2026-11-30 (attack-speed)
       const picking = play.lootingId;
       if (value.textId === TID_GAME_LACKSPACE) play.onEvent({ kind: 'bagFull' });
       else if (value.textId === TID_GAME_PRIORITYITEMPER && picking !== null) play.onEvent({ kind: 'pickRefused', id: picking });

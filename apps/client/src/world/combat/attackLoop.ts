@@ -607,6 +607,17 @@ export class AttackLoop {
   }
 
   /**
+   * 2026-11-30 (attack-speed): the World refused a swing outright with `TID_GAME_MODIFY_ATTACK_SPEED` (`CDPSrvr::
+   * OnMeleeAttack`, `WORLDSERVER/DPSrvr.cpp:2040-2047`: it returns before `SendActMsg`, so nothing lands): its right hand's
+   * `fAttackSpeed` is not the one this client sent, and every swing after it would be refused the same way, a line each
+   * in the chat. Neuz never meets it (it reads its own inventory); here the auto-attack stops as for a lost target
+   * (`stop( 'target' )`: no next swing, no combo), the focus kept, so that a press swings once more and no more.
+   */
+  swingRefused(): void {
+    this.stop('target');
+  }
+
+  /**
    * `g_pPlayer->ClearCmd()` (`_Common/Mover.h:1770-1775`, `m_oaCmd = OBJACT_NONE`): the command goes, the melee attack's
    * or the skill's.
    */
