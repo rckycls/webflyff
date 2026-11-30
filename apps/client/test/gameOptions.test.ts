@@ -21,6 +21,8 @@ describe('the game options (HwOption.cpp)', () => {
       // 2026-11-28 (graphics-presets): the Graphics slider's Best Looking, a PC's first step (Object Range High)
       objectRange: 0, crowd: 0, resolution: 0,
       graphics: 4, detail: 0, effects: 0, frameRate: 2, antiAliasing: true,
+      // custom (owner 2026-11-30): the task bar's keys, Neuz's F1-F9
+      slotKeys: 'f',
     });
     expect(loadGameOptions(null, false)).toEqual(DEFAULT_GAME_OPTIONS);
   });
@@ -49,6 +51,20 @@ describe('the game options (HwOption.cpp)', () => {
     expect(loadGameOptions(storage, false)).toEqual({ ...DEFAULT_GAME_OPTIONS, trade: false });
     storage.setItem('flyffweb.gameOptions', '{"invertCameraTurn":true,"invertCameraUp":"yes"}');
     expect(loadGameOptions(storage, false)).toEqual({ ...DEFAULT_GAME_OPTIONS, invertCameraTurn: true });
+  });
+
+  it('custom (owner 2026-11-30): the task bar keys are kept; options kept before them, or a bad value, read as F1-F9', () => {
+    const storage = memory();
+    saveGameOptions(storage, { ...DEFAULT_GAME_OPTIONS, slotKeys: 'digits' });
+    expect(JSON.parse(storage.data.get('flyffweb.gameOptions')!)).toMatchObject({ slotKeys: 'digits' });
+    expect(loadGameOptions(storage, false)).toEqual({ ...DEFAULT_GAME_OPTIONS, slotKeys: 'digits' });
+    expect(loadGameOptions(storage, true).slotKeys).toBe('digits');
+    storage.setItem('flyffweb.gameOptions', '{"trade":false,"graphics":4}');
+    expect(loadGameOptions(storage, false)).toEqual({ ...DEFAULT_GAME_OPTIONS, trade: false });
+    for (const bad of ['"1-9"', 'true', '1', 'null']) {
+      storage.setItem('flyffweb.gameOptions', `{"graphics":4,"slotKeys":${bad}}`);
+      expect(loadGameOptions(storage, false).slotKeys).toBe('f');
+    }
   });
 
   it('are kept and read back; a broken or partial value falls back per option', () => {

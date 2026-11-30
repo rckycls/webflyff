@@ -62,11 +62,18 @@
 // The desktop: the radio groups at V15's rows (8,28 / 8,48 / 8,70), High / Middle / Low at V15's radios' rects; the
 // checks in V15's order down its right column (288, 26 px apart), the ones left out closed up. The phone: four columns,
 // as the Game / Audio page's.
+//
+// Custom (owner 2026-11-30, "Add Controls option to use F1-F9 by default or 1-9 controls"): a third tab, "Controls" (not
+// Neuz's), with one pair of radios, Task Bar Keys: F1-F9 (the default) or 1-9 use the task bar's slots, the other keys
+// switching the bar (hud/slotKeys.ts; options/gameOptions.ts `slotKeys`), applied at once (`OptionHost.display`) and kept.
+// Its line under the radios says what the keys then do. The desktop: the Game / Audio page's first group's rects; the
+// phone: its first column.
 
 import type { GameAudio } from '../../audio/gameAudio';
 import type { FriendOptions } from '../friends/messenger';
 import { GRAPHICS_STEP_NAMES, PRESET_OPTIONS, applyPreset } from '../options/gameOptions';
 import type { GameOptions, GraphicsStep, LevelOption } from '../options/gameOptions';
+import type { SlotKeys } from './slotKeys';
 import { EQUIP_DENIAL_MODE, PVPCONFIRM_MODE } from '@flyffweb/protocol';
 import type { UiArt } from './art';
 import { themeKey } from './art';
@@ -89,8 +96,9 @@ const TABS: ControlRect = { left: 10, top: 6, width: 496, height: 370 };
 const PAGE = { x: TABS.left + 5, y: TABS.top };
 /** `rect.right -= 15`: the tab control's tiles and strip stop 15 px short of its right (WndControl.cpp:4326, :4223). */
 const SHORT = 15;
-/** The tabs (`TID_TOOLTIP_OPT_VIDEOAUDIO`, `TID_TOOLTIP_OPT_GAME`, WndOption.cpp:57-66). */
-const TAB_TITLES = ['Video', 'Game / Audio'] as const;
+/** The tabs (`TID_TOOLTIP_OPT_VIDEOAUDIO`, `TID_TOOLTIP_OPT_GAME`, WndOption.cpp:57-66); custom (2026-11-30) Controls. */
+const TAB_TITLES = ['Video', 'Game / Audio', 'Controls'] as const;
+type Tab = 0 | 1 | 2;
 /** MAX_SLIDER (WndOptionGame.cpp:9). */
 const MAX_STEP = 10;
 /** The custom controls' width: 458 - 348. */
@@ -104,7 +112,7 @@ type Volume = 'music' | 'effects';
 type Rect = readonly [left: number, top: number, right: number, bottom: number];
 
 /** A pair of radios (one option), the first one "on". */
-export type PairId = 'trade' | 'say' | 'messenger' | 'duel' | 'party' | 'autoAttack' | 'equip' | 'join';
+export type PairId = 'trade' | 'say' | 'messenger' | 'duel' | 'party' | 'autoAttack' | 'equip' | 'join' | 'slotKeys';
 type CheckId = 'instantHelp' | 'guide' | 'translucent' | 'battleMusic' | CameraCheck;
 /** 2026-11-20 (phone-camera-invert): the "Invert Camera" checks, named as the options they set. */
 type CameraCheck = 'invertCameraUp' | 'invertCameraTurn';
@@ -157,6 +165,26 @@ const PAIRS: readonly PairSpec[] = [
     header: [240, 70, 470, 86], radios: [[240, 90, 336, 106], [332, 90, 428, 106]],
   },
 ];
+
+/**
+ * Custom (owner 2026-11-30): the Controls page's pair, Task Bar Keys (its first radio F1-F9), at the Game / Audio page's
+ * first group's rects, and its statics: the page's heading and the line under the radios (`SLOT_KEYS_NOTES`).
+ */
+const CONTROL_PAIRS: readonly PairSpec[] = [
+  {
+    id: 'slotKeys', title: 'Task Bar Keys', labels: ['F1-F9', '1-9'],
+    tips: ['F1-F9 use the task bar\'s slots; 1-8 switch the bar.', '1-9 use the task bar\'s slots; F1-F8 switch the bar.'],
+    header: [8, 24, 222, 42], radios: [[8, 44, 108, 60], [104, 44, 204, 60]],
+  },
+];
+const CONTROL_STATICS: ReadonlyArray<{ id: string; title: string; rect: Rect }> = [
+  { id: 'controlsHeading', title: 'Control Options', rect: [8, 0, 128, 18] },
+  { id: 'slotKeysNote', title: '', rect: [8, 66, 470, 84] },
+];
+const SLOT_KEYS_NOTES: Readonly<Record<SlotKeys, string>> = {
+  f: 'F1-F9 use the slots of the bar shown; 1-8 switch the bar.',
+  digits: '1-9 use the slots of the bar shown; F1-F8 switch the bar.',
+};
 
 /** The statics with no radios under them. */
 const STATICS: ReadonlyArray<{ id: string; title: string; rect: Rect }> = [
@@ -474,6 +502,42 @@ function phonePlacement(at: { x: number; y: number }): Placement {
   };
 }
 
+/** Custom (owner 2026-11-30): the Controls page's statics and radios. */
+interface ControlsPlacement {
+  statics: Map<string, ControlRect>;
+  radios: Map<PairId, [ControlRect, ControlRect]>;
+}
+
+/**
+ * Custom (owner 2026-11-30): the Controls page; on the desktop at its rects, on the phone (`at`, the tab control's top
+ * left) in the first column as the Game / Audio page's groups, its line two columns wide, and no heading.
+ */
+function controlsPlacement(at: { x: number; y: number } | null): ControlsPlacement {
+  const statics = new Map<string, ControlRect>();
+  const radios = new Map<PairId, [ControlRect, ControlRect]>();
+  if (at === null) {
+    for (const s of CONTROL_STATICS) statics.set(s.id, rectOf(s.rect));
+    for (const pair of CONTROL_PAIRS) {
+      statics.set(pair.id, rectOf(pair.header));
+      radios.set(pair.id, [rectOf(pair.radios[0]), rectOf(pair.radios[1])]);
+    }
+    return { statics, radios };
+  }
+  const x = at.x + PHONE_PAD;
+  let y = at.y + PHONE_PAD;
+  const half = PHONE_COLUMN / 2;
+  for (const pair of CONTROL_PAIRS) {
+    statics.set(pair.id, { left: x, top: y, width: PHONE_COLUMN, height: PHONE_HEADER });
+    y += PHONE_HEADER + 2;
+    radios.set(pair.id, [
+      { left: x, top: y, width: half - 2, height: PHONE_HEADER }, { left: x + half, top: y, width: half - 2, height: PHONE_HEADER },
+    ]);
+    y += PHONE_ROW;
+  }
+  statics.set('slotKeysNote', { left: x, top: y, width: 2 * PHONE_COLUMN + PHONE_GAP, height: PHONE_HEADER });
+  return { statics, radios };
+}
+
 /** What the window reads and changes. */
 export interface OptionHost {
   /** The sliders' steps and their setters; null when the page has no sound (the sliders greyed). */
@@ -491,7 +555,10 @@ export interface OptionHost {
   sendDuelRequests(accept: boolean): void;
   /** Translucency changed: the windows' pictures at 128 or 255. */
   translucent(on: boolean): void;
-  /** 2026-11-27 (display-options): a Video page option changed (set in `game` and kept): applied at once. */
+  /**
+   * 2026-11-27 (display-options): a Video page option changed (set in `game` and kept): applied at once; custom
+   * (2026-11-30) also the Controls page's `slotKeys`.
+   */
   display(option: keyof GameOptions): void;
   /** 2026-11-28 (graphics-presets): a touch screen, whose Graphics steps differ (Frame Rate). */
   touch(): boolean;
@@ -523,9 +590,11 @@ export class OptionWindow {
   private graphicsSlider!: StepSlider;
   private graphicsStep!: HTMLElement;
   private reloadNote!: HTMLElement;
-  /** 2026-11-27 (display-options): the two pages, the chosen tab (0 Video, 1 Game / Audio) and its strip. */
-  private readonly pages: readonly [HTMLElement, HTMLElement];
-  private tab: 0 | 1 = 1;
+  /** 2026-11-27 (display-options): the pages, the chosen tab (0 Video, 1 Game / Audio, 2026-11-30 2 Controls) and its strip. */
+  private readonly pages: readonly [HTMLElement, HTMLElement, HTMLElement];
+  private tab: Tab = 1;
+  /** Custom (owner 2026-11-30): the Controls page's line under Task Bar Keys. */
+  private slotKeysNote!: HTMLElement;
   private strip: HTMLElement;
   private readonly tabs: ControlRect;
   private readonly drawn: number;
@@ -566,27 +635,17 @@ export class OptionWindow {
     };
     const page = pageOf('game', TAB_TITLES[1]);
     const video = pageOf('video', TAB_TITLES[0]);
-    this.pages = [video, page];
-    body.append(tiles, video, page);
+    const controls = pageOf('controls', TAB_TITLES[2]);
+    this.pages = [video, page, controls];
+    body.append(tiles, video, page, controls);
     this.buildVideo(video, videoAt);
+    this.buildControls(controls, controlsPlacement(this.mobile ? phoneTabs : null));
 
     const titles = new Map<string, string>([
       ...PAIRS.map((p) => [p.id, p.title] as const), ...STATICS.map((s) => [s.id, s.title] as const), ['camera', CAMERA_TITLE],
     ]);
     for (const [id, rect] of at.statics) page.append(this.static(titles.get(id) ?? '', rect, id));
-    for (const pair of PAIRS) {
-      const rects = at.radios.get(pair.id)!;
-      const make = (index: 0 | 1): RadioButton => {
-        const radio = radioButton(doc, art, pair.labels[index], rects[index], () => this.choose(pair.id, index === 0));
-        radio.element.dataset.option = pair.id;
-        radio.element.dataset.value = index === 0 ? 'on' : 'off';
-        radio.element.setAttribute('aria-label', `${pair.title}: ${pair.labels[index]}`);
-        if (pair.tips !== undefined) radio.element.title = pair.tips[index];
-        page.append(radio.element);
-        return radio;
-      };
-      this.pairs.set(pair.id, [make(0), make(1)]);
-    }
+    for (const pair of PAIRS) this.addPair(page, pair, at.radios.get(pair.id)!);
     for (const check of [...CHECKS, ...CAMERA_CHECKS]) {
       // every check where the placement has it (both placements have every one since 2026-11-21)
       const rect = at.checks.get(check.id);
@@ -635,8 +694,42 @@ export class OptionWindow {
     this.pages.forEach((p, i) => { p.hidden = i !== this.tab; });
   }
 
-  /** 2026-11-27 (display-options): the chosen tab's page shown, the other hidden, the strip drawn with it chosen. */
-  showTab(tab: 0 | 1): void {
+  /** A pair of radios (`pair`, at `rects`) in `page`, the first one "on". */
+  private addPair(page: HTMLElement, pair: PairSpec, rects: readonly [ControlRect, ControlRect]): void {
+    const make = (index: 0 | 1): RadioButton => {
+      const radio = radioButton(this.doc, this.art, pair.labels[index], rects[index], () => this.choose(pair.id, index === 0));
+      radio.element.dataset.option = pair.id;
+      radio.element.dataset.value = index === 0 ? 'on' : 'off';
+      radio.element.setAttribute('aria-label', `${pair.title}: ${pair.labels[index]}`);
+      if (pair.tips !== undefined) radio.element.title = pair.tips[index];
+      page.append(radio.element);
+      return radio;
+    };
+    this.pairs.set(pair.id, [make(0), make(1)]);
+  }
+
+  /** Custom (owner 2026-11-30): the Controls page's statics and Task Bar Keys' radios at their places. */
+  private buildControls(page: HTMLElement, at: ControlsPlacement): void {
+    const titles = new Map<string, string>([
+      ...CONTROL_STATICS.map((s) => [s.id, s.title] as const), ...CONTROL_PAIRS.map((p) => [p.id, p.title] as const),
+    ]);
+    for (const [id, rect] of at.statics) {
+      const element = this.static(titles.get(id) ?? '', rect, id);
+      if (id === 'slotKeysNote') this.slotKeysNote = element;
+      page.append(element);
+    }
+    for (const pair of CONTROL_PAIRS) this.addPair(page, pair, at.radios.get(pair.id)!);
+  }
+
+  /** Custom (owner 2026-11-30): Task Bar Keys' radios and line as `slotKeys` is now. */
+  private showSlotKeys(): void {
+    const keys = this.host.game.slotKeys;
+    this.showPair('slotKeys', keys === 'f');
+    this.slotKeysNote.querySelector('.hud-res-static-text')!.textContent = SLOT_KEYS_NOTES[keys];
+  }
+
+  /** 2026-11-27 (display-options): the chosen tab's page shown, the others hidden, the strip drawn with it chosen. */
+  showTab(tab: Tab): void {
     this.tab = tab;
     this.pages.forEach((page, i) => { page.hidden = i !== tab; });
     const strip = this.makeStrip();
@@ -645,7 +738,7 @@ export class OptionWindow {
   }
 
   private makeStrip(): HTMLElement {
-    const strip = tabStrip(this.doc, this.art, this.drawn, TAB_TITLES, this.tab, (tab) => this.showTab(tab === 0 ? 0 : 1));
+    const strip = tabStrip(this.doc, this.art, this.drawn, TAB_TITLES, this.tab, (tab) => this.showTab(tab === 0 || tab === 2 ? tab : 1));
     strip.classList.add('hud-option-tabs');
     strip.style.left = `${this.tabs.left}px`;
     strip.style.top = `${this.tabs.top + this.tabs.height - TAB_TILE_HEIGHT}px`;
@@ -787,13 +880,14 @@ export class OptionWindow {
   refresh(): void {
     const { game, friend } = this.host;
     const mode = this.host.ownMode() ?? 0;
-    const states: Record<PairId, boolean> = {
+    const states: Record<Exclude<PairId, 'slotKeys'>, boolean> = {
       trade: game.trade, say: friend.say, messenger: friend.messenger, party: game.party, autoAttack: game.autoAttack,
       join: friend.join,
       // `pWndButton[ g_pPlayer->IsMode( PVPCONFIRM_MODE ) ]` (:170-174); EQUIP_DENIAL_MODE checks Refuse (:176-182)
       duel: (mode & PVPCONFIRM_MODE) === 0, equip: (mode & EQUIP_DENIAL_MODE) === 0,
     };
-    for (const [id, on] of Object.entries(states) as Array<[PairId, boolean]>) this.showPair(id, on);
+    for (const [id, on] of Object.entries(states) as Array<[Exclude<PairId, 'slotKeys'>, boolean]>) this.showPair(id, on);
+    this.showSlotKeys(); // custom (owner 2026-11-30): the Controls page
     this.checks.get('translucent')!.checked = game.translucent;
     this.checks.get('battleMusic')!.checked = game.battleMusic;
     for (const { id } of CAMERA_CHECKS) {
@@ -832,6 +926,12 @@ export class OptionWindow {
       case 'equip':
         this.host.sendEquipSetting(on);
         break;
+      case 'slotKeys': // custom (owner 2026-11-30): F1-F9 or 1-9, applied at once
+        game.slotKeys = on ? 'f' : 'digits';
+        this.host.saveGame();
+        this.host.display('slotKeys');
+        this.showSlotKeys();
+        return;
     }
     this.showPair(id, on);
   }

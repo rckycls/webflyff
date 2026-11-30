@@ -2428,6 +2428,8 @@ export class WorldScreen {
       say: (text, color) => this.hud?.messages.add(text, color),
     }, doc);
     this.taskBar = taskBar;
+    // custom (owner 2026-11-30): F1-F9 or 1-9 use its slots, as the Option window's Controls page keeps it
+    taskBar.setSlotKeys(this.gameOptions.slotKeys);
     // custom (owner 2026-11-30): a phone's chat and task bar fold away to the left behind one tab, the choice kept on the
     // device; folding lets go of the chat's line and closes the Start menu (both hidden then)
     this.barFold = new PhoneBarFold({
@@ -6585,6 +6587,9 @@ this.follow(world, stage);
       case 'resolution':
         if (this.services !== undefined) setRenderScale(this.services.renderer, fixedResolutionScale(this.gameOptions.resolution));
         this.resetAutoResolution();
+        break;
+      case 'slotKeys': // custom (owner 2026-11-30): the Controls page's Task Bar Keys
+        this.taskBar?.setSlotKeys(this.gameOptions.slotKeys);
         break;
       case 'frameRate': // 2026-11-28 (graphics-presets)
         this.pacer.cap = FRAME_RATE_CAPS[this.gameOptions.frameRate];

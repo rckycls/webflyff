@@ -57,6 +57,8 @@ import { EMPTY, TaskBarEdits, remember, stacks } from './taskBarEdits';
 import type { Carried, DropTarget, LoadedBars, TaskBarEditActions } from './taskBarEdits';
 import { TaskMenu, taskMenuHeight } from './taskMenu';
 import { itemIconOf } from '../pets/petStatus';
+import { DEFAULT_SLOT_KEYS, isBarFKey, slotKeyName, slotKeyUse } from './slotKeys';
+import type { SlotKeys } from './slotKeys';
 
 /** The windows of Piece 4 a press on the task bar opens. */
 export type TaskBarWindow = 'character' | 'status' | 'skills' | 'inventory' | 'chat' | 'navigator' | 'worldmap' | 'option'
@@ -311,6 +313,16 @@ const ITEM_ROW_WIDTH = 290;
 const QUEUE_ROW_WIDTH = 140;
 const LIT = { top: 42, height: 5 } as const;
 /**
+ * Custom (owner 2026-11-30, slotKeys.ts): with 1-9 the item slots' labels. Every task bar picture draws "F1" to "F9" over
+ * the item row, in the strip's rows 1 to 10, each within 9 to 28 px of its slot's left; between "F1" and "F2" the strip is
+ * bare from 24 to 40 px of the row's left. Each label covers 2 to 30 px of its slot with two 14 px copies of that bare
+ * stretch (from `SLOT_KEY_GAP` px of the row's left in the picture, style.css `.hud-slot-key`) and writes its digit over
+ * them. The phone's strip draws the 800 picture from its 280 px at its own 100 px (style.css `.is-mobile-layout::after`):
+ * the picture's x is the strip's plus `PHONE_ART_SHIFT`.
+ */
+const SLOT_KEY_GAP = 26;
+const PHONE_ART_SHIFT = 180;
+/**
  * The text of the long press's line, a text of the catalog: "Remove", a line of Neuz's own pop-up menu over a mover
  * (`m_wndMenuMover.AppendMenu( ..., MMI_GHOUSE_RECALL, GETTEXT( TID_MMI_GHOUSE_RECALL ) )`, `WndWorld.cpp:11478`).
  */
@@ -432,7 +444,8 @@ function typing(target: EventTarget | null): boolean {
  * screen and keeps the windows above it (`setLayoutBottom`); the Start menu opens above the bar's left end, over the
  * windows. `update` draws the own character's bars each frame (redrawing only what changed). It reads the keys of the
  * window it is in until `dispose`: F1-F9 (with F5's reload, and the browser's other uses of them, prevented), 1-8, the
- * hotkeys of the applets of Piece 4's windows (H, K) and C. Escape is its owner's (`escapeStep`). Its buttons take no
+ * hotkeys of the applets of Piece 4's windows (H, K) and C; custom (owner 2026-11-30), with 1-9 chosen (`setSlotKeys`),
+ * 1-9 use the slots and F1-F8 show the bars. Escape is its owner's (`escapeStep`). Its buttons take no
  * focus: Space and Enter never press one again.
  *
  * The bars it edits are the own character's: each edit puts them back in `OwnState.taskBar` (which the skill use and the
@@ -479,6 +492,8 @@ export class TaskBar {
   phoneDock: { left: number; top: number; width: number; height: number } | null = null;
   /** `m_nSlotIndex`: the bar shown, 0 to 7; 0 on every entry (`CWndTaskBar::CWndTaskBar`, :506). */
   private slotIndex = 0;
+  /** Custom (owner 2026-11-30): the keys that use the slots, F1-F9 or 1-9 (slotKeys.ts, the Option window's Controls page). */
+  private slotKeys: SlotKeys = DEFAULT_SLOT_KEYS;
   /** The TASKBAR message the bars were loaded from (or the bars as the last edit put them back), and the bars. */
   private loadedFrom: TaskBarMessage | null = null;
   private loaded: LoadedBars = TaskBar.load(null, null, { itemProps: new Map() });
@@ -534,6 +549,7 @@ export class TaskBar {
     const strip = doc.createElement('div');
     strip.className = 'hud-taskbar-strip';
     strip.style.height = `${TASKBAR_HEIGHT}px`;
+    strip.dataset.slotKeys = this.slotKeys;
     this.strip = strip;
 
     this.start = this.button('hud-taskbar-start', () => this.menu.toggle());
@@ -676,9 +692,19 @@ export class TaskBar {
     });
   }
 
-  /** `m_nSlotIndex`: the bar shown (0 to 7), whose slots F1-F9 use; keys 1-8 and the arrows switch it. */
+  /** `m_nSlotIndex`: the bar shown (0 to 7), whose slots F1-F9 use; keys 1-8 and the arrows switch it (with 1-9 chosen, F1-F8). */
   get bar(): number {
     return this.slotIndex;
+  }
+
+  /**
+   * Custom (owner 2026-11-30, the Option window's Controls page): F1-F9 ('f') or 1-9 ('digits') use the slots from now on,
+   * the other keys showing the bars; the item slots' labels drawn for them (1-9 over the picture's "F1"-"F9").
+   */
+  setSlotKeys(keys: SlotKeys): void {
+    this.slotKeys = keys;
+    this.strip.dataset.slotKeys = keys;
+    this.itemSlots.forEach((slot, i) => slot.element.setAttribute('aria-keyshortcuts', slotKeyName(i, keys)));
   }
 
   /** `SetItemSlot` (`WndTaskBar.cpp:1339-1343`): shows bar `bar` (0 to 7); any other number is ignored. */
@@ -1143,6 +1169,8 @@ export class TaskBar {
     const strip = this.strip;
     strip.classList.toggle('is-mobile-layout', mobile);
     strip.style.setProperty('--taskbar-art', themeUrl(this.art, layout.picture));
+    // custom (owner 2026-11-30): where the bare stretch the 1-9 labels copy lies in the picture (`SLOT_KEY_GAP`)
+    strip.style.setProperty('--slot-key-gap', `${(mobile ? layout.itemX + PHONE_ART_SHIFT : layout.itemX) + SLOT_KEY_GAP}px`);
     const height = TASKBAR_HEIGHT * layout.scale;
     this.element.classList.toggle('is-floating', mobile);
     this.phoneLayout = mobile;
@@ -1199,6 +1227,16 @@ export class TaskBar {
       this.edits.rightClickApplet(i);
     }));
     this.itemSlots = this.makeSlots('item', MAX_SLOT_ITEM, layout.itemX, ICON_SIZE, (i) => this.pressItemSlot(i));
+    // custom (owner 2026-11-30): each item slot's key, and its 1-9 label (shown with 1-9 chosen, style.css), first in the
+    // slot so that its icon is drawn over the label's last row
+    this.itemSlots.forEach((slot, i) => {
+      slot.element.setAttribute('aria-keyshortcuts', slotKeyName(i, this.slotKeys));
+      const label = this.doc.createElement('span');
+      label.className = 'hud-slot-key';
+      label.setAttribute('aria-hidden', 'true');
+      label.textContent = slotKeyName(i, 'digits');
+      slot.element.prepend(label);
+    });
     // the item tooltip while the mouse is over an item shortcut (2026-11-05); a press, which may start a drag, takes it away
     this.itemSlots.forEach((slot, i) => {
       slot.element.addEventListener('mouseenter', () => this.showItemTip(i, slot.element));
@@ -1548,25 +1586,28 @@ export class TaskBar {
    * press: a choice — Neuz repeats them too while the key is held, which for H opens and closes the window by turns. While a
    * shortcut is carried (`carrying`) the F-keys and the hotkeys do nothing (`Process` reads them only with
    * `m_GlobalShortcut` empty, :2331-2338), the digits still switch the bar. Not with Ctrl, Alt or Meta, nor while typing in
-   * a field.
+   * a field. Custom (owner 2026-11-30, slotKeys.ts): with 1-9 chosen the two swap: 1-9 use the slots (held, they repeat;
+   * not while carrying) and F1-F8 switch the bar; F1-F9 stay kept from the browser, and a digit typed in a field is the
+   * field's (the chat's line passes on the F-keys only).
    */
   private readonly onKeyDown = (event: KeyboardEvent): void => {
-    const fKey = /^F([1-9])$/.exec(event.code);
+    const fKey = isBarFKey(event.code);
     // 2026-11-09: the desktop chat's line passes F1 to F9 on (data-fkeys; Neuz.cpp:1222-1223)
-    const passed = fKey !== null && (event.target as HTMLElement | null)?.dataset?.fkeys !== undefined;
+    const passed = fKey && (event.target as HTMLElement | null)?.dataset?.fkeys !== undefined;
     if (event.ctrlKey || event.altKey || event.metaKey || (typing(event.target) && !passed)) return;
-    if (fKey !== null) {
-      // F5 would reload the page, F1 open the browser's help...
-      event.preventDefault();
-      if (!this.carrying) this.useItemSlot(Number(fKey[1]) - 1);
+    // F5 would reload the page, F1 open the browser's help...
+    if (fKey) event.preventDefault();
+    const key = slotKeyUse(event.code, this.slotKeys);
+    if (key?.use === 'slot') {
+      if (!this.carrying) this.useItemSlot(key.index);
       return;
     }
-    if (event.repeat) return;
-    const digit = /^Digit([1-8])$/.exec(event.code);
-    if (digit !== null) {
-      this.setBar(Number(digit[1]) - 1);
+    if (key?.use === 'bar') {
+      if (!event.repeat) this.setBar(key.index);
       return;
     }
+    // F9 with 1-9 chosen: no use, kept from the browser above
+    if (key !== null || event.repeat) return;
     const letter = /^Key([A-Z])$/.exec(event.code)?.[1];
     const id = letter === undefined ? undefined : HOTKEYS.get(letter);
     if (id !== undefined && !this.carrying) this.execute(id);

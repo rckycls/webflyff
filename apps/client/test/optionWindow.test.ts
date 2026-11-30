@@ -65,7 +65,8 @@ describe('OptionWindow: Neuz\'s Option window, its Game / Audio page (APP_OPTEX_
     // Automatic P.K Mode is hidden (__CSC_VER9_REMOVE_PKSETTING)
     expect(text).not.toContain('P.K');
     const tabs = [...w.frame.element.querySelectorAll<HTMLButtonElement>('.hud-tab-title')];
-    expect(tabs.map((t) => t.textContent)).toEqual(['Video', 'Game / Audio']);
+    // custom (owner 2026-11-30): a third, Controls
+    expect(tabs.map((t) => t.textContent)).toEqual(['Video', 'Game / Audio', 'Controls']);
     expect(tabs[0]!.disabled).toBe(false);
     expect(tabs[1]!.getAttribute('aria-selected')).toBe('true');
     expect(w.frame.element.querySelector<HTMLElement>('[data-page="video"]')!.hidden).toBe(true);
@@ -252,6 +253,56 @@ describe('OptionWindow: Neuz\'s Option window, its Game / Audio page (APP_OPTEX_
     expect(knob('music').style.left).toBe('90px');
     expect(knob('effects').style.left).toBe('20px');
     expect(radio('trade', 'off').getAttribute('aria-checked')).toBe('true');
+  });
+
+  describe('custom (owner 2026-11-30): the Controls page and the task bar keys', () => {
+    const controls = (w: OptionWindow) => w.frame.element.querySelector<HTMLElement>('[data-page="controls"]')!;
+    const tab = (w: OptionWindow, i: number) => w.frame.element.querySelectorAll<HTMLButtonElement>('.hud-tab-title')[i]!;
+    const note = (w: OptionWindow) => controls(w).querySelector('[data-static="slotKeysNote"]')!.textContent;
+
+    it('its tab shows the page, the others hidden: Task Bar Keys, F1-F9 chosen by default, and what the keys do', () => {
+      const { w, radio } = make();
+      expect(controls(w).hidden).toBe(true);
+      tab(w, 2).click();
+      expect(controls(w).hidden).toBe(false);
+      expect(w.frame.element.querySelector<HTMLElement>('[data-page="game"]')!.hidden).toBe(true);
+      expect(w.frame.element.querySelector<HTMLElement>('[data-page="video"]')!.hidden).toBe(true);
+      expect(tab(w, 2).getAttribute('aria-selected')).toBe('true');
+      const text = controls(w).textContent ?? '';
+      for (const label of ['Control Options', 'Task Bar Keys', 'F1-F9', '1-9']) expect(text).toContain(label);
+      expect(radio('slotKeys', 'on').getAttribute('aria-label')).toBe('Task Bar Keys: F1-F9');
+      expect(radio('slotKeys', 'on').getAttribute('aria-checked')).toBe('true');
+      expect(radio('slotKeys', 'off').getAttribute('aria-label')).toBe('Task Bar Keys: 1-9');
+      expect(radio('slotKeys', 'off').getAttribute('aria-checked')).toBe('false');
+      expect(note(w)).toBe('F1-F9 use the slots of the bar shown; 1-8 switch the bar.');
+      // the desktop: at the Game / Audio page's first group's rects (the page at 15, 6)
+      expect([radio('slotKeys', 'on').style.left, radio('slotKeys', 'on').style.top]).toEqual(['23px', '50px']);
+      expect([radio('slotKeys', 'off').style.left, radio('slotKeys', 'off').style.top]).toEqual(['119px', '50px']);
+      w.toggle();
+      w.toggle();
+      expect(controls(w).hidden).toBe(false);
+    });
+
+    it('1-9 chosen: set, kept and applied at once; F1-F9 again the same', () => {
+      const { w, host, calls, radio } = make();
+      tab(w, 2).click();
+      radio('slotKeys', 'off').click();
+      expect(host.game.slotKeys).toBe('digits');
+      expect(calls).toEqual(['saveGame', 'display slotKeys']);
+      expect(radio('slotKeys', 'off').getAttribute('aria-checked')).toBe('true');
+      expect(radio('slotKeys', 'on').getAttribute('aria-checked')).toBe('false');
+      expect(note(w)).toBe('1-9 use the slots of the bar shown; F1-F8 switch the bar.');
+      radio('slotKeys', 'on').click();
+      expect(host.game.slotKeys).toBe('f');
+      expect(calls).toEqual(['saveGame', 'display slotKeys', 'saveGame', 'display slotKeys']);
+      expect(note(w)).toBe('F1-F9 use the slots of the bar shown; 1-8 switch the bar.');
+    });
+
+    it('opens on the kept choice', () => {
+      const { radio, w } = make(undefined, 0, { slotKeys: 'digits' });
+      expect(radio('slotKeys', 'off').getAttribute('aria-checked')).toBe('true');
+      expect(note(w)).toBe('1-9 use the slots of the bar shown; F1-F8 switch the bar.');
+    });
   });
 
   describe('2026-11-27 (display-options): the Video page (APP_OPTEX_AV12, CWndOptVideo)', () => {

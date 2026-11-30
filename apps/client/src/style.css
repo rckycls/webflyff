@@ -1259,6 +1259,47 @@ fieldset:disabled .btn {
   pointer-events: none;
 }
 
+/* Custom (owner 2026-11-30, hud/slotKeys.ts): with 1-9 chosen, each item slot's label over the picture's "F1"-"F9", in the
+   strip's rows 1 to 10 (the slot's top is row 10): two copies of the bare stretch beside "F1" (taskBar.ts SLOT_KEY_GAP),
+   and the digit over them in the picture's colours, white edged with its orange */
+.hud-slot-key {
+  position: absolute;
+  left: 2px;
+  top: -9px;
+  z-index: 0;
+  display: none;
+  width: 28px;
+  height: 10px;
+  color: #ffffff;
+  font: bold 9px/10px Arial, Helvetica, sans-serif;
+  text-align: center;
+  text-shadow: 1px 0 #d75622, -1px 0 #d75622, 0 1px #d75622, 0 -1px #d75622;
+  pointer-events: none;
+}
+
+.hud-slot-key::before,
+.hud-slot-key::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  z-index: -1;
+  width: 14px;
+  height: 10px;
+  background: var(--taskbar-art) no-repeat calc(-1 * var(--slot-key-gap)) -1px;
+}
+
+.hud-slot-key::before {
+  left: 0;
+}
+
+.hud-slot-key::after {
+  left: 14px;
+}
+
+.hud-taskbar-strip[data-slot-keys='digits'] .hud-slot-key {
+  display: block;
+}
+
 /* the action points not reached yet: ARGB( 0x7f, 0, 0, 0 ) over the action slot */
 .hud-taskbar-ap {
   position: absolute;
