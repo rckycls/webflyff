@@ -962,3 +962,108 @@ describe('AutoPlay controller: the phone Attack button\'s nearest monster (custo
     expect(play.nearestMonster(false)?.objectId).toBe(20);
   });
 });
+
+describe('AutoPlay controller: the target kept on the way (owner bug, 2026-11-30)', () => {
+  /** Runs `steps` rules steps, the own player running at `target` at 6 m/s (0.1 m a step, V15's fSpeed) until 1.5 m off. */
+  function chase(play: AutoPlay, state: ReturnType<typeof world>['state'], target: Mob, steps: number): void {
+    for (let i = 0; i < steps; i++) {
+      const dx = target.pos[0] - state.selfPos[0], dz = target.pos[2] - state.selfPos[2], d = Math.hypot(dx, dz);
+      if (d > 1.5) { state.selfPos[0] += (dx / d) * 0.1; state.selfPos[2] += (dz / d) * 0.1; }
+      state.now += 1000 / 60;
+      play.step();
+    }
+  }
+
+  function farRadius(): AutoPlaySettings {
+    const s = defaultSettings();
+    s.farm.radius = 60;
+    return s;
+  }
+
+  it('a far target is kept while the bot runs at it, though a nearer monster comes into range on the way', () => {
+    const { state, hooks } = world();
+    const far = mob(21, 40, 0);
+    state.mobs = [far];
+    const play = new AutoPlay(hooks, farRadius());
+    play.start();
+    run(play, state, 1);
+    expect(state.engaged).toEqual([21]);
+    chase(play, state, far, 120);
+    state.mobs = [far, mob(22, 14, 3)]; // 2 s on: a nearer one, a few metres off the way
+    chase(play, state, far, 300); // 7 s in all: more than 5 s with no attack, every step closer
+    expect(new Set(state.engaged)).toEqual(new Set([21]));
+    expect(play.phase).toBe('fighting');
+    expect(state.disengages).toBe(0);
+  });
+
+  it('on the way, 5 s with no step closer still gives the target up (the real stuck rule)', () => {
+    const { state, hooks } = world();
+    const far = mob(21, 40, 0);
+    state.mobs = [far, mob(22, -8, 0)];
+    state.blockedIds.add(22);
+    const play = new AutoPlay(hooks, farRadius());
+    play.start();
+    run(play, state, 1);
+    expect(state.engaged).toEqual([21]);
+    chase(play, state, far, 60);
+    run(play, state, 60 * 5 - 5); // blocked: standing, no step closer
+    expect(state.engaged.at(-1)).toBe(21);
+    run(play, state, 10);
+    expect(state.engaged.at(-1)).toBe(22);
+  });
+
+  it('on the way, a monster hitting us is fought back; once the target is being fought, it is kept', () => {
+    const { state, hooks } = world();
+    const far = mob(21, 40, 0), biter = mob(23, 4, 2);
+    state.mobs = [far, biter];
+    state.blockedIds.add(23);
+    const play = new AutoPlay(hooks, farRadius());
+    play.start();
+    run(play, state, 1);
+    chase(play, state, far, 30);
+    expect(state.engaged).toEqual([21]);
+    play.onEvent({ kind: 'hit', attackerId: 23, victimId: US });
+    run(play, state, 1);
+    expect(state.engaged.at(-1)).toBe(23);
+    run(play, state, 10);
+    expect(state.engaged.at(-1)).toBe(23); // the attacker is kept: no back and forth
+    // fighting a target already (our hit on it): another monster hitting us does not take the bot away
+    const near = world();
+    near.state.mobs = [mob(31, 2, 0), mob(32, 3, 3)];
+    near.state.blockedIds.add(32);
+    const play2 = new AutoPlay(near.hooks, defaultSettings());
+    play2.start();
+    run(play2, near.state, 1);
+    play2.onEvent({ kind: 'hit', attackerId: US, victimId: 31 });
+    play2.onEvent({ kind: 'hit', attackerId: 32, victimId: US });
+    run(play2, near.state, 60);
+    expect(new Set(near.state.engaged)).toEqual(new Set([31]));
+  });
+
+  it('on the way, a target another player claims, or one that strays out of the radius, is let go', () => {
+    const { state, hooks } = world();
+    const far = mob(21, 30, 0), other = mob(22, -10, 0);
+    state.mobs = [far, other];
+    state.blockedIds.add(22);
+    const play = new AutoPlay(hooks, farRadius());
+    play.start();
+    run(play, state, 1);
+    chase(play, state, far, 60);
+    play.onEvent({ kind: 'hit', attackerId: 950, victimId: 21 });
+    run(play, state, 1);
+    expect(state.engaged).toEqual([21, 22]);
+    expect(state.disengages).toBe(1);
+    // the default radius 15 round where Start was pressed: a target 14 m off that wanders to 21 m before the bot gets there
+    const stray = world();
+    const wanderer = mob(41, 14, 0);
+    stray.state.mobs = [wanderer, mob(42, -6, 0)];
+    stray.state.blockedIds.add(42);
+    const play2 = new AutoPlay(stray.hooks, defaultSettings());
+    play2.start();
+    run(play2, stray.state, 1);
+    expect(stray.state.engaged).toEqual([41]);
+    wanderer.pos[0] = 21;
+    run(play2, stray.state, 1);
+    expect(stray.state.engaged).toEqual([41, 42]);
+  });
+});

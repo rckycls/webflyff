@@ -87,7 +87,7 @@ describe('OthersFighting', () => {
 });
 
 describe('StuckWatch: 5 s without an attack (owner 2026-11-17)', () => {
-  it('stuck 5 s after the choice with no attack; an attack starts the 5 s again; walking closer does not', () => {
+  it('stuck 5 s after the choice with no attack; an attack starts the 5 s again', () => {
     const watch = new StuckWatch();
     watch.choose(10, 0);
     expect(watch.stuck(4_999)).toBe(false);
@@ -98,6 +98,26 @@ describe('StuckWatch: 5 s without an attack (owner 2026-11-17)', () => {
     expect(watch.stuck(8_000)).toBe(true);
     watch.clear();
     expect(watch.stuck(60_000)).toBe(false);
+  });
+
+  it('2026-11-30 (autoplay-target): on the way, a step closer starts the 5 s again; 30 s on the way at most', () => {
+    const watch = new StuckWatch();
+    watch.choose(10, 0, 40);
+    expect(watch.onTheWay).toBe(true);
+    watch.approach(39.8, 4_000); // under 0.3 m closer: no step
+    expect(watch.stuck(5_000)).toBe(true);
+    watch.approach(39.5, 5_000);
+    expect(watch.stuck(9_999)).toBe(false);
+    expect(watch.stuck(10_000)).toBe(true);
+    for (let t = 6_000, d = 39; t < 30_000; t += 1_000, d -= 1) watch.approach(d, t);
+    expect(watch.stuck(29_999)).toBe(false);
+    expect(watch.stuck(30_000)).toBe(true);
+    // once our attack landed: 5 s from it, a step closer no longer counts
+    watch.choose(11, 0, 40);
+    watch.attacked(1_000);
+    expect(watch.onTheWay).toBe(false);
+    watch.approach(10, 4_000);
+    expect(watch.stuck(6_000)).toBe(true);
   });
 
   it('lastAttack: the time of the choice or of the last attack', () => {
