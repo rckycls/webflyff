@@ -2863,6 +2863,7 @@ export class WorldScreen {
       },
       say: (text) => this.hud?.messages.add(text, this.data?.texts.get('TID_GAME_LACKMONEY')?.color ?? 0xffffffff),
       ownPlayerId: () => this.entry.character.playerId,
+      itemName: (id) => this.data?.itemProps.get(id)?.name ?? `Item #${id}`,
     }, doc);
     this.dungeonHud.setRun(this.dungeonRun);
     // custom (owner 2026-11-19): the Teleport window: its own lines in the colour of V15's refusals; the World checks it all again

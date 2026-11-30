@@ -1,0 +1,110 @@
+// @vitest-environment jsdom
+// custom (owner 2026-12-01): the dungeon chest window (world/dungeon/chestWindow.ts): 4 chests, the seconds, the reveal.
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { DungeonChestResult } from '@flyffweb/protocol';
+import type { UiArt } from '../src/world/hud/art';
+import { ChestWindow } from '../src/world/dungeon/chestWindow';
+
+const art: UiArt = { url: (key) => `/assets/${key}`, sheets: null };
+const RESULT: DungeonChestResult = { picked: 2, kinds: ['bronze', 'silver', 'gold', 'silver'], itemId: 20283, count: 3, mailed: false };
+
+function make(): { chest: ChestWindow; picks: number[]; said: string[] } {
+  const picks: number[] = [];
+  const said: string[] = [];
+  const chest = new ChestWindow(art, { pick: (slot) => picks.push(slot) }, (id) => (id === 20283 ? 'Gacha Box' : `Item #${id}`), (t) => said.push(t));
+  document.body.append(chest.element);
+  return { chest, picks, said };
+}
+const slot = (c: ChestWindow, i: number) => c.element.querySelector<HTMLButtonElement>(`[data-chest="${i}"]`)!;
+const word = (c: ChestWindow, i: number) => c.element.querySelector(`[data-chest-word="${i}"]`)!.textContent;
+const seconds = (c: ChestWindow) => c.element.querySelector('[data-control="WIDC_SECONDS"]')!.textContent;
+
+afterEach(() => {
+  vi.useRealTimers();
+  document.body.replaceChildren();
+});
+
+describe('ChestWindow (custom, owner 2026-12-01)', () => {
+  it('offer(15) shows "Choose a chest", 4 closed chests and 15', () => {
+    const { chest } = make();
+    chest.offer(15);
+    expect(chest.isOpen).toBe(true);
+    expect(chest.element.querySelector('.hud-window-title')!.textContent).toBe('Choose a chest');
+    for (let i = 0; i < 4; i++) {
+      expect(slot(chest, i).dataset.kind).toBe('closed');
+      expect(slot(chest, i).style.backgroundImage).toContain('ui/chest_closed.png');
+    }
+    expect(seconds(chest)).toContain('15');
+  });
+
+  it('a click on chest 2 calls pick(2) once; a second click calls nothing', () => {
+    const { chest, picks } = make();
+    chest.offer(15);
+    slot(chest, 2).click();
+    slot(chest, 2).click();
+    slot(chest, 0).click();
+    expect(picks).toEqual([2]);
+  });
+
+  it('counts down, and at 0 s stays open waiting for the random pick', () => {
+    vi.useFakeTimers();
+    const { chest, picks } = make();
+    chest.offer(3);
+    vi.advanceTimersByTime(2000);
+    expect(seconds(chest)).toContain('1');
+    vi.advanceTimersByTime(5000);
+    expect(chest.isOpen).toBe(true);
+    expect(seconds(chest)).toContain('0');
+    expect(picks).toEqual([]);
+  });
+
+  it('the result shows each kind picture and word, frames the picked one, and tells the item', () => {
+    const { chest, said } = make();
+    chest.offer(15);
+    chest.result(RESULT);
+    expect([0, 1, 2, 3].map((i) => word(chest, i))).toEqual(['Bronze', 'Silver', 'Gold', 'Silver']);
+    expect(slot(chest, 2).style.backgroundImage).toContain('ui/chest_gold.png');
+    expect(slot(chest, 0).style.backgroundImage).toContain('ui/chest_bronze.png');
+    expect([0, 1, 2, 3].map((i) => slot(chest, i).classList.contains('is-picked'))).toEqual([false, false, true, false]);
+    expect(chest.element.textContent).toContain('You got Gacha Box x3.');
+    expect(said).toEqual(['You got Gacha Box x3.']);
+  });
+
+  it('a mailed result adds the mail line', () => {
+    const { chest, said } = make();
+    chest.result({ ...RESULT, mailed: true });
+    expect(said).toEqual(['You got Gacha Box x3.', 'Your chest reward was sent by mail.']);
+    expect(chest.element.textContent).toContain('Your chest reward was sent by mail.');
+  });
+
+  it('a result with no offer opens straight into the revealed state, and clicks do nothing', () => {
+    const { chest, picks } = make();
+    chest.result(RESULT);
+    expect(chest.isOpen).toBe(true);
+    expect(word(chest, 2)).toBe('Gold');
+    slot(chest, 1).click();
+    expect(picks).toEqual([]);
+  });
+
+  it('the result closes the window after 5 s', () => {
+    vi.useFakeTimers();
+    const { chest } = make();
+    chest.offer(15);
+    chest.result(RESULT);
+    vi.advanceTimersByTime(4900);
+    expect(chest.isOpen).toBe(true);
+    vi.advanceTimersByTime(200);
+    expect(chest.isOpen).toBe(false);
+  });
+
+  it('a new offer after a result starts clean', () => {
+    const { chest, picks } = make();
+    chest.result(RESULT);
+    chest.offer(15);
+    expect(slot(chest, 2).dataset.kind).toBe('closed');
+    expect(word(chest, 2)).toBe('');
+    slot(chest, 3).click();
+    expect(picks).toEqual([3]);
+  });
+});

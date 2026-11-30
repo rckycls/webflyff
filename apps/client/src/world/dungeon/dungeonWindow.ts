@@ -116,6 +116,8 @@ export class DungeonWindow {
   private asked = false;
   private timer: number | undefined;
   private pressed = false;
+  /** The reset cells of the rows drawn (the tick rewrites only these and the status line). */
+  private resetCells: HTMLElement[] = [];
 
   constructor(art: UiArt, private readonly host: DungeonHost, private readonly doc: Document = document) {
     const mobile = doc.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true;
@@ -244,12 +246,22 @@ export class DungeonWindow {
   private draw(): void {
     const rows = this.dungeons.map((dungeon, index) => this.row(dungeon, index));
     this.window.setContent('WIDC_LISTBOX1', ...rows);
+    this.resetCells = rows.map((row) => row.querySelector<HTMLElement>('[data-cell="reset"]')!);
     const members = this.ready.open ? this.ready.members.map((member) => this.memberRow(member)) : [];
     this.window.setContent('WIDC_LISTBOX2', ...members);
     const party = this.host.party();
     this.window.button('WIDC_READY').hidden = !party.inParty;
     this.window.button('WIDC_RETURN').hidden = this.returnWorldId === 0;
     this.window.button('WIDC_LEAVE').hidden = !this.run.inside;
+    this.window.setText('WIDC_STATIC2', this.statusLine());
+  }
+
+  /** The clock's step: the countdown texts only, never the rows themselves (a click on a row is not lost to a rebuild). */
+  private tick(): void {
+    this.dungeons.forEach((dungeon, index) => {
+      const cell = this.resetCells[index];
+      if (cell !== undefined) cell.textContent = `Resets in ${resetText(this.remaining(dungeon))}`;
+    });
     this.window.setText('WIDC_STATIC2', this.statusLine());
   }
 
@@ -330,7 +342,7 @@ export class DungeonWindow {
     this.timer = view.setTimeout(() => {
       this.timer = undefined;
       if (!this.window.isOpen) return;
-      this.draw();
+      this.tick();
       if (!this.asked && this.dungeons.some((dungeon) => this.remaining(dungeon) <= 0)) {
         this.asked = true;
         this.host.ask();

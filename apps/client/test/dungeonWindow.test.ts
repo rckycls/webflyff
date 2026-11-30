@@ -179,4 +179,25 @@ describe('DungeonWindow (custom, owner 2026-12-01)', () => {
     vi.advanceTimersByTime(5000);
     expect(h.calls).toEqual([]);
   });
+
+  it('a tick updates only the countdown: the rows stay, so a click between two ticks still selects its row', () => {
+    vi.useFakeTimers();
+    const h = host();
+    const w = open(h);
+    const second: DungeonEntry = { ...IVILLIS, worldId: 246, name: 'Second Dungeon' };
+    w.setList([IVILLIS, second], 0);
+    w.element.dispatchEvent(new Event('pointerdown'));
+    const before = rows(w);
+    vi.advanceTimersByTime(1000);
+    const after = rows(w);
+    expect(after[1]).toBe(before[1]);
+    expect(cells(after[0]!)[4]).toBe('Resets in 59 m');
+    before[1]!.click();
+    expect(rows(w)[1]!.getAttribute('aria-selected')).toBe('true');
+    vi.advanceTimersByTime(1000);
+    expect(rows(w)[1]!.getAttribute('aria-selected')).toBe('true');
+    h.calls.length = 0;
+    button(w, 'WIDC_ENTER').click();
+    expect(h.calls).toEqual([['enter', 246]]);
+  });
 });

@@ -6174,6 +6174,13 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-dungeons .hud-res-list-rows > [role='option'], .hud-dungeons .hud-res-list-rows > [data-member] { position: relative; height: 15px; }
 .hud-dungeons [data-control][hidden] { display: none; }
 .hud-dungeons [data-state='cannot'] { color: #a00000; }
+/* the dungeon chest window: four 64 x 64 chests with a word under each; the picked one framed */
+.hud-dungeon-chest { color: #000000; font: 12px/15px Verdana, Arial, sans-serif; }
+.hud-dungeon-chest .hud-res-custom { display: flex; flex-direction: column; align-items: center; }
+.hud-dungeon-chest-slot { width: 64px; height: 64px; padding: 0; border: 2px solid transparent; border-radius: 4px; background: center / 64px 64px no-repeat; cursor: pointer; box-sizing: content-box; margin: -2px; }
+.hud-dungeon-chest-slot:hover { border-color: #8cb4e0; }
+.hud-dungeon-chest-slot.is-picked { border-color: #e8a010; box-shadow: 0 0 6px #e8a010; }
+.hud-dungeon-chest-word { display: block; height: 15px; margin-top: 6px; text-align: center; }
 /* the phone: the window fitted whole, rows a finger can hit, the buttons' reach wider unseen */
 @media (max-width: 1600px) and (pointer: coarse) {
   .hud-dungeons[data-mobile-window] { font-size: 12px; }
