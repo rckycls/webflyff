@@ -1,0 +1,185 @@
+// custom (owner 2026-12-01, the daily dungeon): the Dungeons window, the ready prompt and the chest window, played against a
+// scripted world server, on the desktop and as a phone: Start -> Extras -> Dungeons, a solo run to the chests, the leader's
+// ready check, a member's prompt, and the windows whole on the screen above the task bar. Webby is player 500; Lead, player
+// 70002. Pictures of each window go to DUNGEON_SHOTS (the hand-over folder) as the tests drive them.
+import fs from 'node:fs';
+import path from 'node:path';
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { PacketType, decodeWorldPacket } from '@flyffweb/protocol';
+import type { DungeonEntry, PartyBlock } from '@flyffweb/protocol';
+import {
+  createWorldScript, writeAddSelf, writeDungeonChestOffer, writeDungeonChestResult, writeDungeonList, writeDungeonReady,
+  writeDungeonRun, writePartyMember,
+} from '@flyffweb/testkit';
+import type { WorldScript } from '@flyffweb/testkit';
+import { MADRIGAL, SELF_ID, SQUARE, enterFlaris, playGateway, self, sentOf } from './worldHarness';
+import type { Gateway } from './worldHarness';
+
+test.setTimeout(120_000);
+
+const WEBBY = 500;
+const LEAD = 70002;
+const IVILLIS = 245;
+const IVILLIS_ENTRY: DungeonEntry = {
+  worldId: IVILLIS, name: 'Ivillis', kind: 'daily', minLevel: 15, maxLevel: 120, minPlayers: 1, maxPlayers: 4, clearsPerReset: 1,
+  myClears: 0, secondsToReset: 3600,
+};
+const SHOTS = process.env.DUNGEON_SHOTS ?? 'C:/Users/silec/Desktop/FlyFF/Bakbak/Blouflash-worktrees/daily-dungeon/docs/daily-dungeon/screenshots';
+
+const scriptOf = (): WorldScript => createWorldScript({
+  playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE, self: writeAddSelf(SELF_ID, self), others: [],
+});
+const partyOf = (members: number[]): PartyBlock => ({
+  partyId: 1, kind: 0, level: 1, exp: 0, point: 0, expMode: 0, itemMode: 0, duelPartyId: 0, modeTime: [0, 0, 0, 0, 0], name: '',
+  members: members.map((playerId) => ({ playerId, removed: false })),
+});
+const isPhone = (): boolean => test.info().project.use.hasTouch === true;
+const decoded = (gateway: Gateway, type: number) => sentOf(gateway, type).map(({ body }) => decodeWorldPacket(new Uint8Array(body)));
+
+async function shot(page: Page, name: string): Promise<void> {
+  fs.mkdirSync(SHOTS, { recursive: true });
+  await page.screenshot({ path: path.join(SHOTS, `${isPhone() ? 'phone' : 'desktop'}-${name}.png`) });
+}
+
+async function openDungeons(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Extras', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Dungeons', exact: true }).click();
+  await expect(page.locator('.hud-dungeons')).toBeVisible();
+}
+
+/** The window whole on the screen and, on a phone, above the task bar. */
+async function expectWhole(page: Page, selector: string): Promise<void> {
+  const box = (await page.locator(selector).first().boundingBox())!;
+  const view = page.viewportSize()!;
+  expect(box.x).toBeGreaterThanOrEqual(-0.5);
+  expect(box.y).toBeGreaterThanOrEqual(-0.5);
+  expect(box.x + box.width).toBeLessThanOrEqual(view.width + 0.5);
+  const bar = await page.locator('.hud-taskbar').first().boundingBox();
+  const bottom = bar === null ? view.height : Math.min(view.height, bar.y);
+  if (isPhone()) expect(box.y + box.height).toBeLessThanOrEqual(bottom + 0.5);
+  else expect(box.y + box.height).toBeLessThanOrEqual(view.height + 0.5);
+}
+
+const soloList = () => writeDungeonList(SELF_ID, [IVILLIS_ENTRY], 0);
+const readyOpen = (canEnter: boolean, leaderId: number, leaderName: string, other: 'waiting' | 'ready', mine: 'waiting' | 'ready' = 'ready') => writeDungeonReady(SELF_ID, {
+  worldId: IVILLIS, leaderId, leaderName, secondsLeft: 30, canEnter,
+  members: [{ playerId: LEAD, name: 'Lead', state: other, reason: '' }, { playerId: WEBBY, name: 'Webby', state: mine, reason: '' }],
+});
+
+test('solo: the list, Enter, the run, and the four chests', async ({ page }) => {
+  const script = scriptOf();
+  const gateway = await playGateway(page, script);
+  await enterFlaris(page);
+  await openDungeons(page);
+  await expect.poll(() => sentOf(gateway, PacketType.DUNGEON_LIST).length).toBe(1);
+  gateway.pushCache(script.later([soloList()]));
+  const row = page.locator('.hud-dungeons [data-dungeon="245"]');
+  await expect(row).toBeVisible();
+  await expect(row.locator('[data-cell]')).toHaveText(['Ivillis', 'Lv 15-120', '1-4', 'Not cleared', /^Resets in 1 h/]);
+  await expectWhole(page, '.hud-dungeons');
+  await shot(page, 'dungeons');
+  await page.locator('.hud-dungeons [data-control="WIDC_ENTER"]').click();
+  await expect.poll(() => sentOf(gateway, PacketType.DUNGEON_ENTER).length).toBe(1);
+  expect(decoded(gateway, PacketType.DUNGEON_ENTER)[0]).toMatchObject({ type: 'dungeonEnter', worldId: IVILLIS });
+  gateway.pushCache(script.later([
+    writeDungeonRun(SELF_ID, { inside: true, worldId: IVILLIS, scrollsLeft: 3, secondsToLeave: 0 }),
+    writeDungeonChestOffer(SELF_ID, 15),
+  ]));
+  const chests = page.locator('.hud-dungeon-chest [data-chest]');
+  await expect(chests).toHaveCount(4);
+  await expect(page.locator('.hud-dungeon-chest')).toBeVisible();
+  await expectWhole(page, '.hud-dungeon-chest');
+  await shot(page, 'chest-offer');
+  await chests.nth(2).click();
+  await expect.poll(() => sentOf(gateway, PacketType.DUNGEON_CHEST_PICK).length).toBe(1);
+  expect(decoded(gateway, PacketType.DUNGEON_CHEST_PICK)[0]).toMatchObject({ type: 'dungeonChestPick', slot: 2 });
+  // a second click sends nothing
+  await chests.nth(1).click();
+  gateway.pushCache(script.later([
+    writeDungeonChestResult(SELF_ID, { picked: 2, kinds: ['bronze', 'silver', 'gold', 'platinum'], itemId: 20283, count: 1, mailed: false }),
+  ]));
+  await expect(chests.nth(0)).toHaveAttribute('data-kind', 'bronze');
+  await expect(chests.nth(1)).toHaveAttribute('data-kind', 'silver');
+  await expect(chests.nth(2)).toHaveAttribute('data-kind', 'gold');
+  await expect(chests.nth(3)).toHaveAttribute('data-kind', 'platinum');
+  expect(sentOf(gateway, PacketType.DUNGEON_CHEST_PICK)).toHaveLength(1);
+  await expectWhole(page, '.hud-dungeon-chest');
+  await shot(page, 'chest-result');
+});
+
+test('party leader: Ready check sends the check; every member ready lights Enter, which sends DUNGEON_ENTER', async ({ page }) => {
+  const script = scriptOf();
+  const gateway = await playGateway(page, script);
+  await enterFlaris(page);
+  gateway.pushCache(script.later([writePartyMember(SELF_ID, LEAD, 'Webby', 'Lead', partyOf([WEBBY, LEAD]))]));
+  await openDungeons(page);
+  gateway.pushCache(script.later([soloList()]));
+  await expect(page.locator('.hud-dungeons [data-dungeon="245"]')).toBeVisible();
+  // in a party, Enter without a finished check sends nothing
+  await page.locator('.hud-dungeons [data-control="WIDC_ENTER"]').click();
+  expect(sentOf(gateway, PacketType.DUNGEON_ENTER)).toHaveLength(0);
+  await page.locator('.hud-dungeons [data-control="WIDC_READY"]').click();
+  await expect.poll(() => sentOf(gateway, PacketType.DUNGEON_READY_CHECK).length).toBe(1);
+  expect(decoded(gateway, PacketType.DUNGEON_READY_CHECK)[0]).toMatchObject({ type: 'dungeonReadyCheck', worldId: IVILLIS });
+  gateway.pushCache(script.later([readyOpen(false, WEBBY, 'Webby', 'waiting')]));
+  await expect(page.locator('.hud-dungeons [data-member]')).toHaveCount(2);
+  await page.locator('.hud-dungeons [data-control="WIDC_ENTER"]').click();
+  expect(sentOf(gateway, PacketType.DUNGEON_ENTER)).toHaveLength(0);
+  gateway.pushCache(script.later([readyOpen(true, WEBBY, 'Webby', 'ready')]));
+  await expect(page.locator('.hud-dungeons')).toContainText('everyone is ready');
+  await page.locator('.hud-dungeons [data-control="WIDC_ENTER"]').click();
+  await expect.poll(() => sentOf(gateway, PacketType.DUNGEON_ENTER).length).toBe(1);
+  expect(decoded(gateway, PacketType.DUNGEON_ENTER)[0]).toMatchObject({ type: 'dungeonEnter', worldId: IVILLIS });
+});
+
+test('party member: the prompt shows, Yes sends READY_ANSWER 1, and a closed check closes it', async ({ page }) => {
+  const script = scriptOf();
+  const gateway = await playGateway(page, script);
+  await enterFlaris(page);
+  gateway.pushCache(script.later([writePartyMember(SELF_ID, WEBBY, 'Lead', 'Webby', partyOf([LEAD, WEBBY]))]));
+  // the dungeon names come with the list
+  gateway.pushCache(script.later([soloList()]));
+  const open = () => writeDungeonReady(SELF_ID, {
+    worldId: IVILLIS, leaderId: LEAD, leaderName: 'Lead', secondsLeft: 30, canEnter: false,
+    members: [{ playerId: LEAD, name: 'Lead', state: 'ready', reason: '' }, { playerId: WEBBY, name: 'Webby', state: 'waiting', reason: '' }],
+  });
+  gateway.pushCache(script.later([open()]));
+  const prompt = page.locator('.hud-dungeon-ready');
+  await expect(prompt).toBeVisible();
+  await expect(prompt).toContainText('Lead wants to enter Ivillis. Are you ready?');
+  await expectWhole(page, '.hud-dungeon-ready');
+  await shot(page, 'ready-prompt');
+  await prompt.locator('[data-control="WIDC_YES"]').click();
+  await expect.poll(() => sentOf(gateway, PacketType.DUNGEON_READY_ANSWER).length).toBe(1);
+  expect(decoded(gateway, PacketType.DUNGEON_READY_ANSWER)[0]).toMatchObject({ type: 'dungeonReadyAnswer', ready: true });
+  await expect(prompt).toBeHidden();
+  // a new check, then the World closes it: gone, and no answer sent
+  gateway.pushCache(script.later([open()]));
+  await expect(prompt).toBeVisible();
+  gateway.pushCache(script.later([writeDungeonReady(SELF_ID, null)]));
+  await expect(prompt).toBeHidden();
+  expect(sentOf(gateway, PacketType.DUNGEON_READY_ANSWER)).toHaveLength(1);
+});
+
+test('the Dungeons window, the prompt and the chests stay whole on the screen, above the task bar', async ({ page }) => {
+  const script = scriptOf();
+  const gateway = await playGateway(page, script);
+  await enterFlaris(page);
+  gateway.pushCache(script.later([writePartyMember(SELF_ID, WEBBY, 'Lead', 'Webby', partyOf([LEAD, WEBBY]))]));
+  await openDungeons(page);
+  gateway.pushCache(script.later([soloList()]));
+  await expect(page.locator('.hud-dungeons [data-dungeon="245"]')).toBeVisible();
+  await expectWhole(page, '.hud-dungeons');
+  // no title or row cell is cut
+  const cut = await page.locator('.hud-dungeons-head [data-cell], .hud-dungeons [data-dungeon] [data-cell]').evaluateAll((cells) =>
+    cells.filter((cell) => cell.scrollWidth > cell.clientWidth + 1).map((cell) => cell.textContent));
+  expect(cut).toEqual([]);
+  gateway.pushCache(script.later([readyOpen(false, LEAD, 'Lead', 'ready', 'waiting')]));
+  await expect(page.locator('.hud-dungeon-ready')).toBeVisible();
+  await expectWhole(page, '.hud-dungeon-ready');
+  gateway.pushCache(script.later([writeDungeonChestOffer(SELF_ID, 15)]));
+  await expect(page.locator('.hud-dungeon-chest')).toBeVisible();
+  await expectWhole(page, '.hud-dungeon-chest');
+});

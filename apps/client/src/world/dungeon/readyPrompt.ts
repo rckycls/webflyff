@@ -46,6 +46,7 @@ export class ReadyPrompt {
     private readonly doc: Document = document) {
     const window = new ResWindow(READY_PROMPT, art, doc);
     window.frame.element.classList.add('hud-duel-confirm', 'hud-dungeon-ready');
+    window.frame.overBag = true; // a phone: above the open bag and the Dungeons window
     window.button('WIDC_YES').addEventListener('click', () => this.reply(true));
     window.button('WIDC_NO').addEventListener('click', () => this.reply(false));
     // the close box is No

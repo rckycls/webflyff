@@ -66,6 +66,7 @@ export class ChestWindow {
     private readonly say: (text: string) => void, private readonly doc: Document = document) {
     const window = new ResWindow(LAYOUT, art, doc);
     window.frame.element.classList.add('hud-dungeon-chest');
+    window.frame.overBag = true; // a phone: above the open bag and the Dungeons window
     for (let i = 0; i < CHESTS; i++) {
       const button = doc.createElement('button');
       button.type = 'button';
