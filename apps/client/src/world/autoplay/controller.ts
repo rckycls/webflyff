@@ -564,7 +564,7 @@ export class AutoPlay {
       return;
     }
     this.target = next.objectId;
-    this.stuck.choose(next.objectId, now);
+    this.stuck.choose(next.objectId, now, groundDistance(at, next.act.body.pos));
     this.stillAt = [...at] as Vec3;
     this.stillSince = now;
     this.sideSteps = 0;
@@ -632,6 +632,15 @@ export class AutoPlay {
       this.letGoWand();
       return false;
     }
+    // 2026-11-30 (autoplay-target): a step closer on the way keeps the target (the 5 s rule counts from it)
+    this.stuck.approach(groundDistance(self.act.body.pos, target.act.body.pos), now);
+    if (this.stuck.onTheWay && this.leaveOnTheWay(self, target, now)) {
+      this.target = null;
+      this.stuck.clear();
+      this.letGoWand();
+      h.disengage();
+      return false;
+    }
     if (this.stuck.stuck(now)) {
       this.skip.add(id, now, STUCK_SKIP_MS);
       this.target = null;
@@ -657,6 +666,23 @@ export class AutoPlay {
       h.wandHold(true);
     }
     return true;
+  }
+
+  /**
+   * 2026-11-30 (autoplay-target, owner bug "autoplay will change target while you are on the way to that enemy"): on the
+   * way (no attack of ours on the target yet) it is let go, with no skip, only when another player claims it, it strays
+   * past the radius and the leash's 5 m, or another monster hits us (self-defence: `pickTarget` takes that one next, so
+   * there is no back and forth). Once our attack has landed, the fight goes on as before.
+   */
+  private leaveOnTheWay(self: TargetMover, target: TargetMover, now: number): boolean {
+    const h = this.hooks;
+    if (this.fighting.busy(target, now, self.objectId, h.partyIds(), (id) => h.isPlayer(id))) return true;
+    if (groundDistance(this.anchor, target.act.body.pos) > this.settings.farm.radius + LEASH_EXTRA) return true;
+    if (this.hittingUs.size === 0 || this.hittingUs.has(target.objectId)) return false;
+    for (const m of h.movers()) {
+      if (m.objectId !== self.objectId && m.kind === 'monster' && this.hittingUs.has(m.objectId) && h.attackable(m)) return true;
+    }
+    return false;
   }
 
   /** A ready skill, else the Action Slot, on the target; false when none goes now. */

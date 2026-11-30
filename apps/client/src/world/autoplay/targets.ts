@@ -26,6 +26,14 @@ export const NEVER_CHOSEN_RANKS: ReadonlySet<number> = new Set([4, 5, 7]);
 export const OTHERS_HIT_MS = 10_000;
 /** No attack of ours on the target for this long: another target (owner 2026-11-17: "hasn't attacked for 5 seconds") (ms). */
 export const STUCK_MS = 5_000;
+/**
+ * 2026-11-30 (autoplay-target, owner bug "autoplay will change target while you are on the way to that enemy"): on the
+ * way to the target (no attack of ours on it yet), a step closer counts as going at it: the distance this much under
+ * its least so far (m).
+ */
+export const CLOSER = 0.3;
+/** 2026-11-30 (autoplay-target): on the way, at most this long from the choice, even while still getting closer (ms). */
+export const TRAVEL_MS = 30_000;
 
 /** The distance on the ground (x and z), as the bot measures its radius. */
 export function groundDistance(a: Vec3, b: Vec3): number {
@@ -136,19 +144,44 @@ export function pickTarget(input: TargetInput): TargetMover | null {
   return (clear ?? candidates[0])?.m ?? null;
 }
 
-/** Whether the chosen target is still worth it: 5 s with no attack of ours on it (since the choice or the last one) is not. */
+/**
+ * Whether the chosen target is still worth it: 5 s with no attack of ours on it (since the last one) is not.
+ * 2026-11-30 (autoplay-target): on the way to it (no attack yet), the 5 s count from the last step closer instead of
+ * from the choice, so a far target is no longer dropped halfway there; 30 s on the way is the most.
+ */
 export class StuckWatch {
   private target: number | null = null;
   private last = 0;
+  private chosenAt = 0;
+  private hit = false;
+  private nearest = Infinity;
+  private closerAt = 0;
 
-  choose(objectId: number, now: number): void {
+  /** `dist`: how far the target is at the choice (m). */
+  choose(objectId: number, now: number, dist = Infinity): void {
     this.target = objectId;
-    this.last = now;
+    this.last = this.chosenAt = this.closerAt = now;
+    this.hit = false;
+    this.nearest = dist;
   }
 
   /** Our swing, hit or skill landed on the target. */
   attacked(now: number): void {
-    if (this.target !== null) this.last = now;
+    if (this.target === null) return;
+    this.last = now;
+    this.hit = true;
+  }
+
+  /** 2026-11-30 (autoplay-target): the distance to the target now (m); on the way, a step closer is going at it. */
+  approach(dist: number, now: number): void {
+    if (this.target === null || this.hit || dist > this.nearest - CLOSER) return;
+    this.nearest = dist;
+    this.closerAt = now;
+  }
+
+  /** 2026-11-30 (autoplay-target): a target is chosen and no attack of ours has landed on it yet. */
+  get onTheWay(): boolean {
+    return this.target !== null && !this.hit;
   }
 
   /** The time of the choice or of the last attack. */
@@ -157,7 +190,9 @@ export class StuckWatch {
   }
 
   stuck(now: number): boolean {
-    return this.target !== null && now - this.last >= STUCK_MS;
+    if (this.target === null) return false;
+    if (this.hit) return now - this.last >= STUCK_MS;
+    return now - this.closerAt >= STUCK_MS || now - this.chosenAt >= TRAVEL_MS;
   }
 
   clear(): void {
