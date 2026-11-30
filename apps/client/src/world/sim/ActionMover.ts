@@ -362,6 +362,11 @@ export class ActionMover {
   canCollideFly: () => boolean = () => true;
   /** Piece 7 M5: the own flier's tracking (Z): the target's yaw and pitch from it, or null. Its owner sets it. */
   tracking: () => { yawTo: number; pitchTo: number } | null = () => null;
+  /**
+   * 2026-11-30 (fly-follow): CUSTOM, the follow's tracking (social/follow.ts): the angles the own flier turns toward this
+   * step, before Z's; null when it does not follow. The world screen sets it at each flight step.
+   */
+  steerTo: { yawTo: number; pitchTo: number } | null = null;
 
   /**
    * `m_pModel->IsEndFrame()`: whether the motion has played to its end. No model plays it here, so by default every
@@ -876,7 +881,7 @@ export class ActionMover {
     this.moved = this.delta[0] !== 0 || this.delta[2] !== 0 || e[0] !== 0 || e[1] !== 0 || e[2] !== 0;
     if (this.delta[1] !== 0 || this.moved) this.ground = 0;
     else if (Math.abs(f32(this.body.pos[1] - this.posLast[1])) > MOVED_HEIGHT) this.ground = 0;
-    const moved = flyMove(s, this.tracking());
+    const moved = flyMove(s, this.steerTo ?? this.tracking());
     this.addOutsideForce();
     this.count++;
     if (this.atkCnt > 0) this.atkCnt++;

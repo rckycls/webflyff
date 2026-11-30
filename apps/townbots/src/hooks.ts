@@ -144,6 +144,8 @@ export function headlessHooks(p: BotParts, party?: PartyHooks, claims?: RealPlay
       p.skillUse()?.useSlot(skillIndex);
     },
     follow: (objectId) => p.attack()?.followTo(objectId),
+    // 2026-11-30 (fly-follow): bots never fly and their partner says no flight, so Support never asks for the air follow
+    followInAir: () => {},
     resurrectSkill: () => party?.resurrectSkill() ?? null,
     usageLeftMin: () => null,
     usageTick: () => {},

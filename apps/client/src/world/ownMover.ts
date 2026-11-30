@@ -105,15 +105,15 @@ export class OwnMover {
    * `m_nCorr = -1`, so that the walk there ends where it meets something or starts to fall (`stepMover`); the SNAPSHOT
    * with DESTPOS, forward (`SendSnapshot( TRUE )`, which first stands a sitting player up, `SendMotion( OBJMSG_STANDUP )`,
    * DPClient.cpp:11160-11165: 2026-11-14, the Motion window's Sit);
-   * and the mark.
+   * and the mark (2026-11-30, fly-follow: none for the follow's walk below a flier, `mark` false).
    */
-  walkTo(own: Mover, pos: Vec3, send = true): void {
+  walkTo(own: Mover, pos: Vec3, send = true, mark = true): void {
     this.pendingSteeringReport = false;
     setDestPos(own, pos, true);
     own.nCorr = -1;
     if (send && (own.act.stateFlag & ObjStaF.SIT) !== 0) this.session.sendMotion?.(ActMsg.STANDUP);
     if (send) this.session.sendDestPos(pos, true);
-    this.mark.show(pos);
+    if (mark) this.mark.show(pos);
   }
 
   /**

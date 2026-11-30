@@ -171,6 +171,20 @@ describe('FlightControl', () => {
     expect(r.act.stateFlag & ObjStaF.ACC).toBe(ObjStaF.ACC);
   });
 
+  it('2026-11-30 (fly-follow): the follow\'s thrust is a state: on starts ACC once, off stops it, even Space\'s', () => {
+    const r = rig();
+    for (let i = 0; i < 10; i++) r.tick({ thrust: true });
+    expect(r.act.stateFlag & ObjStaF.ACC).toBe(ObjStaF.ACC);
+    expect(r.sent.map((p) => p.type)).toEqual(['moved2']);
+    r.tick({ thrust: false });
+    r.tick({ thrust: false });
+    expect(r.act.stateFlag & ObjStaF.ACC).toBe(0);
+    expect(r.sent.map((p) => p.type)).toEqual(['moved2', 'moved2']); // the STAND at the next step, as after Space
+    r.tick({ accelerateToggle: true }); // the player's Space, then a follow that wants it off
+    r.tick({ thrust: false });
+    expect(r.act.stateFlag & ObjStaF.ACC).toBe(0);
+  });
+
   it('a landing with the stick pushed forgets the held thrust: the next take-off\'s first push flies (review finding 1)', () => {
     const r = rig();
     r.tick({ accelerateHeld: true });

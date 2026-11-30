@@ -18,8 +18,10 @@ export const FOLLOW_FAR = 4;
 
 export interface SupportInput {
   self: { objectId: number; hp: number; maxHp: number; pos: Vec3 };
-  /** The partner in view, or null. */
-  partner: { objectId: number; hp: number; maxHp: number; pos: Vec3; dead: boolean; buffs: readonly BuffShown[] } | null;
+  /** The partner in view, or null. 2026-11-30 (fly-follow): `flying`, on a ride (the controller then only follows). */
+  partner: {
+    objectId: number; hp: number; maxHp: number; pos: Vec3; dead: boolean; buffs: readonly BuffShown[]; flying?: boolean;
+  } | null;
   settings: AutoPlaySettings['support'];
   /** A skill slot learned, off its timer and paid for. */
   ready: (skillIndex: number) => boolean;
