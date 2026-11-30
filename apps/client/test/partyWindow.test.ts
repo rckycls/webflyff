@@ -273,3 +273,42 @@ describe('MemberList: rows kept while their members stay (final review)', () => 
     expect(list.element.querySelector<HTMLElement>('.hud-party-row[data-player="2"] [data-column="mark"]')!.textContent).toBe('L');
   });
 });
+
+describe('PartyWindow: the Public party check box (custom, owner 2026-11-30)', () => {
+  function open(state: PartyState) {
+    const window = new PartyWindow(art, TEXTS);
+    document.body.append(window.frame.element);
+    window.frame.open({ x: 0, y: 0 });
+    window.update(view(state));
+    return window;
+  }
+  const box = (window: PartyWindow) => window.frame.element.querySelector<HTMLButtonElement>('[data-check="public"]')!;
+
+  it('under the EXP Share radios, following the party\'s flag', () => {
+    const state = party([WEBBY, LEAD]);
+    const window = open(state);
+    expect([box(window).style.left, box(window).style.top, box(window).getAttribute('aria-label')]).toEqual(['190px', '94px', 'Public party']);
+    expect(box(window).getAttribute('aria-checked')).toBe('false');
+    state.apply({ type: 'partyPublic', isPublic: true });
+    window.update(view(state));
+    expect(box(window).getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('the leader\'s press asks for the other state; a member\'s press gets TID_DIAG_0008; out of a party it is disabled', () => {
+    const leader = open(party([WEBBY, LEAD]));
+    const calls: unknown[] = [];
+    leader.onPublic = (isPublic) => calls.push(['public', isPublic]);
+    leader.onBox = (tid) => calls.push(['box', tid]);
+    box(leader).click();
+    expect(calls).toEqual([['public', true]]);
+    document.body.replaceChildren();
+    const member = open(party([LEAD, WEBBY]));
+    member.onPublic = (isPublic) => calls.push(['public', isPublic]);
+    member.onBox = (tid) => calls.push(['box', tid]);
+    box(member).click();
+    expect(calls).toEqual([['public', true], ['box', 'TID_DIAG_0008']]);
+    document.body.replaceChildren();
+    const lone = open(party([]));
+    expect(box(lone).disabled).toBe(true);
+  });
+});

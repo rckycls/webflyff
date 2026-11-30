@@ -243,3 +243,28 @@ describe('PartyState: errors, invites and refusals ([R §1.3], [R §5])', () => 
     expect([p.size(), p.modeOn(0), p.savedName]).toEqual([0, false, '']);
   });
 });
+
+describe('PartyState: public parties and the Party Finder (custom, owner 2026-11-30)', () => {
+  it('the own party\'s Public flag follows its snapshot and goes with the party', () => {
+    const p = party();
+    expect(p.isPublic).toBe(false);
+    p.apply(member([WEBBY, LEAD]));
+    expect(p.apply({ type: 'partyPublic', isPublic: true })).toEqual([{ kind: 'changed' }]);
+    expect(p.isPublic).toBe(true);
+    p.apply(member(null));
+    expect(p.isPublic).toBe(false);
+    p.apply({ type: 'partyPublic', isPublic: true });
+    p.reset();
+    expect(p.isPublic).toBe(false);
+  });
+
+  it('a refused Party Finder join: its line, and the list asked again', () => {
+    const p = party();
+    expect(p.apply({ type: 'errorParty', code: 210, skill: null })).toEqual([
+      { kind: 'say', text: 'That party is no longer open.' }, { kind: 'finderRefused' },
+    ]);
+    expect(p.apply({ type: 'errorParty', code: 211, skill: null })).toEqual([
+      { kind: 'say', text: 'You were removed from that party.' }, { kind: 'finderRefused' },
+    ]);
+  });
+});

@@ -41,6 +41,10 @@ export interface PartyHudSession {
   sendPartyExpMode(mode: number): void;
   sendBlock(inviterName: string): void;
   sendPartySkillUse(skill: number): void;
+  /** custom (owner 2026-11-30): public parties and the Party Finder. */
+  sendPartyPublic(isPublic: boolean): void;
+  sendPartyFinder(): void;
+  sendPartyFinderJoin(partyId: number, leaderId: number): void;
 }
 
 export interface PartyHudScreen {
@@ -67,6 +71,8 @@ export interface PartyHudScreen {
 }
 
 const WHITE = 0xffffffff;
+/** The colour Neuz forces on the party's join, leave and refusal lines (`DPClient.cpp:4329`): the Party Finder's lines too. */
+const OLIVE = 0xff99cc00;
 /** `BUFF_SKILL` (`_Common/buff.h`): the mode icons' kind. */
 const BUFF_SKILL = 1;
 
@@ -108,6 +114,7 @@ export class PartyHud {
     this.window.onQuick = () => this.toggleQuick();
     this.window.onItemMode = (mode) => session.sendPartyItemMode(mode);
     this.window.onExpMode = (mode) => session.sendPartyExpMode(mode);
+    this.window.onPublic = (isPublic) => session.sendPartyPublic(isPublic); // custom (owner 2026-11-30)
     this.window.onLine = (tid) => this.line(tid, [], null);
     this.window.onBox = box;
     this.window.skillTab.onUse = (skill) => this.useSkill(skill);
@@ -142,6 +149,7 @@ export class PartyHud {
         case 'invited': this.invited(event.request); break;
         case 'nameBox': this.boxes.changeName(this.party.savedName); break;
         case 'changed': this.screen.recolor(); break;
+        case 'say': this.screen.say(event.text, OLIVE); break; // custom (owner 2026-11-30): the Party Finder's lines
         case 'modeOn': this.modeIcons.add(BUFF_SKILL, event.skill, 1, event.skillTime, this.screen.now()); break;
         case 'iconsCleared': for (const icon of this.modeIcons.list(0)) this.modeIcons.remove(icon.buffType, icon.id); break;
         default: break;

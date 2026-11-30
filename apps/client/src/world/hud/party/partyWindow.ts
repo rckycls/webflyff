@@ -32,7 +32,7 @@ import type { Texts } from '../../gameData';
 import { handOverCheck, leaveTarget, modeChoice, partyExpText } from '../../party/partyRules';
 import type { UiArt } from '../art';
 import { pictureButton, place } from '../button';
-import { radioButton } from '../radio';
+import { radioButton, sixFrameButton } from '../radio';
 import type { RadioButton } from '../radio';
 import type { ControlRect } from '../button';
 import { WindowFrame } from '../frame';
@@ -92,6 +92,13 @@ const RADIOS: ReadonlyArray<['item' | 'exp', number, string, ControlRect]> = [
   ['exp', 0, 'Level', { left: 190, top: 32, width: 118, height: 16 }],
   ['exp', 1, 'Contribution', { left: 190, top: 54, width: 118, height: 16 }],
 ];
+/**
+ * custom (owner 2026-11-30): the leader's "Public party" check box (ButtCheck.bmp, six frames of 14, as the Option window's
+ * checks), under the EXP Share radios, where the window has room. The party then shows in the Party Finder
+ * (`partyFinderWindow.ts`); the Core keeps the flag (outer repo patches/2026-11-30-party-finder.patch).
+ */
+const PUBLIC_CHECK: ControlRect = { left: 190, top: 94, width: 118, height: 16 };
+const PUBLIC_LABEL = 'Public party';
 /** The party level the advanced party needs (`WndParty.cpp:90-93`). */
 const TROUP_LEVEL = 10;
 
@@ -118,11 +125,14 @@ export class PartyWindow {
   onQuick: () => void = () => {};
   onItemMode: (mode: number) => void = () => {};
   onExpMode: (mode: number) => void = () => {};
+  /** custom (owner 2026-11-30): the leader pressed "Public party": the state asked for. */
+  onPublic: (isPublic: boolean) => void = () => {};
   /** A chat line (TID) or a message box (TID) the window's rules give. */
   onLine: (tid: string) => void = () => {};
   onBox: (tid: string) => void = () => {};
   private readonly buttons = new Map<string, HTMLButtonElement>();
   private readonly radios: Array<{ kind: 'item' | 'exp'; value: number; radio: RadioButton }> = [];
+  private readonly publicCheck: RadioButton;
   private readonly members: MemberList;
   private readonly values = new Map<string, HTMLElement>();
   private view: PartyView | null = null;
@@ -196,6 +206,12 @@ export class PartyWindow {
       this.radios.push({ kind, value, radio });
       body.append(radio.element);
     }
+    this.publicCheck = sixFrameButton(doc, art, 'ButtCheck.bmp', 14, PUBLIC_CHECK,
+      { role: 'checkbox', name: PUBLIC_LABEL, label: PUBLIC_LABEL }, () => this.pressPublic());
+    this.publicCheck.element.dataset.check = 'public';
+    this.publicCheck.element.classList.add('hud-party-public');
+    this.publicCheck.disabled = true;
+    body.append(this.publicCheck.element);
     this.frame = frame;
     this.showTab(0);
   }
@@ -209,6 +225,16 @@ export class PartyWindow {
     this.buttons.get('quick')!.disabled = !two;
     this.buttons.get('change')!.disabled = !(party.isLeader(view.ownPlayerId) && party.level >= TROUP_LEVEL);
     for (const { kind, value, radio } of this.radios) radio.checked = (kind === 'item' ? party.itemMode : party.expMode) === value;
+    this.publicCheck.checked = party.isPublic;
+    this.publicCheck.disabled = party.size() === 0;
+  }
+
+  /** custom (owner 2026-11-30): the leader's press asks for the other state; a member's gets the radios' box (TID_DIAG_0008). */
+  private pressPublic(): void {
+    const view = this.view;
+    if (view === null || view.party.size() === 0) return;
+    if (view.party.isLeader(view.ownPlayerId)) this.onPublic(!view.party.isPublic);
+    else this.onBox('TID_DIAG_0008');
   }
 
   private pressButton(name: string): void {

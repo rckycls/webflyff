@@ -50,7 +50,15 @@ export type PartyEvent =
   /** `CWndWorld::m_buffs.Clear()`: the party-skill icons go. */
   | { kind: 'iconsCleared' }
   /** The members or the leader changed: the names' colours follow. */
-  | { kind: 'changed' };
+  | { kind: 'changed' }
+  /** custom (owner 2026-11-30): a line of the Party Finder's own (no TID), in the full-party line's colour. */
+  | { kind: 'say'; text: string }
+  /** custom (owner 2026-11-30): the Core refused a Party Finder join: the list again. */
+  | { kind: 'finderRefused' };
+
+/** custom (owner 2026-11-30): the Core's Party Finder refusals (ERROR_PARTY_CLOSED, ERROR_PARTY_KICKED, `MsgHdr.h`). */
+export const FINDER_CLOSED_LINE = 'That party is no longer open.';
+export const FINDER_KICKED_LINE = 'You were removed from that party.';
 
 export interface PartyContext {
   ownPlayerId(): number;
@@ -86,6 +94,11 @@ export class PartyState {
   name = '';
   /** `g_pPlayer->m_szPartyName`: the advanced-party name this player registered before (ADDPARTYNAME). */
   savedName = '';
+  /**
+   * custom (owner 2026-11-30): the party is open to the Party Finder (`CParty::m_bPublic`, the World's PARTY_PUBLIC
+   * snapshot after every party block); false out of a party.
+   */
+  isPublic = false;
   private sizeOf = 0;
   private readonly slots: PartySlot[] = Array.from({ length: SLOTS }, emptySlot);
   /** `m_nModeTime`: 0 or 1 on the client. `InitParty` leaves it as it is, as Neuz does. */
@@ -126,6 +139,9 @@ export class PartyState {
 
   apply(message: WorldMessage): PartyEvent[] {
     switch (message.type) {
+      case 'partyPublic': // custom (owner 2026-11-30)
+        this.isPublic = message.isPublic;
+        return [{ kind: 'changed' }];
       case 'partyMember':
         return this.onPartyMember(message);
       case 'setPartyMemberParam':
@@ -269,6 +285,9 @@ export class PartyState {
       case 207: return [line('TID_GAME_NOTTARGET')];
       case 208: return [line('TID_GAME_PARTYNOTEXMEMBER')];
       case 209: return [line('TID_GAME_PARTY_ALREADYMASTER')];
+      // custom (owner 2026-11-30): the Core refused a Party Finder join
+      case 210: return [{ kind: 'say', text: FINDER_CLOSED_LINE }, { kind: 'finderRefused' }];
+      case 211: return [{ kind: 'say', text: FINDER_KICKED_LINE }, { kind: 'finderRefused' }];
       default: return [];
     }
   }
@@ -306,6 +325,7 @@ export class PartyState {
   /** `CParty::InitParty`: the modes and the slots' positions stay. */
   private initParty(): void {
     this.partyId = 0;
+    this.isPublic = false;
     this.sizeOf = 0;
     this.name = '';
     this.level = 1;

@@ -27,6 +27,8 @@ import {
 import { encodeCraftCard } from '@flyffweb/protocol'; // custom (owner 2026-11-19): Bozman's Craft Card
 import { encodeTeleportWindow } from '@flyffweb/protocol'; // custom (owner 2026-11-19): the Teleport window
 import { encodeQuickJobChange } from '@flyffweb/protocol'; // custom (owner 2026-11-20): the Quick Job Change window
+// custom (owner 2026-11-30): public parties and the Party Finder
+import { encodePartyFinder, encodePartyFinderJoin, encodePartyPublic } from '@flyffweb/protocol';
 import type { NpcWindowPacket } from './items/npcWindowKit';
 import {
   encodeAddPartyMember, encodeBlock, encodeChangeTroup, encodePartyChangeLeader, encodePartyExpMode, encodePartyItemMode,
@@ -314,6 +316,12 @@ export class WorldSession {
   sendPartyItemMode(mode: number): void { this.playingCache()?.send(encodePartyItemMode(this.ownPlayerId(), mode)); }
   sendPartyExpMode(mode: number): void { this.playingCache()?.send(encodePartyExpMode(this.ownPlayerId(), mode)); }
   sendPartySkillUse(skill: number): void { this.playingCache()?.send(encodePartySkillUse(this.ownPlayerId(), skill)); }
+  /** custom (owner 2026-11-30): the leader's "Public party" check box (PARTY_PUBLIC). */
+  sendPartyPublic(isPublic: boolean): void { this.playingCache()?.send(encodePartyPublic(isPublic)); }
+  /** custom (owner 2026-11-30): the Party Finder's list asked (PARTY_FINDER). */
+  sendPartyFinder(): void { this.playingCache()?.send(encodePartyFinder()); }
+  /** custom (owner 2026-11-30): a Party Finder join (PARTY_FINDER_JOIN); the Core decides. */
+  sendPartyFinderJoin(partyId: number, leaderId: number): void { this.playingCache()?.send(encodePartyFinderJoin(partyId, leaderId)); }
   /** BLOCK 7 (`DPClient.cpp:4572`): an invite came while the invite box was open. */
   sendBlock(inviterName: string): void { this.playingCache()?.send(encodeBlock(7, this.entry.character.name, inviterName)); }
   sendQueryPlayerData(playerId: number): void { this.playingCache()?.send(encodeQueryPlayerData(playerId)); }
