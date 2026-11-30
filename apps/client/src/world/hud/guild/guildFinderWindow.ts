@@ -23,9 +23,12 @@ export const EMPTY_LINE = 'No public guilds right now.';
 /** FlyffWeb's own Join picture (ownIcons.ts), four states of 72 x 20 as V15's word buttons (the Party Finder's). */
 const JOIN_PICTURE = 'ui/buttjoin.png';
 
-/** The columns: their key, their title, their left and width in the list (420 px across). */
+/**
+ * The columns: their key, their title, their left and width in the list (420 px across). The guild's name widest (about
+ * 24 letters; up to 32 end in "...", the row's tooltip has it whole), a player's name in 120.
+ */
 const COLUMNS: ReadonlyArray<[string, string, number, number]> = [
-  ['guild', 'Guild', 0, 156], ['level', 'Level', 156, 54], ['members', 'Members', 210, 70], ['master', 'Master', 280, 140],
+  ['guild', 'Guild', 0, 190], ['level', 'Level', 190, 44], ['members', 'Members', 234, 66], ['master', 'Master', 300, 120],
 ];
 
 function layout(mobile: boolean): ResLayout {
