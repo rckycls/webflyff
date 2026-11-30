@@ -9,6 +9,8 @@ import {
   canPlaceOnBar,
   checkAddSkill,
   checkSkill,
+  isHero,
+  isMasterOrHero,
 } from '../src/world/skills/skillRules';
 
 // The skills below are rows of the converted skills catalog (`data/skills.json`, which the asset index `dist/assets/index.json`
@@ -136,6 +138,39 @@ describe('checkSkill (CMover::CheckSkill, MoverParam.cpp:117-156)', () => {
     expect(checkSkill(GEBURAH, 75, owned({ 147: 3, 148: 7 }))).toBe(false);
     expect(checkSkill(GEBURAH, 75, owned({ 147: 4, 148: 7 }))).toBe(true);
     expect(checkSkill(GEBURAH, 74, owned({ 147: 10, 148: 10 }))).toBe(false);
+  });
+
+  // 2026-11-30: `!IsMaster() && !IsHero() && GetLevel() < dwReqDisLV` (__LEGEND): a Master starts again at level 60
+  it('a Master or a Hero skips the character level, not the prerequisites', () => {
+    // a Knight (6) at 60 cannot use Guard (62); a Knight Master (16) at 60 can, a Knight Hero (24) too
+    expect(checkSkill(GUARD, 60, owned({}), 6)).toBe(false);
+    expect(checkSkill(GUARD, 60, owned({}), 16)).toBe(true);
+    expect(checkSkill(GUARD, 60, owned({}), 24)).toBe(true);
+    // Geburah Tiphreth for a Ringmaster Master (20) at 60: its prerequisites still count
+    expect(checkSkill(GEBURAH, 60, owned({ 147: 4, 148: 6 }), 20)).toBe(false);
+    expect(checkSkill(GEBURAH, 60, owned({ 147: 4, 148: 7 }), 20)).toBe(true);
+    // no job given is a Vagrant's
+    expect(checkSkill(GUARD, 60, owned({}))).toBe(false);
+  });
+
+  it('the Master and Hero skills are open to their jobs: 309 needs 60, 237 needs 120', () => {
+    expect(checkSkill(SPECIAL_MASTERY, 60, owned({}), 17)).toBe(true);
+    expect(checkSkill(ULTIMATE_DEFENSE, 121, owned({}), 25)).toBe(true);
+  });
+});
+
+describe('isMasterOrHero, isHero (CMover::IsMaster, IsHero: dwJobType 5 and 6)', () => {
+  it('Masters are jobs 16 to 23, Heroes 24 to 31', () => {
+    expect([5, 13, 15, 16, 23, 24, 31, 32].map(isMasterOrHero)).toEqual([false, false, false, true, true, true, true, false]);
+    expect([16, 23, 24, 31, 32].map(isHero)).toEqual([false, false, true, true, false]);
+  });
+
+  it("the skill window's plan counts the job (CWndSkillTreeEx::CheckSkill has the same exception)", () => {
+    const skills = slots(1, 0, 0);
+    skills[23] = { skill: GUARD.id, level: 3 };
+    const catalog = new Map([...CATALOG, [GUARD.id, GUARD]]);
+    expect(new SkillPlan(skills, 0, catalog, 60, 6).active(23)).toBe(false);
+    expect(new SkillPlan(skills, 0, catalog, 60, 16).active(23)).toBe(true);
   });
 });
 

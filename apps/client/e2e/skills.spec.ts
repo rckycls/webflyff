@@ -201,7 +201,8 @@ test.describe('skills against the pretend world server', () => {
       const bar = (await page.locator('.hud-taskbar-strip').boundingBox())!;
       expect(Math.abs(box.x + box.width / 2 - (hud.x + hud.width / 2))).toBeLessThanOrEqual(1);
       expect(Math.abs(box.y + box.height / 2 - (hud.y + bar.y) / 2)).toBeLessThanOrEqual(1);
-      const panels = await tree.locator('.hud-skills-panel').all();
+      // the three shown (the Hero section's is a Master's or a Hero's, 2026-11-30)
+      const panels = await tree.locator('.hud-skills-panel:visible').all();
       const boxes = await Promise.all(panels.map((panel) => panel.boundingBox()));
       expect(boxes).toHaveLength(3);
       expect(boxes[1]!.x).toBeGreaterThanOrEqual(boxes[0]!.x + boxes[0]!.width);

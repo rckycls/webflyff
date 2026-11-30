@@ -35,12 +35,20 @@
 // change its height, which `WindowFrame` keeps), and the remaining cool-down in the tooltip (no Vagrant skill has one, and the
 // client keeps none, [skills §5.4]). Escape closes the window without asking, as Neuz's does (`CWndMgr::Process` destroys
 // it, `WndManager.cpp:3383-3420`), the changes with it.
+//
+// 2026-11-30 (owner: "check whether Master skill and Hero skills are showing in skill window"): a Master's or a Hero's
+// window (`m_bLegend`, `GetLegendChar() >= LEGEND_CLASS_MASTER`) keeps the 100 px and shows the fourth section, "Hero"
+// (WIDC_STATIC1, IDS_RESDATA_INC_004554, and its box WIDC_STATIC11): the Master skill of slot 43 at WIDC_CUSTOM5 and the
+// Hero skill of slot 44 at WIDC_CUSTOM6 (`GetSkillPoint`), a Hero's picture of the skill under the latter
+// (`m_strHeroSkilBg`, Back_Hero_*.tga, drawn 27 x 27 2 px up). A job change while it is open (SET_JOB_SKILL) grows or shrinks
+// it and puts it at the bottom right again (`Process`). On a phone the section stands under the Vagrant's, in the first
+// column. And a Master or a Hero skips the level test (`checkSkill`'s job; `PutToolTip_Skill`'s level line is not red).
 
 import { NULL_ID } from '@flyffweb/protocol';
 import type { SkillSlot, WorldMessage } from '@flyffweb/protocol';
 import type { WebSkill } from '@flyffweb/formats';
 import type { OwnState } from '../OwnState';
-import { SkillPlan, checkSkill, skillPointCost } from '../skills/skillRules';
+import { SkillPlan, checkSkill, isMasterOrHero, skillPointCost } from '../skills/skillRules';
 import { cssRgb, themeKey, themeUrl } from './art';
 import type { UiArt } from './art';
 import { pictureButton, place } from './button';
@@ -49,7 +57,9 @@ import { formatText } from './format';
 import { WindowFrame } from './frame';
 import { ModalBackdrop } from './modal';
 import { byFinger } from './slotGestures';
-import { JOB_PANELS, PANEL_AT, PRO_PANELS, PRO_PANEL_AT, jobLineOf, sectionOf, skillPlaceOf } from './skillPlaces';
+import {
+  HERO_PICTURES, HERO_PICTURE_AT, JOB_PANELS, PANEL_AT, PRO_PANELS, PRO_PANEL_AT, isMasterSkill, jobLineOf, sectionOf, skillPlaceOf,
+} from './skillPlaces';
 import { EDIT, editTiles } from './tiles';
 
 /** What the window reads of the catalogs: the skills, the texts (with their colours) and the jobs' names. */
@@ -88,6 +98,8 @@ const JTYPE_HERO = 6;
 /** `APP_SKILL3 "WndTile03.tga" 1 256 624`, less the 100 px of the hero section a Vagrant has not (`rect.bottom -= 100`, :8020). */
 const WIDTH = 256;
 const HEIGHT = 624 - 100;
+/** 2026-11-30: a Master's or a Hero's window keeps them (`m_bLegend`, `OnInitialUpdate`): the Hero section is shown. */
+const LEGEND_HEIGHT = 624;
 /** The client area's width (`CWndBase::SetWndRect`, `WndBase.cpp:1846-1853`: 4 px in on the left, 8 on the right). */
 const CLIENT_WIDTH = WIDTH - 4 - 8;
 /** `IDS_RESDATA_INC_003714` (resData.txt.txt:3715): the applet's title (`CWndNeuz::OnInitialUpdate`, WndNeuz.cpp:210-216). */
@@ -134,7 +146,13 @@ const SECTIONS: ReadonlyArray<{ title: ControlRect; panel: ControlRect }> = [
   { title: { left: 6, top: 64, width: 232, height: 16 }, panel: { left: 6, top: 90, width: 234, height: 50 } },
   { title: { left: 6, top: 146, width: 232, height: 16 }, panel: { left: 6, top: 168, width: 234, height: 144 } },
   { title: { left: 6, top: 324, width: 232, height: 16 }, panel: { left: 6, top: 346, width: 232, height: 144 } },
+  // 2026-11-30: the Hero section, a Master's or a Hero's only: WIDC_STATIC1 "WndEditTile200.tga" (6, 502, 238, 518) and
+  // WIDC_STATIC11 "WndEditTile00.tga" (6, 526, 238, 576)
+  { title: { left: 6, top: 502, width: 232, height: 16 }, panel: { left: 6, top: 526, width: 232, height: 50 } },
 ];
+/** The Hero section's index in `SECTIONS`, and its title (IDS_RESDATA_INC_004554, resData.txt.txt:4555). */
+const HERO_SECTION = 3;
+const HERO_TITLE = 'Hero';
 const ARROW = { fromRight: 30, size: 20 } as const;
 /** A group box's title, at (4, 4) in white, drawn twice a pixel apart (`CWndStatic::OnDraw`, WndControl.cpp:56-120). */
 const GROUP_TITLE = { left: 4, top: 4 } as const;
@@ -149,6 +167,16 @@ const SKILL_ICON = 27;
 /** The phone's three sections side by side: a 32 px title, and under it the panel the skills stand in. */
 const phoneTitle = (i: number): ControlRect => ({ left: 8 + i * 260, top: 48, width: 248, height: 32 });
 const phonePanel = (i: number): ControlRect => ({ left: 8 + i * 260, top: 92, width: 248, height: 304 });
+/**
+ * 2026-11-30: a Master's or a Hero's phone window: the Vagrant's panel cut to its three skills, and the Hero section under it
+ * in the first column (the Vagrant's had the room), the Master skill and the Hero skill side by side in its middle, in
+ * WIDC_CUSTOM5's and WIDC_CUSTOM6's order.
+ */
+const PHONE_VAGRANT_SHORT: ControlRect = { left: 8, top: 92, width: 248, height: 80 };
+const PHONE_HERO_TITLE: ControlRect = { left: 8, top: 184, width: 248, height: 32 };
+const PHONE_HERO_PANEL: ControlRect = { left: 8, top: 228, width: 248, height: 168 };
+const PHONE_MASTER_AT = { left: 72, top: 292 } as const;
+const PHONE_HERO_AT = { left: 152, top: 292 } as const;
 /**
  * 2026-11-10 (owner: the first section had arrows, the second and third none): on a phone the first and second jobs'
  * skills stand as the PC's tree, `GetSkillPoint`'s places stretched to their section, at most 1.4 times across and 2.4
@@ -272,12 +300,13 @@ export interface TooltipLine {
  *   give it (less `DST_MP_DEC_RATE` / `DST_FP_DEC_RATE`, which nothing the browser knows of gives);
  * - each prerequisite the player has (`GetSkill( dwReSkill1 )`): `TID_GAME_SKILLDIS` with its name and level, red if the
  *   player's own level of it is short;
- * - `TID_GAME_BASESKILLLEVEL` with the character level it needs, red if the player's is lower;
+ * - `TID_GAME_BASESKILLLEVEL` with the character level it needs, red if the player's is lower, unless the player is a Master
+ *   or a Hero (`!IsMaster() && !IsHero()`, `__LEGEND`; 2026-11-30, `own.job`);
  * - the description, unless it is "=".
  * None for a level the catalog has no row for (`pAddSkillProp == NULL`, :4192-4196).
  */
 export function skillTooltip(
-  skill: WebSkill, level: number, active: boolean, own: Pick<OwnState, 'level' | 'skills'>,
+  skill: WebSkill, level: number, active: boolean, own: Pick<OwnState, 'level' | 'skills'> & { job?: number },
   catalog: ReadonlyMap<number, WebSkill>, texts: ReadonlyMap<string, { text: string }>,
 ): TooltipLine[] {
   const row = skill.levels[Math.max(level, 1) - 1];
@@ -294,7 +323,7 @@ export function skillTooltip(
     lines.push({ text: line, color: owned.level < required.level ? TIP_RED : WHITE });
   }
   const levelLine = formatText(text('TID_GAME_BASESKILLLEVEL'), [skill.reqLevel]);
-  lines.push({ text: levelLine, color: own.level < skill.reqLevel ? TIP_RED : WHITE });
+  lines.push({ text: levelLine, color: own.level < skill.reqLevel && !isMasterOrHero(own.job ?? 0) ? TIP_RED : WHITE });
   if (skill.description !== '=' && skill.description !== '') lines.push({ text: skill.description, color: WHITE });
   return lines;
 }
@@ -349,6 +378,12 @@ export class SkillWindow {
   /** 2026-11-10: the phone's arrows of sections 1 and 2 (the first and second jobs'), by section. */
   private readonly trees = new Map<number, SVGSVGElement>();
   private laidOut = '';
+  /** 2026-11-30: each section's panel, title and arrow, by section (the Hero section's shown for a Master or a Hero). */
+  private readonly sectionParts: Array<{ panel: HTMLElement; head: HTMLElement; arrow: HTMLElement }> = [];
+  /** `m_bLegend`, as last laid out: null before the first. */
+  private legend: boolean | null = null;
+  /** A Hero's picture of the Hero skill (`m_strHeroSkilBg`), under it. */
+  private readonly heroPicture: HTMLImageElement;
 
   constructor(
     private readonly art: UiArt,
@@ -379,19 +414,20 @@ export class SkillWindow {
     }, true);
     const body = frame.body;
 
-    // the sections (the frame's skin: the tiles under everything drawn)
+    // the sections (the frame's skin: the tiles under everything drawn); the Hero section hidden until a Master's or a
+    // Hero's skills are laid out (`showLegend`)
     SECTIONS.forEach((section, i) => {
-      const title = this.mobile ? phoneTitle(i) : section.title;
-      const panel = this.mobile ? phonePanel(i) : section.panel;
+      const hero = i === HERO_SECTION;
+      const title = !this.mobile ? section.title : hero ? PHONE_HERO_TITLE : phoneTitle(i);
+      const panel = !this.mobile ? section.panel : hero ? PHONE_HERO_PANEL : phonePanel(i);
       const box = doc.createElement('div');
       box.className = 'hud-skills-box';
       box.classList.add('hud-skills-panel');
       box.dataset.section = String(i);
-      place(box, panel);
-      box.append(editTiles(doc, art, Math.trunc(panel.width / EDIT), Math.trunc(panel.height / EDIT)));
+      this.tilePanel(box, panel);
       body.append(box);
       // 2026-11-10: the phone's arrows of the first and second jobs' sections, over the panel and under the skills
-      if (this.mobile && i > 0) {
+      if (this.mobile && (i === 1 || i === 2)) {
         const tree = doc.createElementNS(SVG, 'svg');
         tree.setAttribute('class', 'hud-skills-tree');
         tree.setAttribute('data-section', String(i));
@@ -406,6 +442,7 @@ export class SkillWindow {
       const head = doc.createElement('div');
       head.className = 'hud-skills-box';
       head.classList.add('hud-skills-heading');
+      head.dataset.section = String(i);
       place(head, title);
       head.append(editTiles(doc, art, Math.trunc(title.width / EDIT), Math.trunc(title.height / EDIT), 'WndEditTile200.tga'));
       const text = this.groupTitle(doc);
@@ -416,7 +453,20 @@ export class SkillWindow {
       place(arrow, { left: title.left + title.width - ARROW.fromRight, top: title.top, width: ARROW.size, height: ARROW.size });
       arrow.style.backgroundImage = themeUrl(art, 'LvUp.bmp');
       body.append(head, arrow);
+      for (const element of hero ? [box, head, arrow] : []) element.hidden = true;
+      this.sectionParts.push({ panel: box, head, arrow });
     });
+    // 2026-11-30: a Hero's picture of the Hero skill, under the skills (they are put before the tooltip, after it)
+    this.heroPicture = doc.createElement('img');
+    this.heroPicture.className = 'hud-skills-hero-picture';
+    this.heroPicture.alt = '';
+    this.heroPicture.draggable = false;
+    this.heroPicture.hidden = true;
+    const heroIcon = this.mobile ? 40 : SKILL_ICON;
+    place(this.heroPicture, this.mobile
+      ? { ...PHONE_HERO_AT, width: heroIcon, height: heroIcon }
+      : { left: HERO_PICTURE_AT.x, top: HERO_PICTURE_AT.y, width: heroIcon, height: heroIcon });
+    body.append(this.heroPicture);
     const label = doc.createElement('div');
     label.className = 'hud-skills-box';
     const pointsLabel = this.mobile ? { left: 8, top: 8, width: 112, height: 24 } : POINTS_LABEL;
@@ -548,10 +598,48 @@ export class SkillWindow {
       else this.frame.close();
       return;
     }
-    const layer = this.frame.element.parentElement;
-    this.frame.open(this.mobile ? 'center' : { x: (layer?.clientWidth ?? 0) - WIDTH, y: (layer?.clientHeight ?? 0) - HEIGHT });
+    this.showLegend(own); // its height first: a Master's or a Hero's is 624 px (2026-11-30)
+    this.frame.open(this.mobile ? 'center' : this.bottomRight());
     this.initItem(own);
     this.update(own);
+  }
+
+  /** The window's top left at the bottom right of its layer (`OnInitialUpdate`, and `Process` when `m_bLegend` changes). */
+  private bottomRight(): { x: number; y: number } {
+    const layer = this.frame.element.parentElement;
+    return { x: (layer?.clientWidth ?? 0) - WIDTH, y: (layer?.clientHeight ?? 0) - (this.legend === true ? LEGEND_HEIGHT : HEIGHT) };
+  }
+
+  /**
+   * 2026-11-30: `m_bLegend` (`OnInitialUpdate`, `Process`): for a Master or a Hero the Hero section shown, the window 624 px
+   * tall on a desktop (moved to the bottom right again when that changed while it was open) and, on a phone, the Vagrant's
+   * panel cut short above it; and a Hero's picture of the Hero skill (`m_strHeroSkilBg`, the job's).
+   */
+  private showLegend(own: OwnState): void {
+    const legend = isMasterOrHero(own.job);
+    if (legend !== this.legend) {
+      const first = this.legend === null;
+      this.legend = legend;
+      const hero = this.sectionParts[HERO_SECTION]!;
+      for (const element of [hero.panel, hero.head, hero.arrow]) element.hidden = !legend;
+      if (this.mobile) {
+        this.tilePanel(this.sectionParts[0]!.panel, legend ? PHONE_VAGRANT_SHORT : phonePanel(0));
+      } else {
+        this.frame.setSize(WIDTH, legend ? LEGEND_HEIGHT : HEIGHT);
+        if (!first && this.frame.isOpen) this.frame.open(this.bottomRight());
+      }
+    }
+    const picture = HERO_PICTURES[own.job];
+    this.heroPicture.hidden = picture === undefined;
+    if (picture !== undefined && this.heroPicture.getAttribute('src') !== this.art.url(themeKey(picture))) {
+      this.heroPicture.src = this.art.url(themeKey(picture));
+    }
+  }
+
+  /** A section's panel placed at `rect` and tiled with "WndEditTile00.tga" to its size. */
+  private tilePanel(box: HTMLElement, rect: ControlRect): void {
+    place(box, rect);
+    box.replaceChildren(editTiles(this.doc, this.art, Math.trunc(rect.width / EDIT), Math.trunc(rect.height / EDIT)));
   }
 
   /**
@@ -596,7 +684,7 @@ export class SkillWindow {
     const line = jobLineOf(own.job);
     const expert = line.first === null ? '' : this.data.jobs[line.first]?.title ?? '';
     const professional = line.second === null ? '' : this.data.jobs[line.second]?.title ?? '';
-    const titles = [jobTitle, expert, professional];
+    const titles = [jobTitle, expert, professional, HERO_TITLE];
     this.sectionTitles.forEach((title, i) => {
       if (title.textContent !== titles[i]) title.textContent = titles[i]!;
     });
@@ -617,7 +705,7 @@ export class SkillWindow {
    * window has a place for found in the copy (the first slot with it).
    */
   private initItem(own: OwnState): void {
-    this.plan = new SkillPlan(own.skills, own.skillPoint, this.data.skills, own.level);
+    this.plan = new SkillPlan(own.skills, own.skillPoint, this.data.skills, own.level, own.job);
     this.seenPoints = own.skillPoint;
     this.focus = null;
     this.layoutSkills(own);
@@ -634,6 +722,7 @@ export class SkillWindow {
    * stand in a grid the panel's lines would not fit.
    */
   private layoutSkills(own: OwnState): void {
+    this.showLegend(own);
     const ids = own.skills.map((slot) => slot.skill)
       .filter((id, i, all) => skillPlaceOf(id) !== undefined && all.indexOf(id) === i);
     const key = ids.join(',');
@@ -647,7 +736,9 @@ export class SkillWindow {
           ? { left: skillPlaceOf(skillId)!.x, top: skillPlaceOf(skillId)!.y }
           : section === 0
             ? { left: 28 + (skillId - 1) * 80, top: 111 }
-            : trees[section - 1]!.get(skillId)!;
+            : section === HERO_SECTION
+              ? { ...(isMasterSkill(skillId) ? PHONE_MASTER_AT : PHONE_HERO_AT) }
+              : trees[section - 1]!.get(skillId)!;
         this.skills.push(this.skillElement(skillId, at));
       }
       this.drawLinks();
@@ -830,7 +921,7 @@ export class SkillWindow {
       this.focus = skill.index;
       const prop = this.data.skills.get(skill.skillId);
       const level = (id: number): number | undefined => own.skills.find((slot) => slot.skill === id)?.level;
-      if (prop !== undefined && checkSkill(prop, own.level, level)) this.hand.queueSkill(skill.index);
+      if (prop !== undefined && checkSkill(prop, own.level, level, own.job)) this.hand.queueSkill(skill.index);
       this.update(own);
     });
     element.addEventListener('pointerenter', (event) => {
@@ -906,10 +997,15 @@ export class SkillWindow {
     }));
     if (skill !== undefined) {
       // measured at the left edge, where it has the client area's whole width, then moved under the skill as far as it
-      // still ends inside the window (a window that scrolls would cut it)
+      // still ends inside the window (a window that scrolls would cut it); 2026-11-30: above the skill when it would end
+      // below the window's client area and has the room there (the Hero section's skills, at the window's foot)
       const at = skill.at;
       this.tooltip.style.left = '0px';
-      this.tooltip.style.top = `${at.top + (this.mobile ? 40 : SKILL_ICON) + 4}px`;
+      const below = at.top + (this.mobile ? 40 : SKILL_ICON) + 4;
+      const height = this.tooltip.offsetHeight;
+      const room = parseFloat(this.frame.body.style.height) || 0;
+      const above = at.top - 4 - height;
+      this.tooltip.style.top = `${height > 0 && room > 0 && below + height > room && above >= 0 ? above : below}px`;
       this.tooltip.style.left = `${Math.max(0, Math.min(at.left, (this.mobile ? 780 : CLIENT_WIDTH) - this.tooltip.offsetWidth))}px`;
     }
   }

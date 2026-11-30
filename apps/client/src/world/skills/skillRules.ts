@@ -23,8 +23,8 @@ import type { WebSkill } from '@flyffweb/formats';
  *     window's double click (`WndField.cpp:8383`) ask before a skill goes on the bar or into the action slot
  *     (`canPlaceOnBar` and `canPlaceInQueue` know the level of the skill, not the character);
  *   - that the action slot is not running (`m_nExecute`, `SetSkillQueue` :1789 and `RemoveSkillQueue` :1448);
- *   - the text `TID_GAME_SKILLLNOTUSE` that `SetSkillQueue` prints when a cool-down turns a skill away (:1826-1829);
- *   - the master and hero jobs, which skip the character-level test of `CheckSkill` (`IsMaster()`, `IsHero()`).
+ *   - the text `TID_GAME_SKILLLNOTUSE` that `SetSkillQueue` prints when a cool-down turns a skill away (:1826-1829).
+ * (2026-11-30: the master and hero jobs, which skip the character-level test of `CheckSkill`, are `checkSkill`'s `job`.)
  */
 
 /** `CT_STEP`, `CT_CIRCLE`, `CT_FINISH` and `CT_GENERAL` (`Resource/defineAttribute.h:16-19`): `ItemProp::dwComboStyle`. */
@@ -53,20 +53,36 @@ export function skillPointCost(skill: Pick<WebSkill, 'jobType'>): number {
 }
 
 /**
+ * `CMover::IsMaster() || CMover::IsHero()` (`MoverParam.cpp:397-405`, `__VER >= 10`): whether `job` is a Master's or a Hero's,
+ * the jobs of `dwJobType` 5 and 6 (`prj.m_aJob[ m_nJob ].dwJobType`): `JOB_KNIGHT_MASTER` 16 to `JOB_ELEMENTOR_MASTER` 23
+ * and `JOB_KNIGHT_HERO` 24 to `JOB_ELEMENTOR_HERO` 31 (`Resource/defineJob.h:66-84`). 2026-11-30.
+ */
+export function isMasterOrHero(job: number): boolean {
+  return job >= 16 && job <= 31;
+}
+
+/** `CMover::IsHero()`: `JOB_KNIGHT_HERO` 24 to `JOB_ELEMENTOR_HERO` 31. */
+export function isHero(job: number): boolean {
+  return job >= 24 && job <= 31;
+}
+
+/**
  * `CMover::CheckSkill( dwSkill )` (`MoverParam.cpp:117-156`) for `skill`, a skill of the catalog: whether the character, at
  * character level `level`, has what the skill needs to be raised and used. The character level must reach the skill's
  * `reqLevel` (:123-129, `GetLevel() < (int) dwReqDisLV`, so the -1 of a `=` level is open to every level), and each
- * prerequisite (`dwReSkill1` and `dwReSkill2` with their levels, :131-153) must be at its level. A Master or a Hero skips
- * the character-level test (`!IsMaster() && !IsHero() &&`, :124, the live `__VER >= 10` branch); that is not modelled here,
- * and it never fires for a Vagrant.
+ * prerequisite (`dwReSkill1` and `dwReSkill2` with their levels, :131-153) must be at its level. A Master or a Hero, by
+ * `job`, skips the character-level test (`!IsMaster() && !IsHero() &&`, :124, the live `__VER >= 10` branch; 2026-11-30: a
+ * Master starts again at level 60, and his second job's skills of level 62 to 80 stay his).
  *
  * `levels` gives the level of the skill with an ID in the set of levels being asked (the player's own, or the skill window's
- * copy, `CWndSkillTreeEx::CheckSkill`, `WndField.cpp:6649-6703`), or `undefined` when that set has no such skill: `GetSkill`
- * finds none and the C++ then passes the prerequisite. (`nLog == 1` turns a skill away too, :121, but no row of `propSkill.txt`
- * sets it, so the catalog does not carry it.)
+ * copy, `CWndSkillTreeEx::CheckSkill`, `WndField.cpp:6649-6703`, which has the same exception), or `undefined` when that set
+ * has no such skill: `GetSkill` finds none and the C++ then passes the prerequisite. (`nLog == 1` turns a skill away too,
+ * :121, but no row of `propSkill.txt` sets it, so the catalog does not carry it.)
  */
-export function checkSkill(skill: WebSkill, level: number, levels: (skillId: number) => number | undefined): boolean {
-  if (level < skill.reqLevel) return false;
+export function checkSkill(
+  skill: WebSkill, level: number, levels: (skillId: number) => number | undefined, job = 0,
+): boolean {
+  if (level < skill.reqLevel && !isMasterOrHero(job)) return false;
   for (const required of skill.reqSkills) {
     const owned = levels(required.skill);
     if (owned !== undefined && owned < required.level) return false;
@@ -98,13 +114,15 @@ export class SkillPlan {
 
   /**
    * `skills` are the player's slots (`own.skills`), `skillPoint` their unspent points (`m_nSkillPoint`), `catalog` the
-   * skills by ID and `characterLevel` the character's level (`g_pPlayer->GetLevel()`).
+   * skills by ID, `characterLevel` the character's level (`g_pPlayer->GetLevel()`) and `job` its job (a Master's or a
+   * Hero's skips the level test, `checkSkill`).
    */
   constructor(
     skills: readonly SkillSlot[],
     skillPoint: number,
     private readonly catalog: ReadonlyMap<number, WebSkill>,
     private readonly characterLevel: number,
+    private readonly job = 0,
   ) {
     this.own = skills.map(copied);
     this.slots = skills.map(copied);
@@ -202,7 +220,7 @@ export class SkillPlan {
     if (skill === undefined) return undefined;
     // GetdwSkill( dwSkill ) (:6593-6601): the plan's slot with that ID, or none
     const level = (skillId: number): number | undefined => this.slots.find((s) => s.skill === skillId)?.level;
-    return checkSkill(skill, this.characterLevel, level) ? skill : undefined;
+    return checkSkill(skill, this.characterLevel, level, this.job) ? skill : undefined;
   }
 
   /** The skill the + and - buttons act on: an open skill, while the player has skill points to spend (`OnChildNotify`, :8049). */

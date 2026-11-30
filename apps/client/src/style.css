@@ -1555,15 +1555,18 @@ fieldset:disabled .btn {
 .hud-skills-chosen,
 .hud-skills-points,
 .hud-skills-job-panel,
-.hud-skills-pro-panel {
+.hud-skills-pro-panel,
+.hud-skills-hero-picture {
   position: absolute;
   background-repeat: no-repeat;
 }
 
 /* the first job's panel (AfterSkinTexture): a picture under the skills, never in the way of a press (2026-11-04 audit:
-   without a position it was drawn at the window's top); the second job's the same (2026-11-05) */
+   without a position it was drawn at the window's top); the second job's the same (2026-11-05); and a Hero's picture of the
+   Hero skill under it (m_strHeroSkilBg, 2026-11-30) */
 .hud-skills-job-panel,
-.hud-skills-pro-panel {
+.hud-skills-pro-panel,
+.hud-skills-hero-picture {
   pointer-events: none;
 }
 
