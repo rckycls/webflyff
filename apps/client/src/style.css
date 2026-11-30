@@ -2983,6 +2983,8 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 }
 /* the phone: the window fitted whole (as the party window), rows a finger can hit, the buttons' reach wider unseen */
 @media (max-width: 1600px) and (pointer: coarse) {
+  /* the window's own 12 px (V15's Verdana 9), as the party window's on a phone: the phone windows' 14 px cut its columns */
+  .hud-party-finder[data-mobile-window] { font-size: 12px; }
   .hud-party-finder[data-phone] .hud-res-list-rows > [role='option'] { height: 24px; line-height: 24px; }
   .hud-party-finder[data-phone] :is(.hud-party-finder-join, [data-control='WIDC_REFRESH'])::after { content: ''; position: absolute; inset: -8px; }
 }
