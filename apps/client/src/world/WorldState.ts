@@ -405,6 +405,11 @@ export class WorldState {
    * use, `SkillUse.onUseSkill`) sets it; it is told in the message's order, before the next message is applied.
    */
   onUseSkill: (casterId: number, message: MessageOf<'useSkill'>, started: boolean) => void = () => {};
+  /**
+   * 2026-11-30 (blinkpool): the hit of the own Blinkpool (`OnMagicSkill`'s `IsActiveMover()` branch, `MoverActEvent.cpp:
+   * 541-564`), after its effect: its owner (the own skill use, `SkillUse.blink`) sends TELESKILL with the point.
+   */
+  onBlinkpool: (own: Mover) => void = () => {};
 
   /**
    * `ground` is the world the movers stand on and collide with (D3D coordinates); `numbers` the own character's numbers,
@@ -1754,7 +1759,8 @@ export class WorldState {
    * magic skill's shot motion (`ActionMover.onMagicSkill`): nothing without the skill in use at a target in view, nor
    * for Healing at a dead one. A shot (`EXT_MAGICATKSHOT`, `EXT_MAGICSHOT`) is `ShootSkill`'s; any other is applied as
    * `DoApplySkill` is for a melee skill (`onMeleeSkill`), with `AF_MAGICSKILL`. Then the caster's white flash from
-   * behind (:655-664). Blinkpool's teleport is the skill use's to refuse.
+   * behind (:655-664). 2026-11-30 (blinkpool): the own Blinkpool's hit then tells `onBlinkpool` (:541-564), which sends
+   * its TELESKILL.
    */
   private onMagicSkill(caster: Mover): void {
     const use = caster.act.skillAct;
@@ -1768,6 +1774,7 @@ export class WorldState {
       const attack = skill.exeTarget === Ext.MELEEATK || skill.exeTarget === Ext.MAGICATK;
       const landed = attack && this.onDamageMsgC(target, caster, AttackFlag.MAGICSKILL);
       this.combat({ kind: 'skillHit', casterId: caster.objectId, targetId: target.objectId, skill: skill.id, landed, level: use!.level });
+      if (caster.isSelf && skill.id === Si.MAG_MAG_BLINKPOOL) this.onBlinkpool(caster);
     }
     this.combat({ kind: 'tint', moverId: caster.objectId, color: [2, 2, 2], fromAngle: caster.act.body.angle });
   }

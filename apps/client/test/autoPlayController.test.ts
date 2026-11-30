@@ -800,6 +800,72 @@ describe('AutoPlay controller: Support mode (owner 2026-11-17)', () => {
   });
 });
 
+// 2026-11-30 (blinkpool): the owner's screenshot: Support mode, "Blinkpool is not in the browser yet." over and over. The
+// client refused the skill and sent nothing, so no answer came; the bot waited its 5 s for one and cast it again, for ever.
+describe('AutoPlay controller: a skill the client refuses (2026-11-30, blinkpool)', () => {
+  const PAL = 77;
+  /**
+   * Support mode beside a partner with full HP, the own buff list holding slot 4, whose buff never shows. Each cast of the
+   * bot is answered at once by the next of `outcomes` ('fail' when none is left): the client's refusal (`skillFailed`,
+   * as SkillUse.onRefused tells it) or the server's USESKILL (`skillOk`).
+   */
+  function refusing(outcomes: Array<'ok' | 'fail'> = []) {
+    const w = world();
+    w.state.partner = { objectId: PAL, hp: 1000, maxHp: 1000, pos: [2, 0, 0], dead: false, buffs: [] };
+    const s = defaultSettings();
+    s.support.partnerPlayerId = 501;
+    s.support.partnerName = 'Rocky';
+    s.skills.buffs = [{ kind: 'skill', index: 4 }];
+    const play = new AutoPlay(w.hooks, s);
+    play.startSupport();
+    let told = 0;
+    const runAnswering = (steps: number): void => {
+      for (let i = 0; i < steps; i++) {
+        run(play, w.state, 1);
+        while (told < w.state.skills.length) {
+          const skillIndex = w.state.skills[told++]!;
+          if ((outcomes.shift() ?? 'fail') === 'ok') play.onEvent({ kind: 'skillOk', skillIndex });
+          else play.onEvent({ kind: 'skillFailed', skillIndex, name: 'Blinkpool' });
+        }
+      }
+    };
+    return { ...w, play, runAnswering };
+  }
+  const MINUTE = 60 * 60;
+  const skippedLines = (said: string[]): string[] => said.filter((line) => line.startsWith('Auto Play: Blinkpool'));
+
+  it('tried again 3 s after each refusal, not every 5 s for ever: after 3 in a row it is skipped for the run, said once', () => {
+    const { state, play, runAnswering } = refusing();
+    runAnswering(MINUTE);
+    expect(state.skills).toEqual([4, 4, 4]);
+    expect(skippedLines(state.said)).toEqual(['Auto Play: Blinkpool cannot be used, so it is skipped.']);
+    expect(play.farm).toBe('running');
+    expect(play.phase).toBe('supporting');
+    // a new run tries it again
+    play.stop('you took control');
+    play.startSupport();
+    runAnswering(1);
+    expect(state.skills).toEqual([4, 4, 4, 4]);
+  });
+
+  it('the server taking it between refusals starts the count again', () => {
+    const { state, runAnswering } = refusing(['fail', 'fail', 'ok', 'fail', 'fail']);
+    runAnswering(MINUTE);
+    expect(state.skills).toHaveLength(6);
+    expect(skippedLines(state.said)).toHaveLength(1);
+  });
+
+  it('a refused press of another slot (the player\'s own) is not counted, nor answers the bot\'s cast', () => {
+    const { state, play } = refusing();
+    run(play, state, 1);
+    expect(state.skills).toEqual([4]);
+    play.onEvent({ kind: 'skillFailed', skillIndex: 7, name: 'Clean Hit' });
+    run(play, state, 60 * 4);
+    expect(state.skills).toEqual([4]);
+    expect(state.said.filter((line) => line.includes('skipped'))).toEqual([]);
+  });
+});
+
 describe('AutoPlay controller: the weekly hours (owner 2026-11-17)', () => {
   it('no hours left this week: the farm bot and Support mode refuse to start', () => {
     const { state, hooks } = world();

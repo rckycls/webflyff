@@ -67,8 +67,8 @@ const OVER: Vec3 = [0, 1, 0];
 /** `ProcessUnderCollision`'s land triangle and its normal, scratch for each call: it runs on every mover's every step. */
 const landTri = new Float32Array(9);
 const landNormal: Vec3 = [0, 0, 0];
-/** `fMaxY = -65535.0f`: no floor found yet. */
-const NO_FLOOR = -65535;
+/** `fMaxY = -65535.0f`: no floor found yet (2026-11-30, blinkpool: exported for the phone's blink point). */
+export const NO_FLOOR = -65535;
 /**
  * `ProcessUnderCollision` (`WorldIntersect.cpp:1352-1358`): land steeper than about 68 degrees (its normal more than
  * 112 degrees from straight down: past `-0.37864f`) slides, by a fall of 0.2f.

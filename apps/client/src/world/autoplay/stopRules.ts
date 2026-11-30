@@ -24,6 +24,11 @@ export type AutoPlayEvent =
   | { kind: 'itemAppeared'; id: number; pos: Vec3 }
   | { kind: 'pickRefused'; id: number } | { kind: 'picked'; id: number }
   | { kind: 'skillOk'; skillIndex: number } | { kind: 'skillRefused'; skillIndex: number }
+  /**
+   * 2026-11-30 (blinkpool): the client refused the skill in slot `skillIndex` (named `name`) and sent nothing, so no answer
+   * of the server's will come (`SkillUse.onRefused`).
+   */
+  | { kind: 'skillFailed'; skillIndex: number; name: string }
   | { kind: 'chainEnded' };
 
 /** The farm bot's reason to stop for `e`, or null when `e` is no stop. `partyIds`: the party's object ids. */

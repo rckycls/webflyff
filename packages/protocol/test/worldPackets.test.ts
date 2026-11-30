@@ -3,7 +3,7 @@ import {
   ArWriter, DPID_UNKNOWN, MAX_SKILL_JOB, NULL_ID, PacketType, ProtocolError, ShortcutKind, bytesToHex, decodeWorldPacket,
   encodeAddAppletTaskBar, encodeAddItemTaskBar, encodeDoUseSkillPoint, encodeRemoveAppletTaskBar, encodeEndSkillQueue, encodeGetDestObj, encodeMeleeAttack,
   encodeModifyStatus, encodePlayerSetDestObj, encodeRemoveItemTaskBar, encodeRevivalToLodestar, encodeSetTarget,
-  encodeSkillTaskBar, encodeUseSkill,
+  encodeSkillTaskBar, encodeTeleSkill, encodeUseSkill,
 } from '../src';
 import type { Shortcut, SkillSlot } from '../src';
 
@@ -216,6 +216,16 @@ describe('the skill packets: encoders', () => {
   });
   it('encodeUseSkill writes NULL_ID as an unsigned ID', () => {
     expect(hex(encodeUseSkill(0, -1, 0))).toBe(hex(encodeUseSkill(0, NULL_ID, 0)));
+  });
+  it('2026-11-30 (blinkpool): encodeTeleSkill writes what SendTeleSkill writes and OnTeleSkill reads: the point, 20 bytes', () => {
+    // CDPClient::SendTeleSkill (Neuz/DPClient.cpp:9840-9845): `ar << vPos` only; CDPSrvr::OnTeleSkill (WORLDSERVER/
+    // DPSrvr.cpp:2182-2183) reads `ar >> vPos`
+    expect(PacketType.TELESKILL).toBe(0x00ff0025);
+    const pos: [number, number, number] = [6971.5, 100.25, 3336.75];
+    const expected = new ArWriter().u32(DPID_UNKNOWN).u32(0x00ff0025).f32(pos[0]).f32(pos[1]).f32(pos[2]).toBytes();
+    expect(hex(encodeTeleSkill(pos))).toBe(hex(expected));
+    expect(encodeTeleSkill(pos).byteLength).toBe(20);
+    expect(decodeWorldPacket(encodeTeleSkill(pos))).toEqual({ type: 'teleSkill', pos });
   });
   it('encodeUseSkill refuses an index the server drops without a word, which would leave the player waiting', () => {
     // `nIdx < 0 || nIdx >= MAX_SKILL_JOB` returns with no CLEAR_USESKILL (DPSrvrLux.cpp:46-47).

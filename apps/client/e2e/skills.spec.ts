@@ -14,7 +14,8 @@ import { AttackFlag, NULL_ID, PacketType, ShortcutKind, decodeWorldPacket } from
 import type { AddedMover, OwnCharacter, TaskBar, Vec3, WorldPacket } from '@flyffweb/protocol';
 import {
   createWorldScript, newVagrantOwn, writeAddMonster, writeAddPlayer, writeAddSelf, writeClearUseSkill, writeCreateSfxObj,
-  writeDamage, writeDefinedText, writeDoUseSkillPoint, writeEndSkillQueue, writeSetActionPoint, writeTaskBar, writeUseSkill,
+  writeDamage, writeDefinedText, writeDoUseSkillPoint, writeEndSkillQueue, writeSetActionPoint, writeSetPos, writeTaskBar,
+  writeUseSkill,
 } from '@flyffweb/testkit';
 import type { ScriptMessage, WorldScript } from '@flyffweb/testkit';
 import type { ClientMover, ClientPlayed } from '../src/testHooks';
@@ -67,6 +68,21 @@ function vagrant(levels: readonly [number, number, number], skillPoint: number, 
 /** Webby at `level` in the character list: the vagrant's clothes and the Wooden Sword in the hand. */
 const listedAt = (level: number): Listed => ({ level, equipment: [...MALE_VAGRANT, WOODEN_SWORD] });
 
+/** 2026-11-30 (blinkpool): `JOB_MAGICIAN` (`Resource/defineJob.h`) and `SI_MAG_MAG_BLINKPOOL` (`defineSkill.h:81`). */
+const JOB_MAGICIAN = 4;
+const BLINKPOOL = 107;
+/** Blinkpool's slot of `m_aJobSkill`: the Vagrant's three, Mental Strike (121), then Blinkpool, as a job change lists them. */
+const BLINKPOOL_SLOT = 4;
+
+/** 2026-11-30 (blinkpool): Webby a Magician, Mental Strike at 3 and Blinkpool at 1 (`skillPlaces.ts`'s Magician order). */
+function magician(): OwnCharacter {
+  const own = newVagrantOwn();
+  const ids = [1, 2, 3, 121, BLINKPOOL, 64, 69, 118, 119, 120, 65, 70, 32, 34, 36, 30, 31, 33, 35, 37];
+  const levels = new Map([[121, 3], [BLINKPOOL, 1]]);
+  const skills = own.skills.map((_, i) => ({ skill: ids[i] ?? NULL_ID, level: levels.get(ids[i] ?? NULL_ID) ?? 0 }));
+  return { ...own, skills };
+}
+
 /** Webby on the square with the Small Aibatt (and `others` after its own ADD_OBJ), a script of its own for each test. */
 function skillsScript(level: number, own: OwnCharacter, others: ScriptMessage[] = []): WorldScript {
   const webby: AddedMover = { ...self, hitPoint: 230, player: { ...SELF_PLAYER, level, sta: own.sta, dex: own.dex, own } };
@@ -92,6 +108,7 @@ function useSkillAnswer(own: OwnCharacter, p: UseSkillPacket): ScriptMessage {
 const READ = {
   useSkill: PacketType.USESKILL, doUseSkillPoint: PacketType.DOUSESKILLPOINT, addItemTaskBar: PacketType.ADDITEMTASKBAR,
   skillTaskBar: PacketType.SKILLTASKBAR, playerSetDestObj: PacketType.PLAYERSETDESTOBJ,
+  teleSkill: PacketType.TELESKILL, // 2026-11-30 (blinkpool)
 } as const;
 
 /** The packets of `name` the page sent on the cache connection so far, read as the world server reads them. */
@@ -456,6 +473,62 @@ test.describe('skills against the pretend world server', () => {
     expect((await moverOf(page, MONSTER_ID))!.state & ObjSta.ATK_ALL).toBe(0);
     // Webby used nothing
     expect(packetsOf(gateway, 'useSkill')).toEqual([]);
+    expect(await errorsOf(page)).toEqual([]);
+  });
+
+  // 2026-11-30 (blinkpool; players: "blinkpool not working mobile mode"): Webby a Magician with Blinkpool on F1. The
+  // desktop blinks to the ground under the mouse, as Neuz (CMD_SetUseSkill's WUI_TARGETCURSORPTZ, MoverMsg.cpp:227-358);
+  // the phone 14 m ahead of the way Webby faces (north, angle 0). USESKILL on Webby itself on arrival; at the hit of the
+  // skill the World began, TELESKILL with the point (MoverActEvent.cpp:541-564); the World's SETPOS puts Webby there
+  test('Blinkpool: USESKILL on Webby itself, at its hit TELESKILL within its 14 m, and the SETPOS moves Webby there', async ({ page }) => {
+    const own = magician();
+    const bar: TaskBar = {
+      applets: [], queue: [], actionPoint: 0,
+      items: [{ bar: 0, slot: 0, shortcut: { kind: ShortcutKind.SKILL, id: BLINKPOOL_SLOT, type: 0, index: 0, userId: 0, data: 1, text: '' } }],
+    };
+    const webby: AddedMover = { ...self, hitPoint: 230, player: { ...SELF_PLAYER, job: JOB_MAGICIAN, level: 30, own, sta: own.sta, dex: own.dex } };
+    const script = createWorldScript({
+      playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE, self: writeAddSelf(SELF_ID, webby),
+      others: [writeTaskBar(SELF_ID, bar), writeAddMonster(MONSTER_ID, smallAibatt)],
+    });
+    // the World begins it (CDPSrvr::OnUseSkill: m_tmBlinkpool), its dwCastingTime 0; and takes the TELESKILL (OnTeleSkill:
+    // REPLACE in the same world, which is SETPOS, World.cpp:1590-1603)
+    script.on('useSkill', (p) => (p.type === 'useSkill' ? [writeUseSkill(SELF_ID, BLINKPOOL, 1, p.targetId, p.useType, 0)] : []));
+    script.on('teleSkill', (p) => (p.type === 'teleSkill' ? [writeSetPos(SELF_ID, p.pos)] : []));
+    const gateway = await playGateway(page, script, { listed: { level: 30, equipment: MALE_VAGRANT } });
+    await enterFlaris(page);
+    await expect(itemSlot(page, 0)).toHaveAttribute('aria-label', 'Blinkpool');
+
+    // the desktop: the mouse on the Aibatt, 5 m off, then F1; the phone: a tap on the slot
+    if (!isTouch()) {
+      // `screenOf` gives shares of the drawing, as `tapWorld` takes them
+      const share = (await page.evaluate((id) => window.__client!.screenOf(id), MONSTER_ID))!;
+      const box = (await page.locator('.world-view canvas').boundingBox())!;
+      await page.mouse.move(box.x + box.width * share[0], box.y + box.height * share[1]);
+    }
+    await recordHudTexts(page);
+    await useSlot(page, 0);
+    await expect.poll(() => packetsOf(gateway, 'useSkill'), ON_FRAMES).toEqual([{
+      type: 'useSkill', skillType: 0, index: BLINKPOOL_SLOT, targetId: SELF_ID, useType: Sut.NORMAL, control: false,
+    }]);
+    await expect.poll(() => packetsOf(gateway, 'teleSkill').length, ON_FRAMES).toBe(1);
+    const to = packetsOf(gateway, 'teleSkill')[0]!.pos;
+    const flat = Math.hypot(to[0] - SQUARE[0], to[2] - SQUARE[2]);
+    expect(flat).toBeLessThanOrEqual(14.001);
+    if (isTouch()) {
+      // 14 m north (-z), less what the slope takes off the 3D range
+      expect(flat).toBeGreaterThan(13);
+      expect(to[2]).toBeLessThan(SQUARE[2] - 13);
+      expect(Math.abs(to[0] - SQUARE[0])).toBeLessThan(0.01);
+    } else {
+      // the ground under the Aibatt's body: just past it, seen from the camera behind Webby
+      expect(Math.hypot(to[0] - AIBATT_AT[0], to[2] - AIBATT_AT[2])).toBeLessThan(6);
+    }
+    // the World's SETPOS: Webby there
+    await expect.poll(async () => (await moverOf(page, SELF_ID))?.pos, ON_FRAMES).toEqual(to);
+    expect(packetsOf(gateway, 'teleSkill')).toHaveLength(1);
+    // the skill's own line (TID_GAME_SKILL_SELF), and no refusal's ("Area inaccessible.", the line blocked)
+    expect((await hudTexts(page))?.lines).toEqual(['You use Blinkpool.']);
     expect(await errorsOf(page)).toEqual([]);
   });
 });

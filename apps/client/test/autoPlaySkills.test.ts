@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SkillTimers, pickReadySkill } from '../src/world/autoplay/skillTimers';
+import { SkillTimers, autoPlayUses, pickReadySkill } from '../src/world/autoplay/skillTimers';
 import { buffOf, pickBuff } from '../src/world/autoplay/buffs';
 import type { BuffEntry } from '../src/world/autoplay/settings';
 import { BUFF_ITEM, BUFF_SKILL } from '../src/world/buffs';
@@ -30,6 +30,15 @@ describe('SkillTimers (custom, owner 2026-11-15; spec 6.4)', () => {
     t.ok(3, 0);
     expect(pickReadySkill([9, 3, 4], t, () => true, known, 100)).toBe(4);
     expect(pickReadySkill([9, 3, 4], t, (i) => i !== 4, known, 100)).toBeNull();
+  });
+});
+
+describe('autoPlayUses (2026-11-30, blinkpool)', () => {
+  it('not Blinkpool (WUI_TARGETCURSORPTZ, a blink to a point), nor a skill the catalog lacks; any other skill', () => {
+    expect(autoPlayUses({ useChance: 12 })).toBe(false);
+    expect(autoPlayUses(undefined)).toBe(false);
+    expect(autoPlayUses({ useChance: 4 })).toBe(true); // WUI_TARGETINGOBJ: Heal, attacks
+    expect(autoPlayUses({ useChance: 1 })).toBe(true); // WUI_NOW: a buff on oneself
   });
 });
 

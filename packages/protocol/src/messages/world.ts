@@ -253,6 +253,16 @@ export function encodeUseSkill(index: number, targetId: number, useType: 0 | 1, 
 }
 
 /**
+ * 2026-11-30 (blinkpool): TELESKILL (`CDPClient::SendTeleSkill`, `Neuz/DPClient.cpp:9840-9845`): the point (`D3DXVECTOR3`,
+ * three floats) and nothing else, `ar << vPos`, which `CDPSrvr::OnTeleSkill` (`WORLDSERVER/DPSrvr.cpp:2180-2225`) reads;
+ * Neuz's `objid` parameter is not written. 20 bytes. The World takes one after a Blinkpool it began (USESKILL), within
+ * 10 s, within the level's `dwSkillRange` plus 5 m on the ground, and moves the player there (`REPLACE`: SETPOS back).
+ */
+export function encodeTeleSkill(pos: Vec3): Uint8Array {
+  return clientPacket(PacketType.TELESKILL).vec3(pos).toBytes();
+}
+
+/**
  * DOUSESKILLPOINT (`CDPClient::SendDoUseSkillPoint`, `Neuz/DPClient.cpp:9710`): for each of the `MAX_SKILL_JOB` (45) slots
  * `dwSkill` then `dwLevel` (`DWORD` each) and nothing else, the player's own skill IDs with the levels the skill window
  * set, `NULL_ID` and 0 for an empty slot; 8 + 360 bytes. `CDPSrvr::OnDoUseSkillPoint` (`WORLDSERVER/DPSrvr.cpp:1104`)
@@ -354,6 +364,8 @@ export type WorldPacket =
   | { type: 'modifyStatus'; str: number; sta: number; dex: number; int: number }
   // The skill packets: `skillType` is `wType` (0), `index` the skill's index in `m_aJobSkill`, `control` the Ctrl key.
   | { type: 'useSkill'; skillType: number; index: number; targetId: number; useType: number; control: boolean }
+  /** 2026-11-30 (blinkpool): the point Blinkpool blinks to. */
+  | { type: 'teleSkill'; pos: Vec3 }
   | { type: 'doUseSkillPoint'; skills: SkillSlot[] }
   | { type: 'addItemTaskBar'; bar: number; slot: number; shortcut: Shortcut }
   | { type: 'removeItemTaskBar'; bar: number; slot: number }
@@ -727,6 +739,12 @@ function decodeClientPacket(r: ArReader): WorldPacket {
       const control = r.i32() !== 0;
       r.expectEnd();
       return { type: 'useSkill', skillType, index, targetId, useType, control };
+    }
+    case PacketType.TELESKILL: {
+      // 2026-11-30 (blinkpool): `ar >> vPos` (`CDPSrvr::OnTeleSkill`, `DPSrvr.cpp:2182-2183`)
+      const pos = r.vec3();
+      r.expectEnd();
+      return { type: 'teleSkill', pos };
     }
     case PacketType.DOUSESKILLPOINT: {
       const skills = readSkills(r);

@@ -378,7 +378,12 @@ const FRAMES_STOPPED_MS = 250;
 const ANIMATION_OWED_MAX = 1;
 /** `MTI_STAND2` (`Resource/defineNeuz.h`): the female model's GenStand2, the sex change preview's pose (2026-11-05). */
 const MTI_STAND2 = 199;
-import { BLINKPOOL_NOT_YET, SkillUse } from './skills/skillUse';
+/** 2026-11-30 (blinkpool): `XI_GEN_MOVEMARK01` (`Resource/defineObj.h:153`): the mark Blinkpool shows at its point. */
+const XI_GEN_MOVEMARK01 = 63;
+import { blinkAhead } from './skills/blinkpool';
+import { SkillUse } from './skills/skillUse';
+import { clientPointToVector } from './sim/pick';
+import { autoPlayUses } from './autoplay/skillTimers';
 import { transformCoord } from './sim/d3dx';
 import { isEmptyDest } from './sim/moverRules';
 import { STEPS_PER_SECOND, catchUp } from './sim/stepper';
@@ -1008,6 +1013,12 @@ export class WorldScreen {
   private windowsIn = false;
   /** 2026-11-11: where the mouse is over the world (normalized device coordinates), for its cursor; null off it. */
   private hoverAt: { x: number; y: number } | null = null;
+  /**
+   * 2026-11-30 (blinkpool): where the mouse last was over the page, in the canvas's normalized device coordinates, kept when
+   * it goes over a window (`CWndWorld::GetMousePoint`, `m_ptMouse`, which every mouse message sets, `WndBase.cpp:894`);
+   * null before the first mouse move (a finger's touches are not the mouse).
+   */
+  private mouseAt: { x: number; y: number } | null = null;
   private hoverMoved = false;
   private hoverFrames = 0;
   /** This world's stage was told to download the ring of tiles around the visible ones (the frame after its first). */
@@ -2039,11 +2050,19 @@ export class WorldScreen {
     // the skill use and the attack loop share the own mover's one command, the reserved skill and the auto-attack
     const skillUse = new SkillUse(this.session, this.focus, () => this.own, () => performance.now(), this.data!, {
       tick: () => this.entry.clock.tick(), ground: () => this.ground, interruptCast,
+      telePoint: (own, range) => this.blinkPoint(own, range), // 2026-11-30 (blinkpool)
     });
-    // the web's own line where Neuz would teleport (Blinkpool, plan Decisions 8); the catalog's texts for the rest
-    skillUse.onText = (id) => (id === BLINKPOOL_NOT_YET
-      ? this.hud?.messages.add('Blinkpool is not in the browser yet.', 0xffff0000)
-      : this.say(id));
+    // the catalog's texts (2026-11-30, blinkpool: Blinkpool's "not in the browser yet" line is gone, the skill is in)
+    skillUse.onText = (id) => this.say(id);
+    // 2026-11-30 (blinkpool): Blinkpool's mark at its point (XI_GEN_MOVEMARK01, MoverMove.cpp:123-124); a press the client
+    // refused, for Auto Play (which no server answer would tell); the own Blinkpool's hit, which sends TELESKILL
+    skillUse.onTeleMark = (pos) => this.effects?.play({ xi: XI_GEN_MOVEMARK01, pos });
+    skillUse.onRefused = (skillIndex) => {
+      const slot = this.own?.skills[skillIndex];
+      const name = (slot === undefined ? undefined : this.data?.skills.get(slot.skill)?.name) ?? 'A skill';
+      this.autoPlay?.onEvent({ kind: 'skillFailed', skillIndex, name });
+    };
+    this.world!.onBlinkpool = (own) => skillUse.blink(own);
     this.skillUse = skillUse;
     const attackLoop = new AttackLoop(
       this.session, this.focus, this.world!, () => this.own, this.entry.clock, this.data!.movers, skillUse,
@@ -2781,9 +2800,10 @@ export class WorldScreen {
       count: (itemIndex) => countOf(this.own?.inventory ?? null, itemIndex),
       farmAllowed: () => !farmBlocked(this.worldId, this.duels.own.duel !== 0),
       now: () => this.world?.nowMs() ?? 0,
-      skillChoices: () => (this.own?.skills ?? []).flatMap((_, skillIndex) => {
+      // 2026-11-30 (blinkpool): only the skills Auto Play uses (not Blinkpool, autoPlayUses)
+      skillChoices: () => (this.own?.skills ?? []).flatMap((slot, skillIndex) => {
         const choice = this.autoPlaySkillChoice(skillIndex);
-        return choice === null ? [] : [choice];
+        return choice === null || !autoPlayUses(this.data?.skills.get(slot.skill)) ? [] : [choice];
       }),
       skill: (skillIndex) => this.autoPlaySkillChoice(skillIndex),
       buffItemChoices: () => this.itemChoices(isBuffItemProp),
@@ -3508,6 +3528,8 @@ export class WorldScreen {
     // 2026-11-11: the mouse over the world, for its cursor (`updateCursor`)
     renderer.domElement.addEventListener('pointermove', this.onWorldHover);
     renderer.domElement.addEventListener('pointerleave', this.onWorldLeave);
+    // 2026-11-30 (blinkpool): and over the whole screen, windows too, for Blinkpool's point (`blinkPoint`)
+    this.element.addEventListener('pointermove', this.onMousePoint);
     // Piece 7 M5: in the air the right drag steers (ControlFlying's mouse, mode 0)
     this.cameraControls.steer = (dx, dy) => {
       if (this.world?.self()?.act.isFlying() !== true) return false;
@@ -5381,7 +5403,11 @@ this.follow(world, stage);
         || this.skillUse.reserved || this.skillUse.commanding),
       useActionSlot: () => this.skillUse?.useActionSlot(),
       useSkill: (skillIndex) => this.skillUse?.useSlot(skillIndex),
-      skillKnown: (skillIndex) => (this.own?.skills[skillIndex]?.level ?? 0) > 0,
+      // 2026-11-30 (blinkpool): learned, and one Auto Play uses (not Blinkpool, autoPlayUses), even if a slot kept it
+      skillKnown: (skillIndex) => {
+        const slot = this.own?.skills[skillIndex];
+        return slot !== undefined && slot.level > 0 && autoPlayUses(this.data?.skills.get(slot.skill));
+      },
       skillCostOk: (skillIndex) => {
         const own = this.own, level = this.autoPlaySkillLevel(skillIndex);
         return own !== undefined && level !== undefined && own.mp >= level.reqMp && own.fp >= level.reqFp;
@@ -5805,6 +5831,32 @@ this.follow(world, stage);
   private readonly onWorldLeave = (): void => {
     this.hoverAt = null;
   };
+
+  /** 2026-11-30 (blinkpool): the mouse moved anywhere on the screen (`mouseAt`); a finger or a pen is not the mouse. */
+  private readonly onMousePoint = (event: PointerEvent): void => {
+    if (event.pointerType !== 'mouse') return;
+    const box = this.page?.renderer.domElement.getBoundingClientRect();
+    if (box === undefined || !(box.width > 0 && box.height > 0)) return;
+    this.mouseAt = { x: ((event.clientX - box.left) / box.width) * 2 - 1, y: 1 - ((event.clientY - box.top) / box.height) * 2 };
+  };
+
+  /**
+   * 2026-11-30 (blinkpool): the point Blinkpool is used at (`SkillUse`'s `telePoint`), for the own mover `own` and the
+   * skill's range `range`. The desktop does as Neuz: the ground or object under the mouse (`ClientPointToVector( NULL, rect,
+   * GetMousePoint(), ..., TRUE )`, `MoverMsg.cpp:240`), or none (the sky: `TID_GAME_NOMOVING`). The phone, and a
+   * screen the mouse never moved over, has no mouse to point with and a tap on the ground is awkward with the thumbs on the
+   * stick and the bar: the skill's whole range ahead of the way the player faces, on the floor there (`blinkAhead`), the
+   * stick having turned the player as it walked. Neuz's rules then shorten it and keep it off land that forbids it.
+   */
+  private blinkPoint(own: Mover, range: number): Vec3 | null {
+    const at = this.mouseAt, stage = this.stage;
+    if (isPhone(this.element.ownerDocument) || at === null) {
+      return blinkAhead(own.act.body.pos, own.act.body.angle, range, this.ground);
+    }
+    if (stage === undefined) return null;
+    const ray = pickRay(stage.camera, at.x, at.y);
+    return ray === null ? null : clientPointToVector(ray.orig, ray.dir, stage.ground(), stage.manifest.mpu);
+  }
 
   /**
    * 2026-11-11: the world's cursor (`worldCursor`, `CWndWorld::OnSetCursor`) on the canvas's `data-cursor`, which style.css
@@ -7047,7 +7099,9 @@ this.follow(world, stage);
     this.tap?.dispose();
     this.page?.renderer.domElement.removeEventListener('pointermove', this.onWorldHover);
     this.page?.renderer.domElement.removeEventListener('pointerleave', this.onWorldLeave);
+    this.element.removeEventListener('pointermove', this.onMousePoint);
     this.hoverAt = null;
+    this.mouseAt = null;
     this.mark?.dispose();
     this.views?.dispose();
     this.weeklyFeed.stop();

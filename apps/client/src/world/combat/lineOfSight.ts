@@ -35,3 +35,20 @@ export function sightBlocked(ground: Ground | undefined, from: Vec3, to: Vec3): 
   }
   return false;
 }
+
+/**
+ * 2026-11-30 (blinkpool): `IntersectObjLine( NULL, start, end, FALSE, FALSE )` from `start` to `end` as given, not raised:
+ * Blinkpool's test from a metre over the feet to the point it blinks to (`MoverMove.cpp:112-115`, `MoverActEvent.cpp:549-553`),
+ * up to 20 m long, so the objects around both ends are tried. No ground: nothing is in the way.
+ */
+export function objLineBlocked(ground: Ground | undefined, start: Vec3, end: Vec3): boolean {
+  if (ground === undefined) return false;
+  const objects = new Set([
+    ...ground.objectsNear(start[0], start[2], CAMERA_LINK_RANGE), ...ground.objectsNear(end[0], end[2], CAMERA_LINK_RANGE),
+  ]);
+  for (const obj of objects) {
+    const inv = touchedBy(obj, start, end);
+    if (inv !== null && findTouchTriLine(obj, inv, start, end) !== null) return true;
+  }
+  return false;
+}

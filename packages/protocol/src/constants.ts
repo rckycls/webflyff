@@ -160,6 +160,11 @@ export const PacketType = {
   LEGENDSKILLUP_START: 0xf000f500,
   /** `PACKETTYPE_USESKILL`: the client uses the skill in a slot of `m_aJobSkill` (`CDPClient::SendUseSkill`). */
   USESKILL: 0x00ff0020,
+  /**
+   * 2026-11-30 (blinkpool): `PACKETTYPE_TELESKILL` (`_Network/MsgHdr.h:153`): the point Blinkpool blinks the player to, at
+   * its hit (`CDPClient::SendTeleSkill`, `Neuz/DPClient.cpp:9840-9845`).
+   */
+  TELESKILL: 0x00ff0025,
   /** `PACKETTYPE_DOUSESKILLPOINT`: the client spends skill points, with all 45 skills (`CDPClient::SendDoUseSkillPoint`). */
   DOUSESKILLPOINT: 0x000f0003,
   /** `PACKETTYPE_REMOVEAPPLETTASKBAR` (`MsgHdr.h:270`): the client empties a slot of the applet row (`SendRemoveAppletTaskBar`). */
