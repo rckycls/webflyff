@@ -43,6 +43,8 @@ const MOTIONS = new Map<number, { frames: number; hits: number[] }>([
   [Mti.VAG_ONE_CLEANHIT, { frames: 51, hits: [27] }],
   [Mti.VAG_ONE_BRANDISH, { frames: 61, hits: [7, 23, 39] }],
   [Mti.VAG_ONE_OVERCUTTER, { frames: 51, hits: [23] }],
+  // 2026-11-30 (blinkpool): Blinkpool's shot, its dwUseMotion 1066 + 2 with no cast time (MoverSkill.cpp:812-825)
+  [1068, { frames: 40, hits: [20] }],
 ]);
 /** Any other motion: 24 frames (a swing at speed 1 ends in 46 steps) and no blow. */
 const OTHER_MOTION = { frames: 24, hits: [] as number[] };
@@ -74,11 +76,14 @@ type Sent =
   | ['endSkillQueue']
   | ['doUseSkillPoint', SkillSlot[]]
   | ['behavior']
-  | ['getDestObj'];
+  | ['getDestObj']
+  | ['teleSkill', Vec3];
 
 interface RigOptions {
   /** Piece 7 M3: the item cast's guard (`ItemCast.interrupt`). */
   interruptCast?: () => boolean;
+  /** 2026-11-30 (blinkpool): the point under the mouse (`SkillUseWorld.telePoint`); none by default. */
+  telePoint?: (own: Mover, range: number) => Vec3 | null;
   /** The own skill slots; Clean Hit and Flurry at 1 by default. */
   skills?: SkillSlot[];
   /** The action slot's shortcuts (TASKBAR's queue); none by default. */
@@ -166,16 +171,24 @@ function rig(options: RigOptions = {}) {
     sendEndSkillQueue: () => void sent.push(['endSkillQueue']),
     sendDoUseSkillPoint: (skills: readonly SkillSlot[]) => void sent.push(['doUseSkillPoint', [...skills]]),
     sendMagicAttack: () => {}, sendRangeAttack: () => {}, // Piece 7 M2: the wand's and the bow's shots, not used here
+    sendTeleSkill: (pos: Vec3) => void sent.push(['teleSkill', [...pos] as Vec3]), // 2026-11-30 (blinkpool)
   };
   const focus = new Focus(session);
   const skills = new SkillUse(session, focus, () => numbers, () => now, data, {
     tick: () => 1000n, ground: () => ground, ...(options.interruptCast !== undefined ? { interruptCast: options.interruptCast } : {}),
+    ...(options.telePoint !== undefined ? { telePoint: options.telePoint } : {}),
   });
   const loop = new AttackLoop(session, focus, world, () => numbers, { tick: () => 1000n }, data.movers, skills);
   skills.attack = loop;
   world.onUseSkill = (casterId, message, started) => skills.onUseSkill(casterId, message, started);
+  world.onBlinkpool = (own) => skills.blink(own); // 2026-11-30 (blinkpool), as the world screen wires it
   const texts: string[] = [];
   skills.onText = (id) => texts.push(id);
+  // 2026-11-30 (blinkpool): the presses the client refused (Auto Play's skillFailed) and Blinkpool's marks
+  const refused: number[] = [];
+  skills.onRefused = (index) => void refused.push(index);
+  const marks: Vec3[] = [];
+  skills.onTeleMark = (pos) => void marks.push([...pos] as Vec3);
   now = 10_000;
 
   const combat: CombatEvent[] = [];
@@ -221,7 +234,7 @@ function rig(options: RigOptions = {}) {
   const skillHits = (): CombatEvent[] => combat.filter((e) => e.kind === 'skillHit');
   return {
     world, own, numbers, skills, loop, focus, sent, sentAt, texts, combat, ownEvents, step, steps, until, apply, useSkill,
-    tap, kinds, skillHits, monster: world.movers.get(MONSTER_ID)!, player: world.movers.get(PLAYER_ID)!, now: () => now,
+    tap, kinds, skillHits, refused, marks, monster: world.movers.get(MONSTER_ID)!, player: world.movers.get(PLAYER_ID)!, now: () => now,
     setNow: (t: number) => {
       now = t;
     },
@@ -774,7 +787,7 @@ describe('SkillUse: the skill-point spend (DOUSESKILLPOINT\'s three answers)', (
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       const session = {
-        sendUseSkill: () => {}, sendEndSkillQueue: () => {}, sendDestObj: () => {}, sendBehavior: () => {},
+        sendUseSkill: () => {}, sendEndSkillQueue: () => {}, sendDestObj: () => {}, sendBehavior: () => {}, sendTeleSkill: () => {},
         sendDoUseSkillPoint: () => {
           throw new Error('a skill array has 45 slots, not 3');
         },
@@ -894,10 +907,9 @@ describe('SkillUse: a bow skill needs arrows (CMD_SetUseSkill, IsBullet; Piece 7
   });
 });
 
-describe('SkillUse: the from-behind rule and Blinkpool (MoverMove.cpp:128-153; plan Decisions 8; Piece 7 M2)', () => {
+describe('SkillUse: the from-behind rule (MoverMove.cpp:128-153; Piece 7 M2)', () => {
   // SI_ACR_YOYO_SNITCH: AS_BACK (dwAtkStyle 8), a yoyo's melee skill
   const SNITCH = { ...vagrantSkills().get(1)!, id: 203, name: 'Snitch', job: 2, atkStyle: 8 } as WebSkill;
-  const BLINKPOOL = { ...vagrantSkills().get(1)!, id: 107, name: 'Blinkpool', job: 4, skillType: 1, exeTarget: 7, useChance: 12 } as WebSkill;
 
   it('Snitch from the front says TID_GAME_NEVERKILLSTOP and sends nothing; from behind it goes', () => {
     // the Aibatt 5 m east faces west (270): the own player is before it
@@ -915,15 +927,95 @@ describe('SkillUse: the from-behind rule and Blinkpool (MoverMove.cpp:128-153; p
     behind.skills.useSlot(0);
     behind.until(() => behind.sent.some((s) => s[0] === 'useSkill'));
     expect(behind.texts).toEqual([]);
+    expect(front.refused).toEqual([0]); // 2026-11-30 (blinkpool): told as refused, for Auto Play
+    expect(behind.refused).toEqual([]);
+  });
+});
+
+// 2026-11-30 (blinkpool): it replaces "Blinkpool says it is not in the browser yet and sends nothing" (Piece 7 M2's refusal,
+// which Auto Play's Support mode kept firing on a phone, owner's screenshot)
+describe('SkillUse: Blinkpool (MoverMsg.cpp:227-358, MoverMove.cpp:106-125, MoverActEvent.cpp:541-564; 2026-11-30)', () => {
+  // SI_MAG_MAG_BLINKPOOL as the catalog has it: KT_MAGIC, EXT_MAGIC, WUI_TARGETCURSORPTZ, dwUseMotion 1066, 20 levels
+  const BLINKPOOL = {
+    ...vagrantSkills().get(1)!, id: 107, name: 'Blinkpool', job: 4, skillType: 1, exeTarget: 7, useChance: 12, useMotion: 1066,
+    attackRange: 5, maxLevel: 20,
+  } as WebSkill;
+  /** The own player (at 100, 0, 100, facing east) with Blinkpool at `level` in slot 0, the mouse on `point`. */
+  const blinkRig = (point: Vec3 | null, level = 1, ground?: Ground) => rig({
+    catalog: [BLINKPOOL], skills: [{ skill: BLINKPOOL.id, level }, ...skillsAt(1, 1).slice(1)], telePoint: () => point,
+    ...(ground !== undefined ? { ground } : {}),
+  });
+  /** The World's USESKILL for `casterId`'s Blinkpool: on itself, no cast time (its levels' dwCastingTime 0). */
+  const blinkUse = (casterId: number): WorldMessage =>
+    ({ type: 'useSkill', skill: BLINKPOOL.id, level: 1, targetId: casterId, useType: 0, castingTime: 0 });
+  const teleSkills = (r: ReturnType<typeof rig>): Sent[] => r.sent.filter((s) => s[0] === 'teleSkill');
+
+  it('at the point under the mouse: turned to it, its mark, USESKILL on the player itself; at the hit TELESKILL with the point; SETPOS puts the player there', () => {
+    // 6 m east and 8 m north: 10 m, within level 1's 14 m
+    const r = blinkRig([106, 0, 92]);
+    r.skills.useSlot(0);
+    r.until(() => r.sent.some((s) => s[0] === 'useSkill'));
+    expect(r.sent.filter((s) => s[0] === 'useSkill')).toEqual([['useSkill', 0, OWN_ID, 0]]);
+    expect(r.marks).toEqual([[106, 0, 92]]);
+    // SetAngle( GetDegree( vPos, GetPos() ) ): acos( 0.8 ), east of north
+    expect(r.own.act.body.angle).toBeCloseTo(36.87, 1);
+    expect(r.texts).toEqual([]);
+    expect(r.refused).toEqual([]);
+    expect(teleSkills(r)).toEqual([]);
+    // the World begins it: its shot motion, and at its hit TELESKILL with the point, once
+    r.apply(OWN_ID, blinkUse(OWN_ID));
+    expect(r.skills.pending).toBe(false);
+    r.until(() => teleSkills(r).length > 0, 120);
+    expect(teleSkills(r)).toEqual([['teleSkill', [106, 0, 92]]]);
+    expect(r.skillHits()).toEqual([{ kind: 'skillHit', casterId: OWN_ID, targetId: OWN_ID, skill: BLINKPOOL.id, landed: false, level: 1 }]);
+    r.apply(OWN_ID, { type: 'setPos', pos: [106, 0, 92] });
+    expect(r.own.act.body.pos).toEqual([106, 0, 92]);
+    r.steps(60);
+    expect(teleSkills(r)).toHaveLength(1);
   });
 
-  it('Blinkpool says it is not in the browser yet and sends nothing', () => {
-    const r = rig({ catalog: [BLINKPOOL], skills: [{ skill: BLINKPOOL.id, level: 1 }, ...skillsAt(1, 1).slice(1)] });
-    r.tap(MONSTER_ID);
+  it('farther than its range: the range along the way, 14 m at level 1 and 20 m at level 20', () => {
+    for (const [level, x] of [[1, 114], [20, 120]] as const) {
+      const r = blinkRig([130, 0, 100], level);
+      r.skills.useSlot(0);
+      r.until(() => r.marks.length > 0);
+      expect(r.marks[0]![0]).toBeCloseTo(x, 4);
+      expect(r.marks[0]![1]).toBe(0);
+      expect(r.marks[0]![2]).toBeCloseTo(100, 4);
+    }
+  });
+
+  it('nothing under the mouse: TID_GAME_NOMOVING, nothing sent, the press told as refused', () => {
+    const r = blinkRig(null);
     r.skills.useSlot(0);
     r.steps(20);
-    expect(r.texts).toEqual(['WEB_BLINKPOOL_NOT_YET']);
+    expect(r.texts).toEqual(['TID_GAME_NOMOVING']);
     expect(r.sent).toEqual([]);
+    expect(r.refused).toEqual([0]);
+    expect(r.skills.commanding).toBe(false);
+  });
+
+  it('an object between the player and the point: TID_GAME_BLOCKTARGETING on arrival, no mark, no USESKILL', () => {
+    const r = blinkRig([110, 0, 100], 1, { ...terrainGround(() => 0), objectsNear: () => [wallAt(105)] });
+    r.skills.useSlot(0);
+    r.steps(20);
+    expect(r.texts).toEqual(['TID_GAME_BLOCKTARGETING']);
+    expect(r.sent.filter((s) => s[0] === 'useSkill')).toEqual([]);
+    expect(r.marks).toEqual([]);
+    expect(r.refused).toEqual([0]);
+  });
+
+  it('another player\'s Blinkpool sends nothing; only the own one\'s hit sends TELESKILL', () => {
+    const r = blinkRig([110, 0, 100]);
+    r.skills.useSlot(0);
+    r.until(() => r.sent.some((s) => s[0] === 'useSkill'));
+    r.apply(PLAYER_ID, blinkUse(PLAYER_ID));
+    r.steps(60);
+    expect(r.skillHits().map((e) => e.kind === 'skillHit' && e.casterId)).toEqual([PLAYER_ID]);
+    expect(teleSkills(r)).toEqual([]);
+    r.apply(OWN_ID, blinkUse(OWN_ID));
+    r.until(() => teleSkills(r).length > 0, 120);
+    expect(teleSkills(r)).toEqual([['teleSkill', [110, 0, 100]]]);
   });
 });
 

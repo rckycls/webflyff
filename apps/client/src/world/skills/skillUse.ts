@@ -22,9 +22,11 @@ import type { Shortcut, SkillSlot, Vec3, WorldMessage } from '@flyffweb/protocol
 import { attackAble, setOwnDestObj, tellUntoldWalk } from '../combat/attackLoop';
 import type { OwnSkills } from '../combat/attackLoop';
 import type { Focus } from '../combat/focus';
-import { sightBlocked } from '../combat/lineOfSight';
+import { objLineBlocked, sightBlocked } from '../combat/lineOfSight';
 import type { GameData } from '../gameData';
 import type { OwnState } from '../OwnState';
+import { getDegree } from '../sim/ActionMover';
+import { HAttr } from '../sim/collision';
 import type { Ground } from '../sim/collision';
 import { ActMsg, Ext, Ik3, ObjSta, ObjStaF, Si, Sut, Wui } from '../sim/constants';
 import { clearDestObj } from '../sim/moverRules';
@@ -32,17 +34,17 @@ import type { SimMover } from '../sim/moverRules';
 import type { WorldSession } from '../WorldSession';
 import { isDie } from '../WorldState';
 import type { Mover } from '../WorldState';
+import { blinkDestination, blinkRange } from './blinkpool';
 
 const f32 = Math.fround;
 
 /** What the skill use sends. */
 export type SkillUseSession = Pick<
-  WorldSession, 'sendUseSkill' | 'sendEndSkillQueue' | 'sendDestObj' | 'sendBehavior' | 'sendDoUseSkillPoint'
+  WorldSession, 'sendUseSkill' | 'sendEndSkillQueue' | 'sendDestObj' | 'sendBehavior' | 'sendDoUseSkillPoint' | 'sendTeleSkill'
 >;
 
-/** `SI_MAG_MAG_BLINKPOOL` (`Resource/defineSkill.h:81`), and the web's own line for it (plan, Decisions 8). */
-const BLINKPOOL = 107;
-export const BLINKPOOL_NOT_YET = 'WEB_BLINKPOOL_NOT_YET';
+/** 2026-11-30 (blinkpool): `vStart.y += 1.0f` (`MoverMove.cpp:113`, `MoverActEvent.cpp:549`): Blinkpool's line starts a metre up. */
+const BLINK_RAISE = f32(1);
 /** `AS_BACK` (`Resource/defineAttribute.h:45`): a skill used from behind. */
 const AS_BACK = 8;
 /** `if( fDir < 0.3f )` (`MoverMove.cpp:145`). */
@@ -82,6 +84,13 @@ export interface SkillUseWorld {
   ground?: () => Ground | undefined;
   /** Piece 7 M3: true while an item casts, having sent its cancel (`ItemCast.interrupt`): the skill is refused. */
   interruptCast?: () => boolean;
+  /**
+   * 2026-11-30 (blinkpool): the point a `WUI_TARGETCURSORPTZ` skill (Blinkpool) is used at, for the own mover `own` and
+   * the skill's range `range` (m): on the desktop the ground or object under the mouse (`ClientPointToVector( ..., TRUE )`,
+   * `MoverMsg.cpp:240`), on the phone `range` ahead of the way the player faces (`blinkAhead`); null where there is none
+   * (`TID_GAME_NOMOVING`). None given: never a point.
+   */
+  telePoint?: (own: Mover, range: number) => Vec3 | null;
 }
 
 /** The spec's guard against a server that drops a request without a word (§3.11, [skills §8.3]): 2 s, then it is over. */
@@ -134,10 +143,12 @@ const isSlotIndex = (index: number): boolean => Number.isInteger(index) && index
  *
  * Left out: flying (the own mover is on the ground), the party skills (`m_dwType == 2`), the private shop's vendor, the
  * arrow a bow skill needs (`IsBullet`: the catalog keeps no `dwLinkKindBullet`; no Vagrant skill needs one), the cast of
- * `STATE_BASEMOTION_MODE`, the teleport skills (`WUI_TARGETCURSORPTZ`, `SI_MAG_MAG_BLINKPOOL`), the skills used from
- * behind (`AS_BACK`: the catalog keeps no `dwAtkStyle`; no Vagrant skill is one), the Ctrl key (`bControl`, which only PK
- * reads, is always sent FALSE, and the PK event's rule for a good skill on a chaotic player with it), the combat music, and
- * `MVRF_SKILL`, which nothing on the client reads.
+ * `STATE_BASEMOTION_MODE`, the skills used from behind (`AS_BACK`: the catalog keeps no `dwAtkStyle`; no Vagrant skill is
+ * one), the Ctrl key (`bControl`, which only PK reads, is always sent FALSE, and the PK event's rule for a good skill on a
+ * chaotic player with it), the combat music, and `MVRF_SKILL`, which nothing on the client reads.
+ *
+ * 2026-11-30 (blinkpool): Blinkpool (`WUI_TARGETCURSORPTZ`) is in: its point as it is used (`telePos`, `m_vTelePos`), the
+ * line to it on arrival, and its TELESKILL at the hit (`blink`); see `blinkpool.ts`.
  */
 export class SkillUse implements OwnSkills {
   /** The attack loop's side, which the world screen sets; until then, the rules' own verdict and nothing more. */
@@ -147,7 +158,17 @@ export class SkillUse implements OwnSkills {
    * behind an obstacle. Its owner shows it in the messages window.
    */
   onText: (id: string) => void = () => {};
+  /**
+   * 2026-11-30 (blinkpool): a press of the skill in slot `skillIndex` that the client refused, nothing sent and nothing
+   * reserved (`CMD_SetUseSkill` refused, or on arrival a line blocked, a skill from the front, a level the server drops):
+   * Auto Play's `skillFailed`, which no server answer would ever tell it.
+   */
+  onRefused: (skillIndex: number) => void = () => {};
+  /** 2026-11-30 (blinkpool): `CreateSfx( XI_GEN_MOVEMARK01, m_vTelePos )` (`MoverMove.cpp:123-124`): Blinkpool's mark at its point. */
+  onTeleMark: (pos: Vec3) => void = () => {};
 
+  /** 2026-11-30 (blinkpool): `CWndWorld::m_vTelePos`: Blinkpool's point (D3D), set as it is used, gone once sent; null before. */
+  private telePos: Vec3 | null = null;
   /** `REQ_USESKILL`: when the USESKILL waiting for its answer went (ms), or null. */
   private requestAt: number | null = null;
   /** When the DOUSESKILLPOINT waiting for its answer went (ms), or null. */
@@ -373,6 +394,29 @@ export class SkillUse implements OwnSkills {
   }
 
   /**
+   * 2026-11-30 (blinkpool): `CMover::OnMagicSkill`'s Blinkpool on the client (`MoverActEvent.cpp:541-564`), at the hit of
+   * the own Blinkpool the server began (`WorldState.onBlinkpool`): the line from a metre over the feet to the point; blocked,
+   * no reserved skill and `TID_GAME_BLOCKTARGETING`; else TELESKILL with the point, which the World takes once for the
+   * Blinkpool it began and answers with SETPOS. Not Neuz's: the point goes once sent (Neuz keeps it, and would send it
+   * again at a second hit, which the World refuses), and with no point nothing is sent (Neuz's would be (0, 0, 0)).
+   */
+  blink(own: Mover): void {
+    const to = this.telePos;
+    if (to === null) return;
+    if (this.blinkBlocked(own, to)) {
+      this.next = null;
+      this.onText('TID_GAME_BLOCKTARGETING');
+      return;
+    }
+    this.telePos = null;
+    try {
+      this.session.sendTeleSkill(to);
+    } catch (error) {
+      console.error('could not send TELESKILL:', error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  /**
    * `ProcessMoveArrival`'s `OBJACT_USESKILL` (`MoverMove.cpp:80-184`), which the attack loop's arrival hands it as the own
    * mover comes in range of `target`: false with no skill command. The command ends whatever happens (`SetCmd(
    * OBJACT_NONE )`, :262). It goes on only once `m_SkillTimer` is out, or with a key let go since the last press
@@ -394,6 +438,7 @@ export class SkillUse implements OwnSkills {
     if (this.blocked(own, target)) {
       this.onText('TID_GAME_BLOCKTARGETING');
       this.next = null;
+      this.onRefused(cmd.index);
       return true;
     }
     // Piece 7 M2: an AS_BACK skill (Snitch) only from behind its target (MoverMove.cpp:128-153): the way to it against
@@ -401,11 +446,28 @@ export class SkillUse implements OwnSkills {
     const slot = this.own()?.skills[cmd.index];
     if (slot !== undefined && this.data.skills.get(slot.skill)?.atkStyle === AS_BACK && !fromBehind(own, target)) {
       this.onText('TID_GAME_NEVERKILLSTOP');
+      this.onRefused(cmd.index);
       return true;
     }
     if (this.requestAt === null) {
+      // 2026-11-30 (blinkpool): Blinkpool's line from a metre over the feet to its point (MoverMove.cpp:106-125): blocked,
+      // TID_GAME_BLOCKTARGETING and no reserved skill, and nothing more (its `break` skips the stop below); else its mark
+      // at the point (XI_GEN_MOVEMARK01), then USESKILL at the player itself
+      if (slot?.skill === Si.MAG_MAG_BLINKPOOL) {
+        const to = this.telePos;
+        if (to === null || this.blinkBlocked(own, to)) {
+          this.next = null;
+          this.onText('TID_GAME_BLOCKTARGETING');
+          this.onRefused(cmd.index);
+          return true;
+        }
+        this.onTeleMark(to);
+      }
       if (this.sendable(cmd.index) && this.sendUseSkill(cmd)) this.requestAt = now;
-      else this.onClearUseSkill();
+      else {
+        this.onClearUseSkill();
+        this.onRefused(cmd.index);
+      }
     }
     clearDestObj(own);
     own.act.sendActMsg(ActMsg.STOP);
@@ -463,6 +525,7 @@ export class SkillUse implements OwnSkills {
     const result = this.cmdSetUseSkill(own, find, this.focus.targetId ?? NULL_ID, index, Sut.NORMAL);
     this.next = null;
     if (!result && own.act.state & ObjSta.ATK_ALL) this.next = index;
+    else if (!result) this.onRefused(index); // 2026-11-30 (blinkpool): for Auto Play
   }
 
   /** `CWndWorld::UseSkill` (`WndWorld.cpp:9139-9157`) on the ground: the action slot is reserved (`NEXTSKILL_ACTIONSLOT`). */
@@ -519,7 +582,8 @@ export class SkillUse implements OwnSkills {
    * `CMover::CMD_SetUseSkill( idTarget, nSkillIdx, sutType )` (`MoverMsg.cpp:172-423`) on the client: the command goes
    * first (`m_oaCmd = OBJACT_NONE`, the melee one too); refused (false) while flying, attacking, jumping, knocked flying
    * or dead, or for a slot with no skill of the catalog. The target: the own mover for `WUI_NOW`, the focus for
-   * `WUI_TARGETINGOBJ` (:209-224). Another mover in view as target must be attackable for a harmful skill
+   * `WUI_TARGETINGOBJ` (:209-224), the own mover for `WUI_TARGETCURSORPTZ` with its point (:227-358, 2026-11-30
+   * blinkpool). Another mover in view as target must be attackable for a harmful skill
    * (`IsAttackAble`, with its side effects) and alive, but for the resurrection, which wants a dead player. Then by
    * `dwExeTarget` (:390-416): the own mover for a skill on oneself or around oneself, oneself too for `EXT_ANOTHERWITH`
    * with no target, and no skill at all with no target for the rest; the walk to it, `GetAttackRange( dwAttackRange )`
@@ -540,11 +604,6 @@ export class SkillUse implements OwnSkills {
     if (skill === undefined) return false;
     // Piece 7 M3: an item casting (STATE_BASEMOTION_MODE): its cancel, and no skill (MoverMsg.cpp:196-202)
     if (this.world.interruptCast?.() === true) return false;
-    // Piece 7 M2: Blinkpool's teleport (SendTeleSkill, MoverActEvent.cpp:533-551) is not built: refused with a word
-    if (skill.id === BLINKPOOL) {
-      this.onText(BLINKPOOL_NOT_YET);
-      return false;
-    }
     // Piece 7 M2: a skill that shoots bullets needs them in the arrow slot (IsBullet, Mover.cpp:8461-8498)
     const link = skill.linkKindBullet ?? -1;
     if (link !== -1 && this.own()?.bullet()?.kind2 !== link) {
@@ -554,6 +613,22 @@ export class SkillUse implements OwnSkills {
     let targetId = idTarget;
     if (skill.useChance === Wui.NOW) targetId = own.objectId;
     else if (skill.useChance === Wui.TARGETINGOBJ && this.focus.targetId !== null) targetId = this.focus.targetId;
+    else if (skill.useChance === Wui.TARGETCURSORPTZ) {
+      // 2026-11-30 (blinkpool): WUI_TARGETCURSORPTZ (MoverMsg.cpp:227-358): on the player itself, at the point the cursor
+      // stands on (`telePoint`; none: TID_GAME_NOMOVING and refused), the player turned toward it, Neuz's rules taking it
+      // to within the level's range and off land that forbids it, kept for the arrival and the hit (m_vTelePos)
+      targetId = own.objectId;
+      const pos = own.act.body.pos;
+      const range = blinkRange(slot?.level ?? 1);
+      const picked = this.world.telePoint?.(own, range) ?? null;
+      if (picked === null) {
+        this.onText('TID_GAME_NOMOVING');
+        return false;
+      }
+      act.body.angle = getDegree(picked, pos);
+      const ground = this.world.ground?.();
+      this.telePos = blinkDestination(pos, picked, range, (x, z) => ground?.landAttr(x, z) ?? HAttr.NONE);
+    }
     if (targetId !== own.objectId) {
       const target = find(targetId);
       if (target !== undefined) {
@@ -603,5 +678,11 @@ export class SkillUse implements OwnSkills {
   /** The line of sight from the own mover to `target` (`sightBlocked`, `IntersectObjLine`, `WorldIntersect.cpp:745-813`). */
   private blocked(own: Mover, target: SimMover): boolean {
     return sightBlocked(this.world.ground?.(), own.act.body.pos, target.act.body.pos);
+  }
+
+  /** 2026-11-30 (blinkpool): Blinkpool's line, from a metre over the own mover's feet to its point `to` as it is. */
+  private blinkBlocked(own: Mover, to: Vec3): boolean {
+    const [x, y, z] = own.act.body.pos;
+    return objLineBlocked(this.world.ground?.(), [x, f32(y + BLINK_RAISE), z], to);
   }
 }

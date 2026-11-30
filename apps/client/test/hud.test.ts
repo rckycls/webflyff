@@ -2499,7 +2499,7 @@ describe('SkillWindow (CWndSkillTreeEx, WndField.cpp:6649-8393)', () => {
     // the window's Finish goes through the skill use, as the world screen wires it
     const sent: SkillSlot[][] = [];
     const session = {
-      sendUseSkill: () => {}, sendEndSkillQueue: () => {}, sendDestObj: () => {}, sendBehavior: () => {}, sendSetTarget: () => {},
+      sendUseSkill: () => {}, sendEndSkillQueue: () => {}, sendDestObj: () => {}, sendBehavior: () => {}, sendSetTarget: () => {}, sendTeleSkill: () => {},
       sendDoUseSkillPoint: (skills: readonly SkillSlot[]) => void sent.push(skills.map((slot) => ({ ...slot }))),
     };
     const skillUse = new SkillUse(session, new Focus(session), () => own, () => 0, { skills: new Map(SKILLS), texts: SKILL_TEXTS, movers: new Map() });

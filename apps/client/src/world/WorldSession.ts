@@ -3,7 +3,7 @@ import {
   encodeAddAppletTaskBar, encodeAddItemTaskBar, encodeDestPos, encodeRemoveAppletTaskBar, encodeDoUseSkillPoint, encodeEndSkillQueue, encodeGetDestObj, encodeJoin,
   encodeHonorTitleChange, encodeMeleeAttack, encodeModifyStatus, encodePing, encodePlayerBehavior, encodePlayerCorr, encodePlayerMoved,
   encodePlayerSetDestObj, encodePreJoin, encodeRemoveItemTaskBar, encodeRevivalToLodestar, encodeSetTarget,
-  encodeSkillTaskBar, encodeUseSkill, encodeWorldKeepAlive, readBundle,
+  encodeSkillTaskBar, encodeTeleSkill, encodeUseSkill, encodeWorldKeepAlive, readBundle,
   encodeUseItem, encodeEquipItem, encodeMoveItem, encodeDropItem, encodeRevival, encodeChat,
   encodeNpcDialog, encodeNpcDialogOpen, encodeOpenShop, encodeCloseShop, encodeBuyItem, encodeBuyChipItem, encodeSellItem, encodeTeleporter,
   encodeNpcBuff, encodeQuestCheck, encodeEnchant, encodePiercing, encodeRandomScroll, encodeDoUseItemTarget,
@@ -603,6 +603,14 @@ export class WorldSession {
   sendUseSkill(index: number, targetId: number, useType: 0 | 1, control = false): void {
     this.onOwnAttack?.();
     this.playingCache()?.send(encodeUseSkill(index, serverIdOf(targetId), useType, control));
+  }
+
+  /**
+   * 2026-11-30 (blinkpool): TELESKILL (`CDPClient::SendTeleSkill`, `Neuz/DPClient.cpp:9840-9845`): the D3D point Blinkpool
+   * blinks the player to, at the hit of the Blinkpool the server began. Sent only while playing.
+   */
+  sendTeleSkill(pos: Vec3): void {
+    this.playingCache()?.send(encodeTeleSkill(pos));
   }
 
   /**

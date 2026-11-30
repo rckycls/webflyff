@@ -773,6 +773,7 @@ class Player implements SkillPlayer {
       sendEndSkillQueue: () => session.sendEndSkillQueue(),
       sendDestObj: (targetId, range) => sends.sendDestObj(targetId, range),
       sendBehavior: (move) => session.sendBehavior(move),
+      sendTeleSkill: (pos) => session.sendTeleSkill(pos), // 2026-11-30 (blinkpool)
     };
     const skillUse = new SkillUse(skillSends, focus, () => this.own, () => performance.now(), gameData!, {
       tick: () => entry.clock.tick(), ground: () => ground,

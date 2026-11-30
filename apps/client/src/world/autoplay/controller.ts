@@ -8,7 +8,7 @@ import type { InventoryItem, Vec3 } from '@flyffweb/protocol';
 import { buffOf, itemBuffOn, pickBuff } from './buffs';
 import type { BuffShown } from '../buffs';
 import { PotionPacer, countOf, findStack, gaugeOf, pickPotion } from './potions';
-import { SkillTimers, pickReadySkill } from './skillTimers';
+import { FAILS_TO_SKIP, SkillTimers, pickReadySkill } from './skillTimers';
 import type { Gauges } from './potions';
 import { GAUGE_ROWS } from './settings';
 import type { AutoPlaySettings, BuffEntry, GaugeRow } from './settings';
@@ -72,7 +72,7 @@ export interface AutoPlayHooks {
   useActionSlot(): void;
   /** `SkillUse.useSlot(skillIndex)`: on the target, or on oneself for a skill on oneself. */
   useSkill(skillIndex: number): void;
-  /** The skill slot holds a learned skill. */
+  /** The skill slot holds a learned skill that Auto Play uses (2026-11-30, blinkpool: not Blinkpool, `autoPlayUses`). */
   skillKnown(skillIndex: number): boolean;
   /** The own MP and FP pay for it at its level. */
   skillCostOk(skillIndex: number): boolean;
@@ -201,6 +201,10 @@ export class AutoPlay {
   private itemBuff: { index: number; at: number } | null = null;
   /** Buff items that showed no buff: skipped while this controller lives. */
   private readonly noBuffItems = new Set<number>();
+  /** 2026-11-30 (blinkpool): the bot's own casts the client refused in a row, by skill slot, until the server takes one. */
+  private readonly clientFails = new Map<number, number>();
+  /** 2026-11-30 (blinkpool): skill slots refused FAILS_TO_SKIP times in a row: never cast again this run. */
+  private readonly failedSkills = new Set<number>();
   /** An error inside Auto Play (WorldScreen reports it once). */
   onError: (error: unknown) => void = () => {};
 
@@ -344,6 +348,8 @@ export class AutoPlay {
     this.castWait = -Infinity;
     this.buffing = false;
     this.bagIsFull = h.bagFull();
+    this.clientFails.clear();
+    this.failedSkills.clear();
   }
 
   /** Stops the farm bot and says why (once). */
@@ -454,11 +460,15 @@ export class AutoPlay {
       case 'skillOk':
         if (this.target !== null) this.stuck.attacked(now);
         this.timers.ok(e.skillIndex, now);
+        this.clientFails.delete(e.skillIndex);
         this.answered(now);
         break;
       case 'skillRefused':
         this.timers.refused(e.skillIndex >= 0 ? e.skillIndex : this.lastSkill ?? -1, now);
         this.answered(now);
+        break;
+      case 'skillFailed':
+        this.clientFailed(e.skillIndex, e.name, now);
         break;
       case 'chainEnded':
         this.answered(now);
@@ -476,6 +486,28 @@ export class AutoPlay {
   private answered(now: number): void {
     this.castWait = now + CAST_GAP_MS;
     this.buffing = false;
+  }
+
+  /**
+   * 2026-11-30 (blinkpool; the owner's screenshot: one refused skill's red line over and over): the client refused the
+   * bot's own cast of slot `skillIndex` and sent nothing. It used to wait CAST_SAFETY_MS for an answer that never comes and
+   * cast it again, for ever. Now: answered at once (the next skill a second later), this slot 3 s later, and after
+   * FAILS_TO_SKIP refusals in a row, never again this run, said once. A press that is not the bot's last cast is not its own.
+   */
+  private clientFailed(skillIndex: number, name: string, now: number): void {
+    if (skillIndex !== this.lastSkill) return;
+    this.timers.refused(skillIndex, now);
+    this.answered(now);
+    const fails = (this.clientFails.get(skillIndex) ?? 0) + 1;
+    this.clientFails.set(skillIndex, fails);
+    if (fails < FAILS_TO_SKIP || this.failedSkills.has(skillIndex)) return;
+    this.failedSkills.add(skillIndex);
+    this.hooks.say(`Auto Play: ${name} cannot be used, so it is skipped.`);
+  }
+
+  /** 2026-11-30 (blinkpool): a skill slot the bot may cast: learned, one Auto Play uses, not skipped this run. */
+  private skillUsable(skillIndex: number): boolean {
+    return this.hooks.skillKnown(skillIndex) && !this.failedSkills.has(skillIndex);
   }
 
   private dropLoot(id: number): void {
@@ -595,7 +627,7 @@ export class AutoPlay {
     const g = h.gauges();
     const action = pickSupportAction({
       self: { objectId: self.objectId, hp: g.hp, maxHp: g.maxHp, pos: self.act.body.pos }, partner, settings: this.settings.support,
-      ready: (i) => h.skillKnown(i) && h.skillCostOk(i) && this.timers.ready(i, now),
+      ready: (i) => this.skillUsable(i) && h.skillCostOk(i) && this.timers.ready(i, now),
       resurrectSkill: h.resurrectSkill(), buffSkillId: (i) => h.buffSkillId(i),
     });
     const canCast = now >= this.castWait && !h.chainBusy();
@@ -689,7 +721,7 @@ export class AutoPlay {
   private skillStep(now: number): boolean {
     const h = this.hooks, skills = this.settings.skills;
     if (now < this.castWait || h.chainBusy()) return false;
-    const ready = pickReadySkill(skills.ready, this.timers, (i) => h.skillCostOk(i), (i) => h.skillKnown(i), now);
+    const ready = pickReadySkill(skills.ready, this.timers, (i) => h.skillCostOk(i), (i) => this.skillUsable(i), now);
     if (ready !== null) {
       this.cast(now, () => h.useSkill(ready), ready);
       return true;
@@ -725,7 +757,7 @@ export class AutoPlay {
     const list = this.settings.skills.buffs;
     if (list.length === 0 || now < this.castWait || h.chainBusy() || !h.standing()) return false;
     const usable = (e: BuffEntry): boolean => (e.kind === 'skill'
-      ? h.skillKnown(e.index) && h.skillCostOk(e.index) && this.timers.ready(e.index, now)
+      ? this.skillUsable(e.index) && h.skillCostOk(e.index) && this.timers.ready(e.index, now)
       : !this.noBuffItems.has(e.index) && this.itemBuff === null && findStack(h.inventory(), e.index) !== undefined
         && h.cooldownLeft(e.index) === 0);
     const entry = pickBuff(list, h.buffs(), (e) => buffOf(e, (i) => h.buffSkillId(i)), usable, now);

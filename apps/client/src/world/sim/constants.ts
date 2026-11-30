@@ -254,6 +254,11 @@ export const Wui = {
   NOW: 1,
   /** On the selected target (the focus). */
   TARGETINGOBJ: 4,
+  /**
+   * 2026-11-30 (blinkpool): at the point of the ground under the mouse when the skill is used (`define.h:21`): Blinkpool
+   * alone (propSkill.txt).
+   */
+  TARGETCURSORPTZ: 12,
 } as const;
 
 /** `KT_*` (`Resource/defineAttribute.h:130-131`): a skill's kind (`ItemProp::dwSkillType`). */
@@ -285,6 +290,8 @@ export const Si = {
   GEN_ATK_COUNTER: 223,
   /** The hero Knight's recall (:210): no attack, so no auto-attack after it. */
   KNT_HERO_DRAWING: 238,
+  /** 2026-11-30 (blinkpool): the Magician's Blinkpool (:81), whose hit sends TELESKILL (`MoverActEvent.cpp:541-564`). */
+  MAG_MAG_BLINKPOOL: 107,
 } as const;
 
 /** `ANILOOP_*` (`Source/_Common/Obj.h:26-28`): how a motion plays (`CModel::m_nLoop`). */

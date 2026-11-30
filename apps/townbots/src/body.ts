@@ -417,6 +417,8 @@ export class BotBody implements BotParts {
       sendEndSkillQueue: () => session.sendEndSkillQueue(),
       sendDestObj: (targetId, range) => sends.sendDestObj(targetId, range),
       sendBehavior: (move) => session.sendBehavior(move),
+      // 2026-11-30 (blinkpool): the skill use's TELESKILL; a bot gives no point (no telePoint), so Blinkpool never goes
+      sendTeleSkill: (pos) => session.sendTeleSkill(pos),
     };
     const skillUse = new SkillUse(skillSends, focus, () => this.own_, () => performance.now(), this.data, {
       tick: () => entry.clock.tick(), ground: () => ground,
