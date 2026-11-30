@@ -50,10 +50,14 @@ New packets (custom range; the builder checks every id is free on main and the o
 | Packet | Way | Body |
 |---|---|---|
 | `PARTY_PUBLIC` 0x8FFF0140 | web client → World | `BYTE` 1 public, 0 private |
-| `PARTY_PUBLIC_STATE` 0x8FFF0141 | World → web client | `BYTE` the own party's flag |
-| `PARTY_FINDER` 0x8FFF0142 | web client → World: empty; World → web client: the list | see below |
-| `PARTY_FINDER_JOIN` 0x8FFF0143 | web client → World | `u_long` the party id, `u_long` its leader's player id |
-| World → Core "flag", "invite sent" and "finder join"; Core → World "flag" | server only | builder's ids and bodies (a World → Core path like `CDPCoreSrvr::OnGCAddParty`, `CORESERVER/DPCoreSrvr.cpp:2247`) |
+| `PARTY_FINDER` 0x8FFF0141 | web client → World | empty: asks for the list |
+| `PARTY_FINDER_JOIN` 0x8FFF0142 | web client → World | `u_long` the party id, `u_long` its leader's player id |
+| snapshot `PARTY_PUBLIC` 0x9A02 | World → web client | `BYTE` the own party's flag |
+| snapshot `PARTY_FINDER` 0x9A03 | World → web client | the list (below) |
+| `PARTY_PUBLIC_CORE` 0x8FFF0143, `PARTY_INVITE_CORE` 0x8FFF0144, `PARTY_FINDER_JOIN_CORE` 0x8FFF0145 | World ↔ Core | the plan's bodies (a World → Core path like `CDPCoreSrvr::OnGCAddParty`, `CORESERVER/DPCoreSrvr.cpp:2247`) |
+
+(World → web client messages are snapshots under the player's own id, as Craft Card's answer 0x9A01. Ids fixed in the
+plan, `docs/superpowers/plans/2026-11-30-party-finder.md`.)
 
 **The flag.** `CParty` (`_Common/party.h`, shared) gets `BOOL m_bPublic`, FALSE for every new party. Only the leader
 may change it, not during a party duel. Path: the leader's `PARTY_PUBLIC` → World (checks leader and duel) → Core
