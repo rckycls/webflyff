@@ -42,6 +42,11 @@ import weeklyChampion from '../../icons/weeklychampion.png';
 import weeklyMvp from '../../icons/weeklymvp.png';
 // custom (owner 2026-11-30): the Party Finder's Join button, in V15's word-button template (scripts/drawJoinButton.ts)
 import buttJoin from '../../icons/buttjoin.png';
+// custom (owner 2026-12-01): the Dungeons window's four word buttons (scripts/drawDungeonButtons.ts)
+import buttEnter from '../../icons/buttenter.png';
+import buttLeave from '../../icons/buttleave.png';
+import buttReady from '../../icons/buttready.png';
+import buttReturn from '../../icons/buttreturn.png';
 
 /** The applets' icon names in `APPLETS` (applets.ts) of the own icons. */
 export const OWN_ICON_FILES = {
@@ -96,6 +101,10 @@ export const OWN_ICONS: ReadonlyMap<string, string> = new Map([
   ['ui/weeklychampion.png', weeklyChampion],
   ['ui/weeklymvp.png', weeklyMvp],
   ['ui/buttjoin.png', buttJoin], // custom (owner 2026-11-30): the Party Finder's Join
+  ['ui/buttready.png', buttReady], // custom (owner 2026-12-01): the Dungeons window's
+  ['ui/buttenter.png', buttEnter],
+  ['ui/buttreturn.png', buttReturn],
+  ['ui/buttleave.png', buttLeave],
   ['ui/icon_jobchange.png', jobChange],
   ['ui/bare/icon_jobchange.png', jobChangeBare],
   ['ui/icon_redeemcode.png', redeemCode],

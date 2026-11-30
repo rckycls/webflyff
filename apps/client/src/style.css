@@ -6164,3 +6164,19 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
   .hud-item-dir .hud-picture-button[data-word]:active { background: linear-gradient(#e9e9e9, #dadada) !important; }
   .world[data-has-item-dir] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
 }
+
+/* custom (owner 2026-12-01): the Dungeons window (world/dungeon/dungeonWindow.ts): V15's list box under a group box's bar of
+   column titles, the party's ready check under it; the four word buttons are FlyffWeb's pictures (ButtReady ...) */
+.hud-dungeons { color: #000000; font: 12px/15px Verdana, Arial, sans-serif; }
+.hud-dungeons .hud-res-static.is-group .hud-res-static-text { left: 3px; }
+.hud-dungeons-head { position: absolute; inset: 0; }
+.hud-dungeons-cell { position: absolute; top: 0; box-sizing: border-box; padding-left: 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hud-dungeons .hud-res-list-rows > [role='option'], .hud-dungeons .hud-res-list-rows > [data-member] { position: relative; height: 15px; }
+.hud-dungeons [data-control][hidden] { display: none; }
+.hud-dungeons [data-state='cannot'] { color: #a00000; }
+/* the phone: the window fitted whole, rows a finger can hit, the buttons' reach wider unseen */
+@media (max-width: 1600px) and (pointer: coarse) {
+  .hud-dungeons[data-mobile-window] { font-size: 12px; }
+  .hud-dungeons[data-phone] .hud-res-list-rows > [role='option'] { height: 36px; line-height: 36px; }
+  .hud-dungeons[data-phone] :is([data-control='WIDC_READY'], [data-control='WIDC_ENTER'], [data-control='WIDC_RETURN'], [data-control='WIDC_LEAVE'])::after { content: ''; position: absolute; inset: -8px; }
+}
