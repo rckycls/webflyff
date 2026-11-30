@@ -230,6 +230,19 @@ export class SkillPlan {
 }
 
 /**
+ * custom (owner 2026-11-30, the shortcuts' red dot): whether the skill window's + would take a level now: unspent points and
+ * a skill that is open (`checkSkill`), below its maximum and costs no more than those points. False with points left over
+ * that no skill can take (every open one at its maximum).
+ */
+export function hasSkillToRaise(
+  skills: readonly SkillSlot[], skillPoint: number, catalog: ReadonlyMap<number, WebSkill>, characterLevel: number, job = 0,
+): boolean {
+  if (skillPoint <= 0) return false;
+  const plan = new SkillPlan(skills, skillPoint, catalog, characterLevel, job);
+  return skills.some((_, index) => plan.plus(index));
+}
+
+/**
  * Whether a skill the player has at `level` may go on the task bar (the applet row and the item bars):
  * `CWndTaskBar::OnDropIcon` takes only a `CT_STEP` or `CT_GENERAL` skill there (`WndTaskBar.cpp:1962-1976` for the row,
  * :2026-2041 for the bars; the loader empties such a slot of another style too, :340-343), and none of level 0 (:1920-1928,

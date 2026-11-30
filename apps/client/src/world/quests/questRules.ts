@@ -133,6 +133,21 @@ export function isEndQuestCondition(quest: OwnQuest, prop: WebQuest, owner: Ques
   return true;
 }
 
+/**
+ * custom (owner 2026-11-30, the shortcuts' red dot): whether a current quest can be handed in now (`isEndQuestCondition`, the
+ * NPCs' "ready" mark): false without the catalog or the player.
+ */
+export function hasQuestToHandIn(
+  quests: Iterable<OwnQuest>, catalog: QuestCatalog | null, owner: QuestOwner | undefined,
+): boolean {
+  if (catalog === null || owner === undefined) return false;
+  for (const quest of quests) {
+    const prop = catalog.get(quest.id);
+    if (prop !== undefined && isEndQuestCondition(quest, prop, owner)) return true;
+  }
+  return false;
+}
+
 const textOf = (texts: Texts, id: string, fallback: string): string => texts.get(id)?.text ?? fallback;
 const grey = (text: string): string => `#cffa0a0a0${text}#nc`;
 

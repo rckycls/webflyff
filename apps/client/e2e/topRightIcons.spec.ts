@@ -452,3 +452,32 @@ for (const { width, height, scale, safe } of [
     await context.close();
   });
 }
+
+// custom (owner 2026-11-30, "add a red dot on shortcuts on top right corner icons if there are something to be done on that
+// icon ... positioned on bottom right of the icon"): stat points to spend mark Character, a skill to raise marks Skill
+test('top-right shortcuts: a red dot at the bottom right of Character with stat points and of Skill with a skill to raise', async ({ page }, info) => {
+  await playGateway(page, createWorldScript({
+    playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE,
+    self: writeAddSelf(SELF_ID, { ...self, player: { ...SELF_PLAYER, own: { ...newVagrantOwn(), remainGP: 3, skillPoint: 2 } } }),
+    others: [writeAddMonster(aibatt.objectId, aibatt)],
+  }));
+  await enterFlaris(page);
+  const tools = page.getByRole('toolbar', { name: 'Window shortcuts', includeHidden: true });
+  const shortcut = (name: string) => tools.getByRole('button', { name, exact: true, includeHidden: true });
+  await expect(shortcut('Character')).toHaveAttribute('data-alert', '');
+  await expect(shortcut('Skill')).toHaveAttribute('data-alert', '');
+  for (const name of ['Bag', 'Quest', 'Teleport', 'World Map']) await expect(shortcut(name)).not.toHaveAttribute('data-alert');
+  await page.evaluate(() => window.__client!.pause());
+  // the dot sits in the icon's bottom right corner, about a third of its size
+  const geometry = await shortcut('Character').locator('.hud-mobile-tool-icon').evaluate((icon) => {
+    const dot = getComputedStyle(icon, '::after');
+    const box = icon.getBoundingClientRect();
+    return { content: dot.content, right: parseFloat(dot.right), bottom: parseFloat(dot.bottom), width: parseFloat(dot.width), icon: box.width };
+  });
+  expect(geometry.content).toBe('""');
+  expect(geometry.right).toBeLessThanOrEqual(0);
+  expect(geometry.bottom).toBeLessThanOrEqual(0);
+  expect(geometry.width / geometry.icon).toBeGreaterThan(0.25);
+  expect(geometry.width / geometry.icon).toBeLessThan(0.4);
+  await tools.screenshot({ path: info.outputPath('red-dots.png') });
+});
