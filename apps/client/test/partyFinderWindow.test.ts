@@ -62,6 +62,15 @@ describe('PartyFinderWindow (custom, owner 2026-11-30)', () => {
     expect(finder.window.element.querySelector('.hud-window-title')!.textContent).toBe('Party Finder');
   });
 
+  it('Join is a V15 picture button like Refresh (owner: "make the buttons uniformed"): FlyffWeb\'s own ButtJoin, 72 x 20', () => {
+    const finder = open(host());
+    const [refresh, join] = [button(finder, 'WIDC_REFRESH'), button(finder, 'WIDC_JOIN')];
+    expect([refresh.className, join.className]).toEqual(['hud-picture-button', 'hud-picture-button']);
+    expect([join.style.width, join.style.height]).toEqual([refresh.style.width, refresh.style.height]);
+    expect(join.style.backgroundImage).toContain('ui/buttjoin.png');
+    expect(join.getAttribute('aria-label')).toBe('Join');
+  });
+
   it('a row per party: its name, the leader, the level with its mark, the job, the members and the party level', () => {
     const finder = open(host());
     finder.setList([LEAD, WINNERS, NAMELESS]);

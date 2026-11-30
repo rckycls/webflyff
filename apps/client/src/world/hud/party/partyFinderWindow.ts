@@ -7,8 +7,9 @@
 //                 advanced party's name or "Advance Party"), the leader, the leader's level with its -M / -H mark, the
 //                 leader's job, the members ("3/8", logged-off members included) and the party level
 //   Refresh       V15's ButtGWRefresh.tga: the list again (also asked when the window opens)
-//   Join          a V15 button with no picture (CTheme::RenderWndButton, as the party window's 10 px button) with its word:
-//                 the chosen party (PARTY_FINDER_JOIN); a double click on a row joins it too. In a party: "Leave your
+//   Join          a V15 picture button like Refresh (owner 2026-11-30: "make the buttons uniformed"): FlyffWeb's own
+//                 ButtJoin, drawn from V15's button template by scripts/drawJoinButton.ts (hud/ownIcons.ts), as V15 has
+//                 no Join picture: the chosen party (PARTY_FINDER_JOIN); a double click on a row joins it too. In a party: "Leave your
 //                 party first." and nothing is sent. The Core decides; its refusal is a party error (210, 211) that
 //                 asks the list again (partyHud.ts); a join that works closes the window (partyHud.ts)
 //
@@ -18,8 +19,6 @@ import type { PartyFinderEntry } from '@flyffweb/protocol';
 import type { Texts } from '../../gameData';
 import { levelMark } from '../../party/partyRules';
 import type { UiArt } from '../art';
-import { place } from '../button';
-import type { ControlRect } from '../button';
 import { ResWindow } from '../resWindow';
 import type { ResLayout } from '../resWindow';
 
@@ -27,8 +26,8 @@ import type { ResLayout } from '../resWindow';
 const MAX_MEMBERS = 8;
 export const LEAVE_FIRST_LINE = 'Leave your party first.';
 export const EMPTY_LINE = 'No public parties right now.';
-/** The Join button: no picture, its word drawn on V15's plain button. */
-const JOIN: ControlRect = { left: 272, top: 270, width: 72, height: 20 };
+/** FlyffWeb's own Join picture (ownIcons.ts), four states of 72 x 20 as V15's word buttons. */
+const JOIN_PICTURE = 'ui/buttjoin.png';
 
 /** The columns: their key, their title, their left and width in the list (420 px across). */
 const COLUMNS: ReadonlyArray<[string, string, number, number]> = [
@@ -46,6 +45,7 @@ function layout(mobile: boolean): ResLayout {
       { kind: 'list', id: 'WIDC_LISTBOX1', rect: [8, 30, 428, 238], tile: 'WndEditTile00.tga' },
       { kind: 'static', id: 'WIDC_STATIC2', rect: [8, 244, 428, 262] },
       { kind: 'button', id: 'WIDC_REFRESH', rect: [92, 270, 164, 290], picture: 'ButtGWRefresh.tga', label: 'Refresh', quarter: 72 },
+      { kind: 'button', id: 'WIDC_JOIN', rect: [272, 270, 344, 290], picture: JOIN_PICTURE, label: 'Join', quarter: 72 },
     ],
     frame: mobile ? { mobileScale: 1, fitWhole: true } : undefined,
   };
@@ -87,15 +87,9 @@ export class PartyFinderWindow {
     for (const [key, title, left, width] of COLUMNS) header.append(this.cell(key, title, left, width));
     window.setContent('WIDC_STATIC1', header);
     window.button('WIDC_REFRESH').addEventListener('click', () => this.host.ask());
-    const join = doc.createElement('button');
-    join.type = 'button';
-    join.className = 'hud-party-finder-join';
-    join.dataset.control = 'WIDC_JOIN';
-    join.textContent = 'Join';
+    const join = window.button('WIDC_JOIN');
     join.title = 'Join the chosen party.';
-    place(join, JOIN);
     join.addEventListener('click', () => this.join());
-    window.frame.body.append(join);
     this.window = window;
     this.setList([]);
   }

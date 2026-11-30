@@ -18,7 +18,8 @@ parties and join themselves without getting an invite ... still a v15 theme". De
   TID_DIAG_0008; disabled out of a party.
 - `world/hud/party/partyFinderWindow.ts`: the Party Finder (`ResWindow`, 448 x 336):
   - a V15 list under a group-box bar of column titles: Party, Leader, Level, Job, Members, P.Lv;
-  - Refresh (ButtGWRefresh) and Join (V15's plain button);
+  - Refresh (ButtGWRefresh) and Join (FlyffWeb's own ButtJoin, drawn in V15's word-button template by
+    `apps/client/scripts/drawJoinButton.ts`; owner: "make the buttons uniformed");
   - a click / tap chooses a row, a double click joins; in a party: "Leave your party first.";
   - a refusal (errors 210 and 211) prints its line and asks the list again; a join that works closes the window.
 - Start → Community → Party Finder (applet 9011). Phone: fitted whole as the party window, rows 24 px.
