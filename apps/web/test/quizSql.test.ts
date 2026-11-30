@@ -190,8 +190,9 @@ describe('quiz.sql', () => {
     expect(save).toContain("@slots.nodes('/s')");
   });
 
-  it('gives 5 Quiz Gacha Boxes by default, and turns only the untouched first default into them', () => {
+  it('gives 5 Quiz Gacha Boxes by default, not bound, and turns only the untouched first default into them', () => {
     expect(DEFAULT_QUIZ_SETTINGS.reward).toEqual([{ itemId: 20283, count: 5 }]);
+    expect(DEFAULT_QUIZ_SETTINGS.rewardBound).toBe(false);
     expect(code).toMatch(/IF NOT EXISTS \(SELECT 1 FROM dbo\.WEB_QUIZ_REWARD_ITEM\)\n\tINSERT dbo\.WEB_QUIZ_REWARD_ITEM \(slot, itemId, itemCount\)\n\tVALUES \(1, 20283, 5\)\n/);
     const at = code.indexOf('(VALUES (1, 10270, 1), (2, 10218, 1), (3, 10207, 1), (4, 10208, 1))');
     expect(at).toBeGreaterThan(0);
@@ -199,6 +200,7 @@ describe('quiz.sql', () => {
     expect(batch).toContain('COUNT(*) FROM dbo.WEB_QUIZ_REWARD_ITEM WITH (UPDLOCK, HOLDLOCK)) = 4');
     expect(batch.indexOf('DELETE FROM dbo.WEB_QUIZ_REWARD_ITEM')).toBeGreaterThan(batch.indexOf('BEGIN TRANSACTION'));
     expect(batch).toContain('VALUES (1, 20283, 5)');
+    expect(batch.indexOf('UPDATE dbo.WEB_QUIZ_SETTINGS SET rewardBound = 0 WHERE id = 1')).toBeGreaterThan(batch.indexOf('VALUES (1, 20283, 5)'));
     expect(batch.indexOf('COMMIT TRANSACTION')).toBeGreaterThan(batch.indexOf('VALUES (1, 20283, 5)'));
   });
 
@@ -297,7 +299,7 @@ const questionRow = {
 const rewardRow = { id: 12, eventId: 4, idPlayer: '0000042', characterName: 'Hero', ...{ item1: 10270, count1: 1, item2: 0, count2: 0, item3: 0, count3: 0, item4: 0, count4: 0, item5: 0, count5: 0, item6: 0, count6: 0 }, bound: true, tries: 1 };
 const settingsAnswer = [[{
   enabled: true, announceLeadMin: 15, preCountdownSec: 15, questionSec: 10, questionsPerEvent: 10, recentEvents: 5,
-  rewardBound: true, botsEnabled: true, botsMin: 3, botsMax: 8, botChance: 100, botJoin: 'spread', botDelayMinMs: 1500,
+  rewardBound: false, botsEnabled: true, botsMin: 3, botsMax: 8, botChance: 100, botJoin: 'spread', botDelayMinMs: 1500,
   botDelayMaxMs: 7000, botRewards: false,
 }], DEFAULT_QUIZ_SETTINGS.slots.map((s) => ({ id: s.id, slotTime: s.time, label: s.label, announceText: s.announceText, enabled: s.enabled })),
 DEFAULT_QUIZ_SETTINGS.reward.map((r) => ({ itemId: r.itemId, itemCount: r.count }))];

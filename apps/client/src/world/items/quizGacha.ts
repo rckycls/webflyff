@@ -1,5 +1,6 @@
 // custom (owner 2026-11-30): the Quiz Gacha Box, the Quiz Event's reward (5 per win, apps/web/sql/quiz.sql). Opening one
-// gives 1 of 25 items, each with the same chance (4%), bound like the box.
+// gives 1 of 25 items, each with the same chance (4%). The box and its items trade (owner 2026-11-30): neither is bound
+// (the quiz's rewardBound is off) nor a paid item (the server's bCharged 0, GiftBox3 flag 4).
 //
 // The server's side is the outer repo's Resource: II_SYS_SYS_SCR_QUIZGACHA 20283, a copy of the Gacha Gacha Box's row
 // (II_SYS_SYS_EVE_COMMERGIFTBOX64 30331: a scroll, its icon), texts IDS_PROPITEM_TXT_012332-012333, and its GiftBox3

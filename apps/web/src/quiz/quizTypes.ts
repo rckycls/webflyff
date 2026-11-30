@@ -39,7 +39,8 @@ export interface QuizParticipant {
 export interface QuizAnnouncement { id: number; eventId: number; kind: AnnouncementKind; text: string; at: number }
 
 /** The spec's defaults table, the owner's three announcement texts; the reward (owner 2026-11-30) 5 Quiz Gacha Boxes
- * (II_SYS_SYS_SCR_QUIZGACHA 20283: 1 of 25 items per open), before that the vote's four items. */
+ * (II_SYS_SYS_SCR_QUIZGACHA 20283: 1 of 25 items per open), not bound so that they trade (owner 2026-11-30), before that
+ * the vote's four items, bound. */
 export const DEFAULT_QUIZ_SETTINGS: QuizSettings = {
   enabled: true,
   slots: [
@@ -53,7 +54,7 @@ export const DEFAULT_QUIZ_SETTINGS: QuizSettings = {
   questionsPerEvent: 10,
   recentEvents: 5,
   reward: [{ itemId: 20283, count: 5 }],
-  rewardBound: true,
+  rewardBound: false,
   botsEnabled: true,
   botsMin: 3,
   botsMax: 8,
