@@ -9,6 +9,7 @@ import {
   encodeDungeonLeave, encodeDungeonList, encodeDungeonReadyAnswer, encodeDungeonReadyCheck, encodeDungeonReturn, readBundle,
 } from '../src';
 import type { DungeonEntry } from '../src';
+import { ArWriter } from '../src';
 
 const PLAYER = 9;
 
@@ -90,5 +91,21 @@ describe('the daily dungeon packets (custom, owner 2026-12-01)', () => {
       .toEqual({ type: 'dungeonRun', inside: true, worldId: 245, scrollsLeft: null, secondsToLeave: 90 });
     expect(read([writeDungeonRun(PLAYER, { inside: false, worldId: 0, scrollsLeft: 3, secondsToLeave: 0 })])[0]?.value)
       .toEqual({ type: 'dungeonRun', inside: false, worldId: 0, scrollsLeft: 3, secondsToLeave: 0 });
+  });
+
+  it('a long dungeon name reads back', () => {
+    const long = { ...IVILLIS, name: 'x'.repeat(100) };
+    expect(read([writeDungeonList(PLAYER, [long], 0)])[0]?.value).toEqual({ type: 'dungeonList', dungeons: [long], returnWorldId: 0 });
+  });
+
+  it('a bad state, chest kind or list kind byte drops only that message', () => {
+    const bad = (type: number, w: ArWriter): ScriptMessage => ({ objectId: PLAYER, type, fields: w.toBytes() });
+    const badReady = bad(DungeonMessageType.DUNGEON_READY, new ArWriter().u8(1).u32(245).u32(1).string('L').u8(30).u8(0).u8(1).u32(1).string('L').u8(9).string(''));
+    const badChest = bad(DungeonMessageType.DUNGEON_CHEST, new ArWriter().u8(1).u8(0).u8(0).u8(7).u8(0).u8(0).u32(1).u16(1).u8(0));
+    const badList = bad(DungeonMessageType.DUNGEON_LIST, new ArWriter().u8(1).u32(245).string('A').u8(5).u16(1).u16(2).u8(1).u8(1).u8(1).u8(0).u32(1).u32(0));
+    const result = readBundle(
+      encodeBundle(PacketType.SNAPSHOT, PLAYER, [badReady, badChest, badList, writeDungeonChestOffer(PLAYER, 15)]), WORLD_READERS);
+    expect(result.mismatched).toEqual([DungeonMessageType.DUNGEON_READY, DungeonMessageType.DUNGEON_CHEST, DungeonMessageType.DUNGEON_LIST]);
+    expect(result.messages.map((m) => m.value)).toEqual([{ type: 'dungeonChest', phase: 'offer', secondsLeft: 15 }]);
   });
 });

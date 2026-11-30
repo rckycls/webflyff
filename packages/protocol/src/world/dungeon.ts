@@ -22,6 +22,7 @@
 
 import type { ArReader } from '../ar/ArReader';
 import { PacketType } from '../constants';
+import { ProtocolError } from '../errors';
 import { clientPacket } from './packet';
 
 /** The snapshots' types (`MsgHdr.h`, after the Party Finder's 0x9A03 and the Guild Finder's 0x9A04). */
@@ -30,9 +31,12 @@ export const DungeonMessageType = { DUNGEON_LIST: 0x9a05, DUNGEON_READY: 0x9a06,
 /** A name's buffer as the World's strings are read elsewhere (`MAX_PLAYER`); reasons and dungeon names are shorter. */
 const NAME_BUFFER = 64;
 const REASON_BUFFER = 64;
+/** A dungeon's name comes untruncated from the Lua table (RunDungeon.cpp), so its buffer is generous. */
+const DUNGEON_NAME_BUFFER = 256;
 
 export type ChestKind = 'bronze' | 'silver' | 'gold' | 'platinum';
 const CHEST_KINDS: readonly ChestKind[] = ['bronze', 'silver', 'gold', 'platinum'];
+const LIST_KINDS: readonly DungeonEntry['kind'][] = ['daily', 'weekly'];
 export type ReadyState = 'waiting' | 'ready' | 'notReady' | 'cannot';
 const READY_STATES: readonly ReadyState[] = ['waiting', 'ready', 'notReady', 'cannot'];
 
@@ -129,13 +133,16 @@ export function readDungeonPacket(packetType: number, r: ArReader): DungeonPacke
     case PacketType.DUNGEON_ENTER: { const worldId = r.u32(); r.expectEnd(); return { type: 'dungeonEnter', worldId }; }
     case PacketType.DUNGEON_RETURN: r.expectEnd(); return { type: 'dungeonReturn' };
     case PacketType.DUNGEON_LEAVE: r.expectEnd(); return { type: 'dungeonLeave' };
-    default: { const slot = r.u8(); r.expectEnd(); return { type: 'dungeonChestPick', slot }; }
+    case PacketType.DUNGEON_CHEST_PICK: { const slot = r.u8(); r.expectEnd(); return { type: 'dungeonChestPick', slot }; }
+    default: throw new ProtocolError(`not a dungeon packet ${packetType}`);
   }
 }
 
-function pick<T>(table: readonly T[], index: number, what: string): T {
+function pick<T>(r: ArReader, table: readonly T[], what: string): T {
+  const at = r.position();
+  const index = r.u8();
   const value = table[index];
-  if (value === undefined) throw new RangeError(`invalid ${what} ${index}`);
+  if (value === undefined) throw new ProtocolError(`invalid ${what} ${index}`, at);
   return value;
 }
 
@@ -144,8 +151,8 @@ function readDungeonList(r: ArReader): DungeonMessage {
   const dungeons: DungeonEntry[] = [];
   for (let i = 0; i < count; i++) {
     const worldId = r.u32();
-    const name = r.string(NAME_BUFFER);
-    const kind = r.u8() === 1 ? 'weekly' : 'daily';
+    const name = r.string(DUNGEON_NAME_BUFFER);
+    const kind = pick(r, LIST_KINDS, 'dungeon kind');
     const minLevel = r.u16(), maxLevel = r.u16();
     const minPlayers = r.u8(), maxPlayers = r.u8();
     const clearsPerReset = r.u8(), myClears = r.u8();
@@ -167,7 +174,7 @@ function readDungeonReady(r: ArReader): DungeonMessage {
   for (let i = 0; i < count; i++) {
     const playerId = r.u32();
     const name = r.string(NAME_BUFFER);
-    const state = pick(READY_STATES, r.u8(), 'ready state');
+    const state = pick(r, READY_STATES, 'ready state');
     const reason = r.string(REASON_BUFFER);
     members.push({ playerId, name, state, reason });
   }
@@ -177,7 +184,7 @@ function readDungeonReady(r: ArReader): DungeonMessage {
 function readDungeonChest(r: ArReader): DungeonMessage {
   if (r.u8() === 0) return { type: 'dungeonChest', phase: 'offer', secondsLeft: r.u8() };
   const picked = r.u8();
-  const kinds = [0, 1, 2, 3].map(() => pick(CHEST_KINDS, r.u8(), 'chest kind')) as [ChestKind, ChestKind, ChestKind, ChestKind];
+  const kinds = [0, 1, 2, 3].map(() => pick(r, CHEST_KINDS, 'chest kind')) as [ChestKind, ChestKind, ChestKind, ChestKind];
   const itemId = r.u32(), count = r.u16();
   const mailed = r.u8() !== 0;
   return { type: 'dungeonChest', phase: 'result', picked, kinds, itemId, count, mailed };
