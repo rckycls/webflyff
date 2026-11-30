@@ -1817,6 +1817,37 @@ fieldset:disabled .btn {
 /* The floating bar's dimensions and safe-area centering come from its native layout. */
 /* The HUD is already above the home-indicator inset; cancel it for the bar alone. */
 .hud-taskbar.is-floating { bottom: calc(0px - var(--game-safe-bottom, 0px)); }
+/* custom (owner 2026-11-30): "a collapse to left button and expand view for chat and taskbar ... like an extension to their
+   right side of the window": the phone's docked chat and task bar fold away to the left behind one tab (phoneBarFold.ts).
+   The tab is drawn as the bar's frame (wndTaskBar800.bmp's right edge: #c77c51 outside, #e3a283, #b95332 inside, the cream
+   within), open on its left where it meets the chat and the bar; ◀ while they are out, ▶ once folded. The layer is marked
+   (`data-bar-fold`) only while a phone's bar stands in it: a desktop has no tab and nothing here applies to it. */
+.hud-bar-fold {
+  position: absolute; box-sizing: border-box; margin: 0; padding: 0 3px 0 0; border: 0; border-radius: 0 7px 7px 0;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(90deg, #f6edea, #ffffff 45%, #f6edea);
+  box-shadow:
+    inset -1px 0 #c77c51, inset 0 1px #c77c51, inset 0 -1px #c77c51,
+    inset -2px 0 #e3a283, inset 0 2px #e3a283, inset 0 -2px #e3a283,
+    inset -3px 0 #b95332, inset 0 3px #b95332, inset 0 -3px #b95332,
+    2px 1px 3px #0004;
+  pointer-events: auto; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  transition: left .2s ease-out;
+}
+.hud-bar-fold[hidden] { display: none !important; }
+.hud-bar-fold:active { background: linear-gradient(90deg, #f1dcd2, #fbeee8 45%, #f1dcd2); }
+.hud-bar-fold-arrow { display: block; width: 10px; height: 14px; fill: #b95332; stroke: #fff; stroke-width: 1; paint-order: stroke; }
+[data-bar-fold] > :is(.hud-taskbar.is-floating, .hud-neuz-chat, .hud-neuz-chat-log) { transition: translate .2s ease-out, visibility 0s; }
+/* folded: slid off to the left by the bar's width (the chat is as wide), hidden once there: no taps, no focus; the chat's
+   lines still come in */
+[data-bar-fold='folded'] > :is(.hud-taskbar.is-floating, .hud-neuz-chat, .hud-neuz-chat-log) {
+  translate: calc(-1 * var(--hud-taskbar-width, 100vw) - 8px) 0;
+  visibility: hidden; pointer-events: none;
+  transition: translate .2s ease-in, visibility 0s .2s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud-bar-fold, [data-bar-fold] > :is(.hud-taskbar.is-floating, .hud-neuz-chat, .hud-neuz-chat-log) { transition: none !important; }
+}
 @media (max-width: 1600px) and (pointer: coarse) {
   .hud-mobile-tools {
     display: grid;
