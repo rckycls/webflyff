@@ -7,15 +7,20 @@
 //   the party    under the list while a ready check is open (DUNGEON_READY): each member and his state, or the reason a
 //                member cannot go (state 3)
 //   Ready check  the party leader's: asks the World for the check; a member, or a lone player in a party, hears the rule
-//   Enter        solo: goes in (a cleared dungeon says so); a party's leader: goes in once every member is ready
+//   Enter        solo: goes in (a cleared dungeon says so); a party's leader: goes in once every member is ready. It is
+//                lit only then (a party's leader with every member ready, a lone player on a dungeon not cleared) and
+//                drawn in its disabled state otherwise, still answering a press with its line
 //   Return       only with a run to return to (the list's last number): back into it
-//   Leave        only inside a run (DUNGEON_RUN): out of it
+//   Leave        only inside a run (DUNGEON_RUN): asks first in a Yes / No box (the Duel Request's layout), as leaving is
+//                final; Yes takes the player out
 //
+// The status line counts down the run's "Leaving in N s." from the moment the World sent it.
 // The buttons are FlyffWeb's own pictures in V15's word-button template (scripts/drawDungeonButtons.ts, hud/ownIcons.ts).
 // The phone: the window fitted whole, its rows taller for a finger (style.css).
 
 import type { DungeonEntry, DungeonReadyMember, ReadyState } from '@flyffweb/protocol';
 import type { UiArt } from '../hud/art';
+import { DUEL_CONFIRM } from '../hud/duel/duelWindows';
 import { ResWindow } from '../hud/resWindow';
 import type { ResLayout } from '../hud/resWindow';
 
@@ -55,11 +60,17 @@ export interface DungeonRunInfo {
   worldId: number;
   scrollsLeft: number | null;
   secondsToLeave: number;
+  /** The clock (ms) at which the World's snapshot arrived: `secondsToLeave` counts down from it (now when missing). */
+  receivedAt?: number;
 }
 
 export const ONLY_LEADER_LINE = 'Only the party leader can start the ready check.';
 export const CLEARED_TODAY_LINE = 'You have already cleared this dungeon today.';
 export const CLEARED_WEEK_LINE = 'You have already cleared this dungeon this week.';
+export const LEAVE_QUESTION = "Leave the dungeon? You can't come back to this run.";
+
+/** The Leave button's question: the Duel Request's box (288 x 128, a text, Yes and No) with its own title. */
+const LEAVE_CONFIRM = { ...DUEL_CONFIRM, title: 'Leave Dungeon' };
 
 /** The columns: their key, their title, their left and width in the list (420 px across). */
 const COLUMNS: ReadonlyArray<[string, string, number, number]> = [
@@ -105,14 +116,17 @@ export function resetText(seconds: number): string {
 
 export class DungeonWindow {
   readonly window: ResWindow;
+  /** Leave's Yes / No box (its element goes in the windows' layer with the window's). */
+  readonly leaveConfirm: ResWindow;
   private dungeons: DungeonEntry[] = [];
   private returnWorldId = 0;
   private chosen = 0;
   private ready: DungeonReadyInfo = { open: false };
   private run: DungeonRunInfo = { inside: false, worldId: 0, scrollsLeft: null, secondsToLeave: 0 };
-  /** The clock (ms) at which the list and the check were received, and whether this list's end was asked for. */
+  /** The clock (ms) at which the list, the check and the run were received, and whether this list's end was asked for. */
   private listAt = 0;
   private readyAt = 0;
+  private runAt = 0;
   private asked = false;
   private timer: number | undefined;
   private pressed = false;
@@ -132,9 +146,21 @@ export class DungeonWindow {
     window.button('WIDC_READY').addEventListener('click', () => this.readyCheck());
     window.button('WIDC_ENTER').addEventListener('click', () => this.enter());
     window.button('WIDC_RETURN').addEventListener('click', () => this.host.returnToRun());
-    window.button('WIDC_LEAVE').addEventListener('click', () => this.host.leave());
+    window.button('WIDC_LEAVE').addEventListener('click', () => this.askLeave());
     window.onClose = () => this.stop();
     this.window = window;
+    // leaving is final: Yes sends DUNGEON_LEAVE once, No and the close box send nothing
+    const confirm = new ResWindow(LEAVE_CONFIRM, art, doc);
+    confirm.frame.element.classList.add('hud-duel-confirm', 'hud-dungeon-leave');
+    confirm.frame.overBag = true; // a phone: above the Dungeons window
+    confirm.setText('WIDC_TEXT1', LEAVE_QUESTION);
+    confirm.button('WIDC_YES').addEventListener('click', () => {
+      if (!confirm.isOpen) return;
+      confirm.close();
+      this.host.leave();
+    });
+    confirm.button('WIDC_NO').addEventListener('click', () => confirm.close());
+    this.leaveConfirm = confirm;
     this.draw();
   }
 
@@ -161,11 +187,13 @@ export class DungeonWindow {
 
   close(): void {
     this.window.close();
+    this.leaveConfirm.close();
     this.stop();
   }
 
   dispose(): void {
     this.stop();
+    this.leaveConfirm.dispose();
     this.window.dispose();
   }
 
@@ -192,6 +220,8 @@ export class DungeonWindow {
 
   setRun(run: DungeonRunInfo): void {
     this.run = run;
+    this.runAt = run.receivedAt ?? Date.now();
+    if (!run.inside) this.leaveConfirm.close(); // out already: nothing left to ask
     this.draw();
   }
 
@@ -233,6 +263,28 @@ export class DungeonWindow {
     this.host.enter(dungeon.worldId);
   }
 
+  /** Leave asks first: leaving is final. */
+  private askLeave(): void {
+    if (!this.run.inside || this.leaveConfirm.isOpen) return;
+    this.leaveConfirm.open('center');
+  }
+
+  /** Enter "lights up for the leader" (the spec): a party's leader once every member is ready, a lone player on a dungeon not cleared. */
+  private enterLit(): boolean {
+    const party = this.host.party();
+    if (party.inParty) return party.isLeader && this.ready.open && this.ready.canEnter;
+    const dungeon = this.current();
+    return dungeon !== undefined && dungeon.myClears < dungeon.clearsPerReset;
+  }
+
+  /**
+   * Unlit (`data-unlit`), Enter shows its disabled picture but still takes the press (which says why it can't go): not
+   * `disabled` nor `aria-disabled`, as it is not.
+   */
+  private drawEnter(): void {
+    this.window.button('WIDC_ENTER').toggleAttribute('data-unlit', !this.enterLit());
+  }
+
   // ---- drawing
 
   private now(): number {
@@ -253,6 +305,7 @@ export class DungeonWindow {
     this.window.button('WIDC_READY').hidden = !party.inParty;
     this.window.button('WIDC_RETURN').hidden = this.returnWorldId === 0;
     this.window.button('WIDC_LEAVE').hidden = !this.run.inside;
+    this.drawEnter();
     this.window.setText('WIDC_STATIC2', this.statusLine());
   }
 
@@ -262,6 +315,7 @@ export class DungeonWindow {
       const cell = this.resetCells[index];
       if (cell !== undefined) cell.textContent = `Resets in ${resetText(this.remaining(dungeon))}`;
     });
+    this.drawEnter(); // a party joined or left meanwhile
     this.window.setText('WIDC_STATIC2', this.statusLine());
   }
 
@@ -272,7 +326,8 @@ export class DungeonWindow {
     }
     if (this.run.inside) {
       const parts = ['You are in the dungeon.'];
-      if (this.run.secondsToLeave > 0) parts.push(`Leaving in ${this.run.secondsToLeave} s.`);
+      const leaving = this.run.secondsToLeave - Math.floor((this.now() - this.runAt) / 1000);
+      if (this.run.secondsToLeave > 0 && leaving > 0) parts.push(`Leaving in ${leaving} s.`);
       if (this.run.scrollsLeft !== null) parts.push(`Resurrection scrolls: ${this.run.scrollsLeft}.`);
       return parts.join(' ');
     }
@@ -331,6 +386,7 @@ export class DungeonWindow {
     this.window.control('WIDC_LISTBOX1').querySelectorAll('[role="option"]').forEach((row, i) => {
       row.setAttribute('aria-selected', String(i === index));
     });
+    this.drawEnter();
   }
 
   // ---- the clock

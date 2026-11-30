@@ -5838,6 +5838,7 @@ this.follow(world, stage);
     if (message.type === 'dungeonRun') {
       this.dungeonRun = {
         inside: message.inside, worldId: message.worldId, scrollsLeft: message.scrollsLeft, secondsToLeave: message.secondsToLeave,
+        receivedAt: Date.now(), // the next HUD's countdown goes on from here
       };
     }
     this.dungeonHud?.handle(message);

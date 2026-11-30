@@ -14,6 +14,9 @@ CUSTOM. The owner's daily Ivillis Dungeon: solo or a party of up to 4, Lv 45-70,
 - Start menu applet 9013 "Dungeons" (`world/hud/applets.ts`, `world/dungeon/dungeonWindow.ts`): a list of the dungeons
   (level range, players, clears left, time to reset), with Ready, Enter, Return and Leave buttons
   (`scripts/drawDungeonButtons.ts` draws buttready, buttenter, buttreturn, buttleave in V15's word-button template).
+  Enter is lit only when it can go (the party leader once every member is ready; alone, a dungeon not cleared), its
+  disabled picture otherwise (a press still says why). Leave asks first in a Yes / No box ("Leave the dungeon? You
+  can't come back to this run."). "Leaving in N s." counts down, and its start is said once in the chat.
 - `world/dungeon/readyPrompt.ts`: the party's ready check (Yes / No, countdown).
 - `world/dungeon/chestWindow.ts`: the four chests and their 15 s pick, then the result; a reward sent by mail says so
   (`scripts/drawChestIcons.ts` draws the chest pictures).

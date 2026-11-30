@@ -88,6 +88,8 @@ test('solo: the list, Enter, the run, and the four chests', async ({ page }) => 
   await expect(row).toBeVisible();
   await expect(row.locator('[data-cell]')).toHaveText(['Ivillis', 'Lv 15-120', '1-4', 'Not cleared', /^Resets in 1 h/]);
   await expectWhole(page, '.hud-dungeons');
+  // alone, on a dungeon not cleared, Enter is lit
+  await expect(page.locator('.hud-dungeons [data-control="WIDC_ENTER"]')).not.toHaveAttribute('data-unlit');
   await shot(page, 'dungeons', '.hud-dungeons');
   await page.locator('.hud-dungeons [data-control="WIDC_ENTER"]').click();
   await expect.poll(() => sentOf(gateway, PacketType.DUNGEON_ENTER).length).toBe(1);
@@ -129,6 +131,8 @@ test('party leader: Ready check sends the check; every member ready lights Enter
   await openDungeons(page);
   gateway.pushCache(script.later([soloList()]));
   await expect(page.locator('.hud-dungeons [data-dungeon="245"]')).toBeVisible();
+  const enter = page.locator('.hud-dungeons [data-control="WIDC_ENTER"]');
+  await expect(enter).toHaveAttribute('data-unlit');
   // in a party, Enter without a finished check sends nothing
   await page.locator('.hud-dungeons [data-control="WIDC_ENTER"]').click();
   expect(sentOf(gateway, PacketType.DUNGEON_ENTER)).toHaveLength(0);
@@ -141,9 +145,35 @@ test('party leader: Ready check sends the check; every member ready lights Enter
   expect(sentOf(gateway, PacketType.DUNGEON_ENTER)).toHaveLength(0);
   gateway.pushCache(script.later([readyOpen(true, WEBBY, 'Webby', 'ready')]));
   await expect(page.locator('.hud-dungeons')).toContainText('everyone is ready');
+  await expect(enter).not.toHaveAttribute('data-unlit');
   await page.locator('.hud-dungeons [data-control="WIDC_ENTER"]').click();
   await expect.poll(() => sentOf(gateway, PacketType.DUNGEON_ENTER).length).toBe(1);
   expect(decoded(gateway, PacketType.DUNGEON_ENTER)[0]).toMatchObject({ type: 'dungeonEnter', worldId: IVILLIS });
+});
+
+test('Leave asks first: No keeps the player in, Yes sends DUNGEON_LEAVE once; the countdown is said in the chat', async ({ page }) => {
+  const script = scriptOf();
+  const gateway = await playGateway(page, script);
+  await enterFlaris(page);
+  await openDungeons(page);
+  gateway.pushCache(script.later([soloList(), writeDungeonRun(SELF_ID, { inside: true, worldId: IVILLIS, scrollsLeft: 3, secondsToLeave: 90 })]));
+  const leave = page.locator('.hud-dungeons [data-control="WIDC_LEAVE"]');
+  await expect(leave).toBeVisible();
+  await expect(page.locator('.hud-dungeons')).toContainText(/Leaving in \d+ s\./);
+  await expect(page.locator('.hud-messages')).toContainText('Leaving the dungeon in 90 s.');
+  await leave.click();
+  const box = page.locator('.hud-dungeon-leave');
+  await expect(box).toBeVisible();
+  await expect(box).toContainText("Leave the dungeon? You can't come back to this run.");
+  await expectWhole(page, '.hud-dungeon-leave');
+  await shot(page, 'leave-confirm', '.hud-dungeon-leave');
+  await box.locator('[data-control="WIDC_NO"]').click();
+  await expect(box).toBeHidden();
+  expect(sentOf(gateway, PacketType.DUNGEON_LEAVE)).toHaveLength(0);
+  await leave.click();
+  await box.locator('[data-control="WIDC_YES"]').click();
+  await expect.poll(() => sentOf(gateway, PacketType.DUNGEON_LEAVE).length).toBe(1);
+  await expect(box).toBeHidden();
 });
 
 test('party member: the prompt shows, Yes sends READY_ANSWER 1, and a closed check closes it', async ({ page }) => {

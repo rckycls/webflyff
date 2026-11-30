@@ -126,6 +126,10 @@ writing settings, not code.
 - **An empty run** (everyone left, or everyone dropped) **stays open 5 minutes** for a Return, then is destroyed (my
   call; the web client reconnects for up to 5 minutes). Leaving for good, in any of the ways above, does not count as
   being away. Nothing short of the final kill counts as a clear.
+  (Final review, 2026-12-01: the 5 minutes apply only while a member who dropped alive could still Return; a run with
+  nobody inside and nobody who could Return is destroyed at once, and the World takes one Enter per 5 s per player, so
+  one player's Enter, Leave, Enter... can't use up the copy cap. Leave asks first: "Leave the dungeon? You can't come
+  back to this run.")
 
 ### The clear and the chests
 

@@ -7,7 +7,8 @@
 //                  Ready check button asked it); a closed check closes the prompt
 //   DUNGEON_RUN    the window's Leave button and status. The World sends it before the teleport lands and not again after
 //                  the arrival, so the world screen keeps the last one across a world change (`run`, given back to the next
-//                  HUD) and the revive window reads it: with no scroll left "Revive here" is greyed (`scrollsExhausted`)
+//                  HUD) and the revive window reads it: with no scroll left "Revive here" is greyed (`scrollsExhausted`).
+//                  A countdown that starts (after the clear) is said once in the chat too: "Leaving the dungeon in 90 s."
 //   DUNGEON_CHEST  the chest window (chestWindow.ts): an offer opens it, a result reveals the chests. A player who reconnects
 //                  may hear a result with no offer before it: the window then opens straight into the revealed state
 
@@ -36,6 +37,9 @@ export interface DungeonHudHost {
 }
 
 export const NO_RUN: DungeonRunInfo = { inside: false, worldId: 0, scrollsLeft: null, secondsToLeave: 0 };
+
+/** The chat line when the run's countdown starts. */
+export const leavingLine = (seconds: number): string => `Leaving the dungeon in ${seconds} s.`;
 
 export class DungeonHud {
   readonly window: DungeonWindow;
@@ -66,7 +70,7 @@ export class DungeonHud {
 
   /** The window and the prompt, for the HUD's layer. */
   get elements(): HTMLElement[] {
-    return [this.window.element, this.prompt.window.element, this.chest.element];
+    return [this.window.element, this.window.leaveConfirm.element, this.prompt.window.element, this.chest.element];
   }
 
   /** Inside a run with no Scroll of Resurrection left: the revive window greys "Revive here". */
@@ -105,11 +109,17 @@ export class DungeonHud {
         this.ready(message);
         return;
       }
-      case 'dungeonRun':
+      case 'dungeonRun': {
+        const before = this.run;
         this.setRun({
           inside: message.inside, worldId: message.worldId, scrollsLeft: message.scrollsLeft, secondsToLeave: message.secondsToLeave,
+          receivedAt: Date.now(),
         });
+        // the countdown's start, for a player without the window open (a later snapshot of the same countdown says nothing)
+        const counting = (run: DungeonRunInfo) => run.inside && run.secondsToLeave > 0;
+        if (counting(this.run) && !counting(before)) this.hostOf.say(leavingLine(this.run.secondsToLeave));
         return;
+      }
       case 'dungeonChest':
         if (message.phase === 'offer') this.chest.offer(message.secondsLeft);
         else this.chest.result(message);

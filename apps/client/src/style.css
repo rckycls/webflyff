@@ -6174,6 +6174,10 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-dungeons .hud-res-list-rows > [role='option'], .hud-dungeons .hud-res-list-rows > [data-member] { position: relative; height: 15px; }
 .hud-dungeons [data-control][hidden] { display: none; }
 .hud-dungeons [data-state='cannot'] { color: #a00000; }
+/* Enter unlit (not every member ready, or cleared): its disabled quarter, yet it still takes the press that says why */
+.hud-dungeons .hud-picture-button[data-unlit],
+.hud-dungeons .hud-picture-button[data-unlit]:hover,
+.hud-dungeons .hud-picture-button[data-unlit]:active { background-position: calc(-3 * var(--hud-quarter, 0px)) 0; cursor: default; }
 /* the dungeon chest window: four 64 x 64 chests with a word under each; the picked one framed */
 .hud-dungeon-chest { color: #000000; font: 12px/15px Verdana, Arial, sans-serif; }
 .hud-dungeon-chest .hud-res-custom { display: flex; flex-direction: column; align-items: center; }

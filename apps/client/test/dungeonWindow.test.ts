@@ -44,6 +44,7 @@ const rows = (w: DungeonWindow) => [...w.element.querySelectorAll<HTMLElement>('
 const cells = (row: HTMLElement) => [...row.querySelectorAll<HTMLElement>('[data-cell]')].map((cell) => cell.textContent);
 const button = (w: DungeonWindow, id: string) => w.element.querySelector<HTMLButtonElement>(`[data-control="${id}"]`)!;
 const shown = (b: HTMLElement) => !b.hidden;
+const lit = (w: DungeonWindow) => !button(w, 'WIDC_ENTER').hasAttribute('data-unlit');
 
 afterEach(() => {
   vi.useRealTimers();
@@ -148,9 +149,107 @@ describe('DungeonWindow (custom, owner 2026-12-01)', () => {
     expect(shown(button(w, 'WIDC_LEAVE'))).toBe(true);
     h.calls.length = 0;
     button(w, 'WIDC_LEAVE').click();
+    w.leaveConfirm.button('WIDC_YES').click();
     expect(h.calls).toEqual([['leave']]);
     w.setRun({ inside: false, worldId: 0, scrollsLeft: null, secondsToLeave: 0 });
     expect(shown(button(w, 'WIDC_LEAVE'))).toBe(false);
+  });
+
+  it('Leave asks first ("Leave the dungeon? ..."): No and the close box send nothing, Yes sends DUNGEON_LEAVE once', () => {
+    const h = host();
+    const w = open(h);
+    document.body.append(w.leaveConfirm.element);
+    w.setRun({ inside: true, worldId: 245, scrollsLeft: 3, secondsToLeave: 0 });
+    h.calls.length = 0;
+    button(w, 'WIDC_LEAVE').click();
+    expect(w.leaveConfirm.isOpen).toBe(true);
+    expect(w.leaveConfirm.control('WIDC_TEXT1').textContent).toBe("Leave the dungeon? You can't come back to this run.");
+    expect(h.calls).toEqual([]);
+    w.leaveConfirm.button('WIDC_NO').click();
+    expect(w.leaveConfirm.isOpen).toBe(false);
+    button(w, 'WIDC_LEAVE').click();
+    w.leaveConfirm.element.querySelector<HTMLElement>('.hud-window-close')!.click();
+    expect(w.leaveConfirm.isOpen).toBe(false);
+    expect(h.calls).toEqual([]);
+    button(w, 'WIDC_LEAVE').click();
+    w.leaveConfirm.button('WIDC_YES').click();
+    w.leaveConfirm.button('WIDC_YES').click();
+    expect(h.calls).toEqual([['leave']]);
+    expect(w.leaveConfirm.isOpen).toBe(false);
+  });
+
+  it('the Leave box closes by itself when the World puts the player out meanwhile', () => {
+    const h = host();
+    const w = open(h);
+    w.setRun({ inside: true, worldId: 245, scrollsLeft: 3, secondsToLeave: 0 });
+    button(w, 'WIDC_LEAVE').click();
+    expect(w.leaveConfirm.isOpen).toBe(true);
+    w.setRun({ inside: false, worldId: 245, scrollsLeft: 3, secondsToLeave: 0 });
+    expect(w.leaveConfirm.isOpen).toBe(false);
+  });
+
+  it('inside, "Leaving in N s." counts down from the moment the World sent it, then goes', () => {
+    vi.useFakeTimers();
+    const w = open(host());
+    const status = () => w.window.control('WIDC_STATIC2').textContent;
+    w.setRun({ inside: true, worldId: 245, scrollsLeft: 3, secondsToLeave: 90 });
+    expect(status()).toBe('You are in the dungeon. Leaving in 90 s. Resurrection scrolls: 3.');
+    vi.advanceTimersByTime(3000);
+    expect(status()).toBe('You are in the dungeon. Leaving in 87 s. Resurrection scrolls: 3.');
+    // a run the world screen kept across a world change counts from its arrival
+    w.setRun({ inside: true, worldId: 245, scrollsLeft: 3, secondsToLeave: 90, receivedAt: Date.now() - 10_000 });
+    expect(status()).toBe('You are in the dungeon. Leaving in 80 s. Resurrection scrolls: 3.');
+    vi.advanceTimersByTime(80_000);
+    expect(status()).toBe('You are in the dungeon. Resurrection scrolls: 3.');
+  });
+
+  it('Enter is lit only when it can go: alone on a dungeon not cleared (unlit it still says why)', () => {
+    const h = host();
+    const w = open(h);
+    expect(lit(w)).toBe(false); // no list yet
+    w.setList([IVILLIS], 0);
+    expect(lit(w)).toBe(true);
+    w.setList([CLEARED], 0);
+    expect(lit(w)).toBe(false);
+    h.calls.length = 0;
+    button(w, 'WIDC_ENTER').click();
+    expect(h.calls).toEqual([['say', 'You have already cleared this dungeon today.']]);
+    // choosing a row not cleared lights it
+    w.setList([CLEARED, { ...IVILLIS, worldId: 246, name: 'Second Dungeon' }], 0);
+    expect(lit(w)).toBe(false);
+    w.element.dispatchEvent(new Event('pointerdown'));
+    rows(w)[1]!.click();
+    expect(lit(w)).toBe(true);
+  });
+
+  it('Enter lights up for the party leader once every member is ready; never for a member', () => {
+    const h = host({ inParty: true, isLeader: true });
+    const w = open(h);
+    w.setList([IVILLIS], 0);
+    expect(lit(w)).toBe(false);
+    const check = { open: true as const, worldId: 245, leaderId: 1, leaderName: 'Lead', secondsLeft: 20, members: [] };
+    w.setReady({ ...check, canEnter: false });
+    expect(lit(w)).toBe(false);
+    w.setReady({ ...check, canEnter: true });
+    expect(lit(w)).toBe(true);
+    w.setReady({ open: false });
+    expect(lit(w)).toBe(false);
+    const member = open(host({ inParty: true, isLeader: false }));
+    member.setList([IVILLIS], 0);
+    member.setReady({ ...check, canEnter: true });
+    expect(lit(member)).toBe(false);
+  });
+
+  it('a party joined while the window is open: Enter goes unlit at the next tick', () => {
+    vi.useFakeTimers();
+    const party = { inParty: false, isLeader: false };
+    const w = open(host(party));
+    w.setList([IVILLIS], 0);
+    expect(lit(w)).toBe(true);
+    party.inParty = true;
+    party.isLeader = true;
+    vi.advanceTimersByTime(1000);
+    expect(lit(w)).toBe(false);
   });
 
   it('the reset countdown ticks, and at 0 the list is asked again (once)', () => {

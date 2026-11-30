@@ -23,15 +23,15 @@ function ready(state: 'waiting' | 'ready', leaderId = 9, worldId = 245): Ready {
   };
 }
 
-function make(): { hud: DungeonHud; counts: { asks: number; picks: number[] } } {
-  const counts = { asks: 0, picks: [] as number[] };
+function make(): { hud: DungeonHud; counts: { asks: number; picks: number[]; said: string[]; leaves: number } } {
+  const counts = { asks: 0, picks: [] as number[], said: [] as string[], leaves: 0 };
   const session = {
     sendDungeonList: () => { counts.asks += 1; },
     sendDungeonReadyCheck: () => {}, sendDungeonReadyAnswer: () => {}, sendDungeonEnter: () => {}, sendDungeonReturn: () => {},
-    sendDungeonLeave: () => {}, sendDungeonChestPick: (slot: number) => { counts.picks.push(slot); },
+    sendDungeonLeave: () => { counts.leaves += 1; }, sendDungeonChestPick: (slot: number) => { counts.picks.push(slot); },
   };
   const host: DungeonHudHost = {
-    session, party: () => ({ inParty: true, isLeader: false }), say: () => {}, ownPlayerId: () => OWN, itemName: (id) => `Item #${id}`,
+    session, party: () => ({ inParty: true, isLeader: false }), say: (text) => { counts.said.push(text); }, ownPlayerId: () => OWN, itemName: (id) => `Item #${id}`,
   };
   const hud = new DungeonHud(art, host);
   document.body.append(...hud.elements);
@@ -105,5 +105,27 @@ describe('DungeonHud (custom, owner 2026-12-01)', () => {
     expect(hud.chest.isOpen).toBe(true);
     expect(hud.chest.element.textContent).toContain('Gold');
     expect(hud.chest.element.textContent).toContain('You got Item #5 x2.');
+  });
+
+  it("the run's countdown is said once in the chat when it starts (after the clear), not again for a later snapshot of it", () => {
+    const { hud, counts } = make();
+    const run = (secondsToLeave: number, inside = true): DungeonMessage => ({ type: 'dungeonRun', inside, worldId: 245, scrollsLeft: 3, secondsToLeave });
+    hud.handle(run(0));
+    expect(counts.said).toEqual([]);
+    hud.handle(run(90));
+    expect(counts.said).toEqual(['Leaving the dungeon in 90 s.']);
+    hud.handle(run(60)); // a scroll used meanwhile sends the run again
+    hud.handle(run(0, false));
+    expect(counts.said).toEqual(['Leaving the dungeon in 90 s.']);
+  });
+
+  it("the Leave box is in the HUD's elements, and its Yes sends DUNGEON_LEAVE", () => {
+    const { hud, counts } = make();
+    expect(hud.elements).toContain(hud.window.leaveConfirm.element);
+    hud.handle({ type: 'dungeonRun', inside: true, worldId: 245, scrollsLeft: 3, secondsToLeave: 0 });
+    hud.window.window.button('WIDC_LEAVE').click();
+    expect(counts.leaves).toBe(0);
+    hud.window.leaveConfirm.button('WIDC_YES').click();
+    expect(counts.leaves).toBe(1);
   });
 });
