@@ -16,7 +16,15 @@ export interface CatalogItem {
 /** IK1_WEAPON and IK1_ARMOR (Resource/defineItemkind.h). */
 const UPGRADABLE_KINDS = new Set([1, 2]);
 
-/** The items with a name, by id; `[]` and one warning when the data cannot be read (the Send tab then finds nothing). */
+/** Custom items only the server's Resource has (the converted data never does), so that the panel can pick them: the Quiz
+ * Gacha Box (2026-11-30, II_SYS_SYS_SCR_QUIZGACHA 20283), the Quiz Event's reward. The game adds it the same way
+ * (apps/client/src/world/items/quizGacha.ts). */
+export const SERVER_ONLY_ITEMS: readonly CatalogItem[] = [
+  { id: 20283, name: 'Quiz Gacha Box', packMax: 99, upgradable: false },
+];
+
+/** The items with a name, by id, and the server-only ones it lacks; `[]` and one warning when the data cannot be read (the
+ * Send tab then finds nothing). */
 export function loadItemCatalog(assetsDir: string, warn: (line: string) => void): CatalogItem[] {
   try {
     const index = JSON.parse(readFileSync(join(assetsDir, 'index.json'), 'utf8')) as { files?: Record<string, unknown> };
@@ -24,7 +32,7 @@ export function loadItemCatalog(assetsDir: string, warn: (line: string) => void)
     if (typeof file !== 'string') throw new Error('index.json names no data/itemProps.json');
     const props = JSON.parse(readFileSync(join(assetsDir, file), 'utf8')) as unknown;
     if (!Array.isArray(props)) throw new Error(`${file} is not a list`);
-    return props
+    const items: CatalogItem[] = props
       .filter((p): p is { id: number; name: string; packMax?: number; kind1?: number } =>
         typeof p === 'object' && p !== null && Number.isInteger(p.id) && typeof p.name === 'string' && p.name.trim() !== '')
       .map((p) => ({
@@ -32,8 +40,9 @@ export function loadItemCatalog(assetsDir: string, warn: (line: string) => void)
         name: p.name.trim(),
         packMax: Number.isInteger(p.packMax) && p.packMax! > 0 ? p.packMax! : 1,
         upgradable: UPGRADABLE_KINDS.has(p.kind1 ?? -1),
-      }))
-      .sort((a, b) => a.id - b.id);
+      }));
+    for (const item of SERVER_ONLY_ITEMS) if (!items.some((i) => i.id === item.id)) items.push({ ...item });
+    return items.sort((a, b) => a.id - b.id);
   } catch (error) {
     warn(`admin: no item list from ${assetsDir}: ${String((error as Error)?.message ?? error).replace(/[\r\n]+/g, ' ')}`);
     return [];

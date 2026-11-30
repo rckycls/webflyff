@@ -307,10 +307,27 @@ IF NOT EXISTS (SELECT 1 FROM dbo.WEB_QUIZ_SLOT)
 		(2, '15:00', N'Afternoon', N'📢 [FLYFF QUIZ EVENT] Attention, Madrigalians! The Quiz Event will begin in 15 minutes! Prepare yourself and get ready to win exciting rewards!', 1),
 		(3, '23:00', N'Evening', N'📢 [FLYFF QUIZ EVENT] The Evening Quiz Event will begin in 15 minutes! Join now, test your FlyFF knowledge, and claim your rewards!', 1)
 GO
--- the vote's four items, one each: Upcut Stone, Activition, Refresher Hold, Vital Drink X
+-- 5 Quiz Gacha Boxes (owner 2026-11-30; II_SYS_SYS_SCR_QUIZGACHA 20283, the server repo's Resource: 1 of 25 items per open)
 IF NOT EXISTS (SELECT 1 FROM dbo.WEB_QUIZ_REWARD_ITEM)
 	INSERT dbo.WEB_QUIZ_REWARD_ITEM (slot, itemId, itemCount)
-	VALUES (1, 10270, 1), (2, 10218, 1), (3, 10207, 1), (4, 10208, 1)
+	VALUES (1, 20283, 5)
+GO
+-- A reward still the first default (the vote's four items, one each: Upcut Stone, Activition, Refresher Hold, Vital Drink
+-- X) becomes the boxes, once; a reward the owner changed in the panel stays.
+SET XACT_ABORT ON
+BEGIN TRANSACTION
+IF (SELECT COUNT(*) FROM dbo.WEB_QUIZ_REWARD_ITEM WITH (UPDLOCK, HOLDLOCK)) = 4
+	AND NOT EXISTS (
+		SELECT 1 FROM dbo.WEB_QUIZ_REWARD_ITEM r
+		WHERE NOT EXISTS (
+			SELECT 1 FROM (VALUES (1, 10270, 1), (2, 10218, 1), (3, 10207, 1), (4, 10208, 1)) AS d (slot, itemId, itemCount)
+			WHERE d.slot = r.slot AND d.itemId = r.itemId AND d.itemCount = r.itemCount))
+BEGIN
+	DELETE FROM dbo.WEB_QUIZ_REWARD_ITEM
+	INSERT dbo.WEB_QUIZ_REWARD_ITEM (slot, itemId, itemCount) VALUES (1, 20283, 5)
+END
+COMMIT TRANSACTION
+SET XACT_ABORT OFF
 GO
 INSERT dbo.WEB_QUIZ_CATEGORY (categoryKey, name)
 SELECT v.categoryKey, v.name
