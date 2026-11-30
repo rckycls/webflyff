@@ -155,6 +155,41 @@ export function shouldPopUp(before: JobTier | null, now: JobTier | null, login: 
   return !off && now !== null && (login || before !== now) && !dismissed;
 }
 
+/**
+ * 2026-11-30 (owner's video: a Lv60 Assist pressed Go! and Yes, and nothing happened): the World's refusals of
+ * QUICK_JOB_CHANGE (outer repo, `CDPSrvr::OnQuickJobChange`, DPSrvr.cpp), which reached only the chat (folded on that
+ * phone) and the line under the window. Its own lines (`AddText`):
+ */
+export const QUICK_JOB_REFUSALS: ReadonlySet<string> = new Set([
+  'You cannot change job now.',
+  'No job change is waiting for you.',
+  "You have already started another job's quests.",
+  "You have already finished another job's quests.",
+  'Your quest list is full.',
+]);
+/** Its V15 lines: the bag lacks room for the chain's rewards (`__EndQuest`'s own), and "You cannot use %s" (a state). */
+export const TID_QUEST_NOINVENTORYSPACE = 2528;
+export const TID_GAME_STATE_NOTUSE = 2839;
+/** The bag line in the window: V15's ("Unable to complete quest. ...") names a quest the window never showed. */
+export const BAG_FULL_REASON = "There isn't enough room in your bag for the new job's gear. Free some bag slots and try again.";
+
+/**
+ * The window's words for a World message if it is a refusal of the job change, or null: a server line (`serverText`) of
+ * `QUICK_JOB_REFUSALS`, or one of the two DEFINEDTEXTs (`format` gives a DEFINEDTEXT's line, as the chat shows it).
+ */
+export function quickJobRefusal(
+  message: { type: 'serverText'; text: string } | { type: 'definedText'; textId: number; args: string | null },
+  format: (textId: number, args: string | null) => string,
+): string | null {
+  if (message.type === 'serverText') return QUICK_JOB_REFUSALS.has(message.text.trim()) ? message.text.trim() : null;
+  if (message.textId === TID_QUEST_NOINVENTORYSPACE) return BAG_FULL_REASON;
+  if (message.textId === TID_GAME_STATE_NOTUSE) {
+    const line = format(message.textId, message.args).trim();
+    return line === '' ? 'You cannot change job now.' : line;
+  }
+  return null;
+}
+
 /** The e2e harness's switch: `flyffweb.jobPopup` = 'off' keeps the pop-up shut (a storage that throws reads as on). */
 export const JOB_POPUP_KEY = 'flyffweb.jobPopup';
 

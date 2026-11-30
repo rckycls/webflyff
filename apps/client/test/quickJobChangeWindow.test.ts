@@ -184,6 +184,56 @@ describe('the Quick Job Change window', () => {
     expect(static1.querySelector('.hud-res-static-text')!.classList.contains('is-centred')).toBe(true);
   });
 
+  // 2026-11-30 (owner's video: a Lv60 Assist's Yes did nothing; the refusal went only to a folded chat)
+  const noticeBox = (): HTMLElement | null => document.querySelector<HTMLElement>('.hud-quick-job-notice');
+  const noticeShown = (): boolean => { const box = noticeBox(); return box !== null && !box.closest('[hidden]') && !box.hidden; };
+
+  it('a refusal after Yes shows its reason in an OK box, and Go! works again at once', () => {
+    vi.useFakeTimers();
+    const fake = host(3, 60, 0, [173]);
+    const window = made(fake);
+    window.open();
+    expect(picked(window)).toBe('Billposter');
+    go(window).click();
+    yes();
+    expect(fake.sent).toEqual([11]);
+    expect(window.waiting).toBe(true);
+    vi.advanceTimersByTime(3000); // past the 2 s lock: a slow answer still counts
+    expect(window.refused('Your quest list is full.')).toBe(true);
+    expect(noticeShown()).toBe(true);
+    expect(noticeBox()!.querySelector('[data-control="WIDC_TEXT1"]')!.textContent).toBe('Your quest list is full.');
+    expect(go(window).disabled).toBe(false);
+    expect(window.waiting).toBe(false);
+    // a second line is not the answer any more
+    expect(window.refused('You cannot change job now.')).toBe(false);
+    noticeBox()!.querySelector<HTMLButtonElement>('[data-control="WIDC_OK"]')!.click();
+    expect(noticeShown()).toBe(false);
+    expect(window.isOpen).toBe(true);
+  });
+
+  it('a refusal line with no Yes waiting (or 10 s after it) shows nothing', () => {
+    vi.useFakeTimers();
+    const window = made(host(3, 60));
+    window.open();
+    expect(window.refused('You cannot change job now.')).toBe(false);
+    go(window).click();
+    yes();
+    vi.advanceTimersByTime(10000);
+    expect(window.refused('You cannot change job now.')).toBe(false);
+    expect(noticeShown()).toBe(false);
+  });
+
+  it('the job change closes the OK box with the window', () => {
+    const window = made(host(3, 60));
+    window.open();
+    go(window).click();
+    yes();
+    window.refused('You cannot change job now.');
+    window.jobChanged();
+    expect(window.isOpen).toBe(false);
+    expect(noticeShown()).toBe(false);
+  });
+
   it('tells its closing by the player (the pop-up does not come back until the tier changes)', () => {
     const window = made(host(0, 15));
     let closed = 0;

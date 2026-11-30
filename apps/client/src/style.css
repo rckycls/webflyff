@@ -3912,7 +3912,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
     font: bold 12px/28px Verdana, Tahoma, sans-serif;
     text-shadow: 1px 0 #7d7d7d, -1px 0 #7d7d7d, 0 1px #7d7d7d, 0 -1px #7d7d7d, 1px 1px #7d7d7d;
   }
-  .hud-quick-job-confirm :is([data-control='WIDC_YES'], [data-control='WIDC_NO']) { transform: scale(1.4); }
+  .hud-quick-job-confirm :is([data-control='WIDC_YES'], [data-control='WIDC_NO'], [data-control='WIDC_OK']) { transform: scale(1.4); }
 }
 
 /* 2026-11-10 (bank-mail): the bank (hud/bank/bankWindows.ts; docs/superpowers/specs/2026-11-10-bank-mail-research.md §1).

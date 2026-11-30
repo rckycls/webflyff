@@ -6,7 +6,7 @@
 
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
-import { createWorldScript, newVagrantOwn, writeAddSelf, writeSetJobSkill } from '@flyffweb/testkit';
+import { createWorldScript, newVagrantOwn, writeAddSelf, writeDefinedText, writeSetJobSkill } from '@flyffweb/testkit';
 import { MADRIGAL, SELF_ID, SELF_PLAYER, SQUARE, enterFlaris, playGateway, self, sentOf } from './worldHarness';
 import type { Gateway } from './worldHarness';
 
@@ -76,6 +76,30 @@ test('Quick Job Change pops up for a Lv15 Vagrant; Acrobat; Yes sends 0x8fff0130
   // the World's answer: the new job, which closes the window
   gateway.pushCache(world.later([writeSetJobSkill(SELF_ID, 2, own.skills)]));
   await expect(win).toBeHidden();
+});
+
+// 2026-11-30 (owner's video: a Lv60 Assist's Yes did nothing; the World's "no room in the bag" went only to a folded chat)
+test('a refusal after Yes shows its reason in an OK box over the window; OK closes it and Go! works again', async ({ page }, info) => {
+  const { world } = script(15);
+  const gateway = await playGateway(page, world, { jobPopup: true });
+  await enterFlaris(page);
+  const win = page.locator('.hud-quick-job');
+  await expect(win).toBeVisible();
+  await press(win.locator('[data-control="WIDC_GO"] button'));
+  await press(page.locator('.hud-quick-job-confirm:not(.hud-quick-job-notice) [data-control="WIDC_YES"]'));
+  await expect.poll(() => jobsSent(gateway)).toEqual([1]);
+  // the World's bag refusal (TID_QUEST_NOINVENTORYSPACE, `__EndQuest`'s line)
+  gateway.pushCache(world.later([writeDefinedText(SELF_ID, 2528, '')]));
+  const notice = page.locator('.hud-quick-job-notice');
+  await expect(notice).toBeVisible();
+  await expect(notice.locator('[data-control="WIDC_TEXT1"]')).toHaveText(
+    "There isn't enough room in your bag for the new job's gear. Free some bag slots and try again.");
+  await expectWhole(page, notice);
+  await page.screenshot({ path: info.outputPath(isPhone() ? 'quick-job-refused-phone.png' : 'quick-job-refused-desktop.png') });
+  await press(notice.locator('[data-control="WIDC_OK"]'));
+  await expect(notice).toBeHidden();
+  await expect(win).toBeVisible();
+  await expect(win.locator('[data-control="WIDC_GO"] button')).toBeEnabled();
 });
 
 test('a 568 x 320 phone: the window and its Yes/No box whole above the task bar, Go! and the arrows finger-sized', async ({ page }) => {

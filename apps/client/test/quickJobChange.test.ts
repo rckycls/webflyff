@@ -3,8 +3,26 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  JOB_CHAINS, JOB_NAMES, dueTier, jobDescription, jobSlots, nextChangeLevel, notDueText, ownExpPercent,
+  BAG_FULL_REASON, JOB_CHAINS, JOB_NAMES, dueTier, jobDescription, jobSlots, nextChangeLevel, notDueText, ownExpPercent,
+  quickJobRefusal,
 } from '../src/world/jobs/quickJobChange';
+
+// 2026-11-30 (owner's video): the World's refusals the window shows (outer repo, CDPSrvr::OnQuickJobChange)
+describe('quickJobRefusal', () => {
+  const format = (textId: number, args: string | null): string => (textId === 2839 ? `You cannot use ${args ?? ''}`.trim() : '');
+  it("takes the World's own lines, and no other server line", () => {
+    expect(quickJobRefusal({ type: 'serverText', text: 'You cannot change job now.' }, format)).toBe('You cannot change job now.');
+    expect(quickJobRefusal({ type: 'serverText', text: "You have already started another job's quests." }, format))
+      .toBe("You have already started another job's quests.");
+    expect(quickJobRefusal({ type: 'serverText', text: 'Your quest list is full.' }, format)).toBe('Your quest list is full.');
+    expect(quickJobRefusal({ type: 'serverText', text: 'Welcome to OSFlyFF!' }, format)).toBeNull();
+  });
+  it("the bag line (TID_QUEST_NOINVENTORYSPACE 2528) in the window's words; a state (2839) as the chat says it", () => {
+    expect(quickJobRefusal({ type: 'definedText', textId: 2528, args: null }, format)).toBe(BAG_FULL_REASON);
+    expect(quickJobRefusal({ type: 'definedText', textId: 2839, args: 'while flying' }, format)).toBe('You cannot use while flying');
+    expect(quickJobRefusal({ type: 'definedText', textId: 626, args: null }, format)).toBeNull();
+  });
+});
 
 const none = (): boolean => false;
 const jobs = (slots: { job: number | null }[]): (number | null)[] => slots.map((slot) => slot.job);
