@@ -192,7 +192,8 @@ import type { PartyEffectContext, PartyMover } from './fx/partyEffects';
 import type { PartyHpMember } from './render/PartyHpBars';
 import { QuestMarkerIndex } from './quests/questMarkers';
 import { questLines, timedOut } from './quests/questLines';
-import { createQuestLookup, questPet } from './quests/questRules';
+import { createQuestLookup, hasQuestToHandIn, questPet } from './quests/questRules';
+import { hasSkillToRaise } from './skills/skillRules';
 import type { QuestCatalog, QuestNames, QuestOwner } from './quests/questRules';
 import type { QuestChange } from './OwnState';
 import { expNeeded, expPercent } from './sim/params';
@@ -708,6 +709,8 @@ export class WorldScreen {
   private buffPet: BuffPetWindows | undefined;
   /** The authorization the chat's suggestions were last given (2026-11-05). */
   private chatAuthorization = -1;
+  /** custom (owner 2026-11-30): when the shortcuts' red dots were last worked out (`refreshShortcutAlerts`), the frame's ms. */
+  private shortcutAlertsAt = Number.NEGATIVE_INFINITY;
   private speechBubbles: SpeechBubbleLayer | undefined;
   private moverMenu: MoverMenu | undefined;
   /**
@@ -4196,6 +4199,25 @@ export class WorldScreen {
     };
   }
 
+  /**
+   * custom (owner 2026-11-30, "a red dot on shortcuts ... if there are something to be done on that icon"): twice a second,
+   * a red dot on Character while stat points are unspent, on Skill while a skill can take a level (`hasSkillToRaise`), on
+   * Quest while a quest can be handed in (`hasQuestToHandIn`, the NPCs' "ready" mark). Nothing before the own ADD_OBJ.
+   */
+  private refreshShortcutAlerts(now: number): void {
+    const tools = this.mobileTools;
+    if (tools === undefined || now - this.shortcutAlertsAt < 500) return;
+    this.shortcutAlertsAt = now;
+    const own = this.own;
+    const alerts = new Set<string>();
+    if (own !== undefined) {
+      if (own.remainGP > 0) alerts.add('Character');
+      if (hasSkillToRaise(own.skills, own.skillPoint, this.data!.skills, own.level, own.job)) alerts.add('Skill');
+      if (hasQuestToHandIn(own.quests.values(), this.questCatalog, this.questOwner())) alerts.add('Quest');
+    }
+    tools.setAlerts(alerts);
+  }
+
   /** The quest window's and the tracker's state, from the own quests (none before the own ADD_OBJ). */
   private questState(): QuestWindowState {
     const own = this.own;
@@ -4794,6 +4816,7 @@ this.follow(world, stage);
     this.targetBuffs?.update(target?.buffs.list(buffNow) ?? [], this.data!.skills, buffNow, this.element.clientWidth);
     const gameMaster = isGameMaster(self?.added.player?.authorization ?? 0);
     this.hud!.frame(now, this.own, self?.name ?? this.entry.character.name, target, gameMaster);
+    this.refreshShortcutAlerts(now); // custom (owner 2026-11-30): the shortcuts' red dots
     // 2026-11-05: the chat's command suggestions offer what the own account's authorization reaches
     const authorization = self?.added.player?.authorization;
     if (authorization !== undefined && authorization !== this.chatAuthorization) {

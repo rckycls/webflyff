@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { OwnQuest } from '@flyffweb/protocol';
 import type { WebQuest } from '@flyffweb/formats';
 import {
-  conditionRows, createQuestLookup, isEndQuestCondition, petTermsMet, questPet, questTimeLeft, rewardLines, type QuestNames,
+  conditionRows, createQuestLookup, hasQuestToHandIn, isEndQuestCondition, petTermsMet, questPet, questTimeLeft, rewardLines, type QuestNames,
   type QuestOwner,
 } from '../src/world/quests/questRules';
 import { QuestMarkerIndex } from '../src/world/quests/questMarkers';
@@ -175,5 +175,21 @@ describe("the raised pet's quest terms (pets R3; Mover.cpp:9365-9381, :9956-9970
     const current = new Map([[1176, quest(1176)]]);
     expect(index.forNpc('MaFl_PetTamer', current, [], owner({}, { pet: { level: 0, expPercent: 50 } }))).toBe('inProgress');
     expect(index.forNpc('MaFl_PetTamer', current, [], owner({}, { pet: { level: 0, expPercent: 100 } }))).toBe('ready');
+  });
+});
+
+describe('hasQuestToHandIn (custom, owner 2026-11-30: the Quest shortcut\'s red dot)', () => {
+  const catalog = new Map([[MERCENARY.id, MERCENARY], [RED_BANG.id, RED_BANG]]);
+
+  it('is true while one current quest can be handed in', () => {
+    expect(hasQuestToHandIn([quest(151, 9)], catalog, owner())).toBe(false);
+    expect(hasQuestToHandIn([quest(151, 9), quest(83)], catalog, owner({ 7000: 1 }, { level: 30 }))).toBe(true);
+    expect(hasQuestToHandIn([quest(151, 10)], catalog, owner())).toBe(true);
+  });
+
+  it('is false with no catalog, no player, or a quest the catalog lacks', () => {
+    expect(hasQuestToHandIn([quest(151, 10)], null, owner())).toBe(false);
+    expect(hasQuestToHandIn([quest(151, 10)], catalog, undefined)).toBe(false);
+    expect(hasQuestToHandIn([quest(999, 10)], catalog, owner())).toBe(false);
   });
 });

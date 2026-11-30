@@ -1800,10 +1800,29 @@ fieldset:disabled .btn {
 .hud-mobile-tools > button:active { filter: brightness(1.4); }
 .hud-mobile-tools > button:focus-visible { outline: 2px solid #c2e9ff; outline-offset: -2px; }
 .hud-mobile-tool-icon {
+  position: relative;
   flex: none;
   width: var(--hud-mobile-icon, 32px);
   height: var(--hud-mobile-icon, 32px);
   background: no-repeat 0 0 / 100% 100%;
+}
+/* custom (owner 2026-11-30, "a red dot on the icon positioned on bottom right of the icon" when something waits there: stat
+   points, a skill to raise, a quest to hand in; MobileTools.setAlerts): a red dot, about a third of the icon (24 to 38 px),
+   on the phone and the desktop alike; 2026-12-01 (owner, "instead of white border i'd like a red outer glow"): no white
+   ring, a red glow around it */
+.hud-mobile-tools > button[data-alert] > .hud-mobile-tool-icon::after {
+  content: '';
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 30%;
+  height: 30%;
+  min-width: 7px;
+  min-height: 7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ff7a7a, #e8141c 55%, #a8070d);
+  box-shadow: 0 0 3px 1px #ff2a2acc, 0 0 7px 2px #ff1a1a80;
+  pointer-events: none;
 }
 /* custom (owner 2026-11-27, "can we do a full screen button?"): the full screen button (hud/fullscreenButton.ts) with the
    shortcuts, in a third row under the first of them (Character), on the phone and the desktop: under the last, a 320 px

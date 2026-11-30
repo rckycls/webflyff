@@ -173,6 +173,18 @@ export class MobileTools {
     this.view?.addEventListener('resize', this.relayout);
   }
 
+  /**
+   * custom (owner 2026-11-30, "a red dot on the icon ... if there are something to be done"): marks the shortcuts named in
+   * `labels` (`data-alert`, a red dot at the icon's bottom right, style.css) and unmarks the others; a button's mark is
+   * written only when it changes.
+   */
+  setAlerts(labels: ReadonlySet<string>): void {
+    for (const button of this.buttons) {
+      const on = labels.has(button.getAttribute('aria-label') ?? '');
+      if (button.hasAttribute('data-alert') !== on) button.toggleAttribute('data-alert', on);
+    }
+  }
+
   dispose(): void {
     this.hideTip();
     this.view?.removeEventListener('resize', this.relayout);

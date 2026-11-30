@@ -9,6 +9,7 @@ import {
   canPlaceOnBar,
   checkAddSkill,
   checkSkill,
+  hasSkillToRaise,
   isHero,
   isMasterOrHero,
 } from '../src/world/skills/skillRules';
@@ -515,5 +516,20 @@ describe('checkAddSkill (CWndTaskBar::CheckAddSkill, WndTaskBar.cpp:1668-1786)',
     expect(checkAddSkill([CLEAN_HIT, FLURRY], ComboStyle.FINISH, 2)).toBe(true);
     // Flurry taken out of the middle: the Over Cut after Clean Hit stays
     expect(checkAddSkill([CLEAN_HIT, OVER_CUT], ComboStyle.CIRCLE, 1)).toBe(true);
+  });
+});
+
+describe('hasSkillToRaise (custom, owner 2026-11-30: the Skill shortcut\'s red dot)', () => {
+  it('needs points and a skill the + would raise', () => {
+    expect(hasSkillToRaise(slots(), 0, CATALOG, 15)).toBe(false);
+    expect(hasSkillToRaise(slots(), 1, CATALOG, 15)).toBe(true);
+    // Clean Hit needs character level 3
+    expect(hasSkillToRaise(slots(), 4, CATALOG, 2)).toBe(false);
+  });
+
+  it('is false with points that no open skill can take (Clean Hit at its maximum, Flurry and Over Cut not open)', () => {
+    expect(hasSkillToRaise(slots(10, 0, 0), 5, CATALOG, 4)).toBe(false);
+    expect(hasSkillToRaise(slots(10, 10, 10), 5, CATALOG, 15)).toBe(false);
+    expect(hasSkillToRaise(slots(10, 9, 10), 5, CATALOG, 15)).toBe(true);
   });
 });

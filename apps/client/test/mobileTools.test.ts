@@ -213,3 +213,19 @@ describe('iconCssSize', () => {
     expect(iconCssSize(0)).toBe(32);
   });
 });
+
+describe('MobileTools.setAlerts (custom, owner 2026-11-30: a red dot when something waits in the window)', () => {
+  it('marks the named shortcuts and unmarks the others', () => {
+    const { tools, button } = rig();
+    tools.setAlerts(new Set(['Character', 'Skill']));
+    expect(button('Character').hasAttribute('data-alert')).toBe(true);
+    expect(button('Skill').hasAttribute('data-alert')).toBe(true);
+    expect(button('Bag').hasAttribute('data-alert')).toBe(false);
+    tools.setAlerts(new Set(['Skill']));
+    expect(button('Character').hasAttribute('data-alert')).toBe(false);
+    expect(button('Skill').hasAttribute('data-alert')).toBe(true);
+    tools.setAlerts(new Set());
+    expect(tools.buttons.some((b) => b.hasAttribute('data-alert'))).toBe(false);
+    tools.dispose();
+  });
+});
