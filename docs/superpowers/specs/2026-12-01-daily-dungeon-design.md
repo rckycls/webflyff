@@ -244,3 +244,20 @@ chest pictures if V15 has nothing usable.
   reviews them at a checkpoint and can change them in the file.
 - Chest pictures (existing V15 art if any fits, else drawn), the window layouts in V15 look.
 - Logging of clears and chest picks.
+
+## Final ids (as built)
+
+Web client to World (`PACKETTYPE_DUNGEON_*`):
+- 0x8FFF0150 LIST (empty), 0x8FFF0151 READY_CHECK (u32 world id), 0x8FFF0152 READY_ANSWER (BYTE 1/0),
+  0x8FFF0153 ENTER (u32 world id), 0x8FFF0154 RETURN (empty), 0x8FFF0155 LEAVE (empty), 0x8FFF0156 CHEST_PICK (BYTE slot 0-3).
+
+World and Database (never seen by the web client):
+- 0x8FFF0157 CLEARS: World to DB asks (u_long player); DB to World answers (player, BYTE n, n x world, period, clears).
+- 0x8FFF0158 CLEAR_ADD: World to DB (player, world, period).
+- 0x8FFF0159 CLEAR_RESET: World to DB (u_long player), deletes that player's clears (`/dungeonreset`). Added in Task 5.
+
+World to web client (`SNAPSHOTTYPE_DUNGEON_*`, under the player's own id):
+- 0x9A05 LIST, 0x9A06 READY, 0x9A07 CHEST (phase 0 offer, phase 1 result), 0x9A08 RUN (inside, world, scrolls left, seconds).
+  (0x9A04 is the Guild Finder.)
+
+Applet id 9013 (Dungeons). Layouts of each payload: `packages/protocol/src/world/dungeon.ts`.
