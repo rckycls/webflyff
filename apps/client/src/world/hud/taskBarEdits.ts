@@ -357,13 +357,14 @@ export class TaskBarEdits {
   /**
    * `CMover::CheckSkill( dwSkill )` (`MoverParam.cpp:117-156`) of the own character: the skill of the catalog with ID
    * `skillId` is open at the character's level and the player's own levels of its prerequisites (`GetSkill( dwSkill )`, the
-   * first slot with it). A skill the catalog lacks is not (`pSkillProp == NULL`).
+   * first slot with it). A skill the catalog lacks is not (`pSkillProp == NULL`). A Master or a Hero skips the level test
+   * (2026-11-30).
    */
   private playerHasSkillOpen(skillId: number): boolean {
     const own = this.bar.own;
     const skill = this.bar.data.skills?.get(skillId);
     if (own === undefined || skill === undefined) return false;
-    return checkSkill(skill, own.level, (id) => own.skills.find((slot) => slot.skill === id)?.level);
+    return checkSkill(skill, own.level, (id) => own.skills.find((slot) => slot.skill === id)?.level, own.job);
   }
 
   /** The chat shortcuts on the 8 item bars and the applet row. */

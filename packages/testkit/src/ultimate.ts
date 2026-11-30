@@ -11,3 +11,11 @@ export function writeUltimate(objectId: number, state: number, result: number, c
   if (state === UltimateState.MAKEGEM) w.i32(count);
   return { objectId, type: MessageType.ULTIMATE, fields: w.toBytes() };
 }
+
+/**
+ * 2026-11-30: the Hero skill level-up's answer about the player (`CUser::AddLegendSkillResult`, `WORLDSERVER/User.cpp:8273-8282`):
+ * -1 at its last level, 0 failed, 1 raised.
+ */
+export function writeLegendSkillUpResult(objectId: number, result: number): ScriptMessage {
+  return { objectId, type: MessageType.LEGENDSKILLUP_RESULT, fields: new ArWriter().i32(result).toBytes() };
+}

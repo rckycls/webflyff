@@ -2677,10 +2677,11 @@ describe('SkillWindow (CWndSkillTreeEx, WndField.cpp:6649-8393)', () => {
     expect([element.style.width, element.style.height, element.style.left, element.style.top]).toEqual(['256px', '524px', '544px', '28px']);
     expect(element.querySelector('.hud-window-title')!.textContent).toBe('Skill Tree');
     expect(element.querySelector<HTMLElement>('.hud-skills-picture')!.style.backgroundImage).toBe('url("/assets/ui/imgskillvagrant.png")');
-    // the sections' titles: the Vagrant's job name, then none (InitItem, :6769-6776), each with its arrow
-    expect([...element.querySelectorAll('.hud-skills-group-title')].map((title) => title.textContent))
-      .toEqual(['Vagrant', '', '', 'Skill Point']);
-    expect(element.querySelectorAll('.hud-skills-arrow')).toHaveLength(3);
+    // the sections' titles: the Vagrant's job name, then none (InitItem, :6769-6776), each with its arrow; the Hero
+    // section (2026-11-30) is a Master's or a Hero's only, hidden for a Vagrant
+    const shownIn = (selector: string) => [...element.querySelectorAll(selector)].filter((e) => e.closest('[hidden]') === null);
+    expect(shownIn('.hud-skills-group-title').map((title) => title.textContent)).toEqual(['Vagrant', '', '', 'Skill Point']);
+    expect(shownIn('.hud-skills-arrow')).toHaveLength(3);
     // Clean Hit at level 1: its icon and the digit frame 0, 2 px up and left
     const digit = (id: number) => skillOf(tree, id).querySelector<HTMLElement>('.hud-skill-digit')!;
     expect(skillOf(tree, 1).querySelector<HTMLElement>('.hud-skill-icon')!.style.backgroundImage)

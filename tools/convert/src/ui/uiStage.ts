@@ -187,6 +187,10 @@ export const THEME_FILES: readonly string[] = [
   'Back_Acr.tga',
   // the second jobs' panels (2026-11-05, CWndSkillTreeEx::InitItem's strTex[1])
   'Back_Night.TGA', 'Back_Blade.TGA', 'Back_Jst.TGA', 'Back_Rag.TGA', 'Back_Ring.TGA', 'Back_Bill.TGA', 'Back_Psy.TGA', 'Back_Ele.TGA',
+  // 2026-11-30: the Hero skill's picture under it in the Hero section, a Hero job's own (CWndSkillTreeEx::InitItem's
+  // m_strHeroSkilBg, drawn 27 x 27 at WIDC_CUSTOM6 by OnDraw)
+  'Back_Hero_KntDrawing.tga', 'Back_Hero_BldDefence.tga', 'Back_Hero_BilDisEnchant.tga', 'Back_Hero_RigReturn.tga',
+  'Back_Hero_EleCursemind.tga', 'Back_Hero_PsyStone.tga', 'Back_Hero_JstSilence.tga', 'Back_Hero_RagHawkeye.tga',
   // The dialogue window (APP_DIALOG_EX "WndDialogEx.tga", resdata.inc:13842), its next-page button (WIDC_BUTTON1
   // "wndButtEnter.bmp") and the four papers of its quest lists, keyed with white (WndDialog.cpp:254-257). Its answer
   // buttons are ButtYes, ButtNo, ButtCancel and ButtOk, above.

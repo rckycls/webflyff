@@ -169,6 +169,17 @@ const PROFESSIONAL: ReadonlyArray<readonly [id: number, x: number, y: number, li
   [220, 134, 312, 7350], // SI_RAG_BOW_SILENTARROW
 ];
 
+/**
+ * 2026-11-30: the Master's and the Hero's skills (`__CSC_VER9_1`, the end of `GetSkillPoint`): `nLegendSkill` 0, the eight
+ * Master skills, `SI_BLD_MASTER_ONEHANDMASTER` 309 to `SI_RIG_MASTER_BLESSING` 316, at WIDC_CUSTOM5 (74, 540, `resdata.inc`
+ * APP_SKILL3); `nLegendSkill` 1, the eight Hero skills, `SI_BLD_HERO_DEFFENCE` 237 to `SI_RIG_HERO_RETURN` 244, at
+ * WIDC_CUSTOM6 (142, 540). Their `pt` is 0 (JTYPE_MASTER and JTYPE_HERO), and they are drawn 2 px up as every skill is.
+ */
+const MASTER_SKILLS: readonly number[] = [309, 310, 311, 312, 313, 314, 315, 316];
+const HERO_SKILLS: readonly number[] = [237, 238, 239, 240, 241, 242, 243, 244];
+const CUSTOM5 = { x: 74, y: 540 } as const;
+const CUSTOM6 = { x: 142, y: 540 } as const;
+
 /** `nExpertGapX`, `nExpertGapY` (:7140-7141), WIDC_STATIC5's top left (`resdata.inc:6711`), and the 2 px of `OnDraw` (:7821). */
 const EXPERT_GAP = { x: 9, y: 90 } as const;
 const STATIC5 = { x: 6, y: 168 } as const;
@@ -185,7 +196,24 @@ const PLACES: ReadonlyMap<number, SkillPlace> = new Map<number, SkillPlace>([
   ...PROFESSIONAL.map(([id, x, y]): [number, SkillPlace] => [
     id, { x: x - PRO_GAP.x + STATIC7.x, y: y - PRO_GAP.y + STATIC7.y - DRAWN_UP },
   ]),
+  ...MASTER_SKILLS.map((id): [number, SkillPlace] => [id, { x: CUSTOM5.x, y: CUSTOM5.y - DRAWN_UP }]),
+  ...HERO_SKILLS.map((id): [number, SkillPlace] => [id, { x: CUSTOM6.x, y: CUSTOM6.y - DRAWN_UP }]),
 ]);
+
+/** Where a Hero's picture is drawn under the Hero skill: WIDC_CUSTOM6, 2 px up, 27 x 27 (`OnDraw`'s first lines). */
+export const HERO_PICTURE_AT = { x: CUSTOM6.x, y: CUSTOM6.y - DRAWN_UP } as const;
+
+/**
+ * The Hero skill's picture of each Hero job (`InitItem`'s `m_strHeroSkilBg`; a Master has none: "the Master skill starts at
+ * level 1"), `JOB_KNIGHT_HERO` 24 to `JOB_ELEMENTOR_HERO` 31 (`Resource/defineJob.h:77-84`).
+ */
+export const HERO_PICTURES: Readonly<Record<number, string>> = {
+  24: 'Back_Hero_KntDrawing.tga', 25: 'Back_Hero_BldDefence.tga', 26: 'Back_Hero_JstSilence.tga', 27: 'Back_Hero_RagHawkeye.tga',
+  28: 'Back_Hero_RigReturn.tga', 29: 'Back_Hero_BilDisEnchant.tga', 30: 'Back_Hero_PsyStone.tga', 31: 'Back_Hero_EleCursemind.tga',
+};
+
+/** Whether `skillId` is a Master skill (WIDC_CUSTOM5), not a Hero skill (WIDC_CUSTOM6), of the Hero section. */
+export const isMasterSkill = (skillId: number): boolean => MASTER_SKILLS.includes(skillId);
 
 /** Where `GetSkillPoint` draws the skill `skillId`, or undefined for one it has no place for (it returns FALSE). */
 export function skillPlaceOf(skillId: number): SkillPlace | undefined {
@@ -228,9 +256,13 @@ export function jobLineOf(job: number): { first: number | null; second: number |
   return { first: job >= 1 && job <= 4 ? job : null, second: null };
 }
 
-/** The section a placed skill is drawn in: 0 the Vagrant's, 1 the first job's, 2 the second job's. */
-export function sectionOf(skillId: number): 0 | 1 | 2 | undefined {
+/**
+ * The section a placed skill is drawn in: 0 the Vagrant's, 1 the first job's, 2 the second job's, 3 the Hero section of
+ * the Master and Hero skills (WIDC_STATIC1 and WIDC_STATIC11, 2026-11-30).
+ */
+export function sectionOf(skillId: number): 0 | 1 | 2 | 3 | undefined {
   if (VAGRANT.some(([id]) => id === skillId)) return 0;
   if (PROFESSIONAL.some(([id]) => id === skillId)) return 2;
+  if (MASTER_SKILLS.includes(skillId) || HERO_SKILLS.includes(skillId)) return 3;
   return PLACES.has(skillId) ? 1 : undefined;
 }

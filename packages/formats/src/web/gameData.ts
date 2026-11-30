@@ -488,6 +488,8 @@ export interface WebUltimate {
     /** 2026-11-11: the item NPC windows' (Client/SmeltMixJewel.inc ... SmeltRemovePiercing.inc). */
     mixJewel?: string; changeUnique?: string; changeUltimate?: string; changeUniqueInfo?: string; changeUltimateInfo?: string;
     removeJewel?: string; removeAttribute?: string; removePiercing?: string;
+    /** 2026-11-30: the Hero skill level-up window's (Client/HeroSkillUp.inc). */
+    heroSkillUp?: string;
   };
 }
 

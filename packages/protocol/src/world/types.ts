@@ -100,6 +100,8 @@ export type WorldMessage = ChatMessage | NpcMessage | ShopMessage | QuestMessage
   | { type: 'setPlayerName'; playerId: number; name: string }
   /** 2026-11-05: the Ultimate gem's answer (`OnUltimate`): its state and result. */
   | { type: 'ultimate'; state: number; result: number; count?: number }
+  /** 2026-11-30: the Hero skill level-up's answer (`OnLegendSkillUp`): -1 at its last level, 0 failed, 1 raised. */
+  | { type: 'legendSkillUpResult'; result: number }
   /**
    * 2026-11-10: the angel (`OnAngel`): its state, and ANGEL_INFO's EXP, level (`m_nAngelLevel`, the summoner's level + 1
    * at the summon) and whether it just became full (`TID_GAME_COMPLETE_ANGEL`).

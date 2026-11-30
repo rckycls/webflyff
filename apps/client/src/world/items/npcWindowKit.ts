@@ -21,6 +21,8 @@ export type NpcWindowPacket =
   | { type: 'makeItem'; itemIds: number[] }
   | { type: 'transWeapon'; weaponId: number; gem1Id: number; gem2Id: number }
   | { type: 'removeGem'; weaponId: number; gemId: number }
+  /** 2026-11-30: the Hero skill's level-up, its five jewels (heroSkillUpWindow.ts). */
+  | { type: 'legendSkillUp'; itemIds: number[] }
   | { type: 'piercingRemove'; itemId: number }
   | { type: 'removeAttribute'; itemId: number }
   | { type: 'repair'; objectIds: number[] }

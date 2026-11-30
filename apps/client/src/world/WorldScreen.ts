@@ -1435,6 +1435,8 @@ export class WorldScreen {
       if (value.type === 'ultimate') { this.jewels?.onUltimate(value); this.itemNpc?.onUltimate(value); continue; }
       // 2026-11-11: Remove Element upgrading's answer (OnRemoveAttributeResult, DPClient.cpp:6415-6423)
       if (value.type === 'removeAttribute') { this.itemNpc?.removeAttribute.onResult(value.success); continue; }
+      // 2026-11-30: the Hero skill level-up's answer (OnLegendSkillUp → CWndHeroSkillUp::ReceiveResult)
+      if (value.type === 'legendSkillUpResult') { this.itemNpc?.heroSkillUp.onResult(value.result); continue; }
       // custom (owner 2026-11-19): Bozman's Craft Card's answer (SNAPSHOTTYPE_CRAFT_CARD, the World's patch)
       if (value.type === 'craftCard') { if (objectId === self?.objectId) this.itemNpc?.craftCard.onResult(value); continue; }
       // 2026-11-10: the angel's EXP, and "Your Angel has reached full Exp." (OnAngelInfo, DPClient.cpp:11337-11354); the local
@@ -6608,6 +6610,8 @@ this.follow(world, stage);
       this.itemNpc?.jewels.change.openAs(entry === MMI.SMELT_CHANGEGWEAPON ? 'unique' : 'ultimate');
     } else if (entry === MMI.SMELT_REMOVE_JEWEL) {
       this.itemNpc?.jewels.removeJewel.open(); // 2026-11-11: Remove Jewel (:5081-5096)
+    } else if (entry === MMI.LEGEND_SKILLUP) {
+      this.itemNpc?.heroSkillUp.open(); // 2026-11-30: the Hero skill's level-up (MMI_LEGEND_SKILLUP, CWndHeroSkillUp)
     } else if (entry === MMI.ATTRIBUTE) {
       this.itemNpc?.removeAttribute.open(); // 2026-11-11: Remove Element upgrading (:5045-5060)
     } else if (entry === MMI.SMELT_REMOVE_PIERCING) {

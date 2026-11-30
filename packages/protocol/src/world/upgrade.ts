@@ -24,6 +24,12 @@
 //   CDPClient::SendUltimateTransWeapon     DPClient.cpp:16299        ULTIMATE_TRANSWEAPON 0xf000f112: weapon, two stones
 //   CDPClient::SendUltimateRemoveGem       DPClient.cpp:16316        ULTIMATE_REMOVEGEM 0xf000f115: weapon, Moonstone
 //   CDPClient::SendRepairItem              DPClient.cpp:14150        REPAIRITEM 0x00ff00b5: a BYTE count, BYTE ids
+//
+// 2026-11-30: the Hero skill's level-up (`CWndHeroSkillUp`, MaDa_RedRobeGirl's MMI_LEGEND_SKILLUP),
+//
+//   CDPClient::SendLegendSkillUp           DPClient.cpp:16608        LEGENDSKILLUP_START 0xf000f500: five ids (the jewels)
+//
+// and its answer LEGENDSKILLUP_RESULT 0x0120, an int (`CUser::AddLegendSkillResult`, WORLDSERVER/User.cpp:8273-8282).
 
 import type { ArReader } from '../ar/ArReader';
 import { PacketType } from '../constants';
@@ -94,6 +100,23 @@ export function encodeUltimateTransWeapon(weaponId: number, gem1Id: number, gem2
 /** 2026-11-11: Remove Jewel (`SendUltimateRemoveGem`, :16316-16322): the Ultimate weapon, then the Moonstone. */
 export const encodeUltimateRemoveGem = (weaponId: number, gemId: number): Uint8Array =>
   two(PacketType.ULTIMATE_REMOVEGEM, weaponId, gemId);
+
+/** 2026-11-30: `CWndHeroSkillUp`'s five slots: the Diamond, the Emerald, the Sapphire, the Ruby and the Topaz. */
+export const HERO_SKILLUP_JEWELS = 5;
+
+/**
+ * 2026-11-30: the Hero skill's level-up (`CDPClient::SendLegendSkillUp( itemobjId, 5 )`, DPClient.cpp:16608-16617): the five
+ * slots' object ids in their order, Diamond, Emerald, Sapphire, Ruby, Topaz (`CDPSrvr::OnLegendSkillStart` checks each).
+ */
+export function encodeLegendSkillUp(itemIds: readonly number[]): Uint8Array {
+  if (itemIds.length !== HERO_SKILLUP_JEWELS) throw new RangeError(`${itemIds.length} jewels, not ${HERO_SKILLUP_JEWELS}`);
+  const w = clientPacket(PacketType.LEGENDSKILLUP_START);
+  for (const id of itemIds) {
+    checkId(id);
+    w.u32(id);
+  }
+  return w.toBytes();
+}
 
 /**
  * 2026-11-11: the Repair window (`CDPClient::SendRepairItem`, DPClient.cpp:14150-14190): a BYTE count, then each item to
@@ -186,4 +209,12 @@ export function readUltimate(r: ArReader): MessageOf<'ultimate'> {
   const result = r.i32();
   if (state === UltimateState.MAKEGEM) return { type: 'ultimate', state, result, count: r.i32() };
   return { type: 'ultimate', state, result };
+}
+
+/**
+ * 2026-11-30: LEGENDSKILLUP_RESULT (`CDPClient::OnLegendSkillUp`, DPClient.cpp:11644-11652): -1 the Hero skill is at its last
+ * level (nothing taken), 0 failed (the jewels taken), 1 raised a level (the jewels taken; its DOUSESKILLPOINT came first).
+ */
+export function readLegendSkillUpResult(r: ArReader): MessageOf<'legendSkillUpResult'> {
+  return { type: 'legendSkillUpResult', result: r.i32() };
 }
