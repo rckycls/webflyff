@@ -140,6 +140,8 @@ test('the Finder stays whole on the screen, above the task bar', async ({ page }
   expect(cut).toEqual([]);
   // a phone: the action buttons stand aside while the Finder is open, as for the party window
   if (test.info().project.use.hasTouch === true) {
+    // a row a finger can hit: at least 30 px on the screen (final review, 2026-11-30: 24 px rows fitted to ~21 px)
+    expect((await finderRows(page).first().boundingBox())!.height).toBeGreaterThanOrEqual(30);
     await expect(page.locator('.hud-attack').first()).toBeHidden();
     await page.locator('.hud-party-finder .hud-window-close').click();
     await expect(page.locator('.hud-attack').first()).toBeVisible();
