@@ -29,7 +29,8 @@ import { phoneWords } from './guildDialogs';
 import { jobFrames, playerDataFrame } from '../../friends/friendRules';
 import type { Guild } from '../../guild/guildBook';
 import {
-  GuildRank, POWER_ROWS, RANK_NAMES, TITLE_ROWS, logoKey, maxOfRank, memberColor, memberName, rankCount, rankIcons,
+  GuildRank, POWER_ROWS, RANK_NAMES, TITLE_ROWS, isPublicGuild, logoKey, maxOfRank, memberColor, memberName, rankCount,
+  rankIcons,
 } from '../../guild/guildRules';
 import type { MemberRow, MemberSortKey } from '../../guild/guildRules';
 
@@ -68,6 +69,13 @@ const INFO: ResLayout = {
     { kind: 'button', id: 'WIDC_BUTTON3', rect: [294, 262, 366, 282], picture: 'ButtDismiss.BMP', label: 'Disband Guild', quarter: 72 },
   ],
 };
+/**
+ * custom (owner 2026-11-30): the master's "Public guild" check box (ButtCheck.bmp, six frames of 14, as the party window's
+ * "Public party"), under the Information tab's buttons. The guild then shows in the Guild Finder (`guildFinderWindow.ts`);
+ * the flag is PF_PUBLIC_GUILD in the Rookie rank's rights (outer repo patches/2026-11-30-guild-finder.patch).
+ */
+const PUBLIC_CHECK: ControlRect = { left: 12, top: 284, width: 130, height: 16 };
+const PUBLIC_LABEL = 'Public guild';
 const INFO_TIPS: Record<string, string> = {
   WIDC_BUTTON4: "This establishes your guild's name. It can be done only once.", WIDC_BUTTON1: 'Setup Guild Notice',
   WIDC_BUTTON2: 'Setup Guild Logo', WIDC_BUTTON3: 'Disband Guild',
@@ -191,12 +199,16 @@ export class GuildWindow {
   onApply: () => void = () => {};
   /** A salary's Setup: the rank. */
   onPay: (rank: number) => void = () => {};
+  /** custom (owner 2026-11-30): "Public guild" pressed: the state asked for (the HUD checks the master). */
+  onPublic: (isPublic: boolean) => void = () => {};
   /** The chosen member (`m_nSelect`, kept by the player's id so a refresh does not move it to another member). */
   selected: number | null = null;
   private tab = 0;
   private readonly tabTiles: HTMLElement;
   private readonly pages: HTMLElement[] = [];
   private readonly info: ResWindow;
+  private readonly publicCheck: RadioButton;
+  private isPublic = false;
   private readonly title: ResWindow;
   private readonly war: ResWindow;
   private readonly power: ResWindow;
@@ -225,6 +237,11 @@ export class GuildWindow {
     for (const [id, tip] of Object.entries(INFO_TIPS)) this.info.button(id).title = tip;
     const infoButtons: Array<[string, InfoButton]> = [['WIDC_BUTTON4', 'name'], ['WIDC_BUTTON1', 'notice'], ['WIDC_BUTTON2', 'logo'], ['WIDC_BUTTON3', 'disband']];
     for (const [id, button] of infoButtons) this.info.button(id).addEventListener('click', () => this.onInfo(button));
+    this.publicCheck = sixFrameButton(doc, art, 'ButtCheck.bmp', 14, PUBLIC_CHECK,
+      { role: 'checkbox', name: PUBLIC_LABEL, label: PUBLIC_LABEL }, () => this.onPublic(!this.isPublic));
+    this.publicCheck.element.dataset.check = 'public-guild';
+    this.publicCheck.element.hidden = true;
+    this.pages[0]!.append(this.publicCheck.element);
 
     // the member tab: its heads, the list and its scroll bar
     const member = this.doc.createElement('div');
@@ -363,6 +380,10 @@ export class GuildWindow {
     info.setText('WIDC_GUILDPENYAMERIT', guild === null ? '' : String(guild.gold));
     info.setText('WIDC_TEXT1', guild?.notice ?? '');
     this.logo(info.control('WIDC_CUSTOM1'), guild?.logo ?? 0);
+    // custom (owner 2026-11-30): the Rookie rank's PF_PUBLIC_GUILD; not shown out of a guild
+    this.isPublic = guild !== null && isPublicGuild(guild.power);
+    this.publicCheck.checked = this.isPublic;
+    this.publicCheck.element.hidden = guild === null;
   }
 
   private updateMembers(view: GuildView): void {

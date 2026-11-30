@@ -12,7 +12,7 @@
 
 import { encodeAddGuildMember, encodeChgMaster, encodeDestroyGuild, encodeGuildAuthority, encodeGuildClass,
   encodeGuildInvite, encodeGuildLogo, encodeGuildMemberLevel, encodeGuildNickname, encodeGuildNotice, encodeGuildPenya,
-  encodeGuildSetName, encodeQueryPlayerData2, encodeQuerySetGuildName, encodeRemoveGuildMember } from '@flyffweb/protocol';
+  encodeGuildPublic, encodeGuildSetName, encodeQueryPlayerData2, encodeQuerySetGuildName, encodeRemoveGuildMember } from '@flyffweb/protocol';
 import type { Texts } from '../gameData';
 import type { UiArt } from '../hud/art';
 import { formatText } from '../hud/format';
@@ -115,6 +115,7 @@ export class GuildHud {
     this.window.onToggle = (rank, bit) => this.toggleRight(rank, bit);
     this.window.onApply = () => this.apply();
     this.window.onPay = (rank) => this.openPay(rank);
+    this.window.onPublic = (isPublic) => this.setPublic(isPublic);
     this.invite.onYes = () => this.send(encodeAddGuildMember(this.inviterId, this.own));
     this.nameWindow.onOk = (typed) => this.setName(typed);
     this.nicknameWindow.onOk = (typed) => this.setNickname(typed);
@@ -379,6 +380,19 @@ export class GuildHud {
     this.send(encodeGuildAuthority(this.own, guild.guildId, this.draft));
     this.powerChanged = false;
     this.update();
+  }
+
+  /**
+   * custom (owner 2026-11-30): the "Public guild" check box. The master's press asks the World (PACKETTYPE_GUILD_PUBLIC);
+   * the box follows V15's rights update. Anyone else gets V15's master-only line; during a guild war, V15's line for a
+   * rights change then (the Core refuses both too).
+   */
+  private setPublic(isPublic: boolean): void {
+    const guild = this.guild;
+    if (guild === null) return;
+    if (!isMaster(guild, this.own)) { this.line('TID_GAME_SECRETROOM_ISNOTGUILDMASTER', 'Only a Guild master can do it.', []); return; }
+    if (this.book.ownWarId !== 0) { this.line('TID_GAME_GUILDWARNOMEMBER', '', []); return; }
+    this.send(encodeGuildPublic(isPublic));
   }
 
   private openPay(rank: number): void {

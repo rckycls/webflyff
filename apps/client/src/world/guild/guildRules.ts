@@ -78,6 +78,15 @@ export function hasPower(guild: GuildLike | null, playerId: number, bit: number)
  */
 export const canInvite = (guild: GuildLike | null, ownPlayerId: number): boolean => hasPower(guild, ownPlayerId, GuildPower.INVITATION);
 
+/**
+ * custom (owner 2026-11-30): the guild is open to the Guild Finder (`PF_PUBLIC_GUILD` in the Rookie rank's rights, the
+ * outer repo's patches/2026-11-30-guild-finder.patch). It grants nothing: V15's checks read only its own bits.
+ */
+export const PF_PUBLIC_GUILD = 0x10000;
+
+/** custom (owner 2026-11-30): the Rookie rank's `PF_PUBLIC_GUILD`. */
+export const isPublicGuild = (power: readonly number[]): boolean => ((power[GuildRank.ROOKIE] ?? 0) & PF_PUBLIC_GUILD) !== 0;
+
 export type Check = { ok: true; value: string } | { ok: false; box: string };
 
 /** The catalog the name rules read: the banned words (`IsInvalidName`, lower case) and the letters allowed (`IsAllowedLetter`). */
