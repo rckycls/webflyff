@@ -40,6 +40,8 @@ import vipStar3 from '../../icons/vipstar3.png';
 import vipStar4 from '../../icons/vipstar4.png';
 import weeklyChampion from '../../icons/weeklychampion.png';
 import weeklyMvp from '../../icons/weeklymvp.png';
+// custom (owner 2026-11-30): the Party Finder's Join button, in V15's word-button template (scripts/drawJoinButton.ts)
+import buttJoin from '../../icons/buttjoin.png';
 
 /** The applets' icon names in `APPLETS` (applets.ts) of the own icons. */
 export const OWN_ICON_FILES = {
@@ -93,6 +95,7 @@ export const OWN_ICONS: ReadonlyMap<string, string> = new Map([
   ['ui/vipstar4.png', vipStar4],
   ['ui/weeklychampion.png', weeklyChampion],
   ['ui/weeklymvp.png', weeklyMvp],
+  ['ui/buttjoin.png', buttJoin], // custom (owner 2026-11-30): the Party Finder's Join
   ['ui/icon_jobchange.png', jobChange],
   ['ui/bare/icon_jobchange.png', jobChangeBare],
   ['ui/icon_redeemcode.png', redeemCode],

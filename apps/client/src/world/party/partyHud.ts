@@ -27,6 +27,7 @@ import { PartyBuffRow } from '../hud/party/partyBuffRow';
 import { PartyConfirm } from '../hud/party/partyConfirm';
 import { PartyQuick } from '../hud/party/partyQuick';
 import { PartyWindow } from '../hud/party/partyWindow';
+import { PartyFinderWindow } from '../hud/party/partyFinderWindow'; // custom (owner 2026-11-30)
 import { partySkillCheck, partyToggle, troupNameCheck } from './partyRules';
 import type { PartyEvent, PartyState } from './partyState';
 
@@ -41,6 +42,10 @@ export interface PartyHudSession {
   sendPartyExpMode(mode: number): void;
   sendBlock(inviterName: string): void;
   sendPartySkillUse(skill: number): void;
+  /** custom (owner 2026-11-30): public parties and the Party Finder. */
+  sendPartyPublic(isPublic: boolean): void;
+  sendPartyFinder(): void;
+  sendPartyFinderJoin(partyId: number, leaderId: number): void;
 }
 
 export interface PartyHudScreen {
@@ -64,9 +69,13 @@ export interface PartyHudScreen {
   partyDuel?(): boolean;
   /** 2026-11-17: the Option window's Party Invites is Disapprove (`g_Option.m_bParty == FALSE`). */
   partyRefused?(): boolean;
+  /** custom (owner 2026-11-30): a job's name, for the Party Finder's Job column; '' when not given. */
+  jobName?(job: number): string;
 }
 
 const WHITE = 0xffffffff;
+/** The colour Neuz forces on the party's join, leave and refusal lines (`DPClient.cpp:4329`): the Party Finder's lines too. */
+const OLIVE = 0xff99cc00;
 /** `BUFF_SKILL` (`_Common/buff.h`): the mode icons' kind. */
 const BUFF_SKILL = 1;
 
@@ -76,6 +85,8 @@ export class PartyHud {
   readonly boxes: PartyBoxes;
   readonly confirm: PartyConfirm;
   readonly messageBox: MessageBox;
+  /** custom (owner 2026-11-30): the Party Finder (Start → Community). */
+  readonly finder: PartyFinderWindow;
   private readonly catalog: () => WebParty | null;
   readonly buffRow: PartyBuffRow;
 
@@ -98,6 +109,13 @@ export class PartyHud {
     const defaultName = (): string => texts.get('TID_GAME_PARTY_NAME')?.text ?? 'Advance Party';
     this.boxes = new PartyBoxes(art, texts, (name) => troupNameCheck(name, catalog() ?? { invalidNames: [], letters: '' }, defaultName()), doc);
     this.confirm = new PartyConfirm(art, doc);
+    this.finder = new PartyFinderWindow(art, texts, {
+      ask: () => session.sendPartyFinder(),
+      join: (partyId, leaderId) => session.sendPartyFinderJoin(partyId, leaderId),
+      inParty: () => party.size() > 0,
+      jobName: (job) => screen.jobName?.(job) ?? '',
+      say: (text) => screen.say(text, OLIVE),
+    }, doc);
 
     const box = (tid: string): void => this.box(tid);
     this.window.onTarget = (playerId) => screen.target(playerId);
@@ -108,6 +126,7 @@ export class PartyHud {
     this.window.onQuick = () => this.toggleQuick();
     this.window.onItemMode = (mode) => session.sendPartyItemMode(mode);
     this.window.onExpMode = (mode) => session.sendPartyExpMode(mode);
+    this.window.onPublic = (isPublic) => session.sendPartyPublic(isPublic); // custom (owner 2026-11-30)
     this.window.onLine = (tid) => this.line(tid, [], null);
     this.window.onBox = box;
     this.window.skillTab.onUse = (skill) => this.useSkill(skill);
@@ -128,7 +147,7 @@ export class PartyHud {
   get elements(): HTMLElement[] {
     return [
       this.buffRow.element, this.window.frame.element, this.quick.frame.element, ...this.boxes.elements, this.confirm.frame.element,
-      this.messageBox.element,
+      this.finder.window.element, this.messageBox.element,
     ];
   }
 
@@ -142,11 +161,16 @@ export class PartyHud {
         case 'invited': this.invited(event.request); break;
         case 'nameBox': this.boxes.changeName(this.party.savedName); break;
         case 'changed': this.screen.recolor(); break;
+        case 'say': this.screen.say(event.text, OLIVE); break; // custom (owner 2026-11-30): the Party Finder's lines
+        case 'finderRefused': this.finder.refused(); break;
+        case 'finderList': this.finder.setList(event.parties); break;
         case 'modeOn': this.modeIcons.add(BUFF_SKILL, event.skill, 1, event.skillTime, this.screen.now()); break;
         case 'iconsCleared': for (const icon of this.modeIcons.list(0)) this.modeIcons.remove(icon.buffType, icon.id); break;
         default: break;
       }
     }
+    // custom (owner 2026-11-30): a Party Finder join made the own party: the Finder closes
+    if (this.finder.joinPending && this.party.size() > 0) this.finder.close();
   }
 
   /** APP_PARTY: P, or Start → Party. */

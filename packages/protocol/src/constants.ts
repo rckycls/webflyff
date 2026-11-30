@@ -65,6 +65,13 @@ export const PacketType = {
    * outer repo's patches/2026-11-20-quick-job-change.patch (`PACKETTYPE_QUICK_JOB_CHANGE`, `CDPSrvr::OnQuickJobChange`).
    */
   QUICK_JOB_CHANGE: 0x8fff0130,
+  /**
+   * custom (owner 2026-11-30): public parties and the Party Finder (world/partyFinder.ts). Not in V15: added by the outer
+   * repo's patches/2026-11-30-party-finder.patch (`CDPSrvr::OnPartyPublic`, `OnPartyFinder`, `OnPartyFinderJoin`).
+   */
+  PARTY_PUBLIC: 0x8fff0140,
+  PARTY_FINDER: 0x8fff0141,
+  PARTY_FINDER_JOIN: 0x8fff0142,
   /** 2026-11-05: the upgrade cursor's packets (`MsgHdr.h`; world/upgrade.ts). */
   ENCHANT: 0xf000b024,
   PIERCING: 0xf000b025,

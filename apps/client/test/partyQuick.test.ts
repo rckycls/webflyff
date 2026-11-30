@@ -54,9 +54,27 @@ describe('PartyQuick', () => {
     // the leader at 0 HP is still green; Webby below 10 % yellow; the far member grey
     expect(rows(quick).map((row) => row.dataset.color)).toEqual(['ff1fb72d', 'ffffff00', 'ff878787']);
     // MulDiv( 20, 108, 230 ) = 9; none out of view
-    expect(rows(quick).map((row) => row.querySelector<HTMLElement>('.hud-party-quick-fill')!.style.width)).toEqual(['0px', '9px', '0px']);
+    const fills = rows(quick).map((row) => row.querySelector<HTMLElement>('.hud-party-quick-fill')!);
+    expect(fills.map((fill) => fill.dataset.width)).toEqual(['0', '9', '0']);
+    // 2026-11-30: drawn as RenderGauge draws it, in whole 4 px slices of GauFillSmall: 9 px is 8
+    expect(fills.map((fill) => fill.style.width)).toEqual(['0px', '8px', '0px']);
     // SetActiveMember( 3 ): 60 + 34 x 3 tall
     expect(quick.frame.element.style.height).toBe('162px');
+  });
+
+  it('2026-11-30, the V15 look: the bars of GauEmptySmall white and GauFillSmall red, cut in three at 8 px tall', () => {
+    const quick = open(party([LEAD, WEBBY]));
+    const row = rows(quick)[1]!;
+    const [empty, fill] = [...row.querySelectorAll<HTMLElement>('.hud-party-quick-bar > .hud-gauge')];
+    expect([empty!.dataset.gauge, empty!.style.width, empty!.style.height]).toEqual(['party-quick-empty', '108px', '8px']);
+    expect(fill!.dataset.gauge).toBe('party-quick-hp');
+    expect([...empty!.children].every((piece) => (piece as HTMLElement).style.backgroundImage.includes('gauemptysmall'))).toBe(true);
+    expect((fill!.children[0] as HTMLElement).style.backgroundImage).toContain('gaufillsmall');
+    expect([empty!.style.opacity, fill!.style.opacity]).toEqual(['1', String(0x64 / 255)]);
+    // the lit fill sits over the row's tiles and under its text
+    const parts = [...row.children].map((child) => child.className);
+    expect(parts.indexOf('hud-party-quick-lit')).toBeGreaterThan(parts.indexOf('hud-edit-tiles'));
+    expect(parts.indexOf('hud-party-quick-lit')).toBeLessThan(parts.indexOf('hud-party-quick-text'));
   });
 
   it('only the clicked member is lit; a member in view becomes the target, the own row clears it', () => {

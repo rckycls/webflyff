@@ -10,19 +10,25 @@
 //                                                                   (280, y)-(390, y + 12): GauEmptyNormal.bmp, its fill
 //                                                                   the same picture 0x64ff0000, 110 x HP / max HP wide,
 //                                                                   in view only (:702-716, :747-748)
+//   CTheme::RenderGauge           ITheme.cpp:1907-2080              both bars cut in three (the ends, the middle
+//                                                                   stretched) in whole 4 px slices: 108 px for 110 (`Gauge`)
 //   CWndPartyInfo::OnLButtonDown  WndParty.cpp:783-824              inside (10, 10)-(365, 10 + 15 n) a row: another member
 //                                                                   in view is the target, the own row clears it, a far one
 //                                                                   leaves it; elsewhere the selection and the target go
 //
 // German and French move the columns (`bSummary`): the English client does not.
+//
+// 2026-11-30 (party-window, the V15 look): the text at its row's y (`TextOut( x, y )`: it was 2 px higher), and the HP
+// bars drawn by `Gauge` as RenderGauge draws them (they were the whole picture stretched).
 
 import type { WebParty } from '@flyffweb/formats';
 import type { Texts } from '../../gameData';
 import type { PartyState } from '../../party/partyState';
 import { cutName, levelMark, memberBoxColor, memberTextColor } from '../../party/partyRules';
-import { cssRgb, themeUrl } from '../art';
+import { cssRgb } from '../art';
 import type { UiArt } from '../art';
 import { place } from '../button';
+import { Gauge } from '../gauge';
 
 /** A member as the screen sees it: from its mover in view, else from the player data. */
 export interface MemberView {
@@ -67,10 +73,12 @@ export interface MemberRow {
 /** The rows' first line and their pitch. */
 const TOP = 10;
 const PITCH = 15;
-/** The HP bar: 110 x 12 at x 280. */
+/** The HP bar: 110 x 12 at x 280; the empty one white, the fill red at alpha 0x64 (`RenderGauge`'s colours, :747-748). */
 const HP_LEFT = 280;
 const HP_WIDTH = 110;
 const HP_HEIGHT = 12;
+const EMPTY_COLOR = 0xffffffff;
+const FILL_COLOR = 0x64ff0000;
 /** A name's bytes before "..." */
 const NAME_BYTES = 8;
 /** The click zone's right edge (`OnLButtonDown`, :797). */
@@ -105,6 +113,8 @@ export class MemberList {
   private shown = '';
   /** The members the row elements were made for, in order. */
   private members = '';
+  /** Each row's HP fill. */
+  private readonly fills = new WeakMap<HTMLElement, Gauge>();
 
   constructor(private readonly art: UiArt, private readonly doc: Document = document) {
     const element = doc.createElement('div');
@@ -144,13 +154,15 @@ export class MemberList {
     at('hud-party-selected', 5, -2, 405, 14).hidden = true;
     at('hud-party-box', 10, 0, 10, 10);
     at('hud-party-box-fill', 11, 1, 8, 8);
-    for (const [left, key] of COLUMNS) at('hud-party-text', left, -2, 100, PITCH).dataset.column = key;
+    for (const [left, key] of COLUMNS) at('hud-party-text', left, 0, 100, PITCH).dataset.column = key;
+    // the empty bar always, the fill over it (out of view 0 px: none drawn)
     const bar = at('hud-party-hp', HP_LEFT, 0, HP_WIDTH, HP_HEIGHT);
-    bar.style.backgroundImage = themeUrl(this.art, 'GauEmptyNormal.bmp');
-    const fill = doc.createElement('div');
-    fill.className = 'hud-party-hp-fill';
-    fill.style.backgroundImage = themeUrl(this.art, 'GauEmptyNormal.bmp');
-    bar.append(fill);
+    const empty = new Gauge(this.art, 'GauEmptyNormal.bmp', EMPTY_COLOR, 'party-hp-empty', doc);
+    empty.set(HP_WIDTH);
+    const fill = new Gauge(this.art, 'GauEmptyNormal.bmp', FILL_COLOR, 'party-hp', doc);
+    fill.element.classList.add('hud-party-hp-fill');
+    bar.append(empty.element, fill.element);
+    this.fills.set(element, fill);
     return element;
   }
 
@@ -167,6 +179,6 @@ export class MemberList {
       if (text.textContent !== value) text.textContent = value;
       set(text, 'color', cssRgb(row.text));
     }
-    set(element.querySelector<HTMLElement>('.hud-party-hp-fill')!, 'width', `${row.hpWidth}px`);
+    this.fills.get(element)!.set(row.hpWidth);
   }
 }

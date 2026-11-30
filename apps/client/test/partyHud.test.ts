@@ -27,6 +27,7 @@ function session(): Record<keyof PartyHudSession, Mock> {
   return {
     sendPartyMemberCancel: vi.fn(), sendAddPartyMember: vi.fn(), sendRemovePartyMember: vi.fn(), sendChangeTroup: vi.fn(),
     sendPartyChangeLeader: vi.fn(), sendPartyItemMode: vi.fn(), sendPartyExpMode: vi.fn(), sendBlock: vi.fn(), sendPartySkillUse: vi.fn(),
+    sendPartyPublic: vi.fn(), sendPartyFinder: vi.fn(), sendPartyFinderJoin: vi.fn(),
   };
 }
 

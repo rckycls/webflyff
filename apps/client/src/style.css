@@ -2534,6 +2534,9 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 @media (max-width: 1600px) and (pointer: coarse) {
   .world[data-has-party] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   .hud-party[data-mobile-window] { font-size: 12px; }
+  /* 2026-11-30 (party-window): V15's 10 px buttons and 20 px tab titles as drawn, a finger's reach round them unseen */
+  :is(.hud-party-quick, .hud-party-quick-detail)::after { content: ''; position: absolute; inset: -12px; }
+  .hud-party .hud-party-tab::before { content: ''; position: absolute; inset: -6px 0 -4px; }
 }
 .hud-character-landscape { font-size: 15px !important; }
 .hud-character-landscape .hud-char-page { height: 240px !important; background: #fff; }
@@ -2917,12 +2920,20 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
   white-space: pre-line;
 }
 
-/* Piece 7 M4: the party window (CWndParty, hud/party/partyWindow.ts): the theme's statics black, the group titles in its
-   blue as the quest window's; the member rows of CWndPartyInfo::OnDraw (memberList.ts) */
+/* Piece 7 M4: the party window (CWndParty, hud/party/partyWindow.ts); the member rows of CWndPartyInfo::OnDraw
+   (memberList.ts). 2026-11-30 (party-window, the V15 look, CWndStatic::OnDraw): the group boxes on their WndEditTile200
+   tiles, their titles white at (4, 4); the plain statics' titles blue 0xff2e70a9 at (2, 2); both drawn twice a pixel
+   apart (the shadow); the tab control's edit tiles under the pages; the tab titles in the theme's Verdana 9, at x + 2 and
+   17 px above the bottom (CWndTabCtrl::OnDraw) */
 .hud-party { color: #000000; font: 12px/16px Verdana, Arial, sans-serif; }
 .hud-party-group, .hud-party-label, .hud-party-value, .hud-party-members, .hud-party-skills, .hud-party-tabs { position: absolute; box-sizing: border-box; }
-.hud-party-group { color: #2c5c8c; font-weight: bold; white-space: nowrap; }
-.hud-party-label, .hud-party-value { white-space: nowrap; overflow: hidden; }
+.hud-party-group, .hud-party-label, .hud-party-value { white-space: nowrap; overflow: hidden; }
+.hud-party-static-text {
+  position: absolute; left: 2px; top: 2px; line-height: 14px; white-space: nowrap;
+  color: rgb(46, 112, 169); text-shadow: 1px 0 0 currentColor;
+}
+.hud-party-group .hud-party-static-text { left: 4px; top: 3px; color: #ffffff; }
+.hud-party .hud-party-tab-tiles { pointer-events: none; }
 .hud-party-members { overflow: hidden; }
 .hud-party-row { position: absolute; cursor: pointer; }
 .hud-party-row > div { position: absolute; }
@@ -2931,27 +2942,52 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-party-selected { background: rgba(255, 255, 0, 0.376); }
 .hud-party-box { box-sizing: border-box; border: 1px solid #000000; }
 .hud-party-text { white-space: nowrap; line-height: 15px; }
-.hud-party-hp { background-size: 100% 100%; }
-.hud-party-hp-fill { position: absolute; left: 0; top: 0; height: 100%; background-size: 110px 100%; background-color: #ff0000; background-blend-mode: multiply; opacity: 0.392; }
-.hud-party-tab { position: absolute; padding: 0 4px; border: 0; background: transparent; color: #ffffff; font: 11px/20px Arial, sans-serif; text-align: left; cursor: pointer; }
-.hud-party-tab[aria-pressed=true] { color: #000000; }
+.hud-party .hud-party-tab { box-sizing: border-box; padding: 3px 2px 0; font: 12px/14px Verdana, Arial, sans-serif; }
 
-/* Piece 7 M4: the party window's buttons and boxes (hud/party/partyWindow.ts, partyBoxes.ts) */
-.hud-party-quick { position: absolute; padding: 0; border: 1px solid #808080; border-radius: 2px; background: linear-gradient(#f0f0f0, #a0a0a0); }
-.hud-party-quick:disabled { opacity: 0.5; }
+/* Piece 7 M4: the party window's buttons and boxes (hud/party/partyWindow.ts, partyBoxes.ts). 2026-11-30: the button with
+   no picture as CTheme::RenderWndButton draws it (ITheme.cpp:1275-1335), the same enabled or not: a ring of grey 50 at
+   alpha 155, one of grey 200 inside it, and in the 6 px middle a line of grey 150 then white to clear (40 %) to grey 150
+   (GradationRect); pressed, cyan to clear to teal */
+.hud-party-quick, .hud-party-quick-detail {
+  position: absolute; box-sizing: border-box; padding: 1px; border: 1px solid rgba(50, 50, 50, 0.608); border-radius: 0;
+  box-shadow: inset 0 0 0 1px rgba(200, 200, 200, 0.608);
+  background: linear-gradient(rgba(150, 150, 150, 0.784) 0 1px, rgba(255, 255, 255, 0.98) 1px, rgba(0, 0, 0, 0.196) 2.4px, rgba(150, 150, 150, 0.784)) content-box;
+  cursor: pointer;
+}
+.hud-party-quick:disabled { cursor: default; }
+.hud-party-quick:active:not(:disabled), .hud-party-quick-detail:active {
+  background: linear-gradient(rgba(0, 150, 150, 0.784) 0 1px, rgba(100, 255, 255, 1) 1px, rgba(0, 0, 0, 0.196) 2.4px, rgba(0, 150, 150, 0.784)) content-box;
+}
 .hud-party-leave, .hud-party-troup, .hud-party-name { color: #000000; font: 12px/16px Verdana, Arial, sans-serif; }
 .hud-party-box-text { position: absolute; line-height: 14px; white-space: pre-line; }
 .hud-party-name-edit { position: absolute; }
 .hud-party-name-edit input { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 0 4px; border: 0; background: transparent; color: #000000; font: inherit; }
 
+/* custom (owner 2026-11-30): the Party Finder (hud/party/partyFinderWindow.ts): V15's list box under a group box's bar of
+   column titles; Refresh (V15's ButtGWRefresh) and Join (FlyffWeb's ButtJoin in the same template) as picture buttons */
+.hud-party-finder { color: #000000; font: 12px/15px Verdana, Arial, sans-serif; }
+.hud-party-finder .hud-res-static.is-group .hud-res-static-text { left: 3px; }
+.hud-party-finder-head { position: absolute; inset: 0; }
+.hud-party-finder-cell { position: absolute; top: 0; box-sizing: border-box; padding-left: 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hud-party-finder .hud-res-list-rows > [role='option'] { position: relative; }
+/* the phone: the window fitted whole (as the party window), rows a finger can hit, the buttons' reach wider unseen */
+@media (max-width: 1600px) and (pointer: coarse) {
+  /* the window's own 12 px (V15's Verdana 9), as the party window's on a phone: the phone windows' 14 px cut its columns */
+  .hud-party-finder[data-mobile-window] { font-size: 12px; }
+  /* 36 px: about 32 on a phone once the window is fitted (final review: 24 px came to ~21, under a finger) */
+  .hud-party-finder[data-phone] .hud-res-list-rows > [role='option'] { height: 36px; line-height: 36px; }
+  .hud-party-finder[data-phone] :is([data-control='WIDC_JOIN'], [data-control='WIDC_REFRESH'])::after { content: ''; position: absolute; inset: -8px; }
+}
+
 /* Piece 7 M4: the party's quick view (CWndPartyQuick, hud/party/partyQuick.ts) */
-.hud-party-quick-window { color: #000000; font: 11px/12px Verdana, Arial, sans-serif; }
+/* 2026-11-30 (party-window): the theme's Verdana 9 (12 px), the text not cut at the row's edge; the lit row's fill over the
+   row's tiles, under its text and bar (OnDraw's order) */
+.hud-party-quick-window { color: #000000; font: 12px/14px Verdana, Arial, sans-serif; }
 .hud-party-quick-row { position: absolute; cursor: pointer; }
-.hud-party-quick-row[data-lit] { box-shadow: inset 0 0 0 24px rgba(255, 255, 0, 0.376); }
-.hud-party-quick-text { position: absolute; white-space: nowrap; overflow: hidden; }
-.hud-party-quick-bar { position: absolute; background-size: 100% 100%; }
-.hud-party-quick-fill { position: absolute; left: 0; top: 0; height: 100%; background-size: 108px 100%; background-color: #ff0000; background-blend-mode: multiply; opacity: 0.392; }
-.hud-party-quick-detail { position: absolute; padding: 0; border: 1px solid #808080; border-radius: 2px; background: linear-gradient(#f0f0f0, #a0a0a0); }
+.hud-party-quick-lit { position: absolute; inset: 0; background: rgba(255, 255, 0, 0.376); }
+.hud-party-quick-row:not([data-lit]) > .hud-party-quick-lit { display: none; }
+.hud-party-quick-text { position: absolute; white-space: nowrap; }
+.hud-party-quick-bar { position: absolute; }
 /* Piece 7 M4: the party window's Skill tab (CWndPartySkill, hud/party/partySkillTab.ts) */
 .hud-party-skill-grid { position: absolute; inset: 0; }
 .hud-party-skill { position: absolute; left: 0; top: 0; cursor: pointer; }
