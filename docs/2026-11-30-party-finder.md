@@ -31,3 +31,11 @@ parties and join themselves without getting an invite ... still a v15 theme". De
   `partyWindow.test.ts`, `partyHud.test.ts`.
 - e2e `partyFinder.spec.ts` (chromium + phone): list, join, refused join, the check box, fits above the task bar.
 - Live: the owner's VM list in the outer deploy doc.
+
+## Left for later (final review's minors)
+
+- An invite accepted after 3 minutes does nothing and says nothing (the Core could send error 210).
+- A failed invite join (party full, or the player in another party) still clears that player's kick note.
+- Kick notes stay in the Core's memory when a party ends by its timer or by Guild Siege (a few bytes; ids only grow).
+- A World restarted on its own, while the Core runs, loads every party as private until its leader ticks the box again
+  (restart both, as the deploy doc does).
