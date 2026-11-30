@@ -36,19 +36,23 @@ const EDIT = 'WndEditTile00.tga';
 
 // owner 2026-11-29: one plain window, no empty band above CLOSE. The rare rows (the password a lapsed session asks for, a
 // refusal) sit over the panel's foot; the panel makes room for them while they show (`data-foot`, style.css).
+// 2026-11-30 (owner: "Have to scroll down to see all the contents overlapping ... make the window taller"): 48 px taller
+// (272 -> 320), all of it the panel's, so the info screen with the password row (the lobby's lines, "N joined" and "Type
+// your password ...") fits whole and its last line ends above the row; the rows keep their places at the panel's foot.
 export const QUIZ_LAYOUT: ResLayout = {
   title: QUIZ_TEXTS.title,
   width: 400,
-  height: 272,
+  height: 320,
   controls: [
-    // fits the question screen (two-line question, two-line answers); anything longer scrolls
-    { kind: 'custom', id: 'WIDC_PANEL', rect: [8, 6, 384, 196] },
-    { kind: 'static', id: 'WIDC_STATIC1', rect: [8, 147, 74, 163], text: 'Password' },
-    { kind: 'edit', id: 'WIDC_PASSWORD', rect: [76, 144, 312, 164], tile: EDIT, maxLength: 64 },
-    { kind: 'custom', id: 'WIDC_PASSWORD_OK', rect: [318, 143, 384, 165] },
+    // fits the info screen with the password row and the question screen (two-line question, two-line answers);
+    // anything longer scrolls
+    { kind: 'custom', id: 'WIDC_PANEL', rect: [8, 6, 384, 244] },
+    { kind: 'static', id: 'WIDC_STATIC1', rect: [8, 195, 74, 211], text: 'Password' },
+    { kind: 'edit', id: 'WIDC_PASSWORD', rect: [76, 192, 312, 212], tile: EDIT, maxLength: 64 },
+    { kind: 'custom', id: 'WIDC_PASSWORD_OK', rect: [318, 191, 384, 213] },
     // two lines: a refusal of about 50 characters takes two at this width
-    { kind: 'custom', id: 'WIDC_MESSAGE', rect: [8, 166, 384, 196] },
-    { kind: 'custom', id: 'WIDC_BUTTONS', rect: [8, 202, 384, 228] },
+    { kind: 'custom', id: 'WIDC_MESSAGE', rect: [8, 214, 384, 244] },
+    { kind: 'custom', id: 'WIDC_BUTTONS', rect: [8, 250, 384, 276] },
   ],
 };
 
