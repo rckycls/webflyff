@@ -32,6 +32,8 @@ const DESCRIPTIONS = {
   mixJewel: 'SmeltMixJewel.inc', changeUnique: 'SmeltChangeUniqueWeapon.inc', changeUltimate: 'SmeltChangeUltimateWeapon.inc',
   changeUniqueInfo: 'ChangeUniqueWeaponInfo.inc', changeUltimateInfo: 'ChangeUltimateWeaponInfo.inc',
   removeJewel: 'SmeltRemoveJewel.inc', removeAttribute: 'RemoveAttribute.inc', removePiercing: 'SmeltRemovePiercing.inc',
+  // 2026-11-30: the Hero skill's level-up (CWndHeroSkillUp::SetDescription, WndField.cpp)
+  heroSkillUp: 'HeroSkillUp.inc',
 } as const;
 
 /** The words of a script as CScanner gives them here: words and braces; `//` and `/* *\/` comments out. */

@@ -73,6 +73,8 @@ describe('world constants', () => {
       DOAPPLYUSESKILL: 0x00d7,
       // 2026-11-05: the premium timers.
       SM_MODE: 0x003f, SM_MODE_ALL: 0x003e, RESISTSMMODE: 0x005d, ULTIMATE: 0x0100, SMELT_SAFETY: 0x9900,
+      // 2026-11-30: MsgHdr.h:1195, the Hero skill level-up's answer
+      LEGENDSKILLUP_RESULT: 0x0120,
       REMOVE_ATTRIBUTE: 0x0122, // 2026-11-11
       ANGEL: 0x00b1, FLYFF_EVENT: 0x00b2, SET_LOCAL_EVENT: 0x00b3, // 2026-11-10: Summon Angel (MsgHdr.h:1185, :1088)
       SETCHEERPARAM: 0x00b4, // 2026-11-14: the Motion window's Cheer (MsgHdr.h:1066)

@@ -146,6 +146,11 @@ export const PacketType = {
   REVIVAL_TO_LODESTAR: 0x00ff00c1,
   /** `PACKETTYPE_MODIFY_STATUS`: the client spends stat points (`CDPClient::SendModifyStatus`). */
   MODIFY_STATUS: 0xf000f501,
+  /**
+   * 2026-11-30: `PACKETTYPE_LEGENDSKILLUP_START`: the Hero skill's level-up with the five jewels (`CDPClient::SendLegendSkillUp`,
+   * `MsgHdr.h:623`; `CWndHeroSkillUp`).
+   */
+  LEGENDSKILLUP_START: 0xf000f500,
   /** `PACKETTYPE_USESKILL`: the client uses the skill in a slot of `m_aJobSkill` (`CDPClient::SendUseSkill`). */
   USESKILL: 0x00ff0020,
   /** `PACKETTYPE_DOUSESKILLPOINT`: the client spends skill points, with all 45 skills (`CDPClient::SendDoUseSkillPoint`). */
@@ -368,6 +373,8 @@ export const MessageType = {
   RESISTSMMODE: 0x005d,
   /** 2026-11-05: the Ultimate gem's answer (`CUser::AddUltimate`). */
   ULTIMATE: 0x0100,
+  /** 2026-11-30: the Hero skill level-up's answer, an int: -1 at its last level, 0 failed, 1 raised (`AddLegendSkillResult`). */
+  LEGENDSKILLUP_RESULT: 0x0120,
   /**
    * 2026-11-10: the angel's EXP and level (`CUser::AddAngelInfo`; `MsgHdr.h:1185`), and a local event's state, EVE_PK's
    * among them (`MsgHdr.h:1088`; world/angel.ts).

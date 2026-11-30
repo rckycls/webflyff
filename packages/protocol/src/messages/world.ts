@@ -315,6 +315,8 @@ export type WorldPacket =
   | { type: 'ultimateMakeItem'; itemIds: number[] }
   | { type: 'ultimateTransWeapon'; weaponId: number; gem1Id: number; gem2Id: number }
   | { type: 'ultimateRemoveGem'; weaponId: number; gemId: number }
+  /** 2026-11-30: the Hero skill's level-up, its five jewels (world/upgrade.ts). */
+  | { type: 'legendSkillUp'; itemIds: number[] }
   | { type: 'repairItem'; objectIds: number[] }
   | { type: 'piercingRemove' | 'removeAttribute'; itemId: number }
   /** 2026-11-10: Summon Angel's START (its text and the stacks in it) and the full angel's buff icon (world/angel.ts). */
@@ -561,6 +563,10 @@ function decodeClientPacket(r: ArReader): WorldPacket {
     case PacketType.ULTIMATE_REMOVEGEM: {
       const weaponId = r.u32(), gemId = r.u32(); r.expectEnd();
       return { type: 'ultimateRemoveGem', weaponId, gemId };
+    }
+    case PacketType.LEGENDSKILLUP_START: { // 2026-11-30: the Hero skill's level-up
+      const itemIds = Array.from({ length: 5 }, () => r.u32()); r.expectEnd();
+      return { type: 'legendSkillUp', itemIds };
     }
     case PacketType.PIERCINGREMOVE: case PacketType.REMOVE_ATTRIBUTE: {
       const itemId = r.u32(); r.expectEnd();

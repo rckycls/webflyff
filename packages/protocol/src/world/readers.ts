@@ -70,7 +70,7 @@ import {
 import { TRADE_READERS } from './trade';
 import { GUILD_READERS } from './guild';
 import type { WorldMessage } from './types';
-import { readRemoveAttribute, readSmeltSafety, readUltimate } from './upgrade';
+import { readLegendSkillUpResult, readRemoveAttribute, readSmeltSafety, readUltimate } from './upgrade';
 import { readAngel, readFlyffEvent, readSetLocalEvent } from './angel'; // 2026-11-10: Summon Angel
 import { readSetCheerParam } from './motion'; // 2026-11-14: the Motion window
 import { readChangeFace, readSexChange, readSummon } from './itemWindows';
@@ -210,6 +210,8 @@ export const WORLD_READERS: ReadonlyMap<number, MessageReader<WorldMessage>> =
     [MessageType.SM_MODE_ALL, readSmModeAll],
     [MessageType.RESISTSMMODE, readResistSmMode],
     [MessageType.ULTIMATE, readUltimate],
+    // 2026-11-30: the Hero skill level-up's answer
+    [MessageType.LEGENDSKILLUP_RESULT, readLegendSkillUpResult],
     // 2026-11-10: the angel's EXP and the local events (Summon Angel)
     [MessageType.ANGEL, readAngel],
     [MessageType.FLYFF_EVENT, readFlyffEvent],

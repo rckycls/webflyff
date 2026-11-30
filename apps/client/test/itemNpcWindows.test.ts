@@ -17,6 +17,10 @@ const PROPS = new Map<number, WebItemProp>([
   [2034, itemProp({ id: 2034, kind2: 17, kind3: 119, name: 'Shining Oricalkum', icon: 'items/ori2.png' })],
   [2035, itemProp({ id: 2035, kind2: 17, kind3: 119, name: 'Sunstone', icon: 'items/sun.png' })],
   [2036, itemProp({ id: 2036, kind2: 17, kind3: 61, name: 'Moonstone', icon: 'items/moon.png' })],
+  // 2026-11-30: the Diamond, the Emerald and the Sapphire, for the Hero skill level-up
+  [2029, itemProp({ id: 2029, kind2: 17, kind3: 102, name: 'Diamond', icon: 'items/diamond.png' })],
+  [2030, itemProp({ id: 2030, kind2: 17, kind3: 102, name: 'Emerald', icon: 'items/emerald.png' })],
+  [2031, itemProp({ id: 2031, kind2: 17, kind3: 102, name: 'Sapphire', icon: 'items/sapphire.png' })],
   [2032, itemProp({ id: 2032, kind2: 17, kind3: 102, name: 'Ruby', icon: 'items/ruby.png' })],
   [2033, itemProp({ id: 2033, kind2: 17, kind3: 102, name: 'Topaz', icon: 'items/topaz.png' })],
   [2040, itemProp({ id: 2040, kind2: 17, kind3: 102, name: 'Ruby (HP)', icon: 'items/ruby01.png' })],
@@ -29,7 +33,11 @@ const PROPS = new Map<number, WebItemProp>([
 const ULTIMATE: WebUltimate = {
   abilities: [{ dst: 35, jewels: [{ jewel: 2032, ability: 2040, values: [1] }] }, { dst: 83, jewels: [{ jewel: 2032, ability: 2045, values: [1] }] }],
   levelGems: [{ jewel: 2033, min: 60, max: 70 }, { jewel: 2032, min: 71, max: 85 }],
-  descriptions: { mixJewel: 'Shining Oricalkum Creation', removeJewel: 'Ultimate Weapon Jewel Removal', changeUnique: 'Unique Weapon Conversion' },
+  descriptions: {
+    mixJewel: 'Shining Oricalkum Creation', removeJewel: 'Ultimate Weapon Jewel Removal', changeUnique: 'Unique Weapon Conversion',
+    // 2026-11-30: Client/HeroSkillUp.inc's
+    heroSkillUp: '#b#cff0000ff - Hero Skill Level Up -#nb#nc\r\n※ You can level up your Hero Skill by using 1 of each kind of Jewel',
+  },
 };
 const TEXTS: Record<string, string> = {
   TID_TOOLTIP_DST_HP_MAX: '#NAME?', TID_TOOLTIP_DST_ATKPOWER: '#NAME?', TID_TOOLTIP_DST_ADJDEF: '#NAME?',
@@ -336,5 +344,77 @@ describe('custom (owner 2026-11-19): the Craft Card among the item NPC windows',
     r.windows.dismiss(); // the player moved
     expect(craft.isOpen).toBe(false);
     expect(r.reserved.size).toBe(0);
+  });
+});
+
+describe('the Hero skill level-up (CWndHeroSkillUp, 2026-11-30)', () => {
+  /** The rig's Ruby (10, two) and Topaz (11), and a Diamond (14), an Emerald (15) and a Sapphire (16). */
+  function heroRig(mobile = false) {
+    const r = rig(mobile);
+    for (const [objectId, itemId] of [[14, 2029], [15, 2030], [16, 2031]] as const) r.own.inventory!.set(objectId, { objectId, itemId, count: 1 });
+    return r;
+  }
+  const slotOf = (layer: HTMLElement, i: number) => layer.querySelector<HTMLElement>(`.hud-hero-skill-up [data-slot="${i}"]`)!;
+  const iconOf = (box: HTMLElement) => box.querySelector('img')?.getAttribute('src') ?? null;
+
+  it('each jewel to its own slot; OK with all five sends them Diamond to Topaz; the answer says so and closes; refused while open', () => {
+    const r = heroRig();
+    const hero = r.windows.heroSkillUp;
+    expect(hero.open()).toBe(true);
+    const win = r.layer.querySelector<HTMLElement>('.hud-hero-skill-up')!;
+    expect(win.querySelector('.hud-window-title')!.textContent).toBe('Hero Skill Level');
+    expect(win.querySelector('[data-control="WIDC_TEXT1"]')!.textContent).toContain('- Hero Skill Level Up -');
+    // the jewel each slot wants, drawn above it (m_PicJewel), and the slots empty
+    const pictures = [1, 2, 3, 4, 5].map((i) => iconOf(win.querySelector<HTMLElement>(`[data-control="WIDC_CUSTOM${i}"]`)!));
+    expect(pictures).toEqual(['diamond', 'emerald', 'sapphire', 'ruby', 'topaz'].map((name) => `/assets/items/${name}.png`));
+    expect([0, 1, 2, 3, 4].map((i) => iconOf(slotOf(r.layer, i)))).toEqual([null, null, null, null, null]);
+    expect(hero.open()).toBe(false); // MMI_LEGEND_SKILLUP again: TID_GAME_WND_OVERLAPED
+    expect(r.said).toEqual(['TID_GAME_WND_OVERLAPED']);
+    expect(r.windows.take(12)).toBe('pass'); // a potion is used as it would be
+    expect(r.windows.take(8)).toBe('pass'); // so is a Sunstone
+    // the bag's double-clicks, in any order: each jewel to its slot (SetJewel)
+    for (const id of [11, 14, 10, 16]) expect(r.windows.take(id)).toBe('taken');
+    expect(button(r.layer, 'hud-hero-skill-up', 'WIDC_OK').disabled).toBe(true);
+    expect(r.windows.take(15)).toBe('taken');
+    expect(hero.state.slots).toEqual([14, 15, 16, 10, 11]);
+    expect(iconOf(slotOf(r.layer, 3))).toBe('/assets/items/ruby.png');
+    // the second Ruby of the stack: its slot is full, nothing changes; the Topaz has no piece left
+    expect(r.windows.take(10)).toBe('taken');
+    expect(r.windows.take(11)).toBe('pass');
+    expect(r.reserved.get(10)).toBe(1);
+    button(r.layer, 'hud-hero-skill-up', 'WIDC_OK').click();
+    button(r.layer, 'hud-hero-skill-up', 'WIDC_OK').click(); // m_bSendHeroSkillup: once
+    expect(r.sent).toEqual([{ type: 'legendSkillUp', itemIds: [14, 15, 16, 10, 11] }]);
+    expect(hero.state.sent).toBe(true);
+    hero.onResult(1);
+    expect(r.alerts).toEqual(['TID_GAME_HEROSKILLUP_SUCCESS']);
+    expect(hero.isOpen).toBe(false);
+    expect(r.reserved.size).toBe(0);
+  });
+
+  it('a drop takes only its slot\'s jewel; a tap lets one go on a phone; the bag closing leaves it open; -1 and 0 say so', () => {
+    const r = heroRig(true);
+    const hero = r.windows.heroSkillUp;
+    hero.open();
+    expect(r.bagOpened()).toBe(true); // a phone's panel comes with the bag
+    hero.drop(0, 10); // a Ruby on the Diamond's slot: ignored (OnDropIcon's m_JewelID)
+    expect(hero.state.slots).toEqual([null, null, null, null, null]);
+    hero.drop(3, 10);
+    expect(r.windows.tapItem(14)).toBe('taken'); // a phone's tap on a bag jewel
+    expect(hero.state.slots).toEqual([14, null, null, 10, null]);
+    slotOf(r.layer, 3).click(); // a tap on a filled slot lets it go (OnLButtonDblClk)
+    expect(hero.state.slots).toEqual([14, null, null, null, null]);
+    expect(r.reserved.get(10)).toBeUndefined();
+    r.windows.bagClosed();
+    expect(hero.isOpen).toBe(true);
+    hero.onResult(-1);
+    expect(r.alerts).toEqual(['TID_GAME_HEROSKILLUP_MAX']);
+    expect(hero.isOpen).toBe(false);
+    hero.open();
+    hero.onResult(0);
+    expect(r.alerts).toEqual(['TID_GAME_HEROSKILLUP_MAX', 'TID_GAME_HEROSKILLUP_FAIL']);
+    hero.open();
+    r.windows.dismiss(); // the player moved
+    expect(hero.isOpen).toBe(false);
   });
 });

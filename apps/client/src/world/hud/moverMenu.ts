@@ -39,6 +39,8 @@ export const MMI = {
    */
   REPAIR: 14, SMELT_MIXJEWEL: 51, SMELT_CHANGEGWEAPON: 54, SMELT_CHANGEUWEAPON: 55, ATTRIBUTE: 59, SMELT_REMOVE_PIERCING: 72,
   SMELT_REMOVE_JEWEL: 95, SMELT_SAFETY_ELEMENT: 167,
+  /** 2026-11-30: the Mysterious Robed Girl's "Level-up Hero Skill!" (items/heroSkillUpWindow.ts; defineNeuz.h:152). */
+  LEGEND_SKILLUP: 56,
   /** 2026-11-15: Enter House, Enter Friend's House (Charlie, the room's door) and Exit House (housing/housingHud.ts). */
   VISIT_MYROOM: 122, VISIT_FRIEND: 123, RETURNTO_WORLD: 124,
   /** 2026-11-15: Bertha's Purchase Guild House, Pay Maintenance Fee, Enter your Guild House; the door's Exit (guildHouse/guildHouseHud.ts). */
@@ -110,6 +112,8 @@ const UPGRADE_ENTRIES: ReadonlySet<number> = new Set([
   // 2026-11-11: the rest of the jewel and safe upgrade menus, and the Repair window (items/itemNpcWindows.ts)
   MMI.REPAIR, MMI.SMELT_MIXJEWEL, MMI.SMELT_CHANGEGWEAPON, MMI.SMELT_CHANGEUWEAPON, MMI.ATTRIBUTE, MMI.SMELT_REMOVE_PIERCING,
   MMI.SMELT_REMOVE_JEWEL, MMI.SMELT_SAFETY_ELEMENT,
+  // 2026-11-30: the Mysterious Robed Girl's Hero skill level-up (items/heroSkillUpWindow.ts)
+  MMI.LEGEND_SKILLUP,
 ]);
 /** 2026-11-11: MMI_LORD_STATE 91, TENDER 92, VOTE 93, EVENT 94, INFO 101 (`Resource/defineNeuz.h:195-210`). */
 const LORD_MENU: ReadonlySet<number> = new Set([91, 92, 93, 94, 101]);

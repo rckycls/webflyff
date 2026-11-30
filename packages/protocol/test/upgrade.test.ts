@@ -8,8 +8,34 @@ import {
   encodeEnchant, encodePiercing, encodePiercingSize, encodeRandomScroll, encodeSmeltSafety, encodeUltimateEnchantWeapon, readBundle,
   encodeUltimateMakeGem, encodeUltimateSetGem, UltimateResult, UltimateState,
   encodeRepairItem, encodeUltimateMakeItem, encodeUltimateRemoveGem, encodeUltimateTransWeapon,
-  encodePiercingRemove, encodeRemoveAttribute, encodeAwakenWindow,
+  encodePiercingRemove, encodeRemoveAttribute, encodeAwakenWindow, encodeLegendSkillUp,
 } from '../src';
+
+describe("the Hero skill's level-up (2026-11-30, CWndHeroSkillUp)", () => {
+  it('LEGENDSKILLUP_START: the five jewels as five object ids, Diamond to Topaz (SendLegendSkillUp, DPClient.cpp:16608-16617)', () => {
+    const ids = [10, 11, 12, 13, 14];
+    const r = new ArReader(encodeLegendSkillUp(ids));
+    expect([r.u32(), r.u32(), ...ids.map(() => r.u32())]).toEqual([NULL_ID, 0xf000f500, ...ids]);
+    r.expectEnd();
+    expect(PacketType.LEGENDSKILLUP_START).toBe(0xf000f500);
+    expect(decodeWorldPacket(encodeLegendSkillUp(ids))).toEqual({ type: 'legendSkillUp', itemIds: ids });
+    expect(() => encodeLegendSkillUp([1, 2, 3, 4])).toThrow();
+    expect(() => encodeLegendSkillUp([1, 2, 3, 4, -1])).toThrow();
+  });
+
+  it('LEGENDSKILLUP_RESULT 0x0120: an int (AddLegendSkillResult, User.cpp:8273-8282), so a bundle goes on after it', () => {
+    expect(MessageType.LEGENDSKILLUP_RESULT).toBe(0x0120);
+    const w = new ArWriter().u32(PacketType.SNAPSHOT).u32(0x1234).u16(4);
+    for (const result of [-1, 0, 1]) w.u32(0x1234).u16(MessageType.LEGENDSKILLUP_RESULT).i32(result);
+    w.u32(0x1234).u16(MessageType.DEFINEDTEXT1).i32(2205);
+    const read = readBundle(w.toBytes(), WORLD_READERS);
+    expect(read.skipped).toEqual([]);
+    expect(read.messages.map((m) => m.value)).toEqual([
+      { type: 'legendSkillUpResult', result: -1 }, { type: 'legendSkillUpResult', result: 0 },
+      { type: 'legendSkillUpResult', result: 1 }, expect.objectContaining({ type: 'definedText' }),
+    ]);
+  });
+});
 
 const fields = (bytes: Uint8Array): number[] => {
   const r = new ArReader(bytes);

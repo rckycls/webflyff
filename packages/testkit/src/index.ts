@@ -42,7 +42,7 @@ export {
   writeConfirmTrade, writeConfirmTradeCancel, writeTrade, writeTradeCancel, writeTradeConsent, writeTradeLastConfirm,
   writeTradeLastConfirmOk, writeTradeOk, writeTradePull, writeTradePut, writeTradePutError, writeTradePutGold,
 } from './trade';
-export { writeUltimate } from './ultimate'; // 2026-11-10: the jewel windows' answers
+export { writeLegendSkillUpResult, writeUltimate } from './ultimate'; // 2026-11-10: the jewel windows' answers; 11-30 the Hero skill's
 // 2026-11-10: the bank and the post
 export {
   writeBankIsFull, writeBankWindow, writeChangeBankPass, writeConfirmBankPass, writeGetItemBank, writePutGoldBank,
