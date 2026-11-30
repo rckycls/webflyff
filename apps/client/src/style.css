@@ -5939,7 +5939,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 }
 
 /* custom (owner 2026-11-28, Quiz Event; owner 2026-11-29: the V15 window's own colours, one plain window): the Quiz
-   window (world/quiz/quizWindow.ts), 400 x 272 in the Vote window's V15 frame and silver word buttons (above). No box
+   window (world/quiz/quizWindow.ts), 400 x 320 (272 before 2026-11-30) in the Vote window's V15 frame and silver word buttons (above). No box
    inside: the words sit on the window itself, black Verdana with the V15 blue heads (#2e70a9), green (#005d00) and red
    (#c00000) as the Vote window uses them; the four A–D answers are silver word buttons with black words; the timer is
    green (10–6), orange (5–3) and red (2–0, with a small shake). The rare password and refusal rows sit over the panel's
