@@ -140,6 +140,8 @@ test('the Option window\'s Game / Audio page: the radios kept or sent; trades an
     // 2026-11-27: the Video page's (display-options), as they start; 2026-11-28 (graphics-presets) the device's first step
     showMyName: true, showOthersName: true, showMonsterName: true, showPetName: true,
     ...presetValues(firstStep, touch), graphics: firstStep,
+    // custom (owner 2026-11-30): the Controls page's task bar keys, as they start
+    slotKeys: 'f',
   });
   await shot(page, 'option-window-changed');
   // a trade request from Lead: BLOCK 3, no window

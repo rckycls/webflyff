@@ -64,8 +64,17 @@
 // Resolution, Object Range, Characters or Item effect differ from last week's defaults (`LAST_WEEK_VIDEO_DEFAULTS`)
 // keeps them, and the slider says Custom.
 //
+// Custom (owner 2026-11-30, "Add Controls option to use F1-F9 by default or 1-9 controls"): the Option window's Controls
+// page:
+//
+//   slotKeys        'f' F1-F9 use the task bar's slots and 1-8 switch the bar (Neuz's, the default); 'digits' 1-9 use
+//                   the slots and F1-F8 switch the bar (hud/slotKeys.ts)
+//
 // Neuz writes them to neuz.ini when it closes (HwOption.cpp:1069-1126); the browser keeps them in its storage at once, one
 // set for every character, as neuz.ini is one per client.
+
+import { DEFAULT_SLOT_KEYS, slotKeysOf } from '../hud/slotKeys';
+import type { SlotKeys } from '../hud/slotKeys';
 
 /** The options this module keeps. */
 export interface GameOptions {
@@ -111,6 +120,8 @@ export interface GameOptions {
   frameRate: FrameRateChoice;
   /** 2026-11-28 (graphics-presets, custom): the renderer's antialias (after a reload). */
   antiAliasing: boolean;
+  /** Custom (owner 2026-11-30): the keys that use the task bar's slots, F1-F9 or 1-9 (hud/slotKeys.ts). */
+  slotKeys: SlotKeys;
 }
 
 /** 2026-11-27 (display-options): a Video page radio group's choice: 0 High, 1 Middle, 2 Low (`WIDC_*_HIGH`, `_MID`, `_LOW`). */
@@ -198,7 +209,7 @@ export const LAST_WEEK_VIDEO_DEFAULTS: Readonly<Pick<GameOptions, 'resolution' |
  */
 export const DEFAULT_GAME_OPTIONS: Readonly<GameOptions> = {
   trade: true, party: true, autoAttack: true, translucent: false, battleMusic: false, cameraLock: true, zoomLimit: true,
-  invertCameraUp: false, invertCameraTurn: false,
+  invertCameraUp: false, invertCameraTurn: false, slotKeys: DEFAULT_SLOT_KEYS,
   showMyName: true, showOthersName: true, showMonsterName: true, showPetName: true,
   ...presetValues(4, false), graphics: 4,
 };
@@ -259,6 +270,8 @@ function validValue(key: keyof GameOptions, kept: unknown): GameOptions[keyof Ga
       return isLevel(kept) ? kept : undefined;
     case 'graphics':
       return kept === 'custom' || isLevel(kept) || kept === 3 || kept === 4 ? kept : undefined;
+    case 'slotKeys':
+      return slotKeysOf(kept);
     default:
       return typeof kept === 'boolean' ? kept : undefined;
   }
