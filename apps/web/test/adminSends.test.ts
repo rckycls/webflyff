@@ -20,8 +20,10 @@ function setUp(gold = 1000) {
 const act = (name: keyof typeof SEND_ACTIONS, body: Record<string, unknown>, s: ReturnType<typeof setUp>) =>
   SEND_ACTIONS[name](body, s.ctx, s.deps);
 
-it('loads the item list from the converted data, without nameless items', () => {
-  expect(catalog.map((i) => i.id)).toEqual([21, 500, 2001, 5000]);
+it('loads the item list from the converted data, without nameless items, with the server-only OSF Premium Gacha Box', () => {
+  expect(catalog.map((i) => i.id)).toEqual([21, 500, 2001, 5000, 20283]);
+  expect(catalog.find((i) => i.id === 20283)).toEqual({ id: 20283, name: 'OSF Premium Gacha Box', packMax: 99, upgradable: false });
+  expect(searchItems(catalog, 'gacha').map((i) => i.id)).toEqual([20283]);
   expect(catalog.find((i) => i.id === 500)).toEqual({ id: 500, name: 'Vagrant Cap', packMax: 1, upgradable: true });
   expect(catalog.find((i) => i.id === 2001)!.upgradable).toBe(false);
   const warnings: string[] = [];

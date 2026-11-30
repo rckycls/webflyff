@@ -190,6 +190,20 @@ describe('quiz.sql', () => {
     expect(save).toContain("@slots.nodes('/s')");
   });
 
+  it('gives 5 OSF Premium Gacha Boxes by default, not bound, and turns only the untouched first default into them', () => {
+    expect(DEFAULT_QUIZ_SETTINGS.reward).toEqual([{ itemId: 20283, count: 5 }]);
+    expect(DEFAULT_QUIZ_SETTINGS.rewardBound).toBe(false);
+    expect(code).toMatch(/IF NOT EXISTS \(SELECT 1 FROM dbo\.WEB_QUIZ_REWARD_ITEM\)\n\tINSERT dbo\.WEB_QUIZ_REWARD_ITEM \(slot, itemId, itemCount\)\n\tVALUES \(1, 20283, 5\)\n/);
+    const at = code.indexOf('(VALUES (1, 10270, 1), (2, 10218, 1), (3, 10207, 1), (4, 10208, 1))');
+    expect(at).toBeGreaterThan(0);
+    const batch = code.slice(code.lastIndexOf('\nGO\n', at), code.indexOf('\nGO\n', at));
+    expect(batch).toContain('COUNT(*) FROM dbo.WEB_QUIZ_REWARD_ITEM WITH (UPDLOCK, HOLDLOCK)) = 4');
+    expect(batch.indexOf('DELETE FROM dbo.WEB_QUIZ_REWARD_ITEM')).toBeGreaterThan(batch.indexOf('BEGIN TRANSACTION'));
+    expect(batch).toContain('VALUES (1, 20283, 5)');
+    expect(batch.indexOf('UPDATE dbo.WEB_QUIZ_SETTINGS SET rewardBound = 0 WHERE id = 1')).toBeGreaterThan(batch.indexOf('VALUES (1, 20283, 5)'));
+    expect(batch.indexOf('COMMIT TRANSACTION')).toBeGreaterThan(batch.indexOf('VALUES (1, 20283, 5)'));
+  });
+
   it('mails a reward once, as the vote does, bound with the game\'s binds flag', () => {
     const send = body('usp_AdminQuizMailSend');
     expect(send).toContain('SET XACT_ABORT ON');
@@ -285,7 +299,7 @@ const questionRow = {
 const rewardRow = { id: 12, eventId: 4, idPlayer: '0000042', characterName: 'Hero', ...{ item1: 10270, count1: 1, item2: 0, count2: 0, item3: 0, count3: 0, item4: 0, count4: 0, item5: 0, count5: 0, item6: 0, count6: 0 }, bound: true, tries: 1 };
 const settingsAnswer = [[{
   enabled: true, announceLeadMin: 15, preCountdownSec: 15, questionSec: 10, questionsPerEvent: 10, recentEvents: 5,
-  rewardBound: true, botsEnabled: true, botsMin: 3, botsMax: 8, botChance: 100, botJoin: 'spread', botDelayMinMs: 1500,
+  rewardBound: false, botsEnabled: true, botsMin: 3, botsMax: 8, botChance: 100, botJoin: 'spread', botDelayMinMs: 1500,
   botDelayMaxMs: 7000, botRewards: false,
 }], DEFAULT_QUIZ_SETTINGS.slots.map((s) => ({ id: s.id, slotTime: s.time, label: s.label, announceText: s.announceText, enabled: s.enabled })),
 DEFAULT_QUIZ_SETTINGS.reward.map((r) => ({ itemId: r.itemId, itemCount: r.count }))];
@@ -447,7 +461,7 @@ describe('the SQL stores', () => {
     const open = of('usp_WebQuizTransition', 0).inputs;
     expect(open.get('setReward')?.value).toBe(true);
     expect([1, 2, 3, 4, 5, 6].map((i) => [open.get(`item${i}`)?.value, open.get(`count${i}`)?.value]))
-      .toEqual([[10270, 1], [10218, 1], [10207, 1], [10208, 1], [0, 0], [0, 0]]);
+      .toEqual([[20283, 5], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]]);
     expect(open.get('setBotsPlanned')?.value).toBe(true);
     expect(open.has('setReason')).toBe(false);
     const miss = of('usp_WebQuizTransition', 1).inputs;

@@ -95,7 +95,7 @@ describe('the schedule', () => {
     await t.engine.tick();
     await other.tick();
     await t.engine.tick();
-    expect(t.morning()).toMatchObject({ status: 'open', questionSec: 10, questionsTotal: 10, reward: DEFAULT_QUIZ_SETTINGS.reward, rewardBound: true });
+    expect(t.morning()).toMatchObject({ status: 'open', questionSec: 10, questionsTotal: 10, reward: DEFAULT_QUIZ_SETTINGS.reward, rewardBound: false });
     expect(t.store.announcementRows).toEqual([{ id: 1, eventId: t.morning().id, kind: 'soon', text: QUIZ_ANNOUNCE_TEXTS.morning, at: at('06:45') }]);
     expect(t.lines.info.filter((l) => / open,/.test(l))).toHaveLength(1);
     expect(t.store.events).toHaveLength(6);
@@ -265,7 +265,7 @@ describe('a participant\'s run', () => {
     expect(results[9]).toEqual({ ok: true, result: 'winner', rewardId: alice.rewardId });
     expect(t.store.rewards).toEqual([{
       id: alice.rewardId, participantId: alice.id, eventId: t.id, kind: 'mail', idPlayer: '0000001', characterName: 'Alice',
-      items: DEFAULT_QUIZ_SETTINGS.reward, bound: true,
+      items: DEFAULT_QUIZ_SETTINGS.reward, bound: false,
     }]);
     expect(t.rewards).toEqual([alice.rewardId]);
     expect(await t.engine.me('alice', t.id)).toMatchObject({ status: 'winner', position: 10, question: null, out: null, rewardId: alice.rewardId });
