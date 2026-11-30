@@ -72,3 +72,9 @@ describe('AutoPlayStats: the time stops with the bot (owner bug 2026-11-18)', ()
     expect(stats.lines(1000 + 3_600_000)[0]).toBe('Time 2m5s');
   });
 });
+
+describe('Auto Play and a refused swing (2026-11-30, attack-speed)', () => {
+  it('attackRefused (TID_GAME_MODIFY_ATTACK_SPEED) → "the server refused the attack"', () => {
+    expect(stopReason({ kind: 'attackRefused' }, NOBODY)).toBe('the server refused the attack');
+  });
+});

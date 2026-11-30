@@ -55,15 +55,26 @@ const LODESTAR: Vec3 = [6968.384766, 100, 3328.863037];
 /** The new character in the character list: level 1, the vagrant's clothes and the Wooden Sword. */
 const NEW_CHARACTER: Listed = { level: 1, equipment: [...MALE_VAGRANT, WOODEN_SWORD] };
 
-/** Webby's own ADD_OBJ: a new Vagrant's numbers (`newVagrantOwn`) at `level`, with `BASE_VALUE_TBL`'s 230 HP. */
-function newCharacter(level: number, own: OwnCharacter): AddedMover {
-  return { ...self, hitPoint: 230, player: { ...SELF_PLAYER, level, sta: own.sta, dex: own.dex, own } };
+/**
+ * 2026-11-30 (attack-speed): the parts `NEW_CHARACTER` wears, as its own ADD_OBJ carries them (`m_apIndex`'s parts,
+ * `newVagrantOwn`'s objects): the suit (0), the gauntlets (42), the boots (43) and the Wooden Sword (44). The browser arms
+ * the own character from the ADD_OBJ now, as the World does, no longer from the character list.
+ */
+const NEW_CHARACTER_WORN: number[] = SELF_PLAYER.equipmentObjectIds.map((id, part) =>
+  (part === 2 ? 0 : part === 4 ? 42 : part === 5 ? 43 : part === 10 ? 44 : id));
+
+/**
+ * Webby's own ADD_OBJ: a new Vagrant's numbers (`newVagrantOwn`) at `level`, with `BASE_VALUE_TBL`'s 230 HP, wearing
+ * `worn` (nothing by default, as the fight's picture was drawn).
+ */
+function newCharacter(level: number, own: OwnCharacter, worn = SELF_PLAYER.equipmentObjectIds): AddedMover {
+  return { ...self, hitPoint: 230, player: { ...SELF_PLAYER, level, sta: own.sta, dex: own.dex, own, equipmentObjectIds: worn } };
 }
 
 /** Webby on the square with the Small Aibatt; a script of its own for each test, which answers what the test says. */
-function fight(level = 1, own: OwnCharacter = newVagrantOwn()): WorldScript {
+function fight(level = 1, own: OwnCharacter = newVagrantOwn(), worn = SELF_PLAYER.equipmentObjectIds): WorldScript {
   return createWorldScript({
-    playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE, self: writeAddSelf(SELF_ID, newCharacter(level, own)),
+    playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE, self: writeAddSelf(SELF_ID, newCharacter(level, own, worn)),
     others: [writeAddMonster(MONSTER_ID, smallAibatt)],
   });
 }
@@ -141,7 +152,7 @@ test.describe('fighting against the pretend world server', () => {
   // Spec §3.4, §3.5, §3.6: a tap selects the Aibatt and the next one attacks it; the world server answers each swing,
   // the Aibatt hits back, and the kill takes Webby to level 2
   test('tapping the Aibatt twice fights it: hits, a critical, a miss and a blow back, then the kill that levels Webby up', async ({ page }) => {
-    const script = fight();
+    const script = fight(1, newVagrantOwn(), NEW_CHARACTER_WORN); // the Wooden Sword worn: its fAttackSpeed is checked
     // the world server's answer to each swing, in turn: DAMAGE(10), a critical, a miss with the Aibatt's blow back after
     // it; the kill waits for the checks, and the swings in between have no answer
     const answers: ScriptMessage[][] = [
@@ -230,7 +241,7 @@ test.describe('fighting against the pretend world server', () => {
   // script holds each swing's DAMAGE until the next swing's MELEE_ATTACK (`on`'s `until`), so it comes after the hit
   // frame whatever the frames take: the spark first, then the number and the HP drop
   test("a swing's DAMAGE that comes after its hit frame: the spark first, then the number and the HP drop", async ({ page }) => {
-    const script = fight();
+    const script = fight(1, newVagrantOwn(), NEW_CHARACTER_WORN); // the Wooden Sword's spark (XI_HIT_SWORD01)
     const answers: ScriptMessage[][] = [[writeDamage(MONSTER_ID, SELF_ID, 10, AttackFlag.GENERIC)]];
     script.on('meleeAttack', () => answers.shift() ?? [], { until: 'meleeAttack' });
     const gateway = await playGateway(page, script, { listed: NEW_CHARACTER });
@@ -255,7 +266,7 @@ test.describe('fighting against the pretend world server', () => {
   // 2026-11-28 (graphics-presets): a shader made the first time something is drawn freezes that frame; the fight's are
   // made while the world loads
   test('the shaders of the first fight are prepared while the world loads: no new one when it starts', async ({ page }) => {
-    const script = fight();
+    const script = fight(1, newVagrantOwn(), NEW_CHARACTER_WORN); // the Wooden Sword's spark (XI_HIT_SWORD01)
     const answers: ScriptMessage[][] = [[writeDamage(MONSTER_ID, SELF_ID, 10, AttackFlag.GENERIC)]];
     script.on('meleeAttack', () => answers.shift() ?? [], { until: 'meleeAttack' });
     const gateway = await playGateway(page, script, { listed: NEW_CHARACTER });
@@ -429,7 +440,8 @@ test.describe('fighting against the pretend world server', () => {
   // (tools/sync_resource_gear_catalog.ts, 2026-11-12), so they are checked as numbers and masked in the picture
   test('a picture of the Character window', { tag: '@picture' }, async ({ page }) => {
     test.skip(test.info().project.use.hasTouch === true, "pictures are the desktop's only: one baseline a name (SwiftShader)");
-    await playGateway(page, fight(), { listed: NEW_CHARACTER });
+    // the worn items, whose numbers the window shows (2026-11-30, attack-speed: from the own ADD_OBJ)
+    await playGateway(page, fight(1, newVagrantOwn(), NEW_CHARACTER_WORN), { listed: NEW_CHARACTER });
     await enterFlaris(page);
     await page.evaluate(() => window.__client!.pause());
     const character = await openCharacterWindow(page);

@@ -1526,3 +1526,34 @@ describe('AttackLoop: the phone Attack button\'s nearest monster (custom, owner 
     expect(r.kinds()).toEqual([`destObj ${MONSTER_ID}`, `ATK1 ${MONSTER_ID}`]);
   });
 });
+
+describe('AttackLoop: a swing the World refuses (2026-11-30, attack-speed)', () => {
+  it('unrefused, the auto-attack goes on swinging (the combo, then the next swings)', () => {
+    const r = rig({ level: 12 });
+    r.tap(MONSTER_ID);
+    r.tap(MONSTER_ID);
+    r.until(() => r.melee().length === 1);
+    r.steps(300);
+    expect(r.melee().length).toBeGreaterThan(2);
+    expect(r.loop.autoAttack).toBe(true);
+  });
+
+  it('TID_GAME_MODIFY_ATTACK_SPEED stops it: no swing after the refusal till the next press, which swings once more', () => {
+    const r = rig({ level: 12 });
+    r.tap(MONSTER_ID);
+    r.tap(MONSTER_ID);
+    r.until(() => r.melee().length === 1);
+    // the World's answer: TID_GAME_MODIFY_ATTACK_SPEED, nothing landed (DPSrvr.cpp:2040-2047)
+    r.loop.swingRefused();
+    r.steps(300);
+    expect(r.melee()).toEqual([[ActMsg.ATK1, MONSTER_ID, SWORD_SPEED]]);
+    expect(r.loop.autoAttack).toBe(false);
+    expect(r.focus.targetId).toBe(MONSTER_ID);
+    // a press on the target: one swing, refused the same way, and no more
+    r.tap(MONSTER_ID);
+    r.until(() => r.melee().length === 2);
+    r.loop.swingRefused();
+    r.steps(300);
+    expect(r.melee()).toHaveLength(2);
+  });
+});
