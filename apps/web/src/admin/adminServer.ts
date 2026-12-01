@@ -35,6 +35,7 @@ import { MAX_IMAGE_BODY_BYTES } from '../vip/images';
 import type { QuizAdminStore } from '../quiz/quizStore';
 import type { VipFiles } from '../vip/vipFiles';
 import type { CodeAdminStore } from '../codes/codeStore';
+import type { CodePoster } from '../codes/discordCodes';
 import type { VipAdminStore } from '../vip/vipStore';
 
 export interface AdminContext { session: AdminSession; address: string }
@@ -60,6 +61,8 @@ export interface AdminDeps {
   vip?: { store: VipAdminStore; files: VipFiles; codes?: CodeAdminStore };
   /** 2026-11-28 (Quiz Event): the Quiz tab's store and "mail the waiting rewards now"; undefined while the quiz is off. */
   quiz?: { store: QuizAdminStore; runRewards(): Promise<number | undefined> };
+  /** 2026-12-01: posts codes to Discord #codes (codes/discordCodes.ts); off while undefined or its webhook is not set. */
+  discordCodes?: CodePoster;
 }
 
 export const ADMIN_BODY_LIMIT = 16 * 1024;
@@ -81,6 +84,8 @@ const READ_ACTIONS = [
   'status', 'accounts.search', 'accounts.page', 'accounts.get', 'characters.search', 'characters.page', 'characters.get',
   'sends.list', 'vip.requests', 'vip.tiers', 'vip.qrs', 'vip.giftItems', 'vip.giftLog',
   'quiz.get', 'quiz.categories', 'quiz.questions', 'quiz.events',
+  // 2026-12-01: the Codes view's reads (the panel sends them without a request id; missing here, its list never loaded)
+  'codes.list', 'codes.get', 'codes.keys', 'codes.uses',
 ];
 /** The one action that carries a picture: a bigger body, read only with a live session. */
 const UPLOAD_ACTION = 'vip.qrAdd';

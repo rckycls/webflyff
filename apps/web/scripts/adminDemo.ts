@@ -124,6 +124,14 @@ const server = createAdminServer({
   actions: ADMIN_ACTIONS,
   pages: new PageCache(now),
   vip: { store: vipStore, files: vipFiles, codes: codeStore },
+  // 2026-12-01: a made-up Discord #codes: every post is only written to the console (no webhook, nothing leaves)
+  discordCodes: {
+    on: () => true,
+    post: async (message) => {
+      console.log(`demo: Discord #codes post ${JSON.stringify(message)}`);
+      return { posted: true };
+    },
+  },
 });
 
 server.listen(port, '127.0.0.1', () => {

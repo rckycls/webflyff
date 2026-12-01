@@ -147,3 +147,35 @@ test('2026-11-20: makes an everyone code with a word, lists it, and turns it off
   await card.getByRole('button', { name: 'Turn off' }).click();
   await expect(view.locator('.card').filter({ hasText: `E2E ${word} · Off` })).toBeVisible();
 });
+
+test('2026-12-01: posts a new code to Discord #codes when ticked, and an older one from the list', async ({ page }, info) => {
+  await openTab(page, 'VIP');
+  await section(page).getByRole('button', { name: 'Codes', exact: true }).click();
+  const view = section(page).locator('.vip-view:not([hidden])');
+  const word = `DC${info.project.name.replace(/\W/g, '').toUpperCase().slice(0, 6)}${Date.now() % 100000}`;
+  const post = view.getByLabel('Post to Discord #codes');
+  const ping = view.getByLabel('Ping @everyone', { exact: true });
+  // one-use batches are never posted; Ping waits for the post tick
+  await view.getByLabel('Who can use it').selectOption('K');
+  await expect(post).toBeDisabled();
+  await view.getByLabel('Who can use it').selectOption('E');
+  await expect(post).toBeEnabled();
+  await expect(ping).toBeDisabled();
+  await view.getByLabel('Code name').fill(`DC ${word}`);
+  await view.getByLabel('VIP level').selectOption('2');
+  await view.getByLabel('VIP days').fill('5');
+  await view.getByLabel('Your own word').fill(word);
+  await post.check();
+  await expect(ping).toBeEnabled();
+  await view.getByRole('button', { name: 'Make', exact: true }).click();
+  await expect(view.getByText(`Made the code ${word}.`)).toBeVisible();
+  await expect(view.locator('form .message.ok')).toHaveText('Made and posted to Discord #codes.');
+  await expect(post).not.toBeChecked();
+
+  const card = view.locator('.card').filter({ hasText: `DC ${word} · On` });
+  await card.getByRole('button', { name: 'Post to Discord' }).click();
+  await expect(card).toContainText(`Post ${word} to Discord #codes?`);
+  await card.getByLabel(/^Ping @everyone with code/).check();
+  await card.getByRole('button', { name: 'Post now' }).click();
+  await expect(card.locator('.message.ok')).toHaveText('Posted to Discord #codes with @everyone.');
+});

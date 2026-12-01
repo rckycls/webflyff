@@ -5,6 +5,7 @@ import { ADMIN_ACTIONS } from './admin/actions';
 import { loadItemCatalog } from './admin/itemCatalog';
 import { sqlAdminStore } from './admin/sqlAdminStore';
 import { startAdmin } from './admin/startAdmin';
+import { CodesWebhookSetting, webhookPoster } from './codes/discordCodes';
 import { parseWebConfig, type WebConfig } from './config';
 import { DiscordCache, loadDiscord } from './discord';
 import { HourlyLimit } from './hourlyLimit';
@@ -110,10 +111,15 @@ server.listen(config.listen.port, config.listen.host, () => {
 // only writes "admin: panel off: ..." (admin/startAdmin.ts).
 let adminStore: ReturnType<typeof sqlAdminStore> | undefined;
 let adminServer: Server | undefined;
+// 2026-12-01: the Codes view posts codes to Discord #codes while the --env file has DISCORD_CODES_WEBHOOK_URL
+// (codes/discordCodes.ts; the log never shows the link)
+const codesWebhook = new CodesWebhookSetting(envPath, consoleLogger);
+if (config.admin !== undefined) codesWebhook.current(); // its state in the log from the start
 void startAdmin(config, consoleLogger, () => {
   adminStore = sqlAdminStore(config.sql, config.admin!.sql);
   return adminStore;
-}, config.admin === undefined ? [] : loadItemCatalog(config.admin.assetsDir, (line) => consoleLogger.warn(line)), ADMIN_ACTIONS, vip.admin, vip.quizAdmin)
+}, config.admin === undefined ? [] : loadItemCatalog(config.admin.assetsDir, (line) => consoleLogger.warn(line)), ADMIN_ACTIONS, vip.admin, vip.quizAdmin,
+webhookPoster(() => codesWebhook.current(), fetch))
   .then((started) => { adminServer = started; });
 
 const stop = (): void => {
