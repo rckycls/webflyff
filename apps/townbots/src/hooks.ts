@@ -147,6 +147,11 @@ export function headlessHooks(p: BotParts, party?: PartyHooks, claims?: RealPlay
     // 2026-11-30 (fly-follow): bots never fly and their partner says no flight, so Support never asks for the air follow
     followInAir: () => {},
     resurrectSkill: () => party?.resurrectSkill() ?? null,
+    // 2026-12-02 (autoplay-rm): the slot's catalog row, for where its effect lands (a party skill's reach)
+    supportSkill: (skillIndex) => {
+      const slot = p.own()?.skills[skillIndex];
+      return slot === undefined ? undefined : p.data.skills.get(slot.skill);
+    },
     usageLeftMin: () => null,
     usageTick: () => {},
   };

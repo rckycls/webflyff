@@ -1324,17 +1324,37 @@ describe('WorldState: another player\'s numbers, from its ADD_OBJ\'s job, level,
     expect(world.movers.get(PLAYER)!.maxHp).toBeNull();
   });
 
-  it('SETLEVEL refills its HP to the new level\'s max; SETPOINTPARAM stops at the max; the lodestar gives its part', () => {
+  it('SETLEVEL refills its HP to the new level\'s max; the lodestar gives its part', () => {
     const { world } = combatWorld();
     add(world, playerWith(1, 15, 15));
     const bob = world.movers.get(PLAYER)!;
     world.apply(PLAYER, { type: 'setLevel', level: 8 }); // OnSetLevel: m_nLevel, then m_nHitPoint = GetMaxHitPoint()
     expect([bob.level, bob.maxHp, bob.hp]).toEqual([8, 240, 240]);
-    world.apply(PLAYER, { type: 'setPointParam', param: DstParam.HP, value: 999 });
-    expect(bob.hp).toBe(240);
+    world.apply(PLAYER, { type: 'setPointParam', param: DstParam.HP, value: 200 });
+    expect([bob.maxHp, bob.hp]).toEqual([240, 200]);
     world.apply(PLAYER, { type: 'moverDeath', attackerId: MONSTER, message: ActMsg.DAMAGE });
     world.apply(PLAYER, { type: 'revivalToLodestar' });
     expect(bob.hp).toBe(96); // 240 * 4 / 10 at level 8 (OnRevivalLodestar, DPClient.cpp:3492-3501)
+  });
+
+  it('2026-12-02 (autoplay-rm): an HP from the server over the estimate raises its max (items, buffs), never a monster\'s', () => {
+    const { world } = combatWorld();
+    const geared = playerWith(8, 15, 15);
+    geared.hitPoint = 600; // its items' HP: over the estimate's 240
+    add(world, geared);
+    const bob = world.movers.get(PLAYER)!;
+    expect([bob.maxHp, bob.hp]).toEqual([600, 600]);
+    world.apply(PLAYER, damage(MONSTER, 300)); // the real share: 50 %, where the cut to 240 showed 100 % then 0 %
+    expect([bob.maxHp, bob.hp]).toEqual([600, 300]);
+    world.apply(PLAYER, { type: 'setPointParam', param: DstParam.HP, value: 999 }); // a Patience on it: higher still
+    expect([bob.maxHp, bob.hp]).toEqual([999, 999]);
+    world.apply(PLAYER, { type: 'setPointParam', param: DstParam.HP, value: 500 });
+    expect([bob.maxHp, bob.hp]).toEqual([999, 500]);
+    world.apply(PLAYER, { type: 'setNearJobSkill', job: 1, skills: [] }); // a new job's estimate keeps the max over its HP
+    expect(bob.maxHp).toBeGreaterThanOrEqual(500);
+    add(world, aibatt(MONSTER));
+    world.apply(MONSTER, { type: 'setPointParam', param: DstParam.HP, value: 500 });
+    expect([world.movers.get(MONSTER)!.maxHp, world.movers.get(MONSTER)!.hp]).toEqual([120, 120]);
   });
 
   it('it swings at its attack speed: GetAttackSpeed of its job, right-hand item, DEX and level (ProcessAniSpeed)', () => {

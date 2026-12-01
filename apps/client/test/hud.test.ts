@@ -326,17 +326,16 @@ describe('TargetBar (CWndWorld::RenderSelectObj, WndWorld.cpp:2716-2931)', () =>
     expect(info.textContent).toBe('200 / 230');
   });
 
-  it("another player's fill stays inside its bar when its HP passes the maximum the browser can compute (no gear, no buffs)", () => {
+  it("another player's HP over the maximum the browser can compute (no gear, no buffs) raises that maximum (2026-12-02)", () => {
     const target = bar();
     const info = target.element.querySelector<HTMLElement>('.hud-target-info')!;
-    // a Vagrant of level 1 and STA 15 has 230 without items (GetMaxOriginHitPoint); its ADD_OBJ says 350
+    // a Vagrant of level 1 and STA 15 has 230 without items (GetMaxOriginHitPoint); its ADD_OBJ says 350: its gear's
     const bob = moverFrom(addedPlayer(8, { name: 'Bob', level: 1 }, { hitPoint: 350 }), { ...gameData(), jobs: [VAGRANT] });
-    expect(bob.maxHp).toBe(230);
+    expect(bob.maxHp).toBe(350);
     target.update(bob, 1, TEXTS);
     expect(fill(target).dataset.width).toBe('200');
     expect(fill(target).style.width).toBe('200px');
-    // the numbers as they came: the maximum is the browser's, short of the gear and buffs
-    expect(info.textContent).toBe('350 / 230');
+    expect(info.textContent).toBe('350 / 350');
   });
 });
 
