@@ -68,10 +68,7 @@ export async function renderPortrait(
   renderer: WebGLRenderer, model: AssembledCharacter, motion: LoopedMotion | null, doc: Document,
   fullBody = false,
 ): Promise<HTMLCanvasElement> {
-  // V15 inventory WIDC_CUSTOM20: scale 1.2, translation y=-0.6 (WndField.cpp:1439-1440).
-  return renderPreview(renderer, model, motion, doc, fullBody
-    ? { width: 120, height: 174, scale: 1.2, turn: 0, drop: -0.6 }
-    : { width: FACE_WIDTH, height: FACE_HEIGHT, scale: SCALE, turn: TURN, drop: DROP });
+  return renderPreview(renderer, model, motion, doc, fullBody ? BODY_VIEW : FACE_VIEW);
 }
 
 /** A preview's box and the model's matrix: its size in CSS pixels, scale, turn about Y (radians, web) and drop. */
@@ -82,6 +79,11 @@ export interface PreviewView {
   turn: number;
   drop: number;
 }
+
+/** The status window's face box and the head's matrix (`:10716-10719`). */
+export const FACE_VIEW: PreviewView = { width: FACE_WIDTH, height: FACE_HEIGHT, scale: SCALE, turn: TURN, drop: DROP };
+/** The inventory's body (V15 WIDC_CUSTOM20: scale 1.2, translation y -0.6, WndField.cpp:1439-1440). */
+export const BODY_VIEW: PreviewView = { width: 120, height: 174, scale: 1.2, turn: 0, drop: -0.6 };
 
 /**
  * `renderPortrait` for any box (2026-11-05: the sex change's 150 x 130 head, scale 4.5, no turn, lowered 5.6 for a male

@@ -4225,6 +4225,8 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 }
 .hud-post-coin { background-repeat: no-repeat; cursor: pointer; }
 .hud-post-table { position: absolute; opacity: 0.588; background-repeat: no-repeat; pointer-events: none; }
+/* custom (owner 2026-12-02): Read All and Delete Read under the inbox's table, at their rects (postWindows.ts INBOX_BUTTONS) */
+.hud-post-inbox-tools { display: contents; }
 .hud-post-list {
   position: absolute; overflow: hidden scroll; scrollbar-width: none; scroll-snap-type: y mandatory; font: 12px/14px Arial, sans-serif;
 }
@@ -4985,6 +4987,11 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
   .hud-post .hud-post-list {
     position: absolute !important; inset: 0 !important; width: auto !important; height: auto !important; overflow-y: auto; scroll-snap-type: none;
     touch-action: pan-y; border: 1px solid #d8b8a4; border-radius: 3px; background: #fffaf6; font: 12px/15px Verdana, Tahoma, sans-serif;
+  }
+  /* custom (owner 2026-12-02): Read All and Delete Read in a row under the list (their pictures a quarter bigger, as Send) */
+  .hud-post .hud-post-list { bottom: 32px !important; }
+  .hud-post .hud-post-inbox-tools {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 28px; display: flex; align-items: center; justify-content: center; gap: 10px;
   }
   .hud-post .hud-post-row { height: 40px; border-bottom: 1px solid #ecd9cc; }
   .hud-post .hud-post-row-icon { left: 4px; top: 4px; width: 32px; height: 32px; }

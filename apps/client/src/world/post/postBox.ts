@@ -66,6 +66,97 @@ export class PostBox {
   }
 }
 
+// --- custom (owner 2026-12-02, "Button for read all emails that doesnt have item and delete all read items") ---
+//
+// Read All sends READMAIL for every unread mail with no item and no penya in it; Delete Read sends QUERYREMOVEMAIL for every
+// read one with none left (a mail that still holds an item or penya is never deleted). The World checks neither packet
+// against a rate (DPSrvr.cpp:5244-5374, OnQueryRemoveMail and OnQueryReadMail: the mail must be in the box, then the
+// Database server is asked); the Cache server drops a connection's packets past 400 at once and 200 a second (CACHESERVER/
+// Player.cpp, CPlayer::TakePacket, server-security-2 M1), and each one is a query on the Database server. A box holds at
+// most 50 mails (`MAX_MAIL`, _Common/post.h:124): one packet every `BULK_PACE_MS` is 10 a second, at most 5 s for a full
+// box, far under the Cache's budget and gentle on the database.
+
+/** The time between two packets of a Read All or a Delete Read, in ms. */
+export const BULK_PACE_MS = 100;
+/** How long the run waits after its last packet for the server's answers (REMOVEMAIL) before it gives its count. */
+export const BULK_SETTLE_MS = 3000;
+
+export type BulkKind = 'read' | 'delete';
+
+/** A mail with neither an item nor penya in it (taken, or never sent with one). */
+export function isEmptyMail(mail: Pick<Mail, 'item' | 'gold'>): boolean {
+  return mail.item === undefined && mail.gold <= 0;
+}
+
+/** Whether `mail` is one a Read All (unread) or a Delete Read (read) takes: never one with an item or penya in it. */
+export function bulkTakes(kind: BulkKind, mail: Pick<Mail, 'item' | 'gold' | 'read'>): boolean {
+  return isEmptyMail(mail) && (kind === 'read' ? !mail.read : mail.read);
+}
+
+/** The ids of the mails a Read All or a Delete Read takes, in the box's order. */
+export function bulkTargets(kind: BulkKind, mails: readonly Mail[]): number[] {
+  return mails.filter((mail) => bulkTakes(kind, mail)).map((mail) => mail.id);
+}
+
+/** The result's line: "Deleted 12 mails.", "Marked 1 mail as read.". */
+export function bulkResultText(kind: BulkKind, count: number): string {
+  const mails = `${count} mail${count === 1 ? '' : 's'}`;
+  return kind === 'delete' ? `Deleted ${mails}.` : `Marked ${mails} as read.`;
+}
+
+/**
+ * A Read All or a Delete Read under way: its mails sent one at a time, `BULK_PACE_MS` apart (`next`), each checked again
+ * just before (a mail gone, read, or given an item meanwhile is passed over); the server's answers counted (`answered`:
+ * REMOVEMAIL 3 read, 0 the mail gone); over once every mail is sent and answered, or `BULK_SETTLE_MS` after the last.
+ */
+export class BulkMailRun {
+  /** The mails the server answered for. */
+  done = 0;
+  /** The packets sent. */
+  sent = 0;
+  private readonly queue: number[];
+  private readonly pending = new Set<number>();
+  private nextAt: number;
+  private lastSentAt: number;
+
+  constructor(readonly kind: BulkKind, ids: readonly number[], now: number) {
+    this.queue = [...ids];
+    this.nextAt = now;
+    this.lastSentAt = now;
+  }
+
+  /** The next mail to send at `now`, or null (none due yet, or none left); `takes` says whether a mail still qualifies. */
+  next(now: number, takes: (id: number) => boolean): number | null {
+    if (now < this.nextAt) return null;
+    while (this.queue.length > 0) {
+      const id = this.queue.shift()!;
+      if (!takes(id)) continue;
+      this.pending.add(id);
+      this.sent++;
+      this.nextAt = now + BULK_PACE_MS;
+      this.lastSentAt = now;
+      return id;
+    }
+    return null;
+  }
+
+  /** REMOVEMAIL `kind` for mail `id`: counted when it is this run's answer for one of its mails. */
+  answered(id: number, kind: number): void {
+    const wanted = this.kind === 'read' ? RemoveMailType.READ : RemoveMailType.MAIL;
+    if (kind === wanted && this.pending.delete(id)) this.done++;
+  }
+
+  /** Every mail sent, and answered or waited for long enough. */
+  finished(now: number): boolean {
+    return this.queue.length === 0 && (this.pending.size === 0 || now - this.lastSentAt >= BULK_SETTLE_MS);
+  }
+
+  /** Nothing more sent (the window closed): what was sent and answered stays counted. */
+  stop(): void {
+    this.queue.length = 0;
+  }
+}
+
 /**
  * `CMail::GetMailInfo`: the span from the mail's day of the month, hour, minute and second to now's (the month and the year
  * are not used, so it is wrong across a month change, as in Neuz, whose server sums the fee the same way), then

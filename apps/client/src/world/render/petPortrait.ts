@@ -176,19 +176,14 @@ export class PetPortrait {
    * decimals, `CModelObject::LoadMotion`), round and round (`ANILOOP_LOOP`, the portrait's).
    */
   step(): void {
-    const motion = this.motion;
-    if (motion === null || motion.frames < 2) return;
-    const perSlerp = f32(Math.trunc(f32(motion.events.perSlerp * 1000)) / 1000);
-    let frame = f32(this.frame + perSlerp);
-    if (frame > motion.frames - 1) frame = f32(frame - Math.trunc(frame) + (Math.trunc(frame) % motion.frames));
-    this.frame = frame;
+    if (this.motion !== null) this.frame = nextMotionFrame(this.motion, this.frame);
   }
 
   /** Draws the frame reached with `renderer`, one read at a time; the frame already drawn is not drawn again. */
   draw(renderer: WebGLRenderer): void {
     const { model, camera } = this;
     if (model === null || camera === null || this.reading || this.frame === this.drawnFrame) return;
-    if (this.motion !== null) model.mixer.setTime(timeOf(this.motion, this.frame));
+    if (this.motion !== null) model.mixer.setTime(motionTimeOf(this.motion, this.frame));
     const view = portraitCamera(this.width, this.height);
     // D3D's left-handed place, Z mirrored for the web's right-handed one (as portrait.ts's EYE and LOOK_AT)
     view.position.set(camera.pos[0], camera.pos[1], -camera.pos[2]);
@@ -215,8 +210,21 @@ export class PetPortrait {
   }
 }
 
+/**
+ * `CModelObject::FrameMove` of a looped motion (`ANILOOP_LOOP`): frame `frame` moved on by the motion's `m_fPerSlerp` (cut
+ * to 3 decimals, `CModelObject::LoadMotion`), round and round; a motion of fewer than 2 frames stays. 2026-12-02
+ * (char-anim-mail): shared with the status window's face and the inventory's body (livePortrait.ts).
+ */
+export function nextMotionFrame(motion: LoopedMotion, frame: number): number {
+  if (motion.frames < 2) return frame;
+  const perSlerp = f32(Math.trunc(f32(motion.events.perSlerp * 1000)) / 1000);
+  let next = f32(frame + perSlerp);
+  if (next > motion.frames - 1) next = f32(next - Math.trunc(next) + (Math.trunc(next) % motion.frames));
+  return next;
+}
+
 /** The clip time of frame `frame` (`m_fFrameCurrent`): between the key times of its frame and the next. */
-function timeOf(motion: LoopedMotion, frame: number): number {
+export function motionTimeOf(motion: LoopedMotion, frame: number): number {
   const n = Math.min(Math.trunc(frame), motion.frames - 1);
   const time = motion.frameTime(n);
   const next = n + 1 < motion.frames ? motion.frameTime(n + 1) : motion.clip.duration;

@@ -74,6 +74,12 @@
 // every device; Nearby Items Place, Left (the default) or Right, with a line saying it is a phone's or tablet's place.
 // Applied at once (`OptionHost.display`) and kept. The desktop: 46 px a group down from Task Bar Keys' line; the phone:
 // the same first column.
+//
+// Custom (owner 2026-12-02, "character on T dont have animation (make this an option)", "Character Animation on inventory
+// not working (make this an option as well)"): the Video page's Animation row, two checks, both on by default: Status (T)
+// and Inventory, the own character playing its standing motion in the status window's face and the bag's body
+// (options/gameOptions.ts `statusAnimation`, `inventoryAnimation`; render/livePortrait.ts). The desktop: under the
+// Graphics slider, laid out as Item effect's row; the phone: under the names' checks.
 
 import type { GameAudio } from '../../audio/gameAudio';
 import type { FriendOptions } from '../friends/messenger';
@@ -240,7 +246,7 @@ const BARS: Readonly<Record<Volume, readonly [number, number]>> = { music: [348,
 
 /** 2026-11-27 (display-options): the Video page's checks, named as the options they set ('zoomExpand' is `!zoomLimit`). */
 type VideoCheck = 'zoomExpand' | 'cameraLock' | 'showMyName' | 'showOthersName' | 'showMonsterName' | 'showPetName'
-  | 'myItemGlow' | 'othersItemGlow' | 'antiAliasing';
+  | 'myItemGlow' | 'othersItemGlow' | 'antiAliasing' | 'statusAnimation' | 'inventoryAnimation';
 
 /** The radios of a level group: `IDS_RESDATA_INC_001232`... "High", "Middle", "Low". */
 const LEVEL_LABELS = ['High', 'Middle', 'Low'] as const;
@@ -320,6 +326,8 @@ const VIDEO_STATICS: ReadonlyArray<{ id: string; title: string; rect: Rect }> = 
   { id: 'graphicsFastest', title: 'Fastest', rect: [84, 256, 140, 274] },
   { id: 'graphicsBest', title: 'Best Looking', rect: [346, 256, 446, 274] },
   { id: 'graphicsStep', title: '', rect: [140, 278, 340, 296] },
+  // custom (owner 2026-12-02): the characters' animation, under the Graphics slider, as Item effect's row
+  { id: 'animation', title: 'Animation', rect: [8, 306, 104, 322] },
 ];
 /** 2026-11-28 (graphics-presets): the Graphics slider's bar, between Fastest and Best Looking. */
 const GRAPHICS_BAR: Rect = [142, 256, 342, 274];
@@ -340,6 +348,9 @@ const VIDEO_CHECKS: ReadonlyArray<{ id: VideoCheck; label: string; rect: Rect; t
   { id: 'cameraLock', label: 'Camera Fix', rect: [288, 158, 478, 174], tip: 'The camera turns behind you as you walk.' },
   // 2026-11-28 (graphics-presets, CUSTOM): under Camera Fix, 26 px on
   { id: 'antiAliasing', label: 'Anti-Aliasing', rect: [288, 184, 478, 200], tip: 'Smooth edges. Applies after a reload.' },
+  // custom (owner 2026-12-02): the status window's face (T) and the inventory's body play their standing motion
+  { id: 'statusAnimation', label: 'Status (T)', rect: [104, 306, 230, 322], tip: 'Your character moves in the status window (T).' },
+  { id: 'inventoryAnimation', label: 'Inventory', rect: [230, 306, 356, 322], tip: 'Your character moves in the inventory.' },
 ];
 
 interface VideoPlacement {
@@ -364,7 +375,7 @@ function desktopVideoPlacement(): VideoPlacement {
   return { statics, levels, checks, slider: { ...bar, height: BAR_HEIGHT }, height: TABS.height };
 }
 
-type PhoneGroup = LevelOption | 'itemEffect' | 'videoNames' | 'videoCamera' | 'videoPicture';
+type PhoneGroup = LevelOption | 'itemEffect' | 'videoNames' | 'videoCamera' | 'videoPicture' | 'animation';
 
 /**
  * The phone's Video page, in the Game / Audio page's four columns: the radio groups, their radios side by side (four in
@@ -376,12 +387,13 @@ function phoneVideoPlacement(at: { x: number; y: number }): VideoPlacement {
   const levels = new Map<LevelOption, ControlRect[]>();
   const checks = new Map<VideoCheck, ControlRect>();
   const columns: PhoneGroup[][] = [
-    ['resolution', 'objectRange', 'crowd', 'detail'], ['effects', 'frameRate', 'itemEffect'], ['videoNames'],
+    ['resolution', 'objectRange', 'crowd', 'detail'], ['effects', 'frameRate', 'itemEffect'], ['videoNames', 'animation'],
     ['videoCamera', 'videoPicture'],
   ];
-  const groupChecks: Record<'itemEffect' | 'videoNames' | 'videoCamera' | 'videoPicture', VideoCheck[]> = {
+  const groupChecks: Record<Exclude<PhoneGroup, LevelOption>, VideoCheck[]> = {
     itemEffect: ['myItemGlow', 'othersItemGlow'], videoNames: ['showMyName', 'showOthersName', 'showMonsterName', 'showPetName'],
     videoCamera: ['zoomExpand', 'cameraLock'], videoPicture: ['antiAliasing'],
+    animation: ['statusAnimation', 'inventoryAnimation'], // custom (owner 2026-12-02), under the names
   };
   // the slider's row: Graphics, Fastest, the bar, Best Looking, then the step's name
   const top = at.y + PHONE_PAD;
@@ -400,7 +412,7 @@ function phoneVideoPlacement(at: { x: number; y: number }): VideoPlacement {
     for (const group of groups) {
       statics.set(group, row());
       y += PHONE_HEADER + 2;
-      if (group === 'itemEffect' || group === 'videoNames' || group === 'videoCamera' || group === 'videoPicture') {
+      if (group === 'itemEffect' || group === 'videoNames' || group === 'videoCamera' || group === 'videoPicture' || group === 'animation') {
         for (const check of groupChecks[group]) {
           checks.set(check, row());
           y += PHONE_ROW;

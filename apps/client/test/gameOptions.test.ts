@@ -25,8 +25,26 @@ describe('the game options (HwOption.cpp)', () => {
       slotKeys: 'f',
       // custom (owner 2026-12-01): the Nearby items list shown, a phone's at the left
       nearbyItems: true, nearbyItemsSide: 'left',
+      // custom (owner 2026-12-02): the status window's face and the bag's body animated
+      statusAnimation: true, inventoryAnimation: true,
     });
     expect(loadGameOptions(null, false)).toEqual(DEFAULT_GAME_OPTIONS);
+  });
+
+  it('custom (owner 2026-12-02): the Animation checks are kept; before them, or bad, on; not the Graphics slider\'s', () => {
+    const storage = memory();
+    saveGameOptions(storage, { ...DEFAULT_GAME_OPTIONS, statusAnimation: false, inventoryAnimation: false });
+    expect(loadGameOptions(storage, false)).toEqual({ ...DEFAULT_GAME_OPTIONS, statusAnimation: false, inventoryAnimation: false });
+    expect(loadGameOptions(storage, true)).toMatchObject({ statusAnimation: false, inventoryAnimation: false });
+    // a browser that kept its options before them
+    storage.setItem('flyffweb.gameOptions', '{"trade":false,"graphics":4}');
+    expect(loadGameOptions(storage, false)).toMatchObject({ statusAnimation: true, inventoryAnimation: true });
+    storage.setItem('flyffweb.gameOptions', '{"graphics":4,"statusAnimation":0,"inventoryAnimation":"off"}');
+    expect(loadGameOptions(storage, false)).toMatchObject({ statusAnimation: true, inventoryAnimation: true });
+    // a slider step leaves them as they are
+    const options = { ...DEFAULT_GAME_OPTIONS, statusAnimation: false };
+    applyPreset(options, 0, true);
+    expect([options.statusAnimation, options.inventoryAnimation]).toEqual([false, true]);
   });
 
   it('2026-11-27 (display-options): the Video page\'s levels are kept as 0, 1 or 2, anything else read as the default', () => {
