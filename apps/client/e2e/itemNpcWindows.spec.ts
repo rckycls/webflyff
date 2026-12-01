@@ -293,6 +293,49 @@ test('Peach: Create Shining Oricalkum from five Sunstones and five Moonstones', 
   await expect(mix.locator('[data-slot][data-filled]')).toHaveCount(0);
 });
 
+// custom (owner 2026-12-02): the bulk row: Max, Make sends one MAKEITEM after each answer, the line counts, the end says it
+test('Peach: Create Shining Oricalkum in bulk with Max and Make', async ({ page }, info) => {
+  const UI_NUM = 0;
+  const script = scriptOf('MaFl_Peach', [{ objectId: 3, itemId: SUNSTONE, count: 12 }, { objectId: 4, itemId: MOONSTONE, count: 11 }]);
+  const gateway = await playGateway(page, script);
+  await enterFlaris(page);
+  await chooseEntry(page, gateway, 51);
+  const mix = page.locator('.hud-mix-jewel');
+  await expect(mix).toBeVisible();
+  const line = mix.locator('[data-bulk="line"]');
+  await expect(line).toHaveText('Max: 2');
+  await mix.locator('[data-bulk="max"]').click();
+  await expect(mix.locator('[data-bulk="count"]')).toHaveValue('2');
+  await phoneSized(mix);
+  await page.screenshot({ path: info.outputPath('mix-bulk.png') });
+  await mix.locator('[data-bulk="make"]').click();
+  await expect.poll(() => sentOf(gateway, MAKEITEM).length).toBe(1);
+  expect(words(gateway, MAKEITEM)).toEqual([3, 3, 3, 3, 3, 4, 4, 4, 4, 4]);
+  await expect(line).toHaveText('Making 1 of 2...');
+  await expect(mix.locator('[data-bulk="make"]')).toHaveText('Stop');
+  // the World's MakeItem: the stones' new counts, then the answer; the next request only then
+  gateway.pushCache(script.later([
+    writeUpdateItem(SELF_ID, 3, UI_NUM, 7), writeUpdateItem(SELF_ID, 4, UI_NUM, 6),
+    writeUltimate(SELF_ID, UltimateState.MAKEITEM, UltimateResult.SUCCESS),
+  ]));
+  await expect.poll(() => sentOf(gateway, MAKEITEM).length).toBe(2);
+  expect(words(gateway, MAKEITEM, 1)).toEqual([3, 3, 3, 3, 3, 4, 4, 4, 4, 4]);
+  await expect(line).toHaveText('Making 2 of 2...');
+  await expect(page.locator('.hud-mix-jewel-confirm')).toBeHidden();
+  gateway.pushCache(script.later([
+    writeUpdateItem(SELF_ID, 3, UI_NUM, 2), writeUpdateItem(SELF_ID, 4, UI_NUM, 1),
+    writeUltimate(SELF_ID, UltimateState.MAKEITEM, UltimateResult.SUCCESS),
+  ]));
+  await expect(line).toHaveText('Made 2 Shining Oricalkum.');
+  const confirm = page.locator('.hud-mix-jewel-confirm');
+  await expect(confirm).toBeVisible();
+  await expect(confirm).toContainText('Made 2 Shining Oricalkum.');
+  await page.screenshot({ path: info.outputPath('mix-bulk-done.png') });
+  await confirm.locator('[data-control="WIDC_OK"]').click();
+  expect(sentOf(gateway, MAKEITEM)).toHaveLength(2);
+  await expect(mix.locator('[data-bulk="make"]')).toHaveText('Make');
+});
+
 test('the GM’s /ResistItem opens its window; with an item in, "/ResistItem 1 10 5" sends "/ritem"', async ({ page }, info) => {
   const ADMIN = 0x50; // 'P', AUTH_ADMINISTRATOR
   const script = scriptOf('MaFl_Peach', [{ objectId: 3, itemId: BLUE_JADE, count: 1 }], ADMIN);
