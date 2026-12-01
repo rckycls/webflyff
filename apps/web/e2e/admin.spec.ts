@@ -165,7 +165,9 @@ test('2026-11-17: the account list opens at once, 10 a page; a page seen before 
   await expect(accounts.locator('.list-info')).toHaveText(/^Showing 1-10 of 10 /);
 });
 
-test('2026-11-17: sets a character\'s own level and an account\'s VIP level, each in the log', async ({ page }) => {
+// 2026-12-01: since 2026-11-19 (VIP perks, a5c1cb5) the levels to pick have no VIP letter (VIP comes only from the VIP
+// tab, and the panel's actions refuse VIP letters), so this test sets Helper and GM 1 instead of VIP 2 and VIP 4.
+test('2026-11-17: sets a character\'s own level and an account\'s level, each in the log; no VIP letter to pick', async ({ page }) => {
   page.removeAllListeners('dialog');
   page.on('dialog', (dialog) => { void dialog.accept(); });
   await openTab(page, 'Characters');
@@ -173,21 +175,31 @@ test('2026-11-17: sets a character\'s own level and an account\'s VIP level, eac
   await characters.getByPlaceholder('Character name or account').fill('Walker05');
   await characters.getByRole('button', { name: 'Find', exact: true }).click();
   await characters.getByRole('cell', { name: 'Walker05', exact: true }).click();
-  await characters.locator('label', { hasText: 'Own level' }).locator('select').selectOption('B');
+  const own = characters.locator('label', { hasText: 'Own level' }).locator('select');
+  await expect(own.locator('option', { hasText: 'Helper (J)' })).toHaveCount(1);
+  await expect(own.locator('option', { hasText: /VIP \d \(/ })).toHaveCount(0);
+  await own.selectOption('J');
   await characters.getByRole('button', { name: 'Set character level', exact: true }).click();
-  await expect(characters.locator('dd.level')).toHaveText('VIP 2 (B)');
-  await expect(characters.locator('dd.plays-as')).toHaveText('VIP 2 (B)');
+  await expect(characters.locator('dd.level')).toHaveText('Helper (J)');
+  // player05 is a Player, so the character's own level is the one the game uses
+  await expect(characters.locator('dd.plays-as')).toHaveText('Helper (J)');
   // the list row shows it too (the edit dropped that page)
-  await expect(characters.getByRole('row').filter({ hasText: 'Walker05' }).first()).toContainText('VIP 2 (B)');
+  await expect(characters.getByRole('row').filter({ hasText: 'Walker05' }).first()).toContainText('Helper (J)');
 
   await characters.getByRole('link', { name: 'player05', exact: true }).click();
   const accounts = section(page, 'Accounts');
   await expect(accounts.getByRole('heading', { name: 'player05', exact: true })).toBeVisible();
-  await accounts.locator('label', { hasText: 'Account level' }).locator('select').selectOption('E');
+  const accountLevel = accounts.locator('label', { hasText: 'Account level' }).locator('select');
+  await expect(accountLevel.locator('option', { hasText: /VIP \d \(/ })).toHaveCount(0);
+  await accountLevel.selectOption('L');
   await accounts.getByLabel('Also its characters').uncheck();
   await accounts.getByRole('button', { name: 'Set account level', exact: true }).click();
-  await expect(accounts.locator('dd.level')).toHaveText('VIP 4 (E)');
-  await expect(accounts.getByRole('row').filter({ hasText: 'Walker05' })).toContainText('VIP 2 (B)');
+  await expect(accounts.locator('dd.level')).toHaveText('GM 1 (L)');
+  await expect(accounts.getByRole('row').filter({ hasText: 'Walker05' })).toContainText('Helper (J)');
+  // back to Player, so the next project's run (and the other tests) find player05 as it was
+  await accounts.locator('label', { hasText: 'Account level' }).locator('select').selectOption('F');
+  await accounts.getByRole('button', { name: 'Set account level', exact: true }).click();
+  await expect(accounts.locator('dd.level')).toHaveText('Player (F)');
 
   await openTab(page, 'Log');
   const log = section(page, 'Log');
