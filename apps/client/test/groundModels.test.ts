@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { Group, PerspectiveCamera } from 'three';
 import type { GroundItem } from '@flyffweb/protocol';
-import { GroundModels } from '../src/world/items/groundModels';
+import { DROP_SHINE, GroundModels, dropShine } from '../src/world/items/groundModels';
 import type { DropModel } from '../src/world/items/groundModels';
 import { ownGameData, itemProp } from './helpers/ownState';
 
@@ -81,5 +81,25 @@ it("settles once the models of the drops it was given have loaded or failed (Pie
   rejecters[1]!(new Error('HTTP 503'));
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(settled).toBe(true);
+  models.dispose();
+});
+
+it('2026-12-01 (CUSTOM): the dropped item sparkle is XI_GEN_ITEM_SHINE01, smaller and fainter, smaller again on a phone', async () => {
+  expect(dropShine([1, 2, 3], false)).toEqual({ xi: 64, pos: [1, 2, 3], scale: DROP_SHINE.scale, fade: DROP_SHINE.fade });
+  expect(dropShine([1, 2, 3], true).scale).toBe(DROP_SHINE.mobileScale);
+  expect(DROP_SHINE.scale).toBeLessThan(1);
+  expect(DROP_SHINE.mobileScale).toBeLessThan(DROP_SHINE.scale);
+  expect(DROP_SHINE.fade).toBeLessThan(1);
+  const data = ownGameData();
+  data.itemProps.set(502, itemProp({ id: 502, model: null, dropModel: 'models/item_box.glb' }));
+  const shines: Array<[number[], boolean]> = [];
+  const models = new GroundModels(new Group(), data, async () => ({ root: new Group(), height: .4, release: () => {} }),
+    () => ground, () => {}, (pos, mobile) => { shines.push([[...pos], mobile]); }, () => 0);
+  const items = new Map([[1, drop()]]), camera = new PerspectiveCamera();
+  camera.position.set(0, 1, 0);
+  models.update(items, camera, 0, true);
+  await models.settled();
+  models.update(items, camera, 1, true);
+  expect(shines.at(-1)?.[1]).toBe(true);
   models.dispose();
 });

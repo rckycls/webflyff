@@ -302,6 +302,27 @@ describe('EffectManager: scale (CObj::ResetScale and SetScale)', () => {
 
 });
 
+describe('EffectManager: fade (2026-12-01, CUSTOM: the dropped items\' sparkle drawn fainter)', () => {
+  it('draws every key at its own alpha without a fade, and at that alpha times the fade with one', async () => {
+    const plain = rig();
+    await play(plain, { xi: Xi.HIT_YOY01, pos: [0, 0, 0] });
+    const full = quadOf(plain.drawn().effects[0]!).alpha;
+    const faded = rig();
+    await play(faded, { xi: Xi.HIT_YOY01, pos: [0, 0, 0], fade: 0.55 });
+    expect(full).toBeGreaterThan(0);
+    expect(quadOf(faded.drawn().effects[0]!).alpha).toBe(Math.round(full * 0.55));
+  });
+
+  it('keeps the fade between 0 and 1', async () => {
+    const r = rig();
+    await play(r, { xi: Xi.HIT_YOY01, pos: [0, 0, 0], fade: 3 });
+    const over = quadOf(r.drawn().effects[0]!).alpha;
+    const plain = rig();
+    await play(plain, { xi: Xi.HIT_YOY01, pos: [0, 0, 0] });
+    expect(over).toBe(quadOf(plain.drawn().effects[0]!).alpha);
+  });
+});
+
 describe('EffectManager: the heading, as CreateSfx turns the effect (CreateObj.cpp:94-153)', () => {
   /** Plays `xi` for a source mover at `sourceAngle`, and gives the heading it is drawn at. */
   async function headingFor(xi: number, sourceAngle?: number, extra: Partial<EffectRequest> = {}): Promise<number> {

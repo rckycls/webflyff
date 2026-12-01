@@ -294,7 +294,7 @@ import { SelectVillageWindow } from './hud/selectVillageWindow';
 import { formatText } from './hud/format';
 import { ItemActions } from './items/itemActions';
 import { GroundItems } from './items/groundItems';
-import { GroundModels, loadDropModel } from './items/groundModels';
+import { GroundModels, dropShine, loadDropModel } from './items/groundModels';
 import { CtrlModels } from './furniture/ctrlModels'; // 2026-11-15 (housing)
 import { CtrlCollision } from './furniture/ctrlCollision'; // 2026-11-15 (post-merge)
 import { FurniturePlacement, RED_TEXTURE, loadCollisionMesh } from './furniture/placement';
@@ -2400,7 +2400,7 @@ export class WorldScreen {
     this.itemActions = itemActions;
     const dropModels = new GroundModels(this.stage!.scene, this.data!, loadDropModel(this.services!),
       () => this.ground, message => this.page!.overlay.error(message),
-      pos => this.effects?.play({ xi: 64, pos })); // XI_GEN_ITEM_SHINE01, CItem::Render
+      (pos, mobile) => this.effects?.play(dropShine(pos, mobile))); // XI_GEN_ITEM_SHINE01, CItem::Render (2026-12-01: smaller, fainter)
     this.dropModels = dropModels;
     this.ctrlModels = new CtrlModels(this.stage!.scene, this.data!, loadDropModel(this.services!),
       (message) => this.page!.overlay.error(message));
