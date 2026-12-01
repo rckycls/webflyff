@@ -387,6 +387,7 @@ const MTI_STAND2 = 199;
 const XI_GEN_MOVEMARK01 = 63;
 import { blinkAhead } from './skills/blinkpool';
 import { SkillUse } from './skills/skillUse';
+import { SkillCooldowns } from './skills/skillCooldowns';
 import { clientPointToVector } from './sim/pick';
 import { autoPlayUses } from './autoplay/skillTimers';
 import { transformCoord } from './sim/d3dx';
@@ -758,6 +759,13 @@ export class WorldScreen {
    */
   // 2026-11-28 (graphics-presets): the defaults and the first visit depend on the device (a phone: Balanced)
   private readonly gameOptions = loadGameOptions(autoPlayStorage(), isTouchScreen(globalThis));
+  /**
+   * 2026-12-02 (owner: "Skill cooldown not showing"): the own skills' cool-downs (`m_tmReUseDelay`), by the level's
+   * `dwCooldown`, for the task bar's sweep and the skill tooltip; kept over a world change, as the server keeps its own.
+   */
+  private readonly skillCooldowns = new SkillCooldowns(
+    (skillId, level) => this.data?.skills.get(skillId)?.levels[level - 1]?.cooldown ?? 0,
+  );
   /** 2026-11-28 (graphics-presets): the Video page's Frame Rate: a frame is drawn on its schedule only (options/framePacer.ts). */
   private readonly pacer = Object.assign(new FramePacer(), { cap: FRAME_RATE_CAPS[this.gameOptions.frameRate] });
   /** 2026-11-28 (graphics-presets): Resolution Auto's controller while Resolution is Auto (options/autoResolution.ts), else null. */
@@ -2127,12 +2135,16 @@ export class WorldScreen {
     attackLoop.siege = () => siegeSideOf(this.worldId, this.world?.self(), this.guildCombatBook);
     this.world!.onUseSkill = (casterId, message, started) => {
       skillUse.onUseSkill(casterId, message, started);
+      // 2026-12-02: the own skill's cool-down runs from the server's word (USESKILL, sent only for a skill it began)
+      if (casterId === this.world?.self()?.objectId) this.skillCooldowns.started(message.skill, message.level, performance.now());
       // custom (owner 2026-11-15): Auto Play's skill timers start when the server confirms the own skill
       if (started && casterId === this.world?.self()?.objectId) {
         const skillIndex = this.own?.skills.findIndex((slot) => slot.skill === message.skill) ?? -1;
         if (skillIndex >= 0) this.autoPlay?.onEvent({ kind: 'skillOk', skillIndex });
       }
     };
+    // 2026-12-02: and from its first hit, as Neuz and the World server count it (SetCoolTime)
+    this.world!.onOwnSkillHit = (skill, level) => this.skillCooldowns.hit(skill, level, performance.now());
     this.attackLoop = attackLoop;
     // custom (owner 2026-11-15): Auto Play, with the character's own settings
     this.autoPlay = new AutoPlay(this.autoPlayHooks(), loadSettings(autoPlayStorage(), this.entry.character.playerId));
@@ -3416,7 +3428,9 @@ export class WorldScreen {
       destination,
     }, doc);
     // Finish sends DOUSESKILLPOINT through the skill use, which also ends a spend the server leaves unanswered
-    const skillWindow = new SkillWindow(this.hudArt!, this.data!, (skills) => void skillUse.spendSkillPoints(skills), taskBar, doc);
+    // 2026-12-02: the tooltip's "Waiting Time for reuse" of a skill still cooling down (PutToolTip_Skill)
+    const skillWindowData = { ...this.data!, cooldownLeft: (skillId: number) => this.skillCooldowns.leftMs(skillId, performance.now()) };
+    const skillWindow = new SkillWindow(this.hudArt!, skillWindowData, (skills) => void skillUse.spendSkillPoints(skills), taskBar, doc);
     this.skillWindow = skillWindow;
     // 2026-11-17 (view-equip-options): the Option window's whole Game / Audio page; without sound its sliders are greyed
     const storage = autoPlayStorage();
@@ -6584,6 +6598,11 @@ this.follow(world, stage);
       // 2026-11-14: a motion's and an emoticon's tooltip on the bar (PutTooTip, WndTaskBar.cpp:584-587, :631-670)
       shortcutTip: (shortcut) => this.shortcutTip(shortcut),
       lordCooldown: (skill) => this.lordHud?.cooldown(skill) ?? null,
+      // 2026-12-02: a skill shortcut's cool-down sweep (RenderCollTime, WndTaskBar.cpp:2819-2842)
+      skillCooldown: (skillIndex) => {
+        const skillId = this.own?.skills[skillIndex]?.skill;
+        return skillId === undefined ? null : this.skillCooldowns.progress(skillId, performance.now());
+      },
     };
     return this.taskBarData;
   }

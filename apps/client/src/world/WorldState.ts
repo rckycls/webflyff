@@ -410,6 +410,12 @@ export class WorldState {
    * 541-564`), after its effect: its owner (the own skill use, `SkillUse.blink`) sends TELESKILL with the point.
    */
   onBlinkpool: (own: Mover) => void = () => {};
+  /**
+   * 2026-12-02 (owner: "Skill cooldown not showing"): the first hit of the own skill `skill` used at `level`
+   * (`nCount == 0` of `IsActiveMover()`, MoverActEvent.cpp:147-162, :637-647), where Neuz starts its cool-down
+   * (`SetCoolTime`): the skill cool-downs' (skills/skillCooldowns.ts).
+   */
+  onOwnSkillHit: (skill: number, level: number) => void = () => {};
 
   /**
    * `ground` is the world the movers stand on and collide with (D3D coordinates); `numbers` the own character's numbers,
@@ -1006,9 +1012,9 @@ export class WorldState {
     act.hitPoint = () => mover.hp;
     if (isSelf) act.jumpBonus = () => this.numbers?.profileStats?.[13] ?? this.numbers?.adj.get(Dst.JUMPING) ?? 0;
     act.onHit = () => this.onAttackMelee(mover);
-    act.onMeleeSkill = () => this.onMeleeSkill(mover);
+    act.onMeleeSkill = (hitCount) => this.onMeleeSkill(mover, hitCount);
     act.onAttackQuake = () => this.onAttackQuake(mover);
-    act.onMagicSkill = () => this.onMagicSkill(mover);
+    act.onMagicSkill = (hitCount) => this.onMagicSkill(mover, hitCount);
     act.skillCountOf = (skill, level) => this.data.skills.get(skill)?.levels[level - 1]?.skillCount ?? 0;
     // GetCastingAniSpeed (MoverAttack.cpp:195-203): the own spell rate; another player's is not known (1)
     if (isSelf) act.castingSpeed = () => Math.min(2, Math.max(0.1, Math.fround(1 + (this.numbers?.adj.get(Dst.SPELL_RATE) ?? 0) / 100)));
@@ -1762,12 +1768,14 @@ export class WorldState {
    * behind (:655-664). 2026-11-30 (blinkpool): the own Blinkpool's hit then tells `onBlinkpool` (:541-564), which sends
    * its TELESKILL.
    */
-  private onMagicSkill(caster: Mover): void {
+  private onMagicSkill(caster: Mover, hitCount = 0): void {
     const use = caster.act.skillAct;
     const skill = use === null ? undefined : this.data.skills.get(use.skill);
     const target = use === null ? undefined : this.byId.get(use.targetId);
     if (skill === undefined || target === undefined) return;
     if (skill.id === Si.ASS_HEAL_HEALING && isDie(target)) return;
+    // 2026-12-02: the own skill's cool-down from its first hit (SetCoolTime, MoverActEvent.cpp:637-647)
+    if (caster.isSelf && hitCount === 0) this.onOwnSkillHit(skill.id, use!.level);
     if (skill.exeTarget === Ext.MAGICATKSHOT || skill.exeTarget === Ext.MAGICSHOT) {
       this.shootSkill(caster, target, skill, use!.level);
     } else {
@@ -1790,14 +1798,16 @@ export class WorldState {
    * skill's effect, whether the blow landed or not: the `skillHit` event.
    * Left out: the area skills (`SRO_AROUND`, `SRO_REGION`, `SRO_LINE`: the catalog keeps no spell region, and the
    * Vagrant's are all `SRO_DIRECT`), the buffs a skill gives (its destination parameters: none for a Vagrant skill), the
-   * second skill (`dwActiveSkill`), the first hit's cool-down (`SetCoolTime`: none for a Vagrant skill), and the flash of a
-   * skill on the caster itself (lit from straight up, :106-107).
+   * second skill (`dwActiveSkill`), and the flash of a skill on the caster itself (lit from straight up, :106-107).
+   * 2026-12-02: the own skill's first hit tells `onOwnSkillHit`, its cool-down's start (`SetCoolTime`, :147-162).
    */
-  private onMeleeSkill(caster: Mover): void {
+  private onMeleeSkill(caster: Mover, hitCount = 0): void {
     const use = caster.act.skillAct;
     const skill = use === null ? undefined : this.data.skills.get(use.skill);
     const target = use === null ? undefined : this.byId.get(use.targetId);
     if (skill === undefined || target === undefined) return;
+    // 2026-12-02: the own skill's cool-down from its first hit (SetCoolTime, MoverActEvent.cpp:147-162)
+    if (caster.isSelf && hitCount === 0) this.onOwnSkillHit(skill.id, use!.level);
     if (target !== caster) this.combat({ kind: 'spark', moverId: caster.objectId, fromId: target.objectId });
     if (skill.exeTarget === Ext.MAGICATKSHOT || skill.exeTarget === Ext.MAGICSHOT) {
       this.shootSkill(caster, target, skill, use!.level); // Piece 7 M2: Junk Bow, Aimed Shot, Guillotine...

@@ -49,6 +49,7 @@ import type { SkillSlot, WorldMessage } from '@flyffweb/protocol';
 import type { WebSkill } from '@flyffweb/formats';
 import type { OwnState } from '../OwnState';
 import { SkillPlan, checkSkill, isMasterOrHero, skillPointCost } from '../skills/skillRules';
+import { cooltimeArgs } from '../skills/skillCooldowns';
 import { cssRgb, themeKey, themeUrl } from './art';
 import type { UiArt } from './art';
 import { pictureButton, place } from './button';
@@ -67,6 +68,8 @@ export interface SkillWindowData {
   skills: ReadonlyMap<number, WebSkill>;
   texts: ReadonlyMap<string, { text: string; color?: number }>;
   jobs: ReadonlyArray<{ title: string }>;
+  /** 2026-12-02: the ms the own skill `skillId` still cools down (`GetReuseDelay`), 0 when ready; none without it. */
+  cooldownLeft?: (skillId: number) => number;
 }
 
 /**
@@ -302,12 +305,14 @@ export interface TooltipLine {
  *   player's own level of it is short;
  * - `TID_GAME_BASESKILLLEVEL` with the character level it needs, red if the player's is lower, unless the player is a Master
  *   or a Hero (`!IsMaster() && !IsHero()`, `__LEGEND`; 2026-11-30, `own.job`);
- * - the description, unless it is "=".
+ * - the description, unless it is "=";
+ * - 2026-12-02: while the skill cools down (`GetReuseDelay`, `cooldownLeftMs` above 0), `TID_TOOLTIP_COOLTIME` with its
+ *   minutes and seconds (:4274-4286).
  * None for a level the catalog has no row for (`pAddSkillProp == NULL`, :4192-4196).
  */
 export function skillTooltip(
   skill: WebSkill, level: number, active: boolean, own: Pick<OwnState, 'level' | 'skills'> & { job?: number },
-  catalog: ReadonlyMap<number, WebSkill>, texts: ReadonlyMap<string, { text: string }>,
+  catalog: ReadonlyMap<number, WebSkill>, texts: ReadonlyMap<string, { text: string }>, cooldownLeftMs = 0,
 ): TooltipLine[] {
   const row = skill.levels[Math.max(level, 1) - 1];
   if (row === undefined) return [];
@@ -325,6 +330,12 @@ export function skillTooltip(
   const levelLine = formatText(text('TID_GAME_BASESKILLLEVEL'), [skill.reqLevel]);
   lines.push({ text: levelLine, color: own.level < skill.reqLevel && !isMasterOrHero(own.job ?? 0) ? TIP_RED : WHITE });
   if (skill.description !== '=' && skill.description !== '') lines.push({ text: skill.description, color: WHITE });
+  const cooltime = text('TID_TOOLTIP_COOLTIME');
+  // `%.2d`: two digits at least (formatText leaves a number's precision out, so they come padded)
+  const two = (n: number): string => String(n).padStart(2, '0');
+  if (cooldownLeftMs > 0 && cooltime !== '') {
+    lines.push({ text: formatText(cooltime, cooltimeArgs(cooldownLeftMs).map(two)), color: WHITE });
+  }
   return lines;
 }
 
@@ -983,7 +994,8 @@ export class SkillWindow {
     const prop = slot === undefined ? undefined : this.data.skills.get(slot.skill);
     const lines = prop === undefined
       ? []
-      : skillTooltip(prop, slot!.level, plan.active(skill!.index), own, this.data.skills, this.data.texts);
+      : skillTooltip(prop, slot!.level, plan.active(skill!.index), own, this.data.skills, this.data.texts,
+        this.data.cooldownLeft?.(slot!.skill) ?? 0);
     const shown = lines.length === 0 ? '' : `${skill!.skillId}|${lines.map((l) => `${l.text}#${l.color}`).join('\n')}`;
     if (shown === this.tooltipShown) return;
     this.tooltipShown = shown;
