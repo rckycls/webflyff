@@ -66,6 +66,7 @@ ${entry('Fx', 5, 4)}
 ${entry('Glass', 6, 1, 1)}
 ${entry('Bridge', 7, 1, 0, 1)}
 ${entry('Grass', 8, 1, 0, 0, 2)}
+${entry('enterdungeon', 10, 4, 0, 0, 1)}
 }
 `;
 
@@ -423,6 +424,38 @@ describe('worlds stage on a small hand-made client', () => {
       expect(messages.filter((m) => /obj_nofile\.o3d.*not in Client\/Model/i.test(m))).toHaveLength(1);
       expect(messages.filter((m) => /obj_fx.*SFX or billboard model/i.test(m))).toHaveLength(1); // an sfx model has no .o3d
       expect(messages.filter((m) => /no entry for object type 0 id 9/.test(m))).toHaveLength(1);
+    });
+
+    it('2026-12-02: lists the objects of a kept effect model (enterdungeon) as effects, in D3D with the tile origin', async () => {
+      await client({
+        'World/WdTest/WdTest.wld': wld([2, 1]),
+        'World/WdTest/WdTest01-00.lnd': lndBytes({
+          objects: [{ index: 10, pos: [10, 5, 20], angle: 90, scale: [1.5, 1.5, 1.5] }, { index: 5 }, { index: 10, pos: [1, 2, 3] }],
+        }),
+      });
+      const run = await runWorlds(root, out, { seed: seedModel('effects/obj_enterdungeon.json') });
+      const manifest = await manifestOf(run, 'wdtest');
+      expect(run.report.failures).toEqual([]);
+      // x and z times OLD_MPU, plus the tile's 512 across; the effect "Fx" (5) is no kept one
+      expect(manifest.effects).toEqual([
+        { effect: 'effects/obj_enterdungeon.json', pos: [40 + 512, 5, 80], angle: 90, scale: [1.5, 1.5, 1.5], distant: 1 },
+        { effect: 'effects/obj_enterdungeon.json', pos: [4 + 512, 2, 12], angle: 0, scale: [1, 1, 1], distant: 1 },
+      ]);
+      // the tile keeps them as objects with no model, as before
+      expect((await tileOf(run, manifest, '1_0')).objects.map((o) => o.model)).toEqual([NO_MODEL, NO_MODEL, NO_MODEL]);
+    });
+
+    it('2026-12-02: an effect model whose file was not converted is warned about once, and a world with none has no effects', async () => {
+      await client({
+        'World/WdTest/WdTest.wld': wld([1, 1]),
+        'World/WdTest/WdTest00-00.lnd': lndBytes({ objects: [{ index: 10 }, { index: 10 }] }),
+        'World/WdNone/WdNone.wld': wld([1, 1]),
+        'World/WdNone/WdNone00-00.lnd': lndBytes({ objects: [{ index: 5 }] }),
+      });
+      const run = await runWorlds(root, out);
+      expect((await manifestOf(run, 'wdtest')).effects).toBeUndefined();
+      expect('effects' in (await manifestOf(run, 'wdnone'))).toBe(false);
+      expect(run.report.warnings.filter((w) => /effects\/obj_enterdungeon\.json.*not converted/.test(w.message))).toHaveLength(1);
     });
 
     it('resolves other object types through the same index (type = objType)', async () => {

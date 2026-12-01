@@ -19,6 +19,9 @@
 //     has two, so the layers are kept one for one.
 //   - SFX objects (lod.cpp:1398) are out of scope for the first browser client and are skipped, counted in a warning.
 //     So are objects with scale (0, 0, 0): their matrix is singular, they draw nothing.
+//   - 2026-12-02: an OT_OBJ object whose model is an effect (MODELTYPE_SFX) has no mesh (NO_MODEL in its tile); one of a
+//     kept effect model (`WORLD_EFFECT_MODELS`, the dungeon gates' "enterdungeon") is also listed in the manifest's
+//     `effects` with its position, angle and scale, which the client plays as a looping effect (worldEffects.ts).
 //
 // Heights, water bytes and land attributes are stored as the file has them (the HGT_* flags stay added to the
 // heights); light maps go through `argbToRgba`.
@@ -34,6 +37,7 @@ import path from 'node:path';
 import {
   FormatError,
   MAP_SIZE,
+  OT,
   argbToRgba,
   decodeScript,
   encodeTileBin,
@@ -52,15 +56,22 @@ import type {
   LandTile,
   ModelElem,
   TerrainTexture,
+  Vec3,
   WebTile,
   WebTileLayer,
+  WorldEffect,
   WorldInfo,
   WorldManifest,
 } from '@flyffweb/formats';
 import type { ClientFs } from '../ClientFs';
+import { effectKeyOf } from '../output/keys';
 import type { Stage, StageContext } from '../run';
 import { textureKey } from '../textures/convertTexture';
 import { matchesOnly, runLimited } from '../util';
+import { WORLD_EFFECT_MODELS } from './worldEffects';
+
+/** MODELTYPE_SFX (Source/_Common/Model.h:14): a model that is a `.sfx` effect (2026-12-02: `effectOf`). */
+const MODELTYPE_SFX = 4;
 
 /** `WebTileObject.model` of an object whose model could not be resolved. */
 export const NO_MODEL = 0xffff;
@@ -112,7 +123,8 @@ interface TileJob {
 /** A tile read and checked, not yet tied to the manifest's lists. */
 interface PreparedTile {
   land: LandTile;
-  objects: { objType: number; index: number; matrix: Float32Array }[];
+  /** 2026-12-02: with the D3D position (the tile's origin added), angle and scale, for an effect model's `WorldEffect`. */
+  objects: { objType: number; index: number; matrix: Float32Array; pos: Vec3; angle: number; scale: Vec3 }[];
   zeroScale: number;
 }
 
@@ -147,6 +159,10 @@ class WorldBuild {
   readonly modelPick: boolean[] = [];
   /** Parallel to `models`: each model's `dwDistant`. */
   readonly modelDistant: number[] = [];
+  /** 2026-12-02: the objects drawn as an effect (`WORLD_EFFECT_MODELS`), in tile order. */
+  readonly effects: WorldEffect[] = [];
+  /** 2026-12-02: `<type>:<id>` to its effect file's key and `dwDistant`, or null for a model that is no kept effect. */
+  private readonly effectOfId = new Map<string, { key: string; distant: number } | null>();
   private readonly textureOfKey = new Map<string, number>();
   private readonly modelOfKey = new Map<string, number>();
   /** Terrain.inc id to slot (undefined: no such texture). */
@@ -196,6 +212,34 @@ class WorldBuild {
     }
     this.layerSlots.set(id, slot);
     return slot;
+  }
+
+  /**
+   * 2026-12-02: the effect an OT_OBJ object of a kept effect model (`WORLD_EFFECT_MODELS`, MODELTYPE_SFX) is drawn with:
+   * its `.sfx`'s key as the effects stage wrote it, and the model's `dwDistant`; null for any other object, or (with a
+   * warning, once) when the effect was not converted.
+   */
+  effectOf(objType: number, index: number, source: string): { key: string; distant: number } | null {
+    const id = `${objType}:${index}`;
+    if (this.effectOfId.has(id)) return this.effectOfId.get(id)!;
+    const elem = this.indexes.models.get(id);
+    let effect: { key: string; distant: number } | null = null;
+    if (elem !== undefined && objType === OT.OBJ && elem.modelType === MODELTYPE_SFX &&
+      WORLD_EFFECT_MODELS.has(elem.name.toLowerCase())) {
+      const key = effectKeyOf(modelFileName(elem));
+      if (this.ctx.writer.pathOf(key) === undefined) {
+        this.warnOnce(
+          key,
+          source,
+          `effect ${key} (object type ${objType} id ${index}, "${elem.name}") was not converted (no .sfx in Client/SFX, ` +
+            'failed, or left out by --only), so its objects are not drawn',
+        );
+      } else {
+        effect = { key, distant: elem.extra[1] ?? 0 };
+      }
+    }
+    this.effectOfId.set(id, effect);
+    return effect;
   }
 
   /** Index into `models` for an object, or NO_MODEL (with a warning, once per name) when it has no converted model. */
@@ -291,7 +335,7 @@ function prepareTile(land: LandTile, job: TileJob, mpu: number): PreparedTile {
     const position: [number, number, number] = [rec.position[0] + moveX, rec.position[1], rec.position[2] + moveZ];
     const matrix = toWebMatrix(objectLocalMatrix({ ...rec, position }));
     if (!matrix.every(Number.isFinite)) throw new RangeError(`object ${i} has a matrix that is not finite`);
-    objects.push({ objType: rec.objType, index: rec.index, matrix });
+    objects.push({ objType: rec.objType, index: rec.index, matrix, pos: position, angle: rec.angle, scale: rec.scale });
   });
   return { land, objects, zeroScale };
 }
@@ -309,6 +353,15 @@ function assignSlots(prepared: PreparedTile, job: TileJob, world: WorldBuild): W
     model: world.modelSlot(o.objType, o.index, job.file),
     matrix: o.matrix,
   }));
+  // 2026-12-02: an object whose model is a kept effect model is also one of the manifest's effects (its tile entry stays,
+  // with no model, so the tile is as before)
+  for (const o of prepared.objects) {
+    const effect = world.effectOf(o.objType, o.index, job.file);
+    if (effect === null) continue;
+    world.effects.push({
+      effect: effect.key, pos: [...o.pos], angle: o.angle, scale: [...o.scale], distant: effect.distant,
+    });
+  }
   return { x: job.x, y: job.y, heights: land.heights, water: land.water, landAttr: land.landAttr, layers, objects };
 }
 
@@ -407,6 +460,8 @@ export async function convertWorld(
     modelPick: world.modelPick,
     modelDistant: world.modelDistant,
     tiles,
+    // 2026-12-02: only a world that has some, so the others' manifests stay as they were
+    ...(world.effects.length > 0 ? { effects: world.effects } : {}),
   };
   const json = new TextEncoder().encode(JSON.stringify(manifest));
   await ctx.writer.write(`worlds/${web}/manifest.json`, json, wldFile);

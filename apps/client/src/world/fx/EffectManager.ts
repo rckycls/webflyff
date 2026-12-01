@@ -164,8 +164,16 @@ export interface EffectRequest {
    * `CreateSfx` does not turn.
    */
   sourceAngle?: number;
-  /** `SetScale( s, s, s )` after `CreateSfx`: replaces the scale of the index entry (`CObj::SetScale`, `Obj.cpp:709-714`). */
-  scale?: number;
+  /**
+   * `SetScale( s, s, s )` after `CreateSfx`: replaces the scale of the index entry (`CObj::SetScale`, `Obj.cpp:709-714`);
+   * 2026-12-02 or a world object's own three (`m_vScale = GetScale()`, Obj.cpp:321).
+   */
+  scale?: number | Vec3;
+  /**
+   * 2026-12-02: the effect file's logical key, played without an `XI_*` id (`xi` is then not read): a world object whose
+   * model is an effect (`CSfxModel`, the manifest's `effects`). No index entry, so no index scale (1) and no sound.
+   */
+  effect?: string;
   /**
    * Piece 7 M2: `SetAngle( a )` after `CreateSfx`, a heading of its own (degrees) that replaces the one `CreateSfx` turned
    * from `sourceAngle`: an arrow's hit takes the arrow's yaw (`pSfx->SetAngle( m_pSfxObj->m_vRotate.y )`, `Sfx.cpp:1053-1056`).
@@ -306,12 +314,20 @@ export class EffectManager {
    * at once.
    */
   play(given: EffectRequest): void {
+    // a copy: an effect that waits for its file reads the request when the file arrives, not when it was played
+    const request: EffectRequest = { ...given, pos: [given.pos[0], given.pos[1], given.pos[2]] };
+    // 2026-12-02: a world object's effect, by its file's key
+    const key = request.effect;
+    if (key !== undefined) {
+      const ready = this.loaded.get(key);
+      if (ready !== undefined) this.start(ready, key, request, 1);
+      else void this.file(key).then((effect) => (effect !== null ? this.start(effect, key, request, 1) : request.ended?.()));
+      return;
+    }
     if (given.xi <= 0) {
       given.ended?.();
       return;
     }
-    // a copy: an effect that waits for its file reads the request when the file arrives, not when it was played
-    const request: EffectRequest = { ...given, pos: [given.pos[0], given.pos[1], given.pos[2]] };
     const ref = this.data.effects.get(request.xi);
     if (ref === undefined) {
       this.reportOnce(`xi ${request.xi}`, `effect XI ${request.xi}: not in the effects index`);
@@ -498,7 +514,8 @@ export class EffectManager {
     try {
       const fixed = request.fixed === true || FIXED.has(request.xi);
       const plain = !fixed && !NORMAL_DMG.has(request.xi);
-      const scale = request.scale ?? indexScale;
+      const given = request.scale ?? indexScale;
+      const scale: Vec3 = typeof given === 'number' ? [given, given, given] : [given[0], given[1], given[2]];
       this.effects.push({
         model: new EffectModel(effect, this.random),
         // `SetPos( vPosSrc )` after `vPosSrc.y += 0.01f`; a fixed effect is at `m_vPosDest`, which has no lift (`Sfx.cpp:2091`)
@@ -510,7 +527,7 @@ export class EffectManager {
         whileTrue: request.whileTrue ?? null,
         hidden: request.hidden ?? null,
         angle: request.angle === undefined ? headingOf(request.xi, request.sourceAngle) : wrapAngle(f32(request.angle)),
-        scale: [scale, scale, scale],
+        scale,
         lift: request.place !== undefined ? 0 : request.lift ?? (plain ? DRAWN_LIFT : 0),
         then: request.then ?? null,
         place: request.place ?? null,

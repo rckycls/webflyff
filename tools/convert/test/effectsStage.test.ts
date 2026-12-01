@@ -295,6 +295,19 @@ describe('the effects stage on a small hand-made client', () => {
     expect(run.writer.pathOf('effects/sfx_hitsword01.json')).toBeUndefined();
   });
 
+  it("2026-12-02: converts the world objects' kept effect model (mdlObj.inc enterdungeon), not the other effect models", async () => {
+    const mdlObj = script('"obj" 0', '{', sfxEntry('enterdungeon', '635'), sfxEntry('fire01', '575'), '}');
+    await client({
+      'SFX/Obj_enterdungeon.sfx': sfx02([{ type: 1, texture: 'glow.dds' }]),
+      'SFX/Obj_fire01.sfx': sfx02([{ type: 1, texture: 'glow.dds' }]),
+    }, { 'mdlObj.inc': mdlObj });
+    const run = await runEffects({ only: 'obj_enterdungeon,obj_fire01' });
+    expect(run.report.failures).toEqual([]);
+    expect(run.writer.pathOf('effects/obj_enterdungeon.json')).toBeDefined();
+    expect(run.writer.pathOf('effects/obj_fire01.json')).toBeUndefined();
+    expect((await effect(run, 'effects/obj_enterdungeon.json')).parts[0]).toMatchObject({ texture: 'textures/sfx/glow.dds.ktx2' });
+  });
+
   it('does nothing and needs no ktx when the model index names no effect', async () => {
     await client({}, { 'mdlDyna.inc': script('"sfx" 3', '{', '}') });
     const run = await runEffects({ findKtx: async () => null });

@@ -388,6 +388,7 @@ const XI_GEN_MOVEMARK01 = 63;
 import { blinkAhead } from './skills/blinkpool';
 import { SkillUse } from './skills/skillUse';
 import { SkillCooldowns } from './skills/skillCooldowns';
+import { worldEffectRequests } from './fx/worldEffects';
 import { clientPointToVector } from './sim/pick';
 import { autoPlayUses } from './autoplay/skillTimers';
 import { transformCoord } from './sim/d3dx';
@@ -1849,6 +1850,10 @@ export class WorldScreen {
     this.speechBubbles = new SpeechBubbleLayer(stage.scene, this.element.ownerDocument, () => performance.now(),
       (key) => this.services?.store.url(key) ?? '');
     this.startEffects(stage, services);
+    // 2026-12-02 (owner: "forsaken tower cant see the exit circle"): the world's effect objects, the dungeon gates' and
+    // tower exits' swirl (CObj::Render of a CSfxModel, Obj.cpp:316-325)
+    for (const request of worldEffectRequests(stage.manifest.effects ?? [],
+      () => this.world?.self()?.act.body.pos ?? null, () => this.gameOptions.objectRange)) this.effects?.play(request);
     this.startHud(services, folder);
     this.syncViews();
     // the objects' collision shapes come with the tiles from here on, and `ready` waits for them

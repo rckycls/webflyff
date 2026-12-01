@@ -1,5 +1,6 @@
 // The `effects` stage: every `.sfx` effect file that the model indexes name (the OT_SFX entries of mdlDyna.inc with
-// MODELTYPE_SFX, which the XI_* ids stand for), as a web effect file, and the textures those effects use:
+// MODELTYPE_SFX, which the XI_* ids stand for; 2026-12-02 also the OT_OBJ effect models of mdlObj.inc whose objects the
+// worlds stage keeps, `WORLD_EFFECT_MODELS`), as a web effect file, and the textures those effects use:
 //
 //   effects/<web name>.json              the effect (WebEffect, formats/web/effect.ts): the parts of the file with their
 //                                        textures, texture-animation frames and mesh models named by logical key
@@ -41,6 +42,7 @@ import type { TextureContext } from '../textures/convertTexture';
 import { ktxAvailable } from '../textures/ktx';
 import type { KtxTool } from '../textures/ktx';
 import { listed, matchesOnly, plural, runLimited } from '../util';
+import { WORLD_EFFECT_MODELS } from '../world/worldEffects';
 
 const STAGE = 'effects';
 /** The report kinds: the effect files, the textures they name, and the mesh parts kept in them. */
@@ -189,13 +191,18 @@ export function createEffectsStage(options: EffectsStageOptions = {}): Stage {
   };
 }
 
-/** The `.sfx` files of the model index that the client has and `--only` lets through, one per file, in name order. */
+/**
+ * The `.sfx` files of the model index that the client has and `--only` lets through, one per file, in name order: the
+ * OT_SFX entries', and (2026-12-02) the world objects' effect models the worlds stage keeps (`WORLD_EFFECT_MODELS`,
+ * `obj_enterdungeon`).
+ */
 function listEffectFiles(ctx: StageContext): EffectFile[] {
   const all = matchesOnly(STAGE, ctx.only);
   const index = readModelIndexes(ctx.client.packs, loadDefines(ctx.client.packs));
   const files = new Map<string, EffectFile>();
   for (const elem of index.entries.values()) {
-    if (elem.type !== OT.SFX || elem.modelType !== MODELTYPE_SFX) continue;
+    if (elem.modelType !== MODELTYPE_SFX) continue;
+    if (elem.type !== OT.SFX && !(elem.type === OT.OBJ && WORLD_EFFECT_MODELS.has(elem.name.toLowerCase()))) continue;
     const stem = modelFileName(elem);
     if (!all && !matchesOnly(stem, ctx.only)) continue;
     const src = ctx.client.find(SFX_DIR, `${stem}.sfx`);
