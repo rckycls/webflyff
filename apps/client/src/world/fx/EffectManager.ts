@@ -212,6 +212,11 @@ export interface EffectRequest {
    * (`EffectRenderer.draw`'s `batched`): the held weapons' upgrade glow, 28 effects a weapon.
    */
   batched?: boolean;
+  /**
+   * 2026-12-01 (owner: "make item drops glitter smaller and maybe fade it a little", CUSTOM): 0 to 1, multiplies every
+   * key's alpha as it is drawn (1, the default, draws it as Neuz does).
+   */
+  fade?: number;
 }
 
 /** One effect in the world: a `CSfx`. */
@@ -244,6 +249,8 @@ interface Playing {
   ended: (() => void) | null;
   /** 2026-11-27: `EffectRequest.batched`. */
   batched: boolean;
+  /** 2026-12-01: `EffectRequest.fade`, 0 to 1. */
+  fade: number;
 }
 
 /**
@@ -379,8 +386,9 @@ export class EffectManager {
     this.renderer.begin();
     for (const effect of this.effects) {
       if (effect.hidden?.() === true) continue;
-      const list = effect.model.drawList(effect.angle, effect.scale, invView);
+      let list = effect.model.drawList(effect.angle, effect.scale, invView);
       if (list.length === 0) continue;
+      if (effect.fade < 1) list = list.map((d) => ({ ...d, alpha: Math.round(d.alpha * effect.fade) }));
       this.renderer.draw(list, [effect.pos[0], f32(effect.pos[1] + effect.lift), effect.pos[2]], camera, effect.batched);
     }
     // Piece 7 M2: the missiles in flight, `Render2` at their position, unlifted (`CSfxItemWandAtk1::Render`, `Sfx.cpp:939-951`)
@@ -508,6 +516,7 @@ export class EffectManager {
         place: request.place ?? null,
         ended: request.ended ?? null,
         batched: request.batched === true,
+        fade: request.fade === undefined ? 1 : Math.max(0, Math.min(1, request.fade)),
       });
     } catch (error) {
       this.reportOnce(`start ${key}`, `effect ${key}: ${messageOf(error)}`);

@@ -75,6 +75,16 @@ export function itemHeight(pos: Vec3, ground: Ground): number | null {
 
 interface View { drop: GroundItem; root: Group; born: number; model?: DropModel; y: number; floor: number | null; velocity: number; age: number }
 
+/**
+ * 2026-12-01 (owner: "make item drops glitter smaller and maybe fade it a little", CUSTOM): the XI_GEN_ITEM_SHINE01
+ * sparkle over a dropped item (`CItem::Render`), drawn at this scale (its index scale is 1) and alpha. A phone draws the
+ * item at half size (`update`), so its sparkle is smaller again.
+ */
+export const DROP_SHINE = { scale: 0.6, mobileScale: 0.45, fade: 0.7 } as const;
+/** The sparkle request for a dropped item at `pos` (D3D). */
+export const dropShine = (pos: Vec3, mobile: boolean): { xi: number; pos: Vec3; scale: number; fade: number } =>
+  ({ xi: 64, pos, scale: mobile ? DROP_SHINE.mobileScale : DROP_SHINE.scale, fade: DROP_SHINE.fade });
+
 /** CItem's visual state stays separate from authoritative packet positions and pickup logic. */
 export class GroundModels {
   readonly views = new Map<number, View>();
@@ -84,7 +94,7 @@ export class GroundModels {
   private readonly pending = new Set<Promise<void>>();
   constructor(private scene: Object3D, private data: GameData, private load: DropLoader,
     private ground: () => Ground | undefined, private report: (message: string) => void = () => {},
-    private shine: (pos: Vec3) => void = () => {}, private random: () => number = Math.random) {}
+    private shine: (pos: Vec3, mobile: boolean) => void = () => {}, private random: () => number = Math.random) {}
 
   update(items: ReadonlyMap<number, GroundItem>, camera: Camera, tick: number, mobile: boolean): void {
     for (const [id, view] of this.views) if (items.get(id) !== view.drop) {
@@ -122,7 +132,7 @@ export class GroundModels {
       view.root.rotation.y = (drop.angle + age * .5) * Math.PI / 180;
       view.root.scale.setScalar(drop.scale * (mobile ? .5 : 1));
       view.root.visible = view.root.position.distanceTo(camera.position) < 40;
-      if (view.model && view.root.visible && this.random() < 1 / 50) this.shine([drop.pos[0], view.y, drop.pos[2]]);
+      if (view.model && view.root.visible && this.random() < 1 / 50) this.shine([drop.pos[0], view.y, drop.pos[2]], mobile);
     }
   }
   /** Resolves once the models asked for so far have loaded or failed (and those asked for meanwhile). Never rejects. */
