@@ -10,6 +10,7 @@ import type { ResLayout } from '../src/world/hud/resWindow';
 import { PHONE_PAGE, VendorWindow, phoneCells } from '../src/world/hud/vendor/vendorWindows';
 import type { SlotView, VendorWindowActions } from '../src/world/hud/vendor/vendorWindows';
 import { shortPrice } from '../src/world/vendor/vendorRules';
+import { PhoneItemCard } from '../src/world/hud/phoneItemCard';
 
 const art: UiArt = { url: (key) => `/assets/${key}`, sheets: null };
 
@@ -42,6 +43,7 @@ describe('the private shop on a phone: a 5 x 2 grid, ten a page', () => {
   const phone = () => vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width'), media: query }));
   const actions = (): VendorWindowActions => ({
     ok: vi.fn(), cancel: vi.fn(), reset: vi.fn(), chat: vi.fn(), drop: vi.fn(), remove: vi.fn(), buy: vi.fn(), tooltip: vi.fn(),
+    details: vi.fn(),
   });
   const potion = (cost: number, count: number): SlotView => ({
     item: { objectId: 6, itemId: 4805, count } as SlotView['item'], name: 'Refresher', icon: 'item/potion.png', stacks: true, count, cost,
@@ -91,7 +93,7 @@ describe('the private shop on a phone: a 5 x 2 grid, ten a page', () => {
     expect(act.remove).toHaveBeenCalledWith(0);
   });
 
-  it('a buyer sees the filled slots only, and a tap buys', () => {
+  it('a buyer sees the filled slots only; 2026-12-02 (phone-items): a tap shows the item\'s card and its name, not the buy pad', () => {
     phone();
     const act = actions();
     const shop = new VendorWindow(art, act);
@@ -104,7 +106,59 @@ describe('the private shop on a phone: a 5 x 2 grid, ten a page', () => {
     expect(cells.map((cell) => cell.dataset.slot)).toEqual(['4']);
     expect(shop.element.querySelector<HTMLElement>('.vendor-phone-pager')!.hidden).toBe(true);
     cells[0]!.click();
-    expect(act.buy).toHaveBeenCalledWith(4);
+    expect(act.buy).not.toHaveBeenCalled();
+    const cell = shop.element.querySelector<HTMLElement>('.vendor-phone-row[data-slot="4"]')!;
+    expect(act.details).toHaveBeenCalledWith(4, cell);
+    expect(cell.classList.contains('is-picked')).toBe(true);
+    const detail = shop.element.querySelector<HTMLElement>('.vendor-phone-detail')!;
+    expect(detail.hidden).toBe(false);
+    expect(detail.textContent).toContain('Refresher x10');
+    expect(detail.querySelector('[data-vendor-button="remove"]')).toBeNull();
+  });
+});
+
+describe('PhoneItemCard (2026-12-02, phone-items: the item card outside the bag)', () => {
+  const tooltip = (): HTMLElement => {
+    const box = document.createElement('div');
+    box.className = 'inventory-details hud-item-tooltip';
+    box.textContent = 'Refresher';
+    return box;
+  };
+
+  it('puts the tooltip on the window\'s layer with its close box and buttons; a button closes it, then runs', () => {
+    const layer = document.createElement('div');
+    const window = document.createElement('div');
+    window.className = 'hud-window';
+    const slot = document.createElement('div');
+    window.append(slot);
+    layer.append(window);
+    document.body.append(layer);
+    const card = new PhoneItemCard(document);
+    const buy = vi.fn(() => expect(card.isOpen).toBe(false));
+    card.show(tooltip(), slot, [{ action: 'buy', label: 'Buy', run: buy }]);
+    const shown = layer.querySelector<HTMLElement>(':scope > .phone-item-card')!;
+    expect(shown).not.toBeNull();
+    expect(shown.querySelector('.inventory-details-close')?.getAttribute('aria-label')).toBe('Close item details');
+    const button = shown.querySelector<HTMLButtonElement>('[data-item-action="buy"]')!;
+    expect(button.textContent).toBe('Buy');
+    button.click();
+    expect(buy).toHaveBeenCalledOnce();
+    expect(layer.querySelector('.phone-item-card')).toBeNull();
+  });
+
+  it('a press off the card closes it; a press on it does not; a second card replaces the first', () => {
+    const slot = document.createElement('div');
+    document.body.append(slot);
+    const card = new PhoneItemCard(document);
+    card.show(tooltip(), slot, []);
+    const shown = document.querySelector<HTMLElement>('.phone-item-card')!;
+    shown.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(card.isOpen).toBe(true);
+    card.show(tooltip(), slot, []);
+    expect(document.querySelectorAll('.phone-item-card')).toHaveLength(1);
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(card.isOpen).toBe(false);
+    expect(document.querySelector('.phone-item-card')).toBeNull();
   });
 });
 

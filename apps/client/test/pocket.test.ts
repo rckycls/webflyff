@@ -15,6 +15,7 @@ import {
 import type { PocketAction, PocketContext } from '../src/world/pocket/pocketRules';
 import { PocketHud } from '../src/world/pocket/pocketHud';
 import type { PocketHudScreen } from '../src/world/pocket/pocketHud';
+import type { CardButton } from '../src/world/hud/phoneItemCard';
 
 const art: UiArt = { url: (key) => `/assets/${key}`, sheets: null };
 const texts = new Map([
@@ -159,15 +160,54 @@ describe('PocketHud (the window and its controller)', () => {
     const pockets = book();
     const sentBytes: Uint8Array[] = [];
     const boxes: string[] = [];
+    const cards: Array<{ item: InventoryItem | null; buttons: readonly CardButton[] }> = [];
     const screen: PocketHudScreen = {
       send: (bytes) => sentBytes.push(bytes), say: () => {}, box: (text) => boxes.push(text), pockets: () => pockets,
       bagItems: () => new Map(bag.map((item) => [item.objectId, item])), worn: () => false, prop, reserved: () => 0,
       now: () => NOW, refused: () => refused, openInventory: () => {}, showTooltip: () => {}, showText: () => {},
+      showCard: (item, _anchor, buttons) => { cards.push({ item, buttons }); },
     };
     const h = new PocketHud(art, texts, screen, document);
     document.body.append(...h.elements);
-    return { h, pockets, sentBytes, boxes };
+    return { h, pockets, sentBytes, boxes, cards };
   }
+
+  it('2026-12-02 (phone-items): a pocket item\'s tap shows its card; To Inventory does the drop on the bag; a covered one has none', () => {
+    const { h, pockets, sentBytes, cards } = hud([]);
+    h.toggle();
+    const anchor = document.createElement('div');
+    // the 50 potions in pocket 0 (object 1): its card with To Inventory, whose press opens the count box
+    h.window.onTapItem(0, 1, anchor);
+    expect(cards.at(-1)?.item?.objectId).toBe(1);
+    expect(cards.at(-1)?.buttons.map((b) => [b.action, b.label])).toEqual([['inventory', 'To Inventory']]);
+    expect(h.amount.isOpen).toBe(false); // the tap alone moves nothing
+    cards.at(-1)!.buttons[0]!.run();
+    expect(h.amount.isOpen).toBe(true);
+    h.amount.onOk(7);
+    expect(sentBytes.map((b) => decodeWorldPacket(b))).toEqual([{ type: 'moveItemPocketRequest', from: 0, objectId: 1, count: 7, to: -1 }]);
+    // Bag 1 opened, a sword put in, then expired: the sword's card has no button
+    pockets.attribute(1, 1, 3600, NOW);
+    pockets.add(1, { objectId: 9, itemId: SWORD, count: 1 }, packMax);
+    pockets.attribute(0, 1, 1, NOW);
+    expect(pockets.usable(1)).toBe(false);
+    const sword = pockets.cells(1).find((item) => item !== null)!; // the pocket gives it its own object id
+    h.window.onTapItem(1, sword.objectId, anchor);
+    expect(cards.at(-1)?.item?.itemId).toBe(SWORD);
+    expect(cards.at(-1)?.buttons).toEqual([]);
+    h.window.frame.close();
+    expect(cards.at(-1)?.item).toBeNull();
+  });
+
+  it('2026-12-02 (phone-items): `takes` says whether the bag card gets To Extra Bag (the tap\'s rule does something)', () => {
+    const { h, pockets } = hud([{ objectId: 4, itemId: STACK, count: 30 }, { objectId: 6, itemId: BAG_30, count: 1 }]);
+    expect(h.takes(4)).toBe(false); // the Backpack shut
+    h.toggle();
+    expect(h.takes(4)).toBe(true); // Basic shown: in use
+    h.window.show(1);
+    expect(pockets.usable(1)).toBe(false);
+    expect(h.takes(4)).toBe(false); // a covered pocket takes no item...
+    expect(h.takes(6)).toBe(true); // ...but an Extra Bag opens it
+  });
 
   it('opens with the three grids by position, the closed pockets covered; redraws on a change', () => {
     const { h, pockets } = hud([]);

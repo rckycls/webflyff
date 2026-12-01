@@ -42,10 +42,15 @@ export interface VendorWindowActions {
   drop(slot: number, objectId: number): void;
   /** A right click on a filled slot (the seller's `SendUnregisterPVendorItem`). */
   remove(slot: number): void;
-  /** A double click on a filled slot (a buyer's `CWndVendorBuy`), a tap on the phone. */
+  /** A double click on a filled slot (a buyer's `CWndVendorBuy`); on the phone, the item card's Buy. */
   buy(slot: number): void;
   /** The item's tooltip (APP_VENDOR: with the price) over `anchor`, or none. */
   tooltip(slot: number | null, anchor: HTMLElement | null): void;
+  /**
+   * 2026-12-02 (owner, phone-items: "Vend item no details on mobile on click"): a buyer's tap on a filled slot on the phone:
+   * the item's card by `anchor` (its tooltip with the price, as the desktop's hover shows it), with Buy.
+   */
+  details(slot: number, anchor: HTMLElement): void;
 }
 
 /** 2026-11-10: the phone's keypad sheets, wide enough for the numpad beside the values (a landscape phone has ~360 px above the bar). */
@@ -334,6 +339,8 @@ export class VendorWindow {
    * a page (the seller's twenty in two; a buyer's the filled ones), each the icon, its count and its price cut short in the
    * price's colour. A tap on an empty one chooses it for the next bag item (seller); on a filled one it shows the item's
    * whole name and price under the grid, with Remove while the own shop is shut (seller), or opens the buy pad (buyer).
+   * 2026-12-02 (owner, phone-items): a buyer's tap shows the item's card (its tooltip and Buy, which opens the buy pad) and
+   * its whole name and price under the grid, as the seller's.
    */
   private drawPhone(): void {
     const doc = this.doc;
@@ -385,7 +392,9 @@ export class VendorWindow {
       cell.addEventListener('click', () => {
         if (view !== null) {
           if (!this.own) {
-            this.actions.buy(i);
+            this.picked = i;
+            this.draw();
+            this.actions.details(i, this.slotArea.querySelector<HTMLElement>(`[data-slot="${i}"]`) ?? cell);
             return;
           }
           this.picked = this.picked === i ? null : i;

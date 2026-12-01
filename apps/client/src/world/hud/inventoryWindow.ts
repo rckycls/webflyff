@@ -9,6 +9,7 @@ import type { GameData } from '../gameData';
 import { themeUrl } from './art';
 import type { UiArt } from './art';
 import { DropWindows, dropStart } from './dropWindows';
+import type { CardButton } from './phoneItemCard';
 import { setIconDrag } from './dragIcon';
 import { WindowFrame, layoutBottomOf } from './frame';
 import { fitsEquipmentSlot } from '../items/equipment';
@@ -116,8 +117,15 @@ export class InventoryWindow {
    * penya in the trade (the desktop drags them onto the own grid, CWndTradeCtrl::OnDropIcon); the same for the windows that
    * take bag items (`active`). 2026-11-15 (owner): where `card()` says so (the trade), a tap shows the item's card with one
    * button, Add to Trade, which puts it in.
+   * 2026-12-02 (owner, phone-items: "dragging items to bank, trade window, extra bag is a hassle"): `card()` also while the
+   * bank or the Backpack takes the tap; the card has `moves`, one button for each open window that takes the item (To
+   * Trade, To Bank, To Extra Bag), each doing what the drag onto that window does; `alone()` (the trade) keeps the card to
+   * them, else the item's own buttons follow.
    */
-  trade?: { active(): boolean; tapItem(id: number): void; tapPenya(): void; card?(): boolean };
+  trade?: {
+    active(): boolean; tapItem(id: number): void; tapPenya(): void; card?(): boolean;
+    moves?(id: number): readonly CardButton[]; alone?(): boolean;
+  };
   /**
    * 2026-11-10 (bank-mail): drags that started in another window and land on the bag (`CWndInventory::OnChildNotify`'s
    * WIN_ITEMDROP, WndField.cpp:1863-1950, :2015-2032): a bank's item or penya, a mail's item or penya. `types` are the drag
@@ -665,10 +673,15 @@ export class InventoryWindow {
         details.append(el);
       };
       // 2026-11-15 (owner, "the trade window should not add an item on a tap: the item's tooltip still, and only a button
-      // that adds it to the trade"): while a trade is open the card has that one button (a held item none)
-      if (this.trade?.active() === true && this.trade.card?.() === true) {
-        const trade = this.trade;
-        if (this.actions.held?.(item.objectId) !== true) button('trade', 'Add to Trade', () => trade.tapItem(item.objectId));
+      // that adds it to the trade"): while a trade is open the card has that one button (a held item none).
+      // 2026-12-02 (owner, phone-items): and To Bank, To Extra Bag while those are open (one each), before the item's own
+      // buttons; a held item has none, as it is not dragged
+      const card = this.trade?.active() === true && this.trade.card?.() === true ? this.trade : null;
+      if (card !== null && this.actions.held?.(item.objectId) !== true) {
+        for (const move of card.moves?.(item.objectId) ?? []) button(move.action, move.label, () => move.run());
+      }
+      if (card?.alone?.() === true) {
+        // the trade's card: its button alone
       } else if (own.equipmentObjectIds.some((id, part) => id === item.objectId && this.itemAt(part))) {
         button('unequip', 'Unequip', () => (isRideProp(prop) ? this.actions.land?.(item.objectId) : this.actions.equip(item.objectId)));
       } else {

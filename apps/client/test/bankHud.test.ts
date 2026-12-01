@@ -9,6 +9,7 @@ import type { UiArt } from '../src/world/hud/art';
 import { BankBook } from '../src/world/bank/bankBook';
 import { BankHud, bagDropAction, bankDropAction, passwordCheck, pinValid } from '../src/world/bank/bankHud';
 import type { BankHudScreen } from '../src/world/bank/bankHud';
+import type { CardButton } from '../src/world/hud/phoneItemCard';
 
 const art: UiArt = { url: (key) => `/assets/${key}`, sheets: null };
 const texts = new Map([
@@ -98,6 +99,7 @@ describe('BankHud: the flow', () => {
   let boxes: string[];
   let book: BankBook;
   let bagOpen: boolean;
+  let cards: Array<{ item: InventoryItem | null; buttons: readonly CardButton[] }>;
   const made: BankHud[] = [];
 
   function hud(): BankHud {
@@ -108,7 +110,7 @@ describe('BankHud: the flow', () => {
       worn: () => false, prop: (itemId) => ({ packMax: packMax(itemId), name: `Item ${itemId}`, icon: '' }) as never,
       commonBank: () => false, tradeOpen: () => false, npcShopOpen: () => false,
       openInventory: () => { bagOpen = true; }, closeInventory: () => { bagOpen = false; }, inventoryFrame: () => null,
-      showTooltip: () => {},
+      showTooltip: () => {}, showCard: (item, _anchor, buttons) => { cards.push({ item, buttons }); },
     };
     const made1 = new BankHud(art, texts, screen);
     document.body.append(...made1.elements);
@@ -117,7 +119,7 @@ describe('BankHud: the flow', () => {
   }
 
   beforeEach(() => {
-    sent = []; lines = []; boxes = []; bagOpen = false;
+    sent = []; lines = []; boxes = []; bagOpen = false; cards = [];
     book = new BankBook({ slot: 0, gold: [5, 0, 0], players: [700, 0, 0], containers: [{ slots: [], items: [{ objectId: 0, itemId: 21, count: 1 }] }] });
   });
   afterEach(() => { for (const h of made.splice(0)) h.reset(); document.body.replaceChildren(); });
@@ -180,6 +182,24 @@ describe('BankHud: the flow', () => {
     h.moved();
     expect(sent).toEqual([{ type: 'closeBankWndRequest' }, { type: 'closeBankWndRequest' }]);
     expect([h.isOpen, bagOpen]).toEqual([false, false]);
+  });
+
+  it('2026-12-02 (phone-items): a bank item\'s tap shows its card; To Inventory sends GETITEMBANK as the drop on the bag', () => {
+    const h = hud();
+    h.handle({ type: 'confirmBankPass', mode: 1, scrollId: 0xffffffff, scrollItem: 0 });
+    h.update();
+    const anchor = document.createElement('div');
+    h.window.onTapItem(0, 0, anchor);
+    expect(sent.some((packet) => (packet as { type: string }).type === 'getItemBankRequest')).toBe(false); // the tap alone moves nothing
+    expect(cards.at(-1)?.item?.objectId).toBe(0);
+    expect(cards.at(-1)?.buttons.map((b) => [b.action, b.label])).toEqual([['inventory', 'To Inventory']]);
+    cards.at(-1)!.buttons[0]!.run();
+    expect(sent.at(-1)).toEqual({ type: 'getItemBankRequest', bank: 0, objectId: 0, count: 1 });
+    // the bag card's To Bank: a bag stack into the shown bank, its count asked first
+    h.tapItem(4);
+    expect(h.amount.isOpen).toBe(true);
+    h.window.frame.close();
+    expect(cards.at(-1)?.item).toBeNull();
   });
 
   it('BANKISFULL says "Your inventory is full."; a second Deposit while using the bank is refused', () => {

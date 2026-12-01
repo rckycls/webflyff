@@ -27,6 +27,7 @@ import type { AddedMover } from '@flyffweb/protocol';
 import type { UiArt } from '../hud/art';
 import type { WindowFrame } from '../hud/frame';
 import { formatText } from '../hud/format';
+import type { CardButton } from '../hud/phoneItemCard';
 import { BuyPadWindow, SellPadWindow, VendorChatWindow, VendorWindow } from '../hud/vendor/vendorWindows';
 import type { SlotView } from '../hud/vendor/vendorWindows';
 import { VendorSignLayer } from '../render/VendorSignLayer';
@@ -85,6 +86,11 @@ export interface ShopHost {
   /** The item's tooltip as APP_VENDOR puts it (with the price), over `anchor`; null hides it. */
   tooltip(item: InventoryItem | null, cost: number, anchor: HTMLElement | null): void;
   /**
+   * 2026-12-02 (owner, phone-items): the phone's item card (hud/phoneItemCard.ts): the tooltip as APP_VENDOR puts it, by
+   * `anchor`, with `buttons`; null hides it.
+   */
+  card(item: InventoryItem | null, cost: number, anchor: HTMLElement | null, buttons: readonly CardButton[]): void;
+  /**
    * 2026-11-24: the walk to a seller out of reach, `SetDestObj( objectId, range )` (PLAYERSETDESTOBJ when it changes), the
    * auto-run ended; the rules and the server stop it at `range`.
    */
@@ -134,6 +140,7 @@ export class PersonalShop {
       remove: (slot) => this.remove(slot),
       buy: (slot) => this.startBuy(slot),
       tooltip: (slot, anchor) => this.tooltip(slot, anchor),
+      details: (slot, anchor) => this.details(slot, anchor),
     }, doc);
     this.window.frame.onClose = () => this.destroyed();
     this.sell = new SellPadWindow(art, (result) => this.register(result), doc);
@@ -415,7 +422,7 @@ export class PersonalShop {
     this.window.setMode(false, this.book.titles.get(sellerId) ?? '');
     this.window.setTitle(this.text('TID_GAME_VENDOR_TITLE', 'Private Shop'));
     this.window.setOpen(false);
-    this.window.setHint('Tap an item to buy it.');
+    this.window.setHint('Tap an item to see it, then Buy.');
     this.drawSlots();
     // 2026-11-24: the bag this shop opens (it was shut) shuts with it as the player moves (`moved`)
     const bagWasOpen = this.host.inventory.frame.isOpen;
@@ -620,6 +627,7 @@ export class PersonalShop {
       this.chat.onClosed = () => { if (this.book.ownOpen(this.selfId)) this.host.send.closeChat(); };
     }
     this.host.tooltip(null, 0, null);
+    this.host.card(null, 0, null, []);
     this.host.inventory.pick(undefined);
   }
 
@@ -659,6 +667,16 @@ export class PersonalShop {
       this.host.send.buy(browsed.sellerId, this.buyPad.slot, entry.item.itemId, Math.min(count, 32767));
     } catch { /* out of range: nothing sent */ }
     this.buyPad.close();
+  }
+
+  /**
+   * 2026-12-02 (owner, phone-items: "Vend item no details on mobile on click"): a buyer's tap on the phone: the item's card,
+   * the tooltip the desktop's hover shows (with the price), and Buy, which opens the buy keypad as the tap did before.
+   */
+  private details(slot: number, anchor: HTMLElement): void {
+    const entry = this.book.browsed?.items[slot];
+    if (this.shown === this.selfId || entry === null || entry === undefined) { this.host.card(null, 0, null, []); return; }
+    this.host.card(entry.item, entry.cost, anchor, [{ action: 'buy', label: 'Buy', run: () => this.startBuy(slot) }]);
   }
 
   private tooltip(slot: number | null, anchor: HTMLElement | null): void {

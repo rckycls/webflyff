@@ -17,6 +17,7 @@ import type { UiArt } from '../hud/art';
 import { AmountBox } from '../hud/amountBox';
 import { BagExWindow } from '../hud/pocket/bagExWindow';
 import type { PocketDrop } from '../hud/pocket/bagExWindow';
+import type { CardButton } from '../hud/phoneItemCard';
 import type { PocketBook } from './pocketBook';
 import { bagToIcon, bagToPocket, iconTooltip, pocketToBag, pocketToPocket, tapBagItem } from './pocketRules';
 import type { PocketAction, PocketContext } from './pocketRules';
@@ -48,6 +49,8 @@ export interface PocketHudScreen {
   showTooltip(item: InventoryItem | null, anchor: HTMLElement | null, host: HTMLElement): void;
   /** A tooltip of words over `anchor` in `host`, or none. */
   showText(text: string | null, anchor: HTMLElement | null, host: HTMLElement): void;
+  /** 2026-12-02 (owner, phone-items): the phone's item card by `anchor` with `buttons` (hud/phoneItemCard.ts), or none. */
+  showCard(item: InventoryItem | null, anchor: HTMLElement | null, buttons: readonly CardButton[]): void;
 }
 
 export class PocketHud {
@@ -65,7 +68,7 @@ export class PocketHud {
     const host = (): HTMLElement => this.window.frame.element;
     this.window.onDrop = (pocket, what) => this.dropOnPocket(pocket, what);
     this.window.onDropIcon = (pocket, objectId) => this.run(this.withContext((ctx) => bagToIcon(pocket, objectId, ctx)));
-    this.window.onTapItem = (pocket, objectId) => this.dropOnBag(pocket, objectId);
+    this.window.onTapItem = (pocket, objectId, anchor) => this.tapPocketItem(pocket, objectId, anchor);
     this.window.onHover = (pocket, objectId, anchor) => {
       const item = objectId === null ? undefined : screen.pockets()?.item(pocket, objectId);
       screen.showTooltip(item ?? null, item === undefined ? null : anchor, host());
@@ -76,6 +79,7 @@ export class PocketHud {
     };
     this.window.window.onClose = () => {
       screen.showTooltip(null, null, host());
+      screen.showCard(null, null, []);
       this.hovered = null;
       screen.showText(null, null, host());
       this.amount.close();
@@ -182,7 +186,31 @@ export class PocketHud {
     this.run(this.withContext((ctx) => pocketToBag(from, objectId, ctx)));
   }
 
-  /** The phone's tap on a bag item: into the pocket shown, or an Extra Bag opening it. */
+  /**
+   * 2026-12-02 (owner, phone-items: "dragging items to ... extra bag is a hassle"): the phone's tap on a pocket's item shows
+   * its card with To Inventory, which does what the drag onto the bag does (`dropOnBag`: the count's box for a stack); a
+   * covered pocket's item shows its card alone (it is not dragged either).
+   */
+  private tapPocketItem(pocket: number, objectId: number, anchor: HTMLElement): void {
+    const pockets = this.screen.pockets();
+    const item = pockets?.item(pocket, objectId);
+    if (pockets === null || item === undefined) { this.screen.showCard(null, null, []); return; }
+    this.screen.showCard(item, anchor, pockets.usable(pocket)
+      ? [{ action: 'inventory', label: 'To Inventory', run: () => this.dropOnBag(pocket, objectId) }] : []);
+  }
+
+  /**
+   * 2026-12-02 (owner, phone-items): whether the bag card's To Extra Bag is shown for a bag item: the tap's rule does
+   * something with it (a move, the count's box, a refusal's line or box), not nothing (a covered pocket shown and an item
+   * that is not an Extra Bag, which no drop takes either).
+   */
+  takes(objectId: number): boolean {
+    const item = this.screen.bagItems()?.get(objectId);
+    if (item !== undefined && item.count > 1 && this.screen.reserved(objectId) > 0) return false;
+    return this.isOpen && this.withContext((ctx) => tapBagItem(this.window.shownPocket, objectId, ctx)).kind !== 'none';
+  }
+
+  /** The phone's tap on a bag item: into the pocket shown, or an Extra Bag opening it. 2026-12-02: the bag card's To Extra Bag. */
   tapBagItem(objectId: number): void {
     this.amount.close();
     const item = this.screen.bagItems()?.get(objectId);

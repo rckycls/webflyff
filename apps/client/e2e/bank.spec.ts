@@ -4,7 +4,7 @@
 // Each step leaves a picture in the test's output folder.
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { BankPacket, NULL_ID, decodeWorldPacket } from '@flyffweb/protocol';
+import { BankPacket, NULL_ID, PocketPacket, decodeWorldPacket } from '@flyffweb/protocol';
 import {
   createWorldScript, newVagrantOwn, writeAddNpc, writeAddSelf, writeBankWindow, writeChangeBankPass, writeConfirmBankPass,
   writeGetItemBank, writePutGoldBank, writePutItemBank, writeUpdateBankItem, writeUpdateItem,
@@ -24,6 +24,8 @@ function scriptOf(): WorldScript {
   const own = newVagrantOwn();
   own.gold = 5000;
   own.inventory = [{ objectId: 5, itemId: RUBY, count: 5 }, { objectId: 6, itemId: WOODEN_SWORD, count: 1 }];
+  // 2026-12-02 (phone-items): the Backpack's Basic pocket, empty, for the phone's bank-and-Backpack card
+  own.pockets = [{ pocket: 0, expired: false, secondsLeft: null, slots: [0, 1, 2, 3, 4, 5], items: [] }];
   return createWorldScript({
     playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE,
     self: writeAddSelf(SELF_ID, { ...self, player: { ...SELF_PLAYER, own, equipmentObjectIds: Array(31).fill(NULL_ID) } }, {
@@ -121,9 +123,17 @@ test('the bank: the first PIN, then the PIN; a stack in with its count, an item 
   await expect(bank.locator('.hud-bank-tab[data-bank="1"]')).toHaveAttribute('data-usable', 'false');
   await shot('bank-open');
 
-  // a stack of 5 Rubies: the count box, 2 of them
-  if (isPhone()) await bagCell(page, 5).tap();
-  else await bagCell(page, 5).dragTo(grid0);
+  // a stack of 5 Rubies: the count box, 2 of them. 2026-12-02 (owner, phone-items): the phone's tap shows the item's card
+  // (nothing moves), whose To Bank does what the drag does
+  if (isPhone()) {
+    await bagCell(page, 5).tap();
+    const card = page.locator('.hud-inventory .inventory-details');
+    await expect(card).toBeVisible();
+    expect(sentOf(gateway, BankPacket.PUTITEMBANK)).toHaveLength(0);
+    await expect(card.locator('[data-item-action="bank"]')).toHaveText('To Bank');
+    await shot('bank-phone-card');
+    await card.locator('[data-item-action="bank"]').tap();
+  } else await bagCell(page, 5).dragTo(grid0);
   await amount(page, '2');
   await expect.poll(() => sentOf(gateway, BankPacket.PUTITEMBANK).length).toBe(1);
   expect(lastOf(gateway, BankPacket.PUTITEMBANK)).toEqual({ type: 'putItemBankRequest', bank: 0, objectId: 5, count: 2 });
@@ -134,8 +144,17 @@ test('the bank: the first PIN, then the PIN; a stack in with its count, an item 
 
   // the Diamond out: one, at once
   const diamond = grid0.locator(`[data-item-id="${DIAMOND}"]`);
-  if (isPhone()) await diamond.tap();
-  else await diamond.dragTo(page.locator('.hud-inventory [data-bag-slot="10"]'));
+  if (isPhone()) {
+    // 2026-12-02 (phone-items): the bank item's card, its tooltip and To Inventory
+    await diamond.tap();
+    const card = page.locator('.phone-item-card');
+    await expect(card).toBeVisible();
+    await expect(card).toContainText('Diamond');
+    expect(sentOf(gateway, BankPacket.GETITEMBANK)).toHaveLength(0);
+    await shot('bank-phone-item-card');
+    await card.locator('[data-item-action="inventory"]').tap();
+    await expect(card).toBeHidden();
+  } else await diamond.dragTo(page.locator('.hud-inventory [data-bag-slot="10"]'));
   await expect.poll(() => sentOf(gateway, BankPacket.GETITEMBANK).length).toBe(1);
   expect(lastOf(gateway, BankPacket.GETITEMBANK)).toEqual({ type: 'getItemBankRequest', bank: 0, objectId: 0, count: 1 });
   gateway.pushCache(script.later([writeGetItemBank(SELF_ID, { objectId: 0, itemId: DIAMOND, count: 1 }), writeUpdateBankItem(SELF_ID, 0, 0, 0)]));
@@ -153,6 +172,24 @@ test('the bank: the first PIN, then the PIN; a stack in with its count, an item 
   await shot('bank-penya-in');
 
   if (isPhone()) {
+    // 2026-12-02 (owner, phone-items): the Backpack opened beside the bank: a bag item's card has one button for each, and
+    // To Extra Bag moves it into the Basic pocket shown (MOVE_ITEM_POCKET, as the drag onto it)
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Backpack', exact: true }).click();
+    const backpack = page.locator('.hud-bagex');
+    await expect(backpack).toBeVisible(ON_FRAMES);
+    await expect(bank).toBeVisible();
+    await bagCell(page, 6).tap();
+    const card = page.locator('.hud-inventory .inventory-details');
+    await expect(card.locator('[data-item-action="bank"]')).toHaveText('To Bank');
+    await expect(card.locator('[data-item-action="pocket"]')).toHaveText('To Extra Bag');
+    await shot('bank-phone-two-moves');
+    await card.locator('[data-item-action="pocket"]').tap();
+    await expect.poll(() => sentOf(gateway, PocketPacket.MOVE_ITEM_POCKET).length).toBe(1);
+    expect(lastOf(gateway, PocketPacket.MOVE_ITEM_POCKET)).toEqual({ type: 'moveItemPocketRequest', from: -1, objectId: 6, count: 1, to: 0 });
+    await backpack.locator('.hud-window-close').click();
+    await expect(backpack).toBeHidden();
+
     // the phone (2026-11-14, the V15 look, compact): the bank panel's words Neuz's 12 px, its cells 34 px
     for (const target of [bank.locator('.hud-bank-phone-tabs button').first(), bank.locator('[data-bank-gold="0"] .hud-res-static-text'),
       ]) {

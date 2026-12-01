@@ -133,6 +133,9 @@ import { DropBox } from './hud/dropBox';
 import type { BoxState, KeptLogin } from '../lobby/reconnect';
 import { TaskBar } from './hud/taskBar';
 import { createItemDetails, createTooltip, ownTooltipContext, positionItemDetails, setTooltipWorld } from './hud/itemDetails';
+import { PhoneItemCard } from './hud/phoneItemCard';
+import type { CardButton } from './hud/phoneItemCard';
+import type { TooltipContext } from './items/itemTooltip';
 import { TaxBook, tooltipTax } from './items/tax'; // 2026-11-15, item tooltip gaps
 import { InventoryWindow } from './hud/inventoryWindow';
 import { ChatWindow } from './hud/chatWindow';
@@ -809,6 +812,8 @@ export class WorldScreen {
   private postHud: PostHud | undefined;
   private mailNotice: MailNotice | undefined;
   private bankTooltip: HTMLElement | null = null;
+  /** 2026-12-02 (owner, phone-items): the phone's item card of the private shop, the bank and the Backpack. */
+  private phoneCard: PhoneItemCard | undefined;
   private readonly friendEvents: FriendEvent[] = [];
   /**
    * 2026-11-10: the guilds (`g_GuildMng`, guild/guildBook.ts), the screen's as the friend list is; its windows
@@ -3192,6 +3197,7 @@ export class WorldScreen {
       closeInventory: () => inventoryWindow.frame.close(),
       inventoryFrame: () => inventoryWindow.frame,
       showTooltip: (item, anchor, host) => this.showBankTooltip(item, anchor, host),
+      showCard: (item, anchor, buttons) => this.showItemCard(item, anchor, buttons),
     }, doc);
     this.bankHud = bankHud;
     // 2026-11-15: the guild bank (guildBank/guildBankHud.ts); its fund is the guild book's, its windows refreshed like the guild's
@@ -3240,6 +3246,7 @@ export class WorldScreen {
       openInventory: () => { if (this.own && !inventoryWindow.frame.isOpen) inventoryWindow.toggle(this.own); },
       showTooltip: (item, anchor, host) => this.showBankTooltip(item, anchor, host),
       showText: (text, anchor, host) => this.showPocketText(text, anchor, host),
+      showCard: (item, anchor, buttons) => this.showItemCard(item, anchor, buttons),
     }, doc);
     this.pocketHud = pocketHud;
     // 2026-11-15: personal housing (housing/housingHud.ts): the Housing window, the House List and the House box
@@ -3380,8 +3387,19 @@ export class WorldScreen {
         else tradeHud.tapItem(id);
       },
       tapPenya: () => { if (bankHud.isOpen && !tradeHud.windowOpen) bankHud.tapPenya(); else tradeHud.tapPenya(); },
-      // 2026-11-15 (owner): the trade's tap shows the item's card with Add to Trade; the other windows take the item at once
-      card: () => tradeHud.windowOpen,
+      // 2026-11-15 (owner): the trade's tap shows the item's card with Add to Trade; the other windows take the item at once.
+      // 2026-12-02 (owner, phone-items: "dragging items to bank, trade window, extra bag is a hassle"): the bank's and the
+      // Backpack's too, where the tap went to them (the Backpack's after the windows before it in `tapItem`), with a button
+      // for each of the three that is open; the trade's card keeps its one button
+      card: () => tradeHud.windowOpen || bankHud.isOpen || (pocketHud.isOpen && !(guildBankHud.isOpen || postHud.sending ||
+        this.summonAngel?.isOpen === true || this.jewels?.isOpen === true || this.itemNpc?.isOpen === true ||
+        this.upgradeNpc?.safety.isOpen === true || this.upgradeNpc?.piercing.isOpen === true || this.awaken?.isOpen === true)),
+      alone: () => tradeHud.windowOpen,
+      moves: (id) => [
+        ...(tradeHud.windowOpen ? [{ action: 'trade', label: 'To Trade', run: () => tradeHud.tapItem(id) }] : []),
+        ...(bankHud.isOpen ? [{ action: 'bank', label: 'To Bank', run: () => bankHud.tapItem(id) }] : []),
+        ...(pocketHud.takes(id) ? [{ action: 'pocket', label: 'To Extra Bag', run: () => pocketHud.tapBagItem(id) }] : []),
+      ],
     };
     // a type-2 shortcut of the task bar: the party skill's rule (ObjectExecutor, WndManager.cpp:2779-2876)
     skillUse.onPartySkill = (skill) => partyHud.useSkill(skill);
@@ -3965,6 +3983,18 @@ export class WorldScreen {
     host.append(tooltip);
     positionItemDetails(tooltip, anchor, doc);
     this.bankTooltip = tooltip;
+  }
+
+  /**
+   * 2026-12-02 (owner, phone-items): the phone's item card (hud/phoneItemCard.ts): `item`'s tooltip by `anchor` as the
+   * window's tooltip is (`extra`: the private shop's price), with `buttons`; null hides it.
+   */
+  private showItemCard(item: InventoryItem | null, anchor: HTMLElement | null, buttons: readonly CardButton[], extra?: Partial<TooltipContext>): void {
+    if (item === null || anchor === null || this.data === undefined || this.hudArt === undefined) { this.phoneCard?.hide(); return; }
+    const doc = this.element.ownerDocument;
+    this.phoneCard ??= new PhoneItemCard(doc);
+    const context: TooltipContext = { ...ownTooltipContext(this.own, item, 'other'), ...extra };
+    this.phoneCard.show(createItemDetails(doc, this.hudArt, this.data, item, this.data.itemProps.get(item.itemId), context), anchor, buttons);
   }
 
   /** 2026-11-17: a bag icon's tooltip of words over `anchor` (`g_toolTip.PutToolTip`), or none. */
@@ -6462,6 +6492,8 @@ this.follow(world, stage);
         (anchor.closest('.hud-window')?.parentElement ?? doc.body).append(tooltip);
         positionItemDetails(tooltip, anchor, doc);
       },
+      // 2026-12-02 (owner, phone-items): the phone's card, the same tooltip with Buy
+      card: (item, cost, anchor, buttons) => this.showItemCard(item, anchor, buttons, { flag: 'vendor', vendorCost: cost }),
       // 2026-11-24 (shop-chat-fixes): the walk to a seller out of reach (SetDestObj with its arrival range, as the NPC's walk),
       // and the stop before a query in reach (`ClearDest`, as ShowMoverMenu's in reach, WndWorld.cpp:6533; stopOwnMover's
       // move part: the keys held stay held, and a player still walking by them closes the shop as it opens)
@@ -7515,6 +7547,7 @@ this.follow(world, stage);
   /** Everything the screen holds, closed and taken off the page. */
   private teardown(message: string | undefined): void {
     setTooltipWorld({}); // 2026-11-15
+    this.phoneCard?.hide(); // 2026-12-02: its press listener off the page
     this.autoPlay?.dispose(); // custom (owner 2026-11-15): log out, a failure: the screen may sleep again
     this.screenAwake?.release();
     this.session.leave();
