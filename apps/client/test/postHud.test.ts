@@ -7,7 +7,8 @@ import type { InventoryItem, Mail } from '@flyffweb/protocol';
 import type { Texts } from '../src/world/gameData';
 import type { UiArt } from '../src/world/hud/art';
 import {
-  PostBox, itemCost, mailInfo, receivedDate, sendCheck, senderText, storageFee, timeLeftColor, timeLeftText, titleText,
+  BULK_PACE_MS, BULK_SETTLE_MS, BulkMailRun, PostBox, bulkResultText, bulkTargets, itemCost, mailInfo, receivedDate, sendCheck,
+  senderText, storageFee, timeLeftColor, timeLeftText, titleText,
 } from '../src/world/post/postBox';
 import { PostHud } from '../src/world/post/postHud';
 import type { PostHudScreen } from '../src/world/post/postHud';
@@ -199,6 +200,151 @@ describe('PostHud: the flow', () => {
     });
     expect(reserved.at(-1)).toEqual([4, false]);
     expect([h.window.receiver.value, h.window.title.value]).toEqual(['Bob', 'Item 2800']);
+  });
+
+  describe('custom (owner 2026-12-02): Read All and Delete Read', () => {
+    const box = (): Mail[] => [
+      mail({ id: 1 }), // unread, empty
+      mail({ id: 2, item: { objectId: 1, itemId: 21, count: 1 } }), // unread, an item
+      mail({ id: 3, gold: 500 }), // unread, penya
+      mail({ id: 4, read: true }), // read, empty
+      mail({ id: 5, read: true, item: { objectId: 2, itemId: 21, count: 1 } }), // read, an item
+      mail({ id: 6, read: true, gold: 1 }), // read, penya
+      mail({ id: 7 }), // unread, empty
+      mail({ id: 8, read: true }), // read, empty
+    ];
+    const opened = (): PostHud => {
+      const h = hud();
+      h.open();
+      h.handle({ type: 'mailBox', receiverId: 500, mails: box() });
+      h.update();
+      sent = [];
+      return h;
+    };
+    const button = (h: PostHud, id: 'readAll' | 'deleteRead') =>
+      h.window.frame.element.querySelector<HTMLButtonElement>(`.hud-post-inbox-tools [data-button="${id}"]`)!;
+
+    it('the two buttons under the inbox\'s table, V15 word pictures', () => {
+      const h = opened();
+      expect(button(h, 'readAll').getAttribute('aria-label')).toBe('Read All');
+      expect(button(h, 'deleteRead').getAttribute('aria-label')).toBe('Delete Read');
+      expect([button(h, 'readAll').style.left, button(h, 'readAll').style.top, button(h, 'readAll').style.width]).toEqual(['13px', '272px', '72px']);
+      expect(button(h, 'deleteRead').style.backgroundImage).toContain('ui/buttdeleteread.png');
+    });
+
+    it('the mails each takes: never one with an item or penya; the result line', () => {
+      expect(bulkTargets('read', box())).toEqual([1, 7]);
+      expect(bulkTargets('delete', box())).toEqual([4, 8]);
+      expect([bulkResultText('delete', 12), bulkResultText('delete', 1), bulkResultText('read', 0)])
+        .toEqual(['Deleted 12 mails.', 'Deleted 1 mail.', 'Marked 0 mails as read.']);
+    });
+
+    it('BulkMailRun: one mail every BULK_PACE_MS, each checked again; over when answered, or BULK_SETTLE_MS after the last', () => {
+      const run = new BulkMailRun('delete', [4, 8, 9], 0);
+      expect(run.next(0, () => true)).toBe(4);
+      expect(run.next(BULK_PACE_MS - 1, () => true)).toBeNull();
+      // 8 no longer qualifies: passed over at once, 9 sent in its place
+      expect(run.next(BULK_PACE_MS, (id) => id !== 8)).toBe(9);
+      expect(run.finished(BULK_PACE_MS)).toBe(false);
+      run.answered(4, 3); // a read answer is not a delete's
+      run.answered(4, 0);
+      run.answered(4, 0); // counted once
+      expect(run.done).toBe(1);
+      expect(run.finished(BULK_PACE_MS + 1)).toBe(false);
+      expect(run.finished(BULK_PACE_MS + BULK_SETTLE_MS)).toBe(true);
+      run.answered(9, 0);
+      expect([run.done, run.sent, run.finished(BULK_PACE_MS + 1)]).toEqual([2, 2, true]);
+    });
+
+    it('Read All: READMAIL for the unread mails with no item and no penya, 100 ms apart, the buttons greyed; then the count', () => {
+      const h = opened();
+      button(h, 'readAll').click();
+      expect(sent).toEqual([{ type: 'readMailRequest', mailId: 1 }]);
+      expect(button(h, 'readAll').disabled).toBe(true);
+      expect(button(h, 'deleteRead').disabled).toBe(true);
+      now += 50;
+      h.update();
+      expect(sent).toHaveLength(1);
+      now += 50;
+      h.update();
+      expect(sent).toEqual([{ type: 'readMailRequest', mailId: 1 }, { type: 'readMailRequest', mailId: 7 }]);
+      h.handle({ type: 'removeMail', mailId: 1, kind: 3 });
+      h.handle({ type: 'removeMail', mailId: 7, kind: 3 });
+      now += 100;
+      h.update();
+      expect(sent).toHaveLength(2);
+      expect(boxes).toEqual(['Marked 2 mails as read.']);
+      expect(button(h, 'readAll').disabled).toBe(false);
+      expect(h.box.mails.filter((m) => !m.read).map((m) => m.id)).toEqual([2, 3]);
+      // nothing left to read
+      button(h, 'readAll').click();
+      expect(boxes.at(-1)).toBe('No unread mail without an item or penya.');
+      expect(sent).toHaveLength(2);
+    });
+
+    it('Delete Read: asks first; Yes deletes the read mails with no item and no penya left, paced; the count said', () => {
+      const h = opened();
+      button(h, 'deleteRead').click();
+      expect(h.removeRead.isOpen).toBe(true);
+      expect(h.removeRead.window.control('WIDC_TEXT1').textContent).toBe('Delete 2 read mails?\nMails that still hold an item or penya are kept.');
+      expect(sent).toEqual([]);
+      h.removeRead.window.button('WIDC_YES').click();
+      expect(sent).toEqual([{ type: 'queryRemoveMailRequest', mailId: 4 }]);
+      h.handle({ type: 'removeMail', mailId: 4, kind: 0 });
+      now += 100;
+      h.update();
+      expect(sent.at(-1)).toEqual({ type: 'queryRemoveMailRequest', mailId: 8 });
+      h.handle({ type: 'removeMail', mailId: 8, kind: 0 });
+      now += 100;
+      h.update();
+      expect(boxes).toEqual(['Deleted 2 mails.']);
+      // the mails with an item or penya are all still there
+      expect(h.box.mails.map((m) => m.id)).toEqual([1, 2, 3, 5, 6, 7]);
+      // No: nothing sent
+      h.handle({ type: 'removeMail', mailId: 1, kind: 3 });
+      sent = [];
+      button(h, 'deleteRead').click();
+      h.removeRead.window.button('WIDC_NO').click();
+      now += 1000;
+      h.update();
+      expect(sent).toEqual([]);
+    });
+
+    it('a mail given penya, or gone, before its turn is passed over; the server\'s silence ends the run after 3 s', () => {
+      const h = opened();
+      button(h, 'deleteRead').click();
+      h.removeRead.window.button('WIDC_YES').click();
+      expect(sent).toEqual([{ type: 'queryRemoveMailRequest', mailId: 4 }]);
+      // 8 replaced by a box where it holds penya (a fresh QUERYMAILBOX)
+      h.handle({ type: 'mailBox', receiverId: 500, mails: box().map((m) => (m.id === 8 ? { ...m, gold: 10 } : m)) });
+      now += 100;
+      h.update();
+      expect(sent).toHaveLength(1);
+      now += BULK_SETTLE_MS;
+      h.update();
+      expect(boxes).toEqual(['Deleted 0 mails.']);
+    });
+
+    it('closing the post stops the run and says what was done', () => {
+      const h = opened();
+      button(h, 'deleteRead').click();
+      h.removeRead.window.button('WIDC_YES').click();
+      h.handle({ type: 'removeMail', mailId: 4, kind: 0 });
+      h.moved();
+      now += 1000;
+      h.update();
+      expect(sent).toEqual([{ type: 'queryRemoveMailRequest', mailId: 4 }]);
+      expect(boxes).toEqual(['Deleted 1 mail.']);
+    });
+
+    it('nothing to delete: a line, no box', () => {
+      const h = hud();
+      h.open();
+      h.handle({ type: 'mailBox', receiverId: 500, mails: [mail({ id: 1, read: true, gold: 5 })] });
+      button(h, 'deleteRead').click();
+      expect(h.removeRead.isOpen).toBe(false);
+      expect(boxes).toEqual(['No read mail without an item or penya to delete.']);
+    });
   });
 
   it('a mail with no item sends 0xff and 0; moving closes the post', () => {

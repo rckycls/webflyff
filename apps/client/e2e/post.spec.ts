@@ -193,3 +193,69 @@ test('the post: the notice, the inbox, reading and taking, a reply sent with an 
   await post.locator('.hud-window-close').click();
   await expect(post).toBeHidden();
 });
+
+// custom (owner 2026-12-02, "Button for read all emails that doesnt have item and delete all read items")
+test('Read All and Delete Read: only mails with no item and no penya, Delete Read asked first, the count said', async ({ page }, info) => {
+  const script = scriptOf();
+  const gateway = await playGateway(page, script);
+  await enterFlaris(page);
+  const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
+  await openPost(page, gateway);
+  const post = page.locator('.hud-post');
+  await expect.poll(() => sentOf(gateway, PostPacket.QUERYMAILBOX).length).toBe(1);
+  const mails: Mail[] = [
+    { id: 51, senderId: 0, gold: 0, age: 60, read: false, title: 'Welcome', text: '' },
+    { id: 52, senderId: ALICE, item: { objectId: 0, itemId: RUBY, count: 1 }, gold: 0, age: 60, read: false, title: 'A ruby', text: '' },
+    { id: 53, senderId: 0, gold: 300, age: 60, read: true, title: 'Penya', text: '' },
+    { id: 54, senderId: 0, gold: 0, age: 60, read: true, title: 'Old news', text: '' },
+    { id: 55, senderId: 0, gold: 0, age: 60, read: false, title: 'Event', text: '' },
+  ];
+  gateway.pushCache(script.later([
+    writeQueryPlayerData(SELF_ID, ALICE, 'Alice', { job: 1, level: 30, sex: 1, version: 1, login: 1 }),
+    writeMailBox(SELF_ID, SELF_PLAYER.playerId, mails),
+  ]));
+  const rows = post.locator('.hud-post-row');
+  await expect(rows).toHaveCount(5);
+  const readAll = post.locator('.hud-post-inbox-tools [data-button="readAll"]');
+  const deleteRead = post.locator('.hud-post-inbox-tools [data-button="deleteRead"]');
+  await expect(readAll).toBeVisible();
+  await expect(deleteRead).toBeVisible();
+  // under the list, inside the window, the list not covered
+  const list = (await post.locator('.hud-post-list').boundingBox())!, panel = (await post.boundingBox())!;
+  for (const button of [readAll, deleteRead]) {
+    const box = (await button.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(list.y + list.height - 1);
+    expect(box.y + box.height).toBeLessThanOrEqual(panel.y + panel.height);
+    expect(box.x + box.width).toBeLessThanOrEqual(panel.x + panel.width);
+  }
+  await shot('bulk-inbox');
+  const ids = (type: number) => sentOf(gateway, type).map((s) => (decodeWorldPacket(new Uint8Array(s.body)) as { mailId: number }).mailId);
+  const message = page.locator('.hud-message:visible .hud-message-text');
+
+  // Read All: the two unread mails with nothing in them, not the ruby's
+  await readAll.click();
+  await expect.poll(() => ids(PostPacket.READMAIL)).toEqual([51, 55]);
+  gateway.pushCache(script.later([writeRemoveMail(SELF_ID, 51, 3), writeRemoveMail(SELF_ID, 55, 3)]));
+  await expect(message).toHaveText('Marked 2 mails as read.');
+  await shot('bulk-read-result');
+  await page.locator('.hud-message:visible [data-button="ok"]').click();
+  await expect(post.locator('.hud-post-row-read')).toHaveCount(4);
+
+  // Delete Read: asked first; the read mails with nothing in them, never the penya's (read) nor the ruby's
+  await deleteRead.click();
+  const confirm = page.locator('.hud-post-delete-read');
+  await expect(confirm).toBeVisible();
+  await expect(confirm).toContainText('Delete 3 read mails?');
+  await shot('bulk-delete-confirm');
+  await confirm.locator('[data-control="WIDC_YES"]').click();
+  await expect.poll(() => ids(PostPacket.QUERYREMOVEMAIL)).toEqual([51, 54, 55]);
+  gateway.pushCache(script.later([writeRemoveMail(SELF_ID, 51, 0), writeRemoveMail(SELF_ID, 54, 0), writeRemoveMail(SELF_ID, 55, 0)]));
+  await expect(message).toHaveText('Deleted 3 mails.');
+  await expect(rows).toHaveCount(2);
+  await shot('bulk-delete-result');
+  await page.locator('.hud-message:visible [data-button="ok"]').click();
+  // nothing left to delete: said, nothing sent
+  await deleteRead.click();
+  await expect(message).toHaveText('No read mail without an item or penya to delete.');
+  expect(ids(PostPacket.QUERYREMOVEMAIL)).toEqual([51, 54, 55]);
+});

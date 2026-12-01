@@ -47,6 +47,9 @@ import buttEnter from '../../icons/buttenter.png';
 import buttLeave from '../../icons/buttleave.png';
 import buttReady from '../../icons/buttready.png';
 import buttReturn from '../../icons/buttreturn.png';
+// custom (owner 2026-12-02): the post inbox's two word buttons (scripts/drawPostButtons.ts)
+import buttDeleteRead from '../../icons/buttdeleteread.png';
+import buttReadAll from '../../icons/buttreadall.png';
 // custom (owner 2026-12-01): the dungeon chest window's five chests (scripts/drawChestIcons.ts)
 import chestBronze from '../../icons/chest_bronze.png';
 import chestClosed from '../../icons/chest_closed.png';
@@ -111,6 +114,8 @@ export const OWN_ICONS: ReadonlyMap<string, string> = new Map([
   ['ui/buttenter.png', buttEnter],
   ['ui/buttreturn.png', buttReturn],
   ['ui/buttleave.png', buttLeave],
+  ['ui/buttreadall.png', buttReadAll], // custom (owner 2026-12-02): the post inbox's
+  ['ui/buttdeleteread.png', buttDeleteRead],
   ['ui/chest_closed.png', chestClosed], // custom (owner 2026-12-01): the dungeon chest window's
   ['ui/chest_bronze.png', chestBronze],
   ['ui/chest_silver.png', chestSilver],

@@ -15,12 +15,16 @@
 //
 // The windows draw and report presses and drops; post/postHud.ts holds the rules and sends the packets. On a landscape phone
 // the post and the read window are panels beside the bag (style.css), and taps replace drags and right clicks.
+//
+// Custom (owner 2026-12-02, "Button for read all emails that doesnt have item and delete all read items"): two word buttons
+// under the inbox's table, V15's look (FlyffWeb's own pictures, scripts/drawPostButtons.ts): Read All and Delete Read
+// (post/postHud.ts `readAll`, `askDeleteRead`); on the phone a row under the list.
 
 import type { InventoryItem } from '@flyffweb/protocol';
 import type { WebItemProp } from '@flyffweb/formats';
 import type { UiArt } from '../art';
 import { cssRgb, themeUrl } from '../art';
-import { place } from '../button';
+import { pictureButton, place } from '../button';
 import { ResWindow, textScrollBar } from '../resWindow';
 import type { ResControl, ResLayout } from '../resWindow';
 import { tabStrip } from '../tiles';
@@ -45,6 +49,17 @@ export const POST: ResLayout = {
 /** The tab control's page: its rect less the 18 px of the strip under it (WndControl.cpp:4522-4533). */
 const PAGE = { width: 306, height: 304 };
 const STRIP_TOP = 302;
+
+/**
+ * Custom (owner 2026-12-02): the inbox's two word buttons, FlyffWeb's own pictures (hud/ownIcons.ts), four states of their
+ * width as V15's word buttons; under the table (which ends at 266), 4 px apart.
+ */
+export const INBOX_BUTTONS = [
+  { id: 'readAll', label: 'Read All', picture: 'ui/buttreadall.png', rect: { left: 13, top: 272, width: 72, height: 20 },
+    tip: 'Mark every mail without an item or penya as read.' },
+  { id: 'deleteRead', label: 'Delete Read', picture: 'ui/buttdeleteread.png', rect: { left: 89, top: 272, width: 96, height: 20 },
+    tip: 'Delete every read mail that holds no item and no penya.' },
+] as const;
 
 /** APP_POST_SEND (resdata.inc:26928-27029), page coordinates; Penya and its field as English clients move them. */
 export const POST_SEND: readonly ResControl[] = [
@@ -171,6 +186,11 @@ export class PostWindow {
   onRead: (id: number) => void = () => {};
   /** The attachment hovered: its tooltip, or none. */
   onSlotHover: (anchor: HTMLElement | null) => void = () => {};
+  /** Custom (owner 2026-12-02): Read All and Delete Read pressed. */
+  onReadAll: () => void = () => {};
+  onDeleteRead: () => void = () => {};
+  /** Custom (owner 2026-12-02): the inbox's Read All and Delete Read buttons. */
+  readonly bulkButtons: { readAll: HTMLButtonElement; deleteRead: HTMLButtonElement };
   private tab = 1;
   private readonly pages: [HTMLElement, HTMLElement];
   private readonly strip: HTMLElement;
@@ -266,6 +286,20 @@ export class PostWindow {
     box.className = 'hud-post-inbox';
     place(box, { left: 0, top: 0, width: PAGE.width, height: PAGE.height });
     box.append(table, list, scroll.element);
+    // custom (owner 2026-12-02): Read All and Delete Read under the table (on the phone a row under the list, style.css)
+    const tools = doc.createElement('div');
+    tools.className = 'hud-post-inbox-tools';
+    const made = INBOX_BUTTONS.map((spec) => {
+      const press = spec.id === 'readAll' ? () => this.onReadAll() : () => this.onDeleteRead();
+      const button = pictureButton(doc, art, spec.picture, spec.rect, spec.rect.width, press);
+      button.dataset.button = spec.id;
+      button.setAttribute('aria-label', spec.label);
+      button.title = spec.tip;
+      tools.append(button);
+      return button;
+    });
+    this.bulkButtons = { readAll: made[0]!, deleteRead: made[1]! };
+    box.append(tools);
     inbox.append(box);
     this.list = list;
     this.scroll = scroll;
@@ -298,6 +332,12 @@ export class PostWindow {
   setTabTitles(titles: [string, string]): void {
     this.titles = titles;
     this.showTab(this.tab);
+  }
+
+  /** Custom (owner 2026-12-02): Read All and Delete Read greyed while one of them is under way. */
+  setBulkBusy(busy: boolean): void {
+    this.bulkButtons.readAll.disabled = busy;
+    this.bulkButtons.deleteRead.disabled = busy;
   }
 
   /** `EnableWindow`: the window takes no press while the box is asked for (WndField.cpp:13854). */

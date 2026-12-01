@@ -14,6 +14,12 @@
 //                                                                         days) or the penya; Delete; Reply
 //   CDPClient::OnRemoveMail          DPClient.cpp:15924-15980             0 the mail, 1 its item, 2 its penya, 3 read
 //   CWndWorld::Process               WndWorld.cpp:8383-8394               any move: the post's windows go (the bag stays)
+//
+// Custom (owner 2026-12-02, "Button for read all emails that doesnt have item and delete all read items"): the inbox's Read
+// All (READMAIL for every unread mail with no item and no penya) and Delete Read (a Yes / No box first, then
+// QUERYREMOVEMAIL for every read mail with no item and no penya left), sent one every 100 ms (post/postBox.ts
+// `BulkMailRun`, where the server's limits are noted), the buttons greyed meanwhile; the count the server answered for
+// then said in an OK box ("Deleted 12 mails.").
 
 import type { InventoryItem, PostMessage } from '@flyffweb/protocol';
 import {
@@ -29,10 +35,10 @@ import { MailRequestBox, POST_DELETE, POST_WARNING, PostQuestionBox, PostReadWin
 import type { InboxRow } from '../hud/post/postWindows';
 import { withCommas } from '../vendor/vendorRules';
 import {
-  MAX_KEEP_BASIC_DAY, MAX_KEEP_MAX_DAY, PostBox, itemCost, mailInfo, receivedDate, sendCheck, senderText, storageFee,
-  timeLeftColor, timeLeftText, titleText,
+  BulkMailRun, MAX_KEEP_BASIC_DAY, MAX_KEEP_MAX_DAY, PostBox, bulkResultText, bulkTakes, bulkTargets, itemCost, mailInfo,
+  receivedDate, sendCheck, senderText, storageFee, timeLeftColor, timeLeftText, titleText,
 } from './postBox';
-import type { KeptMail } from './postBox';
+import type { BulkKind, KeptMail } from './postBox';
 
 const WHITE = 0xffffffff;
 /** `REQUEST_BUTTON_WAITING_TIME` (WndMailRequestingBox.h:9) and the waiting re-ask (WndManager.cpp:3273-3280), in ms. */
@@ -79,6 +85,8 @@ export class PostHud {
   readonly read: PostReadWindow;
   readonly remove: PostQuestionBox;
   readonly warning: PostQuestionBox;
+  /** Custom (owner 2026-12-02): Delete Read's Yes / No box (the delete confirm's layout). */
+  readonly removeRead: PostQuestionBox;
   readonly request: MailRequestBox;
   readonly amount: AmountBox;
   /** The bag item attached and its count (`m_nItem`, its `Extra`). */
@@ -97,12 +105,16 @@ export class PostHud {
   private feeFor: number | null = null;
   private drawn = -1;
   private drawnAt = 0;
+  /** Custom (owner 2026-12-02): the Read All or Delete Read under way, or null. */
+  private bulk: BulkMailRun | null = null;
 
   constructor(art: UiArt, private readonly texts: Texts, private readonly screen: PostHudScreen, doc: Document = document) {
     this.window = new PostWindow(art, doc);
     this.read = new PostReadWindow(art, doc);
     this.remove = new PostQuestionBox(POST_DELETE, art, 'WIDC_TEXT1', 'WIDC_YES', 'WIDC_NO', doc);
     this.warning = new PostQuestionBox(POST_WARNING, art, 'WIDC_CONTEXT', 'WIDC_BTN_YES', 'WIDC_BTN_NO', doc);
+    this.removeRead = new PostQuestionBox(POST_DELETE, art, 'WIDC_TEXT1', 'WIDC_YES', 'WIDC_NO', doc);
+    this.removeRead.window.frame.element.classList.add('hud-post-delete-read');
     this.request = new MailRequestBox(art, doc);
     this.amount = new AmountBox(art, doc);
     this.window.setTabTitles([this.text('TID_APP_POST_SEND', 'Send Mail'), this.text('TID_APP_POST_RECEIVE', 'Inbox')]);
@@ -117,6 +129,9 @@ export class PostHud {
         this.text('TID_GAME_PENYACOUNT', 'Penya:'), Math.min(screen.ownGold(), MAX_SEND_GOLD), 0);
     };
     this.window.onRead = (id) => this.openMail(id);
+    this.window.onReadAll = () => this.readAll(); // custom (owner 2026-12-02)
+    this.window.onDeleteRead = () => this.askDeleteRead();
+    this.removeRead.onYes = () => this.startBulk('delete');
     this.window.onSlotHover = (anchor) => {
       const item = this.attachment === null ? undefined : screen.bagItems()?.get(this.attachment.objectId);
       screen.showTooltip(item ?? null, item === undefined ? null : anchor, this.window.frame.element);
@@ -128,6 +143,9 @@ export class PostHud {
       this.request.close();
       this.amount.close();
       this.waiting = false;
+      // custom (owner 2026-12-02): a Read All or Delete Read stops with the window, saying what it did
+      this.removeRead.close();
+      if (this.bulk !== null) { this.bulk.stop(); this.endBulk(); }
     };
     this.read.onDelete = () => this.askDelete();
     this.read.onReply = () => this.reply();
@@ -169,12 +187,13 @@ export class PostHud {
   /** The elements for the windows' layer. */
   get elements(): HTMLElement[] {
     return [this.window.frame.element, this.read.window.element, this.remove.window.element, this.warning.window.element,
-      this.request.window.element, this.amount.element];
+      this.request.window.element, this.amount.element, this.removeRead.window.element];
   }
 
   /** The modal ones, whose backdrops hold the game's input. */
   get modals() {
-    return [this.read.window.modal!, this.remove.window.modal!, this.warning.window.modal!, this.request.window.modal!, this.amount.modal];
+    return [this.read.window.modal!, this.remove.window.modal!, this.warning.window.modal!, this.request.window.modal!, this.amount.modal,
+      this.removeRead.window.modal!];
   }
 
   /** The post window is open (`GetWndBase( APP_POST )`). */
@@ -242,6 +261,7 @@ export class PostHud {
       case 'removeMail':
         this.box.remove(message.mailId, message.kind);
         if (this.reading === message.mailId) this.drawRead(false);
+        this.bulk?.answered(message.mailId, message.kind); // custom (owner 2026-12-02): Read All's or Delete Read's answer
         return;
       case 'postMail':
         // never sent by the V15 server (B-mail.md §2.3); kept as OnPostMail keeps it
@@ -273,6 +293,7 @@ export class PostHud {
       this.waitingSince = now;
       this.query();
     }
+    this.pumpBulk(now); // custom (owner 2026-12-02)
     if (this.box.revision === this.drawn && now - this.drawnAt < 1000) return;
     this.drawn = this.box.revision;
     this.drawnAt = now;
@@ -417,6 +438,60 @@ export class PostHud {
       'Do you want to delete this mail? \nIf you do, items and penya in this mail will be deleted as well.'));
   }
 
+  // --- custom (owner 2026-12-02): Read All and Delete Read ---
+
+  /** Read All: every unread mail with no item and no penya marked read (READMAIL, paced); none, a line saying so. */
+  readAll(): void {
+    if (this.bulk !== null) return;
+    if (bulkTargets('read', this.box.mails).length === 0) {
+      this.screen.box('No unread mail without an item or penya.');
+      return;
+    }
+    this.startBulk('read');
+  }
+
+  /** Delete Read: a Yes / No box for the read mails with no item and no penya left; none, a line saying so. */
+  askDeleteRead(): void {
+    if (this.bulk !== null) return;
+    const count = bulkTargets('delete', this.box.mails).length;
+    if (count === 0) {
+      this.screen.box('No read mail without an item or penya to delete.');
+      return;
+    }
+    this.removeRead.open(`Delete ${count} read mail${count === 1 ? '' : 's'}?\nMails that still hold an item or penya are kept.`);
+  }
+
+  /** The run started with the box's mails as they are now (the Yes may come after a change). */
+  private startBulk(kind: BulkKind): void {
+    if (this.bulk !== null || !this.isOpen) return;
+    const ids = bulkTargets(kind, this.box.mails);
+    if (ids.length === 0) return;
+    this.bulk = new BulkMailRun(kind, ids, this.screen.now());
+    this.window.setBulkBusy(true);
+    this.pumpBulk(this.screen.now());
+  }
+
+  /** Each frame: the run's next mail sent when due (checked again first), and its result once over. */
+  private pumpBulk(now: number): void {
+    const bulk = this.bulk;
+    if (bulk === null) return;
+    const id = bulk.next(now, (mailId) => {
+      const mail = this.box.find(mailId);
+      return mail !== undefined && bulkTakes(bulk.kind, mail);
+    });
+    if (id !== null) this.screen.send(bulk.kind === 'read' ? encodeReadMail(id) : encodeQueryRemoveMail(id));
+    if (bulk.finished(now)) this.endBulk();
+  }
+
+  /** The run over: the buttons back, and what the server did said in an OK box ("Deleted 12 mails."). */
+  private endBulk(): void {
+    const bulk = this.bulk;
+    if (bulk === null) return;
+    this.bulk = null;
+    this.window.setBulkBusy(false);
+    this.screen.box(bulkResultText(bulk.kind, bulk.done));
+  }
+
   /** Reply (:14894-14939): the Send page, the receiver the sender, the title "Re:" + the shown title; the read window goes. */
   private reply(): void {
     const mail = this.reading === null ? undefined : this.box.find(this.reading);
@@ -450,6 +525,10 @@ export class PostHud {
 
   /** The world left: every post window closed (the box is asked for again next time). */
   reset(): void {
+    // custom (owner 2026-12-02): a run under way just ends (the world is gone; nothing more is sent nor said)
+    this.bulk = null;
+    this.window.setBulkBusy(false);
+    this.removeRead.close();
     this.amount.close();
     this.remove.close();
     this.warning.close();
