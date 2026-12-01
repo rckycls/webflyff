@@ -2158,16 +2158,17 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 /* 2026-12-01 (owner, phone screenshot: "move the pick up window on the left and make it smaller", then "make it on left
    most over the chat"): on a phone or tablet the list sits at the far left, its left at the docked chat's (the bar's,
    `--hud-taskbar-left`) and its bottom 4 px over the chat's top (the chat is docked on the bar, PHONE_HEIGHT 104 at
-   PHONE_SCALE 0.56 = 58 px, neuzChat.ts), away from the top-right shortcuts and the Auto Play button. It is smaller too:
-   136 px wide, 10 px text, two rows before it scrolls. The PC keeps its place on the right. */
+   PHONE_SCALE 0.56 = 58 px, neuzChat.ts), away from the top-right shortcuts and the Auto Play button. The owner then
+   said "make it smaller. left is good": 112 px wide, 9 px text, 16 px icons, two rows before it scrolls. The PC keeps its
+   place on the right. */
 @media (max-width: 1600px) and (pointer: coarse) {
-  .hud-nearby-items { left: calc(var(--hud-taskbar-left, 0px) + 2px); right: auto; top: auto; bottom: calc(var(--hud-taskbar-height, 48px) + var(--hud-taskbar-bottom, 0px) + 62px); width: 136px; padding: 4px; border-radius: 4px; font-size: 10px; }
-  .hud-nearby-items > strong { margin-bottom: 3px; font-size: 9px; }
-  .nearby-items-list { max-height: min(58px, max(28px, calc(100dvh - var(--hud-taskbar-height, 48px) - 240px))); }
-  .nearby-items-list button { min-height: 28px; gap: 4px; padding: 2px 3px; }
-  .nearby-items-list img { width: 20px; height: 20px; }
-  .nearby-items-list span { line-height: 1.2; }
-  .nearby-pickup-all { margin-top: 3px; min-height: 24px; font-size: 10px; }
+  .hud-nearby-items { left: calc(var(--hud-taskbar-left, 0px) + 2px); right: auto; top: auto; bottom: calc(var(--hud-taskbar-height, 48px) + var(--hud-taskbar-bottom, 0px) + 62px); width: 112px; padding: 3px; border-radius: 3px; font-size: 9px; }
+  .hud-nearby-items > strong { margin-bottom: 2px; font-size: 8px; }
+  .nearby-items-list { max-height: min(48px, max(24px, calc(100dvh - var(--hud-taskbar-height, 48px) - 240px))); }
+  .nearby-items-list button { min-height: 24px; gap: 3px; padding: 1px 2px; }
+  .nearby-items-list img { width: 16px; height: 16px; }
+  .nearby-items-list span { line-height: 1.15; }
+  .nearby-pickup-all { margin-top: 2px; min-height: 20px; padding: 0 2px; font-size: 9px; }
 }
 .inventory-details strong { flex: 1 0 100%; color: #382b20; }
 .inventory-details button, .inventory-details select { min-height: 28px; }
