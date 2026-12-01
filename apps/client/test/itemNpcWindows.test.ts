@@ -128,6 +128,144 @@ describe('Create Shining Oricalkum (CWndMixJewel)', () => {
   });
 });
 
+// custom (owner 2026-12-02): the bulk row: Max, Make (one request after each answer, ids picked from the bag), Stop
+describe('Create Shining Oricalkum in bulk', () => {
+  const bulkOf = (layer: ParentNode, key: string) => layer.querySelector<HTMLElement>(`.hud-mix-jewel [data-bulk="${key}"]`)!;
+  /** The World's MakeItem: each id one piece off its stack (a stack at 0 gone), a Shining Oricalkum into the bag. */
+  function serve(r: ReturnType<typeof rig>, ids: readonly number[]): void {
+    const bag = r.own.inventory!;
+    for (const id of ids) {
+      const item = bag.get(id)!;
+      if (item.count <= 1) bag.delete(id); else bag.set(id, { ...item, count: item.count - 1 });
+    }
+    bag.set(7, { ...bag.get(7)!, count: bag.get(7)!.count + 1 });
+  }
+  const typeCount = (layer: ParentNode, value: string) => {
+    const count = bulkOf(layer, 'count') as HTMLInputElement;
+    count.value = value;
+    count.dispatchEvent(new Event('input'));
+  };
+
+  it('Max is what the stones allow; Make sends one at a time, each after the answer, and ends "Made N Shining Oricalkum."', () => {
+    const r = rig();
+    r.own.inventory!.set(8, { objectId: 8, itemId: 2035, count: 12 });
+    r.own.inventory!.set(9, { objectId: 9, itemId: 2036, count: 3 });
+    r.own.inventory!.set(14, { objectId: 14, itemId: 2036, count: 13 }); // 16 Moonstones in two stacks
+    const mix = r.windows.jewels.mix;
+    mix.open();
+    expect(bulkOf(r.layer, 'line').textContent).toBe('Max: 2');
+    bulkOf(r.layer, 'max').click();
+    expect((bulkOf(r.layer, 'count') as HTMLInputElement).value).toBe('2');
+    bulkOf(r.layer, 'make').click();
+    expect(r.sent).toEqual([{ type: 'makeItem', itemIds: [8, 8, 8, 8, 8, 9, 9, 9, 14, 14] }]);
+    expect(mix.state.bulk).toEqual({ target: 2, made: 0 });
+    expect(bulkOf(r.layer, 'line').textContent).toBe('Making 1 of 2...');
+    expect(bulkOf(r.layer, 'make').textContent).toBe('Stop');
+    expect(button(r.layer, 'hud-mix-jewel', 'WIDC_START').disabled).toBe(true);
+    serve(r, (r.sent[0] as { itemIds: number[] }).itemIds);
+    r.windows.onUltimate({ state: 1, result: 0 });
+    // the next ids from the bag as it is now: Moonstone 9 is gone
+    expect(r.sent[1]).toEqual({ type: 'makeItem', itemIds: [8, 8, 8, 8, 8, 14, 14, 14, 14, 14] });
+    expect(bulkOf(r.layer, 'line').textContent).toBe('Making 2 of 2...');
+    expect(r.layer.querySelector<HTMLElement>('.hud-mix-jewel-confirm')).toBeNull(); // no confirm between makes
+    serve(r, (r.sent[1] as { itemIds: number[] }).itemIds);
+    r.windows.onUltimate({ state: 1, result: 0 });
+    expect(r.sent).toHaveLength(2);
+    expect(mix.state.bulk).toBeNull();
+    expect(bulkOf(r.layer, 'line').textContent).toBe('Made 2 Shining Oricalkum.');
+    expect(bulkOf(r.layer, 'make').textContent).toBe('Make');
+    expect(r.layer.querySelector('.hud-mix-jewel-confirm')!.textContent).toContain('Made 2 Shining Oricalkum.');
+    expect(r.own.inventory!.get(7)!.count).toBe(4);
+    expect(mix.isOpen).toBe(true);
+  });
+
+  it('a full bag or a refusal stops the run and says so; the window stays open', () => {
+    const r = rig();
+    r.own.inventory!.set(8, { objectId: 8, itemId: 2035, count: 15 });
+    r.own.inventory!.set(9, { objectId: 9, itemId: 2036, count: 15 });
+    const mix = r.windows.jewels.mix;
+    mix.open();
+    typeCount(r.layer, '3');
+    bulkOf(r.layer, 'make').click();
+    serve(r, (r.sent[0] as { itemIds: number[] }).itemIds);
+    r.windows.onUltimate({ state: 1, result: 0 });
+    r.windows.onUltimate({ state: 1, result: 4 }); // ULTIMATE_INVENTORY
+    expect(r.sent).toHaveLength(2);
+    expect(bulkOf(r.layer, 'line').textContent).toBe('Made 1 Shining Oricalkum. Your bag is full.');
+    expect(r.alerts).toEqual([]); // the line says it, not V15's box
+    expect(mix.isOpen).toBe(true);
+    bulkOf(r.layer, 'make').click(); // 3 is more than the stones left allow now
+    expect(r.sent).toHaveLength(2);
+    expect(bulkOf(r.layer, 'line').textContent).toBe('Type a number from 1 to 2.');
+    typeCount(r.layer, '2');
+    bulkOf(r.layer, 'make').click();
+    expect(r.sent).toHaveLength(3);
+    r.windows.onUltimate({ state: 1, result: 2 }); // ULTIMATE_CANCEL at the first
+    expect(bulkOf(r.layer, 'line').textContent).toBe('Made 0 Shining Oricalkum. The stones were refused.');
+    expect(mix.isOpen).toBe(true);
+  });
+
+  it('Stop ends the run after the answer awaited', () => {
+    const r = rig();
+    r.own.inventory!.set(8, { objectId: 8, itemId: 2035, count: 15 });
+    r.own.inventory!.set(9, { objectId: 9, itemId: 2036, count: 15 });
+    const mix = r.windows.jewels.mix;
+    mix.open();
+    typeCount(r.layer, '3');
+    bulkOf(r.layer, 'make').click();
+    bulkOf(r.layer, 'make').click(); // Stop
+    expect(bulkOf(r.layer, 'line').textContent).toBe('Stopping after 1 of 3...');
+    expect((bulkOf(r.layer, 'make') as HTMLButtonElement).disabled).toBe(true);
+    serve(r, (r.sent[0] as { itemIds: number[] }).itemIds);
+    r.windows.onUltimate({ state: 1, result: 0 });
+    expect(r.sent).toHaveLength(1);
+    expect(bulkOf(r.layer, 'line').textContent).toBe('Made 1 Shining Oricalkum. You stopped it.');
+  });
+
+  it('the slots’ stones count in Max and are let go by Make; the slots wait while it runs; a bad count or no stones say so', () => {
+    const r = rig(); // 6 Sunstones (8), 6 Moonstones (9)
+    const mix = r.windows.jewels.mix;
+    mix.open();
+    mix.drop(0, 8, true);
+    mix.drop(5, 9, true);
+    expect(r.reserved.get(8)).toBe(5);
+    expect(mix.bulkMax()).toBe(1); // the window's own five counted back in
+    typeCount(r.layer, '2');
+    bulkOf(r.layer, 'make').click();
+    expect(r.sent).toEqual([]);
+    expect(bulkOf(r.layer, 'line').textContent).toBe('Type a number from 1 to 1.');
+    typeCount(r.layer, '1');
+    bulkOf(r.layer, 'make').click();
+    expect(r.reserved.size).toBe(0);
+    expect(mix.state.slots.every((id) => id === null)).toBe(true);
+    expect(r.sent).toEqual([{ type: 'makeItem', itemIds: [8, 8, 8, 8, 8, 9, 9, 9, 9, 9] }]);
+    expect(r.windows.take(8)).toBe('refused');
+    mix.drop(0, 8, false);
+    expect(mix.state.slots[0]).toBeNull();
+    mix.start();
+    expect(r.sent).toHaveLength(1);
+    serve(r, (r.sent[0] as { itemIds: number[] }).itemIds);
+    r.windows.onUltimate({ state: 1, result: 0 });
+    expect(bulkOf(r.layer, 'line').textContent).toBe('Made 1 Shining Oricalkum.');
+    bulkOf(r.layer, 'make').click(); // one Sunstone and one Moonstone left
+    expect(r.sent).toHaveLength(1);
+    expect(bulkOf(r.layer, 'line').textContent).toBe('One needs 5 Sunstone and 5 Moonstone.');
+  });
+
+  it('a window closed mid-run drops the answer still on its way', () => {
+    const r = rig();
+    const mix = r.windows.jewels.mix;
+    mix.open();
+    bulkOf(r.layer, 'make').click(); // the count box's 1
+    expect(r.sent).toHaveLength(1);
+    mix.close();
+    r.windows.onUltimate({ state: 1, result: 0 });
+    expect(r.sent).toHaveLength(1);
+    expect(mix.state.bulk).toBeNull();
+    expect(r.layer.querySelector('.hud-mix-jewel-confirm')).toBeNull();
+  });
+});
+
 describe('Create Unique / Ultimate Weapon (CWndChangeWeapon)', () => {
   it('Unique: a general weapon of 60+, Shining Oricalkum, its level’s jewel; START sends weapon, jewel, Oricalkum', () => {
     const r = rig();

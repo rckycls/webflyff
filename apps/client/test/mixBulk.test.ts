@@ -1,0 +1,69 @@
+// custom (owner 2026-12-02): the bulk Shining Oricalkum row's sums (items/mixBulk.ts).
+
+import { describe, expect, it } from 'vitest';
+import { mixCount, mixEndLine, mixMax, mixPick } from '../src/world/items/mixBulk';
+
+const SUN = 2035, SUN_EVENT = 2082, MOON = 2036, MOON_EVENT = 2083;
+
+describe('mixMax', () => {
+  it('is the fewer of the Sunstones’ and the Moonstones’ fives, the event stones counted in', () => {
+    expect(mixMax([])).toBe(0);
+    expect(mixMax([{ objectId: 1, itemId: SUN, free: 12 }, { objectId: 2, itemId: MOON, free: 30 }])).toBe(2);
+    expect(mixMax([
+      { objectId: 1, itemId: SUN, free: 3 }, { objectId: 2, itemId: SUN_EVENT, free: 7 },
+      { objectId: 3, itemId: MOON, free: 4 }, { objectId: 4, itemId: MOON_EVENT, free: 6 },
+    ])).toBe(2);
+    expect(mixMax([{ objectId: 1, itemId: SUN, free: 100 }, { objectId: 2, itemId: MOON, free: 4 }])).toBe(0);
+  });
+
+  it('leaves out other items and pieces held elsewhere', () => {
+    expect(mixMax([{ objectId: 1, itemId: 2034, free: 50 }, { objectId: 2, itemId: SUN, free: 5 }, { objectId: 3, itemId: MOON, free: 5 }])).toBe(1);
+    expect(mixMax([{ objectId: 2, itemId: SUN, free: -2 }, { objectId: 3, itemId: MOON, free: 5 }])).toBe(0);
+  });
+
+  it('stops at the count box’s four digits', () => {
+    expect(mixMax([{ objectId: 1, itemId: SUN, free: 99_999 }, { objectId: 2, itemId: MOON, free: 99_999 }])).toBe(9999);
+  });
+});
+
+describe('mixPick', () => {
+  it('names one id a piece: five Sunstone pieces, then five Moonstone pieces', () => {
+    expect(mixPick([{ objectId: 8, itemId: SUN, free: 6 }, { objectId: 9, itemId: MOON, free: 6 }])).toEqual([8, 8, 8, 8, 8, 9, 9, 9, 9, 9]);
+  });
+
+  it('takes the smallest stacks first, across stacks and the event stones', () => {
+    expect(mixPick([
+      { objectId: 3, itemId: SUN, free: 40 }, { objectId: 5, itemId: SUN_EVENT, free: 2 },
+      { objectId: 4, itemId: MOON, free: 1 }, { objectId: 6, itemId: MOON, free: 1 }, { objectId: 7, itemId: MOON_EVENT, free: 9 },
+    ])).toEqual([5, 5, 3, 3, 3, 4, 6, 7, 7, 7]);
+  });
+
+  it('is null when either kind is short of five', () => {
+    expect(mixPick([{ objectId: 8, itemId: SUN, free: 4 }, { objectId: 9, itemId: MOON, free: 6 }])).toBeNull();
+    expect(mixPick([{ objectId: 8, itemId: SUN, free: 5 }])).toBeNull();
+    expect(mixPick([{ objectId: 8, itemId: SUN, free: 5 }, { objectId: 9, itemId: MOON, free: 0 }])).toBeNull();
+  });
+});
+
+describe('mixCount', () => {
+  it('is a whole number from 1 to the max', () => {
+    expect(mixCount('3', 5)).toBe(3);
+    expect(mixCount(' 5 ', 5)).toBe(5);
+    expect(mixCount('6', 5)).toBeNull();
+    expect(mixCount('0', 5)).toBeNull();
+    expect(mixCount('', 5)).toBeNull();
+    expect(mixCount('2.5', 5)).toBeNull();
+    expect(mixCount('-1', 5)).toBeNull();
+    expect(mixCount('1', 0)).toBeNull();
+  });
+});
+
+describe('mixEndLine', () => {
+  it('says how many were made, and why the run stopped early', () => {
+    expect(mixEndLine(10, 'Shining Oricalkum', null)).toBe('Made 10 Shining Oricalkum.');
+    expect(mixEndLine(3, 'Shining Oricalkum', 'bagFull')).toBe('Made 3 Shining Oricalkum. Your bag is full.');
+    expect(mixEndLine(0, 'Shining Oricalkum', 'refused')).toBe('Made 0 Shining Oricalkum. The stones were refused.');
+    expect(mixEndLine(2, 'Shining Oricalkum', 'stopped')).toBe('Made 2 Shining Oricalkum. You stopped it.');
+    expect(mixEndLine(4, 'Shining Oricalkum', 'noStones')).toBe('Made 4 Shining Oricalkum. Not enough stones left.');
+  });
+});

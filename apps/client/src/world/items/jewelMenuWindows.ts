@@ -17,13 +17,13 @@ import {
   NpcWindow, drawSlotIcon, freeOf, onSlotPress, propOf, setDescription, slotBox, takeDrops,
 } from './npcWindowKit';
 import type { BagPress, NpcWindowHost } from './npcWindowKit';
+import { MOONSTONES, SUNSTONES, mixCount, mixEndLine, mixMax, mixPick } from './mixBulk';
+import type { MixStack, MixStop } from './mixBulk';
 import { gemKind } from './ultimateRules';
 
 const SLOT = 'WndChgElemItem.bmp';
 const EDIT = 'WndEditTile00.tga';
-/** Sunstone (ORICHALCUM01, its event one), Moonstone (and its event one), Shining Oricalkum (ORICHALCUM02). */
-const SUNSTONES: ReadonlySet<number> = new Set([2035, 2082]);
-const MOONSTONES: ReadonlySet<number> = new Set([2036, 2083]);
+/** Sunstone (ORICHALCUM01, its event one: mixBulk.ts `SUNSTONES`), Moonstone (`MOONSTONES`), Shining Oricalkum (ORICHALCUM02). */
 const SUNSTONE = 2035;
 const MOONSTONE = 2036;
 const ORICHALCUM02 = 2034;
@@ -48,13 +48,17 @@ const slot = (id: string, rect: ResControl['rect']): ResControl => ({ kind: 'sta
 const MIX_SLOTS = Array.from({ length: 10 }, (_, i) => `WIDC_PIC_SLOT${i + 1}`);
 const MIX_X = [26, 74, 122, 170, 218];
 
-/** APP_SMELT_MIXJEWEL (resdata.inc:8420-8539): the Sunstones' row, the Moonstones' row, the description, START. */
+/**
+ * APP_SMELT_MIXJEWEL (resdata.inc:8420-8539): the Sunstones' row, the Moonstones' row, the description, START.
+ * custom (owner 2026-12-02): 64 px taller (288 in V15) for the bulk row under START (`WIDC_BULK`, the class fills it).
+ */
 export const MIX_JEWEL: ResLayout = {
-  title: 'Sunstone & Moonstone Use.', width: 288, height: 288,
+  title: 'Sunstone & Moonstone Use.', width: 288, height: 352,
   controls: [
     ...MIX_SLOTS.map((id, i) => slot(id, [MIX_X[i % 5]!, i < 5 ? 24 : 72, MIX_X[i % 5]! + 32, i < 5 ? 56 : 104] as const)),
     { kind: 'text', id: 'WIDC_TEXT1', rect: [8, 118, 272, 206], tile: EDIT, scroll: true },
     button('WIDC_START', [106, 220, 170, 240]),
+    { kind: 'custom', id: 'WIDC_BULK', rect: [8, 250, 272, 306] },
   ],
 };
 
@@ -68,21 +72,34 @@ export const MIX_JEWEL_CONFIRM: ResLayout = {
   ],
 };
 
-/** CWndMixJewel: five Sunstones and five Moonstones; START makes a Shining Oricalkum. */
+/**
+ * CWndMixJewel: five Sunstones and five Moonstones; START makes a Shining Oricalkum.
+ * custom (owner 2026-12-02, "Bulk shining oricalkum creation feature"): the bulk row under START, a count box, Max (what
+ * the bag's stones allow) and Make, which sends START's request again after each answer with ids picked from the bag
+ * (mixBulk.ts), Stop while it runs; it stops on any answer but success (a full bag says so), and its line counts the
+ * makes, then says "Made N Shining Oricalkum.". The slots and START are V15's and work as before.
+ */
 export class MixJewelWindow extends NpcWindow {
   /** `m_MatJewel`: each slot's bag item. */
   private slots: Array<number | null> = Array(10).fill(null);
   /** `m_bStart`: START sent, not answered. */
   private sent = false;
   private confirm: ResWindow | null = null;
+  /** custom (owner 2026-12-02): the bulk run: the makes asked, the made, Stop pressed; null when none runs. */
+  private bulk: { target: number; made: number; stop: boolean } | null = null;
+  /** custom (owner 2026-12-02): the bulk row's line (its progress, its end), '' for the stones' Max. */
+  private bulkLine = '';
+  /** custom (owner 2026-12-02): the bulk row's count box, kept over the window's openings. */
+  private bulkCount = '1';
 
   protected layout(): ResLayout { return MIX_JEWEL; }
   protected className(): string { return 'hud-mix-jewel'; }
   protected opensBag(): boolean { return true; }
 
-  /** The slots' object ids, for the tests. */
-  get state(): { slots: ReadonlyArray<number | null>; sent: boolean } {
-    return { slots: [...this.slots], sent: this.sent };
+  /** The slots' object ids, for the tests; and the bulk run's (null: none) and its line. */
+  get state(): { slots: ReadonlyArray<number | null>; sent: boolean; bulk: { target: number; made: number } | null; line: string } {
+    const bulk = this.bulk === null ? null : { target: this.bulk.target, made: this.bulk.made };
+    return { slots: [...this.slots], sent: this.sent, bulk, line: this.bulkLine };
   }
 
   /** OnInitialUpdate (:19195-19212): the bag's die flag, the description. */
@@ -100,6 +117,7 @@ export class MixJewelWindow extends NpcWindow {
   take(objectId: number): BagPress {
     const prop = propOf(this.host, objectId);
     if (prop === undefined || (!SUNSTONES.has(prop.id) && !MOONSTONES.has(prop.id)) || freeOf(this.host, objectId) <= 0) return 'refused';
+    if (this.bulk !== null) return 'refused'; // custom (owner 2026-12-02): the slots wait while a bulk run picks from the bag
     this.fill(objectId, SUNSTONES.has(prop.id) ? 0 : 5, false);
     return 'taken';
   }
@@ -107,7 +125,7 @@ export class MixJewelWindow extends NpcWindow {
   /** `OnDropIcon` (:19277-19312): an empty slot takes its row's stone (with Shift the row's every empty slot). */
   drop(slotIndex: number, objectId: number, shift: boolean): void {
     const prop = propOf(this.host, objectId);
-    if (prop === undefined || this.slots[slotIndex] !== null || this.sent) return;
+    if (prop === undefined || this.slots[slotIndex] !== null || this.sent || this.bulk !== null) return;
     const row = slotIndex < 5 ? SUNSTONES : MOONSTONES;
     if (!row.has(prop.id)) return;
     if (freeOf(this.host, objectId) <= 0) {
@@ -121,7 +139,7 @@ export class MixJewelWindow extends NpcWindow {
 
   /** START (:19413-19469): ULTIMATE_MAKEITEM with the ten slots, disabled until the answer. */
   start(): void {
-    if (this.sent || this.slots.some((id) => id === null)) return;
+    if (this.sent || this.bulk !== null || this.slots.some((id) => id === null)) return;
     this.sent = true;
     this.draw();
     this.host.send({ type: 'makeItem', itemIds: this.slots as number[] });
@@ -130,11 +148,107 @@ export class MixJewelWindow extends NpcWindow {
   /** `ReceiveResult` (:19487-19519): the slots emptied; success the confirm, failure and cancel close, a full bag says so. */
   onResult(result: number): void {
     if (!this.isOpen) return;
+    if (this.bulk !== null) {
+      this.bulkResult(result); // custom (owner 2026-12-02): a bulk run's answer
+      return;
+    }
     this.reset();
     if (result === UltimateResult.SUCCESS) this.openConfirm();
     else if (result === UltimateResult.FAILED || result === UltimateResult.CANCEL) this.close();
     else if (result === UltimateResult.INVENTORY) this.host.alert(this.host.text('TID_GAME_EXTRACTION_ERROR'));
     this.draw();
+  }
+
+  /** custom (owner 2026-12-02): Max: the makes the bag's stones allow (`mixMax`), put in the count box. */
+  bulkMax(): number {
+    const max = mixMax(this.stacks());
+    if (this.bulk === null && !this.sent) {
+      this.bulkCount = String(max);
+      this.bulkLine = '';
+      this.draw();
+    }
+    return max;
+  }
+
+  /**
+   * custom (owner 2026-12-02): Make: the count box's makes, one request at a time (the slots let go: the run picks its
+   * ids from the bag); while it runs the button is Stop, which ends it after the answer awaited.
+   */
+  bulkMake(): void {
+    if (this.bulk !== null) {
+      this.bulk.stop = true;
+      this.bulkLine = `Stopping after ${this.bulk.made + 1} of ${this.bulk.target}...`;
+      this.draw();
+      return;
+    }
+    if (this.sent) return;
+    const max = mixMax(this.stacks());
+    const count = mixCount(this.bulkCount, max);
+    if (max === 0) this.bulkLine = `One needs 5 ${this.nameOf(SUNSTONE, 'Sunstone')} and 5 ${this.nameOf(MOONSTONE, 'Moonstone')}.`;
+    else if (count === null) this.bulkLine = `Type a number from 1 to ${max}.`;
+    if (max === 0 || count === null) {
+      this.draw();
+      return;
+    }
+    for (let i = 0; i < 10; i++) this.put(i, null);
+    this.bulk = { target: count, made: 0, stop: false };
+    this.bulkSend();
+  }
+
+  /** The next request of the run, with ten ids picked from the bag as it is now; short of stones, the run ends. */
+  private bulkSend(): void {
+    const bulk = this.bulk;
+    if (bulk === null) return;
+    const ids = mixPick(this.stacks());
+    if (ids === null) {
+      this.bulkEnd('noStones');
+      return;
+    }
+    this.bulkLine = `Making ${bulk.made + 1} of ${bulk.target}...`;
+    this.draw();
+    this.host.send({ type: 'makeItem', itemIds: ids });
+  }
+
+  /** A run's answer: success counts and sends the next (the bag's changes came before it); anything else ends the run. */
+  private bulkResult(result: number): void {
+    const bulk = this.bulk!;
+    if (result !== UltimateResult.SUCCESS) {
+      this.bulkEnd(result === UltimateResult.INVENTORY ? 'bagFull' : 'refused');
+      return;
+    }
+    bulk.made++;
+    if (bulk.made >= bulk.target) this.bulkEnd(null);
+    else if (bulk.stop) this.bulkEnd('stopped');
+    else this.bulkSend();
+  }
+
+  /** The run's end: its line "Made N Shining Oricalkum." (and why it stopped early); the confirm too when any was made. */
+  private bulkEnd(stop: MixStop | null): void {
+    const made = this.bulk?.made ?? 0;
+    const product = this.nameOf(ORICHALCUM02, 'Shining Oricalkum');
+    this.bulk = null;
+    this.bulkLine = mixEndLine(made, product, stop);
+    this.draw();
+    if (made > 0) this.openConfirm(mixEndLine(made, product, null)); // the confirm's one line: the count alone
+  }
+
+  /** The bag's Sunstone and Moonstone stacks, their pieces no other window holds (this one's slots counted back in). */
+  private stacks(): MixStack[] {
+    const inventory = this.host.own()?.inventory;
+    if (inventory == null) return [];
+    const mine = new Map<number, number>();
+    for (const id of this.slots) if (id !== null) mine.set(id, (mine.get(id) ?? 0) + 1);
+    const stacks: MixStack[] = [];
+    for (const item of inventory.values()) {
+      if (!SUNSTONES.has(item.itemId) && !MOONSTONES.has(item.itemId)) continue;
+      const free = item.count - this.host.reserved(item.objectId) + (mine.get(item.objectId) ?? 0);
+      if (free > 0) stacks.push({ objectId: item.objectId, itemId: item.itemId, free });
+    }
+    return stacks;
+  }
+
+  private nameOf(itemId: number, fallback: string): string {
+    return this.host.props.get(itemId)?.name ?? fallback;
   }
 
   protected wire(window: ResWindow): void {
@@ -144,17 +258,62 @@ export class MixJewelWindow extends NpcWindow {
       takeDrops(box, (objectId, shift) => this.drop(i, objectId, shift));
       // a double-click empties a slot (:19257-19271)
       onSlotPress(this.host, box, () => {
-        if (this.slots[i] === null || this.sent) return;
+        if (this.slots[i] === null || this.sent || this.bulk !== null) return;
         this.put(i, null);
         this.draw();
       });
     });
     window.button('WIDC_START').onclick = () => this.start();
+    this.wireBulk(window.control('WIDC_BULK'));
+  }
+
+  /** custom (owner 2026-12-02): the bulk row: "Make [count] [Max] [Make]" and its line under it. */
+  private wireBulk(area: HTMLElement): void {
+    const doc = this.host.ui.doc;
+    area.classList.add('hud-mix-bulk');
+    const row = doc.createElement('div');
+    row.className = 'hud-mix-bulk-row';
+    const label = doc.createElement('label');
+    label.className = 'hud-mix-bulk-label';
+    label.textContent = 'Make';
+    const count = doc.createElement('input');
+    count.type = 'text';
+    count.inputMode = 'numeric';
+    count.maxLength = 4;
+    count.autocomplete = 'off';
+    count.className = 'hud-mix-bulk-count';
+    count.dataset.bulk = 'count';
+    count.setAttribute('aria-label', 'How many to make');
+    // the game hears none of its keys; Enter makes
+    count.addEventListener('keydown', (event) => {
+      event.stopPropagation();
+      if (event.key === 'Enter') this.bulkMake();
+    });
+    count.addEventListener('keyup', (event) => event.stopPropagation());
+    count.addEventListener('input', () => { this.bulkCount = count.value.replace(/\D/g, ''); });
+    label.append(count);
+    const press = (key: string, words: string, act: () => void): HTMLButtonElement => {
+      const button = doc.createElement('button');
+      button.type = 'button';
+      button.className = 'hud-mix-bulk-button';
+      button.dataset.bulk = key;
+      button.textContent = words;
+      button.addEventListener('click', act);
+      return button;
+    };
+    const line = doc.createElement('div');
+    line.className = 'hud-mix-bulk-line';
+    line.dataset.bulk = 'line';
+    line.setAttribute('role', 'status');
+    row.append(label, press('max', 'Max', () => this.bulkMax()), press('make', 'Make', () => this.bulkMake()));
+    area.append(row, line);
   }
 
   protected reset(): void {
     for (let i = 0; i < 10; i++) this.put(i, null);
     this.sent = false;
+    this.bulk = null; // custom (owner 2026-12-02): a closed window ends its run (an answer still on its way is dropped)
+    this.bulkLine = '';
   }
 
   /** OnDraw (:19120-19177): each slot's stone, an empty one's ghost; START with all ten in. */
@@ -168,7 +327,21 @@ export class MixJewelWindow extends NpcWindow {
       drawSlotIcon(this.host, box, prop, filled === null ? GHOST : 1);
       box.toggleAttribute('data-filled', filled !== null);
     });
-    window.button('WIDC_START').disabled = this.sent || this.slots.some((id) => id === null);
+    window.button('WIDC_START').disabled = this.sent || this.bulk !== null || this.slots.some((id) => id === null);
+    this.drawBulk(window.control('WIDC_BULK'));
+  }
+
+  /** custom (owner 2026-12-02): the bulk row: the count, Max and the count box held while it runs, Make or Stop, the line. */
+  private drawBulk(area: HTMLElement): void {
+    const running = this.bulk !== null;
+    const count = area.querySelector<HTMLInputElement>('[data-bulk="count"]')!;
+    if (count.value !== this.bulkCount) count.value = this.bulkCount;
+    count.disabled = running;
+    area.querySelector<HTMLButtonElement>('[data-bulk="max"]')!.disabled = running || this.sent;
+    const make = area.querySelector<HTMLButtonElement>('[data-bulk="make"]')!;
+    make.textContent = running ? 'Stop' : 'Make';
+    make.disabled = this.sent || this.bulk?.stop === true;
+    area.querySelector('[data-bulk="line"]')!.textContent = this.bulkLine !== '' ? this.bulkLine : `Max: ${mixMax(this.stacks())}`;
   }
 
   /** `SetJewel` (:19378-19409): the first empty slot of the row (`from` 0 or 5), or with Shift every one the stack fills. */
@@ -188,8 +361,11 @@ export class MixJewelWindow extends NpcWindow {
     if (objectId !== null) this.host.reserve(objectId, true);
   }
 
-  /** CWndMixJewelConfirm (:19536-19602): the Shining Oricalkum's icon, TID_GAME_MIXJEWEL_SUCCESS, OK. */
-  private openConfirm(): void {
+  /**
+   * CWndMixJewelConfirm (:19536-19602): the Shining Oricalkum's icon, TID_GAME_MIXJEWEL_SUCCESS, OK. (custom, owner
+   * 2026-12-02: a bulk run's end gives its own words.)
+   */
+  private openConfirm(words?: string): void {
     if (this.confirm === null) {
       const confirm = new ResWindow(MIX_JEWEL_CONFIRM, this.host.ui.art, this.host.ui.doc);
       confirm.frame.element.classList.add('hud-jewel', 'hud-npc-item', 'hud-mix-jewel-confirm');
@@ -200,7 +376,7 @@ export class MixJewelWindow extends NpcWindow {
     const layer = this.host.ui.layer();
     if (layer !== null && confirm.element.parentElement !== layer) layer.append(confirm.element);
     drawSlotIcon(this.host, slotBox(confirm, 'WIDC_PIC_SLOT'), this.host.props.get(ORICHALCUM02));
-    confirm.setText('WIDC_TEXT1', this.host.text('TID_GAME_MIXJEWEL_SUCCESS'));
+    confirm.setText('WIDC_TEXT1', words ?? this.host.text('TID_GAME_MIXJEWEL_SUCCESS'));
     confirm.open();
   }
 }
