@@ -8,11 +8,14 @@
 // fashion set boxes (10M / 30M, dwShopAble 1) on Male and Female tabs that only Resource has; the client packs keep the
 // boxes at cost 0 and the shops without those tabs. An item an NPC shop may sell (dwShopAble not -1) takes Resource's
 // dwCost, and an NPC with AddVendorSlot tabs in Resource takes their names (data/npcs.json).
+// 2026-12-01 (pot stacks): every item takes Resource's dwPackMax (the food, Refreshers, Vital Drinks and Pills stack 9999
+// there, 99 in the client packs); see convert/src/data/resourcePackMax.ts.
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { decodeScript, parseDefines, readCharacterInc, readModelIndex, readPropItem, readStringTable } from '@flyffweb/formats';
 import type { ModelElem, WebItemProp, WebNpc } from '@flyffweb/formats';
 import { webItemPropOf } from './convert/src/data/gameDataStage';
+import { applyResourcePackMax } from './convert/src/data/resourcePackMax';
 import { AssetWriter } from './convert/src/output/AssetWriter';
 
 const resource = process.env.FLYFF_RESOURCE ? path.resolve(process.env.FLYFF_RESOURCE) : path.resolve('../Resource');
@@ -68,6 +71,10 @@ for (const id of [...gearIds].sort((a, b) => a - b)) {
   added.push(`${id} ${row.name}`);
 }
 catalog.sort((a, b) => a.id - b.id);
+
+// 2026-12-01 (pot stacks): the World stacks by Resource's dwPackMax, and the Database server makes a bigger stack one piece
+const stacks = applyResourcePackMax(catalog, byId);
+console.log(`Stack sizes from Resource: ${stacks.length} items changed${stacks.length > 0 ? ` (${stacks.join(', ')})` : ''}`);
 
 // 2026-11-24 (fashion shops): the World charges Resource's dwCost (OnBuyItem, GetCost), so the shop shows it
 let prices = 0;
