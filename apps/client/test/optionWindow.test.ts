@@ -488,6 +488,46 @@ describe('OptionWindow: Neuz\'s Option window, its Game / Audio page (APP_OPTEX_
         }
       } finally { window.matchMedia = original; }
     });
+
+    it('custom (owner 2026-12-02): Animation, Status (T) and Inventory, on by default; a press sets, keeps and applies it', () => {
+      const { w, host, calls, check } = make();
+      expect(video(w).textContent).toContain('Animation');
+      expect(check('statusAnimation').textContent).toContain('Status (T)');
+      expect(check('inventoryAnimation').textContent).toContain('Inventory');
+      for (const id of ['statusAnimation', 'inventoryAnimation']) expect(check(id).getAttribute('aria-checked')).toBe('true');
+      // the desktop: under the Graphics slider, as Item effect's row (the static at 8, the checks from 104)
+      expect([check('statusAnimation').style.left, check('statusAnimation').style.top]).toEqual(['119px', '312px']);
+      expect(check('inventoryAnimation').style.top).toBe('312px');
+      check('statusAnimation').click();
+      check('inventoryAnimation').click();
+      expect([host.game.statusAnimation, host.game.inventoryAnimation]).toEqual([false, false]);
+      // not the Graphics slider's: it stays on its step
+      expect(host.game.graphics).toBe(4);
+      expect(calls).toEqual(['saveGame', 'display statusAnimation', 'saveGame', 'display inventoryAnimation']);
+      w.toggle();
+      host.game.inventoryAnimation = true;
+      w.toggle();
+      expect(check('statusAnimation').getAttribute('aria-checked')).toBe('false');
+      expect(check('inventoryAnimation').getAttribute('aria-checked')).toBe('true');
+      // nothing of the page under the strip of tabs
+      const strip = w.frame.element.querySelector<HTMLElement>('.hud-option-tabs')!;
+      expect(parseFloat(check('inventoryAnimation').style.top) + 16).toBeLessThanOrEqual(parseFloat(strip.style.top));
+    });
+
+    it('custom (owner 2026-12-02): the phone: Animation under the names, within the window', () => {
+      const original = window.matchMedia;
+      window.matchMedia = vi.fn().mockReturnValue({ matches: true });
+      try {
+        const { w, check } = make();
+        const top = (element: HTMLElement) => parseFloat(element.style.top);
+        expect(w.frame.element.querySelector('[data-static="animation"]')!.textContent).toBe('Animation');
+        expect(check('statusAnimation').style.left).toBe(check('showPetName').style.left);
+        expect(top(check('statusAnimation'))).toBeGreaterThan(top(check('showPetName')));
+        expect(top(check('inventoryAnimation'))).toBeGreaterThan(top(check('statusAnimation')));
+        const strip = w.frame.element.querySelector<HTMLElement>('.hud-option-tabs')!;
+        expect(top(check('inventoryAnimation')) + parseFloat(check('inventoryAnimation').style.height)).toBeLessThanOrEqual(top(strip));
+      } finally { window.matchMedia = original; }
+    });
   });
 
   it('without sound the sliders are greyed and take nothing', () => {

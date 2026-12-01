@@ -70,6 +70,15 @@
 //   slotKeys        'f' F1-F9 use the task bar's slots and 1-8 switch the bar (Neuz's, the default); 'digits' 1-9 use
 //                   the slots and F1-F8 switch the bar (hud/slotKeys.ts)
 //
+// Custom (owner 2026-12-02, "character on T dont have animation (make this an option)", "Character Animation on inventory
+// not working (make this an option as well)"): the Video page's Animation checks (render/livePortrait.ts), both on by
+// default, applied at once:
+//
+//   statusAnimation     the status window's face (T) plays the standing motion (V15's stands still, WndField.cpp:10742);
+//                       off, the one still picture
+//   inventoryAnimation  the bag's body plays it, as V15's does (`CWndInventory::Process`, WndField.cpp:1626-1630); off,
+//                       the one still picture
+//
 // Custom (owner 2026-12-01, "Make an option to hide it or change position"): the Nearby items list (items/nearbyItems.ts),
 // on the Controls page under Task Bar Keys, applied at once as the world layer's `data-nearby-items` and
 // `data-nearby-side` (style.css):
@@ -135,6 +144,10 @@ export interface GameOptions {
   nearbyItems: boolean;
   /** Custom (owner 2026-12-01): where a phone's or tablet's Nearby items list sits (a PC's stays on the right). */
   nearbyItemsSide: NearbyItemsSide;
+  /** Custom (owner 2026-12-02): the status window's face (T) animated; false, the still picture. */
+  statusAnimation: boolean;
+  /** Custom (owner 2026-12-02): the inventory's body animated; false, the still picture. */
+  inventoryAnimation: boolean;
 }
 
 /** Custom (owner 2026-12-01): the Nearby items list's side on a phone or tablet. */
@@ -227,6 +240,7 @@ export const DEFAULT_GAME_OPTIONS: Readonly<GameOptions> = {
   trade: true, party: true, autoAttack: true, translucent: false, battleMusic: false, cameraLock: true, zoomLimit: true,
   invertCameraUp: false, invertCameraTurn: false, slotKeys: DEFAULT_SLOT_KEYS, nearbyItems: true, nearbyItemsSide: 'left',
   showMyName: true, showOthersName: true, showMonsterName: true, showPetName: true,
+  statusAnimation: true, inventoryAnimation: true, // custom (owner 2026-12-02)
   ...presetValues(4, false), graphics: 4,
 };
 

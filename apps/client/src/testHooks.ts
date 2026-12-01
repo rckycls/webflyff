@@ -138,6 +138,11 @@ export interface ClientHooks {
    * draws and how many it left out, the camera's zoom (`m_fZoom`), the weapon glow effects playing.
    */
   display?(): { pixelRatio: number; drawnLimit: number; culled: number; zoom: number; glows: number } | null;
+  /**
+   * Custom (owner 2026-12-02, char-anim-mail): the status window's face and the bag's body as animated
+   * (render/livePortrait.ts): whether each holds a model now, and how many of its pictures were read back so far.
+   */
+  livePortraits?(): { face: { shown: boolean; pictures: number }; body: { shown: boolean; pictures: number } };
 }
 
 declare global {
@@ -179,6 +184,8 @@ export function createClientHooks(): ClientHooks {
     mounts: () => current().mounts?.() ?? [], // 2026-11-18
     water: () => current().water?.() ?? [], // 2026-11-19
     display: () => current().display?.() ?? null, // 2026-11-27
+    // custom (owner 2026-12-02, char-anim-mail)
+    livePortraits: () => current().livePortraits?.() ?? { face: { shown: false, pictures: 0 }, body: { shown: false, pictures: 0 } },
   };
 }
 

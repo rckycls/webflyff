@@ -207,6 +207,52 @@ test('2026-11-28 (graphics-presets): a kept step is drawn from the start of the 
   await expect(option.locator('[data-static="reloadNote"]')).toBeHidden();
 });
 
+test('custom (owner 2026-12-02): Animation: the status face and the bag\'s body play their motion; off, the still picture', async ({ page }) => {
+  await enter(page);
+  const live = () => page.evaluate(() => window.__client!.livePortraits!());
+  const bag = page.locator('.hud-inventory');
+  // the status window's face (open from the start) plays: picture after picture read back
+  await expect.poll(async () => (await live()).face.shown, ON_FRAMES).toBe(true);
+  await expect.poll(async () => (await live()).face.pictures, ON_FRAMES).toBeGreaterThan(3);
+  await expect(page.locator('.hud-status-face canvas')).toHaveCount(1);
+  // the bag closed: no model for it, nothing drawn
+  expect((await live()).body).toEqual({ shown: false, pictures: 0 });
+  if (isPhone()) await page.getByRole('button', { name: 'Bag', exact: true }).tap();
+  else await page.keyboard.press('i');
+  await expect(bag).toBeVisible();
+  await expect.poll(async () => (await live()).body.shown, ON_FRAMES).toBe(true);
+  await expect.poll(async () => (await live()).body.pictures, ON_FRAMES).toBeGreaterThan(3);
+  await expect(bag.locator('.inventory-preview canvas')).toBeVisible();
+  await shot(page, 'animation-bag');
+  // closed: its model let go, no more pictures
+  await bag.locator('.hud-window-close').click();
+  await expect(bag).toBeHidden();
+  await expect.poll(async () => (await live()).body.shown, ON_FRAMES).toBe(false);
+  const closed = (await live()).body.pictures;
+  await page.waitForTimeout(500);
+  expect((await live()).body.pictures).toBe(closed);
+
+  // both checks off: the face's model let go too, the still pictures kept in their boxes
+  const option = await openVideo(page);
+  const check = (id: string) => option.locator(`.hud-six-frame[data-option="${id}"]`);
+  await expect(check('statusAnimation')).toHaveAttribute('aria-checked', 'true');
+  await expect(check('inventoryAnimation')).toHaveAttribute('aria-checked', 'true');
+  await shot(page, 'animation-options');
+  await check('statusAnimation').click();
+  await check('inventoryAnimation').click();
+  expect(await kept(page)).toMatchObject({ statusAnimation: false, inventoryAnimation: false });
+  await expect.poll(async () => (await live()).face.shown, ON_FRAMES).toBe(false);
+  await option.locator('.hud-window-close').click();
+  if (isPhone()) await page.getByRole('button', { name: 'Bag', exact: true }).tap();
+  else await page.keyboard.press('i');
+  await expect(bag).toBeVisible();
+  await expect(bag.locator('.inventory-preview canvas')).toBeVisible(ON_FRAMES);
+  await page.waitForTimeout(500);
+  expect(await live()).toMatchObject({ face: { shown: false }, body: { shown: false } });
+  await expect(page.locator('.hud-status-face canvas')).toHaveCount(1);
+  expect((await page.evaluate(() => window.__client!.perf())).errors).toEqual([]);
+});
+
 /** Two fingers on the world, `from` px apart, moved to `to` px apart, then let go (CDP touches, as a phone's). */
 async function pinch(page: Page, session: CDPSession, from: number, to: number): Promise<void> {
   const size = page.viewportSize()!;

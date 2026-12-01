@@ -340,7 +340,8 @@ import { saveTextFile } from './hud/guildCombat/download';
 import type { GuildLine, NameTag } from './render/nameTags';
 import { pickMoverAt, pickRay } from './render/picking';
 import type { TapHit } from './render/picking';
-import { latestOnly, renderPortrait, renderPreview } from './render/portrait';
+import { BODY_VIEW, FACE_VIEW, latestOnly, renderPortrait, renderPreview } from './render/portrait';
+import { LivePortrait } from './render/livePortrait';
 import { SpriteLayer } from './render/SpriteLayer';
 import { TargetMarks, attackMarks, focusRect } from './render/TargetMarks';
 import type { ScreenRect } from './render/TargetMarks';
@@ -1173,6 +1174,11 @@ export class WorldScreen {
       display: () => (this.services === undefined ? null : {
         pixelRatio: this.services.renderer.getPixelRatio(), drawnLimit: this.drawnLimit(), culled: this.views?.culledCount() ?? 0,
         zoom: this.backCamera.zoom, glows: this.weaponGlows.glowing,
+      }),
+      // custom (owner 2026-12-02, char-anim-mail): the animated face and body
+      livePortraits: () => ({
+        face: { shown: this.faceLive?.shown === true, pictures: this.faceLive?.pictures ?? 0 },
+        body: { shown: this.bodyLive?.shown === true, pictures: this.bodyLive?.pictures ?? 0 },
       }),
     });
     void this.start();
@@ -3622,10 +3628,21 @@ export class WorldScreen {
    * motion, drawn once with the page's renderer and let go. What cannot be had leaves the face box empty, said once.
    */
   private portraitGeneration = 0;
+  /** Custom (owner 2026-12-02): the face's own, so that a newer face (live or still) wins over an older one. */
+  private facePortraitGeneration = 0;
   private readonly newestPreview = latestOnly<HTMLCanvasElement>();
+  /**
+   * Custom (owner 2026-12-02, char-anim-mail): the animated face and body (render/livePortrait.ts), made at their first
+   * use; each holds a model only while its window is open with its Video page option on (`syncLivePortraits`).
+   */
+  private faceLive: LivePortrait | undefined;
+  private bodyLive: LivePortrait | undefined;
+  /** Custom (2026-12-02): a live model is loading, and the window's opening asked for one already (asked once an opening). */
+  private readonly liveLoad = { face: { loading: false, asked: false }, body: { loading: false, asked: false } };
   private async makePortrait(inventory = false): Promise<void> {
     const stageGeneration = this.stageGeneration;
-    const generation = inventory ? ++this.portraitGeneration : 0;
+    const generation = inventory ? ++this.portraitGeneration : ++this.facePortraitGeneration;
+    const currentGeneration = (): number => (inventory ? this.portraitGeneration : this.facePortraitGeneration);
     const self = this.world?.self();
     const services = this.services!;
     const data = this.data!;
@@ -3633,19 +3650,35 @@ export class WorldScreen {
     const look = self === undefined ? null : lookOf(self, data, equipment);
     if (look === null) return;
     const report = (message: string): void => this.reportOnce(`portrait: ${message}`, new Error(message));
+    // custom (owner 2026-12-02): with the window's Animation option on, the model is kept and played (`LivePortrait`)
+    const load = this.liveLoad[inventory ? 'body' : 'face'];
+    const liveWanted = (): boolean => this.liveWanted(inventory);
+    if (liveWanted()) load.loading = true;
     try {
       const model = await loadMoverModel(services)(look, report);
       const held = inventory ? await loadHeldItems(services, data)(look, report) : [];
+      const release = (): void => {
+        for (const item of held) { item.item.removeFromParent(); item.release(); }
+        model.release();
+      };
+      let kept = false;
       try {
         for (const item of held) attachHeld(model, item.item, item.slot);
         const key = look.motion(Mti.STAND);
         const motion = key === null ? null : await loadMotion(services, key);
         if (this.over || stageGeneration !== this.stageGeneration) return;
         // the picture comes back after its asynchronous read (Piece 6 M5): the screen may have ended meanwhile, and a newer
-        // inventory picture started meanwhile wins over this one
-        const gone = (): boolean => this.over || stageGeneration !== this.stageGeneration;
-        if (inventory) {
-          if (generation !== this.portraitGeneration) return;
+        // picture started meanwhile wins over this one
+        const gone = (): boolean => this.over || stageGeneration !== this.stageGeneration || generation !== currentGeneration();
+        if (gone()) return;
+        if (liveWanted()) {
+          // custom (owner 2026-12-02): the live portrait takes the model (and lets it go with the window or the option)
+          const live = this.livePortrait(inventory);
+          live.show(model, motion, release);
+          kept = true;
+          if (inventory) this.inventoryWindow?.setPreview(live.canvas);
+          else this.hud?.status.setPortrait(live.canvas);
+        } else if (inventory) {
           const canvas = await this.newestPreview(renderPortrait(this.page!.renderer, model, motion, this.element.ownerDocument, true));
           if (canvas !== null && !gone()) this.inventoryWindow?.setPreview(canvas);
         } else {
@@ -3653,12 +3686,64 @@ export class WorldScreen {
           if (!gone()) this.hud?.status.setPortrait(canvas);
         }
       } finally {
-        for (const item of held) { item.item.removeFromParent(); item.release(); }
-        model.release();
+        if (!kept) release();
       }
     } catch (error) {
       if (!this.over) report(messageOf(error));
+    } finally {
+      if (generation === currentGeneration()) load.loading = false;
     }
+  }
+
+  /**
+   * Custom (owner 2026-12-02): whether the face (the status window open) or the body (the bag open) is to be animated:
+   * its window open and its Video page option on.
+   */
+  private liveWanted(inventory: boolean): boolean {
+    return inventory
+      ? this.gameOptions.inventoryAnimation && this.inventoryWindow?.frame.isOpen === true
+      : this.gameOptions.statusAnimation && this.hud?.status.frame.isOpen === true;
+  }
+
+  /** Custom (owner 2026-12-02): the face's or the body's live portrait, made at its first use. */
+  private livePortrait(inventory: boolean): LivePortrait {
+    const doc = this.element.ownerDocument;
+    const report = (error: unknown): void => this.reportOnce(`portrait: ${messageOf(error)}`, error);
+    if (inventory) return (this.bodyLive ??= new LivePortrait(doc, BODY_VIEW, report));
+    return (this.faceLive ??= new LivePortrait(doc, FACE_VIEW, report));
+  }
+
+  /**
+   * Custom (owner 2026-12-02, each frame): a live portrait whose window closed or whose option went off lets its model go
+   * (nothing more is stepped or drawn for it); a window open with its option on and no model asks for one, once an
+   * opening (any path that opens the bag, not only those that make its picture); a shown one draws its frame.
+   */
+  private syncLivePortraits(now: number): void {
+    const renderer = this.page?.renderer;
+    for (const inventory of [false, true]) {
+      const live = inventory ? this.bodyLive : this.faceLive;
+      const load = this.liveLoad[inventory ? 'body' : 'face'];
+      const open = inventory ? this.inventoryWindow?.frame.isOpen === true : this.hud?.status.frame.isOpen === true;
+      if (!open) load.asked = false;
+      if (!this.liveWanted(inventory)) {
+        if (live?.shown === true) live.clear();
+        continue;
+      }
+      if (live?.shown !== true) {
+        if (!load.loading && !load.asked) {
+          load.asked = true;
+          void this.makePortrait(inventory);
+        }
+        continue;
+      }
+      if (renderer !== undefined) live.draw(renderer, now);
+    }
+  }
+
+  /** Custom (owner 2026-12-02): the live portraits' motions a frame on, each world step (their windows open only). */
+  private stepLivePortraits(): void {
+    if (this.faceLive?.shown === true) this.faceLive.step();
+    if (this.bodyLive?.shown === true) this.bodyLive.step();
   }
 
   /**
@@ -4633,6 +4718,7 @@ export class WorldScreen {
     this.stepAngels(world); // 2026-11-10: the angels (CMover::Process)
     this.petParticles.step(); // pets R1: g_ParticleMng.Process (Neuz.cpp:1100)
     this.petWindows?.step(); // pets R2: the pet window's portrait, CWndPetStatus::Process
+    this.stepLivePortraits(); // custom (owner 2026-12-02): the face's and the bag's models, CWndInventory::Process
     this.petCare?.step(); // pets R3: the tamer's miracle's spins, CWndPetMiracle::Process
     this.buffPet?.step(); // pets B1: the buff pet window's portrait
     this.refreshQueryEquip(); // 2026-11-17: View Equipment's player, CWndQueryEquip::Process
@@ -4751,6 +4837,7 @@ this.follow(world, stage);
     this.stepAngels(world); // 2026-11-10: the angels (CMover::Process)
     this.petParticles.step(); // pets R1: g_ParticleMng.Process (Neuz.cpp:1100)
     this.petWindows?.step(); // pets R2: the pet window's portrait, CWndPetStatus::Process
+    this.stepLivePortraits(); // custom (owner 2026-12-02): the face's and the bag's models, CWndInventory::Process
     this.petCare?.step(); // pets R3: the tamer's miracle's spins, CWndPetMiracle::Process
     this.buffPet?.step(); // pets B1: the buff pet window's portrait
     this.refreshQueryEquip(); // 2026-11-17: View Equipment's player, CWndQueryEquip::Process
@@ -4884,6 +4971,7 @@ this.follow(world, stage);
     }
     if (this.own) this.inventoryWindow?.update(this.own);
     this.petWindows?.frame(); // 2026-11-09 (pets R2): the pet's status window, drawn as OnDraw draws it each frame
+    this.syncLivePortraits(now); // custom (owner 2026-12-02): the face's and the bag's animated models
     this.buffPet?.frame(); // 2026-11-09 (pets B1): the buff pet's window, its Process and OnDraw
     this.inventoryWindow?.drawCooldowns((objectId) => this.itemUse?.cooldownDone(objectId) ?? null); // 2026-11-05
     // 2026-11-05: the upgrade cursor's wait, and its mode ended by a move (CWndWorld::Process, WndWorld.cpp:8050-8097)
@@ -6657,6 +6745,15 @@ this.follow(world, stage);
       case 'nearbyItems': case 'nearbyItemsSide': // custom (owner 2026-12-01): the Controls page's Nearby items list
         this.applyNearbyItems();
         break;
+      case 'statusAnimation': case 'inventoryAnimation': { // custom (owner 2026-12-02): the Video page's Animation checks
+        // on: the next frame loads the model of an open window (syncLivePortraits); off: its model let go, and the still
+        // picture drawn again (the live one stopped at whatever frame it had reached)
+        const inventory = option === 'inventoryAnimation';
+        if (this.gameOptions[option]) { this.liveLoad[inventory ? 'body' : 'face'].asked = false; break; }
+        (inventory ? this.bodyLive : this.faceLive)?.clear();
+        if (!inventory || this.inventoryWindow?.frame.isOpen === true) void this.makePortrait(inventory);
+        break;
+      }
       case 'frameRate': // 2026-11-28 (graphics-presets)
         this.pacer.cap = FRAME_RATE_CAPS[this.gameOptions.frameRate];
         // 2026-11-28 (final review): Auto's steps and waits were judged against the old cap's budget: from High again
@@ -7281,6 +7378,12 @@ this.follow(world, stage);
     this.queryEquipWindow = undefined;
     this.stageGeneration++;
     this.portraitGeneration++;
+    // custom (owner 2026-12-02): the animated face and body let their models go with the world
+    this.facePortraitGeneration++;
+    this.faceLive?.clear();
+    this.bodyLive?.clear();
+    this.liveLoad.face = { loading: false, asked: false };
+    this.liveLoad.body = { loading: false, asked: false };
     // the next world's stage is drawn anew and starts its own ring (`onScreenAt` stays the first world's)
     this.stageDrawn = false;
     this.preloadStarted = false;
