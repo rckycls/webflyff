@@ -89,19 +89,25 @@ const npcStrings = new Map<string, string>();
 for (const name of ['character.txt.txt', 'character-etc.txt.txt', 'character-school.txt.txt']) {
   for (const [entry, value] of readStringTable(await readText(name), name)) npcStrings.set(entry, value);
 }
-const resourceTabs = new Map<string, Record<number, string>>();
+// 2026-12-01 (fashion shops, set C): a shop NPC (one with AddVendorSlot tabs in Resource) also takes Resource's menus
+// (AddMenu), as Ismeralda (Flaris) has her Trade menu (MMI_TRADE) and her Male and Female tabs only in Resource
+const resourceShops = new Map<string, { tabs: Record<number, string>; menus: number[] }>();
 for (const name of ['character.inc', 'character-etc.inc', 'character-school.inc']) {
   for (const character of readCharacterInc(await readText(name), defines, npcStrings, name)) {
     // CProject::LoadCharacter: the later character of a key wins whole
-    if (character.vendorTabs) resourceTabs.set(character.key.toLowerCase(), character.vendorTabs);
-    else resourceTabs.delete(character.key.toLowerCase());
+    if (character.vendorTabs) resourceShops.set(character.key.toLowerCase(), { tabs: character.vendorTabs, menus: character.menus ?? [] });
+    else resourceShops.delete(character.key.toLowerCase());
   }
 }
 const tabsChanged: string[] = [];
 for (const npc of npcs) {
-  const tabs = resourceTabs.get(npc.key.toLowerCase());
-  if (!tabs || JSON.stringify(npc.vendorTabs) === JSON.stringify(tabs)) continue;
-  npc.vendorTabs = { ...tabs };
+  const shop = resourceShops.get(npc.key.toLowerCase());
+  if (!shop) continue;
+  const tabsDiffer = JSON.stringify(npc.vendorTabs) !== JSON.stringify(shop.tabs);
+  const menusDiffer = JSON.stringify(npc.menus ?? []) !== JSON.stringify(shop.menus);
+  if (!tabsDiffer && !menusDiffer) continue;
+  if (tabsDiffer) npc.vendorTabs = { ...shop.tabs };
+  if (menusDiffer) npc.menus = [...shop.menus];
   tabsChanged.push(npc.key);
 }
 
@@ -119,4 +125,4 @@ if (tabsChanged.length > 0) {
 await fs.writeFile(indexFile, JSON.stringify(index));
 console.log(`Updated ${changed} existing gear catalog entries; ${catalog.length} total items; ${index.files[key]}`);
 if (added.length > 0) console.log(`Added ${added.length} gear items only Resource has: ${added.join(', ')}`);
-console.log(`Updated ${prices} NPC shop prices; shop tabs of ${tabsChanged.length} NPCs${tabsChanged.length > 0 ? ` (${tabsChanged.join(', ')}); ${index.files[npcKey]}` : ''}`);
+console.log(`Updated ${prices} NPC shop prices; shop tabs or menus of ${tabsChanged.length} NPCs${tabsChanged.length > 0 ? ` (${tabsChanged.join(', ')}); ${index.files[npcKey]}` : ''}`);
