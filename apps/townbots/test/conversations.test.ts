@@ -197,3 +197,18 @@ describe('ConversationBook', () => {
     expect(a.said.length).toBe(3);
   });
 });
+
+describe('the wait after a talk from the settings (2026-12-02: owner, more talk between bots close by)', () => {
+  it('a group waits scriptWaitSeconds after a talk, not 10-20 min', () => {
+    const clock = { t: 0 };
+    const book = new ConversationBook({ th: [two] }, () => 0, () => clock.t, undefined, [120, 240]);
+    const a = bot('A', 0), b = bot('B', 5);
+    book.tick([a, b]);
+    for (let t = 1000; t <= 40_000; t += 1000) { clock.t = t; book.tick([a, b]); }
+    expect(a.said).toEqual(['a0', 'a2']);
+    clock.t = 120_000 - 1; book.tick([a, b]);
+    expect(a.said.length).toBe(2);
+    clock.t = 120_000; book.tick([a, b]);
+    expect(a.said.length).toBe(3);
+  });
+});

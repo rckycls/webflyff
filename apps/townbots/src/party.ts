@@ -80,6 +80,88 @@ export class PartyMembers {
   has(playerId: number): boolean { return this.ids.includes(playerId); }
 }
 
+/** A leader whose party is not public yet asks for it again after this long (ms). */
+const PUBLIC_RETRY_MS = 60_000;
+/** A player who joined from the Party Finder is taken out after this long, plus up to JOINER_SPAN_MS (ms). */
+const JOINER_WAIT_MS = 3_000;
+const JOINER_SPAN_MS = 3_000;
+
+/** What `PublicParty` sends: PARTY_PUBLIC, REMOVEPARTYMEMBER, and the whisper to the player taken out. */
+export interface PublicPartySends {
+  setPublic(on: boolean): void;
+  remove(playerId: number): void;
+  whisper(name: string): void;
+}
+
+/**
+ * 2026-12-02 (owner: "create more public parties for bots"): the bot that leads a roster party in the game ticks its
+ * party's Public box (the Party Finder lists it), and a player who joins it from the Party Finder gets a friendly
+ * whisper and is taken out of it a few seconds later: a bots' party is their own (a stranger in it would share its
+ * kills' EXP while standing by, and the bots never answer party chat). The Core then keeps that player from joining the
+ * same party from the Finder again (its kick note). Only the leader in the game does this; a bot never leaves a party.
+ */
+export class PublicParty {
+  private isPublic: boolean | undefined;
+  private publicAt = 0;
+  private leaderId = 0;
+  private memberIds: number[] = [];
+  /** The players who joined from the Finder, by player id: their names and when they are taken out. */
+  private readonly joiners = new Map<number, { name: string; at: number }>();
+
+  constructor(
+    private readonly sends: PublicPartySends,
+    private readonly random: () => number,
+    private readonly now: () => number,
+    private readonly names: { ownPlayerId(): number | undefined; ownName(): string; isBot(name: string): boolean },
+  ) {}
+
+  onMessage(message: WorldMessage): void {
+    if (message.type === 'partyPublic') {
+      this.isPublic = message.isPublic;
+      return;
+    }
+    if (message.type !== 'partyMember') return;
+    if (message.party === null) {
+      this.reset();
+      return;
+    }
+    this.memberIds = message.party.members.map((m) => m.playerId);
+    this.leaderId = this.memberIds[0] ?? 0;
+    for (const id of [...this.joiners.keys()]) if (!this.memberIds.includes(id)) this.joiners.delete(id);
+    // the one this PARTYMEMBER is about: a player who joined, when it is no bot and this bot leads
+    const own = this.names.ownPlayerId(), joined = message.playerId, name = message.memberName;
+    if (own === undefined || this.leaderId !== own || joined === own || !this.memberIds.includes(joined)) return;
+    if (name === '' || this.names.isBot(name) || name.toLowerCase() === this.names.ownName().toLowerCase()) return;
+    if (!this.joiners.has(joined)) this.joiners.set(joined, { name, at: this.now() + JOINER_WAIT_MS + this.random() * JOINER_SPAN_MS });
+  }
+
+  /** Every step: as the party's leader in the game, its party public, and the players who joined it taken out. */
+  step(): void {
+    const own = this.names.ownPlayerId();
+    if (own === undefined || this.memberIds.length === 0 || this.leaderId !== own) return;
+    const now = this.now();
+    if (this.isPublic !== true && now >= this.publicAt) {
+      this.publicAt = now + PUBLIC_RETRY_MS;
+      this.sends.setPublic(true);
+    }
+    for (const [id, joiner] of [...this.joiners]) {
+      if (now < joiner.at) continue;
+      this.joiners.delete(id);
+      this.sends.whisper(joiner.name);
+      this.sends.remove(id);
+    }
+  }
+
+  /** Out of its party, or a new session (the World sends the party again). */
+  reset(): void {
+    this.isPublic = undefined;
+    this.publicAt = 0;
+    this.leaderId = 0;
+    this.memberIds = [];
+    this.joiners.clear();
+  }
+}
+
 /** An invite is taken only from the bot's own party's leader, by the name the game shows the leader by now. */
 export function acceptsInvite(leaderName: string, ownLeaderName: string | undefined): boolean {
   return ownLeaderName !== undefined && leaderName.toLowerCase() === ownLeaderName.toLowerCase();

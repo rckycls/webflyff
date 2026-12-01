@@ -7,8 +7,8 @@ import type { Lang, Script } from './settings';
 const GROUP_M = 15;
 const PLAYER_M = 30;
 const AVOID_LAST = 20;
-const GROUP_WAIT_MIN_MS = 10 * 60_000;
-const GROUP_WAIT_SPAN_MS = 10 * 60_000;
+/** A bot waits this long after a talk before it starts another (s), when the settings give none (`scriptWaitSeconds`). */
+const WAIT_SECONDS: readonly [number, number] = [600, 1200];
 /** The chance that a ready group starts on one tick (the program ticks every 2 s or so). */
 const START_CHANCE = 0.3;
 const GAP_MIN_MS = 2000;
@@ -29,7 +29,7 @@ export interface Talker {
 
 interface Running { speakers: Talker[]; world: number; script: Script; next: number; nextAt: number; key: string }
 
-/** What a group of speakers last played (the last 20 scripts); the 10-20 min wait is per bot (`readyAt`). */
+/** What a group of speakers last played (the last 20 scripts); the wait after a talk (10-20 min unless set) is per bot (`readyAt`). */
 interface Group { recent: Script[] }
 
 export class ConversationBook {
@@ -43,6 +43,8 @@ export class ConversationBook {
     private readonly random: () => number,
     private readonly now: () => number,
     private readonly startChance: number = START_CHANCE,
+    /** 2026-12-02 (owner: more talk between the bots close by): the wait after a talk, from and to (s). */
+    private readonly waitSeconds: readonly [number, number] = WAIT_SECONDS,
   ) {}
 
   /** How many scripts are running. */
@@ -114,7 +116,8 @@ export class ConversationBook {
     const script = fresh[Math.min(fresh.length - 1, Math.floor(this.random() * fresh.length))]!;
     group.recent.push(script);
     if (group.recent.length > AVOID_LAST) group.recent.shift();
-    const readyAt = now + GROUP_WAIT_MIN_MS + this.random() * GROUP_WAIT_SPAN_MS;
+    const [waitMin, waitMax] = this.waitSeconds;
+    const readyAt = now + (waitMin + this.random() * (waitMax - waitMin)) * 1000;
     for (const s of speakers) this.readyAt.set(s.name, readyAt);
     this.groups.set(key, group);
     const run: Running = { speakers, world: speakers[0]!.worldId, script, next: 1, nextAt: 0, key };

@@ -1,13 +1,17 @@
 // What the bots say besides their whispered replies (2026-11-24): a shout every 3-5 minutes from one shouter (the
 // programs share it: each shouts as often as its share of the shouters allows), never a line said among the last 20,
 // and the Vietnamese speakers' small talk in nearby chat every 8-20 minutes when a player is near. The lines are the
-// settings' (`talk`), private.
+// settings' (`talk`), private. 2026-12-02 (owner: "reduce bot shouts especially shouts for selling/buying"): the buying
+// and selling shouts are a list apart, taken for only `tradeShare` of the shouts (10 % when not given).
 import type { WorldMessage } from '@flyffweb/protocol';
+import { keyHash } from './persona';
 import type { Lang, LangTalk, TalkPlan } from './settings';
 
 const MIN = 60_000;
 /** Lines said lately that are not said again. */
 const AVOID_LAST = 20;
+/** The share of shouts taken from the buying and selling lists when the settings give none. */
+const TRADE_SHARE = 0.1;
 
 /**
  * When one program's next shout is due: every 3-5 minutes (2026-11-24, owner: busier: the settings' `everySeconds`),
@@ -104,18 +108,42 @@ export function langLines(talk: TalkPlan | undefined, lang: Lang | undefined, li
   return talk?.langs?.[lang]?.[list] ?? [];
 }
 
-/** A shout for a bot of `lang`: its language's, else (Vietnamese: its own) today's default, never silent while any list has lines. */
-export function shoutLine(talk: TalkPlan, lang: Lang | undefined, shared: LinePicker, vi: LinePicker, own: LinePicker): string | undefined {
+/**
+ * A shout for a bot of `lang`: its language's, else (Vietnamese: its own) today's default, never silent while any list has
+ * lines. 2026-12-02: `tradeShare` of the time (when that list has lines) a buying or selling shout, from the same side.
+ */
+export function shoutLine(talk: TalkPlan, lang: Lang | undefined, shared: LinePicker, vi: LinePicker, own: LinePicker, random: () => number = Math.random): string | undefined {
   if (lang === 'vi' && talk.viShouts.length > 0) return vi.pick(talk.viShouts);
-  const mine = langLines(talk, lang, 'shouts');
-  if (mine.length > 0) return own.pick(mine);
-  return shared.pick(talk.shouts);
+  const mine = langLines(talk, lang, 'shouts'), mineTrade = langLines(talk, lang, 'tradeShouts');
+  const ownSide = mine.length > 0 || mineTrade.length > 0;
+  const plain = ownSide ? mine : talk.shouts, trade = ownSide ? mineTrade : (talk.tradeShouts ?? []);
+  const picker = ownSide ? own : shared;
+  const share = talk.tradeShare ?? TRADE_SHARE;
+  if (trade.length > 0 && (plain.length === 0 || random() < share)) return picker.pick(trade);
+  return picker.pick(plain);
 }
 
 /** The whisper replies of a bot of `lang`: its language's, else the default list. */
 export function repliesFor(defaults: readonly string[], talk: TalkPlan | undefined, lang: Lang | undefined): readonly string[] {
   const mine = langLines(talk, lang, 'replies');
   return mine.length > 0 ? mine : defaults;
+}
+
+/** 2026-12-02: what a party leader of `lang` whispers to a Party Finder joiner: its language's, else the shared list, else its replies. */
+export function partyNoLines(talk: TalkPlan | undefined, lang: Lang | undefined, replies: readonly string[]): readonly string[] {
+  const mine = langLines(talk, lang, 'partyNo');
+  if (mine.length > 0) return mine;
+  return talk?.partyNo !== undefined && talk.partyNo.length > 0 ? talk.partyNo : replies;
+}
+
+/**
+ * 2026-12-02: the language a bot talks in with the bots near it (its scripts): its own, else (none of its own) one of the
+ * settings' `chatLangs`, the same one every time (from its account); none when it has neither.
+ */
+export function chatLang(talk: TalkPlan | undefined, lang: Lang | undefined, account: string): Lang | undefined {
+  if (lang !== undefined) return lang;
+  const list = talk?.chatLangs ?? [];
+  return list.length === 0 ? undefined : list[keyHash(`${account}:chat`) % list.length];
 }
 
 /** `RANK_CAPTAIN` 3, `RANK_BOSS` 4, `RANK_MIDBOSS` 5, `RANK_SUPER` 7 (Resource/defineAttribute.h): a kill worth a line. */

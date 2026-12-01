@@ -171,9 +171,10 @@ async function main(): Promise<void> {
     const online = shouters.filter((c) => c.body.playing);
     online[Math.floor(Math.random() * online.length)]?.shout(shoutLines, viShoutLines);
   }, 5_000);
-  // 2026-11-25: scripted conversations between bots of one language (this program's bots only)
+  // 2026-11-25: scripted conversations between bots of one language (this program's bots only); 2026-12-02: the wait
+  // after a talk from the settings, and bots with no language of their own talk in one of `chatLangs` (`BotController.talker`)
   const scripts = Object.fromEntries(Object.entries(settings.talk?.langs ?? {}).map(([lang, t]) => [lang, t.scripts]));
-  const book = new ConversationBook(scripts, Math.random, () => Date.now());
+  const book = new ConversationBook(scripts, Math.random, () => Date.now(), undefined, settings.talk?.scriptWaitSeconds);
   const talkers = controllers.map((c) => c.talker());
   const talkTimer = setInterval(() => {
     try { book.tick(talkers); } catch (error) { log(`conversations: ${(error as Error).message}`); }
