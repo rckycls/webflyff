@@ -2565,6 +2565,12 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-shop .shop-stock-grid button:hover, .hud-shop .shop-stock-grid button.is-selected { border-color: #c8a34c; background: #f8e6a888; }
 .hud-shop .shop-stock-grid [hidden] { display: none; }
 .hud-shop .shop-stock-grid img { width: 30px; height: 30px; object-fit: contain; }
+/* custom (owner 2026-12-01): the shop's Buyback tab: the count top left, the minutes left bottom right, the empty line */
+.hud-shop .shop-stock-grid [data-buyback-key] { position: relative; }
+.hud-shop .shop-buyback-count, .hud-shop .shop-buyback-left { position: absolute; font: bold 9px/10px Arial, sans-serif; color: #ffffff; text-shadow: 0 0 2px #000000, 0 0 2px #000000; pointer-events: none; }
+.hud-shop .shop-buyback-count { left: 1px; top: 1px; }
+.hud-shop .shop-buyback-left { right: 1px; bottom: 0; color: #ffe494; }
+.hud-shop .shop-buyback-empty { grid-column: 1 / -1; margin: 6px 4px; font: 11px/14px Arial, sans-serif; color: #5a4a3a; text-align: center; }
 .shop-awaken { display: grid; grid-template-columns: auto 1fr 1fr 1fr; flex-shrink: 0; font-size: 11px; line-height: 16px; }
 .shop-awaken span:first-child { padding-right: 5px; }
 .shop-awaken span:not(:first-child) { background: #acaacb; color: #747294; padding-left: 4px; border-right: 1px solid #9694b7; }

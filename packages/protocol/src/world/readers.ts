@@ -9,6 +9,7 @@ import { HP_LAYER_READERS } from './hpLayer';
 import { CRAFT_CARD_READERS } from './craftCard'; // custom (owner 2026-11-19)
 import { PARTY_FINDER_READERS } from './partyFinder'; // custom (owner 2026-11-30)
 import { GUILD_FINDER_READERS } from './guildFinder'; // custom (owner 2026-11-30)
+import { SHOP_BUYBACK_READERS } from './shopBuyback'; // custom (owner 2026-12-01)
 import { TAX_READERS } from './tax';
 import { GUILD_COMBAT_READERS } from './guildCombat';
 import { POST_READERS } from './post';
@@ -272,6 +273,8 @@ export const WORLD_READERS: ReadonlyMap<number, MessageReader<WorldMessage>> =
     ...PARTY_FINDER_READERS,
     // custom (owner 2026-11-30): the Guild Finder's list (world/guildFinder.ts)
     ...GUILD_FINDER_READERS,
+    // custom (owner 2026-12-01): the Shop Buyback list (world/shopBuyback.ts)
+    ...SHOP_BUYBACK_READERS,
     // 2026-11-15: the tax rates, for the shop prices in item tooltips (world/tax.ts)
     ...TAX_READERS,
     // 2026-11-15 (social): the couple (world/couple.ts)

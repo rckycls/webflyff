@@ -79,6 +79,12 @@ export const PacketType = {
   GUILD_PUBLIC: 0x8fff0146,
   GUILD_FINDER: 0x8fff0147,
   GUILD_FINDER_JOIN: 0x8fff0148,
+  /**
+   * custom (owner 2026-12-01): Shop Buyback (world/shopBuyback.ts). Not in V15: added by the outer repo's
+   * patches/2026-12-01-shop-buyback.patch (`CDPSrvr::OnShopBuybackList`, `OnShopBuyback`).
+   */
+  SHOP_BUYBACK_LIST: 0x8fff0160,
+  SHOP_BUYBACK: 0x8fff0161,
   /** 2026-11-05: the upgrade cursor's packets (`MsgHdr.h`; world/upgrade.ts). */
   ENCHANT: 0xf000b024,
   PIERCING: 0xf000b025,

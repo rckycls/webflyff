@@ -86,6 +86,7 @@ export { writeHpLayer } from './hpLayer';
 export { writeCraftCard } from './craftCard';
 export { writePartyFinderList, writePartyPublic } from './partyFinder'; // custom (owner 2026-11-30)
 export { writeGuildFinderList } from './guildFinder'; // custom (owner 2026-11-30)
+export { writeShopBuybackList } from './shopBuyback'; // custom (owner 2026-12-01)
 export { writeTaxInfo } from './tax';
 // 2026-11-15 (social): the couple and the duels
 export {

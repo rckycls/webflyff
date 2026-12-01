@@ -34,10 +34,11 @@ import type { VipBagMessage } from './vipBag'; // 2026-11-19 (VIP perks)
 import type { CraftCardMessage } from './craftCard'; // custom (owner 2026-11-19)
 import type { PartyFinderMessage } from './partyFinder'; // custom (owner 2026-11-30)
 import type { GuildFinderMessage } from './guildFinder'; // custom (owner 2026-11-30)
+import type { ShopBuybackMessage } from './shopBuyback'; // custom (owner 2026-12-01)
 
 export type WorldMessage = ChatMessage | NpcMessage | ShopMessage | QuestMessage | PetMessage | FriendMessage | TradeMessage | VendorMessage
   | GuildMessage | GuildDirectMessage | BankMessage | GuildBankMessage | HousingMessage | GuildHouseMessage | PostMessage | LordMessage | HonorMessage | HpLayerMessage
-  | TaxMessage | CraftCardMessage | PartyFinderMessage | GuildFinderMessage
+  | TaxMessage | CraftCardMessage | PartyFinderMessage | GuildFinderMessage | ShopBuybackMessage
   | CoupleMessage | DuelMessage | GuildCombatMessage | PocketMessage | QueryEquipMessage | VipBagMessage
   | { type: 'profileStats'; values: number[] }
   | { type: 'addItem'; item: GroundItem }

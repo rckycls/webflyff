@@ -78,6 +78,8 @@ export interface TooltipContext {
   chipVendor?: boolean;
   /** 2026-11-10: with the vendor flag (`APP_VENDOR`), the personal shop's unit price (`m_nCost`, WndManager.cpp:5809-5822). */
   vendorCost?: number;
+  /** custom (owner 2026-12-01, Shop Buyback): a sale's buy-back price, for the whole stack (the shop's Buyback tab). */
+  buybackPrice?: number;
   /** 2026-11-09 (pets R2): the own player has the buff (`HasBuff( type, id )`), for PutPetFeedPocket. */
   hasBuff?: (buffType: number, id: number) => boolean;
   /** 2026-11-09 (pets R2): how many of the item the bag holds (`GetItemNumForClient`, MoverParam.cpp:3631-3646). */
@@ -621,7 +623,10 @@ export function itemTooltip(item: InventoryItem, prop: WebItemProp, data: Toolti
   const cost = itemCost(prop, option);
   const taxed = ctx.tax !== undefined && ctx.tax !== null && taxApplies(prop.id) ? ctx.tax : null;
   const beforeTax = (value: number): void => put(`\n${format('TID_GAME_TAX_RATE', withCommas(value))}`, TAX_LINE);
-  if (ctx.flag === 'shop' && cost !== -1) {
+  if (ctx.buybackPrice !== undefined) {
+    // custom (owner 2026-12-01): the Buyback tab's price, the World's (1.25x what the sale paid), V15's "Price : %s"
+    put(`\n${format('TID_GAME_TOOLTIP_COST2', withCommas(ctx.buybackPrice))}`, GENERAL);
+  } else if (ctx.flag === 'shop' && cost !== -1) {
     // 2026-11-15: a chip vendor's price, GetChipCost (dwReferValue1, -1 for none: then 1, as `nCost <= 0` gives)
     const chips = ctx.chipVendor === true;
     // 2026-11-19 (VIP perks): a VIP's penya price (OnBuyItem with patch 2026-11-19-vip-perks); the tax stays on the full one

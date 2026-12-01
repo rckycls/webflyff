@@ -1526,6 +1526,8 @@ export class WorldScreen {
       if (value.type === 'playSound') { this.sounds?.serverSound(value.sound); continue; }
       this.messageSounds(objectId, value, self);
       if (value.type === 'shopStock') { this.shopWindow?.receive(objectId, value.tabs); continue; }
+      // custom (owner 2026-12-01): the World's Shop Buyback list (hud/shopWindow.ts's Buyback tab)
+      if (value.type === 'shopBuyback') { this.shopWindow?.receiveBuyback(value.entries); continue; }
       // 2026-11-10: the personal shop's snapshots and its chat room (OnPVendor*, OnChatting)
       if (VENDOR_MESSAGES.has(value.type)) { this.personalShop?.apply(objectId, value); continue; }
       if (value.type === 'gmChat') {
@@ -2748,6 +2750,9 @@ export class WorldScreen {
       buyChip: (tab, id, count, itemId) => { this.sounds?.shop(); session.sendBuyChipItem(tab, id, count, itemId); },
       // custom (2026-11-29, bulk sell): a bulk sale's stacks after the first are quiet (one trade sound for the sale)
       sell: (id, count, quiet) => { if (quiet !== true) this.sounds?.shop(); session.sendSellItem(id, count); },
+      // custom (owner 2026-12-01): Shop Buyback: the list asked when a shop opens; a buy-back, with the trade sound
+      buybackList: () => session.sendShopBuybackList(),
+      buyback: (key) => { this.sounds?.shop(); session.sendShopBuyback(key); },
       alert: (text) => { if (text !== '' && this.messageBox?.isOpen !== true) this.messageBox?.open(text, 'ok', () => {}); },
       confirm: (text, ok) => { if (this.messageBox?.isOpen !== true) this.messageBox?.open(text, 'okCancel', ok); },
       // 2026-11-20 (mouse-drag-ui): the drags' boxes: a line, and the bag items a window holds
