@@ -98,6 +98,11 @@ function makeForm(onMade) {
   const expiresAt = el('input', { type: 'datetime-local', value: localInput(Date.now() + 7 * 86_400_000), 'aria-label': 'End time' });
   // owner 2026-11-20: the items come bound to the character that redeems (the game's binds flag)
   const bound = el('input', { type: 'checkbox', 'aria-label': 'Bound (can\'t trade)' });
+  // 2026-12-01 (owner): post the code to Discord #codes, and ping @everyone with it; off unless ticked
+  const discord = el('input', { type: 'checkbox', 'aria-label': 'Post to Discord #codes' });
+  const ping = el('input', { type: 'checkbox', 'aria-label': 'Ping @everyone' });
+  const discordNote = el('span', { class: 'small' });
+  let discordOn = false;
   const made = el('div');
   const capRow = el('label', {}, 'Most uses ', maxUses);
   const wordRow = el('label', {}, ' Code ', word);
@@ -110,9 +115,17 @@ function makeForm(onMade) {
     accountsRow.hidden = kind.value !== 'L';
     countRow.hidden = kind.value !== 'K';
     daysRow.hidden = vipLevel.value === '0';
+    const canPost = discordOn && kind.value !== 'K';
+    discord.disabled = !canPost;
+    if (!canPost) discord.checked = false;
+    ping.disabled = !discord.checked;
+    if (ping.disabled) ping.checked = false;
+    discordNote.textContent = !discordOn ? ' Discord is off: add DISCORD_CODES_WEBHOOK_URL to C:\\flyff-web\\.env (docs/2026-12-01-discord-codes.md).'
+      : kind.value === 'K' ? ' One-use codes are private: they are never posted.' : '';
   }
   kind.addEventListener('change', showKind);
   vipLevel.addEventListener('change', showKind);
+  discord.addEventListener('change', showKind);
   showKind();
   const go = el('button', { type: 'submit', text: 'Make' });
   const form = el('form', { class: 'card' },
@@ -126,6 +139,7 @@ function makeForm(onMade) {
     el('div', { class: 'row' }, el('label', {}, 'Who ', kind), ' ', capRow, wordRow, countRow),
     accountsRow,
     el('label', {}, 'Ends ', expiresAt, el('span', { class: 'small', text: ' (your time)' })),
+    el('div', { class: 'row' }, el('label', {}, discord, ' Post to Discord #codes'), ' ', el('label', {}, ping, ' Ping @everyone'), discordNote),
     ' ', go, message.node, made);
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -136,26 +150,57 @@ function makeForm(onMade) {
       const body = {
         label: label.value.trim(), vipLevel: Number(vipLevel.value), vipDays: Number(vipDays.value), items: stacks.filter((s) => s !== null),
         kind: kind.value, expiresAt: isoOf(expiresAt.value), bound: bound.checked,
+        ...(discord.checked && !discord.disabled ? { discord: true, ping: ping.checked } : {}),
         ...(kind.value === 'E' && maxUses.value.trim() !== '' ? { maxUses: Number(maxUses.value) } : {}),
         ...(kind.value !== 'K' && word.value.trim() !== '' ? { word: word.value.trim() } : {}),
         ...(kind.value === 'L' ? { accounts: accounts.value } : {}),
         ...(kind.value === 'K' ? { count: Number(count.value) } : {}),
       };
       const done = await api('codes.add', body, { write: true });
+      const madeText = done.keys.length === 1 ? `Made the code ${done.keys[0]}` : `Made ${done.keys.length} one-use codes`;
       fill(made, el('div', { class: 'card' },
-        el('p', { text: done.keys.length === 1 ? `Made the code ${done.keys[0]}.` : `Made ${done.keys.length} one-use codes.` }),
+        el('p', { text: `${madeText}.` }),
         done.keys.length > 1 ? el('pre', { class: 'small', text: done.keys.join('\n') }) : null,
         keyButtons(done.keys, body.label, message)));
       for (const i of items) i.clear();
+      // a second Make should not post again unless ticked again
+      discord.checked = false;
+      showKind();
       onMade();
+      // 2026-12-01: the code is made either way; a failed post only says why
+      if (done.discord && !done.discord.posted) {
+        message.problem(`${madeText}, but the Discord post failed: ${done.discord.problem}`);
+        return undefined;
+      }
+      if (done.discord?.posted) return `Made and posted to Discord #codes${body.ping ? ' with @everyone' : ''}.`;
       return 'Made. You can copy the codes now or later from the list.';
     })();
   });
-  return form;
+  return {
+    node: form,
+    /** Whether the webhook is set (codes.list's `discord`): the ticks are greyed out while it is not. */
+    setDiscord(on) { discordOn = on === true; showKind(); },
+  };
 }
 
-/** One code in the list, with its actions. */
-function codeCard(code, reload) {
+/** 2026-12-01: a code's "Post to Discord": asks first, with a Ping @everyone tick, in the card's space below. */
+function postPanel(code, more, message) {
+  const ping = el('input', { type: 'checkbox', 'aria-label': `Ping @everyone with code ${code.id}` });
+  const go = el('button', { type: 'button', text: 'Post now' });
+  const cancel = el('button', { type: 'button', class: 'quiet', text: 'Cancel' });
+  cancel.addEventListener('click', () => fill(more));
+  go.addEventListener('click', busy(go, message, async () => {
+    await api('codes.post', { id: code.id, ping: ping.checked }, { write: true });
+    fill(more);
+    return `Posted to Discord #codes${ping.checked ? ' with @everyone' : ''}.`;
+  }));
+  return el('div', { class: 'card' },
+    el('p', { class: 'small', text: `Post ${code.firstKey} to Discord #codes? Everyone in that channel will see the code.` }),
+    el('div', { class: 'row' }, el('label', {}, ping, ' Ping @everyone'), ' ', go, ' ', cancel));
+}
+
+/** One code in the list, with its actions. `discordOn`: the webhook is set (2026-12-01). */
+function codeCard(code, reload, discordOn) {
   const message = messageLine();
   const more = el('div');
   const label = el('input', { maxlength: '64', value: code.label, 'aria-label': `Name of code ${code.id}` });
@@ -199,23 +244,29 @@ function codeCard(code, reload) {
         el('td', { text: code.items.length === 0 ? '' : u.deliveredAt ? `Mailed to ${u.deliveredName ?? u.characterName}` : 'Waiting (mailed within 5 minutes)' })))))));
     return undefined;
   }));
+  // 2026-12-01: post an older code to Discord #codes, or post it again (never a one-use code; only while players can use it)
+  const post = code.kind === 'K' || code.state !== 'on' ? null
+    : el('button', { type: 'button', class: 'quiet', text: 'Post to Discord', ...(discordOn ? {} : { disabled: true, title: 'Discord is off: add DISCORD_CODES_WEBHOOK_URL to C:\\flyff-web\\.env' }) });
+  post?.addEventListener('click', () => { message.clear(); fill(more, postPanel(code, more, message)); });
   return el('div', { class: 'card' },
     el('h3', { text: `${code.label} · ${STATE_NAMES[code.state] ?? code.state}` }),
     el('p', { class: 'small', text: `${KIND_NAMES[code.kind]}${code.firstKey ? ` · ${code.firstKey}` : ''} · ${givesText(code)} · ${usesText(code)} · ends ${timeText(code.expiresAt)} · made by ${code.createdBy}` }),
-    el('div', { class: 'row' }, el('label', {}, 'Name ', label), el('label', {}, ' Ends ', expiresAt), ' ', save, ' ', toggle, ' ', keys, ' ', uses),
+    el('div', { class: 'row' }, el('label', {}, 'Name ', label), el('label', {}, ' Ends ', expiresAt), ' ', save, ' ', toggle, ' ', keys, ' ', uses, post ? ' ' : null, post),
     message.node, more);
 }
 
 export function codesView() {
   const message = messageLine();
   const list = el('div', { class: 'vip-list' });
+  const form = makeForm(() => void load());
   async function load() {
     try {
-      const { rows } = await api('codes.list', {});
-      fill(list, rows.length === 0 ? el('p', { class: 'small', text: 'No codes yet.' }) : rows.map((code) => codeCard(code, () => void load())));
+      const { rows, discord } = await api('codes.list', {});
+      form.setDiscord(discord);
+      fill(list, rows.length === 0 ? el('p', { class: 'small', text: 'No codes yet.' }) : rows.map((code) => codeCard(code, () => void load(), discord === true)));
     } catch (error) {
       message.problem(error.message);
     }
   }
-  return { node: el('div', { class: 'vip-view' }, makeForm(() => void load()), el('h3', { text: 'Codes' }), message.node, list), show: load };
+  return { node: el('div', { class: 'vip-view' }, form.node, el('h3', { text: 'Codes' }), message.node, list), show: load };
 }

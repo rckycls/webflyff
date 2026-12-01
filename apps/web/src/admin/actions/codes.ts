@@ -8,6 +8,8 @@
 import { newKey, normalizeKey, showKey } from '../../codes/codeKeys';
 import type { CodeAdminStore, CodeItem, CodeKind, CodeRow } from '../../codes/codeStore';
 import { CODE_KINDS } from '../../codes/codeStore';
+import { codeMessage, DISCORD_OFF } from '../../codes/discordCodes';
+import type { PostedCode, PostResult } from '../../codes/discordCodes';
 import type { HttpAnswer } from '../../signUpHandler';
 import type { ActionHandler, AdminDeps } from '../adminServer';
 import { runAudited } from '../audit';
@@ -62,7 +64,34 @@ const shown = (deps: AdminDeps, row: CodeRow) => ({
   ...row, firstKey: row.firstKey === null ? null : showKey(row.firstKey), items: named(deps, row.items), state: stateOf(row, deps.now()),
 });
 
-const list = withCodes(async (_body, _ctx, deps, codes) => reply(200, { rows: (await codes.list()).map((row) => shown(deps, row)) }));
+// 2026-12-01 (docs/superpowers/specs/2026-12-01-discord-codes-design.md): a code posted to Discord #codes through the
+// webhook in C:\flyff-web\.env. One-use codes are never posted (their keys are private); a listed code shows only how
+// many accounts it lists. A failed post never undoes or blocks the code: the panel shows the reason.
+const ONE_USE_PRIVATE = 'one-use codes are private, so they are never posted';
+const refused = (message: string): HttpAnswer => reply(409, { error: 'refused', message });
+const discordOn = (deps: AdminDeps): boolean => deps.discordCodes?.on() === true;
+
+async function postCode(deps: AdminDeps, code: PostedCode, ping: boolean): Promise<PostResult> {
+  if (code.kind === 'K') return { posted: false, problem: ONE_USE_PRIVATE };
+  const poster = deps.discordCodes;
+  if (poster === undefined || !poster.on()) return { posted: false, problem: DISCORD_OFF };
+  try {
+    return await poster.post(codeMessage(code, ping, deps.now()));
+  } catch (error) {
+    // the webhook poster never throws; this keeps a made code made whatever happens (no message: it could hold the link)
+    return { posted: false, problem: `the post failed (${(error as Error)?.name ?? 'error'})` };
+  }
+}
+
+/** A tick of the form: missing is false; anything else than true or false is `undefined`. */
+function tick(body: Record<string, unknown>, key: string): boolean | undefined {
+  const value = body[key];
+  return value === undefined ? false : typeof value === 'boolean' ? value : undefined;
+}
+
+const list = withCodes(async (_body, _ctx, deps, codes) => reply(200, {
+  rows: (await codes.list()).map((row) => shown(deps, row)), discord: discordOn(deps),
+}));
 
 const get = withCodes(async (body, _ctx, deps, codes) => {
   const id = intField(body, 'id', 1, 2_147_483_647);
@@ -140,13 +169,33 @@ const add = withCodes(async (body, ctx, deps, codes) => {
   // owner 2026-11-20: "Bound (can't trade)": its items come with the game's binds flag
   if (body.bound !== undefined && typeof body.bound !== 'boolean') return invalid('bound');
   const bound = body.bound === true;
+  // 2026-12-01: "Post to Discord #codes" and "Ping @everyone"
+  const discord = tick(body, 'discord');
+  if (discord === undefined) return invalid('discord');
+  const ping = tick(body, 'ping');
+  if (ping === undefined) return invalid('ping');
 
-  const before = { label, kind, vipLevel, vipDays, items, bound, maxUses, keys: codeKeys.length, accounts: accounts.length, expiresAt };
+  const before = {
+    label, kind, vipLevel, vipDays, items, bound, maxUses, keys: codeKeys.length, accounts: accounts.length, expiresAt,
+    ...(discord ? { discord, ping } : {}),
+  };
   return runAudited(deps, ctx, { action: 'codes.add', before }, async () => {
     const done = await codes.add({
       label, kind: kind as CodeKind, vipLevel, vipDays, maxUses, expiresAt, items, keys: codeKeys, accounts, admin: ctx.session.user, bound,
     });
-    if ('id' in done) return { answer: okReply({ id: done.id, keys: codeKeys.map(showKey) }), result: 'ok', after: { id: done.id } };
+    if ('id' in done) {
+      const keys = codeKeys.map(showKey);
+      if (!discord) return { answer: okReply({ id: done.id, keys }), result: 'ok', after: { id: done.id } };
+      const posted = await postCode(deps, {
+        label, kind: kind as CodeKind, key: keys[0]!, vipLevel, vipDays, items: named(deps, items), bound, maxUses, uses: 0,
+        accounts: accounts.length, expiresAt,
+      }, ping);
+      return {
+        answer: okReply({ id: done.id, keys, discord: posted }),
+        result: 'ok',
+        after: { id: done.id, discord: posted.posted ? 'posted' : posted.problem },
+      };
+    }
     if (done.refused === 'key_taken') {
       const answer = kind === 'K'
         ? reply(409, { error: 'refused', message: 'A new code matched an old one: press Make again.' })
@@ -177,11 +226,38 @@ const save = withCodes(async (body, ctx, deps, codes) => {
     : { answer: notFound(), result: 'refused', after: { id } }));
 });
 
+const STATE_TEXT = { off: 'turned off', expired: 'expired', used_up: 'used up' } as const;
+
+/** 2026-12-01: a code's "Post to Discord" (to post an older code, or post one again). */
+const post = withCodes(async (body, ctx, deps, codes) => {
+  const id = intField(body, 'id', 1, 2_147_483_647);
+  if (id === undefined) return invalid('id');
+  const ping = tick(body, 'ping');
+  if (ping === undefined) return invalid('ping');
+  const code = await codes.get(id);
+  if (code === undefined) return notFound();
+  if (code.kind === 'K' || code.firstKey === null) return refused('One-use codes are private: they are never posted.');
+  const state = stateOf(code, deps.now());
+  if (state !== 'on') return refused(`This code is ${STATE_TEXT[state]}, so players can't use it: it is not posted.`);
+  if (!discordOn(deps)) return refused(`${DISCORD_OFF}.`);
+  const key = showKey(code.firstKey);
+  return runAudited(deps, ctx, { action: 'codes.post', before: { id, ping } }, async () => {
+    const posted = await postCode(deps, {
+      label: code.label, kind: code.kind, key, vipLevel: code.vipLevel, vipDays: code.vipDays, items: named(deps, code.items),
+      bound: code.bound, maxUses: code.maxUses, uses: code.uses, accounts: code.accounts.length, expiresAt: code.expiresAt,
+    }, ping);
+    return posted.posted
+      ? { answer: okReply(), result: 'ok', after: { id, discord: 'posted' } }
+      : { answer: refused(`The Discord post failed: ${posted.problem}`), result: 'failed', after: { id, discord: posted.problem } };
+  });
+});
+
 export const CODE_ACTIONS = {
   'codes.list': list,
   'codes.get': get,
   'codes.add': add,
   'codes.save': save,
+  'codes.post': post,
   'codes.keys': keys,
   'codes.uses': uses,
 } satisfies Record<string, ActionHandler>;
