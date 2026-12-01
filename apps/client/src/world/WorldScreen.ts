@@ -2043,6 +2043,12 @@ export class WorldScreen {
     this.buffStatus = new BuffStatus(this.hudArt!, doc, {
       items: this.data!.itemProps, onReturnScroll: () => this.returnScroll?.goBack(), now: () => performance.now(),
       texts: (tid) => this.data?.texts.get(tid)?.text, place: this.buffPlace, onPlace: (at) => { this.buffPlace = at; },
+      // 2026-12-02: a double-click on an icon flips it across / down, kept over a reload (g_Option.m_BuffStatusMode)
+      vertical: this.gameOptions.buffsVertical,
+      onLayout: (vertical) => {
+        this.gameOptions.buffsVertical = vertical;
+        saveGameOptions(autoPlayStorage(), this.gameOptions);
+      },
       onPartySummon: () => this.itemWindows?.partySummonBuff(),
       // 2026-11-10: the angel's icon: its percent, its blink at 100, and a press on a PK server (WndWorld.cpp:6769-6794)
       angelPercent: (itemId) => (isAngelBuff(this.data?.itemProps.get(itemId)) ? this.ownAngelPercent(itemId) : null),
