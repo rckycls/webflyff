@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LinePicker, Reactor, ShoutClock, ShoutFullWatch, TalkTimer, isBigRank, langLines, repliesFor, shoutLine } from '../src/talk';
+import { LinePicker, Reactor, ShoutClock, ShoutFullWatch, TalkTimer, chatLang, isBigRank, langLines, partyNoLines, repliesFor, shoutLine } from '../src/talk';
 import { Refusals } from '../src/refusals';
 import type { RefusalSends } from '../src/refusals';
 import type { TalkPlan } from '../src/settings';
@@ -176,5 +176,67 @@ describe('Reactor (a death or kill line, at most one a minute)', () => {
     r.react('death', plan(), 'pt');
     r.react('death', undefined, 'th');
     expect(said).toEqual([]);
+  });
+});
+
+describe('buying and selling shouts apart (2026-12-02: owner, fewer buy/sell shouts)', () => {
+  const pickers = () => [new LinePicker(() => 0), new LinePicker(() => 0), new LinePicker(() => 0)] as const;
+  const trade = (): TalkPlan => ({ ...plan(), tradeShouts: ['S> default'], tradeShare: 0.2,
+    langs: { ...plan().langs, th: { ...plan().langs!.th!, tradeShouts: ['S> th'] }, en: { shouts: [], lines: [], replies: [], deaths: [], kills: [], scripts: [], tradeShouts: ['S> en'] } } });
+
+  it('takes a trade shout only for tradeShare of the shouts, from the same side', () => {
+    const [a, b, c] = pickers();
+    expect(shoutLine(trade(), undefined, a, b, c, () => 0.19)).toBe('S> default');
+    expect(shoutLine(trade(), undefined, a, b, c, () => 0.2)).toBe('default shout');
+    expect(shoutLine(trade(), 'th', a, b, c, () => 0.1)).toBe('S> th');
+    expect(shoutLine(trade(), 'th', a, b, c, () => 0.5)).toBe('th shout');
+  });
+
+  it('10 % when the settings give no share; a language with only trade shouts shouts them; vi keeps its own', () => {
+    const [a, b, c] = pickers();
+    const plain = { ...trade(), tradeShare: undefined };
+    expect(shoutLine(plain, undefined, a, b, c, () => 0.09)).toBe('S> default');
+    expect(shoutLine(plain, undefined, a, b, c, () => 0.1)).toBe('default shout');
+    expect(shoutLine(trade(), 'en', a, b, c, () => 0.9)).toBe('S> en');
+    expect(shoutLine(trade(), 'vi', a, b, c, () => 0)).toBe('vi shout');
+    // no trade list: the old way, whatever the share
+    expect(shoutLine({ ...plan(), tradeShare: 1 }, undefined, a, b, c, () => 0)).toBe('default shout');
+  });
+
+  it('over many shouts the trade share holds', () => {
+    let r = 0;
+    const random = () => { r = (r + 0.6180339887) % 1; return r; };
+    const picker = new LinePicker(random);
+    const t: TalkPlan = { ...plan(), shouts: Array.from({ length: 30 }, (_, i) => `lfg ${i}`), tradeShouts: Array.from({ length: 30 }, (_, i) => `S> ${i}`), tradeShare: 0.1 };
+    let sold = 0;
+    for (let i = 0; i < 1000; i++) if (shoutLine(t, undefined, picker, picker, picker, random)!.startsWith('S>')) sold++;
+    expect(sold).toBeGreaterThan(60);
+    expect(sold).toBeLessThan(140);
+  });
+});
+
+describe('Party Finder whispers and chat languages (2026-12-02)', () => {
+  it("a leader's whisper to a Finder joiner: its language's, else the shared list, else its replies", () => {
+    const t: TalkPlan = { ...plan(), partyNo: ['shared no'], langs: { ...plan().langs, th: { ...plan().langs!.th!, partyNo: ['th no'] } } };
+    expect(partyNoLines(t, 'th', ['reply'])).toEqual(['th no']);
+    expect(partyNoLines(t, 'pt', ['reply'])).toEqual(['shared no']);
+    expect(partyNoLines(t, undefined, ['reply'])).toEqual(['shared no']);
+    expect(partyNoLines(plan(), 'th', ['reply'])).toEqual(['reply']);
+    expect(partyNoLines(undefined, undefined, ['reply'])).toEqual(['reply']);
+  });
+
+  it("a bot's own language first; one with none talks in one of chatLangs, always the same; none without them", () => {
+    const t: TalkPlan = { ...plan(), chatLangs: ['tl', 'en'] };
+    expect(chatLang(t, 'th', 'bot01')).toBe('th');
+    expect(chatLang(t, 'vi', 'bot01')).toBe('vi');
+    expect(chatLang(plan(), undefined, 'bot01')).toBeUndefined();
+    expect(chatLang(undefined, undefined, 'bot01')).toBeUndefined();
+    const got = new Set<string | undefined>();
+    for (let i = 1; i <= 40; i++) {
+      const lang = chatLang(t, undefined, `bot${i}`);
+      expect(chatLang(t, undefined, `bot${i}`)).toBe(lang);
+      got.add(lang);
+    }
+    expect([...got].sort()).toEqual(['en', 'tl']);
   });
 });

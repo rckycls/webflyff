@@ -400,3 +400,46 @@ describe('giants role target', () => {
     expect(() => parseSettings(v)).toThrow(/regions\.b\.roleTargets\.giants/);
   });
 });
+
+describe('talk settings of 2026-12-02 (fewer buy/sell shouts, more talk close by, Party Finder whispers)', () => {
+  const lt = (): Record<string, any> => ({ shouts: ['lf party'], lines: ['hello'], replies: ['hi'], deaths: ['ouch'], kills: ['got it'], scripts: [] });
+
+  it('takes trade shouts, their share, chat languages, the wait after a talk and Party Finder whispers', () => {
+    const v = valid();
+    v.talk = {
+      shouts: ['s'], viShouts: [], viLines: [], tradeShouts: ['S> sun'], tradeShare: 0.05, chatLangs: ['tl', 'tl', 'en'],
+      scriptWaitSeconds: [240, 480], partyNo: ['sorry, full'],
+      langs: { tl: { ...lt(), tradeShouts: ['WTS'], partyNo: ['pasensya'] }, en: lt() },
+    };
+    const t = parseSettings(v).talk!;
+    expect(t.tradeShouts).toEqual(['S> sun']);
+    expect(t.tradeShare).toBe(0.05);
+    expect(t.chatLangs).toEqual(['tl', 'tl', 'en']);
+    expect(t.scriptWaitSeconds).toEqual([240, 480]);
+    expect(t.partyNo).toEqual(['sorry, full']);
+    expect(t.langs!.tl!.tradeShouts).toEqual(['WTS']);
+    expect(t.langs!.tl!.partyNo).toEqual(['pasensya']);
+    expect(t.langs!.en!.tradeShouts).toBeUndefined();
+  });
+
+  it('none of them is needed: a file of before reads as before', () => {
+    const v = valid();
+    v.talk = { shouts: ['s'], viShouts: [], viLines: [], langs: { en: lt() } };
+    const t = parseSettings(v).talk!;
+    expect(t).toEqual({ shouts: ['s'], viShouts: [], viLines: [], langs: { en: { ...lt() } } });
+  });
+
+  it('refuses a share above 1, vi or a language without talk in chatLangs, and a wait from more to less', () => {
+    const base = () => { const v = valid(); v.talk = { shouts: ['s'], viShouts: [], viLines: [], langs: { en: lt() } }; return v; };
+    const a = base(); a.talk.tradeShare = 1.5;
+    expect(() => parseSettings(a)).toThrow(/talk\.tradeShare/);
+    const b = base(); b.talk.chatLangs = ['vi'];
+    expect(() => parseSettings(b)).toThrow(/talk\.chatLangs\[0\]/);
+    const c = base(); c.talk.chatLangs = ['en', 'th'];
+    expect(() => parseSettings(c)).toThrow(/talk\.chatLangs\[1\]/);
+    const d = base(); d.talk.scriptWaitSeconds = [600, 300];
+    expect(() => parseSettings(d)).toThrow(/talk\.scriptWaitSeconds/);
+    const e = base(); e.talk.langs.en.tradeShouts = ['x'.repeat(101)];
+    expect(() => parseSettings(e)).toThrow(/talk\.langs\.en\.tradeShouts\[0\]/);
+  });
+});

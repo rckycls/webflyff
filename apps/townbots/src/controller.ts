@@ -17,8 +17,8 @@ import type { BotBody } from './body';
 import { RealPlayerClaims } from './claims';
 import { AutoPlayFeed, headlessHooks, leaveClaimedFocus } from './hooks';
 import type { PartyHooks } from './hooks';
-import { PartyMembers, acceptsInvite, pickPartner, supportSkills } from './party';
-import { LinePicker, Reactor, ShoutFullWatch, TalkTimer, isBigRank, langLines, repliesFor, shoutLine } from './talk';
+import { PartyMembers, PublicParty, acceptsInvite, pickPartner, supportSkills } from './party';
+import { LinePicker, Reactor, ShoutFullWatch, TalkTimer, chatLang, isBigRank, langLines, partyNoLines, repliesFor, shoutLine } from './talk';
 import type { PartyBook, PartyMate } from './party';
 import { ignName } from './names';
 import type { BotNames } from './names';
@@ -116,6 +116,8 @@ export class BotController {
   /** 2026-11-24: its party in the game, and when its leader last invited each mate (by account). */
   private readonly party = new PartyMembers();
   private readonly invitedAt = new Map<string, number>();
+  /** 2026-12-02: a roster party's bot: its party public while it leads it, and Party Finder joiners taken out. */
+  private readonly publicParty: PublicParty | undefined;
   /** 2026-11-24: when a sold-out vendor last relogged for its restock. */
   private readonly relogs = new VendorRelog(Date.now());
   /** When a party's leader next looks for its mates in view (ms). */
@@ -165,6 +167,24 @@ export class BotController {
       ofObject: (id) => body.nameOf(id),
       ofPlayer: (id) => body.nameOfPlayer(id),
     });
+    if (body.spec.party !== undefined) {
+      const partyNo = new LinePicker(w.random);
+      const replies = repliesFor(w.settings.replies, w.settings.talk, body.spec.lang);
+      this.publicParty = new PublicParty({
+        setPublic: (on) => session()?.sendPartyPublic(on),
+        remove: (playerId) => session()?.sendRemovePartyMember(playerId),
+        whisper: (to) => {
+          const line = partyNo.pick(partyNoLines(w.settings.talk, body.spec.lang, replies));
+          w.log(`${this.name} takes ${to} out of its party (joined from the Party Finder)`);
+          if (line === undefined) return;
+          try { session()?.sendChat('whisper', line, to); } catch { /* a name the chat cannot take */ }
+        },
+      }, w.random, () => Date.now(), {
+        ownPlayerId: () => body.self()?.added.player?.playerId,
+        ownName: () => this.name,
+        isBot: (other) => w.botNames.has(other),
+      });
+    }
     this.safety = new SafetyNet((why) => {
       w.log(`${this.name}: ${why}`);
       w.fighting.allowed = false;
@@ -172,6 +192,7 @@ export class BotController {
     body.onMessage = (objectId, message) => {
       if (message.type === 'setPlayerName') this.renamed(message.playerId, message.name);
       this.party.onMessage(message);
+      this.publicParty?.onMessage(message);
       this.shoutFull.onMessage(message);
       // an invite from its own party's leader is taken; every other one is refused, as before
       if (!(message.type === 'partyRequest' && this.takeInvite(message.leaderName, message.leader, message.member))) this.refusals.onMessage(objectId, message);
@@ -253,6 +274,7 @@ export class BotController {
     }
     this.renameStep();
     this.inviteMates(now);
+    this.publicParty?.step();
     this.talkStep(now);
     if (!this.w.fighting.allowed && this.runner?.role === 'farming') {
       this.runner.stop();
@@ -335,7 +357,10 @@ export class BotController {
   /** The bot left the world (or is changing worlds): its role ends and is free. */
   end(sessionOver = false): void {
     // a new session: the server gives the party again (a world change keeps it)
-    if (sessionOver) this.party.ids = [];
+    if (sessionOver) {
+      this.party.ids = [];
+      this.publicParty?.reset();
+    }
     this.runner?.stop();
     this.runner = undefined;
     this.feed = undefined;
@@ -674,7 +699,8 @@ export class BotController {
     const self = this;
     return {
       name: this.name,
-      lang: this.body.spec.lang,
+      // 2026-12-02: a bot with no language of its own talks in one of the settings' `chatLangs`
+      lang: chatLang(this.w.settings.talk, this.body.spec.lang, this.key),
       get worldId() { return self.body.worldId(); },
       get pos() { return self.body.self()?.act.body.pos as Vec3 | undefined; },
       get busy() {

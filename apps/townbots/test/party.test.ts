@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PartyBook, PartyMembers, acceptsInvite, pickPartner, supportSkills } from '../src/party';
+import { PartyBook, PartyMembers, PublicParty, acceptsInvite, pickPartner, supportSkills } from '../src/party';
 import type { Spot } from '../src/settings';
 
 const SPOT: Spot = { id: 'north', center: [100, 0, 100], radius: 15, kinds: [20], minLevel: 1, maxLevel: 99, route: 'north', max: 3 };
@@ -95,5 +95,77 @@ describe('supportSkills', () => {
     const slots = [{ skill: 44, level: 3 }, { skill: 45, level: 1 }, { skill: 49, level: 2 }, { skill: 53, level: 0 }, { skill: 60, level: 5 }, { skill: 70, level: 1 }, { skill: 71, level: 1 }];
     expect(supportSkills(slots, data)).toEqual({ heals: [0], resurrect: 1, buffs: [2, 6] });
     expect(supportSkills([{ skill: 60, level: 1 }], data)).toEqual({ heals: [], resurrect: null, buffs: [] });
+  });
+});
+
+describe('PublicParty (2026-12-02: the bots\' parties public in the Party Finder)', () => {
+  const member = (playerId: number, memberName: string, ids: number[]) =>
+    ({ type: 'partyMember', playerId, leaderName: 'Lead', memberName, party: { members: ids.map((id) => ({ playerId: id, removed: false })) } }) as never;
+
+  function setup(own = 7) {
+    let t = 0;
+    const sent: string[] = [];
+    const p = new PublicParty({
+      setPublic: (on) => sent.push(`public ${on}`),
+      remove: (id) => sent.push(`remove ${id}`),
+      whisper: (name) => sent.push(`whisper ${name}`),
+    }, () => 0, () => t, { ownPlayerId: () => own, ownName: () => 'Lead', isBot: (name) => name === 'Mate' || name === 'Mate2' });
+    return { p, sent, at: (ms: number) => { t = ms; } };
+  }
+
+  it('as the leader it ticks Public once the party is there, and again a minute later while the World says it is not', () => {
+    const { p, sent, at } = setup();
+    p.step();
+    expect(sent).toEqual([]);
+    p.onMessage(member(8, 'Mate', [7, 8]));
+    p.step();
+    expect(sent).toEqual(['public true']);
+    p.onMessage({ type: 'partyPublic', isPublic: false } as never);
+    at(59_999); p.step();
+    expect(sent).toEqual(['public true']);
+    at(60_000); p.step();
+    expect(sent).toEqual(['public true', 'public true']);
+    p.onMessage({ type: 'partyPublic', isPublic: true } as never);
+    at(999_999); p.step();
+    expect(sent).toHaveLength(2);
+  });
+
+  it('a player who joined from the Finder gets a whisper and is taken out 3-6 s later; bots stay', () => {
+    const { p, sent, at } = setup();
+    p.onMessage(member(8, 'Mate', [7, 8]));
+    p.onMessage({ type: 'partyPublic', isPublic: true } as never);
+    p.onMessage(member(30, 'Stranger', [7, 8, 30]));
+    p.onMessage(member(9, 'Mate2', [7, 8, 30, 9]));
+    at(2_999); p.step();
+    expect(sent).toEqual([]);
+    at(3_000); p.step();
+    expect(sent).toEqual(['whisper Stranger', 'remove 30']);
+    at(10_000); p.step();
+    expect(sent).toHaveLength(2);
+  });
+
+  it('a joiner who left on their own is let be; a bot that does not lead does nothing', () => {
+    const { p, sent, at } = setup();
+    p.onMessage(member(30, 'Stranger', [7, 30]));
+    p.onMessage(member(30, 'Stranger', [7, 8]));
+    p.onMessage({ type: 'partyPublic', isPublic: true } as never);
+    at(10_000); p.step();
+    expect(sent).toEqual([]);
+    const other = setup(8);
+    other.p.onMessage(member(30, 'Stranger', [7, 8, 30]));
+    other.at(10_000); other.p.step();
+    expect(other.sent).toEqual([]);
+  });
+
+  it('out of the party (or a new session) it forgets it all', () => {
+    const { p, sent, at } = setup();
+    p.onMessage(member(30, 'Stranger', [7, 30]));
+    p.onMessage({ type: 'partyMember', playerId: 7, leaderName: '', memberName: '', party: null } as never);
+    at(10_000); p.step();
+    expect(sent).toEqual([]);
+    p.onMessage(member(8, 'Mate', [7, 8]));
+    p.reset();
+    p.step();
+    expect(sent).toEqual([]);
   });
 });

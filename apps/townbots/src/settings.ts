@@ -158,12 +158,37 @@ export interface TalkPlan {
   fullShout?: number;
   /** How often a shout comes across all the bots, from and to (seconds; 2026-11-24; 180-300 when not given). */
   shoutEverySeconds?: [number, number];
+  /**
+   * 2026-12-02 (owner: fewer buy/sell shouts): the buying and selling shouts, apart, and the share of shouts taken from
+   * them (0-1; 0.1 when not given). A language's own `tradeShouts` go with its `shouts` the same way.
+   */
+  tradeShouts?: string[];
+  tradeShare?: number;
+  /**
+   * 2026-12-02 (owner: more talk between the bots close by): the languages a bot with no language of its own talks in
+   * with the bots near it (their `scripts`), one per bot from its account (a language listed twice is picked twice as
+   * often); none: such a bot takes no part, as before. Its shouts, small talk and replies stay as they were.
+   */
+  chatLangs?: Array<Exclude<Lang, 'vi'>>;
+  /** How long a bot waits after a talk before it starts another, from and to (seconds; 600-1200 when not given). */
+  scriptWaitSeconds?: [number, number];
+  /**
+   * 2026-12-02: what a party's leader whispers to a player who joined its party from the Party Finder, before it takes
+   * them out of it (a language's own `partyNo` first; the bot's replies when there are none).
+   */
+  partyNo?: string[];
   /** The other languages' own talk, by language (not Vietnamese: it has its own lists above). */
   langs?: Partial<Record<Exclude<Lang, 'vi'>, LangTalk>>;
 }
 
-/** One language's talk: shouts, small talk, replies, a line on dying and on a kill, and scripted talks between bots. */
-export interface LangTalk { shouts: string[]; lines: string[]; replies: string[]; deaths: string[]; kills: string[]; scripts: Script[] }
+/**
+ * One language's talk: shouts, small talk, replies, a line on dying and on a kill, and scripted talks between bots;
+ * 2026-12-02: its buying and selling shouts apart (`TalkPlan.tradeShare`), and its Party Finder whispers.
+ */
+export interface LangTalk {
+  shouts: string[]; lines: string[]; replies: string[]; deaths: string[]; kills: string[]; scripts: Script[];
+  tradeShouts?: string[]; partyNo?: string[];
+}
 
 /** A talk between 2 or 3 bots: 3 to 8 lines, `who` being the speaker's number. */
 export interface Script { speakers: 2 | 3; lines: Array<{ who: 0 | 1 | 2; text: string }> }
@@ -523,6 +548,8 @@ function langTalk(value: unknown, path: string): LangTalk {
     shouts: lines(t.shouts, `${path}.shouts`), lines: lines(t.lines, `${path}.lines`), replies: lines(t.replies, `${path}.replies`),
     deaths: lines(t.deaths, `${path}.deaths`), kills: lines(t.kills, `${path}.kills`),
     scripts: arr(t.scripts, `${path}.scripts`).map((v, i) => script(v, `${path}.scripts[${i}]`)),
+    ...(t.tradeShouts === undefined ? {} : { tradeShouts: lines(t.tradeShouts, `${path}.tradeShouts`) }),
+    ...(t.partyNo === undefined ? {} : { partyNo: lines(t.partyNo, `${path}.partyNo`) }),
   };
 }
 
@@ -537,11 +564,30 @@ function langs(value: unknown, path: string): NonNullable<TalkPlan['langs']> {
 
 function talk(value: unknown, path: string): TalkPlan {
   const t = obj(value, path);
+  const parsedLangs = t.langs === undefined ? undefined : langs(t.langs, `${path}.langs`);
+  let chatLangs: TalkPlan['chatLangs'];
+  if (t.chatLangs !== undefined) {
+    chatLangs = arr(t.chatLangs, `${path}.chatLangs`).map((v, i) => {
+      if (v !== 'th' && v !== 'pt' && v !== 'en' && v !== 'tl') fail(`${path}.chatLangs[${i}]`, 'must be th, pt, en or tl');
+      if (parsedLangs?.[v] === undefined) fail(`${path}.chatLangs[${i}]`, `names a language ${path}.langs does not have`);
+      return v;
+    });
+  }
+  let tradeShare: number | undefined;
+  if (t.tradeShare !== undefined) {
+    tradeShare = num(t.tradeShare, `${path}.tradeShare`);
+    if (tradeShare < 0 || tradeShare > 1) fail(`${path}.tradeShare`, 'must be from 0 to 1');
+  }
   return {
     shouts: lines(t.shouts, `${path}.shouts`), viShouts: lines(t.viShouts, `${path}.viShouts`), viLines: lines(t.viLines, `${path}.viLines`),
     ...(t.fullShout === undefined ? {} : { fullShout: int(t.fullShout, `${path}.fullShout`, 1) }),
     ...(t.shoutEverySeconds === undefined ? {} : { shoutEverySeconds: secondsRange(t.shoutEverySeconds, `${path}.shoutEverySeconds`) }),
-    ...(t.langs === undefined ? {} : { langs: langs(t.langs, `${path}.langs`) }),
+    ...(t.tradeShouts === undefined ? {} : { tradeShouts: lines(t.tradeShouts, `${path}.tradeShouts`) }),
+    ...(tradeShare === undefined ? {} : { tradeShare }),
+    ...(chatLangs === undefined ? {} : { chatLangs }),
+    ...(t.scriptWaitSeconds === undefined ? {} : { scriptWaitSeconds: secondsRange(t.scriptWaitSeconds, `${path}.scriptWaitSeconds`) }),
+    ...(t.partyNo === undefined ? {} : { partyNo: lines(t.partyNo, `${path}.partyNo`) }),
+    ...(parsedLangs === undefined ? {} : { langs: parsedLangs }),
   };
 }
 
