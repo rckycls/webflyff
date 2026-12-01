@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { newVagrantOwn } from '@flyffweb/testkit';
 import { InventoryWindow, LOCKED_PLACE_TEXT } from '../src/world/hud/inventoryWindow';
+import { setLayoutBottom } from '../src/world/hud/frame';
 import { OwnState } from '../src/world/OwnState';
 import { STARTER_EQUIPMENT, newVagrant, ownAdded, ownGameData, itemProp } from './helpers/ownState';
 
@@ -38,7 +39,8 @@ describe('inventory window', () => {
     document.body.append(ui.frame.element);
     ui.toggle(own);
     expect(ui.frame.element.style.width).toBe('240px');
-    expect(ui.frame.element.style.height).toBe('464px');
+    // 2026-12-01 ("Taller, 6 across"): 9 bag rows on a layer not laid out (jsdom's): V15's 464 px and 5 rows of 32
+    expect(ui.frame.element.style.height).toBe('624px');
     expect(ui.frame.element.querySelector('[data-equipment-part="10"]')).not.toBeNull();
     expect(ui.frame.element.querySelector('.inventory-preview')).not.toBeNull();
     expect(ui.frame.element.querySelectorAll('[data-bag-slot]')).toHaveLength(102); // 2026-11-24 (vip-bag-slots)
@@ -49,6 +51,42 @@ describe('inventory window', () => {
     expect(ui.frame.element.querySelector('[data-item-action]')).toBeNull();
     expect(own.inventory!.get(6)?.count).toBe(7);
     ui.dispose();
+  });
+  it('2026-12-01 ("Taller, 6 across"): a PC shows 9 bag rows, fewer (never under 4) on a short layer, art from V15 strips', () => {
+    const own = newVagrant();
+    const layer = document.createElement('div'); document.body.append(layer);
+    let height = 720;
+    Object.defineProperty(layer, 'clientHeight', { configurable: true, get: () => height });
+    Object.defineProperty(layer, 'clientWidth', { configurable: true, get: () => 1280 });
+    setLayoutBottom(layer, 48);
+    const ui = new InventoryWindow({ url: () => '', sheets: null }, ownGameData(), {
+      use: vi.fn(), equip: vi.fn(), drop: vi.fn(), move: vi.fn(), shortcut: vi.fn(),
+    });
+    layer.append(ui.frame.element);
+    const art = () => [...ui.frame.element.querySelectorAll<HTMLElement>('.hud-window-frame > .inventory-frame-art')]
+      .map((piece) => [piece.style.top, piece.style.height, piece.style.backgroundPosition].join(' '));
+    // 1280 x 720 less the task bar's 48: 672 px of room, the 9 rows' 624 fit
+    ui.toggle(own);
+    expect(ui.frame.element.style.height).toBe('624px');
+    expect(ui.frame.element.style.getPropertyValue('--inventory-bag-rows')).toBe('9');
+    expect(art()).toEqual([
+      '0px 304px 0px 0px',
+      ...Array.from({ length: 7 }, (_, i) => `${304 + i * 32}px 32px 0px -304px`),
+      '528px 96px 0px -368px',
+    ]);
+    expect(ui.frame.element.querySelectorAll('[data-bag-slot]')).toHaveLength(102);
+    ui.frame.close();
+    // 1366 x 650: 602 px of room, 8 rows (592 px)
+    height = 650; ui.toggle(own);
+    expect(ui.frame.element.style.height).toBe('592px');
+    expect(ui.frame.element.dataset.bagRows).toBe('8');
+    // a screen made shorter while the bag is open: the next update lays it out again; never under 4 rows (V15's 464 px)
+    height = 400; ui.update(own);
+    expect(ui.frame.element.dataset.bagRows).toBe('4');
+    expect(art()).toEqual(['0px 304px 0px 0px', '304px 32px 0px -304px', '336px 32px 0px -304px', '368px 96px 0px -368px']);
+    height = 720; ui.update(own);
+    expect(ui.frame.element.dataset.bagRows).toBe('9');
+    ui.dispose(); layer.remove();
   });
   it('2026-12-01 ("102 for all"): with no limit sent every one of the 102 places is open, and nothing says VIP', () => {
     const own = newVagrant();

@@ -100,6 +100,30 @@ test('inventory, item requests, ground pickup and scroll revival wait for server
   // pretend world sends no limit: the letter's, now the whole bag)
   await expect(bag.locator('[data-bag-slot]')).toHaveCount(102);
   await expect(bag.locator('[data-bag-slot][data-locked]')).toHaveCount(0);
+  if (!isMobile) {
+    // 2026-12-01 (owner: "Taller, 6 across"): at 1280 x 720 a PC bag shows 9 rows of 6 inside its scroll area at once, the
+    // whole window on the screen above the task bar, and it scrolls in whole rows through the 17
+    expect(page.viewportSize()).toEqual({ width: 1280, height: 720 });
+    const shown = await bag.evaluate((element) => {
+      const area = element.querySelector('.inventory-bag-scroll')!.getBoundingClientRect();
+      const inside = [...element.querySelectorAll('[data-bag-slot]')].map((cell) => cell.getBoundingClientRect())
+        .filter((cell) => cell.top >= area.top - 0.5 && cell.bottom <= area.bottom + 0.5 && cell.width > 0);
+      return { cells: inside.length, rows: new Set(inside.map((cell) => Math.round(cell.top))).size, height: area.height };
+    });
+    expect(shown).toEqual({ cells: 54, rows: 9, height: 288 });
+    const window = (await bag.boundingBox())!, taskbar = (await page.locator('.hud-taskbar-strip').boundingBox())!;
+    expect(window.height).toBe(624);
+    expect(window.y).toBeGreaterThanOrEqual(0);
+    expect(window.y + window.height).toBeLessThanOrEqual(taskbar.y + 0.5);
+    expect(await bag.locator('.inventory-bag-scroll').evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(8 * 32);
+    // the penya sack's box under the 9th row, inside the window
+    const money = (await bag.locator('.inventory-money').boundingBox())!;
+    expect(money.y).toBeGreaterThan(window.y + 272 + 9 * 32);
+    expect(money.y + money.height).toBeLessThan(window.y + window.height);
+    // the window reaches the task bar: it opened left of the AUTO button (drawn over the windows), which hides no penya
+    const auto = (await page.locator('.hud-auto-button').boundingBox())!;
+    expect(window.x + window.width).toBeLessThanOrEqual(auto.x);
+  }
   // the preview comes back from the GPU's asynchronous read (Piece 6 M5): under SwiftShader seconds after it is drawn
   await expect(bag.locator('.inventory-preview canvas')).toBeVisible(ON_FRAMES);
   if (isMobile) {
@@ -133,6 +157,7 @@ test('inventory, item requests, ground pickup and scroll revival wait for server
     await cdp.detach();
   }
   await page.screenshot({ path: info.outputPath('inventory.png') });
+  if (!isMobile) await bag.screenshot({ path: info.outputPath('inventory-window.png') });
   if (!isMobile) {
     await cell(6).hover();
     await expect(bag.locator('.inventory-details')).toBeVisible();
