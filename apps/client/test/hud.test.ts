@@ -1227,7 +1227,11 @@ describe('APPLETS (CWndMgr::AddAllApplet, FuncApplet.cpp:178-301)', () => {
     expect(OWN_ICONS.get('ui/bare/icon_fullscreenexit.png')).toMatch(/bare\/icon_fullscreenexit\.png$/);
     // custom (owner 2026-11-30): the Party Finder's Join button, in V15's word-button template (scripts/drawJoinButton.ts)
     expect(OWN_ICONS.get('ui/buttjoin.png')).toMatch(/buttjoin\.png$/);
-    expect(OWN_ICONS.size).toBe(16 + 2 + 24 + 2 + 6 + 13 + 1 + 4 + 5); // 2026-12-01: the chest window's five chest pictures; the Dungeons window's four word buttons; 2026-11-28: Redeem Code, Item Directory, Vote, framed and not; 2026-11-30: Join
+    // custom (owner 2026-12-02): the mail window's Read All and Delete Read, in V15's word-button template
+    // (scripts/drawPostButtons.ts)
+    expect(OWN_ICONS.get('ui/buttreadall.png')).toMatch(/buttreadall\.png$/);
+    expect(OWN_ICONS.get('ui/buttdeleteread.png')).toMatch(/buttdeleteread\.png$/);
+    expect(OWN_ICONS.size).toBe(16 + 2 + 24 + 2 + 6 + 13 + 1 + 4 + 5 + 2); // 2026-12-02: Read All, Delete Read; 2026-12-01: the chest window's five chest pictures; the Dungeons window's four word buttons; 2026-11-28: Redeem Code, Item Directory, Vote, framed and not; 2026-11-30: Join
     // 2026-11-29 (owner): the own item icons, the four wing cards' and the nine wing capes' (items/wingCards.ts)
     for (const card of ['str', 'dex', 'int', 'sta']) expect(OWN_ICONS.get(`ui/ownitem/wingcard_${card}.png`)).toMatch(/items\/wingcard_/);
     expect(OWN_ICONS.get('ui/ownitem/cape_itm_ridridwinfeather01.png')).toMatch(/items\/cape_itm_ridridwinfeather01\.png$/);
