@@ -30,15 +30,23 @@ export function itemBuffOn(buffs: readonly BuffShown[], itemIndex: number): bool
   return buffs.some((b) => b.id === itemIndex && (b.buffType === BUFF_ITEM || b.buffType === BUFF_ITEM2));
 }
 
-/** The first entry whose buff is missing or ends within 10 s (an endless one never), and that can be used now. */
+/**
+ * Whether a buff is due for its recast: missing, or ending within 10 s (an endless one never). 2026-12-02 (autoplay-rm,
+ * owner: Geburah Tiphreth "over and over"): a buff shorter than 40 s within a quarter of its length, so that one of 20 s
+ * (Geburah Tiphreth's) is not cast again half-way through, nor one of 10 s or less at once and for ever.
+ */
+export function buffDue(on: BuffShown | undefined): boolean {
+  return on === undefined || (on.totalMs > 0 && on.leftMs < Math.min(BUFF_RECAST_MS, on.totalMs / 4));
+}
+
+/** The first entry whose buff is missing or ending (`buffDue`), and that can be used now. */
 export function pickBuff(list: readonly BuffEntry[], buffs: readonly BuffShown[],
   of: (e: BuffEntry) => { buffType: number; id: number } | null, usable: (e: BuffEntry) => boolean, _now: number): BuffEntry | null {
   for (const entry of list) {
     const key = of(entry);
     if (key === null) continue;
     const on = buffs.find((b) => b.id === key.id && (b.buffType === key.buffType || (key.buffType === BUFF_ITEM && b.buffType === BUFF_ITEM2)));
-    const due = on === undefined || (on.totalMs > 0 && on.leftMs < BUFF_RECAST_MS);
-    if (due && usable(entry)) return entry;
+    if (buffDue(on) && usable(entry)) return entry;
   }
   return null;
 }

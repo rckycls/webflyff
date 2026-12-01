@@ -5626,6 +5626,11 @@ this.follow(world, stage);
         const index = this.own?.skills.findIndex((slot) => slot.skill === Si.ASS_HEAL_RESURRECTION && slot.level > 0) ?? -1;
         return index >= 0 ? index : null;
       },
+      // 2026-12-02 (autoplay-rm): the slot's catalog row, for where its effect lands (a party skill's reach)
+      supportSkill: (skillIndex) => {
+        const slot = this.own?.skills[skillIndex];
+        return slot === undefined ? undefined : this.data?.skills.get(slot.skill);
+      },
       lineBlocked: (m) => {
         const self = this.world?.self();
         return self !== undefined && sightBlocked(this.ground, self.act.body.pos, m.act.body.pos);

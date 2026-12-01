@@ -19,7 +19,7 @@ import { OthersFighting, SkipList, StuckWatch, groundDistance, pickTarget } from
 import type { TargetMover } from './targets';
 import { pickNearest } from '../combat/attackNearest';
 import { farmBlocked, potsBlocked } from './zones';
-import { pickSupportAction, supportBlocked } from './support';
+import { healWaiting, partyOnlySlots, pickSupportAction, skillReach, supportBlocked } from './support';
 import type { SupportInput } from './support';
 
 export interface AutoPlayHooks {
@@ -108,6 +108,11 @@ export interface AutoPlayHooks {
   followInAir(objectId: number | null): void;
   /** The slot of the resurrection skill, or null when not learned. */
   resurrectSkill(): number | null;
+  /**
+   * 2026-12-02 (autoplay-rm): the catalog row of the skill in a slot (its id, name, `dwExeTarget`, `dwUseChance`), for
+   * where its effect lands (`skillReach`: a party skill reaches party members near the caster only); undefined for none.
+   */
+  supportSkill(skillIndex: number): { id: number; name: string; exeTarget: number; useChance: number } | undefined;
   // 2026-11-17 (owner): the weekly hours, counted by the web service (usageLimit.ts)
   /** Minutes left this week; null: no limit, or not known (nothing held back). */
   usageLeftMin(): number | null;
@@ -167,6 +172,8 @@ export class AutoPlay {
   private partnerLostSince: number | null = null;
   /** 2026-11-30 (fly-follow): Support follows the partner with the screen's follow (`followInAir`). */
   private airFollow = false;
+  /** 2026-12-02 (autoplay-rm): the party-skill slots whose "party members only" line was said this run. */
+  private readonly partyOnlySaid = new Set<number>();
   /** The last weekly-hours tick (2026-11-17). */
   private lastUsageTick = 0;
   phase: FarmPhase = 'seeking';
@@ -357,6 +364,7 @@ export class AutoPlay {
     this.bagIsFull = h.bagFull();
     this.clientFails.clear();
     this.failedSkills.clear();
+    this.partyOnlySaid.clear();
   }
 
   /** Stops the farm bot and says why (once). */
@@ -652,19 +660,27 @@ export class AutoPlay {
       return;
     }
     this.letGoAirFollow();
-    const g = h.gauges();
-    const action = pickSupportAction({
-      self: { objectId: self.objectId, hp: g.hp, maxHp: g.maxHp, pos: self.act.body.pos }, partner, settings: this.settings.support,
+    // 2026-12-02 (autoplay-rm): where each skill lands (a party skill: party members near the caster only), the own buffs
+    // (a skill on oneself in the partner's list), and who is in the own party
+    const g = h.gauges(), party = h.partyIds();
+    const input: SupportInput = {
+      self: { objectId: self.objectId, hp: g.hp, maxHp: g.maxHp, pos: self.act.body.pos, buffs: h.buffs(), inParty: party.size > 0 },
+      partner: { ...partner, inParty: party.has(partner.objectId) }, settings: this.settings.support,
       ready: (i) => this.skillUsable(i) && h.skillCostOk(i) && this.timers.ready(i, now),
+      usable: (i) => this.skillUsable(i),
+      reach: (i) => skillReach(h.supportSkill(i)),
       resurrectSkill: h.resurrectSkill(), buffSkillId: (i) => h.buffSkillId(i),
-    });
+    };
+    this.sayPartyOnly(input);
+    const action = pickSupportAction(input);
     const canCast = now >= this.castWait && !h.chainBusy();
     if (action.kind === 'cast' && action.why !== 'buff') {
       this.phase = 'healing';
       if (canCast) this.cast(now, () => h.castOn(action.skillIndex, action.targetId), action.skillIndex);
       return;
     }
-    if (this.buffStep(now)) return;
+    // 2026-12-02 (autoplay-rm): a heal for someone hurt waits (MP, timer, range): no own buff takes its MP or its cast
+    if (this.buffStep(now, !healWaiting(input))) return;
     if (action.kind === 'cast') {
       this.phase = 'buffing';
       if (canCast) this.cast(now, () => h.castOn(action.skillIndex, action.targetId), action.skillIndex);
@@ -679,6 +695,20 @@ export class AutoPlay {
       return;
     }
     this.phase = 'supporting';
+  }
+
+  /**
+   * 2026-12-02 (autoplay-rm): a learned party skill in the Support lists while the partner is out of the own party reaches
+   * no one but the party (Geburah Tiphreth, Heal Rain, Circle Healing): Support passes it over, and says so once a run.
+   */
+  private sayPartyOnly(input: SupportInput): void {
+    for (const i of partyOnlySlots(input)) {
+      if (this.partyOnlySaid.has(i) || !this.skillUsable(i)) continue;
+      this.partyOnlySaid.add(i);
+      const name = this.hooks.supportSkill(i)?.name ?? 'A party skill';
+      const partner = this.settings.support.partnerName || 'your partner';
+      this.hooks.say(`Auto Play: ${name} reaches party members only, so it waits until ${partner} is in your party.`);
+    }
   }
 
   /** The current target: keep at it; false when it is gone or given up. */
@@ -769,8 +799,11 @@ export class AutoPlay {
     use();
   }
 
-  /** Between fights: the first buff of the list that is missing or ending, standing still; true while one is cast. */
-  private buffStep(now: number): boolean {
+  /**
+   * Between fights: the first buff of the list that is missing or ending, standing still; true while one is cast.
+   * 2026-12-02 (autoplay-rm): `castNew` false only waits for a buff already cast (Support holding the buffs for a heal).
+   */
+  private buffStep(now: number, castNew = true): boolean {
     const h = this.hooks;
     if (this.buffing && now < this.castWait) { this.phase = 'buffing'; return true; }
     this.buffing = false;
@@ -783,7 +816,7 @@ export class AutoPlay {
       }
     }
     const list = this.settings.skills.buffs;
-    if (list.length === 0 || now < this.castWait || h.chainBusy() || !h.standing()) return false;
+    if (!castNew || list.length === 0 || now < this.castWait || h.chainBusy() || !h.standing()) return false;
     const usable = (e: BuffEntry): boolean => (e.kind === 'skill'
       ? this.skillUsable(e.index) && h.skillCostOk(e.index) && this.timers.ready(e.index, now)
       : !this.noBuffItems.has(e.index) && this.itemBuff === null && findStack(h.inventory(), e.index) !== undefined

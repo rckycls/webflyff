@@ -134,6 +134,8 @@ export interface Mover extends SimMover {
    * player's `GetMaxOriginHitPoint` of its job, level and STA (`maxHitPoint`; the own one's is `OwnState.maxHp`, with its
    * items). Null only for a mover the catalog has no row for (its mover row, or a player's job row), for which Neuz
    * would have none either.
+   * 2026-12-02 (autoplay-rm): another player's, at least the highest HP the server gave it (`raisedMax`): the estimate
+   * leaves out its items and buffs, so a geared player's bars stood full and Support healed it late or never.
    */
   maxHp: number | null;
   /**
@@ -267,6 +269,17 @@ export interface WorldChanges {
   combat: CombatEvent[];
   own: OwnEvent[];
   dropped: number;
+}
+
+/**
+ * 2026-12-02 (autoplay-rm, owner: "RM not autohealing as support"): another player's max HP, `estimate` (`maxHpOf`: its
+ * job, level and STA, without its items, awakenings, sets and buffs, which the browser does not keep for others) raised to
+ * an HP the server gave it (`hp`: ADD_OBJ, SETPOINTPARAM) when that is higher: its real max is at least that. Neuz's cut to
+ * `GetMaxHitPoint()` kept a geared player's HP at the estimate, so its bars stood full until it fell below the estimate,
+ * and Support's "heal under 70 %" came late or never. A monster's or an NPC's max, and a null one, are kept.
+ */
+export function raisedMax(added: AddedMover, estimate: number | null, hp: number): number | null {
+  return added.isPlayer && estimate !== null && hp > estimate ? hp : estimate;
 }
 
 /** `CMover::IsDie` (`Mover.h:1221`): in a dead state, or with no HP left. */
@@ -980,7 +993,7 @@ export class WorldState {
     const mover: Mover = {
       objectId, act, dest: null, corr: null, speedFactor, isSelf, kind, added, name, flying: prop?.flying === true,
       buffs: this.buffsOf(added), baseSpeed: speed, moverSfxId: added.sfxId,
-      hp: added.hitPoint, level, maxHp: this.maxHpOf(added, level),
+      hp: added.hitPoint, level, maxHp: raisedMax(added, this.maxHpOf(added, level), added.hitPoint),
       stateMode, cast: (stateMode & STATE_BASEMOTION_MODE) !== 0 && useItemId !== undefined ? { itemId: useItemId, startedAt: null } : null,
     };
     const numbers = this.numbers;
@@ -1119,9 +1132,11 @@ export class WorldState {
   /**
    * `CMover::SetPointParam( DST_HP, nValue )` on the client (`MoverParam.cpp:894-910`) for a mover whose numbers are not
    * `OwnState`'s: at least 0, and at most `GetMaxHitPoint()` (with no catalog row, no max).
+   * 2026-12-02 (autoplay-rm): another player's HP is never cut: over the estimate, its max is raised to it (`raisedMax`).
    */
   private setHitPoint(m: Mover, value: number): void {
     let hp = Math.max(0, value);
+    m.maxHp = raisedMax(m.added, m.maxHp, hp);
     if (m.maxHp !== null && hp > m.maxHp) hp = m.maxHp;
     m.hp = hp;
   }
@@ -1223,7 +1238,7 @@ export class WorldState {
   private setNearJob(m: Mover, job: number): void {
     if (this.numbersOf(m) !== undefined || m.added.player === undefined) return;
     m.added.player.job = job;
-    m.maxHp = this.maxHpOf(m.added, m.level);
+    m.maxHp = raisedMax(m.added, this.maxHpOf(m.added, m.level), m.hp);
     this.jobChanged(m);
   }
 

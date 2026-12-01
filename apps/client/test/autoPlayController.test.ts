@@ -62,6 +62,10 @@ function world() {
     left: null as number | null,
     usageTicks: 0,
     usageMs: [] as number[],
+    // 2026-12-02 (autoplay-rm): the party in view, the slots short of MP, and the skills' catalog rows
+    party: new Set<number>(),
+    noMp: new Set<number>(),
+    skillRows: new Map<number, { id: number; name: string; exeTarget: number; useChance: number }>(),
   };
   const hooks: AutoPlayHooks = {
     now: () => state.now,
@@ -79,7 +83,7 @@ function world() {
     rankOf: () => 1,
     attackable: (m) => m.hp > 0,
     isPlayer: (id) => id === US || id >= 900,
-    partyIds: () => new Set(),
+    partyIds: () => state.party,
     flying: () => state.flying,
     engage: (id) => { state.engaged.push(id); state.focus = id; },
     focusId: () => state.focus,
@@ -96,7 +100,7 @@ function world() {
     useActionSlot: () => { state.slots++; },
     useSkill: (i) => { state.skills.push(i); },
     skillKnown: (i) => i !== 99,
-    skillCostOk: () => true,
+    skillCostOk: (i) => !state.noMp.has(i),
     skillCooldownMs: () => 5000,
     buffs: () => state.buffs,
     standing: () => state.standing,
@@ -110,6 +114,7 @@ function world() {
     follow: (objectId) => { state.follows.push(objectId); },
     followInAir: (objectId) => { if (state.airFollows.at(-1) !== objectId) state.airFollows.push(objectId); },
     resurrectSkill: () => 9,
+    supportSkill: (i) => state.skillRows.get(i),
     usageLeftMin: () => state.left,
     usageTick: (ms) => { state.usageTicks++; state.usageMs.push(ms); },
   };
@@ -837,6 +842,64 @@ describe('AutoPlay controller: Support mode (owner 2026-11-17)', () => {
     play.stop('you took control');
     play.startMode();
     expect(play.mode).toBe('farm');
+  });
+
+  // 2026-12-02 (autoplay-rm), the owner's Ringmaster: "on auto support my rm keep buffing my dps even without the range it
+  // is geburah"; "RM not autohealing as support"
+  it('owner: Geburah Tiphreth: partner out of the party → never cast, said once; in it but far → follow, no cast; near → once', () => {
+    const { state, play } = support();
+    const GEB = 8; // its buff: id 108 (buffSkillId)
+    state.skillRows.set(GEB, { id: 150, name: 'Geburah Tiphreth', exeTarget: 13, useChance: 1 });
+    play.settings.support.buffs = [GEB];
+    play.startSupport();
+    run(play, state, 120);
+    expect(state.casts).toEqual([]);
+    expect(state.said.filter((line) => line.includes('party members only')))
+      .toEqual(['Auto Play: Geburah Tiphreth reaches party members only, so it waits until Rocky is in your party.']);
+    state.party = new Set([PAL]);
+    state.partner!.pos = [12, 0, 0];
+    run(play, state, 120);
+    expect(state.casts).toEqual([]);
+    expect(state.follows.length).toBeGreaterThanOrEqual(1);
+    expect(play.phase).toBe('following');
+    state.partner!.pos = [3, 0, 0];
+    run(play, state, 2);
+    expect(state.casts).toEqual([[GEB, PAL]]);
+    play.onEvent({ kind: 'skillOk', skillIndex: GEB });
+    state.partner!.buffs.push({ buffType: 1, id: 108, level: 1, leftMs: 20_000, totalMs: 20_000 });
+    run(play, state, 600);
+    expect(state.casts).toEqual([[GEB, PAL]]); // not again while it is on
+    expect(state.said.filter((line) => line.includes('party members only'))).toHaveLength(1);
+  });
+
+  it('owner: healing before buffing: the partner hurt, the heal short of MP → no buff (own or partner\'s) until it heals', () => {
+    const { state, play } = support();
+    play.settings.skills.buffs = [{ kind: 'skill', index: 4 }];
+    state.partner!.buffs = [];
+    state.partner!.hp = 600;
+    state.noMp.add(HEAL);
+    play.startSupport();
+    run(play, state, 120);
+    expect(state.casts).toEqual([]);
+    expect(state.skills).toEqual([]);
+    state.noMp.delete(HEAL);
+    run(play, state, 2);
+    expect(state.casts).toEqual([[HEAL, PAL]]);
+  });
+
+  it('Heal Rain as the heal: heals the partner in the party only; out of it, a second heal on the target does', () => {
+    const { state, play } = support();
+    const RAIN = 5;
+    state.skillRows.set(RAIN, { id: 144, name: 'Heal Rain', exeTarget: 13, useChance: 1 });
+    play.settings.support.heals = [RAIN, HEAL];
+    state.partner!.hp = 600;
+    play.startSupport();
+    run(play, state, 2);
+    expect(state.casts).toEqual([[HEAL, PAL]]);
+    play.onEvent({ kind: 'skillOk', skillIndex: HEAL });
+    state.party = new Set([PAL]);
+    run(play, state, 120);
+    expect(state.casts).toEqual([[HEAL, PAL], [RAIN, PAL]]);
   });
 });
 
