@@ -28,6 +28,7 @@ import { withCraftStone } from './items/craftCardRules';
 import { withWingCardStats, withWingCards } from './items/wingCards';
 import { withVoteScrolls } from './items/voteScrolls';
 import { withQuizGacha } from './items/quizGacha';
+import { withRunDungeonMovers, withRunDungeonWorlds } from './dungeon/dungeonData'; // custom (owner 2026-12-01): the daily dungeon's run
 
 /** NULL_ID, written `=` in `propItem.txt`: the `exclusive` and `baseIgnore` of an item that takes off and hides nothing. */
 export const NO_PART = -1;
@@ -179,7 +180,8 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
   const ctrls = store.url(CTRLS_KEY) === null ? [] : await store.json<WebCtrl[]>(CTRLS_KEY); // 2026-11-15 (housing)
   // 2026-11-11: the honour titles' needs (the honour window); none in game files converted before it
   const honorNeeds = store.url(HONOR_NEEDS_KEY) === null ? {} : await store.json<WebHonorNeeds>(HONOR_NEEDS_KEY);
-  return {
+  // custom (owner 2026-12-01): and the daily dungeon's run world and monsters (dungeon/dungeonData.ts)
+  return withRunDungeonMovers(withRunDungeonWorlds({
     movers: new Map(movers.map((mover) => [mover.index, withLaterColumns(mover)])),
     items: new Map(items.map((item) => [item.id, withHides(item)])),
     npcs: new Map(npcs.map((npc) => [npc.key.toLowerCase(), npc])),
@@ -208,5 +210,5 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
     ...(chat !== undefined ? { chat } : {}),
     ...(ultimate !== undefined ? { ultimate } : {}),
     ...(pets !== undefined ? { pets } : {}),
-  };
+  }));
 }

@@ -14,6 +14,7 @@ export const FARM_BLOCKED_WORLDS: ReadonlySet<number> = new Set([
   202, // WI_WORLD_GUILDWAR (guild siege)
   208, // WI_WORLD_ARENA
   211, // WI_WORLD_QUIZ
+  245, // WI_DUNGEON_RUN_IVILLIS (the daily dungeon's run)
   ...range(241, 244), // WI_WORLD_GUILDWAR1TO1_0 .. _L (1:1 guild war)
 ]);
 

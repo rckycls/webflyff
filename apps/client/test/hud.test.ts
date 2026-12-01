@@ -995,12 +995,13 @@ describe('TaskBar (CWndTaskBar, WndTaskBar.cpp)', () => {
     // custom (owner 2026-11-24): and the Item Directory's line
     // custom (owner 2026-11-26): and the Vote window's line
     // custom (owner 2026-11-28): and the Quiz Event window's line, last
-    expect(extrasItems.map((item) => item.getAttribute('aria-label'))).toEqual(['Pet Filter', 'Awaken', 'Teleport', 'Redeem Code', 'Job Change', 'Item Directory', 'Vote', 'Quiz Event']);
-    expect(extrasItems.map((item) => item.querySelector('.hud-menu-hotkey')!.textContent)).toEqual(['U', '', '', '', '', '', '', '']);
+    expect(extrasItems.map((item) => item.getAttribute('aria-label'))).toEqual(['Pet Filter', 'Awaken', 'Teleport', 'Redeem Code', 'Job Change', 'Item Directory', 'Vote', 'Quiz Event', 'Dungeons']);
+    expect(extrasItems.map((item) => item.querySelector('.hud-menu-hotkey')!.textContent)).toEqual(['U', '', '', '', '', '', '', '', '']);
     // 2026-11-28 (owner, "create icons for Redeem Code, Item Directory and Vote"): their own icons
     expect(extrasItems[5]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_itemdirectory.png');
     expect(extrasItems[6]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_vote.png');
     expect(extrasItems[7]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/item/itm_syssysquebookpi.png');
+    expect(extrasItems[8]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/item/itm_syssysevebox01.png');
     expect(extrasItems[4]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_jobchange.png');
     expect(extrasItems[1]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_awaken.png');
     expect(extrasItems[2]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_teleport.png');
@@ -1182,6 +1183,8 @@ describe('APPLETS (CWndMgr::AddAllApplet, FuncApplet.cpp:178-301)', () => {
     expect(APPLETS.get(9009)).toEqual({ name: 'APP_VOTE', icon: 'Icon_Vote.png', desc: { text: 'Vote' }, hotkey: null });
     // custom (owner 2026-11-28): and the Quiz Event window's, the quest parchment's icon
     expect(APPLETS.get(9010)).toEqual({ name: 'APP_QUIZ', icon: 'ui/item/itm_syssysquebookpi.png', desc: { text: 'Quiz Event' }, hotkey: null });
+    // custom (owner 2026-12-01): and the Dungeons window's
+    expect(APPLETS.get(9013)).toEqual({ name: 'APP_DUNGEONS', icon: 'ui/item/itm_syssysevebox01.png', desc: { text: 'Dungeons' }, hotkey: null });
     for (const id of [9001, 9002, 9003, 9004, 9005, 9006, 9007, 9008, 9009]) {
       const file = APPLETS.get(id)!.icon!;
       for (const key of [themeKey(file), bareIconKey(file)]) {
@@ -1198,7 +1201,7 @@ describe('APPLETS (CWndMgr::AddAllApplet, FuncApplet.cpp:178-301)', () => {
     expect(OWN_ICONS.get('ui/bare/icon_fullscreenexit.png')).toMatch(/bare\/icon_fullscreenexit\.png$/);
     // custom (owner 2026-11-30): the Party Finder's Join button, in V15's word-button template (scripts/drawJoinButton.ts)
     expect(OWN_ICONS.get('ui/buttjoin.png')).toMatch(/buttjoin\.png$/);
-    expect(OWN_ICONS.size).toBe(16 + 2 + 24 + 2 + 6 + 13 + 1); // 2026-11-28: Redeem Code, Item Directory, Vote, framed and not; 2026-11-30: Join
+    expect(OWN_ICONS.size).toBe(16 + 2 + 24 + 2 + 6 + 13 + 1 + 4 + 5); // 2026-12-01: the chest window's five chest pictures; the Dungeons window's four word buttons; 2026-11-28: Redeem Code, Item Directory, Vote, framed and not; 2026-11-30: Join
     // 2026-11-29 (owner): the own item icons, the four wing cards' and the nine wing capes' (items/wingCards.ts)
     for (const card of ['str', 'dex', 'int', 'sta']) expect(OWN_ICONS.get(`ui/ownitem/wingcard_${card}.png`)).toMatch(/items\/wingcard_/);
     expect(OWN_ICONS.get('ui/ownitem/cape_itm_ridridwinfeather01.png')).toMatch(/items\/cape_itm_ridridwinfeather01\.png$/);

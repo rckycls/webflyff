@@ -53,15 +53,15 @@ describe('loadGameData: the combat catalogs', () => {
     for (const key of NEW_KEYS) expect(store.asked, key).toContain(key);
   });
 
-  it('without worldNoFly every world allows flight (Piece 7 M5)', async () => {
+  it('without worldNoFly every world allows flight (Piece 7 M5), but the daily dungeon run 245 (2026-12-01)', async () => {
     const store = storeOf(catalogFiles());
-    expect((await loadGameData(store)).noFlyWorlds.size).toBe(0);
+    expect([...(await loadGameData(store)).noFlyWorlds]).toEqual([245]);
     expect(store.asked).not.toContain(WORLD_NO_FLY_KEY);
   });
 
   it('worldNoFly names the worlds without flight (Piece 7 M5)', async () => {
     const data = await loadGameData(storeOf(catalogFiles({ [WORLD_NO_FLY_KEY]: [203, 41] })));
-    expect([...data.noFlyWorlds].sort((a, b) => a - b)).toEqual([41, 203]);
+    expect([...data.noFlyWorlds].sort((a, b) => a - b)).toEqual([41, 203, 245]); // 245: custom (owner 2026-12-01), the daily dungeon's run
   });
 
   it('itemProps are looked up by item id', async () => {

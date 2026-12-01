@@ -85,6 +85,14 @@ export const PacketType = {
    */
   SHOP_BUYBACK_LIST: 0x8fff0160,
   SHOP_BUYBACK: 0x8fff0161,
+  /** custom (owner 2026-12-01): the daily dungeon (world/dungeon.ts). Not in V15: the outer repo's daily-dungeon patch. */
+  DUNGEON_LIST: 0x8fff0150,
+  DUNGEON_READY_CHECK: 0x8fff0151,
+  DUNGEON_READY_ANSWER: 0x8fff0152,
+  DUNGEON_ENTER: 0x8fff0153,
+  DUNGEON_RETURN: 0x8fff0154,
+  DUNGEON_LEAVE: 0x8fff0155,
+  DUNGEON_CHEST_PICK: 0x8fff0156,
   /** 2026-11-05: the upgrade cursor's packets (`MsgHdr.h`; world/upgrade.ts). */
   ENCHANT: 0xf000b024,
   PIERCING: 0xf000b025,

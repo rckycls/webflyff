@@ -60,6 +60,8 @@ export const AppId = {
   PARTY_FINDER: 9011,
   /** custom (owner 2026-11-30): the Guild Finder window, the client's own id. */
   GUILD_FINDER: 9012,
+  /** custom (owner 2026-12-01): the Dungeons window (the daily dungeon), the client's own id (9012 is the Guild Finder's). */
+  DUNGEONS: 9013,
 } as const;
 
 /**
@@ -155,6 +157,9 @@ export const APPLETS: ReadonlyMap<number, Applet> = new Map([
   // custom (owner 2026-11-30): the Guild Finder, in the Community folder after Party Finder, no hotkey; the Guild applet's
   // own icon (APP_GUILD's Icon_Troupe.dds)
   [AppId.GUILD_FINDER, applet('APP_GUILD_FINDER', 'Icon_Troupe.dds', 'Guild Finder')],
+  // custom (owner 2026-12-01): the Dungeons window, in the Start menu's Extras folder after Quiz Event, no hotkey; its icon
+  // the event box's (Itm_SysSysEveBox01.dds, already converted)
+  [AppId.DUNGEONS, applet('APP_DUNGEONS', 'ui/item/itm_syssysevebox01.png', 'Dungeons')],
 ]);
 
 /** The text `text` names: the catalog's for a TID (`texts`, '' for one it lacks), the C++'s own otherwise. */

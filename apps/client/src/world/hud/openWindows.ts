@@ -21,8 +21,9 @@ export const OPEN_WINDOW_MARKS: readonly OpenWindowMark[] = [
   { name: 'quests', selector: '.hud-quests:not([hidden])' },
   { name: 'inventory-mobile', selector: '.hud-inventory[data-mobile-window]:not([hidden])' },
   { name: 'landscape-panels', selector: '.hud-character-landscape:not([hidden]), .hud-skills-landscape:not([hidden])' },
+  // custom (owner 2026-12-01): and the Dungeons window
   // custom (owner 2026-11-30): the Party Finder too, so a phone's action buttons stand aside for it as for the party window
-  { name: 'party', selector: '.hud-party:not([hidden]), .hud-party-finder:not([hidden])' },
+  { name: 'party', selector: '.hud-party:not([hidden]), .hud-party-finder:not([hidden]), .hud-dungeons:not([hidden])' },
   { name: 'select-village', selector: '.hud-select-village:not([hidden])' },
   { name: 'teleporter', selector: '.hud-teleporter:not([hidden])' },
   { name: 'worldmap', selector: '.hud-worldmap:not([hidden])' },

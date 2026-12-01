@@ -234,6 +234,8 @@ import { PET_FILTER_NONE, loadPetFilter, petFilterBlocks, petFilterWords, savePe
 import type { PetFilter } from './items/petFilter';
 import { PetFilterWindow } from './hud/petFilterWindow';
 import { TeleportWindow } from './hud/teleportWindow'; // custom (owner 2026-11-19)
+import { DungeonHud, NO_RUN } from './dungeon/dungeonHud'; // custom (owner 2026-12-01): the daily dungeon
+import type { DungeonRunInfo } from './dungeon/dungeonWindow';
 import { ItemDirectoryWindow } from './directory/itemDirectoryWindow'; // custom (owner 2026-11-24)
 import { loadItemDirectory } from './directory/directoryData'; // custom (owner 2026-11-24)
 import { QuickJobChangeWindow } from './jobs/quickJobChangeWindow'; // custom (owner 2026-11-20)
@@ -915,6 +917,13 @@ export class WorldScreen {
   private petFilterWindow: PetFilterWindow | undefined;
   /** custom (owner 2026-11-19): the Teleport window, from the Start menu's Extras folder (hud/teleportWindow.ts). */
   private teleportWindow: TeleportWindow | undefined;
+  /**
+   * custom (owner 2026-12-01): the daily dungeon's windows (dungeon/dungeonHud.ts), and the player's run as the World last told
+   * it: the World sends it before the teleport lands and not again after the arrival, so it is kept across a world change
+   * (disposeWorld leaves it) and given to the next world's HUD.
+   */
+  private dungeonHud: DungeonHud | undefined;
+  private dungeonRun: DungeonRunInfo = NO_RUN;
   /** custom (owner 2026-11-24): the Item Directory, from Start -> Extras; its catalog loads the first time it opens. */
   private itemDirectoryWindow: ItemDirectoryWindow | undefined;
   /** custom (owner 2026-11-20): the Redeem Code window, from the Start menu's Extras folder (codes/redeemCodeWindow.ts). */
@@ -1473,6 +1482,11 @@ export class WorldScreen {
       if (value.type === 'legendSkillUpResult') { this.itemNpc?.heroSkillUp.onResult(value.result); continue; }
       // custom (owner 2026-11-19): Bozman's Craft Card's answer (SNAPSHOTTYPE_CRAFT_CARD, the World's patch)
       if (value.type === 'craftCard') { if (objectId === self?.objectId) this.itemNpc?.craftCard.onResult(value); continue; }
+      // custom (owner 2026-12-01): the daily dungeon's list, ready check, chest and run (the own player's only)
+      if (value.type === 'dungeonList' || value.type === 'dungeonReady' || value.type === 'dungeonChest' || value.type === 'dungeonRun') {
+        if (self === undefined || objectId === self.objectId) this.onDungeon(value);
+        continue;
+      }
       // 2026-11-10: the angel's EXP, and "Your Angel has reached full Exp." (OnAngelInfo, DPClient.cpp:11337-11354); the local
       // events, EVE_PK's among them (OnFlyffEvent, OnSetLocalEvent, :6183-6199, :6260-6265)
       if (value.type === 'angel') {
@@ -2855,6 +2869,18 @@ export class WorldScreen {
       savePetFilter(autoPlayStorage(), filter);
       this.sendPetFilter(filter);
     };
+    // custom (owner 2026-12-01): the daily dungeon's windows; the run the last world knew goes into them
+    this.dungeonHud = new DungeonHud(this.hudArt!, {
+      session,
+      party: () => {
+        const id = this.entry.character.playerId;
+        return { inParty: this.party.isMember(id), isLeader: this.party.isLeader(id) };
+      },
+      say: (text) => this.hud?.messages.add(text, this.data?.texts.get('TID_GAME_LACKMONEY')?.color ?? 0xffffffff),
+      ownPlayerId: () => this.entry.character.playerId,
+      itemName: (id) => this.data?.itemProps.get(id)?.name ?? `Item #${id}`,
+    }, doc);
+    this.dungeonHud.setRun(this.dungeonRun);
     // custom (owner 2026-11-19): the Teleport window: its own lines in the colour of V15's refusals; the World checks it all again
     this.teleportWindow = new TeleportWindow({
       authorization: () => this.world?.self()?.added.player?.authorization ?? 0,
@@ -3418,6 +3444,7 @@ export class WorldScreen {
       this.autoPlayWindow.frame.element, this.autoButton.element, this.saverScreen.element, // custom (owner 2026-11-15)
       this.petFilterWindow.element, // custom (owner 2026-11-16)
       this.teleportWindow.element, // custom (owner 2026-11-19)
+      ...this.dungeonHud.elements, // custom (owner 2026-12-01)
       this.redeemCodeWindow.element, // custom (owner 2026-11-20)
       this.quickJobWindow.element, // custom (owner 2026-11-20)
       this.itemDirectoryWindow.element, // custom (owner 2026-11-24)
@@ -4945,7 +4972,8 @@ this.follow(world, stage);
         id: mover.objectId, kind: navigatorKind(mover, this.party), name: mover.name, pos: mover.act.body.pos,
       })));
     // 2026-11-10: in the Arena "Revive here" is always greyed (CWndRevival::OnDraw, WndField.cpp:12161-12172)
-    this.reviveWindow?.update((this.itemUse?.canRevive ?? false) && !isArena(this.worldId));
+    // custom (owner 2026-12-01): and in a dungeon run with no Scroll of Resurrection left (the World refuses it)
+    this.reviveWindow?.update((this.itemUse?.canRevive ?? false) && !isArena(this.worldId) && this.dungeonHud?.scrollsExhausted !== true);
     if (this.chatWindow instanceof NeuzChat) this.chatWindow.update();
     if (this.resized) {
       this.resized = false;
@@ -5035,6 +5063,7 @@ this.follow(world, stage);
     if (window === 'quickJob') { this.quickJobWindow?.toggle(); return; } // custom (owner 2026-11-20): the Quick Job Change window
     if (window === 'itemDirectory') { this.itemDirectoryWindow?.toggle(); return; } // custom (owner 2026-11-24): the Item Directory
     if (window === 'vote') { this.voteWindow?.toggle(); return; } // custom (owner 2026-11-26): the GTOP100 Vote window
+    if (window === 'dungeons') { this.dungeonHud?.toggle(); return; } // custom (owner 2026-12-01): the Dungeons window
     if (window === 'quiz') { this.quizWindow?.toggle(); return; } // custom (owner 2026-11-28): the Quiz Event window
     if (window === 'partyFinder') { this.partyHud?.finder.toggle(); return; } // custom (owner 2026-11-30): the Party Finder
     if (window === 'guildFinder') { this.guildHud?.finder.toggle(); return; } // custom (owner 2026-11-30): the Guild Finder
@@ -5847,6 +5876,20 @@ this.follow(world, stage);
     if (!on || self === undefined) return;
     const pos = self.act.body.pos;
     this.effects?.play({ xi: 1716, pos: [pos[0], pos[1], pos[2]], followId: self.objectId, whileTrue: () => this.upgradeEffectOn });
+  }
+
+  /**
+   * custom (owner 2026-12-01): a daily dungeon snapshot of the own player. The run is kept here, whether or not the HUD is
+   * built, as the next world's HUD starts from it.
+   */
+  private onDungeon(message: Extract<WorldMessage, { type: 'dungeonList' | 'dungeonReady' | 'dungeonChest' | 'dungeonRun' }>): void {
+    if (message.type === 'dungeonRun') {
+      this.dungeonRun = {
+        inside: message.inside, worldId: message.worldId, scrollsLeft: message.scrollsLeft, secondsToLeave: message.secondsToLeave,
+        receivedAt: Date.now(), // the next HUD's countdown goes on from here
+      };
+    }
+    this.dungeonHud?.handle(message);
   }
 
   private sayRefusal(refusal: Refusal): void {
@@ -7217,6 +7260,9 @@ this.follow(world, stage);
     this.siteKeepAlive = undefined;
     this.redeemCodeWindow?.dispose();
     this.voteWindow?.dispose(); // custom (owner 2026-11-26): its checks and countdown stop with the world
+    // custom (owner 2026-12-01): the dungeon windows' timers stop with the world; `dungeonRun` stays for the next world
+    this.dungeonHud?.dispose();
+    this.dungeonHud = undefined;
     // custom (owner 2026-11-28): the quiz's polls stop, its window goes (the next world makes them again and asks the
     // server where the player is: no timer restarts); its icon goes with the shortcuts
     this.quizWatch?.stop();

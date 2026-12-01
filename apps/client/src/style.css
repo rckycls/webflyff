@@ -6283,3 +6283,30 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
   .hud-item-dir .hud-picture-button[data-word]:active { background: linear-gradient(#e9e9e9, #dadada) !important; }
   .world[data-has-item-dir] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
 }
+
+/* custom (owner 2026-12-01): the Dungeons window (world/dungeon/dungeonWindow.ts): V15's list box under a group box's bar of
+   column titles, the party's ready check under it; the four word buttons are FlyffWeb's pictures (ButtReady ...) */
+.hud-dungeons { color: #000000; font: 12px/15px Verdana, Arial, sans-serif; }
+.hud-dungeons .hud-res-static.is-group .hud-res-static-text { left: 3px; }
+.hud-dungeons-head { position: absolute; inset: 0; }
+.hud-dungeons-cell { position: absolute; top: 0; box-sizing: border-box; padding-left: 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hud-dungeons .hud-res-list-rows > [role='option'], .hud-dungeons .hud-res-list-rows > [data-member] { position: relative; height: 15px; }
+.hud-dungeons [data-control][hidden] { display: none; }
+.hud-dungeons [data-state='cannot'] { color: #a00000; }
+/* Enter unlit (not every member ready, or cleared): its disabled quarter, yet it still takes the press that says why */
+.hud-dungeons .hud-picture-button[data-unlit],
+.hud-dungeons .hud-picture-button[data-unlit]:hover,
+.hud-dungeons .hud-picture-button[data-unlit]:active { background-position: calc(-3 * var(--hud-quarter, 0px)) 0; cursor: default; }
+/* the dungeon chest window: four 64 x 64 chests with a word under each; the picked one framed */
+.hud-dungeon-chest { color: #000000; font: 12px/15px Verdana, Arial, sans-serif; }
+.hud-dungeon-chest .hud-res-custom { display: flex; flex-direction: column; align-items: center; }
+.hud-dungeon-chest-slot { width: 64px; height: 64px; padding: 0; border: 2px solid transparent; border-radius: 4px; background: center / 64px 64px no-repeat; cursor: pointer; box-sizing: content-box; margin: -2px; }
+.hud-dungeon-chest-slot:hover { border-color: #8cb4e0; }
+.hud-dungeon-chest-slot.is-picked { border-color: #e8a010; box-shadow: 0 0 6px #e8a010; }
+.hud-dungeon-chest-word { display: block; height: 15px; margin-top: 6px; text-align: center; }
+/* the phone: the window fitted whole, rows a finger can hit, the buttons' reach wider unseen */
+@media (max-width: 1600px) and (pointer: coarse) {
+  .hud-dungeons[data-mobile-window] { font-size: 12px; }
+  .hud-dungeons[data-phone] .hud-res-list-rows > [role='option'] { height: 36px; line-height: 36px; }
+  .hud-dungeons[data-phone] :is([data-control='WIDC_READY'], [data-control='WIDC_ENTER'], [data-control='WIDC_RETURN'], [data-control='WIDC_LEAVE'])::after { content: ''; position: absolute; inset: -8px; }
+}

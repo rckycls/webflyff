@@ -29,6 +29,10 @@ import { encodeTeleportWindow } from '@flyffweb/protocol'; // custom (owner 2026
 import { encodeQuickJobChange } from '@flyffweb/protocol'; // custom (owner 2026-11-20): the Quick Job Change window
 // custom (owner 2026-11-30): public parties and the Party Finder
 import { encodePartyFinder, encodePartyFinderJoin, encodePartyPublic } from '@flyffweb/protocol';
+import {
+  encodeDungeonChestPick, encodeDungeonEnter, encodeDungeonLeave, encodeDungeonList, encodeDungeonReadyAnswer,
+  encodeDungeonReadyCheck, encodeDungeonReturn,
+} from '@flyffweb/protocol';
 import type { NpcWindowPacket } from './items/npcWindowKit';
 import {
   encodeAddPartyMember, encodeBlock, encodeChangeTroup, encodePartyChangeLeader, encodePartyExpMode, encodePartyItemMode,
@@ -326,6 +330,14 @@ export class WorldSession {
   sendPartyFinder(): void { this.playingCache()?.send(encodePartyFinder()); }
   /** custom (owner 2026-11-30): a Party Finder join (PARTY_FINDER_JOIN); the Core decides. */
   sendPartyFinderJoin(partyId: number, leaderId: number): void { this.playingCache()?.send(encodePartyFinderJoin(partyId, leaderId)); }
+  /** custom (owner 2026-12-01): the daily dungeon's seven packets (world/dungeon.ts). */
+  sendDungeonList(): void { this.playingCache()?.send(encodeDungeonList()); }
+  sendDungeonReadyCheck(worldId: number): void { this.playingCache()?.send(encodeDungeonReadyCheck(worldId)); }
+  sendDungeonReadyAnswer(ready: boolean): void { this.playingCache()?.send(encodeDungeonReadyAnswer(ready)); }
+  sendDungeonEnter(worldId: number): void { this.playingCache()?.send(encodeDungeonEnter(worldId)); }
+  sendDungeonReturn(): void { this.playingCache()?.send(encodeDungeonReturn()); }
+  sendDungeonLeave(): void { this.playingCache()?.send(encodeDungeonLeave()); }
+  sendDungeonChestPick(slot: number): void { this.playingCache()?.send(encodeDungeonChestPick(slot)); }
   /** BLOCK 7 (`DPClient.cpp:4572`): an invite came while the invite box was open. */
   sendBlock(inviterName: string): void { this.playingCache()?.send(encodeBlock(7, this.entry.character.name, inviterName)); }
   sendQueryPlayerData(playerId: number): void { this.playingCache()?.send(encodeQueryPlayerData(playerId)); }

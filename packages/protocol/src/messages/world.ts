@@ -29,6 +29,8 @@ import { readGuildFinderPacket } from '../world/guildFinder';
 import type { GuildFinderPacket } from '../world/guildFinder';
 import { readShopBuybackPacket } from '../world/shopBuyback';
 import type { ShopBuybackPacket } from '../world/shopBuyback';
+import { readDungeonPacket } from '../world/dungeon';
+import type { DungeonPacket } from '../world/dungeon';
 import type { CraftCardRequest } from '../world/craftCard';
 import { ArReader } from '../ar/ArReader';
 import { DPID_UNKNOWN, MessageType, PacketType } from '../constants';
@@ -443,6 +445,8 @@ export type WorldPacket =
   | GuildFinderPacket
   // custom (owner 2026-12-01): Shop Buyback (world/shopBuyback.ts)
   | ShopBuybackPacket
+  // custom (owner 2026-12-01): the daily dungeon (world/dungeon.ts)
+  | DungeonPacket
   | { type: 'unknown'; packetType: number };
 
 /**
@@ -682,6 +686,10 @@ function decodeClientPacket(r: ArReader): WorldPacket {
       return readGuildFinderPacket(packetType, r);
     case PacketType.SHOP_BUYBACK_LIST: case PacketType.SHOP_BUYBACK: // custom (owner 2026-12-01)
       return readShopBuybackPacket(packetType, r);
+    case PacketType.DUNGEON_LIST: case PacketType.DUNGEON_READY_CHECK: case PacketType.DUNGEON_READY_ANSWER:
+    case PacketType.DUNGEON_ENTER: case PacketType.DUNGEON_RETURN: case PacketType.DUNGEON_LEAVE:
+    case PacketType.DUNGEON_CHEST_PICK: // custom (owner 2026-12-01)
+      return readDungeonPacket(packetType, r);
     case PacketType.CRAFT_CARD: // custom (owner 2026-11-19)
       return readCraftCardPacket(r);
     case PacketType.TRANSFORM_ITEM: { // CTransformStuff::Serialize's loading side (pet.cpp:705-718), each part 8 bytes

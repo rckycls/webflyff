@@ -1,0 +1,187 @@
+// custom (owner 2026-12-01, the daily dungeon): the chest window, 352 x 202, "Choose a chest". After a clear the World offers
+// four closed chests (DUNGEON_CHEST phase 0) and the player has 15 s to pick one.
+//
+//   offer(15)   four closed chests (64 x 64, src/icons/chest_*.png) and the seconds; the window stays open at 0 s, waiting for
+//               the World's own random pick (it picks for a player who does nothing)
+//   a click     the pick (once: the window ignores clicks after), the chosen chest is marked while the World answers
+//   result(r)   phase 1: every chest shows its kind's picture and word, the picked one is framed, and the line "You got <item
+//               name> x<count>." (the mail line "Your chest reward was sent by mail." when the bag was full) is in the window
+//               and in the chat; the window closes after 5 s. A result can come with no offer before it (a player who
+//               reconnected within the 15 s): the window then opens straight into the revealed state
+//
+// The pictures are FlyffWeb's own (scripts/drawChestIcons.ts, hud/ownIcons.ts).
+
+import type { ChestKind, DungeonChestResult } from '@flyffweb/protocol';
+import type { UiArt } from '../hud/art';
+import { ResWindow } from '../hud/resWindow';
+import type { ResControl, ResLayout } from '../hud/resWindow';
+
+const EDIT = 'WndEditTile00.tga';
+const WIDTH = 352;
+const CHESTS = 4;
+const REVEAL_MS = 5000;
+
+export const MAIL_LINE = 'Your chest reward was sent by mail.';
+
+const KIND_WORD: Readonly<Record<ChestKind, string>> = { bronze: 'Bronze', silver: 'Silver', gold: 'Gold', platinum: 'Platinum' };
+
+function chestControls(): ResControl[] {
+  const controls: ResControl[] = [];
+  for (let i = 0; i < CHESTS; i++) {
+    const left = 12 + i * 82;
+    controls.push({ kind: 'custom', id: `WIDC_CHEST${i}`, rect: [left, 6, left + 70, 92] });
+  }
+  return controls;
+}
+
+const LAYOUT: ResLayout = {
+  title: 'Choose a chest',
+  width: WIDTH,
+  height: 202,
+  controls: [
+    ...chestControls(),
+    { kind: 'static', id: 'WIDC_SECONDS', rect: [12, 96, 328, 114] },
+    { kind: 'text', id: 'WIDC_REWARD', rect: [12, 118, 328, 162], tile: EDIT },
+  ],
+};
+
+/** What the window asks of the dungeon HUD. */
+export interface ChestHost {
+  /** DUNGEON_CHEST_PICK. */
+  pick(slot: number): void;
+}
+
+export class ChestWindow {
+  readonly window: ResWindow;
+  private readonly slots: HTMLButtonElement[] = [];
+  private readonly words: HTMLElement[] = [];
+  private seconds = 0;
+  private picked = false;
+  private revealed = false;
+  private timer: number | undefined;
+  private closeTimer: number | undefined;
+
+  /** `itemName(id)` is the catalog's name of the item; `say(text)` a line in the chat. */
+  constructor(private readonly art: UiArt, private readonly host: ChestHost, private readonly itemName: (itemId: number) => string,
+    private readonly say: (text: string) => void, private readonly doc: Document = document) {
+    const window = new ResWindow(LAYOUT, art, doc);
+    window.frame.element.classList.add('hud-dungeon-chest');
+    window.frame.overBag = true; // a phone: above the open bag and the Dungeons window
+    for (let i = 0; i < CHESTS; i++) {
+      const button = doc.createElement('button');
+      button.type = 'button';
+      button.className = 'hud-dungeon-chest-slot';
+      button.dataset.chest = String(i);
+      button.setAttribute('aria-label', `Chest ${i + 1}`);
+      button.addEventListener('click', () => this.click(i));
+      const word = doc.createElement('span');
+      word.className = 'hud-dungeon-chest-word';
+      word.dataset.chestWord = String(i);
+      window.setContent(`WIDC_CHEST${i}`, button, word);
+      this.slots.push(button);
+      this.words.push(word);
+    }
+    window.onClose = () => this.stop();
+    this.window = window;
+    this.show('closed', -1, []);
+  }
+
+  get element(): HTMLElement {
+    return this.window.element;
+  }
+
+  get isOpen(): boolean {
+    return this.window.isOpen;
+  }
+
+  /** The offer: four closed chests and `secondsLeft` counting down (it stays open at 0 for the World's random pick). */
+  offer(secondsLeft: number): void {
+    this.stop();
+    this.picked = false;
+    this.revealed = false;
+    this.seconds = Math.max(0, secondsLeft);
+    this.show('closed', -1, []);
+    this.window.setText('WIDC_REWARD', '');
+    this.drawSeconds();
+    this.openWindow();
+    this.schedule();
+  }
+
+  /** The result: every chest's kind, the picked one framed, the reward line; closes itself after 5 s. */
+  result(result: DungeonChestResult): void {
+    this.stop();
+    this.picked = true;
+    this.revealed = true;
+    this.show('open', result.picked, result.kinds);
+    const lines = [`You got ${this.itemName(result.itemId)} x${result.count}.`];
+    if (result.mailed) lines.push(MAIL_LINE);
+    for (const line of lines) this.say(line);
+    this.window.setText('WIDC_REWARD', lines.join(' '));
+    this.window.setText('WIDC_SECONDS', '');
+    this.openWindow();
+    this.closeTimer = (this.doc.defaultView ?? window).setTimeout(() => {
+      this.closeTimer = undefined;
+      this.close();
+    }, REVEAL_MS);
+  }
+
+  close(): void {
+    this.window.close();
+    this.stop();
+  }
+
+  dispose(): void {
+    this.stop();
+    this.window.dispose();
+  }
+
+  private click(slot: number): void {
+    if (this.picked || this.revealed) return;
+    this.picked = true;
+    this.slots[slot]!.classList.add('is-picked');
+    this.drawSeconds();
+    this.host.pick(slot);
+  }
+
+  private openWindow(): void {
+    if (this.window.isOpen) return;
+    const layer = this.window.frame.element.parentElement;
+    this.window.open({ x: Math.trunc(((layer?.clientWidth ?? 0) - WIDTH) / 2), y: 90 });
+  }
+
+  /** The four chests: closed ones, or each kind's picture and word with `picked` framed. */
+  private show(mode: 'closed' | 'open', picked: number, kinds: readonly ChestKind[]): void {
+    for (let i = 0; i < CHESTS; i++) {
+      const slot = this.slots[i]!;
+      const kind = mode === 'open' ? kinds[i] ?? 'bronze' : 'closed';
+      slot.dataset.kind = kind;
+      slot.style.backgroundImage = `url("${this.art.url(`ui/chest_${kind}.png`)}")`;
+      slot.classList.toggle('is-picked', i === picked);
+      this.words[i]!.textContent = mode === 'open' ? KIND_WORD[kinds[i] ?? 'bronze'] : '';
+    }
+  }
+
+  private drawSeconds(): void {
+    this.window.setText('WIDC_SECONDS', this.picked ? 'Opening...' : `${this.seconds} s`);
+  }
+
+  private schedule(): void {
+    const view = this.doc.defaultView ?? window;
+    this.timer = view.setTimeout(() => {
+      this.timer = undefined;
+      if (this.revealed) return;
+      if (this.seconds > 0) this.seconds -= 1;
+      this.drawSeconds();
+      // at 0 the window waits: the World picks at random for a player who did not
+      if (this.seconds > 0) this.schedule();
+    }, 1000);
+  }
+
+  private stop(): void {
+    const view = this.doc.defaultView ?? window;
+    if (this.timer !== undefined) view.clearTimeout(this.timer);
+    if (this.closeTimer !== undefined) view.clearTimeout(this.closeTimer);
+    this.timer = undefined;
+    this.closeTimer = undefined;
+  }
+}
