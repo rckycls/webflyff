@@ -55,7 +55,7 @@ function setup(sellerAt: Vec3 = [110, 0, 100]) {
       open: () => { bag.isOpen = true; }, close: closeBag, frame: bag as unknown as WindowFrame,
       reserve: vi.fn(), held: () => false, pick: vi.fn(),
     },
-    busy: () => false, invalidNames: () => [], wordChange: (text) => text, tooltip: vi.fn(),
+    busy: () => false, invalidNames: () => [], wordChange: (text) => text, tooltip: vi.fn(), card: vi.fn(),
     walkTo, stopWalk,
   };
   const shop = new PersonalShop(host);

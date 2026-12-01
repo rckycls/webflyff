@@ -101,9 +101,21 @@ test('the Backpack: an Extra Bag opens Bag 1, a stack in with its count, an item
   }
   await shot('extra-bag-open');
 
-  // the Extra Bag onto Bag 1's icon (the phone: tapped with Bag 1 shown): AVAIL_POCKET
-  if (isPhone()) await bagCell(page, 7).tap();
-  else await bagCell(page, 7).dragTo(window.locator('.hud-bagex-icon[data-pocket="1"]'));
+  // the Extra Bag onto Bag 1's icon (the phone: tapped with Bag 1 shown): AVAIL_POCKET. 2026-12-02 (owner, phone-items): the
+  // tap shows the item's card, whose To Extra Bag does what the drag does; a Ruby's card has none while Bag 1 is closed (no
+  // drop on a closed pocket takes it)
+  if (isPhone()) {
+    const card = page.locator('.hud-inventory .inventory-details');
+    await bagCell(page, 5).tap();
+    await expect(card).toBeVisible();
+    await expect(card.locator('[data-item-action="pocket"]')).toHaveCount(0);
+    await card.locator('.inventory-details-close').tap();
+    await expect(card).toBeHidden();
+    await bagCell(page, 7).tap();
+    await expect(card.locator('[data-item-action="pocket"]')).toHaveText('To Extra Bag');
+    expect(sentOf(gateway, PocketPacket.AVAIL_POCKET)).toHaveLength(0);
+    await card.locator('[data-item-action="pocket"]').tap();
+  } else await bagCell(page, 7).dragTo(window.locator('.hud-bagex-icon[data-pocket="1"]'));
   await expect.poll(() => sentOf(gateway, PocketPacket.AVAIL_POCKET).length, ON_FRAMES).toBe(1);
   expect(decodeWorldPacket(new Uint8Array(sentOf(gateway, PocketPacket.AVAIL_POCKET)[0]!.body)))
     .toEqual({ type: 'availPocketRequest', pocket: 1, objectId: 7 });
@@ -114,8 +126,13 @@ test('the Backpack: an Extra Bag opens Bag 1, a stack in with its count, an item
   await shot('extra-bag-bag1-open');
 
   // 2 of the 5 Rubies into Bag 1: the count box, then MOVE_ITEM_POCKET from the bag (-1) to pocket 1
-  if (isPhone()) await bagCell(page, 5).tap();
-  else await bagCell(page, 5).dragTo(grid(1));
+  if (isPhone()) {
+    await bagCell(page, 5).tap();
+    const card = page.locator('.hud-inventory .inventory-details');
+    await expect(card.locator('[data-item-action="pocket"]')).toHaveText('To Extra Bag');
+    await shot('extra-bag-phone-card');
+    await card.locator('[data-item-action="pocket"]').tap();
+  } else await bagCell(page, 5).dragTo(grid(1));
   await amount(page, '2');
   await expect.poll(() => moves(gateway).length, ON_FRAMES).toBe(1);
   expect(moves(gateway)[0]).toEqual({ type: 'moveItemPocketRequest', from: -1, objectId: 5, count: 2, to: 1 });
@@ -125,8 +142,14 @@ test('the Backpack: an Extra Bag opens Bag 1, a stack in with its count, an item
 
   // the Diamond out of pocket 0 to the bag: one, at once
   if (isPhone()) {
+    // 2026-12-02 (phone-items): the pocket item's card, its tooltip and To Inventory
     await window.locator('[data-pocket-tab="0"]').tap();
     await grid(0).locator(`[data-item-id="${DIAMOND}"]`).tap();
+    const card = page.locator('.phone-item-card');
+    await expect(card).toContainText('Diamond');
+    expect(moves(gateway)).toHaveLength(1);
+    await shot('extra-bag-phone-item-card');
+    await card.locator('[data-item-action="inventory"]').tap();
   } else {
     await grid(0).locator(`[data-item-id="${DIAMOND}"]`).dragTo(bagCell(page, 12));
   }

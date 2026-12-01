@@ -219,7 +219,20 @@ test('the buyer: the balloon, the shop asked for, a buy with a quantity, the sho
   } else {
     const row = shop.locator('.vendor-phone-row[data-slot="0"]');
     await expect(row.locator('.vendor-slot-name')).toContainText('x10');
+    // 2026-12-02 (owner, "Vend item no details on mobile on click"): the tap shows the item's card, the tooltip the desktop's
+    // hover shows (with the price), and Buy; the buy pad opens from Buy
     await row.tap();
+    const card = page.locator('.phone-item-card');
+    await expect(card).toBeVisible();
+    await expect(buy).toBeHidden();
+    // its name (the row's whole name without the count) and the shop's price line (TID_GAME_TOOLTIP_SHELLCOST2 with 50)
+    const name = (await row.locator('.vendor-slot-name').textContent())!.replace(/ x10$/, '');
+    await expect(card.locator('.hud-item-tooltip-line').first()).toContainText(name);
+    await expect(card.locator('.hud-item-tooltip-line').filter({ hasText: /\b50\b/ })).not.toHaveCount(0);
+    await expect(shop.locator('.vendor-phone-detail')).toContainText('50 penya');
+    await page.screenshot({ path: info.outputPath('buyer-card.png') });
+    await card.locator('[data-item-action="buy"]').tap();
+    await expect(card).toBeHidden();
     await expect(buy).toBeVisible();
     // the in-game numpad, no text field: C, then 1
     await expect(buy.locator('input, textarea')).toHaveCount(0);

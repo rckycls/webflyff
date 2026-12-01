@@ -79,7 +79,7 @@ async function openLeadMenu(page: Page, gateway: Gateway): Promise<void> {
 
 /**
  * A bag item put on the own grid: dragged onto `slot` on the desktop; on the phone (2026-11-15, owner) a tap shows the item's
- * card, its tooltip with one button, Add to Trade, which puts it on the first free slot.
+ * card, its tooltip with one button, Add to Trade (2026-12-02, owner: "To Trade"), which puts it on the first free slot.
  */
 async function putItem(page: Page, bagSlot: number, slot: number): Promise<void> {
   if (isPhone()) {
@@ -87,6 +87,7 @@ async function putItem(page: Page, bagSlot: number, slot: number): Promise<void>
     const card = page.locator('.hud-inventory .inventory-details');
     await expect(card).toBeVisible();
     await expect(card.locator('[data-item-action]')).toHaveCount(1);
+    await expect(card.locator('[data-item-action="trade"]')).toHaveText('To Trade');
     await card.locator('[data-item-action="trade"]').tap();
   } else await bagCell(page, bagSlot).dragTo(mySlot(page, slot));
 }

@@ -84,8 +84,8 @@ export class BagExWindow {
   onDrop: (pocket: number, what: PocketDrop) => void = () => {};
   /** A bag item dropped on the icon of pocket 1 or 2 (`OnDropIcon`). */
   onDropIcon: (pocket: number, objectId: number) => void = () => {};
-  /** The phone's tap on a pocket's item: out to the bag. */
-  onTapItem: (pocket: number, objectId: number) => void = () => {};
+  /** The phone's tap on a pocket's item. 2026-12-02 (owner, phone-items): its card by `anchor` (To Inventory takes it out). */
+  onTapItem: (pocket: number, objectId: number, anchor: HTMLElement) => void = () => {};
   /** A slot hovered (or clicked on the desktop): its tooltip, null to hide it. */
   onHover: (pocket: number, objectId: number | null, anchor: HTMLElement | null) => void = () => {};
   /** A bag icon hovered (`OnMouseWndSurface`): its tooltip, null to hide it. */
@@ -306,7 +306,8 @@ export class BagExWindow {
       cell.addEventListener('mouseenter', () => { if (!this.phone) this.onHover(pocket, item.objectId, cell); });
       cell.addEventListener('mouseleave', () => this.onHover(pocket, null, null));
       cell.addEventListener('click', () => {
-        if (this.phone) { if (usable) this.onTapItem(pocket, item.objectId); }
+        // 2026-12-02: a covered pocket's item too (its card has no button: it is not taken out, as it is not dragged)
+        if (this.phone) this.onTapItem(pocket, item.objectId, cell);
         else this.onHover(pocket, item.objectId, cell);
       });
       return cell;

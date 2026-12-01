@@ -128,8 +128,11 @@ export class BankWindow {
   readonly window: ResWindow;
   /** A drop on bank `bank`'s grid (`CWndBank::OnChildNotify`'s WIN_ITEMDROP, WndBank.cpp:185-389). */
   onDrop: (bank: number, what: BankDrop) => void = () => {};
-  /** The phone's tap on a bank's item (take it out) or on a bank's penya. */
-  onTapItem: (bank: number, objectId: number) => void = () => {};
+  /**
+   * The phone's tap on a bank's item or on a bank's penya. 2026-12-02 (owner, phone-items): an item's tap shows its card by
+   * `anchor` (To Inventory takes it out); the penya's still takes it out.
+   */
+  onTapItem: (bank: number, objectId: number, anchor: HTMLElement) => void = () => {};
   onTapPenya: (bank: number) => void = () => {};
   /** A slot hovered (or tapped on the desktop): its tooltip, null to hide it. */
   onHover: (bank: number, objectId: number | null, anchor: HTMLElement | null) => void = () => {};
@@ -308,7 +311,8 @@ export class BankWindow {
       cell.addEventListener('mouseenter', () => { if (!this.phone) this.onHover(bank, item.objectId, cell); });
       cell.addEventListener('mouseleave', () => this.onHover(bank, null, null));
       cell.addEventListener('click', () => {
-        if (this.phone) { if (usable) this.onTapItem(bank, item.objectId); }
+        // 2026-12-02: a covered bank's item too (its card has no button: it cannot be taken out, as it cannot be dragged)
+        if (this.phone) this.onTapItem(bank, item.objectId, cell);
         else this.onHover(bank, item.objectId, cell);
       });
       return cell;

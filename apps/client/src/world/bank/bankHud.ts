@@ -30,6 +30,7 @@ import { AmountBox } from '../hud/amountBox';
 import { BankPasswordWindow, BankWindow, ConfirmBankWindow } from '../hud/bank/bankWindows';
 import type { BankDrop } from '../hud/bank/bankWindows';
 import type { WindowFrame } from '../hud/frame';
+import type { CardButton } from '../hud/phoneItemCard';
 import type { BankBook } from './bankBook';
 
 const WHITE = 0xffffffff;
@@ -61,6 +62,8 @@ export interface BankHudScreen {
   inventoryFrame(): WindowFrame | null;
   /** An item's tooltip over `anchor` in `host`, or none. */
   showTooltip(item: InventoryItem | null, anchor: HTMLElement | null, host: HTMLElement): void;
+  /** 2026-12-02 (owner, phone-items): the phone's item card by `anchor` with `buttons` (hud/phoneItemCard.ts), or none. */
+  showCard(item: InventoryItem | null, anchor: HTMLElement | null, buttons: readonly CardButton[]): void;
 }
 
 /** What a drop asks: nothing, a line, a packet at once, or the count's box first (its title, lines, all of it, the packet). */
@@ -190,7 +193,7 @@ export class BankHud {
     this.amount = new AmountBox(art, doc);
 
     this.window.onDrop = (bank, what) => this.dropOnBank(bank, what);
-    this.window.onTapItem = (bank, objectId) => this.dropOnBag({ bank, objectId });
+    this.window.onTapItem = (bank, objectId, anchor) => this.tapBankItem(bank, objectId, anchor);
     this.window.onTapPenya = (bank) => this.dropOnBag({ bank });
     this.window.onHover = (bank, objectId, anchor) => {
       const item = objectId === null ? undefined : this.screen.bank()?.item(bank, objectId);
@@ -199,6 +202,7 @@ export class BankHud {
     // ~CWndBank: CLOSEBANKWND whatever closed it, and the count's box goes
     this.window.window.onClose = () => {
       screen.showTooltip(null, null, this.window.frame.element);
+      screen.showCard(null, null, []);
       this.amount.close();
       if (!this.quiet) screen.send(encodeCloseBankWnd());
     };
@@ -377,7 +381,24 @@ export class BankHud {
     this.run(bagDropAction(from, ctx));
   }
 
-  /** The phone's tap on a bag item: into the bank shown (the own one when the shown one is not usable). */
+  /**
+   * 2026-12-02 (owner, phone-items: "dragging items to bank ... is a hassle"): the phone's tap on a bank's item shows its card
+   * with To Inventory, which does what the drag onto the bag does (`dropOnBag`: the count's box for a stack); a covered
+   * bank's item shows its card alone (it is not dragged either).
+   */
+  private tapBankItem(bank: number, objectId: number, anchor: HTMLElement): void {
+    const book = this.screen.bank();
+    const item = book?.item(bank, objectId);
+    if (book === null || item === undefined) { this.screen.showCard(null, null, []); return; }
+    const usable = book.usable(bank, this.screen.commonBank());
+    this.screen.showCard(item, anchor, usable
+      ? [{ action: 'inventory', label: 'To Inventory', run: () => this.dropOnBag({ bank, objectId }) }] : []);
+  }
+
+  /**
+   * The phone's tap on a bag item: into the bank shown (the own one when the shown one is not usable). 2026-12-02: the bag
+   * card's To Bank.
+   */
   tapItem(objectId: number): void {
     this.dropOnBank(this.phoneTarget(), { kind: 'bagItem', objectId });
   }
