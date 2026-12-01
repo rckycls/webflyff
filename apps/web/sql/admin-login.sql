@@ -479,6 +479,8 @@ GO
 -- ---------------------------------------------------------------------------------------------------------------
 -- Item and penya sends (ITEM_SEND_TBL): handed over by the Database server when the character enters the world.
 -- The panel's rows carry ItemBillingNo 'ADMIN<audit id>'; only those can be cancelled, and only before delivery.
+-- m_bCharged 1 = an ordinary item: the Database server reads 0 (the column's default) as PREMIUM (no guild bank, mail
+-- or drop; CDbManager::GetSendItem, DbManager.cpp:1501). 2026-12-02 (owner: make the Send tab's items normal).
 -- ---------------------------------------------------------------------------------------------------------------
 IF OBJECT_ID(N'dbo.usp_AdminItemSend', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminItemSend
 GO
@@ -497,7 +499,7 @@ INSERT dbo.ITEM_SEND_TBL (m_idPlayer, serverindex, Item_Name, Item_count, m_nAbi
 	m_dwKeepTime, ItemFlag, ReceiveDt, nRandomOptItemId, ItemBillingNo, adwItemId4, adwItemId5, adwItemId6, adwItemId7,
 	adwItemId8, adwItemId9, nUMPiercedSize, adwUMItemId0, adwUMItemId1, adwUMItemId2, adwUMItemId3, adwUMItemId4)
 VALUES (@idPlayer, '01', @itemName, @count, @upgrade, NULL, 0,
-	0, 0, '0000000', 0, 0, 0, 0, 0,
+	0, 1, '0000000', 0, 0, 0, 0, 0,
 	0, 0, GETDATE(), 0, @billingNo, 0, 0, 0, 0,
 	0, 0, 0, 0, 0, 0, 0, 0)
 SELECT CAST(SCOPE_IDENTITY() AS int) AS no

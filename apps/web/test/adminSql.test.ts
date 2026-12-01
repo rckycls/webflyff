@@ -92,3 +92,11 @@ it('escapes LIKE wildcards in every prefix search', () => {
   expect(likes.length).toBeGreaterThan(0);
   for (const pattern of likes) expect(pattern).toMatch(/^@\w*(pattern|Pattern|Like)\b|^'ADMIN%'$/);
 });
+
+it('2026-12-02 (owner): the Send tab\'s items are ordinary, m_bCharged 1 (the Database server reads 0 as premium)', () => {
+  const text = procedure('usp_AdminItemSend').replace(/\s+/g, ' ');
+  const columns = /INSERT dbo\.ITEM_SEND_TBL \(([^)]*)\)/.exec(text)![1].split(',').map((c) => c.trim());
+  const values = /VALUES \((.*)\) SELECT /.exec(text)![1].split(',').map((v) => v.trim()); // GETDATE() has its own ( )
+  expect(values).toHaveLength(columns.length);
+  expect(values[columns.indexOf('m_bCharged')]).toBe('1');
+});
