@@ -4,6 +4,11 @@ The owner's numbers: the bag holds **102** places; a character may fill **54** (
 **90** (VIP3) or **102** (VIP4). Staff letters (GM and up) get all 102. The World server is the authority (outer repo
 patch `2026-11-24-vip-bag-slots`); this client mirrors it.
 
+**2026-12-01 (owner: "102 for all"):** every character may fill all **102**, VIP or not. `bagSlotsOf` returns 102 for
+every letter (the table above stays in `bagSlots.ts` as history); the servers send 102 in the own ADD_OBJ. The lock still
+works for a server that sends a lower number. The PC Inventory shows 9 rows of 6 at once (fewer, down to 4, on a short
+screen; `inventoryWindow.ts` `layRows`).
+
 ## Wire format
 
 - `m_Inventory` is 102 + 31 = **133** slots (73 before). Part p is at place `102 + p`.

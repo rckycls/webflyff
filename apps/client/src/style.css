@@ -2106,9 +2106,12 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .inventory-equipped-cell { position: absolute; background: none; border: 0; padding: 0; cursor: pointer; display: grid; place-items: center; }
 .inventory-equipped-cell img { width: 32px; height: 32px; max-width: 95%; max-height: 95%; object-fit: contain; pointer-events: none; }
 .inventory-equipped-cell:hover { outline: 1px solid #e6a380; }
-.inventory-bag-box { position: absolute; left: 8px; top: 250px; width: 218px; height: 174px; }
-.inventory-bag { position: relative; width: 218px; height: 174px; }
-.inventory-bag-scroll { position: absolute; left: 6px; top: 0; width: 204px; height: 128px; overflow-x: hidden; overflow-y: auto; touch-action: none; scrollbar-width: thin; scrollbar-color: #9d84b8 #f5edeb; scroll-snap-type: y mandatory; }
+/* 2026-12-01 (owner: "Taller, 6 across"): a PC bag shows --inventory-bag-rows rows of 32 px (9, fewer on a short screen,
+   never under V15's 4: inventoryWindow.ts layRows); its box, the penya, the VIP tools and Select go down 32 px for each row
+   past 4. The phone's rules below keep their own sizes (6 rows). */
+.inventory-bag-box { position: absolute; left: 8px; top: 250px; width: 218px; height: calc(174px + (var(--inventory-bag-rows, 4) - 4) * 32px); }
+.inventory-bag { position: relative; width: 218px; height: calc(174px + (var(--inventory-bag-rows, 4) - 4) * 32px); }
+.inventory-bag-scroll { position: absolute; left: 6px; top: 0; width: 204px; height: calc(var(--inventory-bag-rows, 4) * 32px); overflow-x: hidden; overflow-y: auto; touch-action: none; scrollbar-width: thin; scrollbar-color: #9d84b8 #f5edeb; scroll-snap-type: y mandatory; }
 .inventory-grid { display: grid; grid-template-columns: repeat(6, 32px); gap: 0; width: 192px; }
 .inventory-cell { position: relative; width: 32px; height: 32px; min-width: 0; border: 0; border-radius: 0; padding: 0; background: none; color: #32291b; cursor: pointer; scroll-snap-align: start; }
 .inventory-cell img { width: 32px; height: 32px; object-fit: contain; pointer-events: none; }
@@ -2120,7 +2123,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .inventory-cell.is-locked.is-selected { background: #f6e8bf; }
 .inventory-cell.is-locked img { opacity: 0.7; }
 .inventory-cell .inventory-lock { position: absolute; left: 1px; top: 1px; width: 9px; height: 10px; pointer-events: none; background: no-repeat center / contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 10'%3E%3Cpath d='M2.5 4.5V3a2 2 0 0 1 4 0v1.5' fill='none' stroke='%235b4632' stroke-width='1.3'/%3E%3Crect x='1' y='4.4' width='7' height='5.1' rx='1' fill='%235b4632'/%3E%3C/svg%3E"); }
-.inventory-money { position: absolute; left: 88px; top: 154px; width: 116px; height: 18px; line-height: 18px; text-align: right; padding-right: 6px; box-sizing: border-box; color: #2376ad; font-size: 11px; }
+.inventory-money { position: absolute; left: 88px; top: calc(154px + (var(--inventory-bag-rows, 4) - 4) * 32px); width: 116px; height: 18px; line-height: 18px; text-align: right; padding-right: 6px; box-sizing: border-box; color: #2376ad; font-size: 11px; }
 .inventory-details { position: absolute; right: calc(100% + 12px); top: 180px; width: 210px; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; border: 2px solid #d5a188; border-radius: 4px; background: #fff6eb; box-shadow: 0 2px 5px #0005; align-items: center; color: #382b20; z-index: 2; }
 .inventory-details[hidden] { display: none; }
 .hud-inventory.inventory-actions-right .inventory-details { right: auto; left: calc(100% + 8px); }
@@ -2231,7 +2234,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-inventory[data-mobile-window] .inventory-bag-scroll { left: 14px; top: 6px; width: 204px; height: 192px; }
 .hud-inventory[data-mobile-window] .inventory-money { left: 98px; top: 232px; width: 116px; }
 /* custom (owner 2026-11-19, VIP perks): the bag's VIP icon buttons (sort, Penya -> Perin) left of the penya sack, VIP1-VIP4 only */
-.inventory-vip-tools { position: absolute; left: 26px; top: 154px; display: flex; gap: 2px; z-index: 2; }
+.inventory-vip-tools { position: absolute; left: 26px; top: calc(154px + (var(--inventory-bag-rows, 4) - 4) * 32px); display: flex; gap: 2px; z-index: 2; }
 .hud-inventory[data-mobile-window] .inventory-vip-tools { left: 36px; top: 232px; }
 .inventory-vip-tool { width: 18px; height: 18px; min-height: 18px; padding: 0; display: grid; place-items: center; border: 1px solid #b07b4c; border-radius: 3px; background: linear-gradient(#fff8e6, #f0d6a8); cursor: pointer; }
 .inventory-vip-tool:hover { background: linear-gradient(#fffbf0, #f6e2bd); border-color: #8a5a2e; }
@@ -2240,7 +2243,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 /* custom (owner 2026-11-29, bulk sell): the bag's Select while the NPC shop is open, left of the penya and the VIP icons, in
    the shop's word-button look (CTheme::RenderWndButton's frame and gradient, pressed while on); a ticked cell tinted, with
    ButtCheck.bmp's ticked frame (the fourth of six 14 px frames) in its top right */
-.inventory-bulk-select { position: absolute; left: 4px; top: 154px; z-index: 2; box-sizing: border-box; width: 40px; height: 18px; min-height: 18px; padding: 0; border: 1px solid #3232329b; border-radius: 3px; background: linear-gradient(#fffffffA, #969696c8, #00000032); color: #fff; text-shadow: 1px 1px #000; box-shadow: inset 0 0 0 1px #c8c8c89b; font: 11px/16px Arial, sans-serif; cursor: pointer; }
+.inventory-bulk-select { position: absolute; left: 4px; top: calc(154px + (var(--inventory-bag-rows, 4) - 4) * 32px); z-index: 2; box-sizing: border-box; width: 40px; height: 18px; min-height: 18px; padding: 0; border: 1px solid #3232329b; border-radius: 3px; background: linear-gradient(#fffffffA, #969696c8, #00000032); color: #fff; text-shadow: 1px 1px #000; box-shadow: inset 0 0 0 1px #c8c8c89b; font: 11px/16px Arial, sans-serif; cursor: pointer; }
 .inventory-bulk-select:hover { filter: brightness(1.1); }
 .inventory-bulk-select:active, .inventory-bulk-select[aria-pressed='true'] { background: linear-gradient(#64ffff, #009696c8, #00000032); }
 .inventory-bulk-select:disabled { filter: grayscale(1); opacity: 0.7; cursor: default; }

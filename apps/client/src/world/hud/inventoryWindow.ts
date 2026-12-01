@@ -10,7 +10,7 @@ import { themeUrl } from './art';
 import type { UiArt } from './art';
 import { DropWindows, dropStart } from './dropWindows';
 import { setIconDrag } from './dragIcon';
-import { WindowFrame } from './frame';
+import { WindowFrame, layoutBottomOf } from './frame';
 import { fitsEquipmentSlot } from '../items/equipment';
 import { usableFromBag } from '../items/travelItems';
 import { isRide } from '../items/rideItems';
@@ -80,8 +80,32 @@ export interface InventoryActions {
 /** 2026-11-20: the penya sack's picture, dragged at the cursor (`CWndGold::OnInitialUpdate`, WndField.cpp:504-507). */
 const PENYA_ICON = 'ui/item/itm_golgolseed.png';
 
-/** 2026-11-24 (vip-bag-slots): said when an item is dropped on a locked place (the server would refuse the move). */
-export const LOCKED_PLACE_TEXT = 'That bag slot is locked. Take items out of it, or get VIP for more slots.';
+/**
+ * 2026-11-24 (vip-bag-slots): said when an item is dropped on a locked place (the server would refuse the move).
+ * 2026-12-01 (owner: "102 for all"): every character has the whole bag, so it shows only with a server that still sends a
+ * lower limit; it no longer speaks of VIP slots.
+ */
+export const LOCKED_PLACE_TEXT = 'That bag slot is locked.';
+
+/** The rule every phone layout of the HUD follows (frame.ts `PHONE`): the bag's own phone layout, 6 rows. */
+const PHONE = '(max-width: 1600px) and (pointer: coarse)';
+/**
+ * 2026-12-01 (owner: "Taller, 6 across"): the PC bag shows up to 9 of its 17 rows of 6 at once (54 of the 102 places),
+ * V15's 4 at the least; each row past 4 makes the window 32 px taller. A layer with less room above the task bar than the
+ * 9 rows need gets as many as fit (`desktopRows`).
+ */
+const BAG_ROWS_LEAST = 4;
+const BAG_ROWS_MOST = 9;
+const BAG_ROW = 32;
+/**
+ * WndInventory3D.tga, 240 x 464: V15's window with 4 bag rows, from y 272 to 400. A taller window is drawn from its own
+ * pieces: the top to the first row's end (0-304), its middle row (304-336, the same pixels as 336-368) once for each row
+ * between the first and the last, and the last row with the penya sack and the frame's bottom (368-464).
+ */
+const ART_WIDTH = 240;
+const ART_HEIGHT = 464;
+const ART_MIDDLE_ROW = 304;
+const ART_LAST_ROW = 368;
 
 export class InventoryWindow {
   readonly frame: WindowFrame;
@@ -128,9 +152,11 @@ export class InventoryWindow {
   private readonly dropWindows: DropWindows;
   private penyaDragged = false;
   private readonly penyaIcon: HTMLImageElement;
+  /** 2026-12-01 (owner: "Taller, 6 across"): the bag rows the window is laid out for (`layRows`), 0 before the first. */
+  private rows = 0;
   constructor(private readonly art: UiArt, private readonly data: GameData,
     private readonly actions: InventoryActions, private readonly doc: Document = document) {
-    this.frame = new WindowFrame('Inventory', art, { width: 240, height: 464, texture: 'WndInventory3D.tga' }, doc);
+    this.frame = new WindowFrame('Inventory', art, { width: ART_WIDTH, height: ART_HEIGHT, texture: 'WndInventory3D.tga' }, doc);
     this.frame.element.classList.add('hud-inventory');
     // 2026-11-20 (mouse-drag-ui): its place kept for the next time (regInfo.dat, frame.ts `rememberAs`)
     this.frame.rememberAs = 'APP_INVENTORY';
@@ -159,12 +185,90 @@ export class InventoryWindow {
     if (this.frame.isOpen) this.frame.close();
     else {
       const layer = this.frame.element.parentElement;
-      this.frame.open({ x: Math.max(0, (layer?.clientWidth ?? 440) - 252), y: 80 }); this.update(own, true);
+      // 2026-12-01: laid out for the rows that fit first, so `open` keeps the whole window on the layer
+      this.layRows();
+      this.frame.open({ x: Math.max(0, (layer?.clientWidth ?? 440) - 252), y: 80 });
+      this.clearAutoButton();
+      this.update(own, true);
     }
   }
+
+  /**
+   * 2026-12-01: the 9 rows' window reaches down to the task bar on a 720 px screen, where Auto Play's AUTO button stands at
+   * the right end, drawn over the windows (style.css `.hud-auto-button`): a PC bag opened under it (at the screen's right,
+   * its first place or a kept one) goes left of it, so that the button does not hide the penya.
+   */
+  private clearAutoButton(): void {
+    const layer = this.frame.element.parentElement;
+    const button = layer?.querySelector<HTMLElement>(':scope > .hud-auto-button');
+    if (!layer || !button || this.rows === 0 || this.frame.element.hasAttribute('data-mobile-window')) return;
+    if (this.doc.defaultView?.getComputedStyle(button).visibility === 'hidden') return;
+    const auto = button.getBoundingClientRect(), bag = this.frame.element.getBoundingClientRect();
+    if (auto.width === 0 || auto.height === 0) return;
+    if (bag.left >= auto.right || bag.right <= auto.left || bag.top >= auto.bottom || bag.bottom <= auto.top) return;
+    const at = layer.getBoundingClientRect();
+    this.frame.open({ x: Math.max(0, auto.left - at.left - bag.width - 4), y: this.frame.position.y });
+  }
+
+  /**
+   * 2026-12-01 (owner: "Taller, 6 across"): the bag rows a PC shows: 9, or fewer (never under 4) when the room its layer
+   * has above the task bar (`setLayoutBottom`) is shorter than the 9 rows' window (624 px), so the window fits whole (a
+   * 1280 x 720 screen has 9; 1366 x 650, 8). A layer not laid out yet (0 high) has 9, as `fit` cuts nothing then.
+   */
+  private desktopRows(): number {
+    const layer = this.frame.element.parentElement;
+    const room = layer === null ? 0 : layer.clientHeight - layoutBottomOf(layer);
+    if (room <= 0) return BAG_ROWS_MOST;
+    return Math.max(BAG_ROWS_LEAST, Math.min(BAG_ROWS_MOST, BAG_ROWS_LEAST + Math.floor((room - ART_HEIGHT) / BAG_ROW)));
+  }
+
+  /**
+   * 2026-12-01: the PC window laid out for the rows it shows now: its height (`setHeight`), the bag's rows for the style
+   * sheet (`--inventory-bag-rows`: the bag, the penya, the VIP tools and Select go down 32 px a row past 4), and the art
+   * drawn from V15's pieces. True when the rows changed. A phone is left as it is: its own layout (style.css) keeps V15's
+   * 464 px window, hides the frame and shows 6 rows.
+   */
+  private layRows(): boolean {
+    if (this.frame.element.hasAttribute('data-mobile-window') || this.doc.defaultView?.matchMedia?.(PHONE).matches === true) return false;
+    const rows = this.desktopRows();
+    if (rows === this.rows) return false;
+    this.rows = rows;
+    this.frame.element.style.setProperty('--inventory-bag-rows', String(rows));
+    this.frame.element.dataset.bagRows = String(rows);
+    this.frame.setHeight(ART_HEIGHT + (rows - BAG_ROWS_LEAST) * BAG_ROW);
+    this.drawArt(rows);
+    return true;
+  }
+
+  /**
+   * 2026-12-01: WndInventory3D.tga in strips on the window's frame, extended downward with its own middle grid row as the
+   * phone's grid is (`inventory-mobile-grid-art`): the top through the first row, a middle row for each row between, the
+   * last row and what is under it. At 4 rows it is the picture as it was drawn whole.
+   */
+  private drawArt(rows: number): void {
+    const frame = [...this.frame.element.children].find((child) => child.classList.contains('hud-window-frame')) as HTMLElement | undefined;
+    if (frame === undefined) return;
+    const picture = themeUrl(this.art, 'WndInventory3D.tga');
+    frame.style.backgroundImage = 'none'; // the strips draw it
+    const strip = (top: number, height: number, from: number): HTMLElement => {
+      const piece = this.doc.createElement('div'); piece.className = 'inventory-frame-art';
+      Object.assign(piece.style, {
+        left: '0', top: `${top}px`, width: `${ART_WIDTH}px`, height: `${height}px`,
+        backgroundImage: picture, backgroundRepeat: 'no-repeat', backgroundPosition: `0px ${-from}px`,
+      });
+      return piece;
+    };
+    const pieces = [strip(0, ART_MIDDLE_ROW, 0)];
+    for (let row = 1; row < rows - 1; row++) pieces.push(strip(ART_MIDDLE_ROW + (row - 1) * BAG_ROW, BAG_ROW, ART_MIDDLE_ROW));
+    pieces.push(strip(ART_MIDDLE_ROW + (rows - 2) * BAG_ROW, ART_HEIGHT - ART_LAST_ROW, ART_LAST_ROW));
+    frame.replaceChildren(...pieces);
+  }
+
   update(own: OwnState, force = false): void {
     this.own = own;
     this.dropWindows.check();
+    // 2026-12-01: the rows follow the screen's height (a resize, a turn): kept on the layer at the new size
+    if (this.frame.isOpen && this.layRows()) this.frame.refit();
     if (this.frame.isOpen) {
       const mobile = this.frame.element.hasAttribute('data-mobile-window');
       if (mobile !== this.mobile) { this.mobile = mobile; force = true; }
@@ -255,13 +359,14 @@ export class InventoryWindow {
     const grid = this.doc.createElement('div'); grid.className = 'inventory-grid';
     grid.setAttribute('aria-label', 'Inventory bag');
     // 2026-11-24 (vip-bag-slots): the bag's 102 places; from `own.bagLimit` on they are locked (drawn so, refused as a
-    // drop's target, their items still used, moved out, sold, traded or dropped)
+    // drop's target, their items still used, moved out, sold, traded or dropped). 2026-12-01 (owner: "102 for all"): the
+    // limit is 102 for everyone, so none is locked unless a server still sends a lower one
     for (let slot = 0; slot < BAG_PLACES; slot++) {
       const id = own.inventorySlots[slot]!, item = own.inventory.get(id), prop = item && this.data.itemProps.get(item.itemId);
       const cell = this.doc.createElement('button'); cell.type = 'button'; cell.dataset.bagSlot = String(slot); cell.dataset.silent = '';
       cell.className = 'inventory-cell'; cell.classList.toggle('is-selected', id === this.selected && item !== undefined);
       const locked = own.isLockedPlace(slot);
-      if (locked) { cell.classList.add('is-locked'); cell.dataset.locked = ''; cell.title = 'Locked slot (VIP)'; }
+      if (locked) { cell.classList.add('is-locked'); cell.dataset.locked = ''; cell.title = 'Locked slot'; }
       // 2026-11-05: an item in use drawn at alpha 60 (CWndItemCtrl::OnDraw, WndItemCtrl.cpp:472-487): one a window holds
       // (SetExtra), which is not used nor dragged, and the ticket in use (GetTicket)
       const held = item !== undefined && this.actions.held?.(id) === true;
