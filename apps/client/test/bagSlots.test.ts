@@ -1,6 +1,7 @@
 // 2026-11-24 (vip-bag-slots): the own bag's usable places (54 to 102 of the 102) and what the client does with the locked
 // ones, as the World server does (outer repo patch 2026-11-24-vip-bag-slots: CItemContainer::Add, IsFull, GetEmptyCount
-// and UnEquip look below the limit only; CDPSrvr::OnMoveItem refuses a move into a locked place).
+// and UnEquip look below the limit only; CDPSrvr::OnMoveItem refuses a move into a locked place). 2026-12-01 (owner: "102
+// for all"): every character has the 102; the tests below give the limit as a server that still sends a lower one would.
 import { describe, expect, it, vi } from 'vitest';
 import type { InventoryItem } from '@flyffweb/protocol';
 import { OwnState } from '../src/world/OwnState';
@@ -38,15 +39,14 @@ function stones(from: number, to: number, except: number[] = []): InventoryItem[
 }
 
 describe('the own bag limit (vip-bag-slots)', () => {
-  it("is the server's number from the own ADD_OBJ, else the letter's", () => {
+  it("is the server's number from the own ADD_OBJ, else the letter's: since 2026-12-01 the whole bag for all", () => {
     expect(bagOf('F', 54, []).bagLimit).toBe(54);
     expect(bagOf('F', 90, []).bagLimit).toBe(90); // the server's word counts, whatever the letter
-    expect(bagOf('F', undefined, []).bagLimit).toBe(54);
-    expect(bagOf('A', undefined, []).bagLimit).toBe(66);
-    expect(bagOf('B', undefined, []).bagLimit).toBe(78);
-    expect(bagOf('C', undefined, []).bagLimit).toBe(90);
-    expect(bagOf('E', undefined, []).bagLimit).toBe(102);
-    expect(bagOf('P', undefined, []).bagLimit).toBe(102);
+    expect(bagOf('F', 102, []).bagLimit).toBe(102);
+    // 2026-12-01 (owner: "102 for all"): no number sent, every letter has the 102 (until 2026-11-30: F 54, A 66, B 78,
+    // C 90, E and P 102)
+    for (const letter of ['F', 'A', 'B', 'C', 'E', 'P']) expect(bagOf(letter, undefined, []).bagLimit, letter).toBe(102);
+    expect(bagOf('F', undefined, []).isLockedPlace(101)).toBe(false);
   });
 
   it('marks the places from the limit to 101 locked, and counts the empty usable ones as GetEmptyCount does', () => {

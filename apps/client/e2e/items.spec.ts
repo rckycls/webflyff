@@ -96,9 +96,10 @@ test('inventory, item requests, ground pickup and scroll revival wait for server
   };
   const closeBag = async () => { await bag.locator('.hud-window-close').click(); await expect(bag).toBeHidden(); };
   await openBag();
-  // 2026-11-24 (vip-bag-slots): the 102 places, a regular player's from 54 locked
+  // 2026-11-24 (vip-bag-slots): the 102 places; 2026-12-01 (owner: "102 for all"): a regular player's are all open (the
+  // pretend world sends no limit: the letter's, now the whole bag)
   await expect(bag.locator('[data-bag-slot]')).toHaveCount(102);
-  await expect(bag.locator('[data-bag-slot][data-locked]')).toHaveCount(48);
+  await expect(bag.locator('[data-bag-slot][data-locked]')).toHaveCount(0);
   // the preview comes back from the GPU's asynchronous read (Piece 6 M5): under SwiftShader seconds after it is drawn
   await expect(bag.locator('.inventory-preview canvas')).toBeVisible(ON_FRAMES);
   if (isMobile) {

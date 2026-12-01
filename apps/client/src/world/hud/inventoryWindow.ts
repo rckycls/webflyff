@@ -80,8 +80,12 @@ export interface InventoryActions {
 /** 2026-11-20: the penya sack's picture, dragged at the cursor (`CWndGold::OnInitialUpdate`, WndField.cpp:504-507). */
 const PENYA_ICON = 'ui/item/itm_golgolseed.png';
 
-/** 2026-11-24 (vip-bag-slots): said when an item is dropped on a locked place (the server would refuse the move). */
-export const LOCKED_PLACE_TEXT = 'That bag slot is locked. Take items out of it, or get VIP for more slots.';
+/**
+ * 2026-11-24 (vip-bag-slots): said when an item is dropped on a locked place (the server would refuse the move).
+ * 2026-12-01 (owner: "102 for all"): every character has the whole bag, so it shows only with a server that still sends a
+ * lower limit; it no longer speaks of VIP slots.
+ */
+export const LOCKED_PLACE_TEXT = 'That bag slot is locked.';
 
 export class InventoryWindow {
   readonly frame: WindowFrame;
@@ -255,13 +259,14 @@ export class InventoryWindow {
     const grid = this.doc.createElement('div'); grid.className = 'inventory-grid';
     grid.setAttribute('aria-label', 'Inventory bag');
     // 2026-11-24 (vip-bag-slots): the bag's 102 places; from `own.bagLimit` on they are locked (drawn so, refused as a
-    // drop's target, their items still used, moved out, sold, traded or dropped)
+    // drop's target, their items still used, moved out, sold, traded or dropped). 2026-12-01 (owner: "102 for all"): the
+    // limit is 102 for everyone, so none is locked unless a server still sends a lower one
     for (let slot = 0; slot < BAG_PLACES; slot++) {
       const id = own.inventorySlots[slot]!, item = own.inventory.get(id), prop = item && this.data.itemProps.get(item.itemId);
       const cell = this.doc.createElement('button'); cell.type = 'button'; cell.dataset.bagSlot = String(slot); cell.dataset.silent = '';
       cell.className = 'inventory-cell'; cell.classList.toggle('is-selected', id === this.selected && item !== undefined);
       const locked = own.isLockedPlace(slot);
-      if (locked) { cell.classList.add('is-locked'); cell.dataset.locked = ''; cell.title = 'Locked slot (VIP)'; }
+      if (locked) { cell.classList.add('is-locked'); cell.dataset.locked = ''; cell.title = 'Locked slot'; }
       // 2026-11-05: an item in use drawn at alpha 60 (CWndItemCtrl::OnDraw, WndItemCtrl.cpp:472-487): one a window holds
       // (SetExtra), which is not used nor dragged, and the ticket in use (GetTicket)
       const held = item !== undefined && this.actions.held?.(id) === true;

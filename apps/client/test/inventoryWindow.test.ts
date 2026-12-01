@@ -1,7 +1,16 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
+import { newVagrantOwn } from '@flyffweb/testkit';
 import { InventoryWindow, LOCKED_PLACE_TEXT } from '../src/world/hud/inventoryWindow';
-import { newVagrant, ownGameData, itemProp } from './helpers/ownState';
+import { OwnState } from '../src/world/OwnState';
+import { STARTER_EQUIPMENT, newVagrant, ownAdded, ownGameData, itemProp } from './helpers/ownState';
+
+/**
+ * 2026-12-01 (owner: "102 for all"): a new Vagrant whose server still sends the old regular limit, 54 (every character
+ * has the 102 now; the lock stays for such a server).
+ */
+const lockedFrom54 = (data = ownGameData()): OwnState =>
+  new OwnState(data, ownAdded(1, { ...newVagrantOwn(), bagLimit: 54 }), STARTER_EQUIPMENT);
 
 describe('inventory window', () => {
   it('keeps the dressed preview through inventory updates and displays server-confirmed penya', () => {
@@ -41,11 +50,23 @@ describe('inventory window', () => {
     expect(own.inventory!.get(6)?.count).toBe(7);
     ui.dispose();
   });
-  it("2026-11-24 (vip-bag-slots): a regular player's places from 54 are locked, drawn so, and take no dropped item", () => {
+  it('2026-12-01 ("102 for all"): with no limit sent every one of the 102 places is open, and nothing says VIP', () => {
+    const own = newVagrant();
+    expect(own.bagLimit).toBe(102);
+    const ui = new InventoryWindow({ url: () => '', sheets: null }, ownGameData(), {
+      use: vi.fn(), equip: vi.fn(), drop: vi.fn(), move: vi.fn(), shortcut: vi.fn(),
+    });
+    document.body.append(ui.frame.element); ui.toggle(own);
+    expect(ui.frame.element.querySelectorAll('[data-bag-slot]')).toHaveLength(102);
+    expect(ui.frame.element.querySelectorAll('[data-bag-slot][data-locked], .inventory-lock')).toHaveLength(0);
+    expect(LOCKED_PLACE_TEXT).not.toMatch(/VIP/);
+    ui.dispose();
+  });
+  it("2026-11-24 (vip-bag-slots): from a server's limit of 54 the places are locked, drawn so, and take no dropped item", () => {
     // the bag's own catalog knows the potion stacks (OwnState's packMax), as the window's does
     const data = ownGameData();
     data.itemProps.set(2800, itemProp({ id: 2800, part: -1, packMax: 10 }));
-    const own = newVagrant(1, undefined, data);
+    const own = lockedFrom54(data);
     expect(own.bagLimit).toBe(54);
     own.inventory!.set(6, { objectId: 6, itemId: 2800, count: 2 });
     own.inventory!.set(90, { objectId: 90, itemId: 2800, count: 3 }); // place 59 (slot 90): locked, the potions still there
@@ -83,7 +104,7 @@ describe('inventory window', () => {
     ui.dispose();
   });
   it('2026-11-24 (vip-bag-slots): on the phone an item in a locked place has Move out, to the first free usable place', () => {
-    const own = newVagrant(), data = ownGameData();
+    const data = ownGameData(), own = lockedFrom54(data);
     data.itemProps.set(2800, itemProp({ id: 2800, part: -1, kind2: 14 }));
     own.inventory!.set(90, { objectId: 90, itemId: 2800, count: 3 }); // place 59: locked
     own.inventory!.set(6, { objectId: 6, itemId: 2800, count: 1 }); // place 6: usable
