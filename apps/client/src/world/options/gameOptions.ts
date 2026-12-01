@@ -70,6 +70,15 @@
 //   slotKeys        'f' F1-F9 use the task bar's slots and 1-8 switch the bar (Neuz's, the default); 'digits' 1-9 use
 //                   the slots and F1-F8 switch the bar (hud/slotKeys.ts)
 //
+// Custom (owner 2026-12-01, "Make an option to hide it or change position"): the Nearby items list (items/nearbyItems.ts),
+// on the Controls page under Task Bar Keys, applied at once as the world layer's `data-nearby-items` and
+// `data-nearby-side` (style.css):
+//
+//   nearbyItems     true the list shown when items lie near (the default); false never shown, on every device
+//   nearbyItemsSide 'left' a phone's or tablet's list at the far left over the docked chat (the default, the owner's
+//                   place of 2026-12-01); 'right' on the right, under the shortcut icons and left of the round buttons.
+//                   A PC keeps its list on the right either way
+//
 // Neuz writes them to neuz.ini when it closes (HwOption.cpp:1069-1126); the browser keeps them in its storage at once, one
 // set for every character, as neuz.ini is one per client.
 
@@ -122,7 +131,14 @@ export interface GameOptions {
   antiAliasing: boolean;
   /** Custom (owner 2026-11-30): the keys that use the task bar's slots, F1-F9 or 1-9 (hud/slotKeys.ts). */
   slotKeys: SlotKeys;
+  /** Custom (owner 2026-12-01): the Nearby items list shown when items lie near; false, never. */
+  nearbyItems: boolean;
+  /** Custom (owner 2026-12-01): where a phone's or tablet's Nearby items list sits (a PC's stays on the right). */
+  nearbyItemsSide: NearbyItemsSide;
 }
+
+/** Custom (owner 2026-12-01): the Nearby items list's side on a phone or tablet. */
+export type NearbyItemsSide = 'left' | 'right';
 
 /** 2026-11-27 (display-options): a Video page radio group's choice: 0 High, 1 Middle, 2 Low (`WIDC_*_HIGH`, `_MID`, `_LOW`). */
 export type DetailLevel = 0 | 1 | 2;
@@ -209,7 +225,7 @@ export const LAST_WEEK_VIDEO_DEFAULTS: Readonly<Pick<GameOptions, 'resolution' |
  */
 export const DEFAULT_GAME_OPTIONS: Readonly<GameOptions> = {
   trade: true, party: true, autoAttack: true, translucent: false, battleMusic: false, cameraLock: true, zoomLimit: true,
-  invertCameraUp: false, invertCameraTurn: false, slotKeys: DEFAULT_SLOT_KEYS,
+  invertCameraUp: false, invertCameraTurn: false, slotKeys: DEFAULT_SLOT_KEYS, nearbyItems: true, nearbyItemsSide: 'left',
   showMyName: true, showOthersName: true, showMonsterName: true, showPetName: true,
   ...presetValues(4, false), graphics: 4,
 };
@@ -272,6 +288,8 @@ function validValue(key: keyof GameOptions, kept: unknown): GameOptions[keyof Ga
       return kept === 'custom' || isLevel(kept) || kept === 3 || kept === 4 ? kept : undefined;
     case 'slotKeys':
       return slotKeysOf(kept);
+    case 'nearbyItemsSide':
+      return kept === 'left' || kept === 'right' ? kept : undefined;
     default:
       return typeof kept === 'boolean' ? kept : undefined;
   }

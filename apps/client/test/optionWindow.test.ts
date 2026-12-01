@@ -303,6 +303,90 @@ describe('OptionWindow: Neuz\'s Option window, its Game / Audio page (APP_OPTEX_
       expect(radio('slotKeys', 'off').getAttribute('aria-checked')).toBe('true');
       expect(note(w)).toBe('1-9 use the slots of the bar shown; F1-F8 switch the bar.');
     });
+
+    const sideNote = (w: OptionWindow) => controls(w).querySelector('[data-static="nearbyItemsSideNote"]')!.textContent;
+
+    it('custom (owner 2026-12-01): Nearby Items (Show / Hide) and Nearby Items Place (Left / Right) under Task Bar Keys, Show and Left by default', () => {
+      const { w, radio } = make();
+      tab(w, 2).click();
+      const text = controls(w).textContent ?? '';
+      for (const label of ['Nearby Items', 'Show', 'Hide', 'Nearby Items Place', 'Left', 'Right']) expect(text).toContain(label);
+      expect(radio('nearbyItems', 'on').getAttribute('aria-label')).toBe('Nearby Items: Show');
+      expect(radio('nearbyItems', 'off').getAttribute('aria-label')).toBe('Nearby Items: Hide');
+      expect(radio('nearbyItemsSide', 'on').getAttribute('aria-label')).toBe('Nearby Items Place: Left');
+      expect(radio('nearbyItemsSide', 'off').getAttribute('aria-label')).toBe('Nearby Items Place: Right');
+      expect(radio('nearbyItems', 'on').getAttribute('aria-checked')).toBe('true');
+      expect(radio('nearbyItems', 'off').getAttribute('aria-checked')).toBe('false');
+      expect(radio('nearbyItemsSide', 'on').getAttribute('aria-checked')).toBe('true');
+      expect(radio('nearbyItemsSide', 'off').getAttribute('aria-checked')).toBe('false');
+      expect(sideNote(w)).toBe('Where the list sits on a phone or tablet; a PC keeps it on the right.');
+      // the desktop: 46 px a group under Task Bar Keys' line (the page at 15, 6), the line under Place's radios
+      expect([radio('nearbyItems', 'on').style.left, radio('nearbyItems', 'on').style.top]).toEqual(['23px', '118px']);
+      expect([radio('nearbyItems', 'off').style.left, radio('nearbyItems', 'off').style.top]).toEqual(['119px', '118px']);
+      expect([radio('nearbyItemsSide', 'on').style.left, radio('nearbyItemsSide', 'on').style.top]).toEqual(['23px', '164px']);
+      expect([radio('nearbyItemsSide', 'off').style.left, radio('nearbyItemsSide', 'off').style.top]).toEqual(['119px', '164px']);
+      const noteTop = parseFloat(controls(w).querySelector<HTMLElement>('[data-static="nearbyItemsSideNote"]')!.style.top);
+      expect(noteTop).toBe(186);
+    });
+
+    it('custom (owner 2026-12-01): Hide and Right chosen: set, kept and applied at once; Show and Left again the same', () => {
+      const { w, host, calls, radio } = make();
+      tab(w, 2).click();
+      radio('nearbyItems', 'off').click();
+      expect(host.game.nearbyItems).toBe(false);
+      expect(calls).toEqual(['saveGame', 'display nearbyItems']);
+      expect(radio('nearbyItems', 'off').getAttribute('aria-checked')).toBe('true');
+      expect(radio('nearbyItems', 'on').getAttribute('aria-checked')).toBe('false');
+      radio('nearbyItemsSide', 'off').click();
+      expect(host.game.nearbyItemsSide).toBe('right');
+      expect(calls).toEqual(['saveGame', 'display nearbyItems', 'saveGame', 'display nearbyItemsSide']);
+      expect(radio('nearbyItemsSide', 'off').getAttribute('aria-checked')).toBe('true');
+      expect(radio('nearbyItemsSide', 'on').getAttribute('aria-checked')).toBe('false');
+      // the Task Bar Keys untouched
+      expect(host.game.slotKeys).toBe('f');
+      expect(radio('slotKeys', 'on').getAttribute('aria-checked')).toBe('true');
+      calls.length = 0;
+      radio('nearbyItems', 'on').click();
+      radio('nearbyItemsSide', 'on').click();
+      expect([host.game.nearbyItems, host.game.nearbyItemsSide]).toEqual([true, 'left']);
+      expect(calls).toEqual(['saveGame', 'display nearbyItems', 'saveGame', 'display nearbyItemsSide']);
+      expect(radio('nearbyItems', 'on').getAttribute('aria-checked')).toBe('true');
+      expect(radio('nearbyItemsSide', 'on').getAttribute('aria-checked')).toBe('true');
+    });
+
+    it('custom (owner 2026-12-01): opens on the kept Hide and Right', () => {
+      const { radio } = make(undefined, 0, { nearbyItems: false, nearbyItemsSide: 'right' });
+      expect(radio('nearbyItems', 'off').getAttribute('aria-checked')).toBe('true');
+      expect(radio('nearbyItemsSide', 'off').getAttribute('aria-checked')).toBe('true');
+    });
+
+    it('custom (owner 2026-12-01): the phone: the two pairs in the first column under Task Bar Keys\' line, each line under its radios, all in the window', () => {
+      const original = window.matchMedia;
+      window.matchMedia = vi.fn().mockReturnValue({ matches: true });
+      try {
+        const { w, radio } = make();
+        tab(w, 2).click();
+        const at = (selector: string) => {
+          const element = controls(w).querySelector<HTMLElement>(selector)!;
+          const [left, top] = [parseFloat(element.style.left), parseFloat(element.style.top)];
+          return { left, top, bottom: top + parseFloat(element.style.height) };
+        };
+        const order = ['[data-static="slotKeys"]', '.hud-radio[data-option="slotKeys"][data-value="on"]', '[data-static="slotKeysNote"]',
+          '[data-static="nearbyItems"]', '.hud-radio[data-option="nearbyItems"][data-value="on"]', '[data-static="nearbyItemsSide"]',
+          '.hud-radio[data-option="nearbyItemsSide"][data-value="on"]', '[data-static="nearbyItemsSideNote"]'].map(at);
+        // one under the other, none over the one before it, all at the first column's left
+        for (let i = 1; i < order.length; i++) {
+          expect(order[i]!.top).toBeGreaterThanOrEqual(order[i - 1]!.bottom);
+          expect(order[i]!.left).toBe(order[0]!.left);
+        }
+        // each pair's two radios side by side
+        expect(radio('nearbyItems', 'off').style.top).toBe(radio('nearbyItems', 'on').style.top);
+        expect(parseFloat(radio('nearbyItemsSide', 'off').style.left)).toBeGreaterThan(parseFloat(radio('nearbyItemsSide', 'on').style.left));
+        // the page's last line above the tab strip
+        const strip = w.frame.element.querySelector<HTMLElement>('.hud-option-tabs')!;
+        expect(order[order.length - 1]!.bottom).toBeLessThanOrEqual(parseFloat(strip.style.top));
+      } finally { window.matchMedia = original; }
+    });
   });
 
   describe('2026-11-27 (display-options): the Video page (APP_OPTEX_AV12, CWndOptVideo)', () => {

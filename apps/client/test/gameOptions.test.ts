@@ -23,6 +23,8 @@ describe('the game options (HwOption.cpp)', () => {
       graphics: 4, detail: 0, effects: 0, frameRate: 2, antiAliasing: true,
       // custom (owner 2026-11-30): the task bar's keys, Neuz's F1-F9
       slotKeys: 'f',
+      // custom (owner 2026-12-01): the Nearby items list shown, a phone's at the left
+      nearbyItems: true, nearbyItemsSide: 'left',
     });
     expect(loadGameOptions(null, false)).toEqual(DEFAULT_GAME_OPTIONS);
   });
@@ -65,6 +67,26 @@ describe('the game options (HwOption.cpp)', () => {
       storage.setItem('flyffweb.gameOptions', `{"graphics":4,"slotKeys":${bad}}`);
       expect(loadGameOptions(storage, false).slotKeys).toBe('f');
     }
+  });
+
+  it('custom (owner 2026-12-01): the Nearby items list\'s Show / Hide and Left / Right are kept; before them, or bad, Show and Left', () => {
+    const storage = memory();
+    saveGameOptions(storage, { ...DEFAULT_GAME_OPTIONS, nearbyItems: false, nearbyItemsSide: 'right' });
+    expect(JSON.parse(storage.data.get('flyffweb.gameOptions')!)).toMatchObject({ nearbyItems: false, nearbyItemsSide: 'right' });
+    expect(loadGameOptions(storage, false)).toEqual({ ...DEFAULT_GAME_OPTIONS, nearbyItems: false, nearbyItemsSide: 'right' });
+    expect(loadGameOptions(storage, true)).toMatchObject({ nearbyItems: false, nearbyItemsSide: 'right' });
+    // a browser that kept its options before them
+    storage.setItem('flyffweb.gameOptions', '{"trade":false,"graphics":4,"slotKeys":"digits"}');
+    expect(loadGameOptions(storage, false)).toEqual({ ...DEFAULT_GAME_OPTIONS, trade: false, slotKeys: 'digits' });
+    // a value either cannot take: its default, the other kept
+    for (const bad of ['"hidden"', '0', '1', 'null', '"Right"', '"top"']) {
+      storage.setItem('flyffweb.gameOptions', `{"graphics":4,"nearbyItems":${bad},"nearbyItemsSide":${bad}}`);
+      expect(loadGameOptions(storage, false)).toMatchObject({ nearbyItems: true, nearbyItemsSide: 'left' });
+    }
+    storage.setItem('flyffweb.gameOptions', '{"graphics":4,"nearbyItems":"right","nearbyItemsSide":false}');
+    expect(loadGameOptions(storage, false)).toMatchObject({ nearbyItems: true, nearbyItemsSide: 'left' });
+    storage.setItem('flyffweb.gameOptions', '{"graphics":4,"nearbyItems":false,"nearbyItemsSide":"sideways"}');
+    expect(loadGameOptions(storage, false)).toMatchObject({ nearbyItems: false, nearbyItemsSide: 'left' });
   });
 
   it('are kept and read back; a broken or partial value falls back per option', () => {
