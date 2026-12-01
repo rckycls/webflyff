@@ -5,7 +5,7 @@ import { BULK_SELL_GAP_MS, REFUSAL_TEXT, bulkSellPlan, bulkSellQuestion, saleOfS
 import type { BulkSale } from '../items/bulkSell';
 import { COUNT_KEYS, CountPad, isPhone, numpad, textButton } from './numpad';
 import type { WebItemProp, WebNpc } from '@flyffweb/formats';
-import type { InventoryItem } from '@flyffweb/protocol';
+import type { InventoryItem, ShopBuybackEntry } from '@flyffweb/protocol';
 import type { GameData } from '../gameData';
 import type { OwnState } from '../OwnState';
 import { themeUrl } from './art';
@@ -25,6 +25,14 @@ const IK3_QUEST = 43;
 
 /** The shop's four stock tabs (`CWndShop`, MAX_VENDOR_INVENTORY_TAB). */
 const SHOP_TABS = 4;
+/**
+ * custom (owner 2026-12-01, "when you sell an item you can buy it back with a price more than you sold it for"): the
+ * Buyback tab after the four stock tabs. The World keeps each character's last 20 sales for 30 minutes and sells them
+ * back for 1.25x what they paid (outer repo patches/2026-12-01-shop-buyback.patch); the tab shows once it has answered.
+ */
+const BUYBACK_TAB = SHOP_TABS;
+/** The Buyback tab's empty line. */
+export const BUYBACK_EMPTY = 'Items you sell stay here for 30 minutes.';
 
 interface ShopActions {
   open(id: number): void; close(): void;
@@ -41,12 +49,22 @@ interface ShopActions {
   say?(tid: string): void;
   /** 2026-11-20 (mouse-drag-ui): a bag item a window holds (`IsUsingItem`): its sell box goes. */
   held?(id: number): boolean;
+  /** custom (owner 2026-12-01, Shop Buyback): ask the World for the own buy-back list (when the shop opens). */
+  buybackList?(): void;
+  /** custom (owner 2026-12-01, Shop Buyback): buy the sale `key` back, whole (the World checks the penya and room). */
+  buyback?(key: number): void;
 }
-type Selection = { kind: 'buy' | 'sell'; tab: number; id: number; itemId: number };
+/** custom (owner 2026-12-01): a `buyback` selection's id is the sale's key. */
+type Selection = { kind: 'buy' | 'sell' | 'buyback'; tab: number; id: number; itemId: number };
 /** custom (2026-11-29, bulk sell): a bulk sale under way: the stacks still to send, those sent, and when the last went. */
 interface BulkRun { queue: BulkSale[]; sent: Array<{ objectId: number; itemId: number }>; total: number; timer: ReturnType<typeof setTimeout> | null; lastAt: number | null }
 /** How long the shop waits for the last sales' answers before it says how many stayed. */
 const BULK_SETTLE_MS = 5000;
+
+/** custom (owner 2026-12-01): the Buyback box's question. */
+export function buybackQuestion(name: string, count: number, price: number): string {
+  return `Buy back ${name}${count > 1 ? ` ×${count}` : ''} for ${price.toLocaleString('en-US')} penya?`;
+}
 
 export class ShopWindow {
   readonly frame: WindowFrame;
@@ -67,6 +85,9 @@ export class ShopWindow {
   private revision = -1;
   private gold = -1;
   private pending: number | null = null;
+  /** custom (owner 2026-12-01): the World's buy-back list (null until it answers: no tab), when it came, the last redraw. */
+  private buybacks: { entries: ShopBuybackEntry[]; at: number } | null = null;
+  private buybackStamp = -1;
   private readonly quantity: HTMLInputElement;
   private readonly status: HTMLElement;
   private hoverDetails: HTMLElement | undefined;
@@ -106,13 +127,52 @@ export class ShopWindow {
   open(id: number, name: string, metadata?: WebNpc): void {
     if (!this.valid(id)) return;
     this.frame.close(); this.metadata = metadata; this.id = id; this.name = name; this.tabs = null; this.tab = 0; this.selection = null;
-    this.pending = null; this.revision = -1; this.gold = -1; this.setStatus(''); this.stopBulk();
+    this.pending = null; this.revision = -1; this.gold = -1; this.setStatus(''); this.stopBulk(); this.buybacks = null;
     this.frame.open({ x: 240, y: 70 }); this.update(); this.onOpen?.(); this.actions.open(id);
+    this.actions.buybackList?.();
   }
   receive(id: number, tabs: InventoryItem[][]): void {
     if (id !== this.id || !this.check()) return;
     this.tabs = tabs; this.selection = null; this.pending = null; this.pad = null; this.setStatus('');
     this.draw();
+  }
+  /** custom (owner 2026-12-01): the World's buy-back list, newest first (at a sale, a buy-back, or asked). */
+  receiveBuyback(entries: ShopBuybackEntry[]): void {
+    if (!this.check()) return;
+    this.buybacks = { entries, at: performance.now() }; this.buybackStamp = -1;
+    if (this.selection?.kind === 'buyback' && !this.liveBuybacks().some((entry) => entry.key === this.selection!.id)) this.selection = null;
+    this.draw();
+  }
+  /** The sales still kept: their seconds counted down since the list came (the World decides at the buy-back). */
+  private liveBuybacks(): ShopBuybackEntry[] {
+    const list = this.buybacks;
+    if (list === null) return [];
+    const gone = (performance.now() - list.at) / 1000;
+    return list.entries.filter((entry) => entry.secondsLeft - gone > 0);
+  }
+  /** A sale's minutes left, rounded up ("29m"). */
+  private minutesLeft(entry: ShopBuybackEntry): number {
+    const gone = this.buybacks === null ? 0 : (performance.now() - this.buybacks.at) / 1000;
+    return Math.max(1, Math.ceil((entry.secondsLeft - gone) / 60));
+  }
+  /** Every 15 s on the Buyback tab: the minutes again, the list again once a sale ran out. */
+  private tickBuybacks(): void {
+    if (this.buybacks === null || this.tab !== BUYBACK_TAB) return;
+    const stamp = Math.floor((performance.now() - this.buybacks.at) / 15000);
+    if (stamp === this.buybackStamp) return;
+    this.buybackStamp = stamp;
+    const live = this.liveBuybacks();
+    const cells = this.frame.body.querySelectorAll<HTMLElement>('[data-buyback-key]');
+    if (cells.length !== live.length) {
+      if (this.selection?.kind === 'buyback' && !live.some((entry) => entry.key === this.selection!.id)) this.selection = null;
+      this.draw();
+      return;
+    }
+    for (const cell of cells) {
+      const entry = live.find((e) => e.key === Number(cell.dataset.buybackKey));
+      const left = cell.querySelector<HTMLElement>('.shop-buyback-left');
+      if (entry !== undefined && left !== null) left.textContent = `${this.minutesLeft(entry)}m`;
+    }
   }
   feedback(text: string): void { if (this.frame.isOpen) { this.pending = null; this.setStatus(text); } }
   /** 2026-11-15: the vendor sells for Red Chips (`m_nVenderType == 1`, Waforu). */
@@ -124,6 +184,7 @@ export class ShopWindow {
    */
   private priceOf(selection: Selection | null): number {
     if (selection === null) return 0;
+    if (selection.kind === 'buyback') return this.liveBuybacks().find((entry) => entry.key === selection.id)?.price ?? 0;
     const prop = this.data.itemProps.get(selection.itemId);
     if (selection.kind === 'buy' && this.chipShop) return Math.max(0, chipCost(prop));
     const cost = prop?.cost;
@@ -142,6 +203,7 @@ export class ShopWindow {
     const own = this.own(); if (!own) return;
     const changed = own.inventoryRevision !== this.revision || own.gold !== this.gold;
     this.settleBulk(own);
+    this.tickBuybacks();
     if (this.pending !== null && changed) this.feedback('');
     if (this.pending !== null && performance.now() - this.pending > 5000) this.feedback('Request not confirmed. Check your inventory before trying again.');
     if (changed) {
@@ -175,9 +237,9 @@ export class ShopWindow {
     if (!this.check() || !this.picking || this.run !== null) return;
     const own = this.own(), item = own?.inventory?.get(id);
     if (!own || !item) return;
-    if (this.selection?.kind === 'buy') {
+    if (this.selection?.kind === 'buy' || this.selection?.kind === 'buyback') {
       this.selection = null;
-      for (const cell of this.frame.body.querySelectorAll('[data-stock-id].is-selected')) cell.classList.remove('is-selected');
+      for (const cell of this.frame.body.querySelectorAll('[data-stock-id].is-selected, [data-buyback-key].is-selected')) cell.classList.remove('is-selected');
     }
     if (this.ticked.delete(id)) { this.pickChanged(); return; }
     const refusal = sellRefusal(item, this.data.itemProps.get(item.itemId), own.equipmentObjectIds.includes(id), this.actions.held?.(id) === true);
@@ -304,6 +366,10 @@ export class ShopWindow {
 
   /** The phone's count button shows the amount (its pad aside). */
   private drawCount(): void {
+    // custom (2026-12-01): the amount is fixed while a buy-back sale is chosen (the whole stack)
+    const fixed = this.selection?.kind === 'buyback';
+    this.quantity.disabled = fixed;
+    for (const button of this.frame.body.querySelectorAll<HTMLButtonElement>('.shop-controls [data-shop-amount]')) button.disabled = fixed;
     const count = this.frame.body.querySelector<HTMLElement>('[data-shop-amount="count"]');
     if (count !== null) count.textContent = this.quantity.value;
   }
@@ -312,6 +378,7 @@ export class ShopWindow {
   private mostCount(): number {
     const selection = this.selection;
     if (selection === null) return 1;
+    if (selection.kind === 'buyback') return this.liveBuybacks().find((entry) => entry.key === selection.id)?.item.count ?? 1;
     const item = selection.kind === 'buy'
       ? this.tabs?.[selection.tab]?.find((entry) => entry.objectId === selection.id)
       : this.bag().find((entry) => entry.objectId === selection.id);
@@ -322,6 +389,7 @@ export class ShopWindow {
 
   /** The phone's − and +: one less or more, from 1 to the most. */
   private stepCount(step: number): void {
+    if (this.selection?.kind === 'buyback') return; // custom (2026-12-01): the whole stack
     const next = Math.min(this.mostCount(), Math.max(1, (Number(this.quantity.value) || 0) + step));
     this.quantity.value = String(next);
     this.pad = null;
@@ -339,12 +407,15 @@ export class ShopWindow {
   /** 2026-11-13: the phone's tooltip, shown by a tap, goes at the next press anywhere (the next item's tap shows its own). */
   private readonly onPressAfterTip = (): void => { this.hideDetails(); };
   /** The item's tooltip by `anchor`: under the mouse on a desktop; on a phone, from a tap (`tapped`). */
-  private showDetails(item: InventoryItem, anchor: HTMLElement, tapped = false): void {
+  private showDetails(item: InventoryItem, anchor: HTMLElement, tapped = false, buybackPrice?: number): void {
     if (!this.frame.isOpen || (!tapped && this.doc.defaultView?.matchMedia?.('(pointer: coarse)').matches)) return;
     this.hideDetails();
     // the tooltip as APP_SHOP_ asks for it: with the buy price
     // 2026-11-15: a chip vendor's price in Red Chips (PutItemGold, WndManager.cpp:5691-5692, :5724-5728)
-    const context = { ...ownTooltipContext(this.own(), item, 'shop'), ...(this.chipShop ? { chipVendor: true } : {}) };
+    // custom (owner 2026-12-01): a Buyback tab's sale: its price, not the shop's (and never a bag item's keep time)
+    const context = buybackPrice !== undefined
+      ? { ...ownTooltipContext(this.own(), item, 'shop'), flag: 'other' as const, buybackPrice }
+      : { ...ownTooltipContext(this.own(), item, 'shop'), ...(this.chipShop ? { chipVendor: true } : {}) };
     const details = createItemDetails(this.doc, this.art, this.data, item, this.data.itemProps.get(item.itemId), context);
     details.classList.add('shop-item-details');
     (this.frame.element.parentElement ?? this.doc.body).append(details);
@@ -359,13 +430,18 @@ export class ShopWindow {
     const tabs = this.doc.createElement('div'); tabs.className = 'shop-tabs';
     const strip = this.doc.createElement('div'); strip.className = 'shop-tab-strip'; strip.setAttribute('aria-hidden', 'true');
     tabs.append(strip);
-    for (let i = 0; i < 4; i++) {
-      const button = this.doc.createElement('button'); button.type = 'button'; button.textContent = this.metadata?.vendorTabs?.[i] ?? ''; button.setAttribute('aria-label', button.textContent || 'Stock tab ' + (i + 1));
-      button.disabled = !button.textContent.trim() && (this.tabs?.[i]?.length ?? 0) === 0;
-      button.ariaPressed = String(this.tab === i); button.addEventListener('click', () => { this.tab = i; this.selection = null; this.pad = null; this.draw(); }); tabs.append(button);
+    if (this.buybacks === null && this.tab === BUYBACK_TAB) this.tab = 0;
+    for (const i of this.shownTabs()) {
+      const button = this.doc.createElement('button'); button.type = 'button';
+      button.textContent = i === BUYBACK_TAB ? 'Buyback' : this.metadata?.vendorTabs?.[i] ?? ''; button.setAttribute('aria-label', button.textContent || 'Stock tab ' + (i + 1));
+      if (i === BUYBACK_TAB) button.dataset.shopTab = 'buyback';
+      else button.disabled = !button.textContent.trim() && (this.tabs?.[i]?.length ?? 0) === 0;
+      button.ariaPressed = String(this.tab === i); button.addEventListener('click', () => { this.tab = i; this.selection = null; this.pad = null; this.buybackStamp = -1; this.draw(); }); tabs.append(button);
     }
-    const list = this.doc.createElement('div'); list.className = 'shop-items shop-stock-grid'; list.setAttribute('aria-label', 'Vendor items');
-    for (const item of this.tabs?.[this.tab] ?? []) {
+    const list = this.doc.createElement('div'); list.className = 'shop-items shop-stock-grid';
+    list.setAttribute('aria-label', this.tab === BUYBACK_TAB ? 'Buyback items' : 'Vendor items');
+    if (this.tab === BUYBACK_TAB) this.drawBuybacks(list);
+    for (const item of this.tab === BUYBACK_TAB ? [] : this.tabs?.[this.tab] ?? []) {
       const prop = this.data.itemProps.get(item.itemId), button = this.doc.createElement('button'); button.type = 'button';
       button.dataset.stockId = String(item.objectId); button.dataset.silent = ''; button.disabled = !prop || item.count <= 0;
       const name = prop?.name ?? 'Unknown item'; button.setAttribute('aria-label', name + ' ×' + item.count); button.title = name + (prop?.cost === undefined ? '' : ' · Base price: ' + prop.cost + ' penya');
@@ -401,6 +477,10 @@ export class ShopWindow {
     // 2026-11-13: the phone's amount, − count +, the count's tap opening the number pad; the desktop's the edit field
     if (phone) controls.append(...this.phoneCount());
     else controls.append(this.quantity);
+    // custom (2026-12-01): a buy-back is the whole stack, its amount shown, not changed
+    const fixed = this.selection?.kind === 'buyback';
+    this.quantity.disabled = fixed;
+    if (fixed) for (const button of controls.querySelectorAll<HTMLButtonElement>('[data-shop-amount]')) button.disabled = true;
     for (const kind of ['buy', 'sell'] as const) {
       const button = this.doc.createElement('button'); button.type = 'button'; button.textContent = kind === 'buy' ? 'Buy' : 'Sell'; button.dataset.shopAction = kind;
       button.addEventListener('click', () => this.transact(kind)); controls.append(button);
@@ -423,13 +503,13 @@ export class ShopWindow {
     if (caption === null || output === null) return;
     const own = this.own();
     // a stock item chosen to buy shows its price; the next tick shows the total again
-    if (this.picking && own !== undefined && this.selection?.kind !== 'buy') {
+    if (this.picking && own !== undefined && this.selection?.kind !== 'buy' && this.selection?.kind !== 'buyback') {
       const { sales } = this.tickedSales(own);
       caption.textContent = `Total (${sales.length})`;
       output.textContent = sales.reduce((sum, sale) => sum + sale.total, 0).toLocaleString('en-US');
       output.setAttribute('aria-label', 'Total of the ticked items');
     } else {
-      caption.textContent = 'Item Price';
+      caption.textContent = this.selection?.kind === 'buyback' ? 'Buyback Price' : 'Item Price';
       output.textContent = String(this.priceOf(this.selection));
       output.setAttribute('aria-label', 'Base item price');
     }
@@ -442,8 +522,9 @@ export class ShopWindow {
    * tab is as many whole tiles as fit (7 when nothing is measured) and the strip is stretched to the row's width.
    */
   private drawTabStrip(strip: HTMLElement, width: number): void {
-    const size = width > 0 ? Math.max(4, Math.floor(width / TAB_TILE / SHOP_TABS)) : 7;
-    const columns = size * SHOP_TABS;
+    const count = this.tabCount(), chosen = Math.max(0, this.shownTabs().indexOf(this.tab));
+    const size = width > 0 ? Math.max(4, Math.floor(width / TAB_TILE / count)) : 7;
+    const columns = size * count;
     const span = columns * TAB_TILE;
     const percent = (px: number): string => `${Math.round((px / span) * 10000) / 100}%`;
     const tile = (index: number, left: number, tileWidth: number): HTMLElement => {
@@ -455,8 +536,8 @@ export class ShopWindow {
       return element;
     };
     strip.replaceChildren(
-      ...tabStripTiles(columns, SHOP_TABS).map((index, i) => tile(index, i * TAB_TILE, TAB_TILE)),
-      ...chosenTabTiles(columns, SHOP_TABS, this.tab).map(({ index, left, width: w }) => tile(index, left, w)),
+      ...tabStripTiles(columns, count).map((index, i) => tile(index, i * TAB_TILE, TAB_TILE)),
+      ...chosenTabTiles(columns, count, chosen).map(({ index, left, width: w }) => tile(index, left, w)),
     );
   }
   /** The phone's amount: −, the count (a tap opens the number pad), +. */
@@ -498,6 +579,9 @@ export class ShopWindow {
     // custom (2026-11-29): with the bag's Select on, Sell sells the ticked items
     if (kind === 'sell' && this.picking) { this.bulkSell(); return; }
     const own = this.own(), selection = this.selection, count = Number(this.quantity.value);
+    // custom (2026-12-01): Buy on the Buyback tab buys the chosen sale back
+    if (kind === 'buy' && selection?.kind === 'buyback' && own?.inventory) { this.buyBack(own, selection); return; }
+    if (kind === 'buy' && this.tab === BUYBACK_TAB) { this.feedback('Select an item to buy back.'); return; }
     if (!own?.inventory || !selection || selection.kind !== kind) { this.feedback(`Select an item to ${kind}.`); return; }
     this.send(own, selection, count);
   }
@@ -520,11 +604,7 @@ export class ShopWindow {
       if (chips && (cost < 1 || this.actions.buyChip === undefined)) { this.feedback('This item is no longer available. Select it again.'); return; }
       if (chips && count * cost > chipsHeld(own.inventory.values())) { this.alert('TID_GAME_CANNTBUY_REDCHIP'); return; }
       if (!chips && own.gold <= 0) { this.feedback('Not enough penya.'); return; }
-      const pack = Math.max(1, prop.packMax), bag = this.bag();
-      // 2026-11-24 (vip-bag-slots): the usable places only (the server's IsFull), and the stacks there
-      const free = own.freeUsablePlaces() * pack;
-      const room = bag.filter((entry) => entry.itemId === item.itemId && !own.isLockedPlace(own.inventorySlots.indexOf(entry.objectId)))
-        .reduce((total, entry) => total + Math.max(0, pack - entry.count), free);
+      const room = this.roomFor(own, item.itemId, prop.packMax);
       // a chip buy also goes on when the chips paid free a slot (OnBuyChipItem, DPSrvr.cpp:12162-12188)
       const chipPack = this.data.itemProps.get(II_CHP_RED)?.packMax ?? 9999;
       if (room < count && !(chips && chipsFreeSlot(own.inventory.values(), count * cost, chipPack))) { this.feedback('Your inventory is full.'); return; }
@@ -536,6 +616,87 @@ export class ShopWindow {
       this.pending = performance.now(); this.setStatus('');
     } catch (error) { this.feedback(error instanceof Error ? error.message : 'Shop request failed.'); }
   }
+  /** The pieces of `itemId` the bag takes now. 2026-11-24 (vip-bag-slots): the usable places only (the server's IsFull), and the stacks there. */
+  private roomFor(own: OwnState, itemId: number, packMax: number): number {
+    const pack = Math.max(1, packMax);
+    const free = own.freeUsablePlaces() * pack;
+    return this.bag().filter((entry) => entry.itemId === itemId && !own.isLockedPlace(own.inventorySlots.indexOf(entry.objectId)))
+      .reduce((total, entry) => total + Math.max(0, pack - entry.count), free);
+  }
+
+  // ---- custom (owner 2026-12-01): Shop Buyback ---------------------------------------------------------------------------
+
+  /**
+   * The tabs shown, in order: the four stock tabs; once the World sent its list, the Buyback tab after them, and a stock
+   * tab with neither a name nor items left out (the chosen one stays), so five tabs never squeeze the row.
+   */
+  private shownTabs(): number[] {
+    const stock = Array.from({ length: SHOP_TABS }, (_, i) => i);
+    if (this.buybacks === null) return stock;
+    const used = (i: number): boolean => i === this.tab || (this.metadata?.vendorTabs?.[i] ?? '').trim() !== '' || (this.tabs?.[i]?.length ?? 0) > 0;
+    return [...stock.filter(used), BUYBACK_TAB];
+  }
+  private tabCount(): number { return this.shownTabs().length; }
+
+  /** The Buyback tab's cells, newest sale first: the icon, the count, the minutes left; or its empty line. */
+  private drawBuybacks(list: HTMLElement): void {
+    const live = this.liveBuybacks();
+    if (live.length === 0) {
+      const empty = this.doc.createElement('p'); empty.className = 'shop-buyback-empty'; empty.textContent = BUYBACK_EMPTY;
+      list.append(empty);
+      return;
+    }
+    for (const entry of live) {
+      const item = entry.item, prop = this.data.itemProps.get(item.itemId);
+      const button = this.doc.createElement('button'); button.type = 'button';
+      button.dataset.buybackKey = String(entry.key); button.dataset.silent = '';
+      if (this.selection?.kind === 'buyback' && this.selection.id === entry.key) button.classList.add('is-selected');
+      const name = prop?.name ?? 'Unknown item', minutes = this.minutesLeft(entry);
+      button.setAttribute('aria-label', `${name} ×${item.count}, ${entry.price.toLocaleString('en-US')} penya, ${minutes} min left`);
+      if (prop?.icon) { const icon = this.doc.createElement('img'); icon.src = this.art.url(prop.icon); icon.alt = ''; button.append(icon); }
+      else button.append('?');
+      if (item.count > 1) { const count = this.doc.createElement('span'); count.className = 'shop-buyback-count'; count.textContent = String(item.count); button.append(count); }
+      const left = this.doc.createElement('span'); left.className = 'shop-buyback-left'; left.textContent = `${minutes}m`; button.append(left);
+      button.addEventListener('mouseenter', () => this.showDetails(item, button, false, entry.price));
+      button.addEventListener('mouseleave', () => this.hideDetails());
+      button.addEventListener('focus', () => this.showDetails(item, button, false, entry.price));
+      button.addEventListener('blur', () => this.hideDetails());
+      button.addEventListener('click', () => {
+        this.selectBuyback(entry);
+        if (isPhone(this.doc)) this.showDetails(item, this.frame.body.querySelector<HTMLElement>(`[data-buyback-key="${entry.key}"]`) ?? button, true, entry.price);
+      });
+      list.append(button);
+    }
+  }
+
+  private selectBuyback(entry: ShopBuybackEntry): void {
+    this.selection = { kind: 'buyback', tab: BUYBACK_TAB, id: entry.key, itemId: entry.item.itemId };
+    this.quantity.value = String(entry.item.count);
+    for (const cell of this.frame.body.querySelectorAll<HTMLElement>('[data-buyback-key]')) cell.classList.toggle('is-selected', Number(cell.dataset.buybackKey) === entry.key);
+    this.drawPrice(); this.setStatus('');
+    if (this.pad !== null) { this.pad = null; this.draw(); } else this.drawCount();
+  }
+
+  /** Buy on a chosen sale: the client's own checks (penya, room), one box, then the packet; the World decides. */
+  private buyBack(own: OwnState, selection: Selection): void {
+    if (this.pending !== null || this.run !== null) { this.setStatus('Waiting for the previous request.'); return; }
+    const entry = this.liveBuybacks().find((e) => e.key === selection.id);
+    const prop = entry && this.data.itemProps.get(entry.item.itemId);
+    if (entry === undefined || prop === undefined) { this.selection = null; this.feedback('This item is no longer available.'); this.draw(); return; }
+    if (own.gold < entry.price) { this.alert('TID_DIAG_0009', 'Not enough Penya.'); return; }
+    if (this.roomFor(own, entry.item.itemId, prop.packMax) < entry.item.count) { this.feedback('Your inventory is full.'); return; }
+    const go = (): void => {
+      const fresh = this.own();
+      if (!this.check() || fresh === undefined || this.pending !== null) return;
+      if (!this.liveBuybacks().some((e) => e.key === entry.key)) { this.feedback('This item is no longer available.'); return; }
+      if (fresh.gold < entry.price) { this.alert('TID_DIAG_0009', 'Not enough Penya.'); return; }
+      try { this.actions.buyback?.(entry.key); this.pending = performance.now(); this.setStatus(''); }
+      catch (error) { this.feedback(error instanceof Error ? error.message : 'Shop request failed.'); }
+    };
+    if (this.actions.confirm === undefined) go();
+    else this.actions.confirm(buybackQuestion(prop.name, entry.item.count, entry.price), go);
+  }
+
   /**
    * 2026-11-20 (mouse-drag-ui): a stock item dropped in the bag (`CWndInventory::OnChildNotify`, WndField.cpp:1757-1807):
    * a chip vendor's needs the chips of one, else TID_GAME_CANNT_BY_REDCHIP; a penya vendor's the penya of one, else

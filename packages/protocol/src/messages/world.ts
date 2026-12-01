@@ -27,6 +27,8 @@ import { readPartyFinderPacket } from '../world/partyFinder';
 import type { PartyFinderPacket } from '../world/partyFinder';
 import { readGuildFinderPacket } from '../world/guildFinder';
 import type { GuildFinderPacket } from '../world/guildFinder';
+import { readShopBuybackPacket } from '../world/shopBuyback';
+import type { ShopBuybackPacket } from '../world/shopBuyback';
 import type { CraftCardRequest } from '../world/craftCard';
 import { ArReader } from '../ar/ArReader';
 import { DPID_UNKNOWN, MessageType, PacketType } from '../constants';
@@ -439,6 +441,8 @@ export type WorldPacket =
   | PartyFinderPacket
   // custom (owner 2026-11-30): public guilds and the Guild Finder (world/guildFinder.ts)
   | GuildFinderPacket
+  // custom (owner 2026-12-01): Shop Buyback (world/shopBuyback.ts)
+  | ShopBuybackPacket
   | { type: 'unknown'; packetType: number };
 
 /**
@@ -676,6 +680,8 @@ function decodeClientPacket(r: ArReader): WorldPacket {
       return readPartyFinderPacket(packetType, r);
     case PacketType.GUILD_PUBLIC: case PacketType.GUILD_FINDER: case PacketType.GUILD_FINDER_JOIN: // custom (owner 2026-11-30)
       return readGuildFinderPacket(packetType, r);
+    case PacketType.SHOP_BUYBACK_LIST: case PacketType.SHOP_BUYBACK: // custom (owner 2026-12-01)
+      return readShopBuybackPacket(packetType, r);
     case PacketType.CRAFT_CARD: // custom (owner 2026-11-19)
       return readCraftCardPacket(r);
     case PacketType.TRANSFORM_ITEM: { // CTransformStuff::Serialize's loading side (pet.cpp:705-718), each part 8 bytes

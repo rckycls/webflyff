@@ -5,7 +5,7 @@ import {
   encodePlayerSetDestObj, encodePreJoin, encodeRemoveItemTaskBar, encodeRevivalToLodestar, encodeSetTarget,
   encodeSkillTaskBar, encodeTeleSkill, encodeUseSkill, encodeWorldKeepAlive, readBundle,
   encodeUseItem, encodeEquipItem, encodeMoveItem, encodeDropItem, encodeRevival, encodeChat,
-  encodeNpcDialog, encodeNpcDialogOpen, encodeOpenShop, encodeCloseShop, encodeBuyItem, encodeBuyChipItem, encodeSellItem, encodeTeleporter,
+  encodeNpcDialog, encodeNpcDialogOpen, encodeOpenShop, encodeCloseShop, encodeBuyItem, encodeBuyChipItem, encodeSellItem, encodeShopBuybackList, encodeShopBuyback, encodeTeleporter,
   encodeNpcBuff, encodeQuestCheck, encodeEnchant, encodePiercing, encodeRandomScroll, encodeDoUseItemTarget,
   encodeArenaEnter, encodeArenaExit, encodeHeavenTowerTeleport, encodeSetHair, encodeChangeFace,
   encodeAngelBuff, encodeCreateAngel, encodeUltimateEnchantWeapon, encodeUltimateMakeGem, encodeUltimateSetGem, encodePiercingSize, encodeSmeltSafety, encodeQuerySetPlayerName, encodeSummonParty, encodeSummonPartyConfirm, encodeSummonFriend,
@@ -285,6 +285,9 @@ export class WorldSession {
     this.playingCache()?.send(encodeBuyChipItem(tab, id, count, itemId));
   }
   sendSellItem(id: number, count: number): void { this.playingCache()?.send(encodeSellItem(id, count)); }
+  /** custom (owner 2026-12-01): Shop Buyback (world/shopBuyback.ts): ask for the own list; buy a sale back by its key. */
+  sendShopBuybackList(): void { this.playingCache()?.send(encodeShopBuybackList()); }
+  sendShopBuyback(key: number): void { this.playingCache()?.send(encodeShopBuyback(key)); }
   sendChat(channel: import('@flyffweb/protocol').ChatChannel, text: string, target = ''): void {
     this.playingCache()?.send(encodeChat(channel, text, target));
   }

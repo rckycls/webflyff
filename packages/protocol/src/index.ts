@@ -91,6 +91,7 @@ export * from './world/hpLayer';
 export * from './world/craftCard'; // custom (owner 2026-11-19): Bozman's Craft Card
 export * from './world/partyFinder'; // custom (owner 2026-11-30): public parties and the Party Finder
 export * from './world/guildFinder'; // custom (owner 2026-11-30): public guilds and the Guild Finder
+export * from './world/shopBuyback'; // custom (owner 2026-12-01): Shop Buyback
 export * from './world/tax'; // 2026-11-15
 export * from './world/guildCombat'; // 2026-11-15: the Guild Siege
 export * from './world/authority'; // 2026-11-17: the authority letters, VIP1-VIP4 (vip-auth)
