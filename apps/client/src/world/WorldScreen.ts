@@ -2432,6 +2432,8 @@ export class WorldScreen {
     this.taskBar = taskBar;
     // custom (owner 2026-11-30): F1-F9 or 1-9 use its slots, as the Option window's Controls page keeps it
     taskBar.setSlotKeys(this.gameOptions.slotKeys);
+    // custom (owner 2026-12-01): the Nearby items list shown or hidden, and a phone's on the left or the right, as kept
+    this.applyNearbyItems();
     // custom (owner 2026-11-30): a phone's chat and task bar fold away to the left behind one tab, the choice kept on the
     // device; folding lets go of the chat's line and closes the Start menu (both hidden then)
     this.barFold = new PhoneBarFold({
@@ -6576,6 +6578,16 @@ this.follow(world, stage);
   }
 
   /**
+   * Custom (owner 2026-12-01, "Make an option to hide it or change position"): the Controls page's Nearby items options
+   * on the world layer, read by style.css: `data-nearby-items` "hidden" hides the list on every device, `data-nearby-side`
+   * "right" moves a phone's or tablet's list from over the chat to the right.
+   */
+  private applyNearbyItems(): void {
+    this.element.dataset.nearbyItems = this.gameOptions.nearbyItems ? 'shown' : 'hidden';
+    this.element.dataset.nearbySide = this.gameOptions.nearbyItemsSide;
+  }
+
+  /**
    * 2026-11-27 (display-options): the Option window's Video page changed `option`: applied at once. The name checks drop
    * or make the tags; the glow checks, the crowd and the camera checks are read where they are used, each frame.
    */
@@ -6593,6 +6605,9 @@ this.follow(world, stage);
         break;
       case 'slotKeys': // custom (owner 2026-11-30): the Controls page's Task Bar Keys
         this.taskBar?.setSlotKeys(this.gameOptions.slotKeys);
+        break;
+      case 'nearbyItems': case 'nearbyItemsSide': // custom (owner 2026-12-01): the Controls page's Nearby items list
+        this.applyNearbyItems();
         break;
       case 'frameRate': // 2026-11-28 (graphics-presets)
         this.pacer.cap = FRAME_RATE_CAPS[this.gameOptions.frameRate];

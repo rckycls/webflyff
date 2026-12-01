@@ -2170,6 +2170,26 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
   .nearby-items-list span { line-height: 1.15; }
   .nearby-pickup-all { margin-top: 2px; min-height: 20px; padding: 0 2px; font-size: 9px; }
 }
+/* custom (owner 2026-12-01, "Make an option to hide it or change position"): the Option window's Controls page
+   (options/gameOptions.ts `nearbyItems`, `nearbyItemsSide`, set on the world layer by WorldScreen's `applyNearbyItems`).
+   Hide: never shown, on every device. Right: a phone's or tablet's list as small, on the right, its right edge 8 px left
+   of Jump (the round buttons' leftmost, the quick slots' arc being inside it; the AUTO button and Attack further right)
+   and its top 6 px under the shortcut icons' three rows (two of icons, then the full screen button's: each the icon and
+   4 px, `--hud-mobile-icon`), so clear of them also when the Navigator pushes them left over it; its bottom then well
+   above the small quick slots' row at Attack's left. On a Pixel 7 on its side: x 561-673, y 128-216 of 863 x 360, Jump
+   at x 681. In the air, a step further left (Jump's size and 10 px, `--flight-step`), clear of Turbo and Land. Left
+   stays the place above. */
+.world[data-nearby-items='hidden'] .hud-nearby-items { display: none; }
+@media (max-width: 1600px) and (pointer: coarse) {
+  .world[data-nearby-side='right'] .hud-nearby-items {
+    left: auto; bottom: auto;
+    right: calc(var(--attack-right, 20px) + var(--attack-size, 96px) / 2 + var(--jump-out, 138px) + var(--jump-size, 56px) / 2 + 8px);
+    top: calc(env(safe-area-inset-top, 0px) + 3 * (var(--hud-mobile-icon, 32px) + 4px) + 6px);
+  }
+  .world[data-nearby-side='right'][data-has-flight] .hud-nearby-items {
+    right: calc(var(--attack-right, 20px) + var(--attack-size, 96px) / 2 + var(--jump-out, 138px) + var(--jump-size, 56px) * 1.5 + 18px);
+  }
+}
 .inventory-details strong { flex: 1 0 100%; color: #382b20; }
 .inventory-details button, .inventory-details select { min-height: 28px; }
 

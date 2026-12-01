@@ -68,6 +68,12 @@
 // switching the bar (hud/slotKeys.ts; options/gameOptions.ts `slotKeys`), applied at once (`OptionHost.display`) and kept.
 // Its line under the radios says what the keys then do. The desktop: the Game / Audio page's first group's rects; the
 // phone: its first column.
+//
+// Custom (owner 2026-12-01, "Make an option to hide it or change position"): under Task Bar Keys, two more pairs for the
+// Nearby items list (options/gameOptions.ts `nearbyItems`, `nearbyItemsSide`): Nearby Items, Show (the default) or Hide on
+// every device; Nearby Items Place, Left (the default) or Right, with a line saying it is a phone's or tablet's place.
+// Applied at once (`OptionHost.display`) and kept. The desktop: 46 px a group down from Task Bar Keys' line; the phone:
+// the same first column.
 
 import type { GameAudio } from '../../audio/gameAudio';
 import type { FriendOptions } from '../friends/messenger';
@@ -112,7 +118,8 @@ type Volume = 'music' | 'effects';
 type Rect = readonly [left: number, top: number, right: number, bottom: number];
 
 /** A pair of radios (one option), the first one "on". */
-export type PairId = 'trade' | 'say' | 'messenger' | 'duel' | 'party' | 'autoAttack' | 'equip' | 'join' | 'slotKeys';
+export type PairId = 'trade' | 'say' | 'messenger' | 'duel' | 'party' | 'autoAttack' | 'equip' | 'join' | 'slotKeys'
+  | 'nearbyItems' | 'nearbyItemsSide';
 type CheckId = 'instantHelp' | 'guide' | 'translucent' | 'battleMusic' | CameraCheck;
 /** 2026-11-20 (phone-camera-invert): the "Invert Camera" checks, named as the options they set. */
 type CameraCheck = 'invertCameraUp' | 'invertCameraTurn';
@@ -168,7 +175,8 @@ const PAIRS: readonly PairSpec[] = [
 
 /**
  * Custom (owner 2026-11-30): the Controls page's pair, Task Bar Keys (its first radio F1-F9), at the Game / Audio page's
- * first group's rects, and its statics: the page's heading and the line under the radios (`SLOT_KEYS_NOTES`).
+ * first group's rects, and its statics: the page's heading and the line under the radios (`SLOT_KEYS_NOTES`). 2026-12-01:
+ * and the Nearby items list's two pairs under it (first radios Show and Left), with Nearby Items Place's line.
  */
 const CONTROL_PAIRS: readonly PairSpec[] = [
   {
@@ -176,10 +184,24 @@ const CONTROL_PAIRS: readonly PairSpec[] = [
     tips: ['F1-F9 use the task bar\'s slots; 1-8 switch the bar.', '1-9 use the task bar\'s slots; F1-F8 switch the bar.'],
     header: [8, 24, 222, 42], radios: [[8, 44, 108, 60], [104, 44, 204, 60]],
   },
+  // custom (owner 2026-12-01): the Nearby items list, 46 px a group as the Game / Audio page's, from Task Bar Keys' line
+  {
+    id: 'nearbyItems', title: 'Nearby Items', labels: ['Show', 'Hide'],
+    tips: ['Show the list of items lying near you.', 'Never show the list of items lying near you.'],
+    header: [8, 92, 222, 110], radios: [[8, 112, 108, 128], [104, 112, 204, 128]],
+  },
+  {
+    id: 'nearbyItemsSide', title: 'Nearby Items Place', labels: ['Left', 'Right'],
+    tips: ['On a phone or tablet, the list at the left over the chat.', 'On a phone or tablet, the list on the right.'],
+    header: [8, 138, 222, 156], radios: [[8, 158, 108, 174], [104, 158, 204, 174]],
+  },
 ];
+/** Custom (owner 2026-12-01): the line under Nearby Items Place. */
+const NEARBY_SIDE_NOTE = 'Where the list sits on a phone or tablet; a PC keeps it on the right.';
 const CONTROL_STATICS: ReadonlyArray<{ id: string; title: string; rect: Rect }> = [
   { id: 'controlsHeading', title: 'Control Options', rect: [8, 0, 128, 18] },
   { id: 'slotKeysNote', title: '', rect: [8, 66, 470, 84] },
+  { id: 'nearbyItemsSideNote', title: NEARBY_SIDE_NOTE, rect: [8, 180, 470, 198] },
 ];
 const SLOT_KEYS_NOTES: Readonly<Record<SlotKeys, string>> = {
   f: 'F1-F9 use the slots of the bar shown; 1-8 switch the bar.',
@@ -510,7 +532,7 @@ interface ControlsPlacement {
 
 /**
  * Custom (owner 2026-11-30): the Controls page; on the desktop at its rects, on the phone (`at`, the tab control's top
- * left) in the first column as the Game / Audio page's groups, its line two columns wide, and no heading.
+ * left) in the first column as the Game / Audio page's groups, its lines three columns wide, and no heading.
  */
 function controlsPlacement(at: { x: number; y: number } | null): ControlsPlacement {
   const statics = new Map<string, ControlRect>();
@@ -526,6 +548,8 @@ function controlsPlacement(at: { x: number; y: number } | null): ControlsPlaceme
   const x = at.x + PHONE_PAD;
   let y = at.y + PHONE_PAD;
   const half = PHONE_COLUMN / 2;
+  /** 2026-12-01: the pairs with a line under them, and that line's static. */
+  const notes: Partial<Record<PairId, string>> = { slotKeys: 'slotKeysNote', nearbyItemsSide: 'nearbyItemsSideNote' };
   for (const pair of CONTROL_PAIRS) {
     statics.set(pair.id, { left: x, top: y, width: PHONE_COLUMN, height: PHONE_HEADER });
     y += PHONE_HEADER + 2;
@@ -533,8 +557,14 @@ function controlsPlacement(at: { x: number; y: number } | null): ControlsPlaceme
       { left: x, top: y, width: half - 2, height: PHONE_HEADER }, { left: x + half, top: y, width: half - 2, height: PHONE_HEADER },
     ]);
     y += PHONE_ROW;
+    const note = notes[pair.id];
+    if (note !== undefined) {
+      // three columns wide (2026-12-01): Nearby Items Place's line is longer than two (the page has nothing beside them)
+      statics.set(note, { left: x, top: y, width: 3 * PHONE_COLUMN + 2 * PHONE_GAP, height: PHONE_HEADER });
+      y += PHONE_ROW;
+    }
+    y += PHONE_GROUP_GAP;
   }
-  statics.set('slotKeysNote', { left: x, top: y, width: 2 * PHONE_COLUMN + PHONE_GAP, height: PHONE_HEADER });
   return { statics, radios };
 }
 
@@ -557,7 +587,7 @@ export interface OptionHost {
   translucent(on: boolean): void;
   /**
    * 2026-11-27 (display-options): a Video page option changed (set in `game` and kept): applied at once; custom
-   * (2026-11-30) also the Controls page's `slotKeys`.
+   * (2026-11-30) also the Controls page's `slotKeys`; 2026-12-01 `nearbyItems` and `nearbyItemsSide`.
    */
   display(option: keyof GameOptions): void;
   /** 2026-11-28 (graphics-presets): a touch screen, whose Graphics steps differ (Frame Rate). */
@@ -885,6 +915,8 @@ export class OptionWindow {
       join: friend.join,
       // `pWndButton[ g_pPlayer->IsMode( PVPCONFIRM_MODE ) ]` (:170-174); EQUIP_DENIAL_MODE checks Refuse (:176-182)
       duel: (mode & PVPCONFIRM_MODE) === 0, equip: (mode & EQUIP_DENIAL_MODE) === 0,
+      // custom (owner 2026-12-01): the Controls page's Nearby items list, Show and Left the first radios
+      nearbyItems: game.nearbyItems, nearbyItemsSide: game.nearbyItemsSide === 'left',
     };
     for (const [id, on] of Object.entries(states) as Array<[Exclude<PairId, 'slotKeys'>, boolean]>) this.showPair(id, on);
     this.showSlotKeys(); // custom (owner 2026-11-30): the Controls page
@@ -932,6 +964,16 @@ export class OptionWindow {
         this.host.display('slotKeys');
         this.showSlotKeys();
         return;
+      case 'nearbyItems': // custom (owner 2026-12-01): Show or Hide the Nearby items list, applied at once
+        game.nearbyItems = on;
+        this.host.saveGame();
+        this.host.display('nearbyItems');
+        break;
+      case 'nearbyItemsSide': // custom (owner 2026-12-01): a phone's list at the Left or the Right, applied at once
+        game.nearbyItemsSide = on ? 'left' : 'right';
+        this.host.saveGame();
+        this.host.display('nearbyItemsSide');
+        break;
     }
     this.showPair(id, on);
   }

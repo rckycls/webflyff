@@ -142,6 +142,8 @@ test('the Option window\'s Game / Audio page: the radios kept or sent; trades an
     ...presetValues(firstStep, touch), graphics: firstStep,
     // custom (owner 2026-11-30): the Controls page's task bar keys, as they start
     slotKeys: 'f',
+    // custom (owner 2026-12-01): the Controls page's Nearby items list, as it starts: shown, a phone's at the left
+    nearbyItems: true, nearbyItemsSide: 'left',
   });
   await shot(page, 'option-window-changed');
   // a trade request from Lead: BLOCK 3, no window
