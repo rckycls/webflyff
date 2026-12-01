@@ -63,4 +63,27 @@ export interface WorldManifest {
   modelDistant?: number[];
   /** Tile `"x_y"` to its hashed path. A tile the world does not have is simply absent. */
   tiles: Record<string, string>;
+  /**
+   * 2026-12-02: the objects whose model is an effect (`MODELTYPE_SFX`, a `CSfxModel`, ModelMng.cpp:190-197) that the
+   * converter keeps (its `WORLD_EFFECT_MODELS`: the dungeon gates' and tower exits' "enterdungeon"), in tile order. Missing
+   * in a manifest written before it existed, or with none.
+   */
+  effects?: WorldEffect[];
+}
+
+/**
+ * 2026-12-02: one world object drawn as an effect, as `CObj::Render` draws it (Obj.cpp:316-325): the effect file at the
+ * object's position lifted 0.2 m, turned by its angle, scaled by its scale, looping (`CObj::Process`, :235-238).
+ */
+export interface WorldEffect {
+  /** The effect file's logical key (`effects/obj_enterdungeon.json`). */
+  effect: string;
+  /** `GetPos()`, in D3D space (as the movers' positions), the tile's origin added. */
+  pos: Vec3;
+  /** `GetAngle()`, degrees around Y. */
+  angle: number;
+  /** `GetScale()`. */
+  scale: Vec3;
+  /** The model's view-distance class (`m_dwDistant`, 0 to 3), as `modelDistant`. */
+  distant: number;
 }

@@ -27,6 +27,8 @@ describe('the game options (HwOption.cpp)', () => {
       nearbyItems: true, nearbyItemsSide: 'left',
       // custom (owner 2026-12-02): the status window's face and the bag's body animated
       statusAnimation: true, inventoryAnimation: true,
+      // 2026-12-02: the buffs across (m_BuffStatusMode 0, HwOption.cpp:257)
+      buffsVertical: false,
     });
     expect(loadGameOptions(null, false)).toEqual(DEFAULT_GAME_OPTIONS);
   });
@@ -45,6 +47,14 @@ describe('the game options (HwOption.cpp)', () => {
     const options = { ...DEFAULT_GAME_OPTIONS, statusAnimation: false };
     applyPreset(options, 0, true);
     expect([options.statusAnimation, options.inventoryAnimation]).toEqual([false, true]);
+  });
+
+  it('2026-12-02: the buffs\' layout a double-click chose is kept (BUFFSTATUSMODE); before it, or bad, across', () => {
+    const storage = memory();
+    saveGameOptions(storage, { ...DEFAULT_GAME_OPTIONS, buffsVertical: true });
+    expect(loadGameOptions(storage, false)).toEqual({ ...DEFAULT_GAME_OPTIONS, buffsVertical: true });
+    storage.setItem('flyffweb.gameOptions', '{"graphics":4,"buffsVertical":1}');
+    expect(loadGameOptions(storage, false).buffsVertical).toBe(false);
   });
 
   it('2026-11-27 (display-options): the Video page\'s levels are kept as 0, 1 or 2, anything else read as the default', () => {

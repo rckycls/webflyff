@@ -88,6 +88,12 @@
 //                   place of 2026-12-01); 'right' on the right, under the shortcut icons and left of the round buttons.
 //                   A PC keeps its list on the right either way
 //
+// 2026-12-02 (owner: "Can't double click buffs for vertical like it was for original v15 flyff"):
+//
+//   buffsVertical   :257, "BUFFSTATUSMODE" m_BuffStatusMode  true: the own buffs' icons in columns of 7 down
+//                                                            (m_BuffIconViewOpt 1), flipped by a double-click on an icon
+//                                                            (hud/buffStatus.ts); false rows of 7 across (the default)
+//
 // Neuz writes them to neuz.ini when it closes (HwOption.cpp:1069-1126); the browser keeps them in its storage at once, one
 // set for every character, as neuz.ini is one per client.
 
@@ -148,6 +154,8 @@ export interface GameOptions {
   statusAnimation: boolean;
   /** Custom (owner 2026-12-02): the inventory's body animated; false, the still picture. */
   inventoryAnimation: boolean;
+  /** 2026-12-02: `m_BuffStatusMode` 1: the own buffs' icons in columns down, flipped by a double-click on one. */
+  buffsVertical: boolean;
 }
 
 /** Custom (owner 2026-12-01): the Nearby items list's side on a phone or tablet. */
@@ -239,6 +247,7 @@ export const LAST_WEEK_VIDEO_DEFAULTS: Readonly<Pick<GameOptions, 'resolution' |
 export const DEFAULT_GAME_OPTIONS: Readonly<GameOptions> = {
   trade: true, party: true, autoAttack: true, translucent: false, battleMusic: false, cameraLock: true, zoomLimit: true,
   invertCameraUp: false, invertCameraTurn: false, slotKeys: DEFAULT_SLOT_KEYS, nearbyItems: true, nearbyItemsSide: 'left',
+  buffsVertical: false,
   showMyName: true, showOthersName: true, showMonsterName: true, showPetName: true,
   statusAnimation: true, inventoryAnimation: true, // custom (owner 2026-12-02)
   ...presetValues(4, false), graphics: 4,

@@ -209,6 +209,69 @@ describe('moving the display (2026-11-05: CWndBuffStatus is dragged by its icons
   });
 });
 
+describe('the vertical layout (2026-12-02: m_BuffIconViewOpt, WndField.cpp:18511-18666)', () => {
+  const ids = [20, 49, 61, 20, 49, 61, 20, 49];
+  const places = (status: BuffStatus): string[][] =>
+    [...status.element.querySelectorAll<HTMLElement>('.hud-buff')].map((icon) => [icon.style.left, icon.style.top]);
+
+  it('a double-click on an icon lays them in columns of 7 down, kept by onLayout; another goes back across', () => {
+    let now = 1000;
+    const layouts: boolean[] = [];
+    const status = new BuffStatus(art, document, { now: () => now, onLayout: (vertical) => layouts.push(vertical) });
+    status.update(ids.map((id) => buff(id, 50000)), SKILLS, 0);
+    expect(places(status)[7]).toEqual(['0px', '34px']);
+    status.element.querySelector('.hud-buff')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    status.update(ids.map((id) => buff(id, 49000)), SKILLS, 1);
+    expect(status.isVertical).toBe(true);
+    expect(places(status)[6]).toEqual(['0px', '204px']);
+    expect(places(status)[7]).toEqual(['34px', '0px']);
+    // SetBuffIconInfo's window, 136 x 238
+    expect([status.element.style.width, status.element.style.height]).toEqual(['136px', '238px']);
+    expect(status.element.hasAttribute('data-vertical')).toBe(true);
+    now += 2000;
+    status.element.querySelector('.hud-buff')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    status.update(ids.map((id) => buff(id, 48000)), SKILLS, 2);
+    expect(places(status)[7]).toEqual(['0px', '34px']);
+    expect(layouts).toEqual([true, false]);
+    status.dispose();
+  });
+
+  it('starts as it was left (vertical), and two taps within 500 ms flip it once, with its dblclick', () => {
+    let now = 1000;
+    const status = new BuffStatus(art, document, { now: () => now, vertical: true });
+    status.update(ids.map((id) => buff(id, 50000)), SKILLS, 0);
+    expect(places(status)[1]).toEqual(['0px', '34px']);
+    const icon = status.element.querySelector('.hud-buff')!;
+    const tap = (): void => void icon.dispatchEvent(Object.assign(new Event('pointerup', { bubbles: true }), { pointerType: 'touch' }));
+    tap();
+    now += 300;
+    tap();
+    icon.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); // the browser's own, of the same double tap
+    status.update(ids.map((id) => buff(id, 49000)), SKILLS, 1);
+    expect(status.isVertical).toBe(false);
+    expect(places(status)[1]).toEqual(['34px', '0px']);
+    status.dispose();
+  });
+
+  it("the Scroll of Return's double-click still goes back and leaves the layout", () => {
+    let back = 0;
+    const items = new Map([[10469, { name: 'Scroll of Return', icon: 'ui/item/itm_sysscrreturn.png' }]]);
+    const status = new BuffStatus(art, document, { items, onReturnScroll: () => back++ });
+    status.update([{ buffType: 0, id: 10469, level: 0, leftMs: 3_600_000, totalMs: 14_400_000 }], SKILLS, 0);
+    status.element.querySelector('.hud-buff')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect([back, status.isVertical]).toEqual([1, false]);
+    status.dispose();
+  });
+
+  it('on a phone the columns are 22 px apart and the icons 17 px down', () => {
+    const status = new BuffStatus(art, document, { phone: () => true, vertical: true });
+    status.update(ids.map((id) => buff(id, 50000)), SKILLS, 0);
+    expect(places(status)[1]).toEqual(['0px', '17px']);
+    expect(places(status)[7]).toEqual(['22px', '0px']);
+    status.dispose();
+  });
+});
+
 describe('on a phone (2026-11-05, the owner: half size)', () => {
   it('icons 19.2 px, 22 px apart across (room for a one-unit time, 2026-11-14) and 17 px down, 7 a row', () => {
     const status = new BuffStatus(art, document, { phone: () => true });

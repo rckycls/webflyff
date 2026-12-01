@@ -31,7 +31,7 @@ import { ReviveWindow } from '../src/world/hud/reviveWindow';
 import { SkillWindow, skillTooltip } from '../src/world/hud/skillWindow';
 import type { SkillHand } from '../src/world/hud/skillWindow';
 import { QUICK_BAR, QUICK_SLOTS, TaskBar, actionPointLit, taskBarLayout } from '../src/world/hud/taskBar';
-import type { TaskBarActions } from '../src/world/hud/taskBar';
+import type { TaskBarActions, TaskBarData } from '../src/world/hud/taskBar';
 import { MENU_MAX_LINES } from '../src/world/hud/taskMenu';
 import { terrainGround } from '../src/world/sim/collision';
 import { Belli, ObjSta } from '../src/world/sim/constants';
@@ -859,6 +859,33 @@ describe('TaskBar (CWndTaskBar, WndTaskBar.cpp)', () => {
     expect(shown(slot(fresh, 'applet', 0)).kind).toBe('skill');
     expect(shown(slot(fresh, 'applet', 1)).kind).toBe('');
     expect(shown(slot(fresh, 'queue', 1)).icon).toBe('url("/assets/ui/skill_vagonebrandi.png")');
+  });
+
+  it("2026-12-02: a skill's cool-down sweeps over its slot (RenderCollTime, WndTaskBar.cpp:895-898, :968-971, :2819-2842)", () => {
+    const own = newVagrant();
+    own.taskBar = {
+      applets: [{ slot: 0, shortcut: shortcut(ShortcutKind.SKILL, 0, 0, 0) }],
+      items: [
+        { bar: 0, slot: 3, shortcut: shortcut(ShortcutKind.SKILL, 0, 3, 1) },
+        { bar: 0, slot: 4, shortcut: shortcut(ShortcutKind.SKILL, 1, 4, 1) },
+      ],
+      queue: [shortcut(ShortcutKind.SKILL, 0, 0, 2)],
+      actionPoint: 0,
+    };
+    const asked: number[] = [];
+    const bar = taskBarOn();
+    const data: TaskBarData = { ...BAR_DATA, skills: SKILLS, skillCooldown: (i) => { asked.push(i); return i === 0 ? 0.25 : null; } };
+    bar.update(own, data);
+    for (const cooling of [slot(bar, 'applet', 0), slot(bar, 'item', 3)]) {
+      expect(cooling.hasAttribute('data-cooling')).toBe(true);
+      expect(cooling.style.getPropertyValue('--cool-done')).toBe('25%');
+    }
+    expect(slot(bar, 'item', 4).hasAttribute('data-cooling')).toBe(false);
+    // the action slot's queue draws none (Neuz's draws no RenderCollTime there)
+    expect(slot(bar, 'queue', 0).hasAttribute('data-cooling')).toBe(false);
+    bar.update(own, { ...data, skillCooldown: () => null });
+    expect(slot(bar, 'item', 3).hasAttribute('data-cooling')).toBe(false);
+    expect(asked).toContain(1);
   });
 
   it('key 2 switches to bar 2, and the arrows cycle the bars with wrap (CWndMgr::Process :3541-3582; WIDC_UP, WIDC_DOWN :1371-1380)', () => {

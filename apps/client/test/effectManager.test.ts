@@ -11,6 +11,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { EffectManager, Xi } from '../src/world/fx/EffectManager';
 import type { EffectRequest } from '../src/world/fx/EffectManager';
+import { worldEffectRequests } from '../src/world/fx/worldEffects';
 import type { GameData } from '../src/world/gameData';
 import { wrapAngle } from '../src/world/sim/ActionMover';
 
@@ -667,4 +668,40 @@ describe('EffectManager: the party skills (Piece 7 M4, [R §8.4], [R §8.5])', (
     expect(r.drawn().effects[0]!.at).toEqual([4, f32(f32(2 + 0.01) + LIFT_DRAW), 6]);
   });
 
+});
+
+describe("2026-12-02: a world object whose model is an effect (CObj::Render of a CSfxModel, Obj.cpp:316-325)", () => {
+  it("plays by its file's key at its position lifted 0.2 m, with its angle and scale, looping, with no sound", async () => {
+    const r = rig({ ...FILES, "effects/obj_enterdungeon.json": effectOf(5) });
+    const made: number[] = [];
+    r.manager.made = (xi) => made.push(xi);
+    const [request] = worldEffectRequests(
+      [{ effect: "effects/obj_enterdungeon.json", pos: [252, 100, 62], angle: 90, scale: [1.69, 1.69, 1.69], distant: 0 }],
+      () => null, () => 1,
+    );
+    await play(r, request!);
+    expect(made).toEqual([]);
+    steps(r, 50); // past its last frame many times: it loops
+    expect(r.manager.count()).toBe(1);
+    const drawn = r.drawn().effects[0]!;
+    expect(drawn.at).toEqual([252, f32(100 + LIFT_DRAW), 62]);
+    expect(headingOf(drawn)).toBeCloseTo(90, 3);
+  });
+
+  it("is not drawn farther from the own player than its view distance (fDistant[ Object Range ][ dwDistant ])", async () => {
+    const r = rig({ ...FILES, "effects/obj_enterdungeon.json": effectOf(5) });
+    let at: Vec3 | null = [252, 100, 62 + 200];
+    let range = 1;
+    const [request] = worldEffectRequests(
+      [{ effect: "effects/obj_enterdungeon.json", pos: [252, 100, 62], angle: 0, scale: [1, 1, 1], distant: 0 }],
+      () => at, () => range,
+    );
+    await play(r, request!);
+    expect(r.drawn().effects).toHaveLength(1); // 200 m: within Middle's 250
+    range = 2;
+    expect(r.drawn().effects).toHaveLength(0); // Low's 150
+    at = null;
+    expect(r.drawn().effects).toHaveLength(1);
+    expect(r.manager.count()).toBe(1);
+  });
 });

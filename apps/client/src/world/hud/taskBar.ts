@@ -261,6 +261,12 @@ export interface TaskBarData {
    */
   lordCooldown?: (skill: number) => number | null;
   /**
+   * 2026-12-02 (owner: "Skill cooldown not showing"): the share of the cool-down gone of the own skill in slot
+   * `skillIndex` of `m_aJobSkill`, or null when it is ready (`RenderCollTime`, WndTaskBar.cpp:2819-2842:
+   * `RenderRadar( dwCooldown - GetReuseDelay(), dwCooldown )` while the delay is above 0).
+   */
+  skillCooldown?: (skillIndex: number) => number | null;
+  /**
    * 2026-11-14: the tooltip of a motion or an emoticon shortcut (`PutTooTip`, WndTaskBar.cpp:584-587, :631-670): a motion's
    * description (the Cheer's points with it), an emoticon's "/" and command; none without it.
    */
@@ -897,11 +903,13 @@ export class TaskBar {
       if (shortcut.kind === ShortcutKind.ITEM) this.itemView(row, i, own, data);
     });
     const view = (row: Shortcut[], i: number): SlotView => (own === undefined ? EMPTY_VIEW : this.slotView(row, i, own, data));
-    // 2026-11-05: an item shortcut's cool-down sweep (RenderRadar, WndTaskBar.cpp:848-857, 960-970)
+    // 2026-11-05: an item shortcut's cool-down sweep (RenderRadar, WndTaskBar.cpp:848-857, 960-970); 2026-12-02 a skill's
+    // too, not a party skill's (`m_dwType != 2`, :895, :968), on the applet row, the item row and a phone's quick slots
     const cooling = (shortcut: Shortcut | undefined): number | null =>
       own === undefined ? null
         : shortcut?.kind === ShortcutKind.ITEM ? data.cooldown?.(shortcut.id) ?? null
-          : shortcut?.kind === ShortcutKind.LORDSKILL ? data.lordCooldown?.(shortcut.id) ?? null : null;
+          : shortcut?.kind === ShortcutKind.LORDSKILL ? data.lordCooldown?.(shortcut.id) ?? null
+            : shortcut?.kind === ShortcutKind.SKILL && shortcut.type !== 2 ? data.skillCooldown?.(shortcut.id) ?? null : null;
     this.appletSlots.forEach((slot, i) => { this.draw(slot, view(applets, i)); drawCooldown(slot.element, cooling(applets[i])); });
     const bar = items[this.slotIndex]!;
     this.itemSlots.forEach((slot, i) => { this.draw(slot, view(bar, i)); drawCooldown(slot.element, cooling(bar[i])); });

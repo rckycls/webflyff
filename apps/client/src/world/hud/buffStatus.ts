@@ -2,8 +2,14 @@
 // `_Interface/WndField.cpp:18467-19106`). No frame; 7 icons a row on a 34 px pitch, each the skill's icon at 1.2 times
 // (38.4 px, overlapping) and ARGB(192, 255, 255, 255), a harmful one tinted (a, 255, 120, 255); under 20 s left the alpha
 // moves 6 a frame between 64 and 192; the seconds left on the icon; a tooltip of the name and level, the description, a
-// line per parameter and the time left. In ascending skill id (the buffs' map order). The vertical layout of a double
-// click is left out.
+// line per parameter and the time left. In ascending skill id (the buffs' map order).
+//
+// 2026-12-02 (owner: "Can't double click buffs for vertical like it was for original v15 flyff"): a double-click on an
+// icon (`OnLButtonDblClk` / `OnRButtonDblClk` with `GetHitTestResult`, WndField.cpp:18511-18559) flips `m_BuffIconViewOpt`
+// between 0, rows of 7 across, and 1, columns of 7 down (`SetBuffIconInfo`, :18618-18666), and keeps it in
+// `g_Option.m_BuffStatusMode` (neuz.ini BUFFSTATUSMODE, HwOption.cpp:1007, :1138): here `buffsVertical` of the game options
+// (`onLayout`), kept over a reload. An icon with a double-click of its own (the Scroll of Return's, the party summon's,
+// the feed pocket's: the world's in Neuz) keeps it. On a phone, two taps within 500 ms.
 //
 // Piece 7 M3 ([R §5]): the item buffs too (BUFF_ITEM, BUFF_ITEM2), which Neuz draws in the world's own buff row with the
 // item's icon (`CWndWorld::RenderBuffIcon`, `_Interface/WndWorld.cpp:9691-9760`), here after the skill buffs (ruling);
@@ -236,6 +242,10 @@ export interface BuffStatusOptions {
   angelPercent?: (itemId: number) => number | null;
   /** 2026-11-10: a press on the angel's icon (`SendAngelBuff` on a PK server, WndWorld.cpp:6769-6794). */
   onAngelPress?: () => void;
+  /** 2026-12-02: `m_BuffStatusMode` 1 when it was last left: the icons in columns of 7 down. */
+  vertical?: boolean;
+  /** 2026-12-02: hears a double-click flip the layout (true: columns down), to keep it. */
+  onLayout?: (vertical: boolean) => void;
 }
 
 export class BuffStatus {
@@ -246,6 +256,10 @@ export class BuffStatus {
   private drag: { pointerId: number; dx: number; dy: number; moved: boolean } | null = null;
   /** The icons' extent in CSS pixels: what is kept on the layer. */
   private extent = { w: 0, h: 0 };
+  /** 2026-12-02: `m_BuffIconViewOpt` 1, columns of 7 down; else rows of 7 across. */
+  private vertical: boolean;
+  /** 2026-12-02: when the layout last flipped: a phone's double tap and the dblclick it may also make are one flip. */
+  private flippedAt = -Infinity;
 
   constructor(
     private readonly art: UiArt,
@@ -256,6 +270,12 @@ export class BuffStatus {
     this.element.className = 'hud-buffs';
     this.element.hidden = true;
     this.placed = options.place ?? null;
+    this.vertical = options.vertical === true;
+  }
+
+  /** 2026-12-02: whether the icons are in columns down (`m_BuffIconViewOpt` 1). */
+  get isVertical(): boolean {
+    return this.vertical;
   }
 
   /**
@@ -274,14 +294,18 @@ export class BuffStatus {
       ...this.smLooks(extra.sm ?? [], extra.resist),
     ];
     this.element.hidden = looks.length === 0;
-    const listed = `${scale}|${looks.map((look) => look.key).join(',')}`;
+    const listed = `${scale}|${this.vertical ? 'v' : 'h'}|${looks.map((look) => look.key).join(',')}`;
     if (listed !== this.listed) {
       this.listed = listed;
       this.scale = scale;
       this.element.toggleAttribute('data-phone', scale !== 1);
-      Object.assign(this.element.style, { width: `${PER_ROW * pitchAcross(scale)}px`, height: `${ROWS * PITCH * scale}px` });
+      this.element.toggleAttribute('data-vertical', this.vertical);
+      // SetBuffIconInfo's window: 7 across and 4 down, or (2026-12-02) 4 across and 7 down
+      const [across, down] = this.vertical ? [ROWS, PER_ROW] : [PER_ROW, ROWS];
+      Object.assign(this.element.style, { width: `${across * pitchAcross(scale)}px`, height: `${down * PITCH * scale}px` });
       this.element.replaceChildren(...looks.map((look, i) => this.icon(look, i)));
-      const n = looks.length, cols = Math.min(n, PER_ROW), rows = Math.ceil(n / PER_ROW);
+      const n = looks.length, line = Math.min(n, PER_ROW), lines = Math.ceil(n / PER_ROW);
+      const [cols, rows] = this.vertical ? [lines, line] : [line, lines];
       this.extent = n === 0 ? { w: 0, h: 0 }
         : { w: (cols - 1) * pitchAcross(scale) + ICON_PX * scale, h: ((rows - 1) * PITCH + ICON_PX) * scale };
       this.refit();
@@ -427,8 +451,11 @@ export class BuffStatus {
     const s = this.scale;
     const icon = this.doc.createElement('div');
     icon.className = 'hud-buff';
+    // `SetBuffIconInfo`: x on 34 a step and a new row every 7, or (m_BuffIconViewOpt 1) y on 34 and a new column every 7
+    const along = i % PER_ROW, line = Math.trunc(i / PER_ROW);
+    const [col, row] = this.vertical ? [line, along] : [along, line];
     Object.assign(icon.style, {
-      position: 'absolute', left: `${(i % PER_ROW) * pitchAcross(s)}px`, top: `${Math.trunc(i / PER_ROW) * PITCH * s}px`,
+      position: 'absolute', left: `${col * pitchAcross(s)}px`, top: `${row * PITCH * s}px`,
       width: `${ICON_PX * s}px`, height: `${ICON_PX * s}px`,
     });
     if (look.harmful) icon.dataset.harmful = '';
@@ -458,7 +485,8 @@ export class BuffStatus {
       icon.append(label);
     }
     icon.addEventListener('pointerdown', (event) => this.startDrag(event as PointerEvent));
-    if (look.goesBack) this.goesBack(icon, this.doubleClickOf(look.key));
+    // 2026-12-02: any other icon's double-click flips the layout (CWndBuffStatus::OnLButtonDblClk)
+    this.goesBack(icon, look.goesBack ? this.doubleClickOf(look.key) : () => this.flip());
     // 2026-11-10: the angel's icon: a press (a click that did not move the display)
     const press = look.press;
     if (press !== undefined) icon.addEventListener('click', () => { if (!this.dragged) press(); });
@@ -473,11 +501,25 @@ export class BuffStatus {
   }
 
   /**
+   * 2026-12-02: `m_BuffIconViewOpt` flipped (`OnLButtonDblClk`, WndField.cpp:18511-18521): the icons are laid out the other
+   * way at the next `update`, and `onLayout` keeps it (`g_Option.m_BuffStatusMode`). Not after a drag; once for a phone's
+   * double tap that also makes a dblclick.
+   */
+  private flip(): void {
+    const now = this.options.now?.() ?? performance.now();
+    if (this.dragged || now - this.flippedAt < DOUBLE_TAP_MS) return;
+    this.flippedAt = now;
+    this.vertical = !this.vertical;
+    this.options.onLayout?.(this.vertical);
+  }
+
+  /**
    * Piece 7 M3: the Scroll of Return's icon: a double-click, or two taps within 500 ms, goes back; 2026-11-05: the party
-   * summon's asks to go to the leader (`CWndWorld::OnLButtonDblClk`, WndWorld.cpp:7268-7279).
+   * summon's asks to go to the leader (`CWndWorld::OnLButtonDblClk`, WndWorld.cpp:7268-7279); 2026-12-02: any other icon's
+   * flips the layout (`flip`).
    */
   private goesBack(icon: HTMLElement, back: () => void): void {
-    icon.addEventListener('dblclick', back);
+    icon.addEventListener('dblclick', () => back());
     let lastTap = -Infinity;
     icon.addEventListener('pointerup', (event) => {
       if ((event as PointerEvent).pointerType !== 'touch' || this.dragged) return;
