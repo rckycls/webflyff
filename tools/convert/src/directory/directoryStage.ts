@@ -76,8 +76,11 @@ const RANK_MATERIAL = 6;
 const RANK_GUARD = 8;
 /** MAX_UNIQUE_SIZE (Resource/defineItemkind.h:217), when the defines lack it. */
 const MAX_UNIQUE = 400;
-/** HighRateProfile::RestrictedScroll: never sold by an NPC. */
-const RESTRICTED_SCROLLS: ReadonlySet<number> = new Set([26461, 26462, 26563, 10464, 10465, 10488]);
+/**
+ * HighRateProfile::RestrictedScroll: never sold by an NPC. 2026-12-01 (fashion shops, CUSTOM): the Scroll of Awakening
+ * (26461) left the list (server patch 2026-12-01-awakening-in-shop), as Peach sells it for 20M.
+ */
+const RESTRICTED_SCROLLS: ReadonlySet<number> = new Set([26462, 26563, 10464, 10465, 10488]);
 /** MAX_VENDOR_INVENTORY: a shop tab's items. */
 const VENDOR_TAB_MAX = 100;
 /** The movers whose drop roll the level gap does not cut (CMover::DropItem, Mover.cpp:7818-7823). */
