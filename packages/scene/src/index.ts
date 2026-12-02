@@ -4,6 +4,7 @@
 // input, the measurement overlay, and the effect player (its stepping, and its renderer).
 
 export * from './assets/AssetStore';
+export * from './assets/cacheBudgets';
 export * from './assets/fetchWithRetry';
 export * from './assets/loaders';
 export * from './assets/placeholder';

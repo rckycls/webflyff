@@ -116,14 +116,25 @@ interface CacheEntry {
  * Textures by logical key, ref-counted. `acquire` counts one holder, `release` gives one back, and a texture nobody
  * holds is disposed. A key that is null, unknown to the index, or fails to load gives the shared checkerboard
  * (never disposed, never counted) and, for the last two, an error in the overlay.
+ *
+ * 2026-12-02 (asset-cache): with `idleBytes` (CacheBudgets.textureBytes), a texture nobody holds is kept instead, idle,
+ * up to that many bytes of the overlay's estimate, and `acquire` takes it back without loading; over the cap the least
+ * recently used idle ones are disposed (one bigger than the whole cap at once). A failed one is never kept. The cache is
+ * the page's, so this holds over world changes.
  */
 export class TextureCache {
   private readonly entries = new Map<string, CacheEntry>();
+  /** 2026-12-02 (asset-cache): the loaded entries nobody holds, oldest use first. */
+  private readonly idle = new Map<string, CacheEntry>();
+  private idleTotal = 0;
+  /** The entries someone holds. */
+  private held = 0;
 
   constructor(
     private readonly store: AssetStore,
     private readonly load: (url: string) => Promise<Texture>,
     private readonly overlay: Pick<Overlay, 'error' | 'addGpuBytes'>,
+    private readonly idleBytes = 0,
   ) {}
 
   acquire(key: string | null): Promise<Texture> {
@@ -132,16 +143,24 @@ export class TextureCache {
     if (entry === undefined) {
       entry = this.start(key);
       this.entries.set(key, entry);
+    } else if (this.idle.delete(key)) {
+      this.idleTotal -= entry.bytes;
     }
-    entry.refs++;
+    if (entry.refs++ === 0) this.held++;
     return entry.texture;
   }
 
   release(key: string | null): void {
     if (key === null) return;
     const entry = this.entries.get(key);
-    if (entry === undefined) return;
+    if (entry === undefined || entry.refs === 0) return;
     if (--entry.refs > 0) return;
+    this.held--;
+    if (this.idleBytes > 0) {
+      // kept: idle now if it is in, else once it arrives (start), unless someone takes it back first
+      if (entry.loaded !== null) this.park(key, entry);
+      return;
+    }
     this.entries.delete(key);
     // Released while still loading: let go of it as soon as it arrives.
     if (entry.loaded !== null) this.dispose(entry, entry.loaded);
@@ -150,7 +169,12 @@ export class TextureCache {
 
   /** The number of different textures held (a failed one counts too: it holds the checkerboard for its key). */
   size(): number {
-    return this.entries.size;
+    return this.held;
+  }
+
+  /** 2026-12-02 (asset-cache): the number of textures kept idle, nobody holding them. */
+  idleSize(): number {
+    return this.idle.size;
   }
 
   private start(key: string): CacheEntry {
@@ -169,10 +193,35 @@ export class TextureCache {
             texture.mipmaps = [];
           };
         }
+        // 2026-12-02 (asset-cache): released while it loaded, and kept: idle from now on
+        if (entry.refs === 0 && this.entries.get(key) === entry) this.park(key, entry);
         return texture;
       }),
     };
     return entry;
+  }
+
+  /**
+   * 2026-12-02 (asset-cache): `entry` (loaded, nobody holding it) becomes the most recently used idle texture, and the
+   * oldest idle ones go while they are over the cap. A failed one (the checkerboard) and one bigger than the whole cap
+   * are let go of at once.
+   */
+  private park(key: string, entry: CacheEntry): void {
+    const texture = entry.loaded!;
+    if (texture === checkerTexture() || entry.bytes > this.idleBytes) {
+      this.entries.delete(key);
+      this.dispose(entry, texture);
+      return;
+    }
+    this.idle.set(key, entry);
+    this.idleTotal += entry.bytes;
+    for (const [oldKey, old] of this.idle) {
+      if (this.idleTotal <= this.idleBytes) break;
+      this.idle.delete(oldKey);
+      this.entries.delete(oldKey);
+      this.idleTotal -= old.bytes;
+      this.dispose(old, old.loaded!);
+    }
   }
 
   private async loadTexture(key: string): Promise<Texture> {
