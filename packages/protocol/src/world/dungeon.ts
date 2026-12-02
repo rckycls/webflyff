@@ -19,6 +19,10 @@
 //             kind (0 bronze .. 3 platinum), u32 item id, WORD count, BYTE mailed
 //   snapshot  SNAPSHOTTYPE_DUNGEON_RUN 0x9A08: BYTE inside, u32 world id, BYTE scrolls left (255 no limit), WORD seconds
 //             until sent back (0 no countdown)
+//   snapshot  SNAPSHOTTYPE_DUNGEON_GOAL 0x9A0B (owner 2026-12-02, docs/daily-dungeon goals-walls-timer spec; 0x9A0A is the
+//             advance-assist branch's): BYTE inside (0: nothing follows), u32 world id, u32 seconds elapsed since the run
+//             started (frozen at the clear), BYTE running, BYTE goal (1-based, 0 none), BYTE goals, the goal's title, BYTE
+//             lines, per line u32 monster id, WORD killed, WORD total; BYTE walls, per wall f32 x1, z1, x2, z2 (server x/z)
 
 import type { ArReader } from '../ar/ArReader';
 import { PacketType } from '../constants';
@@ -26,7 +30,10 @@ import { ProtocolError } from '../errors';
 import { clientPacket } from './packet';
 
 /** The snapshots' types (`MsgHdr.h`, after the Party Finder's 0x9A03 and the Guild Finder's 0x9A04). */
-export const DungeonMessageType = { DUNGEON_LIST: 0x9a05, DUNGEON_READY: 0x9a06, DUNGEON_CHEST: 0x9a07, DUNGEON_RUN: 0x9a08 } as const;
+export const DungeonMessageType = {
+  DUNGEON_LIST: 0x9a05, DUNGEON_READY: 0x9a06, DUNGEON_CHEST: 0x9a07, DUNGEON_RUN: 0x9a08,
+  DUNGEON_GOAL: 0x9a0b, // owner 2026-12-02: the goal list, the elapsed time and the walls
+} as const;
 
 /** A name's buffer as the World's strings are read elsewhere (`MAX_PLAYER`); reasons and dungeon names are shorter. */
 const NAME_BUFFER = 64;
@@ -68,8 +75,35 @@ export interface DungeonChestResult {
   mailed: boolean;
 }
 
+/** A line of the goal list: one monster kind of the current stage, its counted kills and how many the stage has. */
+export interface DungeonGoalLine {
+  monster: number;
+  killed: number;
+  total: number;
+}
+
+/** A wall players cannot walk through: a line on the floor, server (D3D) x/z. */
+export type DungeonWall = [x1: number, z1: number, x2: number, z2: number];
+
+/** DUNGEON_GOAL while inside a run (owner 2026-12-02). */
+export interface DungeonGoal {
+  worldId: number;
+  /** Seconds since the run started, frozen at the clear. */
+  elapsed: number;
+  /** The timer ticks (false: cleared, stopped). */
+  running: boolean;
+  /** The current goal, 1-based; 0 when no goal covers the stage. */
+  goal: number;
+  goals: number;
+  title: string;
+  lines: DungeonGoalLine[];
+  walls: DungeonWall[];
+}
+
 export type DungeonMessage =
   | { type: 'dungeonList'; dungeons: DungeonEntry[]; returnWorldId: number }
+  | { type: 'dungeonGoal'; inside: false }
+  | ({ type: 'dungeonGoal'; inside: true } & DungeonGoal)
   | { type: 'dungeonReady'; open: false }
   | {
       type: 'dungeonReady'; open: true; worldId: number; leaderId: number; leaderName: string; secondsLeft: number;
@@ -198,9 +232,30 @@ function readDungeonRun(r: ArReader): DungeonMessage {
   return { type: 'dungeonRun', inside, worldId, scrollsLeft: scrolls === 255 ? null : scrolls, secondsToLeave };
 }
 
+function readDungeonGoal(r: ArReader): DungeonMessage {
+  if (r.u8() === 0) return { type: 'dungeonGoal', inside: false };
+  const worldId = r.u32();
+  const elapsed = r.u32();
+  const running = r.u8() !== 0;
+  const goal = r.u8(), goals = r.u8();
+  const title = r.string(DUNGEON_NAME_BUFFER); // from the Lua table, as the dungeons' names
+  const lineCount = r.u8();
+  const lines: DungeonGoalLine[] = [];
+  for (let i = 0; i < lineCount; i++) {
+    const monster = r.u32();
+    const killed = r.u16(), total = r.u16();
+    lines.push({ monster, killed, total });
+  }
+  const wallCount = r.u8();
+  const walls: DungeonWall[] = [];
+  for (let i = 0; i < wallCount; i++) walls.push([r.f32(), r.f32(), r.f32(), r.f32()]);
+  return { type: 'dungeonGoal', inside: true, worldId, elapsed, running, goal, goals, title, lines, walls };
+}
+
 export const DUNGEON_READERS: ReadonlyArray<[number, (r: ArReader) => DungeonMessage]> = [
   [DungeonMessageType.DUNGEON_LIST, readDungeonList],
   [DungeonMessageType.DUNGEON_READY, readDungeonReady],
   [DungeonMessageType.DUNGEON_CHEST, readDungeonChest],
   [DungeonMessageType.DUNGEON_RUN, readDungeonRun],
+  [DungeonMessageType.DUNGEON_GOAL, readDungeonGoal],
 ];

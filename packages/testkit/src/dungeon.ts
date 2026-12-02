@@ -1,8 +1,8 @@
-// custom (owner 2026-12-01): the daily dungeon's four snapshots as the World's patch writes them, under the player's own
-// id, in the order of the readers (`@flyffweb/protocol` world/dungeon.ts).
+// custom (owner 2026-12-01): the daily dungeon's snapshots as the World's patch writes them, under the player's own id, in
+// the order of the readers (`@flyffweb/protocol` world/dungeon.ts); 2026-12-02: and DUNGEON_GOAL (0x9A0B).
 
 import { ArWriter, DungeonMessageType } from '@flyffweb/protocol';
-import type { ChestKind, DungeonChestResult, DungeonEntry, DungeonReadyMember } from '@flyffweb/protocol';
+import type { ChestKind, DungeonChestResult, DungeonEntry, DungeonGoal, DungeonReadyMember } from '@flyffweb/protocol';
 import type { ScriptMessage } from './world';
 
 const KIND_BYTE: Record<ChestKind, number> = { bronze: 0, silver: 1, gold: 2, platinum: 3 };
@@ -51,4 +51,16 @@ export function writeDungeonRun(
 ): ScriptMessage {
   const w = new ArWriter().u8(run.inside ? 1 : 0).u32(run.worldId).u8(run.scrollsLeft === null ? 255 : run.scrollsLeft).u16(run.secondsToLeave);
   return { objectId, type: DungeonMessageType.DUNGEON_RUN, fields: w.toBytes() };
+}
+
+/** 2026-12-02: DUNGEON_GOAL; `goal` null writes the not-inside form (inside 0, nothing more). */
+export function writeDungeonGoal(objectId: number, goal: DungeonGoal | null): ScriptMessage {
+  const w = new ArWriter();
+  if (!goal) return { objectId, type: DungeonMessageType.DUNGEON_GOAL, fields: w.u8(0).toBytes() };
+  w.u8(1).u32(goal.worldId).u32(goal.elapsed).u8(goal.running ? 1 : 0).u8(goal.goal).u8(goal.goals).string(goal.title)
+    .u8(goal.lines.length);
+  for (const line of goal.lines) w.u32(line.monster).u16(line.killed).u16(line.total);
+  w.u8(goal.walls.length);
+  for (const [x1, z1, x2, z2] of goal.walls) w.f32(x1).f32(z1).f32(x2).f32(z2);
+  return { objectId, type: DungeonMessageType.DUNGEON_GOAL, fields: w.toBytes() };
 }
