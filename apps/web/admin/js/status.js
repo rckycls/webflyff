@@ -1,5 +1,5 @@
 // The Status tab: a greeting card with the quick numbers, the 7 game servers, the gateway, SQL Server, who is online,
-// the character-edit lock line, and the recent panel logins. Refreshes every 30 seconds while shown; those timed
+// the online peak (2026-12-03), the character-edit lock line, and the recent panel logins. Refreshes every 30 seconds while shown; those timed
 // refreshes are "background", so they do not keep an idle session alive.
 
 import { icon } from './icons.js';
@@ -25,6 +25,34 @@ function greeting() {
   return `Good ${hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}, ${user}`;
 }
 
+/** 'Today', 'Yesterday' or the day, of a Manila date ('YYYY-MM-DD') next to today's. */
+function dayLabel(date, today) {
+  if (date === today) return 'Today';
+  const d = new Date(`${date}T00:00:00`);
+  const t = new Date(`${today}T00:00:00`);
+  if (t.getTime() - d.getTime() === 86_400_000) return 'Yesterday';
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+
+/** A peak's count and when: the time, or the day and time (`withDay`, the record). */
+function peakCell(mark, withDay = false) {
+  if (!mark) return '–';
+  const at = new Date(mark.at);
+  const when = withDay ? at.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+    : at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return el('span', {}, el('strong', { text: String(mark.count) }), el('span', { class: 'peak-at', text: when }));
+}
+
+/** The Online peak card's table: the record, then the last days, newest first. */
+function peakTable(peak) {
+  if (!peak) return el('p', { class: 'small', text: 'The peak is not kept by this web service.' });
+  if (!peak.record.players && !peak.record.site) return el('p', { class: 'small', text: 'Nothing counted yet: the counts are taken every minute while the game is online.' });
+  return table(['Day', 'Players', 'Home page'], [
+    [el('strong', { text: 'Record' }), peakCell(peak.record.players, true), peakCell(peak.record.site, true)],
+    ...peak.days.map((d) => [dayLabel(d.date, peak.today.date), peakCell(d.players), peakCell(d.site)]),
+  ]);
+}
+
 function statCard(iconName, colour, value, label) {
   return el('div', { class: 'card stat' }, el('div', { class: `stat-icon ${colour}` }, icon(iconName)), el('strong', { text: value }), el('span', { text: label }));
 }
@@ -35,6 +63,7 @@ export function statusTab(nav) {
   const servers = el('div');
   const lock = el('div');
   const online = el('div');
+  const peaks = el('div');
   const logins = el('div');
   const checked = el('p', { class: 'small' });
   const message = messageLine();
@@ -48,6 +77,8 @@ export function statusTab(nav) {
         el('div', { class: 'card-head' }, el('div', {}, el('h3', { text: 'Servers' }), el('p', { class: 'sub', text: 'Each port is knocked on; nothing is sent.' })), refresh),
         lock, servers, checked, message.node),
       el('div', {},
+        el('div', { class: 'card' }, el('h3', { text: 'Online peak' }),
+          el('p', { class: 'sub', text: 'Highest count, checked every minute. Players: bots left out. Home page: the number the site shows.' }), peaks),
         el('div', { class: 'card' }, el('h3', { text: 'Online now' }), el('p', { class: 'sub', text: 'Characters in the game' }), online),
         el('div', { class: 'card' }, el('h3', { text: 'Recent panel logins' }), el('p', { class: 'sub', text: 'Spot a login that was not you' }), logins))));
 
@@ -66,6 +97,7 @@ export function statusTab(nav) {
         el('div', { class: 'hero-stats' },
           el('div', { class: 'hero-stat' }, el('strong', { text: `${upCount}/${s.servers.length}` }), el('span', { text: 'servers up' })),
           el('div', { class: 'hero-stat' }, el('strong', { text: s.players === null ? '–' : String(s.players) }), el('span', { text: 'players online' })),
+          el('div', { class: 'hero-stat' }, el('strong', { text: s.peak?.today?.players ? String(s.peak.today.players.count) : '–' }), el('span', { text: 'players peak today' })),
           el('div', { class: 'hero-stat' }, el('strong', { text: s.bots == null ? '–' : String(s.bots) }), el('span', { text: 'bots online' })),
           el('div', { class: 'hero-stat' }, el('strong', { text: s.charactersOpen ? 'Open' : 'Locked' }), el('span', { text: 'character edits' })))));
       fill(stats,
@@ -73,6 +105,7 @@ export function statusTab(nav) {
         statCard('players', 'green', s.players === null ? '–' : String(s.players), 'Players online'),
         statCard('database', 'blue', s.sql ? 'Up' : 'Down', 'SQL Server'),
         statCard('gateway', 'amber', s.gateway ? 'Up' : 'Down', 'Gateway'));
+      fill(peaks, peakTable(s.peak));
       fill(lock, lockLine(s.charactersOpen, s.lockSeen));
       fill(servers, table(['Server', 'Ports', 'State'], [
         ...s.servers.map((x) => [x.name, x.ports.join(', '), state(x.up)]),

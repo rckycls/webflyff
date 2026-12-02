@@ -9,8 +9,12 @@ import type { WebConfig } from './config';
 /**
  * The home page's type (apps/client/src/site/statusBox.ts has the same: the two share no package for it).
  * 2026-11-26: `maintenance` is there, true, while the --env file has MAINTENANCE on (`withMaintenance`).
+ * 2026-12-03: `peak`, the highest `players` today (Manila; null before any count today) and ever (onlinePeak.ts).
  */
-export interface StatusAnswer { online: boolean; players: number | null; checkedAt: string; maintenance?: true }
+export interface StatusAnswer {
+  online: boolean; players: number | null; checkedAt: string; maintenance?: true;
+  peak?: { today: number | null; record: number };
+}
 
 export const PROBE_TIMEOUT_MS = 1000;
 export const COUNT_TIMEOUT_MS = 2000;

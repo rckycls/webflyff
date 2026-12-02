@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util';
 import { ADMIN_ACTIONS } from './admin/actions';
 import { loadItemCatalog } from './admin/itemCatalog';
 import { sqlAdminStore } from './admin/sqlAdminStore';
+import { probeState } from './admin/serverState';
 import { startAdmin } from './admin/startAdmin';
 import { CodesWebhookSetting, webhookPoster } from './codes/discordCodes';
 import { parseWebConfig, type WebConfig } from './config';
@@ -17,6 +18,7 @@ import { PreregSettings, SignUpBook } from './signUpBook';
 import { sqlAccountStore } from './sqlAccountStore';
 import { loadStatus, StatusCache, withMaintenance } from './status';
 import { OffsetSetting, StatusOffset } from './statusOffset';
+import { OnlinePeaks, PEAK_EVERY_MS, peakPath } from './onlinePeak';
 import { TicketBook } from './ticket';
 import { startVip } from './vip/startVip';
 import { VoteSetting } from './vote/voteSettings';
@@ -81,6 +83,10 @@ if (config.discordProblem !== undefined) consoleLogger.warn(`discord: off: ${con
 const discordConfig = config.discord;
 const discord = discordConfig === undefined ? undefined
   : new DiscordCache(() => loadDiscord(discordConfig, fetch), clock, consoleLogger);
+// 2026-12-03: the online peak (onlinePeak.ts), kept next to the sign-ups file (C:\flyff-web\online-peak.json on the VPS)
+const peaks = OnlinePeaks.open(peakPath(signUpsPath), consoleLogger, clock);
+const status = new StatusCache(async () => peaks.withSitePeak(
+  withMaintenance(statusOffset.apply(await loadStatus(config, store)), prereg.rule().maintenance)), clock);
 const server = createWebServer({
   config,
   store,
@@ -94,7 +100,8 @@ const server = createWebServer({
   signUps,
   prereg: () => prereg.rule(),
   // 2026-11-26: "Maintenance" on the home page while the --env file has MAINTENANCE on (the gateway lets in only the list)
-  status: new StatusCache(async () => withMaintenance(statusOffset.apply(await loadStatus(config, store)), prereg.rule().maintenance), clock),
+  // 2026-12-03: and the home page's peak, today and ever (onlinePeak.ts); each answer's count is noted first
+  status,
   siege: new SiegeCache(store, clock),
   vip: vip.routes,
   ...(vip.votePingback === undefined ? {} : { votePingback: vip.votePingback }),
@@ -119,10 +126,26 @@ void startAdmin(config, consoleLogger, () => {
   adminStore = sqlAdminStore(config.sql, config.admin!.sql);
   return adminStore;
 }, config.admin === undefined ? [] : loadItemCatalog(config.admin.assetsDir, (line) => consoleLogger.warn(line)), ADMIN_ACTIONS, vip.admin, vip.quizAdmin,
-webhookPoster(() => codesWebhook.current(), fetch))
+webhookPoster(() => codesWebhook.current(), fetch), peaks)
   .then((started) => { adminServer = started; });
 
+// 2026-12-03: the counts for the peaks every minute, also while nobody looks at the home page or the panel. The players
+// (bots left out) come from the panel's store, so only while the panel is on, and only while the World server runs:
+// without it the online flags are stale (as on the Status tab, admin/actions/status.ts).
+const peakWorld = config.admin?.servers.find((s) => s.name === 'World');
+const peakTimer = setInterval(() => {
+  void status.get().then(async (answer) => {
+    if (!answer.online || adminServer === undefined || adminStore === undefined || peakWorld === undefined) return;
+    const world = await Promise.all(peakWorld.ports.map((port) => probeState(peakWorld.host, port)));
+    if (world.some((state) => state !== 'open')) return;
+    const online = await adminStore.onlineCharacters();
+    peaks.note('players', online.filter((c) => c.counted !== false).length);
+  }).catch(() => { /* the next minute tries again */ });
+}, PEAK_EVERY_MS);
+peakTimer.unref();
+
 const stop = (): void => {
+  clearInterval(peakTimer);
   server.close();
   server.closeAllConnections();
   adminServer?.close();
