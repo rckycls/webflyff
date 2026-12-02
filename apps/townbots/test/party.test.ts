@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PartyBook, PartyMembers, PublicParty, acceptsInvite, pickPartner, supportSkills } from '../src/party';
+import { MODE_SKILLS, PartyBook, PartyMembers, PartySkills, PublicParty, acceptsInvite, pickPartner, supportSkills } from '../src/party';
 import type { Spot } from '../src/settings';
 
 const SPOT: Spot = { id: 'north', center: [100, 0, 100], radius: 15, kinds: [20], minLevel: 1, maxLevel: 99, route: 'north', max: 3 };
@@ -166,6 +166,118 @@ describe('PublicParty (2026-12-02: the bots\' parties public in the Party Finder
     p.onMessage(member(8, 'Mate', [7, 8]));
     p.reset();
     p.step();
+    expect(sent).toEqual([]);
+  });
+});
+
+describe('PartySkills (2026-12-02: bot parties high level, using party skills)', () => {
+  const block = (kind: number, level: number, point: number, ids = [7, 8], modeTime = [0, 0, 0, 0, 0]) =>
+    ({ type: 'partyMember', playerId: 8, leaderName: 'Lead', memberName: 'Mate', party: { kind, level, point, modeTime, members: ids.map((id) => ({ playerId: id, removed: false })) } }) as never;
+
+  function setup(own = 7, name: string | null = 'WildCards') {
+    let t = 0;
+    const sent: string[] = [];
+    const logged: string[] = [];
+    const s = new PartySkills({
+      changeTroup: (n) => sent.push(`troup ${n}`),
+      useSkill: (skill) => sent.push(`skill ${skill}`),
+    }, name ?? undefined, () => 0, () => t, () => own, (line) => logged.push(line));
+    return { s, sent, logged, at: (ms: number) => { t = ms; } };
+  }
+
+  it('the four mode skills with the level and points propTroupeSkill.txt gives them', () => {
+    expect(MODE_SKILLS.map((m) => [m.skill, m.mode, m.level, m.cost])).toEqual([[5, 0, 20, 1], [6, 1, 25, 5], [7, 2, 30, 2], [8, 3, 40, 8]]);
+  });
+
+  it('as the leader of a plain party it asks for an advanced party with its name from level 10, again a minute later', () => {
+    const { s, sent, at } = setup();
+    s.onMessage(block(0, 9, 0));
+    s.step(true, true);
+    expect(sent).toEqual([]);
+    s.onMessage({ type: 'partyExp', exp: 0, level: 41, point: 300 } as never);
+    s.step(true, true);
+    expect(sent).toEqual(['troup WildCards']);
+    at(59_999); s.step(true, true);
+    expect(sent).toHaveLength(1);
+    at(60_000); s.step(true, true);
+    expect(sent).toEqual(['troup WildCards', 'troup WildCards']);
+    s.onMessage({ type: 'partyChangeTroup', name: 'WildCards' } as never);
+    at(200_000); s.step(false, false);
+    expect(sent).toHaveLength(2);
+  });
+
+  it('a name another player holds: it waits half an hour; no name, a member, or alone: nothing', () => {
+    const { s, sent, logged, at } = setup();
+    s.onMessage(block(0, 41, 300));
+    s.step(true, true);
+    s.onMessage({ type: 'errorParty', code: 204, skill: null } as never);
+    expect(logged).toHaveLength(1);
+    at(29 * 60_000); s.step(true, true);
+    expect(sent).toHaveLength(1);
+    at(30 * 60_000); s.step(true, true);
+    expect(sent).toHaveLength(2);
+    for (const other of [setup(7, null), setup(8)]) {
+      other.s.onMessage(block(0, 41, 300));
+      other.s.step(true, true);
+      expect(other.sent).toEqual([]);
+    }
+    const alone = setup();
+    alone.s.onMessage(block(1, 41, 300, [7]));
+    alone.s.step(true, true);
+    expect(alone.sent).toEqual([]);
+  });
+
+  it('an advanced party hunting: the skills its level and points allow, one at a time, Link Attack only while it fights', () => {
+    const { s, sent, at } = setup();
+    s.onMessage(block(1, 41, 300));
+    s.step(false, false);
+    expect(sent).toEqual([]);
+    s.step(true, false);
+    expect(sent).toEqual(['skill 6']);
+    at(1_999); s.step(true, false);
+    expect(sent).toHaveLength(1);
+    at(2_000); s.step(true, false);
+    at(4_000); s.step(true, false);
+    expect(sent).toEqual(['skill 6', 'skill 7', 'skill 8']);
+    at(6_000); s.step(true, true);
+    expect(sent).toEqual(['skill 6', 'skill 7', 'skill 8', 'skill 5']);
+    // every mode on now: nothing more
+    for (const mode of [0, 1, 2, 3]) s.onMessage({ type: 'setPartyMode', mode, skillTime: 1, on: true, point: 280 } as never);
+    at(60_000); s.step(true, true);
+    expect(sent).toHaveLength(4);
+    // Link Attack off: on again 5-40 s later (5 s with this random), while it fights
+    s.onMessage({ type: 'setPartyMode', mode: 0, skillTime: 0, on: false, point: null } as never);
+    at(64_999); s.step(true, true);
+    expect(sent).toHaveLength(4);
+    at(65_000); s.step(true, true);
+    expect(sent.at(-1)).toBe('skill 5');
+  });
+
+  it('a low party level or few points hold the skills back; a refusal makes it wait a minute', () => {
+    const low = setup();
+    low.s.onMessage(block(1, 24, 300));
+    low.s.step(true, true);
+    expect(low.sent).toEqual(['skill 5']);
+    const poor = setup();
+    poor.s.onMessage(block(1, 41, 4));
+    poor.s.step(true, false);
+    expect(poor.sent).toEqual(['skill 7']);
+    const refused = setup();
+    refused.s.onMessage(block(1, 41, 300));
+    refused.s.onMessage({ type: 'errorParty', code: 205, skill: null } as never);
+    refused.at(59_999); refused.s.step(true, false);
+    expect(refused.sent).toEqual([]);
+    refused.at(60_000); refused.s.step(true, false);
+    expect(refused.sent).toEqual(['skill 6']);
+  });
+
+  it('a mode already on at log-in is not asked again; out of the party it forgets it all', () => {
+    const { s, sent } = setup();
+    s.onMessage(block(1, 41, 300, [7, 8], [0, 1, 1, 1, 0]));
+    s.step(true, false);
+    expect(sent).toEqual([]);
+    s.onMessage({ type: 'partyMember', playerId: 7, leaderName: '', memberName: '', party: null } as never);
+    s.step(true, true);
     expect(sent).toEqual([]);
   });
 });

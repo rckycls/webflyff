@@ -162,6 +162,155 @@ export class PublicParty {
   }
 }
 
+/**
+ * The party skills that put a mode on the party (`ST_LINKATTACK` 5 to `ST_GIFTBOX` 8, Resource/defineSkill.h; modes
+ * `PARTY_LINKATTACK_MODE` 0 to `PARTY_GIFTBOX_MODE` 3, _Common/party.h), with the party level each needs and its points
+ * (Resource/propTroupeSkill.txt dwReqDisLV, dwExp). Link Attack (20 s) only while the leader fights; Fortune Circle and
+ * Gift Box (5 minutes) and Stretching (2 minutes) are kept up while the party hunts.
+ */
+export const MODE_SKILLS: ReadonlyArray<{ skill: number; mode: number; level: number; cost: number; fighting: boolean }> = [
+  { skill: 5, mode: 0, level: 20, cost: 1, fighting: true },
+  { skill: 6, mode: 1, level: 25, cost: 5, fighting: false },
+  { skill: 7, mode: 2, level: 30, cost: 2, fighting: false },
+  { skill: 8, mode: 3, level: 40, cost: 8, fighting: false },
+];
+/** `MAX_PARTYLEVEL` (_Common/ProjectCmn.h): the Core makes a party advanced from this party level (CHANGETROUP). */
+const ADVANCE_LEVEL = 10;
+/** A leader asks for an advanced party again after this long while the party is not one yet (ms)... */
+const ADVANCE_RETRY_MS = 60_000;
+/** ...and after this long when its name is another player's (ERROR_DIFFERNTUSERNAME). */
+const NAME_TAKEN_WAIT_MS = 30 * 60_000;
+/** A skill sent is asked again after this long when the Core did not put its mode on (ms). */
+const SKILL_RETRY_MS = 30_000;
+/** Between two skills (ms), and before a mode that went off is put on again (as a player would: not at once). */
+const SKILL_GAP_MS: readonly [number, number] = [2_000, 6_000];
+const RECAST_MS: readonly [number, number] = [5_000, 40_000];
+/** After the World refused a skill (no points, too low a level) the leader waits this long (ms). */
+const REFUSED_WAIT_MS = 60_000;
+/** ERROR_DIFFERNTUSERNAME, ERROR_NOTPARTYPOINT, ERROR_NOTPARTYSKILL (Source/_Network/MsgHdr.h). */
+const ERROR_NAME_TAKEN = 204;
+const ERROR_NO_POINTS = 205;
+const ERROR_NO_SKILL = 206;
+
+/** What `PartySkills` sends: CHANGETROUP with the party's name, PARTYSKILLUSE. */
+export interface PartySkillSends {
+  changeTroup(name: string): void;
+  useSkill(skill: number): void;
+}
+
+/**
+ * 2026-12-02 (owner: "make bot parties high level and actively using party skills"): the bot that leads a roster party
+ * in the game makes it an advanced party, with the party's name from the settings (`talk.partyNames`), once the party
+ * level allows it (10), and then keeps the party skills its level and points allow on while the party hunts. The World
+ * keeps a town bots' party at a high level with points (patch townbots-hunt, `KeepTownBotParty`); without it the party
+ * stays as V15 levels it (no skills below the levels they need). The game's own checks stand: the World and the Core
+ * refuse what the party cannot use, and the leader waits a while after a refusal.
+ */
+export class PartySkills {
+  private kind = 0;
+  private level = 0;
+  private point = 0;
+  private leaderId = 0;
+  private size = 0;
+  private readonly modes = MODE_SKILLS.map(() => false);
+  private advanceAt = 0;
+  private castAt = 0;
+  /** When each skill may be sent again (ms), by skill. */
+  private readonly nextAt = new Map<number, number>();
+
+  constructor(
+    private readonly sends: PartySkillSends,
+    /** The party's advanced-party name (4-16 letters and digits); none: the party is never made advanced. */
+    private readonly name: string | undefined,
+    private readonly random: () => number,
+    private readonly now: () => number,
+    private readonly ownPlayerId: () => number | undefined,
+    private readonly log: (line: string) => void = () => {},
+  ) {}
+
+  onMessage(message: WorldMessage): void {
+    switch (message.type) {
+      case 'partyMember': {
+        if (message.party === null) {
+          this.reset();
+          return;
+        }
+        const p = message.party;
+        this.kind = p.kind;
+        this.level = p.level;
+        this.point = p.point;
+        this.size = p.members.length;
+        this.leaderId = p.members[0]?.playerId ?? 0;
+        MODE_SKILLS.forEach((s, i) => { this.modes[i] = (p.modeTime[s.mode] ?? 0) !== 0; });
+        return;
+      }
+      case 'partyExp':
+        this.level = message.level;
+        this.point = message.point;
+        return;
+      case 'partyChangeTroup':
+        this.kind = 1;
+        return;
+      case 'setPartyMode': {
+        const i = MODE_SKILLS.findIndex((s) => s.mode === message.mode);
+        if (i < 0) return;
+        this.modes[i] = message.on;
+        if (message.point !== null) this.point = message.point;
+        // off: put on again a little later, not at once
+        if (!message.on) this.nextAt.set(MODE_SKILLS[i]!.skill, this.now() + this.between(RECAST_MS));
+        return;
+      }
+      case 'errorParty':
+        if (message.code === ERROR_NAME_TAKEN) {
+          this.advanceAt = this.now() + NAME_TAKEN_WAIT_MS;
+          this.log(`its party's name ${this.name ?? ''} is another player's: no advanced party for now`);
+        } else if (message.code === ERROR_NO_POINTS || message.code === ERROR_NO_SKILL) {
+          this.castAt = this.now() + REFUSED_WAIT_MS;
+        }
+        return;
+      default:
+    }
+  }
+
+  /** Every step: as its party's leader in the game, an advanced party, then its skills while it hunts (`fighting`: now). */
+  step(hunting: boolean, fighting: boolean): void {
+    const own = this.ownPlayerId();
+    if (own === undefined || this.size < 2 || this.leaderId !== own) return;
+    const now = this.now();
+    if (this.kind === 0) {
+      if (this.name === undefined || this.level < ADVANCE_LEVEL || now < this.advanceAt) return;
+      this.advanceAt = now + ADVANCE_RETRY_MS;
+      this.sends.changeTroup(this.name);
+      return;
+    }
+    if (!hunting || now < this.castAt) return;
+    const i = MODE_SKILLS.findIndex((s, n) => !this.modes[n] && s.level <= this.level && s.cost <= this.point
+      && (fighting || !s.fighting) && now >= (this.nextAt.get(s.skill) ?? 0));
+    if (i < 0) return;
+    const skill = MODE_SKILLS[i]!.skill;
+    this.nextAt.set(skill, now + SKILL_RETRY_MS);
+    this.castAt = now + this.between(SKILL_GAP_MS);
+    this.sends.useSkill(skill);
+  }
+
+  /** Out of its party, or a new session (the World sends the party again). */
+  reset(): void {
+    this.kind = 0;
+    this.level = 0;
+    this.point = 0;
+    this.leaderId = 0;
+    this.size = 0;
+    this.modes.fill(false);
+    this.advanceAt = 0;
+    this.castAt = 0;
+    this.nextAt.clear();
+  }
+
+  private between([min, max]: readonly [number, number]): number {
+    return min + this.random() * (max - min);
+  }
+}
+
 /** An invite is taken only from the bot's own party's leader, by the name the game shows the leader by now. */
 export function acceptsInvite(leaderName: string, ownLeaderName: string | undefined): boolean {
   return ownLeaderName !== undefined && leaderName.toLowerCase() === ownLeaderName.toLowerCase();

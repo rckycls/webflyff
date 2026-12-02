@@ -57,11 +57,15 @@ export class LinePicker {
   }
 }
 
-/** A Vietnamese speaker's small talk: every 8-20 minutes, when a player is near (else it asks again). */
+/**
+ * A bot's small talk: every 8-20 minutes (2026-12-02: or the settings' `lineWaitSeconds`), when a player is near (else
+ * it asks again).
+ */
 export class TalkTimer {
   private next: number;
 
-  constructor(private readonly random: () => number, private readonly now: () => number) {
+  constructor(private readonly random: () => number, private readonly now: () => number,
+    private readonly waitSeconds: readonly [number, number] = [480, 1200]) {
     this.next = now() + this.gap();
   }
 
@@ -76,7 +80,8 @@ export class TalkTimer {
   }
 
   private gap(): number {
-    return (8 + 12 * this.random()) * MIN;
+    const [min, max] = this.waitSeconds;
+    return (min + (max - min) * this.random()) * 1000;
   }
 }
 
@@ -138,12 +143,14 @@ export function partyNoLines(talk: TalkPlan | undefined, lang: Lang | undefined,
 
 /**
  * 2026-12-02: the language a bot talks in with the bots near it (its scripts): its own, else (none of its own) one of the
- * settings' `chatLangs`, the same one every time (from its account); none when it has neither.
+ * settings' `chatLangs`, the same one every time (from its account); none when it has neither. 2026-12-02 (owner:
+ * "lessen bot dialogs"): of the bots with no language of their own only `chatShare` take part (by account, the same ones).
  */
 export function chatLang(talk: TalkPlan | undefined, lang: Lang | undefined, account: string): Lang | undefined {
   if (lang !== undefined) return lang;
   const list = talk?.chatLangs ?? [];
-  return list.length === 0 ? undefined : list[keyHash(`${account}:chat`) % list.length];
+  if (list.length === 0 || (keyHash(`${account}:chatShare`) % 1000) / 1000 >= (talk?.chatShare ?? 1)) return undefined;
+  return list[keyHash(`${account}:chat`) % list.length];
 }
 
 /** `RANK_CAPTAIN` 3, `RANK_BOSS` 4, `RANK_MIDBOSS` 5, `RANK_SUPER` 7 (Resource/defineAttribute.h): a kill worth a line. */
@@ -151,12 +158,15 @@ export function isBigRank(rank: number): boolean {
   return rank === 3 || rank === 4 || rank === 5 || rank === 7;
 }
 
-/** A line in nearby chat on the bot's own death or a captain/boss kill, from its language's lists; one a minute at most. */
+/**
+ * A line in nearby chat on the bot's own death or a captain/boss kill, from its language's lists; one a minute at most.
+ * 2026-12-02 (owner: "lessen bot dialogs"): only for the settings' `reactChance` of them (all when not given).
+ */
 export class Reactor {
   private next = 0;
   private readonly picker: LinePicker;
 
-  constructor(random: () => number, private readonly now: () => number, private readonly say: (line: string) => void) {
+  constructor(private readonly random: () => number, private readonly now: () => number, private readonly say: (line: string) => void) {
     this.picker = new LinePicker(random);
   }
 
@@ -164,6 +174,7 @@ export class Reactor {
     const lines = langLines(talk, lang, kind === 'death' ? 'deaths' : 'kills');
     const now = this.now();
     if (lines.length === 0 || now < this.next) return;
+    if (talk?.reactChance !== undefined && this.random() >= talk.reactChance) return;
     const line = this.picker.pick(lines);
     if (line === undefined) return;
     this.next = now + MIN;

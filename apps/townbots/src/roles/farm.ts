@@ -60,11 +60,12 @@ type Phase = 'out' | 'spreading' | 'waiting' | 'farming' | 'back' | 'reviving' |
  * times); while Auto Play looks for monsters it jumps now and then (ms between jumps).
  */
 const SPREAD_M: [number, number] = [3, 10];
-const RADIUS_FACTOR: [number, number] = [0.8, 1.2];
+/** 2026-12-02 (owner: "make bots more active in hunting"): 0.9 to 1.3 (was 0.8 to 1.2): fewer waits for a monster. */
+const RADIUS_FACTOR: [number, number] = [0.9, 1.3];
 const SEEK_JUMP_MS: [number, number] = [5_000, 15_000];
 
-/** A support waits this long at the spot for a party mate before it hunts on its own (ms). */
-const MATE_WAIT_MS = 60_000;
+/** A support waits this long at the spot for a party mate before it hunts on its own (ms; 2026-12-02: 30 s, was 60). */
+const MATE_WAIT_MS = 30_000;
 /** A support hunting alone looks for a party mate this often (ms), and then switches to Support mode. */
 const MATE_CHECK_MS = 30_000;
 
@@ -149,6 +150,11 @@ export class FarmRole implements RoleRunner {
 
   busy(): boolean {
     return this.phase === 'farming' && this.farm?.fighting() === true;
+  }
+
+  /** 2026-12-02: Auto Play runs at the spot (its party's leader keeps the party skills on then). */
+  hunting(): boolean {
+    return this.phase === 'farming';
   }
 
   stop(): void {

@@ -443,3 +443,44 @@ describe('talk settings of 2026-12-02 (fewer buy/sell shouts, more talk close by
     expect(() => parseSettings(e)).toThrow(/talk\.langs\.en\.tradeShouts\[0\]/);
   });
 });
+
+describe('talk settings of 2026-12-02, round 2 (fewer dialogs, advanced bot parties)', () => {
+  const lt = (): Record<string, any> => ({ shouts: ['lf party'], lines: ['hello'], replies: ['hi'], deaths: ['ouch'], kills: ['got it'], scripts: [] });
+  const base = () => {
+    const v = valid();
+    v.bots[0].party = 'p1';
+    v.bots[1].party = 'p1';
+    v.talk = { shouts: ['s'], viShouts: [], viLines: [], chatLangs: ['en'], langs: { en: lt() } };
+    return v;
+  };
+
+  it('takes the chat share, the small-talk wait, the reaction chance and the party names', () => {
+    const v = base();
+    Object.assign(v.talk, { chatShare: 0.4, lineWaitSeconds: [1200, 2400], reactChance: 0.5, partyNames: { p1: 'WildCards7' } });
+    const t = parseSettings(v).talk!;
+    expect(t.chatShare).toBe(0.4);
+    expect(t.lineWaitSeconds).toEqual([1200, 2400]);
+    expect(t.reactChance).toBe(0.5);
+    expect(t.partyNames).toEqual({ p1: 'WildCards7' });
+    expect(parseSettings(base()).talk!.partyNames).toBeUndefined();
+  });
+
+  it('refuses shares out of 0-1, a party name the party window would refuse, one twice, and one for no party', () => {
+    const broken: Array<[(t: Record<string, any>) => void, RegExp]> = [
+      [(t) => { t.chatShare = -0.1; }, /talk\.chatShare/],
+      [(t) => { t.reactChance = 2; }, /talk\.reactChance/],
+      [(t) => { t.lineWaitSeconds = [2400, 1200]; }, /talk\.lineWaitSeconds/],
+      [(t) => { t.partyNames = { p1: 'Wild Cards' }; }, /talk\.partyNames\.p1/],
+      [(t) => { t.partyNames = { p1: '7Cards' }; }, /talk\.partyNames\.p1/],
+      [(t) => { t.partyNames = { p1: 'abc' }; }, /talk\.partyNames\.p1/],
+      [(t) => { t.partyNames = { p1: 'x'.repeat(17) }; }, /talk\.partyNames\.p1/],
+      [(t) => { t.partyNames = { p1: 'WildCards', p2: 'wildcards' }; }, /talk\.partyNames\.p2/],
+      [(t) => { t.partyNames = { p9: 'WildCards' }; }, /talk\.partyNames\.p9.*no party/],
+    ];
+    for (const [breakIt, error] of broken) {
+      const v = base();
+      breakIt(v.talk);
+      expect(() => parseSettings(v)).toThrow(error);
+    }
+  });
+});
