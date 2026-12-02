@@ -57,7 +57,7 @@ describe('WorldState: HP_LAYER (CDPClient::OnHpLayer)', () => {
     expect(boss().hpBars).toEqual({ left: 3, max: 3 });
   });
 
-  it('one bar at spawn drops the bars; a player is never given any', () => {
+  it('one bar at spawn drops the bars; a player is never given any, only its real max HP and HP (2026-12-02)', () => {
     const { world: w, boss } = world();
     w.apply(BOSS, layer(2, 2, 120, 60));
     expect(boss().hpBars).toEqual({ left: 2, max: 2 });
@@ -65,7 +65,8 @@ describe('WorldState: HP_LAYER (CDPClient::OnHpLayer)', () => {
     expect(boss().hpBars).toBeUndefined();
     w.apply(PLAYER, { type: 'addMover', mover: addedPlayer(PLAYER, { name: 'Bob' }) });
     w.apply(PLAYER, layer(3, 3, 120, 60));
-    expect(w.movers.get(PLAYER)?.hpBars).toBeUndefined();
+    const bob = w.movers.get(PLAYER)!;
+    expect([bob.hpBars, bob.maxHp, bob.hp]).toEqual([undefined, 120, 60]);
   });
 });
 

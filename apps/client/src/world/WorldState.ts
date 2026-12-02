@@ -139,6 +139,11 @@ export interface Mover extends SimMover {
    */
   maxHp: number | null;
   /**
+   * 2026-12-02 (support-heal-hp): another player's `maxHp` is the server's real one (HP_LAYER with one bar, sent by the
+   * World with ADD_OBJ and whenever that max changes): the estimate (`maxHpOf`) no longer replaces it.
+   */
+  serverMaxHp?: boolean;
+  /**
    * 2026-11-11, layered boss HP (a server addition, HP_LAYER 0x9A00, `world/hpLayer.ts`): `CMover::m_nHpBars`, the bars
    * left with the current one, and `m_nHpBarsMax`, the bars at spawn. Set only for a monster of more than one bar;
    * absent for every other mover (one bar, Neuz's default). The server's to change: the browser only shows it.
@@ -1163,7 +1168,18 @@ export class WorldState {
    * set as SETPOINTPARAM sets it. Never the own mover's: a player has no bars.
    */
   private hpLayer(m: Mover, message: MessageOf<'hpLayer'>): void {
-    if (this.numbersOf(m) !== undefined || m.added.isPlayer) return;
+    if (this.numbersOf(m) !== undefined) return;
+    // 2026-12-02 (owner: "RM auto heals is basing on the bar hp of what they can see", support-heal-hp): for another
+    // player the World sends its real max HP and HP (one bar, never any bars): the max is the server's from now on
+    if (m.added.isPlayer) {
+      delete m.hpBars;
+      if (message.barMaxHp > 0) {
+        m.maxHp = message.barMaxHp;
+        m.serverMaxHp = true;
+      }
+      this.setHitPoint(m, message.hp);
+      return;
+    }
     if (message.barsMax > 1) m.hpBars = { left: Math.max(1, message.bars), max: message.barsMax };
     else delete m.hpBars;
     if (message.barMaxHp > 0) m.maxHp = message.barMaxHp;
@@ -1232,7 +1248,8 @@ export class WorldState {
       this.combat({ kind: 'levelUp', moverId: m.objectId });
     }
     m.level = level;
-    m.maxHp = this.maxHpOf(m.added, level);
+    // 2026-12-02 (support-heal-hp): a server max stays; the World sends the new level's max (HP_LAYER) right after
+    if (m.serverMaxHp !== true) m.maxHp = this.maxHpOf(m.added, level);
     if (m.maxHp !== null) m.hp = m.maxHp;
   }
 
@@ -1253,7 +1270,7 @@ export class WorldState {
   private setNearJob(m: Mover, job: number): void {
     if (this.numbersOf(m) !== undefined || m.added.player === undefined) return;
     m.added.player.job = job;
-    m.maxHp = raisedMax(m.added, this.maxHpOf(m.added, m.level), m.hp);
+    if (m.serverMaxHp !== true) m.maxHp = raisedMax(m.added, this.maxHpOf(m.added, m.level), m.hp); // 2026-12-02: a server max stays
     this.jobChanged(m);
   }
 

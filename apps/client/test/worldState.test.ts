@@ -1357,6 +1357,26 @@ describe('WorldState: another player\'s numbers, from its ADD_OBJ\'s job, level,
     expect([world.movers.get(MONSTER)!.maxHp, world.movers.get(MONSTER)!.hp]).toEqual([120, 120]);
   });
 
+  it('2026-12-02 (support-heal-hp): first seen hurt, a player looks full; the World\'s HP_LAYER gives its real max, which stays', () => {
+    const { world } = combatWorld();
+    const hurt = playerWith(8, 15, 15);
+    hurt.hitPoint = 900; // half of its real 1800, over the estimate's 240: before, 900 of 900, full
+    add(world, hurt);
+    const bob = world.movers.get(PLAYER)!;
+    expect([bob.maxHp, bob.hp]).toEqual([900, 900]);
+    world.apply(PLAYER, { type: 'hpLayer', bars: 1, barsMax: 1, barMaxHp: 1800, hp: 900 });
+    expect([bob.maxHp, bob.hp, bob.hpBars, bob.serverMaxHp]).toEqual([1800, 900, undefined, true]);
+    world.apply(PLAYER, damage(MONSTER, 300));
+    expect([bob.maxHp, bob.hp]).toEqual([1800, 600]);
+    // a job change or a level up keeps the server's max (the World sends the new one when it changes)
+    world.apply(PLAYER, { type: 'setNearJobSkill', job: 1, skills: [] });
+    expect(bob.maxHp).toBe(1800);
+    world.apply(PLAYER, { type: 'setLevel', level: 9 });
+    expect([bob.maxHp, bob.hp]).toEqual([1800, 1800]);
+    world.apply(PLAYER, { type: 'hpLayer', bars: 1, barsMax: 1, barMaxHp: 1900, hp: 1900 });
+    expect([bob.maxHp, bob.hp]).toEqual([1900, 1900]);
+  });
+
   it('it swings at its attack speed: GetAttackSpeed of its job, right-hand item, DEX and level (ProcessAniSpeed)', () => {
     const cases: Array<[number, number, number | null, number]> = [
       [1, 15, null, f32(0.8416128754615784)], // the fists (II_WEA_HAN_HAND, 0.07)
