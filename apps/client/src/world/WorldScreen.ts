@@ -5043,9 +5043,9 @@ this.follow(world, stage);
     this.social?.frame(); // 2026-11-15 (social): the couple window's OnDraw
     this.guildCombatHud?.step(performance.now()); // 2026-11-15: the siege status's count-down
     this.arenaHud?.update(performance.now()); // B5: the arena's count-down, boards and own guild's list
-    // custom (owner 2026-12-02): the run's elapsed time and goal list; the phone's quest tracker makes way for the list
+    // custom (owner 2026-12-02): the run's elapsed time and goal list, under the windows open at the left (the phone's quest
+    // tracker makes way for the list: `data-has-dungeon-goals`, hud/openWindows.ts)
     this.dungeonHud?.frame(this.worldId);
-    this.element.toggleAttribute('data-has-dungeon-goals', this.dungeonHud?.goal.shown === true);
     if (this.dungeonHud?.goal.shown === true) this.dungeonHud.goal.placeUnder(this.leftColumnBottom(this.dungeonHud.goal.panel));
     this.buffStatus?.update(self?.buffs.list(buffNow) ?? [], this.data!.skills, buffNow, {
       sm: this.smTimers.list(), level: this.own?.level ?? 1, resist: this.resistElements,

@@ -64,6 +64,8 @@ export const OPEN_WINDOW_MARKS: readonly OpenWindowMark[] = [
   },
   { name: 'bagex', selector: '.hud-bagex:not([hidden])' },
   { name: 'item-dir', selector: '.hud-item-dir:not([hidden])' },
+  // custom (owner 2026-12-02): the daily dungeon's goal list shown (the phone's quest tracker makes way for it)
+  { name: 'dungeon-goals', selector: '.hud-dungeon-goals:not([hidden])' },
 ];
 
 /** The attributes a mark's answer can change with: the window's own (`hidden`, a phone's `data-mobile-window`, ...). */
