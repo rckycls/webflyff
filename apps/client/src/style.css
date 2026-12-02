@@ -2634,7 +2634,8 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
    (CWndTabCtrl::OnDraw, WndControl.cpp:4221-4283). */
 .hud-shop .shop-tabs { position: relative; margin: 0; padding: 0; gap: 0; height: 20px; min-height: 20px; }
 .hud-shop .shop-tab-strip { position: absolute; inset: 0; pointer-events: none; }
-.hud-shop .shop-tab-strip > div { position: absolute; top: 0; height: 20px; background-size: 100% 100%; background-repeat: no-repeat; }
+/* 2026-12-02 (owner, "There are lines in the tabs of shops"): the strip one canvas across the row (tiles.ts tabCanvas) */
+.hud-shop .shop-tab-strip > canvas { position: absolute; left: 0; top: 0; width: 100%; height: 20px; }
 .hud-shop .shop-tabs button { position: relative; min-height: 20px; height: 20px; border: 0; border-radius: 0; padding: 0 5px; background: none; color: #ffffff; font: 11px/20px Arial, sans-serif; }
 .hud-shop .shop-tabs [aria-pressed=true] { background: none; color: #000000; }
 .hud-shop .shop-tabs button:disabled { color: #ffffff8c; }
