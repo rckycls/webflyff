@@ -19,6 +19,7 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { ModelBoxExtras, MotionEvents, SkeletonGrips, Vec3 } from '@flyffweb/formats';
 import type { TextureCache } from '../assets/loaders';
 import { applyTextures } from '../assets/loaders';
+import { isSharedGeometry } from '../assets/modelCache';
 
 /** The node every converted glb hangs its joints under (skeletonGlb.ts SKELETON_NODE). */
 const SKELETON_NODE = 'skeleton';
@@ -76,7 +77,10 @@ export interface AssembledCharacter {
    * conversion, where Neuz's are all 0 (`memset`, Object3D.cpp:523). Absent on a model made another way.
    */
   readonly events?: readonly Vec3[];
-  /** Gives the textures back to the cache and disposes the parts' geometry and materials. Safe to call twice. */
+  /**
+   * Gives the textures back to the cache and disposes the parts' geometry and materials. Safe to call twice.
+   * 2026-12-02 (asset-cache): not a geometry shared by a ModelCache's copies (`isSharedGeometry`), which is the cache's.
+   */
   release(): void;
 }
 
@@ -276,7 +280,7 @@ export async function assembleCharacter(
       for (const levels of partLevels) for (const lod of levels) lod?.traverse(collect);
       const materials = new Set<Material>();
       for (const mesh of meshes) {
-        mesh.geometry.dispose();
+        if (!isSharedGeometry(mesh.geometry)) mesh.geometry.dispose();
         mesh.skeleton.dispose();
         for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) materials.add(material);
       }

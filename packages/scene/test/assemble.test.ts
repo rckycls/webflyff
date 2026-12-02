@@ -19,6 +19,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { describe, expect, it, vi } from 'vitest';
 import type { MotionEvents } from '@flyffweb/formats';
 import { assembleCharacter, loopMotion, modelEventsOf } from '../src/character/assemble';
+import { cloneModel } from '../src/assets/modelCache';
 
 /** A chain of bones under a node named `skeleton`, as the converter writes them (names as GLTFLoader leaves them). */
 function skeletonScene(names: string[]): { scene: Group; bones: Bone[] } {
@@ -191,6 +192,28 @@ describe('assembleCharacter', () => {
       character.release();
       for (const spy of disposed) expect(spy).toHaveBeenCalledOnce();
     });
+  });
+
+  it('2026-12-02 (asset-cache): release leaves shared geometry alone, and still disposes the rest', async () => {
+    const skeleton = skeletonScene(NAMES);
+    const template = partScene(NAMES, 'textures/upper.ktx2');
+    // as ModelCache marks a template's geometry: lod0's is shared, lod1's and lod2's are not
+    const lod0 = template.scene.getObjectByName('lod0') as SkinnedMesh;
+    lod0.geometry.userData.sharedModel = true;
+    const copy = { scene: cloneModel(template.scene) };
+    const character = await assembleCharacter({ scene: cloneModel(skeleton.scene) }, [copy], fakeCache());
+    const meshes: SkinnedMesh[] = [];
+    character.root.traverse((o) => { if ((o as SkinnedMesh).isSkinnedMesh) meshes.push(o as SkinnedMesh); });
+    expect(meshes[0]!.geometry).toBe(lod0.geometry);
+    const disposed = meshes.map((m) => vi.spyOn(m.geometry, 'dispose'));
+
+    character.release();
+
+    expect(disposed[0]).not.toHaveBeenCalled();
+    expect(disposed[1]).toHaveBeenCalledOnce();
+    expect(disposed[2]).toHaveBeenCalledOnce();
+    // the template's own skinned mesh still has its own skeleton (the copy was re-bound, not the template)
+    expect(lod0.skeleton.bones[0]).toBe(template.scene.getObjectByName('Bip02'));
   });
 
   it('drives the shared skeleton through its mixer', async () => {

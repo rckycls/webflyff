@@ -8,7 +8,9 @@ import type { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { AssetStore } from './assets/AssetStore';
 import { cacheBudgets } from './assets/cacheBudgets';
 import type { CacheBudgets } from './assets/cacheBudgets';
-import { TextureCache, createLoaders, loadKtx2 } from './assets/loaders';
+import { TextureCache, createLoaders, loadGltf, loadKtx2 } from './assets/loaders';
+import { ModelCache } from './assets/modelCache';
+import { MotionCache } from './assets/motionCache';
 import { ObjectModels } from './world/objectModels';
 import { installContextLossHandlers, installShaderErrorHandler, markContextReleased } from './overlay/errorHandlers';
 import { trackDrawingBuffer } from './overlay/gpuMemory';
@@ -110,6 +112,10 @@ export interface SceneServices {
   budgets?: CacheBudgets;
   /** 2026-12-02 (asset-cache): the world objects' models, shared by every stage (each stage its own without it). */
   objectModels?: ObjectModels;
+  /** 2026-12-02 (asset-cache): the mover models (`loadModelCopy`), shared by every view (each loads its own without it). */
+  models?: ModelCache;
+  /** 2026-12-02 (asset-cache): the motions, shared by every mover (each loads its own without it). */
+  motions?: MotionCache;
 }
 
 /**
@@ -128,5 +134,8 @@ export async function loadSceneServices(
   const budgets = cacheBudgets();
   const textures = new TextureCache(store, (url) => loadKtx2(loaders.ktx2, url), overlay, budgets.textureBytes);
   const objectModels = new ObjectModels(store, loaders, textures, overlay, budgets.objectModelBytes);
-  return { renderer, store, loaders, textures, overlay, budgets, objectModels };
+  const loadModel = (key: string) => loadGltf(store, loaders.gltf, key);
+  const models = new ModelCache(loadModel, budgets.moverModelBytes, budgets.moverModels);
+  const motions = new MotionCache(loadModel, budgets.motions);
+  return { renderer, store, loaders, textures, overlay, budgets, objectModels, models, motions };
 }

@@ -5,6 +5,8 @@
 
 export * from './assets/AssetStore';
 export * from './assets/cacheBudgets';
+export * from './assets/modelCache';
+export * from './assets/motionCache';
 export * from './assets/fetchWithRetry';
 export * from './assets/loaders';
 export * from './assets/placeholder';
