@@ -13,6 +13,8 @@ const DEVICES = 'Windows and Mac browsers · Android phones and tablets · iPhon
 
 const root = siteRoot('home-page');
 const status = el('p', { class: 'site-status', role: 'status' });
+// 2026-12-03 (owner): the online peak, today and ever, under the status (statusBox.ts); hidden until the service gives one
+const peak = el('p', { class: 'site-peak', hidden: '' });
 // the Discord button: hidden until the web service gives an invite (discordBox.ts)
 const discord = el('div', { class: 'home-discord', hidden: '' });
 
@@ -48,6 +50,7 @@ root.replaceChildren(
       el('p', { class: 'site-badge' }, 'Closed Beta'),
       el('a', { class: 'play-button', href: '/play/' }, 'Play'),
       status,
+      peak,
       el('p', { class: 'home-new' }, 'New here? ', el('a', { class: 'ghost-button', href: '/sign-up/' }, 'Sign up')),
       discord,
       el('p', { class: 'home-support' }, el('a', { href: '/vip/' }, 'Support / VIP')))),
@@ -60,5 +63,5 @@ root.replaceChildren(
 );
 
 showLobbyArt();
-watchStatus(status, fetch.bind(window), document);
+watchStatus(status, fetch.bind(window), document, peak);
 void showDiscord(discord, fetch.bind(window));

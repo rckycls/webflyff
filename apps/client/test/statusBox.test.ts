@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { statusText, watchStatus } from '../src/site/statusBox';
+import { peakText, statusText, watchStatus } from '../src/site/statusBox';
 
 it.each([
   ['checking', 'Checking…'], ['unreachable', 'Status unavailable'],
@@ -90,4 +90,37 @@ it('shows Maintenance with its own dot while the game is closed for maintenance'
   watchStatus(el, fetchFn as unknown as typeof fetch, new FakeDocument() as unknown as Document);
   await vi.waitFor(() => expect(el.textContent).toBe('Maintenance'));
   expect(el.dataset.state).toBe('maintenance');
+});
+
+// 2026-12-03 (owner): the online peak under the status
+it.each([
+  ['checking', ''], ['unreachable', ''],
+  [{ online: true, players: 12, checkedAt: '' }, ''],
+  [{ online: true, players: 12, checkedAt: '', peak: { today: 20, record: 57 } }, 'Peak today 20 · Record 57'],
+  [{ online: false, players: 0, checkedAt: '', peak: { today: null, record: 57 } }, 'Record 57 online'],
+])('puts the peak of %j as %j', (answer, text) => expect(peakText(answer as never)).toBe(text));
+
+it('shows the peak line once the answer has one, and hides it when the service cannot be reached', async () => {
+  const el = { textContent: '', dataset: {} } as unknown as HTMLElement;
+  const peakEl = { textContent: '', hidden: true } as unknown as HTMLElement;
+  let body: unknown = { online: true, players: 3, checkedAt: 'x', peak: { today: 9, record: 41 } };
+  let ok = true;
+  const fetchFn = vi.fn(async () => ({ ok, json: async () => body }) as Response);
+  vi.useFakeTimers();
+  const stop = watchStatus(el, fetchFn as unknown as typeof fetch, new FakeDocument() as unknown as Document, peakEl);
+  expect(peakEl.hidden).toBe(true);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(el.textContent).toBe('Online · 3 players');
+  expect(peakEl.textContent).toBe('Peak today 9 · Record 41');
+  expect(peakEl.hidden).toBe(false);
+  ok = false;
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(el.textContent).toBe('Status unavailable');
+  expect(peakEl.hidden).toBe(true);
+  // a peak that is not counts makes the whole answer unusable, as any bad field does
+  ok = true;
+  body = { online: true, players: 3, checkedAt: 'x', peak: { today: 'many', record: 41 } };
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(el.textContent).toBe('Status unavailable');
+  stop();
 });

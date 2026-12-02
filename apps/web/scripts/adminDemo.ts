@@ -34,6 +34,7 @@ import { RefusalLog } from '../src/refusalLog';
 import { createWebServer } from '../src/server';
 import { SiegeCache } from '../src/siege';
 import { SignUpBook } from '../src/signUpBook';
+import { OnlinePeaks } from '../src/onlinePeak';
 import { StatusCache } from '../src/status';
 import { TicketBook } from '../src/ticket';
 import { siteVipRoutes } from '../src/vip/siteVip';
@@ -111,6 +112,15 @@ await codeStore.add({
 
 const log = { info: (line: string) => console.log(line), warn: (line: string) => console.warn(line) };
 const config = { ...testConfig, admin: { ...testConfig.admin, origin, listen: { host: '127.0.0.1', port } } };
+// 2026-12-03: a made-up week of online peaks (memory only) for the Status tab and the site's status line
+let peakShift = -6 * 86_400_000;
+const peaks = OnlinePeaks.open(undefined, log, () => Date.now() + peakShift);
+for (const [players, site] of [[18, 41], [25, 52], [61, 88], [33, 60], [29, 55], [40, 71], [22, 47]]) {
+  peaks.note('players', players);
+  peaks.note('site', site);
+  peakShift += 86_400_000;
+}
+peakShift = 0;
 const server = createAdminServer({
   config,
   credentials: { user: DEMO_USER, passwordHash: hashAdminPassword(DEMO_PASSWORD), totpSecret: DEMO_SECRET },
@@ -132,6 +142,7 @@ const server = createAdminServer({
       return { posted: true };
     },
   },
+  peaks,
 });
 
 server.listen(port, '127.0.0.1', () => {
@@ -152,7 +163,7 @@ if (values['site-port'] !== undefined) {
     config: siteConfig, store: accounts, log, refusals: new RefusalLog(log),
     tickets: new TicketBook(siteConfig.ticketSecret, now), attempts: new HourlyLimit(20, now), createdByAddress: new HourlyLimit(3, now),
     createdInAll: new HourlyLimit(60, now), ticketsByAddress: new HourlyLimit(60, now), siege: new SiegeCache(accounts, now),
-    status: new StatusCache(async () => ({ online: true, players: 0, checkedAt: new Date().toISOString() }), now),
+    status: new StatusCache(async () => peaks.withSitePeak({ online: true, players: 0, checkedAt: new Date().toISOString() }), now),
     signUps: new SignUpBook(undefined, log), prereg: () => PREREG_OFF,
     vip: siteVipRoutes({
       config: siteConfig, vip: { uploadsDir: '', maxPendingPerAccount: 3, deleteRejectedAfterDays: 30 }, store: siteView(vipStore), files: vipFiles, log,

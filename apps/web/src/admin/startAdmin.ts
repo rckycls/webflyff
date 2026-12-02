@@ -28,6 +28,7 @@ export async function startAdmin(
   vip?: AdminDeps['vip'],
   quiz?: AdminDeps['quiz'],
   discordCodes?: AdminDeps['discordCodes'],
+  peaks?: AdminDeps['peaks'],
 ): Promise<Server | undefined> {
   const off = (reason: string): undefined => {
     log.warn(`admin: panel off: ${reason}`);
@@ -60,6 +61,7 @@ export async function startAdmin(
     vip,
     quiz,
     discordCodes,
+    peaks,
   });
   const listened = await new Promise<boolean>((resolve) => {
     server.once('error', (error: Error) => {

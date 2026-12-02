@@ -30,6 +30,8 @@ test('shows the online count, the news and the links', async ({ page }) => {
   await statusAnswers(page, { online: true, players: 3, checkedAt: '2026-11-11T00:00:00.000Z' });
   await page.goto('/');
   await expect(page.getByRole('status')).toHaveText('Online · 3 players');
+  // 2026-12-03: no peak in the answer, no peak line
+  await expect(page.locator('.site-peak')).toBeHidden();
   await expect(page.getByRole('link', { name: 'Play', exact: true })).toHaveAttribute('href', '/play/');
   await expect(page.getByRole('link', { name: 'Sign up', exact: true })).toHaveAttribute('href', '/sign-up/');
   await expect(page.getByText('Closed Beta', { exact: true })).toBeVisible();
@@ -142,4 +144,16 @@ test('shows no Discord button when it is off or the answer is bad', async ({ pag
   await page.reload();
   await expect(page.getByRole('status')).toHaveText('Online · 3 players');
   await expect(page.getByRole('link', { name: /Join our Discord/ })).toHaveCount(0); // the button (the news may link the server)
+});
+
+// 2026-12-03 (owner): the online peak, today and the record, under the status, inside the first screen
+test('shows the online peak under the status', async ({ page }) => {
+  await statusAnswers(page, { online: true, players: 3, checkedAt: '2026-12-03T00:00:00.000Z', peak: { today: 20, record: 57 } });
+  await page.goto('/');
+  await expect(page.getByRole('status')).toHaveText('Online · 3 players');
+  const peak = page.locator('.site-peak');
+  await expect(peak).toHaveText('Peak today 20 · Record 57');
+  await expect(peak).toBeInViewport();
+  const [statusBox, peakBox] = [await page.getByRole('status').boundingBox(), await peak.boundingBox()];
+  expect(peakBox!.y).toBeGreaterThanOrEqual(statusBox!.y + statusBox!.height);
 });

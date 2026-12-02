@@ -37,6 +37,7 @@ import type { VipFiles } from '../vip/vipFiles';
 import type { CodeAdminStore } from '../codes/codeStore';
 import type { CodePoster } from '../codes/discordCodes';
 import type { VipAdminStore } from '../vip/vipStore';
+import type { OnlinePeaks } from '../onlinePeak';
 
 export interface AdminContext { session: AdminSession; address: string }
 
@@ -63,6 +64,8 @@ export interface AdminDeps {
   quiz?: { store: QuizAdminStore; runRewards(): Promise<number | undefined> };
   /** 2026-12-01: posts codes to Discord #codes (codes/discordCodes.ts); off while undefined or its webhook is not set. */
   discordCodes?: CodePoster;
+  /** 2026-12-03: the online peaks (onlinePeak.ts), for the Status tab; the service always gives them. */
+  peaks?: OnlinePeaks;
 }
 
 export const ADMIN_BODY_LIMIT = 16 * 1024;
