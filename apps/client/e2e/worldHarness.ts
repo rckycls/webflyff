@@ -160,8 +160,11 @@ export interface Channel {
 }
 
 /** FlyFF with `channels` (Channel 1 alone unless others are given). */
-export function serverList(channels: readonly Channel[] = [{ id: 1, name: 'Channel 1', players: 12, enabled: true }]): Buffer {
-  const w = new ArWriter().u32(PacketType.SRVR_LIST).u32(AUTH_KEY).u8(0).string('webtester').u32(1 + channels.length);
+export function serverList(
+  channels: readonly Channel[] = [{ id: 1, name: 'Channel 1', players: 12, enabled: true }],
+  account = 'webtester', // custom (owner 2026-12-02): the account echoed (Advance Assist's support account)
+): Buffer {
+  const w = new ArWriter().u32(PacketType.SRVR_LIST).u32(AUTH_KEY).u8(0).string(account).u32(1 + channels.length);
   w.u32(NULL_ID).u32(1).string('FlyFF').string('172.31.238.55').i32(0).i32(0).i32(1).i32(0);
   for (const c of channels) w.u32(1).u32(c.id).string(c.name).string('').i32(0).i32(c.players).i32(c.enabled ? 1 : 0).i32(500);
   return Buffer.from(w.toBytes());
@@ -182,14 +185,23 @@ export interface Listed {
 /** Webby as the world tests list it: level 15, in the vagrant's clothes, with nothing in the hands. */
 export const LISTED_WEBBY: Listed = { level: 15, equipment: MALE_VAGRANT };
 
+/** custom (owner 2026-12-02): who a character list holds: Webby (player 500, a Vagrant) unless said (an Assist's list). */
+export interface ListedCharacter {
+  name: string;
+  playerId: number;
+  job: number;
+}
+export const WEBBY_CHARACTER: ListedCharacter = { name: 'Webby', playerId: 500, job: 0 };
+
 /**
  * Webby in Madrigal on Flaris' square, dressed as `listed` says (`CDPLoginClient::OnPlayerList`'s order). Its block flag
- * is 1, a character that may be played (0 is a blocked one, `_Database/DbManager.cpp:571-579`).
+ * is 1, a character that may be played (0 is a blocked one, `_Database/DbManager.cpp:571-579`). custom (owner
+ * 2026-12-02): `who` names another character in Webby's place (Advance Assist's support account).
  */
-export function playerList(listed: Listed = LISTED_WEBBY): Buffer {
+export function playerList(listed: Listed = LISTED_WEBBY, who: ListedCharacter = WEBBY_CHARACTER): Buffer {
   const w = new ArWriter().u32(PacketType.PLAYER_LIST).u32(AUTH_KEY).i32(1);
-  w.i32(0).i32(1).u32(MADRIGAL).u32(MI_MALE).string('Webby').vec3(SQUARE)
-    .u32(500).u32(0).u32(0).u32(0).u32(0).u32(0).u32(0xff907b6d).u32(0).u8(0).i32(0).i32(listed.level).u32(0)
+  w.i32(0).i32(1).u32(MADRIGAL).u32(MI_MALE).string(who.name).vec3(SQUARE)
+    .u32(who.playerId).u32(0).u32(0).u32(0).u32(0).u32(0).u32(0xff907b6d).u32(0).u8(0).i32(who.job).i32(listed.level).u32(0)
     .i32(15).i32(15).i32(15).i32(15).u32(0).i32(listed.equipment.length);
   for (const id of listed.equipment) w.u32(id);
   return Buffer.from(w.i32(0).toBytes());
@@ -213,6 +225,13 @@ export interface Gateway {
   closeLogin(code: number): Promise<void>;
   /** Sends a packet to the page on the cache connection, as the world server does between the page's packets. */
   pushCache(packet: Uint8Array): void;
+  /**
+   * custom (owner 2026-12-02): the same on the `n`-th cache connection the page opened (1, 2, ...): Advance Assist's page
+   * holds two at once, the main's and its Assist's.
+   */
+  pushCacheTo(n: number, packet: Uint8Array): void;
+  /** custom (owner 2026-12-02): the cache connections' numbers (as in `Sent.connection`), in the order they opened. */
+  caches: number[];
 }
 
 export interface GatewayOptions {
@@ -225,6 +244,11 @@ export interface GatewayOptions {
    * job, so every other test turns the pop-up off (`flyffweb.jobPopup` = 'off', world/jobs/quickJobChange.ts).
    */
   jobPopup?: boolean;
+  /**
+   * custom (owner 2026-12-02): the character list of the page's `entry`-th login connection (1, 2, ...): `playerList(listed)`
+   * unless said. Advance Assist's support account logs in on the page's second login connection.
+   */
+  playerList?: (entry: number) => Uint8Array;
 }
 
 /**
@@ -239,13 +263,21 @@ export async function playGateway(
       try { localStorage.setItem('flyffweb.jobPopup', 'off'); } catch { /* storage blocked: the pop-up may show */ }
     });
   }
-  // a script per entry (the n-th login connection's and its cache connection's), so a reconnect gets a fresh world
+  // a script per entry (the n-th login connection's and its cache connection's), so a reconnect gets a fresh world;
+  // custom (owner 2026-12-02): each connection keeps the script of its entry (Advance Assist's two sessions at once)
   let entries = 0;
   let script = typeof world === 'function' ? world(1) : world;
+  const cacheSends: Array<(packet: Uint8Array) => void> = [];
   const gateway: Gateway = {
     sent: [], closed: [], closeCache: async () => {}, closeLogin: async () => {}, pushCache: () => {
       throw new Error('no cache connection yet');
     },
+    pushCacheTo: (n, packet) => {
+      const send = cacheSends[n - 1];
+      if (send === undefined) throw new Error(`no cache connection ${n} yet`);
+      send(packet);
+    },
+    caches: [],
   };
   let connections = 0;
   let certifies = 0;
@@ -255,12 +287,15 @@ export async function playGateway(
     if (port === Port.CACHE) {
       gateway.closeCache = (code) => ws.close({ code });
       gateway.pushCache = (packet) => ws.send(Buffer.from(packet));
+      cacheSends.push((packet) => ws.send(Buffer.from(packet)));
+      gateway.caches.push(connection);
     }
     if (port === Port.LOGIN) {
       entries++;
       if (typeof world === 'function') script = world(entries);
       gateway.closeLogin = (code) => ws.close({ code });
     }
+    const entry = entries, own = script; // this connection's entry and script
     ws.onClose(() => gateway.closed.push(connection));
     ws.onMessage((message) => {
       const body = Buffer.from(message as Buffer);
@@ -276,11 +311,11 @@ export async function playGateway(
         }
         if (type === PacketType.GETPLAYERLIST) {
           reply(new ArWriter().u32(PacketType.CACHE_ADDR).string('172.31.238.55').toBytes());
-          reply(playerList(options.listed));
+          reply(options.playerList?.(entry) ?? playerList(options.listed));
         }
-        script.answer('login', body).forEach(reply);
+        own.answer('login', body).forEach(reply);
       } else {
-        script.answer('cache', body).forEach(reply);
+        own.answer('cache', body).forEach(reply);
       }
     });
   });

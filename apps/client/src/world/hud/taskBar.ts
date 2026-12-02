@@ -64,7 +64,7 @@ import type { SlotKeys } from './slotKeys';
 export type TaskBarWindow = 'character' | 'status' | 'skills' | 'inventory' | 'chat' | 'navigator' | 'worldmap' | 'option'
   | 'quests' | 'party' | 'messenger' | 'vendor' | 'guild' | 'lordSkill' | 'motion' | 'housing' | 'guildFurniture' | 'couple'
   | 'siegeRanking' | 'autoPlay' | 'bagEx' | 'petFilter' | 'awaken' | 'teleport' | 'redeemCode' | 'quickJob' | 'itemDirectory' | 'vote'
-  | 'quiz' | 'partyFinder' | 'guildFinder' | 'dungeons';
+  | 'quiz' | 'partyFinder' | 'guildFinder' | 'dungeons' | 'advanceAssist';
 /**
  * 2026-11-15 (owner, Guild Siege C2): the Siege Ranking window's own id: it is no applet of Neuz's (no hotkey); its Start menu
  * line and the icons open it. 2026-11-17 (owner): it, Auto Play and the Pet Filter have FlyffWeb's own icons (`APPLETS`).
@@ -133,6 +133,7 @@ const WINDOWS: ReadonlyMap<number, TaskBarWindow> = new Map([
   [AppId.PARTY_FINDER, 'partyFinder'], // custom (owner 2026-11-30)
   [AppId.GUILD_FINDER, 'guildFinder'], // custom (owner 2026-11-30)
   [AppId.DUNGEONS, 'dungeons'], // custom (owner 2026-12-01)
+  [AppId.ADVANCE_ASSIST, 'advanceAssist'], // custom (owner 2026-12-02)
 ]);
 
 /**
@@ -202,8 +203,10 @@ export const MENU: ReadonlyArray<{ id: number; text: string } | { folder: string
     { id: AppId.VOTE, text: 'Vote' },
     // custom (owner 2026-11-28): the Quiz Event window (world/quiz/quizWindow.ts), which also opens from its HUD icon
     { id: AppId.QUIZ, text: 'Quiz Event' },
-    // custom (owner 2026-12-01): the Dungeons window (world/dungeon/dungeonWindow.ts), the last line
+    // custom (owner 2026-12-01): the Dungeons window (world/dungeon/dungeonWindow.ts)
     { id: AppId.DUNGEONS, text: 'Dungeons' },
+    // custom (owner 2026-12-02): the Advance Assist window (world/hud/advanceAssist/advanceAssistWindow.ts), the last line
+    { id: AppId.ADVANCE_ASSIST, text: 'Advance Assist' },
   ] },
   // CWndTaskMenu's APP_OPTIONEX line, 'Option' (TID_APP_OPTION), just before Log out (WndTaskBar.cpp:2638)
   { id: AppId.OPTIONEX, text: 'Option' },

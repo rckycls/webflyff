@@ -1021,8 +1021,9 @@ describe('TaskBar (CWndTaskBar, WndTaskBar.cpp)', () => {
     // custom (owner 2026-11-24): and the Item Directory's line
     // custom (owner 2026-11-26): and the Vote window's line
     // custom (owner 2026-11-28): and the Quiz Event window's line, last
-    expect(extrasItems.map((item) => item.getAttribute('aria-label'))).toEqual(['Pet Filter', 'Awaken', 'Teleport', 'Redeem Code', 'Job Change', 'Item Directory', 'Vote', 'Quiz Event', 'Dungeons']);
-    expect(extrasItems.map((item) => item.querySelector('.hud-menu-hotkey')!.textContent)).toEqual(['U', '', '', '', '', '', '', '', '']);
+    expect(extrasItems.map((item) => item.getAttribute('aria-label'))).toEqual(['Pet Filter', 'Awaken', 'Teleport', 'Redeem Code', 'Job Change', 'Item Directory', 'Vote', 'Quiz Event', 'Dungeons',
+      'Advance Assist']); // custom (owner 2026-12-02): and the Advance Assist window's line, last
+    expect(extrasItems.map((item) => item.querySelector('.hud-menu-hotkey')!.textContent)).toEqual(['U', '', '', '', '', '', '', '', '', '']);
     // 2026-11-28 (owner, "create icons for Redeem Code, Item Directory and Vote"): their own icons
     expect(extrasItems[5]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_itemdirectory.png');
     expect(extrasItems[6]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_vote.png');
@@ -1211,6 +1212,8 @@ describe('APPLETS (CWndMgr::AddAllApplet, FuncApplet.cpp:178-301)', () => {
     expect(APPLETS.get(9010)).toEqual({ name: 'APP_QUIZ', icon: 'ui/item/itm_syssysquebookpi.png', desc: { text: 'Quiz Event' }, hotkey: null });
     // custom (owner 2026-12-01): and the Dungeons window's
     expect(APPLETS.get(9013)).toEqual({ name: 'APP_DUNGEONS', icon: 'ui/item/itm_syssysevebox01.png', desc: { text: 'Dungeons' }, hotkey: null });
+    // custom (owner 2026-12-02): and the Advance Assist window's, the party's icon
+    expect(APPLETS.get(9014)).toEqual({ name: 'APP_ADVANCE_ASSIST', icon: 'Icon_Troupe.dds', desc: { text: 'Advance Assist' }, hotkey: null });
     for (const id of [9001, 9002, 9003, 9004, 9005, 9006, 9007, 9008, 9009]) {
       const file = APPLETS.get(id)!.icon!;
       for (const key of [themeKey(file), bareIconKey(file)]) {
