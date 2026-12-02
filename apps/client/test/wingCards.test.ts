@@ -40,7 +40,7 @@ describe('the wing cards (wingCards.ts)', () => {
     expect(WING_CARDS.map((c) => [c.id, c.stat, c.dst])).toEqual([
       [20290, 'STR', 1], [20291, 'DEX', 2], [20292, 'INT', 3], [20293, 'STA', 4],
     ]);
-    expect(WING_CARD_PROPS.every((p) => p.kind3 === IK3_WINGCARD && p.packMax === 99)).toBe(true);
+    expect(WING_CARD_PROPS.every((p) => p.kind3 === IK3_WINGCARD && p.packMax === 9999)).toBe(true);
     expect(WING_CARD_PROPS.map((p) => p.name)).toEqual([
       'Wing Card of Strength', 'Wing Card of Dexterity', 'Wing Card of Intelligence', 'Wing Card of Stamina',
     ]);

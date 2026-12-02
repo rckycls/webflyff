@@ -17,6 +17,26 @@ describe("the NPC shop's drag boxes (2026-11-20, mouse-drag-ui)", () => {
     expect(buyTotal(2, 0x7fffffff)).toEqual({ count: 1, total: 0x7fffffff });
   });
 
+  it('custom (2026-12-02): an item stacking past 99 takes its whole stack (pots, materials, scrolls, cards: 9999)', () => {
+    expect(buyMost(itemProp({ id: 2800, packMax: 9999 }))).toBe(9999);
+    expect(buyMost(itemProp({ id: 3200, packMax: 250 }))).toBe(250);
+    expect(buyMost(itemProp({ id: 2029, packMax: 99 }))).toBe(99);
+    expect(buyMost(itemProp({ id: 1, packMax: 20 }))).toBe(99);
+    expect(buyMost(itemProp({ id: 1, packMax: 32767 }))).toBe(9999);
+    expect(buyMost(itemProp({ id: 26456, packMax: 9999 }))).toBe(21);
+    const boxes = new ShopConfirmWindows(art);
+    const ok = vi.fn();
+    boxes.openBuy({ prop: itemProp({ id: 2035, packMax: 9999 }), unit: () => 8000, stock: () => 9999, ok }, document.body);
+    const buy = document.querySelector<HTMLElement>('.hud-confirm-buy')!;
+    const input = buy.querySelector('input')!;
+    click(buy, 'WIDC_MAX');
+    expect(input.value).toBe('9999');
+    expect(buy.querySelector('[data-control="WIDC_STATIC2"]')!.textContent).toBe('79,992,000');
+    click(buy, 'WIDC_OK');
+    expect(ok).toHaveBeenCalledWith(9999);
+    boxes.dispose();
+  });
+
   it('CWndConfirmBuy: from 1, + - Max, the cost of them all, OK buys', () => {
     const boxes = new ShopConfirmWindows(art);
     const ok = vi.fn();

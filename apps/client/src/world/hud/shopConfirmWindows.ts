@@ -78,13 +78,15 @@ const INT_MAX = 0x7fffffff;
 
 /**
  * The most one buy takes (`__MAX_BUY_ITEM9999`, WndShop.cpp:447-466, :481-500): 9999 for the charms, the arrows and the Red
- * Chip; 21 Perins; 99 else.
+ * Chip; 21 Perins; 99 else. custom (owner 2026-12-01/02, pots, materials, scrolls and cards stack 9999): an item stacking
+ * past 99 takes its stack (at most 9999), as the shop's count window does; the World sells a shop stack whole.
  */
-export function buyMost(prop: Pick<WebItemProp, 'id' | 'kind3'> | undefined): number {
+export function buyMost(prop: Pick<WebItemProp, 'id' | 'kind3'> & Partial<Pick<WebItemProp, 'packMax'>> | undefined): number {
   if (prop === undefined) return MAX_BUY;
   if (prop.kind3 === IK3_BCHARM || prop.kind3 === IK3_RCHARM || prop.kind3 === IK3_ARROW || prop.id === II_CHP_RED) return 9999;
   if (prop.id === II_SYS_SYS_SCR_PERIN) return 21;
-  return MAX_BUY;
+  const pack = prop.packMax ?? 0;
+  return pack > MAX_BUY ? Math.min(9999, pack) : MAX_BUY;
 }
 
 /** `OnChangeBuyCount` (WndShop.cpp:299-369): the count, one less while the total passes INT_MAX, and that total. */
