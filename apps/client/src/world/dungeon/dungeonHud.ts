@@ -66,7 +66,7 @@ export class DungeonHud {
   constructor(art: UiArt, private readonly hostOf: DungeonHudHost, doc: Document = document) {
     const session = hostOf.session;
     this.names = hostOf.names ?? new Map();
-    this.goal = new GoalHud(doc);
+    this.goal = new GoalHud(art, () => this.window.askLeave(), doc); // its Leave asks as the window's does
     this.host = {
       ask: () => session.sendDungeonList(),
       readyCheck: (worldId) => session.sendDungeonReadyCheck(worldId),

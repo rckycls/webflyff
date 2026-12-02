@@ -5665,6 +5665,9 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .dungeon-goal-count { flex: none; }
 .dungeon-goal-row.done { color: #60ff60; }
 .hud-dungeon-goals[data-cleared] .dungeon-goal-title { color: #60ff60; }
+/* 2026-12-02 (owner, "add leave dungeon button"): the list's Leave (V15's ButtLeave.bmp) at the right under the rows, the
+   only part of the list that takes a press */
+.hud-dungeon-goals .dungeon-goal-leave { position: relative; display: block; margin: 5px 0 1px auto; pointer-events: auto; }
 /* the phone: where the quest tracker stands (under the status window, 10 px text), the tracker hidden meanwhile; the timer
    stays at the top centre (the target bar is .7 there, 39 px) */
 @media (max-width: 1600px) and (pointer: coarse) {
@@ -5675,8 +5678,33 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
   }
   .dungeon-goal-header { font-size: 9px; }
   .dungeon-goal-row { padding-left: 6px; gap: 6px; }
+  /* the Leave beside the list's top right, not under it: with a party's quick view open the list has no room to grow
+     above the chat (its inline left 0 and top 0: the panel's corner, the margin moves it past the panel) */
+  .hud-dungeon-goals .dungeon-goal-leave { position: absolute; margin: 0 0 0 calc(100% + 4px); }
   .world[data-has-dungeon-goals] .hud-quest-tracker { display: none; }
 }
+
+/* custom (owner 2026-12-02, "show the navigation inside dungeon", "design a better minimap ... for it"; world/dungeon/
+   dungeonMap.ts): inside a run the Navigator shows the run's own map on a dark ground (no NavDunFog): the route drawn on
+   its canvas (violet rim and glow, the walls pink), and round dots in plain colours over it instead of V15's sprites:
+   monsters red, the party green, other players blue, NPCs yellow; the goal's monsters bigger, pulsing red */
+.navigator-map[data-dungeon] { background: radial-gradient(circle at 50% 50%, #1b1528 0%, #0b0911 80%) !important; }
+.navigator-dungeon-map { position: absolute; max-width: none; pointer-events: none; }
+.navigator-map[data-dungeon] .navigator-marker { border-radius: 50%; background: #ffffff !important; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.75); }
+.navigator-map[data-dungeon] .navigator-marker[data-kind='monster'] { background: #ff5a5a !important; }
+.navigator-map[data-dungeon] .navigator-marker[data-kind='party'] { background: #4cf07c !important; }
+.navigator-map[data-dungeon] .navigator-marker[data-kind='player'] { background: #63b8ff !important; }
+.navigator-map[data-dungeon] .navigator-marker[data-kind='npc'] { background: #ffd84a !important; }
+.navigator-map[data-dungeon] .navigator-marker[data-goal] {
+  width: 7px; height: 7px; margin: -1px 0 0 -1px; z-index: 2; background: #ff2626 !important;
+  box-shadow: 0 0 0 1px #2a0000, 0 0 5px 2px rgba(255, 70, 70, 0.85); animation: navigator-goal 1.1s ease-in-out infinite alternate;
+}
+@keyframes navigator-goal {
+  from { box-shadow: 0 0 0 1px #2a0000, 0 0 2px 1px rgba(255, 70, 70, 0.55); }
+  to { box-shadow: 0 0 0 1px #2a0000, 0 0 7px 3px rgba(255, 70, 70, 0.95); }
+}
+@media (prefers-reduced-motion: reduce) { .navigator-map[data-dungeon] .navigator-marker[data-goal] { animation: none; } }
+.navigator-map[data-dungeon] .navigator-player { filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.7)); }
 
 /* B5: the Navigator's mask over world 202's map (WdGuildWar_Mask.dds at alpha 200), over the tiles, under the markers */
 .navigator-masks { position: absolute; inset: 0; pointer-events: none; }

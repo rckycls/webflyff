@@ -11,19 +11,33 @@
 //                   The phone puts it where the quest tracker stands (under the status window), which hides meanwhile.
 //                   Its top follows what is open at the left over it (`placeUnder`: the status window, the party's
 //                   quick view, which opens under it and grows 34 px a member), so that no window covers it.
+//   Leave           (owner 2026-12-02, "add leave dungeon button") under the rows (the phone: beside the list's top
+//                   right), V15's ButtLeave.bmp (the party window's): the Dungeons window's Leave question (`leave`),
+//                   always in sight inside a run. Yes ends the
+//                   run for this player (no coming back) and the World sends them to the dungeon's SetLeavePos (Flaris).
+//                   The panel takes no press; the button alone does.
 //
 // The rows go in as text, never as markup.
 
+import type { UiArt } from '../hud/art';
+import { pictureButton } from '../hud/button';
 import { activeGoal, clearTimeText, elapsedSeconds, goalHeader, goalRows, timerText } from './dungeonGoal';
 import type { DungeonGoalState } from './dungeonGoal';
 
 export class GoalHud {
   readonly timer: HTMLElement;
   readonly panel: HTMLElement;
+  /** The Leave button, kept under the rows whenever they are drawn again. */
+  readonly leaveButton: HTMLButtonElement;
   private drawn = '';
   private placed: number | null = null;
 
-  constructor(private readonly doc: Document = document) {
+  /** `leave`: the Leave question (dungeonWindow.ts `askLeave`). */
+  constructor(art: UiArt, leave: () => void, private readonly doc: Document = document) {
+    this.leaveButton = pictureButton(doc, art, 'ButtLeave.bmp', { left: 0, top: 0, width: 72, height: 20 }, 72, leave);
+    this.leaveButton.classList.add('dungeon-goal-leave');
+    this.leaveButton.setAttribute('aria-label', 'Leave the dungeon');
+    this.leaveButton.title = 'Leave the dungeon';
     this.timer = doc.createElement('div');
     this.timer.className = 'hud-dungeon-timer';
     this.timer.setAttribute('role', 'timer');
@@ -86,7 +100,7 @@ export class GoalHud {
     }
     if (cleared !== null) children.push(line('dungeon-goal-cleared', cleared));
     this.panel.toggleAttribute('data-cleared', !goal.running);
-    this.panel.replaceChildren(...children);
+    this.panel.replaceChildren(...children, this.leaveButton);
   }
 
   /**

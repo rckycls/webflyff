@@ -3,6 +3,8 @@
 // as the World sends it; the elapsed time shows at the top centre and the goal list at the left, clear of the other HUD;
 // wall 1's barrier stands ahead of him in the corridor and his walk stops at it. Then the kills count, the clear freezes
 // the time and the walls go, and "not inside" hides it all. Pictures go to the folder in DUNGEON_SHOTS, when that is set.
+// 2026-12-02 (owner, "add leave dungeon button", "show the navigation inside dungeon"): the goal list's Leave asks as the
+// Dungeons window's does, and the Navigator draws the run's route with its dots, the goal monsters marked.
 import fs from 'node:fs';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -11,13 +13,16 @@ import type { Page } from '@playwright/test';
 import type { AssetIndex, WorldManifest } from '@flyffweb/formats';
 import { decodeTileBin } from '@flyffweb/formats';
 import { sampleHeight } from '@flyffweb/scene';
-import { NULL_ID } from '@flyffweb/protocol';
+import { NULL_ID, PacketType } from '@flyffweb/protocol';
 import type { DungeonEntry, DungeonGoal, PartyBlock, Vec3 } from '@flyffweb/protocol';
 import {
-  createWorldScript, writeAddSelf, writeDungeonGoal, writeDungeonList, writePartyMember, writeReplace,
+  createWorldScript, writeAddMonster, writeAddSelf, writeDungeonGoal, writeDungeonList, writeDungeonRun, writePartyMember,
+  writeReplace,
 } from '@flyffweb/testkit';
 import type { WorldScript } from '@flyffweb/testkit';
-import { ASSETS, MADRIGAL, ON_FRAMES, SELF_ID, SQUARE, enterFlaris, movesOf, playGateway, self } from './worldHarness';
+import {
+  ASSETS, MADRIGAL, ON_FRAMES, SELF_ID, SQUARE, aibatt, enterFlaris, movesOf, playGateway, self, sentOf,
+} from './worldHarness';
 
 test.setTimeout(180_000);
 
@@ -134,6 +139,7 @@ test('the run: the timer, the goal list and a barrier over the REPLACE; the wall
   gateway.pushCache(script.later([writeDungeonList(SELF_ID, [IVILLIS_ENTRY], 0)]));
 
   // the World's REPLACE into the run, the goal right after it, before the arrival
+  const sentAt = Date.now();
   gateway.pushCache(script.later([
     writeReplace(NULL_ID, IVILLIS, IN_CORRIDOR), writeDungeonGoal(SELF_ID, running),
     writeAddSelf(SELF_ID, { ...self, pos: IN_CORRIDOR, angle: 90 }),
@@ -141,10 +147,15 @@ test('the run: the timer, the goal list and a barrier over the REPLACE; the wall
   await expect(page.locator('.world')).toHaveAttribute('data-world-id', String(IVILLIS));
   await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeVisible({ timeout: 60_000 });
 
-  // the timer: top centre, 110 px down, ticking from the World's 205 seconds
+  // the timer: top centre, 110 px down, ticking from the World's 205 seconds (and the seconds since they came: the
+  // arrival takes its time on a busy machine)
   await expect(timer).toBeVisible();
-  await expect(timer).toHaveText(/^Elapsed time 00:03:2[5-9]$/);
   const t0 = (await timer.textContent())!;
+  const clock = /^Elapsed time (\d\d):(\d\d):(\d\d)$/.exec(t0);
+  expect(clock, t0).not.toBeNull();
+  const shownSeconds = Number(clock![1]) * 3600 + Number(clock![2]) * 60 + Number(clock![3]);
+  expect(shownSeconds).toBeGreaterThanOrEqual(205);
+  expect(shownSeconds).toBeLessThanOrEqual(205 + Math.ceil((Date.now() - sentAt) / 1000));
   await expect.poll(() => timer.textContent(), { timeout: 5_000 }).not.toBe(t0);
   const timerBox = (await timer.boundingBox())!;
   expect(timerBox.y).toBeGreaterThanOrEqual(105);
@@ -172,6 +183,7 @@ test('the run: the timer, the goal list and a barrier over the REPLACE; the wall
   const panelBox = (await panel.boundingBox())!;
   expect(panelBox.x).toBeLessThan(page.viewportSize()!.width / 4);
   await expectClear(page, '.hud-dungeon-goals');
+  await expectClear(page, '.hud-dungeon-goals .dungeon-goal-leave'); // (the phone's stands beside the list)
   await expectClear(page, '.hud-dungeon-timer', true);
   if (isPhone()) await expect(page.locator('.hud-quest-tracker')).toBeHidden();
 
@@ -206,6 +218,7 @@ test('the run: the timer, the goal list and a barrier over the REPLACE; the wall
   await expect(page.locator('.hud-party')).toBeHidden();
   await expect.poll(async () => (await panel.boundingBox())!.y).toBeGreaterThanOrEqual((await quick.boundingBox())!.y + (await quick.boundingBox())!.height);
   await expectClear(page, '.hud-dungeon-goals');
+  await expectClear(page, '.hud-dungeon-goals .dungeon-goal-leave'); // (the phone's stands beside the list)
   await shot(page, 'goal-party');
 
   // a kill counts: the list follows
@@ -227,6 +240,7 @@ test('the run: the timer, the goal list and a barrier over the REPLACE; the wall
   await expect(timer).toHaveText('Elapsed time 00:12:34');
   await expect(page.locator('.world')).toHaveAttribute('data-dungeon-barriers', '0');
   await expectClear(page, '.hud-dungeon-goals');
+  await expectClear(page, '.hud-dungeon-goals .dungeon-goal-leave'); // (the phone's stands beside the list)
   await page.waitForTimeout(1_500);
   await expect(timer).toHaveText('Elapsed time 00:12:34'); // frozen
   await shot(page, 'goal-cleared');
@@ -236,4 +250,93 @@ test('the run: the timer, the goal list and a barrier over the REPLACE; the wall
   await expect(timer).toBeHidden();
   await expect(panel).toBeHidden();
   await expect(page.locator('.world')).not.toHaveAttribute('data-has-dungeon-goals');
+});
+
+/** The Navigator's own picture (`navigator-<name>.png` in SHOTS). */
+async function navigatorShot(page: Page, name: string): Promise<void> {
+  if (SHOTS === undefined) return;
+  fs.mkdirSync(SHOTS, { recursive: true });
+  await page.locator('.hud-navigator').screenshot({ path: path.join(SHOTS, `${isPhone() ? 'phone' : 'desktop'}-navigator-${name}.png`) });
+}
+
+test('the goal list\'s Leave asks as the window\'s does; the Navigator draws the route, its dots and the goal monsters', async ({ page }) => {
+  const script = scriptOf();
+  const gateway = await playGateway(page, script);
+  await enterFlaris(page);
+  await expect(page.locator('.hud-navigator')).toBeVisible();
+  await expect(page.locator('.hud-navigator .navigator-dungeon-map')).toHaveCount(0);
+  gateway.pushCache(script.later([writeDungeonList(SELF_ID, [IVILLIS_ENTRY], 0)]));
+
+  // the run, as the World sends it (DUNGEON_RUN, the REPLACE, the goal), with a Crasher (3 of 6 killed: a goal), a
+  // Poisoner (6 of 6: done) and a Guardian (0 of 1: a goal) in the corridor
+  const near = (objectId: number, index: number, x: number, z: number) =>
+    writeAddMonster(objectId, { ...aibatt, index, objectId, pos: groundOf('dusatemple', x, z) });
+  gateway.pushCache(script.later([
+    writeDungeonRun(SELF_ID, { inside: true, worldId: IVILLIS, scrollsLeft: 3, secondsToLeave: 0 }),
+    writeReplace(NULL_ID, IVILLIS, IN_CORRIDOR), writeDungeonGoal(SELF_ID, running),
+    writeAddSelf(SELF_ID, { ...self, pos: IN_CORRIDOR, angle: 90 }),
+    near(90001, CRASHER, 1030, 610), near(90002, POISONER, 1036, 606), near(90003, GUARDIAN, 1024, 612),
+  ]));
+  await expect(page.locator('.world')).toHaveAttribute('data-world-id', String(IVILLIS));
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeVisible({ timeout: 60_000 });
+
+  // the Navigator: the run's own map under the dots (V15 draws an instance dungeon's navigator with no dots at all)
+  const navigator = page.locator('.hud-navigator');
+  const map = navigator.locator('.navigator-dungeon-map');
+  await expect(map).toHaveCount(1, { timeout: 30_000 });
+  await expect(navigator).toHaveAttribute('data-dungeon', '');
+  // the route is all the land a walker reaches from the corridor: hundreds of metres, 1 px a metre
+  const size = await map.evaluate((e) => [(e as HTMLCanvasElement).width, (e as HTMLCanvasElement).height]);
+  expect(size[0]).toBeGreaterThan(300);
+  expect(size[1]).toBeGreaterThan(300);
+  // the player stands on its floor: the picture's middle-of-the-Navigator pixel is the dark stone
+  const under = await map.evaluate((e) => {
+    const canvas = e as HTMLCanvasElement, box = canvas.parentElement!;
+    const x = (box.clientWidth / 2 - parseFloat(canvas.style.left)) / parseFloat(canvas.style.width) * canvas.width;
+    const y = (box.clientHeight / 2 - parseFloat(canvas.style.top)) / parseFloat(canvas.style.height) * canvas.height;
+    return [...canvas.getContext('2d')!.getImageData(Math.floor(x), Math.floor(y), 1, 1).data];
+  });
+  expect(under).toEqual([0x2c, 0x25, 0x40, 255]);
+  // the dots, the goal monsters marked; the done kind a plain red dot
+  await expect(navigator.locator('[data-marker="90001"]')).toHaveAttribute('data-goal', '');
+  await expect(navigator.locator('[data-marker="90003"]')).toHaveAttribute('data-goal', '');
+  await expect(navigator.locator('[data-marker="90002"]')).toBeVisible();
+  await expect(navigator.locator('[data-marker="90002"]')).not.toHaveAttribute('data-goal');
+  await shot(page, 'map-route');
+  await navigatorShot(page, 'route');
+
+  // the Crashers done: no longer marked
+  gateway.pushCache(script.later([writeDungeonGoal(SELF_ID, {
+    ...running, elapsed: 300, lines: [{ monster: CRASHER, killed: 6, total: 6 }, ...running.lines.slice(1)],
+  })]));
+  await expect(navigator.locator('[data-marker="90001"]')).not.toHaveAttribute('data-goal');
+  await expect(navigator.locator('[data-marker="90003"]')).toHaveAttribute('data-goal', '');
+
+  // Leave under the goal list: the same question; No keeps the player in, Yes sends DUNGEON_LEAVE once
+  const leave = page.locator('.hud-dungeon-goals .dungeon-goal-leave');
+  await expect(leave).toBeVisible();
+  await expectClear(page, '.hud-dungeon-goals');
+  await expectClear(page, '.hud-dungeon-goals .dungeon-goal-leave'); // (the phone's stands beside the list)
+  const box = page.locator('.hud-dungeon-leave');
+  await leave.click();
+  await expect(box).toBeVisible();
+  await expect(box).toContainText("Leave the dungeon? You can't come back to this run.");
+  await shot(page, 'leave-from-goals');
+  await box.locator('[data-control="WIDC_NO"]').click();
+  await expect(box).toBeHidden();
+  expect(sentOf(gateway, PacketType.DUNGEON_LEAVE)).toHaveLength(0);
+  await leave.click();
+  await box.locator('[data-control="WIDC_YES"]').click();
+  await expect.poll(() => sentOf(gateway, PacketType.DUNGEON_LEAVE).length).toBe(1);
+  await expect(box).toBeHidden();
+
+  // the World's answer: out of the run, to Flaris (SetLeavePos): no map, no goal list
+  gateway.pushCache(script.later([
+    writeDungeonRun(SELF_ID, { inside: false, worldId: 0, scrollsLeft: null, secondsToLeave: 0 }),
+    writeDungeonGoal(SELF_ID, null), writeReplace(NULL_ID, MADRIGAL, SQUARE), writeAddSelf(SELF_ID, self),
+  ]));
+  await expect(page.locator('.world')).toHaveAttribute('data-world-id', String(MADRIGAL), { timeout: 60_000 });
+  await expect(page.locator('.hud-dungeon-goals')).toBeHidden();
+  await expect(page.locator('.hud-navigator .navigator-dungeon-map')).toHaveCount(0);
+  expect(sentOf(gateway, PacketType.DUNGEON_LEAVE)).toHaveLength(1);
 });

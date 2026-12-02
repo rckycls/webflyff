@@ -39,6 +39,24 @@ The testkit writes it (`writeDungeonGoal(objectId, goal | null)`). The World sen
   - On a phone the list takes the quest tracker's place, and the tracker hides while it shows
     (`.world[data-has-dungeon-goals]`).
   - After the clear the list shows the header, the title, and "Clear time HH:MM:SS".
+  - **Leave** (owner 2026-12-02, "add leave dungeon button"): V15's `ButtLeave.bmp` under the rows (the phone: beside
+    the list's top right, so the list grows no taller), always in sight inside a run. It asks the Dungeons window's own question (`DungeonWindow.askLeave`, the `.hud-dungeon-leave` box);
+    Yes sends `DUNGEON_LEAVE` once. The World ends the run for this player and sends them to the dungeon's
+    `SetLeavePos` (Ivillis: Flaris). The panel takes no press; the button alone does.
+- **The Navigator inside a run** (owner 2026-12-02, "show the navigation inside dungeon" and "design a better
+  minimap"; `world/dungeon/dungeonMap.ts`). V15 draws an instance dungeon's navigator with no dots, and the web client
+  drew nothing at all in an indoor world. Now, inside a run, the Navigator shows the run's own map:
+  - `routeFloor`: a flood fill on a 2 m grid from where the player stands, over land a walker can stand on (not
+    NOWALK, NOMOVE or DIE) and never over a wall (`wallBlocks`, the walk's own rule). The paths the walls shut off are
+    left out. More than 250,000 cells is no map (an open world).
+  - `drawDungeonMap`: drawn once on a canvas, 1 px a metre, 12 m round the floor: a soft violet glow, a bright violet
+    rim, the dark stone floor, and the walls as glowing pink lines (the barriers' colours).
+  - `buildDungeonMap` loads every tile of the world itself (the stage keeps only those near the player).
+    `WorldScreen.syncDungeonMap` builds it at the arrival and again when the walls change (each stage), only for the
+    run world's own Navigator (in a change of world the old one stands a while).
+  - `Minimap.setDungeonMap` places it as a landscape picture and draws the dots over it even indoors: round dots
+    (`.navigator-map[data-dungeon]` in `style.css`), and the monsters the current goal still needs (`goal` on the marker,
+    `[data-goal]`) bigger, red and pulsing.
 - **The walls** apply only to the own player. `WorldState.ownGround` is the ground the own mover alone steps on; monsters
   and other players are not held back by the client. Its `landAttr` is NOMOVE:
   - within 1.5 of a wall, for a move that starts outside that band;
@@ -73,13 +91,20 @@ The testkit writes it (`writeDungeonGoal(objectId, goal | null)`). The World sen
     snapshot;
   - `apps/client/test/dungeonGoal.test.ts`: the timer, rows, wall distance and crossing, `wallGround`, a walk that stops
     at the band, and the curtain's shape;
-  - `apps/client/test/dungeonHud.test.ts`: shown in the run world only, ticking, the clear, `setGoal`, `placeUnder`.
+  - `apps/client/test/dungeonHud.test.ts`: shown in the run world only, ticking, the clear, `setGoal`, `placeUnder`;
+  - `apps/client/test/dungeonMap.test.ts`: the route floor (NOWALK land, a wall that splits, a wall with a gap, the
+    start's 8 m, an open world), the picture's square, and the Navigator with a run map (placed, dots indoors, goal dots).
 - e2e `apps/client/e2e/dungeonGoals.spec.ts` (Chromium desktop and phone). The test:
   1. enters Ivillis by a REPLACE with the goal behind it;
   2. checks the timer, the list and its place clear of the HUD, and both barriers drawn;
   3. walks into wall 1 (desktop) and checks the player stops 1.5 short of it;
   4. opens a party of four and checks the list moves under the quick view;
   5. checks the kills update, the clear freezes the time, and "not inside" hides it all.
+
+  A second test enters with three monsters near: the Navigator draws the run's map (the player's pixel is the floor
+  colour), the goal monsters' dots are marked and lose the mark when their kind is done; the goal list's Leave opens
+  the same question, No sends nothing, Yes sends `DUNGEON_LEAVE` once, and the World's answer (out, to Flaris) removes
+  the list and the map.
 
   Pictures are taken when `DUNGEON_SHOTS=<folder>` is set:
 

@@ -243,6 +243,7 @@ import type { DungeonRunInfo } from './dungeon/dungeonWindow';
 // custom (owner 2026-12-02): the daily dungeon's goals, walls and timer
 import type { DungeonWall } from '@flyffweb/protocol';
 import { NO_GOAL, NO_WALLS, activeGoal, goalStateOf, wallGround } from './dungeon/dungeonGoal';
+import { buildDungeonMap } from './dungeon/dungeonMap';
 import type { DungeonGoalState } from './dungeon/dungeonGoal';
 import { DungeonBarriers } from './dungeon/dungeonBarriers';
 import { ItemDirectoryWindow } from './directory/itemDirectoryWindow'; // custom (owner 2026-11-24)
@@ -887,6 +888,15 @@ export class WorldScreen {
   private personalShop: PersonalShop | undefined;
   private vendorRevision = -1;
   private minimap: Minimap | undefined;
+  /**
+   * custom (owner 2026-12-02, "show the navigation inside dungeon"): the Navigator the run's map was asked for, the walls
+   * and the key (world and walls) it was made for (`syncDungeonMap`); and the goal's monsters still to kill, by its goal.
+   */
+  private dungeonMapOwner: Minimap | undefined;
+  private dungeonMapWalls: unknown = null;
+  private dungeonMapKey = '';
+  private goalMonstersOf: unknown = null;
+  private goalMonsterIds: ReadonlySet<number> = new Set();
   /** The world map (Piece 6 M1), its catalog (null without one) and its monster switch, kept across world changes. */
   private worldMap: WorldMap | undefined;
   private worldMapData: WebWorldMap | null = null;
@@ -5166,10 +5176,13 @@ this.follow(world, stage);
       this.questTracker?.update(questState);
       this.questWindow?.update(questState);
     }
+    if (self !== undefined) this.syncDungeonMap(self.act.body.pos); // custom (owner 2026-12-02)
+    const goalMonsters = this.goalMonsters(); // custom (owner 2026-12-02): marked on the run's map
     if (self !== undefined) this.minimap?.update(self.act.body.pos, this.backCamera.heading ?? 0,
       [...world.movers.values()].filter(mover => !mover.isSelf && mover.hp > 0 && !isInvisible(mover) &&
         !isGameMaster(mover.added.player?.authorization ?? 0)).map(mover => ({
         id: mover.objectId, kind: navigatorKind(mover, this.party), name: mover.name, pos: mover.act.body.pos,
+        goal: goalMonsters !== null && mover.kind === 'monster' && goalMonsters.has(mover.added.index),
       })));
     // 2026-11-10: in the Arena "Revive here" is always greyed (CWndRevival::OnDraw, WndField.cpp:12161-12172)
     // custom (owner 2026-12-01): and in a dungeon run with no Scroll of Resurrection left (the World refuses it)
@@ -7499,6 +7512,46 @@ this.follow(world, stage);
   }
 
   /** Says an error on the overlay, and in the console with its stack, once for each message. */
+  /**
+   * custom (owner 2026-12-02, "show the navigation inside dungeon"): inside a run the Navigator shows the run's own map
+   * (dungeon/dungeonMap.ts), made once a Navigator, world and walls, from where the player stands (the arrival); outside
+   * a run, the world's own pictures. Each frame, cheap when nothing changed.
+   */
+  private syncDungeonMap(pos: Readonly<Vec3>): void {
+    const minimap = this.minimap;
+    if (minimap === undefined || this.services === undefined || this.stage === undefined) return;
+    const goal = activeGoal(this.dungeonGoal, this.worldId);
+    const walls = goal?.walls ?? null;
+    if (minimap === this.dungeonMapOwner && walls === this.dungeonMapWalls) return;
+    const folder = goal === null ? undefined : this.data?.worlds.get(this.worldId);
+    // in a change of world the World's id is the new one at once, the stage and the Navigator the old ones a while: the
+    // run's map waits for its own world's
+    if (folder !== undefined && minimap.folder !== folder) return;
+    this.dungeonMapWalls = walls;
+    const key = goal === null ? '' : `${this.worldId}:${goal.walls.map((wall) => wall.join(',')).join(';')}`;
+    if (minimap === this.dungeonMapOwner && key === this.dungeonMapKey) return;
+    this.dungeonMapOwner = minimap;
+    this.dungeonMapKey = key;
+    minimap.setDungeonMap(null);
+    if (goal === null || folder === undefined) return;
+    const store = this.services.store;
+    void buildDungeonMap(this.stage.manifest, (x, y) => store.tile(folder, x, y), goal.walls, [pos[0], pos[2]],
+      this.element.ownerDocument).then((map) => {
+      if (map !== null && this.minimap === minimap && this.dungeonMapKey === key) minimap.setDungeonMap(map);
+    }).catch((error: unknown) => this.reportOnce(`dungeon map: ${messageOf(error)}`, error));
+  }
+
+  /** custom (owner 2026-12-02): the mover ids the run's current goal still asks for; null outside a run. */
+  private goalMonsters(): ReadonlySet<number> | null {
+    const goal = activeGoal(this.dungeonGoal, this.worldId);
+    if (goal === null) return null;
+    if (goal !== this.goalMonstersOf) {
+      this.goalMonstersOf = goal;
+      this.goalMonsterIds = new Set(goal.lines.filter((line) => line.killed < line.total).map((line) => line.monster));
+    }
+    return this.goalMonsterIds;
+  }
+
   private reportOnce(message: string, error: unknown): void {
     if (this.reported.has(message)) return;
     this.reported.add(message);
