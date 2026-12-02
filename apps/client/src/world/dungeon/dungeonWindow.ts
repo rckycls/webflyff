@@ -151,7 +151,7 @@ export class DungeonWindow {
     this.window = window;
     // leaving is final: Yes sends DUNGEON_LEAVE once, No and the close box send nothing
     const confirm = new ResWindow(LEAVE_CONFIRM, art, doc);
-    confirm.frame.element.classList.add('hud-duel-confirm', 'hud-dungeon-leave');
+    confirm.frame.element.classList.add('hud-dungeon-leave'); // the duel boxes' look (style.css), not their class
     confirm.frame.overBag = true; // a phone: above the Dungeons window
     confirm.setText('WIDC_TEXT1', LEAVE_QUESTION);
     confirm.button('WIDC_YES').addEventListener('click', () => {

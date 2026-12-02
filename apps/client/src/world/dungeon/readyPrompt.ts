@@ -45,7 +45,7 @@ export class ReadyPrompt {
   constructor(art: UiArt, private readonly answer: (ready: boolean) => void, private readonly nameOf: (worldId: number) => string,
     private readonly doc: Document = document) {
     const window = new ResWindow(READY_PROMPT, art, doc);
-    window.frame.element.classList.add('hud-duel-confirm', 'hud-dungeon-ready');
+    window.frame.element.classList.add('hud-dungeon-ready'); // the duel boxes' look (style.css), not their class
     window.frame.overBag = true; // a phone: above the open bag and the Dungeons window
     window.button('WIDC_YES').addEventListener('click', () => this.reply(true));
     window.button('WIDC_NO').addEventListener('click', () => this.reply(false));
