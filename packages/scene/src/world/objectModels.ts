@@ -2,21 +2,23 @@
 // belong to the page (SceneServices.objectModels) and not to one stage: each model glb is loaded once and shared by every
 // tile that places it, in this world and the next. A model is held while a tile placing it is loaded (ref-counted by
 // tile); with `idleBytes` (CacheBudgets.objectModelBytes) one nobody holds is kept idle, its geometry still on the GPU,
-// up to that many bytes, the least recently used let go of first (with its geometry, materials and textures). Without
+// up to that many bytes, the least recently used let go of first (with its geometry, materials and textures). What an
+// idle model counts is its geometry and its textures (`keptBytes`: it holds them from the texture cache, so they are
+// outside that cache's own idle cap). Without
 // it (0), a model is let go of with its last tile, as before. A model that failed to load is never kept.
 //
 // Materials: the client draws models with fixed-function lighting and no specular (CWorld::SetLight, lighting.ts),
 // so the glb's standard materials become Lambert ones; light objects (`extras.light`) are drawn additively and unlit,
 // as CObject3D::RenderNormal does (modelGlb.ts materialState).
 
-import type { BufferGeometry, Material, Object3D } from 'three';
+import type { BufferGeometry, Material, Object3D, Texture } from 'three';
 import { AdditiveBlending, DoubleSide, Group, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial } from 'three';
 import type { GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { AssetStore } from '../assets/AssetStore';
 import type { TextureCache } from '../assets/loaders';
 import { applyTextures, loadGltf } from '../assets/loaders';
 import type { Overlay } from '../overlay/Overlay';
-import { geometryBytes } from '../overlay/gpuMemory';
+import { geometryBytes, textureGpuBytes } from '../overlay/gpuMemory';
 
 /** One mesh of a model, where it sits in the model at rest. */
 export interface ObjectPart {
@@ -45,6 +47,8 @@ interface ModelEntry {
   loaded: ObjectTemplate | null;
   /** The load is over (loaded, or failed when `loaded` is null). */
   settled: boolean;
+  /** 2026-12-02 (review): the bytes it counts while idle (`keptBytes`, when it was parked). */
+  kept: number;
 }
 
 function messageOf(error: unknown): string {
@@ -81,6 +85,21 @@ function worldMaterial(source: Material): Material {
   return material;
 }
 
+/**
+ * 2026-12-02 (review): what keeping `template` idle holds on the GPU: its geometry and its materials' textures, which it
+ * holds from the texture cache while it is kept (a texture another model holds too is counted for each).
+ */
+function keptBytes(template: ObjectTemplate): number {
+  const textures = new Set<Texture>();
+  for (const material of template.materials) {
+    const { map } = material as Material & { map?: Texture | null };
+    if (map) textures.add(map);
+  }
+  let bytes = template.bytes;
+  for (const texture of textures) bytes += textureGpuBytes(texture);
+  return bytes;
+}
+
 export class ObjectModels {
   private readonly entries = new Map<string, ModelEntry>();
   /** The loaded models nobody holds, oldest use first. */
@@ -104,7 +123,7 @@ export class ObjectModels {
   acquire(key: string): Promise<ObjectTemplate | null> {
     let entry = this.entries.get(key);
     if (entry === undefined) {
-      const created: ModelEntry = { refs: 0, template: Promise.resolve(null), loaded: null, settled: false };
+      const created: ModelEntry = { refs: 0, template: Promise.resolve(null), loaded: null, settled: false, kept: 0 };
       created.template = this.load(key).then((template) => {
         const kept = this.entries.get(key) === created;
         created.settled = true;
@@ -126,7 +145,7 @@ export class ObjectModels {
       entry = created;
       this.entries.set(key, entry);
     } else if (this.idle.delete(key)) {
-      this.idleTotal -= entry.loaded!.bytes;
+      this.idleTotal -= entry.kept;
     }
     if (entry.refs++ === 0 && entry.loaded !== null) this.held++;
     return entry.template;
@@ -167,18 +186,19 @@ export class ObjectModels {
    */
   private park(key: string, entry: ModelEntry): void {
     const template = entry.loaded!;
-    if (template.bytes > this.idleBytes) {
+    entry.kept = keptBytes(template);
+    if (entry.kept > this.idleBytes) {
       this.entries.delete(key);
       this.disposeTemplate(template);
       return;
     }
     this.idle.set(key, entry);
-    this.idleTotal += template.bytes;
+    this.idleTotal += entry.kept;
     for (const [oldKey, old] of this.idle) {
       if (this.idleTotal <= this.idleBytes) break;
       this.idle.delete(oldKey);
       this.entries.delete(oldKey);
-      this.idleTotal -= old.loaded!.bytes;
+      this.idleTotal -= old.kept;
       this.disposeTemplate(old.loaded!);
     }
   }

@@ -520,6 +520,21 @@ describe('ObjectModels', () => {
     expect(models.idleCount()).toBe(1);
   });
 
+  it("2026-12-02 (review): counts an idle model's textures against the cap, not only its geometry", async () => {
+    // the box's geometry fits the cap, its 256 x 256 texture (held while the model is kept) does not
+    const { models, newPool, cache, texture } = shared(10 * TRIANGLE_BYTES);
+    texture.image = { width: 256, height: 256 };
+    const pool = newPool();
+    const box = await pool.place(makeTile(0, 0, [at(BOX, 1, 0, -1)]), manifest);
+    const dispose = vi.spyOn(instancesOf(box)[0]!.geometry, 'dispose');
+
+    pool.releaseTile('0_0');
+
+    expect(models.idleCount()).toBe(0);
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(cache.release.mock.calls.map(([key]) => key)).toEqual(['textures/box.ktx2']);
+  });
+
   it('loads a model again after a failure', async () => {
     const { models, newPool, gltf, overlay } = shared(10 * 1024 * 1024);
     const pool = newPool();

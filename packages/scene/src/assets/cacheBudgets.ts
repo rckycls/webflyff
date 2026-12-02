@@ -8,7 +8,7 @@
 export interface CacheBudgets {
   /** Textures nobody holds, by the overlay's GPU estimate (TextureCache). */
   textureBytes: number;
-  /** World objects' models no tile places, by their geometry's bytes (ObjectModels). */
+  /** World objects' models no tile places, by their geometry's and their textures' bytes (ObjectModels; 2026-12-02 review). */
   objectModelBytes: number;
   /** Mover models (skeletons, parts, items, rides) no mover wears, by their geometry's bytes (ModelCache)... */
   moverModelBytes: number;

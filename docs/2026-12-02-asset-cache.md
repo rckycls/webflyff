@@ -22,7 +22,7 @@ Every cache has a cap, smaller on phones and tablets (touch screens):
 | Kept while unused | PC | Phone / tablet |
 |---|---|---|
 | Textures | 256 MB | 64 MB |
-| World-object models | 128 MB | 32 MB |
+| World-object models (shapes and their textures) | 128 MB | 32 MB |
 | Mover models | 64 MB, 300 models | 16 MB, 100 models |
 | Parked map tiles | 25 | 9 |
 | Motions | 400 | 150 |
