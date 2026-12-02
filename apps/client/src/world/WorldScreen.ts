@@ -127,6 +127,7 @@ import { Hud } from './hud/hud';
 import { escapeStep } from './hud/escape';
 import { LogOutBox } from './hud/logOutBox';
 import { ReviveWindow } from './hud/reviveWindow';
+import { ResurrectionConfirm } from './hud/resurrectionConfirm'; // 2026-12-02 (resurrection-confirm)
 import { SkillWindow } from './hud/skillWindow';
 import { OptionWindow } from './hud/optionWindow';
 import { DropBox } from './hud/dropBox';
@@ -657,6 +658,11 @@ export class WorldScreen {
    * layer once the world is on screen (`showWorld`).
    */
   private reviveWindow: ReviveWindow | undefined;
+  /**
+   * 2026-12-02 (resurrection-confirm): the box an Assist's Resurrection opens on the dead own player
+   * (`CWndResurrectionConfirm`), whose Yes is what makes the World raise them (RESURRECTION_OK).
+   */
+  private resurrectionConfirm: ResurrectionConfirm | undefined;
   private characterWindow: CharacterWindow | undefined;
   /** The skill tree window with its box (`CWndSkillTreeEx`, §3.11), which K, the applet and the Start menu open. */
   private skillWindow: SkillWindow | undefined;
@@ -2575,6 +2581,12 @@ export class WorldScreen {
     reviveWindow.onStand = () => this.itemUse!.revive();
     // 2026-11-15: a fighter of the siege goes to Lodestar at once, with no window (OnMoverDeath, DPClient.cpp:2043-2045)
     reviveWindow.instantRevive = () => this.guildCombatBook.combatStateOf(this.world?.self()?.objectId ?? NULL_ID) === MoverGcState.FIGHTING;
+    // 2026-12-02 (resurrection-confirm): an Assist's Resurrection asks; Yes is RESURRECTION_OK, No RESURRECTION_CANCEL
+    const resurrectionConfirm = new ResurrectionConfirm(this.hudArt!, (yes) => {
+      if (yes) this.session.sendResurrectionOk();
+      else this.session.sendResurrectionCancel();
+    }, doc);
+    this.resurrectionConfirm = resurrectionConfirm;
     const inventoryWindow = new InventoryWindow(this.hudArt!, this.data!, {
       // 2026-11-05: a double-click (or Use) while the Upgrade Specialist's window is open puts the item in it (WndField.cpp:2262-2272)
       use: (id, shift) => {
@@ -3484,6 +3496,7 @@ export class WorldScreen {
       logOutBox.modal, reviveWindow.modal, skillWindow.warning.modal, this.dialog.modal, questWindow.modal, messageBox.modal, selectVillage.modal, partyHud.messageBox.modal,
       friendHud.messageBox.modal, tradeHud.gold.modal, ...social.modals, ...guildHud.modals, bankHud.amount.modal, guildBankHud.amount.modal, ...postHud.modals,
       pocketHud.amount.modal, // 2026-11-17 (extra bag)
+      resurrectionConfirm.modal, // 2026-12-02 (resurrection-confirm)
     ]) {
       modal.onChange = () => this.modalChanged();
     }
@@ -3507,6 +3520,8 @@ export class WorldScreen {
       mobileTools.element, logOutBox.element, messageBox.element,
       selectVillage.element, characterWindow.frame.element,
       characterWindow.confirm.frame.element, skillWindow.frame.element, skillWindow.warning.element, reviveWindow.element,
+      // 2026-12-02 (resurrection-confirm): after the revive window, so that its backdrop and box stand over the revive window's
+      resurrectionConfirm.element,
       inventoryWindow.frame.element, this.nearbyItems.element,
       ...(this.chatWindow instanceof NeuzChat ? this.chatWindow.elements : [this.chatWindow.element]), this.shopWindow.frame.element,
       this.petWindows.element, this.buffPet.element,
@@ -4219,6 +4234,9 @@ export class WorldScreen {
     // the own death opens the revive window after its chat line (`OnMoverDeath`, DPClient.cpp:2040-2072); one before the
     // windows are up (the world still loading) leaves it to Escape
     this.reviveWindow?.play(changes.own);
+    // 2026-12-02 (resurrection-confirm): an Assist's Resurrection asks (OnResurrectionMessage, DPClient.cpp:3346-3353); the
+    // own revival, of any kind, closes the box (OnRevival*, :3496-3544)
+    this.resurrectionConfirm?.play(changes.own);
     // Piece 7 M3: an own cast's start re-arms its cancel, and one begun while not standing is cancelled at once
     // (OnStateMode, DPClient.cpp:12419-12422); a hit on or by the own player cancels it (OnDamage, :1843-1846)
     const selfId = this.world?.self()?.objectId;
@@ -6127,7 +6145,8 @@ this.follow(world, stage);
     const open = this.reviveWindow?.modal.isShown === true || this.logOutBox?.modal.isShown === true ||
       this.skillWindow?.warning.modal.isShown === true || this.dialog?.modal.isShown === true ||
       this.questWindow?.modal.isShown === true || this.messageBox?.modal.isShown === true ||
-      this.selectVillage?.modal.isShown === true || this.partyHud?.messageBox.modal.isShown === true;
+      this.selectVillage?.modal.isShown === true || this.partyHud?.messageBox.modal.isShown === true ||
+      this.resurrectionConfirm?.modal.isShown === true; // 2026-12-02 (resurrection-confirm)
     this.element.classList.toggle('world-modal', open);
     if (!open) return;
     this.worldMap?.close();
@@ -6279,7 +6298,7 @@ this.follow(world, stage);
       this.reviveWindow?.isOpen === true || this.logOutBox?.isOpen === true || this.characterWindow?.confirm.isOpen === true ||
       this.skillWindow?.warning.isOpen === true || this.messageBox?.isOpen === true || this.selectVillage?.isOpen === true ||
       // 2026-11-15 (consistency scan): the couple's own question box takes every key as the main message box does
-      this.social?.coupleBox.isOpen === true
+      this.social?.coupleBox.isOpen === true || this.resurrectionConfirm?.isOpen === true // 2026-12-02 (resurrection-confirm)
     ) {
       return;
     }
@@ -7592,6 +7611,7 @@ this.follow(world, stage);
     this.characterWindow?.dispose();
     this.skillWindow?.dispose();
     this.reviveWindow?.dispose();
+    this.resurrectionConfirm?.dispose(); // 2026-12-02 (resurrection-confirm): a world change takes the box, unanswered
     this.inventoryWindow?.dispose();
     if (this.over) { this.chatWindow?.dispose(); this.chatWindow = undefined; }
     else this.chatWindow?.close();
@@ -7665,7 +7685,7 @@ this.follow(world, stage);
     for (const key of ['world', 'own', 'stage', 'views', 'tags', 'indicators', 'speechBubbles', 'keyboard', 'walkKey', 'autoRun', 'joystick', 'tap',
       'focus', 'attackLoop', 'skillUse', 'mark', 'effects', 'effectRenderer', 'effectTextures', 'numbers', 'marks',
       'hud', 'hudArt', 'taskBar', 'attackButton', 'cameraControls', 'jumpButton', 'actionSlotButton', 'logOutBox', 'reviveWindow',
-      'characterWindow', 'skillWindow', 'inventoryWindow', 'moverMenu', 'dialog', 'shopWindow', 'itemUse',
+      'resurrectionConfirm', 'characterWindow', 'skillWindow', 'inventoryWindow', 'moverMenu', 'dialog', 'shopWindow', 'itemUse',
       'itemActions', 'groundItems', 'nearbyItems', 'ownMover', 'simulationClock', 'minimap', 'teleporter', 'worldMap',
       'questWindow', 'questTracker', 'itemCast', 'castGauge', 'messageBox', 'selectVillage', 'returnScroll', 'partyHud'] as const) this[key] = undefined;
   }

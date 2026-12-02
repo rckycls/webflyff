@@ -2066,6 +2066,16 @@ describe('ReviveWindow (CWndRevival, WndField.cpp:12147-12345)', () => {
     revive.play([{ kind: 'died' }]);
     expect(revive.isOpen).toBe(true);
   });
+
+  // 2026-12-02 (resurrection-confirm): OnResurrection (DPClient.cpp:3339-3342) destroys it, with nothing sent
+  it('closes, sending nothing, as the own player rises from a Resurrection; a plain revival leaves it to its buttons', () => {
+    const { revive, sent } = reviveOn();
+    revive.play([{ kind: 'died' }]);
+    revive.play([{ kind: 'resurrectionAsked' }, { kind: 'revived' }]);
+    expect(revive.isOpen).toBe(true);
+    revive.play([{ kind: 'revived', resurrection: true }]);
+    expect([revive.isOpen, revive.modal.isShown, sent]).toEqual([false, false, []]);
+  });
 });
 
 describe('CharacterWindow (CWndCharInfo, WndField.cpp:3012-4110; CWndStateConfirm, :4395-4560)', () => {

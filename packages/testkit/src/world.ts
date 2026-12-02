@@ -387,6 +387,19 @@ export function writeRevivalToLodestar(objectId: number): ScriptMessage {
 }
 
 /**
+ * 2026-12-02 (resurrection-confirm): RESURRECTION_MESSAGE, `CUser::AddResurrectionMessage` (`WORLDSERVER/User.cpp:3043-3051`):
+ * the dead player's own object ID, no fields.
+ */
+export function writeResurrectionMessage(objectId: number): ScriptMessage {
+  return scripted(objectId, MessageType.RESURRECTION_MESSAGE, new ArWriter());
+}
+
+/** 2026-12-02 (resurrection-confirm): RESURRECTION, `CUserMng::AddHdr( pUser, SNAPSHOTTYPE_RESURRECTION )` (`DPSrvr.cpp:4760`). */
+export function writeResurrection(objectId: number): ScriptMessage {
+  return scripted(objectId, MessageType.RESURRECTION, new ArWriter());
+}
+
+/**
  * DEFINEDTEXT: `CUser::AddDefinedText( dwText, lpszFormat, ... )` (`WORLDSERVER/User.cpp:2218`) writes the text ID and
  * the formatted string (`WriteString`). Without `args` it is DEFINEDTEXT1, `CUser::AddDefinedText( dwText )` (:2264),
  * the text ID alone, as the server sends a text with no arguments.

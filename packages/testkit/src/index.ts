@@ -8,6 +8,7 @@ export {
   writeCreateSfxAllow, writeDoEquip, writeMagicAttack, writeSetDestParam, writeSetJobSkill, writeSetSkillState, // Piece 7 M2
   writeRemoveSkillInfluence, // 2026-11-18: a buff taken off (the ground mount)
   writeMoverDeath, writeMoverMoved, writePlayMusic, writePlaySound, writePlaySoundFile, writeQueryGetDestObj, writeReplace, writeRevival, writeRevivalToLodestar,
+  writeResurrection, writeResurrectionMessage, // 2026-12-02 (resurrection-confirm)
   writeQuestChecked, writeRemoveQuest, writeSetQuest,
   writeReturnScrollAck, writeStateMode, writeUpdateItem, // Piece 7 M3
   writeUpdateItemEx, // 2026-11-19 (Awaken window)

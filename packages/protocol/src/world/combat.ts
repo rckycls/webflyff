@@ -160,6 +160,19 @@ export function readRevivalLodestar(): MessageOf<'revivalToLodestar'> {
 }
 
 /**
+ * 2026-12-02 (resurrection-confirm): RESURRECTION_MESSAGE: `CDPClient::OnResurrectionMessage()` (`Neuz/DPClient.cpp:3346`)
+ * reads nothing, not even the object ID (it is the own player's, `CUser::AddResurrectionMessage`, `User.cpp:3043-3051`).
+ */
+export function readResurrectionMessage(): MessageOf<'resurrectionMessage'> {
+  return { type: 'resurrectionMessage' };
+}
+
+/** 2026-12-02 (resurrection-confirm): RESURRECTION: `CDPClient::OnResurrection( objid )` (`DPClient.cpp:3333`): no fields. */
+export function readResurrection(): MessageOf<'resurrection'> {
+  return { type: 'resurrection' };
+}
+
+/**
  * DEFINEDTEXT: `CDPClient::OnDefinedText` (`Neuz/DPClient.cpp:4117`): `DWORD dwText; ar >> dwText; ar.ReadString(
  * lpString, 1024 )`. `CUser::AddDefinedText` (`WORLDSERVER/User.cpp:2218`) writes the text ID from an `int`, so it
  * is read as one; every `TID_*` is far below 2^31 and the four bytes are the same either way.
