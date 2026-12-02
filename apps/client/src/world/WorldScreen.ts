@@ -1933,10 +1933,13 @@ export class WorldScreen {
     const report = (message: string): void => {
       if (!this.over) overlay.error(message);
     };
-    const models = effectModelProvider(async (key) => (await loadGltf(services.store, services.loaders.gltf, key)).scene, report);
+    // 2026-12-02 (asset-cache): the effect models are kept from world to world (the page's store and overlay last as long
+    // as the screen), so that a spell's model is not loaded again after a teleport; teardown lets them go
+    const models = (this.effectModels ??= effectModelProvider(
+      async (key) => (await loadGltf(services.store, services.loaders.gltf, key)).scene, report,
+    ));
     const renderer = new EffectRenderer(stage.scene, (key) => textures.get(key), (key) => models.get(key));
     this.effectTextures = textures;
-    this.effectModels = models;
     this.effectRenderer = renderer;
     const effects = new EffectManager(this.data!, (key) => services.store.json<WebEffect>(key), renderer, neuzRandom, report);
     this.effects = effects;
@@ -7534,7 +7537,8 @@ this.follow(world, stage);
     this.speechBubbles?.dispose();
     this.effectRenderer?.dispose();
     this.effectTextures?.dispose();
-    this.effectModels?.dispose();
+    // 2026-12-02 (asset-cache): the effect models stay for the next world (the renderer never disposes their geometry,
+    // EffectRenderer.ts); teardown lets them go
     this.particleLayer?.dispose(); // pets R1
     this.petWindows?.dispose(); // pets R2
     this.petWindows = undefined;
@@ -7715,6 +7719,8 @@ this.follow(world, stage);
     this.stopWatchingWindows();
     this.stopAsking();
     this.disposeWorld();
+    this.effectModels?.dispose(); // 2026-12-02 (asset-cache): kept across worlds, let go of with the screen
+    this.effectModels = undefined;
     this.loading?.dispose(); // 2026-11-20
     this.page?.holder.remove();
     this.element.remove();
