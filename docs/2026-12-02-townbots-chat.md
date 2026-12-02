@@ -20,3 +20,8 @@ Code (`apps/townbots`, generic; the lines stay in the server's private settings)
 
 Test: `npx vitest run apps/townbots` and `npx tsc --noEmit -p apps/townbots`. Live: stand near two bots in Saint Morning
 and watch nearby chat; open Start -> Community -> Party Finder (bot parties listed); join one: a whisper, then removed.
+
+Later the same day (owner: "make it so the bots dont kick people who join their public parties"): a player who joins a
+bot party from the Party Finder now stays in it. The leader only logs the join (no whisper, no REMOVEPARTYMEMBER).
+While a player is in it the World stops keeping the party level and points up (KeepTownBotParty is for town bots only),
+so the party skills last until the points run out. The partyNo lines in talk.json are no longer used.

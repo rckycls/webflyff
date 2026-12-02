@@ -82,35 +82,29 @@ export class PartyMembers {
 
 /** A leader whose party is not public yet asks for it again after this long (ms). */
 const PUBLIC_RETRY_MS = 60_000;
-/** A player who joined from the Party Finder is taken out after this long, plus up to JOINER_SPAN_MS (ms). */
-const JOINER_WAIT_MS = 3_000;
-const JOINER_SPAN_MS = 3_000;
-
-/** What `PublicParty` sends: PARTY_PUBLIC, REMOVEPARTYMEMBER, and the whisper to the player taken out. */
+/** What `PublicParty` sends: PARTY_PUBLIC, and a note (the log) when a player who is no bot joins. */
 export interface PublicPartySends {
   setPublic(on: boolean): void;
-  remove(playerId: number): void;
-  whisper(name: string): void;
+  joined(name: string): void;
 }
 
 /**
  * 2026-12-02 (owner: "create more public parties for bots"): the bot that leads a roster party in the game ticks its
- * party's Public box (the Party Finder lists it), and a player who joins it from the Party Finder gets a friendly
- * whisper and is taken out of it a few seconds later: a bots' party is their own (a stranger in it would share its
- * kills' EXP while standing by, and the bots never answer party chat). The Core then keeps that player from joining the
- * same party from the Finder again (its kick note). Only the leader in the game does this; a bot never leaves a party.
+ * party's Public box (the Party Finder lists it). Then (owner, same day: "make it so the bots dont kick people who join
+ * their public parties") a player who joins from the Party Finder stays in it: the leader only notes the join. While a
+ * player is in it the World no longer keeps the party's level and points up (KeepTownBotParty: town bots only), and
+ * the bots never answer party chat. Only the leader in the game does this; a bot never leaves a party.
  */
 export class PublicParty {
   private isPublic: boolean | undefined;
   private publicAt = 0;
   private leaderId = 0;
   private memberIds: number[] = [];
-  /** The players who joined from the Finder, by player id: their names and when they are taken out. */
-  private readonly joiners = new Map<number, { name: string; at: number }>();
+  /** The players (no bots) in the party, by player id, so that each join is noted once. */
+  private readonly joiners = new Set<number>();
 
   constructor(
     private readonly sends: PublicPartySends,
-    private readonly random: () => number,
     private readonly now: () => number,
     private readonly names: { ownPlayerId(): number | undefined; ownName(): string; isBot(name: string): boolean },
   ) {}
@@ -127,15 +121,17 @@ export class PublicParty {
     }
     this.memberIds = message.party.members.map((m) => m.playerId);
     this.leaderId = this.memberIds[0] ?? 0;
-    for (const id of [...this.joiners.keys()]) if (!this.memberIds.includes(id)) this.joiners.delete(id);
-    // the one this PARTYMEMBER is about: a player who joined, when it is no bot and this bot leads
+    for (const id of [...this.joiners]) if (!this.memberIds.includes(id)) this.joiners.delete(id);
+    // the one this PARTYMEMBER is about: a player who joined, when it is no bot and this bot leads: noted, kept
     const own = this.names.ownPlayerId(), joined = message.playerId, name = message.memberName;
     if (own === undefined || this.leaderId !== own || joined === own || !this.memberIds.includes(joined)) return;
     if (name === '' || this.names.isBot(name) || name.toLowerCase() === this.names.ownName().toLowerCase()) return;
-    if (!this.joiners.has(joined)) this.joiners.set(joined, { name, at: this.now() + JOINER_WAIT_MS + this.random() * JOINER_SPAN_MS });
+    if (this.joiners.has(joined)) return;
+    this.joiners.add(joined);
+    this.sends.joined(name);
   }
 
-  /** Every step: as the party's leader in the game, its party public, and the players who joined it taken out. */
+  /** Every step: as the party's leader in the game, its party public. */
   step(): void {
     const own = this.names.ownPlayerId();
     if (own === undefined || this.memberIds.length === 0 || this.leaderId !== own) return;
@@ -143,12 +139,6 @@ export class PublicParty {
     if (this.isPublic !== true && now >= this.publicAt) {
       this.publicAt = now + PUBLIC_RETRY_MS;
       this.sends.setPublic(true);
-    }
-    for (const [id, joiner] of [...this.joiners]) {
-      if (now < joiner.at) continue;
-      this.joiners.delete(id);
-      this.sends.whisper(joiner.name);
-      this.sends.remove(id);
     }
   }
 

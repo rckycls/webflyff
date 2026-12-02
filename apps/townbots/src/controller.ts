@@ -18,7 +18,7 @@ import { RealPlayerClaims } from './claims';
 import { AutoPlayFeed, headlessHooks, leaveClaimedFocus } from './hooks';
 import type { PartyHooks } from './hooks';
 import { PartyMembers, PartySkills, PublicParty, acceptsInvite, pickPartner, supportSkills } from './party';
-import { LinePicker, Reactor, ShoutFullWatch, TalkTimer, chatLang, isBigRank, langLines, partyNoLines, repliesFor, shoutLine } from './talk';
+import { LinePicker, Reactor, ShoutFullWatch, TalkTimer, chatLang, isBigRank, langLines, repliesFor, shoutLine } from './talk';
 import type { PartyBook, PartyMate } from './party';
 import { ignName } from './names';
 import type { BotNames } from './names';
@@ -170,18 +170,11 @@ export class BotController {
       ofPlayer: (id) => body.nameOfPlayer(id),
     });
     if (body.spec.party !== undefined) {
-      const partyNo = new LinePicker(w.random);
-      const replies = repliesFor(w.settings.replies, w.settings.talk, body.spec.lang);
+      // (owner 2026-12-02: a player who joins from the Party Finder is kept, only noted in the log)
       this.publicParty = new PublicParty({
         setPublic: (on) => session()?.sendPartyPublic(on),
-        remove: (playerId) => session()?.sendRemovePartyMember(playerId),
-        whisper: (to) => {
-          const line = partyNo.pick(partyNoLines(w.settings.talk, body.spec.lang, replies));
-          w.log(`${this.name} takes ${to} out of its party (joined from the Party Finder)`);
-          if (line === undefined) return;
-          try { session()?.sendChat('whisper', line, to); } catch { /* a name the chat cannot take */ }
-        },
-      }, w.random, () => Date.now(), {
+        joined: (name) => w.log(`${this.name}: ${name} joined its party from the Party Finder (kept)`),
+      }, () => Date.now(), {
         ownPlayerId: () => body.self()?.added.player?.playerId,
         ownName: () => this.name,
         isBot: (other) => w.botNames.has(other),

@@ -107,9 +107,8 @@ describe('PublicParty (2026-12-02: the bots\' parties public in the Party Finder
     const sent: string[] = [];
     const p = new PublicParty({
       setPublic: (on) => sent.push(`public ${on}`),
-      remove: (id) => sent.push(`remove ${id}`),
-      whisper: (name) => sent.push(`whisper ${name}`),
-    }, () => 0, () => t, { ownPlayerId: () => own, ownName: () => 'Lead', isBot: (name) => name === 'Mate' || name === 'Mate2' });
+      joined: (name) => sent.push(`joined ${name}`),
+    }, () => t, { ownPlayerId: () => own, ownName: () => 'Lead', isBot: (name) => name === 'Mate' || name === 'Mate2' });
     return { p, sent, at: (ms: number) => { t = ms; } };
   }
 
@@ -130,27 +129,28 @@ describe('PublicParty (2026-12-02: the bots\' parties public in the Party Finder
     expect(sent).toHaveLength(2);
   });
 
-  it('a player who joined from the Finder gets a whisper and is taken out 3-6 s later; bots stay', () => {
+  it('owner 2026-12-02: a player who joined from the Finder is kept (noted once, never whispered or taken out); bots too', () => {
     const { p, sent, at } = setup();
     p.onMessage(member(8, 'Mate', [7, 8]));
     p.onMessage({ type: 'partyPublic', isPublic: true } as never);
     p.onMessage(member(30, 'Stranger', [7, 8, 30]));
     p.onMessage(member(9, 'Mate2', [7, 8, 30, 9]));
-    at(2_999); p.step();
-    expect(sent).toEqual([]);
-    at(3_000); p.step();
-    expect(sent).toEqual(['whisper Stranger', 'remove 30']);
+    p.onMessage(member(9, 'Mate2', [7, 8, 30, 9]));
+    expect(sent).toEqual(['joined Stranger']);
     at(10_000); p.step();
-    expect(sent).toHaveLength(2);
+    at(60_000); p.step();
+    expect(sent).toEqual(['joined Stranger']);
   });
 
-  it('a joiner who left on their own is let be; a bot that does not lead does nothing', () => {
+  it('a joiner who left and came back is noted again; a bot that does not lead does nothing', () => {
     const { p, sent, at } = setup();
     p.onMessage(member(30, 'Stranger', [7, 30]));
     p.onMessage(member(30, 'Stranger', [7, 8]));
     p.onMessage({ type: 'partyPublic', isPublic: true } as never);
     at(10_000); p.step();
-    expect(sent).toEqual([]);
+    expect(sent).toEqual(['joined Stranger']);
+    p.onMessage(member(30, 'Stranger', [7, 8, 30]));
+    expect(sent).toEqual(['joined Stranger', 'joined Stranger']);
     const other = setup(8);
     other.p.onMessage(member(30, 'Stranger', [7, 8, 30]));
     other.at(10_000); other.p.step();
@@ -160,13 +160,14 @@ describe('PublicParty (2026-12-02: the bots\' parties public in the Party Finder
   it('out of the party (or a new session) it forgets it all', () => {
     const { p, sent, at } = setup();
     p.onMessage(member(30, 'Stranger', [7, 30]));
+    expect(sent).toEqual(['joined Stranger']);
     p.onMessage({ type: 'partyMember', playerId: 7, leaderName: '', memberName: '', party: null } as never);
     at(10_000); p.step();
-    expect(sent).toEqual([]);
+    expect(sent).toEqual(['joined Stranger']);
     p.onMessage(member(8, 'Mate', [7, 8]));
     p.reset();
     p.step();
-    expect(sent).toEqual([]);
+    expect(sent).toEqual(['joined Stranger']);
   });
 });
 
