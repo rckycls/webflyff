@@ -3,6 +3,7 @@
 // Extra Bag opens Bag 1 (AVAIL_POCKET), a stack goes in with its count and an item comes out (MOVE_ITEM_POCKET), the
 // pocket expires and is covered again with its items kept. Each step leaves a picture in the test's output folder.
 import { expect, test } from '@playwright/test';
+import { PHONE_WINDOW_SCALE } from '../src/world/hud/phoneWindows';
 import type { Page } from '@playwright/test';
 import { NULL_ID, PocketPacket, decodeWorldPacket } from '@flyffweb/protocol';
 import {
@@ -162,7 +163,8 @@ test('the Backpack: an Extra Bag opens Bag 1, a stack in with its count, an item
     // the V15 look, compact: Neuz's 12 px words, the window's own frame, the cells at least 32 px
     expect(await window.locator('.hud-bagex-phone-tabs button').first().evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBe(12);
     await expect(window.locator('.hud-window-frame')).toHaveCSS('display', 'grid');
-    expect((await grid(0).locator('.hud-bagex-cell').first().boundingBox())!.width).toBeGreaterThanOrEqual(32);
+    // 2026-12-02 (phone-window-scale): at the phone's Window Size (phoneWindows.ts, Medium 0.8)
+    expect((await grid(0).locator('.hud-bagex-cell').first().boundingBox())!.width).toBeGreaterThanOrEqual(32 * PHONE_WINDOW_SCALE);
     // the panel beside the bag, not over it
     const panel = (await window.boundingBox())!, bag = (await page.locator('.hud-inventory').boundingBox())!;
     expect(panel.x + panel.width).toBeLessThanOrEqual(bag.x + 1);

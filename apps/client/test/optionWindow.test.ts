@@ -514,6 +514,35 @@ describe('OptionWindow: Neuz\'s Option window, its Game / Audio page (APP_OPTEX_
       expect(parseFloat(check('inventoryAnimation').style.top) + 16).toBeLessThanOrEqual(parseFloat(strip.style.top));
     });
 
+    it('custom (owner 2026-12-02): the phone: Window Size, Small, Medium (the default) or Large, under Picture; a press sets, keeps and applies it', () => {
+      const original = window.matchMedia;
+      window.matchMedia = vi.fn().mockReturnValue({ matches: true });
+      try {
+        const { w, host, calls, check } = make();
+        const top = (element: HTMLElement) => parseFloat(element.style.top);
+        expect(w.frame.element.querySelector('[data-static="windowSize"]')!.textContent).toBe('Window Size');
+        expect(([0, 1, 2] as const).map((v) => level(w, 'windowSize', v).textContent)).toEqual(['Small', 'Medium', 'Large']);
+        expect(([0, 1, 2] as const).map((v) => level(w, 'windowSize', v).getAttribute('aria-checked'))).toEqual(['false', 'true', 'false']);
+        // the fourth column, under Picture's Anti-Aliasing
+        expect(level(w, 'windowSize', 0).style.left).toBe(check('antiAliasing').style.left);
+        expect(top(level(w, 'windowSize', 0))).toBeGreaterThan(top(check('antiAliasing')));
+        level(w, 'windowSize', 2).click();
+        expect(host.game.windowSize).toBe(2);
+        expect(host.game.graphics).toBe(4); // not the Graphics slider's
+        expect(calls).toEqual(['saveGame', 'display windowSize']);
+        expect(level(w, 'windowSize', 2).getAttribute('aria-checked')).toBe('true');
+        expect(level(w, 'windowSize', 1).getAttribute('aria-checked')).toBe('false');
+        const strip = w.frame.element.querySelector<HTMLElement>('.hud-option-tabs')!;
+        expect(top(level(w, 'windowSize', 2)) + parseFloat(level(w, 'windowSize', 2).style.height)).toBeLessThanOrEqual(top(strip));
+      } finally { window.matchMedia = original; }
+    });
+
+    it('custom (owner 2026-12-02): a PC has no Window Size (its windows keep Neuz\'s sizes)', () => {
+      const { w } = make();
+      expect(w.frame.element.querySelector('[data-option="windowSize"]')).toBeNull();
+      expect(w.frame.element.querySelector('[data-static="windowSize"]')).toBeNull();
+    });
+
     it('custom (owner 2026-12-02): the phone: Animation under the names, within the window', () => {
       const original = window.matchMedia;
       window.matchMedia = vi.fn().mockReturnValue({ matches: true });

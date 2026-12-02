@@ -189,6 +189,11 @@ export class QuestWindow {
       // the phone's list goes back to the middle once alone
       if (this.list.isOpen && this.phone) this.list.open('center');
     };
+    // 2026-12-02 (phone-window-scale): on a phone the list and its detail centred together as one (phoneWindows.ts), the
+    // detail at the list's right edge less 2 px
+    this.list.phoneWidth = () => (this.detail.isOpen ? DOCK + DETAIL.width : LIST.width);
+    this.detail.phoneAt = () => (this.list.isOpen
+      ? { x: Math.round(this.list.position.x + DOCK * this.scale), y: this.list.position.y } : undefined);
     // docked to the list, the detail is not dragged by its title (DelWndStyle( WBS_MOVE ), WndQuest.cpp:1682-1690)
     this.detail.element.addEventListener('pointerdown', (event) => {
       if (!this.list.isOpen || !(event.target instanceof Element) || event.target.closest('.hud-window-title') === null) return;
@@ -391,12 +396,12 @@ export class QuestWindow {
     for (const element of this.elements) element.remove();
   }
 
-  /** A touch phone's windows: the frame scales them (its 0.7) and marks them. */
+  /** A touch phone's windows: the frame scales them (phoneWindows.ts) and marks them. */
   private get phone(): boolean {
     return this.list.element.hasAttribute('data-mobile-window');
   }
 
-  /** The list's scale on its layer (0.7 on a phone). */
+  /** The list's scale on its layer (a phone's Window Size, or less to fit). */
   private get scale(): number {
     return this.list.scaledSize.width / LIST.width;
   }
@@ -411,9 +416,13 @@ export class QuestWindow {
       return;
     }
     if (this.phone) {
-      const layer = this.list.element.parentElement;
-      const width = (DOCK + DETAIL.width) * this.scale;
-      this.list.open({ x: ((layer?.clientWidth ?? 0) - width) / 2, y: this.list.position.y });
+      // 2026-12-02 (phone-window-scale): the frame places the two together (`phoneWidth`, `phoneAt`); a list the player
+      // dragged stays, its detail beside it
+      this.detail.open('center');
+      this.list.refit();
+      this.detail.refit();
+      this.docked = this.list.position;
+      return;
     }
     const at = this.list.position;
     this.docked = at;
@@ -426,6 +435,10 @@ export class QuestWindow {
     const at = this.list.position;
     if (at.x === this.docked.x && at.y === this.docked.y) return;
     this.docked = at;
+    if (this.phone) {
+      this.detail.refit(); // 2026-12-02: at the list's right edge (`phoneAt`)
+      return;
+    }
     this.detail.element.style.left = `${Math.round(at.x + DOCK * this.scale)}px`;
     this.detail.element.style.top = `${at.y}px`;
   }

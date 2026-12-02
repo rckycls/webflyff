@@ -3,6 +3,7 @@
 // cancel, a refusal, and the Scroll's box, village window, RETURNSCROLL and its answer.
 
 import { expect, test } from '@playwright/test';
+import { PHONE_WINDOW_SCALE } from '../src/world/hud/phoneWindows';
 import type { Page } from '@playwright/test';
 import { NULL_ID, PacketType, ShortcutKind } from '@flyffweb/protocol';
 import type { Vec3 } from '@flyffweb/protocol';
@@ -179,11 +180,12 @@ test('the Scroll of Return: the box, the village, RETURNSCROLL and its answer', 
   await expect(box).toContainText('Do you want to use the item?');
   expect(used(gateway)).toEqual([]);
   if (isTouch()) {
-    // the question at its full 256 px on the phone, whole on the screen, its words at 14 px (final review, Minor 4 graded
-    // Important: at the 0.7 scale its text was 9.8 px and its last line cut)
+    // the question whole on the screen, its words at 14 px (final review, Minor 4 graded Important: at the 0.7 scale its text
+    // was 9.8 px and its last line cut); 2026-12-02 (phone-window-scale): its 256 px at the phone's Window Size, as every
+    // window (phoneWindows.ts, Medium 0.8: 11.2 px words on the screen)
     const view = page.viewportSize()!;
     const at = (await box.boundingBox())!;
-    expect(at.width).toBeGreaterThanOrEqual(255);
+    expect(at.width).toBeGreaterThanOrEqual(256 * PHONE_WINDOW_SCALE - 1);
     expect(at.x).toBeGreaterThanOrEqual(0);
     expect(at.y).toBeGreaterThanOrEqual(0);
     expect(at.y + at.height).toBeLessThanOrEqual(view.height + 0.5);

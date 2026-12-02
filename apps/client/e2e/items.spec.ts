@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { PHONE_WINDOW_SCALE } from '../src/world/hud/phoneWindows';
 import { ArWriter, NULL_ID, ShortcutKind } from '@flyffweb/protocol';
 import { createWorldScript, newVagrantOwn, writeAddSelf, writeDelObj, writeMoverDeath, writeRevival, writeSetPointParam, writeTaskBar } from '@flyffweb/testkit';
 import type { ScriptMessage } from '@flyffweb/testkit';
@@ -131,7 +132,8 @@ test('inventory, item requests, ground pickup and scroll revival wait for server
     expect(rect!.width).toBeLessThanOrEqual(world!.width - 23);
     expect(rect!.width / rect!.height).toBeCloseTo(1.62, 1);
     // Native 32px cells scale with the wide Bag so it can also leave the taskbar reachable.
-    expect((await cell(6).boundingBox())!.height).toBeGreaterThanOrEqual(28);
+    // 2026-12-02 (phone-window-scale): at the phone's Window Size (phoneWindows.ts, Medium 0.8)
+    expect((await cell(6).boundingBox())!.height).toBeGreaterThanOrEqual(32 * PHONE_WINDOW_SCALE - 0.01);
     const taskbar = (await page.locator('.hud-taskbar-strip').boundingBox())!;
     expect(rect!.y + rect!.height).toBeLessThanOrEqual(taskbar.y);
     const equipment = await bag.locator('.inventory-equipment').boundingBox(), grid = await bag.locator('.inventory-bag').boundingBox();

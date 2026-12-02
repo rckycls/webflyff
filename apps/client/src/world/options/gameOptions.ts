@@ -94,6 +94,11 @@
 //                                                            (m_BuffIconViewOpt 1), flipped by a double-click on an icon
 //                                                            (hud/buffStatus.ts); false rows of 7 across (the default)
 //
+// Custom (owner 2026-12-02, "add these 3 as options and make B default"): the Video page's Window Size, a phone's or
+// tablet's only (a PC keeps Neuz's sizes), applied at once (hud/phoneWindows.ts):
+//
+//   windowSize      0 Small, 1 Medium (the default), 2 Large: the scale a phone draws its windows at, 0.7, 0.8 or 0.9
+//
 // Neuz writes them to neuz.ini when it closes (HwOption.cpp:1069-1126); the browser keeps them in its storage at once, one
 // set for every character, as neuz.ini is one per client.
 
@@ -156,7 +161,12 @@ export interface GameOptions {
   inventoryAnimation: boolean;
   /** 2026-12-02: `m_BuffStatusMode` 1: the own buffs' icons in columns down, flipped by a double-click on one. */
   buffsVertical: boolean;
+  /** Custom (owner 2026-12-02): a phone's windows Small, Medium or Large (hud/phoneWindows.ts). */
+  windowSize: WindowSize;
 }
+
+/** Custom (owner 2026-12-02): Window Size's choice: 0 Small, 1 Medium, 2 Large. */
+export type WindowSize = 0 | 1 | 2;
 
 /** Custom (owner 2026-12-01): the Nearby items list's side on a phone or tablet. */
 export type NearbyItemsSide = 'left' | 'right';
@@ -175,8 +185,8 @@ export const GRAPHICS_STEP_NAMES = ['Fastest', 'Fast', 'Balanced', 'Good', 'Best
 /** 2026-11-28 (graphics-presets): the most frames a second by `frameRate`; null, no cap. */
 export const FRAME_RATE_CAPS: readonly [30, 60, null] = [30, 60, null];
 
-/** The Video page's High / Middle / Low radio groups. */
-export const LEVEL_OPTIONS = ['objectRange', 'crowd', 'resolution', 'detail', 'effects', 'frameRate'] as const;
+/** The Video page's High / Middle / Low radio groups; custom (owner 2026-12-02) Window Size's Small / Medium / Large. */
+export const LEVEL_OPTIONS = ['objectRange', 'crowd', 'resolution', 'detail', 'effects', 'frameRate', 'windowSize'] as const;
 export type LevelOption = typeof LEVEL_OPTIONS[number];
 
 /** 2026-11-28 (graphics-presets): what the Graphics slider sets, in this order. */
@@ -247,7 +257,7 @@ export const LAST_WEEK_VIDEO_DEFAULTS: Readonly<Pick<GameOptions, 'resolution' |
 export const DEFAULT_GAME_OPTIONS: Readonly<GameOptions> = {
   trade: true, party: true, autoAttack: true, translucent: false, battleMusic: false, cameraLock: true, zoomLimit: true,
   invertCameraUp: false, invertCameraTurn: false, slotKeys: DEFAULT_SLOT_KEYS, nearbyItems: true, nearbyItemsSide: 'left',
-  buffsVertical: false,
+  buffsVertical: false, windowSize: 1,
   showMyName: true, showOthersName: true, showMonsterName: true, showPetName: true,
   statusAnimation: true, inventoryAnimation: true, // custom (owner 2026-12-02)
   ...presetValues(4, false), graphics: 4,
@@ -305,7 +315,7 @@ function validValue(key: keyof GameOptions, kept: unknown): GameOptions[keyof Ga
       return isLevel(kept) ? kept : undefined;
     case 'resolution':
       return isLevel(kept) || kept === 3 ? kept : undefined;
-    case 'frameRate':
+    case 'frameRate': case 'windowSize':
       return isLevel(kept) ? kept : undefined;
     case 'graphics':
       return kept === 'custom' || isLevel(kept) || kept === 3 || kept === 4 ? kept : undefined;

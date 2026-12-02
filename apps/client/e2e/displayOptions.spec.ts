@@ -266,6 +266,47 @@ async function pinch(page: Page, session: CDPSession, from: number, to: number):
   await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 }
 
+/** The scale an open window is drawn at (frame.ts: a phone's windows at the chosen Window Size, phoneWindows.ts). */
+const drawnScale = (frame: ReturnType<Page['locator']>): Promise<number> =>
+  frame.evaluate((element) => new DOMMatrixReadOnly(getComputedStyle(element).transform).a);
+
+test('custom (owner 2026-12-02): a phone\'s Window Size, Medium by default; Small and Large redraw the open windows at once, kept', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'a phone\'s option: a PC keeps Neuz\'s sizes');
+  await enter(page);
+  const option = await openVideo(page);
+  const radio = (level: 0 | 1 | 2) => option.locator(`.hud-radio[data-option="windowSize"][data-value="${level}"]`);
+  await expect(option.locator('[data-static="windowSize"]')).toHaveText('Window Size');
+  await expect(radio(1)).toHaveAttribute('aria-checked', 'true');
+  expect(await drawnScale(option)).toBeCloseTo(0.8, 3);
+  await radio(0).click();
+  await expect.poll(() => drawnScale(option)).toBeCloseTo(0.7, 3);
+  await shot(page, 'window-size-small');
+  await radio(2).click();
+  await expect.poll(() => drawnScale(option)).toBeCloseTo(0.9, 3);
+  await shot(page, 'window-size-large');
+  // still whole on the screen, 8 px down
+  const box = (await option.boundingBox())!;
+  const size = page.viewportSize()!;
+  expect(Math.round(box.y)).toBe(8);
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(size.width + 0.5);
+  expect(await kept(page)).toMatchObject({ windowSize: 2 });
+  expect((await page.evaluate(() => window.__client!.perf())).errors).toEqual([]);
+});
+
+test('custom (owner 2026-12-02): a kept Window Size draws a phone\'s windows from the start of the next visit', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'a phone\'s option: a PC keeps Neuz\'s sizes');
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('kept') !== null) return;
+    sessionStorage.setItem('kept', '1');
+    localStorage.setItem('flyffweb.gameOptions', JSON.stringify({ graphics: 2, windowSize: 0 }));
+  });
+  await enter(page);
+  const option = await openVideo(page);
+  await expect(option.locator('.hud-radio[data-option="windowSize"][data-value="0"]')).toHaveAttribute('aria-checked', 'true');
+  expect(await drawnScale(option)).toBeCloseTo(0.7, 3);
+});
+
 test('the phone: a pinch zooms in and out, to 7 and with Expand Camera Viewpoint to 15', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'the pinch is the phone\'s');
   await enter(page);

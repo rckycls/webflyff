@@ -60,7 +60,7 @@ const FACE: ResRect = [8, 6, 72, 90];
  * scale (`STATUS_MOBILE_SCALE`), as the raised pet's window is, not whole.
  */
 export const BUFFPET_STATUS: ResLayout = {
-  title: 'Buff Pet Status', width: 192, height: 128, frame: { mobileScale: STATUS_MOBILE_SCALE, fitWhole: false },
+  title: 'Buff Pet Status', width: 192, height: 128, frame: { mobileScale: STATUS_MOBILE_SCALE, fitWhole: false, phone: 'hud' },
   controls: [
     { kind: 'custom', id: 'WIDC_CUSTOM1', rect: FACE },
     ...[0, 2, 1, 3, 6, 8, 4, 7, 5].map((i) => ({ kind: 'static' as const, id: slotId(i), rect: SLOTS[i]!, picture: 'WndElemItemBlank.tga' })),

@@ -4,6 +4,7 @@
 // EXP gauge, "Your Angel has reached full Exp.", the 100% box, and a press on its buff icon on a PK server (ANGELBUFF).
 // Each step leaves a picture in the test's output folder.
 import { expect, test } from '@playwright/test';
+import { PHONE_WINDOW_SCALE } from '../src/world/hud/phoneWindows';
 import type { Page } from '@playwright/test';
 import { EVE_PK, NULL_ID } from '@flyffweb/protocol';
 import {
@@ -113,8 +114,9 @@ test('Summon Angel: the window sends CREATEANGEL; the angel follows, fills and i
     for (const target of [angelWindow.locator('.hud-res-text-body'), angelWindow.locator('[data-control="WIDC_STATIC3"] .hud-res-static-text')]) {
       expect(await target.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBe(12);
     }
-    expect((await angelWindow.locator('[data-angel-slot="0"]').boundingBox())!.width).toBeGreaterThanOrEqual(32);
-    expect((await angelWindow.locator('[data-control="WIDC_START"]').boundingBox())!.height).toBeGreaterThanOrEqual(20);
+    // 2026-12-02 (phone-window-scale): at the phone's Window Size (phoneWindows.ts, Medium 0.8)
+    expect((await angelWindow.locator('[data-angel-slot="0"]').boundingBox())!.width).toBeGreaterThanOrEqual(32 * PHONE_WINDOW_SCALE);
+    expect((await angelWindow.locator('[data-control="WIDC_START"]').boundingBox())!.height).toBeGreaterThanOrEqual(20 * PHONE_WINDOW_SCALE);
     await expect(angelWindow.locator('.hud-window-frame')).toHaveCSS('display', 'grid');
     // a tap on a filled slot takes it out, and it goes back in
     await angelWindow.locator('[data-angel-slot="1"]').tap();

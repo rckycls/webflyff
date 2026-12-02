@@ -273,20 +273,26 @@ describe('QuestWindow (APP_QUEST_EX_LIST, APP_QUEST_EX_DETAIL; WndQuest.cpp)', (
     expect(window.list.position).toEqual({ x: (1280 - 336) / 2, y: (720 - 416) / 2 });
   });
 
-  it('on a phone: the frame\'s 0.7, the list centred, then the list and its detail centred together', () => {
+  it('on a phone (2026-12-02, phoneWindows.ts): the list centred 8 px down, then the list and its detail centred together', () => {
     const original = window.matchMedia;
     window.matchMedia = vi.fn().mockReturnValue({ matches: true });
     try {
       const { window: quests, q, general } = make(state(), { width: 900, height: 400 });
       expect(quests.list.element.hasAttribute('data-mobile-window')).toBe(true);
-      expect(quests.list.position.x).toBe(Math.round((900 - 336 * 0.7) / 2));
+      // the phone's one scale, or less so that the 416 px high list fits above the task bar
+      const scale = quests.list.scaledSize.width / 336;
+      expect(scale).toBeLessThanOrEqual(0.8);
+      expect(quests.list.position).toEqual({ x: Math.round((900 - 336 * scale) / 2), y: 8 });
       general();
       q('[data-quest-id="151"] .quest-title')!.click();
-      const left = (900 - (336 + 272 - 2) * 0.7) / 2;
+      // the detail at the same scale, docked at the list's right edge less 2 px
+      expect(quests.detail.scaledSize.width / 272).toBeCloseTo(scale, 5);
+      const left = (900 - (336 + 272 - 2) * scale) / 2;
       expect(Math.abs(quests.list.position.x - left)).toBeLessThanOrEqual(1);
-      expect(Math.abs(quests.detail.position.x - (left + 334 * 0.7))).toBeLessThanOrEqual(1);
+      expect(Math.abs(quests.detail.position.x - (quests.list.position.x + 334 * scale))).toBeLessThanOrEqual(1);
+      expect(quests.detail.position.y).toBe(8);
       q('[data-quest-id="151"] .quest-title')!.click();
-      expect(quests.list.position.x).toBe(Math.round((900 - 336 * 0.7) / 2));
+      expect(quests.list.position.x).toBe(Math.round((900 - 336 * scale) / 2));
     } finally { window.matchMedia = original; }
   });
 

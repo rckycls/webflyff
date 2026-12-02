@@ -3,6 +3,7 @@
 // a stack put in with its count, an item taken out, penya put in, the other banks covered, CLOSEBANKWND on the close box.
 // Each step leaves a picture in the test's output folder.
 import { expect, test } from '@playwright/test';
+import { PHONE_WINDOW_SCALE } from '../src/world/hud/phoneWindows';
 import type { Page } from '@playwright/test';
 import { BankPacket, NULL_ID, PocketPacket, decodeWorldPacket } from '@flyffweb/protocol';
 import {
@@ -198,7 +199,8 @@ test('the bank: the first PIN, then the PIN; a stack in with its count, an item 
     // 2026-11-14 (owner): the window's own V15 frame and caption, its title Neuz's 12 px
     await expect(bank.locator('.hud-window-frame')).toHaveCSS('display', 'grid');
     expect(await bank.locator('.hud-window-title').evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBe(12);
-    expect((await grid0.locator('.hud-bank-cell').first().boundingBox())!.width).toBeGreaterThanOrEqual(32);
+    // 2026-12-02 (phone-window-scale): at the phone's Window Size (phoneWindows.ts, Medium 0.8)
+    expect((await grid0.locator('.hud-bank-cell').first().boundingBox())!.width).toBeGreaterThanOrEqual(32 * PHONE_WINDOW_SCALE);
     // another bank's tab shows it covered
     await bank.locator('[data-bank-tab="1"]').tap();
     await expect(bank.locator('.hud-bank-tab[data-bank="1"]')).toBeVisible();

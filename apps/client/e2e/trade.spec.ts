@@ -4,6 +4,7 @@
 // its refusals, a cancel and the partner leaving. Webby is player 500 (the harness's character list); Lead, player
 // 70002, stands in view.
 import { expect, test } from '@playwright/test';
+import { PHONE_WINDOW_SCALE } from '../src/world/hud/phoneWindows';
 import type { Page } from '@playwright/test';
 import { NULL_ID, PacketType, TradePacket } from '@flyffweb/protocol';
 import type { AddedMover, InventoryItem, Vec3 } from '@flyffweb/protocol';
@@ -235,9 +236,11 @@ test('the asked side: the request window, its refusal, a cancel, and the partner
   expect(tradeBox.x + tradeBox.width).toBeLessThanOrEqual(view.width + 1);
   expect(tradeBox.y + tradeBox.height).toBeLessThanOrEqual(view.height + 1);
   if (isPhone()) {
-    // the phone (2026-11-14, owner: "the original theme"): Neuz's window at its own size (WndTrade.tga, 352 x 288), its names
-    // and penya in its 12 px, the grids and the buttons in it
-    expect([Math.round(tradeBox.width), Math.round(tradeBox.height)]).toEqual([352, 288]);
+    // the phone (2026-11-14, owner: "the original theme"): Neuz's window (WndTrade.tga, 352 x 288), its names and penya in
+    // its 12 px, the grids and the buttons in it; 2026-12-02 (phone-window-scale): drawn at the phone's Window Size, as
+    // every window (phoneWindows.ts, Medium 0.8)
+    expect(tradeBox.width).toBeCloseTo(352 * PHONE_WINDOW_SCALE, 0);
+    expect(tradeBox.height).toBeCloseTo(288 * PHONE_WINDOW_SCALE, 0);
     for (const selector of ['[data-trade="their-name"] span', '[data-trade="my-penya"] span']) {
       expect(await trade(page).locator(selector).evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBe(12);
     }

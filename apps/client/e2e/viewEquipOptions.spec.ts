@@ -144,6 +144,8 @@ test('the Option window\'s Game / Audio page: the radios kept or sent; trades an
     slotKeys: 'f',
     // custom (owner 2026-12-01): the Controls page's Nearby items list, as it starts: shown, a phone's at the left
     nearbyItems: true, nearbyItemsSide: 'left',
+    // 2026-12-02: the buff icons' row, the windows' opening animations, and a phone's Window Size (Medium), as they start
+    buffsVertical: false, inventoryAnimation: true, statusAnimation: true, windowSize: 1,
   });
   await shot(page, 'option-window-changed');
   // a trade request from Lead: BLOCK 3, no window

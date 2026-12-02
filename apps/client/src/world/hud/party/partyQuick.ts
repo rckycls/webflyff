@@ -77,7 +77,7 @@ export class PartyQuick {
   private view: PartyView | null = null;
 
   constructor(private readonly art: UiArt, private readonly doc: Document = document) {
-    const frame = new WindowFrame('Party Window', art, { width: WIDTH, height: BASE_HEIGHT + PITCH * 2, mobileScale: 0.63 }, doc);
+    const frame = new WindowFrame('Party Window', art, { width: WIDTH, height: BASE_HEIGHT + PITCH * 2, mobileScale: 0.63, phone: 'hud' }, doc);
     frame.element.classList.add('hud-party-quick-window');
     this.rows = Array.from({ length: ROWS }, (_, k) => {
       const row = doc.createElement('div');

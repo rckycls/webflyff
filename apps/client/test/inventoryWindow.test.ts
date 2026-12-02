@@ -1,10 +1,25 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { newVagrantOwn } from '@flyffweb/testkit';
 import { InventoryWindow, LOCKED_PLACE_TEXT } from '../src/world/hud/inventoryWindow';
 import { setLayoutBottom } from '../src/world/hud/frame';
 import { OwnState } from '../src/world/OwnState';
 import { STARTER_EQUIPMENT, newVagrant, ownAdded, ownGameData, itemProp } from './helpers/ownState';
+
+/**
+ * 2026-12-02 (phone-window-scale): the bag on a phone. frame.ts marks a phone's windows `data-mobile-window` itself
+ * (phoneWindows.ts), and the bag takes the phone's size by it, so the screen is made a phone's (before, the mark was set
+ * by hand, and the bag's first phone resize took it off again).
+ */
+function onPhone(ui: InventoryWindow, own: OwnState): void {
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true, value: (query: string) => ({ matches: query.includes('pointer: coarse'), addEventListener() {}, removeEventListener() {} }),
+  });
+  ui.frame.refit();
+  ui.update(own, true);
+}
+
+afterEach(() => { delete (window as { matchMedia?: unknown }).matchMedia; });
 
 /**
  * 2026-12-01 (owner: "102 for all"): a new Vagrant whose server still sends the old regular limit, 54 (every character
@@ -149,7 +164,7 @@ describe('inventory window', () => {
     const move = vi.fn();
     const ui = new InventoryWindow({ url: () => '', sheets: null }, data, { use: vi.fn(), equip: vi.fn(), drop: vi.fn(), move, shortcut: vi.fn() });
     document.body.append(ui.frame.element); ui.toggle(own);
-    ui.frame.element.setAttribute('data-mobile-window', ''); ui.update(own, true);
+    onPhone(ui, own);
     const tap = (selector: string) => ui.frame.element.querySelector<HTMLButtonElement>(selector)!.click();
     const actions = () => [...ui.frame.element.querySelectorAll<HTMLElement>('[data-item-action]')].map((el) => el.dataset.itemAction);
     tap('[data-bag-slot="6"]');
@@ -222,7 +237,7 @@ describe('inventory window', () => {
     const use = vi.fn(), equip = vi.fn();
     const ui = new InventoryWindow({ url: () => '', sheets: null }, data, { use, equip, drop: vi.fn(), move: vi.fn(), shortcut: vi.fn() });
     document.body.append(ui.frame.element); ui.toggle(own);
-    ui.frame.element.setAttribute('data-mobile-window', ''); ui.update(own, true);
+    onPhone(ui, own);
     const details = () => ui.frame.element.querySelector('.inventory-details');
     const tap = (selector: string) => ui.frame.element.querySelector<HTMLButtonElement>(selector)!.click();
     // Use: the action runs and the tooltip closes
@@ -284,7 +299,7 @@ describe('inventory window', () => {
     const equip = vi.fn();
     const ui = new InventoryWindow({ url: () => '', sheets: null }, data, { use: vi.fn(), equip, drop: vi.fn(), move: vi.fn(), shortcut: vi.fn() });
     document.body.append(ui.frame.element); ui.toggle(own);
-    ui.frame.element.setAttribute('data-mobile-window', ''); ui.update(own, true);
+    onPhone(ui, own);
     expect(ui.frame.element.querySelector('[data-equipment-part="2"]')!.getAttribute('aria-label')).toBe('Empty equipment slot 2');
     ui.frame.element.querySelector<HTMLButtonElement>('[data-bag-slot="6"]')!.click();
     const actions = () => [...ui.frame.element.querySelectorAll<HTMLElement>('[data-item-action]')].map((el) => el.dataset.itemAction);
@@ -312,7 +327,7 @@ describe('inventory window', () => {
       use: vi.fn(), equip: vi.fn(), drop: vi.fn(), move: vi.fn(), shortcut: vi.fn(), pickShortcut, closed,
     });
     document.body.append(ui.frame.element); ui.toggle(own);
-    ui.frame.element.setAttribute('data-mobile-window', ''); ui.update(own, true);
+    onPhone(ui, own);
     const actions = () => [...ui.frame.element.querySelectorAll<HTMLElement>('[data-item-action]')].map((el) => el.dataset.itemAction);
     const tap = (selector: string) => ui.frame.element.querySelector<HTMLButtonElement>(selector)!.click();
     tap('[data-bag-slot="7"]');
@@ -357,7 +372,7 @@ describe('inventory window', () => {
     expect(equip).not.toHaveBeenCalled();
     // the phone: Use for the ride and the fuel; the worn ride's Unequip lands
     own.equipmentObjectIds[13] = 0xffffffff; own.inventoryRevision++;
-    ui.frame.element.setAttribute('data-mobile-window', ''); ui.update(own, true);
+    onPhone(ui, own);
     const actions = () => [...ui.frame.element.querySelectorAll<HTMLElement>('[data-item-action]')].map((el) => el.dataset.itemAction);
     ui.frame.element.querySelector<HTMLButtonElement>('[data-bag-slot="3"]')!.click();
     expect(actions()).toEqual(['use', 'drop']);
@@ -382,7 +397,7 @@ describe('inventory window', () => {
     const use = vi.fn();
     const ui = new InventoryWindow({ url: () => '', sheets: null }, data, { use, equip: vi.fn(), drop: vi.fn(), move: vi.fn(), shortcut: vi.fn() });
     document.body.append(ui.frame.element); ui.toggle(own);
-    ui.frame.element.setAttribute('data-mobile-window', ''); ui.update(own, true);
+    onPhone(ui, own);
     const actions = () => [...ui.frame.element.querySelectorAll<HTMLElement>('[data-item-action]')].map((el) => el.dataset.itemAction);
     ui.frame.element.querySelector<HTMLButtonElement>('[data-bag-slot="2"]')!.click();
     expect(actions()).toEqual(['use', 'drop']);

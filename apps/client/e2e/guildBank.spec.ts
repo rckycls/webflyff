@@ -3,6 +3,7 @@
 // its count, an item taken out, penya taken out, Contribute Guild's penya, the log's first list, the close box. Each step
 // leaves a picture in the test's output folder.
 import { expect, test } from '@playwright/test';
+import { PHONE_WINDOW_SCALE } from '../src/world/hud/phoneWindows';
 import type { Page } from '@playwright/test';
 import { ENABLE_GUILD_INVENTORY, GuildBankPacket, GuildPacket, NULL_ID, decodeWorldPacket } from '@flyffweb/protocol';
 import {
@@ -136,8 +137,9 @@ test('the guild bank: Guild Warehouse, a stack in, an item and penya out, a cont
       expect(await target.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBe(12);
     }
     await expect(bank.locator('.hud-window-frame')).toHaveCSS('display', 'grid');
-    expect((await grid.locator('.hud-bank-cell').first().boundingBox())!.width).toBeGreaterThanOrEqual(32);
-    expect((await bank.locator('[data-control="WIDC_BUTTON1"]').boundingBox())!.height).toBeGreaterThanOrEqual(24);
+    // 2026-12-02 (phone-window-scale): at the phone's Window Size (phoneWindows.ts, Medium 0.8)
+    expect((await grid.locator('.hud-bank-cell').first().boundingBox())!.width).toBeGreaterThanOrEqual(32 * PHONE_WINDOW_SCALE);
+    expect((await bank.locator('[data-control="WIDC_BUTTON1"]').boundingBox())!.height).toBeGreaterThanOrEqual(24 * PHONE_WINDOW_SCALE);
     await expect(page.locator('.hud-inventory')).toHaveClass(/inventory-items-only/);
   }
 
