@@ -1,6 +1,6 @@
 import type { GroundItem, Vec3 } from '@flyffweb/protocol';
 import { toWebPosition } from '@flyffweb/formats';
-import { applyTextures, loadGltf, loopMotion, modelBoxOf } from '@flyffweb/scene';
+import { applyTextures, isSharedGeometry, loadModelCopy, loopMotion, modelBoxOf } from '@flyffweb/scene';
 import type { Ground, SceneServices } from '@flyffweb/scene';
 import { AnimationMixer, Group, Mesh, MeshStandardMaterial } from 'three';
 import type { Camera, Object3D } from 'three';
@@ -10,9 +10,13 @@ import { slideVectorUnder, touchedBy } from '../sim/object3d';
 export interface DropModel { root: Object3D; height: number; animate?(seconds: number): void; release(): void }
 export type DropLoader = (key: string, reflect?: boolean) => Promise<DropModel>;
 
-export function loadDropModel(services: Pick<SceneServices, 'store' | 'loaders' | 'textures'>): DropLoader {
+/**
+ * 2026-12-02 (asset-cache): a drop's model is a copy from the page's ModelCache when it has one (`loadModelCopy`): its
+ * release leaves the shared geometry alone and gives the copy back.
+ */
+export function loadDropModel(services: Pick<SceneServices, 'store' | 'loaders' | 'textures' | 'models'>): DropLoader {
   return async (key, reflect = false) => {
-    const gltf = await loadGltf(services.store, services.loaders.gltf, key);
+    const gltf = await loadModelCopy(services, key);
     const root = gltf.scene;
     const mixer = new AnimationMixer(root);
     let keys: string[] = [];
@@ -22,9 +26,10 @@ export function loadDropModel(services: Pick<SceneServices, 'store' | 'loaders' 
       keys = [];
       root.traverse(obj => {
         if (!(obj instanceof Mesh)) return;
-        obj.geometry.dispose();
+        if (!isSharedGeometry(obj.geometry)) obj.geometry.dispose();
         for (const mat of Array.isArray(obj.material) ? obj.material : [obj.material]) mat.dispose();
       });
+      gltf.release();
     };
     try {
       const lod = root.getObjectByName('lod0');

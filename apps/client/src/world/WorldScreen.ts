@@ -331,7 +331,7 @@ import { WorldIndicatorLayer } from './render/WorldIndicatorLayer';
 import { beautyLook, drawnHair, lookOf, ownWorn, sexChangeLook } from './render/looks';
 import type { MoverLook } from './render/looks';
 import { MoveMark } from './render/moveMark';
-import { loadHeldItems, loadMountModel, loadMoverModel, loadRideModel } from './render/moverModels';
+import { firstMotion, loadHeldItems, loadMountModel, loadMoverModel, loadRideModel } from './render/moverModels';
 import { GROUND_MOUNT_ITEM, isGroundMounted } from './mount/groundMount';
 import { guildLine, nameShown, nameTagOf } from './render/nameTags';
 import { GuildCombatBook } from './guildCombat/guildCombatBook';
@@ -464,10 +464,10 @@ function endingOf(error: unknown): string {
   return UNEXPECTED_PROBLEM;
 }
 
-/** A motion glb, looped as the client loops it (`loopMotion`). */
+/** A motion glb, looped as the client loops it (`loopMotion`); 2026-12-02 (asset-cache): loaded once (`firstMotion`). */
 async function loadMotion(services: SceneServices, key: string): Promise<LoopedMotion> {
-  const clip = (await loadGltf(services.store, services.loaders.gltf, key)).animations[0];
-  if (clip === undefined) throw new Error('the file has no animation');
+  const clip = await firstMotion(services, key);
+  if (clip === null) throw new Error('the file has no animation');
   return loopMotion(clip);
 }
 

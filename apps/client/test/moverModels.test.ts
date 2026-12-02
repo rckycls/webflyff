@@ -1,8 +1,10 @@
 // 2026-11-28 (graphics-presets): the mover models' lighter levels (render/moverModels.ts) keep what lod0 is given.
 
-import { Bone, BufferAttribute, BufferGeometry, Group, Matrix4, MeshBasicMaterial, MeshStandardMaterial, Object3D, Skeleton, SkinnedMesh, Texture } from 'three';
+import { AnimationClip, Bone, BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Skeleton, SkinnedMesh, Texture } from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { loadMoverModel } from '../src/world/render/moverModels';
+import { ModelCache, MotionCache } from '@flyffweb/scene';
+import { loadDropModel } from '../src/world/items/groundModels';
+import { loadMountModel, loadMoverModel, loadRideModel } from '../src/world/render/moverModels';
 import type { MoverLook } from '../src/world/render/looks';
 
 const NAMES = ['Bip01', 'Bip01_Pelvis'];
@@ -66,5 +68,140 @@ describe('mover models: the lighter levels', () => {
       expect(material.color.g).toBe(0);
       expect(material.color.r).toBeGreaterThan(0);
     }
+  });
+});
+
+/** A plain model glb: a triangle under `lod0`, as a ride's or a drop's. */
+function plainScene(): Group {
+  const scene = new Group();
+  const lod = new Object3D();
+  lod.name = 'lod0';
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), 3));
+  const material = new MeshStandardMaterial();
+  material.userData.texture = 'textures/item.ktx2';
+  lod.add(new Mesh(geometry, material));
+  scene.add(lod);
+  return scene;
+}
+
+/**
+ * 2026-12-02 (asset-cache): services with the page's ModelCache and MotionCache over these scenes (each load counted);
+ * a key in `failing` rejects.
+ */
+function shared(scenes: Record<string, () => Group>, failing: string[] = []) {
+  const base = services(scenes) as unknown as Record<string, unknown>;
+  const load = vi.fn(async (key: string) => {
+    if (failing.includes(key)) throw new Error(`could not load ${key}`);
+    return { scene: scenes[key]!(), animations: [] };
+  });
+  const motionLoad = vi.fn(async (key: string) => ({ animations: [new AnimationClip(key, 1, [])] }));
+  const models = new ModelCache(load, 1 << 20, 10);
+  const motions = new MotionCache(motionLoad, 10);
+  return { services: { ...base, models, motions } as unknown as Parameters<typeof loadMoverModel>[0], load, motionLoad, models };
+}
+
+const meshesOf = (root: Object3D): Mesh[] => {
+  const meshes: Mesh[] = [];
+  root.traverse((o) => { if (o instanceof Mesh) meshes.push(o); });
+  return meshes;
+};
+
+const LOOK = {
+  skeleton: 'skeletons/mvr_male.glb', parts: ['models/part_mhair01.glb'], hairColor: null, motion: () => null,
+  held: { right: null, left: null },
+} as unknown as MoverLook;
+
+describe('mover models: shared through the page (2026-12-02, asset-cache)', () => {
+  const scenes = { 'skeletons/mvr_male.glb': skeletonScene, 'models/part_mhair01.glb': partScene };
+
+  it('two movers of one look parse each glb once and share geometry', async () => {
+    const { services: page, load } = shared(scenes);
+    const a = await loadMoverModel(page)(LOOK, () => {});
+    const b = await loadMoverModel(page)(LOOK, () => {});
+    expect(load.mock.calls.map(([key]) => key).sort()).toEqual(['models/part_mhair01.glb', 'skeletons/mvr_male.glb']);
+    const [ma, mb] = [meshesOf(a.root), meshesOf(b.root)];
+    expect(ma).toHaveLength(3);
+    ma.forEach((mesh, i) => {
+      expect(mesh).not.toBe(mb[i]);
+      expect(mesh.geometry).toBe(mb[i]!.geometry);
+      expect(mesh.material).not.toBe(mb[i]!.material);
+    });
+  });
+
+  it('releasing a mover gives its copies back and leaves shared geometry', async () => {
+    const { services: page, models } = shared(scenes);
+    const a = await loadMoverModel(page)(LOOK, () => {});
+    const b = await loadMoverModel(page)(LOOK, () => {});
+    const disposed = meshesOf(b.root).map((mesh) => vi.spyOn(mesh.geometry, 'dispose'));
+    expect(models.heldCount()).toBe(2);
+
+    a.release();
+    a.release();
+    expect(models.heldCount()).toBe(2); // b still holds both
+    for (const spy of disposed) expect(spy).not.toHaveBeenCalled();
+
+    b.release();
+    expect(models.heldCount()).toBe(0);
+    expect(models.idleCount()).toBe(2);
+    for (const spy of disposed) expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('a hair tint stays on its own mover', async () => {
+    const { services: page } = shared(scenes);
+    const red = await loadMoverModel(page)({ ...LOOK, hairColor: 0xffff0000 }, () => {});
+    const green = await loadMoverModel(page)({ ...LOOK, hairColor: 0xff00ff00 }, () => {});
+    for (const mesh of meshesOf(red.root)) expect((mesh.material as MeshBasicMaterial).color.g).toBe(0);
+    for (const mesh of meshesOf(green.root)) {
+      const color = (mesh.material as MeshBasicMaterial).color;
+      expect(color.r).toBe(0);
+      expect(color.g).toBeGreaterThan(0);
+    }
+  });
+
+  it('a look that fails part-way gives back what it took', async () => {
+    const noSkeleton = shared(scenes, ['skeletons/mvr_male.glb']);
+    await expect(loadMoverModel(noSkeleton.services)(LOOK, () => {})).rejects.toThrow('could not load skeletons/mvr_male.glb');
+    expect(noSkeleton.load).toHaveBeenCalledWith('models/part_mhair01.glb');
+    expect(noSkeleton.models.heldCount()).toBe(0);
+
+    // a skeleton glb without its skeleton node: assembling fails after both copies were taken
+    const broken = shared({ ...scenes, 'skeletons/mvr_male.glb': () => new Group() });
+    await expect(loadMoverModel(broken.services)(LOOK, () => {})).rejects.toThrow('skeleton');
+    expect(broken.load).toHaveBeenCalledTimes(2);
+    expect(broken.models.heldCount()).toBe(0);
+
+    // no part could be had: the skeleton's copy goes back too
+    const noParts = shared(scenes, ['models/part_mhair01.glb']);
+    await expect(loadMoverModel(noParts.services)(LOOK, () => {})).rejects.toThrow('none of its parts');
+    expect(noParts.load).toHaveBeenCalledWith('skeletons/mvr_male.glb');
+    expect(noParts.models.heldCount()).toBe(0);
+  });
+
+  it("a ride's and a drop's models are shared and given back on release", async () => {
+    const { services: page, load, models } = shared({ 'models/item_broom.glb': plainScene });
+    const ride = await loadRideModel(page)('models/item_broom.glb');
+    const drop = await loadDropModel(page)('models/item_broom.glb');
+    expect(load).toHaveBeenCalledTimes(1);
+    const geometry = meshesOf(ride.object)[0]!.geometry;
+    expect(meshesOf(drop.root)[0]!.geometry).toBe(geometry);
+    const disposed = vi.spyOn(geometry, 'dispose');
+    ride.release();
+    drop.release();
+    expect(models.heldCount()).toBe(0);
+    expect(disposed).not.toHaveBeenCalled();
+  });
+
+  it("a mount's motions come from the page's motions, loaded once", async () => {
+    const { services: page, motionLoad } = shared({ 'skeletons/mvr_test.glb': skeletonScene, 'models/mvr_test.glb': partScene });
+    const mount = loadMountModel(page, 'mvr_test');
+    const first = await mount();
+    const second = await mount();
+    expect(first.motions.walk).not.toBeNull();
+    expect(motionLoad.mock.calls.map(([key]) => key).sort()).toEqual([
+      'motions/mvr_test/mvr_test_idle1.glb', 'motions/mvr_test/mvr_test_stand.glb', 'motions/mvr_test/mvr_test_walk.glb',
+    ]);
+    first.release();
+    second.release();
   });
 });
