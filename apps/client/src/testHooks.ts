@@ -143,6 +143,13 @@ export interface ClientHooks {
    * (render/livePortrait.ts): whether each holds a model now, and how many of its pictures were read back so far.
    */
   livePortraits?(): { face: { shown: boolean; pictures: number }; body: { shown: boolean; pictures: number } };
+  /**
+   * 2026-12-02 (asset-cache): resolves once the tiles round the last place the stage was told to look at are on screen
+   * (`WorldStage.ready`); rejects without a stage. For the load-times test.
+   */
+  mapReady?(): Promise<void>;
+  /** 2026-12-02 (asset-cache): the mover models asked for and how many of them are in (`MoverViews.progress`). */
+  models?(): { done: number; total: number };
 }
 
 declare global {
@@ -186,6 +193,13 @@ export function createClientHooks(): ClientHooks {
     display: () => current().display?.() ?? null, // 2026-11-27
     // custom (owner 2026-12-02, char-anim-mail)
     livePortraits: () => current().livePortraits?.() ?? { face: { shown: false, pictures: 0 }, body: { shown: false, pictures: 0 } },
+    // 2026-12-02 (asset-cache)
+    mapReady: async () => {
+      const hooks = current();
+      if (hooks.mapReady === undefined) throw new Error('no stage');
+      return hooks.mapReady();
+    },
+    models: () => current().models?.() ?? { done: 0, total: 0 },
   };
 }
 

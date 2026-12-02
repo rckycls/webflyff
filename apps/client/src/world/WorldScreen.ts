@@ -1200,6 +1200,12 @@ export class WorldScreen {
         face: { shown: this.faceLive?.shown === true, pictures: this.faceLive?.pictures ?? 0 },
         body: { shown: this.bodyLive?.shown === true, pictures: this.bodyLive?.pictures ?? 0 },
       }),
+      // 2026-12-02 (asset-cache): for the load-times test
+      mapReady: async () => {
+        if (this.stage === undefined) throw new Error('no stage');
+        return this.stage.ready();
+      },
+      models: () => this.views?.progress() ?? { done: 0, total: 0 },
     });
     void this.start();
   }
