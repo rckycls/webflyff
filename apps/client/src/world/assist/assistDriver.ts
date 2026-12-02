@@ -37,6 +37,17 @@ const WALK_MOVED = 1.5;
 /** The Assist walks to this far short of the main (m). */
 const WALK_SHORT = 2;
 
+/**
+ * `dwExeTarget` values of attack skills (`Resource/define.h:41-56`): EXT_MAGICSHOT 3, EXT_MAGICATK 4, EXT_AROUNDATK 11,
+ * EXT_MAGICATKSHOT 14, EXT_MENTALATK 15, EXT_MELEEATKSHOT 16, EXT_MELEEATK 17, EXT_RANGEATK 18.
+ */
+const ATTACK_EXT: ReadonlySet<number> = new Set([3, 4, 11, 14, 15, 16, 17, 18]);
+
+/** A skill the Assist may cast: one Auto Play uses (not Blinkpool) and no attack (the Assist never fights). */
+export function assistUses(skill: { useChance: number; exeTarget: number } | undefined): boolean {
+  return skill !== undefined && autoPlayUses(skill) && !ATTACK_EXT.has(skill.exeTarget);
+}
+
 export const STAND_BY_TEXT = 'Your weekly Auto Play hours are used up: your Assist stands by.';
 export const BACK_TO_WORK_TEXT = 'Your Assist is back at work.';
 export const outOfText = (name: string): string => `Your Assist is out of ${name}.`;
@@ -232,11 +243,11 @@ export class AssistDriver {
       buffs: m.buffs.list(now), flying: m.act.isFlying(), inParty };
   }
 
-  /** The Assist's skill slot holding `skill` learned, and one Auto Play uses (not Blinkpool); else -1. */
+  /** The Assist's skill slot holding `skill` learned, and one the Assist may use (`assistUses`); else -1. */
   private slotOf(skill: number): number {
     const body = this.deps.body();
     const index = body?.own()?.skills.findIndex((slot) => slot.skill === skill && slot.level > 0) ?? -1;
-    return index >= 0 && autoPlayUses(body?.data.skills.get(skill)) ? index : -1;
+    return index >= 0 && assistUses(body?.data.skills.get(skill)) ? index : -1;
   }
 
   private levelOf(skill: number): { reqMp: number; reqFp: number; cooldown: number } | undefined {

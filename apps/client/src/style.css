@@ -5903,22 +5903,22 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-auto-play :is(.auto-pot-use, .auto-farm-stats, .auto-pick-list[data-empty]) { color: #4b4b4b; }
 .hud-auto-play .auto-farm-state { color: #000000; font-weight: bold; }
 /* 2026-11-19: the check box and the word button are shared with the Awaken window and its box (custom, owner) */
-:is(.hud-auto-play, .hud-awaken-confirm) .auto-check {
+:is(.hud-auto-play, .hud-awaken-confirm, .hud-advance-assist) .auto-check {
   display: flex; align-items: center; gap: 4px; min-height: 18px; padding: 0; border: 0; background: none;
   color: #000000; font: inherit; font-weight: normal; text-align: left; cursor: pointer;
 }
-:is(.hud-auto-play, .hud-awaken-confirm) .auto-v15-check { flex: none; width: 14px; height: 14px; background-repeat: no-repeat; background-position: -14px 0; }
-:is(.hud-auto-play, .hud-awaken-confirm) .auto-v15-check[data-frame='3'] { background-position: -42px 0; }
-:is(.hud-auto-play, .hud-awaken-confirm) .auto-check:hover .auto-v15-check[data-frame='1'] { background-position: 0 0; }
-:is(.hud-auto-play, .hud-awaken-confirm) .auto-check:hover .auto-v15-check[data-frame='3'] { background-position: -28px 0; }
-:is(.hud-auto-play, .hud-awaken, .hud-redeem, .hud-quick-job, .hud-vote, .hud-quiz, .hud-pet-filter) .auto-word {
+:is(.hud-auto-play, .hud-awaken-confirm, .hud-advance-assist) .auto-v15-check { flex: none; width: 14px; height: 14px; background-repeat: no-repeat; background-position: -14px 0; }
+:is(.hud-auto-play, .hud-awaken-confirm, .hud-advance-assist) .auto-v15-check[data-frame='3'] { background-position: -42px 0; }
+:is(.hud-auto-play, .hud-awaken-confirm, .hud-advance-assist) .auto-check:hover .auto-v15-check[data-frame='1'] { background-position: 0 0; }
+:is(.hud-auto-play, .hud-awaken-confirm, .hud-advance-assist) .auto-check:hover .auto-v15-check[data-frame='3'] { background-position: -28px 0; }
+:is(.hud-auto-play, .hud-awaken, .hud-redeem, .hud-quick-job, .hud-vote, .hud-quiz, .hud-pet-filter, .hud-advance-assist) .auto-word {
   box-sizing: border-box; min-width: 22px; height: 22px; padding: 0 6px; border: 1px solid #a3a3a3; border-radius: 5px;
   background: linear-gradient(#ffffff, #f6f6f6 45%, #e1e1e1 55%, #f3f3f3); box-shadow: inset 0 1px 0 #ffffff, 0 1px 1px #00000033;
   color: #ffffff; font: bold 11px/20px Verdana, Tahoma, sans-serif; white-space: nowrap; cursor: pointer;
   text-shadow: 1px 0 #7d7d7d, -1px 0 #7d7d7d, 0 1px #7d7d7d, 0 -1px #7d7d7d, 1px 1px #7d7d7d;
 }
-:is(.hud-auto-play, .hud-awaken, .hud-redeem, .hud-quick-job, .hud-vote, .hud-quiz, .hud-pet-filter) .auto-word:active:not(:disabled) { background: linear-gradient(#e9e9e9, #dadada); }
-:is(.hud-auto-play, .hud-awaken, .hud-redeem, .hud-quick-job, .hud-vote, .hud-quiz, .hud-pet-filter) .auto-word:disabled { opacity: 0.5; cursor: default; }
+:is(.hud-auto-play, .hud-awaken, .hud-redeem, .hud-quick-job, .hud-vote, .hud-quiz, .hud-pet-filter, .hud-advance-assist) .auto-word:active:not(:disabled) { background: linear-gradient(#e9e9e9, #dadada); }
+:is(.hud-auto-play, .hud-awaken, .hud-redeem, .hud-quick-job, .hud-vote, .hud-quiz, .hud-pet-filter, .hud-advance-assist) .auto-word:disabled { opacity: 0.5; cursor: default; }
 /* custom (owner 2026-11-19): the Awaken window (items/awakenWindow.ts): Awaken as wide as Cancel's picture, the awakening's
    lines in the tooltip's blue on the box of words, "Not awakened" in black, the box's check box in its words' font */
 .hud-awaken [data-control="WIDC_AWAKEN"] .auto-word {
@@ -5940,7 +5940,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-auto-play .auto-pick { border: 1px solid #d8b8a4; border-radius: 3px; background: #ffffff; color: #000000; font: 11px Verdana, Tahoma, sans-serif; }
 .hud-auto-play .auto-pick .auto-icon { width: 24px; height: 24px; }
 @media (max-width: 1600px) and (pointer: coarse) {
-  :is(.hud-auto-play, .hud-awaken-confirm) .auto-check { min-height: 28px; }
+  :is(.hud-auto-play, .hud-awaken-confirm, .hud-advance-assist) .auto-check { min-height: 28px; }
   .hud-auto-play .auto-word { min-width: 30px; height: 30px; font-size: 12px; line-height: 28px; }
   /* 2026-11-20: the Start / Stop bar a finger's size */
   .hud-auto-play .auto-play-tabs { height: calc(100% - 38px); }
@@ -6358,4 +6358,53 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
   .hud-dungeons[data-mobile-window] { font-size: 12px; }
   .hud-dungeons[data-phone] .hud-res-list-rows > [role='option'] { height: 36px; line-height: 36px; }
   .hud-dungeons[data-phone] :is([data-control='WIDC_READY'], [data-control='WIDC_ENTER'], [data-control='WIDC_RETURN'], [data-control='WIDC_LEAVE'])::after { content: ''; position: absolute; inset: -8px; }
+}
+
+/* custom (owner 2026-12-02): the Advance Assist window (hud/advanceAssist/advanceAssistWindow.ts), in Auto Play's V15 look:
+   the log-in and pick pages and the four tabs as pale group boxes, the captions in the statics' blue, Neuz's slots */
+.hud-advance-assist > .hud-window-body { box-sizing: border-box; padding: 4px; overflow: hidden; }
+.hud-advance-assist .assist-tabs { height: 100%; }
+.hud-advance-assist .assist-tabs[hidden] { display: none; }
+.hud-advance-assist :is(.auto-play-tabs .hud-gc-page, .assist-login, .assist-pick-page) {
+  box-sizing: border-box; border: 1px solid #d8b8a4; border-radius: 3px; background: #fffaf6; color: #000000;
+  font: 12px/15px Verdana, Tahoma, sans-serif;
+}
+.hud-advance-assist :is(.assist-login, .assist-pick-page) { height: 100%; padding: 8px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
+.hud-advance-assist :is(.assist-login, .assist-pick-page)[hidden] { display: none; }
+.hud-advance-assist :is(.auto-farm-caption, .auto-pot-name, .assist-field > span) { color: #2e70a9; font-weight: normal; }
+.hud-advance-assist :is(.assist-hint, .assist-login-state, .auto-pick-list[data-empty]) { color: #4b4b4b; }
+.hud-advance-assist .assist-field { display: flex; align-items: center; gap: 6px; }
+.hud-advance-assist .assist-field > span { flex: none; width: 110px; }
+.hud-advance-assist .assist-field > input {
+  flex: 1 1 auto; min-width: 0; height: 22px; box-sizing: border-box; padding: 0 4px; border: 1px solid #a3a3a3;
+  border-radius: 3px; background: #ffffff; color: #000000; font: 12px Verdana, Tahoma, sans-serif;
+}
+.hud-advance-assist .assist-login > .auto-word { align-self: flex-start; min-width: 84px; }
+.hud-advance-assist .assist-title { font-weight: bold; }
+.hud-advance-assist .assist-line { display: flex; align-items: center; gap: 4px; min-height: 18px; }
+.hud-advance-assist .assist-value { font-weight: bold; }
+.hud-advance-assist .assist-buttons { display: flex; flex-wrap: wrap; gap: 4px; }
+.hud-advance-assist .assist-notices {
+  flex: 1 1 auto; min-height: 48px; overflow-y: auto; overscroll-behavior: contain; padding: 2px 4px;
+  border: 1px solid #d8b8a4; background: #ffffff; color: #4b4b4b; font-size: 11px;
+}
+.hud-advance-assist .assist-setups { display: flex; gap: 10px; }
+.hud-advance-assist .assist-skill-rows { display: flex; flex-direction: column; gap: 2px; }
+.hud-advance-assist .assist-skill-row { display: flex; align-items: center; gap: 3px; }
+.hud-advance-assist .assist-skill-row .auto-icon { width: 22px; height: 22px; }
+.hud-advance-assist .assist-skill-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-advance-assist .assist-pick-chars { display: flex; flex-direction: column; gap: 4px; }
+.hud-advance-assist .assist-char { text-align: left; cursor: pointer; }
+.hud-advance-assist .auto-slot {
+  width: 34px; height: 34px; padding: 1px; border: 0; border-radius: 0;
+  background: var(--v15-slot, #f3e4d8) 0 0 / 100% 100% no-repeat;
+}
+.hud-advance-assist .auto-slot .auto-icon { width: 32px; height: 32px; }
+.hud-advance-assist .auto-slot-clear { position: absolute; top: -4px; right: -4px; width: 16px; min-width: 0; height: 16px; padding: 0; font-size: 10px; line-height: 14px; }
+.hud-advance-assist .auto-pick { border: 1px solid #d8b8a4; border-radius: 3px; background: #ffffff; color: #000000; font: 11px Verdana, Tahoma, sans-serif; }
+.hud-advance-assist .auto-pick .auto-icon { width: 24px; height: 24px; }
+@media (max-width: 1600px) and (pointer: coarse) {
+  .hud-advance-assist .auto-word { min-width: 30px; height: 30px; font-size: 12px; line-height: 28px; }
+  .hud-advance-assist .assist-field > input { height: 30px; font-size: 14px; }
+  .hud-advance-assist .auto-play-tabs .hud-gc-page { font-size: 12px; }
 }

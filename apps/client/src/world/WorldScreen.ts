@@ -239,6 +239,13 @@ import { PetFilterWindow } from './hud/petFilterWindow';
 import { TeleportWindow } from './hud/teleportWindow'; // custom (owner 2026-11-19)
 import { DungeonHud, NO_RUN } from './dungeon/dungeonHud'; // custom (owner 2026-12-01): the daily dungeon
 import type { DungeonRunInfo } from './dungeon/dungeonWindow';
+import { AdvanceAssist } from './assist/advanceAssist'; // custom (owner 2026-12-02): Advance Assist
+import type { AssistHost } from './assist/advanceAssist';
+import { assistUses } from './assist/assistDriver';
+import type { AssistMainView } from './assist/assistDriver';
+import { AdvanceAssistWindow } from './hud/advanceAssist/advanceAssistWindow';
+import type { AdvanceAssistWindowDeps, AssistChoice } from './hud/advanceAssist/advanceAssistWindow';
+import { clientConfig } from '../config';
 import { ItemDirectoryWindow } from './directory/itemDirectoryWindow'; // custom (owner 2026-11-24)
 import { loadItemDirectory } from './directory/directoryData'; // custom (owner 2026-11-24)
 import { QuickJobChangeWindow } from './jobs/quickJobChangeWindow'; // custom (owner 2026-11-20)
@@ -445,6 +452,8 @@ const messageOf = (error: unknown): string => (error instanceof Error ? error.me
 const autoPlayStorage = (): Storage | null => { try { return globalThis.localStorage ?? null; } catch { return null; } };
 /** custom (owner 2026-11-15): Auto Play's chat lines (V15 has no colour of its own for them): a light orange. */
 const AUTO_PLAY_COLOR = 0xffffb44a;
+/** custom (owner 2026-12-02): the Assist this near the main (m, on the ground) is "With you" in its window. */
+const ASSIST_NEAR = 30;
 /** custom (owner 2026-11-15): the pickup lines Auto Play reads (Resource/defineText.h:244-274). */
 const TID_GAME_LACKSPACE = 626;
 const TID_GAME_REAPITEM = 628;
@@ -939,6 +948,14 @@ export class WorldScreen {
    */
   private dungeonHud: DungeonHud | undefined;
   private dungeonRun: DungeonRunInfo = NO_RUN;
+  /**
+   * custom (owner 2026-12-02): Advance Assist (assist/advanceAssist.ts): the page's Assist, which outlives this screen (a
+   * drop suspends it, the reconnected main's screen attaches it again), and this world's window for it (Start -> Extras).
+   */
+  private advanceAssist: AdvanceAssist | undefined;
+  private advanceAssistWindow: AdvanceAssistWindow | undefined;
+  /** custom (owner 2026-12-02): the page's channel opener, for the Assist's own login (assist/assistSession.ts). */
+  private readonly assistOpen: OpenChannel;
   /** custom (owner 2026-11-24): the Item Directory, from Start -> Extras; its catalog loads the first time it opens. */
   private itemDirectoryWindow: ItemDirectoryWindow | undefined;
   /** custom (owner 2026-11-20): the Redeem Code window, from the Start menu's Extras folder (codes/redeemCodeWindow.ts). */
@@ -1105,6 +1122,7 @@ export class WorldScreen {
     this.votePopUpAsked = reconnected; // custom (owner 2026-11-26)
     // the session takes over the login-server connection first, so that an ending below closes it too
     this.session = new WorldSession(open, entry, (event) => this.onEvent(event));
+    this.assistOpen = open; // custom (owner 2026-12-02)
     this.shown = new Promise<void>((resolve, reject) => {
       this.resolveShown = resolve;
       this.rejectShown = reject;
@@ -1503,6 +1521,11 @@ export class WorldScreen {
       // custom (owner 2026-11-19): Bozman's Craft Card's answer (SNAPSHOTTYPE_CRAFT_CARD, the World's patch)
       if (value.type === 'craftCard') { if (objectId === self?.objectId) this.itemNpc?.craftCard.onResult(value); continue; }
       // custom (owner 2026-12-01): the daily dungeon's list, ready check, chest and run (the own player's only)
+      // custom (owner 2026-12-02): Advance Assist: the pair as the World tells the main
+      if (value.type === 'assistState') {
+        if (self === undefined || objectId === self.objectId) this.assist().mainMessage(value);
+        continue;
+      }
       if (value.type === 'dungeonList' || value.type === 'dungeonReady' || value.type === 'dungeonChest' || value.type === 'dungeonRun') {
         if (self === undefined || objectId === self.objectId) this.onDungeon(value);
         continue;
@@ -2915,6 +2938,10 @@ export class WorldScreen {
       itemName: (id) => this.data?.itemProps.get(id)?.name ?? `Item #${id}`,
     }, doc);
     this.dungeonHud.setRun(this.dungeonRun);
+    // custom (owner 2026-12-02): Advance Assist: the page's Assist (attached once; a reconnected main finds it again) and
+    // this world's window for it
+    this.assist();
+    this.advanceAssistWindow = new AdvanceAssistWindow(this.hudArt!, this.advanceAssistDeps(), doc);
     // custom (owner 2026-11-19): the Teleport window: its own lines in the colour of V15's refusals; the World checks it all again
     this.teleportWindow = new TeleportWindow({
       authorization: () => this.world?.self()?.added.player?.authorization ?? 0,
@@ -3495,6 +3522,7 @@ export class WorldScreen {
       this.petFilterWindow.element, // custom (owner 2026-11-16)
       this.teleportWindow.element, // custom (owner 2026-11-19)
       ...this.dungeonHud.elements, // custom (owner 2026-12-01)
+      this.advanceAssistWindow.frame.element, // custom (owner 2026-12-02)
       this.redeemCodeWindow.element, // custom (owner 2026-11-20)
       this.quickJobWindow.element, // custom (owner 2026-11-20)
       this.itemDirectoryWindow.element, // custom (owner 2026-11-24)
@@ -4691,6 +4719,7 @@ export class WorldScreen {
     const chordJump = this.tap!.takeChordJump();
     const walkKey = this.walkKey!.held();
     this.autoPlay?.step(); // custom (owner 2026-11-15): Auto Play, before the loop and the controls read their commands
+    this.advanceAssist?.step(); // custom (owner 2026-12-02): the Assist's own world and its brain, after Auto Play
     this.saverScreen?.step(world.nowMs()); // custom (owner 2026-11-15): the battery saver's own clock
     // Piece 7 M5: the world's fly (CWorld::m_bFly) from the worlds without flight
     world.worldFly = !(this.data?.noFlyWorlds.has(this.worldId) ?? false);
@@ -5137,6 +5166,7 @@ this.follow(world, stage);
     if (this.own !== undefined && this.skillWindow?.isOpen === true) this.skillWindow.update(this.own);
     if (this.motionWindow?.isOpen === true) this.motionWindow.refresh(); // 2026-11-14: the phone's pick marks
     if (this.autoPlayWindow?.isOpen === true) this.autoPlayWindow.refresh(); // custom (owner 2026-11-15)
+    if (this.advanceAssistWindow?.frame.isOpen === true) this.advanceAssistWindow.refresh(); // custom (owner 2026-12-02)
     this.awaken?.update(); // custom (owner 2026-11-19): its slots and panel follow the bag; nothing while closed
     this.autoButton?.refresh(); // custom (owner 2026-11-15)
     // custom (owner 2026-11-28): the Quiz Event's icon and window follow the poller and the server's timers
@@ -5208,6 +5238,7 @@ this.follow(world, stage);
     if (window === 'itemDirectory') { this.itemDirectoryWindow?.toggle(); return; } // custom (owner 2026-11-24): the Item Directory
     if (window === 'vote') { this.voteWindow?.toggle(); return; } // custom (owner 2026-11-26): the GTOP100 Vote window
     if (window === 'dungeons') { this.dungeonHud?.toggle(); return; } // custom (owner 2026-12-01): the Dungeons window
+    if (window === 'advanceAssist') { this.advanceAssistWindow?.toggle(); return; } // custom (owner 2026-12-02): Advance Assist
     if (window === 'quiz') { this.quizWindow?.toggle(); return; } // custom (owner 2026-11-28): the Quiz Event window
     if (window === 'partyFinder') { this.partyHud?.finder.toggle(); return; } // custom (owner 2026-11-30): the Party Finder
     if (window === 'guildFinder') { this.guildHud?.finder.toggle(); return; } // custom (owner 2026-11-30): the Guild Finder
@@ -5637,6 +5668,101 @@ this.follow(world, stage);
       worldId: this.worldId, pos: self.act.body.pos,
     });
     return allowed ? play.nearestMonster(lineCheck)?.objectId ?? null : null;
+  }
+
+  /** custom (owner 2026-12-02): the page's Advance Assist for this main, attached once per screen (assist/advanceAssist.ts). */
+  private assist(): AdvanceAssist {
+    this.advanceAssist ??= AdvanceAssist.attach(this.assistHost());
+    return this.advanceAssist;
+  }
+
+  /** custom (owner 2026-12-02): what this screen lends the Assist; every call reads the screen as it is then. */
+  private assistHost(): AssistHost {
+    const session = this.session;
+    return {
+      open: this.assistOpen,
+      certifierAddress: clientConfig.certifierAddress,
+      data: () => this.data!,
+      ground: (worldId) => (worldId === this.worldId ? this.ground : undefined),
+      loadMotion: (key) => (this.services === undefined ? Promise.reject(new Error('The world is not drawn yet.')) : loadMotion(this.services, key)),
+      entry: () => ({ serverId: this.entry.serverId, channelId: this.entry.channelId, playerId: this.entry.character.playerId }),
+      mainView: () => this.assistMainView(),
+      mainParty: () => {
+        const memberIds = this.party.members.map((m) => m.playerId);
+        const leaderId = memberIds[0] ?? 0;
+        return { leaderId, leaderName: this.world?.moverByPlayerId(leaderId)?.name ?? '', memberIds };
+      },
+      mainSession: {
+        sendAssistBind: (otherPlayerId, role) => session.sendAssistBind(otherPlayerId, role),
+        sendAssistSummon: () => session.sendAssistSummon(),
+        sendAssistUnbind: () => session.sendAssistUnbind(),
+      },
+      invite: (playerId) => this.inviteToParty(playerId),
+      say: (text) => this.hud?.messages.add(text, this.data?.texts.get('TID_GAME_LACKMONEY')?.color ?? 0xffffffff),
+      limit: { leftMin: () => autoPlayLimit.leftMin(), tick: (ms) => void autoPlayLimit.tick(ms) },
+    };
+  }
+
+  /** custom (owner 2026-12-02): the main as the Assist's brain reads it (its HP is the own gauge, its buffs the own list). */
+  private assistMainView(): AssistMainView | undefined {
+    const world = this.world, self = world?.self(), own = this.own;
+    if (world === undefined || self === undefined || own === undefined) return undefined;
+    return {
+      objectId: self.objectId, playerId: this.entry.character.playerId, worldId: this.worldId, hp: own.hp, maxHp: own.maxHp(),
+      pos: self.act.body.pos, dead: self.act.isDie(), flying: self.act.isFlying(), buffs: self.buffs.list(world.nowMs()),
+    };
+  }
+
+  /** custom (owner 2026-12-02): what the Advance Assist window reads: the Assist's own skills and bag, where it is. */
+  private advanceAssistDeps(): AdvanceAssistWindowDeps {
+    const own = () => this.advanceAssist?.session.assistBody()?.own();
+    const icon = (file: string | undefined | null): string | null => (file ? this.hudArt!.url(file) : null);
+    return {
+      model: () => this.advanceAssist,
+      jobName: (job) => this.data?.jobs[job]?.title ?? '',
+      skillChoices: () => {
+        const skills = this.data?.skills, slots = own()?.skills ?? [];
+        const out = new Map<number, AssistChoice>();
+        for (const slot of slots) {
+          const skill = slot.level > 0 ? skills?.get(slot.skill) : undefined;
+          // learned, and one the Assist may cast: no attack, no Blinkpool (assistUses)
+          if (skill !== undefined && !out.has(skill.id) && assistUses(skill)) out.set(skill.id, { id: skill.id, name: skill.name, icon: icon(skill.icon) });
+        }
+        return [...out.values()];
+      },
+      skill: (id) => {
+        const skill = this.data?.skills.get(id);
+        return skill === undefined ? null : { id, name: skill.name, icon: icon(skill.icon) };
+      },
+      potionChoices: () => {
+        const inventory = own()?.inventory ?? null, props = this.data?.itemProps;
+        if (!inventory || !props) return [];
+        const seen = new Map<number, AssistChoice>();
+        for (const item of inventory.values()) {
+          const prop = props.get(item.itemId);
+          if (prop === undefined || !isPotionProp(prop) || item.count <= 0 || seen.has(item.itemId)) continue;
+          seen.set(item.itemId, { id: item.itemId, name: prop.name, icon: icon(prop.icon), count: countOf(inventory, item.itemId) });
+        }
+        return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
+      },
+      item: (id) => {
+        const prop = this.data?.itemProps.get(id);
+        return prop === undefined ? null : { id, name: prop.name, icon: icon(prop.icon) };
+      },
+      count: (id) => { const inventory = own()?.inventory; return inventory ? countOf(inventory, id) : 0; },
+      place: () => this.assistPlace(),
+      inParty: () => { const id = this.advanceAssist?.session.character?.playerId; return id !== undefined && this.party.isMember(id); },
+    };
+  }
+
+  /** custom (owner 2026-12-02): the Status tab's place: with the main (near, in its world), far away, or left behind. */
+  private assistPlace(): string {
+    const assist = this.advanceAssist, pair = assist?.pair, body = assist?.session.assistBody();
+    if (pair === undefined || pair.state !== 2) return '';
+    if (!pair.withMain) return 'Left behind';
+    const a = this.world?.self()?.act.body.pos, b = body?.self()?.act.body.pos;
+    if (a === undefined || b === undefined || body!.worldId() !== this.worldId) return 'Far away';
+    return Math.hypot(a[0] - b[0], a[2] - b[2]) <= ASSIST_NEAR ? 'With you' : 'Far away';
   }
 
   /** custom (owner 2026-11-15): the bag's potions, refreshers, food and pills, one entry per item, for the Potions tab. */
@@ -7428,6 +7554,9 @@ this.follow(world, stage);
     // custom (owner 2026-12-01): the dungeon windows' timers stop with the world; `dungeonRun` stays for the next world
     this.dungeonHud?.dispose();
     this.dungeonHud = undefined;
+    // custom (owner 2026-12-02): the Advance Assist window goes with the world (the next one makes it again); the Assist stays
+    this.advanceAssistWindow?.dispose();
+    this.advanceAssistWindow = undefined;
     // custom (owner 2026-11-28): the quiz's polls stop, its window goes (the next world makes them again and asks the
     // server where the player is: no timer restarts); its icon goes with the shortcuts
     this.quizWatch?.stop();
@@ -7674,6 +7803,9 @@ this.follow(world, stage);
   private end(message: string | undefined): void {
     if (this.over) return;
     this.over = true;
+    // custom (owner 2026-12-02): the main leaves the game: the Assist unpairs and logs out (before the main's session closes)
+    this.advanceAssist?.detach();
+    this.advanceAssist = undefined;
     this.teardown(message);
     this.onEnd(message);
   }
@@ -7712,6 +7844,9 @@ this.follow(world, stage);
       playerId: entry.character.playerId,
     };
     entry.passwordHash = '';
+    // custom (owner 2026-12-02): the Assist leaves too and waits for the main's reconnect (its next screen attaches it)
+    this.advanceAssist?.suspend();
+    this.advanceAssist = undefined;
     this.session.leave();
     this.releaseControls();
     this.moverMenu?.close();
