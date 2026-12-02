@@ -340,7 +340,7 @@ import { WorldIndicatorLayer } from './render/WorldIndicatorLayer';
 import { beautyLook, drawnHair, lookOf, ownWorn, sexChangeLook } from './render/looks';
 import type { MoverLook } from './render/looks';
 import { MoveMark } from './render/moveMark';
-import { loadHeldItems, loadMountModel, loadMoverModel, loadRideModel } from './render/moverModels';
+import { firstMotion, loadHeldItems, loadMountModel, loadMoverModel, loadRideModel } from './render/moverModels';
 import { GROUND_MOUNT_ITEM, isGroundMounted } from './mount/groundMount';
 import { guildLine, nameShown, nameTagOf } from './render/nameTags';
 import { GuildCombatBook } from './guildCombat/guildCombatBook';
@@ -473,10 +473,10 @@ function endingOf(error: unknown): string {
   return UNEXPECTED_PROBLEM;
 }
 
-/** A motion glb, looped as the client loops it (`loopMotion`). */
+/** A motion glb, looped as the client loops it (`loopMotion`); 2026-12-02 (asset-cache): loaded once (`firstMotion`). */
 async function loadMotion(services: SceneServices, key: string): Promise<LoopedMotion> {
-  const clip = (await loadGltf(services.store, services.loaders.gltf, key)).animations[0];
-  if (clip === undefined) throw new Error('the file has no animation');
+  const clip = await firstMotion(services, key);
+  if (clip === null) throw new Error('the file has no animation');
   return loopMotion(clip);
 }
 
@@ -1238,6 +1238,12 @@ export class WorldScreen {
         face: { shown: this.faceLive?.shown === true, pictures: this.faceLive?.pictures ?? 0 },
         body: { shown: this.bodyLive?.shown === true, pictures: this.bodyLive?.pictures ?? 0 },
       }),
+      // 2026-12-02 (asset-cache): for the load-times test
+      mapReady: async () => {
+        if (this.stage === undefined) throw new Error('no stage');
+        return this.stage.ready();
+      },
+      models: () => this.views?.progress() ?? { done: 0, total: 0 },
     });
     void this.start();
   }
@@ -1976,10 +1982,13 @@ export class WorldScreen {
     const report = (message: string): void => {
       if (!this.over) overlay.error(message);
     };
-    const models = effectModelProvider(async (key) => (await loadGltf(services.store, services.loaders.gltf, key)).scene, report);
+    // 2026-12-02 (asset-cache): the effect models are kept from world to world (the page's store and overlay last as long
+    // as the screen), so that a spell's model is not loaded again after a teleport; teardown lets them go
+    const models = (this.effectModels ??= effectModelProvider(
+      async (key) => (await loadGltf(services.store, services.loaders.gltf, key)).scene, report,
+    ));
     const renderer = new EffectRenderer(stage.scene, (key) => textures.get(key), (key) => models.get(key));
     this.effectTextures = textures;
-    this.effectModels = models;
     this.effectRenderer = renderer;
     const effects = new EffectManager(this.data!, (key) => services.store.json<WebEffect>(key), renderer, neuzRandom, report);
     this.effects = effects;
@@ -7703,7 +7712,8 @@ this.follow(world, stage);
     this.dungeonBarriers = undefined;
     this.effectRenderer?.dispose();
     this.effectTextures?.dispose();
-    this.effectModels?.dispose();
+    // 2026-12-02 (asset-cache): the effect models stay for the next world (the renderer never disposes their geometry,
+    // EffectRenderer.ts); teardown lets them go
     this.particleLayer?.dispose(); // pets R1
     this.petWindows?.dispose(); // pets R2
     this.petWindows = undefined;
@@ -7886,6 +7896,8 @@ this.follow(world, stage);
     this.stopWatchingWindows();
     this.stopAsking();
     this.disposeWorld();
+    this.effectModels?.dispose(); // 2026-12-02 (asset-cache): kept across worlds, let go of with the screen
+    this.effectModels = undefined;
     this.loading?.dispose(); // 2026-11-20
     this.page?.holder.remove();
     this.element.remove();

@@ -23,6 +23,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 import { geometryBytes } from '../src/overlay/gpuMemory';
 import { LOD_DISTANCES, OBJECT_DISTANCES, OBJECT_DISTANCE_ROWS, ObjectPool } from '../src/world/objects';
+import { ObjectModels } from '../src/world/objectModels';
 
 const SIDE = MAP_SIZE + 1;
 const PATCHES = NUM_PATCHES_PER_SIDE * NUM_PATCHES_PER_SIDE;
@@ -468,3 +469,95 @@ describe('ObjectPool', () => {
 function heldKeys(mock: { mock: { calls: [string | null][] } }): string[] {
   return mock.mock.calls.flatMap(([key]) => (key === null ? [] : [key])).sort();
 }
+
+// 2026-12-02 (asset-cache): the models' templates are the page's (SceneServices.objectModels), shared by the stages one
+// after another, and kept idle a while after the last tile placing them is gone.
+describe('ObjectModels', () => {
+  function shared(idleBytes: number) {
+    const base = setup();
+    const loaders = { gltf: base.gltf as unknown as Pick<GLTFLoader, 'parseAsync'> };
+    const models = new ObjectModels(base.store, loaders, base.cache, base.overlay, idleBytes);
+    const newPool = (): ObjectPool => new ObjectPool(base.store, loaders, base.cache, base.overlay, models);
+    return { ...base, models, newPool };
+  }
+  const TRIANGLE_BYTES = geometryBytes(triangle());
+
+  it('keeps a model idle after its last tile and gives it to the next pool without parsing', async () => {
+    const { models, newPool, gltf, cache } = shared(10 * 1024 * 1024);
+    const first = newPool();
+    const group = await first.place(makeTile(0, 0, [at(BOX, 1, 0, -1)]), manifest);
+    const geometry = instancesOf(group)[0]!.geometry;
+    const dispose = vi.spyOn(geometry, 'dispose');
+    first.dispose();
+    expect(models.heldCount()).toBe(0);
+    expect(models.idleCount()).toBe(1);
+
+    const second = newPool();
+    const again = await second.place(makeTile(0, 0, [at(BOX, 1, 0, -1)]), manifest);
+    expect(gltf.parseAsync).toHaveBeenCalledTimes(1);
+    expect(cache.release).not.toHaveBeenCalled();
+    expect(dispose).not.toHaveBeenCalled();
+    expect(instancesOf(again)[0]!.geometry).toBe(geometry);
+    expect(second.modelCount()).toBe(1);
+    expect(models.idleCount()).toBe(0);
+  });
+
+  it('disposes idle models past the cap, oldest first', async () => {
+    // the tree's three levels fill the cap
+    const { models, newPool, cache } = shared(3 * TRIANGLE_BYTES);
+    const pool = newPool();
+    const box = await pool.place(makeTile(0, 0, [at(BOX, 1, 0, -1)]), manifest);
+    const tree = await pool.place(makeTile(1, 0, [at(TREE, 600, 0, -1)]), manifest);
+    const boxDispose = vi.spyOn(instancesOf(box)[0]!.geometry, 'dispose');
+    const treeDispose = instancesOf(tree).map((mesh) => vi.spyOn(mesh.geometry, 'dispose'));
+
+    pool.releaseTile('0_0');
+    pool.releaseTile('1_0');
+
+    expect(boxDispose).toHaveBeenCalledTimes(1);
+    for (const spy of treeDispose) expect(spy).not.toHaveBeenCalled();
+    expect(cache.release.mock.calls.map(([key]) => key)).toEqual(['textures/box.ktx2']);
+    expect(models.idleCount()).toBe(1);
+  });
+
+  it("2026-12-02 (review): counts an idle model's textures against the cap, not only its geometry", async () => {
+    // the box's geometry fits the cap, its 256 x 256 texture (held while the model is kept) does not
+    const { models, newPool, cache, texture } = shared(10 * TRIANGLE_BYTES);
+    texture.image = { width: 256, height: 256 };
+    const pool = newPool();
+    const box = await pool.place(makeTile(0, 0, [at(BOX, 1, 0, -1)]), manifest);
+    const dispose = vi.spyOn(instancesOf(box)[0]!.geometry, 'dispose');
+
+    pool.releaseTile('0_0');
+
+    expect(models.idleCount()).toBe(0);
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(cache.release.mock.calls.map(([key]) => key)).toEqual(['textures/box.ktx2']);
+  });
+
+  it('loads a model again after a failure', async () => {
+    const { models, newPool, gltf, overlay } = shared(10 * 1024 * 1024);
+    const pool = newPool();
+    await pool.place(makeTile(0, 0, [at(BROKEN, 1, 0, -1)]), manifest);
+    pool.releaseTile('0_0');
+    expect(models.idleCount()).toBe(0);
+    await pool.place(makeTile(0, 0, [at(BROKEN, 1, 0, -1)]), manifest);
+
+    expect(gltf.parseAsync).toHaveBeenCalledTimes(2);
+    expect(overlay.error).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a model released while it loads idle once it arrives, and hands it back', async () => {
+    const { models, newPool, gltf } = shared(10 * 1024 * 1024);
+    const pool = newPool();
+    const placing = pool.place(makeTile(0, 0, [at(BOX, 1, 0, -1)]), manifest);
+    pool.releaseTile('0_0');
+    await placing;
+    await flush();
+    expect(models.idleCount()).toBe(1);
+
+    await pool.place(makeTile(0, 0, [at(BOX, 1, 0, -1)]), manifest);
+    expect(gltf.parseAsync).toHaveBeenCalledTimes(1);
+    expect(models.heldCount()).toBe(1);
+  });
+});

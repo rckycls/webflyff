@@ -82,9 +82,11 @@ interface Setup {
   /** `startPreloading` is called before the first update (the default), as the world calls it once it is on screen. */
   preload?: boolean;
   water?: Pick<WaterSurfaces, 'tile'>;
+  /** 2026-12-02 (asset-cache): tiles kept out of range (StreamerDeps.parked). */
+  parked?: number;
 }
 
-function setup({ missing = [], failing = [], held = [], instantTextures = true, tile = makeTile, preload = true, water }: Setup = {}) {
+function setup({ missing = [], failing = [], held = [], instantTextures = true, tile = makeTile, preload = true, water, parked }: Setup = {}) {
   const heldDownloads = new Map<string, () => void>();
   const store = {
     tile: vi.fn(async (_world: string, x: number, y: number): Promise<WebTile | null> => {
@@ -109,7 +111,7 @@ function setup({ missing = [], failing = [], held = [], instantTextures = true, 
   const textures = fakeTextures(instantTextures);
   const scene = new Scene();
   const prepare = vi.fn((_object: Object3D) => {});
-  const streamer = new TileStreamer('wdtest', makeManifest(), store, scene, { textures, objects, shapes, overlay, prepare, water });
+  const streamer = new TileStreamer('wdtest', makeManifest(), store, scene, { textures, objects, shapes, overlay, prepare, water, parked });
   if (preload) streamer.startPreloading();
   const gpuBytes = () => overlay.addGpuBytes.mock.calls.reduce((sum, [n]) => sum + n, 0);
   const release = (key: string) => heldDownloads.get(key)?.();
@@ -439,6 +441,114 @@ describe('TileStreamer', () => {
     expect(scene.children).toHaveLength(0);
     expect(streamer.loaded()).toEqual([]);
     expect(objects.releaseTile).toHaveBeenCalledTimes(24);
+    expect(textures.release).toHaveBeenCalledTimes(textures.acquire.mock.calls.length);
+    expect(gpuBytes()).toBe(0);
+  });
+});
+
+/** The keys of the 5 x 5 round tile (x, y). */
+function windowOf(x: number, y: number): string[] {
+  const { visible, preload } = tilesInRange({ x, y }, 1, [30, 30]);
+  return [...visible, ...preload];
+}
+
+describe('TileStreamer: parked tiles (2026-12-02, asset-cache)', () => {
+  it('parks a tile that leaves range and puts it back without loading it again', async () => {
+    const { store, streamer, scene, groups, objects } = setup({ parked: 25 });
+    streamer.update(middleOf(5, 5));
+    await flush();
+    streamer.update(middleOf(9, 5));
+    await flush();
+    expect(streamer.parkedCount()).toBe(20); // columns 3 to 6
+    expect(objects.releaseTile).not.toHaveBeenCalled();
+    expect(groups.get('5_5')!.parent).toBeNull();
+
+    streamer.update(middleOf(5, 5));
+    await flush();
+
+    const asked = requested(store);
+    expect(new Set(asked).size).toBe(asked.length);
+    expect(asked).toHaveLength(25 + 20);
+    for (const key of tilesInRange({ x: 5, y: 5 }, 1, [30, 30]).visible) expect(groups.get(key)!.parent).toBe(scene);
+    expect(scene.children).toHaveLength(9 * 2);
+    expect(new Set(streamer.loaded())).toEqual(new Set(windowOf(5, 5)));
+    expect(streamer.count()).toBe(25);
+    expect(streamer.parkedCount()).toBe(20); // columns 8 to 11
+  });
+
+  it('keeps the old 3 x 3 after a teleport: the parked tiles farthest from where the player was go first', async () => {
+    const { streamer, objects } = setup({ parked: 9 });
+    streamer.update(middleOf(5, 5));
+    await flush();
+
+    streamer.update(middleOf(20, 5));
+    await flush();
+
+    const old3x3 = tilesInRange({ x: 5, y: 5 }, 1, [30, 30]).visible;
+    const oldRing = tilesInRange({ x: 5, y: 5 }, 1, [30, 30]).preload;
+    expect(new Set(objects.releaseTile.mock.calls.map(([key]) => key))).toEqual(new Set(oldRing));
+    expect(streamer.parkedCount()).toBe(9);
+    for (const key of old3x3) {
+      const [x, y] = key.split('_').map(Number) as [number, number];
+      expect(streamer.tileData(x, y)).not.toBeNull();
+    }
+    expect(new Set(streamer.loaded())).toEqual(new Set(windowOf(20, 5)));
+  });
+
+  it('unloads the tiles walked away from longest ago first', async () => {
+    const { streamer, objects } = setup({ parked: 9 });
+    for (const x of [5, 6, 7, 8]) {
+      streamer.update(middleOf(x, 5));
+      await flush();
+    }
+    // columns 3, 4 and 5 left range one after the other: column 3 and one tile of column 4 go
+    const released = objects.releaseTile.mock.calls.map(([key]) => key);
+    expect(released).toHaveLength(6);
+    for (const y of [3, 4, 5, 6, 7]) expect(released).toContain(`3_${y}`);
+    expect(released.filter((key) => key.startsWith('4_'))).toHaveLength(1);
+    expect(streamer.parkedCount()).toBe(9);
+  });
+
+  it('shows a tile parked while downloading once it arrives and is wanted again', async () => {
+    const { store, streamer, scene, groups, release } = setup({ parked: 25, held: ['5_5'] });
+    streamer.update(middleOf(5, 5));
+    await flush();
+    streamer.update(middleOf(9, 5));
+    await flush();
+    streamer.update(middleOf(5, 5));
+    await flush();
+
+    release('5_5');
+    await flush();
+
+    expect(requested(store).filter((key) => key === '5_5')).toHaveLength(1);
+    expect(groups.get('5_5')!.parent).toBe(scene);
+    expect(streamer.loaded()).toContain('5_5');
+    await expect(streamer.ready()).resolves.toBeUndefined();
+  });
+
+  it('parks nothing with the default deps', async () => {
+    const { streamer, objects } = setup();
+    streamer.update(middleOf(5, 5));
+    await flush();
+    streamer.update(middleOf(9, 5));
+    await flush();
+    expect(streamer.parkedCount()).toBe(0);
+    expect(objects.releaseTile).toHaveBeenCalledTimes(20);
+  });
+
+  it('gives back the parked tiles too on dispose', async () => {
+    const { streamer, scene, objects, textures, gpuBytes } = setup({ parked: 25 });
+    streamer.update(middleOf(5, 5));
+    await flush();
+    streamer.update(middleOf(9, 5));
+    await flush();
+
+    streamer.dispose();
+
+    expect(scene.children).toHaveLength(0);
+    expect(streamer.parkedCount()).toBe(0);
+    expect(objects.releaseTile).toHaveBeenCalledTimes(45);
     expect(textures.release).toHaveBeenCalledTimes(textures.acquire.mock.calls.length);
     expect(gpuBytes()).toBe(0);
   });

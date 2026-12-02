@@ -4,6 +4,9 @@
 // input, the measurement overlay, and the effect player (its stepping, and its renderer).
 
 export * from './assets/AssetStore';
+export * from './assets/cacheBudgets';
+export * from './assets/modelCache';
+export * from './assets/motionCache';
 export * from './assets/fetchWithRetry';
 export * from './assets/loaders';
 export * from './assets/placeholder';
@@ -28,6 +31,7 @@ export * from './world/ground';
 export * from './world/heightSampler';
 export * from './world/lighting';
 export * from './world/objects';
+export * from './world/objectModels';
 export * from './world/player';
 export * from './world/terrainGeometry';
 export * from './world/tileStreamer';

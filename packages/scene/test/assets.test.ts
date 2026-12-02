@@ -19,6 +19,7 @@ import { AssetLoadError, fetchRead, fetchWithRetry } from '../src/assets/fetchWi
 import { TextureCache, applyTextures, loadGltf, loadKtx2 } from '../src/assets/loaders';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { checkerTexture } from '../src/assets/placeholder';
+import { PC_BUDGETS, TOUCH_BUDGETS, cacheBudgets } from '../src/assets/cacheBudgets';
 
 const noSleep = async (): Promise<void> => {};
 
@@ -582,6 +583,158 @@ describe('TextureCache', () => {
     await Promise.resolve();
 
     expect(dispose).toHaveBeenCalledTimes(1);
+  });
+});
+
+// 2026-12-02 (asset-cache): textures nobody holds are kept a while, under a cap in bytes, the oldest let go first
+describe('TextureCache: idle textures', () => {
+  const tex64 = (): DataTexture => {
+    const texture = rgbaTexture(4); // 64 bytes, no mipmaps
+    texture.generateMipmaps = false;
+    return texture;
+  };
+  const urlOf = (k: string): string => `/assets/textures/${k}.abcdef0123.ktx2`;
+
+  it('keeps a released texture idle under its cap and hands it back without loading', async () => {
+    const store = await storeWithTextures('textures/a.ktx2');
+    const texture = tex64();
+    const dispose = vi.spyOn(texture, 'dispose');
+    const load = vi.fn(async (_url: string) => texture);
+    const cache = new TextureCache(store, load, overlayStub(), 1000);
+
+    await cache.acquire('textures/a.ktx2');
+    cache.release('textures/a.ktx2');
+    expect(dispose).not.toHaveBeenCalled();
+    expect(cache.size()).toBe(0);
+    expect(cache.idleSize()).toBe(1);
+
+    expect(await cache.acquire('textures/a.ktx2')).toBe(texture);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(cache.size()).toBe(1);
+    expect(cache.idleSize()).toBe(0);
+  });
+
+  it('disposes the least recently used idle textures over the cap', async () => {
+    const store = await storeWithTextures('textures/a.ktx2', 'textures/b.ktx2', 'textures/c.ktx2');
+    const overlay = overlayStub();
+    const textures = new Map(['a', 'b', 'c'].map((k) => [k, tex64()]));
+    const disposed = new Map([...textures].map(([k, t]) => [k, vi.spyOn(t, 'dispose')]));
+    const cache = new TextureCache(store, async (url) => textures.get(['a', 'b', 'c'].find((k) => url === urlOf(k))!)!, overlay, 128);
+
+    for (const k of ['a', 'b', 'c']) await cache.acquire(`textures/${k}.ktx2`);
+    for (const k of ['a', 'b', 'c']) cache.release(`textures/${k}.ktx2`);
+
+    expect(disposed.get('a')).toHaveBeenCalledTimes(1);
+    expect(disposed.get('b')).not.toHaveBeenCalled();
+    expect(disposed.get('c')).not.toHaveBeenCalled();
+    expect(cache.idleSize()).toBe(2);
+    expect(overlay.addGpuBytes.mock.calls.reduce((sum, [n]) => sum + n, 0)).toBe(128);
+  });
+
+  it('counts a texture taken back from idle as the most recently used', async () => {
+    const store = await storeWithTextures('textures/a.ktx2', 'textures/b.ktx2', 'textures/c.ktx2');
+    const textures = new Map(['a', 'b', 'c'].map((k) => [k, tex64()]));
+    const disposed = new Map([...textures].map(([k, t]) => [k, vi.spyOn(t, 'dispose')]));
+    const cache = new TextureCache(store, async (url) => textures.get(['a', 'b', 'c'].find((k) => url === urlOf(k))!)!, overlayStub(), 128);
+
+    for (const k of ['a', 'b']) await cache.acquire(`textures/${k}.ktx2`);
+    for (const k of ['a', 'b']) cache.release(`textures/${k}.ktx2`);
+    await cache.acquire('textures/a.ktx2');
+    cache.release('textures/a.ktx2');
+    await cache.acquire('textures/c.ktx2');
+    cache.release('textures/c.ktx2');
+
+    expect(disposed.get('b')).toHaveBeenCalledTimes(1);
+    expect(disposed.get('a')).not.toHaveBeenCalled();
+    expect(disposed.get('c')).not.toHaveBeenCalled();
+  });
+
+  it('disposes at once a texture bigger than the whole cap, keeping the others', async () => {
+    const store = await storeWithTextures('textures/a.ktx2', 'textures/big.ktx2');
+    const small = tex64();
+    const big = rgbaTexture(8); // 256 bytes
+    big.generateMipmaps = false;
+    const smallDispose = vi.spyOn(small, 'dispose');
+    const bigDispose = vi.spyOn(big, 'dispose');
+    const cache = new TextureCache(store, async (url) => (url.includes('big') ? big : small), overlayStub(), 128);
+
+    await cache.acquire('textures/a.ktx2');
+    await cache.acquire('textures/big.ktx2');
+    cache.release('textures/a.ktx2');
+    cache.release('textures/big.ktx2');
+
+    expect(bigDispose).toHaveBeenCalledTimes(1);
+    expect(smallDispose).not.toHaveBeenCalled();
+    expect(cache.idleSize()).toBe(1);
+  });
+
+  it('drops a failed texture instead of keeping it idle', async () => {
+    const store = await storeWithTextures('textures/a.ktx2');
+    const texture = tex64();
+    const load = vi.fn<(url: string) => Promise<Texture>>()
+      .mockRejectedValueOnce(new Error('decode failed'))
+      .mockResolvedValueOnce(texture);
+    const cache = new TextureCache(store, load, overlayStub(), 1000);
+
+    expect(await cache.acquire('textures/a.ktx2')).toBe(checkerTexture());
+    cache.release('textures/a.ktx2');
+    expect(cache.idleSize()).toBe(0);
+
+    expect(await cache.acquire('textures/a.ktx2')).toBe(texture);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a texture released while loading idle once it arrives, and hands it back', async () => {
+    const store = await storeWithTextures('textures/a.ktx2');
+    const texture = tex64();
+    const dispose = vi.spyOn(texture, 'dispose');
+    let arrive!: (t: Texture) => void;
+    const load = vi.fn(() => new Promise<Texture>((resolve) => (arrive = resolve)));
+    const cache = new TextureCache(store, load, overlayStub(), 1000);
+
+    const pending = cache.acquire('textures/a.ktx2');
+    cache.release('textures/a.ktx2');
+    arrive(texture);
+    await pending;
+    await Promise.resolve();
+
+    expect(dispose).not.toHaveBeenCalled();
+    expect(cache.idleSize()).toBe(1);
+    expect(await cache.acquire('textures/a.ktx2')).toBe(texture);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('a texture acquired again while it was still loading is held, not idle, once it arrives', async () => {
+    const store = await storeWithTextures('textures/a.ktx2');
+    const texture = tex64();
+    let arrive!: (t: Texture) => void;
+    const cache = new TextureCache(store, () => new Promise<Texture>((resolve) => (arrive = resolve)), overlayStub(), 1000);
+
+    const first = cache.acquire('textures/a.ktx2');
+    cache.release('textures/a.ktx2');
+    const second = cache.acquire('textures/a.ktx2');
+    arrive(texture);
+    expect(await first).toBe(texture);
+    expect(await second).toBe(texture);
+    await Promise.resolve();
+
+    expect(cache.size()).toBe(1);
+    expect(cache.idleSize()).toBe(0);
+  });
+});
+
+describe('cacheBudgets', () => {
+  it('gives the touch caps to a coarse pointer and the PC caps otherwise', () => {
+    expect(cacheBudgets(true)).toEqual(TOUCH_BUDGETS);
+    expect(cacheBudgets(false)).toEqual(PC_BUDGETS);
+    expect(PC_BUDGETS).toEqual({
+      textureBytes: 256 * 1024 * 1024, objectModelBytes: 128 * 1024 * 1024, moverModelBytes: 64 * 1024 * 1024,
+      moverModels: 300, tiles: 25, motions: 400,
+    });
+    expect(TOUCH_BUDGETS).toEqual({
+      textureBytes: 64 * 1024 * 1024, objectModelBytes: 32 * 1024 * 1024, moverModelBytes: 16 * 1024 * 1024,
+      moverModels: 100, tiles: 9, motions: 150,
+    });
   });
 });
 

@@ -1,12 +1,18 @@
 // The model of a mover's look, assembled from the page's asset store and texture cache as Neuz assembles it: the
 // skeleton with every part re-bound to it, the hair drawn unlit in its colour, or for a model with no skeleton its
 // `lod0` as it is; and the models of the items in its hands. `MoverViews` puts what this gives on screen.
+// 2026-12-02 (asset-cache): every model glb comes from the page's ModelCache when it has one (`loadModelCopy`), parsed
+// once and shared: each model here is a copy with its own nodes and materials over the shared geometry, which its
+// release leaves alone (`isSharedGeometry`) and gives back with the copy; and the motions from its MotionCache
+// (`firstMotion`).
 
 import {
   applyTextures,
   assembleCharacter,
   d3dColor,
+  isSharedGeometry,
   loadGltf,
+  loadModelCopy,
   loopMotion,
   modelBoxOf,
   modelEventsOf,
@@ -15,7 +21,7 @@ import {
   skeletonKey,
   unionModelBoxes,
 } from '@flyffweb/scene';
-import type { AssembledCharacter, HeldSlot, SceneServices } from '@flyffweb/scene';
+import type { AssembledCharacter, HeldSlot, ModelCopy, SceneServices } from '@flyffweb/scene';
 import { textureExKey } from '@flyffweb/formats';
 import type { AnimationClip, Material, Object3D, Texture } from 'three';
 import { AnimationMixer, Color, Group, Mesh, MeshBasicMaterial, SRGBColorSpace, SkinnedMesh } from 'three';
@@ -71,33 +77,78 @@ function tintHair(lod: Object3D, hairColor: number): void {
  * that cannot be had rejects.
  */
 export function loadMoverModel(
-  services: Pick<SceneServices, 'store' | 'loaders' | 'textures'>,
+  services: Pick<SceneServices, 'store' | 'loaders' | 'textures' | 'models'>,
 ): (look: MoverLook, report: (message: string) => void) => Promise<AssembledCharacter> {
-  const { store, loaders, textures } = services;
-  const glb = (key: string): Promise<GLTF> => loadGltf(store, loaders.gltf, key);
+  const { store, textures } = services;
   return async (look, report) => {
+    // 2026-12-02 (asset-cache): the copies taken, given back with the model, or at once when it cannot be made
+    const copies: ModelCopy[] = [];
+    const giveBack = (): void => {
+      for (const copy of copies.splice(0)) copy.release();
+    };
+    const glb = async (key: string): Promise<ModelCopy> => {
+      const copy = await loadModelCopy(services, key);
+      copies.push(copy);
+      return copy;
+    };
     const skeleton = look.skeleton === null ? null : glb(look.skeleton);
     // awaited below, once the parts are in; until then a failure must not count as unhandled
     skeleton?.catch(() => {});
-    const parts = await Promise.all(look.parts.map(async (key) => {
-      try {
-        return { key, gltf: await glb(key) };
-      } catch (error) {
-        report(`part ${key}: ${messageOf(error)}`);
-        return null;
-      }
-    }));
-    const loaded = parts.flatMap((part) => (part === null ? [] : [part]));
-    if (loaded.length === 0) throw new Error(`none of its parts could be loaded (${look.parts.join(', ')})`);
-    if (look.textureEx !== undefined) useTextureSet(loaded.map((part) => part.gltf.scene), look.textureEx, store, report);
-    if (skeleton === null) return plainModel(loaded[0]!.gltf, textures);
-    // 2026-11-28 (graphics-presets): every level of the hair (the character keeps lod1 and lod2 for the Video page's Detail)
-    const hairScene = loaded.find((part) => partSlot(part.key) === 'hair')?.gltf.scene;
-    const hair = ['lod0', 'lod1', 'lod2'].flatMap((name) => hairScene?.getObjectByName(name) ?? []);
-    const character = await assembleCharacter(await skeleton, loaded.map((part) => part.gltf), textures);
-    if (look.hairColor !== null) for (const level of hair) tintHair(level, look.hairColor);
-    return character;
+    try {
+      const parts = await Promise.all(look.parts.map(async (key) => {
+        try {
+          return { key, gltf: await glb(key) };
+        } catch (error) {
+          report(`part ${key}: ${messageOf(error)}`);
+          return null;
+        }
+      }));
+      const loaded = parts.flatMap((part) => (part === null ? [] : [part]));
+      if (loaded.length === 0) throw new Error(`none of its parts could be loaded (${look.parts.join(', ')})`);
+      if (look.textureEx !== undefined) useTextureSet(loaded.map((part) => part.gltf.scene), look.textureEx, store, report);
+      if (skeleton === null) return withCopies(await plainModel(loaded[0]!.gltf, textures), giveBack);
+      // 2026-11-28 (graphics-presets): every level of the hair (the character keeps lod1 and lod2 for the Video page's Detail)
+      const hairScene = loaded.find((part) => partSlot(part.key) === 'hair')?.gltf.scene;
+      const hair = ['lod0', 'lod1', 'lod2'].flatMap((name) => hairScene?.getObjectByName(name) ?? []);
+      const character = await assembleCharacter(await skeleton, loaded.map((part) => part.gltf), textures);
+      if (look.hairColor !== null) for (const level of hair) tintHair(level, look.hairColor);
+      return withCopies(character, giveBack);
+    } catch (error) {
+      // the skeleton may still be on its way: its copy goes back too
+      await skeleton?.catch(() => null);
+      giveBack();
+      throw error;
+    }
   };
+}
+
+/** 2026-12-02 (asset-cache): `character`, whose release also gives back the model copies it was made of (`giveBack`). */
+function withCopies(character: AssembledCharacter, giveBack: () => void): AssembledCharacter {
+  const own = character.release;
+  character.release = () => {
+    own.call(character);
+    giveBack();
+  };
+  return character;
+}
+
+/** 2026-12-02 (asset-cache): `release`, then gives `copy` back. */
+function alsoGiveBack(release: () => void, copy: ModelCopy): () => void {
+  return () => {
+    release();
+    copy.release();
+  };
+}
+
+/**
+ * 2026-12-02 (asset-cache): the first clip of motion glb `key` (null for one without), from the page's MotionCache,
+ * loaded once for every mover, when it has one; rejects when it cannot be had.
+ */
+export async function firstMotion(
+  services: Pick<SceneServices, 'store' | 'loaders' | 'motions'>, key: string,
+): Promise<AnimationClip | null> {
+  if (services.motions !== undefined) return services.motions.first(key);
+  return (await loadGltf(services.store, services.loaders.gltf, key)).animations[0] ?? null;
 }
 
 /**
@@ -129,7 +180,7 @@ export function useTextureSet(
  * A model that is not animated: its `lod0` with its textures, a mixer that has nothing to play, its own box and event
  * points (2026-11-09, pets) and no grips (it has no skeleton).
  */
-async function plainModel(gltf: GLTF, textures: SceneServices['textures']): Promise<AssembledCharacter> {
+async function plainModel(gltf: Pick<GLTF, 'scene'>, textures: SceneServices['textures']): Promise<AssembledCharacter> {
   const lod = gltf.scene.getObjectByName('lod0');
   if (lod === undefined) throw new Error('the model has no "lod0" node');
   const box = modelBoxOf(gltf.scene, 'the model');
@@ -156,41 +207,47 @@ async function plainModel(gltf: GLTF, textures: SceneServices['textures']): Prom
  * cannot be had rejects (the ride is then not drawn).
  */
 export function loadRideModel(
-  services: Pick<SceneServices, 'store' | 'loaders' | 'textures'>,
+  services: Pick<SceneServices, 'store' | 'loaders' | 'textures' | 'models' | 'motions'>,
 ): (key: string) => Promise<RideModel> {
-  const { store, loaders, textures } = services;
+  const { textures } = services;
   return async (key) => {
-    const gltf = await loadGltf(store, loaders.gltf, key);
-    const lod = gltf.scene.getObjectByName('lod0');
-    if (lod === undefined) throw new Error('the model has no "lod0" node');
-    let skinned = false;
-    lod.traverse((object) => { if (object instanceof SkinnedMesh) skinned = true; });
-    if (!skinned) {
-      for (const child of [...gltf.scene.children]) if (child !== lod) child.removeFromParent();
+    const copy = await loadModelCopy(services, key);
+    try {
+      const scene = copy.scene;
+      const lod = scene.getObjectByName('lod0');
+      if (lod === undefined) throw new Error('the model has no "lod0" node');
+      let skinned = false;
+      lod.traverse((object) => { if (object instanceof SkinnedMesh) skinned = true; });
+      if (!skinned) {
+        for (const child of [...scene.children]) if (child !== lod) child.removeFromParent();
+        const keys = await applyTextures(lod, textures);
+        return { object: scene, release: alsoGiveBack(releaser(scene, keys, textures), copy) };
+      }
+      // 2026-11-05: a wing (IK3_WING), the only boned rides: the skin keeps its own skeleton (removing it froze the wings
+      // in their bind pose at the world's origin), and its stand and walk motions come along (`OBJMSG_MODE_FLY`,
+      // ActionMoverMsg.cpp:1092-1102; `GetMotionFileName`, ModelObject.cpp:374-386)
       const keys = await applyTextures(lod, textures);
-      return { object: gltf.scene, release: releaser(gltf.scene, keys, textures) };
+      lod.traverse((object) => { object.frustumCulled = false; });
+      const { stand, walk } = await wingClips(services, key);
+      return {
+        object: scene, release: alsoGiveBack(releaser(scene, keys, textures), copy), mixer: new AnimationMixer(scene),
+        motions: { stand, walk },
+      };
+    } catch (error) {
+      copy.release();
+      throw error;
     }
-    // 2026-11-05: a wing (IK3_WING), the only boned rides: the skin keeps its own skeleton (removing it froze the wings in
-    // their bind pose at the world's origin), and its stand and walk motions come along (`OBJMSG_MODE_FLY`,
-    // ActionMoverMsg.cpp:1092-1102; `GetMotionFileName`, ModelObject.cpp:374-386)
-    const keys = await applyTextures(lod, textures);
-    lod.traverse((object) => { object.frustumCulled = false; });
-    const { stand, walk } = await wingClips(services, key);
-    return {
-      object: gltf.scene, release: releaser(gltf.scene, keys, textures), mixer: new AnimationMixer(gltf.scene),
-      motions: { stand, walk },
-    };
   };
 }
 
 /** A boned wing model's stand and walk motions (`motions/<name>/<name>_stand.glb`), null for one it lacks. */
 async function wingClips(
-  { store, loaders }: Pick<SceneServices, 'store' | 'loaders'>, key: string,
+  services: Pick<SceneServices, 'store' | 'loaders' | 'motions'>, key: string,
 ): Promise<{ stand: AnimationClip | null; walk: AnimationClip | null }> {
   const name = key.replace(/^models\//, '').replace(/\.glb$/, '');
   const clip = async (motion: string): Promise<AnimationClip | null> => {
     try {
-      return (await loadGltf(store, loaders.gltf, `motions/${name}/${name}_${motion}.glb`)).animations[0] ?? null;
+      return await firstMotion(services, `motions/${name}/${name}_${motion}.glb`);
     } catch {
       return null;
     }
@@ -206,7 +263,7 @@ async function wingClips(
  * holder with their fit for the look's body (`wingFit`), and `attachHeld` hangs the holder on the back.
  */
 async function wingCape(
-  services: Pick<SceneServices, 'store' | 'loaders' | 'textures'>, scene: Object3D, lod: Object3D, model: string,
+  services: Pick<SceneServices, 'store' | 'loaders' | 'textures' | 'motions'>, scene: Object3D, lod: Object3D, model: string,
   look: MoverLook,
 ): Promise<HeldItem> {
   const keys = await applyTextures(lod, services.textures);
@@ -239,14 +296,13 @@ async function wingCape(
  * is then drawn).
  */
 export function loadMountModel(
-  services: Pick<SceneServices, 'store' | 'loaders' | 'textures'>, name = 'mvr_lawolf',
+  services: Pick<SceneServices, 'store' | 'loaders' | 'textures' | 'models' | 'motions'>, name = 'mvr_lawolf',
 ): () => Promise<MountModel> {
   const load = loadMoverModel(services);
-  const { store, loaders } = services;
   const clip = async (motion: string): Promise<AnimationClip | null> => {
     try {
-      const raw = (await loadGltf(store, loaders.gltf, `motions/${name}/${name}_${motion}.glb`)).animations[0];
-      return raw === undefined ? null : loopMotion(raw).clip;
+      const raw = await firstMotion(services, `motions/${name}/${name}_${motion}.glb`);
+      return raw === null ? null : loopMotion(raw).clip;
     } catch {
       return null;
     }
@@ -285,7 +341,8 @@ function releaser(root: Object3D, keys: readonly string[], textures: SceneServic
     for (const key of keys) textures.release(key);
     root.traverse((object) => {
       if (!(object instanceof Mesh)) return;
-      object.geometry.dispose();
+      // 2026-12-02 (asset-cache): a shared model's geometry is the ModelCache's (given back with the copy)
+      if (!isSharedGeometry(object.geometry)) object.geometry.dispose();
       for (const material of Array.isArray(object.material) ? object.material : [object.material]) material.dispose();
     });
   };
@@ -312,24 +369,31 @@ export interface HeldItem {
  * its hand empty and is said to `report` once: it is not asked for again. Never rejects.
  */
 export function loadHeldItems(
-  services: Pick<SceneServices, 'store' | 'loaders' | 'textures'>,
+  services: Pick<SceneServices, 'store' | 'loaders' | 'textures' | 'models' | 'motions'>,
   data: GameData,
 ): (look: MoverLook, report: (message: string) => void) => Promise<HeldItem[]> {
-  const { store, loaders, textures } = services;
+  const { textures } = services;
   const failed = new Set<string>();
   return async (look, report) => {
     const items = await Promise.all(heldModels(look.held, data).map(async ({ model, slot, hand }): Promise<HeldItem[]> => {
       if (failed.has(model)) return [];
+      let copy: ModelCopy | undefined;
       try {
-        const gltf = await loadGltf(store, loaders.gltf, model);
-        const lod = gltf.scene.getObjectByName('lod0');
+        copy = await loadModelCopy(services, model);
+        const taken = copy;
+        const scene = taken.scene;
+        const lod = scene.getObjectByName('lod0');
         if (lod === undefined) throw new Error('the model has no "lod0" node');
-        if (slot === 'back') return [await wingCape(services, gltf.scene, lod, model, look)];
+        if (slot === 'back') {
+          const cape = await wingCape(services, scene, lod, model, look);
+          return [{ ...cape, release: alsoGiveBack(cape.release, taken) }];
+        }
         // the character view draws lod0 (assemble.ts), and so does the hand
-        for (const child of [...gltf.scene.children]) if (child !== lod) child.removeFromParent();
+        for (const child of [...scene.children]) if (child !== lod) child.removeFromParent();
         const keys = await applyTextures(lod, textures);
-        return [{ item: gltf.scene, slot, hand: hand ?? null, release: releaser(gltf.scene, keys, textures) }];
+        return [{ item: scene, slot, hand: hand ?? null, release: alsoGiveBack(releaser(scene, keys, textures), taken) }];
       } catch (error) {
+        copy?.release(); // 2026-12-02 (asset-cache)
         if (!failed.has(model)) report(`held item ${model}: ${messageOf(error)}`);
         failed.add(model);
         return [];

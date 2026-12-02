@@ -6,7 +6,12 @@ import { WebGLRenderer } from 'three';
 import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { AssetStore } from './assets/AssetStore';
-import { TextureCache, createLoaders, loadKtx2 } from './assets/loaders';
+import { cacheBudgets } from './assets/cacheBudgets';
+import type { CacheBudgets } from './assets/cacheBudgets';
+import { TextureCache, createLoaders, loadGltf, loadKtx2 } from './assets/loaders';
+import { ModelCache } from './assets/modelCache';
+import { MotionCache } from './assets/motionCache';
+import { ObjectModels } from './world/objectModels';
 import { installContextLossHandlers, installShaderErrorHandler, markContextReleased } from './overlay/errorHandlers';
 import { trackDrawingBuffer } from './overlay/gpuMemory';
 import type { Overlay } from './overlay/Overlay';
@@ -103,11 +108,20 @@ export interface SceneServices {
   loaders: { gltf: GLTFLoader; ktx2: KTX2Loader };
   textures: TextureCache;
   overlay: Overlay;
+  /** 2026-12-02 (asset-cache): how much the page's caches keep of what nobody uses (none without it). */
+  budgets?: CacheBudgets;
+  /** 2026-12-02 (asset-cache): the world objects' models, shared by every stage (each stage its own without it). */
+  objectModels?: ObjectModels;
+  /** 2026-12-02 (asset-cache): the mover models (`loadModelCopy`), shared by every view (each loads its own without it). */
+  models?: ModelCache;
+  /** 2026-12-02 (asset-cache): the motions, shared by every mover (each loads its own without it). */
+  motions?: MotionCache;
 }
 
 /**
  * Fetches the asset index (`<assetBase>index.json`, `/assets/` by default), or takes the page's (`store`), and makes the
  * loaders and the texture cache that go with `renderer`. Rejects when the index cannot be had.
+ * 2026-12-02 (asset-cache): the caches keep what nobody uses up to this device's caps (`cacheBudgets`).
  */
 export async function loadSceneServices(
   renderer: WebGLRenderer,
@@ -117,6 +131,11 @@ export async function loadSceneServices(
 ): Promise<SceneServices> {
   const store = existing ?? await AssetStore.load(assetBase);
   const loaders = createLoaders(renderer);
-  const textures = new TextureCache(store, (url) => loadKtx2(loaders.ktx2, url), overlay);
-  return { renderer, store, loaders, textures, overlay };
+  const budgets = cacheBudgets();
+  const textures = new TextureCache(store, (url) => loadKtx2(loaders.ktx2, url), overlay, budgets.textureBytes);
+  const objectModels = new ObjectModels(store, loaders, textures, overlay, budgets.objectModelBytes);
+  const loadModel = (key: string) => loadGltf(store, loaders.gltf, key);
+  const models = new ModelCache(loadModel, budgets.moverModelBytes, budgets.moverModels);
+  const motions = new MotionCache(loadModel, budgets.motions);
+  return { renderer, store, loaders, textures, overlay, budgets, objectModels, models, motions };
 }

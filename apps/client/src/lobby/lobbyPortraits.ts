@@ -12,7 +12,7 @@
 // A slot draws a frame only when its motion has moved and its last read has come back; everything is let go once the
 // window's element leaves the page. Without WebGL, or with game files older than the motions, the windows stay usable.
 
-import { attachHeld, loadGltf, loopMotion } from '@flyffweb/scene';
+import { attachHeld, loopMotion } from '@flyffweb/scene';
 import type { AssembledCharacter, LoopedMotion, SceneServices } from '@flyffweb/scene';
 import type { CharacterSummary } from '@flyffweb/protocol';
 import { PerspectiveCamera, Scene } from 'three';
@@ -27,7 +27,7 @@ import type { GameData } from '../world/gameData';
 import { page3d, sceneAssets } from '../world/page3d';
 import type { Page3d } from '../world/page3d';
 import { characterLook } from '../world/render/looks';
-import { loadHeldItems, loadMoverModel } from '../world/render/moverModels';
+import { firstMotion, loadHeldItems, loadMoverModel } from '../world/render/moverModels';
 import { PictureTarget, drawPicture, portraitCamera, unlit } from '../world/render/portrait';
 import type { WingMotions } from '../world/render/wingCapes';
 
@@ -63,8 +63,9 @@ async function dress(
     await Promise.all(ids.map(async (id) => {
       const key = look.motion(id);
       try {
-        const clip = key === null ? undefined : (await loadGltf(services.store, services.loaders.gltf, key)).animations[0];
-        motions.set(id, clip === undefined ? null : loopMotion(clip));
+        // 2026-12-02 (asset-cache): loaded once for the page (`firstMotion`)
+        const clip = key === null ? null : await firstMotion(services, key);
+        motions.set(id, clip === null ? null : loopMotion(clip));
       } catch (error) {
         warn(`motion ${id}: ${error instanceof Error ? error.message : String(error)}`);
         motions.set(id, null);
