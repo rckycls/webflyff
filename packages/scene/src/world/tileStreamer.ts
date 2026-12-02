@@ -1,6 +1,6 @@
 // Keeps the terrain tiles (and their objects) around the player in the scene. The tiles within `radius` of the one
 // the player is on are the visible ones; the ring just outside them is loaded too (preload), so that a tile is ready
-// before the player gets near it. Everything further away is unloaded. Tiles are addressed `"x_y"`, x with web +x
+// before the player gets near it. Everything further away is unloaded, or parked (below). Tiles are addressed `"x_y"`, x with web +x
 // and y with web -z (D3D +z), as the converter names them.
 //
 // Only the visible tiles are in the scene (Piece 6 M5, part B). Neuz draws the lands within `m_nVisibilityLand` of the
@@ -21,6 +21,12 @@
 // Each tile's objects go to the object pool (objects.ts) and, where there are some, to the collision shapes
 // (collision.ts), and are taken back from both when the tile goes. Its water and cloud sea (water.ts, 2026-11-19) come
 // and go with its ground, without being waited for.
+//
+// 2026-12-02 (asset-cache): with `parked` (CacheBudgets.tiles), a tile that leaves range is parked instead: out of the
+// scene, kept whole (ground, water, objects, shapes), and put back without loading when it comes into range again (a
+// same-world teleport back, a walk back). Over the cap, the tiles parked longest ago go first, and of those parked at
+// the same update, the farthest from where the player then was: walking, the tiles furthest behind; after a teleport,
+// the ring of the old 5 x 5, so that its 3 x 3 stays. Parked tiles go with the streamer (a world change).
 
 import type { Vec3, WebTile, WorldManifest } from '@flyffweb/formats';
 import { MAP_SIZE } from '@flyffweb/formats';
@@ -77,6 +83,12 @@ export function tilesInRange(
   return { visible, preload };
 }
 
+/** 2026-12-02 (asset-cache): how far tile `key` is from `center`, in tiles, the larger of the two directions. */
+function distanceFrom(key: string, center: TilePosition): number {
+  const [x, y] = key.split('_').map(Number) as [number, number];
+  return Math.max(Math.abs(x - center.x), Math.abs(y - center.y));
+}
+
 export interface StreamerDeps {
   textures: Pick<TextureCache, 'acquire' | 'release'>;
   objects: Pick<ObjectPool, 'place' | 'releaseTile'>;
@@ -95,6 +107,8 @@ export interface StreamerDeps {
    * an upload when it comes into view.
    */
   prepare?: (object: Object3D) => void;
+  /** 2026-12-02 (asset-cache): tiles kept, parked, out of range (none by default: unloaded as they leave). */
+  parked?: number;
 }
 
 /** One tile the streamer holds. */
@@ -120,6 +134,10 @@ interface Entry {
   /** What was added to the overlay's GPU estimate for the ground. */
   bytes: number;
   unloaded: boolean;
+  /** 2026-12-02 (asset-cache): the update at which the tile was parked (out of range, kept); -1 while in range. */
+  parkedAt: number;
+  /** ... and its distance (tiles, the larger of the two directions) from the centre it left. */
+  parkedDistance: number;
 }
 
 export class TileStreamer {
@@ -141,6 +159,8 @@ export class TileStreamer {
    * made for each was most of what the height lookups allocated (Piece 6 M5, part B).
    */
   private readonly byIndex = new Map<number, Entry>();
+  /** 2026-12-02 (asset-cache): the updates that moved the centre, for `parkedAt`. */
+  private moves = 0;
 
   constructor(
     private readonly world: string,
@@ -159,15 +179,24 @@ export class TileStreamer {
   update(pos: Vec3): void {
     const center = tileOf(pos, this.manifest.mpu);
     if (this.center !== null && this.center.x === center.x && this.center.y === center.y) return;
+    const left = this.center;
     this.center = center;
+    this.moves++;
 
     const { visible, preload } = tilesInRange(center, this.radius, this.manifest.size);
     this.visible = visible;
     this.preload = preload;
     const wanted = new Set([...visible, ...preload]);
+    const parked = this.deps.parked ?? 0;
     for (const [key, entry] of this.entries) {
-      if (!wanted.has(key)) this.unload(entry);
+      if (wanted.has(key)) entry.parkedAt = -1;
+      else if (parked === 0) this.unload(entry);
+      else if (entry.parkedAt < 0) {
+        entry.parkedAt = this.moves;
+        entry.parkedDistance = left === null ? 0 : distanceFrom(entry.key, left);
+      }
     }
+    if (parked > 0) this.unparkOverCap(parked);
     for (const key of visible) {
       if (!this.entries.has(key)) this.load(key);
     }
@@ -186,9 +215,16 @@ export class TileStreamer {
     this.preloadOnceSettled();
   }
 
-  /** The tiles whose ground is in: on screen, or (the ring) ready to be. */
+  /** The tiles whose ground is in: on screen, or (the ring) ready to be. Not the parked ones. */
   loaded(): string[] {
-    return [...this.entries.values()].filter((entry) => entry.loaded).map((entry) => entry.key);
+    return [...this.entries.values()].filter((entry) => entry.loaded && entry.parkedAt < 0).map((entry) => entry.key);
+  }
+
+  /** 2026-12-02 (asset-cache): the tiles parked, out of range. */
+  parkedCount(): number {
+    let count = 0;
+    for (const entry of this.entries.values()) if (entry.parkedAt >= 0) count++;
+    return count;
   }
 
   /** The ground height at `pos` (CLandscape::GetHeight, see sampleHeight), or null while its tile has not arrived. */
@@ -203,7 +239,8 @@ export class TileStreamer {
 
   /**
    * Tile (x, y), x with D3D x and y with D3D z, as the streamer keeps it: its raw heights (`HGT_*` flags added) and
-   * its objects; flat ground has height 0 and no objects. Null while it has not arrived, and for a tile not in range.
+   * its objects; flat ground has height 0 and no objects. Null while it has not arrived, and for a tile not in range
+   * (2026-12-02, asset-cache: unless it is parked).
    */
   tileData(x: number, y: number): TileData | null {
     const [width, height] = this.manifest.size;
@@ -239,6 +276,24 @@ export class TileStreamer {
     this.visible = [];
     this.preload = [];
     this.generation++; // a wait still running loads nothing
+  }
+
+  /**
+   * 2026-12-02 (asset-cache): unloads parked tiles while more than `cap` are: the one parked at the earliest update first,
+   * of those the farthest from the centre it left.
+   */
+  private unparkOverCap(cap: number): void {
+    let count = this.parkedCount();
+    while (count > cap) {
+      let oldest: Entry | null = null;
+      for (const entry of this.entries.values()) {
+        if (entry.parkedAt < 0) continue;
+        if (oldest === null || entry.parkedAt < oldest.parkedAt ||
+          (entry.parkedAt === oldest.parkedAt && entry.parkedDistance > oldest.parkedDistance)) oldest = entry;
+      }
+      this.unload(oldest!);
+      count--;
+    }
   }
 
   /** Once the visible tiles of the last update have settled, the ring of that update, if preloading. */
@@ -281,6 +336,8 @@ export class TileStreamer {
       done: false,
       bytes: 0,
       unloaded: false,
+      parkedAt: -1,
+      parkedDistance: 0,
     };
     this.entries.set(key, entry);
     this.byIndex.set(y * this.manifest.size[0] + x, entry);

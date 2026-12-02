@@ -165,6 +165,8 @@ export class WorldStage {
       water: this.water,
       radius,
       prepare: (object) => uploadTextures(this.renderer, object),
+      // 2026-12-02 (asset-cache): tiles that leave range are kept, up to the page's cap
+      parked: services.budgets?.tiles ?? 0,
     });
   }
 
