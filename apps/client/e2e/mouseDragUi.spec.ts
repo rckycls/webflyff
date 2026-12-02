@@ -64,9 +64,9 @@ test('the shop drags: buy into the bag, sell onto the shop, each through its V15
   await buy.getByRole('button', { name: 'One more' }).click();
   await expect(count).toHaveValue('2');
   await buy.getByRole('button', { name: 'Max' }).click();
-  await expect(count).toHaveValue('99');
+  await expect(count).toHaveValue('9999'); // 2026-12-03: the item stacks 9999 now (more-stacks)
   await buy.getByRole('button', { name: 'One less' }).click();
-  await expect(count).toHaveValue('98');
+  await expect(count).toHaveValue('9998');
   await count.fill('2');
   await expect(count).toHaveValue('2');
   await page.screenshot({ path: info.outputPath('confirm-buy.png') });

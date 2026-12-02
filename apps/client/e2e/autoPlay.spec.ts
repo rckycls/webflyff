@@ -46,7 +46,9 @@ test('Auto Play: the Start menu window starts the farm bot, which attacks the Ai
   // nobody clicked the Aibatt: the bot chose it (SETTARGET) and swings at it (MELEE_ATTACK)
   await expect.poll(() => targetsOf(gateway).some(([id]) => id === MONSTER_ID), ON_FRAMES).toBe(true);
   await expect.poll(() => sentOf(gateway, PacketType.MELEE_ATTACK).length, ON_FRAMES).toBeGreaterThan(0);
-  const auto = page.getByRole('button', { name: 'Auto Play', exact: true });
+  // 2026-12-03 (merge): on a phone every window is a phone window now (phone-window-scale), and an open one hides the AUTO
+  // button (style.css), so its state is read off the button itself, hidden or not
+  const auto = page.locator('.hud-auto-button');
   await expect(auto).toHaveAttribute('data-state', 'running');
   await expect(bar.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
   await expect(bar.locator('.auto-farm-state')).toHaveText(/^Running: /);
@@ -64,7 +66,9 @@ test('Auto Play: the AUTO button opens the window and starts nothing; its Start 
   });
   const gateway = await playGateway(page, script);
   await enterFlaris(page);
-  const auto = page.getByRole('button', { name: 'Auto Play', exact: true });
+  // 2026-12-03 (merge): on a phone every window is a phone window now (phone-window-scale), and an open one hides the AUTO
+  // button (style.css), so its state is read off the button itself, hidden or not
+  const auto = page.locator('.hud-auto-button');
   const autoWindow = page.locator('.hud-auto-play');
   await expect(auto).toBeVisible();
   // a click (a tap) opens the window, on the Farm tab, and starts nothing
