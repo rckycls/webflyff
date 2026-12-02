@@ -29,9 +29,22 @@ const helper: AddedMover = {
 /** The other side as the own world sees it: a player in view. */
 const asOther = (m: AddedMover): AddedMover => ({ ...m, player: { ...m.player!, self: false, equipmentObjectIds: [], worn: WORN } });
 
+/** 2026-12-03 (owner: "Make the Advance Assist for admin only now"): Webby a game master (AUTH_GAMEMASTER, 'L'). */
+const gmSelf: AddedMover = { ...self, player: { ...self.player!, authorization: 0x4c } };
+
 /** Webby's world, Helper beside it; Helper's world, Webby beside it. */
-const mainScript = (): WorldScript => createWorldScript({
-  playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE, self: writeAddSelf(SELF_ID, self), others: [writeAddPlayer(HELPER_ID, asOther(helper))],
+const mainScript = (main: AddedMover = gmSelf): WorldScript => createWorldScript({
+  playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE, self: writeAddSelf(SELF_ID, main), others: [writeAddPlayer(HELPER_ID, asOther(helper))],
+});
+
+test('2026-12-03: admins only for now: a player who is no game master has no Advance Assist line in Start -> Extras', async ({ page }) => {
+  await playGateway(page, mainScript(self));
+  await enterFlaris(page);
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Extras', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: 'Dungeons', exact: true })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Advance Assist', exact: true })).toHaveCount(0);
+  expect((await page.evaluate(() => window.__client!.stats())).errors).toEqual([]);
 });
 const assistScript = (): WorldScript => createWorldScript({
   playerObjectId: HELPER_ID, worldId: MADRIGAL, pos: HELPER_AT, self: writeAddSelf(HELPER_ID, helper), others: [writeAddPlayer(SELF_ID, asOther(self))],

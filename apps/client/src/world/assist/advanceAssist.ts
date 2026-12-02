@@ -28,6 +28,12 @@ const PLACES: Readonly<Record<number, string>> = {
   10: 'a PvP area', 11: 'a duel',
 };
 
+/**
+ * custom (owner 2026-12-03: "Make the Advance Assist for admin only now"): the line for a player who is no game master or
+ * admin, the World's refusal (`ASSIST_EV_REFUSED_ADMIN`, its WorldServer.ini AssistAdminOnly) and the screen's own.
+ */
+export const ADMIN_ONLY_TEXT = 'Advance Assist is for admins only for now.';
+
 /** The line for an ASSIST_STATE note (the low byte the event, the high byte the place), or null for none. */
 export function assistNoteText(note: number): string | null {
   const place = PLACES[assistNotePlace(note)];
@@ -40,6 +46,7 @@ export function assistNoteText(note: number): string | null {
     case 5: return 'Your Assist must be on another account.';
     case 6: return 'Your Assist could not be paired in time. Log in again.';
     case 7: return 'Your Assist could not be paired.';
+    case 8: return ADMIN_ONLY_TEXT; // custom (owner 2026-12-03): ASSIST_EV_REFUSED_ADMIN
     case 10: return 'Your Assist was summoned.';
     case 11: return 'Summon is not ready yet.';
     case 12: return 'Summon refused: you or your Assist is dead.';
