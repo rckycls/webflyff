@@ -29,6 +29,25 @@ describe('inventory window', () => {
     expect(ui.frame.element.querySelector('.inventory-money')?.textContent).toBe('123,456');
     ui.dispose();
   });
+  it('2026-12-02: a click on the penya sack puts penya in an open trade on a PC too (not without a trade)', () => {
+    const own = newVagrant();
+    const ui = new InventoryWindow({ url: () => '', sheets: null }, ownGameData(), {
+      use: vi.fn(), equip: vi.fn(), drop: vi.fn(), move: vi.fn(), shortcut: vi.fn(),
+    });
+    let open = false;
+    const tapPenya = vi.fn();
+    ui.trade = { active: () => open, tapItem: vi.fn(), tapPenya };
+    document.body.append(ui.frame.element); ui.toggle(own);
+    ui.frame.open({ x: 0, y: 0 }); ui.update(own);
+    const sack = () => ui.frame.element.querySelector<HTMLElement>('.inventory-money')!;
+    sack().click();
+    expect(tapPenya).not.toHaveBeenCalled();
+    open = true;
+    sack().click();
+    expect(tapPenya).toHaveBeenCalledTimes(1);
+    expect(sack().draggable).toBe(true);
+    ui.dispose();
+  });
   it('has 102 bag cells, inspects unknown items safely, and keeps counts while requests wait', () => {
     const own = newVagrant(), data = ownGameData();
     own.inventory!.set(6, { objectId: 6, itemId: 999999, count: 7 });

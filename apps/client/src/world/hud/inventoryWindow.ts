@@ -487,7 +487,10 @@ export class InventoryWindow {
       this.penyaDragged = true;
     });
     footer.addEventListener('dragend', () => { this.penyaDragged = false; });
-    footer.addEventListener('click', () => { if (this.mobile && this.trade?.active() === true) this.trade.tapPenya(); });
+    // 2026-12-02 (owner: "I cant click the penya bag to trade my penya"): a PC click puts it in too, as a phone tap does
+    // (the drag still works; a drag fires no click)
+    footer.addEventListener('click', () => { if (this.trade?.active() === true) this.trade.tapPenya(); });
+    if (!this.mobile) footer.title = 'Drag or click to put penya in the trade';
     bag.append(scroll, footer);
     // custom (owner 2026-11-29, bulk sell): Select, left of the penya (and of the VIP icons), while the NPC shop is open
     bag.classList.toggle('has-bulk-select', this.bulkSell !== undefined);
