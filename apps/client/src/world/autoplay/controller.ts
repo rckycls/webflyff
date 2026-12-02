@@ -145,6 +145,12 @@ const LOOT_SKIP_MS = 180_000;
 const CAST_GAP_MS = 1000;
 /** No answer from the server: try again after this long (ms). */
 const CAST_SAFETY_MS = 5000;
+/**
+ * 2026-12-02 (resurrection-confirm): after a Resurrection the World took, Support leaves the dead partner this long to answer
+ * the confirm box it opens on them (the World asks once and ignores more casts until they answer, `Ctrl.cpp:806`; each one
+ * would only cost MP), and to get up (ms).
+ */
+export const RESURRECT_AGAIN_MS = 10_000;
 /** A buff item's buff is looked for this long after its use; none: the entry is skipped (ms). */
 const ITEM_BUFF_SEEN_MS = 3000;
 /** 2026-11-17 (owner, "avoid obstacles"): no step closer and no attack for this long, still farther than SIDE_FAR: blocked (ms). */
@@ -211,6 +217,9 @@ export class AutoPlay {
   private buffing = false;
   /** The last skill the bot cast by itself, for a refusal without a skill (CLEAR_USESKILL). */
   private lastSkill: number | null = null;
+  /** 2026-12-02 (resurrection-confirm): the Resurrection slot cast and not answered yet, and no other before this (ms). */
+  private resurrectCast: number | null = null;
+  private resurrectHold = -Infinity;
   /** A buff item used, whose buff should show by `at` + ITEM_BUFF_SEEN_MS. */
   private itemBuff: { index: number; at: number } | null = null;
   /** Buff items that showed no buff: skipped while this controller lives. */
@@ -361,6 +370,8 @@ export class AutoPlay {
     this.looting = null;
     this.castWait = -Infinity;
     this.buffing = false;
+    this.resurrectCast = null;
+    this.resurrectHold = -Infinity;
     this.bagIsFull = h.bagFull();
     this.clientFails.clear();
     this.failedSkills.clear();
@@ -476,6 +487,9 @@ export class AutoPlay {
         break;
       case 'skillOk':
         if (this.target !== null) this.stuck.attacked(now);
+        // 2026-12-02 (resurrection-confirm): the partner now has the confirm box: no Resurrection again for a while
+        if (e.skillIndex === this.resurrectCast) this.resurrectHold = now + RESURRECT_AGAIN_MS;
+        this.resurrectCast = null;
         this.timers.ok(e.skillIndex, now);
         this.clientFails.delete(e.skillIndex);
         this.answered(now);
@@ -669,14 +683,18 @@ export class AutoPlay {
       ready: (i) => this.skillUsable(i) && h.skillCostOk(i) && this.timers.ready(i, now),
       usable: (i) => this.skillUsable(i),
       reach: (i) => skillReach(h.supportSkill(i)),
-      resurrectSkill: h.resurrectSkill(), buffSkillId: (i) => h.buffSkillId(i),
+      // 2026-12-02 (resurrection-confirm): none while the partner has a Resurrection's box to answer
+      resurrectSkill: now < this.resurrectHold ? null : h.resurrectSkill(), buffSkillId: (i) => h.buffSkillId(i),
     };
     this.sayPartyOnly(input);
     const action = pickSupportAction(input);
     const canCast = now >= this.castWait && !h.chainBusy();
     if (action.kind === 'cast' && action.why !== 'buff') {
       this.phase = 'healing';
-      if (canCast) this.cast(now, () => h.castOn(action.skillIndex, action.targetId), action.skillIndex);
+      if (canCast) {
+        this.resurrectCast = action.why === 'resurrect' ? action.skillIndex : null;
+        this.cast(now, () => h.castOn(action.skillIndex, action.targetId), action.skillIndex);
+      }
       return;
     }
     // 2026-12-02 (autoplay-rm): a heal for someone hurt waits (MP, timer, range): no own buff takes its MP or its cast

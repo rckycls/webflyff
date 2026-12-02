@@ -2,7 +2,8 @@ import {
   ArReader, CloseCode, MessageType, NULL_ID, PacketType, ProtocolError, WORLD_READERS, decodeLoginMessage, decodeWorldPacket,
   encodeAddAppletTaskBar, encodeAddItemTaskBar, encodeDestPos, encodeRemoveAppletTaskBar, encodeDoUseSkillPoint, encodeEndSkillQueue, encodeGetDestObj, encodeJoin,
   encodeHonorTitleChange, encodeMeleeAttack, encodeModifyStatus, encodePing, encodePlayerBehavior, encodePlayerCorr, encodePlayerMoved,
-  encodePlayerSetDestObj, encodePreJoin, encodeRemoveItemTaskBar, encodeRevivalToLodestar, encodeSetTarget,
+  encodePlayerSetDestObj, encodePreJoin, encodeRemoveItemTaskBar, encodeResurrectionCancel, encodeResurrectionOk,
+  encodeRevivalToLodestar, encodeSetTarget,
   encodeSkillTaskBar, encodeTeleSkill, encodeUseSkill, encodeWorldKeepAlive, readBundle,
   encodeUseItem, encodeEquipItem, encodeMoveItem, encodeDropItem, encodeRevival, encodeChat,
   encodeNpcDialog, encodeNpcDialogOpen, encodeOpenShop, encodeCloseShop, encodeBuyItem, encodeBuyChipItem, encodeSellItem, encodeShopBuybackList, encodeShopBuyback, encodeTeleporter,
@@ -604,6 +605,18 @@ export class WorldSession {
   /** REVIVAL_TO_LODESTAR (`CDPClient::SendHdr`, `Neuz/DPClient.cpp:11253`): revive at the lodestar. Sent only while playing. */
   sendRevivalToLodestar(): void {
     this.playingCache()?.send(encodeRevivalToLodestar());
+  }
+
+  /**
+   * 2026-12-02 (resurrection-confirm): RESURRECTION_OK and RESURRECTION_CANCEL (`CDPClient::SendResurrectionOK` / `Cancel`,
+   * `Neuz/DPClient.cpp:15403-15413`): the Yes or the No of the resurrection's confirm box. Sent only while playing.
+   */
+  sendResurrectionOk(): void {
+    this.playingCache()?.send(encodeResurrectionOk());
+  }
+
+  sendResurrectionCancel(): void {
+    this.playingCache()?.send(encodeResurrectionCancel());
   }
 
   /**

@@ -750,6 +750,40 @@ describe('AutoPlay controller: Support mode (owner 2026-11-17)', () => {
     expect(state.casts).toEqual([[HEAL, PAL]]);
   });
 
+  // 2026-12-02 (resurrection-confirm): the World asks the dead partner (their confirm box) and ignores more casts until they
+  // answer; Support leaves them RESURRECT_AGAIN_MS to say Yes, and stops once they are up
+  it('the partner dead → one Resurrection; once the World took it, none again for 10 s; none once the partner is up', () => {
+    const { state, play } = support();
+    play.startSupport();
+    state.partner!.dead = true;
+    state.partner!.hp = 0;
+    run(play, state, 2);
+    expect(state.casts).toEqual([[9, PAL]]);
+    play.onEvent({ kind: 'skillOk', skillIndex: 9 });
+    run(play, state, 60 * 9); // past the skill's own 5 s timer, inside the 10 s hold
+    expect(state.casts).toEqual([[9, PAL]]);
+    run(play, state, 60 * 2); // the partner said No (or nothing): asked again
+    expect(state.casts).toEqual([[9, PAL], [9, PAL]]);
+    play.onEvent({ kind: 'skillOk', skillIndex: 9 });
+    // Yes: the World's RESURRECTION and SETPOINTPARAM get them up
+    state.partner!.dead = false;
+    state.partner!.hp = 900;
+    run(play, state, 60 * 15);
+    expect(state.casts.filter(([i]) => i === 9)).toHaveLength(2);
+    expect(play.mode).toBe('support');
+  });
+
+  it('a Resurrection the World refused holds nothing back: cast again as its timer allows', () => {
+    const { state, play } = support();
+    play.startSupport();
+    state.partner!.dead = true;
+    state.partner!.hp = 0;
+    run(play, state, 2);
+    play.onEvent({ kind: 'skillRefused', skillIndex: 9 });
+    run(play, state, 60 * 7);
+    expect(state.casts).toEqual([[9, PAL], [9, PAL]]);
+  });
+
   it('a partner buff gone → recast on them; far partner → follow, again each second', () => {
     const { state, play } = support();
     play.startSupport();

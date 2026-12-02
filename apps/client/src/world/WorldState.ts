@@ -565,6 +565,8 @@ export class WorldState {
       case 'questChecked':
       case 'questTextTime':
       case 'questHelperNpcPos':
+      // 2026-12-02 (resurrection-confirm): OnResurrectionMessage (:3346-3353) reads no object: the own confirm box
+      case 'resurrectionMessage':
         this.toOwn(message, objectId);
         return;
       case 'createSfxObj': // OnCreateSfxObj (:4038) plays at an absolute position for an object not in view too
@@ -752,6 +754,13 @@ export class WorldState {
         break;
       case 'revivalToLodestar':
         this.revivalToLodestar(m, message);
+        break;
+      case 'resurrection':
+        // 2026-12-02 (resurrection-confirm): OnResurrection (:3333-3344): OBJMSG_RESURRECTION on the mover, which gets up
+        // and is alive at the motion's end; for the own player the revive window closes (the own numbers' `revived`). The
+        // HP is the World's SETPOINTPARAM after it (ApplyParam, WORLDSERVER/DPSrvr.cpp:4763)
+        m.act.sendActMsg(ActMsg.RESURRECTION);
+        this.toOwn(message, objectId);
         break;
       case 'useSkill': // OnUseSkill (:3894-3950)
         this.onUseSkill(m.objectId, message, this.doUseSkill(m, message));

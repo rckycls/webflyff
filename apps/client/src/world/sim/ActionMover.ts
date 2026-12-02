@@ -1185,6 +1185,11 @@ export class ActionMover {
       case ActMsg.DIE: // :842-1003
         this.die(param1, param2);
         return 1;
+      case ActMsg.RESURRECTION: // :1127-1131, 2026-12-02 (resurrection-confirm): every state ends, and the getting up plays
+        this.clearState();
+        this.setState(ObjSta.DMG_ALL, ObjSta.RESURRECTION);
+        this.setMotion(Mti.ASS_RESURRECTION, AniLoop.ONE_PLAY, Mop.FIXED);
+        return 1;
       case ActMsg.MODE_COMBAT: // :1010-1020
         if (this.stateFlag & ObjStaF.COMBAT) return 0;
         if (this.state & (ObjSta.JUMP_ALL | ObjSta.ATK_ALL | ObjSta.DMG_ALL)) return 0;
@@ -1522,6 +1527,9 @@ export class ActionMover {
         break;
       case ObjSta.DEAD: // :531-572: the body keeps the last frame; the count to vanishing is the server's, the quake drawing
         if (this.loop !== AniLoop.CONT) this.loop = AniLoop.CONT;
+        break;
+      case ObjSta.RESURRECTION: // :582-585, 2026-12-02 (resurrection-confirm): up and alive as its motion ends
+        if (this.isEndFrame()) this.resetState(ObjSta.DMG_ALL);
         break;
     }
   }

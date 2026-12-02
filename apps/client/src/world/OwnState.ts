@@ -34,7 +34,9 @@ import type { Equipped, ParamAdjust, Stats } from './sim/params';
  *   client plays no sound); with `chatLine`, the chat line `TID_GAME_RECCURENCE`, which a skill with a level and no row in
  *   the catalog stops before, as it stops the levels' reset (`return`, :14701-14702).
  * - `died`: MOVERDEATH, the HP is 0.
- * - `revived`: REVIVAL or REVIVAL_TO_LODESTAR.
+ * - `revived`: REVIVAL or REVIVAL_TO_LODESTAR; 2026-12-02 (resurrection-confirm) RESURRECTION too, with `resurrection`.
+ * - `resurrectionAsked`: 2026-12-02 (resurrection-confirm): RESURRECTION_MESSAGE, an Assist's Resurrection asks (the
+ *   confirm box, `CWndResurrectionConfirm`).
  * - `quest`: the quests changed (Piece 7 M1; see `QuestChange`).
  */
 export type OwnEvent =
@@ -47,7 +49,8 @@ export type OwnEvent =
   | { kind: 'skillPointUp' }
   | { kind: 'skillPointReset'; effect: boolean; chatLine: boolean }
   | { kind: 'died' }
-  | { kind: 'revived' }
+  | { kind: 'revived'; resurrection?: true }
+  | { kind: 'resurrectionAsked' }
   | { kind: 'quest'; change: QuestChange }
   /**
    * Piece 7 M2: SET_JOB_SKILL changed the job (`OnSetChangeJob`, `DPClient.cpp:3600-3654`): the level-up effect and
@@ -717,6 +720,9 @@ export class OwnState {
       case 'questTextTime': // party quests; drawn only on internal servers (WndWorld.cpp:1137-1160)
       case 'questHelperNpcPos': // the answer to a request V15 never sends
         return [];
+      // 2026-12-02 (resurrection-confirm): OnResurrectionMessage (DPClient.cpp:3346-3353) names no object: the confirm box
+      case 'resurrectionMessage':
+        return [{ kind: 'resurrectionAsked' }];
       // 2026-11-17 (extra bag): the pockets' snapshots, which name no object (`m_Snapshot.ar << NULL_ID`, User.cpp:3588-3640),
       // as Neuz's handlers change the active mover's (DPClient.cpp:17313-17346)
       case 'pocketAttribute':
@@ -855,6 +861,10 @@ export class OwnState {
       case 'revivalToLodestar':
         this.onRevivalLodestar();
         return [{ kind: 'revived' }];
+      case 'resurrection':
+        // 2026-12-02 (resurrection-confirm): OnResurrection (DPClient.cpp:3333-3344) sets no number (the SETPOINTPARAMs after
+        // it do); the revive window closes (:3339-3342)
+        return [{ kind: 'revived', resurrection: true }];
       case 'petCall': // 2026-11-09 (pets R1)
       case 'petRelease':
       case 'pet':

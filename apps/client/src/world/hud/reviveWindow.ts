@@ -117,11 +117,21 @@ export class ReviveWindow {
     this.frame.open({ x: Math.trunc((width - WIDTH) / 2), y: TOP });
   }
 
-  /** What the own events open: the own death (`OnMoverDeath`, DPClient.cpp:2060-2072). */
+  /**
+   * What the own events open: the own death (`OnMoverDeath`, DPClient.cpp:2060-2072). 2026-12-02 (resurrection-confirm):
+   * and close: the own rising from a Resurrection (`OnResurrection`, DPClient.cpp:3339-3342: `m_pWndRevival->Destroy()`).
+   */
   play(events: readonly OwnEvent[]): void {
-    if (!events.some((event) => event.kind === 'died')) return;
-    if (this.instantRevive()) this.onLodestar();
-    else this.open();
+    if (events.some((event) => event.kind === 'died')) {
+      if (this.instantRevive()) this.onLodestar();
+      else this.open();
+    }
+    if (events.some((event) => event.kind === 'revived' && event.resurrection === true)) this.close();
+  }
+
+  /** 2026-12-02 (resurrection-confirm): closes it with nothing sent (`Destroy()`), if it is open. */
+  close(): void {
+    if (this.isOpen) this.frame.close();
   }
 
   /** Closes it, and takes it off its layer. */

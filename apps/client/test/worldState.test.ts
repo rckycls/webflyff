@@ -1573,6 +1573,43 @@ describe('WorldState: the other fight messages', () => {
     expect([bob.act.state, bob.hp]).toEqual([0, 184]); // 230 * 8 / 10 at level 1
   });
 
+  // 2026-12-02 (resurrection-confirm): an Assist's Resurrection, the partner's Yes (OnResurrection, DPClient.cpp:3333-3344)
+  it('RESURRECTION gets a dead player up (OBJMSG_RESURRECTION): dead while the motion plays, alive at its end', () => {
+    const { world } = combatWorld();
+    add(world, playerOf(PLAYER, 'Bob'));
+    const bob = world.movers.get(PLAYER)!;
+    world.apply(PLAYER, { type: 'moverDeath', attackerId: MONSTER, message: ActMsg.DAMAGE });
+    world.takeChanges();
+    expect(isDie(bob)).toBe(true);
+    bob.act.isEndFrame = () => false;
+    world.apply(PLAYER, { type: 'resurrection' });
+    expect([bob.act.state, bob.act.motion, bob.act.loop, bob.act.motionOption])
+      .toEqual([ObjSta.RESURRECTION, Mti.ASS_RESURRECTION, AniLoop.ONE_PLAY, Mop.FIXED]);
+    world.apply(PLAYER, { type: 'setPointParam', param: DstParam.HP, value: 115 }); // the World's ApplyParam (DPSrvr.cpp:4763)
+    world.step();
+    expect(isDie(bob)).toBe(true); // OBJSTA_RESURRECTION has the DIE_ALL bit, as V15's IsDie() reads it while it gets up
+    bob.act.isEndFrame = () => true;
+    world.step();
+    expect([bob.act.state & ObjSta.DMG_ALL, isDie(bob), bob.hp]).toEqual([0, false, 115]);
+    // not the own player: no own event
+    expect(world.takeChanges().own).toEqual([]);
+  });
+
+  it('RESURRECTION of the own player is the own `revived` (the revive window closes); RESURRECTION_MESSAGE asks, whatever its object', () => {
+    const { world, self } = combatWorld();
+    world.apply(OWN_ID, { type: 'moverDeath', attackerId: MONSTER, message: ActMsg.DAMAGE });
+    world.takeChanges();
+    world.apply(NULL_ID, { type: 'resurrectionMessage' });
+    expect(world.takeChanges().own).toEqual([{ kind: 'resurrectionAsked' }]);
+    world.apply(OWN_ID, { type: 'resurrection' });
+    expect(self.act.state & ObjSta.DMG_ALL).toBe(ObjSta.RESURRECTION);
+    expect(world.takeChanges().own).toEqual([{ kind: 'revived', resurrection: true }]);
+    world.step();
+    expect(isDie(self) && self.hp === 0).toBe(true); // the HP is the World's SETPOINTPARAM, after it
+    world.apply(OWN_ID, { type: 'setPointParam', param: DstParam.HP, value: 115 });
+    expect([self.act.state & ObjSta.DMG_ALL, isDie(self)]).toEqual([0, false]);
+  });
+
   it('DEFINEDTEXT is a text whatever its object ID (OnDefinedText, DPClient.cpp:4117)', () => {
     const { world } = combatWorld();
     world.apply(OWN_ID, { type: 'definedText', textId: 1234, args: '"Aibatt"' });

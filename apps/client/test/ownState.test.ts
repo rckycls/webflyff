@@ -462,6 +462,18 @@ describe('MOVERDEATH, REVIVAL and REVIVAL_TO_LODESTAR', () => {
     own.apply(setPoint(DstParam.HP, 46), OWN_ID);
     expect(own.hp).toBe(46);
   });
+
+  // 2026-12-02 (resurrection-confirm): an Assist's Resurrection (OnResurrectionMessage, OnResurrection)
+  it('RESURRECTION_MESSAGE asks whatever its object ID; RESURRECTION is a revival by Resurrection, the bars the SETPOINTPARAMs\'', () => {
+    const own = newVagrant();
+    own.apply(death(), OWN_ID);
+    expect(own.apply({ type: 'resurrectionMessage' }, NULL_ID)).toEqual<OwnEvent[]>([{ kind: 'resurrectionAsked' }]);
+    expect(own.apply({ type: 'resurrection' }, OTHER_ID)).toEqual([]); // another's rising
+    expect(own.apply({ type: 'resurrection' }, OWN_ID)).toEqual<OwnEvent[]>([{ kind: 'revived', resurrection: true }]);
+    expect(own.hp).toBe(0);
+    own.apply(setPoint(DstParam.HP, 115), OWN_ID);
+    expect(own.hp).toBe(115);
+  });
 });
 
 describe('TASKBAR (CDPClient::OnTaskBar)', () => {

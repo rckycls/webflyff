@@ -226,6 +226,20 @@ export function encodeRevivalToLodestar(): Uint8Array {
 }
 
 /**
+ * 2026-12-02 (resurrection-confirm): RESURRECTION_OK and RESURRECTION_CANCEL (`CDPClient::SendResurrectionOK` and
+ * `SendResurrectionCancel`, `Neuz/DPClient.cpp:15403-15413`, `BEFORESENDSOLE` and nothing more): the dead player's Yes or
+ * No in `CWndResurrectionConfirm` (`_Interface/WndField.cpp:12814-12836`). `CDPSrvr::OnResurrectionOK` and
+ * `OnResurrectionCancel` (`WORLDSERVER/DPSrvr.cpp:4726-4772`) read none.
+ */
+export function encodeResurrectionOk(): Uint8Array {
+  return clientPacket(PacketType.RESURRECTION_OK).toBytes();
+}
+
+export function encodeResurrectionCancel(): Uint8Array {
+  return clientPacket(PacketType.RESURRECTION_CANCEL).toBytes();
+}
+
+/**
  * MODIFY_STATUS (`CDPClient::SendModifyStatus`, `Neuz/DPClient.cpp:16652`): the points to add to STR, STA, DEX and
  * INT (`int` each), the order `CDPSrvr::OnModifyStatus` (`WORLDSERVER/DPSrvr.cpp:8341`) reads them in. The server
  * ignores a request with a negative count, no points at all, or more points than the player has.
@@ -369,6 +383,8 @@ export type WorldPacket =
   | { type: 'meleeAttack'; message: number; targetId: number; param2: number; param3: number; attackSpeed: number }
   | { type: 'getDestObj'; fromId: number; destId: number }
   | { type: 'revivalToLodestar' }
+  /** 2026-12-02 (resurrection-confirm): the Yes and the No of the resurrection's confirm box. */
+  | { type: 'resurrectionOk' | 'resurrectionCancel' }
   | { type: 'modifyStatus'; str: number; sta: number; dex: number; int: number }
   // The skill packets: `skillType` is `wType` (0), `index` the skill's index in `m_aJobSkill`, `control` the Ctrl key.
   | { type: 'useSkill'; skillType: number; index: number; targetId: number; useType: number; control: boolean }
@@ -748,6 +764,10 @@ function decodeClientPacket(r: ArReader): WorldPacket {
     case PacketType.REVIVAL_TO_LODESTAR:
       r.expectEnd();
       return { type: 'revivalToLodestar' };
+    case PacketType.RESURRECTION_OK: // 2026-12-02 (resurrection-confirm): the type alone
+    case PacketType.RESURRECTION_CANCEL:
+      r.expectEnd();
+      return { type: packetType === PacketType.RESURRECTION_OK ? 'resurrectionOk' : 'resurrectionCancel' };
     case PacketType.MODIFY_STATUS: {
       const str = r.i32();
       const sta = r.i32();

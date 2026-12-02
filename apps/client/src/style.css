@@ -2149,6 +2149,12 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
   .hud-drop-item, .hud-drop-confirm { left: calc(50% - 136px) !important; }
   .hud-quest-item-warning { left: calc(50% - 160px) !important; }
 }
+/* 2026-12-02 (resurrection-confirm): the box an Assist's Resurrection opens on the dead player (APP_RESURRECTION,
+   hud/resurrectionConfirm.ts), over the revive window, its statics blue as Neuz's. A phone has it at its own size (it fits
+   a landscape phone), with a few px more round Yes and No for a finger. */
+@media (max-width: 1600px) and (pointer: coarse) {
+  .hud-resurrection-confirm .hud-picture-button::before { content: ''; position: absolute; inset: -8px -4px; }
+}
 .hud-nearby-items { position: absolute; pointer-events: auto; right: max(10px, env(safe-area-inset-right)); top: 32%; width: 176px; padding: 7px; border: 1px solid #d7ac8f; border-radius: 5px; background: #fff6ebee; color: #382b20; box-shadow: 0 2px 6px #0004; }
 .hud-nearby-items > strong { display: block; margin-bottom: 5px; font-size: 11px; }
 .nearby-items-list { max-height: 190px; overflow-y: auto; touch-action: pan-y; }
