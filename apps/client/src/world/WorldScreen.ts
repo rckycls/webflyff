@@ -240,6 +240,11 @@ import { PetFilterWindow } from './hud/petFilterWindow';
 import { TeleportWindow } from './hud/teleportWindow'; // custom (owner 2026-11-19)
 import { DungeonHud, NO_RUN } from './dungeon/dungeonHud'; // custom (owner 2026-12-01): the daily dungeon
 import type { DungeonRunInfo } from './dungeon/dungeonWindow';
+// custom (owner 2026-12-02): the daily dungeon's goals, walls and timer
+import type { DungeonWall } from '@flyffweb/protocol';
+import { NO_GOAL, NO_WALLS, activeGoal, goalStateOf, wallGround } from './dungeon/dungeonGoal';
+import type { DungeonGoalState } from './dungeon/dungeonGoal';
+import { DungeonBarriers } from './dungeon/dungeonBarriers';
 import { ItemDirectoryWindow } from './directory/itemDirectoryWindow'; // custom (owner 2026-11-24)
 import { loadItemDirectory } from './directory/directoryData'; // custom (owner 2026-11-24)
 import { QuickJobChangeWindow } from './jobs/quickJobChangeWindow'; // custom (owner 2026-11-20)
@@ -538,6 +543,13 @@ export class WorldScreen {
     // Piece 7 M5: the water (the 85 m floor over cloud) and the world's size (ClipX, ClipZ) of the flight collision
     waterTexture: (x, z) => this.stage?.ground().waterTexture?.(x, z) ?? null,
   };
+  /**
+   * custom (owner 2026-12-02, the daily dungeon's walls): the ground the own mover walks on (`WorldState.ownGround`):
+   * `ground`, with the run's walls as NOMOVE land in the run's world (dungeon/dungeonGoal.ts `wallGround`), for a move
+   * from where the own mover stands. A tap's walk and Auto Play's walk go by it as any other step, so they stop there.
+   */
+  private readonly ownGround: Ground = wallGround(this.ground, () => this.dungeonWalls(),
+    () => this.world?.self()?.act.body.pos ?? null);
   /** Piece 7 M5: the own flier's controls, the phone's flight buttons, and the turbo gauge. */
   private flightControl: FlightControl | undefined;
   private flightButtons: FlightButtons | undefined;
@@ -945,6 +957,14 @@ export class WorldScreen {
    */
   private dungeonHud: DungeonHud | undefined;
   private dungeonRun: DungeonRunInfo = NO_RUN;
+  /**
+   * custom (owner 2026-12-02): the run's goal, time and walls (DUNGEON_GOAL), kept across a world change as the run is (the
+   * World sends it right after the REPLACE, before the arrival); the dungeons' names the list gave, for the next HUD; and the
+   * walls' glowing barriers in the stage's scene.
+   */
+  private dungeonGoal: DungeonGoalState = NO_GOAL;
+  private readonly dungeonNames = new Map<number, string>();
+  private dungeonBarriers: DungeonBarriers | undefined;
   /** custom (owner 2026-11-24): the Item Directory, from Start -> Extras; its catalog loads the first time it opens. */
   private itemDirectoryWindow: ItemDirectoryWindow | undefined;
   /** custom (owner 2026-11-20): the Redeem Code window, from the Start menu's Extras folder (codes/redeemCodeWindow.ts). */
@@ -1361,6 +1381,7 @@ export class WorldScreen {
     if (inventoryError !== null) this.page?.overlay.error(`own inventory: ${inventoryError}`);
     // the rules stand the movers on the stage's land and objects once their tiles are in (`ground`)
     this.world = new WorldState(this.data!, this.entry.clock, this.ground, this.own);
+    this.world.ownGround = this.ownGround; // custom (owner 2026-12-02): the daily dungeon's walls
     this.entered = pos;
     this.apply(messages, true);
     // (2026-11-13: the own buffs come with the new world's own ADD_OBJ, read now, as at a log-in: none is carried over)
@@ -1509,7 +1530,8 @@ export class WorldScreen {
       // custom (owner 2026-11-19): Bozman's Craft Card's answer (SNAPSHOTTYPE_CRAFT_CARD, the World's patch)
       if (value.type === 'craftCard') { if (objectId === self?.objectId) this.itemNpc?.craftCard.onResult(value); continue; }
       // custom (owner 2026-12-01): the daily dungeon's list, ready check, chest and run (the own player's only)
-      if (value.type === 'dungeonList' || value.type === 'dungeonReady' || value.type === 'dungeonChest' || value.type === 'dungeonRun') {
+      if (value.type === 'dungeonList' || value.type === 'dungeonReady' || value.type === 'dungeonChest' || value.type === 'dungeonRun'
+        || value.type === 'dungeonGoal') { // 2026-12-02: and the goal
         if (self === undefined || objectId === self.objectId) this.onDungeon(value);
         continue;
       }
@@ -1867,6 +1889,9 @@ export class WorldScreen {
     this.speechBubbles = new SpeechBubbleLayer(stage.scene, this.element.ownerDocument, () => performance.now(),
       (key) => this.services?.store.url(key) ?? '');
     this.startEffects(stage, services);
+    // custom (owner 2026-12-02): the run's walls' barriers, in this stage's scene
+    this.dungeonBarriers = new DungeonBarriers(stage.scene);
+    this.syncDungeonWalls();
     // 2026-12-02 (owner: "forsaken tower cant see the exit circle"): the world's effect objects, the dungeon gates' and
     // tower exits' swirl (CObj::Render of a CSfxModel, Obj.cpp:316-325)
     for (const request of worldEffectRequests(stage.manifest.effects ?? [],
@@ -2925,8 +2950,11 @@ export class WorldScreen {
       say: (text) => this.hud?.messages.add(text, this.data?.texts.get('TID_GAME_LACKMONEY')?.color ?? 0xffffffff),
       ownPlayerId: () => this.entry.character.playerId,
       itemName: (id) => this.data?.itemProps.get(id)?.name ?? `Item #${id}`,
+      moverName: (id) => this.data?.movers.get(id)?.name || null, // 2026-12-02: the goal list's monsters
+      names: this.dungeonNames, // 2026-12-02: kept across world changes
     }, doc);
     this.dungeonHud.setRun(this.dungeonRun);
+    this.dungeonHud.setGoal(this.dungeonGoal); // 2026-12-02
     // custom (owner 2026-11-19): the Teleport window: its own lines in the colour of V15's refusals; the World checks it all again
     this.teleportWindow = new TeleportWindow({
       authorization: () => this.world?.self()?.added.player?.authorization ?? 0,
@@ -3502,6 +3530,7 @@ export class WorldScreen {
     }
     this.hud!.element.append(
       this.arenaHud.element, // 2026-11-15 (B5): first, under the windows, as Neuz draws it in the world's background
+      ...this.dungeonHud.goalElements, // custom (owner 2026-12-02): the run's time and goal list, under the windows too
       this.questTracker.element, this.teleporter.frame.element, this.heavenTower.element, ...this.lordHud.elements, this.lordHud.eventIcons, ...this.guildCombatHud.elements,
       this.motionWindow.frame.element, // 2026-11-14
       this.autoPlayWindow.frame.element, this.autoButton.element, this.saverScreen.element, // custom (owner 2026-11-15)
@@ -4603,6 +4632,8 @@ export class WorldScreen {
         stage.camera, drawingSize.x, drawingSize.y);
       this.flightButtons?.update(flying, flying && ownView!.act.accFuel > 0);
 
+      // custom (owner 2026-12-02): the run's walls' barriers shimmer, and stand on land that came in since
+      this.dungeonBarriers?.update(now / 1000, (x, z) => this.ground.terrainHeight(x, z));
       const { tiles, models } = stage.counts();
       overlay.setCounts({ tiles, models: models + views.count(), textures: this.services!.textures.size() });
       overlay.setMessageCounts(this.session.stats);
@@ -5009,6 +5040,9 @@ this.follow(world, stage);
     this.social?.frame(); // 2026-11-15 (social): the couple window's OnDraw
     this.guildCombatHud?.step(performance.now()); // 2026-11-15: the siege status's count-down
     this.arenaHud?.update(performance.now()); // B5: the arena's count-down, boards and own guild's list
+    // custom (owner 2026-12-02): the run's elapsed time and goal list; the phone's quest tracker makes way for the list
+    this.dungeonHud?.frame(this.worldId);
+    this.element.toggleAttribute('data-has-dungeon-goals', this.dungeonHud?.goal.shown === true);
     this.buffStatus?.update(self?.buffs.list(buffNow) ?? [], this.data!.skills, buffNow, {
       sm: this.smTimers.list(), level: this.own?.level ?? 1, resist: this.resistElements,
     });
@@ -6049,7 +6083,17 @@ this.follow(world, stage);
    * custom (owner 2026-12-01): a daily dungeon snapshot of the own player. The run is kept here, whether or not the HUD is
    * built, as the next world's HUD starts from it.
    */
-  private onDungeon(message: Extract<WorldMessage, { type: 'dungeonList' | 'dungeonReady' | 'dungeonChest' | 'dungeonRun' }>): void {
+  private onDungeon(
+    message: Extract<WorldMessage, { type: 'dungeonList' | 'dungeonReady' | 'dungeonChest' | 'dungeonRun' | 'dungeonGoal' }>,
+  ): void {
+    // 2026-12-02: the goal, kept as the run is; its walls go up (or down) at once in this world
+    if (message.type === 'dungeonGoal') {
+      this.dungeonGoal = goalStateOf(message, Date.now());
+      this.dungeonHud?.setGoal(this.dungeonGoal);
+      this.syncDungeonWalls();
+      return;
+    }
+    if (message.type === 'dungeonList') for (const dungeon of message.dungeons) this.dungeonNames.set(dungeon.worldId, dungeon.name);
     if (message.type === 'dungeonRun') {
       this.dungeonRun = {
         inside: message.inside, worldId: message.worldId, scrollsLeft: message.scrollsLeft, secondsToLeave: message.secondsToLeave,
@@ -6057,6 +6101,16 @@ this.follow(world, stage);
       };
     }
     this.dungeonHud?.handle(message);
+  }
+
+  /** custom (owner 2026-12-02): the run's walls while inside it and in its world; none otherwise. */
+  private dungeonWalls(): readonly DungeonWall[] {
+    return activeGoal(this.dungeonGoal, this.worldId)?.walls ?? NO_WALLS;
+  }
+
+  /** custom (owner 2026-12-02): the barriers drawn for the walls that hold now (`dungeonWalls`). */
+  private syncDungeonWalls(): void {
+    this.dungeonBarriers?.set(this.dungeonWalls(), (x, z) => this.ground.terrainHeight(x, z));
   }
 
   private sayRefusal(refusal: Refusal): void {
@@ -7526,6 +7580,8 @@ this.follow(world, stage);
     this.indicators?.dispose();
     this.pendingAttackEmotes.clear();
     this.speechBubbles?.dispose();
+    this.dungeonBarriers?.dispose(); // custom (owner 2026-12-02): `dungeonGoal` stays for the next world
+    this.dungeonBarriers = undefined;
     this.effectRenderer?.dispose();
     this.effectTextures?.dispose();
     this.effectModels?.dispose();
