@@ -150,6 +150,10 @@ test('the personal shop on a phone: the own shop and another\'s, each beside the
   await itemsOnly(bag);
   await apart(page, shop, bag);
   await shop.locator('.vendor-phone-row[data-slot="0"]').tap();
+  // 2026-12-02 (phone-items): the tap shows the item's card first; its Buy opens the buy pad
+  const card = page.locator('.phone-item-card');
+  await expect(card).toBeVisible();
+  await card.locator('[data-item-action="buy"]').tap();
   const buy = page.locator('.hud-vendor-buy');
   await expect(buy).toBeVisible();
   await buy.locator('[data-vendor-button="ok"]').tap();

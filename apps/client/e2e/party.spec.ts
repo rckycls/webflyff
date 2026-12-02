@@ -107,7 +107,8 @@ test('invite from the player menu: MEMBERREQUEST; the new party fills the window
   // 2026-11-05: the tab pictures sit in one row inside their strip (each was a block, stacked into a long bar down the
   // screen), and the title is white
   const strip = (await page.locator('.hud-party .hud-party-tabs').boundingBox())!;
-  const tiles = await page.locator('.hud-party .hud-party-tabs > div').evaluateAll((els) =>
+  // (2026-12-02 shining-shop-tabs: the pieces are painted on one canvas, tiles.ts `tabCanvas`, so it is checked too)
+  const tiles = await page.locator('.hud-party .hud-party-tabs > div, .hud-party .hud-party-tabs > canvas').evaluateAll((els) =>
     els.map((el) => { const r = el.getBoundingClientRect(); return [r.top, r.bottom]; }));
   expect(tiles.length).toBeGreaterThan(0);
   for (const [top, bottom] of tiles) {
