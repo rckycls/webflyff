@@ -187,4 +187,14 @@ describe('DungeonHud (custom, owner 2026-12-01)', () => {
     expect(hud.goal.timer.textContent).toBe('Elapsed time 00:03:26');
     expect(hud.goal.panel.querySelector('.dungeon-goal-header')?.textContent).toBe('Dungeon · Goal 1 of 3');
   });
+
+  it("DUNGEON_GOAL (2026-12-02): the list's top goes under the windows open at the left (placeUnder), the style's own without", () => {
+    const { hud } = make();
+    const panel = hud.goal.panel;
+    expect(panel.style.getPropertyValue('--dungeon-goals-top')).toBe('');
+    hud.goal.placeUnder(302);
+    expect(panel.style.getPropertyValue('--dungeon-goals-top')).toBe('302px');
+    hud.goal.placeUnder(null);
+    expect(panel.style.getPropertyValue('--dungeon-goals-top')).toBe('');
+  });
 });

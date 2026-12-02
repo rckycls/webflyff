@@ -9,6 +9,8 @@
 //                   dungeon's name and "Goal n of m", the goal's title in bold, one row per monster kind ("Kill Crasher
 //                   2/4", a done row green with a tick); after the clear the title ("Dungeon cleared") and the clear time.
 //                   The phone puts it where the quest tracker stands (under the status window), which hides meanwhile.
+//                   Its top follows what is open at the left over it (`placeUnder`: the status window, the party's
+//                   quick view, which opens under it and grows 34 px a member), so that no window covers it.
 //
 // The rows go in as text, never as markup.
 
@@ -19,6 +21,7 @@ export class GoalHud {
   readonly timer: HTMLElement;
   readonly panel: HTMLElement;
   private drawn = '';
+  private placed: number | null = null;
 
   constructor(private readonly doc: Document = document) {
     this.timer = doc.createElement('div');
@@ -84,6 +87,17 @@ export class GoalHud {
     if (cleared !== null) children.push(line('dungeon-goal-cleared', cleared));
     this.panel.toggleAttribute('data-cleared', !goal.running);
     this.panel.replaceChildren(...children);
+  }
+
+  /**
+   * The list's top: `bottom` px down the HUD layer (the bottom of the windows open at the left over it), the style's
+   * gap under it; null: the style's own place (under the status window).
+   */
+  placeUnder(bottom: number | null): void {
+    if (bottom === this.placed) return;
+    this.placed = bottom;
+    if (bottom === null) this.panel.style.removeProperty('--dungeon-goals-top');
+    else this.panel.style.setProperty('--dungeon-goals-top', `${bottom}px`);
   }
 
   dispose(): void {

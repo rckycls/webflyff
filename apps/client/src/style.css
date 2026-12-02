@@ -5643,14 +5643,16 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
    press. The run's elapsed time at the top centre, 110 px down, as V15 draws the Secret Room's time (CWndWorld::OnDraw:
    centred, y 110, white outlined 0xff990099, the guild combat text font; the siege's count-down above has the same look),
    under the target bar (56 px) and its buffs. The goal list at the left in the quest quick info's text (yellow title, white
-   rows, outlined black), over a faint box so that it reads over a bright floor; a done row green with its tick. */
+   rows, outlined black), over a faint box so that it reads over a bright floor; a done row green with its tick. Its top
+   is under the windows open at the left over it (--dungeon-goals-top: the status window, the party's quick view), the
+   status window's bottom until the page says. */
 .hud-dungeon-timer {
   position: absolute; left: 0; right: 0; top: 110px; text-align: center; white-space: pre; pointer-events: none;
   font: 13px/1 Verdana, Geneva, Tahoma, sans-serif; color: #ffffff;
   text-shadow: -1px 0 #990099, 1px 0 #990099, 0 -1px #990099, 0 1px #990099, -1px -1px #990099, 1px -1px #990099, -1px 1px #990099, 1px 1px #990099;
 }
 .hud-dungeon-goals {
-  position: absolute; left: calc(var(--game-safe-left, 0px) + 6px); top: 240px; width: 230px; box-sizing: border-box; padding: 4px 8px 5px;
+  position: absolute; left: calc(var(--game-safe-left, 0px) + 6px); top: calc(var(--dungeon-goals-top, 106px) + 8px); width: 230px; box-sizing: border-box; padding: 4px 8px 5px;
   border-radius: 4px; background: rgba(0, 0, 0, 0.28); pointer-events: none;
   font: 12px/16px Verdana, Arial, sans-serif; color: #ffffff;
   text-shadow: 1px 1px 1px #000, -1px -1px 1px #000, 1px -1px 1px #000, -1px 1px 1px #000;
@@ -5667,7 +5669,8 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
    stays at the top centre (the target bar is .7 there, 39 px) */
 @media (max-width: 1600px) and (pointer: coarse) {
   .hud-dungeon-goals {
-    top: calc(env(safe-area-inset-top, 0px) + 76px); left: calc(var(--game-safe-left, 0px) + 2px); width: 160px; padding: 2px 5px 3px;
+    top: calc(var(--dungeon-goals-top, calc(env(safe-area-inset-top, 0px) + 71px)) + 5px); left: calc(var(--game-safe-left, 0px) + 2px);
+    width: 160px; padding: 2px 5px 3px;
     font-size: 10px; line-height: 13px;
   }
   .dungeon-goal-header { font-size: 9px; }

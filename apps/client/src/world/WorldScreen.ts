@@ -4634,6 +4634,9 @@ export class WorldScreen {
 
       // custom (owner 2026-12-02): the run's walls' barriers shimmer, and stand on land that came in since
       this.dungeonBarriers?.update(now / 1000, (x, z) => this.ground.terrainHeight(x, z));
+      // (how many are drawn, for the tests and a look in the page's inspector)
+      const barriers = String(this.dungeonBarriers?.drawn ?? 0);
+      if (this.element.dataset.dungeonBarriers !== barriers) this.element.dataset.dungeonBarriers = barriers;
       const { tiles, models } = stage.counts();
       overlay.setCounts({ tiles, models: models + views.count(), textures: this.services!.textures.size() });
       overlay.setMessageCounts(this.session.stats);
@@ -5043,6 +5046,7 @@ this.follow(world, stage);
     // custom (owner 2026-12-02): the run's elapsed time and goal list; the phone's quest tracker makes way for the list
     this.dungeonHud?.frame(this.worldId);
     this.element.toggleAttribute('data-has-dungeon-goals', this.dungeonHud?.goal.shown === true);
+    if (this.dungeonHud?.goal.shown === true) this.dungeonHud.goal.placeUnder(this.leftColumnBottom(this.dungeonHud.goal.panel));
     this.buffStatus?.update(self?.buffs.list(buffNow) ?? [], this.data!.skills, buffNow, {
       sm: this.smTimers.list(), level: this.own?.level ?? 1, resist: this.resistElements,
     });
@@ -6106,6 +6110,25 @@ this.follow(world, stage);
   /** custom (owner 2026-12-02): the run's walls while inside it and in its world; none otherwise. */
   private dungeonWalls(): readonly DungeonWall[] {
     return activeGoal(this.dungeonGoal, this.worldId)?.walls ?? NO_WALLS;
+  }
+
+  /**
+   * custom (owner 2026-12-02): how far down the HUD layer (px) the windows open over the goal list's column reach: the
+   * status window and the party's quick view (it opens under the status window, `quickAt`, 60 + 34 px a member), when
+   * they stand in the upper half of the screen; null when neither does (the list then keeps the style's place).
+   */
+  private leftColumnBottom(panel: HTMLElement): number | null {
+    const layer = this.hud?.element.getBoundingClientRect();
+    if (layer === undefined) return null;
+    const column = panel.getBoundingClientRect();
+    let bottom: number | null = null;
+    for (const frame of [this.hud?.status.frame, this.partyHud?.quick.frame]) {
+      if (frame === undefined || !frame.isOpen) continue;
+      const box = frame.element.getBoundingClientRect();
+      if (box.height === 0 || box.left >= column.right || box.right <= column.left || box.top - layer.top > layer.height / 2) continue;
+      bottom = Math.max(bottom ?? 0, Math.round(box.bottom - layer.top));
+    }
+    return bottom;
   }
 
   /** custom (owner 2026-12-02): the barriers drawn for the walls that hold now (`dungeonWalls`). */
