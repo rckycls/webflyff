@@ -4,7 +4,7 @@ import type { AddedMover, AddedPlayer, Vec3, WorldMessage } from '@flyffweb/prot
 import type { ServerClock } from '../net/serverClock';
 import { sightBlocked } from './combat/lineOfSight';
 import type { MissileClass, MissileLaunch } from './combat/missiles';
-import { BUFF_SKILL, MoverBuffs, joinBuffParams } from './buffs';
+import { BUFF_ITEM, BUFF_ITEM2, BUFF_SKILL, MoverBuffs, joinBuffParams } from './buffs';
 import type { OwnShots } from './combat/ownShots';
 import type { GameData } from './gameData';
 import { lodestarRate } from './OwnState';
@@ -12,6 +12,7 @@ import type { OwnEvent, OwnState } from './OwnState';
 import { Parts } from './render/looks';
 import { equipmentPart } from './items/equipment';
 import { ActionMover, getDegree, wrapAngle } from './sim/ActionMover';
+import { Chs, Mvrf, NULL_CHGPARAM, applyBuffParams, resetDestParam, resetDestParamSync, setDestParam } from './sim/chrState';
 import type { Ground } from './sim/collision';
 import { ActMsg, Ext, Ik3, Kt, Mti, ObjSta, ObjStaF, Si, Sut } from './sim/constants';
 import {
@@ -37,6 +38,10 @@ function syncMountSpeed(m: Mover): void {
   if (m.isSelf || m.added.player === undefined) return;
   m.act.body.speed = mountedSpeed(m.baseSpeed, m.buffs.has(0, GROUND_MOUNT_ITEM));
 }
+
+/** 2026-12-03 (skill-states): `RANK_MIDBOSS`, `RANK_SUPER` (`Resource/defineAttribute.h:163-165`): no stun takes them. */
+const RANK_MIDBOSS = 5;
+const RANK_SUPER = 7;
 
 /** `AII_MONSTER` (`Resource/defineNeuz.h:6`): the `dwAI` of a monster in `propMover.txt`. */
 const AII_MONSTER = 2;
@@ -699,12 +704,20 @@ export class WorldState {
         m.buffs.removeCommon();
         syncMountSpeed(m); // 2026-11-18 (ground mount)
         break;
-      case 'setDestParam': // :3271-3305: the own numbers' buff layer; DST_SPEED the own run
+      case 'setDestParam': // :3266-3301: the own numbers' buff layer; DST_SPEED the own run
       case 'resetDestParam':
       case 'resetDestParamSync':
+        // 2026-12-03 (skill-states): every mover's CHS_* bits and DST_SPEED stops (chrState.ts), as Neuz keeps them for
+        // each CMover in view: Sneaker's root, Dark Illusion's invisibility, a silence, Stone Feet ...
+        if (message.type === 'setDestParam') setDestParam(m.act, message.dst, message.adj, message.chg);
+        else if (message.type === 'resetDestParam') resetDestParam(m.act, message.dst, message.adj);
+        else resetDestParamSync(m.act, message.dst, message.adj);
         if (this.numbersOf(m) === undefined) break;
         this.toOwn(message, objectId);
         if (message.dst === Dst.SPEED) this.syncOwnRun(m);
+        break;
+      case 'setStun': // 2026-12-03 (skill-states): OnSetStun (DPClient.cpp:14922-14936), CMover::SetStun (MoverParam.cpp:2028-2056)
+        this.setStun(m, message.time > 0);
         break;
       case 'magicAttack':
         // OnMagicAttack (:3841-3857): DoAttackMagic, or kept for the end of the attack under way (busy, 0)
@@ -1035,6 +1048,7 @@ export class WorldState {
       this.syncOwnRun(mover);
     }
     syncMountSpeed(mover); // 2026-11-18 (ground mount): another player that comes in mounted
+    this.applyAddedStates(mover, prop?.rank ?? 0);
     act.findMover = (id) => this.byId.get(id)?.act;
     act.hitPoint = () => mover.hp;
     if (isSelf) act.jumpBonus = () => this.numbers?.profileStats?.[13] ?? this.numbers?.adj.get(Dst.JUMPING) ?? 0;
@@ -1106,6 +1120,48 @@ export class WorldState {
     const item = rightHandItem(player);
     const weaponSpeed = item === null ? FISTS.attackSpeed : this.data.itemProps.get(item)?.attackSpeed ?? NO_ITEM_SPEED;
     return attackSpeed(job, weaponSpeed, m.level, player.dex, NO_ADJUST).speed;
+  }
+
+  /**
+   * 2026-12-03 (skill-states): `CMover::SetStun` (`MoverParam.cpp:2028-2056`) on the client, for SETSTUN: on, unless a
+   * `RANK_SUPER` or `RANK_MIDBOSS` (:2033-2034), `CHS_STUN` and `OBJMSG_STUN` (the stun's state, every action
+   * banned); off, `CHS_STUN` and the ban go, and the state ends at the next step (`ActionMoverState.cpp:331-336`).
+   */
+  private setStun(m: Mover, on: boolean): void {
+    const act = m.act;
+    if (!on) {
+      act.chrState = (act.chrState & ~Chs.STUN) >>> 0;
+      act.flag &= ~Mvrf.NOACTION;
+      return;
+    }
+    const rank = this.data.movers.get(m.added.index)?.rank ?? 0;
+    if (rank === RANK_SUPER || rank === RANK_MIDBOSS) return;
+    setDestParam(act, Dst.CHRSTATE, Chs.STUN, NULL_CHGPARAM);
+    act.sendActMsg(ActMsg.STUN);
+  }
+
+  /**
+   * 2026-12-03 (skill-states): the states of a mover that comes in view (the own one included). Neuz applies each buff of
+   * the ADD_OBJ as it reads it (`CBuffMgr::Process` -> `CBuffSkill::Apply` -> `ApplyParam` with no send,
+   * `buff.cpp:179-197`, :458-468): a skill's level of the catalog, an item's own parameters (`chrState.ts`
+   * `applyBuffParams`): Dark Illusion hides it, Sneaker roots it, a stun stuns it. A mover in the World's stun state
+   * (`OBJSTA_STUN` in its ADD_OBJ, which the World keeps exactly while `CHS_STUN` is on, `ActionMoverState.cpp:327-337`)
+   * is stunned too: the stuns of the monsters' and items' skills (`SI_GEN_STUNSINGLE` ...) are not in the catalog. The
+   * World's RESETDESTPARAM or SETSTUN 0 ends it.
+   */
+  private applyAddedStates(m: Mover, rank: number): void {
+    const act = m.act;
+    let stun = false;
+    for (const buff of m.added.buffs ?? []) {
+      const params = buff.buffType === BUFF_SKILL ? this.data.skills.get(buff.id)?.levels[buff.level - 1]
+        : buff.buffType === BUFF_ITEM || buff.buffType === BUFF_ITEM2 ? this.data.itemProps.get(buff.id) : undefined;
+      if (params !== undefined && applyBuffParams(act, params, rank).stun) stun = true;
+    }
+    if ((act.state & ObjSta.ACTION_ALL) === ObjSta.STUN && rank !== RANK_SUPER && rank !== RANK_MIDBOSS) {
+      setDestParam(act, Dst.CHRSTATE, Chs.STUN, NULL_CHGPARAM);
+      stun = true;
+    }
+    if (stun) act.sendActMsg(ActMsg.STUN);
   }
 
   /** The own character's numbers, when `m` is the own mover and the world has them. */
@@ -1714,12 +1770,14 @@ export class WorldState {
    * is not a player and cannot be killed, `bKillable != 1`) to `OnDamageMsgC` (`ActionMoverDmg.cpp:54-122`): none on a
    * mover in a dead state; a sitting victim stands, then `OBJMSG_STAND`; an `AF_GENERIC` blow's drawing (`attackerHit`:
    * the hand item's spark, and the shake); and the flinch (`SetDamagedMotion`, which flies only with `AF_FLYING`). True
-   * where it landed (a skill's shake is its `skillHit`'s). Left out: the stone state (`CHS_SETSTONE`, buffs),
+   * where it landed (a skill's shake is its `skillHit`'s). 2026-12-03 (skill-states): none on a mover turned to stone
+   * (`CHS_SETSTONE`, Stone Feet, :1194-1196). Left out:
    * `AF_MONSTER_SP_CLIENT` (monsters' specials), and `m_idAttacker`, `m_idTargeter` and `m_idLastHitMover`, which the
    * browser does not keep.
    */
   private onDamageMsgC(victim: Mover, attacker: Mover, flags: number): boolean {
     if ((victim.added.player?.mode ?? 0) & MATCHLESS_MODE) return false;
+    if (victim.act.chrState & Chs.SETSTONE) return false; // 2026-12-03 (skill-states)
     if (!victim.added.isPlayer) {
       const prop = this.data.movers.get(victim.added.index);
       if (prop !== undefined && prop.killable !== 1) return false;

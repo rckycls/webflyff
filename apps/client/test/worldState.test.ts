@@ -14,6 +14,7 @@ import { Dst, attackSpeed } from '../src/world/sim/params';
 import { wrapAngle } from '../src/world/sim/ActionMover';
 import { Missiles } from '../src/world/combat/missiles';
 import { WorldState, isDie, isLive } from '../src/world/WorldState';
+import { INVISIBLE_ALPHA, bodyAlpha, isInvisible } from '../src/world/gmModes';
 import type { CombatEvent, Mover } from '../src/world/WorldState';
 import { catalogFiles, storeOf } from './helpers/gameDataFiles';
 import { addedPlayer, gameDataOf, webMoverOf } from './helpers/movers';
@@ -2214,5 +2215,147 @@ describe('WorldState: Buff Pang (2026-11-13): the own ADD_OBJ\'s buffs and DOAPP
     // a target not in view: nothing
     world.apply(OWN_ID, { type: 'doApplySkill', targetId: 4242, skill: 317, level: 2 });
     expect(world.takeChanges().combat).toEqual([]);
+  });
+});
+
+// ---- 2026-12-03 (skill-states): the states skills put on the movers in view ---------------------------------------
+//
+// The owner: "Sneaker skill is not working. Check skills that stuns, roots or sleeps or anything that disables mobs or
+// other players if it works", "Dark Illusion not turning invisible". Neuz keeps every mover's `m_adjParamAry` and
+// `m_chgParamAry`: the World's SETDESTPARAM / RESETDESTPARAM(_SYNC) and SETSTUN reach every client in view, and an
+// ADD_OBJ's buffs are applied as they are read (`CBuffSkill::Apply`). The browser kept them for the own mover only.
+
+describe('2026-12-03 (skill-states): stun, root and invisibility on the movers in view', () => {
+  const MONSTER_ID = 30;
+  const OTHER_ID = 31;
+  const CHS_STUN = 0x8;
+  const CHS_INVISIBILITY = 0x400;
+  const SI_MER_ONE_SNEAKER = 13;
+  const SI_ACR_SUP_DARKILLUSION = 193;
+  const level = (destParams: number[], adjParams: number[], chgParams: number[], skillTime: number) =>
+    ({ reqMp: -1, reqFp: 0, cooldown: -1, skillCount: -1, castingTime: -1, skillTime, painTime: -1, destParams, adjParams, chgParams });
+  const skillRow = (id: number, name: string, lv1: ReturnType<typeof level>) => ({
+    id, name, description: '', jobType: 1, job: 1, handed: -1, attackRange: -1, reqLevel: 15, reqSkills: [], useMotion: -1,
+    sfxHit: -1, exeTarget: 8, useChance: 4, skillType: 2, evildoing: -1, maxLevel: 20, comboStyle: 0, icon: null, levels: [lv1],
+  });
+  /** Sneaker and Dark Illusion at level 1 as data/skills.json has them (Resource/propSkillAdd.csv). */
+  function stateData(): GameData {
+    return {
+      ...gameData(),
+      skills: new Map([
+        [SI_MER_ONE_SNEAKER, skillRow(SI_MER_ONE_SNEAKER, 'Sneaker', level([Dst.SPEED, -1], [0, -1], [-1, -1], 10000))],
+        [SI_ACR_SUP_DARKILLUSION, skillRow(SI_ACR_SUP_DARKILLUSION, 'Dark Illusion', level([Dst.CHRSTATE, -1], [CHS_INVISIBILITY, -1], [-1, -1], 4000))],
+      ]),
+    };
+  }
+  /** An Aibatt (AII_MONSTER, half its table speed) standing at `AT`. */
+  const monster = (objectId: number, extra: Partial<AddedMover> = {}): AddedMover =>
+    npcOf(objectId, 20, '', { state: ObjSta.STAND, ...extra });
+  const walkNorth = (world: WorldState, objectId: number): void =>
+    world.apply(objectId, { type: 'destPos', pos: [100, 0, 130], forward: true });
+
+  it("Sneaker: the World's SETDESTPARAM( DST_SPEED, 0, NULL_ID ) roots a monster; its end (RESETDESTPARAM_SYNC) lets it walk", () => {
+    const { world } = newWorld(stateData());
+    add(world, monster(MONSTER_ID));
+    const m = world.movers.get(MONSTER_ID)!;
+    world.apply(MONSTER_ID, { type: 'setDestParam', dst: Dst.SPEED, adj: 0, chg: -1 });
+    walkNorth(world, MONSTER_ID);
+    steps(world, 30);
+    expect(m.act.body.pos).toEqual(AT); // GetSpeed is 0 while m_chgParamAry[DST_SPEED] is set (MoverParam.cpp:3304-3305)
+    world.apply(MONSTER_ID, { type: 'resetDestParamSync', dst: Dst.SPEED, adj: 0, total: 0 });
+    steps(world, 30);
+    expect(m.act.body.pos[2]).toBeGreaterThan(101);
+  });
+
+  it('another player rooted by Sneaker stays put, and so does a monster that comes in view under it (its buff applied)', () => {
+    const { world } = newWorld(stateData());
+    add(world, playerOf(OTHER_ID, 'Rooted'));
+    world.apply(OTHER_ID, { type: 'setDestParam', dst: Dst.SPEED, adj: 0, chg: -1 });
+    walkNorth(world, OTHER_ID);
+    steps(world, 30);
+    expect(world.movers.get(OTHER_ID)!.act.body.pos).toEqual(AT);
+    add(world, monster(MONSTER_ID, { buffs: [{ buffType: 1, id: SI_MER_ONE_SNEAKER, level: 1, timeLeft: 8000 }] }));
+    walkNorth(world, MONSTER_ID);
+    steps(world, 30);
+    expect(world.movers.get(MONSTER_ID)!.act.body.pos).toEqual(AT);
+  });
+
+  it('SETSTUN stuns a monster (OBJSTA_STUN, MTI_GROGGY, no walk); the end of CHS_STUN (RESETDESTPARAM) ends it', () => {
+    const { world } = newWorld(stateData());
+    add(world, monster(MONSTER_ID));
+    const m = world.movers.get(MONSTER_ID)!;
+    world.apply(MONSTER_ID, { type: 'setStun', time: 5000 });
+    walkNorth(world, MONSTER_ID);
+    steps(world, 30);
+    expect(m.act.state & ObjSta.ACTION_ALL).toBe(ObjSta.STUN);
+    expect(m.act.motion).toBe(Mti.GROGGY);
+    expect(m.act.body.pos).toEqual(AT);
+    // the skill's end on the World: OnEndSkillState's ResetDestParam( DST_CHRSTATE, CHS_STUN ) to everyone in view
+    world.apply(MONSTER_ID, { type: 'resetDestParam', dst: Dst.CHRSTATE, adj: CHS_STUN });
+    steps(world, 2);
+    expect(m.act.state & ObjSta.ACTION_ALL).toBe(0);
+    walkNorth(world, MONSTER_ID);
+    steps(world, 30);
+    expect(m.act.body.pos[2]).toBeGreaterThan(101);
+  });
+
+  it('SETSTUN 0 (an item\'s stun over, SetStun( FALSE )) ends it too; a monster seen stunned (ADD_OBJ) stays so until then', () => {
+    const { world } = newWorld(stateData());
+    add(world, monster(MONSTER_ID, { state: ObjSta.STAND | ObjSta.STUN }));
+    const m = world.movers.get(MONSTER_ID)!;
+    walkNorth(world, MONSTER_ID);
+    steps(world, 30);
+    expect(m.act.state & ObjSta.ACTION_ALL).toBe(ObjSta.STUN);
+    expect(m.act.body.pos).toEqual(AT);
+    world.apply(MONSTER_ID, { type: 'setStun', time: 0 });
+    steps(world, 2);
+    expect(m.act.state & ObjSta.ACTION_ALL).toBe(0);
+  });
+
+  it('the own player stunned can neither run nor swing (MVRF_NOACTION), until the stun ends', () => {
+    const { world, self } = combatWorld();
+    add(world, aibatt(MONSTER_ID));
+    world.apply(OWN_ID, { type: 'setStun', time: 3000 });
+    expect(self.act.sendActMsg(ActMsg.FORWARD)).toBe(false);
+    expect(self.act.actMsgError(ActMsg.ATK1, MONSTER_ID)).toBe(0); // IsAction (ActionMoverMsg.cpp:601-602)
+    expect(self.act.state & ObjSta.ATK_ALL).toBe(0);
+    world.apply(OWN_ID, { type: 'resetDestParam', dst: Dst.CHRSTATE, adj: CHS_STUN });
+    world.step();
+    expect(self.act.sendActMsg(ActMsg.FORWARD)).toBe(true);
+  });
+
+  it("Dark Illusion: SETDESTPARAM( DST_CHRSTATE, CHS_INVISIBILITY ) hides another player, the own one drawn faint; RESETDESTPARAM shows them", () => {
+    const { world } = newWorld(stateData());
+    add(world, playerOf(OTHER_ID, 'Acrobat'));
+    add(world, playerOf(OWN_ID, 'Me', {}, true));
+    const other = world.movers.get(OTHER_ID)!;
+    const me = world.movers.get(OWN_ID)!;
+    for (const id of [OTHER_ID, OWN_ID]) world.apply(id, { type: 'setDestParam', dst: Dst.CHRSTATE, adj: CHS_INVISIBILITY, chg: 0x7fffffff });
+    expect(isInvisible(other)).toBe(true);
+    expect(bodyAlpha(other, 0x46)).toBe(0);
+    expect(bodyAlpha(me, 0x46)).toBe(INVISIBLE_ALPHA); // SetBlendFactor( 80 ) for the active mover (MoverRender.cpp:527-530)
+    for (const id of [OTHER_ID, OWN_ID]) world.apply(id, { type: 'resetDestParam', dst: Dst.CHRSTATE, adj: CHS_INVISIBILITY });
+    expect(isInvisible(other)).toBe(false);
+    expect(bodyAlpha(other, 0x46)).toBe(1);
+    expect(bodyAlpha(me, 0x46)).toBe(1);
+  });
+
+  it('Stone Feet: a mover with CHS_SETSTONE takes no blow on the client, no flinch (PreProcessDamage, ActionMoverMsg.cpp:1194-1196)', () => {
+    const { world, self } = combatWorld();
+    add(world, aibatt(MONSTER_ID));
+    const monster = world.movers.get(MONSTER_ID)!;
+    world.apply(MONSTER_ID, { type: 'setDestParam', dst: Dst.CHRSTATE, adj: 0x100000, chg: 0x7fffffff });
+    expect(self.act.sendActMsg(ActMsg.ATK1, MONSTER_ID, 0, 0)).toBe(true);
+    world.takeChanges();
+    hitFrames(self, [-1, 0]);
+    steps(world, 2);
+    expect(world.takeChanges().combat.filter((e) => e.kind === 'attackerHit')).toEqual([]);
+    expect(monster.act.state & ObjSta.DMG_ALL).toBe(0);
+  });
+
+  it('a player who comes in view under Dark Illusion (its buff in the ADD_OBJ) is not drawn', () => {
+    const { world } = newWorld(stateData());
+    add(world, playerOf(OTHER_ID, 'Acrobat', { buffs: [{ buffType: 1, id: SI_ACR_SUP_DARKILLUSION, level: 1, timeLeft: 3000 }] }));
+    expect(isInvisible(world.movers.get(OTHER_ID)!)).toBe(true);
   });
 });

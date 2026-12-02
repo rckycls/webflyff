@@ -27,6 +27,9 @@ const MESSAGES: Array<[number, Uint8Array, unknown]> = [
   [MessageType.SETDESTPARAM, fields((w) => w.i32(1).i32(2).i32(-1)), { type: 'setDestParam', dst: 1, adj: 2, chg: -1 }],
   [MessageType.RESETDESTPARAM, fields((w) => w.i32(1).i32(2)), { type: 'resetDestParam', dst: 1, adj: 2 }],
   [MessageType.RESETDESTPARAM_SYNC, fields((w) => w.i32(11).i32(10).i32(30)), { type: 'resetDestParamSync', dst: 11, adj: 10, total: 30 }],
+  // 2026-12-03 (skill-states): a stun of 5 s (CUserMng::AddSetStun, UserLux.cpp:258-268), and its end (0)
+  [MessageType.SETSTUN, fields((w) => w.u32(5000)), { type: 'setStun', time: 5000 }],
+  [MessageType.SETSTUN, fields((w) => w.u32(0)), { type: 'setStun', time: 0 }],
 ];
 
 describe('the buffs\' messages ([R §10])', () => {

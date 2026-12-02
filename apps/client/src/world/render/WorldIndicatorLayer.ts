@@ -7,6 +7,10 @@ import type { QuestMarker } from '../quests/questMarkers';
 
 const EMOTE_MS = 5000;
 const QUEST_FRAMES: Record<QuestMarker, number> = { available: 1, inProgress: 2, ready: 3, future: 4 };
+/** 2026-12-03 (skill-states): `DLGEMOT_STUN` (`_Common/DialogMsg.h:10`), the dialog sheet's frame over a stunned player. */
+const DLGEMOT_STUN = 6;
+/** `RenderTexture( point, pTexture, 220 )` (`MoverRender.cpp:1202`): the stun mark's alpha. */
+const STUN_ALPHA = 220 / 255;
 
 interface Indicator {
   quest: QuestMarker | null;
@@ -15,11 +19,16 @@ interface Indicator {
   emoteSprite: Sprite | null;
   /** 2026-11-14: the emote's texture: 'attack' (the monsters' !0) or 'chat:<index>' (a player's emoticon). */
   emote: string;
+  /** 2026-12-03 (skill-states): the stun mark (`DLGEMOT_STUN`) while the mover is stunned, or null. */
+  stunSprite: Sprite | null;
 }
 
 const at = new Vector3();
 
-/** Billboarded v15 quest markers and the short `DLGEMOT_ATTACK` reaction above movers. */
+/**
+ * Billboarded v15 quest markers and the short `DLGEMOT_ATTACK` reaction above movers; 2026-12-03 (skill-states) the
+ * `DLGEMOT_STUN` mark over a stunned player (`CMover::RenderChrState`, `MoverRender.cpp:1151-1206`).
+ */
 export class WorldIndicatorLayer {
   private readonly indicators = new Map<number, Indicator>();
   private readonly textures = new Map<string, CanvasTexture>();
@@ -58,15 +67,25 @@ export class WorldIndicatorLayer {
         this.textures.set(name, texture);
       }
     };
-    await Promise.all([load(sheets.questEmoticons, QUEST_FRAMES), load(sheets.dialogEmoticons, { attack: 0 })]);
+    // 2026-12-03 (skill-states): the stun mark, where the sheet has its frame (a sheet cut short has none: no mark)
+    const dialog: Record<string, number> = { attack: 0 };
+    if ((sheets.dialogEmoticons?.frames.length ?? 0) > DLGEMOT_STUN) dialog.stun = DLGEMOT_STUN;
+    await Promise.all([load(sheets.questEmoticons, QUEST_FRAMES), load(sheets.dialogEmoticons, dialog)]);
   }
 
-  /** Synchronizes per-character quest markers and drops indicators for movers that left view. */
-  sync(movers: ReadonlyMap<number, Mover>, markerOf: (mover: Mover) => QuestMarker | null, now: number): void {
+  /**
+   * Synchronizes per-character quest markers and drops indicators for movers that left view. 2026-12-03 (skill-states):
+   * `stunned` says which movers have the stun mark (a player with `CHS_STUN`, `RenderChrState`).
+   */
+  sync(
+    movers: ReadonlyMap<number, Mover>, markerOf: (mover: Mover) => QuestMarker | null, now: number,
+    stunned: (mover: Mover) => boolean = () => false,
+  ): void {
     for (const [id, indicator] of this.indicators) {
       if (!movers.has(id)) {
         this.remove(indicator.questSprite);
         this.remove(indicator.emoteSprite);
+        this.remove(indicator.stunSprite);
         this.indicators.delete(id);
       }
     }
@@ -94,7 +113,17 @@ export class WorldIndicatorLayer {
         indicator.emoteSprite = null;
         indicator.emoteUntil = 0;
       }
-      if (indicator && indicator.questSprite === null && indicator.emoteSprite === null && indicator.emoteUntil <= now) this.indicators.delete(mover.objectId);
+      // 2026-12-03 (skill-states): the stun mark while the mover is stunned
+      const stun = this.textures.get('stun');
+      if (stun !== undefined && stunned(mover)) {
+        indicator ??= this.make(mover.objectId);
+        indicator.stunSprite ??= this.sprite(stun, `stun mark ${mover.objectId}`);
+      } else if (indicator?.stunSprite) {
+        this.remove(indicator.stunSprite);
+        indicator.stunSprite = null;
+      }
+      if (indicator && indicator.questSprite === null && indicator.emoteSprite === null && indicator.emoteUntil <= now &&
+        indicator.stunSprite === null) this.indicators.delete(mover.objectId);
     }
   }
 
@@ -125,16 +154,17 @@ export class WorldIndicatorLayer {
       if (place === null) {
         if (indicator.questSprite) indicator.questSprite.visible = false;
         if (indicator.emoteSprite) indicator.emoteSprite.visible = false;
+        if (indicator.stunSprite) indicator.stunSprite.visible = false;
         return;
       }
       const distance = camera.position.distanceTo(at.set(place.at[0], place.at[1], place.at[2]));
       const alpha = Math.min(1, Math.max(0, (100 - distance) / 10));
-      const set = (sprite: Sprite | null, centerY: number, visible: boolean, scale = 1): void => {
+      const set = (sprite: Sprite | null, centerY: number, visible: boolean, scale = 1, opacity = 1): void => {
         if (sprite === null) return;
         sprite.visible = visible && alpha > 0;
         sprite.position.set(place.head[0], place.head[1], place.head[2]);
         sprite.center.set(0.5, centerY);
-        (sprite.material as SpriteMaterial).opacity = alpha;
+        (sprite.material as SpriteMaterial).opacity = alpha * opacity;
         const size = 32 * scale;
         sprite.scale.set(size * pixel, size * pixel, 1);
       };
@@ -142,6 +172,8 @@ export class WorldIndicatorLayer {
       const pulse = 1 + 0.2 * (1 - Math.abs((now % (2000 / 3)) / (1000 / 3) - 1));
       set(indicator.questSprite, 0.5 - 50 / (32 * pulse), true, pulse);
       set(indicator.emoteSprite, 0, indicator.emoteUntil > now);
+      // 2026-12-03 (skill-states): 32 px above the top of the head, at alpha 220 (RenderChrState, MoverRender.cpp:1189-1202)
+      set(indicator.stunSprite, 0, true, 1, STUN_ALPHA);
     });
   }
 
@@ -150,6 +182,7 @@ export class WorldIndicatorLayer {
     for (const indicator of this.indicators.values()) {
       this.remove(indicator.questSprite);
       this.remove(indicator.emoteSprite);
+      this.remove(indicator.stunSprite);
     }
     this.indicators.clear();
     for (const texture of this.textures.values()) texture.dispose();
@@ -198,7 +231,7 @@ export class WorldIndicatorLayer {
   }
 
   private make(id: number): Indicator {
-    const indicator: Indicator = { quest: null, questSprite: null, emoteUntil: 0, emoteSprite: null, emote: 'attack' };
+    const indicator: Indicator = { quest: null, questSprite: null, emoteUntil: 0, emoteSprite: null, emote: 'attack', stunSprite: null };
     this.indicators.set(id, indicator);
     return indicator;
   }

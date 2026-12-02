@@ -105,6 +105,8 @@ export const ActMsg = {
   RESURRECTION: 12,
   RTURN: 9,
   STOP_TURN: 10,
+  /** 2026-12-03 (skill-states): stunned (`OBJMSG_STUN`, `MoverMsg.h`), what `CMover::SetStun` sends (`MoverParam.cpp:2040`). */
+  STUN: 16,
   JUMP: 17,
   /** Combat mode on: a player's motions become its weapon's set. */
   MODE_COMBAT: 18,
@@ -173,6 +175,8 @@ export const Mti = {
   DMGLIVE: 9,
   DMGDIE: 10,
   DMGFLY: 11,
+  /** 2026-12-03 (skill-states): a stunned mover's, held while it lasts (`MTI_GROGGY`, `defineNeuz.h:364`). */
+  GROGGY: 12,
   JUMP1: 13,
   JUMP2: 14,
   JUMP3: 15,

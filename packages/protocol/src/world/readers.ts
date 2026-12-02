@@ -29,7 +29,7 @@ import { readShop } from './shop';
 import { readCreateItem, readUpdateItem, readUpdateItemEx, readMoveItem, readEquipItem } from './items';
 import {
   readRemoveAllSkillInfluence, readRemoveSkillInfluence, readResetDestParam, readResetDestParamSync, readSetDestParam,
-  readResistSmMode, readSetSkillState, readSmMode, readSmModeAll,
+  readResistSmMode, readSetSkillState, readSetStun, readSmMode, readSmModeAll,
 } from './buffs';
 import {
   readCorrReq, readDamage, readDefinedText, readDefinedText1, readMeleeAttack, readMonsterProp, readMoverDeath,
@@ -157,6 +157,7 @@ export const WORLD_READERS: ReadonlyMap<number, MessageReader<WorldMessage>> =
     [MessageType.SETDESTPARAM, readSetDestParam],
     [MessageType.RESETDESTPARAM, readResetDestParam],
     [MessageType.RESETDESTPARAM_SYNC, readResetDestParamSync],
+    [MessageType.SETSTUN, readSetStun], // 2026-12-03 (skill-states)
     // Piece 7 M4: the party ([R §1.1]) and the player data's answer ([R §4])
     [MessageType.PARTYMEMBER, readPartyMember],
     [MessageType.PARTYREQEST, readPartyRequest],

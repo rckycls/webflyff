@@ -6,6 +6,7 @@
 //   CDPClient::OnSetDestParam             DPClient.cpp:3271-3281          SETDESTPARAM: a live buff's stat change
 //   CDPClient::OnResetDestParam           DPClient.cpp:3283-3293          RESETDESTPARAM: its end
 //   CDPClient::OnResetDestParamSync       DPClient.cpp:3296-3305          RESETDESTPARAM_SYNC: DST_SPEED's total
+//   CDPClient::OnSetStun                  DPClient.cpp:14922-14936        SETSTUN: SetStun (2026-12-03, skill-states)
 //   CBuffMgr::Serialize                   _Common/buff.cpp:901-933        the buffs of an ADD_OBJ
 
 import type { ArReader } from '../ar/ArReader';
@@ -52,6 +53,11 @@ export function readResetDestParamSync(r: ArReader): MessageOf<'resetDestParamSy
   const adj = r.i32();
   const total = r.i32();
   return { type: 'resetDestParamSync', dst, adj, total };
+}
+
+/** 2026-12-03 (skill-states): `ar >> tmMaxTime`, a `DWORD` (the World writes an `int`): ms, 0 for the stun's end. */
+export function readSetStun(r: ArReader): MessageOf<'setStun'> {
+  return { type: 'setStun', time: r.u32() };
 }
 
 /**

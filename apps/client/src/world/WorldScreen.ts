@@ -201,7 +201,7 @@ import { createQuestLookup, hasQuestToHandIn, questPet } from './quests/questRul
 import { hasSkillToRaise } from './skills/skillRules';
 import type { QuestCatalog, QuestNames, QuestOwner } from './quests/questRules';
 import type { QuestChange } from './OwnState';
-import { expNeeded, expPercent } from './sim/params';
+import { Dst, expNeeded, expPercent } from './sim/params';
 import { dialogueStays, ownStands } from './hud/dialogue/dialogueStays';
 import { SHOP_DRAG, ShopWindow } from './hud/shopWindow';
 import { wordChange } from './hud/chatSend';
@@ -354,6 +354,7 @@ import { TargetMarks, attackMarks, focusRect } from './render/TargetMarks';
 import type { ScreenRect } from './render/TargetMarks';
 import { HAttr } from './sim/collision';
 import { ActMsg, AniLoop, Belli, Ik3, Mti, ObjSta, ObjStaF, PARTS_RIDE, Si } from './sim/constants';
+import { Chs } from './sim/chrState';
 
 /** Piece 7 M5: the ground's field of view (`WorldStage`'s 45 degrees, `fDiv` 4), which a landing gives back. */
 const GROUND_FOV = 45;
@@ -371,12 +372,11 @@ const NO_CTRLS: ReadonlyMap<number, AddedCtrl> = new Map();
 const SI_ACR_SUP_DARKILLUSION = 193;
 const MTI_HIPKIDDING = 138;
 const MTI_HEAD = 140;
-/** `PARTS_LWEAPON`, `PARTS_RWEAPON`; `TRANSPARENT_MODE` (authorization.h): the glow's parts, and no glow while invisible. */
+/** `PARTS_LWEAPON`, `PARTS_RWEAPON`: the glow's parts (no glow while invisible, `isInvisible`: /invisible or Dark Illusion). */
 const PARTS_LWEAPON = 9;
 const PARTS_RWEAPON = 10;
 /** `PARTS_CLOAK`: where a wing cape is worn (2026-11-26, its card glow). */
 const PARTS_CLOAK = 8;
-const TRANSPARENT_MODE = 0x2;
 const WING_CHECK_MS = 1100;
 // 2026-11-27 (owner: lag and fps drops in the towns full of town bots): the most movers of a crowd a frame draws, the
 // nearest on screen (`MoverViews.cull`), on a desktop and on a touch screen, 60 and 30; 2026-11-27 (display-options) by the
@@ -1749,6 +1749,10 @@ export class WorldScreen {
       }
       if (value.type === 'setPetName') this.recolorTags(); // pets R1: the pet mover's new name (OnSetPetName)
       if (value.type === 'modifyMode') this.onModifyMode(objectId, value.mode);
+      // 2026-12-03 (skill-states): Dark Illusion's CHS_INVISIBILITY on or off (SetDarkCover's SETDESTPARAM, its end's
+      // RESETDESTPARAM): the name tag goes or comes back, as for /invisible (IsMode( TRANSPARENT_MODE ), Mover.h:1720-1722)
+      if ((value.type === 'setDestParam' || value.type === 'resetDestParam') && value.dst === Dst.CHRSTATE &&
+        (value.adj & Chs.INVISIBILITY) !== 0) this.recolorTags();
       // 2026-11-10: a disguise's body (SetIndex): the model made again, and the tag
       if (value.type === 'disguise' || value.type === 'noDisguise') {
         const mover = world.movers.get(objectId);
@@ -4022,7 +4026,7 @@ export class WorldScreen {
    */
   private wingGlowOfMover(mover: Mover): WingGlowLevel {
     const player = mover.added.player;
-    if (player === undefined || (player.mode & TRANSPARENT_MODE) !== 0) return NO_WING_GLOW;
+    if (player === undefined || isInvisible(mover)) return NO_WING_GLOW; // 2026-12-03 (skill-states): Dark Illusion too
     // 2026-11-27 (display-options): the Video page's Item effect checks: none of the wisps is then stepped or drawn
     if (!(mover.isSelf ? this.gameOptions.myItemGlow : this.gameOptions.othersItemGlow)) return NO_WING_GLOW;
     if (mover.isSelf) {
@@ -4055,7 +4059,7 @@ export class WorldScreen {
     const found: Array<[id: number, weapons: GlowingWeapon[], rank: number]> = [];
     for (const [id, mover] of world.movers) {
       const player = mover.added.player;
-      if (player === undefined || (player.mode & TRANSPARENT_MODE) !== 0) continue;
+      if (player === undefined || isInvisible(mover)) continue; // 2026-12-03 (skill-states): Dark Illusion too
       if (!(mover.isSelf ? mine : others)) continue;
       const held = views.heldWeapons(id, WEAPON_GLOW_RANGE); // 2026-11-27: drawn, and near
       if (held.length === 0) continue;
@@ -4580,7 +4584,9 @@ export class WorldScreen {
       const quests = this.own?.quests ?? new Map();
       const completed = this.own?.completedQuests ?? [];
       const markerIndex = this.questMarkerIndex;
-      this.indicators!.sync(world.movers, (mover) => markerIndex?.forNpc(mover.added.npc?.characterKey ?? '', quests, completed, owner) ?? null, now);
+      this.indicators!.sync(world.movers, (mover) => markerIndex?.forNpc(mover.added.npc?.characterKey ?? '', quests, completed, owner) ?? null, now,
+        // 2026-12-03 (skill-states): a player's stun mark (RenderChrState, MoverRender.cpp:1151-1206: players only, CHS_STUN)
+        (mover) => mover.kind === 'player' && (mover.act.chrState & Chs.STUN) !== 0 && !isInvisible(mover) && !this.siegeHidden(mover));
       this.indicators!.update(stage.camera, renderer.getSize(drawingSize).y, (objectId) => views.placeOf(objectId), now);
       this.speechBubbles?.update(stage.camera, drawingSize.y, (objectId) => views.placeOf(objectId));
       // 2026-11-10: the sellers' balloons (CDialogMsg::Render's vendor part, DialogMsg.cpp:630-716)
@@ -6587,8 +6593,7 @@ this.follow(world, stage);
       whileTrue: () => this.world?.movers.has(objectId) === true && this.duels.flagShown(objectId, flag),
       hidden: () => {
         const m = this.world?.movers.get(objectId);
-        return m !== undefined && (m.buffs.has(BUFF_SKILL, SI_ACR_SUP_DARKILLUSION) ||
-          ((m.added.player?.mode ?? 0) & TRANSPARENT_MODE) !== 0);
+        return m !== undefined && (m.buffs.has(BUFF_SKILL, SI_ACR_SUP_DARKILLUSION) || isInvisible(m));
       },
     });
   }

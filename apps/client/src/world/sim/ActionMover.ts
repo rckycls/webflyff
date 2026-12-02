@@ -1,6 +1,8 @@
 import type { FlightReport, MoveReport, Vec3 } from '@flyffweb/protocol';
 import { NO_CEILING, collideMove, overHeight, processUnderCollision } from './collision';
 import type { Ground } from './collision';
+import { Chs, Mvrf } from './chrState';
+import type { ChrParams } from './chrState';
 import { ActMsg, AniLoop, Ik3, Mop, Mta, Mti, ObjSta, ObjStaF } from './constants';
 import { dot, normalize, vecLength } from './d3dx';
 import { flightActMsg, flightStates, flyMove } from './flight';
@@ -124,7 +126,12 @@ const MELEE_SKILL_PAUSE = 4;
  * The groups of states whose states are copied, in `ProcessAction`'s order (`ActionMover.cpp:241-274`); the look and
  * action ones are not.
  */
-const STATE_GROUPS: readonly number[] = [ObjSta.MOVE_ALL, ObjSta.TURN_ALL, ObjSta.JUMP_ALL, ObjSta.ATK_ALL, ObjSta.DMG_ALL];
+const STATE_GROUPS: readonly number[] = [
+  ObjSta.MOVE_ALL, ObjSta.TURN_ALL, ObjSta.JUMP_ALL, ObjSta.ATK_ALL, ObjSta.DMG_ALL,
+  ObjSta.ACTION_ALL, // 2026-12-03 (skill-states): the stun's state (ActionMover.cpp:271-273)
+];
+/** `OBJSTA_NOT_STAND` (`MoverMsg.h:22`): `OBJSTA_MOVE_ALL & ~OBJSTA_STAND`, which the stun's state compares with. */
+const NOT_STAND = 0xfe;
 /** The swings of a melee combo, `OBJMSG_ATK1` to `OBJMSG_ATK4`, and their states and motions. */
 const SWINGS: ReadonlyMap<number, { state: number; motion: number }> = new Map([
   [ActMsg.ATK1, { state: ObjSta.ATK1, motion: Mti.ATK1 }],
@@ -290,13 +297,23 @@ export interface ModelFrame {
  * speed (`CMover::ProcessAniSpeed`); and the melee skills (`OBJMSG_MELEESKILL`, `ProcessStateMeleeSkill`), with the skill
  * in use (`skillAct`). The model's side of it (its frame, `IsEndFrame`, `IsAttrHit`) is its owner's, who sets the hooks;
  * `m_nPause` is kept here (`paused`), where both the rules and the model read it.
- * Left out: flying (`IsFly`, flying NPCs), collecting, the `MVRF_NOMOVE`, `MVRF_NOATTACK` and
- * `CHS_LOOT` blocks and the stun (no buffs here), the magic skills' casting, and the world's edge (`CWorld::ClipX`/`ClipZ`);
- * `__Y_INTERFACE_VER3` (strafing) and `__X15` are off in Neuz's build. Positions, deltas and speeds are floats (`f32`).
+ * 2026-12-03 (skill-states): the stun (`OBJMSG_STUN`, `OBJSTA_STUN`), and the `MVRF_NOMOVE`, `MVRF_NOATTACK` and
+ * `CHS_LOOT` blocks, with the mover's `CHS_*` bits (`chrState`) and `m_dwFlag`'s bans (`flag`) kept here (`chrState.ts`).
+ * Left out: flying (`IsFly`, flying NPCs), collecting, the magic skills' casting, and the world's edge
+ * (`CWorld::ClipX`/`ClipZ`); `__Y_INTERFACE_VER3` (strafing) and `__X15` are off in Neuz's build. Positions, deltas and
+ * speeds are floats (`f32`).
  */
-export class ActionMover {
+export class ActionMover implements ChrParams {
   /** `m_dwState`: `OBJSTA_*` bits. */
   state = 0;
+  /**
+   * 2026-12-03 (skill-states): `CMover::m_adjParamAry[ DST_CHRSTATE ]`, the mover's `CHS_*` bits (stunned, invisible,
+   * held in place ...), and `m_chgParamAry[ DST_SPEED ]` as a count of the stops that make `GetSpeed` 0 (`chrState.ts`).
+   */
+  chrState = 0;
+  speedStops = 0;
+  /** 2026-12-03 (skill-states): `CMover::m_dwFlag`'s bans, `MVRF_NOMOVE`, `MVRF_NOATTACK`, `MVRF_NOUSERITEM` (`Mvrf`). */
+  flag = 0;
   /** `m_dwStateFlag`: `OBJSTAF_*` bits. */
   stateFlag = 0;
   /** `CMover::m_dwMotion`: the `MTI_*` motion set last (without the weapon's set: `motionFor`). */
@@ -1080,6 +1097,15 @@ export class ActionMover {
     return false;
   }
 
+  /**
+   * 2026-12-03 (skill-states): held where it is, `m_dwFlag & MVRF_NOMOVE` (a stun) or `GetAdjParam( DST_CHRSTATE ) &
+   * CHS_LOOT` (Ultimate Defense), which refuse a move, a turn, a jump or a motion and stop a run (`ActionMoverMsg.cpp`,
+   * `ActionMoverState.cpp:196-200`).
+   */
+  private held(): boolean {
+    return (this.flag & Mvrf.NOMOVE) !== 0 || (this.chrState & Chs.LOOT) !== 0;
+  }
+
   /** `CActionMover::ProcessActMsg1` (`ActionMoverMsg.cpp:101-1170`) for the messages in `ActMsg`. */
   private processActMsg1(msg: number, param1: number, param2: number, param3: number): number {
     const moveState = this.state & ObjSta.MOVE_ALL;
@@ -1122,6 +1148,7 @@ export class ActionMover {
         if (this.inDamage()) return -3;
         if ((this.state & ObjSta.MOVE_ALL) === ObjSta.FMOVE) return 0;
         if (this.stateFlag & ObjStaF.SIT) return 0;
+        if (this.held()) return 0; // 2026-12-03 (skill-states): MVRF_NOMOVE, CHS_LOOT (:364-366)
         this.setState(ObjSta.MOVE_ALL, ObjSta.FMOVE);
         this.setMotion(this.stateFlag & ObjStaF.WALK ? Mti.WALK : Mti.RUN);
         return 1;
@@ -1132,6 +1159,7 @@ export class ActionMover {
         if (moveState === ObjSta.BMOVE) return 0;
         if (this.stateFlag & ObjStaF.SIT) return 0;
         if (this.state & ObjSta.ACTION_ALL) return 0;
+        if (this.held()) return 0; // 2026-12-03 (skill-states): MVRF_NOMOVE, CHS_LOOT (:410-412)
         this.setState(ObjSta.MOVE_ALL, ObjSta.BMOVE);
         this.setMotion(Mti.WALK);
         return 1;
@@ -1144,11 +1172,13 @@ export class ActionMover {
         if ((this.state & ObjSta.TURN_ALL) === turn) return 0;
         if (this.stateFlag & ObjStaF.SIT) return 0;
         if (this.state & ObjSta.ACTION_ALL) return 0;
+        if (this.held()) return 0; // 2026-12-03 (skill-states): MVRF_NOMOVE, CHS_LOOT (:429-431, :446-448)
         this.setState(ObjSta.TURN_ALL, turn);
         return 1;
       }
-      case ActMsg.TURNMOVE: // :253-274 (the MVRF_NOMOVE and CHS_LOOT tests need buffs; SetAngleX is a flying NPC's)
+      case ActMsg.TURNMOVE: // :253-274 (SetAngleX is a flying NPC's)
         if (moveState === ObjSta.FMOVE && Math.trunc(this.body.angle) === param1) return 0;
+        if (this.held()) return 0; // 2026-12-03 (skill-states): MVRF_NOMOVE, CHS_LOOT (:255-259)
         if (this.state & ObjSta.DMG_FLY_ALL) return 0;
         if (this.state & ObjSta.ATK_ALL) return -2;
         if (this.inDamage()) return -3;
@@ -1161,9 +1191,16 @@ export class ActionMover {
         if ((this.state & ObjSta.TURN_ALL) === 0) return 0;
         this.setState(ObjSta.TURN_ALL, 0);
         return 1;
+      case ActMsg.STUN: // :227-234, 2026-12-03 (skill-states): stunned in any state, every action banned
+        this.setState(ObjSta.ACTION_ALL, ObjSta.STUN);
+        this.flag |= Mvrf.NOACTION;
+        // `GetState() == OBJSTA_STAND` never holds with OBJSTA_STUN just set: the groggy motion comes with the state's step
+        if (this.state === ObjSta.STAND) this.setMotion(Mti.GROGGY, AniLoop.LOOP, Mop.FIXED);
+        return 1;
       case ActMsg.JUMP: // ActionMoverMsg.cpp:498-519
         if (this.state & (ObjSta.JUMP_ALL | ObjSta.ATK_ALL | ObjSta.DMG_ALL | ObjSta.ACTION_ALL)) return 0;
         if (this.stateFlag & ObjStaF.SIT) return 0;
+        if (this.held()) return 0; // 2026-12-03 (skill-states): MVRF_NOMOVE, CHS_LOOT (:504-506)
         this.processActMsg1(ActMsg.STOP_TURN, 0, 0, 0);
         this.setState(ObjSta.JUMP_ALL, ObjSta.SJUMP1);
         this.setMotion(Mti.JUMP1, AniLoop.ONE_PLAY);
@@ -1208,9 +1245,10 @@ export class ActionMover {
         this.motion = NO_MOTION;
         this.setMotion(Mti.STAND);
         return 1;
-      case ActMsg.MOTION: // :1105-1124, 2026-11-14 (motion window); MVRF_NOMOVE and CHS_LOOT need buffs, RemoveInvisible is the server's
+      case ActMsg.MOTION: // :1105-1124, 2026-11-14 (motion window); RemoveInvisible is the server's
         if (this.stateFlag & ObjStaF.SIT) return 0;
         if (this.state & (ObjSta.ACTION_ALL | ObjSta.JUMP_ALL | ObjSta.ATK_ALL | ObjSta.DMG_ALL)) return 0;
+        if (this.held()) return 0; // 2026-12-03 (skill-states): MVRF_NOMOVE, CHS_LOOT (:1112-1114)
         this.stateFlag |= ObjStaF.ETC;
         this.motionEx = param1;
         if (param1 !== -1) this.setMotion(param1, param2, Mop.FIXED);
@@ -1236,11 +1274,12 @@ export class ActionMover {
    * other than a flinch, which the swing ends. Then combat mode, a stop of the turn, standing, the attack speed for a
    * player, the swing's state and motion (`ANILOOP_1PLAY`, `MOP_SWDFORCE | MOP_NO_TRANS`), and the mover turns to the
    * target. The client never rolls the hit (`AF_GENERIC`). The own character with a wand or a bow is refused, -2
-   * (`rangedHand`, :608-616; Piece 7 M2). Left out: `MVRF_NOATTACK`/`NO_ATTACK_MODE` (buffs); the steal rule (server);
+   * (`rangedHand`, :608-616; Piece 7 M2). Left out: `NO_ATTACK_MODE`; the steal rule (server);
    * `__XSLOW1018`'s slow blow (not built); and `SetJJim`'s `m_idTargeter`. The swing starts `m_nAtkCnt` (:685).
    */
   private swing(swing: { state: number; motion: number }, targetId: number): number {
     if (this.state & ObjSta.ACTION_ALL) return 0;
+    if (this.flag & Mvrf.NOATTACK) return -2; // 2026-12-03 (skill-states): :603-604
     if (this.rangedHand()) return -2; // Piece 7 M2: the own mover with a wand or a bow (:608-616)
     const target = this.findMover(targetId);
     if (target === undefined) return -1;
@@ -1266,13 +1305,14 @@ export class ActionMover {
    * Piece 7 M2: `OBJMSG_ATK_MAGIC1` (`ActionMoverMsg.cpp:522-553`), the wand's shot at the mover `targetId`: refused (0)
    * in an action; a sitting mover stands up first; 0 while already attacking; -1 for a target out of view or dead. Then a
    * damage state ends, combat mode, a stop of the turn and standing, the state and `MTI_ATK1` once (no option: the
-   * weapon's set makes it the wand's), and `m_nAtkCnt` starts. Left out: `MVRF_NOATTACK`/`NO_ATTACK_MODE` (buffs), the
+   * weapon's set makes it the wand's), and `m_nAtkCnt` starts. Left out: `NO_ATTACK_MODE`, the
    * steal rule (server), `SetJJim`; `OnAttackStart` does nothing. It does not face the target: `DoAttackMagic` does.
    */
   private magicShot(targetId: number): number {
     if (this.state & ObjSta.ACTION_ALL) return 0;
     if (this.stateFlag & ObjStaF.SIT) this.resetState(ObjSta.MOVE_ALL);
     if (this.state & ObjSta.ATK_ALL) return 0;
+    if (this.flag & Mvrf.NOATTACK) return -1; // 2026-12-03 (skill-states): :528
     const target = this.findMover(targetId);
     if (target === undefined || target.isDie()) return -1;
     if (this.state & ObjSta.DMG_ALL) this.resetState(ObjSta.DMG_ALL);
@@ -1293,6 +1333,7 @@ export class ActionMover {
    */
   private rangeShot(targetId: number, motion: number): number {
     if (this.state & ObjSta.ACTION_ALL) return 0;
+    if (this.flag & Mvrf.NOATTACK) return -1; // 2026-12-03 (skill-states): :558
     if (this.stateFlag & ObjStaF.SIT) this.resetState(ObjSta.MOVE_ALL);
     if (this.state & ObjSta.ATK_ALL) return 0;
     const target = this.findMover(targetId);
@@ -1312,12 +1353,13 @@ export class ActionMover {
    * `targetId`: refused (-2) in an action, or at a target out of view (`IsValidObj`); else, as the server's word comes,
    * whatever the mover was doing: `m_dwMotion = -1` and `ClearState`, the melee-skill state alone, and the motion once and
    * as it is (`ANILOOP_1PLAY`, `MOP_SWDFORCE | MOP_NO_TRANS | MOP_FIXED`: no weapon set), its hits counted from 0. It does
-   * not face the target: `DoUseSkill` turns the mover first. Left out: `MVRF_NOATTACK` (buffs); the looping motion of two
+   * not face the target: `DoUseSkill` turns the mover first. Left out: the looping motion of two
    * later jobs' skills (`SI_BLD_DOUBLESW_SILENTSTRIKE`, `SI_ACR_YOYO_COUNTER`, read from the skill used before) and the
    * disguise's `MTI_ATK1` (`IK3_TEXT_DISGUISE`, a buff); `OnAttackStart` does nothing.
    */
   private meleeSkill(motion: number, targetId: number): number {
     if (this.state & ObjSta.ACTION_ALL) return -2;
+    if (this.flag & Mvrf.NOATTACK) return -2; // 2026-12-03 (skill-states): :739
     if (this.findMover(targetId) === undefined) return -2;
     this.motion = NO_MOTION;
     this.clearState();
@@ -1332,10 +1374,11 @@ export class ActionMover {
    * mover `targetId` and the server's cast time `castingTime`: refused (-2) in an action or at a target out of view (the
    * server's busy rule is its own); else, whatever the mover was doing, `m_dwMotion = -1` and `ClearState`, the cast time
    * in ticks (`* 4`), a cast of some time from a count of 0 (`CASTING1`), none the shot at once (`MAGICSKILL`), the motion
-   * once and as it is, its hits counted from 0. `MVRF_NOATTACK` (buffs) and the disguise's `MTI_ATK1` are left out.
+   * once and as it is, its hits counted from 0. The disguise's `MTI_ATK1` is left out.
    */
   private magicSkill(motion: number, targetId: number, castingTime: number): number {
     if (this.state & ObjSta.ACTION_ALL) return -2;
+    if (this.flag & Mvrf.NOATTACK) return -2; // 2026-12-03 (skill-states): :778
     if (this.findMover(targetId) === undefined) return -2;
     this.motion = NO_MOTION;
     this.clearState();
@@ -1408,6 +1451,7 @@ export class ActionMover {
         if (this.ground && this.delta[1] <= 0) this.delta[0] = this.delta[2] = 0;
         break;
       case ObjSta.FMOVE: { // :194-241, not flying
+        if (this.held()) break; // 2026-12-03 (skill-states): MVRF_NOMOVE, CHS_LOOT (:196-200): no step, no run motion
         const walk = (this.stateFlag & ObjStaF.WALK) !== 0;
         if (this.body.flying) angleToVector(this.delta, this.body.angle, -this.angleX, moveSpeed(ObjSta.FMOVE, walk, speed)!);
         else moveDelta(this.delta, theta, moveSpeed(ObjSta.FMOVE, walk, speed)!);
@@ -1437,11 +1481,13 @@ export class ActionMover {
         if ((this.state & ObjSta.ATK_ALL) === 0) this.body.angle = wrapAngle(this.body.angle - 4);
         break;
       case ObjSta.SJUMP1: // ActionMoverState.cpp:370-382
+        if (this.flag & Mvrf.NOMOVE) break; // 2026-12-03 (skill-states): :371
         this.setState(ObjSta.JUMP_ALL, ObjSta.SJUMP2);
         this.delta[1] = f32(f32(0.2) + f32(this.jumpBonus() / 1000));
         if ((this.state & ObjSta.COLLECT) === 0) this.setMotion(Mti.JUMP2, AniLoop.CONT);
         break;
       case ObjSta.SJUMP2: // :384-393
+        if (this.flag & Mvrf.NOMOVE) break; // 2026-12-03 (skill-states): :382
         if ((this.state & ObjSta.COLLECT) === 0) this.setMotion(Mti.JUMP2, AniLoop.CONT);
         if (this.delta[1] <= 0) {
           this.setState(ObjSta.JUMP_ALL, ObjSta.SJUMP3);
@@ -1449,6 +1495,7 @@ export class ActionMover {
         }
         break;
       case ObjSta.SJUMP3: // :395-412, falling (OnActLanding only shakes the camera for a boss)
+        if (this.flag & Mvrf.NOMOVE) break; // 2026-12-03 (skill-states): :396
         if ((this.state & ObjSta.DMG_ALL) === 0 || (this.state & ObjSta.COLLECT) === 0) this.setMotion(Mti.JUMP3, AniLoop.CONT);
         if (this.ground) {
           this.setState(ObjSta.JUMP_ALL, ObjSta.SJUMP4);
@@ -1497,7 +1544,12 @@ export class ActionMover {
       case ObjSta.DMG: // :472-477: the flinch ends with its motion
         if (this.isEndFrame()) this.resetState(ObjSta.DMG_ALL);
         break;
-      case ObjSta.DMG_FLY: // :478-502 (a stunned mover's end, :481-485, needs the stun: none here)
+      case ObjSta.DMG_FLY: // :478-502
+        // 2026-12-03 (skill-states): a stunned mover's flight ends on the ground, it does not lie down (:481-485)
+        if (this.ground && this.state & ObjSta.STUN) {
+          this.resetState(ObjSta.DMG_FLY);
+          break;
+        }
         // on the ground with no rise: landed (it is on the ground as it takes off too, but rising)
         if (this.ground && this.delta[1] === 0) {
           this.delta[0] = this.delta[2] = 0;
@@ -1530,6 +1582,16 @@ export class ActionMover {
         break;
       case ObjSta.RESURRECTION: // :582-585, 2026-12-02 (resurrection-confirm): up and alive as its motion ends
         if (this.isEndFrame()) this.resetState(ObjSta.DMG_ALL);
+        break;
+      case ObjSta.STUN: // :327-337, 2026-12-03 (skill-states)
+        // the groggy motion again unless it plays (the test against OBJSTA_NOT_STAND, 0xfe, nearly always holds)
+        if (this.motion !== Mti.GROGGY && ((this.state & ~ObjSta.ACTION_ALL) >>> 0) !== NOT_STAND) {
+          this.setMotion(Mti.GROGGY, AniLoop.LOOP, Mop.FIXED);
+        }
+        if ((this.chrState & Chs.STUN) === 0) { // CHS_STUN gone (RESETDESTPARAM, SETSTUN 0): the ban and the state end
+          this.flag &= ~Mvrf.NOACTION;
+          this.resetState(ObjSta.ACTION_ALL);
+        }
         break;
     }
   }

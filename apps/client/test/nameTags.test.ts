@@ -87,6 +87,15 @@ describe('nameTagOf: players', () => {
     expect(tagOfPlayer({ mode: 0x1 | 0x100 })).not.toBeNull(); // other modes (invincible, no community) still show
   });
 
+  it("2026-12-03 (skill-states): a player under Dark Illusion (CHS_INVISIBILITY) has no tag, but for the own one", () => {
+    const acrobat = moverFrom(addedPlayer(1, { name: 'Rocky' }), data);
+    acrobat.act.chrState = 0x400;
+    expect(nameTagOf(acrobat, undefined, colors, titles)).toBeNull();
+    const own = moverFrom(addedPlayer(1, { name: 'Rocky', self: true }), data);
+    own.act.chrState = 0x400;
+    expect(nameTagOf(own, undefined, colors, titles)?.text).toBe('Rocky');
+  });
+
   it('does not depend on the viewer: RenderName is not given one', () => {
     const other = moverFrom(addedPlayer(1, { name: 'Rocky', authorization: auth('P') }), data);
     const gm = moverFrom(addedPlayer(3, { name: 'Watcher', authorization: auth('P') }), data);

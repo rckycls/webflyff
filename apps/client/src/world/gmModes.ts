@@ -53,18 +53,26 @@ export function modeLine(
   return { text: line, color: text('TID_ADMIN_NORMAL')?.color ?? 0xffffffff };
 }
 
-/** What the invisibility rules read of a mover: whether it is the own one, and a player's authorization and modes. */
+/**
+ * What the invisibility rules read of a mover: whether it is the own one, a player's authorization and modes, and
+ * (2026-12-03, skill-states) its `CHS_*` bits (`ActionMover.chrState`, `m_adjParamAry[ DST_CHRSTATE ]`).
+ */
 export interface ModeHolder {
   isSelf: boolean;
   added: { player?: { authorization: number; mode: number } };
+  act?: { chrState: number };
 }
 
+/** `CHS_INVISIBILITY` (`Resource/defineAttribute.h:180`): Dark Illusion's bit (`SetDarkCover`, `MoverParam.cpp:2007-2025`). */
+const CHS_INVISIBILITY = 0x400;
+
 /**
- * `IsMode( TRANSPARENT_MODE )` (`Mover.h:1692-1708`): a player made invisible by /invisible. (The skill's `CHS_INVISIBILITY`,
- * which also makes it TRUE, is not tracked here.) A monster or NPC never is.
+ * `IsMode( TRANSPARENT_MODE )` (`Mover.h:1707-1724`): a player made invisible by /invisible, or (2026-12-03, skill-states,
+ * owner: "Dark Illusion not turning invisible") any mover with `CHS_INVISIBILITY`, Dark Illusion's (`:1720-1722`), which
+ * the World sets on every client in view (SETDESTPARAM) and takes off at its end or the first attack (RESETDESTPARAM).
  */
 export function isInvisible(mover: ModeHolder): boolean {
-  return ((mover.added.player?.mode ?? 0) & Mode.TRANSPARENT) !== 0;
+  return ((mover.added.player?.mode ?? 0) & Mode.TRANSPARENT) !== 0 || ((mover.act?.chrState ?? 0) & CHS_INVISIBILITY) !== 0;
 }
 
 /** `SetBlendFactor( 80 )` (`MoverRender.cpp:526`): an invisible body drawn at 80 of 255. */

@@ -131,6 +131,8 @@ export type WorldMessage = ChatMessage | NpcMessage | ShopMessage | QuestMessage
   | { type: 'setDestParam'; dst: number; adj: number; chg: number }
   | { type: 'resetDestParam'; dst: number; adj: number }
   | { type: 'resetDestParamSync'; dst: number; adj: number; total: number }
+  /** 2026-12-03 (skill-states): SETSTUN, `CMover::SetStun( TRUE, time )` for a time above 0, else `SetStun( FALSE )`. */
+  | { type: 'setStun'; time: number }
   /** Piece 7 M4: the party ([R §1.1]); `party` is null when PARTYMEMBER says the receiver has none (its size 0). */
   | { type: 'partyMember'; playerId: number; leaderName: string; memberName: string; party: PartyBlock | null }
   | { type: 'partyRequest'; leader: PartyRequestSide; member: PartyRequestSide; leaderName: string; troup: number }

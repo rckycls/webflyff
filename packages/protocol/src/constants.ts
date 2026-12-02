@@ -383,6 +383,11 @@ export const MessageType = {
   SETDESTPARAM: 0x001c,
   RESETDESTPARAM: 0x001d,
   RESETDESTPARAM_SYNC: 0x9800,
+  /**
+   * 2026-12-03 (skill-states): a mover in view stunned for `tmMaxTime` ms, or no more with 0 (`CUserMng::AddSetStun`,
+   * `UserLux.cpp:258-268`, from `CMover::SetStun`; `CDPClient::OnSetStun`, `DPClient.cpp:14922-14936`; `MsgHdr.h:1036`).
+   */
+  SETSTUN: 0x0059,
   /** Piece 7 M4: the party's messages ([R §1.1], `MsgHdr.h:955-1052`), and the player data's answer (:1220). */
   ADDPARTYNAME: 0x0068,
   ADDPARTYCHANGELEADER: 0x0079,
