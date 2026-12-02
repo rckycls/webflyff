@@ -12,8 +12,9 @@
 //   the foot   the live rate, and what a chance assumes
 //
 // The catalog (`data/itemDirectory.json`) loads the first time the window opens; until it has, or without it, the search and
-// the details still work and the sources say why they are missing. The phone: one column, the list first, a pick shows the
-// item with a Back button (style.css, `.hud-item-dir`).
+// the details still work and the sources say why they are missing. The phone: the list first (the search, then the matches
+// in two columns), a pick shows the item with a Back button, its lines on the left and its sources on the right (style.css,
+// `.hud-item-dir`, 2026-12-03).
 
 import type { WebItemDirectory, WebItemProp } from '@flyffweb/formats';
 import type { InventoryItem } from '@flyffweb/protocol';
@@ -105,7 +106,26 @@ export class ItemDirectoryWindow {
     const input = window.input('WIDC_EDIT1');
     input.placeholder = 'Search items';
     input.setAttribute('aria-label', 'Search items by name');
-    input.addEventListener('input', () => this.queueSearch());
+    // 2026-12-03 (owner: the phone's search): a clear button at the field's end while it has words (the phone's only,
+    // style.css); it empties the field and keeps the keyboard up for the next name
+    const clear = doc.createElement('button');
+    clear.type = 'button';
+    clear.className = 'item-dir-clear';
+    clear.textContent = '×';
+    clear.setAttribute('aria-label', 'Clear the search');
+    clear.hidden = true;
+    clear.addEventListener('click', () => {
+      input.value = '';
+      clear.hidden = true;
+      (this.doc.defaultView ?? globalThis).clearTimeout(this.timer);
+      this.search();
+      input.focus();
+    });
+    input.after(clear);
+    input.addEventListener('input', () => {
+      clear.hidden = input.value === '';
+      this.queueSearch();
+    });
     input.addEventListener('keydown', (event) => {
       if (event.key === 'Enter') {
         (this.doc.defaultView ?? globalThis).clearTimeout(this.timer);
@@ -399,6 +419,7 @@ export class ItemDirectoryWindow {
   private renderMonsters(): void {
     const page = this.monsterPage;
     page.replaceChildren();
+    page.scrollTop = 0; // 2026-12-03: a new item or order starts at its top, not where the last list was scrolled to
     if (this.monsters.length === 0) {
       page.append(this.note('No monster drops this item.'));
       return;
@@ -510,6 +531,7 @@ export class ItemDirectoryWindow {
   private renderOthers(itemId: number, directory: WebItemDirectory): number {
     const page = this.otherPage;
     page.replaceChildren();
+    page.scrollTop = 0;
     const data = this.host.data();
     const texts = data?.texts ?? new Map();
     const itemName = (id: number): string => (id === 0 ? '' : data?.itemProps.get(id)?.name ?? `Item #${id}`);
