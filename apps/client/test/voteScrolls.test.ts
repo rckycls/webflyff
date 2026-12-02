@@ -11,11 +11,11 @@ describe('withVoteScrolls', () => {
     const props = withVoteScrolls(new Map<number, WebItemProp>());
     expect(props.get(AMPLIFICATION_ES_2H)).toMatchObject({
       id: 20281, name: 'Scroll of Amplification ES (2h)', icon: 'ui/item/itm_syssysscrampes.png', skillTime: 7_200_000,
-      kind1: 5, kind2: 19, kind3: 50, packMax: 99,
+      kind1: 5, kind2: 19, kind3: 50, packMax: 9999,
     });
     expect(props.get(ACQUISITION_LOW_2H)).toMatchObject({
       id: 20282, name: 'Scroll of Acquisition Low (2h)', icon: 'ui/item/itm_syssysscrampdrop.png', skillTime: 7_200_000,
-      kind1: 5, kind2: 19, kind3: 50, packMax: 99,
+      kind1: 5, kind2: 19, kind3: 50, packMax: 9999,
     });
     expect(VOTE_SCROLL_MS).toBe(2 * 3_600_000);
     for (const prop of VOTE_SCROLL_PROPS) expect(prop.description).toMatch(/2 hours/);

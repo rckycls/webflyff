@@ -16,12 +16,15 @@ export const ACQUISITION_LOW_2H = 20282;
 /** Their buff's length: dwSkillTime 7200000 (2 hours), the originals' 3600000 doubled. */
 export const VOTE_SCROLL_MS = 7_200_000;
 
-/** The originals' catalog row (IK1_SYSTEM 5, IK2_SYSTEM 19, IK3_SCROLL 50, the scroll box model), stacking to 99. */
+/**
+ * The originals' catalog row (IK1_SYSTEM 5, IK2_SYSTEM 19, IK3_SCROLL 50, the scroll box model), stacking to 9999 (custom,
+ * owner 2026-12-02: scrolls stack 9999, as the server's rows; the bag stacks by this number, as the World does).
+ */
 const scrollProp = (id: number, name: string, description: string, icon: string): WebItemProp => ({
   id,
   name,
   description,
-  packMax: 99,
+  packMax: 9999,
   kind1: 5,
   kind2: 19,
   kind3: 50,

@@ -84,14 +84,15 @@ export function affordableTries(
  * The Craft Stone as the catalog would have it. The converter builds `itemProps.json` from the client's packs, which never
  * had this custom item, so the game data adds it when it is missing (as the Grey Wolf Mount, `groundMount.ts`). Kept in
  * step with the server's row (a copy of the never-obtained Mineral's: IK1_GENERAL, IK2_MATERIAL, IK3_SUPSTONE, its
- * picture and model), stacking to 99.
+ * picture and model), stacking to 9999 (custom, owner 2026-12-02: materials, scrolls and cards stack 9999, as the
+ * server's row; the bag puts new pieces on a stack by this number, as the World does).
  */
 export const CRAFT_STONE_PROP: WebItemProp = {
   id: CRAFT_STONE,
   name: 'Craft Stone',
   description: 'A stone used for crafting. Bozman in Saint Morning uses it to craft piercing cards.',
   cost: 100,
-  packMax: 99,
+  packMax: 9999,
   kind1: 3,
   kind2: 17,
   kind3: 39,

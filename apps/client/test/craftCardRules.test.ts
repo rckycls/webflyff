@@ -83,7 +83,7 @@ describe('withCraftStone', () => {
   it('adds 20280 once and keeps a converted one', () => {
     const props = withCraftStone(new Map<number, WebItemProp>());
     expect(props.get(CRAFT_STONE)).toMatchObject({
-      id: 20280, name: 'Craft Stone', packMax: 99, icon: 'ui/item/itm_genmatsupminera.png',
+      id: 20280, name: 'Craft Stone', packMax: 9999, icon: 'ui/item/itm_genmatsupminera.png',
       dropModel: 'models/item_genmatsupresour.glb',
     });
     const converted = { ...CRAFT_STONE_PROP, name: 'Converted' };

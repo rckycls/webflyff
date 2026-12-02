@@ -114,14 +114,17 @@ export function wingGlowFromOption(option: number): WingGlowLevel {
   return count === 0 ? NO_WING_GLOW : { count, mix: [...mix] };
 }
 
-/** The card as the catalog would have it: a copy of the element cards' row (IK1_GENERAL 3, IK2_MATERIAL 17), stacking to 99. */
+/**
+ * The card as the catalog would have it: a copy of the element cards' row (IK1_GENERAL 3, IK2_MATERIAL 17), stacking to
+ * 9999 (custom, owner 2026-12-02: cards stack 9999, as the server's rows; the bag stacks by this number, as the World does).
+ */
 function cardProp(card: WingCard): WebItemProp {
   return {
     id: card.id,
     name: `Wing Card of ${card.word}`,
     description: `+${WING_CARD_BONUS} ${card.stat} when placed in a wing cape. Each card adds glowing wisps in its colour round the wings.`,
     cost: 20000,
-    packMax: 99,
+    packMax: 9999,
     kind1: 3,
     kind2: 17,
     kind3: IK3_WINGCARD,
