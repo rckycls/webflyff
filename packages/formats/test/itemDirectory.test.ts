@@ -5,8 +5,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   belowChance, chestChances, dropRoll, exchangePayChances, giftboxChance, kindItemChance, kindThreshold, listChances,
-  luckRowOf, pickChance, questDropChance, readDropEvents, readExcept, readExchanges, readExpDropLuck, readGiftboxes,
-  readPackItems, readPropMoverExDrops, readPropQuest, readRespawns, TWO_32,
+  luckRowOf, pickChance, questDropChance, readDropEvents, readDungeonScript, readExcept, readExchanges, readExpDropLuck,
+  readGiftboxes, readGuildQuestSpawns, readMoverSummons, readPackItems, readPartyQuestSpawns, readPropMoverExDrops,
+  readPropQuest, readRandomEventMonsters, readRespawns, readSecretRoomMonsters, TWO_32,
 } from '../src/index';
 import type { QuestDrop } from '../src/index';
 
@@ -54,6 +55,14 @@ describe('the World\'s scripts', () => {
       kinds: [2],
     });
     expect(drops.get(23)).toEqual({ maxItems: 0, entries: [{ kind: 'item', item: 2544, probability: 2147483647, level: 2, number: -1 }], kinds: [] });
+  });
+
+  it('propMoverEx.inc: an AI # section ends at its first }, as LoadPropMoverEx_AI reads it (2026-12-02, MI_GRRR4)', () => {
+    // `#move { loot d 5 { } }`: the inner } ends #move, the next one AI, the next the mover; the next mover's drops are its own
+    const text = 'MI_AIBATT1 { DropItem(II_TWINKLE, 5, 0, 1); AI { #battle { Attack } #move { loot d 5 { } } } MI_GIANT { DropItem(II_SWORD, 7, 0, 1); }';
+    const drops = readPropMoverExDrops(text, defines);
+    expect(drops.get(20)!.entries.map((e) => (e.kind === 'item' ? e.item : 0))).toEqual([2950]);
+    expect(drops.get(23)!.entries.map((e) => (e.kind === 'item' ? e.item : 0))).toEqual([22000]);
   });
 
   it('propMoverEx.inc: a name no header defines reads 0 with a warning, and the rest is still read', () => {
@@ -129,7 +138,7 @@ describe('the World\'s scripts', () => {
     const jobs32 = Array.from({ length: 32 }, () => '0').join(' ');
     const text = `respawn7 5 20 3016.8 71.0 2479.0 12 55 1 2964 2422 3045 2539 1 30 1 24 1 1 2 0.000000 -1 0 0
       respawn 4 2950 10 0 20 3 60 0 0 0 40 40
-      respawn7 2 38 100 0 200 1 60 0 90 190 110 210 1 30 1 24 1 1 2 0.0 -1 0 1 0 0 0 0 0 0 ${jobs32} 0 1 3 2950 2544 0 0 1500000000 3000000000 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+      respawn7 2 38 100 0 200 1 60 0 90 190 110 210 1 30 1 24 1 1 2 0.0 -1 0 1 0 0 0 0 0 0 ${jobs32} 0 1 3 2950 2544 0 0 1500000000 3000000000 0 0 20 0 0 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0
       region3 6 10 3344.9 87.1 2454.3 0x10 11 1 "" "" 0 0.0 0.0 0.0 3247 2253 3449 2482 "" 0 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0
       title 1
       {
@@ -146,7 +155,9 @@ describe('the World\'s scripts', () => {
     expect(respawns.map((r) => [r.type, r.index, r.count, r.rect])).toEqual([
       [5, 20, 12, [2964, 2422, 3045, 2539]], [4, 2950, 3, [0, 0, 40, 40]], [2, 38, 1, [90, 190, 110, 210]],
     ]);
-    expect(respawns[2]!.ctrl).toEqual({ minItems: 1, maxItems: 3, items: [2950, 2544, 0, 0], chances: [1500000000, 2147483647, 0, 0] });
+    expect(respawns[2]!.ctrl).toEqual({
+      minItems: 1, maxItems: 3, items: [2950, 2544, 0, 0], chances: [1500000000, 2147483647, 0, 0], mobKinds: [20, 0, 0], mobCounts: [2, 0, 0],
+    });
     expect(regions).toEqual([{ rect: [3247, 2253, 3449, 2482], title: 'Plain of Bubble' }]);
   });
 
@@ -252,5 +263,70 @@ describe('the drop maths', () => {
     expect(two[0]).toBeCloseTo(0.5 + (0.3 * 0.5) / 0.7 + (0.2 * 0.5) / 0.8, 4);
     expect(two.reduce((a, b) => a + b, 0)).toBeCloseTo(2, 5);
     expect(exchangePayChances(Array(17).fill(58823), 2)).toBeNull();
+  });
+});
+describe('the spawn scripts (2026-12-02: which monsters the World puts into the game by itself)', () => {
+  const more = new Map([...defines, ['MI_NYX', 963], ['MI_SMALLNYX', 962], ['WI_WORLD_MADRIGAL', 1]]);
+
+  it('propMoverEx.inc: the #battle Summon of each mover (the last wins); Summon outside #battle is not one', () => {
+    const text = `MI_NYX { AI { #Scan { scan } #battle { Attack summon 10 1 MI_SMALLNYX recovery 10 30 100 m } #move { loot d 5 { } } }
+      MI_GIANT { AI { #battle { summon 5 2 MI_AIBATT1 } } }
+      MI_AIBATT1 { randomItem { 1 } AI { #move { summon } } DropItem(II_SWORD, 7, 0, 1); }`;
+    expect([...readMoverSummons(text, more)]).toEqual([[963, 962], [23, 20]]);
+  });
+
+  it('randomeventmonster.inc: each monster\'s spots', () => {
+    const text = 'MI_GIANT { nInterval 60 nReplace 30 bActiveAttack 1 vRangda { WI_WORLD_MADRIGAL 100 0 200 WI_WORLD_MADRIGAL 300.5 1 400 } }';
+    expect([...readRandomEventMonsters(text, more)]).toEqual([[23, [{ world: 1, x: 100, z: 200 }, { world: 1, x: 300.5, z: 400 }]]]);
+  });
+
+  it('PartyDungeon.lua / RunDungeon.lua: each dungeon\'s SetMonster lines and SetAdminOnly; comments and templates left out', () => {
+    const text = `--[[ AddDungeon( "WI_NOPE" ) ]]
+      AddDungeon( "WI_ONE" )
+      {
+        SetMonster( MONSTER_NORMAL, "MI_AIBATT1", false, 10, 20, 30 )
+        -- SetMonster( MONSTER_NORMAL, "MI_GIANT", true, 1, 2, 3 )
+        SetMonster( MONSTER_BOSS, strMonsterId, true, 1, 2, 3 )
+      }
+      AddRunDungeon( "WI_TWO" )
+        SetAdminOnly( true )
+        SetMonster( MONSTER_BOSS, "MI_GIANT", true, -5.5, 0, 7 )`;
+    expect(readDungeonScript(text)).toEqual([
+      { world: 'WI_ONE', adminOnly: false, monsters: [{ mover: 'MI_AIBATT1', x: 10, z: 30, count: 1 }] },
+      { world: 'WI_TWO', adminOnly: true, monsters: [{ mover: 'MI_GIANT', x: -5.5, z: 7, count: 1 }] },
+    ]);
+  });
+
+  it('SecretRoom.lua: AddMonster at the middle of its box, with its count', () => {
+    expect(readSecretRoomMonsters('AddMonster( SRCONT_EAST, "MI_GIANT", 3, false, 100, 200, 300, 400, 1 )'))
+      .toEqual([{ mover: 'MI_GIANT', count: 3, x: 200, z: 300 }]);
+  });
+
+  it('propPartyQuest.inc: each quest\'s World and Wormon monsters; propGuildQuest.inc: Wormon at Position', () => {
+    const party = `QUEST_BOSS_LV1
+      {
+        World = 210 // a note
+        Wormon
+        {
+          // ID, Pos
+          MI_GIANT, 267.8, 100, 338, // here
+          MI_AIBATT1, 256, 100, 216
+        }
+        State 0 { desc = "x" }
+      }`;
+    expect(readPartyQuestSpawns(party)).toEqual([{
+      quest: 'QUEST_BOSS_LV1', world: '210',
+      monsters: [{ mover: 'MI_GIANT', x: 267.8, z: 338, count: 1 }, { mover: 'MI_AIBATT1', x: 256, z: 216, count: 1 }],
+    }]);
+    const guild = `QUEST_WARMON_LV1
+      {
+        World = WI_WORLD_MADRIGAL
+        Wormon = MI_GIANT
+        Position = 3892.785, 78.038, 3960.506
+      //  Position = 1, 2, 3
+      }`;
+    expect(readGuildQuestSpawns(guild)).toEqual([{
+      quest: 'QUEST_WARMON_LV1', world: 'WI_WORLD_MADRIGAL', monsters: [{ mover: 'MI_GIANT', x: 3892.785, z: 3960.506, count: 1 }],
+    }]);
   });
 });

@@ -16,6 +16,7 @@
 // item with a Back button (style.css, `.hud-item-dir`).
 
 import type { WebItemDirectory, WebItemProp } from '@flyffweb/formats';
+import type { InventoryItem } from '@flyffweb/protocol';
 import type { GameData } from '../gameData';
 import { TabPages } from '../hud/guildCombat/tabs';
 import type { UiArt } from '../hud/art';
@@ -66,6 +67,8 @@ export interface ItemDirectoryHost {
   viewer(): TooltipViewer | null;
   /** The catalog (loaded once, the first time it is asked for); null without one. */
   load(): Promise<WebItemDirectory | null>;
+  /** 2026-12-02: what the own player wears on part `part` (`PARTS_*`), so a set's pieces and effects show as reached. */
+  worn?(part: number): InventoryItem | undefined;
 }
 
 type SortKey = 'chance' | 'level' | 'name';
@@ -343,7 +346,11 @@ export class ItemDirectoryWindow {
     }
     let lines: TooltipLine[];
     try {
-      lines = itemTooltip({ objectId: -1, itemId, count: 1 }, prop, data, { flag: 'other', viewer: this.host.viewer() });
+      // 2026-12-02 (owner): a set piece lists each set effect with the pieces it needs, (2/4), (3/4) ...
+      const worn = this.host.worn?.bind(this.host);
+      lines = itemTooltip({ objectId: -1, itemId, count: 1 }, prop, data, {
+        flag: 'other', viewer: this.host.viewer(), setTiers: true, ...(worn !== undefined ? { worn } : {}),
+      });
     } catch {
       lines = [[{ text: prop.name, color: 0x2e70a9, bold: true }]];
     }
@@ -472,12 +479,20 @@ export class ItemDirectoryWindow {
 
     const places = this.doc.createElement('div');
     places.className = 'item-dir-places';
-    if (row.places.length === 0) {
-      places.textContent = 'No fixed spawn (summoned or event)';
+    const summoned = row.summonedBy.length > 0 ? `Summoned in battle by ${row.summonedBy.join(', ')}` : null;
+    if (row.roams && row.places.length > 0) {
+      // 2026-12-02: a random event monster stands at one of its spots at a time
+      places.textContent = `Moves between ${row.places.map((p) => p.label).join(' / ')} (one at a time)`;
+      places.title = row.places.map((p) => `${p.label} (near ${p.x}, ${p.z})`).join('\n');
+    } else if (row.places.length === 0) {
+      places.textContent = summoned ?? 'No fixed spawn';
     } else {
       const shown = row.places.slice(0, 3).map((p) => `${p.label} x${p.count}`);
       places.textContent = shown.join(' / ') + (row.places.length > 3 ? ` / +${row.places.length - 3} more` : '');
-      places.title = row.places.map((p) => `${p.label}: ${p.count} in ${p.spots} spot${p.spots === 1 ? '' : 's'} (near ${p.x}, ${p.z})`).join('\n');
+      places.title = [
+        ...row.places.map((p) => `${p.label}: ${p.count} in ${p.spots} spot${p.spots === 1 ? '' : 's'} (near ${p.x}, ${p.z})`),
+        ...(summoned === null ? [] : [summoned]),
+      ].join('\n');
     }
     el.append(top, info, places);
     const tips = [

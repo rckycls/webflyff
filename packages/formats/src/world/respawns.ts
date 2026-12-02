@@ -25,6 +25,12 @@ export interface CtrlDrops {
   items: number[];
   /** Each slot's chance out of 3,000,000,000 (`m_dwInsideItemPer >= xRandom( 3000000000 )`), unsigned. */
   chances: number[];
+  /**
+   * custom (owner 2026-12-02): the monsters opening it lets out (CCommonCtrl::DropNPC): each slot's mover
+   * (`m_dwMonResKind[3]`) and how many (`m_dwMonResNum[3]`), as written.
+   */
+  mobKinds?: number[];
+  mobCounts?: number[];
 }
 
 export interface RespawnRow {
@@ -95,11 +101,13 @@ export function readRespawns(text: string, strings: ReadonlyMap<string, string>,
           const maxItems = n('max items') >>> 0;
           const items = Array.from({ length: CTRL_DROP_ITEMS }, () => n('an inside item') >>> 0);
           const chances = Array.from({ length: CTRL_DROP_ITEMS }, () => n('an inside chance') >>> 0);
-          for (let i = 0; i < CTRL_DROP_MOBS * 3; i++) n('a monster setting');
+          const mobKinds = Array.from({ length: CTRL_DROP_MOBS }, () => n('a monster kind') >>> 0);
+          const mobCounts = Array.from({ length: CTRL_DROP_MOBS }, () => n('a monster count') >>> 0);
+          for (let i = 0; i < CTRL_DROP_MOBS; i++) n('an aggressive monster count');
           n('trap type'); n('trap chance'); n('trap delay');
           for (let i = 0; i < TRAPS * 2; i++) n('a trap');
           if (control === 2) { n('tele world'); n('tele x'); n('tele y'); n('tele z'); }
-          row.ctrl = { minItems, maxItems, items, chances };
+          row.ctrl = { minItems, maxItems, items, chances, mobKinds, mobCounts };
         }
       }
       respawns.push(row);

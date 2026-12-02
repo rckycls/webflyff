@@ -108,6 +108,12 @@ export interface TooltipContext {
   vipLevel?: number;
   /** 2026-11-15: a comparison tooltip's (`PutToolTipParts` with a sub flag): it starts with "[ Equipped ]". */
   equipped?: boolean;
+  /**
+   * custom (owner 2026-12-02, the Item Directory: "set options ... like (1/4) set option 2/4"): a set piece lists every set
+   * effect with the pieces it needs, "Set Effect (2/4): ...", in the set effect colour once the pieces worn reach it and grey
+   * before, in place of V15's sum of the effects reached. Off everywhere else.
+   */
+  setTiers?: boolean;
 }
 
 /** The sets, socket cards and accessories (`data/itemEtc.json`), as the tooltip looks them up. */
@@ -658,16 +664,19 @@ export function itemTooltip(item: InventoryItem, prop: WebItemProp, data: Toolti
     const count = set.elems.filter(wornPiece).length;
     put(`\n\n${set.name} (${count}/${set.elems.length})`, GENERAL);
     for (const elem of set.elems) put(`\n   ${data.itemProps.get(elem.itemId)?.name ?? ''}`, wornPiece(elem) ? SET_ITEM1 : SET_ITEM0);
+    const effect = (dst: number, adj: number, label: string): string => (isDstRate(dst) ? `${label}${signed(rateValue(dst, adj))}%` : `${label} +${adj}`);
+    if (ctx.setTiers === true) {
+      for (const row of set.avail) {
+        put(effect(row.dst, row.adj, `\n${text('TID_TOOLTIP_SET')} (${row.count}/${set.elems.length}): ${dstName(row.dst)}`), row.count <= count ? SET_EFFECT : SET_ITEM0);
+      }
+    }
     // GetItemAvail( &a, nEquiped, TRUE ): every row the pieces worn reach, added up by DST in first-seen order
     const sums = new Map<number, number>();
-    for (const row of set.avail) {
+    for (const row of ctx.setTiers === true ? [] : set.avail) {
       if (row.count > count) break;
       sums.set(row.dst, (sums.get(row.dst) ?? 0) + row.adj);
     }
-    for (const [dst, adj] of sums) {
-      const label = `\n${text('TID_TOOLTIP_SET')}: ${dstName(dst)}`;
-      put(isDstRate(dst) ? `${label}${signed(rateValue(dst, adj))}%` : `${label} +${adj}`, SET_EFFECT);
-    }
+    for (const [dst, adj] of sums) put(effect(dst, adj, `\n${text('TID_TOOLTIP_SET')}: ${dstName(dst)}`), SET_EFFECT);
   }
 
   // 18-19. 2026-11-09 (pets R2): PutPetInfo for a raised pet and PutPetFeedPocket for the feed pocket (:6730-6733) each

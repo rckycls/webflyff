@@ -48,6 +48,32 @@ export interface MoverDrops {
 
 const valueOf = (tok: ScriptToken): number => tok.value ?? atoi(tok.text);
 
+/**
+ * Past a block the way InterpretRandomItem (Project.cpp:3239) and each AI `#` section read one, the `{` already read: on
+ * to its FIRST `}` (a `{` inside is read past, not counted). `onToken` sees each token before it.
+ */
+export function skipToClose(r: ScriptReader, onToken?: (tok: ScriptToken) => void): void {
+  for (let tok = r.token('the end of a block'); !(tok.kind === 'symbol' && tok.text === '}'); tok = r.token('the end of a block')) {
+    onToken?.(tok);
+  }
+}
+
+/**
+ * propMoverEx.inc's `AI { #Scan { ... } #battle { ... } #move { ... } }`, its `AI` already read, as
+ * CProject::LoadPropMoverEx_AI reads it (Source/_Common/ProjectLux.cpp:416): each `#` section ends at its first `}`, the
+ * block at the `}` after its sections. (2026-12-02: MI_GRRR4's `#move { loot d 5 { } }` has one `}` more than its `{`s
+ * by count; the World ends the mover there, so counting depth ran MI_KRRR's drops into MI_GRRR4.) `onToken` sees each
+ * token of a section with the section's name (`#battle`, as written).
+ */
+export function walkAiBlock(r: ScriptReader, onToken?: (section: string, tok: ScriptToken) => void): void {
+  r.token("'{'");
+  for (let tok = r.token("a # section or '}'"); !(tok.kind === 'symbol' && tok.text === '}'); tok = r.token("a # section or '}'")) {
+    const section = tok.text;
+    r.token("'{'");
+    skipToClose(r, onToken === undefined ? undefined : (t) => onToken(section, t));
+  }
+}
+
 /** Past a `{ ... }` group, the `{` already read: on to its matching `}`. */
 function skipGroup(r: ScriptReader): void {
   let depth = 1;
@@ -77,9 +103,11 @@ export function readPropMoverExDrops(
     let tok = r.token('a statement');
     while (!(tok.kind === 'symbol' && tok.text === '}')) {
       const word = tok.text;
-      if (word.toLowerCase() === 'ai' || word === 'randomItem') {
+      if (word.toLowerCase() === 'ai') {
+        walkAiBlock(r);
+      } else if (word === 'randomItem') {
         r.token("'{'");
-        skipGroup(r);
+        skipToClose(r);
       } else if (word === 'Maxitem') {
         r.token("'='");
         drops.maxItems = r.number('Maxitem');

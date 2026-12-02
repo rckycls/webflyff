@@ -4,6 +4,10 @@
 // World's own maths (docs/2026-11-24-item-directory.md). Optional: it is not one of GAME_DATA_KEYS, and the client loads
 // it only when the Item Directory window first opens.
 //
+// 2026-12-02 (owner, "Hide items if it can only be found from GM bosses or GM events"): a monster nothing but a GM brings
+// (no .rgn spawn, no dungeon, Secret Room, random event or chest that places it, no summoner that is met) is left out with
+// its drops, and so is any source that needs such an item; an item left with no source is listed in `hidden`.
+//
 // A chance is a probability in 0..1 (never a percent), or null when it cannot be worked out reliably. `base` is the
 // chance at item rate x1 (the data as written), `live` at the World's live item rate (`itemRate`).
 
@@ -49,7 +53,15 @@ export interface WebDirMonster {
    * and each is written out as a `drop` row with `event: true`.
    */
   reach?: WebDirReach;
+  /**
+   * Where it stands: the .rgn spawns, and (2026-12-02) the dungeons' and the Secret Room's script spawns and the chests that
+   * let it out.
+   */
   spawns: WebDirSpawn[];
+  /** 2026-12-02: a random event monster (randomeventmonster.inc, Rangda): one at a time, moving between `spawns` (n 1 each). */
+  roams?: true;
+  /** 2026-12-02: the monsters that call it up in battle (propMoverEx.inc's AI `Summon`), by mover id. */
+  summonedBy?: number[];
 }
 
 /**
@@ -114,4 +126,9 @@ export interface WebItemDirectory {
   items: Record<string, WebDirSource[]>;
   /** The world-wide drops, in file order. */
   events: WebDirEventDrop[];
+  /**
+   * 2026-12-02: the items whose every source needs a GM (a GM-only monster's drop, a box or exchange of such an item), sorted:
+   * the search does not list them. Absent in a catalog made before.
+   */
+  hidden?: number[];
 }
