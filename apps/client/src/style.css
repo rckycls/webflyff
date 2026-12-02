@@ -5368,7 +5368,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 @media (max-width: 1600px) and (pointer: coarse) {
   .hud-couple :is(.hud-res-static-text, .hud-res-text-body, .hud-tab-title) { font-family: Verdana, Tahoma, sans-serif; font-size: 12px; }
   .hud-couple .hud-tab-title { text-align: center; }
-  :is(.hud-couple, .hud-duel-confirm, .hud-duel-result)::before {
+  :is(.hud-couple, .hud-duel-confirm, .hud-duel-result, .hud-dungeon-leave, .hud-dungeon-ready)::before {
     content: ''; position: absolute; inset: 3px 5px 7px 3px; border-radius: 4px; background: rgba(250, 238, 230, 0.92); pointer-events: none;
   }
 }
@@ -5381,10 +5381,12 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 }
 .hud-duel-count[hidden] { display: none; }
 @media (max-width: 1600px) and (pointer: coarse) {
-  :is(.hud-duel-confirm, .hud-duel-result) .hud-res-text-body { font-family: Verdana, Tahoma, sans-serif; font-size: 12px; }
+  /* 2026-12-02: the daily dungeon's Leave and Ready boxes (dungeon/dungeonWindow.ts, dungeon/readyPrompt.ts) take the duel
+     boxes' look by their own classes, so `.hud-duel-confirm` stays the duel's request alone */
+  :is(.hud-duel-confirm, .hud-duel-result, .hud-dungeon-leave, .hud-dungeon-ready) .hud-res-text-body { font-family: Verdana, Tahoma, sans-serif; font-size: 12px; }
   /* 2026-11-15 (consistency scan): a duel request or its result over the bag and the side panels (z 60), as the trade's
      request, the bank PIN and the friend boxes */
-  :is(.hud-duel-confirm, .hud-duel-result):not([hidden]) { z-index: 70 !important; }
+  :is(.hud-duel-confirm, .hud-duel-result, .hud-dungeon-leave, .hud-dungeon-ready):not([hidden]) { z-index: 70 !important; }
 }
 
 /* 2026-11-15: the beauty shop (world/beauty/beautyWindows.ts, docs/2026-11-15-beauty-shop-research.md §3): the hair
