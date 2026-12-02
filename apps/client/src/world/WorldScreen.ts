@@ -119,6 +119,7 @@ import { CharacterWindow } from './hud/characterWindow';
 import { escapeWindow, refitWindows, rememberWindows } from './hud/frame';
 import { cursorProperties, worldCursor } from './hud/cursors';
 import type { WorldHover } from './hud/cursors';
+import { PointerDrag } from './hud/pointerDrag';
 import { themeKey, themeUrl } from './hud/art';
 import { pinScroll } from './hud/scrollPin';
 import type { ScrollPin } from './hud/scrollPin';
@@ -640,6 +641,11 @@ export class WorldScreen {
    */
   private hud: Hud | undefined;
   private hudArt: UiArt | undefined;
+  /**
+   * 2026-12-03 (owner: "Dragging items on desktop is a bit buggy as well"): the mouse's drags of the windows' items, V15's
+   * own (`m_GlobalShortcut`) made of pointer events in place of the browser's drag (hud/pointerDrag.ts), made with the HUD.
+   */
+  private pointerDrag: PointerDrag | undefined;
   /**
    * The task bar, the attack button and the box that asks before logging out, in the windows' layer once the world is on
    * screen (`showWorld`).
@@ -1973,6 +1979,8 @@ export class WorldScreen {
     // on it (the bank's and the Angel window's on a phone)
     this.element.style.setProperty('--v15-slot', themeUrl(art, 'WndChgElemItem.bmp'));
     this.hud = new Hud(this.element.ownerDocument, art, this.data!);
+    this.pointerDrag?.dispose();
+    this.pointerDrag = new PointerDrag(this.element.ownerDocument, { root: this.element });
     this.hud.inArena = () => isArena(this.worldId); // 2026-11-10: TID_GAME_DEATH_ARENA (DPClient.cpp:2045-2052)
     // 2026-11-15 (B5): WdGuildWar_Mask over world 202's map (WndField.cpp:9214-9246); nothing when it is not converted
     this.minimap = new Minimap(art, this.stage!.manifest, folder, key => services.store.url(key), this.element.ownerDocument, minimapMaskKey(this.worldId));
@@ -7698,6 +7706,8 @@ this.follow(world, stage);
     this.lordHud?.dispose();
     this.lordHud = undefined;
     this.hud?.dispose();
+    this.pointerDrag?.dispose(); // 2026-12-03
+    this.pointerDrag = undefined;
     this.sheetPictures = [];
     this.stage?.dispose();
     this.backCamera = new BackCamera();

@@ -1725,6 +1725,12 @@ fieldset:disabled .btn {
   pointer-events: none;
 }
 
+/* 2026-12-03 (owner: "Dragging items on desktop is a bit buggy"): while the mouse carries an item (hud/pointerDrag.ts), no
+   item tooltip shows (CWndItemCtrl::OnMouseWndSurface, WndItemCtrl.cpp:735-736: none while m_GlobalShortcut is held), kept
+   in place for the hover once it is let go; over a place that takes nothing, CUR_NO */
+.world[data-item-drag] :is(.hud-item-tooltip, .hud-skill-tooltip) { visibility: hidden !important; }
+.world[data-drag-refused], .world[data-drag-refused] * { cursor: var(--cur-no, not-allowed) !important; }
+
 /* The long press's line over a slot (TaskBar): a finger's 44 px */
 .hud-slot-menu {
   position: absolute;

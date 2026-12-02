@@ -100,6 +100,8 @@ export class BagExWindow {
   private shown = 0;
   private usable: boolean[] = [true, false, false];
   private iconText: string[] = ['', ''];
+  /** 2026-12-03: the pocket whose item is being dragged, from its `dragstart` to its `dragend`. */
+  private draggedFrom: number | null = null;
 
   constructor(private readonly art: UiArt, private readonly doc: Document = document) {
     // the phone's panel has Neuz's tiled frame (the 236 px picture of three pockets does not fit one pocket's panel)
@@ -204,12 +206,18 @@ export class BagExWindow {
     this.drawPhoneLine();
   }
 
-  /** A pocket's grid takes a bag item or another pocket's item; one not in use takes nothing. */
+  /**
+   * A pocket's grid takes a bag item or another pocket's item; one not in use takes nothing. 2026-12-03 (desktop-drag-fix):
+   * nor does a pocket's own grid take its own item, which stays where it is (`pocketToPocket`; WndItemCtrl.cpp:1213-1227
+   * moves within the bag and the bank only): the cursor says so (CUR_NO, pointerDrag.ts).
+   */
   private acceptDrops(area: HTMLElement, pocket: number): void {
     const types = [BAG_DRAG, POCKET_DRAG];
     area.addEventListener('dragover', (event) => {
       if (this.usable[pocket] !== true) return;
-      if ((event.dataTransfer?.types ?? []).some((type) => types.includes(type))) event.preventDefault();
+      const carried = event.dataTransfer?.types ?? [];
+      if (this.draggedFrom === pocket && !carried.includes(BAG_DRAG)) return;
+      if (carried.some((type) => types.includes(type))) event.preventDefault();
     });
     area.addEventListener('drop', (event) => {
       const data = event.dataTransfer;
@@ -300,9 +308,12 @@ export class BagExWindow {
       cell.addEventListener('dragstart', (event) => {
         if (!usable) { event.preventDefault(); return; }
         this.onHover(pocket, null, null);
+        this.draggedFrom = pocket;
         event.dataTransfer?.setData(POCKET_DRAG, `${pocket}:${item.objectId}`);
         if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
       });
+      // on this cell even when the grid was drawn again meanwhile (pointerDrag.ts ends the drag on its source)
+      cell.addEventListener('dragend', () => { this.draggedFrom = null; });
       cell.addEventListener('mouseenter', () => { if (!this.phone) this.onHover(pocket, item.objectId, cell); });
       cell.addEventListener('mouseleave', () => this.onHover(pocket, null, null));
       cell.addEventListener('click', () => {
