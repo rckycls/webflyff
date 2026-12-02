@@ -86,4 +86,11 @@ For the owner, the full suites:
     npm test
     npm run test:e2e:client
 
-The branch merges into main 15d74bf without conflicts (`git merge-tree`). Run the full suites again after the merge.
+Main 15d74bf (resurrection-confirm) is merged into this branch without conflicts, so merging the branch into main is a
+fast-forward. After that merge, the builder ran:
+
+- `tsc --noEmit` for protocol (both tsconfigs), testkit, client (both) and townbots: clean;
+- vitest on the assist files, the files both sides changed (hud, resurrectionConfirm, worldState, ownState,
+  autoPlayController) and all of `packages/protocol/test`: 1125 pass, 7 skipped.
+
+The e2e above ran before that merge.
