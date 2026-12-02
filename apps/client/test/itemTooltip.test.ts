@@ -226,6 +226,22 @@ describe('the item tooltip: the lines before the awakening', () => {
     expect(lineOf(lines, 'Set Effect: STR +8')[0]!.color).toBe(0xff9d00);
   });
 
+  it('custom (owner 2026-12-02): with setTiers each set effect shows with the pieces it needs, lit once they are worn', () => {
+    const worn = new Map([[6, item({ itemId: 1001 })], [2, item({ itemId: 1002 })]]);
+    const lines = itemTooltip(item({ itemId: 1002 }), PROPS.get(1002)!, DATA, {
+      flag: 'other', viewer: null, worn: (part) => worn.get(part), setTiers: true,
+    });
+    expect(textOf(lines).slice(-6, -1)).toEqual([
+      '   Darkness Suit', '   Darkness Gloves', 'Set Effect (2/3): STR +5', 'Set Effect (2/3): STR +3', 'Set Effect (3/3): Max. HP +100',
+    ]);
+    expect(lineOf(lines, 'Set Effect (2/3): STR +5')[0]!.color).toBe(0xff9d00);
+    expect(lineOf(lines, 'Set Effect (3/3): Max. HP +100')[0]!.color).toBe(0xb2b2b2);
+    // nothing worn: every effect grey, (0/3) on the set's name
+    const bare = itemTooltip(item({ itemId: 1002 }), PROPS.get(1002)!, DATA, { flag: 'other', viewer: null, setTiers: true });
+    expect(textOf(bare)).toContain('Darkness Set (0/3)');
+    expect(lineOf(bare, 'Set Effect (2/3): STR +5')[0]!.color).toBe(0xb2b2b2);
+  });
+
   it('the socket cards: added up by DST, rates with %+d, the others with a literal + (PutPiercingOpt)', () => {
     const sword = { ...WOODEN_SWORD, endurance: 100 };
     const lines = itemTooltip(item({ itemId: 21, piercing: [2001, 2001, 2002] }), sword, DATA, OTHER);

@@ -2939,6 +2939,10 @@ export class WorldScreen {
     this.itemDirectoryWindow = new ItemDirectoryWindow({
       data: () => this.data,
       viewer: () => (this.own === undefined ? null : { sex: this.own.sex, job: this.own.job, level: this.own.level }),
+      worn: (part) => {
+        const id = this.own?.equipmentObjectIds[part];
+        return id === undefined || id === 0xffffffff ? undefined : this.own?.inventory?.get(id);
+      },
       load: async () => {
         const store = this.directoryStore;
         if (store === undefined) return null;

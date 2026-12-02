@@ -107,6 +107,39 @@ of `<world>.txt.txt`), else its continent (V15's `TID_GAME_CONT_*`; Estia has no
 "Madrigal"), else the world. Hover a place line for the spots and coordinates. Guards (PK off) and material monsters are
 left out, as the World skips them.
 
+## GM-only monsters and hidden items (owner 2026-12-02)
+
+"Hide items if it can only be found from GM bosses or GM events." A monster is kept only when the World puts it into the
+game by itself:
+
+- a `.rgn` respawn row (as before);
+- a party or run dungeon's `SetMonster` (PartyDungeon.lua, RunDungeon.lua; **not** a run dungeon with `SetAdminOnly( true )`,
+  so the Ivillis daily dungeon's monsters count as GM-only until it opens to players; re-convert then);
+- the Secret Room (SecretRoom.lua, with `SECRETROOM` in WorldServer.ini);
+- a random event monster (randomeventmonster.inc, Rangda): shown as "Moves between A / B (one at a time)";
+- a chest that lets monsters out (the `.rgn` control block's `m_dwMonResKind` / `m_dwMonResNum`);
+- a party quest's `Wormon` (propPartyQuest.inc). QUEST_BOSS_LV1-3 (Big Muscle, Krrr, Mushmoot) are offered only with
+  `WORMON` in WorldServer.ini (WorldDialog's `IsWormonServer` check), QUEST_IBLBOSS (Ivillis Leanes) always;
+- a guild quest's `Wormon` (propGuildQuest.inc, Clockworks), only with `WORMON`;
+- a summon in battle by a monster that is kept (propMoverEx.inc's AI `#battle` `Summon`): "Summoned in battle by X".
+
+The others (GM Lysis, Demian, Redsun, Cromiell of EventMonster.lua, Mocomochi of Event.lua, Clockworks, Big Muscle,
+Mushmoot, the event giants, the Criminal and General monsters, ... which only `/createmonster` or an event brings) are
+left out with their drops. An item they give that nothing else gives goes in the catalog's `hidden` list and the search
+skips it; a box, package or exchange that needs a hidden item stops being a source too, and so on. An item that never had
+a known source still shows ("No known source"). If any `.rgn` cannot be read (or none places a monster) the rule is off,
+with a warning. Today (WORMON off): 46 monsters left out, 71 items hidden.
+
+2026-12-02 also fixed the propMoverEx.inc reader: an AI `#` section ends at its first `}` (LoadPropMoverEx_AI), so
+MI_GRRR4's `#move { loot d 5 { } }` no longer runs MI_KRRR's drops into MI_GRRR4.
+
+## Set effects (owner 2026-12-02)
+
+The details of a set piece list every set effect with the pieces it needs, "Set Effect (2/4): STR +5", in the set effect
+colour once the pieces the player wears reach it and grey before; the set's name shows "(worn/total)" and the worn pieces
+in blue, as V15's PutSetItemOpt. Only the Item Directory does this (`setTiers` in itemTooltip.ts); every other tooltip
+keeps V15's sum of the effects reached.
+
 ## Convert after a merge
 
     npm run convert -- --only directory

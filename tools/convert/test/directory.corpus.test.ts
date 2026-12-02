@@ -39,8 +39,21 @@ describeResource('the item directory on the real Resource folder', () => {
     expect(row(2950, 21)).toMatchObject({ raw: 200000000, p: [0.0931323, 1] });
   });
 
-  it('Mushmoot: Maxitem 25 is filled at the live rate before its Plus Shield rolls', () => {
-    const shield = row(2015, 167);
+  it('2026-12-02: the monsters only a GM or an event brings are left out, and what only they give is hidden', () => {
+    // Mushmoot (its party quest needs WORMON), GM Lysis, GM Cromiell, Mocomochi, Criminal Wagsaac
+    for (const gm of [167, 917, 920, 1100, 670]) expect(dir.monsters[String(gm)]).toBeUndefined();
+    // the Shamutra Helmet, the Dretra Sword, the Guardian Box
+    expect(dir.hidden).toEqual(expect.arrayContaining([10000, 10200, 26651]));
+    for (const id of dir.hidden ?? []) expect(dir.items[String(id)]).toBeUndefined();
+    expect(dir.monsters['966']).toMatchObject({ roams: true }); // Rangda
+    expect(dir.monsters['963']).toMatchObject({ spawns: [], summonedBy: [964] }); // Nyx, by Captain Nyx
+    expect(warnings.filter((w) => w.includes('.rgn was not read'))).toEqual([]);
+  });
+
+  it('Mushmoot: Maxitem 25 is filled at the live rate before its Plus Shield rolls (with WORMON on: its party quest is its door)', () => {
+    const res = resourceFolder(RESOURCE);
+    const wormon = buildItemDirectory({ ...res, worldIni: () => `${res.worldIni() ?? ''}\r\nWORMON\r\n` }, () => {});
+    const shield = wormon.items['2015']!.find((s) => s.t === 'drop' && s.m === 167);
     expect(shield).toMatchObject({ raw: 15000000 });
     expect(shield?.t === 'drop' && shield.p[0]).toBeCloseTo(0.00697, 4);
     expect(shield?.t === 'drop' && shield.p[1]).toBeLessThan(1e-6);

@@ -5,6 +5,12 @@
 // server's drop tables are not in the client's packs. Everything is worked out with the World's own rules (see
 // packages/formats/src/web/dropMath.ts and docs/2026-11-24-item-directory.md).
 //
+// 2026-12-02 (owner, "Hide items if it can only be found from GM bosses or GM events"): a monster is kept only when the
+// World puts it into the game by itself: a .rgn spawn, a party or run dungeon's SetMonster (not an admin-only run dungeon),
+// the Secret Room, randomeventmonster.inc (Rangda), a chest that lets it out, or a summon by such a monster. The others
+// (GM Lysis and the other EventMonster.lua bosses, Clockworks, Big Muscle, Mushmoot, ... which only `/createmonster` or an
+// Event.lua spawn brings) are left out with their drops; an item left with no source is `hidden` from the search.
+//
 // `--only directory` runs just this stage. Without a Resource folder the stage says so and writes nothing.
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -12,13 +18,14 @@ import path from 'node:path';
 import {
   BinaryReader, FormatError, OT, QUEST_FILES, STRING_FILES, chestChances, decodeScript, dropRoll, exchangePayChances,
   giftboxChance, itemChanceFactor, kindItemChance, listChances, luckRowOf, parseDefines, pickChance, questDropChance,
-  readCharacterInc, readContinents, readDropEvents, readExcept, readExchanges, readExpDropLuck, readGiftboxes,
-  readObjRecord, readPackItems, readPropItem, readPropMover, readPropMoverExDrops, readPropQuest, readRespawns,
+  readCharacterInc, readContinents, readDropEvents, readDungeonScript, readExcept, readExchanges, readExpDropLuck,
+  readGiftboxes, readGuildQuestSpawns, readMoverSummons, readObjRecord, readPackItems, readPartyQuestSpawns, readPropItem,
+  readPropMover, readPropMoverExDrops, readPropQuest, readRandomEventMonsters, readRespawns, readSecretRoomMonsters,
   readStringTable, readTextClient, readWorldInc, round6, ITEM_DIRECTORY_KEY,
 } from '@flyffweb/formats';
 import type {
-  ChancePair, ItemProp, ListEntry, MoverProp, QuestDrop, RespawnRow, TitledRegion, WebDirMonster, WebDirSource,
-  WebDirSpawn, WebItemDirectory,
+  ChancePair, ItemProp, ListEntry, MoverProp, QuestDrop, RespawnRow, ScriptMonster, TitledRegion, WebDirMonster,
+  WebDirSource, WebDirSpawn, WebItemDirectory,
 } from '@flyffweb/formats';
 import type { Stage, StageContext } from '../run';
 import { matchesOnly } from '../util';
@@ -83,6 +90,11 @@ const MAX_UNIQUE = 400;
 const RESTRICTED_SCROLLS: ReadonlySet<number> = new Set([26462, 26563, 10464, 10465, 10488]);
 /** MAX_VENDOR_INVENTORY: a shop tab's items. */
 const VENDOR_TAB_MAX = 100;
+/**
+ * 2026-12-02: the party quests an NPC offers only on a WORMON server (WorldDialog NpcScript.cpp mafl_himadel_1,
+ * mafl_gornus_1, mafl_kanane_1 check IsWormonServer first); QUEST_IBLBOSS (masa_daz_1) has no such check.
+ */
+const WORMON_PARTY_QUESTS: ReadonlySet<string> = new Set(['QUEST_BOSS_LV1', 'QUEST_BOSS_LV2', 'QUEST_BOSS_LV3']);
 /** The movers whose drop roll the level gap does not cut (CMover::DropItem, Mover.cpp:7818-7823). */
 const NO_LEVEL_CUT = ['MI_CLOCKWORK1', 'MI_DEMIAN5', 'MI_KEAKOON5', 'MI_MUFFRIN5'];
 /**
@@ -279,6 +291,7 @@ export function buildItemDirectory(res: ResourceReader, warn: (source: string, m
     if (fileName !== '' && !folders.has(fileName.toLowerCase())) folders.set(fileName.toLowerCase(), id);
   }
   const rows: Array<{ world: number; row: RespawnRow }> = [];
+  let rgnFailed = false;
   const npcPlaces = new Map<string, WebDirSpawn[]>();
   for (const world of folders.values()) {
     const fileName = worldDefs.get(world)!;
@@ -291,6 +304,7 @@ export function buildItemDirectory(res: ResourceReader, warn: (source: string, m
         regionsByWorld.set(world, read.regions);
         for (const row of read.respawns) rows.push({ world, row });
       } catch (error) {
+        rgnFailed = true;
         warn(`World/${fileName}/${fileName}.rgn`, `not read, so that world has no spawns: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
@@ -323,7 +337,8 @@ export function buildItemDirectory(res: ResourceReader, warn: (source: string, m
 
   // ---- monsters ----------------------------------------------------------------------------------------------------
   const exWarn = (message: string): void => warn('propMoverEx.inc', message);
-  const drops = readPropMoverExDrops(need('propMoverEx.inc'), defines, 'propMoverEx.inc', exWarn);
+  const moverExText = need('propMoverEx.inc');
+  const drops = readPropMoverExDrops(moverExText, defines, 'propMoverEx.inc', exWarn);
   const eventText = text('propDropEvent.inc');
   const buffBreaker = defines.get('II_GEN_SKILL_BUFFBREAKER');
   const events = (eventText === null ? [] : readDropEvents(eventText, defines, 'propDropEvent.inc', (m) => warn('propDropEvent.inc', m)))
@@ -368,8 +383,69 @@ export function buildItemDirectory(res: ResourceReader, warn: (source: string, m
       add(row.index, { t: 'ground', at: spawnAt(world, (row.rect[0] + row.rect[2]) / 2, (row.rect[1] + row.rect[3]) / 2, row.count) });
     } else if (row.type === OT.CTRL && row.ctrl !== undefined) {
       chestRows.push({ world, row });
+      // 2026-12-02: the monsters opening it lets out (CCommonCtrl::DropNPC stops at the first slot whose mover is unknown)
+      const mobKinds = row.ctrl.mobKinds ?? [];
+      for (let i = 0; i < mobKinds.length; i++) {
+        if (!movers.has(mobKinds[i]!)) break;
+        const count = row.ctrl.mobCounts?.[i] ?? 0;
+        if (count > 0) monsterOf(mobKinds[i]!)?.spawns.push(spawnAt(world, (row.rect[0] + row.rect[2]) / 2, (row.rect[1] + row.rect[3]) / 2, count));
+      }
     }
   }
+
+  // 2026-12-02: the scripts' spawns: the party and run dungeons (an admin-only run dungeon is a GM's), the Secret Room,
+  // the random event monsters; then whatever such a monster summons in battle
+  const placeScript = (world: number | undefined, list: readonly ScriptMonster[]): void => {
+    if (world === undefined || !worldDefs.has(world)) return;
+    for (const m of list) {
+      const id = defines.get(m.mover);
+      if (id !== undefined && movers.has(id)) monsterOf(id)?.spawns.push(spawnAt(world, m.x, m.z, m.count));
+    }
+  };
+  for (const name of ['PartyDungeon.lua', 'RunDungeon.lua']) {
+    const value = text(name);
+    if (value === null) continue;
+    for (const dungeon of readDungeonScript(value)) if (!dungeon.adminOnly) placeScript(defines.get(dungeon.world), dungeon.monsters);
+  }
+  const iniOn = (token: string): boolean => ini !== null && new RegExp(`^[ \\t]*${token}[ \\t]*\\r?$`, 'm').test(ini);
+  const worldOf = (name: string): number | undefined => (/^\d+$/.test(name) ? Number(name) : defines.get(name));
+  const secretText = text('SecretRoom.lua');
+  if (secretText !== null && iniOn('SECRETROOM')) placeScript(defines.get('WI_DUNGEON_SECRET_1'), readSecretRoomMonsters(secretText));
+  // the party quests' bosses, and on a WORMON server the guild quests' (WorldServer.ini's WORMON is commented out today)
+  const wormon = iniOn('WORMON');
+  const partyText = text('propPartyQuest.inc');
+  if (partyText !== null) {
+    for (const quest of readPartyQuestSpawns(partyText)) if (wormon || !WORMON_PARTY_QUESTS.has(quest.quest)) placeScript(worldOf(quest.world), quest.monsters);
+  }
+  const guildText = text('propGuildQuest.inc');
+  if (guildText !== null && wormon) for (const quest of readGuildQuestSpawns(guildText)) placeScript(worldOf(quest.world), quest.monsters);
+  const roamText = text('randomeventmonster.inc');
+  if (roamText !== null) {
+    for (const [id, spots] of readRandomEventMonsters(roamText, defines, 'randomeventmonster.inc', (m) => warn('randomeventmonster.inc', m))) {
+      const monster = spots.length === 0 ? null : monsterOf(id);
+      if (monster === null) continue;
+      for (const spot of spots) monster.spawns.push(spawnAt(spot.world, spot.x, spot.z, 1));
+      monster.roams = true;
+    }
+  }
+  const met = new Set(Object.keys(monsters).map(Number));
+  const summons = readMoverSummons(moverExText, defines, 'propMoverEx.inc', exWarn);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [by, id] of summons) {
+      if (!met.has(by) || !movers.has(id)) continue;
+      const monster = monsterOf(id)!;
+      if (!(monster.summonedBy ?? []).includes(by)) monster.summonedBy = [...(monster.summonedBy ?? []), by].sort((a, b) => a - b);
+      if (!met.has(id)) { met.add(id); grew = true; }
+    }
+  }
+  if (rgnFailed || !rows.some(({ row }) => row.type === OT.MOVER)) {
+    // without every world's spawns which monster only a GM brings is not known: none is left out
+    warn('World', 'a .rgn was not read (or none places a monster), so no monster is left out as a GM\'s and no item is hidden');
+    for (const id of movers.keys()) met.add(id);
+  }
+  /** The items a GM-only monster gives (its drops, its random-kind drops, its quest drops). */
+  const gmItems = new Set<number>();
 
   // every mover with a drop list or a spawn: its own drops, the world-wide ones, its DropKinds
   const candidates = new Set<number>([...drops.keys(), ...Object.keys(monsters).map(Number)]);
@@ -383,6 +459,14 @@ export function buildItemDirectory(res: ResourceReader, warn: (source: string, m
     const hasOwn = own !== undefined && (own.entries.some((e) => e.kind === 'item') || own.kinds.length > 0);
     const spawned = monsters[String(id)] !== undefined;
     if (!hasOwn && !spawned) continue;
+    if (!met.has(id)) {
+      // 2026-12-02: only a GM brings it: its drops are not sources, they only mark the items
+      for (const entry of own?.entries ?? []) if (entry.kind === 'item') gmItems.add(entry.item);
+      for (const ik3 of own?.kinds ?? []) {
+        for (const item of kindRange(kinds.get(ik3), uniq(prop.level, 5), uniq(prop.level, 2), maxUnique) ?? []) gmItems.add(item.id);
+      }
+      continue;
+    }
     const monster = monsterOf(id)!;
     const maxItems = own?.maxItems ?? 0;
     const flying = prop.flying;
@@ -492,6 +576,10 @@ export function buildItemDirectory(res: ResourceReader, warn: (source: string, m
     }
   }
   for (const drop of questDrops) {
+    if (!met.has(drop.mover)) {
+      if (movers.has(drop.mover)) gmItems.add(drop.item);
+      continue;
+    }
     if (monsterOf(drop.mover) === null) continue;
     add(drop.item, {
       t: 'questDrop', m: drop.mover, quest: drop.quest, state: drop.state, raw: drop.probability,
@@ -596,6 +684,23 @@ export function buildItemDirectory(res: ResourceReader, warn: (source: string, m
     });
   }
 
+  // 2026-12-02: an item a GM-only monster gives and nothing else gives is hidden; so is one whose last sources were a box,
+  // a package or an exchange that a hidden item is needed for, and so on
+  const hidden = new Set<number>();
+  for (const item of gmItems) if (items.has(item) && (sources.get(item)?.length ?? 0) === 0) hidden.add(item);
+  for (let grew = hidden.size > 0; grew;) {
+    grew = false;
+    for (const [item, list] of sources) {
+      const kept = list.filter((s) => !((s.t === 'box' || s.t === 'pack') && hidden.has(s.box))
+        && !(s.t === 'exchange' && s.needs.some(([need]) => hidden.has(need))));
+      if (kept.length === list.length) continue;
+      if (kept.length > 0) { sources.set(item, kept); continue; }
+      sources.delete(item);
+      hidden.add(item);
+      grew = true;
+    }
+  }
+
   const out: Record<string, WebDirSource[]> = {};
   for (const [item, list] of [...sources].sort((a, b) => a[0] - b[0])) out[String(item)] = list;
   return {
@@ -607,6 +712,7 @@ export function buildItemDirectory(res: ResourceReader, warn: (source: string, m
     quests,
     items: out,
     events: events.map((line) => ({ item: line.item, raw: line.probability, minLevel: line.minLevel, maxLevel: line.maxLevel })),
+    hidden: [...hidden].sort((a, b) => a - b),
   };
 }
 

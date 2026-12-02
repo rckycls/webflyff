@@ -72,6 +72,7 @@ const BASE_FILES: Record<string, string> = {
   'propGiftbox.inc': 'GiftBox II_BOX { II_TWINKLE 5000 1 II_SUIT 5000 2 }',
 };
 const RGN = `respawn7 5 20 100 0 100 7 60 1 90 90 110 110 1 30 1 24 1 1 2 0.0 -1 0 0
+respawn7 5 23 50 0 50 1 60 1 40 40 60 60 1 30 1 24 1 1 2 0.0 -1 0 0
 region3 6 10 0 0 0 0x0 0 0 "" "" 0 0.0 0.0 0.0 0 0 200 200 "" 0 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0
 title 1
 {
@@ -163,6 +164,67 @@ describe('the directory stage', () => {
     expect(() => buildItemDirectory(resource(noRate, world, { highRate: () => null }), () => {})).toThrow(/no live item rate/);
     const { 'propMoverEx.inc': _m, ...noDrops } = BASE_FILES;
     expect(() => buildItemDirectory(resource(noDrops, world), () => {})).toThrow(/propMoverEx\.inc not found/);
+  });
+});
+
+describe('2026-12-02: the monsters only a GM brings, and the items only they give', () => {
+  const world = {
+    'wdmadrigal/wdmadrigal.rgn': RGN, 'wdmadrigal/wdmadrigal.txt.txt': 'IDS_FIELD\tFlarine\\nField',
+  };
+  const files: Record<string, string> = {
+    ...BASE_FILES,
+    'define.h': `${DEFINES}\n${['MI_GM 24', 'MI_MINION 25', 'MI_QBOSS 26', 'II_GMONLY 2951', 'II_GMBOX 26002'].map((l) => `#define ${l}`).join('\n')}`,
+    'propMover.txt': `${BASE_FILES['propMover.txt']}\n${[moverRow('MI_GM', 'Gm', 10, 1), moverRow('MI_MINION', 'Minion', 5, 1), moverRow('MI_QBOSS', 'Qboss', 20, 4)].join('\n')}`,
+    'propItem.txt': `${BASE_FILES['propItem.txt']}\n${itemRow('II_GMONLY', 'GmOnly', 1, 1, '=')}\n${itemRow('II_GMBOX', 'GmBox', 1, 1, '=')}`,
+    'propMoverEx.inc': `${BASE_FILES['propMoverEx.inc']}
+      MI_GM { Maxitem = 3; DropItem(II_GMONLY, 300000000, 0, 1); DropItem(II_TWINKLE, 300000000, 0, 1); DropItem(II_GMBOX, 300000000, 0, 1); }
+      MI_GIANT { AI { #battle { Attack summon 10 1 MI_MINION } } }`,
+    'propGiftbox.inc': `${BASE_FILES['propGiftbox.inc']}\nGiftBox II_GMBOX { II_GMONLY 5000 1 II_SUIT2 5000 1 }`,
+    'propPartyQuest.inc': `QUEST_IBLBOSS
+{
+  World = WI_WORLD_MADRIGAL
+  Wormon
+  {
+    MI_QBOSS, 10, 0, 20
+  }
+}
+QUEST_BOSS_LV1
+{
+  World = WI_WORLD_MADRIGAL
+  Wormon
+  {
+    MI_GM, 1, 0, 2
+  }
+}`,
+  };
+
+  it('a monster with no spawn is left out with its drops; what only it gives is hidden, and so is a box only it drops', () => {
+    const dir = buildItemDirectory(resource(files, world), () => {});
+    expect(dir.monsters['24']).toBeUndefined();
+    expect(dir.hidden).toEqual([2951, 26002]);
+    expect(dir.items['2951']).toBeUndefined();
+    expect(dir.items['2950']!.some((s) => 'm' in s && s.m === 24)).toBe(false);
+    // Suit2 keeps its other sources; the hidden box is not one of them any more
+    expect(dir.items['503']!.some((s) => s.t === 'box')).toBe(false);
+    expect(dir.items['503']!.length).toBeGreaterThan(0);
+  });
+
+  it('a monster a met one summons is kept, with who summons it; a party quest\'s boss is placed (QUEST_BOSS_LV1-3 need WORMON)', () => {
+    const dir = buildItemDirectory(resource(files, world), () => {});
+    expect(dir.monsters['25']).toMatchObject({ spawns: [], summonedBy: [23] });
+    expect(dir.monsters['26']!.spawns).toEqual([{ w: 1, x: 10, z: 20, n: 1, a: 0 }]);
+    const wormon = buildItemDirectory(resource(files, world, { worldIni: () => 'LANG\t1\r\nWORMON\r\n' }), () => {});
+    expect(wormon.monsters['24']!.spawns).toEqual([{ w: 1, x: 1, z: 2, n: 1, a: 0 }]);
+    expect(wormon.hidden).toEqual([]);
+    expect(wormon.items['2951']!.length).toBeGreaterThan(0);
+  });
+
+  it('a .rgn that cannot be read leaves no monster out', () => {
+    const warnings: string[] = [];
+    const dir = buildItemDirectory(resource(files, { 'wdmadrigal/wdmadrigal.rgn': 'respawn7 5' }), (source, message) => warnings.push(`${source}: ${message}`));
+    expect(dir.monsters['24']).toBeDefined();
+    expect(dir.hidden).toEqual([]);
+    expect(warnings.some((w) => w.startsWith('World: a .rgn was not read'))).toBe(true);
   });
 });
 

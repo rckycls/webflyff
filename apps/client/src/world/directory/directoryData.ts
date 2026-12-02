@@ -49,9 +49,11 @@ export function buildSearchIndex(
 ): SearchEntry[] {
   const entries: SearchEntry[] = [];
   const worldWide = new Set(directory?.events.map((e) => e.item) ?? []);
+  // 2026-12-02 (owner): an item only a GM boss or a GM event gives is not listed
+  const hidden = new Set(directory?.hidden ?? []);
   for (const prop of itemProps.values()) {
     const name = prop.name.trim();
-    if (name === '' || name === '0' || /^[=*-]+$/.test(name)) continue;
+    if (name === '' || name === '0' || /^[=*-]+$/.test(name) || hidden.has(prop.id)) continue;
     const known = directory !== null && ((directory.items[String(prop.id)]?.length ?? 0) > 0 || worldWide.has(prop.id));
     entries.push({ id: prop.id, name, lower: name.toLowerCase(), known });
   }
@@ -157,7 +159,14 @@ export interface MonsterRow {
   flying: boolean;
   noLevelCut: boolean;
   places: PlaceLine[];
+  /** 2026-12-02: a random event monster (Rangda): one at a time, moving between `places`. */
+  roams: boolean;
+  /** 2026-12-02: the names of the monsters that call it up in battle. */
+  summonedBy: string[];
 }
+
+/** The MonsterRow fields every row takes from its monster. */
+type FromMonster = 'monster' | 'name' | 'level' | 'rank' | 'giant' | 'boss' | 'maxItems' | 'flying' | 'noLevelCut' | 'places' | 'roams' | 'summonedBy';
 
 /** RANK_BOSS: a giant; RANK_MIDBOSS and RANK_SUPER: the dungeon and world bosses. */
 const RANK_BOSS = 4;
@@ -171,11 +180,16 @@ export function monsterRows(
   directory: WebItemDirectory, itemId: number, texts: ReadonlyMap<string, { text: string }>,
 ): MonsterRow[] {
   const rows: MonsterRow[] = [];
-  const row = (id: number, monster: WebDirMonster, fields: Omit<MonsterRow, 'monster' | 'name' | 'level' | 'rank' | 'giant' | 'boss' | 'maxItems' | 'flying' | 'noLevelCut' | 'places'>): MonsterRow => ({
+  const row = (id: number, monster: WebDirMonster, fields: Omit<MonsterRow, FromMonster>): MonsterRow => ({
     monster: id, name: monster.name, level: monster.level, rank: monster.rank,
     giant: monster.rank === RANK_BOSS, boss: BOSS_RANKS.has(monster.rank), maxItems: monster.maxItems,
     flying: monster.flying === true, noLevelCut: monster.noLevelCut === true,
-    places: placeLines(directory, monster.spawns, texts), ...fields,
+    places: placeLines(directory, monster.spawns, texts), roams: monster.roams === true,
+    summonedBy: (monster.summonedBy ?? []).flatMap((by) => {
+      const name = directory.monsters[String(by)]?.name;
+      return name === undefined ? [] : [name];
+    }),
+    ...fields,
   });
   for (const source of directory.items[String(itemId)] ?? []) {
     if (source.t !== 'drop' && source.t !== 'kind' && source.t !== 'questDrop') continue;
@@ -202,7 +216,7 @@ export function monsterRows(
 /** The world-wide drops of the item, for each killable monster of each drop's level range that follows the reach rule. */
 function eventRows(
   directory: WebItemDirectory, itemId: number,
-  row: (id: number, monster: WebDirMonster, fields: Omit<MonsterRow, 'monster' | 'name' | 'level' | 'rank' | 'giant' | 'boss' | 'maxItems' | 'flying' | 'noLevelCut' | 'places'>) => MonsterRow,
+  row: (id: number, monster: WebDirMonster, fields: Omit<MonsterRow, FromMonster>) => MonsterRow,
 ): MonsterRow[] {
   const mine = directory.events.map((e, i) => ({ e, i })).filter(({ e }) => e.item === itemId);
   if (mine.length === 0) return [];

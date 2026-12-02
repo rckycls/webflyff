@@ -61,6 +61,20 @@ const DIRECTORY: WebItemDirectory = {
   ],
 };
 
+/** 2026-12-02: a Rangda that moves between two spots, and a monster only the giant's summon brings, both giving item 7000. */
+const SPAWN_WAYS: WebItemDirectory = {
+  ...DIRECTORY,
+  monsters: {
+    ...DIRECTORY.monsters,
+    '30': { name: 'Rangda', level: 40, rank: 7, maxItems: 1, roams: true, spawns: [{ w: 1, x: 10, z: 20, n: 1, a: 0, c: 1 }, { w: 6, x: 1, z: 2, n: 1 }] },
+    '31': { name: 'Small Nyx', level: 50, rank: 1, maxItems: 1, spawns: [], summonedBy: [23] },
+  },
+  items: {
+    ...DIRECTORY.items,
+    '7000': [{ t: 'drop', m: 30, raw: 3000000, p: [0.001, 0.01], count: 1 }, { t: 'drop', m: 31, raw: 1000000, p: [0.0005, 0.005], count: 1 }],
+  },
+};
+
 describe('the search', () => {
   const index = buildSearchIndex(ITEMS, DIRECTORY);
 
@@ -79,6 +93,11 @@ describe('the search', () => {
     expect(searchItems(index, 'twinkle stone', 1)).toEqual({ results: [expect.objectContaining({ id: 2950 })], total: 2 });
     expect(searchItems(index, '', 10)).toEqual({ results: [], total: 0 });
     expect(searchItems(index, 'zzz', 10).total).toBe(0);
+  });
+
+  it('2026-12-02: an item the catalog hides (only a GM boss or event gives it) is not listed; an older catalog hides none', () => {
+    expect(buildSearchIndex(ITEMS, { ...DIRECTORY, hidden: [2951] }).map((e) => e.id)).not.toContain(2951);
+    expect(index.map((e) => e.id)).toContain(2951);
   });
 
   it('without a catalog every item is searchable and none is known', () => {
@@ -150,6 +169,12 @@ describe('an item\'s rows', () => {
     expect(giant.live).toBeCloseTo(p[1]!, 12);
     // the potion's range holds the Aibatt only
     expect(monsterRows(DIRECTORY, 2544, TEXTS).map((r) => r.monster)).toEqual([20]);
+  });
+
+  it('2026-12-02: a random event monster roams; a summoned one names who summons it', () => {
+    const rows = monsterRows(SPAWN_WAYS, 7000, TEXTS);
+    expect(rows.find((r) => r.monster === 30)).toMatchObject({ roams: true, summonedBy: [] });
+    expect(rows.find((r) => r.monster === 31)).toMatchObject({ roams: false, summonedBy: ['Giant Aibatt'], places: [] });
   });
 
   it('the other sources in the window\'s order; an item with none', () => {
@@ -242,6 +267,17 @@ describe('the window', () => {
       document.body.replaceChildren();
       vi.useRealTimers();
     }
+  });
+
+  it('2026-12-02: the places say a roaming monster moves between its spots, and a summoned one who summons it', async () => {
+    const { el, type, rows } = opened(SPAWN_WAYS);
+    await vi.advanceTimersByTimeAsync(0);
+    await type('stone of');
+    rows()[0]!.click();
+    const places = [...el.querySelectorAll('.item-dir-mon .item-dir-places')].map((p) => p.textContent);
+    expect(places).toHaveLength(2);
+    expect(places[0]).toMatch(/^Moves between .+ \/ Mars Dungeon \(one at a time\)$/);
+    expect(places[1]).toBe('Summoned in battle by Giant Aibatt');
   });
 
   it('more than a page of matches draws a page, then "More"', async () => {
