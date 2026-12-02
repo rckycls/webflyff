@@ -206,9 +206,9 @@ export abstract class NpcWindow {
   /** The bag's double-click on an item while open. */
   abstract take(objectId: number, shift: boolean): BagPress;
 
-  /** A phone's tap on a bag item: where a drop would put it. */
-  tapItem(objectId: number): BagPress {
-    return this.take(objectId, false);
+  /** A phone's tap on a bag item: where a drop would put it (2026-12-02: with Shift held, as a drop with it). */
+  tapItem(objectId: number, shift = false): BagPress {
+    return this.take(objectId, shift);
   }
 
   protected abstract layout(): ResLayout;

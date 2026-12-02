@@ -128,9 +128,11 @@ describe('Create Shining Oricalkum (CWndMixJewel)', () => {
   });
 });
 
-// custom (owner 2026-12-02): the bulk row: Max, Make (one request after each answer, ids picked from the bag), Stop
+// custom (owner 2026-12-02): the count box and Max over START; START makes the count box's number (one request after each
+// answer, the slots filled from the bag), Stop in its place while a run goes; no Make button; Shift fills a whole row
 describe('Create Shining Oricalkum in bulk', () => {
   const bulkOf = (layer: ParentNode, key: string) => layer.querySelector<HTMLElement>(`.hud-mix-jewel [data-bulk="${key}"]`)!;
+  const start = (layer: ParentNode) => button(layer, 'hud-mix-jewel', 'WIDC_START');
   /** The World's MakeItem: each id one piece off its stack (a stack at 0 gone), a Shining Oricalkum into the bag. */
   function serve(r: ReturnType<typeof rig>, ids: readonly number[]): void {
     const bag = r.own.inventory!;
@@ -146,22 +148,29 @@ describe('Create Shining Oricalkum in bulk', () => {
     count.dispatchEvent(new Event('input'));
   };
 
-  it('Max is what the stones allow; Make sends one at a time, each after the answer, and ends "Made N Shining Oricalkum."', () => {
+  it('Max is what the stones allow; START sends one at a time, each after the answer, and ends "Made N Shining Oricalkum."', () => {
     const r = rig();
     r.own.inventory!.set(8, { objectId: 8, itemId: 2035, count: 12 });
     r.own.inventory!.set(9, { objectId: 9, itemId: 2036, count: 3 });
     r.own.inventory!.set(14, { objectId: 14, itemId: 2036, count: 13 }); // 16 Moonstones in two stacks
     const mix = r.windows.jewels.mix;
     mix.open();
+    expect(r.layer.querySelector('.hud-mix-jewel [data-bulk="make"]')).toBeNull(); // no Make button: START makes
+    expect(bulkOf(r.layer, 'max').classList.contains('hud-picture-button')).toBe(true); // START's picture, its own word
+    expect(bulkOf(r.layer, 'max').textContent).toBe('Max');
     expect(bulkOf(r.layer, 'line').textContent).toBe('Max: 2');
+    expect((bulkOf(r.layer, 'count') as HTMLInputElement).value).toBe('1');
     bulkOf(r.layer, 'max').click();
     expect((bulkOf(r.layer, 'count') as HTMLInputElement).value).toBe('2');
-    bulkOf(r.layer, 'make').click();
+    start(r.layer).click();
     expect(r.sent).toEqual([{ type: 'makeItem', itemIds: [8, 8, 8, 8, 8, 9, 9, 9, 14, 14] }]);
+    expect(mix.state.slots).toEqual([8, 8, 8, 8, 8, 9, 9, 9, 14, 14]); // the slots show the stones going
     expect(mix.state.bulk).toEqual({ target: 2, made: 0 });
     expect(bulkOf(r.layer, 'line').textContent).toBe('Making 1 of 2...');
-    expect(bulkOf(r.layer, 'make').textContent).toBe('Stop');
-    expect(button(r.layer, 'hud-mix-jewel', 'WIDC_START').disabled).toBe(true);
+    expect(start(r.layer).getAttribute('aria-label')).toBe('Stop');
+    expect(start(r.layer).style.backgroundImage).toContain('buttstop');
+    expect(start(r.layer).disabled).toBe(false);
+    expect((bulkOf(r.layer, 'max') as HTMLButtonElement).disabled).toBe(true);
     serve(r, (r.sent[0] as { itemIds: number[] }).itemIds);
     r.windows.onUltimate({ state: 1, result: 0 });
     // the next ids from the bag as it is now: Moonstone 9 is gone
@@ -172,11 +181,55 @@ describe('Create Shining Oricalkum in bulk', () => {
     r.windows.onUltimate({ state: 1, result: 0 });
     expect(r.sent).toHaveLength(2);
     expect(mix.state.bulk).toBeNull();
+    expect(mix.state.slots.every((id) => id === null)).toBe(true);
+    expect(r.reserved.size).toBe(0);
     expect(bulkOf(r.layer, 'line').textContent).toBe('Made 2 Shining Oricalkum.');
-    expect(bulkOf(r.layer, 'make').textContent).toBe('Make');
+    expect(start(r.layer).getAttribute('aria-label')).toBe('Start');
+    expect(start(r.layer).style.backgroundImage).toContain('buttstart');
     expect(r.layer.querySelector('.hud-mix-jewel-confirm')!.textContent).toContain('Made 2 Shining Oricalkum.');
     expect(r.own.inventory!.get(7)!.count).toBe(4);
     expect(mix.isOpen).toBe(true);
+  });
+
+  it('START with the count box\'s 1 and empty slots fills them from the bag and makes one as V15 does', () => {
+    const r = rig(); // 6 Sunstones (8), 6 Moonstones (9)
+    r.own.inventory!.set(14, { objectId: 14, itemId: 2035, count: 2 });
+    const mix = r.windows.jewels.mix;
+    mix.open();
+    mix.drop(0, 8, false); // the player's own stone stays
+    start(r.layer).click();
+    expect(r.sent).toEqual([{ type: 'makeItem', itemIds: [8, 14, 14, 8, 8, 9, 9, 9, 9, 9] }]);
+    expect(mix.state.sent).toBe(true);
+    expect(mix.state.bulk).toBeNull();
+    expect(start(r.layer).disabled).toBe(true);
+    expect(start(r.layer).getAttribute('aria-label')).toBe('Start');
+    r.windows.onUltimate({ state: 1, result: 0 });
+    expect(r.reserved.size).toBe(0);
+    expect(r.layer.querySelector('.hud-mix-jewel-confirm')!.textContent).toContain('TID_GAME_MIXJEWEL_SUCCESS');
+    expect(start(r.layer).disabled).toBe(false);
+  });
+
+  it('Shift fills a stone\'s whole row: a double-click, a drop (on a filled slot too), a tap; from the other stacks once it runs out', () => {
+    const r = rig(); // 6 Sunstones (8), 6 Moonstones (9)
+    r.own.inventory!.set(14, { objectId: 14, itemId: 2035, count: 1 });
+    r.own.inventory!.set(15, { objectId: 15, itemId: 2035, count: 3 });
+    r.own.inventory!.set(16, { objectId: 16, itemId: 2036, count: 2 });
+    const mix = r.windows.jewels.mix;
+    mix.open();
+    expect(r.windows.take(15, true)).toBe('taken'); // its 3 first, then the smallest stack (14), then 8
+    expect(mix.state.slots.slice(0, 5)).toEqual([15, 15, 15, 14, 8]);
+    mix.drop(5, 16, false);
+    mix.drop(5, 9, true); // Shift on a filled slot fills the rest of the row
+    expect(mix.state.slots.slice(5)).toEqual([16, 9, 9, 9, 9]);
+    expect(r.reserved.get(9)).toBe(4);
+    for (let i = 5; i < 10; i++) mix.drop(i, 9, false); // without Shift a filled slot keeps its stone
+    expect(mix.state.slots.slice(5)).toEqual([16, 9, 9, 9, 9]);
+    mix.close();
+    mix.open();
+    expect(r.windows.tapItem(9, true)).toBe('taken'); // a phone's tap with Shift held
+    expect(mix.state.slots.slice(5)).toEqual([9, 9, 9, 9, 9]);
+    expect(r.windows.tapItem(8)).toBe('taken'); // without, one slot as V15
+    expect(mix.state.slots.slice(0, 5)).toEqual([8, null, null, null, null]);
   });
 
   it('a full bag or a refusal stops the run and says so; the window stays open', () => {
@@ -186,79 +239,90 @@ describe('Create Shining Oricalkum in bulk', () => {
     const mix = r.windows.jewels.mix;
     mix.open();
     typeCount(r.layer, '3');
-    bulkOf(r.layer, 'make').click();
+    start(r.layer).click();
     serve(r, (r.sent[0] as { itemIds: number[] }).itemIds);
     r.windows.onUltimate({ state: 1, result: 0 });
     r.windows.onUltimate({ state: 1, result: 4 }); // ULTIMATE_INVENTORY
     expect(r.sent).toHaveLength(2);
     expect(bulkOf(r.layer, 'line').textContent).toBe('Made 1 Shining Oricalkum. Your bag is full.');
     expect(r.alerts).toEqual([]); // the line says it, not V15's box
+    expect(r.reserved.size).toBe(0);
     expect(mix.isOpen).toBe(true);
-    bulkOf(r.layer, 'make').click(); // 3 is more than the stones left allow now
+    start(r.layer).click(); // 3 is more than the stones left allow now
     expect(r.sent).toHaveLength(2);
     expect(bulkOf(r.layer, 'line').textContent).toBe('Type a number from 1 to 2.');
     typeCount(r.layer, '2');
-    bulkOf(r.layer, 'make').click();
+    start(r.layer).click();
     expect(r.sent).toHaveLength(3);
     r.windows.onUltimate({ state: 1, result: 2 }); // ULTIMATE_CANCEL at the first
     expect(bulkOf(r.layer, 'line').textContent).toBe('Made 0 Shining Oricalkum. The stones were refused.');
     expect(mix.isOpen).toBe(true);
   });
 
-  it('Stop ends the run after the answer awaited', () => {
+  it('START is Stop while a run goes: it ends the run after the answer awaited', () => {
     const r = rig();
     r.own.inventory!.set(8, { objectId: 8, itemId: 2035, count: 15 });
     r.own.inventory!.set(9, { objectId: 9, itemId: 2036, count: 15 });
     const mix = r.windows.jewels.mix;
     mix.open();
     typeCount(r.layer, '3');
-    bulkOf(r.layer, 'make').click();
-    bulkOf(r.layer, 'make').click(); // Stop
+    start(r.layer).click();
+    start(r.layer).click(); // Stop
     expect(bulkOf(r.layer, 'line').textContent).toBe('Stopping after 1 of 3...');
-    expect((bulkOf(r.layer, 'make') as HTMLButtonElement).disabled).toBe(true);
+    expect(start(r.layer).disabled).toBe(true);
     serve(r, (r.sent[0] as { itemIds: number[] }).itemIds);
     r.windows.onUltimate({ state: 1, result: 0 });
     expect(r.sent).toHaveLength(1);
     expect(bulkOf(r.layer, 'line').textContent).toBe('Made 1 Shining Oricalkum. You stopped it.');
+    expect(start(r.layer).disabled).toBe(false);
   });
 
-  it('the slots’ stones count in Max and are let go by Make; the slots wait while it runs; a bad count or no stones say so', () => {
+  it('the slots\' stones count in Max; the slots wait while a run goes; a bad count or no stones say so', () => {
     const r = rig(); // 6 Sunstones (8), 6 Moonstones (9)
+    r.own.inventory!.set(14, { objectId: 14, itemId: 2035, count: 5 });
+    r.own.inventory!.set(15, { objectId: 15, itemId: 2036, count: 5 });
     const mix = r.windows.jewels.mix;
     mix.open();
     mix.drop(0, 8, true);
     mix.drop(5, 9, true);
     expect(r.reserved.get(8)).toBe(5);
-    expect(mix.bulkMax()).toBe(1); // the window's own five counted back in
-    typeCount(r.layer, '2');
-    bulkOf(r.layer, 'make').click();
+    expect(mix.bulkMax()).toBe(2); // the window's own five counted back in
+    typeCount(r.layer, '3');
+    start(r.layer).click();
     expect(r.sent).toEqual([]);
-    expect(bulkOf(r.layer, 'line').textContent).toBe('Type a number from 1 to 1.');
-    typeCount(r.layer, '1');
-    bulkOf(r.layer, 'make').click();
-    expect(r.reserved.size).toBe(0);
-    expect(mix.state.slots.every((id) => id === null)).toBe(true);
-    expect(r.sent).toEqual([{ type: 'makeItem', itemIds: [8, 8, 8, 8, 8, 9, 9, 9, 9, 9] }]);
-    expect(r.windows.take(8)).toBe('refused');
-    mix.drop(0, 8, false);
-    expect(mix.state.slots[0]).toBeNull();
-    mix.start();
+    expect(bulkOf(r.layer, 'line').textContent).toBe('Type a number from 1 to 2.');
+    typeCount(r.layer, '2');
+    start(r.layer).click();
+    expect(r.sent).toEqual([{ type: 'makeItem', itemIds: [8, 8, 8, 8, 8, 9, 9, 9, 9, 9] }]); // the player's slots first
+    expect(r.windows.take(14)).toBe('refused');
+    mix.drop(0, 14, true);
+    mix.start(); // Stop
     expect(r.sent).toHaveLength(1);
     serve(r, (r.sent[0] as { itemIds: number[] }).itemIds);
     r.windows.onUltimate({ state: 1, result: 0 });
-    expect(bulkOf(r.layer, 'line').textContent).toBe('Made 1 Shining Oricalkum.');
-    bulkOf(r.layer, 'make').click(); // one Sunstone and one Moonstone left
-    expect(r.sent).toHaveLength(1);
+    expect(bulkOf(r.layer, 'line').textContent).toBe('Made 1 Shining Oricalkum. You stopped it.');
+    typeCount(r.layer, '1');
+    start(r.layer).click();
+    // (the last pieces of a stack first: they free their bag slots)
+    expect(r.sent[1]).toEqual({ type: 'makeItem', itemIds: [8, 14, 14, 14, 14, 9, 15, 15, 15, 15] });
+    serve(r, (r.sent[1] as { itemIds: number[] }).itemIds);
+    r.windows.onUltimate({ state: 1, result: 0 });
+    start(r.layer).click(); // one Sunstone and one Moonstone left
+    expect(r.sent).toHaveLength(2);
     expect(bulkOf(r.layer, 'line').textContent).toBe('One needs 5 Sunstone and 5 Moonstone.');
   });
 
   it('a window closed mid-run drops the answer still on its way', () => {
     const r = rig();
+    r.own.inventory!.set(8, { objectId: 8, itemId: 2035, count: 15 });
+    r.own.inventory!.set(9, { objectId: 9, itemId: 2036, count: 15 });
     const mix = r.windows.jewels.mix;
     mix.open();
-    bulkOf(r.layer, 'make').click(); // the count box's 1
+    typeCount(r.layer, '2');
+    start(r.layer).click();
     expect(r.sent).toHaveLength(1);
     mix.close();
+    expect(r.reserved.size).toBe(0);
     r.windows.onUltimate({ state: 1, result: 0 });
     expect(r.sent).toHaveLength(1);
     expect(mix.state.bulk).toBeNull();

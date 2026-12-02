@@ -4461,24 +4461,34 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
    family's colour (CWndRemoveJewel::OnDraw), the card rows' stats 10 and 8 px in, black, a suit's unused rows red at 60
    (CWndRemovePiercing::OnDraw), the Repair window's cells of 32 px (CWndRepairItemCtrl). */
 .hud-npc-item .hud-res-static.is-picture { background-repeat: no-repeat; }
-/* custom (owner 2026-12-02): Create Shining Oricalkum's bulk row under START (items/jewelMenuWindows.ts `wireBulk`): "Make
-   [count] [Max] [Make]", the run's line under it in the title blue; the buttons as the drop box's */
-.hud-mix-bulk { display: flex; flex-direction: column; gap: 6px; padding: 2px 4px; box-sizing: border-box; font: 12px/16px Verdana, Tahoma, sans-serif; color: #000; }
-.hud-mix-bulk-row { display: flex; align-items: center; justify-content: center; gap: 6px; }
+/* custom (owner 2026-12-02): Create Shining Oricalkum's row over START (items/jewelMenuWindows.ts `wireBulk`): "Make
+   [count] [Max]", Max START's picture with its own word; the run's line under START in the title blue */
+.hud-mix-bulk { display: flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; font: 12px/16px Verdana, Tahoma, sans-serif; color: #000; }
 .hud-mix-bulk-label { display: flex; align-items: center; gap: 6px; }
+.hud-mix-bulk .hud-word-button { position: relative; flex: 0 0 auto; }
 /* (two classes: over the lobby's 48 px `input[type='text']`) */
 .hud-mix-bulk .hud-mix-bulk-count {
   width: 56px; height: 22px; min-height: 0; box-sizing: border-box; padding: 0 4px; border: 1px solid #6b5a3a; border-radius: 3px;
   background: #fffaf0; color: #000; font: inherit; text-align: right;
 }
 .hud-mix-bulk .hud-mix-bulk-count:disabled { color: #6b6b6b; background: #ece6da; }
-.hud-mix-bulk-button {
-  height: 22px; min-width: 52px; padding: 0 8px; border: 1px solid #6b5a3a; border-radius: 3px;
-  background: linear-gradient(#f6edd2, #d9c69a); color: #2a1e0a; font: inherit; cursor: pointer;
+.hud-mix-bulk-count:focus-visible { outline: 1px solid #2e70a9; }
+.hud-mix-bulk-line { min-height: 16px; box-sizing: border-box; padding: 0 4px; font: 12px/16px Verdana, Tahoma, sans-serif; color: #2e70a9; text-align: center; overflow-wrap: anywhere; }
+/* custom (owner 2026-12-02, "make buttons look like the start button style"): a picture button with its own word
+   (hud/button.ts wordButton): the picture's states without their word, the word white with the state's outline as the
+   picture's own (ButtStart.bmp: orange under the pointer, grey at rest, dark pressed, pale disabled); a plain silver
+   until the picture is drawn */
+.hud-word-button {
+  --word-edge: #767676;
+  color: #ffffff; font: bold 12px/20px Verdana, Tahoma, sans-serif; text-align: center; white-space: nowrap; overflow: hidden;
+  text-shadow: 1px 0 var(--word-edge), -1px 0 var(--word-edge), 0 1px var(--word-edge), 0 -1px var(--word-edge), 1px 1px var(--word-edge);
 }
-.hud-mix-bulk-button:disabled { color: #8a7d62; cursor: default; }
-.hud-mix-bulk-button:focus-visible, .hud-mix-bulk-count:focus-visible { outline: 1px solid #2e70a9; }
-.hud-mix-bulk-line { min-height: 16px; color: #2e70a9; text-align: center; overflow-wrap: anywhere; }
+.hud-word-button:not([data-drawn]) { border-radius: 4px; background-color: #d8d8d8; box-shadow: inset 0 0 0 1px #8f8f8f; }
+@media (hover: hover) {
+  .hud-word-button:hover:not(:disabled) { --word-edge: #df6822; }
+}
+.hud-word-button:active:not(:disabled) { --word-edge: #4b4b4b; }
+.hud-word-button:disabled { --word-edge: #c4c4c4; }
 .hud-remove-jewel-stat.hud-res-static-text { left: 10px; top: 10px; text-shadow: none; white-space: nowrap; }
 .hud-remove-piercing [data-control^="WIDC_STATIC_PIERCING"] .hud-res-static-text {
   left: 10px; top: 5px; color: #000; text-shadow: none; white-space: nowrap; overflow: hidden; font-size: 11px;
@@ -4711,10 +4721,9 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
   .hud-mix-jewel > .hud-window-body { display: grid; grid-template-columns: repeat(5, 40px); justify-content: center; gap: 6px; }
   .hud-mix-jewel [data-control="WIDC_TEXT1"] { grid-column: 1 / -1; --text-max: 76px; }
   .hud-mix-jewel [data-control="WIDC_START"] { grid-column: 1 / -1; }
-  /* custom (owner 2026-12-02): the bulk row across, under START, its buttons and box a finger's size */
-  .hud-mix-jewel [data-control="WIDC_BULK"] { grid-column: 1 / -1; width: auto !important; height: auto !important; }
-  .hud-mix-jewel .hud-mix-bulk-button { height: 30px; min-width: 56px; }
-  .hud-mix-jewel .hud-mix-bulk .hud-mix-bulk-count { height: 30px; width: 60px; font-size: 16px; }
+  /* custom (owner 2026-12-02): the count row across over START, the line under it; the box a finger's size */
+  .hud-mix-jewel :is([data-control="WIDC_BULK"], [data-control="WIDC_BULK_LINE"]) { grid-column: 1 / -1; width: auto !important; height: auto !important; }
+  .hud-mix-jewel .hud-mix-bulk .hud-mix-bulk-count { height: 28px; width: 60px; font-size: 16px; }
 
   /* 2026-11-30: the Hero skill level-up: each jewel over its slot, five across (as Neuz has them), the words, OK and Cancel */
   .hud-hero-skill-up { --panel-width: 300px; }
