@@ -160,7 +160,7 @@ import type { MemberView, PartyView } from './hud/party/memberList';
 import { loadParty } from './party/partyCatalog';
 import { PartyHud } from './party/partyHud';
 import { navigatorKind, partyMapMarks } from './party/partyMarks';
-import { inviteCheck } from './party/partyRules';
+import { PARTY_SKILL_UP_ITEMS, inviteCheck } from './party/partyRules';
 import { PartyState } from './party/partyState';
 import type { PartyEvent } from './party/partyState';
 import { PlayerDataCenter } from './party/playerData';
@@ -290,7 +290,7 @@ import type { ItemWindowPacket } from './items/itemWindowFlows';
 /** 2026-11-05: the worlds' titles a party summon's box names (World.inc's `SetTitle` through world.txt.txt). */
 const WORLD_NAMES: ReadonlyMap<number, string> = new Map([[1, 'Madrigal'], [2, 'Azria'], [3, 'Coral Island']]);
 import { ItemCast } from './items/itemCast';
-import { BUFF_SKILL, MoverBuffs } from './buffs';
+import { BUFF_ITEM2, BUFF_SKILL, MoverBuffs } from './buffs';
 import { ReturnScroll } from './items/returnScroll';
 import type { Refusal, UseCheck } from './items/travelItems';
 import { castFill } from './items/travelItems';
@@ -3075,6 +3075,11 @@ export class WorldScreen {
       partyDuel: () => this.duels.own.duel === 2, // 2026-11-15 (post-merge): WndParty.cpp:309, :365
       partyRefused: () => !this.gameOptions.party, // 2026-11-17: the Option window's Party Invites
       jobName: (job) => this.data?.jobs[job]?.title ?? '', // custom (owner 2026-11-30): the Party Finder's Job column
+      // 2026-12-02 (owner: "Party Skill are not Stacking"): the Scroll of Party Skill lets a running party skill go again
+      partySkillStack: () => {
+        const own = this.world?.self();
+        return own !== undefined && PARTY_SKILL_UP_ITEMS.some((id) => own.buffs.has(BUFF_ITEM2, id));
+      },
     }, this.party, this.partyModeIcons, doc);
     this.partyHud = partyHud;
     // 2026-11-10: the Messenger and the private messages (friends/friendHud.ts)

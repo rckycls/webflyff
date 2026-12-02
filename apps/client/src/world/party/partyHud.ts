@@ -71,6 +71,11 @@ export interface PartyHudScreen {
   partyRefused?(): boolean;
   /** custom (owner 2026-11-30): a job's name, for the Party Finder's Job column; '' when not given. */
   jobName?(job: number): string;
+  /**
+   * 2026-12-02 (owner: "Party Skill are not Stacking"): a Scroll of Party Skill is on the own player
+   * (`PARTY_SKILL_UP_ITEMS` as a `BUFF_ITEM2` buff); none when not given.
+   */
+  partySkillStack?(): boolean;
 }
 
 const WHITE = 0xffffffff;
@@ -203,7 +208,7 @@ export class PartyHud {
     if (row === undefined) return;
     const now = this.screen.now();
     const running = this.modeIcons.list(now).some((icon) => icon.buffType === BUFF_SKILL && icon.id === skill && icon.leftMs > 0);
-    const result = partySkillCheck(this.party, this.screen.ownPlayerId(), row, running);
+    const result = partySkillCheck(this.party, this.screen.ownPlayerId(), row, running, this.screen.partySkillStack?.() === true);
     if (result === null) return;
     if ('send' in result) this.screen.session.sendPartySkillUse(skill);
     else if ('box' in result) this.box(result.box);

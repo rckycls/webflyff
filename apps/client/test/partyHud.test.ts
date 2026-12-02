@@ -34,7 +34,7 @@ function session(): Record<keyof PartyHudSession, Mock> {
 /** Each test's huds, disposed after it: a box left open would hold the window's keys for the next test. */
 const huds: PartyHud[] = [];
 
-function make(catalog: WebParty | null = null, icons = new MoverBuffs()) {
+function make(catalog: WebParty | null = null, icons = new MoverBuffs(), stack?: () => boolean) {
   const party = new PartyState({ ownPlayerId: () => WEBBY, inView: () => true, nameInView: () => null, skillName: () => '', defaultName: () => 'Advance Party' });
   const s = session();
   const say = vi.fn();
@@ -42,7 +42,7 @@ function make(catalog: WebParty | null = null, icons = new MoverBuffs()) {
   const recolor = vi.fn();
   const hud = new PartyHud(art, texts, () => catalog, {
     session: s, say, music, recolor, target: vi.fn(), quickAt: () => ({ x: 0, y: 112 }),
-    ownPlayerId: () => WEBBY, now: () => 0, carryPartySkill: vi.fn(),
+    ownPlayerId: () => WEBBY, now: () => 0, carryPartySkill: vi.fn(), ...(stack === undefined ? {} : { partySkillStack: stack }),
   }, party, icons, document);
   document.body.append(...hud.elements);
   huds.push(hud);
@@ -133,6 +133,30 @@ describe('PartyHud', () => {
     // a skill the catalog has not: nothing
     hud.useSkill(9);
     expect(s.sendPartySkillUse).toHaveBeenCalledTimes(2);
+  });
+
+  it('2026-12-02: with the Scroll of Party Skill on, a running party skill is sent again (the Core adds its time)', () => {
+    const catalog: WebParty = {
+      skills: [{ id: 6, name: 'Fortune Circle', description: '', icon: null, level: 20, points: 1, skillTime: 20000, sfx: null, sfx2: null }],
+      exp: [], invalidNames: [], letters: '',
+    };
+    let scroll = true;
+    const { hud, party, s, say } = make(catalog, new MoverBuffs(), () => scroll);
+    party.apply({
+      type: 'partyMember', playerId: WEBBY, leaderName: '', memberName: '',
+      party: {
+        partyId: 1, kind: 1, level: 20, exp: 0, point: 5, expMode: 0, itemMode: 0, duelPartyId: 0, modeTime: [0, 0, 0, 0, 0], name: 'Winners',
+        members: [{ playerId: WEBBY, removed: false }, { playerId: LEAD, removed: false }],
+      },
+    });
+    hud.handle([{ kind: 'modeOn', mode: 1, skill: 6, skillTime: 20000 }]);
+    hud.useSkill(6);
+    expect(s.sendPartySkillUse.mock.calls).toEqual([[6]]);
+    // the scroll gone: refused again
+    scroll = false;
+    hud.useSkill(6);
+    expect(s.sendPartySkillUse).toHaveBeenCalledTimes(1);
+    expect(say.mock.calls.at(-1)).toEqual(['You are still using the Fortune Circle party skill. Try again later.', 0xffff0000]);
   });
 });
 
