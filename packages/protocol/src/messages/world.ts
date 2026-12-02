@@ -30,6 +30,8 @@ import type { GuildFinderPacket } from '../world/guildFinder';
 import { readShopBuybackPacket } from '../world/shopBuyback';
 import type { ShopBuybackPacket } from '../world/shopBuyback';
 import { readDungeonPacket } from '../world/dungeon';
+import { readAssistPacket } from '../world/assist';
+import type { AssistPacket } from '../world/assist';
 import type { DungeonPacket } from '../world/dungeon';
 import type { CraftCardRequest } from '../world/craftCard';
 import { ArReader } from '../ar/ArReader';
@@ -447,6 +449,8 @@ export type WorldPacket =
   | ShopBuybackPacket
   // custom (owner 2026-12-01): the daily dungeon (world/dungeon.ts)
   | DungeonPacket
+  // custom (owner 2026-12-02): Advance Assist (world/assist.ts)
+  | AssistPacket
   | { type: 'unknown'; packetType: number };
 
 /**
@@ -690,6 +694,8 @@ function decodeClientPacket(r: ArReader): WorldPacket {
     case PacketType.DUNGEON_ENTER: case PacketType.DUNGEON_RETURN: case PacketType.DUNGEON_LEAVE:
     case PacketType.DUNGEON_CHEST_PICK: // custom (owner 2026-12-01)
       return readDungeonPacket(packetType, r);
+    case PacketType.ASSIST_BIND: case PacketType.ASSIST_SUMMON: case PacketType.ASSIST_UNBIND: // custom (owner 2026-12-02)
+      return readAssistPacket(packetType, r);
     case PacketType.CRAFT_CARD: // custom (owner 2026-11-19)
       return readCraftCardPacket(r);
     case PacketType.TRANSFORM_ITEM: { // CTransformStuff::Serialize's loading side (pet.cpp:705-718), each part 8 bytes

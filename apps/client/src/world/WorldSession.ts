@@ -29,6 +29,8 @@ import { encodeTeleportWindow } from '@flyffweb/protocol'; // custom (owner 2026
 import { encodeQuickJobChange } from '@flyffweb/protocol'; // custom (owner 2026-11-20): the Quick Job Change window
 // custom (owner 2026-11-30): public parties and the Party Finder
 import { encodePartyFinder, encodePartyFinderJoin, encodePartyPublic } from '@flyffweb/protocol';
+import { encodeAssistBind, encodeAssistSummon, encodeAssistUnbind } from '@flyffweb/protocol'; // custom (owner 2026-12-02)
+import type { AssistRole } from '@flyffweb/protocol';
 import {
   encodeDungeonChestPick, encodeDungeonEnter, encodeDungeonLeave, encodeDungeonList, encodeDungeonReadyAnswer,
   encodeDungeonReadyCheck, encodeDungeonReturn,
@@ -330,6 +332,12 @@ export class WorldSession {
   sendPartyFinder(): void { this.playingCache()?.send(encodePartyFinder()); }
   /** custom (owner 2026-11-30): a Party Finder join (PARTY_FINDER_JOIN); the Core decides. */
   sendPartyFinderJoin(partyId: number, leaderId: number): void { this.playingCache()?.send(encodePartyFinderJoin(partyId, leaderId)); }
+  /** custom (owner 2026-12-02): Advance Assist (world/assist.ts): the pair asked from this side (ASSIST_BIND). */
+  sendAssistBind(otherPlayerId: number, role: AssistRole): void { this.playingCache()?.send(encodeAssistBind(otherPlayerId, role)); }
+  /** custom (owner 2026-12-02): the main's Summon Assist (ASSIST_SUMMON); the World decides. */
+  sendAssistSummon(): void { this.playingCache()?.send(encodeAssistSummon()); }
+  /** custom (owner 2026-12-02): the pair ended from this side (ASSIST_UNBIND). */
+  sendAssistUnbind(): void { this.playingCache()?.send(encodeAssistUnbind()); }
   /** custom (owner 2026-12-01): the daily dungeon's seven packets (world/dungeon.ts). */
   sendDungeonList(): void { this.playingCache()?.send(encodeDungeonList()); }
   sendDungeonReadyCheck(worldId: number): void { this.playingCache()?.send(encodeDungeonReadyCheck(worldId)); }
