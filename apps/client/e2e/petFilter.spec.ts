@@ -6,7 +6,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { PacketType } from '@flyffweb/protocol';
-import { createWorldScript, writeAddSelf } from '@flyffweb/testkit';
+import { createWorldScript, writeAddSelf, writePetFilterSaved } from '@flyffweb/testkit';
 import { MADRIGAL, ON_FRAMES, SELF_ID, SQUARE, enterFlaris, playGateway, self, sentOf } from './worldHarness';
 
 test.describe.configure({ timeout: 120_000 });
@@ -92,12 +92,42 @@ test('Pet Filter: the Start menu opens the 35 boxes; Apply keeps 3% and D cards,
   expect((await page.evaluate(() => window.__client!.stats())).errors).toEqual([]);
 });
 
-test("Pet Filter: round 1's kept filter goes to the World server, as boxes, as the character enters", async ({ page }) => {
+test("Pet Filter: round 1's kept filter goes to the World server, as boxes, once the account has none saved", async ({ page }) => {
   // round 1 kept a number: FILTER_HPFOOD 1 | FILTER_QUESTITEM 8192
   await page.addInitScript(() => { localStorage.setItem('flyffweb.petFilter', String(1 | 8192)); });
-  const gateway = await playGateway(page, script());
+  const s = script();
+  const gateway = await playGateway(page, s);
   await enterFlaris(page);
-  // HP Food bit 0, Quest Items bit 28, once
+  // 2026-12-03 (pet-filter-save): nothing goes before the World says what the account has saved
+  await page.waitForTimeout(500);
+  expect(masks(gateway)).toEqual([]);
+  gateway.pushCache(s.later([writePetFilterSaved(SELF_ID, false, 0, 0)]));
+  // none saved: the browser's copy, HP Food bit 0 and Quest Items bit 28, once (the World saves it for the account)
   await expect.poll(() => masks(gateway), ON_FRAMES).toEqual([[(1 | (1 << 28)) >>> 0, 0]]);
+  expect((await page.evaluate(() => window.__client!.stats())).errors).toEqual([]);
+});
+
+// 2026-12-03 (owner: "pet filter settings not saving per account but per browser", pet-filter-save)
+test('Pet Filter: the account\'s saved filter, from the World, wins over the browser\'s copy and is shown', async ({ page, isMobile }) => {
+  await page.addInitScript(() => { localStorage.setItem('flyffweb.petFilter', '["scroll"]'); });
+  const s = script();
+  const gateway = await playGateway(page, s);
+  await enterFlaris(page);
+  // saved on the server: 3% Cards (bit 16), D Cards (19), Keys (31) and Egg (32)
+  gateway.pushCache(s.later([writePetFilterSaved(SELF_ID, true, 0x80090000, 1)]));
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('flyffweb.petFilter')), ON_FRAMES)
+    .toBe('["card3","cardD","keys","egg"]');
+  // the World has it: nothing is sent back
+  expect(masks(gateway)).toEqual([]);
+  if (isMobile) await openFromStart(page);
+  else {
+    await page.keyboard.press('u');
+    await expect(page.locator('.hud-pet-filter')).toBeVisible();
+  }
+  const win = page.locator('.hud-pet-filter');
+  for (const name of ['3% Cards', 'D Cards', 'Keys', 'Egg']) {
+    await expect(win.getByRole('checkbox', { name, exact: true })).toHaveAttribute('aria-checked', 'true');
+  }
+  await expect(win.getByRole('checkbox', { name: 'Scrolls', exact: true })).toHaveAttribute('aria-checked', 'false');
   expect((await page.evaluate(() => window.__client!.stats())).errors).toEqual([]);
 });

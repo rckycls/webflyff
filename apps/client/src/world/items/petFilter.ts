@@ -150,6 +150,11 @@ export function petFilterWords(filter: PetFilter): [lo: number, hi: number] {
   return [lo, hi];
 }
 
+/** 2026-12-03 (pet-filter-save): the two DWORDs back to boxes (`petFilterWords`'s inverse), as the World saved them. */
+export function petFilterFromWords(lo: number, hi: number): PetFilter {
+  return new Set(PET_FILTER_BOXES.filter((_, i) => (i < 32 ? ((lo >>> i) & 1) : ((hi >>> (i - 32)) & 1)) === 1));
+}
+
 /** Round 1's 19 checks (the Wakazaki bits 1 ... 262144) as boxes, for a filter kept before round 2. */
 const ROUND1: readonly PetFilterBox[] = [
   'hpFood', 'mpFood', 'fpFood', 'weaponNormal', 'weaponGreen', 'armourNormal', 'armourGreen', 'necklace', 'earring', 'ring',

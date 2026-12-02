@@ -188,7 +188,7 @@ import { AutoResolution } from './options/autoResolution';
 import { FramePacer } from './options/framePacer';
 import { effectShown } from './fx/effectFilter';
 import type { EffectParties } from './fx/effectFilter';
-import type { QueryEquipPart } from '@flyffweb/protocol';
+import type { PetFilterSavedMessage, QueryEquipPart } from '@flyffweb/protocol';
 import { vipLevelOf } from '@flyffweb/protocol';
 import { PartyHpBars } from './render/PartyHpBars';
 import { partyEffects } from './fx/partyEffects';
@@ -234,7 +234,7 @@ import { isArena } from './combat/arena';
 import { formatDefinedText } from './hud/messages';
 import { ItemUse } from './items/itemUse';
 // custom (owner 2026-11-16, round 2 2026-11-29): the Pet Filter
-import { PET_FILTER_NONE, loadPetFilter, petFilterBlocks, petFilterWords, savePetFilter } from './items/petFilter';
+import { PET_FILTER_NONE, loadPetFilter, petFilterBlocks, petFilterFromWords, petFilterWords, savePetFilter } from './items/petFilter';
 import type { PetFilter } from './items/petFilter';
 import { PetFilterWindow } from './hud/petFilterWindow';
 import { TeleportWindow } from './hud/teleportWindow'; // custom (owner 2026-11-19)
@@ -1508,6 +1508,8 @@ export class WorldScreen {
       if (value.type === 'legendSkillUpResult') { this.itemNpc?.heroSkillUp.onResult(value.result); continue; }
       // custom (owner 2026-11-19): Bozman's Craft Card's answer (SNAPSHOTTYPE_CRAFT_CARD, the World's patch)
       if (value.type === 'craftCard') { if (objectId === self?.objectId) this.itemNpc?.craftCard.onResult(value); continue; }
+      // custom (owner 2026-12-03, pet-filter-save): the account's saved Pet Filter, once after log-in
+      if (value.type === 'petFilterSaved') { if (self === undefined || objectId === self.objectId) this.onPetFilterSaved(value); continue; }
       // custom (owner 2026-12-01): the daily dungeon's list, ready check, chest and run (the own player's only)
       if (value.type === 'dungeonList' || value.type === 'dungeonReady' || value.type === 'dungeonChest' || value.type === 'dungeonRun') {
         if (self === undefined || objectId === self.objectId) this.onDungeon(value);
@@ -2171,10 +2173,10 @@ export class WorldScreen {
     // custom (owner 2026-11-15): Auto Play, with the character's own settings
     this.autoPlay = new AutoPlay(this.autoPlayHooks(), loadSettings(autoPlayStorage(), this.entry.character.playerId));
     this.autoPlay.onError = (error) => this.reportOnce(`auto play: ${messageOf(error)}`, error);
-    // custom (owner 2026-11-16): the kept Pet Filter to the World server, for the pick-up pet (the Wakazaki one sends it as
-    // the character connects, `SendPlayerPetfilter`)
+    // custom (owner 2026-11-16): the Pet Filter for the pick-up pet. 2026-12-03 (owner: "pet filter settings not saving per
+    // account but per browser", pet-filter-save): the World keeps it per account and sends it after log-in
+    // (`onPetFilterSaved`): nothing goes now; the browser's copy is shown until then, and sent only if the account has none
     this.petFilter = loadPetFilter(autoPlayStorage());
-    this.sendPetFilter(this.petFilter);
     // Piece 7 M2: the own missiles' ids and reports, the missiles of everyone, and what the attack loop says and tests
     const ownShots = new OwnShots(this.session);
     const views = this.views!;
@@ -5878,6 +5880,21 @@ this.follow(world, stage);
    * what the server holds. A patched World keeps them for the own pick-up pet (`CAIPet::SubItemLoot` skips those items);
    * others ignore them.
    */
+  /**
+   * custom (owner 2026-12-03, pet-filter-save): the Pet Filter the World keeps for the account. Saved there: it is the
+   * filter (and this browser's copy, for the window); none saved yet: this browser's copy goes to the World, which saves it.
+   */
+  private onPetFilterSaved(message: PetFilterSavedMessage): void {
+    if (!message.saved) {
+      this.petFilterSent = '0,0';
+      this.sendPetFilter(this.petFilter);
+      return;
+    }
+    this.petFilter = petFilterFromWords(message.lo, message.hi);
+    this.petFilterSent = `${message.lo >>> 0},${message.hi >>> 0}`;
+    savePetFilter(autoPlayStorage(), this.petFilter);
+  }
+
   private sendPetFilter(filter: PetFilter): void {
     const [lo, hi] = petFilterWords(filter);
     if (`${lo},${hi}` === this.petFilterSent) return;
