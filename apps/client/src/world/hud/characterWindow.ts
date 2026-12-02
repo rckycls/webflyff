@@ -56,7 +56,7 @@ import { WindowFrame } from './frame';
 import { textScrollBar } from './resWindow';
 import type { TextScrollBar } from './resWindow';
 import { StateConfirm } from './stateConfirm';
-import { EDIT, TAB_TILE, TAB_TILE_HEIGHT, chosenTabTiles, editTiles, tabStripTiles } from './tiles';
+import { EDIT, TAB_TILE, TAB_TILE_HEIGHT, editTiles, stripTabPieces, tabCanvas } from './tiles';
 
 /** The points being placed on each stat (`m_nStrCount`, `m_nStaCount`, `m_nDexCount`, `m_nIntCount`); MODIFY_STATUS's fields. */
 export interface StatCounts {
@@ -685,16 +685,11 @@ export class CharacterWindow {
     const rect = this.tabRect;
     const columns = this.stripColumns;
     const top = (Math.trunc(rect.height / EDIT) - 2) * EDIT;
-    const tile = (index: number, left: number, width = TAB_TILE): HTMLElement => {
-      const element = doc.createElement('div');
-      place(element, { left, top, width, height: TAB_TILE_HEIGHT });
-      element.style.backgroundImage = themeUrl(art, `WndTabTile${String(index).padStart(2, '0')}.bmp`);
-      element.style.backgroundSize = '100% 100%';
-      return element;
-    };
     const chosen = this.chosenTab;
-    const tiles = tabStripTiles(columns, TABS.length).map((index, i) => tile(index, i * TAB_TILE));
-    for (const piece of chosenTabTiles(columns, TABS.length, chosen)) tiles.push(tile(piece.index, piece.left, piece.width));
+    // 2026-12-02: the tiles on one canvas (tiles.ts `tabCanvas`: no light line at the seams at a 125 % display)
+    const canvas = tabCanvas(doc, art, columns * TAB_TILE, stripTabPieces(columns, TABS.length, chosen));
+    place(canvas, { left: 0, top, width: columns * TAB_TILE, height: TAB_TILE_HEIGHT });
+    const tiles: HTMLElement[] = [canvas];
     const length = Math.trunc((rect.width - TAB_RIGHT) / TABS.length);
     const titles = TABS.map((id, i) => {
       const title = doc.createElement('button');

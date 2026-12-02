@@ -155,7 +155,8 @@ test('talking: chat typing, channels, peaceful NPC dialogue and authoritative bu
   await expect(shop.locator('.shop-tabs button').first()).toHaveText('Weapons');
   expect(await shop.getByLabel('Base item price').evaluate(el => getComputedStyle(el).backgroundRepeat)).toBe(Array(9).fill('no-repeat').join(', '));
   // 2026-11-05: the tabs are one strip of WndTabTile pieces laid as CWndTabCtrl lays it, the chosen tab whole over it
-  expect(await shop.locator('.shop-tab-strip > [data-tile]').count()).toBeGreaterThanOrEqual(4 * 4 + 4);
+  // (2026-12-02: painted on one canvas, its pieces listed in data-tiles)
+  expect((await shop.locator('.shop-tab-strip > canvas').getAttribute('data-tiles'))!.split(' ').length).toBeGreaterThanOrEqual(4 * 4 + 4);
   expect(await shop.locator('.shop-tabs button').first().evaluate(el => getComputedStyle(el).backgroundImage)).toBe('none');
   await page.screenshot({ path: info.outputPath('shop-tabs.png') });
   if (normalBag && !isMobile) {

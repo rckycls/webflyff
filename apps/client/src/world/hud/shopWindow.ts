@@ -12,7 +12,7 @@ import { themeUrl } from './art';
 import { II_CHP_RED, chipCost, chipsFreeSlot, chipsHeld, isChipVendor } from './chipShop';
 import type { UiArt } from './art';
 import { WindowFrame } from './frame';
-import { TAB_TILE, chosenTabTiles, tabStripTiles } from './tiles';
+import { fittedTabPieces, tabCanvas } from './tiles';
 import { ShopConfirmWindows, buyMost } from './shopConfirmWindows';
 import { setIconDrag } from './dragIcon';
 
@@ -494,6 +494,19 @@ export class ShopWindow {
   }
 
   /**
+   * The tab strip as `CWndTabCtrl` lays it, fitted to the row (tiles.ts `fittedTabPieces`): the strip's tiles under the
+   * tabs, the chosen tab's over it (its slope 13 with 14 on the next tab), so the tabs join with smooth edges (the owner's
+   * fix of 2026-11-05: each tab drawn alone cut the slope off). 2026-12-02 (owner, "There are lines in the tabs of
+   * shops"): painted on one canvas (`tabCanvas`), at the row's width in whole px (56 a tab when nothing is measured),
+   * shown across the row; the tiles were elements at percent places and sizes before, and each seam drew a light line.
+   */
+  private drawTabStrip(strip: HTMLElement, width: number): void {
+    const count = this.tabCount(), chosen = Math.max(0, this.shownTabs().indexOf(this.tab));
+    const drawn = width > 0 ? Math.round(width) : count * 7 * 8;
+    strip.replaceChildren(tabCanvas(this.doc, this.art, drawn, fittedTabPieces(drawn, count, chosen)));
+  }
+
+  /**
    * The price box: the chosen item's price; custom (2026-11-29, bulk sell): while the bag's Select is on, the total of the
    * ticked stacks ("Total (3)").
    */
@@ -515,31 +528,6 @@ export class ShopWindow {
     }
   }
 
-  /**
-   * The tab strip as `CWndTabCtrl` lays it (tiles.ts): one strip of 8 px tiles under the four tabs (`tabStripTiles`), the
-   * chosen tab's tiles over it (`chosenTabTiles`: its slope 13 with 14 on the next tab), so the tabs join with smooth
-   * edges (the owner's fix of 2026-11-05: each tab drawn alone cut the slope off). The shop is wider than Neuz's, so each
-   * tab is as many whole tiles as fit (7 when nothing is measured) and the strip is stretched to the row's width.
-   */
-  private drawTabStrip(strip: HTMLElement, width: number): void {
-    const count = this.tabCount(), chosen = Math.max(0, this.shownTabs().indexOf(this.tab));
-    const size = width > 0 ? Math.max(4, Math.floor(width / TAB_TILE / count)) : 7;
-    const columns = size * count;
-    const span = columns * TAB_TILE;
-    const percent = (px: number): string => `${Math.round((px / span) * 10000) / 100}%`;
-    const tile = (index: number, left: number, tileWidth: number): HTMLElement => {
-      const element = this.doc.createElement('div');
-      element.dataset.tile = String(index);
-      element.style.left = percent(left);
-      element.style.width = percent(tileWidth);
-      element.style.backgroundImage = themeUrl(this.art, `WndTabTile${String(index).padStart(2, '0')}.bmp`);
-      return element;
-    };
-    strip.replaceChildren(
-      ...tabStripTiles(columns, count).map((index, i) => tile(index, i * TAB_TILE, TAB_TILE)),
-      ...chosenTabTiles(columns, count, chosen).map(({ index, left, width: w }) => tile(index, left, w)),
-    );
-  }
   /** The phone's amount: −, the count (a tap opens the number pad), +. */
   private phoneCount(): HTMLElement[] {
     const minus = textButton(this.doc, '−', () => this.stepCount(-1), 'minus', 'shopAmount');

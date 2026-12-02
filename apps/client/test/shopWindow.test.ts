@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest';
 import { ShopWindow } from '../src/world/hud/shopWindow';
-import { tabStripTiles } from '../src/world/hud/tiles';
+import { fittedTabPieces, stripTabPieces } from '../src/world/hud/tiles';
 import { newVagrant, ownGameData, itemProp } from './helpers/ownState';
 
 it('uses confirmed stock/inventory, validates quantity and refuses stale, equipped or unavailable items', () => {
@@ -92,6 +92,42 @@ it('uses resource store labels below the list and removes search and placeholder
   const list = ui.frame.element.querySelector('.shop-stock-grid')!;
   expect(list.nextElementSibling!.className).toBe('shop-tabs');
   expect(ui.frame.element.querySelector('.shop-search, .shop-awaken, .shop-reference-filters')).toBeNull(); ui.dispose();
+});
+
+// 2026-12-02 (owner, "There are lines in the tabs of shops"): the strip one canvas at the row's width (in jsdom, nothing
+// measured, 56 px a tab), its pieces CWndTabCtrl's in order; no tile element (each one's edge drew a seam)
+it('paints the tab strip on one canvas, CWndTabCtrl\'s pieces, the chosen tab over them', () => {
+  const own = newVagrant(), data = ownGameData();
+  const ui = new ShopWindow({ url: () => '', sheets: null }, data, () => own, () => true, { open: vi.fn(), close: vi.fn(), buy: vi.fn(), sell: vi.fn() });
+  document.body.append(ui.frame.element); ui.open(7, 'Luda', { key: 'luda', name: 'Luda', vendorTabs: { 0: 'Weapons', 1: 'Armors', 2: 'Shields', 3: 'Food' } });
+  const strip = ui.frame.element.querySelector<HTMLElement>('.shop-tab-strip')!;
+  expect(strip.children).toHaveLength(1);
+  const canvas = strip.querySelector('canvas')!;
+  expect([canvas.width, canvas.height]).toEqual([4 * 56, 20]);
+  expect(canvas.dataset.tiles).toBe(fittedTabPieces(4 * 56, 4, 0).map(({ index }) => index).join(' '));
+  ui.frame.element.querySelectorAll<HTMLButtonElement>('.shop-tabs button')[2]!.click();
+  expect(ui.frame.element.querySelector('.shop-tab-strip canvas')!.getAttribute('data-tiles')).toBe(fittedTabPieces(4 * 56, 4, 2).map(({ index }) => index).join(' '));
+  ui.dispose();
+});
+
+it('fittedTabPieces: CWndTabCtrl\'s tabs over any width, each a whole number of px, the chosen tab over them', () => {
+  const at = (width: number, tabs: number, chosen: number) => fittedTabPieces(width, tabs, chosen).map(({ index, left, width: w }) => `${index}@${left}+${w}`);
+  // 250 px in three tabs: 0-83, 83-167, 167-250; each tab 0 or 4, 1 across, 2, then 3 (5 at the end)
+  expect(at(250, 3, 1)).toEqual([
+    '0@0+8', '1@8+59', '2@67+8', '3@75+8', '4@83+8', '1@91+60', '2@151+8', '3@159+8', '4@167+8', '1@175+59', '2@234+8', '5@242+8',
+    // the chosen tab: 11 (not first), 11 across, 12, 13, and 14 over the next tab's start
+    '11@83+8', '11@91+60', '12@151+8', '13@159+8', '14@167+8',
+  ]);
+  expect(at(250, 3, 0).slice(12)).toEqual(['10@0+8', '11@8+59', '12@67+8', '13@75+8', '14@83+8']);
+  expect(at(250, 3, 2).slice(12)).toEqual(['11@167+8', '11@175+59', '12@234+8', '15@242+8']);
+  for (const piece of fittedTabPieces(301, 5, 3)) expect(Number.isInteger(piece.left) && Number.isInteger(piece.width)).toBe(true);
+});
+
+it('stripTabPieces: a V15 strip\'s tiles every 8 px, then the chosen tab\'s', () => {
+  expect(stripTabPieces(9, 3, 1).map(({ index, left, width }) => `${index}@${left}+${width}`)).toEqual([
+    '0@0+8', '2@8+8', '3@16+8', '4@24+8', '2@32+8', '3@40+8', '4@48+8', '2@56+8', '5@64+8',
+    '11@24+8', '11@32+0', '12@32+8', '13@40+8', '14@48+8',
+  ]);
 });
 
 it('shows shared inventory-style hover details and keeps descriptions out of the button footer', () => {
