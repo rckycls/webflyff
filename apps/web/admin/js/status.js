@@ -43,13 +43,17 @@ function peakCell(mark, withDay = false) {
   return el('span', {}, el('strong', { text: String(mark.count) }), el('span', { class: 'peak-at', text: when }));
 }
 
-/** The Online peak card's table: the record, then the last days, newest first. */
+/**
+ * The Online peak card's table: the record, then the last days, newest first. 2026-12-03 (owner: "admin panel peak players
+ * only real players no bots"): the real players only (WEB_NOT_COUNTED's bots left out); the home page's number, which has
+ * the bots and the shown offset, is not on the panel.
+ */
 function peakTable(peak) {
   if (!peak) return el('p', { class: 'small', text: 'The peak is not kept by this web service.' });
-  if (!peak.record.players && !peak.record.site) return el('p', { class: 'small', text: 'Nothing counted yet: the counts are taken every minute while the game is online.' });
-  return table(['Day', 'Players', 'Home page'], [
-    [el('strong', { text: 'Record' }), peakCell(peak.record.players, true), peakCell(peak.record.site, true)],
-    ...peak.days.map((d) => [dayLabel(d.date, peak.today.date), peakCell(d.players), peakCell(d.site)]),
+  if (!peak.record.players) return el('p', { class: 'small', text: 'Nothing counted yet: the count is taken every minute while the game is online.' });
+  return table(['Day', 'Real players'], [
+    [el('strong', { text: 'Record' }), peakCell(peak.record.players, true)],
+    ...peak.days.map((d) => [dayLabel(d.date, peak.today.date), peakCell(d.players)]),
   ]);
 }
 
@@ -78,7 +82,7 @@ export function statusTab(nav) {
         lock, servers, checked, message.node),
       el('div', {},
         el('div', { class: 'card' }, el('h3', { text: 'Online peak' }),
-          el('p', { class: 'sub', text: 'Highest count, checked every minute. Players: bots left out. Home page: the number the site shows.' }), peaks),
+          el('p', { class: 'sub', text: 'Highest number of real players online (no bots), checked every minute.' }), peaks),
         el('div', { class: 'card' }, el('h3', { text: 'Online now' }), el('p', { class: 'sub', text: 'Characters in the game' }), online),
         el('div', { class: 'card' }, el('h3', { text: 'Recent panel logins' }), el('p', { class: 'sub', text: 'Spot a login that was not you' }), logins))));
 
