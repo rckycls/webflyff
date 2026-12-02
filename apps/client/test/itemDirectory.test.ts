@@ -255,6 +255,23 @@ describe('the window', () => {
     expect(el.querySelector('[data-control="WIDC_STATIC1"]')!.textContent).toBe('VitalDrink 100');
   });
 
+  it('2026-12-03: the clear button shows while the search has words, empties it and keeps the field focused', async () => {
+    const { el, type, rows, window } = opened(DIRECTORY);
+    const clear = el.querySelector<HTMLButtonElement>('.item-dir-clear')!;
+    expect(clear.hidden).toBe(true);
+    expect(clear.getAttribute('aria-label')).toBe('Clear the search');
+    await type('twinkle');
+    expect(clear.hidden).toBe(false);
+    expect(rows()).toHaveLength(3);
+    clear.click();
+    const input = window.window.input('WIDC_EDIT1');
+    expect(input.value).toBe('');
+    expect(clear.hidden).toBe(true);
+    expect(rows()).toHaveLength(0);
+    expect(el.querySelector('.item-dir-results .item-dir-note')!.textContent).toBe('Type a name, or part of one.');
+    expect(document.activeElement).toBe(input);
+  });
+
   it('without a catalog (missing or failed) the details still show and the sources say why', async () => {
     for (const directory of [null, 'fail'] as const) {
       const { el, type, rows } = opened(directory);

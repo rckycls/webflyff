@@ -2,8 +2,8 @@
 // the Start menu's Extras folder, whole on the screen above the task bar; a search for part of a name in any case finds the
 // Twinkle Stone, whose monsters (Small Aibatt first, 100% at x10) and their places show; the Craft Stone (an item only the
 // server's files add) lists the world-wide drop's monsters; an NPC-shop potion lists its shops. On the phone the list and
-// the item are one column each, with Back, and nothing scrolls sideways. Needs the catalog in dist (`npm run convert --
-// --only directory`).
+// the item are laid out for it (2026-12-03: matches in two columns; the item's lines beside its sources), with Back, and
+// nothing scrolls sideways. Needs the catalog in dist (`npm run convert -- --only directory`).
 
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
@@ -47,6 +47,42 @@ async function expectNoSideScroll(win: Locator): Promise<void> {
   expect(wide).toEqual([]);
 }
 
+/** 2026-12-03, the phone: the window fills the room; the search is a field of its own with the count beside it, not over it */
+async function expectPhoneList(page: Page, win: Locator): Promise<void> {
+  const box = (await win.boundingBox())!;
+  const viewport = page.viewportSize()!;
+  expect(box.width).toBeGreaterThanOrEqual(Math.min(viewport.width - 24, 850));
+  const field = (await win.locator('[data-control="WIDC_EDIT1"]').boundingBox())!;
+  const input = (await win.locator('[data-control="WIDC_EDIT1"] input').boundingBox())!;
+  expect(input.x).toBeGreaterThanOrEqual(field.x - 0.5);
+  expect(input.y).toBeGreaterThanOrEqual(field.y - 0.5);
+  expect(input.x + input.width).toBeLessThanOrEqual(field.x + field.width + 0.5);
+  expect(input.y + input.height).toBeLessThanOrEqual(field.y + field.height + 0.5);
+  expect(input.height).toBeGreaterThanOrEqual(24);
+  const count = (await win.locator('[data-control="WIDC_STATIC3"]').boundingBox())!;
+  expect(count.x).toBeGreaterThanOrEqual(input.x + input.width - 0.5);
+  await expect(win.locator('.item-dir-clear')).toBeVisible();
+  // the matches in two columns
+  const rows = win.locator('.item-dir-results [role="option"]');
+  if ((await rows.count()) > 1) {
+    const [a, b] = [(await rows.nth(0).boundingBox())!, (await rows.nth(1).boundingBox())!];
+    expect(Math.abs(a.y - b.y)).toBeLessThan(1);
+    expect(b.x).toBeGreaterThanOrEqual(a.x + a.width - 0.5);
+  }
+}
+
+/** 2026-12-03, the phone: a pick shows its lines on the left and its sources on the right, side by side and tall */
+async function expectPhoneItem(win: Locator): Promise<void> {
+  const box = (await win.boundingBox())!;
+  const lines = (await win.locator('[data-control="WIDC_TEXT1"]').boundingBox())!;
+  const sources = (await win.locator('[data-control="WIDC_CUSTOM2"]').boundingBox())!;
+  expect(lines.x + lines.width).toBeLessThanOrEqual(sources.x + 0.5);
+  expect(Math.abs(lines.y - sources.y)).toBeLessThan(2);
+  expect(lines.height).toBeGreaterThan(box.height * 0.6);
+  expect(sources.height).toBeGreaterThan(box.height * 0.6);
+  await expect(win.locator('[data-control="WIDC_BACK"]')).toBeVisible();
+}
+
 async function search(win: Locator, text: string): Promise<void> {
   const input = win.locator('[data-control="WIDC_EDIT1"] input');
   await press(input);
@@ -63,6 +99,7 @@ test('Item Directory: a part of a name finds the item; its monsters, chances and
   const row = win.locator('.item-dir-results [role="option"]', { hasText: 'Twinkle Stone' }).first();
   await expect(row).toBeVisible();
   await expect(row.locator('img')).toHaveAttribute('src', /.+/);
+  if (isPhone()) await expectPhoneList(page, win);
   await page.screenshot({ path: info.outputPath('item-directory-search.png') });
   await press(row);
 
@@ -77,6 +114,7 @@ test('Item Directory: a part of a name finds the item; its monsters, chances and
   await expect(win.locator('[data-control="WIDC_TEXT2"]')).toContainText('x10');
   await expectWhole(page, win);
   if (isPhone()) await expectNoSideScroll(win);
+  if (isPhone()) await expectPhoneItem(win);
   await page.screenshot({ path: info.outputPath('item-directory-monsters.png') });
 
   // the sort by level puts the lowest first

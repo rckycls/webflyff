@@ -6334,14 +6334,22 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-item-dir .item-dir-foot { top: 3px !important; height: 37px !important; color: rgb(64, 64, 64); font-size: 10px; line-height: 12px; }
 .hud-item-dir .item-dir-rule { display: none; }
 .hud-item-dir [data-control='WIDC_STATIC3'] .hud-res-static-text { font-size: 11px; }
+/* 2026-12-03: the search's clear button, the phone's only (below) */
+.hud-item-dir .item-dir-clear { display: none; }
 
-/* The phone: a compact panel over the open bag (overBag), the Teleport window's frame and pale backing, in one column. The list
-   view shows the search and its matches (rows 32 px for a finger); a pick shows the item: Back and its name, its icon and
-   lines (a third of the height, scrolled), then the tabs and their pages, which scroll by the finger; never sideways. */
+/* The phone (2026-12-03, owner: "Item Directory window in mobile is not very ux friendly ... make it two columns ... look
+   neat"): a panel as big as the room above the task bar (at most 860 x 560 as shown), laid out at that size divided by the
+   Window Size (frame.ts `--phone-window-scale`), so that the phone's one rule (phoneWindows.ts) shows it whole at the room's
+   size, 8 px down across the middle, and its words at the Window Size (14 px x 0.8 at Medium), as the other phone windows'.
+   The Teleport window's frame and pale backing.
+   - the list view: the search in a white field of its own (the edit's one-row tiles are 18 px, under a 30 px field: the
+     words hung under the bar), the count beside it, a clear button; the matches in two columns of finger-high rows
+   - a pick shows the item in two columns under Back and its name: its icon and lines (stats, set, set effects) on the left,
+     the tabs and their pages (monsters, other sources) on the right; each side scrolls by the finger, never sideways */
 @media (max-width: 1600px) and (pointer: coarse) {
   .hud-item-dir:not([hidden]) {
-    left: calc(50% - min(320px, 50% - 8px)) !important; top: 8px !important; transform: none !important;
-    width: min(640px, calc(100% - 16px)) !important; height: calc(100% - var(--hud-taskbar-height, 48px) - 16px) !important;
+    width: calc(min(100% - 17px, 860px) / var(--phone-window-scale, 0.8)) !important;
+    height: calc(min(100% - var(--hud-taskbar-height, 48px) - 17px, 560px) / var(--phone-window-scale, 0.8)) !important;
     display: flex !important; flex-direction: column; overflow: hidden;
   }
   .hud-item-dir { background: none !important; box-shadow: none !important; border-radius: 0 !important; }
@@ -6367,59 +6375,88 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
   .hud-item-dir > .hud-window-body {
     position: relative !important; left: auto !important; top: auto !important; width: auto !important; height: auto !important;
     flex: 1 1 auto; min-height: 0; box-sizing: border-box; margin: 22px 8px 10px 4px; padding: 4px 6px 6px;
-    font: 12px/15px Verdana, Tahoma, sans-serif; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; overflow: hidden;
+    font: 14px/18px Verdana, Tahoma, sans-serif; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px 8px; overflow: hidden;
   }
   .hud-item-dir :is(.hud-res-static, .hud-res-text, .hud-res-list, .hud-res-custom, .hud-res-edit, .hud-picture-button) {
     position: relative !important; left: auto !important; top: auto !important; min-width: 0;
   }
   .hud-item-dir :is(.hud-res-static, .hud-res-text, .hud-res-list, .hud-res-custom, .hud-res-edit) { width: auto !important; height: auto !important; }
   .hud-item-dir :is(.hud-res-text, .hud-res-list) > .hud-res-scroll { display: none; }
-  /* the list view */
-  .hud-item-dir[data-view='list'] > .hud-window-body { grid-template-rows: 36px 16px minmax(0, 1fr); }
+
+  /* the list view: the search and its count on one line, the matches under them in two columns */
+  .hud-item-dir[data-view='list'] > .hud-window-body { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 38px minmax(0, 1fr); }
   .hud-item-dir[data-view='list'] :is([data-control='WIDC_STATIC1'], [data-control='WIDC_CUSTOM1'], [data-control='WIDC_TEXT1'],
     [data-control='WIDC_CUSTOM2'], [data-control='WIDC_TEXT2'], [data-control='WIDC_BACK']) { display: none !important; }
-  .hud-item-dir [data-control='WIDC_EDIT1'] input { font-size: 16px; line-height: 22px; padding: 4px 6px; }
-  .hud-item-dir .hud-res-list-rows {
-    position: absolute !important; inset: 3px 3px 5px !important; width: auto !important; height: auto !important; padding: 0 2px;
-    overflow-x: hidden; overscroll-behavior: contain; touch-action: pan-y;
+  .hud-item-dir [data-control='WIDC_EDIT1'] { grid-area: 1 / 1 / 2 / 2; }
+  .hud-item-dir [data-control='WIDC_EDIT1'] > .hud-edit-tiles { display: none !important; }
+  .hud-item-dir [data-control='WIDC_EDIT1'] input {
+    inset: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 0 38px 0 10px; border: 1px solid #a89585; border-radius: 6px;
+    background: #ffffff; box-shadow: inset 0 1px 2px #00000030; font-size: 16px; line-height: normal;
   }
-  .hud-item-dir .item-dir-results > [role='option'] { height: 32px; line-height: 32px; gap: 8px; padding: 0 6px; border-bottom: 1px solid #f0e2d8; }
-  .hud-item-dir .item-dir-row-icon { width: 24px; height: 24px; }
-  .hud-item-dir .item-dir-row-tag { font-size: 11px; }
-  .hud-item-dir .item-dir-more { min-height: 36px; font-size: 13px; }
-  /* the item view */
+  .hud-item-dir [data-control='WIDC_EDIT1'] input:focus { border-color: rgb(46, 112, 169); }
+  .hud-item-dir .item-dir-clear:not([hidden]) {
+    display: block; position: absolute; right: 3px; top: 3px; bottom: 3px; width: 32px; padding: 0; border: 0; border-radius: 4px;
+    background: none; color: rgb(128, 128, 128); font: bold 20px/30px Verdana, Tahoma, sans-serif; text-align: center; cursor: pointer;
+  }
+  .hud-item-dir .item-dir-clear:active { background: #f0e2d8; }
+  .hud-item-dir [data-control='WIDC_STATIC3'] { grid-area: 1 / 2 / 2 / 3; align-self: center; }
+  .hud-item-dir [data-control='WIDC_STATIC3'] .hud-res-static-text { position: static; display: block; font-size: 13px; line-height: 18px; padding-right: 2px; }
+  .hud-item-dir [data-control='WIDC_LISTBOX1'] { grid-area: 2 / 1 / 3 / 3; }
+  .hud-item-dir .hud-res-list-rows {
+    position: absolute !important; inset: 3px 3px 5px !important; width: auto !important; height: auto !important; padding: 0 4px;
+    overflow-x: hidden; overscroll-behavior: contain; touch-action: pan-y;
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: min-content; align-content: start; column-gap: 10px;
+  }
+  .hud-item-dir .item-dir-results > :not([role='option']) { grid-column: 1 / -1; }
+  .hud-item-dir .item-dir-results:empty::before {
+    content: 'Type a name, or part of one, to look an item up.'; grid-column: 1 / -1; padding: 8px 6px; color: rgb(64, 64, 64);
+  }
+  .hud-item-dir .item-dir-results > [role='option'] {
+    height: 36px; line-height: 36px; gap: 8px; padding: 0 6px; border-bottom: 1px solid #f0e2d8; font-size: 14px;
+  }
+  .hud-item-dir .item-dir-row-icon { width: 26px; height: 26px; }
+  .hud-item-dir .item-dir-row-tag { font-size: 12px; }
+  .hud-item-dir .item-dir-note { padding: 8px 6px; line-height: 18px; }
+  .hud-item-dir .item-dir-more { min-height: 38px; font-size: 14px; }
+
+  /* the item view: Back and the name across; the icon and the item's lines on the left, its sources on the right */
   .hud-item-dir[data-view='item'] > .hud-window-body {
-    grid-template-columns: 44px minmax(0, 1fr); grid-template-rows: 30px minmax(48px, 22%) minmax(0, 1fr);
+    grid-template-columns: 52px minmax(0, 4fr) minmax(0, 5fr); grid-template-rows: 32px minmax(0, 1fr);
   }
   /* the foot's rule is the last line of the monsters' list here, so the rows have the room */
   .hud-item-dir[data-view='item'] :is([data-control='WIDC_EDIT1'], [data-control='WIDC_STATIC3'], [data-control='WIDC_LISTBOX1'],
     [data-control='WIDC_TEXT2']) { display: none !important; }
-  .hud-item-dir .item-dir-rule { display: block; font-size: 11px; line-height: 14px; }
-  .hud-item-dir [data-control='WIDC_BACK'] { grid-area: 1 / 1 / 2 / 2; }
+  .hud-item-dir .item-dir-rule { display: block; padding: 8px; font-size: 12px; line-height: 16px; }
+  .hud-item-dir [data-control='WIDC_BACK'] { grid-area: 1 / 1 / 2 / 2; align-self: center; }
   .hud-item-dir[data-view='item'] [data-control='WIDC_BACK'] { display: block; }
-  .hud-item-dir [data-control='WIDC_STATIC1'] { grid-area: 1 / 2 / 2 / 3; min-height: 22px; align-self: center; }
-  .hud-item-dir [data-control='WIDC_STATIC1'] .hud-res-static-text { overflow: hidden; text-overflow: ellipsis; right: 4px; }
-  .hud-item-dir [data-control='WIDC_CUSTOM1'] { grid-area: 2 / 1 / 3 / 2; width: 40px !important; height: 40px !important; }
+  .hud-item-dir [data-control='WIDC_STATIC1'] { grid-area: 1 / 2 / 2 / 4; min-height: 22px; align-self: center; }
+  .hud-item-dir [data-control='WIDC_STATIC1'] .hud-res-static-text {
+    top: 2px; right: 6px; overflow: hidden; text-overflow: ellipsis; font-size: 14px; line-height: 16px;
+  }
+  .hud-item-dir [data-control='WIDC_CUSTOM1'] { grid-area: 2 / 1 / 3 / 2; align-self: start; justify-self: center; width: 48px !important; height: 48px !important; }
   .hud-item-dir [data-control='WIDC_TEXT1'] { grid-area: 2 / 2 / 3 / 3; min-height: 0; }
   .hud-item-dir [data-control='WIDC_TEXT1'] .hud-res-text-body {
-    position: absolute !important; inset: 3px 4px 5px !important; width: auto !important; height: auto !important; padding: 2px 4px;
-    overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; touch-action: pan-y;
+    position: absolute !important; inset: 3px 4px 5px !important; width: auto !important; height: auto !important; padding: 4px 8px;
+    overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; touch-action: pan-y; font-size: 14px; line-height: 19px;
   }
-  .hud-item-dir [data-control='WIDC_CUSTOM2'] { grid-area: 3 / 1 / 4 / 3; min-height: 0; }
+  .hud-item-dir [data-control='WIDC_CUSTOM2'] { grid-area: 2 / 3 / 3 / 4; min-height: 0; }
   .hud-item-dir .item-dir-page { touch-action: pan-y; }
-  .hud-item-dir .item-dir-sort { padding: 2px 6px; gap: 10px; }
-  .hud-item-dir .item-dir-sort button { min-height: 26px; padding: 0 8px; font-size: 13px; }
-  .hud-item-dir :is(.item-dir-mon, .item-dir-src) { padding: 4px 8px; line-height: 16px; }
+  .hud-item-dir .hud-gc-tabs .hud-tab-title { font-size: 13px; }
+  .hud-item-dir .hud-gc-tabs .hud-tab-title::before { content: ''; position: absolute; inset: -8px 0 -4px; }
+  .hud-item-dir .item-dir-sort { padding: 2px 8px; gap: 12px; font-size: 14px; }
+  .hud-item-dir .item-dir-sort button { min-height: 30px; padding: 0 8px; font-size: 14px; }
+  .hud-item-dir :is(.item-dir-mon, .item-dir-src) { padding: 5px 8px; line-height: 18px; }
   .hud-item-dir .item-dir-mon-name { white-space: normal; overflow-wrap: anywhere; }
-  .hud-item-dir .item-dir-places { white-space: normal; overflow-wrap: anywhere; font-size: 12px; }
-  .hud-item-dir :is(.item-dir-mon-info, .item-dir-src-info) { font-size: 12px; }
-  .hud-item-dir .item-dir-link { min-height: 28px; padding: 0 4px; }
+  .hud-item-dir :is(.item-dir-giant, .item-dir-boss) { font-size: 12px; }
+  .hud-item-dir .item-dir-places { white-space: normal; overflow-wrap: anywhere; font-size: 13px; }
+  .hud-item-dir :is(.item-dir-mon-info, .item-dir-src-info) { font-size: 13px; }
+  .hud-item-dir .item-dir-link { min-height: 30px; padding: 0 4px; }
   .hud-item-dir .hud-picture-button[data-word] {
-    box-sizing: border-box; width: 44px !important; height: 28px !important; margin: 0; padding: 0;
+    box-sizing: border-box; width: 52px !important; height: 30px !important; margin: 0; padding: 0;
     border: 1px solid #a3a3a3 !important; border-radius: 5px !important;
     background: linear-gradient(#ffffff, #f6f6f6 45%, #e1e1e1 55%, #f3f3f3) !important;
     box-shadow: inset 0 1px 0 #ffffff, 0 1px 1px #00000033 !important;
-    color: #ffffff !important; font: bold 11px/26px Verdana, Tahoma, sans-serif !important; text-align: center; white-space: nowrap;
+    color: #ffffff !important; font: bold 12px/28px Verdana, Tahoma, sans-serif !important; text-align: center; white-space: nowrap;
     text-shadow: 1px 0 #7d7d7d, -1px 0 #7d7d7d, 0 1px #7d7d7d, 0 -1px #7d7d7d, 1px 1px #7d7d7d !important;
   }
   .hud-item-dir .hud-picture-button[data-word]::after { content: attr(data-word); }

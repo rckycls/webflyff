@@ -20,7 +20,7 @@
 
 import { themeUrl } from './art';
 import type { UiArt } from './art';
-import { PHONE_QUERY, phoneWindowScale, phoneWindowSpot } from './phoneWindows';
+import { PHONE_QUERY, chosenPhoneWindowScale, phoneWindowScale, phoneWindowSpot } from './phoneWindows';
 import { WindowMemory } from './windowMemory';
 
 /** The side of a tile of a tiled window (`sizeBmp[ 0 ] = CSize( 16, 16 )`, `WndNeuz.cpp:293`). */
@@ -630,11 +630,15 @@ export class WindowFrame {
       // 2026-12-02: the phone's one size (phoneWindows.ts), over a style sheet's own (`important`: its panels' `transform:
       // none`); a window the style sheet sizes (its panels) is fitted at the size it has there
       const room = { width: layer?.clientWidth ?? 0, height: (layer?.clientHeight ?? 0) - (layer === null ? 0 : layoutBottoms.get(layer) ?? 0) };
+      // 2026-12-03: the chosen Window Size for the style sheet, so a panel it sizes to the room (the Item Directory) can be
+      // laid out at the room's size divided by it, and shown at the room's size
+      this.element.style.setProperty('--phone-window-scale', String(chosenPhoneWindowScale()));
       this.scale = phoneWindowScale(this.laidSize(), room);
       this.element.style.setProperty('transform', `scale(${this.scale})`, 'important');
       this.element.style.setProperty('transform-origin', 'top left', 'important');
       this.element.toggleAttribute('data-mobile-window', true);
     } else {
+      this.element.style.removeProperty('--phone-window-scale');
       this.scale = this.phone() ? this.mobileScale : 1;
       if (this.fitWhole && layer !== null && layer.clientWidth > 0 && layer.clientHeight > 0) {
         this.scale = Math.min(1, (layer.clientWidth - 16) / this.width,
