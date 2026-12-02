@@ -37,7 +37,8 @@ export type { CharacterSummary, LoginMessage, NewCharacter, SlotMessenger } from
 export {
   decodeWorldPacket, encodeDestPos, encodeDoUseSkillPoint, encodeEndSkillQueue, encodeGetDestObj, encodeJoin,
   encodeMeleeAttack, encodeModifyStatus, encodePlayerBehavior, encodePlayerCorr, encodePlayerMoved,
-  encodePlayerSetDestObj, encodeRevivalToLodestar, encodeSetTarget, encodeTeleSkill, encodeUseSkill, encodeWorldKeepAlive,
+  encodePlayerSetDestObj, encodeResurrectionCancel, encodeResurrectionOk, encodeRevivalToLodestar, encodeSetTarget,
+  encodeTeleSkill, encodeUseSkill, encodeWorldKeepAlive,
 } from './messages/world';
 export type { JoinRequest, MoveReport, WorldPacket } from './messages/world';
 export { readBundle } from './bundle';

@@ -225,6 +225,12 @@ export type WorldMessage = ChatMessage | NpcMessage | ShopMessage | QuestMessage
   | { type: 'revival' }
   | { type: 'revivalToLodestar' }
   /**
+   * 2026-12-02 (resurrection-confirm): `resurrectionMessage`, an Assist's Resurrection asks the own (dead) player, who
+   * answers RESURRECTION_OK or RESURRECTION_CANCEL; `resurrection`, the mover said Yes and rises (`OBJMSG_RESURRECTION`).
+   */
+  | { type: 'resurrectionMessage' }
+  | { type: 'resurrection' }
+  /**
    * A server message: the text ID (`TID_*`) and its arguments, which Neuz splits into tokens and puts in the text
    * (`OnDefinedText`). DEFINEDTEXT1 has no string at all: `args` is null, and Neuz shows the text unformatted
    * (`OnDefinedText1`).

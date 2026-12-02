@@ -172,6 +172,14 @@ export const PacketType = {
   SETTARGET: 0x00ff0023,
   /** `PACKETTYPE_REVIVAL_TO_LODESTAR`: the dead player asks to be brought back at the lodestar (`SendHdr`). */
   REVIVAL_TO_LODESTAR: 0x00ff00c1,
+  /**
+   * 2026-12-02 (resurrection-confirm): `PACKETTYPE_RESURRECTION_OK` and `PACKETTYPE_RESURRECTION_CANCEL` (`MsgHdr.h:386-387`):
+   * the dead player's Yes or No to an Assist's Resurrection (`CDPClient::SendResurrectionOK` / `SendResurrectionCancel`,
+   * `Neuz/DPClient.cpp:15403-15413`), a type and no fields. Only the Yes revives (`CDPSrvr::OnResurrectionOK`,
+   * `WORLDSERVER/DPSrvr.cpp:4736-4772`); the No lets the World ask again (`OnResurrectionCancel`, :4726-4733).
+   */
+  RESURRECTION_OK: 0xffffff78,
+  RESURRECTION_CANCEL: 0xffffff79,
   /** `PACKETTYPE_MODIFY_STATUS`: the client spends stat points (`CDPClient::SendModifyStatus`). */
   MODIFY_STATUS: 0xf000f501,
   /**
@@ -322,6 +330,18 @@ export const MessageType = {
   REVIVAL: 0x00a1,
   /** The mover is brought back at the lodestar (`CUserMng::AddHdr`, `User.cpp:5439`). */
   REVIVAL_TO_LODESTAR: 0x00a2,
+  /**
+   * 2026-12-02 (resurrection-confirm): an Assist's Resurrection asks the dead player (`CUser::AddResurrectionMessage`,
+   * `WORLDSERVER/User.cpp:3043-3051`, from `CCtrl::ApplySkillHardCoding`, `_Common/Ctrl.cpp:795-815`): no fields; Neuz opens
+   * `CWndResurrectionConfirm` (`CDPClient::OnResurrectionMessage`, `Neuz/DPClient.cpp:3346-3353`).
+   */
+  RESURRECTION_MESSAGE: 0x0027,
+  /**
+   * 2026-12-02 (resurrection-confirm): the mover is raised by a Resurrection it said Yes to, to everyone in view
+   * (`CUserMng::AddHdr( pUser, SNAPSHOTTYPE_RESURRECTION )`, `WORLDSERVER/DPSrvr.cpp:4760`): no fields; Neuz sends the mover
+   * `OBJMSG_RESURRECTION` (`CDPClient::OnResurrection`, `Neuz/DPClient.cpp:3333-3344`).
+   */
+  RESURRECTION: 0x00eb,
   /** The own stat points (`CUser::AddSetGrowthLearningPoint`, `User.cpp:1161`). */
   SET_GROWTH_LEARNING_POINT: 0x00a6,
   DESTPOS: 0x00c1,

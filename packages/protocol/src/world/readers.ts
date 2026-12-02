@@ -32,8 +32,8 @@ import {
 } from './buffs';
 import {
   readCorrReq, readDamage, readDefinedText, readDefinedText1, readMeleeAttack, readMonsterProp, readMoverDeath,
-  readQueryGetDestObj, readRevival, readRevivalLodestar, readSetExperience, readSetGrowthLearningPoint, readSetLevel,
-  readSetPointParam, readSetState,
+  readQueryGetDestObj, readResurrection, readResurrectionMessage, readRevival, readRevivalLodestar, readSetExperience,
+  readSetGrowthLearningPoint, readSetLevel, readSetPointParam, readSetState,
 } from './combat';
 import { readEnvironmentSetting } from './environment';
 import { readVipInventorySort, VIP_INVENTORY_SORT } from './vipBag'; // 2026-11-19 (VIP perks)
@@ -203,6 +203,9 @@ export const WORLD_READERS: ReadonlyMap<number, MessageReader<WorldMessage>> =
     [MessageType.CORRREQ, readCorrReq],
     [MessageType.REVIVAL, readRevival],
     [MessageType.REVIVAL_TO_LODESTAR, readRevivalLodestar],
+    // 2026-12-02 (resurrection-confirm): an Assist's Resurrection, its question to the dead player and the rising
+    [MessageType.RESURRECTION_MESSAGE, readResurrectionMessage],
+    [MessageType.RESURRECTION, readResurrection],
     [MessageType.DEFINEDTEXT, readDefinedText],
     [MessageType.DEFINEDTEXT1, readDefinedText1],
     [MessageType.QUERYGETDESTOBJ, readQueryGetDestObj],

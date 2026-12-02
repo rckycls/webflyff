@@ -57,6 +57,11 @@ export const ObjSta = {
   /** Dead on the ground (`:77`), then vanishing (`:78`, the server's only). */
   DEAD: 0x08000000,
   DISAPPEAR: 0x09000000,
+  /**
+   * 2026-12-02 (resurrection-confirm): rising from a Resurrection (`MoverMsg.h:79`, `OBJMSG_RESURRECTION`) until its motion
+   * ends. It has the `DIE_ALL` bit, so the mover is still `IsDie()` while it gets up, as in V15 (`Ctrl.cpp:799` tests it).
+   */
+  RESURRECTION: 0x0c000000,
   DIE_ALL: 0x08000000,
   DMG_ALL: 0x0f000000,
   COLLECT: 0x10000000,
@@ -96,6 +101,8 @@ export const ActMsg = {
   STANDUP: 5,
   STOP: 6,
   LTURN: 8,
+  /** 2026-12-02 (resurrection-confirm): raised by a Resurrection (`MoverMsg.h:119`), `CDPClient::OnResurrection` sends it. */
+  RESURRECTION: 12,
   RTURN: 9,
   STOP_TURN: 10,
   JUMP: 17,
@@ -179,6 +186,8 @@ export const Mti = {
   ATK4: 26,
   /** The level up (`defineNeuz.h:460`), played as it is (`MOP_FIXED`) by a standing mover. */
   LEVELUP: 198,
+  /** 2026-12-02 (resurrection-confirm): getting up from a Resurrection (`defineNeuz.h:958`), played as it is (`MOP_FIXED`). */
+  ASS_RESURRECTION: 1049,
   /** The Vagrant's skills, Clean Hit, Flurry and Over Cut (`defineNeuz.h:936-938`), played as they are (`MOP_FIXED`). */
   VAG_ONE_CLEANHIT: 1000,
   VAG_ONE_BRANDISH: 1001,
