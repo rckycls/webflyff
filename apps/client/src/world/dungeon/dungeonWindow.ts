@@ -12,7 +12,8 @@
 //                drawn in its disabled state otherwise, still answering a press with its line
 //   Return       only with a run to return to (the list's last number): back into it
 //   Leave        only inside a run (DUNGEON_RUN): asks first in a Yes / No box (the Duel Request's layout), as leaving is
-//                final; Yes takes the player out
+//                final; Yes takes the player out (2026-12-02: to the dungeon's SetLeavePos, Ivillis's Flaris). The goal
+//                list at the left has the same button (goalHud.ts), always in sight inside a run
 //
 // The status line counts down the run's "Leaving in N s." from the moment the World sent it.
 // The buttons are FlyffWeb's own pictures in V15's word-button template (scripts/drawDungeonButtons.ts, hud/ownIcons.ts).
@@ -263,8 +264,8 @@ export class DungeonWindow {
     this.host.enter(dungeon.worldId);
   }
 
-  /** Leave asks first: leaving is final. */
-  private askLeave(): void {
+  /** Leave asks first: leaving is final. 2026-12-02: the goal list's Leave button (goalHud.ts) asks the same. */
+  askLeave(): void {
     if (!this.run.inside || this.leaveConfirm.isOpen) return;
     this.leaveConfirm.open('center');
   }

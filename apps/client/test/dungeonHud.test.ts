@@ -2,8 +2,8 @@
 // custom (owner 2026-12-01): the dungeon HUD (world/dungeon/dungeonHud.ts): which messages open the ready prompt, and the
 // chest window.
 
-import { afterEach, describe, expect, it } from 'vitest';
-import type { DungeonEntry, DungeonMessage } from '@flyffweb/protocol';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { DungeonEntry, DungeonGoal, DungeonMessage } from '@flyffweb/protocol';
 import type { UiArt } from '../src/world/hud/art';
 import { DungeonHud } from '../src/world/dungeon/dungeonHud';
 import type { DungeonHudHost } from '../src/world/dungeon/dungeonHud';
@@ -23,7 +23,7 @@ function ready(state: 'waiting' | 'ready', leaderId = 9, worldId = 245): Ready {
   };
 }
 
-function make(): { hud: DungeonHud; counts: { asks: number; picks: number[]; said: string[]; leaves: number } } {
+function make(names?: Map<number, string>): { hud: DungeonHud; counts: { asks: number; picks: number[]; said: string[]; leaves: number } } {
   const counts = { asks: 0, picks: [] as number[], said: [] as string[], leaves: 0 };
   const session = {
     sendDungeonList: () => { counts.asks += 1; },
@@ -32,15 +32,24 @@ function make(): { hud: DungeonHud; counts: { asks: number; picks: number[]; sai
   };
   const host: DungeonHudHost = {
     session, party: () => ({ inParty: true, isLeader: false }), say: (text) => { counts.said.push(text); }, ownPlayerId: () => OWN, itemName: (id) => `Item #${id}`,
+    moverName: (id) => (id === 861 ? 'Crasher' : id === 1157 ? 'Guardian' : null), names,
   };
   const hud = new DungeonHud(art, host);
   document.body.append(...hud.elements);
   return { hud, counts };
 }
 const list: DungeonMessage = { type: 'dungeonList', dungeons: [IVILLIS], returnWorldId: 0 };
+/** 2026-12-02: the clock the goals come at (the HUD reads Date.now(), held there by the goal tests). */
+const now0 = 1_700_000_000_000;
+const goalFields = (over: Partial<DungeonGoal> = {}): DungeonGoal => ({
+  worldId: 245, elapsed: 205, running: true, goal: 1, goals: 3, title: 'Kill the Mid-boss',
+  lines: [{ monster: 861, killed: 2, total: 4 }, { monster: 1157, killed: 1, total: 1 }], walls: [[1052, 592, 1052, 624]], ...over,
+});
+const goal = (over: Partial<DungeonGoal> = {}): DungeonMessage => ({ type: 'dungeonGoal', inside: true, ...goalFields(over) });
 
 afterEach(() => {
   document.body.replaceChildren();
+  vi.restoreAllMocks();
 });
 
 describe('DungeonHud (custom, owner 2026-12-01)', () => {
@@ -127,5 +136,65 @@ describe('DungeonHud (custom, owner 2026-12-01)', () => {
     expect(counts.leaves).toBe(0);
     hud.window.leaveConfirm.button('WIDC_YES').click();
     expect(counts.leaves).toBe(1);
+  });
+  it('DUNGEON_GOAL (2026-12-02): the timer and the goal list show in the run world only, and tick', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(now0);
+    const { hud } = make();
+    document.body.append(...hud.goalElements);
+    hud.handle(list);
+    hud.handle(goal());
+    hud.frame(245, now0);
+    expect(hud.goal.shown).toBe(true);
+    expect(hud.goal.timer.textContent).toBe('Elapsed time 00:03:25');
+    const panel = hud.goal.panel;
+    expect(panel.querySelector('.dungeon-goal-header')?.textContent).toBe('Ivillis Dungeon · Goal 1 of 3');
+    expect(panel.querySelector('.dungeon-goal-title')?.textContent).toBe('Kill the Mid-boss');
+    const rows = [...panel.querySelectorAll('.dungeon-goal-row')];
+    expect(rows.map((row) => row.textContent)).toEqual(['Kill Crasher2/4', '✓ Kill Guardian1/1']);
+    expect(rows.map((row) => row.classList.contains('done'))).toEqual([false, true]);
+    hud.frame(245, now0 + 65_000);
+    expect(hud.goal.timer.textContent).toBe('Elapsed time 00:04:30');
+    // another world: hidden
+    hud.frame(1, now0);
+    expect(hud.goal.shown).toBe(false);
+    expect(hud.goal.timer.hidden).toBe(true);
+    // put out of the run: hidden in its world too
+    hud.frame(245, now0);
+    hud.handle({ type: 'dungeonGoal', inside: false });
+    hud.frame(245, now0);
+    expect(hud.goal.shown).toBe(false);
+  });
+
+  it('DUNGEON_GOAL (2026-12-02): after the clear, the title and the frozen time, no rows; the name from the host', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(now0);
+    const names = new Map([[245, 'Ivillis Dungeon']]);
+    const { hud } = make(names);
+    hud.handle(goal({ running: false, elapsed: 754, goal: 3, title: 'Dungeon cleared', lines: [] }));
+    hud.frame(245, now0 + 600_000);
+    expect(hud.goal.timer.textContent).toBe('Elapsed time 00:12:34');
+    const panel = hud.goal.panel;
+    expect(panel.hasAttribute('data-cleared')).toBe(true);
+    expect(panel.querySelector('.dungeon-goal-header')?.textContent).toBe('Ivillis Dungeon · Goal 3 of 3');
+    expect(panel.querySelector('.dungeon-goal-title')?.textContent).toBe('Dungeon cleared');
+    expect(panel.querySelectorAll('.dungeon-goal-row')).toHaveLength(0);
+    expect(panel.querySelector('.dungeon-goal-cleared')?.textContent).toBe('Clear time 00:12:34');
+  });
+
+  it('DUNGEON_GOAL (2026-12-02): a goal kept by the world screen is shown by the next HUD (setGoal)', () => {
+    const { hud } = make();
+    hud.setGoal({ ...goalFields(), inside: true, receivedAt: now0 });
+    hud.frame(245, now0 + 1_000);
+    expect(hud.goal.timer.textContent).toBe('Elapsed time 00:03:26');
+    expect(hud.goal.panel.querySelector('.dungeon-goal-header')?.textContent).toBe('Dungeon · Goal 1 of 3');
+  });
+
+  it("DUNGEON_GOAL (2026-12-02): the list's top goes under the windows open at the left (placeUnder), the style's own without", () => {
+    const { hud } = make();
+    const panel = hud.goal.panel;
+    expect(panel.style.getPropertyValue('--dungeon-goals-top')).toBe('');
+    hud.goal.placeUnder(302);
+    expect(panel.style.getPropertyValue('--dungeon-goals-top')).toBe('302px');
+    hud.goal.placeUnder(null);
+    expect(panel.style.getPropertyValue('--dungeon-goals-top')).toBe('');
   });
 });

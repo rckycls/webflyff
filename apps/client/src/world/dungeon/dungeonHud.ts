@@ -11,11 +11,17 @@
 //                  A countdown that starts (after the clear) is said once in the chat too: "Leaving the dungeon in 90 s."
 //   DUNGEON_CHEST  the chest window (chestWindow.ts): an offer opens it, a result reveals the chests. A player who reconnects
 //                  may hear a result with no offer before it: the window then opens straight into the revealed state
+//   DUNGEON_GOAL   (2026-12-02) the elapsed time at the top and the goal list at the left (goalHud.ts), in the run's world;
+//                  kept across a world change as the run is (`setGoal`): the World sends it right after the REPLACE. The
+//                  dungeons' names (the list's) are the world screen's (`names`), so the next world's HUD still has them
 
 import type { DungeonMessage } from '@flyffweb/protocol';
 import type { WorldSession } from '../WorldSession';
 import type { UiArt } from '../hud/art';
 import { ChestWindow } from './chestWindow';
+import { NO_GOAL, goalStateOf } from './dungeonGoal';
+import type { DungeonGoalState } from './dungeonGoal';
+import { GoalHud } from './goalHud';
 import { DungeonWindow } from './dungeonWindow';
 import type { DungeonHost, DungeonRunInfo } from './dungeonWindow';
 import { ReadyPrompt } from './readyPrompt';
@@ -34,6 +40,10 @@ export interface DungeonHudHost {
   ownPlayerId(): number;
   /** The catalog's name of an item (the chest's "You got ..." line). */
   itemName(itemId: number): string;
+  /** 2026-12-02: a monster's name (the game data's movers), null when unknown: the goal list's rows. */
+  moverName(id: number): string | null;
+  /** 2026-12-02: the dungeons' names by world id, kept by the host across world changes (none: the HUD's own). */
+  names?: Map<number, string>;
 }
 
 export const NO_RUN: DungeonRunInfo = { inside: false, worldId: 0, scrollsLeft: null, secondsToLeave: 0 };
@@ -45,13 +55,18 @@ export class DungeonHud {
   readonly window: DungeonWindow;
   readonly prompt: ReadyPrompt;
   readonly chest: ChestWindow;
-  private readonly names = new Map<number, string>();
+  private readonly names: Map<number, string>;
+  /** 2026-12-02: the timer and the goal list, and the goal they show. */
+  readonly goal: GoalHud;
+  private goalState: DungeonGoalState = NO_GOAL;
   private pendingReady: Extract<DungeonMessage, { type: 'dungeonReady'; open: true }> | null = null;
   private run: DungeonRunInfo = NO_RUN;
   private readonly host: DungeonHost;
 
   constructor(art: UiArt, private readonly hostOf: DungeonHudHost, doc: Document = document) {
     const session = hostOf.session;
+    this.names = hostOf.names ?? new Map();
+    this.goal = new GoalHud(art, () => this.window.askLeave(), doc); // its Leave asks as the window's does
     this.host = {
       ask: () => session.sendDungeonList(),
       readyCheck: (worldId) => session.sendDungeonReadyCheck(worldId),
@@ -73,6 +88,11 @@ export class DungeonHud {
     return [this.window.element, this.window.leaveConfirm.element, this.prompt.window.element, this.chest.element];
   }
 
+  /** 2026-12-02: the timer and the goal list, for the HUD's layer under the windows. */
+  get goalElements(): HTMLElement[] {
+    return [this.goal.timer, this.goal.panel];
+  }
+
   /** Inside a run with no Scroll of Resurrection left: the revive window greys "Revive here". */
   get scrollsExhausted(): boolean {
     return this.run.inside && this.run.scrollsLeft === 0;
@@ -86,6 +106,18 @@ export class DungeonHud {
   setRun(run: DungeonRunInfo): void {
     this.run = run;
     this.window.setRun(run);
+  }
+
+  /** 2026-12-02: the goal the last HUD knew (as `setRun`: the World sends it before the arrival). */
+  setGoal(goal: DungeonGoalState): void {
+    this.goalState = goal;
+  }
+
+  /** 2026-12-02: each frame, in the world `worldId`: the timer ticks, the goal list follows the goal. */
+  frame(worldId: number | undefined, now = Date.now()): void {
+    const state = this.goalState;
+    const name = state.inside ? this.names.get(state.worldId) : undefined;
+    this.goal.update(state, worldId, now, name, (id) => this.hostOf.moverName(id));
   }
 
   handle(message: DungeonMessage): void {
@@ -124,10 +156,14 @@ export class DungeonHud {
         if (message.phase === 'offer') this.chest.offer(message.secondsLeft);
         else this.chest.result(message);
         return;
+      case 'dungeonGoal':
+        this.setGoal(goalStateOf(message, Date.now()));
+        return;
     }
   }
 
   dispose(): void {
+    this.goal.dispose();
     this.prompt.dispose();
     this.chest.dispose();
     this.window.dispose();

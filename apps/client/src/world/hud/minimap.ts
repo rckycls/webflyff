@@ -6,7 +6,10 @@ import { pictureButton } from './button';
 import { WindowFrame } from './frame';
 
 export type NavigatorKind = 'player' | 'party' | 'npc' | 'monster';
-export interface NavigatorMarker { id: number; kind: NavigatorKind; name: string; pos: Vec3 }
+/** custom (owner 2026-12-02): `goal`, a monster the dungeon's goal list still asks for (marked on the dungeon map). */
+export interface NavigatorMarker { id: number; kind: NavigatorKind; name: string; pos: Vec3; goal?: boolean }
+/** custom (owner 2026-12-02): a dungeon run's own map (dungeon/dungeonMap.ts): a picture and the world square it covers. */
+export interface NavigatorMap { element: HTMLElement; x0: number; z0: number; x1: number; z1: number }
 const WIDTH = 132, HEIGHT = 128;
 /** The window's size (resdata.inc APP_NAVIGATOR 144 x 160); its client area is 12 narrower and 32 lower (frame.ts). */
 const FRAME_WIDTH = 144, FRAME_HEIGHT = 160;
@@ -70,7 +73,14 @@ export class Minimap {
   private mapWidth = WIDTH;
   private mapHeight = HEIGHT;
   private readonly zoomButtons: HTMLButtonElement[] = [];
-  constructor(private readonly art: UiArt, private readonly manifest: WorldManifest, private readonly folder: string,
+  /**
+   * custom (owner 2026-12-02, "show the navigation inside dungeon"): a dungeon run's own map, drawn in place of the
+   * landscape pictures, with the dots (and their filter) even in an indoor world; null: none (`setDungeonMap`).
+   */
+  private dungeonMap: NavigatorMap | null = null;
+  constructor(private readonly art: UiArt, private readonly manifest: WorldManifest,
+    /** The world's folder (2026-12-02: the run's map is built for its own world's Navigator alone). */
+    readonly folder: string,
     private readonly url: (key: string) => string | null, private readonly doc: Document = document,
     /** 2026-11-15: the mask over each tile (`minimapMaskKey`), or none; a key the index lacks is drawn as nothing. */
     maskKey: string | null = null) {
@@ -140,6 +150,21 @@ export class Minimap {
     this.placedAt = new WeakMap();
     this.heading = NaN;
   }
+  /** custom (owner 2026-12-02): the run's map (null: the world's own pictures again); its look is style.css's `[data-dungeon]`. */
+  setDungeonMap(map: NavigatorMap | null): void {
+    if (map === this.dungeonMap) return;
+    this.dungeonMap?.element.remove();
+    this.dungeonMap = map;
+    if (map !== null) {
+      map.element.classList.add('navigator-dungeon-map');
+      this.map.prepend(map.element);
+    }
+    this.map.toggleAttribute('data-dungeon', map !== null);
+    this.frame.element.toggleAttribute('data-dungeon', map !== null);
+    this.filterButton.disabled = this.manifest.indoor === true && map === null;
+    if (this.filterButton.disabled) this.filterMenu.hidden = true;
+  }
+  get hasDungeonMap(): boolean { return this.dungeonMap !== null; }
   open(): void { this.frame.open({ x: this.frame.element.parentElement?.clientWidth ?? 0, y: 0 }); }
   toggle(): void { if (this.frame.isOpen) this.frame.close(); else this.open(); }
   update(center: Vec3, heading: number, markers: readonly NavigatorMarker[]): void {
@@ -147,7 +172,14 @@ export class Minimap {
     this.center = center;
     const meters = this.manifest.mapSize * this.manifest.mpu, ratio = this.zoom / meters;
     const visible = this.visible; visible.clear();
-    if (!this.manifest.indoor) {
+    const dungeon = this.dungeonMap;
+    if (dungeon !== null) {
+      // custom (owner 2026-12-02): the run's map, placed as a landscape picture is
+      const left = this.mapWidth / 2 + (dungeon.x0 - center[0]) * ratio, top = this.mapHeight / 2 - (dungeon.z1 - center[2]) * ratio;
+      if (this.moved(dungeon.element, left, top, this.zoom)) {
+        dungeon.element.style.cssText = `left:${left}px;top:${top}px;width:${(dungeon.x1 - dungeon.x0) * ratio}px;height:${(dungeon.z1 - dungeon.z0) * ratio}px`;
+      }
+    } else if (!this.manifest.indoor) {
       const cx = Math.floor(center[0] / meters), cz = Math.floor(center[2] / meters);
       for (let tx = cx - 1; tx <= cx + 1; tx++) for (let tz = cz - 1; tz <= cz + 1; tz++) {
         if (tx < 0 || tz < 0 || tx >= this.manifest.size[0] || tz >= this.manifest.size[1]) continue;
@@ -174,7 +206,7 @@ export class Minimap {
     this.images.forEach((image, key) => { if (!visible.has(key)) { image.remove(); this.images.delete(key); } });
     this.masks.forEach((mask, key) => { if (!visible.has(key)) { mask.remove(); this.masks.delete(key); } });
     const shown = this.shown; shown.clear();
-    if (!this.manifest.indoor) for (const marker of markers) {
+    if (!this.manifest.indoor || dungeon !== null) for (const marker of markers) {
       if (!this.filters.has(marker.kind)) continue;
       const point = pointInto(this.point, marker.pos, center, this.zoom, meters, this.mapWidth, this.mapHeight);
       if (!Number.isFinite(point.x + point.y) || point.x < 2 || point.y < 2 || point.x > this.mapWidth - 2 || point.y > this.mapHeight - 2) continue;
@@ -186,6 +218,7 @@ export class Minimap {
       const sprite = marker.kind === 'npc' ? 1 : marker.kind === 'monster' ? 2 : marker.kind === 'party' ? 4 : 0;
       if (dot.title !== marker.name) dot.title = marker.name;
       if (dot.dataset.kind !== marker.kind) dot.dataset.kind = marker.kind;
+      if (dot.hasAttribute('data-goal') !== (marker.goal === true)) dot.toggleAttribute('data-goal', marker.goal === true);
       // 2026-11-27 (owner: fps drops): at whole pixels, so a dot is written only when it moves on the map (a walking
       // mover's fraction of a pixel rewrote every dot of a town's crowd every frame)
       const x = Math.round(point.x), y = Math.round(point.y);
@@ -233,5 +266,5 @@ export class Minimap {
     if (at === undefined) this.placedAt.set(element, [a, b, c]); else { at[0] = a; at[1] = b; at[2] = c; }
     return true;
   }
-  dispose(): void { this.frame.close(); this.frame.element.remove(); this.images.clear(); this.masks.clear(); this.dots.clear(); }
+  dispose(): void { this.frame.close(); this.frame.element.remove(); this.images.clear(); this.masks.clear(); this.dots.clear(); this.dungeonMap = null; }
 }

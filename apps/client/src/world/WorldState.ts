@@ -454,6 +454,11 @@ export class WorldState {
   handOf: (moverId: number, hand: 'right' | 'left') => Vec3 | null = () => null;
   /** Piece 7 M2: the own missiles' ids and their SFX_ID (`OwnShots`, the world screen's); none, none sent. */
   shots: Pick<OwnShots, 'register'> | null = null;
+  /**
+   * custom (owner 2026-12-02, the daily dungeon's walls): the ground the own mover alone walks on (the world screen's
+   * `ground` with the run's walls as NOMOVE land, dungeon/dungeonGoal.ts `wallGround`); null: the shared `ground`.
+   */
+  ownGround: Ground | null = null;
 
   constructor(
     private readonly data: GameData,
@@ -848,7 +853,7 @@ export class WorldState {
         continue;
       }
       if (m.added.isPlayer) this.petStep(m); // pets R1: a pet made here is stepped later in this loop
-      stepMover(m, this.find, this.ground);
+      stepMover(m, this.find, m.isSelf && this.ownGround !== null ? this.ownGround : this.ground);
       const flight = m.act.flight;
       if (flight === null) continue;
       // UnequipRide (MoverEquip.cpp:2575-2583): NOFLY land, or a world without flight, takes the ride off here

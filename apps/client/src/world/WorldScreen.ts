@@ -241,6 +241,12 @@ import { PetFilterWindow } from './hud/petFilterWindow';
 import { TeleportWindow } from './hud/teleportWindow'; // custom (owner 2026-11-19)
 import { DungeonHud, NO_RUN } from './dungeon/dungeonHud'; // custom (owner 2026-12-01): the daily dungeon
 import type { DungeonRunInfo } from './dungeon/dungeonWindow';
+// custom (owner 2026-12-02): the daily dungeon's goals, walls and timer
+import type { DungeonWall } from '@flyffweb/protocol';
+import { NO_GOAL, NO_WALLS, activeGoal, goalStateOf, wallGround } from './dungeon/dungeonGoal';
+import { buildDungeonMap } from './dungeon/dungeonMap';
+import type { DungeonGoalState } from './dungeon/dungeonGoal';
+import { DungeonBarriers } from './dungeon/dungeonBarriers';
 import { ItemDirectoryWindow } from './directory/itemDirectoryWindow'; // custom (owner 2026-11-24)
 import { loadItemDirectory } from './directory/directoryData'; // custom (owner 2026-11-24)
 import { QuickJobChangeWindow } from './jobs/quickJobChangeWindow'; // custom (owner 2026-11-20)
@@ -541,6 +547,13 @@ export class WorldScreen {
     // Piece 7 M5: the water (the 85 m floor over cloud) and the world's size (ClipX, ClipZ) of the flight collision
     waterTexture: (x, z) => this.stage?.ground().waterTexture?.(x, z) ?? null,
   };
+  /**
+   * custom (owner 2026-12-02, the daily dungeon's walls): the ground the own mover walks on (`WorldState.ownGround`):
+   * `ground`, with the run's walls as NOMOVE land in the run's world (dungeon/dungeonGoal.ts `wallGround`), for a move
+   * from where the own mover stands. A tap's walk and Auto Play's walk go by it as any other step, so they stop there.
+   */
+  private readonly ownGround: Ground = wallGround(this.ground, () => this.dungeonWalls(),
+    () => this.world?.self()?.act.body.pos ?? null);
   /** Piece 7 M5: the own flier's controls, the phone's flight buttons, and the turbo gauge. */
   private flightControl: FlightControl | undefined;
   private flightButtons: FlightButtons | undefined;
@@ -883,6 +896,15 @@ export class WorldScreen {
   private personalShop: PersonalShop | undefined;
   private vendorRevision = -1;
   private minimap: Minimap | undefined;
+  /**
+   * custom (owner 2026-12-02, "show the navigation inside dungeon"): the Navigator the run's map was asked for, the walls
+   * and the key (world and walls) it was made for (`syncDungeonMap`); and the goal's monsters still to kill, by its goal.
+   */
+  private dungeonMapOwner: Minimap | undefined;
+  private dungeonMapWalls: unknown = null;
+  private dungeonMapKey = '';
+  private goalMonstersOf: unknown = null;
+  private goalMonsterIds: ReadonlySet<number> = new Set();
   /** The world map (Piece 6 M1), its catalog (null without one) and its monster switch, kept across world changes. */
   private worldMap: WorldMap | undefined;
   private worldMapData: WebWorldMap | null = null;
@@ -953,6 +975,14 @@ export class WorldScreen {
    */
   private dungeonHud: DungeonHud | undefined;
   private dungeonRun: DungeonRunInfo = NO_RUN;
+  /**
+   * custom (owner 2026-12-02): the run's goal, time and walls (DUNGEON_GOAL), kept across a world change as the run is (the
+   * World sends it right after the REPLACE, before the arrival); the dungeons' names the list gave, for the next HUD; and the
+   * walls' glowing barriers in the stage's scene.
+   */
+  private dungeonGoal: DungeonGoalState = NO_GOAL;
+  private readonly dungeonNames = new Map<number, string>();
+  private dungeonBarriers: DungeonBarriers | undefined;
   /** custom (owner 2026-11-24): the Item Directory, from Start -> Extras; its catalog loads the first time it opens. */
   private itemDirectoryWindow: ItemDirectoryWindow | undefined;
   /** custom (owner 2026-11-20): the Redeem Code window, from the Start menu's Extras folder (codes/redeemCodeWindow.ts). */
@@ -1369,6 +1399,7 @@ export class WorldScreen {
     if (inventoryError !== null) this.page?.overlay.error(`own inventory: ${inventoryError}`);
     // the rules stand the movers on the stage's land and objects once their tiles are in (`ground`)
     this.world = new WorldState(this.data!, this.entry.clock, this.ground, this.own);
+    this.world.ownGround = this.ownGround; // custom (owner 2026-12-02): the daily dungeon's walls
     this.entered = pos;
     this.apply(messages, true);
     // (2026-11-13: the own buffs come with the new world's own ADD_OBJ, read now, as at a log-in: none is carried over)
@@ -1519,7 +1550,8 @@ export class WorldScreen {
       // custom (owner 2026-12-03, pet-filter-save): the account's saved Pet Filter, once after log-in
       if (value.type === 'petFilterSaved') { if (self === undefined || objectId === self.objectId) this.onPetFilterSaved(value); continue; }
       // custom (owner 2026-12-01): the daily dungeon's list, ready check, chest and run (the own player's only)
-      if (value.type === 'dungeonList' || value.type === 'dungeonReady' || value.type === 'dungeonChest' || value.type === 'dungeonRun') {
+      if (value.type === 'dungeonList' || value.type === 'dungeonReady' || value.type === 'dungeonChest' || value.type === 'dungeonRun'
+        || value.type === 'dungeonGoal') { // 2026-12-02: and the goal
         if (self === undefined || objectId === self.objectId) this.onDungeon(value);
         continue;
       }
@@ -1881,6 +1913,9 @@ export class WorldScreen {
     this.speechBubbles = new SpeechBubbleLayer(stage.scene, this.element.ownerDocument, () => performance.now(),
       (key) => this.services?.store.url(key) ?? '');
     this.startEffects(stage, services);
+    // custom (owner 2026-12-02): the run's walls' barriers, in this stage's scene
+    this.dungeonBarriers = new DungeonBarriers(stage.scene);
+    this.syncDungeonWalls();
     // 2026-12-02 (owner: "forsaken tower cant see the exit circle"): the world's effect objects, the dungeon gates' and
     // tower exits' swirl (CObj::Render of a CSfxModel, Obj.cpp:316-325)
     for (const request of worldEffectRequests(stage.manifest.effects ?? [],
@@ -2941,8 +2976,11 @@ export class WorldScreen {
       say: (text) => this.hud?.messages.add(text, this.data?.texts.get('TID_GAME_LACKMONEY')?.color ?? 0xffffffff),
       ownPlayerId: () => this.entry.character.playerId,
       itemName: (id) => this.data?.itemProps.get(id)?.name ?? `Item #${id}`,
+      moverName: (id) => this.data?.movers.get(id)?.name || null, // 2026-12-02: the goal list's monsters
+      names: this.dungeonNames, // 2026-12-02: kept across world changes
     }, doc);
     this.dungeonHud.setRun(this.dungeonRun);
+    this.dungeonHud.setGoal(this.dungeonGoal); // 2026-12-02
     // custom (owner 2026-11-19): the Teleport window: its own lines in the colour of V15's refusals; the World checks it all again
     this.teleportWindow = new TeleportWindow({
       authorization: () => this.world?.self()?.added.player?.authorization ?? 0,
@@ -3525,6 +3563,7 @@ export class WorldScreen {
     }
     this.hud!.element.append(
       this.arenaHud.element, // 2026-11-15 (B5): first, under the windows, as Neuz draws it in the world's background
+      ...this.dungeonHud.goalElements, // custom (owner 2026-12-02): the run's time and goal list, under the windows too
       this.questTracker.element, this.teleporter.frame.element, this.heavenTower.element, ...this.lordHud.elements, this.lordHud.eventIcons, ...this.guildCombatHud.elements,
       this.motionWindow.frame.element, // 2026-11-14
       this.autoPlayWindow.frame.element, this.autoButton.element, this.saverScreen.element, // custom (owner 2026-11-15)
@@ -4632,6 +4671,11 @@ export class WorldScreen {
         stage.camera, drawingSize.x, drawingSize.y);
       this.flightButtons?.update(flying, flying && ownView!.act.accFuel > 0);
 
+      // custom (owner 2026-12-02): the run's walls' barriers shimmer, and stand on land that came in since
+      this.dungeonBarriers?.update(now / 1000, (x, z) => this.ground.terrainHeight(x, z));
+      // (how many are drawn, for the tests and a look in the page's inspector)
+      const barriers = String(this.dungeonBarriers?.drawn ?? 0);
+      if (this.element.dataset.dungeonBarriers !== barriers) this.element.dataset.dungeonBarriers = barriers;
       const { tiles, models } = stage.counts();
       overlay.setCounts({ tiles, models: models + views.count(), textures: this.services!.textures.size() });
       overlay.setMessageCounts(this.session.stats);
@@ -5038,6 +5082,10 @@ this.follow(world, stage);
     this.social?.frame(); // 2026-11-15 (social): the couple window's OnDraw
     this.guildCombatHud?.step(performance.now()); // 2026-11-15: the siege status's count-down
     this.arenaHud?.update(performance.now()); // B5: the arena's count-down, boards and own guild's list
+    // custom (owner 2026-12-02): the run's elapsed time and goal list, under the windows open at the left (the phone's quest
+    // tracker makes way for the list: `data-has-dungeon-goals`, hud/openWindows.ts)
+    this.dungeonHud?.frame(this.worldId);
+    if (this.dungeonHud?.goal.shown === true) this.dungeonHud.goal.placeUnder(this.leftColumnBottom(this.dungeonHud.goal.panel));
     this.buffStatus?.update(self?.buffs.list(buffNow) ?? [], this.data!.skills, buffNow, {
       sm: this.smTimers.list(), level: this.own?.level ?? 1, resist: this.resistElements,
     });
@@ -5157,10 +5205,13 @@ this.follow(world, stage);
       this.questTracker?.update(questState);
       this.questWindow?.update(questState);
     }
+    if (self !== undefined) this.syncDungeonMap(self.act.body.pos); // custom (owner 2026-12-02)
+    const goalMonsters = this.goalMonsters(); // custom (owner 2026-12-02): marked on the run's map
     if (self !== undefined) this.minimap?.update(self.act.body.pos, this.backCamera.heading ?? 0,
       [...world.movers.values()].filter(mover => !mover.isSelf && mover.hp > 0 && !isInvisible(mover) &&
         !isGameMaster(mover.added.player?.authorization ?? 0)).map(mover => ({
         id: mover.objectId, kind: navigatorKind(mover, this.party), name: mover.name, pos: mover.act.body.pos,
+        goal: goalMonsters !== null && mover.kind === 'monster' && goalMonsters.has(mover.added.index),
       })));
     // 2026-11-10: in the Arena "Revive here" is always greyed (CWndRevival::OnDraw, WndField.cpp:12161-12172)
     // custom (owner 2026-12-01): and in a dungeon run with no Scroll of Resurrection left (the World refuses it)
@@ -6093,7 +6144,17 @@ this.follow(world, stage);
    * custom (owner 2026-12-01): a daily dungeon snapshot of the own player. The run is kept here, whether or not the HUD is
    * built, as the next world's HUD starts from it.
    */
-  private onDungeon(message: Extract<WorldMessage, { type: 'dungeonList' | 'dungeonReady' | 'dungeonChest' | 'dungeonRun' }>): void {
+  private onDungeon(
+    message: Extract<WorldMessage, { type: 'dungeonList' | 'dungeonReady' | 'dungeonChest' | 'dungeonRun' | 'dungeonGoal' }>,
+  ): void {
+    // 2026-12-02: the goal, kept as the run is; its walls go up (or down) at once in this world
+    if (message.type === 'dungeonGoal') {
+      this.dungeonGoal = goalStateOf(message, Date.now());
+      this.dungeonHud?.setGoal(this.dungeonGoal);
+      this.syncDungeonWalls();
+      return;
+    }
+    if (message.type === 'dungeonList') for (const dungeon of message.dungeons) this.dungeonNames.set(dungeon.worldId, dungeon.name);
     if (message.type === 'dungeonRun') {
       this.dungeonRun = {
         inside: message.inside, worldId: message.worldId, scrollsLeft: message.scrollsLeft, secondsToLeave: message.secondsToLeave,
@@ -6101,6 +6162,35 @@ this.follow(world, stage);
       };
     }
     this.dungeonHud?.handle(message);
+  }
+
+  /** custom (owner 2026-12-02): the run's walls while inside it and in its world; none otherwise. */
+  private dungeonWalls(): readonly DungeonWall[] {
+    return activeGoal(this.dungeonGoal, this.worldId)?.walls ?? NO_WALLS;
+  }
+
+  /**
+   * custom (owner 2026-12-02): how far down the HUD layer (px) the windows open over the goal list's column reach: the
+   * status window and the party's quick view (it opens under the status window, `quickAt`, 60 + 34 px a member), when
+   * they stand in the upper half of the screen; null when neither does (the list then keeps the style's place).
+   */
+  private leftColumnBottom(panel: HTMLElement): number | null {
+    const layer = this.hud?.element.getBoundingClientRect();
+    if (layer === undefined) return null;
+    const column = panel.getBoundingClientRect();
+    let bottom: number | null = null;
+    for (const frame of [this.hud?.status.frame, this.partyHud?.quick.frame]) {
+      if (frame === undefined || !frame.isOpen) continue;
+      const box = frame.element.getBoundingClientRect();
+      if (box.height === 0 || box.left >= column.right || box.right <= column.left || box.top - layer.top > layer.height / 2) continue;
+      bottom = Math.max(bottom ?? 0, Math.round(box.bottom - layer.top));
+    }
+    return bottom;
+  }
+
+  /** custom (owner 2026-12-02): the barriers drawn for the walls that hold now (`dungeonWalls`). */
+  private syncDungeonWalls(): void {
+    this.dungeonBarriers?.set(this.dungeonWalls(), (x, z) => this.ground.terrainHeight(x, z));
   }
 
   private sayRefusal(refusal: Refusal): void {
@@ -7465,6 +7555,46 @@ this.follow(world, stage);
   }
 
   /** Says an error on the overlay, and in the console with its stack, once for each message. */
+  /**
+   * custom (owner 2026-12-02, "show the navigation inside dungeon"): inside a run the Navigator shows the run's own map
+   * (dungeon/dungeonMap.ts), made once a Navigator, world and walls, from where the player stands (the arrival); outside
+   * a run, the world's own pictures. Each frame, cheap when nothing changed.
+   */
+  private syncDungeonMap(pos: Readonly<Vec3>): void {
+    const minimap = this.minimap;
+    if (minimap === undefined || this.services === undefined || this.stage === undefined) return;
+    const goal = activeGoal(this.dungeonGoal, this.worldId);
+    const walls = goal?.walls ?? null;
+    if (minimap === this.dungeonMapOwner && walls === this.dungeonMapWalls) return;
+    const folder = goal === null ? undefined : this.data?.worlds.get(this.worldId);
+    // in a change of world the World's id is the new one at once, the stage and the Navigator the old ones a while: the
+    // run's map waits for its own world's
+    if (folder !== undefined && minimap.folder !== folder) return;
+    this.dungeonMapWalls = walls;
+    const key = goal === null ? '' : `${this.worldId}:${goal.walls.map((wall) => wall.join(',')).join(';')}`;
+    if (minimap === this.dungeonMapOwner && key === this.dungeonMapKey) return;
+    this.dungeonMapOwner = minimap;
+    this.dungeonMapKey = key;
+    minimap.setDungeonMap(null);
+    if (goal === null || folder === undefined) return;
+    const store = this.services.store;
+    void buildDungeonMap(this.stage.manifest, (x, y) => store.tile(folder, x, y), goal.walls, [pos[0], pos[2]],
+      this.element.ownerDocument).then((map) => {
+      if (map !== null && this.minimap === minimap && this.dungeonMapKey === key) minimap.setDungeonMap(map);
+    }).catch((error: unknown) => this.reportOnce(`dungeon map: ${messageOf(error)}`, error));
+  }
+
+  /** custom (owner 2026-12-02): the mover ids the run's current goal still asks for; null outside a run. */
+  private goalMonsters(): ReadonlySet<number> | null {
+    const goal = activeGoal(this.dungeonGoal, this.worldId);
+    if (goal === null) return null;
+    if (goal !== this.goalMonstersOf) {
+      this.goalMonstersOf = goal;
+      this.goalMonsterIds = new Set(goal.lines.filter((line) => line.killed < line.total).map((line) => line.monster));
+    }
+    return this.goalMonsterIds;
+  }
+
   private reportOnce(message: string, error: unknown): void {
     if (this.reported.has(message)) return;
     this.reported.add(message);
@@ -7569,6 +7699,8 @@ this.follow(world, stage);
     this.indicators?.dispose();
     this.pendingAttackEmotes.clear();
     this.speechBubbles?.dispose();
+    this.dungeonBarriers?.dispose(); // custom (owner 2026-12-02): `dungeonGoal` stays for the next world
+    this.dungeonBarriers = undefined;
     this.effectRenderer?.dispose();
     this.effectTextures?.dispose();
     this.effectModels?.dispose();
