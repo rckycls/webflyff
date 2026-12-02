@@ -106,6 +106,8 @@ export class TaskMenu {
   private readonly doc: Document;
   private readonly picture: string;
   private readonly lines: HTMLButtonElement[] = [];
+  /** custom (owner 2026-12-03): each applet's line by its id (`setShown`). */
+  private readonly appletLines = new Map<number, HTMLButtonElement>();
   private readonly folders: Folder[] = [];
   private slices: HTMLElement[] = [];
   private columns = 0;
@@ -190,7 +192,19 @@ export class TaskMenu {
       this.close();
       this.choose(id);
     });
+    this.appletLines.set(id, line);
     return line;
+  }
+
+  /**
+   * custom (owner 2026-12-03: "Make the Advance Assist for admin only now"): an applet's line shown or left out (a folder's
+   * line only: the top level keeps its count for its columns). Nothing changes when it already is so.
+   */
+  setShown(id: number, shown: boolean): void {
+    const line = this.appletLines.get(id);
+    if (line === undefined || line.hidden === !shown) return;
+    line.hidden = !shown;
+    line.style.display = shown ? '' : 'none'; // the sub-menu's lines are display: block (style.css)
   }
 
   /**
