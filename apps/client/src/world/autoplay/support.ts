@@ -14,9 +14,8 @@
  * near (the bot walks closer), and a hurt partner or self holds the buffs back while a heal for them waits.
  */
 import type { Vec3 } from '@flyffweb/protocol';
-import { BUFF_SKILL } from '../buffs';
 import type { BuffShown } from '../buffs';
-import { buffDue } from './buffs';
+import { skillBuffDue } from './buffs';
 import type { AutoPlaySettings } from './settings';
 import { groundDistance } from './targets';
 import { potsBlocked } from './zones';
@@ -90,6 +89,12 @@ export interface SupportInput {
   resurrectSkill: number | null;
   /** The skill id in a slot (a skill's buff is keyed by it). */
   buffSkillId: (skillIndex: number) => number | undefined;
+  /**
+   * 2026-12-03 (autoplay-support-16): a buff of slot `skillIndex` on mover `targetId` the World took (its USESKILL came
+   * back) and that has not shown yet: the World puts it on at the cast's hit, after the casting time, so it is not cast
+   * again meanwhile and the next slot goes. None: nothing waits.
+   */
+  landing?: (skillIndex: number, targetId: number) => boolean;
 }
 
 export type SupportAction =
@@ -156,6 +161,8 @@ export function partyOnlySlots(input: SupportInput): number[] {
  * 2026-12-02 (autoplay-rm): a heal or buff only where it lands (`skillReach`): a party skill with the partner in the party
  * and closer than its range less `PARTY_MARGIN` (farther: follow first), never one out of the party, a skill on oneself
  * kept up on oneself; no buff while a heal for someone hurt waits (`healWaiting`).
+ * 2026-12-03 (autoplay-support-16): a buff cast and not shown yet (`landing`) is passed over, and an event buff of the NPC
+ * buffer counts as the Assist buff it stands for (`skillBuffDue`).
  */
 export function pickSupportAction(input: SupportInput): SupportAction {
   const { self, partner, settings, ready } = input;
@@ -186,10 +193,11 @@ export function pickSupportAction(input: SupportInput): SupportAction {
       const mine = r.kind === 'self';
       const lands = mine ? 'yes' : onPartner(skillIndex);
       const list = mine ? self.buffs : partner.buffs;
-      if (lands === 'never' || list === undefined) continue;
-      if (!buffDue(list.find((b) => b.buffType === BUFF_SKILL && b.id === id))) continue;
+      const targetId = mine ? self.objectId : partner.objectId;
+      if (lands === 'never' || list === undefined || input.landing?.(skillIndex, targetId) === true) continue;
+      if (!skillBuffDue(list, id)) continue;
       if (lands === 'far') { closer = true; continue; }
-      return { kind: 'cast', skillIndex, targetId: mine ? self.objectId : partner.objectId, why: 'buff' };
+      return { kind: 'cast', skillIndex, targetId, why: 'buff' };
     }
   }
   if (closer || groundDistance(self.pos, partner.pos) > FOLLOW_FAR) return { kind: 'follow', targetId: partner.objectId };

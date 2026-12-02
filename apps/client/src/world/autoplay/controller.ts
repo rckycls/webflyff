@@ -5,7 +5,7 @@
  * hand (docs/superpowers/specs/2026-11-15-auto-play-design.md).
  */
 import type { InventoryItem, Vec3 } from '@flyffweb/protocol';
-import { buffOf, itemBuffOn, pickBuff } from './buffs';
+import { buffOf, itemBuffOn, pickBuff, skillBuffDue } from './buffs';
 import type { BuffShown } from '../buffs';
 import { PotionPacer, countOf, findStack, gaugeOf, pickPotion } from './potions';
 import { FAILS_TO_SKIP, SkillTimers, pickReadySkill } from './skillTimers';
@@ -153,6 +153,15 @@ const CAST_SAFETY_MS = 5000;
 export const RESURRECT_AGAIN_MS = 10_000;
 /** A buff item's buff is looked for this long after its use; none: the entry is skipped (ms). */
 const ITEM_BUFF_SEEN_MS = 3000;
+/**
+ * 2026-12-03 (autoplay-support-16, owner: an FSRM "always spam buff the first buff on the slot"): the World puts a skill's
+ * buff on at the cast's hit (`OnMagicSkill`, `ApplySkill`), after the casting time (1 s for every Assist and Ringmaster
+ * buff, 5 s for the longest of V15) and the release, well after its USESKILL answer; the next decision came 1 s after the
+ * answer (CAST_GAP_MS), saw the buff still missing and cast the same slot again. A buff the World took waits this long
+ * to show (the next slots go meanwhile); not shown by then, it may be cast again, and after FAILS_TO_SKIP such casts in a
+ * row its slot is skipped for the run, said once (ms).
+ */
+export const BUFF_LANDS_MS = 8000;
 /** 2026-11-17 (owner, "avoid obstacles"): no step closer and no attack for this long, still farther than SIDE_FAR: blocked (ms). */
 const BLOCKED_MS = 1500;
 /** Farther than this from the target the bot walks; nearer, a standstill is a fight, not an obstacle (m). */
@@ -163,6 +172,9 @@ const SIDE_STEP_MS = 1200;
 const SIDE_STEPS = 2;
 /** A move of this much is a step closer (or away): the bot is not blocked (m). */
 const MOVED = 0.3;
+
+/** 2026-12-03 (autoplay-support-16): a buff awaited (`AutoPlay.landing`): the skill slot's on the mover. */
+const landingKey = (skillIndex: number, targetId: number): string => `${skillIndex}@${targetId}`;
 
 export class AutoPlay {
   private readonly pacer = new PotionPacer();
@@ -228,6 +240,12 @@ export class AutoPlay {
   private readonly clientFails = new Map<number, number>();
   /** 2026-11-30 (blinkpool): skill slots refused FAILS_TO_SKIP times in a row: never cast again this run. */
   private readonly failedSkills = new Set<number>();
+  /** 2026-12-03 (autoplay-support-16): the buff slot cast last and on whom, until the server answers it. */
+  private buffCast: { skillIndex: number; targetId: number } | null = null;
+  /** 2026-12-03: the buffs the World took that have not shown yet (`landingKey`), and since when (BUFF_LANDS_MS). */
+  private readonly landing = new Map<string, { skillIndex: number; targetId: number; at: number }>();
+  /** 2026-12-03: the buff slots taken and never shown, in a row (FAILS_TO_SKIP of them skip the slot). */
+  private readonly noShows = new Map<number, number>();
   /** An error inside Auto Play (WorldScreen reports it once). */
   onError: (error: unknown) => void = () => {};
 
@@ -376,6 +394,9 @@ export class AutoPlay {
     this.clientFails.clear();
     this.failedSkills.clear();
     this.partyOnlySaid.clear();
+    this.buffCast = null;
+    this.landing.clear();
+    this.noShows.clear();
   }
 
   /** Stops the farm bot and says why (once). */
@@ -490,12 +511,19 @@ export class AutoPlay {
         // 2026-12-02 (resurrection-confirm): the partner now has the confirm box: no Resurrection again for a while
         if (e.skillIndex === this.resurrectCast) this.resurrectHold = now + RESURRECT_AGAIN_MS;
         this.resurrectCast = null;
+        // 2026-12-03 (autoplay-support-16): a buff taken: it shows at the cast's hit, not cast again before (BUFF_LANDS_MS)
+        if (this.buffCast?.skillIndex === e.skillIndex) {
+          const { skillIndex, targetId } = this.buffCast;
+          this.landing.set(landingKey(skillIndex, targetId), { skillIndex, targetId, at: now });
+          this.buffCast = null;
+        }
         this.timers.ok(e.skillIndex, now);
         this.clientFails.delete(e.skillIndex);
         this.answered(now);
         break;
       case 'skillRefused':
         this.timers.refused(e.skillIndex >= 0 ? e.skillIndex : this.lastSkill ?? -1, now);
+        this.buffCast = null;
         this.answered(now);
         break;
       case 'skillFailed':
@@ -529,6 +557,7 @@ export class AutoPlay {
    */
   private clientFailed(skillIndex: number, name: string, now: number): void {
     if (skillIndex !== this.lastSkill) return;
+    this.buffCast = null;
     this.timers.refused(skillIndex, now);
     this.answered(now);
     const fails = (this.clientFails.get(skillIndex) ?? 0) + 1;
@@ -606,10 +635,11 @@ export class AutoPlay {
     if (self === undefined) return;
     for (const [id, at] of this.hittingUs) if (now - at > HITTING_US_MS) this.hittingUs.delete(id);
     const at = self.act.body.pos;
+    this.settleLanding(now, self.objectId, (id) => (id === self.objectId ? h.buffs() : null));
 
     if (this.target !== null && this.fight(self, now)) return;
     if (this.hittingUs.size === 0 && this.lootStep(now)) return;
-    if (this.hittingUs.size === 0 && this.buffStep(now)) return;
+    if (this.hittingUs.size === 0 && this.buffStep(now, self.objectId)) return;
 
     const fromHome = groundDistance(at, this.anchor);
     // 2026-11-18 (owner): with the centre at the last kill the bot never walks back ("not go back to original position")
@@ -685,7 +715,11 @@ export class AutoPlay {
       reach: (i) => skillReach(h.supportSkill(i)),
       // 2026-12-02 (resurrection-confirm): none while the partner has a Resurrection's box to answer
       resurrectSkill: now < this.resurrectHold ? null : h.resurrectSkill(), buffSkillId: (i) => h.buffSkillId(i),
+      // 2026-12-03 (autoplay-support-16): a buff taken and not shown yet is not cast again; the next slot goes
+      landing: (i, targetId) => this.landing.has(landingKey(i, targetId)),
     };
+    this.settleLanding(now, self.objectId,
+      (id) => (id === self.objectId ? input.self.buffs ?? [] : id === partner.objectId && !partner.dead ? partner.buffs : null));
     this.sayPartyOnly(input);
     const action = pickSupportAction(input);
     const canCast = now >= this.castWait && !h.chainBusy();
@@ -698,10 +732,11 @@ export class AutoPlay {
       return;
     }
     // 2026-12-02 (autoplay-rm): a heal for someone hurt waits (MP, timer, range): no own buff takes its MP or its cast
-    if (this.buffStep(now, !healWaiting(input))) return;
+    // 2026-12-03 (autoplay-support-16): the own buffs cast on oneself (`aimSelf`), the partner being the focus here
+    if (this.buffStep(now, self.objectId, !healWaiting(input), true)) return;
     if (action.kind === 'cast') {
       this.phase = 'buffing';
-      if (canCast) this.cast(now, () => h.castOn(action.skillIndex, action.targetId), action.skillIndex);
+      if (canCast) this.cast(now, () => h.castOn(action.skillIndex, action.targetId), action.skillIndex, action.targetId);
       return;
     }
     if (action.kind === 'follow') {
@@ -809,19 +844,59 @@ export class AutoPlay {
     return false;
   }
 
-  /** Casts (a wand's held press let go first: a press during a chain ends it) and waits for the server's answer. */
-  private cast(now: number, use: () => void, skill: number | null): void {
+  /**
+   * Casts (a wand's held press let go first: a press during a chain ends it) and waits for the server's answer.
+   * 2026-12-03 (autoplay-support-16): `buffOn`, the mover a buff cast is for (its buff is then awaited there, `landing`).
+   */
+  private cast(now: number, use: () => void, skill: number | null, buffOn: number | null = null): void {
     this.letGoWand();
     this.lastSkill = skill;
+    this.buffCast = skill !== null && buffOn !== null ? { skillIndex: skill, targetId: buffOn } : null;
     this.castWait = now + CAST_SAFETY_MS;
     use();
   }
 
   /**
+   * 2026-12-03 (autoplay-support-16): the buffs the World took, looked for on their movers (`buffsOn`: its buffs, or null
+   * when it is out of view or dead, which says nothing): shown, the wait is over; not shown in BUFF_LANDS_MS, the slot may
+   * be cast again, and after FAILS_TO_SKIP such casts in a row it is skipped for the run, said once.
+   */
+  private settleLanding(now: number, selfId: number, buffsOn: (objectId: number) => readonly BuffShown[] | null): void {
+    for (const [key, { skillIndex, targetId, at }] of this.landing) {
+      const id = this.hooks.buffSkillId(skillIndex), buffs = buffsOn(targetId);
+      if (id === undefined || buffs === null) {
+        this.landing.delete(key);
+        continue;
+      }
+      if (!skillBuffDue(buffs, id)) {
+        this.landing.delete(key);
+        this.noShows.delete(skillIndex);
+        continue;
+      }
+      if (now - at < BUFF_LANDS_MS) continue;
+      this.landing.delete(key);
+      // a party skill (Geburah Tiphreth) reaches only who stands in its range at the hit: missed, it is just cast again
+      if (skillReach(this.hooks.supportSkill(skillIndex)).kind === 'party') continue;
+      const times = (this.noShows.get(skillIndex) ?? 0) + 1;
+      this.noShows.set(skillIndex, times);
+      if (times < FAILS_TO_SKIP || this.failedSkills.has(skillIndex)) continue;
+      this.failedSkills.add(skillIndex);
+      const name = this.hooks.supportSkill(skillIndex)?.name ?? 'A buff';
+      const on = targetId === selfId ? '' : ` on ${this.settings.support.partnerName || 'your partner'}`;
+      this.hooks.say(`Auto Play: ${name} showed no buff${on}, so it is skipped.`);
+    }
+  }
+
+  /**
    * Between fights: the first buff of the list that is missing or ending, standing still; true while one is cast.
    * 2026-12-02 (autoplay-rm): `castNew` false only waits for a buff already cast (Support holding the buffs for a heal).
+   * 2026-12-03 (autoplay-support-16, owner: an FSRM "always spam buff the first buff on the slot"): `aimSelf`, Support's:
+   * the buff is cast on oneself (`castOn`). A skill pressed goes at the focus (`SkillUse.useSlot`), and in Support that is
+   * the partner (targeted for "Use target", and by each cast on them): Cannon Ball (`WUI_TARGETINGOBJ`, `EXT_ANOTHERWITH`)
+   * went on the partner, the own buff never showed, and the first one was cast again for ever, the partner's list never
+   * reached. A buff cast and not shown yet (`landing`) is not cast again; its slot `selfId`'s.
    */
-  private buffStep(now: number, castNew = true): boolean {
+  private buffStep(now: number, selfId: number, castNew = true, aimSelf = false): boolean {
     const h = this.hooks;
     if (this.buffing && now < this.castWait) { this.phase = 'buffing'; return true; }
     this.buffing = false;
@@ -837,6 +912,7 @@ export class AutoPlay {
     if (!castNew || list.length === 0 || now < this.castWait || h.chainBusy() || !h.standing()) return false;
     const usable = (e: BuffEntry): boolean => (e.kind === 'skill'
       ? this.skillUsable(e.index) && h.skillCostOk(e.index) && this.timers.ready(e.index, now)
+        && !this.landing.has(landingKey(e.index, selfId))
       : !this.noBuffItems.has(e.index) && this.itemBuff === null && findStack(h.inventory(), e.index) !== undefined
         && h.cooldownLeft(e.index) === 0);
     const entry = pickBuff(list, h.buffs(), (e) => buffOf(e, (i) => h.buffSkillId(i)), usable, now);
@@ -844,7 +920,7 @@ export class AutoPlay {
     if (entry.kind === 'skill') {
       this.phase = 'buffing';
       this.buffing = true;
-      this.cast(now, () => h.useSkill(entry.index), entry.index);
+      this.cast(now, aimSelf ? () => h.castOn(entry.index, selfId) : () => h.useSkill(entry.index), entry.index, selfId);
       return true;
     }
     // an item: used at once (nothing answers it), its buff looked for 3 s later; the bot does not stand for it

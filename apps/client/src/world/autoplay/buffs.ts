@@ -39,14 +39,38 @@ export function buffDue(on: BuffShown | undefined): boolean {
   return on === undefined || (on.totalMs > 0 && on.leftMs < Math.min(BUFF_RECAST_MS, on.totalMs / 4));
 }
 
-/** The first entry whose buff is missing or ending (`buffDue`), and that can be used now. */
+/**
+ * 2026-12-03 (autoplay-support-16): the NPC buffer's event buffs (`SI_GEN_EVE_*`, `Resource/defineSkill.h:243-246`, the
+ * town's Buff Pang gives them), by the Assist skill each stands for. They are buffs of other ids, and the World refuses
+ * the Assist's own skill on a mover that has one (`__NPC_BUFF`, `CMover::DoUseSkill`, `_Common/MoverSkill.cpp`), telling
+ * only that mover (`TID_GAME_NPCBUFF_FAILED`): the bot saw its buff missing and cast it again every 3 s for an hour.
+ */
+const EVENT_TWINS: ReadonlyMap<number, number> = new Map([
+  [114, 317], // SI_ASS_CHEER_QUICKSTEP, SI_GEN_EVE_QUICKSTEP
+  [20, 318], // SI_ASS_CHEER_HASTE, SI_GEN_EVE_HASTE
+  [49, 319], // SI_ASS_CHEER_HEAPUP, SI_GEN_EVE_HEAPUP
+  [116, 320], // SI_ASS_CHEER_ACCURACY, SI_GEN_EVE_ACCURACY
+]);
+
+/**
+ * Whether the buff of skill `skillId` is due on a mover with `buffs` (`buffDue`). 2026-12-03 (autoplay-support-16): never
+ * while the event buff standing for it is on (`EVENT_TWINS`), which the World does not let it go over.
+ */
+export function skillBuffDue(buffs: readonly BuffShown[], skillId: number): boolean {
+  const twin = EVENT_TWINS.get(skillId);
+  if (twin !== undefined && buffs.some((b) => b.buffType === BUFF_SKILL && b.id === twin)) return false;
+  return buffDue(buffs.find((b) => b.buffType === BUFF_SKILL && b.id === skillId));
+}
+
+/** The first entry whose buff is missing or ending (`buffDue`, a skill's `skillBuffDue`), and that can be used now. */
 export function pickBuff(list: readonly BuffEntry[], buffs: readonly BuffShown[],
   of: (e: BuffEntry) => { buffType: number; id: number } | null, usable: (e: BuffEntry) => boolean, _now: number): BuffEntry | null {
   for (const entry of list) {
     const key = of(entry);
     if (key === null) continue;
-    const on = buffs.find((b) => b.id === key.id && (b.buffType === key.buffType || (key.buffType === BUFF_ITEM && b.buffType === BUFF_ITEM2)));
-    if (buffDue(on) && usable(entry)) return entry;
+    const due = key.buffType === BUFF_SKILL ? skillBuffDue(buffs, key.id)
+      : buffDue(buffs.find((b) => b.id === key.id && (b.buffType === key.buffType || (key.buffType === BUFF_ITEM && b.buffType === BUFF_ITEM2))));
+    if (due && usable(entry)) return entry;
   }
   return null;
 }

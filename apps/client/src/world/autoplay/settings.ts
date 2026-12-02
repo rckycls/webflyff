@@ -44,7 +44,7 @@ export interface AutoPlaySettings {
     /** Heal skill slots, max 2. */
     heals: number[];
     partnerBelow: number; selfBelow: number;
-    /** Buff skill slots cast on the partner, max 8. */
+    /** Buff skill slots cast on the partner, max 16 (2026-12-03, owner: was 8; a saved list of 8 loads as it was). */
     buffs: number[];
     resurrect: boolean;
   };
@@ -73,7 +73,13 @@ export const MAX_READY = 4;
 export const MAX_BUFFS = 8;
 export const MAX_ONLY = 16;
 export const MAX_HEALS = 2;
-export const MAX_PARTNER_BUFFS = 8;
+/**
+ * 2026-12-03 (owner, "Add more slots for Support Tab for buff skill slots"): 16 partner buffs, the Support tab's two rows
+ * of 8, room for a full-support Ringmaster's (was 8).
+ */
+export const MAX_PARTNER_BUFFS = 16;
+/** 2026-12-03: the partner buffs' slots in each row of the Support tab. */
+export const PARTNER_BUFFS_PER_ROW = 8;
 const STORE_KEY = 'flyffweb.autoPlay.';
 
 export function defaultSettings(): AutoPlaySettings {

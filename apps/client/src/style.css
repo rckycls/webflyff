@@ -5969,6 +5969,12 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-auto-play .auto-support { display: flex; flex-direction: column; gap: 5px; }
 .hud-auto-play .auto-support-partner { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hud-auto-play .auto-support .auto-farm-caption { width: 84px; }
+/* 2026-12-03 (owner, "Add more slots for Support Tab for buff skill slots"): the 16 partner buffs, two rows of 8 under
+   their caption (8 slots of 34 px and their gaps, 293 px, fit the page; beside the caption they would not) */
+.hud-auto-play .auto-slot-row.auto-slot-grid {
+  display: grid; grid-template-columns: repeat(var(--auto-slot-columns, 8), 34px); gap: 3px; justify-content: start;
+}
+.hud-auto-play .auto-slot-row.auto-slot-grid > .auto-farm-caption { grid-column: 1 / -1; width: auto; }
 /* 2026-11-17: the Backpack (hud/pocket/bagExWindow.ts; docs/2026-11-17-extra-bag-research.md §3). CWndBagEx is
    InventoryBag.tga (the boxes and the "Bag.1" "Bag.2" words are in it); each grid is CWndItemCtrl's cells of 32 px, 6 across,
    by position, the hovered item 4 px larger, a stack's count at the bottom right; InventoryBagEff.tga at alpha 150 over a

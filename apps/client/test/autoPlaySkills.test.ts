@@ -83,6 +83,17 @@ describe('isBuffItemProp', () => {
   });
 });
 
+describe('pickBuff: the NPC buffer\'s event buffs (2026-12-03, autoplay-support-16)', () => {
+  it('an event Quick Step (317) on counts as the Assist\'s Quick Step (114): the World refuses that over it', () => {
+    const list: BuffEntry[] = [{ kind: 'skill', index: 5 }, { kind: 'skill', index: 6 }];
+    const of = (e: BuffEntry) => buffOf(e, (slot) => (slot === 5 ? 114 : slot === 6 ? 50 : undefined));
+    const on = (id: number) => ({ buffType: BUFF_SKILL, id, level: 2, leftMs: 3_600_000, totalMs: 3_600_000 });
+    expect(pickBuff(list, [on(317)], of, () => true, 0)).toEqual(list[1]);
+    expect(pickBuff(list, [on(317), on(50)], of, () => true, 0)).toBeNull();
+    expect(pickBuff(list, [on(50)], of, () => true, 0)).toEqual(list[0]);
+  });
+});
+
 describe('pickBuff: BUFF_ITEM2 (review fix 2026-11-15)', () => {
   it('an item whose buff is kept as BUFF_ITEM2 (3) counts as on', () => {
     const list: BuffEntry[] = [{ kind: 'item', index: 2001 }];

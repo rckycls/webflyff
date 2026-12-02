@@ -14,7 +14,9 @@ import { WindowFrame } from '../frame';
 import { TabPages } from '../guildCombat/tabs';
 import { textButton } from '../numpad';
 import { formatDuration } from '../duration';
-import { BELOW, GAUGE_ROWS, MAX_BUFFS, MAX_HEALS, MAX_PARTNER_BUFFS, MAX_READY, RADIUS, STOP_AFTER } from '../../autoplay/settings';
+import {
+  BELOW, GAUGE_ROWS, MAX_BUFFS, MAX_HEALS, MAX_PARTNER_BUFFS, MAX_READY, PARTNER_BUFFS_PER_ROW, RADIUS, STOP_AFTER,
+} from '../../autoplay/settings';
 import type { AutoPlaySettings, GaugeRow } from '../../autoplay/settings';
 
 /** An item a slot can take: its prop index, name, picture (a URL, or null) and how many the bag holds. */
@@ -257,10 +259,18 @@ export class AutoPlayWindow {
     (list === 'ready' ? skills.ready : list === 'buffs' ? skills.buffs : list === 'heals' ? support.heals : support.buffs).splice(slot, 1);
   }
 
-  private slotRow(list: SlotList, caption: string, size: number, name: string): HTMLElement {
+  /**
+   * 2026-12-03 (owner, "Add more slots for Support Tab for buff skill slots"): `perRow`, slots laid out in rows of that many
+   * under the caption (the 16 partner buffs: two rows of 8, `.auto-slot-grid`).
+   */
+  private slotRow(list: SlotList, caption: string, size: number, name: string, perRow?: number): HTMLElement {
     const doc = this.doc;
     const row = doc.createElement('div');
     row.className = `auto-slot-row auto-${list}`;
+    if (perRow !== undefined) {
+      row.classList.add('auto-slot-grid');
+      row.style.setProperty('--auto-slot-columns', String(perRow));
+    }
     row.append(this.caption(caption));
     const entries = this.entries(list);
     const filled = entries.length;
@@ -399,7 +409,7 @@ export class AutoPlayWindow {
       this.slotRow('heals', 'Heals', MAX_HEALS, 'heal'),
       percent('Heal partner', 'Partner HP', () => support.partnerBelow, (v) => { support.partnerBelow = v; }),
       percent('Heal me', 'My HP', () => support.selfBelow, (v) => { support.selfBelow = v; }),
-      this.slotRow('partnerBuffs', 'Partner buffs', MAX_PARTNER_BUFFS, 'partner buff'),
+      this.slotRow('partnerBuffs', 'Partner buffs', MAX_PARTNER_BUFFS, 'partner buff', PARTNER_BUFFS_PER_ROW),
       this.check('auto-resurrect', 'Resurrect partner', support.resurrect, (on) => { support.resurrect = on; }),
     ];
     if (this.pickingSkill !== null && (this.pickingSkill.list === 'heals' || this.pickingSkill.list === 'partnerBuffs')) {
