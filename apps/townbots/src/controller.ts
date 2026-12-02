@@ -17,7 +17,7 @@ import type { BotBody } from './body';
 import { RealPlayerClaims } from './claims';
 import { AutoPlayFeed, headlessHooks, leaveClaimedFocus } from './hooks';
 import type { PartyHooks } from './hooks';
-import { PartyMembers, PublicParty, acceptsInvite, pickPartner, supportSkills } from './party';
+import { PartyMembers, PartySkills, PublicParty, acceptsInvite, pickPartner, supportSkills } from './party';
 import { LinePicker, Reactor, ShoutFullWatch, TalkTimer, chatLang, isBigRank, langLines, partyNoLines, repliesFor, shoutLine } from './talk';
 import type { PartyBook, PartyMate } from './party';
 import { ignName } from './names';
@@ -27,7 +27,7 @@ import { RenameTimer, mayRename } from './rename';
 import { ReviveWatch } from './revive';
 import { pickCombatSkills } from './combat';
 import type { Gear } from './combat';
-import { FIXED_FALLBACK_MS, FIXED_ROLE, HuntRecovery, StandRole, TrapEscape, VendorRelog, autoPlayWorlds, fixedDuration, homeItem, needsArrival, vendorBreakMs } from './fixedRoles';
+import { FIXED_FALLBACK_MS, FIXED_ROLE, HUNT_FALLBACK_MS, HuntRecovery, StandRole, TrapEscape, VendorRelog, autoPlayWorlds, fixedDuration, homeItem, needsArrival, fallbackMs, vendorBreakMs } from './fixedRoles';
 import { RolePlanner } from './roles';
 import { FarmRole, SpotBook } from './roles/farm';
 import type { FarmPlan } from './roles/farm';
@@ -118,6 +118,8 @@ export class BotController {
   private readonly invitedAt = new Map<string, number>();
   /** 2026-12-02: a roster party's bot: its party public while it leads it, and Party Finder joiners taken out. */
   private readonly publicParty: PublicParty | undefined;
+  /** 2026-12-02 (owner: bot parties high level, using party skills): its party advanced, and its skills while it leads it. */
+  private readonly partySkills: PartySkills | undefined;
   /** 2026-11-24: when a sold-out vendor last relogged for its restock. */
   private readonly relogs = new VendorRelog(Date.now());
   /** When a party's leader next looks for its mates in view (ms). */
@@ -148,7 +150,7 @@ export class BotController {
       return playerId !== undefined && this.party.has(playerId);
     };
     this.rename = new RenameTimer(w.random, () => Date.now(), body.spec.renameSoon);
-    this.talkTimer = new TalkTimer(w.random, () => Date.now());
+    this.talkTimer = new TalkTimer(w.random, () => Date.now(), w.settings.talk?.lineWaitSeconds);
     this.talkLines = new LinePicker(w.random);
     this.langShouts = new LinePicker(w.random);
     this.reactor = new Reactor(w.random, () => Date.now(), (line) => this.say('nearby', typeLine(line, this.typing, w.random)));
@@ -184,6 +186,14 @@ export class BotController {
         ownName: () => this.name,
         isBot: (other) => w.botNames.has(other),
       });
+      this.partySkills = new PartySkills({
+        changeTroup: (name) => {
+          w.log(`${this.name} makes its party an advanced party: ${name}`);
+          session()?.sendChangeTroup(name);
+        },
+        useSkill: (skill) => session()?.sendPartySkillUse(skill),
+      }, w.settings.talk?.partyNames?.[body.spec.party], w.random, () => Date.now(), () => body.self()?.added.player?.playerId,
+      (line) => w.log(`${this.name}: ${line}`));
     }
     this.safety = new SafetyNet((why) => {
       w.log(`${this.name}: ${why}`);
@@ -193,6 +203,7 @@ export class BotController {
       if (message.type === 'setPlayerName') this.renamed(message.playerId, message.name);
       this.party.onMessage(message);
       this.publicParty?.onMessage(message);
+      this.partySkills?.onMessage(message);
       this.shoutFull.onMessage(message);
       // an invite from its own party's leader is taken; every other one is refused, as before
       if (!(message.type === 'partyRequest' && this.takeInvite(message.leaderName, message.leader, message.member))) this.refusals.onMessage(objectId, message);
@@ -275,6 +286,9 @@ export class BotController {
     this.renameStep();
     this.inviteMates(now);
     this.publicParty?.step();
+    // 2026-12-02: its party's skills while it hunts at its spot (Link Attack only while it fights)
+    const hunt = this.runner instanceof FarmRole ? this.runner : undefined;
+    this.partySkills?.step(hunt?.hunting() === true, hunt?.busy() === true);
     this.talkStep(now);
     if (!this.w.fighting.allowed && this.runner?.role === 'farming') {
       this.runner.stop();
@@ -360,6 +374,7 @@ export class BotController {
     if (sessionOver) {
       this.party.ids = [];
       this.publicParty?.reset();
+      this.partySkills?.reset();
     }
     this.runner?.stop();
     this.runner = undefined;
@@ -474,7 +489,7 @@ export class BotController {
     const until = Date.now() + fixedDuration(own, this.w.random);
     let runner = this.make(FIXED_ROLE[own], () => Math.max(0, until - Date.now()));
     if (runner === undefined) {
-      const wait = Date.now() + FIXED_FALLBACK_MS;
+      const wait = Date.now() + fallbackMs(own);
       runner = new AfkRole(this.w.region.places.town, this.io(), () => Math.max(0, wait - Date.now()));
     }
     this.runner = runner;
@@ -522,7 +537,7 @@ export class BotController {
     const wing = itemId === undefined ? undefined : [...this.bag().values()].find((it) => it.itemId === itemId && it.count > 0);
     if (wing !== undefined) this.body.session?.sendUseItem(wing.objectId);
     this.w.log(`${this.name}: ${why}: ${wing === undefined ? 'no Blinkwing, rests here' : 'a Blinkwing home'}, then rests`);
-    const now = Date.now(), castUntil = wing === undefined ? now : now + HOME_CAST_MS, restUntil = now + FIXED_FALLBACK_MS;
+    const now = Date.now(), castUntil = wing === undefined ? now : now + HOME_CAST_MS, restUntil = now + HUNT_FALLBACK_MS;
     const town = this.w.region.places.town, io = this.io();
     let rest: AfkRole | undefined;
     this.runner = {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIXED_FALLBACK_MS, FIXED_ROLE, HuntRecovery, StandRole, VendorRelog, autoPlayWorlds, fixedDuration, homeItem, needsArrival, vendorBreakMs } from '../src/fixedRoles';
+import { FIXED_FALLBACK_MS, FIXED_ROLE, HUNT_FALLBACK_MS, HuntRecovery, StandRole, fallbackMs, VendorRelog, autoPlayWorlds, fixedDuration, homeItem, needsArrival, vendorBreakMs } from '../src/fixedRoles';
 
 const MIN = 60_000;
 
@@ -30,18 +30,23 @@ describe('fixed roles', () => {
     expect(FIXED_ROLE).toEqual({ idle: 'afk', patrol: 'wandering', hunter: 'farming', vendor: 'shop', giants: 'giants' });
   });
 
-  it('idles 10-25 minutes, patrols 20-60, hunts 1-3 hours, keeps its shop open 20-40, then starts the same role again', () => {
+  it('idles 10-25 minutes, patrols 20-60, hunts 1.5-4 hours (2026-12-02), keeps its shop open 20-40, then the same again', () => {
     expect(fixedDuration('idle', () => 0)).toBe(10 * MIN);
     expect(fixedDuration('idle', () => 0.999999)).toBeLessThan(25 * MIN + 1);
     expect(fixedDuration('patrol', () => 0)).toBe(20 * MIN);
-    expect(fixedDuration('hunter', () => 0)).toBe(60 * MIN);
-    expect(fixedDuration('hunter', () => 0.999999)).toBeLessThan(180 * MIN + 1);
+    expect(fixedDuration('hunter', () => 0)).toBe(90 * MIN);
+    expect(fixedDuration('hunter', () => 0.999999)).toBeLessThan(240 * MIN + 1);
     expect(fixedDuration('vendor', () => 0)).toBe(20 * MIN);
     expect(fixedDuration('vendor', () => 0.999999)).toBeLessThan(40 * MIN + 1);
   });
 
-  it('waits five minutes when its role cannot start (every spot taken)', () => {
+  it('waits five minutes when its role cannot start (every spot taken); a hunter or giants bot two (2026-12-02)', () => {
     expect(FIXED_FALLBACK_MS).toBe(5 * MIN);
+    expect(HUNT_FALLBACK_MS).toBe(2 * MIN);
+    expect(fallbackMs('hunter')).toBe(2 * MIN);
+    expect(fallbackMs('giants')).toBe(2 * MIN);
+    expect(fallbackMs('idle')).toBe(5 * MIN);
+    expect(fallbackMs('vendor')).toBe(5 * MIN);
   });
 });
 

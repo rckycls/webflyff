@@ -5,7 +5,9 @@ plays them with the client's own world code (no browser, no graphics): they farm
 keep a shop or stand idle (now and then in combat stance), and switch between those now and then. They never sit, and
 never stand on a town place another bot holds. Each lives in one region (a town and its fields), and every 5-7 hours
 renames itself with a Scroll of Name Change. They say no to every request. A bots' hunting party is public in the
-Party Finder; a player who joins one from there gets a friendly whisper and is taken out of it again.
+Party Finder; a player who joins one from there gets a friendly whisper and is taken out of it again. Its leader makes
+it an advanced party with the name the settings give it, and keeps the party skills on while the party hunts (the
+World keeps a party of town bots only at a high party level, with points: server patch townbots-hunt).
 
 Nothing here names any bot. Everything specific (the accounts, names, word lists, lines, places and items) is in the
 settings file the server's install script writes.

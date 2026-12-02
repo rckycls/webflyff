@@ -173,6 +173,21 @@ export interface TalkPlan {
   /** How long a bot waits after a talk before it starts another, from and to (seconds; 600-1200 when not given). */
   scriptWaitSeconds?: [number, number];
   /**
+   * 2026-12-02 (owner: "lessen bot dialogs"): the share (0-1) of the bots with no language of their own that talk in one
+   * of `chatLangs`, picked by account (the same ones every time); 1 when not given (all of them).
+   */
+  chatShare?: number;
+  /** 2026-12-02: how long a bot waits between two of its small-talk lines, from and to (seconds; 480-1200 when not given). */
+  lineWaitSeconds?: [number, number];
+  /** 2026-12-02: the chance (0-1) that a bot says a line on its death or on a captain/boss kill (1 when not given). */
+  reactChance?: number;
+  /**
+   * 2026-12-02 (owner: "make bot parties high level and actively using party skills"): a roster party's advanced-party
+   * name, by its `party` id: 4-16 letters and digits, a letter first (the party window's own rule), no two alike. Its
+   * leader in the game makes the party advanced with it; a party with none stays a plain party.
+   */
+  partyNames?: Record<string, string>;
+  /**
    * 2026-12-02: what a party's leader whispers to a player who joined its party from the Party Finder, before it takes
    * them out of it (a language's own `partyNo` first; the bot's replies when there are none).
    */
@@ -493,6 +508,12 @@ export function parseSettings(json: unknown): TownBotsSettings {
     if (text.length > MAX_REPLY) fail(`replies[${i}]`, `is longer than ${MAX_REPLY} characters`);
     if (!gameText(text)) fail(`replies[${i}]`, 'has a character the game cannot show (windows-1252 only)');
   });
+  const talkPlan = root.talk === undefined ? undefined : talk(root.talk, 'talk');
+  // 2026-12-02: a party name is for a party of the roster (a mistyped id would leave a party plain)
+  const parties = new Set(bots.map((b) => b.party).filter((p): p is string => p !== undefined));
+  for (const party of Object.keys(talkPlan?.partyNames ?? {})) {
+    if (!parties.has(party)) fail(`talk.partyNames.${party}`, 'names no party of the bots');
+  }
   return {
     gatewayConfig: str(root.gatewayConfig, 'gatewayConfig'),
     listenPort: root.listenPort === undefined ? DEFAULT_PORT : int(root.listenPort, 'listenPort', 1, 65535),
@@ -503,7 +524,7 @@ export function parseSettings(json: unknown): TownBotsSettings {
     items: itemPlan,
     setup: setup(root.setup, 'setup'),
     ...(root.names === undefined ? {} : { names: names(root.names, 'names') }),
-    ...(root.talk === undefined ? {} : { talk: talk(root.talk, 'talk') }),
+    ...(talkPlan === undefined ? {} : { talk: talkPlan }),
   };
 }
 
@@ -573,11 +594,9 @@ function talk(value: unknown, path: string): TalkPlan {
       return v;
     });
   }
-  let tradeShare: number | undefined;
-  if (t.tradeShare !== undefined) {
-    tradeShare = num(t.tradeShare, `${path}.tradeShare`);
-    if (tradeShare < 0 || tradeShare > 1) fail(`${path}.tradeShare`, 'must be from 0 to 1');
-  }
+  const tradeShare = t.tradeShare === undefined ? undefined : share(t.tradeShare, `${path}.tradeShare`);
+  const chatShare = t.chatShare === undefined ? undefined : share(t.chatShare, `${path}.chatShare`);
+  const reactChance = t.reactChance === undefined ? undefined : share(t.reactChance, `${path}.reactChance`);
   return {
     shouts: lines(t.shouts, `${path}.shouts`), viShouts: lines(t.viShouts, `${path}.viShouts`), viLines: lines(t.viLines, `${path}.viLines`),
     ...(t.fullShout === undefined ? {} : { fullShout: int(t.fullShout, `${path}.fullShout`, 1) }),
@@ -586,9 +605,35 @@ function talk(value: unknown, path: string): TalkPlan {
     ...(tradeShare === undefined ? {} : { tradeShare }),
     ...(chatLangs === undefined ? {} : { chatLangs }),
     ...(t.scriptWaitSeconds === undefined ? {} : { scriptWaitSeconds: secondsRange(t.scriptWaitSeconds, `${path}.scriptWaitSeconds`) }),
+    ...(chatShare === undefined ? {} : { chatShare }),
+    ...(t.lineWaitSeconds === undefined ? {} : { lineWaitSeconds: secondsRange(t.lineWaitSeconds, `${path}.lineWaitSeconds`) }),
+    ...(reactChance === undefined ? {} : { reactChance }),
+    ...(t.partyNames === undefined ? {} : { partyNames: partyNames(t.partyNames, `${path}.partyNames`) }),
     ...(t.partyNo === undefined ? {} : { partyNo: lines(t.partyNo, `${path}.partyNo`) }),
     ...(parsedLangs === undefined ? {} : { langs: parsedLangs }),
   };
+}
+
+/** A share or a chance: a number from 0 to 1. */
+function share(value: unknown, path: string): number {
+  const n = num(value, path);
+  if (n < 0 || n > 1) fail(path, 'must be from 0 to 1');
+  return n;
+}
+
+/** Advanced-party names by party id: the party window's rule (`troupNameCheck`), and no name twice (in any case). */
+function partyNames(value: unknown, path: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  const seen = new Map<string, string>();
+  for (const [party, v] of Object.entries(obj(value, path))) {
+    const name = str(v, `${path}.${party}`);
+    if (!/^[A-Za-z][A-Za-z0-9]{3,15}$/.test(name)) fail(`${path}.${party}`, 'must be 4 to 16 letters and digits, a letter first');
+    const lower = name.toLowerCase();
+    if (seen.has(lower)) fail(`${path}.${party}`, `is ${path}.${seen.get(lower)!}'s name too`);
+    seen.set(lower, party);
+    out[party] = name;
+  }
+  return out;
 }
 
 /** From and to, in seconds: 10 to 3600, the first no more than the second. */

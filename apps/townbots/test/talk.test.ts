@@ -240,3 +240,46 @@ describe('Party Finder whispers and chat languages (2026-12-02)', () => {
     expect([...got].sort()).toEqual(['en', 'tl']);
   });
 });
+
+describe('fewer dialogs (2026-12-02: owner, "lessen bot dialogs")', () => {
+  it('small talk waits the settings\' lineWaitSeconds when given', () => {
+    let t = 0;
+    const timer = new TalkTimer(() => 0, () => t, [1200, 2400]);
+    t = 20 * MIN - 1;
+    expect(timer.due(true)).toBe(false);
+    t = 20 * MIN;
+    expect(timer.due(true)).toBe(true);
+    t = 40 * MIN - 1;
+    expect(timer.due(true)).toBe(false);
+    t = 40 * MIN;
+    expect(timer.due(true)).toBe(true);
+  });
+
+  it('only chatShare of the bots with no language of their own talk with the bots near them, the same ones every time', () => {
+    const t = (chatShare?: number): TalkPlan => ({ ...plan(), chatLangs: ['tl', 'en'], ...(chatShare === undefined ? {} : { chatShare }) });
+    const talkers = (share?: number) => Array.from({ length: 400 }, (_, i) => chatLang(t(share), undefined, `acct${i}`)).filter((l) => l !== undefined).length;
+    expect(talkers()).toBe(400);
+    expect(talkers(1)).toBe(400);
+    expect(talkers(0)).toBe(0);
+    const some = talkers(0.4);
+    expect(some).toBeGreaterThan(120);
+    expect(some).toBeLessThan(200);
+    expect(chatLang(t(0.4), undefined, 'acct7')).toBe(chatLang(t(0.4), undefined, 'acct7'));
+    // a bot's own language is never cut
+    expect(chatLang(t(0), 'pt', 'acct7')).toBe('pt');
+  });
+
+  it('a death or kill line only for reactChance of them', () => {
+    const said: string[] = [];
+    let r = 0.5, t = 0;
+    const reactor = new Reactor(() => r, () => t, (line) => said.push(line));
+    reactor.react('death', { ...plan(), reactChance: 0.5 }, 'th');
+    expect(said).toEqual([]);
+    r = 0.49;
+    reactor.react('death', { ...plan(), reactChance: 0.5 }, 'th');
+    expect(said).toEqual(['th died']);
+    t = 60_000;
+    reactor.react('kill', { ...plan(), reactChance: 0 }, 'th');
+    expect(said).toHaveLength(1);
+  });
+});

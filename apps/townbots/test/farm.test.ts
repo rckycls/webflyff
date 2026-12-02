@@ -51,7 +51,8 @@ describe('FarmRole', () => {
     const settings = farm.started[0] as AutoPlaySettings;
     expect(settings.farm.loot).toBe(false);
     expect(settings.farm.only).toEqual([20, 21]);
-    expect(settings.farm.radius).toBe(15);
+    // its own radius: the spot's times 0.9-1.3 (2026-12-02, was 0.8-1.2), 1.1 at this random
+    expect(settings.farm.radius).toBe(17);
     expect(settings.farm.center).toBe('start');
     expect(settings.farm.avoidGiants).toBe(true);
     expect(settings.pots.enabled).toBe(true);
@@ -201,11 +202,16 @@ describe('FarmRole: a party support (2026-11-24)', () => {
     expect((farm.started[1] as AutoPlaySettings).mode).toBe('support');
   });
 
-  it('with no mate in view for a minute, it hunts on its own', () => {
+  it('with no mate in view for 30 s (2026-12-02, was a minute), it hunts on its own', () => {
     const { io, farm, role } = supportRole(() => false);
     for (let i = 0; i < 5; i++) role.tick();
-    io.t = 61_000;
+    io.t = 29_999;
     role.tick();
+    expect(farm.started).toHaveLength(0);
+    expect(role.hunting()).toBe(false);
+    io.t = 30_000;
+    role.tick();
+    expect(role.hunting()).toBe(true);
     expect(farm.started).toHaveLength(1);
     expect((farm.started[0] as AutoPlaySettings).mode).toBe('farm');
   });
