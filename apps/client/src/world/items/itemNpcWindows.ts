@@ -54,9 +54,9 @@ export class ItemNpcWindows {
     return this.all.find((window) => window.isOpen)?.take(objectId, shift) ?? 'pass';
   }
 
-  /** A phone's tap on a bag item while one is open. */
-  tapItem(objectId: number): BagPress {
-    return this.all.find((window) => window.isOpen)?.tapItem(objectId) ?? 'pass';
+  /** A phone's tap on a bag item while one is open (2026-12-02: Shift held or not). */
+  tapItem(objectId: number, shift = false): BagPress {
+    return this.all.find((window) => window.isOpen)?.tapItem(objectId, shift) ?? 'pass';
   }
 
   /** The player moved: each closes (WndWorld.cpp:8052-8496). */

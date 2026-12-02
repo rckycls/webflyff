@@ -3401,7 +3401,7 @@ export class WorldScreen {
         // double-click
         this.upgradeNpc?.safety.isOpen === true || this.upgradeNpc?.piercing.isOpen === true ||
         this.awaken?.isOpen === true, // custom (owner 2026-11-19): and the Awaken window, a tap as the double-click
-      tapItem: (id) => {
+      tapItem: (id, shift) => {
         if (tradeHud.windowOpen) tradeHud.tapItem(id);
         else if (bankHud.isOpen) bankHud.tapItem(id);
         else if (guildBankHud.isOpen) guildBankHud.dropOnBank(id); // 2026-11-15: into the guild bank
@@ -3409,7 +3409,8 @@ export class WorldScreen {
         else if (this.summonAngel?.isOpen === true) this.summonAngelUse(id);
         else if (this.jewels?.isOpen === true) { if (!this.jewels.tapItem(id)) this.sayRefusal({ kind: 'say', tid: 'TID_SBEVE_NOTUSEITEM' }); }
         // 2026-11-11: and in the open item NPC window, where a drop would put it
-        else if (this.itemNpc?.isOpen === true) { if (this.itemNpc.tapItem(id) === 'refused') this.sayRefusal({ kind: 'say', tid: 'TID_SBEVE_NOTUSEITEM' }); }
+        // 2026-12-02: Shift held as a drop with it (Shining Oricalkum's whole row)
+        else if (this.itemNpc?.isOpen === true) { if (this.itemNpc.tapItem(id, shift === true) === 'refused') this.sayRefusal({ kind: 'say', tid: 'TID_SBEVE_NOTUSEITEM' }); }
         else if (this.upgradeNpc?.safety.isOpen === true || this.upgradeNpc?.piercing.isOpen === true || this.awaken?.isOpen === true) {
           this.takeIntoUpgradeWindow(id);
         } else if (pocketHud.isOpen) pocketHud.tapBagItem(id); // 2026-11-17: into the pocket shown, or an Extra Bag opening it

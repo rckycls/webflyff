@@ -123,7 +123,7 @@ export class InventoryWindow {
    * them, else the item's own buttons follow.
    */
   trade?: {
-    active(): boolean; tapItem(id: number): void; tapPenya(): void; card?(): boolean;
+    active(): boolean; tapItem(id: number, shift?: boolean): void; tapPenya(): void; card?(): boolean;
     moves?(id: number): readonly CardButton[]; alone?(): boolean;
   };
   /**
@@ -390,13 +390,14 @@ export class InventoryWindow {
       } else if (item) cell.append('?');
       if (item) { const count = this.doc.createElement('span'); count.textContent = String(item.count - (this.actions.reservedCount?.(id) ?? 0)); cell.append(count); }
       if (locked) { const lock = this.doc.createElement('i'); lock.className = 'inventory-lock'; lock.setAttribute('aria-hidden', 'true'); cell.append(lock); }
-      cell.addEventListener('click', () => {
+      cell.addEventListener('click', (event) => {
         // 2026-11-05: in the upgrade mode a click is its target's (CWndItemCtrl::OnLButtonDown); an empty cell does nothing
         if (this.actions.upgrade?.active() === true) { if (item) this.actions.upgrade.pick(id); return; }
         // custom (2026-11-29): with the bag's Select on, a tap ticks the item for the shop's Sell
         if (this.bulkSell?.on() === true) { if (item) this.bulkSell.tick(id); return; }
         if (this.shopSelect) { this.selected = item ? id : null; this.actionsOpen = false; this.drawDetails(); this.shopSelect(item ? id : -1); return; }
-        if (this.mobile && item && this.trade?.active() === true && this.trade.card?.() !== true) { if (!held) this.trade.tapItem(id); return; }
+        // 2026-12-02: with Shift held (a tablet's keyboard), as a drop with it (Shining Oricalkum: the whole row)
+        if (this.mobile && item && this.trade?.active() === true && this.trade.card?.() !== true) { if (!held) this.trade.tapItem(id, event.shiftKey); return; }
         this.selected = item ? id : null; this.actionsOpen = item !== undefined && (this.mobile || this.hoverAnchor === cell);
         this.drawDetails();
       });

@@ -4,6 +4,7 @@
 // a sale chosen, Buy asks once (CWndMessageBox) and sends PACKETTYPE_SHOP_BUYBACK with the sale's key; the World's next
 // list takes it away.
 import { expect, test } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { ArReader, ArWriter, NULL_ID } from '@flyffweb/protocol';
 import { createWorldScript, newVagrantOwn, writeAddMonster, writeAddSelf, writeSetPointParam, writeShopBuybackList } from '@flyffweb/testkit';
 import type { ScriptMessage } from '@flyffweb/testkit';
@@ -29,6 +30,28 @@ function stock(): ArWriter {
     w.bytes(new Uint8Array(400));
   }
   return w;
+}
+
+/**
+ * The light pixels (red over 0x9c) of the strip's rows 3-4 (WndTabTile's 8487b1 band, above the titles) from 2 px in to
+ * 2 px before the chosen tab, in device pixels from there; the screenshot is read back in the page's canvas.
+ */
+async function lightColumns(page: Page, strip: Locator, chosen: Locator): Promise<number[]> {
+  const box = (await strip.boundingBox())!, end = (await chosen.boundingBox())!.x;
+  const shot = await page.screenshot({ clip: { x: box.x + 2, y: box.y + 3, width: end - box.x - 4, height: 2 } });
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width; canvas.height = image.height;
+    const context = canvas.getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, Math.floor(image.height / 2), image.width, 1).data;
+    const light: number[] = [];
+    for (let x = 0; x < image.width; x++) if (pixels[x * 4]! > 0x9c) light.push(x);
+    return light;
+  }, shot.toString('base64'));
 }
 
 test('the NPC shop\'s Buyback tab: the World\'s list, one box, the sale\'s key sent', async ({ page, isMobile }, info) => {
@@ -69,6 +92,9 @@ test('the NPC shop\'s Buyback tab: the World\'s list, one box, the sale\'s key s
   expect(await tab.evaluate((b) => b.scrollWidth <= b.clientWidth + 1)).toBe(true);
   await tab.click();
   await expect(tab).toHaveAttribute('aria-pressed', 'true');
+  // 2026-12-02 (owner, "There are lines in the tabs of shops"): the strip's band left of the chosen tab, over no title,
+  // is the art's blue all along: no light line at a seam between two pieces (the phone drew one every 8 px)
+  expect(await lightColumns(page, shop.locator('.shop-tab-strip'), tab)).toEqual([]);
   const cells = shop.locator('[data-buyback-key]');
   await expect(cells).toHaveCount(2);
   await expect(cells.first()).toHaveAttribute('data-buyback-key', '9');

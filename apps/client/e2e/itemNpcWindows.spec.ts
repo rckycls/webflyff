@@ -293,8 +293,10 @@ test('Peach: Create Shining Oricalkum from five Sunstones and five Moonstones', 
   await expect(mix.locator('[data-slot][data-filled]')).toHaveCount(0);
 });
 
-// custom (owner 2026-12-02): the bulk row: Max, Make sends one MAKEITEM after each answer, the line counts, the end says it
-test('Peach: Create Shining Oricalkum in bulk with Max and Make', async ({ page }, info) => {
+// custom (owner 2026-12-02): the count box and Max over START (no Make button); Shift fills a stone's whole row; START
+// makes the count, one MAKEITEM after each answer, the slots filled from the bag, Stop in its place while it runs; the
+// line counts, the end says it
+test('Peach: Create Shining Oricalkum in bulk: Shift fills a row, Max, START makes the count', async ({ page }, info) => {
   const UI_NUM = 0;
   const script = scriptOf('MaFl_Peach', [{ objectId: 3, itemId: SUNSTONE, count: 12 }, { objectId: 4, itemId: MOONSTONE, count: 11 }]);
   const gateway = await playGateway(page, script);
@@ -302,17 +304,37 @@ test('Peach: Create Shining Oricalkum in bulk with Max and Make', async ({ page 
   await chooseEntry(page, gateway, 51);
   const mix = page.locator('.hud-mix-jewel');
   await expect(mix).toBeVisible();
+  await expect(page.locator('.hud-inventory')).toBeVisible();
+  await expect(mix.locator('[data-bulk="make"]')).toHaveCount(0);
+  const start = mix.locator('[data-control="WIDC_START"]');
   const line = mix.locator('[data-bulk="line"]');
   await expect(line).toHaveText('Max: 2');
-  await mix.locator('[data-bulk="max"]').click();
+  // Shift: a Sunstone's double-click (the phone's tap) fills its whole row
+  if (isPhone()) await bagCell(page, 3).tap({ modifiers: ['Shift'] });
+  else await bagCell(page, 3).dblclick({ modifiers: ['Shift'] });
+  await expect(mix.locator('[data-slot][data-filled]')).toHaveCount(5);
+  // the desktop: a Moonstone dragged onto its row with Shift held fills it too; the phone leaves that row to START
+  if (!isPhone()) {
+    await page.keyboard.down('Shift');
+    await bagCell(page, 4).dragTo(mix.locator('[data-slot="7"]'));
+    await page.keyboard.up('Shift');
+    await expect(mix.locator('[data-slot][data-filled]')).toHaveCount(10);
+  }
+  // Max: START's picture with its own word
+  const max = mix.locator('[data-bulk="max"]');
+  await expect(max).toHaveText('Max');
+  await expect(max).toHaveAttribute('data-drawn', '');
+  await max.click();
   await expect(mix.locator('[data-bulk="count"]')).toHaveValue('2');
   await phoneSized(mix);
   await page.screenshot({ path: info.outputPath('mix-bulk.png') });
-  await mix.locator('[data-bulk="make"]').click();
+  await start.click();
   await expect.poll(() => sentOf(gateway, MAKEITEM).length).toBe(1);
   expect(words(gateway, MAKEITEM)).toEqual([3, 3, 3, 3, 3, 4, 4, 4, 4, 4]);
   await expect(line).toHaveText('Making 1 of 2...');
-  await expect(mix.locator('[data-bulk="make"]')).toHaveText('Stop');
+  await expect(start).toHaveAttribute('aria-label', 'Stop');
+  await expect(mix.locator('[data-slot][data-filled]')).toHaveCount(10);
+  await page.screenshot({ path: info.outputPath('mix-bulk-running.png') });
   // the World's MakeItem: the stones' new counts, then the answer; the next request only then
   gateway.pushCache(script.later([
     writeUpdateItem(SELF_ID, 3, UI_NUM, 7), writeUpdateItem(SELF_ID, 4, UI_NUM, 6),
@@ -333,7 +355,8 @@ test('Peach: Create Shining Oricalkum in bulk with Max and Make', async ({ page 
   await page.screenshot({ path: info.outputPath('mix-bulk-done.png') });
   await confirm.locator('[data-control="WIDC_OK"]').click();
   expect(sentOf(gateway, MAKEITEM)).toHaveLength(2);
-  await expect(mix.locator('[data-bulk="make"]')).toHaveText('Make');
+  await expect(start).toHaveAttribute('aria-label', 'Start');
+  await expect(mix.locator('[data-slot][data-filled]')).toHaveCount(0);
 });
 
 test('the GM’s /ResistItem opens its window; with an item in, "/ResistItem 1 10 5" sends "/ritem"', async ({ page }, info) => {

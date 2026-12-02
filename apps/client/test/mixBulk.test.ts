@@ -1,7 +1,7 @@
 // custom (owner 2026-12-02): the bulk Shining Oricalkum row's sums (items/mixBulk.ts).
 
 import { describe, expect, it } from 'vitest';
-import { mixCount, mixEndLine, mixMax, mixPick } from '../src/world/items/mixBulk';
+import { mixCount, mixEndLine, mixFill, mixMax, mixPick } from '../src/world/items/mixBulk';
 
 const SUN = 2035, SUN_EVENT = 2082, MOON = 2036, MOON_EVENT = 2083;
 
@@ -42,6 +42,29 @@ describe('mixPick', () => {
     expect(mixPick([{ objectId: 8, itemId: SUN, free: 4 }, { objectId: 9, itemId: MOON, free: 6 }])).toBeNull();
     expect(mixPick([{ objectId: 8, itemId: SUN, free: 5 }])).toBeNull();
     expect(mixPick([{ objectId: 8, itemId: SUN, free: 5 }, { objectId: 9, itemId: MOON, free: 0 }])).toBeNull();
+  });
+});
+
+// custom (owner 2026-12-02): START's empty slots and Shift's whole row
+describe('mixFill', () => {
+  const empty = (): Array<number | null> => Array(10).fill(null);
+
+  it('fills each row\'s empty slots with its kind, the smallest stacks first, keeping the filled ones', () => {
+    const stacks = [{ objectId: 3, itemId: SUN, free: 40 }, { objectId: 5, itemId: SUN_EVENT, free: 2 }, { objectId: 9, itemId: MOON, free: 9 }];
+    expect(mixFill(empty(), stacks)).toEqual([5, 5, 3, 3, 3, 9, 9, 9, 9, 9]);
+    expect(mixFill([7, null, 7, null, null, 9, null, null, null, 6], stacks)).toEqual([7, 5, 7, 5, 3, 9, 9, 9, 9, 6]);
+  });
+
+  it('goes as far as the stacks go; one row only when asked', () => {
+    const stacks = [{ objectId: 3, itemId: SUN, free: 2 }, { objectId: 9, itemId: MOON, free: 9 }];
+    expect(mixFill(empty(), stacks)).toEqual([3, 3, null, null, null, 9, 9, 9, 9, 9]);
+    expect(mixFill(empty(), stacks, [5])).toEqual([null, null, null, null, null, 9, 9, 9, 9, 9]);
+  });
+
+  it('puts the stack put in with Shift first in its row, then the others', () => {
+    const stacks = [{ objectId: 3, itemId: SUN, free: 1 }, { objectId: 4, itemId: SUN, free: 3 }, { objectId: 5, itemId: SUN_EVENT, free: 9 }];
+    expect(mixFill(empty(), stacks, [0], 5)).toEqual([5, 5, 5, 5, 5, null, null, null, null, null]);
+    expect(mixFill(empty(), stacks, [0], 4)).toEqual([4, 4, 4, 3, 5, null, null, null, null, null]);
   });
 });
 

@@ -23,7 +23,7 @@ import type { ControlRect } from '../button';
 import { WindowFrame } from '../frame';
 import { textScrollBar } from '../resWindow';
 import type { TextScrollBar } from '../resWindow';
-import { EDIT, TAB_TILE, TAB_TILE_HEIGHT, chosenTabTiles, editTiles, tabStripTiles } from '../tiles';
+import { EDIT, TAB_TILE, TAB_TILE_HEIGHT, editTiles, stripTabPieces, tabCanvas } from '../tiles';
 import {
   channelFrame, jobFrames, nameColor, nameText, ownStateFrame, playerDataFrame, stateFrame,
 } from '../../friends/friendRules';
@@ -207,15 +207,10 @@ export class MessengerWindow {
     this.tab = tab;
     this.panels.forEach((panel, i) => { panel.hidden = i !== tab; });
     const columns = Math.trunc(TABS.width / TAB_TILE);
-    const tile = (index: number, left: number, width = TAB_TILE): HTMLElement => {
-      const element = this.doc.createElement('div');
-      place(element, { left, top: 0, width, height: TAB_TILE_HEIGHT });
-      element.style.backgroundImage = themeUrl(this.art, `WndTabTile${String(index).padStart(2, '0')}.bmp`);
-      element.style.backgroundSize = '100% 100%';
-      return element;
-    };
-    const tiles = tabStripTiles(columns, TAB_TITLES.length).map((index, i) => tile(index, i * TAB_TILE));
-    for (const chosen of chosenTabTiles(columns, TAB_TITLES.length, tab)) tiles.push(tile(chosen.index, chosen.left, chosen.width));
+    // 2026-12-02: the tiles on one canvas (tiles.ts `tabCanvas`: no light line at the seams at a 125 % display)
+    const canvas = tabCanvas(this.doc, this.art, columns * TAB_TILE, stripTabPieces(columns, TAB_TITLES.length, tab));
+    place(canvas, { left: 0, top: 0, width: columns * TAB_TILE, height: TAB_TILE_HEIGHT });
+    const tiles: HTMLElement[] = [canvas];
     const length = Math.trunc(TABS.width / TAB_TITLES.length);
     const titles = TAB_TITLES.map(([id, english], i) => {
       const title = this.doc.createElement('button');

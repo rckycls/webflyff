@@ -6,7 +6,7 @@
 //   CWndTabCtrl::AdditionalSkinTexture  _Interface/WndControl.cpp:4296-4458  the strip of tabs
 //   CWndTabCtrl::OnDraw                 WndControl.cpp:4183-4285             the chosen tab over the strip
 
-import { themeUrl } from './art';
+import { themeKey, themeUrl } from './art';
 import type { UiArt } from './art';
 
 /** `EDIT_HEIGHT` (WndBase.cpp:2575, WndControl.cpp:22): the edit tiles are laid every 8 px both ways. */
@@ -72,7 +72,10 @@ export function tabStripTiles(columns: number, tabs: number): number[] {
   return tiles;
 }
 
-/** A tile of the chosen tab: its WndTabTile number, and where it goes along the strip (its width, 8 px but one). */
+/**
+ * A tile of the chosen tab: its WndTabTile number, and where it goes along the strip (its width, 8 px but one).
+ * 2026-12-02: any piece of a strip (`tabCanvas` paints them; a piece wider than 8 px is its picture repeated).
+ */
 export interface TabTile {
   index: number;
   left: number;
@@ -100,9 +103,104 @@ export function chosenTabTiles(columns: number, tabs: number, chosen: number): T
 }
 
 /**
+ * 2026-12-02 (owner, "There are lines in the tabs of shops"): `CWndTabCtrl`'s strip fitted to a row `width` px long of
+ * `tabs` tabs (the NPC shop's, wider than Neuz's and no multiple of 8): each tab a whole number of px (`width * k / tabs`
+ * rounded), laid as `tabStripTiles` lays a tab (0 for the first, 4 the others; 1 between; 2, then 3, or 5 at the strip's
+ * end), then the chosen tab over them as `chosenTabTiles` (10, or 11 not first; 11 between; 12, then 13 and 14 over the
+ * next tab's start, or 15 at the end). A middle piece is its picture repeated (tiles 1 and 11 are alike in every column).
+ */
+export function fittedTabPieces(width: number, tabs: number, chosen: number): TabTile[] {
+  const n = Math.max(tabs, 1);
+  const edge = (k: number): number => Math.round((width * k) / n);
+  const middle = (left: number, right: number): number => Math.max(0, right - left - 3 * TAB_TILE);
+  const pieces: TabTile[] = [];
+  for (let k = 0; k < n; k++) {
+    const left = edge(k), right = edge(k + 1);
+    pieces.push(
+      { index: k === 0 ? 0 : 4, left, width: TAB_TILE },
+      { index: 1, left: left + TAB_TILE, width: middle(left, right) },
+      { index: 2, left: right - 2 * TAB_TILE, width: TAB_TILE },
+      { index: k === n - 1 ? 5 : 3, left: right - TAB_TILE, width: TAB_TILE },
+    );
+  }
+  if (chosen >= 0 && chosen < n) {
+    const left = edge(chosen), right = edge(chosen + 1);
+    pieces.push(
+      { index: chosen === 0 ? 10 : 11, left, width: TAB_TILE },
+      { index: 11, left: left + TAB_TILE, width: middle(left, right) },
+      { index: 12, left: right - 2 * TAB_TILE, width: TAB_TILE },
+    );
+    if (chosen === n - 1) pieces.push({ index: 15, left: right - TAB_TILE, width: TAB_TILE });
+    else pieces.push({ index: 13, left: right - TAB_TILE, width: TAB_TILE }, { index: 14, left: right, width: TAB_TILE });
+  }
+  return pieces.filter((piece) => piece.width > 0);
+}
+
+const tabPictures = new Map<string, Promise<HTMLImageElement | null>>();
+
+/** A WndTabTile picture, loaded once (null when it cannot be). */
+function tabPicture(doc: Document, url: string): Promise<HTMLImageElement | null> {
+  let picture = tabPictures.get(url);
+  if (picture === undefined) {
+    picture = new Promise<HTMLImageElement | null>((resolve) => {
+      if (url === '') { resolve(null); return; }
+      const image = doc.createElement('img');
+      image.onload = () => resolve(image);
+      image.onerror = () => resolve(null);
+      image.src = url;
+    });
+    tabPictures.set(url, picture);
+  }
+  return picture;
+}
+
+/**
+ * 2026-12-02 (owner, "There are lines in the tabs of shops"): a strip's pieces painted in order on one canvas `width` x 20
+ * (class `hud-tab-tile`), each at its whole px, a piece wider than 8 px its picture repeated, the later over the earlier,
+ * as Neuz renders them into one surface. Each piece was its own element before: at a device pixel ratio that is no whole
+ * number (a phone's 2.625, a Windows display at 125 %) or in a window at a fraction of a device pixel, each element's
+ * picture drew its edge half-covered and every seam showed as a thin light line. One picture has no seams. `data-tiles`
+ * lists the pieces' numbers, for the tests.
+ */
+export function tabCanvas(doc: Document, art: UiArt, width: number, pieces: readonly TabTile[]): HTMLCanvasElement {
+  const canvas = doc.createElement('canvas');
+  canvas.className = 'hud-tab-tile';
+  canvas.width = Math.max(1, Math.round(width));
+  canvas.height = TAB_TILE_HEIGHT;
+  canvas.dataset.tiles = pieces.map((piece) => piece.index).join(' ');
+  const indices = [...new Set(pieces.map((piece) => piece.index))];
+  void Promise.all(indices.map((index) => tabPicture(doc, art.url(themeKey(`WndTabTile${String(index).padStart(2, '0')}.bmp`)))))
+    .then((pictures) => {
+      if (pictures.every((picture) => picture === null)) return;
+      const context = canvas.getContext('2d');
+      if (context === null) return;
+      context.imageSmoothingEnabled = false;
+      const byIndex = new Map(indices.map((index, i) => [index, pictures[i] ?? null]));
+      for (const piece of pieces) {
+        const picture = byIndex.get(piece.index);
+        if (!picture) continue;
+        for (let x = 0; x < piece.width; x += TAB_TILE) {
+          const w = Math.min(TAB_TILE, piece.width - x);
+          context.drawImage(picture, 0, 0, w, TAB_TILE_HEIGHT, piece.left + x, 0, w, TAB_TILE_HEIGHT);
+        }
+      }
+    });
+  return canvas;
+}
+
+/** 2026-12-02: the pieces of a V15 strip `columns` tiles long: `tabStripTiles`, then `chosenTabTiles` over them. */
+export function stripTabPieces(columns: number, tabs: number, chosen: number): TabTile[] {
+  return [
+    ...tabStripTiles(columns, tabs).map((index, i) => ({ index, left: i * TAB_TILE, width: TAB_TILE })),
+    ...chosenTabTiles(columns, tabs, chosen),
+  ];
+}
+
+/**
  * 2026-11-10 (bank-mail): a whole strip of tabs, `width` px long and 20 px tall, as `CWndTabCtrl` draws it under its pages:
  * the strip's tiles (`tabStripTiles`), the chosen tab's over them (`chosenTabTiles`) and each title over its share, the chosen
  * one black, the others white (`OnDraw`, :4220-4285). A press on a title calls `choose` with its index.
+ * 2026-12-02: the tiles on one canvas (`tabCanvas`: no seams between them).
  */
 export function tabStrip(
   doc: Document, art: UiArt, width: number, titles: readonly string[], chosen: number, choose?: (tab: number) => void,
@@ -112,16 +210,9 @@ export function tabStrip(
   strip.style.width = `${width}px`;
   strip.style.height = `${TAB_TILE_HEIGHT}px`;
   const columns = Math.trunc(width / TAB_TILE);
-  const tile = (index: number, left: number, tileWidth = TAB_TILE): HTMLElement => {
-    const element = doc.createElement('div');
-    element.className = 'hud-tab-tile';
-    element.style.left = `${left}px`;
-    element.style.width = `${tileWidth}px`;
-    element.style.backgroundImage = themeUrl(art, `WndTabTile${String(index).padStart(2, '0')}.bmp`);
-    return element;
-  };
-  const tiles = tabStripTiles(columns, titles.length).map((index, i) => tile(index, i * TAB_TILE));
-  for (const piece of chosenTabTiles(columns, titles.length, chosen)) tiles.push(tile(piece.index, piece.left, piece.width));
+  const tiles = tabCanvas(doc, art, columns * TAB_TILE, stripTabPieces(columns, titles.length, chosen));
+  tiles.style.left = '0px';
+  tiles.style.width = `${columns * TAB_TILE}px`;
   const share = Math.trunc(columns / Math.max(titles.length, 1)) * TAB_TILE;
   const buttons = titles.map((title, i) => {
     const button = doc.createElement('button');
@@ -135,6 +226,6 @@ export function tabStrip(
     if (choose !== undefined) button.addEventListener('click', () => choose(i));
     return button;
   });
-  strip.append(...tiles, ...buttons);
+  strip.append(tiles, ...buttons);
   return strip;
 }
