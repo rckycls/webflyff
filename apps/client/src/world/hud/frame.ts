@@ -20,6 +20,7 @@
 
 import { themeUrl } from './art';
 import type { UiArt } from './art';
+import { PHONE_QUERY, phoneWindowScale, phoneWindowSpot } from './phoneWindows';
 import { WindowMemory } from './windowMemory';
 
 /** The side of a tile of a tiled window (`sizeBmp[ 0 ] = CSize( 16, 16 )`, `WndNeuz.cpp:293`). */
@@ -77,10 +78,17 @@ export interface FrameLayout {
   resize?: { width: number; height: number };
   /** 2026-11-20 (mouse-drag-ui): the most the edges give it (`AdjustMaxRect`: the Navigator's 192 x 208); none: no most. */
   resizeMax?: { width: number; height: number };
+  /**
+   * 2026-12-02 (owner: phone windows "uniformed in size and position"): 'window' (the default), the phone's one rule
+   * (phoneWindows.ts): drawn at `PHONE_WINDOW_SCALE` (less only to fit whole) and put 8 px down across the middle, whatever
+   * `mobileScale`, `fitWhole` and `open`'s point say. 'hud': one of the HUD's own pieces (the status window, the Navigator,
+   * the chat, the party's quick view, the pet windows), which keeps its `mobileScale` and its place.
+   */
+  phone?: 'window' | 'hud';
 }
 
 /** The rule every phone layout of the HUD follows (numpad.ts `PHONE`): no edges drag there, and no place is kept. */
-const PHONE = '(max-width: 1600px) and (pointer: coarse)';
+const PHONE = PHONE_QUERY;
 
 /** `GetResizeDir`'s band: 6 px in from the window's edges. */
 const RESIZE_BAND = 6;
@@ -284,6 +292,21 @@ export class WindowFrame {
   private scale = 1;
   private readonly mobileScale: number;
   private readonly fitWhole: boolean;
+  private readonly phoneKind: 'window' | 'hud';
+  /**
+   * 2026-12-02: where a phone puts the window (`phoneWindowSpot`): 'center', or 'right' for the bag (and what stands in its
+   * place), against the right edge; the others then go in the middle of the room left of it.
+   */
+  phoneSide: 'center' | 'right' = 'center';
+  /** 2026-12-02: true while a phone keeps the window at its spot (`placeOnPhone`): from its opening until it is dragged. */
+  private follows = false;
+  /**
+   * 2026-12-02: on a phone, the unscaled width the window is placed as, when it is more than its own (the quest list with
+   * its detail docked beside it: the two centred together).
+   */
+  phoneWidth?: () => number;
+  /** 2026-12-02: on a phone, the window's own spot while it has one (the quest detail at its list's right edge). */
+  phoneAt?: () => { x: number; y: number } | undefined;
   /** 2026-11-09: the options of a window with no caption (the chat): see `FrameLayout`. */
   private readonly caption: boolean;
   private readonly tilePrefix: string;
@@ -315,6 +338,7 @@ export class WindowFrame {
     this.doc = doc;
     this.mobileScale = layout.mobileScale ?? 0.7;
     this.fitWhole = layout.fitWhole ?? false;
+    this.phoneKind = layout.phone ?? 'window';
     const { width, height } = layout;
     this.width = width;
     this.fullHeight = height;
@@ -511,16 +535,26 @@ export class WindowFrame {
       }
       at = { x: kept.x, y: kept.y };
     }
+    const wasOpen = this.open_;
     this.centered = at === 'center';
     this.element.hidden = false;
     this.fit();
     const layer = this.element.parentElement;
-    const position = at === 'center' ? {
-      x: ((layer?.clientWidth ?? 0) - this.width * this.scale) / 2,
-      y: ((layer?.clientHeight ?? 0) - (layer === null ? 0 : layoutBottoms.get(layer) ?? 0) - this.shownHeight * this.scale) / 2,
-    } : at;
-    this.moveTo(position.x, position.y, false);
-    this.placed = { x: Math.round(position.x), y: Math.round(position.y) };
+    if (this.phoneWindow()) {
+      // 2026-12-02: a phone's window goes to its spot (phoneWindows.ts), whatever the point; one dragged away stays there
+      if (!wasOpen || this.follows) {
+        this.follows = true;
+        this.placeOnPhone();
+      } else this.moveTo(this.placed.x, this.placed.y, false);
+      this.placed = this.position;
+    } else {
+      const position = at === 'center' ? {
+        x: ((layer?.clientWidth ?? 0) - this.width * this.scale) / 2,
+        y: ((layer?.clientHeight ?? 0) - (layer === null ? 0 : layoutBottoms.get(layer) ?? 0) - this.shownHeight * this.scale) / 2,
+      } : at;
+      this.moveTo(position.x, position.y, false);
+      this.placed = { x: Math.round(position.x), y: Math.round(position.y) };
+    }
     if (!this.open_) {
       this.open_ = true;
       const stack = stackOf(this.doc);
@@ -528,6 +562,8 @@ export class WindowFrame {
       stack.push(this);
     }
     this.raise();
+    // 2026-12-02: the bag opened: the phone's other windows go beside it
+    if (!wasOpen && this.phoneSide === 'right' && this.phoneWindow()) refitWindows(this.doc);
   }
 
   /** Hides the window (`Destroy`, for the windows Piece 4 keeps) and calls `onClose`; nothing if it is not open. */
@@ -542,6 +578,8 @@ export class WindowFrame {
     if (index >= 0) stack.splice(index, 1);
     if (stack.length === 0) this.view().removeEventListener('keydown', onKeyDown);
     this.restack(stack);
+    // 2026-12-02: the bag closed: the phone's other windows go back to the middle
+    if (this.phoneSide === 'right' && this.phoneWindow()) refitWindows(this.doc);
     this.onClose?.();
   }
 
@@ -567,8 +605,12 @@ export class WindowFrame {
   refit(): void {
     if (!this.open_) return;
     this.fit();
+    if (this.phoneWindow() && this.follows) {
+      this.placeOnPhone();
+      return;
+    }
     const layer = this.element.parentElement;
-    if (this.centered && layer !== null) {
+    if (this.centered && layer !== null && !this.phoneWindow()) {
       this.moveTo((layer.clientWidth - this.width * this.scale) / 2,
         (layer.clientHeight - (layoutBottoms.get(layer) ?? 0) - this.shownHeight * this.scale) / 2, false);
     } else this.moveTo(this.placed.x, this.placed.y, false);
@@ -583,15 +625,25 @@ export class WindowFrame {
    * cuts nothing.
    */
   private fit(): void {
-    this.scale = this.view().matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true ? this.mobileScale : 1;
     const layer = this.element.parentElement;
-    if (this.fitWhole && layer !== null && layer.clientWidth > 0 && layer.clientHeight > 0) {
-      this.scale = Math.min(1, (layer.clientWidth - 16) / this.width,
-        (layer.clientHeight - (layoutBottoms.get(layer) ?? 0) - 16) / this.fullHeight);
+    if (this.phoneWindow()) {
+      // 2026-12-02: the phone's one size (phoneWindows.ts), over a style sheet's own (`important`: its panels' `transform:
+      // none`); a window the style sheet sizes (its panels) is fitted at the size it has there
+      const room = { width: layer?.clientWidth ?? 0, height: (layer?.clientHeight ?? 0) - (layer === null ? 0 : layoutBottoms.get(layer) ?? 0) };
+      this.scale = phoneWindowScale(this.laidSize(), room);
+      this.element.style.setProperty('transform', `scale(${this.scale})`, 'important');
+      this.element.style.setProperty('transform-origin', 'top left', 'important');
+      this.element.toggleAttribute('data-mobile-window', true);
+    } else {
+      this.scale = this.phone() ? this.mobileScale : 1;
+      if (this.fitWhole && layer !== null && layer.clientWidth > 0 && layer.clientHeight > 0) {
+        this.scale = Math.min(1, (layer.clientWidth - 16) / this.width,
+          (layer.clientHeight - (layoutBottoms.get(layer) ?? 0) - 16) / this.fullHeight);
+      }
+      this.element.style.transform = this.scale === 1 ? '' : `scale(${this.scale})`;
+      this.element.style.transformOrigin = 'top left';
+      this.element.toggleAttribute('data-mobile-window', this.scale !== 1);
     }
-    this.element.style.transform = this.scale === 1 ? '' : `scale(${this.scale})`;
-    this.element.style.transformOrigin = 'top left';
-    this.element.toggleAttribute('data-mobile-window', this.scale !== 1);
     const room = layer === null ? 0 : (layer.clientHeight - (layoutBottoms.get(layer) ?? 0)) / this.scale;
     const height = room > 0 && this.fullHeight > room ? room : this.fullHeight;
     if (height === this.shownHeight) return;
@@ -657,7 +709,7 @@ export class WindowFrame {
   }
 
   private restack(stack: readonly WindowFrame[]): void {
-    const phone = this.view().matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true;
+    const phone = this.phone();
     let over = 0;
     stack.forEach((frame, i) => {
       // over a style sheet's own level of the phone's panels too (Siege Ranking's `.hud-gc` is 60 there)
@@ -707,6 +759,7 @@ export class WindowFrame {
     const drag = this.drag;
     if (drag === null || (event.pointerId ?? 0) !== drag.pointerId) return;
     this.centered = false;
+    this.follows = false;
     this.moveTo(event.clientX - drag.dx, event.clientY - drag.dy, true);
     this.placed = this.position;
   };
@@ -757,14 +810,62 @@ export class WindowFrame {
       if (px < 0) px = 0;
       if (py < 0) py = 0;
     }
-    this.element.style.left = `${px}px`;
-    this.element.style.top = `${py}px`;
+    // 2026-12-02: a phone's window where its rule puts it, over a style sheet's own place (its panels' `left` and `top`)
+    const priority = this.phoneWindow() ? 'important' : '';
+    this.element.style.setProperty('left', `${px}px`, priority);
+    this.element.style.setProperty('top', `${py}px`, priority);
+  }
+
+  /** 2026-12-02: true when the phone's one rule sizes and places this window (phoneWindows.ts): a phone, not a HUD piece. */
+  private phoneWindow(): boolean {
+    return this.phoneKind === 'window' && this.phone();
+  }
+
+  /**
+   * 2026-12-02: the window's size as it is laid out, unscaled: the style sheet's when it sizes the window (a phone's panel,
+   * `height: auto`), else the layout's.
+   */
+  private laidSize(): { width: number; height: number } {
+    const set = parseFloat(this.element.style.height);
+    const laidHeight = this.element.offsetHeight;
+    const height = laidHeight > 0 && Number.isFinite(set) && Math.abs(laidHeight - set) > 1 ? laidHeight : this.fullHeight;
+    return { width: this.element.offsetWidth || this.width, height };
+  }
+
+  /**
+   * 2026-12-02: puts the window at the phone's spot for it (`phoneWindowSpot`): 8 px down, across the middle of the room, or
+   * of the room left of the open bag when it fits there; the bag against the right edge.
+   */
+  private placeOnPhone(): void {
+    const layer = this.element.parentElement;
+    if (layer === null) return;
+    const own = this.phoneAt?.();
+    if (own !== undefined) {
+      this.moveTo(own.x, own.y, false);
+      return;
+    }
+    const room = { width: layer.clientWidth, height: layer.clientHeight - (layoutBottoms.get(layer) ?? 0) };
+    const laid = this.laidSize();
+    const height = Math.min(laid.height, this.shownHeight > 0 ? this.shownHeight : laid.height);
+    const shown = { width: (this.phoneWidth?.() ?? laid.width) * this.scale, height: height * this.scale };
+    let bagLeft: number | undefined;
+    if (this.phoneSide !== 'right') {
+      for (const frame of stacks.get(this.doc) ?? []) {
+        if (frame === this || frame.phoneSide !== 'right' || !frame.open_ || frame.element.parentElement !== layer) continue;
+        bagLeft = Math.min(bagLeft ?? Infinity, frame.position.x);
+      }
+    }
+    const spot = phoneWindowSpot(shown, room, this.phoneSide, bagLeft);
+    this.moveTo(spot.x, spot.y, false);
   }
 }
 
 /** Keeps every open window of `doc` on its layer after the screen changed size (`WindowFrame.refit`). */
 export function refitWindows(doc: Document): void {
-  for (const frame of stacks.get(doc) ?? []) frame.refit();
+  // 2026-12-02: the phone's bag first, which the others go beside (`placeOnPhone`)
+  const frames = [...stacks.get(doc) ?? []];
+  for (const frame of frames) if (frame.phoneSide === 'right') frame.refit();
+  for (const frame of frames) if (frame.phoneSide !== 'right') frame.refit();
 }
 
 /**

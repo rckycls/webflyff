@@ -776,6 +776,8 @@ export class VendorChatWindow {
     strip.append(...this.tabButtons);
     this.tabs.append(...this.panes, strip);
     this.frame.element.classList.add('hud-vendor-chat');
+    // 2026-12-02: on a phone it stands in the bag's place, against the right edge (phoneWindows.ts)
+    this.frame.phoneSide = 'right';
     this.frame.onClose = () => this.onClosed();
     this.show(0);
   }

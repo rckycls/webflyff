@@ -2,6 +2,7 @@
 // (docs/superpowers/specs/2026-11-30-guild-finder-design.md): the Finder from Start → Community, its list, a join, a join
 // the World refused, and the master's Public guild check box. Webby is player 500; Lead is player 70002.
 import { expect, test } from '@playwright/test';
+import { PHONE_WINDOW_SCALE } from '../src/world/hud/phoneWindows';
 import type { Page } from '@playwright/test';
 import { PacketType } from '@flyffweb/protocol';
 import type { GuildFinderEntry } from '@flyffweb/protocol';
@@ -143,7 +144,8 @@ test('the Finder stays whole on the screen, above the task bar', async ({ page }
     await page.screenshot({ path: `${process.env.GUILD_SHOTS}/${test.info().project.name}-guild-finder.png` });
   }
   if (test.info().project.use.hasTouch === true) {
-    expect((await finderRows(page).first().boundingBox())!.height).toBeGreaterThanOrEqual(30);
+    // 2026-12-02 (phone-window-scale): at the phone's Window Size (phoneWindows.ts, Medium 0.8)
+    expect((await finderRows(page).first().boundingBox())!.height).toBeGreaterThanOrEqual(36 * PHONE_WINDOW_SCALE - 0.5);
     await expect(page.locator('.hud-attack').first()).toBeHidden();
     await page.locator('.hud-guild-finder .hud-window-close').click();
     await expect(page.locator('.hud-attack').first()).toBeVisible();

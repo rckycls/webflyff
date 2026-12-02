@@ -46,7 +46,7 @@ const f32 = Math.fround;
  * opens beside (the same 112 px high, collapsed), not whole.
  */
 export const PET_STATUS: ResLayout = {
-  title: '', width: 192, height: 160, frame: { mobileScale: STATUS_MOBILE_SCALE, fitWhole: false },
+  title: '', width: 192, height: 160, frame: { mobileScale: STATUS_MOBILE_SCALE, fitWhole: false, phone: 'hud' },
   controls: [
     { kind: 'custom', id: 'WIDC_CUSTOM1', rect: [8, 6, 72, 74] },
     { kind: 'custom', id: 'WIDC_CUSTOM2', rect: [102, 46, 177, 54] },

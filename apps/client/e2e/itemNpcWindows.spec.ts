@@ -4,6 +4,7 @@
 // /ResistItem window. Each step leaves a picture in the test's output folder. (The Repair window has no NPC in V15: its
 // unit tests cover it.)
 import { expect, test } from '@playwright/test';
+import { PHONE_WINDOW_SCALE } from '../src/world/hud/phoneWindows';
 import type { Locator, Page } from '@playwright/test';
 import { ArReader, ArWriter, MessageType, NULL_ID, UltimateResult, UltimateState } from '@flyffweb/protocol';
 import { createWorldScript, newVagrantOwn, writeAddNpc, writeAddSelf, writeUltimate, writeUpdateItem } from '@flyffweb/testkit';
@@ -102,11 +103,13 @@ async function phoneSized(window: Locator): Promise<void> {
   for (const slot of await window.locator(':is([data-picture="wndchgelemitem.bmp"], [data-picture="wndelemitemblank.tga"])').all()) {
     if (!(await slot.isVisible())) continue;
     const size = (await slot.boundingBox())!;
-    expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(32);
+    // 2026-12-02 (phone-window-scale): at the phone's Window Size (phoneWindows.ts, Medium 0.8)
+    expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(32 * PHONE_WINDOW_SCALE - 0.01);
   }
   for (const button of await window.locator('.hud-window-body .hud-picture-button').all()) {
     if (!(await button.isVisible())) continue;
-    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+    // 2026-12-02 (phone-window-scale): at the phone's Window Size (phoneWindows.ts, Medium 0.8)
+    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(24 * PHONE_WINDOW_SCALE - 0.01);
   }
   const panel = (await window.boundingBox())!;
   const room = await window.evaluate((e) => e.parentElement!.clientHeight);
@@ -156,7 +159,8 @@ test('BoBoChan: Safe Element, Create Unique Weapon, Remove Jewel, Remove Element
   await itemsOnly(page, safety);
   if (isPhone()) {
     // the phone's panel (2026-11-14, compact): the tries' cells 32 px, beside the bag and not under it
-    expect((await safety.locator('[data-control="MATERIAL0"]').boundingBox())!.width).toBeGreaterThanOrEqual(32);
+    // 2026-12-02 (phone-window-scale): at the phone's Window Size (phoneWindows.ts, Medium 0.8)
+    expect((await safety.locator('[data-control="MATERIAL0"]').boundingBox())!.width).toBeGreaterThanOrEqual(32 * PHONE_WINDOW_SCALE - 0.01);
     const panel = (await safety.boundingBox())!, bag = (await page.locator('.hud-inventory').boundingBox())!;
     expect(panel.x + panel.width).toBeLessThanOrEqual(bag.x + 1);
   }

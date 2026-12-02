@@ -268,7 +268,7 @@ export class NeuzChat {
     // the window: no caption, WndTile300-311, its client area 4 4 6 6 in, its edges dragged
     // 2026-11-12: drawn at PHONE_SCALE on a phone, where it is docked on the task bar (`dock`)
     const frame = this.frame = new WindowFrame('Chatting', art, {
-      width: WIDTH, height: HEIGHT, mobileScale: PHONE_SCALE, caption: false, tiles: 'WndTile3', insets: INSETS, resize: LEAST,
+      width: WIDTH, height: HEIGHT, mobileScale: PHONE_SCALE, phone: 'hud', caption: false, tiles: 'WndTile3', insets: INSETS, resize: LEAST,
       closeButton: false,
     }, doc);
     frame.element.classList.add('hud-neuz-chat');
@@ -341,7 +341,7 @@ export class NeuzChat {
 
     // the System window (CWndChatLog): the same frame, its text over all its client area, a "Hide" menu
     const log = this.systemWindow = new WindowFrame('Chatting', art, {
-      width: LOG_WIDTH, height: LOG_HEIGHT, mobileScale: 1, caption: false, tiles: 'WndTile3', insets: INSETS,
+      width: LOG_WIDTH, height: LOG_HEIGHT, mobileScale: 1, phone: 'hud', caption: false, tiles: 'WndTile3', insets: INSETS,
       resize: LOG_LEAST, closeButton: false,
     }, doc);
     log.element.classList.add('hud-neuz-chat-log');

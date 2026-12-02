@@ -1,10 +1,11 @@
 // The quest window as V15 draws it (2026-11-11, the owner's request; docs/2026-11-11-quest-window-research.md), against the
 // pretend servers: in the middle of the screen, the tab strip under the tree, the chosen quest's text blue, the detail at
-// the list's right edge with no title, the filter's combo box closing the detail. On the phone: the frame's 0.7, the list
+// the list's right edge with no title, the filter's combo box closing the detail. On the phone: the phone's Window Size (phoneWindows.ts), the list
 // centred and then the list and its detail centred together above the task bar, 14 px text, finger-sized press areas, and
 // a tree that scrolls by finger (the desktop's wheel moves it a row).
 
 import { expect, test } from '@playwright/test';
+import { PHONE_WINDOW_SCALE } from '../src/world/hud/phoneWindows';
 import type { Page } from '@playwright/test';
 import type { OwnQuest } from '@flyffweb/protocol';
 import { createWorldScript, newVagrantOwn, writeAddSelf } from '@flyffweb/testkit';
@@ -38,12 +39,14 @@ async function openQuests(page: Page, isMobile: boolean): Promise<void> {
 const fontSize = (page: Page, selector: string): Promise<number> =>
   page.locator(selector).first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
 
-test('quest window: V15\'s look in the middle; on a phone the frame\'s 0.7, the pair centred, 14 px text', async ({ page, isMobile }) => {
+test('quest window: V15\'s look in the middle; on a phone the Window Size, the pair centred, 14 px text', async ({ page, isMobile }) => {
   await enter(page, [quest(151, 3)]);
   await openQuests(page, isMobile);
   const list = page.locator('.hud-quests');
   await expect(list).toBeVisible();
-  const scale = isMobile ? 0.7 : 1;
+  // 2026-12-02 (phone-window-scale): a phone's windows at its Window Size (Medium 0.8), or less so that the list fits
+  const scale = isMobile ? await list.evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).a) : 1;
+  expect(scale).toBeLessThanOrEqual(isMobile ? PHONE_WINDOW_SCALE : 1);
   const layer = await list.evaluate((el) => {
     const r = el.parentElement!.getBoundingClientRect();
     return { x: r.x, width: r.width };

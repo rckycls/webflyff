@@ -117,6 +117,7 @@ import { CameraControls } from './cameraControls';
 import { blockBrowserGestures } from './browserGestures';
 import { CharacterWindow } from './hud/characterWindow';
 import { escapeWindow, refitWindows, rememberWindows } from './hud/frame';
+import { setPhoneWindowSize } from './hud/phoneWindows';
 import { cursorProperties, worldCursor } from './hud/cursors';
 import type { WorldHover } from './hud/cursors';
 import { PointerDrag } from './hud/pointerDrag';
@@ -2129,6 +2130,8 @@ export class WorldScreen {
     const view = doc.defaultView ?? window;
     // 2026-11-20 (mouse-drag-ui): the windows keep their places for the next time (regInfo.dat; frame.ts, desktop only)
     rememberWindows(doc, (() => { try { return view.localStorage; } catch { return null; } })());
+    // custom (owner 2026-12-02): a phone's windows at the kept Window Size
+    setPhoneWindowSize(this.gameOptions.windowSize);
     this.hudArt!.sheets = sheets;
     this.element.replaceChildren(holder, ...this.screenLayers(doc, sheets), this.hud!.element);
     // 2026-11-20: the loading screen stays over it all until the world has been drawn, then fades (LoadingScreen)
@@ -7109,6 +7112,10 @@ this.follow(world, stage);
         if (!inventory || this.inventoryWindow?.frame.isOpen === true) void this.makePortrait(inventory);
         break;
       }
+      case 'windowSize': // custom (owner 2026-12-02): a phone's open windows redrawn at the chosen size at once
+        setPhoneWindowSize(this.gameOptions.windowSize);
+        refitWindows(this.element.ownerDocument);
+        break;
       case 'frameRate': // 2026-11-28 (graphics-presets)
         this.pacer.cap = FRAME_RATE_CAPS[this.gameOptions.frameRate];
         // 2026-11-28 (final review): Auto's steps and waits were judged against the old cap's budget: from High again

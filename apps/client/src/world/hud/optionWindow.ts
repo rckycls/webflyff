@@ -257,9 +257,9 @@ interface LevelSpec {
   /** The radios' labels, by value; High, Middle, Low unless given. */
   labels?: readonly string[];
   tips: readonly string[];
-  /** The static's rect and the radios', in the page. */
-  header: Rect;
-  radios: readonly Rect[];
+  /** The static's rect and the radios', in the desktop's page; none, a group of the phone's page only. */
+  header?: Rect;
+  radios?: readonly Rect[];
 }
 
 /**
@@ -315,6 +315,12 @@ const LEVELS: readonly LevelSpec[] = [
     ],
     header: [8, 210, 104, 228], radios: [[108, 214, 158, 230], [170, 214, 236, 230], [234, 214, 284, 230]],
   },
+  {
+    // custom (owner 2026-12-02, "add these 3 as options and make B default"): a phone's or tablet's windows' size
+    // (hud/phoneWindows.ts); the phone's page only, a PC keeping Neuz's sizes
+    id: 'windowSize', title: 'Window Size', labels: ['Small', 'Medium', 'Large'],
+    tips: ['Windows drawn smaller: more of the game in view.', 'Windows at the usual size.', 'Windows drawn larger: easier to read and tap.'],
+  },
 ];
 
 const VIDEO_STATICS: ReadonlyArray<{ id: string; title: string; rect: Rect }> = [
@@ -367,6 +373,7 @@ function desktopVideoPlacement(): VideoPlacement {
   const statics = new Map<string, ControlRect>(VIDEO_STATICS.map((s) => [s.id, rectOf(s.rect)] as const));
   const levels = new Map<LevelOption, ControlRect[]>();
   for (const level of LEVELS) {
+    if (level.header === undefined || level.radios === undefined) continue; // the phone's only
     statics.set(level.id, rectOf(level.header));
     levels.set(level.id, level.radios.map(rectOf));
   }
@@ -388,7 +395,7 @@ function phoneVideoPlacement(at: { x: number; y: number }): VideoPlacement {
   const checks = new Map<VideoCheck, ControlRect>();
   const columns: PhoneGroup[][] = [
     ['resolution', 'objectRange', 'crowd', 'detail'], ['effects', 'frameRate', 'itemEffect'], ['videoNames', 'animation'],
-    ['videoCamera', 'videoPicture'],
+    ['videoCamera', 'videoPicture', 'windowSize'], // custom (owner 2026-12-02): Window Size under Picture
   ];
   const groupChecks: Record<Exclude<PhoneGroup, LevelOption>, VideoCheck[]> = {
     itemEffect: ['myItemGlow', 'othersItemGlow'], videoNames: ['showMyName', 'showOthersName', 'showMonsterName', 'showPetName'],
@@ -421,7 +428,7 @@ function phoneVideoPlacement(at: { x: number; y: number }): VideoPlacement {
           statics.set('reloadNote', row());
           y += PHONE_ROW;
         }
-      } else if (LEVELS.find((spec) => spec.id === group)!.radios.length === 4) {
+      } else if ((LEVELS.find((spec) => spec.id === group)!.labels ?? LEVEL_LABELS).length === 4) {
         const half = Math.floor(PHONE_COLUMN / 2);
         const first = [row(half - 2), row(half - 2, half)];
         y += PHONE_ROW;
@@ -805,7 +812,8 @@ export class OptionWindow {
       page.append(element);
     }
     for (const spec of LEVELS) {
-      const rects = at.levels.get(spec.id)!;
+      const rects = at.levels.get(spec.id);
+      if (rects === undefined) continue; // Window Size on a PC (the phone's only)
       const labels = spec.labels ?? LEVEL_LABELS;
       const make = (level: number): RadioButton => {
         const radio = radioButton(this.doc, this.art, labels[level]!, rects[level]!, () => this.chooseLevel(spec.id, level));
@@ -881,7 +889,7 @@ export class OptionWindow {
 
   /** 2026-11-28: Resolution may be 3 (Auto), its fourth radio. */
   private showLevel(id: LevelOption, level: number): void {
-    this.levels.get(id)!.forEach((radio, i) => { radio.checked = i === level; });
+    this.levels.get(id)?.forEach((radio, i) => { radio.checked = i === level; });
   }
 
   /** 2026-11-28 (graphics-presets): the Video page's radios and checks as the options are now, and the slider. */

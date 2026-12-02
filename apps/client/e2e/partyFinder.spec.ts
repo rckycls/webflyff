@@ -2,6 +2,7 @@
 // (docs/superpowers/specs/2026-11-30-party-finder-design.md): the Finder from Start → Community, its list, a join, a refused
 // join, and the leader's Public party check box. Webby is player 500; Lead, player 70002, stands in view.
 import { expect, test } from '@playwright/test';
+import { PHONE_WINDOW_SCALE } from '../src/world/hud/phoneWindows';
 import type { Page } from '@playwright/test';
 import { PacketType } from '@flyffweb/protocol';
 import type { AddedMover, PartyBlock, PartyFinderEntry, Vec3 } from '@flyffweb/protocol';
@@ -141,7 +142,8 @@ test('the Finder stays whole on the screen, above the task bar', async ({ page }
   // a phone: the action buttons stand aside while the Finder is open, as for the party window
   if (test.info().project.use.hasTouch === true) {
     // a row a finger can hit: at least 30 px on the screen (final review, 2026-11-30: 24 px rows fitted to ~21 px)
-    expect((await finderRows(page).first().boundingBox())!.height).toBeGreaterThanOrEqual(30);
+    // 2026-12-02 (phone-window-scale): at the phone's Window Size (phoneWindows.ts, Medium 0.8)
+    expect((await finderRows(page).first().boundingBox())!.height).toBeGreaterThanOrEqual(36 * PHONE_WINDOW_SCALE - 0.5);
     await expect(page.locator('.hud-attack').first()).toBeHidden();
     await page.locator('.hud-party-finder .hud-window-close').click();
     await expect(page.locator('.hud-attack').first()).toBeVisible();

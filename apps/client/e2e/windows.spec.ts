@@ -83,7 +83,7 @@ test('a phone: a picked skill stays visible, and the skill + changes keeps a mar
   await expect(clean).toHaveAttribute('data-level', '2');
 });
 
-test('the stat points\' box is centred, and its text stays in its box', async ({ page }) => {
+test('the stat points\' box is centred, and its text stays in its box', async ({ page, isMobile }) => {
   const { script } = scriptOf(0, 4);
   await playGateway(page, script, { listed: { level: 15, equipment: MALE_VAGRANT } });
   await enterFlaris(page);
@@ -100,10 +100,14 @@ test('the stat points\' box is centred, and its text stays in its box', async ({
     return {
       dx: frame.x + frame.width / 2 - (layer.x + layer.width / 2),
       dy: frame.y + frame.height / 2 - (layer.y + layer.height / 2),
+      top: frame.y - layer.y,
       overflow: text.scrollHeight - text.clientHeight,
     };
   });
   expect(Math.abs(placed.dx)).toBeLessThanOrEqual(4);
-  expect(Math.abs(placed.dy)).toBeLessThanOrEqual(60); // the layer's bottom holds the task bar: centred in what is left
+  // the layer's bottom holds the task bar: centred in what is left; 2026-12-02 (phone-window-scale): a phone's windows 8 px
+  // down, as every window (phoneWindows.ts)
+  if (isMobile) expect(Math.round(placed.top)).toBe(8);
+  else expect(Math.abs(placed.dy)).toBeLessThanOrEqual(60);
   expect(placed.overflow).toBeLessThanOrEqual(1);
 });

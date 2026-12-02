@@ -113,7 +113,7 @@ export class StatusWindow {
     private readonly data: { texts: Texts; exp: readonly ExpRow[] },
     private readonly doc: Document = document,
   ) {
-    const frame = new WindowFrame('', art, { width: WIDTH, height: HEIGHT, texture: 'WndStatus2.tga', mobileScale: STATUS_MOBILE_SCALE }, doc);
+    const frame = new WindowFrame('', art, { width: WIDTH, height: HEIGHT, texture: 'WndStatus2.tga', mobileScale: STATUS_MOBILE_SCALE, phone: 'hud' }, doc);
     frame.element.classList.add('hud-status');
     // 2026-11-20 (mouse-drag-ui): its place kept for the next time (regInfo.dat, frame.ts `rememberAs`)
     frame.rememberAs = 'APP_STATUS1';

@@ -3,6 +3,7 @@
 // sees a sale and shuts it; a buyer sees a seller's balloon, opens its shop, buys, and leaves. On the desktop by Neuz's
 // mouse (drag, keypad, double click); on the landscape phone by taps and number fields.
 import { expect, test } from '@playwright/test';
+import { PHONE_WINDOW_SCALE } from '../src/world/hud/phoneWindows';
 import type { Page } from '@playwright/test';
 import { ArReader, NULL_ID, PacketType, VendorPacket } from '@flyffweb/protocol';
 import type { AddedMover } from '@flyffweb/protocol';
@@ -102,7 +103,8 @@ test('the seller: an item up with its price, the shop named and opened, a sale, 
     await expect(sell.locator('[data-field="price"]')).toHaveText('1,000');
     // keys a finger can press (2026-11-14: 42 x 36, smaller), their text 14 px or more
     const key = sell.locator('[data-pad-key="5"]');
-    expect((await key.boundingBox())!.height).toBeGreaterThanOrEqual(36);
+    // 2026-12-02 (phone-window-scale): at the phone's Window Size (phoneWindows.ts, Medium 0.8)
+    expect((await key.boundingBox())!.height).toBeGreaterThanOrEqual(36 * PHONE_WINDOW_SCALE - 0.01);
     expect(await key.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(14);
     await page.screenshot({ path: info.outputPath('seller-numpad.png') });
     await sell.locator('[data-vendor-button="ok"]').tap();

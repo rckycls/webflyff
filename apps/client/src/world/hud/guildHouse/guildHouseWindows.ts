@@ -34,7 +34,7 @@ const button = (id: string, rect: ResControl['rect'], picture: string, label: st
 
 /** APP_GH_MAIN (resdata.inc:4133-4197). */
 export const GH_MAIN: ResLayout = {
-  title: 'Guild House', width: 288, height: 112, frame: { closeButton: false },
+  title: 'Guild House', width: 288, height: 112, frame: { closeButton: false, phone: 'hud' },
   controls: [
     { kind: 'static', id: 'WIDC_STATIC1', rect: [8, 8, 124, 24], text: 'Time Left:' },
     { kind: 'static', id: 'WIDC_STATIC2', rect: [118, 8, 262, 24], text: '' },

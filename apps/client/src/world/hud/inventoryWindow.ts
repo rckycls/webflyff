@@ -11,7 +11,8 @@ import type { UiArt } from './art';
 import { DropWindows, dropStart } from './dropWindows';
 import type { CardButton } from './phoneItemCard';
 import { setIconDrag } from './dragIcon';
-import { WindowFrame, layoutBottomOf } from './frame';
+import { WindowFrame, layoutBottomOf, refitWindows } from './frame';
+import { PHONE_QUERY } from './phoneWindows';
 import { fitsEquipmentSlot } from '../items/equipment';
 import { usableFromBag } from '../items/travelItems';
 import { isRide } from '../items/rideItems';
@@ -89,7 +90,14 @@ const PENYA_ICON = 'ui/item/itm_golgolseed.png';
 export const LOCKED_PLACE_TEXT = 'That bag slot is locked.';
 
 /** The rule every phone layout of the HUD follows (frame.ts `PHONE`): the bag's own phone layout, 6 rows. */
-const PHONE = '(max-width: 1600px) and (pointer: coarse)';
+const PHONE = PHONE_QUERY;
+/**
+ * 2026-12-02 (owner: "the inventory window for mobile to be smaller"): the phone's bag window, unscaled: the equipment and
+ * the bag side by side (each 228 x 252 under a 34 px title: style.css), or the items alone; frame.ts draws it at the
+ * phone's one scale against the right edge (phoneWindows.ts). Before, it was a panel as high as the screen, 1.62 times as
+ * wide, its insides scaled up to fill it.
+ */
+export const PHONE_BAG = { width: 468, itemsWidth: 240, height: 294 } as const;
 /**
  * 2026-12-01 (owner: "Taller, 6 across"): the PC bag shows up to 9 of its 17 rows of 6 at once (54 of the 102 places),
  * V15's 4 at the least; each row past 4 makes the window 32 px taller. A layer with less room above the task bar than the
@@ -153,6 +161,8 @@ export class InventoryWindow {
   private actionsOpen = false;
   private dragged: { id: number; itemId: number } | null = null;
   private mobile = false;
+  /** 2026-12-02: true while the window has the phone's size (PHONE_BAG), not the PC's. */
+  private phoneLaid = false;
   private hoverAnchor: HTMLElement | null = null;
   /** 2026-11-15: the second the open tooltip was last made (its cool-down and time left tick, as Neuz puts it each frame). */
   private detailsSecond = -1;
@@ -168,6 +178,8 @@ export class InventoryWindow {
     this.frame.element.classList.add('hud-inventory');
     // 2026-11-20 (mouse-drag-ui): its place kept for the next time (regInfo.dat, frame.ts `rememberAs`)
     this.frame.rememberAs = 'APP_INVENTORY';
+    // 2026-12-02: on a phone against the right edge, the other windows beside it (phoneWindows.ts)
+    this.frame.phoneSide = 'right';
     this.frame.element.style.setProperty('--classic-inventory-art', themeUrl(art, 'WndInventory3D.tga'));
     // 2026-11-05: the hammer cursor (ui/anvil.png, the converter's from Client/Cursor/anvil.cur), its hotspot the top left
     const hammer = art.url('ui/anvil.png');
@@ -285,13 +297,28 @@ export class InventoryWindow {
       const itemsOnly = mobile && this.itemsOnly?.() === true;
       this.frame.element.classList.toggle('inventory-items-only', itemsOnly);
       if (mobile && layer) {
-        const taskbarHeight = parseFloat(this.doc.defaultView?.getComputedStyle(layer).getPropertyValue('--hud-taskbar-height') ?? '') || 48;
-        const height = layer.clientHeight - taskbarHeight - 16;
-        // the items alone: the bag's 228 x 252 at the scale the height allows, and the body's 12 px
-        const wanted = itemsOnly ? ((height - 42) / 252) * 228 + 12 : height * 1.62;
-        const bagWidth = Math.max(0, Math.min(layer.clientWidth - 24, wanted));
-        this.frame.element.style.setProperty('--mobile-inventory-width', `${bagWidth}px`);
-        layer.style.setProperty('--bag-window-width', `${bagWidth}px`);
+        // 2026-12-02: the phone's bag window at its size (PHONE_BAG), the items alone narrower (as wide as the PC's window,
+        // so the height is checked too); the windows beside it moved
+        const width = itemsOnly ? PHONE_BAG.itemsWidth : PHONE_BAG.width;
+        let moved = false;
+        if (!this.phoneLaid || this.frame.size.width !== width) {
+          this.phoneLaid = true;
+          this.frame.setSize(width, PHONE_BAG.height);
+          moved = true;
+        }
+        // the windows sized by its width (style.css: the NPC shop fills the room left of it) placed again when it changes
+        const shown = `${Math.round(this.frame.scaledSize.width)}px`;
+        if (layer.style.getPropertyValue('--bag-window-width') !== shown) {
+          layer.style.setProperty('--bag-window-width', shown);
+          moved = true;
+        }
+        if (moved) refitWindows(this.doc);
+      } else if (!mobile && this.phoneLaid) {
+        // the PC's window again (a phone's layout left, as a test's screen changes)
+        this.phoneLaid = false;
+        this.rows = 0;
+        this.frame.setSize(ART_WIDTH, ART_HEIGHT);
+        this.layRows();
       }
       if (layer) {
         const rect = this.frame.element.getBoundingClientRect(), parent = layer.getBoundingClientRect();

@@ -29,6 +29,8 @@ describe('the game options (HwOption.cpp)', () => {
       statusAnimation: true, inventoryAnimation: true,
       // 2026-12-02: the buffs across (m_BuffStatusMode 0, HwOption.cpp:257)
       buffsVertical: false,
+      // custom (owner 2026-12-02, "make B default"): a phone's windows Medium
+      windowSize: 1,
     });
     expect(loadGameOptions(null, false)).toEqual(DEFAULT_GAME_OPTIONS);
   });
@@ -47,6 +49,22 @@ describe('the game options (HwOption.cpp)', () => {
     const options = { ...DEFAULT_GAME_OPTIONS, statusAnimation: false };
     applyPreset(options, 0, true);
     expect([options.statusAnimation, options.inventoryAnimation]).toEqual([false, true]);
+  });
+
+  it('custom (owner 2026-12-02): Window Size is kept as 0, 1 or 2; before it, or bad, Medium; not the Graphics slider\'s', () => {
+    const storage = memory();
+    saveGameOptions(storage, { ...DEFAULT_GAME_OPTIONS, windowSize: 2 });
+    expect(loadGameOptions(storage, false)).toEqual({ ...DEFAULT_GAME_OPTIONS, windowSize: 2 });
+    expect(loadGameOptions(storage, true).windowSize).toBe(2);
+    storage.setItem('flyffweb.gameOptions', '{"trade":false,"graphics":4}');
+    expect(loadGameOptions(storage, true).windowSize).toBe(1);
+    for (const bad of ['3', '-1', '"large"', '0.5', 'true']) {
+      storage.setItem('flyffweb.gameOptions', `{"graphics":4,"windowSize":${bad}}`);
+      expect(loadGameOptions(storage, true).windowSize).toBe(1);
+    }
+    const options = { ...DEFAULT_GAME_OPTIONS, windowSize: 0 as const };
+    applyPreset(options, 4, true);
+    expect(options.windowSize).toBe(0);
   });
 
   it('2026-12-02: the buffs\' layout a double-click chose is kept (BUFFSTATUSMODE); before it, or bad, across', () => {

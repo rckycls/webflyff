@@ -86,7 +86,7 @@ export class Minimap {
     maskKey: string | null = null) {
     // 2026-11-13 (owner): 30% smaller on a phone (0.85 x 0.7)
     this.frame = new WindowFrame('Navigator', art, {
-      width: FRAME_WIDTH, height: FRAME_HEIGHT, mobileScale: 0.6, resize: LEAST, resizeMax: MOST,
+      width: FRAME_WIDTH, height: FRAME_HEIGHT, mobileScale: 0.6, resize: LEAST, resizeMax: MOST, phone: 'hud',
     }, doc);
     this.frame.element.classList.add('hud-navigator'); this.frame.escapeCloses = false;
     // 2026-11-20 (mouse-drag-ui): its place and size kept for the next time (regInfo.dat)

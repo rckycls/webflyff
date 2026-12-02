@@ -2102,6 +2102,10 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 
 /* A 0.7 linear scale uses about half the PC window's area. Text retains a readable base size. */
 .hud-window[data-mobile-window] { font-size: 14px; }
+/* 2026-12-02 (phone-window-scale): windows drawn whole on a phone before (`mobileScale: 1`, so not marked) and laid out for
+   Neuz's 12 px words keep them, now that every phone window is scaled and marked: at 14 px the Pet Filter's "Wing Cape
+   Cards" ran past its box and the stat points' box's text past its box */
+.hud-window:is(.hud-pet-filter, .hud-trade, .hud-confirm)[data-mobile-window] { font-size: 12px; }
 
 .hud-inventory > .hud-window-body { overflow: visible !important; }
 .inventory-sections { position: absolute; inset: 0; }
@@ -2249,7 +2253,10 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
   .hud-inventory[data-mobile-window] .inventory-compare { font-family: Verdana, Tahoma, sans-serif; }
 }
 .inventory-details input[type=number] { width: 55px; }
-.hud-inventory[data-mobile-window] { left: auto !important; right: 12px; top: 8px !important; width: var(--mobile-inventory-width, calc(100% - 24px)) !important; height: calc(100% - var(--hud-taskbar-height, 48px) - 16px) !important; transform: none !important; z-index: 60 !important; border-radius: 6px; background: repeating-linear-gradient(#fdf5ee 0 2px, #f6e6dc 2px 4px); box-shadow: inset 0 0 0 2px #dba98c, 0 2px 8px #0005; }
+/* 2026-12-02 (owner: "the inventory window for mobile to be smaller"): the phone's bag is a window as the others, its equipment and
+   bag side by side (468 x 294, the items alone 240 x 294: inventoryWindow.ts), drawn at the phone's one scale against the
+   right edge (frame.ts, phoneWindows.ts); before, a panel as high as the screen */
+.hud-inventory[data-mobile-window] { z-index: 60 !important; border-radius: 6px; background: repeating-linear-gradient(#fdf5ee 0 2px, #f6e6dc 2px 4px); box-shadow: inset 0 0 0 2px #dba98c, 0 2px 8px #0005; }
 .hud-inventory[data-mobile-window] > .hud-window-frame { display: none; }
 .hud-inventory[data-mobile-window] > .hud-window-title { height: 28px !important; background-image: var(--classic-inventory-art); background-size: 100% 590px; background-position: top left; box-shadow: 0 1px 2px #795431; }
 /* 2026-11-10 (owner): the picture's columns 0-232 only: its last 7 (the PC window's right frame and drop shadow), stretched
