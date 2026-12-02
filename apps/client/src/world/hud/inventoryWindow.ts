@@ -487,7 +487,10 @@ export class InventoryWindow {
       this.penyaDragged = true;
     });
     footer.addEventListener('dragend', () => { this.penyaDragged = false; });
-    footer.addEventListener('click', () => { if (this.mobile && this.trade?.active() === true) this.trade.tapPenya(); });
+    // 2026-12-02 (owner: "I cant click the penya bag to trade my penya"): a PC click puts it in too, as a phone tap does
+    // (the drag still works; a drag fires no click)
+    footer.addEventListener('click', () => { if (this.trade?.active() === true) this.trade.tapPenya(); });
+    if (!this.mobile) footer.title = 'Drag or click to put penya in the trade';
     bag.append(scroll, footer);
     // custom (owner 2026-11-29, bulk sell): Select, left of the penya (and of the VIP icons), while the NPC shop is open
     bag.classList.toggle('has-bulk-select', this.bulkSell !== undefined);
@@ -827,9 +830,27 @@ export class InventoryWindow {
     return (event.target as Element | null)?.matches?.('.world-view canvas') === true;
   }
 
+  /**
+   * 2026-12-03 (desktop-drag-fix): a bag item is taken only where `onDrop` does something with it (a bag place, a worn part
+   * it fits, an item slot of the task bar, the ground), the other windows taking it on their own; anywhere else is no place
+   * for it, and the cursor says so (CUR_NO, pointerDrag.ts) where it said nothing.
+   */
   private readonly onDragOver = (event: DragEvent): void => {
-    if (this.dragged || this.foreignType(event) !== null || (this.penyaDragged && this.overWorld(event))) event.preventDefault();
+    if (this.dragged ? this.takesBagItem(event, this.dragged.itemId)
+      : this.foreignType(event) !== null || (this.penyaDragged && this.overWorld(event))) event.preventDefault();
   };
+
+  private takesBagItem(event: DragEvent, itemId: number): boolean {
+    const target = event.target as Element | null;
+    const inBag = (selector: string): HTMLElement | null => {
+      const element = target?.closest?.<HTMLElement>(selector) ?? null;
+      return element !== null && this.frame.element.contains(element) ? element : null;
+    };
+    if (inBag('[data-bag-slot]') !== null) return true;
+    const part = inBag('[data-equipment-part]');
+    if (part !== null) return fitsEquipmentSlot(this.data.itemProps.get(itemId), Number(part.dataset.equipmentPart));
+    return target?.closest?.('.hud-slot[data-row="item"]') != null || this.overWorld(event);
+  }
 
   /** 2026-11-10 (bank-mail): the foreign drag type over the open bag, or null. */
   private foreignType(event: DragEvent): string | null {

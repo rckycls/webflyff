@@ -39,6 +39,17 @@ describe('an invisible player (TRANSPARENT_MODE) as Neuz draws it', () => {
     expect(isInvisible({ isSelf: false, added: {} })).toBe(false);
   });
 
+  it("2026-12-03 (skill-states): Dark Illusion's CHS_INVISIBILITY makes IsMode( TRANSPARENT_MODE ) true too (Mover.h:1720-1722)", () => {
+    const CHS_INVISIBILITY = 0x400;
+    const acrobat = { isSelf: false, added: { player: { authorization: PLAYER, mode: 0 } }, act: { chrState: CHS_INVISIBILITY } };
+    expect(isInvisible(acrobat)).toBe(true);
+    expect(bodyAlpha(acrobat, PLAYER)).toBe(0);
+    expect(bodyAlpha(acrobat, GM)).toBe(INVISIBLE_ALPHA);
+    expect(bodyAlpha({ ...acrobat, isSelf: true }, PLAYER)).toBe(INVISIBLE_ALPHA);
+    // another state (a stun, 0x8) is no invisibility
+    expect(isInvisible({ ...acrobat, act: { chrState: 0x8 } })).toBe(false);
+  });
+
   it('bodyAlpha: the own body at blend 80, another GM sees it at 80, a player not at all (MoverRender.cpp:517-531)', () => {
     expect(INVISIBLE_ALPHA).toBeCloseTo(80 / 255);
     expect(bodyAlpha(player(ADMIN, 0), PLAYER)).toBe(1);

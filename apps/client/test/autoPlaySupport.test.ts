@@ -227,6 +227,25 @@ describe('Support mode (2026-12-02, autoplay-rm): party skills, and heals before
     expect(pickSupportAction(i)).toEqual({ kind: 'none' });
   });
 
+  // 2026-12-03 (autoplay-support-16): the NPC buffer's event Quick Step, Haste, Heap Up and Accuracy (317-320, Buff Pang's)
+  // are other buff ids; the World refuses the Assist's own over them (`__NPC_BUFF`, `CMover::DoUseSkill`), with a line
+  // to the partner only, so the bot cast it again every 3 s for as long as the event buff lasted
+  it('an event Heap Up / Haste on the partner (Buff Pang\'s) counts as on: its slot is passed over, the next goes', () => {
+    const HEAP = 11, HASTE = 12;
+    const ids = new Map([[HEAP, 49], [HASTE, 20], [PROTECT, 146]]);
+    const i: SupportInput = { ...rm([], [HEAP, HASTE, PROTECT]), buffSkillId: (s) => ids.get(s) };
+    i.partner!.buffs = [long(319), long(318)];
+    expect(pickSupportAction(i)).toEqual({ kind: 'cast', skillIndex: PROTECT, targetId: PAL, why: 'buff' });
+    i.partner!.buffs = [long(319)];
+    expect(pickSupportAction(i)).toEqual({ kind: 'cast', skillIndex: HASTE, targetId: PAL, why: 'buff' });
+  });
+
+  it('a buff the World took and that has not shown yet (`landing`) is not cast again: the next slot goes', () => {
+    const i = rm([], [PROTECT, GEB]);
+    expect(pickSupportAction({ ...i, landing: (s) => s === PROTECT })).toEqual({ kind: 'cast', skillIndex: GEB, targetId: PAL, why: 'buff' });
+    expect(pickSupportAction({ ...i, landing: () => true })).toEqual({ kind: 'none' });
+  });
+
   it('an Assist\'s list (Heal, buffs on the target) and a partner far away work as before', () => {
     const i = rm([H], [PROTECT], [3, 0, 0], false);
     i.partner!.buffs = [long(146)];

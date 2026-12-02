@@ -241,12 +241,18 @@ export function buffedSpeed(speed: number, adj: number): number {
   return adj === 0 ? f32(speed) : f32(f32(speed) * f32(1 + adj / 100));
 }
 
-/** `CMover::GetSpeed( m_pActMover->m_fSpeed )` (`MoverParam.cpp:3248-3289`): `m_fCrrSpd` while it is set. */
+/**
+ * `CMover::GetSpeed( m_pActMover->m_fSpeed )` (`MoverParam.cpp:3248-3322`): `m_fCrrSpd` while it is set; then 0 while
+ * `m_chgParamAry[ DST_SPEED ]` is set (:3299-3305), a stop of Sneaker, Rooting or Satanology (2026-12-03, skill-states:
+ * every mover's, `ActionMover.speedStops`); else the run.
+ */
 function getSpeed(m: SimMover): number {
   const owner = m.speedOwner?.(); // pets R1: an egg runs at its owner's speed
   if (owner !== undefined) return getSpeed(owner);
   const corrected = m.corr?.speed ?? 0;
-  return corrected !== 0 ? corrected : f32(m.profileSpeed?.() ?? m.act.body.speed);
+  if (corrected !== 0) return corrected;
+  if (m.act.speedStops > 0) return 0;
+  return f32(m.profileSpeed?.() ?? m.act.body.speed);
 }
 
 /**

@@ -937,6 +937,118 @@ describe('AutoPlay controller: Support mode (owner 2026-11-17)', () => {
   });
 });
 
+// 2026-12-03 (autoplay-support-16), the owner's full-support Ringmaster: "it can't use full buff it always spam buff the
+// first buff on the slot... if the canon ball is on the first slot, it always spam cannon ball and the next slot is not
+// working". Here a little World: a cast goes where the client aims it (`castOn`: on that mover, the focus set to it, none
+// for oneself; `useSkill`: on the focus, as SkillUse.useSlot does, or on oneself with none), USESKILL answers it 100 ms
+// later (`skillOk`), and its buff goes on at the cast's hit, 1.5 s after that (a 1 s casting time and the release).
+describe('AutoPlay controller: a full-support Ringmaster\'s buffs (owner 2026-12-03)', () => {
+  const PAL = 77, CANNON = 3, BEEF = 4, HEAP = 5, MENTAL = 6, HASTE = 7, CATS = 8;
+  const ANSWER_MS = 100, HIT_MS = 1500;
+  /** Support with the partner targeted ("Use target"), `partnerBuffs` on the Support tab, `ownBuffs` on the Skills tab. */
+  function fsrm(partnerBuffs: number[], ownBuffs: number[] = [], lands: (skillIndex: number) => boolean = () => true) {
+    const w = world();
+    const { state } = w;
+    state.partner = { objectId: PAL, hp: 1000, maxHp: 1000, pos: [2, 0, 0], dead: false, buffs: [] };
+    state.focus = PAL;
+    const s = defaultSettings();
+    s.support.partnerPlayerId = 501;
+    s.support.partnerName = 'Rocky';
+    s.support.buffs = partnerBuffs;
+    s.skills.buffs = ownBuffs.map((index) => ({ kind: 'skill' as const, index }));
+    /** Every cast the World saw: [the slot, the mover it went on]. */
+    const landed: Array<[number, number]> = [];
+    const later: Array<{ at: number; then: () => void }> = [];
+    let play: AutoPlay;
+    const aim = (skillIndex: number, on: number): void => {
+      landed.push([skillIndex, on]);
+      state.chainBusy = true;
+      const answered = state.now + ANSWER_MS;
+      later.push({ at: answered, then: () => { state.chainBusy = false; play.onEvent({ kind: 'skillOk', skillIndex }); } });
+      if (!lands(skillIndex)) return;
+      later.push({ at: answered + HIT_MS, then: () => {
+        const list = on === US ? state.buffs : state.partner!.buffs;
+        const id = 100 + skillIndex, at = list.findIndex((b) => b.id === id);
+        const buff = { buffType: 1, id, level: 1, leftMs: 180_000, totalMs: 180_000 };
+        if (at >= 0) list[at] = buff;
+        else list.push(buff);
+      } });
+    };
+    const hooks: AutoPlayHooks = {
+      ...w.hooks,
+      castOn: (skillIndex, objectId) => { state.focus = objectId === US ? null : objectId; aim(skillIndex, objectId); },
+      useSkill: (skillIndex) => aim(skillIndex, state.focus ?? US),
+      skillCooldownMs: () => 0,
+    };
+    play = new AutoPlay(hooks, s);
+    /** `seconds` of rules steps, the World's answers and hits coming in as they fall due. */
+    const live = (seconds: number): void => {
+      for (let i = 0; i < seconds * 60; i++) {
+        state.now += 1000 / 60;
+        for (const due of later.filter((l) => l.at <= state.now)) {
+          later.splice(later.indexOf(due), 1);
+          due.then();
+        }
+        play.step();
+      }
+    };
+    return { state, play, landed, live };
+  }
+
+  it('owner: the Support tab\'s buffs each cast once on the partner, in slot order, not the first again before it shows', () => {
+    const { play, landed, live } = fsrm([CANNON, BEEF, HEAP, MENTAL, HASTE, CATS]);
+    play.startSupport();
+    live(30);
+    expect(landed).toEqual([CANNON, BEEF, HEAP, MENTAL, HASTE, CATS].map((i) => [i, PAL]));
+    expect(play.phase).toBe('supporting');
+  });
+
+  it('owner: Skills tab buffs go on the Ringmaster (not on the targeted partner), and the Support tab\'s all go on the partner', () => {
+    const { state, play, landed, live } = fsrm([CANNON, BEEF, HEAP], [CANNON, BEEF]);
+    play.startSupport();
+    live(30);
+    expect(landed.filter(([, on]) => on === US)).toEqual([[CANNON, US], [BEEF, US]]);
+    expect(landed.filter(([, on]) => on === PAL)).toEqual([[CANNON, PAL], [BEEF, PAL], [HEAP, PAL]]);
+    expect(state.buffs.map((b) => b.id)).toEqual([103, 104]);
+    expect(state.partner!.buffs.map((b) => b.id)).toEqual([103, 104, 105]);
+  });
+
+  it('kept up: a buff ending is cast again once, the others left alone', () => {
+    const { state, play, landed, live } = fsrm([CANNON, BEEF]);
+    play.startSupport();
+    live(10);
+    expect(landed).toHaveLength(2);
+    state.partner!.buffs[0] = { ...state.partner!.buffs[0]!, leftMs: 8_000 }; // Cannon Ball with 8 s left
+    live(10);
+    expect(landed).toEqual([[CANNON, PAL], [BEEF, PAL], [CANNON, PAL]]);
+  });
+
+  it('a buff the World took that never shows: the next slots go meanwhile; tried again, skipped after 3 in a row, said once', () => {
+    const { state, play, landed, live } = fsrm([CANNON, BEEF, HEAP], [], (i) => i !== CANNON);
+    state.skillRows.set(CANNON, { id: 103, name: 'Cannon Ball', exeTarget: 9, useChance: 4 });
+    play.startSupport();
+    live(5);
+    expect(landed.slice(0, 3)).toEqual([[CANNON, PAL], [BEEF, PAL], [HEAP, PAL]]);
+    live(60);
+    expect(landed.filter(([i]) => i === CANNON)).toHaveLength(3);
+    expect(state.said.filter((line) => line.includes('skipped')))
+      .toEqual(['Auto Play: Cannon Ball showed no buff on Rocky, so it is skipped.']);
+    expect(play.farm).toBe('running');
+  });
+
+  it('a party skill (Geburah Tiphreth) the partner was out of range for is cast again, never skipped', () => {
+    const GEB = 9; // its buff: id 109 (buffSkillId)
+    const { state, play, landed, live } = fsrm([GEB], [], () => false);
+    state.skillRows.set(GEB, { id: 150, name: 'Geburah Tiphreth', exeTarget: 13, useChance: 1 });
+    state.party = new Set([PAL]);
+    play.startSupport();
+    live(60);
+    expect(landed.length).toBeGreaterThanOrEqual(5);
+    expect(landed.every(([i, on]) => i === GEB && on === PAL)).toBe(true);
+    expect(state.said.filter((line) => line.includes('skipped'))).toEqual([]);
+  });
+});
+
 // 2026-11-30 (blinkpool): the owner's screenshot: Support mode, "Blinkpool is not in the browser yet." over and over. The
 // client refused the skill and sent nothing, so no answer came; the bot waited its 5 s for one and cast it again, for ever.
 describe('AutoPlay controller: a skill the client refuses (2026-11-30, blinkpool)', () => {
@@ -953,7 +1065,12 @@ describe('AutoPlay controller: a skill the client refuses (2026-11-30, blinkpool
     s.support.partnerPlayerId = 501;
     s.support.partnerName = 'Rocky';
     s.skills.buffs = [{ kind: 'skill', index: 4 }];
-    const play = new AutoPlay(w.hooks, s);
+    // 2026-12-03 (autoplay-support-16): Support casts the own buffs on oneself (castOn), kept here with the skills used
+    const hooks: AutoPlayHooks = {
+      ...w.hooks,
+      castOn: (skillIndex, objectId) => { if (objectId === US) w.state.skills.push(skillIndex); else w.state.casts.push([skillIndex, objectId]); },
+    };
+    const play = new AutoPlay(hooks, s);
     play.startSupport();
     let told = 0;
     const runAnswering = (steps: number): void => {

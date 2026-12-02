@@ -154,18 +154,28 @@ const NO_ICON_SKILLS: ReadonlySet<number> = new Set([1, 2, 3]);
 /**
  * A party skill used (`ObjectExecutor`'s SHORTCUT_SKILL with `m_dwType == 2`, `WndManager.cpp:2779-2876`), in order: under
  * 2 members or not advanced nothing, with no message; not the leader the box TID_DIAG_0047; the party level below the
- * skill's TID_DIAG_0019; its mode icon still running TID_GAME_NOT_TIME with its name (no party-skill-up scroll in the
- * browser); else PARTYSKILLUSE. The points check is unsigned and always passes (`int − DWORD`), so it is left out.
+ * skill's TID_DIAG_0019; its mode icon still running TID_GAME_NOT_TIME with its name, unless the leader's Scroll of Party
+ * Skill is on (`stackScroll`: `HasBuff( BUFF_ITEM2, II_SYS_SYS_SCR_PARTYSKILLUP01/02/01_01 )`, WndManager.cpp:2812-2817,
+ * whose cast the Core adds to the running time); else PARTYSKILLUSE. The points check is unsigned and always passes
+ * (`int − DWORD`), so it is left out.
  */
 export function partySkillCheck(
   party: { size(): number; isLeader(playerId: number): boolean; kind: number; level: number },
   ownPlayerId: number,
   skill: { id: number; name: string; level: number },
   iconRunning: boolean,
+  stackScroll = false,
 ): { send: true } | { box: string } | { line: 'TID_GAME_NOT_TIME'; args: [string] } | null {
   if (party.size() < 2 || party.kind === 0) return null;
   if (!party.isLeader(ownPlayerId)) return { box: 'TID_DIAG_0047' };
   if (party.level < skill.level) return { box: 'TID_DIAG_0019' };
-  if (iconRunning && !NO_ICON_SKILLS.has(skill.id)) return { line: 'TID_GAME_NOT_TIME', args: [skill.name] };
+  if (iconRunning && !stackScroll && !NO_ICON_SKILLS.has(skill.id)) return { line: 'TID_GAME_NOT_TIME', args: [skill.name] };
   return { send: true };
 }
+
+/**
+ * The Scroll of Party Skill (7 and 15 days) and its `_01` copy (`II_SYS_SYS_SCR_PARTYSKILLUP01` 26539, `…02` 26540, and
+ * 20297, `defineItem.h:4973-4974`, `MoverSkill.cpp:2987`): with one on (a `BUFF_ITEM2` buff), the leader's party skill
+ * stacks its time on the running one.
+ */
+export const PARTY_SKILL_UP_ITEMS: readonly number[] = [26539, 26540, 20297];

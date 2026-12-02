@@ -16,6 +16,7 @@ import type { PocketAction, PocketContext } from '../src/world/pocket/pocketRule
 import { PocketHud } from '../src/world/pocket/pocketHud';
 import type { PocketHudScreen } from '../src/world/pocket/pocketHud';
 import type { CardButton } from '../src/world/hud/phoneItemCard';
+import { POCKET_DRAG } from '../src/world/hud/pocket/bagExWindow';
 
 const art: UiArt = { url: (key) => `/assets/${key}`, sheets: null };
 const texts = new Map([
@@ -249,5 +250,29 @@ describe('PocketHud (the window and its controller)', () => {
     expect(boxes).toEqual(['You are already using an Extra Bag.']);
     h.window.onDropIcon(1, 6);
     expect(sentBytes.map((b) => decodeWorldPacket(b))).toEqual([{ type: 'availPocketRequest', pocket: 1, objectId: 6 }]);
+  });
+
+  it('2026-12-03 (desktop-drag-fix): a pocket\'s own grid takes none of its own items (CUR_NO); another pocket\'s grid does', () => {
+    const { h, pockets } = hud([]);
+    pockets.attribute(1, 1, 3600, NOW);
+    h.toggle();
+    const el = h.window.frame.element;
+    const withData = (type: string, data: object): Event => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'dataTransfer', { value: data });
+      return event;
+    };
+    const taken = (pocket: number): boolean => {
+      const event = withData('dragover', { types: [POCKET_DRAG] });
+      el.querySelector(`.hud-bagex-grid[data-pocket="${pocket}"]`)!.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const cell = el.querySelector<HTMLElement>('.hud-bagex-grid[data-pocket="0"] [data-object-id="1"]')!;
+    cell.dispatchEvent(withData('dragstart', { types: [], setData: () => {} }));
+    expect(taken(0)).toBe(false);
+    expect(taken(1)).toBe(true);
+    cell.dispatchEvent(new Event('dragend', { bubbles: true }));
+    // another pocket's item over pocket 0 (its drag started there): taken
+    expect(taken(0)).toBe(true);
   });
 });

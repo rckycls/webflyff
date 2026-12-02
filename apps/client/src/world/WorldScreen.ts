@@ -119,6 +119,7 @@ import { CharacterWindow } from './hud/characterWindow';
 import { escapeWindow, refitWindows, rememberWindows } from './hud/frame';
 import { cursorProperties, worldCursor } from './hud/cursors';
 import type { WorldHover } from './hud/cursors';
+import { PointerDrag } from './hud/pointerDrag';
 import { themeKey, themeUrl } from './hud/art';
 import { pinScroll } from './hud/scrollPin';
 import type { ScrollPin } from './hud/scrollPin';
@@ -160,7 +161,7 @@ import type { MemberView, PartyView } from './hud/party/memberList';
 import { loadParty } from './party/partyCatalog';
 import { PartyHud } from './party/partyHud';
 import { navigatorKind, partyMapMarks } from './party/partyMarks';
-import { inviteCheck } from './party/partyRules';
+import { PARTY_SKILL_UP_ITEMS, inviteCheck } from './party/partyRules';
 import { PartyState } from './party/partyState';
 import type { PartyEvent } from './party/partyState';
 import { PlayerDataCenter } from './party/playerData';
@@ -188,7 +189,7 @@ import { AutoResolution } from './options/autoResolution';
 import { FramePacer } from './options/framePacer';
 import { effectShown } from './fx/effectFilter';
 import type { EffectParties } from './fx/effectFilter';
-import type { QueryEquipPart } from '@flyffweb/protocol';
+import type { PetFilterSavedMessage, QueryEquipPart } from '@flyffweb/protocol';
 import { vipLevelOf } from '@flyffweb/protocol';
 import { PartyHpBars } from './render/PartyHpBars';
 import { partyEffects } from './fx/partyEffects';
@@ -200,7 +201,7 @@ import { createQuestLookup, hasQuestToHandIn, questPet } from './quests/questRul
 import { hasSkillToRaise } from './skills/skillRules';
 import type { QuestCatalog, QuestNames, QuestOwner } from './quests/questRules';
 import type { QuestChange } from './OwnState';
-import { expNeeded, expPercent } from './sim/params';
+import { Dst, expNeeded, expPercent } from './sim/params';
 import { dialogueStays, ownStands } from './hud/dialogue/dialogueStays';
 import { SHOP_DRAG, ShopWindow } from './hud/shopWindow';
 import { wordChange } from './hud/chatSend';
@@ -234,7 +235,7 @@ import { isArena } from './combat/arena';
 import { formatDefinedText } from './hud/messages';
 import { ItemUse } from './items/itemUse';
 // custom (owner 2026-11-16, round 2 2026-11-29): the Pet Filter
-import { PET_FILTER_NONE, loadPetFilter, petFilterBlocks, petFilterWords, savePetFilter } from './items/petFilter';
+import { PET_FILTER_NONE, loadPetFilter, petFilterBlocks, petFilterFromWords, petFilterWords, savePetFilter } from './items/petFilter';
 import type { PetFilter } from './items/petFilter';
 import { PetFilterWindow } from './hud/petFilterWindow';
 import { TeleportWindow } from './hud/teleportWindow'; // custom (owner 2026-11-19)
@@ -253,6 +254,8 @@ import { PiercingWindow, SmeltSafetyWindow } from './items/upgradeNpcWindows';
 import { AwakenWindow } from './items/awakenWindow';
 import { JewelWindows } from './items/jewelWindows';
 import { ItemNpcWindows } from './items/itemNpcWindows';
+import { itemWindowOpen, takeIntoItemWindow } from './items/bagIntoWindow';
+import type { ItemWindowsOpen } from './items/bagIntoWindow';
 import { AmountBox } from './hud/amountBox'; // custom (owner 2026-11-19): the Craft Card's "Repeat how many times?"
 import type { NpcWindowPacket } from './items/npcWindowKit';
 // 2026-11-10: Summon Angel (docs/superpowers/specs/2026-11-10-summon-angel-research.md)
@@ -290,7 +293,7 @@ import type { ItemWindowPacket } from './items/itemWindowFlows';
 /** 2026-11-05: the worlds' titles a party summon's box names (World.inc's `SetTitle` through world.txt.txt). */
 const WORLD_NAMES: ReadonlyMap<number, string> = new Map([[1, 'Madrigal'], [2, 'Azria'], [3, 'Coral Island']]);
 import { ItemCast } from './items/itemCast';
-import { BUFF_SKILL, MoverBuffs } from './buffs';
+import { BUFF_ITEM2, BUFF_SKILL, MoverBuffs } from './buffs';
 import { ReturnScroll } from './items/returnScroll';
 import type { Refusal, UseCheck } from './items/travelItems';
 import { castFill } from './items/travelItems';
@@ -351,6 +354,7 @@ import { TargetMarks, attackMarks, focusRect } from './render/TargetMarks';
 import type { ScreenRect } from './render/TargetMarks';
 import { HAttr } from './sim/collision';
 import { ActMsg, AniLoop, Belli, Ik3, Mti, ObjSta, ObjStaF, PARTS_RIDE, Si } from './sim/constants';
+import { Chs } from './sim/chrState';
 
 /** Piece 7 M5: the ground's field of view (`WorldStage`'s 45 degrees, `fDiv` 4), which a landing gives back. */
 const GROUND_FOV = 45;
@@ -368,12 +372,11 @@ const NO_CTRLS: ReadonlyMap<number, AddedCtrl> = new Map();
 const SI_ACR_SUP_DARKILLUSION = 193;
 const MTI_HIPKIDDING = 138;
 const MTI_HEAD = 140;
-/** `PARTS_LWEAPON`, `PARTS_RWEAPON`; `TRANSPARENT_MODE` (authorization.h): the glow's parts, and no glow while invisible. */
+/** `PARTS_LWEAPON`, `PARTS_RWEAPON`: the glow's parts (no glow while invisible, `isInvisible`: /invisible or Dark Illusion). */
 const PARTS_LWEAPON = 9;
 const PARTS_RWEAPON = 10;
 /** `PARTS_CLOAK`: where a wing cape is worn (2026-11-26, its card glow). */
 const PARTS_CLOAK = 8;
-const TRANSPARENT_MODE = 0x2;
 const WING_CHECK_MS = 1100;
 // 2026-11-27 (owner: lag and fps drops in the towns full of town bots): the most movers of a crowd a frame draws, the
 // nearest on screen (`MoverViews.cull`), on a desktop and on a touch screen, 60 and 30; 2026-11-27 (display-options) by the
@@ -638,6 +641,11 @@ export class WorldScreen {
    */
   private hud: Hud | undefined;
   private hudArt: UiArt | undefined;
+  /**
+   * 2026-12-03 (owner: "Dragging items on desktop is a bit buggy as well"): the mouse's drags of the windows' items, V15's
+   * own (`m_GlobalShortcut`) made of pointer events in place of the browser's drag (hud/pointerDrag.ts), made with the HUD.
+   */
+  private pointerDrag: PointerDrag | undefined;
   /**
    * The task bar, the attack button and the box that asks before logging out, in the windows' layer once the world is on
    * screen (`showWorld`).
@@ -1508,6 +1516,8 @@ export class WorldScreen {
       if (value.type === 'legendSkillUpResult') { this.itemNpc?.heroSkillUp.onResult(value.result); continue; }
       // custom (owner 2026-11-19): Bozman's Craft Card's answer (SNAPSHOTTYPE_CRAFT_CARD, the World's patch)
       if (value.type === 'craftCard') { if (objectId === self?.objectId) this.itemNpc?.craftCard.onResult(value); continue; }
+      // custom (owner 2026-12-03, pet-filter-save): the account's saved Pet Filter, once after log-in
+      if (value.type === 'petFilterSaved') { if (self === undefined || objectId === self.objectId) this.onPetFilterSaved(value); continue; }
       // custom (owner 2026-12-01): the daily dungeon's list, ready check, chest and run (the own player's only)
       if (value.type === 'dungeonList' || value.type === 'dungeonReady' || value.type === 'dungeonChest' || value.type === 'dungeonRun') {
         if (self === undefined || objectId === self.objectId) this.onDungeon(value);
@@ -1739,6 +1749,10 @@ export class WorldScreen {
       }
       if (value.type === 'setPetName') this.recolorTags(); // pets R1: the pet mover's new name (OnSetPetName)
       if (value.type === 'modifyMode') this.onModifyMode(objectId, value.mode);
+      // 2026-12-03 (skill-states): Dark Illusion's CHS_INVISIBILITY on or off (SetDarkCover's SETDESTPARAM, its end's
+      // RESETDESTPARAM): the name tag goes or comes back, as for /invisible (IsMode( TRANSPARENT_MODE ), Mover.h:1720-1722)
+      if ((value.type === 'setDestParam' || value.type === 'resetDestParam') && value.dst === Dst.CHRSTATE &&
+        (value.adj & Chs.INVISIBILITY) !== 0) this.recolorTags();
       // 2026-11-10: a disguise's body (SetIndex): the model made again, and the tag
       if (value.type === 'disguise' || value.type === 'noDisguise') {
         const mover = world.movers.get(objectId);
@@ -1969,6 +1983,8 @@ export class WorldScreen {
     // on it (the bank's and the Angel window's on a phone)
     this.element.style.setProperty('--v15-slot', themeUrl(art, 'WndChgElemItem.bmp'));
     this.hud = new Hud(this.element.ownerDocument, art, this.data!);
+    this.pointerDrag?.dispose();
+    this.pointerDrag = new PointerDrag(this.element.ownerDocument, { root: this.element });
     this.hud.inArena = () => isArena(this.worldId); // 2026-11-10: TID_GAME_DEATH_ARENA (DPClient.cpp:2045-2052)
     // 2026-11-15 (B5): WdGuildWar_Mask over world 202's map (WndField.cpp:9214-9246); nothing when it is not converted
     this.minimap = new Minimap(art, this.stage!.manifest, folder, key => services.store.url(key), this.element.ownerDocument, minimapMaskKey(this.worldId));
@@ -2171,10 +2187,10 @@ export class WorldScreen {
     // custom (owner 2026-11-15): Auto Play, with the character's own settings
     this.autoPlay = new AutoPlay(this.autoPlayHooks(), loadSettings(autoPlayStorage(), this.entry.character.playerId));
     this.autoPlay.onError = (error) => this.reportOnce(`auto play: ${messageOf(error)}`, error);
-    // custom (owner 2026-11-16): the kept Pet Filter to the World server, for the pick-up pet (the Wakazaki one sends it as
-    // the character connects, `SendPlayerPetfilter`)
+    // custom (owner 2026-11-16): the Pet Filter for the pick-up pet. 2026-12-03 (owner: "pet filter settings not saving per
+    // account but per browser", pet-filter-save): the World keeps it per account and sends it after log-in
+    // (`onPetFilterSaved`): nothing goes now; the browser's copy is shown until then, and sent only if the account has none
     this.petFilter = loadPetFilter(autoPlayStorage());
-    this.sendPetFilter(this.petFilter);
     // Piece 7 M2: the own missiles' ids and reports, the missiles of everyone, and what the attack loop says and tests
     const ownShots = new OwnShots(this.session);
     const views = this.views!;
@@ -3075,6 +3091,11 @@ export class WorldScreen {
       partyDuel: () => this.duels.own.duel === 2, // 2026-11-15 (post-merge): WndParty.cpp:309, :365
       partyRefused: () => !this.gameOptions.party, // 2026-11-17: the Option window's Party Invites
       jobName: (job) => this.data?.jobs[job]?.title ?? '', // custom (owner 2026-11-30): the Party Finder's Job column
+      // 2026-12-02 (owner: "Party Skill are not Stacking"): the Scroll of Party Skill lets a running party skill go again
+      partySkillStack: () => {
+        const own = this.world?.self();
+        return own !== undefined && PARTY_SKILL_UP_ITEMS.some((id) => own.buffs.has(BUFF_ITEM2, id));
+      },
     }, this.party, this.partyModeIcons, doc);
     this.partyHud = partyHud;
     // 2026-11-10: the Messenger and the private messages (friends/friendHud.ts)
@@ -3419,13 +3440,11 @@ export class WorldScreen {
         else if (guildBankHud.isOpen) guildBankHud.dropOnBank(id); // 2026-11-15: into the guild bank
         else if (postHud.sending) postHud.tapItem(id);
         else if (this.summonAngel?.isOpen === true) this.summonAngelUse(id);
-        else if (this.jewels?.isOpen === true) { if (!this.jewels.tapItem(id)) this.sayRefusal({ kind: 'say', tid: 'TID_SBEVE_NOTUSEITEM' }); }
-        // 2026-11-11: and in the open item NPC window, where a drop would put it
-        // 2026-12-02: Shift held as a drop with it (Shining Oricalkum's whole row)
-        else if (this.itemNpc?.isOpen === true) { if (this.itemNpc.tapItem(id, shift === true) === 'refused') this.sayRefusal({ kind: 'say', tid: 'TID_SBEVE_NOTUSEITEM' }); }
-        else if (this.upgradeNpc?.safety.isOpen === true || this.upgradeNpc?.piercing.isOpen === true || this.awaken?.isOpen === true) {
-          this.takeIntoUpgradeWindow(id);
-        } else if (pocketHud.isOpen) pocketHud.tapBagItem(id); // 2026-11-17: into the pocket shown, or an Extra Bag opening it
+        // the open jewel window, item NPC window (2026-11-11), Safe Upgrade, Piercing or Awaken window, where a drop would put
+        // it (2026-12-02: Shift held as a drop with it, Shining Oricalkum's whole row); 2026-12-03: never a worn item
+        // (items/bagIntoWindow.ts)
+        else if (itemWindowOpen(this.bagWindows())) this.takeIntoUpgradeWindow(id, shift === true, true);
+        else if (pocketHud.isOpen) pocketHud.tapBagItem(id); // 2026-11-17: into the pocket shown, or an Extra Bag opening it
         else tradeHud.tapItem(id);
       },
       tapPenya: () => { if (bankHud.isOpen && !tradeHud.windowOpen) bankHud.tapPenya(); else tradeHud.tapPenya(); },
@@ -3980,20 +3999,24 @@ export class WorldScreen {
     return shown;
   }
 
-  /** 2026-11-05: a bag item double-clicked (or its Use or Equip) while an Upgrade Specialist window is open goes in it. */
-  private takeIntoUpgradeWindow(objectId: number, shift = false): boolean {
-    if (this.upgradeNpc?.safety.isOpen === true) this.upgradeNpc.safety.take(objectId, shift);
-    else if (this.upgradeNpc?.piercing.isOpen === true) this.upgradeNpc.piercing.take(objectId);
-    else if (this.awaken?.isOpen === true) this.awaken.take(objectId); // custom (owner 2026-11-19)
-    // 2026-11-10: a jewel window takes its kind (WndField.cpp:2288-2350); the bag refuses anything else (:2577-2584)
-    else if (this.jewels?.isOpen === true) { if (!this.jewels.take(objectId)) this.sayRefusal({ kind: 'say', tid: 'TID_SBEVE_NOTUSEITEM' }); }
-    // 2026-11-11: an item NPC window takes its kinds (WndField.cpp:2151-2289), refuses (:2552-2577) or lets the bag use it
-    else if (this.itemNpc?.isOpen === true) {
-      const press = this.itemNpc.take(objectId, shift);
-      if (press === 'pass') return false;
-      if (press === 'refused') this.sayRefusal({ kind: 'say', tid: 'TID_SBEVE_NOTUSEITEM' });
-    } else return false;
-    return true;
+  /**
+   * 2026-11-05: a bag item double-clicked (or its Use or Equip; `tap` a phone's tap on it) while an Upgrade Specialist
+   * window is open goes in it; 2026-11-10 a jewel window takes its kind (WndField.cpp:2288-2350), 2026-11-11 an item NPC
+   * window its kinds (:2151-2289), the bag refusing the rest (:2552-2584). 2026-12-03 (owner): never a worn item: the
+   * equipment's double-click and the phone's Unequip take it off, as Neuz's (items/bagIntoWindow.ts). False when the bag
+   * uses the item as it would.
+   */
+  private takeIntoUpgradeWindow(objectId: number, shift = false, tap = false): boolean {
+    return takeIntoItemWindow(this.bagWindows(), this.own, objectId, { shift, tap },
+      (tid) => this.sayRefusal({ kind: 'say', tid }));
+  }
+
+  /** The windows a bag press goes into (`takeIntoUpgradeWindow`). */
+  private bagWindows(): ItemWindowsOpen {
+    return {
+      safety: this.upgradeNpc?.safety, piercing: this.upgradeNpc?.piercing, awaken: this.awaken, // custom (owner 2026-11-19)
+      jewels: this.jewels, itemNpc: this.itemNpc,
+    };
   }
 
   /**
@@ -4003,7 +4026,7 @@ export class WorldScreen {
    */
   private wingGlowOfMover(mover: Mover): WingGlowLevel {
     const player = mover.added.player;
-    if (player === undefined || (player.mode & TRANSPARENT_MODE) !== 0) return NO_WING_GLOW;
+    if (player === undefined || isInvisible(mover)) return NO_WING_GLOW; // 2026-12-03 (skill-states): Dark Illusion too
     // 2026-11-27 (display-options): the Video page's Item effect checks: none of the wisps is then stepped or drawn
     if (!(mover.isSelf ? this.gameOptions.myItemGlow : this.gameOptions.othersItemGlow)) return NO_WING_GLOW;
     if (mover.isSelf) {
@@ -4036,7 +4059,7 @@ export class WorldScreen {
     const found: Array<[id: number, weapons: GlowingWeapon[], rank: number]> = [];
     for (const [id, mover] of world.movers) {
       const player = mover.added.player;
-      if (player === undefined || (player.mode & TRANSPARENT_MODE) !== 0) continue;
+      if (player === undefined || isInvisible(mover)) continue; // 2026-12-03 (skill-states): Dark Illusion too
       if (!(mover.isSelf ? mine : others)) continue;
       const held = views.heldWeapons(id, WEAPON_GLOW_RANGE); // 2026-11-27: drawn, and near
       if (held.length === 0) continue;
@@ -4561,7 +4584,9 @@ export class WorldScreen {
       const quests = this.own?.quests ?? new Map();
       const completed = this.own?.completedQuests ?? [];
       const markerIndex = this.questMarkerIndex;
-      this.indicators!.sync(world.movers, (mover) => markerIndex?.forNpc(mover.added.npc?.characterKey ?? '', quests, completed, owner) ?? null, now);
+      this.indicators!.sync(world.movers, (mover) => markerIndex?.forNpc(mover.added.npc?.characterKey ?? '', quests, completed, owner) ?? null, now,
+        // 2026-12-03 (skill-states): a player's stun mark (RenderChrState, MoverRender.cpp:1151-1206: players only, CHS_STUN)
+        (mover) => mover.kind === 'player' && (mover.act.chrState & Chs.STUN) !== 0 && !isInvisible(mover) && !this.siegeHidden(mover));
       this.indicators!.update(stage.camera, renderer.getSize(drawingSize).y, (objectId) => views.placeOf(objectId), now);
       this.speechBubbles?.update(stage.camera, drawingSize.y, (objectId) => views.placeOf(objectId));
       // 2026-11-10: the sellers' balloons (CDialogMsg::Render's vendor part, DialogMsg.cpp:630-716)
@@ -5873,6 +5898,21 @@ this.follow(world, stage);
    * what the server holds. A patched World keeps them for the own pick-up pet (`CAIPet::SubItemLoot` skips those items);
    * others ignore them.
    */
+  /**
+   * custom (owner 2026-12-03, pet-filter-save): the Pet Filter the World keeps for the account. Saved there: it is the
+   * filter (and this browser's copy, for the window); none saved yet: this browser's copy goes to the World, which saves it.
+   */
+  private onPetFilterSaved(message: PetFilterSavedMessage): void {
+    if (!message.saved) {
+      this.petFilterSent = '0,0';
+      this.sendPetFilter(this.petFilter);
+      return;
+    }
+    this.petFilter = petFilterFromWords(message.lo, message.hi);
+    this.petFilterSent = `${message.lo >>> 0},${message.hi >>> 0}`;
+    savePetFilter(autoPlayStorage(), this.petFilter);
+  }
+
   private sendPetFilter(filter: PetFilter): void {
     const [lo, hi] = petFilterWords(filter);
     if (`${lo},${hi}` === this.petFilterSent) return;
@@ -6553,8 +6593,7 @@ this.follow(world, stage);
       whileTrue: () => this.world?.movers.has(objectId) === true && this.duels.flagShown(objectId, flag),
       hidden: () => {
         const m = this.world?.movers.get(objectId);
-        return m !== undefined && (m.buffs.has(BUFF_SKILL, SI_ACR_SUP_DARKILLUSION) ||
-          ((m.added.player?.mode ?? 0) & TRANSPARENT_MODE) !== 0);
+        return m !== undefined && (m.buffs.has(BUFF_SKILL, SI_ACR_SUP_DARKILLUSION) || isInvisible(m));
       },
     });
   }
@@ -7672,6 +7711,8 @@ this.follow(world, stage);
     this.lordHud?.dispose();
     this.lordHud = undefined;
     this.hud?.dispose();
+    this.pointerDrag?.dispose(); // 2026-12-03
+    this.pointerDrag = undefined;
     this.sheetPictures = [];
     this.stage?.dispose();
     this.backCamera = new BackCamera();

@@ -36,10 +36,11 @@ import type { PartyFinderMessage } from './partyFinder'; // custom (owner 2026-1
 import type { GuildFinderMessage } from './guildFinder'; // custom (owner 2026-11-30)
 import type { ShopBuybackMessage } from './shopBuyback'; // custom (owner 2026-12-01)
 import type { DungeonMessage } from './dungeon'; // custom (owner 2026-12-01)
+import type { PetFilterSavedMessage } from './petFilterSaved'; // custom (owner 2026-12-03)
 
 export type WorldMessage = ChatMessage | NpcMessage | ShopMessage | QuestMessage | PetMessage | FriendMessage | TradeMessage | VendorMessage
   | GuildMessage | GuildDirectMessage | BankMessage | GuildBankMessage | HousingMessage | GuildHouseMessage | PostMessage | LordMessage | HonorMessage | HpLayerMessage
-  | TaxMessage | CraftCardMessage | PartyFinderMessage | GuildFinderMessage | ShopBuybackMessage | DungeonMessage
+  | TaxMessage | CraftCardMessage | PartyFinderMessage | GuildFinderMessage | ShopBuybackMessage | DungeonMessage | PetFilterSavedMessage
   | CoupleMessage | DuelMessage | GuildCombatMessage | PocketMessage | QueryEquipMessage | VipBagMessage
   | { type: 'profileStats'; values: number[] }
   | { type: 'addItem'; item: GroundItem }
@@ -130,6 +131,8 @@ export type WorldMessage = ChatMessage | NpcMessage | ShopMessage | QuestMessage
   | { type: 'setDestParam'; dst: number; adj: number; chg: number }
   | { type: 'resetDestParam'; dst: number; adj: number }
   | { type: 'resetDestParamSync'; dst: number; adj: number; total: number }
+  /** 2026-12-03 (skill-states): SETSTUN, `CMover::SetStun( TRUE, time )` for a time above 0, else `SetStun( FALSE )`. */
+  | { type: 'setStun'; time: number }
   /** Piece 7 M4: the party ([R §1.1]); `party` is null when PARTYMEMBER says the receiver has none (its size 0). */
   | { type: 'partyMember'; playerId: number; leaderName: string; memberName: string; party: PartyBlock | null }
   | { type: 'partyRequest'; leader: PartyRequestSide; member: PartyRequestSide; leaderName: string; troup: number }

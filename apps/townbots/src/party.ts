@@ -6,7 +6,7 @@ import type { WorldMessage } from '@flyffweb/protocol';
 import type { BuffShown } from '@flyffweb/client/src/world/buffs';
 import { BUFF_SKILL } from '@flyffweb/client/src/world/buffs';
 import { BUFF_RECAST_MS } from '@flyffweb/client/src/world/autoplay/buffs';
-import { MAX_HEALS, MAX_PARTNER_BUFFS } from '@flyffweb/client/src/world/autoplay/settings';
+import { MAX_HEALS } from '@flyffweb/client/src/world/autoplay/settings';
 import type { Spot } from './settings';
 import { lasting, weaponFits } from './combat';
 import type { CombatSkill, Gear } from './combat';
@@ -14,6 +14,8 @@ import type { CombatSkill, Gear } from './combat';
 /** SI_ASS_HEAL_HEALING and SI_ASS_HEAL_RESURRECTION (Resource/defineSkill.h). */
 const HEAL = 44;
 const RESURRECTION = 45;
+/** A support's partner buffs: 8, as before Support mode's limit went to 16 (2026-12-03, a player's window only). */
+const SUPPORT_BUFFS = 8;
 /** Buffs cast on another: EXT_OBJCHGPARAMET 2, EXT_ANOTHER 8, EXT_ANOTHERWITH 9 (Resource/define.h). */
 const OTHER_BUFF_TARGETS: ReadonlySet<number> = new Set([2, 8, 9]);
 
@@ -350,6 +352,6 @@ export function supportSkills(
   const resurrect = learned.find((s) => s.slot.skill === RESURRECTION)?.index ?? null;
   const buffs = learned.filter((s) => s.slot.skill !== HEAL && s.slot.skill !== RESURRECTION && s.prop!.evildoing >= 0 && OTHER_BUFF_TARGETS.has(s.prop!.exeTarget)
     && (gear === undefined || lasting(s.prop!, s.slot.level)))
-    .map((s) => s.index).slice(0, MAX_PARTNER_BUFFS);
+    .map((s) => s.index).slice(0, SUPPORT_BUFFS);
   return { heals, resurrect, buffs };
 }

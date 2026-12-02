@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   PET_FILTER_BOXES, PET_FILTER_KEY, PET_FILTER_LABELS, PET_FILTER_NONE, PET_FILTER_TIPS, loadPetFilter, petFilterBlocks,
-  petFilterBox, petFilterFromRound1, petFilterWords, savePetFilter,
+  petFilterBox, petFilterFromRound1, petFilterFromWords, petFilterWords, savePetFilter,
 } from '../src/world/items/petFilter';
 import type { PetFilterBox, PetFilterItem } from '../src/world/items/petFilter';
 
@@ -110,6 +110,16 @@ describe('the packet and the kept filter', () => {
     expect(petFilterWords(PET_FILTER_NONE)).toEqual([0, 0]);
     expect(petFilterWords(new Set<PetFilterBox>(['hpFood', 'card3', 'keys', 'egg', 'else']))).toEqual([(1 | (1 << 16) | (1 << 31)) >>> 0, 1 | 4]);
     expect(petFilterWords(new Set(PET_FILTER_BOXES))).toEqual([0xffffffff, 7]);
+  });
+
+  it('2026-12-03 (pet-filter-save): the two DWORDs the World saved back to the same boxes', () => {
+    const some = new Set<PetFilterBox>(['hpFood', 'card3', 'keys', 'egg', 'else']);
+    for (const filter of [PET_FILTER_NONE, some, new Set(PET_FILTER_BOXES)]) {
+      const [lo, hi] = petFilterWords(filter);
+      expect([...petFilterFromWords(lo, hi)].sort()).toEqual([...filter].sort());
+    }
+    // bits past box 34 are not boxes
+    expect(petFilterFromWords(0, 0xfffffff8).size).toBe(0);
   });
 
   it("turns round 1's 19 Wakazaki bits into boxes", () => {

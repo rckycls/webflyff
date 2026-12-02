@@ -6,6 +6,7 @@ import { GUILD_HOUSE_READERS } from './guildHouse';
 import { LORD_READERS } from './lord';
 import { HONOR_READERS } from './honor';
 import { HP_LAYER_READERS } from './hpLayer';
+import { PET_FILTER_SAVED_READERS } from './petFilterSaved'; // custom (owner 2026-12-03)
 import { CRAFT_CARD_READERS } from './craftCard'; // custom (owner 2026-11-19)
 import { PARTY_FINDER_READERS } from './partyFinder'; // custom (owner 2026-11-30)
 import { GUILD_FINDER_READERS } from './guildFinder'; // custom (owner 2026-11-30)
@@ -28,7 +29,7 @@ import { readShop } from './shop';
 import { readCreateItem, readUpdateItem, readUpdateItemEx, readMoveItem, readEquipItem } from './items';
 import {
   readRemoveAllSkillInfluence, readRemoveSkillInfluence, readResetDestParam, readResetDestParamSync, readSetDestParam,
-  readResistSmMode, readSetSkillState, readSmMode, readSmModeAll,
+  readResistSmMode, readSetSkillState, readSetStun, readSmMode, readSmModeAll,
 } from './buffs';
 import {
   readCorrReq, readDamage, readDefinedText, readDefinedText1, readMeleeAttack, readMonsterProp, readMoverDeath,
@@ -156,6 +157,7 @@ export const WORLD_READERS: ReadonlyMap<number, MessageReader<WorldMessage>> =
     [MessageType.SETDESTPARAM, readSetDestParam],
     [MessageType.RESETDESTPARAM, readResetDestParam],
     [MessageType.RESETDESTPARAM_SYNC, readResetDestParamSync],
+    [MessageType.SETSTUN, readSetStun], // 2026-12-03 (skill-states)
     // Piece 7 M4: the party ([R §1.1]) and the player data's answer ([R §4])
     [MessageType.PARTYMEMBER, readPartyMember],
     [MessageType.PARTYREQEST, readPartyRequest],
@@ -271,6 +273,8 @@ export const WORLD_READERS: ReadonlyMap<number, MessageReader<WorldMessage>> =
     ...HONOR_READERS,
     // 2026-11-11: layered boss HP, a server addition (world/hpLayer.ts)
     ...HP_LAYER_READERS,
+    // custom (owner 2026-12-03, pet-filter-save): the account's saved Pet Filter (world/petFilterSaved.ts)
+    ...PET_FILTER_SAVED_READERS,
     // custom (owner 2026-11-19): Bozman's Craft Card's answer (world/craftCard.ts)
     ...CRAFT_CARD_READERS,
     // custom (owner 2026-11-30): the own party's Public flag and the Party Finder's list (world/partyFinder.ts)

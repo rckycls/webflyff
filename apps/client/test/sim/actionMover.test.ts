@@ -1178,3 +1178,82 @@ describe('ActionMover: magic casting (MAGICCASTING, MAGICSKILL, ProcessStateMagi
     expect(player.aniSpeed).toBe(1);
   });
 });
+
+// 2026-12-03 (skill-states, owner: "check skills that stun, root ... if it works"): the stun (`OBJMSG_STUN`, the
+// `OBJSTA_STUN` state), `m_dwFlag`'s `MVRF_NOMOVE`/`MVRF_NOATTACK`, and `CHS_LOOT`, which the rules left out for want of
+// the mover's states.
+describe('ActionMover: the stun, MVRF_NOACTION and CHS_LOOT (ActionMoverMsg.cpp:227-234, ActionMoverState.cpp:327-337)', () => {
+  const CHS_STUN = 0x8;
+  const CHS_LOOT = 0x80000;
+  const MVRF_NOACTION = 0x100 | 0x200 | 0x400;
+
+  it('OBJMSG_STUN: OBJSTA_STUN over any state, MVRF_NOACTION, and MTI_GROGGY held while CHS_STUN lasts', () => {
+    const act = mover(0);
+    act.chrState |= CHS_STUN;
+    expect(act.sendActMsg(ActMsg.STUN)).toBe(true);
+    expect(act.state & ObjSta.ACTION_ALL).toBe(ObjSta.STUN);
+    expect(act.flag & MVRF_NOACTION).toBe(MVRF_NOACTION);
+    act.step(FLAT);
+    expect(act.motion).toBe(Mti.GROGGY);
+    expect(act.loop).toBe(AniLoop.LOOP);
+    // the stun's end (RESETDESTPARAM of CHS_STUN): the next step ends the state and the ban
+    act.chrState &= ~CHS_STUN;
+    act.step(FLAT);
+    expect(act.state & ObjSta.ACTION_ALL).toBe(0);
+    expect(act.flag & MVRF_NOACTION).toBe(0);
+    expect(act.sendActMsg(ActMsg.FORWARD)).toBe(true);
+  });
+
+  it('a stunned mover neither starts a move, a turn or a jump, nor goes on running (MVRF_NOMOVE)', () => {
+    const act = mover(0);
+    expect(act.sendActMsg(ActMsg.FORWARD)).toBe(true);
+    steps(act, 2);
+    const from = [...act.body.pos];
+    act.chrState |= CHS_STUN;
+    act.sendActMsg(ActMsg.STUN);
+    steps(act, 5);
+    expect(act.body.pos).toEqual(from);
+    for (const msg of [ActMsg.BACKWARD, ActMsg.LTURN, ActMsg.RTURN, ActMsg.JUMP]) expect(act.sendActMsg(msg)).toBe(false);
+    expect(act.sendActMsg(ActMsg.TURNMOVE, 90)).toBe(false);
+    expect(act.body.angle).toBe(0);
+  });
+
+  it('a stunned mover does not attack: in OBJSTA_STUN (IsAction) a swing is 0, a skill -2', () => {
+    const { player } = fight();
+    player.chrState |= CHS_STUN;
+    player.sendActMsg(ActMsg.STUN);
+    expect(player.actMsgError(ActMsg.ATK1, 2)).toBe(0);
+    expect(player.actMsgError(ActMsg.MELEESKILL, Mti.VAG_ONE_CLEANHIT, 2)).toBe(-2);
+    expect(player.actMsgError(ActMsg.MAGICSKILL, Mti.VAG_ONE_CLEANHIT, 2, 0)).toBe(-2);
+    expect(player.state & ObjSta.ATK_ALL).toBe(0);
+  });
+
+  it('MVRF_NOATTACK alone: -2 for a swing and a skill, -1 for a shot (ActionMoverMsg.cpp:528, :558, :603, :739, :778)', () => {
+    const { player } = fight();
+    player.flag |= 0x200;
+    expect(player.actMsgError(ActMsg.ATK1, 2)).toBe(-2);
+    expect(player.actMsgError(ActMsg.MELEESKILL, Mti.VAG_ONE_CLEANHIT, 2)).toBe(-2);
+    expect(player.actMsgError(ActMsg.MAGICSKILL, Mti.VAG_ONE_CLEANHIT, 2, 0)).toBe(-2);
+    expect(player.actMsgError(ActMsg.ATK_MAGIC1, 2)).toBe(-1);
+    expect(player.actMsgError(ActMsg.ATK_RANGE1, 2, Mti.ATK1)).toBe(-1);
+    expect(player.state & ObjSta.ATK_ALL).toBe(0);
+  });
+
+  it('CHS_LOOT (Ultimate Defense) keeps the mover where it is, but lets it attack', () => {
+    const act = mover(0);
+    act.chrState |= CHS_LOOT;
+    for (const msg of [ActMsg.FORWARD, ActMsg.BACKWARD, ActMsg.LTURN, ActMsg.JUMP]) expect(act.sendActMsg(msg)).toBe(false);
+    expect(act.sendActMsg(ActMsg.TURNMOVE, 90)).toBe(false);
+    // a run already under way stops where it is (OBJSTA_FMOVE, ActionMoverState.cpp:196-199)
+    const running = mover(0);
+    running.sendActMsg(ActMsg.FORWARD);
+    running.step(FLAT);
+    const from = [...running.body.pos];
+    running.chrState |= CHS_LOOT;
+    steps(running, 3);
+    expect(running.body.pos).toEqual(from);
+    const { player } = fight();
+    player.chrState |= CHS_LOOT;
+    expect(player.sendActMsg(ActMsg.ATK1, 2)).toBe(true);
+  });
+});

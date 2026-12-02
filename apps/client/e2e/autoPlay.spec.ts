@@ -6,10 +6,17 @@
 // Start / Stop is the bar under the window's tabs, on every tab.
 
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { ArWriter, PacketType } from '@flyffweb/protocol';
-import { createWorldScript, writeAddMonster, writeAddSelf } from '@flyffweb/testkit';
-import { MADRIGAL, MONSTER_ID, ON_FRAMES, SELF_ID, SQUARE, aibatt, enterFlaris, playGateway, self, sentOf, targetsOf } from './worldHarness';
+import type { AddedMover, Vec3 } from '@flyffweb/protocol';
+import {
+  createWorldScript, newVagrantOwn, writeAddMonster, writeAddPlayer, writeAddSelf, writeSetSkillState, writeUseSkill,
+} from '@flyffweb/testkit';
+import {
+  BASE, MADRIGAL, MALE_VAGRANT, MI_MALE, MONSTER_ID, ON_FRAMES, SELF_ID, SELF_PLAYER, SQUARE, aibatt, enterFlaris, groundAt,
+  playGateway, self, sentOf, targetsOf,
+} from './worldHarness';
+import type { Gateway } from './worldHarness';
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -105,4 +112,97 @@ test('Auto Play: the AUTO button opens the window and starts nothing; its Start 
   await expect(autoWindow).toBeHidden();
   await expect(auto).toHaveAttribute('data-state', 'stopped');
   expect((await page.evaluate(() => window.__client!.stats())).errors).toEqual([]);
+});
+
+// 2026-12-03 (autoplay-support-16), the owner's full-support Ringmaster: "it always spam buff the first buff on the slot...
+// if the canon ball is on the first slot, it always spam cannon ball and the next slot is not working". Support against a
+// World that takes each USESKILL at once (a 1 s casting time, 15 of its ticks) and puts the buff on at the cast's hit, 1.5 s
+// later, on the mover the browser named. Before: each partner buff cast twice (the next look came 1 s after the answer,
+// before the hit), and a Skills tab buff went on the focus, the partner, so it never showed on Webby and went for ever.
+test.describe('Auto Play Support: a buffer\'s buffs (autoplay-support-16)', () => {
+  /** Rocky, another player 2 m east of Webby, Support's partner. */
+  const PARTNER_ID = 9300, PARTNER_PLAYER_ID = 501;
+  const PARTNER_AT: Vec3 = [SQUARE[0] + 2, groundAt(SQUARE[0] + 2, SQUARE[2]), SQUARE[2]];
+  const rocky: AddedMover = {
+    ...BASE, index: MI_MALE, pos: PARTNER_AT, angle: 0, objectId: PARTNER_ID, isPlayer: true, hitPoint: 230,
+    player: {
+      ...SELF_PLAYER, self: false, name: 'Rocky', playerId: PARTNER_PLAYER_ID, level: 1, equipmentObjectIds: [],
+      worn: MALE_VAGRANT.map((itemId, part) => ({ part: [2, 4, 5][part]!, itemId, flag: 0 })),
+    },
+  };
+  /** `JOB_ASSIST`, and the Assist buffs learned (level 1) by skill slot: Cannon Ball, Beef Up, Heap Up, Mental Sign. */
+  const JOB_ASSIST = 3;
+  const LEARNED = new Map([[3, 50], [4, 53], [5, 49], [6, 52]]);
+  const MENTAL_SIGN = 52;
+  const isTouch = (): boolean => test.info().project.use.hasTouch === true;
+  const press = (target: Locator): Promise<void> => (isTouch() ? target.tap() : target.click());
+  /** The USESKILLs Webby sent: [the skill slot, the target]. */
+  const casts = (gateway: Gateway): Array<[number, number]> =>
+    sentOf(gateway, PacketType.USESKILL).map((s) => [s.body.readUInt16LE(10), s.body.readUInt32LE(12)]);
+
+  test('each partner buff once on Rocky, in slot order; a Skills tab buff on Webby; the 16 partner buff slots in two rows of 8', async ({ page }, info) => {
+    const own = newVagrantOwn();
+    const skills = own.skills.map((slot, i) => (LEARNED.has(i) ? { skill: LEARNED.get(i)!, level: 1 } : slot));
+    const webby: AddedMover = {
+      ...self, hitPoint: 230,
+      player: { ...SELF_PLAYER, level: 1, job: JOB_ASSIST, sta: own.sta, dex: own.dex, own: { ...own, skills } },
+    };
+    // Support's partner Rocky with Cannon Ball, Beef Up and Heap Up for him; Mental Sign on the Skills tab, for Webby
+    await page.addInitScript(([key, partner]) => {
+      try {
+        localStorage.setItem(key, JSON.stringify({
+          version: 1, mode: 'support',
+          skills: { actionSlot: false, ready: [], buffs: [{ kind: 'skill', index: 6 }] },
+          support: { partnerPlayerId: partner, partnerName: 'Rocky', heals: [], buffs: [3, 4, 5], partnerBelow: 70, selfBelow: 50, resurrect: true },
+        }));
+      } catch { /* no storage: the test fails on "No partner." */ }
+    }, [`flyffweb.autoPlay.${SELF_PLAYER.playerId}`, PARTNER_PLAYER_ID] as const);
+    const script = createWorldScript({
+      playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE, self: writeAddSelf(SELF_ID, webby), others: [writeAddPlayer(PARTNER_ID, rocky)],
+    });
+    let gateway: Gateway | undefined;
+    const hits: Array<ReturnType<typeof setTimeout>> = [];
+    // CDPSrvr::OnUseSkill: the skill begun on the target the browser named (AddUseSkill), its buff on at the hit (SETSKILLSTATE)
+    script.on('useSkill', (p) => {
+      if (p.type !== 'useSkill') return [];
+      const skill = LEARNED.get(p.index)!;
+      hits.push(setTimeout(() => gateway?.pushCache(script.later([writeSetSkillState(p.targetId, p.targetId, 1, skill, 1, 180_000)])), 1500));
+      return [writeUseSkill(SELF_ID, skill, 1, p.targetId, p.useType, 15)];
+    });
+    gateway = await playGateway(page, script, { listed: { level: 1, equipment: MALE_VAGRANT } });
+    await enterFlaris(page);
+
+    await page.getByRole('button', { name: 'Start' }).click();
+    await page.getByRole('menuitem', { name: 'Auto Play' }).click();
+    const autoWindow = page.locator('.hud-auto-play');
+    await expect(autoWindow).toBeVisible();
+    await press(autoWindow.getByRole('tab', { name: 'Support' }));
+    await expect(autoWindow.locator('.auto-support-partner')).toHaveText('Rocky');
+    // owner: "Add more slots for Support Tab for buff skill slots": 16, two rows of 8 under the caption, inside the page
+    const slots = autoWindow.locator('.auto-partnerBuffs .auto-slot');
+    await expect(slots).toHaveCount(16);
+    const boxes = await Promise.all(Array.from({ length: 16 }, (_, i) => slots.nth(i).boundingBox()));
+    const page16 = (await autoWindow.locator('.auto-support').boundingBox())!;
+    for (let i = 0; i < 16; i++) {
+      const box = boxes[i]!, first = boxes[i < 8 ? 0 : 8]!;
+      expect(Math.abs(box.y - first.y), `slot ${i + 1} in its row`).toBeLessThan(1);
+      expect(Math.abs(box.x - boxes[i % 8]!.x), `slot ${i + 1} in its column`).toBeLessThan(1);
+      expect(box.x + box.width, `slot ${i + 1} inside the page`).toBeLessThanOrEqual(page16.x + page16.width);
+    }
+    expect(boxes[8]!.y).toBeGreaterThan(boxes[0]!.y + boxes[0]!.height);
+    await autoWindow.screenshot({ path: info.outputPath(`auto-play-support-16-${info.project.name}.png`) });
+
+    // Webby's own Mental Sign on, 20 s long: due again in 15 s, while Rocky is the focus of the casts on him
+    gateway.pushCache(script.later([writeSetSkillState(SELF_ID, SELF_ID, 1, MENTAL_SIGN, 1, 20_000)]));
+    await press(autoWindow.locator('.auto-play-run').getByRole('button', { name: 'Start', exact: true }));
+    // Rocky's three, each once and in order, then Webby's Mental Sign on Webby
+    await expect.poll(() => casts(gateway!).length, ON_FRAMES).toBeGreaterThanOrEqual(4);
+    expect(casts(gateway)).toEqual([[3, PARTNER_ID], [4, PARTNER_ID], [5, PARTNER_ID], [6, SELF_ID]]);
+    // all on: nothing more
+    await page.waitForTimeout(5000);
+    expect(casts(gateway)).toHaveLength(4);
+    await expect(autoWindow.locator('.auto-farm-state')).toHaveText(/^Running: /);
+    hits.forEach(clearTimeout);
+    expect((await page.evaluate(() => window.__client!.stats())).errors).toEqual([]);
+  });
 });

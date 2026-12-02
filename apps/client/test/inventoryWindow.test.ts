@@ -29,6 +29,25 @@ describe('inventory window', () => {
     expect(ui.frame.element.querySelector('.inventory-money')?.textContent).toBe('123,456');
     ui.dispose();
   });
+  it('2026-12-02: a click on the penya sack puts penya in an open trade on a PC too (not without a trade)', () => {
+    const own = newVagrant();
+    const ui = new InventoryWindow({ url: () => '', sheets: null }, ownGameData(), {
+      use: vi.fn(), equip: vi.fn(), drop: vi.fn(), move: vi.fn(), shortcut: vi.fn(),
+    });
+    let open = false;
+    const tapPenya = vi.fn();
+    ui.trade = { active: () => open, tapItem: vi.fn(), tapPenya };
+    document.body.append(ui.frame.element); ui.toggle(own);
+    ui.frame.open({ x: 0, y: 0 }); ui.update(own);
+    const sack = () => ui.frame.element.querySelector<HTMLElement>('.inventory-money')!;
+    sack().click();
+    expect(tapPenya).not.toHaveBeenCalled();
+    open = true;
+    sack().click();
+    expect(tapPenya).toHaveBeenCalledTimes(1);
+    expect(sack().draggable).toBe(true);
+    ui.dispose();
+  });
   it('has 102 bag cells, inspects unknown items safely, and keeps counts while requests wait', () => {
     const own = newVagrant(), data = ownGameData();
     own.inventory!.set(6, { objectId: 6, itemId: 999999, count: 7 });
@@ -334,6 +353,31 @@ describe('inventory window', () => {
     ui.dispose();
   });
 
+  // 2026-12-03 (owner: worn items went into the Safe Upgrade, Piercing and crafting windows): the desktop drags no worn
+  // piece, so no window's drop gets one; its double-click is the bag's `equip` (the route items/bagIntoWindow.ts passes)
+  it('2026-12-03: a worn piece is never dragged (no window takes it by a drop); its double-click goes to equip', () => {
+    const own = newVagrant(), data = ownGameData(), equip = vi.fn();
+    own.inventory!.set(7, { objectId: 7, itemId: 21, count: 1 });
+    const ui = new InventoryWindow({ url: () => '', sheets: null }, data, { use: vi.fn(), equip, drop: vi.fn(), move: vi.fn(), shortcut: vi.fn() });
+    document.body.append(ui.frame.element); ui.toggle(own);
+    const bagCell = () => ui.frame.element.querySelector<HTMLButtonElement>('[data-bag-slot="7"]')!;
+    const dragStart = () => {
+      const event = new Event('dragstart', { bubbles: true, cancelable: true });
+      bagCell().dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(bagCell().draggable).toBe(true);
+    expect(dragStart()).toBe(false); // a bag item's drag starts
+    own.equipmentObjectIds[10] = 7; own.inventoryRevision++; ui.update(own);
+    const worn = ui.frame.element.querySelector<HTMLButtonElement>('[data-equipment-part="10"]')!;
+    expect(worn.getAttribute('aria-label')).toMatch(/^Equipped /);
+    expect(worn.draggable).toBe(false); // the equipment cell is no drag source
+    expect(dragStart()).toBe(true); // and a worn id's drag is refused at its start
+    worn.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(equip).toHaveBeenCalledWith(7);
+    ui.dispose();
+  });
+
   it('a ride shows Use on the phone, and its equipment cell lands it (Piece 7 M5)', () => {
     const own = newVagrant(), data = ownGameData();
     data.itemProps.set(5000, itemProp({
@@ -420,5 +464,31 @@ describe('inventory window', () => {
     canvas.dispatchEvent(new Event('drop', { bubbles: true, cancelable: true }));
     expect(document.querySelector('.hud-drop-window:not([hidden])')).toBeNull();
     ui.dispose(); world.remove();
+  });
+  it('2026-12-03 (desktop-drag-fix): a carried bag item is taken only where its drop does something (CUR_NO elsewhere)', () => {
+    const own = newVagrant(), data = ownGameData();
+    own.inventory!.set(6, { objectId: 6, itemId: 21, count: 1 }); // a Wooden Sword (part 10)
+    const ui = new InventoryWindow({ url: () => '', sheets: null }, data, { use: vi.fn(), equip: vi.fn(), drop: vi.fn(), move: vi.fn(), shortcut: vi.fn() });
+    const world = document.createElement('div'); world.className = 'world-view';
+    const canvas = document.createElement('canvas'); world.append(canvas);
+    const slot = document.createElement('div'); slot.className = 'hud-slot'; slot.dataset.row = 'item'; slot.dataset.slot = '0';
+    const elsewhere = document.createElement('div');
+    document.body.append(world, slot, elsewhere, ui.frame.element); ui.toggle(own);
+    const el = ui.frame.element;
+    const taken = (target: Element): boolean => {
+      const event = new Event('dragover', { bubbles: true, cancelable: true });
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    el.querySelector('[data-bag-slot="6"]')!.dispatchEvent(new Event('dragstart', { bubbles: true, cancelable: true }));
+    expect(taken(el.querySelector('[data-bag-slot="30"]')!)).toBe(true); // a place of the bag
+    expect(taken(el.querySelector('[data-bag-slot="6"]')!)).toBe(true); // its own (put back)
+    expect(taken(el.querySelector('[data-equipment-part="10"]')!)).toBe(true); // the hand it is worn in
+    expect(taken(el.querySelector('[data-equipment-part="5"]')!)).toBe(false); // not the feet
+    expect(taken(slot)).toBe(true); // a task bar item slot
+    expect(taken(canvas)).toBe(true); // the ground
+    expect(taken(el.querySelector('.inventory-preview')!)).toBe(false); // the bag's picture of the character
+    expect(taken(elsewhere)).toBe(false); // another window's part that takes nothing
+    ui.dispose(); world.remove(); slot.remove(); elsewhere.remove();
   });
 });

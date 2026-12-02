@@ -146,10 +146,10 @@ describe('Auto Play settings: Support mode (owner 2026-11-17)', () => {
     expect(s.mode).toBe('farm');
   });
 
-  it('clamps: 2 heals, 8 buffs, percents in steps of 5, a mode of farm or support', () => {
+  it('clamps: 2 heals, 16 buffs (2026-12-03, was 8), percents in steps of 5, a mode of farm or support', () => {
     const raw = defaultSettings() as unknown as Record<string, unknown> & { support: Record<string, unknown> };
     raw.support.heals = [0, 3, 4, 5];
-    raw.support.buffs = Array.from({ length: 10 }, (_, i) => i);
+    raw.support.buffs = Array.from({ length: 20 }, (_, i) => i);
     raw.support.partnerBelow = 73;
     raw.support.selfBelow = 5;
     raw.support.partnerPlayerId = 501;
@@ -157,11 +157,19 @@ describe('Auto Play settings: Support mode (owner 2026-11-17)', () => {
     raw.mode = 'support';
     const s = clampSettings(raw);
     expect(s.support.heals).toEqual([0, 3]);
-    expect(s.support.buffs).toHaveLength(8);
+    expect(s.support.buffs).toEqual(Array.from({ length: 16 }, (_, i) => i));
     expect([s.support.partnerBelow, s.support.selfBelow]).toEqual([75, 10]);
     expect([s.support.partnerPlayerId, s.support.partnerName, s.mode]).toEqual([501, 'Rocky', 'support']);
     raw.mode = 'other';
     expect(clampSettings(raw).mode).toBe('farm');
+  });
+
+  it('2026-12-03: settings kept with 8 partner buffs (before 16) load as they were', () => {
+    const store = fakeStore();
+    const old = defaultSettings();
+    old.support.buffs = [3, 4, 5, 6, 7, 8, 9, 10];
+    store.setItem('flyffweb.autoPlay.42', JSON.stringify(old));
+    expect(loadSettings(store, 42).support.buffs).toEqual([3, 4, 5, 6, 7, 8, 9, 10]);
   });
 });
 

@@ -160,4 +160,11 @@ describe('the party skills (Piece 7 M4, [R §8.2])', () => {
     expect(partySkillCheck(party([OWN, 2], 1, 20), OWN, LINKED, false)).toEqual({ send: true });
     expect(partySkillCheck(party([OWN, 2], 1, 10), OWN, CALL, true)).toEqual({ send: true });
   });
+
+  it('2026-12-02: with the Scroll of Party Skill on, a running party skill goes again (its time stacks); the other rules stay', () => {
+    expect(partySkillCheck(party([OWN, 2], 1, 20), OWN, LINKED, true, true)).toEqual({ send: true });
+    expect(partySkillCheck(party([2, OWN], 1, 30), OWN, LINKED, true, true)).toEqual({ box: 'TID_DIAG_0047' });
+    expect(partySkillCheck(party([OWN, 2], 1, 19), OWN, LINKED, true, true)).toEqual({ box: 'TID_DIAG_0019' });
+    expect(partySkillCheck(party([OWN, 2], 0, 30), OWN, LINKED, true, true)).toBeNull();
+  });
 });

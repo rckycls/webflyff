@@ -89,6 +89,7 @@ export * from './world/couple'; // 2026-11-15 (social)
 export * from './world/duel'; // 2026-11-15 (social)
 export * from './world/queryEquip'; // 2026-11-17 (view-equip-options)
 export * from './world/hpLayer';
+export * from './world/petFilterSaved'; // custom (owner 2026-12-03): the Pet Filter per account
 export * from './world/craftCard'; // custom (owner 2026-11-19): Bozman's Craft Card
 export * from './world/partyFinder'; // custom (owner 2026-11-30): public parties and the Party Finder
 export * from './world/guildFinder'; // custom (owner 2026-11-30): public guilds and the Guild Finder

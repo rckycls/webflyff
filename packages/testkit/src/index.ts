@@ -83,6 +83,8 @@ export {
 export { honorCounts, writeHonorChange, writeHonorList } from './honor';
 // 2026-11-11: layered boss HP (a server addition)
 export { writeHpLayer } from './hpLayer';
+// custom (owner 2026-12-03): the account's saved Pet Filter
+export { writePetFilterSaved } from './petFilterSaved';
 // custom (owner 2026-11-19): Bozman's Craft Card's answer
 export { writeCraftCard } from './craftCard';
 export { writePartyFinderList, writePartyPublic } from './partyFinder'; // custom (owner 2026-11-30)

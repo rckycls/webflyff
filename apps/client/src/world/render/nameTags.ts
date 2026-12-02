@@ -1,6 +1,7 @@
 import { VIP_AUTHORITIES } from '@flyffweb/protocol';
 import type { AddedPlayer } from '@flyffweb/protocol';
 import type { WebNameColors } from '@flyffweb/formats';
+import { isInvisible } from '../gmModes';
 import { Belli } from '../sim/constants';
 import type { Mover } from '../WorldState';
 
@@ -113,9 +114,6 @@ const AUTH_GAMEMASTER = 0x4c; // 'L'
 const AUTH_ADMINISTRATOR = 0x50; // 'P'
 const AUTH_GENERAL_VIP = [0x31, 0x32, 0x33]; // '1' to '3': `IsAuthVip` (`__BB_VIP_AUTH_LEVELS`, on in `Neuz/VersionCommon.h:208`)
 
-/** `TRANSPARENT_MODE` (`authorization.h`), a bit of `CMover::m_dwMode`. */
-const TRANSPARENT_MODE = 0x00000002;
-
 /** `fDistLimit` of `CWorld::Render` (`World3D.cpp:1276-1278`): 40 m, and 100 m for players and peaceful NPCs. */
 const NEAR_LIMIT = 40;
 const FAR_LIMIT = 100;
@@ -139,8 +137,8 @@ const FADE_METRES = 10;
  * `viewer` changes nothing, as in Neuz: `CWorld::Render` picks a colour by the ranks of the viewer and the mover
  * (`World3D.cpp:1283-1298`), but `RenderName` sets a player's colour in every branch and an NPC's is fixed, so it is never used.
  * 2026-11-15: the Guild Siege's colours of world 202 (`:1238-1245`) come from `siegeColorOf`, and win over every other.
- * Not copied, for want of the data: the structure line above an NPC of `character.inc` (`:1426-1437`) and the invisibility buff
- * (`IsMode`, `Mover.h:1704`).
+ * Not copied, for want of the data: the structure line above an NPC of `character.inc` (`:1426-1437`). 2026-12-03 (skill-states):
+ * the invisibility buff's `CHS_INVISIBILITY` (Dark Illusion, `IsMode`, `Mover.h:1720-1722`) hides the tag too (`isInvisible`).
  */
 export function nameTagOf(
   mover: Mover,
@@ -160,7 +158,7 @@ export function nameTagOf(
 ): NameTag | null {
   const player = mover.added.player;
   if (mover.kind === 'player' && player !== undefined) {
-    if ((player.mode & TRANSPARENT_MODE) === TRANSPARENT_MODE && !mover.isSelf) return null;
+    if (isInvisible(mover) && !mover.isSelf) return null;
     const mark = legendMark(player.job, player.level, jobs);
     const guild = guildOf(mover);
     const trophy = trophyOf(mover);

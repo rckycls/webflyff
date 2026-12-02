@@ -406,17 +406,35 @@ describe('AutoPlayWindow: Support tab', () => {
     target = { playerId: 501, name: 'Rocky' };
   });
 
-  it('Heals: 2 slots taking a learned skill; Partner buffs: 8 slots', () => {
+  it('Heals: 2 slots taking a learned skill; Partner buffs: 16 slots (2026-12-03, was 8) in rows of 8', () => {
     const { w, play, press } = rig();
     w.open('support');
     expect(page(w).querySelectorAll('.auto-heals .auto-slot')).toHaveLength(2);
-    expect(page(w).querySelectorAll('.auto-partnerBuffs .auto-slot')).toHaveLength(8);
+    const partnerBuffs = page(w).querySelector<HTMLElement>('.auto-partnerBuffs')!;
+    expect(partnerBuffs.querySelectorAll('.auto-slot')).toHaveLength(16);
+    expect(partnerBuffs.classList.contains('auto-slot-grid')).toBe(true);
+    expect(partnerBuffs.style.getPropertyValue('--auto-slot-columns')).toBe('8');
+    expect(page(w).querySelector('.auto-heals')!.classList.contains('auto-slot-grid')).toBe(false);
     press(page(w), 'Choose heal 1');
     press(page(w).querySelector<HTMLElement>('.auto-pick-list')!, 'Slash');
     expect(play.settings.support.heals).toEqual([3]);
     press(page(w), 'Choose partner buff 1');
     press(page(w).querySelector<HTMLElement>('.auto-pick-list')!, 'Protect');
     expect(play.settings.support.buffs).toEqual([5]);
+  });
+
+  it('2026-12-03: the 16th partner buff slot takes a skill once the 15 before it are filled; × clears one', () => {
+    const { w, play, press } = rig();
+    play.settings.support.buffs = Array.from({ length: 15 }, () => 5);
+    w.open('support');
+    const sixteenth = page(w).querySelector<HTMLButtonElement>('[aria-label="Choose partner buff 16"]')!;
+    expect(sixteenth.disabled).toBe(false);
+    press(page(w), 'Choose partner buff 16');
+    press(page(w).querySelector<HTMLElement>('.auto-pick-list')!, 'Slash');
+    expect(play.settings.support.buffs).toHaveLength(16);
+    expect(play.settings.support.buffs[15]).toBe(3);
+    press(page(w), 'Clear partner buff 16');
+    expect(play.settings.support.buffs).toHaveLength(15);
   });
 
   it('heal percents step by 5; Resurrect partner is a V15 box, on by default', () => {
