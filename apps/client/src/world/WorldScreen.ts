@@ -253,6 +253,8 @@ import { PiercingWindow, SmeltSafetyWindow } from './items/upgradeNpcWindows';
 import { AwakenWindow } from './items/awakenWindow';
 import { JewelWindows } from './items/jewelWindows';
 import { ItemNpcWindows } from './items/itemNpcWindows';
+import { itemWindowOpen, takeIntoItemWindow } from './items/bagIntoWindow';
+import type { ItemWindowsOpen } from './items/bagIntoWindow';
 import { AmountBox } from './hud/amountBox'; // custom (owner 2026-11-19): the Craft Card's "Repeat how many times?"
 import type { NpcWindowPacket } from './items/npcWindowKit';
 // 2026-11-10: Summon Angel (docs/superpowers/specs/2026-11-10-summon-angel-research.md)
@@ -3426,13 +3428,11 @@ export class WorldScreen {
         else if (guildBankHud.isOpen) guildBankHud.dropOnBank(id); // 2026-11-15: into the guild bank
         else if (postHud.sending) postHud.tapItem(id);
         else if (this.summonAngel?.isOpen === true) this.summonAngelUse(id);
-        else if (this.jewels?.isOpen === true) { if (!this.jewels.tapItem(id)) this.sayRefusal({ kind: 'say', tid: 'TID_SBEVE_NOTUSEITEM' }); }
-        // 2026-11-11: and in the open item NPC window, where a drop would put it
-        // 2026-12-02: Shift held as a drop with it (Shining Oricalkum's whole row)
-        else if (this.itemNpc?.isOpen === true) { if (this.itemNpc.tapItem(id, shift === true) === 'refused') this.sayRefusal({ kind: 'say', tid: 'TID_SBEVE_NOTUSEITEM' }); }
-        else if (this.upgradeNpc?.safety.isOpen === true || this.upgradeNpc?.piercing.isOpen === true || this.awaken?.isOpen === true) {
-          this.takeIntoUpgradeWindow(id);
-        } else if (pocketHud.isOpen) pocketHud.tapBagItem(id); // 2026-11-17: into the pocket shown, or an Extra Bag opening it
+        // the open jewel window, item NPC window (2026-11-11), Safe Upgrade, Piercing or Awaken window, where a drop would put
+        // it (2026-12-02: Shift held as a drop with it, Shining Oricalkum's whole row); 2026-12-03: never a worn item
+        // (items/bagIntoWindow.ts)
+        else if (itemWindowOpen(this.bagWindows())) this.takeIntoUpgradeWindow(id, shift === true, true);
+        else if (pocketHud.isOpen) pocketHud.tapBagItem(id); // 2026-11-17: into the pocket shown, or an Extra Bag opening it
         else tradeHud.tapItem(id);
       },
       tapPenya: () => { if (bankHud.isOpen && !tradeHud.windowOpen) bankHud.tapPenya(); else tradeHud.tapPenya(); },
@@ -3987,20 +3987,24 @@ export class WorldScreen {
     return shown;
   }
 
-  /** 2026-11-05: a bag item double-clicked (or its Use or Equip) while an Upgrade Specialist window is open goes in it. */
-  private takeIntoUpgradeWindow(objectId: number, shift = false): boolean {
-    if (this.upgradeNpc?.safety.isOpen === true) this.upgradeNpc.safety.take(objectId, shift);
-    else if (this.upgradeNpc?.piercing.isOpen === true) this.upgradeNpc.piercing.take(objectId);
-    else if (this.awaken?.isOpen === true) this.awaken.take(objectId); // custom (owner 2026-11-19)
-    // 2026-11-10: a jewel window takes its kind (WndField.cpp:2288-2350); the bag refuses anything else (:2577-2584)
-    else if (this.jewels?.isOpen === true) { if (!this.jewels.take(objectId)) this.sayRefusal({ kind: 'say', tid: 'TID_SBEVE_NOTUSEITEM' }); }
-    // 2026-11-11: an item NPC window takes its kinds (WndField.cpp:2151-2289), refuses (:2552-2577) or lets the bag use it
-    else if (this.itemNpc?.isOpen === true) {
-      const press = this.itemNpc.take(objectId, shift);
-      if (press === 'pass') return false;
-      if (press === 'refused') this.sayRefusal({ kind: 'say', tid: 'TID_SBEVE_NOTUSEITEM' });
-    } else return false;
-    return true;
+  /**
+   * 2026-11-05: a bag item double-clicked (or its Use or Equip; `tap` a phone's tap on it) while an Upgrade Specialist
+   * window is open goes in it; 2026-11-10 a jewel window takes its kind (WndField.cpp:2288-2350), 2026-11-11 an item NPC
+   * window its kinds (:2151-2289), the bag refusing the rest (:2552-2584). 2026-12-03 (owner): never a worn item: the
+   * equipment's double-click and the phone's Unequip take it off, as Neuz's (items/bagIntoWindow.ts). False when the bag
+   * uses the item as it would.
+   */
+  private takeIntoUpgradeWindow(objectId: number, shift = false, tap = false): boolean {
+    return takeIntoItemWindow(this.bagWindows(), this.own, objectId, { shift, tap },
+      (tid) => this.sayRefusal({ kind: 'say', tid }));
+  }
+
+  /** The windows a bag press goes into (`takeIntoUpgradeWindow`). */
+  private bagWindows(): ItemWindowsOpen {
+    return {
+      safety: this.upgradeNpc?.safety, piercing: this.upgradeNpc?.piercing, awaken: this.awaken, // custom (owner 2026-11-19)
+      jewels: this.jewels, itemNpc: this.itemNpc,
+    };
   }
 
   /**

@@ -353,6 +353,31 @@ describe('inventory window', () => {
     ui.dispose();
   });
 
+  // 2026-12-03 (owner: worn items went into the Safe Upgrade, Piercing and crafting windows): the desktop drags no worn
+  // piece, so no window's drop gets one; its double-click is the bag's `equip` (the route items/bagIntoWindow.ts passes)
+  it('2026-12-03: a worn piece is never dragged (no window takes it by a drop); its double-click goes to equip', () => {
+    const own = newVagrant(), data = ownGameData(), equip = vi.fn();
+    own.inventory!.set(7, { objectId: 7, itemId: 21, count: 1 });
+    const ui = new InventoryWindow({ url: () => '', sheets: null }, data, { use: vi.fn(), equip, drop: vi.fn(), move: vi.fn(), shortcut: vi.fn() });
+    document.body.append(ui.frame.element); ui.toggle(own);
+    const bagCell = () => ui.frame.element.querySelector<HTMLButtonElement>('[data-bag-slot="7"]')!;
+    const dragStart = () => {
+      const event = new Event('dragstart', { bubbles: true, cancelable: true });
+      bagCell().dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(bagCell().draggable).toBe(true);
+    expect(dragStart()).toBe(false); // a bag item's drag starts
+    own.equipmentObjectIds[10] = 7; own.inventoryRevision++; ui.update(own);
+    const worn = ui.frame.element.querySelector<HTMLButtonElement>('[data-equipment-part="10"]')!;
+    expect(worn.getAttribute('aria-label')).toMatch(/^Equipped /);
+    expect(worn.draggable).toBe(false); // the equipment cell is no drag source
+    expect(dragStart()).toBe(true); // and a worn id's drag is refused at its start
+    worn.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(equip).toHaveBeenCalledWith(7);
+    ui.dispose();
+  });
+
   it('a ride shows Use on the phone, and its equipment cell lands it (Piece 7 M5)', () => {
     const own = newVagrant(), data = ownGameData();
     data.itemProps.set(5000, itemProp({
