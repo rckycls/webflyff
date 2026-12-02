@@ -29,6 +29,7 @@ export * from './world/ground';
 export * from './world/heightSampler';
 export * from './world/lighting';
 export * from './world/objects';
+export * from './world/objectModels';
 export * from './world/player';
 export * from './world/terrainGeometry';
 export * from './world/tileStreamer';

@@ -9,6 +9,7 @@ import { AssetStore } from './assets/AssetStore';
 import { cacheBudgets } from './assets/cacheBudgets';
 import type { CacheBudgets } from './assets/cacheBudgets';
 import { TextureCache, createLoaders, loadKtx2 } from './assets/loaders';
+import { ObjectModels } from './world/objectModels';
 import { installContextLossHandlers, installShaderErrorHandler, markContextReleased } from './overlay/errorHandlers';
 import { trackDrawingBuffer } from './overlay/gpuMemory';
 import type { Overlay } from './overlay/Overlay';
@@ -107,6 +108,8 @@ export interface SceneServices {
   overlay: Overlay;
   /** 2026-12-02 (asset-cache): how much the page's caches keep of what nobody uses (none without it). */
   budgets?: CacheBudgets;
+  /** 2026-12-02 (asset-cache): the world objects' models, shared by every stage (each stage its own without it). */
+  objectModels?: ObjectModels;
 }
 
 /**
@@ -124,5 +127,6 @@ export async function loadSceneServices(
   const loaders = createLoaders(renderer);
   const budgets = cacheBudgets();
   const textures = new TextureCache(store, (url) => loadKtx2(loaders.ktx2, url), overlay, budgets.textureBytes);
-  return { renderer, store, loaders, textures, overlay, budgets };
+  const objectModels = new ObjectModels(store, loaders, textures, overlay, budgets.objectModelBytes);
+  return { renderer, store, loaders, textures, overlay, budgets, objectModels };
 }

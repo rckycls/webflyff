@@ -1,6 +1,8 @@
-// The objects a terrain tile places (trees, buildings, rocks): each model glb is loaded once per world and shared by
-// every object, on every tile, that uses it. A model is held while a tile placing it is loaded (ref-counted by tile)
-// and its geometry, materials and textures are given back with the last such tile.
+// The objects a terrain tile places (trees, buildings, rocks): each model glb is loaded once and shared by every object,
+// on every tile, that uses it. A model is held while a tile placing it is loaded (ref-counted by tile).
+// 2026-12-02 (asset-cache): the models are ObjectModels' (objectModels.ts), the page's when the stage is given one
+// (SceneServices.objectModels), which keeps a model no tile places idle for the next tile or world, up to its cap; a
+// pool with none makes its own, which gives a model back with its last tile, as before.
 //
 // Drawing (ruling R45): one object per mesh cost one draw call each, and Flaris needs up to about 2,000 of them at
 // 1280 x 720, far more than a phone can issue at 30 fps. So the objects of a tile are instanced: one InstancedMesh per
@@ -22,32 +24,18 @@
 // node or hung from a joint), and skinned meshes in their bind pose, which is the geometry as stored, so a skinned
 // mesh becomes a plain one (converter layout: tools/convert/src/models/modelGlb.ts).
 //
-// Materials: the client draws models with fixed-function lighting and no specular (CWorld::SetLight, lighting.ts),
-// so the glb's standard materials become Lambert ones; light objects (`extras.light`) are drawn additively and unlit,
-// as CObject3D::RenderNormal does (modelGlb.ts materialState).
-//
 // No object of any converted world is mirrored (0 of 103,236 object matrices has a negative determinant), which
 // matters here: three.js picks the front face per InstancedMesh, not per instance.
 
 import type { Vec3, WebTile, WorldManifest } from '@flyffweb/formats';
 import { MAP_SIZE } from '@flyffweb/formats';
-import type { BufferGeometry, Material, Object3D } from 'three';
-import {
-  AdditiveBlending,
-  DoubleSide,
-  Group,
-  InstancedMesh,
-  Matrix4,
-  Mesh,
-  MeshBasicMaterial,
-  MeshLambertMaterial,
-} from 'three';
-import type { GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { Group, InstancedMesh, Matrix4 } from 'three';
+import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { AssetStore } from '../assets/AssetStore';
 import type { TextureCache } from '../assets/loaders';
-import { applyTextures, loadGltf } from '../assets/loaders';
 import type { Overlay } from '../overlay/Overlay';
-import { geometryBytes } from '../overlay/gpuMemory';
+import type { ObjectPart, ObjectTemplate } from './objectModels';
+import { ObjectModels } from './objectModels';
 
 /** Where a model switches to lod0, lod1 and lod2: the distance from the camera, in world units (meters). */
 export const LOD_DISTANCES: readonly number[] = [0, 100, 200];
@@ -70,33 +58,6 @@ export const OBJECT_DISTANCE_ROWS: readonly (readonly number[])[] = [
 const NO_MODEL = 0xffff;
 /** An instance matrix: 16 floats. */
 const INSTANCE_BYTES = 16 * 4;
-
-/** One mesh of a model, where it sits in the model at rest. */
-interface Part {
-  geometry: BufferGeometry;
-  material: Material | Material[];
-  matrix: Matrix4;
-}
-
-/** A loaded model: its meshes by LOD level, and what it holds. */
-interface Template {
-  /** `levels[k]` are the meshes of lod<k>; a level the model lacks is empty. */
-  levels: Part[][];
-  geometries: Set<BufferGeometry>;
-  materials: Set<Material>;
-  /** Texture keys acquired from the cache, one per material. */
-  textures: string[];
-  bytes: number;
-}
-
-interface ModelEntry {
-  /** Tiles holding the model. */
-  refs: number;
-  /** Null when the model failed to load (reported). Never rejects. */
-  template: Promise<Template | null>;
-  /** The template once it has arrived. */
-  loaded: Template | null;
-}
 
 /** The instanced meshes of one model on one tile, by LOD level (empty for a level the model lacks). */
 type ModelMeshes = InstancedMesh[][];
@@ -139,40 +100,6 @@ interface TileRecord {
   /** Instance matrices added to the overlay's GPU estimate. */
   bytes: number;
   released: boolean;
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-/** The LOD level of a mesh: the k of the nearest `lod<k>...` name at or above it, 0 when there is none. */
-function levelOf(object: Object3D): number {
-  for (let o: Object3D | null = object; o !== null; o = o.parent) {
-    const match = /^lod(\d+)/.exec(o.name);
-    if (match !== null) return Number(match[1]);
-  }
-  return 0;
-}
-
-/** The material a model mesh is drawn with in the world (see the top of the file). `source` is disposed. */
-function worldMaterial(source: Material): Material {
-  const shared = {
-    name: source.name,
-    transparent: source.transparent,
-    opacity: source.opacity,
-    alphaTest: source.alphaTest,
-    side: source.side,
-    // one draw, as D3D's with culling off (loadGltf): three.js draws a see-through two-sided material twice, and the
-    // light objects of Flaris' houses alone re-checked their programs about 10 times a frame (Piece 6 M5, part B)
-    forceSinglePass: true,
-  };
-  const material =
-    source.userData.light === true
-      ? new MeshBasicMaterial({ ...shared, side: DoubleSide, transparent: true, blending: AdditiveBlending, depthWrite: false })
-      : new MeshLambertMaterial({ ...shared, depthWrite: source.depthWrite });
-  material.userData = { ...source.userData };
-  source.dispose();
-  return material;
 }
 
 /** The band of a distance: 0 below LOD_DISTANCES[1], 1 below LOD_DISTANCES[2], and so on. */
@@ -256,10 +183,9 @@ function keepInRange(model: ModelOnTile, camera: Vec3): boolean {
 }
 
 export class ObjectPool {
-  private readonly models = new Map<string, ModelEntry>();
   private readonly tiles = new Map<string, TileRecord>();
-  /** Models whose template has arrived and not been disposed. */
-  private loadedModels = 0;
+  /** 2026-12-02 (asset-cache): where the models come from (the page's, or the pool's own with no idle cap). */
+  private readonly models: ObjectModels;
   /** The camera of the last `update`, and whether a tile was placed since: a still camera over the same tiles changes nothing. */
   private readonly lastCamera: [number, number, number] = [NaN, NaN, NaN];
   private placedSince = false;
@@ -267,11 +193,14 @@ export class ObjectPool {
   private row: readonly number[] = OBJECT_DISTANCES;
 
   constructor(
-    private readonly store: Pick<AssetStore, 'bytes'>,
-    private readonly loaders: { gltf: Pick<GLTFLoader, 'parseAsync'> },
-    private readonly cache: Pick<TextureCache, 'acquire' | 'release'>,
+    store: Pick<AssetStore, 'bytes'>,
+    loaders: { gltf: Pick<GLTFLoader, 'parseAsync'> },
+    cache: Pick<TextureCache, 'acquire' | 'release'>,
     private readonly overlay: Pick<Overlay, 'error' | 'addGpuBytes'>,
-  ) {}
+    models?: ObjectModels,
+  ) {
+    this.models = models ?? new ObjectModels(store, loaders, cache, overlay);
+  }
 
   /**
    * The objects of `tile`, each at its matrix, in one group (resolves once their models and textures are in). Objects
@@ -297,7 +226,7 @@ export class ObjectPool {
     this.tiles.set(key, record);
 
     // the objects of each model, in tile order, and the model's slot in the manifest (for its view distance)
-    const placements = new Map<string, { slot: number; matrices: Matrix4[] }>();
+    const placements = new Map<string, { slot: number; matrices: Matrix4[]; template: Promise<ObjectTemplate | null> }>();
     for (const object of tile.objects) {
       if (object.model === NO_MODEL) continue;
       const model = manifest.models[object.model];
@@ -307,15 +236,14 @@ export class ObjectPool {
       }
       let placed = placements.get(model);
       if (placed === undefined) {
-        placed = { slot: object.model, matrices: [] };
+        placed = { slot: object.model, matrices: [], template: this.models.acquire(model) };
         placements.set(model, placed);
         record.keys.add(model);
-        this.acquire(model);
       }
       placed.matrices.push(new Matrix4().fromArray(object.matrix));
     }
 
-    const templates = await Promise.all([...placements.keys()].map((model) => this.models.get(model)!.template));
+    const templates = await Promise.all([...placements.values()].map((placed) => placed.template));
     if (record.released) return record.group;
 
     let index = 0;
@@ -395,106 +323,21 @@ export class ObjectPool {
     for (const child of record.group.children) (child as InstancedMesh).dispose();
     record.group.clear();
     this.overlay.addGpuBytes(-record.bytes);
-    for (const model of record.keys) this.release(model);
+    for (const model of record.keys) this.models.release(model);
   }
 
-  /** Models loaded and held. */
+  /** Models loaded and held (by any pool sharing the models). */
   modelCount(): number {
-    return this.loadedModels;
+    return this.models.heldCount();
   }
 
   dispose(): void {
     for (const key of [...this.tiles.keys()]) this.releaseTile(key);
   }
-
-  private acquire(model: string): void {
-    let entry = this.models.get(model);
-    if (entry === undefined) {
-      const created: ModelEntry = { refs: 0, template: Promise.resolve(null), loaded: null };
-      created.template = this.load(model).then((template) => {
-        if (template === null) return null;
-        // let go of a model nobody held any more by the time it arrived
-        if (this.models.get(model) !== created) {
-          this.disposeTemplate(template);
-          return null;
-        }
-        created.loaded = template;
-        return template;
-      });
-      entry = created;
-      this.models.set(model, entry);
-    }
-    entry.refs++;
-  }
-
-  private release(model: string): void {
-    const entry = this.models.get(model);
-    if (entry === undefined || --entry.refs > 0) return;
-    this.models.delete(model);
-    // one still loading is disposed by `acquire`'s callback when it arrives
-    if (entry.loaded !== null) this.disposeTemplate(entry.loaded);
-  }
-
-  private async load(model: string): Promise<Template | null> {
-    let gltf: Pick<GLTF, 'scene'>;
-    try {
-      gltf = await loadGltf(this.store, this.loaders.gltf, model);
-    } catch (error) {
-      this.overlay.error(`model ${model}: ${messageOf(error)}`);
-      return null;
-    }
-
-    const root = gltf.scene;
-    root.updateMatrixWorld(true);
-    const template: Template = { levels: [], geometries: new Set(), materials: new Set(), textures: [], bytes: 0 };
-    const converted = new Map<Material, Material>();
-    const convert = (material: Material): Material => {
-      let world = converted.get(material);
-      if (world === undefined) {
-        world = worldMaterial(material);
-        converted.set(material, world);
-        template.materials.add(world);
-      }
-      return world;
-    };
-    const meshes: Mesh[] = [];
-    root.traverse((object) => {
-      if ((object as Mesh).isMesh) meshes.push(object as Mesh);
-    });
-    for (const mesh of meshes) {
-      const geometry = mesh.geometry;
-      // drawn in the bind pose, where skinning changes nothing: the weights are not needed on the GPU
-      if (geometry.hasAttribute('skinIndex')) geometry.deleteAttribute('skinIndex');
-      if (geometry.hasAttribute('skinWeight')) geometry.deleteAttribute('skinWeight');
-      template.geometries.add(geometry);
-      const material = Array.isArray(mesh.material) ? mesh.material.map(convert) : convert(mesh.material);
-      const level = levelOf(mesh);
-      (template.levels[level] ??= []).push({ geometry, material, matrix: mesh.matrixWorld.clone() });
-    }
-    for (let k = 0; k < template.levels.length; k++) template.levels[k] ??= [];
-
-    // applyTextures resolves the materials' texture keys once each through the shared cache
-    const holder = new Group();
-    for (const parts of template.levels) for (const part of parts) holder.add(new Mesh(part.geometry, part.material));
-    template.textures = await applyTextures(holder, this.cache);
-    for (const geometry of template.geometries) template.bytes += geometryBytes(geometry);
-    this.overlay.addGpuBytes(template.bytes);
-    this.loadedModels++;
-    return template;
-  }
-
-  private disposeTemplate(template: Template): void {
-    for (const geometry of template.geometries) geometry.dispose();
-    // a material's map belongs to the texture cache: dispose() leaves it alone
-    for (const material of template.materials) material.dispose();
-    for (const key of template.textures) this.cache.release(key);
-    this.overlay.addGpuBytes(-template.bytes);
-    this.loadedModels--;
-  }
 }
 
 /** `part` once per object, at `object matrix * part matrix`. Objects never move: no automatic matrix. */
-function instanced(part: Part, objects: readonly Matrix4[]): InstancedMesh {
+function instanced(part: ObjectPart, objects: readonly Matrix4[]): InstancedMesh {
   const mesh = new InstancedMesh(part.geometry, part.material, objects.length);
   const matrix = new Matrix4();
   objects.forEach((object, i) => mesh.setMatrixAt(i, matrix.multiplyMatrices(object, part.matrix)));

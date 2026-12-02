@@ -152,7 +152,8 @@ export class WorldStage {
     this.sun.position.set(...light.sunDirection);
     this.scene.add(this.ambient, this.sun);
 
-    this.pool = new ObjectPool(store, loaders, textures, overlay);
+    // 2026-12-02 (asset-cache): the page's object models when it has them, kept over world changes
+    this.pool = new ObjectPool(store, loaders, textures, overlay, services.objectModels);
     this.shapes = new CollisionShapes(store, manifest, overlay);
     this.water = new WaterSurfaces(waterCatalog, textures, (texture) => this.renderer.initTexture(texture));
     this.streamer = new TileStreamer(world, manifest, store, this.scene, {
