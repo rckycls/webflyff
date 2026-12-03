@@ -219,6 +219,30 @@ test.describe('the world screen against scripted servers', () => {
     });
   }
 
+  // custom (owner 2026-12-03, two-accounts-sync): a second account's page hidden behind the first one keeps its
+  // priority with a tone no one hears (world/backgroundAwake.ts), stopped once the page is seen again; computers only.
+  test('plays the silent tone only while the page is hidden, on a computer', async ({ page }) => {
+    await playGateway(page);
+    await enterFlaris(page);
+    const phone = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
+    const show = (state: string) => page.evaluate((next) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => next });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, state);
+    const tone = () => page.evaluate(() => window.__client!.backgroundAwake!());
+    if (phone) {
+      expect(await tone()).toBeNull();
+      return;
+    }
+    expect(await tone()).toBe('off');
+    await show('hidden');
+    await expect.poll(tone).toBe('running');
+    await show('visible');
+    await expect.poll(tone).toBe('suspended');
+    await show('hidden');
+    await expect.poll(tone).toBe('running');
+  });
+
   test('Leave on the loading screen returns to the login form', async ({ page }) => {
     // the map's tiles never come, so the screen stays on "Entering the world…"
     await page.route(/\/assets\/worlds\/.*\/tiles\//, () => {});
