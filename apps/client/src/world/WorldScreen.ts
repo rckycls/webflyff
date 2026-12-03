@@ -82,6 +82,7 @@ import type { AutoPlayItemChoice, AutoPlaySkillChoice } from './hud/autoPlay/aut
 import { AutoButton, flashStoppedTitle } from './hud/autoPlay/autoButton';
 import { PhoneBarFold, foldObstacles } from './hud/phoneBarFold'; // custom (owner 2026-11-30)
 import { ScreenAwake } from './wakeLock';
+import { BackgroundAwake } from './backgroundAwake'; // custom (owner 2026-12-03, two-accounts-sync)
 import { SaverScreen } from './hud/autoPlay/saverScreen';
 import { Missiles } from './combat/missiles';
 import type { MissileWorld } from './combat/missiles';
@@ -963,6 +964,11 @@ export class WorldScreen {
   private barFold: PhoneBarFold | undefined;
   /** custom (owner 2026-11-15): the screen kept on while the farm bot runs; the phone's tip, once a page. */
   private screenAwake: ScreenAwake | undefined;
+  /**
+   * Custom (owner 2026-12-03, two-accounts-sync): the silent tone that keeps this page's priority while it is hidden (a
+   * second account's tab or window behind the first one), from the screen's start to its end; null on a phone.
+   */
+  private backgroundAwake: BackgroundAwake | null | undefined;
   /** custom (owner 2026-11-15): the battery saver screen (world drawing stops while it shows). */
   private saverScreen: SaverScreen | undefined;
   private phoneTipSaid = false;
@@ -1264,6 +1270,7 @@ export class WorldScreen {
         return this.stage.ready();
       },
       models: () => this.views?.progress() ?? { done: 0, total: 0 },
+      backgroundAwake: () => this.backgroundAwake?.state ?? null, // custom (owner 2026-12-03, two-accounts-sync)
     });
     void this.start();
   }
@@ -1285,6 +1292,7 @@ export class WorldScreen {
   private async start(): Promise<void> {
     try {
       this.session.start().catch((error: unknown) => this.fail(error));
+      this.backgroundAwake ??= BackgroundAwake.forPage(this.element.ownerDocument); // custom (owner 2026-12-03)
       this.page = page3d(this.element.ownerDocument);
       // the optional catalogs beside the game data (2026-11-04 loading audit: they waited for it), from the page's index
       const store = await pageAssets();
@@ -8038,6 +8046,8 @@ this.follow(world, stage);
     this.phoneCard?.hide(); // 2026-12-02: its press listener off the page
     this.autoPlay?.dispose(); // custom (owner 2026-11-15): log out, a failure: the screen may sleep again
     this.screenAwake?.release();
+    this.backgroundAwake?.dispose(); // custom (owner 2026-12-03, two-accounts-sync)
+    this.backgroundAwake = null;
     this.session.leave();
     this.releaseBrowserGestures();
     this.stopWatchingWindows();
