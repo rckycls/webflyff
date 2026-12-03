@@ -42,8 +42,15 @@
 //   CWndListBox                     WndControl.cpp:1802-1990           rows from (3, 3), grey (64, 64, 64), orange under the
 //                                                                     mouse (`__VER >= 15`)
 //   CWndTabCtrl::OnLButtonDown      WndControl.cpp:4460-4490           a press in a tab's share of the strip chooses it
+//
+// 2026-12-03 (owner: "Add more stats to show in H tab"): a CUSTOM "Combat" part under the stats, which V15's page does not
+// have: critical damage, casting speed, hit rate, evasion, and the melee and ranged block, worked out as V15 does
+// (sim/combatStats.ts; the critical chance and the attack speed were already in the detail part). On the desktop it is
+// in the picture's empty strip at y 274-293 and the room under it; on the phone a third column right of the stats.
 
 import { FISTS, attackShown, attackSpeed, criticalShown, defenceShown } from '../sim/params';
+import { blockPercent, combatStats } from '../sim/combatStats';
+import type { CombatStats } from '../sim/combatStats';
 import type { Stats } from '../sim/params';
 import type { OwnState } from '../OwnState';
 import type { EarnedTitle } from '../honor/honorBook';
@@ -170,6 +177,52 @@ const APPLY_QUARTER = 50;
 const PLUS_SIGN = '+';
 const MINUS_SIGN = '-';
 
+/**
+ * 2026-12-03: the combat part (CUSTOM, no V15 place). Its header in the picture's strip between the rules at y 274 and
+ * 293, at x 60 as the other two headers; its rows from y 300, 15 apart as the stats', the labels at x 7 and the values
+ * at x 105 as the stat points'. The labels are short (the game's texts for these are sentences); each says more in its
+ * `title`, what the number means and what the client cannot know of it.
+ */
+const COMBAT_HEADER = { text: 'Combat', name: 'combat', x: 60, y: 278 } as const;
+const COMBAT_TOP = 300;
+const COMBAT_VALUE_X = 105;
+const COMBAT_ROWS: ReadonlyArray<{ name: keyof CombatStats; text: string; title: string }> = [
+  {
+    name: 'criticalDamage', text: 'Crit. Damage',
+    title: 'Extra damage of your critical hits (DST_CRITICAL_BONUS). A critical hit does 1.1 to 1.4 times the damage '
+      + '(1.2 to 2.0 on a monster of a lower level), times 100% plus this.',
+  },
+  {
+    name: 'castingSpeed', text: 'Casting Speed',
+    title: 'Casting speed (DST_SPELL_RATE): a spell\'s casting time is shorter by this much; at 100% or more it casts at once.',
+  },
+  {
+    name: 'hitRate', text: 'Hit Rate',
+    title: 'Hit rate bonus (DST_ADJ_HITRATE), added to your chance to hit, which stops at 96%. That chance itself depends '
+      + 'on your DEX and level and on the target\'s evasion and level.',
+  },
+  {
+    name: 'evasion', text: 'Evasion',
+    title: 'Evasion (parry): half your DEX plus DST_PARRY. The higher it is, the less often attacks hit you.',
+  },
+  {
+    name: 'blockMelee', text: 'Block Melee',
+    title: 'Chance to block a melee hit whole (DEX / 8 times your job\'s blocking, plus DST_BLOCK_MELEE), shown against an '
+      + 'attacker of your own level and DEX: a stronger one lowers it. Another 6.25% of hits are always cut to a tenth.',
+  },
+  {
+    name: 'blockRange', text: 'Block Range',
+    title: 'Chance to block a ranged hit whole (DEX / 8 times your job\'s blocking, plus DST_BLOCK_RANGE), shown against an '
+      + 'attacker of your own level and DEX: a stronger one lowers it. Another 6.25% of hits are always cut to a tenth.',
+  },
+];
+/** The phone's third column for it, right of the stats: rules, header and rows as the other two columns have them. */
+const PHONE_COMBAT_LEFT = 456;
+const PHONE_COMBAT_WIDTH = 192;
+const PHONE_COMBAT_VALUE = 572;
+/** The phone's window, tab and page grow by that column (the Fame/Master list and its OK move with it). */
+const PHONE_COMBAT_ROOM = 208;
+
 // ---- the Fame/Master page (CWndHonor), from its top left ------------------------------------------------------------
 
 /** `WIDC_LISTBOX1` (resdata.inc:1250): (6, 8) to (172, 382); its scroll bar the right 16 px (`VSCROLL_WIDTH`). */
@@ -183,8 +236,8 @@ const OK_QUARTER = 72;
 /** TID_GAME_NO_TITLE at the list's (left + 5, top + 8) (`OnDraw`, :4083). */
 const NO_TITLE_AT = { x: HONOR_LIST.left + 5, y: HONOR_LIST.top + 8 };
 /** The phone's page (the tab's 448 x 240): the list on the left, OK under the words on the right. */
-const PHONE_HONOR_LIST: ControlRect = { left: 8, top: 8, width: 300, height: 224 };
-const PHONE_HONOR_OK: ControlRect = { left: 324, top: 178, width: 112, height: 46 };
+const PHONE_HONOR_LIST: ControlRect = { left: 8, top: 8, width: 300 + PHONE_COMBAT_ROOM, height: 224 };
+const PHONE_HONOR_OK: ControlRect = { left: 324 + PHONE_COMBAT_ROOM, top: 178, width: 112, height: 46 };
 
 /** A value of the page: its element, and what it shows, kept to touch the DOM only when it changes. */
 interface Value {
@@ -244,9 +297,9 @@ export class CharacterWindow {
     const mobile = doc.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true;
     this.mobile = mobile;
     this.art = art;
-    const tabRect = mobile ? { left: 8, top: 12, width: 464, height: 272 } : TAB;
+    const tabRect = mobile ? { left: 8, top: 12, width: 464 + PHONE_COMBAT_ROOM, height: 272 } : TAB;
     const frame = new WindowFrame(TITLE, art, mobile
-      ? { width: 480, height: 320, mobileScale: 1, fitWhole: true }
+      ? { width: 480 + PHONE_COMBAT_ROOM, height: 320, mobileScale: 1, fitWhole: true }
       : { width: WIDTH, height: HEIGHT }, doc);
     frame.element.classList.add('hud-character');
     // 2026-11-20 (mouse-drag-ui): its place kept for the next time (regInfo.dat, frame.ts `rememberAs`)
@@ -316,13 +369,15 @@ export class CharacterWindow {
     this.drawTabs(doc, art);
     this.setHonor([], -1);
 
-    const label = (id: string, name: string, x: number, y: number, color = LABEL_COLOR): HTMLElement => {
+    const labelOf = (text: string, name: string, x: number, y: number, color = LABEL_COLOR): HTMLElement => {
       const element = this.textAt(doc, x, y);
       element.dataset.label = name;
-      element.textContent = this.text(id);
+      element.textContent = text;
       element.style.color = cssRgb(color);
       return element;
     };
+    const label = (id: string, name: string, x: number, y: number, color = LABEL_COLOR): HTMLElement =>
+      labelOf(this.text(id), name, x, y, color);
     const value = (name: string, x: number, y: number): HTMLElement => {
       const element = this.textAt(doc, x, y);
       element.dataset.value = name;
@@ -341,6 +396,13 @@ export class CharacterWindow {
     const points = label(POINTS.id, 'points', LABEL_X, POINTS.y);
     points.title = this.text('TID_TOOLTIP_CHARSTATUS_GPPOINT');
     page.append(points, value('points', POINTS.x, POINTS.y));
+    // 2026-12-03: the combat part
+    page.append(labelOf(COMBAT_HEADER.text, COMBAT_HEADER.name, COMBAT_HEADER.x, COMBAT_HEADER.y, BLACK));
+    COMBAT_ROWS.forEach((row, i) => {
+      const element = labelOf(row.text, row.name, LABEL_X, COMBAT_TOP + i * ROW);
+      element.title = row.title;
+      page.append(element, value(row.name, COMBAT_VALUE_X, COMBAT_TOP + i * ROW));
+    });
 
     const plus = {} as Record<Stat, HTMLButtonElement>;
     const minus = {} as Record<Stat, HTMLButtonElement>;
@@ -430,8 +492,16 @@ export class CharacterWindow {
       });
       move('[data-button="apply"]', 252, 174);
       move('[data-button="reset"]', 352, 174);
+      // 2026-12-03: the combat part, a third column (its six rows run past the others' rule at 142, which it has not)
+      move(`[data-label="${COMBAT_HEADER.name}"]`, PHONE_COMBAT_LEFT + 68, 14);
+      COMBAT_ROWS.forEach((row, i) => {
+        move(`[data-label="${row.name}"]`, PHONE_COMBAT_LEFT, 38 + i * 20);
+        move(`[data-value="${row.name}"]`, PHONE_COMBAT_VALUE, 38 + i * 20);
+      });
       for (const [left, top, width] of [[8, 8, 208], [8, 32, 208], [8, 142, 208], [8, 168, 208],
-        [8, 224, 208], [236, 8, 200], [236, 32, 200], [236, 142, 200], [236, 224, 200]]) {
+        [8, 224, 208], [236, 8, 200], [236, 32, 200], [236, 142, 200], [236, 224, 200],
+        [PHONE_COMBAT_LEFT, 8, PHONE_COMBAT_WIDTH], [PHONE_COMBAT_LEFT, 32, PHONE_COMBAT_WIDTH],
+        [PHONE_COMBAT_LEFT, 224, PHONE_COMBAT_WIDTH]]) {
         const rule = doc.createElement('div');
         rule.className = 'hud-char-rule';
         place(rule, { left: left!, top: top!, width: width!, height: 2 });
@@ -563,6 +633,23 @@ export class CharacterWindow {
     const speedShown = profile?.[10] ?? speed.shown;
     const speedPreview = c.dex !== 0 && virtualSpeed.speed !== speed.speed;
     this.show('speed', `${speedPreview ? speedShown + virtualSpeed.shown - speed.shown : speedShown}%`, blink(speedPreview), speedPreview);
+
+    // 2026-12-03: the combat part (sim/combatStats.ts) from GetDex() and the own GetParam (the ADD_OBJ's gear and every
+    // SETDESTPARAM since, `OwnState.combatParam`); the evasion and the blocks previewed with the DEX count, as the rows above
+    const param = (dst: number): number => own.combatParam(dst);
+    const combat = combatStats(job, level, stats.dex, param);
+    const virtualCombat = c.dex !== 0 ? combatStats(job, level, virtual.dex, param) : combat;
+    const signed = (n: number): string => `${n >= 0 ? '+' : ''}${n}%`;
+    this.show('criticalDamage', signed(combat.criticalDamage));
+    this.show('castingSpeed', signed(combat.castingSpeed));
+    this.show('hitRate', signed(combat.hitRate));
+    const previewed = (name: 'evasion' | 'blockMelee' | 'blockRange', text: (n: number) => string): void => {
+      const preview = virtualCombat[name] !== combat[name];
+      this.show(name, text(preview ? virtualCombat[name] : combat[name]), blink(preview), preview);
+    };
+    previewed('evasion', String);
+    previewed('blockMelee', blockPercent);
+    previewed('blockRange', blockPercent);
 
     // the stats (:3244-3286): GetStr() and the others, black as the base, blue above it, red below it
     let color = BLACK;

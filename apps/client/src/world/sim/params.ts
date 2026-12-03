@@ -55,11 +55,15 @@ export const Dst = {
   CHR_CHANCESTUN: 57,
   AUTOHP: 58,
   CHRSTATE: 64,
+  /** 2026-12-03: `DST_PARRY`: the evasion, `GetParrying` (`MoverParam.cpp:507-513`). */
+  PARRY: 65,
   ATKPOWER_RATE: 66,
   JUMPING: 68,
   ADJDEF_RATE: 72,
   /** Piece 7 M2: `DST_SPELL_RATE` (`Resource/defineAttribute.h:325`): the cast time and speed. */
   SPELL_RATE: 75,
+  /** 2026-12-03: `DST_CRITICAL_BONUS`: a critical hit's extra damage (`MoverAttack.cpp:1377-1383`). */
+  CRITICAL_BONUS: 77,
   ATKPOWER: 83,
   TWOHANDMASTER_DMG: 86,
   YOYOMASTER_DMG: 87,
@@ -144,7 +148,7 @@ export function getParam(adj: ParamAdjust, dst: number, base: number): number {
  * other special cases (state bits, chance and reflect parameters, recoveries, resists) touch parameters these
  * formulas do not read.
  */
-function setDestParam(adj: Map<number, number>, dst: number, value: number): void {
+export function setDestParam(adj: Map<number, number>, dst: number, value: number): void {
   if (dst < 0) return;
   switch (dst) {
     case Dst.STAT_ALLUP:

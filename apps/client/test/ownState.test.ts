@@ -7,8 +7,8 @@ import { OwnState } from '../src/world/OwnState';
 import type { OwnEvent } from '../src/world/OwnState';
 import { Dst, FISTS } from '../src/world/sim/params';
 import {
-  BOOTS, GAUNTLET, MERCENARY, OWN_ID, STARTER_EQUIPMENT, SUIT, VAGRANT, WOODEN_SWORD, itemProp, newVagrant, ownAdded,
-  ownGameData,
+  BOOTS, GAUNTLET, MERCENARY, OWN_ID, STARTER_EQUIPMENT, SUIT, VAGRANT, WOODEN_SWORD, itemProp, movedBagSlots, newVagrant,
+  ownAdded, ownGameData,
 } from './helpers/ownState';
 
 const f32 = Math.fround;
@@ -683,5 +683,50 @@ describe('the buff layer after a world change (final review, Important 1)', () =
     expect(own.effective().sta).toBe(sta - 3);
     own.apply({ type: 'resetDestParam', dst: Dst.STA, adj: -3 }, own.objectId);
     expect(own.effective().sta).toBe(sta);
+  });
+});
+
+describe('combatParam: the ADD_OBJ\'s gear and the server\'s changes since (2026-12-03, the Character window\'s combat rows)', () => {
+  /** A Vagrant wearing a suit awakened with parry 12 (DST in bits 10-16 of the first option) and a hit rate +5 gauntlet. */
+  const wearing = () => {
+    const glove = itemProp({ id: 800, kind2: 8, kind3: 19, part: 4, destParams: [Dst.ADJ_HITRATE, -1, -1], adjParams: [5, -1, -1] });
+    const added = ownAdded(), own = added.player!.own!;
+    own.inventory = [
+      { objectId: 42, itemId: SUIT.id, count: 1, randomOption: BigInt((Dst.PARRY << 10) | 12) << 8n },
+      { objectId: 43, itemId: glove.id, count: 1 },
+    ];
+    own.inventorySlots = movedBagSlots({ 2: 42, 4: 43 });
+    const data = ownGameData({ itemProps: new Map([WOODEN_SWORD, SUIT, GAUNTLET, BOOTS, glove].map((prop) => [prop.id, prop])) });
+    return new OwnState(data, added, []);
+  };
+
+  it('starts with what RedoEquip gives the worn items (the awakening, the gauntlet\'s param)', () => {
+    const own = wearing();
+    expect([own.combatParam(Dst.PARRY), own.combatParam(Dst.ADJ_HITRATE), own.combatParam(Dst.CRITICAL_BONUS)]).toEqual([12, 5, 0]);
+  });
+
+  it('adds SETDESTPARAM and takes RESETDESTPARAM off whole: a worn item taken off in the game goes under the ledger\'s 0', () => {
+    const own = wearing();
+    own.apply({ type: 'setDestParam', dst: Dst.PARRY, adj: 10, chg: -1 }, own.objectId);
+    expect(own.combatParam(Dst.PARRY)).toBe(22);
+    own.apply({ type: 'resetDestParam', dst: Dst.PARRY, adj: 10 }, own.objectId);
+    expect(own.combatParam(Dst.PARRY)).toBe(12);
+    // the gauntlet off (the server's ResetDestParam of its params), and on again
+    own.apply({ type: 'resetDestParam', dst: Dst.ADJ_HITRATE, adj: 5 }, own.objectId);
+    expect(own.combatParam(Dst.ADJ_HITRATE)).toBe(0);
+    own.apply({ type: 'setDestParam', dst: Dst.ADJ_HITRATE, adj: 5, chg: -1 }, own.objectId);
+    expect(own.combatParam(Dst.ADJ_HITRATE)).toBe(5);
+    // the state bits are not numbers
+    own.apply({ type: 'setDestParam', dst: Dst.CHRSTATE, adj: 4, chg: -1 }, own.objectId);
+    expect(own.combatParam(Dst.CHRSTATE)).toBe(0);
+  });
+
+  it('the ADD_OBJ\'s buffs start the ledger again, and RESETDESTPARAM_SYNC sets the total', () => {
+    const own = wearing();
+    own.apply({ type: 'setDestParam', dst: Dst.CRITICAL_BONUS, adj: 30, chg: -1 }, own.objectId);
+    own.applyJoinBuffs([{ dst: Dst.CRITICAL_BONUS, adj: 20 }, { dst: Dst.PARRY, adj: 3 }]);
+    expect([own.combatParam(Dst.CRITICAL_BONUS), own.combatParam(Dst.PARRY)]).toEqual([20, 15]);
+    own.apply({ type: 'resetDestParamSync', dst: Dst.PARRY, adj: 3, total: 40 }, own.objectId);
+    expect(own.combatParam(Dst.PARRY)).toBe(40);
   });
 });
