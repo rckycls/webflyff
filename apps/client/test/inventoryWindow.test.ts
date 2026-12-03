@@ -368,6 +368,36 @@ describe('inventory window', () => {
     ui.dispose();
   });
 
+  it('2026-12-03 (owner: "Inventory tool tip cannot close"): a phone tooltip closes on a second tap, a tap outside, and the bag\'s close', () => {
+    const own = newVagrant(), data = ownGameData();
+    data.itemProps.set(2800, itemProp({ id: 2800, part: -1, kind2: 14 }));
+    own.inventory!.set(6, { objectId: 6, itemId: 2800, count: 2 });
+    const ui = new InventoryWindow({ url: () => '', sheets: null }, data, { use: vi.fn(), equip: vi.fn(), drop: vi.fn(), move: vi.fn(), shortcut: vi.fn() });
+    document.body.append(ui.frame.element); ui.toggle(own);
+    onPhone(ui, own);
+    const details = () => ui.frame.element.querySelector('.inventory-details');
+    const cell = () => ui.frame.element.querySelector<HTMLButtonElement>('[data-bag-slot="6"]')!;
+    cell().click();
+    expect(details()).not.toBeNull();
+    // the buttons in their own row under the text
+    expect(details()!.querySelector('.inventory-details-actions [data-item-action="use"]')).not.toBeNull();
+    cell().click();
+    expect(details()).toBeNull();
+    // a press outside the bag (the world) closes it; one on the tooltip does not
+    cell().click();
+    details()!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(details()).not.toBeNull();
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(details()).toBeNull();
+    // closing the bag takes it away, and the bag opens again without it
+    cell().click();
+    ui.toggle(own);
+    expect(details()).toBeNull();
+    ui.toggle(own);
+    expect(details()).toBeNull();
+    ui.dispose();
+  });
+
   // 2026-12-03 (owner: worn items went into the Safe Upgrade, Piercing and crafting windows): the desktop drags no worn
   // piece, so no window's drop gets one; its double-click is the bag's `equip` (the route items/bagIntoWindow.ts passes)
   it('2026-12-03: a worn piece is never dragged (no window takes it by a drop); its double-click goes to equip', () => {

@@ -159,6 +159,8 @@ export class InventoryWindow {
   private detailsItem: InventoryItem | undefined;
   private preview: HTMLCanvasElement | undefined;
   private actionsOpen = false;
+  /** 2026-12-03: the place the phone's tooltip was opened from (`bag:<slot>`, `part:<part>`): a second tap there closes it. */
+  private tappedAt: string | null = null;
   private dragged: { id: number; itemId: number } | null = null;
   private mobile = false;
   /** 2026-12-02: true while the window has the phone's size (PHONE_BAG), not the PC's. */
@@ -191,7 +193,16 @@ export class InventoryWindow {
     this.penyaIcon = doc.createElement('img');
     this.penyaIcon.src = art.url(PENYA_ICON);
     // the drop boxes are Neuz's own windows (g_WndMng's): they stay when the bag closes
-    this.frame.onClose = () => { if (this.shopSelect) this.onShopClose?.(); this.dragged = null; this.actionsOpen = false; this.actions.upgrade?.cancel(); this.actions.closed?.(); };
+    // 2026-12-03 (owner: "Inventory tool tip cannot close"): and its tooltip goes with it, not kept for the next open
+    this.frame.onClose = () => {
+      if (this.shopSelect) this.onShopClose?.();
+      this.dragged = null; this.actionsOpen = false; this.hoverAnchor = null; this.removeDetails(); this.detailsItem = undefined;
+      this.actions.upgrade?.cancel(); this.actions.closed?.();
+    };
+    // 2026-12-03 (owner: "Inventory tool tip cannot close"): a phone's tooltip closes on a tap anywhere but on it and on
+    // the bag's items (theirs: another item's tooltip, or this one closed by a second tap): the world, another window, the
+    // bag's buttons, its caption as it is moved
+    doc.addEventListener('pointerdown', this.onPointerDownOutside, true);
     // 2026-11-05: a right click on the bag ends the upgrade mode (CWndInventory::OnRButtonUp, WndField.cpp:2806)
     this.frame.element.addEventListener('contextmenu', () => this.actions.upgrade?.cancel());
   }
@@ -425,7 +436,10 @@ export class InventoryWindow {
         if (this.shopSelect) { this.selected = item ? id : null; this.actionsOpen = false; this.drawDetails(); this.shopSelect(item ? id : -1); return; }
         // 2026-12-02: with Shift held (a tablet's keyboard), as a drop with it (Shining Oricalkum: the whole row)
         if (this.mobile && item && this.trade?.active() === true && this.trade.card?.() !== true) { if (!held) this.trade.tapItem(id, event.shiftKey); return; }
-        this.selected = item ? id : null; this.actionsOpen = item !== undefined && (this.mobile || this.hoverAnchor === cell);
+        // 2026-12-03 (owner: "Inventory tool tip cannot close"): on a phone a second tap on the item shown closes it
+        const again = this.mobile && item !== undefined && this.selected === id && this.actionsOpen && this.tappedAt === `bag:${slot}`;
+        this.tappedAt = `bag:${slot}`;
+        this.selected = item ? id : null; this.actionsOpen = item !== undefined && !again && (this.mobile || this.hoverAnchor === cell);
         this.drawDetails();
       });
       this.hoverItem(cell, item?.objectId);
@@ -478,7 +492,10 @@ export class InventoryWindow {
         if (!item) return;
         if (this.bulkSell?.on() === true) { this.bulkSell.tick(item.objectId); return; } // the shop says a worn item is not sold
         if (this.shopSelect) { this.shopSelect(item.objectId); return; }
-        this.selected = item.objectId; this.actionsOpen = this.mobile || this.hoverAnchor === cell; this.drawDetails();
+        // 2026-12-03: a second tap on it closes it (not an item put on from the bag's tooltip and tapped where it is worn)
+        const again = this.mobile && this.selected === item.objectId && this.actionsOpen && this.tappedAt === `part:${part}`;
+        this.tappedAt = `part:${part}`;
+        this.selected = item.objectId; this.actionsOpen = !again && (this.mobile || this.hoverAnchor === cell); this.drawDetails();
       });
       this.hoverItem(cell, item?.objectId);
       cell.addEventListener('dblclick', (event) => {
@@ -696,13 +713,17 @@ export class InventoryWindow {
     close.textContent = '×'; close.setAttribute('aria-label', 'Close item details');
     close.addEventListener('click', () => { this.actionsOpen = false; this.drawDetails(); }); details.append(close);
     if (this.mobile) {
+      // 2026-12-03 (owner: "Inventory tool tip cannot close and going over the screen"): the buttons in a row of their own
+      // at the card's foot, under its text, which scrolls when the card would be taller than the bag (the CSS)
+      const actions = this.doc.createElement('div'); actions.className = 'inventory-details-actions';
       // 2026-11-10 (owner): a tap on Use, Equip, Unequip or Drop closes the tooltip it is on; a tap on the item opens it again
       const button = (action: string, label: string, run: () => void) => {
         const el = this.doc.createElement('button'); el.type = 'button'; el.dataset.itemAction = action; el.textContent = label;
         el.disabled = own.hp <= 0;
         el.addEventListener('click', () => { el.blur(); this.actionsOpen = false; this.drawDetails(); run(); });
-        details.append(el);
+        actions.append(el);
       };
+      details.append(actions);
       // 2026-11-15 (owner, "the trade window should not add an item on a tap: the item's tooltip still, and only a button
       // that adds it to the trade"): while a trade is open the card has that one button (a held item none).
       // 2026-12-02 (owner, phone-items): and To Bank, To Extra Bag while those are open (one each), before the item's own
@@ -746,6 +767,7 @@ export class InventoryWindow {
    */
   private showDetails(own: OwnState, item: InventoryItem, details: HTMLElement): void {
     const subs = this.comparisonOf(own, item);
+    if (this.mobile) for (const box of [details, ...subs]) markInText(box);
     if (this.mobile && subs.length > 0) {
       const row = this.doc.createElement('div');
       row.className = 'inventory-compare-row';
@@ -789,17 +811,21 @@ export class InventoryWindow {
     if (item === shown && !force) return;
     if (item === undefined || item.itemId !== shown.itemId) { this.drawDetails(); return; }
     const fresh = this.tooltipOf(own, item);
-    const mainScroll = details.scrollTop; // 2026-11-15: a phone tooltip that scrolls keeps its place
-    for (const child of [...details.children]) if (child.tagName !== 'BUTTON') child.remove();
+    // 2026-11-15: a phone tooltip that scrolls keeps its place (2026-12-03: its text scrolls, the buttons stay)
+    const mainScroll = textOf(details)?.scrollTop ?? 0;
+    for (const child of [...details.children]) if (child.tagName !== 'BUTTON' && !child.classList.contains('inventory-details-actions')) child.remove();
     details.prepend(...fresh.children);
-    details.scrollTop = mainScroll;
+    if (this.mobile) markInText(details);
+    const text = textOf(details);
+    if (text) text.scrollTop = mainScroll;
     this.detailsItem = item;
     // 2026-11-15: the comparison tooltips made again beside it; the main one stays where it is (a press on its buttons)
     const old = [...this.frame.body.querySelectorAll<HTMLElement>('.inventory-compare')];
-    const scrolls = old.map((el) => el.scrollTop);
+    const scrolls = old.map((el) => textOf(el)?.scrollTop ?? 0);
     for (const el of old) el.remove();
     const subs = this.comparisonOf(own, item);
-    const keepScroll = (): void => subs.forEach((el, i) => { el.scrollTop = scrolls[i] ?? 0; });
+    if (this.mobile) for (const sub of subs) markInText(sub);
+    const keepScroll = (): void => subs.forEach((el, i) => { const sub = textOf(el); if (sub) sub.scrollTop = scrolls[i] ?? 0; });
     let row = details.parentElement?.classList.contains('inventory-compare-row') === true ? details.parentElement : null;
     if (row === null && this.mobile && subs.length > 0) {
       row = this.doc.createElement('div');
@@ -934,9 +960,30 @@ export class InventoryWindow {
     if (this.overWorld(event)) this.requestDrop(drag.id);
   };
 
+  private readonly onPointerDownOutside = (event: Event): void => {
+    if (!this.mobile || !this.actionsOpen || this.detailsItem === undefined) return;
+    const target = event.target as Element | null;
+    const inBag = target !== null && this.frame.element.contains(target);
+    if (inBag && target.closest('.inventory-details, .inventory-compare-row, .inventory-compare, [data-bag-slot], [data-equipment-part]')) return;
+    this.actionsOpen = false;
+    this.drawDetails();
+  };
+
   dispose(): void {
     this.doc.removeEventListener('dragover', this.onDragOver); this.doc.removeEventListener('drop', this.onDrop);
+    this.doc.removeEventListener('pointerdown', this.onPointerDownOutside, true);
     this.dropWindows.dispose();
     this.frame.close(); this.frame.element.remove();
   }
+}
+
+/** 2026-12-03: a tooltip's text, the part of it that scrolls on a phone. */
+function textOf(box: Element): HTMLElement | null {
+  return box.querySelector<HTMLElement>(':scope > .hud-item-tooltip-text');
+}
+
+/** 2026-12-03: on a phone an Ultimate's mark is put in the text, so it scrolls with the name it stands on (the CSS). */
+function markInText(box: Element): void {
+  const mark = box.querySelector(':scope > .hud-item-tooltip-ultimate'), text = textOf(box);
+  if (mark !== null && text !== null) text.prepend(mark);
 }

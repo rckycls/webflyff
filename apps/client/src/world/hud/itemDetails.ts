@@ -219,6 +219,7 @@ export function positionItemComparison(
   for (const box of boxes) Object.assign(box.style, { left: '0px', top: '0px', right: 'auto', width: 'max-content' });
   const anchor = anchorElement.getBoundingClientRect(), view = doc.defaultView;
   const screenWidth = view?.innerWidth ?? 1280, screenHeight = view?.innerHeight ?? 720;
+  fitToScreenHeight(boxes, screenHeight);
   const sizes = boxes.map((box) => {
     const rect = box.getBoundingClientRect();
     return { width: rect.width || 230, height: rect.height || 80, originX: rect.left, originY: rect.top };
@@ -254,6 +255,26 @@ export function fitPhoneComparison(row: HTMLElement): void {
 }
 
 /**
+ * 2026-12-03 (owner: "Inventory tool tip cannot close and going over the screen"): tooltips taller than the screen (a +10
+ * set piece with cards and awakenings, a pet) drawn smaller, all of them by one scale from their top left, so every line
+ * shows within the screen less 8 px above and below. Each is measured at its whole height: the desktop's CSS cut one off
+ * at the screen's height (`overflow: hidden`), its last lines lost. A mouse tooltip takes no pointer, so it cannot scroll.
+ */
+function fitToScreenHeight(boxes: readonly HTMLElement[], screenHeight: number): void {
+  let fit = 1;
+  for (const box of boxes) {
+    Object.assign(box.style, { transform: '', transformOrigin: '', maxHeight: 'none' });
+    // the box's drawn height to its layout height: the scale of the window it is in (1 on the desktop)
+    const drawn = box.getBoundingClientRect().height, layout = box.offsetHeight;
+    const k = layout > 0 && drawn > 0 ? drawn / layout : 1;
+    const whole = Math.max(box.scrollHeight, layout) * k;
+    if (whole > 0) fit = Math.min(fit, (screenHeight - 16) / whole);
+  }
+  if (fit >= 1 || !(fit > 0)) return;
+  for (const box of boxes) Object.assign(box.style, { transform: `scale(${fit})`, transformOrigin: '0 0' });
+}
+
+/**
  * Where Neuz puts an item tooltip (`CToolTip::PutToolTip`'s position 0, tooltip.cpp:406-490): above the hovered slot,
  * 10 px clear of it, moved in when it would leave the screen (below the slot when there is no room above).
  */
@@ -262,11 +283,13 @@ export function positionItemDetails(details: HTMLElement, anchorElement: HTMLEle
   // is measured at its own width at the screen's top left first. Measured where the CSS first puts it (past the left
   // edge), it shrank to its narrowest word, and its place and height were worked out from that size.
   Object.assign(details.style, { left: '0px', top: '0px', right: 'auto', width: 'max-content' });
-  const anchor = anchorElement.getBoundingClientRect(), rect = details.getBoundingClientRect(), view = doc.defaultView;
+  const view = doc.defaultView;
+  const screenWidth = view?.innerWidth ?? 1280, screenHeight = view?.innerHeight ?? 720;
+  fitToScreenHeight([details], screenHeight);
+  const anchor = anchorElement.getBoundingClientRect(), rect = details.getBoundingClientRect();
   // a fixed box under a moved or scaled window starts at that window's corner, not the screen's: measured here, at 0 0
   const originX = rect.left, originY = rect.top;
   const width = rect.width || 230, height = rect.height || 80;
-  const screenWidth = view?.innerWidth ?? 1280, screenHeight = view?.innerHeight ?? 720;
   let x = anchor.left, y = anchor.top - height - 10;
   if (x + width + 8 > screenWidth) x = screenWidth - width - 8;
   if (y < 8) y = Math.min(anchor.bottom + 10, screenHeight - height - 8);
