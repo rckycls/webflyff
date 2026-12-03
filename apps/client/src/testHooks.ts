@@ -150,6 +150,11 @@ export interface ClientHooks {
   mapReady?(): Promise<void>;
   /** 2026-12-02 (asset-cache): the mover models asked for and how many of them are in (`MoverViews.progress`). */
   models?(): { done: number; total: number };
+  /**
+   * Custom (owner 2026-12-03, two-accounts-sync): the silent tone that keeps a hidden page's priority
+   * (world/backgroundAwake.ts): never made, playing, or stopped; null where there is none (a phone, no Web Audio).
+   */
+  backgroundAwake?(): 'off' | 'running' | 'suspended' | null;
 }
 
 declare global {
@@ -200,6 +205,7 @@ export function createClientHooks(): ClientHooks {
       return hooks.mapReady();
     },
     models: () => current().models?.() ?? { done: 0, total: 0 },
+    backgroundAwake: () => current().backgroundAwake?.() ?? null, // custom (owner 2026-12-03, two-accounts-sync)
   };
 }
 

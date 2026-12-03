@@ -1,6 +1,7 @@
 // A mover's buffs as the client keeps them (Piece 7 M2, [R §10]), CBuffMgr's client part:
 //
-//   CBuffMgr::AddBuff        _Common/buff.cpp:40-80     a new one, or a refresh: the same level keeps the longer time
+//   CBuffMgr::AddBuff        _Common/buff.cpp:40-80     a new one, or a refresh: the same level keeps the longer of the
+//                                                       new time and the time left
 //   CBuffMgr::Process        buff.cpp:700-760           a buff whose time is out goes (only a timed one)
 //   CMover::Process          _Common/Mover.cpp:3484-3488  which runs every 64 frames
 //   CBuffMgr::RemoveBuffs    buff.cpp:820-860           REMOVEALLSKILLINFULENCE's common ones
@@ -37,11 +38,18 @@ export class MoverBuffs {
   private readonly buffs = new Map<string, Buff>();
   private frames = 0;
 
-  /** `AddBuff( wType, wId, dwLevel, tmTotal )` at `now` (ms): a refresh at the same level keeps the longer time. */
+  /**
+   * `AddBuff( wType, wId, dwLevel, tmTotal )` at `now` (ms): a refresh at the same level keeps the longer of the new time
+   * and what the old one has left, and restarts the clock (`Overwrite` -> `AddTotal`, buff.cpp:669 and :53-57, whose
+   * `SetTotal` is `max( tmTotal, GetRemain() )`, :36-41, `GetRemain` 0 for one with no end or one that is out, :61-71).
+   * 2026-12-03 (owner, "Cannot stack party duration"): it kept the old whole length instead, so a party skill stacked
+   * twice with the Scroll of Party Skill showed more time than the Core's (`m_nModeTime`, which SETPARTYMODE sends).
+   */
   add(buffType: number, id: number, level: number, totalMs: number, now: number): void {
     const key = `${buffType}:${id}`;
     const old = this.buffs.get(key);
-    const total = old !== undefined && old.level === level ? Math.max(old.totalMs, totalMs) : totalMs;
+    const oldLeft = old === undefined || old.totalMs <= 0 ? 0 : Math.max(0, old.totalMs - (now - old.since));
+    const total = old !== undefined && old.level === level ? Math.max(totalMs, oldLeft) : totalMs;
     this.buffs.set(key, { buffType, id, level, totalMs: total, since: now });
   }
 

@@ -2124,7 +2124,7 @@ describe('CharacterWindow (CWndCharInfo, WndField.cpp:3012-4110; CWndStateConfir
     const labels = [...element.querySelectorAll('[data-label]')].map((e) => e.textContent);
     expect(labels).toEqual([
       'Base', 'Name', 'Job', 'Level', 'Server', 'Channel', 'Detail', 'ATK', 'Critical', 'DEF', 'A.Speed', 'STR', 'STA', 'DEX',
-      'INT', 'Stat Points',
+      'INT', 'Stat Points', 'Combat', 'Crit. Damage', 'Casting Speed', 'Hit Rate', 'Evasion', 'Block Melee', 'Block Range',
     ]);
     // the starter Vagrant (Wooden Sword, the cotton suit, gauntlet and boots): ATK (20 + 22) / 2, DEF 0 + 19 / 4,
     // DEX / 10, A 77 shown as 42 % (plan-header reference numbers)
@@ -2144,6 +2144,47 @@ describe('CharacterWindow (CWndCharInfo, WndField.cpp:3012-4110; CWndStateConfir
     expect([...element.querySelectorAll('[data-tab]')].map((e) => [e.textContent, (e as HTMLElement).style.color])).toEqual([
       ['Character', 'rgb(0, 0, 0)'], ['Fame/Master', 'rgb(255, 255, 255)'],
     ]);
+  });
+
+  it('2026-12-03: the combat rows under the stats show V15\'s numbers of GetParam, and preview the evasion with the DEX placed', () => {
+    const { character } = windowOn();
+    const own = newVagrant();
+    own.remainGP = 4;
+    character.update(own, ENTRY, RED_PHASE);
+    const combat = ['criticalDamage', 'castingSpeed', 'hitRate', 'evasion', 'blockMelee', 'blockRange'];
+    // a starter Vagrant: nothing but DEX 15's evasion 7 ((int)(15 * 0.5))
+    expect(combat.map((name) => shown(character, name))).toEqual(['+0%', '+0%', '+0%', '7', '0%', '0%']);
+    for (const [dst, adj] of [[Dst.CRITICAL_BONUS, 40], [Dst.SPELL_RATE, 15], [Dst.ADJ_HITRATE, 9], [Dst.PARRY, 12],
+      [Dst.BLOCK_MELEE, 75], [Dst.BLOCK_RANGE, 10]] as const) {
+      own.apply({ type: 'setDestParam', dst, adj, chg: -1 }, own.objectId);
+    }
+    character.update(own, ENTRY, RED_PHASE);
+    // block 75: the rolls 6 to 74 of 80; block 10 at DEX 15: nBR 10, the rolls 6 to 9
+    expect(combat.map((name) => shown(character, name))).toEqual(['+40%', '+15%', '+9%', '19', '86.25%', '5%']);
+    expect(combat.every((name) => value(character, name).dataset.preview === undefined)).toBe(true);
+    // the header and the rows under the stat points, the labels at the page's left, the values at 105
+    const element = character.frame.element;
+    const header = element.querySelector<HTMLElement>('[data-label="combat"]')!;
+    expect([header.textContent, header.style.left, header.style.top]).toEqual(['Combat', '60px', '278px']);
+    expect(combat.map((name) => [value(character, name).style.left, value(character, name).style.top])).toEqual(
+      combat.map((_, i) => ['105px', `${300 + i * 15}px`]),
+    );
+    for (const name of combat) {
+      const label = element.querySelector<HTMLElement>(`[data-label="${name}"]`)!;
+      expect([label.style.left, label.title !== '']).toEqual(['7px', true]);
+    }
+    // DEX +2 placed: the evasion previews (int)(17 * 0.5 + 12) = 20, blinking red; the blocks stay (nBR 75 and 10)
+    for (let i = 0; i < 2; i++) button(character, 'dex-plus').click();
+    character.update(own, ENTRY, RED_PHASE);
+    expect(shown(character, 'evasion')).toBe('20');
+    expect(value(character, 'evasion').dataset.preview).toBe('');
+    expect(value(character, 'evasion').style.color).toBe('rgb(255, 0, 0)');
+    expect([shown(character, 'blockMelee'), shown(character, 'blockRange')]).toEqual(['86.25%', '5%']);
+    expect(value(character, 'blockMelee').dataset.preview).toBeUndefined();
+    // a negative critical bonus stops at -90% (fCriticalBonus at least 0.1)
+    own.apply({ type: 'setDestParam', dst: Dst.CRITICAL_BONUS, adj: -200, chg: -1 }, own.objectId);
+    character.update(own, ENTRY, RED_PHASE);
+    expect(shown(character, 'criticalDamage')).toBe('-90%');
   });
 
   it("with the server's own numbers (profileStats), the placed points still preview: the server's ATK and DEF plus the client's difference", () => {

@@ -2305,6 +2305,31 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .inventory-vip-ask button { min-height: 20px; padding: 0 10px; }
 .hud-inventory[data-mobile-window] .inventory-details { right: 12px; top: auto; bottom: 6px; width: min(320px, calc(100% - 44px)); }
 .hud-inventory[data-mobile-window] .inventory-details button { min-height: 40px; }
+/* 2026-12-03 (owner: "Inventory tool tip cannot close and going over the screen"): the phone's card stood on the bag's
+   bottom and grew upwards with no limit, so a long one (a +10 set piece with cards and awakenings, an Ultimate weapon, a
+   pet) ran past the bag's top and off the screen, its close box with it, and it lay over the bag's items, the one tapped
+   too. It is now no taller than the bag less 6 px above and below: the close box in a strip of its own at its top right,
+   the buttons in a row at its foot, and the text between them scrolls (an Ultimate's mark in the text, so it scrolls with
+   the name: inventoryWindow.ts `markInText`). With the equipment beside the items it lies over the equipment, so the
+   items stay to be tapped: the same one again closes it, another shows that one's. The comparison row's boxes (the room
+   above the row's bottom, fitPhoneComparison) scroll their text the same way, so the frame stays round the box. */
+.hud-inventory[data-mobile-window] :is(.inventory-details, .inventory-compare).hud-item-tooltip {
+  flex-direction: column; flex-wrap: nowrap; align-items: stretch; box-sizing: border-box; overflow: hidden;
+}
+.hud-inventory[data-mobile-window] .inventory-details.hud-item-tooltip { max-height: calc(100% - 12px); padding-top: 20px; }
+.hud-inventory[data-mobile-window]:not(.inventory-items-only) .inventory-details.hud-item-tooltip:not(.inventory-compare-row > *) {
+  left: 4px; right: auto; width: 232px;
+}
+.hud-inventory[data-mobile-window] .inventory-compare-row > .hud-item-tooltip { max-height: var(--compare-max-height, none); }
+.hud-inventory[data-mobile-window] :is(.inventory-details, .inventory-compare) > .hud-item-tooltip-text {
+  position: relative; flex: 0 1 auto; min-height: 15px; max-width: 200px; overflow-y: auto; overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+.hud-inventory[data-mobile-window] .hud-item-tooltip-text > .hud-item-tooltip-ultimate { left: -1px; top: -3px; }
+.hud-inventory[data-mobile-window] .hud-item-tooltip-sub > .hud-item-tooltip-text > .hud-item-tooltip-ultimate { top: 21px; }
+.hud-inventory[data-mobile-window] :is(.inventory-details, .inventory-compare) > .hud-item-tooltip-sockets { flex: 0 0 auto; }
+.inventory-details-actions { display: flex; flex-wrap: wrap; gap: 6px; flex: 0 0 auto; }
+.inventory-details-actions:empty { display: none; }
 /* 2026-12-02 (owner, phone-items): the phone's item card outside the bag (hud/phoneItemCard.ts: the private shop being
    browsed, the bank, the Backpack): the bag card's tooltip, close box and buttons, put by the tapped slot over the windows;
    one taller than the screen scrolls */
