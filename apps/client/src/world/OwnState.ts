@@ -14,8 +14,9 @@ import type { GameData } from './gameData';
 import { Parts, ownWorn } from './render/looks';
 import { equipmentPart } from './items/equipment';
 import {
-  Dst, FISTS, effectiveStats, equipAdjust, expNeeded, expPercentText, maxFatiguePoint, maxHitPoint, maxManaPoint,
+  Dst, FISTS, effectiveStats, equipAdjust, expNeeded, expPercentText, maxFatiguePoint, maxHitPoint, maxManaPoint, setDestParam,
 } from './sim/params';
+import { wornGearParams } from './sim/combatStats';
 import type { Equipped, ParamAdjust, Stats } from './sim/params';
 
 /**
@@ -252,6 +253,15 @@ export class OwnState {
   private adjust: ParamAdjust;
   /** Piece 7 M2: the live buffs' parameters (SETDESTPARAM less RESETDESTPARAM), by `DST_*`. */
   private readonly buffAdjust = new Map<number, number>();
+  /**
+   * 2026-12-03 (the Character window's combat rows): `m_adjParamAry` as Neuz holds it, in two parts. `loginGear` is what
+   * `RedoEquip` gives the worn items at the own ADD_OBJ (sim/combatStats.ts `wornGearParams`: awakenings, cards, sets and
+   * the set +N with the rest); `paramLedger` is the ADD_OBJ's buffs and every SETDESTPARAM less every RESETDESTPARAM since,
+   * whole as the server sends them (the server's equips in the game come as those too, `DoEquip`, MoverEquip.cpp:1772-1803).
+   * `buffAdjust` above stays as it was for the older numbers.
+   */
+  private readonly loginGear: ReadonlyMap<number, number>;
+  private readonly paramLedger = new Map<number, number>();
   /** Owner-only server display snapshot, refreshed after any stat change. */
   profileStats: readonly number[] | null = null;
   /**
@@ -357,6 +367,9 @@ export class OwnState {
     this.worn = this.inventory !== null && this.equipmentObjectIds.length > 0
       ? wornIn(this.equipmentObjectIds, this.inventory, data) : wornBy(equipment, data);
     this.adjust = equipAdjust(this.worn);
+    this.loginGear = this.inventory !== null && this.equipmentObjectIds.length > 0
+      ? wornGearParams(this.equipmentObjectIds.map((id) => this.inventory!.get(id)), data)
+      : equipAdjust(this.worn);
     this.petSlot = own.petSlot ?? null;
     this.bank = new BankBook(own.bank);
     this.pockets = new PocketBook(own.pockets, this.clock());
@@ -626,6 +639,23 @@ export class OwnState {
     this.buffAdjust.clear();
     this.adjust = this.withBuffs(equipAdjust(this.worn));
     for (const { dst, adj } of params) this.buffParam(dst, (v) => (dst === Dst.CHRSTATE ? v | adj : v + adj));
+    this.paramLedger.clear();
+    for (const { dst, adj } of params) this.ledger(dst, adj);
+  }
+
+  /**
+   * 2026-12-03: `GetParam( dst, 0 )` as Neuz has it for the own character: the gear of the ADD_OBJ (`loginGear`) and the
+   * buffs and changes since (`paramLedger`). Read by the Character window's combat rows (sim/combatStats.ts).
+   */
+  combatParam(dst: number): number {
+    return (this.loginGear.get(dst) ?? 0) + (this.paramLedger.get(dst) ?? 0);
+  }
+
+  /** 2026-12-03: one SETDESTPARAM (`value`) or RESETDESTPARAM (`-value`) on the ledger; the state bits are not counted. */
+  private ledger(dst: number, value: number): void {
+    if (dst === Dst.CHRSTATE) return;
+    setDestParam(this.paramLedger, dst, value);
+    if (this.paramLedger.get(dst) === 0) this.paramLedger.delete(dst);
   }
 
   /** `m_adjParamAry` as the worn items fill it (`equipAdjust`): what the formulas' `GetParam` reads. */
@@ -825,9 +855,12 @@ export class OwnState {
         return [];
       }
       case 'setDestParam': // Piece 7 M2: SetDestParam( dst, adj, chg ); the chg (a value set) is left out
+        this.ledger(message.dst, message.adj);
         this.buffParam(message.dst, (v) => (message.dst === Dst.CHRSTATE ? v | message.adj : v + message.adj));
         return [];
       case 'resetDestParam':
+        // 2026-12-03: whole on the ledger, as the server takes it off (`Bounded( old - adj )`, MoverParam.cpp:2544-2730)
+        this.ledger(message.dst, -message.adj);
         // Only what the layer holds comes off (since 2026-11-13 the own ADD_OBJ's buffs are in it, `applyJoinBuffs`): what
         // the browser did not know must not take the numbers under the server's
         this.buffParam(message.dst, (v) => {
@@ -837,6 +870,7 @@ export class OwnState {
         });
         return [];
       case 'resetDestParamSync': // m_adjParamAry[DST_SPEED] = nTotal (MoverParam.cpp:2727-2750): the whole, items and all
+        this.paramLedger.set(message.dst, message.total - (this.loginGear.get(message.dst) ?? 0));
         this.buffParam(message.dst, (_v, base) => message.total - base);
         return [];
       case 'setPointParam': // OnSetPointParam (DPClient.cpp:3303)

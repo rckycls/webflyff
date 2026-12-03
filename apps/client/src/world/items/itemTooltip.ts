@@ -262,7 +262,8 @@ const EXP_UP_ITEM: ReadonlyArray<ReadonlyArray<number>> = [
   [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20],
 ];
 /** `Setitem` of expTable.inc (lines 818-831): the set +N bonus, hit %, block %, max HP %, add magic, all stats. */
-const SET_ENCHANT: ReadonlyArray<readonly [number, number, number, number, number]> = [
+// 2026-12-03: also the Character window's combat rows (sim/combatStats.ts `wornGearParams`)
+export const SET_ENCHANT: ReadonlyArray<readonly [number, number, number, number, number]> = [
   [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [25, 15, 0, 15, 0], [50, 15, 0, 20, 0], [50, 15, 25, 25, 5],
   [100, 30, 25, 30, 5], [100, 30, 25, 35, 5], [150, 50, 50, 40, 10], [150, 50, 50, 45, 10], [225, 75, 100, 50, 15],
 ];
@@ -335,6 +336,20 @@ function viewOptionCount(raw: bigint): number {
 /** `GetRandomOptionSize` (:171-197): 0 when the safe flag is set. */
 function optionCount(raw: bigint): number {
   return (unsigned(raw) & AWAKE_SAFE_FLAG) !== 0n ? 0 : viewOptionCount(raw);
+}
+
+/**
+ * 2026-12-03: what `SetDestParamRandomOptExtension` (Mover.cpp:9211-9222) adds of an item's awakening: the options
+ * `GetRandomOptionSize` counts (none with the safe flag), each `GetParam`'s DST and value.
+ */
+export function awakeningParams(raw: bigint | undefined): Array<{ dst: number; adj: number }> {
+  const params: Array<{ dst: number; adj: number }> = [];
+  if (raw === undefined) return params;
+  for (let i = 0; i < optionCount(raw); i++) {
+    const option = awakeningOption(raw, i);
+    if (option !== null) params.push(option);
+  }
+  return params;
 }
 
 /** `GetParam` (:151-169): option `i`'s DST (7 bits) and value, or null when its DST is 0. */
