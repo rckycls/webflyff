@@ -47,7 +47,7 @@ const RANK_SUPER = 7;
 const AII_MONSTER = 2;
 /**
  * `AII_PET` (`Resource/defineNeuz.h:9`): the `dwAI` of a pick-up pet's (and a buff pet's) mover, the World's `CAIPet`,
- * which goes through objects (2026-11-29, `MoverBody.throughObjects`).
+ * which goes through objects (2026-11-29, `MoverBody.throughObjects`) and walks at twice its `fSpeed` (2026-12-03).
  */
 const AII_PET = 5;
 /** `II_WEA_HAN_HAND` (`Resource/defineItem.h:25`): the bare hand's item, a player's active hand when it is empty. */
@@ -977,7 +977,8 @@ export class WorldState {
    * (`ClearStateFlag`, then `AddStateFlag( dw2 )`) and the state (`__ForceSetState( dw1 )`), at the position and angle
    * of the object (`CObj::Serialize`), with its HP (`m_nHitPoint`) and, for a player, its level. Its speed is
    * `CMover::GetSpeed( m_fSpeed )` (`MoverParam.cpp:3262`): `m_fSpeed` is the mover's `fSpeed`, halved for a monster
-   * (`CreateObj.cpp:644-649`: `dwAI == AII_MONSTER`; a player's is set again from `fSpeed` alone, `Mover.cpp:1521`), times
+   * (`CreateObj.cpp:644-649`: `dwAI == AII_MONSTER`; a player's is set again from `fSpeed` alone, `Mover.cpp:1521`) and
+   * doubled for a pick-up pet (`dwAI == AII_PET`, the patched World's CreateObj, 2026-12-03 custom), times
    * `m_fSpeedFactor`, which is 1 (`Mover.cpp:517`) unless the NPC part of the ADD_OBJ sends one
    * (`ObjSerializeOpt.cpp:753`); floats throughout, and no buff changes it here. The own mover's numbers are its
    * `OwnState`'s, when the world has them; any other's max HP is `maxHpOf`'s.
@@ -993,10 +994,15 @@ export class WorldState {
     const speedFactor = added.npc?.speedFactor ?? 1;
     const tableSpeed = f32(prop?.speed ?? 0);
     const halved = !added.isPlayer && prop?.ai === AII_MONSTER;
-    const speed = f32((halved ? f32(tableSpeed / 2) : tableSpeed) * f32(speedFactor));
-    const flyingNpc = !added.isPlayer && prop?.flying === true;
     // 2026-11-29 (owner): a pick-up pet goes through objects, as the patched World's ProcessCollisionGround lets it
     const throughObjects = !added.isPlayer && prop?.ai === AII_PET;
+    // 2026-12-03 (owner, custom: "make looter speed x2 speed"): the patched World's CreateObj doubles a pick-up pet's
+    // `m_fSpeed` (`else if( pProp->dwAI == AII_PET ) m_fSpeed *= 2.0F`, after the monster's halving), so its walk here
+    // matches the server's SETDESTPOS / SETDESTOBJ steps. Not the speed factor: the World sends 1 for it.
+    const doubled = throughObjects;
+    const baseSpeed = halved ? f32(tableSpeed / 2) : doubled ? f32(tableSpeed * 2) : tableSpeed;
+    const speed = f32(baseSpeed * f32(speedFactor));
+    const flyingNpc = !added.isPlayer && prop?.flying === true;
     const act = new ActionMover({ pos: added.pos, angle: added.angle, speed, isPlayer: added.isPlayer, flying: flyingNpc, throughObjects });
     act.motion = added.motion;
     act.stateFlag = added.stateFlag >>> 0;

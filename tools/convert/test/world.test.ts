@@ -70,7 +70,12 @@ ${entry('enterdungeon', 10, 4, 0, 0, 1)}
 }
 `;
 
+// 2026-12-03: two OT_SFX entries, a kept dungeon circle and a light (scenery); ids clear of the SFX records' default 1
 const MDL_DYNA_INC = `
+"sfx" 3 {
+${entry('sfx_exit01', 20, 4)}
+${entry('sfx_light01', 21, 4)}
+}
 "mvr" 5 {
 ${entry('Guard', 1, 2)}
 }
@@ -456,6 +461,52 @@ describe('worlds stage on a small hand-made client', () => {
       expect((await manifestOf(run, 'wdtest')).effects).toBeUndefined();
       expect('effects' in (await manifestOf(run, 'wdnone'))).toBe(false);
       expect(run.report.warnings.filter((w) => /effects\/obj_enterdungeon\.json.*not converted/.test(w.message))).toHaveLength(1);
+    });
+
+    it('2026-12-03: lists the SFX objects of a kept OT_SFX entry (the dungeon circles) as effects, after the OT_OBJ ones', async () => {
+      await client({
+        'World/WdTest/WdTest.wld': wld([2, 1]),
+        'World/WdTest/WdTest01-00.lnd': lndBytes({
+          objects: [{ index: 10, pos: [1, 2, 3] }, { index: 1, pos: [1, 0, 1] }],
+          sfx: [
+            { index: 20, pos: [10, 5, 20], angle: 45, scale: [2, 2, 2] }, // sfx_exit01
+            { index: 21, pos: [2, 2, 2] }, // sfx_light01: scenery, left out
+            { index: 20, pos: [3, 4, 5], scale: [0, 0, 0] }, // draws nothing
+            { index: 1 }, // no OT_SFX entry
+          ],
+        }),
+      });
+      const run = await runWorlds(root, out, {
+        seed: async (writer) => {
+          await seedModel('effects/obj_enterdungeon.json')(writer);
+          await seedModel('effects/sfx_exit01.json')(writer);
+        },
+      });
+      const manifest = await manifestOf(run, 'wdtest');
+      expect(run.report.failures).toEqual([]);
+      // in D3D with the tile origin, as LoadLandscape moves an SFX object (lod.cpp:1404-1408); sfx_exit01's dwDistant is 0
+      expect(manifest.effects).toEqual([
+        { effect: 'effects/obj_enterdungeon.json', pos: [4 + 512, 2, 12], angle: 0, scale: [1, 1, 1], distant: 1 },
+        { effect: 'effects/sfx_exit01.json', pos: [40 + 512, 5, 80], angle: 45, scale: [2, 2, 2], distant: 0 },
+      ]);
+      // the tile is as before: SFX objects have no tile entry
+      expect((await tileOf(run, manifest, '1_0')).objects).toHaveLength(2);
+      // the warning counts only the SFX objects left out: the light, the one of scale 0 and the one with no entry
+      const skipped = run.report.warnings.filter((w) => /skipped/.test(w.message));
+      expect(skipped).toHaveLength(1);
+      expect(skipped[0]!.message).toMatch(/3 SFX objects/);
+      expect(run.report.warnings.filter((w) => /not converted/.test(w.message))).toEqual([]);
+    });
+
+    it('2026-12-03: an SFX object whose effect was not converted is warned about once and counted as skipped', async () => {
+      await client({
+        'World/WdTest/WdTest.wld': wld([1, 1]),
+        'World/WdTest/WdTest00-00.lnd': lndBytes({ objects: [{}], sfx: [{ index: 20 }, { index: 20 }] }),
+      });
+      const run = await runWorlds(root, out);
+      expect((await manifestOf(run, 'wdtest')).effects).toBeUndefined();
+      expect(run.report.warnings.filter((w) => /effects\/sfx_exit01\.json.*not converted/.test(w.message))).toHaveLength(1);
+      expect(run.report.warnings.find((w) => /skipped/.test(w.message))!.message).toMatch(/2 SFX objects/);
     });
 
     it('resolves other object types through the same index (type = objType)', async () => {

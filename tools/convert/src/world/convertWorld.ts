@@ -22,6 +22,8 @@
 //   - 2026-12-02: an OT_OBJ object whose model is an effect (MODELTYPE_SFX) has no mesh (NO_MODEL in its tile); one of a
 //     kept effect model (`WORLD_EFFECT_MODELS`, the dungeon gates' "enterdungeon") is also listed in the manifest's
 //     `effects` with its position, angle and scale, which the client plays as a looping effect (worldEffects.ts).
+//   - 2026-12-03: so is an SFX object of a kept OT_SFX entry (`WORLD_SFX_OBJECTS`, the instance dungeons' exit and
+//     entrance circles), after the tile's OT_OBJ effects; it has no tile entry, and the warning counts only the rest.
 //
 // Heights, water bytes and land attributes are stored as the file has them (the HGT_* flags stay added to the
 // heights); light maps go through `argbToRgba`.
@@ -68,7 +70,7 @@ import { effectKeyOf } from '../output/keys';
 import type { Stage, StageContext } from '../run';
 import { textureKey } from '../textures/convertTexture';
 import { matchesOnly, runLimited } from '../util';
-import { WORLD_EFFECT_MODELS } from './worldEffects';
+import { WORLD_EFFECT_MODELS, WORLD_SFX_OBJECTS } from './worldEffects';
 
 /** MODELTYPE_SFX (Source/_Common/Model.h:14): a model that is a `.sfx` effect (2026-12-02: `effectOf`). */
 const MODELTYPE_SFX = 4;
@@ -125,6 +127,8 @@ interface PreparedTile {
   land: LandTile;
   /** 2026-12-02: with the D3D position (the tile's origin added), angle and scale, for an effect model's `WorldEffect`. */
   objects: { objType: number; index: number; matrix: Float32Array; pos: Vec3; angle: number; scale: Vec3 }[];
+  /** 2026-12-03: the SFX objects (lod.cpp:1398-1418), the tile's origin added as LoadLandscape adds it (:1404-1408). */
+  sfxObjects: { objType: number; index: number; pos: Vec3; angle: number; scale: Vec3 }[];
   zeroScale: number;
 }
 
@@ -217,15 +221,17 @@ class WorldBuild {
   /**
    * 2026-12-02: the effect an OT_OBJ object of a kept effect model (`WORLD_EFFECT_MODELS`, MODELTYPE_SFX) is drawn with:
    * its `.sfx`'s key as the effects stage wrote it, and the model's `dwDistant`; null for any other object, or (with a
-   * warning, once) when the effect was not converted.
+   * warning, once) when the effect was not converted. 2026-12-03: so is an SFX object of a kept OT_SFX entry
+   * (`WORLD_SFX_OBJECTS`).
    */
   effectOf(objType: number, index: number, source: string): { key: string; distant: number } | null {
     const id = `${objType}:${index}`;
     if (this.effectOfId.has(id)) return this.effectOfId.get(id)!;
     const elem = this.indexes.models.get(id);
     let effect: { key: string; distant: number } | null = null;
-    if (elem !== undefined && objType === OT.OBJ && elem.modelType === MODELTYPE_SFX &&
-      WORLD_EFFECT_MODELS.has(elem.name.toLowerCase())) {
+    const kept = (objType === OT.OBJ && WORLD_EFFECT_MODELS.has(elem?.name.toLowerCase() ?? '')) ||
+      (objType === OT.SFX && WORLD_SFX_OBJECTS.has(elem?.name.toLowerCase() ?? ''));
+    if (elem !== undefined && elem.modelType === MODELTYPE_SFX && kept) {
       const key = effectKeyOf(modelFileName(elem));
       if (this.ctx.writer.pathOf(key) === undefined) {
         this.warnOnce(
@@ -337,11 +343,21 @@ function prepareTile(land: LandTile, job: TileJob, mpu: number): PreparedTile {
     if (!matrix.every(Number.isFinite)) throw new RangeError(`object ${i} has a matrix that is not finite`);
     objects.push({ objType: rec.objType, index: rec.index, matrix, pos: position, angle: rec.angle, scale: rec.scale });
   });
-  return { land, objects, zeroScale };
+  const sfxObjects: PreparedTile['sfxObjects'] = land.sfxObjects.map((rec) => ({
+    objType: rec.objType,
+    index: rec.index,
+    pos: [rec.position[0] + moveX, rec.position[1], rec.position[2] + moveZ],
+    angle: rec.angle,
+    scale: rec.scale,
+  }));
+  return { land, objects, sfxObjects, zeroScale };
 }
 
-/** Ties a prepared tile to the manifest's lists. Must run in tile order (see `Turns`). */
-function assignSlots(prepared: PreparedTile, job: TileJob, world: WorldBuild): WebTile {
+/**
+ * Ties a prepared tile to the manifest's lists. Must run in tile order (see `Turns`). Gives the tile and how many of its
+ * SFX objects are drawn (2026-12-03).
+ */
+function assignSlots(prepared: PreparedTile, job: TileJob, world: WorldBuild): { tile: WebTile; sfxDrawn: number } {
   const { land } = prepared;
   const layers: WebTileLayer[] = [];
   for (const layer of land.layers) {
@@ -362,7 +378,20 @@ function assignSlots(prepared: PreparedTile, job: TileJob, world: WorldBuild): W
       effect: effect.key, pos: [...o.pos], angle: o.angle, scale: [...o.scale], distant: effect.distant,
     });
   }
-  return { x: job.x, y: job.y, heights: land.heights, water: land.water, landAttr: land.landAttr, layers, objects };
+  // 2026-12-03: then its SFX objects of a kept OT_SFX entry (the dungeon circles), in file order; one with scale
+  // (0, 0, 0) draws nothing and stays out
+  let sfxDrawn = 0;
+  for (const o of prepared.sfxObjects) {
+    if (o.scale[0] === 0 && o.scale[1] === 0 && o.scale[2] === 0) continue;
+    const effect = world.effectOf(o.objType, o.index, job.file);
+    if (effect === null) continue;
+    world.effects.push({
+      effect: effect.key, pos: [...o.pos], angle: o.angle, scale: [...o.scale], distant: effect.distant,
+    });
+    sfxDrawn++;
+  }
+  const tile = { x: job.x, y: job.y, heights: land.heights, water: land.water, landAttr: land.landAttr, layers, objects };
+  return { tile, sfxDrawn };
 }
 
 /** The `.lnd` files in `relDir` with their coordinates, by row and column; a name that does not fit is warned about. */
@@ -417,11 +446,11 @@ export async function convertWorld(
       const bytes = await readBytes(job.file);
       const prepared = prepareTile(readLnd(bytes, job.file), job, info.mpu);
       await turns.wait(job.order);
-      const tile = assignSlots(prepared, job, world);
+      const { tile, sfxDrawn } = assignSlots(prepared, job, world);
       turns.done(job.order);
       const encoded = encodeTileBin(tile);
       written.set(job.order, await ctx.writer.write(`worlds/${web}/tiles/${job.x}_${job.y}.bin`, encoded, job.file));
-      sfxSkipped += prepared.land.sfxObjects.length;
+      sfxSkipped += prepared.land.sfxObjects.length - sfxDrawn;
       zeroScaleSkipped += prepared.zeroScale;
       ctx.report.ok(KIND, job.file, bytes.length, encoded.length);
     } catch (error) {
