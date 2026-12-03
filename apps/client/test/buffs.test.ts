@@ -22,14 +22,27 @@ describe('MoverBuffs (CBuffMgr, buff.cpp)', () => {
     expect(gone).toBe(64);
   });
 
-  it('a same-level refresh keeps the longer time and restarts the clock', () => {
+  it('a same-level refresh keeps the longer of the new time and the time left (SetTotal), and restarts the clock', () => {
     const buffs = new MoverBuffs();
     buffs.add(SKILL, 49, 3, 60000, 0);
-    buffs.add(SKILL, 49, 3, 30000, 10000);
-    expect(buffs.list(10000)).toEqual([{ buffType: SKILL, id: 49, level: 3, leftMs: 60000, totalMs: 60000 }]);
+    buffs.add(SKILL, 49, 3, 30000, 10000); // 50 s left beat the new 30 s
+    expect(buffs.list(10000)).toEqual([{ buffType: SKILL, id: 49, level: 3, leftMs: 50000, totalMs: 50000 }]);
+    buffs.add(SKILL, 49, 3, 60000, 15000); // the new 60 s beat the 45 s left
+    expect(buffs.list(15000)).toEqual([{ buffType: SKILL, id: 49, level: 3, leftMs: 60000, totalMs: 60000 }]);
     // another level replaces it
     buffs.add(SKILL, 49, 4, 30000, 20000);
     expect(buffs.list(20000)).toEqual([{ buffType: SKILL, id: 49, level: 4, leftMs: 30000, totalMs: 30000 }]);
+  });
+
+  it("2026-12-03: a party skill stacked twice with the Scroll of Party Skill shows the Core's time", () => {
+    // Lucky Drop's 300 s, stacked at 10 s (290 + 300 = 590 s) and again at 400 s (200 + 300 = 500 s): SETPARTYMODE
+    // carries the Core's `m_nModeTime` each time (party.cpp:247-253, DPCoreSrvr.cpp:1077-1078)
+    const icons = new MoverBuffs();
+    icons.add(SKILL, 7, 1, 300000, 0);
+    icons.add(SKILL, 7, 1, 590000, 10000);
+    expect(icons.list(10000)[0]?.leftMs).toBe(590000);
+    icons.add(SKILL, 7, 1, 500000, 400000);
+    expect(icons.list(400000)[0]?.leftMs).toBe(500000); // was 590000: the old whole length
   });
 
   it('REMOVEALLSKILLINFULENCE drops the skill buffs', () => {
