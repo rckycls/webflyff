@@ -376,6 +376,36 @@ describe('isGameMaster (IsAuthHigher( AUTH_GAMEMASTER ), authorization.h:58-102)
   });
 });
 
+describe('playCombatEvent: a yoyo skill\'s hand effects (dwLinkSfxDouble, CSfxPartsLinkBlade; 2026-12-07 penya-strike)', () => {
+  const RIGHT: Vec3 = [1, 2, 3];
+  const LEFT: Vec3 = [4, 5, 6];
+
+  it('plays the effect twice, each going with its hand unlifted and unturned while the caster is in its melee skill', () => {
+    const { played, parties, out } = recorder();
+    let inSkill = true;
+    const hands: Record<string, Vec3 | null> = { right: RIGHT, left: LEFT };
+    const world: CombatFxWorld = { ...worldOf(), handAt: (_id, hand) => hands[hand]!, inMeleeSkill: () => inSkill };
+    playCombatEvent({ kind: 'handLink', casterId: OTHER_ID, xi: 525 }, world, out);
+    const requests = played.map((p) => (p as { effect: EffectRequest }).effect);
+    expect(requests.map((r) => [r.xi, r.pos, r.followId, r.sourceAngle])).toEqual([[525, RIGHT, undefined, undefined], [525, LEFT, undefined, undefined]]);
+    expect(parties).toEqual([{ by: OTHER_ID, on: null }, { by: OTHER_ID, on: null }]);
+    expect(requests.map((r) => r.place!())).toEqual([{ pos: RIGHT, angle: 0 }, { pos: LEFT, angle: 0 }]);
+    // no hand to tell (the model loads): at the caster
+    hands.left = null;
+    expect(requests[1]!.place!()).toEqual({ pos: OTHER_AT, angle: 0 });
+    // the skill over (CSfxPartsLinkBlade::Process): deleted
+    inSkill = false;
+    expect(requests.map((r) => r.place!())).toEqual([null, null]);
+  });
+
+  it('plays nothing without a caster in view or a way to find its hands', () => {
+    const { played, out } = recorder();
+    playCombatEvent({ kind: 'handLink', casterId: OTHER_ID, xi: 525 }, worldOf(), out);
+    playCombatEvent({ kind: 'handLink', casterId: OTHER_ID, xi: 525 }, { ...worldOf({ gone: [OTHER_ID] }), handAt: () => RIGHT, inMeleeSkill: () => true }, out);
+    expect(played).toEqual([]);
+  });
+});
+
 describe('playCombatEvent: a cast (MoverSkill.cpp:993-996, CSfxSkillMagFireCasting and WindCasting; Piece 7 M2)', () => {
   it("XI 274 stays where made, 1 m up, turned 180 - the caster's angle; 275 stays 0.2 m up, unturned", () => {
     const { played, out } = recorder();

@@ -476,6 +476,46 @@ test.describe('skills against the pretend world server', () => {
     expect(await errorsOf(page)).toEqual([]);
   });
 
+  // 2026-12-07 (penya-strike; owner: "check how Penya Strike works on original v15 flyff and make it work for the web"):
+  // Jess, another player with the Itun yoyo in her hand, uses Penya Strike (SI_JST_YOYO_HITOFPENYA 212) at the Aibatt.
+  // As it begins both her hands light up (XI_SKILL_JST_YOYO_HITOFPENYA01 525, dwLinkSfxDouble, MoverSkill.cpp:908-933);
+  // at its hit XI_SKILL_JST_YOYO_HITOFPENYA02 (569) plays at the Aibatt (and the yoyo is thrown: the unit tests')
+  test("another player's Penya Strike: both hands light up as it begins, its hit plays at the target", async ({ page }) => {
+    const JESS_ID = 9004;
+    const PENYA_STRIKE = 212;
+    /** `II_WEA_YOY_ITUN` (`Resource/defineItem.h`): a yoyo, in the right hand (`PARTS_RWEAPON`, 10). */
+    const ITUN = 381;
+    const JESS_AT: Vec3 = [6963, groundAt(6963, 3325.5), 3325.5];
+    const jess: AddedMover = {
+      ...BASE, index: MI_MALE, pos: JESS_AT, angle: 0, objectId: JESS_ID, isPlayer: true,
+      player: {
+        ...SELF_PLAYER, self: false, name: 'Jess', playerId: 502, equipmentObjectIds: [],
+        worn: [...MALE_VAGRANT.map((itemId, i) => ({ part: [2, 4, 5][i]!, itemId, flag: 0 })), { part: 10, itemId: ITUN, flag: 0 }],
+      },
+    };
+    const script = skillsScript(5, vagrant([1, 0, 0], 0), [writeAddPlayer(JESS_ID, jess)]);
+    const gateway = await playGateway(page, script, { listed: listedAt(5) });
+    await enterFlaris(page);
+    await page.evaluate(() => window.__client!.pause());
+    gateway.pushCache(script.later([writeUseSkill(JESS_ID, PENYA_STRIKE, 1, MONSTER_ID, Sut.NORMAL, SKILL_CASTING_TIME)]));
+    // her motion is Penya Strike's (MTI_JST_YOYO_HITOFPENYA01, 1194), in the melee-skill state, both hands lit
+    await expect.poll(async () => (await moverOf(page, JESS_ID))?.motion).toBe(1194);
+    expect((await moverOf(page, JESS_ID))!.state & ObjSta.ATK_ALL).toBe(ObjSta.ATK_MELEESKILL);
+    await expect.poll(async () => countOf(await played(page), 525), ON_FRAMES).toBe(2);
+    expect(countOf(await played(page), 569)).toBe(0);
+    // stepped to its hit frame: the hit at the Aibatt, once; then to the end of the motion: nothing more
+    await expect.poll(async () => {
+      await stepRules(page, 10);
+      return countOf(await played(page), 569);
+    }, ON_FRAMES).toBe(1);
+    await expect.poll(async () => {
+      await stepRules(page, 30);
+      return (await moverOf(page, JESS_ID))!.state & ObjSta.ATK_ALL;
+    }, ON_FRAMES).toBe(0);
+    expect([countOf(await played(page), 525), countOf(await played(page), 569)]).toEqual([2, 1]);
+    expect(await errorsOf(page)).toEqual([]);
+  });
+
   // 2026-11-30 (blinkpool; players: "blinkpool not working mobile mode"): Webby a Magician with Blinkpool on F1. The
   // desktop blinks to the ground under the mouse, as Neuz (CMD_SetUseSkill's WUI_TARGETCURSORPTZ, MoverMsg.cpp:227-358);
   // the phone 14 m ahead of the way Webby faces (north, angle 0). USESKILL on Webby itself on arrival; at the hit of the

@@ -2136,6 +2136,80 @@ describe('WorldState: the skills\' shots (CCtrl::ShootSkill, Ctrl.cpp:1356-1418;
   });
 });
 
+describe('WorldState: the yoyo skills (CreateYoyoSkill, Ctrl.cpp:831-875; dwLinkSfxDouble, MoverSkill.cpp:908-933; 2026-12-07)', () => {
+  /** `II_WEA_YOY_ITUN`: IK3_YOYO, thrown as XI_ITEM_YOYO_ATK1 116. */
+  const ITUN = itemProp({ id: 381, name: 'Itun Yoyo', kind1: 1, kind2: 2, kind3: 11, handed: 2, part: 10, attackRange: 6, sfxMissile: 116 });
+  const RIGHT: Vec3 = [100.2, 1, 105];
+  const LEFT: Vec3 = [99.8, 1, 105];
+  const lv = (skillTime = -1) => ({ reqMp: -1, reqFp: 90, cooldown: 5000, skillCount: -1, castingTime: 0, skillTime });
+  const base = {
+    jobType: 2, job: 15, handed: -1, attackRange: 6, reqLevel: 75, reqSkills: [], exeTarget: 17, useChance: 4, evildoing: -1,
+    maxLevel: 10, comboStyle: 0, description: '', icon: null, skillType: 2, linkKind: 11,
+  };
+  type Skill = import('@flyffweb/formats').WebSkill;
+  /** `SI_JST_YOYO_HITOFPENYA`: its hit XI_SKILL_JST_YOYO_HITOFPENYA02 569, its motion 1194. */
+  const PENYA_STRIKE = { ...base, id: 212, name: 'Penya Strike', useMotion: 1194, sfxHit: 569, levels: [lv()] } as unknown as Skill;
+  /** `SI_ACR_YOYO_DEADLYSWING`: thrown from both hands, no hand effect. */
+  const DEADLY_SWING = { ...base, id: 205, name: 'Deadly Swing', useMotion: 1190, sfxHit: -1, levels: [lv()] } as unknown as Skill;
+  /** `SI_JST_YOYO_VATALSTAB` made to last with an effect of its own (`dwSfxObj4`): no yoyo thrown. */
+  const LASTING = { ...base, id: 214, name: 'Vital Stab', useMotion: 1195, sfxHit: 571, sfxLasting: 600, levels: [lv(5000)] } as unknown as Skill;
+
+  function yoyoWorld(weapon = ITUN.id) {
+    const base = combatData();
+    const data = {
+      ...base, itemProps: new Map([...base.itemProps, [ITUN.id, ITUN]]),
+      skills: new Map([PENYA_STRIKE, DEADLY_SWING, LASTING].map((s) => [s.id, s])),
+    };
+    const { world } = newWorld(data);
+    add(world, playerOf(PLAYER, 'Jester', { pos: [100, 0, 105], angle: 90 }));
+    const jester = world.movers.get(PLAYER)!;
+    jester.added.player!.worn = [{ part: 10, itemId: weapon, flag: 0 }];
+    jester.act.modelFrame = () => ({ current: 0, max: 51 }); // SklJstHfpeny, 51 frames: the 65% cut far off
+    add(world, aibatt(MONSTER, [104, 0, 105]));
+    world.takeChanges();
+    const launched: Array<Record<string, unknown>> = [];
+    world.missiles = { launch: (l) => { launched.push(l as unknown as Record<string, unknown>); return launched.length; } };
+    world.handOf = (_id, hand) => (hand === 'right' ? RIGHT : LEFT);
+    return { world, jester, launched };
+  }
+  const use = (skill: number): WorldMessage => ({ type: 'useSkill', skill, level: 1, targetId: MONSTER, useType: 0, castingTime: 0 });
+
+  it("Penya Strike lights both hands as it begins and throws the yoyo from the right hand at its hit", () => {
+    const { world, jester, launched } = yoyoWorld();
+    hitFrames(jester, [-1, 0]);
+    world.apply(PLAYER, use(PENYA_STRIKE.id));
+    expect(world.takeChanges().combat.filter((e) => e.kind === 'handLink')).toEqual([{ kind: 'handLink', casterId: PLAYER, xi: 525 }]);
+    expect(jester.act.state & ObjSta.ATK_ALL).toBe(ObjSta.ATK_MELEESKILL);
+    steps(world, 3);
+    expect(world.takeChanges().combat.filter((e) => e.kind === 'skillHit')).toMatchObject([{ casterId: PLAYER, targetId: MONSTER, skill: 212 }]);
+    expect(launched).toEqual([{
+      cls: 'yoyo', sourceId: PLAYER, targetId: MONSTER, from: RIGHT, flightXi: 116, hitXi: -1, scale: 1, report: null,
+      yoyo: { hand: 'right', sourceAt: jester.act.body.pos, dest: [104, 1, 105] },
+    }]);
+  });
+
+  it('Deadly Swing throws from both hands; a lasting yoyo skill and a hand without a yoyo throw nothing', () => {
+    const swing = yoyoWorld();
+    hitFrames(swing.jester, [-1, 0]);
+    swing.world.apply(PLAYER, use(DEADLY_SWING.id));
+    expect(swing.world.takeChanges().combat.filter((e) => e.kind === 'handLink')).toEqual([]);
+    steps(swing.world, 3);
+    expect(swing.launched.map((l) => (l.yoyo as { hand: string }).hand)).toEqual(['right', 'left']);
+
+    const lasting = yoyoWorld();
+    hitFrames(lasting.jester, [-1, 0]);
+    lasting.world.apply(PLAYER, use(LASTING.id));
+    steps(lasting.world, 3);
+    expect(lasting.launched).toEqual([]);
+
+    const sword = yoyoWorld(WOODEN_SWORD.id);
+    hitFrames(sword.jester, [-1, 0]);
+    sword.world.apply(PLAYER, use(PENYA_STRIKE.id));
+    steps(sword.world, 3);
+    expect(sword.launched).toEqual([]);
+  });
+});
+
 describe('moverByPlayerId (prj.GetUserByID, Piece 7 M4)', () => {
   it('finds a player in view by its database ID, the own one too; an ID not in view finds nothing', () => {
     const world = new WorldState(gameDataOf(), new ServerClock(() => 0), terrainGround(() => 0));

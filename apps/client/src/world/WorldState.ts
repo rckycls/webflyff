@@ -88,6 +88,30 @@ const PET_CHARACTER = 'MaFl_Pet';
 /** `NO_ATTACK_MODE` (`_Common/authorization.h:112`): a player in it uses no skill (`DoUseSkill`, `MoverSkill.cpp:317`). */
 const NO_ATTACK_MODE = 0x00000040;
 
+/**
+ * 2026-12-07 (penya-strike): the yoyo skills' `dwLinkSfxDouble` (`MoverSkill.cpp:917-926`): the `XI_*` effect
+ * (`Resource/defineObj.h:461-479`) on both hands as each begins. The Blade's four (:913-916) are left out.
+ */
+export const YOYO_HAND_LINKS: ReadonlyMap<number, number> = new Map([
+  [Si.JST_YOYO_VATALSTAB, 527], // XI_SKILL_JST_YOYO_VATALSTAB01
+  [Si.JST_YOYO_HITOFPENYA, 525], // XI_SKILL_JST_YOYO_HITOFPENYA01
+  [Si.JST_YOYO_CRITICALSWING, 520], // XI_SKILL_JST_SUP_CRITICALSWING01
+  [Si.ACR_SUP_SLOWSTEP, 510], // XI_SKILL_ACR_YOYO_SLOWSTEP01
+  [Si.JST_SUP_POISON, 521], // XI_SKILL_JST_SUP_POISON01
+  [Si.JST_SUP_BLEEDING, 522], // XI_SKILL_JST_SUP_BLEEDING01
+  [Si.JST_YOYO_BACKSTAB, 524], // XI_SKILL_JST_YOYO_BACKSTAB01
+  [Si.JST_SUP_ABSORB, 523], // XI_SKILL_JST_SUP_ABSORB01
+]);
+
+/** 2026-12-07 (penya-strike): the hands `CCtrl::CreateYoyoSkill` throws the yoyo from, by skill (`Ctrl.cpp:846-868`). */
+export const YOYO_THROWS: ReadonlyMap<number, ReadonlyArray<'right' | 'left'>> = new Map([
+  [Si.ACR_SUP_SLOWSTEP, ['right']],
+  [Si.JST_YOYO_HITOFPENYA, ['right']],
+  [Si.JST_YOYO_VATALSTAB, ['right']],
+  [Si.ACR_YOYO_DEADLYSWING, ['right', 'left']],
+  [Si.ACR_YOYO_CROSSLINE, ['right', 'left']],
+]);
+
 /** The message of this `type`. */
 type MessageOf<T extends WorldMessage['type']> = Extract<WorldMessage, { type: T }>;
 
@@ -237,6 +261,13 @@ export type CombatEvent =
   | { kind: 'jobChanged'; moverId: number }
   /** Piece 7 M2: a skill's cast effect (`dwSfxObj`) on its caster as the skill begins (`MoverSkill.cpp:993-996`). */
   | { kind: 'cast'; casterId: number; xi: number }
+  /**
+   * 2026-12-07 (penya-strike): a yoyo skill's hand effect `xi` (`dwLinkSfxDouble`, `MoverSkill.cpp:908-933`) on both
+   * of the caster's hands as the skill begins (`SetPartLink( 0 )` and `( 1 )`): a `CSfxPartsLinkBlade` (the Jester's
+   * `case` falls through to it, `CreateObj.cpp:279-292`), which goes with the hand each tick and is deleted once the
+   * caster has left its melee skill's state (`Sfx.cpp:3703-3754`).
+   */
+  | { kind: 'handLink'; casterId: number; xi: number }
   /**
    * Piece 7 M2: the mover's model lit in `color` (`m_SparkInfo`) from behind it, `AngleToVectorXZ( fromAngle, -1 )`: the
    * white flash of a magic skill's shot (`MoverActEvent.cpp:655-664`). The cyan of a cast is the views' own, each step.
@@ -1847,7 +1878,8 @@ export class WorldState {
    * refuses (-2, :890-893); begun, the skill is the caster's (`SetActParam`, `m_nAParam[3] = nLevel`, :840-846).
    * Not copied: a magic skill (`KT_MAGIC`, cast with `OBJMSG_MAGICCASTING` or `MAGICSKILL`), which is not begun here at
    * all. Left out: `MVRF_NOATTACK` (buffs), the guild-war and quiz maps' rules, `MVRF_SKILL` (which nothing on the client
-   * reads), the hand-linked effects of later jobs' skills (:905-990), the cast effect at the caster (`dwSfxObj`, :993-996:
+   * reads), the hand-linked effects of later jobs' skills (:905-990) other than the yoyo skills' (`skillBegun`: the
+   * Blade's two-handed ones and the bow and knuckle ones are left out), the cast effect at the caster (`dwSfxObj`, :993-996:
    * the catalog does not keep it; none for a Vagrant skill), the chat lines of a skill that is no attack used on a player
    * (:997-1016) and the Japanese voice. The own action slot's step (`m_nExecute`, :896-903) is the skill use's
    * (`onUseSkill`).
@@ -1882,8 +1914,11 @@ export class WorldState {
    * (`dwSfxObj`) on the caster; and for a skill that is not an attack on a player, `TID_GAME_SKILL_SELF` ("You use %s.")
    * when the caster is the own player, `TID_GAME_SKILL_MATE` ("%s uses %s.") when the target is and another cast it (or
    * the skill is Circle Healing). The texts' arguments are quoted: a skill's name has spaces.
+   * 2026-12-07 (penya-strike): first a yoyo skill's hand effect on both hands (`dwLinkSfxDouble`, :908-933): `handLink`.
    */
   private skillBegun(m: Mover, skill: WebSkill, target: Mover): void {
+    const link = YOYO_HAND_LINKS.get(skill.id);
+    if (link !== undefined) this.combat({ kind: 'handLink', casterId: m.objectId, xi: link });
     const cast = skill.sfxCast ?? -1;
     if (cast !== -1) this.combat({ kind: 'cast', casterId: m.objectId, xi: cast });
     const attack = skill.exeTarget === Ext.MELEEATK || skill.exeTarget === Ext.MAGICATK ||
@@ -1942,6 +1977,7 @@ export class WorldState {
    * Vagrant's are all `SRO_DIRECT`), the buffs a skill gives (its destination parameters: none for a Vagrant skill), the
    * second skill (`dwActiveSkill`), and the flash of a skill on the caster itself (lit from straight up, :106-107).
    * 2026-12-02: the own skill's first hit tells `onOwnSkillHit`, its cool-down's start (`SetCoolTime`, :147-162).
+   * 2026-12-07 (penya-strike): a yoyo skill's `CreateSkillSfx` also throws the yoyo (`createYoyoSkill`).
    */
   private onMeleeSkill(caster: Mover, hitCount = 0): void {
     const use = caster.act.skillAct;
@@ -1958,6 +1994,34 @@ export class WorldState {
     const attack = skill.exeTarget === Ext.MELEEATK || skill.exeTarget === Ext.MAGICATK;
     const landed = attack && this.onDamageMsgC(target, caster, AttackFlag.MELEESKILL);
     this.combat({ kind: 'skillHit', casterId: caster.objectId, targetId: target.objectId, skill: skill.id, landed, level: use!.level });
+    this.createYoyoSkill(caster, target, skill, use!.level);
+  }
+
+  /**
+   * 2026-12-07 (penya-strike): `CCtrl::CreateYoyoSkill` (`Ctrl.cpp:831-875`), which `CreateSkillSfx` calls for a skill of
+   * the yoyo (`dwLinkKind == IK3_YOYO`) unless it lasts with an effect of its own (`dwSkillTime` > 0 and a `dwSfxObj4`,
+   * :885-921, :973-976): the caster's hand item's (`GetActiveHandItemProp`, none: nothing) `dwSfxObj2` thrown from the
+   * right hand (`GetHandPos( PARTS_RWEAPON )`) at the target + 1 m and back (`CreateSfxYoYo`, `MakePath( PARTS_RWEAPON
+   * )`) for Slow Step, Penya Strike and Vital Stab, and from both hands for Deadly Swing and Cross Line. Drawing only.
+   */
+  private createYoyoSkill(m: Mover, target: Mover, skill: WebSkill, level: number): void {
+    if (skill.linkKind !== Ik3.YOYO) return;
+    const hands = YOYO_THROWS.get(skill.id);
+    if (hands === undefined) return;
+    const time = skill.levels[level - 1]?.skillTime ?? -1;
+    if (time > 0 && (skill.sfxLasting ?? -1) !== -1) return;
+    const xi = this.handItemOf(m)?.sfxMissile ?? -1;
+    if (xi === -1) return;
+    const at = m.act.body.pos;
+    const to = target.act.body.pos;
+    for (const hand of hands) {
+      this.missiles?.launch({
+        cls: 'yoyo', sourceId: m.objectId, targetId: target.objectId,
+        from: this.handOf(m.objectId, hand) ?? [at[0], Math.fround(at[1] + 1), at[2]],
+        flightXi: xi, hitXi: -1, scale: 1, report: null,
+        yoyo: { hand, sourceAt: at, dest: [to[0], Math.fround(to[1] + 1), to[2]] },
+      });
+    }
   }
 
   /**

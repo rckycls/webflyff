@@ -305,6 +305,21 @@ export const Si = {
   KNT_HERO_DRAWING: 238,
   /** 2026-11-30 (blinkpool): the Magician's Blinkpool (:81), whose hit sends TELESKILL (`MoverActEvent.cpp:541-564`). */
   MAG_MAG_BLINKPOOL: 107,
+  /**
+   * 2026-12-07 (penya-strike): the Acrobat's and the Jester's yoyo skills (:161-179) that throw the yoyo at their hit
+   * (`CCtrl::CreateYoyoSkill`, `Ctrl.cpp:846-868`) or light both hands as they begin (`MoverSkill.cpp:917-926`).
+   */
+  ACR_SUP_SLOWSTEP: 197,
+  ACR_YOYO_CROSSLINE: 201,
+  ACR_YOYO_DEADLYSWING: 205,
+  JST_YOYO_CRITICALSWING: 207,
+  JST_SUP_POISON: 208,
+  JST_SUP_BLEEDING: 209,
+  JST_SUP_ABSORB: 210,
+  JST_YOYO_BACKSTAB: 211,
+  /** Penya Strike (:177). */
+  JST_YOYO_HITOFPENYA: 212,
+  JST_YOYO_VATALSTAB: 214,
 } as const;
 
 /** `ANILOOP_*` (`Source/_Common/Obj.h:26-28`): how a motion plays (`CModel::m_nLoop`). */

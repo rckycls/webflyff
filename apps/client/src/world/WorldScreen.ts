@@ -4434,6 +4434,9 @@ export class WorldScreen {
     const fxWorld: CombatFxWorld = {
       movers: world.movers, selfId: self?.objectId, gameMaster: isGameMaster(self?.added.player?.authorization ?? 0),
       focusId: this.focus?.targetId ?? null, itemProps: this.data!.itemProps, skills: this.data!.skills,
+      // 2026-12-07 (penya-strike): a yoyo skill's hand effects (handLink)
+      handAt: (id, hand) => this.views?.handAt(id, hand) ?? null,
+      inMeleeSkill: (id) => ((world.movers.get(id)?.act.state ?? 0) & ObjSta.ATK_ALL) === ObjSta.ATK_MELEESKILL,
     };
     const views = this.views!;
     const played = this.playedSoFar;
