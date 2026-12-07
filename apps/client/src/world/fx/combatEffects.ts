@@ -58,6 +58,13 @@ export interface CombatFxWorld {
   itemProps: ReadonlyMap<number, Pick<WebItemProp, 'sfxHit' | 'kind3'>>;
   /** The skills catalog: a skill's hit effect (`dwSfxObj3`) and how it finds its target (`dwExeTarget`); none, no skill effect. */
   skills?: ReadonlyMap<number, Pick<WebSkill, 'sfxHit' | 'exeTarget'> & Partial<Pick<WebSkill, 'sfxCaster' | 'sfxLasting' | 'linkKind' | 'levels'>>>;
+  /**
+   * 2026-12-07 (penya-strike): `GetHandPos( PARTS_RWEAPON or PARTS_LWEAPON )` of a mover as last drawn (D3D), null with
+   * no model; and whether it is in its melee skill's state (`(GetState() & OBJSTA_ATK_ALL) == OBJSTA_ATK_MELEESKILL`).
+   * Without them there is no hand effect (`handLink`).
+   */
+  handAt?: (moverId: number, hand: 'right' | 'left') => Vec3 | null;
+  inMeleeSkill?: (moverId: number) => boolean;
 }
 
 /** Where what is played goes: `EffectManager.play`, `DamageNumbers.add`, and `MoverViews.flash` and `shake`. */
@@ -123,6 +130,12 @@ const bannerAt = (p: Vec3): Vec3 => [p[0], f32(p[1] + BANNER_RAISE), p[2]];
  *   victim's shake, where the blow landed (`m_nDmgCnt = 10`, `ActionMoverDmg.cpp:118`). Left out: the other skills'
  *   effect at the target (:965-971, with their projectiles, the yoyo's and the effects that last, `dwSfxObj4`, and the
  *   caster's `dwSfxObj5`, which the catalog does not keep), and the hit sound (`dwSndAttack1`: this client plays none).
+ *   (2026-12-07, penya-strike: the yoyo a yoyo skill throws is the world's, `WorldState.createYoyoSkill`.)
+ * - `handLink` (2026-12-07, penya-strike): a yoyo skill's `dwLinkSfxDouble` (`MoverSkill.cpp:908-933`), made twice at
+ *   the caster (`CreateSfx( xi, GetPos(), GetId() )`, each with its sound) and linked to the right hand and the left
+ *   (`SetPartLink( 0 )`, `( 1 )`): a `CSfxPartsLinkBlade` (`CreateObj.cpp:279-292`), which each tick goes to its hand
+ *   (`CSfxPartsLink::Process`, `Sfx.cpp:3703-3731`), is drawn there unlifted and unturned (:3733-3750: `CreateSfx` gave
+ *   it no angle), plays once, and is deleted when its caster is gone or has left its melee skill's state (:3756-3766).
  * - `sfxObj`: `CDPClient::OnCreateSfxObj` (`DPClient.cpp:4038-4067`): the effect at its absolute position, with no source
  *   (`NULL_ID`), or on its mover as both source and destination (`CreateSfx( xi, vPos, idObj, vPos, idObj )`): it follows
  *   the mover, and stays where the mover was last when it goes; the mover's angle goes with it.
@@ -168,6 +181,9 @@ export function playCombatEvent(event: CombatEvent, world: CombatFxWorld, out: C
       return;
     case 'cast':
       playCast(event, world, out);
+      return;
+    case 'handLink':
+      playHandLink(event, world, out);
       return;
     case 'tint': { // AngleToVectorXZ( &m_v3SparkDir, GetAngle(), -1.0f ): the light from behind
       if (!world.movers.has(event.moverId)) return;
@@ -289,6 +305,26 @@ function playCast(event: Extract<CombatEvent, { kind: 'cast' }>, world: CombatFx
     out.effect({ xi: event.xi, pos, angle: 0 }, by);
   } else {
     followed(event.xi, caster, out, by);
+  }
+}
+
+/** 2026-12-07 (penya-strike): a yoyo skill's hand effects (`handLink`, see `playCombatEvent`). */
+function playHandLink(event: Extract<CombatEvent, { kind: 'handLink' }>, world: CombatFxWorld, out: CombatFxOut): void {
+  const caster = world.movers.get(event.casterId);
+  const { movers, handAt, inMeleeSkill } = world;
+  if (caster === undefined || handAt === undefined || inMeleeSkill === undefined) return;
+  const id = caster.objectId;
+  const by: EffectParties = { by: id, on: null };
+  for (const hand of ['right', 'left'] as const) {
+    out.effect({
+      xi: event.xi,
+      pos: handAt(id, hand) ?? caster.act.body.pos,
+      place: () => {
+        const mover = movers.get(id);
+        if (mover === undefined || !inMeleeSkill(id)) return null;
+        return { pos: handAt(id, hand) ?? mover.act.body.pos, angle: 0 };
+      },
+    }, by);
   }
 }
 
