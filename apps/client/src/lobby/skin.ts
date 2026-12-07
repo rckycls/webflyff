@@ -11,6 +11,9 @@ export const lobbyAssets = pageAssets;
 const WINDOW_ART = ['ButtOk.tga', 'ButtCancel.tga', 'ButtMale.bmp', 'ButtFemale.bmp', 'ButtLeft.bmp', 'ButtRight.bmp',
   ...Array.from({ length: 9 }, (_, i) => `WndEditTile${String(i).padStart(2, '0')}.tga`)];
 
+/** 2026-12-07: the nine pieces of V15's tooltip panel, round the lobby's message line (lobby.css: `.lobby-tips`). */
+const TIP_ART = Array.from({ length: 9 }, (_, i) => `WndTooltipTile${String(i).padStart(2, '0')}.tga`);
+
 /** Original Default.thm wallpaper and window/button textures; login remains usable if assets are unavailable. */
 export async function skinLobby(root: HTMLElement): Promise<void> {
   try {
@@ -18,7 +21,7 @@ export async function skinLobby(root: HTMLElement): Promise<void> {
     const pictures = ['Screen.bmp', 'WndSelectChar.tga', 'ButtLogin.bmp', 'ButtBack.tga', 'ButtNext.tga',
       'ButtCreate.tga', 'ButtDelete.tga', 'ButtAccept.tga',
       ...Array.from({ length: 12 }, (_, i) => `WndTile${String(i).padStart(2, '0')}.tga`),
-      ...WINDOW_ART];
+      ...WINDOW_ART, ...TIP_ART];
     for (const picture of pictures) {
       const url = store.url(themeKey(picture));
       if (url) root.style.setProperty(`--lobby-${picture.split('.')[0]!.toLowerCase()}`, `url(${JSON.stringify(url)})`);
@@ -27,6 +30,7 @@ export async function skinLobby(root: HTMLElement): Promise<void> {
     // the select, create and delete windows draw their buttons and edits from the theme once all of it is converted
     // (lobby.css: `.lobby-skinned`); before that their buttons keep their words
     root.classList.toggle('lobby-skinned', [...pictures.slice(3, 8), ...WINDOW_ART].every((picture) => store.url(themeKey(picture))));
+    root.classList.toggle('lobby-tips', TIP_ART.every((picture) => store.url(themeKey(picture))));
   } catch {
     // the page's store forgets a failed index itself: the login stays usable without the skin
   }
