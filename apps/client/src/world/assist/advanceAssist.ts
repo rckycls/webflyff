@@ -42,8 +42,9 @@ const PLACES: Readonly<Record<number, string>> = {
 };
 
 /**
- * custom (owner 2026-12-03: "Make the Advance Assist for admin only now"): the line for a player who is no game master or
- * admin, the World's refusal (`ASSIST_EV_REFUSED_ADMIN`, its WorldServer.ini AssistAdminOnly) and the screen's own.
+ * custom (owner 2026-12-03: "Make the Advance Assist for admin only now"): the World's refusal of a main who is no game
+ * master or admin (`ASSIST_EV_REFUSED_ADMIN`), said only while its WorldServer.ini has AssistAdminOnly 1. The page itself
+ * is open to everyone again (owner 2026-12-08: "open this feature for public").
  */
 export const ADMIN_ONLY_TEXT = 'Advance Assist is for admins only for now.';
 

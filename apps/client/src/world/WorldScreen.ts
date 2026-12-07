@@ -254,8 +254,7 @@ import { buildDungeonMap } from './dungeon/dungeonMap';
 import { RUN_DUNGEON_LIGHT, RUN_DUNGEON_WORLD } from './dungeon/dungeonData'; // custom (owner 2026-12-08): Dark Ivillis darker
 import type { DungeonGoalState } from './dungeon/dungeonGoal';
 import { DungeonBarriers } from './dungeon/dungeonBarriers';
-import { ADMIN_ONLY_TEXT, AdvanceAssist } from './assist/advanceAssist'; // custom (owner 2026-12-02): Advance Assist
-import { AppId } from './hud/applets'; // custom (owner 2026-12-03): Advance Assist's Start line for admins only
+import { AdvanceAssist } from './assist/advanceAssist'; // custom (owner 2026-12-02): Advance Assist
 import type { AssistHost } from './assist/advanceAssist';
 import { assistUses } from './assist/assistDriver';
 import type { AssistMainView } from './assist/assistDriver';
@@ -5256,9 +5255,6 @@ this.follow(world, stage);
       this.chatWindow?.setAuthorization(authorization);
     }
     this.taskBar!.update(this.own, this.barData());
-    // custom (owner 2026-12-03: "Make the Advance Assist for admin only now"): its Start -> Extras line for game masters
-    // and admins only (the World refuses anyone else's pairing too: WorldServer.ini AssistAdminOnly)
-    this.taskBar!.menu.setShown(AppId.ADVANCE_ASSIST, gameMaster);
     // 2026-11-12 (owner): a phone's chat stands on its task bar, at the bar's left and width
     if (this.chatWindow instanceof NeuzChat) this.chatWindow.dock(this.taskBar!.phoneDock);
     // custom (owner 2026-11-30): and the tab that folds them away, at their right (none on a desktop); the touch controls
@@ -5507,11 +5503,9 @@ this.follow(world, stage);
     if (window === 'vote') { this.voteWindow?.toggle(); return; } // custom (owner 2026-11-26): the GTOP100 Vote window
     if (window === 'dungeons') { this.dungeonHud?.toggle(); return; } // custom (owner 2026-12-01): the Dungeons window
     if (window === 'quickSell') { this.shopWindow?.toggleQuick(); return; } // custom (owner 2026-12-08): the Quick Sell window
-    if (window === 'advanceAssist') { // custom (owner 2026-12-02): Advance Assist; 2026-12-03: admins only for now
-      if (isGameMaster(this.world?.self()?.added.player?.authorization ?? 0)) this.advanceAssistWindow?.toggle();
-      else this.hud?.messages.add(ADMIN_ONLY_TEXT, 0xffff0000);
-      return;
-    }
+    // custom (owner 2026-12-02): Advance Assist; admins only from 2026-12-03, open to everyone again 2026-12-08 ("open this
+    // feature for public"). The World still refuses a non-GM main while its WorldServer.ini says AssistAdminOnly 1.
+    if (window === 'advanceAssist') { this.advanceAssistWindow?.toggle(); return; }
     if (window === 'quiz') { this.quizWindow?.toggle(); return; } // custom (owner 2026-11-28): the Quiz Event window
     if (window === 'partyFinder') { this.partyHud?.finder.toggle(); return; } // custom (owner 2026-11-30): the Party Finder
     if (window === 'guildFinder') { this.guildHud?.finder.toggle(); return; } // custom (owner 2026-11-30): the Guild Finder

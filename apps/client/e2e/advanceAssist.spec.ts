@@ -33,21 +33,22 @@ const helper: AddedMover = {
 /** The other side as the own world sees it: a player in view. */
 const asOther = (m: AddedMover): AddedMover => ({ ...m, player: { ...m.player!, self: false, equipmentObjectIds: [], worn: WORN } });
 
-/** 2026-12-03 (owner: "Make the Advance Assist for admin only now"): Webby a game master (AUTH_GAMEMASTER, 'L'). */
-const gmSelf: AddedMover = { ...self, player: { ...self.player!, authorization: 0x4c } };
-
-/** Webby's world, Helper beside it; Helper's world, Webby beside it. */
-const mainScript = (main: AddedMover = gmSelf): WorldScript => createWorldScript({
+/**
+ * Webby's world, Helper beside it; Helper's world, Webby beside it. Webby is a plain player (authorization 'F'): admins
+ * only from 2026-12-03, Advance Assist is open to everyone again (owner 2026-12-08: "open this feature for public").
+ */
+const mainScript = (main: AddedMover = self): WorldScript => createWorldScript({
   playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE, self: writeAddSelf(SELF_ID, main), others: [writeAddPlayer(HELPER_ID, asOther(helper))],
 });
 
-test('2026-12-03: admins only for now: a player who is no game master has no Advance Assist line in Start -> Extras', async ({ page }) => {
-  await playGateway(page, mainScript(self));
+test('2026-12-08: open to everyone: a player who is no game master opens Advance Assist from Start -> Extras', async ({ page }) => {
+  await playGateway(page, mainScript());
   await enterFlaris(page);
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Extras', exact: true }).click();
-  await expect(page.getByRole('menuitem', { name: 'Dungeons', exact: true })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: 'Advance Assist', exact: true })).toHaveCount(0);
+  await page.getByRole('menuitem', { name: 'Advance Assist', exact: true }).click();
+  await expect(page.locator('.hud-advance-assist')).toBeVisible();
+  await expect(page.getByText('Advance Assist is for admins only for now.')).toHaveCount(0);
   expect((await page.evaluate(() => window.__client!.stats())).errors).toEqual([]);
 });
 const assistScript = (): WorldScript => createWorldScript({
