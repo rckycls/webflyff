@@ -15,6 +15,8 @@ const WOODEN_SWORD = 21;
 const RESTAT = 10211;
 const SUNSTONE = 2035;
 const SPROTECT = 10464;
+/** 2026-12-07 (CUSTOM): the Scroll of Greater Smelting. */
+const GREATER_SMELT = 20289;
 
 function scriptFor() {
   const own = newVagrantOwn();
@@ -22,6 +24,7 @@ function scriptFor() {
     { objectId: 3, itemId: NAME_CHANGE, count: 1 }, { objectId: 4, itemId: ELEMENT_CHANGE, count: 1 },
     { objectId: 5, itemId: WOODEN_SWORD, count: 1, resist: 1, resistOption: 2 }, { objectId: 6, itemId: RESTAT, count: 1 },
     { objectId: 7, itemId: SUNSTONE, count: 5 }, { objectId: 8, itemId: SPROTECT, count: 3 },
+    { objectId: 9, itemId: GREATER_SMELT, count: 2 },
   ];
   const bobochan = { ...julia, npc: { ...julia.npc!, characterKey: 'MaFl_Bobochan' } };
   return createWorldScript({
@@ -79,11 +82,16 @@ test('the item windows are Neuz\'s windows; the Upgrade Specialist\'s Safe Upgra
   await expect(safety).toBeVisible();
   for (const slot of [5, 7, 7, 8]) await cell(slot).dblclick();
   await expect(cell(7).locator('span')).toHaveText('3'); // the die flag: the stack counted down
+  // 2026-12-07 (CUSTOM): a Greater Smelting dragged in lands in its own column
+  await cell(9).dragTo(safety.locator('[data-control="SCROLL3_0"]'));
+  await expect(safety.locator('[data-control="SCROLL3_0"]')).toHaveAttribute('data-filled', 'true');
+  await expect(safety.locator('[data-control="SCROLL3_1"]')).toHaveAttribute('data-filled', 'false');
   await shot('safe-upgrade');
   await safety.getByRole('button', { name: 'Start' }).click();
   await expect.poll(() => sentOf(gateway, 0x70007000).length, { timeout: 10_000 }).toBe(1);
   const sent = sentOf(gateway, 0x70007000)[0]!.body;
-  expect([8, 12, 16, 20].map((at) => sent.readUInt32LE(at))).toEqual([5, 7, 8, NULL_ID]);
+  expect(sent.length).toBe(7 * 4); // DPID_UNKNOWN, the type, the item, the material, the two scrolls and the Greater Smelting
+  expect([8, 12, 16, 20, 24].map((at) => sent.readUInt32LE(at))).toEqual([5, 7, 8, NULL_ID, 9]);
   gateway.pushCache(script.later([{ objectId: SELF_ID, type: 0x9900, fields: new ArWriter().u8(1).toBytes() }]));
   await expect(safety.locator('[data-control="RESULT0"]')).toHaveAttribute('data-result', 'success');
   await page.waitForTimeout(500); // the result's picture is asked for as the answer comes

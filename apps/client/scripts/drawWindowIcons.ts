@@ -831,6 +831,20 @@ const CAPE_BADGE = `<defs>
   <circle cx="0" cy="-4.9" r="1.35" fill="url(#cbClasp)" stroke="#5a3006" stroke-width=".5"/>
 </g>`;
 
+/** custom (owner 2026-12-07): the new scrolls' icons (items/newScrolls.ts), their parents' converted icons tinted: the
+ * Scroll of Triple Awakening the Scroll of Awakening's in gold, the Scroll of Greater Smelting the Scroll of Smelting's
+ * in red. Each pixel keeps its brightness and alpha; its colour becomes the tint times that brightness. */
+const NEW_SCROLL_ICONS: readonly (readonly [string, string, readonly [number, number, number]])[] = [
+  ['itm_syssysscrawake3', 'itm_syssysscrawake', [1.4, 1.08, 0.36]],
+  ['itm_syssysscrgreatersmelt', 'itm_syssysscrsmelti', [1.55, 0.36, 0.34]],
+];
+
+/** An SVG filter `#tint` that turns a picture into `tint` times each pixel's brightness (Rec. 709 weights). */
+function tintFilter([r, g, b]: readonly [number, number, number]): string {
+  const row = (k: number): string => `${0.2126 * k} ${0.7152 * k} ${0.0722 * k} 0 0`;
+  return `<defs><filter id="tint" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="${row(r)} ${row(g)} ${row(b)} 0 0 0 1 0"/></filter></defs>`;
+}
+
 /** A converted Client/Item picture in dist/assets/ui/item (`<name>.<hash>.png`, the newest when there are several). */
 async function convertedItemIcon(name: string): Promise<Buffer> {
   const folder = path.resolve(icons, '../../../../dist/assets/ui/item');
@@ -898,6 +912,11 @@ try {
     for (const name of WING_CAPE_ICONS) {
       const wing = `data:image/png;base64,${(await convertedItemIcon(name)).toString('base64')}`;
       await item(`cape_${name}`, `<image href="${wing}" x="0" y="0" width="32" height="32" style="image-rendering:pixelated"/>${CAPE_BADGE}`);
+    }
+    // custom (owner 2026-12-07): the new scrolls' item icons, with the other item icons (not with --only)
+    for (const [name, parent, tint] of NEW_SCROLL_ICONS) {
+      const picture = `data:image/png;base64,${(await convertedItemIcon(parent)).toString('base64')}`;
+      await item(name, `${tintFilter(tint)}<image href="${picture}" x="0" y="0" width="32" height="32" style="image-rendering:pixelated" filter="url(#tint)"/>`);
     }
   }
 } finally {

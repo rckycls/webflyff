@@ -22,11 +22,13 @@ import { awakeningLines, isAwakenable, isAwakened } from './itemTooltip';
 import type { TooltipData } from './itemTooltip';
 import { slotTooltip } from './npcWindowKit';
 import { drawIcon, takeDrops } from './upgradeNpcWindows';
+import { TRIPLE_AWAKEN } from './newScrolls';
 
 /** The Penya one press costs (the owner's 50,000; the World patch's `nCost`). */
 export const AWAKEN_COST = 50000;
-/** `II_SYS_SYS_SCR_AWAKE`, the Scroll of Awakening. */
-export const AWAKEN_SCROLL = 26461;
+/** `II_SYS_SYS_SCR_AWAKE`, the Scroll of Awakening, and custom (owner 2026-12-07) `II_SYS_SYS_SCR_AWAKE3`, the Scroll of
+ * Triple Awakening (3 lines every time): the scroll slot takes either, and the World checks it again. */
+export const AWAKEN_SCROLLS: ReadonlySet<number> = new Set([26461, TRIPLE_AWAKEN]);
 /** `II_SYS_SYS_SCR_AWAKECANCEL` and `II_SYS_SYS_SCR_AWAKECANCEL02`, the Scroll of Reversion and its Event one. */
 export const REVERSION_SCROLLS: ReadonlySet<number> = new Set([26462, 26563]);
 const NULL_ID = 0xffffffff;
@@ -34,11 +36,12 @@ const NULL_ID = 0xffffffff;
 const LOCK_MS = 2000;
 /** The three slots: the item, the Scroll of Awakening, the Scroll of Reversion. */
 const SLOT_IDS = ['WIDC_STATIC5', 'WIDC_STATIC6', 'WIDC_STATIC7'] as const;
-const ASK_AWAKEN = 'Awaken this item? It uses 1 Scroll of Awakening and 50,000 Penya.';
-const ASK_REPLACE =
-  "Replace this item's awakening? It uses 1 Scroll of Reversion, 1 Scroll of Awakening and 50,000 Penya. The current awakening is lost.";
+/** The box's texts, `scroll` the scroll slot's name (custom 2026-12-07: the Scroll of Awakening or of Triple Awakening). */
+const askAwaken = (scroll: string): string => `Awaken this item? It uses 1 ${scroll} and 50,000 Penya.`;
+const askReplace = (scroll: string): string =>
+  `Replace this item's awakening? It uses 1 Scroll of Reversion, 1 ${scroll} and 50,000 Penya. The current awakening is lost.`;
 const NO_ITEM = 'Put an item to awaken in the window.';
-const NO_SCROLL = 'Put a Scroll of Awakening in the window.';
+const NO_SCROLL = 'Put a Scroll of Awakening or a Scroll of Triple Awakening in the window.';
 const NOT_AWAKENED = 'Not awakened';
 const DONT_ASK = "Don't ask again";
 
@@ -120,7 +123,7 @@ export class AwakenWindow {
   take(objectId: number): void {
     const prop = this.propOf(objectId);
     if (prop === undefined) return;
-    if (prop.id === AWAKEN_SCROLL) this.takeAt(1, objectId);
+    if (AWAKEN_SCROLLS.has(prop.id)) this.takeAt(1, objectId);
     else if (REVERSION_SCROLLS.has(prop.id)) this.takeAt(2, objectId);
     else this.takeAt(0, objectId);
   }
@@ -203,7 +206,8 @@ export class AwakenWindow {
 
   private ask(awakened: boolean): void {
     const box = this.makeConfirm();
-    box.setText('WIDC_TEXT1', awakened ? ASK_REPLACE : ASK_AWAKEN);
+    const scroll = this.propOf(this.slots[1]!)?.name ?? 'Scroll of Awakening';
+    box.setText('WIDC_TEXT1', awakened ? askReplace(scroll) : askAwaken(scroll));
     this.checked = false;
     this.drawCheck();
     box.open();
@@ -317,7 +321,7 @@ export class AwakenWindow {
   }
 
   private fits(slot: number, prop: WebItemProp): boolean {
-    return slot === 1 ? prop.id === AWAKEN_SCROLL : REVERSION_SCROLLS.has(prop.id);
+    return slot === 1 ? AWAKEN_SCROLLS.has(prop.id) : REVERSION_SCROLLS.has(prop.id);
   }
 
   private itemOf(slot: number): InventoryItem | undefined {

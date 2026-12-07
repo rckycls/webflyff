@@ -20,6 +20,7 @@ import type { OwnState } from '../OwnState';
 import { PIERCING } from './itemWindowLayouts';
 import { slotTooltip } from './npcWindowKit';
 import { MAX_PIERCING_WING_CAPE, isWingCapeId } from './wingCards';
+import { GREATER_SMELT } from './newScrolls';
 
 const NULL_ID = 0xffffffff;
 /** The Moonstones (II_GEN_MAT_MOONSTONE, _1), the Sunstones (ORICHALCUM01, _1), Shining Oricalkum (ORICHALCUM02). */
@@ -88,8 +89,9 @@ export interface UpgradeNpcHost {
   openBag(): void;
   /** The piercing's effect on the player (XI_INT_INCHANT), on or off. */
   effect(on: boolean): void;
-  sendPiercingSize(itemId: number, moonstoneId: number, protectId: number): void;
-  sendSmeltSafety(itemId: number, materialId: number, scrollId: number, smeltingId: number): void;
+  /** custom (owner 2026-12-07): greaterId, the Scroll of Greater Smelting or NULL_ID. */
+  sendPiercingSize(itemId: number, moonstoneId: number, protectId: number, greaterId: number): void;
+  sendSmeltSafety(itemId: number, materialId: number, scrollId: number, smeltingId: number, greaterId: number): void;
   now(): number;
   /** 2026-11-11: a phone, where a tap on a slot takes its item out (the desktop's double-click). */
   mobile?(): boolean;
@@ -132,11 +134,17 @@ export function takeDrops(box: HTMLElement, take: (objectId: number, shift: bool
   };
 }
 
-/** CWndPiercing: the item, a Moonstone and an optional GProtect; OK asks, then PIERCING_SIZE, and the window closes. */
+/** The Piercing window's slots' controls: the item, the Moonstone, the GProtect; 2026-12-07 (CUSTOM) the Greater Smelting. */
+const PIERCING_SLOTS = ['WIDC_STATIC5', 'WIDC_STATIC6', 'WIDC_STATIC7', 'WIDC_STATIC10'];
+
+/**
+ * CWndPiercing: the item, a Moonstone, an optional GProtect and (2026-12-07, CUSTOM) an optional Scroll of Greater
+ * Smelting; OK asks, then PIERCING_SIZE, and the window closes.
+ */
 export class PiercingWindow {
   private window: ResWindow | null = null;
-  /** `m_pItemElem[ 0..2 ]`: the item, the Moonstone, the GProtect. */
-  private readonly slots: Array<number | null> = [null, null, null];
+  /** `m_pItemElem[ 0..2 ]`: the item, the Moonstone, the GProtect; [3] the Greater Smelting. */
+  private readonly slots: Array<number | null> = [null, null, null, null];
 
   constructor(private readonly host: UpgradeNpcHost) {}
 
@@ -168,6 +176,7 @@ export class PiercingWindow {
     if (prop === undefined) return;
     if (MOONSTONES.has(prop.id)) this.takeAt(1, objectId);
     else if (prop.id === GPROTECT) this.takeAt(2, objectId);
+    else if (prop.id === GREATER_SMELT) this.takeAt(3, objectId);
     else this.takeAt(0, objectId);
   }
 
@@ -184,11 +193,11 @@ export class PiercingWindow {
         this.host.say('TID_PIERCING_POSSIBLE');
         return;
       }
-      for (let i = 0; i < 3; i++) this.set(i, null);
+      for (let i = 0; i < this.slots.length; i++) this.set(i, null);
       this.set(0, objectId);
     } else {
       if (this.slots[0] === null) return;
-      const fits = slot === 1 ? MOONSTONES.has(prop.id) : prop.id === GPROTECT;
+      const fits = slot === 1 ? MOONSTONES.has(prop.id) : slot === 2 ? prop.id === GPROTECT : prop.id === GREATER_SMELT;
       if (!fits) {
         this.host.say('TID_SBEVE_NOTUSEITEM');
         return;
@@ -211,13 +220,13 @@ export class PiercingWindow {
     const window = new ResWindow(PIERCING, this.host.ui.art, this.host.ui.doc);
     // 2026-11-11: `hud-jewel`: a phone shows it as the jewel windows' panel beside the bag (style.css)
     window.frame.element.classList.add('hud-piercing', 'hud-jewel');
-    ['WIDC_STATIC5', 'WIDC_STATIC6', 'WIDC_STATIC7'].forEach((id, slot) => {
+    PIERCING_SLOTS.forEach((id, slot) => {
       const box = window.control(id).parentElement!;
       box.dataset.slot = String(slot);
       takeDrops(box, (objectId) => this.takeAt(slot, objectId));
-      // a right click empties the slot; on the item's, all three (OnRButtonUp, :336-366); 2026-11-11 a phone's tap
+      // a right click empties the slot; on the item's, all of them (OnRButtonUp, :336-366); 2026-11-11 a phone's tap
       const empty = (): void => {
-        if (slot === 0) for (let i = 0; i < 3; i++) this.set(i, null);
+        if (slot === 0) for (let i = 0; i < this.slots.length; i++) this.set(i, null);
         else this.set(slot, null);
         this.draw();
       };
@@ -228,16 +237,16 @@ export class PiercingWindow {
       box.onclick = () => { if (this.host.mobile?.() === true) empty(); };
     });
     window.button('WIDC_OK').onclick = () => {
-      const [item, moon, protect] = this.slots;
-      if (item === null || moon === null) return;
+      const [item, moon, protect, greater] = this.slots;
+      if (item === null || item === undefined || moon === null || moon === undefined) return;
       this.host.ask('TID_PIERCING_ERROR_NOTICE', () => {
-        this.host.sendPiercingSize(item, moon, protect ?? NULL_ID);
+        this.host.sendPiercingSize(item, moon, protect ?? NULL_ID, greater ?? NULL_ID);
         window.close();
       });
     };
     window.button('WIDC_CANCEL').onclick = () => window.close();
     window.onClose = () => {
-      for (let i = 0; i < 3; i++) this.set(i, null);
+      for (let i = 0; i < this.slots.length; i++) this.set(i, null);
       this.host.effect(false);
       if (this.openedBag) {
         this.openedBag = false;
@@ -270,14 +279,16 @@ export class PiercingWindow {
   private draw(): void {
     const window = this.window;
     if (window === null) return;
-    ['WIDC_STATIC5', 'WIDC_STATIC6', 'WIDC_STATIC7'].forEach((id, slot) => {
+    PIERCING_SLOTS.forEach((id, slot) => {
       const box = window.control(id).parentElement!;
       const prop = this.propOf(this.slots[slot] ?? null);
       drawIcon(this.host, box, prop);
       slotTooltip(this.host, box, this.slots[slot] ?? null);
+      // 2026-12-07 (CUSTOM): the empty Greater Smelting slot names its scroll
+      if (slot === 3 && this.slots[3] === null) box.title = this.host.props.get(GREATER_SMELT)?.name ?? 'Scroll of Greater Smelting';
     });
     window.setText('WIDC_STATIC9', this.slots[0] === null ? '0' : PIERCING_COST.toLocaleString('en-US'));
-    ['WIDC_STATIC5', 'WIDC_STATIC6', 'WIDC_STATIC7'].forEach((id, slot) => {
+    PIERCING_SLOTS.forEach((id, slot) => {
       window.control(id).parentElement!.toggleAttribute('data-filled', this.slots[slot] !== null);
     });
   }
@@ -294,6 +305,8 @@ const ROW_PITCH = 42;
 const BAR_WIDTH = 168;
 /** `GENERAL_NON_USING_SCROLL2_LEVEL`: the smelting scroll is taken while the item is under +7. */
 const SCROLL2_LEVEL = 7;
+/** 2026-12-07 (CUSTOM): the Scroll of Greater Smelting's column, one slot and its gap, before the result in every mode. */
+const GREATER_COLUMN = 36;
 /** SafetyGauge.bmp: 12 x 32, three slices of 4 px (CTheme::RenderGauge: none under two slices). */
 const GAUGE_SLICE = 4;
 
@@ -302,8 +315,16 @@ interface SafetyRow {
   material: number | null;
   scroll1: number | null;
   scroll2: number | null;
+  /** 2026-12-07 (CUSTOM): the Scroll of Greater Smelting, +20% at every level, in every mode. */
+  scroll3: number | null;
   result: 'success' | 'failure' | null;
 }
+
+/** A row's item columns, and their controls' names. */
+type SafetyColumn = 'material' | 'scroll1' | 'scroll2' | 'scroll3';
+const SAFETY_COLUMNS: ReadonlyArray<readonly [string, SafetyColumn]> = [
+  ['MATERIAL', 'material'], ['SCROLL1_', 'scroll1'], ['SCROLL2_', 'scroll2'], ['SCROLL3_', 'scroll3'],
+];
 
 /** The mode's texts, rules and fixed icons (§4.3 of the research). */
 interface ModeRules {
@@ -344,7 +365,9 @@ const MODES: Record<SafetyMode, ModeRules> = {
 /** APP_SMELT_SAFETY (resdata.inc:1310-1771), its controls moved for a wide mode (OnInitialUpdate, :23784-23852). */
 export function smeltSafetyLayout(mode: SafetyMode): ResLayout {
   const wide = MODES[mode].wide;
-  const x = wide ? 16 : 0, bar = wide ? 32 : 0;
+  // 2026-12-07 (CUSTOM): the Greater Smelting column widens every mode; the header moves by half of it, staying centred
+  const x = (wide ? 16 : 0) + GREATER_COLUMN / 2, bar = (wide ? 32 : 0) + GREATER_COLUMN;
+  const greater = wide ? 134 : 98;
   const controls: ResControl[] = [
     { kind: 'static', id: 'WIDC_STATIC1', rect: [130 + x, 8, 162 + x, 40], picture: 'WndChgElemItem.bmp' },
     { kind: 'static', id: 'WIDC_TITLE_NOW_GRADE', rect: [18 + x, 16, 118 + x, 32] },
@@ -365,8 +388,9 @@ export function smeltSafetyLayout(mode: SafetyMode): ResLayout {
       { kind: 'static', id: `RESULT${i}`, rect: [116 + bar, top, 284 + bar, top + 32], picture: 'Window02.bmp' },
     );
     if (wide) controls.push({ kind: 'static', id: `SCROLL2_${i}`, rect: [98, top, 130, top + 32], picture: 'WndChgElemItem.bmp' });
+    controls.push({ kind: 'static', id: `SCROLL3_${i}`, rect: [greater, top, greater + 32, top + 32], picture: 'WndChgElemItem.bmp' });
   }
-  return { title: 'Safe Upgrade', width: wide ? 336 : 304, height: 544, controls };
+  return { title: 'Safe Upgrade', width: (wide ? 336 : 304) + GREATER_COLUMN, height: 544, controls };
 }
 
 /**
@@ -381,6 +405,7 @@ export class SmeltSafetyWindow {
   private materialCount = 0;
   private scroll1Count = 0;
   private scroll2Count = 0;
+  private scroll3Count = 0;
   private currentRow = 0;
   private goal = 0;
   private running = false;
@@ -421,7 +446,7 @@ export class SmeltSafetyWindow {
     this.wire(window);
     // 2026-11-11: each row's place in the phone's grid (style.css: the header takes the first two rows)
     for (let i = 0; i < SMELT_MAX; i++) {
-      for (const column of ['MATERIAL', 'SCROLL1_', 'SCROLL2_', 'RESULT']) {
+      for (const column of ['MATERIAL', 'SCROLL1_', 'SCROLL2_', 'SCROLL3_', 'RESULT']) {
         if (column === 'SCROLL2_' && !rules.wide) continue;
         window.control(`${column}${i}`).parentElement!.style.setProperty('--safety-row', String(i + 3));
       }
@@ -475,7 +500,18 @@ export class SmeltSafetyWindow {
       return;
     }
     const more = (): boolean => free(this.host, objectId) > 0;
-    if (this.isMaterial(prop)) {
+    if (prop.id === GREATER_SMELT) {
+      // 2026-12-07 (CUSTOM): the Scroll of Greater Smelting, in its own column only, in every mode and at every level
+      if (this.scroll3Count < this.materialCount) {
+        this.scroll3Count = Math.max(this.currentRow, this.scroll3Count);
+        while (this.scroll3Count < this.materialCount && more()) {
+          this.add('scroll3', objectId);
+          if (!shift) break;
+        }
+      } else if (this.scroll3Count < SMELT_MAX) {
+        this.host.say(this.noMaterial());
+      }
+    } else if (this.isMaterial(prop)) {
       while (this.materialCount < SMELT_MAX && more()) {
         this.add('material', objectId);
         if (!shift) break;
@@ -538,8 +574,8 @@ export class SmeltSafetyWindow {
       this.resultSwitch = false;
       const row = this.rows[this.currentRow];
       if (row !== undefined && row.material !== null && row.scroll1 !== null) {
-        this.host.sendSmeltSafety(this.target, row.material, row.scroll1, row.scroll2 ?? NULL_ID);
-        for (const key of ['material', 'scroll1', 'scroll2'] as const) {
+        this.host.sendSmeltSafety(this.target, row.material, row.scroll1, row.scroll2 ?? NULL_ID, row.scroll3 ?? NULL_ID);
+        for (const key of ['material', 'scroll1', 'scroll2', 'scroll3'] as const) {
           if (row[key] !== null) this.host.reserve(row[key]!, false);
           row[key] = null;
         }
@@ -567,7 +603,7 @@ export class SmeltSafetyWindow {
     // 2026-11-11: a phone taps it (and a column's cell) to take out what a double-click would
     target.onclick = () => { if (this.host.mobile?.() === true) takeOut(); };
     for (let i = 0; i < SMELT_MAX; i++) {
-      for (const [column, key] of [['MATERIAL', 'material'], ['SCROLL1_', 'scroll1'], ['SCROLL2_', 'scroll2']] as const) {
+      for (const [column, key] of SAFETY_COLUMNS) {
         if (!MODES[this.mode].wide && key === 'scroll2') continue;
         const box = window.control(`${column}${i}`).parentElement!;
         box.ondblclick = (event) => this.removeLast(key, event.shiftKey);
@@ -643,22 +679,24 @@ export class SmeltSafetyWindow {
   }
 
   /** `AddListItem`: the next cell of the column, a piece of the stack held. */
-  private add(key: 'material' | 'scroll1' | 'scroll2', objectId: number): void {
-    const count = key === 'material' ? this.materialCount : key === 'scroll1' ? this.scroll1Count : this.scroll2Count;
+  private add(key: SafetyColumn, objectId: number): void {
+    const count = key === 'material' ? this.materialCount : key === 'scroll1' ? this.scroll1Count
+      : key === 'scroll2' ? this.scroll2Count : this.scroll3Count;
     this.rows[count]![key] = objectId;
     this.host.reserve(objectId, true);
     if (key === 'material') this.materialCount++;
     else if (key === 'scroll1') this.scroll1Count++;
-    else this.scroll2Count++;
+    else if (key === 'scroll2') this.scroll2Count++;
+    else this.scroll3Count++;
   }
 
   /**
    * A double-click on a column: its last unused cell out (with Shift every unused one), the scrolls trimmed to the
    * materials left.
    */
-  private removeLast(key: 'material' | 'scroll1' | 'scroll2', shift = false): void {
+  private removeLast(key: SafetyColumn, shift = false): void {
     if (this.running) return;
-    const take = (column: 'material' | 'scroll1' | 'scroll2', index: number): void => {
+    const take = (column: SafetyColumn, index: number): void => {
       const cell = this.rows[index]!;
       if (cell[column] !== null) this.host.reserve(cell[column]!, false);
       cell[column] = null;
@@ -671,13 +709,17 @@ export class SmeltSafetyWindow {
       } while (shift && this.materialCount > this.currentRow);
       while (this.scroll1Count > this.materialCount) take('scroll1', --this.scroll1Count);
       while (this.scroll2Count > this.materialCount) take('scroll2', --this.scroll2Count);
+      while (this.scroll3Count > this.materialCount) take('scroll3', --this.scroll3Count);
       if (this.materialCount === this.currentRow) this.chosenCard = null; // :24293-24295
     } else if (key === 'scroll1') {
       if (this.scroll1Count <= this.currentRow) return;
       do take('scroll1', --this.scroll1Count); while (shift && this.scroll1Count > this.currentRow);
-    } else {
+    } else if (key === 'scroll2') {
       if (this.scroll2Count <= this.currentRow) return;
       do take('scroll2', --this.scroll2Count); while (shift && this.scroll2Count > this.currentRow);
+    } else {
+      if (this.scroll3Count <= this.currentRow) return;
+      do take('scroll3', --this.scroll3Count); while (shift && this.scroll3Count > this.currentRow);
     }
     this.refresh();
   }
@@ -685,14 +727,14 @@ export class SmeltSafetyWindow {
   /** `ResetData` (:24764-24798): every row emptied and let go, the results cleared; the target stays. */
   private resetData(): void {
     for (const row of this.rows) {
-      for (const key of ['material', 'scroll1', 'scroll2'] as const) if (row[key] !== null) this.host.reserve(row[key]!, false);
+      for (const key of ['material', 'scroll1', 'scroll2', 'scroll3'] as const) if (row[key] !== null) this.host.reserve(row[key]!, false);
     }
     this.resetRows();
   }
 
   private resetRows(): void {
-    this.rows = Array.from({ length: SMELT_MAX }, () => ({ material: null, scroll1: null, scroll2: null, result: null }));
-    this.materialCount = this.scroll1Count = this.scroll2Count = this.currentRow = 0;
+    this.rows = Array.from({ length: SMELT_MAX }, () => ({ material: null, scroll1: null, scroll2: null, scroll3: null, result: null }));
+    this.materialCount = this.scroll1Count = this.scroll2Count = this.scroll3Count = this.currentRow = 0;
     this.chosenCard = null; // ResetData (:24754-24756)
   }
 
@@ -788,23 +830,25 @@ export class SmeltSafetyWindow {
   }
 
   /** The columns' fixed icons (`DrawListItem`, :24815-24961), by the mode and the target. */
-  private placeholders(): { material: number | null; scroll1: number | null; scroll2: number | null } {
-    if (this.mode === 'piercing') return { material: 2036, scroll1: GPROTECT, scroll2: null };
-    if (this.mode === 'accessory') return { material: 2036, scroll1: APROTECT, scroll2: null };
+  private placeholders(): Record<SafetyColumn, number | null> {
+    // 2026-12-07 (CUSTOM): the Greater Smelting's ghost once there is a target, at every level and in every mode
+    const scroll3 = this.target !== null ? GREATER_SMELT : null;
+    if (this.mode === 'piercing') return { material: 2036, scroll1: GPROTECT, scroll2: null, scroll3 };
+    if (this.mode === 'accessory') return { material: 2036, scroll1: APROTECT, scroll2: null, scroll3 };
     if (this.mode === 'element') {
       // the item's element's card, else the card chosen, else none; SProtect always; Smelting (Elements) under 10
       // (DrawListItem :24805-24852, :24879-24891, :24907-24917)
       const resist = this.target === null ? 0 : this.host.own()?.inventory?.get(this.target)?.resist ?? 0;
       return {
         material: ELEMENT_CARDS.get(resist) ?? this.chosenCard, scroll1: SPROTECT,
-        scroll2: this.target !== null && this.currentValue() < ELEMENT_SCROLL2_LEVEL ? SMELTING2 : null,
+        scroll2: this.target !== null && this.currentValue() < ELEMENT_SCROLL2_LEVEL ? SMELTING2 : null, scroll3,
       };
     }
-    if (this.target === null) return { material: null, scroll1: null, scroll2: null };
+    if (this.target === null) return { material: null, scroll1: null, scroll2: null, scroll3 };
     const ultimate = this.isUltimate();
     return {
       material: ultimate ? ORICHALCUM02 : 2035, scroll1: ultimate ? XPROTECT : SPROTECT,
-      scroll2: !ultimate && this.currentValue() < SCROLL2_LEVEL ? SMELTING : null,
+      scroll2: !ultimate && this.currentValue() < SCROLL2_LEVEL ? SMELTING : null, scroll3,
     };
   }
 
@@ -826,10 +870,11 @@ export class SmeltSafetyWindow {
     const art = this.host.ui.art;
     for (let i = 0; i < SMELT_MAX; i++) {
       const row = this.rows[i]!;
-      for (const [column, key] of [['MATERIAL', 'material'], ['SCROLL1_', 'scroll1'], ['SCROLL2_', 'scroll2']] as const) {
+      for (const [column, key] of SAFETY_COLUMNS) {
         if (!MODES[this.mode].wide && key === 'scroll2') continue;
         const box = window.control(`${column}${i}`).parentElement!;
         const icon = icons[key];
+        if (key === 'scroll3') box.title = this.host.props.get(GREATER_SMELT)?.name ?? 'Scroll of Greater Smelting';
         // rows from the current one on: the column's icon, 255 when filled, 75 when empty
         drawIcon(this.host, box, i >= this.currentRow && icon !== null ? this.host.props.get(icon) : null, row[key] === null ? 75 / 255 : 1);
         box.dataset.filled = String(row[key] !== null);

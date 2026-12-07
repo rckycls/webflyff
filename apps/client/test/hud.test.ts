@@ -1248,10 +1248,13 @@ describe('APPLETS (CWndMgr::AddAllApplet, FuncApplet.cpp:178-301)', () => {
     // (scripts/drawPostButtons.ts)
     expect(OWN_ICONS.get('ui/buttreadall.png')).toMatch(/buttreadall\.png$/);
     expect(OWN_ICONS.get('ui/buttdeleteread.png')).toMatch(/buttdeleteread\.png$/);
-    expect(OWN_ICONS.size).toBe(16 + 2 + 24 + 2 + 6 + 13 + 1 + 4 + 5 + 2 + 1 + 2 + 8); // 2026-12-08: Quick Sell, framed and not, and Advance Assist 3's four, framed and not; 2026-12-06: the Dungeons window's Ivillis picture; 2026-12-02: Read All, Delete Read; 2026-12-01: the chest window's five chest pictures; the Dungeons window's four word buttons; 2026-11-28: Redeem Code, Item Directory, Vote, framed and not; 2026-11-30: Join
+    expect(OWN_ICONS.size).toBe(16 + 2 + 24 + 2 + 6 + 13 + 1 + 4 + 5 + 2 + 1 + 2 + 8 + 2); // 2026-12-08: Quick Sell, framed and not, and Advance Assist 3's four, framed and not; custom (owner 2026-12-07): the new scrolls' two item icons; 2026-12-06: the Dungeons window's Ivillis picture; 2026-12-02: Read All, Delete Read; 2026-12-01: the chest window's five chest pictures; the Dungeons window's four word buttons; 2026-11-28: Redeem Code, Item Directory, Vote, framed and not; 2026-11-30: Join
     // 2026-11-29 (owner): the own item icons, the four wing cards' and the nine wing capes' (items/wingCards.ts)
     for (const card of ['str', 'dex', 'int', 'sta']) expect(OWN_ICONS.get(`ui/ownitem/wingcard_${card}.png`)).toMatch(/items\/wingcard_/);
     expect(OWN_ICONS.get('ui/ownitem/cape_itm_ridridwinfeather01.png')).toMatch(/items\/cape_itm_ridridwinfeather01\.png$/);
+    // custom (owner 2026-12-07): the Scroll of Triple Awakening's and the Scroll of Greater Smelting's (items/newScrolls.ts)
+    expect(OWN_ICONS.get('ui/ownitem/itm_syssysscrawake3.png')).toMatch(/items\/itm_syssysscrawake3\.png$/);
+    expect(OWN_ICONS.get('ui/ownitem/itm_syssysscrgreatersmelt.png')).toMatch(/items\/itm_syssysscrgreatersmelt\.png$/);
   });
 });
 

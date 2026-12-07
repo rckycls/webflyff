@@ -29,6 +29,7 @@ import { withWingCardStats, withWingCards } from './items/wingCards';
 import { withVoteScrolls } from './items/voteScrolls';
 import { withQuizGacha } from './items/quizGacha';
 import { withHideSeekBoxes } from './items/hideSeekBoxes'; // custom (owner 2026-12-07): Hide and Seek's prizes
+import { withNewScrolls } from './items/newScrolls'; // custom (owner 2026-12-07): Triple Awakening, Greater Smelting
 import { withHideSeekNpc } from './hideSeek/hideSeekData'; // custom (owner 2026-12-07): Hide and Seek's Openg
 import { withRunDungeonMovers, withRunDungeonWorlds } from './dungeon/dungeonData'; // custom (owner 2026-12-01): the daily dungeon's run
 
@@ -195,9 +196,10 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
     // 2026-11-18: with the ground mount's item, a custom item the client's packs never had (`groundMount.ts`); 2026-11-19
     // with the Craft Stone too (`items/craftCardRules.ts`); 2026-11-26 and the wing cards (`items/wingCards.ts`); 2026-11-27
     // and the vote reward's two 2-hour scrolls (`items/voteScrolls.ts`); 2026-11-30 and the OSF Premium Gacha Box
-    // (`items/quizGacha.ts`); custom (owner 2026-12-07) and Hide and Seek's four prize boxes (`items/hideSeekBoxes.ts`)
-    itemProps: withHideSeekBoxes(withQuizGacha(withVoteScrolls(withWingCards(withCraftStone(withGroundMount(
-      new Map(itemProps.map((prop) => [prop.id, withPackMax(prop)])))))))),
+    // (`items/quizGacha.ts`); custom (owner 2026-12-07) and Hide and Seek's four prize boxes (`items/hideSeekBoxes.ts`),
+    // and the Scroll of Triple Awakening and the Scroll of Greater Smelting (`items/newScrolls.ts`)
+    itemProps: withNewScrolls(withHideSeekBoxes(withQuizGacha(withVoteScrolls(withWingCards(withCraftStone(withGroundMount(
+      new Map(itemProps.map((prop) => [prop.id, withPackMax(prop)]))))))))),
     jobs: jobs.map(withTitle),
     exp: exp.map((row) => ({
       exp1: BigInt(row.exp1), exp2: BigInt(row.exp2), lpPoint: row.lpPoint, limitExp: BigInt(row.limitExp),

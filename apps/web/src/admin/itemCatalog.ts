@@ -26,6 +26,9 @@ export const SERVER_ONLY_ITEMS: readonly CatalogItem[] = [
   { id: 20285, name: 'Hide and Seek Box (Tier 2)', packMax: 9999, upgradable: false },
   { id: 20286, name: 'Hide and Seek Box (Tier 3)', packMax: 9999, upgradable: false },
   { id: 20287, name: 'OSF Premium Gacha Box (Bound)', packMax: 9999, upgradable: false },
+  // custom (owner 2026-12-07): the new scrolls, sold nowhere (client items/newScrolls.ts)
+  { id: 20288, name: 'Scroll of Triple Awakening', packMax: 9999, upgradable: false },
+  { id: 20289, name: 'Scroll of Greater Smelting', packMax: 9999, upgradable: false },
 ];
 
 /** The items with a name, by id, and the server-only ones it lacks; `[]` and one warning when the data cannot be read (the

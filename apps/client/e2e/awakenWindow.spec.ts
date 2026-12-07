@@ -13,6 +13,8 @@ import type { Gateway } from './worldHarness';
 test.describe.configure({ timeout: 120_000 });
 
 const COTTON_SUIT = 502, AWAKE = 26461, REVERSION = 26462;
+/** 2026-12-07 (CUSTOM): the Scroll of Triple Awakening. */
+const TRIPLE_AWAKEN = 20288;
 const AWAKEN_WINDOW = 0x8fff0104;
 /** STR +20, Attack Speed +15%, Max. HP +250 (itemTooltip.test.ts). */
 const NEW_AWAKENING = 0x08cfa184b0041400n;
@@ -25,6 +27,7 @@ function script() {
     { objectId: 3, itemId: COTTON_SUIT, count: 1 },
     { objectId: 5, itemId: AWAKE, count: 2 },
     { objectId: 6, itemId: REVERSION, count: 1 },
+    { objectId: 7, itemId: TRIPLE_AWAKEN, count: 1 },
   ] as typeof own.inventory;
   return createWorldScript({
     playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE,
@@ -97,4 +100,26 @@ test('Awaken: the Start menu opens it; a suit and a scroll; Yes with Don\'t ask 
   await win.getByRole('button', { name: 'Awaken' }).click();
   await expect.poll(() => words(gateway), ON_FRAMES).toEqual([[3, 5, NULL_ID], [3, 5, 6]]);
   await expect(confirm).toBeHidden();
+});
+
+test('Awaken: a Scroll of Triple Awakening goes in like the Scroll of Awakening, and the box names it (2026-12-07)', async ({ page }, info) => {
+  const s = script();
+  const gateway = await playGateway(page, s);
+  await enterFlaris(page);
+  await page.getByRole('button', { name: 'Start' }).click();
+  await page.getByRole('menuitem', { name: 'Extras', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Awaken' }).click();
+  const win = page.locator('.hud-awaken');
+  await expect(win).toBeVisible();
+  await expect(page.locator('.hud-inventory')).toBeVisible();
+  await putIn(page, 3);
+  await putIn(page, 7);
+  await expect(win.locator('[data-slot][data-filled]')).toHaveCount(2);
+  await expect(win.locator('[data-control="WIDC_STATIC6"] img')).toHaveAttribute('alt', 'Scroll of Triple Awakening');
+  await win.getByRole('button', { name: 'Awaken' }).click();
+  const confirm = page.locator('.hud-awaken-confirm');
+  await expect(confirm).toContainText('Awaken this item? It uses 1 Scroll of Triple Awakening and 50,000 Penya.');
+  await page.screenshot({ path: info.outputPath('awaken-triple-confirm.png') });
+  await confirm.locator('[data-control="WIDC_YES"]').click();
+  await expect.poll(() => words(gateway), ON_FRAMES).toEqual([[3, 7, NULL_ID]]);
 });

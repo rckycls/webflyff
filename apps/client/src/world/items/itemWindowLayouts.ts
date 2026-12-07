@@ -188,20 +188,25 @@ export const CONFIRM_VIS: ResLayout = {
   ],
 };
 
-/** APP_PIERCING (resdata.inc:23844-23954), CWndPiercing: the item, the Moonstone and the GProtect; the cost. */
+/**
+ * APP_PIERCING (resdata.inc:23844-23954), CWndPiercing: the item, the Moonstone and the GProtect; the cost. 2026-12-07
+ * (CUSTOM): a 4th slot under the GProtect's for the Scroll of Greater Smelting, the cost and the buttons 42 lower.
+ */
 export const PIERCING: ResLayout = {
-  title: 'Piercing', width: 192, height: 256,
+  title: 'Piercing', width: 192, height: 298,
   controls: [
     { kind: 'static', id: 'WIDC_STATIC1', rect: [22, 46, 70, 62], text: 'Item' },
     { kind: 'static', id: 'WIDC_STATIC2', rect: [22, 86, 100, 102], text: 'Moonstone' },
     { kind: 'static', id: 'WIDC_STATIC3', rect: [22, 130, 102, 146], text: 'Gprotect ->' },
-    ok('WIDC_OK', [12, 192, 84, 212]),
-    cancel('WIDC_CANCEL', [94, 192, 166, 212]),
+    { kind: 'static', id: 'WIDC_STATIC11', rect: [22, 164, 108, 196], text: 'Greater Smelting' }, // on two lines
+    ok('WIDC_OK', [12, 234, 84, 254]),
+    cancel('WIDC_CANCEL', [94, 234, 166, 254]),
     { kind: 'static', id: 'WIDC_STATIC5', rect: [112, 38, 144, 70], picture: 'WndElemItemBlank.tga' },
     { kind: 'static', id: 'WIDC_STATIC6', rect: [112, 80, 144, 112], picture: 'WndElemItemBlank.tga' },
     { kind: 'static', id: 'WIDC_STATIC7', rect: [112, 122, 144, 154], picture: 'WndElemItemBlank.tga' },
-    { kind: 'static', id: 'WIDC_STATIC8', rect: [24, 162, 46, 182], picture: 'ButtMoney.tga' },
-    { kind: 'static', id: 'WIDC_STATIC9', rect: [58, 164, 144, 180], text: '0' },
+    { kind: 'static', id: 'WIDC_STATIC10', rect: [112, 164, 144, 196], picture: 'WndElemItemBlank.tga' },
+    { kind: 'static', id: 'WIDC_STATIC8', rect: [24, 204, 46, 224], picture: 'ButtMoney.tga' },
+    { kind: 'static', id: 'WIDC_STATIC9', rect: [58, 206, 144, 222], text: '0' },
     { kind: 'static', id: 'WIDC_STATIC4', rect: [8, 8, 168, 30], group: GROUP, text: 'Pierce Item' },
   ],
 };

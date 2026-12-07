@@ -22,7 +22,10 @@ const act = (name: keyof typeof SEND_ACTIONS, body: Record<string, unknown>, s: 
 
 it('loads the item list from the converted data, without nameless items, with the server-only OSF Premium Gacha Box', () => {
   // custom (owner 2026-12-07): and Hide and Seek's four boxes
-  expect(catalog.map((i) => i.id)).toEqual([21, 500, 2001, 5000, 20283, 20284, 20285, 20286, 20287]);
+  expect(catalog.map((i) => i.id)).toEqual([21, 500, 2001, 5000, 20283, 20284, 20285, 20286, 20287, 20288, 20289]);
+  // custom (owner 2026-12-07): the new scrolls can be sent
+  expect(searchItems(catalog, 'greater smelting').map((i) => i.id)).toEqual([20289]);
+  expect(catalog.find((i) => i.id === 20288)).toEqual({ id: 20288, name: 'Scroll of Triple Awakening', packMax: 9999, upgradable: false });
   expect(catalog.find((i) => i.id === 20287)).toEqual({ id: 20287, name: 'OSF Premium Gacha Box (Bound)', packMax: 9999, upgradable: false });
   expect(catalog.find((i) => i.id === 20283)).toEqual({ id: 20283, name: 'OSF Premium Gacha Box', packMax: 99, upgradable: false });
   expect(searchItems(catalog, 'gacha').map((i) => i.id)).toEqual([20283, 20287]);

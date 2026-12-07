@@ -8,6 +8,7 @@ import {
   useConfirm, useOf,
 } from '../src/world/items/premiumItems';
 import { usableFromBag } from '../src/world/items/travelItems';
+import { GREATER_SMELT_PROP } from '../src/world/items/newScrolls';
 
 const prop = (over: Partial<WebItemProp>): WebItemProp => ({
   id: 1, name: 'x', packMax: 99, kind1: 5, kind2: 0, kind3: 0, handed: -1, part: -1, abilityMin: 0, abilityMax: 0,
@@ -108,6 +109,12 @@ describe('premiumRefusal (SendDoUseItem, DPClient.cpp:10318-10372, 10474-10478)'
   it('the piercing protection is only for piercing', () => {
     expect(premiumRefusal({ prop: prop({ id: 10465, kind2: 19 }), cooldowns: new ItemCooldowns(), now: 0 }))
       .toEqual({ kind: 'say', tid: 'TID_GAME_ONLYPIER_USE' });
+  });
+
+  it('custom (owner 2026-12-07): the Scroll of Greater Smelting goes in an upgrade window\'s slot, not on a double-click', () => {
+    // a refusal is said and no DOUSEITEM goes out: the World would use up a scroll that has no buff
+    expect(premiumRefusal({ prop: GREATER_SMELT_PROP, cooldowns: new ItemCooldowns(), now: 0 }))
+      .toEqual({ kind: 'say', tid: 'TID_SBEVE_NOTUSEITEM' });
   });
 });
 
