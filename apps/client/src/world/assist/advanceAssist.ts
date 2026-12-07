@@ -478,6 +478,10 @@ export class AdvanceAssist {
     const body = this.session.assistBody();
     if (body !== undefined) {
       body.onOwnSkill = (skill) => this.driver.skillOk(skill);
+      // custom (owner 2026-12-08): a cast is done once sent; the skill use's own refusals are said
+      body.onSkillSent = (skillIndex) => this.driver.skillSent(skillIndex);
+      body.onSkillText = (id) => this.driver.skillText(id);
+      body.onSkillRefused = (skillIndex) => this.driver.skillRefused(skillIndex);
       body.onTransition = () => this.driver.reset();
     }
     this.driver.reset();
