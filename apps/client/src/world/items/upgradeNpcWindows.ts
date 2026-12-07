@@ -134,11 +134,17 @@ export function takeDrops(box: HTMLElement, take: (objectId: number, shift: bool
   };
 }
 
-/** CWndPiercing: the item, a Moonstone and an optional GProtect; OK asks, then PIERCING_SIZE, and the window closes. */
+/** The Piercing window's slots' controls: the item, the Moonstone, the GProtect; 2026-12-07 (CUSTOM) the Greater Smelting. */
+const PIERCING_SLOTS = ['WIDC_STATIC5', 'WIDC_STATIC6', 'WIDC_STATIC7', 'WIDC_STATIC10'];
+
+/**
+ * CWndPiercing: the item, a Moonstone, an optional GProtect and (2026-12-07, CUSTOM) an optional Scroll of Greater
+ * Smelting; OK asks, then PIERCING_SIZE, and the window closes.
+ */
 export class PiercingWindow {
   private window: ResWindow | null = null;
-  /** `m_pItemElem[ 0..2 ]`: the item, the Moonstone, the GProtect. */
-  private readonly slots: Array<number | null> = [null, null, null];
+  /** `m_pItemElem[ 0..2 ]`: the item, the Moonstone, the GProtect; [3] the Greater Smelting. */
+  private readonly slots: Array<number | null> = [null, null, null, null];
 
   constructor(private readonly host: UpgradeNpcHost) {}
 
@@ -170,6 +176,7 @@ export class PiercingWindow {
     if (prop === undefined) return;
     if (MOONSTONES.has(prop.id)) this.takeAt(1, objectId);
     else if (prop.id === GPROTECT) this.takeAt(2, objectId);
+    else if (prop.id === GREATER_SMELT) this.takeAt(3, objectId);
     else this.takeAt(0, objectId);
   }
 
@@ -186,11 +193,11 @@ export class PiercingWindow {
         this.host.say('TID_PIERCING_POSSIBLE');
         return;
       }
-      for (let i = 0; i < 3; i++) this.set(i, null);
+      for (let i = 0; i < this.slots.length; i++) this.set(i, null);
       this.set(0, objectId);
     } else {
       if (this.slots[0] === null) return;
-      const fits = slot === 1 ? MOONSTONES.has(prop.id) : prop.id === GPROTECT;
+      const fits = slot === 1 ? MOONSTONES.has(prop.id) : slot === 2 ? prop.id === GPROTECT : prop.id === GREATER_SMELT;
       if (!fits) {
         this.host.say('TID_SBEVE_NOTUSEITEM');
         return;
@@ -213,13 +220,13 @@ export class PiercingWindow {
     const window = new ResWindow(PIERCING, this.host.ui.art, this.host.ui.doc);
     // 2026-11-11: `hud-jewel`: a phone shows it as the jewel windows' panel beside the bag (style.css)
     window.frame.element.classList.add('hud-piercing', 'hud-jewel');
-    ['WIDC_STATIC5', 'WIDC_STATIC6', 'WIDC_STATIC7'].forEach((id, slot) => {
+    PIERCING_SLOTS.forEach((id, slot) => {
       const box = window.control(id).parentElement!;
       box.dataset.slot = String(slot);
       takeDrops(box, (objectId) => this.takeAt(slot, objectId));
-      // a right click empties the slot; on the item's, all three (OnRButtonUp, :336-366); 2026-11-11 a phone's tap
+      // a right click empties the slot; on the item's, all of them (OnRButtonUp, :336-366); 2026-11-11 a phone's tap
       const empty = (): void => {
-        if (slot === 0) for (let i = 0; i < 3; i++) this.set(i, null);
+        if (slot === 0) for (let i = 0; i < this.slots.length; i++) this.set(i, null);
         else this.set(slot, null);
         this.draw();
       };
@@ -230,16 +237,16 @@ export class PiercingWindow {
       box.onclick = () => { if (this.host.mobile?.() === true) empty(); };
     });
     window.button('WIDC_OK').onclick = () => {
-      const [item, moon, protect] = this.slots;
-      if (item === null || moon === null) return;
+      const [item, moon, protect, greater] = this.slots;
+      if (item === null || item === undefined || moon === null || moon === undefined) return;
       this.host.ask('TID_PIERCING_ERROR_NOTICE', () => {
-        this.host.sendPiercingSize(item, moon, protect ?? NULL_ID, NULL_ID);
+        this.host.sendPiercingSize(item, moon, protect ?? NULL_ID, greater ?? NULL_ID);
         window.close();
       });
     };
     window.button('WIDC_CANCEL').onclick = () => window.close();
     window.onClose = () => {
-      for (let i = 0; i < 3; i++) this.set(i, null);
+      for (let i = 0; i < this.slots.length; i++) this.set(i, null);
       this.host.effect(false);
       if (this.openedBag) {
         this.openedBag = false;
@@ -272,14 +279,16 @@ export class PiercingWindow {
   private draw(): void {
     const window = this.window;
     if (window === null) return;
-    ['WIDC_STATIC5', 'WIDC_STATIC6', 'WIDC_STATIC7'].forEach((id, slot) => {
+    PIERCING_SLOTS.forEach((id, slot) => {
       const box = window.control(id).parentElement!;
       const prop = this.propOf(this.slots[slot] ?? null);
       drawIcon(this.host, box, prop);
       slotTooltip(this.host, box, this.slots[slot] ?? null);
+      // 2026-12-07 (CUSTOM): the empty Greater Smelting slot names its scroll
+      if (slot === 3 && this.slots[3] === null) box.title = this.host.props.get(GREATER_SMELT)?.name ?? 'Scroll of Greater Smelting';
     });
     window.setText('WIDC_STATIC9', this.slots[0] === null ? '0' : PIERCING_COST.toLocaleString('en-US'));
-    ['WIDC_STATIC5', 'WIDC_STATIC6', 'WIDC_STATIC7'].forEach((id, slot) => {
+    PIERCING_SLOTS.forEach((id, slot) => {
       window.control(id).parentElement!.toggleAttribute('data-filled', this.slots[slot] !== null);
     });
   }

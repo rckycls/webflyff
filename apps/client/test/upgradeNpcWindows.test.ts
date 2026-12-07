@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { WebItemProp } from '@flyffweb/formats';
 import { PiercingWindow, SmeltSafetyWindow, isPierceAble } from '../src/world/items/upgradeNpcWindows';
 import type { UpgradeNpcHost } from '../src/world/items/upgradeNpcWindows';
+import { PIERCING } from '../src/world/items/itemWindowLayouts';
 import { itemProp, newVagrant } from './helpers/ownState';
 import { GREATER_SMELT, GREATER_SMELT_PROP } from '../src/world/items/newScrolls';
 
@@ -393,5 +394,86 @@ describe('the Scroll of Greater Smelting column (2026-12-07, CUSTOM)', () => {
       expect(cell(r, 'SCROLL3_0').querySelector<HTMLElement>('.hud-res-slot')!.style.opacity).toBe(String(75 / 255));
       expect(cell(r, 'SCROLL3_0').title).toBe('Scroll of Greater Smelting');
     }
+  });
+});
+
+describe('PiercingWindow: the Scroll of Greater Smelting slot (2026-12-07, CUSTOM)', () => {
+  const GREATER = 14;
+  const piercingRig = () => {
+    const r = rig();
+    r.own.inventory!.set(GREATER, { objectId: GREATER, itemId: GREATER_SMELT, count: 2 });
+    const piercing = new PiercingWindow(r.host);
+    piercing.open();
+    const window = r.layer.querySelector<HTMLElement>('.hud-piercing')!;
+    const box = (control: string): HTMLElement => window.querySelector<HTMLElement>(`[data-control="${control}"]`)!;
+    const ok = (): void => {
+      box('WIDC_OK').click();
+      r.asked.at(-1)!.ok();
+    };
+    return { ...r, piercing, window, box, ok };
+  };
+
+  it('a Greater Smelting goes in its own slot, and OK sends it last', () => {
+    const r = piercingRig();
+    r.piercing.take(3);
+    r.piercing.take(6);
+    r.piercing.take(8);
+    r.piercing.take(GREATER);
+    expect(r.reserved.get(GREATER)).toBe(1);
+    expect(r.box('WIDC_STATIC10').hasAttribute('data-filled')).toBe(true);
+    expect(r.box('WIDC_STATIC10').querySelector('img')!.alt).toBe('Scroll of Greater Smelting');
+    r.ok();
+    expect(r.sent).toEqual([['piercingSize', 3, 6, 8, GREATER]]);
+    expect(r.reserved.size).toBe(0);
+  });
+
+  it('a right click on WIDC_STATIC10 empties it, and OK then sends NULL_ID for it', () => {
+    const r = piercingRig();
+    r.piercing.take(3);
+    r.piercing.take(6);
+    r.piercing.take(GREATER);
+    r.box('WIDC_STATIC10').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(r.reserved.has(GREATER)).toBe(false);
+    expect(r.box('WIDC_STATIC10').title).toBe('Scroll of Greater Smelting'); // the empty slot names its scroll
+    r.ok();
+    expect(r.sent).toEqual([['piercingSize', 3, 6, NULL_ID, NULL_ID]]);
+  });
+
+  it('a right click on the item empties all four slots', () => {
+    const r = piercingRig();
+    r.piercing.take(3);
+    r.piercing.take(6);
+    r.piercing.take(8);
+    r.piercing.take(GREATER);
+    expect(r.reserved.get(GREATER)).toBe(1);
+    r.box('WIDC_STATIC5').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(r.reserved.size).toBe(0);
+  });
+
+  it('a Scroll of Smelting is not taken, nor a Greater Smelting in the GProtect slot', () => {
+    const r = piercingRig();
+    r.piercing.take(3);
+    r.piercing.takeAt(3, 9);
+    expect(r.said.at(-1)).toBe('TID_SBEVE_NOTUSEITEM');
+    r.piercing.take(9); // a Smelting scroll is no item to pierce either
+    expect(r.said.at(-1)).toBe('TID_PIERCING_POSSIBLE');
+    r.piercing.takeAt(2, GREATER);
+    expect(r.said.at(-1)).toBe('TID_SBEVE_NOTUSEITEM');
+    expect([...r.reserved.keys()]).toEqual([3]);
+  });
+
+  it('the layout has WIDC_STATIC10 and its label inside the window, over nothing else', () => {
+    const rects = new Map(PIERCING.controls.map((control) => [control.id, control.rect]));
+    const overlap = (a: readonly number[], b: readonly number[]): boolean => a[0]! < b[2]! && b[0]! < a[2]! && a[1]! < b[3]! && b[1]! < a[3]!;
+    const label = PIERCING.controls.find((control) => control.id === 'WIDC_STATIC11');
+    expect(label !== undefined && 'text' in label ? label.text : undefined).toBe('Greater Smelting');
+    for (const id of ['WIDC_STATIC10', 'WIDC_STATIC11']) {
+      const rect = rects.get(id)!;
+      expect(rect[0]).toBeGreaterThanOrEqual(0);
+      expect(rect[2]).toBeLessThanOrEqual(PIERCING.width);
+      expect(rect[3]).toBeLessThanOrEqual(PIERCING.height);
+      for (const [other, its] of rects) if (other !== id) expect(overlap(rect, its), `${id} over ${other}`).toBe(false);
+    }
+    expect(rects.get('WIDC_OK')![1]).toBeGreaterThan(rects.get('WIDC_STATIC10')![3]);
   });
 });

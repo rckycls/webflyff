@@ -4936,19 +4936,23 @@ button.hud-hideseek-icon:hover { filter: brightness(1.2); }
   /* Piercing: the item, the Moonstone and the GProtect side by side, each under its word; the cost by its coin; OK and
      Cancel (the "Pierce Item" frame is the desktop's box round the rows: the panel is the box) */
   .hud-piercing { --panel-width: 300px; }
-  .hud-piercing > .hud-window-body { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px 6px; align-items: center; }
+  .hud-piercing > .hud-window-body { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px 6px; align-items: center; }
   .hud-piercing [data-control="WIDC_STATIC4"] { display: none; }
-  .hud-piercing :is([data-control="WIDC_STATIC1"], [data-control="WIDC_STATIC2"], [data-control="WIDC_STATIC3"]) { justify-self: center; }
+  .hud-piercing :is([data-control="WIDC_STATIC1"], [data-control="WIDC_STATIC2"], [data-control="WIDC_STATIC3"], [data-control="WIDC_STATIC11"]) { justify-self: center; }
   .hud-piercing [data-control="WIDC_STATIC1"] { grid-area: 1 / 1 / 2 / 3; }
   .hud-piercing [data-control="WIDC_STATIC2"] { grid-area: 1 / 3 / 2 / 5; }
   .hud-piercing [data-control="WIDC_STATIC3"] { grid-area: 1 / 5 / 2 / 7; }
   .hud-piercing [data-control="WIDC_STATIC5"] { grid-area: 2 / 1 / 3 / 3; }
   .hud-piercing [data-control="WIDC_STATIC6"] { grid-area: 2 / 3 / 3 / 5; }
   .hud-piercing [data-control="WIDC_STATIC7"] { grid-area: 2 / 5 / 3 / 7; }
+  /* 2026-12-07 (CUSTOM): the Greater Smelting's label (on two lines) and slot */
+  .hud-piercing [data-control="WIDC_STATIC11"] { grid-area: 1 / 7 / 2 / 9; }
+  .hud-piercing [data-control="WIDC_STATIC11"] .hud-res-static-text { white-space: normal; text-align: center; line-height: 1.1; }
+  .hud-piercing [data-control="WIDC_STATIC10"] { grid-area: 2 / 7 / 3 / 9; }
   .hud-piercing [data-control="WIDC_STATIC8"] { grid-area: 3 / 1 / 4 / 3; justify-self: end; }
-  .hud-piercing [data-control="WIDC_STATIC9"] { grid-area: 3 / 3 / 4 / 7; justify-self: start; }
-  .hud-piercing [data-control="WIDC_OK"] { grid-area: 4 / 1 / 5 / 4; }
-  .hud-piercing [data-control="WIDC_CANCEL"] { grid-area: 4 / 4 / 5 / 7; }
+  .hud-piercing [data-control="WIDC_STATIC9"] { grid-area: 3 / 3 / 4 / 9; justify-self: start; }
+  .hud-piercing [data-control="WIDC_OK"] { grid-area: 4 / 1 / 5 / 5; }
+  .hud-piercing [data-control="WIDC_CANCEL"] { grid-area: 4 / 5 / 5 / 9; }
 
   /* custom (owner 2026-11-19): Awaken as Piercing (each word over its slot, the cost by its coin), then the awakening's
      lines in the panel (the owner's split panel: under the slots, as the bag takes the other side), Awaken and Cancel */
