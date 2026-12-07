@@ -14,10 +14,16 @@
 //   DUNGEON_GOAL   (2026-12-02) the elapsed time at the top and the goal list at the left (goalHud.ts), in the run's world;
 //                  kept across a world change as the run is (`setGoal`): the World sends it right after the REPLACE. The
 //                  dungeons' names (the list's) are the world screen's (`names`), so the next world's HUD still has them
+//   DUNGEON_BOSS   (2026-12-06, Dark Ivillis) a boss of the run appeared: "<boss> has appeared!" in the chat and, for 3 s,
+//                  big in the middle of the screen (bossBanner.ts)
+//
+// 2026-12-06: the difficulty. The window asks the ready check and the entry at the one chosen; the prompt says the check's
+// ("Lead wants to enter Dark Ivillis (Hard). Are you ready?"), from the list's difficulties; the run keeps its own.
 
-import type { DungeonMessage } from '@flyffweb/protocol';
+import type { DungeonDifficulty, DungeonMessage } from '@flyffweb/protocol';
 import type { WorldSession } from '../WorldSession';
 import type { UiArt } from '../hud/art';
+import { BossBanner, bossLine } from './bossBanner';
 import { ChestWindow } from './chestWindow';
 import { NO_GOAL, goalStateOf } from './dungeonGoal';
 import type { DungeonGoalState } from './dungeonGoal';
@@ -56,6 +62,10 @@ export class DungeonHud {
   readonly prompt: ReadyPrompt;
   readonly chest: ChestWindow;
   private readonly names: Map<number, string>;
+  /** 2026-12-06: the dungeons' difficulties by world id (the list's). */
+  private readonly difficulties = new Map<number, readonly DungeonDifficulty[]>();
+  /** 2026-12-06: the boss's line in the middle of the screen. */
+  readonly boss: BossBanner;
   /** 2026-12-02: the timer and the goal list, and the goal they show. */
   readonly goal: GoalHud;
   private goalState: DungeonGoalState = NO_GOAL;
@@ -67,10 +77,11 @@ export class DungeonHud {
     const session = hostOf.session;
     this.names = hostOf.names ?? new Map();
     this.goal = new GoalHud(art, () => this.window.askLeave(), doc); // its Leave asks as the window's does
+    this.boss = new BossBanner(doc);
     this.host = {
       ask: () => session.sendDungeonList(),
-      readyCheck: (worldId) => session.sendDungeonReadyCheck(worldId),
-      enter: (worldId) => session.sendDungeonEnter(worldId),
+      readyCheck: (worldId, difficulty) => session.sendDungeonReadyCheck(worldId, difficulty),
+      enter: (worldId, difficulty) => session.sendDungeonEnter(worldId, difficulty),
       returnToRun: () => session.sendDungeonReturn(),
       leave: () => session.sendDungeonLeave(),
       answer: (ready) => session.sendDungeonReadyAnswer(ready),
@@ -88,9 +99,9 @@ export class DungeonHud {
     return [this.window.element, this.window.leaveConfirm.element, this.prompt.window.element, this.chest.element];
   }
 
-  /** 2026-12-02: the timer and the goal list, for the HUD's layer under the windows. */
+  /** 2026-12-02: the timer and the goal list, for the HUD's layer under the windows; 2026-12-06: and the boss's line. */
   get goalElements(): HTMLElement[] {
-    return [this.goal.timer, this.goal.panel];
+    return [this.goal.timer, this.goal.panel, this.boss.element];
   }
 
   /** Inside a run with no Scroll of Resurrection left: the revive window greys "Revive here". */
@@ -123,7 +134,10 @@ export class DungeonHud {
   handle(message: DungeonMessage): void {
     switch (message.type) {
       case 'dungeonList': {
-        for (const dungeon of message.dungeons) this.names.set(dungeon.worldId, dungeon.name);
+        for (const dungeon of message.dungeons) {
+          this.names.set(dungeon.worldId, dungeon.name);
+          this.difficulties.set(dungeon.worldId, dungeon.difficulties);
+        }
         this.window.setList(message.dungeons, message.returnWorldId);
         const pending = this.pendingReady;
         this.pendingReady = null;
@@ -145,7 +159,7 @@ export class DungeonHud {
         const before = this.run;
         this.setRun({
           inside: message.inside, worldId: message.worldId, scrollsLeft: message.scrollsLeft, secondsToLeave: message.secondsToLeave,
-          receivedAt: Date.now(),
+          receivedAt: Date.now(), difficulty: message.difficulty, difficultyName: message.difficultyName,
         });
         // the countdown's start, for a player without the window open (a later snapshot of the same countdown says nothing)
         const counting = (run: DungeonRunInfo) => run.inside && run.secondsToLeave > 0;
@@ -159,10 +173,19 @@ export class DungeonHud {
       case 'dungeonGoal':
         this.setGoal(goalStateOf(message, Date.now()));
         return;
+      case 'dungeonBoss': {
+        // the World's name of the boss (its MoverProp's); the game data's when the World sent none
+        const name = message.name !== '' ? message.name : this.hostOf.moverName(message.monster) ?? 'A boss';
+        const line = bossLine(name);
+        this.hostOf.say(line);
+        this.boss.show(line);
+        return;
+      }
     }
   }
 
   dispose(): void {
+    this.boss.dispose();
     this.goal.dispose();
     this.prompt.dispose();
     this.chest.dispose();
@@ -178,12 +201,15 @@ export class DungeonHud {
       this.prompt.close();
       return;
     }
-    if (!listArrived && !this.names.has(message.worldId)) {
-      // the dungeon's name is in the list: ask it, the prompt comes with it
+    if (!listArrived && (!this.names.has(message.worldId) || !this.difficulties.has(message.worldId))) {
+      // the dungeon's name and difficulties are in the list: ask it, the prompt comes with it
       this.pendingReady = message;
       this.host.ask();
       return;
     }
-    this.prompt.open({ leaderName: message.leaderName, worldId: message.worldId, secondsLeft: message.secondsLeft });
+    // a dungeon of one difficulty (the World's "Normal") does not say it
+    const choices = this.difficulties.get(message.worldId) ?? [];
+    const difficultyName = choices.length > 1 ? choices[message.difficulty]?.name ?? '' : '';
+    this.prompt.open({ leaderName: message.leaderName, worldId: message.worldId, secondsLeft: message.secondsLeft, difficultyName });
   }
 }

@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 // custom (owner 2026-12-01): the dungeon HUD (world/dungeon/dungeonHud.ts): which messages open the ready prompt, and the
-// chest window.
+// chest window. 2026-12-06 (Dark Ivillis): the difficulty in the prompt and the requests, the boss's line, and the chest's
+// 2 s reveal.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { DungeonEntry, DungeonGoal, DungeonMessage } from '@flyffweb/protocol';
+import type { DungeonDifficulty, DungeonEntry, DungeonGoal, DungeonMessage } from '@flyffweb/protocol';
 import type { UiArt } from '../src/world/hud/art';
+import { BOSS_BANNER_MS } from '../src/world/dungeon/bossBanner';
+import { CHEST_SHAKE_MS } from '../src/world/dungeon/chestWindow';
 import { DungeonHud } from '../src/world/dungeon/dungeonHud';
 import type { DungeonHudHost } from '../src/world/dungeon/dungeonHud';
 
@@ -12,26 +15,34 @@ const art: UiArt = { url: (key) => `/assets/${key}`, sheets: null };
 const OWN = 7;
 const IVILLIS: DungeonEntry = {
   worldId: 245, name: 'Ivillis Dungeon', kind: 'daily', minLevel: 45, maxLevel: 70, minPlayers: 1, maxPlayers: 4,
-  clearsPerReset: 1, myClears: 0, secondsToReset: 3600,
+  clearsPerReset: 1, myClears: 0, secondsToReset: 3600, difficulties: [{ name: 'Normal', hp: 100, damage: 100, exp: 100, bossDrops: 1 }],
 };
+/** 2026-12-06: RunDungeon.lua's three. */
+const THREE: DungeonDifficulty[] = [
+  { name: 'Easy', hp: 100, damage: 100, exp: 100, bossDrops: 1 }, { name: 'Medium', hp: 200, damage: 200, exp: 200, bossDrops: 1 },
+  { name: 'Hard', hp: 400, damage: 400, exp: 400, bossDrops: 2 },
+];
 
 type Ready = Extract<DungeonMessage, { type: 'dungeonReady'; open: true }>;
-function ready(state: 'waiting' | 'ready', leaderId = 9, worldId = 245): Ready {
+function ready(state: 'waiting' | 'ready', leaderId = 9, worldId = 245, difficulty = 0): Ready {
   return {
-    type: 'dungeonReady', open: true, worldId, leaderId, leaderName: 'Lead', secondsLeft: 30, canEnter: false,
+    type: 'dungeonReady', open: true, worldId, leaderId, leaderName: 'Lead', secondsLeft: 30, canEnter: false, difficulty,
     members: [{ playerId: leaderId, name: 'Lead', state: 'ready', reason: '' }, { playerId: OWN, name: 'Me', state, reason: '' }],
   };
 }
 
-function make(names?: Map<number, string>): { hud: DungeonHud; counts: { asks: number; picks: number[]; said: string[]; leaves: number } } {
-  const counts = { asks: 0, picks: [] as number[], said: [] as string[], leaves: 0 };
+type Counts = { asks: number; picks: number[]; said: string[]; leaves: number; sent: unknown[][] };
+function make(names?: Map<number, string>, party = { inParty: true, isLeader: false }): { hud: DungeonHud; counts: Counts } {
+  const counts: Counts = { asks: 0, picks: [], said: [], leaves: 0, sent: [] };
   const session = {
     sendDungeonList: () => { counts.asks += 1; },
-    sendDungeonReadyCheck: () => {}, sendDungeonReadyAnswer: () => {}, sendDungeonEnter: () => {}, sendDungeonReturn: () => {},
+    sendDungeonReadyCheck: (worldId: number, difficulty?: number) => { counts.sent.push(['readyCheck', worldId, difficulty]); },
+    sendDungeonReadyAnswer: () => {},
+    sendDungeonEnter: (worldId: number, difficulty?: number) => { counts.sent.push(['enter', worldId, difficulty]); }, sendDungeonReturn: () => {},
     sendDungeonLeave: () => { counts.leaves += 1; }, sendDungeonChestPick: (slot: number) => { counts.picks.push(slot); },
   };
   const host: DungeonHudHost = {
-    session, party: () => ({ inParty: true, isLeader: false }), say: (text) => { counts.said.push(text); }, ownPlayerId: () => OWN, itemName: (id) => `Item #${id}`,
+    session, party: () => party, say: (text) => { counts.said.push(text); }, ownPlayerId: () => OWN, itemName: (id) => `Item #${id}`,
     moverName: (id) => (id === 861 ? 'Crasher' : id === 1157 ? 'Guardian' : null), names,
   };
   const hud = new DungeonHud(art, host);
@@ -43,13 +54,15 @@ const list: DungeonMessage = { type: 'dungeonList', dungeons: [IVILLIS], returnW
 const now0 = 1_700_000_000_000;
 const goalFields = (over: Partial<DungeonGoal> = {}): DungeonGoal => ({
   worldId: 245, elapsed: 205, running: true, goal: 1, goals: 3, title: 'Kill the Mid-boss',
-  lines: [{ monster: 861, killed: 2, total: 4 }, { monster: 1157, killed: 1, total: 1 }], walls: [[1052, 592, 1052, 624]], ...over,
+  lines: [{ monster: 861, killed: 2, total: 4 }, { monster: 1157, killed: 1, total: 1 }], walls: [[1052, 592, 1052, 624]], dungeon: '',
+  difficultyName: '', ...over,
 });
 const goal = (over: Partial<DungeonGoal> = {}): DungeonMessage => ({ type: 'dungeonGoal', inside: true, ...goalFields(over) });
 
 afterEach(() => {
   document.body.replaceChildren();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe('DungeonHud (custom, owner 2026-12-01)', () => {
@@ -109,16 +122,47 @@ describe('DungeonHud (custom, owner 2026-12-01)', () => {
   });
 
   it('a chest result with no offer first shows the result', () => {
+    vi.useFakeTimers();
     const { hud } = make();
     hud.handle({ type: 'dungeonChest', phase: 'result', picked: 1, kinds: ['bronze', 'gold', 'silver', 'silver'], itemId: 5, count: 2, mailed: false });
     expect(hud.chest.isOpen).toBe(true);
     expect(hud.chest.element.textContent).toContain('Gold');
+    vi.advanceTimersByTime(CHEST_SHAKE_MS);
     expect(hud.chest.element.textContent).toContain('You got Item #5 x2.');
+  });
+
+  it('2026-12-06: the chest result shows the picked kind at once and shakes it 2 s; then all open, the line is said, and 5 s later it closes', () => {
+    vi.useFakeTimers();
+    const { hud, counts } = make();
+    hud.handle({ type: 'dungeonChest', phase: 'offer', secondsLeft: 15 });
+    hud.chest.element.querySelector<HTMLElement>('[data-chest="2"]')!.click();
+    hud.handle({ type: 'dungeonChest', phase: 'result', picked: 2, kinds: ['bronze', 'silver', 'platinum', 'gold'], itemId: 5, count: 1, mailed: false });
+    const slot = (i: number) => hud.chest.element.querySelector<HTMLElement>(`[data-chest="${i}"]`)!;
+    const words = () => [...hud.chest.element.querySelectorAll('[data-chest-word]')].map((w) => w.textContent);
+    expect(words()).toEqual(['', '', 'Platinum', '']);
+    expect(slot(2).dataset.tier).toBe('platinum');
+    expect(slot(2).classList.contains('is-shaking')).toBe(true);
+    expect([0, 1, 3].map((i) => slot(i).dataset.kind)).toEqual(['closed', 'closed', 'closed']);
+    expect(counts.said).toEqual([]);
+    vi.advanceTimersByTime(CHEST_SHAKE_MS - 1);
+    expect(counts.said).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(words()).toEqual(['Bronze', 'Silver', 'Platinum', 'Gold']);
+    expect(slot(2).classList.contains('is-shaking')).toBe(false);
+    expect(slot(2).classList.contains('is-opening')).toBe(true);
+    expect([0, 1, 3].map((i) => slot(i).classList.contains('is-flipping'))).toEqual([true, true, true]);
+    expect(counts.said).toEqual(['You got Item #5 x1.']);
+    vi.advanceTimersByTime(4999);
+    expect(hud.chest.isOpen).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(hud.chest.isOpen).toBe(false);
   });
 
   it("the run's countdown is said once in the chat when it starts (after the clear), not again for a later snapshot of it", () => {
     const { hud, counts } = make();
-    const run = (secondsToLeave: number, inside = true): DungeonMessage => ({ type: 'dungeonRun', inside, worldId: 245, scrollsLeft: 3, secondsToLeave });
+    const run = (secondsToLeave: number, inside = true): DungeonMessage => ({
+      type: 'dungeonRun', inside, worldId: 245, scrollsLeft: 3, secondsToLeave, difficulty: 0, difficultyName: '',
+    });
     hud.handle(run(0));
     expect(counts.said).toEqual([]);
     hud.handle(run(90));
@@ -131,12 +175,44 @@ describe('DungeonHud (custom, owner 2026-12-01)', () => {
   it("the Leave box is in the HUD's elements, and its Yes sends DUNGEON_LEAVE", () => {
     const { hud, counts } = make();
     expect(hud.elements).toContain(hud.window.leaveConfirm.element);
-    hud.handle({ type: 'dungeonRun', inside: true, worldId: 245, scrollsLeft: 3, secondsToLeave: 0 });
+    hud.handle({ type: 'dungeonRun', inside: true, worldId: 245, scrollsLeft: 3, secondsToLeave: 0, difficulty: 0, difficultyName: '' });
     hud.window.window.button('WIDC_LEAVE').click();
     expect(counts.leaves).toBe(0);
     hud.window.leaveConfirm.button('WIDC_YES').click();
     expect(counts.leaves).toBe(1);
   });
+  it("2026-12-06: the prompt says the check's difficulty (the list's name for its index)", () => {
+    const { hud } = make();
+    hud.handle({ type: 'dungeonList', dungeons: [{ ...IVILLIS, name: 'Dark Ivillis', difficulties: THREE }], returnWorldId: 0 });
+    hud.handle(ready('waiting', 9, 245, 2));
+    expect(hud.prompt.window.element.textContent).toContain('Lead wants to enter Dark Ivillis (Hard). Are you ready?');
+  });
+
+  it('2026-12-06: the window asks the ready check and the entry at the chosen difficulty', () => {
+    const { hud, counts } = make(undefined, { inParty: false, isLeader: false });
+    hud.handle({ type: 'dungeonList', dungeons: [{ ...IVILLIS, difficulties: THREE }], returnWorldId: 0 });
+    hud.window.element.dispatchEvent(new Event('pointerdown'));
+    hud.window.element.querySelector<HTMLElement>('[data-difficulty="1"]')!.click();
+    hud.window.window.button('WIDC_ENTER').click();
+    expect(counts.sent).toEqual([['enter', 245, 1]]);
+  });
+
+  it("2026-12-06: DUNGEON_BOSS says '<boss> has appeared!' in the chat and big for 3 s (the game data's name when the World's is empty)", () => {
+    vi.useFakeTimers();
+    const { hud, counts } = make();
+    expect(hud.goalElements).toContain(hud.boss.element);
+    hud.handle({ type: 'dungeonBoss', monster: 1157, name: 'Dark Ivillis Guardian' });
+    expect(counts.said).toEqual(['Dark Ivillis Guardian has appeared!']);
+    expect(hud.boss.isShown).toBe(true);
+    expect(hud.boss.element.textContent).toBe('Dark Ivillis Guardian has appeared!');
+    vi.advanceTimersByTime(BOSS_BANNER_MS - 1);
+    expect(hud.boss.isShown).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(hud.boss.isShown).toBe(false);
+    hud.handle({ type: 'dungeonBoss', monster: 1157, name: '' });
+    expect(counts.said[1]).toBe('Guardian has appeared!');
+  });
+
   it('DUNGEON_GOAL (2026-12-02): the timer and the goal list show in the run world only, and tick', () => {
     vi.spyOn(Date, 'now').mockReturnValue(now0);
     const { hud } = make();

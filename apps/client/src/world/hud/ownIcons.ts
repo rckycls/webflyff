@@ -56,6 +56,8 @@ import chestClosed from '../../icons/chest_closed.png';
 import chestGold from '../../icons/chest_gold.png';
 import chestPlatinum from '../../icons/chest_platinum.png';
 import chestSilver from '../../icons/chest_silver.png';
+// custom (owner 2026-12-06): the Dungeons window's picture of each dungeon, by its world (scripts/drawDungeonPictures.ts)
+import dungeonIvillis from '../../icons/dungeon_245.png';
 
 /** The applets' icon names in `APPLETS` (applets.ts) of the own icons. */
 export const OWN_ICON_FILES = {
@@ -121,6 +123,7 @@ export const OWN_ICONS: ReadonlyMap<string, string> = new Map([
   ['ui/chest_silver.png', chestSilver],
   ['ui/chest_gold.png', chestGold],
   ['ui/chest_platinum.png', chestPlatinum],
+  ['ui/dungeon_245.png', dungeonIvillis], // custom (owner 2026-12-06): Ivillis (world 245), the Dungeons window's
   ['ui/icon_jobchange.png', jobChange],
   ['ui/bare/icon_jobchange.png', jobChangeBare],
   ['ui/icon_redeemcode.png', redeemCode],

@@ -341,9 +341,10 @@ export class WorldSession {
   sendAssistUnbind(): void { this.playingCache()?.send(encodeAssistUnbind()); }
   /** custom (owner 2026-12-01): the daily dungeon's seven packets (world/dungeon.ts). */
   sendDungeonList(): void { this.playingCache()?.send(encodeDungeonList()); }
-  sendDungeonReadyCheck(worldId: number): void { this.playingCache()?.send(encodeDungeonReadyCheck(worldId)); }
+  /** owner 2026-12-06: and the difficulty (the index in the list row's). */
+  sendDungeonReadyCheck(worldId: number, difficulty = 0): void { this.playingCache()?.send(encodeDungeonReadyCheck(worldId, difficulty)); }
   sendDungeonReadyAnswer(ready: boolean): void { this.playingCache()?.send(encodeDungeonReadyAnswer(ready)); }
-  sendDungeonEnter(worldId: number): void { this.playingCache()?.send(encodeDungeonEnter(worldId)); }
+  sendDungeonEnter(worldId: number, difficulty = 0): void { this.playingCache()?.send(encodeDungeonEnter(worldId, difficulty)); }
   sendDungeonReturn(): void { this.playingCache()?.send(encodeDungeonReturn()); }
   sendDungeonLeave(): void { this.playingCache()?.send(encodeDungeonLeave()); }
   sendDungeonChestPick(slot: number): void { this.playingCache()?.send(encodeDungeonChestPick(slot)); }

@@ -210,5 +210,5 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
     ...(chat !== undefined ? { chat } : {}),
     ...(ultimate !== undefined ? { ultimate } : {}),
     ...(pets !== undefined ? { pets } : {}),
-  }));
+  }), (key) => store.url(key) !== null); // custom (owner 2026-12-06): Dark Ivillis's dark models, when converted
 }

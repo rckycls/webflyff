@@ -1,25 +1,33 @@
 // custom (owner 2026-12-01, the daily dungeon; docs/superpowers): the Dungeons window, from Start -> Extras. No window of
-// Neuz's: it is built from V15's controls as the Party Finder is (hud/party/partyFinderWindow.ts), 448 x 336.
+// Neuz's: it is built from V15's controls as the Party Finder is (hud/party/partyFinderWindow.ts). 2026-12-06 (owner, Dark
+// Ivillis: "make it bigger, I want more emphasis on the dungeon list"): 672 x 504, the list first.
 //
-//   the list     the dungeons the World sends (DUNGEON_LIST): the name, "Lv 45-70", the players "1-4", "Not cleared" or
-//                "Cleared" (clears this period against the clears a reset allows) and "Resets in 1 h 0 m", counting down;
-//                when the countdown reaches 0 the list is asked again (a new day or week began)
+//   the list     the dungeons the World sends (DUNGEON_LIST), one big row each: the dungeon's picture, its name, "Lv 45-70",
+//                "1-4 players", "Clears left 1/2" (the clears a reset allows less this period's) and "Resets in 1 h 0 m",
+//                counting down; when the countdown reaches 0 the list is asked again (a new day or week began)
+//   the details  beside the list: the chosen dungeon's picture, big, and its difficulties (Easy / Medium / Hard, the
+//                World's list): the chosen one's HP, damage and EXP rates and its boss drops. Solo, the player picks;
+//                in a party only the leader picks, and the members see the open check's
 //   the party    under the list while a ready check is open (DUNGEON_READY): each member and his state, or the reason a
 //                member cannot go (state 3)
-//   Ready check  the party leader's: asks the World for the check; a member, or a lone player in a party, hears the rule
-//   Enter        solo: goes in (a cleared dungeon says so); a party's leader: goes in once every member is ready. It is
-//                lit only then (a party's leader with every member ready, a lone player on a dungeon not cleared) and
-//                drawn in its disabled state otherwise, still answering a press with its line
+//   Ready check  the party leader's: asks the World for the check at the chosen difficulty (a pick while the check is
+//                open asks again: the World starts it over); a member, or a lone player in a party, hears the rule
+//   Enter        solo: goes in at the chosen difficulty (a dungeon with no clears left says so); a party's leader: goes
+//                in once every member is ready, at the check's. It is lit only then (a party's leader with every member
+//                ready, a lone player on a dungeon with clears left) and drawn in its disabled state otherwise, still
+//                answering a press with its line
 //   Return       only with a run to return to (the list's last number): back into it
 //   Leave        only inside a run (DUNGEON_RUN): asks first in a Yes / No box (the Duel Request's layout), as leaving is
 //                final; Yes takes the player out (2026-12-02: to the dungeon's SetLeavePos, Ivillis's Flaris). The goal
 //                list at the left has the same button (goalHud.ts), always in sight inside a run
 //
 // The status line counts down the run's "Leaving in N s." from the moment the World sent it.
-// The buttons are FlyffWeb's own pictures in V15's word-button template (scripts/drawDungeonButtons.ts, hud/ownIcons.ts).
+// The buttons are FlyffWeb's own pictures in V15's word-button template (scripts/drawDungeonButtons.ts, hud/ownIcons.ts);
+// so are the dungeons' pictures (`ui/dungeon_<world id>.png`, scripts/drawDungeonPictures.ts); a dungeon with none gets
+// the plain violet ground of style.css.
 // The phone: the window fitted whole, its rows taller for a finger (style.css).
 
-import type { DungeonEntry, DungeonReadyMember, ReadyState } from '@flyffweb/protocol';
+import type { DungeonDifficulty, DungeonEntry, DungeonReadyMember, ReadyState } from '@flyffweb/protocol';
 import type { UiArt } from '../hud/art';
 import { DUEL_CONFIRM } from '../hud/duel/duelWindows';
 import { ResWindow } from '../hud/resWindow';
@@ -29,10 +37,10 @@ import type { ResLayout } from '../hud/resWindow';
 export interface DungeonHost {
   /** DUNGEON_LIST: the list again. */
   ask(): void;
-  /** DUNGEON_READY_CHECK. */
-  readyCheck(worldId: number): void;
-  /** DUNGEON_ENTER. */
-  enter(worldId: number): void;
+  /** DUNGEON_READY_CHECK; 2026-12-06: at a difficulty (its index in the dungeon's list). */
+  readyCheck(worldId: number, difficulty: number): void;
+  /** DUNGEON_ENTER; 2026-12-06: at a difficulty (a party's: the check's). */
+  enter(worldId: number, difficulty: number): void;
   /** DUNGEON_RETURN. */
   returnToRun(): void;
   /** DUNGEON_LEAVE. */
@@ -53,6 +61,8 @@ export type DungeonReadyInfo =
   | {
       open: true; worldId: number; leaderId: number; leaderName: string; secondsLeft: number; canEnter: boolean;
       members: readonly DungeonReadyMember[];
+      /** 2026-12-06: the check's difficulty (0 when missing). */
+      difficulty?: number;
     };
 
 /** The player's run (a DUNGEON_RUN snapshot). */
@@ -63,9 +73,13 @@ export interface DungeonRunInfo {
   secondsToLeave: number;
   /** The clock (ms) at which the World's snapshot arrived: `secondsToLeave` counts down from it (now when missing). */
   receivedAt?: number;
+  /** 2026-12-06: the run's difficulty and its name ("Hard"; empty: not said). */
+  difficulty?: number;
+  difficultyName?: string;
 }
 
 export const ONLY_LEADER_LINE = 'Only the party leader can start the ready check.';
+export const ONLY_LEADER_DIFFICULTY_LINE = 'Only the party leader can choose the difficulty.';
 export const CLEARED_TODAY_LINE = 'You have already cleared this dungeon today.';
 export const CLEARED_WEEK_LINE = 'You have already cleared this dungeon this week.';
 export const LEAVE_QUESTION = "Leave the dungeon? You can't come back to this run.";
@@ -73,31 +87,31 @@ export const LEAVE_QUESTION = "Leave the dungeon? You can't come back to this ru
 /** The Leave button's question: the Duel Request's box (288 x 128, a text, Yes and No) with its own title. */
 const LEAVE_CONFIRM = { ...DUEL_CONFIRM, title: 'Leave Dungeon' };
 
-/** The columns: their key, their title, their left and width in the list (420 px across). */
-const COLUMNS: ReadonlyArray<[string, string, number, number]> = [
-  ['name', 'Dungeon', 0, 92], ['level', 'Level', 92, 74], ['players', 'Players', 166, 60], ['cleared', 'Status', 226, 74],
-  ['reset', 'Resets', 300, 120],
-];
-const MEMBER_COLUMNS: ReadonlyArray<[string, string, number, number]> = [['member', 'Member', 0, 170], ['state', 'Ready', 170, 250]];
+/** The members' columns: their key, their title, their left and width in the list (650 px across). */
+const MEMBER_COLUMNS: ReadonlyArray<[string, string, number, number]> = [['member', 'Member', 0, 240], ['state', 'Ready', 240, 410]];
 
 const READY_PICTURE = 'ui/buttready.png';
 const STATE_TEXT: Readonly<Record<ReadyState, string>> = { waiting: 'Waiting', ready: 'Ready', notReady: 'Not ready', cannot: "Can't go" };
 
+export const DUNGEONS_WIDTH = 672;
+export const DUNGEONS_HEIGHT = 504;
+
 function layout(mobile: boolean): ResLayout {
   return {
     title: 'Dungeons',
-    width: 448,
-    height: 336,
+    width: DUNGEONS_WIDTH,
+    height: DUNGEONS_HEIGHT,
     controls: [
-      { kind: 'static', id: 'WIDC_STATIC1', rect: [8, 8, 428, 26], group: 'WndEditTile200.tga' },
-      { kind: 'list', id: 'WIDC_LISTBOX1', rect: [8, 30, 428, 112], tile: 'WndEditTile00.tga' },
-      { kind: 'static', id: 'WIDC_STATIC3', rect: [8, 116, 428, 134], group: 'WndEditTile200.tga' },
-      { kind: 'list', id: 'WIDC_LISTBOX2', rect: [8, 138, 428, 238], tile: 'WndEditTile00.tga' },
-      { kind: 'static', id: 'WIDC_STATIC2', rect: [8, 244, 428, 262] },
-      { kind: 'button', id: 'WIDC_READY', rect: [24, 270, 120, 290], picture: READY_PICTURE, label: 'Ready check', quarter: 96 },
-      { kind: 'button', id: 'WIDC_ENTER', rect: [132, 270, 204, 290], picture: 'ui/buttenter.png', label: 'Enter', quarter: 72 },
-      { kind: 'button', id: 'WIDC_RETURN', rect: [216, 270, 288, 290], picture: 'ui/buttreturn.png', label: 'Return', quarter: 72 },
-      { kind: 'button', id: 'WIDC_LEAVE', rect: [300, 270, 372, 290], picture: 'ui/buttleave.png', label: 'Leave', quarter: 72 },
+      { kind: 'static', id: 'WIDC_STATIC1', rect: [8, 8, 404, 26], group: 'WndEditTile200.tga', text: 'Dungeons' },
+      { kind: 'list', id: 'WIDC_LISTBOX1', rect: [8, 30, 404, 288], tile: 'WndEditTile00.tga' },
+      { kind: 'custom', id: 'WIDC_CUSTOM1', rect: [412, 8, 652, 288], tile: 'WndEditTile00.tga' },
+      { kind: 'static', id: 'WIDC_STATIC3', rect: [8, 294, 652, 312], group: 'WndEditTile200.tga' },
+      { kind: 'list', id: 'WIDC_LISTBOX2', rect: [8, 316, 652, 406], tile: 'WndEditTile00.tga' },
+      { kind: 'static', id: 'WIDC_STATIC2', rect: [8, 412, 652, 430] },
+      { kind: 'button', id: 'WIDC_READY', rect: [156, 438, 252, 458], picture: READY_PICTURE, label: 'Ready check', quarter: 96 },
+      { kind: 'button', id: 'WIDC_ENTER', rect: [264, 438, 336, 458], picture: 'ui/buttenter.png', label: 'Enter', quarter: 72 },
+      { kind: 'button', id: 'WIDC_RETURN', rect: [348, 438, 420, 458], picture: 'ui/buttreturn.png', label: 'Return', quarter: 72 },
+      { kind: 'button', id: 'WIDC_LEAVE', rect: [432, 438, 504, 458], picture: 'ui/buttleave.png', label: 'Leave', quarter: 72 },
     ],
     frame: mobile ? { mobileScale: 1, fitWhole: true } : undefined,
   };
@@ -115,6 +129,29 @@ export function resetText(seconds: number): string {
   return `${s} s`;
 }
 
+/** "Clears left 1/2": the clears a reset allows less this period's. */
+export function clearsLeftText(dungeon: Pick<DungeonEntry, 'myClears' | 'clearsPerReset'>): string {
+  return `Clears left ${Math.max(0, dungeon.clearsPerReset - dungeon.myClears)}/${dungeon.clearsPerReset}`;
+}
+
+/** "x4", "x1.5": a rate the World gives in percent (400, 150). */
+export function rateText(percent: number): string {
+  return `x${Math.round(percent) / 100}`;
+}
+
+/** "HP x4 · Damage x4 · EXP x4 · Boss drops x2" */
+export function difficultyText(difficulty: DungeonDifficulty): string {
+  return [
+    `HP ${rateText(difficulty.hp)}`, `Damage ${rateText(difficulty.damage)}`, `EXP ${rateText(difficulty.exp)}`,
+    `Boss drops x${difficulty.bossDrops}`,
+  ].join(' · ');
+}
+
+/** The key of a dungeon's picture (FlyffWeb's own, hud/ownIcons.ts): `ui/dungeon_<world id>.png`. */
+export function dungeonPictureKey(worldId: number): string {
+  return `ui/dungeon_${worldId}.png`;
+}
+
 export class DungeonWindow {
   readonly window: ResWindow;
   /** Leave's Yes / No box (its element goes in the windows' layer with the window's). */
@@ -122,6 +159,8 @@ export class DungeonWindow {
   private dungeons: DungeonEntry[] = [];
   private returnWorldId = 0;
   private chosen = 0;
+  /** The difficulty chosen for each dungeon (by its world), Easy (0) until another is. */
+  private readonly difficulties = new Map<number, number>();
   private ready: DungeonReadyInfo = { open: false };
   private run: DungeonRunInfo = { inside: false, worldId: 0, scrollsLeft: null, secondsToLeave: 0 };
   /** The clock (ms) at which the list, the check and the run were received, and whether this list's end was asked for. */
@@ -134,7 +173,7 @@ export class DungeonWindow {
   /** The reset cells of the rows drawn (the tick rewrites only these and the status line). */
   private resetCells: HTMLElement[] = [];
 
-  constructor(art: UiArt, private readonly host: DungeonHost, private readonly doc: Document = document) {
+  constructor(private readonly art: UiArt, private readonly host: DungeonHost, private readonly doc: Document = document) {
     const mobile = doc.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true;
     const window = new ResWindow(layout(mobile), art, doc);
     window.frame.element.classList.add('hud-dungeons');
@@ -142,7 +181,6 @@ export class DungeonWindow {
     window.frame.overBag = true;
     window.frame.rememberAs = 'APP_DUNGEONS';
     window.frame.element.addEventListener('pointerdown', () => { this.pressed = true; }, true);
-    window.setContent('WIDC_STATIC1', this.header(COLUMNS));
     window.setContent('WIDC_STATIC3', this.header(MEMBER_COLUMNS));
     window.button('WIDC_READY').addEventListener('click', () => this.readyCheck());
     window.button('WIDC_ENTER').addEventListener('click', () => this.enter());
@@ -226,6 +264,12 @@ export class DungeonWindow {
     this.draw();
   }
 
+  /** The difficulty the window would ask for the dungeon `worldId` (its index; the open check's when one is). */
+  difficultyOf(worldId: number): number {
+    if (this.ready.open && this.ready.worldId === worldId && this.host.party().inParty) return this.ready.difficulty ?? 0;
+    return this.difficulties.get(worldId) ?? 0;
+  }
+
   // ---- the buttons
 
   private current(): DungeonEntry | undefined {
@@ -241,7 +285,7 @@ export class DungeonWindow {
       this.host.say(ONLY_LEADER_LINE);
       return;
     }
-    this.host.readyCheck(dungeon.worldId);
+    this.host.readyCheck(dungeon.worldId, this.difficulties.get(dungeon.worldId) ?? 0);
   }
 
   private enter(): void {
@@ -253,15 +297,32 @@ export class DungeonWindow {
         this.host.say(ONLY_LEADER_LINE);
         return;
       }
-      // the leader goes in once the World says every member is ready
-      if (this.ready.open && this.ready.canEnter) this.host.enter(this.ready.worldId);
+      // the leader goes in once the World says every member is ready, at the check's difficulty
+      if (this.ready.open && this.ready.canEnter) this.host.enter(this.ready.worldId, this.ready.difficulty ?? 0);
       return;
     }
     if (dungeon.myClears >= dungeon.clearsPerReset) {
       this.host.say(dungeon.kind === 'weekly' ? CLEARED_WEEK_LINE : CLEARED_TODAY_LINE);
       return;
     }
-    this.host.enter(dungeon.worldId);
+    this.host.enter(dungeon.worldId, this.difficulties.get(dungeon.worldId) ?? 0);
+  }
+
+  /**
+   * A difficulty pressed: solo, it is the one Enter asks for; a party's leader, the one the check asks for, and while his
+   * check of this dungeon is open, the check is asked again at it (the World starts it over); a member hears the rule.
+   */
+  private pickDifficulty(dungeon: DungeonEntry, index: number): void {
+    const party = this.host.party();
+    if (party.inParty && !party.isLeader) {
+      this.host.say(ONLY_LEADER_DIFFICULTY_LINE);
+      return;
+    }
+    this.difficulties.set(dungeon.worldId, index);
+    if (party.inParty && this.ready.open && this.ready.worldId === dungeon.worldId && (this.ready.difficulty ?? 0) !== index) {
+      this.host.readyCheck(dungeon.worldId, index);
+    }
+    this.drawDetails();
   }
 
   /** Leave asks first: leaving is final. 2026-12-02: the goal list's Leave button (goalHud.ts) asks the same. */
@@ -270,7 +331,7 @@ export class DungeonWindow {
     this.leaveConfirm.open('center');
   }
 
-  /** Enter "lights up for the leader" (the spec): a party's leader once every member is ready, a lone player on a dungeon not cleared. */
+  /** Enter "lights up for the leader" (the spec): a party's leader once every member is ready, a lone player with clears left. */
   private enterLit(): boolean {
     const party = this.host.party();
     if (party.inParty) return party.isLeader && this.ready.open && this.ready.canEnter;
@@ -307,6 +368,7 @@ export class DungeonWindow {
     this.window.button('WIDC_RETURN').hidden = this.returnWorldId === 0;
     this.window.button('WIDC_LEAVE').hidden = !this.run.inside;
     this.drawEnter();
+    this.drawDetails();
     this.window.setText('WIDC_STATIC2', this.statusLine());
   }
 
@@ -320,13 +382,21 @@ export class DungeonWindow {
     this.window.setText('WIDC_STATIC2', this.statusLine());
   }
 
+  /** The name of a dungeon's difficulty; '' for a dungeon of one (the World's "Normal": not said). */
+  private difficultyName(worldId: number, index: number): string {
+    const choices = this.dungeons.find((d) => d.worldId === worldId)?.difficulties ?? [];
+    return choices.length > 1 ? choices[index]?.name ?? '' : '';
+  }
+
   private statusLine(): string {
     if (this.ready.open) {
       const left = Math.max(0, this.ready.secondsLeft - Math.floor((this.now() - this.readyAt) / 1000));
-      return `Ready check: ${left} s${this.ready.canEnter ? ' - everyone is ready' : ''}`;
+      const name = this.difficultyName(this.ready.worldId, this.ready.difficulty ?? 0);
+      return `Ready check${name !== '' ? ` (${name})` : ''}: ${left} s${this.ready.canEnter ? ' - everyone is ready' : ''}`;
     }
     if (this.run.inside) {
       const parts = ['You are in the dungeon.'];
+      if ((this.run.difficultyName ?? '') !== '') parts.push(`Difficulty: ${this.run.difficultyName}.`);
       const leaving = this.run.secondsToLeave - Math.floor((this.now() - this.runAt) / 1000);
       if (this.run.secondsToLeave > 0 && leaving > 0) parts.push(`Leaving in ${leaving} s.`);
       if (this.run.scrollsLeft !== null) parts.push(`Resurrection scrolls: ${this.run.scrollsLeft}.`);
@@ -335,19 +405,41 @@ export class DungeonWindow {
     return this.dungeons.length === 0 ? 'No dungeons right now.' : '';
   }
 
+  /** A dungeon's picture on `element`: its own, or the plain ground (`data-plain`) when the build has none. */
+  private picture(element: HTMLElement, worldId: number): void {
+    const url = this.art.url(dungeonPictureKey(worldId));
+    if (url !== '') element.style.backgroundImage = `url(${JSON.stringify(url)})`;
+    element.toggleAttribute('data-plain', url === '');
+  }
+
+  private span(className: string, text = '', cell?: string): HTMLElement {
+    const span = this.doc.createElement('span');
+    span.className = className;
+    span.textContent = text;
+    if (cell !== undefined) span.dataset.cell = cell;
+    return span;
+  }
+
   private row(dungeon: DungeonEntry, index: number): HTMLElement {
     const row = this.doc.createElement('div');
+    row.className = 'hud-dungeons-row';
     row.setAttribute('role', 'option');
     row.dataset.dungeon = String(dungeon.worldId);
     row.setAttribute('aria-selected', String(index === this.chosen));
-    const values: Readonly<Record<string, string>> = {
-      name: dungeon.name,
-      level: `Lv ${dungeon.minLevel}-${dungeon.maxLevel}`,
-      players: dungeon.minPlayers === dungeon.maxPlayers ? String(dungeon.minPlayers) : `${dungeon.minPlayers}-${dungeon.maxPlayers}`,
-      cleared: dungeon.myClears >= dungeon.clearsPerReset ? 'Cleared' : 'Not cleared',
-      reset: `Resets in ${resetText(this.remaining(dungeon))}`,
-    };
-    for (const [key, , left, width] of COLUMNS) row.append(this.cell(key, values[key] ?? '', left, width));
+    const thumb = this.span('hud-dungeons-thumb');
+    this.picture(thumb, dungeon.worldId);
+    const players = dungeon.minPlayers === dungeon.maxPlayers ? String(dungeon.minPlayers) : `${dungeon.minPlayers}-${dungeon.maxPlayers}`;
+    const left = dungeon.clearsPerReset - dungeon.myClears;
+    const clears = this.span('hud-dungeons-clears', clearsLeftText(dungeon), 'clears');
+    clears.toggleAttribute('data-none', left <= 0);
+    row.append(
+      thumb,
+      this.span('hud-dungeons-name', dungeon.name, 'name'),
+      this.span('hud-dungeons-level', `Lv ${dungeon.minLevel}-${dungeon.maxLevel}`, 'level'),
+      this.span('hud-dungeons-players', `${players} players`, 'players'),
+      clears,
+      this.span('hud-dungeons-reset', `Resets in ${resetText(this.remaining(dungeon))}`, 'reset'),
+    );
     row.title = `${dungeon.name}: ${dungeon.kind === 'weekly' ? 'resets weekly' : 'resets daily'}`;
     row.addEventListener('click', () => {
       // on a phone the tap that opened the window must not choose a row
@@ -356,11 +448,54 @@ export class DungeonWindow {
     return row;
   }
 
+  /** The chosen dungeon beside the list: its picture, its name and kind, its difficulties and the chosen one's rates. */
+  private drawDetails(): void {
+    const dungeon = this.current();
+    if (dungeon === undefined) {
+      this.window.setContent('WIDC_CUSTOM1');
+      return;
+    }
+    const picture = this.span('hud-dungeons-picture');
+    this.picture(picture, dungeon.worldId);
+    picture.append(this.span('hud-dungeons-picture-name', dungeon.name));
+    const about = this.span('hud-dungeons-about',
+      `${dungeon.kind === 'weekly' ? 'Weekly' : 'Daily'} · Lv ${dungeon.minLevel}-${dungeon.maxLevel} · ${clearsLeftText(dungeon)}`);
+    const nodes: HTMLElement[] = [picture, about];
+    // the difficulties when there is a choice (a dungeon of one, the World's "Normal", shows none)
+    if (dungeon.difficulties.length > 1) {
+      const party = this.host.party();
+      const checked = this.difficultyOf(dungeon.worldId);
+      const group = this.doc.createElement('div');
+      group.className = 'hud-dungeons-difficulty';
+      group.setAttribute('role', 'radiogroup');
+      group.setAttribute('aria-label', 'Difficulty');
+      dungeon.difficulties.forEach((difficulty, index) => {
+        const button = this.doc.createElement('button');
+        button.type = 'button';
+        button.className = 'hud-dungeons-level-button';
+        button.setAttribute('role', 'radio');
+        button.setAttribute('aria-checked', String(index === checked));
+        button.dataset.difficulty = String(index);
+        button.dataset.name = difficulty.name.toLowerCase();
+        button.textContent = difficulty.name;
+        // a member sees the leader's choice: his buttons are not his to press (a press still says why)
+        button.toggleAttribute('data-locked', party.inParty && !party.isLeader);
+        button.addEventListener('click', () => {
+          if (this.pressed) this.pickDifficulty(dungeon, index);
+        });
+        group.append(button);
+      });
+      const chosen = dungeon.difficulties[checked] ?? dungeon.difficulties[0]!;
+      nodes.push(group, this.span('hud-dungeons-rates', difficultyText(chosen)));
+    }
+    this.window.setContent('WIDC_CUSTOM1', ...nodes);
+  }
+
   private memberRow(member: DungeonReadyMember): HTMLElement {
     const row = this.doc.createElement('div');
     row.dataset.member = String(member.playerId);
     const state = member.state === 'cannot' && member.reason !== '' ? member.reason : STATE_TEXT[member.state];
-    row.append(this.cell('member', member.name, 0, 170), this.cell('state', state, 170, 250));
+    row.append(this.cell('member', member.name, 0, 240), this.cell('state', state, 240, 410));
     row.dataset.state = member.state;
     return row;
   }
@@ -373,10 +508,7 @@ export class DungeonWindow {
   }
 
   private cell(key: string, text: string, left: number, width: number): HTMLElement {
-    const cell = this.doc.createElement('span');
-    cell.className = 'hud-dungeons-cell';
-    cell.dataset.cell = key;
-    cell.textContent = text;
+    const cell = this.span('hud-dungeons-cell', text, key);
     cell.style.left = `${left}px`;
     cell.style.width = `${width}px`;
     return cell;
@@ -388,6 +520,7 @@ export class DungeonWindow {
       row.setAttribute('aria-selected', String(i === index));
     });
     this.drawEnter();
+    this.drawDetails();
   }
 
   // ---- the clock

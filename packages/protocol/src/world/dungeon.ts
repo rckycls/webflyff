@@ -2,27 +2,31 @@
 // patches/2026-12-01-daily-dungeon.patch adds the packets and snapshots to the World.
 //
 //   packet    PACKETTYPE_DUNGEON_LIST 0x8FFF0150, web client -> World: empty, asks for the list
-//   packet    PACKETTYPE_DUNGEON_READY_CHECK 0x8FFF0151: u32 world id
+//   packet    PACKETTYPE_DUNGEON_READY_CHECK 0x8FFF0151: u32 world id; owner 2026-12-06 BYTE difficulty (index in the list row)
 //   packet    PACKETTYPE_DUNGEON_READY_ANSWER 0x8FFF0152: BYTE 1 ready, 0 not
-//   packet    PACKETTYPE_DUNGEON_ENTER 0x8FFF0153: u32 world id
+//   packet    PACKETTYPE_DUNGEON_ENTER 0x8FFF0153: u32 world id; owner 2026-12-06 BYTE difficulty (solo; a party: its check's)
 //   packet    PACKETTYPE_DUNGEON_RETURN 0x8FFF0154: empty
 //   packet    PACKETTYPE_DUNGEON_LEAVE 0x8FFF0155: empty
 //   packet    PACKETTYPE_DUNGEON_CHEST_PICK 0x8FFF0156: BYTE slot 0-3
 //   snapshot  SNAPSHOTTYPE_DUNGEON_LIST 0x9A05, World -> web client, under the player's own id: BYTE count, then per
 //             dungeon u32 world id, name, BYTE kind (0 daily, 1 weekly), WORD min level, WORD max level, BYTE min players,
-//             BYTE max players, BYTE clears per reset, BYTE my clears, DWORD seconds to reset; then u32 the world id of a run
-//             to Return to (0 none)
+//             BYTE max players, BYTE clears per reset, BYTE my clears, DWORD seconds to reset, (owner 2026-12-06) BYTE
+//             difficulties, per difficulty its name, WORD HP %, WORD damage %, WORD EXP %, BYTE boss drop rolls; then u32 the
+//             world id of a run to Return to (0 none)
 //   snapshot  SNAPSHOTTYPE_DUNGEON_READY 0x9A06: BYTE open (0 closed, nothing more), u32 world id, u32 leader id, leader
 //             name, BYTE seconds left, BYTE can enter, BYTE n, per member u32 id, name, BYTE state (0 waiting, 1 ready,
-//             2 not ready, 3 cannot go), reason
+//             2 not ready, 3 cannot go), reason; (owner 2026-12-06) BYTE difficulty
 //   snapshot  SNAPSHOTTYPE_DUNGEON_CHEST 0x9A07: BYTE phase; 0 offer: BYTE seconds left; 1 result: BYTE picked, 4 x BYTE
 //             kind (0 bronze .. 3 platinum), u32 item id, WORD count, BYTE mailed
 //   snapshot  SNAPSHOTTYPE_DUNGEON_RUN 0x9A08: BYTE inside, u32 world id, BYTE scrolls left (255 no limit), WORD seconds
-//             until sent back (0 no countdown)
+//             until sent back (0 no countdown); (owner 2026-12-06) BYTE difficulty, its name
 //   snapshot  SNAPSHOTTYPE_DUNGEON_GOAL 0x9A0B (owner 2026-12-02, docs/daily-dungeon goals-walls-timer spec; 0x9A0A is the
 //             advance-assist branch's): BYTE inside (0: nothing follows), u32 world id, u32 seconds elapsed since the run
 //             started (frozen at the clear), BYTE running, BYTE goal (1-based, 0 none), BYTE goals, the goal's title, BYTE
-//             lines, per line u32 monster id, WORD killed, WORD total; BYTE walls, per wall f32 x1, z1, x2, z2 (server x/z)
+//             lines, per line u32 monster id, WORD killed, WORD total; BYTE walls, per wall f32 x1, z1, x2, z2 (server x/z);
+//             (owner 2026-12-06) the dungeon's name, the difficulty's name (the header "Dark Ivillis · Hard · Goal 1 of 3")
+//   snapshot  SNAPSHOTTYPE_DUNGEON_BOSS 0x9A0C (owner 2026-12-06, Dark Ivillis): u32 monster (MoverProp id), its name; to the
+//             run's members inside when a boss appears (a system line and a big banner)
 
 import type { ArReader } from '../ar/ArReader';
 import { PacketType } from '../constants';
@@ -33,6 +37,7 @@ import { clientPacket } from './packet';
 export const DungeonMessageType = {
   DUNGEON_LIST: 0x9a05, DUNGEON_READY: 0x9a06, DUNGEON_CHEST: 0x9a07, DUNGEON_RUN: 0x9a08,
   DUNGEON_GOAL: 0x9a0b, // owner 2026-12-02: the goal list, the elapsed time and the walls
+  DUNGEON_BOSS: 0x9a0c, // owner 2026-12-06: a boss of the player's run appeared
 } as const;
 
 /** A name's buffer as the World's strings are read elsewhere (`MAX_PLAYER`); reasons and dungeon names are shorter. */
@@ -47,6 +52,16 @@ const LIST_KINDS: readonly DungeonEntry['kind'][] = ['daily', 'weekly'];
 export type ReadyState = 'waiting' | 'ready' | 'notReady' | 'cannot';
 const READY_STATES: readonly ReadyState[] = ['waiting', 'ready', 'notReady', 'cannot'];
 
+/** owner 2026-12-06: a way to run a dungeon (AddDifficulty in RunDungeon.lua); HP, damage and EXP in percent (200 = x2). */
+export interface DungeonDifficulty {
+  name: string;
+  hp: number;
+  damage: number;
+  exp: number;
+  /** A boss's drop rolls (2 = double drops). */
+  bossDrops: number;
+}
+
 export interface DungeonEntry {
   worldId: number;
   name: string;
@@ -58,6 +73,8 @@ export interface DungeonEntry {
   clearsPerReset: number;
   myClears: number;
   secondsToReset: number;
+  /** owner 2026-12-06: in order (Easy first); the World sends at least one. */
+  difficulties: DungeonDifficulty[];
 }
 
 export interface DungeonReadyMember {
@@ -98,6 +115,9 @@ export interface DungeonGoal {
   title: string;
   lines: DungeonGoalLine[];
   walls: DungeonWall[];
+  /** owner 2026-12-06: the dungeon's and the difficulty's names, for the header. */
+  dungeon: string;
+  difficultyName: string;
 }
 
 export type DungeonMessage =
@@ -107,18 +127,22 @@ export type DungeonMessage =
   | { type: 'dungeonReady'; open: false }
   | {
       type: 'dungeonReady'; open: true; worldId: number; leaderId: number; leaderName: string; secondsLeft: number;
-      canEnter: boolean; members: DungeonReadyMember[];
+      canEnter: boolean; members: DungeonReadyMember[]; difficulty: number;
     }
   | { type: 'dungeonChest'; phase: 'offer'; secondsLeft: number }
   | ({ type: 'dungeonChest'; phase: 'result' } & DungeonChestResult)
-  | { type: 'dungeonRun'; inside: boolean; worldId: number; scrollsLeft: number | null; secondsToLeave: number };
+  | {
+      type: 'dungeonRun'; inside: boolean; worldId: number; scrollsLeft: number | null; secondsToLeave: number;
+      difficulty: number; difficultyName: string;
+    }
+  | { type: 'dungeonBoss'; monster: number; name: string };
 
 /** The packets as the pretend servers read them (`decodeWorldPacket`). */
 export type DungeonPacket =
   | { type: 'dungeonListAsk' }
-  | { type: 'dungeonReadyCheck'; worldId: number }
+  | { type: 'dungeonReadyCheck'; worldId: number; difficulty: number }
   | { type: 'dungeonReadyAnswer'; ready: boolean }
-  | { type: 'dungeonEnter'; worldId: number }
+  | { type: 'dungeonEnter'; worldId: number; difficulty: number }
   | { type: 'dungeonReturn' }
   | { type: 'dungeonLeave' }
   | { type: 'dungeonChestPick'; slot: number };
@@ -127,22 +151,30 @@ function checkId(id: number): void {
   if (!Number.isInteger(id) || id < 0 || id > 0xffffffff) throw new RangeError('invalid id');
 }
 
+function checkDifficulty(difficulty: number): void {
+  if (!Number.isInteger(difficulty) || difficulty < 0 || difficulty > 255) throw new RangeError('invalid difficulty');
+}
+
 export function encodeDungeonList(): Uint8Array {
   return clientPacket(PacketType.DUNGEON_LIST).toBytes();
 }
 
-export function encodeDungeonReadyCheck(worldId: number): Uint8Array {
+/** owner 2026-12-06: `difficulty` is the index in the list row's difficulties; a new check at another one asks everyone again. */
+export function encodeDungeonReadyCheck(worldId: number, difficulty = 0): Uint8Array {
   checkId(worldId);
-  return clientPacket(PacketType.DUNGEON_READY_CHECK).u32(worldId).toBytes();
+  checkDifficulty(difficulty);
+  return clientPacket(PacketType.DUNGEON_READY_CHECK).u32(worldId).u8(difficulty).toBytes();
 }
 
 export function encodeDungeonReadyAnswer(ready: boolean): Uint8Array {
   return clientPacket(PacketType.DUNGEON_READY_ANSWER).u8(ready ? 1 : 0).toBytes();
 }
 
-export function encodeDungeonEnter(worldId: number): Uint8Array {
+/** owner 2026-12-06: `difficulty` counts for a solo player; a party enters at its ready check's. */
+export function encodeDungeonEnter(worldId: number, difficulty = 0): Uint8Array {
   checkId(worldId);
-  return clientPacket(PacketType.DUNGEON_ENTER).u32(worldId).toBytes();
+  checkDifficulty(difficulty);
+  return clientPacket(PacketType.DUNGEON_ENTER).u32(worldId).u8(difficulty).toBytes();
 }
 
 export function encodeDungeonReturn(): Uint8Array {
@@ -162,9 +194,13 @@ export function encodeDungeonChestPick(slot: number): Uint8Array {
 export function readDungeonPacket(packetType: number, r: ArReader): DungeonPacket {
   switch (packetType) {
     case PacketType.DUNGEON_LIST: r.expectEnd(); return { type: 'dungeonListAsk' };
-    case PacketType.DUNGEON_READY_CHECK: { const worldId = r.u32(); r.expectEnd(); return { type: 'dungeonReadyCheck', worldId }; }
+    case PacketType.DUNGEON_READY_CHECK: {
+      const worldId = r.u32(), difficulty = r.u8(); r.expectEnd(); return { type: 'dungeonReadyCheck', worldId, difficulty };
+    }
     case PacketType.DUNGEON_READY_ANSWER: { const ready = r.u8() !== 0; r.expectEnd(); return { type: 'dungeonReadyAnswer', ready }; }
-    case PacketType.DUNGEON_ENTER: { const worldId = r.u32(); r.expectEnd(); return { type: 'dungeonEnter', worldId }; }
+    case PacketType.DUNGEON_ENTER: {
+      const worldId = r.u32(), difficulty = r.u8(); r.expectEnd(); return { type: 'dungeonEnter', worldId, difficulty };
+    }
     case PacketType.DUNGEON_RETURN: r.expectEnd(); return { type: 'dungeonReturn' };
     case PacketType.DUNGEON_LEAVE: r.expectEnd(); return { type: 'dungeonLeave' };
     case PacketType.DUNGEON_CHEST_PICK: { const slot = r.u8(); r.expectEnd(); return { type: 'dungeonChestPick', slot }; }
@@ -191,7 +227,17 @@ function readDungeonList(r: ArReader): DungeonMessage {
     const minPlayers = r.u8(), maxPlayers = r.u8();
     const clearsPerReset = r.u8(), myClears = r.u8();
     const secondsToReset = r.u32();
-    dungeons.push({ worldId, name, kind, minLevel, maxLevel, minPlayers, maxPlayers, clearsPerReset, myClears, secondsToReset });
+    const difficultyCount = r.u8();
+    const difficulties: DungeonDifficulty[] = [];
+    for (let k = 0; k < difficultyCount; k++) {
+      const difficultyName = r.string(NAME_BUFFER);
+      const hp = r.u16(), damage = r.u16(), exp = r.u16();
+      const bossDrops = r.u8();
+      difficulties.push({ name: difficultyName, hp, damage, exp, bossDrops });
+    }
+    dungeons.push({
+      worldId, name, kind, minLevel, maxLevel, minPlayers, maxPlayers, clearsPerReset, myClears, secondsToReset, difficulties,
+    });
   }
   const returnWorldId = r.u32();
   return { type: 'dungeonList', dungeons, returnWorldId };
@@ -212,7 +258,8 @@ function readDungeonReady(r: ArReader): DungeonMessage {
     const reason = r.string(REASON_BUFFER);
     members.push({ playerId, name, state, reason });
   }
-  return { type: 'dungeonReady', open: true, worldId, leaderId, leaderName, secondsLeft, canEnter, members };
+  const difficulty = r.u8();
+  return { type: 'dungeonReady', open: true, worldId, leaderId, leaderName, secondsLeft, canEnter, members, difficulty };
 }
 
 function readDungeonChest(r: ArReader): DungeonMessage {
@@ -229,7 +276,11 @@ function readDungeonRun(r: ArReader): DungeonMessage {
   const worldId = r.u32();
   const scrolls = r.u8();
   const secondsToLeave = r.u16();
-  return { type: 'dungeonRun', inside, worldId, scrollsLeft: scrolls === 255 ? null : scrolls, secondsToLeave };
+  const difficulty = r.u8();
+  const difficultyName = r.string(NAME_BUFFER);
+  return {
+    type: 'dungeonRun', inside, worldId, scrollsLeft: scrolls === 255 ? null : scrolls, secondsToLeave, difficulty, difficultyName,
+  };
 }
 
 function readDungeonGoal(r: ArReader): DungeonMessage {
@@ -249,7 +300,15 @@ function readDungeonGoal(r: ArReader): DungeonMessage {
   const wallCount = r.u8();
   const walls: DungeonWall[] = [];
   for (let i = 0; i < wallCount; i++) walls.push([r.f32(), r.f32(), r.f32(), r.f32()]);
-  return { type: 'dungeonGoal', inside: true, worldId, elapsed, running, goal, goals, title, lines, walls };
+  const dungeon = r.string(DUNGEON_NAME_BUFFER);
+  const difficultyName = r.string(NAME_BUFFER);
+  return { type: 'dungeonGoal', inside: true, worldId, elapsed, running, goal, goals, title, lines, walls, dungeon, difficultyName };
+}
+
+function readDungeonBoss(r: ArReader): DungeonMessage {
+  const monster = r.u32();
+  const name = r.string(NAME_BUFFER);
+  return { type: 'dungeonBoss', monster, name };
 }
 
 export const DUNGEON_READERS: ReadonlyArray<[number, (r: ArReader) => DungeonMessage]> = [
@@ -258,4 +317,5 @@ export const DUNGEON_READERS: ReadonlyArray<[number, (r: ArReader) => DungeonMes
   [DungeonMessageType.DUNGEON_CHEST, readDungeonChest],
   [DungeonMessageType.DUNGEON_RUN, readDungeonRun],
   [DungeonMessageType.DUNGEON_GOAL, readDungeonGoal],
+  [DungeonMessageType.DUNGEON_BOSS, readDungeonBoss],
 ];

@@ -2,17 +2,19 @@
 // scripted world server, on the desktop and as a phone: Start -> Extras -> Dungeons, a solo run to the chests, the leader's
 // ready check, a member's prompt, and the windows whole on the screen above the task bar. Webby is player 500; Lead, player
 // 70002. Pictures of each window are written to the folder in DUNGEON_SHOTS, when that is set, as the tests drive them.
+// 2026-12-06 (Dark Ivillis): the big rows with the clears left, the Easy/Medium/Hard buttons beside the list (Enter goes in
+// at the one pressed), and the chest's 2 s reveal: the picked kind shows and shakes, then all four open.
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { PacketType, decodeWorldPacket } from '@flyffweb/protocol';
-import type { DungeonEntry, PartyBlock } from '@flyffweb/protocol';
+import type { PartyBlock } from '@flyffweb/protocol';
 import {
-  createWorldScript, writeAddSelf, writeDungeonChestOffer, writeDungeonChestResult, writeDungeonList, writeDungeonReady,
+  DARK_IVILLIS_DIFFICULTIES, createWorldScript, writeAddSelf, writeDungeonChestOffer, writeDungeonChestResult, writeDungeonList, writeDungeonReady,
   writeDungeonRun, writePartyMember,
 } from '@flyffweb/testkit';
-import type { WorldScript } from '@flyffweb/testkit';
+import type { DungeonEntryInput, WorldScript } from '@flyffweb/testkit';
 import { MADRIGAL, SELF_ID, SQUARE, enterFlaris, playGateway, self, sentOf } from './worldHarness';
 import type { Gateway } from './worldHarness';
 
@@ -21,7 +23,7 @@ test.setTimeout(120_000);
 const WEBBY = 500;
 const LEAD = 70002;
 const IVILLIS = 245;
-const IVILLIS_ENTRY: DungeonEntry = {
+const IVILLIS_ENTRY: DungeonEntryInput = {
   worldId: IVILLIS, name: 'Ivillis', kind: 'daily', minLevel: 15, maxLevel: 120, minPlayers: 1, maxPlayers: 4, clearsPerReset: 1,
   myClears: 0, secondsToReset: 3600,
 };
@@ -86,7 +88,7 @@ test('solo: the list, Enter, the run, and the four chests', async ({ page }) => 
   gateway.pushCache(script.later([soloList()]));
   const row = page.locator('.hud-dungeons [data-dungeon="245"]');
   await expect(row).toBeVisible();
-  await expect(row.locator('[data-cell]')).toHaveText(['Ivillis', 'Lv 15-120', '1-4', 'Not cleared', /^Resets in 1 h/]);
+  await expect(row.locator('[data-cell]')).toHaveText(['Ivillis', 'Lv 15-120', '1-4 players', 'Clears left 1/1', /^Resets in 1 h/]);
   await expectWhole(page, '.hud-dungeons');
   // alone, on a dungeon not cleared, Enter is lit
   await expect(page.locator('.hud-dungeons [data-control="WIDC_ENTER"]')).not.toHaveAttribute('data-unlit');
@@ -244,5 +246,62 @@ test('the chest window holds four chests and the reward, with the mail line too,
     expect(box.x).toBeGreaterThanOrEqual(frame.x + 4);
     expect(box.r).toBeLessThanOrEqual(frame.x + frame.width - 4);
     expect(box.b).toBeLessThanOrEqual(frame.y + frame.height - 8);
+  }
+});
+
+test('2026-12-06 Dark Ivillis: the difficulty buttons, Enter at Hard, and the chest shown, shaking, then open', async ({ page }) => {
+  const script = scriptOf();
+  const gateway = await playGateway(page, script);
+  await enterFlaris(page);
+  await openDungeons(page);
+  const dark: DungeonEntryInput = {
+    ...IVILLIS_ENTRY, name: 'Dark Ivillis', clearsPerReset: 2, myClears: 1, difficulties: DARK_IVILLIS_DIFFICULTIES,
+  };
+  gateway.pushCache(script.later([writeDungeonList(SELF_ID, [dark], 0)]));
+  const row = page.locator('.hud-dungeons [data-dungeon="245"]');
+  await expect(row.locator('[data-cell]')).toHaveText(['Dark Ivillis', 'Lv 15-120', '1-4 players', 'Clears left 1/2', /^Resets in 1 h/]);
+  const levels = page.locator('.hud-dungeons [data-difficulty]');
+  await expect(levels).toHaveText(['Easy', 'Medium', 'Hard']);
+  await expect(levels.nth(0)).toHaveAttribute('aria-checked', 'true');
+  await levels.nth(2).click();
+  await expect(levels.nth(2)).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('.hud-dungeons .hud-dungeons-rates')).toHaveText('HP x4 · Damage x4 · EXP x4 · Boss drops x2');
+  await expectWhole(page, '.hud-dungeons');
+  await shot(page, 'dungeons-dark-hard', '.hud-dungeons');
+  await page.locator('.hud-dungeons [data-control="WIDC_ENTER"]').click();
+  await expect.poll(() => sentOf(gateway, PacketType.DUNGEON_ENTER).length).toBe(1);
+  expect(decoded(gateway, PacketType.DUNGEON_ENTER)[0]).toMatchObject({ type: 'dungeonEnter', worldId: IVILLIS, difficulty: 2 });
+  await page.locator('.hud-dungeons .hud-window-close').click();
+
+  gateway.pushCache(script.later([
+    writeDungeonRun(SELF_ID, { inside: true, worldId: IVILLIS, scrollsLeft: 3, secondsToLeave: 0, difficulty: 2, difficultyName: 'Hard' }),
+    writeDungeonChestOffer(SELF_ID, 15),
+  ]));
+  const chests = page.locator('.hud-dungeon-chest [data-chest]');
+  await expect(chests).toHaveCount(4);
+  await chests.nth(1).click();
+  await expect.poll(() => sentOf(gateway, PacketType.DUNGEON_CHEST_PICK).length).toBe(1);
+  gateway.pushCache(script.later([
+    writeDungeonChestResult(SELF_ID, { picked: 1, kinds: ['bronze', 'platinum', 'silver', 'gold'], itemId: 20283, count: 1, mailed: false }),
+  ]));
+  // at once: the picked chest's kind, shaking; the other three still closed, no reward yet
+  await expect(chests.nth(1)).toHaveClass(/\bis-shaking\b/);
+  await expect(chests.nth(1)).toHaveAttribute('data-tier', 'platinum');
+  await expect(page.locator('.hud-dungeon-chest [data-chest-word]').nth(1)).toHaveText('Platinum');
+  for (const i of [0, 2, 3]) await expect(chests.nth(i)).toHaveAttribute('data-kind', 'closed');
+  await expect(page.locator('.hud-dungeon-chest [data-control="WIDC_SECONDS"]')).toHaveText('Platinum chest! Opening...');
+  if (SHOTS !== undefined) {
+    fs.mkdirSync(SHOTS, { recursive: true });
+    await page.screenshot({ path: path.join(SHOTS, `${isPhone() ? 'phone' : 'desktop'}-chest-shaking.png`) });
+  }
+  // 2 s later: all four open, the picked one opening, the reward said
+  await expect(chests.nth(1)).toHaveClass(/\bis-opening\b/, { timeout: 4_000 });
+  await expect(chests.nth(0)).toHaveAttribute('data-kind', 'bronze');
+  await expect(chests.nth(3)).toHaveAttribute('data-kind', 'gold');
+  await expect(page.locator('.hud-dungeon-chest [data-control="WIDC_REWARD"]')).not.toHaveText('');
+  await expectWhole(page, '.hud-dungeon-chest');
+  if (SHOTS !== undefined) {
+    await page.waitForTimeout(900);
+    await page.screenshot({ path: path.join(SHOTS, `${isPhone() ? 'phone' : 'desktop'}-chest-open.png`) });
   }
 });
