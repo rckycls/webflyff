@@ -23,6 +23,8 @@ import fullscreenExitBare from '../../icons/bare/icon_fullscreenexit.png';
 import itemDirectory from '../../icons/icon_itemdirectory.png';
 import itemDirectoryBare from '../../icons/bare/icon_itemdirectory.png';
 import petFilter from '../../icons/icon_petfilter.png';
+import quickSell from '../../icons/icon_quicksell.png';
+import quickSellBare from '../../icons/bare/icon_quicksell.png';
 import redeemCode from '../../icons/icon_redeemcode.png';
 import redeemCodeBare from '../../icons/bare/icon_redeemcode.png';
 import siegeRanking from '../../icons/icon_siegeranking.png';
@@ -70,6 +72,7 @@ export const OWN_ICON_FILES = {
   redeemCode: 'Icon_RedeemCode.png',
   itemDirectory: 'Icon_ItemDirectory.png',
   vote: 'Icon_Vote.png',
+  quickSell: 'Icon_QuickSell.png', // custom (owner 2026-12-08): the Quick Sell window
 } as const;
 
 /**
@@ -132,6 +135,8 @@ export const OWN_ICONS: ReadonlyMap<string, string> = new Map([
   ['ui/bare/icon_itemdirectory.png', itemDirectoryBare],
   ['ui/icon_vote.png', vote],
   ['ui/bare/icon_vote.png', voteBare],
+  ['ui/icon_quicksell.png', quickSell], // custom (owner 2026-12-08): the Quick Sell window's
+  ['ui/bare/icon_quicksell.png', quickSellBare],
   // custom (owner 2026-11-27): the full screen button's two icons (hud/fullscreenButton.ts), frameless only
   ['ui/bare/icon_fullscreen.png', fullscreenBare],
   ['ui/bare/icon_fullscreenexit.png', fullscreenExitBare],

@@ -33,6 +33,13 @@ const SHOP_TABS = 4;
 const BUYBACK_TAB = SHOP_TABS;
 /** The Buyback tab's empty line. */
 export const BUYBACK_EMPTY = 'Items you sell stay here for 30 minutes.';
+/**
+ * custom (owner 2026-12-08, "a dedicated quick sell/buy window where you can open anywhere"): the window as Quick Sell, its
+ * Sell tab's lines with nothing ticked (Select on) and with Select off.
+ */
+export const QUICK_SELL_TITLE = 'Quick Sell';
+export const QUICK_SELL_EMPTY = 'Tap the items in your bag to tick them, then press Sell.';
+export const QUICK_SELL_ONE = 'Tap an item in your bag to sell it, or press Select to tick many.';
 
 interface ShopActions {
   open(id: number): void; close(): void;
@@ -53,6 +60,12 @@ interface ShopActions {
   buybackList?(): void;
   /** custom (owner 2026-12-01, Shop Buyback): buy the sale `key` back, whole (the World checks the penya and room). */
   buyback?(key: number): void;
+  /**
+   * custom (owner 2026-12-08): Quick Sell's sale and buy-back (QUICK_SELL / QUICK_BUYBACK), with no vendor NPC; `quiet` as
+   * `sell`'s. Without them the Quick Sell window sells nothing.
+   */
+  quickSell?(id: number, count: number, quiet?: boolean): void;
+  quickBuyback?(key: number): void;
 }
 /** custom (owner 2026-12-01): a `buyback` selection's id is the sale's key. */
 type Selection = { kind: 'buy' | 'sell' | 'buyback'; tab: number; id: number; itemId: number };
@@ -76,6 +89,8 @@ export class ShopWindow {
   private picking = false;
   private readonly ticked = new Set<number>();
   private run: BulkRun | null = null;
+  /** custom (owner 2026-12-08): the window is open as Quick Sell (`openQuick`): no vendor, a Sell tab and the Buyback tab. */
+  private quick = false;
   private id: number | null = null;
   private name = '';
   private metadata: WebNpc | undefined;
@@ -110,7 +125,7 @@ export class ShopWindow {
     this.status = doc.createElement('p'); this.status.setAttribute('role', 'status'); this.status.className = 'shop-feedback'; this.status.hidden = true;
     this.frame.onClose = () => {
       this.hideDetails(); this.confirms.close(); if (this.id !== null) this.actions.close(); this.id = null; this.tabs = null; this.selection = null; this.pending = null; this.pad = null;
-      this.stopBulk(); this.onClosed?.();
+      this.stopBulk(); this.quick = false; this.onClosed?.();
     };
     this.confirms = new ShopConfirmWindows(art, doc);
     // 2026-11-20 (mouse-drag-ui): a bag item dropped on the shop sells it (CWndShop::OnChildNotify's WIN_ITEMDROP)
@@ -128,9 +143,33 @@ export class ShopWindow {
     if (!this.valid(id)) return;
     this.frame.close(); this.metadata = metadata; this.id = id; this.name = name; this.tabs = null; this.tab = 0; this.selection = null;
     this.pending = null; this.revision = -1; this.gold = -1; this.setStatus(''); this.stopBulk(); this.buybacks = null;
+    this.frame.setTitle('Shop');
     this.frame.open({ x: 240, y: 70 }); this.update(); this.onOpen?.(); this.actions.open(id);
     this.actions.buybackList?.();
   }
+  /**
+   * custom (owner 2026-12-08, "a dedicated quick sell/buy window where you can open anywhere you can select items in your
+   * inventory like you open a shop and then click sell in the window and you can buyback items as well"): this window as
+   * Quick Sell, opened from the Start menu or the task bar with no NPC near. It has a Sell tab (the bag's ticked items)
+   * and the Buyback tab. The bag opens beside it with Select on; Sell sells the ticked items (QUICK_SELL), Buy buys a
+   * sale back (QUICK_BUYBACK). The World makes a shop's checks itself, and those of opening a shop (no trade, personal
+   * shop or bank). It needs no CloseShop and stays open while walking.
+   */
+  openQuick(): void {
+    this.frame.close(); this.metadata = undefined; this.id = null; this.name = QUICK_SELL_TITLE; this.tabs = null; this.tab = 0;
+    this.selection = null; this.pending = null; this.revision = -1; this.gold = -1; this.setStatus(''); this.stopBulk(); this.buybacks = null;
+    this.quick = true; this.picking = true;
+    this.frame.setTitle(QUICK_SELL_TITLE);
+    this.frame.open({ x: 240, y: 70 }); this.update(); this.onOpen?.();
+    this.actions.buybackList?.();
+  }
+  /** custom (owner 2026-12-08): the Start menu's and the task bar's Quick Sell: opens it, or closes it when open. */
+  toggleQuick(): void {
+    if (this.isQuick) this.frame.close();
+    else this.openQuick();
+  }
+  /** custom (owner 2026-12-08): the window is open as Quick Sell. */
+  get isQuick(): boolean { return this.quick && this.frame.isOpen; }
   receive(id: number, tabs: InventoryItem[][]): void {
     if (id !== this.id || !this.check()) return;
     this.tabs = tabs; this.selection = null; this.pending = null; this.pad = null; this.setStatus('');
@@ -193,6 +232,7 @@ export class ShopWindow {
     return selection.kind === 'buy' ? vipShopPrice(cost, sellBack, selection.itemId, ownVipLevel()) : sellBack;
   }
   private check(): boolean {
+    if (this.quick) return this.frame.isOpen; // custom (2026-12-08): Quick Sell has no vendor to check
     if (this.id === null || !this.frame.isOpen) return false;
     if (!this.valid(this.id)) { this.frame.close(); return false; }
     return true;
@@ -241,6 +281,8 @@ export class ShopWindow {
       this.selection = null;
       for (const cell of this.frame.body.querySelectorAll('[data-stock-id].is-selected, [data-buyback-key].is-selected')) cell.classList.remove('is-selected');
     }
+    // custom (2026-12-08): Quick Sell's Sell tab lists the ticks, so a tick shows it
+    if (this.quick && this.tab === BUYBACK_TAB) { this.tab = 0; this.buybackStamp = -1; }
     if (this.ticked.delete(id)) { this.pickChanged(); return; }
     const refusal = sellRefusal(item, this.data.itemProps.get(item.itemId), own.equipmentObjectIds.includes(id), this.actions.held?.(id) === true);
     if (refusal === 'equipped') { this.setStatus(this.data.texts.get('TID_GAME_EQUIPTRADE')?.text ?? 'Equipped items cannot be sold.'); return; }
@@ -252,7 +294,9 @@ export class ShopWindow {
   private pickChanged(): void {
     const count = this.ticked.size;
     this.setStatus(count === 0 ? '' : `${count} ${count === 1 ? 'item' : 'items'} ticked.`, 'info');
-    this.drawPrice();
+    // custom (2026-12-08): Quick Sell's Sell tab lists the ticked items
+    if (this.quick && this.tab !== BUYBACK_TAB) this.draw();
+    else this.drawPrice();
     this.onPickChange?.();
   }
 
@@ -312,7 +356,7 @@ export class ShopWindow {
     while (run.queue.length > 0) {
       const sale = run.queue.shift()!, item = this.tickable(own, sale.objectId);
       if (item === undefined) continue;
-      try { this.actions.sell(sale.objectId, Math.min(sale.count, item.count), run.sent.length > 0); }
+      try { this.sellNow(sale.objectId, Math.min(sale.count, item.count), run.sent.length > 0); }
       catch (error) { this.stopBulk(); this.feedback(error instanceof Error ? error.message : 'Shop request failed.'); return; }
       run.sent.push({ objectId: sale.objectId, itemId: item.itemId });
       break;
@@ -338,7 +382,18 @@ export class ShopWindow {
   /** Select off, the ticks and any sale under way dropped (the shop shut, opened again or the sale over). */
   private stopBulk(): void {
     if (this.run?.timer != null) clearTimeout(this.run.timer);
-    this.run = null; this.picking = false; this.ticked.clear();
+    // custom (2026-12-08): Quick Sell's Select stays on after a sale (its ticks go)
+    this.run = null; this.picking = this.quick && this.frame.isOpen; this.ticked.clear();
+  }
+  /** A sale: the shop's SELLITEM; custom (2026-12-08): Quick Sell's QUICK_SELL. */
+  private sellNow(id: number, count: number, quiet?: boolean): void {
+    // a single sale names no `quiet` (as before the bulk sale)
+    if (!this.quick) {
+      if (quiet === undefined) this.actions.sell(id, count); else this.actions.sell(id, count, quiet);
+      return;
+    }
+    if (this.actions.quickSell === undefined) throw new Error('Quick Sell is not available.');
+    if (quiet === undefined) this.actions.quickSell(id, count); else this.actions.quickSell(id, count, quiet);
   }
   private bag(): InventoryItem[] {
     const own = this.own(); if (!own?.inventory) return [];
@@ -352,7 +407,10 @@ export class ShopWindow {
     if (!this.check()) return;
     this.selection = null;
     if (!item) { this.feedback('Choose an unequipped bag item to sell.'); return; }
+    // custom (2026-12-08): Quick Sell's Sell tab shows the chosen item
+    if (this.quick && this.tab === BUYBACK_TAB) { this.tab = 0; this.buybackStamp = -1; }
     this.select(item, 'sell');
+    if (this.quick) this.draw();
   }
   private select(item: InventoryItem, kind: 'buy' | 'sell'): void {
     this.selection = { kind, tab: this.tab, id: item.objectId, itemId: item.itemId }; this.quantity.value = '1';
@@ -425,7 +483,8 @@ export class ShopWindow {
   private draw(): void {
     this.hideDetails();
     const body = this.frame.body; body.replaceChildren();
-    const heading = this.doc.createElement('div'); heading.className = 'shop-heading'; heading.textContent = 'Item List';
+    const heading = this.doc.createElement('div'); heading.className = 'shop-heading';
+    heading.textContent = this.quick && this.tab !== BUYBACK_TAB ? 'Items to Sell' : 'Item List';
     heading.title = this.name;
     const tabs = this.doc.createElement('div'); tabs.className = 'shop-tabs';
     const strip = this.doc.createElement('div'); strip.className = 'shop-tab-strip'; strip.setAttribute('aria-hidden', 'true');
@@ -433,14 +492,16 @@ export class ShopWindow {
     if (this.buybacks === null && this.tab === BUYBACK_TAB) this.tab = 0;
     for (const i of this.shownTabs()) {
       const button = this.doc.createElement('button'); button.type = 'button';
-      button.textContent = i === BUYBACK_TAB ? 'Buyback' : this.metadata?.vendorTabs?.[i] ?? ''; button.setAttribute('aria-label', button.textContent || 'Stock tab ' + (i + 1));
+      button.textContent = i === BUYBACK_TAB ? 'Buyback' : this.quick ? 'Sell' : this.metadata?.vendorTabs?.[i] ?? ''; button.setAttribute('aria-label', button.textContent || 'Stock tab ' + (i + 1));
       if (i === BUYBACK_TAB) button.dataset.shopTab = 'buyback';
+      else if (this.quick) button.dataset.shopTab = 'sell';
       else button.disabled = !button.textContent.trim() && (this.tabs?.[i]?.length ?? 0) === 0;
       button.ariaPressed = String(this.tab === i); button.addEventListener('click', () => { this.tab = i; this.selection = null; this.pad = null; this.buybackStamp = -1; this.draw(); }); tabs.append(button);
     }
     const list = this.doc.createElement('div'); list.className = 'shop-items shop-stock-grid';
-    list.setAttribute('aria-label', this.tab === BUYBACK_TAB ? 'Buyback items' : 'Vendor items');
+    list.setAttribute('aria-label', this.tab === BUYBACK_TAB ? 'Buyback items' : this.quick ? 'Items to sell' : 'Vendor items');
     if (this.tab === BUYBACK_TAB) this.drawBuybacks(list);
+    else if (this.quick) this.drawQuickSells(list);
     for (const item of this.tab === BUYBACK_TAB ? [] : this.tabs?.[this.tab] ?? []) {
       const prop = this.data.itemProps.get(item.itemId), button = this.doc.createElement('button'); button.type = 'button';
       button.dataset.stockId = String(item.objectId); button.dataset.silent = ''; button.disabled = !prop || item.count <= 0;
@@ -483,6 +544,8 @@ export class ShopWindow {
     if (fixed) for (const button of controls.querySelectorAll<HTMLButtonElement>('[data-shop-amount]')) button.disabled = true;
     for (const kind of ['buy', 'sell'] as const) {
       const button = this.doc.createElement('button'); button.type = 'button'; button.textContent = kind === 'buy' ? 'Buy' : 'Sell'; button.dataset.shopAction = kind;
+      // custom (2026-12-08): Quick Sell buys only on its Buyback tab
+      if (kind === 'buy' && this.quick && this.tab !== BUYBACK_TAB) button.disabled = true;
       button.addEventListener('click', () => this.transact(kind)); controls.append(button);
     }
     // 2026-11-13: on a phone the number pad, while open, in the item list's place
@@ -600,7 +663,7 @@ export class ShopWindow {
     try {
       if (chips) this.actions.buyChip!(selection.tab, item.objectId, count, item.itemId);
       else if (kind === 'buy') this.actions.buy(selection.tab, item.objectId, count, item.itemId);
-      else this.actions.sell(item.objectId, count);
+      else this.sellNow(item.objectId, count);
       this.pending = performance.now(); this.setStatus('');
     } catch (error) { this.feedback(error instanceof Error ? error.message : 'Shop request failed.'); }
   }
@@ -619,12 +682,54 @@ export class ShopWindow {
    * tab with neither a name nor items left out (the chosen one stays), so five tabs never squeeze the row.
    */
   private shownTabs(): number[] {
+    // custom (2026-12-08): Quick Sell's Sell tab, then the Buyback tab once the World sent its list
+    if (this.quick) return this.buybacks === null ? [0] : [0, BUYBACK_TAB];
     const stock = Array.from({ length: SHOP_TABS }, (_, i) => i);
     if (this.buybacks === null) return stock;
     const used = (i: number): boolean => i === this.tab || (this.metadata?.vendorTabs?.[i] ?? '').trim() !== '' || (this.tabs?.[i]?.length ?? 0) > 0;
     return [...stock.filter(used), BUYBACK_TAB];
   }
   private tabCount(): number { return this.shownTabs().length; }
+
+  /**
+   * custom (owner 2026-12-08): Quick Sell's Sell tab, in the bag's order: with Select on, the ticked items (a tap unticks
+   * one); with it off, the item chosen to sell. Else a line says what to do.
+   */
+  private drawQuickSells(list: HTMLElement): void {
+    const own = this.own();
+    const chosen = this.selection?.kind === 'sell' ? this.selection.id : null;
+    const items = own === undefined ? [] : own.inventorySlots.slice(0, BAG_PLACES).flatMap((id) => {
+      if (this.picking ? !this.ticked.has(id) : id !== chosen) return [];
+      const item = this.picking ? this.tickable(own, id) : this.bag().find((entry) => entry.objectId === id);
+      return item === undefined ? [] : [item];
+    });
+    if (items.length === 0) {
+      const empty = this.doc.createElement('p'); empty.className = 'shop-buyback-empty';
+      empty.textContent = this.picking ? QUICK_SELL_EMPTY : QUICK_SELL_ONE;
+      list.append(empty);
+      return;
+    }
+    for (const item of items) {
+      const prop = this.data.itemProps.get(item.itemId), name = prop?.name ?? 'Unknown item';
+      const button = this.doc.createElement('button'); button.type = 'button';
+      button.dataset.quickSellId = String(item.objectId); button.dataset.silent = '';
+      if (!this.picking) button.classList.add('is-selected');
+      button.setAttribute('aria-label', `${name} ×${item.count}`);
+      if (prop?.icon) { const icon = this.doc.createElement('img'); icon.src = this.art.url(prop.icon); icon.alt = ''; button.append(icon); }
+      else button.append('?');
+      if (item.count > 1) { const count = this.doc.createElement('span'); count.className = 'shop-buyback-count'; count.textContent = String(item.count); button.append(count); }
+      button.addEventListener('mouseenter', () => this.showDetails(item, button));
+      button.addEventListener('mouseleave', () => this.hideDetails());
+      button.addEventListener('focus', () => this.showDetails(item, button));
+      button.addEventListener('blur', () => this.hideDetails());
+      // a tap takes a tick off (with Select on); the chosen item shows its tooltip on a phone
+      button.addEventListener('click', () => {
+        if (this.picking) this.tick(item.objectId);
+        else if (isPhone(this.doc)) this.showDetails(item, button, true);
+      });
+      list.append(button);
+    }
+  }
 
   /** The Buyback tab's cells, newest sale first: the icon, the count, the minutes left; or its empty line. */
   private drawBuybacks(list: HTMLElement): void {
@@ -678,7 +783,11 @@ export class ShopWindow {
       if (!this.check() || fresh === undefined || this.pending !== null) return;
       if (!this.liveBuybacks().some((e) => e.key === entry.key)) { this.feedback('This item is no longer available.'); return; }
       if (fresh.gold < entry.price) { this.alert('TID_DIAG_0009', 'Not enough Penya.'); return; }
-      try { this.actions.buyback?.(entry.key); this.pending = performance.now(); this.setStatus(''); }
+      try {
+        // custom (2026-12-08): Quick Sell's buy-back, with no vendor
+        if (this.quick) this.actions.quickBuyback?.(entry.key); else this.actions.buyback?.(entry.key);
+        this.pending = performance.now(); this.setStatus('');
+      }
       catch (error) { this.feedback(error instanceof Error ? error.message : 'Shop request failed.'); }
     };
     if (this.actions.confirm === undefined) go();

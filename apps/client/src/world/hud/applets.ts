@@ -77,6 +77,8 @@ export const AppId = {
   ASSIST_RESURRECT: 9020,
   ASSIST_FOLLOW: 9021,
   ASSIST_SUMMON: 9022,
+  /** custom (owner 2026-12-08): the Quick Sell window (hud/shopWindow.ts `openQuick`), the client's own id. */
+  QUICK_SELL: 9023,
 } as const;
 
 /**
@@ -187,6 +189,9 @@ export const APPLETS: ReadonlyMap<number, Applet> = new Map([
   [AppId.ASSIST_RESURRECT, applet('APP_ASSIST_RESURRECT', 'ui/skill_asshearesurr.png', 'Assist: Resurrect')],
   [AppId.ASSIST_FOLLOW, applet('APP_ASSIST_FOLLOW', 'Icon_Motion.dds', 'Assist: Follow / Stay')],
   [AppId.ASSIST_SUMMON, applet('APP_ASSIST_SUMMON', 'Icon_Troupe.dds', 'Assist: Summon')],
+  // custom (owner 2026-12-08): the Quick Sell window, last in the Start menu's Extras folder, no hotkey; its own icon
+  // (ownIcons.ts: a penya pouch, a gold coin and a lightning bolt)
+  [AppId.QUICK_SELL, applet('APP_QUICK_SELL', OWN_ICON_FILES.quickSell, 'Quick Sell')],
 ]);
 
 /** The text `text` names: the catalog's for a TID (`texts`, '' for one it lacks), the C++'s own otherwise. */

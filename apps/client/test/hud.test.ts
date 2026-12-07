@@ -1022,8 +1022,11 @@ describe('TaskBar (CWndTaskBar, WndTaskBar.cpp)', () => {
     // custom (owner 2026-11-26): and the Vote window's line
     // custom (owner 2026-11-28): and the Quiz Event window's line, last
     expect(extrasItems.map((item) => item.getAttribute('aria-label'))).toEqual(['Pet Filter', 'Awaken', 'Teleport', 'Redeem Code', 'Job Change', 'Item Directory', 'Vote', 'Quiz Event', 'Dungeons',
-      'Advance Assist']); // custom (owner 2026-12-02): and the Advance Assist window's line, last
-    expect(extrasItems.map((item) => item.querySelector('.hud-menu-hotkey')!.textContent)).toEqual(['U', '', '', '', '', '', '', '', '', '']);
+      'Advance Assist', // custom (owner 2026-12-02): and the Advance Assist window's line
+      'Quick Sell']); // custom (owner 2026-12-08): and the Quick Sell window's line, last
+    expect(extrasItems.map((item) => item.querySelector('.hud-menu-hotkey')!.textContent)).toEqual(['U', '', '', '', '', '', '', '', '', '', '']);
+    // custom (owner 2026-12-08): Quick Sell's own icon
+    expect(extrasItems[10]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_quicksell.png');
     // 2026-11-28 (owner, "create icons for Redeem Code, Item Directory and Vote"): their own icons
     expect(extrasItems[5]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_itemdirectory.png');
     expect(extrasItems[6]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_vote.png');
@@ -1214,10 +1217,12 @@ describe('APPLETS (CWndMgr::AddAllApplet, FuncApplet.cpp:178-301)', () => {
     expect(APPLETS.get(9013)).toEqual({ name: 'APP_DUNGEONS', icon: 'ui/item/itm_syssysevebox01.png', desc: { text: 'Dungeons' }, hotkey: null });
     // custom (owner 2026-12-02): and the Advance Assist window's, the party's icon
     expect(APPLETS.get(9014)).toEqual({ name: 'APP_ADVANCE_ASSIST', icon: 'Icon_Troupe.dds', desc: { text: 'Advance Assist' }, hotkey: null });
-    for (const id of [9001, 9002, 9003, 9004, 9005, 9006, 9007, 9008, 9009]) {
+    // custom (owner 2026-12-08): and the Quick Sell window's, its own icon
+    expect(APPLETS.get(9023)).toEqual({ name: 'APP_QUICK_SELL', icon: 'Icon_QuickSell.png', desc: { text: 'Quick Sell' }, hotkey: null });
+    for (const id of [9001, 9002, 9003, 9004, 9005, 9006, 9007, 9008, 9009, 9023]) {
       const file = APPLETS.get(id)!.icon!;
       for (const key of [themeKey(file), bareIconKey(file)]) {
-        expect(OWN_ICONS.get(key), key).toMatch(/icon_(siegeranking|autoplay|petfilter|awaken|teleport|redeemcode|jobchange|itemdirectory|vote)\.png$/);
+        expect(OWN_ICONS.get(key), key).toMatch(/icon_(siegeranking|autoplay|petfilter|awaken|teleport|redeemcode|jobchange|itemdirectory|vote|quicksell)\.png$/);
         expect(OWN_ICONS.get(key)!.includes('/bare/')).toBe(key.startsWith('ui/bare/'));
       }
     }
@@ -1234,7 +1239,7 @@ describe('APPLETS (CWndMgr::AddAllApplet, FuncApplet.cpp:178-301)', () => {
     // (scripts/drawPostButtons.ts)
     expect(OWN_ICONS.get('ui/buttreadall.png')).toMatch(/buttreadall\.png$/);
     expect(OWN_ICONS.get('ui/buttdeleteread.png')).toMatch(/buttdeleteread\.png$/);
-    expect(OWN_ICONS.size).toBe(16 + 2 + 24 + 2 + 6 + 13 + 1 + 4 + 5 + 2 + 1); // 2026-12-06: the Dungeons window's Ivillis picture; 2026-12-02: Read All, Delete Read; 2026-12-01: the chest window's five chest pictures; the Dungeons window's four word buttons; 2026-11-28: Redeem Code, Item Directory, Vote, framed and not; 2026-11-30: Join
+    expect(OWN_ICONS.size).toBe(16 + 2 + 24 + 2 + 6 + 13 + 1 + 4 + 5 + 2 + 1 + 2); // 2026-12-08: Quick Sell, framed and not; 2026-12-06: the Dungeons window's Ivillis picture; 2026-12-02: Read All, Delete Read; 2026-12-01: the chest window's five chest pictures; the Dungeons window's four word buttons; 2026-11-28: Redeem Code, Item Directory, Vote, framed and not; 2026-11-30: Join
     // 2026-11-29 (owner): the own item icons, the four wing cards' and the nine wing capes' (items/wingCards.ts)
     for (const card of ['str', 'dex', 'int', 'sta']) expect(OWN_ICONS.get(`ui/ownitem/wingcard_${card}.png`)).toMatch(/items\/wingcard_/);
     expect(OWN_ICONS.get('ui/ownitem/cape_itm_ridridwinfeather01.png')).toMatch(/items\/cape_itm_ridridwinfeather01\.png$/);

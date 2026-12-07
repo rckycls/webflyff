@@ -299,6 +299,33 @@ const PICTURES: Record<string, string> = {
 <path d="${starPath(15.5, 21.6, 3.3, 1.4)}" fill="#ffd84a" stroke="#7a4a06" stroke-width=".6" stroke-linejoin="round"/>
 <path d="M8 18 V25" stroke="#c8e6ff" stroke-width=".7" opacity=".7"/>`,
 
+  // custom (owner 2026-12-08): the Quick Sell window: a brown penya pouch tied at the neck, a gold coin in front of it and
+  // a yellow lightning bolt beside it (quick)
+  icon_quicksell: `
+<defs>
+  <linearGradient id="qsBag" x1="8" y1="0" x2="24" y2="0" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#e8b67a"/><stop offset=".45" stop-color="#b8743a"/><stop offset="1" stop-color="#6e3c16"/>
+  </linearGradient>
+  <linearGradient id="qsNeck" x1="0" y1="7" x2="0" y2="13" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#f0c48c"/><stop offset="1" stop-color="#9a5a26"/>
+  </linearGradient>
+  <radialGradient id="qsCoin" cx="19.4" cy="19.8" r="6" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#fffbe0"/><stop offset=".45" stop-color="#ffd84a"/><stop offset="1" stop-color="#c88a10"/>
+  </radialGradient>
+  <linearGradient id="qsBolt" x1="0" y1="3" x2="0" y2="15" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#fffcc0"/><stop offset=".5" stop-color="#ffe23a"/><stop offset="1" stop-color="#f0a010"/>
+  </linearGradient>
+</defs>
+<path d="M12.2 12.6 C8.4 15 7 19.6 8.4 23.4 C9.8 26.8 13.4 27.4 16 27.4 C18.6 27.4 22.2 26.8 23.6 23.4 C25 19.6 23.6 15 19.8 12.6 Z"
+  fill="url(#qsBag)" stroke="#4a2408" stroke-width="1" stroke-linejoin="round"/>
+<path d="M12.4 7.4 L13.6 12.6 H18.4 L19.6 7.4 Q17.8 8.8 16 7.6 Q14.2 8.8 12.4 7.4 Z" fill="url(#qsNeck)" stroke="#4a2408" stroke-width=".9" stroke-linejoin="round"/>
+<rect x="12.6" y="11.6" width="6.8" height="1.8" rx=".8" fill="#c8302a" stroke="#5a0c08" stroke-width=".6"/>
+<path d="M10 17 C9.6 19.4 10 22 11.2 23.8" fill="none" stroke="#f6d2a2" stroke-width=".8" stroke-linecap="round" opacity=".8"/>
+<circle cx="20.4" cy="21.2" r="5.4" fill="url(#qsCoin)" stroke="#6a4006" stroke-width=".9"/>
+<circle cx="20.4" cy="21.2" r="3.7" fill="none" stroke="#b07810" stroke-width=".7"/>
+<path d="M20.4 18.8 L21.1 20.5 L22.8 21.2 L21.1 21.9 L20.4 23.6 L19.7 21.9 L18 21.2 L19.7 20.5 Z" fill="#fffbe0" stroke="#a06a08" stroke-width=".4" stroke-linejoin="round"/>
+<path d="M8.6 3.2 L4.4 10.4 H7.6 L5.8 15.6 L11.6 8 H8.4 L10.8 3.2 Z" fill="url(#qsBolt)" stroke="#7a4a06" stroke-width=".8" stroke-linejoin="round"/>`,
+
   // custom (owner 2026-11-27, "a full screen button"): the full screen button (hud/fullscreenButton.ts): a pale blue
   // screen with four blue corners pointing out; and, while in full screen, the four corners pointing in
   icon_fullscreen: `
@@ -663,11 +690,18 @@ async function convertedItemIcon(name: string): Promise<Buffer> {
   return readFile(path.join(folder, dated[0]!.file));
 }
 
+/**
+ * `DRAW_ONLY=icon_quicksell npx tsx ...` (custom, 2026-12-08): only the named pictures (comma-separated) are drawn; the
+ * other PNGs, the big Auto Play icon, the stars, the crests and the item icons are left as they are.
+ */
+const ONLY = process.env.DRAW_ONLY?.split(',').map((name) => name.trim()).filter((name) => name !== '');
+
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport: { width: 400, height: 100 }, deviceScaleFactor: 1 });
   await mkdir(path.join(icons, 'bare'), { recursive: true });
   for (const [name, picture] of Object.entries(PICTURES)) {
+    if (ONLY !== undefined && !ONLY.includes(name)) continue;
     for (const framed of [true, false]) {
       await page.setContent(`<html><body style="margin:0;background:transparent">${svg(picture, framed)}</body></html>`);
       const png = await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: 32, height: 32 } });
@@ -676,6 +710,7 @@ try {
       console.log(path.relative(process.cwd(), file));
     }
   }
+  if (ONLY !== undefined) { await browser.close(); process.exit(0); }
   // 2026-11-20 (owner, "move Autoplay button icon to the place of Auto icon"): Auto Play's frameless icon at three times
   // its size, for the AUTO button (hud/autoPlay/autoButton.ts), which shows it at up to 48 CSS px on a phone's screen
   await mkdir(path.join(icons, 'big'), { recursive: true });
