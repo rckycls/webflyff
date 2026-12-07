@@ -2404,8 +2404,9 @@ export class WorldScreen {
       dieFlag: (on) => { this.bagDieFlag = on; if (this.own) this.inventoryWindow?.update(this.own, true); },
       openBag: () => { if (this.inventoryWindow?.frame.isOpen !== true) this.openWindow('inventory'); },
       effect: (on) => this.upgradeEffect(on),
-      sendPiercingSize: (item, moon, protect) => this.session.sendPiercingSize(item, moon, protect),
-      sendSmeltSafety: (item, material, scroll, smelting) => this.session.sendSmeltSafety(item, material, scroll, smelting),
+      sendPiercingSize: (item, moon, protect, greater) => this.session.sendPiercingSize(item, moon, protect, greater),
+      sendSmeltSafety: (item, material, scroll, smelting, greater) =>
+        this.session.sendSmeltSafety(item, material, scroll, smelting, greater),
       now: () => performance.now(),
       mobile: () => doc.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true,
       bagOpen: () => this.inventoryWindow?.frame.isOpen === true,

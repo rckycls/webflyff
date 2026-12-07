@@ -157,25 +157,32 @@ function checkIdOrNull(id: number): void {
 
 /**
  * 2026-11-05: the Upgrade Specialist's piercing (`CDPClient::SendPiercingSize`, `DPClient.cpp:14824-14831`): the item, the
- * Moonstone, and the GProtect or NULL_ID.
+ * Moonstone, and the GProtect or NULL_ID. custom (owner 2026-12-07): then the Scroll of Greater Smelting or NULL_ID; the
+ * World reads that word only when the packet is long enough, so an old Neuz still pierces.
  */
-export function encodePiercingSize(itemId: number, moonstoneId: number, protectId: number): Uint8Array {
+export function encodePiercingSize(itemId: number, moonstoneId: number, protectId: number, greaterId: number): Uint8Array {
   checkId(itemId);
   checkId(moonstoneId);
   checkIdOrNull(protectId);
-  return clientPacket(PacketType.PIERCING_SIZE).u32(itemId).u32(moonstoneId).u32(protectId).toBytes();
+  checkIdOrNull(greaterId);
+  return clientPacket(PacketType.PIERCING_SIZE).u32(itemId).u32(moonstoneId).u32(protectId).u32(greaterId).toBytes();
 }
 
 /**
  * 2026-11-05: one safe upgrade (`CDPClient::SendSmeltSafety`, `DPClient.cpp:18740-18746`): the item, the material, the
- * protection scroll, and the smelting scroll or NULL_ID.
+ * protection scroll, and the smelting scroll or NULL_ID. custom (owner 2026-12-07): then the Scroll of Greater Smelting
+ * or NULL_ID (read by the World only when present).
  */
-export function encodeSmeltSafety(itemId: number, materialId: number, scrollId: number, smeltingId: number): Uint8Array {
+export function encodeSmeltSafety(
+  itemId: number, materialId: number, scrollId: number, smeltingId: number, greaterId: number,
+): Uint8Array {
   checkId(itemId);
   checkId(materialId);
   checkId(scrollId);
   checkIdOrNull(smeltingId);
-  return clientPacket(PacketType.SMELT_SAFETY).u32(itemId).u32(materialId).u32(scrollId).u32(smeltingId).toBytes();
+  checkIdOrNull(greaterId);
+  return clientPacket(PacketType.SMELT_SAFETY)
+    .u32(itemId).u32(materialId).u32(scrollId).u32(smeltingId).u32(greaterId).toBytes();
 }
 
 /**

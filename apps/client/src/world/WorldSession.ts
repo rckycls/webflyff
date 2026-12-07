@@ -156,11 +156,12 @@ export class WorldSession {
     this.playingCache()?.send(encode(first, second));
   }
   /** 2026-11-05: the Upgrade Specialist's piercing and one safe upgrade (NULL_ID for an empty last field). */
-  sendPiercingSize(itemId: number, moonstoneId: number, protectId: number): void {
-    this.playingCache()?.send(encodePiercingSize(itemId, moonstoneId, protectId));
+  /** custom (owner 2026-12-07): greaterId, the Scroll of Greater Smelting or NULL_ID. */
+  sendPiercingSize(itemId: number, moonstoneId: number, protectId: number, greaterId: number): void {
+    this.playingCache()?.send(encodePiercingSize(itemId, moonstoneId, protectId, greaterId));
   }
-  sendSmeltSafety(itemId: number, materialId: number, scrollId: number, smeltingId: number): void {
-    this.playingCache()?.send(encodeSmeltSafety(itemId, materialId, scrollId, smeltingId));
+  sendSmeltSafety(itemId: number, materialId: number, scrollId: number, smeltingId: number, greaterId: number): void {
+    this.playingCache()?.send(encodeSmeltSafety(itemId, materialId, scrollId, smeltingId, greaterId));
   }
   /** 2026-11-10: Create Jewels' weapon, and Jewel Setting's weapon and jewel (world/upgrade.ts in the protocol). */
   sendUltimateMakeGem(weaponId: number): void { this.playingCache()?.send(encodeUltimateMakeGem(weaponId)); }

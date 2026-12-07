@@ -88,8 +88,9 @@ export interface UpgradeNpcHost {
   openBag(): void;
   /** The piercing's effect on the player (XI_INT_INCHANT), on or off. */
   effect(on: boolean): void;
-  sendPiercingSize(itemId: number, moonstoneId: number, protectId: number): void;
-  sendSmeltSafety(itemId: number, materialId: number, scrollId: number, smeltingId: number): void;
+  /** custom (owner 2026-12-07): greaterId, the Scroll of Greater Smelting or NULL_ID. */
+  sendPiercingSize(itemId: number, moonstoneId: number, protectId: number, greaterId: number): void;
+  sendSmeltSafety(itemId: number, materialId: number, scrollId: number, smeltingId: number, greaterId: number): void;
   now(): number;
   /** 2026-11-11: a phone, where a tap on a slot takes its item out (the desktop's double-click). */
   mobile?(): boolean;
@@ -231,7 +232,7 @@ export class PiercingWindow {
       const [item, moon, protect] = this.slots;
       if (item === null || moon === null) return;
       this.host.ask('TID_PIERCING_ERROR_NOTICE', () => {
-        this.host.sendPiercingSize(item, moon, protect ?? NULL_ID);
+        this.host.sendPiercingSize(item, moon, protect ?? NULL_ID, NULL_ID);
         window.close();
       });
     };
@@ -538,7 +539,7 @@ export class SmeltSafetyWindow {
       this.resultSwitch = false;
       const row = this.rows[this.currentRow];
       if (row !== undefined && row.material !== null && row.scroll1 !== null) {
-        this.host.sendSmeltSafety(this.target, row.material, row.scroll1, row.scroll2 ?? NULL_ID);
+        this.host.sendSmeltSafety(this.target, row.material, row.scroll1, row.scroll2 ?? NULL_ID, NULL_ID);
         for (const key of ['material', 'scroll1', 'scroll2'] as const) {
           if (row[key] !== null) this.host.reserve(row[key]!, false);
           row[key] = null;

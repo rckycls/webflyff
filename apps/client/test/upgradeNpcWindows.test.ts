@@ -83,7 +83,7 @@ describe('PiercingWindow (CWndPiercing)', () => {
     window.querySelector<HTMLElement>('[data-control="WIDC_OK"]')!.click();
     expect(r.asked.map((a) => a.tid)).toEqual(['TID_PIERCING_ERROR_NOTICE']);
     r.asked[0]!.ok();
-    expect(r.sent).toEqual([['piercingSize', 3, 6, NULL_ID]]);
+    expect(r.sent).toEqual([['piercingSize', 3, 6, NULL_ID, NULL_ID]]);
     expect(piercing.isOpen).toBe(false);
     expect(r.reserved.size).toBe(0);
     expect(r.effect()).toBe(false);
@@ -103,7 +103,7 @@ describe('PiercingWindow (CWndPiercing)', () => {
     piercing.takeAt(1, 6);
     r.layer.querySelector<HTMLElement>('.hud-piercing [data-control="WIDC_OK"]')!.click();
     r.asked[0]!.ok();
-    expect(r.sent).toEqual([['piercingSize', 4, 6, 8]]);
+    expect(r.sent).toEqual([['piercingSize', 4, 6, 8, NULL_ID]]);
   });
 });
 
@@ -134,7 +134,7 @@ describe('SmeltSafetyWindow (CWndSmeltSafety)', () => {
     expect(r.sent).toEqual([]);
     r.advance(2001);
     safety.step();
-    expect(r.sent).toEqual([['smeltSafety', 4, 5, 7, 9]]);
+    expect(r.sent).toEqual([['smeltSafety', 4, 5, 7, 9, NULL_ID]]);
     expect(r.reserved.get(5)).toBe(1);
     expect(r.reserved.has(7)).toBe(false);
     r.own.inventory!.set(4, { ...r.own.inventory!.get(4)!, abilityOption: 1 });
@@ -195,7 +195,7 @@ describe('SmeltSafetyWindow (CWndSmeltSafety)', () => {
     window.querySelector<HTMLElement>('[data-control="WIDC_BUTTON_START"]')!.click();
     r.advance(2001);
     safety.step();
-    expect(r.sent).toEqual([['smeltSafety', 4, 6, 8, NULL_ID]]);
+    expect(r.sent).toEqual([['smeltSafety', 4, 6, 8, NULL_ID, NULL_ID]]);
     // a refusal (0) changes nothing: the run waits for STOP
     safety.onResult(0);
     expect(window.querySelector<HTMLElement>('[data-control="RESULT0"]')!.dataset.result).toBe('');
@@ -235,7 +235,7 @@ describe('Safe Element Upgrade (2026-11-11, CWndSmeltSafety WND_ELEMENT)', () =>
     window.querySelector<HTMLElement>('[data-control="WIDC_BUTTON_START"]')!.click();
     r.advance(2001);
     safety.step();
-    expect(r.sent).toEqual([['smeltSafety', 4, 11, 7, 13]]);
+    expect(r.sent).toEqual([['smeltSafety', 4, 11, 7, 13, NULL_ID]]);
     // the answer: fire +1; a River Card is now refused as the item has an element
     r.own.inventory!.set(4, { ...r.own.inventory!.get(4)!, resist: 1, resistOption: 1 });
     safety.onResult(1);

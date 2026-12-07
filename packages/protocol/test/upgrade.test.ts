@@ -86,16 +86,19 @@ describe('the Upgrade Specialist\'s packets (2026-11-05)', () => {
     return out;
   };
 
-  it('PIERCING_SIZE: the item, the Moonstone, the GProtect or NULL_ID (SendPiercingSize, DPClient.cpp:14824-14831)', () => {
-    expect(words(encodePiercingSize(12, 3, 4))).toEqual([NULL_ID, 0xf000d008, 12, 3, 4]);
-    expect(words(encodePiercingSize(12, 3, NULL_ID))).toEqual([NULL_ID, 0xf000d008, 12, 3, NULL_ID]);
-    expect(() => encodePiercingSize(NULL_ID, 3, 4)).toThrow();
+  it('PIERCING_SIZE: the item, the Moonstone, the GProtect or NULL_ID, the Greater Smelting or NULL_ID (SendPiercingSize, DPClient.cpp:14824-14831 + custom 2026-12-07)', () => {
+    expect(words(encodePiercingSize(12, 3, 4, NULL_ID))).toEqual([NULL_ID, 0xf000d008, 12, 3, 4, NULL_ID]);
+    expect(words(encodePiercingSize(12, 3, NULL_ID, NULL_ID))).toEqual([NULL_ID, 0xf000d008, 12, 3, NULL_ID, NULL_ID]);
+    expect(words(encodePiercingSize(7, 8, NULL_ID, 9))).toEqual([NULL_ID, 0xf000d008, 7, 8, NULL_ID, 9]);
+    expect(() => encodePiercingSize(NULL_ID, 3, 4, NULL_ID)).toThrow();
+    expect(() => encodePiercingSize(7, 8, NULL_ID, -1)).toThrow();
   });
 
-  it('SMELT_SAFETY: the item, the material, the protection, the smelting scroll or NULL_ID (SendSmeltSafety, :18740-18746)', () => {
-    expect(words(encodeSmeltSafety(12, 3, 4, 5))).toEqual([NULL_ID, 0x70007000, 12, 3, 4, 5]);
-    expect(words(encodeSmeltSafety(12, 3, 4, NULL_ID))).toEqual([NULL_ID, 0x70007000, 12, 3, 4, NULL_ID]);
-    expect(() => encodeSmeltSafety(12, NULL_ID, 4, 5)).toThrow();
+  it('SMELT_SAFETY: the item, the material, the protection, the smelting scroll or NULL_ID, the Greater Smelting or NULL_ID (SendSmeltSafety, :18740-18746 + custom 2026-12-07)', () => {
+    expect(words(encodeSmeltSafety(12, 3, 4, 5, 6))).toEqual([NULL_ID, 0x70007000, 12, 3, 4, 5, 6]);
+    expect(words(encodeSmeltSafety(12, 3, 4, NULL_ID, NULL_ID))).toEqual([NULL_ID, 0x70007000, 12, 3, 4, NULL_ID, NULL_ID]);
+    expect(() => encodeSmeltSafety(12, NULL_ID, 4, 5, NULL_ID)).toThrow();
+    expect(() => encodeSmeltSafety(12, 3, 4, 5, -1)).toThrow();
   });
 
   it('AWAKEN_WINDOW: the item, the Scroll of Awakening, the Reversion or NULL_ID (custom 2026-11-19)', () => {

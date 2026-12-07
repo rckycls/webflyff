@@ -167,7 +167,7 @@ test('BoBoChan: Safe Element, Create Unique Weapon, Remove Jewel, Remove Element
   await shot('safe-element');
   await safety.locator('[data-control="WIDC_BUTTON_START"]').click();
   await expect.poll(() => sentOf(gateway, SMELT_SAFETY).length, { timeout: 10_000 }).toBe(1);
-  expect(words(gateway, SMELT_SAFETY)).toEqual([5, 6, 7, NULL_ID]);
+  expect(words(gateway, SMELT_SAFETY)).toEqual([5, 6, 7, NULL_ID, NULL_ID]);
   gateway.pushCache(script.later([
     writeUpdateItem(SELF_ID, 5, 4, 3), // UI_RAO 3
     { objectId: SELF_ID, type: MessageType.SMELT_SAFETY, fields: new ArWriter().u8(1).toBytes() },
@@ -191,7 +191,7 @@ test('BoBoChan: Safe Element, Create Unique Weapon, Remove Jewel, Remove Element
   await piercing.locator('[data-control="WIDC_OK"]').click();
   await page.locator('.hud-message:visible [data-button="ok"]').click();
   await expect.poll(() => sentOf(gateway, PIERCING_SIZE).length).toBe(1);
-  expect(words(gateway, PIERCING_SIZE)).toEqual([3, 10, NULL_ID]);
+  expect(words(gateway, PIERCING_SIZE)).toEqual([3, 10, NULL_ID, NULL_ID]);
   await expect(piercing).toBeHidden();
   if (isPhone()) await expect(page.locator('.hud-inventory')).toBeHidden(); // the bag it opened goes with it
 
