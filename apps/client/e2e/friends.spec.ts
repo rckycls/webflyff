@@ -166,6 +166,10 @@ test('a friend request: the Confirm, Yes sends ADDFRIEND; Add Friend sends the n
   const add = page.locator('.hud-add-friend');
   await expect(add).toBeVisible();
   await add.getByRole('textbox', { name: 'Name :' }).fill('Newbie');
+  // 2026-12-07 (owner's picture): the name inside the edit's tiles, not under them over OK: the box is its tiles' place
+  const field = (await add.getByRole('textbox', { name: 'Name :' }).boundingBox())!;
+  const tiles = (await add.locator('.hud-friend-edit').boundingBox())!;
+  expect([Math.round(field.y), Math.round(field.height)]).toEqual([Math.round(tiles.y), Math.round(tiles.height)]);
   await add.locator('[data-button="ok"]').click();
   await expect.poll(() => sentOf(gateway, FriendPacket.ADDFRIENDNAMEREQEST).length).toBe(1);
   const r = new ArReader(sentOf(gateway, FriendPacket.ADDFRIENDNAMEREQEST)[0]!.body);
