@@ -242,6 +242,8 @@ import type { PetFilter } from './items/petFilter';
 import { PetFilterWindow } from './hud/petFilterWindow';
 import { TeleportWindow } from './hud/teleportWindow'; // custom (owner 2026-11-19)
 import { DungeonHud, NO_RUN } from './dungeon/dungeonHud'; // custom (owner 2026-12-01): the daily dungeon
+import { isOpengKey } from './hideSeek/hideSeekData'; // custom (owner 2026-12-07): Hide and Seek
+import type { HideSeekState } from '@flyffweb/protocol'; // custom (owner 2026-12-07): Hide and Seek
 import type { DungeonRunInfo } from './dungeon/dungeonWindow';
 // custom (owner 2026-12-02): the daily dungeon's goals, walls and timer
 import type { DungeonWall } from '@flyffweb/protocol';
@@ -993,6 +995,12 @@ export class WorldScreen {
   private dungeonHud: DungeonHud | undefined;
   private dungeonRun: DungeonRunInfo = NO_RUN;
   /**
+   * custom (owner 2026-12-07): Hide and Seek's last state (HIDESEEK_STATE, the own player's) and when it came
+   * (`performance.now()`), for the badge; null before any. The World sends it on a change and at log-in only, so it is kept
+   * across a world change.
+   */
+  private hideSeekState: { state: HideSeekState; receivedAt: number } | null = null;
+  /**
    * custom (owner 2026-12-02): the run's goal, time and walls (DUNGEON_GOAL), kept across a world change as the run is (the
    * World sends it right after the REPLACE, before the arrival); the dungeons' names the list gave, for the next HUD; and the
    * walls' glowing barriers in the stage's scene.
@@ -1587,6 +1595,11 @@ export class WorldScreen {
       // custom (owner 2026-12-02): Advance Assist: the pair as the World tells the main
       if (value.type === 'assistState') {
         if (self === undefined || objectId === self.objectId) this.assist().mainMessage(value);
+        continue;
+      }
+      // custom (owner 2026-12-07): Hide and Seek's state, the own player's only (the badge)
+      if (value.type === 'hideSeekState') {
+        if (self === undefined || objectId === self.objectId) this.hideSeekState = { state: value, receivedAt: performance.now() };
         continue;
       }
       if (value.type === 'dungeonList' || value.type === 'dungeonReady' || value.type === 'dungeonChest' || value.type === 'dungeonRun'
@@ -4670,8 +4683,11 @@ export class WorldScreen {
       this.placementControls?.update();
       this.papering?.update(now / 1000);
       // 2026-11-15 (B5): a player the siege hides has no name either (render skip, World3D.cpp:655-662)
+      // custom (owner 2026-12-07): and where the own player is drawn, for Openg's name (shown within 10 m: `selfRange`)
+      const selfId = world.self()?.objectId;
       this.tags!.update(stage.camera, renderer.getSize(drawingSize).y,
-        (objectId) => (this.siegeHidden(world.movers.get(objectId)) ? null : views.placeOf(objectId)));
+        (objectId) => (this.siegeHidden(world.movers.get(objectId)) ? null : views.placeOf(objectId)),
+        selfId === undefined ? null : views.placeOf(selfId)?.at ?? null);
       const owner = this.questOwner();
       const quests = this.own?.quests ?? new Map();
       const completed = this.own?.completedQuests ?? [];
@@ -5262,7 +5278,9 @@ this.follow(world, stage);
     const goalMonsters = this.goalMonsters(); // custom (owner 2026-12-02): marked on the run's map
     if (self !== undefined) this.minimap?.update(self.act.body.pos, this.backCamera.heading ?? 0,
       [...world.movers.values()].filter(mover => !mover.isSelf && mover.hp > 0 && !isInvisible(mover) &&
-        !isGameMaster(mover.added.player?.authorization ?? 0)).map(mover => ({
+        !isGameMaster(mover.added.player?.authorization ?? 0) &&
+        // custom (owner 2026-12-07): Hide and Seek's Openg is found by looking, not on the Navigator
+        !isOpengKey(mover.added.npc?.characterKey)).map(mover => ({
         id: mover.objectId, kind: navigatorKind(mover, this.party), name: mover.name, pos: mover.act.body.pos,
         goal: goalMonsters !== null && mover.kind === 'monster' && goalMonsters.has(mover.added.index),
       })));
@@ -7367,6 +7385,9 @@ this.follow(world, stage);
       const mode = entry === MMI.SMELT_SAFETY_GENERAL ? 'normal' : entry === MMI.SMELT_SAFETY_ACCESSORY ? 'accessory'
         : entry === MMI.SMELT_SAFETY_PIERCING ? 'piercing' : 'element';
       this.upgradeNpc?.safety.open(mode);
+    } else if (entry === MMI.HIDE_SEEK_FOUND) {
+      // custom (owner 2026-12-07): Hide and Seek's "Found You!"; the World checks the round, the distance and the account
+      this.session.sendHideSeekFound(id);
     } else if (entry === MMI.CRAFT_CARD) {
       // custom (owner 2026-11-19): Bozman's Craft Card; as Piercing, nothing while a shop or a beauty window is open
       if (this.shopWindow?.frame.isOpen !== true && this.beautyShop?.isOpen !== true) this.itemNpc?.craftCard.openAt(id);

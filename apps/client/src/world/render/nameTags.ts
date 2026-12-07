@@ -4,6 +4,7 @@ import type { WebNameColors } from '@flyffweb/formats';
 import { isInvisible } from '../gmModes';
 import { Belli } from '../sim/constants';
 import type { Mover } from '../WorldState';
+import { OPENG_TAG_RANGE, isOpengKey } from '../hideSeek/hideSeekData'; // custom (owner 2026-12-07): Hide and Seek
 
 /** What a mover's name tag says. `color` is 0xAARRGGBB, as Neuz's `D3DCOLOR` and `PKSetting.inc` give it. */
 export interface NameTag {
@@ -21,6 +22,11 @@ export interface NameTag {
   badge?: 'weeklyChampion' | 'weeklyMvp' | null;
   /** 2026-11-17 (owner): a VIP player's tier, 1 to 4, whose star shows beside the name (`vipKey`), or none. */
   vip?: VipTier | null;
+  /**
+   * custom (owner 2026-12-07, Hide and Seek): shown only while the own player is within this many metres of the mover
+   * (Openg: `OPENG_TAG_RANGE`), whatever the camera's distance; none for every other tag (`tagOpacityFor`).
+   */
+  selfRange?: number;
 }
 
 /** 2026-11-17: a VIP tier, VIP1 to VIP4 (the authority letters A, B, C, E: `Authority.VIP1`... in the protocol). */
@@ -180,6 +186,8 @@ export function nameTagOf(
     color: peaceful ? COLOR_NPC : aggressive ? COLOR_AGGRESSIVE : COLOR_MONSTER,
     // `pMover->IsPlayer() || (pMover->IsNPC() && pMover->IsPeaceful())`, and IsNPC is `!m_bPlayer`: a monster counts
     maxDistance: peaceful ? FAR_LIMIT : NEAR_LIMIT,
+    // custom (owner 2026-12-07): Hide and Seek's Openg shows his name only to a player close to him
+    ...(isOpengKey(mover.added.npc?.characterKey) ? { selfRange: OPENG_TAG_RANGE } : {}),
   };
 }
 
@@ -231,4 +239,13 @@ export function nameShown(mover: Pick<Mover, 'kind' | 'isSelf'>, pet: boolean, o
  */
 export function tagOpacity(distance: number, maxDistance: number): number {
   return Math.min(1, Math.max(0, (maxDistance - distance) / FADE_METRES));
+}
+
+/**
+ * custom (owner 2026-12-07, Hide and Seek): a tag's opacity, `tagOpacity` by the camera's distance, and 0 for a tag with a
+ * `selfRange` while the own player (`selfDistSq`, squared metres; null when not drawn) is farther than that range.
+ */
+export function tagOpacityFor(tag: { maxDistance: number; selfRange?: number }, cameraDistance: number, selfDistSq: number | null): number {
+  if (tag.selfRange !== undefined && (selfDistSq === null || selfDistSq > tag.selfRange * tag.selfRange)) return 0;
+  return tagOpacity(cameraDistance, tag.maxDistance);
 }
