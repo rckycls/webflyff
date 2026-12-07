@@ -120,3 +120,19 @@ export function stageLight(manifest: Pick<WorldManifest, 'indoor' | 'ambient' | 
   }
   return rgbLight(noonLight());
 }
+
+/** custom (owner 2026-12-08): a light factor as given, or 1 (the light as it is) when it is not a number of 0 or more. */
+export function lightFactor(scale: number | undefined): number {
+  return scale !== undefined && Number.isFinite(scale) && scale >= 0 ? scale : 1;
+}
+
+/**
+ * custom (owner 2026-12-08): `light` `scale` times as bright, its ambient and its sun alike (the direction stays), for a
+ * world the game draws darker than its map's own light (Dark Ivillis on the Sa Ta temple's map). 1 gives it as it is.
+ */
+export function dimLight(light: WorldLightRgb, scale: number): WorldLightRgb {
+  const factor = lightFactor(scale);
+  if (factor === 1) return light;
+  const dim = (rgb: [number, number, number]): [number, number, number] => [rgb[0] * factor, rgb[1] * factor, rgb[2] * factor];
+  return { ambient: dim(light.ambient), sunColor: dim(light.sunColor), sunDirection: light.sunDirection };
+}

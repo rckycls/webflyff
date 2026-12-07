@@ -251,6 +251,7 @@ import type { DungeonRunInfo } from './dungeon/dungeonWindow';
 import type { DungeonWall } from '@flyffweb/protocol';
 import { NO_GOAL, NO_WALLS, activeGoal, goalStateOf, wallGround } from './dungeon/dungeonGoal';
 import { buildDungeonMap } from './dungeon/dungeonMap';
+import { RUN_DUNGEON_LIGHT, RUN_DUNGEON_WORLD } from './dungeon/dungeonData'; // custom (owner 2026-12-08): Dark Ivillis darker
 import type { DungeonGoalState } from './dungeon/dungeonGoal';
 import { DungeonBarriers } from './dungeon/dungeonBarriers';
 import { ADMIN_ONLY_TEXT, AdvanceAssist } from './assist/advanceAssist'; // custom (owner 2026-12-02): Advance Assist
@@ -1630,7 +1631,8 @@ export class WorldScreen {
         continue;
       }
       if (value.type === 'dungeonList' || value.type === 'dungeonReady' || value.type === 'dungeonChest' || value.type === 'dungeonRun'
-        || value.type === 'dungeonGoal' || value.type === 'dungeonBoss') { // 2026-12-02: and the goal; 12-06: and a boss
+        || value.type === 'dungeonGoal' || value.type === 'dungeonBoss' // 2026-12-02: and the goal; 12-06: and a boss
+        || value.type === 'dungeonLoot') { // 2026-12-08: and the chests' loot lines
         if (self === undefined || objectId === self.objectId) this.onDungeon(value);
         continue;
       }
@@ -1941,7 +1943,11 @@ export class WorldScreen {
   private async openStage(folder: string, services: SceneServices, generation: number): Promise<void> {
     // 2026-11-15 (post-merge): a room or a guild house in its own indoor light (World3D.cpp:1837-1893), once its world is
     // converted with it; the other indoor worlds keep the noon light for now
-    const stage = await WorldStage.open(folder, services, RADIUS, { indoorLight: this.inHousingWorld });
+    // custom (owner 2026-12-08): Dark Ivillis darker than the temple whose map it shows
+    const stage = await WorldStage.open(folder, services, RADIUS, {
+      indoorLight: this.inHousingWorld,
+      lightScale: this.worldId === RUN_DUNGEON_WORLD ? RUN_DUNGEON_LIGHT : 1,
+    });
     if (this.over || generation !== this.stageGeneration) {
       stage.dispose();
       return;
@@ -3066,6 +3072,7 @@ export class WorldScreen {
         return { inParty: this.party.isMember(id), isLeader: this.party.isLeader(id) };
       },
       say: (text) => this.hud?.messages.add(text, this.data?.texts.get('TID_GAME_LACKMONEY')?.color ?? 0xffffffff),
+      announce: (text, color) => this.chatWindow?.append('system', '', text, undefined, color, CHATSTY.GENERAL), // 2026-12-08: the loot lines (main chat tab, like the siege lines)
       ownPlayerId: () => this.entry.character.playerId,
       itemName: (id) => this.data?.itemProps.get(id)?.name ?? `Item #${id}`,
       moverName: (id) => this.data?.movers.get(id)?.name || null, // 2026-12-02: the goal list's monsters
@@ -6459,7 +6466,9 @@ this.follow(world, stage);
    * built, as the next world's HUD starts from it.
    */
   private onDungeon(
-    message: Extract<WorldMessage, { type: 'dungeonList' | 'dungeonReady' | 'dungeonChest' | 'dungeonRun' | 'dungeonGoal' | 'dungeonBoss' }>,
+    message: Extract<WorldMessage, {
+      type: 'dungeonList' | 'dungeonReady' | 'dungeonChest' | 'dungeonRun' | 'dungeonGoal' | 'dungeonBoss' | 'dungeonLoot';
+    }>,
   ): void {
     // 2026-12-02: the goal, kept as the run is; its walls go up (or down) at once in this world
     if (message.type === 'dungeonGoal') {

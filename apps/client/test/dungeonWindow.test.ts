@@ -1,19 +1,21 @@
 // @vitest-environment jsdom
 // custom (owner 2026-12-01): the Dungeons window (world/dungeon/dungeonWindow.ts): the list, the party's ready check and the
 // Ready check, Enter, Return and Leave buttons. 2026-12-06 (Dark Ivillis): the big rows, the picture and the difficulties.
+// 2026-12-08: no maximum level ("Lv 60+"), each difficulty's level on its button, the bosses' rates in its tooltip.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DungeonDifficulty, DungeonEntry } from '@flyffweb/protocol';
 import type { UiArt } from '../src/world/hud/art';
-import { DungeonWindow, resetAtText, resetLine } from '../src/world/dungeon/dungeonWindow';
+import { DungeonWindow, difficultyText, levelText, resetAtText, resetLine } from '../src/world/dungeon/dungeonWindow';
 import type { DungeonHost } from '../src/world/dungeon/dungeonWindow';
 
 const art: UiArt = { url: (key) => `/assets/${key}`, sheets: null };
 
 /** 2026-12-06: RunDungeon.lua's three. */
 const THREE: DungeonDifficulty[] = [
-  { name: 'Easy', hp: 100, damage: 100, exp: 100, bossDrops: 1 }, { name: 'Medium', hp: 200, damage: 200, exp: 200, bossDrops: 1 },
-  { name: 'Hard', hp: 400, damage: 400, exp: 400, bossDrops: 2 },
+  { name: 'Easy', hp: 100, damage: 100, exp: 100, bossDrops: 1, minLevel: 60, bossHp: 0, bossDamage: 0 },
+  { name: 'Medium', hp: 200, damage: 200, exp: 200, bossDrops: 1, minLevel: 80, bossHp: 500, bossDamage: 500 },
+  { name: 'Hard', hp: 400, damage: 400, exp: 400, bossDrops: 2, minLevel: 120, bossHp: 500, bossDamage: 500 },
 ];
 const IVILLIS: DungeonEntry = {
   worldId: 245, name: 'Ivillis Dungeon', kind: 'daily', minLevel: 45, maxLevel: 70, minPlayers: 1, maxPlayers: 4,
@@ -52,7 +54,10 @@ const button = (w: DungeonWindow, id: string) => w.element.querySelector<HTMLBut
 const shown = (b: HTMLElement) => !b.hidden;
 const lit = (w: DungeonWindow) => !button(w, 'WIDC_ENTER').hasAttribute('data-unlit');
 const levels = (w: DungeonWindow) => [...w.element.querySelectorAll<HTMLElement>('[data-difficulty]')];
-const checked = (w: DungeonWindow) => levels(w).filter((b) => b.getAttribute('aria-checked') === 'true').map((b) => b.textContent);
+/** 2026-12-08: a difficulty button's name (its level is under it, small). */
+const levelName = (b: HTMLElement) => b.querySelector('.hud-dungeons-level-name')!.textContent;
+const levelMin = (b: HTMLElement) => b.querySelector('[data-cell="difficulty-level"]')!.textContent;
+const checked = (w: DungeonWindow) => levels(w).filter((b) => b.getAttribute('aria-checked') === 'true').map(levelName);
 const tips = (w: DungeonWindow) => levels(w).map((b) => b.title);
 const description = (w: DungeonWindow) => w.element.querySelector('.hud-dungeons-description')?.textContent;
 const pips = (badge: Element) => [...badge.querySelectorAll('.hud-dungeons-pip')].map((p) => (p.hasAttribute('data-on') ? 'on' : 'off'));
@@ -120,11 +125,15 @@ describe('DungeonWindow (custom, owner 2026-12-01)', () => {
     const picture = w.element.querySelector<HTMLElement>('.hud-dungeons-picture')!;
     expect(picture.style.backgroundImage).toBe('url("/assets/ui/dungeon_245.png")');
     expect(picture.querySelector('.hud-dungeons-picture-name')!.textContent).toBe('Ivillis Dungeon');
-    expect(levels(w).map((b) => b.textContent)).toEqual(['Easy', 'Medium', 'Hard']);
+    expect(levels(w).map(levelName)).toEqual(['Easy', 'Medium', 'Hard']);
+    expect(levels(w).map(levelMin)).toEqual(['Lv 60+', 'Lv 80+', 'Lv 120+']); // 2026-12-08
     expect(checked(w)).toEqual(['Easy']);
-    // 2026-12-07: the rates are each button's tooltip; under the buttons, the dungeon's description
+    // 2026-12-07: the rates are each button's tooltip; under the buttons, the dungeon's description. 2026-12-08: the level
+    // first, the bosses' own HP and damage last
     expect(tips(w)).toEqual([
-      'HP x1 · Damage x1 · EXP x1 · Boss drops x1', 'HP x2 · Damage x2 · EXP x2 · Boss drops x1', 'HP x4 · Damage x4 · EXP x4 · Boss drops x2',
+      'Lv 60+ · HP x1 · Damage x1 · EXP x1 · Boss drops x1',
+      'Lv 80+ · HP x2 · Damage x2 · EXP x2 · Boss drops x1 · Bosses HP x5, damage x5',
+      'Lv 120+ · HP x4 · Damage x4 · EXP x4 · Boss drops x2 · Bosses HP x5, damage x5',
     ]);
     expect(description(w)).toBe('Darkness has swallowed the Temple of Ivillis, and its guardians wait in the shadows for a party brave enough to face them.');
     expect(w.element.querySelector('.hud-dungeons-rates')).toBeNull();
@@ -132,6 +141,15 @@ describe('DungeonWindow (custom, owner 2026-12-01)', () => {
     plain.setList([IVILLIS], 0);
     expect(plain.element.querySelector('.hud-dungeons-picture')!.hasAttribute('data-plain')).toBe(true);
     expect(plain.element.querySelector('.hud-dungeons-thumb')!.hasAttribute('data-plain')).toBe(true);
+  });
+
+  it('2026-12-08: no maximum level from the World (0): the row and the line under the picture say "Lv 60+"', () => {
+    const w = open(host());
+    w.setList([{ ...IVILLIS, minLevel: 60, maxLevel: 0 }], 0);
+    expect(cells(rows(w)[0]!)[1]).toBe('Lv 60+');
+    expect(w.element.querySelector('.hud-dungeons-about')!.textContent).toBe('Daily · Lv 60+ · Resets 12:00 AM');
+    expect([levelText(60), levelText(45, 70)]).toEqual(['Lv 60+', 'Lv 45-70']);
+    expect(difficultyText(THREE[2]!)).toBe('Lv 120+ · HP x4 · Damage x4 · EXP x4 · Boss drops x2 · Bosses HP x5, damage x5');
   });
 
   it('2026-12-06: solo, a difficulty pressed is the one Enter goes in at, kept per dungeon', () => {

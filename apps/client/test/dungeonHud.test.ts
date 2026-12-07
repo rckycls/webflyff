@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // custom (owner 2026-12-01): the dungeon HUD (world/dungeon/dungeonHud.ts): which messages open the ready prompt, and the
 // chest window. 2026-12-06 (Dark Ivillis): the difficulty in the prompt and the requests, the boss's line, and the chest's
-// 2 s reveal.
+// 2 s reveal. 2026-12-08: the chests' green loot lines (DUNGEON_LOOT), the own one after the reveal.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DungeonDifficulty, DungeonEntry, DungeonGoal, DungeonMessage } from '@flyffweb/protocol';
@@ -15,13 +15,15 @@ const art: UiArt = { url: (key) => `/assets/${key}`, sheets: null };
 const OWN = 7;
 const IVILLIS: DungeonEntry = {
   worldId: 245, name: 'Ivillis Dungeon', kind: 'daily', minLevel: 45, maxLevel: 70, minPlayers: 1, maxPlayers: 4,
-  clearsPerReset: 1, myClears: 0, secondsToReset: 3600, difficulties: [{ name: 'Normal', hp: 100, damage: 100, exp: 100, bossDrops: 1 }],
+  clearsPerReset: 1, myClears: 0, secondsToReset: 3600,
+  difficulties: [{ name: 'Normal', hp: 100, damage: 100, exp: 100, bossDrops: 1, minLevel: 45, bossHp: 0, bossDamage: 0 }],
   description: '',
 };
 /** 2026-12-06: RunDungeon.lua's three. */
 const THREE: DungeonDifficulty[] = [
-  { name: 'Easy', hp: 100, damage: 100, exp: 100, bossDrops: 1 }, { name: 'Medium', hp: 200, damage: 200, exp: 200, bossDrops: 1 },
-  { name: 'Hard', hp: 400, damage: 400, exp: 400, bossDrops: 2 },
+  { name: 'Easy', hp: 100, damage: 100, exp: 100, bossDrops: 1, minLevel: 60, bossHp: 0, bossDamage: 0 },
+  { name: 'Medium', hp: 200, damage: 200, exp: 200, bossDrops: 1, minLevel: 80, bossHp: 500, bossDamage: 500 },
+  { name: 'Hard', hp: 400, damage: 400, exp: 400, bossDrops: 2, minLevel: 120, bossHp: 500, bossDamage: 500 },
 ];
 
 type Ready = Extract<DungeonMessage, { type: 'dungeonReady'; open: true }>;
@@ -32,9 +34,11 @@ function ready(state: 'waiting' | 'ready', leaderId = 9, worldId = 245, difficul
   };
 }
 
-type Counts = { asks: number; picks: number[]; said: string[]; leaves: number; sent: unknown[][] };
-function make(names?: Map<number, string>, party = { inParty: true, isLeader: false }): { hud: DungeonHud; counts: Counts } {
-  const counts: Counts = { asks: 0, picks: [], said: [], leaves: 0, sent: [] };
+type Counts = { asks: number; picks: number[]; said: string[]; leaves: number; sent: unknown[][]; announced: [string, number][] };
+function make(
+  names?: Map<number, string>, party = { inParty: true, isLeader: false }, announce = true,
+): { hud: DungeonHud; counts: Counts } {
+  const counts: Counts = { asks: 0, picks: [], said: [], leaves: 0, sent: [], announced: [] };
   const session = {
     sendDungeonList: () => { counts.asks += 1; },
     sendDungeonReadyCheck: (worldId: number, difficulty?: number) => { counts.sent.push(['readyCheck', worldId, difficulty]); },
@@ -45,6 +49,7 @@ function make(names?: Map<number, string>, party = { inParty: true, isLeader: fa
   const host: DungeonHudHost = {
     session, party: () => party, say: (text) => { counts.said.push(text); }, ownPlayerId: () => OWN, itemName: (id) => `Item #${id}`,
     moverName: (id) => (id === 861 ? 'Crasher' : id === 1157 ? 'Guardian' : null), names,
+    ...(announce ? { announce: (text: string, color: number) => { counts.announced.push([text, color]); } } : {}),
   };
   const hud = new DungeonHud(art, host);
   document.body.append(...hud.elements);
@@ -125,7 +130,7 @@ describe('DungeonHud (custom, owner 2026-12-01)', () => {
   it('a chest result with no offer first shows the result', () => {
     vi.useFakeTimers();
     const { hud } = make();
-    hud.handle({ type: 'dungeonChest', phase: 'result', picked: 1, kinds: ['bronze', 'gold', 'silver', 'silver'], itemId: 5, count: 2, mailed: false });
+    hud.handle({ type: 'dungeonChest', phase: 'result', picked: 1, kinds: ['bronze', 'gold', 'silver', 'silver'], itemId: 5, count: 2, mailed: false, upgrade: 0 });
     expect(hud.chest.isOpen).toBe(true);
     expect(hud.chest.element.textContent).toContain('Gold');
     vi.advanceTimersByTime(CHEST_SHAKE_MS);
@@ -137,7 +142,7 @@ describe('DungeonHud (custom, owner 2026-12-01)', () => {
     const { hud, counts } = make();
     hud.handle({ type: 'dungeonChest', phase: 'offer', secondsLeft: 15 });
     hud.chest.element.querySelector<HTMLElement>('[data-chest="2"]')!.click();
-    hud.handle({ type: 'dungeonChest', phase: 'result', picked: 2, kinds: ['bronze', 'silver', 'platinum', 'gold'], itemId: 5, count: 1, mailed: false });
+    hud.handle({ type: 'dungeonChest', phase: 'result', picked: 2, kinds: ['bronze', 'silver', 'platinum', 'gold'], itemId: 5, count: 1, mailed: false, upgrade: 0 });
     const slot = (i: number) => hud.chest.element.querySelector<HTMLElement>(`[data-chest="${i}"]`)!;
     const words = () => [...hud.chest.element.querySelectorAll('[data-chest-word]')].map((w) => w.textContent);
     expect(words()).toEqual(['', '', 'Platinum', '']);
@@ -152,11 +157,42 @@ describe('DungeonHud (custom, owner 2026-12-01)', () => {
     expect(slot(2).classList.contains('is-shaking')).toBe(false);
     expect(slot(2).classList.contains('is-opening')).toBe(true);
     expect([0, 1, 3].map((i) => slot(i).classList.contains('is-flipping'))).toEqual([true, true, true]);
-    expect(counts.said).toEqual(['You got Item #5 x1.']);
+    expect(counts.said).toEqual([]); // 2026-12-08: the chat's line is the green loot line (DUNGEON_LOOT)
     vi.advanceTimersByTime(4999);
     expect(hud.chest.isOpen).toBe(true);
     vi.advanceTimersByTime(1);
     expect(hud.chest.isOpen).toBe(false);
+  });
+
+  it("2026-12-08: a party member's loot is a green system line in the chat at once", () => {
+    const { hud, counts } = make();
+    hud.handle({ type: 'dungeonLoot', playerId: 70003, name: 'Friend', kind: 'silver', itemId: 20211, count: 1, upgrade: 12 });
+    expect(counts.announced).toEqual([['Friend got an Item #20211 +12 from a Silver Chest', 0xff00ff00]]);
+    expect(counts.said).toEqual([]);
+  });
+
+  it('2026-12-08: the own loot line waits for the picked chest to open (the 2 s shake keeps the surprise)', () => {
+    vi.useFakeTimers();
+    const { hud, counts } = make();
+    hud.handle({ type: 'dungeonChest', phase: 'offer', secondsLeft: 15 });
+    hud.chest.element.querySelector<HTMLElement>('[data-chest="2"]')!.click();
+    hud.handle({ type: 'dungeonChest', phase: 'result', picked: 2, kinds: ['silver', 'gold', 'platinum', 'gold'], itemId: 20212, count: 1, mailed: false, upgrade: 18 });
+    hud.handle({ type: 'dungeonLoot', playerId: OWN, name: 'Me', kind: 'platinum', itemId: 20212, count: 1, upgrade: 18 });
+    hud.handle({ type: 'dungeonLoot', playerId: 70003, name: 'Friend', kind: 'gold', itemId: 20283, count: 5, upgrade: 0 });
+    expect(counts.announced.map(([t]) => t)).toEqual(['Friend got 5 Item #20283 from a Gold Chest']);
+    vi.advanceTimersByTime(CHEST_SHAKE_MS);
+    expect(counts.announced.map(([t]) => t)).toEqual([
+      'Friend got 5 Item #20283 from a Gold Chest', 'You got an Item #20212 +18 from a Platinum Chest',
+    ]);
+    // with no chest shaking (this one has opened), the own line comes at once
+    hud.handle({ type: 'dungeonLoot', playerId: OWN, name: 'Me', kind: 'gold', itemId: 7, count: 1, upgrade: 0 });
+    expect(counts.announced.at(-1)).toEqual(['You got an Item #7 from a Gold Chest', 0xff00ff00]);
+  });
+
+  it('2026-12-08: a host with no announce says the loot line', () => {
+    const { hud, counts } = make(undefined, undefined, false);
+    hud.handle({ type: 'dungeonLoot', playerId: 70003, name: '', kind: 'bronze', itemId: 9, count: 1, upgrade: 6 });
+    expect(counts.said).toEqual(['A party member got an Item #9 +6 from a Bronze Chest']);
   });
 
   it("the run's countdown is said once in the chat when it starts (after the clear), not again for a later snapshot of it", () => {

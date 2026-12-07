@@ -11,7 +11,8 @@ import type { Page } from '@playwright/test';
 import { PacketType, decodeWorldPacket } from '@flyffweb/protocol';
 import type { PartyBlock } from '@flyffweb/protocol';
 import {
-  DARK_IVILLIS_DIFFICULTIES, createWorldScript, writeAddSelf, writeDungeonChestOffer, writeDungeonChestResult, writeDungeonList, writeDungeonReady,
+  DARK_IVILLIS_DIFFICULTIES, createWorldScript, writeAddSelf, writeDungeonChestOffer, writeDungeonChestResult, writeDungeonList,
+  writeDungeonLoot, writeDungeonReady,
   writeDungeonRun, writePartyMember,
 } from '@flyffweb/testkit';
 import type { DungeonEntryInput, WorldScript } from '@flyffweb/testkit';
@@ -263,26 +264,27 @@ test('the chest window holds four chests and the reward, with the mail line too,
   }
 });
 
-test('2026-12-06 Dark Ivillis: the difficulty buttons, Enter at Hard, and the chest shown, shaking, then open', async ({ page }) => {
+test('2026-12-06 Dark Ivillis: the difficulty buttons, Enter at Hard, and the chest shown, shaking, then open (12-08: levels, +N, loot lines)', async ({ page }) => {
   const script = scriptOf();
   const gateway = await playGateway(page, script);
   await enterFlaris(page);
   await openDungeons(page);
   const dark: DungeonEntryInput = {
     ...IVILLIS_ENTRY, name: 'Dark Ivillis', clearsPerReset: 2, myClears: 1, difficulties: DARK_IVILLIS_DIFFICULTIES,
-    description: DARK_DESCRIPTION,
+    description: DARK_DESCRIPTION, minLevel: 60, maxLevel: 0, // 2026-12-08: the World sends no maximum level
   };
   gateway.pushCache(script.later([writeDungeonList(SELF_ID, [dark], 0)]));
   const row = page.locator('.hud-dungeons [data-dungeon="245"]');
-  await expect(row.locator('[data-cell]')).toHaveText(['Dark Ivillis', 'Lv 15-120', '1-4 players', 'Clears left 1/2', /^Resets 12:00 AM\s+in 1 h/]);
+  await expect(row.locator('[data-cell]')).toHaveText(['Dark Ivillis', 'Lv 60+', '1-4 players', 'Clears left 1/2', /^Resets 12:00 AM\s+in 1 h/]);
   await expect(row.locator('.hud-dungeons-pip[data-on]')).toHaveCount(1);
   const levels = page.locator('.hud-dungeons [data-difficulty]');
-  await expect(levels).toHaveText(['Easy', 'Medium', 'Hard']);
+  await expect(levels.locator('.hud-dungeons-level-name')).toHaveText(['Easy', 'Medium', 'Hard']);
+  await expect(levels.locator('.hud-dungeons-level-min')).toHaveText(['Lv 60+', 'Lv 80+', 'Lv 120+']); // 2026-12-08
   await expect(levels.nth(0)).toHaveAttribute('aria-checked', 'true');
   await levels.nth(2).click();
   await expect(levels.nth(2)).toHaveAttribute('aria-checked', 'true');
   // 2026-12-07: the rates are the button's tooltip; under the buttons, the dungeon's description
-  await expect(levels.nth(2)).toHaveAttribute('title', 'HP x4 · Damage x4 · EXP x4 · Boss drops x2');
+  await expect(levels.nth(2)).toHaveAttribute('title', 'Lv 120+ · HP x4 · Damage x4 · EXP x4 · Boss drops x2 · Bosses HP x5, damage x5');
   await expect(page.locator('.hud-dungeons .hud-dungeons-description')).toHaveText(DARK_DESCRIPTION);
   await expectWhole(page, '.hud-dungeons');
   await shot(page, 'dungeons-dark-hard', '.hud-dungeons');
@@ -300,7 +302,10 @@ test('2026-12-06 Dark Ivillis: the difficulty buttons, Enter at Hard, and the ch
   await chests.nth(1).click();
   await expect.poll(() => sentOf(gateway, PacketType.DUNGEON_CHEST_PICK).length).toBe(1);
   gateway.pushCache(script.later([
-    writeDungeonChestResult(SELF_ID, { picked: 1, kinds: ['bronze', 'platinum', 'silver', 'gold'], itemId: 20283, count: 1, mailed: false }),
+    writeDungeonChestResult(SELF_ID, { picked: 1, kinds: ['bronze', 'platinum', 'silver', 'gold'], itemId: 20211, count: 1, mailed: false, upgrade: 18 }),
+    // 2026-12-08: every member's green loot line; the own one waits for the chest to open
+    writeDungeonLoot(SELF_ID, { playerId: WEBBY, name: 'Webby', kind: 'platinum', itemId: 20211, count: 1, upgrade: 18 }),
+    writeDungeonLoot(SELF_ID, { playerId: LEAD, name: 'Lead', kind: 'gold', itemId: 20283, count: 1, upgrade: 0 }),
   ]));
   // at once: the picked chest's kind, shaking; the other three still closed, no reward yet
   await expect(chests.nth(1)).toHaveClass(/\bis-shaking\b/);
@@ -316,7 +321,14 @@ test('2026-12-06 Dark Ivillis: the difficulty buttons, Enter at Hard, and the ch
   await expect(chests.nth(1)).toHaveClass(/\bis-opening\b/, { timeout: 4_000 });
   await expect(chests.nth(0)).toHaveAttribute('data-kind', 'bronze');
   await expect(chests.nth(3)).toHaveAttribute('data-kind', 'gold');
-  await expect(page.locator('.hud-dungeon-chest [data-control="WIDC_REWARD"]')).not.toHaveText('');
+  await expect(page.locator('.hud-dungeon-chest [data-control="WIDC_REWARD"]')).toContainText('+18 x1.');
+  // 2026-12-08: the loot lines in the main chat tab (not only the System window), green
+  const own = page.locator('.hud-neuz-chat .neuz-chat-line', { hasText: 'You got' }).filter({ hasText: '+18 from a Platinum Chest' }).first();
+  const lead = page.locator('.hud-neuz-chat .neuz-chat-line', { hasText: 'Lead got' }).filter({ hasText: 'from a Gold Chest' }).first();
+  await expect(own).toBeAttached();
+  await expect(lead).toBeAttached();
+  await expect(page.locator('.hud-neuz-chat-log .neuz-chat-line', { hasText: 'Lead got' })).toHaveCount(0);
+  expect(await lead.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(0, 255, 0)');
   await expectWhole(page, '.hud-dungeon-chest');
   if (SHOTS !== undefined) {
     await page.waitForTimeout(900);

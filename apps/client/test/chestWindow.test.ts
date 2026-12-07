@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // custom (owner 2026-12-01): the dungeon chest window (world/dungeon/chestWindow.ts): 4 chests, the seconds, the reveal.
+// 2026-12-08: the item's +N; the chat's "You got" line is the green loot line now (DUNGEON_LOOT), after the reveal.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DungeonChestResult } from '@flyffweb/protocol';
@@ -7,7 +8,9 @@ import type { UiArt } from '../src/world/hud/art';
 import { CHEST_SHAKE_MS, ChestWindow } from '../src/world/dungeon/chestWindow';
 
 const art: UiArt = { url: (key) => `/assets/${key}`, sheets: null };
-const RESULT: DungeonChestResult = { picked: 2, kinds: ['bronze', 'silver', 'gold', 'silver'], itemId: 20283, count: 3, mailed: false };
+const RESULT: DungeonChestResult = {
+  picked: 2, kinds: ['bronze', 'silver', 'gold', 'silver'], itemId: 20283, count: 3, mailed: false, upgrade: 0,
+};
 
 function make(): { chest: ChestWindow; picks: number[]; said: string[] } {
   const picks: number[] = [];
@@ -73,7 +76,35 @@ describe('ChestWindow (custom, owner 2026-12-01)', () => {
     expect(slot(chest, 0).style.backgroundImage).toContain('ui/chest_bronze.png');
     expect([0, 1, 2, 3].map((i) => slot(chest, i).classList.contains('is-picked'))).toEqual([false, false, true, false]);
     expect(chest.element.textContent).toContain('You got Gacha Box x3.');
-    expect(said).toEqual(['You got Gacha Box x3.']);
+    expect(said).toEqual([]); // 2026-12-08: the chat gets the green loot line instead
+  });
+
+  it('2026-12-08: an upgraded item shows its +N', () => {
+    vi.useFakeTimers();
+    const { chest } = make();
+    chest.result({ ...RESULT, itemId: 20211, count: 1, upgrade: 17 });
+    vi.advanceTimersByTime(CHEST_SHAKE_MS);
+    expect(chest.element.textContent).toContain('You got Item #20211 +17 x1.');
+  });
+
+  it('2026-12-08: whenRevealed waits for the picked chest to open; at once when none is opening, or when the window closes', () => {
+    vi.useFakeTimers();
+    const { chest } = make();
+    const ran: string[] = [];
+    chest.whenRevealed(() => ran.push('idle'));
+    expect(ran).toEqual(['idle']);
+    chest.offer(15);
+    chest.result(RESULT);
+    chest.whenRevealed(() => ran.push('own'));
+    vi.advanceTimersByTime(CHEST_SHAKE_MS - 1);
+    expect(ran).toEqual(['idle']);
+    vi.advanceTimersByTime(1);
+    expect(ran).toEqual(['idle', 'own']);
+    chest.offer(15);
+    chest.result(RESULT);
+    chest.whenRevealed(() => ran.push('closed'));
+    chest.close();
+    expect(ran).toEqual(['idle', 'own', 'closed']);
   });
 
   it('a mailed result adds the mail line', () => {
@@ -81,7 +112,7 @@ describe('ChestWindow (custom, owner 2026-12-01)', () => {
     const { chest, said } = make();
     chest.result({ ...RESULT, mailed: true });
     vi.advanceTimersByTime(CHEST_SHAKE_MS);
-    expect(said).toEqual(['You got Gacha Box x3.', 'Your chest reward was sent by mail.']);
+    expect(said).toEqual(['Your chest reward was sent by mail.']);
     expect(chest.element.textContent).toContain('Your chest reward was sent by mail.');
   });
 

@@ -18,6 +18,7 @@ import type { ChestKind, DungeonChestResult } from '@flyffweb/protocol';
 import type { UiArt } from '../hud/art';
 import { ResWindow } from '../hud/resWindow';
 import type { ResControl, ResLayout } from '../hud/resWindow';
+import { upgradedName } from './lootLine';
 
 const EDIT = 'WndEditTile00.tga';
 const WIDTH = 352;
@@ -67,6 +68,8 @@ export class ChestWindow {
   private closeTimer: number | undefined;
   /** 2026-12-06: the end of the picked chest's shake (its opening). */
   private openTimer: number | undefined;
+  /** 2026-12-08: what waits for the opening (the own loot line). */
+  private afterReveal: Array<() => void> = [];
 
   /** `itemName(id)` is the catalog's name of the item; `say(text)` a line in the chat. */
   constructor(private readonly art: UiArt, private readonly host: ChestHost, private readonly itemName: (itemId: number) => string,
@@ -147,10 +150,14 @@ export class ChestWindow {
       slot.classList.toggle('is-opening', i === result.picked);
       slot.classList.toggle('is-flipping', i !== result.picked);
     });
-    const lines = [`You got ${this.itemName(result.itemId)} x${result.count}.`];
-    if (result.mailed) lines.push(MAIL_LINE);
-    for (const line of lines) this.say(line);
+    // 2026-12-08: the item with its +N; the chat's line is the green loot line (DUNGEON_LOOT), so only the mail line is said
+    const lines = [`You got ${upgradedName(this.itemName(result.itemId), result.upgrade)} x${result.count}.`];
+    if (result.mailed) {
+      lines.push(MAIL_LINE);
+      this.say(MAIL_LINE);
+    }
     this.window.setText('WIDC_REWARD', lines.join(' '));
+    this.flushReveal();
     this.window.setText('WIDC_SECONDS', '');
     this.closeTimer = (this.doc.defaultView ?? window).setTimeout(() => {
       this.closeTimer = undefined;
@@ -161,6 +168,16 @@ export class ChestWindow {
   close(): void {
     this.window.close();
     this.stop();
+  }
+
+  /** 2026-12-08: `run` once the picked chest has opened; at once when none is opening (the own loot line waits on it). */
+  whenRevealed(run: () => void): void {
+    if (this.openTimer === undefined) run();
+    else this.afterReveal.push(run);
+  }
+
+  private flushReveal(): void {
+    for (const run of this.afterReveal.splice(0)) run();
   }
 
   dispose(): void {
@@ -220,5 +237,6 @@ export class ChestWindow {
     this.timer = undefined;
     this.closeTimer = undefined;
     this.openTimer = undefined;
+    this.flushReveal(); // closed during the shake: the waiting line still comes
   }
 }
