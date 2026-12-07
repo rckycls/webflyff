@@ -2020,6 +2020,39 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
   .hud-quiz-icon .hud-quiz-label { font-size: 12px; line-height: 14px; }
   .hud-quiz-icon .hud-quiz-countdown { font-size: 18px; line-height: 20px; }
 }
+/* custom (owner 2026-12-07, Hide and Seek): the event's badge (world/hideSeek/hideSeekIcon.ts) in the Quiz icon's look
+   and place (WorldScreen.placeHideSeekIcon): under the Navigator or at the top right, a line lower (`.is-below-quiz`)
+   while the Quiz icon shows. One line of white words with a dark outline; its title is the rules. */
+button.hud-hideseek-icon:not([hidden]) {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+  margin: 0;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: #ffffff;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+button.hud-hideseek-icon.is-under-navigator { right: auto; }
+button.hud-hideseek-icon.is-below-quiz { margin-top: 31px; }
+button.hud-hideseek-icon[hidden] { display: none; }
+button.hud-hideseek-icon:hover { filter: brightness(1.2); }
+.hud-hideseek-icon .hud-hideseek-text {
+  font: bold 12px/15px Verdana, Tahoma, sans-serif; color: #ffffff; white-space: nowrap; font-variant-numeric: tabular-nums;
+  text-shadow: 1px 0 #000000, -1px 0 #000000, 0 1px #000000, 0 -1px #000000, 1px 1px #000000;
+}
+@media (max-width: 1600px) and (pointer: coarse) {
+  .hud-hideseek-icon .hud-hideseek-text { font-size: 14px; line-height: 17px; }
+  button.hud-hideseek-icon.is-below-quiz { margin-top: 36px; }
+}
 /* 2026-11-10 (owner): Attack, Jump and the flight buttons in the windows' colours (the phone panels' beige, #dba98c
    border, #795431 shade), a dark brown ring and shadow keeping them clear of the world behind */
 .hud-attack,

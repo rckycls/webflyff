@@ -17,6 +17,7 @@
 import type { WebNpc } from '@flyffweb/formats';
 import type { Texts } from '../gameData';
 import { opensShop } from './chipShop';
+import { isOpengKey } from '../hideSeek/hideSeekData'; // custom (owner 2026-12-07): Hide and Seek
 
 export interface MenuEntry { id: number; label: string; enabled: boolean }
 /** The MMI ids the browser acts on (Resource/defineNeuz.h:92-305). */
@@ -61,6 +62,12 @@ export const MMI = {
    * his key. A number no MMI uses.
    */
   CRAFT_CARD: 9201,
+  /**
+   * custom (owner 2026-12-07): Hide and Seek's "Found You!" on Openg (hideSeek/hideSeekData.ts). Not an MMI: the web client
+   * adds the line itself for `MaFl_Openg`, who has no menu in character.inc; the World checks the round, the distance and
+   * the account (CDPSrvr::OnHideSeekFound). A number no MMI uses.
+   */
+  HIDE_SEEK_FOUND: 9202,
 } as const;
 /** custom (owner 2026-11-19): the NPC whose menu gets "Craft Card" (Saint Morning's armour shop). */
 export const CRAFT_CARD_NPC = 'masa_bozman';
@@ -139,6 +146,8 @@ export function npcMenuEntries(npc: WebNpc | undefined, texts: Texts, ownIsBaseJ
   const entries = v15MenuEntries(npc, texts, ownIsBaseJob, guildBank);
   // custom (owner 2026-11-19): Bozman's Craft Card, last
   if (npc?.key.toLowerCase() === CRAFT_CARD_NPC) entries.push({ id: MMI.CRAFT_CARD, label: 'Craft Card', enabled: true });
+  // custom (owner 2026-12-07): Hide and Seek's Openg, whose only entry it is
+  if (isOpengKey(npc?.key)) entries.push({ id: MMI.HIDE_SEEK_FOUND, label: 'Found You!', enabled: true });
   return entries;
 }
 
@@ -174,6 +183,8 @@ function v15MenuEntries(npc: WebNpc | undefined, texts: Texts, ownIsBaseJob: boo
  * it greyed rather than a press doing nothing.
  */
 export function soleEntry(npc: WebNpc | undefined, entries: readonly MenuEntry[]): number | null {
+  // custom (owner 2026-12-07): Openg has no menu of his own, but the menu shows "Found You!" rather than a Dialog at once
+  if (isOpengKey(npc?.key)) return null;
   const ids = [...new Set(npc?.menus ?? [])];
   if (ids.length > 1) return null;
   if (ids.length === 0) return MMI.DIALOG;

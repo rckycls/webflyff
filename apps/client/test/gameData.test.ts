@@ -7,6 +7,8 @@ import { CRAFT_STONE } from '../src/world/items/craftCardRules';
 import { WING_CARDS } from '../src/world/items/wingCards';
 import { ACQUISITION_LOW_2H, AMPLIFICATION_ES_2H } from '../src/world/items/voteScrolls';
 import { QUIZ_GACHA_BOX } from '../src/world/items/quizGacha';
+import { HIDE_SEEK_BOXES } from '../src/world/items/hideSeekBoxes';
+import { OPENG_KEY, OPENG_NPC } from '../src/world/hideSeek/hideSeekData';
 import { catalogFiles, storeOf } from './helpers/gameDataFiles';
 
 /** The Wooden Sword as the converter writes it. */
@@ -69,11 +71,13 @@ describe('loadGameData: the combat catalogs', () => {
     const data = await loadGameData(storeOf(catalogFiles({ [GAME_DATA_KEYS.itemProps]: [WOODEN_SWORD, other] })));
     // numbers, in file order; then the ground mount's custom item, which no client pack has (2026-11-18), and the Craft
     // Stone (custom, owner 2026-11-19), the wing cards (2026-11-26), the vote reward's 2-hour scrolls (2026-11-27) and the
-    // OSF Premium Gacha Box (2026-11-30)
+    // OSF Premium Gacha Box (2026-11-30); custom (owner 2026-12-07) and Hide and Seek's four boxes
     expect([...data.itemProps.keys()]).toEqual([
       21, 22, GROUND_MOUNT_ITEM, CRAFT_STONE, ...WING_CARDS.map((card) => card.id), AMPLIFICATION_ES_2H, ACQUISITION_LOW_2H,
-      QUIZ_GACHA_BOX,
+      QUIZ_GACHA_BOX, ...HIDE_SEEK_BOXES,
     ]);
+    // custom (owner 2026-12-07): Hide and Seek's Openg, only in the server's Resource, is in the NPC map
+    expect(data.npcs.get(OPENG_KEY)).toEqual(OPENG_NPC);
     expect(data.itemProps.get(21)).toEqual(WOODEN_SWORD);
     expect(data.itemProps.get(21)!.attackSpeed).toBe(Math.fround(0.085));
     expect(data.itemProps.get(22)).toMatchObject({ name: 'Bat', model: null, icon: null });
@@ -92,8 +96,8 @@ describe('loadGameData: the combat catalogs', () => {
     const later = { ...WOODEN_SWORD, name: 'Later' };
     const data = await loadGameData(storeOf(catalogFiles({ [GAME_DATA_KEYS.itemProps]: [WOODEN_SWORD, later] })));
     // the sword once, the ground mount's item (2026-11-18), the Craft Stone (2026-11-19), the 4 wing cards (2026-11-26)
-    // the 2 vote scrolls (2026-11-27) and the OSF Premium Gacha Box (2026-11-30)
-    expect(data.itemProps.size).toBe(10);
+    // the 2 vote scrolls (2026-11-27), the OSF Premium Gacha Box (2026-11-30) and Hide and Seek's 4 boxes (2026-12-07)
+    expect(data.itemProps.size).toBe(14);
     expect(data.itemProps.get(21)!.name).toBe('Later');
   });
 

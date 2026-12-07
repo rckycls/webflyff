@@ -9,7 +9,7 @@ import type { PerspectiveCamera, Scene } from 'three';
 import { CanvasTexture, LinearFilter, SRGBColorSpace, Sprite, SpriteMaterial, Vector3 } from 'three';
 import type { WeeklyBadge } from '../guildCombat/siegeWebApi';
 import type { Mover, WorldChanges } from '../WorldState';
-import { badgeKey, tagOpacity, trophyKey, vipKey } from './nameTags';
+import { badgeKey, tagOpacityFor, trophyKey, vipKey } from './nameTags';
 import type { NameTag } from './nameTags';
 
 /**
@@ -102,6 +102,8 @@ interface Tag {
   sprite: Sprite;
   texture: CanvasTexture;
   maxDistance: number;
+  /** custom (owner 2026-12-07, Hide and Seek): `NameTag.selfRange` (Openg's 10 m), or none. */
+  selfRange?: number;
   /** What it was drawn with, for `recolor`. */
   text: string;
   color: number;
@@ -174,16 +176,19 @@ export class NameTagLayer {
   /**
    * Puts each tag over its mover's head, `placeOf` giving where the mover is drawn and the top of its model (null hides
    * the tag), sized to its pixels for a viewport `heightPx` CSS pixels high and faded by its distance from the camera
-   * (`m_fDistCamera`: to the mover's position).
+   * (`m_fDistCamera`: to the mover's position). custom (owner 2026-12-07, Hide and Seek): `selfAt`, where the own player is
+   * drawn (null: not drawn), hides a tag with a `selfRange` (Openg's) while the player is farther than that (`tagOpacityFor`).
    */
-  update(camera: PerspectiveCamera, heightPx: number, placeOf: (objectId: number) => { at: Vec3; head: Vec3 } | null): void {
+  update(camera: PerspectiveCamera, heightPx: number, placeOf: (objectId: number) => { at: Vec3; head: Vec3 } | null, selfAt: Vec3 | null = null): void {
     // A sprite without size attenuation is `scale` times its distance wide in view space, so `scale * P11 / 2` of the
     // viewport's height on screen; this is the scale of one pixel.
     const pixel = 2 / (camera.projectionMatrix.elements[5]! * Math.max(1, heightPx));
     // forEach and no spread: nothing made per tag a frame (Piece 6 M5, part B)
     this.tags.forEach((tag, objectId) => {
       const place = placeOf(objectId);
-      const opacity = place === null ? 0 : tagOpacity(camera.position.distanceTo(at.set(place.at[0], place.at[1], place.at[2])), tag.maxDistance);
+      const selfDistSq = place === null || selfAt === null ? null
+        : (place.at[0] - selfAt[0]) ** 2 + (place.at[1] - selfAt[1]) ** 2 + (place.at[2] - selfAt[2]) ** 2;
+      const opacity = place === null ? 0 : tagOpacityFor(tag, camera.position.distanceTo(at.set(place.at[0], place.at[1], place.at[2])), selfDistSq);
       tag.sprite.visible = opacity > 0;
       if (place === null || opacity <= 0) return;
       tag.sprite.position.set(place.head[0], place.head[1], place.head[2]);
@@ -283,7 +288,7 @@ export class NameTagLayer {
     sprite.visible = false;
     this.scene.add(sprite);
     this.tags.set(objectId, {
-      sprite, texture, maxDistance: tag.maxDistance, text: tag.text, color: tag.color, mark, guild: guildKey(tag), trophy: trophy ?? '', badge: badge ?? '', vip: vip ?? 0, width, height,
+      sprite, texture, maxDistance: tag.maxDistance, ...(tag.selfRange !== undefined ? { selfRange: tag.selfRange } : {}), text: tag.text, color: tag.color, mark, guild: guildKey(tag), trophy: trophy ?? '', badge: badge ?? '', vip: vip ?? 0, width, height,
     });
     // the mark and the logo are drawn into the tag once their pictures are in
     const picture = (key: string | null, x: number, y: number, size: number, height = size): void => {

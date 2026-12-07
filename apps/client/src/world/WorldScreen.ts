@@ -63,6 +63,8 @@ import { RedeemCodeWindow } from './codes/redeemCodeWindow';
 import { openVotePage } from './vote/votePage'; // custom (owner 2026-11-26): the GTOP100 daily vote
 import { VoteWindow } from './vote/voteWindow';
 import { QuizIcon } from './quiz/quizIcon'; // custom (owner 2026-11-28): the Quiz Event
+import { HideSeekIcon } from './hideSeek/hideSeekIcon'; // custom (owner 2026-12-07): Hide and Seek's badge
+import { hideSeekBadgeText, hideSeekRulesTitle } from './hideSeek/hideSeekBadge';
 import { QuizWatch } from './quiz/quizWatch';
 import { QuizWindow } from './quiz/quizWindow';
 
@@ -242,6 +244,8 @@ import type { PetFilter } from './items/petFilter';
 import { PetFilterWindow } from './hud/petFilterWindow';
 import { TeleportWindow } from './hud/teleportWindow'; // custom (owner 2026-11-19)
 import { DungeonHud, NO_RUN } from './dungeon/dungeonHud'; // custom (owner 2026-12-01): the daily dungeon
+import { isOpengKey } from './hideSeek/hideSeekData'; // custom (owner 2026-12-07): Hide and Seek
+import type { HideSeekState } from '@flyffweb/protocol'; // custom (owner 2026-12-07): Hide and Seek
 import type { DungeonRunInfo } from './dungeon/dungeonWindow';
 // custom (owner 2026-12-02): the daily dungeon's goals, walls and timer
 import type { DungeonWall } from '@flyffweb/protocol';
@@ -993,6 +997,12 @@ export class WorldScreen {
   private dungeonHud: DungeonHud | undefined;
   private dungeonRun: DungeonRunInfo = NO_RUN;
   /**
+   * custom (owner 2026-12-07): Hide and Seek's last state (HIDESEEK_STATE, the own player's) and when it came
+   * (`performance.now()`), for the badge; null before any. The World sends it on a change and at log-in only, so it is kept
+   * across a world change.
+   */
+  private hideSeekState: { state: HideSeekState; receivedAt: number } | null = null;
+  /**
    * custom (owner 2026-12-02): the run's goal, time and walls (DUNGEON_GOAL), kept across a world change as the run is (the
    * World sends it right after the REPLACE, before the arrival); the dungeons' names the list gave, for the next HUD; and the
    * walls' glowing barriers in the stage's scene.
@@ -1036,6 +1046,8 @@ export class WorldScreen {
    */
   private quizWatch: QuizWatch | undefined;
   private quizIcon: QuizIcon | undefined;
+  /** custom (owner 2026-12-07): Hide and Seek's badge (hideSeek/hideSeekIcon.ts), from `hideSeekState`. */
+  private hideSeekIcon: HideSeekIcon | undefined;
   private quizWindow: QuizWindow | undefined;
   private quizMailTaker: CodeMailTaker | undefined;
   /** custom (owner 2026-11-20): the site session kept alive while in the world (60 minutes idle), for the codes. */
@@ -1587,6 +1599,11 @@ export class WorldScreen {
       // custom (owner 2026-12-02): Advance Assist: the pair as the World tells the main
       if (value.type === 'assistState') {
         if (self === undefined || objectId === self.objectId) this.assist().mainMessage(value);
+        continue;
+      }
+      // custom (owner 2026-12-07): Hide and Seek's state, the own player's only (the badge)
+      if (value.type === 'hideSeekState') {
+        if (self === undefined || objectId === self.objectId) this.hideSeekState = { state: value, receivedAt: performance.now() };
         continue;
       }
       if (value.type === 'dungeonList' || value.type === 'dungeonReady' || value.type === 'dungeonChest' || value.type === 'dungeonRun'
@@ -3140,6 +3157,12 @@ export class WorldScreen {
     this.quizIcon = new QuizIcon(() => quizWatch.iconState(), () => this.openWindow('quiz'), doc);
     // owner 2026-11-29: under the Navigator (placeQuizIcon), on the HUD's own layer as the Navigator is
     this.hud!.element.append(this.quizIcon.element);
+    // custom (owner 2026-12-07): Hide and Seek's badge, under the Quiz icon or in its place (placeHideSeekIcon); a press
+    // writes the rules in the chat
+    this.hideSeekIcon = new HideSeekIcon(() => {
+      this.chatWindow?.append('system', '', hideSeekRulesTitle(this.hideSeekState?.state.minPoints ?? 3));
+    }, doc);
+    this.hud!.element.append(this.hideSeekIcon.element);
     quizWatch.start();
     if (this.siteKeepAlive !== undefined) clearInterval(this.siteKeepAlive);
     this.siteKeepAlive = setInterval(() => { void codeApi.session(); }, SITE_KEEP_ALIVE_MS);
@@ -4670,8 +4693,11 @@ export class WorldScreen {
       this.placementControls?.update();
       this.papering?.update(now / 1000);
       // 2026-11-15 (B5): a player the siege hides has no name either (render skip, World3D.cpp:655-662)
+      // custom (owner 2026-12-07): and where the own player is drawn, for Openg's name (shown within 10 m: `selfRange`)
+      const selfId = world.self()?.objectId;
       this.tags!.update(stage.camera, renderer.getSize(drawingSize).y,
-        (objectId) => (this.siegeHidden(world.movers.get(objectId)) ? null : views.placeOf(objectId)));
+        (objectId) => (this.siegeHidden(world.movers.get(objectId)) ? null : views.placeOf(objectId)),
+        selfId === undefined ? null : views.placeOf(selfId)?.at ?? null);
       const owner = this.questOwner();
       const quests = this.own?.quests ?? new Map();
       const completed = this.own?.completedQuests ?? [];
@@ -5262,7 +5288,9 @@ this.follow(world, stage);
     const goalMonsters = this.goalMonsters(); // custom (owner 2026-12-02): marked on the run's map
     if (self !== undefined) this.minimap?.update(self.act.body.pos, this.backCamera.heading ?? 0,
       [...world.movers.values()].filter(mover => !mover.isSelf && mover.hp > 0 && !isInvisible(mover) &&
-        !isGameMaster(mover.added.player?.authorization ?? 0)).map(mover => ({
+        !isGameMaster(mover.added.player?.authorization ?? 0) &&
+        // custom (owner 2026-12-07): Hide and Seek's Openg is found by looking, not on the Navigator
+        !isOpengKey(mover.added.npc?.characterKey)).map(mover => ({
         id: mover.objectId, kind: navigatorKind(mover, this.party), name: mover.name, pos: mover.act.body.pos,
         goal: goalMonsters !== null && mover.kind === 'monster' && goalMonsters.has(mover.added.index),
       })));
@@ -5294,6 +5322,11 @@ this.follow(world, stage);
     // custom (owner 2026-11-28): the Quiz Event's icon and window follow the poller and the server's timers
     this.quizIcon?.refresh();
     this.placeQuizIcon();
+    // custom (owner 2026-12-07): Hide and Seek's badge counts down from the World's last state
+    const hideSeek = this.hideSeekState;
+    const hideSeekText = hideSeekBadgeText(hideSeek?.state, hideSeek?.receivedAt ?? 0, performance.now());
+    this.hideSeekIcon?.refresh(hideSeekText, hideSeekText === null ? '' : hideSeekRulesTitle(hideSeek!.state.minPoints));
+    this.placeHideSeekIcon();
     this.quizWindow?.update();
   }
 
@@ -5305,13 +5338,7 @@ this.follow(world, stage);
   private placeQuizIcon(): void {
     const icon = this.quizIcon?.element;
     if (icon === undefined || icon.hidden) return;
-    const nav = this.minimap?.frame;
-    let spot = '';
-    if (nav !== undefined && nav.isOpen) {
-      const { x, y } = nav.position;
-      const { width, height } = nav.scaledSize;
-      spot = `${Math.round(x)} ${Math.round(y + height + 2)} ${Math.round(width)}`;
-    }
+    const spot = this.navigatorSpot();
     if (icon.dataset.spot === spot) return;
     icon.dataset.spot = spot;
     const [left, top, width] = spot === '' ? [] : spot.split(' ');
@@ -5319,6 +5346,44 @@ this.follow(world, stage);
     icon.style.left = left === undefined ? '' : `${left}px`;
     icon.style.top = top === undefined ? '' : `${top}px`;
     icon.style.width = width === undefined ? '' : `${width}px`;
+  }
+
+  /** Under the Navigator, "left top width" in pixels; '' while it is closed (the Quiz and Hide and Seek badges). */
+  private navigatorSpot(): string {
+    const nav = this.minimap?.frame;
+    if (nav === undefined || !nav.isOpen) return '';
+    const { x, y } = nav.position;
+    const { width, height } = nav.scaledSize;
+    return `${Math.round(x)} ${Math.round(y + height + 2)} ${Math.round(width)}`;
+  }
+
+  /**
+   * custom (owner 2026-12-07): Hide and Seek's badge in the Quiz icon's place (`placeQuizIcon`), and a line lower
+   * (`.is-below-quiz`) while the Quiz icon shows. Its one line of words is wider than the Navigator, so it is centred on
+   * its own width and kept whole on the screen; it is measured (one layout) only when its place or the shape of its words
+   * changes (the digits are all one width), not each second.
+   */
+  private placeHideSeekIcon(): void {
+    const icon = this.hideSeekIcon?.element;
+    if (icon === undefined || icon.hidden) return;
+    const spot = this.navigatorSpot();
+    const belowQuiz = this.quizIcon !== undefined && !this.quizIcon.element.hidden;
+    const shape = (icon.textContent ?? '').replace(/[0-9]/g, '0');
+    const key = `${spot}|${belowQuiz ? 1 : 0}|${shape}`;
+    if (icon.dataset.spot === key) return;
+    icon.dataset.spot = key;
+    icon.classList.toggle('is-under-navigator', spot !== '');
+    icon.classList.toggle('is-below-quiz', belowQuiz);
+    if (spot === '') {
+      icon.style.left = '';
+      icon.style.top = '';
+      return;
+    }
+    const [left, top, width] = spot.split(' ').map(Number) as [number, number, number];
+    icon.style.top = `${top}px`;
+    const own = icon.offsetWidth;
+    const room = this.hud?.element.clientWidth ?? left + width;
+    icon.style.left = `${Math.round(Math.max(4, Math.min(left + (width - own) / 2, room - 4 - own)))}px`;
   }
 
   /**
@@ -7367,6 +7432,9 @@ this.follow(world, stage);
       const mode = entry === MMI.SMELT_SAFETY_GENERAL ? 'normal' : entry === MMI.SMELT_SAFETY_ACCESSORY ? 'accessory'
         : entry === MMI.SMELT_SAFETY_PIERCING ? 'piercing' : 'element';
       this.upgradeNpc?.safety.open(mode);
+    } else if (entry === MMI.HIDE_SEEK_FOUND) {
+      // custom (owner 2026-12-07): Hide and Seek's "Found You!"; the World checks the round, the distance and the account
+      this.session.sendHideSeekFound(id);
     } else if (entry === MMI.CRAFT_CARD) {
       // custom (owner 2026-11-19): Bozman's Craft Card; as Piercing, nothing while a shop or a beauty window is open
       if (this.shopWindow?.frame.isOpen !== true && this.beautyShop?.isOpen !== true) this.itemNpc?.craftCard.openAt(id);
@@ -7789,6 +7857,8 @@ this.follow(world, stage);
     this.quizWindow = undefined;
     this.quizIcon?.element.remove();
     this.quizIcon = undefined;
+    this.hideSeekIcon?.element.remove(); // custom (owner 2026-12-07); its state is kept (`hideSeekState`)
+    this.hideSeekIcon = undefined;
     // custom (owner 2026-11-15): Auto Play ends with its world; the screen may sleep again
     this.autoPlay?.dispose();
     this.screenAwake?.release();
