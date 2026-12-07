@@ -63,6 +63,8 @@ import { RedeemCodeWindow } from './codes/redeemCodeWindow';
 import { openVotePage } from './vote/votePage'; // custom (owner 2026-11-26): the GTOP100 daily vote
 import { VoteWindow } from './vote/voteWindow';
 import { QuizIcon } from './quiz/quizIcon'; // custom (owner 2026-11-28): the Quiz Event
+import { HideSeekIcon } from './hideSeek/hideSeekIcon'; // custom (owner 2026-12-07): Hide and Seek's badge
+import { hideSeekBadgeText, hideSeekRulesTitle } from './hideSeek/hideSeekBadge';
 import { QuizWatch } from './quiz/quizWatch';
 import { QuizWindow } from './quiz/quizWindow';
 
@@ -1044,6 +1046,8 @@ export class WorldScreen {
    */
   private quizWatch: QuizWatch | undefined;
   private quizIcon: QuizIcon | undefined;
+  /** custom (owner 2026-12-07): Hide and Seek's badge (hideSeek/hideSeekIcon.ts), from `hideSeekState`. */
+  private hideSeekIcon: HideSeekIcon | undefined;
   private quizWindow: QuizWindow | undefined;
   private quizMailTaker: CodeMailTaker | undefined;
   /** custom (owner 2026-11-20): the site session kept alive while in the world (60 minutes idle), for the codes. */
@@ -3153,6 +3157,12 @@ export class WorldScreen {
     this.quizIcon = new QuizIcon(() => quizWatch.iconState(), () => this.openWindow('quiz'), doc);
     // owner 2026-11-29: under the Navigator (placeQuizIcon), on the HUD's own layer as the Navigator is
     this.hud!.element.append(this.quizIcon.element);
+    // custom (owner 2026-12-07): Hide and Seek's badge, under the Quiz icon or in its place (placeHideSeekIcon); a press
+    // writes the rules in the chat
+    this.hideSeekIcon = new HideSeekIcon(() => {
+      this.chatWindow?.append('system', '', hideSeekRulesTitle(this.hideSeekState?.state.minPoints ?? 3));
+    }, doc);
+    this.hud!.element.append(this.hideSeekIcon.element);
     quizWatch.start();
     if (this.siteKeepAlive !== undefined) clearInterval(this.siteKeepAlive);
     this.siteKeepAlive = setInterval(() => { void codeApi.session(); }, SITE_KEEP_ALIVE_MS);
@@ -5312,6 +5322,11 @@ this.follow(world, stage);
     // custom (owner 2026-11-28): the Quiz Event's icon and window follow the poller and the server's timers
     this.quizIcon?.refresh();
     this.placeQuizIcon();
+    // custom (owner 2026-12-07): Hide and Seek's badge counts down from the World's last state
+    const hideSeek = this.hideSeekState;
+    const hideSeekText = hideSeekBadgeText(hideSeek?.state, hideSeek?.receivedAt ?? 0, performance.now());
+    this.hideSeekIcon?.refresh(hideSeekText, hideSeekText === null ? '' : hideSeekRulesTitle(hideSeek!.state.minPoints));
+    this.placeHideSeekIcon();
     this.quizWindow?.update();
   }
 
@@ -5323,17 +5338,40 @@ this.follow(world, stage);
   private placeQuizIcon(): void {
     const icon = this.quizIcon?.element;
     if (icon === undefined || icon.hidden) return;
-    const nav = this.minimap?.frame;
-    let spot = '';
-    if (nav !== undefined && nav.isOpen) {
-      const { x, y } = nav.position;
-      const { width, height } = nav.scaledSize;
-      spot = `${Math.round(x)} ${Math.round(y + height + 2)} ${Math.round(width)}`;
-    }
+    const spot = this.navigatorSpot();
     if (icon.dataset.spot === spot) return;
     icon.dataset.spot = spot;
     const [left, top, width] = spot === '' ? [] : spot.split(' ');
     icon.classList.toggle('is-under-navigator', spot !== '');
+    icon.style.left = left === undefined ? '' : `${left}px`;
+    icon.style.top = top === undefined ? '' : `${top}px`;
+    icon.style.width = width === undefined ? '' : `${width}px`;
+  }
+
+  /** Under the Navigator, "left top width" in pixels; '' while it is closed (the Quiz and Hide and Seek badges). */
+  private navigatorSpot(): string {
+    const nav = this.minimap?.frame;
+    if (nav === undefined || !nav.isOpen) return '';
+    const { x, y } = nav.position;
+    const { width, height } = nav.scaledSize;
+    return `${Math.round(x)} ${Math.round(y + height + 2)} ${Math.round(width)}`;
+  }
+
+  /**
+   * custom (owner 2026-12-07): Hide and Seek's badge in the Quiz icon's place (`placeQuizIcon`), and a line lower
+   * (`.is-below-quiz`) while the Quiz icon shows; written only on a change.
+   */
+  private placeHideSeekIcon(): void {
+    const icon = this.hideSeekIcon?.element;
+    if (icon === undefined || icon.hidden) return;
+    const spot = this.navigatorSpot();
+    const belowQuiz = this.quizIcon !== undefined && !this.quizIcon.element.hidden;
+    const key = `${spot}|${belowQuiz ? 1 : 0}`;
+    if (icon.dataset.spot === key) return;
+    icon.dataset.spot = key;
+    const [left, top, width] = spot === '' ? [] : spot.split(' ');
+    icon.classList.toggle('is-under-navigator', spot !== '');
+    icon.classList.toggle('is-below-quiz', belowQuiz);
     icon.style.left = left === undefined ? '' : `${left}px`;
     icon.style.top = top === undefined ? '' : `${top}px`;
     icon.style.width = width === undefined ? '' : `${width}px`;
@@ -7810,6 +7848,8 @@ this.follow(world, stage);
     this.quizWindow = undefined;
     this.quizIcon?.element.remove();
     this.quizIcon = undefined;
+    this.hideSeekIcon?.element.remove(); // custom (owner 2026-12-07); its state is kept (`hideSeekState`)
+    this.hideSeekIcon = undefined;
     // custom (owner 2026-11-15): Auto Play ends with its world; the screen may sleep again
     this.autoPlay?.dispose();
     this.screenAwake?.release();

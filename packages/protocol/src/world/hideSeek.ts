@@ -4,7 +4,7 @@
 //
 //   packet    PACKETTYPE_HIDESEEK_FOUND 0x8FFF0190, web client -> World (CDPSrvr::OnHideSeekFound): u32 Openg's object id
 //   snapshot  SNAPSHOTTYPE_HIDESEEK_STATE 0x9A0D, World -> web client (CUser::AddHideSeekState), under the player's own id:
-//             BYTE phase (0 idle, 1 notice, 2 round, 3 break), BYTE round (1-based, 0 none yet), BYTE rounds, WORD seconds
+//             BYTE phase (0 idle, 1 notice, 2 round, 3 break), BYTE round (1-based: in a notice or a break the next one; 0 idle), BYTE rounds, WORD seconds
 //             left in the phase, BYTE the account's points, BYTE the points the lowest prize needs
 //
 // The World decides everything (the spots, the rounds, who found him, the points, the prizes); the client shows the badge
@@ -23,7 +23,7 @@ export type HideSeekPhase = 0 | 1 | 2 | 3;
 /** What the World says about the event, to each player. */
 export interface HideSeekState {
   phase: HideSeekPhase;
-  /** The current round, 1-based; 0 before the first. */
+  /** The current round, 1-based; in a notice or a break the next one (HideSeekPhaseAt); 0 idle. */
   round: number;
   rounds: number;
   /** Seconds left in the phase (the notice's 600 included). */
