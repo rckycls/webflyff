@@ -802,6 +802,7 @@ export class WorldSession {
       case 'friendNoIntercept':
       case 'friendNameNotFound':
       case 'friendRemovedState':
+      case 'friendNameRequest': // 2026-12-07 (mobile-fixes-1207)
       case 'say':
         // 2026-11-10: the core's messenger packets and SAY, handed on as the direct chat packets are
         if (this.phase === 'playing') {

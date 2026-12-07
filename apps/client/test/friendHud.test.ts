@@ -28,6 +28,7 @@ let lines: Array<[string, number]>;
 let messenger: Messenger;
 let options: FriendOptions;
 let now = 0;
+let worldId = 1;
 const made: FriendHud[] = [];
 
 function hud(): FriendHud {
@@ -39,7 +40,7 @@ function hud(): FriendHud {
     sendChatLine: record('chat'),
   };
   const screen: FriendHudScreen = {
-    session, say: (text, color) => { lines.push([text, color]); }, ownName: () => 'Webby', ownPlayerId: () => OWN, worldId: () => 1,
+    session, say: (text, color) => { lines.push([text, color]); }, ownName: () => 'Webby', ownPlayerId: () => OWN, worldId: () => worldId,
     gameMaster: () => false, inParty: () => false, invite: record('invite'),
     playerData: (id) => ({ name: id === 7 ? 'Lead' : `P${id}`, job: 6, level: 60, sex: 0, version: 1, login: 1 }),
     jobName: () => 'Knight', serverName: () => 'Bakbak', channelName: () => 'Channel 1', now: () => now, ring: vi.fn(),
@@ -57,6 +58,7 @@ beforeEach(() => {
   messenger = new Messenger();
   options = { ...DEFAULT_OPTIONS };
   now = 0;
+  worldId = 1;
 });
 afterEach(() => {
   // a box left open holds the keys (ModalBackdrop): each test's windows go
@@ -79,6 +81,25 @@ describe('FriendHud', () => {
     h.clientCommand('messengerrefuse');
     h.handle([{ kind: 'requested', request }]);
     expect(sent.at(-1)).toEqual(['block', 2, 'Lead']);
+  });
+
+  // 2026-12-07 (mobile-fixes-1207, players: adding through the Messenger did not work): an add by name reaches its
+  // target as the core's ADDFRIENDNAMEREQEST (CDPClient::OnAddFriendNameReqest, DPClient.cpp:14087-14116), which the
+  // web client did not read: the target never saw the Confirm
+  it('2026-12-07: asks an add by name with the Confirm; Yes sends ADDFRIEND; /mr refuses; none in the siege world', () => {
+    const h = hud();
+    h.handle(messenger.apply({ type: 'friendNameRequest', askerId: 7, targetId: OWN, job: 6, sex: 1, name: 'Lead' }, OWN));
+    expect(h.confirm.isOpen).toBe(true);
+    expect(document.querySelector('.hud-friend-confirm-text')?.textContent).toBe('Lead wants to be your friend. Do you accept?');
+    (document.querySelector('.hud-friend-confirm [data-button="yes"]') as HTMLButtonElement).click();
+    expect(sent).toEqual([['addFriend', 7, 1, 6]]);
+    worldId = 202; // WI_WORLD_GUILDWAR
+    h.handle(messenger.apply({ type: 'friendNameRequest', askerId: 8, targetId: OWN, job: 1, sex: 0, name: 'Other' }, OWN));
+    expect(h.confirm.isOpen).toBe(false);
+    worldId = 1;
+    h.clientCommand('messengerrefuse');
+    h.handle(messenger.apply({ type: 'friendNameRequest', askerId: 8, targetId: OWN, job: 1, sex: 0, name: 'Other' }, OWN));
+    expect(sent.at(-1)).toEqual(['block', 2, 'Other']);
   });
 
   it('adds by name with the checks, and from the player menu', () => {

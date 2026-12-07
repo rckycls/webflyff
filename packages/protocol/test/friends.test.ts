@@ -7,7 +7,7 @@ import {
   encodeSetFriendState, friendPacketTypeOf, readBundle,
 } from '../src/index';
 import {
-  directFriendIntercept, directFriendJoin, directFriendLogout, directFriendNameNotFound, directFriendNoIntercept,
+  directAddFriendNameRequest, directFriendIntercept, directFriendJoin, directFriendLogout, directFriendNameNotFound, directFriendNoIntercept,
   directFriendStates, directOneFriendState, directRemoveFriendState, directSay, directSetFriendState, encodeBundle,
   writeFriendAdded, writeFriendError, writeFriendGameJoin, writeFriendRemoved, writeFriendRequest, writeFriendRequestCancel,
 } from '@flyffweb/testkit';
@@ -56,6 +56,9 @@ describe("the core's direct packets", () => {
       [directFriendNoIntercept(70002, 0), { type: 'friendNoIntercept', playerId: 70002 }],
       [directFriendNameNotFound('Ghost'), { type: 'friendNameNotFound', name: 'Ghost' }],
       [directRemoveFriendState(70002), { type: 'friendRemovedState', playerId: 70002 }],
+      // 2026-12-07 (mobile-fixes-1207): the request of an add by name, to its target (CDPCacheSrvr::SendAddFriend)
+      [directAddFriendNameRequest(70005, 500, 6, 1, 'Asker'),
+        { type: 'friendNameRequest', askerId: 70005, targetId: 500, job: 6, sex: 1, name: 'Asker' }],
       [directSay('Lead', 'Webby', 'hi there', 70002, 500), { type: 'say', sender: 'Lead', recipient: 'Webby', text: 'hi there', fromId: 70002, toId: 500, search: 0 }],
     ];
     for (const [bytes, value] of cases) {

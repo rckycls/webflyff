@@ -27,7 +27,7 @@ export {
 } from './world';
 export type { ScriptMessage } from './world';
 export {
-  directFriendIntercept, directFriendJoin, directFriendLogout, directFriendNameNotFound, directFriendNoIntercept,
+  directAddFriendNameRequest, directFriendIntercept, directFriendJoin, directFriendLogout, directFriendNameNotFound, directFriendNoIntercept,
   directFriendStates, directOneFriendState, directRemoveFriendState, directSay, directSetFriendState, directWhisper,
   writeFriendAdded, writeFriendError, writeFriendGameJoin, writeFriendRemoved, writeFriendRequest, writeFriendRequestCancel,
 } from './friends';
