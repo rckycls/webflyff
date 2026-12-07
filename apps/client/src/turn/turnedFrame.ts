@@ -26,6 +26,18 @@ export function isTurned(doc: Document): boolean {
   return doc.documentElement.hasAttribute(TURNED_ATTRIBUTE);
 }
 
+/** The box each installed frame covers now (null while not turned), by its document. */
+const turnedBoxes = new WeakMap<Document, () => TurnBox | null>();
+
+/**
+ * 2026-12-08 (owner, "Item tool tip bug in phone"): the box of the page the turned frame of `doc` covers, null while the
+ * game is not turned. For what the body's turn does not reach (the browser's top layer, itemDetails.ts `showOnTop`), so
+ * it can be drawn turned the same way (turnRules.ts `topLayerTransform`).
+ */
+export function turnedBoxOf(doc: Document): TurnBox | null {
+  return turnedBoxes.get(doc)?.() ?? null;
+}
+
 /** What `installTurnedFrame` gives its owner. */
 export interface TurnedFrame {
   /** Looks again (the touch rule changed its mind, a late turn) and turns or unturns the game. */
@@ -379,6 +391,8 @@ export function installTurnedFrame(view: Window, isTouch: () => boolean, options
     clearTimeout(lateTurn);
     lateTurn = setTimeout(() => look(false), LATE_TURN_MS);
   };
+  // 2026-12-08: the box, for the top layer (`turnedBoxOf`)
+  turnedBoxes.set(doc, () => box);
   // in the capture phase: before every listener of the game's on the window
   view.addEventListener('resize', onResize, true);
   view.addEventListener('orientationchange', onTurn, true);
@@ -392,6 +406,7 @@ export function installTurnedFrame(view: Window, isTouch: () => boolean, options
       view.removeEventListener('orientationchange', onTurn, true);
       clearTimeout(lateTurn);
       sheets?.disconnect();
+      turnedBoxes.delete(doc);
       box = null;
       putBody();
       putRules();
