@@ -93,10 +93,21 @@ test('the bag\'s long tooltips stay on the screen and close', async ({ page, isM
       const close = details.locator('.inventory-details-close');
       await expect(close).toBeVisible();
       await expectOnScreen(page, close);
-      // the text that does not fit scrolls inside the box: its last line can be reached
-      await details.locator('.hud-item-tooltip-text').evaluate((el) => { el.scrollTop = el.scrollHeight; });
-      await expect(details.locator('.hud-item-tooltip-line').last()).toBeInViewport();
-      await expect(details.locator('[data-item-action]').first()).toBeInViewport();
+      // 2026-12-07 (owner: "in one whole display ... without scrollers"): the whole card shows, drawn smaller when it must,
+      // its text with nothing to scroll, its last line and its buttons inside the card, the card over every window
+      const text = details.locator('.hud-item-tooltip-text');
+      expect(await text.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+      expect(await details.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+      const card = (await details.boundingBox())!;
+      for (const part of [details.locator('.hud-item-tooltip-line').last(), details.locator('[data-item-action]').last()]) {
+        const r = (await part.boundingBox())!;
+        expect(r.y + r.height).toBeLessThanOrEqual(card.y + card.height + 1);
+        expect(r.y + r.height).toBeLessThanOrEqual(page.viewportSize()!.height + 1);
+      }
+      expect(await details.evaluate((el) => el.matches(':popover-open'))).toBe(true);
+      // the tooltip's frame (its background) covers the whole card
+      const frame = (await details.locator('.hud-item-tooltip-frame').boundingBox())!;
+      expect(Math.abs(frame.width - card.width) + Math.abs(frame.height - card.height)).toBeLessThanOrEqual(2);
     } else {
       // the desktop's tooltip shows every line: none is cut off below its box
       const box = (await details.boundingBox())!;
@@ -115,8 +126,10 @@ test('the bag\'s long tooltips stay on the screen and close', async ({ page, isM
   // a tap outside the bag closes it
   await cell(3).tap();
   await expect(details).toBeVisible();
+  // (2026-12-07: the card now stands beside the bag, up to the screen's top, so the tap goes left of both)
   const view = page.viewportSize()!;
-  await page.touchscreen.tap(view.width / 2, 8);
+  const left = Math.min((await details.boundingBox())!.x, (await bag.boundingBox())!.x);
+  await page.touchscreen.tap(left / 2, view.height * 0.45);
   await expect(details).toHaveCount(0);
   // a tap on an empty place of the bag closes it
   await cell(3).tap();

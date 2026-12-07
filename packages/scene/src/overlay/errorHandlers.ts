@@ -48,8 +48,9 @@ export function markContextReleased(canvas: EventTarget): void {
 /**
  * Tells the overlay when the WebGL context goes (a memory-starved phone does this) and when it returns. three.js
  * handles both events itself (it cancels the loss so the browser may restore the context); this only makes them visible.
- * A restored context does not bring the picture back: the viewer lets go of its textures' CPU copies once they are
- * uploaded (loaders.ts, TerrainTile.ts), so there is nothing to upload again. Both messages say to reload the page.
+ * The textures' CPU copies are let go of once uploaded (loaders.ts, TerrainTile.ts): 2026-12-07 (render-fixes), the game
+ * client loads them again when the context comes back (`ContextRecovery`, `restoreServices`, `WorldStage.restore`); a
+ * page without that (the viewer) needs a reload. Both messages say to reload the page if the picture does not come back.
  * Both are said in the console too (`console.warn`): the errors a lost context leads to later (a texture drawn again
  * with its levels gone) come there, and without this one before them they cannot be told apart from a bug. Nothing is
  * said of a canvas whose context the page lets go on purpose (`markContextReleased`, `releaseRenderer`).
@@ -61,10 +62,10 @@ export function installContextLossHandlers(canvas: EventTarget, overlay: ErrorSi
     overlay.error(message);
   };
   canvas.addEventListener('webglcontextlost', () => {
-    say('WebGL context lost (often the device is short of GPU memory): reload the page');
+    say('WebGL context lost (often the device is short of GPU memory): reload the page if the picture does not come back');
   });
   canvas.addEventListener('webglcontextrestored', () => {
-    say('WebGL context restored, but the textures it lost cannot be uploaded again: reload the page');
+    say('WebGL context restored, textures loading again: reload the page if the picture does not come back');
   });
 }
 

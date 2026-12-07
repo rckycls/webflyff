@@ -3,6 +3,7 @@ import { BAG_PLACES } from '@flyffweb/protocol';
 import type { GroundItem, Vec3 } from '@flyffweb/protocol';
 import type { OwnState } from '../OwnState';
 import type { WorldSession } from '../WorldSession';
+import { PARTS_RIDE } from '../sim/constants';
 
 type Sender = Pick<WorldSession, 'sendEquipItem' | 'sendMoveItem' | 'sendDropItem' | 'sendDestObj'>;
 /** Inventory requests never mutate local state. Pickup is the native PLAYERSETDESTOBJ -> server arrival/DoLoot path. */
@@ -19,6 +20,15 @@ export class ItemActions {
     const part = own.equipmentObjectIds.indexOf(id);
     this.session.sendEquipItem(id, part < 0 ? -1 : part);
     return true;
+  }
+  /**
+   * 2026-12-07 (ui-fixes-1207): whether the bag item at `id` is worn gear, which a task bar slot puts on or takes off as
+   * the bag's double-click does (ObjectExecutor sends DOUSEITEM with the gear's nPart, WndManager.cpp:2760-2770, and the
+   * server equips it); a ride stays ItemUse's (DOUSEITEM with PARTS_RIDE).
+   */
+  isGear(id: number): boolean {
+    const item = this.own()?.inventory?.get(id), prop = item && this.props.get(item.itemId);
+    return prop !== undefined && prop.part >= 0 && prop.part < 31 && prop.part !== PARTS_RIDE;
   }
   move(source: number, destination: number): boolean {
     const own = this.own();

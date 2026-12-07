@@ -8,7 +8,9 @@ import type { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { AssetStore } from './assets/AssetStore';
 import { cacheBudgets } from './assets/cacheBudgets';
 import type { CacheBudgets } from './assets/cacheBudgets';
-import { TextureCache, createLoaders, loadGltf, loadKtx2 } from './assets/loaders';
+import {
+  TEXTURE_RETRY_DELAYS_MS, TextureCache, createKtx2Loader, createLoaders, loadGltf, renewingKtx2Load,
+} from './assets/loaders';
 import { ModelCache } from './assets/modelCache';
 import { MotionCache } from './assets/motionCache';
 import { ObjectModels } from './world/objectModels';
@@ -122,6 +124,8 @@ export interface SceneServices {
  * Fetches the asset index (`<assetBase>index.json`, `/assets/` by default), or takes the page's (`store`), and makes the
  * loaders and the texture cache that go with `renderer`. Rejects when the index cannot be had.
  * 2026-12-02 (asset-cache): the caches keep what nobody uses up to this device's caps (`cacheBudgets`).
+ * 2026-12-07 (render-fixes): a texture that fails to load is tried again later (`TEXTURE_RETRY_DELAYS_MS`), and one the
+ * Basis workers could not transcode renews them (`renewingKtx2Load`; the phones' pink and black boards).
  */
 export async function loadSceneServices(
   renderer: WebGLRenderer,
@@ -132,10 +136,21 @@ export async function loadSceneServices(
   const store = existing ?? await AssetStore.load(assetBase);
   const loaders = createLoaders(renderer);
   const budgets = cacheBudgets();
-  const textures = new TextureCache(store, (url) => loadKtx2(loaders.ktx2, url), overlay, budgets.textureBytes);
+  const loadTexture = renewingKtx2Load(loaders, () => (renderer.getContext().isContextLost() ? null : createKtx2Loader(renderer)));
+  const textures = new TextureCache(store, loadTexture, overlay, budgets.textureBytes, TEXTURE_RETRY_DELAYS_MS);
   const objectModels = new ObjectModels(store, loaders, textures, overlay, budgets.objectModelBytes);
   const loadModel = (key: string) => loadGltf(store, loaders.gltf, key);
   const models = new ModelCache(loadModel, budgets.moverModelBytes, budgets.moverModels);
   const motions = new MotionCache(loadModel, budgets.motions);
   return { renderer, store, loaders, textures, overlay, budgets, objectModels, models, motions };
+}
+
+/**
+ * 2026-12-07 (render-fixes): the page's part after a lost WebGL context came back (`ContextRecovery`): the idle world
+ * models go, then the textures are loaded again (`TextureCache.restore`, which lets the idle ones go too). Geometry keeps
+ * its CPU copy, so three.js uploads it again by itself. Draw nothing before it resolves. Never rejects.
+ */
+export function restoreServices(services: Pick<SceneServices, 'textures' | 'objectModels'>): Promise<void> {
+  services.objectModels?.dropIdle();
+  return services.textures.restore();
 }

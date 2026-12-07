@@ -103,6 +103,19 @@ describe('ProcessCollisionFly', () => {
     expect(collideFly(flier(), [0.5, 0, 0.5], world({ landAttr: () => HAttr.DIE }), true, true).died).toBe(true);
   });
 
+  it('2026-12-07: a flier already inside NOMOVE land flies out; outside, NOMOVE still stops it', () => {
+    // deep in the cliff band x < 110 (put there by a SETPOS, or a tile that loaded under it): every step ended in
+    // NOMOVE and was taken back, so it was stuck for good
+    const cliff = world({ landAttr: (x) => (x < 110 ? HAttr.NOMOVE : HAttr.NONE) });
+    const s = flier();
+    collideFly(s, [0.5, 0, 0.5], cliff, true, true);
+    expect(s.pos).toEqual([100.5, 120, 100.5]);
+    // outside it, the way back in is taken back as before
+    const out = flier({ pos: [110.25, 120, 100] });
+    collideFly(out, [-0.5, 0, 0.5], cliff, true, true);
+    expect(out.pos).toEqual([110.25, 120, 100.5]);
+  });
+
   it("the world's edge stops 10 m in", () => {
     const s = flier({ pos: [10.25, 120, 1269.75] });
     collideFly(s, [-0.5, 0, 0.5], world(), true, true);

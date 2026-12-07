@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AWAKE_GAIN, AWAKE_HZ, BackgroundAwake } from '../src/world/backgroundAwake';
+import { AWAKE_GAIN, AWAKE_HZ, BackgroundAwake, HiddenSpell, LONG_HIDDEN_MS, SEEN_AGAIN_MS, isAndroid } from '../src/world/backgroundAwake';
 import type { AwakeContext } from '../src/world/backgroundAwake';
 
 /** A document stand-in whose visibility the test sets. */
@@ -133,9 +133,12 @@ describe('BackgroundAwake (custom, owner 2026-12-03, two-accounts-sync)', () => 
   });
 
   describe('forPage', () => {
-    function page(coarse: boolean, withAudio: boolean) {
+    const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0 Mobile/15E148 Safari/604.1';
+    const ANDROID = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
+    function page(coarse: boolean, withAudio: boolean, userAgent = IPHONE) {
       const view: Record<string, unknown> = {
         matchMedia: (query: string) => ({ matches: query === '(pointer: coarse)' && coarse }),
+        navigator: { userAgent },
       };
       if (withAudio) view.AudioContext = class { };
       const { doc } = fakeDoc();
@@ -148,12 +151,74 @@ describe('BackgroundAwake (custom, owner 2026-12-03, two-accounts-sync)', () => 
       expect(awake?.state).toBe('off');
     });
 
-    it('is none where the pointer is a finger', () => {
+    it('is none where the pointer is a finger, on an iPhone or iPad', () => {
       expect(BackgroundAwake.forPage(page(true, true))).toBeNull();
+    });
+
+    // 2026-12-07 (mobile-fixes-1207): Chrome on Android freezes a silent hidden page after a minute (StopInBackground),
+    // and the alt in the other tab dropped; a page playing sound is not frozen
+    it('2026-12-07: is made on an Android phone (Chrome there freezes a silent hidden tab)', () => {
+      const awake = BackgroundAwake.forPage(page(true, true, ANDROID));
+      expect(awake).not.toBeNull();
+      expect(awake?.state).toBe('off');
+      expect(BackgroundAwake.forPage(page(true, false, ANDROID))).toBeNull();
+    });
+
+    it('2026-12-07: isAndroid reads Client Hints first, else the user agent', () => {
+      expect(isAndroid({ userAgent: ANDROID })).toBe(true);
+      expect(isAndroid({ userAgent: IPHONE })).toBe(false);
+      expect(isAndroid({ userAgent: ANDROID, userAgentData: { platform: 'Windows' } })).toBe(false);
+      expect(isAndroid({ userAgent: '', userAgentData: { platform: 'Android' } })).toBe(true);
+      expect(isAndroid(undefined)).toBe(false);
     });
 
     it('is none without Web Audio', () => {
       expect(BackgroundAwake.forPage(page(false, false))).toBeNull();
     });
+  });
+});
+
+// 2026-12-07 (mobile-fixes-1207): the drop box says a plain loss likely came from a long time in the background
+describe('HiddenSpell', () => {
+  function clock(start = 1000) {
+    let t = start;
+    return { now: () => t, pass: (ms: number) => { t += ms; } };
+  }
+
+  it('a page seen all along explains nothing', () => {
+    const c = clock();
+    const spell = new HiddenSpell(c.now, false);
+    c.pass(10 * 60_000);
+    expect(spell.explainsDrop()).toBe(false);
+  });
+
+  it('hidden a minute or more, now or seen again just before, explains the loss', () => {
+    const c = clock();
+    const spell = new HiddenSpell(c.now, false);
+    spell.change(true);
+    c.pass(LONG_HIDDEN_MS - 1);
+    expect(spell.explainsDrop()).toBe(false);
+    c.pass(1);
+    expect(spell.explainsDrop()).toBe(true);
+    spell.change(true); // a second hidden word keeps the first time
+    c.pass(30_000);
+    spell.change(false);
+    expect(spell.explainsDrop()).toBe(true); // the frozen page hears of its loss as it is seen
+    c.pass(SEEN_AGAIN_MS);
+    expect(spell.explainsDrop()).toBe(true);
+    c.pass(1);
+    expect(spell.explainsDrop()).toBe(false); // seen a while: a later loss is not the background's
+  });
+
+  it('a short time hidden explains nothing; a page that starts hidden counts from its start', () => {
+    const c = clock();
+    const spell = new HiddenSpell(c.now, false);
+    spell.change(true);
+    c.pass(20_000);
+    spell.change(false);
+    expect(spell.explainsDrop()).toBe(false);
+    const hidden = new HiddenSpell(c.now, true);
+    c.pass(LONG_HIDDEN_MS);
+    expect(hidden.explainsDrop()).toBe(true);
   });
 });

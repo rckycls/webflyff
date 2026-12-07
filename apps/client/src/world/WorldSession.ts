@@ -97,7 +97,8 @@ const PRE_JOIN_TIMEOUT_MS = 15000;
 /** JOIN gets 25 s from its sending (`CDPLoginClient::OnPreJoin`, `Neuz/DPLoginClient.cpp:222`). */
 const JOIN_TIMEOUT_MS = 25000;
 
-const LOST_TEXT = 'The connection to the game was lost.';
+/** Exported 2026-12-07 (mobile-fixes-1207): the drop box adds a word to it after a long time in the background. */
+export const LOST_TEXT = 'The connection to the game was lost.';
 // The world server closes both sessions when it finds the character already in the world (`CDPSrvr::OnAddUser`) and says nothing why.
 // Exported for the live world test, which tries again when a session ends with it.
 export const JOIN_CLOSED_TEXT =
@@ -804,6 +805,7 @@ export class WorldSession {
       case 'friendNoIntercept':
       case 'friendNameNotFound':
       case 'friendRemovedState':
+      case 'friendNameRequest': // 2026-12-07 (mobile-fixes-1207)
       case 'say':
         // 2026-11-10: the core's messenger packets and SAY, handed on as the direct chat packets are
         if (this.phase === 'playing') {

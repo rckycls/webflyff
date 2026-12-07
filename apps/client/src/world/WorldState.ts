@@ -659,6 +659,9 @@ export class WorldState {
       case 'setDestObj': // OnMoverSetDestObj (:8561) follows only a target that is in view
         if (this.byId.has(message.targetId)) setDestObj(m, message.targetId, message.range);
         break;
+      case 'setSpeedFactor': // 2026-12-07 (monster-fixes): OnSetSpeedFactor, a monster's chase / go-home run
+        this.setSpeedFactor(m, message.factor);
+        break;
       case 'motion': // OnMotion (:9951)
         applyMotion(m, message.message);
         break;
@@ -991,19 +994,14 @@ export class WorldState {
    */
   private build(objectId: number, added: AddedMover): Mover {
     const prop = this.data.movers.get(added.index);
-    const speedFactor = added.npc?.speedFactor ?? 1;
-    const tableSpeed = f32(prop?.speed ?? 0);
-    const halved = !added.isPlayer && prop?.ai === AII_MONSTER;
+    const speedFactor = f32(added.npc?.speedFactor ?? 1);
     // 2026-11-29 (owner): a pick-up pet goes through objects, as the patched World's ProcessCollisionGround lets it
     const throughObjects = !added.isPlayer && prop?.ai === AII_PET;
-    // 2026-12-03 (owner, custom: "make looter speed x2 speed"): the patched World's CreateObj doubles a pick-up pet's
-    // `m_fSpeed` (`else if( pProp->dwAI == AII_PET ) m_fSpeed *= 2.0F`, after the monster's halving), so its walk here
-    // matches the server's SETDESTPOS / SETDESTOBJ steps. Not the speed factor: the World sends 1 for it.
-    const doubled = throughObjects;
-    const baseSpeed = halved ? f32(tableSpeed / 2) : doubled ? f32(tableSpeed * 2) : tableSpeed;
-    const speed = f32(baseSpeed * f32(speedFactor));
+    const speed = f32(this.runOf(added) * speedFactor);
     const flyingNpc = !added.isPlayer && prop?.flying === true;
-    const act = new ActionMover({ pos: added.pos, angle: added.angle, speed, isPlayer: added.isPlayer, flying: flyingNpc, throughObjects });
+    // 2026-12-07 (monster-fixes): a monster that comes in chasing or going home lands without the slide (`__JEFF_11_6`)
+    const returning = !added.isPlayer && speedFactor > 1.9;
+    const act = new ActionMover({ pos: added.pos, angle: added.angle, speed, isPlayer: added.isPlayer, flying: flyingNpc, throughObjects, returning });
     act.motion = added.motion;
     act.stateFlag = added.stateFlag >>> 0;
     act.state = added.state >>> 0;
@@ -1193,6 +1191,36 @@ export class WorldState {
     if (numbers === undefined) return;
     const server = m.profileSpeed?.();
     m.act.body.speed = server !== undefined ? f32(server) : buffedSpeed(m.baseSpeed, numbers.adj.get(Dst.SPEED) ?? 0);
+  }
+
+  /**
+   * `m_fSpeed` (`CreateObj.cpp:640-660`): the table's `fSpeed`, halved for a monster (`AII_MONSTER`). 2026-12-03 (owner,
+   * custom: "make looter speed x2 speed"): the patched World's CreateObj doubles a pick-up pet's (`else if( pProp->dwAI
+   * == AII_PET ) m_fSpeed *= 2.0F`, after the monster's halving), so its walk here matches the server's SETDESTPOS /
+   * SETDESTOBJ steps. Not the speed factor: the World sends 1 for it.
+   */
+  private runOf(added: AddedMover): number {
+    const prop = this.data.movers.get(added.index);
+    const tableSpeed = f32(prop?.speed ?? 0);
+    if (added.isPlayer) return tableSpeed;
+    if (prop?.ai === AII_MONSTER) return f32(tableSpeed / 2);
+    if (prop?.ai === AII_PET) return f32(tableSpeed * 2);
+    return tableSpeed;
+  }
+
+  /**
+   * 2026-12-07 (monster-fixes), `OnSetSpeedFactor` (SET_SPEED_FACTOR, `CMover::SetSpeedFactor`): the World runs a
+   * monster at 2 as it chases (`MoveProcessRage`), at 2.66 as it goes home (`DoReturnToBegin`) and at 1 once calm. The
+   * browser used to keep the ADD_OBJ's factor, so a chaser walked at half its run, fell behind the server and was put
+   * back by the next SETPOS: the jump players saw. Over 1.9 it also lands without the slide (`__JEFF_11_6`).
+   */
+  private setSpeedFactor(m: Mover, factor: number): void {
+    m.speedFactor = f32(factor);
+    m.baseSpeed = f32(this.runOf(m.added) * m.speedFactor);
+    m.act.body.returning = !m.added.isPlayer && m.speedFactor > 1.9;
+    m.act.body.speed = m.baseSpeed;
+    if (m.isSelf) this.syncOwnRun(m);
+    else syncMountSpeed(m);
   }
 
   /**

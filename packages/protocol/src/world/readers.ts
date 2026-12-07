@@ -42,7 +42,7 @@ import { readEnvironmentSetting } from './environment';
 import { readVipInventorySort, VIP_INVENTORY_SORT } from './vipBag'; // 2026-11-19 (VIP perks)
 import {
   readDestAngle, readDestPos, readMotion, readMoverAngle, readMoverBehavior, readMoverCorr, readMoverMoved,
-  readSetDestObj,
+  readSetDestObj, readSetSpeedFactor,
 } from './movement';
 import { readDelObj, readReplace, readSetPos, readSetPosAngle, readWorldReadInfo } from './place';
 import {
@@ -125,6 +125,7 @@ export const WORLD_READERS: ReadonlyMap<number, MessageReader<WorldMessage>> =
     [MessageType.DESTPOS, readDestPos],
     [MessageType.DESTANGLE, readDestAngle],
     [MessageType.MOVERSETDESTOBJ, readSetDestObj],
+    [MessageType.SET_SPEED_FACTOR, readSetSpeedFactor], // 2026-12-07 (monster-fixes)
     [MessageType.MOTION, readMotion],
     [MessageType.SETPOS, readSetPos],
     [MessageType.SETPOSANGLE, readSetPosAngle],

@@ -400,6 +400,34 @@ describe('TerrainTile', () => {
     expect(terrain.gpuBytes()).toBe(bytes);
   });
 
+  it('2026-12-07: takes its light maps back from the tile downloaded again after a lost WebGL context', async () => {
+    const tile = makeTile({ layers: [{ texture: 0, patches: 'all' }] });
+    const terrain = new TerrainTile(tile, manifest, { textures: fakeTextures().cache, piecesPerSide: 1 });
+    await terrain.ready;
+    const light = uniformValue((terrain.group.children[0] as Mesh).material as ShaderMaterial, 'uLight') as DataTexture;
+    expect(terrain.lightsLost()).toBe(false);
+    light.onUpdate!(light);
+    expect(terrain.lightsLost()).toBe(true);
+
+    // another file's layers: nothing changes
+    expect(terrain.restoreLights(makeTile({ layers: [] }))).toBe(false);
+    expect(terrain.lightsLost()).toBe(true);
+
+    const again = makeTile({ layers: [{ texture: 0, patches: 'all' }] });
+    again.layers[0]!.light[3] = 99;
+    const version = light.version;
+    expect(terrain.restoreLights(again)).toBe(true);
+    expect((light.image.data as Uint8Array)[3]).toBe(99);
+    expect(light.version).toBeGreaterThan(version);
+    expect(terrain.lightsLost()).toBe(false);
+    // uploaded again: let go of again
+    light.onUpdate!(light);
+    expect(light.image.data).toBeNull();
+
+    terrain.dispose();
+    expect(terrain.restoreLights(again)).toBe(false);
+  });
+
   it('shows nothing until every layer texture has arrived, then shows the ground', async () => {
     const tile = makeTile({ layers: [{ texture: 0, patches: 'all' }, { texture: 1, patches: [0] }] });
     const textures = fakeTextures();

@@ -84,7 +84,7 @@ import type { AutoPlayItemChoice, AutoPlaySkillChoice } from './hud/autoPlay/aut
 import { AutoButton, flashStoppedTitle } from './hud/autoPlay/autoButton';
 import { PhoneBarFold, foldObstacles } from './hud/phoneBarFold'; // custom (owner 2026-11-30)
 import { ScreenAwake } from './wakeLock';
-import { BackgroundAwake } from './backgroundAwake'; // custom (owner 2026-12-03, two-accounts-sync)
+import { BACKGROUND_DROP_TEXT, BackgroundAwake, HiddenSpell } from './backgroundAwake'; // custom (owner 2026-12-03, two-accounts-sync)
 import { SaverScreen } from './hud/autoPlay/saverScreen';
 import { Missiles } from './combat/missiles';
 import type { MissileWorld } from './combat/missiles';
@@ -424,7 +424,7 @@ import { isEmptyDest } from './sim/moverRules';
 import { STEPS_PER_SECOND, catchUp } from './sim/stepper';
 import { SimulationClock } from './simulationClock';
 import { watchOpenWindows } from './hud/openWindows';
-import { WorldSession } from './WorldSession';
+import { LOST_TEXT, WorldSession } from './WorldSession';
 import type { WorldEvent } from './WorldSession';
 import { WorldState, isDie, isLive } from './WorldState';
 import type { Mover, WorldChanges } from './WorldState';
@@ -970,9 +970,15 @@ export class WorldScreen {
   private screenAwake: ScreenAwake | undefined;
   /**
    * Custom (owner 2026-12-03, two-accounts-sync): the silent tone that keeps this page's priority while it is hidden (a
-   * second account's tab or window behind the first one), from the screen's start to its end; null on a phone.
+   * second account's tab or window behind the first one), from the screen's start to its end; null on an iPhone or iPad
+   * (2026-12-07: Android phones have it too).
    */
   private backgroundAwake: BackgroundAwake | null | undefined;
+  /**
+   * 2026-12-07 (mobile-fixes-1207): how long the page was last hidden, so that a connection lost to a long time in the
+   * background says so in the drop box (a browser may freeze a hidden tab; `backgroundAwake.ts`).
+   */
+  private hiddenSpell: HiddenSpell | null | undefined;
   /** custom (owner 2026-11-15): the battery saver screen (world drawing stops while it shows). */
   private saverScreen: SaverScreen | undefined;
   private phoneTipSaid = false;
@@ -1149,6 +1155,8 @@ export class WorldScreen {
   /** 2026-11-14: `m_timerChat`, a motion's line said 1 s later. */
   private motionChatTimer: ReturnType<typeof setTimeout> | undefined;
   private lastError = '';
+  /** 2026-12-07 (render-fixes): takes the stage's part out of the page's context recovery (`Page3d.recovery`). */
+  private recoveryOff: (() => void) | undefined;
   /** The errors of applying a bundle said on the overlay, so that one that comes with every bundle is listed once. */
   private readonly reported = new Set<string>();
   /**
@@ -1305,6 +1313,11 @@ export class WorldScreen {
     try {
       this.session.start().catch((error: unknown) => this.fail(error));
       this.backgroundAwake ??= BackgroundAwake.forPage(this.element.ownerDocument); // custom (owner 2026-12-03)
+      if (this.hiddenSpell === undefined) { // 2026-12-07 (mobile-fixes-1207)
+        const doc = this.element.ownerDocument;
+        this.hiddenSpell = new HiddenSpell(() => performance.now(), doc.visibilityState === 'hidden');
+        doc.addEventListener('visibilitychange', this.onHiddenChange);
+      }
       this.page = page3d(this.element.ownerDocument);
       // the optional catalogs beside the game data (2026-11-04 loading audit: they waited for it), from the page's index
       const store = await pageAssets();
@@ -1320,6 +1333,9 @@ export class WorldScreen {
       if (this.over) return;
       this.services = services;
       this.data = data;
+      // 2026-12-07 (render-fixes): after a lost WebGL context the stage's tiles are downloaded again (the textures: the
+      // page's part, sceneAssets); the world is not drawn before (`drawFrame`). The connection is not touched.
+      this.recoveryOff = this.page.recovery.add(() => this.stage?.restore());
       [this.worldMapData, this.questCatalog, this.partyCatalog] = await optional;
       // 2026-11-15 (item tooltip gaps): what the item tooltips read beyond the own player: the cool-down left, the guild
       // and player names (a guild cloak, a couple ring), and the tax where the player stands
@@ -2424,7 +2440,7 @@ export class WorldScreen {
       closeBag: () => this.inventoryWindow?.frame.close(),
       // 2026-11-11: Jewel Setting's turning weapon (render/weaponPortrait.ts)
       loadWeapon: (itemId) => this.weaponModel(itemId),
-      renderer: () => this.page?.renderer ?? null,
+      renderer: () => this.drawingRenderer(),
       ui: { art: this.hudArt!, doc, layer: () => this.hud?.element ?? null },
     });
     // 2026-11-11: the item NPC windows (items/itemNpcWindows.ts)
@@ -2534,7 +2550,7 @@ export class WorldScreen {
         look: (change, held) => this.beautyLookOf(change, held),
         male: () => this.world?.self()?.added.player?.sex === 0,
         load: (look, held) => this.beautyModel(look, held),
-        renderer: () => this.page?.renderer ?? null,
+        renderer: () => this.drawingRenderer(),
         report: (error) => this.reportOnce(`beauty shop: ${messageOf(error)}`, error),
       },
       ui: { art: this.hudArt!, doc, layer: () => this.hud?.element ?? null },
@@ -2795,7 +2811,7 @@ export class WorldScreen {
         return self === undefined ? undefined : this.world?.movers.get(petMoverId(self.objectId));
       },
       loadPortrait: (mover) => this.petPortraitModel(mover),
-      renderer: () => this.page?.renderer ?? null,
+      renderer: () => this.drawingRenderer(),
       // 2026-11-09 (pets R3): the pet made again after the tamer's miracle: its window spins to the new steps
       miracle: () => this.petCare?.miracleResult(),
     }, doc, (error) => this.reportOnce(`pet portrait: ${messageOf(error)}`, error));
@@ -2848,7 +2864,7 @@ export class WorldScreen {
       moverName: (index) => this.data?.movers.get(index)?.name ?? null,
       modelScale: (index) => this.data?.movers.get(index)?.modelScale ?? 1,
       loadPortrait: (mover) => this.petPortraitModel(mover),
-      renderer: () => this.page?.renderer ?? null,
+      renderer: () => this.drawingRenderer(),
       // the catalog keeps Neuz's "\n" as two characters: a line break in the box
       confirm: (text, ok, parent) => this.confirmBoxes?.open('confirmVis', text.replace(/\\n/g, '\n'), { ok }, parent ?? undefined),
       // SendEquipPacket's SendDoUseItem( MAKELONG( ITYPE_ITEM, id ), g_pPlayer->GetId() ) (WndPetSys.cpp:2949-2952), and
@@ -3929,7 +3945,8 @@ export class WorldScreen {
         }
         continue;
       }
-      if (renderer !== undefined) live.draw(renderer, now);
+      // 2026-12-07 (render-fixes): not while the WebGL context is gone or its textures are loading again (`renderStage`)
+      if (renderer !== undefined && this.page!.recovery.ready()) live.draw(renderer, now);
     }
   }
 
@@ -4754,7 +4771,7 @@ export class WorldScreen {
       const { tiles, models } = stage.counts();
       overlay.setCounts({ tiles, models: models + views.count(), textures: this.services!.textures.size() });
       overlay.setMessageCounts(this.session.stats);
-      stage.render();
+      this.renderStage(stage);
       // the world's own draw: the screen layers and a portrait after it render too, and three.js counts each render anew
       overlay.setRenderCounts({ drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles });
       this.drawScreenLayers(world, stage, views, renderer);
@@ -4774,17 +4791,48 @@ export class WorldScreen {
       delete this.element.dataset.loading;
       this.onScreenAt ??= performance.timeOrigin + performance.now();
     } catch (error) {
-      // a frame that throws every frame must not fill the overlay with the same line sixty times a second; the console has
-      // it too, with its stack, beside what came before it there (a lost WebGL context, errorHandlers.ts). A page that let
-      // its context go on purpose as it was thrown away (`Page3d.released`) has no fault to say.
-      const message = `world: ${messageOf(error)}`;
-      if (message !== this.lastError && !this.page!.released) {
-        overlay.error(message);
-        console.warn(message, error);
-      }
-      this.lastError = message;
+      this.reportFrameError(error);
     }
     for (const { resolve } of drawn) resolve();
+  }
+
+  /**
+   * A frame's error on the overlay and in the console, once while it repeats: a frame that throws every frame must not
+   * fill the overlay with the same line sixty times a second; the console has it too, with its stack, beside what came
+   * before it there (a lost WebGL context, errorHandlers.ts). A page that let its context go on purpose as it was thrown
+   * away (`Page3d.released`) has no fault to say.
+   */
+  private reportFrameError(error: unknown): void {
+    const message = `world: ${messageOf(error)}`;
+    if (message !== this.lastError && !this.page!.released) {
+      this.page!.overlay.error(message);
+      console.warn(message, error);
+    }
+    this.lastError = message;
+  }
+
+  /**
+   * 2026-12-07 (render-fixes, owner: the sudden white screen): draws the world, once the page's WebGL context is there and
+   * its textures and tiles are back after a loss (`Page3d.recovery`: drawn before, a texture without its data threw and
+   * left only the sky's clear colour on screen). A draw that throws is said (`reportFrameError`) and the rest of the frame
+   * goes on: the windows, the chat and the bars stay live.
+   */
+  private renderStage(stage: WorldStage): void {
+    if (!this.page!.recovery.ready()) return;
+    try {
+      stage.render();
+    } catch (error) {
+      this.reportFrameError(error);
+    }
+  }
+
+  /**
+   * 2026-12-07 (render-fixes): the renderer for the windows' 3D pictures (pets, Jewel Setting, beauty shop), or null while
+   * the WebGL context is gone or its textures are loading again (`renderStage`).
+   */
+  private drawingRenderer(): WebGLRenderer | null {
+    const page = this.page;
+    return page !== undefined && page.recovery.ready() ? page.renderer : null;
   }
 
   /** Advances rules and animation hit frames without rendering WebGL or waiting for a visible tab. */
@@ -7141,7 +7189,9 @@ this.follow(world, stage);
   private readonly tagOf = (mover: Mover): NameTag | null => {
     const world = this.world, data = this.data;
     if (world === undefined || data === undefined || !nameShown(mover, this.isPet(mover), this.gameOptions)) return null;
-    return nameTagOf(mover, world.self(), data.nameColors, data.honorTitles, this.inParty, data.jobs, this.guildTagOf, this.trophyTagOf, this.siegeColorOf, this.badgeTagOf);
+    return nameTagOf(mover, world.self(), data.nameColors, data.honorTitles, this.inParty, data.jobs, this.guildTagOf, this.trophyTagOf, this.siegeColorOf, this.badgeTagOf,
+      // CUSTOM (owner 2026-12-07): a monster's element icon beside its name
+      (m) => data.movers.get(m.added.index)?.element ?? 0);
   };
 
   /**
@@ -7576,6 +7626,11 @@ this.follow(world, stage);
 
   private readonly onBlur = (): void => this.unfocused();
 
+  /** 2026-12-07 (mobile-fixes-1207): the page hidden or seen again, for the drop box's word (`hiddenSpell`). */
+  private readonly onHiddenChange = (): void => {
+    this.hiddenSpell?.change(this.element.ownerDocument.visibilityState === 'hidden');
+  };
+
   /**
    * 2026-11-18 (the owner's request): the page lost the focus (alt-tab, another window) or is hidden (another tab). The auto-run,
    * a walk to a clicked point and a flight go on (`goesOnUnfocused`, as Neuz keeps `m_bAutoRun` and the destination while it
@@ -7639,7 +7694,12 @@ this.follow(world, stage);
   private useShortcut(shortcut: Shortcut, skillUse: SkillUse): void {
     // 2026-11-10: no item or skill of a seller with an item up (ObjectExecutor, WndManager.cpp:2726, :2781)
     if (this.personalShop?.blocksActions === true && (shortcut.kind === ShortcutKind.ITEM || shortcut.kind === ShortcutKind.SKILL)) return;
-    if (shortcut.kind === ShortcutKind.ITEM) this.itemUse!.use(shortcut.id);
+    // 2026-12-07 (ui-fixes-1207): worn gear on the bar is put on or taken off as the bag's double-click does (ObjectExecutor's
+    // DOUSEITEM with nPart, WndManager.cpp:2760-2770); ItemUse refused all gear (usableFromBag), so the slot did nothing
+    if (shortcut.kind === ShortcutKind.ITEM && this.itemActions?.isGear(shortcut.id) === true) {
+      // a piece a window holds is not used (IsUsableItem, WndManager.cpp:2730; the bag's double-click skips it too)
+      if (!this.bagHeld(shortcut.id) && !this.tradeLimit()) this.itemActions.equip(shortcut.id);
+    } else if (shortcut.kind === ShortcutKind.ITEM) this.itemUse!.use(shortcut.id);
     else if (shortcut.kind === ShortcutKind.CHAT) this.chatWindow?.runShortcut(shortcut.text);
     else if (shortcut.kind === ShortcutKind.LORDSKILL) this.lordHud?.useShortcut(shortcut.id); // 2026-11-11 (WndManager.cpp:2882-2920)
     // 2026-11-14: a motion or an emoticon (WndManager.cpp:2717-2723, :2922-3098)
@@ -8106,6 +8166,8 @@ this.follow(world, stage);
     // custom (owner 2026-12-02): the main leaves the game: the Assist unpairs and logs out (before the main's session closes)
     this.advanceAssist?.detach();
     this.advanceAssist = undefined;
+    this.recoveryOff?.(); // 2026-12-07 (render-fixes)
+    this.recoveryOff = undefined;
     this.teardown(message);
     this.onEnd(message);
   }
@@ -8118,6 +8180,8 @@ this.follow(world, stage);
     this.screenAwake?.release();
     this.backgroundAwake?.dispose(); // custom (owner 2026-12-03, two-accounts-sync)
     this.backgroundAwake = null;
+    this.element.ownerDocument.removeEventListener('visibilitychange', this.onHiddenChange); // 2026-12-07
+    this.hiddenSpell = null;
     this.session.leave();
     this.releaseBrowserGestures();
     this.stopWatchingWindows();
@@ -8173,8 +8237,10 @@ this.follow(world, stage);
     const box = new DropBox(art, doc);
     layer.append(box.element);
     this.dropBox = box;
+    // 2026-12-07 (mobile-fixes-1207): a plain loss after a long time in the background says where it likely came from
+    const shown = message === LOST_TEXT && this.hiddenSpell?.explainsDrop() === true ? `${message} ${BACKGROUND_DROP_TEXT}` : message;
     const dropped: DroppedWorld = {
-      message,
+      message: shown,
       kept,
       box: (state) => box.show(state, layer.clientWidth),
       onReconnect: () => {},

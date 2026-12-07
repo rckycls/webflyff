@@ -109,6 +109,13 @@ describe('movement messages', () => {
       .toEqual({ type: 'setDestObj', targetId: NULL_ID, range: 0 });
   });
 
+  it('SET_SPEED_FACTOR is OnSetSpeedFactor: the factor as a float (2026-12-07, monster-fixes)', () => {
+    // ar >> fSpeedFactor;
+    expect(readOne(MessageType.SET_SPEED_FACTOR, new ArWriter().f32(2).toBytes())).toEqual({ type: 'setSpeedFactor', factor: 2 });
+    expect(readOne(MessageType.SET_SPEED_FACTOR, new ArWriter().f32(2.66).toBytes()))
+      .toEqual({ type: 'setSpeedFactor', factor: Math.fround(2.66) });
+  });
+
   it('MOTION is OnMotion: the OBJMSG as a DWORD', () => {
     // ar >> dwMsg;
     expect(readOne(MessageType.MOTION, new ArWriter().u32(0x2a).toBytes())).toEqual({ type: 'motion', message: 0x2a });
@@ -177,6 +184,7 @@ const SAMPLES: [number, Uint8Array][] = [
   [MessageType.DESTPOS, new ArWriter().vec3(pos).u8(1).toBytes()],
   [MessageType.DESTANGLE, new ArWriter().f32(1).u8(1).toBytes()],
   [MessageType.MOVERSETDESTOBJ, new ArWriter().u32(1).f32(1).toBytes()],
+  [MessageType.SET_SPEED_FACTOR, new ArWriter().f32(2).toBytes()],
   [MessageType.MOTION, new ArWriter().u32(1).toBytes()],
   [MessageType.SETPOS, new ArWriter().vec3(pos).toBytes()],
   [MessageType.SETPOSANGLE, new ArWriter().vec3(pos).f32(1).toBytes()],

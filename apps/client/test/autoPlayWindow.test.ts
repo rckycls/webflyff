@@ -437,6 +437,28 @@ describe('AutoPlayWindow: Support tab', () => {
     expect(play.settings.support.buffs).toHaveLength(15);
   });
 
+  // 2026-12-07 (mobile-fixes-1207, players: partner buff slots "still not fixed on mobile"): on a phone the page shows 190
+  // of its 294 px, and a slot's list went at its end, out of sight; the × (hidden on a phone now) took taps on the slot
+  it('2026-12-07: a slot\'s pick list opens right under its row, the slot marked; a filled slot\'s list has Clear', () => {
+    const { w, play, press, saves } = rig();
+    play.settings.support.buffs = [3, 4, 5];
+    w.open('support');
+    press(page(w), 'Choose partner buff 2');
+    const list = page(w).querySelector<HTMLElement>('.auto-pick-list')!;
+    expect(list.previousElementSibling!.classList.contains('auto-partnerBuffs')).toBe(true);
+    expect(page(w).querySelector('[aria-label="Choose partner buff 2"]')!.classList.contains('is-picking')).toBe(true);
+    const before = saves();
+    press(list, 'Clear slot 2');
+    expect(play.settings.support.buffs).toEqual([3, 5]);
+    expect(saves()).toBe(before + 1);
+    expect(page(w).querySelector('.auto-pick-list')).toBeNull();
+    // an empty slot's list: no Clear; the heals' list under the heals
+    press(page(w), 'Choose partner buff 3');
+    expect(page(w).querySelector('.auto-pick-list .auto-pick-clear')).toBeNull();
+    press(page(w), 'Choose heal 1');
+    expect(page(w).querySelector('.auto-pick-list')!.previousElementSibling!.classList.contains('auto-heals')).toBe(true);
+  });
+
   it('heal percents step by 5; Resurrect partner is a V15 box, on by default', () => {
     const { w, play, press } = rig();
     w.open('support');

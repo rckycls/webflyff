@@ -1,7 +1,7 @@
 import { MAP_SIZE, NUM_PATCHES_PER_SIDE } from '@flyffweb/formats';
 import type { WebTile, WorldManifest } from '@flyffweb/formats';
-import { Group, Mesh, Scene, Texture } from 'three';
-import type { Object3D } from 'three';
+import { DataTexture, Group, Mesh, Scene, Texture } from 'three';
+import type { Object3D, ShaderMaterial } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { TerrainTile } from '../src/world/TerrainTile';
 import { TileStreamer, tileOf, tilesInRange } from '../src/world/tileStreamer';
@@ -551,5 +551,67 @@ describe('TileStreamer: parked tiles (2026-12-02, asset-cache)', () => {
     expect(objects.releaseTile).toHaveBeenCalledTimes(45);
     expect(textures.release).toHaveBeenCalledTimes(textures.acquire.mock.calls.length);
     expect(gpuBytes()).toBe(0);
+  });
+});
+
+/** The light maps of the ground in `scene` (the drawn tiles'). */
+function lightMaps(scene: Scene): DataTexture[] {
+  const found = new Set<DataTexture>();
+  scene.traverse((object) => {
+    const material = (object as Mesh).material as ShaderMaterial | undefined;
+    const value: unknown = material?.uniforms?.uLight?.value;
+    if (value instanceof DataTexture) found.add(value);
+  });
+  return [...found];
+}
+
+describe('TileStreamer.restore: after a lost WebGL context (2026-12-07, render-fixes)', () => {
+  it('downloads again the tiles whose light maps were uploaded, and lets the parked ones go', async () => {
+    const { store, streamer, scene, overlay } = setup({ parked: 25 });
+    streamer.update(middleOf(5, 5));
+    await flush();
+    streamer.update(middleOf(9, 5));
+    await flush();
+    expect(streamer.parkedCount()).toBe(20);
+    // what three.js did when it drew them: uploaded, their pixels let go of
+    const lights = lightMaps(scene);
+    expect(lights).toHaveLength(9);
+    for (const light of lights) light.onUpdate!(light);
+    const before = store.tile.mock.calls.length;
+
+    await streamer.restore();
+
+    expect(streamer.parkedCount()).toBe(0);
+    const again = requested(store).slice(before);
+    expect(new Set(again)).toEqual(new Set(tilesInRange({ x: 9, y: 5 }, 1, [30, 30]).visible));
+    for (const light of lights) expect(light.image.data).not.toBeNull();
+    expect(lightMaps(scene)).toEqual(expect.arrayContaining(lights));
+    expect(overlay.error).not.toHaveBeenCalled();
+  });
+
+  it('loads a tile anew when its file has other layers now, and says a download that fails; never rejects', async () => {
+    let downloads55 = 0;
+    const tile = (x: number, y: number): WebTile => {
+      const made = makeTile(x, y);
+      if (x === 5 && y === 5 && ++downloads55 === 2) made.layers = [];
+      return made;
+    };
+    const failing: string[] = [];
+    const { streamer, scene, overlay } = setup({ tile, failing });
+    streamer.update(middleOf(5, 5));
+    await flush();
+    for (const light of lightMaps(scene)) light.onUpdate!(light);
+    failing.push('4_4');
+
+    await expect(streamer.restore()).resolves.toBeUndefined();
+    await flush();
+
+    expect(downloads55).toBe(3);
+    expect(streamer.loaded()).toContain('5_5');
+    expect(overlay.error.mock.calls.map(([m]) => m)).toEqual(expect.arrayContaining([
+      expect.stringMatching(/^tile 4_4: not downloaded again after the lost WebGL context/),
+    ]));
+    // every drawn tile has its light maps, the one loaded anew too, except the one that could not be had (flat ground)
+    for (const light of lightMaps(scene)) expect(light.image.data).not.toBeNull();
   });
 });

@@ -85,6 +85,14 @@ export function readSetDestObj(r: ArReader): MessageOf<'setDestObj'> {
   return { type: 'setDestObj', targetId, range };
 }
 
+/**
+ * 2026-12-07 (monster-fixes): SET_SPEED_FACTOR: `CDPClient::OnSetSpeedFactor` (`Neuz/DPClient.cpp:16658-16667`):
+ * `ar >> fSpeedFactor`, which `CMover::SetSpeedFactor` keeps and `GetSpeed` multiplies the run by.
+ */
+export function readSetSpeedFactor(r: ArReader): MessageOf<'setSpeedFactor'> {
+  return { type: 'setSpeedFactor', factor: r.f32() };
+}
+
 /** MOTION: `CDPClient::OnMotion` (`Neuz/DPClient.cpp:9951`): `ar >> dwMsg`, an `OBJMSG` (`DWORD`). */
 export function readMotion(r: ArReader): MessageOf<'motion'> {
   return { type: 'motion', message: r.u32() };

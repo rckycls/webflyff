@@ -74,6 +74,8 @@ export type WorldMessage = ChatMessage | NpcMessage | ShopMessage | QuestMessage
   | { type: 'destPos'; pos: Vec3; forward: boolean }
   | { type: 'destAngle'; angle: number; left: boolean }
   | { type: 'setDestObj'; targetId: number; range: number }
+  /** 2026-12-07 (monster-fixes): `m_fSpeedFactor` of a mover in view (a monster chasing, going home, or calm again). */
+  | { type: 'setSpeedFactor'; factor: number }
   /** An `OBJMSG`: `CDPClient::OnMotion` passes it to `SendActMsg`. */
   | { type: 'motion'; message: number }
   | { type: 'setPos'; pos: Vec3 }

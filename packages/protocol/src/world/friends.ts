@@ -20,6 +20,9 @@
 //                                                                         the `__RT_1025` reader leaves: `DPCacheSrvr.cpp:515-527`)
 //               OnAddFriendNotConnect         :7996-8004                    ADDFRIENDNAMENOTFOUND: name (64)
 //               OnRemoveFriendState           :8006-8024                    REMOVEFRIENDSTATE: id
+//               OnAddFriendNameReqest         :14087-14116                  ADDFRIENDNAMEREQEST (2026-12-07): an add by name, to
+//                                                                         its target: asker id, target id, LONG job, BYTE sex,
+//                                                                         name (64) (`CDPCacheSrvr::SendAddFriend`)
 //               OnOneFriendState              :8317-8334                    ONEFRIEMDSTATE: id, state
 //               OnSay                         :11911-12074                  SAY: as WHISPER (`DPCacheSrvr.cpp:266-279`)
 //   senders     SendAddFriend ... SendBlock   :11033-11162
@@ -89,6 +92,8 @@ export type FriendMessage =
   | { type: 'friendNoIntercept'; playerId: number }
   | { type: 'friendNameNotFound'; name: string }
   | { type: 'friendRemovedState'; playerId: number }
+  /** 2026-12-07 (mobile-fixes-1207): an add by name, to its target (the core's; job before sex, unlike the snapshot's). */
+  | { type: 'friendNameRequest'; askerId: number; targetId: number; job: number; sex: number; name: string }
   | { type: 'say'; sender: string; recipient: string; text: string; fromId: number; toId: number; search: number };
 
 /** The messenger's direct packets (not in a snapshot). */
@@ -161,6 +166,11 @@ export function readFriendPacket(packetType: number, r: ArReader): FriendDirectM
       return { type: 'friendNameNotFound', name: r.string(64) };
     case FriendPacket.REMOVEFRIENDSTATE:
       return { type: 'friendRemovedState', playerId: r.u32() };
+    // 2026-12-07 (mobile-fixes-1207): was left unread, so the target of an add by name never saw the request
+    case FriendPacket.ADDFRIENDNAMEREQEST: {
+      const askerId = r.u32(), targetId = r.u32(), job = r.i32(), sex = r.u8();
+      return { type: 'friendNameRequest', askerId, targetId, job, sex, name: r.string(64) };
+    }
     case FriendPacket.SAY:
       return {
         type: 'say', sender: r.string(42), recipient: r.string(42), text: r.string(260), fromId: r.u32(), toId: r.u32(),
@@ -182,6 +192,7 @@ export function friendPacketTypeOf(message: FriendDirectMessage): number {
     case 'friendNoIntercept': return FriendPacket.FRIENDNOINTERCEPT;
     case 'friendNameNotFound': return FriendPacket.ADDFRIENDNAMENOTFOUND;
     case 'friendRemovedState': return FriendPacket.REMOVEFRIENDSTATE;
+    case 'friendNameRequest': return FriendPacket.ADDFRIENDNAMEREQEST;
     case 'say': return FriendPacket.SAY;
   }
 }

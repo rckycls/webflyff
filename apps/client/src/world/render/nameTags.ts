@@ -27,6 +27,19 @@ export interface NameTag {
    * (Openg: `OPENG_TAG_RANGE`), whatever the camera's distance; none for every other tag (`tagOpacityFor`).
    */
   selfRange?: number;
+  /**
+   * CUSTOM (owner 2026-12-07): a monster's element (`MoverProp::eElementType`, `SAI79::ePropType`: 1 fire, 2 water,
+   * 3 electricity, 4 wind, 5 earth), whose small icon shows left of the name (`elementPlace`). Absent for none.
+   */
+  element?: MonsterElement;
+}
+
+/** CUSTOM (2026-12-07): an element a monster can have, `SAI79::FIRE` (1) to `SAI79::EARTH` (5). */
+export type MonsterElement = 1 | 2 | 3 | 4 | 5;
+
+/** CUSTOM (2026-12-07): the element of a `propMover.txt` `eElementType`, or null for none (0) or a value out of range. */
+export function monsterElement(eElementType: number): MonsterElement | null {
+  return Number.isInteger(eElementType) && eElementType >= 1 && eElementType <= 5 ? (eElementType as MonsterElement) : null;
 }
 
 /** 2026-11-17: a VIP tier, VIP1 to VIP4 (the authority letters A, B, C, E: `Authority.VIP1`... in the protocol). */
@@ -161,6 +174,8 @@ export function nameTagOf(
   siegeColorOf: (mover: Mover) => number | null = () => null,
   /** 2026-11-15 (C1): a player's weekly badge from the website (guildCombat/siegeWebApi.ts `badgeOf`), or none. */
   badgeOf: (mover: Mover) => 'weeklyChampion' | 'weeklyMvp' | null = () => null,
+  /** CUSTOM (2026-12-07): a monster's `eElementType` from the converted `propMover.txt` (`WebMover.element`), 0 for none. */
+  elementOf: (mover: Mover) => number = () => 0,
 ): NameTag | null {
   const player = mover.added.player;
   if (mover.kind === 'player' && player !== undefined) {
@@ -181,6 +196,8 @@ export function nameTagOf(
   const { belligerence } = mover.added;
   const peaceful = belligerence === Belli.PEACEFUL; // CMover::IsPeaceful
   const aggressive = (mover.added.npc?.activeAttack ?? 0) !== 0;
+  // CUSTOM (owner 2026-12-07, "show monster elements next to the name"): V15 shows it only over the target (WndWorld.cpp:2912-2917)
+  const element = mover.kind === 'monster' ? monsterElement(elementOf(mover)) : null;
   return {
     text: mover.name,
     color: peaceful ? COLOR_NPC : aggressive ? COLOR_AGGRESSIVE : COLOR_MONSTER,
@@ -188,6 +205,7 @@ export function nameTagOf(
     maxDistance: peaceful ? FAR_LIMIT : NEAR_LIMIT,
     // custom (owner 2026-12-07): Hide and Seek's Openg shows his name only to a player close to him
     ...(isOpengKey(mover.added.npc?.characterKey) ? { selfRange: OPENG_TAG_RANGE } : {}),
+    ...(element !== null ? { element } : {}),
   };
 }
 

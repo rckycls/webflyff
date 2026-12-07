@@ -502,6 +502,23 @@ describe('ObjectModels', () => {
     expect(models.idleCount()).toBe(0);
   });
 
+  it('2026-12-07 (render-fixes): dropIdle lets go of every idle model, and the next pool parses it again', async () => {
+    const { models, newPool, gltf, cache } = shared(10 * 1024 * 1024);
+    const first = newPool();
+    const group = await first.place(makeTile(0, 0, [at(BOX, 1, 0, -1)]), manifest);
+    const dispose = vi.spyOn(instancesOf(group)[0]!.geometry, 'dispose');
+    first.dispose();
+    expect(models.idleCount()).toBe(1);
+
+    models.dropIdle();
+    expect(models.idleCount()).toBe(0);
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(cache.release.mock.calls.map(([key]) => key)).toEqual(['textures/box.ktx2']);
+
+    await newPool().place(makeTile(0, 0, [at(BOX, 1, 0, -1)]), manifest);
+    expect(gltf.parseAsync).toHaveBeenCalledTimes(2);
+  });
+
   it('disposes idle models past the cap, oldest first', async () => {
     // the tree's three levels fill the cap
     const { models, newPool, cache } = shared(3 * TRIANGLE_BYTES);

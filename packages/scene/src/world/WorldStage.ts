@@ -68,6 +68,19 @@ async function loadWaterCatalog(store: SceneServices['store']): Promise<WebTerra
 }
 
 /**
+ * Puts `texture` on the GPU (`initTexture`). 2026-12-07 (render-fixes): one whose data is being loaded again after a lost
+ * WebGL context throws there (three.js reads its first level); it is left to be uploaded at its first draw, once the data
+ * is back (nothing is drawn before).
+ */
+export function uploadTexture(renderer: Pick<WebGLRenderer, 'initTexture'>, texture: Texture): void {
+  try {
+    renderer.initTexture(texture);
+  } catch {
+    // uploaded at its first draw
+  }
+}
+
+/**
  * Puts every texture under `root` on the GPU (`initTexture`): the materials' own and their shader uniforms'. A ring tile
  * is not drawn (Piece 6 M5, part B), and its light maps and the mip levels of textures only it uses are let go of by
  * `onUpdate` once uploaded (TerrainTile, loaders): without this they stayed in the heap, tens of MB a lap in the soak.
@@ -77,7 +90,7 @@ export function uploadTextures(renderer: Pick<WebGLRenderer, 'initTexture'>, roo
   const upload = (value: unknown): void => {
     if (!(value instanceof Texture) || seen.has(value)) return;
     seen.add(value);
-    renderer.initTexture(value);
+    uploadTexture(renderer, value);
   };
   root.traverse((object) => {
     const { material } = object as Object3D & { material?: Material | Material[] };
@@ -155,7 +168,7 @@ export class WorldStage {
     // 2026-12-02 (asset-cache): the page's object models when it has them, kept over world changes
     this.pool = new ObjectPool(store, loaders, textures, overlay, services.objectModels);
     this.shapes = new CollisionShapes(store, manifest, overlay);
-    this.water = new WaterSurfaces(waterCatalog, textures, (texture) => this.renderer.initTexture(texture));
+    this.water = new WaterSurfaces(waterCatalog, textures, (texture) => uploadTexture(this.renderer, texture));
     this.streamer = new TileStreamer(world, manifest, store, this.scene, {
       textures,
       objects: this.pool,
@@ -262,6 +275,15 @@ export class WorldStage {
       if (/^(water|cloud) /.test(object.name)) names.push(object.name);
     });
     return names;
+  }
+
+  /**
+   * 2026-12-07 (render-fixes): after a lost WebGL context came back, the tiles' light maps, downloaded again
+   * (`TileStreamer.restore`; the parked tiles go). The textures are the page's (`restoreServices`). Draw nothing before
+   * both resolve. Never rejects.
+   */
+  restore(): Promise<void> {
+    return this.streamer.restore();
   }
 
   /** Gives back the tiles, the objects' models and their textures. Whatever was added to `scene` is the caller's to remove. */

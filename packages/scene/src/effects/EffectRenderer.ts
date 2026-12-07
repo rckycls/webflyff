@@ -5,7 +5,7 @@ import {
   AdditiveBlending, BufferAttribute, BufferGeometry, DataTexture, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, Group, Mesh,
   NormalBlending, RGBAFormat, Scene, ShaderMaterial, UnsignedByteType,
 } from 'three';
-import { checkerTexture } from '../assets/placeholder';
+import { isCheckerTexture } from '../assets/placeholder';
 import type { TextureCache } from '../assets/loaders';
 import { EFFECT_QUAD, coneVertices } from './EffectModel';
 import type { EffectConeDraw, EffectDraw, EffectMeshDraw, EffectQuadDraw } from './EffectModel';
@@ -591,7 +591,7 @@ export function effectTextureProvider(cache: Pick<TextureCache, 'acquire' | 'rel
       known.set(key, null);
       cache.acquire(key).then(
         (loaded) => {
-          if (!disposed) known.set(key, loaded === checkerTexture() ? whiteTexture() : loaded);
+          if (!disposed) known.set(key, isCheckerTexture(loaded) ? whiteTexture() : loaded);
         },
         () => {
           if (!disposed) known.set(key, whiteTexture());

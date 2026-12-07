@@ -16,9 +16,9 @@ import type { AssetIndex, WebTile, WorldManifest } from '@flyffweb/formats';
 import type { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { AssetStore } from '../src/assets/AssetStore';
 import { AssetLoadError, fetchRead, fetchWithRetry } from '../src/assets/fetchWithRetry';
-import { TextureCache, applyTextures, loadGltf, loadKtx2 } from '../src/assets/loaders';
+import { TextureCache, applyTextures, loadGltf, loadKtx2, renewingKtx2Load } from '../src/assets/loaders';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { checkerTexture } from '../src/assets/placeholder';
+import { checkerPlaceholder, checkerTexture, fillTexture, isCheckerTexture, showChecker } from '../src/assets/placeholder';
 import { PC_BUDGETS, TOUCH_BUDGETS, cacheBudgets } from '../src/assets/cacheBudgets';
 
 const noSleep = async (): Promise<void> => {};
@@ -720,6 +720,281 @@ describe('TextureCache: idle textures', () => {
 
     expect(cache.size()).toBe(1);
     expect(cache.idleSize()).toBe(0);
+  });
+});
+
+/** A bc7 texture of 64 x 64 with its mip chain, as KTX2Loader gives one on a PC. */
+function bc7Texture(): CompressedTexture {
+  const levels = [64, 32, 16, 8, 4, 2, 1].map((s) => ({ data: new Uint8Array(s * s), width: s, height: s }));
+  return new CompressedTexture(levels, 64, 64, RGBA_BPTC_Format);
+}
+
+/** Waits that end only when the test says (`next()`), the asked times kept. */
+function heldSleeps() {
+  const waits: (() => void)[] = [];
+  const asked: number[] = [];
+  return {
+    asked,
+    sleep: (ms: number) => new Promise<void>((resolve) => {
+      asked.push(ms);
+      waits.push(resolve);
+    }),
+    /** Ends the oldest wait once there is one. */
+    next: async () => {
+      await vi.waitFor(() => expect(waits.length).toBeGreaterThan(0));
+      waits.shift()!();
+    },
+  };
+}
+
+// 2026-12-07 (render-fixes): the board of a failed texture turns into the texture when a retry brings it (the phones'
+// pink and black hills), and the textures come back after a lost WebGL context (the PC's lavender screen)
+describe('checkerPlaceholder, showChecker, fillTexture', () => {
+  it('gives a texture of its own showing the board: one rgba8 level three.js can upload', () => {
+    const board = checkerPlaceholder();
+    expect(board).not.toBe(checkerTexture());
+    expect(isCheckerTexture(board)).toBe(true);
+    expect(isCheckerTexture(checkerTexture())).toBe(true);
+    expect(board.mipmaps).toHaveLength(1);
+    const level = board.mipmaps[0] as { data: Uint8Array; width: number; height: number };
+    expect([level.width, level.height]).toEqual([64, 64]);
+    expect(Array.from(level.data.subarray(0, 4))).toEqual([255, 0, 255, 255]);
+    expect(board.format).toBe(RGBAFormat);
+    expect(board.generateMipmaps).toBe(false);
+  });
+
+  it('fills a texture in place with another one, and lets go of its GPU copy first when asked', () => {
+    const board = checkerPlaceholder();
+    const onUpdate = vi.fn();
+    board.onUpdate = onUpdate;
+    const dispose = vi.spyOn(board, 'dispose');
+    const real = bc7Texture();
+    const version = board.version;
+
+    fillTexture(board, real, true);
+
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(board.mipmaps).toBe(real.mipmaps);
+    expect(board.format).toBe(RGBA_BPTC_Format);
+    expect((board.image as { width: number }).width).toBe(64);
+    expect(board.version).toBeGreaterThan(version);
+    expect(board.onUpdate).toBe(onUpdate);
+    expect(isCheckerTexture(board)).toBe(false);
+
+    // after a restored context three.js has no GPU copy: nothing to let go of
+    const again = bc7Texture();
+    fillTexture(board, again, false);
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(board.mipmaps).toBe(again.mipmaps);
+  });
+
+  it('refuses a data texture, whose pixels are not in its levels', () => {
+    expect(() => fillTexture(rgbaTexture(), bc7Texture(), false)).toThrow(/compressed/);
+    expect(() => fillTexture(checkerPlaceholder(), rgbaTexture(), false)).toThrow(/compressed/);
+  });
+
+  it('shows the board in a texture whose own data cannot be had, keeping its wrapping', () => {
+    const texture = bc7Texture();
+    texture.mipmaps = [];
+    showChecker(texture);
+    expect(isCheckerTexture(texture)).toBe(true);
+    expect((texture.mipmaps[0] as { width: number }).width).toBe(64);
+    expect(texture.format).toBe(RGBAFormat);
+  });
+});
+
+describe('TextureCache: retries (2026-12-07, render-fixes)', () => {
+  it('shows a board of its own, then the texture in that same object when a retry brings it', async () => {
+    const store = await storeWithTextures('textures/a.ktx2');
+    const overlay = overlayStub();
+    const real = bc7Texture();
+    const load = vi.fn<(url: string) => Promise<Texture>>()
+      .mockRejectedValueOnce(new Error('transcode failed'))
+      .mockRejectedValueOnce(new Error('transcode failed again'))
+      .mockResolvedValueOnce(real);
+    const sleeps = heldSleeps();
+    const cache = new TextureCache(store, load, overlay, 0, [10, 20, 30], sleeps.sleep);
+
+    const shown = await cache.acquire('textures/a.ktx2');
+    expect(shown).not.toBe(checkerTexture());
+    expect(isCheckerTexture(shown)).toBe(true);
+    expect(overlay.error).toHaveBeenCalledTimes(1);
+    const dispose = vi.spyOn(shown, 'dispose');
+
+    await sleeps.next();
+    await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+    expect(isCheckerTexture(shown)).toBe(true);
+    await sleeps.next();
+    await vi.waitFor(() => expect(isCheckerTexture(shown)).toBe(false));
+
+    expect(sleeps.asked).toEqual([10, 20]);
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(shown.mipmaps).toBe(real.mipmaps);
+    expect(shown.format).toBe(RGBA_BPTC_Format);
+    expect(dispose).toHaveBeenCalledTimes(1); // a GPU copy of the new size and format
+    expect(overlay.error).toHaveBeenCalledTimes(1); // the failed retries are not said again
+    // counted and let go of after its upload, as any texture
+    const counted = Math.floor((64 * 64 * 4) / 3);
+    expect(overlay.addGpuBytes).toHaveBeenLastCalledWith(counted);
+    shown.onUpdate!(shown);
+    expect(shown.mipmaps).toEqual([]);
+    expect(await cache.acquire('textures/a.ktx2')).toBe(shown);
+  });
+
+  it('stops trying once nobody holds it any more', async () => {
+    const store = await storeWithTextures('textures/a.ktx2');
+    const load = vi.fn<(url: string) => Promise<Texture>>().mockRejectedValue(new Error('transcode failed'));
+    const sleeps = heldSleeps();
+    const cache = new TextureCache(store, load, overlayStub(), 1000, [10, 20], sleeps.sleep);
+
+    const shown = await cache.acquire('textures/a.ktx2');
+    const dispose = vi.spyOn(shown, 'dispose');
+    cache.release('textures/a.ktx2');
+    expect(dispose).toHaveBeenCalledTimes(1); // a failed one is never kept idle
+    expect(cache.idleSize()).toBe(0);
+
+    await sleeps.next();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('says so when it gives up, and keeps the board', async () => {
+    const store = await storeWithTextures('textures/a.ktx2');
+    const overlay = overlayStub();
+    const load = vi.fn<(url: string) => Promise<Texture>>().mockRejectedValue(new Error('transcode failed'));
+    const cache = new TextureCache(store, load, overlay, 0, [1, 2], async () => {});
+
+    const shown = await cache.acquire('textures/a.ktx2');
+    await vi.waitFor(() => expect(overlay.error).toHaveBeenCalledTimes(2));
+    expect(overlay.error.mock.calls[1]![0]).toMatch(/textures\/a\.ktx2: gave up/);
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(isCheckerTexture(shown)).toBe(true);
+  });
+});
+
+describe('TextureCache.restore: after a lost WebGL context (2026-12-07, render-fixes)', () => {
+  it('loads the held textures whose levels were let go of again, into the same objects', async () => {
+    const store = await storeWithTextures('textures/a.ktx2', 'textures/b.ktx2');
+    const fresh = bc7Texture();
+    const first = bc7Texture();
+    const notUploaded = bc7Texture();
+    let loadsOfA = 0;
+    const load = vi.fn(async (url: string): Promise<Texture> => (url.includes('/a.') ? (++loadsOfA === 1 ? first : fresh) : notUploaded));
+    const cache = new TextureCache(store, load, overlayStub());
+
+    const a = await cache.acquire('textures/a.ktx2');
+    const b = await cache.acquire('textures/b.ktx2');
+    a.onUpdate!(a); // uploaded: its levels gone
+    expect(a.mipmaps).toEqual([]);
+    const version = a.version;
+
+    await cache.restore();
+
+    expect(load).toHaveBeenCalledTimes(3); // b still had its levels: nothing to load
+    expect(a.mipmaps).toBe(fresh.mipmaps);
+    expect(a.version).toBeGreaterThan(version);
+    expect(b.mipmaps).toHaveLength(7);
+    a.onUpdate!(a); // uploaded again: let go of again
+    expect(a.mipmaps).toEqual([]);
+  });
+
+  it('lets the idle textures go instead of loading them again', async () => {
+    const store = await storeWithTextures('textures/a.ktx2');
+    const texture = bc7Texture();
+    const dispose = vi.spyOn(texture, 'dispose');
+    const load = vi.fn(async (_url: string) => texture);
+    const overlay = overlayStub();
+    const cache = new TextureCache(store, load, overlay, 1 << 20);
+
+    await cache.acquire('textures/a.ktx2');
+    texture.onUpdate!(texture);
+    cache.release('textures/a.ktx2');
+    expect(cache.idleSize()).toBe(1);
+
+    await cache.restore();
+
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(cache.idleSize()).toBe(0);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(overlay.addGpuBytes.mock.calls.reduce((sum, [n]) => sum + n, 0)).toBe(0);
+  });
+
+  it('shows the board in a texture that cannot be had again, and says so; never rejects', async () => {
+    const store = await storeWithTextures('textures/a.ktx2');
+    const overlay = overlayStub();
+    const texture = bc7Texture();
+    const load = vi.fn<(url: string) => Promise<Texture>>()
+      .mockResolvedValueOnce(texture)
+      .mockRejectedValueOnce(new AssetLoadError('textures/a.ktx2', 4, new Error('HTTP 503')));
+    const cache = new TextureCache(store, load, overlay);
+
+    const a = await cache.acquire('textures/a.ktx2');
+    a.onUpdate!(a);
+    await expect(cache.restore()).resolves.toBeUndefined();
+
+    expect(isCheckerTexture(a)).toBe(true);
+    expect((a.mipmaps[0] as { width: number }).width).toBe(64);
+    expect(overlay.error.mock.calls.at(-1)![0]).toMatch(/textures\/a\.ktx2: not loaded again after the lost WebGL context/);
+  });
+});
+
+describe('renewingKtx2Load (2026-12-07, render-fixes)', () => {
+  const loader = () => ({ dispose: vi.fn() }) as unknown as KTX2Loader & { dispose: ReturnType<typeof vi.fn> };
+
+  it('renews the transcoder after a texture it could not transcode, and lets the old one go once it is idle', async () => {
+    const old = loader();
+    const renewed = loader();
+    const loaders = { ktx2: old as KTX2Loader };
+    let finish!: (texture: Texture) => void;
+    const texture = rgbaTexture();
+    const load = vi.fn<typeof loadKtx2>()
+      .mockImplementationOnce(() => new Promise<Texture>((resolve) => (finish = resolve)))
+      .mockRejectedValueOnce(new Error('Basis transcode failed'))
+      .mockResolvedValueOnce(texture);
+    const make = vi.fn(() => renewed as KTX2Loader);
+    const loadTexture = renewingKtx2Load(loaders, make, { load, now: () => 0 });
+
+    const slow = loadTexture('/a.ktx2');
+    await expect(loadTexture('/b.ktx2')).rejects.toThrow('Basis transcode failed');
+    expect(make).toHaveBeenCalledTimes(1);
+    expect(loaders.ktx2).toBe(renewed);
+    expect(old.dispose).not.toHaveBeenCalled(); // still transcoding /a.ktx2
+
+    finish(texture);
+    await expect(slow).resolves.toBe(texture);
+    expect(old.dispose).toHaveBeenCalledTimes(1);
+
+    await expect(loadTexture('/c.ktx2')).resolves.toBe(texture);
+    expect(load.mock.calls[2]![0]).toBe(renewed);
+    expect(renewed.dispose).not.toHaveBeenCalled();
+  });
+
+  it('keeps the transcoder for a failed download, renews at most once a minute, and not when none can be made', async () => {
+    const first = loader();
+    const loaders = { ktx2: first as KTX2Loader };
+    let now = 0;
+    let made: KTX2Loader | null = loader();
+    const load = vi.fn<typeof loadKtx2>().mockRejectedValueOnce(new AssetLoadError('/a.ktx2', 4, new Error('HTTP 503')))
+      .mockRejectedValue(new Error('Basis transcode failed'));
+    const make = vi.fn(() => made);
+    const loadTexture = renewingKtx2Load(loaders, make, { load, now: () => now, minIntervalMs: 60_000 });
+
+    await expect(loadTexture('/a.ktx2')).rejects.toThrow();
+    expect(make).not.toHaveBeenCalled();
+
+    await expect(loadTexture('/b.ktx2')).rejects.toThrow();
+    const second = loaders.ktx2;
+    expect(second).not.toBe(first);
+
+    now = 30_000;
+    await expect(loadTexture('/c.ktx2')).rejects.toThrow();
+    expect(loaders.ktx2).toBe(second);
+
+    now = 90_000;
+    made = null; // a lost WebGL context: the old one stays, and is not let go of
+    await expect(loadTexture('/d.ktx2')).rejects.toThrow();
+    expect(loaders.ktx2).toBe(second);
+    expect((second as unknown as { dispose: ReturnType<typeof vi.fn> }).dispose).not.toHaveBeenCalled();
   });
 });
 

@@ -109,7 +109,7 @@ describe('installContextLossHandlers', () => {
     expect(warn.mock.calls.map(([message]) => message)).toEqual(overlay.error.mock.calls.map(([message]) => message));
   });
 
-  it('says that the page needs a reload: the textures are not kept after upload, so they cannot come back', () => {
+  it('says to reload the page only if the picture does not come back (2026-12-07: the game loads its textures again)', () => {
     const canvas = new EventTarget();
     const overlay = { error: vi.fn<(message: string) => void>() };
     installContextLossHandlers(canvas, overlay);
@@ -117,8 +117,8 @@ describe('installContextLossHandlers', () => {
     canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
     canvas.dispatchEvent(new Event('webglcontextrestored'));
 
-    expect(overlay.error.mock.calls[0]![0]).toMatch(/reload the page/i);
-    expect(overlay.error.mock.calls[1]![0]).toMatch(/reload the page/i);
+    expect(overlay.error.mock.calls[0]![0]).toMatch(/reload the page if the picture does not come back/i);
+    expect(overlay.error.mock.calls[1]![0]).toMatch(/textures loading again: reload the page if the picture does not come back/i);
   });
 
   /** A renderer's three parts `releaseRenderer` uses: its canvas, `dispose`, and a context whose loss the canvas hears. */

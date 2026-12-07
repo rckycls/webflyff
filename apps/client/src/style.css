@@ -2371,6 +2371,15 @@ button.hud-hideseek-icon:hover { filter: brightness(1.2); }
   font-family: Verdana, Tahoma, sans-serif;
 }
 .phone-item-card button:not(.inventory-details-close) { min-height: 36px; padding: 0 9px; font-size: 12px; }
+/* 2026-12-07 (owner: an item's tooltip under the bank, trade or shop window): item tooltips and the phone bag's card are
+   shown in the browser's top layer, above every window (itemDetails.ts showOnTop). The browser's own popover box (inset 0,
+   margin auto, a border, a padding, its colours, a scroll) is undone here at no specificity, so their own rules win */
+:where(.hud-on-top[popover]) {
+  inset: auto; margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: visible; width: auto; height: auto;
+}
+/* 2026-12-07: the phone bag's card is shown whole (placePhoneCard draws it smaller to fit), so its text never scrolls */
+.hud-inventory[data-mobile-window] .hud-on-top :is(.inventory-details, .inventory-compare) > .hud-item-tooltip-text,
+.hud-inventory[data-mobile-window] .hud-on-top.inventory-details > .hud-item-tooltip-text { overflow: visible; }
 /* 2026-11-11 (owner): the items alone while a jewel or Upgrade Specialist window is open (inventoryWindow.ts `itemsOnly`) */
 .hud-inventory.inventory-items-only[data-mobile-window] .inventory-sections { grid-template-columns: 1fr; }
 .hud-inventory.inventory-items-only[data-mobile-window] .inventory-equipment-box { display: none; }
@@ -3433,6 +3442,11 @@ button.hud-hideseek-icon:hover { filter: brightness(1.2); }
   .hud-neuz-chat[data-mobile-window] { pointer-events: none; }
   .hud-neuz-chat[data-mobile-window] :is(button, input, [role='radio'], [role='checkbox'], [data-press], .hud-res-scroll),
   .hud-neuz-chat[data-mobile-window]:focus-within .neuz-chat-text { pointer-events: auto; }
+  /* 2026-12-07 (ui-fixes-1207): the macro mark (19 px, about 11 on the docked chat) answers a finger round it too, short of
+     the edit field 10 px right of it; a tap picks the line for the next item or applet slot tapped (TaskBar.carryChat) */
+  .hud-neuz-chat[data-mobile-window] .neuz-chat-macro[data-full]::before {
+    content: ''; position: absolute; inset: -12px -8px -4px -12px;
+  }
 }
 @media (max-width: 1600px) and (max-height: 400px) and (pointer: coarse) {
   .world-hud {
@@ -4159,51 +4173,56 @@ button.hud-hideseek-icon:hover { filter: brightness(1.2); }
 /* The phone: the bank beside the phone's bag (its items alone), one bank at a time chosen by its tabs; a tap on a bank's item
    takes it out, a tap on a bag item puts it in the bank shown, a tap on the penya moves penya (the count's box is the shop's
    number pad). 2026-11-14 (owner): in the V15 look, compact: the frame, 22 px tabs, the cells on Neuz's slot picture, six
-   34 px cells to a row, Neuz's 12 px words. The PIN windows open over the panels; their buttons are words. */
+   34 px cells to a row, Neuz's 12 px words. The PIN windows open over the panels; their buttons are words.
+   2026-12-07 (ui-fixes-1207, owner: the bank too tall and wide on a landscape phone): tighter, 212 x 239 px before the
+   Window Size's scale (was 252 x 282): 30 px cells (28 px pictures) a px apart, 18 px tabs and penya line, less padding.
+   The words stay Neuz's 12 px; the frame keeps the phone's one size rule (frame.ts `fit`, Window Size S/M/L). */
 @media (max-width: 1600px) and (pointer: coarse) {
   .world[data-has-bank] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   .hud-bank-pin { z-index: 70 !important; }
   .hud-bank:not([hidden]) {
     left: 8px !important; top: 8px !important; transform: none !important; z-index: 60 !important; min-width: 0 !important;
-    width: min(252px, calc(100% - var(--bag-window-width, 60%) - 28px)) !important; height: auto !important;
+    width: min(212px, calc(100% - var(--bag-window-width, 60%) - 28px)) !important; height: auto !important;
     max-height: calc(100% - var(--hud-taskbar-height, 48px) - 16px); display: flex !important; flex-direction: column; overflow: hidden;
   }
   .hud-bank > .hud-window-body {
     position: relative !important; left: auto !important; top: auto !important; width: auto !important; height: auto !important;
-    flex: 0 1 auto; min-height: 0; box-sizing: border-box; margin: 22px 8px 10px 4px; padding: 4px 6px 6px;
-    font: 12px/15px Verdana, Tahoma, sans-serif; display: flex; flex-direction: column; gap: 4px; overflow: hidden;
+    flex: 0 1 auto; min-height: 0; box-sizing: border-box; margin: 22px 8px 6px 4px; padding: 3px 3px 4px;
+    font: 12px/15px Verdana, Tahoma, sans-serif; display: flex; flex-direction: column; gap: 3px; overflow: hidden;
   }
   .hud-bank > .hud-window-body > * { position: relative !important; left: auto !important; top: auto !important; }
   .hud-bank .hud-bank-phone-tabs { display: flex; gap: 2px; flex: 0 0 auto; }
   .hud-bank-phone-tabs button {
-    flex: 1; height: 22px; padding: 0; box-sizing: border-box; border: 1px solid #c8a690; border-radius: 4px 4px 0 0;
-    background: linear-gradient(#fbeee4, #ecd3c1); color: #6b5345; font: 12px/20px Verdana, Tahoma, sans-serif;
+    flex: 1; height: 18px; padding: 0; box-sizing: border-box; border: 1px solid #c8a690; border-radius: 4px 4px 0 0;
+    background: linear-gradient(#fbeee4, #ecd3c1); color: #6b5345; font: 12px/16px Verdana, Tahoma, sans-serif;
   }
   .hud-bank-phone-tabs button[aria-selected=true] { background: #fffaf6; color: #000000; font-weight: bold; }
   .hud-bank .hud-bank-tab, .hud-bank [data-bank-gold], .hud-bank .hud-bank-coin, .hud-bank .hud-bank-cover { display: none !important; }
   .hud-bank[data-shown-bank="0"] :is(.hud-bank-tab[data-bank="0"], [data-bank-gold="0"]),
   .hud-bank[data-shown-bank="1"] :is(.hud-bank-tab[data-bank="1"], [data-bank-gold="1"]),
   .hud-bank[data-shown-bank="2"] :is(.hud-bank-tab[data-bank="2"], [data-bank-gold="2"]) { display: block !important; }
-  .hud-bank .hud-bank-tab { flex: 0 0 auto; width: 100% !important; height: 186px !important; }
+  /* five rows of 30 px cells shown (the 42 places scroll): 5 x 30 + 4 x 1 + 2 x 3 padding + 2 x 1 border */
+  .hud-bank .hud-bank-tab { flex: 0 0 auto; width: 100% !important; height: 162px !important; }
   .hud-bank .hud-bank-tab > :is(.hud-bank-scroll, .hud-tab-strip) { display: none; }
   .hud-bank .hud-bank-grid {
     position: absolute !important; inset: 0 !important; width: auto !important; height: auto !important; box-sizing: border-box;
-    padding: 4px; grid-template-columns: repeat(6, 34px); grid-auto-rows: 34px; gap: 2px; justify-content: center; align-content: start;
+    padding: 3px; grid-template-columns: repeat(6, 30px); grid-auto-rows: 30px; gap: 1px; justify-content: center; align-content: start;
     overflow-y: auto; scroll-snap-type: none; touch-action: pan-y; border: 1px solid #d8b8a4; border-radius: 3px; background: #fffaf6;
   }
-  .hud-bank .hud-bank-cell { width: 34px; height: 34px; border-radius: 0; background: var(--v15-slot, #f3e4d8) 0 0 / 100% 100% no-repeat; }
-  .hud-bank .hud-bank-cell img { width: 32px; height: 32px; margin: 1px; }
+  .hud-bank .hud-bank-cell { width: 30px; height: 30px; border-radius: 0; background: var(--v15-slot, #f3e4d8) 0 0 / 100% 100% no-repeat; }
+  .hud-bank .hud-bank-cell img { width: 28px; height: 28px; margin: 1px; }
+  .hud-bank .hud-bank-cell .hud-trade-expired { left: 1px; top: 1px; width: 28px; height: 28px; -webkit-mask-size: 28px 28px; mask-size: 28px 28px; }
   .hud-bank .hud-bank-cell span { font-size: 10px; line-height: 10px; color: #1010ff; text-shadow: 1px 1px #ffffff; }
   .hud-bank .hud-bank-tab[data-usable=false]::after {
     content: 'NOT USE'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
     background: #c0303033; color: #a00000; font: bold 12px Verdana, Tahoma, sans-serif; pointer-events: none;
   }
   .hud-bank [data-bank-gold] {
-    width: 100% !important; height: 24px !important; flex: 0 0 auto; box-sizing: border-box; border: 1px solid #d8b8a4; border-radius: 3px;
+    width: 100% !important; height: 18px !important; flex: 0 0 auto; box-sizing: border-box; border: 1px solid #d8b8a4; border-radius: 3px;
     background: #fffaf6;
   }
   .hud-bank [data-bank-gold] .hud-res-static-text {
-    position: static; display: block; font: 12px/22px Verdana, Tahoma, sans-serif; color: #000000; text-align: center; text-shadow: none;
+    position: static; display: block; font: 12px/16px Verdana, Tahoma, sans-serif; color: #000000; text-align: center; text-shadow: none;
   }
   .hud-bank [data-bank-gold] .hud-res-static-text::before { content: 'Penya '; color: #2e70a9; }
   .hud-bank-pin, .hud-bank-pin :is(.hud-res-static-text, .hud-window-title) { font-size: 14px; }
@@ -4243,20 +4262,21 @@ button.hud-hideseek-icon:hover { filter: brightness(1.2); }
    Contribute Guild and the log open over the panel. 2026-11-15 (consistency scan): in the bank's compact V15 look (it was the
    old flat panel: a striped box, 14 px Arial, beige buttons): Neuz's tiled frame (guildBankWindows.ts) with the panels' 12 px
    title, six 34 px cells to a row on Neuz's slot picture, a 24 px penya line, Neuz's 12 px words, the silver word buttons of
-   the phone's other windows; the bag beside it shows its items alone, as beside the bank. */
+   the phone's other windows; the bag beside it shows its items alone, as beside the bank.
+   2026-12-07 (ui-fixes-1207): as tight as the bank's (212 px wide, 30 px cells, an 18 px penya line, 26 px buttons). */
 @media (max-width: 1600px) and (pointer: coarse) {
   .world[data-has-guild-bank] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   :is(.hud-guild-merit, .hud-guild-bank-log) { z-index: 70 !important; }
   .hud-guild-bank:not([hidden]) {
     left: 8px !important; top: 8px !important; transform: none !important; z-index: 60 !important; min-width: 0 !important;
-    width: min(252px, calc(100% - var(--bag-window-width, 60%) - 28px)) !important; height: auto !important;
+    width: min(212px, calc(100% - var(--bag-window-width, 60%) - 28px)) !important; height: auto !important;
     max-height: calc(100% - var(--hud-taskbar-height, 48px) - 16px); display: flex !important; flex-direction: column; overflow: hidden;
   }
   .hud-guild-bank > .hud-window-body {
     position: relative !important; left: auto !important; top: auto !important; width: auto !important; height: auto !important;
-    flex: 0 1 auto; min-height: 0; box-sizing: border-box; margin: 22px 8px 10px 4px; padding: 4px 6px 6px;
-    font: 12px/15px Verdana, Tahoma, sans-serif; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-template-rows: 186px 24px 28px; gap: 4px; overflow: hidden;
+    flex: 0 1 auto; min-height: 0; box-sizing: border-box; margin: 22px 8px 6px 4px; padding: 3px 3px 4px;
+    font: 12px/15px Verdana, Tahoma, sans-serif; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 0.8fr);
+    grid-template-rows: 162px 18px 26px; gap: 3px; overflow: hidden;
   }
   .hud-guild-bank > .hud-window-body > * {
     position: relative !important; left: auto !important; top: auto !important; width: auto !important; height: auto !important;
@@ -4266,19 +4286,20 @@ button.hud-hideseek-icon:hover { filter: brightness(1.2); }
   .hud-guild-bank .hud-guild-bank-tab > :is(.hud-bank-scroll, .hud-tab-strip) { display: none; }
   .hud-guild-bank .hud-guild-bank-grid {
     position: absolute !important; inset: 0 !important; width: auto !important; height: auto !important; box-sizing: border-box;
-    padding: 4px; grid-template-columns: repeat(6, 34px); grid-auto-rows: 34px; gap: 2px; justify-content: center; align-content: start;
+    padding: 3px; grid-template-columns: repeat(6, 30px); grid-auto-rows: 30px; gap: 1px; justify-content: center; align-content: start;
     overflow-y: auto; scroll-snap-type: none; touch-action: pan-y; border: 1px solid #d8b8a4; border-radius: 3px; background: #fffaf6;
   }
-  .hud-guild-bank .hud-bank-cell { width: 34px; height: 34px; border-radius: 0; background: var(--v15-slot, #f3e4d8) 0 0 / 100% 100% no-repeat; }
-  .hud-guild-bank .hud-bank-cell img { width: 32px; height: 32px; margin: 1px; }
+  .hud-guild-bank .hud-bank-cell { width: 30px; height: 30px; border-radius: 0; background: var(--v15-slot, #f3e4d8) 0 0 / 100% 100% no-repeat; }
+  .hud-guild-bank .hud-bank-cell img { width: 28px; height: 28px; margin: 1px; }
+  .hud-guild-bank .hud-bank-cell .hud-trade-expired { left: 1px; top: 1px; width: 28px; height: 28px; -webkit-mask-size: 28px 28px; mask-size: 28px 28px; }
   .hud-guild-bank .hud-bank-cell span { font-size: 10px; line-height: 10px; color: #1010ff; text-shadow: 1px 1px #ffffff; }
   .hud-guild-bank .hud-guild-bank-gold { box-sizing: border-box; border: 1px solid #d8b8a4; border-radius: 3px; background: #fffaf6; }
   .hud-guild-bank .hud-guild-bank-gold .hud-res-static-text {
-    position: static; display: block; font: 12px/22px Verdana, Tahoma, sans-serif; color: #000000; text-align: center; text-shadow: none;
+    position: static; display: block; font: 12px/16px Verdana, Tahoma, sans-serif; color: #000000; text-align: center; text-shadow: none;
   }
   .hud-guild-bank .hud-guild-bank-gold .hud-res-static-text::before { content: 'Penya '; color: #2e70a9; }
   /* (the silver look is the shared word buttons', after the phone panels' round three) */
-  .hud-guild-bank .hud-picture-button[data-word] { padding: 0; font-size: 12px; line-height: 26px; text-align: center; white-space: nowrap; overflow: hidden; }
+  .hud-guild-bank .hud-picture-button[data-word] { padding: 0; font-size: 12px; line-height: 24px; text-align: center; white-space: nowrap; overflow: hidden; }
   .hud-guild-bank .hud-picture-button[data-word]::after { content: attr(data-word); }
   .hud-guild-bank-log-line { font-size: 12px; }
 }
@@ -6092,8 +6113,14 @@ button.hud-hideseek-icon:hover { filter: brightness(1.2); }
   .hud-auto-play .auto-play-tabs { height: calc(100% - 38px); }
   .hud-auto-play .auto-play-run { height: 38px; }
   .hud-auto-play .auto-play-run .auto-word { height: 32px; line-height: 30px; }
-  .hud-auto-play .auto-slot-clear { width: 20px; height: 20px; font-size: 12px; line-height: 18px; }
+  /* 2026-12-07 (mobile-fixes-1207, players: partner buff slots "still not fixed on mobile"): no × on a phone. The word
+     buttons above made it 30 x 20 (min-width) over the top half of a 34 px slot, so a tap meant to change a buff often
+     cleared it and the buffs after it moved one slot left; even at 20 px it reached the slot's middle. A filled slot's
+     pick list has Clear instead (autoPlayWindow.ts skillPickList) */
+  .hud-auto-play .auto-slot-clear { display: none; }
 }
+.hud-auto-play .auto-pick-list > .auto-pick-clear { justify-self: start; align-self: center; }
+.hud-auto-play .auto-slot.is-picking { outline: 2px solid #2e70a9; outline-offset: -1px; }
 
 /* 2026-11-17 (owner): the Farm tab's monster options: the chosen kinds on one line, their list as V15 check boxes */
 .hud-auto-play .auto-farm-only { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -6594,6 +6621,8 @@ button.hud-hideseek-icon:hover { filter: brightness(1.2); }
 .hud-advance-assist .auto-pick .auto-icon { width: 24px; height: 24px; }
 @media (max-width: 1600px) and (pointer: coarse) {
   .hud-advance-assist .auto-word { min-width: 30px; height: 30px; font-size: 12px; line-height: 28px; }
+  /* 2026-12-07 (mobile-fixes-1207): the slots' × kept small (the line above made it 30 x 30, over its whole slot) */
+  .hud-advance-assist .auto-slot-clear { width: 20px; min-width: 0; height: 20px; font-size: 12px; line-height: 18px; }
   .hud-advance-assist .assist-field > input { height: 30px; font-size: 14px; }
   .hud-advance-assist .auto-play-tabs .hud-gc-page { font-size: 12px; }
 }

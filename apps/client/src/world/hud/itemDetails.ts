@@ -216,6 +216,8 @@ export function positionItemComparison(
   main: HTMLElement, subs: readonly HTMLElement[], anchorElement: HTMLElement, doc: Document,
 ): void {
   const boxes = [main, ...subs];
+  // 2026-12-07: over every window (`showOnTop`), before they are measured
+  for (const box of boxes) showOnTop(box);
   for (const box of boxes) Object.assign(box.style, { left: '0px', top: '0px', right: 'auto', width: 'max-content' });
   const anchor = anchorElement.getBoundingClientRect(), view = doc.defaultView;
   const screenWidth = view?.innerWidth ?? 1280, screenHeight = view?.innerHeight ?? 720;
@@ -239,19 +241,67 @@ export function positionItemComparison(
 }
 
 /**
- * 2026-11-15: the phone's comparison (the landscape iPhone's game area is about 800 x 350): `row` holds the main tooltip
- * and the comparison ones side by side along the bag's bottom, the main one first and the last at the bag's right, their
- * bottoms level (the CSS). Here the row is made smaller when it is wider than the room left of its right edge, and each
- * box no taller than the room above its bottom; a taller one scrolls.
+ * 2026-12-07 (owner: an item's tooltip under the bank, trade or shop window): `box` (an item tooltip, or the phone bag's
+ * row of them) shown in the browser's top layer (a manual popover), above every window. Neuz draws its tooltip after
+ * every window (`CWndManager`'s `g_toolTip`); here a tooltip in a window was under every window opened after it, as a
+ * window is its own stacking context. In the top layer it stays where it is in the page (its window's CSS and events
+ * still reach it) but is drawn over all of it, placed against the screen; so this is called before it is placed. A
+ * browser without popovers (Safari before 17) keeps it as it was.
  */
-export function fitPhoneComparison(row: HTMLElement): void {
-  // the row's right and bottom stay put under its scale (`transform-origin: right bottom`) and its width is its layout's,
-  // so it is measured as it is: a box's scroll is not lost to a height taken off and put back
-  const rect = row.getBoundingClientRect();
-  const width = row.scrollWidth || rect.width;
-  const scale = width > 0 ? Math.min(1, (rect.right - 8) / width) : 1;
-  row.style.transform = scale < 1 ? `scale(${scale})` : '';
-  row.style.setProperty('--compare-max-height', `${Math.max(60, Math.floor((rect.bottom - 8) / scale))}px`);
+export function showOnTop(box: HTMLElement): void {
+  if (typeof box.showPopover !== 'function' || !box.isConnected) return;
+  try {
+    if (box.getAttribute('popover') === 'manual' && box.matches(':popover-open')) return;
+    box.setAttribute('popover', 'manual');
+    box.showPopover();
+    box.classList.add('hud-on-top');
+  } catch {
+    leaveTop(box);
+  }
+}
+
+/** `box` back from the top layer (before it is put in another box: a popover moved in the page is hidden). */
+export function leaveTop(box: HTMLElement): void {
+  box.removeAttribute('popover');
+  box.classList.remove('hud-on-top');
+}
+
+/**
+ * The phone bag's card: `box`, its tooltip with its close box and buttons, or the row of it and the comparison tooltips
+ * (2026-11-15, side by side, bottoms level), for `bag` (the bag's window).
+ *
+ * 2026-12-07 (owner: "the item tooltip for mobile ... in one whole display ... without scrollers. Maybe make the font
+ * smaller"): it no longer scrolls inside the bag's height (2026-12-03); it is shown whole above every window
+ * (`showOnTop`), at the bag's scale, drawn smaller when it would be taller than the screen or wider than its room, so
+ * every line and button shows with no scroll bar. It stands left of the bag when it fits there, clear of every item (the
+ * bag is at the screen's right), else over the bag's right as before; its bottom level with the bag's, moved up no
+ * higher than 8 px under the screen's top.
+ */
+export function placePhoneCard(box: HTMLElement, bag: HTMLElement, doc: Document): void {
+  const view = doc.defaultView;
+  const screenWidth = view?.innerWidth ?? 800, screenHeight = view?.innerHeight ?? 360;
+  const at = bag.getBoundingClientRect();
+  const bagScale = bag.offsetWidth > 0 && at.width > 0 ? at.width / bag.offsetWidth : 1;
+  showOnTop(box);
+  Object.assign(box.style, {
+    position: 'fixed', left: '0px', top: '0px', right: 'auto', bottom: 'auto', maxHeight: 'none', transform: '', transformOrigin: '0 0',
+  });
+  box.style.setProperty('--compare-max-height', 'none');
+  // measured at 0 0 at its whole size: where a fixed box starts (the screen's corner, or a scaled window's without the top
+  // layer) and the scale it is drawn at there (1, or that window's)
+  const rect = box.getBoundingClientRect();
+  const width = box.offsetWidth, height = Math.max(box.offsetHeight, box.scrollHeight);
+  if (width <= 0 || height <= 0) return;
+  const k = rect.width > 0 ? rect.width / width : 1;
+  const tall = Math.min(bagScale, (screenHeight - 16) / height);
+  const beside = width * tall <= at.left - 12;
+  const scale = beside ? tall : Math.min(tall, (screenWidth - 16) / width);
+  const right = beside ? at.left - 4 : Math.min(at.right - 12 * bagScale, screenWidth - 8);
+  const x = Math.max(8, right - width * scale);
+  const y = Math.max(8, Math.min(at.bottom - 6 * bagScale, screenHeight - 8) - height * scale);
+  Object.assign(box.style, {
+    left: `${(x - rect.left) / k}px`, top: `${(y - rect.top) / k}px`, transform: Math.abs(scale / k - 1) < 0.001 ? '' : `scale(${scale / k})`,
+  });
 }
 
 /**
@@ -282,6 +332,8 @@ export function positionItemDetails(details: HTMLElement, anchorElement: HTMLEle
   // 2026-11-05 (the owner: a tooltip away from its item, and a thin one wrapping over many lines at the bag's right): it
   // is measured at its own width at the screen's top left first. Measured where the CSS first puts it (past the left
   // edge), it shrank to its narrowest word, and its place and height were worked out from that size.
+  // 2026-12-07: over every window (`showOnTop`), before it is measured
+  showOnTop(details);
   Object.assign(details.style, { left: '0px', top: '0px', right: 'auto', width: 'max-content' });
   const view = doc.defaultView;
   const screenWidth = view?.innerWidth ?? 1280, screenHeight = view?.innerHeight ?? 720;

@@ -34,8 +34,9 @@
 // time of day (CWorld::SetLight, World3D.cpp:1778-2010); unlit (diffuse 1) until it does.
 //
 // Memory: a light map's pixels (64 KiB a layer, up to 33 layers a tile) are let go of once they are on the GPU
-// (`onUpdate`); the tile streamer keeps only a tile's heights, so nothing else holds them. A lost WebGL context cannot
-// get them back: the overlay then says to reload the page. The geometry is kept (three needs it to draw).
+// (`onUpdate`); the tile streamer keeps only a tile's heights, so nothing else holds them. After a lost WebGL context
+// (2026-12-07, render-fixes) the streamer downloads the tile again for them (`restoreLights`). The geometry is kept
+// (three needs it to draw).
 
 import type { WebTile, WorldManifest } from '@flyffweb/formats';
 import type { IUniform, Texture } from 'three';
@@ -281,6 +282,27 @@ export class TerrainTile {
   /** What the tile holds on the GPU, without the layer textures (the texture cache counts those). Constant. */
   gpuBytes(): number {
     return this.bytes;
+  }
+
+  /**
+   * 2026-12-07 (render-fixes): after a lost WebGL context came back, the light maps' pixels from `tile` (this tile's file
+   * downloaded again): each is uploaded again at its next draw and let go of after, as at first. False, and nothing
+   * changed, when `tile` does not have this tile's layers (another file) or the tile is gone.
+   */
+  restoreLights(tile: Pick<WebTile, 'layers'>): boolean {
+    if (this.disposed || tile.layers.length !== this.lights.length) return false;
+    if (tile.layers.some((layer) => layer.light.length !== LIGHT_SIZE * LIGHT_SIZE * 4)) return false;
+    tile.layers.forEach((layer, i) => {
+      const light = this.lights[i]!;
+      light.image.data = layer.light;
+      light.needsUpdate = true;
+    });
+    return true;
+  }
+
+  /** 2026-12-07 (render-fixes): whether a light map's pixels were let go of (uploaded), so a lost context lost them. */
+  lightsLost(): boolean {
+    return this.lights.some((light) => light.image.data === null);
   }
 
   /** Frees the tile's geometry, light textures and materials and gives its layer textures back. Safe to call twice. */

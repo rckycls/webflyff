@@ -57,6 +57,9 @@ export const directFriendNameNotFound = (name: string): Uint8Array =>
   new ArWriter().u32(FriendPacket.ADDFRIENDNAMENOTFOUND).string(name).toBytes();
 export const directRemoveFriendState = (playerId: number): Uint8Array =>
   new ArWriter().u32(FriendPacket.REMOVEFRIENDSTATE).u32(playerId).toBytes();
+/** 2026-12-07: an add by name, to its target (`CDPCacheSrvr::SendAddFriend`, CORESERVER/DPCacheSrvr.cpp:2289-2296). */
+export const directAddFriendNameRequest = (askerId: number, targetId: number, job: number, sex: number, name: string): Uint8Array =>
+  new ArWriter().u32(FriendPacket.ADDFRIENDNAMEREQEST).u32(askerId).u32(targetId).i32(job).u8(sex).string(name).toBytes();
 
 /** SAY (`CDPCacheSrvr::SendSay`, `DPCacheSrvr.cpp:266-279`); `search` 1 is "not on" (empty names and text). */
 export const directSay = (sender: string, recipient: string, text: string, fromId: number, toId: number, search = 0): Uint8Array =>

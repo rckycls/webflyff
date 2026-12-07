@@ -4,7 +4,7 @@
 // go as it goes (`releaseOnPageHide`).
 
 import {
-  Overlay, createRenderer, installGlobalErrorHandlers, loadSceneServices, releaseRenderer,
+  ContextRecovery, Overlay, createRenderer, installGlobalErrorHandlers, loadSceneServices, releaseRenderer, restoreServices,
 } from '@flyffweb/scene';
 import type { SceneServices } from '@flyffweb/scene';
 import type { WebGLRenderer } from 'three';
@@ -26,6 +26,11 @@ export interface Page3d {
    * drawn after, and nothing that fails for it is a fault to say.
    */
   released: boolean;
+  /**
+   * 2026-12-07 (render-fixes): brings the picture back after a lost WebGL context: the services load their textures again
+   * (`sceneAssets`), the world screen its stage's tiles; draw the world only while it is `ready`.
+   */
+  recovery: ContextRecovery;
 }
 
 /** The browser cannot draw the world: WebGL is off or not supported (`createRenderer` threw). */
@@ -97,7 +102,8 @@ export function page3d(doc: Document): Page3d {
     }
     // whatever nothing catches still ends up on the overlay, as in the viewer
     installGlobalErrorHandlers(window, overlay);
-    page = { holder, overlay, renderer, antialias, released: false };
+    const recovery = new ContextRecovery(renderer.domElement, overlay);
+    page = { holder, overlay, renderer, antialias, released: false, recovery };
     releaseOnPageHide(window, releasePage3d);
   }
   return page;
@@ -122,6 +128,8 @@ export function sceneAssets(p: Page3d): Promise<{ services: SceneServices; data:
     const loading = (async () => {
       const store = await pageAssets();
       const [services, data] = await Promise.all([loadSceneServices(p.renderer, p.overlay, undefined, store), pageGameData()]);
+      // 2026-12-07 (render-fixes): the textures come again after a lost WebGL context (the page's, for good)
+      p.recovery.add(() => restoreServices(services));
       return { services, data };
     })();
     assets = loading;
