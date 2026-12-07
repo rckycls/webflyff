@@ -7113,7 +7113,9 @@ this.follow(world, stage);
   private readonly tagOf = (mover: Mover): NameTag | null => {
     const world = this.world, data = this.data;
     if (world === undefined || data === undefined || !nameShown(mover, this.isPet(mover), this.gameOptions)) return null;
-    return nameTagOf(mover, world.self(), data.nameColors, data.honorTitles, this.inParty, data.jobs, this.guildTagOf, this.trophyTagOf, this.siegeColorOf, this.badgeTagOf);
+    return nameTagOf(mover, world.self(), data.nameColors, data.honorTitles, this.inParty, data.jobs, this.guildTagOf, this.trophyTagOf, this.siegeColorOf, this.badgeTagOf,
+      // CUSTOM (owner 2026-12-07): a monster's element icon beside its name
+      (m) => data.movers.get(m.added.index)?.element ?? 0);
   };
 
   /**

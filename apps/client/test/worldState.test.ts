@@ -683,6 +683,33 @@ describe('WorldState: stepping', () => {
     near(quick.act.body.pos[0], 100 + 20 * 0.15);
   });
 
+  it('SET_SPEED_FACTOR: a monster chases at 2, goes home at 2.66 and calms at 1, as the World runs it (2026-12-07)', () => {
+    // CAIMonster::MoveToDst( OBJID ) SetSpeedFactor( 2.0F ), DoReturnToBegin 2.66F, SetTarget( NULL_ID ) 1.0F; Neuz's
+    // OnSetSpeedFactor keeps it and GetSpeed multiplies m_fSpeed (the halved table speed) by it
+    const { world } = newWorld();
+    add(world, npcOf(1, 20, '', { state: ObjSta.FMOVE, angle: 90 }));
+    const monster = world.movers.get(1)!;
+    const run = f32(f32(0.2) / 2);
+    world.apply(1, { type: 'setSpeedFactor', factor: 2 });
+    expect(monster.speedFactor).toBe(2);
+    expect(monster.act.body.speed).toBe(f32(run * 2));
+    expect(monster.act.body.returning).toBe(true); // __JEFF_11_6: an NPC over 1.9 lands without sliding
+    steps(world, 20);
+    near(monster.act.body.pos[0], 100 + 20 * 0.2); // the table speed: the World's chase, not half of it
+    world.apply(1, { type: 'setSpeedFactor', factor: f32(2.66) });
+    expect(monster.act.body.speed).toBe(f32(run * f32(2.66)));
+    world.apply(1, { type: 'setSpeedFactor', factor: 1 });
+    expect(monster.speedFactor).toBe(1);
+    expect(monster.act.body.speed).toBe(run);
+    expect(monster.act.body.returning).toBe(false);
+    // one added mid-chase (the ADD_OBJ's factor 2) is a returning NPC too, and calms to its own run
+    add(world, npcOf(2, 20, '', { state: ObjSta.FMOVE, angle: 90 }, 2));
+    const chaser = world.movers.get(2)!;
+    expect(chaser.act.body.returning).toBe(true);
+    world.apply(2, { type: 'setSpeedFactor', factor: 1 });
+    expect(chaser.act.body.speed).toBe(run);
+  });
+
   it('a pick-up pet (ai AII_PET) walks at twice its table speed, then times its speed factor (2026-12-03, owner)', () => {
     const data = gameData();
     data.movers.set(23, moverProp(23, 'Pick-up pet', 0.15, AII_PET));

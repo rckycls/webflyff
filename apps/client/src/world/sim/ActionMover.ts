@@ -43,6 +43,13 @@ export interface MoverBody {
    * on the server. Default `false`: players, monsters, NPCs and raised pets collide.
    */
   throughObjects?: boolean;
+  /**
+   * 2026-12-07 (monster-fixes): `__JEFF_11_6`'s returning NPC, `pMover->IsNPC() && pMover->GetSpeedFactor() > 1.9F`
+   * (`ActionMoverCollision.cpp:332-339`): a monster chasing (factor 2) or going home (2.66) lands where it is, without
+   * the slide down a steep face. Its owner (`WorldState`, from the ADD_OBJ's factor and SET_SPEED_FACTOR) sets it.
+   * Default `false`.
+   */
+  returning?: boolean;
 }
 
 /** Piece 7 M5: what a flying step gave its owner (`ProcessFlyMove` and `ProcessCollisionFly`). */
@@ -1048,8 +1055,8 @@ export class ActionMover implements ChrParams {
    * step's fall or rise. Coming down, `ProcessUnderCollision` gives the height of the objects and terrain under the
    * mover, and the point a steep face slides it to; going up, the ceiling is `GetOverHeightForPlayer` for a player and
    * `GetOverHeight` for others (`__BOUND_BOX_COLLISION`, :364-373). Falling fast enough calls `onActDrop`. Landing on
-   * ships and `__JEFF_11_6`'s returning NPC (a speed factor over 1.9, which does not slide; the factor is the rules',
-   * `SimMover.speedFactor`) are left out. True where the head met a ceiling (`fResult = TRUE`, :381).
+   * ships is left out. `__JEFF_11_6`'s returning NPC (a speed factor over 1.9, `MoverBody.returning`, 2026-12-07) lands
+   * without the slide (:332-339). True where the head met a ceiling (`fResult = TRUE`, :381).
    */
   private processHeight(pos: Vec3, dy: number, ground: Ground | undefined): boolean {
     if ((this.state & ObjSta.DMG_ALL) === ObjSta.DISAPPEAR) return false;
@@ -1073,7 +1080,7 @@ export class ActionMover implements ChrParams {
         landing = true;
       }
       if (landing) {
-        if (slide[1] !== 0) {
+        if (slide[1] !== 0 && this.body.returning !== true) {
           pos[0] = slide[0];
           pos[1] = slide[1];
           pos[2] = slide[2];
