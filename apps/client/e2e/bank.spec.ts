@@ -191,7 +191,8 @@ test('the bank: the first PIN, then the PIN; a stack in with its count, an item 
     await backpack.locator('.hud-window-close').click();
     await expect(backpack).toBeHidden();
 
-    // the phone (2026-11-14, the V15 look, compact): the bank panel's words Neuz's 12 px, its cells 34 px
+    // the phone (2026-11-14, the V15 look, compact): the bank panel's words Neuz's 12 px, its cells 34 px (30 px since
+    // 2026-12-07, ui-fixes-1207: the panel tighter on a landscape phone)
     for (const target of [bank.locator('.hud-bank-phone-tabs button').first(), bank.locator('[data-bank-gold="0"] .hud-res-static-text'),
       ]) {
       expect(await target.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBe(12);
@@ -200,7 +201,7 @@ test('the bank: the first PIN, then the PIN; a stack in with its count, an item 
     await expect(bank.locator('.hud-window-frame')).toHaveCSS('display', 'grid');
     expect(await bank.locator('.hud-window-title').evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBe(12);
     // 2026-12-02 (phone-window-scale): at the phone's Window Size (phoneWindows.ts, Medium 0.8)
-    expect((await grid0.locator('.hud-bank-cell').first().boundingBox())!.width).toBeGreaterThanOrEqual(32 * PHONE_WINDOW_SCALE);
+    expect((await grid0.locator('.hud-bank-cell').first().boundingBox())!.width).toBeGreaterThanOrEqual(30 * PHONE_WINDOW_SCALE - 0.5);
     // another bank's tab shows it covered
     await bank.locator('[data-bank-tab="1"]').tap();
     await expect(bank.locator('.hud-bank-tab[data-bank="1"]')).toBeVisible();

@@ -3251,6 +3251,32 @@ describe('TaskBar: editing the bars (CWndTaskBar::OnDropIcon, WndTaskBar.cpp:187
     expect(full.said.map((line) => line.color)).toEqual([0xffff0000]);
     void said;
   });
+
+  it('2026-12-07 (ui-fixes-1207): a finger taps the macro mark, then an item or applet slot: the chat line goes there', () => {
+    // the phone has no drag: the finger's lift is heard on the macro mark (the pointer kept), so the line went nowhere
+    const own = vagrantWithSkills(5, 0, [3, 0, 0]);
+    const { bar, sent } = editingOn(own);
+    const chat = document.createElement('div');
+    document.body.append(chat);
+    const mark = document.createElement('i');
+    chat.append(mark);
+    const press = touch('pointerdown');
+    Object.defineProperty(press, 'target', { value: mark });
+    bar.carryChat('hello', press as PointerEvent);
+    expect(bar.carrying).toBe(true);
+    mark.dispatchEvent(touch('pointerup'));
+    expect(bar.carrying).toBe(true);
+    // the action slot takes no chat line: the pick goes
+    slot(bar, 'queue', 0).dispatchEvent(touch('pointerdown'));
+    expect(bar.carrying).toBe(false);
+    bar.carryChat('hello', press as PointerEvent);
+    slot(bar, 'item', 3).dispatchEvent(touch('pointerdown'));
+    slot(bar, 'item', 3).click();
+    expect(bar.carrying).toBe(false);
+    expect(sent).toEqual([{ type: 'ADDITEMTASKBAR', bar: 0, slot: 3,
+      shortcut: { kind: ShortcutKind.CHAT, id: 0, type: 0, index: 3, userId: 0, data: 1, text: 'hello' } }]);
+    chat.remove();
+  });
 });
 
 describe('Hud: T and the carried shortcut', () => {

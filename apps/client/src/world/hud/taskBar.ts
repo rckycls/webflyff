@@ -436,8 +436,11 @@ const PLAIN_VIEW: SlotView = { kind: 'plain', greyed: true, icon: null, count: '
 
 /** 2026-11-14: what the Motion window carries to the bar, a motion (`MOT_BASE_*`) or an emoticon (its index). */
 export type MotionCarried = Extract<Carried, { from: 'motions' | 'emoticons' }>;
-/** What a finger may pick for the next slot tapped: a skill, a bag item (2026-11-12), a motion or an emoticon (2026-11-14). */
-type Picked = Extract<Carried, { from: 'skills' | 'inventory' | 'motions' | 'emoticons' }>;
+/**
+ * What a finger may pick for the next slot tapped: a skill, a bag item (2026-11-12), a motion or an emoticon (2026-11-14),
+ * the chat's line (2026-12-07, ui-fixes-1207).
+ */
+type Picked = Extract<Carried, { from: 'skills' | 'inventory' | 'motions' | 'emoticons' | 'chat' }>;
 
 /** A slot on screen, and the view it shows (as a string, to redraw it only when it changes). */
 interface SlotElement {
@@ -778,6 +781,13 @@ export class TaskBar {
 
   /** 2026-11-09: the chat's line carried to the bar by its macro mark (`CWndMacroChat`), as `carrySkill`. */
   carryChat(text: string, event: PointerEvent): void {
+    // 2026-12-07 (ui-fixes-1207): a finger has no drag here (its lift is heard where it went down, the macro mark, which
+    // is no slot): it picks the line, and the next item or applet slot tapped takes it, as a skill or a bag item is picked
+    if (byFinger(event)) {
+      const target = event.target instanceof Element ? event.target : null;
+      this.pick({ from: 'chat', text }, target ?? this.element);
+      return;
+    }
     this.gestures.press({ from: 'chat', text }, event);
   }
 
@@ -1492,7 +1502,9 @@ export class TaskBar {
     if (slot !== null && slot.dataset.row === 'quick' && this.quickSlots.contains(slot)) return;
     // 2026-11-12: a bag item goes on the item row only, as the desktop's drag from the bag does (InventoryWindow.onDrop)
     // 2026-11-14: a motion or an emoticon on the item and applet rows, not the action slot (OnDropIcon)
-    const rows = this.picked?.from === 'inventory' ? ['item'] : this.pickedMotion !== null ? ['item', 'applet'] : ['item', 'queue', 'applet'];
+    // 2026-12-07: and the chat's line, as a motion (OnDropIcon puts SHORTCUT_CHAT on those two, WndTaskBar.cpp:1985-1992)
+    const rows = this.picked?.from === 'inventory' ? ['item']
+      : this.pickedMotion !== null || this.picked?.from === 'chat' ? ['item', 'applet'] : ['item', 'queue', 'applet'];
     if (slot !== null && this.strip.contains(slot) && rows.includes(slot.dataset.row ?? '')) return;
     this.dropPick();
   };
