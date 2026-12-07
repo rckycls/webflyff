@@ -5359,22 +5359,31 @@ this.follow(world, stage);
 
   /**
    * custom (owner 2026-12-07): Hide and Seek's badge in the Quiz icon's place (`placeQuizIcon`), and a line lower
-   * (`.is-below-quiz`) while the Quiz icon shows; written only on a change.
+   * (`.is-below-quiz`) while the Quiz icon shows. Its one line of words is wider than the Navigator, so it is centred on
+   * its own width and kept whole on the screen; it is measured (one layout) only when its place or the shape of its words
+   * changes (the digits are all one width), not each second.
    */
   private placeHideSeekIcon(): void {
     const icon = this.hideSeekIcon?.element;
     if (icon === undefined || icon.hidden) return;
     const spot = this.navigatorSpot();
     const belowQuiz = this.quizIcon !== undefined && !this.quizIcon.element.hidden;
-    const key = `${spot}|${belowQuiz ? 1 : 0}`;
+    const shape = (icon.textContent ?? '').replace(/[0-9]/g, '0');
+    const key = `${spot}|${belowQuiz ? 1 : 0}|${shape}`;
     if (icon.dataset.spot === key) return;
     icon.dataset.spot = key;
-    const [left, top, width] = spot === '' ? [] : spot.split(' ');
     icon.classList.toggle('is-under-navigator', spot !== '');
     icon.classList.toggle('is-below-quiz', belowQuiz);
-    icon.style.left = left === undefined ? '' : `${left}px`;
-    icon.style.top = top === undefined ? '' : `${top}px`;
-    icon.style.width = width === undefined ? '' : `${width}px`;
+    if (spot === '') {
+      icon.style.left = '';
+      icon.style.top = '';
+      return;
+    }
+    const [left, top, width] = spot.split(' ').map(Number) as [number, number, number];
+    icon.style.top = `${top}px`;
+    const own = icon.offsetWidth;
+    const room = this.hud?.element.clientWidth ?? left + width;
+    icon.style.left = `${Math.round(Math.max(4, Math.min(left + (width - own) / 2, room - 4 - own)))}px`;
   }
 
   /**
