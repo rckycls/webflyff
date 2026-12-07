@@ -109,7 +109,8 @@ function clip(v: number, size: number | undefined): number {
  * `ProcessCollisionFly` on `s.pos`, for the tick's move `deltaAccu` (`m_vDeltaAccu`). `worldFly` is the world's `fly`
  * (`CWorld::m_bFly`); `objects` is `CanCollisionFly` (the own player, or a mover with no destination): only then are the
  * world's objects tested, a hit reflecting the move at 0.7 (and setting `s.delta`). Then y, x and z are added, x and z
- * clipped to the world; NOMOVE land takes back its own axis, DIE land kills (`died`), and NOFLY land (any land of a world
+ * clipped to the world; NOMOVE land takes back its own axis (2026-12-07: not for a flier that starts the step inside
+ * NOMOVE land, which may fly out), DIE land kills (`died`), and NOFLY land (any land of a world
  * without flight) takes back the whole step and the ride (`unequip`, Neuz's `UnequipRide`). Last the height: at most
  * 200; over cloud water with no land under it at least 85; else at least the height under it (`GetFullHeight`), which
  * counts as a collision. `s.delta.y` is not changed by the floor. A mover with no thrust and no move is left alone.
@@ -146,13 +147,17 @@ export function collideFly(
     }
   }
 
+  // 2026-12-07: a flier already inside NOMOVE land is let out. V15 takes back every step that ends in NOMOVE, and
+  // `IsUnEquipAble` refuses a landing on it, so a flier deep in it could neither move nor land. It gets there by a
+  // SETPOS to the server's predicted place (the move check's put-back), or over land whose tile had not loaded (NONE).
+  const trapped = ground.landAttr(pos[0], pos[2]) === HAttr.NOMOVE;
   pos[1] = f32(pos[1] + delta[1]);
   pos[0] = clip(f32(pos[0] + delta[0]), ground.extent?.[0]);
-  if (ground.landAttr(pos[0], pos[2]) === HAttr.NOMOVE) pos[0] = f32(pos[0] - delta[0]);
+  if (!trapped && ground.landAttr(pos[0], pos[2]) === HAttr.NOMOVE) pos[0] = f32(pos[0] - delta[0]);
   pos[2] = clip(f32(pos[2] + delta[2]), ground.extent?.[1]);
   const attr = worldFly ? ground.landAttr(pos[0], pos[2]) : HAttr.NOFLY;
   if (attr === HAttr.NOMOVE) {
-    pos[2] = f32(pos[2] - delta[2]);
+    if (!trapped) pos[2] = f32(pos[2] - delta[2]);
   } else if (attr === HAttr.DIE) {
     died = true;
   } else if (attr === HAttr.NOFLY) {
