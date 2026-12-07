@@ -1760,7 +1760,8 @@ describe('loadGameData', () => {
     expect(data.movers.get(20)!.name).toBe('Aibatt');
     expect([...data.items.keys()]).toEqual([500]);
     expect(data.items.get(500)!.part).toBe(6);
-    expect([...data.npcs.keys()]).toEqual(['mafl_mikyel', 'mada_cooky']); // lower-cased, as GetCharacter looks them up
+    // lower-cased, as GetCharacter looks them up; custom (owner 2026-12-07): Openg is added when the data lacks him
+    expect([...data.npcs.keys()]).toEqual(['mafl_mikyel', 'mada_cooky', 'mafl_openg']);
     expect(data.npcs.get('mafl_mikyel')).toEqual({ key: 'MaFl_Mikyel', name: 'Mikyel' });
     expect(data.nameColors).toEqual({ general: 0xffffffff, chaotic: 0xffff0000, ready: 0xffffc0cb });
     expect([...data.honorTitles]).toEqual([[0, 'Master Collector'], [12, 'Entrepreneur']]);
@@ -1793,7 +1794,7 @@ describe('loadGameData', () => {
     const data = await loadGameData(storeOf(catalogFiles({
       [GAME_DATA_KEYS.npcs]: [{ key: 'Abc', name: 'First' }, { key: 'aBC', name: 'Second' }],
     })));
-    expect(data.npcs.size).toBe(1);
+    expect([...data.npcs.keys()]).toEqual(['abc', 'mafl_openg']); // custom (owner 2026-12-07): Openg is added when missing
     expect(data.npcs.get('abc')!.name).toBe('Second');
   });
 
