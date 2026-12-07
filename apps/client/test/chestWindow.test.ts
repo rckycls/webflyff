@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DungeonChestResult } from '@flyffweb/protocol';
 import type { UiArt } from '../src/world/hud/art';
-import { ChestWindow } from '../src/world/dungeon/chestWindow';
+import { CHEST_SHAKE_MS, ChestWindow } from '../src/world/dungeon/chestWindow';
 
 const art: UiArt = { url: (key) => `/assets/${key}`, sheets: null };
 const RESULT: DungeonChestResult = { picked: 2, kinds: ['bronze', 'silver', 'gold', 'silver'], itemId: 20283, count: 3, mailed: false };
@@ -60,9 +60,14 @@ describe('ChestWindow (custom, owner 2026-12-01)', () => {
   });
 
   it('the result shows each kind picture and word, frames the picked one, and tells the item', () => {
+    vi.useFakeTimers();
     const { chest, said } = make();
     chest.offer(15);
     chest.result(RESULT);
+    // 2026-12-06 (dark-ivillis): the picked chest shakes for CHEST_SHAKE_MS, its word shown, before the others turn over
+    expect([0, 1, 2, 3].map((i) => word(chest, i))).toEqual(['', '', 'Gold', '']);
+    expect(said).toEqual([]);
+    vi.advanceTimersByTime(CHEST_SHAKE_MS);
     expect([0, 1, 2, 3].map((i) => word(chest, i))).toEqual(['Bronze', 'Silver', 'Gold', 'Silver']);
     expect(slot(chest, 2).style.backgroundImage).toContain('ui/chest_gold.png');
     expect(slot(chest, 0).style.backgroundImage).toContain('ui/chest_bronze.png');
@@ -72,8 +77,10 @@ describe('ChestWindow (custom, owner 2026-12-01)', () => {
   });
 
   it('a mailed result adds the mail line', () => {
+    vi.useFakeTimers();
     const { chest, said } = make();
     chest.result({ ...RESULT, mailed: true });
+    vi.advanceTimersByTime(CHEST_SHAKE_MS);
     expect(said).toEqual(['You got Gacha Box x3.', 'Your chest reward was sent by mail.']);
     expect(chest.element.textContent).toContain('Your chest reward was sent by mail.');
   });
@@ -87,12 +94,12 @@ describe('ChestWindow (custom, owner 2026-12-01)', () => {
     expect(picks).toEqual([]);
   });
 
-  it('the result closes the window after 5 s', () => {
+  it('the result closes the window 5 s after the chest opens', () => {
     vi.useFakeTimers();
     const { chest } = make();
     chest.offer(15);
     chest.result(RESULT);
-    vi.advanceTimersByTime(4900);
+    vi.advanceTimersByTime(CHEST_SHAKE_MS + 4900);
     expect(chest.isOpen).toBe(true);
     vi.advanceTimersByTime(200);
     expect(chest.isOpen).toBe(false);
