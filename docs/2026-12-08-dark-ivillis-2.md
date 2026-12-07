@@ -6,7 +6,8 @@ The owner's asks:
 - a minimum level per difficulty and no maximum;
 - the bosses' own HP and damage on Medium and Hard;
 - upgraded chest items (+N);
-- a small green chat line for what every member got from a chest.
+- a small green chat line for what every member got from a chest;
+- a darker scene than the temple whose map it shows.
 
 The server side (World, `Resource/RunDungeon.lua`, `Resource/LuaFunc/RunDungeonFunc.lua`, `Resource/propMoverEx.inc`)
 is the outer repository's `dark-ivillis-2` branch, with its deploy doc `docs/2026-12-08-dark-ivillis-2-deploy.md`.
@@ -53,12 +54,19 @@ The new World and the new web client go together: an old web client misreads the
     window, green 0xff00ff00 (`LOOT_COLOR`, the World's own game-line colour). A host with no `announce` uses `say`.
   - The own line waits for the chest to open (`whenRevealed`), so the 2 s shake keeps the surprise. The others' lines
     come at once.
+- **Darker scene** (`RUN_DUNGEON_LIGHT` in `world/dungeon/dungeonData.ts`, 0.7):
+  - Dark Ivillis (world 245) shows the Sa Ta temple's map, so it used the temple's light. `WorldScreen.openStage` now
+    passes `lightScale` to `WorldStage.open` for that world. Every other world passes 1 and looks as before.
+  - `WorldStage` scales the stage's ambient and sun light (`dimLight` in `packages/scene/src/world/lighting.ts`), so the
+    ground, objects, monsters and players are darker. It also scales the sky and fog colour.
+  - Hair is unlit (`hairLight`) and keeps the noon tint. On dark hair this doesn't show.
+  - To tune it, change the one number: 1 is as bright as the temple, lower is darker.
 
 ## Tests
 
 - Unit: `packages/protocol/test/dungeon.test.ts` (the list's level and boss rates, the chest's +N, LOOT, a bad loot
   kind), and in `apps/client/test`: `dungeonWindow.test.ts`, `chestWindow.test.ts`, `dungeonHud.test.ts` and the new
-  `lootLine.test.ts`.
+  `lootLine.test.ts`; `packages/scene/test/lighting.test.ts` (`dimLight`, `lightFactor`).
 - e2e: `apps/client/e2e/dungeon.spec.ts`, the Dark Ivillis test. It checks "Lv 60+", the buttons' levels and the Hard
   tooltip, then a Platinum chest with a +18 item: the reward's "+18" and both loot lines in the chat, the other
   member's in green.

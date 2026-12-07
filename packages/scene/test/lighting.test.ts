@@ -1,6 +1,6 @@
 // 2026-11-15 (post-merge): an indoor world's own light (CWorld::SetLight's indoor branch, World3D.cpp:1837-1893).
 import { describe, expect, it } from 'vitest';
-import { indoorLight, noonLight, rgbLight, stageLight } from '../src/world/lighting';
+import { dimLight, indoorLight, lightFactor, noonLight, rgbLight, stageLight } from '../src/world/lighting';
 
 const f32 = Math.fround;
 
@@ -42,5 +42,26 @@ describe('stageLight', () => {
     expect(stageLight(room, false)).toEqual(rgbLight(noonLight()));
     expect(stageLight({ ...room, indoor: false }, true)).toEqual(rgbLight(noonLight()));
     expect(stageLight({ indoor: true, ambient: 0xffffffff }, true)).toEqual(rgbLight(noonLight())); // converted before
+  });
+});
+
+describe('dimLight (custom 2026-12-08: Dark Ivillis)', () => {
+  const noon = rgbLight(noonLight());
+
+  it('scales the ambient and the sun alike and keeps the direction', () => {
+    const dim = dimLight(noon, 0.5);
+    expect(dim.ambient).toEqual(noon.ambient.map((c) => c * 0.5));
+    expect(dim.sunColor).toEqual(noon.sunColor.map((c) => c * 0.5));
+    expect(dim.sunDirection).toEqual(noon.sunDirection);
+  });
+
+  it('gives the light as it is for 1 or a factor that is not a number of 0 or more', () => {
+    expect(dimLight(noon, 1)).toBe(noon);
+    expect(dimLight(noon, Number.NaN)).toBe(noon);
+    expect(dimLight(noon, -1)).toBe(noon);
+    expect(dimLight(noon, 0).ambient).toEqual([0, 0, 0]);
+    expect(lightFactor(undefined)).toBe(1);
+    expect(lightFactor(Number.POSITIVE_INFINITY)).toBe(1);
+    expect(lightFactor(0.7)).toBe(0.7);
   });
 });

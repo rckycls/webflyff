@@ -16,6 +16,11 @@ import type { GameData } from '../gameData';
 export const RUN_DUNGEON_WORLD = 245;
 /** WI_DUNGEON_SA_TA, the world whose map and music the run copies. */
 export const SA_TA_WORLD = 204;
+/**
+ * custom (owner 2026-12-08): Dark Ivillis is drawn darker than the Sa Ta temple whose map it shows: the stage's light
+ * (ground, objects, monsters and players) and its sky and fog at this share of the usual. 1 = as bright as the temple.
+ */
+export const RUN_DUNGEON_LIGHT = 0.7;
 /** A run monster: its index (MI_DARKIBL_*), the Ivillis monster it copies, its name and its darker model's key. */
 export interface RunDungeonMover {
   index: number;

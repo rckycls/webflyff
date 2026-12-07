@@ -9,6 +9,8 @@
 // (`stageLight`: the housing rooms). The terrain is lit by its own shader in D3D's numbers (`TerrainLighting`); three.js
 // lights do the models, in colour as D3D stores it (0 to 1, more for an overbright light; three.js' working colour space).
 // Intensity pi undoes three's 1 / pi Lambert factor, so a light of level 1 gives the texture as it is, as in D3D.
+// custom (owner 2026-12-08): `lightScale` dims that light and the sky and fog colour together (`dimLight`), for a world
+// the game draws darker than its map (Dark Ivillis).
 //
 // The sky and the fog are the manifest's `bgColor`, a D3DCOLOR (0xAARRGGBB), and the fog is linear from `fog.start` to
 // `fog.end`; nothing past the fog's end can be seen, so the camera's far plane is there.
@@ -35,7 +37,7 @@ import { TerrainLighting } from './TerrainTile';
 import { CollisionShapes } from './collision';
 import { tileLand } from './ground';
 import type { Ground } from './ground';
-import { d3dColor, stageLight } from './lighting';
+import { d3dColor, dimLight, lightFactor, stageLight } from './lighting';
 import { ObjectPool } from './objects';
 import { TileStreamer } from './tileStreamer';
 import { WaterSurfaces } from './water';
@@ -122,7 +124,7 @@ export class WorldStage {
    * owned: `dispose` leaves them alone. 2026-11-15 (post-merge): `indoorLight` lights an indoor world with its own light
    * (`stageLight`), when its manifest carries it; else every world has the noon light.
    */
-  static async open(world: string, services: SceneServices, radius: number, options: { indoorLight?: boolean } = {}): Promise<WorldStage> {
+  static async open(world: string, services: SceneServices, radius: number, options: { indoorLight?: boolean; lightScale?: number } = {}): Promise<WorldStage> {
     // fetched beside the manifest, so it adds no wait; it never rejects
     const waterCatalog = loadWaterCatalog(services.store);
     const manifest = await services.store.manifest(world);
@@ -134,7 +136,7 @@ export class WorldStage {
       !manifest.tiles || typeof manifest.tiles !== 'object' || Array.isArray(manifest.tiles)) {
       throw new Error(`Invalid world manifest: ${world}`);
     }
-    return new WorldStage(world, manifest, services, radius, options.indoorLight === true, await waterCatalog);
+    return new WorldStage(world, manifest, services, radius, options.indoorLight === true, await waterCatalog, lightFactor(options.lightScale));
   }
 
   private constructor(
@@ -144,6 +146,7 @@ export class WorldStage {
     radius: number,
     indoorLight: boolean,
     waterCatalog: WebTerrainWater | null,
+    lightScale = 1, // custom (owner 2026-12-08): the light, sky and fog dimmed (1: as they are)
   ) {
     const { renderer, store, loaders, textures, overlay } = services;
     this.renderer = renderer;
@@ -151,11 +154,12 @@ export class WorldStage {
     if (manifest.fog.end > NEAR) this.camera.far = manifest.fog.end;
     this.camera.updateProjectionMatrix();
 
-    const sky = new Color().setRGB(...d3dColor(manifest.bgColor), SRGBColorSpace);
+    const [skyRed, skyGreen, skyBlue] = d3dColor(manifest.bgColor);
+    const sky = new Color().setRGB(skyRed * lightScale, skyGreen * lightScale, skyBlue * lightScale, SRGBColorSpace);
     this.scene.background = sky;
     this.scene.fog = new Fog(sky, manifest.fog.start, manifest.fog.end);
 
-    const light = stageLight(manifest, indoorLight);
+    const light = dimLight(stageLight(manifest, indoorLight), lightScale);
     const lighting = new TerrainLighting();
     lighting.ambient.set(...light.ambient);
     lighting.sunColor.set(...light.sunColor);
