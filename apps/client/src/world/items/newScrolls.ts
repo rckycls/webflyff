@@ -1,0 +1,88 @@
+// custom (owner 2026-12-07): two scrolls only this server has (spec docs/superpowers/specs/2026-12-07-new-scrolls-design.md
+// in the outer repo):
+// - the Scroll of Triple Awakening, used exactly as the Scroll of Awakening (on an item, or in the Awaken window), whose
+//   awakening always has 3 lines;
+// - the Scroll of Greater Smelting, +20% upgrade success at every level, in its own slot of Safe Upgrade, Safe Accessory
+//   Upgrade, Safe Piercing, Safe Element Upgrade and the Piercing window. One is used per try that rolls.
+// Both trade (bCharged 0), stack to 9999 and are sold nowhere: admins send them (apps/web admin SERVER_ONLY_ITEMS).
+//
+// The server's side is the outer repo's Resource: II_SYS_SYS_SCR_AWAKE3 20288 (a copy of the Scroll of Awakening's row,
+// texts IDS_PROPITEM_TXT_012342-012343) and II_SYS_SYS_SCR_GREATERSMELT 20289 (a copy of the Scroll of Smelting's row
+// without its buff time, texts 012344-012345), and the World (patches/2026-12-07-new-scrolls.patch). The scrolls live
+// only in the server's Resource, so the game data adds them here when the converted catalog lacks them, as the vote
+// scrolls and the OSF Premium Gacha Box: no convert is needed. Their icons are their parents' recoloured (gold, red) by
+// scripts/drawWindowIcons.ts, in src/icons/items/.
+
+import type { WebItemProp } from '@flyffweb/formats';
+
+/** II_SYS_SYS_SCR_AWAKE3 (Resource/defineItem.h). */
+export const TRIPLE_AWAKEN = 20288;
+/** II_SYS_SYS_SCR_GREATERSMELT (Resource/defineItem.h). */
+export const GREATER_SMELT = 20289;
+
+/** The Scroll of Triple Awakening: the Scroll of Awakening's catalog row (II_SYS_SYS_SCR_AWAKE 26461: IK3_SCROLL, aimed
+ * at an item, exeTarget 21) with its own id, name, text, stack and icon. */
+export const TRIPLE_AWAKEN_PROP: WebItemProp = {
+  id: TRIPLE_AWAKEN,
+  name: 'Scroll of Triple Awakening',
+  description: 'Awakens an item with 3 lines every time. Use it like a Scroll of Awakening. '
+    + 'An awakened item needs a Scroll of Reversion first.',
+  cost: 20000000,
+  packMax: 9999,
+  kind1: 5,
+  kind2: 19,
+  kind3: 50,
+  handed: -1,
+  part: -1,
+  abilityMin: -1,
+  abilityMax: -1,
+  weaponType: -1,
+  attackSpeed: -1,
+  attackRange: -1,
+  destParams: [-1, -1, -1],
+  adjParams: [-1, -1, -1],
+  sfxHit: -1,
+  sfxMissile: -1,
+  linkKindBullet: -1,
+  model: null,
+  dropModel: 'models/item_genmatsuitbox.glb',
+  icon: 'ui/ownitem/itm_syssysscrawake3.png',
+  itemLevel: 190,
+  exeTarget: 21,
+};
+
+/** The Scroll of Greater Smelting: the Scroll of Smelting's catalog row (II_SYS_SYS_SCR_SMELTING 10468) with its own id,
+ * name, text, stack and icon, and no buff (no skillTime: it is used from an upgrade window's slot). */
+export const GREATER_SMELT_PROP: WebItemProp = {
+  id: GREATER_SMELT,
+  name: 'Scroll of Greater Smelting',
+  description: '+20% upgrade success. Put it in the Greater Smelting slot of Safe Upgrade, Safe Accessory Upgrade, '
+    + 'Safe Piercing, Safe Element Upgrade or the Piercing window. Works at every level. One is used per try.',
+  packMax: 9999,
+  kind1: 5,
+  kind2: 19,
+  kind3: 50,
+  handed: -1,
+  part: -1,
+  abilityMin: -1,
+  abilityMax: -1,
+  weaponType: -1,
+  attackSpeed: -1,
+  attackRange: -1,
+  destParams: [-1, -1, -1],
+  adjParams: [-1, -1, -1],
+  sfxHit: 107,
+  sfxMissile: -1,
+  linkKindBullet: -1,
+  model: 'models/item_syssysscrbxcom.glb',
+  dropModel: 'models/item_syssysscrbxcom.glb',
+  icon: 'ui/ownitem/itm_syssysscrgreatersmelt.png',
+  itemLevel: 1,
+};
+
+/** The catalog with both scrolls, each added when the converted catalog lacks it. */
+export function withNewScrolls(props: Map<number, WebItemProp>): Map<number, WebItemProp> {
+  if (!props.has(TRIPLE_AWAKEN)) props.set(TRIPLE_AWAKEN, TRIPLE_AWAKEN_PROP);
+  if (!props.has(GREATER_SMELT)) props.set(GREATER_SMELT, GREATER_SMELT_PROP);
+  return props;
+}
