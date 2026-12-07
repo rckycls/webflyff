@@ -153,7 +153,7 @@ function uses(code: PostedCode): string {
 /** The #codes post for a code: one embed, with `@everyone` only when `ping`. */
 export function codeMessage(code: PostedCode, ping: boolean, now: number): DiscordMessage {
   const endsUnix = Math.floor(Date.parse(code.expiresAt) / 1000);
-  const redeem = 'In game: **Start → Extras → Redeem Code**, type the code, press **Check**, then **Redeem**.'
+  const redeem = 'In game: **Start → Events → Redeem Code**, type the code, press **Check**, then **Redeem**.'
     + (code.items.length > 0 ? '\nThe items arrive by in-game mail.' : '');
   return {
     ...(ping ? { content: '@everyone' } : {}),

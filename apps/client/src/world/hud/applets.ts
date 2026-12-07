@@ -165,18 +165,20 @@ export const APPLETS: ReadonlyMap<number, Applet> = new Map([
   // custom (owner 2026-11-26): the GTOP100 Vote window, in the Start menu's Extras folder, no hotkey; 2026-11-28 (owner):
   // its own window icon (ownIcons.ts), in the place of the Upcut Stone's
   [AppId.VOTE, applet('APP_VOTE', OWN_ICON_FILES.vote, 'Vote')],
-  // custom (owner 2026-11-28): the Quiz Event window, in the Start menu's Extras folder, no hotkey; its icon the quest
-  // parchment's (Itm_SysSysQueBookPi.dds, already converted)
-  [AppId.QUIZ, applet('APP_QUIZ', 'ui/item/itm_syssysquebookpi.png', 'Quiz Event')],
+  // custom (owner 2026-11-28): the Quiz Event window, in the Start menu's Events folder (Extras until 2026-12-08), no
+  // hotkey; 2026-12-08 (owner, "make icons for Quiz Event and Dungeons"): its own window icon (ownIcons.ts), in the place
+  // of the quest parchment's
+  [AppId.QUIZ, applet('APP_QUIZ', OWN_ICON_FILES.quiz, 'Quiz Event')],
   // custom (owner 2026-11-30): the Party Finder, in the Start menu's Community folder after Guild, no hotkey; the party's
   // own icon (Icon_Troupe.dds)
   [AppId.PARTY_FINDER, applet('APP_PARTY_FINDER', 'Icon_Troupe.dds', 'Party Finder')],
   // custom (owner 2026-11-30): the Guild Finder, in the Community folder after Party Finder, no hotkey; the Guild applet's
   // own icon (APP_GUILD's Icon_Troupe.dds)
   [AppId.GUILD_FINDER, applet('APP_GUILD_FINDER', 'Icon_Troupe.dds', 'Guild Finder')],
-  // custom (owner 2026-12-01): the Dungeons window, in the Start menu's Extras folder after Quiz Event, no hotkey; its icon
-  // the event box's (Itm_SysSysEveBox01.dds, already converted)
-  [AppId.DUNGEONS, applet('APP_DUNGEONS', 'ui/item/itm_syssysevebox01.png', 'Dungeons')],
+  // custom (owner 2026-12-01): the Dungeons window, first in the Start menu's Events folder (Extras until 2026-12-08), no
+  // hotkey; 2026-12-08 (owner): its own window icon (ownIcons.ts), in the place of the event box's; it is also a top-right
+  // shortcut (mobileTools.ts), in the Quest Diary's place
+  [AppId.DUNGEONS, applet('APP_DUNGEONS', OWN_ICON_FILES.dungeons, 'Dungeons')],
   // custom (owner 2026-12-02): the Advance Assist window, in the Start menu's Extras folder after Dungeons, no hotkey; the
   // party's own icon (Icon_Troupe.dds), as the Party Finder's; custom (owner 2026-12-08, "New icon for Advance Assist
   // System"): Advance Assist 3: its own (hud/ownIcons.ts)

@@ -4,7 +4,7 @@ FlyFF in your browser: the classic game, played on a PC, a tablet or a phone, wi
 
 - **The classic world:** every job up to Master and Hero, guilds, Guild Siege, housing, pets, personal shops and trade.
 - **Made for phones too:** touch controls, the game's own keyboard, and windows that fit a small screen.
-- **Extras** in the Start menu: Auto Play, Pet Filter, Teleport, Awaken, Quick Job Change and Redeem Code. Card crafting is at Bozman in Saint Morning.
+- **Start menu extras:** Teleport; Dungeons, Quiz Event, Vote and Redeem Code under **Events**; Auto Play, Pet Filter, Item Directory, Awaken and Quick Job Change under **Systems**. Card crafting is at Bozman in Saint Morning.
 
 This server is in **closed beta**. Things may change, and progress may be reset before the full launch.
 

@@ -1,4 +1,4 @@
-// custom (owner 2026-12-02): Advance Assist, played against scripted servers on the desktop and as a phone: Start -> Extras
+// custom (owner 2026-12-02): Advance Assist, played against scripted servers on the desktop and as a phone: Start -> Systems
 // -> Advance Assist, the support account's log-in on the page's second connection (its one Ringmaster entered by itself),
 // the pair asked by both sides, the World's answer, Summon and its cooldown on the button, and Log out. The password field
 // is emptied at once and the password is in none of the page's storage. Webby is player 500; Helper, player 501.
@@ -41,11 +41,11 @@ const mainScript = (main: AddedMover = self): WorldScript => createWorldScript({
   playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE, self: writeAddSelf(SELF_ID, main), others: [writeAddPlayer(HELPER_ID, asOther(helper))],
 });
 
-test('2026-12-08: open to everyone: a player who is no game master opens Advance Assist from Start -> Extras', async ({ page }) => {
+test('2026-12-08: open to everyone: a player who is no game master opens Advance Assist from Start -> Systems', async ({ page }) => {
   await playGateway(page, mainScript());
   await enterFlaris(page);
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Extras', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Systems', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Advance Assist', exact: true }).click();
   await expect(page.locator('.hud-advance-assist')).toBeVisible();
   await expect(page.getByText('Advance Assist is for admins only for now.')).toHaveCount(0);
@@ -78,7 +78,7 @@ test('an Assist logs in on the page, pairs, is summoned, cools down and logs out
   await enterFlaris(page);
 
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Extras', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Systems', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Advance Assist', exact: true }).click();
   const win = page.locator('.hud-advance-assist');
   await expect(win).toBeVisible();
@@ -161,7 +161,7 @@ test('2026-12-08: an account already logged in is refused; nobody is kicked', as
   const gateway = await playGateway(page, mainScript(), { certify: (n) => (n === 1 ? serverList() : errorPacket(103)) });
   await enterFlaris(page);
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Extras', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Systems', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Advance Assist', exact: true }).click();
   const win = page.locator('.hud-advance-assist');
   await win.locator('[data-assist="account"]').fill(ACCOUNT);

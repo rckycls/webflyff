@@ -789,7 +789,7 @@ describe('TaskBar (CWndTaskBar, WndTaskBar.cpp)', () => {
     expect(bar.element.querySelectorAll('.hud-slot[data-kind]')).toHaveLength(0);
     expect(bar.element.querySelector('.hud-taskbar-number')!.textContent).toBe('1');
     bar.element.querySelector<HTMLButtonElement>('.hud-taskbar-start')!.click();
-    bar.element.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')[17]!.click(); // Log out (2026-11-15: after Housing, Couple, Siege Ranking and Auto Play too; 2026-11-17: Backpack; Pet Filter; 2026-11-18: the folders)
+    bar.element.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')[14]!.click(); // Log out (2026-11-15: after Housing, Couple, Siege Ranking and Auto Play too; 2026-11-17: Backpack; Pet Filter; 2026-11-18: the folders; 2026-12-08: fifteen lines)
     expect(calls).toEqual(['logOut']);
     // the own numbers come with no TASKBAR yet: still empty; then it comes
     const own = newVagrant();
@@ -937,27 +937,28 @@ describe('TaskBar (CWndTaskBar, WndTaskBar.cpp)', () => {
     start.click();
     expect(menu.hidden).toBe(false);
     expect(bar.menuOpen).toBe(true);
-    // 2026-11-18 (owner, "Start menu is overflowing"): V15's Communication and Community folders, their lines in sub-menus
+    // 2026-11-18 (owner, "Start menu is overflowing"): V15's folders, their lines in sub-menus; custom (owner 2026-12-08,
+    // "Rearrange/Regroup icons on start menu", pick A): the everyday windows on top, then the Social, Events and Systems folders
+    const TOP = ['Status', 'Character', 'Skills', 'Inventory', 'Backpack', 'Quest Diary', 'Motion', 'World Map', 'Navigator', 'Teleport',
+      'Social', 'Events', 'Systems', 'Option', 'Log out'];
     const items = [...menu.querySelectorAll<HTMLButtonElement>(':scope > [role="menuitem"]')];
-    expect(items.map((item) => item.getAttribute('aria-label'))).toEqual(['Status', 'Character', 'Skills', 'Inventory', 'Backpack', 'Housing', 'Private Shop', 'Quest Diary', 'Motion', 'World Map', 'Navigator', 'Communication', 'Community', 'Siege Ranking', 'Auto Play', 'Extras', 'Option', 'Log out']);
-    expect(items.map((item) => item.querySelector('.hud-menu-text')!.textContent)).toEqual(['Status', 'Character', 'Skills', 'Inventory', 'Backpack', 'Housing', 'Private Shop', 'Quest Diary', 'Motion', 'World Map', 'Navigator', 'Communication', 'Community', 'Siege Ranking', 'Auto Play', 'Extras', 'Option', 'Log out']);
+    expect(items.map((item) => item.getAttribute('aria-label'))).toEqual(TOP);
+    expect(items.map((item) => item.querySelector('.hud-menu-text')!.textContent)).toEqual(TOP);
     // every line has its window (the skill window's, milestone 2's, too)
-    expect(items.map((item) => item.disabled)).toEqual(Array.from({ length: 18 }, () => false));
+    expect(items.map((item) => item.disabled)).toEqual(Array.from({ length: 15 }, () => false));
     // the picture holds nineteen lines (V15's); a new window goes in a folder past that (2026-11-18)
     expect(items.length).toBeLessThanOrEqual(MENU_MAX_LINES);
     expect(items[0]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_status.png');
     // as CWndTaskMenu draws it (WndTaskBar.cpp:2646-2653), line i at (10, 50 + 22 i), 162 wide, with its applet's hotkey
     // (AppendMenu, :2746); each line takes its whole 22 px row, no gap between two (ruling R27). The picture,
-    // WndTaskMenu.tga (192 x 496), is drawn in three: its top edge (0-50), the four lines' rows (50-138) and its bottom
-    // edge (the last 26 px, or 28 after an odd row count), 472 px in all, for the eighteen lines the client has, within the
-    // picture's nineteen (2026-11-10: Messenger, Private Shop, Guild; 2026-11-14: Motion; 2026-11-15: Housing, Couple, Siege
-    // Ranking, and the custom Auto Play; 2026-11-17: Backpack; and the custom Pet Filter; 2026-11-18: five lines in V15's folders)
+    // WndTaskMenu.tga (192 x 496), is drawn in three: its top edge (0-50), the lines' rows (50-380) and its bottom edge
+    // (the last 28 px after an odd row count), 408 px in all, for the fifteen lines (2026-12-08), within the picture's nineteen
     const slices = [...menu.querySelectorAll<HTMLElement>('.hud-menu-slice')];
     expect(slices.map((slice) => [slice.style.top, slice.style.height, slice.style.backgroundPosition])).toEqual([
-      ['0px', '50px', '0px 0px'], ['50px', '396px', '0px -50px'], ['446px', '26px', '0px -470px'],
+      ['0px', '50px', '0px 0px'], ['50px', '330px', '0px -50px'], ['380px', '28px', '0px -468px'],
     ]);
     expect(slices.every((slice) => slice.style.backgroundImage === 'url("/assets/ui/wndtaskmenu.png")')).toBe(true);
-    expect([menu.style.width, menu.style.height]).toEqual(['192px', '472px']);
+    expect([menu.style.width, menu.style.height]).toEqual(['192px', '408px']);
     expect(items.map((item) => [item.style.left, item.style.top, item.style.width, item.style.height])).toEqual([
       ['10px', '50px', '162px', '22px'],
       ['10px', '72px', '162px', '22px'],
@@ -974,89 +975,97 @@ describe('TaskBar (CWndTaskBar, WndTaskBar.cpp)', () => {
       ['10px', '314px', '162px', '22px'],
       ['10px', '336px', '162px', '22px'],
       ['10px', '358px', '162px', '22px'],
-      ['10px', '380px', '162px', '22px'],
-      ['10px', '402px', '162px', '22px'],
-      ['10px', '424px', '162px', '22px'],
     ]);
-    expect(items.map((item) => item.querySelector('.hud-menu-hotkey')!.textContent)).toEqual(['T', 'H', 'K', 'I', 'B', 'Y', '', 'Q', 'O', 'M', 'N', '', '', '', '', '', '', '']); // 2026-11-19: U (Pet Filter) is in the Extras folder now
+    expect(items.map((item) => item.querySelector('.hud-menu-hotkey')!.textContent)).toEqual(['T', 'H', 'K', 'I', 'B', 'Q', 'O', 'M', 'N', '', '', '', '', '', '']);
     // the menu stands on the bar, its own scale
     expect(menu.style.bottom).toBe('48px');
     // a folder's line (icon_Folder.dds) shows its sub-menu beside it, its applets' lines with their icons and hotkeys; the
     // pointer on another line hides it (CWndTaskMenu::Process, WndTaskBar.cpp:2522-2572)
-    const communication = items[11]!;
-    expect(communication.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_folder.png');
-    expect(communication.getAttribute('aria-haspopup')).toBe('menu');
-    const submenu = menu.querySelector<HTMLElement>('.hud-taskbar-submenu[aria-label="Communication"]')!;
+    const social = items[10]!;
+    expect(social.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_folder.png');
+    expect(social.getAttribute('aria-haspopup')).toBe('menu');
+    const submenu = menu.querySelector<HTMLElement>('.hud-taskbar-submenu[aria-label="Social"]')!;
     expect(submenu.hidden).toBe(true);
-    communication.click();
+    social.click();
     expect(submenu.hidden).toBe(false);
-    expect(communication.getAttribute('aria-expanded')).toBe('true');
-    expect([submenu.style.left, submenu.style.top]).toEqual(['172px', '292px']);
+    expect(social.getAttribute('aria-expanded')).toBe('true');
+    expect(submenu.style.left).toBe('172px');
     const subItems = [...submenu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-    expect(subItems.map((item) => item.getAttribute('aria-label'))).toEqual(['Chatting', 'Messenger', 'Couple']);
-    expect(subItems.map((item) => item.querySelector('.hud-menu-hotkey')!.textContent)).toEqual(['', 'E', 'F']);
-    items[12]!.click(); // Community: Communication's sub-menu hides
+    // V15's Communication (Chatting, Messenger, Couple) and Community (Party, Guild) folders in one, with the Finders
+    expect(subItems.map((item) => item.getAttribute('aria-label'))).toEqual(['Chatting', 'Messenger', 'Couple', 'Party', 'Party Finder', 'Guild', 'Guild Finder']);
+    expect(subItems.map((item) => item.querySelector('.hud-menu-hotkey')!.textContent)).toEqual(['', 'E', 'F', 'P', '', 'G', '']);
+    items[11]!.click(); // Events: Social's sub-menu hides
     expect(submenu.hidden).toBe(true);
-    expect(menu.querySelector<HTMLElement>('.hud-taskbar-submenu[aria-label="Community"]')!.hidden).toBe(false);
+    const eventsMenu = menu.querySelector<HTMLElement>('.hud-taskbar-submenu[aria-label="Events"]')!;
+    expect(eventsMenu.hidden).toBe(false);
     const hover = new Event('pointerenter') as Event & { pointerType: string };
     Object.defineProperty(hover, 'pointerType', { value: 'mouse' });
-    items[13]!.dispatchEvent(hover); // the pointer on Siege Ranking hides it
-    expect(menu.querySelector<HTMLElement>('.hud-taskbar-submenu[aria-label="Community"]')!.hidden).toBe(true);
-    communication.click();
+    items[9]!.dispatchEvent(hover); // the pointer on Teleport hides it
+    expect(eventsMenu.hidden).toBe(true);
+    social.click();
     subItems[1]!.click(); // Messenger: the menu closes, the window opens
     expect(calls).toEqual(['open messenger']);
     expect(menu.hidden).toBe(true);
     calls.length = 0;
-    // custom (owner 2026-11-19): the Extras folder holds the Pet Filter (U), the Awaken window and the Teleport window (no hotkeys)
+    // the Teleport window's line (custom, owner 2026-11-19) on the top level since 2026-12-08, with its own icon
     start.click();
-    const extras = items[15]!;
-    expect(extras.getAttribute('aria-label')).toBe('Extras');
-    expect(extras.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_folder.png');
-    extras.click();
-    const extrasMenu = menu.querySelector<HTMLElement>('.hud-taskbar-submenu[aria-label="Extras"]')!;
-    expect(extrasMenu.hidden).toBe(false);
-    const extrasItems = [...extrasMenu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-    // custom (owner 2026-11-20): and the Redeem Code window
-    // custom (owner 2026-11-20): and the Quick Job Change window's line, last
-    // custom (owner 2026-11-24): and the Item Directory's line
-    // custom (owner 2026-11-26): and the Vote window's line
-    // custom (owner 2026-11-28): and the Quiz Event window's line, last
-    expect(extrasItems.map((item) => item.getAttribute('aria-label'))).toEqual(['Pet Filter', 'Awaken', 'Teleport', 'Redeem Code', 'Job Change', 'Item Directory', 'Vote', 'Quiz Event', 'Dungeons',
-      'Advance Assist', // custom (owner 2026-12-02): and the Advance Assist window's line
-      'Quick Sell']); // custom (owner 2026-12-08): and the Quick Sell window's line, last
-    expect(extrasItems.map((item) => item.querySelector('.hud-menu-hotkey')!.textContent)).toEqual(['U', '', '', '', '', '', '', '', '', '', '']);
-    // custom (owner 2026-12-08): Quick Sell's own icon
-    expect(extrasItems[10]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_quicksell.png');
-    // 2026-11-28 (owner, "create icons for Redeem Code, Item Directory and Vote"): their own icons
-    expect(extrasItems[5]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_itemdirectory.png');
-    expect(extrasItems[6]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_vote.png');
-    expect(extrasItems[7]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/item/itm_syssysquebookpi.png');
-    expect(extrasItems[8]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/item/itm_syssysevebox01.png');
-    expect(extrasItems[4]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_jobchange.png');
-    expect(extrasItems[1]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_awaken.png');
-    expect(extrasItems[2]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_teleport.png');
-    expect(extrasItems[3]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_redeemcode.png');
-    extrasItems[2]!.click();
+    expect(items[9]!.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_teleport.png');
+    items[9]!.click();
     expect(calls).toEqual(['open teleport']);
     calls.length = 0;
+    // custom (owner 2026-12-08): the Events folder: Dungeons, Quiz Event (each with its own icon since 2026-12-08), Siege
+    // Ranking, Vote, Redeem Code, no hotkeys
     start.click();
-    extras.click();
-    extrasItems[3]!.click();
-    expect(calls).toEqual(['open redeemCode']);
+    const events = items[11]!;
+    expect(events.getAttribute('aria-label')).toBe('Events');
+    expect(events.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_folder.png');
+    events.click();
+    const eventsItems = [...eventsMenu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+    expect(eventsItems.map((item) => item.getAttribute('aria-label'))).toEqual(['Dungeons', 'Quiz Event', 'Siege Ranking', 'Vote', 'Redeem Code']);
+    expect(eventsItems.map((item) => item.querySelector('.hud-menu-hotkey')!.textContent)).toEqual(['', '', '', '', '']);
+    const eventIcons = eventsItems.map((item) => item.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage);
+    expect(eventIcons[0]).toContain('/assets/ui/icon_dungeons.png');
+    expect(eventIcons[1]).toContain('/assets/ui/icon_quiz.png');
+    expect(eventIcons[2]).toContain('/assets/ui/icon_siegeranking.png');
+    expect(eventIcons[3]).toContain('/assets/ui/icon_vote.png');
+    expect(eventIcons[4]).toContain('/assets/ui/icon_redeemcode.png');
+    eventsItems[0]!.click();
+    expect(calls).toEqual(['open dungeons']);
     calls.length = 0;
     start.click();
-    extras.click();
-    extrasItems[4]!.click();
-    expect(calls).toEqual(['open quickJob']);
-    calls.length = 0;
-    start.click();
-    extras.click();
-    extrasItems[7]!.click();
+    events.click();
+    eventsItems[1]!.click();
     expect(calls).toEqual(['open quiz']);
     calls.length = 0;
     start.click();
+    events.click();
+    eventsItems[4]!.click();
+    expect(calls).toEqual(['open redeemCode']);
+    calls.length = 0;
+    // custom (owner 2026-12-08): the Systems folder: Auto Play, Advance Assist, the Pet Filter (U), the Item Directory, the
+    // Awaken and Job Change windows, V15's Private Shop and Housing (Y), then Quick Sell (custom 2026-12-08)
+    start.click();
+    const systems = items[12]!;
+    expect(systems.getAttribute('aria-label')).toBe('Systems');
+    systems.click();
+    const systemsMenu = menu.querySelector<HTMLElement>('.hud-taskbar-submenu[aria-label="Systems"]')!;
+    expect(systemsMenu.hidden).toBe(false);
+    const systemsItems = [...systemsMenu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+    expect(systemsItems.map((item) => item.getAttribute('aria-label'))).toEqual(['Auto Play', 'Advance Assist', 'Pet Filter', 'Item Directory', 'Awaken', 'Job Change', 'Private Shop', 'Housing', 'Quick Sell']);
+    expect(systemsItems.map((item) => item.querySelector('.hud-menu-hotkey')!.textContent)).toEqual(['', '', 'U', '', '', '', '', 'Y', '']);
+    const systemIcons = systemsItems.map((item) => item.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage);
+    expect(systemIcons[0]).toContain('/assets/ui/icon_autoplay.png');
+    expect(systemIcons[2]).toContain('/assets/ui/icon_petfilter.png');
+    expect(systemIcons[3]).toContain('/assets/ui/icon_itemdirectory.png');
+    expect(systemIcons[4]).toContain('/assets/ui/icon_awaken.png');
+    expect(systemIcons[5]).toContain('/assets/ui/icon_jobchange.png');
+    expect(systemIcons[8]).toContain('/assets/ui/icon_quicksell.png');
+    systemsItems[5]!.click();
+    expect(calls).toEqual(['open quickJob']);
+    calls.length = 0;
+    start.click();
     expect(submenu.hidden).toBe(true);
-    items[17]!.click(); // Log out, after the custom Auto Play line and the Extras folder
+    items[14]!.click(); // Log out, after the folders and Option
     expect(calls).toEqual(['logOut']);
     expect(menu.hidden).toBe(true);
     // Start again opens it; Status opens the status window and closes the menu; Start twice, or a press elsewhere, closes it
@@ -1070,10 +1079,9 @@ describe('TaskBar (CWndTaskBar, WndTaskBar.cpp)', () => {
     start.click();
     document.body.dispatchEvent(pointer('pointerdown', 400, 100));
     expect(bar.menuOpen).toBe(false);
-    // its owner hears each opening and closing (the world screen hides the joystick meanwhile; 2026-11-18: Messenger's too)
-    // 2026-11-19: and the Extras folder's Teleport; 2026-11-20: and its Redeem Code and Job Change
-    // 2026-11-28: and its Quiz Event
-    expect(changes).toEqual([true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false]);
+    // its owner hears each opening and closing (the world screen hides the joystick meanwhile; 2026-11-18: Messenger's too;
+    // 2026-12-08: Teleport, Dungeons, Quiz Event, Redeem Code and Job Change)
+    expect(changes).toEqual(Array.from({ length: 20 }, (_, i) => i % 2 === 0));
   });
 
   it('a press on an applet with a window in Piece 4 opens it; the other applets do nothing; a non-applet goes to the owner', () => {
@@ -1163,13 +1171,14 @@ describe('taskBarLayout (CWndTaskBar::Initialize, WndTaskBar.cpp:1264-1306; resd
     expect(wide.element.querySelectorAll('.hud-slot[data-row="applet"]')).toHaveLength(18);
     expect(slot(wide, 'queue', 0).style.left).toBe('1054px');
     // narrower than 800 px: the bar drawn smaller; the menu above it at its own scale, 1 with a mouse
-    const small = taskBarOn(400, undefined, 480);
+    const small = taskBarOn(400, undefined, 400);
     small.update(newVagrantWithBar(), BAR_DATA);
     expect(strip(small).style.transform).toBe('scale(0.5)');
     const menu = small.element.querySelector<HTMLElement>('.hud-taskbar-menu')!;
     // (2026-11-15: 496 px with Housing, Couple, Siege Ranking and Auto Play, more than the 456 above a 480 px layer's bar)
     // (2026-11-17: 516 px with Backpack; 540 with the Pet Filter; 2026-11-18: 472 with V15's folders)
-    expect([menu.style.transform, menu.style.bottom]).toEqual([`scale(${(480 - 24) / 472})`, '24px']);
+    // (2026-12-08: 408 px with fifteen lines, which fit above a 480 px layer's bar, so a 400 px layer)
+    expect([menu.style.transform, menu.style.bottom]).toEqual([`scale(${(400 - 24) / 408})`, '24px']);
     expect(small.element.parentElement!.style.getPropertyValue('--hud-taskbar-height')).toBe('24px');
   });
 });
@@ -1211,10 +1220,10 @@ describe('APPLETS (CWndMgr::AddAllApplet, FuncApplet.cpp:178-301)', () => {
     // own icons, no longer the magic book's and the Upcut Stone's)
     expect(APPLETS.get(9008)).toEqual({ name: 'APP_ITEM_DIRECTORY', icon: 'Icon_ItemDirectory.png', desc: { text: 'Item Directory' }, hotkey: null });
     expect(APPLETS.get(9009)).toEqual({ name: 'APP_VOTE', icon: 'Icon_Vote.png', desc: { text: 'Vote' }, hotkey: null });
-    // custom (owner 2026-11-28): and the Quiz Event window's, the quest parchment's icon
-    expect(APPLETS.get(9010)).toEqual({ name: 'APP_QUIZ', icon: 'ui/item/itm_syssysquebookpi.png', desc: { text: 'Quiz Event' }, hotkey: null });
-    // custom (owner 2026-12-01): and the Dungeons window's
-    expect(APPLETS.get(9013)).toEqual({ name: 'APP_DUNGEONS', icon: 'ui/item/itm_syssysevebox01.png', desc: { text: 'Dungeons' }, hotkey: null });
+    // custom (owner 2026-11-28): and the Quiz Event window's; custom (owner 2026-12-01): and the Dungeons window's
+    // (2026-12-08, owner: their own icons, no longer the quest parchment's and the event box's)
+    expect(APPLETS.get(9010)).toEqual({ name: 'APP_QUIZ', icon: 'Icon_Quiz.png', desc: { text: 'Quiz Event' }, hotkey: null });
+    expect(APPLETS.get(9013)).toEqual({ name: 'APP_DUNGEONS', icon: 'Icon_Dungeons.png', desc: { text: 'Dungeons' }, hotkey: null });
     // custom (owner 2026-12-02): and the Advance Assist window's; 2026-12-08 (Advance Assist 3): its own icon, not the party's,
     // and Rebuff All's, Follow's and Stay's (scripts/drawWindowIcons.ts), framed and not
     expect(APPLETS.get(9014)).toEqual({ name: 'APP_ADVANCE_ASSIST', icon: 'Icon_AdvanceAssist.png', desc: { text: 'Advance Assist' }, hotkey: null });
@@ -1228,10 +1237,10 @@ describe('APPLETS (CWndMgr::AddAllApplet, FuncApplet.cpp:178-301)', () => {
     expect(themeKey('Icon_AssistStay.png')).toBe('ui/icon_assiststay.png');
     // custom (owner 2026-12-08): and the Quick Sell window's, its own icon
     expect(APPLETS.get(9023)).toEqual({ name: 'APP_QUICK_SELL', icon: 'Icon_QuickSell.png', desc: { text: 'Quick Sell' }, hotkey: null });
-    for (const id of [9001, 9002, 9003, 9004, 9005, 9006, 9007, 9008, 9009, 9023]) {
+    for (const id of [9001, 9002, 9003, 9004, 9005, 9006, 9007, 9008, 9009, 9010, 9013, 9023]) {
       const file = APPLETS.get(id)!.icon!;
       for (const key of [themeKey(file), bareIconKey(file)]) {
-        expect(OWN_ICONS.get(key), key).toMatch(/icon_(siegeranking|autoplay|petfilter|awaken|teleport|redeemcode|jobchange|itemdirectory|vote|quicksell)\.png$/);
+        expect(OWN_ICONS.get(key), key).toMatch(/icon_(siegeranking|autoplay|petfilter|awaken|teleport|redeemcode|jobchange|itemdirectory|vote|quiz|dungeons|quicksell)\.png$/);
         expect(OWN_ICONS.get(key)!.includes('/bare/')).toBe(key.startsWith('ui/bare/'));
       }
     }
@@ -1248,7 +1257,7 @@ describe('APPLETS (CWndMgr::AddAllApplet, FuncApplet.cpp:178-301)', () => {
     // (scripts/drawPostButtons.ts)
     expect(OWN_ICONS.get('ui/buttreadall.png')).toMatch(/buttreadall\.png$/);
     expect(OWN_ICONS.get('ui/buttdeleteread.png')).toMatch(/buttdeleteread\.png$/);
-    expect(OWN_ICONS.size).toBe(16 + 2 + 24 + 2 + 6 + 13 + 1 + 4 + 5 + 2 + 1 + 2 + 8 + 2); // 2026-12-08: Quick Sell, framed and not, and Advance Assist 3's four, framed and not; custom (owner 2026-12-07): the new scrolls' two item icons; 2026-12-06: the Dungeons window's Ivillis picture; 2026-12-02: Read All, Delete Read; 2026-12-01: the chest window's five chest pictures; the Dungeons window's four word buttons; 2026-11-28: Redeem Code, Item Directory, Vote, framed and not; 2026-11-30: Join
+    expect(OWN_ICONS.size).toBe(16 + 2 + 24 + 2 + 6 + 13 + 1 + 4 + 5 + 2 + 1 + 2 + 8 + 2 + 4); // 2026-12-08: Quiz Event, Dungeons, framed and not; Quick Sell, framed and not, and Advance Assist 3's four, framed and not; custom (owner 2026-12-07): the new scrolls' two item icons; 2026-12-06: the Dungeons window's Ivillis picture; 2026-12-02: Read All, Delete Read; 2026-12-01: the chest window's five chest pictures; the Dungeons window's four word buttons; 2026-11-28: Redeem Code, Item Directory, Vote, framed and not; 2026-11-30: Join
     // 2026-11-29 (owner): the own item icons, the four wing cards' and the nine wing capes' (items/wingCards.ts)
     for (const card of ['str', 'dex', 'int', 'sta']) expect(OWN_ICONS.get(`ui/ownitem/wingcard_${card}.png`)).toMatch(/items\/wingcard_/);
     expect(OWN_ICONS.get('ui/ownitem/cape_itm_ridridwinfeather01.png')).toMatch(/items\/cape_itm_ridridwinfeather01\.png$/);
@@ -1541,7 +1550,7 @@ describe('TaskBar: stackable items, names, focus and room (WndTaskBar.cpp)', () 
     expect(bar.element.querySelector<HTMLElement>('.hud-taskbar-strip')!.style.transform).toBe('scale(0.75)');
     expect([menu.style.transform, menu.style.bottom]).toEqual(['', '36px']);
     // 150 px high: 102 px above the bar
-    expect(menuOn(800, 150).menu.style.transform).toBe(`scale(${(150 - 48) / 472})`); // 2026-11-18: 472 px with V15's folders
+    expect(menuOn(800, 150).menu.style.transform).toBe(`scale(${(150 - 48) / 408})`); // 2026-11-18: 472 px with V15's folders; 2026-12-08: 408, fifteen lines
   });
 
   it('on a touch screen it is up to twice its size as the room above the bar allows; a phone\'s at most 0.85 (2026-11-13)', () => {
@@ -1552,36 +1561,37 @@ describe('TaskBar: stackable items, names, focus and room (WndTaskBar.cpp)', () 
       expect(menuOn(844, 390).menu.style.transform).toBe('scale(0.85)');
       expect(menuOn(750, 342).menu.style.transform).toBe('scale(0.85)');
       // a phone shorter than the menu at 0.85: as the room allows
-      expect(menuOn(568, 220).menu.style.transform).toBe(`scale(${(220 - 48 * (Math.round(0.56 * (568 - 32)) / 620)) / 276})`); // 2026-11-18: 276 px, nine lines a column
+      expect(menuOn(568, 220).menu.style.transform).toBe(`scale(${(220 - 48 * (Math.round(0.56 * (568 - 32)) / 620)) / 252})`); // 2026-11-18: 276 px, nine lines a column; 2026-12-08: 252, 8 and 7
       // 2026-11-29: a tablet (a touch screen up to 1600 px wide) has the phone's layout, its menu at most 0.85 too
       expect(menuOn(1024, 900).menu.style.width).toBe('192px');
       expect(menuOn(1024, 900).menu.style.transform).toBe('scale(0.85)');
       // a tall touch screen wider than any tablet keeps one column, up to twice its size
       expect(menuOn(1700, 900).menu.style.width).toBe('192px');
       // (2026-11-15: 496 px with Housing, Couple, Siege Ranking and Auto Play, a little under twice in 852 px)
-      expect(menuOn(1700, 900).menu.style.transform).toBe(`scale(${(900 - 48) / 472})`); // 2026-11-18: 472 px with V15's folders
+      // (2026-12-08: 408 px, fifteen lines, at most twice its size)
+      expect(menuOn(1700, 900).menu.style.transform).toBe('scale(2)'); // 2026-11-18: 472 px with V15's folders
     });
   });
 
-  it('on a short touch screen the lines stand in two columns, 9 and 9 (2026-11-18: eighteen lines with V15\'s folders), each column on its own picture', () => {
+  it('on a short touch screen the lines stand in two columns, 8 and 7 (2026-12-08: fifteen lines, the Social, Events and Systems folders; 2026-11-18: 9 and 9 with V15\'s folders), each column on its own picture', () => {
     onTouchScreen(() => {
       const { menu } = menuOn(750, 342);
-      expect([menu.style.width, menu.style.height]).toEqual(['384px', '276px']);
+      expect([menu.style.width, menu.style.height]).toEqual(['384px', '252px']);
       const slices = [...menu.querySelectorAll<HTMLElement>('.hud-menu-slice')];
-      // after nine lines' rows (an odd number) the bottom edge is the picture's last 28 px, its stripes in step
+      // after eight lines' rows (an even number) the bottom edge is the picture's last 26 px, its stripes in step
       expect(slices.map((slice) => [slice.style.left, slice.style.top, slice.style.height, slice.style.backgroundPosition])).toEqual([
-        ['0px', '0px', '50px', '0px 0px'], ['0px', '50px', '198px', '0px -50px'], ['0px', '248px', '28px', '0px -468px'],
-        ['192px', '0px', '50px', '0px 0px'], ['192px', '50px', '198px', '0px -50px'], ['192px', '248px', '28px', '0px -468px'],
+        ['0px', '0px', '50px', '0px 0px'], ['0px', '50px', '176px', '0px -50px'], ['0px', '226px', '26px', '0px -470px'],
+        ['192px', '0px', '50px', '0px 0px'], ['192px', '50px', '176px', '0px -50px'], ['192px', '226px', '26px', '0px -470px'],
       ]);
       const items = [...menu.querySelectorAll<HTMLButtonElement>(':scope > [role="menuitem"]')];
       expect(items.map((item) => [item.style.left, item.style.top])).toEqual([
-        ...[0, 1, 2, 3, 4, 5, 6, 7, 8].map((row) => ['10px', `${50 + 22 * row}px`]),
-        ...[0, 1, 2, 3, 4, 5, 6, 7, 8].map((row) => ['202px', `${50 + 22 * row}px`]),
+        ...[0, 1, 2, 3, 4, 5, 6, 7].map((row) => ['10px', `${50 + 22 * row}px`]),
+        ...[0, 1, 2, 3, 4, 5, 6].map((row) => ['202px', `${50 + 22 * row}px`]),
       ]);
-      expect(items[9]!.getAttribute('aria-label')).toBe('World Map');
-      // a tap on a folder's line shows its sub-menu (no pointer rests on it); Communication's, beside its line in the right column
-      items[11]!.click();
-      const submenu = menu.querySelector<HTMLElement>('.hud-taskbar-submenu[aria-label="Communication"]')!;
+      expect(items[8]!.getAttribute('aria-label')).toBe('Navigator');
+      // a tap on a folder's line shows its sub-menu (no pointer rests on it); Social's, beside its line in the right column
+      items[10]!.click();
+      const submenu = menu.querySelector<HTMLElement>('.hud-taskbar-submenu[aria-label="Social"]')!;
       expect(submenu.hidden).toBe(false);
       expect([submenu.style.left, submenu.style.top]).toEqual(['364px', '94px']);
     });

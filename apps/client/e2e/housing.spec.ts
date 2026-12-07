@@ -105,6 +105,7 @@ test('personal housing: Enter House, the room with its furniture, placing a bed,
   // the Housing window: Y on the desktop, the Start menu's Housing on the phone
   if (isPhone()) {
     await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Systems', exact: true }).click(); // 2026-12-08: in the Systems folder
     await page.getByRole('menuitem', { name: 'Housing', exact: true }).click();
   } else {
     await page.keyboard.press('KeyY');

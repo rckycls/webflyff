@@ -1,6 +1,6 @@
 // custom (owner 2026-11-26, GTOP100 daily vote; docs/2026-11-26-gtop-vote.md): the Vote window against the pretend world
 // server and a pretend vote service (page.route), and a pretend GTOP100 (no request leaves the PC): by itself at the log-in
-// while no vote was made yet (never during the 24-hour wait), and from the Start menu's Extras folder, whole on the screen above the task bar; Vote Now opens GTOP100's listing with the vote's token in one
+// while no vote was made yet (never during the 24-hour wait), and from the Start menu's Events folder, whole on the screen above the task bar; Vote Now opens GTOP100's listing with the vote's token in one
 // tab of its own, however often it is pressed, and tells the service; the confirmed vote's Claim Reward sends the playing
 // character, shows the next reward's wait, and the reward's mail (`Vote reward #5`) makes the game ask for its item. A
 // blocked tab shows a link; the service being off, or not answering, is never a success.
@@ -53,7 +53,7 @@ async function fakeGtop100(page: Page): Promise<string[]> {
 
 async function openVote(page: Page): Promise<Locator> {
   await page.getByRole('button', { name: 'Start' }).click();
-  await page.getByRole('menuitem', { name: 'Extras', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Events', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Vote', exact: true }).click();
   const win = page.locator('.hud-vote');
   await expect(win).toBeVisible();

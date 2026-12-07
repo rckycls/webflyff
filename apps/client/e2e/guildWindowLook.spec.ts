@@ -45,7 +45,7 @@ test('the guild window\'s five tabs', async ({ page }) => {
   ]));
 
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Community', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Social', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Guild', exact: true }).click();
   await expect(guildWindow(page)).toBeVisible();
   await expect(guildWindow(page).locator('[data-control="WIDC_GUILDNAME"]')).toHaveText('Bakers');

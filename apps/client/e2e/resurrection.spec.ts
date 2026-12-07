@@ -161,6 +161,7 @@ test.describe('an Assist\'s Resurrection (resurrection-confirm)', () => {
     await expect.poll(async () => ((await moverOf(page, PARTNER_ID))?.state ?? 0) & ObjSta.DIE_ALL, ON_FRAMES).toBe(ObjSta.DEAD);
 
     await page.getByRole('button', { name: 'Start' }).click();
+    await page.getByRole('menuitem', { name: 'Systems', exact: true }).click(); // 2026-12-08: in the Systems folder
     await page.getByRole('menuitem', { name: 'Auto Play' }).click();
     const autoWindow = page.locator('.hud-auto-play');
     await expect(autoWindow).toBeVisible();

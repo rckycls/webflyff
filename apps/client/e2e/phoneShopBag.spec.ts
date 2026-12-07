@@ -125,6 +125,7 @@ test('the personal shop on a phone: the own shop and another\'s, each beside the
   const shop = page.locator('.hud-vendor'), bag = page.locator('.hud-inventory');
   // the own shop being set up: a tap on the bag's potion puts it up
   await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Systems', exact: true }).click(); // 2026-12-08: in the Systems folder
   await page.getByRole('menuitem', { name: 'Private Shop', exact: true }).click();
   await expect(shop).toBeVisible(); await expect(bag).toBeVisible();
   await page.screenshot({ path: info.outputPath('own-shop-phone.png') });

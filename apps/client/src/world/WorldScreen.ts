@@ -201,7 +201,7 @@ import type { PartyEffectContext, PartyMover } from './fx/partyEffects';
 import type { PartyHpMember } from './render/PartyHpBars';
 import { QuestMarkerIndex } from './quests/questMarkers';
 import { questLines, timedOut } from './quests/questLines';
-import { createQuestLookup, hasQuestToHandIn, questPet } from './quests/questRules';
+import { createQuestLookup, questPet } from './quests/questRules';
 import { hasSkillToRaise } from './skills/skillRules';
 import type { QuestCatalog, QuestNames, QuestOwner } from './quests/questRules';
 import type { QuestChange } from './OwnState';
@@ -4583,8 +4583,9 @@ export class WorldScreen {
 
   /**
    * custom (owner 2026-11-30, "a red dot on shortcuts ... if there are something to be done on that icon"): twice a second,
-   * a red dot on Character while stat points are unspent, on Skill while a skill can take a level (`hasSkillToRaise`), on
-   * Quest while a quest can be handed in (`hasQuestToHandIn`, the NPCs' "ready" mark). Nothing before the own ADD_OBJ.
+   * a red dot on Character while stat points are unspent, on Skill while a skill can take a level (`hasSkillToRaise`).
+   * Nothing before the own ADD_OBJ. Quest's dot (a quest to hand in) went with its shortcut (owner 2026-12-08: Dungeons in
+   * its place); Dungeons has none, as the dungeons' list comes only when its window asks for it.
    */
   private refreshShortcutAlerts(now: number): void {
     const tools = this.mobileTools;
@@ -4595,7 +4596,6 @@ export class WorldScreen {
     if (own !== undefined) {
       if (own.remainGP > 0) alerts.add('Character');
       if (hasSkillToRaise(own.skills, own.skillPoint, this.data!.skills, own.level, own.job)) alerts.add('Skill');
-      if (hasQuestToHandIn(own.quests.values(), this.questCatalog, this.questOwner())) alerts.add('Quest');
     }
     tools.setAlerts(alerts);
   }

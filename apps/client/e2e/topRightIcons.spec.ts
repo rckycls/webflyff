@@ -19,8 +19,9 @@ test.setTimeout(120_000);
 // windows and the Teleport, the second the map, the others and the extras; Auto Play's icon is the AUTO button's
 // 2026-11-28 (owner, "make the icons above 2x6, add item directory and redeem code"): two rows of six, the Item
 // Directory last of the first, the Redeem Code last of the second, each with its own icon
+// 2026-12-08 (owner, "replace quest icon on shortcut on top right with dungeons icon"): Dungeons in Quest's place, its own icon
 const SHORTCUTS = [
-  ['Character', 'icon_character'], ['Bag', 'icon_inventory'], ['Skill', 'icon_skill'], ['Quest', 'icon_quest'],
+  ['Character', 'icon_character'], ['Bag', 'icon_inventory'], ['Skill', 'icon_skill'], ['Dungeons', 'icon_dungeons'],
   ['Teleport', 'icon_teleport'], ['Item Directory', 'icon_itemdirectory'],
   ['World Map', 'icon_applet'], ['Party', 'icon_troupe'], ['Messenger', 'icon_messenger'], ['Pet Filter', 'icon_petfilter'],
   ['Siege Ranking', 'icon_siegeranking'], ['Redeem Code', 'icon_redeemcode'],
@@ -28,7 +29,7 @@ const SHORTCUTS = [
 // custom (owner 2026-11-27): the full screen button after them, in a third row under the first (e2e/fullscreen.spec.ts)
 const LABELS = [...SHORTCUTS.map(([label]) => label), 'Stats', 'Full Screen'];
 /** 2026-11-17 (owner): the Start-menu lines of the client's own windows and their own icons (src/icons/). */
-const OWN_ICON_LINES =[['Siege Ranking', 'icon_siegeranking'], ['Auto Play', 'icon_autoplay']] as const; // 2026-11-19: the Pet Filter's in Extras
+const OWN_ICON_LINES = [['Teleport', 'icon_teleport']] as const; // 2026-12-08: the others' in the Events and Systems folders
 
 type Box = { x: number; y: number; width: number; height: number };
 /** Whether two boxes share any area. */
@@ -99,14 +100,20 @@ test('top-right shortcuts: the important Start-menu icons in two rows of six, on
       await expect(page.getByRole('menuitem', { name }).locator('.hud-menu-icon')).toHaveCSS('background-image', new RegExp(`/icons/${file}\\.png`));
     }
     await page.getByRole('menu').screenshot({ path: info.outputPath('start-menu-desktop.png') });
-    // 2026-11-19 (custom): the Pet Filter's, the Awaken window's and the Teleport window's lines are in the Extras folder;
-    // 2026-11-20 (owner): each with its own icon
-    await page.getByRole('menuitem', { name: 'Extras', exact: true }).click();
-    const extras = page.getByRole('menu', { name: 'Extras' });
-    for (const [name, file] of [['Pet Filter', 'icon_petfilter'], ['Awaken', 'icon_awaken'], ['Teleport', 'icon_teleport']] as const) {
-      await expect(extras.getByRole('menuitem', { name }).locator('.hud-menu-icon')).toHaveCSS('background-image', new RegExp(`/icons/${file}\\.png`));
+    // 2026-11-19 (custom): the Pet Filter's, the Awaken window's and the Teleport window's lines were in the Extras folder;
+    // 2026-11-20 (owner): each with its own icon. 2026-12-08 (owner, "rearrange/regroup icons on start menu"): the Systems
+    // and Events folders, Dungeons and Quiz Event with their own icons too (Events last: Siege Ranking opens from it)
+    for (const [folder, lines] of [
+      ['Systems', [['Auto Play', 'icon_autoplay'], ['Pet Filter', 'icon_petfilter'], ['Awaken', 'icon_awaken'], ['Job Change', 'icon_jobchange']]],
+      ['Events', [['Dungeons', 'icon_dungeons'], ['Quiz Event', 'icon_quiz'], ['Siege Ranking', 'icon_siegeranking'], ['Redeem Code', 'icon_redeemcode']]],
+    ] as const) {
+      await page.getByRole('menuitem', { name: folder, exact: true }).click();
+      const submenu = page.getByRole('menu', { name: folder });
+      for (const [name, file] of lines) {
+        await expect(submenu.getByRole('menuitem', { name }).locator('.hud-menu-icon')).toHaveCSS('background-image', new RegExp(`/icons/${file}\\.png`));
+      }
+      await submenu.screenshot({ path: info.outputPath(`start-menu-${folder.toLowerCase()}-desktop.png`) });
     }
-    await extras.screenshot({ path: info.outputPath('start-menu-extras-desktop.png') });
     await page.getByRole('menuitem', { name: 'Siege Ranking' }).click();
     await expect(page.locator('.hud-sr')).toBeVisible();
     await expect(page.locator('.hud-sr .hud-sr-row')).toContainText('Zed');
@@ -353,7 +360,7 @@ async function expectDesktopIcons(page: Page, info: { outputPath: (name: string)
 
   // a click opens the window (and closes it), as the Start menu's line and the hotkey do
   for (const [name, selector] of [
-    ['Character', '.hud-character'], ['Bag', '.hud-inventory'], ['Skill', '.hud-skills'], ['Quest', '.hud-quests'],
+    ['Character', '.hud-character'], ['Bag', '.hud-inventory'], ['Skill', '.hud-skills'], ['Dungeons', '.hud-dungeons'],
     ['Teleport', '.hud-teleport'], ['World Map', '.hud-worldmap'], ['Party', '.hud-party'], ['Messenger', '.hud-messenger'],
     ['Pet Filter', '.hud-pet-filter'], ['Siege Ranking', '.hud-sr'],
   ] as const) {
@@ -466,7 +473,7 @@ test('top-right shortcuts: a red dot at the bottom right of Character with stat 
   const shortcut = (name: string) => tools.getByRole('button', { name, exact: true, includeHidden: true });
   await expect(shortcut('Character')).toHaveAttribute('data-alert', '');
   await expect(shortcut('Skill')).toHaveAttribute('data-alert', '');
-  for (const name of ['Bag', 'Quest', 'Teleport', 'World Map']) await expect(shortcut(name)).not.toHaveAttribute('data-alert');
+  for (const name of ['Bag', 'Dungeons', 'Teleport', 'World Map']) await expect(shortcut(name)).not.toHaveAttribute('data-alert');
   await page.evaluate(() => window.__client!.pause());
   // the dot sits in the icon's bottom right corner, about a third of its size
   const geometry = await shortcut('Character').locator('.hud-mobile-tool-icon').evaluate((icon) => {

@@ -38,7 +38,7 @@ async function quizService(page: Page, status: 'open' | 'running', session: bool
 
 async function openQuiz(page: Page): Promise<Locator> {
   await page.getByRole('button', { name: 'Start' }).click();
-  await page.getByRole('menuitem', { name: 'Extras', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Events', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Quiz Event' }).click();
   const win = page.locator('.hud-quiz');
   await expect(win).toBeVisible();

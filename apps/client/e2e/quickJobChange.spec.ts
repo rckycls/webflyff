@@ -1,7 +1,7 @@
 // custom (owner 2026-11-20): the Quick Job Change window against the pretend world server (docs/superpowers/plans/
 // 2026-11-20-quick-job-change.md): it pops up for a level 15 Vagrant, whole on the screen above the task bar; the arrow
 // picks Acrobat, Go! asks Yes/No in the same theme, Yes sends QUICK_JOB_CHANGE 0x8fff0130 with 2, and the World's job change
-// (SET_JOB_SKILL) closes it. A level 14 Vagrant gets no pop-up, and the Start menu's Extras line says when it opens. Without
+// (SET_JOB_SKILL) closes it. A level 14 Vagrant gets no pop-up, and the Start menu's Systems line says when it opens. Without
 // `jobPopup` (every other test) it stays shut.
 
 import { expect, test } from '@playwright/test';
@@ -127,14 +127,14 @@ test('a 568 x 320 phone: the window and its Yes/No box whole above the task bar,
   expect(yes.height).toBeGreaterThanOrEqual(24);
 });
 
-test('a Lv14 Vagrant: no pop-up; Start -> Extras -> Job Change says the 1st job change opens at level 15', async ({ page }) => {
+test('a Lv14 Vagrant: no pop-up; Start -> Systems -> Job Change says the 1st job change opens at level 15', async ({ page }) => {
   const { world } = script(14);
   const gateway = await playGateway(page, world, { jobPopup: true });
   await enterFlaris(page);
   await expect(page.getByRole('button', { name: 'Start' })).toBeVisible();
   await expect(page.locator('.hud-quick-job')).toBeHidden();
   await page.getByRole('button', { name: 'Start' }).click();
-  await page.getByRole('menuitem', { name: 'Extras', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Systems', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Job Change' }).click();
   await expect(page.getByText('Your 1st job change opens at level 15. You are level 14.').first()).toBeVisible();
   await expect(page.locator('.hud-quick-job')).toBeHidden();
@@ -146,9 +146,9 @@ test('without jobPopup the window stays shut (every other test\'s Lv15 Webby)', 
   await enterFlaris(page);
   await expect(page.getByRole('button', { name: 'Start' })).toBeVisible();
   await expect(page.locator('.hud-quick-job')).toBeHidden();
-  // and the Extras line still opens it
+  // and the Systems line still opens it
   await page.getByRole('button', { name: 'Start' }).click();
-  await page.getByRole('menuitem', { name: 'Extras', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Systems', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Job Change' }).click();
   await expect(page.locator('.hud-quick-job')).toBeVisible();
 });

@@ -37,7 +37,7 @@ test('Quick Sell: opened anywhere from the Start menu, sells the ticked items an
   gateway.pushCache(script.later([writeSetPointParam(SELF_ID, DST_GOLD, 1000)]));
   const shop = page.locator('.hud-shop'), bag = page.locator('.hud-inventory');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Extras', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Systems', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Quick Sell', exact: true }).click();
   await expect(shop).toBeVisible();
   await expect(shop).toHaveAttribute('aria-label', 'Quick Sell');

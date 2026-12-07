@@ -1,5 +1,5 @@
 // custom (owner 2026-11-30): public parties and the Party Finder, played against a scripted world server
-// (docs/superpowers/specs/2026-11-30-party-finder-design.md): the Finder from Start → Community, its list, a join, a refused
+// (docs/superpowers/specs/2026-11-30-party-finder-design.md): the Finder from Start → Social, its list, a join, a refused
 // join, and the leader's Public party check box. Webby is player 500; Lead, player 70002, stands in view.
 import { expect, test } from '@playwright/test';
 import { PHONE_WINDOW_SCALE } from '../src/world/hud/phoneWindows';
@@ -44,14 +44,14 @@ const fieldsOf = (body: Buffer, count: number): number[] => Array.from({ length:
 
 async function openFinder(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Community', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Social', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Party Finder', exact: true }).click();
   await expect(page.locator('.hud-party-finder')).toBeVisible();
 }
 
 async function openParty(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Community', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Social', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Party', exact: true }).click();
   await expect(page.locator('.hud-party')).toBeVisible();
 }

@@ -148,9 +148,11 @@ const HOTKEYS: ReadonlyMap<string, number> = new Map(
 );
 
 /**
- * The lines of `CWndTaskMenu` (`WndTaskBar.cpp:2595-2641`) that Piece 4 has, in its order, with the plan's texts (Neuz's
- * are `TID_APP_STATUS`, `TID_APP_CHARACTER`, `TID_APP_SKILL` and `TID_APP_LOGOUT`). A line whose window Piece 4 lacks is
- * greyed.
+ * The lines of `CWndTaskMenu` (`WndTaskBar.cpp:2595-2641`) that Piece 4 has, with the plan's texts (Neuz's are
+ * `TID_APP_STATUS`, `TID_APP_CHARACTER`, `TID_APP_SKILL` and `TID_APP_LOGOUT`). A line whose window Piece 4 lacks is greyed.
+ * custom (owner 2026-12-08, "Rearrange/Regroup icons on start menu", the owner's pick A): the everyday windows stay one
+ * click away at the top (V15's lines in V15's order, then the Teleport), every other window goes in one of three folders
+ * of V15's look (Social, Events, Systems), then Option and Log out: fifteen lines.
  */
 export const MENU: ReadonlyArray<{ id: number; text: string } | { folder: string; items: ReadonlyArray<{ id: number; text: string }> }> = [
   { id: AppId.STATUS1, text: 'Status' },
@@ -159,11 +161,6 @@ export const MENU: ReadonlyArray<{ id: number; text: string } | { folder: string
   { id: 1003, text: 'Inventory' },
   // 2026-11-17: CWndTaskMenu's APP_BAG_EX line, 'Backpack' (TID_APP_BAG_EX), after Inventory (WndTaskBar.cpp:2599-2602)
   { id: 689, text: 'Backpack' },
-  // 2026-11-15: CWndTaskMenu's APP_HOUSING line, 'Housing' (TID_GAME_HOUSING_BOX), after Inventory (WndTaskBar.cpp:2603-2605)
-  { id: 811, text: 'Housing' },
-  // 2026-11-10: CWndTaskMenu's APP_VENDOR_REVISION line, 'Private Shop' (TID_APP_VENDOR), after Inventory and before Skill
-  // (WndTaskBar.cpp:2612-2613)
-  { id: APP_VENDOR_REVISION, text: 'Private Shop' },
   // CWndTaskMenu's APP_QUEST_EX_LIST line, 'Quest Diary' (TID_APP_QUEST, WndTaskBar.cpp:2623)
   { id: APP_QUEST_EX_LIST, text: 'Quest Diary' },
   // 2026-11-14: CWndTaskMenu's APP_MOTION line, 'Motion' (TID_APP_MOTION), after Quest Diary (WndTaskBar.cpp:2622)
@@ -171,44 +168,42 @@ export const MENU: ReadonlyArray<{ id: number; text: string } | { folder: string
   // CWndTaskMenu's APP_MAP line, 'World Map' (TID_APP_MAP), just before Navigator (WndTaskBar.cpp:2734-2738)
   { id: AppId.MAP, text: 'World Map' },
   { id: AppId.NAVIGATOR, text: 'Navigator' },
+  // custom (owner 2026-11-19): the Teleport window (hud/teleportWindow.ts); 2026-12-08 (owner): out of the Extras folder,
+  // after the Navigator
+  { id: AppId.TELEPORT, text: 'Teleport' },
   // 2026-11-18 (owner, "Start menu is overflowing"): V15's folders, each line a sub-menu beside it (WndTaskBar.cpp:2632-2638,
-  // the folder's icon icon_Folder.dds): the Communication folder (TID_APP_COMMUNICATION) holds 'Chatting'
-  // (TID_APP_COMMUNICATION_CHAT; it opens the chat again once it was closed), 'Messenger' (TID_APP_MESSENGER) and 'Couple'
-  // (TID_GAME_COUPLE) (:2659-2667); the Community folder (TID_APP_COMMUNITY) 'Party' (TID_APP_PARTY) and 'Guild'
-  // (TID_APP_COMPANY) (:2669-2677). V15's Item Shop, Information and Helper folders hold no window the browser has.
-  {
-    folder: 'Communication',
-    items: [{ id: 1014, text: 'Chatting' }, { id: APP_MESSENGER_EX, text: 'Messenger' }, { id: APP_COUPLE_MAIN, text: 'Couple' }],
-  },
-  // custom (owner 2026-11-30): the Party Finder after Guild, the Guild Finder after it
-  { folder: 'Community', items: [
-    { id: APP_PARTY, text: 'Party' }, { id: APP_GUILD, text: 'Guild' }, { id: AppId.PARTY_FINDER, text: 'Party Finder' },
-    { id: AppId.GUILD_FINDER, text: 'Guild Finder' },
+  // the folder's icon icon_Folder.dds). 2026-12-08 (owner): V15's Communication folder (TID_APP_COMMUNICATION: 'Chatting'
+  // (TID_APP_COMMUNICATION_CHAT; it opens the chat again once it was closed), 'Messenger' (TID_APP_MESSENGER), 'Couple'
+  // (TID_GAME_COUPLE), :2659-2667) and Community folder (TID_APP_COMMUNITY: 'Party' (TID_APP_PARTY), 'Guild'
+  // (TID_APP_COMPANY), :2669-2677) are one Social folder, with the Party Finder after Party and the Guild Finder after Guild
+  // (custom, owner 2026-11-30). V15's Item Shop, Information and Helper folders hold no window the browser has.
+  { folder: 'Social', items: [
+    { id: 1014, text: 'Chatting' }, { id: APP_MESSENGER_EX, text: 'Messenger' }, { id: APP_COUPLE_MAIN, text: 'Couple' },
+    { id: APP_PARTY, text: 'Party' }, { id: AppId.PARTY_FINDER, text: 'Party Finder' },
+    { id: APP_GUILD, text: 'Guild' }, { id: AppId.GUILD_FINDER, text: 'Guild Finder' },
   ] },
-  // 2026-11-15 (owner, Guild Siege C2): the Siege Ranking line, with no counterpart in Neuz, after the folders
-  { id: APP_SIEGE_RANKING, text: 'Siege Ranking' },
-  // custom (owner 2026-11-15): Auto Play (the farm bot, auto pots and auto skills), with no counterpart in Neuz, after Siege Ranking
-  { id: APP_AUTO_PLAY, text: 'Auto Play' },
-  // custom (owner 2026-11-19, the Teleport window): FlyffWeb's own smaller windows in one folder of V15's look, after Auto
-  // Play, so the top level keeps its eighteen lines (MENU_MAX_LINES): the Pet Filter (custom, owner 2026-11-16, the
-  // Wakazaki pet filter's line; U still opens it), the Awaken window (custom, owner 2026-11-19) and the Teleport window
-  { folder: 'Extras', items: [
-    { id: APP_PETFILTER, text: 'Pet Filter' }, { id: AppId.AWAKEN, text: 'Awaken' }, { id: AppId.TELEPORT, text: 'Teleport' },
-    // custom (owner 2026-11-20): the Redeem Code window (world/codes/redeemCodeWindow.ts)
+  // custom (owner 2026-12-08): the timed and ranked things in one Events folder: the Dungeons window
+  // (world/dungeon/dungeonWindow.ts, custom 2026-12-01), the Quiz Event window (world/quiz/quizWindow.ts, custom 2026-11-28;
+  // it also opens from its HUD icon), the Siege Ranking (Guild Siege C2, 2026-11-15), the GTOP100 Vote window
+  // (world/vote/voteWindow.ts, custom 2026-11-26) and the Redeem Code window (world/codes/redeemCodeWindow.ts, custom 2026-11-20)
+  { folder: 'Events', items: [
+    { id: AppId.DUNGEONS, text: 'Dungeons' }, { id: AppId.QUIZ, text: 'Quiz Event' },
+    { id: APP_SIEGE_RANKING, text: 'Siege Ranking' }, { id: AppId.VOTE, text: 'Vote' },
     { id: AppId.REDEEM_CODE, text: 'Redeem Code' },
-    // custom (owner 2026-11-20): the Quick Job Change window (world/jobs/quickJobChangeWindow.ts), which also pops up by itself
-    { id: AppId.QUICK_JOB_CHANGE, text: 'Job Change' },
-    // custom (owner 2026-11-24): the Item Directory (world/directory/itemDirectoryWindow.ts)
-    { id: AppId.ITEM_DIRECTORY, text: 'Item Directory' },
-    // custom (owner 2026-11-26): the GTOP100 Vote window (world/vote/voteWindow.ts)
-    { id: AppId.VOTE, text: 'Vote' },
-    // custom (owner 2026-11-28): the Quiz Event window (world/quiz/quizWindow.ts), which also opens from its HUD icon
-    { id: AppId.QUIZ, text: 'Quiz Event' },
-    // custom (owner 2026-12-01): the Dungeons window (world/dungeon/dungeonWindow.ts)
-    { id: AppId.DUNGEONS, text: 'Dungeons' },
-    // custom (owner 2026-12-02): the Advance Assist window (world/hud/advanceAssist/advanceAssistWindow.ts)
-    { id: AppId.ADVANCE_ASSIST, text: 'Advance Assist' },
-    // custom (owner 2026-12-08): the Quick Sell window (hud/shopWindow.ts `openQuick`), the last line
+  ] },
+  // custom (owner 2026-12-08): the tools in one Systems folder (the Extras folder of 2026-11-19 without the Teleport and the
+  // events): Auto Play (the farm bot, custom 2026-11-15), the Advance Assist window (hud/advanceAssist/advanceAssistWindow.ts,
+  // custom 2026-12-02; open to everyone again 2026-12-08), the Pet Filter (custom 2026-11-16, the Wakazaki pet
+  // filter's line; U still opens it), the Item Directory (world/directory/itemDirectoryWindow.ts, custom 2026-11-24), the
+  // Awaken window (custom 2026-11-19), the Quick Job Change window (world/jobs/quickJobChangeWindow.ts, custom 2026-11-20,
+  // which also pops up by itself), and V15's own top-level 'Private Shop' (APP_VENDOR_REVISION, TID_APP_VENDOR, 2026-11-10,
+  // WndTaskBar.cpp:2612-2613) and 'Housing' (APP_HOUSING, TID_GAME_HOUSING_BOX, 2026-11-15, :2603-2605) lines, then the
+  // Quick Sell window (hud/shopWindow.ts `openQuick`, custom 2026-12-08)
+  { folder: 'Systems', items: [
+    { id: APP_AUTO_PLAY, text: 'Auto Play' }, { id: AppId.ADVANCE_ASSIST, text: 'Advance Assist' },
+    { id: APP_PETFILTER, text: 'Pet Filter' }, { id: AppId.ITEM_DIRECTORY, text: 'Item Directory' },
+    { id: AppId.AWAKEN, text: 'Awaken' }, { id: AppId.QUICK_JOB_CHANGE, text: 'Job Change' },
+    { id: APP_VENDOR_REVISION, text: 'Private Shop' }, { id: 811, text: 'Housing' },
     { id: AppId.QUICK_SELL, text: 'Quick Sell' },
   ] },
   // CWndTaskMenu's APP_OPTIONEX line, 'Option' (TID_APP_OPTION), just before Log out (WndTaskBar.cpp:2638)

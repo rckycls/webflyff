@@ -1,5 +1,5 @@
 // custom (owner 2026-11-20, redeem codes): the Redeem Code window against the pretend world server and a pretend code
-// service (page.route): from the Start menu's Extras folder, whole on the screen above the task bar; Check shows the
+// service (page.route): from the Start menu's Events folder, whole on the screen above the task bar; Check shows the
 // offer; Redeem sends the code, the playing character and confirm false, and shows the done lines; the code's mail
 // (`Code reward #77`, from the game) then makes the game ask for its item (QUERYGETMAILITEM). A lost session asks for the
 // password and goes on with the same code; a higher VIP's refusal gives both dates.
@@ -34,7 +34,7 @@ async function press(target: Locator): Promise<void> {
 
 async function openRedeem(page: Page): Promise<Locator> {
   await page.getByRole('button', { name: 'Start' }).click();
-  await page.getByRole('menuitem', { name: 'Extras', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Events', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Redeem Code' }).click();
   const win = page.locator('.hud-redeem');
   await expect(win).toBeVisible();
@@ -57,7 +57,7 @@ async function typeCode(win: Locator, code: string): Promise<void> {
   await win.getByLabel('Code', { exact: true }).evaluate((input, value) => { (input as HTMLInputElement).value = value; }, code);
 }
 
-test('Redeem Code: Extras opens it; Check, Redeem, and the code mail goes into the bag', async ({ page }, info) => {
+test('Redeem Code: Events opens it; Check, Redeem, and the code mail goes into the bag', async ({ page }, info) => {
   const redeemed: unknown[] = [];
   await page.route('**/api/account/session', (route) => route.fulfill({ json: { account: 'tester1', csrf: 'tok' } }));
   await page.route('**/api/codes/check', (route) => route.fulfill({ json: { ok: true, offer: OFFER, vip: null, replaces: false } }));
