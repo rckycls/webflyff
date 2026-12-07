@@ -24,6 +24,7 @@ import { pickAssistAction, pickAssistItem } from './assistBrain';
 import type { AssistAction, AssistMover, AssistOn, AssistRoundItem, AssistView, NotReady } from './assistBrain';
 import type { AssistBody } from './assistBody';
 import type { AssistItemRule, AssistSettings } from './assistSettings';
+import { assistItemUsable } from './assistSettings';
 import { AssistSkill, assistSkillFacts, buffSides, isAssistBuff, isHostile } from './assistSkills';
 import type { AssistSkillFacts } from './assistSkills';
 
@@ -281,7 +282,7 @@ export class AssistDriver {
   useItem(itemIndex: number): boolean {
     const body = this.deps.body(), own = body?.own(), prop = body?.data.itemProps.get(itemIndex);
     if (body === undefined || own === undefined || prop === undefined) return false;
-    if (prop.part >= 0) { this.deps.notice(WEARABLE_TEXT); return false; }
+    if (!assistItemUsable(prop)) { this.deps.notice(prop.part >= 0 ? WEARABLE_TEXT : `Your Assist cannot use ${prop.name}.`); return false; } // custom (owner 2026-12-08): Advance Assist 3
     if (own.hp <= 0) { this.deps.notice('Your Assist is dead.'); return false; }
     const stack = findStack(own.inventory ?? null, itemIndex);
     if (stack === undefined) { this.deps.notice(`Your Assist has no ${prop.name} left.`); return false; }
@@ -450,7 +451,7 @@ export class AssistDriver {
     const pick = pickAssistItem({
       dead, gauges, buffs,
       stack: (itemIndex) => findStack(bag, itemIndex)?.objectId ?? null,
-      usable: (itemIndex) => (body.data.itemProps.get(itemIndex)?.part ?? 0) < 0 && (body.itemUse()?.cooldownLeft(itemIndex) ?? 0) <= 0,
+      usable: (itemIndex) => assistItemUsable(body.data.itemProps.get(itemIndex)) && (body.itemUse()?.cooldownLeft(itemIndex) ?? 0) <= 0, // custom (owner 2026-12-08): Advance Assist 3
     }, s.items);
     if (pick === null) return;
     if (body.itemUse()?.use(pick.objectId, 'bar') === true) this.waitFor(pick.row.itemIndex, pick.row.rule);
