@@ -1,45 +1,98 @@
 // custom (owner 2026-12-02): Advance Assist. The control window's settings per support character, made safe on load.
+// custom (owner 2026-12-07): Advance Assist 2: version 2 (buffs on me / on the Assist, heals, rebuff timer, follow
+// distance, slots, items, presets), the carry-over of a version 1 set, and the remembered login (a hash only).
 import { describe, expect, it } from 'vitest';
 import {
-  MAX_ASSIST_SKILLS, activeSkills, clampAssistSettings, defaultAssistSettings, loadAssistAccount, loadAssistSettings,
-  saveAssistAccount, saveAssistSettings,
+  MAX_ASSIST_BUFFS, MAX_ASSIST_PRESETS, clampAssistSettings, defaultAssistSettings, deletePreset, forgetAssistLogin,
+  loadAssistAccount, loadAssistLogin, loadAssistSettings, loadPreset, saveAssistAccount, saveAssistLogin, saveAssistSettings,
+  savePreset,
 } from '../src/world/assist/assistSettings';
 
 function memoryStore() {
   const map = new Map<string, string>();
-  return { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v); }, map };
+  return {
+    getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v); },
+    removeItem: (k: string) => { map.delete(k); }, map,
+  };
 }
 
-describe('Advance Assist settings (custom, owner 2026-12-02)', () => {
-  it('defaults: main 70 %, party and self 50 %, resurrect on, party resurrect off, HP pot 50 %, MP pot 30 %', () => {
+const HASH = '0123456789abcdef0123456789abcdef';
+
+describe('Advance Assist settings (custom, owner 2026-12-07)', () => {
+  it('defaults: Heal on (main 70 %, Assist 50 %), Resurrect on, Gvur 40 %, Circle and Rain off, rebuff 30 min, no items', () => {
     const d = defaultAssistSettings();
-    expect(d.heal).toEqual({ mainBelow: 70, partyBelow: 50, selfBelow: 50, skills: [], resurrect: true, resurrectParty: false });
-    expect(d.pots.hp).toEqual({ itemIndex: 0, below: 50, on: true });
-    expect(d.pots.mp).toEqual({ itemIndex: 0, below: 30, on: true });
-    expect(d.setup).toBe(0);
+    expect(d.version).toBe(2);
+    expect(d.heal).toEqual({
+      heal: true, mainBelow: 70, selfBelow: 50, resurrect: true,
+      gvur: { on: true, below: 40 }, circle: { on: false, below: 50 }, rain: { on: false, below: 50 },
+    });
+    expect(d.rebuffMin).toBe(30);
+    expect(d.followDistance).toBe(4);
+    expect(d.items).toEqual([]);
+    expect(d.buffs).toEqual([]);
+    expect(d.slots).toEqual([0, 0, 0]);
+    expect(d.presets).toEqual([]);
   });
 
-  it('percents snap to 5 within 10..90; heal skills at most 2, no repeats', () => {
-    const s = clampAssistSettings({ heal: { mainBelow: 3, partyBelow: 99, selfBelow: 47, skills: [44, 44, 45, 46] } });
-    expect([s.heal.mainBelow, s.heal.partyBelow, s.heal.selfBelow]).toEqual([10, 90, 45]);
-    expect(s.heal.skills).toEqual([44, 45]);
+  it('clamps: percents to steps, rebuff to 15/30/60, follow distance 2..15, buff rows unique and capped, items off unless on', () => {
+    const buffs = [{ skill: 20, onMain: true, onSelf: 'yes' }, { skill: 20, onMain: false }, { skill: -3 }, 'x',
+      ...Array.from({ length: 40 }, (_, i) => ({ skill: 100 + i, onMain: true, onSelf: true }))];
+    const s = clampAssistSettings({
+      version: 2, heal: { mainBelow: 3, selfBelow: 99, gvur: { on: false, below: 47 } }, rebuffMin: 20, followDistance: 40,
+      buffs, items: [{ itemIndex: 500, rule: 'mp', below: 31 }, { itemIndex: 500 }, { itemIndex: 501, rule: 'nope', on: true }],
+      slots: [44, -1, 'x'],
+    });
+    expect([s.heal.mainBelow, s.heal.selfBelow, s.heal.gvur.below, s.heal.gvur.on]).toEqual([10, 90, 45, false]);
+    expect(s.rebuffMin).toBe(30);
+    expect(s.followDistance).toBe(15);
+    expect(s.buffs[0]).toEqual({ skill: 20, onMain: true, onSelf: false });
+    expect(s.buffs).toHaveLength(MAX_ASSIST_BUFFS);
+    expect(s.items).toEqual([{ itemIndex: 500, on: false, rule: 'mp', below: 30 }, { itemIndex: 501, on: true, rule: 'hp', below: 50 }]);
+    expect(s.slots).toEqual([44, 0, 0]);
   });
 
-  it('skill rows: no repeats, bad targets become main, bad rows dropped, at most 16', () => {
-    const rows = [{ skill: 51, on: true, target: 'self' }, { skill: 51, on: false, target: 'party' }, { skill: 52, target: 'x' },
-      { skill: -1 }, 'nope', ...Array.from({ length: 30 }, (_, i) => ({ skill: 100 + i, on: true, target: 'party' }))];
-    const s = clampAssistSettings({ setups: [rows, [], []], setup: 2 });
-    expect(s.setups[0].slice(0, 2)).toEqual([{ skill: 51, on: true, target: 'self' }, { skill: 52, on: true, target: 'main' }]);
-    expect(s.setups[0]).toHaveLength(MAX_ASSIST_SKILLS);
-    expect(s.setup).toBe(2);
-    expect(activeSkills(s)).toBe(s.setups[2]);
+  it('carries a version 1 set over: its setup in use as the buffs, its potions as item rows', () => {
+    const v1 = {
+      heal: { mainBelow: 80, partyBelow: 50, selfBelow: 40, skills: [44], resurrect: false, resurrectParty: false },
+      pots: { hp: { itemIndex: 500, below: 50, on: true }, mp: { itemIndex: 0, below: 30, on: true } },
+      setups: [[{ skill: 1, on: true, target: 'main' }], [{ skill: 20, on: true, target: 'party' },
+        { skill: 21, on: true, target: 'self' }, { skill: 22, on: false, target: 'main' }], []],
+      setup: 1,
+    };
+    const s = clampAssistSettings(v1);
+    expect(s.version).toBe(2);
+    expect([s.heal.mainBelow, s.heal.selfBelow, s.heal.resurrect]).toEqual([80, 40, false]);
+    expect(s.buffs).toEqual([
+      { skill: 20, onMain: true, onSelf: false }, { skill: 21, onMain: false, onSelf: true }, { skill: 22, onMain: false, onSelf: false },
+    ]);
+    expect(s.items).toEqual([{ itemIndex: 500, on: true, rule: 'hp', below: 50 }]);
+  });
+
+  it('presets: save the setup in use under a name, load it back, delete it; at most 8, names trimmed', () => {
+    const s = defaultAssistSettings();
+    s.buffs = [{ skill: 20, onMain: true, onSelf: true }];
+    s.rebuffMin = 60;
+    expect(savePreset(s, '  farm  ')).toBe(true);
+    expect(savePreset(s, '   ')).toBe(false);
+    s.buffs = [];
+    s.rebuffMin = 15;
+    expect(loadPreset(s, 'farm')).toBe(true);
+    expect(s.buffs).toEqual([{ skill: 20, onMain: true, onSelf: true }]);
+    expect(s.rebuffMin).toBe(60);
+    expect(loadPreset(s, 'nope')).toBe(false);
+    for (let i = 1; i < MAX_ASSIST_PRESETS; i++) expect(savePreset(s, `p${i}`)).toBe(true);
+    expect(savePreset(s, 'one more')).toBe(false);
+    expect(savePreset(s, 'farm')).toBe(true); // replacing one of that name still goes
+    deletePreset(s, 'farm');
+    expect(s.presets.map((p) => p.name)).not.toContain('farm');
   });
 
   it('round trip per support character; bad JSON or a blocked store gives the defaults', () => {
     const store = memoryStore();
     const s = defaultAssistSettings();
     s.heal.mainBelow = 80;
-    s.setups[1] = [{ skill: 20, on: false, target: 'party' }];
+    s.buffs = [{ skill: 20, onMain: false, onSelf: true }];
+    savePreset(s, 'a');
     saveAssistSettings(store, 501, s);
     expect(loadAssistSettings(store, 501)).toEqual(s);
     expect(loadAssistSettings(store, 502)).toEqual(defaultAssistSettings());
@@ -54,5 +107,19 @@ describe('Advance Assist settings (custom, owner 2026-12-02)', () => {
     expect(loadAssistAccount(store, 70002)).toBe('helper');
     expect(loadAssistAccount(store, 70003)).toBe('');
     expect([...store.map.keys()]).toEqual(['flyffweb.assist.account.70002']);
+  });
+
+  it('a remembered login keeps the account and a 32-digit hash only; anything else is refused; Forget removes it', () => {
+    const store = memoryStore();
+    saveAssistLogin(store, 70002, { account: ' Helper ', hash: 'plain-password' });
+    expect(store.map.size).toBe(0);
+    saveAssistLogin(store, 70002, { account: ' Helper ', hash: HASH });
+    expect(loadAssistLogin(store, 70002)).toEqual({ account: 'helper', hash: HASH });
+    expect(JSON.parse(store.map.get('flyffweb.assist.login.70002')!)).toEqual({ account: 'helper', hash: HASH });
+    store.map.set('flyffweb.assist.login.70003', JSON.stringify({ account: 'x', hash: 'not a hash' }));
+    expect(loadAssistLogin(store, 70003)).toBeNull();
+    forgetAssistLogin(store, 70002);
+    expect(loadAssistLogin(store, 70002)).toBeNull();
+    expect(store.map.has('flyffweb.assist.login.70002')).toBe(false);
   });
 });

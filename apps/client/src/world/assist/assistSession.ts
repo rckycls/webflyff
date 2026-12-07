@@ -95,6 +95,26 @@ export class AssistSession {
     this.begin((login) => login.start(account, password));
   }
 
+  /** custom (owner 2026-12-07): Advance Assist 2. The window's "Log in as": a remembered account and hash. */
+  loginSaved(account: string, passwordHash: string): void {
+    this.end();
+    this.account = account;
+    this.passwordHash = undefined;
+    this.character = undefined;
+    this.tries = 0;
+    this.set('connecting');
+    this.begin((login) => login.startHash(account, passwordHash));
+  }
+
+  /**
+   * custom (owner 2026-12-07): Advance Assist 2. The account and the hash CERTIFY sent, while the Assist is in the world,
+   * for Remember password; never logged.
+   */
+  rememberable(): { account: string; hash: string } | undefined {
+    if (this.status !== 'connected' || this.account === undefined || this.passwordHash === undefined) return undefined;
+    return { account: this.account, hash: this.passwordHash };
+  }
+
   /** The window's pick from two or more. */
   pick(playerId: number): void {
     if (this.status === 'picking') this.login_?.pick(playerId);

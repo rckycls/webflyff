@@ -52,6 +52,14 @@ export class AssistLogin {
     this.flow.login(account, password).catch((error: unknown) => this.fail((error as Error).message));
   }
 
+  /**
+   * custom (owner 2026-12-07): Advance Assist 2. A login remembered (Remember password): the account and the hash CERTIFY
+   * sends, as a first login (the characters offered as `start`'s).
+   */
+  startHash(account: string, passwordHash: string): void {
+    this.flow.relogin(account, passwordHash).catch((error: unknown) => this.fail((error as Error).message));
+  }
+
   /** A reconnect: the kept hash, the same character. */
   restart(account: string, passwordHash: string, playerId: number): void {
     this.keptPlayerId = playerId;

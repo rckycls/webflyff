@@ -142,4 +142,20 @@ describe('Advance Assist session (custom, owner 2026-12-02)', () => {
     session['login_']!.handle({ type: 'alreadyConnected' });
     expect(statuses.at(-1)).toEqual(['off', 'This account is already logged in.']);
   });
+  // custom (owner 2026-12-07): Advance Assist 2, Remember password
+  it('offers the account and hash to remember only once in the world; a saved login logs in with the hash alone', async () => {
+    const { session, log, through } = setup();
+    session.login('helper', 'secret');
+    expect(session.rememberable()).toBeUndefined();
+    await through();
+    expect(session.rememberable()).toEqual({ account: 'helper', hash: 'h4sh' });
+    session.logout();
+    expect(session.rememberable()).toBeUndefined();
+    session.loginSaved('helper', '0123456789abcdef0123456789abcdef');
+    expect(session.status).toBe('connecting');
+    await through();
+    expect(log).toContain('relogin helper 0123456789abcdef0123456789abcdef');
+    expect(log.filter((l) => l.startsWith('login '))).toHaveLength(1);
+    expect(session.status).toBe('connected');
+  });
 });

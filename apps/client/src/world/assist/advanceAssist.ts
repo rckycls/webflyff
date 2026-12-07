@@ -3,18 +3,27 @@
 // (ASSIST_STATE) and the notices the window lists. It lives at page level, so that the main's reconnect (a new world
 // screen) finds it again: the screen attaches itself as the host, a drop suspends the Assist (its login kept in memory),
 // the same main back reconnects it, and the main leaving the game (or another main) logs it out.
+//
+// custom (owner 2026-12-07): Advance Assist 2 (docs/2026-12-07-advance-assist-2.md). Remember password (the hash CERTIFY
+// sends and the account, only with the tick on; a wrong password forgets it), "Log in as", Forget; the presets; the quick
+// buttons and the task bar's eight entries (`quick`, `quickState`); the Items tab's use.
 
 import type { AssistState, CharacterSummary, WorldMessage } from '@flyffweb/protocol';
 import { assistNoteEvent, assistNotePlace } from '@flyffweb/protocol';
 import type { LoopedMotion } from '@flyffweb/scene';
 import type { OpenChannel } from '../../net/PacketChannel';
+import { ServerError, errorText } from '../../lobby/errorText';
 import type { GameData } from '../gameData';
 import type { Ground } from '../sim/collision';
 import { AssistDriver } from './assistDriver';
 import type { AssistDriverDeps, AssistMainView } from './assistDriver';
 import { AssistSession } from './assistSession';
 import type { AssistStatus } from './assistSession';
-import { defaultAssistSettings, loadAssistAccount, loadAssistSettings, saveAssistAccount, saveAssistSettings } from './assistSettings';
+import {
+  defaultAssistSettings, deletePreset, forgetAssistLogin, loadAssistAccount, loadAssistLogin, loadAssistSettings, loadPreset, saveAssistAccount,
+  saveAssistLogin, saveAssistSettings, savePreset,
+} from './assistSettings';
+import { AssistSkill } from './assistSkills';
 import type { AssistSettings } from './assistSettings';
 
 /** The notices kept for the window (the oldest dropped first). */
@@ -61,6 +70,26 @@ export function assistNoteText(note: number): string | null {
     default: return null;
   }
 }
+
+/** custom (owner 2026-12-07): the quick buttons and task bar entries: Assist Skill 1-3, Rebuff All, Heal Now, ... */
+export type AssistQuick = 'skill1' | 'skill2' | 'skill3' | 'rebuff' | 'heal' | 'resurrect' | 'follow' | 'summon';
+export const ASSIST_QUICKS: readonly AssistQuick[] = ['skill1', 'skill2', 'skill3', 'rebuff', 'heal', 'resurrect', 'follow', 'summon'];
+
+/** custom (owner 2026-12-07): a quick button or task bar entry as drawn: greyed (and why), faded, its cooldown. */
+export interface AssistQuickState {
+  name: string;
+  /** The skill drawn on it (Assist Skill 1-3, Heal Now, Resurrect), or null for the entry's own icon. */
+  skill: number | null;
+  greyed: boolean;
+  /** The Assist is not logged in: greyed and faded. */
+  faded: boolean;
+  /** The tooltip: what it does, and why it is greyed. */
+  tip: string;
+  cooldown: { leftMs: number; totalMs: number } | null;
+}
+
+export const NOT_LOGGED_TEXT = 'Your Assist is not logged in.';
+export const WRONG_PASSWORD_FORGOT_TEXT = 'The remembered login was refused, so it is forgotten.';
 
 /** What the main's screen lends the Assist while it is on the page. */
 export interface AssistHost {
@@ -122,6 +151,8 @@ export class AdvanceAssist {
   version = 0;
   private host: AssistHost | undefined;
   private lastNotice = { text: '', at: -Infinity };
+  /** custom (owner 2026-12-07): the login going on keeps its hash once in the world (Remember password ticked). */
+  private remember = false;
   /** The main's party leader the Assist may accept an invite from (Join My Party). */
   private inviteFrom = 0;
   /** The Assist and the main were in one party at the last step. */
@@ -147,6 +178,11 @@ export class AdvanceAssist {
       status: (status, message) => {
         this.status = status;
         if (message !== undefined) { this.statusText = message; this.notice(message); }
+        // custom (owner 2026-12-07): a wrong password forgets the remembered login
+        if (status === 'off' && message === errorText(ServerError.FLYFF_PASSWORD) && loadAssistLogin(storage(), this.mainPlayerId) !== null) {
+          forgetAssistLogin(storage(), this.mainPlayerId);
+          this.notice(WRONG_PASSWORD_FORGOT_TEXT);
+        }
         if (status === 'off') { this.pair = undefined; this.driver.loggedOut(); }
         this.version++;
       },
@@ -169,11 +205,18 @@ export class AdvanceAssist {
     return loadAssistAccount(storage(), this.mainPlayerId);
   }
 
-  /** The window's Log in: the password goes to `LoginFlow` and is never kept. */
-  login(account: string, password: string): void {
+  /**
+   * The window's Log in: the password goes to `LoginFlow` and is never kept. custom (owner 2026-12-07): with
+   * `remember` the hash CERTIFY sends is kept once the Assist is in the world; without, any remembered login is forgotten.
+   */
+  login(account: string, password: string, remember = false): void {
     const name = account.trim();
     if (name === '' || password === '') { this.notice('Enter the support account and its password.'); return; }
     saveAssistAccount(storage(), this.mainPlayerId, name);
+    // `hashPassword` sends a 32-character password as it is: such a one is never remembered
+    this.remember = remember && password.length !== 32;
+    if (remember && !this.remember) this.notice('A password of 32 characters cannot be remembered.');
+    if (!remember) forgetAssistLogin(storage(), this.mainPlayerId);
     this.characters = [];
     this.statusText = '';
     this.session.login(name, password);
@@ -181,6 +224,108 @@ export class AdvanceAssist {
 
   pick(playerId: number): void {
     this.session.pick(playerId);
+  }
+
+  /** custom (owner 2026-12-07): the remembered login's account, or null. */
+  savedLogin(): string | null {
+    return loadAssistLogin(storage(), this.mainPlayerId)?.account ?? null;
+  }
+
+  /** custom (owner 2026-12-07): "Log in as <account>": the remembered login, in one click. */
+  loginSaved(): void {
+    const saved = loadAssistLogin(storage(), this.mainPlayerId);
+    if (saved === null) return;
+    this.remember = true;
+    this.characters = [];
+    this.statusText = '';
+    this.session.loginSaved(saved.account, saved.hash);
+  }
+
+  /** custom (owner 2026-12-07): Forget: the remembered login is removed. */
+  forget(): void {
+    forgetAssistLogin(storage(), this.mainPlayerId);
+    this.remember = false;
+    this.notice('The remembered login is forgotten.');
+  }
+
+  /** custom (owner 2026-12-07): the Setup tab's presets. */
+  savePreset(name: string): boolean {
+    const ok = savePreset(this.settings, name);
+    if (ok) this.saved();
+    else this.notice('Name the setup (the list holds 8).');
+    return ok;
+  }
+
+  loadPreset(name: string): void {
+    if (loadPreset(this.settings, name)) { this.saved(); this.notice(`Setup "${name}" loaded.`); }
+  }
+
+  deletePreset(name: string): void {
+    deletePreset(this.settings, name);
+    this.saved();
+  }
+
+  /** custom (owner 2026-12-07): the Items tab's use of one of the Assist's items (never a wearable). */
+  useItem(itemIndex: number): void {
+    if (this.session.status === 'connected') this.driver.useItem(itemIndex);
+  }
+
+  /** custom (owner 2026-12-07): a quick button or task bar entry pressed. */
+  quick(action: AssistQuick): void {
+    if (this.session.status !== 'connected') { this.notice(NOT_LOGGED_TEXT); return; }
+    switch (action) {
+      case 'skill1': case 'skill2': case 'skill3': {
+        const slot = action === 'skill1' ? 0 : action === 'skill2' ? 1 : 2, skill = this.settings.slots[slot];
+        if (skill === 0) { this.notice(`Assist Skill ${slot + 1} is empty: choose its skill in the Advance Assist window.`); return; }
+        this.driver.press(skill);
+        return;
+      }
+      case 'rebuff': this.driver.rebuffAll(); return;
+      case 'heal': this.driver.press(AssistSkill.HEAL, 'main'); return;
+      case 'resurrect': this.driver.press(AssistSkill.RESURRECTION, 'main'); return;
+      case 'follow':
+        this.driver.stay = !this.driver.stay;
+        this.notice(this.driver.stay ? 'Your Assist stays here.' : 'Your Assist follows you.');
+        return;
+      case 'summon': this.summon(); return;
+    }
+  }
+
+  /** custom (owner 2026-12-07): how a quick button or task bar entry is drawn now. */
+  quickState(action: AssistQuick, now = performance.now()): AssistQuickState {
+    const names: Record<AssistQuick, string> = {
+      skill1: 'Assist Skill 1', skill2: 'Assist Skill 2', skill3: 'Assist Skill 3', rebuff: 'Rebuff All', heal: 'Heal Now',
+      resurrect: 'Resurrect', follow: this.driver.stay ? 'Follow' : 'Stay', summon: 'Summon Assist',
+    };
+    const slot = action === 'skill1' ? 0 : action === 'skill2' ? 1 : action === 'skill3' ? 2 : -1;
+    const skill = action === 'heal' ? AssistSkill.HEAL : action === 'resurrect' ? AssistSkill.RESURRECTION
+      : slot >= 0 ? this.settings.slots[slot as 0 | 1 | 2] || null : null;
+    const skillName = skill === null ? '' : this.host?.data().skills.get(skill)?.name ?? '';
+    const name = slot >= 0 && skillName !== '' ? `${names[action]}: ${skillName}` : names[action];
+    const state = (greyed: string, cooldown: AssistQuickState['cooldown'] = null): AssistQuickState =>
+      ({ name, skill, greyed: greyed !== '', faded: false, tip: greyed === '' ? name : `${name}\n${greyed}`, cooldown });
+    if (this.session.status !== 'connected' || this.session.assistBody() === undefined) {
+      return { ...state(NOT_LOGGED_TEXT), faded: true };
+    }
+    if (action === 'summon') {
+      const left = this.cooldownLeft(now), total = this.pair?.cooldownTotalSec ?? 0;
+      const cooldown = left > 0 && total > 0 ? { leftMs: left * 1000, totalMs: total * 1000 } : null;
+      return state(this.pair?.state !== 2 ? 'Your Assist is not paired yet.' : left > 0 ? 'Summon is not ready yet.' : '', cooldown);
+    }
+    const status = this.driver.status;
+    if (status === 'Dead') return state('Your Assist is dead.');
+    if (status === 'Left behind') return state('Your Assist is left behind: Summon it.');
+    if (action === 'follow') return state('');
+    if (action === 'rebuff') return state(this.settings.buffs.some((b) => b.onMain || b.onSelf) ? '' : 'No buff is on in the Buffs tab.');
+    if (skill === null) return state('Choose its skill in the Advance Assist window.');
+    const facts = this.driver.facts(skill);
+    if (facts === undefined) return state(`Your Assist has not learned ${skillName || 'it'}.`);
+    const cd = this.driver.cooldown(skill);
+    const cooldown = cd.leftMs > 0 && cd.totalMs > 0 ? cd : null;
+    const own = this.session.assistBody()?.own();
+    if (own !== undefined && own.mp < facts.reqMp) return state(`Not enough MP (${facts.reqMp}).`, cooldown);
+    if (own !== undefined && own.fp < facts.reqFp) return state(`Not enough FP (${facts.reqFp}).`, cooldown);
+    return state('', cooldown);
   }
 
   /** The window's Log out. */
@@ -270,6 +415,9 @@ export class AdvanceAssist {
   private entered(character: CharacterSummary): void {
     this.characters = [];
     this.settings = loadAssistSettings(storage(), character.playerId);
+    // custom (owner 2026-12-07): Remember password ticked: the account and the hash CERTIFY sent, never the password
+    const login = this.remember ? this.session.rememberable() : undefined;
+    if (login !== undefined) saveAssistLogin(storage(), this.mainPlayerId, login);
     const body = this.session.assistBody();
     if (body !== undefined) {
       body.onOwnSkill = (skill) => this.driver.skillOk(skill);
