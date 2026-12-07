@@ -32,6 +32,13 @@ export interface ReadyOpen {
   leaderName: string;
   worldId: number;
   secondsLeft: number;
+  /** owner 2026-12-06: the check's difficulty ("Hard"); empty or missing: not said. */
+  difficultyName?: string;
+}
+
+/** "Lead wants to enter Dark Ivillis (Hard). Are you ready?" */
+export function readyQuestion(leaderName: string, dungeonName: string, difficultyName = ''): string {
+  return `${leaderName} wants to enter ${dungeonName}${difficultyName !== '' ? ` (${difficultyName})` : ''}. Are you ready?`;
 }
 
 export class ReadyPrompt {
@@ -66,7 +73,7 @@ export class ReadyPrompt {
 
   /** The question, with `secondsLeft` counting down; shown again while open, it only updates the time. */
   open(ready: ReadyOpen): void {
-    this.window.setText('WIDC_TEXT1', `${ready.leaderName} wants to enter ${this.nameOf(ready.worldId)}. Are you ready?`);
+    this.window.setText('WIDC_TEXT1', readyQuestion(ready.leaderName, this.nameOf(ready.worldId), ready.difficultyName));
     this.seconds = ready.secondsLeft;
     this.draw();
     this.stop();

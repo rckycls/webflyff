@@ -1623,7 +1623,7 @@ export class WorldScreen {
         continue;
       }
       if (value.type === 'dungeonList' || value.type === 'dungeonReady' || value.type === 'dungeonChest' || value.type === 'dungeonRun'
-        || value.type === 'dungeonGoal') { // 2026-12-02: and the goal
+        || value.type === 'dungeonGoal' || value.type === 'dungeonBoss') { // 2026-12-02: and the goal; 12-06: and a boss
         if (self === undefined || objectId === self.objectId) this.onDungeon(value);
         continue;
       }
@@ -6412,7 +6412,7 @@ this.follow(world, stage);
    * built, as the next world's HUD starts from it.
    */
   private onDungeon(
-    message: Extract<WorldMessage, { type: 'dungeonList' | 'dungeonReady' | 'dungeonChest' | 'dungeonRun' | 'dungeonGoal' }>,
+    message: Extract<WorldMessage, { type: 'dungeonList' | 'dungeonReady' | 'dungeonChest' | 'dungeonRun' | 'dungeonGoal' | 'dungeonBoss' }>,
   ): void {
     // 2026-12-02: the goal, kept as the run is; its walls go up (or down) at once in this world
     if (message.type === 'dungeonGoal') {
@@ -6426,6 +6426,7 @@ this.follow(world, stage);
       this.dungeonRun = {
         inside: message.inside, worldId: message.worldId, scrollsLeft: message.scrollsLeft, secondsToLeave: message.secondsToLeave,
         receivedAt: Date.now(), // the next HUD's countdown goes on from here
+        difficulty: message.difficulty, difficultyName: message.difficultyName, // 2026-12-06
       };
     }
     this.dungeonHud?.handle(message);

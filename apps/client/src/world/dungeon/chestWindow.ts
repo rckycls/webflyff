@@ -4,10 +4,13 @@
 //   offer(15)   four closed chests (64 x 64, src/icons/chest_*.png) and the seconds; the window stays open at 0 s, waiting for
 //               the World's own random pick (it picks for a player who does nothing)
 //   a click     the pick (once: the window ignores clicks after), the chosen chest is marked while the World answers
-//   result(r)   phase 1: every chest shows its kind's picture and word, the picked one is framed, and the line "You got <item
+//   result(r)   phase 1 (2026-12-06, owner: "when you click a chest it should show the tier, after 2 seconds open the chest
+//               and see what you got"): at once the picked chest, still closed, shows its kind's word and glows in its
+//               colour, and shakes for 2 s (no shake for a player who asked for reduced motion: the same 2 s, still);
+//               then it opens (its kind's picture), the other three turn over to show theirs, and the line "You got <item
 //               name> x<count>." (the mail line "Your chest reward was sent by mail." when the bag was full) is in the window
-//               and in the chat; the window closes after 5 s. A result can come with no offer before it (a player who
-//               reconnected within the 15 s): the window then opens straight into the revealed state
+//               and in the chat; the window closes 5 s after the opening. A result can come with no offer before it (a
+//               player who reconnected within the 15 s): the window then opens straight into the shaking chest
 //
 // The pictures are FlyffWeb's own (scripts/drawChestIcons.ts, hud/ownIcons.ts).
 
@@ -20,6 +23,8 @@ const EDIT = 'WndEditTile00.tga';
 const WIDTH = 352;
 const CHESTS = 4;
 const REVEAL_MS = 5000;
+/** 2026-12-06: how long the picked chest shakes, its kind known, before it opens. */
+export const CHEST_SHAKE_MS = 2000;
 
 export const MAIL_LINE = 'Your chest reward was sent by mail.';
 
@@ -60,6 +65,8 @@ export class ChestWindow {
   private revealed = false;
   private timer: number | undefined;
   private closeTimer: number | undefined;
+  /** 2026-12-06: the end of the picked chest's shake (its opening). */
+  private openTimer: number | undefined;
 
   /** `itemName(id)` is the catalog's name of the item; `say(text)` a line in the chat. */
   constructor(private readonly art: UiArt, private readonly host: ChestHost, private readonly itemName: (itemId: number) => string,
@@ -107,18 +114,44 @@ export class ChestWindow {
     this.schedule();
   }
 
-  /** The result: every chest's kind, the picked one framed, the reward line; closes itself after 5 s. */
+  /**
+   * The result: the picked chest's kind at once, shaking for 2 s; then every chest's kind, the picked one framed, the
+   * reward line; the window closes itself 5 s after that.
+   */
   result(result: DungeonChestResult): void {
     this.stop();
     this.picked = true;
     this.revealed = true;
+    const kind = result.kinds[result.picked] ?? 'bronze';
+    this.show('closed', result.picked, []);
+    const slot = this.slots[result.picked];
+    if (slot !== undefined) {
+      slot.dataset.tier = kind;
+      slot.classList.add('is-shaking');
+      this.words[result.picked]!.textContent = KIND_WORD[kind];
+    }
+    this.window.setText('WIDC_REWARD', '');
+    this.window.setText('WIDC_SECONDS', `${KIND_WORD[kind]} chest! Opening...`);
+    this.openWindow();
+    this.openTimer = (this.doc.defaultView ?? window).setTimeout(() => {
+      this.openTimer = undefined;
+      this.reveal(result);
+    }, CHEST_SHAKE_MS);
+  }
+
+  /** The opening: every chest's kind (the others turn over), the reward line here and in the chat; closed 5 s later. */
+  private reveal(result: DungeonChestResult): void {
     this.show('open', result.picked, result.kinds);
+    this.slots.forEach((slot, i) => {
+      slot.classList.remove('is-shaking');
+      slot.classList.toggle('is-opening', i === result.picked);
+      slot.classList.toggle('is-flipping', i !== result.picked);
+    });
     const lines = [`You got ${this.itemName(result.itemId)} x${result.count}.`];
     if (result.mailed) lines.push(MAIL_LINE);
     for (const line of lines) this.say(line);
     this.window.setText('WIDC_REWARD', lines.join(' '));
     this.window.setText('WIDC_SECONDS', '');
-    this.openWindow();
     this.closeTimer = (this.doc.defaultView ?? window).setTimeout(() => {
       this.closeTimer = undefined;
       this.close();
@@ -157,6 +190,8 @@ export class ChestWindow {
       slot.dataset.kind = kind;
       slot.style.backgroundImage = `url("${this.art.url(`ui/chest_${kind}.png`)}")`;
       slot.classList.toggle('is-picked', i === picked);
+      slot.classList.remove('is-shaking', 'is-opening', 'is-flipping');
+      if (mode === 'closed') delete slot.dataset.tier;
       this.words[i]!.textContent = mode === 'open' ? KIND_WORD[kinds[i] ?? 'bronze'] : '';
     }
   }
@@ -181,7 +216,9 @@ export class ChestWindow {
     const view = this.doc.defaultView ?? window;
     if (this.timer !== undefined) view.clearTimeout(this.timer);
     if (this.closeTimer !== undefined) view.clearTimeout(this.closeTimer);
+    if (this.openTimer !== undefined) view.clearTimeout(this.openTimer);
     this.timer = undefined;
     this.closeTimer = undefined;
+    this.openTimer = undefined;
   }
 }

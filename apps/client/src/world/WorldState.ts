@@ -1277,7 +1277,11 @@ export class WorldState {
     }
     if (message.barsMax > 1) m.hpBars = { left: Math.max(1, message.bars), max: message.barsMax };
     else delete m.hpBars;
-    if (message.barMaxHp > 0) m.maxHp = message.barMaxHp;
+    if (message.barMaxHp > 0) {
+      m.maxHp = message.barMaxHp;
+      // custom (owner 2026-12-06, Dark Ivillis): a run's monster of one bar has the difficulty's max HP: kept (rates, level)
+      m.serverMaxHp = true;
+    }
     this.setHitPoint(m, message.hp);
   }
 
@@ -2006,8 +2010,10 @@ export class WorldState {
       const index = this.moverIndexOf(name);
       if (index !== undefined) this.hpRates.delete(index);
     }
-    // a layered boss keeps the server's max HP of one bar (`hpLayer`)
-    for (const m of this.byId.values()) if (!m.added.isPlayer && m.hpBars === undefined) m.maxHp = this.maxHpOf(m.added, m.level);
+    // a layered boss keeps the server's max HP of one bar (`hpLayer`); 2026-12-06: so does any monster the server gave one
+    for (const m of this.byId.values()) {
+      if (!m.added.isPlayer && m.hpBars === undefined && m.serverMaxHp !== true) m.maxHp = this.maxHpOf(m.added, m.level);
+    }
   }
 
   private moverIndexOf(name: string): number | undefined {

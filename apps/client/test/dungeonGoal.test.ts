@@ -19,7 +19,8 @@ const WALL_6: DungeonWall = [1298, 1010, 1345, 1050];
 type Inside = Extract<DungeonGoalState, { inside: true }>;
 const inside = (over: Partial<Inside> = {}): Inside => ({
   inside: true, worldId: 245, elapsed: 205, running: true, goal: 1, goals: 3, title: 'Kill the Mid-boss',
-  lines: [{ monster: 861, killed: 2, total: 4 }, { monster: 1157, killed: 1, total: 1 }], walls: [WALL_1], receivedAt: 10_000, ...over,
+  lines: [{ monster: 861, killed: 2, total: 4 }, { monster: 1157, killed: 1, total: 1 }], walls: [WALL_1], dungeon: '', difficultyName: '',
+  receivedAt: 10_000, ...over,
 });
 
 describe('the timer (custom, owner 2026-12-02)', () => {
@@ -53,8 +54,8 @@ describe('the timer (custom, owner 2026-12-02)', () => {
     const goal = inside();
     expect(goalStateOf({
       type: 'dungeonGoal', inside: true, worldId: goal.worldId, elapsed: goal.elapsed, running: goal.running, goal: goal.goal,
-      goals: goal.goals, title: goal.title, lines: goal.lines, walls: goal.walls,
-    }, 1234)).toEqual(inside({ receivedAt: 1234 }));
+      goals: goal.goals, title: goal.title, lines: goal.lines, walls: goal.walls, dungeon: 'Dark Ivillis', difficultyName: 'Hard',
+    }, 1234)).toEqual(inside({ receivedAt: 1234, dungeon: 'Dark Ivillis', difficultyName: 'Hard' }));
   });
 });
 
@@ -64,6 +65,12 @@ describe('the goal list (custom, owner 2026-12-02)', () => {
     expect(goalHeader({ goal: 2, goals: 3 }, undefined)).toBe('Dungeon · Goal 2 of 3');
     expect(goalHeader({ goal: 0, goals: 3 }, 'Ivillis Dungeon')).toBe('Ivillis Dungeon');
     expect(goalHeader({ goal: 0, goals: 0 }, '')).toBe('Dungeon');
+  });
+
+  it("2026-12-06: the World's dungeon and difficulty names first: \"Dark Ivillis · Hard · Goal 1 of 3\"", () => {
+    expect(goalHeader({ goal: 1, goals: 3, dungeon: 'Dark Ivillis', difficultyName: 'Hard' }, 'Ivillis')).toBe('Dark Ivillis · Hard · Goal 1 of 3');
+    expect(goalHeader({ goal: 1, goals: 3, dungeon: '', difficultyName: 'Easy' }, 'Ivillis')).toBe('Ivillis · Easy · Goal 1 of 3');
+    expect(goalHeader({ goal: 0, goals: 3, dungeon: 'Dark Ivillis', difficultyName: '' }, 'Ivillis')).toBe('Dark Ivillis');
   });
 
   it('one row per monster kind, "Kill <name>" and killed/total, done when all are dead', () => {

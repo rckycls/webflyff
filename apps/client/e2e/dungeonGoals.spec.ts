@@ -5,6 +5,8 @@
 // the time and the walls go, and "not inside" hides it all. Pictures go to the folder in DUNGEON_SHOTS, when that is set.
 // 2026-12-02 (owner, "add leave dungeon button", "show the navigation inside dungeon"): the goal list's Leave asks as the
 // Dungeons window's does, and the Navigator draws the run's route with its dots, the goal monsters marked.
+// 2026-12-06 (Dark Ivillis): the header names the World's dungeon and difficulty, and DUNGEON_BOSS says the boss in the chat
+// and big in the middle of the screen for 3 s.
 import fs from 'node:fs';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -14,12 +16,12 @@ import type { AssetIndex, WorldManifest } from '@flyffweb/formats';
 import { decodeTileBin } from '@flyffweb/formats';
 import { sampleHeight } from '@flyffweb/scene';
 import { NULL_ID, PacketType } from '@flyffweb/protocol';
-import type { DungeonEntry, DungeonGoal, PartyBlock, Vec3 } from '@flyffweb/protocol';
+import type { PartyBlock, Vec3 } from '@flyffweb/protocol';
 import {
-  createWorldScript, writeAddMonster, writeAddSelf, writeDungeonGoal, writeDungeonList, writeDungeonRun, writePartyMember,
-  writeReplace,
+  createWorldScript, writeAddMonster, writeAddSelf, writeDungeonBoss, writeDungeonGoal, writeDungeonList, writeDungeonRun,
+  writePartyMember, writeReplace,
 } from '@flyffweb/testkit';
-import type { WorldScript } from '@flyffweb/testkit';
+import type { DungeonEntryInput, DungeonGoalInput, WorldScript } from '@flyffweb/testkit';
 import {
   ASSETS, MADRIGAL, ON_FRAMES, SELF_ID, SQUARE, aibatt, enterFlaris, movesOf, playGateway, self, sentOf,
 } from './worldHarness';
@@ -28,7 +30,7 @@ test.setTimeout(180_000);
 
 const IVILLIS = 245;
 const SHOTS = process.env.DUNGEON_SHOTS; // a folder: pictures are written only when it is set
-const IVILLIS_ENTRY: DungeonEntry = {
+const IVILLIS_ENTRY: DungeonEntryInput = {
   worldId: IVILLIS, name: 'Ivillis', kind: 'daily', minLevel: 15, maxLevel: 120, minPlayers: 1, maxPlayers: 4, clearsPerReset: 1,
   myClears: 0, secondsToReset: 3600,
 };
@@ -54,7 +56,7 @@ function groundOf(folder: string, x: number, z: number): Vec3 {
 /** In the corridor, 10 m west of wall 1, facing east (angle 90: D3D +x) toward it. */
 const IN_CORRIDOR = groundOf('dusatemple', 1042, 610);
 
-const running: DungeonGoal = {
+const running: DungeonGoalInput = {
   worldId: IVILLIS, elapsed: 205, running: true, goal: 1, goals: 3, title: 'Clear the entrance hall',
   lines: [{ monster: CRASHER, killed: 3, total: 6 }, { monster: POISONER, killed: 6, total: 6 }, { monster: GUARDIAN, killed: 0, total: 1 }],
   walls: [WALL_1, [992, 697, 1013, 697]],
@@ -228,6 +230,26 @@ test('the run: the timer, the goal list and a barrier over the REPLACE; the wall
   await expect(rows.nth(0)).toHaveText(/^✓ Kill Ivillis Crasher\s*6\/6$/);
   await expect(rows.nth(2)).toHaveClass(/\bdone\b/);
   await expect(timer).toHaveText(/^Elapsed time 00:05:3\d$/);
+
+  // 2026-12-06: the World's dungeon and difficulty in the header; the boss appears: the chat line and the banner, 3 s
+  gateway.pushCache(script.later([
+    writeDungeonGoal(SELF_ID, { ...running, elapsed: 340, dungeon: 'Dark Ivillis', difficultyName: 'Hard' }),
+    writeDungeonBoss(SELF_ID, GUARDIAN, 'Dark Ivillis Guardian'),
+  ]));
+  await expect(panel.locator('.dungeon-goal-header')).toHaveText('Dark Ivillis · Hard · Goal 1 of 3');
+  const banner = page.locator('.hud-dungeon-boss');
+  await expect(banner).toBeVisible();
+  await expect(banner).toHaveText('Dark Ivillis Guardian has appeared!');
+  await expect(page.locator('.hud-messages')).toContainText('Dark Ivillis Guardian has appeared!');
+  const bannerBox = (await banner.boundingBox())!;
+  expect(Math.abs(bannerBox.x + bannerBox.width / 2 - page.viewportSize()!.width / 2)).toBeLessThan(4);
+  if (SHOTS !== undefined) {
+    await page.evaluate(() => { const box = document.getElementById('overlay'); if (box !== null) box.style.visibility = 'hidden'; });
+    await page.waitForTimeout(700);
+    fs.mkdirSync(SHOTS, { recursive: true });
+    await page.screenshot({ path: path.join(SHOTS, `${isPhone() ? 'phone' : 'desktop'}-boss-banner.png`) });
+  }
+  await expect(banner).toBeHidden({ timeout: 5_000 });
 
   // the clear: the title and the frozen time, no rows; no wall any more
   gateway.pushCache(script.later([writeDungeonGoal(SELF_ID, {

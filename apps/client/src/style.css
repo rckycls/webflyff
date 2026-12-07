@@ -6549,14 +6549,57 @@ button.hud-hideseek-icon:hover { filter: brightness(1.2); }
   .world[data-has-item-dir] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
 }
 
-/* custom (owner 2026-12-01): the Dungeons window (world/dungeon/dungeonWindow.ts): V15's list box under a group box's bar of
-   column titles, the party's ready check under it; the four word buttons are FlyffWeb's pictures (ButtReady ...) */
+/* custom (owner 2026-12-01): the Dungeons window (world/dungeon/dungeonWindow.ts): V15's list box under a group box's bar,
+   the party's ready check under it; the four word buttons are FlyffWeb's pictures (ButtReady ...). 2026-12-06 (owner, Dark
+   Ivillis: "more emphasis on the dungeon list"): 672 x 504, a big row per dungeon (its picture, its name, the levels and the
+   players, the clears left and the reset), the chosen one beside the list: its picture big, its Easy / Medium / Hard */
 .hud-dungeons { color: #000000; font: 12px/15px Verdana, Arial, sans-serif; }
-.hud-dungeons .hud-res-static.is-group .hud-res-static-text { left: 3px; }
+.hud-dungeons .hud-res-static.is-group .hud-res-static-text { left: 3px; font-weight: bold; }
 .hud-dungeons-head { position: absolute; inset: 0; }
 .hud-dungeons-cell { position: absolute; top: 0; box-sizing: border-box; padding-left: 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.hud-dungeons .hud-res-list-rows > [role='option'], .hud-dungeons .hud-res-list-rows > [data-member] { position: relative; height: 15px; }
+.hud-dungeons .hud-res-list-rows > [data-member] { position: relative; height: 18px; line-height: 18px; }
 .hud-dungeons [data-control][hidden] { display: none; }
+.hud-dungeons .hud-res-list-rows > .hud-dungeons-row {
+  display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; grid-template-rows: 22px 17px 15px; column-gap: 10px; align-items: center;
+  height: 62px; line-height: 15px; box-sizing: border-box; padding: 4px 8px 4px 4px; margin-bottom: 3px; border-radius: 3px;
+  color: #303030; background: linear-gradient(90deg, rgba(70, 35, 110, 0.10), rgba(70, 35, 110, 0.02));
+}
+.hud-dungeons .hud-res-list-rows > .hud-dungeons-row:hover { color: #303030; background: rgba(110, 60, 180, 0.16); }
+.hud-dungeons .hud-res-list-rows > .hud-dungeons-row[aria-selected='true'] {
+  color: #303030; background: linear-gradient(90deg, rgba(110, 60, 180, 0.34), rgba(110, 60, 180, 0.10)); box-shadow: inset 0 0 0 1px #7a4cc0;
+}
+.hud-dungeons-thumb { grid-row: 1 / 4; grid-column: 1; width: 96px; height: 54px; border-radius: 3px; background: center / cover no-repeat; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55); }
+.hud-dungeons-thumb[data-plain], .hud-dungeons-picture[data-plain] { background: radial-gradient(ellipse at center, #4a2a70 0%, #1c0c2c 70%, #12061f 100%); }
+.hud-dungeons-name { grid-column: 2; grid-row: 1; font-size: 15px; font-weight: bold; color: #2a1040; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud-dungeons-level { grid-column: 2; grid-row: 2; }
+.hud-dungeons-players { grid-column: 2; grid-row: 3; color: #505050; font-size: 11px; }
+/* owner 2026-12-07: "Clears left" as a violet badge, a pip per clear (gold while left); grey with none left */
+.hud-dungeons-clears {
+  grid-column: 3; grid-row: 1; justify-self: end; display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 8px;
+  box-sizing: border-box; border: 1px solid #2a0c50; border-radius: 10px; color: #ffffff; font-size: 11px; line-height: 18px; font-weight: bold;
+  white-space: nowrap; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6); background: linear-gradient(#a070e0, #4a1a88);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.hud-dungeons-clears[data-none] { color: #f4f4f4; border-color: #4a4a4a; background: linear-gradient(#a4a4a4, #6a6a6a); }
+.hud-dungeons-pips { display: inline-flex; gap: 3px; }
+.hud-dungeons-pip { width: 8px; height: 8px; box-sizing: border-box; border: 1px solid rgba(255, 255, 255, 0.75); border-radius: 50%; }
+.hud-dungeons-pip[data-on] { border-color: #8a5a00; background: radial-gradient(circle at 35% 35%, #fff6c8, #f4c430 55%, #c08400); box-shadow: 0 0 4px rgba(255, 210, 80, 0.9); }
+.hud-dungeons-picture > .hud-dungeons-clears { position: absolute; top: 6px; right: 6px; }
+.hud-dungeons-reset { grid-column: 3; grid-row: 2 / 4; justify-self: end; align-self: end; color: #505050; font-size: 11px; line-height: 14px; text-align: right; white-space: pre-line; }
+.hud-dungeons .hud-res-custom { display: flex; flex-direction: column; gap: 7px; padding: 5px; box-sizing: border-box; }
+.hud-dungeons-picture { position: relative; display: block; flex: none; width: 100%; aspect-ratio: 16 / 9; border-radius: 3px; background: center / cover no-repeat; box-shadow: 0 0 0 1px #000000, 0 0 8px rgba(110, 60, 180, 0.6); }
+.hud-dungeons-picture-name { position: absolute; left: 8px; right: 8px; bottom: 6px; color: #ffffff; font-size: 16px; line-height: 19px; font-weight: bold; text-shadow: 0 0 2px #000000, 1px 1px 2px #000000, 0 0 6px #6a2aa0; }
+.hud-dungeons-about { display: block; color: #303030; font-size: 11px; text-align: center; }
+.hud-dungeons-difficulty { display: flex; gap: 4px; }
+.hud-dungeons-level-button { flex: 1 1 0; height: 28px; padding: 0; border: 1px solid #6a6a6a; border-radius: 3px; font: bold 12px Verdana, Arial, sans-serif; color: #303030; background: linear-gradient(#fafafa, #d8d8d8); cursor: pointer; }
+.hud-dungeons-level-button:hover { border-color: #7a4cc0; }
+.hud-dungeons-level-button[aria-checked='true'] { color: #ffffff; background: linear-gradient(#9a6ad8, #5a2a98); border-color: #3a1a68; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.5); }
+.hud-dungeons-level-button[aria-checked='true'][data-name='easy'] { background: linear-gradient(#5cb85c, #2e7d32); border-color: #1b5e20; }
+.hud-dungeons-level-button[aria-checked='true'][data-name='medium'] { background: linear-gradient(#f0b040, #c07800); border-color: #8a5600; }
+.hud-dungeons-level-button[aria-checked='true'][data-name='hard'] { background: linear-gradient(#e05050, #a01818); border-color: #6a0c0c; }
+.hud-dungeons-level-button[data-locked] { cursor: default; }
+.hud-dungeons-level-button[data-locked]:not([aria-checked='true']) { opacity: 0.6; }
+.hud-dungeons-description { display: block; padding: 0 4px; color: #3a2458; font-size: 11px; line-height: 15px; font-style: italic; text-align: center; }
 .hud-dungeons [data-state='cannot'] { color: #a00000; }
 /* Enter unlit (not every member ready, or cleared): its disabled quarter, yet it still takes the press that says why */
 .hud-dungeons .hud-picture-button[data-unlit],
@@ -6569,10 +6612,52 @@ button.hud-hideseek-icon:hover { filter: brightness(1.2); }
 .hud-dungeon-chest-slot:hover { border-color: #8cb4e0; }
 .hud-dungeon-chest-slot.is-picked { border-color: #e8a010; box-shadow: 0 0 6px #e8a010; }
 .hud-dungeon-chest-word { display: block; height: 15px; margin-top: 6px; text-align: center; }
-/* the phone: the window fitted whole, rows a finger can hit, the buttons' reach wider unseen */
+/* 2026-12-06 (owner): the picked chest's kind at once: its word, a glow in its colour and 2 s of shaking; then it opens with
+   a bounce and the other three turn over. Reduced motion: the glow, still, and no bounce nor turn */
+.hud-dungeon-chest-slot[data-tier='bronze'] { --chest-glow: #d08a4a; }
+.hud-dungeon-chest-slot[data-tier='silver'] { --chest-glow: #dfe6f2; }
+.hud-dungeon-chest-slot[data-tier='gold'] { --chest-glow: #ffd040; }
+.hud-dungeon-chest-slot[data-tier='platinum'] { --chest-glow: #a8f4ff; }
+.hud-dungeon-chest-slot[data-tier] { border-color: var(--chest-glow); box-shadow: 0 0 10px 3px var(--chest-glow); }
+.hud-dungeon-chest-slot[data-tier] + .hud-dungeon-chest-word { font-weight: bold; }
+.hud-dungeon-chest-slot.is-shaking { animation: hud-chest-shake 0.5s ease-in-out infinite, hud-chest-glow 0.8s ease-in-out infinite alternate; }
+.hud-dungeon-chest-slot.is-opening { animation: hud-chest-open 0.45s ease-out; }
+.hud-dungeon-chest-slot.is-flipping { animation: hud-chest-flip 0.6s ease-out; }
+@keyframes hud-chest-shake {
+  0%, 100% { transform: rotate(0deg); }
+  20% { transform: translateX(-2px) rotate(-6deg); }
+  40% { transform: translateX(2px) rotate(5deg); }
+  60% { transform: translateX(-2px) rotate(-4deg); }
+  80% { transform: translateX(1px) rotate(3deg); }
+}
+@keyframes hud-chest-glow { from { box-shadow: 0 0 6px 1px var(--chest-glow); } to { box-shadow: 0 0 18px 6px var(--chest-glow); } }
+@keyframes hud-chest-open { 0% { transform: scale(0.85); } 60% { transform: scale(1.18); } 100% { transform: scale(1); } }
+@keyframes hud-chest-flip { from { transform: perspective(200px) rotateY(90deg); } to { transform: perspective(200px) rotateY(0deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .hud-dungeon-chest-slot:is(.is-shaking, .is-opening, .is-flipping) { animation: none; }
+}
+/* 2026-12-06 (owner, Dark Ivillis): "<boss> has appeared!" big in the middle for 3 s, in the timer's look (white, outlined
+   0xff990099), coming in large and fading at the end; no motion for reduced motion, only the 3 s */
+.hud-dungeon-boss {
+  position: absolute; left: 0; right: 0; top: 32%; padding: 0 16px; text-align: center; pointer-events: none;
+  font: bold 28px/1.25 Verdana, Geneva, Tahoma, sans-serif; color: #ffffff; overflow-wrap: anywhere;
+  text-shadow: -2px 0 #990099, 2px 0 #990099, 0 -2px #990099, 0 2px #990099, -2px -2px #990099, 2px -2px #990099, -2px 2px #990099, 2px 2px #990099, 0 0 14px #cc33ff;
+}
+.hud-dungeon-boss[hidden] { display: none; }
+.hud-dungeon-boss.is-entering { animation: hud-dungeon-boss-in 3s ease-out both; }
+@keyframes hud-dungeon-boss-in {
+  0% { opacity: 0; transform: scale(1.35); }
+  10% { opacity: 1; transform: scale(1); }
+  85% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud-dungeon-boss.is-entering { animation: none; }
+}
+/* the phone: the window fitted whole (the full height of the screen), the buttons' reach wider unseen */
 @media (max-width: 1600px) and (pointer: coarse) {
   .hud-dungeons[data-mobile-window] { font-size: 12px; }
-  .hud-dungeons[data-phone] .hud-res-list-rows > [role='option'] { height: 36px; line-height: 36px; }
+  .hud-dungeon-boss { font-size: 18px; top: 28%; }
   .hud-dungeons[data-phone] :is([data-control='WIDC_READY'], [data-control='WIDC_ENTER'], [data-control='WIDC_RETURN'], [data-control='WIDC_LEAVE'])::after { content: ''; position: absolute; inset: -8px; }
 }
 

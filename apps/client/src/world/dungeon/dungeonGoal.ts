@@ -27,8 +27,8 @@ export const NO_WALLS: readonly DungeonWall[] = Object.freeze([]);
 /** The state a DUNGEON_GOAL snapshot leaves, come at `now` (ms). */
 export function goalStateOf(message: Extract<DungeonMessage, { type: 'dungeonGoal' }>, now: number): DungeonGoalState {
   if (!message.inside) return NO_GOAL;
-  const { worldId, elapsed, running, goal, goals, title, lines, walls } = message;
-  return { inside: true, worldId, elapsed, running, goal, goals, title, lines, walls, receivedAt: now };
+  const { worldId, elapsed, running, goal, goals, title, lines, walls, dungeon, difficultyName } = message;
+  return { inside: true, worldId, elapsed, running, goal, goals, title, lines, walls, dungeon, difficultyName, receivedAt: now };
 }
 
 /** The goal when it applies to the world `worldId`: inside, and the run's world; null otherwise. */
@@ -55,10 +55,20 @@ export function timerText(seconds: number): string {
   return `Elapsed time ${clockText(seconds)}`;
 }
 
-/** The goal list's first line: "Ivillis Dungeon · Goal 1 of 3" (the name alone with no goal covering the stage). */
-export function goalHeader(goal: Pick<DungeonGoal, 'goal' | 'goals'>, dungeonName: string | undefined): string {
-  const name = dungeonName !== undefined && dungeonName !== '' ? dungeonName : 'Dungeon';
-  return goal.goal > 0 && goal.goals > 0 ? `${name} · Goal ${goal.goal} of ${goal.goals}` : name;
+/**
+ * The goal list's first line: "Dark Ivillis · Hard · Goal 1 of 3" (owner 2026-12-06: the World's dungeon and difficulty
+ * names; the list's name when the World's is empty; no difficulty part without its name; no goal part with no goal
+ * covering the stage).
+ */
+export function goalHeader(
+  goal: Pick<DungeonGoal, 'goal' | 'goals'> & Partial<Pick<DungeonGoal, 'dungeon' | 'difficultyName'>>, dungeonName: string | undefined,
+): string {
+  const own = goal.dungeon ?? '';
+  const name = own !== '' ? own : dungeonName !== undefined && dungeonName !== '' ? dungeonName : 'Dungeon';
+  const parts = [name];
+  if ((goal.difficultyName ?? '') !== '') parts.push(goal.difficultyName!);
+  if (goal.goal > 0 && goal.goals > 0) parts.push(`Goal ${goal.goal} of ${goal.goals}`);
+  return parts.join(' · ');
 }
 
 export interface GoalRow {
