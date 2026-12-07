@@ -255,7 +255,11 @@ import type { AssistHost } from './assist/advanceAssist';
 import { assistUses } from './assist/assistDriver';
 import type { AssistMainView } from './assist/assistDriver';
 import { AdvanceAssistWindow } from './hud/advanceAssist/advanceAssistWindow';
-import type { AdvanceAssistWindowDeps, AssistChoice } from './hud/advanceAssist/advanceAssistWindow';
+import type { AdvanceAssistWindowDeps, AssistChoice, AssistSkillChoice } from './hud/advanceAssist/advanceAssistWindow';
+import { AssistButton } from './hud/advanceAssist/assistButton'; // custom (owner 2026-12-07): Advance Assist 2
+import { ASSIST_APPLET, assistQuickOf } from './hud/advanceAssist/assistApplets';
+import { assistSkillTip, buffSides, isAssistBuff } from './assist/assistSkills';
+import { skillReach } from './autoplay/support';
 import { clientConfig } from '../config';
 import { ItemDirectoryWindow } from './directory/itemDirectoryWindow'; // custom (owner 2026-11-24)
 import { loadItemDirectory } from './directory/directoryData'; // custom (owner 2026-11-24)
@@ -309,7 +313,7 @@ import type { ItemWindowPacket } from './items/itemWindowFlows';
 /** 2026-11-05: the worlds' titles a party summon's box names (World.inc's `SetTitle` through world.txt.txt). */
 const WORLD_NAMES: ReadonlyMap<number, string> = new Map([[1, 'Madrigal'], [2, 'Azria'], [3, 'Coral Island']]);
 import { ItemCast } from './items/itemCast';
-import { BUFF_ITEM2, BUFF_SKILL, MoverBuffs } from './buffs';
+import { BUFF_ITEM, BUFF_ITEM2, BUFF_SKILL, MoverBuffs } from './buffs';
 import { ReturnScroll } from './items/returnScroll';
 import type { Refusal, UseCheck } from './items/travelItems';
 import { castFill } from './items/travelItems';
@@ -465,8 +469,6 @@ const messageOf = (error: unknown): string => (error instanceof Error ? error.me
 const autoPlayStorage = (): Storage | null => { try { return globalThis.localStorage ?? null; } catch { return null; } };
 /** custom (owner 2026-11-15): Auto Play's chat lines (V15 has no colour of its own for them): a light orange. */
 const AUTO_PLAY_COLOR = 0xffffb44a;
-/** custom (owner 2026-12-02): the Assist this near the main (m, on the ground) is "With you" in its window. */
-const ASSIST_NEAR = 30;
 /** custom (owner 2026-11-15): the pickup lines Auto Play reads (Resource/defineText.h:244-274). */
 const TID_GAME_LACKSPACE = 626;
 const TID_GAME_REAPITEM = 628;
@@ -1006,6 +1008,7 @@ export class WorldScreen {
    */
   private advanceAssist: AdvanceAssist | undefined;
   private advanceAssistWindow: AdvanceAssistWindow | undefined;
+  private assistButton: AssistButton | undefined; // custom (owner 2026-12-07): Advance Assist 2
   /** custom (owner 2026-12-02): the page's channel opener, for the Assist's own login (assist/assistSession.ts). */
   private readonly assistOpen: OpenChannel;
   /** custom (owner 2026-11-24): the Item Directory, from Start -> Extras; its catalog loads the first time it opens. */
@@ -2579,6 +2582,8 @@ export class WorldScreen {
       sendSkillTaskBar: (queue) => session.sendSkillTaskBar(queue),
       queueRunning: () => skillUse.execute !== 0,
       say: (text, color) => this.hud?.messages.add(text, color),
+      // custom (owner 2026-12-07): Advance Assist 2: an Assist entry on the bar runs its quick button
+      runApplet: (id) => { const quick = assistQuickOf(id); if (quick !== null) this.assist().quick(quick); },
     }, doc);
     this.taskBar = taskBar;
     // custom (owner 2026-11-30): F1-F9 or 1-9 use its slots, as the Option window's Controls page keeps it
@@ -3029,6 +3034,8 @@ export class WorldScreen {
     // this world's window for it
     this.assist();
     this.advanceAssistWindow = new AdvanceAssistWindow(this.hudArt!, this.advanceAssistDeps(), doc);
+    // custom (owner 2026-12-07): Advance Assist 2: its HUD icon beside Auto Play's while the Assist is logged in
+    this.assistButton = new AssistButton(this.hudArt!, () => this.advanceAssist, () => this.advanceAssistWindow?.toggle(), doc);
     // custom (owner 2026-11-19): the Teleport window: its own lines in the colour of V15's refusals; the World checks it all again
     this.teleportWindow = new TeleportWindow({
       authorization: () => this.world?.self()?.added.player?.authorization ?? 0,
@@ -3615,6 +3622,7 @@ export class WorldScreen {
       this.questTracker.element, this.teleporter.frame.element, this.heavenTower.element, ...this.lordHud.elements, this.lordHud.eventIcons, ...this.guildCombatHud.elements,
       this.motionWindow.frame.element, // 2026-11-14
       this.autoPlayWindow.frame.element, this.autoButton.element, this.saverScreen.element, // custom (owner 2026-11-15)
+      this.assistButton!.element, // custom (owner 2026-12-07)
       this.petFilterWindow.element, // custom (owner 2026-11-16)
       this.teleportWindow.element, // custom (owner 2026-11-19)
       ...this.dungeonHud.elements, // custom (owner 2026-12-01)
@@ -5291,6 +5299,7 @@ this.follow(world, stage);
     if (this.advanceAssistWindow?.frame.isOpen === true) this.advanceAssistWindow.refresh(); // custom (owner 2026-12-02)
     this.awaken?.update(); // custom (owner 2026-11-19): its slots and panel follow the bag; nothing while closed
     this.autoButton?.refresh(); // custom (owner 2026-11-15)
+    this.assistButton?.refresh(); // custom (owner 2026-12-07)
     // custom (owner 2026-11-28): the Quiz Event's icon and window follow the poller and the server's timers
     this.quizIcon?.refresh();
     this.placeQuizIcon();
@@ -5836,23 +5845,47 @@ this.follow(world, stage);
     return {
       objectId: self.objectId, playerId: this.entry.character.playerId, worldId: this.worldId, hp: own.hp, maxHp: own.maxHp(),
       pos: self.act.body.pos, dead: self.act.isDie(), flying: self.act.isFlying(), buffs: self.buffs.list(world.nowMs()),
+      targetId: this.focus?.targetId ?? null, // custom (owner 2026-12-07): Holy Cross goes on the main's target only
     };
   }
 
-  /** custom (owner 2026-12-02): what the Advance Assist window reads: the Assist's own skills and bag, where it is. */
+  /**
+   * custom (owner 2026-12-02): what the Advance Assist window reads. 2026-12-07 (Advance Assist 2): the Assist's card (its
+   * gauges and buffs), its learned skills with their tips and sides, its whole bag, and the quick buttons' carry to the bar.
+   */
   private advanceAssistDeps(): AdvanceAssistWindowDeps {
-    const own = () => this.advanceAssist?.session.assistBody()?.own();
+    const body = () => this.advanceAssist?.session.assistBody();
+    const own = () => body()?.own();
     const icon = (file: string | undefined | null): string | null => (file ? this.hudArt!.url(file) : null);
     return {
       model: () => this.advanceAssist,
       jobName: (job) => this.data?.jobs[job]?.title ?? '',
-      skillChoices: () => {
+      card: () => {
+        const b = body(), o = b?.own(), self = b?.self(), world = b?.world(), data = this.data;
+        if (o === undefined || self === undefined || world === undefined || data === undefined) return null;
+        const buffs = [];
+        for (const buff of self.buffs.list(world.nowMs())) {
+          const skill = buff.buffType === BUFF_SKILL ? data.skills.get(buff.id) : undefined;
+          const prop = buff.buffType === BUFF_ITEM || buff.buffType === BUFF_ITEM2 ? data.itemProps.get(buff.id) : undefined;
+          const shown = skill ?? prop;
+          if (shown !== undefined) buffs.push({ id: buff.id, name: shown.name, icon: icon(shown.icon), leftMs: buff.leftMs });
+        }
+        return {
+          name: self.name, job: data.jobs[o.job]?.title ?? '', level: o.level, hp: o.hp, maxHp: o.maxHp(), mp: o.mp,
+          maxMp: o.maxMp(), fp: o.fp, maxFp: o.maxFp(), buffs,
+        };
+      },
+      skills: () => {
         const skills = this.data?.skills, slots = own()?.skills ?? [];
-        const out = new Map<number, AssistChoice>();
+        const out = new Map<number, AssistSkillChoice>();
         for (const slot of slots) {
           const skill = slot.level > 0 ? skills?.get(slot.skill) : undefined;
-          // learned, and one the Assist may cast: no attack, no Blinkpool (assistUses)
-          if (skill !== undefined && !out.has(skill.id) && assistUses(skill)) out.set(skill.id, { id: skill.id, name: skill.name, icon: icon(skill.icon) });
+          // learned, and one the Assist may cast: no attack (Holy Cross is EXT_ANOTHER), no Blinkpool (assistUses)
+          if (skill === undefined || out.has(skill.id) || !assistUses(skill)) continue;
+          out.set(skill.id, {
+            id: skill.id, name: skill.name, icon: icon(skill.icon), tip: assistSkillTip(skill.name, skill, slot.level),
+            buff: isAssistBuff(skill, slot.level), sides: buffSides(skillReach(skill)),
+          });
         }
         return [...out.values()];
       },
@@ -5860,14 +5893,16 @@ this.follow(world, stage);
         const skill = this.data?.skills.get(id);
         return skill === undefined ? null : { id, name: skill.name, icon: icon(skill.icon) };
       },
-      potionChoices: () => {
+      bag: () => {
         const inventory = own()?.inventory ?? null, props = this.data?.itemProps;
         if (!inventory || !props) return [];
-        const seen = new Map<number, AssistChoice>();
+        const seen = new Map<number, AssistChoice & { wearable: boolean }>();
         for (const item of inventory.values()) {
           const prop = props.get(item.itemId);
-          if (prop === undefined || !isPotionProp(prop) || item.count <= 0 || seen.has(item.itemId)) continue;
-          seen.set(item.itemId, { id: item.itemId, name: prop.name, icon: icon(prop.icon), count: countOf(inventory, item.itemId) });
+          if (prop === undefined || item.count <= 0 || seen.has(item.itemId)) continue;
+          seen.set(item.itemId, {
+            id: item.itemId, name: prop.name, icon: icon(prop.icon), count: countOf(inventory, item.itemId), wearable: prop.part >= 0,
+          });
         }
         return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
       },
@@ -5876,19 +5911,10 @@ this.follow(world, stage);
         return prop === undefined ? null : { id, name: prop.name, icon: icon(prop.icon) };
       },
       count: (id) => { const inventory = own()?.inventory; return inventory ? countOf(inventory, id) : 0; },
-      place: () => this.assistPlace(),
       inParty: () => { const id = this.advanceAssist?.session.character?.playerId; return id !== undefined && this.party.isMember(id); },
+      carry: (quick, event) => this.taskBar?.carryApplet(ASSIST_APPLET[quick], event),
+      pickToBar: (quick, within) => this.taskBar?.pickApplet(ASSIST_APPLET[quick], within),
     };
-  }
-
-  /** custom (owner 2026-12-02): the Status tab's place: with the main (near, in its world), far away, or left behind. */
-  private assistPlace(): string {
-    const assist = this.advanceAssist, pair = assist?.pair, body = assist?.session.assistBody();
-    if (pair === undefined || pair.state !== 2) return '';
-    if (!pair.withMain) return 'Left behind';
-    const a = this.world?.self()?.act.body.pos, b = body?.self()?.act.body.pos;
-    if (a === undefined || b === undefined || body!.worldId() !== this.worldId) return 'Far away';
-    return Math.hypot(a[0] - b[0], a[2] - b[2]) <= ASSIST_NEAR ? 'With you' : 'Far away';
   }
 
   /** custom (owner 2026-11-15): the bag's potions, refreshers, food and pills, one entry per item, for the Potions tab. */
@@ -7039,6 +7065,19 @@ this.follow(world, stage);
       skillCooldown: (skillIndex) => {
         const skillId = this.own?.skills[skillIndex]?.skill;
         return skillId === undefined ? null : this.skillCooldowns.progress(skillId, performance.now());
+      },
+      // custom (owner 2026-12-07): Advance Assist 2: an Assist entry greyed (and why), faded while it is not logged in, its
+      // cool-down's share gone, and its skill's icon on a skill slot
+      appletState: (id) => {
+        const quick = assistQuickOf(id), state = quick === null ? undefined : this.advanceAssist?.quickState(quick);
+        if (state === undefined) return null;
+        const icon = state.skill === null ? null : this.data?.skills.get(state.skill)?.icon ?? null;
+        const cd = state.cooldown;
+        return {
+          greyed: state.greyed, faded: state.faded, tip: state.tip, name: state.name,
+          cooldown: cd === null || cd.totalMs <= 0 ? null : Math.min(1, Math.max(0, 1 - cd.leftMs / cd.totalMs)),
+          ...(icon === null ? {} : { icon }),
+        };
       },
     };
     return this.taskBarData;

@@ -1,25 +1,35 @@
 // custom (owner 2026-12-02): the Advance Assist window (docs/superpowers/specs/2026-12-02-advance-assist-design.md,
 // section 8), from Start -> Extras. No window of Neuz's: Auto Play's look (WindowFrame, Neuz's tab strip, the silver word
-// buttons and V15 check boxes). Three pages:
-//   log in    the support account and its password (the field is emptied at once; the password is never kept)
+// buttons and V15 check boxes).
+//
+// custom (owner 2026-12-07): Advance Assist 2 (docs/2026-12-07-advance-assist-2.md). About twice round 1's size, in two
+// columns, the same on a landscape phone (fitted whole):
+//   log in    the original login's edits (WndEditTile) and Login button (ButtLogin.bmp), "Remember password" (off by
+//             default; only the hash CERTIFY sends is kept), "Log in as <account>" and Forget once a login is kept
 //   pick      two or more Assist / Ringmaster characters on that account
-//   control   Status (the Assist, the pair, Summon with its countdown, Join My Party, Log out, the notices and Clear),
-//             Heal (main / party / self below %, two heal skills, Resurrect, Resurrect the party),
-//             Skills (Setup 1-3: the skills in priority order, each on or off, on Main, Party or Self),
-//             Potions (the Assist's HP and MP items, each below its own %).
+//   control   left: the Assist's card (Icon_Troupe badge, name and level, HP/MP/FP, status, distance, buffs and their
+//             time left, Summon with its cooldown, Join Party, Log out) and the eight quick buttons, which the mouse drags
+//             to the task bar (a finger: To bar, then the button, then the slot);
+//             right: Buffs (learned buffs, "on me" / "on the Assist", their order), Heal (Heal, Resurrection, Gvur
+//             Tialla, Circle Healing, Heal Rain, learned only), Items (the Assist's bag, Use, the auto-use rules), Log
+//             (the notices and Clear), Setup (follow distance, rebuff every 15/30/60 min, Assist Skill 1-3, presets).
+// Closing the window stops nothing: the Assist goes on.
 
 import type { CharacterSummary } from '@flyffweb/protocol';
-import { themeUrl } from '../art';
+import { themeKey, themeUrl } from '../art';
 import type { UiArt } from '../art';
+import { APPLETS } from '../applets';
 import { WindowFrame } from '../frame';
 import { TabPages } from '../guildCombat/tabs';
 import { textButton } from '../numpad';
 import { radioFrame } from '../radio';
 import { BELOW } from '../../autoplay/settings';
-import type { AssistPair } from '../../assist/advanceAssist';
+import type { AssistPair, AssistQuick, AssistQuickState } from '../../assist/advanceAssist';
 import type { AssistStatus } from '../../assist/assistSession';
-import { MAX_ASSIST_HEALS, MAX_ASSIST_SKILLS, activeSkills } from '../../assist/assistSettings';
-import type { AssistSettings, AssistTarget } from '../../assist/assistSettings';
+import { AssistSkill } from '../../assist/assistSkills';
+import { FOLLOW_DISTANCE, MAX_ASSIST_ITEMS, MAX_PRESET_NAME, REBUFF_MINUTES } from '../../assist/assistSettings';
+import type { AssistHealAt, AssistItemRule, AssistSettings } from '../../assist/assistSettings';
+import { ASSIST_APPLET } from './assistApplets';
 
 /** What the window shows and drives: the page's Advance Assist (advanceAssist.ts). */
 export interface AdvanceAssistModel {
@@ -31,9 +41,12 @@ export interface AdvanceAssistModel {
   readonly settings: AssistSettings;
   readonly version: number;
   readonly session: { readonly character: CharacterSummary | undefined };
-  readonly driver: { readonly state: 'working' | 'standBy' | 'idle' };
+  readonly driver: { readonly state: 'working' | 'standBy' | 'idle'; readonly status: string; readonly stay: boolean; distance(): number | null };
   rememberedAccount(): string;
-  login(account: string, password: string): void;
+  savedLogin(): string | null;
+  login(account: string, password: string, remember?: boolean): void;
+  loginSaved(): void;
+  forget(): void;
   pick(playerId: number): void;
   logout(): void;
   summon(): void;
@@ -41,38 +54,72 @@ export interface AdvanceAssistModel {
   clearNotices(): void;
   cooldownLeft(now?: number): number;
   saved(): void;
+  savePreset(name: string): boolean;
+  loadPreset(name: string): void;
+  deletePreset(name: string): void;
+  useItem(itemIndex: number): void;
+  quick(action: AssistQuick): void;
+  quickState(action: AssistQuick, now?: number): AssistQuickState;
 }
 
 export interface AssistChoice {
   id: number;
   name: string;
+  /** A picture's URL, or null. */
   icon: string | null;
   count?: number;
+}
+
+/** A learned skill the Assist may cast: its tooltip (assistSkillTip), whether it is a buff, and on whom it can be kept. */
+export interface AssistSkillChoice extends AssistChoice {
+  tip: string;
+  buff: boolean;
+  sides: { main: boolean; self: boolean };
+}
+
+/** The Assist as its card shows it. */
+export interface AssistCard {
+  name: string;
+  job: string;
+  level: number;
+  hp: number;
+  maxHp: number;
+  mp: number;
+  maxMp: number;
+  fp: number;
+  maxFp: number;
+  buffs: ReadonlyArray<{ id: number; name: string; icon: string | null; leftMs: number }>;
 }
 
 /** What the window reads of the game. */
 export interface AdvanceAssistWindowDeps {
   model(): AdvanceAssistModel | undefined;
   jobName(job: number): string;
-  /** The Assist's learned skills a row may take (no attack, no Blinkpool), and one by id. */
-  skillChoices(): AssistChoice[];
+  /** The Assist in its world, or null. */
+  card(): AssistCard | null;
+  /** The Assist's learned skills it may cast (no attack but Holy Cross, no Blinkpool), and one by id. */
+  skills(): AssistSkillChoice[];
   skill(id: number): AssistChoice | null;
-  /** The Assist's bag: its potions, refreshers and food; an item by index; how many it holds. */
-  potionChoices(): AssistChoice[];
+  /** The Assist's bag, one entry per item, its count; `wearable` for one a Use refuses. */
+  bag(): Array<AssistChoice & { wearable: boolean }>;
   item(index: number): AssistChoice | null;
   count(index: number): number;
-  /** Where the Assist is: "With you", "Far away", "Left behind", or ''. */
-  place(): string;
   /** The Assist is in the main's party. */
   inParty(): boolean;
+  /** A quick button carried to the task bar by the mouse, or picked for the next slot pressed. */
+  carry(quick: AssistQuick, event: PointerEvent): void;
+  pickToBar(quick: AssistQuick, within: Element): void;
 }
 
 export const NO_ASSIST_LINE = 'Only an Assist or a Ringmaster character can assist you.';
-const TABS = ['Status', 'Heal', 'Skills', 'Potions'] as const;
-const TARGETS: readonly AssistTarget[] = ['main', 'party', 'self'];
-const TARGET_NAMES: Readonly<Record<AssistTarget, string>> = { main: 'Main', party: 'Party', self: 'Self' };
-const WIDTH = 380;
-const HEIGHT = 330;
+const TABS = ['Buffs', 'Heal', 'Items', 'Log', 'Setup'] as const;
+const QUICKS: readonly AssistQuick[] = ['skill1', 'skill2', 'skill3', 'rebuff', 'heal', 'resurrect', 'follow', 'summon'];
+const WIDTH = 640;
+const HEIGHT = 440;
+const CARD_WIDTH = 204;
+const TABS_WIDTH = WIDTH - 8 - CARD_WIDTH - 6;
+const RULE_NAMES: Readonly<Record<AssistItemRule, string>> = { hp: 'HP below', mp: 'MP below', fp: 'FP below', effect: 'Effect ends' };
+const RULES: readonly AssistItemRule[] = ['hp', 'mp', 'fp', 'effect'];
 
 /** "9:59", "0:05": the cooldown left. */
 export function countdown(seconds: number): string {
@@ -80,21 +127,57 @@ export function countdown(seconds: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/** A buff's time left on the card: "12m", "45s", "1h". */
+function shortLeft(ms: number): string {
+  if (ms <= 0) return '';
+  const s = Math.ceil(ms / 1000);
+  return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h`;
+}
+
 type Page = 'login' | 'pick' | 'control';
-type Picking = { list: 'heal'; slot: number } | { list: 'skill' } | { list: 'pot'; row: 'hp' | 'mp' } | null;
+type Picking = { list: 'slot'; slot: 0 | 1 | 2 } | { list: 'item' } | null;
+
+interface QuickButton {
+  button: HTMLButtonElement;
+  icon: HTMLElement;
+  cooldown: HTMLElement;
+}
+
+interface CardParts {
+  name: HTMLElement;
+  level: HTMLElement;
+  bars: Record<'hp' | 'mp' | 'fp', { fill: HTMLElement; text: HTMLElement }>;
+  status: HTMLElement;
+  distance: HTMLElement;
+  buffs: HTMLElement;
+  summon: HTMLButtonElement;
+  join: HTMLButtonElement;
+  toBar: HTMLButtonElement;
+  quick: Record<AssistQuick, QuickButton>;
+}
 
 export class AdvanceAssistWindow {
   readonly frame: WindowFrame;
   private readonly tabs: TabPages;
   private readonly loginPage: HTMLElement;
   private readonly pickPage: HTMLElement;
+  private readonly control: HTMLElement;
   private readonly account: HTMLInputElement;
   private readonly password: HTMLInputElement;
   private readonly loginButton: HTMLButtonElement;
+  private readonly rememberBox: HTMLButtonElement;
+  private readonly savedRow: HTMLElement;
+  private readonly savedButton: HTMLButtonElement;
   private readonly loginState: HTMLElement;
+  private readonly card: CardParts;
+  private readonly presetName: HTMLInputElement;
+  private remember = false;
+  /** "To bar": the next quick button pressed is picked for the task bar (a finger has no drag). */
+  private toBar = false;
   private page: Page | null = null;
   private picking: Picking = null;
   private shown = '';
+  private cardShown = '';
 
   constructor(private readonly art: UiArt, private readonly deps: AdvanceAssistWindowDeps, private readonly doc: Document = document) {
     this.frame = new WindowFrame('Advance Assist', art, { width: WIDTH, height: HEIGHT, mobileScale: 1, fitWhole: true }, doc);
@@ -106,28 +189,55 @@ export class AdvanceAssistWindow {
     this.loginPage = doc.createElement('form');
     this.loginPage.className = 'assist-login';
     this.loginPage.setAttribute('autocomplete', 'off');
+    const box = doc.createElement('div');
+    box.className = 'assist-login-box';
+    for (let i = 0; i < 9; i++) box.style.setProperty(`--assist-edit${i}`, themeUrl(art, `WndEditTile0${i}.tga`));
+    box.style.setProperty('--assist-buttlogin', themeUrl(art, 'ButtLogin.bmp'));
+    const title = doc.createElement('div');
+    title.className = 'assist-title';
+    title.textContent = 'Log in your Assist';
     this.account = this.field('text', 'Support account', 'account');
     this.password = this.field('password', 'Password', 'password');
-    this.loginButton = this.word('Log in', () => this.submit(), 'login');
+    this.rememberBox = this.ownCheck('Remember password', () => this.remember, (on) => { this.remember = on; }, 'remember');
+    this.loginButton = doc.createElement('button');
     this.loginButton.type = 'submit';
+    this.loginButton.className = 'assist-buttlogin';
+    this.loginButton.dataset.assist = 'login';
+    this.loginButton.setAttribute('aria-label', 'Log in');
+    const loginWord = doc.createElement('span');
+    loginWord.textContent = 'Log in';
+    this.loginButton.append(loginWord);
+    this.savedRow = doc.createElement('div');
+    this.savedRow.className = 'assist-buttons assist-saved';
+    this.savedButton = this.word('Log in as', () => this.loginSaved(), 'login-saved');
+    this.savedRow.append(this.savedButton, this.word('Forget', () => { this.deps.model()?.forget(); this.refresh(); }, 'forget'));
     this.loginState = doc.createElement('div');
     this.loginState.className = 'assist-line assist-login-state';
     const hint = doc.createElement('div');
     hint.className = 'assist-hint';
     hint.textContent = NO_ASSIST_LINE;
-    this.loginPage.append(this.label('Support account', this.account), this.label('Password', this.password), this.loginButton,
-      this.loginState, hint);
+    box.append(title, this.label('Account', this.account), this.label('Password', this.password), this.rememberBox, this.loginButton,
+      this.savedRow, this.loginState, hint);
+    this.loginPage.append(box);
     this.loginPage.addEventListener('submit', (event) => { event.preventDefault(); this.submit(); });
 
     this.pickPage = doc.createElement('div');
     this.pickPage.className = 'assist-pick-page';
 
-    this.tabs = new TabPages(doc, art, TABS, WIDTH - 8, () => { this.picking = null; this.shown = ''; this.refresh(); });
+    this.control = doc.createElement('div');
+    this.control.className = 'assist-control';
+    const cardElement = doc.createElement('div');
+    cardElement.className = 'assist-card';
+    this.card = this.buildCard(cardElement);
+    this.tabs = new TabPages(doc, art, TABS, TABS_WIDTH, () => { this.picking = null; this.shown = ''; this.refresh(); });
     const holder = doc.createElement('div');
     holder.className = 'auto-play-tabs assist-tabs';
     holder.append(this.tabs.element);
-    this.frame.body.append(this.loginPage, this.pickPage, holder);
-    this.frame.onClose = () => { this.picking = null; this.shown = ''; this.password.value = ''; };
+    this.control.append(cardElement, holder);
+    this.presetName = this.field('text', 'Preset name', 'preset-name');
+    this.presetName.maxLength = MAX_PRESET_NAME;
+    this.frame.body.append(this.loginPage, this.pickPage, this.control);
+    this.frame.onClose = () => { this.picking = null; this.toBar = false; this.shown = ''; this.password.value = ''; };
   }
 
   get isOpen(): boolean {
@@ -138,6 +248,7 @@ export class AdvanceAssistWindow {
     if (!this.frame.isOpen) this.frame.open('center');
     this.page = null;
     this.shown = '';
+    this.cardShown = '';
     const model = this.deps.model();
     if (model !== undefined && this.account.value === '') this.account.value = model.rememberedAccount();
     this.refresh();
@@ -157,14 +268,16 @@ export class AdvanceAssistWindow {
     if (page !== this.page) {
       this.page = page;
       this.shown = '';
+      this.cardShown = '';
       this.loginPage.hidden = page !== 'login';
       this.pickPage.hidden = page !== 'pick';
-      (this.tabs.element.parentElement as HTMLElement).hidden = page !== 'control';
+      this.control.hidden = page !== 'control';
       if (page === 'control') this.tabs.select(this.tabs.selected < 0 ? 0 : this.tabs.selected);
     }
     if (page === 'login') { this.refreshLogin(model); return; }
     if (page === 'pick') { this.refreshPick(model); return; }
-    this.refreshControl(model);
+    this.refreshCard(model);
+    this.refreshTab(model);
   }
 
   dispose(): void {
@@ -173,19 +286,35 @@ export class AdvanceAssistWindow {
     this.frame.element.remove();
   }
 
+  // ---- log in and pick
+
   private submit(): void {
     const model = this.deps.model();
     const account = this.account.value, password = this.password.value;
     this.password.value = ''; // never kept by the window
     if (model === undefined || model.status === 'connecting') return;
-    model.login(account, password);
+    model.login(account, password, this.remember);
+    this.refresh();
+  }
+
+  private loginSaved(): void {
+    const model = this.deps.model();
+    this.password.value = '';
+    if (model === undefined || model.status === 'connecting') return;
+    model.loginSaved();
     this.refresh();
   }
 
   private refreshLogin(model: AdvanceAssistModel): void {
     const connecting = model.status === 'connecting';
     this.loginButton.disabled = connecting;
+    const saved = model.savedLogin();
+    this.savedRow.hidden = saved === null;
+    const text = `Log in as ${saved ?? ''}`;
+    if (this.savedButton.textContent !== text) this.savedButton.textContent = text;
+    this.savedButton.disabled = connecting;
     this.loginState.textContent = connecting ? 'Logging in...' : model.statusText;
+    this.drawToggle(this.rememberBox, this.remember);
   }
 
   private refreshPick(model: AdvanceAssistModel): void {
@@ -210,40 +339,355 @@ export class AdvanceAssistWindow {
     this.pickPage.replaceChildren(title, list, this.word('Cancel', () => model.logout(), 'cancel'));
   }
 
-  private refreshControl(model: AdvanceAssistModel): void {
+  // ---- the card (built once: its buttons are never replaced under a press)
+
+  private buildCard(element: HTMLElement): CardParts {
+    const doc = this.doc;
+    const head = doc.createElement('div');
+    head.className = 'assist-card-head';
+    const badge = doc.createElement('span');
+    badge.className = 'assist-badge';
+    badge.style.backgroundImage = themeUrl(this.art, 'Icon_Troupe.dds');
+    const who = doc.createElement('div');
+    who.className = 'assist-who';
+    const name = doc.createElement('div');
+    name.className = 'assist-name';
+    name.dataset.assist = 'name';
+    const level = doc.createElement('div');
+    level.className = 'assist-level';
+    who.append(name, level);
+    head.append(badge, who);
+    const bar = (kind: 'hp' | 'mp' | 'fp'): { row: HTMLElement; fill: HTMLElement; text: HTMLElement } => {
+      const row = doc.createElement('div');
+      row.className = 'assist-bar';
+      row.dataset.bar = kind;
+      const fill = doc.createElement('span');
+      fill.className = 'assist-bar-fill';
+      const text = doc.createElement('span');
+      text.className = 'assist-bar-text';
+      row.append(fill, text);
+      return { row, fill, text };
+    };
+    const hp = bar('hp'), mp = bar('mp'), fp = bar('fp');
+    const status = doc.createElement('div');
+    status.className = 'assist-line assist-status';
+    status.dataset.assist = 'status';
+    const distance = doc.createElement('div');
+    distance.className = 'assist-line assist-distance';
+    distance.dataset.assist = 'distance';
+    const buffs = doc.createElement('div');
+    buffs.className = 'assist-card-buffs';
+    buffs.setAttribute('aria-label', 'Buffs on your Assist');
+    const summon = this.word('Summon Assist', () => this.deps.model()?.summon(), 'summon');
+    const join = this.word('Join Party', () => this.deps.model()?.joinParty(), 'join');
+    const logout = this.word('Log out', () => this.deps.model()?.logout(), 'logout');
+    const buttons = doc.createElement('div');
+    buttons.className = 'assist-buttons assist-card-buttons';
+    buttons.append(summon, join, logout);
+    const quickRow = doc.createElement('div');
+    quickRow.className = 'assist-quicks';
+    const quick = {} as Record<AssistQuick, QuickButton>;
+    for (const q of QUICKS) {
+      const button = doc.createElement('button');
+      button.type = 'button';
+      button.className = 'assist-quick';
+      button.dataset.quick = q;
+      const icon = doc.createElement('span');
+      icon.className = 'assist-quick-icon';
+      const cooldown = doc.createElement('span');
+      cooldown.className = 'assist-quick-cd';
+      button.append(icon, cooldown);
+      button.addEventListener('pointerdown', (event) => { if (event.pointerType !== 'touch' && !this.toBar) this.deps.carry(q, event); });
+      button.addEventListener('click', () => this.pressQuick(q));
+      quick[q] = { button, icon, cooldown };
+      quickRow.append(button);
+    }
+    const toBar = this.word('To bar', () => { this.toBar = !this.toBar; this.cardShown = ''; this.refresh(); }, 'to-bar');
+    toBar.title = 'Drag a quick button to the task bar; or press To bar, then the button, then a task bar slot.';
+    const quickHead = doc.createElement('div');
+    quickHead.className = 'assist-line assist-quick-head';
+    quickHead.append(this.caption('Quick'), toBar);
+    element.append(head, hp.row, mp.row, fp.row, status, distance, buffs, buttons, quickHead, quickRow);
+    return { name, level, bars: { hp, mp, fp }, status, distance, buffs, summon, join, toBar, quick };
+  }
+
+  private pressQuick(q: AssistQuick): void {
+    const model = this.deps.model();
+    if (model === undefined) return;
+    if (this.toBar) {
+      this.toBar = false;
+      this.cardShown = '';
+      this.deps.pickToBar(q, this.frame.element);
+      return;
+    }
+    model.quick(q);
+  }
+
+  private refreshCard(model: AdvanceAssistModel): void {
+    const now = performance.now();
+    const c = this.deps.card(), character = model.session.character;
+    const left = model.cooldownLeft(now);
+    const distance = model.driver.distance();
+    const states = QUICKS.map((q) => model.quickState(q, now));
+    const inParty = this.deps.inParty();
+    const key = JSON.stringify([
+      c === null ? null : [c.name, c.level, c.hp, c.maxHp, c.mp, c.maxMp, c.fp, c.maxFp, c.buffs.map((b) => [b.id, shortLeft(b.leftMs)])],
+      character?.playerId, model.status, model.driver.status, model.driver.stay, distance === null ? null : Math.round(distance), left,
+      model.pair?.state, inParty, this.toBar,
+      states.map((s) => [s.name, s.skill, s.greyed, s.faded, s.tip, s.cooldown === null ? 0 : Math.ceil(s.cooldown.leftMs / 1000)]),
+    ]);
+    if (key === this.cardShown) return;
+    this.cardShown = key;
+    const card = this.card;
+    card.name.textContent = c?.name ?? character?.name ?? '-';
+    card.level.textContent = c !== null ? `${c.job} Lv ${c.level}`
+      : character !== undefined ? `${this.deps.jobName(character.job)} Lv ${character.level}` : '';
+    const gauge = (kind: 'hp' | 'mp' | 'fp', value: number, max: number): void => {
+      const share = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
+      card.bars[kind].fill.style.width = `${(share * 100).toFixed(1)}%`;
+      card.bars[kind].text.textContent = `${kind.toUpperCase()} ${max > 0 ? `${value} / ${max}` : '-'}`;
+    };
+    gauge('hp', c?.hp ?? 0, c?.maxHp ?? 0);
+    gauge('mp', c?.mp ?? 0, c?.maxMp ?? 0);
+    gauge('fp', c?.fp ?? 0, c?.maxFp ?? 0);
+    card.status.textContent = model.status === 'reconnecting' ? 'Reconnecting...'
+      : model.driver.status || (model.pair?.state === 2 ? 'Standing by' : 'Waiting for the pair...');
+    card.distance.textContent = distance === null ? 'Distance: -' : `Distance: ${Math.round(distance)} m`;
+    const buffs = (c?.buffs ?? []).map((b) => {
+      const cell = this.doc.createElement('span');
+      cell.className = 'assist-card-buff';
+      cell.title = b.name;
+      const time = this.doc.createElement('span');
+      time.className = 'assist-card-buff-left';
+      time.textContent = shortLeft(b.leftMs);
+      cell.append(this.picture(b.icon), time);
+      return cell;
+    });
+    if (buffs.length === 0) card.buffs.textContent = 'No buffs.';
+    else card.buffs.replaceChildren(...buffs);
+    card.summon.textContent = left > 0 ? `Summon (${countdown(left)})` : 'Summon Assist';
+    card.summon.disabled = left > 0 || model.pair?.state !== 2 || model.status !== 'connected';
+    card.join.disabled = model.status !== 'connected' || inParty;
+    card.toBar.toggleAttribute('data-on', this.toBar);
+    QUICKS.forEach((q, i) => {
+      const state = states[i]!, quick = card.quick[q];
+      const slotSkill = state.skill !== null && (q === 'skill1' || q === 'skill2' || q === 'skill3');
+      const skillIcon = slotSkill ? this.deps.skill(state.skill!)?.icon ?? null : null;
+      const appletIcon = APPLETS.get(ASSIST_APPLET[q])?.icon;
+      const icon = skillIcon ?? (appletIcon ? this.art.url(themeKey(appletIcon)) : null);
+      quick.icon.style.backgroundImage = icon === null ? '' : `url(${JSON.stringify(icon)})`;
+      quick.button.setAttribute('aria-label', state.name);
+      quick.button.title = this.toBar ? `${state.name}\nPress it, then a task bar slot.` : state.tip;
+      quick.button.toggleAttribute('data-greyed', state.greyed);
+      quick.button.toggleAttribute('data-faded', state.faded);
+      quick.button.toggleAttribute('data-on', q === 'follow' && model.driver.stay);
+      quick.cooldown.textContent = state.cooldown === null ? '' : String(Math.ceil(state.cooldown.leftMs / 1000));
+    });
+  }
+
+  // ---- the tabs
+
+  private refreshTab(model: AdvanceAssistModel): void {
     const tab = this.tabs.selected;
     const page = this.tabs.pages[tab];
     if (page === undefined) return;
-    const now = performance.now();
-    const left = model.cooldownLeft(now);
-    const extra = tab === 0 ? [left, this.deps.place(), this.deps.inParty()]
-      : tab === 3 ? [this.deps.count(model.settings.pots.hp.itemIndex), this.deps.count(model.settings.pots.mp.itemIndex)] : [];
-    const key = JSON.stringify([tab, model.version, this.picking, extra]);
+    // the settings themselves, not the model's version: a notice never redraws a page under the player's typing
+    const extra = tab === 3 ? [model.notices.length, model.notices.at(-1)]
+      : tab === 2 ? this.deps.bag().map((b) => [b.id, b.count])
+        : this.deps.skills().map((s) => s.id);
+    const key = JSON.stringify([tab, model.settings, this.picking, extra]);
     if (key === this.shown) return;
     this.shown = key;
-    const content = tab === 0 ? this.statusPage(model, left) : tab === 1 ? this.healPage(model) : tab === 2 ? this.skillsPage(model)
-      : this.potionsPage(model);
+    const content = tab === 0 ? this.buffsPage(model) : tab === 1 ? this.healPage(model) : tab === 2 ? this.itemsPage(model)
+      : tab === 3 ? this.logPage(model) : this.setupPage(model);
     page.replaceChildren(...content);
   }
 
-  private statusPage(model: AdvanceAssistModel, left: number): HTMLElement[] {
-    const c = model.session.character, pair = model.pair;
-    const lines: Array<[string, string]> = [
-      ['Assist', c === undefined ? '-' : `${c.name} (${this.deps.jobName(c.job)} Lv ${c.level})`],
-      ['Connection', model.status === 'reconnecting' ? 'Reconnecting...' : 'Connected'],
-      ['Pair', pair?.state === 2 ? 'Paired' : pair?.state === 1 ? 'Waiting...' : 'Not paired'],
-      ['Party', this.deps.inParty() ? 'In your party' : 'Not in your party'],
-      ['Place', this.deps.place() || '-'],
-      ['Work', model.driver.state === 'working' ? 'Working' : model.driver.state === 'standBy' ? 'Stands by (weekly hours used up)' : 'Idle'],
-    ];
-    const out: HTMLElement[] = lines.map(([caption, value]) => this.line(caption, value));
-    const summon = this.word(left > 0 ? `Summon (${countdown(left)})` : 'Summon Assist', () => model.summon(), 'summon');
-    summon.disabled = left > 0 || pair?.state !== 2 || model.status !== 'connected';
-    const join = this.word('Join My Party', () => model.joinParty(), 'join');
-    join.disabled = model.status !== 'connected' || this.deps.inParty();
-    const buttons = this.doc.createElement('div');
-    buttons.className = 'assist-buttons';
-    buttons.append(summon, join, this.word('Log out', () => model.logout(), 'logout'));
+  private buffsPage(model: AdvanceAssistModel): HTMLElement[] {
+    const s = model.settings;
+    const learned = this.deps.skills().filter((c) => c.buff);
+    const byId = new Map(learned.map((c) => [c.id, c]));
+    // the kept order first (learned only: an unlearned buff is hidden, its row kept), then the other learned buffs
+    const order = [...s.buffs.map((b) => b.skill).filter((id) => byId.has(id)),
+      ...learned.filter((c) => !s.buffs.some((b) => b.skill === c.id)).map((c) => c.id)];
+    const rowOf = (id: number): AssistSettings['buffs'][number] => {
+      let row = s.buffs.find((b) => b.skill === id);
+      if (row === undefined) { row = { skill: id, onMain: false, onSelf: false }; s.buffs.push(row); }
+      return row;
+    };
+    const move = (i: number, by: -1 | 1): void => {
+      for (const id of order) rowOf(id);
+      const a = s.buffs.findIndex((r) => r.skill === order[i]), b = s.buffs.findIndex((r) => r.skill === order[i + by]);
+      if (a < 0 || b < 0) return;
+      [s.buffs[a], s.buffs[b]] = [s.buffs[b]!, s.buffs[a]!];
+      this.changed(model);
+    };
+    const head = this.doc.createElement('div');
+    head.className = 'assist-buff-row assist-buff-head';
+    for (const text of ['Buff', 'On me', 'On Assist', 'Order']) head.append(this.caption(text));
+    const list = this.doc.createElement('div');
+    list.className = 'assist-buff-rows';
+    order.forEach((id, i) => {
+      const choice = byId.get(id)!, kept = s.buffs.find((b) => b.skill === id);
+      const line = this.doc.createElement('div');
+      line.className = 'assist-buff-row';
+      line.dataset.skill = String(id);
+      line.title = choice.tip;
+      const name = this.doc.createElement('span');
+      name.className = 'assist-skill-name';
+      name.append(this.picture(choice.icon), this.doc.createTextNode(choice.name));
+      const side = (on: boolean, can: boolean, set: (v: boolean) => void, label: 'on-me' | 'on-assist'): HTMLElement => {
+        if (!can) {
+          const none = this.doc.createElement('span');
+          none.className = 'assist-none';
+          none.textContent = '-';
+          return none;
+        }
+        const box = this.check('', on, set, model);
+        box.setAttribute('aria-label', `${choice.name} ${label === 'on-me' ? 'on me' : 'on the Assist'}`);
+        box.dataset.assist = label;
+        return box;
+      };
+      const up = this.word('↑', () => move(i, -1), 'up');
+      up.disabled = i === 0;
+      const down = this.word('↓', () => move(i, 1), 'down');
+      down.disabled = i === order.length - 1;
+      const arrows = this.doc.createElement('span');
+      arrows.className = 'assist-arrows';
+      arrows.append(up, down);
+      line.append(name,
+        side(kept?.onMain === true, choice.sides.main, (v) => { rowOf(id).onMain = v; }, 'on-me'),
+        side(kept?.onSelf === true, choice.sides.self, (v) => { rowOf(id).onSelf = v; }, 'on-assist'),
+        arrows);
+      list.append(line);
+    });
+    if (order.length === 0) list.textContent = 'Your Assist has learned no buffs yet.';
+    const note = this.doc.createElement('div');
+    note.className = 'assist-hint';
+    note.textContent = `A full rebuff every ${s.rebuffMin} min (Setup) and after you revive; a buff that ends early is cast again on its own.`;
+    return [head, list, note];
+  }
+
+  private healPage(model: AdvanceAssistModel): HTMLElement[] {
+    const heal = model.settings.heal;
+    const learned = new Map(this.deps.skills().map((c) => [c.id, c]));
+    const out: HTMLElement[] = [];
+    const named = (id: number): HTMLElement => {
+      const c = learned.get(id)!;
+      const name = this.doc.createElement('span');
+      name.className = 'assist-skill-name';
+      name.title = c.tip;
+      name.append(this.picture(c.icon), this.doc.createTextNode(c.name));
+      return name;
+    };
+    const percent = (who: string, get: () => number, set: (v: number) => void, label: string): HTMLElement[] => {
+      const value = this.doc.createElement('span');
+      value.className = 'assist-value';
+      value.textContent = `${who} below ${get()}%`;
+      return [value, this.step('-', `${label} lower`, () => set(Math.max(BELOW.min, get() - BELOW.step)), model),
+        this.step('+', `${label} higher`, () => set(Math.min(BELOW.max, get() + BELOW.step)), model)];
+    };
+    const row = (id: number, ...rest: HTMLElement[]): HTMLElement => {
+      const line = this.doc.createElement('div');
+      line.className = 'assist-heal-row';
+      line.dataset.skill = String(id);
+      line.append(named(id), ...rest);
+      return line;
+    };
+    const at = (id: number, h: AssistHealAt, name: string): void => {
+      if (!learned.has(id)) return;
+      const on = this.check('', h.on, (v) => { h.on = v; }, model);
+      on.setAttribute('aria-label', `Use ${name}`);
+      out.push(row(id, on, ...percent('you', () => h.below, (v) => { h.below = v; }, name)));
+    };
+    if (learned.has(AssistSkill.HEAL)) {
+      const on = this.check('', heal.heal, (v) => { heal.heal = v; }, model);
+      on.setAttribute('aria-label', 'Use Heal');
+      out.push(row(AssistSkill.HEAL, on, ...percent('you', () => heal.mainBelow, (v) => { heal.mainBelow = v; }, 'Heal on you')));
+      const self = this.doc.createElement('div');
+      self.className = 'assist-heal-row assist-heal-sub';
+      self.append(...percent('Assist', () => heal.selfBelow, (v) => { heal.selfBelow = v; }, 'Heal on the Assist'));
+      out.push(self);
+    }
+    if (learned.has(AssistSkill.RESURRECTION)) {
+      out.push(row(AssistSkill.RESURRECTION, this.check('Resurrect you', heal.resurrect, (v) => { heal.resurrect = v; }, model)));
+    }
+    at(AssistSkill.GVUR_TIALLA, heal.gvur, 'Gvur Tialla');
+    at(AssistSkill.CIRCLE_HEALING, heal.circle, 'Circle Healing');
+    at(AssistSkill.HEAL_RAIN, heal.rain, 'Heal Rain');
+    const note = this.doc.createElement('div');
+    note.className = 'assist-hint';
+    note.textContent = out.length === 0 ? 'Your Assist has learned no heals yet.' : 'Heals go on you and your Assist only.';
+    out.push(note);
+    return out;
+  }
+
+  private itemsPage(model: AdvanceAssistModel): HTMLElement[] {
+    const s = model.settings;
+    const bag = this.deps.bag();
+    const bagList = this.doc.createElement('div');
+    bagList.className = 'assist-bag';
+    for (const item of bag) {
+      const line = this.doc.createElement('div');
+      line.className = 'assist-bag-row';
+      line.dataset.item = String(item.id);
+      line.classList.toggle('is-wearable', item.wearable);
+      const name = this.doc.createElement('span');
+      name.className = 'assist-skill-name';
+      name.append(this.picture(item.icon), this.doc.createTextNode(`${item.name} ×${item.count ?? 0}`));
+      const use = this.word('Use', () => model.useItem(item.id), 'use');
+      if (item.wearable) use.title = 'Your Assist cannot wear or take off items from here.';
+      line.append(name, use);
+      bagList.append(line);
+    }
+    if (bag.length === 0) bagList.textContent = 'The Assist\'s bag is empty.';
+    const rules = this.doc.createElement('div');
+    rules.className = 'assist-item-rules';
+    s.items.forEach((rule, i) => {
+      const shown = this.deps.item(rule.itemIndex);
+      const line = this.doc.createElement('div');
+      line.className = 'assist-item-row';
+      line.dataset.item = String(rule.itemIndex);
+      const count = this.deps.count(rule.itemIndex);
+      line.classList.toggle('is-missing', count === 0);
+      const name = this.doc.createElement('span');
+      name.className = 'assist-skill-name';
+      name.append(this.picture(shown?.icon ?? null), this.doc.createTextNode(`${shown?.name ?? '?'} ×${count}`));
+      const on = this.check('', rule.on, (v) => { rule.on = v; }, model);
+      on.setAttribute('aria-label', `Use ${shown?.name ?? 'the item'} by itself`);
+      const kind = this.word(RULE_NAMES[rule.rule], () => {
+        rule.rule = RULES[(RULES.indexOf(rule.rule) + 1) % RULES.length]!;
+        this.changed(model);
+      }, 'rule');
+      const parts: HTMLElement[] = [on, name, kind];
+      if (rule.rule !== 'effect') {
+        const below = this.doc.createElement('span');
+        below.className = 'assist-value';
+        below.textContent = `${rule.below}%`;
+        parts.push(this.step('-', 'lower', () => { rule.below = Math.max(BELOW.min, rule.below - BELOW.step); }, model), below,
+          this.step('+', 'higher', () => { rule.below = Math.min(BELOW.max, rule.below + BELOW.step); }, model));
+      }
+      parts.push(this.word('×', () => { s.items.splice(i, 1); this.changed(model); }, 'remove'));
+      line.append(...parts);
+      rules.append(line);
+    });
+    const add = this.word('Add rule', () => this.pick({ list: 'item' }), 'add-item');
+    add.disabled = s.items.length >= MAX_ASSIST_ITEMS;
+    const out: HTMLElement[] = [this.caption('Bag'), bagList, this.caption('Auto use'), rules, add];
+    if (this.picking?.list === 'item') {
+      const used = new Set(s.items.map((r) => r.itemIndex));
+      out.push(this.pickList(bag.filter((b) => !b.wearable && !used.has(b.id)), 'No items to use in the Assist\'s bag.', (choice) => {
+        if (s.items.length < MAX_ASSIST_ITEMS) s.items.push({ itemIndex: choice.id, on: false, rule: 'hp', below: 50 });
+      }, model));
+    }
+    const note = this.doc.createElement('div');
+    note.className = 'assist-hint';
+    note.textContent = 'Rules are off until ticked. After a use the Assist waits for its result (or 3 s).';
+    out.push(note);
+    return out;
+  }
+
+  private logPage(model: AdvanceAssistModel): HTMLElement[] {
     const notices = this.doc.createElement('div');
     notices.className = 'assist-notices';
     notices.setAttribute('aria-label', 'Notices');
@@ -254,126 +698,66 @@ export class AdvanceAssistWindow {
     }
     const clear = this.word('Clear', () => model.clearNotices(), 'clear');
     clear.disabled = model.notices.length === 0;
-    out.push(buttons, notices, clear);
-    return out;
+    return [notices, clear];
   }
 
-  private healPage(model: AdvanceAssistModel): HTMLElement[] {
-    const heal = model.settings.heal;
-    const percent = (caption: string, get: () => number, set: (v: number) => void, name: string): HTMLElement => {
-      const row = this.line(caption, '');
-      const value = row.querySelector<HTMLElement>('.assist-value')!;
-      value.textContent = `below ${get()}%`;
-      row.append(
-        this.step('-', `${name} lower`, () => set(Math.max(BELOW.min, get() - BELOW.step)), model),
-        this.step('+', `${name} higher`, () => set(Math.min(BELOW.max, get() + BELOW.step)), model));
-      return row;
-    };
-    const slots = this.doc.createElement('div');
-    slots.className = 'auto-slot-row assist-heal-skills';
-    slots.append(this.caption('Heal skills'));
-    for (let i = 0; i < MAX_ASSIST_HEALS; i++) {
-      const id = heal.skills[i];
-      slots.append(this.slot(id === undefined ? null : this.deps.skill(id), `Choose heal skill ${i + 1}`, i > heal.skills.length,
-        () => this.pick({ list: 'heal', slot: i }), id === undefined ? undefined : () => { heal.skills.splice(i, 1); this.changed(model); }));
-    }
-    const out = [
-      percent('Main', () => heal.mainBelow, (v) => { heal.mainBelow = v; }, 'Main'),
-      percent('Party', () => heal.partyBelow, (v) => { heal.partyBelow = v; }, 'Party'),
-      percent('Self', () => heal.selfBelow, (v) => { heal.selfBelow = v; }, 'Self'),
-      slots,
-      this.check('Resurrect the main', heal.resurrect, (on) => { heal.resurrect = on; }, model),
-      this.check('Resurrect the party', heal.resurrectParty, (on) => { heal.resurrectParty = on; }, model),
-    ];
-    const picking = this.picking;
-    if (picking?.list === 'heal') {
-      out.push(this.pickList(this.deps.skillChoices(), 'No skills learned.', (choice) => {
-        if (!heal.skills.includes(choice.id)) heal.skills[picking.slot] = choice.id;
-        heal.skills = heal.skills.filter((id) => id !== undefined).slice(0, MAX_ASSIST_HEALS);
-      }, model));
-    }
-    return out;
-  }
-
-  private skillsPage(model: AdvanceAssistModel): HTMLElement[] {
+  private setupPage(model: AdvanceAssistModel): HTMLElement[] {
     const s = model.settings;
-    const setups = this.doc.createElement('div');
-    setups.className = 'assist-setups';
-    for (const i of [0, 1, 2] as const) setups.append(this.check(`Setup ${i + 1}`, s.setup === i, () => { s.setup = i; }, model, 'radio'));
-    const rows = activeSkills(s);
-    const list = this.doc.createElement('div');
-    list.className = 'assist-skill-rows';
-    rows.forEach((row, i) => {
+    const follow = this.doc.createElement('div');
+    follow.className = 'assist-line';
+    const distance = this.doc.createElement('span');
+    distance.className = 'assist-value';
+    distance.dataset.assist = 'follow-distance';
+    distance.textContent = `${s.followDistance} m`;
+    follow.append(this.caption('Follow at'),
+      this.step('-', 'Follow distance lower', () => { s.followDistance = Math.max(FOLLOW_DISTANCE.min, s.followDistance - FOLLOW_DISTANCE.step); }, model),
+      distance,
+      this.step('+', 'Follow distance higher', () => { s.followDistance = Math.min(FOLLOW_DISTANCE.max, s.followDistance + FOLLOW_DISTANCE.step); }, model));
+    const rebuff = this.doc.createElement('div');
+    rebuff.className = 'assist-line';
+    rebuff.append(this.caption('Rebuff every'));
+    for (const min of REBUFF_MINUTES) {
+      const radio = this.check(`${min} min`, s.rebuffMin === min, () => { s.rebuffMin = min; }, model, 'radio');
+      radio.dataset.assist = `rebuff-${min}`;
+      rebuff.append(radio);
+    }
+    const slots = this.doc.createElement('div');
+    slots.className = 'auto-slot-row assist-slots';
+    slots.append(this.caption('Assist Skill'));
+    for (const i of [0, 1, 2] as const) {
+      const id = s.slots[i];
+      slots.append(this.slot(id === 0 ? null : this.deps.skill(id), `Choose Assist Skill ${i + 1}`, () => this.pick({ list: 'slot', slot: i }),
+        id === 0 ? undefined : () => { s.slots[i] = 0; this.changed(model); }));
+    }
+    const out: HTMLElement[] = [follow, rebuff, slots];
+    const picking = this.picking;
+    if (picking?.list === 'slot') {
+      out.push(this.pickList(this.deps.skills(), 'No skills learned.', (choice) => { s.slots[picking.slot] = choice.id; }, model));
+    }
+    // presets: the name field is the window's own (never rebuilt under the typing)
+    const presets = this.doc.createElement('div');
+    presets.className = 'assist-presets';
+    const save = this.word('Save', () => { if (model.savePreset(this.presetName.value)) this.presetName.value = ''; }, 'preset-save');
+    const saveRow = this.doc.createElement('div');
+    saveRow.className = 'assist-line';
+    saveRow.append(this.caption('Preset'), this.presetName, save);
+    presets.append(saveRow);
+    for (const preset of s.presets) {
       const line = this.doc.createElement('div');
-      line.className = 'assist-skill-row';
-      line.dataset.skill = String(row.skill);
-      const shown = this.deps.skill(row.skill);
+      line.className = 'assist-preset-row';
+      line.dataset.preset = preset.name;
       const name = this.doc.createElement('span');
       name.className = 'assist-skill-name';
-      name.append(this.picture(shown?.icon ?? null), this.doc.createTextNode(shown?.name ?? '?'));
-      if (shown === null) line.classList.add('is-missing');
-      const on = this.check('', row.on, (value) => { row.on = value; }, model);
-      on.setAttribute('aria-label', `Use ${shown?.name ?? 'skill'}`);
-      const target = this.word(TARGET_NAMES[row.target], () => {
-        row.target = TARGETS[(TARGETS.indexOf(row.target) + 1) % TARGETS.length]!;
-        this.changed(model);
-      }, 'target');
-      target.setAttribute('aria-label', `${shown?.name ?? 'skill'} on`);
-      const up = this.word('↑', () => { rows.splice(i - 1, 0, ...rows.splice(i, 1)); this.changed(model); }, 'up');
-      up.disabled = i === 0;
-      const down = this.word('↓', () => { rows.splice(i + 1, 0, ...rows.splice(i, 1)); this.changed(model); }, 'down');
-      down.disabled = i === rows.length - 1;
-      const remove = this.word('×', () => { rows.splice(i, 1); this.changed(model); }, 'remove');
-      line.append(name, on, target, up, down, remove);
-      list.append(line);
-    });
-    if (rows.length === 0) list.textContent = 'No skills yet: add the buffs to keep up, first one first.';
-    const add = this.word('Add skill', () => this.pick({ list: 'skill' }), 'add');
-    add.disabled = rows.length >= MAX_ASSIST_SKILLS;
-    const out: HTMLElement[] = [setups, list, add];
-    if (this.picking?.list === 'skill') {
-      const used = new Set(rows.map((r) => r.skill));
-      out.push(this.pickList(this.deps.skillChoices().filter((c) => !used.has(c.id)), 'No other skills learned.', (choice) => {
-        if (rows.length < MAX_ASSIST_SKILLS) rows.push({ skill: choice.id, on: true, target: 'main' });
-      }, model));
+      name.textContent = preset.name;
+      line.append(name, this.word('Load', () => model.loadPreset(preset.name), 'preset-load'),
+        this.word('Delete', () => model.deletePreset(preset.name), 'preset-delete'));
+      presets.append(line);
     }
-    return out;
-  }
-
-  private potionsPage(model: AdvanceAssistModel): HTMLElement[] {
-    const out: HTMLElement[] = (['hp', 'mp'] as const).map((row) => {
-      const set = model.settings.pots[row], name = row === 'hp' ? 'HP' : 'MP';
-      const line = this.doc.createElement('div');
-      line.className = 'auto-pot-row';
-      line.dataset.row = row;
-      const label = this.doc.createElement('span');
-      label.className = 'auto-pot-name';
-      label.textContent = name;
-      const count = this.deps.count(set.itemIndex);
-      line.classList.toggle('is-missing', set.itemIndex > 0 && count === 0);
-      const amount = this.doc.createElement('span');
-      amount.className = 'auto-pot-count';
-      amount.textContent = set.itemIndex > 0 ? `×${count}` : '';
-      const below = this.doc.createElement('span');
-      below.className = 'auto-pot-below';
-      below.textContent = `${set.below}%`;
-      const on = this.check('', set.on, (value) => { set.on = value; }, model);
-      on.setAttribute('aria-label', `Use the ${name} item`);
-      const clear = this.word('×', () => { set.itemIndex = 0; this.changed(model); }, 'clear');
-      clear.setAttribute('aria-label', `Clear the ${name} item`);
-      clear.disabled = set.itemIndex <= 0;
-      line.append(label,
-        this.slot(set.itemIndex > 0 ? this.deps.item(set.itemIndex) : null, `Choose the ${name} item`, false, () => this.pick({ list: 'pot', row })),
-        amount, this.step('-', `${name} lower`, () => { set.below = Math.max(BELOW.min, set.below - BELOW.step); }, model), below,
-        this.step('+', `${name} higher`, () => { set.below = Math.min(BELOW.max, set.below + BELOW.step); }, model), on, clear);
-      return line;
-    });
-    const picking = this.picking;
-    if (picking?.list === 'pot') {
-      out.push(this.pickList(this.deps.potionChoices(), 'No potions or food in the Assist\'s bag.', (choice) => {
-        model.settings.pots[picking.row].itemIndex = choice.id;
-      }, model));
-    }
+    const hint = this.doc.createElement('div');
+    hint.className = 'assist-hint';
+    hint.textContent = 'Drag a quick button (left) to the task bar. On a phone: To bar, then the button, then a slot. '
+      + 'Closing this window does not stop your Assist.';
+    out.push(presets, hint);
     return out;
   }
 
@@ -391,13 +775,15 @@ export class AdvanceAssistWindow {
     this.refresh();
   }
 
-  private pickList(choices: AssistChoice[], empty: string, choose: (choice: AssistChoice) => void, model: AdvanceAssistModel): HTMLElement {
+  private pickList(choices: Array<AssistChoice & { tip?: string }>, empty: string, choose: (choice: AssistChoice) => void,
+    model: AdvanceAssistModel): HTMLElement {
     const list = this.doc.createElement('div');
     list.className = 'auto-pick-list';
     for (const choice of choices) {
       const button = this.doc.createElement('button');
       button.type = 'button';
       button.className = 'auto-pick';
+      if (choice.tip !== undefined) button.title = choice.tip;
       button.append(this.picture(choice.icon), this.doc.createTextNode(choice.count === undefined ? choice.name : `${choice.name} ×${choice.count}`));
       button.addEventListener('click', () => { choose(choice); this.picking = null; this.changed(model); });
       list.append(button);
@@ -406,35 +792,24 @@ export class AdvanceAssistWindow {
     return list;
   }
 
-  private slot(shown: AssistChoice | null, label: string, disabled: boolean, press: () => void, clear?: () => void): HTMLElement {
+  private slot(shown: AssistChoice | null, label: string, press: () => void, clear?: () => void): HTMLElement {
     const cell = this.doc.createElement('span');
     cell.className = 'auto-slot-cell';
     const button = this.doc.createElement('button');
     button.type = 'button';
     button.className = 'auto-slot';
     button.setAttribute('aria-label', label);
-    button.disabled = disabled;
     button.title = shown?.name ?? 'Choose';
     button.append(this.picture(shown?.icon ?? null));
     button.addEventListener('click', press);
     cell.append(button);
     if (clear !== undefined) {
-      const x = this.word('×', clear, 'clear');
+      const x = this.word('×', clear, 'clear-slot');
       x.classList.add('auto-slot-clear');
       x.setAttribute('aria-label', `Clear ${label.replace(/^Choose /, '')}`);
       cell.append(x);
     }
     return cell;
-  }
-
-  private line(caption: string, value: string): HTMLElement {
-    const row = this.doc.createElement('div');
-    row.className = 'assist-line';
-    const v = this.doc.createElement('span');
-    v.className = 'assist-value';
-    v.textContent = value;
-    row.append(this.caption(caption), v);
-    return row;
   }
 
   private caption(text: string): HTMLElement {
@@ -456,8 +831,9 @@ export class AdvanceAssistWindow {
   private field(type: 'text' | 'password', label: string, name: string): HTMLInputElement {
     const input = this.doc.createElement('input');
     input.type = type;
+    input.className = 'assist-edit';
     input.maxLength = 32;
-    input.autocomplete = 'off';
+    input.autocomplete = type === 'password' ? 'new-password' : 'off';
     input.spellcheck = false;
     input.setAttribute('aria-label', label);
     input.dataset.assist = name;
@@ -476,19 +852,33 @@ export class AdvanceAssistWindow {
     return button;
   }
 
-  /** A V15 check box or radio (ButtCheck.bmp / ButtRadio.bmp), as Auto Play's. */
+  /** A V15 check box or radio (ButtCheck.bmp / ButtRadio.bmp), as Auto Play's; a press saves the settings. */
   private check(label: string, checked: boolean, change: (on: boolean) => void, model: AdvanceAssistModel,
     kind: 'checkbox' | 'radio' = 'checkbox'): HTMLButtonElement {
+    const button = this.box(label, kind);
+    this.drawToggle(button, checked);
+    button.addEventListener('click', () => { change(!checked); this.changed(model); });
+    return button;
+  }
+
+  /** A check box of the window's own state (Remember password), not of the settings. */
+  private ownCheck(label: string, get: () => boolean, set: (on: boolean) => void, name: string): HTMLButtonElement {
+    const button = this.box(label, 'checkbox');
+    button.dataset.assist = name;
+    this.drawToggle(button, get());
+    button.addEventListener('click', () => { set(!get()); this.drawToggle(button, get()); });
+    return button;
+  }
+
+  private box(label: string, kind: 'checkbox' | 'radio'): HTMLButtonElement {
     const button = this.doc.createElement('button');
     button.type = 'button';
     button.className = 'auto-check';
     button.setAttribute('role', kind);
-    button.setAttribute('aria-checked', String(checked));
     button.addEventListener('mousedown', (event) => event.preventDefault());
     const box = this.doc.createElement('span');
     box.className = 'auto-v15-check';
     box.style.backgroundImage = themeUrl(this.art, kind === 'radio' ? 'ButtRadio.bmp' : 'ButtCheck.bmp');
-    box.dataset.frame = String(radioFrame({ checked, disabled: false, highlighted: false, pressed: false }));
     button.append(box);
     if (label !== '') {
       const text = this.doc.createElement('span');
@@ -496,8 +886,13 @@ export class AdvanceAssistWindow {
       text.textContent = label;
       button.append(text);
     }
-    button.addEventListener('click', () => { change(!checked); this.changed(model); });
     return button;
+  }
+
+  private drawToggle(button: HTMLButtonElement, checked: boolean): void {
+    button.setAttribute('aria-checked', String(checked));
+    const box = button.querySelector<HTMLElement>('.auto-v15-check');
+    if (box !== null) box.dataset.frame = String(radioFrame({ checked, disabled: false, highlighted: false, pressed: false }));
   }
 
   private picture(url: string | null): HTMLElement {

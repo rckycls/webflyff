@@ -6564,3 +6564,156 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
   .hud-advance-assist .assist-field > input { height: 30px; font-size: 14px; }
   .hud-advance-assist .auto-play-tabs .hud-gc-page { font-size: 12px; }
 }
+
+/* custom (owner 2026-12-07): Advance Assist 2 (docs/2026-12-07-advance-assist-2.md): the window about twice the size, two
+   columns (the Assist's card left, the five tabs right), the same on a landscape phone; the log-in box in V15's log-in
+   look (WndEditTile edits, ButtLogin.bmp's four frames as the lobby's); the quick buttons greyed (why in the tip) or faded
+   while the Assist is not logged in */
+.hud-advance-assist .assist-control { display: grid; grid-template-columns: 204px minmax(0, 1fr); gap: 6px; height: 100%; }
+.hud-advance-assist .assist-control[hidden] { display: none; }
+.hud-advance-assist .assist-card {
+  box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; min-height: 0; padding: 6px; overflow-y: auto;
+  overscroll-behavior: contain; border: 1px solid #d8b8a4; border-radius: 3px; background: #fffaf6; color: #000000;
+  font: 12px/15px Verdana, Tahoma, sans-serif;
+}
+.hud-advance-assist .assist-card-head { display: flex; align-items: center; gap: 6px; }
+.hud-advance-assist .assist-badge { flex: none; width: 32px; height: 32px; background: no-repeat center / 100% 100%; }
+.hud-advance-assist .assist-who { min-width: 0; }
+.hud-advance-assist .assist-name { font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-advance-assist .assist-level { color: #2e70a9; font-size: 11px; }
+.hud-advance-assist .assist-bar {
+  position: relative; flex: none; height: 14px; border: 1px solid #8f7a6c; border-radius: 2px; background: #3b302a; overflow: hidden;
+}
+.hud-advance-assist .assist-bar-fill { position: absolute; inset: 0 auto 0 0; width: 0; }
+.hud-advance-assist .assist-bar[data-bar='hp'] .assist-bar-fill { background: linear-gradient(#ff8a7e, #c4261b); }
+.hud-advance-assist .assist-bar[data-bar='mp'] .assist-bar-fill { background: linear-gradient(#8ac2ff, #2152c4); }
+.hud-advance-assist .assist-bar[data-bar='fp'] .assist-bar-fill { background: linear-gradient(#9be686, #2f9a24); }
+.hud-advance-assist .assist-bar-text {
+  position: relative; display: block; color: #ffffff; font-size: 10px; line-height: 14px; text-align: center;
+  text-shadow: 0 0 2px #000000, 0 1px 1px #000000;
+}
+.hud-advance-assist .assist-card-buffs { display: flex; flex-wrap: wrap; gap: 2px; min-height: 26px; color: #4b4b4b; font-size: 11px; }
+.hud-advance-assist .assist-card-buff { position: relative; width: 24px; height: 24px; }
+.hud-advance-assist .assist-card-buff .auto-icon { display: block; width: 24px; height: 24px; }
+.hud-advance-assist .assist-card-buff-left {
+  position: absolute; right: 0; bottom: -1px; color: #ffffff; font-size: 9px; line-height: 10px; text-shadow: 0 0 2px #000000, 0 0 1px #000000;
+}
+.hud-advance-assist .assist-card-buttons .auto-word { flex: 1 1 auto; }
+.hud-advance-assist .assist-quick-head { justify-content: space-between; }
+.hud-advance-assist .assist-quick-head .auto-word[data-on] { box-shadow: inset 0 0 0 2px #2e70a9; }
+.hud-advance-assist .assist-quicks { display: grid; grid-template-columns: repeat(4, 34px); gap: 4px; justify-content: start; }
+.hud-advance-assist .assist-quick {
+  position: relative; width: 34px; height: 34px; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; cursor: pointer;
+  background: var(--v15-slot, #f3e4d8) 0 0 / 100% 100% no-repeat; touch-action: none;
+}
+.hud-advance-assist .assist-quick-icon { position: absolute; inset: 1px; background: no-repeat center / 100% 100%; }
+.hud-advance-assist .assist-quick[data-greyed] .assist-quick-icon { filter: grayscale(1) brightness(.8); }
+.hud-advance-assist .assist-quick[data-faded] .assist-quick-icon { opacity: .35; }
+.hud-advance-assist .assist-quick[data-on] { box-shadow: 0 0 0 2px #ffcf4a; }
+.hud-advance-assist .assist-quick-cd {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none;
+  color: #ffffff; font: bold 12px Verdana, Tahoma, sans-serif; text-shadow: 0 0 2px #000000, 0 0 2px #000000;
+}
+.hud-advance-assist .assist-quick-cd:empty { display: none; }
+.hud-advance-assist .assist-tabs { min-width: 0; }
+.hud-advance-assist .auto-play-tabs .hud-gc-page { box-sizing: border-box; padding: 6px; overflow-y: auto; overscroll-behavior: contain; }
+.hud-advance-assist .auto-play-tabs .hud-gc-page > * + * { margin-top: 4px; }
+.hud-advance-assist :is(.assist-buff-row, .assist-heal-row, .assist-bag-row, .assist-item-row, .assist-preset-row) {
+  display: flex; align-items: center; gap: 4px; min-height: 24px;
+}
+.hud-advance-assist .assist-buff-row { display: grid; grid-template-columns: minmax(0, 1fr) 58px 66px 58px; }
+.hud-advance-assist .assist-buff-row > :not(.assist-skill-name) { justify-self: center; }
+.hud-advance-assist .assist-buff-head { min-height: 18px; }
+.hud-advance-assist :is(.assist-buff-rows, .assist-item-rules) { display: flex; flex-direction: column; gap: 2px; }
+.hud-advance-assist .assist-skill-name .auto-icon { display: inline-block; width: 22px; height: 22px; margin-right: 4px; vertical-align: middle; }
+.hud-advance-assist .assist-heal-sub { padding-left: 26px; }
+.hud-advance-assist .assist-bag {
+  max-height: 132px; overflow-y: auto; overscroll-behavior: contain; padding: 2px 4px; border: 1px solid #d8b8a4; background: #ffffff;
+}
+.hud-advance-assist .assist-bag-row.is-wearable .assist-skill-name { color: #8a8a8a; }
+.hud-advance-assist .assist-item-row.is-missing .assist-skill-name { color: #b04040; }
+.hud-advance-assist .assist-arrows { display: inline-flex; gap: 2px; }
+.hud-advance-assist .assist-none { color: #8a8a8a; }
+.hud-advance-assist .assist-notices { height: 330px; }
+.hud-advance-assist .assist-presets { display: flex; flex-direction: column; gap: 3px; }
+.hud-advance-assist .assist-presets .assist-edit {
+  flex: 1 1 auto; min-width: 0; height: 22px; box-sizing: border-box; padding: 0 4px; border: 1px solid #a3a3a3; border-radius: 3px;
+  background: #ffffff; color: #000000; font: 12px Verdana, Tahoma, sans-serif;
+}
+.hud-advance-assist .assist-login { align-items: center; justify-content: center; }
+.hud-advance-assist .assist-login-box {
+  box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; width: 320px; max-width: 100%; padding: 14px 16px;
+  border: 1px solid #d8b8a4; border-radius: 4px; background: #f1eee9;
+}
+.hud-advance-assist .assist-login-box .assist-field > span { width: 70px; color: #000000; }
+.hud-advance-assist .assist-login-box .assist-edit {
+  height: 20px; margin: 0; padding: 0 4px; border: 0; border-radius: 0; color: #000000; font: 12px Arial, sans-serif;
+  background-color: #ffffff; box-shadow: inset 0 0 0 1px #9a9a9a;
+}
+.hud-advance-assist .assist-login-box .assist-edit:focus-visible { outline: 1px dotted #6060ff; outline-offset: -3px; }
+/* WndEditTile00 to 08 round a CWndEdit (CWndBase::AdditionalSkinTexture): corners and edges of 8 x 10, as lobby.css */
+.hud-advance-assist .assist-login-box .assist-edit {
+  background-repeat: no-repeat;
+  background-image: var(--assist-edit3), var(--assist-edit5), var(--assist-edit6), var(--assist-edit7), var(--assist-edit8),
+    var(--assist-edit0), var(--assist-edit1), var(--assist-edit2), var(--assist-edit4);
+  background-position: 0 8px, 100% 8px, 0 100%, 8px 100%, 100% 100%, 0 0, 8px 0, 100% 0, 8px 8px;
+  background-size: 8px calc(100% - 18px), 8px calc(100% - 18px), 8px 10px, calc(100% - 16px) 10px, 8px 10px, 8px 10px,
+    calc(100% - 16px) 10px, 8px 10px, calc(100% - 16px) calc(100% - 18px);
+}
+.hud-advance-assist .assist-buttlogin {
+  position: relative; align-self: center; width: 140px; height: 20px; min-width: 0; min-height: 0; margin: 2px 0 0; padding: 0;
+  border: 0; border-radius: 0; cursor: pointer; background: transparent var(--assist-buttlogin) 33.333% 0 / 400% 100% no-repeat;
+}
+.hud-advance-assist .assist-buttlogin > span {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+@media (hover: hover) {
+  .hud-advance-assist .assist-buttlogin:hover { background-position: 0 0; }
+}
+.hud-advance-assist .assist-buttlogin:active { background-position: 66.666% 0; }
+.hud-advance-assist .assist-buttlogin:disabled { background-position: 100% 0; cursor: default; }
+.hud-advance-assist .assist-saved { justify-content: center; }
+.hud-advance-assist .assist-saved[hidden] { display: none; }
+
+/* custom (owner 2026-12-07): Advance Assist 2: an Assist entry on the task bar faded while the Assist is not logged in */
+[data-faded] .hud-slot-icon { opacity: .35; }
+
+/* custom (owner 2026-12-07): Advance Assist 2: the Assist's HUD icon (hud/advanceAssist/assistButton.ts), shown while it is
+   logged in: desktop, left of Auto Play's; phone, above it (left of it are the quick slots). The party picture in a pale
+   round frame, a blue ring of light turning slowly round it and the picture bobbing; faster while it gets back in */
+.hud-assist-button {
+  position: absolute; right: 64px; bottom: calc(var(--hud-taskbar-height, 48px) + 8px); z-index: 30; pointer-events: auto;
+  width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+  background: radial-gradient(#fffaf2, #e3cdb8); box-shadow: 0 0 0 1.5px #8f7a6c; filter: drop-shadow(0 1px 2px #0009);
+}
+.hud-assist-button[hidden] { display: none; }
+.hud-assist-icon {
+  position: absolute; inset: 6px; background: no-repeat center / 100% 100%; animation: hud-assist-bob 2.4s ease-in-out infinite;
+}
+.hud-assist-button:active .hud-assist-icon { filter: brightness(1.25); }
+.hud-assist-button::before {
+  content: ''; position: absolute; inset: -6px; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(#3d8bff 0, transparent 12% 42%, #d6ecff 48%, #6fb0ff 54%, #3d8bff 60%, transparent 70% 92%, #d6ecff 97%, #3d8bff 100%);
+  -webkit-mask: radial-gradient(closest-side, transparent 68%, #000 73%, #000 88%, transparent 95%);
+  mask: radial-gradient(closest-side, transparent 68%, #000 73%, #000 88%, transparent 95%);
+  filter: drop-shadow(0 0 3px #6fb0ff); animation: hud-auto-spin 2.6s linear infinite;
+}
+.hud-assist-button[data-state='reconnecting']::before { animation-duration: .8s; opacity: .7; }
+@keyframes hud-assist-bob { 50% { transform: translateY(-2px) scale(1.06); } }
+@media (prefers-reduced-motion: reduce) {
+  .hud-assist-button::before, .hud-assist-icon { animation: none; }
+}
+/* a phone window over the world hides it as it hides the AUTO button */
+.world[data-has-quests-inventory-auto-play-mobile] .hud-assist-button { visibility: hidden; }
+@media (max-width: 1600px) and (pointer: coarse) {
+  .hud-assist-button {
+    width: 44px; height: 44px;
+    right: calc(var(--attack-right) + var(--attack-size) / 2 - 22px);
+    bottom: calc(var(--attack-bottom) + var(--attack-size) / 2 + var(--quick-radius) + var(--quick-size) / 2 + 62px);
+    touch-action: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; user-select: none;
+  }
+  .hud-advance-assist .assist-quick { width: 36px; height: 36px; }
+  .hud-advance-assist .assist-quicks { grid-template-columns: repeat(4, 36px); }
+  .hud-advance-assist .assist-login-box .assist-edit { height: 28px; font-size: 14px; }
+  .hud-advance-assist .assist-presets .assist-edit { height: 30px; font-size: 14px; }
+}
