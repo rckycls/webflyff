@@ -2,30 +2,34 @@
 // Assist's driver, stepped by the main's screen after Auto Play: it builds the brain's view (assistBrain.ts) from the
 // Assist's session and the main's own state, carries the move out the way Auto Play's hooks do (an item from the bar, a
 // skill on the focus, a walk, the revival to the lodestar), keeps the Assist's party, counts the time on the main's weekly
-// Auto Play hours, and says once what the player should know (out of potions, standing by).
+// Auto Play hours, and says once what the player should know (standing by).
 //
 // Flying: the Assist has no flight controller, so under a main who flies it walks below them (`fly` is kept in the
 // brain's move for a later version). Summon, or the main's landing, brings it back to its side.
+//
+// custom (owner 2026-12-07): Advance Assist 2 (docs/2026-12-07-advance-assist-2.md). It also keeps the press queue (the
+// task bar's Assist skills and quick buttons), the full rebuff rounds (after the main's revival, Rebuff All, and the timer
+// of the Setup tab), Stay, the items' auto-use one at a time (each waits for its result or 3 s), the skill timers the task
+// bar shows, and the Assist's status for the window (following, staying, casting X, dead, left behind).
 
 import type { BuffShown } from '../buffs';
 import type { Vec3, WorldMessage } from '@flyffweb/protocol';
-import { PotionPacer, countOf } from '../autoplay/potions';
-import type { GaugeRow } from '../autoplay/settings';
-import { skillReach } from '../autoplay/support';
-import type { SkillReach } from '../autoplay/support';
-import { SkillTimers, autoPlayUses } from '../autoplay/skillTimers';
+import { itemBuffOn } from '../autoplay/buffs';
+import { countOf, findStack } from '../autoplay/potions';
+import { autoPlayUses } from '../autoplay/skillTimers';
 import { PartyState } from '../party/partyState';
-import { Si } from '../sim/constants';
 import { isDie } from '../WorldState';
 import type { Mover } from '../WorldState';
-import { pickAssistAction } from './assistBrain';
-import type { AssistAction, AssistMover, AssistView } from './assistBrain';
+import { pickAssistAction, pickAssistItem } from './assistBrain';
+import type { AssistAction, AssistMover, AssistOn, AssistRoundItem, AssistView, NotReady } from './assistBrain';
 import type { AssistBody } from './assistBody';
-import type { AssistSettings } from './assistSettings';
+import type { AssistItemRule, AssistSettings } from './assistSettings';
+import { AssistSkill, assistSkillFacts, buffSides, isAssistBuff, isHostile } from './assistSkills';
+import type { AssistSkillFacts } from './assistSkills';
 
 /** `TID_GAME_SKILLWAITTIME` (WorldScreen's): the server's "not yet" for a skill. */
 const TID_GAME_SKILLWAITTIME = 964;
-/** A cast the server has not answered in this long is given up (ms). */
+/** A cast the server has not answered in this long past its cast time is given up (ms). */
 const CAST_WAIT_MS = 4_000;
 /** A buff cast on a target is not cast on it again for this long, shown or not (ms). */
 export const ASSIST_RECENT_MS = 5_000;
@@ -36,6 +40,13 @@ const WALK_EVERY_MS = 800;
 const WALK_MOVED = 1.5;
 /** The Assist walks to this far short of the main (m). */
 const WALK_SHORT = 2;
+/** A press not cast in this long is dropped; at most this many wait (ms, presses). */
+export const PRESS_WAIT_MS = 10_000;
+export const MAX_PRESSES = 4;
+/** An item used waits this long at most for its result before the next (owner's call: 3 s). */
+export const ITEM_WAIT_MS = 3_000;
+/** After a refusal (CLEAR_USESKILL, TID_GAME_SKILLWAITTIME), this long before the skill is tried again (ms). */
+const REFUSED_MS = 3_000;
 
 /**
  * `dwExeTarget` values of attack skills (`Resource/define.h:41-56`): EXT_MAGICSHOT 3, EXT_MAGICATK 4, EXT_AROUNDATK 11,
@@ -50,7 +61,7 @@ export function assistUses(skill: { useChance: number; exeTarget: number } | und
 
 export const STAND_BY_TEXT = 'Your weekly Auto Play hours are used up: your Assist stands by.';
 export const BACK_TO_WORK_TEXT = 'Your Assist is back at work.';
-export const outOfText = (name: string): string => `Your Assist is out of ${name}.`;
+export const WEARABLE_TEXT = 'Your Assist does not change its equipment.';
 
 /** The main as its own screen sees it. */
 export interface AssistMainView {
@@ -63,6 +74,8 @@ export interface AssistMainView {
   dead: boolean;
   flying: boolean;
   buffs: readonly BuffShown[];
+  /** custom (owner 2026-12-07): the main's focus (its current target), for Holy Cross; null for none. */
+  targetId?: number | null;
 }
 
 export interface AssistDriverDeps {
@@ -74,6 +87,53 @@ export interface AssistDriverDeps {
   /** The page's weekly Auto Play limit, signed in with the main (`autoPlayLimit`). */
   limit: { leftMin(): number | null; tick(ms: number): void };
   notice(text: string): void;
+  /** custom (owner 2026-12-07): the driver's clock (ms): `performance.now()`, which a world change does not start over. */
+  clock?: () => number;
+}
+
+/** A skill's cooldown as the task bar draws it: ms left and in all; none: 0 and 0. */
+export interface AssistCooldown {
+  leftMs: number;
+  totalMs: number;
+}
+
+/** The Assist's own skill timers, started by the server's confirmation (`SkillTimers` with the time left). */
+class AssistTimers {
+  private readonly until = new Map<number, { at: number; total: number }>();
+
+  ok(skill: number, now: number, cooldownMs: number): void {
+    this.until.set(skill, { at: now + Math.max(0, cooldownMs), total: Math.max(0, cooldownMs) });
+  }
+
+  refused(skill: number, now: number): void {
+    const was = this.until.get(skill);
+    if (was === undefined || was.at < now + REFUSED_MS) this.until.set(skill, { at: now + REFUSED_MS, total: REFUSED_MS });
+  }
+
+  left(skill: number, now: number): AssistCooldown {
+    const t = this.until.get(skill);
+    return t === undefined || now >= t.at ? { leftMs: 0, totalMs: 0 } : { leftMs: t.at - now, totalMs: t.total };
+  }
+
+  clear(): void {
+    this.until.clear();
+  }
+}
+
+/** A press waiting: the skill, on whom, and when it came. */
+interface Press {
+  skill: number;
+  on: AssistOn;
+  at: number;
+}
+
+/** An item used, waiting for its result. */
+interface ItemWait {
+  itemIndex: number;
+  count: number;
+  rule: AssistItemRule | null;
+  gauge: number;
+  until: number;
 }
 
 export class AssistDriver {
@@ -81,8 +141,9 @@ export class AssistDriver {
   readonly party: PartyState;
   /** What the window shows: working, standing by, or idle (dead, or the main away). */
   state: 'working' | 'standBy' | 'idle' = 'idle';
-  private readonly pacer = new PotionPacer();
-  private readonly timers: SkillTimers;
+  /** custom (owner 2026-12-07): Stay holds the Assist where it is (Follow/Stay). */
+  stay = false;
+  private readonly timers = new AssistTimers();
   private readonly recent = new Map<string, number>();
   private deadSince: number | null = null;
   private townAsked = false;
@@ -92,7 +153,12 @@ export class AssistDriver {
   private walkPos: Vec3 | null = null;
   private usageFrom: number | null = null;
   private wasStandBy = false;
-  private readonly outOf = new Set<GaugeRow>();
+  private presses: Press[] = [];
+  private round: { why: 'revive' | 'press' | 'timer'; left: AssistRoundItem[] } | null = null;
+  private rebuffAt: number | null = null;
+  private mainWasDead = false;
+  private itemWait: ItemWait | null = null;
+  private status_ = '';
 
   constructor(private readonly deps: AssistDriverDeps) {
     this.party = new PartyState({
@@ -102,7 +168,6 @@ export class AssistDriver {
       skillName: () => '',
       defaultName: () => 'Advance Party',
     });
-    this.timers = new SkillTimers((skill) => this.levelOf(skill)?.cooldown ?? 0);
   }
 
   /** Every message of the Assist's session: its party, and the server's answer to its casts. */
@@ -119,7 +184,7 @@ export class AssistDriver {
 
   /** A USESKILL the server confirmed for the Assist (`AssistBody.onOwnSkill`). */
   skillOk(skill: number): void {
-    this.timers.ok(skill, this.now());
+    this.timers.ok(skill, this.now(), this.facts(skill)?.cooldownMs ?? 0);
     if (skill === this.lastSkill) this.castUntil = -Infinity;
   }
 
@@ -130,6 +195,8 @@ export class AssistDriver {
     this.walkPos = null;
     this.deadSince = null;
     this.townAsked = false;
+    this.presses = [];
+    this.itemWait = null;
     this.state = 'idle';
   }
 
@@ -137,6 +204,91 @@ export class AssistDriver {
   loggedOut(): void {
     this.reset();
     this.party.reset();
+    this.round = null;
+    this.rebuffAt = null;
+    this.mainWasDead = false;
+    this.stay = false;
+    this.timers.clear();
+    this.status_ = '';
+  }
+
+  // ---- custom (owner 2026-12-07): the task bar's presses and the window's quick buttons
+
+  /** A cast pressed: queued, cast at once by the next steps (after Resurrection), dropped after 10 s. */
+  press(skill: number, on: AssistOn = this.pressOn(skill)): void {
+    if (this.presses.length >= MAX_PRESSES) this.presses.shift();
+    this.presses.push({ skill, on, at: this.now() });
+  }
+
+  /** Rebuff All: every enabled buff recast now, even those still on. */
+  rebuffAll(): void {
+    this.startRound('press');
+  }
+
+  /**
+   * Whom a pressed skill goes on: Holy Cross on the main's target; a skill on its caster alone (Prevention) on the
+   * Assist; anything else on the main (a party skill reaches the main when it is in the party and near).
+   */
+  pressOn(skill: number): AssistOn {
+    if (skill === AssistSkill.HOLY_CROSS) return 'target';
+    return this.facts(skill)?.reach.kind === 'self' ? 'self' : 'main';
+  }
+
+  /** The skill's cooldown left (from the server's confirmation and the skill data at the learned level). */
+  cooldown(skill: number): AssistCooldown {
+    return this.timers.left(skill, this.now());
+  }
+
+  /** The skill at its learned level, when the Assist has learned it and may cast it. */
+  facts(skill: number): AssistSkillFacts | undefined {
+    const level = this.levelOf(skill);
+    return level > 0 ? assistSkillFacts(this.deps.body()?.data.skills.get(skill), level) : undefined;
+  }
+
+  /** The learned level of a skill the Assist may cast, else 0. */
+  levelOf(skill: number): number {
+    const body = this.deps.body();
+    const slot = body?.own()?.skills.find((s) => s.skill === skill && s.level > 0);
+    return slot !== undefined && assistUses(body?.data.skills.get(skill)) ? slot.level : 0;
+  }
+
+  /** Why the skill cannot be cast now (MP, FP, its timer, another cast), or null. */
+  notReady(skill: number): NotReady | null {
+    const body = this.deps.body(), own = body?.own(), facts = this.facts(skill);
+    if (body === undefined || own === undefined || facts === undefined) return 'cooldown';
+    const now = this.now();
+    if (own.mp < facts.reqMp) return 'mp';
+    if (own.fp < facts.reqFp) return 'fp';
+    if (this.timers.left(skill, now).leftMs > 0) return 'cooldown';
+    if (this.busy(body, now)) return 'busy';
+    return null;
+  }
+
+  /** The window's status line: following, staying, casting X, dead, left behind (or standing by). */
+  get status(): string {
+    return this.status_;
+  }
+
+  /** The Assist's distance to the main (m), or null when they are not in one world. */
+  distance(): number | null {
+    const body = this.deps.body(), main = this.deps.main(), self = body?.self();
+    if (body === undefined || main === undefined || self === undefined || main.worldId !== body.worldId()) return null;
+    const a = self.act.body.pos, b = main.pos;
+    return Math.hypot(a[0] - b[0], a[2] - b[2]);
+  }
+
+  /** The Items tab's use: a consumable from the Assist's bag; never a wearable. False when refused (with the reason). */
+  useItem(itemIndex: number): boolean {
+    const body = this.deps.body(), own = body?.own(), prop = body?.data.itemProps.get(itemIndex);
+    if (body === undefined || own === undefined || prop === undefined) return false;
+    if (prop.part >= 0) { this.deps.notice(WEARABLE_TEXT); return false; }
+    if (own.hp <= 0) { this.deps.notice('Your Assist is dead.'); return false; }
+    const stack = findStack(own.inventory ?? null, itemIndex);
+    if (stack === undefined) { this.deps.notice(`Your Assist has no ${prop.name} left.`); return false; }
+    if ((body.itemUse()?.cooldownLeft(itemIndex) ?? 0) > 0) { this.deps.notice(`${prop.name} is still cooling down.`); return false; }
+    if (body.itemUse()?.use(stack.objectId, 'bar') !== true) { this.deps.notice(`Your Assist cannot use ${prop.name} from here.`); return false; }
+    this.waitFor(itemIndex, null);
+    return true;
   }
 
   /** One rules step of the main's screen. */
@@ -144,9 +296,10 @@ export class AssistDriver {
     const body = this.deps.body(), world = body?.world(), own = body?.own(), self = body?.self();
     if (body === undefined || !body.playing || world === undefined || own === undefined || self === undefined) {
       this.state = 'idle';
+      this.status_ = '';
       return;
     }
-    const now = world.nowMs();
+    const now = this.now(), worldNow = world.nowMs();
     const s = this.deps.settings();
     const main = this.mainInView(body);
     const left = this.deps.limit.leftMin();
@@ -154,6 +307,15 @@ export class AssistDriver {
     const dead = isDie(self);
     if (dead) this.deadSince ??= now;
     else { this.deadSince = null; this.townAsked = false; }
+    this.rebuffAt ??= now;
+
+    // the main alive again: a full rebuff (owner: "always after Resurrection once I'm alive")
+    if (main !== null) {
+      if (this.mainWasDead && !main.dead) this.startRound('revive');
+      this.mainWasDead = main.dead;
+    }
+    if (this.round === null && now - this.rebuffAt >= s.rebuffMin * 60_000) this.startRound('timer');
+    this.presses = this.presses.filter((p) => now - p.at < PRESS_WAIT_MS);
 
     const partyIds = new Set<number>();
     for (const m of this.party.members) {
@@ -161,49 +323,89 @@ export class AssistDriver {
       const mover = world.moverByPlayerId(m.playerId);
       if (mover !== undefined && !mover.isSelf) partyIds.add(mover.objectId);
     }
-    body.stepsAlso = (m) => m.objectId === main?.objectId || partyIds.has(m.objectId);
+    const targetId = this.deps.main()?.targetId ?? null;
+    body.stepsAlso = (m) => m.objectId === main?.objectId || partyIds.has(m.objectId) || m.objectId === targetId;
 
+    const head = this.presses[0];
+    const target = head?.on === 'target' && targetId !== null ? world.movers.get(targetId) : undefined;
     const view: AssistView = {
       now,
-      own: { ...this.moverOf(self, now, true), dead, deadSince: this.deadSince, inParty: this.party.size() > 0 },
-      gauges: { hp: own.hp, maxHp: own.maxHp(), mp: own.mp, maxMp: own.maxMp(), fp: own.fp, maxFp: own.maxFp() },
-      bag: own.inventory ?? null,
-      itemCooldownLeft: (itemId) => body.itemUse()?.cooldownLeft(itemId) ?? 0,
-      pacer: this.pacer,
+      own: { ...this.moverOf(self, worldNow), dead, deadSince: this.deadSince, inParty: this.party.size() > 0 },
       main: main === null ? null : { ...main, inParty: this.party.isMember(main.playerId) },
-      party: [...partyIds].filter((id) => id !== main?.objectId)
-        .map((id) => world.movers.get(id)).filter((m): m is Mover => m !== undefined).map((m) => this.moverOf(m, now, true)),
-      known: (skill) => this.slotOf(skill) >= 0,
-      ready: (skill) => this.ready(skill, now),
-      reach: (skill): SkillReach => skillReach(body.data.skills.get(skill)),
-      resurrectSkill: this.slotOf(Si.ASS_HEAL_RESURRECTION) >= 0 ? Si.ASS_HEAL_RESURRECTION : null,
-      recent: (skill, targetId) => (this.recent.get(`${skill}:${targetId}`) ?? -Infinity) > now,
+      known: (skill) => this.levelOf(skill) > 0,
+      isBuff: (skill) => isAssistBuff(body.data.skills.get(skill), this.levelOf(skill)),
+      hostile: (skill) => isHostile(body.data.skills.get(skill)),
+      notReady: (skill) => this.notReady(skill),
+      reach: (skill) => this.facts(skill)?.reach ?? { kind: 'target' },
+      recent: (skill, id) => (this.recent.get(`${skill}:${id}`) ?? -Infinity) > now,
       standBy,
+      stay: this.stay,
+      press: head === undefined ? null : {
+        skill: head.skill, on: head.on,
+        target: target === undefined ? null : { ...this.moverOf(target, worldNow), monster: target.kind === 'monster' },
+      },
+      round: this.round,
     };
     const action = pickAssistAction(view, s);
     this.state = dead || main === null ? 'idle' : standBy ? 'standBy' : 'working';
-    this.say(standBy, s, view);
+    if (standBy !== this.wasStandBy) this.deps.notice(standBy ? STAND_BY_TEXT : BACK_TO_WORK_TEXT);
+    this.wasStandBy = standBy;
     this.stepUsage(now, this.state === 'working');
     this.carryOut(action, body, view, now);
+    if (!standBy) this.stepItems(body, s, dead, now, worldNow);
+    this.status_ = this.statusOf(body, dead, main === null, standBy, action, now);
+  }
+
+  /** A full rebuff: every buff of the Buffs tab that is on, on each of its sides, in the list's order. */
+  private startRound(why: 'revive' | 'press' | 'timer'): void {
+    const body = this.deps.body(), s = this.deps.settings();
+    const left: AssistRoundItem[] = [];
+    for (const row of s.buffs) {
+      const level = this.levelOf(row.skill);
+      if (level <= 0 || !isAssistBuff(body?.data.skills.get(row.skill), level)) continue;
+      const sides = buffSides(this.facts(row.skill)?.reach ?? { kind: 'target' });
+      if (row.onMain && sides.main) left.push({ skill: row.skill, on: 'main' });
+      if (row.onSelf && sides.self) left.push({ skill: row.skill, on: 'self' });
+    }
+    this.round = left.length === 0 ? null : { why, left };
+    this.rebuffAt = this.now();
+    if (why === 'press' && left.length === 0) this.deps.notice('Rebuff All: no buff is on in the Buffs tab.');
+  }
+
+  private dropRound(skill: number, on?: 'main' | 'self'): void {
+    const round = this.round;
+    if (round === null) return;
+    const at = round.left.findIndex((r) => r.skill === skill && (on === undefined || r.on === on));
+    if (at >= 0) round.left.splice(at, 1);
+    if (round.left.length === 0) { this.round = null; this.rebuffAt = this.now(); }
   }
 
   private carryOut(action: AssistAction, body: AssistBody, view: AssistView, now: number): void {
     switch (action.kind) {
-      case 'pot': {
-        if (body.itemUse()?.use(action.objectId, 'bar') === true) {
-          this.pacer.used(action.row, now, action.row === 'hp' ? view.gauges.hp : view.gauges.mp);
-        }
-        return;
-      }
       case 'cast': {
-        if (this.busy(body, now)) return;
+        // never a harmful skill but a pressed Holy Cross (the World refuses the rest too: the 2026-12-07 patch)
+        if (view.hostile(action.skill) && !(action.why === 'press' && action.skill === AssistSkill.HOLY_CROSS)) return;
         const index = this.slotOf(action.skill);
         if (index < 0) return;
         body.focus()?.select(action.targetId === view.own.objectId ? null : action.targetId);
         body.skillUse()?.useSlot(index);
         this.lastSkill = action.skill;
-        this.castUntil = now + CAST_WAIT_MS;
-        if (action.why === 'buff') this.recent.set(`${action.skill}:${action.targetId}`, now + ASSIST_RECENT_MS);
+        this.castUntil = now + CAST_WAIT_MS + (this.facts(action.skill)?.castMs ?? 0);
+        if (action.why === 'buff' || action.why === 'round' || action.why === 'press') {
+          this.recent.set(`${action.skill}:${action.targetId}`, now + ASSIST_RECENT_MS);
+        }
+        if (action.why === 'press') this.presses.shift();
+        if (action.why === 'round') this.dropRound(action.skill, action.targetId === view.own.objectId ? 'self' : 'main');
+        return;
+      }
+      case 'drop': {
+        if (action.what === 'press') {
+          this.presses.shift();
+          this.deps.notice(`${this.skillName(action.skill)}: ${action.reason}.`);
+        } else {
+          this.dropRound(action.skill);
+          if (action.reason !== '') this.deps.notice(`Rebuff: ${this.skillName(action.skill)}, ${action.reason}.`);
+        }
         return;
       }
       case 'follow': {
@@ -230,6 +432,56 @@ export class AssistDriver {
     }
   }
 
+  /** 8. The items' auto-use: one at a time, each waiting for its result (the count drops and it shows) or 3 s. */
+  private stepItems(body: AssistBody, s: AssistSettings, dead: boolean, now: number, worldNow: number): void {
+    const own = body.own(), self = body.self();
+    if (own === undefined || self === undefined) return;
+    const bag = own.inventory ?? null;
+    const gauges = { hp: own.hp, maxHp: own.maxHp(), mp: own.mp, maxMp: own.maxMp(), fp: own.fp, maxFp: own.maxFp() };
+    const buffs = self.buffs.list(worldNow);
+    const wait = this.itemWait;
+    if (wait !== null) {
+      const used = countOf(bag, wait.itemIndex) < wait.count;
+      const shows = wait.rule === 'effect' ? itemBuffOn(buffs, wait.itemIndex)
+        : wait.rule === null ? true : this.gaugeOf(gauges, wait.rule) > wait.gauge;
+      if (!(used && shows) && now < wait.until) return;
+      this.itemWait = null;
+    }
+    const pick = pickAssistItem({
+      dead, gauges, buffs,
+      stack: (itemIndex) => findStack(bag, itemIndex)?.objectId ?? null,
+      usable: (itemIndex) => (body.data.itemProps.get(itemIndex)?.part ?? 0) < 0 && (body.itemUse()?.cooldownLeft(itemIndex) ?? 0) <= 0,
+    }, s.items);
+    if (pick === null) return;
+    if (body.itemUse()?.use(pick.objectId, 'bar') === true) this.waitFor(pick.row.itemIndex, pick.row.rule);
+    else this.itemWait = { itemIndex: pick.row.itemIndex, count: -1, rule: null, gauge: 0, until: now + ITEM_WAIT_MS };
+  }
+
+  private waitFor(itemIndex: number, rule: AssistItemRule | null): void {
+    const own = this.deps.body()?.own();
+    const gauges = own === undefined ? null : { hp: own.hp, mp: own.mp, fp: own.fp };
+    this.itemWait = {
+      itemIndex, count: countOf(own?.inventory ?? null, itemIndex), rule,
+      gauge: rule === null || rule === 'effect' || gauges === null ? 0 : this.gaugeOf(gauges, rule), until: this.now() + ITEM_WAIT_MS,
+    };
+  }
+
+  private gaugeOf(g: { hp: number; mp: number; fp: number }, rule: 'hp' | 'mp' | 'fp'): number {
+    return rule === 'hp' ? g.hp : rule === 'mp' ? g.mp : g.fp;
+  }
+
+  private statusOf(body: AssistBody, dead: boolean, away: boolean, standBy: boolean, action: AssistAction, now: number): string {
+    if (dead) return 'Dead';
+    if (away) return 'Left behind';
+    const use = body.skillUse();
+    if (this.lastSkill !== null && (now < this.castUntil || (use !== undefined && use.execute !== 0))) {
+      return `Casting ${this.skillName(this.lastSkill)}`;
+    }
+    if (standBy) return 'Standing by';
+    if (this.stay) return 'Staying';
+    return 'Following';
+  }
+
   /** The main in the Assist's world and in its view, with the main's own numbers; else null. */
   private mainInView(body: AssistBody): (AssistMover & { playerId: number }) | null {
     const main = this.deps.main();
@@ -238,9 +490,9 @@ export class AssistDriver {
       buffs: main.buffs, flying: main.flying };
   }
 
-  private moverOf(m: Mover, now: number, inParty: boolean): AssistMover {
+  private moverOf(m: Mover, now: number): AssistMover {
     return { objectId: m.objectId, hp: m.hp, maxHp: m.maxHp ?? m.hp, pos: m.act.body.pos, dead: isDie(m),
-      buffs: m.buffs.list(now), flying: m.act.isFlying(), inParty };
+      buffs: m.buffs.list(now), flying: m.act.isFlying(), inParty: true };
   }
 
   /** The Assist's skill slot holding `skill` learned, and one the Assist may use (`assistUses`); else -1. */
@@ -250,37 +502,14 @@ export class AssistDriver {
     return index >= 0 && assistUses(body?.data.skills.get(skill)) ? index : -1;
   }
 
-  private levelOf(skill: number): { reqMp: number; reqFp: number; cooldown: number } | undefined {
-    const body = this.deps.body(), index = this.slotOf(skill);
-    const slot = index >= 0 ? body?.own()?.skills[index] : undefined;
-    return slot === undefined ? undefined : body?.data.skills.get(skill)?.levels[slot.level - 1];
-  }
-
-  private ready(skill: number, now: number): boolean {
-    const body = this.deps.body(), own = body?.own(), level = this.levelOf(skill);
-    if (body === undefined || own === undefined || level === undefined || this.busy(body, now)) return false;
-    return own.mp >= level.reqMp && own.fp >= level.reqFp && this.timers.ready(skill, now);
+  private skillName(skill: number): string {
+    return this.deps.body()?.data.skills.get(skill)?.name ?? 'That skill';
   }
 
   /** A cast sent and not answered, or a chain running (`chainBusy` of Auto Play's hooks). */
   private busy(body: AssistBody, now: number): boolean {
     const use = body.skillUse();
     return now < this.castUntil || (use !== undefined && (use.execute !== 0 || use.pending || use.reserved || use.commanding));
-  }
-
-  /** The notices, each once: standing by (and back), out of a potion set in its row (until the bag has it again). */
-  private say(standBy: boolean, s: AssistSettings, view: AssistView): void {
-    if (standBy !== this.wasStandBy) this.deps.notice(standBy ? STAND_BY_TEXT : BACK_TO_WORK_TEXT);
-    this.wasStandBy = standBy;
-    for (const row of ['hp', 'mp'] as const) {
-      const set = s.pots[row];
-      const value = row === 'hp' ? view.gauges.hp : view.gauges.mp, max = row === 'hp' ? view.gauges.maxHp : view.gauges.maxMp;
-      const empty = set.on && set.itemIndex > 0 && countOf(view.bag, set.itemIndex) === 0;
-      if (!empty) { this.outOf.delete(row); continue; }
-      if (this.outOf.has(row) || max <= 0 || value * 100 >= max * set.below) continue;
-      this.outOf.add(row);
-      this.deps.notice(outOfText(this.deps.body()?.data.itemProps.get(set.itemIndex)?.name ?? 'potions'));
-    }
   }
 
   /** The weekly hours: the working time, a tick a minute, the part-minute when it stops working (as Auto Play's `endRun`). */
@@ -299,6 +528,6 @@ export class AssistDriver {
   }
 
   private now(): number {
-    return this.deps.body()?.world()?.nowMs() ?? 0;
+    return (this.deps.clock ?? (() => performance.now()))();
   }
 }

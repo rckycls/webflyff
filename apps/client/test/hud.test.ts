@@ -13,7 +13,7 @@ import { AttackLoop } from '../src/world/combat/attackLoop';
 import { Focus } from '../src/world/combat/focus';
 import type { Texts } from '../src/world/gameData';
 import { AttackButton } from '../src/world/hud/attackButton';
-import { APPLETS, appletText } from '../src/world/hud/applets';
+import { APPLETS, AppId, appletText } from '../src/world/hud/applets';
 import { themeKey } from '../src/world/hud/art';
 import { bareIconKey } from '../src/world/hud/mobileTools';
 import { OWN_ICONS } from '../src/world/hud/ownIcons';
@@ -3652,6 +3652,42 @@ describe('TaskBar: the applet row and the action slot (2026-11-05)', () => {
     expect(after.map((s) => s?.id ?? null)).toEqual([0, 1, null, null, null]);
     rightClick(slot(bar, 'queue', 1));
     expect((sent[1] as { queue: Array<Shortcut | null> }).queue.map((s) => s?.id ?? null)).toEqual([0, null, null, null, null]);
+  });
+
+  // custom (owner 2026-12-07): Advance Assist 2, its entries on the bar
+  it('an Assist entry: carried to an applet slot it is sent as an applet; faded and greyed with why; a press runs it', () => {
+    const own = vagrantWithSkills(5, 0, [3, 0, 0]);
+    const record = recorder();
+    const ran: number[] = [];
+    const bar = new TaskBar(art, { ...record.actions, runApplet: (id) => void ran.push(id) });
+    bars.push(bar);
+    layer(800, 600).append(bar.element);
+    let loggedIn = false;
+    const data: TaskBarData = {
+      ...EDIT_DATA,
+      appletState: (id) => (id !== AppId.ASSIST_REBUFF ? null : loggedIn
+        ? { greyed: false, faded: false, tip: 'Rebuff All', cooldown: 0.5 }
+        : { greyed: true, faded: true, tip: 'Rebuff All\nYour Assist is not logged in.', cooldown: null }),
+    };
+    bar.update(own, data);
+    bar.carryApplet(AppId.ASSIST_REBUFF, pointer('pointerdown', 10, 10) as PointerEvent);
+    window.dispatchEvent(pointer('pointermove', 30, 30));
+    slot(bar, 'applet', 4).dispatchEvent(pointer('pointerup', 30, 30));
+    expect(record.sent).toEqual([{
+      type: 'ADDAPPLETTASKBAR', slot: 4,
+      shortcut: { kind: ShortcutKind.APPLET, id: AppId.ASSIST_REBUFF, type: 0, index: 4, userId: 0, data: 0, text: '' },
+    }]);
+    const entry = slot(bar, 'applet', 4);
+    expect(entry.hasAttribute('data-faded')).toBe(true);
+    expect(entry.hasAttribute('data-greyed')).toBe(true);
+    expect(entry.title).toBe('Rebuff All\nYour Assist is not logged in.');
+    loggedIn = true;
+    bar.update(own, data);
+    expect(entry.hasAttribute('data-faded')).toBe(false);
+    expect(entry.hasAttribute('data-greyed')).toBe(false);
+    expect(entry.hasAttribute('data-cooling')).toBe(true);
+    entry.click();
+    expect(ran).toEqual([AppId.ASSIST_REBUFF]);
   });
 });
 
