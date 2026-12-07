@@ -214,7 +214,7 @@ import {
   encodeBuyPVendorItem, encodeChatting, encodeCloseChattingRoom, encodeEnterChattingRoom, encodeOpenChattingRoom, encodePVendorClose,
   encodePVendorOpen, encodeQueryPVendorItem, encodeRegisterPVendorItem, encodeUnregisterPVendorItem,
 } from '@flyffweb/protocol';
-import { Minimap, minimapMaskKey } from './hud/minimap';
+import { Minimap, minimapMaskKey, navigatorBig } from './hud/minimap';
 import { MAP_PASSED_KEYS, WorldMap } from './hud/worldMap';
 import type { MapView } from './hud/worldMap';
 import { loadWorldMap } from './worldMapData';
@@ -5373,6 +5373,8 @@ this.follow(world, stage);
         !isOpengKey(mover.added.npc?.characterKey)).map(mover => ({
         id: mover.objectId, kind: navigatorKind(mover, this.party), name: mover.name, pos: mover.act.body.pos,
         goal: goalMonsters !== null && mover.kind === 'monster' && goalMonsters.has(mover.added.index),
+        // custom (owner 2026-12-08, "Add giant indicator on navigation"): giants and bosses by their mover prop's rank
+        big: mover.kind === 'monster' ? navigatorBig(this.data?.movers.get(mover.added.index)?.rank) : undefined,
       })));
     // 2026-11-10: in the Arena "Revive here" is always greyed (CWndRevival::OnDraw, WndField.cpp:12161-12172)
     // custom (owner 2026-12-01): and in a dungeon run with no Scroll of Resurrection left (the World refuses it)
