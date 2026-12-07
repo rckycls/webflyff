@@ -112,6 +112,9 @@ test('a game master: its own name and modes, and its commands sent as Neuz sends
   await say('/ci 2800 5');
   await expect.poll(() => sentLines(gateway).at(-1)).toBe('/ci 2800 5');
   expect(sentLines(gateway)).toHaveLength(count + 1);
+  // 2026-12-08: the World's own commands (Hide and Seek's short name) go as typed
+  await say('/hns start');
+  await expect.poll(() => sentLines(gateway).at(-1)).toBe('/hns start');
   // the server's answers: a green line (AddText, with its state byte), the core's player count (in the chat), a notice
   gateway.pushCache(script.later([{ objectId: NULL_ID, type: 0x00a0, fields: new ArWriter().u8(1).string('Players online: 3').toBytes() }]));
   await expect(gameLog).toContainText('Players online: 3');

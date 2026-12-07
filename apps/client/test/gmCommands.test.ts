@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CLIENT_HALVES, runClientHalf } from '../src/world/gmCommands';
 import type { ClientHalfContext } from '../src/world/gmCommands';
-import { lineAction } from '../src/world/hud/chatCommands';
+import { lineAction, suggest } from '../src/world/hud/chatCommands';
 import { CHAT_COMMANDS, EMOTICONS } from '../src/world/hud/chatCommandTable';
 
 const TEXTS: Record<string, { text: string; color: number }> = {
@@ -92,5 +92,19 @@ describe('the client halves of FuncTextCmd.cpp (2026-11-10)', () => {
       .toEqual({ kind: 'client', command: 'createitem', args: '2800 5', line: '/ci 2800 5' });
     expect(lineAction('/ud', ADMIN, CHAT_COMMANDS, EMOTICONS)).toEqual({ kind: 'send' });
     expect(lineAction('/ci 2800', 'F'.charCodeAt(0), CHAT_COMMANDS, EMOTICONS)).toEqual({ kind: 'drop' });
+  });
+
+  it("2026-12-08: the World's custom commands go to the server, by their names and authorization (FuncTextCmd.cpp)", () => {
+    const ADMIN = 'P'.charCodeAt(0), GM3 = 'N'.charCodeAt(0), PLAYER = 'F'.charCodeAt(0);
+    for (const line of ['/hns start', '/hideseek reload', '/dungeonreload', '/assistcooldown 5']) {
+      expect(lineAction(line, ADMIN, CHAT_COMMANDS, EMOTICONS)).toEqual({ kind: 'send' });
+      expect(lineAction(line, GM3, CHAT_COMMANDS, EMOTICONS)).toEqual({ kind: 'drop' });
+    }
+    for (const line of ['/dungeonreset Someone', '/assistcdclear']) {
+      expect(lineAction(line, GM3, CHAT_COMMANDS, EMOTICONS)).toEqual({ kind: 'send' });
+      expect(lineAction(line, PLAYER, CHAT_COMMANDS, EMOTICONS)).toEqual({ kind: 'drop' });
+    }
+    expect(suggest('/hid', ADMIN, CHAT_COMMANDS).rows.some((row) => row.name === 'hideseek')).toBe(true);
+    expect(suggest('/hns ', ADMIN, CHAT_COMMANDS).rows[0]?.command.usage).toBe('start | stop | spots | add | del | reload');
   });
 });

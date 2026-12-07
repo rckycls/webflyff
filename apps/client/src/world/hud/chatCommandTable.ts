@@ -1,6 +1,7 @@
 // FuncTextCmd.cpp's command table as V15 runs it in English (2026-11-05, docs/superpowers/specs/2026-11-05-ui-fixes-research.md
 // §5): `BEGINE_TEXTCMDFUNC_MAP` (_Interface/FuncTextCmd.cpp:5135-5284), the 111 entries before `open`, where both Neuz
-// and the world server stop outside Korea (:5561-5565). Each: its long and short names (typed exactly, case and all),
+// and the world server stop outside Korea (:5561-5565), and (2026-12-08) the World's 5 custom ones placed before `open`.
+// Each: its long and short names (typed exactly, case and all),
 // the authorization it needs, where it runs (TCM_CLIENT, _SERVER, _BOTH), what it takes and what it does (`m_pszDesc`,
 // translated: Neuz shows no description in English). The emoticons (`textEmotion.txt`) are the only other "/" lines Neuz
 // sends: as plain chat.
@@ -134,6 +135,13 @@ const ROWS: readonly Row[] = [
   ['NextCoupleLevel', 'ncl', 'P', 'S', '', 'Couple level up'],
   ['RemoveBuff', 'rb', 'P', 'B', '', 'Remove all your buffs'],
   ['HonorTitleSet', 'hts', 'P', 'B', '<title> <count>', 'Set a title counter'],
+  // 2026-12-08: the World's own commands, also before "open" (FuncTextCmd.cpp, "custom (owner ...)"): without a row
+  // here the line was dropped and never reached the World
+  ['dungeonreload', 'dungeonreload', 'P', 'S', '', 'Reload RunDungeon.lua'],
+  ['dungeonreset', 'dungeonreset', 'N', 'S', '<character name>', "Clear a character's dungeon runs"],
+  ['assistcooldown', 'assistcooldown', 'P', 'S', '[minutes 0-1440]', 'Show or set the Assist summon cooldown'],
+  ['assistcdclear', 'assistcdclear', 'N', 'S', '', 'Clear every Assist summon cooldown'],
+  ['hideseek', 'hns', 'P', 'S', 'start | stop | spots | add | del | reload', 'Hide and Seek'],
 ];
 
 const ROUTES = { C: 'client', S: 'server', B: 'both' } as const;
