@@ -18,6 +18,8 @@ import { itemBuffOn } from '../autoplay/buffs';
 import { countOf, findStack } from '../autoplay/potions';
 import { autoPlayUses } from '../autoplay/skillTimers';
 import { PartyState } from '../party/partyState';
+import { formatDefinedText } from '../hud/messages';
+import { ObjSta } from '../sim/constants';
 import { isDie } from '../WorldState';
 import type { Mover } from '../WorldState';
 import { pickAssistAction, pickAssistItem } from './assistBrain';
@@ -47,6 +49,43 @@ export const MAX_PRESSES = 4;
 export const ITEM_WAIT_MS = 3_000;
 /** After a refusal (CLEAR_USESKILL, TID_GAME_SKILLWAITTIME), this long before the skill is tried again (ms). */
 const REFUSED_MS = 3_000;
+/**
+ * custom (owner 2026-12-08, "heal ... not work. Rebuff not working too"): a cast handed to the skill use is only done once
+ * its USESKILL went out. The skill use takes it at the next step; idle again this long after with nothing sent, the cast
+ * was dropped: it is tried again after `TRY_AGAIN_MS`, `MAX_TRIES` times in all, then given up with a line. A walk to the
+ * target, or a skill held for the last motion's end, that lasts `TRY_STUCK_MS` counts as dropped too (ms).
+ */
+const TRY_SETTLE_MS = 300;
+const TRY_AGAIN_MS = 1_000;
+const MAX_TRIES = 3;
+const TRY_STUCK_MS = 6_000;
+/** A server text this soon before a CLEAR_USESKILL is the refusal's reason (the World sends both at once) (ms). */
+const REFUSAL_TEXT_MS = 1_000;
+/** The refusal's line when the server sent no text: its range check (`IsTargetInReach`) or a silent `DoUseSkill` fail. */
+export const SERVER_REFUSED_TEXT = 'the server refused it (too far from the target, or not allowed here)';
+export const NOT_CAST_TEXT = 'your Assist could not cast it';
+export const NOT_IN_TIME_TEXT = 'your Assist could not cast it in time';
+export const STUCK_TEXT = 'your Assist could not get to it in time';
+export const HELD_TEXT = "your Assist's last skill motion did not end";
+
+/** A line ending in a full stop, once (the game's texts often have their own). */
+const sentence = (text: string): string => /[.!?]\s*$/.test(text) ? text.trim() : `${text}.`;
+
+/** custom (owner 2026-12-08): a cast handed to the skill use, not sent yet (`AssistDriver.trying`). */
+interface CastTry {
+  skill: number;
+  index: number;
+  targetId: number;
+  why: 'res' | 'heal' | 'buff' | 'press' | 'round';
+  /** The press's or the round item's side, to take it off once sent. */
+  on: AssistOn;
+  at: number;
+  tries: number;
+  /** Dropped and waiting to be picked again. */
+  missed: boolean;
+  /** The skill use's own refusal (`SkillUse.onText`), said if it is given up. */
+  reason: string | null;
+}
 
 /**
  * `dwExeTarget` values of attack skills (`Resource/define.h:41-56`): EXT_MAGICSHOT 3, EXT_MAGICATK 4, EXT_AROUNDATK 11,
@@ -159,6 +198,11 @@ export class AssistDriver {
   private mainWasDead = false;
   private itemWait: ItemWait | null = null;
   private status_ = '';
+  /** custom (owner 2026-12-08): the cast handed to the skill use and not sent yet, and the last one sent (for its refusal). */
+  private trying: CastTry | null = null;
+  private sentSkill: number | null = null;
+  /** The last server text the Assist got, for a refusal that follows it. */
+  private lastText: { text: string; at: number } | null = null;
 
   constructor(private readonly deps: AssistDriverDeps) {
     this.party = new PartyState({
@@ -173,11 +217,22 @@ export class AssistDriver {
   /** Every message of the Assist's session: its party, and the server's answer to its casts. */
   message(objectId: number, message: WorldMessage): void {
     this.party.apply(message);
-    const self = this.deps.body()?.self();
+    const body = this.deps.body(), self = body?.self(), now = this.now();
+    // custom (owner 2026-12-08, "check messages for errors or fails or rejected commands"): the Assist's session is not
+    // drawn, so the World's texts to it went nowhere. A refusal of its cast is said with the text that came with it.
+    if (message.type === 'definedText' && body !== undefined) {
+      const text = formatDefinedText(body.data.texts, message.textId, message.args).text;
+      if (text !== '') this.lastText = { text, at: now };
+    }
+    if (message.type === 'clearUseSkill' && objectId === self?.objectId && this.sentSkill !== null) {
+      const text = this.lastText !== null && now - this.lastText.at <= REFUSAL_TEXT_MS ? this.lastText.text : SERVER_REFUSED_TEXT;
+      this.deps.notice(`${this.skillName(this.sentSkill)}: ${sentence(text)}`);
+      this.sentSkill = null;
+    }
     const refused = (message.type === 'clearUseSkill' && objectId === self?.objectId)
       || (message.type === 'definedText' && message.textId === TID_GAME_SKILLWAITTIME);
     if (refused && this.lastSkill !== null) {
-      this.timers.refused(this.lastSkill, this.now());
+      this.timers.refused(this.lastSkill, now);
       this.castUntil = -Infinity;
     }
   }
@@ -186,6 +241,32 @@ export class AssistDriver {
   skillOk(skill: number): void {
     this.timers.ok(skill, this.now(), this.facts(skill)?.cooldownMs ?? 0);
     if (skill === this.lastSkill) this.castUntil = -Infinity;
+    if (skill === this.sentSkill) this.sentSkill = null;
+  }
+
+  /**
+   * custom (owner 2026-12-08): the Assist's USESKILL went out (`AssistBody.onSkillSent`): the cast is done here, and the
+   * press or the round's item it was is taken off (until now it stayed, so a dropped cast is tried again).
+   */
+  skillSent(skillIndex: number): void {
+    const t = this.trying;
+    if (t === null || t.index !== skillIndex) return;
+    this.trying = null;
+    this.sentSkill = t.skill;
+    if (t.why === 'buff' || t.why === 'round' || t.why === 'press') this.recent.set(`${t.skill}:${t.targetId}`, this.now() + ASSIST_RECENT_MS);
+    this.finish(t);
+  }
+
+  /** custom (owner 2026-12-08): the skill use's own refusal text (`SkillUse.onText`, a TID name), kept for its line. */
+  skillText(id: string): void {
+    const entry = this.deps.body()?.data.texts.get(id);
+    if (this.trying !== null && !this.trying.missed) this.trying.reason = entry !== undefined && entry.text !== '' ? entry.text : id;
+  }
+
+  /** custom (owner 2026-12-08): the skill use dropped the cast (`SkillUse.onRefused`) with nothing sent. */
+  skillRefused(skillIndex: number): void {
+    const t = this.trying;
+    if (t !== null && !t.missed && t.index === skillIndex) this.missed(t, this.now(), null);
   }
 
   /** The Assist left or changed worlds: its moves start over. */
@@ -197,6 +278,8 @@ export class AssistDriver {
     this.townAsked = false;
     this.presses = [];
     this.itemWait = null;
+    this.trying = null;
+    this.sentSkill = null;
     this.state = 'idle';
   }
 
@@ -315,6 +398,14 @@ export class AssistDriver {
       this.mainWasDead = main.dead;
     }
     if (this.round === null && now - this.rebuffAt >= s.rebuffMin * 60_000) this.startRound('timer');
+    this.checkTry(body, now);
+    // custom (owner 2026-12-08): a press that waited too long is said, not lost without a word
+    for (const p of this.presses) {
+      if (now - p.at < PRESS_WAIT_MS) continue;
+      const t = this.trying;
+      const reason = t !== null && t.why === 'press' && t.skill === p.skill && t.reason !== null ? t.reason : NOT_IN_TIME_TEXT;
+      this.deps.notice(`${this.skillName(p.skill)}: ${sentence(reason)}`);
+    }
     this.presses = this.presses.filter((p) => now - p.at < PRESS_WAIT_MS);
 
     const partyIds = new Set<number>();
@@ -380,22 +471,83 @@ export class AssistDriver {
     if (round.left.length === 0) { this.round = null; this.rebuffAt = this.now(); }
   }
 
+  /**
+   * custom (owner 2026-12-08): the cast handed to the skill use, at each step: still being taken (a walk to the target, or
+   * a skill held for the last motion's end), or dropped with nothing sent (`skillSent` takes a sent one off), which is
+   * tried again or given up (`missed`). A walk or a hold that lasts `TRY_STUCK_MS` is ended and counts as dropped.
+   */
+  private checkTry(body: AssistBody, now: number): void {
+    const t = this.trying, use = body.skillUse();
+    if (t === null || t.missed || use === undefined || use.pending) return;
+    if (use.commanding || use.reserved) {
+      if (now - t.at < TRY_STUCK_MS) return;
+      const self = body.self();
+      const held = use.reserved && self !== undefined && (self.act.state & ObjSta.ATK_ALL) !== 0;
+      use.clearCmd();
+      use.worldPressed();
+      this.missed(t, now, held ? HELD_TEXT : STUCK_TEXT);
+      return;
+    }
+    if (now - t.at >= TRY_SETTLE_MS) this.missed(t, now, null);
+  }
+
+  /** A cast dropped with nothing sent: tried again after `TRY_AGAIN_MS`, or after `MAX_TRIES` given up with its reason. */
+  private missed(t: CastTry, now: number, reason: string | null): void {
+    t.missed = true;
+    t.reason ??= reason;
+    if (t.tries < MAX_TRIES) {
+      this.castUntil = now + TRY_AGAIN_MS;
+      return;
+    }
+    this.trying = null;
+    this.castUntil = -Infinity;
+    this.timers.refused(t.skill, now);
+    this.giveUp(t, t.reason ?? NOT_CAST_TEXT);
+  }
+
+  /** A sent cast's press or round item, taken off; a kept-up buff sent takes the same buff off a running rebuff. */
+  private finish(t: Pick<CastTry, 'skill' | 'why' | 'on'>): void {
+    if (t.why === 'press') {
+      const at = this.presses.findIndex((p) => p.skill === t.skill && p.on === t.on);
+      if (at >= 0) this.presses.splice(at, 1);
+    } else if (t.why === 'round' || t.why === 'buff') this.dropRound(t.skill, t.on === 'self' ? 'self' : 'main');
+  }
+
+  /** A cast that could not be done: its press or round item taken off, and the reason said. */
+  private giveUp(t: Pick<CastTry, 'skill' | 'why' | 'on'>, reason: string): void {
+    this.finish(t);
+    const name = this.skillName(t.skill);
+    this.deps.notice(t.why === 'round' ? `Rebuff: ${name}, ${sentence(reason)}` : `${name}: ${sentence(reason)}`);
+  }
+
   private carryOut(action: AssistAction, body: AssistBody, view: AssistView, now: number): void {
     switch (action.kind) {
       case 'cast': {
         // never a harmful skill but a pressed Holy Cross (the World refuses the rest too: the 2026-12-07 patch)
         if (view.hostile(action.skill) && !(action.why === 'press' && action.skill === AssistSkill.HOLY_CROSS)) return;
-        const index = this.slotOf(action.skill);
-        if (index < 0) return;
-        body.focus()?.select(action.targetId === view.own.objectId ? null : action.targetId);
-        body.skillUse()?.useSlot(index);
+        const on: AssistOn = action.why === 'press' ? this.presses[0]?.on ?? 'main' : action.targetId === view.own.objectId ? 'self' : 'main';
+        const index = this.slotOf(action.skill), use = body.skillUse();
+        if (index < 0 || use === undefined) {
+          // custom (owner 2026-12-08): said, where it used to wait without a word
+          if (action.why === 'press' || action.why === 'round') this.giveUp({ skill: action.skill, why: action.why, on }, NOT_CAST_TEXT);
+          return;
+        }
+        // custom (owner 2026-12-08): no key is ever held for the Assist, so Neuz's hold timer (`m_SkillTimer`, 1 s, which
+        // only a key let go stops) is off: with it, a cast that came within 1 s of the last USESKILL, or of the world
+        // opening, was dropped on arrival without a word (a press right after the world opened, or after a refusal)
+        use.keyUp();
+        const was = this.trying;
+        const again = was !== null && was.missed && was.skill === action.skill && was.targetId === action.targetId;
+        this.trying = {
+          skill: action.skill, index, targetId: action.targetId, why: action.why, on, at: now,
+          tries: again ? was.tries + 1 : 1, missed: false, reason: again ? was.reason : null,
+        };
         this.lastSkill = action.skill;
         this.castUntil = now + CAST_WAIT_MS + (this.facts(action.skill)?.castMs ?? 0);
-        if (action.why === 'buff' || action.why === 'round' || action.why === 'press') {
-          this.recent.set(`${action.skill}:${action.targetId}`, now + ASSIST_RECENT_MS);
-        }
-        if (action.why === 'press') this.presses.shift();
-        if (action.why === 'round') this.dropRound(action.skill, action.targetId === view.own.objectId ? 'self' : 'main');
+        // last: a refusal the skill use says at once (`skillRefused`) sets the wait before the next try
+        body.focus()?.select(action.targetId === view.own.objectId ? null : action.targetId);
+        use.useSlot(index);
+        // the press or the round's item stays until its USESKILL goes out (`skillSent`)
         return;
       }
       case 'drop': {

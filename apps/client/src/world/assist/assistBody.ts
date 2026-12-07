@@ -73,6 +73,13 @@ export class AssistBody {
   onMessage: ((objectId: number, message: WorldMessage) => void) | undefined;
   /** A USESKILL the server confirmed for the Assist itself. */
   onOwnSkill: ((skill: number) => void) | undefined;
+  /**
+   * custom (owner 2026-12-08): the Assist's USESKILL sent (its skill slot), and the skill use's own refusals (`SkillUse
+   * onText`, a TID name, and `onRefused`), which went nowhere: nothing of the Assist is drawn.
+   */
+  onSkillSent: ((skillIndex: number) => void) | undefined;
+  onSkillText: ((id: string) => void) | undefined;
+  onSkillRefused: ((skillIndex: number) => void) | undefined;
   /** The session ended (the Assist is out of the world). */
   onEnded: ((message: string) => void) | undefined;
   /** In a world and stepping (the first entry, or after a world change). */
@@ -243,7 +250,10 @@ export class AssistBody {
       sendRangeAttack: (targetId, power, id) => session.sendRangeAttack(targetId, power, id),
     };
     const skillSends: SkillUseSession = {
-      sendUseSkill: (index, targetId, useType, control) => session.sendUseSkill(index, targetId, useType, control),
+      sendUseSkill: (index, targetId, useType, control) => {
+        session.sendUseSkill(index, targetId, useType, control);
+        this.onSkillSent?.(index); // custom (owner 2026-12-08)
+      },
       sendDoUseSkillPoint: (skills) => session.sendDoUseSkillPoint(skills),
       sendEndSkillQueue: () => session.sendEndSkillQueue(),
       sendDestObj: (targetId, range) => sends.sendDestObj(targetId, range),
@@ -255,6 +265,8 @@ export class AssistBody {
     });
     const attack = new AttackLoop(sends, focus, world, () => this.own_, entry.clock, this.deps.data.movers, skillUse);
     skillUse.attack = attack;
+    skillUse.onText = (id) => this.onSkillText?.(id); // custom (owner 2026-12-08)
+    skillUse.onRefused = (skillIndex) => this.onSkillRefused?.(skillIndex);
     world.onUseSkill = (casterId, message, started) => {
       skillUse.onUseSkill(casterId, message, started);
       if (started && casterId === world.self()?.objectId) this.onOwnSkill?.(message.skill);
