@@ -2713,11 +2713,12 @@ describe('SkillWindow (CWndSkillTreeEx, WndField.cpp:6649-8393)', () => {
       ['A powerful, downward strike.', 'rgb(255, 255, 255)'],
     ]);
     expect((tooltip.children[0] as HTMLElement).style.fontWeight).toBe('bold');
-    // at level 4 the open skill's icon shows on the mouse over it only (m_dwMouseSkill, :7834-7843)
+    // 2026-12-07 (skill tabs): every skill's icon is drawn, dim at level 0 (V15 drew an open one at 0 on the mouse over it only)
     expect(skillOf(tree, 1).querySelector<HTMLElement>('.hud-skill-icon')!.style.backgroundImage).toContain('skill_vagonecleanh');
     skillOf(tree, 1).dispatchEvent(pointer('pointerleave', 0, 0));
     expect(tooltip.hidden).toBe(true);
-    expect(skillOf(tree, 1).querySelector<HTMLElement>('.hud-skill-icon')!.style.backgroundImage).toBe('');
+    expect(skillOf(tree, 1).querySelector<HTMLElement>('.hud-skill-icon')!.style.backgroundImage).toContain('skill_vagonecleanh');
+    expect(skillOf(tree, 1).hasAttribute('data-dim')).toBe(true);
     // Flurry at character level 4: not open (no "Lv"), Clean Hit 0 of 3 and the level 5 in red
     skillOf(tree, 2).dispatchEvent(pointer('pointerenter', 120, 110));
     expect(lines()).toEqual([
@@ -2743,8 +2744,9 @@ describe('SkillWindow (CWndSkillTreeEx, WndField.cpp:6649-8393)', () => {
     layer(800, 600).append(tree.frame.element, tree.warning.element);
     tree.toggle(own);
     const shown = [...tree.frame.element.querySelectorAll<HTMLElement>('.hud-skill')];
+    // 2026-12-07: in the Vagrant's tab, a row centred in its panel
     expect(shown.map((element) => [element.dataset.skill, element.style.left, element.style.top])).toEqual([
-      ['1', '62px', '103px'], ['2', '112px', '103px'], ['3', '164px', '103px'],
+      ['1', '53px', '95px'], ['2', '109px', '95px'], ['3', '165px', '95px'],
     ]);
     expect(shown.map((element) => element.getAttribute('aria-label'))).toEqual(['Clean Hit', 'Flurry', 'Over Cut']);
     // nothing chooses slot 3 (Quick Step), so + raises the three only
@@ -2753,22 +2755,23 @@ describe('SkillWindow (CWndSkillTreeEx, WndField.cpp:6649-8393)', () => {
     expect(tree.skillPlan!.result().slice(3, 7).map((slot) => slot.level)).toEqual([0, 0, 0, 0]);
   });
 
-  it('draws the window as resdata.inc lays it out: 256 x 524 at the bottom right, the arrows picture, the level digits', () => {
+  it('draws the window: 256 wide and as tall as its tabs at the bottom right, the tabs, the arrows, the level digits', () => {
     const own = vagrantWithSkills(5, 4, [1, 0, 0]);
     own.skills[0]!.level = 1;
     const parent = layer(800, 600);
     setLayoutBottom(parent, 48);
     const { tree } = skillWindowOn(own, recordingHand().hand, parent);
     const element = tree.frame.element;
-    // APP_SKILL3 256 x 624, less the hero section (:8017-8022); at the layout's bottom right (:8034-8040)
-    expect([element.style.width, element.style.height, element.style.left, element.style.top]).toEqual(['256px', '524px', '544px', '28px']);
+    // APP_SKILL3's 256 wide; 2026-12-07 (skill tabs) as tall as the Vagrant's tab needs; at the layout's bottom right (:8034-8040)
+    expect([element.style.width, element.style.height, element.style.left, element.style.top]).toEqual(['256px', '170px', '544px', '382px']);
     expect(element.querySelector('.hud-window-title')!.textContent).toBe('Skill Tree');
-    expect(element.querySelector<HTMLElement>('.hud-skills-picture')!.style.backgroundImage).toBe('url("/assets/ui/imgskillvagrant.png")');
-    // the sections' titles: the Vagrant's job name, then none (InitItem, :6769-6776), each with its arrow; the Hero
-    // section (2026-11-30) is a Master's or a Hero's only, hidden for a Vagrant
-    const shownIn = (selector: string) => [...element.querySelectorAll(selector)].filter((e) => e.closest('[hidden]') === null);
-    expect(shownIn('.hud-skills-group-title').map((title) => title.textContent)).toEqual(['Vagrant', '', '', 'Skill Point']);
-    expect(shownIn('.hud-skills-arrow')).toHaveLength(3);
+    // the tabs: the Vagrant's job name (InitItem, :6769-6776), then the jobs not reached, greyed
+    const tabs = [...element.querySelectorAll<HTMLButtonElement>('.hud-skills-tabs .hud-tab-title')];
+    expect(tabs.map((tab) => [tab.textContent, tab.disabled])).toEqual([['Vagrant', false], ['First Job', true], ['Second Job', true]]);
+    // the Vagrant's two arrows, drawn by code (no more ImgSkillVagrant.tga)
+    expect([...element.querySelectorAll('.hud-skills-tree[data-tab="0"] [data-link]')].map((link) => link.getAttribute('data-link')))
+      .toEqual(['1>2', '2>3']);
+    expect(element.querySelector('.hud-skills-picture, .hud-skills-arrow')).toBe(null);
     // Clean Hit at level 1: its icon and the digit frame 0, 2 px up and left
     const digit = (id: number) => skillOf(tree, id).querySelector<HTMLElement>('.hud-skill-digit')!;
     expect(skillOf(tree, 1).querySelector<HTMLElement>('.hud-skill-icon')!.style.backgroundImage)
@@ -2778,10 +2781,11 @@ describe('SkillWindow (CWndSkillTreeEx, WndField.cpp:6649-8393)', () => {
     choose(tree, 1);
     skillButton(tree, 'plus').click();
     expect([digit(1).dataset.frame, digit(1).style.backgroundPosition]).toEqual(['21', '-29px -29px']);
-    // the chosen skill in WIDC_CUSTOM1 with its digit; Flurry at level 0 shows no digit, and not open no icon
+    // the chosen skill in WIDC_CUSTOM1 with its digit; Flurry at level 0 shows no digit; Over Cut, not open, its icon dim
     expect(element.querySelector<HTMLElement>('.hud-skills-chosen')!.style.backgroundImage).toContain('skill_vagonecleanh');
     expect(digit(2).hidden).toBe(true);
-    expect(skillOf(tree, 3).querySelector<HTMLElement>('.hud-skill-icon')!.style.backgroundImage).toBe('');
+    expect(skillOf(tree, 3).querySelector<HTMLElement>('.hud-skill-icon')!.style.backgroundImage).not.toBe('');
+    expect([skillOf(tree, 3).hasAttribute('data-dim'), skillOf(tree, 3).hasAttribute('data-active')]).toEqual([true, false]);
     // the maximum level is frame 19 (:7828-7831)
     const top = vagrantWithSkills(15, 0, [10, 0, 0]);
     tree.frame.close();
@@ -2896,14 +2900,14 @@ describe('SkillWindow (CWndSkillTreeEx, WndField.cpp:6649-8393)', () => {
     const tooltip = tree.frame.element.querySelector<HTMLElement>('.hud-skill-tooltip')!;
     let width = 200;
     Object.defineProperty(tooltip, 'offsetWidth', { configurable: true, get: () => width });
-    // Over Cut at 164: 164 + 200 is past 244, so it starts at 44
-    skillOf(tree, 3).dispatchEvent(pointer('pointerenter', 170, 110));
+    // Over Cut at 165: 165 + 200 is past 244, so it starts at 44
+    skillOf(tree, 3).dispatchEvent(pointer('pointerenter', 170, 100));
     expect(tooltip.style.left).toBe('44px');
     skillOf(tree, 3).dispatchEvent(pointer('pointerleave', 0, 0));
-    // Clean Hit at 62 with a tooltip of 100: where it is
+    // Clean Hit at 53 with a tooltip of 100: where it is
     width = 100;
-    skillOf(tree, 1).dispatchEvent(pointer('pointerenter', 70, 110));
-    expect(tooltip.style.left).toBe('62px');
+    skillOf(tree, 1).dispatchEvent(pointer('pointerenter', 60, 100));
+    expect(tooltip.style.left).toBe('53px');
   });
 
   it("the box's picture is WIDC_WARNING's WndQueItmwarning.tga at (8, 18), 64 x 64 (resdata.inc:23266)", () => {

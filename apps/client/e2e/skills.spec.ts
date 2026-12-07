@@ -215,16 +215,21 @@ test.describe('skills against the pretend world server', () => {
       await expect(tree).toHaveClass(/hud-skills-landscape/);
       const box = (await tree.boundingBox())!;
       const hud = (await page.locator('.world-hud').boundingBox())!;
-      const bar = (await page.locator('.hud-taskbar-strip').boundingBox())!;
       expect(Math.abs(box.x + box.width / 2 - (hud.x + hud.width / 2))).toBeLessThanOrEqual(1);
-      expect(Math.abs(box.y + box.height / 2 - (hud.y + bar.y) / 2)).toBeLessThanOrEqual(1);
-      // the three shown (the Hero section's is a Master's or a Hero's, 2026-11-30)
-      const panels = await tree.locator('.hud-skills-panel:visible').all();
-      const boxes = await Promise.all(panels.map((panel) => panel.boundingBox()));
-      expect(boxes).toHaveLength(3);
-      expect(boxes[1]!.x).toBeGreaterThanOrEqual(boxes[0]!.x + boxes[0]!.width);
-      expect(boxes[2]!.x).toBeGreaterThanOrEqual(boxes[1]!.x + boxes[1]!.width);
-      expect(boxes[0]!.y).toBeCloseTo(boxes[2]!.y, 0);
+      // 2026-12-02 (phone-window-scale): 8 px down, as every phone window (phoneWindows.ts); the old three-panel window
+      // was tall enough to look centred, the tabbed one is not
+      const top = await tree.evaluate((el) => el.getBoundingClientRect().top - el.parentElement!.getBoundingClientRect().top);
+      expect(Math.round(top)).toBe(8);
+      // 2026-12-07 (skill tabs): the header in a column on the left, the tabs and one panel right of it; a Vagrant's
+      // first and second job's tabs greyed
+      const panel = (await tree.locator('.hud-skills-panel').boundingBox())!;
+      const strip = (await tree.locator('.hud-skills-tabs').boundingBox())!;
+      const finish = (await tree.locator('[data-button="finish"]').boundingBox())!;
+      expect(panel.x).toBeGreaterThanOrEqual(finish.x + finish.width);
+      expect(Math.abs(strip.x - panel.x)).toBeLessThanOrEqual(1);
+      expect(strip.y + strip.height).toBeLessThanOrEqual(panel.y + 1);
+      expect(box.width).toBeLessThan(800);
+      await expect(tree.locator('.hud-skills-tabs .hud-tab-title:disabled')).toHaveCount(2);
       await expect(tree).not.toHaveAttribute('data-scrolls');
       await page.screenshot({ path: test.info().outputPath('mobile-skills.png') });
     }

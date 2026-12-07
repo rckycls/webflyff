@@ -131,55 +131,64 @@ test('the phone bag: its buttons close the tooltip, it scrolls a row at a time, 
   expect(await visibility()).toBe('visible');
 });
 
-test('the Skill window: the first and second jobs\' sections have their arrows on the phone, under the skills', async ({ page, isMobile }, info) => {
+test('the Skill window: each job\'s tab has its tree\'s arrows, under the skills, on the desktop and the phone', async ({ page, isMobile }, info) => {
   await enter(page);
   const tree = page.locator('.hud-skills');
   if (isMobile) await shortcut(page, 'Skill').click();
   else await page.keyboard.press('k');
   await expect(tree).toBeVisible();
-  if (!isMobile) {
-    // the desktop: the job panels' pictures, no arrows of the phone's
-    await expect(tree.locator('.hud-skills-tree')).toHaveCount(0);
-    await expect(tree.locator('.hud-skills-job-panel')).toBeVisible();
-    await expect(tree.locator('.hud-skills-pro-panel')).toBeVisible();
-    return;
-  }
-  await expect(tree.locator('.hud-skills-job-panel, .hud-skills-pro-panel')).toHaveCount(2);
-  for (const section of [1, 2]) {
-    const links = tree.locator(`.hud-skills-tree[data-section="${section}"] [data-link]`);
+  // 2026-12-07 (skill tabs): it opens on the Elementor's tab; no V15 panel pictures any more
+  const title = (tab: number) => tree.locator(`.hud-skills-tabs .hud-tab-title[data-tab="${tab}"]`);
+  await expect(title(2)).toHaveAttribute('aria-selected', 'true');
+  await expect(tree.locator('.hud-skills-job-panel, .hud-skills-pro-panel')).toHaveCount(0);
+  for (const tab of [1, 2]) {
+    const links = tree.locator(`.hud-skills-tree[data-tab="${tab}"] [data-link]`);
     expect(await links.count()).toBeGreaterThan(10);
   }
   // Mental Strike leads to Blinkpool and the five first element skills; Firebird to Burningfield; the masters have none
   const named = await tree.locator('[data-link]').evaluateAll((links) => links.map((link) => link.getAttribute('data-link')));
   expect(named).toEqual(expect.arrayContaining(['121>107', '121>64', '121>69', '121>118', '121>119', '121>120', '168>170', '170>183', '176>183']));
   expect(named.some((name) => /^\d+>(169|172|175|178|181)$/.test(name ?? ''))).toBe(false);
-  // each skill of a section inside it, none over another
-  const boxes = await tree.locator('.hud-skill').evaluateAll((skills) => skills.map((skill) => {
-    const rect = skill.getBoundingClientRect();
-    return { id: (skill as HTMLElement).dataset.skill, left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
-  }));
-  for (const [i, a] of boxes.entries()) {
-    for (const b of boxes.slice(i + 1)) {
-      const apart = a.right <= b.left + .5 || b.right <= a.left + .5 || a.bottom <= b.top + .5 || b.bottom <= a.top + .5;
-      expect(apart, `${a.id} and ${b.id} overlap`).toBe(true);
+  const panel = (await tree.locator('.hud-skills-panel').boundingBox())!;
+  for (const [tab, ids] of [[1, MAGICIAN], [2, ELEMENTOR]] as const) {
+    await title(tab).click();
+    await expect(title(tab)).toHaveAttribute('aria-selected', 'true');
+    // the tab's skills shown, inside the panel, none over another; the other tabs' hidden
+    const boxes = await tree.locator('.hud-skill:visible').evaluateAll((skills) => skills.map((skill) => {
+      const rect = skill.getBoundingClientRect();
+      return { id: (skill as HTMLElement).dataset.skill, left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+    }));
+    expect(boxes.map((b) => Number(b.id)).sort((a, b) => a - b)).toEqual([...ids].sort((a, b) => a - b));
+    for (const [i, a] of boxes.entries()) {
+      for (const b of boxes.slice(i + 1)) {
+        const apart = a.right <= b.left + .5 || b.right <= a.left + .5 || a.bottom <= b.top + .5 || b.bottom <= a.top + .5;
+        expect(apart, `${a.id} and ${b.id} overlap`).toBe(true);
+      }
     }
-  }
-  for (const section of [1, 2]) {
-    const panel = (await tree.locator(`.hud-skills-panel[data-section="${section}"]`).boundingBox())!;
-    const ids = section === 1 ? MAGICIAN : ELEMENTOR;
-    for (const skill of boxes.filter((b) => ids.includes(Number(b.id)))) {
+    for (const skill of boxes) {
       expect(skill.left).toBeGreaterThanOrEqual(panel.x);
       expect(skill.right).toBeLessThanOrEqual(panel.x + panel.width + .5);
+      expect(skill.top).toBeGreaterThanOrEqual(panel.y);
       expect(skill.bottom).toBeLessThanOrEqual(panel.y + panel.height + .5);
     }
+    // the arrows take no press: a finger at any skill's centre lands on that skill
+    const missed = await tree.locator('.hud-skill:visible').evaluateAll((skills) => skills.filter((skill) => {
+      const rect = skill.getBoundingClientRect();
+      return document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)?.closest('.hud-skill') !== skill;
+    }).map((skill) => (skill as HTMLElement).dataset.skill));
+    expect(missed).toEqual([]);
+    // every shown icon has a picture, loaded before the screenshot (a game still loading can be slower than one frame)
+    const loaded = await tree.locator('.hud-skill:visible .hud-skill-icon').evaluateAll((icons) => Promise.all(icons.map((icon) => {
+      const url = /url\("(.+)"\)/.exec((icon as HTMLElement).style.backgroundImage)?.[1];
+      if (url === undefined) return false;
+      const image = new Image();
+      image.src = url;
+      return image.decode().then(() => image.naturalWidth > 0, () => false);
+    })));
+    expect(loaded.every(Boolean)).toBe(true);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await page.screenshot({ path: info.outputPath(`skills-tab${tab}.png`) });
   }
-  // the arrows take no press: a finger at any skill's centre lands on that skill
-  const missed = await tree.locator('.hud-skill').evaluateAll((skills) => skills.filter((skill) => {
-    const rect = skill.getBoundingClientRect();
-    return document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)?.closest('.hud-skill') !== skill;
-  }).map((skill) => (skill as HTMLElement).dataset.skill));
-  expect(missed).toEqual([]);
-  await page.screenshot({ path: info.outputPath('skills.png') });
 });
 
 test('Attack and Jump wear the windows\' colours; Attack 20% bigger in the corner, Jump out by the quick slots', async ({ page, isMobile }, info) => {
