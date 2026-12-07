@@ -2,11 +2,15 @@
 // custom (owner 2026-12-02): the Advance Assist window. 2026-12-07 (Advance Assist 2): log in with Remember, "Log in as"
 // and Forget, the picker, the card (gauges, buffs, Summon's countdown), Log's Clear and Join Party, Buffs (on me / on the
 // Assist, the order), Heal (learned only), Items (Use, a rule added), Setup (rebuff, presets) and the quick buttons.
+// 2026-12-08 (Advance Assist 3): every Log in asks the price first, the cost line, usable items only, Follow / Stay lit, To
+// bar on a phone only.
 import { describe, expect, it } from 'vitest';
 import type { CharacterSummary } from '@flyffweb/protocol';
-import { AdvanceAssistWindow, countdown } from '../src/world/hud/advanceAssist/advanceAssistWindow';
+import { AdvanceAssistWindow, NO_USABLE_ITEMS, countdown } from '../src/world/hud/advanceAssist/advanceAssistWindow';
 import type { AdvanceAssistModel, AssistCard, AssistSkillChoice } from '../src/world/hud/advanceAssist/advanceAssistWindow';
+import { ASSIST_COST_LINE, assistCostText } from '../src/world/assist/advanceAssist';
 import type { AssistPair } from '../src/world/assist/advanceAssist';
+import type { AssistChoice } from '../src/world/hud/advanceAssist/advanceAssistWindow';
 import type { AssistStatus } from '../src/world/assist/assistSession';
 import { defaultAssistSettings, deletePreset, loadPreset, savePreset } from '../src/world/assist/assistSettings';
 import type { AssistSettings } from '../src/world/assist/assistSettings';
@@ -31,6 +35,10 @@ function setup() {
   const calls: string[] = [];
   let cooldown = 0;
   let saved: string | null = null;
+  let phone = false;
+  let bag: AssistChoice[] = [{ id: 500, name: 'Refresher', icon: null, count: 9 }];
+  const asked: string[] = [];
+  let yes: (() => void) | null = null;
   const model: TestModel = {
     status: 'off', statusText: '', characters: [], pair: undefined, notices: [], settings: defaultAssistSettings(), version: 0,
     session: { character: undefined },
@@ -57,7 +65,8 @@ function setup() {
     quick: (q) => { calls.push(`quick ${q}`); },
     quickState: (q) => {
       const off = model.status !== 'connected';
-      return { name: q, skill: null, greyed: off, faded: off, tip: off ? `${q}\nYour Assist is not logged in.` : q, cooldown: null };
+      const mode = q === 'follow' ? { icon: model.driver.stay ? 'Icon_AssistStay.png' : 'Icon_AssistFollow.png', lit: !off } : {};
+      return { name: q, skill: null, greyed: off, faded: off, tip: off ? `${q}\nYour Assist is not logged in.` : q, cooldown: null, ...mode };
     },
   };
   const win = new AdvanceAssistWindow(art, {
@@ -66,12 +75,15 @@ function setup() {
     card: () => (model.status === 'connected' ? CARD : null),
     skills: () => SKILLS,
     skill: (id) => { const s = SKILLS.find((c) => c.id === id); return s === undefined ? null : { id, name: s.name, icon: null }; },
-    bag: () => [{ id: 500, name: 'Refresher', icon: null, count: 9, wearable: false }, { id: 600, name: 'Sword', icon: null, count: 1, wearable: true }],
+    bag: () => bag,
     item: (id) => ({ id, name: id === 500 ? 'Refresher' : 'Sword', icon: null }),
     count: (id) => (id === 500 ? 9 : 1),
     inParty: () => false,
     carry: (q) => { calls.push(`carry ${q}`); },
     pickToBar: (q) => { calls.push(`to-bar ${q}`); },
+    confirm: (text, reply) => { asked.push(text); yes = reply; },
+    mainName: () => 'Hero',
+    phone: () => phone,
   }, document);
   document.body.append(win.frame.element);
   win.open();
@@ -85,12 +97,17 @@ function setup() {
     win.refresh();
   };
   const tab = (i: number): void => { all<HTMLButtonElement>('[role="tab"]')[i]!.click(); win.refresh(); };
-  return { win, model, calls, el, q, all, connect, tab, setCooldown: (s: number) => { cooldown = s; }, setSaved: (a: string | null) => { saved = a; } };
+  const answerYes = (): void => { const run = yes; yes = null; run?.(); };
+  return {
+    win, model, calls, el, q, all, connect, tab, asked, answerYes, setCooldown: (s: number) => { cooldown = s; }, setSaved: (a: string | null) => { saved = a; },
+    setPhone: (on: boolean) => { phone = on; }, setBag: (b: AssistChoice[]) => { bag = b; },
+  };
 }
 
 describe('Advance Assist window (custom, owner 2026-12-02; round 2 2026-12-07)', () => {
-  it('logs in with Remember ticked (off by default); the password field is empty right after', () => {
-    const { win, model, calls, q } = setup();
+  it('logs in with Remember ticked (off by default), after Yes in the price box; the password field is empty right after', () => {
+    const { win, model, calls, q, asked, answerYes } = setup();
+    expect(q('[data-assist="cost"]').textContent).toBe(ASSIST_COST_LINE);
     expect(q<HTMLInputElement>('[data-assist="account"]').value).toBe('helper');
     const remember = q<HTMLButtonElement>('[data-assist="remember"]');
     expect(remember.getAttribute('aria-checked')).toBe('false');
@@ -98,15 +115,20 @@ describe('Advance Assist window (custom, owner 2026-12-02; round 2 2026-12-07)',
     expect(remember.getAttribute('aria-checked')).toBe('true');
     q<HTMLInputElement>('[data-assist="password"]').value = 'secret';
     q<HTMLButtonElement>('[data-assist="login"]').click();
-    expect(calls).toEqual(['login helper secret true']);
+    expect(calls).toEqual([]);
+    expect(asked).toEqual([assistCostText('Hero')]);
+    expect(asked[0]).toContain('100,000 penya a minute');
+    expect(asked[0]).toContain('1,000,000 penya');
     expect(q<HTMLInputElement>('[data-assist="password"]').value).toBe('');
+    answerYes();
+    expect(calls).toEqual(['login helper secret true']);
     win.refresh();
     expect(q<HTMLButtonElement>('[data-assist="login"]').disabled).toBe(true);
     expect(model.status).toBe('connecting');
   });
 
   it('a kept login shows "Log in as <account>" and Forget; Forget hides it', () => {
-    const { win, model, calls, q, setSaved } = setup();
+    const { win, model, calls, q, setSaved, answerYes } = setup();
     const row = (): HTMLElement => q('.assist-saved');
     expect(row().hidden).toBe(true);
     setSaved('helper');
@@ -114,11 +136,24 @@ describe('Advance Assist window (custom, owner 2026-12-02; round 2 2026-12-07)',
     expect(row().hidden).toBe(false);
     expect(q('[data-assist="login-saved"]').textContent).toBe('Log in as helper');
     q<HTMLButtonElement>('[data-assist="login-saved"]').click();
+    expect(calls).toEqual([]);
+    answerYes();
     expect(calls).toEqual(['login-saved']);
     model.status = 'off';
     q<HTMLButtonElement>('[data-assist="forget"]').click();
     expect(calls).toContain('forget');
     expect(row().hidden).toBe(true);
+  });
+
+  it('No in the price box (or no answer) logs in nothing; an empty field is said at once, no box', () => {
+    const { calls, q, asked } = setup();
+    q<HTMLInputElement>('[data-assist="password"]').value = 'secret';
+    q<HTMLButtonElement>('[data-assist="login"]').click();
+    expect(asked).toHaveLength(1);
+    expect(calls).toEqual([]);
+    q<HTMLButtonElement>('[data-assist="login"]').click(); // the password went with the first press: no box
+    expect(asked).toHaveLength(1);
+    expect(calls).toEqual(['login helper  false']);
   });
 
   it('the picker lists two or more characters and picks one', () => {
@@ -188,13 +223,13 @@ describe('Advance Assist window (custom, owner 2026-12-02; round 2 2026-12-07)',
     expect(model.settings.heal.heal).toBe(!was);
   });
 
-  it('Items: Use asks the model; Add rule lists what can be used (no wearables), off until ticked', () => {
+  it('Items: Use asks the model; Add rule lists what can be used, off until ticked', () => {
     const { model, calls, all, q, connect, tab } = setup();
     connect();
     tab(2);
     q<HTMLButtonElement>('.assist-bag-row[data-item="500"] [data-assist="use"]').click();
     expect(calls).toContain('use 500');
-    expect(q('.assist-bag-row[data-item="600"]').classList.contains('is-wearable')).toBe(true);
+    expect(all('.assist-bag-row').map((r) => r.dataset.item)).toEqual(['500']);
     q<HTMLButtonElement>('[data-assist="add-item"]').click();
     const picks = all<HTMLButtonElement>('.auto-pick-list .auto-pick');
     expect(picks.map((b) => b.textContent)).toEqual(['Refresher ×9']);
@@ -202,6 +237,28 @@ describe('Advance Assist window (custom, owner 2026-12-02; round 2 2026-12-07)',
     expect(model.settings.items).toEqual([{ itemIndex: 500, on: false, rule: 'hp', below: 50 }]);
     q<HTMLButtonElement>('.assist-item-row [data-assist="rule"]').click();
     expect(model.settings.items[0]!.rule).toBe('mp');
+  });
+
+  it('Items: a bag with nothing usable says so', () => {
+    const { q, connect, tab, setBag } = setup();
+    setBag([]);
+    connect();
+    tab(2);
+    expect(q('.assist-bag').textContent).toBe(NO_USABLE_ITEMS);
+  });
+
+  it('Follow / Stay: one button showing the mode it is in, lit while the Assist is in', () => {
+    const { win, model, q, connect } = setup();
+    win.refresh();
+    expect(q('[data-quick="follow"]').hasAttribute('data-on')).toBe(false);
+    connect();
+    const follow = (): HTMLButtonElement => q('[data-quick="follow"]');
+    expect(follow().hasAttribute('data-on')).toBe(true);
+    expect(q<HTMLElement>('[data-quick="follow"] .assist-quick-icon').style.backgroundImage).toContain('ui/icon_assistfollow.png');
+    (model.driver as { stay: boolean }).stay = true;
+    win.refresh();
+    expect(follow().hasAttribute('data-on')).toBe(true);
+    expect(q<HTMLElement>('[data-quick="follow"] .assist-quick-icon').style.backgroundImage).toContain('ui/icon_assiststay.png');
   });
 
   it('Setup: rebuff every 60 min; a preset is saved, loaded back and deleted', () => {
@@ -226,9 +283,17 @@ describe('Advance Assist window (custom, owner 2026-12-02; round 2 2026-12-07)',
     expect(q('.assist-preset-row')).toBeNull();
   });
 
-  it('a quick button runs its action; To bar picks it for a task bar slot instead', () => {
-    const { win, calls, q, connect } = setup();
+  it('To bar is a phone\'s only (a mouse drags): hidden on a desktop', () => {
+    const { q, connect } = setup();
     connect();
+    expect(q<HTMLButtonElement>('[data-assist="to-bar"]').hidden).toBe(true);
+  });
+
+  it('a quick button runs its action; on a phone To bar picks it for a task bar slot instead', () => {
+    const { win, calls, q, connect, setPhone } = setup();
+    setPhone(true);
+    connect();
+    expect(q<HTMLButtonElement>('[data-assist="to-bar"]').hidden).toBe(false);
     const rebuff = q<HTMLButtonElement>('[data-quick="rebuff"]');
     expect(rebuff.hasAttribute('data-faded')).toBe(false);
     rebuff.click();

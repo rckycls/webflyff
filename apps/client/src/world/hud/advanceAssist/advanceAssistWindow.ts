@@ -7,13 +7,18 @@
 //   log in    the original login's edits (WndEditTile) and Login button (ButtLogin.bmp), "Remember password" (off by
 //             default; only the hash CERTIFY sends is kept), "Log in as <account>" and Forget once a login is kept
 //   pick      two or more Assist / Ringmaster characters on that account
-//   control   left: the Assist's card (Icon_Troupe badge, name and level, HP/MP/FP, status, distance, buffs and their
+//   control   left: the Assist's card (its badge, name and level, HP/MP/FP, status, distance, buffs and their
 //             time left, Summon with its cooldown, Join Party, Log out) and the eight quick buttons, which the mouse drags
 //             to the task bar (a finger: To bar, then the button, then the slot);
 //             right: Buffs (learned buffs, "on me" / "on the Assist", their order), Heal (Heal, Resurrection, Gvur
 //             Tialla, Circle Healing, Heal Rain, learned only), Items (the Assist's bag, Use, the auto-use rules), Log
 //             (the notices and Clear), Setup (follow distance, rebuff every 15/30/60 min, Assist Skill 1-3, presets).
 // Closing the window stops nothing: the Assist goes on.
+//
+// custom (owner 2026-12-08): Advance Assist 3 (docs/2026-12-08-advance-assist-3.md). Every Log in (the form's and "Log in
+// as <account>") asks first in a Yes/No box what the Assist costs (`deps.confirm`); the login view's cost line; Summon's
+// price in its tooltip; the own Advance Assist badge; Follow / Stay drawn as the mode on, lit; To bar and its hint only
+// where a finger can't drag (the phone HUD's flag); the Items tab lists only what the Assist can use.
 
 import type { CharacterSummary } from '@flyffweb/protocol';
 import { themeKey, themeUrl } from '../art';
@@ -24,6 +29,7 @@ import { TabPages } from '../guildCombat/tabs';
 import { textButton } from '../numpad';
 import { radioFrame } from '../radio';
 import { BELOW } from '../../autoplay/settings';
+import { ASSIST_COST_LINE, assistCostText } from '../../assist/advanceAssist';
 import type { AssistPair, AssistQuick, AssistQuickState } from '../../assist/advanceAssist';
 import type { AssistStatus } from '../../assist/assistSession';
 import { AssistSkill } from '../../assist/assistSkills';
@@ -48,7 +54,7 @@ export interface AdvanceAssistModel {
   loginSaved(): void;
   forget(): void;
   pick(playerId: number): void;
-  logout(): void;
+  logout(message?: string): void;
   summon(): void;
   joinParty(): void;
   clearNotices(): void;
@@ -100,8 +106,8 @@ export interface AdvanceAssistWindowDeps {
   /** The Assist's learned skills it may cast (no attack but Holy Cross, no Blinkpool), and one by id. */
   skills(): AssistSkillChoice[];
   skill(id: number): AssistChoice | null;
-  /** The Assist's bag, one entry per item, its count; `wearable` for one a Use refuses. */
-  bag(): Array<AssistChoice & { wearable: boolean }>;
+  /** The Assist's bag, one entry per item, its count. custom (owner 2026-12-08): only what it can use (potions, refreshers, food). */
+  bag(): AssistChoice[];
   item(index: number): AssistChoice | null;
   count(index: number): number;
   /** The Assist is in the main's party. */
@@ -109,9 +115,17 @@ export interface AdvanceAssistWindowDeps {
   /** A quick button carried to the task bar by the mouse, or picked for the next slot pressed. */
   carry(quick: AssistQuick, event: PointerEvent): void;
   pickToBar(quick: AssistQuick, within: Element): void;
+  /** custom (owner 2026-12-08): Advance Assist 3: the Yes/No box (`AssistCostConfirm`); Yes runs `yes`. */
+  confirm(text: string, yes: () => void): void;
+  /** custom (owner 2026-12-08): the main's name, whose penya pays. */
+  mainName(): string;
+  /** custom (owner 2026-12-08): the phone HUD is on (a finger can't drag to the task bar): To bar is shown. */
+  phone(): boolean;
 }
 
 export const NO_ASSIST_LINE = 'Only an Assist or a Ringmaster character can assist you.';
+/** custom (owner 2026-12-08): Advance Assist 3: the Items tab's bag with nothing the Assist can use. */
+export const NO_USABLE_ITEMS = 'No usable items in your Assist\'s bag.';
 const TABS = ['Buffs', 'Heal', 'Items', 'Log', 'Setup'] as const;
 const QUICKS: readonly AssistQuick[] = ['skill1', 'skill2', 'skill3', 'rebuff', 'heal', 'resurrect', 'follow', 'summon'];
 const WIDTH = 640;
@@ -211,13 +225,18 @@ export class AdvanceAssistWindow {
     this.savedRow.className = 'assist-buttons assist-saved';
     this.savedButton = this.word('Log in as', () => this.loginSaved(), 'login-saved');
     this.savedRow.append(this.savedButton, this.word('Forget', () => { this.deps.model()?.forget(); this.refresh(); }, 'forget'));
+    // custom (owner 2026-12-08): Advance Assist 3: what it costs, under the buttons
+    const cost = doc.createElement('div');
+    cost.className = 'assist-cost-line';
+    cost.dataset.assist = 'cost';
+    cost.textContent = ASSIST_COST_LINE;
     this.loginState = doc.createElement('div');
     this.loginState.className = 'assist-line assist-login-state';
     const hint = doc.createElement('div');
     hint.className = 'assist-hint';
     hint.textContent = NO_ASSIST_LINE;
     box.append(title, this.label('Account', this.account), this.label('Password', this.password), this.rememberBox, this.loginButton,
-      this.savedRow, this.loginState, hint);
+      this.savedRow, cost, this.loginState, hint);
     this.loginPage.append(box);
     this.loginPage.addEventListener('submit', (event) => { event.preventDefault(); this.submit(); });
 
@@ -290,19 +309,29 @@ export class AdvanceAssistWindow {
 
   private submit(): void {
     const model = this.deps.model();
-    const account = this.account.value, password = this.password.value;
+    const account = this.account.value, password = this.password.value, remember = this.remember;
     this.password.value = ''; // never kept by the window
     if (model === undefined || model.status === 'connecting') return;
-    model.login(account, password, this.remember);
-    this.refresh();
+    // an empty field is said at once (the model's line); custom (owner 2026-12-08): else the price is asked first
+    if (account.trim() === '' || password === '') { model.login(account, password, remember); this.refresh(); return; }
+    this.confirmCost(() => this.deps.model()?.login(account, password, remember));
   }
 
   private loginSaved(): void {
     const model = this.deps.model();
     this.password.value = '';
     if (model === undefined || model.status === 'connecting') return;
-    model.loginSaved();
-    this.refresh();
+    this.confirmCost(() => this.deps.model()?.loginSaved());
+  }
+
+  /** custom (owner 2026-12-08): Advance Assist 3: the Yes/No box with the price; Yes logs in, No logs in nothing. */
+  private confirmCost(login: () => void): void {
+    this.deps.confirm(assistCostText(this.deps.mainName()), () => {
+      const model = this.deps.model();
+      if (model === undefined || model.status === 'connecting') return;
+      login();
+      this.refresh();
+    });
   }
 
   private refreshLogin(model: AdvanceAssistModel): void {
@@ -347,7 +376,7 @@ export class AdvanceAssistWindow {
     head.className = 'assist-card-head';
     const badge = doc.createElement('span');
     badge.className = 'assist-badge';
-    badge.style.backgroundImage = themeUrl(this.art, 'Icon_Troupe.dds');
+    badge.style.backgroundImage = themeUrl(this.art, 'Icon_AdvanceAssist.png'); // custom (owner 2026-12-08): its own
     const who = doc.createElement('div');
     who.className = 'assist-who';
     const name = doc.createElement('div');
@@ -403,7 +432,7 @@ export class AdvanceAssistWindow {
       quickRow.append(button);
     }
     const toBar = this.word('To bar', () => { this.toBar = !this.toBar; this.cardShown = ''; this.refresh(); }, 'to-bar');
-    toBar.title = 'Drag a quick button to the task bar; or press To bar, then the button, then a task bar slot.';
+    toBar.title = 'Press To bar, then a quick button, then a task bar slot.';
     const quickHead = doc.createElement('div');
     quickHead.className = 'assist-line assist-quick-head';
     quickHead.append(this.caption('Quick'), toBar);
@@ -430,11 +459,14 @@ export class AdvanceAssistWindow {
     const distance = model.driver.distance();
     const states = QUICKS.map((q) => model.quickState(q, now));
     const inParty = this.deps.inParty();
-    const key = JSON.stringify([
+    // custom (owner 2026-12-08): Advance Assist 3: To bar only where a finger can't drag
+    const phone = this.deps.phone();
+    if (!phone && this.toBar) this.toBar = false;
+    const key = JSON.stringify([phone,
       c === null ? null : [c.name, c.level, c.hp, c.maxHp, c.mp, c.maxMp, c.fp, c.maxFp, c.buffs.map((b) => [b.id, shortLeft(b.leftMs)])],
       character?.playerId, model.status, model.driver.status, model.driver.stay, distance === null ? null : Math.round(distance), left,
       model.pair?.state, inParty, this.toBar,
-      states.map((s) => [s.name, s.skill, s.greyed, s.faded, s.tip, s.cooldown === null ? 0 : Math.ceil(s.cooldown.leftMs / 1000)]),
+      states.map((s) => [s.name, s.skill, s.greyed, s.faded, s.tip, s.icon, s.lit, s.cooldown === null ? 0 : Math.ceil(s.cooldown.leftMs / 1000)]),
     ]);
     if (key === this.cardShown) return;
     this.cardShown = key;
@@ -467,20 +499,23 @@ export class AdvanceAssistWindow {
     else card.buffs.replaceChildren(...buffs);
     card.summon.textContent = left > 0 ? `Summon (${countdown(left)})` : 'Summon Assist';
     card.summon.disabled = left > 0 || model.pair?.state !== 2 || model.status !== 'connected';
+    card.summon.title = states[QUICKS.indexOf('summon')]!.tip; // custom (owner 2026-12-08): its price
     card.join.disabled = model.status !== 'connected' || inParty;
     card.toBar.toggleAttribute('data-on', this.toBar);
+    card.toBar.hidden = !phone;
     QUICKS.forEach((q, i) => {
       const state = states[i]!, quick = card.quick[q];
       const slotSkill = state.skill !== null && (q === 'skill1' || q === 'skill2' || q === 'skill3');
       const skillIcon = slotSkill ? this.deps.skill(state.skill!)?.icon ?? null : null;
-      const appletIcon = APPLETS.get(ASSIST_APPLET[q])?.icon;
+      // custom (owner 2026-12-08): Advance Assist 3: an icon of its own now (Follow or Stay) before the entry's
+      const appletIcon = state.icon ?? APPLETS.get(ASSIST_APPLET[q])?.icon;
       const icon = skillIcon ?? (appletIcon ? this.art.url(themeKey(appletIcon)) : null);
       quick.icon.style.backgroundImage = icon === null ? '' : `url(${JSON.stringify(icon)})`;
       quick.button.setAttribute('aria-label', state.name);
       quick.button.title = this.toBar ? `${state.name}\nPress it, then a task bar slot.` : state.tip;
       quick.button.toggleAttribute('data-greyed', state.greyed);
       quick.button.toggleAttribute('data-faded', state.faded);
-      quick.button.toggleAttribute('data-on', q === 'follow' && model.driver.stay);
+      quick.button.toggleAttribute('data-on', state.lit === true); // custom (owner 2026-12-08): the mode on, lit
       quick.cooldown.textContent = state.cooldown === null ? '' : String(Math.ceil(state.cooldown.leftMs / 1000));
     });
   }
@@ -495,7 +530,7 @@ export class AdvanceAssistWindow {
     const extra = tab === 3 ? [model.notices.length, model.notices.at(-1)]
       : tab === 2 ? this.deps.bag().map((b) => [b.id, b.count])
         : this.deps.skills().map((s) => s.id);
-    const key = JSON.stringify([tab, model.settings, this.picking, extra]);
+    const key = JSON.stringify([tab, model.settings, this.picking, extra, this.deps.phone()]);
     if (key === this.shown) return;
     this.shown = key;
     const content = tab === 0 ? this.buffsPage(model) : tab === 1 ? this.healPage(model) : tab === 2 ? this.itemsPage(model)
@@ -631,16 +666,13 @@ export class AdvanceAssistWindow {
       const line = this.doc.createElement('div');
       line.className = 'assist-bag-row';
       line.dataset.item = String(item.id);
-      line.classList.toggle('is-wearable', item.wearable);
       const name = this.doc.createElement('span');
       name.className = 'assist-skill-name';
       name.append(this.picture(item.icon), this.doc.createTextNode(`${item.name} ×${item.count ?? 0}`));
-      const use = this.word('Use', () => model.useItem(item.id), 'use');
-      if (item.wearable) use.title = 'Your Assist cannot wear or take off items from here.';
-      line.append(name, use);
+      line.append(name, this.word('Use', () => model.useItem(item.id), 'use'));
       bagList.append(line);
     }
-    if (bag.length === 0) bagList.textContent = 'The Assist\'s bag is empty.';
+    if (bag.length === 0) bagList.textContent = NO_USABLE_ITEMS; // custom (owner 2026-12-08)
     const rules = this.doc.createElement('div');
     rules.className = 'assist-item-rules';
     s.items.forEach((rule, i) => {
@@ -676,7 +708,7 @@ export class AdvanceAssistWindow {
     const out: HTMLElement[] = [this.caption('Bag'), bagList, this.caption('Auto use'), rules, add];
     if (this.picking?.list === 'item') {
       const used = new Set(s.items.map((r) => r.itemIndex));
-      out.push(this.pickList(bag.filter((b) => !b.wearable && !used.has(b.id)), 'No items to use in the Assist\'s bag.', (choice) => {
+      out.push(this.pickList(bag.filter((b) => !used.has(b.id)), NO_USABLE_ITEMS, (choice) => {
         if (s.items.length < MAX_ASSIST_ITEMS) s.items.push({ itemIndex: choice.id, on: false, rule: 'hp', below: 50 });
       }, model));
     }
@@ -755,8 +787,9 @@ export class AdvanceAssistWindow {
     }
     const hint = this.doc.createElement('div');
     hint.className = 'assist-hint';
-    hint.textContent = 'Drag a quick button (left) to the task bar. On a phone: To bar, then the button, then a slot. '
-      + 'Closing this window does not stop your Assist.';
+    // custom (owner 2026-12-08): Advance Assist 3: the way that works here (drag, or To bar where a finger can't drag)
+    hint.textContent = (this.deps.phone() ? 'To put a quick button on the task bar: To bar, then the button, then a slot. '
+      : 'Drag a quick button (left) to the task bar. ') + 'Closing this window does not stop your Assist.';
     out.push(presets, hint);
     return out;
   }
