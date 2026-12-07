@@ -354,6 +354,12 @@ export const MessageType = {
   DESTPOS: 0x00c1,
   MOVERSETDESTOBJ: 0x00c2,
   DESTANGLE: 0x00c3,
+  /**
+   * 2026-12-07 (monster-fixes): a monster's run factor (`CUserMng::AddSetSpeedFactor`, `WORLDSERVER/User.cpp:8676-8688`;
+   * `MsgHdr.h:1263`): 2 as it chases (`CAIMonster::MoveToDst( OBJID )`), 2.66 as it goes home (`DoReturnToBegin`), 1
+   * once it has no target (`SetTarget( NULL_ID )`).
+   */
+  SET_SPEED_FACTOR: 0x0118,
   /** The own action points, in a message about `NULL_ID` (`CUser::AddSetActionPoint`, `UserLux.cpp:206`). */
   SETACTIONPOINT: 0x00c5,
   /** A mover died (`CUserMng::AddMoverDeath`, `User.cpp:4527`). */
