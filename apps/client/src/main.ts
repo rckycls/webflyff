@@ -11,6 +11,7 @@ import { LoginFlow, systemClock } from './lobby/LoginFlow';
 import { openWebSocketChannel } from './net/webSocketChannel';
 import { installTestHooks } from './testHooks';
 import { WorldScreen } from './world/WorldScreen';
+import { discardedNote } from './world/backgroundAwake';
 import { loadAudio } from './audio/audioCatalog';
 import { installClickSound } from './audio/clickSound';
 import { GameAudio } from './audio/gameAudio';
@@ -76,4 +77,6 @@ app = new LobbyApp(root, flow, (entry, done, onDrop, reconnected) => {
   WorldScreen.open(root, entry, openChannel, done, audio, onDrop, reconnected);
 }, () => void landscape.requestLock(), audio, systemClock, takeSignUpAccount(pageSessionStorage()),
   // custom (owner 2026-11-17): Auto Play's weekly hours: the site session with the login the game accepted
-  (account, password) => void autoPlayLimit.signIn(account, password));
+  (account, password) => void autoPlayLimit.signIn(account, password),
+  // 2026-12-07 (mobile-fixes-1207): the browser closed the hidden tab to save memory, and this is its reload
+  discardedNote(document as Document & { wasDiscarded?: boolean }));

@@ -7,6 +7,7 @@ import { errorText } from '../src/lobby/errorText';
 import { NO_CHANNEL_TEXT, RECONNECTING_TEXT } from '../src/lobby/reconnect';
 import type { BoxState } from '../src/lobby/reconnect';
 import type { DroppedWorld } from '../src/world/WorldScreen';
+import { DISCARDED_TEXT, discardedNote } from '../src/world/backgroundAwake';
 import { fakeClock } from './helpers/fakeChannel';
 
 const server = (over: Partial<ServerEntry>): ServerEntry => ({
@@ -122,5 +123,20 @@ describe('LobbyApp: the kept login, after the final review', () => {
     s.event({ type: 'serverList', servers: SERVERS });
     s.event({ type: 'characters', characters: [WEBBY] });
     expect(s.reconnected).toEqual([false, true]);
+  });
+});
+
+// 2026-12-07 (mobile-fixes-1207): Chrome closed the hidden tab to save memory and loaded it again when it was seen
+describe('LobbyApp: the first status line', () => {
+  it('2026-12-07: says why a page the browser closed in the background starts at the login again', () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    new LobbyApp(root, {} as LoginFlow, () => {}, () => {}, null, fakeClock(0), '', () => {},
+      discardedNote({ wasDiscarded: true }));
+    expect(root.querySelector('.status')?.textContent).toBe(DISCARDED_TEXT);
+    expect(root.querySelector('form, [aria-label]')).not.toBeNull();
+    const plain = document.createElement('div');
+    new LobbyApp(plain, {} as LoginFlow, () => {}, () => {}, null, fakeClock(0), '', () => {}, discardedNote({}));
+    expect(plain.querySelector('.status')?.textContent).toBe('');
   });
 });

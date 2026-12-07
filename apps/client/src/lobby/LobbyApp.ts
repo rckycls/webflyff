@@ -104,10 +104,15 @@ export class LobbyApp {
      * for the site's session (Auto Play's weekly hours, world/autoplay/usageLimit.ts). Then the lobby forgets the password.
      */
     private readonly onLoggedIn: (account: string, password: string) => void = () => {},
+    /**
+     * 2026-12-07 (mobile-fixes-1207): the login form's first status line: why the page starts at the login again (the
+     * browser closed the hidden tab to save memory, `discardedNote`), or none.
+     */
+    initialStatus = '',
   ) {
     this.account = initialAccount.trim();
     this.mount();
-    this.showLogin();
+    this.showLogin(undefined, initialStatus === '' ? undefined : initialStatus);
   }
 
   /** Puts the lobby's frame in the page. */
