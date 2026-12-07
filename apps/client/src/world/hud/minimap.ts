@@ -6,8 +6,25 @@ import { pictureButton } from './button';
 import { WindowFrame } from './frame';
 
 export type NavigatorKind = 'player' | 'party' | 'npc' | 'monster';
-/** custom (owner 2026-12-02): `goal`, a monster the dungeon's goal list still asks for (marked on the dungeon map). */
-export interface NavigatorMarker { id: number; kind: NavigatorKind; name: string; pos: Vec3; goal?: boolean }
+/**
+ * custom (owner 2026-12-08, "Add giant indicator on navigation"): a big monster's own mark on the Navigator, which V15 has
+ * not (CWndNavigator draws every monster as ImgNavObj.bmp's sprite 2, WndField.cpp:9349-9350): 'giant', a `RANK_BOSS`
+ * (the "Giant ..." monsters); 'boss', a `RANK_MIDBOSS` or `RANK_SUPER` (Big Muscle, Clockworks, ...). Its look is
+ * style.css's `.navigator-marker[data-big]`.
+ */
+export type NavigatorBig = 'giant' | 'boss';
+/** `MoverProp::dwClass` `RANK_BOSS` 4, `RANK_MIDBOSS` 5 and `RANK_SUPER` 7 (Resource/defineAttribute.h:162-165). */
+const RANK_BOSS = 4, RANK_MIDBOSS = 5, RANK_SUPER = 7;
+/** custom (owner 2026-12-08): the mark a monster of `rank` (its mover prop's `dwClass`) has on the Navigator, if any. */
+export function navigatorBig(rank: number | undefined): NavigatorBig | undefined {
+  if (rank === RANK_BOSS) return 'giant';
+  return rank === RANK_MIDBOSS || rank === RANK_SUPER ? 'boss' : undefined;
+}
+/**
+ * custom (owner 2026-12-02): `goal`, a monster the dungeon's goal list still asks for (marked on the dungeon map).
+ * custom (owner 2026-12-08): `big`, a giant's or a boss's own mark (`navigatorBig`); a monster's only.
+ */
+export interface NavigatorMarker { id: number; kind: NavigatorKind; name: string; pos: Vec3; goal?: boolean; big?: NavigatorBig }
 /** custom (owner 2026-12-02): a dungeon run's own map (dungeon/dungeonMap.ts): a picture and the world square it covers. */
 export interface NavigatorMap { element: HTMLElement; x0: number; z0: number; x1: number; z1: number }
 const WIDTH = 132, HEIGHT = 128;
@@ -219,6 +236,9 @@ export class Minimap {
       if (dot.title !== marker.name) dot.title = marker.name;
       if (dot.dataset.kind !== marker.kind) dot.dataset.kind = marker.kind;
       if (dot.hasAttribute('data-goal') !== (marker.goal === true)) dot.toggleAttribute('data-goal', marker.goal === true);
+      // custom (owner 2026-12-08, "Add giant indicator on navigation"): a giant's or a boss's own mark
+      const big = marker.kind === 'monster' ? marker.big : undefined;
+      if (dot.dataset.big !== big) { if (big === undefined) delete dot.dataset.big; else dot.dataset.big = big; }
       // 2026-11-27 (owner: fps drops): at whole pixels, so a dot is written only when it moves on the map (a walking
       // mover's fraction of a pixel rewrote every dot of a town's crowd every frame)
       const x = Math.round(point.x), y = Math.round(point.y);

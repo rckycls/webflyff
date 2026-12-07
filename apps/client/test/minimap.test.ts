@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it } from 'vitest';
-import { Minimap, minimapMaskKey, navigatorPoint } from '../src/world/hud/minimap';
+import { Minimap, minimapMaskKey, navigatorBig, navigatorPoint } from '../src/world/hud/minimap';
 import type { WorldManifest } from '@flyffweb/formats';
 const manifest = { name: 'WdTest', size: [30, 30], mapSize: 128, mpu: 4 } as WorldManifest;
 it('maps native positive-z north, player center, offset and negative positions', () => {
@@ -85,4 +85,44 @@ it('draws the siege mask over every tile in world 202 at 200/255, and nothing wh
   expect(bare.frame.element.querySelectorAll('.navigator-mask')).toHaveLength(0);
   expect(bare.frame.element.querySelector('img[src="minimaps/wdguildwar/2_2.png"]')).not.toBeNull();
   bare.dispose();
+});
+
+// custom (owner 2026-12-08, "Add giant indicator on navigation"): by the mover prop's dwClass, RANK_BOSS 4 is a giant and
+// RANK_MIDBOSS 5 and RANK_SUPER 7 bosses (Resource/defineAttribute.h:159-166); every other rank, or none, no mark.
+it('tells a giant and a boss by the mover prop\'s rank, and nothing else', () => {
+  expect(navigatorBig(4)).toBe('giant');
+  expect(navigatorBig(5)).toBe('boss');
+  expect(navigatorBig(7)).toBe('boss');
+  for (const rank of [-1, 0, 1, 2, 3, 6, 8, undefined]) expect(navigatorBig(rank)).toBeUndefined();
+});
+
+it('marks a giant and a boss monster on the Navigator, where a plain monster keeps its dot', () => {
+  const ui = new Minimap({ url: key => key, sheets: null }, manifest, 'wdtest', key => key);
+  document.body.append(ui.frame.element); ui.open();
+  const at = (x: number): [number, number, number] => [700 + x, 0, 700];
+  const markers = [
+    { id: 2, kind: 'monster' as const, name: 'Aibatt', pos: at(4) },
+    { id: 3, kind: 'monster' as const, name: 'Giant Aibatt', pos: at(8), big: 'giant' as const },
+    { id: 4, kind: 'monster' as const, name: 'Clockworks', pos: at(12), big: 'boss' as const },
+    // only a monster is marked
+    { id: 5, kind: 'npc' as const, name: 'Pang', pos: at(16), big: 'giant' as const },
+  ];
+  const dot = (id: number) => ui.frame.element.querySelector<HTMLElement>(`[data-marker="${id}"]`)!;
+  ui.update([700, 0, 700], 0, markers);
+  expect(dot(2).dataset.big).toBeUndefined();
+  expect(dot(3).dataset.big).toBe('giant');
+  expect(dot(4).dataset.big).toBe('boss');
+  expect(dot(5).dataset.big).toBeUndefined();
+  // placed as every dot is, the giant still a monster (its filter hides it too)
+  expect([dot(3).dataset.kind, dot(3).style.left, dot(3).style.top]).toEqual(['monster', '68px', '62px']);
+  // the mark follows the marker: gone when it no longer says so, back when it does
+  ui.update([700, 0, 700], 0, markers.map(m => (m.id === 3 ? { ...m, big: undefined } : m)));
+  expect(dot(3).hasAttribute('data-big')).toBe(false);
+  ui.update([700, 0, 700], 0, markers);
+  expect(dot(3).dataset.big).toBe('giant');
+  ui.frame.element.querySelector<HTMLButtonElement>('[data-nav=filter]')!.click();
+  ui.frame.element.querySelector<HTMLButtonElement>('[data-filter=monster]')!.click();
+  ui.update([700, 0, 700], 0, markers);
+  expect(ui.frame.element.querySelectorAll('[data-big]')).toHaveLength(0);
+  ui.dispose();
 });

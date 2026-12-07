@@ -5812,6 +5812,22 @@ button.hud-hideseek-icon:hover { filter: brightness(1.2); }
 @media (prefers-reduced-motion: reduce) { .navigator-map[data-dungeon] .navigator-marker[data-goal] { animation: none; } }
 .navigator-map[data-dungeon] .navigator-player { filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.7)); }
 
+/* custom (owner 2026-12-08, "Add giant indicator on navigation"; hud/minimap.ts `navigatorBig`): a giant (RANK_BOSS) on
+   the Navigator is a gold diamond, bigger than a monster's red dot, with a dark rim, a white ring (it stands out on any
+   map's colours) and a glow, drawn over the other dots;
+   a boss (RANK_MIDBOSS, RANK_SUPER) the same in violet. V15 has no such mark (every monster is ImgNavObj.bmp's sprite 2).
+   After the dungeon map's rules, at their weight, so it is the same inside a run: a goal giant keeps the goal's red pulse
+   around its diamond. Plain monsters keep their dot. */
+.navigator-map .navigator-marker[data-kind='monster'][data-big] {
+  width: 7px; height: 7px; margin: -1px 0 0 -1px; z-index: 2; border-radius: 1px; transform: rotate(45deg);
+  background: #ffc21a !important;
+  box-shadow: 0 0 0 1px #3a2200, 0 0 0 2px rgba(255, 255, 255, 0.9), 0 0 5px 3px rgba(255, 200, 40, 0.85);
+}
+.navigator-map .navigator-marker[data-kind='monster'][data-big='boss'] {
+  background: #e65cff !important;
+  box-shadow: 0 0 0 1px #2c0038, 0 0 0 2px rgba(255, 255, 255, 0.9), 0 0 5px 3px rgba(230, 92, 255, 0.85);
+}
+
 /* B5: the Navigator's mask over world 202's map (WdGuildWar_Mask.dds at alpha 200), over the tiles, under the markers */
 .navigator-masks { position: absolute; inset: 0; pointer-events: none; }
 .navigator-masks > img { position: absolute; max-width: none; pointer-events: none; }
