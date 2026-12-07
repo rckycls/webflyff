@@ -198,68 +198,121 @@
 #app.classic-lobby .cc-ok { left: 180px; }
 #app.classic-lobby .cc-cancel { left: 284px; }
 
-/* Landscape phones: the same windows, laid out for a finger (28 px controls at least) and whole at 568 x 320 */
+/* Phones and tablets under 1600 px (2026-12-07, owner: "fix login, select channel and select character windows. Its too
+   big in mobile"): every lobby window keeps V15's size (APP_LOGIN 288 wide, APP_SELECT_SERVER 416, APP_SELECT_CHAR 544 x
+   368; New Character a little taller for its finger-high rows), its controls laid out for a finger (36 px high, words of
+   15 and 16 px), and is drawn at the Window Size as the game's windows are (lobbyScale.ts sets `--lobby-scale`: 0.8 at
+   Medium, so a control is shown 28.8 px high and a word 12 px), smaller only when it would not fit whole. It sits in the
+   middle of the room above the message line (`--lobby-message-room`). Before, Select Character and New Character filled
+   the screen (760 x 420 at most) and the channel window most of its height. */
 @media (max-width: 1600px) and (pointer: coarse) {
-  #app.classic-lobby:has(.select-char, .create-char) { padding: 8px; }
-  #app.classic-lobby :is(.select-char, .create-char) {
-    width: min(760px, calc(100vw - 16px)); height: min(420px, calc(100dvh - 16px));
+  #app.classic-lobby { padding: 8px 8px var(--lobby-message-room, 40px); }
+  #app.classic-lobby > .stage > .screen {
+    transform: scale(var(--lobby-scale, 0.8));
+    margin: calc(-1 * var(--lobby-shrink-y, 0px)) calc(-1 * var(--lobby-shrink-x, 0px));
   }
-  #app.classic-lobby .screen .lobby-sprite { width: 100px; height: 28px; line-height: 28px; }
+  #app.classic-lobby .btn { min-height: 36px; height: 36px; }
+  #app.classic-lobby .screen .lobby-sprite { width: 110px; height: 36px; line-height: 36px; }
+  /* 2026-12-07 (owner: "make buttons a little more smaller"): a button's picture is drawn 3 px in from its top and
+     bottom and 7 px from its sides (96 x 30, shown 77 x 24 at Medium); the box a finger hits stays 36 px high */
+  #app.classic-lobby.lobby-skinned :is(.login-screen .btn, .lobby-back, .lobby-next, .lobby-sprite) {
+    padding: 3px 7px; background-origin: content-box; background-clip: content-box;
+  }
 
-  /* the picture is stretched: the slots, names and buttons follow its panels, in fractions of 544 x 368 */
-  #app.classic-lobby .cs-slot { top: 10.9%; height: 62.5%; width: 29.2%; left: 3.3%; }
-  #app.classic-lobby .cs-slot[data-slot='1'] { left: 34.9%; }
-  #app.classic-lobby .cs-slot[data-slot='2'] { left: 66.5%; }
-  #app.classic-lobby .cs-name { top: calc(73.4% + 4px); left: 3.3%; max-width: 29.2%; font-size: 13px; line-height: 16px; }
-  #app.classic-lobby .cs-name[data-slot='1'] { left: 34.9%; }
-  #app.classic-lobby .cs-name[data-slot='2'] { left: 66.5%; }
+  /* Log in: no empty space under the button */
+  #app.classic-lobby .login-screen { min-height: 0; padding: 34px 18px 16px; }
+  #app.classic-lobby .login-screen .field { grid-template-columns: 86px 1fr; margin-bottom: 10px; }
+  #app.classic-lobby .login-screen .label { font-size: 15px; }
+  #app.classic-lobby .login-screen input { min-height: 36px; height: 36px; }
+  #app.classic-lobby .login-screen .actions { margin-top: 16px; }
+  #app.classic-lobby .login-screen .btn { width: 150px; }
+
+  /* Choose a channel */
+  #app.classic-lobby .server-screen { padding: 34px 16px 16px; }
+  #app.classic-lobby .server-columns h3 { font-size: 15px; }
+  #app.classic-lobby :is(.server-names, .server-channels) { height: 184px; min-height: 0; }
+  #app.classic-lobby :is(.server-name, .channel) { min-height: 36px; height: auto; font-size: 15px; }
+  #app.classic-lobby .channel-state { font-size: 13px; }
+  #app.classic-lobby .server-screen .actions { margin-top: 12px; }
+  #app.classic-lobby .server-screen :is(.lobby-back, .lobby-next) { width: 110px; }
+
+  /* Select Character: V15's slots and names, the buttons in one row along the bottom */
+  #app.classic-lobby .cs-name { top: 282px; font-size: 15px; line-height: 18px; }
   #app.classic-lobby .cs-buttons {
-    position: absolute; left: 0; right: 0; bottom: 8px; display: flex; justify-content: center; gap: 6px;
+    position: absolute; left: 0; right: 0; bottom: 12px; display: flex; justify-content: center; gap: 4px;
   }
-  #app.classic-lobby .cs-buttons .lobby-sprite { position: static; flex: 0 1 100px; }
+  #app.classic-lobby .cs-buttons .lobby-sprite { position: static; flex: 0 0 110px; }
 
-  #app.classic-lobby .delete-char { width: min(360px, calc(100vw - 32px)); height: auto; padding: 30px 16px 14px; }
-  #app.classic-lobby .delete-char > p { position: static; font-size: 13px; }
-  #app.classic-lobby .delete-char .lobby-edit { position: static; display: block; width: 100%; height: 32px; margin: 8px 0 12px; font-size: 16px; }
+  #app.classic-lobby .delete-char { width: 360px; height: auto; padding: 32px 16px 14px; }
+  #app.classic-lobby .delete-char > p { position: static; font-size: 15px; }
+  #app.classic-lobby .delete-char .lobby-edit { position: static; display: block; width: 100%; height: 36px; margin: 8px 0 12px; font-size: 16px; }
   #app.classic-lobby .cd-buttons { display: flex; justify-content: center; gap: 12px; }
   #app.classic-lobby .cd-buttons .lobby-sprite { position: static; }
 
+  /* New Character: the rows at the left, the preview at the right */
+  #app.classic-lobby .create-char { height: 392px; }
   #app.classic-lobby .cc-rows {
-    left: 8px; top: 24px; bottom: 42px; width: min(352px, 62%); height: auto; overflow-y: auto;
+    left: 8px; top: 26px; bottom: 58px; width: 352px; height: auto; overflow-y: auto;
     display: grid; align-content: start; gap: 3px;
   }
   #app.classic-lobby .cc-row {
-    position: static; display: grid; grid-template-columns: minmax(0, 1fr) 100px 100px; align-items: center; gap: 4px;
-    width: auto; height: 28px;
+    position: static; display: grid; grid-template-columns: minmax(0, 1fr) 110px 110px; align-items: center; gap: 4px;
+    width: auto; height: 36px;
   }
-  #app.classic-lobby .cc-label { position: static; font-size: 13px; line-height: 15px; white-space: normal; }
+  #app.classic-lobby .cc-label { position: static; font-size: 15px; line-height: 17px; white-space: normal; }
   #app.classic-lobby .cc-row .lobby-sprite { position: static; }
-  #app.classic-lobby .cc-row .lobby-edit { position: static; width: auto; height: 28px; font-size: 16px; }
+  #app.classic-lobby .cc-row .lobby-edit { position: static; width: auto; height: 36px; font-size: 16px; }
   #app.classic-lobby .cc-row-name .lobby-edit { grid-column: 2 / 4; }
-  #app.classic-lobby .cc-row-pin .lobby-edit { grid-column: 2; width: 100px; }
-  #app.classic-lobby .cc-note { position: static; font-size: 12px; line-height: 15px; white-space: normal; }
-  #app.classic-lobby .cc-preview { left: auto; right: 8px; top: 24px; bottom: 42px; height: auto; width: calc(38% - 24px); }
+  #app.classic-lobby .cc-row-pin .lobby-edit { grid-column: 2; width: 110px; }
+  #app.classic-lobby .cc-note { position: static; font-size: 14px; line-height: 17px; white-space: normal; }
+  #app.classic-lobby .cc-preview { left: auto; right: 8px; top: 26px; bottom: 58px; height: auto; width: 168px; }
   #app.classic-lobby .cc-preview .lobby-portrait { width: 100%; height: 100%; }
   #app.classic-lobby .cc-buttons {
-    position: absolute; left: 0; right: 0; bottom: 8px; display: flex; justify-content: center; gap: 12px;
+    position: absolute; left: 0; right: 0; bottom: 12px; display: flex; justify-content: center; gap: 12px;
   }
   #app.classic-lobby .cc-buttons .lobby-sprite { position: static; }
 }
 
-/* The lobby's message and progress line next to the select, create and delete windows: compact, never over their
-   buttons, and taps pass through it. A short desktop window has it over the caption; on a phone the window makes room. */
+/* The lobby's message line (2026-12-07, owner: "make the Dark message box below to a better looking UI style"): the alert
+   (`.notice > .alert`) and the progress line (`.status`) under the windows, drawn as V15 draws a tooltip: WndTooltipTile00
+   to 08 round a light panel (`.lobby-tips`, once that art is in; an orange line round it before), the windows' Arial,
+   dark words, an alert's in red, as wide as its words. It was the page's own box, which in a phone's dark mode is a dark
+   red or blue rectangle. What it says and when it shows are as they were. */
+#app.classic-lobby > .notice > .alert,
+#app.classic-lobby > .status:not(:empty) {
+  box-sizing: border-box; width: fit-content; max-width: 100%; min-height: 34px; margin: 0 auto; padding: 9px 18px;
+  border: 0; border-radius: 6px; background: #f9f5f2; color: #1e1e1e;
+  box-shadow: inset 0 0 0 2px #d4825a, inset 0 0 0 3px #f6cdb1;
+  filter: drop-shadow(1px 2px 3px #0006);
+  font: bold 12px/16px Arial, sans-serif; text-align: center; overflow-wrap: anywhere;
+}
+/* the progress line is its own panel: as wide as its words, in the middle (its left and right, not a transform, so that
+   its words take the whole line before they wrap) */
+#app.classic-lobby > .status:not(:empty) { left: 12px; right: 12px; transform: none; max-width: 440px; margin: 0 auto; }
+#app.classic-lobby > .notice > .alert { color: #cc1d10; }
+#app.classic-lobby.lobby-tips > .notice > .alert,
+#app.classic-lobby.lobby-tips > .status:not(:empty) {
+  /* the tooltip's pieces are 86 % opaque (V15 draws tooltips see-through): on their own colour, so that nothing shows
+     through the words and their joins do not show */
+  border-radius: 5px; box-shadow: none; background-color: #f9f5f2; background-repeat: no-repeat;
+  background-image: var(--lobby-wndtooltiptile00), var(--lobby-wndtooltiptile02), var(--lobby-wndtooltiptile06),
+    var(--lobby-wndtooltiptile08), var(--lobby-wndtooltiptile01), var(--lobby-wndtooltiptile07), var(--lobby-wndtooltiptile03),
+    var(--lobby-wndtooltiptile05), var(--lobby-wndtooltiptile04);
+  /* the edges and the middle reach 1 px under the corners: a panel as wide as its words is not a whole number of
+     pixels, and edge to edge a phone showed a light line at the joins */
+  background-position: 0 0, 100% 0, 0 100%, 100% 100%, 15px 0, 15px 100%, 0 15px, 100% 15px, 15px 15px;
+  background-size: 16px 16px, 16px 16px, 16px 16px, 16px 16px, calc(100% - 30px) 16px, calc(100% - 30px) 16px,
+    16px calc(100% - 30px), 16px calc(100% - 30px), calc(100% - 30px) calc(100% - 30px);
+}
+
+/* next to the select, create and delete windows: never over their buttons, and taps pass through it. A short desktop
+   window has it over the caption; on a phone the windows keep the room under them for it. */
 #app.classic-lobby:has(.select-char, .create-char) > :is(.notice, .status:not(:empty)) { pointer-events: none; }
-#app.classic-lobby:has(.select-char, .create-char) > .notice > .alert { margin: 0; padding: 6px 10px; }
-#app.classic-lobby:has(.select-char, .create-char) > .status:not(:empty) { padding: 6px 10px; }
 @media (pointer: fine) and (max-height: 480px) {
   #app.classic-lobby:has(.select-char, .create-char) > :is(.notice, .status:not(:empty)) { top: 4px; bottom: auto; }
 }
 @media (max-width: 1600px) and (pointer: coarse) {
-  #app.classic-lobby:has(.select-char, .create-char) > :is(.notice, .status:not(:empty)) { bottom: 4px; }
-  #app.classic-lobby:has(.select-char, .create-char) > .notice > .alert,
-  #app.classic-lobby:has(.select-char, .create-char) > .status:not(:empty) { padding: 4px 8px; font-size: 12px; }
-  #app.classic-lobby:has(> .notice:not(:empty), > .status:not(:empty)) > .stage { place-self: start center; }
-  #app.classic-lobby:has(> .notice:not(:empty), > .status:not(:empty)) :is(.select-char, .create-char) {
-    height: min(420px, calc(100dvh - 52px));
-  }
+  #app.classic-lobby > :is(.notice, .status:not(:empty)) { bottom: 4px; }
+  #app.classic-lobby > .notice > .alert,
+  #app.classic-lobby > .status:not(:empty) { font-size: 13px; }
 }

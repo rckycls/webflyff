@@ -18,6 +18,7 @@ import { serverView } from './views/serverView';
 import { h } from './views/dom';
 import type { View } from './views/dom';
 import { frameLobby, skinLobby } from './skin';
+import { LobbyScale } from './lobbyScale';
 import { WorldPrefetch } from './worldPrefetch';
 import { pageAssets, pageGameData } from '../pageAssets';
 import { themeKey } from '../world/hud/art';
@@ -65,6 +66,8 @@ export class LobbyApp {
   /** Progress text for a screen reader and the eye ("Logging in…"); empty when there is none. */
   private readonly status = h('p', { class: 'status', role: 'status' });
   private readonly stage = h('div', { class: 'stage' });
+  /** 2026-12-07: a phone's windows at the Window Size, in the room above the message line (lobbyScale.ts). */
+  private readonly scale: LobbyScale;
   /**
    * The entry the player is in the world with, from the hand-over until its `done` runs. Each entry's `done` is tied to
    * its own token, so only the first `done` of the current entry acts: a repeated one, or one left over from an earlier
@@ -111,6 +114,7 @@ export class LobbyApp {
     initialStatus = '',
   ) {
     this.account = initialAccount.trim();
+    this.scale = new LobbyScale(root, [this.notice, this.status]);
     this.mount();
     this.showLogin(undefined, initialStatus === '' ? undefined : initialStatus);
   }
@@ -317,6 +321,7 @@ export class LobbyApp {
     this.setAlert(undefined);
     this.status.textContent = '';
     this.stage.replaceChildren();
+    this.scale.hide();
     this.root.classList.remove('classic-lobby');
     delete this.stage.dataset.screen;
     const world = {};
@@ -407,6 +412,7 @@ export class LobbyApp {
     this.stage.dataset.screen = screen;
     delete this.stage.dataset.modal;
     this.stage.replaceChildren(view.element);
+    this.scale.show(view.element);
     // the 3D characters (lobbyPortraits.ts, with three.js, loaded on its own); they let go once the window has gone
     if (screen === 'characters') {
       const characters = this.characters;
