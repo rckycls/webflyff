@@ -64,6 +64,19 @@ export const AppId = {
   DUNGEONS: 9013,
   /** custom (owner 2026-12-02): the Advance Assist window, the client's own id. */
   ADVANCE_ASSIST: 9014,
+  /**
+   * custom (owner 2026-12-07): Advance Assist 2. The Assist's task bar entries, the client's own ids (none in the Start
+   * menu): its three skill slots, Rebuff All, Heal Now, Resurrect, Follow/Stay, Summon. The World and the database keep an
+   * applet shortcut's id as it is, so they need nothing new.
+   */
+  ASSIST_SKILL1: 9015,
+  ASSIST_SKILL2: 9016,
+  ASSIST_SKILL3: 9017,
+  ASSIST_REBUFF: 9018,
+  ASSIST_HEAL: 9019,
+  ASSIST_RESURRECT: 9020,
+  ASSIST_FOLLOW: 9021,
+  ASSIST_SUMMON: 9022,
 } as const;
 
 /**
@@ -165,6 +178,15 @@ export const APPLETS: ReadonlyMap<number, Applet> = new Map([
   // custom (owner 2026-12-02): the Advance Assist window, in the Start menu's Extras folder after Dungeons, no hotkey; the
   // party's own icon (Icon_Troupe.dds), as the Party Finder's
   [AppId.ADVANCE_ASSIST, applet('APP_ADVANCE_ASSIST', 'Icon_Troupe.dds', 'Advance Assist')],
+  // custom (owner 2026-12-07): Advance Assist 2's task bar entries; a skill slot shows its skill's icon once one is set
+  [AppId.ASSIST_SKILL1, applet('APP_ASSIST_SKILL1', 'Icon_Skill.dds', 'Assist Skill 1')],
+  [AppId.ASSIST_SKILL2, applet('APP_ASSIST_SKILL2', 'Icon_Skill.dds', 'Assist Skill 2')],
+  [AppId.ASSIST_SKILL3, applet('APP_ASSIST_SKILL3', 'Icon_Skill.dds', 'Assist Skill 3')],
+  [AppId.ASSIST_REBUFF, applet('APP_ASSIST_REBUFF', 'ui/skill_asshaste.png', 'Assist: Rebuff All')],
+  [AppId.ASSIST_HEAL, applet('APP_ASSIST_HEAL', 'ui/skill_assheahealin.png', 'Assist: Heal Now')],
+  [AppId.ASSIST_RESURRECT, applet('APP_ASSIST_RESURRECT', 'ui/skill_asshearesurr.png', 'Assist: Resurrect')],
+  [AppId.ASSIST_FOLLOW, applet('APP_ASSIST_FOLLOW', 'Icon_Motion.dds', 'Assist: Follow / Stay')],
+  [AppId.ASSIST_SUMMON, applet('APP_ASSIST_SUMMON', 'Icon_Troupe.dds', 'Assist: Summon')],
 ]);
 
 /** The text `text` names: the catalog's for a TID (`texts`, '' for one it lacks), the C++'s own otherwise. */

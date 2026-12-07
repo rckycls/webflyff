@@ -96,7 +96,12 @@ export type Carried =
    * `m_dwId` its index, "/" and its command as the text.
    */
   | { from: 'motions'; motion: number }
-  | { from: 'emoticons'; emoticon: number };
+  | { from: 'emoticons'; emoticon: number }
+  /**
+   * custom (owner 2026-12-07): Advance Assist 2. An entry of the Assist's window (applets.ts, `ASSIST_*`): an applet
+   * shortcut (`SHORTCUT_APPLET`, `m_dwId` its id), as Neuz's applets are.
+   */
+  | { from: 'applet'; id: number };
 
 /** `MAX_SHORTCUT_STRING` (128): a chat shortcut's text holds 127 bytes. */
 const CHAT_TEXT = 127;
@@ -195,6 +200,9 @@ export class TaskBarEdits {
       return text === '' ? null : {
         kind: ShortcutKind.EMOTICON, id: carried.emoticon, type: 0, index: carried.emoticon, userId: 0, data: 0, text,
       };
+    }
+    if (carried.from === 'applet') {
+      return { kind: ShortcutKind.APPLET, id: carried.id, type: 0, index: 0, userId: 0, data: 0, text: '' };
     }
     if (carried.from === 'item') {
       const shortcut = bars.items[carried.bar]![carried.slot]!;

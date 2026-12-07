@@ -234,6 +234,25 @@ export interface TaskBarActions extends TaskBarEditActions {
   useAppletSlot(slot: number, shortcut: Shortcut): void;
   /** Uses the action slot: its button, or C (`CWndWorld::UseSkill`). */
   useActionSlot(): void;
+  /**
+   * custom (owner 2026-12-07): Advance Assist 2. An applet of the client's own that opens no window (an Assist entry,
+   * `AppId.ASSIST_*`): its owner runs it.
+   */
+  runApplet?(id: number): void;
+}
+
+/**
+ * custom (owner 2026-12-07): Advance Assist 2. How an applet of the client's own is drawn this moment (an Assist entry):
+ * greyed and why (the tooltip), faded (the Assist is not logged in), its cool-down's share gone (null when ready), and
+ * the icon and name in place of the applet's (a skill slot shows its skill).
+ */
+export interface AppletState {
+  greyed: boolean;
+  faded: boolean;
+  tip: string;
+  cooldown: number | null;
+  icon?: string | null;
+  name?: string;
 }
 
 /** The catalogs the bar draws and edits with. */
@@ -274,6 +293,8 @@ export interface TaskBarData {
    * description (the Cheer's points with it), an emoticon's "/" and command; none without it.
    */
   shortcutTip?: (shortcut: Shortcut) => HTMLElement | null;
+  /** custom (owner 2026-12-07): Advance Assist 2. An Assist entry's state (`AppletState`), or null for any other applet. */
+  appletState?: (id: number) => AppletState | null;
 }
 
 /** `ICON_SIZE` and `SKILL_SIZE` (`WndTaskBar.cpp:183-184`): the slots of the applet row and the bars, and the action slot's. */
@@ -426,6 +447,9 @@ interface SlotView {
   count: string;
   hotkey: string;
   name: string;
+  /** custom (owner 2026-12-07): an Assist entry while the Assist is not logged in, and its tooltip (why it is greyed). */
+  faded?: boolean;
+  tip?: string;
 }
 
 const EMPTY_VIEW: SlotView = { kind: '', greyed: false, icon: null, count: '', hotkey: '', name: '' };
@@ -437,7 +461,7 @@ const PLAIN_VIEW: SlotView = { kind: 'plain', greyed: true, icon: null, count: '
 /** 2026-11-14: what the Motion window carries to the bar, a motion (`MOT_BASE_*`) or an emoticon (its index). */
 export type MotionCarried = Extract<Carried, { from: 'motions' | 'emoticons' }>;
 /** What a finger may pick for the next slot tapped: a skill, a bag item (2026-11-12), a motion or an emoticon (2026-11-14). */
-type Picked = Extract<Carried, { from: 'skills' | 'inventory' | 'motions' | 'emoticons' }>;
+type Picked = Extract<Carried, { from: 'skills' | 'inventory' | 'motions' | 'emoticons' | 'applet' }>;
 
 /** A slot on screen, and the view it shows (as a string, to redraw it only when it changes). */
 interface SlotElement {
@@ -542,6 +566,8 @@ export class TaskBar {
    * bag by its Task bar button; and the window it was picked in, where presses keep it.
    */
   private picked: Picked | null = null;
+  /** custom (owner 2026-12-07): the Assist entries' states of this frame. */
+  private readonly appletStates = new Map<number, AppletState | null>();
   private pickedWithin: Element | null = null;
   /** The click that ends a slot's drag back onto itself, or its long press, is not a press on the slot. */
   private swallowClick = false;
@@ -857,6 +883,19 @@ export class TaskBar {
     this.pick(carried, within);
   }
 
+  /**
+   * custom (owner 2026-12-07): Advance Assist 2. An entry of the Assist's window carried to the bar with the mouse, as
+   * `carrySkill`; it goes on the item row or the applet row as an applet shortcut.
+   */
+  carryApplet(id: number, event: PointerEvent): void {
+    this.gestures.press({ from: 'applet', id }, event);
+  }
+
+  /** custom (owner 2026-12-07): the phone's pick of an Assist entry, as `pickMotion`. */
+  pickApplet(id: number, within: Element): void {
+    this.pick({ from: 'applet', id }, within);
+  }
+
   /** 2026-11-14: the motion or emoticon a finger picked, or null. */
   get pickedMotion(): MotionCarried | null {
     return this.picked?.from === 'motions' || this.picked?.from === 'emoticons' ? this.picked : null;
@@ -894,6 +933,7 @@ export class TaskBar {
   update(own: OwnState | undefined, data: TaskBarData): void {
     this.own = own;
     this.data = data;
+    this.appletStates.clear();
     if (this.dirty) this.relayout();
     const message = own?.taskBar ?? null;
     if (message !== this.loadedFrom) {
@@ -912,7 +952,9 @@ export class TaskBar {
       own === undefined ? null
         : shortcut?.kind === ShortcutKind.ITEM ? data.cooldown?.(shortcut.id) ?? null
           : shortcut?.kind === ShortcutKind.LORDSKILL ? data.lordCooldown?.(shortcut.id) ?? null
-            : shortcut?.kind === ShortcutKind.SKILL && shortcut.type !== 2 ? data.skillCooldown?.(shortcut.id) ?? null : null;
+            : shortcut?.kind === ShortcutKind.SKILL && shortcut.type !== 2 ? data.skillCooldown?.(shortcut.id) ?? null
+              // custom (owner 2026-12-07): an Assist entry's cool-down (its skill's, or the Summon's)
+              : shortcut?.kind === ShortcutKind.APPLET ? this.appletStateOf(shortcut.id, data)?.cooldown ?? null : null;
     this.appletSlots.forEach((slot, i) => { this.draw(slot, view(applets, i)); drawCooldown(slot.element, cooling(applets[i])); });
     const bar = items[this.slotIndex]!;
     this.itemSlots.forEach((slot, i) => { this.draw(slot, view(bar, i)); drawCooldown(slot.element, cooling(bar[i])); });
@@ -1009,6 +1051,13 @@ export class TaskBar {
         return EMPTY_VIEW;
       case ShortcutKind.APPLET: {
         const found = APPLETS.get(shortcut.id);
+        // custom (owner 2026-12-07): an Assist entry, drawn as its owner says (greyed, faded, its skill)
+        const state = this.appletStateOf(shortcut.id, data);
+        if (state !== null) {
+          const icon = state.icon !== undefined ? state.icon : found?.icon ? themeKey(found.icon) : null;
+          const name = state.name ?? (found === undefined ? '' : appletText(found.desc, data.texts ?? new Map()));
+          return { kind: 'applet', greyed: state.greyed, icon, count: '', hotkey: '', name, faded: state.faded, tip: state.tip };
+        }
         const available = WINDOWS.has(shortcut.id) || shortcut.id === AppId.LOGOUT;
         return {
           kind: 'applet', greyed: !available, icon: found?.icon ? themeKey(found.icon) : null, count: '', hotkey: available ? found?.hotkey ?? '' : '',
@@ -1085,11 +1134,23 @@ export class TaskBar {
     return { kind: 'item', greyed: false, icon: itemIconOf(item, prop), count, hotkey: '', name: prop?.name ?? '' };
   }
 
+  /** custom (owner 2026-12-07): an Assist entry's state, asked once a frame (`update` clears them). */
+  private appletStateOf(id: number, data: TaskBarData): AppletState | null {
+    if (data.appletState === undefined) return null;
+    let state = this.appletStates.get(id);
+    if (state === undefined) { state = data.appletState(id); this.appletStates.set(id, state); }
+    return state;
+  }
+
   /** Puts `view` in `slot`, if it is not what it shows. */
   private draw(slot: SlotElement, view: SlotView): void {
-    const shown = `${view.kind}|${view.greyed}|${view.icon ?? ''}|${view.count}|${view.hotkey}|${view.name}`;
+    const shown = `${view.kind}|${view.greyed}|${view.icon ?? ''}|${view.count}|${view.hotkey}|${view.name}|${view.faded === true}|${view.tip ?? ''}`;
     if (slot.shown === shown) return;
     slot.shown = shown;
+    // custom (owner 2026-12-07): an Assist entry faded while it is not logged in, and why it is greyed as its tooltip
+    slot.element.toggleAttribute('data-faded', view.faded === true);
+    if (view.tip === undefined || view.tip === '') slot.element.removeAttribute('title');
+    else slot.element.title = view.tip;
     if (view.kind === '') delete slot.element.dataset.kind;
     else slot.element.dataset.kind = view.kind;
     slot.element.toggleAttribute('data-greyed', view.greyed);
@@ -1334,6 +1395,7 @@ export class TaskBar {
     const window = WINDOWS.get(id);
     if (window !== undefined) this.actions.open(window);
     else if (id === AppId.LOGOUT) this.actions.logOut();
+    else this.actions.runApplet?.(id); // custom (owner 2026-12-07): an Assist entry
   }
 
   /**
@@ -1492,7 +1554,8 @@ export class TaskBar {
     if (slot !== null && slot.dataset.row === 'quick' && this.quickSlots.contains(slot)) return;
     // 2026-11-12: a bag item goes on the item row only, as the desktop's drag from the bag does (InventoryWindow.onDrop)
     // 2026-11-14: a motion or an emoticon on the item and applet rows, not the action slot (OnDropIcon)
-    const rows = this.picked?.from === 'inventory' ? ['item'] : this.pickedMotion !== null ? ['item', 'applet'] : ['item', 'queue', 'applet'];
+    const rows = this.picked?.from === 'inventory' ? ['item']
+      : this.pickedMotion !== null || this.picked?.from === 'applet' ? ['item', 'applet'] : ['item', 'queue', 'applet'];
     if (slot !== null && this.strip.contains(slot) && rows.includes(slot.dataset.row ?? '')) return;
     this.dropPick();
   };
@@ -1532,6 +1595,8 @@ export class TaskBar {
       return shortcut.type === 2 ? this.data.partySkills?.get(shortcut.id)?.icon ?? null : this.edits.skillOf(shortcut.id)?.icon ?? null;
     }
     if (shortcut.kind === ShortcutKind.APPLET) {
+      const own = this.appletStateOf(shortcut.id, this.data)?.icon; // custom (owner 2026-12-07): an Assist skill slot
+      if (own) return own;
       const icon = APPLETS.get(shortcut.id)?.icon;
       return icon ? themeKey(icon) : null;
     }
