@@ -3,9 +3,9 @@
 // distance, slots, items, presets), the carry-over of a version 1 set, and the remembered login (a hash only).
 import { describe, expect, it } from 'vitest';
 import {
-  MAX_ASSIST_BUFFS, MAX_ASSIST_PRESETS, clampAssistSettings, defaultAssistSettings, deletePreset, forgetAssistLogin,
+  MAX_ASSIST_BUFFS, MAX_ASSIST_PRESETS, assistItemUsable, clampAssistSettings, defaultAssistSettings, deletePreset, forgetAssistLogin,
   loadAssistAccount, loadAssistLogin, loadAssistSettings, loadPreset, saveAssistAccount, saveAssistLogin, saveAssistSettings,
-  savePreset,
+  pruneItemRows, savePreset,
 } from '../src/world/assist/assistSettings';
 
 function memoryStore() {
@@ -121,5 +121,21 @@ describe('Advance Assist settings (custom, owner 2026-12-07)', () => {
     forgetAssistLogin(store, 70002);
     expect(loadAssistLogin(store, 70002)).toBeNull();
     expect(store.map.has('flyffweb.assist.login.70002')).toBe(false);
+  });
+
+  // custom (owner 2026-12-08, "Remove unconsumable items from Items tab"): Advance Assist 3
+  it('the Assist uses potions, refreshers and food only; other rows are dropped', () => {
+    expect(assistItemUsable({ kind2: 12, part: -1 })).toBe(true); // a potion
+    expect(assistItemUsable({ kind2: 11, part: -1 })).toBe(true); // a refresher
+    expect(assistItemUsable({ kind2: 14, part: -1 })).toBe(true); // food
+    expect(assistItemUsable({ kind2: 19, part: -1 })).toBe(false); // a scroll
+    expect(assistItemUsable({ kind2: 12, part: 2 })).toBe(false); // anything worn
+    expect(assistItemUsable({ kind2: 1, part: 10 })).toBe(false); // a weapon
+    expect(assistItemUsable(undefined)).toBe(false);
+    const s = defaultAssistSettings();
+    s.items = [500, 600, 700].map((itemIndex) => ({ itemIndex, on: true, rule: 'hp' as const, below: 50 }));
+    expect(pruneItemRows(s, (i) => i !== 600)).toBe(true);
+    expect(s.items.map((r) => r.itemIndex)).toEqual([500, 700]);
+    expect(pruneItemRows(s, () => true)).toBe(false);
   });
 });

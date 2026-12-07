@@ -232,6 +232,24 @@ export function loadPreset(s: AssistSettings, name: string): boolean {
   return true;
 }
 
+/**
+ * custom (owner 2026-12-08, "Remove unconsumable items from Items tab"): Advance Assist 3. The items the Assist can use from
+ * the main's page: IK2_REFRESHER 11, IK2_POTION 12 and IK2_FOOD 14 (Resource/defineItemkind.h); never a wearable.
+ */
+export const ASSIST_ITEM_KIND2: ReadonlySet<number> = new Set([11, 12, 14]);
+
+export function assistItemUsable(prop: { kind2: number; part: number } | undefined): boolean {
+  return prop !== undefined && prop.part < 0 && ASSIST_ITEM_KIND2.has(prop.kind2);
+}
+
+/** custom (owner 2026-12-08): Advance Assist 3: drops the Items tab's rows of items the Assist cannot use; true when any went. */
+export function pruneItemRows(s: Pick<AssistSettings, 'items'>, usable: (itemIndex: number) => boolean): boolean {
+  const kept = s.items.filter((row) => usable(row.itemIndex));
+  if (kept.length === s.items.length) return false;
+  s.items = kept;
+  return true;
+}
+
 export function deletePreset(s: AssistSettings, name: string): void {
   s.presets = s.presets.filter((p) => p.name !== name);
 }
