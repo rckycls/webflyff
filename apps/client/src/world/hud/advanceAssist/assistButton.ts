@@ -1,9 +1,11 @@
 // custom (owner 2026-12-07): Advance Assist 2 (docs/2026-12-07-advance-assist-2.md). The HUD's Assist icon beside Auto
 // Play's: the party picture (Icon_Troupe), a slow blue glow turning round it while the Assist is logged in; hidden while it
 // is not. A click (a tap) opens the Advance Assist window, or closes it; closing the window never stops the Assist.
+// custom (owner 2026-12-08, "New icon for Advance Assist System"): Advance Assist 3: its own icon, drawn big
+// (scripts/drawWindowIcons.ts, icons/big/), the glow kept.
 
 import type { UiArt } from '../art';
-import { themeUrl } from '../art';
+import advanceAssistIcon from '../../../icons/big/icon_advanceassist.png';
 
 /** What the icon reads of the Assist. */
 export interface AssistButtonModel {
@@ -15,7 +17,7 @@ export class AssistButton {
   private shown = '';
 
   /** `toggleWindow` opens the Advance Assist window, or closes it while it is open. */
-  constructor(art: UiArt, private readonly model: () => AssistButtonModel | undefined, toggleWindow: () => void,
+  constructor(_art: UiArt, private readonly model: () => AssistButtonModel | undefined, toggleWindow: () => void,
     doc: Document = document) {
     const button = doc.createElement('button');
     button.type = 'button';
@@ -24,7 +26,7 @@ export class AssistButton {
     const icon = doc.createElement('span');
     icon.className = 'hud-assist-icon';
     icon.setAttribute('aria-hidden', 'true');
-    icon.style.backgroundImage = themeUrl(art, 'Icon_Troupe.dds');
+    icon.style.backgroundImage = `url(${JSON.stringify(advanceAssistIcon)})`;
     button.append(icon);
     button.addEventListener('click', () => { toggleWindow(); button.blur(); });
     button.addEventListener('contextmenu', (event) => event.preventDefault());

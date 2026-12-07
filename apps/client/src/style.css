@@ -6751,7 +6751,8 @@ button.hud-hideseek-icon:hover { filter: brightness(1.2); }
 .hud-advance-assist .assist-quick-icon { position: absolute; inset: 1px; background: no-repeat center / 100% 100%; }
 .hud-advance-assist .assist-quick[data-greyed] .assist-quick-icon { filter: grayscale(1) brightness(.8); }
 .hud-advance-assist .assist-quick[data-faded] .assist-quick-icon { opacity: .35; }
-.hud-advance-assist .assist-quick[data-on] { box-shadow: 0 0 0 2px #ffcf4a; }
+.hud-advance-assist .assist-quick[data-on] { box-shadow: 0 0 0 2px #ffcf4a, 0 0 8px 1px #ffcf4acc; }
+.hud-advance-assist .assist-quick[data-on] .assist-quick-icon { filter: brightness(1.15) drop-shadow(0 0 2px #fff3b0); }
 .hud-advance-assist .assist-quick-cd {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none;
   color: #ffffff; font: bold 12px Verdana, Tahoma, sans-serif; text-shadow: 0 0 2px #000000, 0 0 2px #000000;
@@ -6772,7 +6773,6 @@ button.hud-hideseek-icon:hover { filter: brightness(1.2); }
 .hud-advance-assist .assist-bag {
   max-height: 132px; overflow-y: auto; overscroll-behavior: contain; padding: 2px 4px; border: 1px solid #d8b8a4; background: #ffffff;
 }
-.hud-advance-assist .assist-bag-row.is-wearable .assist-skill-name { color: #8a8a8a; }
 .hud-advance-assist .assist-item-row.is-missing .assist-skill-name { color: #b04040; }
 .hud-advance-assist .assist-arrows { display: inline-flex; gap: 2px; }
 .hud-advance-assist .assist-none { color: #8a8a8a; }
@@ -6816,13 +6816,21 @@ button.hud-hideseek-icon:hover { filter: brightness(1.2); }
 .hud-advance-assist .assist-buttlogin:disabled { background-position: 100% 0; cursor: default; }
 .hud-advance-assist .assist-saved { justify-content: center; }
 .hud-advance-assist .assist-saved[hidden] { display: none; }
+/* custom (owner 2026-12-08): Advance Assist 3, what the Assist costs, under the log-in buttons; To bar only on a phone */
+.hud-advance-assist .assist-cost-line { color: #7a4b16; font-size: 11px; line-height: 14px; text-align: center; }
+.hud-advance-assist [data-assist='to-bar'][hidden] { display: none; }
+/* the Yes/No box before every log in (hud/advanceAssist/assistCostConfirm.ts) */
+.hud-assist-cost-confirm [data-control='WIDC_TEXT1'] { font: 12px/16px Verdana, Tahoma, sans-serif; color: #000000; }
 
 /* custom (owner 2026-12-07): Advance Assist 2: an Assist entry on the task bar faded while the Assist is not logged in */
 [data-faded] .hud-slot-icon { opacity: .35; }
+/* custom (owner 2026-12-08): Advance Assist 3, the Follow entry while Follow is on: a gold glow round its slot */
+.hud-slot[data-lit] { box-shadow: inset 0 0 0 2px #ffcf4a, 0 0 6px #ffcf4acc; }
+.hud-slot[data-lit] .hud-slot-icon { filter: brightness(1.15) drop-shadow(0 0 2px #fff3b0); }
 
 /* custom (owner 2026-12-07): Advance Assist 2: the Assist's HUD icon (hud/advanceAssist/assistButton.ts), shown while it is
-   logged in: desktop, left of Auto Play's; phone, above it (left of it are the quick slots). The party picture in a pale
-   round frame, a blue ring of light turning slowly round it and the picture bobbing; faster while it gets back in */
+   logged in: desktop, left of Auto Play's; phone, above it (left of it are the quick slots). Its own picture (round 3,
+   icons/big/icon_advanceassist.png) in a pale round frame, a blue ring of light turning slowly round it and the picture bobbing; faster while it gets back in */
 .hud-assist-button {
   position: absolute; right: 64px; bottom: calc(var(--hud-taskbar-height, 48px) + 8px); z-index: 30; pointer-events: auto;
   width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;

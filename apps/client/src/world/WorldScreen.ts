@@ -120,7 +120,7 @@ import { CameraControls } from './cameraControls';
 import { blockBrowserGestures } from './browserGestures';
 import { CharacterWindow } from './hud/characterWindow';
 import { escapeWindow, refitWindows, rememberWindows } from './hud/frame';
-import { setPhoneWindowSize } from './hud/phoneWindows';
+import { PHONE_QUERY, setPhoneWindowSize } from './hud/phoneWindows';
 import { cursorProperties, worldCursor } from './hud/cursors';
 import type { WorldHover } from './hud/cursors';
 import { PointerDrag } from './hud/pointerDrag';
@@ -261,6 +261,8 @@ import type { AssistMainView } from './assist/assistDriver';
 import { AdvanceAssistWindow } from './hud/advanceAssist/advanceAssistWindow';
 import type { AdvanceAssistWindowDeps, AssistChoice, AssistSkillChoice } from './hud/advanceAssist/advanceAssistWindow';
 import { AssistButton } from './hud/advanceAssist/assistButton'; // custom (owner 2026-12-07): Advance Assist 2
+import { AssistCostConfirm } from './hud/advanceAssist/assistCostConfirm'; // custom (owner 2026-12-08): Advance Assist 3
+import { assistItemUsable } from './assist/assistSettings';
 import { ASSIST_APPLET, assistQuickOf } from './hud/advanceAssist/assistApplets';
 import { assistSkillTip, buffSides, isAssistBuff } from './assist/assistSkills';
 import { skillReach } from './autoplay/support';
@@ -1025,6 +1027,8 @@ export class WorldScreen {
   private advanceAssist: AdvanceAssist | undefined;
   private advanceAssistWindow: AdvanceAssistWindow | undefined;
   private assistButton: AssistButton | undefined; // custom (owner 2026-12-07): Advance Assist 2
+  /** custom (owner 2026-12-08): Advance Assist 3: the Yes/No box with the Assist's cost before every Log in. */
+  private assistCostConfirm: AssistCostConfirm | undefined;
   /** custom (owner 2026-12-02): the page's channel opener, for the Assist's own login (assist/assistSession.ts). */
   private readonly assistOpen: OpenChannel;
   /** custom (owner 2026-11-24): the Item Directory, from Start -> Extras; its catalog loads the first time it opens. */
@@ -3071,6 +3075,7 @@ export class WorldScreen {
     // custom (owner 2026-12-02): Advance Assist: the page's Assist (attached once; a reconnected main finds it again) and
     // this world's window for it
     this.assist();
+    this.assistCostConfirm = new AssistCostConfirm(this.hudArt!, doc); // custom (owner 2026-12-08): Advance Assist 3
     this.advanceAssistWindow = new AdvanceAssistWindow(this.hudArt!, this.advanceAssistDeps(), doc);
     // custom (owner 2026-12-07): Advance Assist 2: its HUD icon beside Auto Play's while the Assist is logged in
     this.assistButton = new AssistButton(this.hudArt!, () => this.advanceAssist, () => this.advanceAssistWindow?.toggle(), doc);
@@ -3657,6 +3662,7 @@ export class WorldScreen {
       friendHud.messageBox.modal, tradeHud.gold.modal, ...social.modals, ...guildHud.modals, bankHud.amount.modal, guildBankHud.amount.modal, ...postHud.modals,
       pocketHud.amount.modal, // 2026-11-17 (extra bag)
       resurrectionConfirm.modal, // 2026-12-02 (resurrection-confirm)
+      this.assistCostConfirm.modal, // custom (owner 2026-12-08): Advance Assist 3
     ]) {
       modal.onChange = () => this.modalChanged();
     }
@@ -3671,6 +3677,7 @@ export class WorldScreen {
       this.teleportWindow.element, // custom (owner 2026-11-19)
       ...this.dungeonHud.elements, // custom (owner 2026-12-01)
       this.advanceAssistWindow.frame.element, // custom (owner 2026-12-02)
+      this.assistCostConfirm.element, // custom (owner 2026-12-08): over the Assist window
       this.redeemCodeWindow.element, // custom (owner 2026-11-20)
       this.quickJobWindow.element, // custom (owner 2026-11-20)
       this.itemDirectoryWindow.element, // custom (owner 2026-11-24)
@@ -6019,13 +6026,12 @@ this.follow(world, stage);
       bag: () => {
         const inventory = own()?.inventory ?? null, props = this.data?.itemProps;
         if (!inventory || !props) return [];
-        const seen = new Map<number, AssistChoice & { wearable: boolean }>();
+        const seen = new Map<number, AssistChoice>();
         for (const item of inventory.values()) {
           const prop = props.get(item.itemId);
-          if (prop === undefined || item.count <= 0 || seen.has(item.itemId)) continue;
-          seen.set(item.itemId, {
-            id: item.itemId, name: prop.name, icon: icon(prop.icon), count: countOf(inventory, item.itemId), wearable: prop.part >= 0,
-          });
+          // custom (owner 2026-12-08): only what the Assist can use (potions, refreshers, food: assistItemUsable)
+          if (prop === undefined || !assistItemUsable(prop) || item.count <= 0 || seen.has(item.itemId)) continue;
+          seen.set(item.itemId, { id: item.itemId, name: prop.name, icon: icon(prop.icon), count: countOf(inventory, item.itemId) });
         }
         return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
       },
@@ -6037,6 +6043,10 @@ this.follow(world, stage);
       inParty: () => { const id = this.advanceAssist?.session.character?.playerId; return id !== undefined && this.party.isMember(id); },
       carry: (quick, event) => this.taskBar?.carryApplet(ASSIST_APPLET[quick], event),
       pickToBar: (quick, within) => this.taskBar?.pickApplet(ASSIST_APPLET[quick], within),
+      // custom (owner 2026-12-08): Advance Assist 3: the cost box before a log in, whose penya pays, and To bar on a phone only
+      confirm: (text, yes) => this.assistCostConfirm?.ask(text, yes),
+      mainName: () => this.world?.self()?.added.player?.name ?? 'your character',
+      phone: () => this.element.ownerDocument.defaultView?.matchMedia?.(PHONE_QUERY).matches === true,
     };
   }
 
@@ -6584,7 +6594,8 @@ this.follow(world, stage);
       this.skillWindow?.warning.modal.isShown === true || this.dialog?.modal.isShown === true ||
       this.questWindow?.modal.isShown === true || this.messageBox?.modal.isShown === true ||
       this.selectVillage?.modal.isShown === true || this.partyHud?.messageBox.modal.isShown === true ||
-      this.resurrectionConfirm?.modal.isShown === true; // 2026-12-02 (resurrection-confirm)
+      this.resurrectionConfirm?.modal.isShown === true || // 2026-12-02 (resurrection-confirm)
+      this.assistCostConfirm?.modal.isShown === true; // custom (owner 2026-12-08): Advance Assist 3
     this.element.classList.toggle('world-modal', open);
     if (!open) return;
     this.worldMap?.close();
@@ -6736,7 +6747,8 @@ this.follow(world, stage);
       this.reviveWindow?.isOpen === true || this.logOutBox?.isOpen === true || this.characterWindow?.confirm.isOpen === true ||
       this.skillWindow?.warning.isOpen === true || this.messageBox?.isOpen === true || this.selectVillage?.isOpen === true ||
       // 2026-11-15 (consistency scan): the couple's own question box takes every key as the main message box does
-      this.social?.coupleBox.isOpen === true || this.resurrectionConfirm?.isOpen === true // 2026-12-02 (resurrection-confirm)
+      this.social?.coupleBox.isOpen === true || this.resurrectionConfirm?.isOpen === true || // 2026-12-02 (resurrection-confirm)
+      this.assistCostConfirm?.isOpen === true // custom (owner 2026-12-08): Advance Assist 3
     ) {
       return;
     }
@@ -7195,10 +7207,11 @@ this.follow(world, stage);
       appletState: (id) => {
         const quick = assistQuickOf(id), state = quick === null ? undefined : this.advanceAssist?.quickState(quick);
         if (state === undefined) return null;
-        const icon = state.skill === null ? null : this.data?.skills.get(state.skill)?.icon ?? null;
+        // a skill slot shows its skill; custom (owner 2026-12-08) Follow shows the mode it is in (Follow or Stay), lit while on
+        const icon = state.skill !== null ? this.data?.skills.get(state.skill)?.icon ?? null : state.icon !== undefined ? themeKey(state.icon) : null;
         const cd = state.cooldown;
         return {
-          greyed: state.greyed, faded: state.faded, tip: state.tip, name: state.name,
+          greyed: state.greyed, faded: state.faded, tip: state.tip, name: state.name, lit: state.lit === true,
           cooldown: cd === null || cd.totalMs <= 0 ? null : Math.min(1, Math.max(0, 1 - cd.leftMs / cd.totalMs)),
           ...(icon === null ? {} : { icon }),
         };
@@ -7961,6 +7974,8 @@ this.follow(world, stage);
     // custom (owner 2026-12-02): the Advance Assist window goes with the world (the next one makes it again); the Assist stays
     this.advanceAssistWindow?.dispose();
     this.advanceAssistWindow = undefined;
+    this.assistCostConfirm?.dispose(); // custom (owner 2026-12-08): unanswered, it logs in nothing
+    this.assistCostConfirm = undefined;
     // custom (owner 2026-11-28): the quiz's polls stop, its window goes (the next world makes them again and asks the
     // server where the player is: no timer restarts); its icon goes with the shortcuts
     this.quizWatch?.stop();

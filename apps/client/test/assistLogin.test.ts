@@ -1,9 +1,10 @@
 // custom (owner 2026-12-02): Advance Assist. The support account's login inside the main's tab: the main's channel only,
 // the Assist and Ringmaster characters only (0 refused, 1 entered at once, 2 or more picked), and a reconnect with the
 // kept password hash and the same character.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { CharacterSummary, ServerEntry } from '@flyffweb/protocol';
-import { errorText } from '../src/lobby/errorText';
+import { ServerError, errorText } from '../src/lobby/errorText';
+import { forgetsRememberedLogin } from '../src/world/assist/advanceAssist';
 import {
   ALREADY_LOGGED_TEXT, AssistLogin, CHANNEL_FULL_TEXT, GONE_TEXT, NO_ASSIST_TEXT, eligibleAssists,
 } from '../src/world/assist/assistLogin';
@@ -99,6 +100,42 @@ describe('Advance Assist login (custom, owner 2026-12-02)', () => {
     login.handle({ type: 'serverList', servers: SERVERS });
     login.handle({ type: 'characters', characters: [character(500, 0, 3), character(501, 1, 7)] });
     expect(calls.slice(-2)).toEqual(['dispose', `fail ${GONE_TEXT}`]);
+  });
+
+  // custom (owner 2026-12-08): Advance Assist 3: "add safety net for logging in account that is already logged in and do
+  // not add an option to log it out"
+  it('an account already logged in is refused on every path, and the other session is never closed', () => {
+    const paths: Array<[string, (login: AssistLogin) => void]> = [
+      ['first login', (login) => login.start('helper', 'secret')],
+      ['remembered login', (login) => login.startHash('helper', '0123456789abcdef0123456789abcdef')],
+      ['reconnect', (login) => login.restart('helper', 'h4sh', 501)],
+    ];
+    for (const [path, go] of paths) {
+      for (const refusal of [{ type: 'alreadyConnected' } as const, { type: 'error', message: errorText(ServerError.DUPLICATE_ACCOUNT) } as const]) {
+        const calls: string[] = [];
+        const closeExistingConnection = vi.fn();
+        const flow = {
+          login: async () => {}, relogin: async () => {}, selectChannel: async () => {},
+          dispose: () => { calls.push('dispose'); },
+          closeExistingConnection, // the real LoginFlow has it: it must stay unused
+        };
+        const login = new AssistLogin(flow, MAIN, {
+          pick: () => { calls.push('pick'); }, enter: () => { calls.push('enter'); }, fail: (m) => { calls.push(`fail ${m}`); },
+        });
+        go(login);
+        login.handle(refusal);
+        expect(calls, path).toEqual(['dispose', `fail ${ALREADY_LOGGED_TEXT}`]);
+        expect(closeExistingConnection, path).not.toHaveBeenCalled();
+      }
+    }
+    expect(ALREADY_LOGGED_TEXT).toBe('This account is already logged in. Whoever is playing on it must log out first, then try again.');
+    expect(ALREADY_LOGGED_TEXT).not.toMatch(/disconnect/i);
+  });
+
+  it('the refusal keeps a remembered login; only a wrong password forgets it', () => {
+    expect(forgetsRememberedLogin(ALREADY_LOGGED_TEXT)).toBe(false);
+    expect(forgetsRememberedLogin(errorText(ServerError.FLYFF_PASSWORD))).toBe(true);
+    expect(forgetsRememberedLogin(undefined)).toBe(false);
   });
 
   it('takes no event after it ended', () => {

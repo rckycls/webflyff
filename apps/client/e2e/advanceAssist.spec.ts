@@ -4,13 +4,15 @@
 // is emptied at once and the password is in none of the page's storage. Webby is player 500; Helper, player 501.
 // 2026-12-07 (Advance Assist 2): Remember password kept only the hash CERTIFY sent; the HUD icon while logged in; after Log
 // out, "Log in as <account>", and Forget takes the kept login away.
+// 2026-12-08 (Advance Assist 3): every Log in asks the price first (Yes logs in, No nothing); Summon's price in its line;
+// an account already logged in is refused and nobody is kicked (no CLOSE_EXISTING_CONNECTION).
 import { expect, test } from '@playwright/test';
 import { PacketType, decodeWorldPacket } from '@flyffweb/protocol';
 import type { AddedMover, AssistState, Vec3 } from '@flyffweb/protocol';
 import { createWorldScript, writeAddPlayer, writeAddSelf, writeAssistState } from '@flyffweb/testkit';
 import type { WorldScript } from '@flyffweb/testkit';
 import {
-  BASE, MADRIGAL, MALE_VAGRANT, MI_MALE, SELF_ID, SELF_PLAYER, SQUARE, enterFlaris, groundAt, playGateway, playerList, self,
+  BASE, MADRIGAL, MALE_VAGRANT, MI_MALE, SELF_ID, SELF_PLAYER, SQUARE, enterFlaris, errorPacket, groundAt, playGateway, playerList, self,
   serverList,
 } from './worldHarness';
 import type { Gateway } from './worldHarness';
@@ -85,8 +87,18 @@ test('an Assist logs in on the page, pairs, is summoned, cools down and logs out
   await expect(remember).toHaveAttribute('aria-checked', 'false'); // off by default
   await remember.click();
   await expect(remember).toHaveAttribute('aria-checked', 'true');
+  await expect(win.locator('[data-assist="cost"]')).toContainText('100,000 penya a minute');
   await win.locator('[data-assist="login"]').click();
   await expect(win.locator('[data-assist="password"]')).toHaveValue('');
+  // 2026-12-08: the price first, whose penya pays; nothing logs in before Yes
+  const confirm = page.locator('.hud-assist-cost-confirm');
+  await expect(confirm).toBeVisible();
+  await expect(confirm).toContainText('100,000 penya a minute');
+  await expect(confirm).toContainText('taken from Webby');
+  await expect(confirm).toContainText('Summon costs 1,000,000 penya');
+  expect(gateway.caches.length).toBe(1);
+  await confirm.locator('[data-control="WIDC_YES"]').click();
+  await expect(confirm).toBeHidden();
 
   // the Assist enters on the page's second cache connection; each side asks the World for the pair
   await expect.poll(() => gateway.caches.length, { timeout: 30_000 }).toBe(2);
@@ -110,7 +122,7 @@ test('an Assist logs in on the page, pairs, is summoned, cools down and logs out
   tell({ note: 10, cooldownLeftSec: 600 });
   await expect(summon).toHaveText(/^Summon \((10:00|9:5\d)\)$/);
   await expect(summon).toBeDisabled();
-  await expect(win.locator('.assist-notices > div', { hasText: 'Your Assist was summoned.' })).toHaveCount(1);
+  await expect(win.locator('.assist-notices > div', { hasText: 'Your Assist was summoned (1,000,000 penya).' })).toHaveCount(1);
   expect(assistPackets(gateway, assistCache).map((p) => p.type)).toEqual(['assistBind']);
 
   // the support password is in none of the page's storage; the account's name is remembered for this main
@@ -131,7 +143,35 @@ test('an Assist logs in on the page, pairs, is summoned, cools down and logs out
   await expect(page.locator('.hud-assist-button')).toHaveJSProperty('hidden', true);
   // the kept login: "Log in as helperacct"; Forget takes it away
   await expect(win.locator('[data-assist="login-saved"]')).toHaveText(`Log in as ${ACCOUNT}`);
+  // it asks the price too: No logs in nothing
+  await win.locator('[data-assist="login-saved"]').click();
+  await expect(confirm).toBeVisible();
+  await confirm.locator('[data-control="WIDC_NO"]').click();
+  await expect(confirm).toBeHidden();
+  expect(gateway.caches.length).toBe(2);
   await win.locator('[data-assist="forget"]').click();
   await expect.poll(kept).toBeNull();
   await expect(win.locator('[data-assist="login-saved"]')).toBeHidden();
+});
+
+// custom (owner 2026-12-08, "add safety net for logging in account that is already logged in and do not add an option to log
+// it out"): the certifier answers ERROR_DUPLICATE_ACCOUNT (103): the window says so, and no CLOSE_EXISTING_CONNECTION is sent
+test('2026-12-08: an account already logged in is refused; nobody is kicked', async ({ page }) => {
+  const gateway = await playGateway(page, mainScript(), { certify: (n) => (n === 1 ? serverList() : errorPacket(103)) });
+  await enterFlaris(page);
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Extras', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Advance Assist', exact: true }).click();
+  const win = page.locator('.hud-advance-assist');
+  await win.locator('[data-assist="account"]').fill(ACCOUNT);
+  await win.locator('[data-assist="password"]').fill(PASSWORD);
+  await win.locator('[data-assist="login"]').click();
+  await page.locator('.hud-assist-cost-confirm [data-control="WIDC_YES"]').click();
+  await expect(win.locator('.assist-login-state'))
+    .toHaveText('This account is already logged in. Whoever is playing on it must log out first, then try again.');
+  await expect(win.locator('[data-assist="login"]')).toBeEnabled();
+  expect(gateway.sent.filter((p) => p.type === PacketType.CLOSE_EXISTING_CONNECTION)).toEqual([]);
+  expect(gateway.caches.length).toBe(1);
+  await expect(win.getByText('disconnect', { exact: false })).toHaveCount(0);
+  expect((await page.evaluate(() => window.__client!.stats())).errors).toEqual([]);
 });

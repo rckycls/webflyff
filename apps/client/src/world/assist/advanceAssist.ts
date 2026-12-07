@@ -7,6 +7,10 @@
 // custom (owner 2026-12-07): Advance Assist 2 (docs/2026-12-07-advance-assist-2.md). Remember password (the hash CERTIFY
 // sends and the account, only with the tick on; a wrong password forgets it), "Log in as", Forget; the presets; the quick
 // buttons and the task bar's eight entries (`quick`, `quickState`); the Items tab's use.
+//
+// custom (owner 2026-12-08): Advance Assist 3 (docs/2026-12-08-advance-assist-3.md). The World's prices shown (it takes
+// them): 100,000 penya a minute, Summon 1,000,000, a 2 minute cooldown; its new notes 9, 16 and 32 (a refusal or a stop
+// for penya logs the Assist out); Follow and Stay as the active mode's own icon, lit; only potions, refreshers and food.
 
 import type { AssistState, CharacterSummary, WorldMessage } from '@flyffweb/protocol';
 import { assistNoteEvent, assistNotePlace } from '@flyffweb/protocol';
@@ -20,8 +24,8 @@ import type { AssistDriverDeps, AssistMainView } from './assistDriver';
 import { AssistSession } from './assistSession';
 import type { AssistStatus } from './assistSession';
 import {
-  defaultAssistSettings, deletePreset, forgetAssistLogin, loadAssistAccount, loadAssistLogin, loadAssistSettings, loadPreset, saveAssistAccount,
-  saveAssistLogin, saveAssistSettings, savePreset,
+  assistItemUsable, defaultAssistSettings, deletePreset, forgetAssistLogin, loadAssistAccount, loadAssistLogin, loadAssistSettings, loadPreset,
+  pruneItemRows, saveAssistAccount, saveAssistLogin, saveAssistSettings, savePreset,
 } from './assistSettings';
 import { AssistSkill } from './assistSkills';
 import type { AssistSettings } from './assistSettings';
@@ -43,6 +47,34 @@ const PLACES: Readonly<Record<number, string>> = {
  */
 export const ADMIN_ONLY_TEXT = 'Advance Assist is for admins only for now.';
 
+/**
+ * custom (owner 2026-12-08, "Summon Assist cooldown to 2 minutes and cost 1 million penya", "Using Advance Assist should
+ * cost 100K penya per minute"): Advance Assist 3. The World's prices (AssistRules.h ASSIST_MINUTE_COST,
+ * ASSIST_SUMMON_COST, ASSIST_COOLDOWN_MIN_DEFAULT): the page shows them, the World takes them.
+ */
+export const ASSIST_MINUTE_COST = 100_000;
+export const ASSIST_SUMMON_COST = 1_000_000;
+export const ASSIST_COOLDOWN_MIN = 2;
+
+/** A penya amount as the game writes it: 1,000,000. */
+export function penyaText(amount: number): string {
+  return amount.toLocaleString('en-US');
+}
+
+/** custom (owner 2026-12-08): the Yes/No box before every Log in ("add disclaimer before login"). */
+export function assistCostText(mainName: string): string {
+  return `Advance Assist costs ${penyaText(ASSIST_MINUTE_COST)} penya a minute while your Assist is with you, taken from ${mainName}. `
+    + `Summon costs ${penyaText(ASSIST_SUMMON_COST)} penya (${ASSIST_COOLDOWN_MIN} minute cooldown). `
+    + 'If you run out of penya, your Assist logs out. Log in?';
+}
+
+/** custom (owner 2026-12-08): the login view's line under its buttons. */
+export const ASSIST_COST_LINE = `Costs ${penyaText(ASSIST_MINUTE_COST)} penya a minute while your Assist is with you; `
+  + `Summon ${penyaText(ASSIST_SUMMON_COST)} penya.`;
+
+/** custom (owner 2026-12-08): the notes that log the Assist out: no penya for the first minute (9), or the next (32). */
+export const PENYA_LOGOUT_EVENTS: ReadonlySet<number> = new Set([9, 32]);
+
 /** The line for an ASSIST_STATE note (the low byte the event, the high byte the place), or null for none. */
 export function assistNoteText(note: number): string | null {
   const place = PLACES[assistNotePlace(note)];
@@ -56,17 +88,22 @@ export function assistNoteText(note: number): string | null {
     case 6: return 'Your Assist could not be paired in time. Log in again.';
     case 7: return 'Your Assist could not be paired.';
     case 8: return ADMIN_ONLY_TEXT; // custom (owner 2026-12-03): ASSIST_EV_REFUSED_ADMIN
-    case 10: return 'Your Assist was summoned.';
+    // custom (owner 2026-12-08): Advance Assist 3: ASSIST_EV_REFUSED_PENYA
+    case 9: return `Your Assist could not be paired: you need ${penyaText(ASSIST_MINUTE_COST)} penya for its first minute.`;
+    case 10: return `Your Assist was summoned (${penyaText(ASSIST_SUMMON_COST)} penya).`; // custom (owner 2026-12-08): its price
     case 11: return 'Summon is not ready yet.';
     case 12: return 'Summon refused: you or your Assist is dead.';
     case 13: return 'Summon refused: your Assist is busy.';
     case 14: return 'Summon refused: you have no Assist.';
     case 15: return `Summon is not allowed here${where}.`;
+    case 16: return `Summon refused: it costs ${penyaText(ASSIST_SUMMON_COST)} penya.`; // custom (owner 2026-12-08): ASSIST_EV_SUMMON_PENYA
     case 20: return 'Your Assist came along.';
     case 21: return `Your Assist was left behind${where}.`;
     case 22: return 'Your Assist died and went back to town. Summon it when ready.';
     case 30: return 'Your Assist is no longer paired: the other side left.';
     case 31: return 'Your Assist is no longer paired.';
+    // custom (owner 2026-12-08): Advance Assist 3: ASSIST_EV_UNPAIRED_PENYA
+    case 32: return `Your Assist logged out: you ran out of penya (${penyaText(ASSIST_MINUTE_COST)} a minute).`;
     default: return null;
   }
 }
@@ -86,10 +123,23 @@ export interface AssistQuickState {
   /** The tooltip: what it does, and why it is greyed. */
   tip: string;
   cooldown: { leftMs: number; totalMs: number } | null;
+  /** custom (owner 2026-12-08): Advance Assist 3: its own icon now (Follow or Stay, the active mode's), if it changes. */
+  icon?: string;
+  /** custom (owner 2026-12-08): the mode it shows is on (Follow or Stay, while the Assist is in). */
+  lit?: boolean;
 }
 
 export const NOT_LOGGED_TEXT = 'Your Assist is not logged in.';
 export const WRONG_PASSWORD_FORGOT_TEXT = 'The remembered login was refused, so it is forgotten.';
+
+/**
+ * custom (owner 2026-12-07): the reason the Assist went off that forgets the remembered login: a wrong password only.
+ * custom (owner 2026-12-08): Advance Assist 3: never "already logged in" (the password was right; the other session must
+ * log out by itself).
+ */
+export function forgetsRememberedLogin(message: string | undefined): boolean {
+  return message === errorText(ServerError.FLYFF_PASSWORD);
+}
 
 /** What the main's screen lends the Assist while it is on the page. */
 export interface AssistHost {
@@ -179,7 +229,7 @@ export class AdvanceAssist {
         this.status = status;
         if (message !== undefined) { this.statusText = message; this.notice(message); }
         // custom (owner 2026-12-07): a wrong password forgets the remembered login
-        if (status === 'off' && message === errorText(ServerError.FLYFF_PASSWORD) && loadAssistLogin(storage(), this.mainPlayerId) !== null) {
+        if (status === 'off' && forgetsRememberedLogin(message) && loadAssistLogin(storage(), this.mainPlayerId) !== null) {
           forgetAssistLogin(storage(), this.mainPlayerId);
           this.notice(WRONG_PASSWORD_FORGOT_TEXT);
         }
@@ -257,7 +307,7 @@ export class AdvanceAssist {
   }
 
   loadPreset(name: string): void {
-    if (loadPreset(this.settings, name)) { this.saved(); this.notice(`Setup "${name}" loaded.`); }
+    if (loadPreset(this.settings, name)) { this.pruneItems(); this.saved(); this.notice(`Setup "${name}" loaded.`); }
   }
 
   deletePreset(name: string): void {
@@ -295,15 +345,21 @@ export class AdvanceAssist {
   quickState(action: AssistQuick, now = performance.now()): AssistQuickState {
     const names: Record<AssistQuick, string> = {
       skill1: 'Assist Skill 1', skill2: 'Assist Skill 2', skill3: 'Assist Skill 3', rebuff: 'Rebuff All', heal: 'Heal Now',
-      resurrect: 'Resurrect', follow: this.driver.stay ? 'Follow' : 'Stay', summon: 'Summon Assist',
+      resurrect: 'Resurrect', follow: this.driver.stay ? 'Stay' : 'Follow', summon: 'Summon Assist',
     };
     const slot = action === 'skill1' ? 0 : action === 'skill2' ? 1 : action === 'skill3' ? 2 : -1;
     const skill = action === 'heal' ? AssistSkill.HEAL : action === 'resurrect' ? AssistSkill.RESURRECTION
       : slot >= 0 ? this.settings.slots[slot as 0 | 1 | 2] || null : null;
     const skillName = skill === null ? '' : this.host?.data().skills.get(skill)?.name ?? '';
     const name = slot >= 0 && skillName !== '' ? `${names[action]}: ${skillName}` : names[action];
+    // custom (owner 2026-12-08): Advance Assist 3: Follow/Stay names the mode on and what a press does; Summon its price
+    const about = action === 'follow'
+      ? (this.driver.stay ? 'Stay: your Assist stays where it is.\nPress to make it follow you.'
+        : 'Follow: your Assist follows you.\nPress to make it stay here.')
+      : action === 'summon' ? `Summon Assist: ${penyaText(ASSIST_SUMMON_COST)} penya.` : name;
+    const icon = action === 'follow' ? (this.driver.stay ? 'Icon_AssistStay.png' : 'Icon_AssistFollow.png') : undefined;
     const state = (greyed: string, cooldown: AssistQuickState['cooldown'] = null): AssistQuickState =>
-      ({ name, skill, greyed: greyed !== '', faded: false, tip: greyed === '' ? name : `${name}\n${greyed}`, cooldown });
+      ({ name, skill, greyed: greyed !== '', faded: false, tip: greyed === '' ? about : `${about}\n${greyed}`, cooldown, ...(icon === undefined ? {} : { icon }) });
     if (this.session.status !== 'connected' || this.session.assistBody() === undefined) {
       return { ...state(NOT_LOGGED_TEXT), faded: true };
     }
@@ -315,7 +371,7 @@ export class AdvanceAssist {
     const status = this.driver.status;
     if (status === 'Dead') return state('Your Assist is dead.');
     if (status === 'Left behind') return state('Your Assist is left behind: Summon it.');
-    if (action === 'follow') return state('');
+    if (action === 'follow') return { ...state(''), lit: true };
     if (action === 'rebuff') return state(this.settings.buffs.some((b) => b.onMain || b.onSelf) ? '' : 'No buff is on in the Buffs tab.');
     if (skill === null) return state('Choose its skill in the Advance Assist window.');
     const facts = this.driver.facts(skill);
@@ -328,10 +384,10 @@ export class AdvanceAssist {
     return state('', cooldown);
   }
 
-  /** The window's Log out. */
-  logout(): void {
+  /** The window's Log out. custom (owner 2026-12-08): `message`, why (the World stopped it for penya). */
+  logout(message?: string): void {
     if (this.session.status !== 'off') this.host?.mainSession.sendAssistUnbind();
-    this.session.logout();
+    this.session.logout(message);
   }
 
   /** The main's screen dropped: the Assist leaves and waits for the main to reconnect. */
@@ -415,6 +471,7 @@ export class AdvanceAssist {
   private entered(character: CharacterSummary): void {
     this.characters = [];
     this.settings = loadAssistSettings(storage(), character.playerId);
+    if (this.pruneItems()) saveAssistSettings(storage(), character.playerId, this.settings); // custom (owner 2026-12-08)
     // custom (owner 2026-12-07): Remember password ticked: the account and the hash CERTIFY sent, never the password
     const login = this.remember ? this.session.rememberable() : undefined;
     if (login !== undefined) saveAssistLogin(storage(), this.mainPlayerId, login);
@@ -448,7 +505,16 @@ export class AdvanceAssist {
     const text = state.note !== 0 && (before === undefined || before.note !== state.note || before.state !== state.state
       || before.withMain !== state.withMain || state.cooldownLeftSec > before.cooldownLeftSec) ? assistNoteText(state.note) : null;
     if (text !== null) this.notice(text);
+    // custom (owner 2026-12-08): Advance Assist 3: no penya for the first minute or the next: the Assist logs out, saying why
+    if (text !== null && PENYA_LOGOUT_EVENTS.has(assistNoteEvent(state.note)) && this.session.status !== 'off') this.logout(text);
     this.version++;
+  }
+
+  /** custom (owner 2026-12-08): Advance Assist 3: the Items tab's rows of items the Assist cannot use are dropped. */
+  private pruneItems(): boolean {
+    const props = this.host?.data().itemProps;
+    if (props === undefined) return false;
+    return pruneItemRows(this.settings, (itemIndex) => assistItemUsable(props.get(itemIndex)));
   }
 
   /** The main left the party they shared: the Assist leaves it too (the design's "my call"). */
