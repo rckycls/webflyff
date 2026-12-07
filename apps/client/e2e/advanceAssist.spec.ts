@@ -2,6 +2,8 @@
 // -> Advance Assist, the support account's log-in on the page's second connection (its one Ringmaster entered by itself),
 // the pair asked by both sides, the World's answer, Summon and its cooldown on the button, and Log out. The password field
 // is emptied at once and the password is in none of the page's storage. Webby is player 500; Helper, player 501.
+// 2026-12-07 (Advance Assist 2): Remember password kept only the hash CERTIFY sent; the HUD icon while logged in; after Log
+// out, "Log in as <account>", and Forget takes the kept login away.
 import { expect, test } from '@playwright/test';
 import { PacketType, decodeWorldPacket } from '@flyffweb/protocol';
 import type { AddedMover, AssistState, Vec3 } from '@flyffweb/protocol';
@@ -79,6 +81,10 @@ test('an Assist logs in on the page, pairs, is summoned, cools down and logs out
   await expect(win).toBeVisible();
   await win.locator('[data-assist="account"]').fill(ACCOUNT);
   await win.locator('[data-assist="password"]').fill(PASSWORD);
+  const remember = win.locator('[data-assist="remember"]');
+  await expect(remember).toHaveAttribute('aria-checked', 'false'); // off by default
+  await remember.click();
+  await expect(remember).toHaveAttribute('aria-checked', 'true');
   await win.locator('[data-assist="login"]').click();
   await expect(win.locator('[data-assist="password"]')).toHaveValue('');
 
@@ -93,6 +99,9 @@ test('an Assist logs in on the page, pairs, is summoned, cools down and logs out
   const summon = win.locator('[data-assist="summon"]');
   await expect(summon).toHaveText('Summon Assist');
   await expect(summon).toBeEnabled();
+  // the HUD icon beside Auto Play's while the Assist is logged in; the notices on the Log tab
+  await expect(page.locator('.hud-assist-button')).toHaveJSProperty('hidden', false);
+  await win.locator('[role="tab"]').nth(3).click();
   await expect(win.locator('.assist-notices > div', { hasText: 'Your Assist is ready.' })).toHaveCount(1);
 
   // Summon goes on the main's connection only; the World's cooldown then shows on the button, which waits
@@ -108,6 +117,10 @@ test('an Assist logs in on the page, pairs, is summoned, cools down and logs out
   const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }));
   expect(stored).not.toContain(PASSWORD);
   expect(stored).toContain(ACCOUNT);
+  // Remember password: the account and the hash CERTIFY sent, under this main
+  const kept = (): Promise<string | null> => page.evaluate((key) => localStorage.getItem(key), `flyffweb.assist.login.${WEBBY}`);
+  await expect.poll(kept).not.toBeNull();
+  expect(JSON.parse((await kept())!)).toEqual({ account: ACCOUNT, hash: expect.stringMatching(/^[0-9a-f]{32}$/i) });
 
   // Log out: both sides unpair, the Assist's connection closes, the window is back at its log-in page
   await win.locator('[data-assist="logout"]').click();
@@ -115,4 +128,10 @@ test('an Assist logs in on the page, pairs, is summoned, cools down and logs out
   await expect.poll(() => assistPackets(gateway, assistCache).map((p) => p.type)).toEqual(['assistBind', 'assistUnbind']);
   await expect.poll(() => gateway.closed.includes(assistCache)).toBe(true);
   await expect(win.locator('[data-assist="login"]')).toBeVisible();
+  await expect(page.locator('.hud-assist-button')).toHaveJSProperty('hidden', true);
+  // the kept login: "Log in as helperacct"; Forget takes it away
+  await expect(win.locator('[data-assist="login-saved"]')).toHaveText(`Log in as ${ACCOUNT}`);
+  await win.locator('[data-assist="forget"]').click();
+  await expect.poll(kept).toBeNull();
+  await expect(win.locator('[data-assist="login-saved"]')).toBeHidden();
 });
