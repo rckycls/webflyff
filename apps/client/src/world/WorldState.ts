@@ -576,7 +576,13 @@ export class WorldState {
               (slot) => this.data.itemProps.get(player.worn.find((p) => p.part === slot)?.itemId ?? -1),
               message.part < 0 ? player.worn.find((p) => p.itemId === message.itemId)?.part : message.part) : undefined;
             if (part === undefined || part < 0 || part >= 31) return;
+            const hadPart = player.worn.some((w) => w.part === part);
             player.worn = player.worn.filter((w) => w.part !== part);
+            // 2026-12-02 (owner, Blade unequip): CMover::DoEquip's take-off block for a mover seen (`m_aEquipInfo`,
+            // MoverEquip.cpp:983-1003): the right-hand weapon off, a left-hand weapon moves to the right hand
+            if (!message.equip && hadPart && part === Parts.RWEAPON) {
+              player.worn = player.worn.map((w) => (w.part === Parts.LWEAPON ? { ...w, part: Parts.RWEAPON } : w));
+            }
             const exclusive = this.data.items.get(message.itemId)?.exclusive ?? -1;
             if (message.equip && exclusive >= 0) player.worn = player.worn.filter((w) => w.part !== exclusive);
             if (message.equip) {

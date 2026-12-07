@@ -850,7 +850,8 @@ export class OwnState {
           if (message.equip && exclusive >= 0 && this.equipmentObjectIds[exclusive] !== 0xffffffff) {
             this.equipInventory(this.equipmentObjectIds[exclusive]!, exclusive, false);
           }
-          this.equipInventory(message.objectId, part, message.equip);
+          const changed = this.equipInventory(message.objectId, part, message.equip);
+          if (changed && !message.equip && part === Parts.RWEAPON) this.leftWeaponToRight();
         }
         return [];
       }
@@ -1036,29 +1037,51 @@ export class OwnState {
     this.inventoryRevision++;
   }
 
-  /** Native DoEquip/UnEquip allocate the first free object/empty bag position, retaining item identity. */
-  private equipInventory(objectId: number, part: number, equip: boolean): void {
-    if (!this.inventory?.has(objectId) || part < 0 || part >= 31) return;
+  /**
+   * Native DoEquip/UnEquip allocate the first free object/empty bag position, retaining item identity. True when the
+   * item was put on or taken off.
+   */
+  private equipInventory(objectId: number, part: number, equip: boolean): boolean {
+    if (!this.inventory?.has(objectId) || part < 0 || part >= 31) return false;
     const at = BAG_PLACES + part;
     const old = this.inventorySlots[at]!;
     if (equip) {
-      if (old === objectId) return;
+      if (old === objectId) return false;
       if (this.inventory.has(old)) this.equipInventory(old, part, false);
       const source = this.inventorySlots.indexOf(objectId);
       const free = Array.from({ length: INVENTORY_SLOTS }, (_, i) => i).find((id) =>
         !this.inventory!.has(id) && !this.inventorySlots.includes(id));
-      if (source < 0 || source >= BAG_PLACES || free === undefined) return;
+      if (source < 0 || source >= BAG_PLACES || free === undefined) return false;
       this.inventorySlots[source] = free;
       this.inventorySlots[at] = objectId;
     } else {
-      if (old !== objectId) return;
+      if (old !== objectId) return false;
       // UnEquip: the first empty usable place (vip-bag-slots: never a locked one)
       const bag = this.inventorySlots.findIndex((id, i) => i < this.bagLimit && id < INVENTORY_SLOTS && !this.inventory!.has(id));
-      if (bag < 0) return;
+      if (bag < 0) return false;
       this.inventorySlots[bag] = objectId;
       this.inventorySlots[at] = 0xffffffff;
     }
     this.equipmentObjectIds[part] = equip ? objectId : 0xffffffff;
+    this.equipped = wornIn(this.equipmentObjectIds, this.inventory, this.data);
+    this.inventoryRevision++;
+    return true;
+  }
+
+  /**
+   * 2026-12-02 (owner: "blades unequipping the primary weapon not working. It should move the secondary weapon to the
+   * primary"): `CMover::DoEquip`'s take-off block (`MoverEquip.cpp:953-981`). When the right-hand weapon comes off, a
+   * weapon left in the left hand moves to the right (`pInventory->Swap( nInvenSize + PARTS_LWEAPON, nInvenSize +
+   * PARTS_RWEAPON )`). The World does it too; without it here the bag kept the sword in the left hand, the next Unequip
+   * named part 9 for an item the World holds in part 10, and `CDPSrvr::OnDoEquip` dropped it without a word.
+   */
+  private leftWeaponToRight(): void {
+    const left = this.equipmentObjectIds[Parts.LWEAPON]!;
+    if (this.equipmentObjectIds[Parts.RWEAPON] !== 0xffffffff || !this.inventory?.has(left)) return;
+    const l = BAG_PLACES + Parts.LWEAPON, r = BAG_PLACES + Parts.RWEAPON;
+    [this.inventorySlots[l], this.inventorySlots[r]] = [this.inventorySlots[r]!, this.inventorySlots[l]!];
+    this.equipmentObjectIds[Parts.RWEAPON] = left;
+    this.equipmentObjectIds[Parts.LWEAPON] = 0xffffffff;
     this.equipped = wornIn(this.equipmentObjectIds, this.inventory, this.data);
     this.inventoryRevision++;
   }
