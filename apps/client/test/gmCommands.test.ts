@@ -96,7 +96,7 @@ describe('the client halves of FuncTextCmd.cpp (2026-11-10)', () => {
 
   it("2026-12-08: the World's custom commands go to the server, by their names and authorization (FuncTextCmd.cpp)", () => {
     const ADMIN = 'P'.charCodeAt(0), GM3 = 'N'.charCodeAt(0), PLAYER = 'F'.charCodeAt(0);
-    for (const line of ['/hns start', '/hideseek reload', '/dungeonreload', '/assistcooldown 5']) {
+    for (const line of ['/hns start', '/hideseek reload', '/dungeonreload', '/assistcooldown 5', '/dungeonresetall 245']) {
       expect(lineAction(line, ADMIN, CHAT_COMMANDS, EMOTICONS)).toEqual({ kind: 'send' });
       expect(lineAction(line, GM3, CHAT_COMMANDS, EMOTICONS)).toEqual({ kind: 'drop' });
     }
@@ -106,5 +106,8 @@ describe('the client halves of FuncTextCmd.cpp (2026-11-10)', () => {
     }
     expect(suggest('/hid', ADMIN, CHAT_COMMANDS).rows.some((row) => row.name === 'hideseek')).toBe(true);
     expect(suggest('/hns ', ADMIN, CHAT_COMMANDS).rows[0]?.command.usage).toBe('start | stop | spots | add | del | reload');
+    // 2026-12-08 (Dark Ivillis 2): /dungeonresetall (admin) and the dungeon id after /dungeonreset's name
+    expect(suggest('/dungeonresetall ', ADMIN, CHAT_COMMANDS).rows[0]?.command.usage).toBe('[dungeon id]');
+    expect(suggest('/dungeonreset ', GM3, CHAT_COMMANDS).rows[0]?.command.usage).toBe('<character name> [dungeon id]');
   });
 });
