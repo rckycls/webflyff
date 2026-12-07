@@ -17,6 +17,7 @@ const PROPS = new Map<number, WebItemProp>([
   [500, itemProp({ id: 500, kind1: 1, kind2: 2, kind3: 3, part: 10, name: 'Sword', icon: 'items/sword.png' })],
   [26461, itemProp({ id: 26461, kind2: 19, kind3: 0, part: -1, name: 'Scroll of Awakening', icon: 'items/awake.png' })],
   [26462, itemProp({ id: 26462, kind2: 19, kind3: 0, part: -1, name: 'Scroll of Reversion', icon: 'items/rev.png' })],
+  [20288, itemProp({ id: 20288, kind2: 19, kind3: 0, part: -1, name: 'Scroll of Triple Awakening', icon: 'items/awake3.png' })],
 ]);
 const texts = new Map<string, ClientText>(Object.entries({
   TID_TOOLTIP_STR: 'STR', TID_TOOLTIP_ATKSPEED: 'Attack Speed', TID_TOOLTIP_MAXHP: 'Max. HP',
@@ -32,6 +33,7 @@ function rig() {
   own.inventory!.set(5, { objectId: 5, itemId: 26461, count: 2 });
   own.inventory!.set(6, { objectId: 6, itemId: 26462, count: 1 });
   own.inventory!.set(7, { objectId: 7, itemId: 500, count: 1, randomOption: SWORD_AWAKENING });
+  own.inventory!.set(8, { objectId: 8, itemId: 20288, count: 3 }); // custom (owner 2026-12-07)
   const reserved = new Map<number, number>();
   const said: string[] = [];
   const sent: number[][] = [];
@@ -216,7 +218,10 @@ describe('AwakenWindow (custom 2026-11-19)', () => {
     r.awaken.take(5);
     r.own.gold = AWAKEN_COST - 1;
     r.press();
-    expect(r.said).toEqual(['Put an item to awaken in the window.', 'Put a Scroll of Awakening in the window.', 'TID_GAME_LACKMONEY']);
+    expect(r.said).toEqual([
+      'Put an item to awaken in the window.', 'Put a Scroll of Awakening or a Scroll of Triple Awakening in the window.',
+      'TID_GAME_LACKMONEY',
+    ]);
     expect(r.sent).toEqual([]);
     expect(r.box()).toBeNull();
   });
@@ -243,5 +248,50 @@ describe('AwakenWindow (custom 2026-11-19)', () => {
     expect(r.reserved.size).toBe(0);
     expect(r.box()).toBeNull();
     expect(r.awaken.isOpen).toBe(false);
+  });
+});
+
+// custom (owner 2026-12-07): the Scroll of Triple Awakening goes where the Scroll of Awakening goes (items/newScrolls.ts)
+describe('AwakenWindow: the Scroll of Triple Awakening (custom 2026-12-07)', () => {
+  it('a Triple Awakening dropped on the scroll slot fills it; double-clicked, it goes there too; never the Reversion slot', () => {
+    const r = rig();
+    r.awaken.open();
+    r.awaken.take(3);
+    r.awaken.takeAt(2, 8); // the Reversion slot refuses it
+    expect(r.said).toEqual(['TID_SBEVE_NOTUSEITEM']);
+    r.awaken.takeAt(1, 8);
+    expect([...r.reserved.keys()]).toEqual([3, 8]);
+    expect([...r.win().querySelectorAll<HTMLImageElement>('.hud-res-slot img')].map((img) => img.alt))
+      .toEqual(['Suit', 'Scroll of Triple Awakening']);
+    r.awaken.take(5); // the Scroll of Awakening takes the slot back
+    r.awaken.take(8);
+    expect([...r.reserved.keys()]).toEqual([3, 8]);
+  });
+
+  it('a plain item: the box names the Triple Awakening, and Yes sends it as the scroll with no Reversion', () => {
+    const r = rig();
+    r.awaken.open();
+    for (const id of [3, 8]) r.awaken.take(id);
+    r.press();
+    expect(r.box()!.querySelector('[data-control="WIDC_TEXT1"]')!.textContent)
+      .toBe('Awaken this item? It uses 1 Scroll of Triple Awakening and 50,000 Penya.');
+    r.box()!.querySelector<HTMLElement>('[data-control="WIDC_YES"]')!.click();
+    expect(r.sent).toEqual([[3, 8, NULL_ID]]);
+  });
+
+  it('an awakened sword: refused without a Reversion as the Scroll of Awakening is; with one the replace text names it', () => {
+    const r = rig();
+    r.awaken.open();
+    for (const id of [7, 8]) r.awaken.take(id);
+    r.press();
+    expect(r.said).toEqual(['TID_GAME_AWAKE_OR_BLESSEDNESS01']);
+    expect(r.sent).toEqual([]);
+    expect(r.box()).toBeNull();
+    r.awaken.take(6);
+    r.press();
+    expect(r.box()!.querySelector('[data-control="WIDC_TEXT1"]')!.textContent).toBe(
+      "Replace this item's awakening? It uses 1 Scroll of Reversion, 1 Scroll of Triple Awakening and 50,000 Penya. The current awakening is lost.");
+    r.box()!.querySelector<HTMLElement>('[data-control="WIDC_YES"]')!.click();
+    expect(r.sent).toEqual([[7, 8, 6]]);
   });
 });

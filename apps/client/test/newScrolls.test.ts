@@ -5,6 +5,7 @@ import type { WebItemProp } from '@flyffweb/formats';
 import {
   GREATER_SMELT, GREATER_SMELT_PROP, TRIPLE_AWAKEN, TRIPLE_AWAKEN_PROP, withNewScrolls,
 } from '../src/world/items/newScrolls';
+import { upgradeKindOf } from '../src/world/items/upgradeItems';
 
 describe('withNewScrolls', () => {
   it('adds the Scroll of Triple Awakening as the Scroll of Awakening, aimed at an item, stacking to 9999', () => {
@@ -13,6 +14,8 @@ describe('withNewScrolls', () => {
       id: 20288, name: 'Scroll of Triple Awakening', packMax: 9999, exeTarget: 21, kind1: 5, kind2: 19, kind3: 50,
       itemLevel: 190, cost: 20000000, icon: 'ui/ownitem/itm_syssysscrawake3.png',
     });
+    // the bag aims it at an item as the Scroll of Awakening (exeTarget 21: DOUSEITEMTARGET)
+    expect(upgradeKindOf(TRIPLE_AWAKEN_PROP)).toBe('target');
     expect(TRIPLE_AWAKEN_PROP.description).toBe(
       'Awakens an item with 3 lines every time. Use it like a Scroll of Awakening. An awakened item needs a Scroll of Reversion first.',
     );
