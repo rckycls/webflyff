@@ -16,6 +16,7 @@
 //   OnSetFriendState                :8280-8315                            the own state, or a friend's
 //   OnOneFriendState                :8317-8334                            a friend's state
 //   OnBlock                         :8336-8396                            gu 1, 2, 6 (7 is the party's, partyState.ts)
+//   OnAddFriendNameReqest           :14087-14116                          an add by name: /mr: BLOCK 2; else the Confirm
 //
 // The options `m_bSay` (/wa /wr), `m_bMessenger` (/ma /mr) and `m_bMessengerJoin` (/ca /cr) start on
 // (`_Common/HwOption.cpp:188-192`) and are kept for the next time (neuz.ini, :1086-1090; here the browser's storage).
@@ -56,8 +57,11 @@ export type FriendEvent =
   | { kind: 'askStates' }
   /** A friend logged in: the instant message (TID_GAME_LOGIN), when /ca is on. */
   | { kind: 'joined'; playerId: number }
-  /** A request to answer: the Confirm window, or a BLOCK (2 with /mr on, 6 with a Confirm open: `FriendHud`). */
-  | { kind: 'requested'; request: Request }
+  /**
+   * A request to answer: the Confirm window, or a BLOCK (2 with /mr on, 6 with a Confirm open: `FriendHud`). `byName`
+   * (2026-12-07): it came from an add by name (the core's ADDFRIENDNAMEREQEST), not from the player menu.
+   */
+  | { kind: 'requested'; request: Request; byName?: true }
   /** A line of the chat: the TID and its `%s`. */
   | { kind: 'line'; tid: string; args: string[] }
   /** A message box: the TID and its `%s`. */
@@ -107,6 +111,11 @@ export class Messenger {
         return [{ kind: 'changed' }];
       case 'friendRequest':
         return [{ kind: 'requested', request: message }];
+      // 2026-12-07 (mobile-fixes-1207): an add by name reaches its target from the core (`OnAddFriendNameReqest`)
+      case 'friendNameRequest': {
+        const { askerId, sex, job, name } = message;
+        return [{ kind: 'requested', request: { type: 'friendRequest', askerId, sex, job, name }, byName: true }];
+      }
       case 'friendRequestCancel':
         return [{ kind: 'line', tid: 'TID_GAME_MSGDENYINVATE', args: [] }];
       case 'friendError':

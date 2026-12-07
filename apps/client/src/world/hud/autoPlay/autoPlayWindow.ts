@@ -100,6 +100,8 @@ export class AutoPlayWindow {
   private picking: GaugeRow | null = null;
   /** The Skills tab's slot whose pick list is open. */
   private pickingSkill: { list: SlotList; slot: number } | null = null;
+  /** 2026-12-07: a slot was just pressed: its pick list is scrolled into sight at the next draw (`revealPickList`). */
+  private revealPick = false;
   /** The Support tab's partner line says this after "Use target" with nobody targeted. */
   private partnerNote = '';
   /** The Farm tab's list of monster kinds is open. */
@@ -222,7 +224,9 @@ export class AutoPlayWindow {
     const key = JSON.stringify(['skills', skills, picking, named, counts, choices]);
     if (key === this.shown) return;
     this.shown = key;
-    this.tabs.pages[TABS.indexOf('skills')]!.replaceChildren(this.skillsPage());
+    const page = this.tabs.pages[TABS.indexOf('skills')]!;
+    page.replaceChildren(this.skillsPage());
+    this.revealPickList(page);
   }
 
   private skillsPage(): HTMLElement {
@@ -230,13 +234,34 @@ export class AutoPlayWindow {
     const page = doc.createElement('div');
     page.className = 'auto-skills';
     const slot = this.check('auto-action-slot', 'Use Action Slot', skills.actionSlot, (on) => { skills.actionSlot = on; });
-    page.append(slot,
-      this.slotRow('ready', 'Ready skills', MAX_READY, 'ready skill'),
-      this.slotRow('buffs', 'Buffs', MAX_BUFFS, 'buff'));
-    if (this.pickingSkill !== null && (this.pickingSkill.list === 'ready' || this.pickingSkill.list === 'buffs')) {
-      page.append(this.skillPickList(this.pickingSkill));
-    }
+    page.append(slot, ...this.withPickList('ready', this.slotRow('ready', 'Ready skills', MAX_READY, 'ready skill')),
+      ...this.withPickList('buffs', this.slotRow('buffs', 'Buffs', MAX_BUFFS, 'buff')));
     return page;
+  }
+
+  /**
+   * 2026-12-07 (mobile-fixes-1207, players: the partner buff slots "still not fixed on mobile"): a slot row, and right under
+   * it the pick list of its slot being chosen. Before, the list went at the page's end: on a phone the Support page shows
+   * 190 of its 294 px (it scrolls), so a tapped slot opened its list out of sight, under "Resurrect partner", and nothing
+   * seemed to happen.
+   */
+  private withPickList(list: SlotList, row: HTMLElement): HTMLElement[] {
+    return this.pickingSkill?.list === list ? [row, this.skillPickList(this.pickingSkill)] : [row];
+  }
+
+  /**
+   * 2026-12-07 (mobile-fixes-1207): a pick list just opened is scrolled into the page's sight, once (`revealPick`, set by a
+   * slot's press), so that a later draw while it is open does not pull the page back to it. The page is the scroll box
+   * (`.hud-gc-page`, positioned, the list's offset parent); in the window's own pixels, whatever the phone's scale.
+   */
+  private revealPickList(page: HTMLElement): void {
+    if (!this.revealPick) return;
+    this.revealPick = false;
+    const list = page.querySelector<HTMLElement>('.auto-pick-list');
+    if (list === null || list.offsetParent !== page || page.clientHeight <= 0) return;
+    const top = list.offsetTop, bottom = top + list.offsetHeight;
+    if (bottom > page.scrollTop + page.clientHeight) page.scrollTop = bottom - page.clientHeight;
+    if (top < page.scrollTop) page.scrollTop = top;
   }
 
   /** A row of `size` slots for the ready skills or the buffs: filled ones first, then the next empty one, greyed after. */
@@ -282,6 +307,8 @@ export class AutoPlayWindow {
       button.className = 'auto-slot';
       button.setAttribute('aria-label', `Choose ${name} ${i + 1}`);
       button.disabled = i > filled;
+      // 2026-12-07 (mobile-fixes-1207): the slot whose list is open is marked (a finger hides which one it pressed)
+      if (this.pickingSkill?.list === list && this.pickingSkill.slot === i) button.classList.add('is-picking');
       let shown: { name: string; icon: string | null } | null = null;
       if (i < filled) {
         const entry = entries[i]!;
@@ -294,6 +321,7 @@ export class AutoPlayWindow {
       button.addEventListener('click', () => {
         const same = this.pickingSkill?.list === list && this.pickingSkill.slot === i;
         this.pickingSkill = same ? null : { list, slot: i };
+        this.revealPick = !same;
         this.shown = '';
         this.refresh();
       });
@@ -322,6 +350,14 @@ export class AutoPlayWindow {
       this.pickingSkill = null;
       this.changed();
     };
+    // 2026-12-07 (mobile-fixes-1207): a filled slot's list starts with Clear, the phone's way to empty it (its × is hidden
+    // there, style.css: over a finger-sized slot it took the taps meant to change the buff)
+    if (at.slot < this.entries(at.list).length) {
+      const clear = this.word('Clear', () => put(() => this.removeEntry(at.list, at.slot)), 'pick-clear');
+      clear.classList.add('auto-pick-clear');
+      clear.setAttribute('aria-label', `Clear slot ${at.slot + 1}`);
+      list.append(clear);
+    }
     for (const skill of this.deps.skillChoices()) {
       const button = doc.createElement('button');
       button.type = 'button';
@@ -355,7 +391,9 @@ export class AutoPlayWindow {
     const key = JSON.stringify(['support', support, this.pickingSkill, named, choices, this.partnerNote, this.deps.usage?.() ?? null]);
     if (key === this.shown) return;
     this.shown = key;
-    this.tabs.pages[TABS.indexOf('support')]!.replaceChildren(this.supportPage());
+    const page = this.tabs.pages[TABS.indexOf('support')]!;
+    page.replaceChildren(this.supportPage());
+    this.revealPickList(page);
   }
 
   /**
@@ -406,15 +444,12 @@ export class AutoPlayWindow {
 
     const parts: HTMLElement[] = [
       partner,
-      this.slotRow('heals', 'Heals', MAX_HEALS, 'heal'),
+      ...this.withPickList('heals', this.slotRow('heals', 'Heals', MAX_HEALS, 'heal')),
       percent('Heal partner', 'Partner HP', () => support.partnerBelow, (v) => { support.partnerBelow = v; }),
       percent('Heal me', 'My HP', () => support.selfBelow, (v) => { support.selfBelow = v; }),
-      this.slotRow('partnerBuffs', 'Partner buffs', MAX_PARTNER_BUFFS, 'partner buff', PARTNER_BUFFS_PER_ROW),
+      ...this.withPickList('partnerBuffs', this.slotRow('partnerBuffs', 'Partner buffs', MAX_PARTNER_BUFFS, 'partner buff', PARTNER_BUFFS_PER_ROW)),
       this.check('auto-resurrect', 'Resurrect partner', support.resurrect, (on) => { support.resurrect = on; }),
     ];
-    if (this.pickingSkill !== null && (this.pickingSkill.list === 'heals' || this.pickingSkill.list === 'partnerBuffs')) {
-      parts.push(this.skillPickList(this.pickingSkill));
-    }
     page.append(...parts, ...this.weekLine());
     return page;
   }

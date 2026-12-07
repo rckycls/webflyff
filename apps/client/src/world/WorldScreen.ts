@@ -82,7 +82,7 @@ import type { AutoPlayItemChoice, AutoPlaySkillChoice } from './hud/autoPlay/aut
 import { AutoButton, flashStoppedTitle } from './hud/autoPlay/autoButton';
 import { PhoneBarFold, foldObstacles } from './hud/phoneBarFold'; // custom (owner 2026-11-30)
 import { ScreenAwake } from './wakeLock';
-import { BackgroundAwake } from './backgroundAwake'; // custom (owner 2026-12-03, two-accounts-sync)
+import { BACKGROUND_DROP_TEXT, BackgroundAwake, HiddenSpell } from './backgroundAwake'; // custom (owner 2026-12-03, two-accounts-sync)
 import { SaverScreen } from './hud/autoPlay/saverScreen';
 import { Missiles } from './combat/missiles';
 import type { MissileWorld } from './combat/missiles';
@@ -420,7 +420,7 @@ import { isEmptyDest } from './sim/moverRules';
 import { STEPS_PER_SECOND, catchUp } from './sim/stepper';
 import { SimulationClock } from './simulationClock';
 import { watchOpenWindows } from './hud/openWindows';
-import { WorldSession } from './WorldSession';
+import { LOST_TEXT, WorldSession } from './WorldSession';
 import type { WorldEvent } from './WorldSession';
 import { WorldState, isDie, isLive } from './WorldState';
 import type { Mover, WorldChanges } from './WorldState';
@@ -966,9 +966,15 @@ export class WorldScreen {
   private screenAwake: ScreenAwake | undefined;
   /**
    * Custom (owner 2026-12-03, two-accounts-sync): the silent tone that keeps this page's priority while it is hidden (a
-   * second account's tab or window behind the first one), from the screen's start to its end; null on a phone.
+   * second account's tab or window behind the first one), from the screen's start to its end; null on an iPhone or iPad
+   * (2026-12-07: Android phones have it too).
    */
   private backgroundAwake: BackgroundAwake | null | undefined;
+  /**
+   * 2026-12-07 (mobile-fixes-1207): how long the page was last hidden, so that a connection lost to a long time in the
+   * background says so in the drop box (a browser may freeze a hidden tab; `backgroundAwake.ts`).
+   */
+  private hiddenSpell: HiddenSpell | null | undefined;
   /** custom (owner 2026-11-15): the battery saver screen (world drawing stops while it shows). */
   private saverScreen: SaverScreen | undefined;
   private phoneTipSaid = false;
@@ -1295,6 +1301,11 @@ export class WorldScreen {
     try {
       this.session.start().catch((error: unknown) => this.fail(error));
       this.backgroundAwake ??= BackgroundAwake.forPage(this.element.ownerDocument); // custom (owner 2026-12-03)
+      if (this.hiddenSpell === undefined) { // 2026-12-07 (mobile-fixes-1207)
+        const doc = this.element.ownerDocument;
+        this.hiddenSpell = new HiddenSpell(() => performance.now(), doc.visibilityState === 'hidden');
+        doc.addEventListener('visibilitychange', this.onHiddenChange);
+      }
       this.page = page3d(this.element.ownerDocument);
       // the optional catalogs beside the game data (2026-11-04 loading audit: they waited for it), from the page's index
       const store = await pageAssets();
@@ -7547,6 +7558,11 @@ this.follow(world, stage);
 
   private readonly onBlur = (): void => this.unfocused();
 
+  /** 2026-12-07 (mobile-fixes-1207): the page hidden or seen again, for the drop box's word (`hiddenSpell`). */
+  private readonly onHiddenChange = (): void => {
+    this.hiddenSpell?.change(this.element.ownerDocument.visibilityState === 'hidden');
+  };
+
   /**
    * 2026-11-18 (the owner's request): the page lost the focus (alt-tab, another window) or is hidden (another tab). The auto-run,
    * a walk to a clicked point and a flight go on (`goesOnUnfocused`, as Neuz keeps `m_bAutoRun` and the destination while it
@@ -8094,6 +8110,8 @@ this.follow(world, stage);
     this.screenAwake?.release();
     this.backgroundAwake?.dispose(); // custom (owner 2026-12-03, two-accounts-sync)
     this.backgroundAwake = null;
+    this.element.ownerDocument.removeEventListener('visibilitychange', this.onHiddenChange); // 2026-12-07
+    this.hiddenSpell = null;
     this.session.leave();
     this.releaseBrowserGestures();
     this.stopWatchingWindows();
@@ -8149,8 +8167,10 @@ this.follow(world, stage);
     const box = new DropBox(art, doc);
     layer.append(box.element);
     this.dropBox = box;
+    // 2026-12-07 (mobile-fixes-1207): a plain loss after a long time in the background says where it likely came from
+    const shown = message === LOST_TEXT && this.hiddenSpell?.explainsDrop() === true ? `${message} ${BACKGROUND_DROP_TEXT}` : message;
     const dropped: DroppedWorld = {
-      message,
+      message: shown,
       kept,
       box: (state) => box.show(state, layer.clientWidth),
       onReconnect: () => {},

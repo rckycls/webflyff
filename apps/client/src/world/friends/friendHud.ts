@@ -6,6 +6,8 @@
 //   CWndFriendCtrlEx::OnCommand              _Interface/WndMessengerCtrl.cpp:694-814 the list's menu
 //   CWndAddFriend::OnChildNotify             _Interface/WndFriendConFirm.cpp:174-224 OK: the checks, ADDFRIENDNAMEREQEST
 //   CDPClient::OnAddFriendReqest             Neuz/DPClient.cpp:7935-7973             /mr: BLOCK 2; a Confirm open: BLOCK 6
+//   CDPClient::OnAddFriendNameReqest         DPClient.cpp:14087-14116                an add by name: /mr: BLOCK 2; none in
+//                                                                                    the siege's world; else the Confirm
 //   CWndMgr::OpenMessage, OpenInstantMsg     _Interface/WndManager.cpp:7065-7155     one Message / instant message per name
 //   CDPClient::OnSay                         DPClient.cpp:11911-12074                a `/say` line (friendRules.ts `sayAction`)
 //   CDPClient::OnWhisper                     DPClient.cpp:11775-11909                the blocked friend and /wr (`whisperCheck`)
@@ -24,7 +26,7 @@ import { AddFriendWindow, FriendConfirm, InstantMessage, MessageWindow, instantP
 import { MessengerWindow } from '../hud/friends/messengerWindow';
 import type { PlayerData } from '../party/playerData';
 import {
-  FriendMenu, FriendSort, addFriendCheck, cutServerName, doubleClickAction, friendMenuEntries, friendRows, messageNameColor,
+  FriendMenu, FriendSort, WI_WORLD_GUILDWAR, addFriendCheck, cutServerName, doubleClickAction, friendMenuEntries, friendRows, messageNameColor,
   sayAction, sayLine, whisperCheck,
 } from './friendRules';
 import type { FriendRow, SortKey } from './friendRules';
@@ -156,7 +158,7 @@ export class FriendHud {
       switch (event.kind) {
         case 'askStates': this.screen.session.sendGetFriendState(); break;
         case 'joined': if (this.options.join) this.joinNotice(event.playerId); break;
-        case 'requested': this.requested(event.request); break;
+        case 'requested': this.requested(event.request, event.byName === true); break;
         case 'line': this.line(event.tid, event.args); break;
         case 'box': this.box(event.tid, event.args); break;
         case 'closeMessage': this.messages.get(event.name)?.frame.close(); break;
@@ -165,9 +167,15 @@ export class FriendHud {
     }
   }
 
-  /** `OnAddFriendReqest`: /mr refuses (BLOCK 2), an open Confirm says busy (BLOCK 6), else the Confirm asks. */
-  private requested(request: Request): void {
+  /**
+   * `OnAddFriendReqest`: /mr refuses (BLOCK 2), an open Confirm says busy (BLOCK 6), else the Confirm asks.
+   * 2026-12-07 (mobile-fixes-1207): `OnAddFriendNameReqest` (an add by name) as well, which says nothing in the guild
+   * siege's world (:14107-14108). Neuz opens a second Confirm for it over an open one; the web has one, so an open one
+   * says busy (BLOCK 6) there too.
+   */
+  private requested(request: Request, byName = false): void {
     if (!this.options.messenger) { this.screen.session.sendFriendBlock(2, request.name); return; }
+    if (byName && this.screen.worldId() === WI_WORLD_GUILDWAR) return;
     if (this.confirm.isOpen) { this.screen.session.sendFriendBlock(6, request.name); return; }
     this.request = request;
     this.confirm.open(formatText(this.text('TID_DIAG_0071', '%s wants to be your friend. Do you accept?'), [request.name]));

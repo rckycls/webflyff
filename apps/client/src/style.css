@@ -6071,8 +6071,14 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
   .hud-auto-play .auto-play-tabs { height: calc(100% - 38px); }
   .hud-auto-play .auto-play-run { height: 38px; }
   .hud-auto-play .auto-play-run .auto-word { height: 32px; line-height: 30px; }
-  .hud-auto-play .auto-slot-clear { width: 20px; height: 20px; font-size: 12px; line-height: 18px; }
+  /* 2026-12-07 (mobile-fixes-1207, players: partner buff slots "still not fixed on mobile"): no × on a phone. The word
+     buttons above made it 30 x 20 (min-width) over the top half of a 34 px slot, so a tap meant to change a buff often
+     cleared it and the buffs after it moved one slot left; even at 20 px it reached the slot's middle. A filled slot's
+     pick list has Clear instead (autoPlayWindow.ts skillPickList) */
+  .hud-auto-play .auto-slot-clear { display: none; }
 }
+.hud-auto-play .auto-pick-list > .auto-pick-clear { justify-self: start; align-self: center; }
+.hud-auto-play .auto-slot.is-picking { outline: 2px solid #2e70a9; outline-offset: -1px; }
 
 /* 2026-11-17 (owner): the Farm tab's monster options: the chosen kinds on one line, their list as V15 check boxes */
 .hud-auto-play .auto-farm-only { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -6573,6 +6579,8 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-advance-assist .auto-pick .auto-icon { width: 24px; height: 24px; }
 @media (max-width: 1600px) and (pointer: coarse) {
   .hud-advance-assist .auto-word { min-width: 30px; height: 30px; font-size: 12px; line-height: 28px; }
+  /* 2026-12-07 (mobile-fixes-1207): the slots' × kept small (the line above made it 30 x 30, over its whole slot) */
+  .hud-advance-assist .auto-slot-clear { width: 20px; min-width: 0; height: 20px; font-size: 12px; line-height: 18px; }
   .hud-advance-assist .assist-field > input { height: 30px; font-size: 14px; }
   .hud-advance-assist .auto-play-tabs .hud-gc-page { font-size: 12px; }
 }

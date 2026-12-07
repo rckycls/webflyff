@@ -51,6 +51,10 @@ describe('Messenger (CRTMessenger and the handlers)', () => {
   it('turns the answers into lines and boxes', () => {
     const m = new Messenger();
     expect(m.apply({ type: 'friendRequestCancel' }, OWN)).toEqual([{ kind: 'line', tid: 'TID_GAME_MSGDENYINVATE', args: [] }]);
+    // 2026-12-07 (mobile-fixes-1207): an add by name reaches its target as the core's packet (OnAddFriendNameReqest)
+    expect(m.apply({ type: 'friendNameRequest', askerId: 7, targetId: OWN, job: 6, sex: 1, name: 'Lead' }, OWN)).toEqual([
+      { kind: 'requested', request: { type: 'friendRequest', askerId: 7, sex: 1, job: 6, name: 'Lead' }, byName: true },
+    ]);
     expect(m.apply({ type: 'friendError', error: 1, name: 'A' }, OWN)).toEqual([{ kind: 'box', tid: 'TID_DIAG_0059', args: ['A'] }]);
     expect(m.apply({ type: 'friendError', error: 2, name: 'B' }, OWN)).toEqual([{ kind: 'box', tid: 'TID_DIAG_0060', args: ['B'] }]);
     expect(m.apply({ type: 'friendNameNotFound', name: 'C' }, OWN)).toEqual([{ kind: 'box', tid: 'TID_DIAG_0061', args: ['C'] }]);
