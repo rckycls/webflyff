@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { CharacterSummary, ServerEntry, WorldMessage } from '@flyffweb/protocol';
 import type { LobbyEvent, WorldEntry } from '../src/lobby/LoginFlow';
 import { AssistSession, RECONNECT_TRIES } from '../src/world/assist/assistSession';
+import { ALREADY_LOGGED_TEXT } from '../src/world/assist/assistLogin';
 import type { AssistBodyLike, AssistFlow, AssistStatus } from '../src/world/assist/assistSession';
 
 const SERVERS: ServerEntry[] = [
@@ -140,7 +141,7 @@ describe('Advance Assist session (custom, owner 2026-12-02)', () => {
     const { session, statuses } = setup();
     session.login('helper', 'secret');
     session['login_']!.handle({ type: 'alreadyConnected' });
-    expect(statuses.at(-1)).toEqual(['off', 'This account is already logged in.']);
+    expect(statuses.at(-1)).toEqual(['off', ALREADY_LOGGED_TEXT]); // custom (owner 2026-12-08): Advance Assist 3's text
   });
   // custom (owner 2026-12-07): Advance Assist 2, Remember password
   it('offers the account and hash to remember only once in the world; a saved login logs in with the hash alone', async () => {

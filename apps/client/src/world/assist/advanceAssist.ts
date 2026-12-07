@@ -91,6 +91,15 @@ export interface AssistQuickState {
 export const NOT_LOGGED_TEXT = 'Your Assist is not logged in.';
 export const WRONG_PASSWORD_FORGOT_TEXT = 'The remembered login was refused, so it is forgotten.';
 
+/**
+ * custom (owner 2026-12-07): the reason the Assist went off that forgets the remembered login: a wrong password only.
+ * custom (owner 2026-12-08): Advance Assist 3: never "already logged in" (the password was right; the other session must
+ * log out by itself).
+ */
+export function forgetsRememberedLogin(message: string | undefined): boolean {
+  return message === errorText(ServerError.FLYFF_PASSWORD);
+}
+
 /** What the main's screen lends the Assist while it is on the page. */
 export interface AssistHost {
   open: OpenChannel;
@@ -179,7 +188,7 @@ export class AdvanceAssist {
         this.status = status;
         if (message !== undefined) { this.statusText = message; this.notice(message); }
         // custom (owner 2026-12-07): a wrong password forgets the remembered login
-        if (status === 'off' && message === errorText(ServerError.FLYFF_PASSWORD) && loadAssistLogin(storage(), this.mainPlayerId) !== null) {
+        if (status === 'off' && forgetsRememberedLogin(message) && loadAssistLogin(storage(), this.mainPlayerId) !== null) {
           forgetAssistLogin(storage(), this.mainPlayerId);
           this.notice(WRONG_PASSWORD_FORGOT_TEXT);
         }

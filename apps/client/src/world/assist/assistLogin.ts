@@ -6,13 +6,19 @@
 import type { CharacterSummary, ServerEntry } from '@flyffweb/protocol';
 import type { LobbyEvent } from '../../lobby/LoginFlow';
 import { isOpenChannel } from '../../headless/lobby';
+import { ServerError, errorText } from '../../lobby/errorText';
 
 /** JOB_ASSIST 3, JOB_RINGMASTER 10, JOB_RINGMASTER_MASTER 20, JOB_RINGMASTER_HERO 28 (`defineJob.h`). */
 export const ASSIST_JOBS: ReadonlySet<number> = new Set([3, 10, 20, 28]);
 
 export const NO_ASSIST_TEXT = 'This account has no Assist or Ringmaster character.';
 export const CHANNEL_FULL_TEXT = 'Your Assist must join your channel; it is full.';
-export const ALREADY_LOGGED_TEXT = 'This account is already logged in.';
+/**
+ * custom (owner 2026-12-08, "add safety net for logging in account that is already logged in and do not add an option to
+ * log it out. It should be manually logout by the current user"): Advance Assist 3. The Assist never closes the other
+ * session (`LoginFlow.closeExistingConnection` is never called, on any path: first login, remembered login, reconnect).
+ */
+export const ALREADY_LOGGED_TEXT = 'This account is already logged in. Whoever is playing on it must log out first, then try again.';
 export const GONE_TEXT = 'Your Assist\'s character is no longer on that account.';
 
 /** The characters that may be an Assist, in the list's order. */
@@ -104,11 +110,14 @@ export class AssistLogin {
         return;
       }
       case 'alreadyConnected':
+        // custom (owner 2026-12-08): Advance Assist 3: a hard refusal; the other session is never closed from here
         this.fail(ALREADY_LOGGED_TEXT);
         return;
       case 'error':
       case 'closed':
-        this.fail(event.message);
+        // custom (owner 2026-12-08): Advance Assist 3: the same code from another server reads as the refusal too, never
+        // as V15's "Do you want to disconnect it?"
+        this.fail(event.message === errorText(ServerError.DUPLICATE_ACCOUNT) ? ALREADY_LOGGED_TEXT : event.message);
         return;
     }
   }
