@@ -211,7 +211,7 @@ test('the run: the timer, the goal list and a barrier over the REPLACE; the wall
   // a party of four: its quick view opens under the status window, and the list moves down under it
   gateway.pushCache(script.later([writePartyMember(SELF_ID, 70002, 'Webby', 'Lead', party)]));
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Community', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Social', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Party', exact: true }).click();
   const quick = page.locator('.hud-party-quick-window');
   await expect(quick).toBeVisible();

@@ -1,5 +1,5 @@
 // custom (owner 2026-11-24): the Item Directory against the pretend world server (docs/2026-11-24-item-directory.md): from
-// the Start menu's Extras folder, whole on the screen above the task bar; a search for part of a name in any case finds the
+// the Start menu's Systems folder, whole on the screen above the task bar; a search for part of a name in any case finds the
 // Twinkle Stone, whose monsters (Small Aibatt first, 100% at x10) and their places show; the Craft Stone (an item only the
 // server's files add) lists the world-wide drop's monsters; an NPC-shop potion lists its shops. On the phone the list and
 // the item are laid out for it (2026-12-03: matches in two columns; the item's lines beside its sources), with Back, and
@@ -20,7 +20,7 @@ async function press(target: Locator): Promise<void> {
 
 async function openDirectory(page: Page): Promise<Locator> {
   await page.getByRole('button', { name: 'Start' }).click();
-  await page.getByRole('menuitem', { name: 'Extras', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Systems', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Item Directory' }).click();
   const win = page.locator('.hud-item-dir');
   await expect(win).toBeVisible();

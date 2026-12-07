@@ -1,5 +1,5 @@
 // custom (owner 2026-11-19): the Teleport window against the pretend world server (docs/superpowers/plans/2026-11-19-
-// teleport-window.md): from the Start menu's Extras folder, whole on the screen above the task bar; a regular player's VIP
+// teleport-window.md): from the Start menu (its own line since 2026-12-08), whole on the screen above the task bar; a regular player's VIP
 // place refused with nothing sent, Darkon sent as TELEPORT_WINDOW 0x8fff0120 with 2 and the window closed; a VIP1 player's
 // Volcane sent with 11.
 
@@ -37,8 +37,7 @@ async function press(page: Page, target: Locator): Promise<void> {
 
 async function openTeleport(page: Page): Promise<Locator> {
   await page.getByRole('button', { name: 'Start' }).click();
-  await page.getByRole('menuitem', { name: 'Extras', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Teleport' }).click();
+  await page.getByRole('menuitem', { name: 'Teleport', exact: true }).click(); // 2026-12-08: a line of its own, no folder
   const win = page.locator('.hud-teleport');
   await expect(win).toBeVisible();
   await expect(win.locator('.hud-window-title')).toHaveText('Teleport');
@@ -55,7 +54,7 @@ async function expectWhole(page: Page, win: Locator): Promise<void> {
   if (bar !== null) expect(box.y + box.height).toBeLessThanOrEqual(bar.y + 0.5);
 }
 
-test('Teleport: Extras opens it; a regular player\'s VIP place is refused, Darkon is sent as 2 and the window closes', async ({ page }, info) => {
+test('Teleport: the Start menu opens it; a regular player\'s VIP place is refused, Darkon is sent as 2 and the window closes', async ({ page }, info) => {
   const s = script(REGULAR);
   const gateway = await playGateway(page, s);
   await enterFlaris(page);

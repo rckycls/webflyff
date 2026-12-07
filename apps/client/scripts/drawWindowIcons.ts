@@ -313,6 +313,60 @@ ${corners([[6, 11.6, 6, 6.8, 10.8, 6.8], [20.2, 6.8, 25, 6.8, 25, 11.6], [25, 20
   icon_fullscreenexit: `
 <defs>${CORNER_GRADIENT}</defs>
 ${corners([[6.6, 12.4, 11.4, 12.4, 11.4, 7.6], [19.6, 7.6, 19.6, 12.4, 24.4, 12.4], [24.4, 20, 19.6, 20, 19.6, 24.8], [11.4, 24.8, 11.4, 20, 6.6, 20]])}`,
+
+  // custom (owner 2026-12-08, "make icons for Quiz Event and Dungeons"):
+  // Quiz Event: a pale blue speech bubble with a big gold question mark, a gold sparkle at its corner
+  icon_quiz: `
+<defs>
+  <linearGradient id="qzBubble" x1="0" y1="5" x2="0" y2="22" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#d6eeff"/><stop offset="1" stop-color="#78b4ee"/>
+  </linearGradient>
+  <linearGradient id="qzMark" x1="0" y1="7" x2="0" y2="21" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#fff6b8"/><stop offset=".45" stop-color="#ffc42a"/><stop offset="1" stop-color="#e07808"/>
+  </linearGradient>
+</defs>
+<path d="M8.4 5.2 H22.6 A3.2 3.2 0 0 1 25.8 8.4 V17.6 A3.2 3.2 0 0 1 22.6 20.8 H13.6 L8 26.4 L9.2 20.8 H8.4 A3.2 3.2 0 0 1 5.2 17.6 V8.4 A3.2 3.2 0 0 1 8.4 5.2 Z"
+  fill="url(#qzBubble)" stroke="#1c3a7a" stroke-width="1" stroke-linejoin="round"/>
+<path d="M7 8.2 A2 2 0 0 1 9 6.4 H14" stroke="#fff" stroke-width=".8" fill="none" stroke-linecap="round" opacity=".9"/>
+<path d="M12.4 10.6 A3.2 3.2 0 1 1 17.2 13.4 Q15.5 14.2 15.5 15.8" fill="none" stroke="#5a2e04" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M12.4 10.6 A3.2 3.2 0 1 1 17.2 13.4 Q15.5 14.2 15.5 15.8" fill="none" stroke="url(#qzMark)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="15.5" cy="18.4" r="1.75" fill="url(#qzMark)" stroke="#5a2e04" stroke-width=".85"/>
+<path d="M13.6 9.4 A1.8 1.8 0 0 1 15.4 8.4" stroke="#fffbe0" stroke-width=".7" fill="none" stroke-linecap="round"/>
+<path d="${starPath(25.6, 6, 2.6, 0.6, 4)}" fill="#fffbe0" stroke="#c87a08" stroke-width=".55" stroke-linejoin="round"/>`,
+
+  // Dungeons: a stone archway, its iron gate half raised over a violet glow, two red eyes in the dark under it
+  icon_dungeons: `
+<defs>
+  <linearGradient id="dgStone" x1="5" y1="0" x2="26" y2="0" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#ece4d6"/><stop offset=".45" stop-color="#b4a692"/><stop offset="1" stop-color="#6e604c"/>
+  </linearGradient>
+  <radialGradient id="dgGlow" cx="15.5" cy="24" r="9" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#d890ff"/><stop offset=".4" stop-color="#7a2ec8"/><stop offset="1" stop-color="#1c0634"/>
+  </radialGradient>
+  <linearGradient id="dgIron" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0" stop-color="#9aa0b4"/><stop offset=".5" stop-color="#5a6074"/><stop offset="1" stop-color="#2a2e3c"/>
+  </linearGradient>
+  <clipPath id="dgDoor"><path d="M10.2 27 V17.6 A5.3 5.3 0 0 1 20.8 17.6 V27 Z"/></clipPath>
+</defs>
+<path d="M10.2 27 V17.6 A5.3 5.3 0 0 1 20.8 17.6 V27 Z" fill="url(#dgGlow)"/>
+<g clip-path="url(#dgDoor)">
+  <ellipse cx="15.5" cy="23.6" rx="4.2" ry="1.9" fill="#ff5a3a" opacity=".35"/>
+  <ellipse cx="13.6" cy="23.6" rx="1.25" ry=".9" fill="#ff3a1a"/><ellipse cx="17.4" cy="23.6" rx="1.25" ry=".9" fill="#ff3a1a"/>
+  <circle cx="13.6" cy="23.6" r=".5" fill="#fff2a0"/><circle cx="17.4" cy="23.6" r=".5" fill="#fff2a0"/>
+  <g fill="url(#dgIron)" stroke="#14161e" stroke-width=".55">
+    <path d="M11.4 11 H13 V19.4 L12.2 20.8 L11.4 19.4 Z"/><path d="M14.7 11 H16.3 V19.4 L15.5 20.8 L14.7 19.4 Z"/>
+    <path d="M18 11 H19.6 V19.4 L18.8 20.8 L18 19.4 Z"/>
+  </g>
+  <rect x="9" y="15.6" width="13" height="1.3" fill="#4a5064" stroke="#14161e" stroke-width=".5"/>
+  <rect x="9" y="18.2" width="13" height="1.1" fill="#4a5064" stroke="#14161e" stroke-width=".5"/>
+</g>
+<path d="M4.8 27 V15.6 A10.7 10.7 0 0 1 26.2 15.6 V27 H20.8 V17.6 A5.3 5.3 0 0 0 10.2 17.6 V27 Z"
+  fill="url(#dgStone)" stroke="#3a2e1e" stroke-width="1" stroke-linejoin="round"/>
+<path d="M10.7 14.8 L6.6 10.4 M13.2 12.5 L11.1 6.2 M17.8 12.5 L19.9 6.2 M20.3 14.8 L24.4 10.4 M4.8 20.6 H10.2 M20.8 20.6 H26.2 M4.8 23.8 H10.2 M20.8 23.8 H26.2 M7.4 20.6 V23.8 M23.6 20.6 V23.8 M6 17.4 H10.2 M20.8 17.4 H25.2"
+  stroke="#6a5a44" stroke-width=".6" opacity=".85"/>
+<path d="M5.6 15.2 A9.9 9.9 0 0 1 12 6.2" stroke="#fffaf0" stroke-width=".7" fill="none" stroke-linecap="round" opacity=".85"/>
+<path d="M14 5 H17 L16.6 8.4 H14.4 Z" fill="#c890ff" stroke="#3a1060" stroke-width=".6" stroke-linejoin="round"/>
+<path d="M4.4 27 H26.6" stroke="#3a2e1e" stroke-width="1" stroke-linecap="round"/>`,
 };
 
 /** An SVG of 32 x 32: the rim and panel (framed only), then the orb and the picture, kept inside the panel. */
@@ -663,11 +717,18 @@ async function convertedItemIcon(name: string): Promise<Buffer> {
   return readFile(path.join(folder, dated[0]!.file));
 }
 
+/**
+ * `DRAW_ONLY=icon_quicksell npx tsx ...` (custom, 2026-12-08): only the named pictures (comma-separated) are drawn; the
+ * other PNGs, the big Auto Play icon, the stars, the crests and the item icons are left as they are.
+ */
+const ONLY = process.env.DRAW_ONLY?.split(',').map((name) => name.trim()).filter((name) => name !== '');
+
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport: { width: 400, height: 100 }, deviceScaleFactor: 1 });
   await mkdir(path.join(icons, 'bare'), { recursive: true });
   for (const [name, picture] of Object.entries(PICTURES)) {
+    if (ONLY !== undefined && !ONLY.includes(name)) continue;
     for (const framed of [true, false]) {
       await page.setContent(`<html><body style="margin:0;background:transparent">${svg(picture, framed)}</body></html>`);
       const png = await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: 32, height: 32 } });
@@ -676,6 +737,7 @@ try {
       console.log(path.relative(process.cwd(), file));
     }
   }
+  if (ONLY !== undefined) { await browser.close(); process.exit(0); }
   // 2026-11-20 (owner, "move Autoplay button icon to the place of Auto icon"): Auto Play's frameless icon at three times
   // its size, for the AUTO button (hud/autoPlay/autoButton.ts), which shows it at up to 48 CSS px on a phone's screen
   await mkdir(path.join(icons, 'big'), { recursive: true });

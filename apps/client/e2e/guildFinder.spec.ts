@@ -1,5 +1,5 @@
 // custom (owner 2026-11-30): public guilds and the Guild Finder, played against a scripted world server
-// (docs/superpowers/specs/2026-11-30-guild-finder-design.md): the Finder from Start → Community, its list, a join, a join
+// (docs/superpowers/specs/2026-11-30-guild-finder-design.md): the Finder from Start → Social, its list, a join, a join
 // the World refused, and the master's Public guild check box. Webby is player 500; Lead is player 70002.
 import { expect, test } from '@playwright/test';
 import { PHONE_WINDOW_SCALE } from '../src/world/hud/phoneWindows';
@@ -27,14 +27,14 @@ const scriptOf = (inGuild: boolean): WorldScript => createWorldScript({
 
 async function openFinder(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Community', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Social', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Guild Finder', exact: true }).click();
   await expect(page.locator('.hud-guild-finder')).toBeVisible();
 }
 
 async function openGuild(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Community', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Social', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Guild', exact: true }).click();
   await expect(page.locator('.hud-guild')).toBeVisible();
 }

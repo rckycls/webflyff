@@ -1,6 +1,6 @@
 // The VIP tab's Codes view (2026-11-20, redeem codes): make codes that give a VIP level for some days, up to 6 item
 // stacks (searched as in the Gift box view), or both; for everyone (an optional cap), only some accounts, or a batch
-// of one-use codes; with an end time in your own time zone. Players type them in the game (Start → Extras → Redeem
+// of one-use codes; with an end time in your own time zone. Players type them in the game (Start → Events → Redeem
 // Code). The list shows each code, what it gives, its uses and its state; turn a code off or on, change its name or
 // end time, copy or download its codes, and see who used it. What a code gives never changes after it is made.
 
@@ -130,7 +130,7 @@ function makeForm(onMade) {
   const go = el('button', { type: 'submit', text: 'Make' });
   const form = el('form', { class: 'card' },
     el('h3', { text: 'Make a code' }),
-    el('p', { class: 'small', text: 'Players type it in the game: Start → Extras → Redeem Code. Items arrive by in-game mail and go into the bag. A code never takes days from a higher VIP: it is refused until that VIP ends. One use per account.' }),
+    el('p', { class: 'small', text: 'Players type it in the game: Start → Events → Redeem Code. Items arrive by in-game mail and go into the bag. A code never takes days from a higher VIP: it is refused until that VIP ends. One use per account.' }),
     el('label', {}, 'Name ', label),
     el('div', { class: 'row' }, el('label', {}, 'VIP ', vipLevel), daysRow),
     el('div', { class: 'table-box' }, el('table', {}, el('thead', {}, el('tr', {}, ['', 'Item (optional)', 'Count'].map((h) => el('th', { text: h })))),

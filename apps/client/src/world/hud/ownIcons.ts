@@ -58,6 +58,12 @@ import chestPlatinum from '../../icons/chest_platinum.png';
 import chestSilver from '../../icons/chest_silver.png';
 // custom (owner 2026-12-06): the Dungeons window's picture of each dungeon, by its world (scripts/drawDungeonPictures.ts)
 import dungeonIvillis from '../../icons/dungeon_245.png';
+// custom (owner 2026-12-08, "make icons for Quiz Event and Dungeons"): the two windows' own icons (scripts/drawWindowIcons.ts),
+// in the place of the quest parchment's and the event box's item icons; the Dungeons one also on the top-right shortcuts
+import quiz from '../../icons/icon_quiz.png';
+import quizBare from '../../icons/bare/icon_quiz.png';
+import dungeons from '../../icons/icon_dungeons.png';
+import dungeonsBare from '../../icons/bare/icon_dungeons.png';
 
 /** The applets' icon names in `APPLETS` (applets.ts) of the own icons. */
 export const OWN_ICON_FILES = {
@@ -66,6 +72,8 @@ export const OWN_ICON_FILES = {
   petFilter: 'Icon_PetFilter.png',
   awaken: 'Icon_Awaken.png',
   teleport: 'Icon_Teleport.png',
+  quiz: 'Icon_Quiz.png', // custom (owner 2026-12-08): the Quiz Event window
+  dungeons: 'Icon_Dungeons.png', // custom (owner 2026-12-08): the Dungeons window
   jobChange: 'Icon_JobChange.png',
   redeemCode: 'Icon_RedeemCode.png',
   itemDirectory: 'Icon_ItemDirectory.png',
@@ -124,6 +132,10 @@ export const OWN_ICONS: ReadonlyMap<string, string> = new Map([
   ['ui/chest_gold.png', chestGold],
   ['ui/chest_platinum.png', chestPlatinum],
   ['ui/dungeon_245.png', dungeonIvillis], // custom (owner 2026-12-06): Ivillis (world 245), the Dungeons window's
+  ['ui/icon_quiz.png', quiz], // custom (owner 2026-12-08): the Quiz Event and Dungeons windows'
+  ['ui/bare/icon_quiz.png', quizBare],
+  ['ui/icon_dungeons.png', dungeons],
+  ['ui/bare/icon_dungeons.png', dungeonsBare],
   ['ui/icon_jobchange.png', jobChange],
   ['ui/bare/icon_jobchange.png', jobChangeBare],
   ['ui/icon_redeemcode.png', redeemCode],

@@ -1,5 +1,5 @@
 // custom (owner 2026-12-01, the daily dungeon): the Dungeons window, the ready prompt and the chest window, played against a
-// scripted world server, on the desktop and as a phone: Start -> Extras -> Dungeons, a solo run to the chests, the leader's
+// scripted world server, on the desktop and as a phone: Start -> Events -> Dungeons, a solo run to the chests, the leader's
 // ready check, a member's prompt, and the windows whole on the screen above the task bar. Webby is player 500; Lead, player
 // 70002. Pictures of each window are written to the folder in DUNGEON_SHOTS, when that is set, as the tests drive them.
 // 2026-12-06 (Dark Ivillis): the big rows with the clears left, the Easy/Medium/Hard buttons beside the list (Enter goes in
@@ -57,7 +57,7 @@ async function shot(page: Page, name: string, selector: string): Promise<void> {
 
 async function openDungeons(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Start', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Extras', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Events', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Dungeons', exact: true }).click();
   await expect(page.locator('.hud-dungeons')).toBeVisible();
 }

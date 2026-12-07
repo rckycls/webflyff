@@ -43,6 +43,7 @@ function scriptOf(others: AddedMover[] = []): WorldScript {
 
 async function openOwnShop(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Systems', exact: true }).click(); // 2026-12-08: in the Systems folder
   await page.getByRole('menuitem', { name: 'Private Shop', exact: true }).click();
   await expect(page.locator('.hud-vendor')).toBeVisible();
 }
@@ -147,6 +148,7 @@ test('the seller: an item up with its price, the shop named and opened, a sale, 
 
   // 2026-11-16 (owner): the Start menu's line asks too while the shop is open; Cancel keeps it open
   await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Systems', exact: true }).click(); // 2026-12-08: in the Systems folder
   await page.getByRole('menuitem', { name: 'Private Shop', exact: true }).click();
   const ask = page.locator('.hud-message:not([hidden])');
   await expect(ask.locator('.hud-message-text')).toHaveText('Will you close your shop?');

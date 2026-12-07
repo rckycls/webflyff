@@ -26,6 +26,7 @@ const whisper = (text: string): Uint8Array =>
 
 async function openAutoPlay(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Start' }).click();
+  await page.getByRole('menuitem', { name: 'Systems', exact: true }).click(); // 2026-12-08: in the Systems folder
   await page.getByRole('menuitem', { name: 'Auto Play' }).click();
   await expect(page.locator('.hud-auto-play')).toBeVisible();
 }
@@ -177,6 +178,7 @@ test.describe('Auto Play Support: a buffer\'s buffs (autoplay-support-16)', () =
     await enterFlaris(page);
 
     await page.getByRole('button', { name: 'Start' }).click();
+    await page.getByRole('menuitem', { name: 'Systems', exact: true }).click(); // 2026-12-08: in the Systems folder
     await page.getByRole('menuitem', { name: 'Auto Play' }).click();
     const autoWindow = page.locator('.hud-auto-play');
     await expect(autoWindow).toBeVisible();

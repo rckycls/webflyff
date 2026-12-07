@@ -60,12 +60,14 @@ export interface MobileTool {
  * desktop shows the same ten (Stats has its own button there, on the diagnostics panel).
  * 2026-11-28 (owner, "make the icons above 2x6, add item directory and redeem code"): twelve, the Item Directory last of
  * the first row, the Redeem Code last of the second.
+ * custom (owner 2026-12-08, "Replace quest icon on shortcut on top right with dungeons icon"): the Dungeons window, with its
+ * own icon (ownIcons.ts), in the Quest Diary's place and rank; the Quest Diary still opens from Start and with Q.
  */
 export const MOBILE_SHORTCUTS: ReadonlyArray<{ label: string; applet: number; window: TaskBarWindow; rank: number }> = [
   { label: 'Character', applet: AppId.CHARACTER3, window: 'character', rank: 3 },
   { label: 'Bag', applet: AppId.INVENTORY, window: 'inventory', rank: 1 },
   { label: 'Skill', applet: AppId.SKILL3, window: 'skills', rank: 2 },
-  { label: 'Quest', applet: AppId.QUEST_EX_LIST, window: 'quests', rank: 4 },
+  { label: 'Dungeons', applet: AppId.DUNGEONS, window: 'dungeons', rank: 4 },
   { label: 'Teleport', applet: AppId.TELEPORT, window: 'teleport', rank: 5 },
   { label: 'Item Directory', applet: AppId.ITEM_DIRECTORY, window: 'itemDirectory', rank: 11 },
   { label: 'World Map', applet: AppId.MAP, window: 'worldmap', rank: 6 },

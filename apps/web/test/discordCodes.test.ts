@@ -68,7 +68,7 @@ it('posts an everyone VIP code: the code, VIP and days, everyone, unlimited, the
   expect(field(message, 'Who can use it')).toBe('Everyone');
   expect(field(message, 'Uses')).toBe('Unlimited (once per account)');
   expect(field(message, 'Valid until')).toBe(`December 3, 2026, 11:59 PM PH time\nEnds <t:${Date.parse('2026-12-03T15:59:00.000Z') / 1000}:R>`);
-  expect(field(message, 'How to redeem')).toBe('In game: **Start → Extras → Redeem Code**, type the code, press **Check**, then **Redeem**.');
+  expect(field(message, 'How to redeem')).toBe('In game: **Start → Events → Redeem Code**, type the code, press **Check**, then **Redeem**.');
   expect(embed.timestamp).toBe('2026-12-01T04:00:00.000Z');
 });
 
