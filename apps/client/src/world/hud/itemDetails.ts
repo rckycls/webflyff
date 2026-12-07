@@ -11,6 +11,8 @@ import type { TooltipContext, TooltipData, TooltipFlag, TooltipLine, TooltipView
 import type { TooltipTax } from '../items/tax';
 import { themeKey, themeUrl } from './art';
 import type { UiArt } from './art';
+import { turnedBoxOf } from '../../turn/turnedFrame';
+import { topLayerTransform } from '../../turn/turnRules';
 
 /** An empty equipment slot (`NULL_ID`). */
 const NO_ITEM = 0xffffffff;
@@ -218,7 +220,7 @@ export function positionItemComparison(
   const boxes = [main, ...subs];
   // 2026-12-07: over every window (`showOnTop`), before they are measured
   for (const box of boxes) showOnTop(box);
-  for (const box of boxes) Object.assign(box.style, { left: '0px', top: '0px', right: 'auto', width: 'max-content' });
+  for (const box of boxes) place(box, { left: '0px', top: '0px', right: 'auto', width: 'max-content' });
   const anchor = anchorElement.getBoundingClientRect(), view = doc.defaultView;
   const screenWidth = view?.innerWidth ?? 1280, screenHeight = view?.innerHeight ?? 720;
   fitToScreenHeight(boxes, screenHeight);
@@ -234,8 +236,7 @@ export function positionItemComparison(
     const { width, height, originX, originY } = sizes[i]!;
     let y = anchor.top - height - 10;
     if (y < 8) y = Math.min(anchor.bottom + 10, screenHeight - height - 8);
-    box.style.left = x - originX + 'px';
-    box.style.top = Math.max(8, y) - originY + 'px';
+    place(box, { left: x - originX + 'px', top: Math.max(8, y) - originY + 'px' });
     x += width;
   });
 }
@@ -255,6 +256,7 @@ export function showOnTop(box: HTMLElement): void {
     box.setAttribute('popover', 'manual');
     box.showPopover();
     box.classList.add('hud-on-top');
+    keepTurned(box);
   } catch {
     leaveTop(box);
   }
@@ -264,6 +266,53 @@ export function showOnTop(box: HTMLElement): void {
 export function leaveTop(box: HTMLElement): void {
   box.removeAttribute('popover');
   box.classList.remove('hud-on-top');
+  box.style.removeProperty(TURNED_PLACE);
+}
+
+/** The custom property style.css draws a box of the top layer with while the game is turned (`keepTurned`). */
+const TURNED_PLACE = '--hud-turned-place';
+
+/** `styles` written on `box`'s style (its place, said in the game's frame), and the box kept turned with the game. */
+function place(box: HTMLElement, styles: Partial<Record<'position' | 'left' | 'top' | 'right' | 'bottom' | 'width' | 'maxHeight'
+  | 'transform' | 'transformOrigin', string>>): void {
+  Object.assign(box.style, styles);
+  keepTurned(box);
+}
+
+/**
+ * 2026-12-08 (owner, "Item tool tip bug in phone"): the top layer (`showOnTop`) is drawn against the screen, which no turn
+ * of the body reaches: on a phone held upright, the game laid on its side (turnedFrame.ts), the bag's card and every
+ * item tooltip stood upright, at the frame's numbers read on the screen, and mostly off it. While the game is turned, a
+ * box on top is drawn through the frame's own turn (turnRules.ts `topLayerTransform`, which style.css puts in place of
+ * its own place: `html[data-turned] .hud-on-top[popover]`), so its `left`, `top` and `transform`, written in the frame as
+ * everything here writes them, land where the body would draw them, and its boxes (`getBoundingClientRect`, said in the
+ * frame) read as they would there. Called after each change of them, before the box is measured.
+ */
+function keepTurned(box: HTMLElement): void {
+  const turn = box.classList.contains('hud-on-top') ? turnedBoxOf(box.ownerDocument) : null;
+  if (turn === null) {
+    box.style.removeProperty(TURNED_PLACE);
+    return;
+  }
+  const { left, top, transform, transformOrigin } = box.style;
+  const own = transform.trim();
+  const [originX, originY] = own === '' || own === 'none' ? [0, 0] : originOf(transformOrigin, box);
+  box.style.setProperty(TURNED_PLACE,
+    topLayerTransform(turn, Number.parseFloat(left) || 0, Number.parseFloat(top) || 0, own, originX, originY));
+}
+
+/** A `transform-origin` written on `box` (px, % or words; none is its middle, as CSS's own), in px of its box. */
+function originOf(text: string, box: HTMLElement): [number, number] {
+  const words = text.trim().split(/\s+/).filter((word) => word !== '');
+  const size = [box.offsetWidth, box.offsetHeight] as const;
+  const at = (word: string | undefined, axis: 0 | 1): number => {
+    if (word === undefined || word === 'center') return size[axis] / 2;
+    if (word === 'left' || word === 'top') return 0;
+    if (word === 'right' || word === 'bottom') return size[axis];
+    if (word.endsWith('%')) return (Number.parseFloat(word) / 100) * size[axis];
+    return Number.parseFloat(word) || 0;
+  };
+  return [at(words[0], 0), at(words[1], 1)];
 }
 
 /**
@@ -283,7 +332,7 @@ export function placePhoneCard(box: HTMLElement, bag: HTMLElement, doc: Document
   const at = bag.getBoundingClientRect();
   const bagScale = bag.offsetWidth > 0 && at.width > 0 ? at.width / bag.offsetWidth : 1;
   showOnTop(box);
-  Object.assign(box.style, {
+  place(box, {
     position: 'fixed', left: '0px', top: '0px', right: 'auto', bottom: 'auto', maxHeight: 'none', transform: '', transformOrigin: '0 0',
   });
   box.style.setProperty('--compare-max-height', 'none');
@@ -299,7 +348,7 @@ export function placePhoneCard(box: HTMLElement, bag: HTMLElement, doc: Document
   const right = beside ? at.left - 4 : Math.min(at.right - 12 * bagScale, screenWidth - 8);
   const x = Math.max(8, right - width * scale);
   const y = Math.max(8, Math.min(at.bottom - 6 * bagScale, screenHeight - 8) - height * scale);
-  Object.assign(box.style, {
+  place(box, {
     left: `${(x - rect.left) / k}px`, top: `${(y - rect.top) / k}px`, transform: Math.abs(scale / k - 1) < 0.001 ? '' : `scale(${scale / k})`,
   });
 }
@@ -313,7 +362,7 @@ export function placePhoneCard(box: HTMLElement, bag: HTMLElement, doc: Document
 function fitToScreenHeight(boxes: readonly HTMLElement[], screenHeight: number): void {
   let fit = 1;
   for (const box of boxes) {
-    Object.assign(box.style, { transform: '', transformOrigin: '', maxHeight: 'none' });
+    place(box, { transform: '', transformOrigin: '', maxHeight: 'none' });
     // the box's drawn height to its layout height: the scale of the window it is in (1 on the desktop)
     const drawn = box.getBoundingClientRect().height, layout = box.offsetHeight;
     const k = layout > 0 && drawn > 0 ? drawn / layout : 1;
@@ -321,7 +370,7 @@ function fitToScreenHeight(boxes: readonly HTMLElement[], screenHeight: number):
     if (whole > 0) fit = Math.min(fit, (screenHeight - 16) / whole);
   }
   if (fit >= 1 || !(fit > 0)) return;
-  for (const box of boxes) Object.assign(box.style, { transform: `scale(${fit})`, transformOrigin: '0 0' });
+  for (const box of boxes) place(box, { transform: `scale(${fit})`, transformOrigin: '0 0' });
 }
 
 /**
@@ -334,7 +383,7 @@ export function positionItemDetails(details: HTMLElement, anchorElement: HTMLEle
   // edge), it shrank to its narrowest word, and its place and height were worked out from that size.
   // 2026-12-07: over every window (`showOnTop`), before it is measured
   showOnTop(details);
-  Object.assign(details.style, { left: '0px', top: '0px', right: 'auto', width: 'max-content' });
+  place(details, { left: '0px', top: '0px', right: 'auto', width: 'max-content' });
   const view = doc.defaultView;
   const screenWidth = view?.innerWidth ?? 1280, screenHeight = view?.innerHeight ?? 720;
   fitToScreenHeight([details], screenHeight);
@@ -345,6 +394,5 @@ export function positionItemDetails(details: HTMLElement, anchorElement: HTMLEle
   let x = anchor.left, y = anchor.top - height - 10;
   if (x + width + 8 > screenWidth) x = screenWidth - width - 8;
   if (y < 8) y = Math.min(anchor.bottom + 10, screenHeight - height - 8);
-  details.style.left = Math.max(8, x) - originX + 'px';
-  details.style.top = Math.max(8, y) - originY + 'px';
+  place(details, { left: Math.max(8, x) - originX + 'px', top: Math.max(8, y) - originY + 'px' });
 }

@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   frameSize, frameTransform, hasTurnedMedia, hasTurnedStyle, moveToFrame, rectToFrame, shouldTurn, swapMedia, swapStyle, toFrame,
-  toPage, turnBox,
+  toPage, topLayerTransform, turnBox,
 } from '../src/turn/turnRules';
 
 /** An iPhone 13 upright: 390 x 844, no insets. */
@@ -16,6 +16,21 @@ function transformed(transform: string, x: number, y: number): { x: number; y: n
   if (match === null) throw new Error(`unexpected transform ${transform}`);
   // rotate(90deg): (x, y) -> (-y, x); then the translation
   return { x: -y + Number(match[1]), y: x + Number(match[2]) };
+}
+
+/** Where a chain of translate(a px, b px), rotate(90deg) and scale(s) (from the top left) puts the box's point (x, y). */
+function chained(transform: string, x: number, y: number): { x: number; y: number } {
+  const steps = [...transform.matchAll(/(translate|rotate|scale)\(([^)]*)\)/g)]
+    .map(([, name, args]) => [name, args.split(',').map((arg) => Number.parseFloat(arg))] as const);
+  let point = { x, y };
+  for (const [name, [a, b]] of steps.reverse()) {
+    if (name === 'translate') point = { x: point.x + a, y: point.y + b };
+    else if (name === 'rotate') {
+      if (a !== 90) throw new Error(`unexpected turn ${a}`);
+      point = { x: -point.y, y: point.x };
+    } else point = { x: point.x * a, y: point.y * (b ?? a) };
+  }
+  return point;
 }
 
 describe('turnRules', () => {
@@ -54,6 +69,25 @@ describe('turnRules', () => {
         expect(back.x).toBeCloseTo(x, 9);
         expect(back.y).toBeCloseTo(y, 9);
       }
+    }
+  });
+
+  // 2026-12-08 (owner, "Item tool tip bug in phone"): a box of the top layer, which the body's turn does not reach
+  it('draws a top-layer box where the turned frame would: at its left and top, turned, its own transform about its origin', () => {
+    const near = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+      expect(a.x).toBeCloseTo(b.x, 9);
+      expect(a.y).toBeCloseTo(b.y, 9);
+    };
+    for (const box of [UPRIGHT, turnBox(390, 844, { top: 47, right: 3, bottom: 34, left: 5 })]) {
+      // its corners where the frame's (100, 50) and (100 + 176, 50 + 112) are
+      for (const own of ['', 'none']) {
+        near(chained(topLayerTransform(box, 100, 50, own), 0, 0), toPage(box, 100, 50));
+        near(chained(topLayerTransform(box, 100, 50, own), 176, 112), toPage(box, 276, 162));
+      }
+      // scale(0.5) about (20, 10): that point stays, the corner comes halfway to it
+      near(chained(topLayerTransform(box, 100, 50, 'scale(0.5)', 20, 10), 20, 10), toPage(box, 120, 60));
+      near(chained(topLayerTransform(box, 100, 50, 'scale(0.5)', 20, 10), 0, 0), toPage(box, 110, 55));
+      near(chained(topLayerTransform(box, 100, 50, 'scale(0.5)'), 0, 0), toPage(box, 100, 50));
     }
   });
 

@@ -62,6 +62,21 @@ export function frameTransform(box: TurnBox): string {
   return `translate(${box.left + box.width}px, ${box.top}px) rotate(90deg)`;
 }
 
+/**
+ * 2026-12-08 (owner, "Item tool tip bug in phone"): the CSS transform (from the screen's top left, `transform-origin: 0 0`,
+ * the box itself at `left: 0; top: 0`) that draws a box of the browser's top layer, which no turn of the body reaches,
+ * where it would be drawn in the turned frame: at the frame's `left`, `top`, turned with the frame, its own transform
+ * `own` (about `originX`, `originY` of its box) kept.
+ */
+export function topLayerTransform(box: TurnBox, left: number, top: number, own = '', originX = 0, originY = 0): string {
+  const parts = [frameTransform(box), `translate(${left}px, ${top}px)`];
+  if (own !== '' && own !== 'none') {
+    if (originX === 0 && originY === 0) parts.push(own);
+    else parts.push(`translate(${originX}px, ${originY}px)`, own, `translate(${-originX}px, ${-originY}px)`);
+  }
+  return parts.join(' ');
+}
+
 /** A point of the page (an event's untouched `clientX`, `clientY`) in the frame. */
 export function toFrame(box: TurnBox, x: number, y: number): Point {
   return { x: y - box.top, y: box.left + box.width - x };

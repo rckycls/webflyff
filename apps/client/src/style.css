@@ -2375,6 +2375,14 @@ button.hud-hideseek-icon:hover { filter: brightness(1.2); }
 :where(.hud-on-top[popover]) {
   inset: auto; margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: visible; width: auto; height: auto;
 }
+/* 2026-12-08 (owner, "Item tool tip bug in phone"): the top layer is drawn against the screen, which the body's turn (a
+   phone held upright, turnedFrame.ts) does not reach, so a card stood upright and off the screen. While turned, a box on
+   top is drawn from the screen's corner through the frame's turn and its own place said in the frame (itemDetails.ts
+   keepTurned, turnRules.ts topLayerTransform), in place of its left, top and transform */
+html[data-turned] .hud-on-top[popover] {
+  position: fixed !important; inset: 0 auto auto 0 !important; margin: 0 !important;
+  transform-origin: 0 0 !important; transform: var(--hud-turned-place, none) !important;
+}
 /* 2026-12-07: the phone bag's card is shown whole (placePhoneCard draws it smaller to fit), so its text never scrolls */
 .hud-inventory[data-mobile-window] .hud-on-top :is(.inventory-details, .inventory-compare) > .hud-item-tooltip-text,
 .hud-inventory[data-mobile-window] .hud-on-top.inventory-details > .hud-item-tooltip-text { overflow: visible; }
