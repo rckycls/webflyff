@@ -8,6 +8,7 @@
 //
 // Chromium draws the SVG at 32 x 32 (its edges smoothed, as the game's downscaled pictures are); the rim is whole pixels.
 // The PNGs go to src/icons/ and src/icons/bare/, where the build takes them from; run this again after changing a picture.
+// `--only icon_a,icon_b` draws only those pictures (custom (owner 2026-12-08): Advance Assist 3).
 
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -85,6 +86,26 @@ function corners(lines: ReadonlyArray<readonly number[]>): string {
     paths.map((d) => `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
   return draw('#1c2a7a', 4) + draw('url(#fsCorner)', 2.3);
 }
+
+/** custom (owner 2026-12-08): Advance Assist 3: an arc round (cx, cy) of radius `r` from `from` to `to` degrees
+ *  (clockwise, 0 = right), and its arrowhead at `to`, `head` long. */
+function arcArrow(cx: number, cy: number, r: number, from: number, to: number, head: number): { arc: string; head: string } {
+  const at = (degrees: number, radius: number): string => {
+    const a = (degrees * Math.PI) / 180;
+    return `${(cx + radius * Math.cos(a)).toFixed(2)} ${(cy + radius * Math.sin(a)).toFixed(2)}`;
+  };
+  const large = (to - from + 360) % 360 > 180 ? 1 : 0;
+  const tip = to + ((head / r) * 180) / Math.PI;
+  return {
+    arc: `M${at(from, r)} A${r} ${r} 0 ${large} 1 ${at(to, r)}`,
+    head: `M${at(to, r + head * 0.85)} L${at(tip, r)} L${at(to, r - head * 0.85)} Z`,
+  };
+}
+
+/** custom (owner 2026-12-08): Advance Assist 3: a footprint pointing up at (0, 0): the sole, the heel and four toes. */
+const FOOTPRINT = `<path d="M-.4 -5 C1.6 -5 2.6 -3.2 2.4 -1 C2.2 1 1.2 1.8 .4 1.8 C-.6 1.8 -2 1 -2.2 -1 C-2.4 -3.2 -1.8 -5 -.4 -5 Z"/>
+<ellipse cx=".1" cy="4.5" rx="1.65" ry="1.6"/>
+<circle cx="-1.5" cy="-6.9" r="1.15"/><circle cx=".7" cy="-7.3" r=".9"/><circle cx="2.4" cy="-6.2" r=".75"/>`;
 
 /** The pictures, by the icons' web names (`themeKey('Icon_SiegeRanking.png')` is `ui/icon_siegeranking.png`). */
 const PICTURES: Record<string, string> = {
@@ -313,7 +334,135 @@ ${corners([[6, 11.6, 6, 6.8, 10.8, 6.8], [20.2, 6.8, 25, 6.8, 25, 11.6], [25, 20
   icon_fullscreenexit: `
 <defs>${CORNER_GRADIENT}</defs>
 ${corners([[6.6, 12.4, 11.4, 12.4, 11.4, 7.6], [19.6, 7.6, 19.6, 12.4, 24.4, 12.4], [24.4, 20, 19.6, 20, 19.6, 24.8], [11.4, 24.8, 11.4, 20, 6.6, 20]])}`,
+
+  // custom (owner 2026-12-08, "New icon for Advance Assist System"): Advance Assist 3: a Ringmaster's staff (wood, gold
+  // bands, a gold ring holding a sky-blue gem) rising to the right, a glowing pink heart with a white plus at its top left
+  // and a small silver chain link (the main and the Assist) at its bottom right
+  icon_advanceassist: `
+<defs>
+  <linearGradient id="aaStaff" x1="0" y1="-1.2" x2="0" y2="1.2" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#f0c48a"/><stop offset=".55" stop-color="#b0702e"/><stop offset="1" stop-color="#6a3a12"/>
+  </linearGradient>
+  <linearGradient id="aaGold" x1="0" y1="-3.6" x2="0" y2="3.6" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#fff6b8"/><stop offset=".5" stop-color="#f4b42a"/><stop offset="1" stop-color="#a8640a"/>
+  </linearGradient>
+  <radialGradient id="aaGem" cx="-.6" cy="-.6" r="2.2" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#8ae0ff"/><stop offset="1" stop-color="#2a7ad0"/>
+  </radialGradient>
+  <radialGradient id="aaGlow" cx="10.2" cy="10.6" r="7.4" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#ffd0e4" stop-opacity=".95"/><stop offset=".55" stop-color="#ff8ab8" stop-opacity=".45"/>
+    <stop offset="1" stop-color="#ff8ab8" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="aaHeart" x1="0" y1="-4.6" x2="0" y2="3.8" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#ffa8c8"/><stop offset=".5" stop-color="#f0407a"/><stop offset="1" stop-color="#b01a4a"/>
+  </linearGradient>
+  <linearGradient id="aaLink" x1="19" y1="18" x2="28" y2="27" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#bcd0ea"/><stop offset="1" stop-color="#6a7c9e"/>
+  </linearGradient>
+</defs>
+<g transform="translate(6.2 25.8) rotate(-45)">
+  <rect x="0" y="-1.15" width="16.4" height="2.3" rx="1.1" fill="url(#aaStaff)" stroke="#3a1a08" stroke-width=".75"/>
+  <path d="M.8 -.5 H15.6" stroke="#ffe2b4" stroke-width=".5" opacity=".75" stroke-linecap="round"/>
+  <rect x="3.2" y="-1.6" width="1.4" height="3.2" rx=".4" fill="url(#aaGold)" stroke="#5a3006" stroke-width=".55"/>
+  <rect x="14.6" y="-1.8" width="1.8" height="3.6" rx=".5" fill="url(#aaGold)" stroke="#5a3006" stroke-width=".6"/>
+  <g transform="translate(19.6 0)">
+    <circle r="3.3" fill="none" stroke="#5a3006" stroke-width="2.4"/>
+    <circle r="3.3" fill="none" stroke="url(#aaGold)" stroke-width="1.3"/>
+    <circle r="1.7" fill="url(#aaGem)" stroke="#1c4a8a" stroke-width=".55"/>
+  </g>
+</g>
+<circle cx="10.2" cy="10.6" r="7.4" fill="url(#aaGlow)"/>
+<g transform="translate(10.2 10.8)">
+  <path d="M0 3.8 C-1.2 2.8 -4.8 .6 -4.8 -1.8 C-4.8 -3.7 -3.4 -4.7 -2 -4.7 C-1 -4.7 -.3 -4.1 0 -3.4 C.3 -4.1 1 -4.7 2 -4.7 C3.4 -4.7 4.8 -3.7 4.8 -1.8 C4.8 .6 1.2 2.8 0 3.8 Z"
+    fill="url(#aaHeart)" stroke="#6a0828" stroke-width=".85" stroke-linejoin="round"/>
+  <path d="M0 -2.9 V.9 M-1.9 -1 H1.9" stroke="#ffffff" stroke-width="1.35" stroke-linecap="round"/>
+  <path d="M-3.6 -2.6 Q-3.4 -3.8 -2.2 -3.9" fill="none" stroke="#ffe4ee" stroke-width=".6" stroke-linecap="round" opacity=".9"/>
+</g>
+<g fill="none" stroke-linecap="round">
+  <rect x="17.6" y="21.2" width="6.6" height="3.6" rx="1.8" transform="rotate(-45 20.9 23)" stroke="#2c3450" stroke-width="2.4"/>
+  <rect x="17.6" y="21.2" width="6.6" height="3.6" rx="1.8" transform="rotate(-45 20.9 23)" stroke="url(#aaLink)" stroke-width="1.2"/>
+  <rect x="21.4" y="17.6" width="6.6" height="3.6" rx="1.8" transform="rotate(45 24.7 19.4)" stroke="#2c3450" stroke-width="2.4"/>
+  <rect x="21.4" y="17.6" width="6.6" height="3.6" rx="1.8" transform="rotate(45 24.7 19.4)" stroke="url(#aaLink)" stroke-width="1.2"/>
+  <path d="M19.6 21.6 L21.4 19.8" stroke="#2c3450" stroke-width="2.4"/>
+  <path d="M19.6 21.6 L21.4 19.8" stroke="url(#aaLink)" stroke-width="1.2"/>
+</g>
+<path d="${starPath(25.2, 7.4, 2.1, 0.5, 4)}" fill="#fff" stroke="#c87a08" stroke-width=".45" stroke-linejoin="round"/>`,
+
+  // custom (owner 2026-12-08, "New dedicated icon for Rebuff All button"): Advance Assist 3: two green arrows circling a
+  // gold sparkle rising on a short trail
+  icon_assistrebuff: (() => {
+    const top = arcArrow(15.5, 16.2, 8.4, 200, 318, 3.6);
+    const bottom = arcArrow(15.5, 16.2, 8.4, 20, 138, 3.6);
+    return `
+<defs>
+  <linearGradient id="rbArrow" x1="6" y1="6" x2="25" y2="27" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#c8ffd8"/><stop offset=".5" stop-color="#3ad07a"/><stop offset="1" stop-color="#14904a"/>
+  </linearGradient>
+  <linearGradient id="rbStar" x1="0" y1="9" x2="0" y2="18.4" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#fffbe0"/><stop offset=".45" stop-color="#ffd23a"/><stop offset="1" stop-color="#e08a10"/>
+  </linearGradient>
+  <linearGradient id="rbTrail" x1="0" y1="14" x2="0" y2="23" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#ffd23a" stop-opacity=".95"/><stop offset="1" stop-color="#ffd23a" stop-opacity="0"/>
+  </linearGradient>
+</defs>
+<g fill="none" stroke-linecap="round">
+  <path d="${top.arc} ${bottom.arc}" stroke="#0c4a2a" stroke-width="3.8"/>
+  <path d="${top.arc} ${bottom.arc}" stroke="url(#rbArrow)" stroke-width="2.2"/>
+</g>
+<path d="${top.head} ${bottom.head}" fill="#3ad07a" stroke="#0c4a2a" stroke-width=".85" stroke-linejoin="round"/>
+<path d="M15.5 17.6 V22.4 M13.2 18.8 V21.2 M17.8 18.8 V21.2" stroke="url(#rbTrail)" stroke-width="1.2" stroke-linecap="round"/>
+<path d="${starPath(15.5, 13.8, 4.6, 1.25, 4)}" fill="url(#rbStar)" stroke="#8a4a06" stroke-width=".65" stroke-linejoin="round"/>
+<circle cx="15.5" cy="13.8" r=".95" fill="#fff"/>`;
+  })(),
+
+  // custom (owner 2026-12-08, "Make icons for Stay and Follow button"): Advance Assist 3: Follow: two brown footprints
+  // stepping up, a green arrow rising beside them
+  icon_assistfollow: `
+<defs>
+  <linearGradient id="flFoot" x1="0" y1="-8" x2="0" y2="6" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#c8844e"/><stop offset=".5" stop-color="#8a4626"/><stop offset="1" stop-color="#5a2a14"/>
+  </linearGradient>
+  <linearGradient id="flArrow" x1="20" y1="26" x2="25" y2="11" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#1b8a35"/><stop offset=".5" stop-color="#34c04e"/><stop offset="1" stop-color="#9ef59a"/>
+  </linearGradient>
+</defs>
+<g fill="url(#flFoot)" stroke="#4a2214" stroke-width=".75">
+  <g transform="translate(7.6 19.4) rotate(10) scale(-.9 .9)">${FOOTPRINT}</g>
+  <g transform="translate(15 12.2) rotate(10) scale(.9)">${FOOTPRINT}</g>
+</g>
+<path d="M20.14 24.92 L22.34 16.71 L20.5 16.21 L24.57 11.6 L26.3 17.77 L24.46 17.27 L22.26 25.48 Z" fill="url(#flArrow)" stroke="#0c5a20" stroke-width=".85" stroke-linejoin="round"/>
+<path d="M21 23.6 L22.9 16.6" stroke="#d8ffd8" stroke-width=".55" opacity=".8" stroke-linecap="round"/>`,
+
+  // custom (owner 2026-12-08, "Make icons for Stay and Follow button"): Advance Assist 3: Stay: a red flag on a wooden
+  // pole with a gold tip, planted in a green mound
+  icon_assiststay: `
+<defs>
+  <linearGradient id="stFlag" x1="12" y1="5" x2="24" y2="15" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#ff8a6e"/><stop offset=".5" stop-color="#ec3d33"/><stop offset="1" stop-color="#b8231d"/>
+  </linearGradient>
+  <linearGradient id="stPole" x1="10.6" y1="0" x2="12.6" y2="0" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#e8b878"/><stop offset=".55" stop-color="#a8682c"/><stop offset="1" stop-color="#6a3a12"/>
+  </linearGradient>
+  <radialGradient id="stMound" cx="14" cy="22.6" r="10" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#b8f08a"/><stop offset=".55" stop-color="#5ab840"/><stop offset="1" stop-color="#2a7a22"/>
+  </radialGradient>
+</defs>
+<path d="M5.4 26.4 C6.8 21.6 11 20.6 15.5 20.6 C20 20.6 24.2 21.6 25.6 26.4 Z" fill="url(#stMound)" stroke="#1a4a14" stroke-width=".9" stroke-linejoin="round"/>
+<path d="M8.6 23.4 L9.2 22.2 M19.8 22.6 L20.6 21.6 M22.4 24.2 L23.2 23.2" stroke="#2a7a22" stroke-width=".6" stroke-linecap="round"/>
+<rect x="10.6" y="6" width="2" height="17.2" rx=".6" fill="url(#stPole)" stroke="#3a1a08" stroke-width=".7"/>
+<path d="M12.6 7 C15.4 5.6 18 8.4 23.8 6.8 C22.6 9.4 22.6 11.4 23.8 14 C18 15.6 15.4 12.8 12.6 14.2 Z" fill="url(#stFlag)" stroke="#7d1712" stroke-width=".85" stroke-linejoin="round"/>
+<path d="M13.6 8.2 C15.6 7.4 17.4 9 20.6 8.4" fill="none" stroke="#ffd2c4" stroke-width=".6" opacity=".85" stroke-linecap="round"/>
+<circle cx="11.6" cy="5.2" r="1.6" fill="#ffc42a" stroke="#7a4206" stroke-width=".65"/>
+<circle cx="11.1" cy="4.7" r=".5" fill="#fff"/>`,
 };
+
+/** custom (owner 2026-12-08): Advance Assist 3: the pictures also drawn at BIG_SIZE into icons/big/ (the HUD buttons). */
+const BIG_PICTURES = ['icon_autoplay', 'icon_advanceassist'];
+
+/** custom (owner 2026-12-08): Advance Assist 3: `--only a,b` draws only those pictures (framed, bare and big) and skips
+ *  the stars, banners and item icons, so the other PNGs are left as they are. */
+const onlyArg = process.argv.indexOf('--only');
+const ONLY = onlyArg >= 0 ? new Set((process.argv[onlyArg + 1] ?? '').split(',').filter(Boolean)) : null;
 
 /** An SVG of 32 x 32: the rim and panel (framed only), then the orb and the picture, kept inside the panel. */
 const svg = (picture: string, framed: boolean): string => `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
@@ -668,6 +817,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 400, height: 100 }, deviceScaleFactor: 1 });
   await mkdir(path.join(icons, 'bare'), { recursive: true });
   for (const [name, picture] of Object.entries(PICTURES)) {
+    if (ONLY && !ONLY.has(name)) continue;
     for (const framed of [true, false]) {
       await page.setContent(`<html><body style="margin:0;background:transparent">${svg(picture, framed)}</body></html>`);
       const png = await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: 32, height: 32 } });
@@ -678,43 +828,48 @@ try {
   }
   // 2026-11-20 (owner, "move Autoplay button icon to the place of Auto icon"): Auto Play's frameless icon at three times
   // its size, for the AUTO button (hud/autoPlay/autoButton.ts), which shows it at up to 48 CSS px on a phone's screen
+  // custom (owner 2026-12-08): Advance Assist 3: and Advance Assist's, for its HUD button (hud/advanceAssist/assistButton.ts)
   await mkdir(path.join(icons, 'big'), { recursive: true });
-  {
-    const big = svg(PICTURES.icon_autoplay!, false).replace('width="32" height="32"', `width="${BIG_SIZE}" height="${BIG_SIZE}"`);
+  for (const name of BIG_PICTURES) {
+    if (ONLY && !ONLY.has(name)) continue;
+    const big = svg(PICTURES[name]!, false).replace('width="32" height="32"', `width="${BIG_SIZE}" height="${BIG_SIZE}"`);
     await page.setContent(`<html><body style="margin:0;background:transparent">${big}</body></html>`);
     const png = await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: BIG_SIZE, height: BIG_SIZE } });
-    const file = path.join(icons, 'big', 'icon_autoplay.png');
+    const file = path.join(icons, 'big', `${name}.png`);
     await writeFile(file, png);
     console.log(path.relative(process.cwd(), file));
   }
-  for (const tier of [1, 2, 3, 4]) {
-    const n = MEDAL_SIZE;
-    await page.setContent(`<html><body style="margin:0;background:transparent"><svg xmlns="http://www.w3.org/2000/svg" width="${n}" height="${n}" viewBox="0 0 ${n} ${n}">${medal(tier)}</svg></body></html>`);
-    const png = await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: n, height: n } });
-    const file = path.join(icons, `vipstar${tier}.png`);
-    await writeFile(file, png);
-    console.log(path.relative(process.cwd(), file));
-  }
-  for (const [name, spec] of Object.entries(BANNERS)) {
-    await page.setContent(`<html><body style="margin:0;background:transparent">${banner(spec)}</body></html>`);
-    const png = await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: BANNER_WIDTH * BANNER_SCALE, height: BANNER_HEIGHT * BANNER_SCALE } });
-    const file = path.join(icons, `${name}.png`);
-    await writeFile(file, png);
-    console.log(path.relative(process.cwd(), file));
-  }
-  // 2026-11-29: the wing cards' and the wing capes' item icons (above)
-  await mkdir(path.join(icons, 'items'), { recursive: true });
-  const item = async (name: string, inner: string): Promise<void> => {
-    await page.setContent(`<html><body style="margin:0;background:transparent"><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">${inner}</svg></body></html>`);
-    const png = await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: 32, height: 32 } });
-    const file = path.join(icons, 'items', `${name}.png`);
-    await writeFile(file, png);
-    console.log(path.relative(process.cwd(), file));
-  };
-  for (const [name, colours] of Object.entries(WING_CARD_COLOURS)) await item(name, wingCard(colours));
-  for (const name of WING_CAPE_ICONS) {
-    const wing = `data:image/png;base64,${(await convertedItemIcon(name)).toString('base64')}`;
-    await item(`cape_${name}`, `<image href="${wing}" x="0" y="0" width="32" height="32" style="image-rendering:pixelated"/>${CAPE_BADGE}`);
+  // custom (owner 2026-12-08): Advance Assist 3: the rest only without --only
+  if (!ONLY) {
+    for (const tier of [1, 2, 3, 4]) {
+      const n = MEDAL_SIZE;
+      await page.setContent(`<html><body style="margin:0;background:transparent"><svg xmlns="http://www.w3.org/2000/svg" width="${n}" height="${n}" viewBox="0 0 ${n} ${n}">${medal(tier)}</svg></body></html>`);
+      const png = await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: n, height: n } });
+      const file = path.join(icons, `vipstar${tier}.png`);
+      await writeFile(file, png);
+      console.log(path.relative(process.cwd(), file));
+    }
+    for (const [name, spec] of Object.entries(BANNERS)) {
+      await page.setContent(`<html><body style="margin:0;background:transparent">${banner(spec)}</body></html>`);
+      const png = await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: BANNER_WIDTH * BANNER_SCALE, height: BANNER_HEIGHT * BANNER_SCALE } });
+      const file = path.join(icons, `${name}.png`);
+      await writeFile(file, png);
+      console.log(path.relative(process.cwd(), file));
+    }
+    // 2026-11-29: the wing cards' and the wing capes' item icons (above)
+    await mkdir(path.join(icons, 'items'), { recursive: true });
+    const item = async (name: string, inner: string): Promise<void> => {
+      await page.setContent(`<html><body style="margin:0;background:transparent"><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">${inner}</svg></body></html>`);
+      const png = await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: 32, height: 32 } });
+      const file = path.join(icons, 'items', `${name}.png`);
+      await writeFile(file, png);
+      console.log(path.relative(process.cwd(), file));
+    };
+    for (const [name, colours] of Object.entries(WING_CARD_COLOURS)) await item(name, wingCard(colours));
+    for (const name of WING_CAPE_ICONS) {
+      const wing = `data:image/png;base64,${(await convertedItemIcon(name)).toString('base64')}`;
+      await item(`cape_${name}`, `<image href="${wing}" x="0" y="0" width="32" height="32" style="image-rendering:pixelated"/>${CAPE_BADGE}`);
+    }
   }
 } finally {
   await browser.close();
