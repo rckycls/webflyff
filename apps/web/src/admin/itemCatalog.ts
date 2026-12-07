@@ -21,6 +21,11 @@ const UPGRADABLE_KINDS = new Set([1, 2]);
  * (apps/client/src/world/items/quizGacha.ts). */
 export const SERVER_ONLY_ITEMS: readonly CatalogItem[] = [
   { id: 20283, name: 'OSF Premium Gacha Box', packMax: 99, upgradable: false },
+  // custom (owner 2026-12-07): Hide and Seek's prize boxes and the bound Gacha Box (client items/hideSeekBoxes.ts)
+  { id: 20284, name: 'Hide and Seek Box (Tier 1)', packMax: 9999, upgradable: false },
+  { id: 20285, name: 'Hide and Seek Box (Tier 2)', packMax: 9999, upgradable: false },
+  { id: 20286, name: 'Hide and Seek Box (Tier 3)', packMax: 9999, upgradable: false },
+  { id: 20287, name: 'OSF Premium Gacha Box (Bound)', packMax: 9999, upgradable: false },
 ];
 
 /** The items with a name, by id, and the server-only ones it lacks; `[]` and one warning when the data cannot be read (the

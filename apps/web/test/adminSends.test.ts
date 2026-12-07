@@ -21,9 +21,11 @@ const act = (name: keyof typeof SEND_ACTIONS, body: Record<string, unknown>, s: 
   SEND_ACTIONS[name](body, s.ctx, s.deps);
 
 it('loads the item list from the converted data, without nameless items, with the server-only OSF Premium Gacha Box', () => {
-  expect(catalog.map((i) => i.id)).toEqual([21, 500, 2001, 5000, 20283]);
+  // custom (owner 2026-12-07): and Hide and Seek's four boxes
+  expect(catalog.map((i) => i.id)).toEqual([21, 500, 2001, 5000, 20283, 20284, 20285, 20286, 20287]);
+  expect(catalog.find((i) => i.id === 20287)).toEqual({ id: 20287, name: 'OSF Premium Gacha Box (Bound)', packMax: 9999, upgradable: false });
   expect(catalog.find((i) => i.id === 20283)).toEqual({ id: 20283, name: 'OSF Premium Gacha Box', packMax: 99, upgradable: false });
-  expect(searchItems(catalog, 'gacha').map((i) => i.id)).toEqual([20283]);
+  expect(searchItems(catalog, 'gacha').map((i) => i.id)).toEqual([20283, 20287]);
   expect(catalog.find((i) => i.id === 500)).toEqual({ id: 500, name: 'Vagrant Cap', packMax: 1, upgradable: true });
   expect(catalog.find((i) => i.id === 2001)!.upgradable).toBe(false);
   const warnings: string[] = [];

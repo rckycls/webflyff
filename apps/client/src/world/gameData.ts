@@ -28,6 +28,8 @@ import { withCraftStone } from './items/craftCardRules';
 import { withWingCardStats, withWingCards } from './items/wingCards';
 import { withVoteScrolls } from './items/voteScrolls';
 import { withQuizGacha } from './items/quizGacha';
+import { withHideSeekBoxes } from './items/hideSeekBoxes'; // custom (owner 2026-12-07): Hide and Seek's prizes
+import { withHideSeekNpc } from './hideSeek/hideSeekData'; // custom (owner 2026-12-07): Hide and Seek's Openg
 import { withRunDungeonMovers, withRunDungeonWorlds } from './dungeon/dungeonData'; // custom (owner 2026-12-01): the daily dungeon's run
 
 /** NULL_ID, written `=` in `propItem.txt`: the `exclusive` and `baseIgnore` of an item that takes off and hides nothing. */
@@ -184,7 +186,8 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
   return withRunDungeonMovers(withRunDungeonWorlds({
     movers: new Map(movers.map((mover) => [mover.index, withLaterColumns(mover)])),
     items: new Map(items.map((item) => [item.id, withHides(item)])),
-    npcs: new Map(npcs.map((npc) => [npc.key.toLowerCase(), npc])),
+    // custom (owner 2026-12-07): with Hide and Seek's Openg, an NPC only the server's Resource has (`hideSeek/hideSeekData.ts`)
+    npcs: withHideSeekNpc(new Map(npcs.map((npc) => [npc.key.toLowerCase(), npc]))),
     nameColors,
     honorTitles: new Map(Object.entries(honorTitles).map(([id, title]) => [Number(id), title])),
     honorNeeds: new Map(Object.entries(honorNeeds).map(([id, need]) => [Number(id), need])),
@@ -192,9 +195,9 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
     // 2026-11-18: with the ground mount's item, a custom item the client's packs never had (`groundMount.ts`); 2026-11-19
     // with the Craft Stone too (`items/craftCardRules.ts`); 2026-11-26 and the wing cards (`items/wingCards.ts`); 2026-11-27
     // and the vote reward's two 2-hour scrolls (`items/voteScrolls.ts`); 2026-11-30 and the OSF Premium Gacha Box
-    // (`items/quizGacha.ts`)
-    itemProps: withQuizGacha(withVoteScrolls(withWingCards(withCraftStone(withGroundMount(
-      new Map(itemProps.map((prop) => [prop.id, withPackMax(prop)]))))))),
+    // (`items/quizGacha.ts`); custom (owner 2026-12-07) and Hide and Seek's four prize boxes (`items/hideSeekBoxes.ts`)
+    itemProps: withHideSeekBoxes(withQuizGacha(withVoteScrolls(withWingCards(withCraftStone(withGroundMount(
+      new Map(itemProps.map((prop) => [prop.id, withPackMax(prop)])))))))),
     jobs: jobs.map(withTitle),
     exp: exp.map((row) => ({
       exp1: BigInt(row.exp1), exp2: BigInt(row.exp2), lpPoint: row.lpPoint, limitExp: BigInt(row.limitExp),
