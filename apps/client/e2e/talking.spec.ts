@@ -320,7 +320,16 @@ test('the desktop chat: the chat window of Neuz V15 (tabs, Lock, filter, System,
   const macro = (await chat.locator('.neuz-chat-macro').boundingBox())!;
   const target = (await page.locator('.hud-slot[data-row="item"][data-slot="0"]').boundingBox())!;
   await page.mouse.move(macro.x + 8, macro.y + 8); await page.mouse.down();
-  await page.mouse.move(target.x + 16, target.y + 16, { steps: 6 }); await page.mouse.up();
+  await page.mouse.move(target.x + 16, target.y + 16, { steps: 6 });
+  // 2026-12-08 (owner, "no drag icon for chat message"): icon_MacroChat.dds at the pointer while carried, a real picture
+  const carried = page.locator('.hud-carried');
+  await expect(carried).toHaveCSS('background-image', /icon_macrochat/);
+  expect(await carried.evaluate(async (el) => {
+    const url = /url\("?(.*?)"?\)/.exec(getComputedStyle(el).backgroundImage)?.[1] ?? '';
+    const img = new Image(); img.src = url; await img.decode().catch(() => undefined);
+    return img.naturalWidth;
+  })).toBeGreaterThan(0);
+  await page.mouse.up();
   await expect.poll(() => sentOf(gateway, 0xffffff0c).length).toBe(1);
   await expect(page.locator('.hud-slot[data-row="item"][data-slot="0"]')).toHaveAttribute('data-kind', 'chat');
   await page.waitForTimeout(1100);

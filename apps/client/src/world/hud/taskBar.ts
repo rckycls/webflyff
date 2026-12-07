@@ -1619,6 +1619,9 @@ export class TaskBar {
       return prop === undefined ? null : themeKey(prop.icon);
     }
     if (shortcut.kind === ShortcutKind.EMOTICON) return shortcut.id < EMOTICON_COUNT ? chatEmoticonKey(shortcut.id) : null;
+    // 2026-12-08 (owner, "no drag icon for chat message"): a chat line carried from the macro mark or a slot shows
+    // icon_MacroChat.dds, as its slot does (CWndMacroChat's m_GlobalShortcut.m_pTexture, WndCommunication.cpp:110)
+    if (shortcut.kind === ShortcutKind.CHAT) return CHAT_ICON;
     if (shortcut.kind === ShortcutKind.ITEM) {
       const item = this.own?.inventory?.get(shortcut.id);
       return item === undefined ? null : itemIconOf(item, this.data.itemProps.get(item.itemId)); // pets R2

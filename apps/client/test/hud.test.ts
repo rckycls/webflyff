@@ -3234,6 +3234,9 @@ describe('TaskBar: editing the bars (CWndTaskBar::OnDropIcon, WndTaskBar.cpp:187
     // CWndMacroChat::OnLButtonDown: SHORTCUT_CHAT, m_dwId 0, the line's first 127 bytes (WndCommunication.cpp:100-128)
     bar.carryChat(`hi--there ${'x'.repeat(200)}`, pointer('pointerdown', 10, 10) as PointerEvent);
     window.dispatchEvent(pointer('pointermove', 30, 30));
+    // 2026-12-08 (owner, "no drag icon for chat message"): the carried picture is icon_MacroChat.dds, as Neuz's
+    // m_GlobalShortcut.m_pTexture (WndCommunication.cpp:110), not an empty square
+    expect(bar.element.querySelector<HTMLElement>('.hud-carried')?.style.backgroundImage).toContain('icon_macrochat');
     slot(bar, 'item', 2).dispatchEvent(pointer('pointerup', 30, 30));
     const text = `hithere ${'x'.repeat(200)}`.slice(0, 127 - 2);
     expect(sent[0]).toEqual({ type: 'ADDITEMTASKBAR', bar: 0, slot: 2,
