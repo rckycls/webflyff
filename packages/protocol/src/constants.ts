@@ -100,6 +100,11 @@ export const PacketType = {
   ASSIST_BIND: 0x8fff0170,
   ASSIST_SUMMON: 0x8fff0171,
   ASSIST_UNBIND: 0x8fff0172,
+  /**
+   * custom (owner 2026-12-07): Hide and Seek's "Found You!" (world/hideSeek.ts). Not in V15: the outer repo's
+   * patches/2026-12-07-hide-and-seek.patch (`CDPSrvr::OnHideSeekFound`).
+   */
+  HIDESEEK_FOUND: 0x8fff0190,
   /** 2026-11-05: the upgrade cursor's packets (`MsgHdr.h`; world/upgrade.ts). */
   ENCHANT: 0xf000b024,
   PIERCING: 0xf000b025,
