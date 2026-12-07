@@ -3,8 +3,8 @@ import type { WebMover } from '@flyffweb/formats';
 import { Scene } from 'three';
 import type { SpriteMaterial } from 'three';
 import { readFileSync } from 'node:fs';
-import { BANNER_SIZE, NameTagLayer, VIP_SHIFT_PX, bannerPlace, trophyPlace, vipPlace } from '../src/world/render/NameTagLayer';
-import { badgeKey, legendMark, nameShown, nameTagOf, tagOpacity, vipKey, vipTier } from '../src/world/render/nameTags';
+import { BANNER_SIZE, ELEMENT_COLORS, ELEMENT_ICONS, NameTagLayer, VIP_SHIFT_PX, bannerPlace, elementPlace, trophyPlace, vipPlace } from '../src/world/render/NameTagLayer';
+import { badgeKey, legendMark, monsterElement, nameShown, nameTagOf, tagOpacity, vipKey, vipTier } from '../src/world/render/nameTags';
 import { addedNpc, addedPlayer, gameDataOf, moverFrom, webMoverOf } from './helpers/movers';
 
 // The colours of PKSetting.inc are not all the code has: a different set shows the tag takes them from `nameColors`
@@ -369,5 +369,63 @@ describe('2026-11-27 (display-options): the Video page\'s name checks (RenderNam
     expect(nameShown(monster, true, { ...all, showPetName: false })).toBe(false);
     expect(nameShown(monster, true, { ...all, showMonsterName: false })).toBe(true);
     expect(nameShown(monster, false, { ...all, showPetName: false })).toBe(true);
+  });
+});
+
+describe("CUSTOM (owner 2026-12-07): a monster's element beside its name", () => {
+  const tagWith = (index: number, element: number, npc: Parameters<typeof addedNpc>[2] = {}, extra: Parameters<typeof addedNpc>[3] = {}) =>
+    nameTagOf(moverFrom(addedNpc(2, index, npc, extra), data), undefined, colors, titles, () => false, [], () => undefined,
+      () => null, () => null, () => null, () => element);
+
+  it('fire to earth (1 to 5) is on a monster\'s tag; none (0) or a bad value adds nothing; an NPC never has one', () => {
+    expect([1, 2, 3, 4, 5].map((element) => tagWith(21, element)?.element)).toEqual([1, 2, 3, 4, 5]);
+    expect(tagWith(21, 0)).toEqual({ text: 'Aibatt', color: 0xffffffa0, maxDistance: 40 });
+    expect(tagWith(21, 6)?.element).toBeUndefined();
+    expect(tagWith(40, 1, { characterKey: 'MaFl_Mikyel' }, { belligerence: BELLI_PEACEFUL })?.element).toBeUndefined();
+    expect([0, 1, 5, 6, -1, 2.5].map(monsterElement)).toEqual([null, 1, 5, null, null, null]);
+    // without the screen's element lookup (the older callers) nothing changes
+    expect(tagOfNpc(21, {})).toEqual({ text: 'Aibatt', color: 0xffffffa0, maxDistance: 40 });
+  });
+
+  it('is 14 x 14 just left of the name, 1 px past its outline, its middle on the capitals\' middle', () => {
+    expect(elementPlace(80)).toEqual({ left: -40 - 3 - 2 - 1 - 14, top: Math.round(-20 + 5 - 7), size: 14 });
+    expect(elementPlace(80, 6).top).toBe(-21);
+  });
+
+  it('the layer asks for the V15 strip, draws a dot of the element\'s colour without it, and redraws on a change', () => {
+    const fills: string[] = [];
+    const arcs: number[][] = [];
+    const context = {
+      font: '', textBaseline: '', lineJoin: '', lineWidth: 0, strokeStyle: '', fillStyle: '',
+      measureText: (text: string) => ({ width: text.length * 7 }),
+      scale: () => {}, strokeText: () => {}, fillText: () => {}, beginPath: () => {}, stroke: () => {},
+      arc: (...args: number[]) => { arcs.push(args); },
+      fill: () => { fills.push(context.fillStyle); },
+    };
+    const doc = { defaultView: { devicePixelRatio: 1 }, createElement: () => ({ width: 0, height: 0, getContext: () => context }) } as unknown as Document;
+    const keys: string[] = [];
+    const layer = new NameTagLayer(new Scene(), doc, (key) => { keys.push(key); return ''; });
+    const aibatt = moverFrom(addedNpc(2, 21, {}), data);
+    const movers = new Map([[2, aibatt]]);
+    let element = 1;
+    const tagOf = (mover: typeof aibatt) => nameTagOf(mover, undefined, colors, titles, () => false, [], () => undefined,
+      () => null, () => null, () => null, () => element);
+    layer.sync({ added: [aibatt], removed: [], combat: [], own: [], dropped: 0 }, movers, tagOf);
+    expect(keys).toEqual([ELEMENT_ICONS]);
+    expect(layer.elementOf(2)).toBe(1);
+    expect(fills).toEqual([ELEMENT_COLORS[0]]);
+    expect(arcs).toHaveLength(1);
+    // the same element: nothing drawn again
+    layer.recolor(movers, tagOf);
+    expect(fills).toHaveLength(1);
+    element = 4;
+    layer.recolor(movers, tagOf);
+    expect(layer.elementOf(2)).toBe(4);
+    expect(fills).toEqual([ELEMENT_COLORS[0], ELEMENT_COLORS[3]]);
+    element = 0;
+    layer.recolor(movers, tagOf);
+    expect(layer.elementOf(2)).toBe(0);
+    expect(fills).toHaveLength(2);
+    layer.dispose();
   });
 });
