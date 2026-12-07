@@ -13,7 +13,7 @@ New fields are added at the end of each body, so the order of the old fields doe
 
 | Packet / snapshot | What is new |
 | --- | --- |
-| `DUNGEON_LIST` 0x9A05 | per dungeon, after `secondsToReset`: u8 count, then per difficulty: name (CAr string), u16 HP %, u16 damage %, u16 EXP %, u8 boss drops. Read into `DungeonEntry.difficulties` |
+| `DUNGEON_LIST` 0x9A05 | per dungeon, after `secondsToReset`: u8 count, then per difficulty: name (CAr string), u16 HP %, u16 damage %, u16 EXP %, u8 boss drops. Read into `DungeonEntry.difficulties`. 2026-12-07: then `description` (string, '' for none; the Lua's `SetDescription`) |
 | `DUNGEON_READY` 0x9A06 (open) | after the members: u8 `difficulty` (the index in the list's difficulties) |
 | `DUNGEON_RUN` 0x9A08 | after `secondsToLeave`: u8 `difficulty`, `difficultyName` (string) |
 | `DUNGEON_GOAL` 0x9A0B (inside) | after the walls: `dungeon` (string), `difficultyName` (string) |
@@ -21,7 +21,7 @@ New fields are added at the end of each body, so the order of the old fields doe
 | `DUNGEON_READY_CHECK`, `DUNGEON_ENTER` (client to World) | u32 world id, then u8 difficulty (body 5 bytes; `encodeDungeonReadyCheck(worldId, difficulty = 0)`, `encodeDungeonEnter(...)`; a difficulty outside 0-255 throws `RangeError`) |
 
 The testkit writes all of them (`writeDungeonList` takes `DungeonEntryInput`, where `difficulties` may be left out and
-defaults to one "Normal" x1; `writeDungeonGoal` takes `DungeonGoalInput`; `writeDungeonBoss(objectId, monster, name)`;
+defaults to one "Normal" x1; `description` may be left out too (''); `writeDungeonGoal` takes `DungeonGoalInput`; `writeDungeonBoss(objectId, monster, name)`;
 `DARK_IVILLIS_DIFFICULTIES` is the three the server's Lua sets). `WorldSession.sendDungeonReadyCheck(worldId, difficulty)`
 and `sendDungeonEnter(worldId, difficulty)` send the pick.
 
@@ -31,11 +31,16 @@ The new World and the new web client go together: an old web client misreads the
 
 - **Dungeons window** (`world/dungeon/dungeonWindow.ts`, styles `.hud-dungeons*` in `style.css`). About 1.5x bigger
   (672 x 504):
-  - The list on the left, with big rows: a picture, the name, "Lv a-b", "1-4 players", "Clears left 1/2" (green; red
-    with none left) and "Resets in ...".
-  - Beside it, the chosen dungeon: its picture big with the name over it, "Daily · Lv · Clears left", the difficulty
-    buttons (Easy green, Medium orange, Hard red when chosen) and the rates line ("HP x4 · Damage x4 · EXP x4 · Boss
-    drops x2"). A dungeon with one difficulty (the World's "Normal") shows no buttons and never names it.
+  - The list on the left, with big rows: a picture, the name, "Lv a-b", "1-4 players", the clears badge and the reset.
+  - The clears badge (2026-12-07): "Clears left 1/2" in white on a violet pill, with a pip per clear the reset allows
+    (gold while left, hollow when used; no pips past 10). Grey with none left (`data-none`).
+  - The reset (2026-12-07): "Resets 12:00 AM" and under it "in 5 h 3 m", counting down (weekly: "Resets Mon 12:00
+    AM"). The World's dungeon day is Manila's, so every daily dungeon resets at 12:00 AM whatever time it was cleared.
+  - Beside it, the chosen dungeon: its picture big with the name over it and the clears badge in its corner, "Daily ·
+    Lv · Resets 12:00 AM", the difficulty buttons (Easy green, Medium orange, Hard red when chosen) and under them the
+    dungeon's description in italics (2026-12-07; none when the Lua has none). The rates ("HP x4 · Damage x4 · EXP x4 ·
+    Boss drops x2") are each button's tooltip. A dungeon with one difficulty (the World's "Normal") shows no buttons and
+    never names it.
   - Below: the party's ready list, the status line and the buttons (Ready check, Enter, Return, Leave).
   - On a phone the window takes the whole height (`fitWhole`).
 - **The difficulty rule**:
@@ -93,7 +98,7 @@ commands again after changing it.
 
 | # | Do | Passed when |
 |---|---|---|
-| 1 | Open Start > Extras > Dungeons | the big window; Dark Ivillis row with its picture, "Clears left 2/2"; Easy chosen; "HP x1 · Damage x1 · EXP x1 · Boss drops x1" |
+| 1 | Open Start > Extras > Dungeons | the big window; Dark Ivillis row with its picture, the violet "Clears left 2/2" badge with two gold pips, "Resets 12:00 AM" and the time left; Easy chosen; the description under the buttons; a button's tooltip has its rates |
 | 2 | Solo, press Hard, Enter | you go in; the goal list says "Dark Ivillis · Hard · Goal 1 of 3"; the window's status says "Difficulty: Hard" |
 | 3 | Look at the monsters | darker, violet look, named "Dark Ivillis ..."; their HP is 4x Easy's (compare a Crasher on Easy and on Hard) |
 | 4 | Let a monster hit you on Easy, then on Hard | Hard hits about 4x harder |
@@ -101,7 +106,8 @@ commands again after changing it.
 | 6 | Clear stage 0 | "Dark Ivillis Guardian has appeared!" in the chat and big in the middle of the screen for 3 s |
 | 7 | Kill each boss on Hard | each drops twice (two sets of drops) |
 | 8 | Clear the dungeon, pick a chest | the picked chest's tier shows at once and it shakes for 2 s; then all four open and the reward line comes |
-| 9 | Clear twice in a day (any difficulties) | the row says "Clears left 0/2" in red; Enter refuses a third |
+| 9 | Clear twice in a day (any difficulties) | the badge says "Clears left 0/2" in grey, no gold pips; Enter refuses a third |
+| 9b | After 12:00 AM (Manila time) | "Clears left 2/2" again, whatever time the clears were |
 | 10 | Two GMs in a party: the leader picks Medium, Ready check | the member's prompt says "(Medium)"; the member's buttons show Medium and are locked |
 | 11 | During that check the leader presses Hard | everyone is asked again; the prompt says "(Hard)" |
 | 12 | The member presses a difficulty | "Only the party leader can choose the difficulty."; nothing changes |

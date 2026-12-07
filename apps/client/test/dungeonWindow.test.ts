@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DungeonDifficulty, DungeonEntry } from '@flyffweb/protocol';
 import type { UiArt } from '../src/world/hud/art';
-import { DungeonWindow } from '../src/world/dungeon/dungeonWindow';
+import { DungeonWindow, resetAtText, resetLine } from '../src/world/dungeon/dungeonWindow';
 import type { DungeonHost } from '../src/world/dungeon/dungeonWindow';
 
 const art: UiArt = { url: (key) => `/assets/${key}`, sheets: null };
@@ -18,6 +18,7 @@ const THREE: DungeonDifficulty[] = [
 const IVILLIS: DungeonEntry = {
   worldId: 245, name: 'Ivillis Dungeon', kind: 'daily', minLevel: 45, maxLevel: 70, minPlayers: 1, maxPlayers: 4,
   clearsPerReset: 1, myClears: 0, secondsToReset: 3600, difficulties: THREE,
+  description: 'Darkness has swallowed the Temple of Ivillis, and its guardians wait in the shadows for a party brave enough to face them.',
 };
 const CLEARED: DungeonEntry = { ...IVILLIS, myClears: 1 };
 const WEEKLY_CLEARED: DungeonEntry = { ...CLEARED, kind: 'weekly' };
@@ -52,7 +53,9 @@ const shown = (b: HTMLElement) => !b.hidden;
 const lit = (w: DungeonWindow) => !button(w, 'WIDC_ENTER').hasAttribute('data-unlit');
 const levels = (w: DungeonWindow) => [...w.element.querySelectorAll<HTMLElement>('[data-difficulty]')];
 const checked = (w: DungeonWindow) => levels(w).filter((b) => b.getAttribute('aria-checked') === 'true').map((b) => b.textContent);
-const rates = (w: DungeonWindow) => w.element.querySelector('.hud-dungeons-rates')?.textContent;
+const tips = (w: DungeonWindow) => levels(w).map((b) => b.title);
+const description = (w: DungeonWindow) => w.element.querySelector('.hud-dungeons-description')?.textContent;
+const pips = (badge: Element) => [...badge.querySelectorAll('.hud-dungeons-pip')].map((p) => (p.hasAttribute('data-on') ? 'on' : 'off'));
 
 afterEach(() => {
   vi.useRealTimers();
@@ -71,7 +74,7 @@ describe('DungeonWindow (custom, owner 2026-12-01)', () => {
   it('a row per dungeon: its picture, its name, the levels, the players, the clears left and the time to the reset', () => {
     const w = open(host());
     w.setList([IVILLIS], 0);
-    expect(rows(w).map(cells)).toEqual([['Ivillis Dungeon', 'Lv 45-70', '1-4 players', 'Clears left 1/1', 'Resets in 1 h 0 m']]);
+    expect(rows(w).map(cells)).toEqual([['Ivillis Dungeon', 'Lv 45-70', '1-4 players', 'Clears left 1/1', 'Resets 12:00 AM\nin 1 h 0 m']]);
     expect(rows(w)[0]!.querySelector<HTMLElement>('.hud-dungeons-thumb')!.style.backgroundImage).toBe('url("/assets/ui/dungeon_245.png")');
     w.setList([{ ...IVILLIS, clearsPerReset: 2 }], 0);
     expect(cells(rows(w)[0]!)[3]).toBe('Clears left 2/2');
@@ -80,15 +83,51 @@ describe('DungeonWindow (custom, owner 2026-12-01)', () => {
     expect(rows(w)[0]!.querySelector('[data-cell="clears"]')!.hasAttribute('data-none')).toBe(true);
   });
 
+  it('2026-12-07: the clears badge has a pip per clear, lit while left; grey with none left; no pips past 10', () => {
+    const w = open(host());
+    const badge = () => rows(w)[0]!.querySelector('[data-cell="clears"]')!;
+    w.setList([{ ...IVILLIS, clearsPerReset: 2, myClears: 1 }], 0);
+    expect(pips(badge())).toEqual(['on', 'off']);
+    expect(badge().hasAttribute('data-none')).toBe(false);
+    w.setList([{ ...IVILLIS, clearsPerReset: 2, myClears: 2 }], 0);
+    expect(pips(badge())).toEqual(['off', 'off']);
+    expect(badge().hasAttribute('data-none')).toBe(true);
+    w.setList([{ ...IVILLIS, clearsPerReset: 11 }], 0);
+    expect(pips(badge())).toEqual([]);
+    expect(badge().textContent).toBe('Clears left 11/11');
+    // the same badge on the big picture beside the list
+    w.setList([{ ...IVILLIS, clearsPerReset: 2, myClears: 1 }], 0);
+    const big = w.element.querySelector('.hud-dungeons-picture .hud-dungeons-clears')!;
+    expect(big.textContent).toBe('Clears left 1/2');
+    expect(pips(big)).toEqual(['on', 'off']);
+  });
+
+  it('2026-12-07: every daily dungeon resets at 12:00 AM (weekly: Monday), said with the time left', () => {
+    expect(resetAtText('daily')).toBe('Resets 12:00 AM');
+    expect(resetAtText('weekly')).toBe('Resets Mon 12:00 AM');
+    expect(resetLine('daily', 5 * 3600 + 3 * 60)).toBe('Resets 12:00 AM\nin 5 h 3 m');
+    const w = open(host());
+    w.setList([{ ...IVILLIS, kind: 'weekly', secondsToReset: 2 * 86400 + 3 * 3600 }], 0);
+    expect(cells(rows(w)[0]!)[4]).toBe('Resets Mon 12:00 AM\nin 2 d 3 h');
+    expect(w.element.querySelector('.hud-dungeons-about')!.textContent).toBe('Weekly · Lv 45-70 · Resets Mon 12:00 AM');
+    w.setList([IVILLIS], 0);
+    expect(w.element.querySelector('.hud-dungeons-about')!.textContent).toBe('Daily · Lv 45-70 · Resets 12:00 AM');
+  });
+
   it('2026-12-06: the chosen dungeon beside the list: its picture big (the plain ground when the build has none), Easy chosen first', () => {
     const w = open(host());
     w.setList([IVILLIS], 0);
     const picture = w.element.querySelector<HTMLElement>('.hud-dungeons-picture')!;
     expect(picture.style.backgroundImage).toBe('url("/assets/ui/dungeon_245.png")');
-    expect(picture.textContent).toBe('Ivillis Dungeon');
+    expect(picture.querySelector('.hud-dungeons-picture-name')!.textContent).toBe('Ivillis Dungeon');
     expect(levels(w).map((b) => b.textContent)).toEqual(['Easy', 'Medium', 'Hard']);
     expect(checked(w)).toEqual(['Easy']);
-    expect(rates(w)).toBe('HP x1 · Damage x1 · EXP x1 · Boss drops x1');
+    // 2026-12-07: the rates are each button's tooltip; under the buttons, the dungeon's description
+    expect(tips(w)).toEqual([
+      'HP x1 · Damage x1 · EXP x1 · Boss drops x1', 'HP x2 · Damage x2 · EXP x2 · Boss drops x1', 'HP x4 · Damage x4 · EXP x4 · Boss drops x2',
+    ]);
+    expect(description(w)).toBe('Darkness has swallowed the Temple of Ivillis, and its guardians wait in the shadows for a party brave enough to face them.');
+    expect(w.element.querySelector('.hud-dungeons-rates')).toBeNull();
     const plain = open(host(), { url: () => '', sheets: null });
     plain.setList([IVILLIS], 0);
     expect(plain.element.querySelector('.hud-dungeons-picture')!.hasAttribute('data-plain')).toBe(true);
@@ -102,7 +141,7 @@ describe('DungeonWindow (custom, owner 2026-12-01)', () => {
     w.element.dispatchEvent(new Event('pointerdown'));
     levels(w)[2]!.click();
     expect(checked(w)).toEqual(['Hard']);
-    expect(rates(w)).toBe('HP x4 · Damage x4 · EXP x4 · Boss drops x2');
+    expect(description(w)).toBe('Darkness has swallowed the Temple of Ivillis, and its guardians wait in the shadows for a party brave enough to face them.');
     h.calls.length = 0;
     button(w, 'WIDC_ENTER').click();
     expect(h.calls).toEqual([['enter', 245, 2]]);
@@ -340,10 +379,10 @@ describe('DungeonWindow (custom, owner 2026-12-01)', () => {
     const h = host();
     const w = open(h);
     w.setList([{ ...IVILLIS, secondsToReset: 3 }], 0);
-    expect(cells(rows(w)[0]!)[4]).toBe('Resets in 3 s');
+    expect(cells(rows(w)[0]!)[4]).toBe('Resets 12:00 AM\nin 3 s');
     h.calls.length = 0;
     vi.advanceTimersByTime(2000);
-    expect(cells(rows(w)[0]!)[4]).toBe('Resets in 1 s');
+    expect(cells(rows(w)[0]!)[4]).toBe('Resets 12:00 AM\nin 1 s');
     expect(h.calls).toEqual([]);
     vi.advanceTimersByTime(1000);
     expect(h.calls).toEqual([['ask']]);
@@ -373,7 +412,7 @@ describe('DungeonWindow (custom, owner 2026-12-01)', () => {
     vi.advanceTimersByTime(1000);
     const after = rows(w);
     expect(after[1]).toBe(before[1]);
-    expect(cells(after[0]!)[4]).toBe('Resets in 59 m');
+    expect(cells(after[0]!)[4]).toBe('Resets 12:00 AM\nin 59 m');
     before[1]!.click();
     expect(rows(w)[1]!.getAttribute('aria-selected')).toBe('true');
     vi.advanceTimersByTime(1000);

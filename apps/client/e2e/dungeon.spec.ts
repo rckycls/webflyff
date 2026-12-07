@@ -28,6 +28,8 @@ const IVILLIS_ENTRY: DungeonEntryInput = {
   myClears: 0, secondsToReset: 3600,
 };
 const SHOTS = process.env.DUNGEON_SHOTS; // a folder: pictures are written only when it is set
+/** 2026-12-07: RunDungeon.lua's SetDescription for Dark Ivillis. */
+const DARK_DESCRIPTION = 'Darkness has swallowed the Temple of Ivillis, and its guardians wait in the shadows for a party brave enough to face them.';
 
 const scriptOf = (): WorldScript => createWorldScript({
   playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE, self: writeAddSelf(SELF_ID, self), others: [],
@@ -88,10 +90,22 @@ test('solo: the list, Enter, the run, and the four chests', async ({ page }) => 
   gateway.pushCache(script.later([soloList()]));
   const row = page.locator('.hud-dungeons [data-dungeon="245"]');
   await expect(row).toBeVisible();
-  await expect(row.locator('[data-cell]')).toHaveText(['Ivillis', 'Lv 15-120', '1-4 players', 'Clears left 1/1', /^Resets in 1 h/]);
+  await expect(row.locator('[data-cell]')).toHaveText(['Ivillis', 'Lv 15-120', '1-4 players', 'Clears left 1/1', /^Resets 12:00 AM\s+in 1 h/]);
   await expectWhole(page, '.hud-dungeons');
   // alone, on a dungeon not cleared, Enter is lit
   await expect(page.locator('.hud-dungeons [data-control="WIDC_ENTER"]')).not.toHaveAttribute('data-unlit');
+  // 2026-12-07: none left, the clears badge turns grey and its pips go out
+  gateway.pushCache(script.later([writeDungeonList(SELF_ID, [{
+    ...IVILLIS_ENTRY, name: 'Dark Ivillis', clearsPerReset: 2, myClears: 2, difficulties: DARK_IVILLIS_DIFFICULTIES, description: DARK_DESCRIPTION,
+  }], 0)]));
+  await expect(row.locator('[data-cell="clears"]')).toHaveText('Clears left 0/2');
+  await expect(row.locator('[data-cell="clears"]')).toHaveAttribute('data-none', '');
+  await expect(row.locator('.hud-dungeons-pip')).toHaveCount(2);
+  await expect(row.locator('.hud-dungeons-pip[data-on]')).toHaveCount(0);
+  await shot(page, 'dungeons-none-left', '.hud-dungeons');
+  // and back to the solo list (a clear left) for Enter
+  gateway.pushCache(script.later([soloList()]));
+  await expect(row.locator('[data-cell="clears"]')).toHaveText('Clears left 1/1');
   await shot(page, 'dungeons', '.hud-dungeons');
   await page.locator('.hud-dungeons [data-control="WIDC_ENTER"]').click();
   await expect.poll(() => sentOf(gateway, PacketType.DUNGEON_ENTER).length).toBe(1);
@@ -256,16 +270,20 @@ test('2026-12-06 Dark Ivillis: the difficulty buttons, Enter at Hard, and the ch
   await openDungeons(page);
   const dark: DungeonEntryInput = {
     ...IVILLIS_ENTRY, name: 'Dark Ivillis', clearsPerReset: 2, myClears: 1, difficulties: DARK_IVILLIS_DIFFICULTIES,
+    description: DARK_DESCRIPTION,
   };
   gateway.pushCache(script.later([writeDungeonList(SELF_ID, [dark], 0)]));
   const row = page.locator('.hud-dungeons [data-dungeon="245"]');
-  await expect(row.locator('[data-cell]')).toHaveText(['Dark Ivillis', 'Lv 15-120', '1-4 players', 'Clears left 1/2', /^Resets in 1 h/]);
+  await expect(row.locator('[data-cell]')).toHaveText(['Dark Ivillis', 'Lv 15-120', '1-4 players', 'Clears left 1/2', /^Resets 12:00 AM\s+in 1 h/]);
+  await expect(row.locator('.hud-dungeons-pip[data-on]')).toHaveCount(1);
   const levels = page.locator('.hud-dungeons [data-difficulty]');
   await expect(levels).toHaveText(['Easy', 'Medium', 'Hard']);
   await expect(levels.nth(0)).toHaveAttribute('aria-checked', 'true');
   await levels.nth(2).click();
   await expect(levels.nth(2)).toHaveAttribute('aria-checked', 'true');
-  await expect(page.locator('.hud-dungeons .hud-dungeons-rates')).toHaveText('HP x4 · Damage x4 · EXP x4 · Boss drops x2');
+  // 2026-12-07: the rates are the button's tooltip; under the buttons, the dungeon's description
+  await expect(levels.nth(2)).toHaveAttribute('title', 'HP x4 · Damage x4 · EXP x4 · Boss drops x2');
+  await expect(page.locator('.hud-dungeons .hud-dungeons-description')).toHaveText(DARK_DESCRIPTION);
   await expectWhole(page, '.hud-dungeons');
   await shot(page, 'dungeons-dark-hard', '.hud-dungeons');
   await page.locator('.hud-dungeons [data-control="WIDC_ENTER"]').click();

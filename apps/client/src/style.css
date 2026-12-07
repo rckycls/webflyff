@@ -6513,9 +6513,19 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-dungeons-name { grid-column: 2; grid-row: 1; font-size: 15px; font-weight: bold; color: #2a1040; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hud-dungeons-level { grid-column: 2; grid-row: 2; }
 .hud-dungeons-players { grid-column: 2; grid-row: 3; color: #505050; font-size: 11px; }
-.hud-dungeons-clears { grid-column: 3; grid-row: 1 / 3; justify-self: end; font-weight: bold; color: #1a6a1a; white-space: nowrap; }
-.hud-dungeons-clears[data-none] { color: #a00000; }
-.hud-dungeons-reset { grid-column: 3; grid-row: 3; justify-self: end; color: #505050; font-size: 11px; white-space: nowrap; }
+/* owner 2026-12-07: "Clears left" as a violet badge, a pip per clear (gold while left); grey with none left */
+.hud-dungeons-clears {
+  grid-column: 3; grid-row: 1; justify-self: end; display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 8px;
+  box-sizing: border-box; border: 1px solid #2a0c50; border-radius: 10px; color: #ffffff; font-size: 11px; line-height: 18px; font-weight: bold;
+  white-space: nowrap; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6); background: linear-gradient(#a070e0, #4a1a88);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.hud-dungeons-clears[data-none] { color: #f4f4f4; border-color: #4a4a4a; background: linear-gradient(#a4a4a4, #6a6a6a); }
+.hud-dungeons-pips { display: inline-flex; gap: 3px; }
+.hud-dungeons-pip { width: 8px; height: 8px; box-sizing: border-box; border: 1px solid rgba(255, 255, 255, 0.75); border-radius: 50%; }
+.hud-dungeons-pip[data-on] { border-color: #8a5a00; background: radial-gradient(circle at 35% 35%, #fff6c8, #f4c430 55%, #c08400); box-shadow: 0 0 4px rgba(255, 210, 80, 0.9); }
+.hud-dungeons-picture > .hud-dungeons-clears { position: absolute; top: 6px; right: 6px; }
+.hud-dungeons-reset { grid-column: 3; grid-row: 2 / 4; justify-self: end; align-self: end; color: #505050; font-size: 11px; line-height: 14px; text-align: right; white-space: pre-line; }
 .hud-dungeons .hud-res-custom { display: flex; flex-direction: column; gap: 7px; padding: 5px; box-sizing: border-box; }
 .hud-dungeons-picture { position: relative; display: block; flex: none; width: 100%; aspect-ratio: 16 / 9; border-radius: 3px; background: center / cover no-repeat; box-shadow: 0 0 0 1px #000000, 0 0 8px rgba(110, 60, 180, 0.6); }
 .hud-dungeons-picture-name { position: absolute; left: 8px; right: 8px; bottom: 6px; color: #ffffff; font-size: 16px; line-height: 19px; font-weight: bold; text-shadow: 0 0 2px #000000, 1px 1px 2px #000000, 0 0 6px #6a2aa0; }
@@ -6529,7 +6539,7 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-dungeons-level-button[aria-checked='true'][data-name='hard'] { background: linear-gradient(#e05050, #a01818); border-color: #6a0c0c; }
 .hud-dungeons-level-button[data-locked] { cursor: default; }
 .hud-dungeons-level-button[data-locked]:not([aria-checked='true']) { opacity: 0.6; }
-.hud-dungeons-rates { display: block; color: #2a1040; font-size: 11px; line-height: 14px; text-align: center; }
+.hud-dungeons-description { display: block; padding: 0 4px; color: #3a2458; font-size: 11px; line-height: 15px; font-style: italic; text-align: center; }
 .hud-dungeons [data-state='cannot'] { color: #a00000; }
 /* Enter unlit (not every member ready, or cleared): its disabled quarter, yet it still takes the press that says why */
 .hud-dungeons .hud-picture-button[data-unlit],

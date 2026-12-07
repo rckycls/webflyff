@@ -29,6 +29,7 @@ function typeOf(bytes: Uint8Array): number {
 const IVILLIS: DungeonEntry = {
   worldId: 245, name: 'Ivillis Dungeon', kind: 'daily', minLevel: 45, maxLevel: 70, minPlayers: 1, maxPlayers: 4,
   clearsPerReset: 1, myClears: 0, secondsToReset: 3600, difficulties: [{ name: 'Normal', hp: 100, damage: 100, exp: 100, bossDrops: 1 }],
+  description: '',
 };
 
 describe('the daily dungeon packets (custom, owner 2026-12-01)', () => {
@@ -87,6 +88,13 @@ describe('the daily dungeon packets (custom, owner 2026-12-01)', () => {
     expect(read([writeDungeonList(PLAYER, [dark, IVILLIS], 0)])[0]?.value).toEqual({ type: 'dungeonList', dungeons: [dark, IVILLIS], returnWorldId: 0 });
     const none = { ...IVILLIS, difficulties: [] };
     expect(read([writeDungeonList(PLAYER, [none], 0)])[0]?.value).toEqual({ type: 'dungeonList', dungeons: [none], returnWorldId: 0 });
+  });
+
+  it("2026-12-07: LIST reads each dungeon's description after its difficulties ('' when the Lua has none)", () => {
+    const dark = { ...IVILLIS, name: 'Dark Ivillis', difficulties: [...DARK_IVILLIS_DIFFICULTIES], description: 'Darkness has swallowed the Temple of Ivillis, and its guardians wait in the shadows for a party brave enough to face them.' };
+    expect(read([writeDungeonList(PLAYER, [dark, IVILLIS], 245)])[0]?.value).toEqual({ type: 'dungeonList', dungeons: [dark, IVILLIS], returnWorldId: 245 });
+    const { description: _left, ...noDescription } = dark;
+    expect(read([writeDungeonList(PLAYER, [noDescription], 0)])[0]?.value).toEqual({ type: 'dungeonList', dungeons: [{ ...dark, description: '' }], returnWorldId: 0 });
   });
 
   it('READY reads back with a member who cannot go, and the closed form', () => {

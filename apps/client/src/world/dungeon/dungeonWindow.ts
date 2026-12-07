@@ -3,11 +3,14 @@
 // Ivillis: "make it bigger, I want more emphasis on the dungeon list"): 672 x 504, the list first.
 //
 //   the list     the dungeons the World sends (DUNGEON_LIST), one big row each: the dungeon's picture, its name, "Lv 45-70",
-//                "1-4 players", "Clears left 1/2" (the clears a reset allows less this period's) and "Resets in 1 h 0 m",
-//                counting down; when the countdown reaches 0 the list is asked again (a new day or week began)
-//   the details  beside the list: the chosen dungeon's picture, big, and its difficulties (Easy / Medium / Hard, the
-//                World's list): the chosen one's HP, damage and EXP rates and its boss drops. Solo, the player picks;
-//                in a party only the leader picks, and the members see the open check's
+//                "1-4 players", the "Clears left 1/2" badge (the clears a reset allows less this period's; 2026-12-07: a
+//                pip per clear, gold while left, grey with none left) and "Resets 12:00 AM / in 1 h 0 m", counting down;
+//                every daily dungeon resets at 12:00 AM (owner 2026-12-07: the World's day is Manila's, whatever time
+//                the clear was). When the countdown reaches 0 the list is asked again (a new day or week began)
+//   the details  beside the list: the chosen dungeon's picture, big, with its clears badge, its difficulties (Easy /
+//                Medium / Hard, the World's list; each button's tooltip has its HP, damage and EXP rates and boss
+//                drops) and under them the dungeon's one-sentence description (2026-12-07, the Lua's SetDescription).
+//                Solo, the player picks; in a party only the leader picks, and the members see the open check's
 //   the party    under the list while a ready check is open (DUNGEON_READY): each member and his state, or the reason a
 //                member cannot go (state 3)
 //   Ready check  the party leader's: asks the World for the check at the chosen difficulty (a pick while the check is
@@ -128,6 +131,22 @@ export function resetText(seconds: number): string {
   if (minutes > 0) return `${minutes} m`;
   return `${s} s`;
 }
+
+/**
+ * owner 2026-12-07: when the reset comes. Every daily dungeon resets at 12:00 AM (the World's day is Manila's), a weekly
+ * one on Monday at 12:00 AM.
+ */
+export function resetAtText(kind: DungeonEntry['kind']): string {
+  return kind === 'weekly' ? 'Resets Mon 12:00 AM' : 'Resets 12:00 AM';
+}
+
+/** The row's reset cell, two lines: "Resets 12:00 AM", then "in 5 h 3 m". */
+export function resetLine(kind: DungeonEntry['kind'], seconds: number): string {
+  return `${resetAtText(kind)}\nin ${resetText(seconds)}`;
+}
+
+/** The most pips the clears badge draws; a dungeon of more clears per reset shows the text alone. */
+export const CLEARS_PIPS_MAX = 10;
 
 /** "Clears left 1/2": the clears a reset allows less this period's. */
 export function clearsLeftText(dungeon: Pick<DungeonEntry, 'myClears' | 'clearsPerReset'>): string {
@@ -376,7 +395,7 @@ export class DungeonWindow {
   private tick(): void {
     this.dungeons.forEach((dungeon, index) => {
       const cell = this.resetCells[index];
-      if (cell !== undefined) cell.textContent = `Resets in ${resetText(this.remaining(dungeon))}`;
+      if (cell !== undefined) cell.textContent = resetLine(dungeon.kind, this.remaining(dungeon));
     });
     this.drawEnter(); // a party joined or left meanwhile
     this.window.setText('WIDC_STATIC2', this.statusLine());
@@ -420,6 +439,28 @@ export class DungeonWindow {
     return span;
   }
 
+  /**
+   * owner 2026-12-07: "Clears left 1/2" as a badge, with a pip per clear the reset allows (gold: still left) and grey
+   * (`data-none`) with none left. Its text stays "Clears left 1/2".
+   */
+  private clearsBadge(dungeon: DungeonEntry, cell?: string): HTMLElement {
+    const left = Math.max(0, dungeon.clearsPerReset - dungeon.myClears);
+    const badge = this.span('hud-dungeons-clears', '', cell);
+    badge.append(this.span('hud-dungeons-clears-text', clearsLeftText(dungeon)));
+    if (dungeon.clearsPerReset <= CLEARS_PIPS_MAX) {
+      const pips = this.span('hud-dungeons-pips');
+      pips.setAttribute('aria-hidden', 'true');
+      for (let i = 0; i < dungeon.clearsPerReset; i++) {
+        const pip = this.span('hud-dungeons-pip');
+        pip.toggleAttribute('data-on', i < left);
+        pips.append(pip);
+      }
+      badge.append(pips);
+    }
+    badge.toggleAttribute('data-none', left <= 0);
+    return badge;
+  }
+
   private row(dungeon: DungeonEntry, index: number): HTMLElement {
     const row = this.doc.createElement('div');
     row.className = 'hud-dungeons-row';
@@ -429,18 +470,15 @@ export class DungeonWindow {
     const thumb = this.span('hud-dungeons-thumb');
     this.picture(thumb, dungeon.worldId);
     const players = dungeon.minPlayers === dungeon.maxPlayers ? String(dungeon.minPlayers) : `${dungeon.minPlayers}-${dungeon.maxPlayers}`;
-    const left = dungeon.clearsPerReset - dungeon.myClears;
-    const clears = this.span('hud-dungeons-clears', clearsLeftText(dungeon), 'clears');
-    clears.toggleAttribute('data-none', left <= 0);
     row.append(
       thumb,
       this.span('hud-dungeons-name', dungeon.name, 'name'),
       this.span('hud-dungeons-level', `Lv ${dungeon.minLevel}-${dungeon.maxLevel}`, 'level'),
       this.span('hud-dungeons-players', `${players} players`, 'players'),
-      clears,
-      this.span('hud-dungeons-reset', `Resets in ${resetText(this.remaining(dungeon))}`, 'reset'),
+      this.clearsBadge(dungeon, 'clears'),
+      this.span('hud-dungeons-reset', resetLine(dungeon.kind, this.remaining(dungeon)), 'reset'),
     );
-    row.title = `${dungeon.name}: ${dungeon.kind === 'weekly' ? 'resets weekly' : 'resets daily'}`;
+    row.title = `${dungeon.name}: ${dungeon.kind === 'weekly' ? 'resets every Monday at 12:00 AM' : 'resets every day at 12:00 AM'}`;
     row.addEventListener('click', () => {
       // on a phone the tap that opened the window must not choose a row
       if (this.pressed) this.choose(index);
@@ -448,7 +486,7 @@ export class DungeonWindow {
     return row;
   }
 
-  /** The chosen dungeon beside the list: its picture, its name and kind, its difficulties and the chosen one's rates. */
+  /** The chosen dungeon beside the list: its picture with its clears, its name and kind, its difficulties, its description. */
   private drawDetails(): void {
     const dungeon = this.current();
     if (dungeon === undefined) {
@@ -457,9 +495,9 @@ export class DungeonWindow {
     }
     const picture = this.span('hud-dungeons-picture');
     this.picture(picture, dungeon.worldId);
-    picture.append(this.span('hud-dungeons-picture-name', dungeon.name));
+    picture.append(this.span('hud-dungeons-picture-name', dungeon.name), this.clearsBadge(dungeon));
     const about = this.span('hud-dungeons-about',
-      `${dungeon.kind === 'weekly' ? 'Weekly' : 'Daily'} · Lv ${dungeon.minLevel}-${dungeon.maxLevel} · ${clearsLeftText(dungeon)}`);
+      `${dungeon.kind === 'weekly' ? 'Weekly' : 'Daily'} · Lv ${dungeon.minLevel}-${dungeon.maxLevel} · ${resetAtText(dungeon.kind)}`);
     const nodes: HTMLElement[] = [picture, about];
     // the difficulties when there is a choice (a dungeon of one, the World's "Normal", shows none)
     if (dungeon.difficulties.length > 1) {
@@ -478,6 +516,7 @@ export class DungeonWindow {
         button.dataset.difficulty = String(index);
         button.dataset.name = difficulty.name.toLowerCase();
         button.textContent = difficulty.name;
+        button.title = difficultyText(difficulty); // 2026-12-07: the rates moved here from under the buttons
         // a member sees the leader's choice: his buttons are not his to press (a press still says why)
         button.toggleAttribute('data-locked', party.inParty && !party.isLeader);
         button.addEventListener('click', () => {
@@ -485,9 +524,10 @@ export class DungeonWindow {
         });
         group.append(button);
       });
-      const chosen = dungeon.difficulties[checked] ?? dungeon.difficulties[0]!;
-      nodes.push(group, this.span('hud-dungeons-rates', difficultyText(chosen)));
+      nodes.push(group);
     }
+    // owner 2026-12-07: "a sentence described dungeon" under the difficulties, where the rates were
+    if (dungeon.description !== '') nodes.push(this.span('hud-dungeons-description', dungeon.description));
     this.window.setContent('WIDC_CUSTOM1', ...nodes);
   }
 

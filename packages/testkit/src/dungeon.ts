@@ -18,8 +18,14 @@ export const DARK_IVILLIS_DIFFICULTIES: readonly DungeonDifficulty[] = Object.fr
   { name: 'Hard', hp: 400, damage: 400, exp: 400, bossDrops: 2 },
 ]);
 
-/** A list row as a test writes it: the difficulties may be left out (one "Normal" x1, as the World's default). */
-export type DungeonEntryInput = Omit<DungeonEntry, 'difficulties'> & { difficulties?: readonly DungeonDifficulty[] };
+/**
+ * A list row as a test writes it: the difficulties may be left out (one "Normal" x1, as the World's default), and the
+ * description (2026-12-07: '', none).
+ */
+export type DungeonEntryInput = Omit<DungeonEntry, 'difficulties' | 'description'> & {
+  difficulties?: readonly DungeonDifficulty[];
+  description?: string;
+};
 
 const NORMAL: readonly DungeonDifficulty[] = [{ name: 'Normal', hp: 100, damage: 100, exp: 100, bossDrops: 1 }];
 
@@ -31,6 +37,7 @@ export function writeDungeonList(objectId: number, dungeons: readonly DungeonEnt
     const difficulties = d.difficulties ?? NORMAL;
     w.u8(difficulties.length);
     for (const k of difficulties) w.string(k.name).u16(k.hp).u16(k.damage).u16(k.exp).u8(k.bossDrops);
+    w.string(d.description ?? '');
   }
   w.u32(returnWorldId);
   return { objectId, type: DungeonMessageType.DUNGEON_LIST, fields: w.toBytes() };

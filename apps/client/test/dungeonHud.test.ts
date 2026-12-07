@@ -16,6 +16,7 @@ const OWN = 7;
 const IVILLIS: DungeonEntry = {
   worldId: 245, name: 'Ivillis Dungeon', kind: 'daily', minLevel: 45, maxLevel: 70, minPlayers: 1, maxPlayers: 4,
   clearsPerReset: 1, myClears: 0, secondsToReset: 3600, difficulties: [{ name: 'Normal', hp: 100, damage: 100, exp: 100, bossDrops: 1 }],
+  description: '',
 };
 /** 2026-12-06: RunDungeon.lua's three. */
 const THREE: DungeonDifficulty[] = [

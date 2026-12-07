@@ -11,8 +11,8 @@
 //   snapshot  SNAPSHOTTYPE_DUNGEON_LIST 0x9A05, World -> web client, under the player's own id: BYTE count, then per
 //             dungeon u32 world id, name, BYTE kind (0 daily, 1 weekly), WORD min level, WORD max level, BYTE min players,
 //             BYTE max players, BYTE clears per reset, BYTE my clears, DWORD seconds to reset, (owner 2026-12-06) BYTE
-//             difficulties, per difficulty its name, WORD HP %, WORD damage %, WORD EXP %, BYTE boss drop rolls; then u32 the
-//             world id of a run to Return to (0 none)
+//             difficulties, per difficulty its name, WORD HP %, WORD damage %, WORD EXP %, BYTE boss drop rolls, (owner
+//             2026-12-07) the description; then u32 the world id of a run to Return to (0 none)
 //   snapshot  SNAPSHOTTYPE_DUNGEON_READY 0x9A06: BYTE open (0 closed, nothing more), u32 world id, u32 leader id, leader
 //             name, BYTE seconds left, BYTE can enter, BYTE n, per member u32 id, name, BYTE state (0 waiting, 1 ready,
 //             2 not ready, 3 cannot go), reason; (owner 2026-12-06) BYTE difficulty
@@ -45,6 +45,8 @@ const NAME_BUFFER = 64;
 const REASON_BUFFER = 64;
 /** A dungeon's name comes untruncated from the Lua table (RunDungeon.cpp), so its buffer is generous. */
 const DUNGEON_NAME_BUFFER = 256;
+/** owner 2026-12-07: the Lua's SetDescription (the World refuses one over 300 letters). */
+const DESCRIPTION_BUFFER = 1024;
 
 export type ChestKind = 'bronze' | 'silver' | 'gold' | 'platinum';
 const CHEST_KINDS: readonly ChestKind[] = ['bronze', 'silver', 'gold', 'platinum'];
@@ -75,6 +77,8 @@ export interface DungeonEntry {
   secondsToReset: number;
   /** owner 2026-12-06: in order (Easy first); the World sends at least one. */
   difficulties: DungeonDifficulty[];
+  /** owner 2026-12-07: one sentence about the dungeon (the Lua's SetDescription); '' for none. */
+  description: string;
 }
 
 export interface DungeonReadyMember {
@@ -235,8 +239,10 @@ function readDungeonList(r: ArReader): DungeonMessage {
       const bossDrops = r.u8();
       difficulties.push({ name: difficultyName, hp, damage, exp, bossDrops });
     }
+    const description = r.string(DESCRIPTION_BUFFER);
     dungeons.push({
       worldId, name, kind, minLevel, maxLevel, minPlayers, maxPlayers, clearsPerReset, myClears, secondsToReset, difficulties,
+      description,
     });
   }
   const returnWorldId = r.u32();
