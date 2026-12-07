@@ -6586,7 +6586,10 @@ button.hud-hideseek-icon:hover { filter: brightness(1.2); }
 .hud-dungeons-picture-name { position: absolute; left: 8px; right: 8px; bottom: 6px; color: #ffffff; font-size: 16px; line-height: 19px; font-weight: bold; text-shadow: 0 0 2px #000000, 1px 1px 2px #000000, 0 0 6px #6a2aa0; }
 .hud-dungeons-about { display: block; color: #303030; font-size: 11px; text-align: center; }
 .hud-dungeons-difficulty { display: flex; gap: 4px; }
-.hud-dungeons-level-button { flex: 1 1 0; height: 28px; padding: 0; border: 1px solid #6a6a6a; border-radius: 3px; font: bold 12px Verdana, Arial, sans-serif; color: #303030; background: linear-gradient(#fafafa, #d8d8d8); cursor: pointer; }
+.hud-dungeons-level-button { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 36px; padding: 0; border: 1px solid #6a6a6a; border-radius: 3px; font: bold 12px Verdana, Arial, sans-serif; color: #303030; background: linear-gradient(#fafafa, #d8d8d8); cursor: pointer; }
+/* 2026-12-08 (owner): each difficulty's level, small under its name */
+.hud-dungeons-level-name { display: block; line-height: 15px; }
+.hud-dungeons-level-min { display: block; font-size: 10px; line-height: 12px; font-weight: normal; opacity: 0.85; }
 .hud-dungeons-level-button:hover { border-color: #7a4cc0; }
 .hud-dungeons-level-button[aria-checked='true'] { color: #ffffff; background: linear-gradient(#9a6ad8, #5a2a98); border-color: #3a1a68; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.5); }
 .hud-dungeons-level-button[aria-checked='true'][data-name='easy'] { background: linear-gradient(#5cb85c, #2e7d32); border-color: #1b5e20; }

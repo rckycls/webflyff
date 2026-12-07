@@ -1,9 +1,10 @@
 // custom (owner 2026-12-01): the daily dungeon's seven packets and five snapshots (world/dungeon.ts; DUNGEON_GOAL 2026-12-02).
 // 2026-12-06 (Dark Ivillis): the difficulty in the list, the ready check, the entry, the run and the goal; DUNGEON_BOSS.
+// 2026-12-08: each difficulty's level and boss rates, the chest's +N, DUNGEON_LOOT.
 import { describe, expect, it } from 'vitest';
 import {
   DARK_IVILLIS_DIFFICULTIES, encodeBundle, writeDungeonBoss, writeDungeonChestOffer, writeDungeonChestResult, writeDungeonGoal,
-  writeDungeonList, writeDungeonReady, writeDungeonRun,
+  writeDungeonList, writeDungeonLoot, writeDungeonReady, writeDungeonRun,
 } from '@flyffweb/testkit';
 import type { ScriptMessage } from '@flyffweb/testkit';
 import {
@@ -27,8 +28,9 @@ function typeOf(bytes: Uint8Array): number {
 }
 
 const IVILLIS: DungeonEntry = {
-  worldId: 245, name: 'Ivillis Dungeon', kind: 'daily', minLevel: 45, maxLevel: 70, minPlayers: 1, maxPlayers: 4,
-  clearsPerReset: 1, myClears: 0, secondsToReset: 3600, difficulties: [{ name: 'Normal', hp: 100, damage: 100, exp: 100, bossDrops: 1 }],
+  worldId: 245, name: 'Ivillis Dungeon', kind: 'daily', minLevel: 45, maxLevel: 0, minPlayers: 1, maxPlayers: 4,
+  clearsPerReset: 1, myClears: 0, secondsToReset: 3600,
+  difficulties: [{ name: 'Normal', hp: 100, damage: 100, exp: 100, bossDrops: 1, minLevel: 45, bossHp: 0, bossDamage: 0 }],
   description: '',
 };
 
@@ -41,7 +43,7 @@ describe('the daily dungeon packets (custom, owner 2026-12-01)', () => {
     // MsgHdr.h's SNAPSHOTTYPE_DUNGEON_*; 0x9A0A is the advance-assist branch's SNAPSHOTTYPE_ASSIST_STATE
     expect(DungeonMessageType).toEqual({
       DUNGEON_LIST: 0x9a05, DUNGEON_READY: 0x9a06, DUNGEON_CHEST: 0x9a07, DUNGEON_RUN: 0x9a08, DUNGEON_GOAL: 0x9a0b,
-      DUNGEON_BOSS: 0x9a0c,
+      DUNGEON_BOSS: 0x9a0c, DUNGEON_LOOT: 0x9a0e,
     });
   });
 
@@ -90,6 +92,19 @@ describe('the daily dungeon packets (custom, owner 2026-12-01)', () => {
     expect(read([writeDungeonList(PLAYER, [none], 0)])[0]?.value).toEqual({ type: 'dungeonList', dungeons: [none], returnWorldId: 0 });
   });
 
+  it("2026-12-08: LIST reads each difficulty's level and its bosses' HP and damage (0: the difficulty's)", () => {
+    const dark = { ...IVILLIS, name: 'Dark Ivillis', minLevel: 60, difficulties: [...DARK_IVILLIS_DIFFICULTIES] };
+    const value = read([writeDungeonList(PLAYER, [dark], 0)])[0]?.value;
+    expect(value).toEqual({ type: 'dungeonList', dungeons: [dark], returnWorldId: 0 });
+    const read3 = value?.type === 'dungeonList' ? value.dungeons[0]!.difficulties : [];
+    expect(read3.map((d) => [d.name, d.minLevel, d.bossHp, d.bossDamage])).toEqual([
+      ['Easy', 60, 0, 0], ['Medium', 80, 500, 500], ['Hard', 120, 500, 500],
+    ]);
+    // a test leaving the level out writes the dungeon's
+    const plain = { ...IVILLIS, difficulties: [{ name: 'Normal', hp: 100, damage: 100, exp: 100, bossDrops: 1 }] };
+    expect(read([writeDungeonList(PLAYER, [plain], 0)])[0]?.value).toEqual({ type: 'dungeonList', dungeons: [IVILLIS], returnWorldId: 0 });
+  });
+
   it("2026-12-07: LIST reads each dungeon's description after its difficulties ('' when the Lua has none)", () => {
     const dark = { ...IVILLIS, name: 'Dark Ivillis', difficulties: [...DARK_IVILLIS_DIFFICULTIES], description: 'Darkness has swallowed the Temple of Ivillis, and its guardians wait in the shadows for a party brave enough to face them.' };
     expect(read([writeDungeonList(PLAYER, [dark, IVILLIS], 245)])[0]?.value).toEqual({ type: 'dungeonList', dungeons: [dark, IVILLIS], returnWorldId: 245 });
@@ -113,7 +128,17 @@ describe('the daily dungeon packets (custom, owner 2026-12-01)', () => {
   it('CHEST reads the offer and the result', () => {
     expect(read([writeDungeonChestOffer(PLAYER, 15)])[0]?.value).toEqual({ type: 'dungeonChest', phase: 'offer', secondsLeft: 15 });
     const result = { picked: 2, kinds: ['bronze', 'silver', 'gold', 'silver'] as ['bronze', 'silver', 'gold', 'silver'], itemId: 1234, count: 1, mailed: true };
-    expect(read([writeDungeonChestResult(PLAYER, result)])[0]?.value).toEqual({ type: 'dungeonChest', phase: 'result', ...result });
+    expect(read([writeDungeonChestResult(PLAYER, result)])[0]?.value).toEqual({ type: 'dungeonChest', phase: 'result', ...result, upgrade: 0 });
+    // 2026-12-08: the item's +N
+    expect(read([writeDungeonChestResult(PLAYER, { ...result, upgrade: 17 })])[0]?.value)
+      .toEqual({ type: 'dungeonChest', phase: 'result', ...result, upgrade: 17 });
+  });
+
+  it("2026-12-08: LOOT reads who got what from which chest, the item's count and +N", () => {
+    const loot = { playerId: 70003, name: 'Friend', kind: 'silver' as const, itemId: 20211, count: 1, upgrade: 12 };
+    expect(read([writeDungeonLoot(PLAYER, loot)])[0]?.value).toEqual({ type: 'dungeonLoot', ...loot });
+    const plain = { playerId: 70002, name: '', kind: 'platinum' as const, itemId: 20283, count: 5 };
+    expect(read([writeDungeonLoot(PLAYER, plain)])[0]?.value).toEqual({ type: 'dungeonLoot', ...plain, upgrade: 0 });
   });
 
   it('RUN reads 255 scrolls as no limit', () => {
@@ -167,13 +192,16 @@ describe('the daily dungeon packets (custom, owner 2026-12-01)', () => {
     const bad = (type: number, w: ArWriter): ScriptMessage => ({ objectId: PLAYER, type, fields: w.toBytes() });
     const badReady = bad(DungeonMessageType.DUNGEON_READY, new ArWriter().u8(1).u32(245).u32(1).string('L').u8(30).u8(0).u8(1).u32(1).string('L').u8(9).string(''));
     const badChest = bad(DungeonMessageType.DUNGEON_CHEST, new ArWriter().u8(1).u8(0).u8(0).u8(7).u8(0).u8(0).u32(1).u16(1).u8(0));
+    const badLoot = bad(DungeonMessageType.DUNGEON_LOOT, new ArWriter().u32(1).string('A').u8(9).u32(1).u16(1).u8(0));
     const badList = bad(DungeonMessageType.DUNGEON_LIST, new ArWriter().u8(1).u32(245).string('A').u8(5).u16(1).u16(2).u8(1).u8(1).u8(1).u8(0).u32(1).u32(0));
     // a goal cut short (its walls missing)
     const shortGoal = bad(DungeonMessageType.DUNGEON_GOAL, new ArWriter().u8(1).u32(245).u32(5).u8(1).u8(1).u8(3).string('T').u8(0).u8(2).f32(1).f32(2).f32(3).f32(4));
     const result = readBundle(
-      encodeBundle(PacketType.SNAPSHOT, PLAYER, [badReady, badChest, badList, shortGoal, writeDungeonChestOffer(PLAYER, 15)]), WORLD_READERS);
+      encodeBundle(PacketType.SNAPSHOT, PLAYER, [badReady, badChest, badList, shortGoal, badLoot, writeDungeonChestOffer(PLAYER, 15)]),
+      WORLD_READERS);
     expect(result.mismatched).toEqual([
       DungeonMessageType.DUNGEON_READY, DungeonMessageType.DUNGEON_CHEST, DungeonMessageType.DUNGEON_LIST, DungeonMessageType.DUNGEON_GOAL,
+      DungeonMessageType.DUNGEON_LOOT,
     ]);
     expect(result.messages.map((m) => m.value)).toEqual([{ type: 'dungeonChest', phase: 'offer', secondsLeft: 15 }]);
   });

@@ -2,7 +2,8 @@
 // Neuz's: it is built from V15's controls as the Party Finder is (hud/party/partyFinderWindow.ts). 2026-12-06 (owner, Dark
 // Ivillis: "make it bigger, I want more emphasis on the dungeon list"): 672 x 504, the list first.
 //
-//   the list     the dungeons the World sends (DUNGEON_LIST), one big row each: the dungeon's picture, its name, "Lv 45-70",
+//   the list     the dungeons the World sends (DUNGEON_LIST), one big row each: the dungeon's picture, its name, "Lv 60+"
+//                (owner 2026-12-08: no maximum level; each difficulty has its own minimum, on its button),
 //                "1-4 players", the "Clears left 1/2" badge (the clears a reset allows less this period's; 2026-12-07: a
 //                pip per clear, gold while left, grey with none left) and "Resets 12:00 AM / in 1 h 0 m", counting down;
 //                every daily dungeon resets at 12:00 AM (owner 2026-12-07: the World's day is Manila's, whatever time
@@ -158,12 +159,19 @@ export function rateText(percent: number): string {
   return `x${Math.round(percent) / 100}`;
 }
 
-/** "HP x4 · Damage x4 · EXP x4 · Boss drops x2" */
+/** "Lv 60+" (owner 2026-12-08: the World sends no maximum, 0); "Lv 45-70" when it does send one. */
+export function levelText(minLevel: number, maxLevel = 0): string {
+  return maxLevel > 0 ? `Lv ${minLevel}-${maxLevel}` : `Lv ${minLevel}+`;
+}
+
+/** "Lv 120+ · HP x4 · Damage x4 · EXP x4 · Boss drops x2 · Bosses HP x5, damage x5" (the last with boss rates only). */
 export function difficultyText(difficulty: DungeonDifficulty): string {
-  return [
-    `HP ${rateText(difficulty.hp)}`, `Damage ${rateText(difficulty.damage)}`, `EXP ${rateText(difficulty.exp)}`,
-    `Boss drops x${difficulty.bossDrops}`,
-  ].join(' · ');
+  const parts = [
+    levelText(difficulty.minLevel), `HP ${rateText(difficulty.hp)}`, `Damage ${rateText(difficulty.damage)}`,
+    `EXP ${rateText(difficulty.exp)}`, `Boss drops x${difficulty.bossDrops}`,
+  ];
+  if (difficulty.bossHp > 0) parts.push(`Bosses HP ${rateText(difficulty.bossHp)}, damage ${rateText(difficulty.bossDamage)}`);
+  return parts.join(' · ');
 }
 
 /** The key of a dungeon's picture (FlyffWeb's own, hud/ownIcons.ts): `ui/dungeon_<world id>.png`. */
@@ -473,7 +481,7 @@ export class DungeonWindow {
     row.append(
       thumb,
       this.span('hud-dungeons-name', dungeon.name, 'name'),
-      this.span('hud-dungeons-level', `Lv ${dungeon.minLevel}-${dungeon.maxLevel}`, 'level'),
+      this.span('hud-dungeons-level', levelText(dungeon.minLevel, dungeon.maxLevel), 'level'),
       this.span('hud-dungeons-players', `${players} players`, 'players'),
       this.clearsBadge(dungeon, 'clears'),
       this.span('hud-dungeons-reset', resetLine(dungeon.kind, this.remaining(dungeon)), 'reset'),
@@ -497,7 +505,7 @@ export class DungeonWindow {
     this.picture(picture, dungeon.worldId);
     picture.append(this.span('hud-dungeons-picture-name', dungeon.name), this.clearsBadge(dungeon));
     const about = this.span('hud-dungeons-about',
-      `${dungeon.kind === 'weekly' ? 'Weekly' : 'Daily'} · Lv ${dungeon.minLevel}-${dungeon.maxLevel} · ${resetAtText(dungeon.kind)}`);
+      `${dungeon.kind === 'weekly' ? 'Weekly' : 'Daily'} · ${levelText(dungeon.minLevel, dungeon.maxLevel)} · ${resetAtText(dungeon.kind)}`);
     const nodes: HTMLElement[] = [picture, about];
     // the difficulties when there is a choice (a dungeon of one, the World's "Normal", shows none)
     if (dungeon.difficulties.length > 1) {
@@ -515,7 +523,9 @@ export class DungeonWindow {
         button.setAttribute('aria-checked', String(index === checked));
         button.dataset.difficulty = String(index);
         button.dataset.name = difficulty.name.toLowerCase();
-        button.textContent = difficulty.name;
+        // 2026-12-08: the name and, small under it, the level it needs ("Hard" / "Lv 120+")
+        button.append(this.span('hud-dungeons-level-name', difficulty.name),
+          this.span('hud-dungeons-level-min', levelText(difficulty.minLevel), 'difficulty-level'));
         button.title = difficultyText(difficulty); // 2026-12-07: the rates moved here from under the buttons
         // a member sees the leader's choice: his buttons are not his to press (a press still says why)
         button.toggleAttribute('data-locked', party.inParty && !party.isLeader);

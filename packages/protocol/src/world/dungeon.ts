@@ -12,12 +12,14 @@
 //             dungeon u32 world id, name, BYTE kind (0 daily, 1 weekly), WORD min level, WORD max level, BYTE min players,
 //             BYTE max players, BYTE clears per reset, BYTE my clears, DWORD seconds to reset, (owner 2026-12-06) BYTE
 //             difficulties, per difficulty its name, WORD HP %, WORD damage %, WORD EXP %, BYTE boss drop rolls, (owner
-//             2026-12-07) the description; then u32 the world id of a run to Return to (0 none)
+//             2026-12-08) WORD min level, WORD boss HP %, WORD boss damage % (0: as the other monsters), (owner
+//             2026-12-07) the description; then u32 the world id of a run to Return to (0 none). Since 2026-12-08 the
+//             max level is 0 (no maximum: each difficulty has its own minimum)
 //   snapshot  SNAPSHOTTYPE_DUNGEON_READY 0x9A06: BYTE open (0 closed, nothing more), u32 world id, u32 leader id, leader
 //             name, BYTE seconds left, BYTE can enter, BYTE n, per member u32 id, name, BYTE state (0 waiting, 1 ready,
 //             2 not ready, 3 cannot go), reason; (owner 2026-12-06) BYTE difficulty
 //   snapshot  SNAPSHOTTYPE_DUNGEON_CHEST 0x9A07: BYTE phase; 0 offer: BYTE seconds left; 1 result: BYTE picked, 4 x BYTE
-//             kind (0 bronze .. 3 platinum), u32 item id, WORD count, BYTE mailed
+//             kind (0 bronze .. 3 platinum), u32 item id, WORD count, BYTE mailed, (owner 2026-12-08) BYTE upgrade (+N)
 //   snapshot  SNAPSHOTTYPE_DUNGEON_RUN 0x9A08: BYTE inside, u32 world id, BYTE scrolls left (255 no limit), WORD seconds
 //             until sent back (0 no countdown); (owner 2026-12-06) BYTE difficulty, its name
 //   snapshot  SNAPSHOTTYPE_DUNGEON_GOAL 0x9A0B (owner 2026-12-02, docs/daily-dungeon goals-walls-timer spec; 0x9A0A is the
@@ -27,6 +29,8 @@
 //             (owner 2026-12-06) the dungeon's name, the difficulty's name (the header "Dark Ivillis · Hard · Goal 1 of 3")
 //   snapshot  SNAPSHOTTYPE_DUNGEON_BOSS 0x9A0C (owner 2026-12-06, Dark Ivillis): u32 monster (MoverProp id), its name; to the
 //             run's members inside when a boss appears (a system line and a big banner)
+//   snapshot  SNAPSHOTTYPE_DUNGEON_LOOT 0x9A0E (owner 2026-12-08): u32 player id, name, BYTE chest kind, u32 item id, WORD
+//             count, BYTE upgrade; what a member of the clear got from a chest, to every member of it (a green chat line)
 
 import type { ArReader } from '../ar/ArReader';
 import { PacketType } from '../constants';
@@ -38,6 +42,7 @@ export const DungeonMessageType = {
   DUNGEON_LIST: 0x9a05, DUNGEON_READY: 0x9a06, DUNGEON_CHEST: 0x9a07, DUNGEON_RUN: 0x9a08,
   DUNGEON_GOAL: 0x9a0b, // owner 2026-12-02: the goal list, the elapsed time and the walls
   DUNGEON_BOSS: 0x9a0c, // owner 2026-12-06: a boss of the player's run appeared
+  DUNGEON_LOOT: 0x9a0e, // owner 2026-12-08: what a member of the clear got from a chest
 } as const;
 
 /** A name's buffer as the World's strings are read elsewhere (`MAX_PLAYER`); reasons and dungeon names are shorter. */
@@ -62,6 +67,11 @@ export interface DungeonDifficulty {
   exp: number;
   /** A boss's drop rolls (2 = double drops). */
   bossDrops: number;
+  /** owner 2026-12-08: the level to enter at this difficulty (there is no maximum). */
+  minLevel: number;
+  /** owner 2026-12-08: a boss's HP and damage in percent (500 = x5, one HP bar); 0: as the other monsters. */
+  bossHp: number;
+  bossDamage: number;
 }
 
 export interface DungeonEntry {
@@ -69,6 +79,7 @@ export interface DungeonEntry {
   name: string;
   kind: 'daily' | 'weekly';
   minLevel: number;
+  /** 0: no maximum (owner 2026-12-08: the World sends 0). */
   maxLevel: number;
   minPlayers: number;
   maxPlayers: number;
@@ -94,6 +105,18 @@ export interface DungeonChestResult {
   itemId: number;
   count: number;
   mailed: boolean;
+  /** owner 2026-12-08: the item's +N (0 none). */
+  upgrade: number;
+}
+
+/** owner 2026-12-08: DUNGEON_LOOT, what a member of the clear got from a chest. */
+export interface DungeonLoot {
+  playerId: number;
+  name: string;
+  kind: ChestKind;
+  itemId: number;
+  count: number;
+  upgrade: number;
 }
 
 /** A line of the goal list: one monster kind of the current stage, its counted kills and how many the stage has. */
@@ -139,7 +162,8 @@ export type DungeonMessage =
       type: 'dungeonRun'; inside: boolean; worldId: number; scrollsLeft: number | null; secondsToLeave: number;
       difficulty: number; difficultyName: string;
     }
-  | { type: 'dungeonBoss'; monster: number; name: string };
+  | { type: 'dungeonBoss'; monster: number; name: string }
+  | ({ type: 'dungeonLoot' } & DungeonLoot);
 
 /** The packets as the pretend servers read them (`decodeWorldPacket`). */
 export type DungeonPacket =
@@ -237,7 +261,8 @@ function readDungeonList(r: ArReader): DungeonMessage {
       const difficultyName = r.string(NAME_BUFFER);
       const hp = r.u16(), damage = r.u16(), exp = r.u16();
       const bossDrops = r.u8();
-      difficulties.push({ name: difficultyName, hp, damage, exp, bossDrops });
+      const difficultyMinLevel = r.u16(), bossHp = r.u16(), bossDamage = r.u16(); // owner 2026-12-08
+      difficulties.push({ name: difficultyName, hp, damage, exp, bossDrops, minLevel: difficultyMinLevel, bossHp, bossDamage });
     }
     const description = r.string(DESCRIPTION_BUFFER);
     dungeons.push({
@@ -274,7 +299,8 @@ function readDungeonChest(r: ArReader): DungeonMessage {
   const kinds = [0, 1, 2, 3].map(() => pick(r, CHEST_KINDS, 'chest kind')) as [ChestKind, ChestKind, ChestKind, ChestKind];
   const itemId = r.u32(), count = r.u16();
   const mailed = r.u8() !== 0;
-  return { type: 'dungeonChest', phase: 'result', picked, kinds, itemId, count, mailed };
+  const upgrade = r.u8(); // owner 2026-12-08
+  return { type: 'dungeonChest', phase: 'result', picked, kinds, itemId, count, mailed, upgrade };
 }
 
 function readDungeonRun(r: ArReader): DungeonMessage {
@@ -317,6 +343,15 @@ function readDungeonBoss(r: ArReader): DungeonMessage {
   return { type: 'dungeonBoss', monster, name };
 }
 
+function readDungeonLoot(r: ArReader): DungeonMessage {
+  const playerId = r.u32();
+  const name = r.string(NAME_BUFFER);
+  const kind = pick(r, CHEST_KINDS, 'chest kind');
+  const itemId = r.u32(), count = r.u16();
+  const upgrade = r.u8();
+  return { type: 'dungeonLoot', playerId, name, kind, itemId, count, upgrade };
+}
+
 export const DUNGEON_READERS: ReadonlyArray<[number, (r: ArReader) => DungeonMessage]> = [
   [DungeonMessageType.DUNGEON_LIST, readDungeonList],
   [DungeonMessageType.DUNGEON_READY, readDungeonReady],
@@ -324,4 +359,5 @@ export const DUNGEON_READERS: ReadonlyArray<[number, (r: ArReader) => DungeonMes
   [DungeonMessageType.DUNGEON_RUN, readDungeonRun],
   [DungeonMessageType.DUNGEON_GOAL, readDungeonGoal],
   [DungeonMessageType.DUNGEON_BOSS, readDungeonBoss],
+  [DungeonMessageType.DUNGEON_LOOT, readDungeonLoot],
 ];

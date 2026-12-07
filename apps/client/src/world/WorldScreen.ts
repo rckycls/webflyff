@@ -1626,7 +1626,8 @@ export class WorldScreen {
         continue;
       }
       if (value.type === 'dungeonList' || value.type === 'dungeonReady' || value.type === 'dungeonChest' || value.type === 'dungeonRun'
-        || value.type === 'dungeonGoal' || value.type === 'dungeonBoss') { // 2026-12-02: and the goal; 12-06: and a boss
+        || value.type === 'dungeonGoal' || value.type === 'dungeonBoss' // 2026-12-02: and the goal; 12-06: and a boss
+        || value.type === 'dungeonLoot') { // 2026-12-08: and the chests' loot lines
         if (self === undefined || objectId === self.objectId) this.onDungeon(value);
         continue;
       }
@@ -3056,6 +3057,7 @@ export class WorldScreen {
         return { inParty: this.party.isMember(id), isLeader: this.party.isLeader(id) };
       },
       say: (text) => this.hud?.messages.add(text, this.data?.texts.get('TID_GAME_LACKMONEY')?.color ?? 0xffffffff),
+      announce: (text, color) => this.chatWindow?.append('system', '', text, undefined, color, CHATSTY.GENERAL), // 2026-12-08: the loot lines (main chat tab, like the siege lines)
       ownPlayerId: () => this.entry.character.playerId,
       itemName: (id) => this.data?.itemProps.get(id)?.name ?? `Item #${id}`,
       moverName: (id) => this.data?.movers.get(id)?.name || null, // 2026-12-02: the goal list's monsters
@@ -6441,7 +6443,9 @@ this.follow(world, stage);
    * built, as the next world's HUD starts from it.
    */
   private onDungeon(
-    message: Extract<WorldMessage, { type: 'dungeonList' | 'dungeonReady' | 'dungeonChest' | 'dungeonRun' | 'dungeonGoal' | 'dungeonBoss' }>,
+    message: Extract<WorldMessage, {
+      type: 'dungeonList' | 'dungeonReady' | 'dungeonChest' | 'dungeonRun' | 'dungeonGoal' | 'dungeonBoss' | 'dungeonLoot';
+    }>,
   ): void {
     // 2026-12-02: the goal, kept as the run is; its walls go up (or down) at once in this world
     if (message.type === 'dungeonGoal') {

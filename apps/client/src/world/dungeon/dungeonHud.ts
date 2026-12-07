@@ -16,6 +16,8 @@
 //                  dungeons' names (the list's) are the world screen's (`names`), so the next world's HUD still has them
 //   DUNGEON_BOSS   (2026-12-06, Dark Ivillis) a boss of the run appeared: "<boss> has appeared!" in the chat and, for 3 s,
 //                  big in the middle of the screen (bossBanner.ts)
+//   DUNGEON_LOOT   (2026-12-08) what each member of the clear got from a chest: a small green line in the chat (lootLine.ts),
+//                  "You got a Fire Ring +7 from a Bronze Chest"; the own one once the chest window has opened the chest
 //
 // 2026-12-06: the difficulty. The window asks the ready check and the entry at the one chosen; the prompt says the check's
 // ("Lead wants to enter Dark Ivillis (Hard). Are you ready?"), from the list's difficulties; the run keeps its own.
@@ -28,6 +30,7 @@ import { ChestWindow } from './chestWindow';
 import { NO_GOAL, goalStateOf } from './dungeonGoal';
 import type { DungeonGoalState } from './dungeonGoal';
 import { GoalHud } from './goalHud';
+import { LOOT_COLOR, lootLine } from './lootLine';
 import { DungeonWindow } from './dungeonWindow';
 import type { DungeonHost, DungeonRunInfo } from './dungeonWindow';
 import { ReadyPrompt } from './readyPrompt';
@@ -42,6 +45,8 @@ export interface DungeonHudHost {
   party(): { inParty: boolean; isLeader: boolean };
   /** A line in the chat. */
   say(text: string): void;
+  /** 2026-12-08: a system line in the chat window in `color` (the chests' green loot lines); absent: `say`. */
+  announce?(text: string, color: number): void;
   /** The own player's id (the ready check lists members by it). */
   ownPlayerId(): number;
   /** The catalog's name of an item (the chest's "You got ..." line). */
@@ -173,6 +178,21 @@ export class DungeonHud {
       case 'dungeonGoal':
         this.setGoal(goalStateOf(message, Date.now()));
         return;
+      case 'dungeonLoot': {
+        const own = message.playerId === this.hostOf.ownPlayerId();
+        const line = lootLine({
+          own, name: message.name, kind: message.kind, itemName: this.hostOf.itemName(message.itemId), count: message.count,
+          upgrade: message.upgrade,
+        });
+        const announce = () => {
+          if (this.hostOf.announce) this.hostOf.announce(line, LOOT_COLOR);
+          else this.hostOf.say(line);
+        };
+        // the own chest's line once it has opened (the 2 s shake keeps the surprise); the others' at once
+        if (own) this.chest.whenRevealed(announce);
+        else announce();
+        return;
+      }
       case 'dungeonBoss': {
         // the World's name of the boss (its MoverProp's); the game data's when the World sent none
         const name = message.name !== '' ? message.name : this.hostOf.moverName(message.monster) ?? 'A boss';
