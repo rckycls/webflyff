@@ -152,8 +152,8 @@ async function masterTest(page: Page, touch: boolean, shot: (name: string) => st
   await enterFlaris(page);
   const tree = await openSkillWindow(page, touch);
 
-  // the fourth section, titled "Hero" (IDS_RESDATA_INC_004554), with the Master skill at level 1, open, its digit frame 0
-  await expect(tree.locator('.hud-skills-heading[data-section="3"]')).toHaveText('Hero');
+  // 2026-12-07 (skill tabs): the second job's tab, the Master skill in the row under its tree at level 1, open, digit frame 0
+  await expect(tree.locator('.hud-skills-tabs .hud-tab-title[data-tab="2"]')).toHaveAttribute('aria-selected', 'true');
   const master = skillIn(tree, MASTER_SKILL);
   await expect(master).toBeVisible();
   await expect(master).toHaveAttribute('data-level', '1');

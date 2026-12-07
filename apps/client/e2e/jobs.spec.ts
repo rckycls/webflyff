@@ -133,7 +133,9 @@ test.describe('the first jobs against the pretend world server (Piece 7 M2)', ()
     const tree = page.locator('.hud-skills');
     await expect(tree).toBeVisible();
     await expect(tree.locator(`.hud-skill[data-skill="${MENTAL_STRIKE}"]`)).toBeVisible();
-    if (!isTouch()) await expect(tree.locator('.hud-skills-job-panel')).toHaveAttribute('src', /back_ma/);
+    // 2026-12-07 (skill tabs): it opens on the Magician's tab
+    await expect(tree.locator('.hud-skills-tabs .hud-tab-title[data-tab="1"]')).toHaveText('Magician');
+    await expect(tree.locator('.hud-skills-tabs .hud-tab-title[data-tab="1"]')).toHaveAttribute('aria-selected', 'true');
     expect(await errorsOf(page)).toEqual([]);
   });
 

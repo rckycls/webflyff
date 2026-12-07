@@ -5,19 +5,17 @@
 //   resdata.inc APP_SKILL3             Resource/resdata.inc:6665-6880     "WndTile03.tga" tiled, 256 x 624, titled "Skill Tree"
 //                                                                         (IDS_RESDATA_INC_003714, Resource/resData.txt.txt:3715);
 //                                                                         its controls, from the client area's top left
-//   CWndSkillTreeEx::OnInitialUpdate   _Interface/WndField.cpp:7965-8041  the level digits, the arrows LvUp.bmp / LvDn.bmp, all
-//                                                                         sections open, 100 px less for a character that is no
-//                                                                         master or hero (:8017-8022), at the layout's bottom right
+//   CWndSkillTreeEx::OnInitialUpdate   _Interface/WndField.cpp:7965-8041  the level digits, at the layout's bottom right
 //   CWndSkillTreeEx::InitItem          WndField.cpp:6736-6976             the copy of the skills (SkillPlan), the sections' titles
 //                                                                         (a Vagrant's: its job's name, then none), no skill chosen
-//   CWndSkillTreeEx::GetSkillPoint     WndField.cpp:6978-7418             where a skill is drawn: the Vagrant's three at
-//                                                                         WIDC_CUSTOM2-4, by their skill IDs, one px down
+//   CWndSkillTreeEx::GetSkillPoint     WndField.cpp:6978-7418             where a skill is drawn (skillPlaces.ts), read as a tree's
+//                                                                         columns and rows (skillTree.ts)
 //   CWndSkillTreeEx::CheckSkill        WndField.cpp:6649-6703             a skill open (SkillPlan.active)
 //   CWndSkillTreeEx::OnMouseMove       WndField.cpp:7438-7463             a skill dragged to the task bar
 //   CWndSkillTreeEx::Process           WndField.cpp:7465-7568             which of + - Reset Finish are enabled
 //   CWndSkillTreeEx::OnMouseWndSurface WndField.cpp:7570-7634             the skill under the mouse, and its tooltip
 //   CWndSkillTreeEx::OnDraw            WndField.cpp:7723-7964             the icons and level digits, the points left, the chosen
-//                                                                         skill, the sections' arrows
+//                                                                         skill
 //   CWndSkillTreeEx::OnChildNotify     WndField.cpp:8047-8120             + - Reset Finish, and the close button (10000)
 //   CWndSkillTreeEx::OnLButtonDown     WndField.cpp:8133-8311             a skill chosen
 //   CWndSkillTreeEx::OnLButtonDblClk   WndField.cpp:8318-8393             a skill put in the action slot
@@ -30,19 +28,31 @@
 //
 // The window shows the skills it has a place for (`GetSkillPoint`): for a Vagrant the three of the base section, Clean Hit,
 // Flurry and Over Cut, which are slots 0-2 of `m_aJobSkill`; the four event buffs of slots 3-6 have none, so nothing offers
-// to raise them (ruling R39; `m_nCount = 3`, :6770, is set but never read). The expert, pro and hero sections stay empty, as a
-// Vagrant's are. Not copied: folding the sections away (`SetActiveSlot`: a press on a section's title; the window would
-// change its height, which `WindowFrame` keeps), and the remaining cool-down in the tooltip (no Vagrant skill has one, and the
-// client keeps none, [skills §5.4]). Escape closes the window without asking, as Neuz's does (`CWndMgr::Process` destroys
-// it, `WndManager.cpp:3383-3420`), the changes with it.
+// to raise them (ruling R39; `m_nCount = 3`, :6770, is set but never read). Not copied: the remaining cool-down in the
+// tooltip (no Vagrant skill has one, and the client keeps none, [skills §5.4]). Escape closes the window without asking, as
+// Neuz's does (`CWndMgr::Process` destroys it, `WndManager.cpp:3383-3420`), the changes with it.
 //
 // 2026-11-30 (owner: "check whether Master skill and Hero skills are showing in skill window"): a Master's or a Hero's
-// window (`m_bLegend`, `GetLegendChar() >= LEGEND_CLASS_MASTER`) keeps the 100 px and shows the fourth section, "Hero"
-// (WIDC_STATIC1, IDS_RESDATA_INC_004554, and its box WIDC_STATIC11): the Master skill of slot 43 at WIDC_CUSTOM5 and the
-// Hero skill of slot 44 at WIDC_CUSTOM6 (`GetSkillPoint`), a Hero's picture of the skill under the latter
-// (`m_strHeroSkilBg`, Back_Hero_*.tga, drawn 27 x 27 2 px up). A job change while it is open (SET_JOB_SKILL) grows or shrinks
-// it and puts it at the bottom right again (`Process`). On a phone the section stands under the Vagrant's, in the first
-// column. And a Master or a Hero skips the level test (`checkSkill`'s job; `PutToolTip_Skill`'s level line is not red).
+// window (`m_bLegend`, `GetLegendChar() >= LEGEND_CLASS_MASTER`) shows the Master skill of slot 43 (WIDC_CUSTOM5) and the
+// Hero skill of slot 44 (WIDC_CUSTOM6), a Hero's picture of the skill under the latter (`m_strHeroSkilBg`, Back_Hero_*.tga).
+// A Master or a Hero skips the level test (`checkSkill`'s job; `PutToolTip_Skill`'s level line is not red).
+//
+// 2026-12-07 (owner: "make skill window Tab instead of making it all in the same display? Like Vagrant, First Job, Second
+// Job Tabs and skills are there? Include Master and/or Hero skills in the Second Job tab. Make use of the space and center
+// the skills. Make the arrows for both mobile and desktop for each skill tree place exactly where they need to be"):
+// - V15's four sections are three tabs (`tabStrip`) under the header: the Vagrant's, the first job's and the second job's,
+//   each titled with its job's name ("First Job" / "Second Job", greyed and not pressable, for a job not reached yet). The
+//   window opens on the newest, and moves to it at a job change.
+// - A Master's or a Hero's Master and Hero skills stand in a row under the second job's tree, an arrow from the one to the
+//   other, the Hero's picture under the Hero skill.
+// - The trees are laid out by code (skillTree.ts): V15's columns and rows kept, evenly spaced and centred in one panel, 27 px
+//   icons on a PC and 40 on a phone, and the arrows drawn from each skill's needs (`reqSkills`) on both. The job panels
+//   (`Back_*.tga`), the Vagrant's picture (ImgSkillVagrant.tga) and the sections' arrows (LvUp.bmp) are no longer drawn:
+//   their painted arrows fit V15's fixed places only.
+// - The window is as big as the character's biggest tab: switching tabs never resizes it. On a phone the header stands in a
+//   column left of the tabs.
+// - Every skill's icon is drawn, dimmed while it is closed or at level 0, as the phone's were (V15 drew a closed skill on
+//   its job panel's picture, which is gone).
 
 import { NULL_ID } from '@flyffweb/protocol';
 import type { SkillSlot, WorldMessage } from '@flyffweb/protocol';
@@ -58,10 +68,10 @@ import { formatText } from './format';
 import { WindowFrame } from './frame';
 import { ModalBackdrop } from './modal';
 import { byFinger } from './slotGestures';
-import {
-  HERO_PICTURES, HERO_PICTURE_AT, JOB_PANELS, PANEL_AT, PRO_PANELS, PRO_PANEL_AT, isMasterSkill, jobLineOf, sectionOf, skillPlaceOf,
-} from './skillPlaces';
-import { EDIT, editTiles } from './tiles';
+import { HERO_PICTURES, isMasterSkill, jobLineOf, sectionOf, skillPlaceOf } from './skillPlaces';
+import { PC_TREE, PHONE_TREE, layoutTree } from './skillTree';
+import type { TreeLayout, TreeMetrics } from './skillTree';
+import { EDIT, TAB_TILE, editTiles, tabStrip } from './tiles';
 
 /** What the window reads of the catalogs: the skills, the texts (with their colours) and the jobs' names. */
 export interface SkillWindowData {
@@ -98,13 +108,13 @@ const JTYPE_HERO = 6;
 
 // ---- APP_SKILL3 (resdata.inc:6665): the window and its controls, in its client area ----------------------------------
 
-/** `APP_SKILL3 "WndTile03.tga" 1 256 624`, less the 100 px of the hero section a Vagrant has not (`rect.bottom -= 100`, :8020). */
+/** `APP_SKILL3 "WndTile03.tga" 1 256 624`: its width (2026-12-07: its height is the tabs', `layoutSkills`). */
 const WIDTH = 256;
-const HEIGHT = 624 - 100;
-/** 2026-11-30: a Master's or a Hero's window keeps them (`m_bLegend`, `OnInitialUpdate`): the Hero section is shown. */
-const LEGEND_HEIGHT = 624;
-/** The client area's width (`CWndBase::SetWndRect`, `WndBase.cpp:1846-1853`: 4 px in on the left, 8 on the right). */
-const CLIENT_WIDTH = WIDTH - 4 - 8;
+/**
+ * The frame round the client area (`CWndBase::SetWndRect`, `WndBase.cpp:1846-1853`, frame.ts): 4 px in on the left and 8
+ * on the right; the caption's 18 and 4 px above, 10 below.
+ */
+const FRAME = { x: 4 + 8, y: 18 + 4 + 10 } as const;
 /** `IDS_RESDATA_INC_003714` (resData.txt.txt:3715): the applet's title (`CWndNeuz::OnInitialUpdate`, WndNeuz.cpp:210-216). */
 const TITLE = 'Skill Tree';
 /** WIDC_CUSTOM1 (20, 26, 52, 58): the chosen skill, its icon at its own 32 px and its level digit at its top left (:7866-7881). */
@@ -140,108 +150,103 @@ const BUTTONS = {
   },
 } as const;
 type ButtonName = keyof typeof BUTTONS;
-/**
- * The sections' titles, "WndEditTile200.tga" group boxes (WIDC_STATIC2, 3 and 6), each with its arrow 30 px from its right
- * (`rect.left = rect.right - 30`, LvUp.bmp while open, drawn 20 x 20, :7883-7911), and their panels, "WndEditTile00.tga"
- * (WIDC_STATIC4, 5 and 7).
- */
-const SECTIONS: ReadonlyArray<{ title: ControlRect; panel: ControlRect }> = [
-  { title: { left: 6, top: 64, width: 232, height: 16 }, panel: { left: 6, top: 90, width: 234, height: 50 } },
-  { title: { left: 6, top: 146, width: 232, height: 16 }, panel: { left: 6, top: 168, width: 234, height: 144 } },
-  { title: { left: 6, top: 324, width: 232, height: 16 }, panel: { left: 6, top: 346, width: 232, height: 144 } },
-  // 2026-11-30: the Hero section, a Master's or a Hero's only: WIDC_STATIC1 "WndEditTile200.tga" (6, 502, 238, 518) and
-  // WIDC_STATIC11 "WndEditTile00.tga" (6, 526, 238, 576)
-  { title: { left: 6, top: 502, width: 232, height: 16 }, panel: { left: 6, top: 526, width: 232, height: 50 } },
-];
-/** The Hero section's index in `SECTIONS`, and its title (IDS_RESDATA_INC_004554, resData.txt.txt:4555). */
-const HERO_SECTION = 3;
-const HERO_TITLE = 'Hero';
-const ARROW = { fromRight: 30, size: 20 } as const;
 /** A group box's title, at (4, 4) in white, drawn twice a pixel apart (`CWndStatic::OnDraw`, WndControl.cpp:56-120). */
 const GROUP_TITLE = { left: 4, top: 4 } as const;
-/** WIDC_STATIC8 "ImgSkillVagrant.tga" (62, 104, 187, 129): the Vagrant's three skills and the arrows between them. */
-const VAGRANT_PICTURE: ControlRect = { left: 62, top: 104, width: 125, height: 25 };
+
+/** 2026-12-07: the tabs: the Vagrant's, the first job's, the second job's; the titles of a job not reached yet. */
+const TAB_COUNT = 3;
+const UNREACHED: readonly string[] = ['', 'First Job', 'Second Job'];
+/** The second job's tab, where the Master and Hero skills stand in a row under the tree. */
+const SECOND_TAB = 2;
+/** The Master and Hero skills' section (`sectionOf`, V15's fourth). */
+const HERO_SECTION = 3;
 /**
- * The places of the skills (`GetSkillPoint`, `skillPlaces.ts`): the Vagrant's three at WIDC_CUSTOM2-4 and, Piece 7 M2, the
- * four first jobs' 65, drawn and pressed 27 x 27 (:7816-7823, :8288-8296). On a phone the Vagrant's sit 80 px apart in the
- * first section, the first job's in the second and the second job's in the third (`phoneTree`).
+ * The PC's tab strip under the header (as wide as V15's sections' titles), and the panel under it, "WndEditTile00.tga",
+ * that the chosen tab's tree stands in, centred, at least `padX` px in from its sides and `padY` from its top and foot;
+ * `foot`: the room under it.
  */
-const SKILL_ICON = 27;
-/** The phone's three sections side by side: a 32 px title, and under it the panel the skills stand in. */
-const phoneTitle = (i: number): ControlRect => ({ left: 8 + i * 260, top: 48, width: 248, height: 32 });
-const phonePanel = (i: number): ControlRect => ({ left: 8 + i * 260, top: 92, width: 248, height: 304 });
+const PC_STRIP = { left: 6, top: 64, width: 232 } as const;
+const PC_PANEL = { left: 6, top: 84, width: 232, padX: 6, padY: 10, foot: 6 } as const;
 /**
- * 2026-11-30: a Master's or a Hero's phone window: the Vagrant's panel cut to its three skills, and the Hero section under it
- * in the first column (the Vagrant's had the room), the Master skill and the Hero skill side by side in its middle, in
- * WIDC_CUSTOM5's and WIDC_CUSTOM6's order.
+ * The phone's: the header in a column on the left (the points, + and -, the Task bar button, Reset, Finish; `column` its
+ * foot), the strip drawn 1.5 times on the right and the panel under it, at least `least` px wide and as wide as the widest
+ * tree; `margin` round the right and the foot.
  */
-const PHONE_VAGRANT_SHORT: ControlRect = { left: 8, top: 92, width: 248, height: 80 };
-const PHONE_HERO_TITLE: ControlRect = { left: 8, top: 184, width: 248, height: 32 };
-const PHONE_HERO_PANEL: ControlRect = { left: 8, top: 228, width: 248, height: 168 };
-const PHONE_MASTER_AT = { left: 72, top: 292 } as const;
-const PHONE_HERO_AT = { left: 152, top: 292 } as const;
+const PHONE = {
+  label: { left: 8, top: 8, width: 108, height: 24 },
+  points: { left: 120, top: 8, width: 48, height: 24 },
+  plus: { left: 46, top: 44 },
+  minus: { left: 108, top: 44 },
+  stepScale: 1.6,
+  taskBar: { left: 8, top: 88, width: 160, height: 30 },
+  reset: { left: 36, top: 130 },
+  finish: { left: 36, top: 168 },
+  wideScale: 1.45,
+  column: 168 + 20 * 1.45,
+  strip: { left: 184, top: 8, scale: 1.5 },
+  panel: { left: 184, top: 38, padX: 16, padY: 14, least: 300 },
+  margin: 8,
+} as const;
+/** The room between a second job's tree and the Master and Hero skills' row under it: a row's, and 8 px more. */
+const rowGap = (metrics: TreeMetrics): number => metrics.rowStep - metrics.icon + 8;
 /**
- * 2026-11-10 (owner: the first section had arrows, the second and third none): on a phone the first and second jobs'
- * skills stand as the PC's tree, `GetSkillPoint`'s places stretched to their section, at most 1.4 times across and 2.4
- * down, the columns centred; and an arrow joins each skill to the skills of its own section that need it (`reqSkills`,
- * the skill's dwReSkill1-2), as the PC's job panels (`Back_*.tga`, too small for the phone's 40 px icons) draw them.
+ * The arrows' grey, as the Vagrant's picture draws its two (ImgSkillVagrant.tga): a light shaft and head in a darker rim;
+ * its sizes at a phone's 40 px icon, scaled with the icons.
  */
-const PHONE_TREE = { padX: 4, padY: 8, icon: 40, maxScaleX: 1.4, maxScaleY: 2.4 } as const;
-/** The arrows' grey, as the Vagrant's picture draws its two (ImgSkillVagrant.tga): a light shaft and head in a darker rim. */
-const LINK = { rim: '#8c8c8c', fill: '#e8e8e8', rimWidth: 5, fillWidth: 2.5, head: 9, headHalf: 6 } as const;
+const LINK = { rim: '#8c8c8c', fill: '#e8e8e8', rimWidth: 5, fillWidth: 2.5, head: 9, headHalf: 6, tipRim: 1.5 } as const;
 const SVG = 'http://www.w3.org/2000/svg';
 
-/** Where the phone draws the skills `ids` of one job section (`panel`): the PC's places stretched and centred in it. */
-function phoneTree(ids: readonly number[], panel: ControlRect): Map<number, { left: number; top: number }> {
-  const places = ids.map((id) => [id, skillPlaceOf(id)!] as const);
-  if (places.length === 0) return new Map();
-  const xs = places.map(([, place]) => place.x), ys = places.map(([, place]) => place.y);
-  const x0 = Math.min(...xs), y0 = Math.min(...ys);
-  const rangeX = Math.max(...xs) - x0, rangeY = Math.max(...ys) - y0;
-  const roomX = panel.width - 2 * PHONE_TREE.padX - PHONE_TREE.icon;
-  const roomY = panel.height - 2 * PHONE_TREE.padY - PHONE_TREE.icon;
-  const sx = rangeX > 0 ? Math.min(roomX / rangeX, PHONE_TREE.maxScaleX) : 0;
-  const sy = rangeY > 0 ? Math.min(roomY / rangeY, PHONE_TREE.maxScaleY) : 0;
-  const left = panel.left + PHONE_TREE.padX + (roomX - rangeX * sx) / 2;
-  const top = panel.top + PHONE_TREE.padY;
-  return new Map(places.map(([id, place]) => [
-    id, { left: Math.round(left + (place.x - x0) * sx), top: Math.round(top + (place.y - y0) * sy) },
-  ]));
+/** A tab laid out: its tree, the Master and Hero skills' row under it (the second job's tab), their size together. */
+interface TabLayout {
+  tree: TreeLayout;
+  row: TreeLayout | null;
+  width: number;
+  height: number;
 }
 
 /**
- * The arrow from the skill at `from` to the one at `to` that needs it, in `panel`'s pixels: straight down (or up) within a
- * column, else out of the skill's side, along a line a little past it that the arrows from one skill share (the job
- * panels' brackets), and into the other skill's side. Its rim goes in `rims`, its shaft and head in `fills`.
+ * The three tabs of the skills `ids` laid out (`layoutTree`), each tree as wide as `room` allows: the second job's with the
+ * Master skill (WIDC_CUSTOM5) and the Hero skill (WIDC_CUSTOM6) in a row under it, their columns the tree's apart.
  */
-function drawLink(doc: Document, name: string, from: { left: number; top: number }, to: { left: number; top: number },
-  panel: ControlRect, rims: Element, fills: Element): void {
-  const size = PHONE_TREE.icon, half = size / 2;
-  const fx = from.left - panel.left, fy = from.top - panel.top, tx = to.left - panel.left, ty = to.top - panel.top;
-  let points: Array<[number, number]>;
-  if (Math.abs(tx - fx) < half) {
-    points = ty >= fy ? [[fx + half, fy + size + 2], [tx + half, ty - 2]] : [[fx + half, fy - 2], [tx + half, ty + size + 2]];
-  } else if (tx > fx) {
-    const bend = fx + size + (tx - fx - size) * .4;
-    points = [[fx + size + 2, fy + half], [bend, fy + half], [bend, ty + half], [tx - 2, ty + half]];
-  } else {
-    const bend = fx - (fx - tx - size) * .4;
-    points = [[fx - 2, fy + half], [bend, fy + half], [bend, ty + half], [tx + size + 2, ty + half]];
+function layoutTabs(ids: readonly number[], needs: (id: number) => readonly number[], metrics: TreeMetrics, room: number): TabLayout[] {
+  return Array.from({ length: TAB_COUNT }, (_, tab): TabLayout => {
+    const tree = layoutTree(ids.filter((id) => sectionOf(id) === tab), needs, metrics, room);
+    const legend = tab === SECOND_TAB ? ids.filter((id) => sectionOf(id) === HERO_SECTION) : [];
+    if (legend.length === 0) return { tree, row: null, width: tree.width, height: tree.height };
+    const master = legend.find(isMasterSkill);
+    const row = layoutTree(legend, (id) => (master !== undefined && id !== master ? [master] : []), metrics, tree.step + metrics.icon);
+    const height = tree.height === 0 ? row.height : tree.height + rowGap(metrics) + row.height;
+    return { tree, row, width: Math.max(tree.width, row.width), height };
+  });
+}
+
+/**
+ * The arrow along `points` (its tip the last), moved by `dx`, `dy`, `LINK`'s sizes times `scale`: its rim in `rims`, its
+ * shaft (named `name`, `data-link`) and head in `fills`, so that every rim lies under every shaft.
+ */
+function drawArrow(doc: Document, name: string, points: ReadonlyArray<readonly [number, number]>, dx: number, dy: number,
+  scale: number, rims: Element, fills: Element): void {
+  const moved: Array<readonly [number, number]> = [];
+  for (const [x, y] of points) {
+    const last = moved[moved.length - 1];
+    if (last === undefined || last[0] !== x + dx || last[1] !== y + dy) moved.push([x + dx, y + dy]);
   }
-  points = points.filter(([x, y], i) => i === 0 || x !== points[i - 1]![0] || y !== points[i - 1]![1]);
+  if (moved.length < 2) return;
   // the head: its tip at the last point, as long as the last stretch allows
-  const [ex, ey] = points[points.length - 1]!, [px, py] = points[points.length - 2]!;
+  const [ex, ey] = moved[moved.length - 1]!, [px, py] = moved[moved.length - 2]!;
   const length = Math.hypot(ex - px, ey - py);
   const ux = (ex - px) / length, uy = (ey - py) / length;
-  const head = Math.max(4, Math.min(LINK.head, length));
-  const base: [number, number] = [ex - ux * head, ey - uy * head];
-  const shaft = [...points.slice(0, -1), base].map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  const head = Math.max(4 * scale, Math.min(LINK.head * scale, length));
+  const base = [ex - ux * head, ey - uy * head] as const;
+  const text = (list: ReadonlyArray<readonly [number, number]>): string =>
+    list.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  const shaft = text([...moved.slice(0, -1), base]);
   const line = (stroke: string, width: number): Element => {
     const path = doc.createElementNS(SVG, 'polyline');
     path.setAttribute('points', shaft);
     path.setAttribute('fill', 'none');
     path.setAttribute('stroke', stroke);
-    path.setAttribute('stroke-width', String(width));
+    path.setAttribute('stroke-width', (width * scale).toFixed(2));
     path.setAttribute('stroke-linejoin', 'round');
     return path;
   };
@@ -249,17 +254,15 @@ function drawLink(doc: Document, name: string, from: { left: number; top: number
   const fill = line(LINK.fill, LINK.fillWidth);
   fill.setAttribute('data-link', name);
   const tip = doc.createElementNS(SVG, 'polygon');
-  const w = LINK.headHalf;
-  tip.setAttribute('points', [[ex, ey], [base[0] - uy * w, base[1] + ux * w], [base[0] + uy * w, base[1] - ux * w]]
-    .map(([x, y]) => `${x!.toFixed(1)},${y!.toFixed(1)}`).join(' '));
+  const w = LINK.headHalf * scale;
+  tip.setAttribute('points', text([[ex, ey], [base[0] - uy * w, base[1] + ux * w], [base[0] + uy * w, base[1] - ux * w]]));
   tip.setAttribute('fill', LINK.fill);
   tip.setAttribute('stroke', LINK.rim);
-  tip.setAttribute('stroke-width', '1.5');
+  tip.setAttribute('stroke-width', (LINK.tipRim * scale).toFixed(2));
   tip.setAttribute('stroke-linejoin', 'round');
   fills.append(fill, tip);
 }
-/** The four `Back_*` panels' size (`Client/Theme/Default`, all 225 x 135). */
-const PANEL_SIZE = { width: 225, height: 135 } as const;
+
 /** The chosen skill's icon, at its own size (`Render( p2DRender, lpWndCtrl->rect.TopLeft() )`, :7869). */
 const ICON = 32;
 /**
@@ -272,11 +275,8 @@ const DIGITS = 'icon_IconSkillLevel.tga';
 const DIGIT_MAX = 19;
 const DIGIT_CHANGED = 20;
 const DIGIT_SHIFT = 2;
-/** `JOB_VAGRANT` (`Resource/defineJob.h:41`): whose name the first section bears (`prj.m_aJob[JOB_VAGRANT].szName`, :6771). */
+/** `JOB_VAGRANT` (`Resource/defineJob.h:41`): whose name the first tab bears (`prj.m_aJob[JOB_VAGRANT].szName`, :6771). */
 const JOB_VAGRANT = 0;
-/** `MAX_JOBBASE` and `MAX_EXPERT` (`Resource/defineJob.h:42`, :50): the first jobs are 1 to 5 (`IsExpert`). */
-const MAX_JOBBASE = 1;
-const MAX_EXPERT = 6;
 /** `PutToolTip_Skill`'s colours: the name `#cff2fbe6d`, an unmet requirement `#cffff0000`. */
 const TIP_NAME = 0xff2fbe6d;
 const TIP_RED = 0xffff0000;
@@ -339,10 +339,11 @@ export function skillTooltip(
   return lines;
 }
 
-/** A skill the window shows: its slot of `m_aJobSkill`, its element and place, its icon and digit, what it shows. */
+/** A skill the window shows: its slot of `m_aJobSkill`, its tab, element and place, its icon and digit, what it shows. */
 interface ShownSkill {
   skillId: number;
   index: number;
+  tab: number;
   at: { left: number; top: number };
   element: HTMLElement;
   icon: HTMLElement;
@@ -365,7 +366,7 @@ export class SkillWindow {
   private plan: SkillPlan | null = null;
   /** `g_nSkillCurSelect` / `m_pFocusItem`: the chosen skill's slot, or null. */
   private focus: number | null = null;
-  /** `m_dwMouseSkill`: the skill under the mouse (its slot), whose icon shows even at level 0; or the one a finger tapped. */
+  /** `m_dwMouseSkill`: the skill under the mouse (its slot), whose tooltip shows; or the one a finger tapped. */
   private hovered: number | null = null;
   /** `m_nSkillPoint` as the last `InitItem` found it: SETEXPERIENCE loads the skills anew when it changed (`nSP != nSkillPoint`). */
   private seenPoints = 0;
@@ -378,23 +379,27 @@ export class SkillWindow {
   private readonly points: HTMLElement;
   private readonly chosenIcon: HTMLElement;
   private readonly chosenDigit: HTMLElement;
-  private readonly sectionTitles: HTMLElement[] = [];
   private readonly tooltip: HTMLElement;
   private tooltipShown = '';
   private readonly mobile: boolean;
-  /** Piece 7 M2: the first job's panel (`m_atexJobPannel[0]`), and the skill IDs the skills are laid out for. */
-  private readonly jobPanel: HTMLImageElement;
-  /** The second job's panel (`m_atexJobPannel[1]`), in the lower section. */
-  private readonly proPanel: HTMLImageElement;
-  /** 2026-11-10: the phone's arrows of sections 1 and 2 (the first and second jobs'), by section. */
-  private readonly trees = new Map<number, SVGSVGElement>();
+  /** 2026-12-07: the panel the chosen tab's tree stands in, the strip over it, and each tab's arrows. */
+  private readonly panel: HTMLElement;
+  private panelWidth = 0;
+  private strip: HTMLElement;
+  private readonly trees: SVGSVGElement[] = [];
+  /** The chosen tab, the tabs' titles, and which of them a press opens (a job reached). */
+  private tab = 0;
+  private titles: string[] = [];
+  private reached: boolean[] = [true, false, false];
+  /** The job and skill IDs the window is laid out for, and its size as they made it. */
   private laidOut = '';
-  /** 2026-11-30: each section's panel, title and arrow, by section (the Hero section's shown for a Master or a Hero). */
-  private readonly sectionParts: Array<{ panel: HTMLElement; head: HTMLElement; arrow: HTMLElement }> = [];
-  /** `m_bLegend`, as last laid out: null before the first. */
-  private legend: boolean | null = null;
-  /** A Hero's picture of the Hero skill (`m_strHeroSkilBg`), under it. */
+  private width = 0;
+  private height = 0;
+  /** A Hero's picture of the Hero skill (`m_strHeroSkilBg`), under it; where that skill stands, if it is shown. */
   private readonly heroPicture: HTMLImageElement;
+  private heroAt: { left: number; top: number } | null = null;
+  /** The skill icons asked for already (`layoutSkills`). */
+  private readonly fetched = new Set<string>();
 
   constructor(
     private readonly art: UiArt,
@@ -405,9 +410,10 @@ export class SkillWindow {
   ) {
     this.doc = doc;
     this.mobile = doc.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true;
+    // sized by the tabs once the skills are laid out (`layoutSkills`)
     const frame = new WindowFrame(TITLE, art, this.mobile
-      ? { width: 800, height: 440, mobileScale: 1, fitWhole: true }
-      : { width: WIDTH, height: HEIGHT }, doc);
+      ? { width: 504, height: 240, mobileScale: 1, fitWhole: true }
+      : { width: WIDTH, height: 170 }, doc);
     frame.element.classList.add('hud-skills');
     // 2026-11-20 (mouse-drag-ui): its place kept for the next time (regInfo.dat, frame.ts `rememberAs`)
     frame.rememberAs = 'APP_SKILL3';
@@ -425,62 +431,32 @@ export class SkillWindow {
     }, true);
     const body = frame.body;
 
-    // the sections (the frame's skin: the tiles under everything drawn); the Hero section hidden until a Master's or a
-    // Hero's skills are laid out (`showLegend`)
-    SECTIONS.forEach((section, i) => {
-      const hero = i === HERO_SECTION;
-      const title = !this.mobile ? section.title : hero ? PHONE_HERO_TITLE : phoneTitle(i);
-      const panel = !this.mobile ? section.panel : hero ? PHONE_HERO_PANEL : phonePanel(i);
-      const box = doc.createElement('div');
-      box.className = 'hud-skills-box';
-      box.classList.add('hud-skills-panel');
-      box.dataset.section = String(i);
-      this.tilePanel(box, panel);
-      body.append(box);
-      // 2026-11-10: the phone's arrows of the first and second jobs' sections, over the panel and under the skills
-      if (this.mobile && (i === 1 || i === 2)) {
-        const tree = doc.createElementNS(SVG, 'svg');
-        tree.setAttribute('class', 'hud-skills-tree');
-        tree.setAttribute('data-section', String(i));
-        tree.setAttribute('aria-hidden', 'true');
-        tree.setAttribute('width', String(panel.width));
-        tree.setAttribute('height', String(panel.height));
-        tree.setAttribute('viewBox', `0 0 ${panel.width} ${panel.height}`);
-        Object.assign(tree.style, { left: `${panel.left}px`, top: `${panel.top}px` });
-        this.trees.set(i, tree);
-        body.append(tree);
-      }
-      const head = doc.createElement('div');
-      head.className = 'hud-skills-box';
-      head.classList.add('hud-skills-heading');
-      head.dataset.section = String(i);
-      place(head, title);
-      head.append(editTiles(doc, art, Math.trunc(title.width / EDIT), Math.trunc(title.height / EDIT), 'WndEditTile200.tga'));
-      const text = this.groupTitle(doc);
-      head.append(text);
-      this.sectionTitles.push(text);
-      const arrow = doc.createElement('div');
-      arrow.className = 'hud-skills-arrow';
-      place(arrow, { left: title.left + title.width - ARROW.fromRight, top: title.top, width: ARROW.size, height: ARROW.size });
-      arrow.style.backgroundImage = themeUrl(art, 'LvUp.bmp');
-      body.append(head, arrow);
-      for (const element of hero ? [box, head, arrow] : []) element.hidden = true;
-      this.sectionParts.push({ panel: box, head, arrow });
-    });
+    // the panel (the frame's skin: the tiles under everything drawn), each tab's arrows over it and under the skills, and
+    // the strip, drawn by `showTab`
+    this.panel = doc.createElement('div');
+    this.panel.className = 'hud-skills-box';
+    this.panel.classList.add('hud-skills-panel');
+    body.append(this.panel);
+    for (let tab = 0; tab < TAB_COUNT; tab++) {
+      const tree = doc.createElementNS(SVG, 'svg') as SVGSVGElement;
+      tree.setAttribute('class', 'hud-skills-tree');
+      tree.setAttribute('data-tab', String(tab));
+      tree.setAttribute('aria-hidden', 'true');
+      this.trees.push(tree);
+      body.append(tree);
+    }
+    this.strip = doc.createElement('div');
+    body.append(this.strip);
     // 2026-11-30: a Hero's picture of the Hero skill, under the skills (they are put before the tooltip, after it)
     this.heroPicture = doc.createElement('img');
     this.heroPicture.className = 'hud-skills-hero-picture';
     this.heroPicture.alt = '';
     this.heroPicture.draggable = false;
     this.heroPicture.hidden = true;
-    const heroIcon = this.mobile ? 40 : SKILL_ICON;
-    place(this.heroPicture, this.mobile
-      ? { ...PHONE_HERO_AT, width: heroIcon, height: heroIcon }
-      : { left: HERO_PICTURE_AT.x, top: HERO_PICTURE_AT.y, width: heroIcon, height: heroIcon });
     body.append(this.heroPicture);
     const label = doc.createElement('div');
     label.className = 'hud-skills-box';
-    const pointsLabel = this.mobile ? { left: 8, top: 8, width: 112, height: 24 } : POINTS_LABEL;
+    const pointsLabel = this.mobile ? PHONE.label : POINTS_LABEL;
     place(label, pointsLabel);
     label.title = POINTS_LABEL_TIP;
     const columns = Math.trunc(pointsLabel.width / EDIT);
@@ -490,13 +466,9 @@ export class SkillWindow {
     label.append(labelText);
     this.points = doc.createElement('div');
     this.points.className = 'hud-skills-points';
-    place(this.points, this.mobile ? { left: 136, top: 8, width: 48, height: 24 } : POINTS);
+    place(this.points, this.mobile ? PHONE.points : POINTS);
     this.points.style.color = cssRgb(POINTS_COLOR);
-    const picture = doc.createElement('div');
-    picture.className = 'hud-skills-picture';
-    place(picture, this.mobile ? { left: 28, top: 112, width: 200, height: 40 } : VAGRANT_PICTURE);
-    picture.style.backgroundImage = themeUrl(art, 'ImgSkillVagrant.tga');
-    body.append(label, this.points, picture);
+    body.append(label, this.points);
 
     // the chosen skill (WIDC_CUSTOM1)
     this.chosenIcon = doc.createElement('div');
@@ -505,19 +477,6 @@ export class SkillWindow {
     this.chosenDigit = this.digitElement(doc);
     place(this.chosenDigit, { ...CHOSEN, width: DIGIT, height: DIGIT });
     body.append(this.chosenIcon, this.chosenDigit);
-
-    // Piece 7 M2: the first job's panel, painted into the skin at WIDC_STATIC5 + 2 px (`AfterSkinTexture`, :8395-8418);
-    // the skills themselves are laid out by `layoutSkills` when the window loads them (`InitItem`)
-    this.jobPanel = doc.createElement('img');
-    this.jobPanel.className = 'hud-skills-job-panel';
-    this.jobPanel.alt = '';
-    this.jobPanel.draggable = false;
-    this.jobPanel.hidden = true;
-    place(this.jobPanel, { left: PANEL_AT.x, top: PANEL_AT.y, width: PANEL_SIZE.width, height: PANEL_SIZE.height });
-    this.proPanel = this.jobPanel.cloneNode() as HTMLImageElement;
-    this.proPanel.className = 'hud-skills-pro-panel'; // the second job's, at WIDC_STATIC7 + 2 px (2026-11-05)
-    place(this.proPanel, { left: PRO_PANEL_AT.x, top: PRO_PANEL_AT.y, width: PANEL_SIZE.width, height: PANEL_SIZE.height });
-    body.append(this.jobPanel, this.proPanel);
 
     const button = (name: ButtonName, press: () => void): HTMLButtonElement => {
       const { rect, picture, quarter, tip } = BUTTONS[name];
@@ -535,12 +494,17 @@ export class SkillWindow {
       finish: button('finish', () => this.finish()),
     };
     if (this.mobile) {
-      for (const [name, left] of [['plus', 176], ['minus', 206], ['reset', 548], ['finish', 666]] as const) {
-        const button = this.buttons[name];
-        button.style.left = `${left}px`;
-        button.style.top = '10px';
-        button.style.transform = name === 'plus' || name === 'minus' ? 'scale(1.35)' : 'scale(1.45)';
-        button.style.transformOrigin = 'top left';
+      // 2026-12-07: the header in the column left of the tabs, the buttons drawn bigger for a finger
+      const moved = [
+        ['plus', PHONE.plus, PHONE.stepScale], ['minus', PHONE.minus, PHONE.stepScale],
+        ['reset', PHONE.reset, PHONE.wideScale], ['finish', PHONE.finish, PHONE.wideScale],
+      ] as const;
+      for (const [name, at, scale] of moved) {
+        const element = this.buttons[name];
+        element.style.left = `${at.left}px`;
+        element.style.top = `${at.top}px`;
+        element.style.transform = `scale(${scale})`;
+        element.style.transformOrigin = 'top left';
       }
       this.chosenIcon.hidden = true;
       this.chosenDigit.style.display = 'none';
@@ -553,7 +517,7 @@ export class SkillWindow {
       taskBar.textContent = 'Task bar';
       taskBar.setAttribute('aria-pressed', 'false');
       taskBar.disabled = true;
-      place(taskBar, { left: 392, top: 10, width: 132, height: 29 });
+      place(taskBar, PHONE.taskBar);
       taskBar.addEventListener('click', () => this.pickChosen());
       body.append(taskBar);
       this.taskBarButton = taskBar;
@@ -586,6 +550,11 @@ export class SkillWindow {
     return this.focus;
   }
 
+  /** 2026-12-07: the tab shown: 0 the Vagrant's, 1 the first job's, 2 the second job's. */
+  get currentTab(): number {
+    return this.tab;
+  }
+
   /**
    * 2026-11-10: the chosen skill's ID while the window is open (`GetSkill( GetCurSelect() )->dwSkill`, /skilllevel's,
    * FuncTextCmd.cpp:1365-1384); null when it is closed or none is chosen.
@@ -598,9 +567,9 @@ export class SkillWindow {
 
   /**
    * K, the applet and the Start menu (`CWndMgr::ObjectExecutor`, `WndManager.cpp:2579-2603`): closed, the window opens at the
-   * bottom right of the room above the task bar (`OnInitialUpdate`, :8034-8040), with the own skills (`InitItem`); open, it
-   * closes, unless points were placed, when the box asks first and closes it after (`InitItem( TRUE )`); with the box open,
-   * nothing.
+   * bottom right of the room above the task bar (`OnInitialUpdate`, :8034-8040), with the own skills (`InitItem`), on the
+   * newest job's tab; open, it closes, unless points were placed, when the box asks first and closes it after
+   * (`InitItem( TRUE )`); with the box open, nothing.
    */
   toggle(own: OwnState): void {
     if (this.frame.isOpen) {
@@ -609,45 +578,85 @@ export class SkillWindow {
       else this.frame.close();
       return;
     }
-    this.showLegend(own); // its height first: a Master's or a Hero's is 624 px (2026-11-30)
-    this.frame.open(this.mobile ? 'center' : this.bottomRight());
+    this.layoutSkills(own); // its size first: the biggest tab's
+    this.showTab(this.newestTab());
+    this.openAtHome();
     this.initItem(own);
     this.update(own);
   }
 
-  /** The window's top left at the bottom right of its layer (`OnInitialUpdate`, and `Process` when `m_bLegend` changes). */
-  private bottomRight(): { x: number; y: number } {
-    const layer = this.frame.element.parentElement;
-    return { x: (layer?.clientWidth ?? 0) - WIDTH, y: (layer?.clientHeight ?? 0) - (this.legend === true ? LEGEND_HEIGHT : HEIGHT) };
+  /**
+   * 2026-12-07: shows tab `tab` (a job reached): its skills and arrows, the others' hidden, the strip drawn with it chosen.
+   * The skills' copy and the chosen skill stay; a tooltip of the tab left goes.
+   */
+  showTab(tab: number): void {
+    if (tab < 0 || tab >= TAB_COUNT || this.reached[tab] !== true) return;
+    this.tab = tab;
+    for (const skill of this.skills) skill.element.hidden = skill.tab !== tab;
+    this.trees.forEach((tree, i) => { tree.style.display = i === tab ? '' : 'none'; });
+    this.heroPicture.hidden = tab !== SECOND_TAB || this.heroAt === null || !this.heroPicture.hasAttribute('src');
+    const width = this.mobile ? Math.trunc(this.panelWidth / PHONE.strip.scale / TAB_TILE) * TAB_TILE : PC_STRIP.width;
+    const strip = tabStrip(this.doc, this.art, width, this.titles, tab, (chosen) => this.choose(chosen));
+    strip.classList.add('hud-skills-tabs');
+    const at = this.mobile ? PHONE.strip : PC_STRIP;
+    strip.style.left = `${at.left}px`;
+    strip.style.top = `${at.top}px`;
+    if (this.mobile) {
+      strip.style.transform = `scale(${PHONE.strip.scale})`;
+      strip.style.transformOrigin = 'top left';
+    }
+    strip.setAttribute('role', 'tablist');
+    strip.querySelectorAll<HTMLButtonElement>('.hud-tab-title').forEach((title, i) => {
+      title.setAttribute('role', 'tab');
+      title.setAttribute('aria-selected', String(i === tab));
+      title.disabled = this.reached[i] !== true;
+    });
+    this.strip.replaceWith(strip);
+    this.strip = strip;
+  }
+
+  /** A press on a tab's title: it is shown, and the tooltip of a skill of another tab put away. */
+  private choose(tab: number): void {
+    this.showTab(tab);
+    const hovered = this.skills.find((skill) => skill.index >= 0 && skill.index === this.hovered);
+    if (hovered !== undefined && hovered.tab !== this.tab) this.hovered = null;
+    if (this.own !== undefined) this.update(this.own);
+  }
+
+  /** The newest job's tab: the second job's, the first job's, or the Vagrant's. */
+  private newestTab(): number {
+    return this.reached.lastIndexOf(true);
+  }
+
+  /** Opens (or moves) the window to its first place: the phone's middle, the PC's bottom right, clear of AUTO. */
+  private openAtHome(): void {
+    this.frame.open(this.mobile ? 'center' : this.bottomRight());
+    if (!this.mobile) this.clearAutoButton();
   }
 
   /**
-   * 2026-11-30: `m_bLegend` (`OnInitialUpdate`, `Process`): for a Master or a Hero the Hero section shown, the window 624 px
-   * tall on a desktop (moved to the bottom right again when that changed while it was open) and, on a phone, the Vagrant's
-   * panel cut short above it; and a Hero's picture of the Hero skill (`m_strHeroSkilBg`, the job's).
+   * 2026-12-07: Auto Play's AUTO button stands at the screen's bottom right, drawn over the windows (style.css
+   * `.hud-auto-button`): the PC window opened under it goes left of it, so that the button hides no skill (as the bag,
+   * inventoryWindow.ts `clearAutoButton`).
    */
-  private showLegend(own: OwnState): void {
-    const legend = isMasterOrHero(own.job);
-    if (legend !== this.legend) {
-      const first = this.legend === null;
-      this.legend = legend;
-      const hero = this.sectionParts[HERO_SECTION]!;
-      for (const element of [hero.panel, hero.head, hero.arrow]) element.hidden = !legend;
-      if (this.mobile) {
-        this.tilePanel(this.sectionParts[0]!.panel, legend ? PHONE_VAGRANT_SHORT : phonePanel(0));
-      } else {
-        this.frame.setSize(WIDTH, legend ? LEGEND_HEIGHT : HEIGHT);
-        if (!first && this.frame.isOpen) this.frame.open(this.bottomRight());
-      }
-    }
-    const picture = HERO_PICTURES[own.job];
-    this.heroPicture.hidden = picture === undefined;
-    if (picture !== undefined && this.heroPicture.getAttribute('src') !== this.art.url(themeKey(picture))) {
-      this.heroPicture.src = this.art.url(themeKey(picture));
-    }
+  private clearAutoButton(): void {
+    const layer = this.frame.element.parentElement;
+    const button = layer?.querySelector<HTMLElement>(':scope > .hud-auto-button');
+    if (!layer || !button || this.doc.defaultView?.getComputedStyle(button).visibility === 'hidden') return;
+    const auto = button.getBoundingClientRect(), tree = this.frame.element.getBoundingClientRect();
+    if (auto.width === 0 || auto.height === 0) return;
+    if (tree.left >= auto.right || tree.right <= auto.left || tree.top >= auto.bottom || tree.bottom <= auto.top) return;
+    const at = layer.getBoundingClientRect();
+    this.frame.open({ x: Math.max(0, auto.left - at.left - tree.width - 4), y: this.frame.position.y });
   }
 
-  /** A section's panel placed at `rect` and tiled with "WndEditTile00.tga" to its size. */
+  /** The window's top left at the bottom right of its layer (`OnInitialUpdate`, and `Process` when its size changed). */
+  private bottomRight(): { x: number; y: number } {
+    const layer = this.frame.element.parentElement;
+    return { x: (layer?.clientWidth ?? 0) - this.width, y: (layer?.clientHeight ?? 0) - this.height };
+  }
+
+  /** The panel placed at `rect` and tiled with "WndEditTile00.tga" to its size. */
   private tilePanel(box: HTMLElement, rect: ControlRect): void {
     place(box, rect);
     box.replaceChildren(editTiles(this.doc, this.art, Math.trunc(rect.width / EDIT), Math.trunc(rect.height / EDIT)));
@@ -690,15 +699,6 @@ export class SkillWindow {
     const levels = plan.result();
     const points = String(plan.points);
     if (this.points.textContent !== points) this.points.textContent = points;
-    const jobTitle = this.data.jobs[JOB_VAGRANT]?.title ?? '';
-    // InitItem's titles (:6769-6776, :6801-6905): the Vagrant's name; the first job's name; the second job's name, or none
-    const line = jobLineOf(own.job);
-    const expert = line.first === null ? '' : this.data.jobs[line.first]?.title ?? '';
-    const professional = line.second === null ? '' : this.data.jobs[line.second]?.title ?? '';
-    const titles = [jobTitle, expert, professional, HERO_TITLE];
-    this.sectionTitles.forEach((title, i) => {
-      if (title.textContent !== titles[i]) title.textContent = titles[i]!;
-    });
     for (const skill of this.skills) this.drawSkill(skill, plan, levels, own);
     this.drawChosen(levels, own);
     this.drawTooltip(plan, levels, own);
@@ -728,78 +728,117 @@ export class SkillWindow {
   }
 
   /**
-   * Piece 7 M2: the skills of the player's slots that `GetSkillPoint` has a place for, each once (`skillPlaceOf`), laid out
-   * anew when they change (a job change); and the job's panel (`JOB_PANELS`), shown on the PC only: on a phone the skills
-   * stand in a grid the panel's lines would not fit.
+   * 2026-12-07: the skills of the player's slots that `GetSkillPoint` has a place for, each once (`skillPlaceOf`), laid out
+   * anew when they or the job change (a job change): each tab's tree centred in the panel (`layoutTabs`), its arrows, the
+   * tabs' titles, the window sized to the biggest tab (put at the bottom right again, or the phone's spot, when that
+   * changed while it was open), and the newest job's tab shown.
    */
   private layoutSkills(own: OwnState): void {
-    this.showLegend(own);
     const ids = own.skills.map((slot) => slot.skill)
       .filter((id, i, all) => skillPlaceOf(id) !== undefined && all.indexOf(id) === i);
-    const key = ids.join(',');
-    if (key !== this.laidOut) {
-      this.laidOut = key;
-      for (const skill of this.skills.splice(0)) skill.element.remove();
-      const trees = [1, 2].map((section) => phoneTree(ids.filter((id) => sectionOf(id) === section), phonePanel(section)));
-      for (const skillId of ids) {
-        const section = sectionOf(skillId)!;
-        const at = !this.mobile
-          ? { left: skillPlaceOf(skillId)!.x, top: skillPlaceOf(skillId)!.y }
-          : section === 0
-            ? { left: 28 + (skillId - 1) * 80, top: 111 }
-            : section === HERO_SECTION
-              ? { ...(isMasterSkill(skillId) ? PHONE_MASTER_AT : PHONE_HERO_AT) }
-              : trees[section - 1]!.get(skillId)!;
-        this.skills.push(this.skillElement(skillId, at));
-      }
-      this.drawLinks();
-    }
-    // the first job's panel, and a second job's own under it (InitItem's strTex[0] and strTex[1], 2026-11-05)
+    const key = `${own.job}|${ids.join(',')}`;
+    if (key === this.laidOut) return;
+    this.laidOut = key;
+    // InitItem's titles (:6769-6776, :6801-6905): the Vagrant's name; the first job's name; the second job's name
     const line = jobLineOf(own.job);
-    const panels: Array<[HTMLImageElement, string | undefined]> = [
-      [this.jobPanel, line.first === null ? undefined : JOB_PANELS[line.first]],
-      [this.proPanel, line.second === null ? undefined : PRO_PANELS[line.second]],
-    ];
-    for (const [img, panel] of panels) {
-      img.hidden = this.mobile || panel === undefined;
-      if (panel !== undefined && img.getAttribute('src') !== this.art.url(themeKey(panel))) img.src = this.art.url(themeKey(panel));
-    }
-  }
+    const jobs = [JOB_VAGRANT, line.first, line.second];
+    this.reached = jobs.map((job) => job !== null);
+    this.titles = jobs.map((job, i) => (job === null ? UNREACHED[i]! : this.data.jobs[job]?.title ?? UNREACHED[i]!));
 
-  /**
-   * 2026-11-10: the phone's arrows, drawn anew with the skills: in each job section, from every skill to each skill shown in
-   * the same section that needs it (a need on a skill of another section, the job before, has none, as on the PC's panels).
-   */
-  private drawLinks(): void {
-    for (const [section, tree] of this.trees) {
-      const panel = phonePanel(section);
+    for (const skill of this.skills.splice(0)) skill.element.remove();
+    const metrics = this.mobile ? PHONE_TREE : PC_TREE;
+    const needs = (id: number): number[] => this.data.skills.get(id)?.reqSkills.map((need) => need.skill) ?? [];
+    const pad = this.mobile ? PHONE.panel : PC_PANEL;
+    // the PC's panel is V15's sections' width; the phone's as wide as its widest tree at its least spacing
+    const room = this.mobile
+      ? Math.max(PHONE.panel.least - 2 * pad.padX, ...layoutTabs(ids, needs, metrics, 0).map((laid) => laid.width))
+      : PC_PANEL.width - 2 * pad.padX;
+    const tabs = layoutTabs(ids, needs, metrics, room);
+    const panel: ControlRect = {
+      left: pad.left, top: pad.top,
+      width: this.mobile ? Math.ceil((room + 2 * pad.padX) / EDIT) * EDIT : PC_PANEL.width,
+      height: Math.ceil((Math.max(...tabs.map((laid) => laid.height)) + 2 * pad.padY) / EDIT) * EDIT,
+    };
+    this.panelWidth = panel.width;
+    this.tilePanel(this.panel, panel);
+    const scale = metrics.icon / 40;
+    tabs.forEach((laid, tab) => {
+      const left = panel.left + Math.round((panel.width - laid.width) / 2);
+      const top = panel.top + Math.round((panel.height - laid.height) / 2);
+      const parts: Array<{ tree: TreeLayout; left: number; top: number }> = [
+        { tree: laid.tree, left: left + Math.round((laid.width - laid.tree.width) / 2), top },
+      ];
+      if (laid.row !== null) {
+        parts.push({ tree: laid.row, left: left + Math.round((laid.width - laid.row.width) / 2), top: top + laid.height - laid.row.height });
+      }
+      // the arrows in the panel's pixels, under its skills
+      const tree = this.trees[tab]!;
+      tree.setAttribute('width', String(panel.width));
+      tree.setAttribute('height', String(panel.height));
+      tree.setAttribute('viewBox', `0 0 ${panel.width} ${panel.height}`);
+      tree.style.left = `${panel.left}px`;
+      tree.style.top = `${panel.top}px`;
       const rims = this.doc.createElementNS(SVG, 'g'), fills = this.doc.createElementNS(SVG, 'g');
-      const shown = new Map(this.skills.filter((skill) => sectionOf(skill.skillId) === section).map((skill) => [skill.skillId, skill.at]));
-      for (const [skillId, at] of shown) {
-        for (const need of this.data.skills.get(skillId)?.reqSkills ?? []) {
-          const from = shown.get(need.skill);
-          if (from !== undefined && need.skill !== skillId) drawLink(this.doc, `${need.skill}>${skillId}`, from, at, panel, rims, fills);
+      for (const part of parts) {
+        for (const [skillId, at] of part.tree.places) {
+          this.skills.push(this.skillElement(skillId, { left: part.left + at.left, top: part.top + at.top }, tab, metrics.icon));
+        }
+        for (const link of part.tree.links) {
+          drawArrow(this.doc, `${link.from}>${link.to}`, link.points, part.left - panel.left, part.top - panel.top, scale, rims, fills);
         }
       }
       tree.replaceChildren(rims, fills);
+    });
+
+    // every tab's icons fetched now: a hidden tab's are not, and its first press showed it bare for a moment
+    for (const skill of this.skills) {
+      const icon = this.data.skills.get(skill.skillId)?.icon;
+      const url = icon === null || icon === undefined ? null : this.art.url(icon);
+      if (url === null || this.fetched.has(url)) continue;
+      this.fetched.add(url);
+      this.doc.createElement('img').src = url;
     }
+
+    // a Hero's picture of the Hero skill (the job's), under it
+    const hero =this.skills.find((skill) => sectionOf(skill.skillId) === HERO_SECTION && !isMasterSkill(skill.skillId));
+    const picture = HERO_PICTURES[own.job];
+    this.heroAt = hero === undefined || picture === undefined ? null : hero.at;
+    if (this.heroAt === null) this.heroPicture.removeAttribute('src');
+    else {
+      this.heroPicture.src = this.art.url(themeKey(picture!));
+      place(this.heroPicture, { ...this.heroAt, width: metrics.icon, height: metrics.icon });
+    }
+
+    // the window as big as the biggest tab
+    const bodyWidth = this.mobile ? panel.left + panel.width + PHONE.margin : WIDTH - FRAME.x;
+    const bodyHeight = this.mobile
+      ? Math.ceil(Math.max(panel.top + panel.height, PHONE.column)) + PHONE.margin
+      : panel.top + panel.height + PC_PANEL.foot;
+    const width = bodyWidth + FRAME.x, height = bodyHeight + FRAME.y;
+    if (width !== this.width || height !== this.height) {
+      this.width = width;
+      this.height = height;
+      this.frame.setSize(width, height);
+      if (this.frame.isOpen) this.openAtHome();
+    }
+    this.showTab(this.newestTab());
   }
 
-  /** A skill's element at `at` (27 x 27, or 40 x 40 on a phone), before the tooltip so that it stays under it. */
-  private skillElement(skillId: number, at: { left: number; top: number }): ShownSkill {
+  /** A skill's element of tab `tab` at `at`, `size` px square, before the tooltip so that it stays under it. */
+  private skillElement(skillId: number, at: { left: number; top: number }, tab: number, size: number): ShownSkill {
     const doc = this.doc;
     const element = doc.createElement('div');
     element.className = 'hud-skill';
     element.setAttribute('role', 'button');
     element.dataset.skill = String(skillId);
-    const size = this.mobile ? 40 : SKILL_ICON;
+    element.dataset.tab = String(tab);
     place(element, { ...at, width: size, height: size });
     const icon = doc.createElement('span');
     icon.className = 'hud-skill-icon';
     const digit = this.digitElement(doc);
     place(digit, { left: -DIGIT_SHIFT, top: -DIGIT_SHIFT, width: DIGIT, height: DIGIT });
     element.append(icon, digit);
-    const shown: ShownSkill = { skillId, index: -1, at, element, icon, digit, shown: '' };
+    const shown: ShownSkill = { skillId, index: -1, tab, at, element, icon, digit, shown: '' };
     this.listen(shown);
     this.frame.body.insertBefore(element, this.tooltip);
     return shown;
@@ -948,18 +987,18 @@ export class SkillWindow {
   }
 
   /**
-   * A skill as `OnDraw` draws it (:7812-7845): open and of a level, its icon and its level digit; open and at level 0, its
-   * icon only while the mouse is over it; not open, nothing over the window's picture. Picked by a finger, it is marked.
-   * On a phone, which has neither the job panel's picture nor a hover, every placed skill is drawn, dimmed while it is
-   * closed or at level 0, and the chosen skill (the one + and - change: the chosen box is hidden there) keeps a mark.
+   * A skill as `OnDraw` draws it (:7812-7845): open and of a level, its icon and its level digit. 2026-12-07: every placed
+   * skill's icon is drawn, on a PC as on a phone (V15 drew a closed one on its job panel's picture, which is gone), dimmed
+   * while it is closed or at level 0. Picked by a finger, it is marked; on a phone the chosen skill (the one + and -
+   * change: the chosen box is hidden there) keeps a mark.
    */
   private drawSkill(skill: ShownSkill, plan: SkillPlan, levels: readonly SkillSlot[], own: OwnState): void {
     const slot = skill.index < 0 ? undefined : levels[skill.index];
     const prop = slot === undefined || slot.skill === NULL_ID ? undefined : this.data.skills.get(slot.skill);
     const active = slot !== undefined && plan.active(skill.index);
     const level = slot?.level ?? 0;
-    const showIcon = prop !== undefined && (this.mobile || (active && (level > 0 || this.hovered === skill.index)));
-    const dim = this.mobile && prop !== undefined && (!active || level === 0);
+    const showIcon = prop !== undefined;
+    const dim = prop !== undefined && (!active || level === 0);
     const chosen = skill.index >= 0 && this.focus === skill.index;
     const digit = prop !== undefined && active && level > 0 ? digitFrame(level, prop, own, slot!) : -1;
     const picked = skill.index >= 0 && this.hand.pickedSkill === skill.index;
@@ -989,7 +1028,7 @@ export class SkillWindow {
 
   /** The tooltip of the skill under the mouse (or tapped), under its icon (`OnMouseWndSurface`, `PutToolTip_Skill`). */
   private drawTooltip(plan: SkillPlan, levels: readonly SkillSlot[], own: OwnState): void {
-    const skill = this.skills.find((s) => s.index >= 0 && s.index === this.hovered);
+    const skill = this.skills.find((s) => s.index >= 0 && s.index === this.hovered && s.tab === this.tab);
     const slot = skill === undefined ? undefined : levels[skill.index];
     const prop = slot === undefined ? undefined : this.data.skills.get(slot.skill);
     const lines = prop === undefined
@@ -1010,15 +1049,16 @@ export class SkillWindow {
     if (skill !== undefined) {
       // measured at the left edge, where it has the client area's whole width, then moved under the skill as far as it
       // still ends inside the window (a window that scrolls would cut it); 2026-11-30: above the skill when it would end
-      // below the window's client area and has the room there (the Hero section's skills, at the window's foot)
+      // below the window's client area and has the room there (the skills at the panel's foot)
       const at = skill.at;
       this.tooltip.style.left = '0px';
-      const below = at.top + (this.mobile ? 40 : SKILL_ICON) + 4;
+      const below = at.top + (this.mobile ? PHONE_TREE.icon : PC_TREE.icon) + 4;
       const height = this.tooltip.offsetHeight;
       const room = parseFloat(this.frame.body.style.height) || 0;
       const above = at.top - 4 - height;
       this.tooltip.style.top = `${height > 0 && room > 0 && below + height > room && above >= 0 ? above : below}px`;
-      this.tooltip.style.left = `${Math.max(0, Math.min(at.left, (this.mobile ? 780 : CLIENT_WIDTH) - this.tooltip.offsetWidth))}px`;
+      const across = parseFloat(this.frame.body.style.width) || 0;
+      this.tooltip.style.left = `${Math.max(0, Math.min(at.left, across - this.tooltip.offsetWidth))}px`;
     }
   }
 

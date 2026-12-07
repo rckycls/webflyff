@@ -220,29 +220,6 @@ export function skillPlaceOf(skillId: number): SkillPlace | undefined {
   return PLACES.get(skillId);
 }
 
-/**
- * The expert section's panel of each first job, a theme picture (`m_atexJobPannel[0]`, `strTex[0]`): the Mercenary's
- * `Back_Me.TGA` (:6803), the Acrobat's `Back_Acr.tga` (:6875), the Assist's `Back_As.TGA` (:6835), the Magician's
- * `Back_Ma.TGA` (:6867). Painted at WIDC_STATIC5's top left, 2 px down (`AfterSkinTexture`, :8395-8418).
- */
-export const JOB_PANELS: Readonly<Record<number, string>> = {
-  1: 'Back_Me.TGA', 2: 'Back_Acr.tga', 3: 'Back_As.TGA', 4: 'Back_Ma.TGA',
-};
-/** Where the panel is painted: WIDC_STATIC5's top left, 2 px down (`AfterSkinTexture`, :8408-8411). */
-export const PANEL_AT = { x: STATIC5.x, y: STATIC5.y + 2 } as const;
-
-/**
- * The second section's panel of each second job (`m_atexJobPannel[1]`, `strTex[1]`, `InitItem` :6780-6905): the Knight's
- * `Back_Night.TGA`, the Blade's `Back_Blade.TGA`, the Jester's `Back_Jst.TGA`, the Ranger's `Back_Rag.TGA`, the Ringmaster's
- * `Back_Ring.TGA`, the Billposter's `Back_Bill.TGA`, the Psykeeper's `Back_Psy.TGA`, the Elementor's `Back_Ele.TGA`.
- * Painted at WIDC_STATIC7's top left, 2 px down (`AfterSkinTexture`, :8413-8420).
- */
-export const PRO_PANELS: Readonly<Record<number, string>> = {
-  6: 'Back_Night.TGA', 7: 'Back_Blade.TGA', 8: 'Back_Jst.TGA', 9: 'Back_Rag.TGA',
-  10: 'Back_Ring.TGA', 11: 'Back_Bill.TGA', 12: 'Back_Psy.TGA', 13: 'Back_Ele.TGA',
-};
-export const PRO_PANEL_AT = { x: STATIC7.x, y: STATIC7.y + 2 } as const;
-
 /** Each second job's first job (`JOB_KNIGHT` 6 to `JOB_ELEMENTOR` 13, `defineJob.h:53-60`). */
 const FIRST_OF: Readonly<Record<number, number>> = { 6: 1, 7: 1, 8: 2, 9: 2, 10: 3, 11: 3, 12: 4, 13: 4 };
 

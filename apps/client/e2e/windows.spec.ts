@@ -36,7 +36,7 @@ async function open(page: Page, item: string): Promise<void> {
   await press(page.getByRole('menuitem', { name: item }));
 }
 
-test('a first job\'s Skill window: the panel in the job section on a desktop; on a phone every skill shown, grey until learnt', async ({ page }) => {
+test('a first job\'s Skill window: on its job\'s tab, under the controls; every skill shown, grey until learnt', async ({ page }) => {
   const { script, own } = scriptOf(5, 0);
   const gateway = await playGateway(page, script, { listed: { level: 15, equipment: MALE_VAGRANT } });
   await enterFlaris(page);
@@ -47,19 +47,17 @@ test('a first job\'s Skill window: the panel in the job section on a desktop; on
   await expect(tree).toBeVisible();
   const mental = tree.locator(`.hud-skill[data-skill="${MENTAL_STRIKE}"]`);
   await expect(mental).toBeVisible();
-  if (!isTouch()) {
-    // the panel is placed (AfterSkinTexture, WIDC_STATIC5 + 2), below the window's controls, not over them
-    const panel = tree.locator('.hud-skills-job-panel');
-    await expect(panel).toHaveAttribute('src', /back_ma/);
-    await expect(panel).toHaveCSS('position', 'absolute');
-    const finish = (await tree.locator('[data-button="finish"]').boundingBox())!;
-    expect((await panel.boundingBox())!.y).toBeGreaterThanOrEqual(finish.y + finish.height);
-  } else {
-    // no panel and no hover: Mental Strike at level 0 is drawn, grey
-    await expect(mental).toHaveAttribute('data-dim', '');
-    await expect(mental.locator('.hud-skill-icon')).toHaveCSS('background-image', /url/);
-    await expect(mental.locator('.hud-skill-icon')).toHaveCSS('filter', /grayscale/);
-  }
+  // 2026-12-07 (skill tabs): the Magician's tab shown, its panel below the window's controls on a desktop (right of them on
+  // a phone), not over them
+  await expect(tree.locator('.hud-skills-tabs .hud-tab-title[aria-selected="true"]')).toHaveText('Magician');
+  const panel = (await tree.locator('.hud-skills-panel').boundingBox())!;
+  const finish = (await tree.locator('[data-button="finish"]').boundingBox())!;
+  if (!isTouch()) expect(panel.y).toBeGreaterThanOrEqual(finish.y + finish.height);
+  else expect(panel.x).toBeGreaterThanOrEqual(finish.x + finish.width);
+  // Mental Strike at level 0 is drawn, grey, on both
+  await expect(mental).toHaveAttribute('data-dim', '');
+  await expect(mental.locator('.hud-skill-icon')).toHaveCSS('background-image', /url/);
+  await expect(mental.locator('.hud-skill-icon')).toHaveCSS('filter', /grayscale/);
 });
 
 test('a phone: a picked skill stays visible, and the skill + changes keeps a mark', async ({ page }) => {

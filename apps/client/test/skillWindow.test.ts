@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
-// The skill window for the four first jobs (Piece 7 M2, [R §11]): CWndSkillTreeEx::InitItem's panels and titles
-// (_Interface/WndField.cpp:6767-6908) and GetSkillPoint's places (:6978-7393).
+// The skill window (Piece 7 M2, [R §11]): GetSkillPoint's places (_Interface/WndField.cpp:6978-7393), and since 2026-12-07
+// (skill tabs) the Vagrant's, the first job's and the second job's trees in tabs, laid out and joined by arrows by code
+// (skillTree.ts), the Master and Hero skills in a row under the second job's tree.
 
 import { afterEach, describe, expect, it } from 'vitest';
 import type { WebSkill } from '@flyffweb/formats';
 import { NULL_ID } from '@flyffweb/protocol';
 import type { SkillSlot, WorldMessage } from '@flyffweb/protocol';
 import type { UiArt } from '../src/world/hud/art';
-import { HERO_PICTURES, JOB_PANELS, sectionOf, skillPlaceOf } from '../src/world/hud/skillPlaces';
+import { HERO_PICTURES, sectionOf, skillPlaceOf } from '../src/world/hud/skillPlaces';
 import { SkillWindow, skillTooltip } from '../src/world/hud/skillWindow';
 import type { SkillHand } from '../src/world/hud/skillWindow';
 import type { OwnState } from '../src/world/OwnState';
@@ -50,78 +51,43 @@ function vagrant15(): OwnState {
 }
 
 const windows: SkillWindow[] = [];
-function windowOn(own: OwnState): SkillWindow {
-  const tree = new SkillWindow(art, DATA, () => {}, hand);
+function windowOn(own: OwnState, data = DATA, on = layer()): SkillWindow {
+  const tree = new SkillWindow(art, data, () => {}, hand);
   windows.push(tree);
-  layer().append(tree.frame.element, tree.warning.element);
+  on.append(tree.frame.element, tree.warning.element);
   tree.toggle(own);
   return tree;
 }
 
+/** The skills of the tab shown: [ id, left, top ]. */
 const shown = (tree: SkillWindow) => [...tree.frame.element.querySelectorAll<HTMLElement>('.hud-skill')]
-  .map((element) => [element.dataset.skill, element.style.left, element.style.top]);
-/** The titles of the sections shown (the Hero section's is a Master's or a Hero's only, 2026-11-30). */
-const titles = (tree: SkillWindow) => [...tree.frame.element.querySelectorAll<HTMLElement>('.hud-skills-heading')]
-  .filter((heading) => !heading.hidden).map((heading) => heading.textContent);
-const panel = (tree: SkillWindow) => tree.frame.element.querySelector<HTMLImageElement>('.hud-skills-job-panel');
+  .filter((element) => !element.hidden).map((element) => [element.dataset.skill, element.style.left, element.style.top]);
+/** Every skill laid out, by tab. */
+const byTab = (tree: SkillWindow) => [0, 1, 2].map((tab) => [...tree.frame.element
+  .querySelectorAll<HTMLElement>(`.hud-skill[data-tab="${tab}"]`)].map((element) => element.dataset.skill));
+/** The tabs' titles, and whether each can be pressed. */
+const tabs = (tree: SkillWindow) => [...tree.frame.element.querySelectorAll<HTMLButtonElement>('.hud-skills-tabs .hud-tab-title')]
+  .map((title) => [title.textContent, !title.disabled]);
+const tabTitle = (tree: SkillWindow, tab: number) =>
+  tree.frame.element.querySelector<HTMLButtonElement>(`.hud-skills-tabs .hud-tab-title[data-tab="${tab}"]`)!;
+const skillAt = (tree: SkillWindow, id: number) => {
+  const element = tree.frame.element.querySelector<HTMLElement>(`.hud-skill[data-skill="${id}"]`)!;
+  return { left: parseFloat(element.style.left), top: parseFloat(element.style.top), hidden: element.hidden };
+};
+/** The arrows of tab `tab`, `from>to`, sorted. */
+const links = (tree: SkillWindow, tab: number) => [...tree.frame.element
+  .querySelectorAll(`.hud-skills-tree[data-tab="${tab}"] [data-link]`)].map((link) => link.getAttribute('data-link')).sort();
+const panelBox = (tree: SkillWindow) => {
+  const panel = tree.frame.element.querySelector<HTMLElement>('.hud-skills-panel')!;
+  return {
+    left: parseFloat(panel.style.left), top: parseFloat(panel.style.top),
+    width: parseFloat(panel.style.width), height: parseFloat(panel.style.height),
+  };
+};
 
 afterEach(() => {
   for (const tree of windows.splice(0)) tree.dispose();
   document.body.replaceChildren();
-});
-
-describe('the skill window for the four first jobs (Piece 7 M2)', () => {
-  it('places every first-job skill where GetSkillPoint puts it: ( nRectX - 3, nRectY + 76 )', () => {
-    expect(skillPlaceOf(4)).toEqual({ x: 31, y: 185 }); // Splmash, WndField.cpp:7197
-    expect(skillPlaceOf(9)).toEqual({ x: 31, y: 237 }); // Protection, :7198
-    expect(skillPlaceOf(44)).toEqual({ x: 15, y: 211 }); // Healing
-    expect(skillPlaceOf(121)).toEqual({ x: 31, y: 172 }); // Mental Strike
-    expect(skillPlaceOf(206)).toEqual({ x: 31, y: 173 }); // Pulling
-    expect(skillPlaceOf(200)).toEqual({ x: 181, y: 276 }); // Arrow Rain
-    expect(skillPlaceOf(1)).toEqual({ x: 62, y: 103 }); // the Vagrant's Clean Hit, as before
-    expect(skillPlaceOf(50)).toEqual({ x: 199, y: 211 }); // Cannon Ball
-    expect(skillPlaceOf(999)).toBeUndefined();
-    expect(JOB_PANELS).toEqual({ 1: 'Back_Me.TGA', 2: 'Back_Acr.tga', 3: 'Back_As.TGA', 4: 'Back_Ma.TGA' });
-  });
-
-  it('a Mercenary\'s window shows its panel at WIDC_STATIC5 + 2 px, the titles Vagrant, Mercenary and none, and its skills', () => {
-    const own = vagrant15();
-    own.apply(jobChange(), OWN_ID);
-    const tree = windowOn(own);
-    expect(panel(tree)?.getAttribute('src')).toBe('/assets/ui/back_me.png');
-    expect([panel(tree)?.style.left, panel(tree)?.style.top]).toEqual(['6px', '170px']);
-    expect(titles(tree)).toEqual(['Vagrant', 'Mercenary', '']);
-    expect(shown(tree)).toEqual([
-      ['1', '62px', '103px'], ['2', '112px', '103px'], ['3', '164px', '103px'], ['4', '31px', '185px'], ['9', '31px', '237px'],
-    ]);
-  });
-
-  it('an open window reloads on SET_JOB_SKILL', () => {
-    const own = vagrant15();
-    const tree = windowOn(own);
-    expect(panel(tree)?.hidden ?? true).toBe(true);
-    expect(shown(tree)).toHaveLength(3);
-    const message = jobChange();
-    own.apply(message, OWN_ID);
-    tree.onMessage(OWN_ID, message, own);
-    tree.update(own);
-    expect(panel(tree)?.hidden).toBe(false);
-    expect(shown(tree).map(([id]) => id)).toEqual(['1', '2', '3', '4', '9']);
-    expect(titles(tree)).toEqual(['Vagrant', 'Mercenary', '']);
-  });
-
-  it('the phone layout lays the job\'s skills out as the PC\'s tree, in the second section', () => {
-    onPhone(() => {
-      const own = vagrant15();
-      own.apply(jobChange(), OWN_ID);
-      const tree = windowOn(own);
-      // Splmash ( 34, 109 ) over Protection ( 34, 161 ): one column, centred in the section, 52 px apart stretched 2.4 times
-      expect(shown(tree)).toEqual([
-        ['1', '28px', '111px'], ['2', '108px', '111px'], ['3', '188px', '111px'], ['4', '372px', '100px'], ['9', '372px', '225px'],
-      ]);
-      expect(panel(tree)?.hidden ?? true).toBe(true);
-    });
-  });
 });
 
 /** Runs `body` with the phone's media query matched. */
@@ -136,13 +102,121 @@ function onPhone(body: () => void): void {
   }
 }
 
-describe("the phone's arrows in the first- and second-job sections (2026-11-10, owner: the first section's only had them)", () => {
+describe('the skill window\'s tabs (2026-12-07, owner: "Vagrant, First Job, Second Job Tabs")', () => {
+  it('places every first-job skill where GetSkillPoint puts it: ( nRectX - 3, nRectY + 76 )', () => {
+    expect(skillPlaceOf(4)).toEqual({ x: 31, y: 185 }); // Splmash, WndField.cpp:7197
+    expect(skillPlaceOf(9)).toEqual({ x: 31, y: 237 }); // Protection, :7198
+    expect(skillPlaceOf(44)).toEqual({ x: 15, y: 211 }); // Healing
+    expect(skillPlaceOf(121)).toEqual({ x: 31, y: 172 }); // Mental Strike
+    expect(skillPlaceOf(206)).toEqual({ x: 31, y: 173 }); // Pulling
+    expect(skillPlaceOf(200)).toEqual({ x: 181, y: 276 }); // Arrow Rain
+    expect(skillPlaceOf(1)).toEqual({ x: 62, y: 103 }); // the Vagrant's Clean Hit
+    expect(skillPlaceOf(50)).toEqual({ x: 199, y: 211 }); // Cannon Ball
+    expect(skillPlaceOf(999)).toBeUndefined();
+  });
+
+  it("a Vagrant: the first and second job's tabs greyed and not pressable, the window small, the three skills centred", () => {
+    const tree = windowOn(vagrant15());
+    expect(tabs(tree)).toEqual([['Vagrant', true], ['First Job', false], ['Second Job', false]]);
+    expect(tree.currentTab).toBe(0);
+    expect(tree.frame.size).toEqual({ width: 256, height: 170 });
+    expect(tree.frame.position).toEqual({ x: 800 - 256, y: 600 - 170 });
+    // the panel ( 6, 84, 232 x 48 ): the row 139 px wide and 27 tall in its middle
+    expect(panelBox(tree)).toEqual({ left: 6, top: 84, width: 232, height: 48 });
+    expect(shown(tree)).toEqual([['1', '53px', '95px'], ['2', '109px', '95px'], ['3', '165px', '95px']]);
+    expect(links(tree, 0)).toEqual(['1>2', '2>3']);
+    // a greyed tab does nothing
+    tree.showTab(1);
+    tabTitle(tree, 2).click();
+    expect(tree.currentTab).toBe(0);
+  });
+
+  it("a Mercenary opens on the Mercenary's tab; the Vagrant's skills are a press away; the window fits the taller tree", () => {
+    const own = vagrant15();
+    own.apply(jobChange(), OWN_ID);
+    const tree = windowOn(own);
+    expect(tabs(tree)).toEqual([['Vagrant', true], ['Mercenary', true], ['Second Job', false]]);
+    expect(tree.currentTab).toBe(1);
+    expect(tabTitle(tree, 1).getAttribute('aria-selected')).toBe('true');
+    expect(byTab(tree)).toEqual([['1', '2', '3'], ['4', '9'], []]);
+    // Splmash two of V15's rows over Protection (a gap for Shield Bash's row), in the middle of the panel ( 6, 84, 232 x 128 )
+    expect(panelBox(tree)).toEqual({ left: 6, top: 84, width: 232, height: 128 });
+    expect(shown(tree)).toEqual([['4', '109px', '97px'], ['9', '109px', '173px']]);
+    expect(tree.frame.size).toEqual({ width: 256, height: 84 + 128 + 6 + 32 });
+    tabTitle(tree, 0).click();
+    expect(tree.currentTab).toBe(0);
+    expect(shown(tree).map(([id]) => id)).toEqual(['1', '2', '3']);
+    expect(skillAt(tree, 4).hidden).toBe(true);
+    // the other tabs' arrows are hidden
+    const svg = (tab: number) => tree.frame.element.querySelector<SVGElement>(`.hud-skills-tree[data-tab="${tab}"]`)!;
+    expect([svg(0).style.display, svg(1).style.display, svg(2).style.display]).toEqual(['', 'none', 'none']);
+  });
+
+  it('points placed, then a tab change: the plan and the chosen skill stay', () => {
+    const own = vagrant15();
+    own.apply(jobChange(), OWN_ID);
+    own.skillPoint = 10;
+    const tree = windowOn(own);
+    const splmash = tree.frame.element.querySelector<HTMLElement>('.hud-skill[data-skill="4"]')!;
+    splmash.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    expect(tree.chosenSkill).toBe(4);
+    tree.frame.element.querySelector<HTMLButtonElement>('[data-button="plus"]')!.click();
+    const plan = tree.skillPlan!;
+    const level = plan.result()[3]!.level;
+    expect(plan.changed).toBe(true);
+    tabTitle(tree, 0).click();
+    tabTitle(tree, 1).click();
+    expect(tree.skillPlan).toBe(plan);
+    expect(plan.result()[3]!.level).toBe(level);
+    expect(tree.chosenSkill).toBe(4);
+  });
+
+  it('an open window reloads on SET_JOB_SKILL: the new tab shown, the window grown and at the bottom right again', () => {
+    const own = vagrant15();
+    const tree = windowOn(own);
+    expect(tree.currentTab).toBe(0);
+    const message = jobChange();
+    own.apply(message, OWN_ID);
+    tree.onMessage(OWN_ID, message, own);
+    tree.update(own);
+    expect(tree.currentTab).toBe(1);
+    expect(tabs(tree)[1]).toEqual(['Mercenary', true]);
+    expect(byTab(tree)).toEqual([['1', '2', '3'], ['4', '9'], []]);
+    expect(tree.frame.size).toEqual({ width: 256, height: 250 });
+    expect(tree.frame.position).toEqual({ x: 800 - 256, y: 600 - 250 });
+  });
+
+  it("on a phone: the header in a column on the left, the strip and the panel on the right, the window under 800 px", () => {
+    onPhone(() => {
+      const own = vagrant15();
+      own.apply(jobChange(), OWN_ID);
+      const tree = windowOn(own);
+      // the panel 304 px wide at ( 184, 38 ) (300 in 8 px tiles), as tall as the Mercenary's tree (40 px icons, rows 54 apart) and its padding
+      expect(panelBox(tree)).toEqual({ left: 184, top: 38, width: 304, height: 176 });
+      expect(tree.frame.size.width).toBe(184 + 304 + 8 + 12);
+      expect(tree.frame.size.width).toBeLessThan(800);
+      expect(shown(tree)).toEqual([['4', '316px', '52px'], ['9', '316px', '160px']]);
+      const strip = tree.frame.element.querySelector<HTMLElement>('.hud-skills-tabs')!;
+      expect([strip.style.left, strip.style.top, strip.style.width, strip.style.transform]).toEqual(['184px', '8px', '200px', 'scale(1.5)']);
+      // the Vagrant's three spread to the phone's widest step, 84 px
+      tabTitle(tree, 0).click();
+      expect(shown(tree)).toEqual([['1', '232px', '106px'], ['2', '316px', '106px'], ['3', '400px', '106px']]);
+      // + and - , Reset and Finish left of the panel
+      for (const name of ['plus', 'minus', 'reset', 'finish']) {
+        const button = tree.frame.element.querySelector<HTMLElement>(`[data-button="${name}"]`)!;
+        expect(parseFloat(button.style.left)).toBeLessThan(184);
+      }
+    });
+  });
+});
+
+describe('the arrows in each tab, on the PC and the phone (2026-12-07: drawn by code on both)', () => {
   const skill = (id: number, job: number, reqs: number[] = []): WebSkill => ({
     ...CLEAN_HIT, id, name: `Skill ${id}`, jobType: job < 6 ? 1 : 2, job, reqLevel: 15,
     reqSkills: reqs.map((req) => ({ skill: req, level: 1 })), icon: `ui/skill_${id}.png`,
   });
   // the Magician's (job 4): Mental Strike, Blinkpool and Swordwind need it, Flame Ball needs it, Flame Geyser needs Flame Ball,
-  // Fire Strike needs Flame Geyser; the Elementor's (13): Firebird needs Fire Strike (the section above), Burningfield needs
+  // Fire Strike needs Flame Geyser; the Elementor's (13): Firebird needs Fire Strike (the tab before), Burningfield needs
   // Firebird, Earthquake needs Stone Spear (not in the set), Meteo Shower needs Burningfield and Earthquake
   const magic = [skill(121, 4), skill(107, 4, [121]), skill(64, 4, [121]), skill(69, 4, [121]), skill(65, 4, [64]), skill(30, 4, [65])];
   const elementor = [skill(168, 13, [30]), skill(170, 13, [168]), skill(176, 13, [174]), skill(183, 13, [170, 176])];
@@ -154,68 +228,59 @@ describe("the phone's arrows in the first- and second-job sections (2026-11-10, 
     const ids = [1, 2, 3, ...magic.map((s) => s.id), ...elementor.map((s) => s.id)];
     const slots: SkillSlot[] = Array.from({ length: 45 }, (_, i) => ({ skill: ids[i] ?? NULL_ID, level: 0 }));
     own.apply({ type: 'setJobSkill', job: 13, skills: slots }, OWN_ID);
-    const tree = new SkillWindow(art, { skills: catalog, texts: new Map(), jobs }, () => {}, hand);
-    windows.push(tree);
-    layer().append(tree.frame.element, tree.warning.element);
-    tree.toggle(own);
-    return tree;
+    return windowOn(own, { skills: catalog, texts: new Map(), jobs });
   }
-  const at = (tree: SkillWindow, id: number) => {
-    const element = tree.frame.element.querySelector<HTMLElement>(`.hud-skill[data-skill="${id}"]`)!;
-    return { left: parseFloat(element.style.left), top: parseFloat(element.style.top) };
-  };
-  const links = (tree: SkillWindow, section: number) => [...tree.frame.element
-    .querySelectorAll(`.hud-skills-tree[data-section="${section}"] [data-link]`)].map((link) => link.getAttribute('data-link'));
 
-  it('lays each section out as the PC\'s tree: a skill\'s column and row kept, 40 px icons', () => {
+  for (const device of ['PC', 'phone'] as const) {
+    it(`on the ${device}: an arrow from each skill to the skills of its own tab that need it, none across tabs`, () => {
+      const run = device === 'phone' ? onPhone : (body: () => void) => body();
+      run(() => {
+        const tree = elementorWindow();
+        expect(tree.currentTab).toBe(2);
+        expect(tabs(tree)).toEqual([['Job 0', true], ['Job 4', true], ['Job 13', true]]);
+        expect(links(tree, 0)).toEqual(['1>2', '2>3']);
+        expect(links(tree, 1)).toEqual(['121>107', '121>64', '121>69', '64>65', '65>30']);
+        // Fire Strike > Firebird crosses into the tab before, Stone Spear is not shown: neither has an arrow
+        expect(links(tree, 2)).toEqual(['168>170', '170>183', '176>183']);
+        // the arrows are under the icons, and take no presses
+        const svg = tree.frame.element.querySelector<SVGElement>('.hud-skills-tree[data-tab="1"]')!;
+        const first = tree.frame.element.querySelector('.hud-skill')!;
+        expect(svg.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(svg.getAttribute('aria-hidden')).toBe('true');
+      });
+    });
+  }
+
+  it("on the phone each tree keeps its shape (a skill's column and row), 40 px icons, centred in the panel", () => {
     onPhone(() => {
       const tree = elementorWindow();
+      const at = (id: number) => skillAt(tree, id);
       // the first job's: Blinkpool under Mental Strike, Flame Ball beside it, Swordwind under Flame Ball, Flame Geyser next
-      expect(at(tree, 107).left).toBe(at(tree, 121).left);
-      expect(at(tree, 107).top).toBeGreaterThan(at(tree, 121).top + 40);
-      expect(at(tree, 64).top).toBe(at(tree, 121).top);
-      expect(at(tree, 64).left).toBeGreaterThan(at(tree, 121).left + 40);
-      expect(at(tree, 69).left).toBe(at(tree, 64).left);
-      expect(at(tree, 69).top).toBeGreaterThan(at(tree, 64).top + 40);
-      expect(at(tree, 65).left).toBeGreaterThan(at(tree, 64).left + 40);
-      // within the second section ( 268, 92, 248 x 304 ) and the third ( 528, 92, 248 x 304 )
-      for (const id of magic.map((s) => s.id)) {
-        expect(at(tree, id).left).toBeGreaterThanOrEqual(268);
-        expect(at(tree, id).left + 40).toBeLessThanOrEqual(268 + 248);
-        expect(at(tree, id).top + 40).toBeLessThanOrEqual(92 + 304);
-      }
-      for (const id of elementor.map((s) => s.id)) {
-        expect(at(tree, id).left).toBeGreaterThanOrEqual(528);
-        expect(at(tree, id).left + 40).toBeLessThanOrEqual(528 + 248);
-      }
+      expect(at(107).left).toBe(at(121).left);
+      expect(at(107).top).toBeGreaterThan(at(121).top + 40);
+      expect(at(64).top).toBe(at(121).top);
+      expect(at(64).left).toBeGreaterThan(at(121).left + 40);
+      expect(at(69).left).toBe(at(64).left);
+      expect(at(69).top).toBeGreaterThan(at(64).top + 40);
+      expect(at(65).left).toBeGreaterThan(at(64).left + 40);
       // Meteo Shower ( 134, 246 ) sits between Burningfield's row ( 234 ) and Earthquake's ( 260 )
-      expect(at(tree, 183).top).toBeGreaterThan(at(tree, 170).top);
-      expect(at(tree, 183).top).toBeLessThan(at(tree, 176).top);
+      expect(at(183).top).toBeGreaterThan(at(170).top);
+      expect(at(183).top).toBeLessThan(at(176).top);
+      // every tab's skills inside the panel, as far from its left as from its right (a pixel either way)
+      const panel = panelBox(tree);
+      for (const ids of [[1, 2, 3], magic.map((s) => s.id), elementor.map((s) => s.id)]) {
+        const lefts = ids.map((id) => at(id).left), tops = ids.map((id) => at(id).top);
+        const [left, right] = [Math.min(...lefts), Math.max(...lefts) + 40];
+        expect(left).toBeGreaterThanOrEqual(panel.left);
+        expect(right).toBeLessThanOrEqual(panel.left + panel.width);
+        expect(Math.abs((left - panel.left) - (panel.left + panel.width - right))).toBeLessThanOrEqual(1);
+        expect(Math.max(...tops) + 40).toBeLessThanOrEqual(panel.top + panel.height);
+      }
     });
-  });
-
-  it('draws an arrow from each skill to the skills of its own section that need it, none across sections', () => {
-    onPhone(() => {
-      const tree = elementorWindow();
-      expect(links(tree, 1)).toEqual(['121>107', '121>64', '121>69', '64>65', '65>30']);
-      // Fire Strike > Firebird crosses into the section above, Stone Spear is not shown: neither has an arrow
-      expect(links(tree, 2)).toEqual(['168>170', '170>183', '176>183']);
-      // the arrows are under the icons, and take no presses
-      const svg = tree.frame.element.querySelector<SVGElement>('.hud-skills-tree[data-section="1"]')!;
-      const first = tree.frame.element.querySelector('.hud-skill')!;
-      expect(svg.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(svg.getAttribute('aria-hidden')).toBe('true');
-    });
-  });
-
-  it('the PC keeps its panels and draws no arrows of its own', () => {
-    const tree = elementorWindow();
-    expect(tree.frame.element.querySelectorAll('.hud-skills-tree')).toHaveLength(0);
-    expect(at(tree, 121)).toEqual({ left: 31, top: 172 });
   });
 });
 
-describe('the skill window for the second jobs (2026-11-05: their skills were never drawn)', () => {
+describe('the second jobs (2026-11-05: their skills were never drawn)', () => {
   /** `SI_PSY_NLG_DEMONOLGY` and `SI_MAG_MAG_MENTALSTRIKE`: a Psykeeper's own skill and its Magician skill. */
   const DEMONOLOGY: WebSkill = { ...CLEAN_HIT, id: 160, name: 'Demonology', jobType: 2, job: 12, reqLevel: 60, icon: 'ui/skill_psynlgdemonolgy.png' };
   const MENTAL: WebSkill = { ...CLEAN_HIT, id: 121, name: 'Mental Strike', jobType: 1, job: 4, reqLevel: 15, icon: 'ui/skill_magmagmentalstr.png' };
@@ -229,7 +294,7 @@ describe('the skill window for the second jobs (2026-11-05: their skills were ne
     expect(skillPlaceOf(220)).toEqual({ x: 132, y: 428 });
   });
 
-  it('a Psykeeper, a Psykeeper Master and Hero: both panels, the titles Vagrant, Magician and Psykeeper, every skill', () => {
+  it('a Psykeeper, a Psykeeper Master and Hero: the tabs Vagrant, Magician and Psykeeper, on the Psykeeper\'s, every skill', () => {
     const skills = new Map([...SKILLS, [121, MENTAL], [160, DEMONOLOGY]]);
     for (const job of [12, 22, 30]) {
       const own = newVagrant(60, undefined, ownGameData({ skills, jobs }));
@@ -237,23 +302,17 @@ describe('the skill window for the second jobs (2026-11-05: their skills were ne
         i < 3 ? { skill: i + 1, level: 1 } : i === 3 ? { skill: 121, level: 0 } : i === 4 ? { skill: 160, level: 0 } : { skill: NULL_ID, level: 0 }
       ));
       own.apply({ type: 'setJobSkill', job, skills: slots }, OWN_ID);
-      const tree = new SkillWindow(art, { skills, texts: new Map(), jobs }, () => {}, hand);
-      windows.push(tree);
-      layer().append(tree.frame.element, tree.warning.element);
-      tree.toggle(own);
-      const panels = [...tree.frame.element.querySelectorAll<HTMLImageElement>('.hud-skills-job-panel, .hud-skills-pro-panel')].filter((img) => !img.hidden);
-      expect(panels.map((img) => [img.getAttribute('src'), img.style.left, img.style.top])).toEqual([
-        ['/assets/ui/back_ma.png', '6px', '170px'], ['/assets/ui/back_psy.png', '6px', '348px'],
-      ]);
-      // 2026-11-30: and the Hero section for the Master (22) and the Hero (30)
-      expect(titles(tree)).toEqual(['Vagrant', 'Magician', 'Psykeeper', ...(job === 12 ? [] : ['Hero'])]);
-      expect(shown(tree).map(([id]) => id)).toEqual(['1', '2', '3', '121', '160']);
+      const tree = windowOn(own, { skills, texts: new Map(), jobs });
+      expect(tabs(tree)).toEqual([['Vagrant', true], ['Magician', true], ['Psykeeper', true]]);
+      expect(tree.currentTab).toBe(2);
+      expect(byTab(tree)).toEqual([['1', '2', '3'], ['121'], ['160']]);
+      expect(tree.frame.element.querySelectorAll('.hud-skills-job-panel, .hud-skills-pro-panel, .hud-skills-heading')).toHaveLength(0);
       tree.dispose();
     }
   });
 });
 
-describe('the Hero section: the Master and Hero skills (2026-11-30, owner: "check whether Master skill and Hero skills are showing")', () => {
+describe('the Master and Hero skills in the second job\'s tab (2026-11-30; 2026-12-07 a row under the tree)', () => {
   /** `SI_BLD_MASTER_ONEHANDMASTER` (309, job 17), `SI_BLD_HERO_DEFFENCE` (237, job 25), `SI_BLD_SUP_BERSERK` (143, level 65). */
   const MASTERY: WebSkill = {
     ...CLEAN_HIT, id: 309, name: 'Special One-handed Mastery', jobType: 5, job: 17, reqLevel: 60, maxLevel: 5, icon: 'ui/skill_bldonehandmaster.png',
@@ -278,14 +337,7 @@ describe('the Hero section: the Master and Hero skills (2026-11-30, owner: "chec
     own.apply({ type: 'setJobSkill', job, skills: bladeSlots(master, hero) }, OWN_ID);
     return own;
   }
-  function openOn(own: OwnState): SkillWindow {
-    const tree = new SkillWindow(art, { skills, texts: new Map(), jobs }, () => {}, hand);
-    windows.push(tree);
-    layer(1280, 700).append(tree.frame.element, tree.warning.element);
-    tree.toggle(own);
-    return tree;
-  }
-  const heroSection = (tree: SkillWindow) => [...tree.frame.element.querySelectorAll<HTMLElement>('[data-section="3"]')];
+  const openOn = (own: OwnState) => windowOn(own, { skills, texts: new Map(), jobs }, layer(1280, 700));
   const picture = (tree: SkillWindow) => tree.frame.element.querySelector<HTMLImageElement>('.hud-skills-hero-picture')!;
   const skill = (tree: SkillWindow, id: number) => tree.frame.element.querySelector<HTMLElement>(`.hud-skill[data-skill="${id}"]`)!;
 
@@ -299,67 +351,70 @@ describe('the Hero section: the Master and Hero skills (2026-11-30, owner: "chec
     });
   });
 
-  it('a Blade Master at 60: the window 624 px tall, the Hero section shown with the Master skill, no Hero picture, Berserk open', () => {
+  it('a Blade Master at 60: the Master skill alone under the tree, centred, no arrow, no Hero picture, Berserk open', () => {
     const tree = openOn(bladeOwn(17, 60, 1, null));
-    expect(tree.frame.size).toEqual({ width: 256, height: 624 });
-    expect(heroSection(tree).every((element) => !element.hidden)).toBe(true);
-    expect(titles(tree)).toEqual(['Job 0', 'Job 1', 'Job 7', 'Hero']);
-    expect(shown(tree)).toContainEqual(['309', '74px', '538px']);
+    expect(tree.currentTab).toBe(2);
+    expect(byTab(tree)[2]).toEqual(['143', '309']);
+    // Berserk ( 109, 96 ), the Master skill a row and 8 px under it ( 109, 142 ): the tab 73 px tall in a 96 px panel
+    expect(shown(tree)).toEqual([['143', '109px', '96px'], ['309', '109px', '142px']]);
+    expect(links(tree, 2)).toEqual([]);
     expect(skill(tree, 309).dataset.level).toBe('1');
     expect(skill(tree, 309).hasAttribute('data-active')).toBe(true);
     expect(picture(tree).hidden).toBe(true);
     // a Master skips the level test: Berserk (65) is open at 60
     expect(skill(tree, 143).hasAttribute('data-active')).toBe(true);
     // at the bottom right of the layer, as tall as it is
-    expect(tree.frame.position).toEqual({ x: 1280 - 256, y: 700 - 624 });
+    expect(tree.frame.size).toEqual({ width: 256, height: 84 + 96 + 6 + 32 });
+    expect(tree.frame.position).toEqual({ x: 1280 - 256, y: 700 - 218 });
   });
 
-  it('a Blade Hero at 121: the Hero skill at WIDC_CUSTOM6 on its picture, Back_Hero_BldDefence', () => {
+  it('a Blade Hero at 121: the Master and Hero skills side by side, an arrow between, the Hero skill on its picture', () => {
     const tree = openOn(bladeOwn(25, 121, 5, 0));
-    expect(shown(tree)).toContainEqual(['237', '142px', '538px']);
+    const [master, hero] = [skillAt(tree, 309), skillAt(tree, 237)];
+    expect(hero.top).toBe(master.top);
+    expect(hero.left).toBeGreaterThan(master.left + 27);
+    // the row in the middle of the panel ( 6, 232 wide ), a pixel either way
+    expect(Math.abs((master.left + hero.left + 27) / 2 - (6 + 232 / 2))).toBeLessThanOrEqual(1);
+    expect(links(tree, 2)).toEqual(['309>237']);
     expect(picture(tree).hidden).toBe(false);
     expect([picture(tree).getAttribute('src'), picture(tree).style.left, picture(tree).style.top, picture(tree).style.width])
-      .toEqual(['/assets/ui/back_hero_blddefence.png', '142px', '538px', '27px']);
+      .toEqual(['/assets/ui/back_hero_blddefence.png', `${hero.left}px`, `${hero.top}px`, '27px']);
     // under the skill: before it in the window
     expect(picture(tree).compareDocumentPosition(skill(tree, 237)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // the other tabs hide it
+    tabTitle(tree, 0).click();
+    expect(picture(tree).hidden).toBe(true);
+    tabTitle(tree, 2).click();
+    expect(picture(tree).hidden).toBe(false);
   });
 
-  it('a Blade keeps the 524 px and no Hero section; the job change to Master grows it and puts it at the bottom right again', () => {
+  it('a Blade has no row; the job change to Master grows the window and puts it at the bottom right again', () => {
     const own = bladeOwn(7, 60, null, null);
     const tree = openOn(own);
-    expect(tree.frame.size).toEqual({ width: 256, height: 524 });
-    expect(heroSection(tree).every((element) => element.hidden)).toBe(true);
+    expect(tabs(tree)).toEqual([['Job 0', true], ['Job 1', true], ['Job 7', true]]);
+    expect(byTab(tree)[2]).toEqual(['143']);
+    const before = tree.frame.size.height;
     expect(skill(tree, 143).hasAttribute('data-active')).toBe(false); // a Blade at 60 has not Berserk's 65
     const message: WorldMessage = { type: 'setJobSkill', job: 17, skills: bladeSlots(1, null) };
     own.apply(message, OWN_ID);
     tree.onMessage(OWN_ID, message, own);
-    expect(tree.frame.size).toEqual({ width: 256, height: 624 });
-    expect(heroSection(tree).every((element) => !element.hidden)).toBe(true);
-    expect(tree.frame.position).toEqual({ x: 1280 - 256, y: 700 - 624 });
-    expect(shown(tree).map(([id]) => id)).toContain('309');
+    const after = tree.frame.size.height;
+    expect(after).toBeGreaterThan(before);
+    expect(tree.frame.position).toEqual({ x: 1280 - 256, y: 700 - after });
+    expect(byTab(tree)[2]).toEqual(['143', '309']);
   });
 
-  it("on a phone: the Vagrant's panel cut short and the Hero section under it, the two skills side by side", () => {
+  it('on a phone: the two skills side by side under the tree, the picture 40 px at the Hero skill', () => {
     onPhone(() => {
       const tree = openOn(bladeOwn(25, 121, 5, 0));
-      const vagrant = tree.frame.element.querySelector<HTMLElement>('.hud-skills-panel[data-section="0"]')!;
-      expect([vagrant.style.top, vagrant.style.height]).toEqual(['92px', '80px']);
-      const [panel, head] = heroSection(tree);
-      expect([head!.style.left, head!.style.top, panel!.style.top, panel!.style.height]).toEqual(['8px', '184px', '228px', '168px']);
-      expect(shown(tree)).toContainEqual(['309', '72px', '292px']);
-      expect(shown(tree)).toContainEqual(['237', '152px', '292px']);
-      expect([picture(tree).style.left, picture(tree).style.top, picture(tree).style.width]).toEqual(['152px', '292px', '40px']);
-      // the Vagrant's three still inside its short panel ( 92 to 172 )
-      expect(shown(tree).slice(0, 3)).toEqual([['1', '28px', '111px'], ['2', '108px', '111px'], ['3', '188px', '111px']]);
-    });
-  });
-
-  it('on a phone, a second job keeps the whole Vagrant panel', () => {
-    onPhone(() => {
-      const tree = openOn(bladeOwn(7, 60, null, null));
-      const vagrant = tree.frame.element.querySelector<HTMLElement>('.hud-skills-panel[data-section="0"]')!;
-      expect(vagrant.style.height).toBe('304px');
-      expect(heroSection(tree).every((element) => element.hidden)).toBe(true);
+      const [berserk, master, hero] = [skillAt(tree, 143), skillAt(tree, 309), skillAt(tree, 237)];
+      expect(hero.top).toBe(master.top);
+      expect(master.top).toBeGreaterThan(berserk.top + 40);
+      expect(hero.left).toBeGreaterThan(master.left + 40);
+      expect([picture(tree).style.left, picture(tree).style.top, picture(tree).style.width])
+        .toEqual([`${hero.left}px`, `${hero.top}px`, '40px']);
+      expect(links(tree, 2)).toEqual(['309>237']);
+      expect(tree.frame.size.width).toBeLessThan(800);
     });
   });
 
