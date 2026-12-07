@@ -3145,7 +3145,9 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-party-leave, .hud-party-troup, .hud-party-name { color: #000000; font: 12px/16px Verdana, Arial, sans-serif; }
 .hud-party-box-text { position: absolute; line-height: 14px; white-space: pre-line; }
 .hud-party-name-edit { position: absolute; }
-.hud-party-name-edit input { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 0 4px; border: 0; background: transparent; color: #000000; font: inherit; }
+/* 2026-12-07: min-height 0 over the lobby's `input[type='text']` (48 px): the box grew under its 20 px tiles and its text sat
+   below them; no rounding or ring, as Neuz's edit (the resource windows' .hud-res-edit input) */
+.hud-party-name-edit input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; box-sizing: border-box; padding: 0 4px; border: 0; border-radius: 0; outline: none; background: transparent; color: #000000; font: inherit; }
 
 /* custom (owner 2026-11-30): the Party Finder (hud/party/partyFinderWindow.ts): V15's list box under a group box's bar of
    column titles; Refresh (V15's ButtGWRefresh) and Join (FlyffWeb's ButtJoin in the same template) as picture buttons */
@@ -3633,7 +3635,9 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
 .hud-picture-button[data-button="note"]:disabled { opacity: 0.5; }
 .hud-friend-text { position: absolute; line-height: 20px; white-space: nowrap; }
 .hud-friend-edit { position: absolute; }
-.hud-friend-edit input { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 0 4px; border: 0; background: transparent; color: #000000; font: inherit; }
+/* 2026-12-07 (owner's picture: the name typed under Add Friend's box): as .hud-party-name-edit input, min-height 0 over the
+   lobby's 48 px field */
+.hud-friend-edit input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; box-sizing: border-box; padding: 0 4px; border: 0; border-radius: 0; outline: none; background: transparent; color: #000000; font: inherit; }
 .hud-friend-confirm-text { position: absolute; color: #000000; line-height: 14px; white-space: pre-line; }
 .hud-message-box { position: absolute; overflow: hidden auto; scrollbar-width: thin; }
 .hud-message-box .hud-edit-tiles { position: absolute; left: 0; top: 0; pointer-events: none; }
