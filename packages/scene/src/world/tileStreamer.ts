@@ -268,6 +268,32 @@ export class TileStreamer {
     return this.loaded().length;
   }
 
+  /**
+   * 2026-12-07 (render-fixes): after a lost WebGL context came back. The parked tiles go at once (out of range: they
+   * need not come back, and the GPU may have been short of memory); every other tile whose light maps were uploaded is
+   * downloaded again for them (`TerrainTile.restoreLights`). A tile that cannot be had again, or has other layers, is
+   * loaded anew (its ground leaves the screen until it is in again). Resolves once all are done; never rejects.
+   */
+  async restore(): Promise<void> {
+    for (const entry of [...this.entries.values()]) if (entry.parkedAt >= 0) this.unload(entry);
+    const tiles = [...this.entries.values()].filter((entry) => entry.terrain !== null && entry.terrain.lightsLost());
+    await Promise.all(tiles.map(async (entry) => {
+      const [x, y] = entry.key.split('_').map(Number) as [number, number];
+      let restored = false;
+      try {
+        const tile = await this.store.tile(this.world, x, y);
+        restored = tile !== null && (entry.unloaded || entry.terrain!.restoreLights(tile));
+      } catch (error) {
+        this.deps.overlay.error(`tile ${entry.key}: not downloaded again after the lost WebGL context: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      if (restored || entry.unloaded || this.entries.get(entry.key) !== entry) return;
+      // its light maps cannot be had: the tile anew, as if it had just come into range
+      this.unload(entry);
+      this.load(entry.key);
+      await this.entries.get(entry.key)?.settled;
+    }));
+  }
+
   dispose(): void {
     for (const entry of [...this.entries.values()]) this.unload(entry);
     this.flatGeometry.dispose();

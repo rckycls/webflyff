@@ -1137,6 +1137,8 @@ export class WorldScreen {
   /** 2026-11-14: `m_timerChat`, a motion's line said 1 s later. */
   private motionChatTimer: ReturnType<typeof setTimeout> | undefined;
   private lastError = '';
+  /** 2026-12-07 (render-fixes): takes the stage's part out of the page's context recovery (`Page3d.recovery`). */
+  private recoveryOff: (() => void) | undefined;
   /** The errors of applying a bundle said on the overlay, so that one that comes with every bundle is listed once. */
   private readonly reported = new Set<string>();
   /**
@@ -1308,6 +1310,9 @@ export class WorldScreen {
       if (this.over) return;
       this.services = services;
       this.data = data;
+      // 2026-12-07 (render-fixes): after a lost WebGL context the stage's tiles are downloaded again (the textures: the
+      // page's part, sceneAssets); the world is not drawn before (`drawFrame`). The connection is not touched.
+      this.recoveryOff = this.page.recovery.add(() => this.stage?.restore());
       [this.worldMapData, this.questCatalog, this.partyCatalog] = await optional;
       // 2026-11-15 (item tooltip gaps): what the item tooltips read beyond the own player: the cool-down left, the guild
       // and player names (a guild cloak, a couple ring), and the tax where the player stands
@@ -2407,7 +2412,7 @@ export class WorldScreen {
       closeBag: () => this.inventoryWindow?.frame.close(),
       // 2026-11-11: Jewel Setting's turning weapon (render/weaponPortrait.ts)
       loadWeapon: (itemId) => this.weaponModel(itemId),
-      renderer: () => this.page?.renderer ?? null,
+      renderer: () => this.drawingRenderer(),
       ui: { art: this.hudArt!, doc, layer: () => this.hud?.element ?? null },
     });
     // 2026-11-11: the item NPC windows (items/itemNpcWindows.ts)
@@ -2517,7 +2522,7 @@ export class WorldScreen {
         look: (change, held) => this.beautyLookOf(change, held),
         male: () => this.world?.self()?.added.player?.sex === 0,
         load: (look, held) => this.beautyModel(look, held),
-        renderer: () => this.page?.renderer ?? null,
+        renderer: () => this.drawingRenderer(),
         report: (error) => this.reportOnce(`beauty shop: ${messageOf(error)}`, error),
       },
       ui: { art: this.hudArt!, doc, layer: () => this.hud?.element ?? null },
@@ -2778,7 +2783,7 @@ export class WorldScreen {
         return self === undefined ? undefined : this.world?.movers.get(petMoverId(self.objectId));
       },
       loadPortrait: (mover) => this.petPortraitModel(mover),
-      renderer: () => this.page?.renderer ?? null,
+      renderer: () => this.drawingRenderer(),
       // 2026-11-09 (pets R3): the pet made again after the tamer's miracle: its window spins to the new steps
       miracle: () => this.petCare?.miracleResult(),
     }, doc, (error) => this.reportOnce(`pet portrait: ${messageOf(error)}`, error));
@@ -2831,7 +2836,7 @@ export class WorldScreen {
       moverName: (index) => this.data?.movers.get(index)?.name ?? null,
       modelScale: (index) => this.data?.movers.get(index)?.modelScale ?? 1,
       loadPortrait: (mover) => this.petPortraitModel(mover),
-      renderer: () => this.page?.renderer ?? null,
+      renderer: () => this.drawingRenderer(),
       // the catalog keeps Neuz's "\n" as two characters: a line break in the box
       confirm: (text, ok, parent) => this.confirmBoxes?.open('confirmVis', text.replace(/\\n/g, '\n'), { ok }, parent ?? undefined),
       // SendEquipPacket's SendDoUseItem( MAKELONG( ITYPE_ITEM, id ), g_pPlayer->GetId() ) (WndPetSys.cpp:2949-2952), and
@@ -3906,7 +3911,8 @@ export class WorldScreen {
         }
         continue;
       }
-      if (renderer !== undefined) live.draw(renderer, now);
+      // 2026-12-07 (render-fixes): not while the WebGL context is gone or its textures are loading again (`renderStage`)
+      if (renderer !== undefined && this.page!.recovery.ready()) live.draw(renderer, now);
     }
   }
 
@@ -4728,7 +4734,7 @@ export class WorldScreen {
       const { tiles, models } = stage.counts();
       overlay.setCounts({ tiles, models: models + views.count(), textures: this.services!.textures.size() });
       overlay.setMessageCounts(this.session.stats);
-      stage.render();
+      this.renderStage(stage);
       // the world's own draw: the screen layers and a portrait after it render too, and three.js counts each render anew
       overlay.setRenderCounts({ drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles });
       this.drawScreenLayers(world, stage, views, renderer);
@@ -4748,17 +4754,48 @@ export class WorldScreen {
       delete this.element.dataset.loading;
       this.onScreenAt ??= performance.timeOrigin + performance.now();
     } catch (error) {
-      // a frame that throws every frame must not fill the overlay with the same line sixty times a second; the console has
-      // it too, with its stack, beside what came before it there (a lost WebGL context, errorHandlers.ts). A page that let
-      // its context go on purpose as it was thrown away (`Page3d.released`) has no fault to say.
-      const message = `world: ${messageOf(error)}`;
-      if (message !== this.lastError && !this.page!.released) {
-        overlay.error(message);
-        console.warn(message, error);
-      }
-      this.lastError = message;
+      this.reportFrameError(error);
     }
     for (const { resolve } of drawn) resolve();
+  }
+
+  /**
+   * A frame's error on the overlay and in the console, once while it repeats: a frame that throws every frame must not
+   * fill the overlay with the same line sixty times a second; the console has it too, with its stack, beside what came
+   * before it there (a lost WebGL context, errorHandlers.ts). A page that let its context go on purpose as it was thrown
+   * away (`Page3d.released`) has no fault to say.
+   */
+  private reportFrameError(error: unknown): void {
+    const message = `world: ${messageOf(error)}`;
+    if (message !== this.lastError && !this.page!.released) {
+      this.page!.overlay.error(message);
+      console.warn(message, error);
+    }
+    this.lastError = message;
+  }
+
+  /**
+   * 2026-12-07 (render-fixes, owner: the sudden white screen): draws the world, once the page's WebGL context is there and
+   * its textures and tiles are back after a loss (`Page3d.recovery`: drawn before, a texture without its data threw and
+   * left only the sky's clear colour on screen). A draw that throws is said (`reportFrameError`) and the rest of the frame
+   * goes on: the windows, the chat and the bars stay live.
+   */
+  private renderStage(stage: WorldStage): void {
+    if (!this.page!.recovery.ready()) return;
+    try {
+      stage.render();
+    } catch (error) {
+      this.reportFrameError(error);
+    }
+  }
+
+  /**
+   * 2026-12-07 (render-fixes): the renderer for the windows' 3D pictures (pets, Jewel Setting, beauty shop), or null while
+   * the WebGL context is gone or its textures are loading again (`renderStage`).
+   */
+  private drawingRenderer(): WebGLRenderer | null {
+    const page = this.page;
+    return page !== undefined && page.recovery.ready() ? page.renderer : null;
   }
 
   /** Advances rules and animation hit frames without rendering WebGL or waiting for a visible tab. */
@@ -8036,6 +8073,8 @@ this.follow(world, stage);
     // custom (owner 2026-12-02): the main leaves the game: the Assist unpairs and logs out (before the main's session closes)
     this.advanceAssist?.detach();
     this.advanceAssist = undefined;
+    this.recoveryOff?.(); // 2026-12-07 (render-fixes)
+    this.recoveryOff = undefined;
     this.teardown(message);
     this.onEnd(message);
   }

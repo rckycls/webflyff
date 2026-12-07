@@ -181,6 +181,20 @@ export class ObjectModels {
   }
 
   /**
+   * 2026-12-07 (render-fixes): lets go of every idle model (with its geometry, materials and its hold on its textures).
+   * After a lost WebGL context came back, so that only what is drawn is uploaded again; a model is loaded again when a
+   * tile places it.
+   */
+  dropIdle(): void {
+    for (const [key, entry] of this.idle) {
+      this.idle.delete(key);
+      this.entries.delete(key);
+      this.idleTotal -= entry.kept;
+      this.disposeTemplate(entry.loaded!);
+    }
+  }
+
+  /**
    * `entry` (loaded, nobody holding it) becomes the most recently used idle model, and the oldest idle ones go while
    * they are over the cap; one bigger than the whole cap goes at once.
    */
