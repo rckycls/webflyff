@@ -7610,7 +7610,12 @@ this.follow(world, stage);
   private useShortcut(shortcut: Shortcut, skillUse: SkillUse): void {
     // 2026-11-10: no item or skill of a seller with an item up (ObjectExecutor, WndManager.cpp:2726, :2781)
     if (this.personalShop?.blocksActions === true && (shortcut.kind === ShortcutKind.ITEM || shortcut.kind === ShortcutKind.SKILL)) return;
-    if (shortcut.kind === ShortcutKind.ITEM) this.itemUse!.use(shortcut.id);
+    // 2026-12-07 (ui-fixes-1207): worn gear on the bar is put on or taken off as the bag's double-click does (ObjectExecutor's
+    // DOUSEITEM with nPart, WndManager.cpp:2760-2770); ItemUse refused all gear (usableFromBag), so the slot did nothing
+    if (shortcut.kind === ShortcutKind.ITEM && this.itemActions?.isGear(shortcut.id) === true) {
+      // a piece a window holds is not used (IsUsableItem, WndManager.cpp:2730; the bag's double-click skips it too)
+      if (!this.bagHeld(shortcut.id) && !this.tradeLimit()) this.itemActions.equip(shortcut.id);
+    } else if (shortcut.kind === ShortcutKind.ITEM) this.itemUse!.use(shortcut.id);
     else if (shortcut.kind === ShortcutKind.CHAT) this.chatWindow?.runShortcut(shortcut.text);
     else if (shortcut.kind === ShortcutKind.LORDSKILL) this.lordHud?.useShortcut(shortcut.id); // 2026-11-11 (WndManager.cpp:2882-2920)
     // 2026-11-14: a motion or an emoticon (WndManager.cpp:2717-2723, :2922-3098)

@@ -131,14 +131,14 @@ test('the guild bank: Guild Warehouse, a stack in, an item and penya out, a cont
 
   if (isPhone()) {
     // the phone (2026-11-15, consistency scan): the bank's compact V15 panel: the tiled frame, Neuz's 12 px words and title,
-    // 34 px cells, the bag beside it its items alone
+    // 34 px cells (30 px since 2026-12-07, ui-fixes-1207), the bag beside it its items alone
     for (const target of [bank.locator('.hud-guild-bank-gold .hud-res-static-text'), bank.locator('.hud-window-title'),
       bank.locator('[data-control="WIDC_BUTTON1"]')]) {
       expect(await target.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBe(12);
     }
     await expect(bank.locator('.hud-window-frame')).toHaveCSS('display', 'grid');
     // 2026-12-02 (phone-window-scale): at the phone's Window Size (phoneWindows.ts, Medium 0.8)
-    expect((await grid.locator('.hud-bank-cell').first().boundingBox())!.width).toBeGreaterThanOrEqual(32 * PHONE_WINDOW_SCALE);
+    expect((await grid.locator('.hud-bank-cell').first().boundingBox())!.width).toBeGreaterThanOrEqual(30 * PHONE_WINDOW_SCALE - 0.5);
     expect((await bank.locator('[data-control="WIDC_BUTTON1"]').boundingBox())!.height).toBeGreaterThanOrEqual(24 * PHONE_WINDOW_SCALE);
     await expect(page.locator('.hud-inventory')).toHaveClass(/inventory-items-only/);
   }

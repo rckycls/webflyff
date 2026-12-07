@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ItemActions } from '../src/world/items/itemActions';
-import { newVagrant, ownGameData } from './helpers/ownState';
+import { itemProp, newVagrant, ownGameData } from './helpers/ownState';
 import type { GroundItem } from '@flyffweb/protocol';
 
 describe('item actions', () => {
@@ -44,5 +44,27 @@ describe('item actions', () => {
     expect(actions.pick(100, 0)).toBe(true);
     for (let now = 1000 / 60; now <= 10_000; now += 1000 / 60) actions.step(now);
     expect(sender.sendDestObj).toHaveBeenCalledTimes(1);
+  });
+
+  it('2026-12-07: a task bar slot\'s gear is worn gear; a ride, a food or a missing item is not', () => {
+    // ObjectExecutor sends DOUSEITEM with the gear's nPart (WndManager.cpp:2760-2770): the bar puts it on or takes it off
+    const own = newVagrant();
+    const food = itemProp({ id: 900, name: 'Food', kind1: 3, kind2: 14, kind3: 0, part: -1, packMax: 9999 });
+    const ride = itemProp({
+      id: 901, name: 'Board', kind1: 5, kind2: 15, kind3: 0, part: 13,
+      flight: { speed: 0.0023, speedText: '0.0023', turn: 0.6, pitch: 1, limit: 1, fuelMax: 1200, accelFuelMax: 12, motion: 31 },
+    });
+    const props = new Map(ownGameData().itemProps);
+    props.set(food.id, food);
+    props.set(ride.id, ride);
+    own.inventory!.set(6, { objectId: 6, itemId: 21, count: 1 });
+    own.inventory!.set(7, { objectId: 7, itemId: 900, count: 5 });
+    own.inventory!.set(8, { objectId: 8, itemId: 901, count: 1 });
+    const sender = { sendEquipItem: vi.fn(), sendDropItem: vi.fn(), sendMoveItem: vi.fn(), sendDestObj: vi.fn() };
+    const actions = new ItemActions(() => own, () => [10, 0, 10], () => new Map(), props, sender, vi.fn());
+    expect(actions.isGear(6)).toBe(true);
+    expect(actions.isGear(7)).toBe(false);
+    expect(actions.isGear(8)).toBe(false);
+    expect(actions.isGear(99)).toBe(false);
   });
 });
