@@ -1212,8 +1212,17 @@ describe('APPLETS (CWndMgr::AddAllApplet, FuncApplet.cpp:178-301)', () => {
     expect(APPLETS.get(9010)).toEqual({ name: 'APP_QUIZ', icon: 'ui/item/itm_syssysquebookpi.png', desc: { text: 'Quiz Event' }, hotkey: null });
     // custom (owner 2026-12-01): and the Dungeons window's
     expect(APPLETS.get(9013)).toEqual({ name: 'APP_DUNGEONS', icon: 'ui/item/itm_syssysevebox01.png', desc: { text: 'Dungeons' }, hotkey: null });
-    // custom (owner 2026-12-02): and the Advance Assist window's, the party's icon
-    expect(APPLETS.get(9014)).toEqual({ name: 'APP_ADVANCE_ASSIST', icon: 'Icon_Troupe.dds', desc: { text: 'Advance Assist' }, hotkey: null });
+    // custom (owner 2026-12-02): and the Advance Assist window's; 2026-12-08 (Advance Assist 3): its own icon, not the party's,
+    // and Rebuff All's, Follow's and Stay's (scripts/drawWindowIcons.ts), framed and not
+    expect(APPLETS.get(9014)).toEqual({ name: 'APP_ADVANCE_ASSIST', icon: 'Icon_AdvanceAssist.png', desc: { text: 'Advance Assist' }, hotkey: null });
+    expect(APPLETS.get(AppId.ASSIST_REBUFF)!.icon).toBe('Icon_AssistRebuff.png');
+    expect(APPLETS.get(AppId.ASSIST_FOLLOW)!.icon).toBe('Icon_AssistFollow.png');
+    expect(APPLETS.get(AppId.ASSIST_SUMMON)!.icon).toBe('Icon_AdvanceAssist.png');
+    for (const name of ['advanceassist', 'assistrebuff', 'assistfollow', 'assiststay']) {
+      expect(OWN_ICONS.get(`ui/icon_${name}.png`), name).toMatch(new RegExp(`/icon_${name}\\.png$`));
+      expect(OWN_ICONS.get(`ui/bare/icon_${name}.png`), name).toMatch(new RegExp(`bare/icon_${name}\\.png$`));
+    }
+    expect(themeKey('Icon_AssistStay.png')).toBe('ui/icon_assiststay.png');
     for (const id of [9001, 9002, 9003, 9004, 9005, 9006, 9007, 9008, 9009]) {
       const file = APPLETS.get(id)!.icon!;
       for (const key of [themeKey(file), bareIconKey(file)]) {
@@ -1234,7 +1243,7 @@ describe('APPLETS (CWndMgr::AddAllApplet, FuncApplet.cpp:178-301)', () => {
     // (scripts/drawPostButtons.ts)
     expect(OWN_ICONS.get('ui/buttreadall.png')).toMatch(/buttreadall\.png$/);
     expect(OWN_ICONS.get('ui/buttdeleteread.png')).toMatch(/buttdeleteread\.png$/);
-    expect(OWN_ICONS.size).toBe(16 + 2 + 24 + 2 + 6 + 13 + 1 + 4 + 5 + 2 + 1); // 2026-12-06: the Dungeons window's Ivillis picture; 2026-12-02: Read All, Delete Read; 2026-12-01: the chest window's five chest pictures; the Dungeons window's four word buttons; 2026-11-28: Redeem Code, Item Directory, Vote, framed and not; 2026-11-30: Join
+    expect(OWN_ICONS.size).toBe(16 + 2 + 24 + 2 + 6 + 13 + 1 + 4 + 5 + 2 + 1 + 8); // 2026-12-08: Advance Assist 3's four, framed and not; 2026-12-06: the Dungeons window's Ivillis picture; 2026-12-02: Read All, Delete Read; 2026-12-01: the chest window's five chest pictures; the Dungeons window's four word buttons; 2026-11-28: Redeem Code, Item Directory, Vote, framed and not; 2026-11-30: Join
     // 2026-11-29 (owner): the own item icons, the four wing cards' and the nine wing capes' (items/wingCards.ts)
     for (const card of ['str', 'dex', 'int', 'sta']) expect(OWN_ICONS.get(`ui/ownitem/wingcard_${card}.png`)).toMatch(/items\/wingcard_/);
     expect(OWN_ICONS.get('ui/ownitem/cape_itm_ridridwinfeather01.png')).toMatch(/items\/cape_itm_ridridwinfeather01\.png$/);
@@ -3670,7 +3679,7 @@ describe('TaskBar: the applet row and the action slot (2026-11-05)', () => {
     const data: TaskBarData = {
       ...EDIT_DATA,
       appletState: (id) => (id !== AppId.ASSIST_REBUFF ? null : loggedIn
-        ? { greyed: false, faded: false, tip: 'Rebuff All', cooldown: 0.5 }
+        ? { greyed: false, faded: false, tip: 'Rebuff All', cooldown: 0.5, lit: true }
         : { greyed: true, faded: true, tip: 'Rebuff All\nYour Assist is not logged in.', cooldown: null }),
     };
     bar.update(own, data);
@@ -3685,8 +3694,10 @@ describe('TaskBar: the applet row and the action slot (2026-11-05)', () => {
     expect(entry.hasAttribute('data-faded')).toBe(true);
     expect(entry.hasAttribute('data-greyed')).toBe(true);
     expect(entry.title).toBe('Rebuff All\nYour Assist is not logged in.');
+    expect(entry.hasAttribute('data-lit')).toBe(false);
     loggedIn = true;
     bar.update(own, data);
+    expect(entry.hasAttribute('data-lit')).toBe(true); // custom (owner 2026-12-08): a mode that is on (Follow / Stay) glows
     expect(entry.hasAttribute('data-faded')).toBe(false);
     expect(entry.hasAttribute('data-greyed')).toBe(false);
     expect(entry.hasAttribute('data-cooling')).toBe(true);

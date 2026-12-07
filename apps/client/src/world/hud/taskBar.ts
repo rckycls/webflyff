@@ -244,7 +244,8 @@ export interface TaskBarActions extends TaskBarEditActions {
 /**
  * custom (owner 2026-12-07): Advance Assist 2. How an applet of the client's own is drawn this moment (an Assist entry):
  * greyed and why (the tooltip), faded (the Assist is not logged in), its cool-down's share gone (null when ready), and
- * the icon and name in place of the applet's (a skill slot shows its skill).
+ * the icon and name in place of the applet's (a skill slot shows its skill). Round 3 (owner 2026-12-08): lit, a mode that is
+ * on (Follow), its slot drawn with a glow.
  */
 export interface AppletState {
   greyed: boolean;
@@ -253,6 +254,7 @@ export interface AppletState {
   cooldown: number | null;
   icon?: string | null;
   name?: string;
+  lit?: boolean;
 }
 
 /** The catalogs the bar draws and edits with. */
@@ -450,6 +452,8 @@ interface SlotView {
   /** custom (owner 2026-12-07): an Assist entry while the Assist is not logged in, and its tooltip (why it is greyed). */
   faded?: boolean;
   tip?: string;
+  /** custom (owner 2026-12-08): Advance Assist 3, an Assist mode that is on (Follow), drawn with a glow. */
+  lit?: boolean;
 }
 
 const EMPTY_VIEW: SlotView = { kind: '', greyed: false, icon: null, count: '', hotkey: '', name: '' };
@@ -1066,7 +1070,9 @@ export class TaskBar {
         if (state !== null) {
           const icon = state.icon !== undefined ? state.icon : found?.icon ? themeKey(found.icon) : null;
           const name = state.name ?? (found === undefined ? '' : appletText(found.desc, data.texts ?? new Map()));
-          return { kind: 'applet', greyed: state.greyed, icon, count: '', hotkey: '', name, faded: state.faded, tip: state.tip };
+          return {
+            kind: 'applet', greyed: state.greyed, icon, count: '', hotkey: '', name, faded: state.faded, tip: state.tip, lit: state.lit === true,
+          };
         }
         const available = WINDOWS.has(shortcut.id) || shortcut.id === AppId.LOGOUT;
         return {
@@ -1154,11 +1160,12 @@ export class TaskBar {
 
   /** Puts `view` in `slot`, if it is not what it shows. */
   private draw(slot: SlotElement, view: SlotView): void {
-    const shown = `${view.kind}|${view.greyed}|${view.icon ?? ''}|${view.count}|${view.hotkey}|${view.name}|${view.faded === true}|${view.tip ?? ''}`;
+    const shown = `${view.kind}|${view.greyed}|${view.icon ?? ''}|${view.count}|${view.hotkey}|${view.name}|${view.faded === true}|${view.tip ?? ''}|${view.lit === true}`;
     if (slot.shown === shown) return;
     slot.shown = shown;
     // custom (owner 2026-12-07): an Assist entry faded while it is not logged in, and why it is greyed as its tooltip
     slot.element.toggleAttribute('data-faded', view.faded === true);
+    slot.element.toggleAttribute('data-lit', view.lit === true);
     if (view.tip === undefined || view.tip === '') slot.element.removeAttribute('title');
     else slot.element.title = view.tip;
     if (view.kind === '') delete slot.element.dataset.kind;

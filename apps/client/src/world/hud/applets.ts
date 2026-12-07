@@ -176,17 +176,21 @@ export const APPLETS: ReadonlyMap<number, Applet> = new Map([
   // the event box's (Itm_SysSysEveBox01.dds, already converted)
   [AppId.DUNGEONS, applet('APP_DUNGEONS', 'ui/item/itm_syssysevebox01.png', 'Dungeons')],
   // custom (owner 2026-12-02): the Advance Assist window, in the Start menu's Extras folder after Dungeons, no hotkey; the
-  // party's own icon (Icon_Troupe.dds), as the Party Finder's
-  [AppId.ADVANCE_ASSIST, applet('APP_ADVANCE_ASSIST', 'Icon_Troupe.dds', 'Advance Assist')],
+  // party's own icon (Icon_Troupe.dds), as the Party Finder's; custom (owner 2026-12-08, "New icon for Advance Assist
+  // System"): Advance Assist 3: its own (hud/ownIcons.ts)
+  [AppId.ADVANCE_ASSIST, applet('APP_ADVANCE_ASSIST', 'Icon_AdvanceAssist.png', 'Advance Assist')],
   // custom (owner 2026-12-07): Advance Assist 2's task bar entries; a skill slot shows its skill's icon once one is set
   [AppId.ASSIST_SKILL1, applet('APP_ASSIST_SKILL1', 'Icon_Skill.dds', 'Assist Skill 1')],
   [AppId.ASSIST_SKILL2, applet('APP_ASSIST_SKILL2', 'Icon_Skill.dds', 'Assist Skill 2')],
   [AppId.ASSIST_SKILL3, applet('APP_ASSIST_SKILL3', 'Icon_Skill.dds', 'Assist Skill 3')],
-  [AppId.ASSIST_REBUFF, applet('APP_ASSIST_REBUFF', 'ui/skill_asshaste.png', 'Assist: Rebuff All')],
+  // custom (owner 2026-12-08): Advance Assist 3: Rebuff All's own icon; Follow / Stay shows the mode on (advanceAssist.ts
+  // quickState's `icon`), Follow's here
+  [AppId.ASSIST_REBUFF, applet('APP_ASSIST_REBUFF', 'Icon_AssistRebuff.png', 'Assist: Rebuff All')],
   [AppId.ASSIST_HEAL, applet('APP_ASSIST_HEAL', 'ui/skill_assheahealin.png', 'Assist: Heal Now')],
   [AppId.ASSIST_RESURRECT, applet('APP_ASSIST_RESURRECT', 'ui/skill_asshearesurr.png', 'Assist: Resurrect')],
-  [AppId.ASSIST_FOLLOW, applet('APP_ASSIST_FOLLOW', 'Icon_Motion.dds', 'Assist: Follow / Stay')],
-  [AppId.ASSIST_SUMMON, applet('APP_ASSIST_SUMMON', 'Icon_Troupe.dds', 'Assist: Summon')],
+  [AppId.ASSIST_FOLLOW, applet('APP_ASSIST_FOLLOW', 'Icon_AssistFollow.png', 'Assist: Follow / Stay')],
+  // custom (owner 2026-12-08): the Advance Assist icon replaces Icon_Troupe for the Assist everywhere, Summon's entry too
+  [AppId.ASSIST_SUMMON, applet('APP_ASSIST_SUMMON', 'Icon_AdvanceAssist.png', 'Assist: Summon')],
 ]);
 
 /** The text `text` names: the catalog's for a TID (`texts`, '' for one it lacks), the C++'s own otherwise. */

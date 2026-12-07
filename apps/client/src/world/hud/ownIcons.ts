@@ -58,6 +58,16 @@ import chestPlatinum from '../../icons/chest_platinum.png';
 import chestSilver from '../../icons/chest_silver.png';
 // custom (owner 2026-12-06): the Dungeons window's picture of each dungeon, by its world (scripts/drawDungeonPictures.ts)
 import dungeonIvillis from '../../icons/dungeon_245.png';
+// custom (owner 2026-12-08, "New icon for Advance Assist System", "New dedicated icon for Rebuff All button", "Make icons
+// for Stay and Follow button"): Advance Assist 3 (scripts/drawWindowIcons.ts)
+import advanceAssist from '../../icons/icon_advanceassist.png';
+import advanceAssistBare from '../../icons/bare/icon_advanceassist.png';
+import assistRebuff from '../../icons/icon_assistrebuff.png';
+import assistRebuffBare from '../../icons/bare/icon_assistrebuff.png';
+import assistFollow from '../../icons/icon_assistfollow.png';
+import assistFollowBare from '../../icons/bare/icon_assistfollow.png';
+import assistStay from '../../icons/icon_assiststay.png';
+import assistStayBare from '../../icons/bare/icon_assiststay.png';
 
 /** The applets' icon names in `APPLETS` (applets.ts) of the own icons. */
 export const OWN_ICON_FILES = {
@@ -70,6 +80,11 @@ export const OWN_ICON_FILES = {
   redeemCode: 'Icon_RedeemCode.png',
   itemDirectory: 'Icon_ItemDirectory.png',
   vote: 'Icon_Vote.png',
+  // custom (owner 2026-12-08): Advance Assist 3
+  advanceAssist: 'Icon_AdvanceAssist.png',
+  assistRebuff: 'Icon_AssistRebuff.png',
+  assistFollow: 'Icon_AssistFollow.png',
+  assistStay: 'Icon_AssistStay.png',
 } as const;
 
 /**
@@ -135,6 +150,15 @@ export const OWN_ICONS: ReadonlyMap<string, string> = new Map([
   // custom (owner 2026-11-27): the full screen button's two icons (hud/fullscreenButton.ts), frameless only
   ['ui/bare/icon_fullscreen.png', fullscreenBare],
   ['ui/bare/icon_fullscreenexit.png', fullscreenExitBare],
+  // custom (owner 2026-12-08): Advance Assist 3: its own icon (Start menu, window, card, task bar 9014), Rebuff All, Follow, Stay
+  ['ui/icon_advanceassist.png', advanceAssist],
+  ['ui/bare/icon_advanceassist.png', advanceAssistBare],
+  ['ui/icon_assistrebuff.png', assistRebuff],
+  ['ui/bare/icon_assistrebuff.png', assistRebuffBare],
+  ['ui/icon_assistfollow.png', assistFollow],
+  ['ui/bare/icon_assistfollow.png', assistFollowBare],
+  ['ui/icon_assiststay.png', assistStay],
+  ['ui/bare/icon_assiststay.png', assistStayBare],
   ...JOB_PORTRAITS,
   ...OWN_ITEM_ICONS,
 ]);
