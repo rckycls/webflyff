@@ -1777,6 +1777,8 @@ export class WorldScreen {
       if (value.type === 'serverText') {
         if (value.state === TEXT_DIAG) { if (this.messageBox?.isOpen !== true) this.messageBox?.open(value.text, 'ok', () => {}); }
         else this.chatWindow?.append('system', '', value.text, undefined, 0xff00ff00);
+        // custom (2026-12-08): the World's Quick Sell refusals (QuickSellRefused) also in the window's status line
+        if (value.text.startsWith('Quick Sell ') && this.shopWindow?.isQuick === true) this.shopWindow.feedback(value.text);
         continue;
       }
       if (value.type === 'playerCount' || value.type === 'playerAddr' || value.type === 'systemNotice') {
@@ -2946,6 +2948,9 @@ export class WorldScreen {
       // custom (owner 2026-12-01): Shop Buyback: the list asked when a shop opens; a buy-back, with the trade sound
       buybackList: () => session.sendShopBuybackList(),
       buyback: (key) => { this.sounds?.shop(); session.sendShopBuyback(key); },
+      // custom (owner 2026-12-08): Quick Sell's sale and buy-back, with the same sounds, no vendor NPC
+      quickSell: (id, count, quiet) => { if (quiet !== true) this.sounds?.shop(); session.sendQuickSell(id, count); },
+      quickBuyback: (key) => { this.sounds?.shop(); session.sendQuickBuyback(key); },
       alert: (text) => { if (text !== '' && this.messageBox?.isOpen !== true) this.messageBox?.open(text, 'ok', () => {}); },
       confirm: (text, ok) => { if (this.messageBox?.isOpen !== true) this.messageBox?.open(text, 'okCancel', ok); },
       // 2026-11-20 (mouse-drag-ui): the drags' boxes: a line, and the bag items a window holds
@@ -4904,7 +4909,8 @@ export class WorldScreen {
     this.backCamera.zoomLimit = this.gameOptions.zoomLimit;
     if (this.gameOptions.cameraLock && own !== undefined && !own.act.isFlying() && this.cameraControls?.rightHeld !== true
       && CAMERA_LOCK_KEYS.some((code) => this.keyboard?.held(code) === true)) this.backCamera.behind(own.act.body.angle);
-    const shopPosition = this.shopWindow?.frame.isOpen ? own?.act.body.pos : undefined;
+    // custom (2026-12-08): Quick Sell is open anywhere, so it stays open while walking
+    const shopPosition = this.shopWindow?.frame.isOpen === true && !this.shopWindow.isQuick ? own?.act.body.pos : undefined;
     const loop = this.attackLoop!;
     const held = this.tap!.heldMover();
     // a let-go came with its own time (the tap's onRelease); a press that ended with none (the page lost the focus, a
@@ -5485,6 +5491,7 @@ this.follow(world, stage);
     if (window === 'itemDirectory') { this.itemDirectoryWindow?.toggle(); return; } // custom (owner 2026-11-24): the Item Directory
     if (window === 'vote') { this.voteWindow?.toggle(); return; } // custom (owner 2026-11-26): the GTOP100 Vote window
     if (window === 'dungeons') { this.dungeonHud?.toggle(); return; } // custom (owner 2026-12-01): the Dungeons window
+    if (window === 'quickSell') { this.shopWindow?.toggleQuick(); return; } // custom (owner 2026-12-08): the Quick Sell window
     if (window === 'advanceAssist') { // custom (owner 2026-12-02): Advance Assist; 2026-12-03: admins only for now
       if (isGameMaster(this.world?.self()?.added.player?.authorization ?? 0)) this.advanceAssistWindow?.toggle();
       else this.hud?.messages.add(ADMIN_ONLY_TEXT, 0xffff0000);
@@ -7446,6 +7453,8 @@ this.follow(world, stage);
     if (npc === undefined || npc.kind !== 'npc') return;
     const data = this.data!.npcs.get(npc.added.npc!.characterKey.toLowerCase());
     if (entry === MMI.DIALOG) {
+      // custom (2026-12-08): Quick Sell, open anywhere, closes for an NPC's dialogue (an NPC shop still refuses it)
+      if (this.shopWindow?.isQuick === true && performance.now() - this.lastDropAt >= DROP_GUARD_MS) this.shopWindow.frame.close();
       // refused within 3 s of a drop, or with a shop open (:5164-5171)
       if (performance.now() - this.lastDropAt < DROP_GUARD_MS || this.shopWindow?.frame.isOpen === true) return;
       this.inventoryWindow?.frame.close(); // OnInitialUpdate destroys the inventory (WndDialog.cpp:280-285)

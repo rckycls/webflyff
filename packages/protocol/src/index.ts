@@ -94,6 +94,7 @@ export * from './world/craftCard'; // custom (owner 2026-11-19): Bozman's Craft 
 export * from './world/partyFinder'; // custom (owner 2026-11-30): public parties and the Party Finder
 export * from './world/guildFinder'; // custom (owner 2026-11-30): public guilds and the Guild Finder
 export * from './world/shopBuyback'; // custom (owner 2026-12-01): Shop Buyback
+export * from './world/quickSell'; // custom (owner 2026-12-08): Quick Sell
 export * from './world/dungeon'; // custom (owner 2026-12-01): the daily dungeon
 export * from './world/assist'; // custom (owner 2026-12-02): Advance Assist
 export * from './world/hideSeek'; // custom (owner 2026-12-07): Hide and Seek

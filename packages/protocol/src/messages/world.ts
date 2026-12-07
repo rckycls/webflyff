@@ -29,6 +29,8 @@ import { readGuildFinderPacket } from '../world/guildFinder';
 import type { GuildFinderPacket } from '../world/guildFinder';
 import { readShopBuybackPacket } from '../world/shopBuyback';
 import type { ShopBuybackPacket } from '../world/shopBuyback';
+import { readQuickSellPacket } from '../world/quickSell';
+import type { QuickSellPacket } from '../world/quickSell';
 import { readDungeonPacket } from '../world/dungeon';
 import { readAssistPacket } from '../world/assist';
 import type { AssistPacket } from '../world/assist';
@@ -465,6 +467,8 @@ export type WorldPacket =
   | GuildFinderPacket
   // custom (owner 2026-12-01): Shop Buyback (world/shopBuyback.ts)
   | ShopBuybackPacket
+  // custom (owner 2026-12-08): Quick Sell (world/quickSell.ts)
+  | QuickSellPacket
   // custom (owner 2026-12-01): the daily dungeon (world/dungeon.ts)
   | DungeonPacket
   // custom (owner 2026-12-02): Advance Assist (world/assist.ts)
@@ -710,6 +714,8 @@ function decodeClientPacket(r: ArReader): WorldPacket {
       return readGuildFinderPacket(packetType, r);
     case PacketType.SHOP_BUYBACK_LIST: case PacketType.SHOP_BUYBACK: // custom (owner 2026-12-01)
       return readShopBuybackPacket(packetType, r);
+    case PacketType.QUICK_SELL: case PacketType.QUICK_BUYBACK: // custom (owner 2026-12-08)
+      return readQuickSellPacket(packetType, r);
     case PacketType.DUNGEON_LIST: case PacketType.DUNGEON_READY_CHECK: case PacketType.DUNGEON_READY_ANSWER:
     case PacketType.DUNGEON_ENTER: case PacketType.DUNGEON_RETURN: case PacketType.DUNGEON_LEAVE:
     case PacketType.DUNGEON_CHEST_PICK: // custom (owner 2026-12-01)

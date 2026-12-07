@@ -85,6 +85,12 @@ export const PacketType = {
    */
   SHOP_BUYBACK_LIST: 0x8fff0160,
   SHOP_BUYBACK: 0x8fff0161,
+  /**
+   * custom (owner 2026-12-08): Quick Sell (world/quickSell.ts), the shop's sale and buy-back from anywhere. Not in V15:
+   * the outer repo's patches/2026-12-08-quick-sell.patch (`CDPSrvr::OnQuickSell`, `OnQuickBuyback`).
+   */
+  QUICK_SELL: 0x8fff0162,
+  QUICK_BUYBACK: 0x8fff0163,
   /** custom (owner 2026-12-01): the daily dungeon (world/dungeon.ts). Not in V15: the outer repo's daily-dungeon patch. */
   DUNGEON_LIST: 0x8fff0150,
   DUNGEON_READY_CHECK: 0x8fff0151,
