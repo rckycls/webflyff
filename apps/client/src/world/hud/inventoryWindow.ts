@@ -1,5 +1,5 @@
 import {
-  createComparison, createItemDetails, fitPhoneComparison, ownTooltipContext, positionItemComparison, positionItemDetails,
+  createComparison, createItemDetails, leaveTop, ownTooltipContext, placePhoneCard, positionItemComparison, positionItemDetails,
 } from './itemDetails';
 import { comparisonItems } from '../items/itemTooltip';
 import { drawCooldown } from './cooldown';
@@ -773,10 +773,12 @@ export class InventoryWindow {
       row.className = 'inventory-compare-row';
       row.append(details, ...subs);
       this.frame.body.append(row);
-      fitPhoneComparison(row);
+      placePhoneCard(row, this.frame.element, this.doc);
       return;
     }
     this.frame.body.append(details, ...subs);
+    // 2026-12-07: the phone's card whole, over every window (placePhoneCard)
+    if (this.mobile) placePhoneCard(details, this.frame.element, this.doc);
     if (!this.mobile && this.hoverAnchor) {
       if (subs.length > 0) positionItemComparison(details, subs, this.hoverAnchor, this.doc);
       else positionItemDetails(details, this.hoverAnchor, this.doc);
@@ -830,16 +832,19 @@ export class InventoryWindow {
     if (row === null && this.mobile && subs.length > 0) {
       row = this.doc.createElement('div');
       row.className = 'inventory-compare-row';
+      // 2026-12-07: the card leaves the top layer for the row, which takes its place there (a moved popover is hidden)
+      leaveTop(details);
       details.replaceWith(row);
       row.append(details);
     }
     if (row !== null) {
       row.append(...subs);
-      fitPhoneComparison(row);
+      placePhoneCard(row, this.frame.element, this.doc);
       keepScroll();
       return;
     }
     this.frame.body.append(...subs);
+    if (this.mobile) placePhoneCard(details, this.frame.element, this.doc);
     if (!this.mobile && this.hoverAnchor) {
       if (subs.length > 0) positionItemComparison(details, subs, this.hoverAnchor, this.doc);
       else positionItemDetails(details, this.hoverAnchor, this.doc);

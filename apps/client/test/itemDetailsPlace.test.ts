@@ -3,7 +3,7 @@
 // for the items at the bag's right): measured at its own width before it is placed, then kept on the screen.
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { positionItemDetails } from '../src/world/hud/itemDetails';
+import { placePhoneCard, positionItemDetails, showOnTop } from '../src/world/hud/itemDetails';
 
 /** A rect of `w` x `h` at (`x`, `y`). */
 const rect = (x: number, y: number, w: number, h: number): DOMRect =>
@@ -56,5 +56,77 @@ describe('positionItemDetails', () => {
     const taller = tooltip({ w: 200, h: 900 });
     positionItemDetails(taller, anchor(300, 60), document);
     expect(taller.style.top).toBe('8px');
+  });
+});
+
+/** A popover as Chromium's: `showPopover` opens it (`:popover-open`), or throws when `fails`. */
+function popover(fails = false): HTMLElement & { opened: number } {
+  const el = Object.assign(document.createElement('div'), { opened: 0 });
+  const matches = el.matches.bind(el);
+  el.showPopover = () => { if (fails) throw new Error('no'); el.opened++; };
+  Object.assign(el, { matches: (selector: string) => (selector === ':popover-open' ? el.opened > 0 : matches(selector)) });
+  document.body.append(el);
+  return el;
+}
+
+describe('showOnTop (2026-12-07: a tooltip in a window was under every window opened after it)', () => {
+  it('shows the box as a manual popover, in the top layer, once', () => {
+    const box = popover();
+    showOnTop(box);
+    showOnTop(box);
+    expect([box.getAttribute('popover'), box.classList.contains('hud-on-top'), box.opened]).toEqual(['manual', true, 1]);
+  });
+
+  it('leaves a box as it was where there are no popovers, or the browser refuses one (it stays shown)', () => {
+    const plain = document.createElement('div');
+    document.body.append(plain);
+    showOnTop(plain);
+    expect(plain.hasAttribute('popover')).toBe(false);
+    const refused = popover(true);
+    showOnTop(refused);
+    expect([refused.hasAttribute('popover'), refused.classList.contains('hud-on-top')]).toEqual([false, false]);
+  });
+});
+
+describe('placePhoneCard (2026-12-07: the phone bag\'s card whole, no scroll bar)', () => {
+  /** The bag's window at (`x`, 40), 240 x 300 laid out, drawn at 0.8. */
+  function bag(x: number): HTMLElement {
+    const el = document.createElement('div');
+    Object.defineProperty(el, 'offsetWidth', { value: 240 });
+    el.getBoundingClientRect = () => rect(x, 40, 192, 240);
+    document.body.append(el);
+    return el;
+  }
+  /** A card `w` x `h` laid out, at its `left`/`top` on the screen (the top layer: no window's scale). */
+  function card(w: number, h: number): HTMLElement {
+    const el = document.createElement('div');
+    Object.defineProperty(el, 'offsetWidth', { value: w });
+    Object.defineProperty(el, 'offsetHeight', { value: h });
+    Object.defineProperty(el, 'scrollHeight', { value: h });
+    el.getBoundingClientRect = () => rect(parseFloat(el.style.left) || 0, parseFloat(el.style.top) || 0, w, h);
+    document.body.append(el);
+    return el;
+  }
+
+  it('left of the bag at the bag\'s scale, bottoms level, when it fits there', () => {
+    Object.assign(window, { innerWidth: 900, innerHeight: 400 });
+    const box = card(240, 300);
+    placePhoneCard(box, bag(700), document);
+    expect(box.style.position).toBe('fixed');
+    expect(box.style.transform).toBe('scale(0.8)');
+    expect(parseFloat(box.style.left)).toBeCloseTo(700 - 4 - 240 * 0.8);
+    expect(parseFloat(box.style.top)).toBeCloseTo(40 + 240 - 6 * 0.8 - 300 * 0.8);
+  });
+
+  it('smaller when taller than the screen, its top 8 px down; over the bag\'s right when there is no room left of it', () => {
+    Object.assign(window, { innerWidth: 900, innerHeight: 400 });
+    const tall = card(240, 600);
+    placePhoneCard(tall, bag(700), document);
+    expect(tall.style.transform).toBe(`scale(${384 / 600})`);
+    expect(tall.style.top).toBe('8px');
+    const wide = card(500, 300);
+    placePhoneCard(wide, bag(300), document);
+    expect(wide.style.transform).toBe('scale(0.8)');
+    expect(parseFloat(wide.style.left)).toBeCloseTo(300 + 192 - 12 * 0.8 - 500 * 0.8);
   });
 });

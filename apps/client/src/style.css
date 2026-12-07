@@ -2338,6 +2338,15 @@ button.hud-quiz-icon:hover { filter: brightness(1.2); }
   font-family: Verdana, Tahoma, sans-serif;
 }
 .phone-item-card button:not(.inventory-details-close) { min-height: 36px; padding: 0 9px; font-size: 12px; }
+/* 2026-12-07 (owner: an item's tooltip under the bank, trade or shop window): item tooltips and the phone bag's card are
+   shown in the browser's top layer, above every window (itemDetails.ts showOnTop). The browser's own popover box (inset 0,
+   margin auto, a border, a padding, its colours, a scroll) is undone here at no specificity, so their own rules win */
+:where(.hud-on-top[popover]) {
+  inset: auto; margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: visible; width: auto; height: auto;
+}
+/* 2026-12-07: the phone bag's card is shown whole (placePhoneCard draws it smaller to fit), so its text never scrolls */
+.hud-inventory[data-mobile-window] .hud-on-top :is(.inventory-details, .inventory-compare) > .hud-item-tooltip-text,
+.hud-inventory[data-mobile-window] .hud-on-top.inventory-details > .hud-item-tooltip-text { overflow: visible; }
 /* 2026-11-11 (owner): the items alone while a jewel or Upgrade Specialist window is open (inventoryWindow.ts `itemsOnly`) */
 .hud-inventory.inventory-items-only[data-mobile-window] .inventory-sections { grid-template-columns: 1fr; }
 .hud-inventory.inventory-items-only[data-mobile-window] .inventory-equipment-box { display: none; }

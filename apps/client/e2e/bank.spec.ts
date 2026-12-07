@@ -132,9 +132,24 @@ test('the bank: the first PIN, then the PIN; a stack in with its count, an item 
     await expect(card).toBeVisible();
     expect(sentOf(gateway, BankPacket.PUTITEMBANK)).toHaveLength(0);
     await expect(card.locator('[data-item-action="bank"]')).toHaveText('To Bank');
+    // 2026-12-07 (owner: the card went under the bank window): it is over every window, the bank's too: a finger at its
+    // middle and at each of its buttons lands on the card
+    const covered = await card.evaluate((el) => [el, ...el.querySelectorAll('button')].filter((part) => {
+      const r = part.getBoundingClientRect();
+      return !el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    }).length);
+    expect(covered).toBe(0);
     await shot('bank-phone-card');
     await card.locator('[data-item-action="bank"]').tap();
-  } else await bagCell(page, 5).dragTo(grid0);
+  } else {
+    // 2026-12-07: the desktop's bag tooltip over every window too (the browser's top layer)
+    await bagCell(page, 5).hover();
+    const tip = page.locator('.hud-inventory .inventory-details');
+    await expect(tip).toBeVisible();
+    expect(await tip.evaluate((el) => el.matches(':popover-open'))).toBe(true);
+    await shot('bank-pc-tooltip');
+    await bagCell(page, 5).dragTo(grid0);
+  }
   await amount(page, '2');
   await expect.poll(() => sentOf(gateway, BankPacket.PUTITEMBANK).length).toBe(1);
   expect(lastOf(gateway, BankPacket.PUTITEMBANK)).toEqual({ type: 'putItemBankRequest', bank: 0, objectId: 5, count: 2 });
