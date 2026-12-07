@@ -20,6 +20,8 @@ test.setTimeout(180_000);
 const BLUE_JADE = 57, LUSAKA = 20148, COTTON_SUIT = 502;
 const ORICHALCUM02 = 2034, SUNSTONE = 2035, MOONSTONE = 2036, RUBY = 2032, RUBY01 = 2040, RUBY02 = 2045;
 const FLAME_CARD = 3206, SPROTECT = 10464, VOLCANO_CARD = 3204;
+/** 2026-12-07 (CUSTOM): the Scroll of Greater Smelting. */
+const GREATER_SMELT = 20289;
 const SMELT_SAFETY = 0x70007000, TRANSWEAPON = 0xf000f112, REMOVEGEM = 0xf000f115, REMOVE_ATTRIBUTE = 0xf000d00b;
 const PIERCINGREMOVE = 0xf000f809, MAKEITEM = 0xf000f110, CHAT = 0x00ff0000, PIERCING_SIZE = 0xf000d008;
 const UI_ULTIMATE_PIERCING = 14;
@@ -116,6 +118,16 @@ async function phoneSized(window: Locator): Promise<void> {
   expect(panel.y + panel.height).toBeLessThanOrEqual(room);
 }
 
+/** 2026-12-07 (new scrolls): the window wholly on the screen, and its button `button` with it. */
+async function onScreen(page: Page, window: Locator, button: string): Promise<void> {
+  const panel = (await window.boundingBox())!, viewport = page.viewportSize()!;
+  expect(panel.x).toBeGreaterThanOrEqual(-0.5);
+  expect(panel.y).toBeGreaterThanOrEqual(-0.5);
+  expect(panel.x + panel.width).toBeLessThanOrEqual(viewport.width + 0.5);
+  expect(panel.y + panel.height).toBeLessThanOrEqual(viewport.height + 0.5);
+  await expect(window.locator(`[data-control="${button}"]`)).toBeInViewport({ ratio: 0.99 }); // the phone's 0.8 scale leaves sub-pixel edges
+}
+
 async function closeWindow(window: Locator): Promise<void> {
   if (await window.isVisible()) await window.locator('.hud-window-close').click();
   await expect(window).toBeHidden();
@@ -131,6 +143,7 @@ test('BoBoChan: Safe Element, Create Unique Weapon, Remove Jewel, Remove Element
     { objectId: 8, itemId: ORICHALCUM02, count: 1 },
     { objectId: 9, itemId: RUBY, count: 1 },
     { objectId: 10, itemId: MOONSTONE, count: 2 },
+    { objectId: 11, itemId: GREATER_SMELT, count: 3 },
   ]);
   const gateway = await playGateway(page, script);
   await enterFlaris(page);
@@ -153,8 +166,9 @@ test('BoBoChan: Safe Element, Create Unique Weapon, Remove Jewel, Remove Element
   await expect(safety).toBeVisible();
   await expect(safety.locator('.hud-window-title')).toHaveText('Safe Element Upgrade');
   await bagOpen(page);
-  for (const slot of [5, 6, 7]) await putIn(page, slot);
+  for (const slot of [5, 6, 7, 11]) await putIn(page, slot);
   await expect(safety.locator('[data-control="WIDC_NOW_GRADE"]')).toHaveText('2');
+  await expect(safety.locator('[data-control="SCROLL3_0"]')).toHaveAttribute('data-filled', 'true'); // 2026-12-07: the Greater Smelting
   await phoneSized(safety);
   await itemsOnly(page, safety);
   if (isPhone()) {
@@ -167,7 +181,7 @@ test('BoBoChan: Safe Element, Create Unique Weapon, Remove Jewel, Remove Element
   await shot('safe-element');
   await safety.locator('[data-control="WIDC_BUTTON_START"]').click();
   await expect.poll(() => sentOf(gateway, SMELT_SAFETY).length, { timeout: 10_000 }).toBe(1);
-  expect(words(gateway, SMELT_SAFETY)).toEqual([5, 6, 7, NULL_ID, NULL_ID]);
+  expect(words(gateway, SMELT_SAFETY)).toEqual([5, 6, 7, NULL_ID, 11]);
   gateway.pushCache(script.later([
     writeUpdateItem(SELF_ID, 5, 4, 3), // UI_RAO 3
     { objectId: SELF_ID, type: MessageType.SMELT_SAFETY, fields: new ArWriter().u8(1).toBytes() },
@@ -178,20 +192,34 @@ test('BoBoChan: Safe Element, Create Unique Weapon, Remove Jewel, Remove Element
   await safety.locator('[data-control="WIDC_BUTTON_STOP"]').click();
   await closeWindow(safety);
 
+  // 2026-12-07 (new scrolls): Safe Upgrade (134), 36 px wider for the Greater Smelting, wholly on the screen with START
+  await chooseEntry(page, gateway, 134);
+  await expect(safety).toBeVisible();
+  await expect(safety.locator('[data-control="SCROLL3_9"]')).toBeAttached();
+  await bagOpen(page);
+  await putIn(page, 3);
+  await phoneSized(safety);
+  await itemsOnly(page, safety);
+  await onScreen(page, safety, 'WIDC_BUTTON_START');
+  await shot('safe-upgrade-greater');
+  await closeWindow(safety);
+
   // Piercing (23): the sword and a Moonstone; OK asks, then PIERCING_SIZE, and the window closes
   await chooseEntry(page, gateway, 23);
   const piercing = page.locator('.hud-piercing');
   await expect(piercing).toBeVisible();
   await bagOpen(page);
-  for (const slot of [3, 10]) await putIn(page, slot);
-  await expect(piercing.locator('[data-slot][data-filled]')).toHaveCount(2);
+  for (const slot of [3, 10, 11]) await putIn(page, slot);
+  await expect(piercing.locator('[data-slot][data-filled]')).toHaveCount(3);
+  await expect(piercing.locator('[data-control="WIDC_STATIC10"]')).toHaveAttribute('data-filled', ''); // 2026-12-07: the 4th slot
   await phoneSized(piercing);
   await itemsOnly(page, piercing);
+  await onScreen(page, piercing, 'WIDC_OK');
   await shot('piercing');
   await piercing.locator('[data-control="WIDC_OK"]').click();
   await page.locator('.hud-message:visible [data-button="ok"]').click();
   await expect.poll(() => sentOf(gateway, PIERCING_SIZE).length).toBe(1);
-  expect(words(gateway, PIERCING_SIZE)).toEqual([3, 10, NULL_ID, NULL_ID]);
+  expect(words(gateway, PIERCING_SIZE)).toEqual([3, 10, NULL_ID, 11]);
   await expect(piercing).toBeHidden();
   if (isPhone()) await expect(page.locator('.hud-inventory')).toBeHidden(); // the bag it opened goes with it
 

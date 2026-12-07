@@ -198,7 +198,7 @@ export const PIERCING: ResLayout = {
     { kind: 'static', id: 'WIDC_STATIC1', rect: [22, 46, 70, 62], text: 'Item' },
     { kind: 'static', id: 'WIDC_STATIC2', rect: [22, 86, 100, 102], text: 'Moonstone' },
     { kind: 'static', id: 'WIDC_STATIC3', rect: [22, 130, 102, 146], text: 'Gprotect ->' },
-    { kind: 'static', id: 'WIDC_STATIC11', rect: [10, 172, 110, 188], text: 'Greater Smelting' },
+    { kind: 'static', id: 'WIDC_STATIC11', rect: [22, 164, 108, 196], text: 'Greater Smelting' }, // on two lines
     ok('WIDC_OK', [12, 234, 84, 254]),
     cancel('WIDC_CANCEL', [94, 234, 166, 254]),
     { kind: 'static', id: 'WIDC_STATIC5', rect: [112, 38, 144, 70], picture: 'WndElemItemBlank.tga' },
