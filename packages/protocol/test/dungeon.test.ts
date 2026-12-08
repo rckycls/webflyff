@@ -30,7 +30,7 @@ function typeOf(bytes: Uint8Array): number {
 const IVILLIS: DungeonEntry = {
   worldId: 245, name: 'Ivillis Dungeon', kind: 'daily', minLevel: 45, maxLevel: 0, minPlayers: 1, maxPlayers: 4,
   clearsPerReset: 1, myClears: 0, secondsToReset: 3600,
-  difficulties: [{ name: 'Normal', hp: 100, damage: 100, exp: 100, bossDrops: 1, minLevel: 45, bossHp: 0, bossDamage: 0 }],
+  difficulties: [{ name: 'Normal', hp: 100, damage: 100, exp: 100, bossDrops: 1, minLevel: 45, bossDamage: 0, midBossHp: 0, finalBossHp: 0, bossBars: 0 }],
   description: '',
 };
 
@@ -92,15 +92,16 @@ describe('the daily dungeon packets (custom, owner 2026-12-01)', () => {
     expect(read([writeDungeonList(PLAYER, [none], 0)])[0]?.value).toEqual({ type: 'dungeonList', dungeons: [none], returnWorldId: 0 });
   });
 
-  it("2026-12-08: LIST reads each difficulty's level and its bosses' HP and damage (0: the difficulty's)", () => {
+  it("2026-12-08: LIST reads each difficulty's level; 2026-12-09: its bosses' damage, HP per bar and stacked bars", () => {
     const dark = { ...IVILLIS, name: 'Dark Ivillis', minLevel: 60, difficulties: [...DARK_IVILLIS_DIFFICULTIES] };
     const value = read([writeDungeonList(PLAYER, [dark], 0)])[0]?.value;
     expect(value).toEqual({ type: 'dungeonList', dungeons: [dark], returnWorldId: 0 });
     const read3 = value?.type === 'dungeonList' ? value.dungeons[0]!.difficulties : [];
-    expect(read3.map((d) => [d.name, d.minLevel, d.bossHp, d.bossDamage])).toEqual([
-      ['Easy', 60, 0, 0], ['Medium', 80, 500, 500], ['Hard', 120, 500, 500],
+    expect(read3.map((d) => [d.name, d.minLevel, d.bossDamage, d.midBossHp, d.finalBossHp, d.bossBars])).toEqual([
+      ['Easy', 60, 100, 1_250_000, 3_750_000, 1], ['Medium', 80, 200, 2_500_000, 7_500_000, 2],
+      ['Hard', 120, 400, 5_000_000, 15_000_000, 4],
     ]);
-    // a test leaving the level out writes the dungeon's
+    // a test leaving the level out writes the dungeon's (and 0 for the boss fields: the bosses as the other monsters)
     const plain = { ...IVILLIS, difficulties: [{ name: 'Normal', hp: 100, damage: 100, exp: 100, bossDrops: 1 }] };
     expect(read([writeDungeonList(PLAYER, [plain], 0)])[0]?.value).toEqual({ type: 'dungeonList', dungeons: [IVILLIS], returnWorldId: 0 });
   });

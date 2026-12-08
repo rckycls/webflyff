@@ -284,7 +284,7 @@ test('2026-12-06 Dark Ivillis: the difficulty buttons, Enter at Hard, and the ch
   await levels.nth(2).click();
   await expect(levels.nth(2)).toHaveAttribute('aria-checked', 'true');
   // 2026-12-07: the rates are the button's tooltip; under the buttons, the dungeon's description
-  await expect(levels.nth(2)).toHaveAttribute('title', 'Lv 120+ · HP x4 · Damage x4 · EXP x4 · Boss drops x2 · Bosses HP x5, damage x5');
+  await expect(levels.nth(2)).toHaveAttribute('title', 'Lv 120+ · Monsters HP x2, damage x2 · EXP x4 · Boss drops x2 · Mid-bosses 5,000,000 HP x4 bars · Final boss 15,000,000 HP x4 bars · Bosses damage x4');
   await expect(page.locator('.hud-dungeons .hud-dungeons-description')).toHaveText(DARK_DESCRIPTION);
   await expectWhole(page, '.hud-dungeons');
   await shot(page, 'dungeons-dark-hard', '.hud-dungeons');

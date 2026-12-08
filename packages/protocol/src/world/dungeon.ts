@@ -71,9 +71,15 @@ export interface DungeonDifficulty {
   bossDrops: number;
   /** owner 2026-12-08: the level to enter at this difficulty (there is no maximum). */
   minLevel: number;
-  /** owner 2026-12-08: a boss's HP and damage in percent (500 = x5, one HP bar); 0: as the other monsters. */
-  bossHp: number;
+  /** owner 2026-12-08: a boss's damage in percent (400 = x4); 0: as the other monsters. */
   bossDamage: number;
+  /**
+   * owner 2026-12-09 (SetBossHp): one HP bar of a mid-boss and of the final boss, in that many stacked bars (Dark Ivillis:
+   * Easy 1, Medium 2, Hard 4); bossBars 0: the bosses' HP as the other monsters.
+   */
+  midBossHp: number;
+  finalBossHp: number;
+  bossBars: number;
 }
 
 export interface DungeonEntry {
@@ -275,8 +281,11 @@ function readDungeonList(r: ArReader): DungeonMessage {
       const difficultyName = r.string(NAME_BUFFER);
       const hp = r.u16(), damage = r.u16(), exp = r.u16();
       const bossDrops = r.u8();
-      const difficultyMinLevel = r.u16(), bossHp = r.u16(), bossDamage = r.u16(); // owner 2026-12-08
-      difficulties.push({ name: difficultyName, hp, damage, exp, bossDrops, minLevel: difficultyMinLevel, bossHp, bossDamage });
+      const difficultyMinLevel = r.u16(), bossDamage = r.u16(); // owner 2026-12-08
+      const midBossHp = r.u32(), finalBossHp = r.u32(), bossBars = r.u8(); // owner 2026-12-09
+      difficulties.push({
+        name: difficultyName, hp, damage, exp, bossDrops, minLevel: difficultyMinLevel, bossDamage, midBossHp, finalBossHp, bossBars,
+      });
     }
     const description = r.string(DESCRIPTION_BUFFER);
     dungeons.push({
