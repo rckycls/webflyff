@@ -302,6 +302,11 @@ describe('TargetBar (CWndWorld::RenderSelectObj, WndWorld.cpp:2716-2931)', () =>
     expect(icon(fire).style.backgroundImage).toContain('/assets/ui/icon_monelemantkind.png');
     expect(icon(fire).style.backgroundPosition).toBe('0px 0px');
     expect(icon(fire).style.width).toBe('24px');
+    expect(icon(fire).style.height).toBe('24px');
+    // 2026-12-09 (owner: "distorted"): the whole 128 x 16 picture at 1.5 times, so one frame fills the 24 px box exactly
+    // (five frames' 120 px squeezed each to 15 px, and the box showed part of the next icon)
+    expect(icon(fire).style.backgroundSize).toBe('192px 24px');
+    expect(icon(withElement(2)).style.backgroundPosition).toBe('-24px 0px');
     expect(icon(withElement(5)).style.backgroundPosition).toBe('-96px 0px');
     expect(icon(withElement(0)).hidden).toBe(true);
     expect(icon(withElement(6)).hidden).toBe(true);
