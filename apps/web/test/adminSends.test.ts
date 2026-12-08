@@ -27,7 +27,7 @@ it('loads the item list from the converted data, without nameless items, with th
   expect(searchItems(catalog, 'greater smelting').map((i) => i.id)).toEqual([20289]);
   expect(catalog.find((i) => i.id === 20288)).toEqual({ id: 20288, name: 'Scroll of Triple Awakening', packMax: 9999, upgradable: false });
   expect(catalog.find((i) => i.id === 20287)).toEqual({ id: 20287, name: 'OSF Premium Gacha Box (Bound)', packMax: 9999, upgradable: false });
-  expect(catalog.find((i) => i.id === 20283)).toEqual({ id: 20283, name: 'OSF Premium Gacha Box', packMax: 99, upgradable: false });
+  expect(catalog.find((i) => i.id === 20283)).toEqual({ id: 20283, name: 'OSF Premium Gacha Box', packMax: 9999, upgradable: false });
   expect(searchItems(catalog, 'gacha').map((i) => i.id)).toEqual([20283, 20287]);
   expect(catalog.find((i) => i.id === 500)).toEqual({ id: 500, name: 'Vagrant Cap', packMax: 1, upgradable: true });
   expect(catalog.find((i) => i.id === 2001)!.upgradable).toBe(false);
