@@ -88,23 +88,6 @@ export function vipPlace(textWidth: number, capMiddle = CAP_MIDDLE_PX): { left: 
   return { left: textLeft - OUTLINE_PX - VIP_PX, top: Math.round(-ABOVE_PX + capMiddle - STAR_MIDDLE_PX), size: VIP_PX };
 }
 
-/**
- * CUSTOM (owner 2026-12-07, "show monster elements next to the name"): a monster's element icon, V15's own strip
- * (`Icon/Icon_MonElemantkind.inc`, five 16 x 16 frames, fire to earth, frame `eElementType - 1`: the target's and the
- * tooltip's, WndWorld.cpp:2912-2917, tooltip.cpp:686) drawn 14 x 14 just left of the name, its middle on the capitals'
- * middle like the VIP star. Without the picture (the converter has not run) a dot of the element's colour stands in.
- */
-export const ELEMENT_ICONS = 'ui/icon_monelemantkind.png';
-export const ELEMENT_PX = 14;
-const ELEMENT_FRAME_PX = 16;
-const ELEMENT_GAP_PX = 1;
-/** The dot's colours: fire, water, electricity, wind, earth. */
-export const ELEMENT_COLORS = ['#ff6a3d', '#4fb4ff', '#ffe04a', '#8af59a', '#c9945a'] as const;
-export function elementPlace(textWidth: number, capMiddle = CAP_MIDDLE_PX): { left: number; top: number; size: number } {
-  const textLeft = -Math.floor(textWidth / 2) - LEFT_PX;
-  return { left: textLeft - OUTLINE_PX - ELEMENT_GAP_PX - ELEMENT_PX, top: Math.round(-ABOVE_PX + capMiddle - ELEMENT_PX / 2), size: ELEMENT_PX };
-}
-
 /** How far below the text's top the middle of a capital "H" is in the context's font (text baseline 'top'), or the fallback. */
 function capMiddleOf(context: CanvasRenderingContext2D): number {
   context.textBaseline = 'top';
@@ -133,8 +116,6 @@ interface Tag {
   badge: string;
   /** 2026-11-17: the VIP tier it was drawn with (0 for none). */
   vip: number;
-  /** CUSTOM (2026-12-07): the monster element it was drawn with (0 for none). */
-  element: number;
   /** The canvas in CSS pixels. */
   width: number;
   height: number;
@@ -154,8 +135,6 @@ const guildKey = (tag: NameTag): string =>
 export class NameTagLayer {
 
   private readonly tags = new Map<number, Tag>();
-  /** CUSTOM (2026-12-07): the element strip, one picture shared by every tag. */
-  private readonly strips = new Map<string, HTMLImageElement>();
 
   constructor(
     private readonly scene: Scene,
@@ -188,7 +167,7 @@ export class NameTagLayer {
         if (tag !== null && tag.text !== '') this.add(objectId, tag);
         return;
       }
-      if (tag !== null && tag.text === old.text && tag.color === old.color && (tag.mark ?? null) === old.mark && guildKey(tag) === old.guild && (tag.trophy ?? '') === old.trophy && (tag.badge ?? '') === old.badge && (tag.vip ?? 0) === old.vip && (tag.element ?? 0) === old.element) return;
+      if (tag !== null && tag.text === old.text && tag.color === old.color && (tag.mark ?? null) === old.mark && guildKey(tag) === old.guild && (tag.trophy ?? '') === old.trophy && (tag.badge ?? '') === old.badge && (tag.vip ?? 0) === old.vip) return;
       this.remove(objectId);
       if (tag !== null && tag.text !== '') this.add(objectId, tag);
     });
@@ -223,11 +202,6 @@ export class NameTagLayer {
     return this.tags.size;
   }
 
-  /** CUSTOM (2026-12-07): the element the mover's tag shows (1 to 5), 0 for none, null without a tag (the tests' hooks). */
-  elementOf(objectId: number): number | null {
-    return this.tags.get(objectId)?.element ?? null;
-  }
-
   /** 2026-11-10: the text of the mover's tag, or null when it has none (for the tests' hooks). */
   textOf(objectId: number): string | null {
     return this.tags.get(objectId)?.text ?? null;
@@ -260,11 +234,7 @@ export class NameTagLayer {
     const logo = guild?.logo ?? null;
     // 2026-11-17: a VIP star beside the name moves the marks left of the lines one star further left
     const vip = tag.vip ?? null;
-    // CUSTOM (2026-12-07): a monster's element icon left of the name (a monster has no star, logo or trophy)
-    const element = tag.element ?? null;
-    const capMiddle = vip === null && element === null ? CAP_MIDDLE_PX : capMiddleOf(context);
-    const vipAt = vipPlace(textWidth, capMiddle);
-    const elementAt = elementPlace(textWidth, capMiddle);
+    const vipAt = vipPlace(textWidth, vip === null ? CAP_MIDDLE_PX : capMiddleOf(context));
     const shift = vip === null ? 0 : VIP_SHIFT_PX;
     const logoLeft = -Math.floor(wide / 2) - (LOGO_PX + LOGO_GAP_PX) - shift, logoTop = -(LOGO_PX + LOGO_BOTTOM_PX);
     const trophy = tag.trophy ?? null;
@@ -273,13 +243,11 @@ export class NameTagLayer {
     const markLeft = Math.ceil(wide / 2), markTop = -(MARK_PX + MARK_BOTTOM_PX);
     // 2026-11-17 (owner): the weekly banner over all the rest
     const below = Math.min(textTop - OUTLINE_PX, mark === null ? Infinity : markTop, guild === undefined ? Infinity : guildTop - OUTLINE_PX,
-      logo === null ? Infinity : logoTop, trophy === null ? Infinity : trophyAt.top, vip === null ? Infinity : vipAt.top,
-      element === null ? Infinity : elementAt.top);
+      logo === null ? Infinity : logoTop, trophy === null ? Infinity : trophyAt.top, vip === null ? Infinity : vipAt.top);
     const badge = tag.badge ?? null;
     const bannerAt = badge === null ? null : bannerPlace(badge, below);
     const left = Math.min(textLeft - OUTLINE_PX, guild === undefined ? Infinity : guildLeft - OUTLINE_PX, logo === null ? Infinity : logoLeft,
-      trophy === null ? Infinity : trophyAt.left, vip === null ? Infinity : vipAt.left, bannerAt?.left ?? Infinity,
-      element === null ? Infinity : elementAt.left);
+      trophy === null ? Infinity : trophyAt.left, vip === null ? Infinity : vipAt.left, bannerAt?.left ?? Infinity);
     const top = Math.min(below, bannerAt?.top ?? Infinity);
     const right = Math.max(textLeft + textWidth + OUTLINE_PX, mark === null ? -Infinity : markLeft + MARK_PX,
       guild === undefined ? -Infinity : guildLeft + guildWidth + OUTLINE_PX, bannerAt === null ? -Infinity : bannerAt.left + bannerAt.width);
@@ -320,10 +288,8 @@ export class NameTagLayer {
     sprite.visible = false;
     this.scene.add(sprite);
     this.tags.set(objectId, {
-      sprite, texture, maxDistance: tag.maxDistance, ...(tag.selfRange !== undefined ? { selfRange: tag.selfRange } : {}), text: tag.text, color: tag.color, mark, guild: guildKey(tag), trophy: trophy ?? '', badge: badge ?? '', vip: vip ?? 0,
-      element: element ?? 0, width, height,
+      sprite, texture, maxDistance: tag.maxDistance, ...(tag.selfRange !== undefined ? { selfRange: tag.selfRange } : {}), text: tag.text, color: tag.color, mark, guild: guildKey(tag), trophy: trophy ?? '', badge: badge ?? '', vip: vip ?? 0, width, height,
     });
-    if (element !== null) this.drawElement(objectId, texture, context, element, elementAt.left - left, elementAt.top - top);
     // the mark and the logo are drawn into the tag once their pictures are in
     const picture = (key: string | null, x: number, y: number, size: number, height = size): void => {
       const src = key === null ? '' : this.url(key);
@@ -342,39 +308,6 @@ export class NameTagLayer {
     picture(trophy === null ? null : trophyKey(trophy), trophyAt.left, trophyAt.top, trophyAt.size);
     if (badge !== null && bannerAt !== null) picture(badgeKey(badge), bannerAt.left, bannerAt.top, bannerAt.width, bannerAt.height);
     picture(vip === null ? null : vipKey(vip), vipAt.left, vipAt.top, vipAt.size); // 2026-11-17
-  }
-
-  /**
-   * CUSTOM (2026-12-07): the element icon at (`x`, `y`) of the tag's canvas. One strip picture is loaded for every tag
-   * (`strips`), not one per monster; without it a dot of the element's colour, outlined as the text is.
-   */
-  private drawElement(objectId: number, texture: CanvasTexture, context: CanvasRenderingContext2D, element: number, x: number, y: number): void {
-    const src = this.url(ELEMENT_ICONS);
-    if (src === '') {
-      context.beginPath();
-      context.arc(x + ELEMENT_PX / 2, y + ELEMENT_PX / 2, ELEMENT_PX / 2 - 2, 0, 2 * Math.PI);
-      context.fillStyle = ELEMENT_COLORS[element - 1] ?? '#ffffff';
-      context.fill();
-      context.lineWidth = 1.5;
-      context.strokeStyle = OUTLINE_COLOR;
-      context.stroke();
-      texture.needsUpdate = true;
-      return;
-    }
-    let strip = this.strips.get(src);
-    if (strip === undefined) {
-      strip = new Image();
-      strip.src = src;
-      this.strips.set(src, strip);
-    }
-    const image = strip;
-    const draw = (): void => {
-      if (this.tags.get(objectId)?.texture !== texture) return; // the tag was drawn again or dropped meanwhile
-      context.drawImage(image, (element - 1) * ELEMENT_FRAME_PX, 0, ELEMENT_FRAME_PX, ELEMENT_FRAME_PX, x, y, ELEMENT_PX, ELEMENT_PX);
-      texture.needsUpdate = true;
-    };
-    if (image.complete && image.naturalWidth > 0) draw();
-    else image.addEventListener('load', draw, { once: true });
   }
 
   private remove(objectId: number): void {
