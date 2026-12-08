@@ -37,6 +37,8 @@ import { processPart } from './process';
 
 /** The bots' gateway takes only this origin, and listens on 127.0.0.1 alone. */
 const ORIGIN = 'http://townbots.localhost';
+/** 2026-12-09: a stop ends the program after this long at the most (deploy\Common.ps1's NSSM wait is 8 s). */
+const STOP_DEADLINE_MS = 5_000;
 
 /** The bots' own gateway: the public one's routes, on loopback only, for one origin, with room for every bot. */
 function botGatewayConfig(settings: TownBotsSettings): { config: GatewayConfig; certifierAddress: string } {
@@ -219,6 +221,13 @@ async function main(): Promise<void> {
     clearInterval(talkTimer);
     saveStock();
     log('stopping: every bot leaves');
+    // 2026-12-09 (owner: the services took minutes to stop): a leave waits for the server to close the connection, so
+    // the program ends itself after 5 s whatever is still open (the stock file is written above; a bot still in the
+    // game drops out as a closed game would). NSSM waits 8 s before ending it (deploy\Common.ps1 $TownBotsStopMs).
+    setTimeout(() => {
+      log('stopping: 5 s up, ending now');
+      process.exit(0);
+    }, STOP_DEADLINE_MS).unref();
     void runner.stop().then(() => gateway.close()).finally(() => process.exit(0));
   };
   process.on('SIGINT', stop);
