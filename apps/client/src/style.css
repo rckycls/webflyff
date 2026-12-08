@@ -1097,6 +1097,13 @@ fieldset:disabled .btn {
   background-repeat: no-repeat;
 }
 
+/* owner 2026-12-08: the clicked monster's element, top left over the gauge (V15's 1.5 x 16 px icon) */
+.hud-target-element {
+  position: absolute;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+}
+
 /* 2026-11-11, layered boss HP: "xN" (the bars left) right of the gauge, as the rebuilt Neuz draws it */
 .hud-target-bars {
   position: absolute;

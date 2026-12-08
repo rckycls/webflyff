@@ -288,6 +288,28 @@ describe('TargetBar (CWndWorld::RenderSelectObj, WndWorld.cpp:2716-2931)', () =>
     expect(arrow(target).style.backgroundImage).toContain('/assets/ui/lvdn2.png');
   });
 
+  // owner 2026-12-08: the element shows here alone, for the clicked monster, not beside every name (WndWorld.cpp:2905-2917)
+  it("the clicked monster's element icon, frame eElementType - 1, over the gauge; none for no element or a player", () => {
+    const icon = (target: TargetBar): HTMLElement => target.element.querySelector<HTMLElement>('.hud-target-element')!;
+    const withElement = (element: number): TargetBar => {
+      const target = new TargetBar(art, new Map([[31, { ...MOVERS.get(31)!, element }]]));
+      layer().append(target.element);
+      target.update(monster(31), 1, TEXTS);
+      return target;
+    };
+    const fire = withElement(1);
+    expect(icon(fire).hidden).toBe(false);
+    expect(icon(fire).style.backgroundImage).toContain('/assets/ui/icon_monelemantkind.png');
+    expect(icon(fire).style.backgroundPosition).toBe('0px 0px');
+    expect(icon(fire).style.width).toBe('24px');
+    expect(icon(withElement(5)).style.backgroundPosition).toBe('-96px 0px');
+    expect(icon(withElement(0)).hidden).toBe(true);
+    expect(icon(withElement(6)).hidden).toBe(true);
+    // the same bar moving to a player hides it again
+    fire.update(moverFrom(addedPlayer(8, { name: 'Bob', level: 1 }, {}), gameData()), 1, TEXTS);
+    expect(icon(fire).hidden).toBe(true);
+  });
+
   it('no bar for a peaceful NPC or nothing; a player in white with <Lvl ??> 20 levels up; a hidden level shows the name alone', () => {
     const target = bar();
     target.update(moverFrom(addedNpc(7, 40, {}, { belligerence: Belli.PEACEFUL }), gameData()), 1, TEXTS);

@@ -35,7 +35,7 @@ const FLY_LEVEL = 20;
 export interface HudData {
   texts: Texts;
   exp: readonly ExpRow[];
-  movers: ReadonlyMap<number, Pick<WebMover, 'hideLevel' | 'level'>>;
+  movers: ReadonlyMap<number, Pick<WebMover, 'hideLevel' | 'level' | 'element'>>;
 }
 
 export class Hud {
