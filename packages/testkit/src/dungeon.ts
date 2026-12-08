@@ -13,16 +13,26 @@ const KIND_BYTE: Record<ChestKind, number> = { bronze: 0, silver: 1, gold: 2, pl
 const STATE_BYTE: Record<DungeonReadyMember['state'], number> = { waiting: 0, ready: 1, notReady: 2, cannot: 3 };
 
 /** 2026-12-06: RunDungeon.lua's three (the World sends "Normal" x1 for a dungeon without any). */
-/** 2026-12-08: levels 60 / 80 / 120, Medium's and Hard's bosses HP x5 and damage x5. */
+/** 2026-12-08: levels 60 / 80 / 120. 2026-12-09: the bosses' HP per bar in 1 / 2 / 4 stacked bars, damage x1 / x2 / x4. */
 export const DARK_IVILLIS_DIFFICULTIES: readonly DungeonDifficulty[] = Object.freeze([
-  { name: 'Easy', hp: 100, damage: 100, exp: 100, bossDrops: 1, minLevel: 60, bossHp: 0, bossDamage: 0 },
-  { name: 'Medium', hp: 200, damage: 200, exp: 200, bossDrops: 1, minLevel: 80, bossHp: 500, bossDamage: 500 },
-  { name: 'Hard', hp: 400, damage: 400, exp: 400, bossDrops: 2, minLevel: 120, bossHp: 500, bossDamage: 500 },
+  {
+    name: 'Easy', hp: 100, damage: 100, exp: 100, bossDrops: 1, minLevel: 60,
+    bossDamage: 100, midBossHp: 1_250_000, finalBossHp: 3_750_000, bossBars: 1,
+  },
+  {
+    name: 'Medium', hp: 300, damage: 300, exp: 200, bossDrops: 1, minLevel: 80,
+    bossDamage: 200, midBossHp: 2_500_000, finalBossHp: 7_500_000, bossBars: 2,
+  },
+  {
+    name: 'Hard', hp: 800, damage: 800, exp: 400, bossDrops: 2, minLevel: 120,
+    bossDamage: 400, midBossHp: 5_000_000, finalBossHp: 15_000_000, bossBars: 4,
+  },
 ]);
 
-/** A difficulty as a test writes it: 2026-12-08's level (absent: the dungeon's) and boss rates (absent: 0) may be left out. */
-export type DungeonDifficultyInput = Omit<DungeonDifficulty, 'minLevel' | 'bossHp' | 'bossDamage'>
-  & Partial<Pick<DungeonDifficulty, 'minLevel' | 'bossHp' | 'bossDamage'>>;
+type DifficultyExtra = 'minLevel' | 'bossDamage' | 'midBossHp' | 'finalBossHp' | 'bossBars';
+
+/** A difficulty as a test writes it: 2026-12-08's level (absent: the dungeon's) and the boss fields (absent: 0) may be left out. */
+export type DungeonDifficultyInput = Omit<DungeonDifficulty, DifficultyExtra> & Partial<Pick<DungeonDifficulty, DifficultyExtra>>;
 
 /**
  * A list row as a test writes it: the difficulties may be left out (one "Normal" x1, as the World's default), and the
@@ -44,7 +54,8 @@ export function writeDungeonList(objectId: number, dungeons: readonly DungeonEnt
     w.u8(difficulties.length);
     for (const k of difficulties) {
       w.string(k.name).u16(k.hp).u16(k.damage).u16(k.exp).u8(k.bossDrops)
-        .u16(k.minLevel ?? d.minLevel).u16(k.bossHp ?? 0).u16(k.bossDamage ?? 0);
+        .u16(k.minLevel ?? d.minLevel).u16(k.bossDamage ?? 0)
+        .u32(k.midBossHp ?? 0).u32(k.finalBossHp ?? 0).u8(k.bossBars ?? 0);
     }
     w.string(d.description ?? '');
   }

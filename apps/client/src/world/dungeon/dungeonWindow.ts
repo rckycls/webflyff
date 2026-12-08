@@ -164,13 +164,30 @@ export function levelText(minLevel: number, maxLevel = 0): string {
   return maxLevel > 0 ? `Lv ${minLevel}-${maxLevel}` : `Lv ${minLevel}+`;
 }
 
-/** "Lv 120+ · HP x4 · Damage x4 · EXP x4 · Boss drops x2 · Bosses HP x5, damage x5" (the last with boss rates only). */
+/** One boss's HP: "5,000,000 HP x4 bars" (owner 2026-12-09: stacked bars, as Razgul's), "1,250,000 HP" with one bar. */
+function bossHpText(hp: number, bars: number): string {
+  const text = `${hp.toLocaleString('en-US')} HP`;
+  return bars > 1 ? `${text} x${bars} bars` : text;
+}
+
+/**
+ * "Lv 60+ · HP x1 · Damage x1 · EXP x1 · Boss drops x1"; owner 2026-12-09, a difficulty with its own boss HP (SetBossHp):
+ * "Lv 120+ · Monsters HP x2, damage x2 · EXP x4 · Boss drops x2 · Mid-bosses 5,000,000 HP x4 bars · Final boss 15,000,000
+ * HP x4 bars · Bosses damage x4".
+ */
 export function difficultyText(difficulty: DungeonDifficulty): string {
-  const parts = [
-    levelText(difficulty.minLevel), `HP ${rateText(difficulty.hp)}`, `Damage ${rateText(difficulty.damage)}`,
-    `EXP ${rateText(difficulty.exp)}`, `Boss drops x${difficulty.bossDrops}`,
-  ];
-  if (difficulty.bossHp > 0) parts.push(`Bosses HP ${rateText(difficulty.bossHp)}, damage ${rateText(difficulty.bossDamage)}`);
+  const bossHp = difficulty.bossBars > 0;
+  const parts = [levelText(difficulty.minLevel)];
+  if (bossHp) parts.push(`Monsters HP ${rateText(difficulty.hp)}, damage ${rateText(difficulty.damage)}`);
+  else parts.push(`HP ${rateText(difficulty.hp)}`, `Damage ${rateText(difficulty.damage)}`);
+  parts.push(`EXP ${rateText(difficulty.exp)}`, `Boss drops x${difficulty.bossDrops}`);
+  if (bossHp) {
+    parts.push(
+      `Mid-bosses ${bossHpText(difficulty.midBossHp, difficulty.bossBars)}`,
+      `Final boss ${bossHpText(difficulty.finalBossHp, difficulty.bossBars)}`,
+    );
+  }
+  if (difficulty.bossDamage > 0) parts.push(`Bosses damage ${rateText(difficulty.bossDamage)}`);
   return parts.join(' · ');
 }
 

@@ -16,14 +16,23 @@ const OWN = 7;
 const IVILLIS: DungeonEntry = {
   worldId: 245, name: 'Ivillis Dungeon', kind: 'daily', minLevel: 45, maxLevel: 70, minPlayers: 1, maxPlayers: 4,
   clearsPerReset: 1, myClears: 0, secondsToReset: 3600,
-  difficulties: [{ name: 'Normal', hp: 100, damage: 100, exp: 100, bossDrops: 1, minLevel: 45, bossHp: 0, bossDamage: 0 }],
+  difficulties: [{ name: 'Normal', hp: 100, damage: 100, exp: 100, bossDrops: 1, minLevel: 45, bossDamage: 0, midBossHp: 0, finalBossHp: 0, bossBars: 0 }],
   description: '',
 };
 /** 2026-12-06: RunDungeon.lua's three. */
 const THREE: DungeonDifficulty[] = [
-  { name: 'Easy', hp: 100, damage: 100, exp: 100, bossDrops: 1, minLevel: 60, bossHp: 0, bossDamage: 0 },
-  { name: 'Medium', hp: 200, damage: 200, exp: 200, bossDrops: 1, minLevel: 80, bossHp: 500, bossDamage: 500 },
-  { name: 'Hard', hp: 400, damage: 400, exp: 400, bossDrops: 2, minLevel: 120, bossHp: 500, bossDamage: 500 },
+  {
+    name: 'Easy', hp: 100, damage: 100, exp: 100, bossDrops: 1, minLevel: 60,
+    bossDamage: 100, midBossHp: 1_250_000, finalBossHp: 3_750_000, bossBars: 1,
+  },
+  {
+    name: 'Medium', hp: 300, damage: 300, exp: 200, bossDrops: 1, minLevel: 80,
+    bossDamage: 200, midBossHp: 2_500_000, finalBossHp: 7_500_000, bossBars: 2,
+  },
+  {
+    name: 'Hard', hp: 800, damage: 800, exp: 400, bossDrops: 2, minLevel: 120,
+    bossDamage: 400, midBossHp: 5_000_000, finalBossHp: 15_000_000, bossBars: 4,
+  },
 ];
 
 type Ready = Extract<DungeonMessage, { type: 'dungeonReady'; open: true }>;
