@@ -30,7 +30,7 @@ import type { StatCounts } from '../src/world/hud/characterWindow';
 import { ReviveWindow } from '../src/world/hud/reviveWindow';
 import { SkillWindow, skillTooltip } from '../src/world/hud/skillWindow';
 import type { SkillHand } from '../src/world/hud/skillWindow';
-import { QUICK_BAR, QUICK_SLOTS, TaskBar, actionPointLit, taskBarLayout } from '../src/world/hud/taskBar';
+import { QUICK_BAR, QUICK_SLOTS, TaskBar, actionPointLit, actionPointShade, taskBarLayout } from '../src/world/hud/taskBar';
 import type { TaskBarActions, TaskBarData } from '../src/world/hud/taskBar';
 import { MENU_MAX_LINES } from '../src/world/hud/taskMenu';
 import { terrainGround } from '../src/world/sim/collision';
@@ -898,15 +898,18 @@ describe('TaskBar (CWndTaskBar, WndTaskBar.cpp)', () => {
     const bar = taskBarOn();
     const data: TaskBarData = { ...BAR_DATA, skills: SKILLS, skillCooldown: (i) => { asked.push(i); return i === 0 ? 0.25 : null; } };
     bar.update(own, data);
-    for (const cooling of [slot(bar, 'applet', 0), slot(bar, 'item', 3)]) {
+    // 2026-12-08 (owner: "make action slot cooldown proper"): the action slot's skill too, inside its own square (custom:
+    // Neuz left the action slot's RenderCollTime commented out, :1022-1024); its empty slots none
+    for (const cooling of [slot(bar, 'applet', 0), slot(bar, 'item', 3), slot(bar, 'queue', 0)]) {
       expect(cooling.hasAttribute('data-cooling')).toBe(true);
       expect(cooling.style.getPropertyValue('--cool-done')).toBe('25%');
     }
     expect(slot(bar, 'item', 4).hasAttribute('data-cooling')).toBe(false);
-    // the action slot's queue draws none (Neuz's draws no RenderCollTime there)
-    expect(slot(bar, 'queue', 0).hasAttribute('data-cooling')).toBe(false);
+    expect(slot(bar, 'queue', 1).hasAttribute('data-cooling')).toBe(false);
     bar.update(own, { ...data, skillCooldown: () => null });
     expect(slot(bar, 'item', 3).hasAttribute('data-cooling')).toBe(false);
+    // gone the moment the skill is ready
+    expect(slot(bar, 'queue', 0).hasAttribute('data-cooling')).toBe(false);
     expect(asked).toContain(1);
   });
 
@@ -1142,21 +1145,50 @@ describe('TaskBar (CWndTaskBar, WndTaskBar.cpp)', () => {
     expect(action.style.backgroundImage).toBe('url("/assets/ui/icon_actionskill.png")');
     action.click();
     expect(calls).toEqual(['useActionSlot']);
-    // 0 points: the four slots after the first are shaded; 25: two lit; 100 and more: none shaded
-    const shade = bar.element.querySelector<HTMLElement>('.hud-taskbar-ap')!;
-    expect([shade.style.left, shade.style.width, shade.style.height]).toEqual(['666px', '112px', '30px']);
-    own.taskBar = { ...NEW_BAR, actionPoint: 25 };
-    bar.update(own, BAR_DATA);
-    expect([shade.style.left, shade.style.width]).toEqual(['722px', '56px']);
-    own.taskBar = { ...NEW_BAR, actionPoint: 150 };
-    bar.update(own, BAR_DATA);
-    expect(shade.style.width).toBe('0px');
+    // 2026-12-08 (owner: "make action slot cooldown proper"): the shade is each skill's own, inside its square (the share
+    // lit, `--ap-lit`; null when the slot is not shaded), never one box across the slots nor over an empty slot. Four
+    // skills: 0 points, the three after the first dark; 25, two lit; 30, the fourth 5 of its 28 px lit (Neuz's box began
+    // 5 px into its icon and ran on over the empty fifth slot); 100 and more, none shaded
+    const data = { ...BAR_DATA, skills: SKILLS };
+    const queue = [0, 1, 2, 0].map((skill, i) => shortcut(ShortcutKind.SKILL, skill, i, 2));
+    const shades = (actionPoint: number) => {
+      own.taskBar = { ...NEW_BAR, queue, actionPoint };
+      bar.update(own, data);
+      return [0, 1, 2, 3, 4].map((i) => {
+        const ap = slot(bar, 'queue', i).querySelector<HTMLElement>('.hud-slot-ap')!;
+        return ap.hidden ? null : ap.style.getPropertyValue('--ap-lit');
+      });
+    };
+    expect(bar.element.querySelector('.hud-taskbar-ap')).toBeNull();
+    expect(shades(0)).toEqual([null, '0%', '0%', '0%', null]);
+    expect(shades(25)).toEqual([null, null, null, '0%', null]);
+    expect(shades(30)).toEqual([null, null, null, '17.9%', null]);
+    expect(shades(150)).toEqual([null, null, null, null, null]);
+    // the shade is in the slot, so it moves and scales with it
+    expect(slot(bar, 'queue', 3).querySelector('.hud-slot-ap')).not.toBeNull();
   });
 });
 
 describe('actionPointLit (the lit width of the action slot, WndTaskBar.cpp:1037-1053)', () => {
   it('is 28 px a step: 10, 25, 50 and 100 points light one, two, three and four slots, in int arithmetic', () => {
     expect([0, 5, 9, 10, 17, 25, 49, 50, 75, 100].map(actionPointLit)).toEqual([0, 14, 25, 28, 41, 56, 82, 84, 98, 112]);
+  });
+});
+
+describe('actionPointShade (2026-12-08: the share of each action slot the action points leave dark)', () => {
+  it("cuts Neuz's one box from the second slot to the fifth's end into each slot's own share", () => {
+    const shades = (actionPoint: number) => [0, 1, 2, 3, 4].map((i) => Math.round(actionPointShade(i, actionPoint) * 28));
+    // in px of each 28 px slot: the first never; 0 points the four after it; each step lights one more
+    expect(shades(0)).toEqual([0, 28, 28, 28, 28]);
+    expect(shades(5)).toEqual([0, 14, 28, 28, 28]);
+    expect(shades(10)).toEqual([0, 0, 28, 28, 28]);
+    expect(shades(30)).toEqual([0, 0, 0, 23, 28]);
+    expect(shades(75)).toEqual([0, 0, 0, 0, 14]);
+    expect(shades(100)).toEqual([0, 0, 0, 0, 0]);
+    // summed, the same width as Neuz's box (SKILL_SIZE * 4 - nAP2Size)
+    for (const ap of [0, 7, 17, 30, 49, 63, 99, 100]) {
+      expect(shades(ap).reduce((a, b) => a + b, 0)).toBe(112 - actionPointLit(ap));
+    }
   });
 });
 

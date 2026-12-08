@@ -1307,11 +1307,15 @@ fieldset:disabled .btn {
   display: block;
 }
 
-/* the action points not reached yet: ARGB( 0x7f, 0, 0, 0 ) over the action slot */
-.hud-taskbar-ap {
+/* the action points not reached yet: ARGB( 0x7f, 0, 0, 0 ) over the action slot. 2026-12-08 (owner: "make action slot
+   cooldown proper"): inside each skill's own square (taskBar.ts actionPointShade), not one flat box across the slots; the
+   slot being reached clears from 12 o'clock clockwise as the points grow, as the bars' cool-down sweep does
+   ([data-cooling]); an empty slot is not shaded */
+.hud-slot-ap {
   position: absolute;
-  background: rgba(0, 0, 0, 0.498);
+  inset: 0;
   pointer-events: none;
+  background: conic-gradient(transparent 0 var(--ap-lit, 0%), rgba(0, 0, 0, 0.498) var(--ap-lit, 0%) 100%);
 }
 
 /* The Start menu (CWndTaskMenu): WndTaskMenu.tga in three slices (its top edge, the lines' rows, its bottom edge) and its

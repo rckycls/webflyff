@@ -437,6 +437,18 @@ export function actionPointLit(actionPoint: number): number {
 }
 
 /**
+ * 2026-12-08 (owner: "make action slot cooldown proper"): the share (0 to 1) of action slot `slot`'s square the action
+ * points do not light yet. Neuz shades one flat rectangle from `SKILL_SIZE + nAP2Size` to the fifth slot's end, whatever
+ * the slots hold (`OnDraw`, :1035-1060): between two steps it starts inside a skill's icon and runs on over the empty slots,
+ * which read as a broken cool-down. Here each slot holding a skill takes its own part of that rectangle, inside its square
+ * (style.css `.hud-slot-ap`): the first slot never, a slot past the lit width whole, the slot being lit the rest.
+ */
+export function actionPointShade(slot: number, actionPoint: number): number {
+  if (slot <= 0) return 0;
+  return Math.min(1, Math.max(0, (SKILL_SIZE * slot - actionPointLit(actionPoint)) / SKILL_SIZE));
+}
+
+/**
  * What a slot shows: its kind ('' for an empty one), greyed or not, its icon (an asset key), its count and hotkey, and its
  * name (for a screen reader: what `PutTooTip` would say first; '' for none).
  */
@@ -475,6 +487,8 @@ interface SlotElement {
   count: HTMLElement;
   hotkey: HTMLElement;
   shown: string | null;
+  /** 2026-12-08: an action slot's shade of the action points not reached yet (`actionPointShade`). */
+  ap?: HTMLElement;
 }
 
 /** Whether the key comes from a field being typed in, which the game's keys leave alone. */
@@ -511,7 +525,6 @@ export class TaskBar {
   private readonly down: HTMLButtonElement;
   private readonly number: HTMLElement;
   private readonly action: HTMLButtonElement;
-  private readonly shade: HTMLElement;
   /** The rows a carried shortcut may go to, lit (`OnDraw`, :769-819). */
   private readonly litItem: HTMLElement;
   private readonly litQueue: HTMLElement;
@@ -616,8 +629,6 @@ export class TaskBar {
     // the action slot's button (SHORTCUT_SKILLFUN, `m_pTexture`, :1196): ObjectExecutor calls CWndWorld::UseSkill
     this.action = this.button('hud-taskbar-action', () => this.actions.useActionSlot());
     this.action.style.backgroundImage = themeUrl(art, 'icon_ActionSkill.dds');
-    this.shade = doc.createElement('div');
-    this.shade.className = 'hud-taskbar-ap';
     this.litItem = doc.createElement('div');
     this.litQueue = doc.createElement('div');
     for (const [lit, row] of [[this.litItem, 'item'], [this.litQueue, 'queue']] as const) {
@@ -970,15 +981,22 @@ export class TaskBar {
     this.appletSlots.forEach((slot, i) => { this.draw(slot, view(applets, i)); drawCooldown(slot.element, cooling(applets[i])); });
     const bar = items[this.slotIndex]!;
     this.itemSlots.forEach((slot, i) => { this.draw(slot, view(bar, i)); drawCooldown(slot.element, cooling(bar[i])); });
-    // m_nCurQueueNum slots of the action slot (:1017-1032)
-    this.queueSlots.forEach((slot, i) => this.draw(slot, i < queueCount ? view(queue, i) : EMPTY_VIEW));
+    // m_nCurQueueNum slots of the action slot (:1017-1032). 2026-12-08 (owner: "make action slot cooldown proper"): each
+    // skill's square takes its part of the action points' shade (`actionPointShade`), and its skill's cool-down sweeps over
+    // it as on the bars (custom: Neuz left the action slot's RenderCollTime commented out, :1022-1024)
+    const actionPoint = message?.actionPoint ?? 0;
+    this.queueSlots.forEach((slot, i) => {
+      const held = i < queueCount;
+      this.draw(slot, held ? view(queue, i) : EMPTY_VIEW);
+      drawCooldown(slot.element, held ? cooling(queue[i]) : null);
+      this.drawActionPointShade(slot, held && own !== undefined ? actionPointShade(i, actionPoint) : 0);
+    });
     // 2026-11-12: the phone's quick slots, bar 8's first slots whatever bar is shown
     const quickBar = items[QUICK_BAR]!;
     this.quick.forEach((slot, i) => { this.draw(slot, view(quickBar, i)); drawCooldown(slot.element, cooling(quickBar[i])); });
     this.quickRemove.textContent = data.texts?.get(REMOVE_TEXT)?.text || 'Remove';
     const number = String(this.slotIndex + 1);
     if (this.number.textContent !== number) this.number.textContent = number;
-    this.drawActionPoints(message?.actionPoint ?? 0);
     // the action slot's button is called what its tooltip says (`PutTooTip`'s SHORTCUT_SKILLFUN, :678-682)
     const actionName = data.texts?.get('TID_GAME_SKILLSHORTCUT')?.text ?? '';
     if (actionName !== '' && this.action.getAttribute('aria-label') !== actionName) {
@@ -1177,15 +1195,20 @@ export class TaskBar {
   }
 
   /**
-   * The action points over the action slot (`OnDraw`, `WndTaskBar.cpp:1035-1060`): from its second slot on, what
-   * `actionPointLit` leaves unlit is shaded with `ARGB( 0x7f, 0, 0, 0 )`, `SKILL_SIZE + 2` px high.
+   * The action points over an action slot (`OnDraw`, `WndTaskBar.cpp:1035-1060`, `ARGB( 0x7f, 0, 0, 0 )`), inside its
+   * square (2026-12-08): `unlit` of it (`actionPointShade`) shaded, cleared from 12 o'clock clockwise as the points grow
+   * (style.css `.hud-slot-ap`); none at 0.
    */
-  private drawActionPoints(actionPoint: number): void {
-    const lit = actionPointLit(actionPoint);
-    const width = `${Math.max(0, SKILL_SIZE * 4 - lit)}px`;
-    const left = `${this.layout.queueX + SKILL_SIZE + lit}px`;
-    if (this.shade.style.width !== width) this.shade.style.width = width;
-    if (this.shade.style.left !== left) this.shade.style.left = left;
+  private drawActionPointShade(slot: SlotElement, unlit: number): void {
+    const ap = slot.ap;
+    if (ap === undefined) return;
+    if (unlit <= 0) {
+      if (!ap.hidden) ap.hidden = true;
+      return;
+    }
+    const lit = `${Math.round((1 - unlit) * 1000) / 10}%`;
+    if (ap.style.getPropertyValue('--ap-lit') !== lit) ap.style.setProperty('--ap-lit', lit);
+    if (ap.hidden) ap.hidden = false;
   }
 
   /**
@@ -1307,8 +1330,6 @@ export class TaskBar {
     this.number.style.top = `${layout.up.bottom - 2}px`;
     // the action slot's button left of it, 5 px apart (:1011-1012)
     this.place(this.action, layout.queueX - ICON_SIZE - 5, SLOT_TOP, ICON_SIZE, ICON_SIZE);
-    this.shade.style.top = `${SLOT_TOP}px`;
-    this.shade.style.height = `${SKILL_SIZE + 2}px`;
     this.place(this.litItem, layout.itemX - 6, LIT.top, ITEM_ROW_WIDTH + 12, LIT.height);
     this.place(this.litQueue, layout.queueX - 3, LIT.top, QUEUE_ROW_WIDTH + 7, LIT.height);
 
@@ -1338,12 +1359,19 @@ export class TaskBar {
       slot.element.addEventListener('pointerdown', () => this.hideItemTip());
     });
     this.queueSlots = this.makeSlots('queue', MAX_SLOT_QUEUE, layout.queueX, SKILL_SIZE, (i) => this.pressQueueSlot(i));
+    // 2026-12-08: each action slot's own shade of the action points, over its icon (drawActionPointShade)
+    for (const slot of this.queueSlots) {
+      slot.ap = this.doc.createElement('span');
+      slot.ap.className = 'hud-slot-ap';
+      slot.ap.hidden = true;
+      slot.element.append(slot.ap);
+    }
     for (const [row, slots] of [['item', this.itemSlots], ['queue', this.queueSlots]] as const) {
       slots.forEach((slot, i) => this.editable(slot.element, row, i));
     }
-    // the lit rows, then the shade over the action slot
+    // the lit rows
     strip.append(...[...this.appletSlots, ...this.itemSlots, ...this.queueSlots].map((slot) => slot.element), this.litItem,
-      this.litQueue, this.shade);
+      this.litQueue);
   }
 
   /** `count` slots of `size` px from `left`, `size` apart, at the rows' top. */
