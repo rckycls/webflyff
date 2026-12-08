@@ -5,12 +5,19 @@
 //   CWndInventory::OnChildNotify          _Interface/WndField.cpp:2351-2398     the materials that start it
 //   CWndItemCtrl::OnLButtonDown           _Interface/WndItemCtrl.cpp:852-922    the smelt safety box
 //   CWndInventory::RunUpgrade             WndField.cpp:13284-13572              each material's target and refusals
-//   CWndInventory::Process                WndField.cpp:1664-1745                4 s on, the packet of each
+//   CWndInventory::Process                WndField.cpp:1664-1745                the wait, the packet of each
 //   CItemElem::IsDiceRefineryAble ...     _Common/Item.cpp:359-380, 694-742     the targets' kinds
 
 import type { WebItemProp } from '@flyffweb/formats';
 import type { InventoryItem } from '@flyffweb/protocol';
 import { IK3_WINGCARD, MAX_PIERCING_WING_CAPE, isWingCapeId } from './wingCards';
+
+/**
+ * Custom (owner 2026-12-08, "make upgrading/awakening speed 3x faster"): each client wait of an upgrade or an awakening
+ * is Neuz's time divided by this: the bag cursor's `SEC( 4 )` (`UPGRADE_WAIT_MS`), Safe Upgrade's `ENCHANT_TIME` between
+ * its sends, and Jewel Setting's START turn. The World has no wait of its own for these; rates, costs and results stay.
+ */
+export const UPGRADE_SPEED = 3;
 
 /** What a material sends: ENCHANT, ULTIMATE_ENCHANTWEAPON, PIERCING, RANDOMSCROLL or DO_USE_ITEM_TARGET. */
 export type UpgradeKind = 'enchant' | 'ultimate' | 'piercing' | 'randomScroll' | 'target';

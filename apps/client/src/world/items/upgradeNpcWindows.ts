@@ -4,7 +4,8 @@
 //
 //   Window             Neuz                                                  sends
 //   APP_PIERCING       CWndPiercing (_Interface/WndPiercing.cpp)              PIERCING_SIZE 0xf000d008 after its box
-//   APP_SMELT_SAFETY   CWndSmeltSafety (_Interface/WndField.cpp:23619-25234)  SMELT_SAFETY 0x70007000 every 2 s; the answer
+//   APP_SMELT_SAFETY   CWndSmeltSafety (_Interface/WndField.cpp:23619-25234)  SMELT_SAFETY 0x70007000 every 2 s (0.67 s
+//                                                                             since 2026-12-08, x3 speed); the answer
 //                                                                             SMELT_SAFETY 0x9900 moves its row on
 //
 // Items go in by a drop from the bag, or a double-click (a phone's Use) on a bag item while the window is open; the bag
@@ -21,6 +22,7 @@ import { PIERCING } from './itemWindowLayouts';
 import { slotTooltip } from './npcWindowKit';
 import { MAX_PIERCING_WING_CAPE, isWingCapeId } from './wingCards';
 import { GREATER_SMELT } from './newScrolls';
+import { UPGRADE_SPEED } from './upgradeItems';
 
 const NULL_ID = 0xffffffff;
 /** The Moonstones (II_GEN_MAT_MOONSTONE, _1), the Sunstones (ORICHALCUM01, _1), Shining Oricalkum (ORICHALCUM02). */
@@ -297,9 +299,12 @@ export class PiercingWindow {
 /** The safe upgrade's modes (`WND_NORMAL`, `WND_ACCESSARY`, `WND_PIERCING`; 2026-11-11 `WND_ELEMENT`, WndField.h:2471-2475). */
 export type SafetyMode = 'normal' | 'accessory' | 'piercing' | 'element';
 
-/** `SMELT_MAX`: the rows; `ENCHANT_TIME`: 2 s between the sends; the rows' pitch and the result bar's width. */
+/**
+ * `SMELT_MAX`: the rows; `ENCHANT_TIME`: 2 s between the sends, custom (owner 2026-12-08) a third of it, 667 ms
+ * (`UPGRADE_SPEED`); the rows' pitch and the result bar's width.
+ */
 const SMELT_MAX = 10;
-const ENCHANT_TIME = 2000;
+export const ENCHANT_TIME = Math.round(2000 / UPGRADE_SPEED);
 const ROW_TOP = 60;
 const ROW_PITCH = 42;
 const BAR_WIDTH = 168;
@@ -395,7 +400,7 @@ export function smeltSafetyLayout(mode: SafetyMode): ResLayout {
 
 /**
  * CWndSmeltSafety: the item to upgrade, ten rows of a material, a protection scroll and (Safe Upgrade) a smelting scroll;
- * START sends a row every 2 s until the goal, the rows or STOP; each answer marks its row and moves on.
+ * START sends a row every `ENCHANT_TIME` until the goal, the rows or STOP; each answer marks its row and moves on.
  */
 export class SmeltSafetyWindow {
   private window: ResWindow | null = null;
@@ -558,7 +563,7 @@ export class SmeltSafetyWindow {
     this.refresh();
   }
 
-  /** One frame (`Process`, :23880-23967): the run's stops, then each 2 s a row's send. */
+  /** One frame (`Process`, :23880-23967): the run's stops, then each `ENCHANT_TIME` a row's send. */
   step(): void {
     if (!this.isOpen || !this.running || this.target === null || this.timer === null) {
       this.drawGauge(0);
@@ -569,6 +574,12 @@ export class SmeltSafetyWindow {
     if (this.mode === 'piercing' && (this.host.own()?.gold ?? 0) < PIERCING_COST) {
       this.host.say('TID_GAME_LACKMONEY');
       this.stop();
+    }
+    // 2026-12-08 (x3 speed): a run just stopped sends nothing more. Neuz goes on to the send in the same Process, which
+    // the shorter wait makes likelier to meet (a late answer reaching the goal as the next row's time is up).
+    if (!this.running) {
+      this.drawGauge(0);
+      return;
     }
     if (this.timer.end < now) {
       this.resultSwitch = false;
@@ -647,7 +658,7 @@ export class SmeltSafetyWindow {
     };
   }
 
-  /** START (:24052-24218): its refusals in Neuz's order, or the run begins (the first send 2 s on). */
+  /** START (:24052-24218): its refusals in Neuz's order, or the run begins (the first send `ENCHANT_TIME` on). */
   private start(): void {
     if (this.running) return;
     if (this.target === null) {

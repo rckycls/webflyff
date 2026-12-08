@@ -136,7 +136,7 @@ test('Create Jewels breaks a weapon into Rubies; Jewel Setting sets a Ruby in th
   }
   await settingStart.click();
   await expect(settingStart).toBeDisabled();
-  // START's turn: about 6 s, then the weapon and the jewel
+  // START's turn: about 2 s (6 s in Neuz, x3 speed since 2026-12-08), then the weapon and the jewel
   await expect.poll(() => sentOf(gateway, SETGEM).length, { timeout: 15_000 }).toBe(1);
   expect(words(gateway, SETGEM)).toEqual([4, 5]);
   gateway.pushCache(script.later([

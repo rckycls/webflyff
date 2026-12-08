@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 // The Upgrade Specialist's Piercing and Safe Upgrade windows (2026-11-05, items/upgradeNpcWindows.ts): their slots and
-// rows, the packets, and the safe upgrade's 2 s run and its answers.
+// rows, the packets, and the safe upgrade's run (a row each ENCHANT_TIME: 2 s in Neuz, a third since 2026-12-08) and its
+// answers.
 
 import { afterEach, describe, expect, it } from 'vitest';
 import type { WebItemProp } from '@flyffweb/formats';
-import { PiercingWindow, SmeltSafetyWindow, isPierceAble } from '../src/world/items/upgradeNpcWindows';
+import { ENCHANT_TIME, PiercingWindow, SmeltSafetyWindow, isPierceAble } from '../src/world/items/upgradeNpcWindows';
 import type { UpgradeNpcHost } from '../src/world/items/upgradeNpcWindows';
 import { PIERCING } from '../src/world/items/itemWindowLayouts';
 import { itemProp, newVagrant } from './helpers/ownState';
@@ -111,7 +112,45 @@ describe('PiercingWindow (CWndPiercing)', () => {
 });
 
 describe('SmeltSafetyWindow (CWndSmeltSafety)', () => {
-  it('Safe Upgrade: the target, the rows filled a piece at a time, START sends a row 2 s on; the answer moves the row on', () => {
+  it("2026-12-08 (x3 speed): a row each ENCHANT_TIME, a third of Neuz's 2 s", () => {
+    expect(ENCHANT_TIME).toBe(667);
+  });
+
+  it("2026-12-08: a late answer reaching the goal as the next row's time is up sends nothing more", () => {
+    const r = rig();
+    const safety = new SmeltSafetyWindow(r.host);
+    safety.open('normal');
+    safety.take(4);
+    const window = r.layer.querySelector<HTMLElement>('.hud-smelt-safety')!;
+    const input = window.querySelector<HTMLInputElement>('input')!;
+    input.value = '1'; // the goal: +1
+    input.dispatchEvent(new Event('input'));
+    safety.take(5, true);
+    safety.take(7, true); // five Sunstones, two SProtects: two rows
+    window.querySelector<HTMLElement>('[data-control="WIDC_BUTTON_START"]')!.click();
+    r.advance(ENCHANT_TIME - 1);
+    safety.step();
+    expect(r.sent).toEqual([]);
+    r.advance(2);
+    safety.step();
+    expect(r.sent).toEqual([['smeltSafety', 4, 5, 7, NULL_ID, NULL_ID]]);
+    // no answer yet when the next row's time is up: that row was sent, so nothing goes and the clock starts again
+    r.advance(ENCHANT_TIME + 1);
+    safety.step();
+    expect(r.sent).toHaveLength(1);
+    // the answer (+1, the goal) in the frame the next row's time is up: the run stops, the second row unsent
+    r.advance(ENCHANT_TIME + 1);
+    r.own.inventory!.set(4, { ...r.own.inventory!.get(4)!, abilityOption: 1 });
+    safety.onResult(1);
+    safety.step();
+    expect(r.sent).toHaveLength(1);
+    expect([r.reserved.get(5), r.reserved.get(7)]).toEqual([4, 1]);
+    r.advance(ENCHANT_TIME + 1);
+    safety.step();
+    expect(r.sent).toHaveLength(1);
+  });
+
+  it('Safe Upgrade: the target, the rows filled a piece at a time, START sends a row ENCHANT_TIME on; the answer moves the row on', () => {
     const r = rig();
     const safety = new SmeltSafetyWindow(r.host);
     safety.open('normal');
@@ -135,7 +174,7 @@ describe('SmeltSafetyWindow (CWndSmeltSafety)', () => {
     window.querySelector<HTMLElement>('[data-control="WIDC_BUTTON_START"]')!.click();
     safety.step();
     expect(r.sent).toEqual([]);
-    r.advance(2001);
+    r.advance(ENCHANT_TIME + 1);
     safety.step();
     expect(r.sent).toEqual([['smeltSafety', 4, 5, 7, 9, NULL_ID]]);
     expect(r.reserved.get(5)).toBe(1);
@@ -145,7 +184,7 @@ describe('SmeltSafetyWindow (CWndSmeltSafety)', () => {
     expect(window.querySelector<HTMLElement>('[data-control="RESULT0"]')!.dataset.result).toBe('success');
     expect(window.querySelector('[data-control="WIDC_NOW_GRADE"]')!.textContent).toBe('1');
     // no SProtect for the second row: the run stops itself
-    r.advance(2001);
+    r.advance(ENCHANT_TIME + 1);
     safety.step();
     expect(r.sent).toHaveLength(1);
     window.querySelector<HTMLElement>('[data-control="WIDC_BUTTON_START"]')!.click();
@@ -196,7 +235,7 @@ describe('SmeltSafetyWindow (CWndSmeltSafety)', () => {
     expect(r.said).toEqual(['TID_GAME_LACKMONEY']);
     r.own.gold = 500_000;
     window.querySelector<HTMLElement>('[data-control="WIDC_BUTTON_START"]')!.click();
-    r.advance(2001);
+    r.advance(ENCHANT_TIME + 1);
     safety.step();
     expect(r.sent).toEqual([['smeltSafety', 4, 6, 8, NULL_ID, NULL_ID]]);
     // a refusal (0) changes nothing: the run waits for STOP
@@ -236,7 +275,7 @@ describe('Safe Element Upgrade (2026-11-11, CWndSmeltSafety WND_ELEMENT)', () =>
     safety.take(9); // the plain Smelting scroll is not this mode's
     expect(r.said.at(-1)).toBe('TID_GAME_SMELT_SAFETY_ERROR06');
     window.querySelector<HTMLElement>('[data-control="WIDC_BUTTON_START"]')!.click();
-    r.advance(2001);
+    r.advance(ENCHANT_TIME + 1);
     safety.step();
     expect(r.sent).toEqual([['smeltSafety', 4, 11, 7, 13, NULL_ID]]);
     // the answer: fire +1; a River Card is now refused as the item has an element
@@ -270,7 +309,7 @@ describe('the Scroll of Greater Smelting column (2026-12-07, CUSTOM)', () => {
   const cell = (r: ReturnType<typeof rig>, control: string): HTMLElement =>
     r.layer.querySelector<HTMLElement>(`.hud-smelt-safety [data-control="${control}"]`)!;
   const runRow = (r: ReturnType<typeof rig>, safety: SmeltSafetyWindow): void => {
-    r.advance(2001);
+    r.advance(ENCHANT_TIME + 1);
     safety.step();
   };
 

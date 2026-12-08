@@ -73,7 +73,8 @@ test('the item windows are Neuz\'s windows; the Upgrade Specialist\'s Safe Upgra
   await shot('restate-confirm');
   await window('Confirm Re-Stat').getByRole('button', { name: 'No' }).click();
 
-  // the Upgrade Specialist's Safe Upgrade: the sword, two Sunstones, an SProtect; START sends a row 2 s on
+  // the Upgrade Specialist's Safe Upgrade: the sword, two Sunstones, an SProtect; START sends a row
+  // 0.67 s on (2 s in Neuz, x3 speed since 2026-12-08)
   await tapMover(page, NPC_ID);
   const entry = page.locator('.hud-mover-menu [data-menu-entry="134"]');
   await expect(entry).toBeEnabled(ON_FRAMES);

@@ -1,9 +1,11 @@
-// The upgrade cursor's flow (2026-11-05): a material starts it, the next bag item is its target, 4 s later the packet
-// goes (CWndInventory, WndField.cpp:1664-1745, 13284-13583; CWndItemCtrl::OnLButtonDown, WndItemCtrl.cpp:723-922).
+// The upgrade cursor's flow (2026-11-05): a material starts it, the next bag item is its target, UPGRADE_WAIT_MS later the
+// packet goes, 4 s in Neuz and a third since 2026-12-08 (CWndInventory, WndField.cpp:1664-1745, 13284-13583;
+// CWndItemCtrl::OnLButtonDown, WndItemCtrl.cpp:723-922).
 
 import { describe, expect, it } from 'vitest';
 import type { WebItemProp } from '@flyffweb/formats';
-import { UpgradeCursor } from '../src/world/items/upgradeCursor';
+import { UPGRADE_WAIT_MS, UpgradeCursor } from '../src/world/items/upgradeCursor';
+import { UPGRADE_SPEED } from '../src/world/items/upgradeItems';
 import { newVagrant, itemProp } from './helpers/ownState';
 
 const SUNSTONE = itemProp({ id: 2035, kind3: 119, part: -1 });
@@ -58,7 +60,12 @@ describe('UpgradeCursor', () => {
     expect(cursor.waitingTarget).toBe(5);
   });
 
-  it('Sunstone on a sword: the mode, the target, 4 s, then ENCHANT (target, material)', () => {
+  it('2026-12-08 (x3 speed): the wait is a third of Neuz\'s SEC( 4 )', () => {
+    expect(UPGRADE_SPEED).toBe(3);
+    expect(UPGRADE_WAIT_MS).toBe(1333);
+  });
+
+  it('Sunstone on a sword: the mode, the target, the wait, then ENCHANT (target, material)', () => {
     const r = rig();
     expect(r.cursor.begin(3)).toBe(true);
     expect(r.cursor.active).toBe(true);
@@ -66,10 +73,10 @@ describe('UpgradeCursor', () => {
     expect(r.cursor.pick(12)).toBe(true);
     expect(r.cursor.active).toBe(false); // RunUpgrade ends the mode at once
     expect(r.cursor.waitingTarget).toBe(12);
-    r.setNow(3999);
+    r.setNow(UPGRADE_WAIT_MS - 1);
     r.cursor.step();
     expect(r.sent).toEqual([]);
-    r.setNow(4000);
+    r.setNow(UPGRADE_WAIT_MS);
     r.cursor.step();
     expect(r.sent).toEqual([{ packet: 'enchant', first: 12, second: 3 }]);
     expect(r.cursor.waitingTarget).toBeNull();
@@ -106,7 +113,7 @@ describe('UpgradeCursor', () => {
     const r = rig({ randomOption: 2n });
     r.cursor.begin(4);
     r.cursor.pick(12);
-    r.setNow(4000);
+    r.setNow(UPGRADE_WAIT_MS);
     r.cursor.step();
     expect(r.sent).toEqual([]);
     expect(r.boxes.map((b) => [b.tid, b.args])).toEqual([['TID_GAME_RANDOMSCROLL_CONFIRM1', ['Sword']]]);
@@ -121,7 +128,7 @@ describe('UpgradeCursor', () => {
     expect(r.cursor.begin(3)).toBe(false);
     expect(r.said).toEqual(['TID_MMI_NOTUPGRADE']);
     r.cursor.cancel(); // BaseMouseCursor: the wait goes on (WndField.cpp:13574-13583)
-    r.setNow(4000);
+    r.setNow(UPGRADE_WAIT_MS);
     r.cursor.step();
     expect(r.sent).toHaveLength(1);
   });
@@ -132,7 +139,7 @@ describe('UpgradeCursor', () => {
     r.cursor.begin(3);
     r.cursor.pick(12);
     r.cursor.reset();
-    r.setNow(4000);
+    r.setNow(UPGRADE_WAIT_MS);
     r.cursor.step();
     expect(r.sent).toEqual([]);
   });

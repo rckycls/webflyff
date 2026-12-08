@@ -170,8 +170,9 @@ describe('Jewel Setting (CWndSmeltJewel)', () => {
     let frames = 0;
     for (; frames < 400 && r.sent.length === 0; frames++) r.windows.setting.step(((frames + 1) * 1000) / 60 + 0.01);
     expect(r.sent).toEqual([['setGem', 5, 6]]);
-    // the first step after 27 frames (count > 25), each next after delay + 1: 27 + Σ (d + 1) for d = 24..0, 5.9 s at 60 fps
-    expect(frames).toBe(27 + 325);
+    // the first step after 27 of Neuz's frames (count > 25), each next after delay + 1: 27 + Σ (d + 1) for d = 24..0, 5.9 s
+    // at 60 fps; 2026-12-08 (x3 speed) three of them a frame, ~2 s
+    expect(frames).toBe(Math.ceil((27 + 325) / 3));
     r.windows.onUltimate({ state: 4, result: 0 });
     expect(r.alerts).toEqual(['Jewel creation succeeded!']);
     expect(r.sounds.at(-1)).toBe(14);

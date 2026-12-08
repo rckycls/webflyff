@@ -160,7 +160,8 @@ test('BoBoChan: Safe Element, Create Unique Weapon, Remove Jewel, Remove Element
   await page.keyboard.press('Escape');
   await expect(page.locator('.hud-mover-menu')).toBeHidden();
 
-  // Safe Element Upgrade (167): the suit (fire +2), a Flame Card, an SProtect; START sends a row 2 s on
+  // Safe Element Upgrade (167): the suit (fire +2), a Flame Card, an SProtect; START sends a row
+  // 0.67 s on (2 s in Neuz, x3 speed since 2026-12-08)
   await chooseEntry(page, gateway, 167);
   const safety = page.locator('.hud-smelt-safety');
   await expect(safety).toBeVisible();
