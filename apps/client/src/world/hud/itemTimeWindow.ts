@@ -48,11 +48,16 @@ import type { TextScrollBar } from './resWindow';
 import { byFinger } from './slotGestures';
 import { TAB_TILE, TAB_TILE_HEIGHT, editTiles, tabStrip } from './tiles';
 
-/** APP_COMM_ITEM's size and title (IDS_RESDATA_INC_001206, which the texts catalog does not hold), and WIDC_TABCTRL1. */
-const WIDTH = 256;
+/**
+ * APP_COMM_ITEM's size and title (IDS_RESDATA_INC_001206, which the texts catalog does not hold), and WIDC_TABCTRL1.
+ * custom (owner 2026-12-08, "Yes, widen it"): 352 wide, not V15's 256, so the long lines fit ("Return to your former
+ * position.", "Takes effect when player dies.", the Amplification scrolls' names), which V15's cut at the edge; the tab
+ * control keeps V15's 8 px left and 16 px right margins.
+ */
+const WIDTH = 352;
 const HEIGHT = 256;
 const TITLE = 'Item Duration';
-const TABS: ControlRect = { left: 8, top: 8, width: 232, height: 210 };
+const TABS: ControlRect = { left: 8, top: 8, width: WIDTH - 24, height: 210 };
 /** `rect.right -= 15`: the tab control's tiles, strip and page stop 15 px short of its right (WndControl.cpp:4589-4590). */
 const SHORT = 15;
 /** The strip of tabs at the tab control's bottom, which the page ends above (`rect.bottom -= 18`, :4587). */

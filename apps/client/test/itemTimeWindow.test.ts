@@ -131,7 +131,7 @@ describe('ItemTimeWindow', () => {
     return window;
   };
 
-  it('is the 256 x 256 "Item Duration" window with one tab, Time Left, toggled open and closed', () => {
+  it('is the 352 x 256 "Item Duration" window (owner 2026-12-08: wider than V15) with one tab, Time Left, toggled open and closed', () => {
     const window = open();
     expect(window.isOpen).toBe(true);
     expect(window.frame.element.textContent).toContain('Item Duration');

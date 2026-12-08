@@ -66,6 +66,10 @@ test('J, the Start menu and the phone shortcut open the Item Time window: SM tim
   await expect(rowText(page, 2, 'left')).toHaveText('Effective after refining');
   await expect(rowText(page, 3, 'left')).toHaveText('Return to your former position.');
   await expect(rowText(page, 4, 'left')).toHaveText(/^0:(49|50):\d\d \/ 0:(24|25):\d\d $/);
+  // custom (owner 2026-12-08, "Yes, widen it"): every name and time fits whole, none cut at the window's edge
+  const cut = await rows.locator('.hud-item-time-name, .hud-item-time-left')
+    .evaluateAll((lines) => lines.filter((l) => l.scrollWidth > l.clientWidth).map((l) => l.textContent));
+  expect(cut).toEqual([]);
   // the icons, Client/Item's
   await expect(rows.first().locator('.hud-item-time-icon')).toHaveAttribute('src', /itm_chrsysscrshoutf/);
   // the times count down

@@ -5292,7 +5292,8 @@ html[data-turned] .hud-on-top[popover] {
    (hud/itemTimeWindow.ts, CWndCommItemCtrl): on the tab control's edit tiles, a row every 30 px from 3 px down, the item's
    icon at x 2 at alpha 192, its name blue at (40, 3) and its time black at (40, 18) (WndCommItem.cpp:393-443, :444-720);
    the list scrolls a row a step with the scroll bar at its right. The phone scales the window as any (phoneWindows.ts) and
-   keeps Neuz's 12 px words, which the 217 px rows are laid out for */
+   keeps Neuz's 12 px words. custom (owner 2026-12-08, "Yes, widen it"): the window is 352 wide, not V15's 256 (297 px
+   rows, 257 px of words), so the long lines fit; one longer still ends in "…" and its tooltip has it whole */
 .hud-item-time-page { position: absolute; }
 .hud-item-time-tabs { z-index: 1; }
 .hud-item-time-list {
@@ -5303,7 +5304,7 @@ html[data-turned] .hud-on-top[popover] {
 .hud-item-time-row { position: relative; height: 30px; user-select: none; }
 .hud-item-time-row > * { position: absolute; pointer-events: none; }
 .hud-item-time-icon { left: 2px; top: 0; width: 32px; height: 32px; opacity: 0.753; }
-.hud-item-time-name, .hud-item-time-left { left: 40px; right: 0; overflow: hidden; white-space: nowrap; }
+.hud-item-time-name, .hud-item-time-left { left: 40px; right: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .hud-item-time-name { top: 3px; color: #0000ff; }
 .hud-item-time-left { top: 18px; color: #000000; }
 
