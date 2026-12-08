@@ -18,11 +18,11 @@ const THREE: DungeonDifficulty[] = [
     bossDamage: 100, midBossHp: 1_250_000, finalBossHp: 3_750_000, bossBars: 1,
   },
   {
-    name: 'Medium', hp: 150, damage: 150, exp: 200, bossDrops: 1, minLevel: 80,
+    name: 'Medium', hp: 300, damage: 300, exp: 200, bossDrops: 1, minLevel: 80,
     bossDamage: 200, midBossHp: 2_500_000, finalBossHp: 7_500_000, bossBars: 2,
   },
   {
-    name: 'Hard', hp: 200, damage: 200, exp: 400, bossDrops: 2, minLevel: 120,
+    name: 'Hard', hp: 800, damage: 800, exp: 400, bossDrops: 2, minLevel: 120,
     bossDamage: 400, midBossHp: 5_000_000, finalBossHp: 15_000_000, bossBars: 4,
   },
 ];
@@ -141,8 +141,8 @@ describe('DungeonWindow (custom, owner 2026-12-01)', () => {
     // first, the bosses' own HP and damage last (2026-12-09: HP per bar and the stacked bars)
     expect(tips(w)).toEqual([
       'Lv 60+ · Monsters HP x1, damage x1 · EXP x1 · Boss drops x1 · Mid-bosses 1,250,000 HP · Final boss 3,750,000 HP · Bosses damage x1',
-      'Lv 80+ · Monsters HP x1.5, damage x1.5 · EXP x2 · Boss drops x1 · Mid-bosses 2,500,000 HP x2 bars · Final boss 7,500,000 HP x2 bars · Bosses damage x2',
-      'Lv 120+ · Monsters HP x2, damage x2 · EXP x4 · Boss drops x2 · Mid-bosses 5,000,000 HP x4 bars · Final boss 15,000,000 HP x4 bars · Bosses damage x4',
+      'Lv 80+ · Monsters HP x3, damage x3 · EXP x2 · Boss drops x1 · Mid-bosses 2,500,000 HP x2 bars · Final boss 7,500,000 HP x2 bars · Bosses damage x2',
+      'Lv 120+ · Monsters HP x8, damage x8 · EXP x4 · Boss drops x2 · Mid-bosses 5,000,000 HP x4 bars · Final boss 15,000,000 HP x4 bars · Bosses damage x4',
     ]);
     expect(description(w)).toBe('Darkness has swallowed the Temple of Ivillis, and its guardians wait in the shadows for a party brave enough to face them.');
     expect(w.element.querySelector('.hud-dungeons-rates')).toBeNull();
@@ -158,7 +158,7 @@ describe('DungeonWindow (custom, owner 2026-12-01)', () => {
     expect(cells(rows(w)[0]!)[1]).toBe('Lv 60+');
     expect(w.element.querySelector('.hud-dungeons-about')!.textContent).toBe('Daily · Lv 60+ · Resets 12:00 AM');
     expect([levelText(60), levelText(45, 70)]).toEqual(['Lv 60+', 'Lv 45-70']);
-    expect(difficultyText(THREE[2]!)).toBe('Lv 120+ · Monsters HP x2, damage x2 · EXP x4 · Boss drops x2 · Mid-bosses 5,000,000 HP x4 bars · Final boss 15,000,000 HP x4 bars · Bosses damage x4');
+    expect(difficultyText(THREE[2]!)).toBe('Lv 120+ · Monsters HP x8, damage x8 · EXP x4 · Boss drops x2 · Mid-bosses 5,000,000 HP x4 bars · Final boss 15,000,000 HP x4 bars · Bosses damage x4');
     // a difficulty without SetBossHp: the rates only (no "Monsters", no boss HP or damage)
     const normal = { name: 'Normal', hp: 100, damage: 100, exp: 100, bossDrops: 1, minLevel: 45, bossDamage: 0, midBossHp: 0, finalBossHp: 0, bossBars: 0 };
     expect(difficultyText(normal)).toBe('Lv 45+ · HP x1 · Damage x1 · EXP x1 · Boss drops x1');

@@ -26,11 +26,11 @@ const THREE: DungeonDifficulty[] = [
     bossDamage: 100, midBossHp: 1_250_000, finalBossHp: 3_750_000, bossBars: 1,
   },
   {
-    name: 'Medium', hp: 150, damage: 150, exp: 200, bossDrops: 1, minLevel: 80,
+    name: 'Medium', hp: 300, damage: 300, exp: 200, bossDrops: 1, minLevel: 80,
     bossDamage: 200, midBossHp: 2_500_000, finalBossHp: 7_500_000, bossBars: 2,
   },
   {
-    name: 'Hard', hp: 200, damage: 200, exp: 400, bossDrops: 2, minLevel: 120,
+    name: 'Hard', hp: 800, damage: 800, exp: 400, bossDrops: 2, minLevel: 120,
     bossDamage: 400, midBossHp: 5_000_000, finalBossHp: 15_000_000, bossBars: 4,
   },
 ];
