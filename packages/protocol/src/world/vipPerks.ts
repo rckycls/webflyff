@@ -37,3 +37,30 @@ export function vipDeathExpFactor(vipLevel: number, chaotic: boolean): number {
   if (vipLevel === 3 || vipLevel === 4) return 0;
   return 1;
 }
+
+// custom (owner 2026-12-08, "Make stat pets feeding easier for VIPs"): a stat pet's hunger and feeds, by VIP level. The World's
+// `_Common/VipPerks.h` (VipPetHungerSlow, VipPetFreeFeedBag, VipPetFeedEnergy) holds the same and does the work.
+
+/** How many times slower a stat pet gets hungry, by VIP level; 0: never (VIP4). */
+export const VIP_PET_HUNGER_SLOW = Object.freeze([1, 2, 3, 5, 0] as const);
+
+/** The pet HP one feed fills, by VIP level: 2 without VIP (V15's own). */
+export const VIP_PET_FEED_ENERGY = Object.freeze([2, 4, 6, 8, 10] as const);
+
+const vipIndex = (vipLevel: number): 0 | 1 | 2 | 3 | 4 =>
+  (Number.isInteger(vipLevel) && vipLevel >= 0 && vipLevel <= 4 ? vipLevel : 0) as 0 | 1 | 2 | 3 | 4;
+
+/** How many times slower the pet gets hungry: 1 without VIP, 2 VIP1, 3 VIP2, 5 VIP3; 0 (never) VIP4. */
+export function vipPetHungerSlow(vipLevel: number): number {
+  return VIP_PET_HUNGER_SLOW[vipIndex(vipLevel)];
+}
+
+/** Whether the pet eats feed from the bag by itself, as with the Feed Bag on, without the Feed Bag: VIP1-4. */
+export function vipPetFreeFeedBag(vipLevel: number): boolean {
+  return vipIndex(vipLevel) > 0;
+}
+
+/** The pet HP one feed fills: 2 without VIP, 4 VIP1, 6 VIP2, 8 VIP3, 10 VIP4. */
+export function vipPetFeedEnergy(vipLevel: number): number {
+  return VIP_PET_FEED_ENERGY[vipIndex(vipLevel)];
+}
