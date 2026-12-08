@@ -6,6 +6,7 @@ import { chatStage } from './data/chatCatalog';
 import { ultimateStage } from './data/ultimateCatalog';
 import { gameDataStage } from './data/gameDataStage';
 import { directoryStage } from './directory/directoryStage';
+import { awakeningStage } from './awakening/awakeningStage';
 import { effectsStage } from './effects/effectsStage';
 import { modelsStage } from './models/modelsStage';
 import { AssetWriter } from './output/AssetWriter';
@@ -57,6 +58,8 @@ export const DEFAULT_STAGES: readonly Stage[] = [
   gameDataStage,
   // custom (owner 2026-11-24): the Item Directory's catalog, from the server's Resource folder (`--only directory`)
   directoryStage,
+  // custom (owner 2026-12-08): the awakening table, from the server's Resource folder (`--only awakening`)
+  awakeningStage,
 ];
 
 export interface RunOptions {
@@ -68,7 +71,7 @@ export interface RunOptions {
   allowFailures?: boolean;
   jobs?: number;
   maxTextureSize?: number;
-  /** 2026-11-24 (item directory): the server's Resource folder (read-only); the directory stage needs it. */
+  /** 2026-11-24 (item directory): the server's Resource folder (read-only); the directory and awakening stages need it. */
   resource?: string;
   stages?: readonly Stage[];
   /** Progress and summary lines; defaults to the console. */

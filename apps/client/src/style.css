@@ -6134,6 +6134,31 @@ html[data-turned] .hud-on-top[popover] {
 }
 .hud-awaken-line.is-empty { color: #000000; }
 .hud-awaken-confirm [data-control="WIDC_CHECK"] { display: flex; align-items: center; font: 12px Verdana, Tahoma, sans-serif; }
+/* custom (owner 2026-12-08): the Awaken window's Info (on its Awakening bar) and the Awakening Info window (items/
+   awakenInfoWindow.ts): the lines on top, then each stat in the tooltip's blue with its chance a line, its values in four
+   columns (the value in blue, its chance in grey), the kinds of item that roll it; the tab strip under the page */
+.hud-awaken [data-control="WIDC_INFO"] .auto-word { width: 40px; height: 16px; padding: 0; font-size: 10px; line-height: 14px; }
+.hud-awaken-info .hud-res-text-body { font: 11px/14px Verdana, Tahoma, sans-serif; white-space: normal; }
+.hud-awaken-info .awaken-info-lines { font-weight: bold; }
+.hud-awaken-info .awaken-info-note { color: rgb(64, 64, 64); }
+.hud-awaken-info .awaken-info-stat { padding: 3px 0 4px; border-bottom: 1px solid #e2d6c8; }
+.hud-awaken-info .awaken-info-stat:last-child { border-bottom: 0; }
+.hud-awaken-info .awaken-info-stat-head { display: flex; align-items: baseline; gap: 6px; }
+.hud-awaken-info .awaken-info-name { color: #0000ff; font-weight: bold; }
+.hud-awaken-info .awaken-info-chance { margin-left: auto; color: #005d00; font-weight: bold; white-space: nowrap; }
+.hud-awaken-info .awaken-info-values { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 8px; }
+.hud-awaken-info .awaken-info-value { display: flex; justify-content: space-between; gap: 3px; white-space: nowrap; }
+.hud-awaken-info .awaken-info-value > b { color: #0000ff; font-weight: normal; }
+.hud-awaken-info .awaken-info-value > i { color: rgb(110, 110, 110); font-style: normal; }
+.hud-awaken-info .awaken-info-items { color: rgb(46, 112, 169); }
+@media (max-width: 1600px) and (pointer: coarse) {
+  /* the phone's Awaken (its grid, above): Info at the cost's right; the Info window's words a little bigger (it is scaled) */
+  .hud-awaken [data-control="WIDC_STATIC9"] { grid-area: 3 / 3 / 4 / 5; }
+  .hud-awaken [data-control="WIDC_INFO"] { grid-area: 3 / 5 / 4 / 7; width: auto !important; height: auto !important; display: flex; justify-content: center; }
+  .hud-awaken [data-control="WIDC_INFO"] .auto-word { width: 64px; height: 25px; font-size: 12px; line-height: 23px; }
+  .hud-awaken-info .hud-res-text-body { font-size: 12px; line-height: 15px; }
+  .hud-awaken-info .awaken-info-values { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 14px; }
+}
 .hud-auto-play .auto-slot {
   width: 34px; height: 34px; padding: 1px; border: 0; border-radius: 0;
   background: var(--v15-slot, #f3e4d8) 0 0 / 100% 100% no-repeat;

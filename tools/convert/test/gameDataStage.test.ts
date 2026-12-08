@@ -567,7 +567,7 @@ describe('the game-data stage', () => {
 
   it('runs last among the default stages, after the effects and UI stages whose files it names', () => {
     // 2026-11-24: the item directory's stage after data (it reads the server's Resource folder only)
-    expect(DEFAULT_STAGES.map((s) => s.name)).toEqual(['textures', 'models', 'effects', 'ui', 'worlds', 'audio', 'chat', 'ultimate', 'data', 'directory']);
+    expect(DEFAULT_STAGES.map((s) => s.name)).toEqual(['textures', 'models', 'effects', 'ui', 'worlds', 'audio', 'chat', 'ultimate', 'data', 'directory', 'awakening']);
   });
 
   it('writes the optional quest catalog from the quest files the packs hold', async () => {
