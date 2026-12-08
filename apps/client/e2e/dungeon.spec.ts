@@ -302,10 +302,17 @@ test('2026-12-06 Dark Ivillis: the difficulty buttons, Enter at Hard, and the ch
   await chests.nth(1).click();
   await expect.poll(() => sentOf(gateway, PacketType.DUNGEON_CHEST_PICK).length).toBe(1);
   gateway.pushCache(script.later([
-    writeDungeonChestResult(SELF_ID, { picked: 1, kinds: ['bronze', 'platinum', 'silver', 'gold'], itemId: 20211, count: 1, mailed: false, upgrade: 18 }),
-    // 2026-12-08: every member's green loot line; the own one waits for the chest to open
-    writeDungeonLoot(SELF_ID, { playerId: WEBBY, name: 'Webby', kind: 'platinum', itemId: 20211, count: 1, upgrade: 18 }),
-    writeDungeonLoot(SELF_ID, { playerId: LEAD, name: 'Lead', kind: 'gold', itemId: 20283, count: 1, upgrade: 0 }),
+    // 2026-12-08 (VIP perks): with the peek (a VIP3+ player), slot 2's item unknown
+    writeDungeonChestResult(SELF_ID, {
+      picked: 1, kinds: ['bronze', 'platinum', 'silver', 'gold'], itemId: 20211, count: 1, mailed: false, upgrade: 18,
+      peek: [
+        { itemId: 20283, count: 5, upgrade: 0 }, { itemId: 20211, count: 1, upgrade: 18 },
+        { itemId: 0, count: 0, upgrade: 0 }, { itemId: 20211, count: 1, upgrade: 3 },
+      ],
+    }),
+    // 2026-12-08: every member's green loot line; the own one waits for the chest to open; VIP perks: Lead is a VIP (gold)
+    writeDungeonLoot(SELF_ID, { playerId: WEBBY, name: 'Webby', kind: 'platinum', itemId: 20211, count: 1, upgrade: 18, vip: 3 }),
+    writeDungeonLoot(SELF_ID, { playerId: LEAD, name: 'Lead', kind: 'gold', itemId: 20283, count: 1, upgrade: 0, vip: 2 }),
   ]));
   // at once: the picked chest's kind, shaking; the other three still closed, no reward yet
   await expect(chests.nth(1)).toHaveClass(/\bis-shaking\b/);
@@ -322,13 +329,22 @@ test('2026-12-06 Dark Ivillis: the difficulty buttons, Enter at Hard, and the ch
   await expect(chests.nth(0)).toHaveAttribute('data-kind', 'bronze');
   await expect(chests.nth(3)).toHaveAttribute('data-kind', 'gold');
   await expect(page.locator('.hud-dungeon-chest [data-control="WIDC_REWARD"]')).toContainText('+18 x1.');
+  // 2026-12-08 (VIP perks): the peek, the other chests' items in small type; the picked and the unknown keep their word
+  const words = page.locator('.hud-dungeon-chest [data-chest-word]');
+  await expect(words.nth(0)).toHaveClass(/\bis-peek\b/);
+  await expect(words.nth(0)).toHaveText(/^5 /);
+  await expect(words.nth(3)).toHaveText(/ \+3$/);
+  await expect(words.nth(1)).toHaveText('Platinum');
+  await expect(words.nth(2)).toHaveText('Silver');
   // 2026-12-08: the loot lines in the main chat tab (not only the System window), green
   const own = page.locator('.hud-neuz-chat .neuz-chat-line', { hasText: 'You got' }).filter({ hasText: '+18 from a Platinum Chest' }).first();
-  const lead = page.locator('.hud-neuz-chat .neuz-chat-line', { hasText: 'Lead got' }).filter({ hasText: 'from a Gold Chest' }).first();
+  const lead = page.locator('.hud-neuz-chat .neuz-chat-line', { hasText: '[VIP] Lead got' }).filter({ hasText: 'from a Gold Chest' }).first();
   await expect(own).toBeAttached();
   await expect(lead).toBeAttached();
   await expect(page.locator('.hud-neuz-chat-log .neuz-chat-line', { hasText: 'Lead got' })).toHaveCount(0);
-  expect(await lead.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(0, 255, 0)');
+  expect(await lead.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(255, 208, 64)'); // VIP perks: a VIP's line is gold
+  expect(await own.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(0, 255, 0)'); // the own line stays green, no tag
+  await expect(own).not.toContainText('[VIP]');
   await expectWhole(page, '.hud-dungeon-chest');
   if (SHOTS !== undefined) {
     await page.waitForTimeout(900);

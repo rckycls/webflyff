@@ -128,17 +128,31 @@ describe('the daily dungeon packets (custom, owner 2026-12-01)', () => {
   it('CHEST reads the offer and the result', () => {
     expect(read([writeDungeonChestOffer(PLAYER, 15)])[0]?.value).toEqual({ type: 'dungeonChest', phase: 'offer', secondsLeft: 15 });
     const result = { picked: 2, kinds: ['bronze', 'silver', 'gold', 'silver'] as ['bronze', 'silver', 'gold', 'silver'], itemId: 1234, count: 1, mailed: true };
-    expect(read([writeDungeonChestResult(PLAYER, result)])[0]?.value).toEqual({ type: 'dungeonChest', phase: 'result', ...result, upgrade: 0 });
+    expect(read([writeDungeonChestResult(PLAYER, result)])[0]?.value).toEqual({ type: 'dungeonChest', phase: 'result', ...result, upgrade: 0, peek: [] });
     // 2026-12-08: the item's +N
     expect(read([writeDungeonChestResult(PLAYER, { ...result, upgrade: 17 })])[0]?.value)
-      .toEqual({ type: 'dungeonChest', phase: 'result', ...result, upgrade: 17 });
+      .toEqual({ type: 'dungeonChest', phase: 'result', ...result, upgrade: 17, peek: [] });
+  });
+
+  it('2026-12-08 (VIP perks): CHEST result reads the peek, what each of the 4 chests held', () => {
+    const result = { picked: 1, kinds: ['bronze', 'gold', 'silver', 'platinum'] as ['bronze', 'gold', 'silver', 'platinum'], itemId: 20211, count: 1, mailed: false, upgrade: 12 };
+    const peek = [
+      { itemId: 20283, count: 5, upgrade: 0 }, { itemId: 20211, count: 1, upgrade: 12 },
+      { itemId: 0, count: 0, upgrade: 0 }, { itemId: 3000, count: 999, upgrade: 3 },
+    ];
+    expect(read([writeDungeonChestResult(PLAYER, { ...result, peek })])[0]?.value).toEqual({ type: 'dungeonChest', phase: 'result', ...result, peek });
+    // the next message of the bundle still reads (the tail is the right length)
+    const both = read([writeDungeonChestResult(PLAYER, { ...result, peek }), writeDungeonChestOffer(PLAYER, 9)]);
+    expect(both[1]?.value).toEqual({ type: 'dungeonChest', phase: 'offer', secondsLeft: 9 });
   });
 
   it("2026-12-08: LOOT reads who got what from which chest, the item's count and +N", () => {
     const loot = { playerId: 70003, name: 'Friend', kind: 'silver' as const, itemId: 20211, count: 1, upgrade: 12 };
-    expect(read([writeDungeonLoot(PLAYER, loot)])[0]?.value).toEqual({ type: 'dungeonLoot', ...loot });
+    expect(read([writeDungeonLoot(PLAYER, loot)])[0]?.value).toEqual({ type: 'dungeonLoot', ...loot, vip: 0 });
     const plain = { playerId: 70002, name: '', kind: 'platinum' as const, itemId: 20283, count: 5 };
-    expect(read([writeDungeonLoot(PLAYER, plain)])[0]?.value).toEqual({ type: 'dungeonLoot', ...plain, upgrade: 0 });
+    expect(read([writeDungeonLoot(PLAYER, plain)])[0]?.value).toEqual({ type: 'dungeonLoot', ...plain, upgrade: 0, vip: 0 });
+    // VIP perks: the picker's VIP level
+    expect(read([writeDungeonLoot(PLAYER, { ...loot, vip: 3 })])[0]?.value).toEqual({ type: 'dungeonLoot', ...loot, vip: 3 });
   });
 
   it('RUN reads 255 scrolls as no limit', () => {

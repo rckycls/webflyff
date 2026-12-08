@@ -9,7 +9,15 @@ import { CHEST_SHAKE_MS, ChestWindow } from '../src/world/dungeon/chestWindow';
 
 const art: UiArt = { url: (key) => `/assets/${key}`, sheets: null };
 const RESULT: DungeonChestResult = {
-  picked: 2, kinds: ['bronze', 'silver', 'gold', 'silver'], itemId: 20283, count: 3, mailed: false, upgrade: 0,
+  picked: 2, kinds: ['bronze', 'silver', 'gold', 'silver'], itemId: 20283, count: 3, mailed: false, upgrade: 0, peek: [],
+};
+/** 2026-12-08 (VIP perks): the same result with the peek, what each chest held (slot 1 unknown). */
+const PEEK: DungeonChestResult = {
+  ...RESULT,
+  peek: [
+    { itemId: 3000, count: 1, upgrade: 7 }, { itemId: 0, count: 0, upgrade: 0 },
+    { itemId: 20283, count: 3, upgrade: 0 }, { itemId: 4000, count: 5, upgrade: 0 },
+  ],
 };
 
 function make(): { chest: ChestWindow; picks: number[]; said: string[] } {
@@ -136,12 +144,44 @@ describe('ChestWindow (custom, owner 2026-12-01)', () => {
     expect(chest.isOpen).toBe(false);
   });
 
+  it('2026-12-08 (VIP perks): with a peek the other chests show what they held, and the window stays 8 s', () => {
+    vi.useFakeTimers();
+    const { chest } = make();
+    chest.offer(15);
+    chest.result(PEEK);
+    vi.advanceTimersByTime(CHEST_SHAKE_MS);
+    const cap = (i: number) => chest.element.querySelector<HTMLElement>(`[data-chest-word="${i}"]`)!;
+    expect(word(chest, 0)).toBe('Item #3000 +7');
+    expect(cap(0).classList.contains('is-peek')).toBe(true);
+    expect(cap(0).title).toBe('Item #3000 +7');
+    expect(word(chest, 3)).toBe('5 Item #4000');
+    // the picked chest keeps its kind's word; an unknown item keeps the kind's word too
+    expect(word(chest, 2)).toBe('Gold');
+    expect(cap(2).classList.contains('is-peek')).toBe(false);
+    expect(word(chest, 1)).toBe('Silver');
+    expect(cap(1).classList.contains('is-peek')).toBe(false);
+    vi.advanceTimersByTime(7900);
+    expect(chest.isOpen).toBe(true);
+    vi.advanceTimersByTime(200);
+    expect(chest.isOpen).toBe(false);
+  });
+
+  it('2026-12-08 (VIP perks): a peek result with no offer before it still shows the peek', () => {
+    vi.useFakeTimers();
+    const { chest } = make();
+    chest.result(PEEK);
+    vi.advanceTimersByTime(CHEST_SHAKE_MS);
+    expect(word(chest, 0)).toBe('Item #3000 +7');
+  });
+
   it('a new offer after a result starts clean', () => {
     const { chest, picks } = make();
     chest.result(RESULT);
     chest.offer(15);
     expect(slot(chest, 2).dataset.kind).toBe('closed');
     expect(word(chest, 2)).toBe('');
+    // 2026-12-08 (VIP perks): and no peek caption is left over
+    expect(chest.element.querySelectorAll('.is-peek').length).toBe(0);
     slot(chest, 3).click();
     expect(picks).toEqual([3]);
   });

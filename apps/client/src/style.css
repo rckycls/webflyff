@@ -6688,6 +6688,12 @@ html[data-turned] .hud-on-top[popover] {
 .hud-dungeon-chest-slot:hover { border-color: #8cb4e0; }
 .hud-dungeon-chest-slot.is-picked { border-color: #e8a010; box-shadow: 0 0 6px #e8a010; }
 .hud-dungeon-chest-word { display: block; height: 15px; margin-top: 6px; text-align: center; }
+/* 2026-12-08 (owner, VIP perks): the chest peek, another chest's item in small type, two lines at most (the full name on hover);
+   it may reach into the seconds row, empty after the opening */
+.hud-dungeon-chest-word.is-peek {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  width: 76px; height: 24px; margin-top: 2px; font-size: 10px; line-height: 12px; color: #6a3c00; overflow-wrap: anywhere;
+}
 /* 2026-12-06 (owner): the picked chest's kind at once: its word, a glow in its colour and 2 s of shaking; then it opens with
    a bounce and the other three turn over. Reduced motion: the glow, still, and no bounce nor turn */
 .hud-dungeon-chest-slot[data-tier='bronze'] { --chest-glow: #d08a4a; }

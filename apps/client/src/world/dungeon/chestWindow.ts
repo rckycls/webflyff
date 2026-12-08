@@ -11,6 +11,9 @@
 //               name> x<count>." (the mail line "Your chest reward was sent by mail." when the bag was full) is in the window
 //               and in the chat; the window closes 5 s after the opening. A result can come with no offer before it (a
 //               player who reconnected within the 15 s): the window then opens straight into the shaking chest
+//   peek        VIP perks (owner 2026-12-08, VIP3+): a result with `peek` shows, at the opening, what each other chest held
+//               under it (the item's name in small type, two lines at most, the full name on hover) instead of its kind's
+//               word; the window then stays 8 s. An unknown item (id 0) keeps the kind's word
 //
 // The pictures are FlyffWeb's own (scripts/drawChestIcons.ts, hud/ownIcons.ts).
 
@@ -24,6 +27,8 @@ const EDIT = 'WndEditTile00.tga';
 const WIDTH = 352;
 const CHESTS = 4;
 const REVEAL_MS = 5000;
+/** VIP perks (owner 2026-12-08): longer, to read what the other chests held. */
+const REVEAL_PEEK_MS = 8000;
 /** 2026-12-06: how long the picked chest shakes, its kind known, before it opens. */
 export const CHEST_SHAKE_MS = 2000;
 
@@ -157,12 +162,28 @@ export class ChestWindow {
       this.say(MAIL_LINE);
     }
     this.window.setText('WIDC_REWARD', lines.join(' '));
+    const peeking = this.showPeek(result);
     this.flushReveal();
     this.window.setText('WIDC_SECONDS', '');
     this.closeTimer = (this.doc.defaultView ?? window).setTimeout(() => {
       this.closeTimer = undefined;
       this.close();
-    }, REVEAL_MS);
+    }, peeking ? REVEAL_PEEK_MS : REVEAL_MS);
+  }
+
+  /** VIP perks (owner 2026-12-08): the other chests' items under them; true when there was a peek. */
+  private showPeek(result: DungeonChestResult): boolean {
+    if (result.peek.length !== CHESTS) return false;
+    result.peek.forEach((item, i) => {
+      if (i === result.picked || item.itemId === 0) return;
+      const name = upgradedName(this.itemName(item.itemId), item.upgrade);
+      const caption = item.count > 1 ? `${item.count} ${name}` : name;
+      const word = this.words[i]!;
+      word.textContent = caption;
+      word.title = caption;
+      word.classList.add('is-peek');
+    });
+    return true;
   }
 
   close(): void {
@@ -209,7 +230,10 @@ export class ChestWindow {
       slot.classList.toggle('is-picked', i === picked);
       slot.classList.remove('is-shaking', 'is-opening', 'is-flipping');
       if (mode === 'closed') delete slot.dataset.tier;
-      this.words[i]!.textContent = mode === 'open' ? KIND_WORD[kinds[i] ?? 'bronze'] : '';
+      const word = this.words[i]!;
+      word.textContent = mode === 'open' ? KIND_WORD[kinds[i] ?? 'bronze'] : '';
+      word.classList.remove('is-peek'); // VIP perks (owner 2026-12-08)
+      word.removeAttribute('title');
     }
   }
 

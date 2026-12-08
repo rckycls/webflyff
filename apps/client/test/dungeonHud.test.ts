@@ -130,7 +130,7 @@ describe('DungeonHud (custom, owner 2026-12-01)', () => {
   it('a chest result with no offer first shows the result', () => {
     vi.useFakeTimers();
     const { hud } = make();
-    hud.handle({ type: 'dungeonChest', phase: 'result', picked: 1, kinds: ['bronze', 'gold', 'silver', 'silver'], itemId: 5, count: 2, mailed: false, upgrade: 0 });
+    hud.handle({ type: 'dungeonChest', phase: 'result', picked: 1, kinds: ['bronze', 'gold', 'silver', 'silver'], itemId: 5, count: 2, mailed: false, upgrade: 0, peek: [] });
     expect(hud.chest.isOpen).toBe(true);
     expect(hud.chest.element.textContent).toContain('Gold');
     vi.advanceTimersByTime(CHEST_SHAKE_MS);
@@ -142,7 +142,7 @@ describe('DungeonHud (custom, owner 2026-12-01)', () => {
     const { hud, counts } = make();
     hud.handle({ type: 'dungeonChest', phase: 'offer', secondsLeft: 15 });
     hud.chest.element.querySelector<HTMLElement>('[data-chest="2"]')!.click();
-    hud.handle({ type: 'dungeonChest', phase: 'result', picked: 2, kinds: ['bronze', 'silver', 'platinum', 'gold'], itemId: 5, count: 1, mailed: false, upgrade: 0 });
+    hud.handle({ type: 'dungeonChest', phase: 'result', picked: 2, kinds: ['bronze', 'silver', 'platinum', 'gold'], itemId: 5, count: 1, mailed: false, upgrade: 0, peek: [] });
     const slot = (i: number) => hud.chest.element.querySelector<HTMLElement>(`[data-chest="${i}"]`)!;
     const words = () => [...hud.chest.element.querySelectorAll('[data-chest-word]')].map((w) => w.textContent);
     expect(words()).toEqual(['', '', 'Platinum', '']);
@@ -166,7 +166,7 @@ describe('DungeonHud (custom, owner 2026-12-01)', () => {
 
   it("2026-12-08: a party member's loot is a green system line in the chat at once", () => {
     const { hud, counts } = make();
-    hud.handle({ type: 'dungeonLoot', playerId: 70003, name: 'Friend', kind: 'silver', itemId: 20211, count: 1, upgrade: 12 });
+    hud.handle({ type: 'dungeonLoot', playerId: 70003, name: 'Friend', kind: 'silver', itemId: 20211, count: 1, upgrade: 12, vip: 0 });
     expect(counts.announced).toEqual([['Friend got an Item #20211 +12 from a Silver Chest', 0xff00ff00]]);
     expect(counts.said).toEqual([]);
   });
@@ -176,22 +176,31 @@ describe('DungeonHud (custom, owner 2026-12-01)', () => {
     const { hud, counts } = make();
     hud.handle({ type: 'dungeonChest', phase: 'offer', secondsLeft: 15 });
     hud.chest.element.querySelector<HTMLElement>('[data-chest="2"]')!.click();
-    hud.handle({ type: 'dungeonChest', phase: 'result', picked: 2, kinds: ['silver', 'gold', 'platinum', 'gold'], itemId: 20212, count: 1, mailed: false, upgrade: 18 });
-    hud.handle({ type: 'dungeonLoot', playerId: OWN, name: 'Me', kind: 'platinum', itemId: 20212, count: 1, upgrade: 18 });
-    hud.handle({ type: 'dungeonLoot', playerId: 70003, name: 'Friend', kind: 'gold', itemId: 20283, count: 5, upgrade: 0 });
+    hud.handle({ type: 'dungeonChest', phase: 'result', picked: 2, kinds: ['silver', 'gold', 'platinum', 'gold'], itemId: 20212, count: 1, mailed: false, upgrade: 18, peek: [] });
+    hud.handle({ type: 'dungeonLoot', playerId: OWN, name: 'Me', kind: 'platinum', itemId: 20212, count: 1, upgrade: 18, vip: 0 });
+    hud.handle({ type: 'dungeonLoot', playerId: 70003, name: 'Friend', kind: 'gold', itemId: 20283, count: 5, upgrade: 0, vip: 0 });
     expect(counts.announced.map(([t]) => t)).toEqual(['Friend got 5 Item #20283 from a Gold Chest']);
     vi.advanceTimersByTime(CHEST_SHAKE_MS);
     expect(counts.announced.map(([t]) => t)).toEqual([
       'Friend got 5 Item #20283 from a Gold Chest', 'You got an Item #20212 +18 from a Platinum Chest',
     ]);
     // with no chest shaking (this one has opened), the own line comes at once
-    hud.handle({ type: 'dungeonLoot', playerId: OWN, name: 'Me', kind: 'gold', itemId: 7, count: 1, upgrade: 0 });
+    hud.handle({ type: 'dungeonLoot', playerId: OWN, name: 'Me', kind: 'gold', itemId: 7, count: 1, upgrade: 0, vip: 0 });
     expect(counts.announced.at(-1)).toEqual(['You got an Item #7 from a Gold Chest', 0xff00ff00]);
+  });
+
+  it('2026-12-08 (VIP perks): a VIP member loot line has "[VIP]" in gold; the own VIP line is plain green', () => {
+    const { hud, counts } = make();
+    hud.handle({ type: 'dungeonLoot', playerId: 70003, name: 'Friend', kind: 'gold', itemId: 20211, count: 1, upgrade: 0, vip: 3 });
+    hud.handle({ type: 'dungeonLoot', playerId: OWN, name: 'Me', kind: 'gold', itemId: 7, count: 1, upgrade: 0, vip: 1 });
+    expect(counts.announced).toEqual([
+      ['[VIP] Friend got an Item #20211 from a Gold Chest', 0xffffd040], ['You got an Item #7 from a Gold Chest', 0xff00ff00],
+    ]);
   });
 
   it('2026-12-08: a host with no announce says the loot line', () => {
     const { hud, counts } = make(undefined, undefined, false);
-    hud.handle({ type: 'dungeonLoot', playerId: 70003, name: '', kind: 'bronze', itemId: 9, count: 1, upgrade: 6 });
+    hud.handle({ type: 'dungeonLoot', playerId: 70003, name: '', kind: 'bronze', itemId: 9, count: 1, upgrade: 6, vip: 0 });
     expect(counts.said).toEqual(['A party member got an Item #9 +6 from a Bronze Chest']);
   });
 

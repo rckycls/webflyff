@@ -19,7 +19,8 @@
 //             name, BYTE seconds left, BYTE can enter, BYTE n, per member u32 id, name, BYTE state (0 waiting, 1 ready,
 //             2 not ready, 3 cannot go), reason; (owner 2026-12-06) BYTE difficulty
 //   snapshot  SNAPSHOTTYPE_DUNGEON_CHEST 0x9A07: BYTE phase; 0 offer: BYTE seconds left; 1 result: BYTE picked, 4 x BYTE
-//             kind (0 bronze .. 3 platinum), u32 item id, WORD count, BYTE mailed, (owner 2026-12-08) BYTE upgrade (+N)
+//             kind (0 bronze .. 3 platinum), u32 item id, WORD count, BYTE mailed, (owner 2026-12-08) BYTE upgrade (+N),
+//             (owner 2026-12-08, VIP perks) BYTE peek, when 1 per chest 0-3 u32 item id (0 unknown), WORD count, BYTE upgrade
 //   snapshot  SNAPSHOTTYPE_DUNGEON_RUN 0x9A08: BYTE inside, u32 world id, BYTE scrolls left (255 no limit), WORD seconds
 //             until sent back (0 no countdown); (owner 2026-12-06) BYTE difficulty, its name
 //   snapshot  SNAPSHOTTYPE_DUNGEON_GOAL 0x9A0B (owner 2026-12-02, docs/daily-dungeon goals-walls-timer spec; 0x9A0A is the
@@ -30,7 +31,8 @@
 //   snapshot  SNAPSHOTTYPE_DUNGEON_BOSS 0x9A0C (owner 2026-12-06, Dark Ivillis): u32 monster (MoverProp id), its name; to the
 //             run's members inside when a boss appears (a system line and a big banner)
 //   snapshot  SNAPSHOTTYPE_DUNGEON_LOOT 0x9A0E (owner 2026-12-08): u32 player id, name, BYTE chest kind, u32 item id, WORD
-//             count, BYTE upgrade; what a member of the clear got from a chest, to every member of it (a green chat line)
+//             count, BYTE upgrade, (VIP perks) BYTE the picker's VIP level (0 none); what a member of the clear got from a
+//             chest, to every member of it (a green chat line, a gold "[VIP]" one for a VIP's)
 
 import type { ArReader } from '../ar/ArReader';
 import { PacketType } from '../constants';
@@ -107,6 +109,16 @@ export interface DungeonChestResult {
   mailed: boolean;
   /** owner 2026-12-08: the item's +N (0 none). */
   upgrade: number;
+  /** owner 2026-12-08, VIP perks: what each of the 4 chests held (index = slot; the picked one is the real item), or [] when
+   *  the player has no peek. An itemId of 0 is unknown. */
+  peek: DungeonChestItem[];
+}
+
+/** owner 2026-12-08, VIP perks: one chest's item in the peek. */
+export interface DungeonChestItem {
+  itemId: number;
+  count: number;
+  upgrade: number;
 }
 
 /** owner 2026-12-08: DUNGEON_LOOT, what a member of the clear got from a chest. */
@@ -117,6 +129,8 @@ export interface DungeonLoot {
   itemId: number;
   count: number;
   upgrade: number;
+  /** owner 2026-12-08, VIP perks: the picker's VIP level (0 none, 1-4). */
+  vip: number;
 }
 
 /** A line of the goal list: one monster kind of the current stage, its counted kills and how many the stage has. */
@@ -300,7 +314,9 @@ function readDungeonChest(r: ArReader): DungeonMessage {
   const itemId = r.u32(), count = r.u16();
   const mailed = r.u8() !== 0;
   const upgrade = r.u8(); // owner 2026-12-08
-  return { type: 'dungeonChest', phase: 'result', picked, kinds, itemId, count, mailed, upgrade };
+  const peek: DungeonChestItem[] = []; // owner 2026-12-08, VIP perks
+  if (r.u8() !== 0) for (let i = 0; i < 4; i++) peek.push({ itemId: r.u32(), count: r.u16(), upgrade: r.u8() });
+  return { type: 'dungeonChest', phase: 'result', picked, kinds, itemId, count, mailed, upgrade, peek };
 }
 
 function readDungeonRun(r: ArReader): DungeonMessage {
@@ -349,7 +365,8 @@ function readDungeonLoot(r: ArReader): DungeonMessage {
   const kind = pick(r, CHEST_KINDS, 'chest kind');
   const itemId = r.u32(), count = r.u16();
   const upgrade = r.u8();
-  return { type: 'dungeonLoot', playerId, name, kind, itemId, count, upgrade };
+  const vip = r.u8(); // owner 2026-12-08, VIP perks
+  return { type: 'dungeonLoot', playerId, name, kind, itemId, count, upgrade, vip };
 }
 
 export const DUNGEON_READERS: ReadonlyArray<[number, (r: ArReader) => DungeonMessage]> = [
