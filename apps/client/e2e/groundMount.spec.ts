@@ -105,11 +105,11 @@ test('the Grey Wolf Mount: used, cast, ridden by both bodies, faster, and off ag
   const movers = readAsset<{ files: Record<string, string> }>('index.json').files['data/movers.json']!;
   const female = readAsset<Array<{ index: number; speed: number }>>(movers).find((m) => m.index === MI_FEMALE)!;
 
-  // the other player mounted: its wolf, and its run with +50%
+  // the other player mounted: its wolf, and its run with +80% (2026-12-09, was +50%)
   gateway.pushCache(script.later([writeSetSkillState(RIDER_ID, RIDER_ID, BUFF_ITEM, MOUNT, 1, MOUNT_TIME)]));
   await expect.poll(() => drawnIds(page), ON_FRAMES).toEqual([RIDER_ID]);
   const riderSpeed = (await mounts(page)).find((m) => m.objectId === RIDER_ID)!.speed;
-  expect(riderSpeed).toBeCloseTo(Math.fround(female.speed * 1.5), 5);
+  expect(riderSpeed).toBeCloseTo(Math.fround(female.speed * 1.8), 5);
 
   // the item: DOUSEITEM for its object; the server's 1 s cast, then the buff and the run
   await openBag(page);
@@ -119,7 +119,7 @@ test('the Grey Wolf Mount: used, cast, ridden by both bodies, faster, and off ag
   await page.waitForTimeout(1000);
   gateway.pushCache(script.later([
     writeStateMode(SELF_ID, 0, OFF), writeSetSkillState(SELF_ID, SELF_ID, BUFF_ITEM, MOUNT, 1, MOUNT_TIME),
-    writeSetDestParam(SELF_ID, DST_SPEED, 50, -1),
+    writeSetDestParam(SELF_ID, DST_SPEED, 80, -1),
   ]));
   await expect.poll(() => drawnIds(page), ON_FRAMES).toEqual([SELF_ID, RIDER_ID].sort());
   await closeBag(page);

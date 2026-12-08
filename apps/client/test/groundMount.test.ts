@@ -36,8 +36,9 @@ describe('who rides', () => {
 });
 
 describe('the run with the mount', () => {
-  it('is GetSpeed\'s DST_SPEED +50 in floats, the table\'s run without it', () => {
-    expect(mountedSpeed(f32(0.1), true)).toBe(f32(f32(0.1) * f32(1.5)));
+  it('is GetSpeed\'s DST_SPEED +80 in floats (2026-12-09: x1.2 the old +50), the table\'s run without it', () => {
+    expect(mountedSpeed(f32(0.1), true)).toBe(f32(f32(0.1) * f32(1.8)));
+    expect(mountedSpeed(f32(0.1), true) / (0.1 * 1.5)).toBeCloseTo(1.2, 5);
     expect(mountedSpeed(f32(0.1), false)).toBe(f32(0.1));
   });
 });
@@ -61,6 +62,8 @@ describe('the wolf\'s walk', () => {
     expect(wolfTimeScale(run, ObjSta.FMOVE, ObjStaF.WALK, 1.5)).toBe(0.6);
     expect(wolfTimeScale(run, ObjSta.BMOVE, 0, 1.5)).toBe(0.6);
     expect(wolfTimeScale(1, ObjSta.FMOVE, 0, 1.5)).toBe(2.5);
+    // 2026-12-09: a player's run (0.1) on the +80 mount, 0.18 a step: the walk plays 1.6 times, under the 2.5 cap
+    expect(wolfTimeScale(mountedSpeed(f32(0.1), true), ObjSta.FMOVE, 0, 1.5)).toBeCloseTo(0.18 / (0.075 * 1.5), 5);
   });
 });
 
@@ -72,9 +75,9 @@ describe('the item', () => {
     expect(withGroundMount(new Map([[GROUND_MOUNT_ITEM, converted]])).get(GROUND_MOUNT_ITEM)).toBe(converted);
   });
 
-  it('is the server\'s row: IK2_BUFF, DST_SPEED +50, a 1 s cast, never running out, kept', () => {
+  it('is the server\'s row: IK2_BUFF, DST_SPEED +80, a 1 s cast, never running out, kept', () => {
     expect(GROUND_MOUNT_PROP).toMatchObject({
-      kind1: 5, kind2: 29, kind3: 50, packMax: 1, destParams: [11, -1, -1], adjParams: [50, -1, -1], castMs: 1000,
+      kind1: 5, kind2: 29, kind3: 50, packMax: 1, destParams: [11, -1, -1], adjParams: [80, -1, -1], castMs: 1000,
       skillTime: 999_999_999, permanence: 1, icon: 'ui/item/itm_petlawolf1.png',
     });
   });
