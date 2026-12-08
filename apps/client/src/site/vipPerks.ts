@@ -2,7 +2,7 @@
 // (docs/superpowers/specs/2026-11-19-vip-perks-design.md §6). The shop discount and the death rule are the shared numbers
 // (packages/protocol vipPerks.ts, the World server's VipPerks.h); the Auto Play hours come with the tiers from the site.
 
-import { VIP_SHOP_PERCENT, vipDeathExpFactor } from '@flyffweb/protocol';
+import { VIP_SHOP_PERCENT, vipDeathExpFactor, vipPetFeedEnergy, vipPetFreeFeedBag, vipPetHungerSlow } from '@flyffweb/protocol';
 
 const STARS = ['Bronze', 'Silver', 'Gold', 'Purple'];
 
@@ -19,7 +19,17 @@ export function tierPerks(level: number, autoPlayHours: number | null): string[]
     ...(death === 0 ? ['No EXP lost on death'] : death < 1 ? ['Half EXP lost on death'] : []),
     // custom (owner 2026-11-19): the bag's two VIP buttons (hud/inventoryWindow.ts vipTools)
     'Bag sort and Penya to Perin buttons',
+    // custom (owner 2026-12-08, "Make stat pets feeding easier for VIPs")
+    ...(vipPetFreeFeedBag(level) ? [petLine(level)] : []),
   ];
+}
+
+/** custom (owner 2026-12-08): the tier's stat pet line (VipPerks.h's VipPetHungerSlow, VipPetFeedEnergy). */
+function petLine(level: number): string {
+  const slow = vipPetHungerSlow(level);
+  return slow === 0
+    ? 'Stat pets never get hungry'
+    : `Stat pets get hungry ${slow}x slower, eat feed from the bag by themselves, ${vipPetFeedEnergy(level)} HP a feed`;
 }
 
 export interface GiftStatus { level: number; createdAt: string; sentAt: string | null; characterName: string | null; cancelled?: boolean }

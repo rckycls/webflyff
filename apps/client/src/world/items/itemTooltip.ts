@@ -37,6 +37,7 @@ import { NeedVis, isVisPet, satisfyNeedVis, visEndAt, visKeepTimeText, visTimeLe
 import type { VisPet } from '../pets/buffPet';
 import { isUltimate, ultimateDestParams } from './ultimateRules';
 import { taxApplies } from './tax';
+import { vipPetFeedLine } from '../pets/vipPetFeed';
 import type { TooltipTax } from './tax';
 
 /** A piece of a line: its text, its colour (0xRRGGBB) and its style (`ESSTY_BOLD`, `ESSTY_STRIKETHROUGH`). */
@@ -297,6 +298,8 @@ const PERIN_VALUE = 100000000;
 const TAX_LINE = 0x808080;
 /** 2026-11-15: the feed pocket's time while it is on (`D3DCOLOR_XRGB( 255, 20, 20 )`, :5479). */
 const POCKET_TIME_ON = 0xff1414;
+/** custom (owner 2026-12-08): the pet feed's VIP line. */
+const VIP_LINE = 0xc88200;
 /** `m_bItemResist` (SAI79): the element names. */
 const ELEMENTS = new Map<number, string>([
   [1, 'TID_UPGRADE_FIRE'], [2, 'TID_UPGRADE_WATER'], [3, 'TID_UPGRADE_ELECTRICITY'], [4, 'TID_UPGRADE_WIND'], [5, 'TID_UPGRADE_EARTH'],
@@ -724,6 +727,12 @@ export function itemTooltip(item: InventoryItem, prop: WebItemProp, data: Toolti
       put(`
 ${dstName(dst)}+${value}${ADDED_OPT_RATES.has(dst) ? '%' : ''}`, ADDED_OPT);
     }
+  }
+
+  // custom (owner 2026-12-08, "Make stat pets feeding easier for VIPs"): the pet feed's VIP line, the player's own level only
+  if (prop.id === PET_FEED) {
+    const vipLine = vipPetFeedLine(ctx.vipLevel ?? 0);
+    if (vipLine !== null) put(`\n${vipLine}`, VIP_LINE);
   }
 
   return lines;
