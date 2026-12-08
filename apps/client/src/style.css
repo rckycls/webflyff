@@ -1097,11 +1097,12 @@ fieldset:disabled .btn {
   background-repeat: no-repeat;
 }
 
-/* owner 2026-12-08: the clicked monster's element, top left over the gauge (V15's 1.5 x 16 px icon) */
+/* owner 2026-12-08: the clicked monster's element, top left over the gauge (V15's 1.5 x 16 px icon). 2026-12-09: smoothly
+   scaled, as V15's RenderTexture (D3DTEXF_LINEAR, 2DRender.cpp:858-859); pixelated at 1.5 doubled every other row and
+   column of the 16 px picture */
 .hud-target-element {
   position: absolute;
   background-repeat: no-repeat;
-  image-rendering: pixelated;
 }
 
 /* 2026-11-11, layered boss HP: "xN" (the bars left) right of the gauge, as the rebuilt Neuz draws it */
@@ -5888,8 +5889,8 @@ html[data-turned] .hud-on-top[popover] {
 
 /* custom (owner 2026-12-08, "Add giant indicator on navigation"; hud/minimap.ts `navigatorBig`): a giant (RANK_BOSS) on
    the Navigator is a gold diamond, bigger than a monster's red dot, with a dark rim, a white ring (it stands out on any
-   map's colours) and a glow, drawn over the other dots;
-   a boss (RANK_MIDBOSS, RANK_SUPER) the same in violet. V15 has no such mark (every monster is ImgNavObj.bmp's sprite 2).
+   map's colours) and a glow, drawn over the other dots; a boss (RANK_MIDBOSS, RANK_SUPER) a red skull (below).
+   V15 has no such mark (every monster is ImgNavObj.bmp's sprite 2).
    After the dungeon map's rules, at their weight, so it is the same inside a run: a goal giant keeps the goal's red pulse
    around its diamond. Plain monsters keep their dot. */
 .navigator-map .navigator-marker[data-kind='monster'][data-big] {
@@ -5897,9 +5898,25 @@ html[data-turned] .hud-on-top[popover] {
   background: #ffc21a !important;
   box-shadow: 0 0 0 1px #3a2200, 0 0 0 2px rgba(255, 255, 255, 0.9), 0 0 5px 3px rgba(255, 200, 40, 0.85);
 }
+/* 2026-12-09 (owner, "Change boss icon on navigation"; was the diamond in violet): a boss (RANK_MIDBOSS, RANK_SUPER) is a
+   red skull, 13 px (as wide as the diamond with its rings), centred where its dot would be: a vector picture (an SVG in
+   the sheet), sharp at any screen's pixel ratio, with the diamond's dark rim and white ring around its own outline and a
+   red glow that follows it (a drop shadow, not a square box shadow) */
 .navigator-map .navigator-marker[data-kind='monster'][data-big='boss'] {
-  background: #e65cff !important;
-  box-shadow: 0 0 0 1px #2c0038, 0 0 0 2px rgba(255, 255, 255, 0.9), 0 0 5px 3px rgba(230, 92, 255, 0.85);
+  width: 13px; height: 13px; margin: -4px 0 0 -4px; border-radius: 0; transform: none; box-shadow: none; animation: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 13'%3E%3Cpath d='M6.5 1.5C8.9 1.5 10.5 3.2 10.5 5.6V7.3C10.5 7.9 10.1 8.3 9.5 8.4L9 8.5V10.8C9 11.2 8.7 11.5 8.3 11.5H4.7C4.3 11.5 4 11.2 4 10.8V8.5L3.5 8.4C2.9 8.3 2.5 7.9 2.5 7.3V5.6C2.5 3.2 4.1 1.5 6.5 1.5Z' fill='%23fff' stroke='%23fff' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M6.5 1.5C8.9 1.5 10.5 3.2 10.5 5.6V7.3C10.5 7.9 10.1 8.3 9.5 8.4L9 8.5V10.8C9 11.2 8.7 11.5 8.3 11.5H4.7C4.3 11.5 4 11.2 4 10.8V8.5L3.5 8.4C2.9 8.3 2.5 7.9 2.5 7.3V5.6C2.5 3.2 4.1 1.5 6.5 1.5Z' fill='%23ff2a2a' stroke='%232a0000' stroke-width='1.1' stroke-linejoin='round'/%3E%3Cpath d='M4.3 3.4C5 2.7 5.8 2.5 6.5 2.5' fill='none' stroke='%23ff9a9a' stroke-width='0.8' stroke-linecap='round'/%3E%3Cellipse cx='4.8' cy='6.2' rx='1.25' ry='1.3' fill='%232a0000'/%3E%3Cellipse cx='8.2' cy='6.2' rx='1.25' ry='1.3' fill='%232a0000'/%3E%3Cpath d='M6.5 7.5L7.15 8.7H5.85Z' fill='%232a0000'/%3E%3Cpath d='M5.6 9.6V11.4M7.4 9.6V11.4' stroke='%232a0000' stroke-width='0.7'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat !important;
+  filter: drop-shadow(0 0 2px rgba(255, 40, 40, 0.9));
+}
+/* inside a run, a goal boss pulses its glow (the goal's pulse is a box shadow, square around a skull) */
+.navigator-map[data-dungeon] .navigator-marker[data-kind='monster'][data-big='boss'][data-goal] {
+  animation: navigator-skull-goal 1.1s ease-in-out infinite alternate;
+}
+@keyframes navigator-skull-goal {
+  from { filter: drop-shadow(0 0 1px rgba(255, 70, 70, 0.6)); }
+  to { filter: drop-shadow(0 0 4px rgba(255, 70, 70, 1)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .navigator-map[data-dungeon] .navigator-marker[data-kind='monster'][data-big='boss'][data-goal] { animation: none; }
 }
 
 /* B5: the Navigator's mask over world 202's map (WdGuildWar_Mask.dds at alpha 200), over the tiles, under the markers */

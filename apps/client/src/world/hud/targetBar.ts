@@ -48,7 +48,15 @@ const HERO_JOBS = { from: 24, to: 31 } as const;
  */
 export const TARGET_ELEMENT_ICONS = 'ui/icon_monelemantkind.png';
 const ELEMENT_FRAMES = 5;
-export const TARGET_ELEMENT_PX = 24; // 16 x 1.5
+const ELEMENT_SCALE = 1.5;
+export const TARGET_ELEMENT_PX = 16 * ELEMENT_SCALE;
+/**
+ * 2026-12-09 (owner, "Element icon on monsters names are distorted"): the picture is 128 x 16, the five frames and 48 px
+ * of nothing after them (Icon_MonElemantkind.dds). Sized as five frames (120 px) it was squeezed to 15 px a frame, so the
+ * 24 px box showed a narrow icon and 9 px of the next one. At 1.5 times the whole picture, a frame is the box.
+ */
+const ELEMENT_STRIP_WIDTH = 128;
+export const TARGET_ELEMENT_STRIP_SIZE = `${ELEMENT_STRIP_WIDTH * ELEMENT_SCALE}px ${TARGET_ELEMENT_PX}px`;
 const ELEMENT_TOP = GAUGE_TOP - 25;
 
 /** The strip frame of a monster's `eElementType` (1 fire to 5 earth), or null for none or a value out of range. */
@@ -204,7 +212,7 @@ export class TargetBar {
     this.elementIcon.style.top = `${ELEMENT_TOP}px`;
     this.elementIcon.style.width = `${TARGET_ELEMENT_PX}px`;
     this.elementIcon.style.height = `${TARGET_ELEMENT_PX}px`;
-    this.elementIcon.style.backgroundSize = `${ELEMENT_FRAMES * TARGET_ELEMENT_PX}px ${TARGET_ELEMENT_PX}px`;
+    this.elementIcon.style.backgroundSize = TARGET_ELEMENT_STRIP_SIZE;
 
     element.append(empty.element, this.next.element, this.fill.element, this.arrow, this.elementIcon, this.name, this.info,
       this.bars);
