@@ -20,7 +20,7 @@ const UPGRADABLE_KINDS = new Set([1, 2]);
  * Premium Gacha Box (2026-11-30, II_SYS_SYS_SCR_QUIZGACHA 20283), the Quiz Event's reward. The game adds it the same way
  * (apps/client/src/world/items/quizGacha.ts). */
 export const SERVER_ONLY_ITEMS: readonly CatalogItem[] = [
-  { id: 20283, name: 'OSF Premium Gacha Box', packMax: 99, upgradable: false },
+  { id: 20283, name: 'OSF Premium Gacha Box', packMax: 9999, upgradable: false }, // 9999 since 2026-12-08 (all consumables)
   // custom (owner 2026-12-07): Hide and Seek's prize boxes and the bound Gacha Box (client items/hideSeekBoxes.ts)
   { id: 20284, name: 'Hide and Seek Box (Tier 1)', packMax: 9999, upgradable: false },
   { id: 20285, name: 'Hide and Seek Box (Tier 2)', packMax: 9999, upgradable: false },

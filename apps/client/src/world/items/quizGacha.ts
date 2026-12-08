@@ -15,14 +15,15 @@ import type { WebItemProp } from '@flyffweb/formats';
 export const QUIZ_GACHA_BOX = 20283;
 
 /** The box, as propItem.txt and propItem.txt.txt have it: the Gacha Gacha Box's catalog row (IK1_SYSTEM 5, IK2_SYSTEM 19,
- * IK3_SCROLL 50, stacking to 99) with its own name and text, dropped as the scroll box (mdlDyna.inc SysSysScrBxCom). */
+ * IK3_SCROLL 50) with its own name and text, dropped as the scroll box (mdlDyna.inc SysSysScrBxCom). It stacks to 9999
+ * since all consumables do (owner 2026-12-08, the outer repo's `all-stacks`): the bag places pieces as the World does. */
 export const QUIZ_GACHA_PROP: WebItemProp = {
   id: QUIZ_GACHA_BOX,
   name: 'OSF Premium Gacha Box',
   description: 'A Quiz Event prize. Open it for 1 of 25 items, each with the same chance (4%): Refresher Hold, Vital Drink X, '
     + 'Bull Hamstern, Grilled Eel, Re-Stat, Full Shout, Activition, Common Bank, Party Skill and Party EXP scrolls, Extra Bag, '
     + 'name change and Guild House scrolls, Azria and Coral Island tickets.',
-  packMax: 99,
+  packMax: 9999,
   kind1: 5,
   kind2: 19,
   kind3: 50,
