@@ -36,11 +36,13 @@ export interface AdminConfig {
   gateway: HostPort;
   /** FlyffWeb's converted game data (index.json), for the item list. */
   assetsDir: string;
+  /** 2026-12-09: the bot service's control API (apps/townbots), for the Bots tab. */
+  bots: HostPort;
 }
 
 const KEYS = [
   'listen', 'origin', 'sql', 'credentialsFile', 'sessionIdleMinutes', 'sessionMaxHours', 'serverHost', 'ports', 'gateway',
-  'assetsDir',
+  'assetsDir', 'bots',
 ] as const;
 
 /**
@@ -96,5 +98,6 @@ export function parseAdminConfig(value: unknown): AdminConfig {
     servers: servers(root.serverHost, root.ports),
     gateway: root.gateway === undefined ? { host: '127.0.0.1', port: 8090 } : hostPort(root.gateway, 'admin.gateway'),
     assetsDir: root.assetsDir === undefined ? 'dist/assets' : text(root.assetsDir, 'admin.assetsDir'),
+    bots: root.bots === undefined ? { host: '127.0.0.1', port: 8094 } : hostPort(root.bots, 'admin.bots'),
   };
 }

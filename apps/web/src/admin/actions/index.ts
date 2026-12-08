@@ -2,6 +2,7 @@
 
 import type { ActionHandler } from '../adminServer';
 import { ACCOUNT_ACTIONS } from './accounts';
+import { BOT_ACTIONS } from './bots';
 import { CHARACTER_ACTIONS } from './characters';
 import { CODE_ACTIONS } from './codes';
 import { LOG_ACTIONS } from './log';
@@ -12,6 +13,7 @@ import { VIP_ACTIONS } from './vip';
 
 export const ADMIN_ACTIONS: Record<string, ActionHandler> = {
   ...ACCOUNT_ACTIONS,
+  ...BOT_ACTIONS,
   ...CHARACTER_ACTIONS,
   ...CODE_ACTIONS,
   ...LOG_ACTIONS,
