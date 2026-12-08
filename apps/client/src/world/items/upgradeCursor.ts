@@ -1,7 +1,8 @@
 // The upgrade cursor (2026-11-05, docs/superpowers/specs/2026-11-05-buffs-premium-research.md §5): a material
 // double-clicked in the bag (or its Use on a phone) starts the mode; the next bag item clicked is its target; after the
-// smelt safety box (when it asks) and RunUpgrade's checks the mode ends, and 4 s later the material's packet goes (a random
-// scroll asks once more first). The material's effect (XI_INT_INCHANT) stays from the start to the send.
+// smelt safety box (when it asks) and RunUpgrade's checks the mode ends, and 4 s later (custom 2026-12-08: 2 s for VIP 1-2,
+// 1.33 s for VIP 3-4) the material's packet goes (a random scroll asks once more first). The material's effect (XI_INT_INCHANT) stays from the
+// start to the send.
 //
 //   Function                              File:lines                            what
 //   CWndInventory::OnChildNotify          _Interface/WndField.cpp:2351-2398     the start, the effect
@@ -12,11 +13,16 @@
 
 import type { WebItemProp } from '@flyffweb/formats';
 import type { OwnState } from '../OwnState';
-import { safetyConfirm, upgradeKindOf, upgradeRefusal, upgradeSend } from './upgradeItems';
+import { safetyConfirm, upgradeKindOf, upgradeRefusal, upgradeSend, upgradeSpeed } from './upgradeItems';
 import type { UpgradeKind, UpgradeSend } from './upgradeItems';
 
-/** `SEC( 4 )`: the wait between the target's click and the send (`m_dwEnchantWaitTime`). */
+/** `SEC( 4 )`: Neuz's wait between the target's click and the send (`m_dwEnchantWaitTime`). */
 export const UPGRADE_WAIT_MS = 4000;
+
+/** Custom (owner 2026-12-08): the wait at a VIP level's speed (`upgradeSpeed`): 4000, 2000 (VIP 1-2), 1333 ms (VIP 3-4). */
+export function upgradeWaitMs(vipLevel: number): number {
+  return Math.round(UPGRADE_WAIT_MS / upgradeSpeed(vipLevel));
+}
 
 export interface UpgradeHost {
   own(): OwnState | undefined;
@@ -35,6 +41,8 @@ export interface UpgradeHost {
   effect(on: boolean): void;
   /** 2026-11-11: the weapon in an open Jewel Setting (`CWndSmeltJewel::m_pItemElem`), or null. */
   jewelSettingWeapon?(): number | null;
+  /** Custom (owner 2026-12-08): the own VIP level (0 none), for the wait (`upgradeWaitMs`). */
+  vipLevel?(): number;
   send(packet: UpgradeSend): void;
 }
 
@@ -150,7 +158,8 @@ export class UpgradeCursor {
       this.host.say(refusal);
       return;
     }
-    this.waiting = { target: targetId, material: material.id, kind: material.kind, until: this.host.now() + UPGRADE_WAIT_MS };
+    const until = this.host.now() + upgradeWaitMs(this.host.vipLevel?.() ?? 0);
+    this.waiting = { target: targetId, material: material.id, kind: material.kind, until };
   }
 
   private end(): void {

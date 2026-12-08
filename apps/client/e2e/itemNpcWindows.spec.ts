@@ -295,6 +295,51 @@ test('BoBoChan: Safe Element, Create Unique Weapon, Remove Jewel, Remove Element
   await expect(removePiercing).toBeHidden();
 });
 
+test('2026-12-08 (VIP): a VIP4 Safe Upgrade takes 50 tries, ten a page, and sends its rows about 0.67 s apart', async ({ page }, info) => {
+  const VIP4 = 0x45; // 'E' (_Common/authorization.h)
+  const script = scriptOf('MaFl_Bobochan', [
+    { objectId: 3, itemId: BLUE_JADE, count: 1, abilityOption: 5 },
+    { objectId: 4, itemId: SUNSTONE, count: 60 },
+    { objectId: 5, itemId: SPROTECT, count: 60 },
+  ], VIP4);
+  const gateway = await playGateway(page, script);
+  await enterFlaris(page);
+  const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
+  await chooseEntry(page, gateway, 134);
+  const safety = page.locator('.hud-smelt-safety');
+  await expect(safety).toBeVisible();
+  const pageLine = safety.locator('[data-control="WIDC_PAGE"]');
+  await expect(pageLine).toHaveText('Tries 1-10 of 50');
+  await bagOpen(page);
+  await putIn(page, 3);
+  if (isPhone()) {
+    // a tap puts one in (no Shift on the phone): eleven Sunstones reach the second page, one SProtect goes back to the first
+    for (let i = 0; i < 11; i++) await bagCell(page, 4).tap();
+    await expect(pageLine).toHaveText('Tries 11-20 of 50');
+    await bagCell(page, 5).tap();
+    await expect(pageLine).toHaveText('Tries 1-10 of 50');
+  } else {
+    // Shift: the Sunstones' and the SProtects' double-click fill all 50 rows; the page shows the last one filled
+    for (const slot of [4, 5]) await bagCell(page, slot).dblclick({ modifiers: ['Shift'] });
+    await expect(pageLine).toHaveText('Tries 41-50 of 50');
+    await safety.locator('[data-control="WIDC_PAGE_LEFT"]').click();
+    await expect(pageLine).toHaveText('Tries 31-40 of 50');
+  }
+  await shot('safe-upgrade-vip4-pages');
+  await phoneSized(safety);
+  await itemsOnly(page, safety);
+  await onScreen(page, safety, 'WIDC_PAGE_LEFT');
+  await onScreen(page, safety, 'WIDC_PAGE_RIGHT');
+  // START: the page goes to the run's row; the first row goes in about 0.67 s (2 s without VIP)
+  await safety.locator('[data-control="WIDC_BUTTON_START"]').click();
+  await expect(pageLine).toHaveText('Tries 1-10 of 50');
+  await expect.poll(() => sentOf(gateway, SMELT_SAFETY).length, { intervals: [100], timeout: 1_800 }).toBe(1);
+  expect(words(gateway, SMELT_SAFETY)).toEqual([3, 4, 5, NULL_ID, NULL_ID]);
+  await safety.locator('[data-control="WIDC_BUTTON_STOP"]').click();
+  await shot('safe-upgrade-vip4-run');
+  await closeWindow(safety);
+});
+
 test('Peach: Create Shining Oricalkum from five Sunstones and five Moonstones', async ({ page }, info) => {
   const script = scriptOf('MaFl_Peach', [{ objectId: 3, itemId: SUNSTONE, count: 5 }, { objectId: 4, itemId: MOONSTONE, count: 5 }]);
   const gateway = await playGateway(page, script);

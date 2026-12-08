@@ -28,7 +28,7 @@ const TEXTS: Record<string, string> = {
 
 afterEach(() => document.body.replaceChildren());
 
-function rig(mobile = false) {
+function rig(mobile = false, vip = 0) {
   const own = newVagrant();
   [[3, 500, 1], [4, 501, 1], [5, 502, 1], [6, 2032, 3], [7, 2036, 2]]
     .forEach(([objectId, itemId, count]) => own.inventory!.set(objectId!, { objectId: objectId!, itemId: itemId!, count: count! }));
@@ -50,6 +50,7 @@ function rig(mobile = false) {
     sendMakeGem: (weapon) => void sent.push(['makeGem', weapon]),
     sendSetGem: (weapon, jewel) => void sent.push(['setGem', weapon, jewel]),
     mobile: () => mobile, bagOpen: () => bagOpened, openBag: () => { bagOpened = true; }, closeBag: () => { bagOpened = false; },
+    vipLevel: () => vip,
     ui: { art: { url: (key) => `/assets/${key}`, sheets: null }, doc: document, layer: () => layer },
   };
   return { own, host, reserved, said, alerts, sounds, sent, layer, windows: new JewelWindows(host), bagOpened: () => bagOpened };
@@ -170,13 +171,30 @@ describe('Jewel Setting (CWndSmeltJewel)', () => {
     let frames = 0;
     for (; frames < 400 && r.sent.length === 0; frames++) r.windows.setting.step(((frames + 1) * 1000) / 60 + 0.01);
     expect(r.sent).toEqual([['setGem', 5, 6]]);
-    // the first step after 27 frames (count > 25), each next after delay + 1: 27 + Σ (d + 1) for d = 24..0, 5.9 s at 60 fps
+    // the first step after 27 of Neuz's frames (count > 25), each next after delay + 1: 27 + Σ (d + 1) for d = 24..0, 5.9 s
+    // at 60 fps (no VIP: Neuz's own speed)
     expect(frames).toBe(27 + 325);
     r.windows.onUltimate({ state: 4, result: 0 });
     expect(r.alerts).toEqual(['Jewel creation succeeded!']);
     expect(r.sounds.at(-1)).toBe(14);
     expect(r.windows.setting.isOpen).toBe(false);
     expect(r.reserved.size).toBe(0);
+  });
+
+  it("2026-12-08 (VIP speed): START's turn runs x2 for VIP 1-2 (~2.9 s), x3 for VIP 3-4 (~2 s)", () => {
+    for (const [vip, speed] of [[1, 2], [2, 2], [3, 3], [4, 3]] as const) {
+      const r = rig(false, vip);
+      r.windows.setting.open();
+      r.windows.setting.setWeapon(5);
+      r.windows.setting.setJewel(6);
+      r.windows.setting.step(0);
+      start(r.layer, 'hud-jewel-setting').click();
+      let frames = 0;
+      for (; frames < 400 && r.sent.length === 0; frames++) r.windows.setting.step(((frames + 1) * 1000) / 60 + 0.01);
+      expect(r.sent).toEqual([['setGem', 5, 6]]);
+      expect(frames).toBe(Math.ceil((27 + 325) / speed));
+      r.windows.setting.close();
+    }
   });
 
   it('a failure says so and reads the sockets again, the window open', () => {

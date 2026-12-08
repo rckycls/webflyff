@@ -5,12 +5,36 @@
 //   CWndInventory::OnChildNotify          _Interface/WndField.cpp:2351-2398     the materials that start it
 //   CWndItemCtrl::OnLButtonDown           _Interface/WndItemCtrl.cpp:852-922    the smelt safety box
 //   CWndInventory::RunUpgrade             WndField.cpp:13284-13572              each material's target and refusals
-//   CWndInventory::Process                WndField.cpp:1664-1745                4 s on, the packet of each
+//   CWndInventory::Process                WndField.cpp:1664-1745                the wait, the packet of each
 //   CItemElem::IsDiceRefineryAble ...     _Common/Item.cpp:359-380, 694-742     the targets' kinds
 
 import type { WebItemProp } from '@flyffweb/formats';
 import type { InventoryItem } from '@flyffweb/protocol';
 import { IK3_WINGCARD, MAX_PIERCING_WING_CAPE, isWingCapeId } from './wingCards';
+
+/**
+ * Custom (owner 2026-12-08): the upgrade speed by the own VIP level (0 none): Neuz's own for everyone, x2 for VIP 1-2, x3
+ * for VIP 3-4. Each client wait of an upgrade is Neuz's time divided by it: the bag cursor's `SEC( 4 )` (`upgradeWaitMs`),
+ * Safe Upgrade's `ENCHANT_TIME` between its sends (`enchantTime`), and Jewel Setting's START turn. The World has no wait
+ * of its own for these; rates, costs and results stay.
+ */
+export const VIP_UPGRADE_SPEED: readonly number[] = Object.freeze([1, 2, 2, 3, 3]);
+
+/** The upgrade speed of a VIP level; 1 for none or an unknown one. */
+export function upgradeSpeed(vipLevel: number): number {
+  return VIP_UPGRADE_SPEED[vipLevel] ?? 1;
+}
+
+/**
+ * Custom (owner 2026-12-08): the tries a Safe Upgrade window takes in one go (Neuz's `SMELT_MAX`, 10) by the own VIP
+ * level: 10 for everyone, VIP1 15, VIP2 20, VIP3 30, VIP4 50.
+ */
+export const VIP_SAFE_TRIES: readonly number[] = Object.freeze([10, 15, 20, 30, 50]);
+
+/** The Safe Upgrade tries of a VIP level; 10 for none or an unknown one. */
+export function safeTries(vipLevel: number): number {
+  return VIP_SAFE_TRIES[vipLevel] ?? 10;
+}
 
 /** What a material sends: ENCHANT, ULTIMATE_ENCHANTWEAPON, PIERCING, RANDOMSCROLL or DO_USE_ITEM_TARGET. */
 export type UpgradeKind = 'enchant' | 'ultimate' | 'piercing' | 'randomScroll' | 'target';
