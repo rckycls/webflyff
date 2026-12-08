@@ -67,3 +67,15 @@ export function makeShared(settings: TownBotsSettings, assets: DiskAssets, data:
     link: () => new Link(port, ORIGIN),
   };
 }
+
+/** What each bot holds of these is written for a refill: its potions, upgrade materials and spares, shop and vendor stock, Rename scroll, Full Shout and Blinkwings. */
+export function supplyIds(settings: TownBotsSettings): number[] {
+  const items = settings.items;
+  return [...new Set([...items.potions, ...items.mpPotions, ...items.fpPotions, ...items.upgrade.materials, ...items.upgrade.spares, ...items.shop.map((s) => s.itemId),
+    ...(items.renameScroll === undefined ? [] : [items.renameScroll]),
+    // 2026-11-24: the shouters' Full Shout, and the vendors' own stock lists
+    ...(settings.talk?.fullShout === undefined ? [] : [settings.talk.fullShout]),
+    ...Object.values(items.vendorStock).flatMap((list) => list.map((s) => s.itemId)),
+    // 2026-11-24: the regions' Blinkwings (arrival and home), so a refill tops them up rather than sending them again
+    ...Object.values(settings.regions).flatMap((r) => [r.arriveItem, r.homeItem].filter((id): id is number => id !== undefined))])];
+}

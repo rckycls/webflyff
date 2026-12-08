@@ -54,6 +54,7 @@ describe('BotController: what it reports to the manager', () => {
     let busy = true;
     role.runner = { role: 'farming', tick: () => 'running', busy: () => busy, stop: () => {} };
     expect(c.controller.fighting()).toBe(true);
+    expect(c.controller.role()).toBe('farming');
     busy = false;
     expect(c.controller.fighting()).toBe(false);
   });

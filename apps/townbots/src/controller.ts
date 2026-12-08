@@ -315,6 +315,11 @@ export class BotController {
     this.w.report?.(this.body.spec.account, 'died', 'revived at the lodestar');
   }
 
+  /** 2026-12-09 (bot service): the role it is at now ('' between roles). */
+  role(): string {
+    return this.runner?.role ?? '';
+  }
+
   /** 2026-12-09 (bot service): its role is mid-fight (a logout waits for it to end). */
   fighting(): boolean {
     return this.runner?.busy() === true;

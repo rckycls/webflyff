@@ -25,7 +25,7 @@ import type { TownBotsSettings } from './settings';
 import { runSetup } from './setupRun';
 import { TownGraph } from './townGraph';
 import { processPart } from './process';
-import { botGatewayConfig, makeShared } from './program/shared';
+import { botGatewayConfig, makeShared, supplyIds } from './program/shared';
 
 /** 2026-12-09: a stop ends the program after this long at the most (deploy\Common.ps1's NSSM wait is 8 s). */
 const STOP_DEADLINE_MS = 5_000;
@@ -131,19 +131,12 @@ async function main(): Promise<void> {
     at = now;
   }, 600_000);
   // what each bot holds of its supplies, for a refill (every 5 minutes, and at the stop)
-  const items = settings.items;
-  const supplyIds = [...new Set([...items.potions, ...items.mpPotions, ...items.fpPotions, ...items.upgrade.materials, ...items.upgrade.spares, ...items.shop.map((s) => s.itemId),
-    ...(items.renameScroll === undefined ? [] : [items.renameScroll]),
-    // 2026-11-24: the shouters' Full Shout, and the vendors' own stock lists
-    ...(settings.talk?.fullShout === undefined ? [] : [settings.talk.fullShout]),
-    ...Object.values(items.vendorStock).flatMap((list) => list.map((s) => s.itemId)),
-    // 2026-11-24: the regions' Blinkwings (arrival and home), so a refill tops them up rather than sending them again
-    ...Object.values(settings.regions).flatMap((r) => [r.arriveItem, r.homeItem].filter((id): id is number => id !== undefined))])];
+  const supplies = supplyIds(settings);
   const stock = new Map<string, Record<number, number>>();
   const saveStock = (): void => {
     if (settings.stockFile === undefined) return;
     for (const c of controllers) {
-      const counts = c.supplies(supplyIds);
+      const counts = c.supplies(supplies);
       if (counts !== undefined) stock.set(c.body.spec.account, counts);
     }
     try { writeStock(settings.stockFile, stock); } catch (error) { log(`the stock file could not be written: ${(error as Error).message}`); }
