@@ -729,4 +729,25 @@ describe('combatParam: the ADD_OBJ\'s gear and the server\'s changes since (2026
     own.apply({ type: 'resetDestParamSync', dst: Dst.PARRY, adj: 3, total: 40 }, own.objectId);
     expect(own.combatParam(Dst.PARRY)).toBe(40);
   });
+
+  // 2026-12-08 (owner's Blade, "Crit. Damage -84%"): a REPLACE to another layer of the same world (World.cpp:1640-1653,
+  // an Ivillis run's) sends the own ADD_OBJ again with no world change, so the same OwnState gets it: the ledger started
+  // again, and the gear stayed the first ADD_OBJ's, so a part put on before and taken off after came off twice
+  it('a later own ADD_OBJ (the same world\'s other layer) starts the gear again from the parts worn now', () => {
+    const own = wearing();
+    const glove = (equip: boolean) => ({ type: 'equipItem' as const, objectId: 43, equip, itemId: 800, option: 0, flag: 0, part: -1 });
+    own.apply(glove(false), own.objectId);
+    own.apply({ type: 'resetDestParam', dst: Dst.ADJ_HITRATE, adj: 5 }, own.objectId);
+    expect(own.combatParam(Dst.ADJ_HITRATE)).toBe(0);
+    own.applyJoinBuffs([]);
+    expect(own.combatParam(Dst.ADJ_HITRATE)).toBe(0);
+    own.apply(glove(true), own.objectId);
+    own.apply({ type: 'setDestParam', dst: Dst.ADJ_HITRATE, adj: 5, chg: -1 }, own.objectId);
+    own.applyJoinBuffs([]);
+    expect(own.combatParam(Dst.ADJ_HITRATE)).toBe(5);
+    own.apply(glove(false), own.objectId);
+    own.apply({ type: 'resetDestParam', dst: Dst.ADJ_HITRATE, adj: 5 }, own.objectId);
+    expect(own.combatParam(Dst.ADJ_HITRATE)).toBe(0);
+    expect(own.combatParam(Dst.PARRY)).toBe(12);
+  });
 });

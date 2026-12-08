@@ -256,11 +256,11 @@ export class OwnState {
   /**
    * 2026-12-03 (the Character window's combat rows): `m_adjParamAry` as Neuz holds it, in two parts. `loginGear` is what
    * `RedoEquip` gives the worn items at the own ADD_OBJ (sim/combatStats.ts `wornGearParams`: awakenings, cards, sets and
-   * the set +N with the rest); `paramLedger` is the ADD_OBJ's buffs and every SETDESTPARAM less every RESETDESTPARAM since,
-   * whole as the server sends them (the server's equips in the game come as those too, `DoEquip`, MoverEquip.cpp:1772-1803).
-   * `buffAdjust` above stays as it was for the older numbers.
+   * the set +N with the rest), made anew at each (`applyJoinBuffs`); `paramLedger` is the ADD_OBJ's buffs and every
+   * SETDESTPARAM less every RESETDESTPARAM since, whole as the server sends them (the server's equips in the game come as
+   * those too, `DoEquip`, MoverEquip.cpp:1772-1803). `buffAdjust` above stays as it was for the older numbers.
    */
-  private readonly loginGear: ReadonlyMap<number, number>;
+  private loginGear: ReadonlyMap<number, number>;
   private readonly paramLedger = new Map<number, number>();
   /** Owner-only server display snapshot, refreshed after any stat change. */
   profileStats: readonly number[] | null = null;
@@ -367,9 +367,7 @@ export class OwnState {
     this.worn = this.inventory !== null && this.equipmentObjectIds.length > 0
       ? wornIn(this.equipmentObjectIds, this.inventory, data) : wornBy(equipment, data);
     this.adjust = equipAdjust(this.worn);
-    this.loginGear = this.inventory !== null && this.equipmentObjectIds.length > 0
-      ? wornGearParams(this.equipmentObjectIds.map((id) => this.inventory!.get(id)), data)
-      : equipAdjust(this.worn);
+    this.loginGear = this.wornGear();
     this.petSlot = own.petSlot ?? null;
     this.bank = new BankBook(own.bank);
     this.pockets = new PocketBook(own.pockets, this.clock());
@@ -634,13 +632,25 @@ export class OwnState {
   /**
    * 2026-11-13: the buff layer from the own ADD_OBJ's buffs (`joinBuffParams`), as Neuz applies them at the JOIN with no
    * SETDESTPARAM from the server: from nothing, each as SETDESTPARAM would add it.
+   * 2026-12-08 (owner's Blade, "Crit. Damage -84%"): the combat ledger's gear starts again with it, from the parts worn
+   * now. A REPLACE to another layer of the same world (`CWorld::_replace`, World.cpp:1640-1653: an Ivillis run's) sends
+   * the own ADD_OBJ again with no world change, so this OwnState gets it, and Neuz makes the numbers anew from it; with
+   * the first ADD_OBJ's gear kept, a part put on before it and taken off after came off the window twice.
    */
   applyJoinBuffs(params: ReadonlyArray<{ dst: number; adj: number }>): void {
     this.buffAdjust.clear();
     this.adjust = this.withBuffs(equipAdjust(this.worn));
     for (const { dst, adj } of params) this.buffParam(dst, (v) => (dst === Dst.CHRSTATE ? v | adj : v + adj));
+    this.loginGear = this.wornGear();
     this.paramLedger.clear();
     for (const { dst, adj } of params) this.ledger(dst, adj);
+  }
+
+  /** `RedoEquip`'s params of the parts worn now (`wornGearParams`), or the worn list's when no bag was read. */
+  private wornGear(): ReadonlyMap<number, number> {
+    return this.inventory !== null && this.equipmentObjectIds.length > 0
+      ? wornGearParams(this.equipmentObjectIds.map((id) => this.inventory!.get(id)), this.data)
+      : equipAdjust(this.worn);
   }
 
   /**
