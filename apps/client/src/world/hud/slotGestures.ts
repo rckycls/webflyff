@@ -183,10 +183,12 @@ export class SlotGestures {
     if (!dragged) return;
     const target = this.targetOf(event.target);
     // a slot dragged back onto itself gets the click of the button let go: it is not a press (a drag that ends anywhere
-    // else makes its click on an element both ends share, none of the slots)
+    // else makes its click on an element both ends share, none of the slots); nor is the action slot's button's, dragged
+    // back onto it (Neuz's `m_pSelectShortcut` is gone once the drag starts, `OnMouseMove`, :2158)
     const { carried } = drag;
-    if (typeof target === 'object' && target !== null && carried.from !== 'skills' && carried.from !== 'applet' && carried.from === target.row &&
-      carried.slot === target.slot) {
+    const ontoButton = carried.from === 'actionButton' && target === 'bar' && (event.target as Element).closest('.hud-taskbar-action') !== null;
+    if (ontoButton || (typeof target === 'object' && target !== null && carried.from !== 'skills' &&
+      carried.from !== 'applet' && carried.from === target.row && carried.slot === target.slot)) {
       this.host.swallowClick();
     }
     this.host.drop(carried, target);

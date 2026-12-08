@@ -1098,7 +1098,7 @@ export class WorldState {
     act.findMover = (id) => this.byId.get(id)?.act;
     act.hitPoint = () => mover.hp;
     if (isSelf) act.jumpBonus = () => this.numbers?.profileStats?.[13] ?? this.numbers?.adj.get(Dst.JUMPING) ?? 0;
-    act.onHit = () => this.onAttackMelee(mover);
+    act.onHit = (_hit, state) => this.onAttackMelee(mover, state);
     act.onMeleeSkill = (hitCount) => this.onMeleeSkill(mover, hitCount);
     act.onAttackQuake = () => this.onAttackQuake(mover);
     act.onMagicSkill = (hitCount) => this.onMagicSkill(mover, hitCount);
@@ -1624,16 +1624,18 @@ export class WorldState {
    * swing's hit frame with its target in view and alive (`ActionMover.onHit`). Five monsters' hits have handlers of their
    * own, left out (`OWN_MELEE_HANDLERS`). Any other's is `OnDamage` (:1503-1588): the victim's model flashes (`spark`,
    * :1522-1538), then the blow (`onDamageMsgC`); one that lands holds a player attacker's model 5 steps, and a monster's
-   * and its victim's not at all (:1693-1701), and flashes the attacker's model (:1704-1717). The hit sound and the action
-   * point the own ATK1 earns (:1674-1678) are the screen's.
+   * and its victim's not at all (:1693-1701), and flashes the attacker's model (:1704-1717). The own swing's first blow
+   * (`dwState` `OBJSTA_ATK1`) that lands earns the task bar an action point, to 100 (:1679-1685, `OwnState.earnActionPoint`).
+   * The hit sound is the screen's.
    */
-  private onAttackMelee(attacker: Mover): void {
+  private onAttackMelee(attacker: Mover, state: number): void {
     if (OWN_MELEE_HANDLERS.has(attacker.added.index)) return;
     const targetId = attacker.act.targetId;
     const victim = targetId === null ? undefined : this.byId.get(targetId);
     if (victim === undefined) return;
     this.combat({ kind: 'spark', moverId: victim.objectId, fromId: attacker.objectId });
     if (!this.onDamageMsgC(victim, attacker, AttackFlag.GENERIC)) return;
+    if (state === ObjSta.ATK1) this.numbersOf(attacker)?.earnActionPoint();
     if (attacker.added.isPlayer) {
       attacker.act.pause(5);
     } else {

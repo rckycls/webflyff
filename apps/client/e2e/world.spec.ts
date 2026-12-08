@@ -639,7 +639,11 @@ test.describe('the world screen against scripted servers', () => {
     await playGateway(page, flarisWithOwnMessages);
     await enterFlaris(page);
     // the TASKBAR and the SETPOINTPARAM after the own ADD_OBJ: the own numbers have them, and the own mover's HP is theirs
-    expect(await page.evaluate(() => window.__client!.own())).toEqual({ hp: 77, level: 15, actionPoint: 42 });
+    // (2026-12-09: the action points rise by 2 each 3 s from there, CMover::ProcessActionPoint)
+    const numbers = await page.evaluate(() => window.__client!.own());
+    expect(numbers).toMatchObject({ hp: 77, level: 15 });
+    expect(numbers?.actionPoint).toBeGreaterThanOrEqual(42);
+    expect(numbers?.actionPoint).toBeLessThanOrEqual(100);
     const self = (await page.evaluate(() => window.__client!.movers())).find((m) => m.objectId === SELF_ID);
     expect(self?.hp).toBe(77);
   });

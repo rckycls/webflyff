@@ -375,6 +375,7 @@ test.describe('skills against the pretend world server', () => {
       writeDamage(MONSTER_ID, SELF_ID, 30, AttackFlag.MELEESKILL), writeSetActionPoint(NULL_ID, 86),
       writeUseSkill(SELF_ID, OVER_CUT, 1, MONSTER_ID, Sut.QUEUEING, SKILL_CASTING_TIME),
     ]));
+    const set86At = Date.now();
     await expect.poll(async () => countOf(await played(page), Xi.SKILL_VAG_ONE_OVERCUTTER01), ON_FRAMES).toBe(1);
     // the fourth slot is empty: CUserTaskBar::OnEndSkillQueue (:188-195), ENDSKILLQUEUE, after Over Cut's DAMAGE
     gateway.pushCache(script.later([writeDamage(MONSTER_ID, SELF_ID, 40, AttackFlag.MELEESKILL), writeEndSkillQueue(SELF_ID)]));
@@ -386,7 +387,10 @@ test.describe('skills against the pretend world server', () => {
     const p = await played(page);
     expect(firstStepOf(p, Xi.SKILL_VAG_ONE_CLEANHIT01)!).toBeLessThan(firstStepOf(p, Xi.SKILL_VAG_ONE_BRANDISH01)!);
     expect(firstStepOf(p, Xi.SKILL_VAG_ONE_BRANDISH01)!).toBeLessThan(firstStepOf(p, Xi.SKILL_VAG_ONE_OVERCUTTER01)!);
-    expect((await page.evaluate(() => window.__client!.own()))?.actionPoint).toBe(86);
+    // (2026-12-09: the browser's own points rise by 2 each 3 s from the server's 86, CMover::ProcessActionPoint)
+    const actionPoint = (await page.evaluate(() => window.__client!.own()))?.actionPoint ?? 0;
+    expect(actionPoint).toBeGreaterThanOrEqual(86);
+    expect(actionPoint).toBeLessThanOrEqual(86 + 2 * Math.ceil((Date.now() - set86At) / 3000));
     expect(await hpOf(page, MONSTER_ID)).toBe(AIBATT_HP - 90);
     // the chain is over (OnEndSkillQueue → OnCancelSkill, m_nExecute 0): C starts it again, with its first skill; the
     // browser stopped nothing itself (no ENDSKILLQUEUE of its own)
@@ -394,6 +398,45 @@ test.describe('skills against the pretend world server', () => {
     await useActionSlot(page);
     await expect.poll(() => starts().length, ON_FRAMES).toBe(2);
     expect(sentOf(gateway, PacketType.ENDSKILLQUEUE)).toEqual([]);
+    expect(await errorsOf(page)).toEqual([]);
+  });
+
+  // 2026-12-09 (owner: "make action slot work like how they work on original v15"): the action slot's button carried to a
+  // slot of the bar (CWndTaskBar::Select, WndTaskBar.cpp:2125-2133: SHORTCUT_SKILLFUN) and used there starts the chain as
+  // C does (ObjectExecutor, WndManager.cpp:3151-3154: CWndWorld::UseSkill); the F1-F9 keys use it as any slot
+  test("the action slot's button on the bar: carried there (ADDITEMTASKBAR), it starts the chain from its slot", async ({ page }) => {
+    const own = vagrant([3, 0, 0], 0);
+    const skillFun = (slot: number) => ({ kind: ShortcutKind.SKILLFUN, id: 0, type: 0, index: slot, userId: 0, data: 1, text: '' });
+    // the action slot holds Clean Hit; the TASKBAR of the JOIN has the button on the bar's 2nd slot already
+    const bar: TaskBar = {
+      applets: [], actionPoint: 0, items: [{ bar: 0, slot: 1, shortcut: skillFun(1) }],
+      queue: [{ kind: ShortcutKind.SKILL, id: 0, type: 0, index: 0, userId: 0, data: 2, text: '' }],
+    };
+    const script = skillsScript(5, own, [writeTaskBar(SELF_ID, bar)]);
+    script.on('useSkill', (p) => (p.type === 'useSkill' && p.useType === Sut.QUEUESTART ? [useSkillAnswer(own, p)] : []));
+    const gateway = await playGateway(page, script, { listed: listedAt(5) });
+    await enterFlaris(page);
+    // drawn with the button's own picture, and called as its tooltip says
+    await expect(itemSlot(page, 1)).toHaveAttribute('data-kind', 'skill');
+    expect(await itemSlot(page, 1).locator('.hud-slot-icon').evaluate((e) => e.style.backgroundImage)).toContain('icon_actionskill');
+
+    // on the desktop the button is dragged to the first slot as well: ADDITEMTASKBAR with SHORTCUT_SKILLFUN, the button
+    // left where it is
+    if (!isTouch()) {
+      await carry(page, page.locator('.hud-taskbar-action'), itemSlot(page, 0));
+      await expect.poll(() => packetsOf(gateway, 'addItemTaskBar')).toEqual([{ type: 'addItemTaskBar', bar: 0, slot: 0, shortcut: skillFun(0) }]);
+      await expect(itemSlot(page, 0)).toHaveAttribute('data-kind', 'skill');
+      await expect(page.locator('.hud-taskbar-action')).toBeVisible();
+      expect(packetsOf(gateway, 'useSkill')).toEqual([]);
+    }
+
+    // the Aibatt selected, then the slot used (F2 on the desktop, a tap on the phone): the chain's first skill, SUT_QUEUESTART
+    await tapMover(page, MONSTER_ID);
+    await expect.poll(() => targetsOf(gateway)).toEqual([[MONSTER_ID, 2]]);
+    await useSlot(page, 1);
+    await expect.poll(() => packetsOf(gateway, 'useSkill'), ON_FRAMES).toEqual([{
+      type: 'useSkill', skillType: 0, index: 0, targetId: MONSTER_ID, useType: Sut.QUEUESTART, control: false,
+    }]);
     expect(await errorsOf(page)).toEqual([]);
   });
 
