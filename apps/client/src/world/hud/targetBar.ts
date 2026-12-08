@@ -12,6 +12,8 @@
 //     :2848-2872  at ( x + 50, 30 - 18 ), a player's centred by 3 px a character under 16, COLOR_PLAYER or COLOR_MONSTER
 //                 (Mover.h:34,38), an aggressive monster (m_bActiveAttack) red
 //     :2874-2903  a monster's level arrow at ( x + 30, 30 - 20 ): LvUp2 above 5, LvUp above 0, LvDn2 below -5, LvDn below -1
+//     :2905-2917  a monster's element (eElementType, 0 for none): Icon_MonElemantkind.inc frame eElementType - 1 at
+//                 ( x, 30 - 25 ), 1.5 times its 16 px
 //     :2913-2927  to a game master, "Health: %d/%d" (TID_GAME_SELECT_OBJECT_INFORMATION_MONSTER) at ( x, 30 + 12 )
 //
 // Ruling R21, a deliberate departure from Neuz: the HP numbers are shown to every viewer, as "value / max" (spec §3.9,
@@ -39,6 +41,22 @@ const COLOR_AGGRESSIVE = 0xffff0000;
 /** `JOB_KNIGHT_MASTER` to `JOB_ELEMENTOR_MASTER`, `JOB_KNIGHT_HERO` to `JOB_ELEMENTOR_HERO` (`Resource/defineJob.h:66-84`). */
 const MASTER_JOBS = { from: 16, to: 23 } as const;
 const HERO_JOBS = { from: 24, to: 31 } as const;
+/**
+ * The element strip (`Icon/Icon_MonElemantkind.inc`: five 16 px frames, fire, water, electricity, wind, earth) and its
+ * place: `m_texAttrIcon.Render( p2DRender, point, eElementType - 1, 255, 1.5f, 1.5f )` with `point.y -= 25` (:2913-2916).
+ * Owner 2026-12-08: "Remove elements onside of the names ... Only show on their name on top when they are clicked".
+ */
+export const TARGET_ELEMENT_ICONS = 'ui/icon_monelemantkind.png';
+const ELEMENT_FRAMES = 5;
+export const TARGET_ELEMENT_PX = 24; // 16 x 1.5
+const ELEMENT_TOP = GAUGE_TOP - 25;
+
+/** The strip frame of a monster's `eElementType` (1 fire to 5 earth), or null for none or a value out of range. */
+export function targetElementFrame(target: Mover, moverProps: ReadonlyMap<number, Pick<WebMover, 'element'>>): number | null {
+  if (target.added.isPlayer) return null;
+  const element = moverProps.get(target.added.index)?.element ?? 0;
+  return Number.isInteger(element) && element >= 1 && element <= ELEMENT_FRAMES ? element - 1 : null;
+}
 
 /** The arrow of a level difference (`monster - player`), or none for -1 to 0. */
 export function levelArrow(difference: number): 'LvUp2' | 'LvUp' | 'LvDn' | 'LvDn2' | null {
@@ -135,10 +153,12 @@ export class TargetBar {
   private readonly next: Gauge;
   private readonly info: HTMLElement;
   private readonly bars: HTMLElement;
+  /** Owner 2026-12-08: the clicked monster's element icon, top left over the gauge (none for no element or a player). */
+  private readonly elementIcon: HTMLElement;
 
   constructor(
     private readonly art: UiArt,
-    private readonly moverProps: ReadonlyMap<number, Pick<WebMover, 'hideLevel' | 'level'>>,
+    private readonly moverProps: ReadonlyMap<number, Pick<WebMover, 'hideLevel' | 'level' | 'element'>>,
     doc: Document = document,
   ) {
     const element = doc.createElement('div');
@@ -176,7 +196,18 @@ export class TargetBar {
     this.bars.style.left = `${GAUGE_WIDTH + 6}px`;
     this.bars.style.top = `${GAUGE_TOP - 2}px`;
 
-    element.append(empty.element, this.next.element, this.fill.element, this.arrow, this.name, this.info, this.bars);
+    // the element icon at ( x, 30 - 25 ), 24 px (:2913-2916); the strip scaled with it, one frame showing
+    this.elementIcon = doc.createElement('div');
+    this.elementIcon.className = 'hud-target-element';
+    this.elementIcon.hidden = true;
+    this.elementIcon.style.left = '0px';
+    this.elementIcon.style.top = `${ELEMENT_TOP}px`;
+    this.elementIcon.style.width = `${TARGET_ELEMENT_PX}px`;
+    this.elementIcon.style.height = `${TARGET_ELEMENT_PX}px`;
+    this.elementIcon.style.backgroundSize = `${ELEMENT_FRAMES * TARGET_ELEMENT_PX}px ${TARGET_ELEMENT_PX}px`;
+
+    element.append(empty.element, this.next.element, this.fill.element, this.arrow, this.elementIcon, this.name, this.info,
+      this.bars);
     this.element = element;
   }
 
@@ -216,6 +247,17 @@ export class TargetBar {
     if (arrow !== null && this.arrow.dataset.art !== arrow) {
       this.arrow.dataset.art = arrow;
       this.arrow.style.backgroundImage = themeUrl(this.art, `${arrow}.bmp`);
+    }
+
+    // owner 2026-12-08: the element shows here, for the clicked monster only (no longer beside every monster's name)
+    const frame = targetElementFrame(target, this.moverProps);
+    if (this.elementIcon.hidden !== (frame === null)) this.elementIcon.hidden = frame === null;
+    if (frame !== null && this.elementIcon.dataset.frame !== String(frame)) {
+      this.elementIcon.dataset.frame = String(frame);
+      if (this.elementIcon.style.backgroundImage === '') {
+        this.elementIcon.style.backgroundImage = `url(${JSON.stringify(this.art.url(TARGET_ELEMENT_ICONS))})`;
+      }
+      this.elementIcon.style.backgroundPosition = `${-frame * TARGET_ELEMENT_PX}px 0px`;
     }
 
     // R21: the HP for every viewer, where Neuz writes a game master's line (:2913-2927)
