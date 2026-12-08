@@ -1,7 +1,7 @@
 // custom (owner 2026-11-19): the Awaken window against the pretend world server (docs/superpowers/plans/2026-11-19-awaken-
 // window.md): from the Start menu, a suit and a Scroll of Awakening put in from the bag, the Yes/No box with "Don't ask
 // again", AWAKEN_WINDOW 0x8fff0104 sent, the World's answer (UPDATE_ITEM_EX, UPDATE_ITEM) drawn in the panel, and the next
-// press sent at once.
+// press sent at once. Custom (owner 2026-12-08): the price by VIP level (100,000 without VIP; VIP 4 free).
 
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -20,9 +20,10 @@ const AWAKEN_WINDOW = 0x8fff0104;
 const NEW_AWAKENING = 0x08cfa184b0041400n;
 const UI_NUM = 0, UI_RANDOMOPTITEMID = 10;
 
-function script() {
+/** `authorization`: the account letter (0x46 'F' a player; custom 2026-12-08: 0x45 'E' is VIP 4). */
+function script(authorization = SELF_PLAYER.authorization, gold = 1_000_000) {
   const own = newVagrantOwn();
-  own.gold = 1_000_000;
+  own.gold = gold;
   own.inventory = [
     { objectId: 3, itemId: COTTON_SUIT, count: 1 },
     { objectId: 5, itemId: AWAKE, count: 2 },
@@ -31,7 +32,7 @@ function script() {
   ] as typeof own.inventory;
   return createWorldScript({
     playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE,
-    self: writeAddSelf(SELF_ID, { ...self, player: { ...SELF_PLAYER, own, equipmentObjectIds: Array(31).fill(NULL_ID) } }),
+    self: writeAddSelf(SELF_ID, { ...self, player: { ...SELF_PLAYER, authorization, own, equipmentObjectIds: Array(31).fill(NULL_ID) } }),
     others: [],
   });
 }
@@ -60,7 +61,7 @@ test('Awaken: the Start menu opens it; a suit and a scroll; Yes with Don\'t ask 
   await putIn(page, 3);
   await putIn(page, 5);
   await expect(win.locator('[data-slot][data-filled]')).toHaveCount(2);
-  await expect(win.locator('[data-control="WIDC_STATIC9"]')).toHaveText('50,000');
+  await expect(win.locator('[data-control="WIDC_STATIC9"]')).toHaveText('100,000');
   await expect(win.locator('.hud-awaken-line')).toHaveText(['Not awakened']);
   // the whole window on screen, above the task bar
   const box = (await win.boundingBox())!;
@@ -75,7 +76,7 @@ test('Awaken: the Start menu opens it; a suit and a scroll; Yes with Don\'t ask 
   await win.getByRole('button', { name: 'Awaken' }).click();
   const confirm = page.locator('.hud-awaken-confirm');
   await expect(confirm).toBeVisible();
-  await expect(confirm).toContainText('Awaken this item? It uses 1 Scroll of Awakening and 50,000 Penya.');
+  await expect(confirm).toContainText('Awaken this item? It uses 1 Scroll of Awakening and 100,000 Penya.');
   await page.screenshot({ path: info.outputPath('awaken-confirm.png') });
   await confirm.getByRole('checkbox', { name: "Don't ask again" }).click();
   await confirm.locator('[data-control="WIDC_YES"]').click();
@@ -118,8 +119,31 @@ test('Awaken: a Scroll of Triple Awakening goes in like the Scroll of Awakening,
   await expect(win.locator('[data-control="WIDC_STATIC6"] img')).toHaveAttribute('alt', 'Scroll of Triple Awakening');
   await win.getByRole('button', { name: 'Awaken' }).click();
   const confirm = page.locator('.hud-awaken-confirm');
-  await expect(confirm).toContainText('Awaken this item? It uses 1 Scroll of Triple Awakening and 50,000 Penya.');
+  await expect(confirm).toContainText('Awaken this item? It uses 1 Scroll of Triple Awakening and 100,000 Penya.');
   await page.screenshot({ path: info.outputPath('awaken-triple-confirm.png') });
   await confirm.locator('[data-control="WIDC_YES"]').click();
   await expect.poll(() => words(gateway), ON_FRAMES).toEqual([[3, 7, NULL_ID]]);
+});
+
+// custom (owner 2026-12-08, "Make the price for non vip 100K, VIP 1 and 2 50K, VIP 3 20K, VIP 4 free")
+test('Awaken: a VIP 4 player awakens free, with no Penya at all (2026-12-08)', async ({ page }, info) => {
+  const s = script(0x45, 0);
+  const gateway = await playGateway(page, s);
+  await enterFlaris(page);
+  await page.getByRole('button', { name: 'Start' }).click();
+  await page.getByRole('menuitem', { name: 'Systems', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Awaken' }).click();
+  const win = page.locator('.hud-awaken');
+  await expect(win).toBeVisible();
+  await expect(page.locator('.hud-inventory')).toBeVisible();
+  await putIn(page, 3);
+  await putIn(page, 5);
+  await expect(win.locator('[data-slot][data-filled]')).toHaveCount(2);
+  await expect(win.locator('[data-control="WIDC_STATIC9"]')).toHaveText('0');
+  await win.getByRole('button', { name: 'Awaken' }).click();
+  const confirm = page.locator('.hud-awaken-confirm');
+  await expect(confirm).toContainText('Awaken this item? It uses 1 Scroll of Awakening; no Penya (VIP 4).');
+  await page.screenshot({ path: info.outputPath('awaken-vip4-confirm.png') });
+  await confirm.locator('[data-control="WIDC_YES"]').click();
+  await expect.poll(() => words(gateway), ON_FRAMES).toEqual([[3, 5, NULL_ID]]);
 });

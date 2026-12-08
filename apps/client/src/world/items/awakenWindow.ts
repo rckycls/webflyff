@@ -1,6 +1,7 @@
 // custom (owner 2026-11-19): the Awaken window (docs/superpowers/specs/2026-11-19-awaken-window-design.md). V15 has none:
 // the owner asked for "something like the piercing window" with the item, a Scroll of Awakening and a Scroll of Reversion,
-// Awaken and Cancel, 50,000 Penya a press. A not-awakened item takes the Scroll of Awakening; an awakened one the Reversion
+// Awaken and Cancel, 50,000 Penya a press (owner 2026-12-08: by VIP level now, `awakenCost`). A not-awakened item takes the
+// Scroll of Awakening; an awakened one the Reversion
 // as well, and its awakening is replaced. The World server's patch (outer repo, patches/2026-11-19-awaken-window.patch,
 // `CDPSrvr::OnAwakenWindow`) checks it all again and takes the scrolls and the Penya; its answer is V15's own updates.
 //
@@ -24,8 +25,17 @@ import { slotTooltip } from './npcWindowKit';
 import { drawIcon, takeDrops } from './upgradeNpcWindows';
 import { TRIPLE_AWAKEN } from './newScrolls';
 
-/** The Penya one press costs (the owner's 50,000; the World patch's `nCost`). */
-export const AWAKEN_COST = 50000;
+/**
+ * The Penya one press costs, by VIP level 0-4 (owner 2026-12-08, "Make the price for non vip 100K, VIP 1 and 2 50K, VIP 3
+ * 20K, VIP 4 free"; it was 50,000 for everyone). The World's `VipAwakenCost` (_Common/VipPerks.h, outer branch
+ * awaken-vip-cost) takes the same; game masters pay the no-VIP price.
+ */
+export const AWAKEN_COST_BY_VIP = Object.freeze([100_000, 50_000, 50_000, 20_000, 0] as const);
+
+/** One press's Penya for a VIP level (level 0's for anything that is not 0-4). */
+export function awakenCost(vipLevel: number): number {
+  return AWAKEN_COST_BY_VIP[Number.isInteger(vipLevel) && vipLevel >= 0 && vipLevel <= 4 ? vipLevel : 0]!;
+}
 /** `II_SYS_SYS_SCR_AWAKE`, the Scroll of Awakening, and custom (owner 2026-12-07) `II_SYS_SYS_SCR_AWAKE3`, the Scroll of
  * Triple Awakening (3 lines every time): the scroll slot takes either, and the World checks it again. */
 export const AWAKEN_SCROLLS: ReadonlySet<number> = new Set([26461, TRIPLE_AWAKEN]);
@@ -37,9 +47,15 @@ const LOCK_MS = 2000;
 /** The three slots: the item, the Scroll of Awakening, the Scroll of Reversion. */
 const SLOT_IDS = ['WIDC_STATIC5', 'WIDC_STATIC6', 'WIDC_STATIC7'] as const;
 /** The box's texts, `scroll` the scroll slot's name (custom 2026-12-07: the Scroll of Awakening or of Triple Awakening). */
-const askAwaken = (scroll: string): string => `Awaken this item? It uses 1 ${scroll} and 50,000 Penya.`;
-const askReplace = (scroll: string): string =>
-  `Replace this item's awakening? It uses 1 Scroll of Reversion, 1 ${scroll} and 50,000 Penya. The current awakening is lost.`;
+/** The player's own price only, never the other levels' (as the VIP Teleport boxes): `100,000 Penya`, `50,000 Penya (VIP 1)`. */
+const penyaWords = (cost: number, vipLevel: number): string =>
+  `${cost.toLocaleString('en-US')} Penya${vipLevel >= 1 && vipLevel <= 4 ? ` (VIP ${vipLevel})` : ''}`;
+const askAwaken = (scroll: string, cost: number, vipLevel: number): string => (cost > 0
+  ? `Awaken this item? It uses 1 ${scroll} and ${penyaWords(cost, vipLevel)}.`
+  : `Awaken this item? It uses 1 ${scroll}; no Penya (VIP ${vipLevel}).`);
+const askReplace = (scroll: string, cost: number, vipLevel: number): string => (cost > 0
+  ? `Replace this item's awakening? It uses 1 Scroll of Reversion, 1 ${scroll} and ${penyaWords(cost, vipLevel)}. The current awakening is lost.`
+  : `Replace this item's awakening? It uses 1 Scroll of Reversion and 1 ${scroll}; no Penya (VIP ${vipLevel}). The current awakening is lost.`);
 const NO_ITEM = 'Put an item to awaken in the window.';
 const NO_SCROLL = 'Put a Scroll of Awakening or a Scroll of Triple Awakening in the window.';
 const NOT_AWAKENED = 'Not awakened';
@@ -47,6 +63,8 @@ const DONT_ASK = "Don't ask again";
 
 export interface AwakenHost {
   own(): OwnState | undefined;
+  /** custom (owner 2026-12-08): the player's VIP level 0-4, for the price (`awakenCost`); none reads as 0. */
+  vipLevel?(): number;
   /** A slot's item tooltip (`slotTooltip`, npcWindowKit.ts). */
   tooltip?(item: InventoryItem | null, anchor: HTMLElement | null, within: HTMLElement | null): void;
   props: ReadonlyMap<number, WebItemProp>;
@@ -193,7 +211,7 @@ export class AwakenWindow {
       this.host.say('TID_GAME_AWAKE_OR_BLESSEDNESS01');
       return;
     }
-    if ((this.host.own()?.gold ?? 0) < AWAKEN_COST) {
+    if ((this.host.own()?.gold ?? 0) < this.cost()) {
       this.host.say('TID_GAME_LACKMONEY');
       return;
     }
@@ -209,7 +227,8 @@ export class AwakenWindow {
   private ask(awakened: boolean): void {
     const box = this.makeConfirm();
     const scroll = this.propOf(this.slots[1]!)?.name ?? 'Scroll of Awakening';
-    box.setText('WIDC_TEXT1', awakened ? askReplace(scroll) : askAwaken(scroll));
+    const vipLevel = this.vipLevel();
+    box.setText('WIDC_TEXT1', (awakened ? askReplace : askAwaken)(scroll, awakenCost(vipLevel), vipLevel));
     this.checked = false;
     this.drawCheck();
     box.open();
@@ -341,10 +360,21 @@ export class AwakenWindow {
   }
 
   private key(): string {
-    return `${this.host.own()?.inventoryRevision ?? -1}:${this.itemOf(0)?.randomOption ?? 0n}:${this.lock === null}`;
+    return `${this.host.own()?.inventoryRevision ?? -1}:${this.itemOf(0)?.randomOption ?? 0n}:${this.lock === null}:${this.cost()}`;
   }
 
-  /** The slots' icons and tooltips, the cost (50,000 with an item in, else 0), the awakening's lines, Awaken's lock. */
+  /** The player's VIP level 0-4 (0 without one, or for anything else). */
+  private vipLevel(): number {
+    const level = this.host.vipLevel?.() ?? 0;
+    return Number.isInteger(level) && level >= 0 && level <= 4 ? level : 0;
+  }
+
+  /** One press's Penya for this player (custom 2026-12-08: by VIP level). */
+  private cost(): number {
+    return awakenCost(this.vipLevel());
+  }
+
+  /** The slots' icons and tooltips, the cost (the player's, with an item in, else 0), the awakening's lines, Awaken's lock. */
   private draw(): void {
     const window = this.window;
     if (window === null) return;
@@ -354,7 +384,7 @@ export class AwakenWindow {
       slotTooltip(this.host, box, this.slots[slot] ?? null);
       box.toggleAttribute('data-filled', this.slots[slot] !== null);
     });
-    window.setText('WIDC_STATIC9', this.slots[0] === null ? '0' : AWAKEN_COST.toLocaleString('en-US'));
+    window.setText('WIDC_STATIC9', this.slots[0] === null ? '0' : this.cost().toLocaleString('en-US'));
     const item = this.itemOf(0);
     const lines = item === undefined ? [] : awakeningLines(item.randomOption, this.host.texts);
     const doc = this.host.ui.doc;

@@ -2448,6 +2448,8 @@ export class WorldScreen {
     // custom (owner 2026-11-19): the Awaken window, its slots as Piercing's; its own lines in the colour of V15's refusals
     this.awaken = new AwakenWindow({
       own: upgradeNpcHost.own, tooltip: upgradeNpcHost.tooltip, props: this.data!.itemProps, texts: this.data!.texts,
+      // custom (owner 2026-12-08): the price by VIP level (the account letter, as the VIP shop discount's)
+      vipLevel: () => vipLevelOf(this.world?.self()?.added.player?.authorization ?? 0),
       say: upgradeNpcHost.say,
       sayText: (text) => this.hud?.messages.add(text, this.data?.texts.get('TID_GAME_LACKMONEY')?.color ?? 0xffffffff),
       reserve: upgradeNpcHost.reserve, reserved: upgradeNpcHost.reserved, openBag: upgradeNpcHost.openBag,
