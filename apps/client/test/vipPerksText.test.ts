@@ -6,13 +6,26 @@ describe('tierPerks', () => {
   it('lists the star, the Auto Play hours, the gift box, the shop discount and the death rule', () => {
     expect(tierPerks(1, 24)).toEqual([
       'Bronze star by your name', 'Auto Play 24 h a week', 'Gift box every month', '5% off NPC shops', 'Half EXP lost on death',
-      'Bag sort and Penya to Perin buttons',
+      'Teleport for 80,000 penya', 'Bag Sort and Penya to Perin 10 uses a day each', 'Advance Assist for 80,000 penya a minute',
     ]);
     const four = tierPerks(4, null).join(' | ');
     expect(four).toContain('20% off NPC shops');
     expect(four).toContain('No EXP lost on death');
     expect(four).toContain('no weekly limit');
     expect(tierPerks(3, 48)).toContain('No EXP lost on death');
+  });
+
+  // owner 2026-12-08: the tier's own teleport price, bag button uses and Advance Assist minute price
+  it('gives each tier its own teleport price, bag button uses and Advance Assist price', () => {
+    expect(tierPerks(2, 36).slice(-3)).toEqual([
+      'Teleport for 80,000 penya', 'Bag Sort and Penya to Perin 20 uses a day each', 'Advance Assist for 60,000 penya a minute',
+    ]);
+    expect(tierPerks(3, 48).slice(-3)).toEqual([
+      'Teleport for 50,000 penya', 'Bag Sort and Penya to Perin with no daily limit', 'Advance Assist for 40,000 penya a minute',
+    ]);
+    expect(tierPerks(4, null).slice(-3)).toEqual([
+      'Teleport for 50,000 penya', 'Bag Sort and Penya to Perin with no daily limit', 'Advance Assist for free',
+    ]);
   });
 });
 

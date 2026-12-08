@@ -18,7 +18,7 @@ import { usableFromBag } from '../items/travelItems';
 import { isRide } from '../items/rideItems';
 import { itemIconOf, itemName } from '../pets/petStatus';
 import type { WebItemProp } from '@flyffweb/formats';
-import { BAG_PLACES } from '@flyffweb/protocol';
+import { BAG_PLACES, vipBagDailyUses } from '@flyffweb/protocol';
 import type { InventoryItem } from '@flyffweb/protocol';
 import vipPerinIcon from '../../icons/vip_perin.svg';
 import vipSortIcon from '../../icons/vip_sort.svg';
@@ -62,8 +62,10 @@ export interface InventoryActions {
   /** 2026-11-05: the hammer over the bag: the upgrade mode's (`m_bIsUpgradeMode`), not a window's pick. */
   hammer?(): boolean;
   /**
-   * custom (owner 2026-11-19, VIP perks): the own VIP level (0 none: the buttons are not there), the bag sort and the
-   * Penya -> Perin convert (protocol world/vipBag.ts; the World server checks the VIP letter itself).
+   * custom (owner 2026-11-19, VIP perks): the own VIP level, the bag sort and the Penya -> Perin convert (protocol
+   * world/vipBag.ts). custom (owner 2026-12-08, "Always show sort and penya convert to non vip but add limits"): the
+   * buttons are there for everyone whenever this is given; the level only sets the uses a day their tooltips name (the
+   * World counts them, and says in a box when they are used up).
    */
   vip?: { level(): number; sort(): void; perin(): void };
   /** 2026-11-09 (pets R2): the own player has the buff, for the tooltips that ask (PutPetFeedPocket). */
@@ -539,8 +541,9 @@ export class InventoryWindow {
     // custom (owner 2026-11-29, bulk sell): Select, left of the penya (and of the VIP icons), while the NPC shop is open
     bag.classList.toggle('has-bulk-select', this.bulkSell !== undefined);
     if (this.bulkSell !== undefined) bag.append(this.bulkButton());
-    // custom (owner 2026-11-19, VIP perks): sort and Penya -> Perin beside the penya, for VIP1-VIP4 only
-    if ((this.actions.vip?.level() ?? 0) > 0) bag.append(this.vipTools(own));
+    // custom (owner 2026-11-19, VIP perks): sort and Penya -> Perin beside the penya; for everyone since 2026-12-08 (owner,
+    // "Always show sort and penya convert to non vip but add limits")
+    if (this.actions.vip !== undefined) bag.append(this.vipTools(own, this.actions.vip.level()));
     bagBox.append(bag); equipmentBox.append(equipment); sections.append(equipmentBox, bagBox);
     body.append(sections);
     scroll.scrollTop = Math.round(scrollTop / 32) * 32;
@@ -586,9 +589,17 @@ export class InventoryWindow {
   /**
    * custom (owner 2026-11-19, VIP perks): the two VIP icon buttons left of the penya sack. Sort sends at once; Penya ->
    * Perin asks first in place, with the Perins the penya buys and the penya they take (100,000,000 each), or says a Perin
-   * takes 100,000,000 penya. The server checks the VIP letter, the penya and the bag room again.
+   * takes 100,000,000 penya. The server checks the penya and the bag room again.
+   * custom (owner 2026-12-08, "Non vip 5 uses of each button per day / Vip 1 - 10 / Vip 2 - 20 / Vip 3 and 4 unlimited"): the
+   * tooltips name the uses a day of the player's VIP level (`vipBagDailyUses`), and only theirs (owner 2026-12-08, "Do not
+   * include the amounts or limits for other vips. Just specify the limit for the current status of user"), e.g. "(5 uses a
+   * day)", "(10 uses a day, VIP 1)", "(no daily limit, VIP 3)"; the World counts each button's uses per account and refuses
+   * past them in a box of its own (TEXT_DIAG), so the client counts nothing and adds no line.
    */
-  private vipTools(own: OwnState): HTMLElement {
+  private vipTools(own: OwnState, vipLevel: number): HTMLElement {
+    const uses = vipBagDailyUses(vipLevel);
+    const tag = vipLevel > 0 ? `, VIP ${vipLevel}` : '';
+    const limit = uses === null ? ` (no daily limit${tag})` : ` (${uses} uses a day${tag})`;
     const tools = this.doc.createElement('div'); tools.className = 'inventory-vip-tools';
     const tool = (name: string, label: string, icon: string, press: () => void): HTMLButtonElement => {
       const button = this.doc.createElement('button');
@@ -613,8 +624,8 @@ export class InventoryWindow {
       tools.append(box);
     };
     tools.append(
-      tool('sort', 'Sort the bag', vipSortIcon, () => this.actions.vip?.sort()),
-      tool('perin', 'Turn penya into Perins', vipPerinIcon, () => {
+      tool('sort', `Sort the bag${limit}`, vipSortIcon, () => this.actions.vip?.sort()),
+      tool('perin', `Turn penya into Perins${limit}`, vipPerinIcon, () => {
         const count = Math.floor(own.gold / PERIN_PENYA);
         if (count < 1) { ask(`A Perin takes ${PERIN_PENYA.toLocaleString('en-US')} penya.`); return; }
         const plural = count === 1 ? 'Perin' : 'Perins';

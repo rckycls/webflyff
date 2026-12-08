@@ -1,6 +1,8 @@
 // custom (owner 2026-12-08, "Using Advance Assist should cost 100K penya per minute, add disclaimer before login"):
 // Advance Assist 3. The Yes/No box every Log in of the Advance Assist window opens first (the form's and "Log in as
-// <account>"): what the Assist costs and whose penya pays (advanceAssist.ts `assistCostText`). Yes logs in; No, or nothing,
+// <account>"): what the Assist costs and whose penya pays (advanceAssist.ts `assistCostText`; since owner 2026-12-08,
+// "Advance assist cost: Non vip 100k per minute / Vip 1 80k / Vip 2 60k / Vip 3 40k / Vip 4 free", the main's own minute
+// price only, free for VIP 4). Yes logs in; No, or nothing,
 // logs in nothing. A V15 message box: a tiled text box over ButtYes.tga / ButtNo.tga (as APP_RESURRECTION's), modal (no
 // press or key reaches anything else while it is open), no close button, and Escape never closes it.
 

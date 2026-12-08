@@ -1,5 +1,6 @@
 // The VIP perks' numbers (2026-11-19, the owner's picks, docs/superpowers/specs/2026-11-19-vip-perks-design.md): the
-// NPC shop discount and how much of the death EXP loss a VIP keeps. The World server's `_Common/VipPerks.h` (outer repo
+// NPC shop discount and how much of the death EXP loss a VIP keeps; since 2026-12-08 also the Teleport window's price,
+// Advance Assist's price a minute and the bag buttons' uses a day. The World server's `_Common/VipPerks.h` (outer repo
 // patch 2026-11-19-vip-perks) does the same sums in the same integers; both are checked against the same table.
 
 import { Authority } from './authority';
@@ -36,4 +37,38 @@ export function vipDeathExpFactor(vipLevel: number, chaotic: boolean): number {
   if (vipLevel === 1 || vipLevel === 2) return 0.5;
   if (vipLevel === 3 || vipLevel === 4) return 0;
   return 1;
+}
+
+// custom (owner 2026-12-08, "Remove vip for teleporting. Make it 100k per teleport 80k for vip1 and 2 the. 50k for 3 and
+// 4 / Always show sort and penya convert to non vip but add limits / Non vip 5 uses of each button per day / Vip 1 - 10 /
+// Vip 2 - 20 / Vip 3 and 4 unlimited / Advance assist cost: Non vip 100k per minute / Vip 1 80k / Vip 2 60k / Vip 3 40k /
+// Vip 4 free"): the three prices and limits by VIP level. The World's `_Common/VipPerks.h` holds the same tables, takes the penya
+// and counts the uses; the client only shows them. An unknown level reads as level 0 (the full price, the fewest uses).
+
+/** The Teleport window's penya per teleport, by VIP level: every place is open to everyone. */
+export const VIP_TELEPORT_COST = Object.freeze([100_000, 80_000, 80_000, 50_000, 50_000] as const);
+
+/** Advance Assist's penya a minute, by the main's VIP level (the main pays): free for VIP4. */
+export const VIP_ASSIST_MINUTE_COST = Object.freeze([100_000, 80_000, 60_000, 40_000, 0] as const);
+
+/** The bag's Sort and Penya -> Perin uses a day, each button on its own, per account, by VIP level; null: no limit. */
+export const VIP_BAG_DAILY_USES = Object.freeze([5, 10, 20, null, null] as const);
+
+/** The table's entry for a VIP level 0-4, level 0's for anything else (not `??`: a null entry is "no limit"). */
+const byLevel = <T>(table: readonly T[], vipLevel: number): T =>
+  table[Number.isInteger(vipLevel) && vipLevel >= 0 && vipLevel < table.length ? vipLevel : 0]!;
+
+/** One teleport of the Teleport window: 100,000 penya; 80,000 for VIP1-2; 50,000 for VIP3-4. */
+export function vipTeleportCost(vipLevel: number): number {
+  return byLevel<number>(VIP_TELEPORT_COST, vipLevel);
+}
+
+/** One minute of Advance Assist: 100,000 penya; 80,000 for VIP1, 60,000 for VIP2, 40,000 for VIP3, 0 for VIP4. */
+export function vipAssistMinuteCost(vipLevel: number): number {
+  return byLevel<number>(VIP_ASSIST_MINUTE_COST, vipLevel);
+}
+
+/** The uses a day of each bag button: 5; 10 for VIP1, 20 for VIP2; null (no limit) for VIP3-4. */
+export function vipBagDailyUses(vipLevel: number): number | null {
+  return byLevel<number | null>(VIP_BAG_DAILY_USES, vipLevel);
 }
