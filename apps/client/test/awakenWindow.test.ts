@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 // custom (owner 2026-11-19): the Awaken window (items/awakenWindow.ts, docs/superpowers/specs/2026-11-19-awaken-window-design.md):
-// its slots and their rules, the cost, the awakening panel, the Yes/No box with "Don't ask again", the packet and its lock.
+// its slots and their rules, the cost (by VIP level since 2026-12-08), the awakening panel, the Yes/No box with "Don't ask
+// again", the packet and its lock.
 
 import { afterEach, describe, expect, it } from 'vitest';
 import type { WebItemProp } from '@flyffweb/formats';
 import type { ClientText } from '../src/world/gameData';
-import { AWAKEN_COST, AwakenWindow } from '../src/world/items/awakenWindow';
+import { AWAKEN_COST_BY_VIP, AwakenWindow, awakenCost } from '../src/world/items/awakenWindow';
 import type { AwakenHost } from '../src/world/items/awakenWindow';
 import { itemProp, newVagrant } from './helpers/ownState';
 
@@ -25,7 +26,8 @@ const texts = new Map<string, ClientText>(Object.entries({
 
 afterEach(() => document.body.replaceChildren());
 
-function rig() {
+/** `vip`: the player's VIP level (changeable during a test); none: the host has no `vipLevel` (a non-VIP's price). */
+function rig(vip?: { level: number }) {
   const own = newVagrant();
   own.gold = 1_000_000;
   own.inventory!.set(3, { objectId: 3, itemId: 600, count: 1 });
@@ -50,6 +52,7 @@ function rig() {
     openBag: () => {},
     sendAwaken: (item, awake, reversion) => void sent.push([item, awake, reversion]),
     now: () => now,
+    ...(vip === undefined ? {} : { vipLevel: () => vip.level }),
     ui: { art: { url: (key) => `/assets/${key}`, sheets: null }, doc: document, layer: () => layer },
   };
   const awaken = new AwakenWindow(host);
@@ -108,12 +111,11 @@ describe('AwakenWindow (custom 2026-11-19)', () => {
     expect(r.reserved.size).toBe(0);
   });
 
-  it('the cost 50,000 with an item in; the panel: Not awakened for the suit, the three lines for the sword', () => {
+  it('the cost 100,000 (no VIP) with an item in; the panel: Not awakened for the suit, the three lines for the sword', () => {
     const r = rig();
     r.awaken.open();
     r.awaken.take(3);
-    expect(AWAKEN_COST).toBe(50000);
-    expect(r.control('WIDC_STATIC9').textContent).toBe('50,000');
+    expect(r.control('WIDC_STATIC9').textContent).toBe('100,000');
     expect(r.lines()).toEqual(['Not awakened']);
     r.awaken.take(7);
     expect(r.lines()).toEqual(['STR +20', 'Attack Speed +15%', 'Max. HP +250']);
@@ -126,7 +128,7 @@ describe('AwakenWindow (custom 2026-11-19)', () => {
     r.press();
     expect(r.sent).toEqual([]);
     expect(r.box()!.querySelector('[data-control="WIDC_TEXT1"]')!.textContent)
-      .toBe('Awaken this item? It uses 1 Scroll of Awakening and 50,000 Penya.');
+      .toBe('Awaken this item? It uses 1 Scroll of Awakening and 100,000 Penya.');
     const check = r.box()!.querySelector<HTMLElement>('[role="checkbox"]')!;
     expect(check.textContent).toBe("Don't ask again");
     expect(check.getAttribute('aria-checked')).toBe('false');
@@ -156,7 +158,7 @@ describe('AwakenWindow (custom 2026-11-19)', () => {
     r.awaken.take(6);
     r.press();
     expect(r.box()!.querySelector('[data-control="WIDC_TEXT1"]')!.textContent).toBe(
-      "Replace this item's awakening? It uses 1 Scroll of Reversion, 1 Scroll of Awakening and 50,000 Penya. The current awakening is lost.");
+      "Replace this item's awakening? It uses 1 Scroll of Reversion, 1 Scroll of Awakening and 100,000 Penya. The current awakening is lost.");
     r.box()!.querySelector<HTMLElement>('[data-control="WIDC_YES"]')!.click();
     expect(r.sent).toEqual([[7, 5, 6]]);
   });
@@ -209,14 +211,14 @@ describe('AwakenWindow (custom 2026-11-19)', () => {
     expect(r.sent).toEqual([[3, 5, NULL_ID], [3, 5, NULL_ID]]);
   });
 
-  it('missing pieces are said and nothing is sent: no item, no Scroll of Awakening, under 50,000 Penya', () => {
+  it('missing pieces are said and nothing is sent: no item, no Scroll of Awakening, under 100,000 Penya', () => {
     const r = rig();
     r.awaken.open();
     r.press();
     r.awaken.take(3);
     r.press();
     r.awaken.take(5);
-    r.own.gold = AWAKEN_COST - 1;
+    r.own.gold = 100_000 - 1;
     r.press();
     expect(r.said).toEqual([
       'Put an item to awaken in the window.', 'Put a Scroll of Awakening or a Scroll of Triple Awakening in the window.',
@@ -274,7 +276,7 @@ describe('AwakenWindow: the Scroll of Triple Awakening (custom 2026-12-07)', () 
     for (const id of [3, 8]) r.awaken.take(id);
     r.press();
     expect(r.box()!.querySelector('[data-control="WIDC_TEXT1"]')!.textContent)
-      .toBe('Awaken this item? It uses 1 Scroll of Triple Awakening and 50,000 Penya.');
+      .toBe('Awaken this item? It uses 1 Scroll of Triple Awakening and 100,000 Penya.');
     r.box()!.querySelector<HTMLElement>('[data-control="WIDC_YES"]')!.click();
     expect(r.sent).toEqual([[3, 8, NULL_ID]]);
   });
@@ -290,8 +292,79 @@ describe('AwakenWindow: the Scroll of Triple Awakening (custom 2026-12-07)', () 
     r.awaken.take(6);
     r.press();
     expect(r.box()!.querySelector('[data-control="WIDC_TEXT1"]')!.textContent).toBe(
-      "Replace this item's awakening? It uses 1 Scroll of Reversion, 1 Scroll of Triple Awakening and 50,000 Penya. The current awakening is lost.");
+      "Replace this item's awakening? It uses 1 Scroll of Reversion, 1 Scroll of Triple Awakening and 100,000 Penya. The current awakening is lost.");
     r.box()!.querySelector<HTMLElement>('[data-control="WIDC_YES"]')!.click();
     expect(r.sent).toEqual([[7, 8, 6]]);
+  });
+});
+
+// custom (owner 2026-12-08, "Make the price for non vip 100K, VIP 1 and 2 50K, VIP 3 20K, VIP 4 free"): the World's
+// VipAwakenCost takes the same; the boxes name the player's own price only
+describe('AwakenWindow: the price by VIP level (custom 2026-12-08)', () => {
+  it('100,000 without VIP; 50,000 for VIP 1 and 2; 20,000 for VIP 3; nothing for VIP 4; level 0 for anything else', () => {
+    expect(AWAKEN_COST_BY_VIP).toEqual([100_000, 50_000, 50_000, 20_000, 0]);
+    expect([0, 1, 2, 3, 4].map(awakenCost)).toEqual([100_000, 50_000, 50_000, 20_000, 0]);
+    expect([5, -1, 1.5, Number.NaN].map(awakenCost)).toEqual([100_000, 100_000, 100_000, 100_000]);
+  });
+
+  it('VIP 1: the window shows 50,000 and the boxes name it with the VIP level', () => {
+    const r = rig({ level: 1 });
+    r.awaken.open();
+    for (const id of [3, 5]) r.awaken.take(id);
+    expect(r.control('WIDC_STATIC9').textContent).toBe('50,000');
+    r.press();
+    expect(r.box()!.querySelector('[data-control="WIDC_TEXT1"]')!.textContent)
+      .toBe('Awaken this item? It uses 1 Scroll of Awakening and 50,000 Penya (VIP 1).');
+    r.box()!.querySelector<HTMLElement>('[data-control="WIDC_NO"]')!.click();
+    for (const id of [7, 5, 6]) r.awaken.take(id);
+    r.press();
+    expect(r.box()!.querySelector('[data-control="WIDC_TEXT1"]')!.textContent).toBe(
+      "Replace this item's awakening? It uses 1 Scroll of Reversion, 1 Scroll of Awakening and 50,000 Penya (VIP 1). The current awakening is lost.");
+  });
+
+  it('VIP 3: 20,000; one Penya short is refused, 20,000 is enough', () => {
+    const r = rig({ level: 3 });
+    r.awaken.open();
+    for (const id of [3, 5]) r.awaken.take(id);
+    expect(r.control('WIDC_STATIC9').textContent).toBe('20,000');
+    r.own.gold = 19_999;
+    r.press();
+    expect(r.said).toEqual(['TID_GAME_LACKMONEY']);
+    expect(r.box()).toBeNull();
+    r.own.gold = 20_000;
+    r.press();
+    expect(r.box()!.querySelector('[data-control="WIDC_TEXT1"]')!.textContent)
+      .toBe('Awaken this item? It uses 1 Scroll of Awakening and 20,000 Penya (VIP 3).');
+  });
+
+  it('VIP 4: free, 0 in the window, no Penya needed, the boxes say so', () => {
+    const r = rig({ level: 4 });
+    r.awaken.open();
+    for (const id of [3, 5]) r.awaken.take(id);
+    expect(r.control('WIDC_STATIC9').textContent).toBe('0');
+    r.own.gold = 0;
+    r.press();
+    expect(r.said).toEqual([]);
+    expect(r.box()!.querySelector('[data-control="WIDC_TEXT1"]')!.textContent)
+      .toBe('Awaken this item? It uses 1 Scroll of Awakening; no Penya (VIP 4).');
+    r.box()!.querySelector<HTMLElement>('[data-control="WIDC_YES"]')!.click();
+    expect(r.sent).toEqual([[3, 5, NULL_ID]]);
+    for (const id of [7, 5, 6]) r.awaken.take(id);
+    r.advance(2000);
+    r.awaken.update();
+    r.press();
+    expect(r.box()!.querySelector('[data-control="WIDC_TEXT1"]')!.textContent).toBe(
+      "Replace this item's awakening? It uses 1 Scroll of Reversion and 1 Scroll of Awakening; no Penya (VIP 4). The current awakening is lost.");
+  });
+
+  it('a VIP level that changes while the window is open changes the price shown', () => {
+    const vip = { level: 2 };
+    const r = rig(vip);
+    r.awaken.open();
+    r.awaken.take(3);
+    expect(r.control('WIDC_STATIC9').textContent).toBe('50,000');
+    vip.level = 0;
+    r.awaken.update();
+    expect(r.control('WIDC_STATIC9').textContent).toBe('100,000');
   });
 });
