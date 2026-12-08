@@ -1003,12 +1003,12 @@ describe('cacheBudgets', () => {
     expect(cacheBudgets(true)).toEqual(TOUCH_BUDGETS);
     expect(cacheBudgets(false)).toEqual(PC_BUDGETS);
     expect(PC_BUDGETS).toEqual({
-      textureBytes: 256 * 1024 * 1024, objectModelBytes: 128 * 1024 * 1024, moverModelBytes: 64 * 1024 * 1024,
-      moverModels: 300, tiles: 25, motions: 400,
+      textureBytes: 96 * 1024 * 1024, objectModelBytes: 48 * 1024 * 1024, moverModelBytes: 32 * 1024 * 1024,
+      moverModels: 150, tiles: 12, motions: 400,
     });
     expect(TOUCH_BUDGETS).toEqual({
-      textureBytes: 64 * 1024 * 1024, objectModelBytes: 32 * 1024 * 1024, moverModelBytes: 16 * 1024 * 1024,
-      moverModels: 100, tiles: 9, motions: 150,
+      textureBytes: 32 * 1024 * 1024, objectModelBytes: 16 * 1024 * 1024, moverModelBytes: 8 * 1024 * 1024,
+      moverModels: 60, tiles: 4, motions: 150,
     });
   });
 });

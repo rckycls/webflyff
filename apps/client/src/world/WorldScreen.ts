@@ -136,6 +136,9 @@ import { ResurrectionConfirm } from './hud/resurrectionConfirm'; // 2026-12-02 (
 import { SkillWindow } from './hud/skillWindow';
 import { OptionWindow } from './hud/optionWindow';
 import { DropBox } from './hud/dropBox';
+import { PictureLostBox } from './hud/pictureLostBox';
+import { PICTURE_LOST_TEXT, PictureWatch } from './pictureWatch';
+import type { WorldDraw } from './pictureWatch';
 import type { BoxState, KeptLogin } from '../lobby/reconnect';
 import { TaskBar } from './hud/taskBar';
 import { createItemDetails, createTooltip, ownTooltipContext, positionItemDetails, setTooltipWorld } from './hud/itemDetails';
@@ -645,6 +648,9 @@ export class WorldScreen {
   private itemCast: ItemCast | undefined;
   private castGauge: CastGauge | undefined;
   private messageBox: MessageBox | undefined;
+  /** 2026-12-09 (white-screen): Reload when the world has gone undrawn too long, and what counts the time. */
+  private pictureLostBox: PictureLostBox | undefined;
+  private pictureWatch: PictureWatch | undefined;
   private selectVillage: SelectVillageWindow | undefined;
   private returnScroll: ReturnScroll | undefined;
   /** Piece 7 M2: the own buffs' icons (`CWndBuffStatus`) and the target's under its bar (`RenderMoverBuff`). */
@@ -3707,6 +3713,16 @@ export class WorldScreen {
       ...pocketHud.elements, // 2026-11-17 (extra bag)
       ...(this.personalShop?.elements.slice(1) ?? []),
     );
+    // 2026-12-09 (white-screen): Reload when the world has gone undrawn too long (pictureWatch.ts), over every window
+    const pictureLostBox = new PictureLostBox(this.hudArt!, PICTURE_LOST_TEXT, doc);
+    pictureLostBox.onReload = () => doc.defaultView?.location.reload();
+    pictureLostBox.onLater = () => this.pictureWatch?.dismiss();
+    this.hud!.element.append(pictureLostBox.element);
+    this.pictureLostBox = pictureLostBox;
+    this.pictureWatch = new PictureWatch({
+      show: () => pictureLostBox.show(this.hud?.element.clientWidth ?? 0),
+      hide: () => pictureLostBox.hide(),
+    });
     // what the friend list said while the world loaded
     if (this.friendEvents.length > 0) friendHud.handle(this.friendEvents.splice(0));
     // and the guild (its log-in GUILD's member data, an invite)
@@ -4801,7 +4817,9 @@ export class WorldScreen {
       const { tiles, models } = stage.counts();
       overlay.setCounts({ tiles, models: models + views.count(), textures: this.services!.textures.size() });
       overlay.setMessageCounts(this.session.stats);
-      this.renderStage(stage);
+      const draw = this.renderStage(stage);
+      // 2026-12-09 (white-screen): once the world was on screen, a world gone undrawn too long brings up Reload
+      if (this.stageDrawn && !this.page!.released) this.pictureWatch?.frame(now, draw);
       // the world's own draw: the screen layers and a portrait after it render too, and three.js counts each render anew
       overlay.setRenderCounts({ drawCalls: renderer.info.render.calls, triangles: renderer.info.render.triangles });
       this.drawScreenLayers(world, stage, views, renderer);
@@ -4845,14 +4863,19 @@ export class WorldScreen {
    * 2026-12-07 (render-fixes, owner: the sudden white screen): draws the world, once the page's WebGL context is there and
    * its textures and tiles are back after a loss (`Page3d.recovery`: drawn before, a texture without its data threw and
    * left only the sky's clear colour on screen). A draw that throws is said (`reportFrameError`) and the rest of the frame
-   * goes on: the windows, the chat and the bars stay live.
+   * goes on: the windows, the chat and the bars stay live. 2026-12-09 (white-screen): says how the draw went, for the
+   * box with Reload (`PictureWatch`).
    */
-  private renderStage(stage: WorldStage): void {
-    if (!this.page!.recovery.ready()) return;
+  private renderStage(stage: WorldStage): WorldDraw {
+    const { recovery } = this.page!;
+    if (recovery.isLost()) return 'lost';
+    if (!recovery.ready()) return 'loading';
     try {
       stage.render();
+      return 'drawn';
     } catch (error) {
       this.reportFrameError(error);
+      return 'failed';
     }
   }
 
@@ -8141,6 +8164,9 @@ this.follow(world, stage);
     this.bagReserved.clear();
     this.upgradeEffectOn = false;
     this.messageBox?.dispose();
+    this.pictureLostBox?.dispose(); // 2026-12-09 (white-screen)
+    this.pictureLostBox = undefined;
+    this.pictureWatch = undefined;
     this.selectVillage?.dispose();
     this.buffStatus?.dispose();
     this.buffStatus = undefined;
