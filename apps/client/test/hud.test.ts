@@ -790,8 +790,10 @@ describe('TaskBar (CWndTaskBar, WndTaskBar.cpp)', () => {
     expect(shown(slot(bar, 'applet', 0))).toEqual({
       kind: 'applet', greyed: true, icon: 'url("/assets/ui/icon_citemmall.png")', count: '', hotkey: '',
     });
+    // 2026-12-08 (owner, "Can you make the J or duration window from the original flyff work"): APP_COMM_ITEM opens the Item
+    // Time window now, with its J
     expect(shown(slot(bar, 'applet', 1))).toEqual({
-      kind: 'applet', greyed: true, icon: 'url("/assets/ui/icon_citemtime.png")', count: '', hotkey: '',
+      kind: 'applet', greyed: false, icon: 'url("/assets/ui/icon_citemtime.png")', count: '', hotkey: 'J',
     });
     // APP_CHARACTER (2010) and APP_SKILL1 (581) have no applet in a version 15 Neuz, which registers APP_CHARACTER3 and
     // APP_SKILL3 instead (FuncApplet.cpp:203-217): GetAppletFunc finds nothing, and the slot draws no picture (:405-416,
@@ -1068,7 +1070,8 @@ describe('TaskBar (CWndTaskBar, WndTaskBar.cpp)', () => {
     expect(calls).toEqual(['open redeemCode']);
     calls.length = 0;
     // custom (owner 2026-12-08): the Systems folder: Auto Play, Advance Assist, the Pet Filter (U), the Item Directory, the
-    // Awaken and Job Change windows, V15's Private Shop and Housing (Y), then Quick Sell (custom 2026-12-08)
+    // Awaken and Job Change windows, V15's Private Shop and Housing (Y), then Quick Sell (custom 2026-12-08); 2026-12-08
+    // (owner): V15's Item Time window (APP_COMM_ITEM, J) after the Item Directory, as Duration
     start.click();
     const systems = items[12]!;
     expect(systems.getAttribute('aria-label')).toBe('Systems');
@@ -1076,17 +1079,23 @@ describe('TaskBar (CWndTaskBar, WndTaskBar.cpp)', () => {
     const systemsMenu = menu.querySelector<HTMLElement>('.hud-taskbar-submenu[aria-label="Systems"]')!;
     expect(systemsMenu.hidden).toBe(false);
     const systemsItems = [...systemsMenu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-    expect(systemsItems.map((item) => item.getAttribute('aria-label'))).toEqual(['Auto Play', 'Advance Assist', 'Pet Filter', 'Item Directory', 'Awaken', 'Job Change', 'Private Shop', 'Housing', 'Quick Sell']);
-    expect(systemsItems.map((item) => item.querySelector('.hud-menu-hotkey')!.textContent)).toEqual(['', '', 'U', '', '', '', '', 'Y', '']);
+    expect(systemsItems.map((item) => item.getAttribute('aria-label'))).toEqual(['Auto Play', 'Advance Assist', 'Pet Filter', 'Item Directory', 'Duration', 'Awaken', 'Job Change', 'Private Shop', 'Housing', 'Quick Sell']);
+    expect(systemsItems.map((item) => item.querySelector('.hud-menu-hotkey')!.textContent)).toEqual(['', '', 'U', '', 'J', '', '', '', 'Y', '']);
     const systemIcons = systemsItems.map((item) => item.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage);
     expect(systemIcons[0]).toContain('/assets/ui/icon_autoplay.png');
     expect(systemIcons[2]).toContain('/assets/ui/icon_petfilter.png');
     expect(systemIcons[3]).toContain('/assets/ui/icon_itemdirectory.png');
-    expect(systemIcons[4]).toContain('/assets/ui/icon_awaken.png');
-    expect(systemIcons[5]).toContain('/assets/ui/icon_jobchange.png');
-    expect(systemIcons[8]).toContain('/assets/ui/icon_quicksell.png');
-    systemsItems[5]!.click();
+    expect(systemIcons[4]).toContain('/assets/ui/icon_citemtime.png');
+    expect(systemIcons[5]).toContain('/assets/ui/icon_awaken.png');
+    expect(systemIcons[6]).toContain('/assets/ui/icon_jobchange.png');
+    expect(systemIcons[9]).toContain('/assets/ui/icon_quicksell.png');
+    systemsItems[6]!.click();
     expect(calls).toEqual(['open quickJob']);
+    calls.length = 0;
+    start.click();
+    systems.click();
+    systemsItems[4]!.click();
+    expect(calls).toEqual(['open itemTime']);
     calls.length = 0;
     start.click();
     expect(submenu.hidden).toBe(true);
@@ -1105,8 +1114,8 @@ describe('TaskBar (CWndTaskBar, WndTaskBar.cpp)', () => {
     document.body.dispatchEvent(pointer('pointerdown', 400, 100));
     expect(bar.menuOpen).toBe(false);
     // its owner hears each opening and closing (the world screen hides the joystick meanwhile; 2026-11-18: Messenger's too;
-    // 2026-12-08: Teleport, Dungeons, Quiz Event, Redeem Code and Job Change)
-    expect(changes).toEqual(Array.from({ length: 20 }, (_, i) => i % 2 === 0));
+    // 2026-12-08: Teleport, Dungeons, Quiz Event, Redeem Code and Job Change; and Duration)
+    expect(changes).toEqual(Array.from({ length: 22 }, (_, i) => i % 2 === 0));
   });
 
   it('a press on an applet with a window in Piece 4 opens it; the other applets do nothing; a non-applet goes to the owner', () => {

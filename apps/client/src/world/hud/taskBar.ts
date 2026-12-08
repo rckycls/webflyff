@@ -64,7 +64,7 @@ import type { SlotKeys } from './slotKeys';
 export type TaskBarWindow = 'character' | 'status' | 'skills' | 'inventory' | 'chat' | 'navigator' | 'worldmap' | 'option'
   | 'quests' | 'party' | 'messenger' | 'vendor' | 'guild' | 'lordSkill' | 'motion' | 'housing' | 'guildFurniture' | 'couple'
   | 'siegeRanking' | 'autoPlay' | 'bagEx' | 'petFilter' | 'awaken' | 'teleport' | 'redeemCode' | 'quickJob' | 'itemDirectory' | 'vote'
-  | 'quiz' | 'partyFinder' | 'guildFinder' | 'dungeons' | 'advanceAssist' | 'quickSell';
+  | 'quiz' | 'partyFinder' | 'guildFinder' | 'dungeons' | 'advanceAssist' | 'quickSell' | 'itemTime';
 /**
  * 2026-11-15 (owner, Guild Siege C2): the Siege Ranking window's own id: it is no applet of Neuz's (no hotkey); its Start menu
  * line and the icons open it. 2026-11-17 (owner): it, Auto Play and the Pet Filter have FlyffWeb's own icons (`APPLETS`).
@@ -114,6 +114,9 @@ const WINDOWS: ReadonlyMap<number, TaskBarWindow> = new Map([
   [728, 'lordSkill'],
   // 2026-11-14: APP_MOTION (Resource/ResData.h), the Motion window, O (FuncApplet.cpp:198)
   [172, 'motion'],
+  // 2026-12-08 (owner, "Can you make the J or duration window from the original flyff work"): APP_COMM_ITEM, the Item
+  // Time window, J (FuncApplet.cpp:225)
+  [AppId.COMM_ITEM, 'itemTime'],
   // 2026-11-15: APP_HOUSING (Resource/ResData.h:716), the Housing window, Y (FuncApplet.cpp:176)
   [811, 'housing'],
   // 2026-11-15: APP_GH_FURNITURE_STORAGE (Resource/ResData.h:758), the guild's Furniture Storage, R (FuncApplet.cpp:180)
@@ -198,11 +201,13 @@ export const MENU: ReadonlyArray<{ id: number; text: string } | { folder: string
   // Awaken window (custom 2026-11-19), the Quick Job Change window (world/jobs/quickJobChangeWindow.ts, custom 2026-11-20,
   // which also pops up by itself), and V15's own top-level 'Private Shop' (APP_VENDOR_REVISION, TID_APP_VENDOR, 2026-11-10,
   // WndTaskBar.cpp:2612-2613) and 'Housing' (APP_HOUSING, TID_GAME_HOUSING_BOX, 2026-11-15, :2603-2605) lines, then the
-  // Quick Sell window (hud/shopWindow.ts `openQuick`, custom 2026-12-08)
+  // Quick Sell window (hud/shopWindow.ts `openQuick`, custom 2026-12-08). 2026-12-08 (owner, "Can you make the J or
+  // duration window from the original flyff work"): V15's Item Time window (APP_COMM_ITEM, hud/itemTimeWindow.ts) after the
+  // Item Directory, as 'Duration' (TID_APP_ITEMTIME)
   { folder: 'Systems', items: [
     { id: APP_AUTO_PLAY, text: 'Auto Play' }, { id: AppId.ADVANCE_ASSIST, text: 'Advance Assist' },
     { id: APP_PETFILTER, text: 'Pet Filter' }, { id: AppId.ITEM_DIRECTORY, text: 'Item Directory' },
-    { id: AppId.AWAKEN, text: 'Awaken' }, { id: AppId.QUICK_JOB_CHANGE, text: 'Job Change' },
+    { id: AppId.COMM_ITEM, text: 'Duration' }, { id: AppId.AWAKEN, text: 'Awaken' }, { id: AppId.QUICK_JOB_CHANGE, text: 'Job Change' },
     { id: APP_VENDOR_REVISION, text: 'Private Shop' }, { id: 811, text: 'Housing' },
     { id: AppId.QUICK_SELL, text: 'Quick Sell' },
   ] },

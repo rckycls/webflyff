@@ -223,10 +223,10 @@ describe('stripIconFrame (2026-11-10, the phone shortcuts: the icon alone)', () 
     expect([...image.data]).toEqual(before);
   });
 
-  it("names the phone shortcuts' eight icons, in the Start menu's order (FuncApplet.cpp:179-260)", () => {
+  it("names the phone shortcuts' eight icons, in the Start menu's order (FuncApplet.cpp:179-260), then the Item Time window's", () => {
     expect(BARE_ICONS.map((file) => file.toLowerCase())).toEqual([
       'icon_status.dds', 'icon_character.dds', 'icon_inventory.dds', 'icon_skill.dds', 'icon_quest.dds', 'icon_applet.dds',
-      'icon_messenger.dds', 'icon_troupe.dds',
+      'icon_messenger.dds', 'icon_troupe.dds', 'icon_citemtime.dds', // 2026-12-08 (APP_COMM_ITEM, :225)
     ]);
   });
 });

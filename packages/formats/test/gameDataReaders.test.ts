@@ -510,6 +510,7 @@ describe('readPropItem', () => {
       resists: [0, 0, 0, 0, 0],
       // 2026-11-09: no needed vis, and TRUE: not used up
       referTarget1: -1, referTarget2: -1, permanence: 1,
+      charged: -1, // 2026-12-08 (the Item Time window): bCharged `=`, not a cash shop item
       referValue1: -1, // 2026-11-15
       itemRare: 200, shopAble: -1, // 2026-11-24 (item directory)
     });

@@ -339,8 +339,9 @@ export interface TextScrollBar {
  * A text's scroll bar on its right 16 px: the arrows at its ends (a line a press), ButtVScrBar stretched between, and the
  * thumb (PUp, PBar stretched, PDown) only while the words are more than fit. The wheel and a finger scroll the words.
  * (2026-11-09: taken out of ResWindow, for the chat's text, whose height changes with the window: `setHeight`.)
+ * 2026-12-08: `line`, what an arrow's press moves (a row of 30 px in the Item Time window, itemTimeWindow.ts).
  */
-export function textScrollBar(doc: Document, art: UiArt, text: HTMLElement, rect: ControlRect): TextScrollBar {
+export function textScrollBar(doc: Document, art: UiArt, text: HTMLElement, rect: ControlRect, line = LINE): TextScrollBar {
   let height = Math.trunc(rect.height / 4) * 4;
   const bar = doc.createElement('div');
   bar.className = 'hud-res-scroll';
@@ -354,9 +355,9 @@ export function textScrollBar(doc: Document, art: UiArt, text: HTMLElement, rect
     button.classList.add('hud-res-scroll-arrow');
     return button;
   };
-  const up = arrow('ButtVScrUp.tga', 0, -LINE);
+  const up = arrow('ButtVScrUp.tga', 0, -line);
   up.setAttribute('aria-label', 'Scroll up');
-  const down = arrow('ButtVScrDown.tga', height - SCROLL, LINE);
+  const down = arrow('ButtVScrDown.tga', height - SCROLL, line);
   down.setAttribute('aria-label', 'Scroll down');
   const thumb = doc.createElement('div');
   thumb.className = 'hud-res-scroll-thumb';

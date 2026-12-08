@@ -205,6 +205,12 @@ export interface ItemProp {
   /** 2026-11-09: `bPermanence`, -1 for `=`: TRUE (1) is not used up (`CItemElem::UseItem`, Item.cpp:272-276). */
   permanence: number;
   /**
+   * 2026-12-08 (owner, "Can you make the J or duration window from the original flyff work"): `bCharged`, -1 for `=`;
+   * TRUE (1) is a cash shop item, the only item buffs the Item Time window lists (`CWndCommItemCtrl::DrawSkill`,
+   * WndCommItem.cpp:548-549).
+   */
+  charged: number;
+  /**
    * 2026-11-24 (item directory): `dwItemRare`, the level a monster's DropKind and an NPC's AddVendorItem pick an item by
    * (CProject::OnAfterLoadPropItem's `m_minMaxIdxAry`), -1 for `=`.
    */
@@ -296,6 +302,8 @@ const KEPT: ReadonlySet<string> = new Set([
   'dwReferTarget1',
   'dwReferTarget2',
   'bPermanence',
+  // 2026-12-08: a cash shop item (the Item Time window)
+  'bCharged',
   // 2026-11-15: a chip vendor's price (GetChipCost)
   'dwReferValue1',
   // Piece 7 M3: an item's cast
@@ -491,6 +499,7 @@ export function readPropItem(
         referTarget2: kept.dwReferTarget2,
         referValue1: kept.dwReferValue1,
         permanence: kept.bPermanence,
+        charged: kept.bCharged,
         itemRare: kept.dwItemRare,
         shopAble: kept.dwShopAble,
         // a float times 100.0f is a float (/fp:precise, SSE2), then truncated to int

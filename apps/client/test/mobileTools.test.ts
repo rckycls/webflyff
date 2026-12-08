@@ -44,12 +44,13 @@ describe('MOBILE_SHORTCUTS (2026-11-10, owner: the important windows of the Star
       ['Pet Filter', AppId.PETFILTER, 'petFilter'],
       ['Siege Ranking', AppId.SIEGE_RANKING, 'siegeRanking'],
       ['Redeem Code', AppId.REDEEM_CODE, 'redeemCode'],
+      ['Duration', AppId.COMM_ITEM, 'itemTime'], // 2026-12-08 (owner): the Item Time window, in the third row
     ]);
   });
 
   it('ranks them in their order but Character after Bag and Skill', () => {
     const byRank = [...MOBILE_SHORTCUTS].sort((a, b) => a.rank - b.rank).map(({ label }) => label);
-    expect(byRank).toEqual(['Bag', 'Skill', 'Character', 'Dungeons', 'Teleport', 'World Map', 'Party', 'Messenger', 'Pet Filter', 'Siege Ranking', 'Item Directory', 'Redeem Code']);
+    expect(byRank).toEqual(['Bag', 'Skill', 'Character', 'Dungeons', 'Teleport', 'World Map', 'Party', 'Messenger', 'Pet Filter', 'Siege Ranking', 'Item Directory', 'Redeem Code', 'Duration']);
   });
 
   it("shows the client's own windows' icons without their frame (src/icons/bare, ownIcons.ts)", () => {
@@ -62,6 +63,8 @@ describe('MOBILE_SHORTCUTS (2026-11-10, owner: the important windows of the Star
     expect(icon('Item Directory')).toBe('url("/assets/ui/bare/icon_itemdirectory.png")');
     expect(icon('Redeem Code')).toBe('url("/assets/ui/bare/icon_redeemcode.png")');
     expect(icon('Dungeons')).toBe('url("/assets/ui/bare/icon_dungeons.png")'); // custom (owner 2026-12-08)
+    // 2026-12-08 (owner): APP_COMM_ITEM's Start-menu icon, frameless (uiStage BARE_ICONS)
+    expect(icon('Duration')).toBe('url("/assets/ui/bare/icon_citemtime.png")');
     tools.dispose();
   });
 
@@ -159,12 +162,13 @@ describe('the shortcuts\' tooltips (desktop)', () => {
   };
   const tip = () => document.querySelector<HTMLElement>('.hud-shortcut-tooltip');
 
-  it("names each of the twelve as the Start menu's line does, with the Start menu's hotkey", () => {
+  it("names each of the thirteen as the Start menu's line does, with the Start menu's hotkey", () => {
     expect(MOBILE_SHORTCUTS.map(({ applet, label }) => shortcutTip(applet, label).map((line) => line.map((run) => run.text).join(''))))
       .toEqual([
         ['Character', '[Hotkey H]'], ['Inventory', '[Hotkey I]'], ['Skills', '[Hotkey K]'], ['Dungeons'],
         ['Teleport'], ['Item Directory'], ['World Map', '[Hotkey M]'], ['Party', '[Hotkey P]'], ['Messenger', '[Hotkey E]'], ['Pet Filter', '[Hotkey U]'],
         ['Siege Ranking'], ['Redeem Code'],
+        ['Duration', '[Hotkey J]'], // 2026-12-08 (owner): the Item Time window (APP_COMM_ITEM, FuncApplet.cpp:225)
       ]);
     expect(startMenuName(AppId.PARTY)).toBe('Party'); // in the Social folder (2026-12-08; Community before)
     expect(startMenuName(1)).toBeNull();
