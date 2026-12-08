@@ -4,6 +4,10 @@
  * One place for the caps, picked by the pointer like the pixel ratio: phones and tablets (a coarse pointer) keep less.
  * Over a cap the least recently used goes first (map tiles: the farthest from the player). A cap of 0 keeps nothing,
  * as before.
+ * 2026-12-09 (white-screen, owner: "Why does the white screen happen often?"): the caps that hold GPU memory about
+ * halved or more (PC 256/128/64 MB, 300 models, 25 tiles; touch 64/32/16 MB, 100 models, 9 tiles). The white screen is
+ * the browser dropping the WebGL context, most often when the GPU runs short; the first reports came after these
+ * caches. A parked tile keeps its objects' models too, so the tiles count most. Motions are CPU only and stay.
  */
 export interface CacheBudgets {
   /** Textures nobody holds, by the overlay's GPU estimate (TextureCache). */
@@ -23,11 +27,11 @@ export interface CacheBudgets {
 const MIB = 1024 * 1024;
 
 export const PC_BUDGETS: Readonly<CacheBudgets> = Object.freeze({
-  textureBytes: 256 * MIB, objectModelBytes: 128 * MIB, moverModelBytes: 64 * MIB, moverModels: 300, tiles: 25, motions: 400,
+  textureBytes: 96 * MIB, objectModelBytes: 48 * MIB, moverModelBytes: 32 * MIB, moverModels: 150, tiles: 12, motions: 400,
 });
 
 export const TOUCH_BUDGETS: Readonly<CacheBudgets> = Object.freeze({
-  textureBytes: 64 * MIB, objectModelBytes: 32 * MIB, moverModelBytes: 16 * MIB, moverModels: 100, tiles: 9, motions: 150,
+  textureBytes: 32 * MIB, objectModelBytes: 16 * MIB, moverModelBytes: 8 * MIB, moverModels: 60, tiles: 4, motions: 150,
 });
 
 /** The caps for this device: `coarse` as `(pointer: coarse)` matches, by default asked of the page (a PC without it). */

@@ -27,6 +27,8 @@ Every cache has a cap, smaller on phones and tablets (touch screens):
 | Parked map tiles | 25 | 9 |
 | Motions | 400 | 150 |
 
+2026-12-09: these caps were lowered (about half or less) against the white screen; see `2026-12-09-white-screen.md`.
+
 ## Before / after
 
 The laptop was busy with other work while measuring (CPU 37% before a run started), so all numbers are higher than on
