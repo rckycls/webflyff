@@ -231,6 +231,8 @@ export const AWAKEN: ResLayout = {
     { kind: 'custom', id: 'WIDC_AWAKEN', rect: [12, 192, 84, 212] },
     cancel('WIDC_CANCEL', [94, 192, 166, 212]),
     { kind: 'static', id: 'WIDC_STATIC10', rect: [176, 8, 336, 30], group: GROUP, text: 'Awakening' },
+    // custom (owner 2026-12-08): Info, the Awakening Info window (awakenInfoWindow.ts), at the group bar's right end
+    { kind: 'custom', id: 'WIDC_INFO', rect: [292, 11, 332, 27] },
     { kind: 'custom', id: 'WIDC_LINES', rect: [176, 38, 336, 214], tile: EDIT },
   ],
 };

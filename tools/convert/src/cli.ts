@@ -26,6 +26,7 @@ export const USAGE = [
   '                           so --only effects,ui,data rebuilds just those three stages (--only data just the',
   '                           catalogs, --only audio,data the sounds, the music and data/audio.json)',
   '  --resource <dir>         The server Resource folder, read-only, for the item directory (--only directory)',
+  '                           and the awakening table (--only awakening)',
   '                           (default: $FLYFF_RESOURCE, else <repo>/Resource)',
   '  --jobs <n>               Files converted in parallel (default: CPU count - 1, at least 1)',
   '  --max-texture-size <n>   Largest texture width or height in pixels (default: no limit)',

@@ -66,6 +66,8 @@ export interface AwakenHost {
   mobile?(): boolean;
   bagOpen?(): boolean;
   closeBag?(): void;
+  /** custom (owner 2026-12-08): Info opens the Awakening Info window beside this one (awakenInfoWindow.ts), on the item's part. */
+  info?(part: number | undefined, beside: ResWindow['frame']): void;
   ui: { art: UiArt; doc: Document; layer(): HTMLElement | null };
 }
 
@@ -242,6 +244,10 @@ export class AwakenWindow {
     button.classList.add('auto-word');
     window.control('WIDC_AWAKEN').append(button);
     this.awakenButton = button;
+    const info = textButton(doc, 'Info', () => this.host.info?.(this.propOf(this.slots[0] ?? null)?.part, window.frame), 'info', 'awaken');
+    info.classList.add('auto-word');
+    info.title = 'What awakening can give';
+    window.control('WIDC_INFO').append(info);
     const lines = doc.createElement('div');
     lines.className = 'hud-awaken-lines';
     window.control('WIDC_LINES').append(lines);

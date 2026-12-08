@@ -23,7 +23,8 @@ describe('ui stage', () => {
     expect(names.indexOf('ui')).toBe(names.indexOf('effects') + 1);
     expect(names.indexOf('ui')).toBeLessThan(names.indexOf('worlds'));
     // 2026-11-24: the item directory's stage after data (it reads the server's Resource folder only)
-    expect(names.indexOf('data')).toBe(names.length - 2);
+    // custom (owner 2026-12-08): and the awakening table's after it (the same Resource folder)
+    expect(names.indexOf('data')).toBe(names.length - 3);
   });
 });
 

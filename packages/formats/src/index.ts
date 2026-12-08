@@ -44,6 +44,10 @@ export type { QuestDrop } from './inc/propQuest';
 export type { CharacterDef } from './inc/character';
 export { readPkSetting } from './inc/pkSetting';
 export type { PkColors } from './inc/pkSetting';
+// custom (owner 2026-12-08): randomoption.inc, for the Awaken window's info window
+export { readRandomOption } from './inc/randomOption';
+export { AWAKENING_PART_STATS, RANDOM_OPTION_KEY, RANDOM_OPTION_ROLL } from './web/randomOption';
+export type { WebRandomOptionKind, WebRandomOptionStat, WebRandomOptions } from './web/randomOption';
 export { readHonorList, readHonorNeeds, readHonorTitles } from './inc/honorTitles';
 export type { HonorEntry } from './inc/honorTitles';
 export { readPropJob } from './inc/propJob';

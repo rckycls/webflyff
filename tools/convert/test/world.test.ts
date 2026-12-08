@@ -110,7 +110,7 @@ const seedModel = (key: string) => async (writer: AssetWriter) => {
 describe('worlds stage', () => {
   it('runs after the textures, models, effects and UI stages, and before the game-data stage', () => {
     // 2026-11-24: the item directory's stage after data (it reads the server's Resource folder only)
-    expect(DEFAULT_STAGES.map((s) => s.name)).toEqual(['textures', 'models', 'effects', 'ui', 'worlds', 'audio', 'chat', 'ultimate', 'data', 'directory']);
+    expect(DEFAULT_STAGES.map((s) => s.name)).toEqual(['textures', 'models', 'effects', 'ui', 'worlds', 'audio', 'chat', 'ultimate', 'data', 'directory', 'awakening']);
   });
 });
 

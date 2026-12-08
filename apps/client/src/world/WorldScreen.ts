@@ -281,6 +281,9 @@ import { ConfirmBoxes, boxOf } from './items/confirmBoxes';
 import { ticketInUse } from './items/itemWindows';
 import { PiercingWindow, SmeltSafetyWindow } from './items/upgradeNpcWindows';
 import { AwakenWindow } from './items/awakenWindow';
+// custom (owner 2026-12-08): the Awaken window's Info, what each stat can roll
+import { AwakenInfoWindow } from './items/awakenInfoWindow';
+import { loadRandomOptions } from './items/awakenInfo';
 import { JewelWindows } from './items/jewelWindows';
 import { ItemNpcWindows } from './items/itemNpcWindows';
 import { itemWindowOpen, takeIntoItemWindow } from './items/bagIntoWindow';
@@ -726,6 +729,7 @@ export class WorldScreen {
   private upgradeNpc: { piercing: PiercingWindow; safety: SmeltSafetyWindow } | undefined;
   /** custom (owner 2026-11-19): the Awaken window, from the Start menu (items/awakenWindow.ts). */
   private awaken: AwakenWindow | undefined;
+  private awakenInfo: AwakenInfoWindow | undefined; // custom (owner 2026-12-08)
   /** 2026-11-10: Peach's Create Jewels and Jewel Setting (items/jewelWindows.ts). */
   private jewels: JewelWindows | undefined;
   /** 2026-11-11: the rest of the jewel and safe upgrade menus, the Repair window and the GM's ResistItem window. */
@@ -2431,6 +2435,16 @@ export class WorldScreen {
       ui: { art: this.hudArt!, doc, layer: () => this.hud?.element ?? null },
     };
     this.upgradeNpc = { piercing: new PiercingWindow(upgradeNpcHost), safety: new SmeltSafetyWindow(upgradeNpcHost) };
+    // custom (owner 2026-12-08): the Awakening Info window, its table loaded the first time it opens (items/awakenInfo.ts)
+    this.awakenInfo = new AwakenInfoWindow({
+      texts: () => this.data?.texts,
+      load: async () => {
+        const store = this.directoryStore;
+        if (store === undefined) return null;
+        return loadRandomOptions(store, (error) => this.reportOnce(`awakening table: ${messageOf(error)}`, error));
+      },
+      ui: upgradeNpcHost.ui,
+    });
     // custom (owner 2026-11-19): the Awaken window, its slots as Piercing's; its own lines in the colour of V15's refusals
     this.awaken = new AwakenWindow({
       own: upgradeNpcHost.own, tooltip: upgradeNpcHost.tooltip, props: this.data!.itemProps, texts: this.data!.texts,
@@ -2439,6 +2453,7 @@ export class WorldScreen {
       reserve: upgradeNpcHost.reserve, reserved: upgradeNpcHost.reserved, openBag: upgradeNpcHost.openBag,
       sendAwaken: (item, awake, reversion) => this.session.sendAwaken(item, awake, reversion),
       now: upgradeNpcHost.now, mobile: upgradeNpcHost.mobile, bagOpen: upgradeNpcHost.bagOpen, closeBag: upgradeNpcHost.closeBag,
+      info: (part, beside) => this.awakenInfo?.toggle(part, beside),
       ui: upgradeNpcHost.ui,
     });
     // 2026-11-10: Peach's Create Jewels and Jewel Setting (items/jewelWindows.ts)
@@ -5419,6 +5434,7 @@ this.follow(world, stage);
     if (this.autoPlayWindow?.isOpen === true) this.autoPlayWindow.refresh(); // custom (owner 2026-11-15)
     if (this.advanceAssistWindow?.frame.isOpen === true) this.advanceAssistWindow.refresh(); // custom (owner 2026-12-02)
     this.awaken?.update(); // custom (owner 2026-11-19): its slots and panel follow the bag; nothing while closed
+    if (this.awaken?.isOpen !== true && this.awakenInfo?.isOpen === true) this.awakenInfo.close(); // custom (owner 2026-12-08)
     this.autoButton?.refresh(); // custom (owner 2026-11-15)
     this.assistButton?.refresh(); // custom (owner 2026-12-07)
     // custom (owner 2026-11-28): the Quiz Event's icon and window follow the poller and the server's timers
@@ -8140,6 +8156,8 @@ this.follow(world, stage);
     this.upgradeNpc = undefined;
     this.awaken?.close();
     this.awaken = undefined;
+    this.awakenInfo?.dispose();
+    this.awakenInfo = undefined;
     this.jewels?.close();
     this.jewels = undefined;
     this.itemNpc?.close();
