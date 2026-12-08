@@ -6,7 +6,8 @@
 // - a call with no answer in 15 s is "can't reach"; Redeem again sends the same request id, so a code the website used
 //   before the answer was lost gives its first answer back, never "already used";
 // - a lost session (12 hours, a website restart) asks for the password, then does what it stopped, with the same code.
-// The items come by in-game mail (`Code reward #<use id>`), which the game moves into the bag (codeMailTaker.ts).
+// The items come by in-game mail (`Code reward #<use id>`), which the game moves into the bag (codeMailTaker.ts), within
+// seconds since 2026-12-09 (the Database server reads the web's mails every second).
 
 import { BAG_POSITIONS } from '../trade/itemContainer';
 import type { Answer, CodeCheckView, CodeRedeemView, VipError, VipLive } from '../../site/vipApi';
@@ -34,7 +35,9 @@ export const CODE_TEXTS = {
   unreachable: "Can't reach the code service. Try again in a minute.",
   server: 'Something went wrong. Nothing was used. Try again.',
   replace: 'This ends your VIP{live} ({daysLeft} days left) and gives VIP{code} for {days} days.',
-  done: 'Done! Your items arrive in your bag within about a minute. If your bag is full by then, they wait in your mailbox (Post) for 15 days.',
+  // custom (owner 2026-12-09, "Remove delay on getting items from vote window and redeem code"): the items come at once now
+  // (codeMailTaker.ts); a full bag was refused before the code was used (`bag`)
+  done: 'Done! Your items are going into your bag now.',
   doneVip: 'You have VIP{level} until {end}. Log out and in again to see it.',
 } as const;
 

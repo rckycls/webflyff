@@ -62,6 +62,7 @@ import { freeBagSlots } from './codes/codeRedeemer';
 import { RedeemCodeWindow } from './codes/redeemCodeWindow';
 import { openVotePage } from './vote/votePage'; // custom (owner 2026-11-26): the GTOP100 daily vote
 import { VoteWindow } from './vote/voteWindow';
+import { browserVoteMemory } from './vote/voteFlow'; // custom (owner 2026-12-09)
 import { QuizIcon } from './quiz/quizIcon'; // custom (owner 2026-11-28): the Quiz Event
 import { HideSeekIcon } from './hideSeek/hideSeekIcon'; // custom (owner 2026-12-07): Hide and Seek's badge
 import { hideSeekBadgeText, hideSeekRulesTitle } from './hideSeek/hideSeekBadge';
@@ -147,6 +148,7 @@ import type { CardButton } from './hud/phoneItemCard';
 import type { TooltipContext } from './items/itemTooltip';
 import { TaxBook, tooltipTax } from './items/tax'; // 2026-11-15, item tooltip gaps
 import { InventoryWindow } from './hud/inventoryWindow';
+import { VipBagUsesLeft } from './hud/vipBagUses';
 import { ChatWindow } from './hud/chatWindow';
 import { NeuzChat } from './hud/neuzChat';
 import { GUILD_COMBAT_ENTRIES, MENU_RANGE, MMI, MoverMenu, npcMenuEntries, soleEntry } from './hud/moverMenu';
@@ -1028,6 +1030,8 @@ export class WorldScreen {
    * across a world change.
    */
   private hideSeekState: { state: HideSeekState; receivedAt: number } | null = null;
+  /** custom (owner 2026-12-09, "Uses left: 5"): the bag's Sort and Penya -> Perin uses left today, as the World said. */
+  private readonly vipBagUses = new VipBagUsesLeft();
   /**
    * custom (owner 2026-12-02): the run's goal, time and walls (DUNGEON_GOAL), kept across a world change as the run is (the
    * World sends it right after the REPLACE, before the arrival); the dungeons' names the list gave, for the next HUD; and the
@@ -1643,6 +1647,11 @@ export class WorldScreen {
       // custom (owner 2026-12-07): Hide and Seek's state, the own player's only (the badge)
       if (value.type === 'hideSeekState') {
         if (self === undefined || objectId === self.objectId) this.hideSeekState = { state: value, receivedAt: performance.now() };
+        continue;
+      }
+      // custom (owner 2026-12-09, "Uses left: 5"): the bag buttons' uses left today, the own account's
+      if (value.type === 'vipBagUses') {
+        if (self === undefined || objectId === self.objectId) this.vipBagUses.set(value, performance.now());
         continue;
       }
       if (value.type === 'dungeonList' || value.type === 'dungeonReady' || value.type === 'dungeonChest' || value.type === 'dungeonRun'
@@ -2826,6 +2835,8 @@ export class WorldScreen {
         level: () => vipLevelOf(this.world?.self()?.added.player?.authorization ?? 0),
         sort: () => { if (!this.tradeLimit()) this.session.sendVipSortInventory(); },
         perin: () => { if (!this.tradeLimit()) this.session.sendVipPerinConvert(); },
+        // custom (owner 2026-12-09, "instead of saying "5 uses a day" just saying "Uses left: 5""): the World's count
+        usesLeft: (button) => this.vipBagUses.left(button, vipLevelOf(this.world?.self()?.added.player?.authorization ?? 0), performance.now()),
       },
       drop: (id, count) => {
         if (this.dialog?.frame.isOpen === true) return; // no drop while the dialogue is open (DPClient.cpp:9378-9382)
@@ -3205,6 +3216,8 @@ export class WorldScreen {
       now: () => performance.now(),
       openPage: (url) => openVotePage(doc.defaultView ?? globalThis.window, url),
       say: (text) => this.chatWindow?.append('system', '', text, undefined, this.data?.texts.get('TID_MAIL_RECEIVE')?.color),
+      // custom (owner 2026-12-09, "Do not show the pop up for vote if already claimed reward"): this browser's claims
+      claimMemory: browserVoteMemory((() => { try { return view.localStorage; } catch { return null; } })(), () => Date.now()),
       item: (itemId) => {
         const prop = this.data?.itemProps.get(itemId);
         return { name: prop?.name || `Item ${itemId}`, iconUrl: prop?.icon ? this.hudArt!.url(prop.icon) : null };
@@ -7334,6 +7347,15 @@ this.follow(world, stage);
     if (line !== null) this.chatWindow?.append('system', '', line.text, undefined, line.color);
     const mail = text('TID_MAIL_RECEIVE');
     if ((mode & Mode.MAILBOX) !== 0 && mail !== undefined) this.chatWindow?.append('system', '', mail.text, undefined, line?.color ?? text('TID_ADMIN_NORMAL')?.color);
+    // custom (owner 2026-12-09, "Remove delay on getting items from vote window and redeem code"): the World sends this
+    // for each mail that comes (OnPostMail), the mode on already or not: a code's, a vote's or a quiz's mails are asked
+    // for at once
+    if ((mode & Mode.MAILBOX) !== 0) {
+      const now = performance.now();
+      this.codeMailTaker?.mailNotice(now);
+      this.voteMailTaker?.mailNotice(now);
+      this.quizMailTaker?.mailNotice(now);
+    }
   }
 
   /**

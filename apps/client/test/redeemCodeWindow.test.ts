@@ -70,7 +70,7 @@ it('redeems and shows the done lines', async () => {
   await flush();
   button('redeem').click();
   await flush();
-  expect(text()).toContain('Done! Your items arrive in your bag within about a minute.');
+  expect(text()).toContain('Done! Your items are going into your bag now.');
   expect(text()).toContain('You have VIP2 until 27 Nov 2026. Log out and in again to see it.');
 });
 

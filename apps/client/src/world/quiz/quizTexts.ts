@@ -43,7 +43,8 @@ export const QUIZ_TEXTS = {
   winHead: '🏆 CONGRATULATIONS!',
   winLine: 'YOU HAVE SUCCESSFULLY COMPLETED THE FLYFF QUIZ EVENT!',
   winLine2: 'You are one of the winners!',
-  reward: 'Your reward comes by mail and goes into your bag within about a minute (or waits in your mailbox).',
+  // custom (owner 2026-12-09): within seconds now (the Database server reads the web's mails every second)
+  reward: 'Your reward comes by mail and goes into your bag in a few seconds (or waits in your mailbox if your bag is full).',
   password: 'Type your password to take part in the quiz.',
   wrong: 'Wrong password.',
   banned: 'This account is banned.',

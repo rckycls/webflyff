@@ -39,7 +39,7 @@ import {
   readSetGrowthLearningPoint, readSetLevel, readSetPointParam, readSetState,
 } from './combat';
 import { readEnvironmentSetting } from './environment';
-import { readVipInventorySort, VIP_INVENTORY_SORT } from './vipBag'; // 2026-11-19 (VIP perks)
+import { readVipBagUses, readVipInventorySort, VIP_BAG_USES, VIP_INVENTORY_SORT } from './vipBag'; // 2026-11-19 (VIP perks)
 import {
   readDestAngle, readDestPos, readMotion, readMoverAngle, readMoverBehavior, readMoverCorr, readMoverMoved,
   readSetDestObj, readSetSpeedFactor,
@@ -98,6 +98,8 @@ export const WORLD_READERS: ReadonlyMap<number, MessageReader<WorldMessage>> =
     [0x8871, r => ({ type: 'profileStats', values: Array.from({ length: 14 }, () => r.i32()) })],
     // custom (owner 2026-11-19, VIP perks): the bag's new order after the VIP sort
     [VIP_INVENTORY_SORT, readVipInventorySort],
+    // custom (owner 2026-12-09, vote-redeem): the bag buttons' uses left today
+    [VIP_BAG_USES, readVipBagUses],
     [0x0069, r => readSocial(r, 'party')],
     [0x004f, readGmChat],
     // 2026-11-10: SNAPSHOTTYPE_TEXT with its state byte (it was read as an announcement without it, and lost)

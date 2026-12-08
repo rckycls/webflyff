@@ -1,9 +1,10 @@
 // custom (owner 2026-11-20, redeem codes): the game moves a redeemed code's mails (`Code reward #<use id>`, from the game
-// itself) into the bag; never a player's mail, never one it was not told about, never twice.
+// itself) into the bag; never a player's mail, never one it was not told about, never twice. 2026-12-09 (owner, "Remove
+// delay on getting items from vote window and redeem code"): asked at once, and in the bag within seconds.
 import { beforeEach, expect, it } from 'vitest';
 import { encodeQueryGetMailItem, encodeQueryMailBox } from '@flyffweb/protocol';
 import type { InventoryItem, Mail } from '@flyffweb/protocol';
-import { CodeMailTaker, WAITING_TEXT, expectedCodeUses } from '../src/world/codes/codeMailTaker';
+import { ARRIVED_TEXT, CodeMailTaker, WAITING_TEXT, expectedCodeUses } from '../src/world/codes/codeMailTaker';
 
 const ITEM = { itemId: 10206, count: 5 } as unknown as InventoryItem;
 const mail = (id: number, title: string, senderId = 0, item: InventoryItem | undefined = ITEM): Mail => ({ id, senderId, item, gold: 0, age: 30, read: false, title, text: 'x' });
@@ -53,21 +54,93 @@ it('takes only as many as the bag has room for', () => {
   expect(said).toEqual([WAITING_TEXT]);
 });
 
-it('asks the mailbox 20 seconds after a redeem, then every 20 seconds for 3 minutes, and again 5 s after a wait answer', () => {
+it('asks the mailbox 1 s after a redeem, every 2 s for 20 s, then every 10 s up to 3 minutes, and 2 s after a wait answer', () => {
   const { taker, asks } = setUp();
   taker.expect(7, 0);
-  taker.update(19_000);
+  taker.update(900);
   expect(asks()).toBe(0);
-  taker.update(20_000);
+  taker.update(1_000);
   expect(asks()).toBe(1);
-  taker.handle({ type: 'mailBoxReq', hasMail: true }, 20_500);
-  taker.update(25_500);
+  taker.update(2_900);
+  expect(asks()).toBe(1);
+  taker.update(3_000);
   expect(asks()).toBe(2);
-  for (let t = 26_000; t <= 400_000; t += 1000) taker.update(t);
-  const after = asks();
-  expect(after).toBeGreaterThan(5);
+  for (let t = 3_100; t <= 20_000; t += 100) taker.update(t);
+  expect(asks()).toBe(10); // 5, 7 ... 19 s
+  for (let t = 20_100; t <= 25_000; t += 100) taker.update(t);
+  expect(asks()).toBe(11); // 21 s, the next at 31 s
+  taker.handle({ type: 'mailBoxReq', hasMail: true }, 25_000);
+  taker.update(26_900);
+  expect(asks()).toBe(11);
+  taker.update(27_000);
+  expect(asks()).toBe(12);
+  for (let t = 27_100; t <= 180_000; t += 100) taker.update(t);
+  expect(asks()).toBe(27); // every 10 s, 37 s to 177 s
   taker.update(600_000);
-  expect(asks()).toBe(after);
+  expect(asks()).toBe(27);
+});
+
+it('asks at once when the World tells of a new mail, one ask for notices closer than half a second', () => {
+  const { taker, asks } = setUp();
+  taker.expect(7, 0);
+  taker.mailNotice(300);
+  expect(asks()).toBe(1);
+  taker.mailNotice(400);
+  taker.mailNotice(500);
+  expect(asks()).toBe(1);
+  taker.update(799);
+  expect(asks()).toBe(1);
+  taker.update(800);
+  expect(asks()).toBe(2);
+  taker.mailNotice(1_400);
+  expect(asks()).toBe(3);
+});
+
+it('asks again 1.5 s after taking, and says once that the items are in the bag', () => {
+  const { taker, takes, asks, said } = setUp();
+  taker.expect(7, 0);
+  taker.mailNotice(500);
+  taker.handle({ type: 'mailBox', receiverId: 1, mails: [mail(41, 'Code reward #7'), mail(42, 'Code reward #7')] }, 600);
+  expect(takes()).toEqual([encodeQueryGetMailItem(41), encodeQueryGetMailItem(42)]);
+  taker.update(2_099);
+  expect(asks()).toBe(1);
+  taker.update(2_100);
+  expect(asks()).toBe(2);
+  const emptied = (id: number): Mail => ({ ...mail(id, 'Code reward #7'), item: undefined });
+  taker.handle({ type: 'mailBox', receiverId: 1, mails: [emptied(41), emptied(42)] }, 2_200);
+  taker.handle({ type: 'mailBox', receiverId: 1, mails: [emptied(41), emptied(42)] }, 2_300);
+  expect(said).toEqual([ARRIVED_TEXT]);
+  expect([...expectedCodeUses]).toEqual([]);
+});
+
+it('asks for a mail\'s item again if it is still there 5 s later, 3 times at most, then says it waits', () => {
+  const { taker, takes, said } = setUp();
+  taker.expect(7, 0);
+  const box = { type: 'mailBox' as const, receiverId: 1, mails: [mail(41, 'Code reward #7')] };
+  taker.handle(box, 1_000);
+  taker.handle(box, 5_999);
+  expect(takes().length).toBe(1);
+  taker.handle(box, 6_000);
+  taker.handle(box, 11_000);
+  expect(takes().length).toBe(3);
+  taker.handle(box, 16_000);
+  expect(takes().length).toBe(3);
+  expect(said).toEqual([WAITING_TEXT]);
+});
+
+it('with a full bag, takes the items once the bag has room again', () => {
+  const { taker, takes, asks, said, setFree } = setUp(0);
+  taker.expect(7, 0);
+  taker.handle({ type: 'mailBox', receiverId: 1, mails: [mail(41, 'Code reward #7')] }, 500);
+  expect(said).toEqual([WAITING_TEXT]);
+  for (let t = 600; t <= 900; t += 100) taker.update(t);
+  expect(asks()).toBe(0);
+  setFree(2);
+  taker.update(1_600);
+  expect(asks()).toBe(1);
+  taker.handle({ type: 'mailBox', receiverId: 1, mails: [mail(41, 'Code reward #7')] }, 1_700);
+  expect(takes()).toEqual([encodeQueryGetMailItem(41)]);
+  expect(said).toEqual([WAITING_TEXT]);
 });
 
 it('asks the mailbox when the new-mail notice comes, only while a use is expected', () => {
@@ -99,8 +172,8 @@ it('asks the mailbox when the mail mode turns on, the first frame of a world inc
   expect(asks()).toBe(1);
   taker.mailMode(true, 100);
   expect(asks()).toBe(1);
-  taker.mailMode(false, 200);
-  taker.mailMode(true, 300);
+  taker.mailMode(false, 600);
+  taker.mailMode(true, 700);
   expect(asks()).toBe(2);
 });
 

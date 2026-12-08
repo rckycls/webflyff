@@ -18,10 +18,12 @@ import { usableFromBag } from '../items/travelItems';
 import { isRide } from '../items/rideItems';
 import { itemIconOf, itemName } from '../pets/petStatus';
 import type { WebItemProp } from '@flyffweb/formats';
-import { BAG_PLACES, vipBagDailyUses } from '@flyffweb/protocol';
+import { BAG_PLACES } from '@flyffweb/protocol';
 import type { InventoryItem } from '@flyffweb/protocol';
 import vipPerinIcon from '../../icons/vip_perin.svg';
 import vipSortIcon from '../../icons/vip_sort.svg';
+import { vipToolLabel } from './vipBagUses';
+import type { VipBagButton } from './vipBagUses';
 
 /** What one Perin costs in penya (`PERIN_VALUE`, Resource/define.h:263). */
 const PERIN_PENYA = 100_000_000;
@@ -66,8 +68,10 @@ export interface InventoryActions {
    * world/vipBag.ts). custom (owner 2026-12-08, "Always show sort and penya convert to non vip but add limits"): the
    * buttons are there for everyone whenever this is given; the level only sets the uses a day their tooltips name (the
    * World counts them, and says in a box when they are used up).
+   * custom (owner 2026-12-09, "instead of saying "5 uses a day" just saying "Uses left: 5""): `usesLeft` is the World's
+   * count left today (vipBagUses.ts): a number, null for no limit, undefined while not known (no count named).
    */
-  vip?: { level(): number; sort(): void; perin(): void };
+  vip?: { level(): number; sort(): void; perin(): void; usesLeft?(button: VipBagButton): number | null | undefined };
   /** 2026-11-09 (pets R2): the own player has the buff, for the tooltips that ask (PutPetFeedPocket). */
   hasBuff?(buffType: number, id: number): boolean;
   /** 2026-11-20 (mouse-drag-ui): a line in the system messages (`PutString( prj.GetText( tid ) )`). */
@@ -154,6 +158,8 @@ export class InventoryWindow {
    */
   bulkSell?: { on(): boolean; busy(): boolean; switch(): void; ticked(id: number): boolean; tick(id: number): void };
   private own: OwnState | undefined;
+  /** custom (owner 2026-12-09): the bag's Sort and Penya -> Perin buttons, their "Uses left: N" kept up each frame. */
+  private vipButtons: { sort?: HTMLButtonElement; perin?: HTMLButtonElement } = {};
   private selected: number | null = null;
   private revision = -1;
   /** 2026-11-09 (pets review): the pet numbers' revision the open tooltip was drawn at, and the item it was drawn of. */
@@ -346,6 +352,7 @@ export class InventoryWindow {
       this.frame.element.style.setProperty('--classic-inventory-scale', String(scale));
     }
     if (!this.frame.isOpen) return;
+    this.syncVipLabels();
     if (!force && this.revision === own.inventoryRevision) {
       // 2026-11-09 (pets review): the pet's numbers (PET_STATE about once a second) are not the bag's: the open tooltip
       // alone shows them again, as Neuz's tooltip is put each frame the mouse is on the item
@@ -543,7 +550,8 @@ export class InventoryWindow {
     if (this.bulkSell !== undefined) bag.append(this.bulkButton());
     // custom (owner 2026-11-19, VIP perks): sort and Penya -> Perin beside the penya; for everyone since 2026-12-08 (owner,
     // "Always show sort and penya convert to non vip but add limits")
-    if (this.actions.vip !== undefined) bag.append(this.vipTools(own, this.actions.vip.level()));
+    this.vipButtons = {};
+    if (this.actions.vip !== undefined) bag.append(this.vipTools(own));
     bagBox.append(bag); equipmentBox.append(equipment); sections.append(equipmentBox, bagBox);
     body.append(sections);
     scroll.scrollTop = Math.round(scrollTop / 32) * 32;
@@ -595,15 +603,17 @@ export class InventoryWindow {
    * include the amounts or limits for other vips. Just specify the limit for the current status of user"), e.g. "(5 uses a
    * day)", "(10 uses a day, VIP 1)", "(no daily limit, VIP 3)"; the World counts each button's uses per account and refuses
    * past them in a box of its own (TEXT_DIAG), so the client counts nothing and adds no line.
+   * custom (owner 2026-12-09, "instead of saying "5 uses a day" just saying "Uses left: 5""): the tooltips name the uses left
+   * today as the World counts them (vipBagUses.ts), "(Uses left: 3)", "(Uses left: unlimited)", and no count until the
+   * World has said; `syncVipLabels` keeps them up after each press.
    */
-  private vipTools(own: OwnState, vipLevel: number): HTMLElement {
-    const uses = vipBagDailyUses(vipLevel);
-    const tag = vipLevel > 0 ? `, VIP ${vipLevel}` : '';
-    const limit = uses === null ? ` (no daily limit${tag})` : ` (${uses} uses a day${tag})`;
+  private vipTools(own: OwnState): HTMLElement {
     const tools = this.doc.createElement('div'); tools.className = 'inventory-vip-tools';
-    const tool = (name: string, label: string, icon: string, press: () => void): HTMLButtonElement => {
+    const tool = (name: VipBagButton, label: string, icon: string, press: () => void): HTMLButtonElement => {
       const button = this.doc.createElement('button');
       button.type = 'button'; button.className = 'inventory-vip-tool'; button.dataset.vipTool = name;
+      button.dataset.vipName = label; this.vipButtons[name] = button;
+      label = vipToolLabel(label, this.actions.vip?.usesLeft?.(name));
       button.setAttribute('aria-label', label); button.title = label;
       const image = this.doc.createElement('img'); image.src = icon; image.alt = ''; image.draggable = false;
       button.append(image);
@@ -624,8 +634,8 @@ export class InventoryWindow {
       tools.append(box);
     };
     tools.append(
-      tool('sort', `Sort the bag${limit}`, vipSortIcon, () => this.actions.vip?.sort()),
-      tool('perin', `Turn penya into Perins${limit}`, vipPerinIcon, () => {
+      tool('sort', 'Sort the bag', vipSortIcon, () => this.actions.vip?.sort()),
+      tool('perin', 'Turn penya into Perins', vipPerinIcon, () => {
         const count = Math.floor(own.gold / PERIN_PENYA);
         if (count < 1) { ask(`A Perin takes ${PERIN_PENYA.toLocaleString('en-US')} penya.`); return; }
         const plural = count === 1 ? 'Perin' : 'Perins';
@@ -633,6 +643,16 @@ export class InventoryWindow {
       }),
     );
     return tools;
+  }
+
+  /** custom (owner 2026-12-09): the VIP buttons' "Uses left: N" as the World last said, without drawing the bag again. */
+  private syncVipLabels(): void {
+    for (const name of ['sort', 'perin'] as const) {
+      const button = this.vipButtons[name];
+      if (button === undefined) continue;
+      const label = vipToolLabel(button.dataset.vipName ?? '', this.actions.vip?.usesLeft?.(name));
+      if (button.title !== label) { button.title = label; button.setAttribute('aria-label', label); }
+    }
   }
 
   /**

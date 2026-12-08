@@ -80,7 +80,7 @@ test('Redeem Code: Events opens it; Check, Redeem, and the code mail goes into t
   await page.screenshot({ path: info.outputPath('redeem-offer.png') });
 
   await press(win.locator('button[data-redeem="redeem"]'));
-  await expect(win).toContainText('Done! Your items arrive in your bag within about a minute.');
+  await expect(win).toContainText('Done! Your items are going into your bag now.');
   await expect(win).toContainText('You have VIP2 until 27 Nov 2026. Log out and in again to see it.');
   expect(redeemed).toEqual([{ code: 'WELCOME2026', character: SELF_PLAYER.playerId, requestId: expect.any(String), confirm: false }]);
   await page.screenshot({ path: info.outputPath('redeem-done.png') });
