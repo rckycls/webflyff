@@ -36,6 +36,11 @@ export const AppId = {
   LOGOUT: 1100,
   /** The Option window (Piece 6 M2: its sound sliders only). */
   OPTIONEX: 412,
+  /**
+   * 2026-12-08 (owner, "Can you make the J or duration window from the original flyff work"): APP_COMM_ITEM
+   * (Resource/ResData.h), the Item Time window, J (FuncApplet.cpp:225).
+   */
+  COMM_ITEM: 398,
   /** 2026-11-15 (owner, Guild Siege C2): the Siege Ranking window, the client's own id (no applet of Neuz's). */
   SIEGE_RANKING: 9001,
   /** custom (owner 2026-11-15): the Auto Play window, the client's own id. */

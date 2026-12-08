@@ -228,6 +228,9 @@ import { HeavenTowerWindow } from './hud/heavenTowerWindow';
 import { LORD_ENTRIES, LordHud } from './lord/lordHud';
 // 2026-11-14: the Motion window (docs/2026-11-14-motion-window-research.md)
 import { MotionWindow } from './hud/motionWindow';
+// 2026-12-08 (owner, "Can you make the J or duration window from the original flyff work"): the Item Time window (J)
+import { FEED_POCKET, ItemTimeWindow } from './hud/itemTimeWindow';
+import type { ItemTimeState } from './hud/itemTimeWindow';
 import { nearestDrop, useEmoticon, useMotion } from './motion/motionRules';
 import type { MotionHost } from './motion/motionRules';
 import { emoticonOfLine } from './motion/motionTable';
@@ -320,6 +323,7 @@ import type { ItemWindowPacket } from './items/itemWindowFlows';
 const WORLD_NAMES: ReadonlyMap<number, string> = new Map([[1, 'Madrigal'], [2, 'Azria'], [3, 'Coral Island']]);
 import { ItemCast } from './items/itemCast';
 import { BUFF_ITEM, BUFF_ITEM2, BUFF_SKILL, MoverBuffs } from './buffs';
+import type { BuffShown } from './buffs';
 import { ReturnScroll } from './items/returnScroll';
 import type { Refusal, UseCheck } from './items/travelItems';
 import { castFill } from './items/travelItems';
@@ -958,6 +962,8 @@ export class WorldScreen {
   private lordHud: LordHud | undefined;
   /** 2026-11-14: the Motion window, the own cheer points (`m_nCheerPoint`, the ms of `m_dwTickCheer`), m_bLButtonDown. */
   private motionWindow: MotionWindow | undefined;
+  /** 2026-12-08 (owner): the Item Time window (APP_COMM_ITEM, J). */
+  private itemTimeWindow: ItemTimeWindow | undefined;
   private cheer: { points: number; readyAt: number } = { points: 0, readyAt: 0 };
   private worldButtonDown = false;
   private readonly isWorldButtonDown = (): boolean => this.worldButtonDown;
@@ -3029,6 +3035,12 @@ export class WorldScreen {
       tip: (carried) => (carried.from === 'motions' ? motionTip(carried.motion, this.cheerView(), (tid) => this.data?.texts.get(tid)?.text ?? '', false)
         : emoticonTip(carried.emoticon)),
     }, doc);
+    // 2026-12-08 (owner, "Can you make the J or duration window from the original flyff work"): the Item Time window
+    // (CWndCommItem), J, its applet and the Start menu's Duration line; its rows each frame while it is open (`frame`)
+    this.itemTimeWindow = new ItemTimeWindow(this.hudArt!, {
+      text: (tid) => this.data?.texts.get(tid)?.text ?? '',
+      items: this.data!.itemProps,
+    }, doc);
     // custom (owner 2026-11-15): the Auto Play window (Start menu)
     this.autoPlayWindow = new AutoPlayWindow(this.hudArt!, this.autoPlay!, {
       potionChoices: () => this.potionChoices(),
@@ -3678,6 +3690,7 @@ export class WorldScreen {
       ...this.dungeonHud.goalElements, // custom (owner 2026-12-02): the run's time and goal list, under the windows too
       this.questTracker.element, this.teleporter.frame.element, this.heavenTower.element, ...this.lordHud.elements, this.lordHud.eventIcons, ...this.guildCombatHud.elements,
       this.motionWindow.frame.element, // 2026-11-14
+      this.itemTimeWindow.frame.element, // 2026-12-08 (owner): the Item Time window
       this.autoPlayWindow.frame.element, this.autoButton.element, this.saverScreen.element, // custom (owner 2026-11-15)
       this.assistButton!.element, // custom (owner 2026-12-07)
       this.petFilterWindow.element, // custom (owner 2026-11-16)
@@ -4582,6 +4595,29 @@ export class WorldScreen {
   }
 
   /**
+   * 2026-12-08 (owner, "Can you make the J or duration window from the original flyff work"): what the Item Time window
+   * draws: the SM modes' times, the own buffs, the ticket in use's time left (`GetTicket()->m_dwKeepTime - time_null()`,
+   * WndCommItem.cpp:643-647) and the first active feed pocket's, by object id (`GetAtId( i )`, a keep time, not expired,
+   * :660-682).
+   */
+  private itemTimeState(buffs: readonly BuffShown[], ticket: number | null): ItemTimeState {
+    const own = this.own;
+    const clock = own?.clock() ?? Math.floor(Date.now() / 1000);
+    const keepLeft = (objectId: number): number => (own?.keepEndOf(objectId) ?? clock) - clock;
+    let pocket: number | null = null;
+    for (const item of own?.inventory?.values() ?? []) {
+      // `CItemElem::expired` 0x01
+      if (item.itemId !== FEED_POCKET || (item.keepTime ?? 0) <= 0 || ((item.flag ?? 0) & 0x01) !== 0) continue;
+      if (pocket === null || item.objectId < pocket) pocket = item.objectId;
+    }
+    return {
+      sm: this.smTimers.list(), resist: this.resistElements, buffs,
+      ticketLeft: ticket === null ? null : keepLeft(ticket),
+      pocketLeft: pocket === null ? null : keepLeft(pocket),
+    };
+  }
+
+  /**
    * custom (owner 2026-11-30, "a red dot on shortcuts ... if there are something to be done on that icon"): twice a second,
    * a red dot on Character while stat points are unspent, on Skill while a skill can take a level (`hasSkillToRaise`).
    * Nothing before the own ADD_OBJ. Quest's dot (a quest to hand in) went with its shortcut (owner 2026-12-08: Dungeons in
@@ -5269,6 +5305,8 @@ this.follow(world, stage);
       this.ticketInUse = ticket;
       if (this.own) this.inventoryWindow?.update(this.own, true);
     }
+    // 2026-12-08 (owner): the Item Time window's rows and times, while it is open (CWndCommItemCtrl::OnDraw)
+    if (this.itemTimeWindow?.isOpen === true) this.itemTimeWindow.update(this.itemTimeState(self?.buffs.list(buffNow) ?? [], ticket));
     // 2026-11-09 (pets R2): the summoned raised pet's item, drawn faded, likewise
     const petSlot = this.own?.petSlot ?? null;
     if (petSlot !== this.bagPetSlot) {
@@ -5494,6 +5532,9 @@ this.follow(world, stage);
     if (window === 'bagEx') { this.pocketHud?.toggle(); return; }
     // 2026-11-14: APP_MOTION, O (FuncApplet.cpp:198): the Motion window
     if (window === 'motion') { this.motionWindow?.toggle(); return; }
+    // 2026-12-08 (owner, "Can you make the J or duration window from the original flyff work"): APP_COMM_ITEM, J
+    // (FuncApplet.cpp:225): the Item Time window
+    if (window === 'itemTime') { this.itemTimeWindow?.toggle(); return; }
     // 2026-11-15: APP_HOUSING, Y (FuncApplet.cpp:176): the Housing window
     if (window === 'housing') { this.housingHud?.toggle(); return; }
     // 2026-11-15: APP_GH_FURNITURE_STORAGE, R (FuncApplet.cpp:180): the guild's Furniture Storage

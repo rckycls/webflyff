@@ -101,8 +101,9 @@ const SM_REVIVAL = 20;
 /**
  * The ES scrolls' kinds (`RenderBuff`, `WndWorld.cpp:10678-10690`): A, B, C, D and S are each three ids drawn as one
  * icon of the first; E is one of its own, which does not stack. S is the special one (`bSpecial`, `__S_ADD_EXP`).
+ * 2026-12-08: the Item Time window groups them so too (itemTimeWindow.ts).
  */
-const ES_KINDS: ReadonlyArray<{ base: number; ids: readonly number[]; special?: boolean }> = [
+export const ES_KINDS: ReadonlyArray<{ base: number; ids: readonly number[]; special?: boolean }> = [
   { base: 26205, ids: [26205, 26206, 26207] }, { base: 26208, ids: [26208, 26209, 26210] },
   { base: 26211, ids: [26211, 26212, 26213] }, { base: 26214, ids: [26214, 26215, 26216] }, { base: 26219, ids: [26219] },
   { base: 30148, ids: [30148, 30149, 30150], special: true },
@@ -623,8 +624,11 @@ export class BuffStatus {
   }
 }
 
-/** The item an SM mode is shown with: `dwSMItemID`, an element stone's by the element RESISTSMMODE named (0: none). */
-function smItem(type: number, resist: ResistElements | undefined): number {
+/**
+ * The item an SM mode is shown with: `dwSMItemID`, an element stone's by the element RESISTSMMODE named (0: none).
+ * 2026-12-08: the Item Time window's too (itemTimeWindow.ts).
+ */
+export function smItem(type: number, resist: ResistElements | undefined): number {
   if (type === 16 || type === 17 || type === 18) {
     const element = resist === undefined ? 0xff : type === 16 ? resist.left : type === 17 ? resist.right : resist.defense;
     return (type === 18 ? RESIST_DEFENSE : RESIST_ATTACK)[element] ?? 0;

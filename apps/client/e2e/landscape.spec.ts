@@ -266,12 +266,13 @@ test.describe('landscape (spec §3.10)', () => {
       // 2026-11-18: a tap on a folder shows its sub-menu beside it, on the screen, its lines a finger's. 2026-12-08 (owner,
       // "rearrange/regroup icons on start menu"): Social (V15's Communication and Community folders, the two Finders),
       // Events and Systems (the Extras folder's lines, Siege Ranking, Auto Play, Private Shop and Housing, then Quick Sell);
-      // Advance Assist is open to everyone again (2026-12-08). The client's own windows keep their own icons (src/icons/)
+      // Advance Assist is open to everyone again (2026-12-08). The client's own windows keep their own icons (src/icons/).
+      // 2026-12-08 (owner): V15's Item Time window as Duration, after the Item Directory
       const FOLDERS: [folder: string, lines: string[], icons: [line: string, file: string][]][] = [
         ['Social', ['Chatting', 'Messenger', 'Couple', 'Party', 'Party Finder', 'Guild', 'Guild Finder'], []],
         ['Events', ['Dungeons', 'Quiz Event', 'Siege Ranking', 'Vote', 'Redeem Code'],
           [['Dungeons', 'icon_dungeons'], ['Quiz Event', 'icon_quiz'], ['Siege Ranking', 'icon_siegeranking'], ['Redeem Code', 'icon_redeemcode']]],
-        ['Systems', ['Auto Play', 'Advance Assist', 'Pet Filter', 'Item Directory', 'Awaken', 'Job Change', 'Private Shop', 'Housing', 'Quick Sell'],
+        ['Systems', ['Auto Play', 'Advance Assist', 'Pet Filter', 'Item Directory', 'Duration', 'Awaken', 'Job Change', 'Private Shop', 'Housing', 'Quick Sell'],
           [['Auto Play', 'icon_autoplay'], ['Pet Filter', 'icon_petfilter'], ['Awaken', 'icon_awaken'], ['Job Change', 'icon_jobchange']]],
       ];
       for (const [folder, names, icons] of FOLDERS) {

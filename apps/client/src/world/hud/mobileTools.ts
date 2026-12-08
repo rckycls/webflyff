@@ -62,6 +62,9 @@ export interface MobileTool {
  * the first row, the Redeem Code last of the second.
  * custom (owner 2026-12-08, "Replace quest icon on shortcut on top right with dungeons icon"): the Dungeons window, with its
  * own icon (ownIcons.ts), in the Quest Diary's place and rank; the Quest Diary still opens from Start and with Q.
+ * 2026-12-08 (owner, "Can you make the J or duration window from the original flyff work"): the Item Time window
+ * (APP_COMM_ITEM, Icon_CItemTime.dds, FuncApplet.cpp:225), the thirteenth, in the third row beside the full screen button
+ * (style.css), the phone's way to it with no J.
  */
 export const MOBILE_SHORTCUTS: ReadonlyArray<{ label: string; applet: number; window: TaskBarWindow; rank: number }> = [
   { label: 'Character', applet: AppId.CHARACTER3, window: 'character', rank: 3 },
@@ -77,6 +80,8 @@ export const MOBILE_SHORTCUTS: ReadonlyArray<{ label: string; applet: number; wi
   // 2026-11-15 (owner, Guild Siege C2): the Siege Ranking window, with FlyffWeb's own icon (2026-11-17, ownIcons.ts)
   { label: 'Siege Ranking', applet: AppId.SIEGE_RANKING, window: 'siegeRanking', rank: 10 },
   { label: 'Redeem Code', applet: AppId.REDEEM_CODE, window: 'redeemCode', rank: 12 },
+  // 2026-12-08 (owner): the Item Time window (J), the Start menu's Duration
+  { label: 'Duration', applet: AppId.COMM_ITEM, window: 'itemTime', rank: 13 },
 ];
 
 /** 2026-11-20: the Start menu's name of an applet's line (a folder's too, taskBar.ts MENU), or null for none there. */

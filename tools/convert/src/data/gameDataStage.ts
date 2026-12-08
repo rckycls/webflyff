@@ -468,6 +468,8 @@ export function webItemPropOf(
     // 2026-11-15: a chip vendor's price (GetChipCost)
     ...(prop.referValue1 !== -1 ? { referValue1: prop.referValue1 } : {}),
     ...(prop.permanence !== -1 ? { permanence: prop.permanence } : {}),
+    // 2026-12-08 (the Item Time window, J): a cash shop item, the item buffs it lists (WndCommItem.cpp:548-549)
+    ...(prop.charged === 1 ? { charged: 1 } : {}),
     // PutBaseResist's order (WndManager.cpp:5641-5674): electricity, fire, water, wind, earth; the file's is
     // electricity, fire, wind, water, earth
     ...(prop.resists.some((value) => value !== 0)

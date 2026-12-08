@@ -59,10 +59,11 @@ for (const size of [...DESKTOPS, ...PHONES]) {
     expect(top.menu.top).toBeGreaterThanOrEqual(-0.5);
     await page.screenshot({ path: info.outputPath(`start-menu-${size.width}x${size.height}.png`) });
 
-    // each folder's lines (Advance Assist is open to everyone again, 2026-12-08; Quick Sell last), on the screen
+    // each folder's lines (Advance Assist is open to everyone again, 2026-12-08; Quick Sell last; 2026-12-08 (owner): the
+    // Item Time window's Duration after the Item Directory), on the screen
     const FOLDERS: [folder: string, lines: string[]][] = [
       ['Events', ['Dungeons', 'Quiz Event', 'Siege Ranking', 'Vote', 'Redeem Code']],
-      ['Systems', ['Auto Play', 'Advance Assist', 'Pet Filter', 'Item Directory', 'Awaken', 'Job Change', 'Private Shop', 'Housing', 'Quick Sell']],
+      ['Systems', ['Auto Play', 'Advance Assist', 'Pet Filter', 'Item Directory', 'Duration', 'Awaken', 'Job Change', 'Private Shop', 'Housing', 'Quick Sell']],
       ['Social', ['Chatting', 'Messenger', 'Couple', 'Party', 'Party Finder', 'Guild', 'Guild Finder']],
     ];
     for (const [name, names] of FOLDERS) {

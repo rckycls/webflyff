@@ -850,7 +850,7 @@ describe('the game-data stage', () => {
     }
   });
 
-  it("itemProps keep a vis's needed vis and permanence, each only when the row gives it (2026-11-09, pets)", async () => {
+  it("itemProps keep a vis's needed vis, permanence and bCharged, each only when the row gives it (2026-11-09, pets; 2026-12-08)", async () => {
     const vis = itemRow('504', 'IDS_PROPITEM_TXT_000790', '=').split('\t');
     vis[30] = '10080'; // dwAbilityMin: a level 3 vis's minutes
     vis[31] = '3'; // dwAbilityMax: its grade
@@ -858,15 +858,17 @@ describe('the game-data stage', () => {
     vis[94] = '502'; // dwReferTarget2
     vis[9] = '0'; // bPermanence
     vis[95] = '10000'; // dwReferValue1: a chip vendor's price (2026-11-15)
+    vis[27] = '1'; // bCharged: a cash shop item (2026-12-08, the Item Time window)
     const bare = itemRow('503', 'IDS_PROPITEM_TXT_000792', 'PARTS_LOWER_BODY').split('\t');
     for (const at of [9, 93, 94, 95]) bare[at] = '=';
+    bare[27] = '0'; // bCharged FALSE: kept out, as `=`
     await client({ 'propItem.txt': script(vis.join('\t'), bare.join('\t')) });
     const props = await catalog<WebItemProp[]>(await runData(), GAME_DATA_KEYS.itemProps);
     expect(props.find((p) => p.id === 504)).toMatchObject({
-      abilityMin: 10080, abilityMax: 3, referTarget1: 501, referTarget2: 502, permanence: 0, referValue1: 10000,
+      abilityMin: 10080, abilityMax: 3, referTarget1: 501, referTarget2: 502, permanence: 0, referValue1: 10000, charged: 1,
     });
     const plain = props.find((p) => p.id === 503)!;
-    for (const key of ['referTarget1', 'referTarget2', 'permanence', 'referValue1']) expect(plain, key).not.toHaveProperty(key);
+    for (const key of ['referTarget1', 'referTarget2', 'permanence', 'referValue1', 'charged']) expect(plain, key).not.toHaveProperty(key);
   });
 
   it('itemEtc: the sets and the socket cards of propItemEtc.inc, when the packs hold it (2026-11-05)', async () => {

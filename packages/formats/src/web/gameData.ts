@@ -233,6 +233,12 @@ export interface WebItemProp {
   referValue1?: number;
   /** `bPermanence`: TRUE (1) is an item that is not used up (`CItemElem::UseItem`, Item.cpp:272-276). */
   permanence?: number;
+  /**
+   * 2026-12-08 (owner, "Can you make the J or duration window from the original flyff work"): 1 for `bCharged` TRUE, a
+   * cash shop item; absent otherwise (and in catalogs converted before). The Item Time window lists only these item buffs
+   * (`CWndCommItemCtrl::DrawSkill`, WndCommItem.cpp:548-549).
+   */
+  charged?: number;
 }
 
 /** A set of `propItemEtc.inc` (`CSetItem`, Project.cpp:4162-4206): its pieces, and what wearing some of them gives. */

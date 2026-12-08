@@ -20,11 +20,14 @@ test.setTimeout(120_000);
 // 2026-11-28 (owner, "make the icons above 2x6, add item directory and redeem code"): two rows of six, the Item
 // Directory last of the first, the Redeem Code last of the second, each with its own icon
 // 2026-12-08 (owner, "replace quest icon on shortcut on top right with dungeons icon"): Dungeons in Quest's place, its own icon
+// 2026-12-08 (owner, "Can you make the J or duration window from the original flyff work"): the Item Time window's
+// (Duration, APP_COMM_ITEM's icon) in the third row, beside the full screen button
 const SHORTCUTS = [
   ['Character', 'icon_character'], ['Bag', 'icon_inventory'], ['Skill', 'icon_skill'], ['Dungeons', 'icon_dungeons'],
   ['Teleport', 'icon_teleport'], ['Item Directory', 'icon_itemdirectory'],
   ['World Map', 'icon_applet'], ['Party', 'icon_troupe'], ['Messenger', 'icon_messenger'], ['Pet Filter', 'icon_petfilter'],
   ['Siege Ranking', 'icon_siegeranking'], ['Redeem Code', 'icon_redeemcode'],
+  ['Duration', 'icon_citemtime'],
 ] as const;
 // custom (owner 2026-11-27): the full screen button after them, in a third row under the first (e2e/fullscreen.spec.ts)
 const LABELS = [...SHORTCUTS.map(([label]) => label), 'Stats', 'Full Screen'];
@@ -182,12 +185,16 @@ test('top-right shortcuts: the important Start-menu icons in two rows of six, on
   // 2026-11-13 (owner): two rows left of the Navigator, the second an icon and 4 px under the first, column under column;
   // Stats under them; the target bar at the top centre; the quest list at the left, under the status window. 2026-11-18
   // (owner): two rows of five; 2026-11-28 (owner): of six.
-  const [first, second] = [icons.slice(0, 6), icons.slice(6)];
+  const [first, second] = [icons.slice(0, 6), icons.slice(6, 12)];
   expect([first.length, second.length]).toEqual([6, 6]);
   for (const row of [first, second]) for (const icon of row) expect(icon.y).toBeCloseTo(row[0]!.y, 0);
   expect(second[0]!.y - first[0]!.y).toBeCloseTo(first[0]!.height + 4, 0);
   expect((await stats.boundingBox())!.y).toBeGreaterThanOrEqual(second[0]!.y + second[0]!.height);
   second.forEach((icon, i) => expect(icon.x).toBeCloseTo(first[i]!.x, 0));
+  // 2026-12-08 (owner): Duration in the third row, under the second column
+  const duration = icons[12]!;
+  expect(duration.y).toBeGreaterThanOrEqual(second[0]!.y + second[0]!.height - 0.5);
+  expect(duration.x).toBeCloseTo(first[1]!.x, 0);
   const row = await layout(page);
   expect(row.labels).toEqual(LABELS);
   expect(row.tools.x).toBeGreaterThanOrEqual(row.status.x + row.status.width);
