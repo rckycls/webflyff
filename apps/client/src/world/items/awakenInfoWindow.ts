@@ -3,9 +3,10 @@
 // only reads: no packet, no item. It is no window of Neuz's; it is laid out as V15's own (ResWindow, the box of words with its
 // scroll bar, the WndTabTile strip under its page, ButtOk):
 //
-//   the top    how many lines an awakening gets (1, 2 or 3, their chances; the Scroll of Triple Awakening's 3)
+//   the top    how many lines an awakening gets (1, 2 or 3, about equally likely; the Scroll of Triple Awakening's 3)
 //   the page   each stat the chosen kind of item can roll, in the tooltip's words and blue: its chance a line, every value it
-//              can land on with that value's chance, and the kinds of item that can roll it
+//              can land on with that value's own chance a line right beside it (`+50  1 in 190 lines`, two columns read
+//              down), and the kinds of item that can roll it
 //   the tabs   Weapon, Shield, Suit, Gauntlet, Boots, Helmet (the item in the Awaken window picks the first one shown)
 //
 // The table (`data/randomOption.json`, the server's Resource/randomoption.inc) loads the first time the window opens
@@ -17,7 +18,7 @@ import { ResWindow } from '../hud/resWindow';
 import type { ResLayout } from '../hud/resWindow';
 import type { WindowFrame } from '../hud/frame';
 import { tabStrip } from '../hud/tiles';
-import { INFO_TABS, TRIPLE_LINES, awakenInfo, percentText } from './awakenInfo';
+import { INFO_TABS, TRIPLE_LINES, awakenInfo, chanceText, linesText } from './awakenInfo';
 import type { AwakenInfo } from './awakenInfo';
 import type { TooltipData } from './itemTooltip';
 
@@ -169,7 +170,7 @@ export class AwakenInfoWindow {
     window.setContent('WIDC_TEXT2', ...info.stats.map((stat) => this.statBlock(stat)));
   }
 
-  /** The lines: `1 line 35% · 2 lines 35% · 3 lines 30%`, the triple scroll's, and that each line rolls on its own. */
+  /** The lines (`Each awakening gives 1, 2 or 3 lines (about equally likely).`) and the triple scroll's. */
   private head(info: AwakenInfo): HTMLElement[] {
     const doc = this.host.ui.doc;
     const row = (className: string, text: string): HTMLElement => {
@@ -178,15 +179,16 @@ export class AwakenInfoWindow {
       element.textContent = text;
       return element;
     };
-    const lines = info.lines.map((chance, i) => `${i + 1} ${i === 0 ? 'line' : 'lines'} ${percentText(chance)}`).join('  ·  ');
     return [
-      row('awaken-info-lines', `Lines: ${lines}`),
+      row('awaken-info-lines', linesText(info.lines)),
       row('awaken-info-note', `Scroll of Triple Awakening: always ${TRIPLE_LINES} lines.`),
-      row('awaken-info-note', 'Each line rolls its own stat and value.'),
     ];
   }
 
-  /** One stat: its name and chance a line, its values with their chances, the kinds of item that can roll it. */
+  /**
+   * One stat: its name and, right after it, its chance a line (`(any value: 1 in 14 lines)`); its values, each with its own
+   * chance a line beside it, in two columns read down (the first half on the left); the kinds of item that can roll it.
+   */
   private statBlock(stat: AwakenInfo['stats'][number]): HTMLElement {
     const doc = this.host.ui.doc;
     const block = doc.createElement('section');
@@ -199,20 +201,22 @@ export class AwakenInfoWindow {
     name.textContent = stat.name;
     const chance = doc.createElement('span');
     chance.className = 'awaken-info-chance';
-    chance.textContent = `${percentText(stat.chance)} a line`;
+    chance.textContent = `(any value: ${chanceText(stat.chance)})`;
     head.append(name, chance);
     const values = doc.createElement('div');
     values.className = 'awaken-info-values';
-    for (const value of stat.values) {
+    const rows = Math.ceil(stat.values.length / 2);
+    values.style.gridTemplateRows = `repeat(${Math.max(1, rows)}, auto)`;
+    stat.values.forEach((value, index) => {
       const cell = doc.createElement('span');
-      cell.className = 'awaken-info-value';
+      cell.className = index < rows ? 'awaken-info-value' : 'awaken-info-value is-right';
       const words = doc.createElement('b');
       words.textContent = value.text;
       const odds = doc.createElement('i');
-      odds.textContent = percentText(value.chance);
+      odds.textContent = chanceText(value.perLine);
       cell.append(words, odds);
       values.append(cell);
-    }
+    });
     const items = doc.createElement('div');
     items.className = 'awaken-info-items';
     items.textContent = `Rolls on: ${stat.items.join(', ')}`;

@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 // custom (owner 2026-12-08): the Awakening Info window (items/awakenInfo.ts, items/awakenInfoWindow.ts): the chances of the
 // lines, of a stat and of each value as the World rolls them, the tooltip's words, a gauntlet's six stats, Attack Speed's two
-// values that the tooltip shows alike, the missing table; the window's tabs, its place beside the Awaken window, its toggle.
+// values that the tooltip shows alike, the missing table; the chances in words (`1 in 190 lines`, rounded as a person says
+// it, the stat's chance counted in); the window's tabs, its place beside the Awaken window, its toggle.
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { RANDOM_OPTION_KEY } from '@flyffweb/formats';
 import type { WebRandomOptions } from '@flyffweb/formats';
 import type { ClientText } from '../src/world/gameData';
-import { INFO_TABS, awakenInfo, loadRandomOptions, percentText, valueText } from '../src/world/items/awakenInfo';
+import {
+  INFO_TABS, awakenInfo, chanceText, linesText, loadRandomOptions, roundOneIn, valueText,
+} from '../src/world/items/awakenInfo';
 import { AWAKEN_INFO, AwakenInfoWindow } from '../src/world/items/awakenInfoWindow';
 import { AwakenWindow } from '../src/world/items/awakenWindow';
 import { itemProp, newVagrant } from './helpers/ownState';
@@ -44,14 +47,35 @@ describe('awakenInfo', () => {
     expect(info.stats.map((stat) => stat.name)).toEqual(['STR', 'Critical Chance', 'Attack Speed', 'Max. HP', 'Max. MP', 'Attack', 'Defense']);
     const str = info.stats[0]!;
     expect(str.chance).toBeCloseTo(8 / 50);
-    expect(str.values).toEqual([{ text: '+5', chance: 0.472511552 }, { text: '+20', chance: 0.527488448 }]);
+    expect(str.values.map((value) => value.text)).toEqual(['+5', '+20']);
+    expect(str.values.map((value) => value.chance)).toEqual([0.472511552, 0.527488448]);
+    // a value's chance a line: the stat's chance a line x the value's chance once the stat is rolled
+    expect(str.values[0]!.perLine).toBeCloseTo((8 / 50) * 0.472511552, 12);
+    expect(str.values[1]!.perLine).toBeCloseTo((8 / 50) * 0.527488448, 12);
     expect(info.stats[1]!.values.map((value) => value.text)).toEqual(['+5%', '+10%']);
     // 500 and 511 both show +25% (Attack Speed / 20, cut): one row, their chances added
     const speed = info.stats[2]!;
     expect(speed.values.map((value) => value.text)).toEqual(['+5%', '+25%']);
     expect(speed.values[1]!.chance).toBeCloseTo(0.5);
+    expect(speed.values[1]!.perLine).toBeCloseTo((7 / 50) * 0.5, 12);
     // the World rolls xRandom( 1e9 ): weights past it are cut (0.6 + 0.4 of the 0.5, 511 never)
-    expect(info.stats[3]!.values).toEqual([{ text: '+250', chance: 0.6 }, { text: '+500', chance: 0.4 }]);
+    expect(info.stats[3]!.values).toMatchObject([{ text: '+250', chance: 0.6 }, { text: '+500', chance: 0.4 }]);
+  });
+
+  it('words STR on a suit as the owner counted it, from the server table (STR 7 of 100, its own value weights)', () => {
+    const server: WebRandomOptions = { ...TABLE, awakening: { lines: [35, 35, 30], stats: [
+      { dst: 1, weight: 7, values: [
+        [5, 472511552], [20, 204555556], [35, 119407408], [50, 76833334], [65, 51288888],
+        [80, 34259260], [95, 22095238], [110, 12972222], [125, 5876542], [140, 200000],
+      ] },
+      { dst: 2, weight: 93, values: [[5, 1000000000]] }, // the other 13 stats' weight, as one
+    ] } };
+    const str = awakenInfo(server, 2, texts).stats[0]!;
+    expect(chanceText(str.chance)).toBe('1 in 14 lines');
+    expect(str.values.map((value) => `${value.text} ${chanceText(value.perLine)}`)).toEqual([
+      '+5 1 in 30 lines', '+20 1 in 70 lines', '+35 1 in 120 lines', '+50 1 in 190 lines', '+65 1 in 280 lines',
+      '+80 1 in 420 lines', '+95 1 in 650 lines', '+110 1 in 1,100 lines', '+125 1 in 2,400 lines', '+140 1 in 71,000 lines',
+    ]);
   });
 
   it('gives a gauntlet only its six stats (AwakeningExtension), their chances among those, and who rolls each', () => {
@@ -74,16 +98,52 @@ describe('awakenInfo', () => {
     expect(info.lines).toEqual([1, 0, 0]);
   });
 
-  it('words values and percents', () => {
+  it('words values', () => {
     expect(valueText(1, 20)).toBe('+20');
     expect(valueText(1, -5)).toBe('-5');
     expect(valueText(24, 300)).toBe('+15%');
-    expect(percentText(0.472511552)).toBe('47.25%');
-    expect(percentText(0.07)).toBe('7%');
-    expect(percentText(0.186)).toBe('18.6%');
-    expect(percentText(0.0002)).toBe('0.02%');
-    expect(percentText(0.00002)).toBe('<0.01%');
-    expect(percentText(0)).toBe('0%');
+  });
+
+  it('rounds 1 in N as a person says it: whole under 100, tens under 1,000, hundreds under 10,000, then 2 figures', () => {
+    expect(roundOneIn(0.4)).toBe(1);
+    expect(roundOneIn(14.29)).toBe(14);
+    expect(roundOneIn(30.23)).toBe(30);
+    expect(roundOneIn(99.4)).toBe(99);
+    expect(roundOneIn(99.6)).toBe(100);
+    expect(roundOneIn(119.6)).toBe(120);
+    expect(roundOneIn(185.9)).toBe(190);
+    expect(roundOneIn(994)).toBe(990);
+    expect(roundOneIn(1101)).toBe(1100);
+    expect(roundOneIn(2431)).toBe(2400);
+    expect(roundOneIn(9960)).toBe(10000);
+    expect(roundOneIn(71428)).toBe(71000);
+    expect(roundOneIn(123456)).toBe(120000);
+    expect(roundOneIn(5_250_000)).toBe(5_300_000);
+  });
+
+  it('words a chance: 1 in N under a half, N in 10 from a half, every line near all, never at none', () => {
+    expect(chanceText(0.07)).toBe('1 in 14 lines');
+    expect(chanceText(0.186)).toBe('1 in 5 lines');
+    expect(chanceText(0.1628)).toBe('1 in 6 lines');
+    expect(chanceText(0.000014)).toBe('1 in 71,000 lines');
+    expect(chanceText(0.0000002)).toBe('1 in 5,000,000 lines');
+    expect(chanceText(0.49)).toBe('1 in 2 lines');
+    expect(chanceText(0.5)).toBe('5 in 10 lines');
+    expect(chanceText(0.73)).toBe('7 in 10 lines');
+    expect(chanceText(0.97)).toBe('9 in 10 lines');
+    expect(chanceText(0.996)).toBe('every line');
+    expect(chanceText(1)).toBe('every line');
+    expect(chanceText(0)).toBe('never');
+    expect(chanceText(0.35, 'time', 'times')).toBe('1 in 3 times');
+  });
+
+  it('says how many lines an awakening gives', () => {
+    expect(linesText([0.35, 0.35, 0.3])).toBe('Each awakening gives 1, 2 or 3 lines (about equally likely).');
+    expect(linesText([0.5, 0, 0.5])).toBe('Each awakening gives 1 or 3 lines (about equally likely).');
+    expect(linesText([1, 0, 0])).toBe('Each awakening gives 1 line.');
+    expect(linesText([0, 0, 1])).toBe('Each awakening gives 3 lines.');
+    expect(linesText([0.7, 0.2, 0.1])).toBe('Each awakening gives 1 line (7 in 10 times), 2 lines (1 in 5 times) or 3 lines (1 in 10 times).');
+    expect(linesText([0, 0, 0])).toBe('Awakening gives no lines.');
   });
 
   it('loads the table, or says what to run without it', async () => {
@@ -123,12 +183,19 @@ describe('AwakenInfoWindow', () => {
     expect(info.chosen).toBe('Gauntlet');
     expect(win().textContent).toContain('Loading the awakening table');
     await flush();
-    expect(win().querySelector('.awaken-info-lines')!.textContent).toBe('Lines: 1 line 35%  ·  2 lines 35%  ·  3 lines 30%');
+    expect(win().querySelector('.awaken-info-lines')!.textContent).toBe('Each awakening gives 1, 2 or 3 lines (about equally likely).');
     expect(win().textContent).toContain('Scroll of Triple Awakening: always 3 lines.');
+    expect(win().textContent).not.toContain('%  ·');
     expect(names()).toEqual(['Critical Chance', 'Attack Speed', 'Max. MP', 'Attack']);
+    // a stat: its name, then its chance a line right after it; each value with its own chance a line beside it
     const speed = win().querySelector<HTMLElement>('.awaken-info-stat[data-dst="24"]')!;
-    expect(speed.querySelector('.awaken-info-chance')!.textContent).toBe('25% a line');
-    expect([...speed.querySelectorAll('.awaken-info-value')].map((cell) => cell.textContent)).toEqual(['+5%50%', '+25%50%']);
+    expect(speed.querySelector('.awaken-info-stat-head')!.textContent).toBe('Attack Speed(any value: 1 in 4 lines)');
+    const cells = [...speed.querySelectorAll<HTMLElement>('.awaken-info-value')];
+    expect(cells.map((cell) => [cell.querySelector('b')!.textContent, cell.querySelector('i')!.textContent]))
+      .toEqual([['+5%', '1 in 8 lines'], ['+25%', '1 in 8 lines']]);
+    // two columns read down: the first half on the left, the rest on the right
+    expect(cells.map((cell) => cell.classList.contains('is-right'))).toEqual([false, true]);
+    expect(speed.querySelector<HTMLElement>('.awaken-info-values')!.style.gridTemplateRows).toBe('repeat(1, auto)');
     expect(speed.querySelector('.awaken-info-items')!.textContent).toBe('Rolls on: Weapon, Shield, Suit, Gauntlet');
     // right of the Awaken window, 4 px off
     expect(win().style.left).toBe('456px');

@@ -12,6 +12,10 @@
 // The words are the item tooltip's (`PutAwakeningBlessing`, itemTooltip.ts): the stat's TID text, a value as `+5` or, for a stat
 // in %, `+5%` (Attack Speed's / 20). Two values the tooltip shows alike (Attack Speed's 500 and 511, both +25%) are one row with
 // their chances added. Nothing here touches the DOM, so it is tested on its own (test/awakenInfo.test.ts).
+//
+// The chances are said the way a player counts them (owner 2026-12-08, "make the percentages more readable ... maybe just use
+// fractions"): one number a value, the chance that one line comes out as that stat at that value, as `1 in 190 lines`
+// (`chanceText`, rounded by `roundOneIn`), and a stat's own as `any value: 1 in 14 lines`.
 
 import { AWAKENING_PART_STATS, RANDOM_OPTION_KEY, RANDOM_OPTION_ROLL } from '@flyffweb/formats';
 import type { WebRandomOptionKind, WebRandomOptions } from '@flyffweb/formats';
@@ -28,10 +32,13 @@ export const INFO_TABS: ReadonlyArray<{ label: string; part: number }> = [
 /** The lines a Scroll of Triple Awakening always gives (custom 2026-12-07, `AwakeLineCount`'s fixed count). */
 export const TRIPLE_LINES = 3;
 
-/** One value a stat can land on: the tooltip's words for it (`+20`, `+5%`) and its chance in 0..1. */
+/** One value a stat can land on: the tooltip's words for it (`+20`, `+5%`) and its chances in 0..1. */
 export interface InfoValue {
   text: string;
+  /** The chance that the stat, once rolled, lands on this value. */
   chance: number;
+  /** The chance that one line is this stat at this value (the stat's chance a line x `chance`). */
+  perLine: number;
 }
 
 /** One stat the chosen kind of item can roll. */
@@ -94,7 +101,7 @@ export function valueText(dst: number, value: number): string {
  * (so a total past 1,000,000,000 cuts the last ones, and a total short of it leaves the rest to the World's error and 0).
  * Values the tooltip shows alike are one row, their chances added, in the place of the first.
  */
-function valuesOf(dst: number, values: ReadonlyArray<readonly [number, number]>): InfoValue[] {
+function valuesOf(dst: number, values: ReadonlyArray<readonly [number, number]>, statChance: number): InfoValue[] {
   const rows: InfoValue[] = [];
   let reached = 0;
   for (const [value, weight] of values) {
@@ -104,8 +111,12 @@ function valuesOf(dst: number, values: ReadonlyArray<readonly [number, number]>)
     if (chance <= 0) continue;
     const text = valueText(dst, value);
     const same = rows.find((row) => row.text === text);
-    if (same !== undefined) same.chance += chance;
-    else rows.push({ text, chance });
+    if (same !== undefined) {
+      same.chance += chance;
+      same.perLine += statChance * chance;
+    } else {
+      rows.push({ text, chance, perLine: statChance * chance });
+    }
   }
   return rows;
 }
@@ -126,22 +137,61 @@ export function awakenInfo(table: WebRandomOptions, part: number, texts: Tooltip
       if (rolled.has(stat.dst)) return [];
       rolled.add(stat.dst);
       const weight = copies.reduce((sum, copy) => sum + Math.max(0, copy.weight), 0);
+      const chance = total > 0 ? weight / total : 0;
       const tid = dstTid(stat.dst);
       const name = (tid === undefined ? '' : texts.get(tid)?.text ?? '').trim();
       return [{
         dst: stat.dst,
         name: name === '' ? `DST ${stat.dst}` : name,
-        chance: total > 0 ? weight / total : 0,
-        values: valuesOf(stat.dst, stat.values),
+        chance,
+        values: valuesOf(stat.dst, stat.values, chance),
         items: INFO_TABS.filter((tab) => partStats(kind, tab.part).some((other) => other.dst === stat.dst)).map((tab) => tab.label),
       }];
     }),
   };
 }
 
-/** A chance in 0..1 as a percent of at most 2 decimals, without trailing zeros (`47.25%`, `7%`, `18.6%`); `<0.01%` below that. */
-export function percentText(chance: number): string {
-  const percent = chance * 100;
-  if (percent > 0 && percent < 0.005) return '<0.01%';
-  return `${Number(percent.toFixed(2))}%`;
+/**
+ * The N of `1 in N`, rounded the way a person says it: to the nearest whole under 100, the nearest 10 under 1,000, the nearest
+ * 100 under 10,000, and 2 significant figures from there (30.2 -> 30, 185.9 -> 190, 2,431 -> 2,400, 71,428 -> 71,000).
+ */
+export function roundOneIn(n: number): number {
+  if (n < 100) return Math.max(1, Math.round(n));
+  if (n < 1_000) return Math.round(n / 10) * 10;
+  if (n < 10_000) return Math.round(n / 100) * 100;
+  const step = 10 ** (Math.floor(Math.log10(n)) - 1);
+  return Math.round(n / step) * step;
+}
+
+/** A whole number with comma separators (`71,000`), the same on every computer. */
+function withCommas(n: number): string {
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+/**
+ * A chance in 0..1 in words: `1 in 190 lines` under a half (N rounded by `roundOneIn`), `7 in 10 lines` from a half,
+ * `every line` from 99.5%, `never` at 0. `one` and `many` name what is counted (a line, lines; a time, times).
+ */
+export function chanceText(chance: number, one = 'line', many = 'lines'): string {
+  if (!(chance > 0)) return 'never';
+  if (chance >= 0.995) return `every ${one}`;
+  if (chance >= 0.5) return `${Math.min(9, Math.round(chance * 10))} in 10 ${many}`;
+  return `1 in ${withCommas(roundOneIn(1 / chance))} ${many}`;
+}
+
+/**
+ * How many lines an awakening gives, in a sentence: `Each awakening gives 1, 2 or 3 lines (about equally likely).` when their
+ * chances are within 10 points of each other, else each count with its own chance (`1 line (7 in 10 times), ...`).
+ */
+export function linesText(lines: readonly number[]): string {
+  const can = lines.map((chance, index) => ({ count: index + 1, chance })).filter((line) => line.chance > 0);
+  if (can.length === 0) return 'Awakening gives no lines.';
+  const noun = (count: number): string => (count === 1 ? 'line' : 'lines');
+  const list = (words: string[]): string => (words.length === 1 ? words[0]! : `${words.slice(0, -1).join(', ')} or ${words.at(-1)!}`);
+  if (can.length === 1) return `Each awakening gives ${can[0]!.count} ${noun(can[0]!.count)}.`;
+  const chances = can.map((line) => line.chance);
+  if (Math.max(...chances) - Math.min(...chances) <= 0.1) {
+    return `Each awakening gives ${list(can.map((line) => String(line.count)))} lines (about equally likely).`;
+  }
+  return `Each awakening gives ${list(can.map((line) => `${line.count} ${noun(line.count)} (${chanceText(line.chance, 'time', 'times')})`))}.`;
 }

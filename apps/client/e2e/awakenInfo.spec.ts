@@ -1,6 +1,7 @@
 // custom (owner 2026-12-08): the Awakening Info window against the pretend world server: the Awaken window from the Start
 // menu, a suit put in, Info opens the window on the Suit tab beside it (the phone: where its windows go), the stats with their
-// values and chances from the converted table (dist/assets, `data/randomOption.json`), the Gauntlet tab, OK closes it.
+// values and chances from the converted table (dist/assets, `data/randomOption.json`) in words (`+5  1 in 30 lines`, the value
+// and its chance one unit), the Gauntlet tab, OK closes it.
 
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -49,12 +50,22 @@ test('Awakening Info: Info on the Awaken window lists what each stat can roll, o
   const win = page.locator('.hud-awaken-info');
   await expect(win).toBeVisible();
   await expect(win.locator('.hud-window-title')).toHaveText('Awakening Info');
-  await expect(win.locator('.awaken-info-lines')).toHaveText(/^Lines: 1 line \d/);
-  // a suit rolls on the whole block: the 14 stats of this server's table
+  await expect(win.locator('.awaken-info-lines')).toHaveText('Each awakening gives 1, 2 or 3 lines (about equally likely).');
+  // a suit rolls on the whole block: the 14 stats of this server's table; STR is 7 of its 100, its values the owner's count
   await expect(win.locator('.hud-tab-title[aria-pressed="true"]')).toHaveText('Suit');
   await expect(win.locator('.awaken-info-stat')).toHaveCount(14);
-  await expect(win.locator('.awaken-info-stat').first().locator('.awaken-info-name')).toHaveText('STR');
-  await expect(win.locator('.awaken-info-stat').first().locator('.awaken-info-value').first()).toHaveText(/^\+5\d/);
+  const str = win.locator('.awaken-info-stat').first();
+  await expect(str.locator('.awaken-info-name')).toHaveText('STR');
+  await expect(str.locator('.awaken-info-chance')).toHaveText('(any value: 1 in 14 lines)');
+  const first = str.locator('.awaken-info-value').first();
+  await expect(first.locator('b')).toHaveText('+5');
+  await expect(first.locator('i')).toHaveText('1 in 30 lines');
+  await expect(str.locator('.awaken-info-value').last().locator('i')).toHaveText('1 in 71,000 lines');
+  // the value and its chance are one unit: the chance right after the value, not off at the far side
+  const words = (await first.locator('b').boundingBox())!;
+  const odds = (await first.locator('i').boundingBox())!;
+  expect(odds.x - (words.x + words.width)).toBeLessThan(12);
+  expect(Math.abs(odds.y - words.y)).toBeLessThan(2);
 
   // on screen whole, above the task bar; on the desktop beside the Awaken window, not over it
   const box = (await win.boundingBox())!;
