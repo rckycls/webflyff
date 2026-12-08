@@ -170,12 +170,15 @@ test('Vote: it pops up at the log-in before a vote; Vote Now opens GTOP100 once 
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(win).toContainText('Vote confirmed! Press Claim Reward.');
   await expect(win.locator('button[data-vote="claim"]')).toBeEnabled();
+  await expect(win.locator('button[data-vote="vote"]')).toBeDisabled();
   await page.screenshot({ path: info.outputPath('vote-verified.png') });
 
   await press(win.locator('button[data-vote="claim"]'));
-  await expect(win).toContainText('Reward claimed! It arrives in your bag in about a minute');
+  await expect(win).toContainText('Reward claimed! It is going into your bag now.');
   await expect(win).toContainText(/Next reward: .+ \(in 24h\)\./);
   await expect(win.locator('button[data-vote="claim"]')).toBeDisabled();
+  // owner 2026-12-09, "Disable vote now button if already voted"
+  await expect(win.locator('button[data-vote="vote"]')).toBeDisabled();
   expect(claims).toEqual([{ character: SELF_PLAYER.playerId, requestId: expect.any(String) }]);
   await expectWhole(page, win);
   await page.screenshot({ path: info.outputPath('vote-claimed.png') });
@@ -268,7 +271,28 @@ test('Vote: no pop-up at the log-in during the 24-hour wait; the Start menu stil
   await expect(page.locator('.hud-vote')).toBeHidden();
   const win = await openVote(page);
   await expect(win).toContainText(/Reward claimed\. Next reward: .+ \(in 2h\)\./);
+  await expect(win.locator('button[data-vote="vote"]')).toBeDisabled();
   expect(statusCalls).toEqual([{}, {}]);
+});
+
+// owner 2026-12-09, "Do not show the pop up for vote if already claimed reward": a reward claimed in this browser (any
+// account on it) keeps the log-in pop-up shut until the next reward time; the Start menu still opens it, Vote Now on
+test('Vote: no pop-up at the log-in while this browser remembers a claimed reward', async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem('flyffweb.voteClaimedUntil', String(Date.now() + 2 * 3_600_000)); });
+  const statusCalls: unknown[] = [];
+  await page.route('**/api/account/session', (route) => route.fulfill({ json: { account: 'webtester', csrf: 'tok' } }));
+  await page.route('**/api/vote/status', (route) => {
+    statusCalls.push(route.request().postDataJSON());
+    return route.fulfill({ json: status() });
+  });
+  await playGateway(page, scriptOf());
+  await enterFlaris(page);
+  await expect.poll(() => statusCalls.length).toBe(1);
+  await page.waitForTimeout(1_000);
+  await expect(page.locator('.hud-vote')).toBeHidden();
+  const win = await openVote(page);
+  await expect(win).toContainText('Press Vote Now, vote on GTOP100, then come back here.');
+  await expect(win.locator('button[data-vote="vote"]')).toBeEnabled();
 });
 
 // 2026-11-28 (owner, "make the item box responsive so it gets bigger if more items are displayed")

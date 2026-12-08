@@ -31,4 +31,22 @@ describe('the VIP bag buttons', () => {
     expect(result.mismatched).toEqual([]);
     expect(result.messages.map((m) => m.value)).toEqual([{ type: 'vipInventorySort', slots: [7, 2, 0xffffffff, 9] }]);
   });
+
+  // custom (owner 2026-12-09, "Uses left: 5"): the outer repo's patches/2026-12-09-vote-redeem.patch (CUser::AddVipBagUses)
+  it('reads the buttons\' uses left today (SNAPSHOTTYPE_VIP_BAG_USES 0x9A13), -1 as no limit', () => {
+    const counted = new ArWriter();
+    counted.i32(3).i32(0).u32(4_000);
+    const unlimited = new ArWriter();
+    unlimited.i32(-1).i32(-1).u32(86_399);
+    const result = readBundle(encodeBundle(PacketType.SNAPSHOT, 9, [
+      { objectId: 9, type: 0x9a13, fields: counted.toBytes() },
+      { objectId: 9, type: 0x9a13, fields: unlimited.toBytes() },
+    ]), WORLD_READERS);
+    expect(result.skipped).toEqual([]);
+    expect(result.mismatched).toEqual([]);
+    expect(result.messages.map((m) => m.value)).toEqual([
+      { type: 'vipBagUses', sort: 3, perin: 0, resetSec: 4_000 },
+      { type: 'vipBagUses', sort: null, perin: null, resetSec: 86_399 },
+    ]);
+  });
 });

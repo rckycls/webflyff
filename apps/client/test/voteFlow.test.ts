@@ -7,8 +7,8 @@ import type { InventoryItem, Mail } from '@flyffweb/protocol';
 import type { Answer, VoteClaimView, VoteStatusView } from '../src/site/vipApi';
 import { CodeMailTaker, VOTE_MAILS, expectedCodeUses, expectedVoteClaims } from '../src/world/codes/codeMailTaker';
 import { GTOP100_LISTING, VOTE_TAB_NAME, forgetVoteTab, openVotePage, voteUrl } from '../src/world/vote/votePage';
-import { VOTE_PRESS_GAP_MS, VOTE_RECHECK_MS, VOTE_TEXTS, VOTE_TIMEOUT_MS, VoteFlow, leftText } from '../src/world/vote/voteFlow';
-import type { VoteApiLike } from '../src/world/vote/voteFlow';
+import { VOTE_MEMORY_KEY, VOTE_PRESS_GAP_MS, VOTE_RECHECK_MS, VOTE_TEXTS, VOTE_TIMEOUT_MS, VoteFlow, browserVoteMemory, leftText } from '../src/world/vote/voteFlow';
+import type { VoteApiLike, VoteClaimMemory } from '../src/world/vote/voteFlow';
 
 const TOKEN = 'ABCDEFGHJK234567';
 // 2026-11-27: with the two 2-hour scrolls (items/voteScrolls.ts)
@@ -23,7 +23,7 @@ const status = (over: Partial<VoteStatusView> = {}): VoteStatusView => ({
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-function setUp(api: Partial<VoteApiLike> = {}, options: { free?: number; open?: 'opened' | 'already' | 'blocked'; account?: string } = {}) {
+function setUp(api: Partial<VoteApiLike> = {}, options: { free?: number; open?: 'opened' | 'already' | 'blocked'; account?: string; memory?: VoteClaimMemory } = {}) {
   let clock = 1_000_000;
   let free = options.free ?? 10;
   const calls = { claims: [] as Array<[number, string]>, opened: [] as string[], expected: [] as number[], said: [] as string[], statuses: [] as boolean[] };
@@ -44,6 +44,7 @@ function setUp(api: Partial<VoteApiLike> = {}, options: { free?: number; open?: 
     expectMails: (claimId) => { calls.expected.push(claimId); }, newRequestId: () => `press-${++ids}`, now: () => clock,
     openPage: (url) => { calls.opened.push(url); return options.open ?? 'opened'; },
     say: (text) => { calls.said.push(text); },
+    claimMemory: options.memory,
   }, () => {});
   return {
     flow, api: full, calls,
@@ -185,24 +186,44 @@ describe('VoteFlow', () => {
     expect(flow.view).toMatchObject({ shown: 'unreachable', line: VOTE_TEXTS.unreachable, canClaim: false });
   });
 
-  it('opens the plain listing (no reward) while the 24 hours run, and counts the wait from the server seconds', async () => {
+  it('turns Vote Now off while the 24 hours run (owner 2026-12-09), and counts the wait from the server seconds', async () => {
     const { flow, calls, answer, advance } = setUp();
     answer({ ok: true, value: status({ state: 'cooldown', token: null, nextAt: '2026-11-27T08:00:00Z', waitSec: 5 * 3600 + 20 * 60 }) });
     await flow.opened();
     expect(flow.view.line).toMatch(/^Reward claimed\. Next reward: .+ \(in 5h 20m\)\.$/);
+    expect(flow.view.canVote).toBe(false);
     flow.voteNow();
-    expect(calls.opened).toEqual([GTOP100_LISTING]);
-    expect(flow.view.note).toMatch(/gives no reward \(next reward at /);
+    expect(calls.opened).toEqual([]);
+    expect(flow.view.note).toBeNull();
     expect(calls.statuses).toEqual([false]);
     advance(3 * 3_600_000);
     flow.tick();
     expect(flow.view.line).toMatch(/\(in 2h 20m\)\.$/);
-    // the wait is over: the window asks again (a new vote)
+    // the wait is over: the window asks again (a new vote) and Vote Now is on again
     answer({ ok: true, value: status() });
     advance(3 * 3_600_000);
     flow.tick();
     await vi.advanceTimersByTimeAsync(0);
     expect(flow.view.shown).toBe('vote');
+    expect(flow.view.canVote).toBe(true);
+  });
+
+  it('turns Vote Now off once GTOP100 confirmed the vote (the reward waits for Claim)', async () => {
+    const { flow, calls, answer } = setUp();
+    answer({ ok: true, value: status({ state: 'ready', token: null, verified: true }) });
+    await flow.opened();
+    expect(flow.view).toMatchObject({ shown: 'ready', canVote: false, canClaim: true });
+    flow.voteNow();
+    expect(calls.opened).toEqual([]);
+  });
+
+  it('keeps Vote Now on while a vote waits for GTOP100 or was refused', async () => {
+    for (const state of ['pending', 'delayed', 'failed'] as const) {
+      const s = setUp();
+      s.answer({ ok: true, value: status({ state }) });
+      await s.flow.opened();
+      expect(s.flow.view.canVote, state).toBe(true);
+    }
   });
 
   it('ignores the PC clock: a date moved two days on changes neither the wait shown nor Claim', async () => {
@@ -348,6 +369,79 @@ describe('VoteFlow', () => {
     expect(fresh.calls.statuses).toEqual([false, false]);
     expect(fresh.flow.view).toMatchObject({ step: 'shown', shown: 'vote', canVote: true });
   });
+
+  it('at the log-in: no pop-up for a fresh vote while this browser remembers a claimed reward (owner 2026-12-09)', async () => {
+    let until = 0;
+    const memory: VoteClaimMemory = { active: () => until > 0, keep: (nextAt) => { if (nextAt !== null) until = 1; } };
+    const claimed = setUp({}, { memory });
+    claimed.answer({ ok: true, value: status({ state: 'cooldown', token: null, nextAt: '2026-11-27T08:00:00Z', waitSec: 3_600 }) });
+    expect(await claimed.flow.dueAtLogin()).toBe(false);
+    expect(memory.active()).toBe(true);
+    // another account on the same browser: its fresh vote stays shut, a confirmed vote to claim still opens
+    const alt = setUp({}, { memory });
+    expect(await alt.flow.dueAtLogin()).toBe(false);
+    const ready = setUp({}, { memory });
+    ready.answer({ ok: true, value: status({ state: 'ready', token: null, verified: true }) });
+    expect(await ready.flow.dueAtLogin()).toBe(true);
+    // the window opened by hand still shows the vote with Vote Now on
+    await alt.flow.opened();
+    expect(alt.flow.view).toMatchObject({ shown: 'vote', canVote: true });
+  });
+
+  it('remembers a claim in the browser until the next reward time', async () => {
+    const memory: VoteClaimMemory & { kept: Array<string | null> } = { kept: [], active: () => false, keep(nextAt) { this.kept.push(nextAt); } };
+    const { flow, answer } = setUp({}, { memory });
+    answer({ ok: true, value: status({ state: 'ready', token: null, verified: true }) });
+    await flow.opened();
+    await flow.claim();
+    expect(memory.kept).toContain('2026-11-27T08:00:00Z');
+  });
+});
+
+describe('browserVoteMemory', () => {
+  const HOUR = 3_600_000;
+  const store = () => {
+    const map = new Map<string, string>();
+    return { map, getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v); } };
+  };
+
+  it('is active until the next reward time, then not', () => {
+    let now = Date.parse('2026-12-09T00:00:00Z');
+    const s = store();
+    const memory = browserVoteMemory(s, () => now);
+    expect(memory.active()).toBe(false);
+    memory.keep('2026-12-09T20:00:00Z');
+    expect(s.map.get(VOTE_MEMORY_KEY)).toBe(String(Date.parse('2026-12-09T20:00:00Z')));
+    expect(memory.active()).toBe(true);
+    now += 20 * HOUR;
+    expect(memory.active()).toBe(false);
+  });
+
+  it('never runs past 25 hours, ignores a past or missing time, and never shortens a longer wait', () => {
+    const now = Date.parse('2026-12-09T00:00:00Z');
+    const s = store();
+    const memory = browserVoteMemory(s, () => now);
+    memory.keep(null);
+    memory.keep('2026-12-08T00:00:00Z');
+    memory.keep('not a date');
+    expect(s.map.size).toBe(0);
+    memory.keep('2026-12-20T00:00:00Z');
+    expect(Number(s.map.get(VOTE_MEMORY_KEY))).toBe(now + 25 * HOUR);
+    memory.keep('2026-12-09T05:00:00Z');
+    expect(Number(s.map.get(VOTE_MEMORY_KEY))).toBe(now + 25 * HOUR);
+    // a stored time far ahead (a moved clock or an edited value) counts as nothing
+    s.map.set(VOTE_MEMORY_KEY, String(now + 100 * HOUR));
+    expect(memory.active()).toBe(false);
+  });
+
+  it('works without a storage, or with one that refuses', () => {
+    const none = browserVoteMemory(null, () => 0);
+    none.keep('2026-12-09T20:00:00Z');
+    expect(none.active()).toBe(false);
+    const refusing = browserVoteMemory({ getItem: () => { throw new Error('no'); }, setItem: () => { throw new Error('no'); } }, () => 0);
+    expect(() => refusing.keep('2026-12-09T20:00:00Z')).not.toThrow();
+    expect(refusing.active()).toBe(false);
+  });
 });
 
 describe('the vote reward mails', () => {
@@ -366,6 +460,7 @@ describe('the vote reward mails', () => {
     const full = new CodeMailTaker({ send: () => {}, freeSlots: () => 0, say: (t) => { said.push(t); } }, VOTE_MAILS);
     full.expect(6, 0);
     full.handle({ type: 'mailBox', receiverId: 1, mails: [mail(9, 'Vote reward #6')] }, 1000);
-    expect(said).toEqual(['Your vote reward is waiting in your mailbox (Post).']);
+    expect(said).toEqual([VOTE_MAILS.waitingText]);
+    expect(VOTE_MAILS.waitingText).toBe('Your bag is full: your vote reward waits in your mailbox (Post). Make room and it comes in.');
   });
 });

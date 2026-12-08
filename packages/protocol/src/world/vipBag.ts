@@ -24,8 +24,8 @@ export function encodeVipPerinConvert(): Uint8Array {
   return clientPacket(PacketType.VIP_PERIN_CONVERT).toBytes();
 }
 
-/** The bag's new order after the VIP sort (`CUser::AddVipInventorySort`). */
-export type VipBagMessage = { type: 'vipInventorySort'; slots: number[] };
+/** The bag's new order after the VIP sort (`CUser::AddVipInventorySort`), and the buttons' uses left today. */
+export type VipBagMessage = { type: 'vipInventorySort'; slots: number[] } | VipBagUsesMessage;
 
 /** SNAPSHOTTYPE_VIP_INVENTORY_SORT 0x8870: a BYTE count, then each slot's object id (`m_apIndex`), NULL_ID for an empty one. */
 export const VIP_INVENTORY_SORT = 0x8870;
@@ -33,4 +33,20 @@ export const VIP_INVENTORY_SORT = 0x8870;
 export function readVipInventorySort(r: ArReader): VipBagMessage {
   const count = r.u8();
   return { type: 'vipInventorySort', slots: Array.from({ length: count }, () => r.u32()) };
+}
+
+/**
+ * custom (owner 2026-12-09, "instead of saying "5 uses a day" just saying "Uses left: 5""): the bag's Sort and Penya -> Perin
+ * uses left today for the account (`CUser::AddVipBagUses`, outer repo patches/2026-12-09-vote-redeem.patch), sent at the
+ * join and after each press of either button. null: no limit (VIP3-4, game masters). resetSec: the seconds until the
+ * World's next day, when both start again at the VIP level's uses a day. A World without the patch never sends it.
+ */
+export type VipBagUsesMessage = { type: 'vipBagUses'; sort: number | null; perin: number | null; resetSec: number };
+
+/** SNAPSHOTTYPE_VIP_BAG_USES 0x9A13: int Sort left, int Penya -> Perin left (-1: no limit), DWORD seconds to the next day. */
+export const VIP_BAG_USES = 0x9a13;
+
+export function readVipBagUses(r: ArReader): VipBagUsesMessage {
+  const sort = r.i32(), perin = r.i32();
+  return { type: 'vipBagUses', sort: sort < 0 ? null : sort, perin: perin < 0 ? null : perin, resetSec: r.u32() };
 }

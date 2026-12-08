@@ -10,6 +10,11 @@
 //   request id, kept after a lost answer, so a press again gets the first answer and never a second reward;
 // - every call has 15 seconds; no answer is "can't reach", never a success; a lost session asks for the password.
 // The reward comes by in-game mail (`Vote reward #<claim id>`), which the game moves into the bag (codeMailTaker.ts).
+// custom (owner 2026-12-09, "Do not show the pop up for vote if already claimed reward. Disable vote now button if already
+// voted."): Vote Now is off while the account's vote is confirmed (`ready`) or its reward claimed (`cooldown`); and the
+// log-in pop-up stays shut for a fresh vote (`vote`) while this browser remembers a reward claimed less than 24 hours ago
+// by any account (the same player's other account: GTOP100 takes one vote a day from them anyway). A confirmed vote to
+// claim (`ready`) still pops up.
 
 import type { Answer, VipError, VoteClaimView, VoteStatusView } from '../../site/vipApi';
 import { voteUrl } from './votePage';
@@ -59,8 +64,10 @@ export const VOTE_TEXTS = {
   noRewardOff: 'rewards are off right now',
   blocked: "Your browser blocked GTOP100's tab: allow pop-ups, or tap",
   bag: 'Your bag needs {needed} free slots (you have {free}). Your vote stays saved.',
-  done: 'Reward claimed! It arrives in your bag in about a minute (or waits in your mailbox).',
-  doneChat: 'Vote reward claimed! Your items arrive in your bag within about a minute. If your bag is full by then, they wait in your mailbox (Post) for 15 days.',
+  // custom (owner 2026-12-09, "Remove delay on getting items from vote window and redeem code"): the items come at once now
+  // (codeMailTaker.ts); a full bag was refused before the claim (`bag`)
+  done: 'Reward claimed! It is going into your bag now.',
+  doneChat: 'Vote reward claimed! Your items are going into your bag now.',
   character: "Couldn't find your character. Log in again and retry.",
   notVerified: 'GTOP100 has not confirmed your vote yet.',
   tooMany: 'Too many tries. Wait a little and try again.',
@@ -101,6 +108,42 @@ export interface VoteApiLike {
   voteClaim(character: number, requestId: string): Promise<Answer<VoteClaimView>>;
 }
 
+/**
+ * custom (owner 2026-12-09): this browser's memory of a claimed reward (any account on it), until the server's next reward
+ * time; kept in localStorage (`browserVoteMemory`).
+ */
+export interface VoteClaimMemory {
+  /** A reward was claimed here and its wait still runs. */
+  active(): boolean;
+  /** A claim's wait, until the server's next reward time (ISO). */
+  keep(nextAt: string | null): void;
+}
+
+export const VOTE_MEMORY_KEY = 'flyffweb.voteClaimedUntil';
+/** The memory never runs longer than a day and an hour from now, whatever the date it is given. */
+const MEMORY_MAX_MS = 25 * 3_600_000;
+
+/** The memory in the browser's localStorage (none, or a storage that refuses: nothing remembered). */
+export function browserVoteMemory(storage: Pick<Storage, 'getItem' | 'setItem'> | null, wallNow: () => number): VoteClaimMemory {
+  const read = (): number => {
+    try { return Number(storage?.getItem(VOTE_MEMORY_KEY) ?? NaN); } catch { return NaN; }
+  };
+  return {
+    active: () => {
+      const until = read();
+      return Number.isFinite(until) && until > wallNow() && until <= wallNow() + MEMORY_MAX_MS;
+    },
+    keep: (nextAt) => {
+      const at = nextAt === null ? NaN : Date.parse(nextAt);
+      if (!Number.isFinite(at) || at <= wallNow()) return;
+      const until = Math.min(at, wallNow() + MEMORY_MAX_MS);
+      const old = read();
+      if (Number.isFinite(old) && old >= until && old <= wallNow() + MEMORY_MAX_MS) return;
+      try { storage?.setItem(VOTE_MEMORY_KEY, String(until)); } catch { /* only this visit's checks */ }
+    },
+  };
+}
+
 export interface VoteFlowHost {
   api: VoteApiLike;
   /** The game account (the one the game logged in with): the site session must be the same account's. */
@@ -117,6 +160,8 @@ export interface VoteFlowHost {
   openPage(url: string): OpenResult;
   /** One chat line (the claim's line goes there too, so a window closed meanwhile loses nothing). */
   say(text: string): void;
+  /** custom (owner 2026-12-09): this browser's memory of a claimed reward (none: no memory). */
+  claimMemory?: VoteClaimMemory;
 }
 
 export type VoteStep = 'loading' | 'shown' | 'busy' | 'password';
@@ -152,6 +197,8 @@ function timed<T>(promise: Promise<T>, fallback: T): Promise<T> {
 const sessionLost = (error: VipError): boolean => error === 'session' || error === 'forbidden';
 /** States whose vote has a token Vote Now can carry. */
 const OPEN_STATES: ReadonlyArray<VoteShown> = ['vote', 'pending', 'delayed', 'failed'];
+/** custom (owner 2026-12-09, "Disable vote now button if already voted"): a confirmed vote, or its reward claimed. */
+export const VOTED_STATES: ReadonlyArray<VoteShown> = ['ready', 'cooldown'];
 /**
  * The states the window opens by itself for at the log-in (the owner 2026-11-26: "Vote should pop up on login if not
  * voted yet"): no vote yet since the last reward (`vote`), and a confirmed vote still to claim (`ready`). A vote waiting
@@ -197,8 +244,9 @@ export class VoteFlow {
     const settled = this.step === 'shown';
     return {
       step: this.step, shown, status, line, note: this.note, message: this.message, blockedUrl: this.blockedUrl,
-      // until the first answer Vote Now waits (it would open GTOP100 without the token); then it always works
-      canVote: this.step !== 'loading',
+      // until the first answer Vote Now waits (it would open GTOP100 without the token); then it works unless the account
+      // voted already (owner 2026-12-09: a confirmed vote, or the reward claimed and its 24 hours running)
+      canVote: this.step !== 'loading' && !(shown !== null && VOTED_STATES.includes(shown)),
       canClaim: settled && shown === 'ready',
     };
   }
@@ -246,6 +294,8 @@ export class VoteFlow {
     this.status = status;
     this.shown = status.state;
     this.waitUntil = status.waitSec > 0 ? this.host.now() + status.waitSec * 1000 : null;
+    // owner 2026-12-09: the account's reward was claimed (its wait runs from the claim): remembered in this browser
+    if (status.state === 'cooldown') this.host.claimMemory?.keep(status.nextAt);
   }
 
   /** The website's state again; `opened`: Vote Now was just pressed. */
@@ -290,6 +340,7 @@ export class VoteFlow {
   private async recoverClaim(pressId: string): Promise<void> {
     const again = await timed(this.host.api.voteClaim(this.host.playerId(), pressId), UNREACHABLE as Answer<VoteClaimView>);
     if (!again.ok) return;
+    this.host.claimMemory?.keep(again.value.nextAt);
     this.host.expectMails(again.value.claimId);
     this.host.say(VOTE_TEXTS.doneChat);
     this.note = VOTE_TEXTS.done;
@@ -315,7 +366,13 @@ export class VoteFlow {
     if ((await timed(this.host.api.session(), undefined))?.toLowerCase() !== own) return false;
     this.ready = true;
     const answer = await timed(this.host.api.voteStatus(false), UNREACHABLE as Answer<VoteStatusView>);
-    return answer.ok && VOTE_LOGIN_STATES.includes(answer.value.state);
+    if (!answer.ok) return false;
+    const state = answer.value.state;
+    if (state === 'cooldown') this.host.claimMemory?.keep(answer.value.nextAt);
+    // owner 2026-12-09, "Do not show the pop up for vote if already claimed reward": a fresh vote of an account that was
+    // not the one claimed in this browser today stays shut too
+    if (state === 'vote' && this.host.claimMemory?.active() === true) return false;
+    return VOTE_LOGIN_STATES.includes(state);
   }
 
   /** The window opened: the state now. */
@@ -401,6 +458,7 @@ export class VoteFlow {
     if (answer.ok) {
       this.requestId = null;
       this.lostClaim = false;
+      this.host.claimMemory?.keep(answer.value.nextAt);
       this.host.expectMails(answer.value.claimId);
       this.host.say(VOTE_TEXTS.doneChat);
       this.note = VOTE_TEXTS.done;
