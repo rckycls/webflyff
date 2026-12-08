@@ -2,25 +2,33 @@
 // (docs/superpowers/specs/2026-11-19-vip-perks-design.md §6). The shop discount and the death rule are the shared numbers
 // (packages/protocol vipPerks.ts, the World server's VipPerks.h); the Auto Play hours come with the tiers from the site.
 
-import { VIP_SHOP_PERCENT, vipDeathExpFactor, vipPetFeedEnergy, vipPetFreeFeedBag, vipPetHungerSlow } from '@flyffweb/protocol';
+import { VIP_SHOP_PERCENT, vipAssistMinuteCost, vipBagDailyUses, vipDeathExpFactor, vipPetFeedEnergy, vipPetFreeFeedBag, vipPetHungerSlow, vipTeleportCost } from '@flyffweb/protocol';
 
 const STARS = ['Bronze', 'Silver', 'Gold', 'Purple'];
+
+const penya = (amount: number): string => amount.toLocaleString('en-US');
 
 /** The tier card's lines, in order. `autoPlayHours`: the weekly hours, null for no limit. */
 export function tierPerks(level: number, autoPlayHours: number | null): string[] {
   const star = STARS[level - 1];
   const percent = VIP_SHOP_PERCENT[level as 0 | 1 | 2 | 3 | 4] ?? 0;
   const death = vipDeathExpFactor(level, false);
+  const uses = vipBagDailyUses(level), assist = vipAssistMinuteCost(level);
   return [
     ...(star === undefined ? [] : [`${star} star by your name`]),
     autoPlayHours === null ? 'Auto Play with no weekly limit' : `Auto Play ${autoPlayHours} h a week`,
     'Gift box every month',
     ...(percent > 0 ? [`${percent}% off NPC shops`] : []),
     ...(death === 0 ? ['No EXP lost on death'] : death < 1 ? ['Half EXP lost on death'] : []),
-    // custom (owner 2026-11-19): the bag's two VIP buttons (hud/inventoryWindow.ts vipTools)
-    'Bag sort and Penya to Perin buttons',
     // custom (owner 2026-12-08, "Make stat pets feeding easier for VIPs")
     ...(vipPetFreeFeedBag(level) ? [petLine(level)] : []),
+    // custom (owner 2026-12-08, "Remove vip for teleporting. Make it 100k per teleport 80k for vip1 and 2 the. 50k for 3 and
+    // 4 / Always show sort and penya convert to non vip but add limits / ... / Advance assist cost: Non vip 100k per minute /
+    // Vip 1 80k / Vip 2 60k / Vip 3 40k / Vip 4 free"): the tier's own teleport price, bag button uses (the buttons are
+    // everyone's now, 5 uses a day without VIP) and Advance Assist minute price; it said "Bag sort and Penya to Perin buttons"
+    `Teleport for ${penya(vipTeleportCost(level))} penya`,
+    uses === null ? 'Bag Sort and Penya to Perin with no daily limit' : `Bag Sort and Penya to Perin ${uses} uses a day each`,
+    assist === 0 ? 'Advance Assist for free' : `Advance Assist for ${penya(assist)} penya a minute`,
   ];
 }
 

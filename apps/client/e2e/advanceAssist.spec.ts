@@ -155,6 +155,49 @@ test('an Assist logs in on the page, pairs, is summoned, cools down and logs out
   await expect(win.locator('[data-assist="login-saved"]')).toBeHidden();
 });
 
+// custom (owner 2026-12-08, "Advance assist cost: Non vip 100k per minute / Vip 1 80k ..."; "Add the designated error
+// messages when using this on their limits"; "Do not include the amounts or limits for other vips"): a VIP1 main reads its
+// own price (80,000 a minute) in the cost line and the box; the World's note 32 (no penya for the next minute) logs the
+// Assist out and says why in a message box and the window's status line, with that price
+test('2026-12-08: a VIP1 main\'s own minute price; out of penya, the Assist logs out and a box says why', async ({ page }, info) => {
+  const VIP1 = 0x41; // 'A' (_Common/authorization.h)
+  const main = mainScript({ ...self, player: { ...self.player!, authorization: VIP1 } }), assist = assistScript();
+  const gateway = await playGateway(page, (entry) => (entry === 1 ? main : assist), {
+    certify: (n) => (n === 1 ? serverList() : serverList(undefined, ACCOUNT)),
+    playerList: (entry) => (entry === 1 ? playerList() : playerList({ level: 60, equipment: MALE_VAGRANT }, { name: 'Helper', playerId: HELPER, job: 10 })),
+  });
+  const tell = (over: Partial<AssistState>): void => {
+    gateway.pushCacheTo(1, main.later([writeAssistState(SELF_ID, pair(0, over))]));
+    gateway.pushCacheTo(2, assist.later([writeAssistState(HELPER_ID, pair(1, over))]));
+  };
+  await enterFlaris(page);
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Systems', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Advance Assist', exact: true }).click();
+  const win = page.locator('.hud-advance-assist');
+  await expect(win.locator('[data-assist="cost"]'))
+    .toHaveText('Costs 80,000 penya a minute (VIP 1) while your Assist is with you; Summon 1,000,000 penya.');
+  await win.locator('[data-assist="account"]').fill(ACCOUNT);
+  await win.locator('[data-assist="password"]').fill(PASSWORD);
+  await win.locator('[data-assist="login"]').click();
+  const confirm = page.locator('.hud-assist-cost-confirm');
+  await expect(confirm).toContainText('Advance Assist costs 80,000 penya a minute (VIP 1) while your Assist is with you, taken from Webby.');
+  await expect(confirm).not.toContainText('100,000');
+  await confirm.locator('[data-control="WIDC_YES"]').click();
+  await expect.poll(() => gateway.caches.length, { timeout: 30_000 }).toBe(2);
+  tell({ note: 1 });
+  await expect(win.locator('[data-assist="summon"]')).toBeEnabled();
+
+  tell({ state: 0, note: 32 });
+  const why = 'Your Assist logged out: you ran out of penya. You need 80,000 penya (VIP 1) for a minute of Advance Assist.';
+  // the game's message box (other windows' message boxes are in the page too, empty and hidden)
+  await expect(page.getByRole('group', { name: 'Message Box' }).locator('.hud-message-text', { hasText: why })).toBeVisible();
+  await expect(win.locator('.assist-login-state')).toHaveText(why);
+  await expect(win.locator('[data-assist="login"]')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('assist-out-of-penya.png') });
+  expect((await page.evaluate(() => window.__client!.stats())).errors).toEqual([]);
+});
+
 // custom (owner 2026-12-08, "add safety net for logging in account that is already logged in and do not add an option to log
 // it out"): the certifier answers ERROR_DUPLICATE_ACCOUNT (103): the window says so, and no CLOSE_EXISTING_CONNECTION is sent
 test('2026-12-08: an account already logged in is refused; nobody is kicked', async ({ page }) => {

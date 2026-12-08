@@ -1,4 +1,6 @@
 // custom (owner 2026-11-19, VIP perks): the bag's VIP buttons, for VIP1-VIP4 only (the World server checks the letter).
+// custom (owner 2026-12-08, "Always show sort and penya convert to non vip but add limits"): for everyone now, so many
+// uses a day per account by VIP level (vipPerks.ts `vipBagDailyUses`); the World counts them and refuses past the limit.
 // Not in V15: the outer repo's patches/2026-11-19-vip-bag-buttons.patch adds them (`CDPSrvr::OnVipSortInventory`,
 // `CDPSrvr::OnVipPerinConvert`, `CUser::AddVipInventorySort`). A World server without the patch ignores both packets.
 

@@ -3969,13 +3969,12 @@ html[data-turned] .hud-on-top[popover] {
 }
 
 /* custom (owner 2026-11-19): the Teleport window (hud/teleportWindow.ts; docs/superpowers/specs/2026-11-19-teleport-window-
-   design.md). The list as the Forsaken Tower's (its red bar on the chosen line), the VIP places with the VIP star and greyed
-   for a regular player; the region map stretched to its 4:3 box with a pulsing mark on the landing point. */
+   design.md). The list as the Forsaken Tower's (its red bar on the chosen line), every place open to everyone (owner
+   2026-12-08: no VIP star or greyed place any more); the region map stretched to its 4:3 box with a pulsing mark on the
+   landing point. */
 .hud-teleport .hud-res-list-rows > [role='option'] { display: flex; align-items: center; gap: 3px; padding: 0 3px; }
 .hud-teleport .hud-res-list-rows > [data-chosen] { background: rgba(240, 0, 0, 0.235); }
 .hud-teleport .teleport-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.hud-teleport .teleport-vip { flex: none; width: 12px; height: 12px; background: no-repeat center / contain; }
-.hud-teleport .hud-res-list-rows > [data-locked]:not([aria-selected='true']) { color: rgb(150, 150, 150); }
 .hud-teleport .teleport-map {
   box-sizing: border-box; overflow: hidden; border: 1px solid #7d6b4c; background-color: #d8c6a0;
   background-repeat: no-repeat; background-size: 100% 100%;
@@ -3990,6 +3989,9 @@ html[data-turned] .hud-on-top[popover] {
 /* 2026-11-20 (owner): Apply dimmed while its teleport is on its way (the window closes when the World moves the player) */
 .hud-teleport[data-sending] [data-control='WIDC_APPLY'] { opacity: 0.55; cursor: default; }
 .hud-teleport [data-control='WIDC_STATIC2'] .hud-res-static-text { color: #000000; }
+/* 2026-12-08 (owner, 'Add the designated error messages when using this on their limits'): too little penya for the
+   player's own price, in red under the map until another place is chosen */
+.hud-teleport [data-control='WIDC_TEXT1'] .hud-res-text-body[data-refused] { color: #d00000; }
 /* custom (owner 2026-11-20): the Quick Job Change window (jobs/quickJobChangeWindow.ts): four portrait slots, the picked
    one in colour in an orange frame (the owner's reference), the others grey in a blue-grey one; a locked or unused slot
    V15's lock on grey; a Master's or Hero's mark at the bottom right; the name the group box's white title, centred. */
@@ -4066,7 +4068,6 @@ html[data-turned] .hud-on-top[popover] {
   }
   .hud-teleport .hud-res-list-rows > [role='option'] { height: 26px; line-height: 26px; padding: 0 6px; border-bottom: 1px solid #f0e2d8; }
   .hud-teleport .hud-res-list-rows > [role='option']:last-child { border-bottom: 0; }
-  .hud-teleport .teleport-vip { width: 14px; height: 14px; }
   .hud-teleport [data-control='WIDC_STATIC2'] { grid-area: 3 / 1 / 4 / 2; min-height: 18px; }
   .hud-teleport [data-control='WIDC_APPLY'] { grid-area: 4 / 1 / 5 / 2; justify-self: center; }
   .hud-teleport [data-control='WIDC_STATIC1'] { grid-area: 1 / 2 / 2 / 3; min-height: 18px; }

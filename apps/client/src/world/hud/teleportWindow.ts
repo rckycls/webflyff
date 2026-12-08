@@ -3,11 +3,16 @@
 // It is no window of Neuz's (V15's own teleporter is the guild-house NPC's map, hud/teleporterWindow.ts).
 //
 //   the list      the 14 places (hud/teleportPlaces.ts) in a V15 list box, the chosen one under the Forsaken Tower's red
-//                 bar; the VIP places carry the VIP star, and a regular player sees them greyed
+//                 bar; every place open to everyone (owner 2026-12-08, "Remove vip for teleporting": no VIP star, no greyed
+//                 place, no "Only VIP players can teleport there." any more)
 //   the right     the place's name over its V15 region map (4:3) with a mark on the landing point, and a line about it
-//   Apply         a VIP place for a regular player: "Only VIP players can teleport there."; under 10,000 Penya: V15's
-//                 TID_GAME_LACKMONEY; else the place's number goes to the World (TELEPORT_WINDOW 0x8fff0120), which checks
-//                 everything again
+//   the price     the player's own, by VIP level (owner 2026-12-08, "Make it 100k per teleport 80k for vip1 and 2 the. 50k
+//                 for 3 and 4"; teleportPlaces.ts `teleportPriceText`), under the list with the player's VIP level, e.g.
+//                 "80,000 Penya (VIP 1)", never another level's price; it was 10,000 for everyone
+//   Apply         under the player's price: the World's own words (teleportPlaces.ts `teleportShortText`, 2026-12-08: the
+//                 price for the player's level and the penya they have) in red under the map and in the chat, nothing
+//                 sent (it was V15's TID_GAME_LACKMONEY); else the place's number goes to the World (TELEPORT_WINDOW
+//                 0x8fff0120), which checks everything again, takes the penya, and says a refusal in a box (TEXT_DIAG)
 //   closing       2026-11-20 (owner, "close the teleporter once teleporting is started"): the window closes when the World
 //                 moves the own player (`moved`, its SETPOS or a change of world) within MOVE_LIMIT_MS of the press. A
 //                 refusal (the World's chat line: the wait, a state, a place) leaves it open, and Apply takes a press again
@@ -19,14 +24,11 @@ import type { UiArt } from './art';
 import { themeUrl } from './art';
 import { ResWindow } from './resWindow';
 import type { ResLayout } from './resWindow';
-import { TELEPORT_COST, TELEPORT_PLACES, canTeleportTo, placeMarker } from './teleportPlaces';
+import { TELEPORT_PLACES, placeMarker, teleportCost, teleportPriceText, teleportShortText } from './teleportPlaces';
 
 /** The edit tiles of the list and the text, and the group box of the name (as the Pet Filter's). */
 const EDIT = 'WndEditTile00.tga';
 const GROUP = 'WndEditTile200.tga';
-/** The VIP star (FlyffWeb's own picture, render/nameTags.ts `vipKey`). */
-const VIP_STAR = 'ui/vipstar1.png';
-export const VIP_ONLY = 'Only VIP players can teleport there.';
 /** After a press, Apply sends nothing more this long: the World's wait between two teleports (`TELEPORT_WINDOW_WAIT`). */
 export const SEND_HOLD_MS = 2_000;
 /** A move of the own player this soon after a press is the window's teleport, and closes it. */
@@ -51,14 +53,12 @@ export const TELEPORT_LAYOUT: ResLayout = {
 
 /** What the window asks of the world screen. */
 export interface TeleportHost {
-  /** The own player's authorization letter (`m_dwAuthorization`, ADD_OBJ's char code). */
+  /** The own player's authorization letter (`m_dwAuthorization`, ADD_OBJ's char code): its VIP level sets the price. */
   authorization(): number;
   /** The own penya. */
   gold(): number;
-  /** One of the window's own lines in the chat. */
+  /** One of the window's own lines in the chat (in the colour of V15's refusals). */
   say(text: string): void;
-  /** A line of the catalog in the chat. */
-  sayTid(tid: string): void;
   /** TELEPORT_WINDOW: the place's number. */
   send(place: number): void;
 }
@@ -84,7 +84,7 @@ export class TeleportWindow {
     window.frame.overBag = true;
     window.frame.element.addEventListener('pointerdown', () => { this.pressed = true; }, true);
     window.control('WIDC_STATIC1').classList.add('is-centred');
-    window.setText('WIDC_STATIC2', `${TELEPORT_COST.toLocaleString('en-US')} Penya`);
+    // the player's own price, written on every open (`choose`): the VIP letter may have changed since
     window.control('WIDC_STATIC2').classList.add('is-centred');
     const list = window.control('WIDC_LISTBOX1');
     TELEPORT_PLACES.forEach((place, index) => {
@@ -96,14 +96,6 @@ export class TeleportWindow {
       name.className = 'teleport-name';
       name.textContent = place.name;
       row.append(name);
-      if (place.vip) {
-        row.toggleAttribute('data-vip', true);
-        const star = doc.createElement('span');
-        star.className = 'teleport-vip';
-        star.title = 'VIP';
-        star.style.backgroundImage = `url(${JSON.stringify(art.url(VIP_STAR))})`;
-        row.append(star);
-      }
       row.addEventListener('click', () => {
         if (!this.pressed) return;
         this.choose(index);
@@ -133,7 +125,7 @@ export class TeleportWindow {
     return this.window.element;
   }
 
-  /** Centred, on the place picked last (Flaris the first time), the VIP places locked or not for this player. */
+  /** Centred, on the place picked last (Flaris the first time), with this player's price. */
   open(): void {
     this.pressed = false;
     this.release();
@@ -169,11 +161,9 @@ export class TeleportWindow {
   private choose(index: number): void {
     this.chosen = index;
     const place = TELEPORT_PLACES[index]!;
-    const authorization = this.host.authorization();
     this.rows.forEach((row, i) => {
       row.toggleAttribute('data-chosen', i === index);
       row.setAttribute('aria-selected', String(i === index));
-      row.toggleAttribute('data-locked', !canTeleportTo(TELEPORT_PLACES[i]!, authorization));
     });
     this.window.setText('WIDC_STATIC1', place.name);
     const picture = this.window.control('WIDC_CUSTOM1');
@@ -182,20 +172,20 @@ export class TeleportWindow {
     const { left, top } = placeMarker(place);
     this.marker.style.left = `${left}%`;
     this.marker.style.top = `${top}%`;
-    const locked = !canTeleportTo(place, authorization);
-    this.window.setText('WIDC_TEXT1', locked ? `${place.about} VIP only.` : place.about);
+    this.showLine(place.about, false);
+    this.window.setText('WIDC_STATIC2', teleportPriceText(this.host.authorization()));
   }
 
   private apply(): void {
     // a teleport on its way: no second one (the World would refuse it, with its wait's line)
     if (this.sentAt !== null && Date.now() - this.sentAt < SEND_HOLD_MS) return;
-    const place = TELEPORT_PLACES[this.chosen]!;
-    if (!canTeleportTo(place, this.host.authorization())) {
-      this.host.say(VIP_ONLY);
-      return;
-    }
-    if (this.host.gold() < TELEPORT_COST) {
-      this.host.sayTid('TID_GAME_LACKMONEY');
+    const authorization = this.host.authorization(), gold = this.host.gold();
+    if (gold < teleportCost(authorization)) {
+      // custom (owner 2026-12-08, "Add the designated error messages when using this on their limits"): the player's own
+      // price and penya, in the window (until another place is chosen) and in the chat; nothing is sent
+      const text = teleportShortText(authorization, gold);
+      this.showLine(text, true);
+      this.host.say(text);
       return;
     }
     this.host.send(this.chosen);
@@ -205,6 +195,12 @@ export class TeleportWindow {
     const view = this.doc.defaultView ?? window;
     view.clearTimeout(this.holdTimer);
     this.holdTimer = view.setTimeout(() => this.window.frame.element.toggleAttribute('data-sending', false), SEND_HOLD_MS);
+  }
+
+  /** The line under the map: the place's, or (`refused`, in red) why Apply sent nothing. */
+  private showLine(text: string, refused: boolean): void {
+    this.window.setText('WIDC_TEXT1', text);
+    this.window.control('WIDC_TEXT1').toggleAttribute('data-refused', refused);
   }
 
   /** Apply takes presses again, and no move closes the window until the next one. */

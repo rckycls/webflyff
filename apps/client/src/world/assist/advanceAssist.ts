@@ -11,9 +11,16 @@
 // custom (owner 2026-12-08): Advance Assist 3 (docs/2026-12-08-advance-assist-3.md). The World's prices shown (it takes
 // them): 100,000 penya a minute, Summon 1,000,000, a 2 minute cooldown; its new notes 9, 16 and 32 (a refusal or a stop
 // for penya logs the Assist out); Follow and Stay as the active mode's own icon, lit; only potions, refreshers and food.
+//
+// custom (owner 2026-12-08, "Advance assist cost: Non vip 100k per minute / Vip 1 80k / Vip 2 60k / Vip 3 40k / Vip 4
+// free"; "Add the designated error messages when using this on their limits"): the minute's price is the main's (who
+// pays) by its VIP level (@flyffweb/protocol `vipAssistMinuteCost`, the World's VipPerks.h); the cost box, the cost line
+// and the penya notes 9, 16 and 32 say the main's own price, and the notes also open a box (`AssistHost.alert`). Only
+// that one price (owner 2026-12-08, "Do not include the amounts or limits for other vips. Just specify the limit for the
+// current status of user"): no other VIP level's price in any of them.
 
 import type { AssistState, CharacterSummary, WorldMessage } from '@flyffweb/protocol';
-import { assistNoteEvent, assistNotePlace } from '@flyffweb/protocol';
+import { assistNoteEvent, assistNotePlace, vipAssistMinuteCost } from '@flyffweb/protocol';
 import type { LoopedMotion } from '@flyffweb/scene';
 import type { OpenChannel } from '../../net/PacketChannel';
 import { ServerError, errorText } from '../../lobby/errorText';
@@ -50,10 +57,10 @@ export const ADMIN_ONLY_TEXT = 'Advance Assist is for admins only for now.';
 
 /**
  * custom (owner 2026-12-08, "Summon Assist cooldown to 2 minutes and cost 1 million penya", "Using Advance Assist should
- * cost 100K penya per minute"): Advance Assist 3. The World's prices (AssistRules.h ASSIST_MINUTE_COST,
- * ASSIST_SUMMON_COST, ASSIST_COOLDOWN_MIN_DEFAULT): the page shows them, the World takes them.
+ * cost 100K penya per minute"): Advance Assist 3. The World's prices (AssistRules.h ASSIST_SUMMON_COST,
+ * ASSIST_COOLDOWN_MIN_DEFAULT; the minute's by the main's VIP level since 2026-12-08, `vipAssistMinuteCost`): the page
+ * shows them, the World takes them.
  */
-export const ASSIST_MINUTE_COST = 100_000;
 export const ASSIST_SUMMON_COST = 1_000_000;
 export const ASSIST_COOLDOWN_MIN = 2;
 
@@ -62,22 +69,47 @@ export function penyaText(amount: number): string {
   return amount.toLocaleString('en-US');
 }
 
-/** custom (owner 2026-12-08): the Yes/No box before every Log in ("add disclaimer before login"). */
-export function assistCostText(mainName: string): string {
-  return `Advance Assist costs ${penyaText(ASSIST_MINUTE_COST)} penya a minute while your Assist is with you, taken from ${mainName}. `
-    + `Summon costs ${penyaText(ASSIST_SUMMON_COST)} penya (${ASSIST_COOLDOWN_MIN} minute cooldown). `
-    + 'If you run out of penya, your Assist logs out. Log in?';
+/** custom (owner 2026-12-08): " (VIP 1)" after a VIP's own price, nothing for a regular player's. */
+function vipTag(vipLevel: number): string {
+  return vipLevel >= 1 && vipLevel <= 4 ? ` (VIP ${vipLevel})` : '';
 }
 
-/** custom (owner 2026-12-08): the login view's line under its buttons. */
-export const ASSIST_COST_LINE = `Costs ${penyaText(ASSIST_MINUTE_COST)} penya a minute while your Assist is with you; `
-  + `Summon ${penyaText(ASSIST_SUMMON_COST)} penya.`;
+/**
+ * custom (owner 2026-12-08): the Yes/No box before every Log in ("add disclaimer before login"), with the main's own
+ * price a minute (`vipLevel`, the main's: it pays); VIP4's is free, and then no penya runs out.
+ */
+export function assistCostText(mainName: string, vipLevel: number): string {
+  const minute = vipAssistMinuteCost(vipLevel);
+  const summon = `Summon costs ${penyaText(ASSIST_SUMMON_COST)} penya (${ASSIST_COOLDOWN_MIN} minute cooldown)`;
+  if (minute === 0) return `Advance Assist is free for VIP ${vipLevel}: no penya a minute while your Assist is with you. ${summon}, taken from ${mainName}. Log in?`;
+  return `Advance Assist costs ${penyaText(minute)} penya a minute${vipTag(vipLevel)} while your Assist is with you, taken from ${mainName}. `
+    + `${summon}. If you run out of penya, your Assist logs out. Log in?`;
+}
+
+/** custom (owner 2026-12-08): the login view's line under its buttons, with the main's own price a minute. */
+export function assistCostLine(vipLevel: number): string {
+  const minute = vipAssistMinuteCost(vipLevel), summon = `Summon ${penyaText(ASSIST_SUMMON_COST)} penya.`;
+  if (minute === 0) return `Free for VIP ${vipLevel}: no penya a minute while your Assist is with you; ${summon}`;
+  return `Costs ${penyaText(minute)} penya a minute${vipTag(vipLevel)} while your Assist is with you; ${summon}`;
+}
 
 /** custom (owner 2026-12-08): the notes that log the Assist out: no penya for the first minute (9), or the next (32). */
 export const PENYA_LOGOUT_EVENTS: ReadonlySet<number> = new Set([9, 32]);
+/** custom (owner 2026-12-08): the notes about the main's penya, said in a box too: those two and Summon's (16). */
+export const PENYA_EVENTS: ReadonlySet<number> = new Set([9, 16, 32]);
 
-/** The line for an ASSIST_STATE note (the low byte the event, the high byte the place), or null for none. */
-export function assistNoteText(note: number): string | null {
+/** custom (owner 2026-12-08): "You need 80,000 penya (VIP 1) for a minute of Advance Assist." */
+function minuteNeed(vipLevel: number): string {
+  return `You need ${penyaText(vipAssistMinuteCost(vipLevel))} penya${vipTag(vipLevel)} for a minute of Advance Assist.`;
+}
+
+/**
+ * The line for an ASSIST_STATE note (the low byte the event, the high byte the place), or null for none. custom (owner
+ * 2026-12-08, "Add the designated error messages when using this on their limits"): `mainVip`, the VIP level of the main
+ * (who pays), puts its own price in the penya notes; null (the main's level not known) says only that the main's penya
+ * was short, never a price read off the Assist's own letter.
+ */
+export function assistNoteText(note: number, mainVip: number | null = null): string | null {
   const place = PLACES[assistNotePlace(note)];
   const where = place === undefined ? '' : ` (${place})`;
   switch (assistNoteEvent(note)) {
@@ -89,22 +121,29 @@ export function assistNoteText(note: number): string | null {
     case 6: return 'Your Assist could not be paired in time. Log in again.';
     case 7: return 'Your Assist could not be paired.';
     case 8: return ADMIN_ONLY_TEXT; // custom (owner 2026-12-03): ASSIST_EV_REFUSED_ADMIN
-    // custom (owner 2026-12-08): Advance Assist 3: ASSIST_EV_REFUSED_PENYA
-    case 9: return `Your Assist could not be paired: you need ${penyaText(ASSIST_MINUTE_COST)} penya for its first minute.`;
+    // custom (owner 2026-12-08): Advance Assist 3: ASSIST_EV_REFUSED_PENYA (the main's penya for the first minute)
+    case 9:
+      if (mainVip === null) return 'Your Assist could not be paired: your main did not have enough penya.';
+      return vipAssistMinuteCost(mainVip) === 0 ? 'Your Assist could not be paired: not enough penya.'
+        : `Your Assist could not be paired. ${minuteNeed(mainVip)}`;
     case 10: return `Your Assist was summoned (${penyaText(ASSIST_SUMMON_COST)} penya).`; // custom (owner 2026-12-08): its price
     case 11: return 'Summon is not ready yet.';
     case 12: return 'Summon refused: you or your Assist is dead.';
     case 13: return 'Summon refused: your Assist is busy.';
     case 14: return 'Summon refused: you have no Assist.';
     case 15: return `Summon is not allowed here${where}.`;
-    case 16: return `Summon refused: it costs ${penyaText(ASSIST_SUMMON_COST)} penya.`; // custom (owner 2026-12-08): ASSIST_EV_SUMMON_PENYA
+    // custom (owner 2026-12-08): ASSIST_EV_SUMMON_PENYA (the same price for every VIP level)
+    case 16: return `Summon refused: you need ${penyaText(ASSIST_SUMMON_COST)} penya to summon your Assist.`;
     case 20: return 'Your Assist came along.';
     case 21: return `Your Assist was left behind${where}.`;
     case 22: return 'Your Assist died and went back to town. Summon it when ready.';
     case 30: return 'Your Assist is no longer paired: the other side left.';
     case 31: return 'Your Assist is no longer paired.';
-    // custom (owner 2026-12-08): Advance Assist 3: ASSIST_EV_UNPAIRED_PENYA
-    case 32: return `Your Assist logged out: you ran out of penya (${penyaText(ASSIST_MINUTE_COST)} a minute).`;
+    // custom (owner 2026-12-08): Advance Assist 3: ASSIST_EV_UNPAIRED_PENYA (the main could not pay the next minute)
+    case 32:
+      if (mainVip === null) return 'Your Assist logged out: your main did not have enough penya for the next minute.';
+      return vipAssistMinuteCost(mainVip) === 0 ? 'Your Assist logged out: you ran out of penya.'
+        : `Your Assist logged out: you ran out of penya. ${minuteNeed(mainVip)}`;
     default: return null;
   }
 }
@@ -162,6 +201,10 @@ export interface AssistHost {
   invite(playerId: number): void;
   /** A line in the main's chat. */
   say(text: string): void;
+  /** custom (owner 2026-12-08): a line in a box (the game's message box), for the penya notes. */
+  alert(text: string): void;
+  /** custom (owner 2026-12-08): the main's VIP level (its authorization letter's, 0 for none): it pays the minutes. */
+  vipLevel(): number;
   limit: AssistDriverDeps['limit'];
 }
 
@@ -458,15 +501,16 @@ export class AdvanceAssist {
     this.followParty();
   }
 
-  /** A line for the window and the main's chat, once (both sessions hear the World's notes). */
-  notice(text: string): void {
+  /** A line for the window and the main's chat, once (both sessions hear the World's notes); false when said just now. */
+  notice(text: string): boolean {
     const now = performance.now();
-    if (text === this.lastNotice.text && now - this.lastNotice.at < SAME_NOTICE_MS) return;
+    if (text === this.lastNotice.text && now - this.lastNotice.at < SAME_NOTICE_MS) return false;
     this.lastNotice = { text, at: now };
     this.notices.push(text);
     if (this.notices.length > MAX_NOTICES) this.notices.splice(0, this.notices.length - MAX_NOTICES);
     this.host?.say(text);
     this.version++;
+    return true;
   }
 
   private entered(character: CharacterSummary): void {
@@ -507,11 +551,19 @@ export class AdvanceAssist {
     const { type: _type, ...state } = message;
     const before = this.pair;
     this.pair = { ...state, receivedAt: performance.now() };
+    // custom (owner 2026-12-08): the penya notes with the price of the main's VIP level. Both sessions of this page hear
+    // them (the World tells both sides), and both are the main's player's: the Assist's copy says the same line (the
+    // main's level, never the Assist's own letter), so it is said once
     const text = state.note !== 0 && (before === undefined || before.note !== state.note || before.state !== state.state
-      || before.withMain !== state.withMain || state.cooldownLeftSec > before.cooldownLeftSec) ? assistNoteText(state.note) : null;
-    if (text !== null) this.notice(text);
+      || before.withMain !== state.withMain || state.cooldownLeftSec > before.cooldownLeftSec)
+      ? assistNoteText(state.note, this.host?.vipLevel() ?? null) : null;
+    const event = assistNoteEvent(state.note);
+    // custom (owner 2026-12-08, "Add the designated error messages when using this on their limits"): a penya note in a box
+    // too, where a player busy elsewhere (or with the chat folded) sees it
+    if (text !== null && this.notice(text) && PENYA_EVENTS.has(event)) this.host?.alert(text);
     // custom (owner 2026-12-08): Advance Assist 3: no penya for the first minute or the next: the Assist logs out, saying why
-    if (text !== null && PENYA_LOGOUT_EVENTS.has(assistNoteEvent(state.note)) && this.session.status !== 'off') this.logout(text);
+    // (the window's login view shows it as its status line)
+    if (text !== null && PENYA_LOGOUT_EVENTS.has(event) && this.session.status !== 'off') this.logout(text);
     this.version++;
   }
 

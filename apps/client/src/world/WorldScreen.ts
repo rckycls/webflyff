@@ -2820,7 +2820,8 @@ export class WorldScreen {
       // 2026-11-09 (pets R2): the own buffs, for the feed pocket's tooltip (PutPetFeedPocket)
       hasBuff: (buffType, id) => this.world?.self()?.buffs.list(this.world.nowMs())
         .some((buff) => buff.buffType === buffType && buff.id === id) === true,
-      // custom (owner 2026-11-19, VIP perks): the bag's VIP buttons, for VIP1-VIP4 only; no sort while trading
+      // custom (owner 2026-11-19, VIP perks): the bag's VIP buttons; no sort while trading. 2026-12-08 (owner, "Always show
+      // sort and penya convert to non vip but add limits"): for everyone, the VIP level setting the uses a day the World allows
       vip: {
         level: () => vipLevelOf(this.world?.self()?.added.player?.authorization ?? 0),
         sort: () => { if (!this.tradeLimit()) this.session.sendVipSortInventory(); },
@@ -3126,12 +3127,12 @@ export class WorldScreen {
     this.advanceAssistWindow = new AdvanceAssistWindow(this.hudArt!, this.advanceAssistDeps(), doc);
     // custom (owner 2026-12-07): Advance Assist 2: its HUD icon beside Auto Play's while the Assist is logged in
     this.assistButton = new AssistButton(this.hudArt!, () => this.advanceAssist, () => this.advanceAssistWindow?.toggle(), doc);
-    // custom (owner 2026-11-19): the Teleport window: its own lines in the colour of V15's refusals; the World checks it all again
+    // custom (owner 2026-11-19): the Teleport window: its own lines in the colour of V15's refusals; the World checks it all
+    // again. 2026-12-08 (owner): every place open to everyone, the price by the VIP letter, short penya said with it
     this.teleportWindow = new TeleportWindow({
       authorization: () => this.world?.self()?.added.player?.authorization ?? 0,
       gold: () => this.own?.gold ?? 0,
       say: (text) => this.hud?.messages.add(text, this.data?.texts.get('TID_GAME_LACKMONEY')?.color ?? 0xffffffff),
-      sayTid: (tid) => this.sayRefusal({ kind: 'say', tid }),
       send: (place) => this.session.sendTeleportWindow(place),
     }, this.hudArt!, doc);
     // custom (owner 2026-11-24): the Item Directory: the item table the client holds, and data/itemDirectory.json on first open
@@ -6055,6 +6056,10 @@ this.follow(world, stage);
       },
       invite: (playerId) => this.inviteToParty(playerId),
       say: (text) => this.hud?.messages.add(text, this.data?.texts.get('TID_GAME_LACKMONEY')?.color ?? 0xffffffff),
+      // custom (owner 2026-12-08, "Add the designated error messages when using this on their limits"): the penya notes
+      // in the game's message box too (as the World's TEXT_DIAG boxes), and the main's VIP level for their price
+      alert: (text) => { if (text !== '' && this.messageBox?.isOpen !== true) this.messageBox?.open(text, 'ok', () => {}); },
+      vipLevel: () => vipLevelOf(this.world?.self()?.added.player?.authorization ?? 0),
       limit: { leftMin: () => autoPlayLimit.leftMin(), tick: (ms) => void autoPlayLimit.tick(ms) },
     };
   }
@@ -6137,6 +6142,8 @@ this.follow(world, stage);
       // custom (owner 2026-12-08): Advance Assist 3: the cost box before a log in, whose penya pays, and To bar on a phone only
       confirm: (text, yes) => this.assistCostConfirm?.ask(text, yes),
       mainName: () => this.world?.self()?.added.player?.name ?? 'your character',
+      // custom (owner 2026-12-08): the main's VIP level sets its price a minute (free for VIP 4)
+      mainVipLevel: () => vipLevelOf(this.world?.self()?.added.player?.authorization ?? 0),
       phone: () => this.element.ownerDocument.defaultView?.matchMedia?.(PHONE_QUERY).matches === true,
     };
   }

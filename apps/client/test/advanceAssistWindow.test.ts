@@ -3,12 +3,13 @@
 // and Forget, the picker, the card (gauges, buffs, Summon's countdown), Log's Clear and Join Party, Buffs (on me / on the
 // Assist, the order), Heal (learned only), Items (Use, a rule added), Setup (rebuff, presets) and the quick buttons.
 // 2026-12-08 (Advance Assist 3): every Log in asks the price first, the cost line, usable items only, Follow / Stay lit, To
-// bar on a phone only.
+// bar on a phone only. The minute's price by the main's VIP level (owner 2026-12-08, "Advance assist cost: Non vip 100k per
+// minute / Vip 1 80k / Vip 2 60k / Vip 3 40k / Vip 4 free"), only the main's own.
 import { describe, expect, it } from 'vitest';
 import type { CharacterSummary } from '@flyffweb/protocol';
 import { AdvanceAssistWindow, NO_USABLE_ITEMS, countdown } from '../src/world/hud/advanceAssist/advanceAssistWindow';
 import type { AdvanceAssistModel, AssistCard, AssistSkillChoice } from '../src/world/hud/advanceAssist/advanceAssistWindow';
-import { ASSIST_COST_LINE, assistCostText } from '../src/world/assist/advanceAssist';
+import { assistCostLine, assistCostText } from '../src/world/assist/advanceAssist';
 import type { AssistPair } from '../src/world/assist/advanceAssist';
 import type { AssistChoice } from '../src/world/hud/advanceAssist/advanceAssistWindow';
 import type { AssistStatus } from '../src/world/assist/assistSession';
@@ -36,6 +37,7 @@ function setup() {
   let cooldown = 0;
   let saved: string | null = null;
   let phone = false;
+  let vip = 0;
   let bag: AssistChoice[] = [{ id: 500, name: 'Refresher', icon: null, count: 9 }];
   const asked: string[] = [];
   let yes: (() => void) | null = null;
@@ -83,6 +85,7 @@ function setup() {
     pickToBar: (q) => { calls.push(`to-bar ${q}`); },
     confirm: (text, reply) => { asked.push(text); yes = reply; },
     mainName: () => 'Hero',
+    mainVipLevel: () => vip,
     phone: () => phone,
   }, document);
   document.body.append(win.frame.element);
@@ -100,14 +103,14 @@ function setup() {
   const answerYes = (): void => { const run = yes; yes = null; run?.(); };
   return {
     win, model, calls, el, q, all, connect, tab, asked, answerYes, setCooldown: (s: number) => { cooldown = s; }, setSaved: (a: string | null) => { saved = a; },
-    setPhone: (on: boolean) => { phone = on; }, setBag: (b: AssistChoice[]) => { bag = b; },
+    setPhone: (on: boolean) => { phone = on; }, setVip: (level: number) => { vip = level; }, setBag: (b: AssistChoice[]) => { bag = b; },
   };
 }
 
 describe('Advance Assist window (custom, owner 2026-12-02; round 2 2026-12-07)', () => {
   it('logs in with Remember ticked (off by default), after Yes in the price box; the password field is empty right after', () => {
     const { win, model, calls, q, asked, answerYes } = setup();
-    expect(q('[data-assist="cost"]').textContent).toBe(ASSIST_COST_LINE);
+    expect(q('[data-assist="cost"]').textContent).toBe(assistCostLine(0));
     expect(q<HTMLInputElement>('[data-assist="account"]').value).toBe('helper');
     const remember = q<HTMLButtonElement>('[data-assist="remember"]');
     expect(remember.getAttribute('aria-checked')).toBe('false');
@@ -116,7 +119,7 @@ describe('Advance Assist window (custom, owner 2026-12-02; round 2 2026-12-07)',
     q<HTMLInputElement>('[data-assist="password"]').value = 'secret';
     q<HTMLButtonElement>('[data-assist="login"]').click();
     expect(calls).toEqual([]);
-    expect(asked).toEqual([assistCostText('Hero')]);
+    expect(asked).toEqual([assistCostText('Hero', 0)]);
     expect(asked[0]).toContain('100,000 penya a minute');
     expect(asked[0]).toContain('1,000,000 penya');
     expect(q<HTMLInputElement>('[data-assist="password"]').value).toBe('');
@@ -125,6 +128,22 @@ describe('Advance Assist window (custom, owner 2026-12-02; round 2 2026-12-07)',
     win.refresh();
     expect(q<HTMLButtonElement>('[data-assist="login"]').disabled).toBe(true);
     expect(model.status).toBe('connecting');
+  });
+
+  // owner 2026-12-08, "Advance assist cost: Non vip 100k per minute / Vip 1 80k / Vip 2 60k / Vip 3 40k / Vip 4 free"
+  it('says the main\'s own minute price by its VIP level, in the cost line and the price box; free for VIP 4', () => {
+    const { win, q, asked, setVip } = setup();
+    setVip(2);
+    win.refresh();
+    expect(q('[data-assist="cost"]').textContent).toBe('Costs 60,000 penya a minute (VIP 2) while your Assist is with you; Summon 1,000,000 penya.');
+    q<HTMLInputElement>('[data-assist="password"]').value = 'secret';
+    q<HTMLButtonElement>('[data-assist="login"]').click();
+    expect(asked[0]).toBe(assistCostText('Hero', 2));
+    expect(asked[0]).toContain('60,000 penya a minute (VIP 2)');
+    expect(asked[0]).not.toContain('100,000');
+    setVip(4);
+    win.refresh();
+    expect(q('[data-assist="cost"]').textContent).toBe('Free for VIP 4: no penya a minute while your Assist is with you; Summon 1,000,000 penya.');
   });
 
   it('a kept login shows "Log in as <account>" and Forget; Forget hides it', () => {

@@ -19,6 +19,9 @@
 // as <account>") asks first in a Yes/No box what the Assist costs (`deps.confirm`); the login view's cost line; Summon's
 // price in its tooltip; the own Advance Assist badge; Follow / Stay drawn as the mode on, lit; To bar and its hint only
 // where a finger can't drag (the phone HUD's flag); the Items tab lists only what the Assist can use.
+//
+// custom (owner 2026-12-08, "Advance assist cost: Non vip 100k per minute / Vip 1 80k / Vip 2 60k / Vip 3 40k / Vip 4
+// free"): the cost box and the cost line say the main's own price a minute, by its VIP level (`deps.mainVipLevel`).
 
 import type { CharacterSummary } from '@flyffweb/protocol';
 import { themeKey, themeUrl } from '../art';
@@ -29,7 +32,7 @@ import { TabPages } from '../guildCombat/tabs';
 import { textButton } from '../numpad';
 import { radioFrame } from '../radio';
 import { BELOW } from '../../autoplay/settings';
-import { ASSIST_COST_LINE, assistCostText } from '../../assist/advanceAssist';
+import { assistCostLine, assistCostText } from '../../assist/advanceAssist';
 import type { AssistPair, AssistQuick, AssistQuickState } from '../../assist/advanceAssist';
 import type { AssistStatus } from '../../assist/assistSession';
 import { AssistSkill } from '../../assist/assistSkills';
@@ -119,6 +122,8 @@ export interface AdvanceAssistWindowDeps {
   confirm(text: string, yes: () => void): void;
   /** custom (owner 2026-12-08): the main's name, whose penya pays. */
   mainName(): string;
+  /** custom (owner 2026-12-08): the main's VIP level (0 for none), which sets its price a minute. */
+  mainVipLevel(): number;
   /** custom (owner 2026-12-08): the phone HUD is on (a finger can't drag to the task bar): To bar is shown. */
   phone(): boolean;
 }
@@ -182,6 +187,8 @@ export class AdvanceAssistWindow {
   private readonly rememberBox: HTMLButtonElement;
   private readonly savedRow: HTMLElement;
   private readonly savedButton: HTMLButtonElement;
+  /** custom (owner 2026-12-08): the cost line, the main's own price (written again on every refresh of the login view). */
+  private readonly costLine: HTMLElement;
   private readonly loginState: HTMLElement;
   private readonly card: CardParts;
   private readonly presetName: HTMLInputElement;
@@ -225,11 +232,11 @@ export class AdvanceAssistWindow {
     this.savedRow.className = 'assist-buttons assist-saved';
     this.savedButton = this.word('Log in as', () => this.loginSaved(), 'login-saved');
     this.savedRow.append(this.savedButton, this.word('Forget', () => { this.deps.model()?.forget(); this.refresh(); }, 'forget'));
-    // custom (owner 2026-12-08): Advance Assist 3: what it costs, under the buttons
+    // custom (owner 2026-12-08): Advance Assist 3: what it costs, under the buttons (the main's own price: `refreshLogin`)
     const cost = doc.createElement('div');
     cost.className = 'assist-cost-line';
     cost.dataset.assist = 'cost';
-    cost.textContent = ASSIST_COST_LINE;
+    this.costLine = cost;
     this.loginState = doc.createElement('div');
     this.loginState.className = 'assist-line assist-login-state';
     const hint = doc.createElement('div');
@@ -326,7 +333,7 @@ export class AdvanceAssistWindow {
 
   /** custom (owner 2026-12-08): Advance Assist 3: the Yes/No box with the price; Yes logs in, No logs in nothing. */
   private confirmCost(login: () => void): void {
-    this.deps.confirm(assistCostText(this.deps.mainName()), () => {
+    this.deps.confirm(assistCostText(this.deps.mainName(), this.deps.mainVipLevel()), () => {
       const model = this.deps.model();
       if (model === undefined || model.status === 'connecting') return;
       login();
@@ -343,6 +350,8 @@ export class AdvanceAssistWindow {
     if (this.savedButton.textContent !== text) this.savedButton.textContent = text;
     this.savedButton.disabled = connecting;
     this.loginState.textContent = connecting ? 'Logging in...' : model.statusText;
+    const cost = assistCostLine(this.deps.mainVipLevel());
+    if (this.costLine.textContent !== cost) this.costLine.textContent = cost;
     this.drawToggle(this.rememberBox, this.remember);
   }
 
