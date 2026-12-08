@@ -22,13 +22,19 @@ const act = (name: keyof typeof SEND_ACTIONS, body: Record<string, unknown>, s: 
 
 it('loads the item list from the converted data, without nameless items, with the server-only OSF Premium Gacha Box', () => {
   // custom (owner 2026-12-07): and Hide and Seek's four boxes
-  expect(catalog.map((i) => i.id)).toEqual([21, 500, 2001, 5000, 20283, 20284, 20285, 20286, 20287, 20288, 20289]);
+  // custom (owner 2026-12-09): and the eight CBT carry-over boxes
+  expect(catalog.map((i) => i.id)).toEqual([21, 500, 2001, 5000, 20283, 20284, 20285, 20286, 20287, 20288, 20289,
+    20308, 20309, 20310, 20311, 20312, 20313, 20314, 20315]);
+  expect(catalog.filter((i) => i.id >= 20308 && i.id <= 20315).map((i) => i.name)).toEqual([
+    'CBT Special Box (M)', 'CBT Special Box (F)', 'Wing Cape Gacha Box', 'Looter Pet Gacha Box', 'Mask & Glasses Gacha Box',
+    'Starter Fashion Gacha Box (M)', 'Starter Fashion Gacha Box (F)', 'CBT Scroll Pack']);
+  expect(catalog.find((i) => i.id === 20308)).toEqual({ id: 20308, name: 'CBT Special Box (M)', packMax: 9999, upgradable: false });
   // custom (owner 2026-12-07): the new scrolls can be sent
   expect(searchItems(catalog, 'greater smelting').map((i) => i.id)).toEqual([20289]);
   expect(catalog.find((i) => i.id === 20288)).toEqual({ id: 20288, name: 'Scroll of Triple Awakening', packMax: 9999, upgradable: false });
   expect(catalog.find((i) => i.id === 20287)).toEqual({ id: 20287, name: 'OSF Premium Gacha Box (Bound)', packMax: 9999, upgradable: false });
   expect(catalog.find((i) => i.id === 20283)).toEqual({ id: 20283, name: 'OSF Premium Gacha Box', packMax: 9999, upgradable: false });
-  expect(searchItems(catalog, 'gacha').map((i) => i.id)).toEqual([20283, 20287]);
+  expect(searchItems(catalog, 'gacha').map((i) => i.id)).toEqual([20283, 20287, 20310, 20311, 20312, 20313, 20314]);
   expect(catalog.find((i) => i.id === 500)).toEqual({ id: 500, name: 'Vagrant Cap', packMax: 1, upgradable: true });
   expect(catalog.find((i) => i.id === 2001)!.upgradable).toBe(false);
   const warnings: string[] = [];
@@ -38,7 +44,8 @@ it('loads the item list from the converted data, without nameless items, with th
 
 it('searches by id first, then by name in any case', () => {
   expect(searchItems(catalog, '500').map((i) => i.id)[0]).toBe(500);
-  expect(searchItems(catalog, 'cap').map((i) => i.name)).toEqual(['Vagrant Cap', 'Captain Hat Scroll']);
+  // custom (owner 2026-12-09): "cap" also finds the CBT Wing Cape Gacha Box
+  expect(searchItems(catalog, 'cap').map((i) => i.name)).toEqual(['Vagrant Cap', 'Captain Hat Scroll', 'Wing Cape Gacha Box']);
   expect(searchItems(catalog, '')).toEqual([]);
 });
 

@@ -9,6 +9,7 @@ import { ACQUISITION_LOW_2H, AMPLIFICATION_ES_2H } from '../src/world/items/vote
 import { QUIZ_GACHA_BOX } from '../src/world/items/quizGacha';
 import { HIDE_SEEK_BOXES } from '../src/world/items/hideSeekBoxes';
 import { GREATER_SMELT, TRIPLE_AWAKEN } from '../src/world/items/newScrolls';
+import { CBT_BOX_PROPS } from '../src/world/items/cbtBoxes';
 import { OPENG_KEY, OPENG_NPC } from '../src/world/hideSeek/hideSeekData';
 import { catalogFiles, storeOf } from './helpers/gameDataFiles';
 
@@ -73,10 +74,11 @@ describe('loadGameData: the combat catalogs', () => {
     // numbers, in file order; then the ground mount's custom item, which no client pack has (2026-11-18), and the Craft
     // Stone (custom, owner 2026-11-19), the wing cards (2026-11-26), the vote reward's 2-hour scrolls (2026-11-27) and the
     // OSF Premium Gacha Box (2026-11-30); custom (owner 2026-12-07) and Hide and Seek's four boxes, then the Scroll of
-    // Triple Awakening and the Scroll of Greater Smelting (custom, owner 2026-12-07)
+    // Triple Awakening and the Scroll of Greater Smelting (custom, owner 2026-12-07), then the eight CBT carry-over boxes
+    // 20308-20315 (custom, owner 2026-12-09)
     expect([...data.itemProps.keys()]).toEqual([
       21, 22, GROUND_MOUNT_ITEM, CRAFT_STONE, ...WING_CARDS.map((card) => card.id), AMPLIFICATION_ES_2H, ACQUISITION_LOW_2H,
-      QUIZ_GACHA_BOX, ...HIDE_SEEK_BOXES, TRIPLE_AWAKEN, GREATER_SMELT,
+      QUIZ_GACHA_BOX, ...HIDE_SEEK_BOXES, TRIPLE_AWAKEN, GREATER_SMELT, ...CBT_BOX_PROPS.map((box) => box.id),
     ]);
     // custom (owner 2026-12-07): Hide and Seek's Openg, only in the server's Resource, is in the NPC map
     expect(data.npcs.get(OPENG_KEY)).toEqual(OPENG_NPC);
@@ -99,8 +101,8 @@ describe('loadGameData: the combat catalogs', () => {
     const data = await loadGameData(storeOf(catalogFiles({ [GAME_DATA_KEYS.itemProps]: [WOODEN_SWORD, later] })));
     // the sword once, the ground mount's item (2026-11-18), the Craft Stone (2026-11-19), the 4 wing cards (2026-11-26)
     // the 2 vote scrolls (2026-11-27), the OSF Premium Gacha Box (2026-11-30), Hide and Seek's 4 boxes (2026-12-07) and
-    // the Triple Awakening and Greater Smelting scrolls (2026-12-07)
-    expect(data.itemProps.size).toBe(16);
+    // the Triple Awakening and Greater Smelting scrolls (2026-12-07) and the 8 CBT carry-over boxes (2026-12-09)
+    expect(data.itemProps.size).toBe(24);
     expect(data.itemProps.get(21)!.name).toBe('Later');
   });
 

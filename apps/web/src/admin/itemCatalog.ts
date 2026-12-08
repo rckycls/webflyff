@@ -29,6 +29,15 @@ export const SERVER_ONLY_ITEMS: readonly CatalogItem[] = [
   // custom (owner 2026-12-07): the new scrolls, sold nowhere (client items/newScrolls.ts)
   { id: 20288, name: 'Scroll of Triple Awakening', packMax: 9999, upgradable: false },
   { id: 20289, name: 'Scroll of Greater Smelting', packMax: 9999, upgradable: false },
+  // custom (owner 2026-12-09): the CBT carry-over boxes (client items/cbtBoxes.ts)
+  { id: 20308, name: 'CBT Special Box (M)', packMax: 9999, upgradable: false },
+  { id: 20309, name: 'CBT Special Box (F)', packMax: 9999, upgradable: false },
+  { id: 20310, name: 'Wing Cape Gacha Box', packMax: 9999, upgradable: false },
+  { id: 20311, name: 'Looter Pet Gacha Box', packMax: 9999, upgradable: false },
+  { id: 20312, name: 'Mask & Glasses Gacha Box', packMax: 9999, upgradable: false },
+  { id: 20313, name: 'Starter Fashion Gacha Box (M)', packMax: 9999, upgradable: false },
+  { id: 20314, name: 'Starter Fashion Gacha Box (F)', packMax: 9999, upgradable: false },
+  { id: 20315, name: 'CBT Scroll Pack', packMax: 9999, upgradable: false },
 ];
 
 /** The items with a name, by id, and the server-only ones it lacks; `[]` and one warning when the data cannot be read (the
