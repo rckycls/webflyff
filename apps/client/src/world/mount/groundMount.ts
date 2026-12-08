@@ -4,7 +4,7 @@
 //
 //   - The item II_SYS_SYS_SCR_GROUNDMOUNT01 (20270, "Grey Wolf Mount") is never used up. A use mounts after the item's
 //     1 s cast (its dwSkillReadyType, the cast gauge and STATEMODE a ride's take-off has), or gets off at once.
-//   - Mounted is the item's own buff (BUFF_ITEM 20270, never running out). It carries DST_SPEED +50 (the own run comes
+//   - Mounted is the item's own buff (BUFF_ITEM 20270, never running out). It carries DST_SPEED +80 (the own run comes
 //     back as SETDESTPARAM; another player's run is made here, `mountedSpeed`) and reaches every player around
 //     (SETSKILLSTATE, REMOVESKILLINFLUENCE, the ADD_OBJ buffs).
 //   - Only where a ride may take off (the world's fly flag, not HATTR_NOFLY), 5 s after getting off; attacking or a skill
@@ -22,8 +22,12 @@ import { Mta, ObjSta, ObjStaF } from '../sim/constants';
 
 /** `II_SYS_SYS_SCR_GROUNDMOUNT01` (outer repo `Resource/defineItem.h`, after `II_PET_LAWOLF1`). */
 export const GROUND_MOUNT_ITEM = 20270;
-/** Its `nAdjParamVal1` on `DST_SPEED`: the run with the mount, in percent. */
-export const GROUND_MOUNT_SPEED = 50;
+/**
+ * Its `nAdjParamVal1` on `DST_SPEED`: the run with the mount, in percent. 2026-12-09 (owner: "Make mounts 20% faster"):
+ * +80, was +50, so the ride is 1.8 times the run on foot instead of 1.5 (x1.2). The World reads it from its own row
+ * (outer repo `Resource/propItem.txt`); this copy must match it.
+ */
+export const GROUND_MOUNT_SPEED = 80;
 /** `BUFF_ITEM`: the buff type of an item's buff. */
 const BUFF_ITEM = 0;
 /** `MTI_FSTAND1` of the `-c` ride pose set (the Wooden Rocking Horse's `dwUseMotion` 91). */
@@ -32,13 +36,13 @@ const RIDE_POSE = 91;
 /**
  * The item as the catalog would have it. The converter builds `itemProps.json` from the client's packs, which never had
  * this custom item, so the game data adds it when it is missing (`withGroundMount`). Kept in step with the server's row
- * (`Resource/propItem.txt`): IK1_SYSTEM 5, IK2_BUFF 29, IK3_SCROLL 50, DST_SPEED 11 +50, a 1 s cast with
+ * (`Resource/propItem.txt`): IK1_SYSTEM 5, IK2_BUFF 29, IK3_SCROLL 50, DST_SPEED 11 +80, a 1 s cast with
  * XI_FLIGHT_READY 117, dwSkillTime 999999999, not used up, the Baby Lawolf's icon.
  */
 export const GROUND_MOUNT_PROP: WebItemProp = {
   id: GROUND_MOUNT_ITEM,
   name: 'Grey Wolf Mount',
-  description: 'Use it to ride a grey wolf on the ground, 50% faster than on foot. Use it again to get off. Attacking or '
+  description: 'Use it to ride a grey wolf on the ground, 80% faster than on foot. Use it again to get off. Attacking or '
     + 'using a skill throws you off. Only where flying is allowed.',
   cost: 0,
   packMax: 1,
