@@ -10,7 +10,7 @@ export type NavigatorKind = 'player' | 'party' | 'npc' | 'monster';
  * custom (owner 2026-12-08, "Add giant indicator on navigation"): a big monster's own mark on the Navigator, which V15 has
  * not (CWndNavigator draws every monster as ImgNavObj.bmp's sprite 2, WndField.cpp:9349-9350): 'giant', a `RANK_BOSS`
  * (the "Giant ..." monsters); 'boss', a `RANK_MIDBOSS` or `RANK_SUPER` (Big Muscle, Clockworks, ...). Its look is
- * style.css's `.navigator-marker[data-big]`.
+ * style.css's `.navigator-marker[data-big]`: a giant a gold diamond, a boss a red skull (owner 2026-12-09).
  */
 export type NavigatorBig = 'giant' | 'boss';
 /** `MoverProp::dwClass` `RANK_BOSS` 4, `RANK_MIDBOSS` 5 and `RANK_SUPER` 7 (Resource/defineAttribute.h:162-165). */

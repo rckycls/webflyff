@@ -1,7 +1,8 @@
 // custom (owner 2026-12-08, "Add giant indicator on navigation"): on the desktop and as a phone, a giant (RANK_BOSS) on
-// the Navigator is a gold diamond, bigger than a monster's dot and over it, and a boss (RANK_MIDBOSS, RANK_SUPER) the same
-// in violet; a plain monster keeps ImgNavObj.bmp's dot. Webby stands in Flaris's square with an Aibatt, a Giant Aibatt and
-// Big Muscle around him. Pictures go to the folder in NAVIGATOR_SHOTS, when that is set.
+// the Navigator is a gold diamond, bigger than a monster's dot and over it, and a boss (RANK_MIDBOSS, RANK_SUPER) a red
+// skull (owner 2026-12-09, "Change boss icon on navigation"; it was the diamond in violet); a plain monster keeps
+// ImgNavObj.bmp's dot. Webby stands in Flaris's square with an Aibatt, a Giant Aibatt and Big Muscle around him.
+// Pictures go to the folder in NAVIGATOR_SHOTS, when that is set.
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -51,16 +52,29 @@ test('a giant and a boss stand out on the Navigator; a plain monster keeps its d
 
   const look = (selector: string) => nav.locator(selector).evaluate((el) => {
     const style = getComputedStyle(el), box = el.getBoundingClientRect();
-    return { width: box.width, background: style.backgroundColor, image: style.backgroundImage, z: Number(style.zIndex) };
+    return {
+      width: box.width, size: [(el as HTMLElement).offsetWidth, (el as HTMLElement).offsetHeight], background: style.backgroundColor,
+      image: style.backgroundImage,
+      z: Number(style.zIndex), transform: style.transform, shadow: style.boxShadow, filter: style.filter,
+      animation: style.animationName, centre: [box.x + box.width / 2, box.y + box.height / 2],
+    };
   });
   const plainLook = await look(`[data-marker="${PLAIN_ID}"]`);
   const giantLook = await look(`[data-marker="${GIANT_ID}"]`);
   const bossLook = await look(`[data-marker="${BOSS_ID}"]`);
-  // the plain monster: V15's sprite; the giant: gold, the boss: violet, with no sprite, bigger and over the other dots
+  // the plain monster: V15's sprite; the giant: a gold diamond with no sprite; the boss: the red skull, a picture of its own
+  // (the SVG in the style sheet), upright, its glow a drop shadow round its outline (no square box shadow); both bigger
+  // and over the other dots
   expect(plainLook.image).toContain('imgnavobj');
   expect(giantLook.background).toBe('rgb(255, 194, 26)');
-  expect(bossLook.background).toBe('rgb(230, 92, 255)');
   expect(giantLook.image).toBe('none');
+  expect(bossLook.image).toContain('data:image/svg+xml');
+  expect(bossLook.image).toContain('ff2a2a'); // the skull's red
+  expect(bossLook.background).toBe('rgba(0, 0, 0, 0)');
+  expect(bossLook.size).toEqual([13, 13]);
+  expect(bossLook.transform).toBe('none');
+  expect(bossLook.shadow).toBe('none');
+  expect(bossLook.filter).toContain('drop-shadow');
   for (const big of [giantLook, bossLook]) {
     expect(big.width).toBeGreaterThan(plainLook.width * 1.6);
     expect(big.z).toBeGreaterThan(plainLook.z);
@@ -73,4 +87,22 @@ test('a giant and a boss stand out on the Navigator; a plain monster keeps its d
     expect(box.x + box.width).toBeLessThanOrEqual(map.x + map.width); expect(box.y + box.height).toBeLessThanOrEqual(map.y + map.height);
   }
   await shot(page, 'navigator-giants');
+
+  // inside a dungeon run (the dungeon map's dark ground and round dots), a boss that is the run's goal: still the skull,
+  // centred where it was, its glow pulsing in place of the goal's square box shadow. Read at once: the HUD still runs
+  // while the rules are paused, and its next frame takes the goal mark off (the marker says no goal)
+  const goalBoss = await nav.locator(`[data-marker="${BOSS_ID}"]`).evaluate((el) => {
+    el.closest('.navigator-map')!.setAttribute('data-dungeon', '');
+    el.setAttribute('data-goal', '');
+    const style = getComputedStyle(el), box = el.getBoundingClientRect();
+    return {
+      image: style.backgroundImage, size: [(el as HTMLElement).offsetWidth, (el as HTMLElement).offsetHeight],
+      shadow: style.boxShadow, animation: style.animationName, centre: [box.x + box.width / 2, box.y + box.height / 2],
+    };
+  });
+  expect(goalBoss.image).toContain('data:image/svg+xml');
+  expect(goalBoss.size).toEqual([13, 13]);
+  expect(goalBoss.shadow).toBe('none');
+  expect(goalBoss.animation).toBe('navigator-skull-goal');
+  expect(goalBoss.centre).toEqual(bossLook.centre);
 });
