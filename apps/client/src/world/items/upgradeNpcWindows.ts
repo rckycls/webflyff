@@ -4,9 +4,10 @@
 //
 //   Window             Neuz                                                  sends
 //   APP_PIERCING       CWndPiercing (_Interface/WndPiercing.cpp)              PIERCING_SIZE 0xf000d008 after its box
-//   APP_SMELT_SAFETY   CWndSmeltSafety (_Interface/WndField.cpp:23619-25234)  SMELT_SAFETY 0x70007000 every 2 s (0.67 s
-//                                                                             since 2026-12-08, x3 speed); the answer
-//                                                                             SMELT_SAFETY 0x9900 moves its row on
+//   APP_SMELT_SAFETY   CWndSmeltSafety (_Interface/WndField.cpp:23619-25234)  SMELT_SAFETY 0x70007000 every 2 s (custom
+//                                                                             2026-12-08: 1 s VIP 1-2, 0.67 s VIP 3-4);
+//                                                                             the answer SMELT_SAFETY 0x9900 moves its
+//                                                                             row on
 //
 // Items go in by a drop from the bag, or a double-click (a phone's Use) on a bag item while the window is open; the bag
 // holds them (`SetExtra`): the piercing's faded and locked, the safe upgrade's counted down (its "die flag").
@@ -22,7 +23,7 @@ import { PIERCING } from './itemWindowLayouts';
 import { slotTooltip } from './npcWindowKit';
 import { MAX_PIERCING_WING_CAPE, isWingCapeId } from './wingCards';
 import { GREATER_SMELT } from './newScrolls';
-import { UPGRADE_SPEED } from './upgradeItems';
+import { safeTries, upgradeSpeed } from './upgradeItems';
 
 const NULL_ID = 0xffffffff;
 /** The Moonstones (II_GEN_MAT_MOONSTONE, _1), the Sunstones (ORICHALCUM01, _1), Shining Oricalkum (ORICHALCUM02). */
@@ -95,6 +96,8 @@ export interface UpgradeNpcHost {
   sendPiercingSize(itemId: number, moonstoneId: number, protectId: number, greaterId: number): void;
   sendSmeltSafety(itemId: number, materialId: number, scrollId: number, smeltingId: number, greaterId: number): void;
   now(): number;
+  /** Custom (owner 2026-12-08): the own VIP level (0 none): Safe Upgrade's tries and the time between its sends. */
+  vipLevel?(): number;
   /** 2026-11-11: a phone, where a tap on a slot takes its item out (the desktop's double-click). */
   mobile?(): boolean;
   /** 2026-11-11: the bag is open; close it (a phone's bag opened by the safe upgrade closes with it, as the jewel windows'). */
@@ -300,11 +303,18 @@ export class PiercingWindow {
 export type SafetyMode = 'normal' | 'accessory' | 'piercing' | 'element';
 
 /**
- * `SMELT_MAX`: the rows; `ENCHANT_TIME`: 2 s between the sends, custom (owner 2026-12-08) a third of it, 667 ms
- * (`UPGRADE_SPEED`); the rows' pitch and the result bar's width.
+ * `SMELT_MAX`: Neuz's ten rows, the rows drawn at once (custom 2026-12-08: a VIP's further tries in pages of ten,
+ * `safeTries`); `ENCHANT_TIME`: Neuz's 2 s between the sends (custom 2026-12-08: at the VIP's speed, `enchantTime`); the
+ * rows' pitch and the result bar's width.
  */
 const SMELT_MAX = 10;
-export const ENCHANT_TIME = Math.round(2000 / UPGRADE_SPEED);
+export const ENCHANT_TIME = 2000;
+/** Custom (owner 2026-12-08): the time between the sends at a VIP level's speed: 2000, 1000 (VIP 1-2), 667 ms (VIP 3-4). */
+export function enchantTime(vipLevel: number): number {
+  return Math.round(ENCHANT_TIME / upgradeSpeed(vipLevel));
+}
+/** Custom (owner 2026-12-08): the page line under START, STOP and RESET, when the tries go past ten. */
+const PAGER_HEIGHT = 28;
 const ROW_TOP = 60;
 const ROW_PITCH = 42;
 const BAR_WIDTH = 168;
@@ -367,8 +377,11 @@ const MODES: Record<SafetyMode, ModeRules> = {
   },
 };
 
-/** APP_SMELT_SAFETY (resdata.inc:1310-1771), its controls moved for a wide mode (OnInitialUpdate, :23784-23852). */
-export function smeltSafetyLayout(mode: SafetyMode): ResLayout {
+/**
+ * APP_SMELT_SAFETY (resdata.inc:1310-1771), its controls moved for a wide mode (OnInitialUpdate, :23784-23852); custom
+ * (owner 2026-12-08) `paged`: a VIP's tries past ten, a line of their pages under START (its arrows and "Tries 1-10 of N").
+ */
+export function smeltSafetyLayout(mode: SafetyMode, paged = false): ResLayout {
   const wide = MODES[mode].wide;
   // 2026-12-07 (CUSTOM): the Greater Smelting column widens every mode; the header moves by half of it, staying centred
   const x = (wide ? 16 : 0) + GREATER_COLUMN / 2, bar = (wide ? 32 : 0) + GREATER_COLUMN;
@@ -395,12 +408,20 @@ export function smeltSafetyLayout(mode: SafetyMode): ResLayout {
     if (wide) controls.push({ kind: 'static', id: `SCROLL2_${i}`, rect: [98, top, 130, top + 32], picture: 'WndChgElemItem.bmp' });
     controls.push({ kind: 'static', id: `SCROLL3_${i}`, rect: [greater, top, greater + 32, top + 32], picture: 'WndChgElemItem.bmp' });
   }
-  return { title: 'Safe Upgrade', width: (wide ? 336 : 304) + GREATER_COLUMN, height: 544, controls };
+  if (paged) {
+    controls.push(
+      { kind: 'button', id: 'WIDC_PAGE_LEFT', rect: [30 + x, 508, 71 + x, 528], picture: 'ButtLeft2.bmp', label: 'Earlier tries', quarter: 41 },
+      { kind: 'static', id: 'WIDC_PAGE', rect: [76 + x, 510, 224 + x, 526] },
+      { kind: 'button', id: 'WIDC_PAGE_RIGHT', rect: [228 + x, 508, 269 + x, 528], picture: 'ButtRight2.bmp', label: 'Later tries', quarter: 41 },
+    );
+  }
+  return { title: 'Safe Upgrade', width: (wide ? 336 : 304) + GREATER_COLUMN, height: 544 + (paged ? PAGER_HEIGHT : 0), controls };
 }
 
 /**
- * CWndSmeltSafety: the item to upgrade, ten rows of a material, a protection scroll and (Safe Upgrade) a smelting scroll;
- * START sends a row every `ENCHANT_TIME` until the goal, the rows or STOP; each answer marks its row and moves on.
+ * CWndSmeltSafety: the item to upgrade, ten rows of a material, a protection scroll and (Safe Upgrade) a smelting scroll
+ * (custom 2026-12-08: a VIP's 15 to 50, ten a page); START sends a row every `ENCHANT_TIME` (custom: `sendTime`) until the
+ * goal, the rows or STOP; each answer marks its row and moves on.
  */
 export class SmeltSafetyWindow {
   private window: ResWindow | null = null;
@@ -421,6 +442,13 @@ export class SmeltSafetyWindow {
   private timer: { start: number; end: number } | null = null;
   /** 2026-11-11: `m_pSelectedElementalCardItemProp`, Safe Element's card chosen for an item with no element yet. */
   private chosenCard: number | null = null;
+  /**
+   * Custom (owner 2026-12-08): by the own VIP level when the window opens, the rows it takes (`safeTries`) and the time
+   * between its sends (`enchantTime`); the page of ten rows drawn, which follows the row filled or run.
+   */
+  private tries = SMELT_MAX;
+  private sendTime = ENCHANT_TIME;
+  private page = 0;
 
   constructor(private readonly host: UpgradeNpcHost) {
     this.resetRows();
@@ -435,18 +463,27 @@ export class SmeltSafetyWindow {
     return this.isOpen ? this.mode : null;
   }
 
+  /** Custom (owner 2026-12-08): the rows this window takes, for the tests. */
+  get tryCount(): number {
+    return this.tries;
+  }
+
   /** MMI_SMELT_SAFETY_*: the window in `mode`, any open one deleted first; the bag opens with its die flag. */
   open(mode: SafetyMode): void {
     this.close();
     this.window?.dispose();
     this.mode = mode;
+    const vip = this.host.vipLevel?.() ?? 0;
+    this.tries = safeTries(vip);
+    this.sendTime = enchantTime(vip);
     const rules = MODES[mode];
-    const window = new ResWindow(smeltSafetyLayout(mode), this.host.ui.art, this.host.ui.doc);
+    const window = new ResWindow(smeltSafetyLayout(mode, this.tries > SMELT_MAX), this.host.ui.art, this.host.ui.doc);
     window.frame.element.classList.add('hud-smelt-safety');
     window.frame.setTitle(this.host.text(rules.title) || 'Safe Upgrade');
     window.setText('WIDC_TITLE_NOW_GRADE', this.host.text(rules.nowTitle));
     window.setText('WIDC_TITLE_MAX_GRADE', this.host.text(rules.maxTitle));
     for (const id of ['WIDC_TITLE_NOW_GRADE', 'WIDC_TITLE_MAX_GRADE', 'WIDC_NOW_GRADE']) window.control(id).classList.add('is-centred');
+    if (this.tries > SMELT_MAX) window.control('WIDC_PAGE').classList.add('is-centred');
     this.window = window;
     this.wire(window);
     // 2026-11-11: each row's place in the phone's grid (style.css: the header takes the first two rows)
@@ -481,7 +518,7 @@ export class SmeltSafetyWindow {
   /**
    * A bag item double-clicked or dropped while open (`SetItem`, :24428-24692): the target, or into its column; with Shift
    * (2026-11-05, the owner's ask, as Neuz does: `AddListItem` in a loop) its column filled while the stack has a piece
-   * left: the materials to 10, the scrolls to the materials.
+   * left: the materials to the tries (10, custom 2026-12-08 more for a VIP), the scrolls to the materials.
    */
   take(objectId: number, shift = false): void {
     if (!this.isOpen) return;
@@ -513,11 +550,11 @@ export class SmeltSafetyWindow {
           this.add('scroll3', objectId);
           if (!shift) break;
         }
-      } else if (this.scroll3Count < SMELT_MAX) {
+      } else if (this.scroll3Count < this.tries) {
         this.host.say(this.noMaterial());
       }
     } else if (this.isMaterial(prop)) {
-      while (this.materialCount < SMELT_MAX && more()) {
+      while (this.materialCount < this.tries && more()) {
         this.add('material', objectId);
         if (!shift) break;
       }
@@ -527,7 +564,7 @@ export class SmeltSafetyWindow {
           this.add('scroll1', objectId);
           if (!shift) break;
         }
-      } else if (this.scroll1Count < SMELT_MAX) this.host.say(this.noMaterial());
+      } else if (this.scroll1Count < this.tries) this.host.say(this.noMaterial());
     } else if (this.isScroll2(prop)) {
       if (this.scroll2Count < this.materialCount) {
         this.scroll2Count = Math.max(this.currentRow, this.scroll2Count);
@@ -535,7 +572,7 @@ export class SmeltSafetyWindow {
           this.add('scroll2', objectId);
           if (!shift) break;
         }
-      } else if (this.scroll2Count < SMELT_MAX) {
+      } else if (this.scroll2Count < this.tries) {
         this.host.say(this.noMaterial());
       }
     } else if (this.mode === 'element' && isElementalCard(prop.id)) {
@@ -555,15 +592,16 @@ export class SmeltSafetyWindow {
 
   /** SMELT_SAFETY's answer (`OnSmeltSafety`, DPClient.cpp:18748-18783): 1 success, 2 failure; 0 and 3 change nothing. */
   onResult(result: number): void {
-    if (!this.isOpen || (result !== 1 && result !== 2) || this.currentRow >= SMELT_MAX) return;
+    if (!this.isOpen || (result !== 1 && result !== 2) || this.currentRow >= this.tries) return;
     this.rows[this.currentRow]!.result = result === 1 ? 'success' : 'failure';
     this.currentRow++;
+    this.follow(this.currentRow);
     if (result === 1) this.disableScroll2();
     this.resultSwitch = true;
     this.refresh();
   }
 
-  /** One frame (`Process`, :23880-23967): the run's stops, then each `ENCHANT_TIME` a row's send. */
+  /** One frame (`Process`, :23880-23967): the run's stops, then each `ENCHANT_TIME` (custom: `sendTime`) a row's send. */
   step(): void {
     if (!this.isOpen || !this.running || this.target === null || this.timer === null) {
       this.drawGauge(0);
@@ -575,8 +613,8 @@ export class SmeltSafetyWindow {
       this.host.say('TID_GAME_LACKMONEY');
       this.stop();
     }
-    // 2026-12-08 (x3 speed): a run just stopped sends nothing more. Neuz goes on to the send in the same Process, which
-    // the shorter wait makes likelier to meet (a late answer reaching the goal as the next row's time is up).
+    // 2026-12-08 (VIP speed): a run just stopped sends nothing more. Neuz goes on to the send in the same Process, which
+    // a shorter wait makes likelier to meet (a late answer reaching the goal as the next row's time is up).
     if (!this.running) {
       this.drawGauge(0);
       return;
@@ -592,7 +630,7 @@ export class SmeltSafetyWindow {
         }
         this.refresh();
       }
-      this.timer = { start: now, end: now + ENCHANT_TIME };
+      this.timer = { start: now, end: now + this.sendTime };
     }
     const rate = this.resultSwitch ? (now - this.timer.start) / (this.timer.end - this.timer.start) : 0;
     this.drawGauge(rate);
@@ -638,6 +676,11 @@ export class SmeltSafetyWindow {
     window.button('WIDC_BUTTON_PLUS').onclick = step(1);
     window.button('WIDC_BUTTON_MINUS').onclick = step(-1);
     window.button('WIDC_BUTTON_START').onclick = () => this.start();
+    if (this.tries > SMELT_MAX) {
+      // custom (owner 2026-12-08): the pages of a VIP's tries, looked at any time (the run's next answer goes back to its row)
+      window.button('WIDC_PAGE_LEFT').onclick = () => this.showPage(this.page - 1);
+      window.button('WIDC_PAGE_RIGHT').onclick = () => this.showPage(this.page + 1);
+    }
     window.button('WIDC_BUTTON_STOP').onclick = () => { if (this.running) this.stop(); };
     window.button('WIDC_BUTTON_RESET').onclick = () => {
       if (this.running) return;
@@ -658,7 +701,7 @@ export class SmeltSafetyWindow {
     };
   }
 
-  /** START (:24052-24218): its refusals in Neuz's order, or the run begins (the first send `ENCHANT_TIME` on). */
+  /** START (:24052-24218): its refusals in Neuz's order, or the run begins (the first send `sendTime` on). */
   private start(): void {
     if (this.running) return;
     if (this.target === null) {
@@ -673,12 +716,13 @@ export class SmeltSafetyWindow {
       const now = this.host.now();
       this.running = true;
       this.resultSwitch = true;
-      this.timer = { start: now, end: now + ENCHANT_TIME };
+      this.timer = { start: now, end: now + this.sendTime };
+      this.follow(this.currentRow);
       this.refresh();
       return;
     }
     if (this.currentValue() === this.defaultMax()) this.host.say('TID_GAME_SMELT_SAFETY_ERROR13');
-    else if (this.currentRow >= SMELT_MAX) this.host.say('TID_GAME_SMELT_SAFETY_ERROR15');
+    else if (this.currentRow >= this.tries) this.host.say('TID_GAME_SMELT_SAFETY_ERROR15');
     else if (this.materialCount <= this.currentRow || this.scroll1Count <= this.currentRow) this.host.say(this.missing());
     else this.host.say('TID_GAME_SMELT_SAFETY_ERROR14');
   }
@@ -695,6 +739,7 @@ export class SmeltSafetyWindow {
       : key === 'scroll2' ? this.scroll2Count : this.scroll3Count;
     this.rows[count]![key] = objectId;
     this.host.reserve(objectId, true);
+    this.follow(count);
     if (key === 'material') this.materialCount++;
     else if (key === 'scroll1') this.scroll1Count++;
     else if (key === 'scroll2') this.scroll2Count++;
@@ -732,6 +777,9 @@ export class SmeltSafetyWindow {
       if (this.scroll3Count <= this.currentRow) return;
       do take('scroll3', --this.scroll3Count); while (shift && this.scroll3Count > this.currentRow);
     }
+    const left = key === 'material' ? this.materialCount : key === 'scroll1' ? this.scroll1Count
+      : key === 'scroll2' ? this.scroll2Count : this.scroll3Count;
+    this.follow(Math.max(this.currentRow, left - 1));
     this.refresh();
   }
 
@@ -744,9 +792,27 @@ export class SmeltSafetyWindow {
   }
 
   private resetRows(): void {
-    this.rows = Array.from({ length: SMELT_MAX }, () => ({ material: null, scroll1: null, scroll2: null, scroll3: null, result: null }));
-    this.materialCount = this.scroll1Count = this.scroll2Count = this.scroll3Count = this.currentRow = 0;
+    this.rows = Array.from({ length: this.tries }, () => ({ material: null, scroll1: null, scroll2: null, scroll3: null, result: null }));
+    this.materialCount = this.scroll1Count = this.scroll2Count = this.scroll3Count = this.currentRow = this.page = 0;
     this.chosenCard = null; // ResetData (:24754-24756)
+  }
+
+  /** Custom (owner 2026-12-08): the pages of ten rows the tries fill. */
+  private pages(): number {
+    return Math.ceil(this.tries / SMELT_MAX);
+  }
+
+  /** Custom (owner 2026-12-08): the page of the row `index` drawn. */
+  private follow(index: number): void {
+    this.page = Math.max(0, Math.min(Math.floor(index / SMELT_MAX), this.pages() - 1));
+  }
+
+  /** Custom (owner 2026-12-08): a page of rows drawn by its arrows. */
+  private showPage(page: number): void {
+    const next = Math.max(0, Math.min(page, this.pages() - 1));
+    if (next === this.page) return;
+    this.page = next;
+    this.refresh();
   }
 
   /** `DisableScroll2` (:24740-24762): from +7 (or an Ultimate) the smelting scrolls go back; Safe Element's from 10. */
@@ -879,18 +945,32 @@ export class SmeltSafetyWindow {
     if (input.value !== goal && this.host.ui.doc.activeElement !== input) input.value = goal;
     const icons = this.placeholders();
     const art = this.host.ui.art;
-    for (let i = 0; i < SMELT_MAX; i++) {
-      const row = this.rows[i]!;
+    if (this.tries > SMELT_MAX) {
+      // custom (owner 2026-12-08): the page's rows, and the arrows to the others
+      const first = this.page * SMELT_MAX + 1, last = Math.min(this.tries, first + SMELT_MAX - 1);
+      window.setText('WIDC_PAGE', `Tries ${first}-${last} of ${this.tries}`);
+      window.button('WIDC_PAGE_LEFT').disabled = this.page === 0;
+      window.button('WIDC_PAGE_RIGHT').disabled = this.page >= this.pages() - 1;
+    }
+    for (let slot = 0; slot < SMELT_MAX; slot++) {
+      // custom (owner 2026-12-08): the slot's row on the page drawn; the slots past the last try are not drawn
+      const i = this.page * SMELT_MAX + slot;
+      const row = this.rows[i];
+      const bar = window.control(`RESULT${slot}`).parentElement!;
+      bar.style.visibility = row === undefined ? 'hidden' : '';
       for (const [column, key] of SAFETY_COLUMNS) {
         if (!MODES[this.mode].wide && key === 'scroll2') continue;
-        const box = window.control(`${column}${i}`).parentElement!;
+        const box = window.control(`${column}${slot}`).parentElement!;
+        box.style.visibility = row === undefined ? 'hidden' : '';
+        box.dataset.try = String(i + 1);
+        if (row === undefined) continue;
         const icon = icons[key];
         if (key === 'scroll3') box.title = this.host.props.get(GREATER_SMELT)?.name ?? 'Scroll of Greater Smelting';
         // rows from the current one on: the column's icon, 255 when filled, 75 when empty
         drawIcon(this.host, box, i >= this.currentRow && icon !== null ? this.host.props.get(icon) : null, row[key] === null ? 75 / 255 : 1);
         box.dataset.filled = String(row[key] !== null);
       }
-      const bar = window.control(`RESULT${i}`).parentElement!;
+      if (row === undefined) continue;
       bar.dataset.result = row.result ?? '';
       bar.style.backgroundImage = row.result === null ? themeUrl(art, 'Window02.bmp')
         : `${themeUrl(art, row.result === 'success' ? 'SafetySuccess.bmp' : 'SafetyFailure.bmp')}, ${themeUrl(art, 'Window02.bmp')}`;
@@ -904,7 +984,7 @@ export class SmeltSafetyWindow {
     for (let i = 0; i < SMELT_MAX; i++) {
       const bar = window.control(`RESULT${i}`).parentElement!;
       let gauge = bar.querySelector<HTMLElement>('.hud-safety-gauge');
-      const on = i === this.currentRow && this.running && this.resultSwitch;
+      const on = this.page * SMELT_MAX + i === this.currentRow && this.running && this.resultSwitch;
       const width = on ? Math.trunc(Math.min(BAR_WIDTH, BAR_WIDTH * Math.max(0, rate)) / GAUGE_SLICE) * GAUGE_SLICE : 0;
       if (width < 2 * GAUGE_SLICE) {
         gauge?.remove();

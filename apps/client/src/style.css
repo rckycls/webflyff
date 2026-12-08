@@ -5003,7 +5003,7 @@ html[data-turned] .hud-on-top[popover] {
   .hud-smelt-safety { --panel-width: 440px; --slot: 32px; }
   .hud-smelt-safety > .hud-window-body {
     display: grid; grid-template-columns: 32px 32px 32px 32px minmax(48px, 1fr) 32px 32px 32px 32px minmax(48px, 1fr);
-    grid-template-rows: 40px repeat(5, 32px) auto; gap: 4px;
+    grid-template-rows: 40px repeat(5, 32px) auto auto; gap: 4px;
   }
   .hud-smelt-safety [data-control="WIDC_STATIC1"] { grid-area: 1 / 1 / 2 / 3; --slot: 40px; justify-self: start; }
   .hud-smelt-safety :is([data-control="WIDC_TITLE_NOW_GRADE"], [data-control="WIDC_NOW_GRADE"]) { grid-area: 1 / 2 / 2 / 6; justify-self: center; }
@@ -5050,6 +5050,12 @@ html[data-turned] .hud-on-top[popover] {
   .hud-smelt-safety [data-control="WIDC_BUTTON_START"] { grid-area: 7 / 1 / 8 / 4; }
   .hud-smelt-safety [data-control="WIDC_BUTTON_STOP"] { grid-area: 7 / 4 / 8 / 7; }
   .hud-smelt-safety [data-control="WIDC_BUTTON_RESET"] { grid-area: 7 / 7 / 8 / 11; }
+  /* custom (owner 2026-12-08): a VIP's tries past ten, ten a page: the arrows and "Tries 1-10 of N" under START */
+  .hud-smelt-safety [data-control="WIDC_PAGE_LEFT"] { grid-area: 8 / 1 / 9 / 3; }
+  .hud-smelt-safety [data-control="WIDC_PAGE"] { grid-area: 8 / 3 / 9 / 9; justify-self: center; align-self: center; }
+  .hud-smelt-safety [data-control="WIDC_PAGE_RIGHT"] { grid-area: 8 / 9 / 9 / 11; }
+  /* (the rows 2 px apart then, not 4, so the page line fits the room above the task bar without a scroll) */
+  .hud-smelt-safety:has([data-control="WIDC_PAGE"]) > .hud-window-body { row-gap: 2px; }
 
   /* The post and its read window: a panel of a fixed height (its pages fill it), the tabs a strip on top, the Send page a
      form: the receiver and the title on a line each, the text, then the item, the penya and Send, then the fee */

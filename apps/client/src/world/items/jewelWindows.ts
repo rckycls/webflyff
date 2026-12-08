@@ -29,7 +29,7 @@ import { WeaponPortrait, smeltJewelCamera } from '../render/weaponPortrait';
 import type { WeaponModel } from '../render/weaponPortrait';
 import { canCreateJewels, gemKind, isJewel, isUltimate, usableSocket } from './ultimateRules';
 import { slotTooltip } from './npcWindowKit';
-import { UPGRADE_SPEED } from './upgradeItems';
+import { upgradeSpeed } from './upgradeItems';
 
 /** SND_INF_UPGRADESUCCESS (Resource/defineSound.h:19), "InfUpgradeSuccess.wav". */
 const SND_INF_UPGRADESUCCESS = 14;
@@ -103,6 +103,8 @@ export interface JewelHost {
    */
   loadWeapon?(itemId: number): Promise<WeaponModel | null>;
   renderer?(): WebGLRenderer | null;
+  /** Custom (owner 2026-12-08): the own VIP level (0 none), for the speed of START's turn (`upgradeSpeed`). */
+  vipLevel?(): number;
   ui: { art: UiArt; doc: Document; layer(): HTMLElement | null };
 }
 
@@ -440,15 +442,17 @@ export class SmeltJewelWindow extends JewelWindow {
   /**
    * `Process` (:19993-20050), run for the frames since the last call: while START's turn runs, a step every `delay + 1`
    * frames, each turning faster (+4), the last ten moving in and whitening (+18 to 230); after the 26th, ULTIMATE_SETGEM.
-   * Custom (owner 2026-12-08, x3 speed): the turn runs `UPGRADE_SPEED` of Neuz's frames a frame, its 352 in ~2 s (was 5.9).
+   * Custom (owner 2026-12-08): the turn runs `upgradeSpeed` of Neuz's frames a frame, its 352 in ~5.9 s for everyone, ~2.9 s
+   * for VIP 1-2 and ~2 s for VIP 3-4.
    */
   step(now: number): void {
     if (!this.isOpen) { this.lastStep = now; return; }
     const frames = Math.min(Math.floor((now - this.lastStep) / FRAME_MS), 30);
     if (frames <= 0) return;
     this.lastStep += frames * FRAME_MS;
+    const speed = upgradeSpeed(this.host.vipLevel?.() ?? 0);
     for (let i = 0; i < frames; i++) {
-      for (let k = 0; k < UPGRADE_SPEED && this.running; k++) this.frame();
+      for (let k = 0; k < speed && this.running; k++) this.frame();
       // OnDraw's `m_fRotate += m_fAddRot` (:20129-20130): the weapon turns all the time, faster through START
       if (this.weapon !== null) this.rotate = (this.rotate + this.addRot) % 360;
     }

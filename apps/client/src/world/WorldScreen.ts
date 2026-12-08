@@ -2399,6 +2399,8 @@ export class WorldScreen {
       arm: (on) => this.armMonsterSummon(on),
       send: (...packet) => this.sendItemWindow(packet),
     });
+    // custom (owner 2026-12-08): the own VIP level, for the upgrades' speed and Safe Upgrade's tries (items/upgradeItems.ts)
+    const vipLevel = (): number => vipLevelOf(this.world?.self()?.added.player?.authorization ?? 0);
     // 2026-11-05: the Upgrade Specialist's Piercing and Safe Upgrade windows (upgradeNpcWindows.ts)
     const upgradeNpcHost: UpgradeNpcHost = {
       own: () => this.own, props: this.data!.itemProps,
@@ -2419,6 +2421,7 @@ export class WorldScreen {
       sendSmeltSafety: (item, material, scroll, smelting, greater) =>
         this.session.sendSmeltSafety(item, material, scroll, smelting, greater),
       now: () => performance.now(),
+      vipLevel,
       mobile: () => doc.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true,
       bagOpen: () => this.inventoryWindow?.frame.isOpen === true,
       closeBag: () => this.inventoryWindow?.frame.close(),
@@ -2456,6 +2459,7 @@ export class WorldScreen {
       // 2026-11-11: Jewel Setting's turning weapon (render/weaponPortrait.ts)
       loadWeapon: (itemId) => this.weaponModel(itemId),
       renderer: () => this.drawingRenderer(),
+      vipLevel,
       ui: { art: this.hudArt!, doc, layer: () => this.hud?.element ?? null },
     });
     // 2026-11-11: the item NPC windows (items/itemNpcWindows.ts)
@@ -2588,6 +2592,7 @@ export class WorldScreen {
       },
       effect: (on) => this.upgradeEffect(on),
       jewelSettingWeapon: () => (this.jewels?.setting.isOpen === true ? this.jewels.setting.state.weapon : null),
+      vipLevel,
       send: ({ packet, first, second }) => this.session.sendUpgrade(packet, first, second),
     });
     const itemActions = new ItemActions(() => this.own, () => this.world!.self()!.act.body.pos,

@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 // The Upgrade Specialist's Piercing and Safe Upgrade windows (2026-11-05, items/upgradeNpcWindows.ts): their slots and
-// rows, the packets, and the safe upgrade's run (a row each ENCHANT_TIME: 2 s in Neuz, a third since 2026-12-08) and its
-// answers.
+// rows, the packets, and the safe upgrade's run (a row each ENCHANT_TIME, 2 s in Neuz; custom 2026-12-08: 1 s for VIP 1-2,
+// 0.67 s for VIP 3-4, and a VIP's 15 to 50 tries, ten a page) and its answers.
 
 import { afterEach, describe, expect, it } from 'vitest';
 import type { WebItemProp } from '@flyffweb/formats';
-import { ENCHANT_TIME, PiercingWindow, SmeltSafetyWindow, isPierceAble } from '../src/world/items/upgradeNpcWindows';
+import { ENCHANT_TIME, PiercingWindow, SmeltSafetyWindow, enchantTime, isPierceAble } from '../src/world/items/upgradeNpcWindows';
 import type { UpgradeNpcHost } from '../src/world/items/upgradeNpcWindows';
 import { PIERCING } from '../src/world/items/itemWindowLayouts';
 import { itemProp, newVagrant } from './helpers/ownState';
@@ -26,7 +26,7 @@ const PROPS = new Map<number, WebItemProp>([
 
 afterEach(() => document.body.replaceChildren());
 
-function rig() {
+function rig(vip = 0) {
   const own = newVagrant();
   own.gold = 1_000_000;
   [[3, 600, 1], [4, 500, 1], [5, 2035, 5], [6, 2036, 3], [7, 10464, 2], [8, 10465, 2], [9, 10468, 1], [10, 2800, 3]]
@@ -50,6 +50,7 @@ function rig() {
     sendPiercingSize: (...args) => void sent.push(['piercingSize', ...args]),
     sendSmeltSafety: (...args) => void sent.push(['smeltSafety', ...args]),
     now: () => now,
+    vipLevel: () => vip,
     ui: { art: { url: (key) => `/assets/${key}`, sheets: null }, doc: document, layer: () => layer },
   };
   return {
@@ -112,8 +113,97 @@ describe('PiercingWindow (CWndPiercing)', () => {
 });
 
 describe('SmeltSafetyWindow (CWndSmeltSafety)', () => {
-  it("2026-12-08 (x3 speed): a row each ENCHANT_TIME, a third of Neuz's 2 s", () => {
-    expect(ENCHANT_TIME).toBe(667);
+  it('2026-12-08 (VIP speed): a row each 2 s without VIP, 1 s for VIP 1-2, 0.67 s for VIP 3-4', () => {
+    expect(ENCHANT_TIME).toBe(2000);
+    expect([0, 1, 2, 3, 4].map((vip) => enchantTime(vip))).toEqual([2000, 1000, 1000, 667, 667]);
+    // a VIP 3's run: its first row 667 ms after START
+    const r = rig(3);
+    const safety = new SmeltSafetyWindow(r.host);
+    safety.open('normal');
+    safety.take(4);
+    safety.take(5);
+    safety.take(7);
+    r.layer.querySelector<HTMLElement>('.hud-smelt-safety [data-control="WIDC_BUTTON_START"]')!.click();
+    r.advance(667);
+    safety.step();
+    expect(r.sent).toEqual([]);
+    r.advance(1);
+    safety.step();
+    expect(r.sent).toEqual([['smeltSafety', 4, 5, 7, NULL_ID, NULL_ID]]);
+  });
+
+  it('2026-12-08 (VIP tries): no VIP keeps the ten rows and no page line; VIP 1-4 take 15 / 20 / 30 / 50', () => {
+    const r = rig();
+    const safety = new SmeltSafetyWindow(r.host);
+    safety.open('accessory');
+    expect(safety.tryCount).toBe(10);
+    const window = r.layer.querySelector<HTMLElement>('.hud-smelt-safety')!;
+    expect(window.style.height).toBe('544px');
+    expect(window.querySelector('[data-control="WIDC_PAGE"]')).toBeNull();
+    for (const [vip, tries] of [[1, 15], [2, 20], [3, 30], [4, 50]] as const) {
+      const v = rig(vip);
+      const vipSafety = new SmeltSafetyWindow(v.host);
+      vipSafety.open('piercing');
+      expect(vipSafety.tryCount).toBe(tries);
+      const vipWindow = v.layer.querySelector<HTMLElement>('.hud-smelt-safety')!;
+      expect(vipWindow.style.height).toBe('572px'); // 28 px more for the page line
+      expect(vipWindow.querySelector('[data-control="WIDC_PAGE"]')!.textContent).toBe(`Tries 1-10 of ${tries}`);
+    }
+  });
+
+  it('2026-12-08 (VIP tries): a VIP1 fills 15 rows, ten a page; the page follows the rows filled and run', () => {
+    const r = rig(1);
+    r.own.inventory!.set(5, { objectId: 5, itemId: 2035, count: 20 });
+    r.own.inventory!.set(7, { objectId: 7, itemId: 10464, count: 20 });
+    const safety = new SmeltSafetyWindow(r.host);
+    safety.open('normal');
+    const window = r.layer.querySelector<HTMLElement>('.hud-smelt-safety')!;
+    const box = (id: string) => window.querySelector<HTMLElement>(`[data-control="${id}"]`)!;
+    const page = () => box('WIDC_PAGE').textContent;
+    const left = box('WIDC_PAGE_LEFT') as HTMLButtonElement, right = box('WIDC_PAGE_RIGHT') as HTMLButtonElement;
+    safety.take(4);
+    expect(page()).toBe('Tries 1-10 of 15');
+    expect([left.disabled, right.disabled]).toEqual([true, false]);
+    safety.take(5, true); // Shift: 15 Sunstones, five stay in the bag
+    expect(r.reserved.get(5)).toBe(15);
+    expect(page()).toBe('Tries 11-15 of 15'); // the last one filled
+    expect([left.disabled, right.disabled]).toEqual([false, true]);
+    expect([box('MATERIAL4').dataset.try, box('MATERIAL4').dataset.filled, box('MATERIAL4').style.visibility]).toEqual(['15', 'true', '']);
+    expect([box('MATERIAL5').style.visibility, box('RESULT5').style.visibility]).toEqual(['hidden', 'hidden']);
+    left.click();
+    expect(page()).toBe('Tries 1-10 of 15');
+    expect(box('MATERIAL5').style.visibility).toBe('');
+    safety.take(7, true); // 15 SProtects
+    expect(r.reserved.get(7)).toBe(15);
+    expect(page()).toBe('Tries 11-15 of 15');
+    box('WIDC_BUTTON_START').click(); // the page goes to the run's row
+    expect(page()).toBe('Tries 1-10 of 15');
+    r.advance(999);
+    safety.step();
+    expect(r.sent).toEqual([]); // a VIP1's row each 1000 ms
+    for (let k = 0; k < 10; k++) {
+      r.advance(1001);
+      safety.step();
+      safety.onResult(2); // failures: the item stays +0, the goal +10 is not met
+    }
+    expect(r.sent).toHaveLength(10);
+    expect(page()).toBe('Tries 11-15 of 15');
+    expect(box('RESULT0').dataset.result).toBe(''); // page two's first row: the 11th, not yet answered
+    left.click();
+    expect(box('RESULT0').dataset.result).toBe('failure');
+    expect(box('RESULT9').dataset.result).toBe('failure');
+    for (let k = 0; k < 5; k++) {
+      r.advance(1001);
+      safety.step();
+      safety.onResult(2);
+    }
+    expect(r.sent).toHaveLength(15);
+    expect(page()).toBe('Tries 11-15 of 15');
+    r.advance(1001);
+    safety.step(); // every row used: the run stops itself
+    expect(r.sent).toHaveLength(15);
+    box('WIDC_BUTTON_START').click();
+    expect(r.said.at(-1)).toBe('TID_GAME_SMELT_SAFETY_ERROR15');
   });
 
   it("2026-12-08: a late answer reaching the goal as the next row's time is up sends nothing more", () => {
