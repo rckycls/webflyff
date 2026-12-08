@@ -406,6 +406,8 @@ const XI_GEN_PVP_FLAG01 = 1700;
 /** 2026-11-15 (post-merge): `Ground.controlsNear` outside the housing worlds, and the controls the collision follows there. */
 const NO_CONTROLS: readonly CollisionObject[] = Object.freeze([]);
 const NO_CTRLS: ReadonlyMap<number, AddedCtrl> = new Map();
+/** `SM_ACTPOINT` (`_Network/CmnHdr.h:498`): the Activation scroll's timer, under which the action slot needs no points. */
+const SM_ACTPOINT = 10;
 /** 2026-11-15 (post-merge): `SI_ACR_SUP_DARKILLUSION` (`Resource/defineSkill.h:157`): no duel flag is drawn under it. */
 const SI_ACR_SUP_DARKILLUSION = 193;
 const MTI_HIPKIDDING = 138;
@@ -5013,6 +5015,8 @@ export class WorldScreen {
     this.stepsRun++;
     this.cameraControls?.step();
     const own = world.self();
+    // CMover::Process (Mover.cpp:3977-3978): a living own player's action points rise with the clock (ProcessActionPoint)
+    if (own !== undefined && (!own.act.isDie() || own.hp > 0)) this.own?.processActionPoint(now);
     // 2026-11-20 (mouse-drag): ZOOMLIMIT, and the camera lock (m_bCameraLock, on in V15): on the ground, with W, S, A or D
     // held and the right button not, the camera turns behind the character (CWndWorld::Process, WndWorld.cpp:8011-8015)
     this.backCamera.zoomLimit = this.gameOptions.zoomLimit;
@@ -7315,6 +7319,8 @@ this.follow(world, stage);
         const skillId = this.own?.skills[skillIndex]?.skill;
         return skillId === undefined ? null : this.skillCooldowns.progress(skillId, performance.now());
       },
+      // `IsSMMode( SM_ACTPOINT )`: an Activation scroll is on, and the action slot shows no action points (WndTaskBar.cpp:1035)
+      actionPointsFree: () => this.smTimers.has(SM_ACTPOINT),
       // custom (owner 2026-12-07): Advance Assist 2: an Assist entry greyed (and why), faded while it is not logged in, its
       // cool-down's share gone, and its skill's icon on a skill slot
       appletState: (id) => {
@@ -7887,6 +7893,8 @@ this.follow(world, stage);
     } else if (shortcut.kind === ShortcutKind.ITEM) this.itemUse!.use(shortcut.id);
     else if (shortcut.kind === ShortcutKind.CHAT) this.chatWindow?.runShortcut(shortcut.text);
     else if (shortcut.kind === ShortcutKind.LORDSKILL) this.lordHud?.useShortcut(shortcut.id); // 2026-11-11 (WndManager.cpp:2882-2920)
+    // the action slot's button put on a slot (SHORTCUT_SKILLFUN): the action slot, as the button and C (WndManager.cpp:3151-3154)
+    else if (shortcut.kind === ShortcutKind.SKILLFUN) skillUse.useActionSlot();
     // 2026-11-14: a motion or an emoticon (WndManager.cpp:2717-2723, :2922-3098)
     else if (shortcut.kind === ShortcutKind.MOTION) this.useMotion(shortcut.id);
     else if (shortcut.kind === ShortcutKind.EMOTICON) this.useEmoticon(shortcut.id);

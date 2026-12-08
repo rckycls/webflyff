@@ -179,6 +179,8 @@ export class SkillUse implements OwnSkills {
   private next: NextSkill = null;
   /** `CWndTaskBar::m_nExecute`: 0 idle, 1 the action slot's first skill asked for, 2 the chain running. */
   private executing: 0 | 1 | 2 = 0;
+  /** `CWndTaskBar::m_idTarget`: the mover the action slot was last started at (`UseSkillQueue`), or `NULL_ID` for none. */
+  private queueTarget = NULL_ID;
   /** `m_SkillTimerStop`: a key was let go last (none was pressed since), which lets a skill on arrival go at once. */
   private skillTimerStop = false;
   /** When `m_SkillTimer` is out (ms). */
@@ -313,8 +315,12 @@ export class SkillUse implements OwnSkills {
    * while attacking (`UseSkillShortCut( 0, m_dwNextSkill )`). True where that branch ran: the attack loop then runs
    * neither the attack nor the controls this step (`AttackLoop.step( true )`). `own` is the own mover, `find` the movers
    * in view (`prj.GetMover`).
+   *
+   * First, `CWndTaskBar::Process` (`WndTaskBar.cpp:2313-2324`): while the action slot runs, a chain started at a mover
+   * (`m_idTarget`) that is no longer in view ends here (`OnCancelSkill`); one started at none (on oneself) never does.
    */
   step(own: Mover, find: (objectId: number) => Mover | undefined): boolean {
+    if (this.executing !== 0 && this.queueTarget !== NULL_ID && find(this.queueTarget) === undefined) this.onCancelSkill(own);
     this.expire();
     const presses = this.presses;
     this.presses = [];
@@ -562,6 +568,7 @@ export class SkillUse implements OwnSkills {
     if (this.executing === 2) return false;
     const act = own.act;
     if (act.state & (ObjSta.ATK_ALL | ObjSta.JUMP_ALL) || act.stateFlag & ObjStaF.FLY) return false;
+    this.queueTarget = target?.objectId ?? NULL_ID;
     const state = this.own();
     const first = state?.taskBar?.queue[0];
     if (state === undefined || first === undefined || first.kind === ShortcutKind.NONE || !isSlotIndex(first.id)) {

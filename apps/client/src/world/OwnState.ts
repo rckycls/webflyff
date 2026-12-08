@@ -129,6 +129,11 @@ const JTYPE_HERO = 6;
 /** `nPatLv` of `CMover::SetExperience` (`MoverParam.cpp:1741`): the levels where a Vagrant learns a new attack pattern. */
 const PATTERN_LEVELS = [2, 8, 12] as const;
 
+/** The task bar's action points go no higher (`CMover::ProcessActionPoint`, `Mover.cpp:3466-3467`). */
+export const MAX_ACTION_POINT = 100;
+/** `CMover::ProcessActionPoint` (`Mover.cpp:3442-3445`): the points rise once more than 3 s have gone, by 2 for each 3 s. */
+const ACTION_POINT_MS = 3000;
+
 /**
  * The loop of `SetExperience` (`MoverParam.cpp:1742-1750`): the first pattern level that the old level is below and the new
  * one reaches. It prints the chat line once and `break`s, so a jump over two of them (1 to 9) names only the first, and from
@@ -245,6 +250,8 @@ export class OwnState {
   readonly inventoryError: string | null;
   /** The shortcut bars, once the TASKBAR message after the ADD_OBJ has come. */
   taskBar: TaskBar | null = null;
+  /** `CMover::m_tmActionPoint` (`Mover.cpp:357`): when the action points last rose with the clock (ms); null before. */
+  private actionPointAt: number | null = null;
   /** `m_aQuest` by id, `m_aCompleteQuest` and `m_aCheckedQuest` (copies). */
   readonly quests: Map<number, OwnQuest>;
   completedQuests: number[];
@@ -308,6 +315,37 @@ export class OwnState {
   keepServerStats(previous: OwnState | undefined): void {
     if (this.profileStats === null && previous?.profileStats != null) this.profileStats = previous.profileStats;
     if (this.taskBar === null && previous?.taskBar != null) this.taskBar = previous.taskBar;
+  }
+
+  /**
+   * `CMover::ProcessActionPoint` (`Mover.cpp:3439-3475`) on the client, which `CMover::Process` runs for a living player
+   * (:3977-3978) at `now` (ms): once more than 3 s have gone since the last rise, the task bar's action points
+   * (`m_nActionPoint`) go up by `(int)( seconds / 3 * 2 )`, to 100 at most. The server raises its own the same way and
+   * sends them (SETACTIONPOINT) only as the action slot's chain spends them, so without this the action slot's shade never
+   * cleared on screen. The clock starts at the first call (Neuz: as the mover is made) and, as in Neuz, does not move
+   * while the player is dead: the first call after a revival makes the time up at once.
+   */
+  processActionPoint(now: number): void {
+    const at = this.actionPointAt;
+    if (at === null) {
+      this.actionPointAt = now;
+      return;
+    }
+    if (now - at <= ACTION_POINT_MS) return;
+    const bar = this.taskBar;
+    if (bar !== null) {
+      bar.actionPoint = Math.min(MAX_ACTION_POINT, bar.actionPoint + Math.trunc(((now - at) / ACTION_POINT_MS) * 2));
+    }
+    this.actionPointAt = now;
+  }
+
+  /**
+   * One action point more, to 100: the own swing's first blow that landed (`dwState == OBJSTA_ATK1`, `CMover::OnAttackMelee`,
+   * `MoverActEvent.cpp:1679-1685`).
+   */
+  earnActionPoint(): void {
+    const bar = this.taskBar;
+    if (bar !== null && bar.actionPoint < MAX_ACTION_POINT) bar.actionPoint++;
   }
 
   /**

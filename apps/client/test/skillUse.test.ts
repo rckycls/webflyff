@@ -667,6 +667,39 @@ describe('SkillUse: the action slot (UseSkillQueue, ENDSKILLQUEUE)', () => {
     expect(bar.own.act.state).toBe(ObjSta.ATK_MELEESKILL);
     expect(bar.skills.execute).toBe(0);
   });
+
+  it('2026-12-09: the target gone from view stops the chain where it is, sending nothing (CWndTaskBar::Process, :2313-2320)', () => {
+    // during the walk to it: the action slot is idle and the walk stops
+    const walk = rig({ queue: [skillShortcut(0, 2), skillShortcut(1, 2)] });
+    walk.tap(MONSTER_ID);
+    walk.skills.useActionSlot();
+    walk.step();
+    expect(walk.skills.execute).toBe(1);
+    walk.world.apply(MONSTER_ID, { type: 'delObj' });
+    walk.step();
+    expect(walk.skills.execute).toBe(0);
+    expect(walk.own.dest?.targetId ?? null).toBeNull();
+    expect(walk.sent).toEqual([['destObj', MONSTER_ID, 2]]);
+    // while its USESKILL waits for the answer, nothing (OnCancelSkill's REQ_USESKILL); once the chain runs, it stops
+    const run = rig({ queue: [skillShortcut(0, 2), skillShortcut(1, 2)] });
+    run.tap(MONSTER_ID);
+    run.skills.useActionSlot();
+    run.until(() => run.skills.pending);
+    const other = rig({ queue: [skillShortcut(0, 2)] });
+    other.tap(MONSTER_ID);
+    other.skills.useActionSlot();
+    other.until(() => other.skills.pending);
+    other.world.apply(MONSTER_ID, { type: 'delObj' });
+    other.step();
+    expect(other.skills.execute).toBe(1);
+    run.useSkill(OWN_ID, CLEAN_HIT.id, 1, MONSTER_ID, 1);
+    expect(run.skills.execute).toBe(2);
+    const before = run.sent.length;
+    run.world.apply(MONSTER_ID, { type: 'delObj' });
+    run.step();
+    expect(run.skills.execute).toBe(0);
+    expect(run.sent.slice(before).filter((s) => s[0] === 'endSkillQueue' || s[0] === 'useSkill')).toEqual([]);
+  });
 });
 
 describe('SkillUse: a target behind a wall (Piece 6 M0)', () => {

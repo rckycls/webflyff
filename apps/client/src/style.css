@@ -1307,15 +1307,39 @@ fieldset:disabled .btn {
   display: block;
 }
 
-/* the action points not reached yet: ARGB( 0x7f, 0, 0, 0 ) over the action slot. 2026-12-08 (owner: "make action slot
-   cooldown proper"): inside each skill's own square (taskBar.ts actionPointShade), not one flat box across the slots; the
-   slot being reached clears from 12 o'clock clockwise as the points grow, as the bars' cool-down sweep does
-   ([data-cooling]); an empty slot is not shaded */
-.hud-slot-ap {
+/* The action points not reached yet (CWndTaskBar::OnDraw, WndTaskBar.cpp:1035-1072): one flat ARGB( 0x7f, 0, 0, 0 ) box
+   from the second action slot on, SKILL_SIZE + 2 high, whatever the slots hold; placed by the script (taskBar.ts
+   drawActionPoints). 2026-12-09 (owner: "make action slot work like how they work on original v15"): V15's box again, in
+   place of 2026-12-08's per-skill sweep */
+.hud-taskbar-ap {
   position: absolute;
-  inset: 0;
   pointer-events: none;
-  background: conic-gradient(transparent 0 var(--ap-lit, 0%), rgba(0, 0, 0, 0.498) var(--ap-lit, 0%) 100%);
+  background: rgba(0, 0, 0, 0.498);
+}
+
+/* The lamp round the action slots the points reach (RenderOutLineLamp, :2856-2903): 10 px of ARGB( 196, 40, 0, 255 ) at
+   the slots' edge fading out to nothing, on the four sides, not the corners; its inner colour fades to nothing and back,
+   0.05 a frame (40 frames at 60 a second). The element is the slots' box and its 10 px round it (taskBar.ts LAMP_THICK). */
+.hud-taskbar-lamp {
+  position: absolute;
+  pointer-events: none;
+  background:
+    linear-gradient(to right, rgba(255, 255, 255, 0), rgba(40, 0, 255, 0.769)) 0 10px / 10px calc(100% - 20px) no-repeat,
+    linear-gradient(to left, rgba(255, 255, 255, 0), rgba(40, 0, 255, 0.769)) 100% 10px / 10px calc(100% - 20px) no-repeat,
+    linear-gradient(to bottom, rgba(255, 255, 255, 0), rgba(40, 0, 255, 0.769)) 10px 0 / calc(100% - 20px) 10px no-repeat,
+    linear-gradient(to top, rgba(255, 255, 255, 0), rgba(40, 0, 255, 0.769)) 10px 100% / calc(100% - 20px) 10px no-repeat;
+  animation: hud-lamp 0.67s linear infinite;
+}
+
+@keyframes hud-lamp {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0;
+  }
 }
 
 /* The Start menu (CWndTaskMenu): WndTaskMenu.tga in three slices (its top edge, the lines' rows, its bottom edge) and its

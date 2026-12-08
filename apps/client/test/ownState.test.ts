@@ -476,6 +476,47 @@ describe('MOVERDEATH, REVIVAL and REVIVAL_TO_LODESTAR', () => {
   });
 });
 
+describe('the action points (CMover::ProcessActionPoint, Mover.cpp:3439-3475; MoverActEvent.cpp OBJSTA_ATK1)', () => {
+  const withBar = (actionPoint: number) => {
+    const own = newVagrant();
+    own.apply({ type: 'taskBar', taskBar: { ...taskBarOf(400), actionPoint } }, OWN_ID);
+    return own;
+  };
+
+  it('rise by 2 for each 3 s gone, once more than 3 s have gone, to 100 at most', () => {
+    const own = withBar(0);
+    // the first call starts the clock
+    own.processActionPoint(10_000);
+    expect(own.taskBar!.actionPoint).toBe(0);
+    // 3 s is not more than 3 s
+    own.processActionPoint(13_000);
+    expect(own.taskBar!.actionPoint).toBe(0);
+    // just over: (int)(3.001 / 3 * 2) = 2, and the clock starts again from here
+    own.processActionPoint(13_001);
+    expect(own.taskBar!.actionPoint).toBe(2);
+    // 10 s at once (a revival: the clock stood while dead): (int)(10 / 3 * 2) = 6
+    own.processActionPoint(23_001);
+    expect(own.taskBar!.actionPoint).toBe(8);
+    own.processActionPoint(1_000_000);
+    expect(own.taskBar!.actionPoint).toBe(100);
+  });
+
+  it('rise by 1 for a hit (earnActionPoint), to 100 at most; nothing without the bars', () => {
+    const own = withBar(98);
+    own.earnActionPoint();
+    own.earnActionPoint();
+    own.earnActionPoint();
+    expect(own.taskBar!.actionPoint).toBe(100);
+    const bare = newVagrant();
+    expect(() => {
+      bare.earnActionPoint();
+      bare.processActionPoint(0);
+      bare.processActionPoint(10_000);
+    }).not.toThrow();
+    expect(bare.taskBar).toBeNull();
+  });
+});
+
 describe('TASKBAR (CDPClient::OnTaskBar)', () => {
   it('replaces the shortcut bars, and takes no object ID', () => {
     const own = newVagrant();

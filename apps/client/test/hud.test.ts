@@ -30,7 +30,7 @@ import type { StatCounts } from '../src/world/hud/characterWindow';
 import { ReviveWindow } from '../src/world/hud/reviveWindow';
 import { SkillWindow, skillTooltip } from '../src/world/hud/skillWindow';
 import type { SkillHand } from '../src/world/hud/skillWindow';
-import { QUICK_BAR, QUICK_SLOTS, TaskBar, actionPointLit, actionPointShade, taskBarLayout } from '../src/world/hud/taskBar';
+import { QUICK_BAR, QUICK_SLOTS, TaskBar, actionPointLamp, actionPointLit, taskBarLayout } from '../src/world/hud/taskBar';
 import type { TaskBarActions, TaskBarData } from '../src/world/hud/taskBar';
 import { MENU_MAX_LINES } from '../src/world/hud/taskMenu';
 import { terrainGround } from '../src/world/sim/collision';
@@ -1154,27 +1154,33 @@ describe('TaskBar (CWndTaskBar, WndTaskBar.cpp)', () => {
     expect(action.style.backgroundImage).toBe('url("/assets/ui/icon_actionskill.png")');
     action.click();
     expect(calls).toEqual(['useActionSlot']);
-    // 2026-12-08 (owner: "make action slot cooldown proper"): the shade is each skill's own, inside its square (the share
-    // lit, `--ap-lit`; null when the slot is not shaded), never one box across the slots nor over an empty slot. Four
-    // skills: 0 points, the three after the first dark; 25, two lit; 30, the fourth 5 of its 28 px lit (Neuz's box began
-    // 5 px into its icon and ran on over the empty fifth slot); 100 and more, none shaded
+    // 2026-12-09 (owner: "work like how they work on original v15"): V15's one flat box from the second slot on, what the
+    // points leave unlit (:1038-1055), whatever the slots hold, and the lamp round the slots the points reach (:1057-1077)
     const data = { ...BAR_DATA, skills: SKILLS };
     const queue = [0, 1, 2, 0].map((skill, i) => shortcut(ShortcutKind.SKILL, skill, i, 2));
-    const shades = (actionPoint: number) => {
-      own.taskBar = { ...NEW_BAR, queue, actionPoint };
+    const shade = bar.element.querySelector<HTMLElement>('.hud-taskbar-ap')!;
+    const lamp = bar.element.querySelector<HTMLElement>('.hud-taskbar-lamp')!;
+    const box = (element: HTMLElement) => element.hidden ? null : [element.style.left, element.style.top, element.style.width, element.style.height];
+    const draw = (actionPoint: number, held = queue) => {
+      own.taskBar = { ...NEW_BAR, queue: held, actionPoint };
       bar.update(own, data);
-      return [0, 1, 2, 3, 4].map((i) => {
-        const ap = slot(bar, 'queue', i).querySelector<HTMLElement>('.hud-slot-ap')!;
-        return ap.hidden ? null : ap.style.getPropertyValue('--ap-lit');
-      });
+      return { shade: box(shade), lamp: box(lamp) };
     };
-    expect(bar.element.querySelector('.hud-taskbar-ap')).toBeNull();
-    expect(shades(0)).toEqual([null, '0%', '0%', '0%', null]);
-    expect(shades(25)).toEqual([null, null, null, '0%', null]);
-    expect(shades(30)).toEqual([null, null, null, '17.9%', null]);
-    expect(shades(150)).toEqual([null, null, null, null, null]);
-    // the shade is in the slot, so it moves and scales with it
-    expect(slot(bar, 'queue', 3).querySelector('.hud-slot-ap')).not.toBeNull();
+    // 0 points: the four slots after the first dark, from 638 + 28; the lamp round the first slot, 10 px out of it, one
+    // px below the slots' top
+    expect(draw(0)).toEqual({ shade: ['666px', '10px', '112px', '30px'], lamp: ['628px', '1px', '48px', '48px'] });
+    // 30: 61 px lit (56 + 5 * 28 / 25), the lamp round three slots
+    expect(draw(30)).toEqual({ shade: ['727px', '10px', '51px', '30px'], lamp: ['628px', '1px', '104px', '48px'] });
+    expect(lamp.dataset.show).toBe('3');
+    // 100: nothing dark; the lamp round all four skills it holds, not the empty fifth slot
+    expect(draw(100)).toEqual({ shade: null, lamp: ['628px', '1px', '132px', '48px'] });
+    // an empty action slot: the box still, no lamp
+    expect(draw(30, [])).toEqual({ shade: ['727px', '10px', '51px', '30px'], lamp: null });
+    // an Activation scroll (SM_ACTPOINT): neither
+    bar.update(own, { ...data, actionPointsFree: () => true });
+    expect([shade.hidden, lamp.hidden]).toEqual([true, true]);
+    // nothing of it inside the slots
+    expect(slot(bar, 'queue', 3).querySelector('.hud-taskbar-ap, .hud-taskbar-lamp')).toBeNull();
   });
 });
 
@@ -1184,20 +1190,11 @@ describe('actionPointLit (the lit width of the action slot, WndTaskBar.cpp:1037-
   });
 });
 
-describe('actionPointShade (2026-12-08: the share of each action slot the action points leave dark)', () => {
-  it("cuts Neuz's one box from the second slot to the fifth's end into each slot's own share", () => {
-    const shades = (actionPoint: number) => [0, 1, 2, 3, 4].map((i) => Math.round(actionPointShade(i, actionPoint) * 28));
-    // in px of each 28 px slot: the first never; 0 points the four after it; each step lights one more
-    expect(shades(0)).toEqual([0, 28, 28, 28, 28]);
-    expect(shades(5)).toEqual([0, 14, 28, 28, 28]);
-    expect(shades(10)).toEqual([0, 0, 28, 28, 28]);
-    expect(shades(30)).toEqual([0, 0, 0, 23, 28]);
-    expect(shades(75)).toEqual([0, 0, 0, 0, 14]);
-    expect(shades(100)).toEqual([0, 0, 0, 0, 0]);
-    // summed, the same width as Neuz's box (SKILL_SIZE * 4 - nAP2Size)
-    for (const ap of [0, 7, 17, 30, 49, 63, 99, 100]) {
-      expect(shades(ap).reduce((a, b) => a + b, 0)).toBe(112 - actionPointLit(ap));
-    }
+describe('actionPointLamp (how many action slots the lamp goes round, WndTaskBar.cpp:1057-1077)', () => {
+  it('is the first, one more for each of 10, 25, 50 and 100 points, at most the skills held; none for an empty slot', () => {
+    expect([0, 9, 10, 24, 25, 49, 50, 99, 100].map((ap) => actionPointLamp(ap, 5))).toEqual([1, 1, 2, 2, 3, 3, 4, 4, 5]);
+    expect([0, 10, 25, 100].map((ap) => actionPointLamp(ap, 2))).toEqual([1, 2, 2, 2]);
+    expect(actionPointLamp(100, 0)).toBe(0);
   });
 });
 
@@ -3316,6 +3313,41 @@ describe('TaskBar: editing the bars (CWndTaskBar::OnDropIcon, WndTaskBar.cpp:187
     window.dispatchEvent(pointer('pointermove', 30, 30));
     slot(bar, 'item', 4).dispatchEvent(pointer('pointerup', 30, 30));
     expect(sent[0]).toEqual({ type: 'ADDITEMTASKBAR', bar: 0, slot: 4, shortcut: { ...chat, index: 4, text: 'hi there ' } });
+  });
+
+  it('2026-12-09: the action slot\x27s button dragged to an item slot is SHORTCUT_SKILLFUN there, drawn and used (:2125-2133)', () => {
+    const own = vagrantWithSkills(5, 0, [3, 0, 0]);
+    const { bar, sent, calls } = editingOn(own);
+    const button = bar.element.querySelector<HTMLElement>('.hud-taskbar-action')!;
+    // a press and let go where it was is still a press on the button
+    button.dispatchEvent(pointer('pointerdown', 10, 10));
+    window.dispatchEvent(pointer('pointerup', 10, 10));
+    button.click();
+    expect(calls).toEqual(['useActionSlot']);
+    // carried, it shows its own picture (icon_ActionSkill.dds, m_pTexture)
+    button.dispatchEvent(pointer('pointerdown', 10, 10));
+    window.dispatchEvent(pointer('pointermove', 30, 30));
+    expect(bar.element.querySelector<HTMLElement>('.hud-carried')?.style.backgroundImage).toContain('icon_actionskill');
+    slot(bar, 'item', 4).dispatchEvent(pointer('pointerup', 30, 30));
+    expect(sent).toEqual([{ type: 'ADDITEMTASKBAR', bar: 0, slot: 4,
+      shortcut: { kind: ShortcutKind.SKILLFUN, id: 0, type: 0, index: 4, userId: 0, data: 1, text: '' } }]);
+    bar.update(own, EDIT_DATA);
+    expect(shown(slot(bar, 'item', 4))).toMatchObject({ kind: 'skill', greyed: false });
+    expect(shown(slot(bar, 'item', 4)).icon).toContain('icon_actionskill');
+    // used from there, it is the button's press: its owner runs the action slot (ObjectExecutor -> CWndWorld::UseSkill)
+    slot(bar, 'item', 4).click();
+    expect(calls).toEqual(['useActionSlot', 'useSlot 0 4']);
+    // dropped on the action slot, it goes nowhere (only skills go there)
+    button.dispatchEvent(pointer('pointerdown', 10, 10));
+    window.dispatchEvent(pointer('pointermove', 30, 30));
+    slot(bar, 'queue', 0).dispatchEvent(pointer('pointerup', 30, 30));
+    expect(sent).toHaveLength(1);
+    // dragged back onto itself, the click of its let-go is no press
+    button.dispatchEvent(pointer('pointerdown', 10, 10));
+    window.dispatchEvent(pointer('pointermove', 30, 30));
+    button.dispatchEvent(pointer('pointerup', 10, 10));
+    button.click();
+    expect(calls).toEqual(['useActionSlot', 'useSlot 0 4']);
   });
 
   it('2026-11-09: the chat\'s macro mark carried to the bar makes a chat line (CWndMacroChat), drawn and used; 10 at most', () => {

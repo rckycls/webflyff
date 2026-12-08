@@ -1491,6 +1491,23 @@ describe('WorldState: the other fight messages', () => {
     expect(monster.hp).toBe(120); // the client's hit changes no HP: DAMAGE does
   });
 
+  it('the own first swing that lands earns the action slot a point, to 100; an ATK2 does not (:1679-1685)', () => {
+    const swing = (message: number, actionPoint: number): number => {
+      const { world, own, self } = combatWorld();
+      own.apply({ type: 'taskBar', taskBar: { applets: [], items: [], queue: [], actionPoint } }, OWN_ID);
+      add(world, aibatt(MONSTER));
+      world.movers.get(MONSTER)!.act.rand = () => 0;
+      expect(self.act.sendActMsg(message, MONSTER, 0, 0)).toBe(true);
+      hitFrames(self, [-1, 0]);
+      world.step();
+      world.step();
+      return own.taskBar!.actionPoint;
+    };
+    expect(swing(ActMsg.ATK1, 7)).toBe(8);
+    expect(swing(ActMsg.ATK1, 100)).toBe(100);
+    expect(swing(ActMsg.ATK2, 7)).toBe(7);
+  });
+
   it('a monster\'s hit holds neither model; its hand item is its dwAtk1 (m_dwVirtItem, Mover.cpp:1536, :2960-2966)', () => {
     const { world, self } = combatWorld();
     add(world, aibatt(MONSTER));

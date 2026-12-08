@@ -98,6 +98,11 @@ export type Carried =
   | { from: 'motions'; motion: number }
   | { from: 'emoticons'; emoticon: number }
   /**
+   * The action slot's button (`m_aSlotSkill`, `CWndTaskBar::Select`, `WndTaskBar.cpp:2125-2133`): `SHORTCUT_SKILLFUN`,
+   * `m_dwId` 0, which the item row and the applet row take (`OnDropIcon`) and whose use runs the action slot.
+   */
+  | { from: 'actionButton' }
+  /**
    * custom (owner 2026-12-07): Advance Assist 2. An entry of the Assist's window (applets.ts, `ASSIST_*`): an applet
    * shortcut (`SHORTCUT_APPLET`, `m_dwId` its id), as Neuz's applets are.
    */
@@ -201,6 +206,9 @@ export class TaskBarEdits {
         kind: ShortcutKind.EMOTICON, id: carried.emoticon, type: 0, index: carried.emoticon, userId: 0, data: 0, text,
       };
     }
+    if (carried.from === 'actionButton') {
+      return { kind: ShortcutKind.SKILLFUN, id: 0, type: 0, index: 0, userId: 0, data: 0, text: '' };
+    }
     if (carried.from === 'applet') {
       return { kind: ShortcutKind.APPLET, id: carried.id, type: 0, index: 0, userId: 0, data: 0, text: '' };
     }
@@ -261,6 +269,11 @@ export class TaskBarEdits {
    * REMOVEITEMTASKBAR for the bar shown at the drop, which a digit may have changed in between); and a skill moved within
    * the action slot that cannot go where it is let go is sent as taken out (Neuz sends nothing then, and the server would
    * keep the skill the bar no longer shows).
+   *
+   * The action slot's button (`actionButton`, `SHORTCUT_SKILLFUN`) goes on a slot of the item row or the applet row, as any
+   * shortcut, and stays where it is. Not Neuz's: its drag there emptied the button's own `m_aSlotSkill`, whose `m_dwData`
+   * is 0, with REMOVEAPPLETTASKBAR for applet slot 0 (:2073-2090), so the server took the first applet off; nothing is sent
+   * for it here.
    */
   dropOn(carried: Carried, target: DropTarget): void {
     const own = this.bar.own;
