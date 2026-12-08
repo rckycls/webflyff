@@ -30,7 +30,7 @@ import { ChestWindow } from './chestWindow';
 import { NO_GOAL, goalStateOf } from './dungeonGoal';
 import type { DungeonGoalState } from './dungeonGoal';
 import { GoalHud } from './goalHud';
-import { LOOT_COLOR, lootLine } from './lootLine';
+import { lootColor, lootLine } from './lootLine';
 import { DungeonWindow } from './dungeonWindow';
 import type { DungeonHost, DungeonRunInfo } from './dungeonWindow';
 import { ReadyPrompt } from './readyPrompt';
@@ -182,10 +182,10 @@ export class DungeonHud {
         const own = message.playerId === this.hostOf.ownPlayerId();
         const line = lootLine({
           own, name: message.name, kind: message.kind, itemName: this.hostOf.itemName(message.itemId), count: message.count,
-          upgrade: message.upgrade,
+          upgrade: message.upgrade, vip: message.vip,
         });
         const announce = () => {
-          if (this.hostOf.announce) this.hostOf.announce(line, LOOT_COLOR);
+          if (this.hostOf.announce) this.hostOf.announce(line, lootColor(own, message.vip));
           else this.hostOf.say(line);
         };
         // the own chest's line once it has opened (the 2 s shake keeps the surprise); the others' at once

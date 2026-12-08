@@ -1,11 +1,11 @@
 // custom (owner 2026-12-01): the daily dungeon's snapshots as the World's patch writes them, under the player's own id, in
 // the order of the readers (`@flyffweb/protocol` world/dungeon.ts); 2026-12-02: and DUNGEON_GOAL (0x9A0B); 2026-12-06 (Dark
 // Ivillis): the difficulties in the list, the ready check, the run and the goal, and DUNGEON_BOSS (0x9A0C); 2026-12-08: each
-// difficulty's level and boss rates, the chest's upgrade and DUNGEON_LOOT (0x9A0E).
+// difficulty's level and boss rates, the chest's upgrade and DUNGEON_LOOT (0x9A0E); VIP perks: the chest peek, the loot's VIP level.
 
 import { ArWriter, DungeonMessageType } from '@flyffweb/protocol';
 import type {
-  ChestKind, DungeonChestResult, DungeonDifficulty, DungeonEntry, DungeonGoal, DungeonLoot, DungeonReadyMember,
+  ChestKind, DungeonChestItem, DungeonChestResult, DungeonDifficulty, DungeonEntry, DungeonGoal, DungeonLoot, DungeonReadyMember,
 } from '@flyffweb/protocol';
 import type { ScriptMessage } from './world';
 
@@ -73,13 +73,16 @@ export function writeDungeonChestOffer(objectId: number, secondsLeft: number): S
   return { objectId, type: DungeonMessageType.DUNGEON_CHEST, fields: new ArWriter().u8(0).u8(secondsLeft).toBytes() };
 }
 
-/** 2026-12-08: `upgrade` 0 when left out. */
+/** 2026-12-08: `upgrade` 0 when left out; VIP perks: `peek` (4 items) none when left out or empty. */
 export function writeDungeonChestResult(
-  objectId: number, result: Omit<DungeonChestResult, 'upgrade'> & { upgrade?: number },
+  objectId: number, result: Omit<DungeonChestResult, 'upgrade' | 'peek'> & { upgrade?: number; peek?: DungeonChestItem[] },
 ): ScriptMessage {
   const w = new ArWriter().u8(1).u8(result.picked);
   for (const k of result.kinds) w.u8(KIND_BYTE[k]);
   w.u32(result.itemId).u16(result.count).u8(result.mailed ? 1 : 0).u8(result.upgrade ?? 0);
+  const peek = result.peek ?? [];
+  w.u8(peek.length > 0 ? 1 : 0);
+  for (const p of peek) w.u32(p.itemId).u16(p.count).u8(p.upgrade);
   return { objectId, type: DungeonMessageType.DUNGEON_CHEST, fields: w.toBytes() };
 }
 
@@ -116,9 +119,11 @@ export function writeDungeonBoss(objectId: number, monster: number, name: string
   return { objectId, type: DungeonMessageType.DUNGEON_BOSS, fields: new ArWriter().u32(monster).string(name).toBytes() };
 }
 
-/** 2026-12-08: DUNGEON_LOOT, what a member of the clear got from a chest (`upgrade` 0 when left out). */
-export function writeDungeonLoot(objectId: number, loot: Omit<DungeonLoot, 'upgrade'> & { upgrade?: number }): ScriptMessage {
+/** 2026-12-08: DUNGEON_LOOT, what a member of the clear got from a chest (`upgrade` and VIP perks' `vip` 0 when left out). */
+export function writeDungeonLoot(
+  objectId: number, loot: Omit<DungeonLoot, 'upgrade' | 'vip'> & { upgrade?: number; vip?: number },
+): ScriptMessage {
   const w = new ArWriter().u32(loot.playerId).string(loot.name).u8(KIND_BYTE[loot.kind]).u32(loot.itemId).u16(loot.count)
-    .u8(loot.upgrade ?? 0);
+    .u8(loot.upgrade ?? 0).u8(loot.vip ?? 0);
   return { objectId, type: DungeonMessageType.DUNGEON_LOOT, fields: w.toBytes() };
 }
