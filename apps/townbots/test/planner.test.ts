@@ -57,6 +57,12 @@ describe('plan', () => {
     expect(plan(input(online(6), { target: 3 }), first).out).toEqual(['b5', 'b4', 'b3']);
   });
 
+  it('trims to the level it keeps, not to the ramped target: a ramp holds back only the logins', () => {
+    const online = Array.from({ length: 6 }, (_, i) => view(`b${i}`, { state: 'online', sessionEndsAt: NOW + 1000 }));
+    expect(plan(input(online, { target: 1, keep: 6 }), first)).toEqual({ login: undefined, out: [] });
+    expect(plan(input(online, { target: 1, keep: 3 }), first).out).toHaveLength(3);
+  });
+
   it('prefers bots in their window, then any without a day off, then anyone', () => {
     const out = view('out', { habit: { ...view('x').habit, window: { from: 9, to: 15 } } });
     const inside = view('in');

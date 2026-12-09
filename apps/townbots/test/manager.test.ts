@@ -92,6 +92,21 @@ describe('Manager', () => {
     expect(w.logins().length).toBe(1); // the ramp starts again at the resume
   });
 
+  it('a resume keeps the bots still in: its ramp holds back only the logins', () => {
+    const w = setup(Array.from({ length: 10 }, (_, i) => bot(i)), schedule(10));
+    w.run(70 * MIN);
+    expect(w.m.status({ cpuPercent: 0, mb: 0 }).online).toBe(10);
+    w.m.command({ action: 'pause', vendorsToo: false });
+    w.run(MIN); // the pause logs them out at its pace: some are still in
+    const stillIn = w.m.status({ cpuPercent: 0, mb: 0 }).online;
+    expect(stillIn).toBeGreaterThan(2);
+    const before = w.logouts().length;
+    w.m.command({ action: 'resume' });
+    w.run(5 * MIN);
+    expect(w.logouts().length).toBe(before);
+    expect(w.m.status({ cpuPercent: 0, mb: 0 }).online).toBe(stillIn);
+  });
+
   it('a lost worker\'s bots go out and come back spaced', () => {
     const w = setup(Array.from({ length: 10 }, (_, i) => bot(i * 2)), schedule(10, 10)); // all in r1, worker 0
     w.run(70 * MIN);

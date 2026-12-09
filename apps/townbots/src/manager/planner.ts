@@ -29,7 +29,9 @@ export interface BotView {
   held: boolean;
 }
 
-export interface PlanInput { now: number; hour: number; target: number; paused: boolean; vendorsToo: boolean; bots: readonly BotView[] }
+/** `target`: the logins fill up to it (ramped after a start or a resume); `keep`: the trim goes down to it, never lower
+ * (the target without the ramp, so a ramp holds back the logins and never sends bots out; the target when absent). */
+export interface PlanInput { now: number; hour: number; target: number; keep?: number; paused: boolean; vendorsToo: boolean; bots: readonly BotView[] }
 
 export interface Plan { login: string | undefined; out: string[] }
 
@@ -47,9 +49,10 @@ export function plan(input: PlanInput, random: () => number): Plan {
   const online = bots.filter((b) => b.state === 'online' && !b.vendor);
   const out = online.filter((b) => (b.sessionEndsAt ?? Infinity) <= now);
   const counted = bots.filter(counts).length;
-  if (counted > target + MARGIN) {
+  const keep = Math.max(target, input.keep ?? target);
+  if (counted > keep + MARGIN) {
     const rest = online.filter((b) => !out.includes(b)).sort((x, y) => (x.sessionEndsAt ?? Infinity) - (y.sessionEndsAt ?? Infinity));
-    while (counted - out.length > target && rest.length > 0) out.push(rest.shift()!);
+    while (counted - out.length > keep && rest.length > 0) out.push(rest.shift()!);
   }
   let login: string | undefined;
   if (counted < target) {

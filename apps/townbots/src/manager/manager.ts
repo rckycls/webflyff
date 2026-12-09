@@ -149,7 +149,7 @@ export class Manager {
       this.samples.set(phHour(now), this.count(this.bots, 'online'));
     }
     const views = this.bots.map((b) => this.view(b, day));
-    const p = plan({ now, hour: phHour(now), target: this.targetNow(now), paused: this.paused, vendorsToo: this.vendorsToo, bots: views }, this.deps.random);
+    const p = plan({ now, hour: phHour(now), target: this.targetNow(now), keep: this.goalNow(now), paused: this.paused, vendorsToo: this.vendorsToo, bots: views }, this.deps.random);
     this.sendLogin(p.login, now, day);
     this.sendLogout(p.out);
   }
@@ -336,9 +336,14 @@ export class Manager {
     return this.adminTargets ?? { peak: this.schedule.peak, night: this.schedule.night };
   }
 
+  /** The hour's target, never below the vendors' count. */
+  private goalNow(now: number): number {
+    return Math.max(this.vendors, targetAt(now, this.targets(), this.schedule.curve));
+  }
+
+  /** The goal, ramped after a start or a resume: the logins fill up to it (the trim keeps the goal, 2026-12-09 review). */
   private targetNow(now: number): number {
-    const goal = Math.max(this.vendors, targetAt(now, this.targets(), this.schedule.curve));
-    return ramped(goal, now - this.rampFrom, this.schedule.rampMinutes);
+    return ramped(this.goalNow(now), now - this.rampFrom, this.schedule.rampMinutes);
   }
 
   private view(b: Bot, day: string): BotView {
