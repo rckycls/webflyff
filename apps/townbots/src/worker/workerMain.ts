@@ -9,6 +9,7 @@ import { loadGameData } from '@flyffweb/client/src/world/gameData';
 import { BotBody } from '../body';
 import { BotController } from '../controller';
 import type { BotWorld } from '../controller';
+import { MonsterBook } from '../hunt/monsters';
 import { ConversationBook } from '../conversations';
 import { BotNames } from '../names';
 import { PartyBook } from '../party';
@@ -50,8 +51,10 @@ async function run(): Promise<void> {
   const parties = new PartyBook(settings.bots);
   const entrySpots = new PlaceBook(ASIDE_APART_M);
   const report: BotWorld['report'] = (account, kind, detail) => post({ type: 'event', account, kind, detail });
+  // 2026-12-09 (part 2): the monsters the worker's hunters hold, one book for all its regions
+  const monsters = new MonsterBook();
   const regions = new Map<string, BotWorld>(Object.entries(settings.regions).map(([name, region]) => [name, {
-    settings, region, botNames, fighting, parties, random: Math.random, log, report,
+    settings, region, botNames, fighting, parties, monsters, random: Math.random, log, report,
     planner: new RolePlanner(region.roleTargets, Math.random, () => Date.now()),
     spots: new SpotBook(region.places.spots),
     places: new PlaceBook(),

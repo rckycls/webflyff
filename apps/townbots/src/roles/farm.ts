@@ -63,6 +63,11 @@ const SPREAD_M: [number, number] = [3, 10];
 /** 2026-12-02 (owner: "make bots more active in hunting"): 0.9 to 1.3 (was 0.8 to 1.2): fewer waits for a monster. */
 const RADIUS_FACTOR: [number, number] = [0.9, 1.3];
 const SEEK_JUMP_MS: [number, number] = [5_000, 15_000];
+/**
+ * 2026-12-09 (part 2: the Hunter, owner: "they just jump a lot on their position"): a hunter that roams its field walks
+ * from the centre this share of the spot's radius (bots spread over the whole field) and never jumps while it looks.
+ */
+const ROAM_SPREAD: [number, number] = [0.3, 0.8];
 
 /** A support waits this long at the spot for a party mate before it hunts on its own (ms; 2026-12-02: 30 s, was 60). */
 const MATE_WAIT_MS = 30_000;
@@ -94,6 +99,7 @@ export class FarmRole implements RoleRunner {
     private readonly io: RoleIo,
     private readonly makeFarm: () => FarmControl,
     private readonly duration: () => number,
+    private readonly opts: { roams?: boolean } = {},
   ) {
     // through town to the route's start, then the route out, then the spot
     this.walker = new RouteWalker([...io.pathTo(route[0]!), ...route.slice(1), spot.center], io);
@@ -190,7 +196,8 @@ export class FarmRole implements RoleRunner {
   /** From the spot's centre to a point of its own in the field (`SPREAD_M`). */
   private spread(): void {
     const r = this.io.random, c = this.spot.center;
-    const d = SPREAD_M[0] + (SPREAD_M[1] - SPREAD_M[0]) * r(), angle = 2 * Math.PI * r();
+    const [lo, hi] = this.opts.roams === true ? [ROAM_SPREAD[0] * this.spot.radius, ROAM_SPREAD[1] * this.spot.radius] : SPREAD_M;
+    const d = lo + (hi - lo) * r(), angle = 2 * Math.PI * r();
     this.walker = new RouteWalker([[c[0] + Math.cos(angle) * d, c[1], c[2] + Math.sin(angle) * d]], this.io);
     this.phase = 'spreading';
   }
@@ -200,8 +207,8 @@ export class FarmRole implements RoleRunner {
     farm.step();
     for (let n = farm.takeBigKills(); n > 0; n--) this.io.react('kill');
     const now = this.io.now();
-    // looking for monsters: a jump now and then (owner 2026-11-24)
-    if (!farm.seeking()) this.jumpAt = 0;
+    // looking for monsters: a jump now and then (owner 2026-11-24); never for a hunter that roams (2026-12-09)
+    if (!farm.seeking() || this.opts.roams === true) this.jumpAt = 0;
     else if (this.jumpAt === 0) this.jumpAt = now + between(this.io.random, SEEK_JUMP_MS[0], SEEK_JUMP_MS[1]);
     else if (now >= this.jumpAt) {
       this.io.jump();

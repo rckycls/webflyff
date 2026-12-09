@@ -9,7 +9,7 @@ import { useMotion } from '@flyffweb/client/src/world/motion/motionRules';
 import { MotId } from '@flyffweb/client/src/world/motion/motionTable';
 import { ObjSta, ObjStaF } from '@flyffweb/client/src/world/sim/constants';
 import { isDie } from '@flyffweb/client/src/world/WorldState';
-import type { WorldChanges } from '@flyffweb/client/src/world/WorldState';
+import type { Mover, WorldChanges } from '@flyffweb/client/src/world/WorldState';
 import { isFrozen } from '@flyffweb/client/src/world/gmModes';
 import { fightsPlain, typeLine, typingStyle } from './persona';
 import type { TypingStyle } from './persona';
@@ -44,7 +44,11 @@ import { SafetyNet } from './safety';
 import { gearToEquip } from './setup';
 import type { TownGraph } from './townGraph';
 import { supplyCounts } from './stock';
-import type { BotSpec, Region, Role, TownBotsSettings } from './settings';
+import type { BotSpec, Region, Role, Spot, TownBotsSettings } from './settings';
+import { Hunter } from './hunt/hunter';
+import { MonsterBook } from './hunt/monsters';
+import { moodOf, traitsOf, withMood } from './traits';
+import type { Traits } from './traits';
 
 /** A Blinkwing that brought no world change is used again after this long (ms): its cast, the loading. */
 const ARRIVE_RETRY_MS = 30_000;
@@ -65,6 +69,10 @@ const TALK_NEAR_M = 20;
 const EQUIP_AFTER_MS = 8_000;
 /** The friendly motions of the Motion window a wandering bot plays (tilt head, nod, shake head, parade rest, attention). */
 const FRIENDLY_MOTIONS: readonly number[] = [5, 6, 7, 9, 10];
+/** 2026-12-09 (part 2): a hunter with a wand, staff or bow in hand (`IK3_*`) steps back from a monster in its face. */
+const RANGED_KINDS: ReadonlySet<number> = new Set([6, 7, 12]);
+/** Auto Play's ready slots (`farmSettings` keeps four). */
+const MAX_READY_SKILLS = 4;
 
 /** What the controllers of one region's bots share (`botNames`, `fighting`, `random` and `log`: every bot's). */
 export interface BotWorld {
@@ -89,6 +97,8 @@ export interface BotWorld {
   log: (line: string) => void;
   /** 2026-12-09 (bot service): tells the manager (through the worker) of a death, once a death, or a bot stuck. */
   report?: (account: string, kind: 'died' | 'stuck', detail: string) => void;
+  /** 2026-12-09 (part 2): the monsters the hunters hold (one book per worker; made on first use when none is given). */
+  monsters?: MonsterBook;
 }
 
 /** One side of a party invite (ADDPARTYMEMBER takes both back). */
@@ -149,10 +159,19 @@ export class BotController {
   private deathReported = false;
   private readonly shoutFull = new ShoutFullWatch(() => Date.now());
   private noScrollSaid = false;
+  /**
+   * 2026-12-09 (part 2): its own traits (`traitsOf`) in this session's mood, with the behaviour settings; none without
+   * them (Auto Play hunts, as before).
+   */
+  readonly traits: Traits | undefined;
+  /** 2026-12-09 (part 2): its Hunter now (for a break, its level-ups). */
+  private hunter: Hunter | undefined;
 
   constructor(readonly body: BotBody, private readonly w: BotWorld) {
     const account = body.spec.account;
     if (w.botNames.nameOf(account) === undefined) w.botNames.set(account, body.spec.name);
+    const behaviour = w.settings.behaviour;
+    this.traits = behaviour === undefined ? undefined : withMood(traitsOf(account, behaviour), moodOf(behaviour, w.random));
     // 2026-11-27: the party's movers are stepped by the bot's rules, as its own and its target (`botSteps`)
     body.stepsAlso = (m) => {
       const playerId = m.added.player?.playerId;
@@ -512,7 +531,7 @@ export class BotController {
    * cannot start (every spot taken, fighting off) it stands about for a while and tries again.
    */
   private nextFixedRole(own: NonNullable<BotSpec['role']>): void {
-    const until = Date.now() + fixedDuration(own, this.w.random);
+    const until = Date.now() + fixedDuration(own, this.w.random, this.w.settings.behaviour?.hunt.runMin);
     let runner = this.make(FIXED_ROLE[own], () => Math.max(0, until - Date.now()));
     if (runner === undefined) {
       const wait = Date.now() + fallbackMs(own);
@@ -602,16 +621,23 @@ export class BotController {
         const spot = party === undefined ? this.w.spots.take(this.key, spec.level, only)
           : this.w.parties.spotFor(party, this.key, () => this.w.spots.take(`party:${party}`, spec.level, only, this.w.parties.size(party)));
         if (spot === undefined) return undefined;
-        const plan: FarmPlan = { potions: settings.items.potions, mpPotions: settings.items.mpPotions, fpPotions: settings.items.fpPotions, ...this.combatPlan(),
-          ...(spec.support && party !== undefined ? { support: this.supportPlan() } : {}) };
-        return new FarmRole(spot, places.routes[spot.route]!, plan, io, () => this.farmControl(), duration);
+        // 2026-12-09 (part 2): with the behaviour settings it hunts with the Hunter, roaming its field; a party's support
+        // keeps Auto Play (its Support mode)
+        const support = spec.support && party !== undefined;
+        const hunts = settings.behaviour !== undefined && !support;
+        const plan: FarmPlan = { potions: settings.items.potions, mpPotions: settings.items.mpPotions, fpPotions: settings.items.fpPotions, ...this.combatPlan(hunts),
+          ...(support ? { support: this.supportPlan() } : {}) };
+        const control = hunts ? () => this.huntControl(spot) : () => this.farmControl();
+        return new FarmRole(spot, places.routes[spot.route]!, plan, io, control, duration, { roams: hunts });
       }
       case 'giants': {
         if (!this.w.fighting.allowed) return undefined;
         const mine = spec.role === 'giants' && spec.spots !== undefined ? places.spots.filter((s) => spec.spots!.includes(s.id)) : places.spots;
         if (mine.length === 0) return undefined;
-        const plan: FarmPlan = { potions: settings.items.potions, mpPotions: settings.items.mpPotions, fpPotions: settings.items.fpPotions, ...this.combatPlan() };
-        return new GiantRole(mine, this.w.spots, io, this.farmControl(), duration, { routes: places.routes, plan, key: this.key });
+        // 2026-12-09 (part 2): with the behaviour settings the Hunter in giants mode (no gathers: no area skills)
+        const hunts = settings.behaviour !== undefined;
+        const plan: FarmPlan = { potions: settings.items.potions, mpPotions: settings.items.mpPotions, fpPotions: settings.items.fpPotions, ...this.combatPlan(hunts, false) };
+        return new GiantRole(mine, this.w.spots, io, hunts ? this.huntControl(undefined, true) : this.farmControl(), duration, { routes: places.routes, plan, key: this.key });
       }
       case 'wandering':
         return new WanderRole(places.town, io, duration, FRIENDLY_MOTIONS);
@@ -652,15 +678,19 @@ export class BotController {
 
   /**
    * What the bot hunts with (2026-11-24): its learned attack skills and its own buffs (`pickCombatSkills`), by the
-   * weapon in its hand; a Master or Hero (job 16 and up) may use any of its skills.
+   * weapon in its hand; a Master or Hero (job 16 and up) may use any of its skills. 2026-12-09 (part 2): for the Hunter
+   * (`withHunter`) every hunter has its skills (the Hunter mixes plain hits in itself), an area attack first when
+   * `areas` (the behaviour's `areaSkills`).
    */
-  private combatPlan(): { readySkills: number[]; buffs: number[] } {
+  private combatPlan(withHunter = false, areas = withHunter): { readySkills: number[]; buffs: number[] } {
     const own = this.body.own();
     const world = this.body.world(), self = world?.self();
     if (own === undefined) return { readySkills: [], buffs: [] };
     const hand = self === undefined || world === undefined ? null : world.handItem(self);
     const handed = hand === null ? undefined : this.body.data.itemProps.get(hand)?.handed;
-    const pick = pickCombatSkills(own.skills, this.body.data.skills, own.level, { handed, ...this.gear(), ignoreLevel: own.job >= 16 });
+    const areaSkills = areas ? this.w.settings.behaviour?.hunt.areaSkills : undefined;
+    const pick = pickCombatSkills(own.skills, this.body.data.skills, own.level, { handed, ...this.gear(), ignoreLevel: own.job >= 16, ...(areaSkills === undefined ? {} : { areaSkills }) });
+    if (withHunter) return { readySkills: [...pick.areas.slice(0, 1), ...pick.attacks].slice(0, MAX_READY_SKILLS), buffs: pick.buffs };
     // 2026-11-24 (owner): about 4 hunters in 10 fight with Auto Play's plain attacks only, the rest with their skills too
     return { readySkills: fightsPlain(this.key) ? [] : pick.attacks, buffs: pick.buffs };
   }
@@ -692,6 +722,79 @@ export class BotController {
       seeking: () => play.farm === 'running' && play.phase === 'seeking',
       takeBigKills: () => { const n = this.bigKills; this.bigKills = 0; return n; },
     };
+  }
+
+  /**
+   * 2026-12-09 (part 2): the Hunter for this bot (hunting without Auto Play), with its feed of the world's events: on
+   * `spot`'s field (none: round where it starts, a giant hunter's), in giants mode for a giant hunter. Needs the
+   * behaviour settings.
+   */
+  huntControl(spot?: Spot, giants = false): FarmControl {
+    const behaviour = this.w.settings.behaviour!;
+    const claims = new RealPlayerClaims((name) => this.w.botNames.has(name), () => this.body.world()?.nowMs() ?? 0);
+    const hooks = headlessHooks(this.body, this.partyHooks(), claims);
+    const monsters = this.w.monsters ??= new MonsterBook();
+    const world = this.body.world(), self = world?.self();
+    const hand = self === undefined || world === undefined ? null : world.handItem(self);
+    const kind3 = hand === null ? undefined : this.body.data.itemProps.get(hand)?.kind3;
+    const hunter = new Hunter(hooks, {
+      key: this.key,
+      level: () => this.body.own()?.level ?? this.body.spec.level,
+      traits: this.traits!,
+      ...(spot === undefined ? {} : { field: { center: spot.center, radius: spot.radius } }),
+      giants,
+      monsters,
+      levelOf: (m) => this.body.data.movers.get((m as Mover).added.index)?.level ?? 0,
+      ranged: kind3 !== undefined && RANGED_KINDS.has(kind3),
+      areaSkills: behaviour.hunt.areaSkills,
+      gatherFrom: behaviour.hunt.gatherFrom,
+      leaderTarget: () => this.leaderTarget(),
+      othersAt: () => this.otherBotsAt(),
+    }, this.w.random);
+    const feed = new AutoPlayFeed(hunter, this.body, claims);
+    this.hunter = hunter;
+    return {
+      get farm() { return hunter.farm; },
+      set farm(_value) { /* the Hunter's own */ },
+      start: (settings) => {
+        // a region reached on foot hunts in its own world (as Auto Play's `openWorlds`)
+        const open = autoPlayWorlds(this.w.region);
+        this.feed = feed;
+        const started = hunter.start(open === undefined ? settings : { ...settings, openWorlds: open });
+        if (!started) this.feed = undefined;
+        return started;
+      },
+      step: () => {
+        hunter.step();
+        leaveClaimedFocus(this.body, claims, () => hooks.disengage());
+      },
+      stop: (reason) => { hunter.stop(reason); this.feed = undefined; },
+      fighting: () => hunter.fighting(),
+      seeking: () => hunter.seeking(),
+      takeBigKills: () => { const n = this.bigKills; this.bigKills = 0; return n; },
+    };
+  }
+
+  /** 2026-12-09 (part 2): its party leader's target, when the leader is another bot in view. */
+  private leaderTarget(): number | null {
+    const party = this.body.spec.party;
+    const leader = party === undefined ? undefined : this.w.parties.leader(party);
+    if (leader === undefined || leader === this.key) return null;
+    const name = this.w.botNames.nameOf(leader), world = this.body.world();
+    if (name === undefined || world === undefined) return null;
+    for (const m of world.movers.values()) {
+      if (m.kind === 'player' && !m.isSelf && m.name === name) return m.dest?.targetId ?? null;
+    }
+    return null;
+  }
+
+  /** 2026-12-09 (part 2): where the other bots in view stand (a hunter roams away from them). */
+  private otherBotsAt(): Vec3[] {
+    const out: Vec3[] = [];
+    for (const m of this.body.world()?.movers.values() ?? []) {
+      if (m.kind === 'player' && !m.isSelf && this.w.botNames.has(m.name)) out.push(m.act.body.pos as Vec3);
+    }
+    return out;
   }
 
   /**

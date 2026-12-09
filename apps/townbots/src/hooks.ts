@@ -6,7 +6,8 @@
 import type { RealPlayerClaims } from './claims';
 import type { Vec3 } from '@flyffweb/protocol';
 import type { WorldMessage } from '@flyffweb/protocol';
-import type { AutoPlay, AutoPlayHooks } from '@flyffweb/client/src/world/autoplay/controller';
+import type { AutoPlayHooks } from '@flyffweb/client/src/world/autoplay/controller';
+import type { AutoPlayEvent } from '@flyffweb/client/src/world/autoplay/stopRules';
 import { NEVER_CHOSEN_RANKS } from '@flyffweb/client/src/world/autoplay/targets';
 import type { TargetMover } from '@flyffweb/client/src/world/autoplay/targets';
 import { bagIsFull } from '@flyffweb/client/src/world/autoplay/bag';
@@ -176,12 +177,15 @@ export function leaveClaimedFocus(p: BotParts, claims: RealPlayerClaims, disenga
   return true;
 }
 
+/** What the feed tells: Auto Play, or (2026-12-09, part 2) the Hunter. */
+export interface AutoPlaySink { onEvent(e: AutoPlayEvent): void }
+
 /** Tells Auto Play what the world played: `WorldScreen.autoPlayChanges` and `autoPlayMessage`, for a bot. */
 export class AutoPlayFeed {
   private lastExp: { level: number; exp: bigint | number } | null = null;
   private bagRevision = -1;
 
-  constructor(private readonly play: AutoPlay, private readonly p: BotParts, private readonly claims?: RealPlayerClaims) {}
+  constructor(private readonly play: AutoPlaySink, private readonly p: BotParts, private readonly claims?: RealPlayerClaims) {}
 
   /** A bundle's message, after the world applied it. */
   onMessage(objectId: number, value: WorldMessage): void {

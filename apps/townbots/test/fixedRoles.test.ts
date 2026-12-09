@@ -33,6 +33,13 @@ describe('fixed roles', () => {
   it('idles 10-25 minutes, patrols 20-60, hunts 1.5-4 hours (2026-12-02), keeps its shop open 20-40, then the same again', () => {
     expect(fixedDuration('idle', () => 0)).toBe(10 * MIN);
     expect(fixedDuration('idle', () => 0.999999)).toBeLessThan(25 * MIN + 1);
+  });
+
+  it("a hunter's run lasts runMin with behaviour (2026-12-09, part 2)", () => {
+    expect(fixedDuration('hunter', () => 0.5, [30, 60])).toBe(45 * MIN);
+    expect(fixedDuration('hunter', () => 0, [30, 60])).toBe(30 * MIN);
+    // only a hunter's run
+    expect(fixedDuration('idle', () => 0, [30, 60])).toBe(10 * MIN);
     expect(fixedDuration('patrol', () => 0)).toBe(20 * MIN);
     expect(fixedDuration('hunter', () => 0)).toBe(90 * MIN);
     expect(fixedDuration('hunter', () => 0.999999)).toBeLessThan(240 * MIN + 1);

@@ -132,6 +132,36 @@ describe('FarmRole: hunters that do not look alike (owner 2026-11-24)', () => {
   });
 });
 
+describe('FarmRole: a hunter that roams (2026-12-09, part 2: the Hunter)', () => {
+  function roamer(random: () => number = () => 0.5) {
+    const io = fakeIo(random);
+    io.items.set(5, item(5, 2000, 50));
+    const farm = fakeFarm();
+    const role = new FarmRole(SPOT, ROUTE, { potions: [2000], readySkills: [], buffs: [] }, io, () => farm, () => 40 * MIN, { roams: true });
+    return { io, farm, role };
+  }
+
+  it('never jumps while it looks for monsters', () => {
+    const { farm, role, io } = roamer();
+    for (let i = 0; i < 6; i++) role.tick();
+    expect(farm.started).toHaveLength(1);
+    farm.isSeeking = true;
+    for (let t = 0; t <= 120_000; t += 500) { io.t = t; role.tick(); }
+    expect(io.calls.filter((c) => c === 'jump')).toHaveLength(0);
+  });
+
+  it("spreads to 0.3-0.8 of the field's radius when it roams", () => {
+    for (const r of [0, 0.25, 0.5, 0.75, 0.999]) {
+      const { farm, role, io } = roamer(() => r);
+      for (let i = 0; i < 6; i++) role.tick();
+      expect(farm.started).toHaveLength(1);
+      const off = Math.hypot(io.pos[0] - 100, io.pos[2] - 100);
+      expect(off).toBeGreaterThanOrEqual(0.3 * SPOT.radius - 1e-9);
+      expect(off).toBeLessThanOrEqual(0.8 * SPOT.radius + 1e-9);
+    }
+  });
+});
+
 describe('FarmRole: how long it farmed (2026-11-24, for the recovery)', () => {
   it('counts the time Auto Play ran at the spot', () => {
     const { role, io } = farmRole();
