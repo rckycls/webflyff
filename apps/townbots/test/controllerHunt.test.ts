@@ -24,6 +24,38 @@ function hunter(o: Partial<RigOptions> = {}) {
   return c;
 }
 
+/** The region with a shop NPC: a town trip has a stop. */
+const tripRegion = { ...region, places: { ...region.places, npcs: [{ pos: [505, 20, 520], kind: 'shop' }] } } as unknown as Region;
+
+describe('BotController: town trips between hunts (behaviour)', () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-09T08:00:00Z')); });
+  afterEach(() => { vi.useRealTimers(); });
+  const trips = (logs: string[]): string[] => logs.filter((l) => /: (town trip|farming)/.test(l)).map((l) => (l.includes('town trip') ? 'trip' : 'farm'));
+
+  it('the first role after entering is a trip', () => {
+    const c = controllerRig({ at: LODESTAR, worldId: 1, region: tripRegion, clear: () => true, world: true, spec: { role: 'hunter', level: 50, job: 1 }, behaviour: behaviour() });
+    c.run(1000);
+    expect(trips(c.logs)).toEqual(['trip']);
+    expect(c.controller.role()).toBe('wandering');
+    // to the shop NPC, then out to its field
+    c.run(120_000, () => c.controller.role() === 'farming');
+    expect(c.controller.role()).toBe('farming');
+    expect(c.walks.some((w) => { const [x, , z] = w.split(',').map(Number) as [number, number, number]; return Math.hypot(x - 505, z - 520) <= 3.5; })).toBe(true);
+    // without behaviour: farming at once, as before
+    const plain = controllerRig({ at: LODESTAR, worldId: 1, region: tripRegion, clear: () => true, world: true, spec: { role: 'hunter', level: 50, job: 1 } });
+    plain.run(1000);
+    expect(trips(plain.logs)).toEqual(['farm']);
+  });
+
+  it('a hunter goes trip, farm, trip', () => {
+    const b = behaviour();
+    b.hunt.runMin = [2, 2];
+    const c = controllerRig({ at: LODESTAR, worldId: 1, region: tripRegion, clear: () => true, world: true, spec: { role: 'hunter', level: 50, job: 1 }, behaviour: b });
+    c.run(10 * 60_000, () => trips(c.logs).length >= 4);
+    expect(trips(c.logs).slice(0, 4)).toEqual(['trip', 'farm', 'trip', 'farm']);
+  });
+});
+
 describe('BotController: hunting with the Hunter (behaviour)', () => {
   beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-09T08:00:00Z')); });
   afterEach(() => { vi.useRealTimers(); });

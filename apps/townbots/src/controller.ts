@@ -29,7 +29,7 @@ import { pickCombatSkills } from './combat';
 import type { Gear } from './combat';
 import { FIXED_FALLBACK_MS, FIXED_ROLE, HUNT_FALLBACK_MS, HuntRecovery, StandRole, TrapEscape, VendorRelog, autoPlayWorlds, fixedDuration, homeItem, needsArrival, fallbackMs, vendorBreakMs } from './fixedRoles';
 import { RolePlanner } from './roles';
-import { FarmRole, SpotBook } from './roles/farm';
+import { FarmRole, SpotBook, favouriteSpot } from './roles/farm';
 import type { FarmPlan } from './roles/farm';
 import { EntryWalk } from './roles/entry';
 import { GiantRole } from './roles/giants';
@@ -38,6 +38,7 @@ import { ShopRole } from './roles/shop';
 import { nextShopSpot, nextTitle, pricesInNines, runPrices, vendorGreed } from './roles/vendorPlay';
 import { AfkRole, UpgradeRole, WanderRole } from './roles/town';
 import type { TownHabits } from './roles/town';
+import { TownTripRole, planTrip } from './roles/trip';
 import { areaOf } from './habits/areas';
 import type { FarmControl, RoleIo, RoleRunner } from './roles/types';
 import { groundDistance } from './roles/types';
@@ -513,6 +514,9 @@ export class BotController {
     const own = this.body.spec.role;
     if (own !== undefined) {
       if (own === 'hunter' && last instanceof FarmRole && this.hunts.ended(last.farmedMs(), false) === 'home') this.goHome();
+      // 2026-12-09 (part 2): with the behaviour settings a hunter's roles go trip, farming, trip...: a town trip after it
+      // enters and after each hunt (a death or a walk home: farming as before)
+      else if (own === 'hunter' && this.w.settings.behaviour !== undefined && (last instanceof FarmRole || (last === undefined && !switching))) this.townTrip();
       // 2026-11-25 (final review): a giant hunter whose walks out got stuck twice in a row (`GiantRole.stuck`) goes home too
       else if (own === 'giants' && last instanceof GiantRole && last.stuck()) this.goHome('two walks out to giants got stuck');
       else if (own === 'vendor' && last instanceof ShopRole) this.vendorAfter(last);
@@ -529,6 +533,16 @@ export class BotController {
     }
     this.runner = runner;
     this.w.log(`${this.name}: ${runner.role}`);
+  }
+
+  /** 2026-12-09 (part 2): a town trip of the behaviour's `tripStops` stops, of what the region has (`planTrip`). */
+  private townTrip(): void {
+    const b = this.w.settings.behaviour!.habits, places = this.w.region.places, io = this.io(), random = this.w.random;
+    const stops = planTrip(places, b.tripStops[0] + Math.floor(random() * (b.tripStops[1] - b.tripStops[0] + 1)), random, b.browseShops);
+    const npc = places.upgradeNpc, items = this.w.settings.items.upgrade;
+    const upgrade = npc === undefined ? undefined : (): RoleRunner => new UpgradeRole(npc.pos, items, io, () => 60_000 + random() * 120_000);
+    this.runner = new TownTripRole(stops, io, b, upgrade);
+    this.w.log(`${this.name}: town trip (${stops.map((s) => s.kind).join(', ') || 'no stop'})`);
   }
 
   /**
@@ -623,7 +637,10 @@ export class BotController {
         const only = spec.role === 'hunter' ? spec.spots : undefined;
         // a party hunts one field, with room for all its members
         const party = spec.party;
-        const spot = party === undefined ? this.w.spots.take(this.key, spec.level, only)
+        // 2026-12-09 (part 2): with the behaviour settings a hunt goes to the bot's favourite field at the behaviour's odds
+        const b = settings.behaviour;
+        const favourite = party === undefined && b !== undefined && this.w.random() < b.hunt.favourite ? favouriteSpot(places.spots, this.key, spec.level, only) : undefined;
+        const spot = party === undefined ? this.w.spots.take(this.key, spec.level, only, 1, favourite)
           : this.w.parties.spotFor(party, this.key, () => this.w.spots.take(`party:${party}`, spec.level, only, this.w.parties.size(party)));
         if (spot === undefined) return undefined;
         // 2026-12-09 (part 2): with the behaviour settings it hunts with the Hunter, roaming its field; a party's support

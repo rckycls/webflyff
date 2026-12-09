@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AutoPlaySettings } from '@flyffweb/client/src/world/autoplay/settings';
-import { FarmRole, SpotBook, farmSettings } from '../src/roles/farm';
+import { FarmRole, SpotBook, farmSettings, favouriteSpot } from '../src/roles/farm';
 import type { Spot } from '../src/settings';
 import { fakeFarm, fakeIo, item } from './fakeIo';
 import { MOT_BASE_SIT } from '../src/roles/farm';
@@ -382,6 +382,27 @@ describe('FarmRole: a party support (2026-11-24)', () => {
 });
 
 describe('SpotBook', () => {
+  it('prefers its favourite spot when it has room (2026-12-09, part 2)', () => {
+    const a: Spot = { ...SPOT, id: 'a', max: 1 }, b: Spot = { ...SPOT, id: 'b', max: 1 }, c: Spot = { ...SPOT, id: 'c', max: 1 };
+    const high: Spot = { ...SPOT, id: 'h', minLevel: 50, maxLevel: 60 };
+    const book = new SpotBook([a, b, c, high], () => 0);
+    expect(book.take('x', 5, undefined, 1, 'c')?.id).toBe('c');
+    // full: as before (the least held, then by random)
+    expect(book.take('y', 5, undefined, 1, 'c')?.id).toBe('a');
+    // a favourite that does not fit its level is not given
+    expect(book.take('z', 5, undefined, 1, 'h')?.id).toBe('b');
+    // the favourite: a fixed pick by the key among the spots that fit its level (and its own spots, as a hunter)
+    const all = [a, b, c, high];
+    expect(favouriteSpot(all, 'acc1', 5)).toBe(favouriteSpot(all, 'acc1', 5));
+    const picks = new Set(Array.from({ length: 20 }, (_, i) => favouriteSpot(all, `acc${i}`, 5)));
+    expect([...picks].every((id) => id === 'a' || id === 'b' || id === 'c')).toBe(true);
+    expect(picks.size).toBeGreaterThan(1);
+    expect(favouriteSpot(all, 'acc1', 5, ['b'])).toBe('b');
+    expect(favouriteSpot([high], 'acc1', 5)).toBeUndefined();
+    // a hunter whose own spots do not fit its level: any of them
+    expect(favouriteSpot(all, 'acc1', 5, ['h'])).toBe('h');
+  });
+
   it('gives a spot that fits the level, at most two bots each', () => {
     const book = new SpotBook([SPOT]);
     expect(book.take('a', 9)?.id).toBe('north');

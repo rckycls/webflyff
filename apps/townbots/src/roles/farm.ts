@@ -4,6 +4,7 @@
 import type { Vec3 } from '@flyffweb/protocol';
 import { defaultSettings } from '@flyffweb/client/src/world/autoplay/settings';
 import type { AutoPlaySettings } from '@flyffweb/client/src/world/autoplay/settings';
+import { keyHash } from '../persona';
 import type { Behaviour, Spot } from '../settings';
 import { HabitAsk } from '../habits/ask';
 import type { HabitKind } from '../habits/book';
@@ -355,6 +356,17 @@ export class FarmRole implements RoleRunner {
 }
 
 /**
+ * 2026-12-09 (bot service part 2): a bot's favourite field, a fixed pick by its key among the spots that fit its level
+ * (a hunter's own spots, `only`: one that fits when there is one, else any of them, as `SpotBook.take`); none fits: none.
+ */
+export function favouriteSpot(spots: readonly Spot[], key: string, level: number, only?: readonly string[]): string | undefined {
+  const mine = spots.filter((spot) => only === undefined || only.includes(spot.id));
+  const fits = mine.filter((spot) => level >= spot.minLevel && level <= spot.maxLevel);
+  const pool = fits.length > 0 || only === undefined ? fits : mine;
+  return pool.length === 0 ? undefined : pool[keyHash(`${key}:field`) % pool.length]!.id;
+}
+
+/**
  * The field spots and who farms where: at most a spot's `max` bots on it, the spot fitting the bot's level. A hunter
  * (2026-11-24) is given only its own spots (`only`): one that fits its level if there is one, else any of them.
  */
@@ -364,13 +376,19 @@ export class SpotBook {
 
   constructor(private readonly spots: readonly Spot[], private readonly random: () => number = Math.random) {}
 
-  take(bot: string, level: number, only?: readonly string[], weight = 1): Spot | undefined {
+  /** 2026-12-09 (part 2): `prefer`, the bot's favourite spot: given when it is one the bot may have now (room, its level). */
+  take(bot: string, level: number, only?: readonly string[], weight = 1, prefer?: string): Spot | undefined {
     this.release(bot);
     // a party bigger than a spot takes the whole spot (when it is free)
     const room = this.spots.filter((spot) => (only === undefined || only.includes(spot.id)) && this.count(spot.id) + Math.min(weight, spot.max) <= spot.max);
     const fits = room.filter((spot) => level >= spot.minLevel && level <= spot.maxLevel);
     const free = fits.length > 0 || only === undefined ? fits : room;
     if (free.length === 0) return undefined;
+    const favourite = prefer === undefined ? undefined : free.find((spot) => spot.id === prefer);
+    if (favourite !== undefined) {
+      this.taken.set(bot, { spot: favourite.id, weight: Math.min(weight, favourite.max) });
+      return favourite;
+    }
     const least = Math.min(...free.map((spot) => this.count(spot.id)));
     const choices = free.filter((spot) => this.count(spot.id) === least);
     const spot = choices[Math.min(choices.length - 1, Math.floor(this.random() * choices.length))]!;
