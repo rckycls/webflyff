@@ -17,13 +17,17 @@ import { between } from './types';
 
 const MIN = 60_000;
 
-/** 2026-12-09 (part 2): the Motion window's Sit (`MOT_BASE_SIT`); played again, the bot stands up. */
-export const MOT_BASE_SIT = 2;
 /** A sitting bot stands up at this HP ratio, when hit, or after this long (ms). */
 const SIT_UNTIL_HP = 0.95;
 const SIT_MAX_MS = 3 * MIN;
 /** The book said no to sitting: it asks again after this long (ms). */
 const SIT_AGAIN_MS = 30_000;
+/**
+ * 2026-12-10 (final review): a sit or a stand-up sent waits this long for the World's answer (the SIT flag) before it is
+ * sent again; one refused (hurt, attacking) is tried again at the next step. The Sit toggle played blind stayed seated
+ * when the stand-up was refused (hurt: just hit) and sat a bot down whose sit had been refused.
+ */
+const SIT_RETRY_MS = 2000;
 /** An emote's hold (ms), and how long after its level-up or big kill it may still come (ms). */
 const EMOTE_MS = 10_000;
 const CHEER_WITHIN_MS = 30_000;
@@ -129,6 +133,9 @@ export class FarmRole implements RoleRunner {
   private resting: { kind: 'break' | 'sit' | 'emote'; until: number } | null = null;
   private cheerBy = 0;
   private sitAgainAt = 0;
+  /** 2026-12-10 (final review): when a sit or stand-up may be sent again, and whether it is standing up after a rest. */
+  private sitRetryAt = 0;
+  private standingUp = false;
 
   constructor(
     private readonly spot: Spot,
@@ -287,6 +294,11 @@ export class FarmRole implements RoleRunner {
    * says yes, the Hunter paused for it (it still fights what hits it).
    */
   private habitStep(farm: FarmControl, now: number, bigKills: number): void {
+    if (this.standingUp) {
+      // up once the World says so and no sit sent is still on its way
+      if (this.io.dead() || (!this.io.sitting() && now >= this.sitRetryAt)) this.standingUp = false;
+      else this.sitTo(false, now);
+    }
     const h = this.opts.habits;
     if (h === undefined || farm.farm !== 'running') return;
     const hunter = h.hunter();
@@ -297,6 +309,7 @@ export class FarmRole implements RoleRunner {
       const r = this.resting;
       // sitting, it stands up when hit, at 95 % HP or after 3 minutes; a break or an emote lasts its time
       if (r.kind === 'sit' ? farm.fighting() || this.io.hpRatio() >= SIT_UNTIL_HP || now >= r.until : now >= r.until) this.endHabit();
+      else if (r.kind === 'sit') this.sitTo(true, now);
       return;
     }
     if (farm.fighting()) return;
@@ -307,8 +320,11 @@ export class FarmRole implements RoleRunner {
       this.begin(hunter, 'emote', 'emote', EMOTE_MS, (ok) => { if (ok) this.io.motion(motion); });
     } else if (this.io.hpRatio() * 100 < b.sitBelow && now >= this.sitAgainAt && !this.holdsPotion()) {
       this.begin(hunter, 'sit', 'sit', SIT_MAX_MS, (ok) => {
-        if (ok) this.io.motion(MOT_BASE_SIT);
-        else this.sitAgainAt = this.io.now() + SIT_AGAIN_MS;
+        if (ok) {
+          this.standingUp = false;
+          this.sitRetryAt = 0;
+          this.sitTo(true, this.io.now());
+        } else this.sitAgainAt = this.io.now() + SIT_AGAIN_MS;
       });
     } else if (this.breaks?.due(now) === true) {
       const stand = this.io.random() < STAND_ODDS;
@@ -333,11 +349,21 @@ export class FarmRole implements RoleRunner {
   /** The habit is over (its time, the role's end, a death, the walk home): a sitting bot stands, the Hunter hunts again, the hold goes. */
   private endHabit(): void {
     if (this.resting !== null) {
-      if (this.resting.kind === 'sit' && !this.io.dead()) this.io.motion(MOT_BASE_SIT);
+      if (this.resting.kind === 'sit' && !this.io.dead()) {
+        this.standingUp = true;
+        this.sitRetryAt = 0;
+        this.sitTo(false, this.io.now());
+      }
       this.opts.habits?.hunter()?.pause(false);
       this.resting = null;
     }
     this.hold.end();
+  }
+
+  /** Down or up as `down` says: sent when it may and is not so already, again after 2 s while the World has not done it. */
+  private sitTo(down: boolean, now: number): void {
+    if (this.io.sitting() === down || now < this.sitRetryAt) return;
+    if (this.io.sit(down)) this.sitRetryAt = now + SIT_RETRY_MS;
   }
 
   /** Whether it holds one of its HP potions. */

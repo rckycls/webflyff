@@ -55,6 +55,15 @@ describe('hunter tactics (2026-12-09 part 2)', () => {
     expect(mid[0]).toBeCloseTo(-8);
   });
 
+  it('at the edge with the monsters inside, the away point still moves it (final review)', () => {
+    const field = { center: [0, 0, 0] as Vec3, radius: 30 };
+    const edge: Vec3 = [28, 0, 0], mean: Vec3 = [24.5, 0, 0.5];
+    const p = awayPoint(edge, [[24, 0, 0], [25, 0, 1]], field, 8);
+    expect(flat(p, field.center)).toBeLessThanOrEqual(0.9 * 30 + 1e-9);
+    expect(flat(p, edge)).toBeGreaterThanOrEqual(4);
+    expect(flat(p, mean)).toBeGreaterThan(flat(edge, mean));
+  });
+
   it('a ranged bot steps back only when its target is close', () => {
     const random = seeded(3);
     for (let i = 0; i < 50; i++) {

@@ -152,6 +152,23 @@ describe('the Hunter (2026-12-09 part 2)', () => {
     expect(f.skills).toEqual([0]);
   });
 
+  it('uses its area skill while two or more monsters hit it, not with one (final review)', () => {
+    const run = (hitters: number[]): number[] => {
+      const monsters = [{ id: 10, pos: [101, 0, 100] as Vec3 }, { id: 11, pos: [100, 0, 101] as Vec3 }];
+      const { f, h } = hunt({ monsters, ready: [0, 1], skillIds: { 0: 9001, 1: 9002 }, setup: { areaSkills: [9001] } });
+      for (let t = 0; t <= 10_000; t += 100) {
+        f.at(t);
+        if (t % 1000 === 0) { weHit(h, 10); for (const id of hitters) hitBy(h, id); }
+        const before = f.skills.length;
+        h.step();
+        if (f.skills.length > before) h.onEvent({ kind: 'skillOk', skillIndex: f.skills.at(-1)! });
+      }
+      return f.skills;
+    };
+    expect(run([10, 11])).toContain(0);
+    expect(run([10])).not.toContain(0);
+  });
+
   it("helps its party leader's target", () => {
     const book = new MonsterBook();
     book.claim('leader', 11, [110, 0, 100], 0);

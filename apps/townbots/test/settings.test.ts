@@ -557,6 +557,10 @@ describe('the bot service settings', () => {
     broken(/behaviour\.hunt\.areaSkills\[0\]/, (b) => { (b.hunt.areaSkills as unknown[]) = ['x']; });
     broken(/behaviour\.habits\.afk/, (b) => { b.habits.afk = [0, 5]; });
     broken(/behaviour\.hunt\.gather/, (b) => { b.hunt.gather = [2.5, 4]; });
+    // final review: Cheer (26) needs a focused player, Sit (2) toggles, 24 is no motion
+    broken(/behaviour\.habits\.emote\[0\].*plain motion/, (b) => { b.habits.emote = [26, 10]; });
+    broken(/behaviour\.habits\.emote\[1\].*plain motion/, (b) => { b.habits.emote = [10, 2]; });
+    broken(/behaviour\.habits\.emote\[0\].*plain motion/, (b) => { b.habits.emote = [24]; });
   });
 
   it('reads worker groups that hold every region once', () => {

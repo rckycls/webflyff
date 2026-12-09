@@ -35,13 +35,16 @@ export interface FakeIo extends RoleIo {
   hp: number;
   /** 2026-12-09 (part 2): a real player's fight near the bot (`fightNear`), none unless set. */
   fight: Vec3 | undefined;
+  /** 2026-12-10 (final review): whether it sits, and whether a sit or a stand-up is refused (hurt, attacking). */
+  isSitting: boolean;
+  sitRefused: boolean;
 }
 
 export function fakeIo(random: () => number = () => 0.5): FakeIo {
   const io: FakeIo = {
     t: 0, pos: [0, 0, 0], isDead: false, isCombat: false, places: new PlaceBook(), dest: null, items: new Map(), calls: [], dropped: [],
     playersNear: false, stuck: false, putBackCount: 0, logs: [], trappedCount: 0, moveText: 'run 0.100',
-    habitOk: () => true, habitLater: false, asks: [], answers: [], hp: 1, fight: undefined,
+    habitOk: () => true, habitLater: false, asks: [], answers: [], hp: 1, fight: undefined, isSitting: false, sitRefused: false,
     now: () => io.t,
     random,
     position: () => io.pos,
@@ -58,6 +61,13 @@ export function fakeIo(random: () => number = () => 0.5): FakeIo {
     combatStance: () => { if (!io.isCombat) { io.calls.push('combat'); io.isCombat = true; } },
     peaceStance: () => { if (io.isCombat) { io.calls.push('peace'); io.isCombat = false; } },
     motion: (id) => io.calls.push(`motion ${id}`),
+    sitting: () => io.isSitting,
+    sit: (down) => {
+      if (io.sitRefused || io.isSitting === down) return false;
+      io.calls.push(down ? 'sit' : 'stand');
+      io.isSitting = down;
+      return true;
+    },
     revive: () => io.calls.push('revive'),
     bag: () => io.items,
     sendUpgrade: (item, material) => io.calls.push(`upgrade ${item} ${material}`),

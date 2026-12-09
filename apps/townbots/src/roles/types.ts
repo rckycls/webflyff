@@ -55,6 +55,13 @@ export interface RoleIo {
   peaceStance(): void;
   /** A motion of the Motion window, by its `MOT_BASE_*` id. */
   motion(id: number): void;
+  /** 2026-12-10 (final review): whether it sits (the SIT flag, set when the World has answered). */
+  sitting(): boolean;
+  /**
+   * 2026-12-10 (final review): SITDOWN (`down`) or STANDUP, as the Motion window's Sit, when the bot may (not hurt,
+   * attacking, jumping or in an action: `canToggleSit`) and is not so already; true when sent.
+   */
+  sit(down: boolean): boolean;
   /** REVIVAL_TO_LODESTAR, as the revive window's button. */
   revive(): void;
   /** The bag by object id. */

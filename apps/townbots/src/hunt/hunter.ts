@@ -432,7 +432,9 @@ export class Hunter implements FarmControl {
   private attackStep(now: number): void {
     const h = this.hooks;
     if (now < this.castWait || h.chainBusy()) return;
-    const slot = pickAttack(this.attacks, (i) => this.usable(i, now), this.lastAttack, this.setup.traits.plainHits, this.random);
+    // 2026-12-10 (final review): two or more on it, its area skill when ready (not only at a gather's end; not in giants mode)
+    const area = this.setup.giants !== true && this.hittingUs.size >= 2 ? this.areaSlot(now) : null;
+    const slot = area ?? pickAttack(this.attacks, (i) => this.usable(i, now), this.lastAttack, this.setup.traits.plainHits, this.random);
     if (slot === null) {
       this.castWait = now + PLAIN_MS;
       if (h.holdsWand() && !this.wandHeld) {

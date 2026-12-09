@@ -4,7 +4,6 @@ import { FarmRole, SpotBook, farmSettings, favouriteSpot } from '../src/roles/fa
 import { pickRoute } from '../src/roles/route';
 import type { Places, Spot } from '../src/settings';
 import { fakeFarm, fakeIo, item } from './fakeIo';
-import { MOT_BASE_SIT } from '../src/roles/farm';
 import { traitsOf } from '../src/traits';
 import type { Traits } from '../src/traits';
 import { BEHAVIOUR } from './fakeBehaviour';
@@ -227,7 +226,7 @@ describe('FarmRole: field habits (2026-12-09, part 2: breaks, sitting, emotes, o
   });
 
   it('sits to heal when low with no potion and stands up when hit', () => {
-    const sit = `motion ${MOT_BASE_SIT}`;
+    const count = (call: string): number => io.calls.filter((c) => c === call).length;
     // with a potion it never sits
     const potioned = habitual();
     potioned.io.hp = 0.3;
@@ -239,25 +238,58 @@ describe('FarmRole: field habits (2026-12-09, part 2: breaks, sitting, emotes, o
     runTo(5000);
     expect(io.asks).toHaveLength(1);
     expect(io.asks[0]).toMatchObject({ habit: 'sit', holdMs: 3 * MIN });
-    expect(io.calls.filter((c) => c === sit)).toHaveLength(1);
+    expect([count('sit'), count('stand'), io.isSitting]).toEqual([1, 0, true]);
     expect(hunter.paused).toEqual([true]);
     io.hp = 0.7;
     runTo(now() + 20_000);
-    expect(io.calls.filter((c) => c === sit)).toHaveLength(1);
-    // hit: it stands up (the motion again) and fights
+    expect([count('sit'), count('stand')]).toEqual([1, 0]);
+    // hit: it stands up and fights
     farm.isFighting = true;
     runTo(now());
-    expect(io.calls.filter((c) => c === sit)).toHaveLength(2);
+    expect([count('sit'), count('stand'), io.isSitting]).toEqual([1, 1, false]);
     expect(hunter.paused).toEqual([true, false]);
     expect(io.calls.filter((c) => c === 'habitDone')).toHaveLength(1);
     // low again after the fight: it sits, and stands up at 95 % HP
     farm.isFighting = false;
     io.hp = 0.4;
     runTo(now() + 2000);
-    expect(io.calls.filter((c) => c === sit)).toHaveLength(3);
+    expect([count('sit'), count('stand'), io.isSitting]).toEqual([2, 1, true]);
     io.hp = 0.95;
     runTo(now() + 2000);
-    expect(io.calls.filter((c) => c === sit)).toHaveLength(4);
+    expect([count('sit'), count('stand'), io.isSitting]).toEqual([2, 2, false]);
+  });
+
+  it('hit while hurt, it stands up as soon as it may (final review)', () => {
+    const { io, farm, hunter, runTo, now } = habitual({}, false);
+    io.hp = 0.4;
+    runTo(5000);
+    expect(io.isSitting).toBe(true);
+    // hurt: the stand-up is refused at first
+    io.sitRefused = true;
+    farm.isFighting = true;
+    runTo(now() + 2000);
+    expect(io.isSitting).toBe(true);
+    expect(hunter.paused).toEqual([true, false]);
+    io.sitRefused = false;
+    runTo(now() + 1000);
+    expect(io.isSitting).toBe(false);
+    expect(io.calls.filter((c) => c === 'stand')).toHaveLength(1);
+  });
+
+  it('a refused sit is tried again, and the rest ends standing (final review)', () => {
+    const { io, runTo, now } = habitual({}, false);
+    io.sitRefused = true;
+    io.hp = 0.4;
+    runTo(5000);
+    expect(io.asks.map((a) => a.habit)).toEqual(['sit']);
+    expect(io.isSitting).toBe(false);
+    io.sitRefused = false;
+    runTo(now() + 3000);
+    expect(io.isSitting).toBe(true);
+    io.hp = 0.95;
+    runTo(now() + 5000);
+    expect(io.isSitting).toBe(false);
+    expect(io.calls.filter((c) => c === 'sit')).toHaveLength(1);
   });
 
   it('cheers after a level-up only when the book allows', () => {
@@ -277,7 +309,7 @@ describe('FarmRole: field habits (2026-12-09, part 2: breaks, sitting, emotes, o
     hunter.levelUps = 1;
     runTo(now() + 2000);
     expect(io.asks[1]).toMatchObject({ habit: 'emote', holdMs: 10_000 });
-    // one of the behaviour's emotes (26 or 10: the second at 0.5)
+    // one of the behaviour's emotes (20 or 10: the second at 0.5)
     expect(io.calls).toContain('motion 10');
     expect(hunter.paused).toEqual([true]);
     runTo(io.asks[1]!.t + 11_000);

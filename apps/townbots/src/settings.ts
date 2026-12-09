@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { chatBytes, isGameText, validateCharacterName } from '@flyffweb/protocol';
 import type { Vec3 } from '@flyffweb/protocol';
+import { MotId, motionProp } from '@flyffweb/client/src/world/motion/motionTable';
 import type { NameWords } from './names';
 import { townNodes } from './townGraph';
 import type { VendorPlay } from './roles/vendorPlay';
@@ -331,6 +332,20 @@ function str(value: unknown, path: string): string {
 function int(value: unknown, path: string, min: number, max = Number.MAX_SAFE_INTEGER): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) fail(path, `must be a whole number from ${min} to ${max}`);
   return value;
+}
+
+/**
+ * 2026-12-10 (final review): the Motion window's motions that are no emote for a bot: a toggle, a teleport, or one that
+ * needs a focused player (a bot has none: Cheer did nothing).
+ */
+const NOT_EMOTES: ReadonlySet<number> = new Set([MotId.BATTLE, MotId.SIT, MotId.PICKUP, MotId.ESCAPE, MotId.CHEER, MotId.AUTOATTACK, MotId.COUPLE]);
+
+function emoteId(value: unknown, path: string): number {
+  const id = int(value, path, 1, 100);
+  if (motionProp(id) === undefined || NOT_EMOTES.has(id)) {
+    fail(path, `${id} is not a plain motion of the Motion window (not Combat Stance, Sit, Pickup, Escape, Cheer, Auto Attack or Propose)`);
+  }
+  return id;
 }
 
 function num(value: unknown, path: string): number {
@@ -745,7 +760,7 @@ function behaviourOf(value: unknown, path: string): Behaviour {
       tripStops: range(k.tripStops, `${r}.tripStops`, 1, 10, true), npcSec: above0(k.npcSec, `${r}.npcSec`, 600),
       browseShops: range(k.browseShops, `${r}.browseShops`, 1, 10, true), browseSec: above0(k.browseSec, `${r}.browseSec`, 600),
       watchSec: above0(k.watchSec, `${r}.watchSec`, 600),
-      emote: arr(k.emote, `${r}.emote`).map((v, i) => int(v, `${r}.emote[${i}]`, 1, 100)),
+      emote: arr(k.emote, `${r}.emote`).map((v, i) => emoteId(v, `${r}.emote[${i}]`)),
     },
   };
 }

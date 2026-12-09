@@ -75,6 +75,14 @@ describe('BotController: hunting with the Hunter (behaviour)', () => {
     expect(c.logs.join('\n')).not.toContain('would not start');
   });
 
+  it("the Hunter's walks are sent to the World, as every bot walk (final review)", () => {
+    const c = hunter({ behaviour: behaviour() });
+    const walks = c.walks.length;
+    c.run(60_000);
+    expect(c.walks.length - walks).toBeGreaterThanOrEqual(3);
+    expect(c.unsent).toEqual([]);
+  });
+
   it('without behaviour it hunts with Auto Play and jumps while it looks, as before', () => {
     const c = hunter();
     expect(c.controller.role()).toBe('farming');

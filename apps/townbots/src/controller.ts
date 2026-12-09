@@ -5,9 +5,9 @@ import type { InventoryItem, Vec3 } from '@flyffweb/protocol';
 import { encodeDuelNo, encodePVendorClose, encodePVendorOpen, encodeRefuse, encodeRegisterPVendorItem } from '@flyffweb/protocol';
 import { AutoPlay } from '@flyffweb/client/src/world/autoplay/controller';
 import { defaultSettings } from '@flyffweb/client/src/world/autoplay/settings';
-import { useMotion } from '@flyffweb/client/src/world/motion/motionRules';
+import { canToggleSit, useMotion } from '@flyffweb/client/src/world/motion/motionRules';
 import { MotId } from '@flyffweb/client/src/world/motion/motionTable';
-import { ObjSta, ObjStaF } from '@flyffweb/client/src/world/sim/constants';
+import { ActMsg, ObjSta, ObjStaF } from '@flyffweb/client/src/world/sim/constants';
 import { isDie } from '@flyffweb/client/src/world/WorldState';
 import type { Mover, WorldChanges } from '@flyffweb/client/src/world/WorldState';
 import { isFrozen } from '@flyffweb/client/src/world/gmModes';
@@ -763,7 +763,9 @@ export class BotController {
   huntControl(spot?: Spot, giants = false): FarmControl {
     const behaviour = this.w.settings.behaviour!;
     const claims = new RealPlayerClaims((name) => this.w.botNames.has(name), () => this.body.world()?.nowMs() ?? 0);
-    const hooks = headlessHooks(this.body, this.partyHooks(), claims);
+    // 2026-12-10 (final review): its walks (roam, back off, kite, stop) sent as every bot walk (`botWalkTo`: DESTPOS, a
+    // sitting bot stood up first); Auto Play's own hook keeps the screen's way, which the World is not told of
+    const hooks = { ...headlessHooks(this.body, this.partyHooks(), claims), walkTo: (pos: Vec3) => this.body.walkTo(pos) };
     const monsters = this.w.monsters ??= new MonsterBook();
     const world = this.body.world(), self = world?.self();
     const hand = self === undefined || world === undefined ? null : world.handItem(self);
@@ -1063,6 +1065,13 @@ export class BotController {
       combatStance: () => { if (((self()?.act.stateFlag ?? 0) & ObjStaF.COMBAT) === 0) motion(MotId.BATTLE); },
       peaceStance: () => { if (((self()?.act.stateFlag ?? 0) & ObjStaF.COMBAT) !== 0) motion(MotId.BATTLE); },
       motion,
+      sitting: () => ((self()?.act.stateFlag ?? 0) & ObjStaF.SIT) !== 0,
+      sit: (down) => {
+        const s = self(), session = body.session;
+        if (s === undefined || session === undefined || !canToggleSit(s.act) || ((s.act.stateFlag & ObjStaF.SIT) !== 0) === down) return false;
+        session.sendMotion(down ? ActMsg.SITDOWN : ActMsg.STANDUP);
+        return true;
+      },
       revive: () => body.session?.sendRevivalToLodestar(),
       bag: () => this.bag(),
       sendUpgrade: (item, material) => body.session?.sendUpgrade('enchant', item, material),

@@ -30,17 +30,34 @@ function inside(p: Vec3, field: Field): Vec3 {
   return [field.center[0] + (dx / d) * max, p[1], field.center[2] + (dz / d) * max];
 }
 
-/** `dist` m away from the mean of `from`, kept inside 0.9 × the field's radius. */
+/** Turns of the away way tried when the field's edge cuts it short, the nearest first, up to a quarter turn (along the edge). */
+const AWAY_TURNS = [0, Math.PI / 6, -Math.PI / 6, Math.PI / 3, -Math.PI / 3, Math.PI / 2, -Math.PI / 2];
+
+/**
+ * `dist` m away from the mean of `from`, kept inside 0.9 × the field's radius. 2026-12-10 (final review): where the edge
+ * cuts that way under half of `dist` (a bot near the edge with its monsters inside barely moved), the nearest turn of
+ * it that goes at least half and ends farther from them; none: the straight way, cut short.
+ */
 export function awayPoint(at: Vec3, from: readonly Vec3[], field: Field, dist: number): Vec3 {
   let dx = 0, dz = 0;
+  let mean: [number, number] | undefined;
   if (from.length > 0) {
-    const mx = from.reduce((s, p) => s + p[0], 0) / from.length, mz = from.reduce((s, p) => s + p[2], 0) / from.length;
-    dx = at[0] - mx; dz = at[2] - mz;
+    mean = [from.reduce((s, p) => s + p[0], 0) / from.length, from.reduce((s, p) => s + p[2], 0) / from.length];
+    dx = at[0] - mean[0]; dz = at[2] - mean[1];
   }
   if (Math.hypot(dx, dz) < 1e-6) { dx = field.center[0] - at[0]; dz = field.center[2] - at[2]; }
   if (Math.hypot(dx, dz) < 1e-6) { dx = 1; dz = 0; }
-  const d = Math.hypot(dx, dz);
-  return inside([at[0] + (dx / d) * dist, at[1], at[2] + (dz / d) * dist], field);
+  const d = Math.hypot(dx, dz), ux = dx / d, uz = dz / d;
+  const fromThem = (p: Vec3): number => (mean === undefined ? Infinity : Math.hypot(p[0] - mean[0], p[2] - mean[1]));
+  const start = fromThem(at);
+  let straight: Vec3 | undefined;
+  for (const turn of AWAY_TURNS) {
+    const c = Math.cos(turn), s = Math.sin(turn);
+    const p = inside([at[0] + (ux * c - uz * s) * dist, at[1], at[2] + (ux * s + uz * c) * dist], field);
+    straight ??= p;
+    if (Math.hypot(p[0] - at[0], p[2] - at[2]) >= dist / 2 && (mean === undefined || fromThem(p) > start)) return p;
+  }
+  return straight!;
 }
 
 /** A ranged bot steps back from a monster this close (m). */
