@@ -206,3 +206,49 @@ test('2026-11-17: sets a character\'s own level and an account\'s level, each in
   await expect(log.getByRole('cell', { name: 'characters.authority', exact: true }).first()).toBeVisible();
   await expect(log.getByRole('cell', { name: 'accounts.authority', exact: true }).first()).toBeVisible();
 });
+
+/** 2026-12-09 (bot service): a made-up bot service status: 2 regions, 3 bots, one event. No real names. */
+function botsStatus() {
+  const day = Array.from({ length: 24 }, (_, hour) => ({ hour, target: 10 + hour, online: hour < 12 ? 8 + hour : null }));
+  return {
+    at: '2026-12-09T12:00:00.000Z', paused: false, vendorsToo: false, targets: { peak: 40, night: 20 }, targetNow: 31,
+    online: 2, entering: 1, total: 3, load: { cpuPercent: 12.5, mb: 640 },
+    workers: [{ index: 0, regions: ['north'], online: 1, ready: true, busyPercent: 20 }, { index: 1, regions: ['south'], online: 1, ready: true, busyPercent: 15 }],
+    day,
+    bots: [
+      { account: 'botacc01', name: 'Alpha', level: 30, job: 'Mercenary', habit: 'casual', region: 'north', role: 'farming', state: 'online', held: false, deathsToday: 1, playedMinutes: 75, sessionEndsAt: '2026-12-09T13:00:00.000Z' },
+      { account: 'botacc02', name: 'Bravo', level: 55, job: 'Magician', habit: 'vendor', region: 'south', role: 'shop', state: 'online', held: false, deathsToday: 0, playedMinutes: 300, sessionEndsAt: null },
+      { account: 'botacc03', name: 'Charlie', level: 12, job: 'Vagrant', habit: 'heavy', region: 'north', role: '', state: 'entering', held: false, deathsToday: 0, playedMinutes: 0, sessionEndsAt: null },
+    ],
+    events: [{ at: '2026-12-09T11:58:00.000Z', name: 'Alpha', kind: 'died', detail: 'killed near the field' }],
+  };
+}
+
+test('2026-12-09: the Bots tab shows the bot service, logs a bot out from its row, and says when the service is down', async ({ page }) => {
+  let down = false;
+  await page.route('**/api/bots.status', async (route) => {
+    if (down) await route.fulfill({ status: 502, json: { error: 'bots-down', message: 'the bot service is not answering' } });
+    else await route.fulfill({ json: botsStatus() });
+  });
+  const posted: unknown[] = [];
+  await page.route('**/api/bots.command', async (route) => {
+    const { requestId: _requestId, ...body } = route.request().postDataJSON() as Record<string, unknown>;
+    posted.push(body);
+    await route.fulfill({ json: { ok: true } });
+  });
+  await openTab(page, 'Bots');
+  const bots = section(page, 'Bots');
+  await expect(bots.locator('.bots-online')).toHaveText('2 / 31');
+  const rows = bots.locator('.bots-list tbody tr');
+  await expect(rows).toHaveCount(3);
+  await expect(bots.locator('.bots-events')).toContainText('killed near the field');
+  await expect(bots.locator('.bots-day .bar')).toHaveCount(24);
+  await rows.filter({ hasText: 'Alpha' }).getByRole('button', { name: 'Log out', exact: true }).click();
+  await expect.poll(() => posted).toEqual([{ action: 'logout', accounts: ['botacc01'] }]);
+  // a name filter keeps the list to the matching rows
+  await bots.getByPlaceholder('Filter by name').fill('bra');
+  await expect(rows).toHaveCount(1);
+  down = true;
+  await bots.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(bots.locator('.message.problem')).toHaveText('the bot service is not answering');
+});

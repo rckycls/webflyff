@@ -339,3 +339,18 @@ td.empty { color: var(--muted); }
   .nav-title { margin-top: 6px; }
   .tabs button { padding: 8px 12px; }
 }
+
+/* 2026-12-09 (bot service): the Bots tab */
+.bots-numbers .stat strong { font-size: 22px; }
+.bots-day { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 4px; align-items: end; height: 170px; margin: 6px 0 8px; }
+.bots-day .hour { display: flex; flex-direction: column; height: 100%; min-width: 0; }
+.bots-day .bar-box { position: relative; flex: 1; border-radius: 6px; background: rgba(255, 255, 255, 0.03); }
+.bots-day .bar { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 6px 6px 2px 2px; background: var(--gradient); }
+.bots-day .target { position: absolute; left: -2px; right: -2px; height: 2px; background: var(--warn); }
+.bots-day .hour-label { height: 16px; margin-top: 4px; font-size: 11px; color: var(--muted); text-align: center; }
+.row-actions { display: flex; flex-wrap: nowrap; gap: 6px; }
+.row-actions button { min-height: 0; padding: 6px 10px; font-size: 12px; white-space: nowrap; }
+.bots-list td, .bots-events td { padding: 8px 12px; }
+/* the list scrolls sideways on a phone instead of breaking words in two */
+.bots-list td { white-space: nowrap; overflow-wrap: normal; }
+.bots-hunters { align-self: center; }

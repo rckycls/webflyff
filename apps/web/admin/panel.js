@@ -2,6 +2,7 @@
 // js/. On a phone (below 1000 px) the sidebar slides in from the menu button and closes when a tab is picked.
 
 import { accountsTab } from './js/accounts.js';
+import { botsTab } from './js/bots.js';
 import { charactersTab } from './js/characters.js';
 import { icon, placeIcons } from './js/icons.js';
 import { logTab } from './js/log.js';
@@ -39,7 +40,7 @@ const nav = {
 
 /** The tabs, in the sidebar's groups, with their icons. */
 const GROUPS = [
-  { title: 'Overview', tabs: [['Status', 'status', statusTab]] },
+  { title: 'Overview', tabs: [['Status', 'status', statusTab], ['Bots', 'bot', botsTab]] },
   { title: 'Manage', tabs: [['Accounts', 'user', accountsTab], ['Characters', 'characters', charactersTab], ['Send', 'send', sendTab], ['VIP', 'vip', vipTab], ['Quiz', 'quiz', quizTab]] },
   { title: 'Records', tabs: [['Log', 'log', logTab]] },
 ];
