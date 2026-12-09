@@ -10,6 +10,7 @@ import { BotBody } from '../body';
 import { BotController } from '../controller';
 import type { BotWorld } from '../controller';
 import { MonsterBook } from '../hunt/monsters';
+import { RemoteHabits } from '../habits/gate';
 import { ConversationBook } from '../conversations';
 import { BotNames } from '../names';
 import { PartyBook } from '../party';
@@ -53,8 +54,11 @@ async function run(): Promise<void> {
   const report: BotWorld['report'] = (account, kind, detail) => post({ type: 'event', account, kind, detail });
   // 2026-12-09 (part 2): the monsters the worker's hunters hold, one book for all its regions
   const monsters = new MonsterBook();
+  // 2026-12-09 (part 2): the manager's habit book, asked through the port (with the behaviour settings only)
+  const habits = settings.behaviour === undefined ? undefined : new RemoteHabits(post, () => Date.now());
   const regions = new Map<string, BotWorld>(Object.entries(settings.regions).map(([name, region]) => [name, {
     settings, region, botNames, fighting, parties, monsters, random: Math.random, log, report,
+    ...(habits === undefined ? {} : { habits }),
     planner: new RolePlanner(region.roleTargets, Math.random, () => Date.now()),
     spots: new SpotBook(region.places.spots),
     places: new PlaceBook(),
@@ -114,6 +118,8 @@ async function run(): Promise<void> {
   const talkTimer = setInterval(() => {
     try { book.tick(talkers); } catch (error) { log(`conversations: ${(error as Error).message}`); }
   }, 2_000);
+  // habit asks with no answer in 5 s are refused
+  const habitTimer = habits === undefined ? undefined : setInterval(() => habits.tick(), 1_000);
 
   let elu = performance.eventLoopUtilization();
   const worker = new BotWorker(bots, post, {
@@ -127,9 +133,14 @@ async function run(): Promise<void> {
     },
   });
   port.on('message', (msg: ToWorker) => {
+    if (msg.type === 'habitAnswer') {
+      habits?.onAnswer(msg.id, msg.ok);
+      return;
+    }
     if (msg.type === 'stop') {
       clearInterval(shoutTimer);
       clearInterval(talkTimer);
+      clearInterval(habitTimer);
     }
     worker.handle(msg);
   });

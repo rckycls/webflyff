@@ -47,6 +47,7 @@ import { supplyCounts } from './stock';
 import type { BotSpec, Region, Role, Spot, TownBotsSettings } from './settings';
 import { Hunter } from './hunt/hunter';
 import { MonsterBook } from './hunt/monsters';
+import type { HabitGate } from './habits/gate';
 import { moodOf, traitsOf, withMood } from './traits';
 import type { Traits } from './traits';
 
@@ -99,6 +100,8 @@ export interface BotWorld {
   report?: (account: string, kind: 'died' | 'stuck', detail: string) => void;
   /** 2026-12-09 (part 2): the monsters the hunters hold (one book per worker; made on first use when none is given). */
   monsters?: MonsterBook;
+  /** 2026-12-09 (part 2): the habit book the bots ask (the manager's, through the worker); none without the behaviour settings. */
+  habits?: HabitGate;
 }
 
 /** One side of a party invite (ADDPARTYMEMBER takes both back). */

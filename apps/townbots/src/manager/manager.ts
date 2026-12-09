@@ -15,6 +15,7 @@ import { dailyMinutes, dayOff, habitOf, sessionMinutes } from '../schedule/habit
 import type { BotSpec, HabitPlan, PlayHabit, Schedule, TownBotsSettings } from '../settings';
 import type { Counted } from '../stock';
 import type { FromWorker, ToWorker } from '../worker/protocol';
+import { HabitBook } from '../habits/book';
 import { plan } from './planner';
 import type { BotState, BotView } from './planner';
 import { Backoff, Spacer } from './spacing';
@@ -106,8 +107,11 @@ export class Manager {
   private readonly busy = new Map<number, number>();
   /** Each bot's last counts and when they were taken: kept while it is out of the game (the refill reads them all). */
   private readonly stock = new Map<string, Counted>();
+  /** 2026-12-09 (part 2): the habit book of every worker's bots (one bot per habit per area, a habit a minute). */
+  private readonly habits: HabitBook;
 
   constructor(settings: TownBotsSettings, saved: SavedState | undefined, private readonly deps: ManagerDeps) {
+    this.habits = new HabitBook(() => deps.now());
     const scheduled = settings.schedule !== undefined;
     this.schedule = settings.schedule ?? alwaysOn(settings.bots.length);
     this.bots = settings.bots.map((spec) => ({
@@ -178,6 +182,12 @@ export class Manager {
       case 'ready':
       case 'stopped':
         return;
+      case 'habit':
+        this.deps.pool.send(index, { type: 'habitAnswer', id: msg.id, ok: this.habits.ask(msg.account, msg.habit, msg.area, msg.holdMs) });
+        return;
+      case 'habitDone':
+        this.habits.done(msg.account);
+        return;
       default:
         break;
     }
@@ -197,6 +207,7 @@ export class Manager {
         return;
       case 'left':
         this.out(b);
+        this.habits.done(b.account);
         this.deps.log(`${b.name} left the world: ${msg.message}`);
         if (!msg.asked) this.backoff.ended(b.account);
         if (!msg.asked && !msg.relog) this.event(b.name, 'left', msg.message);
@@ -222,6 +233,7 @@ export class Manager {
       if (b.worker !== index || b.state === 'offline') continue;
       n++;
       this.out(b);
+      this.habits.done(b.account);
       this.backoff.ended(b.account);
       this.event(b.name, 'left', 'its worker ended');
       if (this.restarting.delete(b.account)) this.putFirst(b.account);
