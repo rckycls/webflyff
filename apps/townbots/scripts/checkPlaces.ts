@@ -7,7 +7,8 @@
 // none. With --write-links it first finds the town walks a bot gets along (each way it walks them) and writes them into
 // the file as `townLinks`.
 //   npx tsx apps/townbots/scripts/checkPlaces.ts <places.json> [assets dir] [world id] [--write-links]
-// Also: no route point, spot centre or town point within 3 m of one of the place's `exits` boxes, and
+// Also: no route point, spot centre or town point within 3 m of one of the place's `exits` boxes; with `areas` in
+// the file every town point in one of them, and every NPC stop (`npcs`) on the ground (2026-12-09); and
 //   npx tsx apps/townbots/scripts/checkPlaces.ts --entry <roster.json> <region> [assets dir]
 // walks that region's `entry.walk` on world 1 from its first point (where the town Blinkwing lands a bot; the walk
 // passes the revival point, and a bot starts it at its point nearest it) and prints the problems or "all clear".
@@ -21,7 +22,7 @@ import { STARTER_EQUIPMENT, ownAdded } from '../../client/test/helpers/ownState'
 import { parseSettings } from '../src/settings';
 import { townNodes } from '../src/townGraph';
 import { OBJECTS_RADIUS, objectCenters } from '../src/worlds';
-import { cutOff, entryWalk, exitProblems, linkWalks, routeWalks, stuckLine, walker } from './placesWalk';
+import { areaProblems, cutOff, entryWalk, exitProblems, linkWalks, routeWalks, stuckLine, walker } from './placesWalk';
 import type { PlannedWalk } from './placesWalk';
 
 /** The walker: a level 60 character in a new character's clothes (the client tests' own); every player walks as fast. */
@@ -109,6 +110,11 @@ async function main(): Promise<void> {
   for (const spot of places.spots) point(`spot ${spot.id}`, spot.center);
 
   problems.push(...exitProblems(places));
+  // 2026-12-09 (part 2): the habit book's areas hold every town point; the NPC stops stand on the ground
+  problems.push(...areaProblems(places));
+  (places.npcs ?? []).forEach((n, i) => {
+    if (terrain.heightAt(n.pos[0], n.pos[2]) === null) problems.push(`npc ${i} at ${Math.round(n.pos[0])},${Math.round(n.pos[2])} has no ground`);
+  });
 
   // every route walked whole, out and home
   const routes = routeWalks(places);

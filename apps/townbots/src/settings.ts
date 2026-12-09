@@ -25,6 +25,9 @@ const LANGS: readonly Lang[] = ['vi', 'th', 'pt', 'en', 'tl'];
  * takes turns at the region's roles (`Region.roleTargets`), as before.
  */
 export type BotRole = 'idle' | 'patrol' | 'hunter' | 'vendor' | 'giants';
+/** 2026-12-09 (part 2): the NPCs a bot stops at in town (a shop, the buff NPC, any other). */
+export type NpcKind = 'shop' | 'buff' | 'other';
+export const NPC_KINDS: readonly NpcKind[] = ['shop', 'buff', 'other'];
 export const BOT_ROLES: readonly BotRole[] = ['idle', 'patrol', 'hunter', 'vendor', 'giants'];
 const GROUPS: readonly Group[] = ['rookie', 'first', 'veteran', 'hero'];
 /** Each group's levels and job ids: [min level, max level, min job, max job]. */
@@ -93,6 +96,15 @@ export interface Places {
   revival?: Vec3[];
   /** Boxes (world x/z) a bot leaving the place on foot may stand in at the end of its walk: the place's exits. */
   exits?: Array<{ minX: number; maxX: number; minZ: number; maxZ: number }>;
+  /**
+   * 2026-12-09 (part 2): the parts of a town players see at once (its plaza, a shop street...), boxes in world x/z by
+   * name: the habit book's areas (`habits/areas.ts`; one bot per habit in an area). None: fields and 64 m cells only.
+   */
+  areas?: Array<{ name: string; minX: number; maxX: number; minZ: number; maxZ: number }>;
+  /** 2026-12-09 (part 2): the NPCs a bot stops at in town (a town trip, a start in town). */
+  npcs?: Array<{ pos: Vec3; kind: NpcKind }>;
+  /** 2026-12-09 (part 2): other ways out along a route, by its name (`routes`): each from the town to its fields. */
+  routeVariants?: Record<string, Vec3[][]>;
 }
 
 export interface ItemPlan {
@@ -441,6 +453,40 @@ function places(value: unknown, path: string): Places {
     });
   }
   if (p.revival !== undefined) parsed.revival = vecs(p.revival, `${path}.revival`);
+  if (p.areas !== undefined) {
+    const names = new Set<string>();
+    parsed.areas = arr(p.areas, `${path}.areas`).map((value, i) => {
+      const at = `${path}.areas[${i}]`, a = obj(value, at);
+      const name = str(a.name, `${at}.name`);
+      if (names.has(name)) fail(`${at}.name`, 'is the name of another area');
+      names.add(name);
+      const box = { name, minX: num(a.minX, `${at}.minX`), maxX: num(a.maxX, `${at}.maxX`), minZ: num(a.minZ, `${at}.minZ`), maxZ: num(a.maxZ, `${at}.maxZ`) };
+      if (box.minX >= box.maxX) fail(at, 'must have minX below maxX');
+      if (box.minZ >= box.maxZ) fail(at, 'must have minZ below maxZ');
+      return box;
+    });
+  }
+  if (p.npcs !== undefined) {
+    parsed.npcs = arr(p.npcs, `${path}.npcs`).map((value, i) => {
+      const at = `${path}.npcs[${i}]`, n = obj(value, at);
+      const kind = str(n.kind, `${at}.kind`) as NpcKind;
+      if (!NPC_KINDS.includes(kind)) fail(`${at}.kind`, `must be one of ${NPC_KINDS.join(', ')}`);
+      return { pos: vec(n.pos, `${at}.pos`), kind };
+    });
+  }
+  if (p.routeVariants !== undefined) {
+    const variants: Record<string, Vec3[][]> = {};
+    for (const [name, list] of Object.entries(obj(p.routeVariants, `${path}.routeVariants`))) {
+      const at = `${path}.routeVariants.${name}`;
+      if (!Object.hasOwn(routes, name)) fail(at, `names no route in ${path}.routes`);
+      variants[name] = arr(list, at).map((points, i) => {
+        const way = vecs(points, `${at}[${i}]`);
+        if (way.length < 2) fail(`${at}[${i}]`, 'must have at least two points');
+        return way;
+      });
+    }
+    parsed.routeVariants = variants;
+  }
   if (p.townLinks !== undefined) {
     const names = townNodes(parsed);
     parsed.townLinks = arr(p.townLinks, `${path}.townLinks`).map((value, i) => {

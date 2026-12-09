@@ -6,7 +6,7 @@ import { terrainGround } from '@flyffweb/client/src/world/sim/collision';
 import type { CollisionObject } from '@flyffweb/client/src/world/sim/collision';
 import { webMoverOf } from '../../client/test/helpers/movers';
 import { MERCENARY, STARTER_EQUIPMENT, VAGRANT, ownAdded, ownGameData } from '../../client/test/helpers/ownState';
-import { cutOff, entryWalk, exitProblems, linkWalks, routeWalks, stuckLine, walker } from '../scripts/placesWalk';
+import { areaProblems, cutOff, entryWalk, exitProblems, linkWalks, routeWalks, stuckLine, walker } from '../scripts/placesWalk';
 import type { PlannedWalk } from '../scripts/placesWalk';
 import type { Spot } from '../src/settings';
 
@@ -117,6 +117,14 @@ describe('entryWalk', () => {
     const w = entryWalk('mine', [LODESTAR, R0, R1]);
     expect(w).toMatchObject({ what: 'entry mine', from: LODESTAR, settle: true });
     expect(w.points.map((p) => p.name)).toEqual(['entry.walk[1]', 'entry.walk[2]']);
+  });
+});
+
+describe('areaProblems (2026-12-09, part 2)', () => {
+  it('names each town point in no area, and nothing when the file has no areas', () => {
+    const town: Vec3[] = [[5, 0, 5], [60.4, 0, 70.6], [10, 0, 10]];
+    expect(areaProblems({ town, areas: [{ name: 'a', minX: 0, maxX: 20, minZ: 0, maxZ: 20 }] })).toEqual(['town point 1 at 60,71 is in no area']);
+    expect(areaProblems({ town })).toEqual([]);
   });
 });
 

@@ -184,6 +184,39 @@ describe('the stock file', () => {
   });
 });
 
+describe('areas, NPC stops and route variants (2026-12-09, part 2)', () => {
+  it('takes areas, NPC stops and route variants', () => {
+    const v = valid();
+    expect(parseSettings(v).regions.a!.places.areas).toBeUndefined();
+    Object.assign(v.regions.a.places, {
+      areas: [{ name: 'plaza', minX: 0, maxX: 50, minZ: -10, maxZ: 40 }],
+      npcs: [{ pos: [5, 0, 6], kind: 'buff' }, { pos: [7, 0, 8], kind: 'shop' }, { pos: [9, 0, 9], kind: 'other' }],
+      routeVariants: { north: [[[10, 0, 10], [50, 0, 70], [100, 0, 100]], [[10, 0, 10], [100, 0, 100]]] },
+    });
+    const p = parseSettings(v).regions.a!.places;
+    expect(p.areas).toEqual([{ name: 'plaza', minX: 0, maxX: 50, minZ: -10, maxZ: 40 }]);
+    expect(p.npcs).toEqual([{ pos: [5, 0, 6], kind: 'buff' }, { pos: [7, 0, 8], kind: 'shop' }, { pos: [9, 0, 9], kind: 'other' }]);
+    expect(p.routeVariants?.north).toHaveLength(2);
+  });
+
+  const box = (name: string, minX = 0, maxX = 10) => ({ name, minX, maxX, minZ: 0, maxZ: 10 });
+  const broken: Array<[string, (p: Record<string, any>) => void, string]> = [
+    ['an area with minX at maxX or above', (p) => { p.areas = [box('x', 10, 10)]; }, 'places.areas[0]'],
+    ['an area with minZ above maxZ', (p) => { p.areas = [{ ...box('x'), minZ: 5, maxZ: 1 }]; }, 'places.areas[0]'],
+    ['two areas of one name', (p) => { p.areas = [box('x'), box('x', 20, 30)]; }, 'places.areas[1].name'],
+    ['an NPC stop of an unknown kind', (p) => { p.npcs = [{ pos: [1, 0, 1], kind: 'inn' }]; }, 'places.npcs[0].kind'],
+    ['a route variant of fewer than 2 points', (p) => { p.routeVariants = { north: [[[1, 0, 1]]] }; }, 'places.routeVariants.north[0]'],
+    ['variants of a route not in routes', (p) => { p.routeVariants = { south: [[[1, 0, 1], [2, 0, 2]]] }; }, 'places.routeVariants.south'],
+  ];
+  for (const [what, breakIt, where] of broken) {
+    it(`refuses ${what}, naming the place`, () => {
+      const v = valid();
+      breakIt(v.regions.a.places);
+      expect(() => parseSettings(v)).toThrow(where);
+    });
+  }
+});
+
 describe('town links', () => {
   it('must name places the town has', () => {
     const v = valid();

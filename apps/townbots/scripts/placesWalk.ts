@@ -13,6 +13,7 @@ import type { Ground } from '@flyffweb/client/src/world/sim/collision';
 import { ObjSta } from '@flyffweb/client/src/world/sim/constants';
 import { WorldState } from '@flyffweb/client/src/world/WorldState';
 import { botWalkTo } from '../src/body';
+import { inBox } from '../src/habits/areas';
 import { ARRIVE_M } from '../src/roles/route';
 import { groundDistance } from '../src/roles/types';
 import type { Places } from '../src/settings';
@@ -139,6 +140,13 @@ export function exitProblems(places: Pick<Places, 'town' | 'routes' | 'spots' | 
   for (const [name, points] of Object.entries(places.routes)) points.forEach((p, i) => check(`routes.${name}[${i}]`, p));
   for (const spot of places.spots) check(`spot ${spot.id}`, spot.center);
   return out;
+}
+
+/** 2026-12-09 (part 2): with areas in the file, each town point in one of them (`town point <i> at <x,z> is in no area`). */
+export function areaProblems(places: Pick<Places, 'town' | 'areas'>): string[] {
+  const areas = places.areas ?? [];
+  if (areas.length === 0) return [];
+  return places.town.flatMap((p, i) => (areas.some((a) => inBox(a, p[0], p[2])) ? [] : [`town point ${i} at ${Math.round(p[0])},${Math.round(p[2])} is in no area`]));
 }
 
 const rounded = (p: Vec3): string => p.map(Math.round).join(',');
