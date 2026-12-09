@@ -86,6 +86,40 @@ describe('inventory window', () => {
     expect(own.inventory!.get(6)?.count).toBe(7);
     ui.dispose();
   });
+
+  // custom (owner 2026-12-10, docs/superpowers/specs/2026-12-10-gear-rarity-glow-design.md): the rarity light
+  it('custom (owner 2026-12-10): rarity light classes on bag and worn cells', () => {
+    const itemProps = new Map(ownGameData().itemProps);
+    for (const prop of [
+      itemProp({ id: 20148, name: 'Ultimate Sword', kind2: 2, part: 10, referStat1: 2 }),
+      itemProp({ id: 22029, name: 'Legendary Golden Sword', kind2: 2, part: 10, referStat1: 1 }),
+      itemProp({ id: 61, name: 'Crimson Sword', kind2: 2, part: 10 }),
+      itemProp({ id: 136, name: 'Clock Slayer', kind2: 2, part: 10 }),
+      itemProp({ id: 4701, name: 'Cloak', kind2: 9, part: 8 }),
+    ]) itemProps.set(prop.id, prop);
+    const data = ownGameData({ itemProps, shopSold: new Set([61, 21]) });
+    const own = newVagrant(1, STARTER_EQUIPMENT, data);
+    // bag places 10-15 (the starter objects hold 0-2): Ultimate, Unique, sold, unsold, a cloak, an unknown item
+    [20148, 22029, 61, 136, 4701, 999999].forEach((itemId, i) => own.inventory!.set(10 + i, { objectId: 10 + i, itemId, count: 1 }));
+    own.equipmentObjectIds[2] = 0; own.equipmentObjectIds[10] = 44; // the starter Cotton Suit 502 and Wooden Sword 21, worn
+    const ui = new InventoryWindow({ url: () => '', sheets: null }, data, {
+      use: vi.fn(), equip: vi.fn(), drop: vi.fn(), move: vi.fn(), shortcut: vi.fn(),
+    });
+    document.body.append(ui.frame.element);
+    ui.toggle(own);
+    const rarityOf = (selector: string): string[] =>
+      [...ui.frame.element.querySelector(selector)!.classList].filter((name) => name.startsWith('rarity-'));
+    expect([10, 11, 12, 13, 14, 15].map((slot) => rarityOf(`[data-bag-slot="${slot}"]`)))
+      .toEqual([['rarity-ultimate'], ['rarity-unique'], [], ['rarity-rare'], [], []]);
+    expect(rarityOf('[data-equipment-part="2"]')).toEqual(['rarity-rare']); // Cotton Suit 502, not in the list
+    expect(rarityOf('[data-equipment-part="10"]')).toEqual([]); // Wooden Sword 21, sold
+    // a redraw after a move: the light goes with the item, none is left behind
+    own.apply({ type: 'moveItem', itemType: 0, source: 13, destination: 19 }, own.objectId);
+    ui.update(own, true);
+    expect(rarityOf('[data-bag-slot="19"]')).toEqual(['rarity-rare']);
+    expect(rarityOf('[data-bag-slot="13"]')).toEqual([]);
+    ui.dispose();
+  });
   it('2026-12-01 ("Taller, 6 across"): a PC shows 9 bag rows, fewer (never under 4) on a short layer, art from V15 strips', () => {
     const own = newVagrant();
     const layer = document.createElement('div'); document.body.append(layer);

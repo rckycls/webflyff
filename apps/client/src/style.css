@@ -2183,7 +2183,7 @@ button.hud-hideseek-icon:hover { filter: brightness(1.2); }
 .inventory-preview { position: absolute; left: 54px; top: 32px; width: 120px; height: 174px; pointer-events: none; }
 .inventory-preview canvas { display: block; width: 100% !important; height: 100% !important; }
 .inventory-equipped-cell { position: absolute; background: none; border: 0; padding: 0; cursor: pointer; display: grid; place-items: center; }
-.inventory-equipped-cell img { width: 32px; height: 32px; max-width: 95%; max-height: 95%; object-fit: contain; pointer-events: none; }
+.inventory-equipped-cell img { position: relative; width: 32px; height: 32px; max-width: 95%; max-height: 95%; object-fit: contain; pointer-events: none; }
 .inventory-equipped-cell:hover { outline: 1px solid #e6a380; }
 /* 2026-12-01 (owner: "Taller, 6 across"): a PC bag shows --inventory-bag-rows rows of 32 px (9, fewer on a short screen,
    never under V15's 4: inventoryWindow.ts layRows); its box, the penya, the VIP tools and Select go down 32 px for each row
@@ -2193,7 +2193,7 @@ button.hud-hideseek-icon:hover { filter: brightness(1.2); }
 .inventory-bag-scroll { position: absolute; left: 6px; top: 0; width: 204px; height: calc(var(--inventory-bag-rows, 4) * 32px); overflow-x: hidden; overflow-y: auto; touch-action: none; scrollbar-width: thin; scrollbar-color: #9d84b8 #f5edeb; scroll-snap-type: y mandatory; }
 .inventory-grid { display: grid; grid-template-columns: repeat(6, 32px); gap: 0; width: 192px; }
 .inventory-cell { position: relative; width: 32px; height: 32px; min-width: 0; border: 0; border-radius: 0; padding: 0; background: none; color: #32291b; cursor: pointer; scroll-snap-align: start; }
-.inventory-cell img { width: 32px; height: 32px; object-fit: contain; pointer-events: none; }
+.inventory-cell img { position: relative; width: 32px; height: 32px; object-fit: contain; pointer-events: none; }
 .inventory-cell span { position: absolute; bottom: 0; right: 1px; font-size: 10px; font-weight: bold; color: #182ad4; text-shadow: 1px 1px #fff; }
 .inventory-cell.is-selected { outline: 2px solid #ffe494; background: #f6e8bf; }
 /* 2026-11-24 (vip-bag-slots): a locked bag place (from the character's limit to the bag's 102nd): shaded with a small
@@ -3117,6 +3117,22 @@ html[data-turned] .hud-on-top[popover] {
   -webkit-mask-size: 32px 32px; mask-size: 32px 32px; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
 }
 .inventory-cell.is-in-use .inventory-expired { opacity: 0.235; }
+/* custom (owner 2026-12-10, docs/superpowers/specs/2026-12-10-gear-rarity-glow-design.md): the rarity light, a soft light
+   from below behind the icon (the owner's pick "C"): Rare blue, Unique green, Ultimate purple (gearRarity.ts). The icon
+   (position: relative) paints over it; the count, lock, tick and tint are absolute and later, so they stay on top too */
+:is(.inventory-cell, .inventory-equipped-cell).rarity-rare { --rarity: 40, 130, 235; }
+:is(.inventory-cell, .inventory-equipped-cell).rarity-unique { --rarity: 30, 170, 70; }
+:is(.inventory-cell, .inventory-equipped-cell).rarity-ultimate { --rarity: 150, 70, 255; }
+:is(.inventory-cell, .inventory-equipped-cell):is(.rarity-rare, .rarity-unique, .rarity-ultimate)::before {
+  content: ''; position: absolute; pointer-events: none;
+  background: radial-gradient(ellipse 70% 55% at 50% 100%, rgba(var(--rarity), .6), rgba(var(--rarity), 0) 100%);
+}
+.inventory-cell:is(.rarity-rare, .rarity-unique, .rarity-ultimate)::before { inset: 0; }
+/* a worn slot is 24-44 px: the light sits under its 32 px icon box (capped at 95 % like the icon), not at the slot's edge */
+.inventory-equipped-cell:is(.rarity-rare, .rarity-unique, .rarity-ultimate)::before {
+  left: 50%; top: 50%; width: 32px; height: 32px; max-width: 95%; max-height: 95%; transform: translate(-50%, -50%);
+}
+.inventory-cell.is-in-use::before { opacity: 0.235; }
 .inventory-cell[data-upgrade-wait] { outline: 2px solid #ffd76a; animation: inventory-upgrade-wait 0.6s ease-in-out infinite; }
 @keyframes inventory-upgrade-wait { 50% { filter: brightness(1.9); } }
 /* 2026-11-05: an item buff's or premium timer's time, yellow (RenderOptBuffTime's ARGB 240, 240, 0) */
