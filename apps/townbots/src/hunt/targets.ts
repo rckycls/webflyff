@@ -38,6 +38,24 @@ export interface ChoiceInput {
   giants?: boolean;
 }
 
+/**
+ * Whether a monster not hitting us may be chosen (`dist`: from the bot): on the ground, not skipped, in reach and in the
+ * field, of a rank the bot takes (captains up to its level; giants mode: giants only) and of the field's kinds, and free.
+ */
+export function huntable(i: ChoiceInput, m: TargetMover, dist: number): boolean {
+  if (m.flying || i.skip.has(m.objectId, i.now) || dist > REACH_M) return false;
+  if (groundDistance(i.field.center, m.act.body.pos) > i.field.radius) return false;
+  const rank = i.rankOf(m);
+  if (i.giants === true) {
+    if (!NEVER_CHOSEN_RANKS.has(rank)) return false;
+  } else {
+    if (NEVER_CHOSEN_RANKS.has(rank)) return false;
+    if (rank === RANK_CAPTAIN && i.levelOf(m) > i.level) return false;
+    if (i.kinds !== undefined && i.kinds.size > 0 && (i.indexOf === undefined || !i.kinds.has(i.indexOf(m)))) return false;
+  }
+  return !i.busy(m) && !i.taken(m);
+}
+
 /** The next monster, or null: one hitting us first (any rank, any distance); else the nearest clear one that may be chosen. */
 export function chooseTarget(i: ChoiceInput): TargetMover | null {
   const at = i.self.act.body.pos;
@@ -50,18 +68,7 @@ export function chooseTarget(i: ChoiceInput): TargetMover | null {
       if (dist < attackerDist) { attacker = m; attackerDist = dist; }
       continue;
     }
-    if (m.flying || i.skip.has(m.objectId, i.now) || dist > REACH_M) continue;
-    if (groundDistance(i.field.center, m.act.body.pos) > i.field.radius) continue;
-    const rank = i.rankOf(m);
-    if (i.giants === true) {
-      if (!NEVER_CHOSEN_RANKS.has(rank)) continue;
-    } else {
-      if (NEVER_CHOSEN_RANKS.has(rank)) continue;
-      if (rank === RANK_CAPTAIN && i.levelOf(m) > i.level) continue;
-      if (i.kinds !== undefined && i.kinds.size > 0 && (i.indexOf === undefined || !i.kinds.has(i.indexOf(m)))) continue;
-    }
-    if (i.busy(m) || i.taken(m)) continue;
-    candidates.push({ m, dist });
+    if (huntable(i, m, dist)) candidates.push({ m, dist });
   }
   if (attacker !== null) return attacker;
   candidates.sort((a, b) => a.dist - b.dist);
