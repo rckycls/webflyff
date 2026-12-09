@@ -171,6 +171,16 @@ describe('an item\'s rows', () => {
     expect(monsterRows(DIRECTORY, 2544, TEXTS).map((r) => r.monster)).toEqual([20]);
   });
 
+  it('2026-12-09: a written-out world-wide row of a monster replaces the rule for that item (its own list has it too)', () => {
+    const written: WebItemDirectory = {
+      ...DIRECTORY,
+      items: { ...DIRECTORY.items, '26000': [{ t: 'drop', m: 23, raw: 61600, p: [0.00001, 0.0001], count: 1, event: true }] },
+    };
+    const rows = monsterRows(written, 26000, TEXTS);
+    expect(rows.map((r) => r.monster).sort()).toEqual([20, 23]);
+    expect(rows.find((r) => r.monster === 23)).toMatchObject({ way: 'event', base: 0.00001, live: 0.0001 });
+  });
+
   it('2026-12-02: a random event monster roams; a summoned one names who summons it', () => {
     const rows = monsterRows(SPAWN_WAYS, 7000, TEXTS);
     expect(rows.find((r) => r.monster === 30)).toMatchObject({ roams: true, summonedBy: [] });

@@ -63,8 +63,26 @@ describeResource('the item directory on the real Resource folder', () => {
     expect(row(2015, 52, 'kind')).toMatchObject({ pick: 1, p: [0.000732816, 0.0723694] });
   });
 
-  it('the Craft Stone: a world-wide drop of 6,160 (61,600 before x100: the same chance) for every monster of levels 1-150', () => {
-    expect(dir.events.filter((e) => e.item === 20280)).toEqual([{ item: 20280, raw: 6160, minLevel: 1, maxLevel: 150 }]);
+  it('the Craft Stone: a world-wide drop of 214,800 (2026-12-09 craft-drops: about 1 in 100 at x100) for levels 1-150', () => {
+    expect(dir.events.filter((e) => e.item === 20280)).toEqual([{ item: 20280, raw: 214800, minLevel: 1, maxLevel: 150 }]);
     expect(Object.values(dir.monsters).filter((m) => m.killable === true && m.reach === undefined)).toEqual([]);
+    // 2026-12-09: an item drops once a kill, so the world-wide lines of an item a monster's own list also has (the
+    // craft-drop bosses and giants) are written out for it; no other world-wide line is
+    const eventItems = new Set(dir.events.map((e) => e.item));
+    let written = 0;
+    for (const [item, list] of Object.entries(dir.items)) {
+      for (const source of list) {
+        if (source.t !== 'drop' || source.event !== true) continue;
+        written++;
+        expect(eventItems.has(Number(item))).toBe(true);
+        expect(list.some((own) => own.t === 'drop' && own.event !== true && own.m === source.m), `${item} ${source.m}`).toBe(true);
+      }
+    }
+    expect(written).toBeGreaterThan(0);
+    // Beast Overlord Khan (Wilds, 2026-12-09): each jewelry piece 30 %, each LuzaM 10 %, the Diamond sure, one row each
+    expect(dir.monsters['1144']).toMatchObject({ maxItems: 30, noLevelCut: true });
+    expect(row(20211, 1144)).toMatchObject({ raw: 6442451, p: [0.003, 0.3] });
+    expect(row(20158, 1144)).toMatchObject({ raw: 2147484, p: [0.001, 0.1] });
+    expect(dir.items['2033']!.filter((x) => x.t === 'drop' && x.m === 1144 && x.event !== true)).toHaveLength(1);
   });
 });

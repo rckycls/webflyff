@@ -55,46 +55,149 @@ export interface ListEntry {
   counted: boolean;
   /** The entry's own roll. */
   p: number;
+  /**
+   * The item's id. 2026-11-27 (server patch rates-x100): the World drops an item at most once a kill, so an entry whose
+   * item already dropped in this pass is skipped and counts nothing towards the cap. Without an id the entry is its own.
+   */
+  id?: number;
 }
 
 /**
  * The chance each entry of a drop list drops in one pass of the loop, with the `Maxitem` cap (`m_dwMax`). On the ground
  * the loop stops once the counted drops reach the cap exactly (`nNumber == m_dwMax`, checked after every item drop); a
  * flying monster's items go to the bag and the loop stops at `nNumber >= m_dwMax` after each (so with no Maxitem, 0, its
- * first item ends it). Penya entries roll nothing and never stop it. `reach[i]` is the chance the loop is still going at
- * entry i, `end` after the last entry.
+ * first item ends it). Penya entries roll nothing and never stop it. An entry of an item already dropped (same `id`) is
+ * skipped: it neither drops nor counts, so the entries of one item never drop together and their chances add up (see
+ * below for how far that is exact).
+ * `reach[i]` is the chance the loop is still going at entry i, `end` after the last entry, `zero` after the last entry
+ * with nothing counted yet.
  */
+/** The most repeated items one pass follows exactly at one time (2^n states per count): the shipped own lines need 5. */
+const OPEN_BITS = 6;
+/** A state's key: n * 2^MASK_BITS + the mask of the followed items that already dropped. */
+const MASK_BITS = 10;
+
 export function listChances(entries: readonly ListEntry[], maxItems: number, flying: boolean): {
   chances: number[];
   reach: number[];
   end: number;
+  zero: number;
 } {
-  // the chance of being still in the loop with n counted drops so far
+  // An item on more than one line (own lines, or an own item again in the world-wide lines) holds a bit from its first
+  // line to its last: a state knows whether it already dropped, and the bit is freed after the last line (the states
+  // merge). Following every such item ran out of memory (a boss has some 15 of its items again in the world-wide
+  // lines), so a pass follows first the items with a later line that counts toward the cap (they move the count), then
+  // the shortest spans, OPEN_BITS at once, and takes an item left out as independent of the rest (its line rolls
+  // p * (1 - the chance it already dropped)); that item's own chances then come from one more pass that follows it too.
+  // Exact when the items left out count nothing after their first line, as the world-wide lines (-1): the shipped data.
+  const first = new Map<number, number>();
+  const last = new Map<number, number>();
+  entries.forEach((entry, k) => {
+    if (!entry.item || entry.id === undefined) return;
+    if (!first.has(entry.id)) first.set(entry.id, k);
+    last.set(entry.id, k);
+  });
+  const length = (id: number, from: number): number => last.get(id)! - from;
+  const counts = new Set<number>();
+  entries.forEach((entry, k) => {
+    if (entry.item && entry.id !== undefined && entry.counted && k > first.get(entry.id)!) counts.add(entry.id);
+  });
+  const spans = [...first].filter(([id, from]) => length(id, from) > 0)
+    .sort(([a, from], [b, at]) => Number(counts.has(b)) - Number(counts.has(a)) || length(a, from) - length(b, at) || from - at);
+  const open = new Array<number>(entries.length).fill(0);
+  const followed = new Set<number>();
+  for (const [id, from] of spans) {
+    const to = last.get(id)!;
+    let room = true;
+    for (let k = from; k <= to && room; k++) room = open[k]! < OPEN_BITS;
+    if (!room) continue;
+    for (let k = from; k <= to; k++) open[k] = open[k]! + 1;
+    followed.add(id);
+  }
+  const main = loopPass(entries, maxItems, flying, followed, last);
+  for (const [id] of spans) {
+    if (followed.has(id)) continue;
+    const end = last.get(id)!;
+    const own = loopPass(entries.slice(0, end + 1), maxItems, flying, new Set([...followed, id]), last);
+    for (let k = 0; k <= end; k++) if (entries[k]!.item && entries[k]!.id === id) main.chances[k] = own.chances[k]!;
+  }
+  return main;
+}
+
+/** One pass of the drop loop over the states (count, followed items dropped) for listChances. */
+function loopPass(
+  entries: readonly ListEntry[], maxItems: number, flying: boolean, followed: ReadonlySet<number>,
+  last: ReadonlyMap<number, number>,
+): { chances: number[]; reach: number[]; end: number; zero: number } {
+  const SHIFT = 2 ** MASK_BITS;
+  const dropped = new Map<number, number>(); // the chance an item already dropped: its lines' chances so far
+  const bits = new Map<number, number>();
+  const free: number[] = [];
+  let nextBit = 0;
+  // the chance of being still in the loop with n counted drops so far and the followed items of the mask dropped
   let states = new Map<number, number>([[0, 1]]);
   const chances: number[] = [];
   const reach: number[] = [];
-  const total = (): number => [...states.values()].reduce((a, b) => a + b, 0);
-  for (const entry of entries) {
-    const going = total();
-    reach.push(going);
+  const total = (): number => {
+    let sum = 0;
+    for (const mass of states.values()) sum += mass;
+    return sum;
+  };
+  for (const [k, entry] of entries.entries()) {
+    reach.push(total());
     if (!entry.item) {
       chances.push(0);
       continue;
     }
-    chances.push(entry.p * going);
+    let bit = 0;
+    let p = entry.p;
+    if (entry.id !== undefined && followed.has(entry.id)) {
+      bit = bits.get(entry.id) ?? 0;
+      if (bit === 0) {
+        bit = free.pop() ?? 2 ** nextBit++;
+        if (nextBit > MASK_BITS) throw new Error('listChances: too many items followed at once');
+        bits.set(entry.id, bit);
+      }
+    } else if (entry.id !== undefined) {
+      p *= 1 - Math.min(1, dropped.get(entry.id) ?? 0);
+    }
     const next = new Map<number, number>();
-    const add = (n: number, mass: number): void => {
-      if (mass > 0) next.set(n, (next.get(n) ?? 0) + mass);
+    const add = (key: number, mass: number): void => {
+      if (mass > 0) next.set(key, (next.get(key) ?? 0) + mass);
     };
-    for (const [n, mass] of states) {
-      add(n, mass * (1 - entry.p));
+    let rolling = 0;
+    for (const [key, mass] of states) {
+      const mask = key % SHIFT;
+      if ((mask & bit) !== 0) {
+        add(key, mass); // already dropped this kill: skipped
+        continue;
+      }
+      rolling += mass;
+      add(key, mass * (1 - p));
+      const n = (key - mask) / SHIFT;
       const after = entry.counted ? n + 1 : n;
       const stops = flying ? after >= maxItems : after === maxItems;
-      if (!stops) add(after, mass * entry.p);
+      if (!stops) add(after * SHIFT + (mask | bit), mass * p);
     }
+    const chance = p * rolling;
+    chances.push(chance);
+    if (entry.id !== undefined) dropped.set(entry.id, (dropped.get(entry.id) ?? 0) + chance);
     states = next;
+    if (bit !== 0 && last.get(entry.id!) === k) {
+      // the item's last line: whether it dropped no longer matters
+      const merged = new Map<number, number>();
+      for (const [key, mass] of states) {
+        const freed = key & ~bit;
+        merged.set(freed, (merged.get(freed) ?? 0) + mass);
+      }
+      states = merged;
+      bits.delete(entry.id!);
+      free.push(bit);
+    }
   }
-  return { chances, reach, end: total() };
+  let zero = 0;
+  for (const [key, mass] of states) if (key < SHIFT) zero += mass;
+  return { chances, reach, end: total(), zero };
 }
 
 /** `(DWORD)( luck * ( (float)dwCorrectionValue / 100.0f ) )`, the C float steps (Mover.cpp:8085-8086). */

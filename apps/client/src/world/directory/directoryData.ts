@@ -222,9 +222,11 @@ function eventRows(
   if (mine.length === 0) return [];
   const factors = [itemChanceFactor(1), itemChanceFactor(directory.itemRate.value)] as const;
   const rolls = directory.events.map((e) => [dropRoll(e.raw, factors[0]), dropRoll(e.raw, factors[1])] as const);
+  // 2026-12-09: a monster whose own list also has the item has its world-wide rows written out (an item drops once a kill)
+  const written = new Set((directory.items[String(itemId)] ?? []).flatMap((s) => (s.t === 'drop' && s.event === true ? [s.m] : [])));
   const out: MonsterRow[] = [];
   for (const [key, monster] of Object.entries(directory.monsters)) {
-    if (monster.killable !== true || monster.reach === undefined) continue;
+    if (monster.killable !== true || monster.reach === undefined || written.has(Number(key))) continue;
     const level = monster.level >>> 0;
     const applies = (i: number): boolean => level >= (directory.events[i]!.minLevel >>> 0) && level <= (directory.events[i]!.maxLevel >>> 0);
     for (const { e, i } of mine) {

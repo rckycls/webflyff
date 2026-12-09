@@ -81,6 +81,8 @@ export function resourceFolder(resource: string): ResourceReader {
 const RANK_SUPER = 7;
 const RANK_MATERIAL = 6;
 const RANK_GUARD = 8;
+/** RANK_MIDBOSS (Resource/defineAttribute.h:163): Red Meteonyker, the Ivillis guardians, ... */
+const RANK_MIDBOSS = 5;
 /** MAX_UNIQUE_SIZE (Resource/defineItemkind.h:217), when the defines lack it. */
 const MAX_UNIQUE = 400;
 /**
@@ -100,7 +102,8 @@ const NO_LEVEL_CUT = ['MI_CLOCKWORK1', 'MI_DEMIAN5', 'MI_KEAKOON5', 'MI_MUFFRIN5
 /**
  * RANK_BOSS (Resource/defineAttribute.h:162): the giants. Since server patch 2026-11-24-giants-buffpang
  * (owner, "giants should drop their normal loot even when the player is overleveled") CMover::DropItem does not cut
- * their drop roll by the level gap either.
+ * their drop roll by the level gap either. Since server patch 2026-12-09-boss-drop-gap (owner, "remove the level gaps on
+ * drops for bosses") the bosses (RANK_SUPER: the Wilds, Razgul, Kheldor, Rangda, ...) and mid-bosses (RANK_MIDBOSS) too.
  */
 const RANK_BOSS = 4;
 /** LANG_KOR (Resource/lang.h:6): the World halves the Buff Breaker's world-wide drop outside Korea. */
@@ -364,7 +367,8 @@ export function buildItemDirectory(res: ResourceReader, warn: (source: string, m
       name: prop.name, level: prop.level, rank: prop.rank, maxItems: own?.maxItems ?? 0, spawns: [],
       ...(prop.flying ? { flying: true as const } : {}),
       ...(prop.killable === 1 ? { killable: true as const } : {}),
-      ...(noCut.has(id) || prop.rank === RANK_BOSS ? { noLevelCut: true as const } : {}),
+      ...(noCut.has(id) || prop.rank === RANK_BOSS || prop.rank === RANK_SUPER || prop.rank === RANK_MIDBOSS
+        ? { noLevelCut: true as const } : {}),
     };
     monsters[String(id)] = monster;
     return monster;
@@ -476,42 +480,65 @@ export function buildItemDirectory(res: ResourceReader, warn: (source: string, m
     const list = (factor: 0 | 1): ListEntry[] => [
       ...ownEntries.map((e): ListEntry => (e.kind === 'gold'
         ? { item: false, counted: false, p: 1 }
-        : { item: true, counted: e.number !== -1, p: rolls(e.probability)[factor] })),
-      ...applying.map(({ line, i }): ListEntry => ({ item: true, counted: line.number !== -1, p: eventRolls[i]![factor] })),
+        : { item: true, counted: e.number !== -1, p: rolls(e.probability)[factor], id: e.item })),
+      ...applying.map(({ line, i }): ListEntry => ({ item: true, counted: line.number !== -1, p: eventRolls[i]![factor], id: line.item })),
     ];
     const full = [listChances(list(0), maxItems, flying), listChances(list(1), maxItems, flying)] as const;
+    // 2026-12-09: an item written on several lines drops at most once a kill (server patch rates-x100), so its lines'
+    // chances add up: one row per item, count and plus, at its first line (with that line's raw)
+    const rows = new Map<string, { item: number; raw: number; count: number; plus: number; p: [number, number] }>();
     ownEntries.forEach((entry, k) => {
       if (entry.kind !== 'item') return;
-      const p: ChancePair = [round6(full[0].chances[k]!), round6(full[1].chances[k]!)];
-      if (p[0] === 0 && p[1] === 0) return;
-      add(entry.item, {
-        t: 'drop', m: id, raw: entry.probability, p, count: entry.number === -1 ? 1 : Math.max(1, entry.number),
-        ...(entry.level > 0 ? { plus: entry.level } : {}),
-      });
+      const count = entry.number === -1 ? 1 : Math.max(1, entry.number);
+      const key = `${entry.item}:${count}:${entry.level}`;
+      const row = rows.get(key) ?? { item: entry.item, raw: entry.probability, count, plus: entry.level, p: [0, 0] };
+      row.p[0] += full[0].chances[k]!;
+      row.p[1] += full[1].chances[k]!;
+      rows.set(key, row);
     });
+    for (const row of rows.values()) {
+      const p: ChancePair = [round6(Math.min(1, row.p[0])), round6(Math.min(1, row.p[1]))];
+      if (p[0] === 0 && p[1] === 0) continue;
+      add(row.item, {
+        t: 'drop', m: id, raw: row.raw, p, count: row.count,
+        ...(row.plus > 0 ? { plus: row.plus } : {}),
+      });
+    }
     // the world-wide drops: the reach rule when it holds (checked against the full list), else written out
     if (monster.killable === true && applying.length > 0) {
       const reach = [0, 1].map((factor) => {
+        // on the ground with no Maxitem, a world-wide drop ends the loop while nothing counted has dropped (ownOnly.zero)
         const ownOnly = listChances(list(factor as 0 | 1).slice(0, ownEntries.length), maxItems, flying);
-        // on the ground with no Maxitem, a world-wide drop ends the loop while nothing counted has dropped
-        const states = endStates(list(factor as 0 | 1).slice(0, ownEntries.length), maxItems, flying);
         const firstEnds = maxItems === 0;
-        const a = firstEnds ? (flying ? ownOnly.end : states.zero) : 0;
-        const b = firstEnds ? (flying ? 0 : ownOnly.end - states.zero) : ownOnly.end;
+        const a = firstEnds ? (flying ? ownOnly.end : ownOnly.zero) : 0;
+        const b = firstEnds ? (flying ? 0 : ownOnly.end - ownOnly.zero) : ownOnly.end;
         return { a, b };
       });
-      const fits = applying.every(({ line }) => line.number === -1) && [0, 1].every((factor) => {
+      // the lines the rule misses (checked at x1 and at the live rate)
+      const misses = new Set<number>();
+      for (const factor of [0, 1]) {
         let miss = 1;
-        return applying.every(({ i }, j) => {
+        applying.forEach(({ i }, j) => {
           const p = eventRolls[i]![factor]!;
           const expect = p * (reach[factor]!.a * miss + reach[factor]!.b);
           miss *= 1 - p;
           const got = full[factor].chances[ownEntries.length + j]!;
-          return Math.abs(got - expect) <= 1e-12 + 1e-9 * got;
+          if (Math.abs(got - expect) > 1e-12 + 1e-9 * got) misses.add(j);
         });
-      });
-      if (fits) {
+      }
+      // 2026-12-09: an item drops once a kill, so a world-wide line of an item the monster's own list also has (the
+      // craft-drop bosses: Craft Stone and the two scrolls) rolls less. When those are the only misses the rule is kept
+      // and that item's world-wide lines are written out: the window takes the written rows for that item instead.
+      const ownItems = new Set(ownEntries.flatMap((e) => (e.kind === 'item' ? [e.item] : [])));
+      const minusOne = applying.every(({ line }) => line.number === -1);
+      const missed = new Set([...misses].map((j) => applying[j]!.line.item));
+      if (minusOne && [...missed].every((item) => ownItems.has(item))) {
         monster.reach = { a: [round6(reach[0]!.a), round6(reach[1]!.a)], b: [round6(reach[0]!.b), round6(reach[1]!.b)] };
+        applying.forEach(({ line }, j) => {
+          if (!missed.has(line.item)) return;
+          const p: ChancePair = [round6(full[0].chances[ownEntries.length + j]!), round6(full[1].chances[ownEntries.length + j]!)];
+          add(line.item, { t: 'drop', m: id, raw: line.probability, p, count: 1, event: true });
+        });
       } else {
         explicitEvents++;
         applying.forEach(({ line }, j) => {
@@ -714,23 +741,6 @@ export function buildItemDirectory(res: ResourceReader, warn: (source: string, m
     events: events.map((line) => ({ item: line.item, raw: line.probability, minLevel: line.minLevel, maxLevel: line.maxLevel })),
     hidden: [...hidden].sort((a, b) => a - b),
   };
-}
-
-/** After a drop list: the chance the loop is still going with nothing counted yet (`zero`). */
-function endStates(entries: readonly ListEntry[], maxItems: number, flying: boolean): { zero: number } {
-  let states = new Map<number, number>([[0, 1]]);
-  for (const entry of entries) {
-    if (!entry.item) continue;
-    const next = new Map<number, number>();
-    for (const [n, mass] of states) {
-      next.set(n, (next.get(n) ?? 0) + mass * (1 - entry.p));
-      const after = entry.counted ? n + 1 : n;
-      const stops = flying ? after >= maxItems : after === maxItems;
-      if (!stops) next.set(after, (next.get(after) ?? 0) + mass * entry.p);
-    }
-    states = next;
-  }
-  return { zero: states.get(0) ?? 0 };
 }
 
 export const directoryStage: Stage = {

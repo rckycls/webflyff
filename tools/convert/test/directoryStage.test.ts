@@ -133,6 +133,58 @@ describe('the directory stage', () => {
     expect(dir.monsters['20']!.noLevelCut).toBeUndefined();
   });
 
+  it('2026-12-09: a boss (RANK_SUPER) and a mid-boss (RANK_MIDBOSS) have no level-gap cut either; an item drops once a kill', () => {
+    const files: Record<string, string> = {
+      ...BASE_FILES,
+      'define.h': `${DEFINES}\n#define MI_SUPER 30\n#define MI_MID 31`,
+      'propMover.txt': [moverRow('MI_AIBATT1', 'Aibatt', 1, 1), moverRow('MI_GIANT', 'Giant', 9, 4, 500),
+        moverRow('MI_SUPER', 'Super', 9, 7), moverRow('MI_MID', 'Mid', 9, 5)].join('\n'),
+      'propMoverEx.inc': `MI_AIBATT1 { Maxitem = 2; DropItem(II_TWINKLE, 300000000, 0, 1); DropItem(II_TWINKLE, 300000000, 0, 1); DropItem(II_SUIT, 3000000000, 0, 1); }
+    MI_GIANT { Maxitem = 3; DropKind(IK3_SUIT, 1, 1); }
+    MI_SUPER { Maxitem = 1; DropItem(II_SUIT2, 300000000, 0, 1); }
+    MI_MID { Maxitem = 1; DropItem(II_SUIT2, 300000000, 0, 1); }`,
+    };
+    const rgn = RGN.replace('region3', `respawn7 5 30 50 0 50 1 60 1 40 40 60 60 1 30 1 24 1 1 2 0.0 -1 0 0
+respawn7 5 31 50 0 50 1 60 1 40 40 60 60 1 30 1 24 1 1 2 0.0 -1 0 0
+region3`);
+    const dir = buildItemDirectory(resource(files, { ...world, 'wdmadrigal/wdmadrigal.rgn': rgn }), () => {});
+    expect(dir.monsters['30']!.noLevelCut).toBe(true);
+    expect(dir.monsters['31']!.noLevelCut).toBe(true);
+    expect(dir.monsters['20']!.noLevelCut).toBeUndefined();
+    // the stone written twice is one row: x1 one of two tries, x10 sure from the first line
+    const twinkles = dir.items['2950']!.filter((s) => s.t === 'drop' && s.m === 20);
+    expect(twinkles).toHaveLength(1);
+    const p = 2 * 3e8 / 2 ** 32;
+    expect(twinkles[0]!.t === 'drop' && twinkles[0]!.p[0]).toBeCloseTo(1 - (1 - p) ** 2, 5);
+    expect(twinkles[0]!.t === 'drop' && twinkles[0]!.p[1]).toBe(1);
+    // at x10 the second stone line is skipped, so it does not fill the cap of 2: the suit still drops
+    const suit = dir.items['502']!.find((s) => s.t === 'drop' && s.m === 20)!;
+    expect(suit.t === 'drop' && suit.p[0]).toBeCloseTo(belowChance(3e9, 2147483647), 5);
+    expect(suit.t === 'drop' && suit.p[1]).toBe(1);
+  });
+
+  it('2026-12-09: a world-wide line of an item the own list has is written out; the rule stays for the others', () => {
+    const files: Record<string, string> = {
+      ...BASE_FILES,
+      'propDropEvent.inc': 'DropItem(II_TWINKLE, 61600, 0, -1, 1, 150);\nDropItem(II_BOX, 61600, 0, -1, 1, 150);',
+      // a cap of 3: the Twinkle Stone can have dropped while the loop goes on
+      'propMoverEx.inc': BASE_FILES['propMoverEx.inc']!.replace('Maxitem = 1;', 'Maxitem = 3;'),
+    };
+    const dir = buildItemDirectory(resource(files, world), () => {});
+    const aibatt = dir.monsters['20']!;
+    expect(aibatt.reach).toBeDefined();
+    // the Twinkle Stone: its own row and its world-wide row, which rolls only when the own line did not drop it
+    const twinkles = dir.items['2950']!.filter((s) => s.t === 'drop' && s.m === 20);
+    expect(twinkles.map((s) => s.t === 'drop' && s.event === true)).toEqual([false, true]);
+    const own = twinkles[0]!.t === 'drop' ? twinkles[0]!.p : [0, 0];
+    const event = twinkles[1]!.t === 'drop' ? twinkles[1]!.p : [0, 0];
+    expect(event[1]).toBe(0); // x10: the own line always drops it
+    expect(event[0]).toBeGreaterThan(0);
+    expect(event[0]).toBeLessThan(own[0]!);
+    // the box has no own line: no written row, the rule gives it
+    expect((dir.items['26000'] ?? []).filter((s) => s.t === 'drop' && s.m === 20)).toEqual([]);
+  });
+
   it('a DropKind: the kind\'s items of the level range (level - 5 to - 2) share the roll', () => {
     const dir = buildItemDirectory(resource(BASE_FILES, world), () => {});
     const rows = ['502', '503'].map((id) => dir.items[id]!.find((s) => s.t === 'kind'));

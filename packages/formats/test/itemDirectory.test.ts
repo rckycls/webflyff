@@ -220,6 +220,38 @@ describe('the drop maths', () => {
     expect(listChances([{ item: true, counted: true, p: 0.5 }, { item: true, counted: true, p: 1 }], 0, true).chances).toEqual([0.5, 0.5]);
   });
 
+  it('2026-12-09: an item drops once a kill (Mover.cpp setDroppedItems): a second line of it is skipped and fills no place', () => {
+    const twice = listChances([
+      { item: true, counted: true, p: 0.5, id: 1 }, { item: true, counted: true, p: 0.5, id: 1 }, { item: true, counted: true, p: 1, id: 2 },
+    ], 2, false);
+    // the second line rolls only when the first did not drop; the third still has a place either way
+    expect(twice.chances).toEqual([0.5, 0.25, 1]);
+    expect(twice.end).toBeCloseTo(0.25, 12);
+    // Beast Overlord Khan at x100: 7 gems written 5 times each are 7 drops, so a cap of 30 leaves room for the jewelry
+    const gems = Array.from({ length: 35 }, (_, k) => ({ item: true, counted: true, p: 1, id: 100 + (k % 7) }));
+    const khan = listChances([...gems, { item: true, counted: true, p: 0.3, id: 1 }], 30, false);
+    expect(khan.chances.slice(0, 7)).toEqual([1, 1, 1, 1, 1, 1, 1]);
+    expect(khan.chances.slice(7, 35).every((c) => c === 0)).toBe(true);
+    expect(khan.chances[35]).toBeCloseTo(0.3, 12);
+    // zero: still going with nothing counted
+    expect(listChances([{ item: true, counted: true, p: 0.5 }], 0, false).zero).toBe(0.5);
+  });
+
+  it('2026-12-09: past 6 repeated items open at once, the ones left out get their chances from a pass that follows them', () => {
+    // 12 items on the own list come again at the end (as a boss's items in the world-wide lines): 12 long spans
+    const own = Array.from({ length: 12 }, (_, k) => ({ item: true, counted: true, p: 0.5, id: k }));
+    const again = Array.from({ length: 12 }, (_, k) => ({ item: true, counted: false, p: 0.5, id: k }));
+    const open = listChances([...own, ...again], 99, false).chances;
+    expect(open.slice(0, 12)).toEqual(Array(12).fill(0.5));
+    // followed in the main pass or not, an item dropped on its first line never drops again: 0.5 * (1 - 0.5)
+    expect(open.slice(12).every((c) => Math.abs(c - 0.25) < 1e-12)).toBe(true);
+    // near the cap the again-line rolls only while the loop goes on: with a cap of 1 nothing that dropped is still going
+    // (8 items: ids 6 and 7 are left out of the main pass)
+    const capped = listChances([...own.slice(0, 8), ...again.slice(0, 8)], 1, false).chances;
+    expect(capped[8]).toBeCloseTo(0.5 ** 9, 12);
+    expect(capped[15]).toBeCloseTo(0.5 ** 9, 12);
+  });
+
   it('DropKind: the luck row, the correction, the ability option tries from +a down to +0', () => {
     expect(luckRowOf(0)).toBeNull();
     expect(luckRowOf(1)).toBe(0);

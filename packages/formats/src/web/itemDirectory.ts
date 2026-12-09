@@ -44,7 +44,7 @@ export interface WebDirMonster {
   flying?: true;
   /** `Maxitem` of propMoverEx.inc (`m_dwMax`), 0 when the block sets none. */
   maxItems: number;
-  /** No level-gap cut of the drop roll (CMover::DropItem: MI_CLOCKWORK1 and the MI_*5 event monsters). */
+  /** No level-gap cut of the drop roll (CMover::DropItem: MI_CLOCKWORK1, the MI_*5 event monsters, the giants, bosses and mid-bosses). */
   noLevelCut?: true;
   /** Killable (`bKillable == 1`): only these take the world-wide drops in the window. */
   killable?: true;
@@ -81,7 +81,9 @@ export interface WebDirEventDrop {
  * drops with `p_j * ( a * prod_{i < j} ( 1 - p_i ) + b )`, p its own roll at the rate. `b` is the chance the loop reaches
  * the world-wide drops and cannot stop before them (the Maxitem cap is never met by them, as they count nothing);
  * `a` the chance it reaches them where the first of them to drop ends it (no Maxitem on the ground with no counted
- * drop yet; a flying monster with no Maxitem). Each pair is [base, live].
+ * drop yet; a flying monster with no Maxitem). Each pair is [base, live]. 2026-12-09: an item the monster's own list also
+ * has drops once a kill, so its world-wide lines roll less there: they are written out as `event` drops of the monster,
+ * and those rows replace the rule for that item and monster.
  */
 export interface WebDirReach {
   a: ChancePair;
