@@ -5,6 +5,7 @@
 // a vendor that moved stays there until it moves again. The odds and the markup range come from the settings
 // (`items.vendorPlay`); without them a vendor sells at its list's prices, under its own title, on its own spot.
 import type { Vec3 } from '@flyffweb/protocol';
+import { keyHash } from '../persona';
 
 /** How the vendors play their shops (`items.vendorPlay`). */
 export interface VendorPlay {
@@ -21,16 +22,6 @@ export const MAX_SHOP_PRICE = 2_000_000_000;
 
 /** A run's prices are its markup times this much less to this much more (one factor for the run). */
 const RUN_SPREAD = 0.08;
-
-/** A whole number from the bot's key, the same every time (FNV-1a). */
-function keyHash(key: string): number {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < key.length; i++) {
-    h ^= key.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return h >>> 0;
-}
 
 /** The vendor's own markup over its list: the same for the bot every time, somewhere in `range`. */
 export function vendorGreed(key: string, range: readonly [number, number]): number {
