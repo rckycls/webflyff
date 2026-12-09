@@ -6,7 +6,7 @@ import { terrainGround } from '@flyffweb/client/src/world/sim/collision';
 import type { CollisionObject } from '@flyffweb/client/src/world/sim/collision';
 import { webMoverOf } from '../../client/test/helpers/movers';
 import { MERCENARY, STARTER_EQUIPMENT, VAGRANT, ownAdded, ownGameData } from '../../client/test/helpers/ownState';
-import { areaProblems, cutOff, entryWalk, exitProblems, linkWalks, routeWalks, stuckLine, walker } from '../scripts/placesWalk';
+import { areaProblems, cutOff, entryWalk, exitProblems, linkWalks, routeVariant, routeWalks, stuckLine, variantWalks, walker } from '../scripts/placesWalk';
 import type { PlannedWalk } from '../scripts/placesWalk';
 import type { Spot } from '../src/settings';
 
@@ -117,6 +117,41 @@ describe('entryWalk', () => {
     const w = entryWalk('mine', [LODESTAR, R0, R1]);
     expect(w).toMatchObject({ what: 'entry mine', from: LODESTAR, settle: true });
     expect(w.points.map((p) => p.name)).toEqual(['entry.walk[1]', 'entry.walk[2]']);
+  });
+});
+
+describe('route variants (2026-12-09, part 2)', () => {
+  it('variantWalks plans each variant out and home', () => {
+    const V0: Vec3[] = [[0, 0, 3], [50, 0, 3]], V1: Vec3[] = [[0, 0, -3], [50, 0, -3]];
+    const walks = variantWalks({ lodestar: LODESTAR, routes: { east: [R0, R1] }, routeVariants: { east: [V0, V1] }, spots: [spot('f1', F1, 'east')] });
+    expect(walks.map((w) => w.what)).toEqual([
+      'routeVariants.east[0] out (spot f1)', 'routeVariants.east[0] home (spot f1)', 'routeVariants.east[1] out (spot f1)', 'routeVariants.east[1] home (spot f1)',
+    ]);
+    expect(walks[0]).toMatchObject({ from: LODESTAR, settle: false });
+    expect(walks[0]!.points.map((p) => p.name)).toEqual(['routeVariants.east[0][0]', 'routeVariants.east[0][1]', 'spot f1']);
+    expect(walks[3]!.from).toEqual(F1);
+    expect(walks[3]!.points.map((p) => p.pos)).toEqual([V1[1], V1[0]]);
+    expect(variantWalks({ lodestar: LODESTAR, routes: { east: [R0, R1] }, spots: [] })).toEqual([]);
+  });
+
+  it('a variant moves each inner point 2-5 m aside, keeps the ends, and puts a point 2-4 m aside mid-way on legs over 25 m', () => {
+    const route: Vec3[] = [[0, 0, 0], [10, 0, 0], [50, 0, 0], [60, 0, 0]];
+    for (let seed = 0.05; seed < 1; seed += 0.1) {
+      const v = routeVariant(route, () => seed);
+      expect(v[0]).toEqual(route[0]);
+      expect(v.at(-1)).toEqual(route.at(-1));
+      // 4 points and one mid point on the leg of 40 m (from 10 to 50)
+      expect(v).toHaveLength(5);
+      const moved = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[2] - b[2]);
+      expect(moved(v[1]!, route[1]!)).toBeGreaterThanOrEqual(2 - 1e-9);
+      expect(moved(v[1]!, route[1]!)).toBeLessThanOrEqual(5 + 1e-9);
+      expect(moved(v[3]!, route[2]!)).toBeGreaterThanOrEqual(2 - 1e-9);
+      expect(moved(v[3]!, route[2]!)).toBeLessThanOrEqual(5 + 1e-9);
+      // the mid point: 2-4 m off the middle of the moved leg
+      const m: Vec3 = [(v[1]![0] + v[3]![0]) / 2, 0, (v[1]![2] + v[3]![2]) / 2];
+      expect(moved(v[2]!, m)).toBeGreaterThanOrEqual(2 - 1e-9);
+      expect(moved(v[2]!, m)).toBeLessThanOrEqual(4 + 1e-9);
+    }
   });
 });
 

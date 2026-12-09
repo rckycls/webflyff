@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { AutoPlaySettings } from '@flyffweb/client/src/world/autoplay/settings';
 import { FarmRole, SpotBook, farmSettings, favouriteSpot } from '../src/roles/farm';
-import type { Spot } from '../src/settings';
+import { pickRoute } from '../src/roles/route';
+import type { Places, Spot } from '../src/settings';
 import { fakeFarm, fakeIo, item } from './fakeIo';
 import { MOT_BASE_SIT } from '../src/roles/farm';
 import { traitsOf } from '../src/traits';
@@ -293,6 +294,31 @@ describe('FarmRole: field habits (2026-12-09, part 2: breaks, sitting, emotes, o
     expect(io.calls).toContain('revive');
     expect(io.calls).toContain('habitDone');
     expect(hunter.paused).toEqual([true, false]);
+  });
+});
+
+describe('FarmRole: route variants (2026-12-09, part 2)', () => {
+  it('takes a route variant and walks the same one home', () => {
+    const variant: [number, number, number][] = [[10, 0, 10], [60, 0, 40], [100, 0, 100]];
+    const places = { town: [], lodestar: [0, 0, 0], shopSpots: [], spots: [SPOT], routes: { north: ROUTE }, routeVariants: { north: [variant] } } as unknown as Places;
+    // the route or one of its variants, each now and then
+    expect(pickRoute(places, 'north', () => 0)).toEqual(ROUTE);
+    expect(pickRoute(places, 'north', () => 0.99)).toEqual(variant);
+    expect(pickRoute({ ...places, routeVariants: undefined }, 'north', () => 0.99)).toEqual(ROUTE);
+    const io = fakeIo();
+    io.items.set(5, item(5, 2000, 50));
+    const farm = fakeFarm();
+    const role = new FarmRole(SPOT, pickRoute(places, 'north', () => 0.99), { potions: [2000], readySkills: [], buffs: [] }, io, () => farm, () => 40 * MIN);
+    for (let i = 0; i < 6; i++) role.tick();
+    expect(farm.started).toHaveLength(1);
+    io.t = 41 * MIN;
+    expect(run(role)).toBe('done');
+    // out along the variant, home along it backwards
+    const walks = io.calls.filter((c) => c.startsWith('walk '));
+    const mid = walks.map((w, i) => (w === 'walk 60,0,40' ? i : -1)).filter((i) => i >= 0);
+    expect(mid).toHaveLength(2);
+    expect(walks.slice(mid[1]!)).toContain('walk 10,0,10');
+    expect(walks.indexOf('walk 100,0,100', mid[1]!)).toBe(-1);
   });
 });
 

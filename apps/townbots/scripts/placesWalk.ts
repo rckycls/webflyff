@@ -93,17 +93,53 @@ export function walker(data: GameData, ground: Ground, added: AddedMover, equipm
  * along the route to the field's centre, and home from there along the route backwards.
  */
 export function routeWalks(places: Pick<Places, 'lodestar' | 'routes' | 'spots'>): PlannedWalk[] {
+  return Object.entries(places.routes).flatMap(([name, route]) => wayWalks(`routes.${name}`, route, name, places));
+}
+
+/**
+ * 2026-12-09 (bot service part 2): the walks of every route variant (`routeVariants`), as `routeWalks` walks a route:
+ * out from the lodestar along it to each of its route's fields, and home from there along it backwards.
+ */
+export function variantWalks(places: Pick<Places, 'lodestar' | 'routes' | 'routeVariants' | 'spots'>): PlannedWalk[] {
+  return Object.entries(places.routeVariants ?? {}).flatMap(([name, variants]) => variants.flatMap((variant, v) => wayWalks(`routeVariants.${name}[${v}]`, variant, name, places)));
+}
+
+/** The walks out and home of the way `label` (the route `route` or a variant of it). */
+function wayWalks(label: string, way: readonly Vec3[], route: string, places: Pick<Places, 'lodestar' | 'spots'>): PlannedWalk[] {
   const walks: PlannedWalk[] = [];
-  for (const [name, route] of Object.entries(places.routes)) {
-    const points = route.map((pos, i): WalkPoint => ({ name: `routes.${name}[${i}]`, pos }));
-    const fields = places.spots.filter((spot) => spot.route === name).map((spot): WalkPoint => ({ name: `spot ${spot.id}`, pos: spot.center }));
-    for (const field of fields.length > 0 ? fields : [undefined]) {
-      const to = field === undefined ? '' : ` (${field.name})`;
-      walks.push({ what: `routes.${name} out${to}`, from: places.lodestar, points: field === undefined ? points : [...points, field], settle: false });
-      walks.push({ what: `routes.${name} home${to}`, from: (field ?? points[points.length - 1]!).pos, points: [...points].reverse(), settle: false });
-    }
+  const points = way.map((pos, i): WalkPoint => ({ name: `${label}[${i}]`, pos }));
+  const fields = places.spots.filter((spot) => spot.route === route).map((spot): WalkPoint => ({ name: `spot ${spot.id}`, pos: spot.center }));
+  for (const field of fields.length > 0 ? fields : [undefined]) {
+    const to = field === undefined ? '' : ` (${field.name})`;
+    walks.push({ what: `${label} out${to}`, from: places.lodestar, points: field === undefined ? points : [...points, field], settle: false });
+    walks.push({ what: `${label} home${to}`, from: (field ?? points[points.length - 1]!).pos, points: [...points].reverse(), settle: false });
   }
   return walks;
+}
+
+/** A variant's inner points move this far to a side (m); a leg longer than `VARIANT_LONG_M` gets a point mid-way this far aside (m). */
+const VARIANT_MOVE_M: [number, number] = [2, 5];
+const VARIANT_MID_M: [number, number] = [2, 4];
+const VARIANT_LONG_M = 25;
+
+/**
+ * 2026-12-09 (part 2): a variant of a route, for `checkPlaces --variants`: its ends where they are, each inner point
+ * 2-5 m to a side (across the way there), and on each leg over 25 m a point mid-way 2-4 m aside.
+ */
+export function routeVariant(route: readonly Vec3[], random: () => number): Vec3[] {
+  const aside = (p: Vec3, from: Vec3, to: Vec3, [lo, hi]: [number, number]): Vec3 => {
+    const across = Math.atan2(to[2] - from[2], to[0] - from[0]) + Math.PI / 2;
+    const m = (random() < 0.5 ? -1 : 1) * (lo + random() * (hi - lo));
+    return [p[0] + Math.cos(across) * m, p[1], p[2] + Math.sin(across) * m];
+  };
+  const moved = route.map((p, i): Vec3 => (i === 0 || i === route.length - 1 ? [p[0], p[1], p[2]] : aside(p, route[i - 1]!, route[i + 1]!, VARIANT_MOVE_M)));
+  const out: Vec3[] = [];
+  moved.forEach((p, i) => {
+    const a = moved[i - 1];
+    if (a !== undefined && Math.hypot(p[0] - a[0], p[2] - a[2]) > VARIANT_LONG_M) out.push(aside([(a[0] + p[0]) / 2, (a[1] + p[1]) / 2, (a[2] + p[2]) / 2], a, p, VARIANT_MID_M));
+    out.push(p);
+  });
+  return out;
 }
 
 /**

@@ -40,7 +40,8 @@ import { AfkRole, UpgradeRole, WanderRole } from './roles/town';
 import type { TownHabits } from './roles/town';
 import { TownTripRole, planTrip } from './roles/trip';
 import { areaOf } from './habits/areas';
-import type { FarmControl, RoleIo, RoleRunner } from './roles/types';
+import { WATCH_M, pickRoute } from './roles/route';
+import type { FarmControl, RoleIo, RoleRunner, WalkStyle } from './roles/types';
 import { groundDistance } from './roles/types';
 import type { Talker } from './conversations';
 import { SafetyNet } from './safety';
@@ -172,12 +173,16 @@ export class BotController {
   readonly traits: Traits | undefined;
   /** 2026-12-09 (part 2): its Hunter now (for a break, its level-ups). */
   private hunter: Hunter | undefined;
+  /** 2026-12-09 (part 2): how it walks, from its traits (with the behaviour settings): hops, stops, watching a fight. */
+  private readonly walkStyle: WalkStyle | undefined;
 
   constructor(readonly body: BotBody, private readonly w: BotWorld) {
     const account = body.spec.account;
     if (w.botNames.nameOf(account) === undefined) w.botNames.set(account, body.spec.name);
     const behaviour = w.settings.behaviour;
     this.traits = behaviour === undefined ? undefined : withMood(traitsOf(account, behaviour), moodOf(behaviour, w.random));
+    this.walkStyle = this.traits === undefined || behaviour === undefined ? undefined
+      : { hopsPerMin: this.traits.hopsPerMin, pausesPerMin: this.traits.pausesPerMin, watchSec: behaviour.habits.watchSec, watch: () => this.fightNear(WATCH_M) };
     // 2026-11-27: the party's movers are stepped by the bot's rules, as its own and its target (`botSteps`)
     body.stepsAlso = (m) => {
       const playerId = m.added.player?.playerId;
@@ -653,7 +658,8 @@ export class BotController {
         // 2026-12-09 (part 2): a Hunter's field habits (breaks, sitting, emotes) through the habit book
         const habits = hunts && this.traits !== undefined && settings.behaviour !== undefined
           ? { habits: { traits: this.traits, b: settings.behaviour.habits, hunter: () => this.hunter } } : {};
-        return new FarmRole(spot, places.routes[spot.route]!, plan, io, control, duration, { roams: hunts, ...habits });
+        // 2026-12-09 (part 2): out and home along the route or one of its variants
+        return new FarmRole(spot, pickRoute(places, spot.route, this.w.random), plan, io, control, duration, { roams: hunts, ...habits });
       }
       case 'giants': {
         if (!this.w.fighting.allowed) return undefined;
@@ -662,7 +668,7 @@ export class BotController {
         // 2026-12-09 (part 2): with the behaviour settings the Hunter in giants mode (no gathers: no area skills)
         const hunts = settings.behaviour !== undefined;
         const plan: FarmPlan = { potions: settings.items.potions, mpPotions: settings.items.mpPotions, fpPotions: settings.items.fpPotions, ...this.combatPlan(hunts, false) };
-        return new GiantRole(mine, this.w.spots, io, hunts ? this.huntControl(undefined, true) : this.farmControl(), duration, { routes: places.routes, plan, key: this.key });
+        return new GiantRole(mine, this.w.spots, io, hunts ? this.huntControl(undefined, true) : this.farmControl(), duration, { routes: places.routes, pickRoute: (name) => pickRoute(places, name, this.w.random), plan, key: this.key });
       }
       case 'wandering':
         return new WanderRole(places.town, io, duration, FRIENDLY_MOTIONS, this.townHabits());
@@ -878,6 +884,22 @@ export class BotController {
     }
   }
 
+  /** 2026-12-09 (part 2): the nearest real player (not a bot) fighting within `range` of the bot: where. */
+  private fightNear(range: number): Vec3 | undefined {
+    const world = this.body.world(), self = world?.self();
+    if (world === undefined || self === undefined) return undefined;
+    let best: Vec3 | undefined, bestD = Infinity;
+    for (const m of world.movers.values()) {
+      if (m.kind !== 'player' || m.isSelf || this.w.botNames.has(m.name) || (m.act.state & ObjSta.ATK_ALL) === 0) continue;
+      const pos = m.act.body.pos as Vec3, d = groundDistance(pos, self.act.body.pos as Vec3);
+      if (d <= range && d < bestD) {
+        best = [pos[0], pos[1], pos[2]];
+        bestD = d;
+      }
+    }
+    return best;
+  }
+
   /** Whether a real player (not a bot) is within `range` of the bot. */
   private playerNear(range: number): boolean {
     const world = this.body.world(), self = world?.self();
@@ -1054,6 +1076,8 @@ export class BotController {
         }
         return false;
       },
+      fightNear: (range) => this.fightNear(range),
+      walkStyle: this.walkStyle,
       onDrop: (role) => this.w.planner.drop(this.key, role),
       putBacks: () => body.putBacks,
       trapped: () => { this.trappedNow = true; },

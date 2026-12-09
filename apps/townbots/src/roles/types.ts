@@ -17,6 +17,21 @@ export interface RoleRunner {
   stop(): void;
 }
 
+/**
+ * 2026-12-09 (bot service part 2): how a bot walks, from its traits: hops while it runs, short stops on the way (now and
+ * then a look round), and a stop to watch a real player's fight near it.
+ */
+export interface WalkStyle {
+  /** Hops a minute while it runs (0: none). */
+  hopsPerMin: number;
+  /** Stops a minute on a walk (1-4 s each). */
+  pausesPerMin: number;
+  /** Seconds it watches a fight. */
+  watchSec: [number, number];
+  /** A real player fighting near the bot, to watch (`RoleIo.fightNear`); none: it never watches. */
+  watch?(): Vec3 | undefined;
+}
+
 export interface RoleIo {
   /** Milliseconds, any origin. */
   now(): number;
@@ -77,6 +92,10 @@ export interface RoleIo {
   habit(habit: HabitKind, at: Vec3, holdMs: number, answer: (ok: boolean) => void): void;
   /** 2026-12-09 (part 2): the bot's habit is over: its area is free for another bot. */
   habitDone(): void;
+  /** 2026-12-09 (part 2): a real player fighting within `range` of the bot: where. */
+  fightNear(range: number): Vec3 | undefined;
+  /** 2026-12-09 (part 2): how the bot walks (its traits, with the behaviour settings); none: as before. */
+  walkStyle?: WalkStyle;
 }
 
 /** Auto Play as the farm role drives it (`AutoPlay` and its feed, for one bot). */

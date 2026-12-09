@@ -23,6 +23,8 @@ const WALK_FAILS_STUCK = 2;
 export interface GiantExtras {
   /** The region's routes by name (`Spot.route`); a spot with none is reached by a town walk to its centre. */
   routes?: Readonly<Record<string, readonly Vec3[]>>;
+  /** 2026-12-09 (part 2): the route a walk out takes, by name: the route or one of its variants (`pickRoute`). */
+  pickRoute?: (name: string) => readonly Vec3[];
   plan?: FarmPlan;
   /** The bot's key in the spot book. */
   key: string;
@@ -147,7 +149,7 @@ export class GiantRole implements RoleRunner {
       if (this.book.take(this.key, 0, [spot.id]) === undefined) continue;
       this.index = (this.index + i + 1) % this.spots.length;
       this.spot = spot;
-      this.route = this.extras.routes?.[spot.route] ?? [];
+      this.route = this.extras.pickRoute?.(spot.route) ?? this.extras.routes?.[spot.route] ?? [];
       const way = this.route.length > 0 ? [...this.io.pathTo(this.route[0]!), ...this.route.slice(1), spot.center] : this.io.pathTo(spot.center);
       this.walker = new RouteWalker(way, this.io);
       this.phase = 'out';

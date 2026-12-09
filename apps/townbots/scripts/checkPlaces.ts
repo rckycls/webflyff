@@ -6,7 +6,9 @@
 // objects the program loads for the region (`objectCenters`). It prints each problem and "all clear" when there is
 // none. With --write-links it first finds the town walks a bot gets along (each way it walks them) and writes them into
 // the file as `townLinks`.
-//   npx tsx apps/townbots/scripts/checkPlaces.ts <places.json> [assets dir] [world id] [--write-links]
+//   npx tsx apps/townbots/scripts/checkPlaces.ts <places.json> [assets dir] [world id] [--write-links] [--variants <n>]
+// 2026-12-09 (part 2): with --variants <n> it first makes up to n variants of each route (`routeVariant`), each walked
+// out and home before it is kept, and writes them into the file as `routeVariants`; the check walks every variant too.
 // Also: no route point, spot centre or town point within 3 m of one of the place's `exits` boxes; with `areas` in
 // the file every town point in one of them, and every NPC stop (`npcs`) on the ground (2026-12-09); and
 //   npx tsx apps/townbots/scripts/checkPlaces.ts --entry <roster.json> <region> [assets dir]
@@ -22,7 +24,7 @@ import { STARTER_EQUIPMENT, ownAdded } from '../../client/test/helpers/ownState'
 import { parseSettings } from '../src/settings';
 import { townNodes } from '../src/townGraph';
 import { OBJECTS_RADIUS, objectCenters } from '../src/worlds';
-import { areaProblems, cutOff, entryWalk, exitProblems, linkWalks, routeWalks, stuckLine, walker } from './placesWalk';
+import { areaProblems, cutOff, entryWalk, exitProblems, linkWalks, routeVariant, routeWalks, stuckLine, variantWalks, walker } from './placesWalk';
 import type { PlannedWalk } from './placesWalk';
 
 /** The walker: a level 60 character in a new character's clothes (the client tests' own); every player walks as fast. */
@@ -59,8 +61,16 @@ async function main(): Promise<void> {
     return entryCheck(rosterPath, region, assets);
   }
   const writeLinks = args.includes('--write-links');
-  const [placesPath, assetsDir, worldArg] = args.filter((a) => a !== '--write-links');
-  if (placesPath === undefined) throw new Error('usage: checkPlaces.ts <places.json> [assets dir] [world id] [--write-links]');
+  const variantsAt = args.indexOf('--variants');
+  const variantCount = variantsAt < 0 ? 0 : Number(args[variantsAt + 1]);
+  if (variantsAt >= 0 && !(Number.isInteger(variantCount) && variantCount > 0)) throw new Error('--variants needs a count: --variants <n>');
+  const [placesPath, assetsDir, worldArg] = args.filter((a, i) => a !== '--write-links' && (variantsAt < 0 || (i !== variantsAt && i !== variantsAt + 1)));
+  if (placesPath === undefined) throw new Error('usage: checkPlaces.ts <places.json> [assets dir] [world id] [--write-links] [--variants <n>]');
+  /** Writes `json` back to the places file, with the file's own line ends (2026-12-09: CRLF files stay CRLF). */
+  const writePlaces = (json: Record<string, unknown>): void => {
+    const eol = readFileSync(placesPath, 'utf8').includes('\r\n') ? '\r\n' : '\n';
+    writeFileSync(placesPath, `${JSON.stringify(json, null, 1).replace(/\n/g, eol)}${eol}`);
+  };
   const worldId = Number(worldArg ?? 1);
   // the places file alone, checked as the settings check a region's (a minimal settings object around it)
   const settings = parseSettings({
@@ -93,6 +103,26 @@ async function main(): Promise<void> {
     return all;
   };
 
+  // 2026-12-09 (part 2): --variants: up to n variants of each route, each walked out and home before it is kept
+  if (variantCount > 0) {
+    const found: Record<string, Vec3[][]> = {};
+    for (const [name, route] of Object.entries(places.routes)) {
+      const kept: Vec3[][] = [];
+      for (let tries = 0; tries < variantCount * 4 && kept.length < variantCount; tries++) {
+        const variant = routeVariant(route, Math.random).map((p): Vec3 => [Math.round(p[0] * 10) / 10, Math.round((terrain.heightAt(p[0], p[2]) ?? p[1]) * 10) / 10, Math.round(p[2] * 10) / 10]);
+        if (variant.some((p) => terrain.heightAt(p[0], p[2]) === null)) continue;
+        if (clear(variantWalks({ ...places, routeVariants: { [name]: [variant] } }), false)) kept.push(variant);
+      }
+      if (kept.length > 0) found[name] = kept;
+      console.log(`routes.${name}: ${kept.length} variants kept`);
+    }
+    const json = JSON.parse(readFileSync(placesPath, 'utf8')) as Record<string, unknown>;
+    json.routeVariants = found;
+    writePlaces(json);
+    places.routeVariants = found;
+    console.log(`routeVariants written to ${placesPath}`);
+  }
+
   const point = (what: string, p: Vec3): void => {
     if (terrain.heightAt(p[0], p[2]) === null) problems.push(`${what} ${p.map(Math.round).join(',')} has no ground`);
   };
@@ -116,8 +146,8 @@ async function main(): Promise<void> {
     if (terrain.heightAt(n.pos[0], n.pos[2]) === null) problems.push(`npc ${i} at ${Math.round(n.pos[0])},${Math.round(n.pos[2])} has no ground`);
   });
 
-  // every route walked whole, out and home
-  const routes = routeWalks(places);
+  // every route walked whole, out and home; 2026-12-09: every route variant too
+  const routes = [...routeWalks(places), ...variantWalks(places)];
   const routesBefore = problems.length;
   clear(routes, true);
   console.log(`${routes.length} route walks, ${problems.length - routesBefore} stuck`);
@@ -135,7 +165,7 @@ async function main(): Promise<void> {
     }
     const json = JSON.parse(readFileSync(placesPath, 'utf8')) as Record<string, unknown>;
     json.townLinks = links;
-    writeFileSync(placesPath, `${JSON.stringify(json, null, 1)}\n`);
+    writePlaces(json);
     console.log(`${links.length} town links written to ${placesPath}`);
   } else {
     const linksBefore = problems.length;

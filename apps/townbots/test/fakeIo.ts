@@ -33,13 +33,15 @@ export interface FakeIo extends RoleIo {
   answers: Array<(ok: boolean) => void>;
   /** Its HP ratio (1 unless set). */
   hp: number;
+  /** 2026-12-09 (part 2): a real player's fight near the bot (`fightNear`), none unless set. */
+  fight: Vec3 | undefined;
 }
 
 export function fakeIo(random: () => number = () => 0.5): FakeIo {
   const io: FakeIo = {
     t: 0, pos: [0, 0, 0], isDead: false, isCombat: false, places: new PlaceBook(), dest: null, items: new Map(), calls: [], dropped: [],
     playersNear: false, stuck: false, putBackCount: 0, logs: [], trappedCount: 0, moveText: 'run 0.100',
-    habitOk: () => true, habitLater: false, asks: [], answers: [], hp: 1,
+    habitOk: () => true, habitLater: false, asks: [], answers: [], hp: 1, fight: undefined,
     now: () => io.t,
     random,
     position: () => io.pos,
@@ -77,6 +79,7 @@ export function fakeIo(random: () => number = () => 0.5): FakeIo {
       else answer(io.habitOk(habit, at));
     },
     habitDone: () => { io.calls.push('habitDone'); },
+    fightNear: (range) => { io.calls.push(`fightNear ${range}`); return io.fight; },
   };
   return io;
 }
