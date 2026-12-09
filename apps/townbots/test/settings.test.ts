@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { gameText, loadSettings, parseSettings } from '../src/settings';
+import { SCHEDULE } from './fakeSchedule';
 
 /** A small valid settings object with made-up data (the real roster is private): two regions, a field and a shop one. */
 function valid(): Record<string, any> {
@@ -481,6 +482,60 @@ describe('talk settings of 2026-12-02, round 2 (fewer dialogs, advanced bot part
       const v = base();
       breakIt(v.talk);
       expect(() => parseSettings(v)).toThrow(error);
+    }
+  });
+});
+
+// 2026-12-09 (bot service): the manager's worker groups, play schedule, control API and state file. Made-up values.
+describe('the bot service settings', () => {
+  it('reads worker groups that hold every region once', () => {
+    expect(parseSettings({ ...valid(), workerGroups: [['a'], ['b']] }).workerGroups).toEqual([['a'], ['b']]);
+    expect(parseSettings(valid()).workerGroups).toBeUndefined();
+    expect(() => parseSettings({ ...valid(), workerGroups: [['a']] })).toThrow(/workerGroups.*b/);
+    expect(() => parseSettings({ ...valid(), workerGroups: [['a', 'b'], ['b']] })).toThrow(/workerGroups.*twice/);
+    expect(() => parseSettings({ ...valid(), workerGroups: [['a', 'b', 'c']] })).toThrow(/workerGroups.*c/);
+    expect(() => parseSettings({ ...valid(), workerGroups: [['a', 'b'], []] })).toThrow(/workerGroups\[1\]/);
+  });
+
+  it('reads a schedule and refuses a bad one', () => {
+    const s = parseSettings({ ...valid(), schedule: SCHEDULE });
+    expect(s.schedule?.peak).toBe(3);
+    expect(s.schedule?.habits.heavy.sessionMinutes).toEqual([150, 400]);
+    expect(s.schedule?.windows[0]).toEqual({ share: 55, from: 19, to: 1 });
+    expect(() => parseSettings({ ...valid(), schedule: { ...SCHEDULE, curve: [1] } })).toThrow(/schedule.curve/);
+    expect(() => parseSettings({ ...valid(), schedule: { ...SCHEDULE, curve: SCHEDULE.curve.map(() => 2) } })).toThrow(/schedule.curve/);
+    expect(() => parseSettings({ ...valid(), schedule: { ...SCHEDULE, night: SCHEDULE.peak + 1 } })).toThrow(/schedule.night/);
+    expect(() => parseSettings({ ...valid(), schedule: { ...SCHEDULE, loginsPerMinute: 0 } })).toThrow(/loginsPerMinute/);
+    expect(() => parseSettings({ ...valid(), schedule: { ...SCHEDULE, rampMinutes: 241 } })).toThrow(/rampMinutes/);
+    expect(() => parseSettings({ ...valid(), schedule: { ...SCHEDULE, windows: [] } })).toThrow(/schedule.windows/);
+    expect(() => parseSettings({ ...valid(), schedule: { ...SCHEDULE, windows: [{ share: 1, from: 24, to: 2 }] } })).toThrow(/windows\[0\].from/);
+    const badRange = { ...SCHEDULE, habits: { ...SCHEDULE.habits, casual: { ...SCHEDULE.habits.casual, dailyMinutes: [120, 60] } } };
+    expect(() => parseSettings({ ...valid(), schedule: badRange })).toThrow(/casual.dailyMinutes/);
+    const noShare = { ...SCHEDULE, habits: { ...SCHEDULE.habits, heavy: { ...SCHEDULE.habits.heavy, share: 0 } } };
+    expect(() => parseSettings({ ...valid(), schedule: noShare })).toThrow(/heavy.share/);
+    const { heavy: _h, ...twoHabits } = SCHEDULE.habits;
+    expect(() => parseSettings({ ...valid(), schedule: { ...SCHEDULE, habits: twoHabits } })).toThrow(/habits.heavy/);
+  });
+
+  it('reads the control port and a secret of 24 characters or more', () => {
+    const s = parseSettings({ ...valid(), control: { port: 8094, secret: 'x'.repeat(24) } });
+    expect(s.control).toEqual({ port: 8094, secret: 'x'.repeat(24) });
+    expect(() => parseSettings({ ...valid(), control: { port: 8094, secret: 'short' } })).toThrow(/control.secret/);
+    expect(() => parseSettings({ ...valid(), control: { port: 0, secret: 'x'.repeat(24) } })).toThrow(/control.port/);
+  });
+
+  it('reads the state file path', () => {
+    expect(parseSettings({ ...valid(), stateFile: 'C:/game/state.json' }).stateFile).toBe('C:/game/state.json');
+  });
+
+  it('loads the schedule from a file beside the settings', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bots-'));
+    try {
+      writeFileSync(join(dir, 'schedule.json'), JSON.stringify(SCHEDULE));
+      writeFileSync(join(dir, 'bots.json'), JSON.stringify({ ...valid(), schedule: 'schedule.json' }));
+      expect(loadSettings(join(dir, 'bots.json')).schedule?.loginsPerMinute).toBe(3);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

@@ -38,6 +38,7 @@ import type { CodeAdminStore } from '../codes/codeStore';
 import type { CodePoster } from '../codes/discordCodes';
 import type { VipAdminStore } from '../vip/vipStore';
 import type { OnlinePeaks } from '../onlinePeak';
+import type { BotsClient } from './botsApi';
 
 export interface AdminContext { session: AdminSession; address: string }
 
@@ -66,6 +67,8 @@ export interface AdminDeps {
   discordCodes?: CodePoster;
   /** 2026-12-03: the online peaks (onlinePeak.ts), for the Status tab; the service always gives them. */
   peaks?: OnlinePeaks;
+  /** 2026-12-09 (bot service): the Bots tab's way to the bot service; the tab is off while undefined. */
+  bots?: BotsClient;
 }
 
 export const ADMIN_BODY_LIMIT = 16 * 1024;
@@ -89,6 +92,8 @@ const READ_ACTIONS = [
   'quiz.get', 'quiz.categories', 'quiz.questions', 'quiz.events',
   // 2026-12-01: the Codes view's reads (the panel sends them without a request id; missing here, its list never loaded)
   'codes.list', 'codes.get', 'codes.keys', 'codes.uses',
+  // 2026-12-09 (bot service): the Bots tab's status
+  'bots.status',
 ];
 /** The one action that carries a picture: a bigger body, read only with a live session. */
 const UPLOAD_ACTION = 'vip.qrAdd';

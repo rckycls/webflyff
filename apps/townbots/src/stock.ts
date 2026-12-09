@@ -11,7 +11,17 @@ export function supplyCounts(bag: ReadonlyMap<number, InventoryItem>, ids: reado
   return out;
 }
 
-/** `{ at, bots: { account: { itemId: count } } }`. */
-export function writeStock(file: string, bots: ReadonlyMap<string, Record<number, number>>, at: Date = new Date()): void {
-  writeFileSync(file, `${JSON.stringify({ at: at.toISOString(), bots: Object.fromEntries(bots) }, null, 1)}\n`, 'utf8');
+/** A bot's counts and when they were taken (ms). */
+export interface Counted { held: Record<number, number>; at: number }
+
+/** `{ at, bots: { account: { itemId: count } }, taken: { account: when its counts were taken } }`: a bot out of the game
+ * keeps its last counts (2026-12-09 review), and the refill trusts them only for the sends handed over before `taken`. */
+export function writeStock(file: string, bots: ReadonlyMap<string, Counted>, at: Date = new Date()): void {
+  const held: Record<string, Record<number, number>> = {};
+  const taken: Record<string, string> = {};
+  for (const [account, c] of bots) {
+    held[account] = c.held;
+    taken[account] = new Date(c.at).toISOString();
+  }
+  writeFileSync(file, `${JSON.stringify({ at: at.toISOString(), bots: held, taken }, null, 1)}\n`, 'utf8');
 }

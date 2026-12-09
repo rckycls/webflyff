@@ -148,6 +148,40 @@ export interface TownBotsSettings {
   names?: NameWords;
   /** 2026-11-24: what the bots shout and say (`talk.ts`); no shouts or small talk without it. */
   talk?: TalkPlan;
+  /** 2026-12-09 (bot service): the regions of each worker thread, every region in one group; none: one worker, every region. */
+  workerGroups?: string[][];
+  /** 2026-12-09: when the bots play (the manager's sessions); none: every bot always on, logins spaced. */
+  schedule?: Schedule;
+  /** 2026-12-09: the manager's control API on 127.0.0.1 (the admin panel's Bots tab); none: no API. */
+  control?: { port: number; secret: string };
+  /** 2026-12-09: where the manager keeps its day (played minutes, deaths, holds, pause, targets) across restarts. */
+  stateFile?: string;
+}
+
+/** 2026-12-09: a bot's play habit: how long it plays a day and a session, and how many days a week it takes off. */
+export type PlayHabit = 'casual' | 'regular' | 'heavy';
+export const PLAY_HABITS: readonly PlayHabit[] = ['casual', 'regular', 'heavy'];
+
+export interface HabitPlan {
+  /** Its weight among the bots that are not vendors. */
+  share: number;
+  dailyMinutes: [number, number];
+  sessionMinutes: [number, number];
+  daysOffPerWeek: [number, number];
+}
+
+/** 2026-12-09: the day's online targets (vendors counted), its curve by Philippine hour, the login pace and the habits. */
+export interface Schedule {
+  peak: number;
+  night: number;
+  /** 24 numbers from 0 to 1, Philippine hours 0..23: 0 = the night target, 1 = the peak. */
+  curve: number[];
+  loginsPerMinute: number;
+  /** After a start or a resume, the target climbs to its value over this long. */
+  rampMinutes: number;
+  habits: Record<PlayHabit, HabitPlan>;
+  /** The usual hours a bot plays in (one picked per bot by share), Philippine hours; wraps past midnight when to <= from. */
+  windows: Array<{ share: number; from: number; to: number }>;
 }
 
 /** What the shouters shout, the Vietnamese speakers' own shouts and small talk, and the Full Shout item shouters keep on. */
@@ -525,7 +559,84 @@ export function parseSettings(json: unknown): TownBotsSettings {
     setup: setup(root.setup, 'setup'),
     ...(root.names === undefined ? {} : { names: names(root.names, 'names') }),
     ...(talkPlan === undefined ? {} : { talk: talkPlan }),
+    ...(root.workerGroups === undefined ? {} : { workerGroups: workerGroups(root.workerGroups, 'workerGroups', Object.keys(regions)) }),
+    ...(root.schedule === undefined ? {} : { schedule: schedule(root.schedule, 'schedule') }),
+    ...(root.control === undefined ? {} : { control: control(root.control, 'control') }),
+    ...(root.stateFile === undefined ? {} : { stateFile: str(root.stateFile, 'stateFile') }),
   };
+}
+
+/** Every region in exactly one group, no group empty. */
+function workerGroups(value: unknown, path: string, regionNames: string[]): string[][] {
+  const groups = arr(value, path).map((g, i) => arr(g, `${path}[${i}]`).map((n, j) => str(n, `${path}[${i}][${j}]`)));
+  const seen = new Set<string>();
+  groups.forEach((g, i) => {
+    if (g.length === 0) fail(`${path}[${i}]`, 'must name at least one region');
+    for (const name of g) {
+      if (!regionNames.includes(name)) fail(path, `name ${name}, which is not in regions`);
+      if (seen.has(name)) fail(path, `name ${name} twice`);
+      seen.add(name);
+    }
+  });
+  const missing = regionNames.filter((n) => !seen.has(n));
+  if (missing.length > 0) fail(path, `leave out ${missing.join(', ')}: every region must be in a group`);
+  return groups;
+}
+
+/** Two whole numbers from 0 to `max`, the smaller first. */
+function wholeRange(value: unknown, path: string, max: number): [number, number] {
+  const pair = arr(value, path);
+  if (pair.length !== 2) fail(path, 'must be two numbers, from and to');
+  const min = int(pair[0], `${path}[0]`, 0, max), top = int(pair[1], `${path}[1]`, 0, max);
+  if (min > top) fail(path, 'must go from the smaller to the larger');
+  return [min, top];
+}
+
+function weight(value: unknown, path: string): number {
+  const n = num(value, path);
+  if (n <= 0) fail(path, 'must be more than 0');
+  return n;
+}
+
+function schedule(value: unknown, path: string): Schedule {
+  const s = obj(value, path);
+  const peak = int(s.peak, `${path}.peak`, 0, 10_000);
+  const night = int(s.night, `${path}.night`, 0, 10_000);
+  if (night > peak) fail(`${path}.night`, 'must not be above the peak');
+  const curve = arr(s.curve, `${path}.curve`);
+  if (curve.length !== 24) fail(`${path}.curve`, 'must be 24 numbers, one an hour');
+  const habitsJson = obj(s.habits, `${path}.habits`);
+  const habits = Object.fromEntries(PLAY_HABITS.map((name) => {
+    const p = `${path}.habits.${name}`;
+    const h = obj(habitsJson[name], p);
+    return [name, {
+      share: weight(h.share, `${p}.share`),
+      dailyMinutes: wholeRange(h.dailyMinutes, `${p}.dailyMinutes`, 1440),
+      sessionMinutes: wholeRange(h.sessionMinutes, `${p}.sessionMinutes`, 1440),
+      daysOffPerWeek: wholeRange(h.daysOffPerWeek, `${p}.daysOffPerWeek`, 7),
+    }];
+  })) as Record<PlayHabit, HabitPlan>;
+  const windows = arr(s.windows, `${path}.windows`).map((w, i) => {
+    const p = `${path}.windows[${i}]`;
+    const o = obj(w, p);
+    return { share: weight(o.share, `${p}.share`), from: int(o.from, `${p}.from`, 0, 23), to: int(o.to, `${p}.to`, 0, 23) };
+  });
+  if (windows.length === 0) fail(`${path}.windows`, 'must hold at least one window');
+  return {
+    peak, night,
+    curve: curve.map((c, i) => share(c, `${path}.curve[${i}]`)),
+    loginsPerMinute: int(s.loginsPerMinute, `${path}.loginsPerMinute`, 1, 20),
+    rampMinutes: int(s.rampMinutes, `${path}.rampMinutes`, 0, 240),
+    habits, windows,
+  };
+}
+
+/** The control API's port and its shared secret (24 characters at least). */
+function control(value: unknown, path: string): { port: number; secret: string } {
+  const c = obj(value, path);
+  const secret = str(c.secret, `${path}.secret`);
+  if (secret.length < 24) fail(`${path}.secret`, 'must be 24 characters or more');
+  return { port: int(c.port, `${path}.port`, 1, 65535), secret };
 }
 
 /** Whether every character of `text` is a printable windows-1252 one (the game's own code page: no Thai script, no emoji). */
@@ -653,11 +764,11 @@ function readPart(value: unknown, base: string): unknown {
   return JSON.parse(text) as unknown;
 }
 
-/** Reads and checks the settings file; `items`, `replies`, `setup`, `names`, `talk` and each region's `places` may be file names beside it. */
+/** Reads and checks the settings file; `items`, `replies`, `setup`, `names`, `talk`, `schedule` and each region's `places` may be file names beside it. */
 export function loadSettings(path: string): TownBotsSettings {
   const root = obj(JSON.parse(readFileSync(path, 'utf8')) as unknown, 'settings');
   const base = dirname(path);
-  for (const key of ['items', 'replies', 'setup', 'names', 'talk'] as const) root[key] = readPart(root[key], base);
+  for (const key of ['items', 'replies', 'setup', 'names', 'talk', 'schedule'] as const) root[key] = readPart(root[key], base);
   if (typeof root.regions === 'object' && root.regions !== null) {
     for (const region of Object.values(root.regions as Json)) {
       if (typeof region === 'object' && region !== null) (region as Json).places = readPart((region as Json).places, base);

@@ -7,6 +7,7 @@ import { sqlAdminStore } from './admin/sqlAdminStore';
 import { probeState } from './admin/serverState';
 import { startAdmin } from './admin/startAdmin';
 import { CodesWebhookSetting, webhookPoster } from './codes/discordCodes';
+import { BotsSecretSetting, botsClient } from './admin/botsApi';
 import { parseWebConfig, type WebConfig } from './config';
 import { DiscordCache, loadDiscord } from './discord';
 import { HourlyLimit } from './hourlyLimit';
@@ -122,11 +123,15 @@ let adminServer: Server | undefined;
 // (codes/discordCodes.ts; the log never shows the link)
 const codesWebhook = new CodesWebhookSetting(envPath, consoleLogger);
 if (config.admin !== undefined) codesWebhook.current(); // its state in the log from the start
+// 2026-12-09 (bot service): the Bots tab reaches the bot service with TOWNBOTS_CONTROL_SECRET from the --env file
+const botsSecret = new BotsSecretSetting(envPath, consoleLogger);
+if (config.admin !== undefined) botsSecret.current();
 void startAdmin(config, consoleLogger, () => {
   adminStore = sqlAdminStore(config.sql, config.admin!.sql);
   return adminStore;
 }, config.admin === undefined ? [] : loadItemCatalog(config.admin.assetsDir, (line) => consoleLogger.warn(line)), ADMIN_ACTIONS, vip.admin, vip.quizAdmin,
-webhookPoster(() => codesWebhook.current(), fetch), peaks)
+webhookPoster(() => codesWebhook.current(), fetch), peaks,
+config.admin === undefined ? undefined : botsClient(config.admin.bots, () => botsSecret.current()))
   .then((started) => { adminServer = started; });
 
 // 2026-12-03: the counts for the peaks every minute, also while nobody looks at the home page or the panel. The players

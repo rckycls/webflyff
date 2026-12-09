@@ -1,18 +1,14 @@
-// The bots' loop: logins through the scheduler (one at a time, a few seconds apart, waiting longer after each failure),
-// and the world screen's frame loop without a screen: the rules steps owed by the real clock (`FixedStepper`, 60 a
-// second) for every bot in the world. A bot that throws is logged (once a minute at most) and the others go on.
+// The bots' step loop (2026-12-09: the logins are the manager's, src/manager): the world screen's frame loop without a
+// screen: the rules steps owed by the real clock (`FixedStepper`, 60 a second) for every bot in the world. A bot that
+// throws is logged (once a minute at most) and the others go on.
 import { FixedStepper } from '@flyffweb/client/src/world/sim/stepper';
-import { LoginScheduler } from './scheduler';
 
-export interface BotHandle {
+/** 2026-12-09 (bot service): a bot the step loop steps while it is in the world. */
+export interface Steppable {
   readonly name: string;
-  enter(): Promise<void>;
-  leave(): Promise<void>;
   playing(): boolean;
   frame(): void;
   step(): void;
-  /** Set by the runner: the bot's session ended while it was in the world. */
-  onEnded: ((message: string) => void) | undefined;
 }
 
 export interface RunnerDeps {
@@ -20,7 +16,6 @@ export interface RunnerDeps {
   log(line: string): void;
 }
 
-const PUMP_MS = 250;
 const LOOP_MS = 8;
 const ERROR_EVERY_MS = 60_000;
 /** Loops this far apart (the loop runs every few ms): the program stood still in between (ms). */
@@ -40,64 +35,28 @@ export class StallWatch {
   }
 }
 
-export class Runner {
-  private readonly scheduler: LoginScheduler;
-  private readonly byName = new Map<string, BotHandle>();
-  private readonly entering = new Set<string>();
+/**
+ * The world screen's frame loop without a screen (2026-12-09: out of `Runner`, for the bot service's workers): the
+ * rules steps owed by the real clock (`FixedStepper`, 60 a second) for every bot in the world, `bots()` read at each
+ * loop. A bot that throws is logged (once a minute at most) and the others go on.
+ */
+export class StepLoop {
   private readonly lastError = new Map<string, number>();
   private readonly stepper = new FixedStepper();
   private readonly stall = new StallWatch();
-  private pumpTimer: ReturnType<typeof setInterval> | undefined;
-  private loopTimer: ReturnType<typeof setInterval> | undefined;
+  private timer: ReturnType<typeof setInterval> | undefined;
   private last = performance.now();
-  private stopping = false;
 
-  constructor(private readonly handles: readonly BotHandle[], private readonly deps: RunnerDeps) {
-    this.scheduler = new LoginScheduler(deps.now);
-    for (const handle of handles) {
-      this.byName.set(handle.name, handle);
-      this.scheduler.add(handle.name);
-      handle.onEnded = (message) => {
-        if (this.stopping) return;
-        deps.log(`${handle.name} left the world: ${message}`);
-        this.scheduler.ended(handle.name);
-      };
-    }
-  }
+  constructor(private readonly bots: () => readonly Steppable[], private readonly deps: RunnerDeps) {}
 
-  /** Starts the logins and the rules loop. */
   start(): void {
-    this.pumpTimer = setInterval(() => void this.pump(), PUMP_MS);
     this.last = performance.now();
-    this.loopTimer = setInterval(() => this.loop(), LOOP_MS);
+    this.timer = setInterval(() => this.loop(), LOOP_MS);
   }
 
-  /** Hands out the next login, if one is due. Resolves once that login settled (tests await it; the timer does not). */
-  async pump(): Promise<void> {
-    if (this.stopping) return;
-    const name = this.scheduler.next();
-    if (name === undefined) return;
-    const handle = this.byName.get(name)!;
-    this.entering.add(name);
-    try {
-      await handle.enter();
-      if (this.stopping) return;
-      this.scheduler.entered(name);
-      this.deps.log(`${name} entered`);
-    } catch (error) {
-      this.deps.log(`${name} could not enter: ${(error as Error).message}`);
-      this.scheduler.failed(name);
-    } finally {
-      this.entering.delete(name);
-    }
-  }
-
-  /** Stops logging in and stepping, and leaves every bot (both connections closed). */
-  async stop(): Promise<void> {
-    this.stopping = true;
-    if (this.pumpTimer !== undefined) clearInterval(this.pumpTimer);
-    if (this.loopTimer !== undefined) clearInterval(this.loopTimer);
-    await Promise.all(this.handles.map((handle) => handle.leave().catch((error: Error) => this.deps.log(`${handle.name} leave: ${error.message}`))));
+  stop(): void {
+    if (this.timer !== undefined) clearInterval(this.timer);
+    this.timer = undefined;
   }
 
   private loop(): void {
@@ -106,20 +65,21 @@ export class Runner {
     const now = performance.now();
     const steps = this.stepper.advance((now - this.last) / 1000);
     this.last = now;
-    for (const handle of this.handles) if (handle.playing()) this.guard(handle, () => handle.frame());
+    const bots = this.bots();
+    for (const bot of bots) if (bot.playing()) this.guard(bot, () => bot.frame());
     for (let i = 0; i < steps; i++) {
-      for (const handle of this.handles) if (handle.playing()) this.guard(handle, () => handle.step());
+      for (const bot of bots) if (bot.playing()) this.guard(bot, () => bot.step());
     }
   }
 
-  private guard(handle: BotHandle, run: () => void): void {
+  private guard(bot: Steppable, run: () => void): void {
     try {
       run();
     } catch (error) {
       const now = this.deps.now();
-      if (now - (this.lastError.get(handle.name) ?? -Infinity) >= ERROR_EVERY_MS) {
-        this.lastError.set(handle.name, now);
-        this.deps.log(`${handle.name}: a step failed: ${(error as Error).stack ?? (error as Error).message}`);
+      if (now - (this.lastError.get(bot.name) ?? -Infinity) >= ERROR_EVERY_MS) {
+        this.lastError.set(bot.name, now);
+        this.deps.log(`${bot.name}: a step failed: ${(error as Error).stack ?? (error as Error).message}`);
       }
     }
   }

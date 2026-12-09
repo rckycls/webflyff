@@ -78,6 +78,8 @@ export function problemText(status, body) {
   if (error === 'server') return body.message ?? 'The server could not do it. Check the Log tab.';
   if (error === 'unclear') return 'No clear answer from the panel: the change may have been made. Check it (the list here, or the Log tab) before trying again.';
   if (error === 'network') return 'The panel cannot be reached. Check your connection.';
+  // 2026-12-09 (bot service): the Bots tab's off / down / wrong secret, in the panel's own words
+  if (typeof error === 'string' && error.startsWith('bots-') && typeof body.message === 'string') return body.message;
   return `Something went wrong (${status}).`;
 }
 
@@ -100,9 +102,10 @@ export async function api(name, body = {}, { write = false, background = false }
     // no answer at all: a write may have reached the panel and been done
     throw new ApiError(0, { error: write ? 'unclear' : 'network' });
   }
-  // a gateway error from Caddy says nothing about whether the panel did it
-  if (write && (res.status === 502 || res.status === 503 || res.status === 504)) throw new ApiError(res.status, { error: 'unclear' });
   const answer = await res.json().catch(() => ({}));
+  // a gateway error from Caddy says nothing about whether the panel did it (2026-12-09: the panel's own bots-* answers do)
+  const panelSaid = typeof answer?.error === 'string' && answer.error.startsWith('bots-');
+  if (write && !panelSaid && (res.status === 502 || res.status === 503 || res.status === 504)) throw new ApiError(res.status, { error: 'unclear' });
   // refused or done, the answer says which list pages the try made old
   if (write && answer && typeof answer.stale === 'object') for (const fn of staleListeners) fn(answer.stale);
   if (res.status === 401) showLogin();

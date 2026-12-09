@@ -12,7 +12,8 @@ export interface LogOptions {
   now?: () => Date;
 }
 
-const PH_OFFSET_MS = 8 * 3600_000;
+/** Philippine time, UTC+8 all year (the server's time); 2026-12-09: the bot service's clock uses it too. */
+export const PH_OFFSET_MS = 8 * 3600_000;
 
 /** `2026-11-20 16:00:00` for 08:00 UTC. */
 export function stamp(date: Date): string {

@@ -86,6 +86,8 @@ export interface BotWorld {
   fighting: { allowed: boolean };
   random: () => number;
   log: (line: string) => void;
+  /** 2026-12-09 (bot service): tells the manager (through the worker) of a death, once a death, or a bot stuck. */
+  report?: (account: string, kind: 'died' | 'stuck', detail: string) => void;
 }
 
 /** One side of a party invite (ADDPARTYMEMBER takes both back). */
@@ -138,6 +140,8 @@ export class BotController {
   private readonly reactor: Reactor;
   private bigKills = 0;
   private deathSaid = false;
+  /** 2026-12-09: this death was reported to the manager (`BotWorld.report`). */
+  private deathReported = false;
   private readonly shoutFull = new ShoutFullWatch(() => Date.now());
   private noScrollSaid = false;
 
@@ -256,9 +260,12 @@ export class BotController {
     const dead = self !== undefined && isDie(self);
     if (this.revive.tick(dead, now)) {
       body.session?.sendRevivalToLodestar();
-      this.w.log(`${this.name} died: revived at the lodestar`);
+      this.revived();
     }
-    if (!dead) this.deathSaid = false;
+    if (!dead) {
+      this.deathSaid = false;
+      this.deathReported = false;
+    }
     if (dead) {
       if (!this.deathSaid) {
         this.deathSaid = true;
@@ -300,6 +307,24 @@ export class BotController {
     }
   }
 
+  /** Revived at the lodestar: in the log each time, to the manager once a death. */
+  private revived(): void {
+    this.w.log(`${this.name} died: revived at the lodestar`);
+    if (this.deathReported) return;
+    this.deathReported = true;
+    this.w.report?.(this.body.spec.account, 'died', 'revived at the lodestar');
+  }
+
+  /** 2026-12-09 (bot service): the role it is at now ('' between roles). */
+  role(): string {
+    return this.runner?.role ?? '';
+  }
+
+  /** 2026-12-09 (bot service): its role is mid-fight (a logout waits for it to end). */
+  fighting(): boolean {
+    return this.runner?.busy() === true;
+  }
+
   /** The walk in is over (in its world, dead, or out of the world): its waiting spot is free again. */
   private dropEntryWalk(): void {
     this.entryWalk?.dispose();
@@ -314,8 +339,9 @@ export class BotController {
     const dead = self !== undefined && isDie(self);
     if (this.revive.tick(dead, now)) {
       session.sendRevivalToLodestar();
-      this.w.log(`${this.name} died: revived at the lodestar`);
+      this.revived();
     }
+    if (!dead) this.deathReported = false;
     if (dead) {
       this.dropEntryWalk();
       return;
@@ -340,10 +366,12 @@ export class BotController {
     const at = pos === undefined ? 'its place' : `${Math.round(pos[0])},${Math.round(pos[2])}`;
     if (answer === 'none' || wing === undefined) {
       this.w.log(`${this.name}: trapped at ${at} (no walk gets out) and no Blinkwing: refill`);
+      this.w.report?.(this.body.spec.account, 'stuck', `trapped at ${at} (no walk gets out) and no Blinkwing`);
       return;
     }
     this.body.session?.sendUseItem(wing.objectId);
     this.w.log(`${this.name}: trapped at ${at} (no walk gets out): a Blinkwing home`);
+    this.w.report?.(this.body.spec.account, 'stuck', `trapped at ${at} (no walk gets out): a Blinkwing home`);
     this.runner?.stop();
     this.w.spots.release(this.key);
     this.w.places.release(this.key);
@@ -529,7 +557,9 @@ export class BotController {
     const itemId = homeItem(this.w.region);
     const wing = itemId === undefined ? undefined : [...this.bag().values()].find((it) => it.itemId === itemId && it.count > 0);
     if (wing !== undefined) this.body.session?.sendUseItem(wing.objectId);
-    this.w.log(`${this.name}: ${why}: ${wing === undefined ? 'no Blinkwing, rests here' : 'a Blinkwing home'}, then rests`);
+    const what = `${why}: ${wing === undefined ? 'no Blinkwing, rests here' : 'a Blinkwing home'}, then rests`;
+    this.w.log(`${this.name}: ${what}`);
+    this.w.report?.(this.body.spec.account, 'stuck', what);
     const now = Date.now(), castUntil = wing === undefined ? now : now + HOME_CAST_MS, restUntil = now + HUNT_FALLBACK_MS;
     const town = this.w.region.places.town, io = this.io();
     let rest: AfkRole | undefined;
