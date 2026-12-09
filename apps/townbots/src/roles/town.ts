@@ -5,7 +5,7 @@
 // (`RoleIo.pickPlace`): with none free, or a walk that gets stuck, the bot stays where it is and asks again.
 import type { InventoryItem, Vec3 } from '@flyffweb/protocol';
 import { BreakClock } from '../habits/breaks';
-import type { HabitKind } from '../habits/book';
+import { HabitAsk } from '../habits/ask';
 import type { Behaviour } from '../settings';
 import type { Traits } from '../traits';
 import { TownWalk } from './route';
@@ -36,35 +36,6 @@ const SHORT_STOP_MS: [number, number] = [4 * SEC, 20 * SEC];
  * one bot per habit in an area (owner: "Dont make more than 1 bot do the same habit at the same time").
  */
 export interface TownHabits { traits: Traits; b: Behaviour['habits'] }
-
-/** One habit at a time through the book: the ask, its answer (one that comes after `end` is let go) and the hold. */
-class HabitAsk {
-  private id = 0;
-  private holding = false;
-  /** Asked, no answer yet: the bot stands where it is. */
-  waiting = false;
-
-  constructor(private readonly io: RoleIo) {}
-
-  ask(habit: HabitKind, at: Vec3, holdMs: number, then: (ok: boolean) => void): void {
-    const id = ++this.id;
-    this.waiting = true;
-    this.io.habit(habit, at, holdMs, (ok) => {
-      if (id !== this.id) return;
-      this.waiting = false;
-      this.holding = ok;
-      then(ok);
-    });
-  }
-
-  /** The habit is over, or the role: the book is told (a hold, or an ask still waiting for its answer). */
-  end(): void {
-    this.id++;
-    if (this.waiting || this.holding) this.io.habitDone();
-    this.waiting = false;
-    this.holding = false;
-  }
-}
 
 export class WanderRole implements RoleRunner {
   readonly role = 'wandering' as const;

@@ -4,10 +4,41 @@
 import type { Vec3 } from '@flyffweb/protocol';
 import { defaultSettings } from '@flyffweb/client/src/world/autoplay/settings';
 import type { AutoPlaySettings } from '@flyffweb/client/src/world/autoplay/settings';
-import type { Spot } from '../settings';
+import type { Behaviour, Spot } from '../settings';
+import { HabitAsk } from '../habits/ask';
+import type { HabitKind } from '../habits/book';
+import { BreakClock } from '../habits/breaks';
+import type { Hunter } from '../hunt/hunter';
+import type { Traits } from '../traits';
 import { RouteWalker } from './route';
 import type { FarmControl, RoleIo, RoleRunner, RoleStatus } from './types';
 import { between } from './types';
+
+const MIN = 60_000;
+
+/** 2026-12-09 (part 2): the Motion window's Sit (`MOT_BASE_SIT`); played again, the bot stands up. */
+export const MOT_BASE_SIT = 2;
+/** A sitting bot stands up at this HP ratio, when hit, or after this long (ms). */
+const SIT_UNTIL_HP = 0.95;
+const SIT_MAX_MS = 3 * MIN;
+/** The book said no to sitting: it asks again after this long (ms). */
+const SIT_AGAIN_MS = 30_000;
+/** An emote's hold (ms), and how long after its level-up or big kill it may still come (ms). */
+const EMOTE_MS = 10_000;
+const CHEER_WITHIN_MS = 30_000;
+/** A break in the field is a stand break this often, else an AFK. */
+const STAND_ODDS = 2 / 3;
+
+/**
+ * 2026-12-09 (bot service part 2): a hunter's habits in the field (with the behaviour settings and the Hunter): breaks
+ * on its own clock, sitting to heal with no potion left, an emote after a level-up or a big kill; each asked of the
+ * habit book first (one bot per habit in an area). `hunter`: the Hunter it pauses for them, and its level-ups.
+ */
+export interface FieldHabits {
+  traits: Traits;
+  b: Behaviour['habits'];
+  hunter(): Pick<Hunter, 'pause' | 'takeLevelUps'> | undefined;
+}
 
 /** A real player fighting within this of the spot's centre (m)... */
 const PLAYER_NEAR_M = 15;
@@ -91,6 +122,12 @@ export class FarmRole implements RoleRunner {
   /** Its own Auto Play radius (m), and when it jumps next while Auto Play looks for monsters (0: not looking). */
   private readonly radius: number;
   private jumpAt = 0;
+  /** 2026-12-09 (part 2): its field habits: its break clock, the book's hold, the habit it is at, a cheer to come. */
+  private readonly breaks: BreakClock | undefined;
+  private readonly hold: HabitAsk;
+  private resting: { kind: 'break' | 'sit' | 'emote'; until: number } | null = null;
+  private cheerBy = 0;
+  private sitAgainAt = 0;
 
   constructor(
     private readonly spot: Spot,
@@ -99,16 +136,19 @@ export class FarmRole implements RoleRunner {
     private readonly io: RoleIo,
     private readonly makeFarm: () => FarmControl,
     private readonly duration: () => number,
-    private readonly opts: { roams?: boolean } = {},
+    private readonly opts: { roams?: boolean; habits?: FieldHabits } = {},
   ) {
     // through town to the route's start, then the route out, then the spot
     this.walker = new RouteWalker([...io.pathTo(route[0]!), ...route.slice(1), spot.center], io);
     this.radius = Math.max(6, Math.round(spot.radius * (RADIUS_FACTOR[0] + (RADIUS_FACTOR[1] - RADIUS_FACTOR[0]) * io.random())));
+    this.breaks = opts.habits === undefined ? undefined : new BreakClock(opts.habits.traits.breaksPerHour, io.random, io.now());
+    this.hold = new HabitAsk(io);
   }
 
   tick(): RoleStatus {
     if (this.phase === 'done') return 'done';
     if (this.io.dead() && this.phase !== 'reviving') {
+      this.endHabit();
       this.farm?.stop('died');
       this.io.revive();
       this.phase = 'reviving';
@@ -164,6 +204,7 @@ export class FarmRole implements RoleRunner {
   }
 
   stop(): void {
+    this.endHabit();
     if (this.farm?.farm === 'running') this.farm.stop('role ended');
     if (this.farmFrom !== null) this.farmed += this.io.now() - this.farmFrom;
     this.farmFrom = null;
@@ -205,8 +246,10 @@ export class FarmRole implements RoleRunner {
   private farmStep(): void {
     const farm = this.farm!;
     farm.step();
-    for (let n = farm.takeBigKills(); n > 0; n--) this.io.react('kill');
+    const bigKills = farm.takeBigKills();
+    for (let n = bigKills; n > 0; n--) this.io.react('kill');
     const now = this.io.now();
+    this.habitStep(farm, now, bigKills);
     // looking for monsters: a jump now and then (owner 2026-11-24); never for a hunter that roams (2026-12-09)
     if (!farm.seeking() || this.opts.roams === true) this.jumpAt = 0;
     else if (this.jumpAt === 0) this.jumpAt = now + between(this.io.random, SEEK_JUMP_MS[0], SEEK_JUMP_MS[1]);
@@ -237,7 +280,73 @@ export class FarmRole implements RoleRunner {
     }
   }
 
+  /**
+   * 2026-12-09 (part 2): the field habits, when not fighting: an emote due (a level-up or a big kill, at its social
+   * odds), else sitting (HP below `sitBelow`, no HP potion), else a break its clock says is due; each only when the book
+   * says yes, the Hunter paused for it (it still fights what hits it).
+   */
+  private habitStep(farm: FarmControl, now: number, bigKills: number): void {
+    const h = this.opts.habits;
+    if (h === undefined || farm.farm !== 'running') return;
+    const hunter = h.hunter();
+    if (hunter === undefined) return;
+    if (hunter.takeLevelUps() + bigKills > 0 && this.io.random() < h.traits.social) this.cheerBy = now + CHEER_WITHIN_MS;
+    if (this.hold.waiting) return;
+    if (this.resting !== null) {
+      const r = this.resting;
+      // sitting, it stands up when hit, at 95 % HP or after 3 minutes; a break or an emote lasts its time
+      if (r.kind === 'sit' ? farm.fighting() || this.io.hpRatio() >= SIT_UNTIL_HP || now >= r.until : now >= r.until) this.endHabit();
+      return;
+    }
+    if (farm.fighting()) return;
+    const b = h.b;
+    if (now < this.cheerBy && b.emote.length > 0) {
+      this.cheerBy = 0;
+      const motion = b.emote[Math.min(b.emote.length - 1, Math.floor(this.io.random() * b.emote.length))]!;
+      this.begin(hunter, 'emote', 'emote', EMOTE_MS, (ok) => { if (ok) this.io.motion(motion); });
+    } else if (this.io.hpRatio() * 100 < b.sitBelow && now >= this.sitAgainAt && !this.holdsPotion()) {
+      this.begin(hunter, 'sit', 'sit', SIT_MAX_MS, (ok) => {
+        if (ok) this.io.motion(MOT_BASE_SIT);
+        else this.sitAgainAt = this.io.now() + SIT_AGAIN_MS;
+      });
+    } else if (this.breaks?.due(now) === true) {
+      const stand = this.io.random() < STAND_ODDS;
+      const [lo, hi] = stand ? b.stand : b.afk;
+      const holdMs = between(this.io.random, lo * MIN, hi * MIN);
+      // taken, the next from its end; refused, skipped: the next from now
+      this.begin(hunter, 'break', stand ? 'stand' : 'afk', holdMs, (ok) => { const t = this.io.now(); this.breaks!.next(ok ? t + holdMs : t); });
+    }
+  }
+
+  /** Asks the book for `habit` where the bot stands; on yes the Hunter pauses for `holdMs`; `then` either way. */
+  private begin(hunter: Pick<Hunter, 'pause'>, kind: 'break' | 'sit' | 'emote', habit: HabitKind, holdMs: number, then: (ok: boolean) => void): void {
+    this.hold.ask(habit, this.io.position() ?? this.spot.center, holdMs, (ok) => {
+      if (ok) {
+        hunter.pause(true);
+        this.resting = { kind, until: this.io.now() + holdMs };
+      }
+      then(ok);
+    });
+  }
+
+  /** The habit is over (its time, the role's end, a death, the walk home): a sitting bot stands, the Hunter hunts again, the hold goes. */
+  private endHabit(): void {
+    if (this.resting !== null) {
+      if (this.resting.kind === 'sit' && !this.io.dead()) this.io.motion(MOT_BASE_SIT);
+      this.opts.habits?.hunter()?.pause(false);
+      this.resting = null;
+    }
+    this.hold.end();
+  }
+
+  /** Whether it holds one of its HP potions. */
+  private holdsPotion(): boolean {
+    const bag = [...this.io.bag().values()];
+    return this.plan.potions.some((id) => bag.some((it) => it.itemId === id && it.count > 0));
+  }
+
   private goBack(): void {
+    this.endHabit();
     if (this.farmFrom !== null) this.farmed += this.io.now() - this.farmFrom;
     this.farmFrom = null;
     this.walker = new RouteWalker(this.route, this.io, { reverse: true });

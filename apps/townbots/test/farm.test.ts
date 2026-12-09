@@ -3,6 +3,10 @@ import type { AutoPlaySettings } from '@flyffweb/client/src/world/autoplay/setti
 import { FarmRole, SpotBook, farmSettings } from '../src/roles/farm';
 import type { Spot } from '../src/settings';
 import { fakeFarm, fakeIo, item } from './fakeIo';
+import { MOT_BASE_SIT } from '../src/roles/farm';
+import { traitsOf } from '../src/traits';
+import type { Traits } from '../src/traits';
+import { BEHAVIOUR } from './fakeBehaviour';
 
 const SPOT: Spot = { id: 'north', center: [100, 0, 100], radius: 15, kinds: [20, 21], minLevel: 1, maxLevel: 14, route: 'north', max: 2 };
 const ROUTE: [number, number, number][] = [[10, 0, 10], [100, 0, 100]];
@@ -159,6 +163,136 @@ describe('FarmRole: a hunter that roams (2026-12-09, part 2: the Hunter)', () =>
       expect(off).toBeGreaterThanOrEqual(0.3 * SPOT.radius - 1e-9);
       expect(off).toBeLessThanOrEqual(0.8 * SPOT.radius + 1e-9);
     }
+  });
+});
+
+describe('FarmRole: field habits (2026-12-09, part 2: breaks, sitting, emotes, one bot per habit in an area)', () => {
+  /** A hunter at its field with the Hunter (a fake: its pauses and level-ups), its habits and `over` traits. */
+  function habitual(over: Partial<Traits> = {}, potion = true) {
+    const io = fakeIo(() => 0.5);
+    if (potion) io.items.set(5, item(5, 2000, 50));
+    const farm = fakeFarm();
+    const hunter = {
+      paused: [] as boolean[], levelUps: 0,
+      pause(on: boolean): void { hunter.paused.push(on); },
+      takeLevelUps(): number { const n = hunter.levelUps; hunter.levelUps = 0; return n; },
+    };
+    const traits = { ...traitsOf('acc', BEHAVIOUR), breaksPerHour: 0, social: 0, ...over };
+    const role = new FarmRole(SPOT, ROUTE, { potions: [2000], readySkills: [], buffs: [] }, io, () => farm, () => 600 * MIN,
+      { roams: true, habits: { traits, b: BEHAVIOUR.habits, hunter: () => hunter } });
+    for (let i = 0; i < 6; i++) role.tick();
+    expect(farm.started).toHaveLength(1);
+    let t = 0;
+    /** Ticks a second apart until `until` (or until `stop` says so). */
+    const runTo = (until: number, stop: () => boolean = () => false): void => {
+      for (; t <= until && !stop(); t += 1000) { io.t = t; role.tick(); }
+    };
+    return { io, farm, hunter, role, runTo, now: () => t };
+  }
+
+  it('takes a break in the field when due and allowed, fighting back if hit', () => {
+    const { io, farm, hunter, runTo } = habitual({ breaksPerHour: 6 });
+    // due at about 6.9 minutes (0.5 here), but it is fighting then: no break until the fight is over
+    farm.isFighting = true;
+    runTo(10 * MIN);
+    expect(io.asks).toEqual([]);
+    farm.isFighting = false;
+    runTo(11 * MIN, () => io.asks.length > 0);
+    // a stand break 2 times in 3 (1-4 minutes here: the middle at 0.5)
+    expect(io.asks[0]).toMatchObject({ habit: 'stand', holdMs: 2.5 * MIN });
+    expect(hunter.paused).toEqual([true]);
+    const at = io.asks[0]!.t;
+    // hit during it: the Hunter still steps (paused, it fights what hits it)
+    farm.isFighting = true;
+    const steps = farm.steps;
+    runTo(at + MIN);
+    expect(farm.steps).toBeGreaterThan(steps);
+    expect(hunter.paused).toEqual([true]);
+    farm.isFighting = false;
+    runTo(at + 2.5 * MIN + 1000);
+    expect(hunter.paused).toEqual([true, false]);
+    expect(io.calls.filter((c) => c === 'habitDone')).toHaveLength(1);
+  });
+
+  it('skips the break when the book says no', () => {
+    const { io, hunter, runTo } = habitual({ breaksPerHour: 6 });
+    io.habitOk = () => false;
+    runTo(40 * MIN);
+    expect(io.asks.length).toBeGreaterThanOrEqual(2);
+    expect(hunter.paused).toEqual([]);
+    expect(io.calls).not.toContain('habitDone');
+    // skipped, not asked again at once: the next one from its clock
+    expect(io.asks[1]!.t - io.asks[0]!.t).toBeGreaterThanOrEqual(3 * MIN);
+  });
+
+  it('sits to heal when low with no potion and stands up when hit', () => {
+    const sit = `motion ${MOT_BASE_SIT}`;
+    // with a potion it never sits
+    const potioned = habitual();
+    potioned.io.hp = 0.3;
+    potioned.runTo(MIN);
+    expect(potioned.io.asks).toEqual([]);
+
+    const { io, farm, hunter, runTo, now } = habitual({}, false);
+    io.hp = 0.4;
+    runTo(5000);
+    expect(io.asks).toHaveLength(1);
+    expect(io.asks[0]).toMatchObject({ habit: 'sit', holdMs: 3 * MIN });
+    expect(io.calls.filter((c) => c === sit)).toHaveLength(1);
+    expect(hunter.paused).toEqual([true]);
+    io.hp = 0.7;
+    runTo(now() + 20_000);
+    expect(io.calls.filter((c) => c === sit)).toHaveLength(1);
+    // hit: it stands up (the motion again) and fights
+    farm.isFighting = true;
+    runTo(now());
+    expect(io.calls.filter((c) => c === sit)).toHaveLength(2);
+    expect(hunter.paused).toEqual([true, false]);
+    expect(io.calls.filter((c) => c === 'habitDone')).toHaveLength(1);
+    // low again after the fight: it sits, and stands up at 95 % HP
+    farm.isFighting = false;
+    io.hp = 0.4;
+    runTo(now() + 2000);
+    expect(io.calls.filter((c) => c === sit)).toHaveLength(3);
+    io.hp = 0.95;
+    runTo(now() + 2000);
+    expect(io.calls.filter((c) => c === sit)).toHaveLength(4);
+  });
+
+  it('cheers after a level-up only when the book allows', () => {
+    // never, with no social odds
+    const shy = habitual({ social: 0 });
+    shy.hunter.levelUps = 1;
+    shy.runTo(5000);
+    expect(shy.io.asks).toEqual([]);
+
+    const { io, hunter, runTo, now } = habitual({ social: 1 });
+    io.habitOk = () => false;
+    hunter.levelUps = 1;
+    runTo(5000);
+    expect(io.asks.map((a) => a.habit)).toEqual(['emote']);
+    expect(io.calls.some((c) => c.startsWith('motion'))).toBe(false);
+    io.habitOk = () => true;
+    hunter.levelUps = 1;
+    runTo(now() + 2000);
+    expect(io.asks[1]).toMatchObject({ habit: 'emote', holdMs: 10_000 });
+    // one of the behaviour's emotes (26 or 10: the second at 0.5)
+    expect(io.calls).toContain('motion 10');
+    expect(hunter.paused).toEqual([true]);
+    runTo(io.asks[1]!.t + 11_000);
+    expect(hunter.paused).toEqual([true, false]);
+    expect(io.calls.filter((c) => c === 'habitDone')).toHaveLength(1);
+  });
+
+  it('a death during a break lets the habit go', () => {
+    const { io, hunter, runTo } = habitual({ breaksPerHour: 6 });
+    runTo(11 * MIN, () => io.asks.length > 0);
+    expect(hunter.paused).toEqual([true]);
+    io.isDead = true;
+    runTo(io.t + 2000);
+    expect(io.calls).toContain('revive');
+    expect(io.calls).toContain('habitDone');
+    expect(hunter.paused).toEqual([true, false]);
   });
 });
 

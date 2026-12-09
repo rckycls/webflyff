@@ -633,7 +633,10 @@ export class BotController {
         const plan: FarmPlan = { potions: settings.items.potions, mpPotions: settings.items.mpPotions, fpPotions: settings.items.fpPotions, ...this.combatPlan(hunts),
           ...(support ? { support: this.supportPlan() } : {}) };
         const control = hunts ? () => this.huntControl(spot) : () => this.farmControl();
-        return new FarmRole(spot, places.routes[spot.route]!, plan, io, control, duration, { roams: hunts });
+        // 2026-12-09 (part 2): a Hunter's field habits (breaks, sitting, emotes) through the habit book
+        const habits = hunts && this.traits !== undefined && settings.behaviour !== undefined
+          ? { habits: { traits: this.traits, b: settings.behaviour.habits, hunter: () => this.hunter } } : {};
+        return new FarmRole(spot, places.routes[spot.route]!, plan, io, control, duration, { roams: hunts, ...habits });
       }
       case 'giants': {
         if (!this.w.fighting.allowed) return undefined;

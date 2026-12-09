@@ -31,19 +31,21 @@ export interface FakeIo extends RoleIo {
   habitLater: boolean;
   asks: Array<{ t: number; habit: HabitKind; at: Vec3; holdMs: number }>;
   answers: Array<(ok: boolean) => void>;
+  /** Its HP ratio (1 unless set). */
+  hp: number;
 }
 
 export function fakeIo(random: () => number = () => 0.5): FakeIo {
   const io: FakeIo = {
     t: 0, pos: [0, 0, 0], isDead: false, isCombat: false, places: new PlaceBook(), dest: null, items: new Map(), calls: [], dropped: [],
     playersNear: false, stuck: false, putBackCount: 0, logs: [], trappedCount: 0, moveText: 'run 0.100',
-    habitOk: () => true, habitLater: false, asks: [], answers: [],
+    habitOk: () => true, habitLater: false, asks: [], answers: [], hp: 1,
     now: () => io.t,
     random,
     position: () => io.pos,
     worldId: () => 1,
     dead: () => io.isDead,
-    hpRatio: () => 1,
+    hpRatio: () => io.hp,
     walkTo: (pos) => {
       io.calls.push(`walk ${pos.join(',')}`);
       io.dest = pos;
@@ -84,15 +86,15 @@ export function item(objectId: number, itemId: number, count = 1, upgrade = 0): 
 }
 
 /** Auto Play as the farm role drives it: started with some settings, then running until told to stop. */
-export function fakeFarm(): FarmControl & { started: unknown[]; stops: string[]; steps: number; isSeeking: boolean; bigKills: number } {
+export function fakeFarm(): FarmControl & { started: unknown[]; stops: string[]; steps: number; isSeeking: boolean; isFighting: boolean; bigKills: number } {
   const farm = {
     farm: 'off' as 'off' | 'running' | 'stopped',
-    started: [] as unknown[], stops: [] as string[], steps: 0, isSeeking: false, bigKills: 0,
+    started: [] as unknown[], stops: [] as string[], steps: 0, isSeeking: false, isFighting: false, bigKills: 0,
     takeBigKills() { const n = farm.bigKills; farm.bigKills = 0; return n; },
     start(settings: unknown) { farm.started.push(settings); farm.farm = 'running'; return true; },
     step() { farm.steps++; },
     stop(reason: string) { farm.stops.push(reason); farm.farm = 'stopped'; },
-    fighting: () => false,
+    fighting: () => farm.isFighting,
     seeking: () => farm.isSeeking,
   };
   return farm;
