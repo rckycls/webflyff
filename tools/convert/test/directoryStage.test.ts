@@ -4,7 +4,8 @@
 
 import { describe, expect, it } from 'vitest';
 import { belowChance } from '@flyffweb/formats';
-import { buildItemDirectory, kindArrays, kindRange, pointInPoly, readItemRate } from '../src/directory/directoryStage';
+import type { WebDirSource } from '@flyffweb/formats';
+import { buildItemDirectory, kindArrays, kindRange, pointInPoly, readItemRate, shopSoldIds } from '../src/directory/directoryStage';
 import type { ResourceReader } from '../src/directory/directoryStage';
 
 const enc = (text: string): Uint8Array => new TextEncoder().encode(text);
@@ -302,5 +303,20 @@ describe('the stage\'s pieces', () => {
     expect(kindRange(arrays.get(18), 4, 6)!.map((p: { id: number }) => p.id)).toEqual([2, 3, 5]);
     expect(kindRange(arrays.get(18), 8, 9)).toBeNull();
     expect(kindRange(undefined, 1, 2)).toBeNull();
+  });
+});
+
+// custom (owner 2026-12-10): the inventory's rarity light reads `data/shopSold.json`, the items an NPC shop sells
+describe('shopSoldIds', () => {
+  it('lists every item a shop sells (a chip shop too), ascending, and nothing else', () => {
+    const drop: WebDirSource = { t: 'drop', m: 1, raw: 1, p: [0.1, 0.1], count: 1 };
+    const items: Record<string, WebDirSource[]> = {
+      '61': [{ t: 'shop', npc: 'A', tab: 'Weapon' }],
+      '136': [drop],
+      '7': [drop, { t: 'shop', npc: 'B', tab: 'Armor', chip: true }],
+      '9': [],
+      '500': [{ t: 'box', box: 26000, p: 0.5, count: 1 }, { t: 'reward', quest: 3, count: 1 }],
+    };
+    expect(shopSoldIds(items)).toEqual([7, 61]);
   });
 });

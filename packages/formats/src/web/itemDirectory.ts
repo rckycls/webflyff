@@ -12,6 +12,9 @@
 // chance at item rate x1 (the data as written), `live` at the World's live item rate (`itemRate`).
 
 export const ITEM_DIRECTORY_KEY = 'data/itemDirectory.json';
+/** custom (owner 2026-12-10): the ids of every item an NPC shop sells (a chip shop too), ascending; the inventory's rarity
+ *  light marks unsold weapons, armour and jewellery Rare. A small file so the client need not load the directory at login. */
+export const SHOP_SOLD_KEY = 'data/shopSold.json';
 
 /** The denominator of every monster drop roll: `xRandom( 3000000000 )` (CDropItemGenerator::GetAt, Project.cpp:169). */
 export const DROP_ROLL = 3_000_000_000;
