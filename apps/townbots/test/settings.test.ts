@@ -236,6 +236,17 @@ describe('fixed roles (2026-11-24: 120 bots, each with its own role)', () => {
     expect(parseSettings(valid()).items.vendorStock).toEqual({});
   });
 
+  it("takes how the vendors play their shops (2026-12-09): markup, retitle and move odds, titles by stock list; none when not given", () => {
+    const v = fixed();
+    v.items.vendorPlay = { markup: [1.5, 2.5], retitle: 0.3, move: 0.2 };
+    v.items.vendorTitles = { mats: ['made up one', 'made up two'] };
+    const s = parseSettings(v);
+    expect(s.items.vendorPlay).toEqual({ markup: [1.5, 2.5], retitle: 0.3, move: 0.2 });
+    expect(s.items.vendorTitles).toEqual({ mats: ['made up one', 'made up two'] });
+    expect(parseSettings(fixed()).items.vendorPlay).toBeUndefined();
+    expect(parseSettings(fixed()).items.vendorTitles).toEqual({});
+  });
+
   it('takes what the bots say (2026-11-24): shouts, Vietnamese shouts and small talk, the Full Shout item; none when not given', () => {
     const v = fixed();
     v.talk = { shouts: ['shout one'], viShouts: ['shout two'], viLines: ['line three'], fullShout: 9002 };
@@ -288,6 +299,13 @@ describe('fixed roles (2026-11-24: 120 bots, each with its own role)', () => {
     ['a stock list that items.vendorStock does not have', (v) => { v.bots[2].stock = 'cards'; }, /bots\[2\]\.stock/],
     ['a stock price of 0', (v) => { v.items.vendorStock.mats[0].price = 0; }, /items\.vendorStock\.mats\[0\]\.price/],
     ['a stock count of 0', (v) => { v.items.vendorStock.mats[0].count = 0; }, /items\.vendorStock\.mats\[0\]\.count/],
+    ['a markup whose low end is above its high end', (v) => { v.items.vendorPlay = { markup: [3, 2], retitle: 0, move: 0 }; }, /items\.vendorPlay\.markup/],
+    ['a markup of 0', (v) => { v.items.vendorPlay = { markup: [0, 2], retitle: 0, move: 0 }; }, /items\.vendorPlay\.markup/],
+    ['retitle odds above 1', (v) => { v.items.vendorPlay = { markup: [1, 2], retitle: 1.5, move: 0 }; }, /items\.vendorPlay\.retitle/],
+    ['move odds below 0', (v) => { v.items.vendorPlay = { markup: [1, 2], retitle: 0, move: -0.1 }; }, /items\.vendorPlay\.move/],
+    ['titles for a stock list items.vendorStock does not have', (v) => { v.items.vendorTitles = { cards: ['made up'] }; }, /items\.vendorTitles\.cards/],
+    ['a vendor title over 30 characters', (v) => { v.items.vendorTitles = { mats: ['x'.repeat(31)] }; }, /items\.vendorTitles\.mats\[0\]/],
+    ['a vendor title the game cannot show', (v) => { v.items.vendorTitles = { mats: ['\u0103n c\u01a1m'] }; }, /items\.vendorTitles\.mats\[0\]/],
     ['a line the game cannot send', (v) => { v.talk = { shouts: ['\u0103n c\u01a1m'], viShouts: [], viLines: [] }; }, /talk\.shouts\[0\]/],
     ['a shout over 100 characters', (v) => { v.talk = { shouts: ['x'.repeat(101)], viShouts: [], viLines: [] }; }, /talk\.shouts\[0\]/],
   ];

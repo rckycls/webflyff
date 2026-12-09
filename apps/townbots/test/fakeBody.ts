@@ -9,7 +9,7 @@ import type { BotBody } from '../src/body';
 import { BotNames } from '../src/names';
 import { PlaceBook } from '../src/roles/places';
 import { SpotBook } from '../src/roles/farm';
-import type { BotSpec, Region } from '../src/settings';
+import type { BotSpec, ItemPlan, Region } from '../src/settings';
 
 export interface RigOptions {
   at: Vec3;
@@ -21,6 +21,8 @@ export interface RigOptions {
   bag?: InventoryItem[];
   /** The shop list (`items.shop`) at its prices. */
   shop?: Array<{ itemId: number; price: number }>;
+  /** 2026-12-09: more of the item settings (a vendor's stock lists, its play). */
+  items?: Partial<ItemPlan>;
 }
 
 export function controllerRig(o: RigOptions) {
@@ -31,6 +33,8 @@ export function controllerRig(o: RigOptions) {
   const logs: string[] = [];
   /** 2026-12-09 (bot service): what the controller reported to the manager (`BotWorld.report`). */
   const reports: string[] = [];
+  /** 2026-12-09: the shop packets the bot sent (open, register, close), as sent. */
+  const vendor: Uint8Array[] = [];
   const self = {
     act: { body: { pos, speed: 0.1, angle: 0 }, isDie: () => false, state: 0, stateFlag: 0, motion: 0, clearDest: () => {}, report: () => ({}) },
     hp: 100, dest: null, name: 'Tester', buffs: { list: () => [] }, added: { player: { mode: 0, playerId: 1 } },
@@ -42,7 +46,7 @@ export function controllerRig(o: RigOptions) {
     sendChat: () => {},
     sendMotion: () => {},
     sendBehavior: () => {},
-    sendVendor: () => {},
+    sendVendor: (bytes: Uint8Array) => { vendor.push(bytes); },
   };
   const spec: BotSpec = {
     account: 'tester', password: '-', bankPin: '0000', name: 'Tester', home: 'home', group: 'veteran', level: 100, job: 7,
@@ -66,11 +70,12 @@ export function controllerRig(o: RigOptions) {
     nameOf: () => undefined,
     nameOfPlayer: () => undefined,
   } as unknown as BotBody;
+  const places = new PlaceBook();
   const world = {
-    settings: { replies: ['-'], items: { gear: [], shop: o.shop ?? [], vendorStock: {}, potions: [], mpPotions: [], fpPotions: [] } },
+    settings: { replies: ['-'], items: { gear: [], shop: o.shop ?? [], vendorStock: {}, potions: [], mpPotions: [], fpPotions: [], ...o.items } },
     region: o.region, botNames: new BotNames(), fighting: { allowed: true }, random: () => 0.5, log: (line: string) => logs.push(line),
     report: (account: string, kind: string, detail: string) => reports.push(`${account} ${kind}: ${detail}`),
-    spots: new SpotBook(o.region.places?.spots ?? [], () => 0.5), places: new PlaceBook(),
+    spots: new SpotBook(o.region.places?.spots ?? [], () => 0.5), places,
     town: { path: (_at: Vec3, target: Vec3) => [target] },
     parties: { release: () => {} },
   } as unknown as BotWorld;
@@ -82,5 +87,5 @@ export function controllerRig(o: RigOptions) {
       controller.step();
     }
   };
-  return { controller, self, pos, walks, floors, used, logs, reports, run };
+  return { controller, self, pos, walks, floors, used, logs, reports, vendor, places, run };
 }

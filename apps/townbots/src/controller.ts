@@ -35,6 +35,7 @@ import { EntryWalk } from './roles/entry';
 import { GiantRole } from './roles/giants';
 import type { PlaceBook } from './roles/places';
 import { ShopRole } from './roles/shop';
+import { nextShopSpot, nextTitle, pricesInNines, runPrices, vendorGreed } from './roles/vendorPlay';
 import { AfkRole, UpgradeRole, WanderRole } from './roles/town';
 import type { FarmControl, RoleIo, RoleRunner } from './roles/types';
 import { groundDistance } from './roles/types';
@@ -122,6 +123,10 @@ export class BotController {
   private readonly publicParty: PublicParty | undefined;
   /** 2026-12-02 (owner: bot parties high level, using party skills): its party advanced, and its skills while it leads it. */
   private readonly partySkills: PartySkills | undefined;
+  /** 2026-12-09: where the vendor opened last (its own spot, or where it moved), its title, and its runs so far. */
+  private shopAt: Vec3 | undefined;
+  private shopTitle: string | undefined;
+  private shopRuns = 0;
   /** 2026-11-24: when a sold-out vendor last relogged for its restock. */
   private readonly relogs = new VendorRelog(Date.now());
   /** When a party's leader next looks for its mates in view (ms). */
@@ -529,6 +534,7 @@ export class BotController {
         this.relog();
         return;
       }
+      this.holdShopSpot();
       this.runner = new StandRole(() => Date.now(), FIXED_FALLBACK_MS);
       return;
     }
@@ -539,7 +545,13 @@ export class BotController {
       this.relog();
       return;
     }
+    this.holdShopSpot();
     this.runner = new StandRole(() => Date.now(), vendorBreakMs(this.w.random));
+  }
+
+  /** 2026-12-09: a vendor on a break keeps its spot (no vendor moving about takes it meanwhile). */
+  private holdShopSpot(): void {
+    if (this.shopAt !== undefined) this.w.places.take(this.key, [this.shopAt], () => 0);
   }
 
   /** What the bot sells: its own stock list (a vendor's `stock`), else the shop list, at their prices. */
@@ -608,12 +620,32 @@ export class BotController {
       case 'upgrading':
         return places.upgradeNpc === undefined ? undefined : new UpgradeRole(places.upgradeNpc.pos, settings.items.upgrade, io, duration);
       case 'shop': {
-        // a vendor's own spot; else a shop spot no other bot of the region holds or stands within 8 m of
+        // a vendor's own spot, or (2026-12-09, the vendor play settings) now and then another free one; else a shop spot
+        // no other bot of the region holds or stands within 8 m of
+        const play = settings.items.vendorPlay;
         const own = spec.role === 'vendor' && spec.shopSpot !== undefined ? places.shopSpots[spec.shopSpot] : undefined;
-        const spot = own !== undefined ? (this.w.places.take(this.key, [own], () => 0) ?? own) : io.pickPlace(places.shopSpots);
-        // its own stock and title (a vendor's); else the shop list and a title from the list, as before
-        const titles = spec.title === undefined ? settings.items.shopTitles : [spec.title];
-        return spot === undefined ? undefined : new ShopRole(spot, { shop: this.stockList(), shopTitles: titles }, io, duration);
+        let spot: Vec3 | undefined;
+        if (own !== undefined) {
+          const next = nextShopSpot({
+            current: this.shopAt, own, spots: places.shopSpots, first: this.shopRuns === 0, move: play?.move ?? 0, free: play !== undefined,
+            random: this.w.random, take: (candidates, random) => this.w.places.take(this.key, candidates, random),
+          });
+          spot = next.spot;
+          if (next.moved) this.w.log(`${this.name}: moves its shop to ${Math.round(spot[0])},${Math.round(spot[2])}`);
+          this.shopAt = spot;
+        } else spot = io.pickPlace(places.shopSpots);
+        this.shopRuns++;
+        // its own stock and title (a vendor's); else the shop list and a title from the list, as before; with the vendor
+        // play settings its own title first, now and then another of its stock list's, and its prices marked up
+        const titles = spec.title === undefined ? (spec.stock !== undefined ? settings.items.vendorTitles?.[spec.stock] : undefined) ?? settings.items.shopTitles : [spec.title];
+        let shopTitles = titles;
+        if (play !== undefined && spec.role === 'vendor') {
+          const choices = [...new Set([...titles, ...(spec.stock !== undefined ? settings.items.vendorTitles?.[spec.stock] ?? [] : [])])];
+          this.shopTitle = nextTitle(this.shopTitle, choices, play.retitle, this.w.random);
+          shopTitles = this.shopTitle === undefined ? [] : [this.shopTitle];
+        }
+        const shop = play === undefined ? this.stockList() : runPrices(this.stockList(), vendorGreed(this.key, play.markup), pricesInNines(this.key), this.w.random);
+        return spot === undefined ? undefined : new ShopRole(spot, { shop, shopTitles }, io, duration);
       }
     }
   }

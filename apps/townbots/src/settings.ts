@@ -8,6 +8,7 @@ import { chatBytes, isGameText, validateCharacterName } from '@flyffweb/protocol
 import type { Vec3 } from '@flyffweb/protocol';
 import type { NameWords } from './names';
 import { townNodes } from './townGraph';
+import type { VendorPlay } from './roles/vendorPlay';
 
 export type Group = 'rookie' | 'first' | 'veteran' | 'hero';
 export type Role = 'farming' | 'wandering' | 'upgrading' | 'shop' | 'afk' | 'giants';
@@ -112,6 +113,13 @@ export interface ItemPlan {
    * (the install's sends and restocks), and its price. A vendor never wears what it sells. None when not given.
    */
   vendorStock: Record<string, Array<{ itemId: number; count: number; price: number }>>;
+  /**
+   * 2026-12-09 (owner: "vendors vend expensive and change their position sometimes"): how the vendors play their shops,
+   * their markup over their lists and the odds they change title or spot (`roles/vendorPlay.ts`); none: as before.
+   */
+  vendorPlay?: VendorPlay;
+  /** 2026-12-09: more titles for the vendors of each stock list (by its name), beside a vendor's own; none when not given. */
+  vendorTitles: Record<string, string[]>;
 }
 
 /**
@@ -458,6 +466,12 @@ function items(value: unknown, path: string): ItemPlan {
       return { itemId: int(s.itemId, `${p}.itemId`, 1), count: int(s.count, `${p}.count`, 1), price: int(s.price, `${p}.price`, 1) };
     });
   }
+  const vendorTitles: ItemPlan['vendorTitles'] = {};
+  for (const [name, list] of Object.entries(it.vendorTitles === undefined ? {} : obj(it.vendorTitles, `${path}.vendorTitles`))) {
+    if (!Object.hasOwn(vendorStock, name)) fail(`${path}.vendorTitles.${name}`, 'names no list in items.vendorStock');
+    vendorTitles[name] = arr(list, `${path}.vendorTitles.${name}`).map((v, i) => shopTitle(v, `${path}.vendorTitles.${name}[${i}]`));
+  }
+  const vendorPlay = it.vendorPlay === undefined ? undefined : playOf(it.vendorPlay, `${path}.vendorPlay`);
   const renameScroll = it.renameScroll === undefined ? undefined : int(it.renameScroll, `${path}.renameScroll`, 1);
   if (renameScroll !== undefined && gear.includes(renameScroll)) fail(`${path}.renameScroll`, 'is also a gear item');
   return {
@@ -470,7 +484,34 @@ function items(value: unknown, path: string): ItemPlan {
     gear,
     ...(renameScroll === undefined ? {} : { renameScroll }),
     vendorStock,
+    ...(vendorPlay === undefined ? {} : { vendorPlay }),
+    vendorTitles,
   };
+}
+
+/** A shop title: some text the game can show (windows-1252), at most 30 characters. */
+function shopTitle(value: unknown, path: string): string {
+  const title = str(value, path);
+  if (title.length > MAX_TITLE) fail(path, `is longer than ${MAX_TITLE} characters`);
+  if (!gameText(title)) fail(path, 'has a character the game cannot show (windows-1252 only)');
+  return title;
+}
+
+/** The odds of something, from 0 (never) to 1 (every time). */
+function odds(value: unknown, path: string): number {
+  const v = num(value, path);
+  if (v < 0 || v > 1) fail(path, 'must be from 0 to 1');
+  return v;
+}
+
+/** `items.vendorPlay`: a markup range above 0 (low end first, at most 100) and the retitle and move odds. */
+function playOf(value: unknown, path: string): VendorPlay {
+  const p = obj(value, path);
+  const range = arr(p.markup, `${path}.markup`);
+  if (range.length !== 2) fail(`${path}.markup`, 'must be two numbers, low end first');
+  const low = num(range[0], `${path}.markup`), high = num(range[1], `${path}.markup`);
+  if (!(low > 0) || high < low || high > 100) fail(`${path}.markup`, 'must be two numbers above 0 and at most 100, low end first');
+  return { markup: [low, high], retitle: odds(p.retitle, `${path}.retitle`), move: odds(p.move, `${path}.move`) };
 }
 
 /** A word of a name: letters only, `min` to 12 (a name that stands alone is 4 at least: the game takes 4 to 16). */
