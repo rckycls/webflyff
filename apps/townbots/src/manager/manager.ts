@@ -13,6 +13,7 @@ import { phDay, phHour, ramped, targetAt } from '../schedule/clock';
 import type { BotHabit } from '../schedule/habits';
 import { dailyMinutes, dayOff, habitOf, sessionMinutes } from '../schedule/habits';
 import type { BotSpec, HabitPlan, PlayHabit, Schedule, TownBotsSettings } from '../settings';
+import type { Counted } from '../stock';
 import type { FromWorker, ToWorker } from '../worker/protocol';
 import { plan } from './planner';
 import type { BotState, BotView } from './planner';
@@ -103,7 +104,8 @@ export class Manager {
   /** The logout pace a long out list set (a tenth of it a minute), until the list is empty. */
   private outPace = 0;
   private readonly busy = new Map<number, number>();
-  private readonly stock = new Map<number, Record<string, Record<number, number>>>();
+  /** Each bot's last counts and when they were taken: kept while it is out of the game (the refill reads them all). */
+  private readonly stock = new Map<string, Counted>();
 
   constructor(settings: TownBotsSettings, saved: SavedState | undefined, private readonly deps: ManagerDeps) {
     const scheduled = settings.schedule !== undefined;
@@ -160,7 +162,7 @@ export class Manager {
         this.deps.log(msg.line);
         return;
       case 'stock':
-        this.stock.set(index, msg.bots);
+        for (const [account, held] of Object.entries(msg.bots)) this.stock.set(account, { held, at: msg.at });
         return;
       case 'status':
         this.busy.set(index, msg.busyPercent);
@@ -325,11 +327,9 @@ export class Manager {
     };
   }
 
-  /** What every bot holds of its supplies, from each worker's last report. */
-  stockOf(): Map<string, Record<number, number>> {
-    const all = new Map<string, Record<number, number>>();
-    for (const bots of this.stock.values()) for (const [account, held] of Object.entries(bots)) all.set(account, held);
-    return all;
+  /** What every bot held of its supplies at its last count (since this program started), and when it was counted. */
+  stockOf(): Map<string, Counted> {
+    return new Map(this.stock);
   }
 
   private targets(): { peak: number; night: number } {

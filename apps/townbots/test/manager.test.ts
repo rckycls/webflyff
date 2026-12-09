@@ -247,9 +247,17 @@ describe('Manager', () => {
 
   it('merges the workers\' stock', () => {
     const w = setup([bot(0), bot(1)], schedule(2));
-    w.m.onWorker(0, { type: 'stock', bots: { acc0: { 100: 3 } } });
-    w.m.onWorker(1, { type: 'stock', bots: { acc1: { 100: 5 } } });
-    expect(Object.fromEntries(w.m.stockOf())).toEqual({ acc0: { 100: 3 }, acc1: { 100: 5 } });
+    w.m.onWorker(0, { type: 'stock', at: 1_000, bots: { acc0: { 100: 3 } } });
+    w.m.onWorker(1, { type: 'stock', at: 2_000, bots: { acc1: { 100: 5 } } });
+    expect(Object.fromEntries(w.m.stockOf())).toEqual({ acc0: { held: { 100: 3 }, at: 1_000 }, acc1: { held: { 100: 5 }, at: 2_000 } });
+  });
+
+  it('keeps each bot\'s last count and when it was taken, after reports without it (out of the game now)', () => {
+    const w = setup([bot(0), bot(2)], schedule(2));
+    w.m.onWorker(0, { type: 'stock', at: 1_000, bots: { acc0: { 100: 3 } } });
+    w.m.onWorker(0, { type: 'stock', at: 2_000, bots: { acc2: { 100: 7 } } });
+    w.m.onWorker(0, { type: 'stock', at: 3_000, bots: { acc2: { 100: 6 } } });
+    expect(Object.fromEntries(w.m.stockOf())).toEqual({ acc0: { held: { 100: 3 }, at: 1_000 }, acc2: { held: { 100: 6 }, at: 3_000 } });
   });
 });
 

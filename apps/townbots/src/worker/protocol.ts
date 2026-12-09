@@ -16,6 +16,7 @@ export type FromWorker =
   | { type: 'left'; account: string; message: string; asked: boolean; relog: boolean }
   | { type: 'event'; account: string; kind: 'died' | 'stuck'; detail: string }
   | { type: 'log'; line: string }
-  | { type: 'stock'; bots: Record<string, Record<number, number>> }
+  // `at`: when the counts were taken (the refill trusts them only for sends handed over before it)
+  | { type: 'stock'; at: number; bots: Record<string, Record<number, number>> }
   | { type: 'status'; busyPercent: number; bots: WorkerBotStatus[] }
   | { type: 'stopped' };

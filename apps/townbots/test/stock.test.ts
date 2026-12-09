@@ -19,10 +19,12 @@ describe('writeStock', () => {
   let dir: string | undefined;
   afterEach(() => { if (dir !== undefined) rmSync(dir, { recursive: true, force: true }); dir = undefined; });
 
-  it('writes every bot\'s counts as JSON, by account', () => {
+  it('writes every bot\'s counts as JSON, by account, and when each was taken', () => {
     dir = mkdtempSync(join(tmpdir(), 'stock-'));
     const file = join(dir, 'stock.json');
-    writeStock(file, new Map([['testbot01', { 2000: 43 }]]), new Date('2026-11-20T08:00:00Z'));
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ at: '2026-11-20T08:00:00.000Z', bots: { testbot01: { 2000: 43 } } });
+    writeStock(file, new Map([['testbot01', { held: { 2000: 43 }, at: Date.parse('2026-11-20T07:58:00Z') }]]), new Date('2026-11-20T08:00:00Z'));
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
+      at: '2026-11-20T08:00:00.000Z', bots: { testbot01: { 2000: 43 } }, taken: { testbot01: '2026-11-20T07:58:00.000Z' },
+    });
   });
 });

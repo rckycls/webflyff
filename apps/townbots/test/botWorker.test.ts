@@ -118,8 +118,25 @@ describe('BotWorker', () => {
     expect(status).toHaveLength(1);
     expect(status[0]).toMatchObject({ busyPercent: 7, bots: [{ account: 'acc0', name: 'Name-acc0' }, { account: 'acc1' }] });
     await vi.advanceTimersByTimeAsync(290_000);
-    expect(posts.filter((p) => p.type === 'stock')).toEqual([{ type: 'stock', bots: { acc0: { 100: 2 } } }]);
+    expect(posts.filter((p) => p.type === 'stock')).toEqual([{ type: 'stock', at: Date.now(), bots: { acc0: { 100: 2 } } }]);
     await w.stop();
+  });
+
+  it('posts a bot\'s count as it logs out (before it leaves) and as its session ends by itself', async () => {
+    const { bots, posts, w } = setup();
+    w.handle({ type: 'login', account: 'acc0' });
+    w.handle({ type: 'login', account: 'acc1' });
+    await vi.advanceTimersByTimeAsync(0);
+    w.handle({ type: 'logout', account: 'acc0' });
+    await vi.advanceTimersByTimeAsync(0);
+    const stock0 = posts.findIndex((p) => p.type === 'stock');
+    expect(posts[stock0]).toEqual({ type: 'stock', at: Date.now(), bots: { acc0: { 100: 2 } } });
+    expect(stock0).toBeLessThan(posts.findIndex((p) => p.type === 'left' && p.account === 'acc0'));
+    bots[1]!.onEnded!('closed', false);
+    expect(posts.slice(-2)).toEqual([
+      { type: 'stock', at: Date.now(), bots: { acc1: { 100: 2 } } },
+      { type: 'left', account: 'acc1', message: 'closed', asked: false, relog: false },
+    ]);
   });
 
   it('stop posts the stock, leaves everyone, then posts stopped', async () => {
@@ -132,7 +149,7 @@ describe('BotWorker', () => {
     const types = posts.map((p) => p.type);
     expect(types.indexOf('stock')).toBeGreaterThan(-1);
     expect(types.at(-1)).toBe('stopped');
-    expect(posts.find((p) => p.type === 'stock')).toEqual({ type: 'stock', bots: { acc0: { 100: 2 } } });
+    expect(posts.find((p) => p.type === 'stock')).toEqual({ type: 'stock', at: Date.now(), bots: { acc0: { 100: 2 } } });
     expect(bots.map((b) => b.leaves)).toEqual([1, 1]);
     // a session's end on the way out is not news
     const before = posts.length;

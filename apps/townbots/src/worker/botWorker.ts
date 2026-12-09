@@ -2,7 +2,7 @@
 // bots in the world (`StepLoop`) and tells the manager what happened. A logout waits for the bot's fight to end (checked
 // every second, a minute at the most), as a player finishes the monster before leaving. A session that ends by itself
 // (the server closed it, a vendor's restock relog) is `left` not asked. Its status goes up every 10 s, the bots' stock
-// every 5 minutes and at the stop.
+// every 5 minutes, at the stop and as each bot leaves (its last count, 2026-12-09 review).
 import { StepLoop } from '../runner';
 import type { Steppable } from '../runner';
 import type { FromWorker, ToWorker, WorkerBotStatus } from './protocol';
@@ -46,6 +46,7 @@ export class BotWorker {
       this.byAccount.set(bot.account, bot);
       bot.onEnded = (message, relog) => {
         if (this.stopping || this.leaving.has(bot.account)) return;
+        this.postStock(bot);
         post({ type: 'left', account: bot.account, message, asked: false, relog });
       };
     }
@@ -110,6 +111,7 @@ export class BotWorker {
     this.leaving.add(account);
     await this.fightOver(bot);
     if (this.stopping) return;
+    this.postStock(bot);
     bot.end();
     await bot.leave().catch((error: Error) => this.deps.log(`${bot.name} leave: ${error.message}`));
     this.leaving.delete(account);
@@ -129,12 +131,14 @@ export class BotWorker {
     });
   }
 
-  private postStock(): void {
+  /** The counts of the bots in the world (all, or `only` as it leaves: none posted when it is not in the world). */
+  private postStock(only?: WorkerBot): void {
     const bots: Record<string, Record<number, number>> = {};
-    for (const bot of this.bots) {
+    for (const bot of only === undefined ? this.bots : [only]) {
       const held = bot.supplies();
       if (held !== undefined) bots[bot.account] = held;
     }
-    this.post({ type: 'stock', bots });
+    if (only !== undefined && Object.keys(bots).length === 0) return;
+    this.post({ type: 'stock', at: this.deps.now(), bots });
   }
 }
