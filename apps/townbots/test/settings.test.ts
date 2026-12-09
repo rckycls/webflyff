@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { gameText, loadSettings, parseSettings } from '../src/settings';
+import { BEHAVIOUR, behaviour } from './fakeBehaviour';
 import { SCHEDULE } from './fakeSchedule';
 
 /** A small valid settings object with made-up data (the real roster is private): two regions, a field and a shop one. */
@@ -506,6 +507,25 @@ describe('talk settings of 2026-12-02, round 2 (fewer dialogs, advanced bot part
 
 // 2026-12-09 (bot service): the manager's worker groups, play schedule, control API and state file. Made-up values.
 describe('the bot service settings', () => {
+  it("takes the bots' behaviour (2026-12-09 part 2); none when not given", () => {
+    expect(parseSettings({ ...valid(), behaviour: behaviour() }).behaviour).toEqual(BEHAVIOUR);
+    expect(parseSettings(valid()).behaviour).toBeUndefined();
+    const broken = (path: RegExp, change: (b: ReturnType<typeof behaviour>) => void): void => {
+      const b = behaviour();
+      change(b);
+      expect(() => parseSettings({ ...valid(), behaviour: b }), String(path)).toThrow(path);
+    };
+    broken(/behaviour\.hunt\.potionAt.*low end first/, (b) => { b.hunt.potionAt = [70, 50]; });
+    broken(/behaviour\.hunt\.potionAt/, (b) => { b.hunt.potionAt = [0, 50]; });
+    broken(/behaviour\.hunt\.potionAt/, (b) => { b.hunt.potionAt = [50, 100]; });
+    broken(/behaviour\.traits\.hopper/, (b) => { b.traits.hopper = 1.2; });
+    broken(/behaviour\.moods/, (b) => { b.moods = []; });
+    broken(/behaviour\.moods\[0\]\.weight/, (b) => { b.moods[0]!.weight = 0; });
+    broken(/behaviour\.hunt\.areaSkills\[0\]/, (b) => { (b.hunt.areaSkills as unknown[]) = ['x']; });
+    broken(/behaviour\.habits\.afk/, (b) => { b.habits.afk = [0, 5]; });
+    broken(/behaviour\.hunt\.gather/, (b) => { b.hunt.gather = [2.5, 4]; });
+  });
+
   it('reads worker groups that hold every region once', () => {
     expect(parseSettings({ ...valid(), workerGroups: [['a'], ['b']] }).workerGroups).toEqual([['a'], ['b']]);
     expect(parseSettings(valid()).workerGroups).toBeUndefined();

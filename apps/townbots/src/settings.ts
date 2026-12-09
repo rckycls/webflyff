@@ -137,6 +137,44 @@ export interface Region {
 /** Setup's job changes and skill lines, by the bot's final job id. */
 export interface SetupPlan { jobChains: Record<string, number[]>; skillLines: Record<string, string[]> }
 
+/** From the first to the second, low end first. */
+export type Range = [number, number];
+
+/**
+ * 2026-12-09 (bot service part 2): how the bots hunt, rest and walk (the values are private: deploy/townbots/
+ * behaviour.json). Each bot takes its own value in each range (`traits.ts`). Without it, the bots play as in part 1.
+ */
+export interface Behaviour {
+  hunt: {
+    /** HP % a bot drinks at, and below which it backs off when two or more monsters hit it. */
+    potionAt: Range; backOffAt: Range;
+    /** The share of its attacks that are plain hits between its skills. */
+    plainHits: Range;
+    /** The skills (`SI_*` ids) that hit an area: used to gather, never as single attacks. */
+    areaSkills: number[];
+    /** The level from which a bot with an area skill gathers monsters, and how many. */
+    gatherFrom: number; gather: Range;
+    /** Minutes of one hunt before a town trip; the odds that a hunt goes to the bot's favourite field. */
+    runMin: Range; favourite: number;
+  };
+  traits: {
+    /** The share of bots that hop while running, and how often (a minute); breaks an hour; social odds; stops a minute on a walk. */
+    hopper: number; hopsPerMin: Range; breaksPerHour: Range; social: Range; pausesPerMin: Range;
+  };
+  /** A session's mood, picked by weight: it scales the bot's breaks and social odds. */
+  moods: Array<{ name: string; weight: number; breaks: number; social: number }>;
+  habits: {
+    /** Minutes of a stand break and of an AFK. */
+    stand: Range; afk: Range;
+    /** HP % below which a hunter with no potion sits to heal. */
+    sitBelow: number;
+    /** Stops of a town trip; seconds at an NPC; shops looked at on a browse and seconds before each; seconds of watching a fight. */
+    tripStops: Range; npcSec: Range; browseShops: Range; browseSec: Range; watchSec: Range;
+    /** The motions (`MOT_BASE_*`) played after a level-up or a big kill. */
+    emote: number[];
+  };
+}
+
 export interface TownBotsSettings {
   /** The public gateway's `gateway.config.json`: the bots' own gateway takes its routes. */
   gatewayConfig: string;
@@ -164,6 +202,8 @@ export interface TownBotsSettings {
   control?: { port: number; secret: string };
   /** 2026-12-09: where the manager keeps its day (played minutes, deaths, holds, pause, targets) across restarts. */
   stateFile?: string;
+  /** 2026-12-09 (part 2): how the bots hunt, rest and walk; none: as in part 1 (Auto Play hunting, no habit book). */
+  behaviour?: Behaviour;
 }
 
 /** 2026-12-09: a bot's play habit: how long it plays a day and a session, and how many days a week it takes off. */
@@ -604,6 +644,63 @@ export function parseSettings(json: unknown): TownBotsSettings {
     ...(root.schedule === undefined ? {} : { schedule: schedule(root.schedule, 'schedule') }),
     ...(root.control === undefined ? {} : { control: control(root.control, 'control') }),
     ...(root.stateFile === undefined ? {} : { stateFile: str(root.stateFile, 'stateFile') }),
+    ...(root.behaviour === undefined ? {} : { behaviour: behaviourOf(root.behaviour, 'behaviour') }),
+  };
+}
+
+/** Two numbers from `lo` to `hi`, low end first (`whole`: whole numbers). */
+function range(value: unknown, path: string, lo: number, hi: number, whole = false): Range {
+  const list = arr(value, path);
+  if (list.length !== 2) fail(path, 'must be two numbers, low end first');
+  const a = num(list[0], path), b = num(list[1], path);
+  if (whole && (!Number.isInteger(a) || !Number.isInteger(b))) fail(path, 'must be two whole numbers, low end first');
+  if (a < lo || b > hi) fail(path, `must be two numbers from ${lo} to ${hi}, low end first`);
+  if (b < a) fail(path, 'must be two numbers, low end first');
+  return [a, b];
+}
+
+/** A range above 0, to at most `hi`. */
+function above0(value: unknown, path: string, hi: number): Range {
+  const r = range(value, path, 0, hi);
+  if (!(r[0] > 0)) fail(path, `must be two numbers above 0 and at most ${hi}, low end first`);
+  return r;
+}
+
+/** `behaviour` (2026-12-09, part 2). */
+function behaviourOf(value: unknown, path: string): Behaviour {
+  const b = obj(value, path);
+  const h = obj(b.hunt, `${path}.hunt`), t = obj(b.traits, `${path}.traits`), k = obj(b.habits, `${path}.habits`);
+  const p = `${path}.hunt`, q = `${path}.traits`, r = `${path}.habits`;
+  const moods = arr(b.moods, `${path}.moods`).map((m, i) => {
+    const o = obj(m, `${path}.moods[${i}]`), at = `${path}.moods[${i}]`;
+    const weight = num(o.weight, `${at}.weight`), breaks = num(o.breaks, `${at}.breaks`), social = num(o.social, `${at}.social`);
+    if (!(weight > 0)) fail(`${at}.weight`, 'must be above 0');
+    if (breaks < 0 || breaks > 10) fail(`${at}.breaks`, 'must be from 0 to 10');
+    if (social < 0 || social > 10) fail(`${at}.social`, 'must be from 0 to 10');
+    return { name: str(o.name, `${at}.name`), weight, breaks, social };
+  });
+  if (moods.length === 0) fail(`${path}.moods`, 'must hold at least one mood');
+  return {
+    hunt: {
+      potionAt: range(h.potionAt, `${p}.potionAt`, 1, 99), backOffAt: range(h.backOffAt, `${p}.backOffAt`, 1, 99),
+      plainHits: range(h.plainHits, `${p}.plainHits`, 0, 1),
+      areaSkills: arr(h.areaSkills, `${p}.areaSkills`).map((v, i) => int(v, `${p}.areaSkills[${i}]`, 1)),
+      gatherFrom: int(h.gatherFrom, `${p}.gatherFrom`, 1, 200), gather: range(h.gather, `${p}.gather`, 2, 10, true),
+      runMin: above0(h.runMin, `${p}.runMin`, 24 * 60), favourite: odds(h.favourite, `${p}.favourite`),
+    },
+    traits: {
+      hopper: odds(t.hopper, `${q}.hopper`), hopsPerMin: range(t.hopsPerMin, `${q}.hopsPerMin`, 0, 60),
+      breaksPerHour: range(t.breaksPerHour, `${q}.breaksPerHour`, 0, 60), social: range(t.social, `${q}.social`, 0, 1),
+      pausesPerMin: range(t.pausesPerMin, `${q}.pausesPerMin`, 0, 60),
+    },
+    moods,
+    habits: {
+      stand: above0(k.stand, `${r}.stand`, 120), afk: above0(k.afk, `${r}.afk`, 120), sitBelow: int(k.sitBelow, `${r}.sitBelow`, 1, 99),
+      tripStops: range(k.tripStops, `${r}.tripStops`, 1, 10, true), npcSec: above0(k.npcSec, `${r}.npcSec`, 600),
+      browseShops: range(k.browseShops, `${r}.browseShops`, 1, 10, true), browseSec: above0(k.browseSec, `${r}.browseSec`, 600),
+      watchSec: above0(k.watchSec, `${r}.watchSec`, 600),
+      emote: arr(k.emote, `${r}.emote`).map((v, i) => int(v, `${r}.emote[${i}]`, 1, 100)),
+    },
   };
 }
 
@@ -805,11 +902,11 @@ function readPart(value: unknown, base: string): unknown {
   return JSON.parse(text) as unknown;
 }
 
-/** Reads and checks the settings file; `items`, `replies`, `setup`, `names`, `talk`, `schedule` and each region's `places` may be file names beside it. */
+/** Reads and checks the settings file; `items`, `replies`, `setup`, `names`, `talk`, `schedule`, `behaviour` and each region's `places` may be file names beside it. */
 export function loadSettings(path: string): TownBotsSettings {
   const root = obj(JSON.parse(readFileSync(path, 'utf8')) as unknown, 'settings');
   const base = dirname(path);
-  for (const key of ['items', 'replies', 'setup', 'names', 'talk', 'schedule'] as const) root[key] = readPart(root[key], base);
+  for (const key of ['items', 'replies', 'setup', 'names', 'talk', 'schedule', 'behaviour'] as const) root[key] = readPart(root[key], base);
   if (typeof root.regions === 'object' && root.regions !== null) {
     for (const region of Object.values(root.regions as Json)) {
       if (typeof region === 'object' && region !== null) (region as Json).places = readPart((region as Json).places, base);
