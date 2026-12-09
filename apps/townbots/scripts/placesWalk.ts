@@ -121,24 +121,45 @@ function wayWalks(label: string, way: readonly Vec3[], route: string, places: Pi
 const VARIANT_MOVE_M: [number, number] = [2, 5];
 const VARIANT_MID_M: [number, number] = [2, 4];
 const VARIANT_LONG_M = 25;
+/** Places tried for each point before it stays where it is. */
+const VARIANT_TRIES = 3;
 
 /**
  * 2026-12-09 (part 2): a variant of a route, for `checkPlaces --variants`: its ends where they are, each inner point
- * 2-5 m to a side (across the way there), and on each leg over 25 m a point mid-way 2-4 m aside.
+ * 2-5 m to a side (across the way there), and on each leg over 25 m a point mid-way 2-4 m aside. A moved place is put
+ * on the ground by `place` (undefined: none there) and kept only when `clear` says a bot walks both ways between it
+ * and the point before it and the route's next point; after 3 places that are not, the point stays where it is (task
+ * 14: moving every point at once found no variant for most town routes, a wall somewhere on a long route). So every
+ * leg of the variant is clear both ways as far as `clear` knows; the whole walk is checked after.
  */
-export function routeVariant(route: readonly Vec3[], random: () => number): Vec3[] {
+export function routeVariantBy(route: readonly Vec3[], random: () => number, place: (p: Vec3) => Vec3 | undefined, clear: (from: Vec3, to: Vec3) => boolean): Vec3[] {
   const aside = (p: Vec3, from: Vec3, to: Vec3, [lo, hi]: [number, number]): Vec3 => {
     const across = Math.atan2(to[2] - from[2], to[0] - from[0]) + Math.PI / 2;
     const m = (random() < 0.5 ? -1 : 1) * (lo + random() * (hi - lo));
     return [p[0] + Math.cos(across) * m, p[1], p[2] + Math.sin(across) * m];
   };
-  const moved = route.map((p, i): Vec3 => (i === 0 || i === route.length - 1 ? [p[0], p[1], p[2]] : aside(p, route[i - 1]!, route[i + 1]!, VARIANT_MOVE_M)));
-  const out: Vec3[] = [];
-  moved.forEach((p, i) => {
-    const a = moved[i - 1];
-    if (a !== undefined && Math.hypot(p[0] - a[0], p[2] - a[2]) > VARIANT_LONG_M) out.push(aside([(a[0] + p[0]) / 2, (a[1] + p[1]) / 2, (a[2] + p[2]) / 2], a, p, VARIANT_MID_M));
-    out.push(p);
-  });
+  const both = (a: Vec3, b: Vec3): boolean => clear(a, b) && clear(b, a);
+  /** The first of 3 places (`make`) on the ground with clear legs to `a` and `b`. */
+  const tryPlaces = (make: () => Vec3, a: Vec3, b: Vec3): Vec3 | undefined => {
+    for (let k = 0; k < VARIANT_TRIES; k++) {
+      const p = place(make());
+      if (p !== undefined && both(a, p) && both(p, b)) return p;
+    }
+    return undefined;
+  };
+  const first = route[0];
+  if (first === undefined) return [];
+  const out: Vec3[] = [[first[0], first[1], first[2]]];
+  for (let i = 1; i < route.length; i++) {
+    const p = route[i]!, last = out[out.length - 1]!, next = route[i + 1];
+    const cur: Vec3 = (next === undefined ? undefined : tryPlaces(() => aside(p, route[i - 1]!, next, VARIANT_MOVE_M), last, next)) ?? [p[0], p[1], p[2]];
+    if (Math.hypot(cur[0] - last[0], cur[2] - last[2]) > VARIANT_LONG_M) {
+      const mid: Vec3 = [(last[0] + cur[0]) / 2, (last[1] + cur[1]) / 2, (last[2] + cur[2]) / 2];
+      const m = tryPlaces(() => aside(mid, last, cur, VARIANT_MID_M), last, cur);
+      if (m !== undefined) out.push(m);
+    }
+    out.push(cur);
+  }
   return out;
 }
 

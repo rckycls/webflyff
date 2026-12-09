@@ -24,7 +24,7 @@ import { STARTER_EQUIPMENT, ownAdded } from '../../client/test/helpers/ownState'
 import { parseSettings } from '../src/settings';
 import { townNodes } from '../src/townGraph';
 import { OBJECTS_RADIUS, objectCenters } from '../src/worlds';
-import { areaProblems, cutOff, entryWalk, exitProblems, linkWalks, routeVariant, routeWalks, stuckLine, variantWalks, walker } from './placesWalk';
+import { areaProblems, cutOff, entryWalk, exitProblems, linkWalks, routeVariantBy, routeWalks, stuckLine, variantWalks, walker } from './placesWalk';
 import type { PlannedWalk } from './placesWalk';
 
 /** The walker: a level 60 character in a new character's clothes (the client tests' own); every player walks as fast. */
@@ -103,14 +103,22 @@ async function main(): Promise<void> {
     return all;
   };
 
-  // 2026-12-09 (part 2): --variants: up to n variants of each route, each walked out and home before it is kept
+  // 2026-12-09 (part 2): --variants: up to n variants of each route, each walked out and home before it is kept; a
+  // variant's points are put on the ground (to 0.1 m) and each moved one kept only where its legs walk both ways
   if (variantCount > 0) {
     const found: Record<string, Vec3[][]> = {};
+    const tenth = (v: number): number => Math.round(v * 10) / 10;
+    const onGround = (p: Vec3): Vec3 | undefined => {
+      const y = terrain.heightAt(p[0], p[2]);
+      return y === null ? undefined : [tenth(p[0]), tenth(y), tenth(p[2])];
+    };
+    const legClear = (from: Vec3, to: Vec3): boolean => walk({ what: 'leg', from, points: [{ name: 'leg', pos: to }], settle: false }) === undefined;
     for (const [name, route] of Object.entries(places.routes)) {
       const kept: Vec3[][] = [];
+      const same = (a: readonly Vec3[]): (b: readonly Vec3[]) => boolean => (b) => JSON.stringify(a) === JSON.stringify(b);
       for (let tries = 0; tries < variantCount * 4 && kept.length < variantCount; tries++) {
-        const variant = routeVariant(route, Math.random).map((p): Vec3 => [Math.round(p[0] * 10) / 10, Math.round((terrain.heightAt(p[0], p[2]) ?? p[1]) * 10) / 10, Math.round(p[2] * 10) / 10]);
-        if (variant.some((p) => terrain.heightAt(p[0], p[2]) === null)) continue;
+        const variant = routeVariantBy(route, Math.random, onGround, legClear);
+        if (same(variant)(route) || kept.some(same(variant))) continue;
         if (clear(variantWalks({ ...places, routeVariants: { [name]: [variant] } }), false)) kept.push(variant);
       }
       if (kept.length > 0) found[name] = kept;

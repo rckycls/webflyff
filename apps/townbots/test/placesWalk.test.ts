@@ -6,7 +6,7 @@ import { terrainGround } from '@flyffweb/client/src/world/sim/collision';
 import type { CollisionObject } from '@flyffweb/client/src/world/sim/collision';
 import { webMoverOf } from '../../client/test/helpers/movers';
 import { MERCENARY, STARTER_EQUIPMENT, VAGRANT, ownAdded, ownGameData } from '../../client/test/helpers/ownState';
-import { areaProblems, cutOff, entryWalk, exitProblems, linkWalks, routeVariant, routeWalks, stuckLine, variantWalks, walker } from '../scripts/placesWalk';
+import { areaProblems, cutOff, entryWalk, exitProblems, linkWalks, routeVariantBy, routeWalks, stuckLine, variantWalks, walker } from '../scripts/placesWalk';
 import type { PlannedWalk } from '../scripts/placesWalk';
 import type { Spot } from '../src/settings';
 
@@ -137,7 +137,7 @@ describe('route variants (2026-12-09, part 2)', () => {
   it('a variant moves each inner point 2-5 m aside, keeps the ends, and puts a point 2-4 m aside mid-way on legs over 25 m', () => {
     const route: Vec3[] = [[0, 0, 0], [10, 0, 0], [50, 0, 0], [60, 0, 0]];
     for (let seed = 0.05; seed < 1; seed += 0.1) {
-      const v = routeVariant(route, () => seed);
+      const v = routeVariantBy(route, () => seed, (p) => p, () => true);
       expect(v[0]).toEqual(route[0]);
       expect(v.at(-1)).toEqual(route.at(-1));
       // 4 points and one mid point on the leg of 40 m (from 10 to 50)
@@ -152,6 +152,55 @@ describe('route variants (2026-12-09, part 2)', () => {
       expect(moved(v[2]!, m)).toBeGreaterThanOrEqual(2 - 1e-9);
       expect(moved(v[2]!, m)).toBeLessThanOrEqual(4 + 1e-9);
     }
+  });
+
+  // 2026-12-09 (task 14): moving every point at once found no variant for most town routes (a wall somewhere on a long
+  // route), so each point moves only where its legs stay clear, else it stays
+  const flat = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[2] - b[2]);
+  const lcg = (seed: number): (() => number) => {
+    let s = seed;
+    return () => (s = (s * 16807) % 2147483647) / 2147483647;
+  };
+
+  it('keeps a point whose moved places are not clear, and moves the others', () => {
+    const route: Vec3[] = [[0, 0, 0], [10, 0, 0], [20, 0, 0], [30, 0, 0]];
+    // nothing gets to or from a place near the third point that is off the route
+    const blocked = (p: Vec3): boolean => Math.abs(p[0] - 20) < 6 && Math.abs(p[2]) > 0.5;
+    const v = routeVariantBy(route, lcg(7), (p) => p, (a, b) => !blocked(a) && !blocked(b));
+    expect(v).toHaveLength(4);
+    expect(v[0]).toEqual(route[0]);
+    expect(v[2]).toEqual(route[2]);
+    expect(v[3]).toEqual(route[3]);
+    expect(flat(v[1]!, route[1]!)).toBeGreaterThanOrEqual(2 - 1e-9);
+    expect(flat(v[1]!, route[1]!)).toBeLessThanOrEqual(5 + 1e-9);
+  });
+
+  it('keeps a point where its moved places have no ground', () => {
+    const route: Vec3[] = [[0, 0, 0], [10, 0, 0], [20, 0, 0], [30, 0, 0]];
+    expect(routeVariantBy(route, lcg(3), () => undefined, () => true)).toEqual(route);
+  });
+
+  it('every leg it makes is clear both ways', () => {
+    const route: Vec3[] = [[0, 0, 0], [10, 0, 0], [20, 0, 0], [30, 0, 0], [70, 0, 0], [80, 0, 0]];
+    // walking west, no place north of the route (z above 1) is reached
+    const clear = (from: Vec3, to: Vec3): boolean => !(to[0] < from[0] && to[2] > 1);
+    for (let seed = 1; seed < 40; seed++) {
+      const v = routeVariantBy(route, lcg(seed), (p) => p, clear);
+      for (let i = 1; i < v.length; i++) {
+        expect(clear(v[i - 1]!, v[i]!)).toBe(true);
+        expect(clear(v[i]!, v[i - 1]!)).toBe(true);
+      }
+    }
+  });
+
+  it('puts a point mid-way on a long leg only where it is clear', () => {
+    const route: Vec3[] = [[0, 0, 0], [60, 0, 0]];
+    const free = routeVariantBy(route, lcg(5), (p) => p, () => true);
+    expect(free).toHaveLength(3);
+    expect(flat(free[1]!, [30, 0, 0])).toBeGreaterThanOrEqual(2 - 1e-9);
+    expect(flat(free[1]!, [30, 0, 0])).toBeLessThanOrEqual(4 + 1e-9);
+    const walled = routeVariantBy(route, lcg(5), (p) => p, (a, b) => !(a[0] > 20 && a[0] < 40) && !(b[0] > 20 && b[0] < 40));
+    expect(walled).toEqual(route);
   });
 });
 
