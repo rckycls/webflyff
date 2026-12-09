@@ -1,5 +1,6 @@
 // A bot's world as the roles see it, made of plain fields a test sets: no server, no rules steps.
 import type { InventoryItem, Vec3 } from '@flyffweb/protocol';
+import type { HabitKind } from '../src/habits/book';
 import { PlaceBook } from '../src/roles/places';
 import type { FarmControl, RoleIo } from '../src/roles/types';
 import type { Role } from '../src/settings';
@@ -25,12 +26,18 @@ export interface FakeIo extends RoleIo {
   trappedCount: number;
   /** What `moveInfo` says. */
   moveText: string;
+  /** 2026-12-09 (part 2): the habit book's word on an ask (yes unless set), the asks, and the answers held back (`habitLater`). */
+  habitOk: (habit: HabitKind, at: Vec3) => boolean;
+  habitLater: boolean;
+  asks: Array<{ t: number; habit: HabitKind; at: Vec3; holdMs: number }>;
+  answers: Array<(ok: boolean) => void>;
 }
 
 export function fakeIo(random: () => number = () => 0.5): FakeIo {
   const io: FakeIo = {
     t: 0, pos: [0, 0, 0], isDead: false, isCombat: false, places: new PlaceBook(), dest: null, items: new Map(), calls: [], dropped: [],
     playersNear: false, stuck: false, putBackCount: 0, logs: [], trappedCount: 0, moveText: 'run 0.100',
+    habitOk: () => true, habitLater: false, asks: [], answers: [],
     now: () => io.t,
     random,
     position: () => io.pos,
@@ -61,6 +68,13 @@ export function fakeIo(random: () => number = () => 0.5): FakeIo {
     jump: () => { io.calls.push('jump'); },
     react: (kind) => { io.calls.push(`react ${kind}`); },
     log: (line) => io.logs.push(line),
+    habit: (habit, at, holdMs, answer) => {
+      io.calls.push(`habit ${habit}`);
+      io.asks.push({ t: io.t, habit, at, holdMs });
+      if (io.habitLater) io.answers.push(answer);
+      else answer(io.habitOk(habit, at));
+    },
+    habitDone: () => { io.calls.push('habitDone'); },
   };
   return io;
 }

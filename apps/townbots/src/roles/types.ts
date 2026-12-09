@@ -1,4 +1,5 @@
 // What a role sees of its bot (`RoleIo`, which the runner makes from the bot's body) and what it gives back.
+import type { HabitKind } from '../habits/book';
 import type { InventoryItem, Vec3 } from '@flyffweb/protocol';
 import type { FarmState } from '@flyffweb/client/src/world/autoplay/controller';
 import type { AutoPlaySettings } from '@flyffweb/client/src/world/autoplay/settings';
@@ -69,6 +70,13 @@ export interface RoleIo {
   /** A line in nearby chat on its own death or a captain/boss kill, in its language (2026-11-25; the controller limits it to one a minute). */
   react(kind: 'death' | 'kill'): void;
   log(line: string): void;
+  /**
+   * 2026-12-09 (part 2): asks the habit book for `habit` where `at` is (its area), held `holdMs`; `answer` is called
+   * once (at once, yes, when there is no book). One habit at a time: a new ask lets the bot's old hold go.
+   */
+  habit(habit: HabitKind, at: Vec3, holdMs: number, answer: (ok: boolean) => void): void;
+  /** 2026-12-09 (part 2): the bot's habit is over: its area is free for another bot. */
+  habitDone(): void;
 }
 
 /** Auto Play as the farm role drives it (`AutoPlay` and its feed, for one bot). */

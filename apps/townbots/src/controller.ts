@@ -37,6 +37,8 @@ import type { PlaceBook } from './roles/places';
 import { ShopRole } from './roles/shop';
 import { nextShopSpot, nextTitle, pricesInNines, runPrices, vendorGreed } from './roles/vendorPlay';
 import { AfkRole, UpgradeRole, WanderRole } from './roles/town';
+import type { TownHabits } from './roles/town';
+import { areaOf } from './habits/areas';
 import type { FarmControl, RoleIo, RoleRunner } from './roles/types';
 import { groundDistance } from './roles/types';
 import type { Talker } from './conversations';
@@ -523,7 +525,7 @@ export class BotController {
       // a spot taken (every field or shop spot in use) is for now only: another role this time; no fighting is for good
       if (role === 'farming' && !this.w.fighting.allowed) planner.drop(this.key, 'farming');
       role = planner.switchRole(this.key, this.body.spec.group);
-      runner = this.make(role) ?? new WanderRole(this.w.region.places.town, this.io(), () => planner.remaining(this.key), FRIENDLY_MOTIONS);
+      runner = this.make(role) ?? new WanderRole(this.w.region.places.town, this.io(), () => planner.remaining(this.key), FRIENDLY_MOTIONS, this.townHabits());
     }
     this.runner = runner;
     this.w.log(`${this.name}: ${runner.role}`);
@@ -538,7 +540,7 @@ export class BotController {
     let runner = this.make(FIXED_ROLE[own], () => Math.max(0, until - Date.now()));
     if (runner === undefined) {
       const wait = Date.now() + fallbackMs(own);
-      runner = new AfkRole(this.w.region.places.town, this.io(), () => Math.max(0, wait - Date.now()));
+      runner = new AfkRole(this.w.region.places.town, this.io(), () => Math.max(0, wait - Date.now()), this.townHabits());
     }
     this.runner = runner;
     this.w.log(`${this.name}: ${runner.role}`);
@@ -595,13 +597,13 @@ export class BotController {
     this.w.log(`${this.name}: ${what}`);
     this.w.report?.(this.body.spec.account, 'stuck', what);
     const now = Date.now(), castUntil = wing === undefined ? now : now + HOME_CAST_MS, restUntil = now + HUNT_FALLBACK_MS;
-    const town = this.w.region.places.town, io = this.io();
+    const town = this.w.region.places.town, io = this.io(), habits = this.townHabits();
     let rest: AfkRole | undefined;
     this.runner = {
       role: 'afk',
       tick: () => {
         if (Date.now() < castUntil) return 'running';
-        rest ??= new AfkRole(town, io, () => Math.max(0, restUntil - Date.now()));
+        rest ??= new AfkRole(town, io, () => Math.max(0, restUntil - Date.now()), habits);
         return rest.tick();
       },
       busy: () => false,
@@ -643,9 +645,9 @@ export class BotController {
         return new GiantRole(mine, this.w.spots, io, hunts ? this.huntControl(undefined, true) : this.farmControl(), duration, { routes: places.routes, plan, key: this.key });
       }
       case 'wandering':
-        return new WanderRole(places.town, io, duration, FRIENDLY_MOTIONS);
+        return new WanderRole(places.town, io, duration, FRIENDLY_MOTIONS, this.townHabits());
       case 'afk':
-        return new AfkRole(places.town, io, duration);
+        return new AfkRole(places.town, io, duration, this.townHabits());
       case 'upgrading':
         return places.upgradeNpc === undefined ? undefined : new UpgradeRole(places.upgradeNpc.pos, settings.items.upgrade, io, duration);
       case 'shop': {
@@ -982,6 +984,16 @@ export class BotController {
   }
 
   /** The role's view of the bot. */
+  /**
+   * 2026-12-09 (part 2): the town habits a town role asks the habit book for: with the behaviour settings only, and
+   * never a vendor's (its shop is its role; the shops stand side by side on purpose).
+   */
+  private townHabits(): TownHabits | undefined {
+    const b = this.w.settings.behaviour;
+    if (b === undefined || this.traits === undefined || this.body.spec.role === 'vendor') return undefined;
+    return { traits: this.traits, b: b.habits };
+  }
+
   private io(): RoleIo {
     const body = this.body;
     const self = () => body.self();
@@ -1037,6 +1049,13 @@ export class BotController {
           + `${isDie(s) ? ', dead' : ''}${isFrozen(s) ? ', frozen' : ''}, mode ${hex(s.added.player?.mode ?? 0)}, buffs ${buffs}`;
       },
       log: (line) => this.w.log(`${this.name}: ${line}`),
+      // 2026-12-09 (part 2): the habit book (the manager's, through the worker); none: yes at once
+      habit: (habit, at, holdMs, answer) => {
+        const gate = this.w.habits;
+        if (gate === undefined) answer(true);
+        else gate.ask(body.spec.account, habit, areaOf(this.w.region, at), holdMs, answer);
+      },
+      habitDone: () => this.w.habits?.done(body.spec.account),
     };
   }
 }
