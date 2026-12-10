@@ -10,7 +10,13 @@ export interface RouteTarget {
 export interface Limits {
   /** The largest body a browser may send. */
   maxPacketBytes: number;
+  /** The packets a browser may send a second, for as long as it likes: its packet budget's refill (`PacketBudget`). */
   maxPacketsPerSecond: number;
+  /**
+   * The packets a browser may send at once after a quiet spell: its packet budget's size (2026-12-10; a stalled phone
+   * link catching up). The cache server's own budget takes 400 at once.
+   */
+  maxPacketBurst: number;
   /** Open connections of one player address. */
   maxConnectionsPerAddress: number;
   /** New connections of one player address in any 60 seconds. */
@@ -29,6 +35,7 @@ export interface Limits {
 export const DEFAULT_LIMITS: Limits = Object.freeze({
   maxPacketBytes: 16384,
   maxPacketsPerSecond: 100,
+  maxPacketBurst: 400,
   maxConnectionsPerAddress: 32,
   maxNewConnectionsPerAddressPerMinute: 60,
   maxConnections: 1000,

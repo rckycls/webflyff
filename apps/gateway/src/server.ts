@@ -8,7 +8,7 @@ import type { GatewayConfig } from './config';
 import { AddressCounter, AddressRate } from './limits';
 import { consoleLogger, type Logger } from './log';
 import { RefusalLog, type RefusalReason } from './refusalLog';
-import { startRelay } from './relay';
+import { startRelay, type RelayResult } from './relay';
 
 /** The window of `maxNewConnectionsPerAddressPerMinute`. */
 const NEW_CONNECTIONS_WINDOW_MS = 60000;
@@ -49,8 +49,9 @@ function refuse(socket: Duplex, status: 400 | 403 | 404): void {
   socket.end(`HTTP/1.1 ${status} ${http.STATUS_CODES[status]}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
 }
 
-const closeLine = (address: string, routeKey: string, code: number, up: number, down: number): string =>
-  `close ${address} ${routeKey} code=${code} up=${up} down=${down}`;
+const closeLine = (address: string, routeKey: string, result: RelayResult): string =>
+  `close ${address} ${routeKey} code=${result.closeCode} up=${result.bytesUp} down=${result.bytesDown} why=${result.why}` +
+  Object.entries(result.detail ?? {}).map(([name, value]) => ` ${name}=${value}`).join('');
 
 /**
  * Starts the gateway: an HTTP server whose WebSocket upgrades are relayed to FlyFF servers (spec section 4.2).
@@ -66,7 +67,9 @@ const closeLine = (address: string, routeKey: string, code: number, up: number, 
  * never reaches a server.
  *
  * Writes to `log` one line when a relay starts, `open <address> <routeKey>`, and one when it ends,
- * `close <address> <routeKey> code=<code> up=<bytes> down=<bytes>`. Every refusal goes to a `RefusalLog`, which
+ * `close <address> <routeKey> code=<code> up=<bytes> down=<bytes> why=<reason>`, the reason (`CloseReason`) followed
+ * by its numbers when it has some: `why=rate run=<packets> runMs=<ms> pause=<ms>`, `why=too-big bytes=<bytes>`
+ * (2026-12-10). Every refusal goes to a `RefusalLog`, which
  * writes `refused <address> <reason>` once per address and reason a minute and sums the rest. Nothing a packet
  * holds is ever logged, because the password hash is in those, and nothing else a browser sent either: not its
  * origin, path or route. The one exception is the account the pre-registration lock refuses (`allowAccount`):
@@ -137,7 +140,7 @@ export async function startGateway(
       if (result.refused !== undefined) log.info(`forbidden ${address} ${routeKey} ${result.refused}`);
       if (result.preregRefused !== undefined) log.info(`prereg-refused ${address} account=${result.preregRefused}`);
       if (result.maintenanceRefused !== undefined) log.info(`maintenance-refused ${address} account=${result.maintenanceRefused}`);
-      log.info(closeLine(address, routeKey, result.closeCode, result.bytesUp, result.bytesDown));
+      log.info(closeLine(address, routeKey, result));
       relays.delete(life);
     });
     relays.add(life);

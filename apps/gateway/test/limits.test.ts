@@ -1,5 +1,47 @@
 import { expect, it } from 'vitest';
-import { AddressCounter, AddressRate, RateWindow } from '../src/limits';
+import { AddressCounter, AddressRate, PacketBudget, RUN_PAUSE_MS, RateWindow } from '../src/limits';
+
+it('PacketBudget allows `burst` calls at once, refuses the next, and fills again at perSecond', () => {
+  let now = 0;
+  const budget = new PacketBudget(10, 40, () => now);
+  for (let n = 0; n < 40; n++) expect(budget.allow()).toBe(true);
+  expect(budget.allow()).toBe(false);
+  now = 99; expect(budget.allow()).toBe(false); // 0.99 of a packet
+  now = 100; expect(budget.allow()).toBe(true); // one packet a tenth of a second
+  expect(budget.allow()).toBe(false);
+});
+
+it('PacketBudget keeps up perSecond for ever, and never fills past `burst`', () => {
+  let now = 0;
+  const budget = new PacketBudget(10, 40, () => now);
+  // 10 a second for a minute: never refused
+  for (let n = 0; n < 600; n++) { now += 100; expect(budget.allow()).toBe(true); }
+  // an hour of quiet fills it to 40, not more
+  now += 3_600_000;
+  for (let n = 0; n < 40; n++) expect(budget.allow()).toBe(true);
+  expect(budget.allow()).toBe(false);
+});
+
+it('PacketBudget does not count a refused call against the caller', () => {
+  let now = 0;
+  const budget = new PacketBudget(10, 1, () => now);
+  expect(budget.allow()).toBe(true);
+  for (let n = 0; n < 5; n++) expect(budget.allow()).toBe(false);
+  now = 100; expect(budget.allow()).toBe(true);
+});
+
+it('PacketBudget tells the run: the calls since the last pause of RUN_PAUSE_MS, how long it lasted, and the pause', () => {
+  let now = 1000;
+  const budget = new PacketBudget(100, 400, () => now);
+  now += 6200; // a stalled link
+  for (let n = 0; n < 30; n++) { budget.allow(); now += 1; }
+  now -= 1;
+  expect(budget.run).toEqual({ packets: 30, ms: 29, pauseMs: 6200 });
+  now += RUN_PAUSE_MS - 1; budget.allow(); // a gap shorter than the pause: the same run
+  expect(budget.run).toEqual({ packets: 31, ms: 29 + RUN_PAUSE_MS - 1, pauseMs: 6200 });
+  now += RUN_PAUSE_MS; budget.allow(); // a pause: a new run
+  expect(budget.run).toEqual({ packets: 1, ms: 0, pauseMs: RUN_PAUSE_MS });
+});
 
 it('RateWindow takes a window length other than a second', () => {
   let now = 0;

@@ -201,7 +201,7 @@ it('closes the connection over the per-address limit with 4007, and takes a new 
 
   first.ws.close(1000);
   await expect.poll(() => closeLines(t.logs)).toHaveLength(1); // the slot is given back before the line is written
-  expect(closeLines(t.logs)[0]).toBe(`close 127.0.0.1 ${LOGIN} code=1000 up=0 down=0`);
+  expect(closeLines(t.logs)[0]).toBe(`close 127.0.0.1 ${LOGIN} code=1000 up=0 down=0 why=browser`);
   const fourth = await t.browser();
   fourth.ws.send(keepAlive);
   await t.fake.waitForBodies(1);
@@ -287,21 +287,31 @@ it('writes the repeat lines of the refusal log when the gateway closes, and neve
   for (const line of t.logs) expect(line).not.toContain('evil');
 });
 
-it('closes with 4004 on the packet that goes over maxPacketsPerSecond', async () => {
-  // Room to hold all six, so that it is the rate, not the packets held before the protocol ID, that ends it.
-  const t = await setup({ limits: { maxPacketsPerSecond: 5, maxHeldPackets: 10 } });
+it('closes with 4004 on the packet that goes over the packet budget, and logs the run that did', async () => {
+  // Room to hold all six, so that it is the budget, not the packets held before the protocol ID, that ends it.
+  const t = await setup({ limits: { maxPacketsPerSecond: 5, maxPacketBurst: 5, maxHeldPackets: 10 } });
   const browser = await t.browser();
   for (let n = 1; n <= 6; n++) browser.ws.send(new Uint8Array([0xfc, n, 0, 0]));
   await expect(browser.closed).resolves.toBe(4004);
-  await expect.poll(() => closeLines(t.logs)[0]).toMatch(/^close 127\.0\.0\.1 172\.31\.238\.55:28000 code=4004 up=\d+ down=0$/);
+  await expect.poll(() => closeLines(t.logs)[0])
+    .toMatch(/^close 127\.0\.0\.1 172\.31\.238\.55:28000 code=4004 up=\d+ down=0 why=rate run=6 runMs=\d+ pause=\d+$/);
   expect(t.fake.received.length).toBeLessThanOrEqual(5); // the sixth never went through
 });
 
+it('lets a burst over maxPacketsPerSecond through when it fits maxPacketBurst (a stalled link catching up)', async () => {
+  const t = await setup({ limits: { maxPacketsPerSecond: 5, maxPacketBurst: 20, maxHeldPackets: 20 } });
+  const browser = await t.browser();
+  for (let n = 1; n <= 20; n++) browser.ws.send(new Uint8Array([0xfc, n, 0, 0]));
+  await t.fake.waitForBodies(20);
+  expect(browser.ws.readyState).toBe(WebSocket.OPEN);
+  expect(closeLines(t.logs)).toEqual([]);
+});
+
 it.each([
-  ['relays a packet of 16384 bytes', 16384, undefined],
-  ['closes with 4004, from the relay, on a packet one byte over', 16385, 4004],
-  ['closes with 1009, from the WebSocket library, on a longer packet', 16386, 1009],
-])('%s', async (_name, size, code) => {
+  ['relays a packet of 16384 bytes', 16384, undefined, ''],
+  ['closes with 4004, from the relay, on a packet one byte over', 16385, 4004, 'why=too-big bytes=16385'],
+  ['closes with 1009, from the WebSocket library, on a longer packet', 16386, 1009, 'why=bad-frame'],
+])('%s', async (_name, size, code, why) => {
   const t = await setup();
   const browser = await t.browser();
   browser.ws.send(new Uint8Array(size));
@@ -311,7 +321,7 @@ it.each([
     return;
   }
   await expect(browser.closed).resolves.toBe(code);
-  await expect.poll(() => closeLines(t.logs)).toEqual([`close 127.0.0.1 ${LOGIN} code=${code} up=0 down=0`]);
+  await expect.poll(() => closeLines(t.logs)).toEqual([`close 127.0.0.1 ${LOGIN} code=${code} up=0 down=0 ${why}`]);
   expect(t.fake.received).toEqual([]);
 });
 
@@ -322,7 +332,8 @@ it('terminates a browser that does not answer pings, and with it the TCP connect
   // The server end of the TCP connection went too, so the certifier or login server does not keep the session.
   await expect.poll(() => t.fake.connectionsClosed).toBe(1);
   expect(t.fake.connections).toBe(1);
-  await expect.poll(() => closeLines(t.logs)).toEqual([`close 127.0.0.1 ${LOGIN} code=1006 up=0 down=0`]);
+  // why=pong-timeout: a 1006 the gateway made, not a connection that broke (why=browser)
+  await expect.poll(() => closeLines(t.logs)).toEqual([`close 127.0.0.1 ${LOGIN} code=1006 up=0 down=0 why=pong-timeout`]);
 });
 
 it('keeps a browser that answers its pings, well past the pong timeout', async () => {
@@ -357,7 +368,7 @@ it('logs one line when a connection opens and one when it closes, and never what
   browser.ws.close(1000);
   await expect.poll(() => t.logs.length).toBe(2);
 
-  expect(t.logs).toEqual([`open 127.0.0.1 ${LOGIN}`, `close 127.0.0.1 ${LOGIN} code=1000 up=14 down=14`]);
+  expect(t.logs).toEqual([`open 127.0.0.1 ${LOGIN}`, `close 127.0.0.1 ${LOGIN} code=1000 up=14 down=14 why=browser`]);
   const hex = bytesToHex(Buffer.from('SECRETHASH'));
   for (const line of t.logs) {
     expect(line).not.toContain('SECRETHASH');

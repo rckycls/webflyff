@@ -272,7 +272,7 @@ it('closes with 4001 when the server port refuses the connection', async () => {
   const h = await harness(relayOptions(port, 'login', { limits: { ...DEFAULT_LIMITS, connectTimeoutMs: 2000 } }));
   h.client.send(keepAlive); // sent while the connection is still being refused
   await expect(h.closed).resolves.toEqual({ code: CloseCode.SERVER_UNREACHABLE });
-  await expect(h.result).resolves.toEqual({ closeCode: 4001, bytesUp: 0, bytesDown: 0 });
+  await expect(h.result).resolves.toEqual({ closeCode: 4001, why: 'unreachable', bytesUp: 0, bytesDown: 0 });
 });
 
 it('closes with 4001 when the TCP connection does not complete within connectTimeoutMs', async () => {
@@ -295,7 +295,7 @@ it('closes with 4001 when the TCP connection is made but no protocol ID arrives 
   const server = await fakeServer({ holdProtocolId: true });
   const h = await harness(relayOptions(server.port, 'login', { limits: { ...DEFAULT_LIMITS, connectTimeoutMs: 100 } }));
   await expect(h.closed).resolves.toEqual({ code: CloseCode.SERVER_UNREACHABLE });
-  await expect(h.result).resolves.toEqual({ closeCode: 4001, bytesUp: 0, bytesDown: 0 });
+  await expect(h.result).resolves.toEqual({ closeCode: 4001, why: 'connect-timeout', bytesUp: 0, bytesDown: 0 });
   await expect.poll(() => server.connectionsClosed).toBe(1); // it did connect, and the relay hung up on it
   expect(server.connections).toBe(1);
 });
@@ -321,7 +321,7 @@ it('closes with 4002 when the server drops the connection', async () => {
   await server.waitForBodies(1); // the relay is connected and past the protocol ID
   server.dropClients();
   await expect(h.closed).resolves.toEqual({ code: CloseCode.SERVER_CLOSED });
-  await expect(h.result).resolves.toMatchObject({ closeCode: 4002 });
+  await expect(h.result).resolves.toMatchObject({ closeCode: 4002, why: 'server-closed' });
 });
 
 it('closes with 4002, and does not throw, when the server leaves in the middle of a frame', async () => {
@@ -403,7 +403,7 @@ it('counts the body bytes it relayed each way, and nothing else', async () => {
   await expect.poll(() => h.messages.length).toBe(2);   // 2 x 5 bytes back
   h.client.close(1000);
   // Not counted: the 8-byte protocol-ID body, the injected client-address packet, the 13-byte frame headers.
-  await expect(h.result).resolves.toEqual({ closeCode: 1000, bytesUp: 8, bytesDown: 10 });
+  await expect(h.result).resolves.toEqual({ closeCode: 1000, why: 'browser', bytesUp: 8, bytesDown: 10 });
   expect(server.received).toHaveLength(3); // client address and the two packets
 });
 
@@ -429,7 +429,7 @@ it('records 1006 when the browser vanishes without a close', async () => {
   h.client.send(keepAlive);
   await server.waitForBodies(1);
   h.client.terminate();
-  await expect(h.result).resolves.toMatchObject({ closeCode: 1006 });
+  await expect(h.result).resolves.toMatchObject({ closeCode: 1006, why: 'browser' });
   await expect.poll(() => server.connectionsClosed).toBe(1);
 });
 
