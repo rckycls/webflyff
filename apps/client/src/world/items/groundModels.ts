@@ -2,20 +2,22 @@ import type { GroundItem, Vec3 } from '@flyffweb/protocol';
 import { toWebPosition } from '@flyffweb/formats';
 import { applyTextures, isSharedGeometry, loadModelCopy, loopMotion, modelBoxOf } from '@flyffweb/scene';
 import type { Ground, SceneServices } from '@flyffweb/scene';
-import { AnimationMixer, Group, Mesh, MeshStandardMaterial } from 'three';
-import type { Camera, Object3D } from 'three';
+import { AnimationMixer, Group, Mesh, MeshStandardMaterial, Vector3 } from 'three';
+import type { Camera, Material, Object3D } from 'three';
 import type { GameData } from '../gameData';
 import { slideVectorUnder, touchedBy } from '../sim/object3d';
+import { COMMON_DROP, COMMON_DROP_GLSL, DROP_RANGE, isCommonDrop, isPlainWeapon } from './commonDrops';
 
 export interface DropModel { root: Object3D; height: number; animate?(seconds: number): void; release(): void }
-export type DropLoader = (key: string, reflect?: boolean) => Promise<DropModel>;
+/** `faded`: custom (owner 2026-12-11, commonDrops.ts): a common drop's model, drawn greyer and darker, never reflecting. */
+export type DropLoader = (key: string, reflect?: boolean, faded?: boolean) => Promise<DropModel>;
 
 /**
  * 2026-12-02 (asset-cache): a drop's model is a copy from the page's ModelCache when it has one (`loadModelCopy`): its
  * release leaves the shared geometry alone and gives the copy back.
  */
 export function loadDropModel(services: Pick<SceneServices, 'store' | 'loaders' | 'textures' | 'models'>): DropLoader {
-  return async (key, reflect = false) => {
+  return async (key, reflect = false, faded = false) => {
     const gltf = await loadModelCopy(services, key);
     const root = gltf.scene;
     const mixer = new AnimationMixer(root);
@@ -37,7 +39,18 @@ export function loadDropModel(services: Pick<SceneServices, 'store' | 'loaders' 
       // Keep rig nodes and keyed object parents; only the other LOD groups are hidden.
       for (const child of root.children) if (/^lod\d+$/.test(child.name)) child.visible = child === lod;
       keys = await applyTextures(lod, services.textures);
-      if (reflect) {
+      // custom (owner 2026-12-11): a common drop is part grey and darker, a colour change in its own (copied) materials
+      if (faded) lod.traverse(obj => {
+        if (!(obj instanceof Mesh)) return;
+        for (const mat of (Array.isArray(obj.material) ? obj.material : [obj.material]) as Material[]) {
+          mat.onBeforeCompile = shader => {
+            shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>',
+              COMMON_DROP_GLSL + '#include <opaque_fragment>');
+          };
+          mat.customProgramCacheKey = () => 'drop-faded'; mat.needsUpdate = true;
+        }
+      });
+      if (reflect && !faded) {
         const key = 'textures/etc_reflect.tga.ktx2';
         const texture = await services.textures.acquire(key); keys.push(key);
         lod.traverse(obj => {
@@ -78,7 +91,14 @@ export function itemHeight(pos: Vec3, ground: Ground): number | null {
   return highest ?? ground.terrainHeight(pos[0], pos[2]);
 }
 
-interface View { drop: GroundItem; root: Group; born: number; model?: DropModel; y: number; floor: number | null; velocity: number; age: number }
+/**
+ * `common`: custom (owner 2026-12-11, commonDrops.ts): a common kind. `requested`: its model was asked for (a common drop's
+ * only once it is near the own character).
+ */
+interface View {
+  drop: GroundItem; root: Group; born: number; model?: DropModel; y: number; floor: number | null; velocity: number; age: number;
+  common: boolean; requested: boolean;
+}
 
 /**
  * 2026-12-01 (owner: "make item drops glitter smaller and maybe fade it a little", CUSTOM): the XI_GEN_ITEM_SHINE01
@@ -97,33 +117,32 @@ export class GroundModels {
   private failed = new Set<string>();
   /** The model loads not ended yet (`settled`). */
   private readonly pending = new Set<Promise<void>>();
+  /** Scratch: the own character (or the camera) and a drop, in web space. */
+  private readonly center = new Vector3();
+  private readonly spot = new Vector3();
   constructor(private scene: Object3D, private data: GameData, private load: DropLoader,
     private ground: () => Ground | undefined, private report: (message: string) => void = () => {},
     private shine: (pos: Vec3, mobile: boolean) => void = () => {}, private random: () => number = Math.random) {}
 
-  update(items: ReadonlyMap<number, GroundItem>, camera: Camera, tick: number, mobile: boolean): void {
+  /**
+   * `center`: the own character in web space (custom 2026-12-11: how near a common drop must be to be drawn and fetched);
+   * the camera when not given.
+   */
+  update(items: ReadonlyMap<number, GroundItem>, camera: Camera, tick: number, mobile: boolean, center?: Vec3): void {
     for (const [id, view] of this.views) if (items.get(id) !== view.drop) {
       view.root.removeFromParent(); view.model?.release(); this.views.delete(id);
     }
+    if (center) this.center.set(...center); else this.center.copy(camera.position);
     for (const [id, drop] of items) {
       let view = this.views.get(id);
       if (!view) {
-        view = { drop, root: new Group(), born: tick, y: drop.pos[1], floor: null, velocity: .15, age: 0 };
+        const common = isCommonDrop(this.data.itemProps.get(drop.item.itemId));
+        view = { drop, root: new Group(), born: tick, y: drop.pos[1], floor: null, velocity: .15, age: 0, common, requested: false };
         this.views.set(id, view); this.scene.add(view.root);
-        const prop = this.data.itemProps.get(drop.index);
-        const key = prop?.dropModel === undefined ? prop?.model ?? 'models/item_genmatsuitbox.glb' : prop.dropModel;
-        const pending = view;
-        if (key && !this.failed.has(key)) this.track(this.load(key, (this.data.itemProps.get(drop.item.itemId)?.reflect ?? 0) > 0).then(model => {
-          if (this.dead || this.views.get(id) !== pending) { model.release(); return; }
-          pending.model = model; pending.root.add(model.root);
-          const ground = this.ground();
-          const h = ground ? itemHeight(drop.pos, ground) : null;
-          const floor = h === null ? null : h + model.height / 2 + .12;
-          if (floor !== null && Math.abs(floor - drop.pos[1]) < 1) {
-            pending.floor = floor; pending.y = drop.pos[1] + 1.5;
-          }
-        }).catch(error => { if (!this.dead && !this.failed.has(key)) { this.failed.add(key); this.report(`ground item ${key}: ${String(error)}`); } }));
       }
+      // custom (owner 2026-12-11, commonDrops.ts): a common drop is drawn, and its model fetched, only near the own character
+      const close = !view.common || this.spot.set(...toWebPosition(drop.pos)).distanceTo(this.center) < COMMON_DROP.range;
+      if (!view.requested && close) this.request(id, view);
       const age = Math.max(0, tick - view.born);
       view.model?.animate?.(age / 60);
       // The initial throw settles in fewer than 100 ticks. Advance late assets to their current visual age.
@@ -135,10 +154,29 @@ export class GroundModels {
       view.root.position.set(...toWebPosition([drop.pos[0], view.y, drop.pos[2]]));
       // Reflecting D3D z reverses its negative-Y rotation into a positive web rotation.
       view.root.rotation.y = (drop.angle + age * .5) * Math.PI / 180;
-      view.root.scale.setScalar(drop.scale * (mobile ? .5 : 1));
-      view.root.visible = view.root.position.distanceTo(camera.position) < 40;
-      if (view.model && view.root.visible && this.random() < 1 / 50) this.shine([drop.pos[0], view.y, drop.pos[2]], mobile);
+      // custom (owner 2026-12-11): a common drop smaller, and without the sparkle
+      view.root.scale.setScalar(drop.scale * (mobile ? .5 : 1) * (view.common ? COMMON_DROP.scale : 1));
+      view.root.visible = close && view.root.position.distanceTo(camera.position) < DROP_RANGE;
+      if (view.model && view.root.visible && !view.common && this.random() < 1 / 50) this.shine([drop.pos[0], view.y, drop.pos[2]], mobile);
     }
+  }
+  /** Fetches the drop's model: a common plain weapon's is the suit box (custom 2026-12-11), faded and never reflecting. */
+  private request(id: number, view: View): void {
+    view.requested = true;
+    const drop = view.drop, prop = this.data.itemProps.get(drop.index), item = this.data.itemProps.get(drop.item.itemId);
+    const key = view.common && isPlainWeapon(item) ? COMMON_DROP.weaponModel
+      : prop?.dropModel === undefined ? prop?.model ?? 'models/item_genmatsuitbox.glb' : prop.dropModel;
+    if (!key || this.failed.has(key)) return;
+    this.track(this.load(key, !view.common && (item?.reflect ?? 0) > 0, view.common).then(model => {
+      if (this.dead || this.views.get(id) !== view) { model.release(); return; }
+      view.model = model; view.root.add(model.root);
+      const ground = this.ground();
+      const h = ground ? itemHeight(drop.pos, ground) : null;
+      const floor = h === null ? null : h + model.height / 2 + .12;
+      if (floor !== null && Math.abs(floor - drop.pos[1]) < 1) {
+        view.floor = floor; view.y = drop.pos[1] + 1.5;
+      }
+    }).catch(error => { if (!this.dead && !this.failed.has(key)) { this.failed.add(key); this.report(`ground item ${key}: ${String(error)}`); } }));
   }
   /** Resolves once the models asked for so far have loaded or failed (and those asked for meanwhile). Never rejects. */
   async settled(): Promise<void> {

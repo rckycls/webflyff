@@ -1,10 +1,11 @@
-import type { GroundItem } from '@flyffweb/protocol';
+import type { GroundItem, Vec3 } from '@flyffweb/protocol';
 import type { Camera } from 'three';
 import { Vector3 } from 'three';
 import { toWebPosition } from '@flyffweb/formats';
 import type { GameData } from '../gameData';
 import type { UiArt } from '../hud/art';
 import type { GroundModels } from './groundModels';
+import { COMMON_DROP, DROP_RANGE, isCommonDrop } from './commonDrops';
 
 /** Accessible pickup targets follow world models; icons remain as a fallback for missing assets. */
 export class GroundItems {
@@ -14,9 +15,11 @@ export class GroundItems {
     private readonly doc: Document = document, private readonly models?: GroundModels) {
     this.element = doc.createElement('div'); this.element.className = 'world-ground-items';
   }
-  update(items: ReadonlyMap<number, GroundItem>, camera: Camera, tick = 0): void {
+  /** `center`: the own character in web space (custom 2026-12-11: how near a common drop must be); the camera when not given. */
+  update(items: ReadonlyMap<number, GroundItem>, camera: Camera, tick = 0, center?: Vec3): void {
     const mobile = this.doc.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true;
-    this.models?.update(items, camera, tick, mobile);
+    this.models?.update(items, camera, tick, mobile, center);
+    const around = center ? new Vector3(...center) : camera.position;
     for (const [id, button] of this.buttons) if (!items.has(id)) { button.remove(); this.buttons.delete(id); }
     for (const [id, drop] of items) {
       let button = this.buttons.get(id);
@@ -48,7 +51,9 @@ export class GroundItems {
       button.classList.toggle('has-drop-model', view?.model !== undefined);
       const pos = view ? view.root.position.clone() : new Vector3(...toWebPosition(drop.pos)); pos.y += 0.25;
       const distance = pos.distanceTo(camera.position);
-      const near = distance < 40;
+      // custom (owner 2026-12-11, commonDrops.ts): a common drop only near the own character
+      const common = view?.common ?? isCommonDrop(this.data.itemProps.get(drop.item.itemId));
+      const near = distance < DROP_RANGE && (!common || new Vector3(...toWebPosition(drop.pos)).distanceTo(around) < COMMON_DROP.range);
       // Perspective-like apparent size, separate from the invisible touch target.
       const size = Math.max(8, Math.min(28, 128 / Math.max(1, distance))) * (mobile ? .5 : 1);
       button.style.setProperty('--drop-icon-size', `${size}px`);

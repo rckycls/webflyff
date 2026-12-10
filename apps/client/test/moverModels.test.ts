@@ -4,6 +4,7 @@ import { AnimationClip, Bone, BufferAttribute, BufferGeometry, Group, Matrix4, M
 import { describe, expect, it, vi } from 'vitest';
 import { ModelCache, MotionCache } from '@flyffweb/scene';
 import { loadDropModel } from '../src/world/items/groundModels';
+import { COMMON_DROP_GLSL } from '../src/world/items/commonDrops';
 import { loadMountModel, loadMoverModel, loadRideModel } from '../src/world/render/moverModels';
 import type { MoverLook } from '../src/world/render/looks';
 
@@ -190,6 +191,22 @@ describe('mover models: shared through the page (2026-12-02, asset-cache)', () =
     drop.release();
     expect(models.heldCount()).toBe(0);
     expect(disposed).not.toHaveBeenCalled();
+  });
+
+  it('2026-12-11 (CUSTOM): a faded drop greys its own copied materials and never reflects', async () => {
+    const { services: page } = shared({ 'models/item_broom.glb': plainScene });
+    const plain = await loadDropModel(page)('models/item_broom.glb', true);
+    const faded = await loadDropModel(page)('models/item_broom.glb', true, true);
+    const plainMaterial = meshesOf(plain.root)[0]!.material as MeshStandardMaterial;
+    const fadedMaterial = meshesOf(faded.root)[0]!.material as MeshStandardMaterial;
+    expect(fadedMaterial).not.toBe(plainMaterial);
+    expect(plainMaterial.customProgramCacheKey()).toBe('drop-reflect');
+    expect(fadedMaterial.customProgramCacheKey()).toBe('drop-faded');
+    const shader = { uniforms: {} as Record<string, unknown>, vertexShader: '', fragmentShader: 'void main() {\n#include <opaque_fragment>\n}' };
+    fadedMaterial.onBeforeCompile(shader as never, undefined as never);
+    expect(shader.fragmentShader).toContain(COMMON_DROP_GLSL + '#include <opaque_fragment>');
+    expect(shader.uniforms).not.toHaveProperty('dropReflect');
+    plain.release(); faded.release();
   });
 
   it("a mount's motions come from the page's motions, loaded once", async () => {
