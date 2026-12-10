@@ -7,7 +7,7 @@ import {
 import { certifierAccount, checkCertifierPacket, type CertifierRefusal } from './certifierFilter';
 import { normalizeIPv4 } from './clientAddress';
 import type { Limits, RouteTarget } from './config';
-import { RateWindow } from './limits';
+import { PacketBudget } from './limits';
 
 /** The close code for a connection that ended without a close frame. */
 const ABNORMAL_CLOSURE = 1006;
@@ -29,6 +29,22 @@ export interface RelayOptions {
   allowAccount?: (account: string) => boolean | 'maintenance';
 }
 
+/**
+ * Why a connection ended, one word for the log (2026-12-10, so that a 1006 or a 4004 says what it was):
+ * - `browser`: the browser closed it, or its connection broke without a close (1006); the code tells which;
+ * - `bad-frame`: `ws` cut a message it could not take (1002, 1007, 1009);
+ * - `pong-timeout`: no pong came within `pongTimeoutMs` (1006);
+ * - `server-closed` (4002); `unreachable`: the TCP connection failed (4001); `connect-timeout`: no protocol ID within
+ *   `connectTimeoutMs` (4001); `bad-server-data` (4005);
+ * - `rate`: over the packet budget; `too-big`: a packet over `maxPacketBytes`; `too-early`: more than `maxHeldPackets`
+ *   before the protocol ID (all 4004);
+ * - `text-message`, `forbidden-packet` (the client-address packet), `certifier-refused` (all 4006);
+ * - `prereg` (4010), `maintenance` (4011).
+ */
+export type CloseReason =
+  | 'browser' | 'bad-frame' | 'pong-timeout' | 'server-closed' | 'unreachable' | 'connect-timeout' | 'bad-server-data'
+  | 'rate' | 'too-big' | 'too-early' | 'text-message' | 'forbidden-packet' | 'certifier-refused' | 'prereg' | 'maintenance';
+
 export interface RelayResult {
   /**
    * The code the connection ended with: one of `CloseCode` when the gateway ended it, otherwise the code the
@@ -36,6 +52,13 @@ export interface RelayResult {
    * (1007, 1009), or 1006 when the browser vanished or stopped answering pings.
    */
   closeCode: number;
+  /** Why it ended (`CloseReason`). */
+  why: CloseReason;
+  /**
+   * Numbers that go with `why` in the log: for `rate` the run that went over the budget (`run` packets in `runMs`,
+   * after a quiet spell of `pause` ms; `PacketBudget`), for `too-big` the packet's `bytes`.
+   */
+  detail?: Readonly<Record<string, number>>;
   /** Packet body bytes passed from the browser to the server. Not counted: frame headers, the client address. */
   bytesUp: number;
   /** Packet body bytes passed from the server to the browser. Not counted: frame headers, the protocol ID. */
@@ -97,8 +120,9 @@ function closeCodeOfWsError(error: Error): number {
  *   has not arrived `connectTimeoutMs` after the call (4001; the real servers send it as soon as they accept), the
  *   server ends it (4002), the server sends bytes that are not frames or a first packet that is not a protocol ID
  *   (4005), or the browser sends a text message or a client-address packet (4006), a packet over `maxPacketBytes`,
- *   more than `maxPacketsPerSecond` packets, or too many before the protocol ID (4004). When the browser leaves
- *   first, the TCP connection is destroyed.
+ *   more packets than its budget holds (`maxPacketsPerSecond` a second, up to `maxPacketBurst` at once after a quiet
+ *   spell; `PacketBudget`), or too many before the protocol ID (4004). When the browser leaves first, the TCP
+ *   connection is destroyed.
  * - On a certifier route with `allowAccount`, a CERTIFY or CLOSE_EXISTING_CONNECTION whose account it refuses is
  *   never passed on: the browser gets an ERROR_STRING with `PREREG_ONLY_TEXT`, and the connection ends with 4010
  *   (for maintenance, `MAINTENANCE_TEXT` and 4011).
@@ -109,7 +133,7 @@ function closeCodeOfWsError(error: Error): number {
  *   browser connection. Closing the WebSocket still destroys the TCP connection and all its timers.
  *
  * Throws, before anything is opened, when `clientAddress` is not a dotted IPv4 address. It writes no log: the
- * caller knows the address and the route and, from `done`, the code and the byte counts.
+ * caller knows the address and the route and, from `done`, the code, why it ended and the byte counts.
  *
  * `done` resolves once the connection is over and the TCP socket is gone.
  */
@@ -120,13 +144,15 @@ export function startRelay(ws: WebSocket, opts: RelayOptions): { done: Promise<R
     throw new Error(`clientAddress must be a dotted IPv4 address, not ${JSON.stringify(opts.clientAddress)}`);
   }
   const reader = new ServerFrameReader(limits.maxServerBodyBytes);
-  const rate = new RateWindow(limits.maxPacketsPerSecond);
+  const budget = new PacketBudget(limits.maxPacketsPerSecond, limits.maxPacketBurst);
   /** Browser bodies that came before the protocol ID, oldest first. */
   const held: Uint8Array[] = [];
   let protocolId: number | undefined;
   let connected = false;
   let finished = false;
   let closeCode: number = CloseCode.SERVER_CLOSED;
+  let why: CloseReason = 'server-closed';
+  let detail: Readonly<Record<string, number>> | undefined;
   let bytesUp = 0;
   let bytesDown = 0;
   let refused: CertifierRefusal | undefined;
@@ -143,7 +169,7 @@ export function startRelay(ws: WebSocket, opts: RelayOptions): { done: Promise<R
   // The timers are made before `finish`, which clears them, so that it never reads one that is not made yet. They
   // only fire later, when `finish` exists too.
   /** Runs until the server's protocol ID has arrived. */
-  const connectTimer = setTimeout(() => finish(CloseCode.SERVER_UNREACHABLE), limits.connectTimeoutMs);
+  const connectTimer = setTimeout(() => finish(CloseCode.SERVER_UNREACHABLE, 'connect-timeout'), limits.connectTimeoutMs);
   let pongTimer: NodeJS.Timeout | undefined;
   let loginPingTimer: NodeJS.Timeout | undefined;
   const pingTimer = setInterval(() => {
@@ -151,19 +177,22 @@ export function startRelay(ws: WebSocket, opts: RelayOptions): { done: Promise<R
     ws.ping();
     // Runs from the first ping that gets no answer, and is cancelled by any pong.
     pongTimer ??= setTimeout(() => {
-      finish(ABNORMAL_CLOSURE, false); // nobody is listening for a close code
+      finish(ABNORMAL_CLOSURE, 'pong-timeout', false); // nobody is listening for a close code
       ws.terminate();
     }, limits.pongTimeoutMs);
   }, limits.pingIntervalMs);
 
   /**
-   * Ends the connection with `code`: the TCP socket is destroyed, and the WebSocket is closed with `code`
-   * unless the browser's side is the one that already ended. Only the first call has any effect.
+   * Ends the connection with `code`, for the reason `reason` (with the numbers `numbers` for the log): the TCP socket
+   * is destroyed, and the WebSocket is closed with `code` unless the browser's side is the one that already ended.
+   * Only the first call has any effect.
    */
-  const finish = (code: number, closeWebSocket = true): void => {
+  const finish = (code: number, reason: CloseReason, closeWebSocket = true, numbers?: Record<string, number>): void => {
     if (finished) return;
     finished = true;
     closeCode = code;
+    why = reason;
+    detail = numbers;
     clearTimeout(connectTimer);
     clearInterval(pingTimer);
     clearInterval(loginPingTimer);
@@ -212,7 +241,7 @@ export function startRelay(ws: WebSocket, opts: RelayOptions): { done: Promise<R
     // The first body of a connection: the protocol ID, which is not for the browser.
     protocolId = readProtocolId(body);
     if (protocolId === undefined) {
-      finish(CloseCode.BAD_SERVER_DATA);
+      finish(CloseCode.BAD_SERVER_DATA, 'bad-server-data');
       return;
     }
     clearTimeout(connectTimer);
@@ -236,7 +265,7 @@ export function startRelay(ws: WebSocket, opts: RelayOptions): { done: Promise<R
       bodies = reader.push(chunk);
     } catch (error) {
       if (!(error instanceof ProtocolError)) throw error;
-      finish(CloseCode.BAD_SERVER_DATA);
+      finish(CloseCode.BAD_SERVER_DATA, 'bad-server-data');
       return;
     }
     for (const body of bodies) {
@@ -246,11 +275,14 @@ export function startRelay(ws: WebSocket, opts: RelayOptions): { done: Promise<R
   });
   // Whatever way the server's side ends (an error, a clean end, even in the middle of a frame), that is the end:
   // a socket that cannot connect says so with an error, any other end shows as 'close'.
-  tcp.on('error', () => finish(connected ? CloseCode.SERVER_CLOSED : CloseCode.SERVER_UNREACHABLE));
+  tcp.on('error', () => finish(
+    connected ? CloseCode.SERVER_CLOSED : CloseCode.SERVER_UNREACHABLE, connected ? 'server-closed' : 'unreachable',
+  ));
   tcp.on('close', () => {
-    finish(CloseCode.SERVER_CLOSED);
+    finish(CloseCode.SERVER_CLOSED, 'server-closed');
     resolveDone({
-      closeCode, bytesUp, bytesDown,
+      closeCode, why, bytesUp, bytesDown,
+      ...(detail !== undefined ? { detail } : {}),
       ...(refused !== undefined ? { refused } : {}),
       ...(preregRefused !== undefined ? { preregRefused } : {}),
       ...(maintenanceRefused !== undefined ? { maintenanceRefused } : {}),
@@ -259,34 +291,35 @@ export function startRelay(ws: WebSocket, opts: RelayOptions): { done: Promise<R
 
   ws.on('message', (data, isBinary) => {
     if (finished) return;
-    if (!rate.allow()) {
-      finish(CloseCode.LIMIT);
+    if (!budget.allow()) {
+      const run = budget.run;
+      finish(CloseCode.LIMIT, 'rate', true, { run: run.packets, runMs: run.ms, pause: run.pauseMs });
       return;
     }
     if (!isBinary) {
-      finish(CloseCode.FORBIDDEN_PACKET);
+      finish(CloseCode.FORBIDDEN_PACKET, 'text-message');
       return;
     }
     const body = data as Buffer; // `binaryType` is 'nodebuffer'
     if (body.byteLength > limits.maxPacketBytes) {
-      finish(CloseCode.LIMIT);
+      finish(CloseCode.LIMIT, 'too-big', true, { bytes: body.byteLength });
     } else if (isClientAddrPacket(body)) {
-      finish(CloseCode.FORBIDDEN_PACKET);
+      finish(CloseCode.FORBIDDEN_PACKET, 'forbidden-packet');
     } else if (route.role === 'certifier' && (refused = checkCertifierPacket(body)) !== undefined) {
       // the certifier allow-list (website spec §3.5): only the browser's four packets, with checked names and hashes
-      finish(CloseCode.FORBIDDEN_PACKET);
+      finish(CloseCode.FORBIDDEN_PACKET, 'certifier-refused');
     } else if (route.role === 'certifier' && opts.allowAccount !== undefined && (lockRefusal = refusedByLock(body)) !== undefined) {
       // the pre-registration lock, or maintenance: the certifier never sees the account; the player reads why in the
       // login box
       const closed = lockRefusal === 'maintenance';
       if (ws.readyState === ws.OPEN) ws.send(encodeErrorString(closed ? MAINTENANCE_TEXT : PREREG_ONLY_TEXT), { binary: true });
-      finish(closed ? CloseCode.MAINTENANCE : CloseCode.PREREG_ONLY);
+      finish(closed ? CloseCode.MAINTENANCE : CloseCode.PREREG_ONLY, lockRefusal);
     } else if (protocolId !== undefined) {
       forward(body);
     } else if (held.length < limits.maxHeldPackets) {
       held.push(new Uint8Array(body)); // a copy, so nothing else keeps the whole network chunk alive
     } else {
-      finish(CloseCode.LIMIT);
+      finish(CloseCode.LIMIT, 'too-early');
     }
   });
   ws.on('pong', () => {
@@ -295,8 +328,8 @@ export function startRelay(ws: WebSocket, opts: RelayOptions): { done: Promise<R
   });
   // The browser left, or its connection broke or sent what `ws` will not take: the server side goes too. After an
   // error `ws` has sent its own close code and then reports 1006, so the code is taken from the error.
-  ws.on('error', (error) => finish(closeCodeOfWsError(error), false));
-  ws.on('close', (code) => finish(code, false));
+  ws.on('error', (error) => finish(closeCodeOfWsError(error), 'bad-frame', false));
+  ws.on('close', (code) => finish(code, 'browser', false));
 
   return { done };
 }

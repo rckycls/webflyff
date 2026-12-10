@@ -268,7 +268,13 @@ Success: `SERVICE_RUNNING`; the log's last line is `gateway listening on ws://12
 
 From now on the gateway starts with Windows and NSSM starts it again if it stops. After a change to `gateway.config.json`, run `nssm restart flyff-gateway`. To update the code, follow [Updating later](#updating-later): the service has to be stopped first.
 
-The log has one line when a connection opens and one when it closes, with the time, the **player's** address, the server route, the bytes each way and a close code. It never holds a packet's contents (those contain password hashes).
+The log has one line when a connection opens and one when it closes, with the time, the **player's** address, the server route, the bytes each way, a close code and why it closed. It never holds a packet's contents (those contain password hashes). The most common reasons on a close line:
+
+- `why=browser`: the browser ended it. With `code=1006` the player's network broke or the tab died without a goodbye; `1001` is a page closed or reloaded; `1000` or `1005` is the game closing it (log out, character select).
+- `why=pong-timeout` (`code=1006`): the browser stopped answering the gateway's pings for a minute (a phone asleep, a frozen tab).
+- `why=server-closed` (`code=4002`): the server ended it.
+- `why=rate run=<packets> runMs=<ms> pause=<ms>` (`code=4004`): the browser sent more packets than its budget holds (see [Limits players can meet](#limits-players-can-meet)). A long `pause` and a short `runMs` is a stalled network catching up; a `runMs` of seconds is a flood.
+- `why=too-big bytes=<bytes>` (`code=4004`): one packet over 16 KB.
 
 Refused connections get `refused` lines instead, at most one per address and reason each minute, so that a flood cannot fill the log:
 
@@ -741,6 +747,10 @@ All browser players reach the servers from the gateway's address. Once the new c
 | Open connections per address | `maxConnectionsPerAddress` | 32 | "Too many connections from your network." |
 | New connections per address in a minute | `maxNewConnectionsPerAddressPerMinute` | 60 | "Too many connection attempts from your network. Wait a minute and try again." |
 | Open connections in all | `maxConnections` | 1000 | "The game is full right now. Try again in a few minutes." |
+| Packets a connection sends a second, kept up for any time | `maxPacketsPerSecond` | 100 | "Too much data was sent. Disconnected." |
+| Packets a connection may send at once after a quiet spell | `maxPacketBurst` | 400 | "Too much data was sent. Disconnected." |
+
+The game sends about 10 to 40 packets a second in play. When a phone's network stalls for some seconds, what the game queued meanwhile arrives at once when it comes back: `maxPacketBurst` lets that through. Keep it at 400 or less: the cache server takes 400 at once and drops (without cutting the player) what goes past.
 
 A login uses 2 connections (the certifier, then the login server), a channel change 2 more, and entering the world 1 more (the cache server; the login-server connection stays open while playing), so one player stays far below these. Players on one shared network (a family on one Wi-Fi, a café, a mobile carrier that shares addresses) share the per-address limits.
 
@@ -784,7 +794,8 @@ There is no logout timer based on tab focus. Closing the browser WebSocket destr
 | "Wrong Password. Cannot log into account for 15 seconds." | The lockout, see above. Wait. |
 | **Enter** stays on "Entering the world…", then "The server did not answer in time." | The login server did not answer the browser's request to enter (15 seconds), or the cache server did not answer (25 seconds). Are the cache server (`6. Cache.exe`), the core server and the world server running? Does `routes` have the `cache` route (step 5)? The gateway log shows an `open` line for `…:5400` when the browser reaches the cache server. |
 | "The game closed the connection. If this character was still in the game from an earlier session, wait a moment and try again." | The world server refused the character, usually because it is still in the game from a session that has just ended (a closed tab, a phone that slept), and it says nothing about why. The server lets the old session go after a short while. Wait a moment, log in again and tap **Enter**. |
-| "The connection to the game was lost." | A connection closed while playing: the phone slept or lost its network, the gateway was restarted, or a server stopped. Log in again. There is no automatic reconnect yet. |
+| "The connection to the game was lost." | A connection closed while playing: the phone slept or lost its network, the gateway was restarted, or a server stopped. Log in again. There is no automatic reconnect yet. The player's `close` lines in the gateway log say which: `why=browser code=1006` is their network, `why=pong-timeout` a phone asleep, `why=server-closed` the server. |
+| "Too much data was sent. Disconnected." | The gateway cut the connection: a `close … code=4004` line with `why=rate` or `why=too-big`, see the reasons in step 6. Many `why=rate` lines with a long `pause` mean networks that stalled longer than the 400-packet budget covers: going past 400 needs the cache server's own budget raised too (`CACHE_PACKET_BURST`, `Source/CACHESERVER/Player.cpp`). A `runMs` of seconds is a real flood: leave it. |
 | "Moving to another map isn't supported yet." | The character walked through a portal or was moved to another map by the server. Only one map per session works so far. Log in again. |
 | "This map isn't available in the browser yet." | The character is saved on a map that was not converted, or the game files on the server are older than the game data (`npm run convert` again, step 3a). |
 | "The game files on the server are out of date." | `dist\assets` was converted by an older version of FlyffWeb and lacks the game data this one reads (such as `data/worlds.json`). In `$FlyffWeb`, run `npm run convert -- --only data` (a few seconds), then enter again. |

@@ -33,6 +33,64 @@ export class RateWindow {
   }
 }
 
+/** A quiet spell at least this long between two packets ends a `PacketBudget` run. */
+export const RUN_PAUSE_MS = 500;
+
+/**
+ * The packet budget of one connection, a token bucket: it starts full at `burst` packets and fills again at `perSecond`
+ * a second, never past `burst`. `allow()` takes one packet from it, and is false, taking nothing, when less than one is
+ * left. So a browser may send `perSecond` packets a second for as long as it likes, and after a quiet spell up to
+ * `burst` at once. A phone whose link stalled for some seconds sends that: what the game queued meanwhile (10 to 40
+ * packets a second in play) arrives in one go when the link comes back. The cache server's own budget has the same
+ * shape, a bigger refill and the same burst (CACHE_PACKET_BURST 400, 200 a second, Source/CACHESERVER/Player.cpp), so
+ * whatever passes here passes there too. `now` is the clock in milliseconds (default: a monotonic one).
+ *
+ * 2026-12-10 (owner: "a lot of players get disconnected a lot"): a one-second window of 100 packets cut 46 players in
+ * a day with 4004, "Too much data was sent", most of them players whose links also broke.
+ *
+ * For the log line of a cut it keeps the current run: the calls since the last pause of `RUN_PAUSE_MS` or more (the
+ * refused one included), how long the run has lasted and how long that pause was. A stalled link that catches up
+ * shows a long pause and a run of a few milliseconds; a flood shows a run of seconds.
+ */
+export class PacketBudget {
+  private tokens: number;
+  private filledAt: number;
+  private lastCall: number;
+  private runStart: number;
+  private runCalls = 0;
+  private pause = 0;
+
+  constructor(
+    private readonly perSecond: number,
+    private readonly burst: number,
+    private readonly now: () => number = () => performance.now(),
+  ) {
+    this.tokens = burst;
+    this.filledAt = this.lastCall = this.runStart = now();
+  }
+
+  allow(): boolean {
+    const now = this.now();
+    if (now - this.lastCall >= RUN_PAUSE_MS) {
+      this.pause = now - this.lastCall;
+      this.runStart = now;
+      this.runCalls = 0;
+    }
+    this.lastCall = now;
+    this.runCalls++;
+    this.tokens = Math.min(this.burst, this.tokens + ((now - this.filledAt) * this.perSecond) / 1000);
+    this.filledAt = now;
+    if (this.tokens < 1) return false;
+    this.tokens -= 1;
+    return true;
+  }
+
+  /** The current run, in whole milliseconds: `packets` calls in `ms`, after a quiet spell of `pauseMs`. */
+  get run(): { packets: number; ms: number; pauseMs: number } {
+    return { packets: this.runCalls, ms: Math.round(this.lastCall - this.runStart), pauseMs: Math.round(this.pause) };
+  }
+}
+
 /**
  * A `RateWindow` per address. An address is forgotten once its window is idle: at most once every `windowMs`, at the
  * start of `allow`, every idle address is swept out, so the map holds only addresses seen in about the last two

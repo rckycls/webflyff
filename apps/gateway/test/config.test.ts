@@ -22,6 +22,7 @@ it('has the limits of the global constraints as its defaults', () => {
   expect(DEFAULT_LIMITS).toEqual({
     maxPacketBytes: 16384,
     maxPacketsPerSecond: 100,
+    maxPacketBurst: 400,
     maxConnectionsPerAddress: 32,
     maxNewConnectionsPerAddressPerMinute: 60,
     maxConnections: 1000,
