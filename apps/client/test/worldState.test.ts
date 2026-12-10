@@ -622,8 +622,8 @@ describe('WorldState: stepping', () => {
       matrix: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
     };
     const base = gameData();
-    // 0.05 in the table, doubled (2026-12-03, CreateObj's AII_PET): 0.1 a step, exactly f32(0.1)
-    const data = { ...base, movers: new Map([...base.movers, [23, moverProp(23, 'Pick-up pet', 0.05, AII_PET)]]) };
+    // 0.025 in the table, four times (2026-12-11, CreateObj's AII_PET; 2026-12-03 doubled 0.05): 0.1 a step, exactly f32(0.1)
+    const data = { ...base, movers: new Map([...base.movers, [23, moverProp(23, 'Pick-up pet', 0.025, AII_PET)]]) };
     const walled = newWorld(data, { terrainHeight: () => 0, landAttr: () => 0, objectsNear: () => [wall] }).world;
     const free = newWorld(data).world;
     for (const world of [walled, free]) {
@@ -710,7 +710,7 @@ describe('WorldState: stepping', () => {
     expect(chaser.act.body.speed).toBe(run);
   });
 
-  it('a pick-up pet (ai AII_PET) walks at twice its table speed, then times its speed factor (2026-12-03, owner)', () => {
+  it('a pick-up pet (ai AII_PET) walks at four times its table speed, then times its speed factor (2026-12-03/12-11, owner)', () => {
     const data = gameData();
     data.movers.set(23, moverProp(23, 'Pick-up pet', 0.15, AII_PET));
     data.movers.set(24, moverProp(24, 'Same body, mover ai', 0.15));
@@ -720,14 +720,14 @@ describe('WorldState: stepping', () => {
     add(world, npcOf(3, 23, '', { state: ObjSta.FMOVE, angle: 90 }, 1.5));
     add(world, playerOf(4, 'Player in a pet body', { index: 23, state: ObjSta.FMOVE, angle: 90 }));
     const [pet, other, quick, player] = [1, 2, 3, 4].map((id) => world.movers.get(id)!);
-    // the patched World's CreateObj: else if( pProp->dwAI == AII_PET ) m_fSpeed *= 2.0F
-    expect(pet.act.body.speed).toBe(f32(f32(0.15) * 2));
-    expect(pet.act.body.speed).toBe(other.act.body.speed * 2);
-    expect(quick.act.body.speed).toBe(f32(f32(f32(0.15) * 2) * f32(1.5))); // the doubling first, then the factor
+    // the patched World's CreateObj: else if( pProp->dwAI == AII_PET ) m_fSpeed *= 4.0F (2026-12-11; was 2.0F)
+    expect(pet.act.body.speed).toBe(f32(f32(0.15) * 4));
+    expect(pet.act.body.speed).toBe(other.act.body.speed * 4);
+    expect(quick.act.body.speed).toBe(f32(f32(f32(0.15) * 4) * f32(1.5))); // the x4 first, then the factor
     expect(player.act.body.speed).toBe(f32(0.15)); // Mover.cpp:1521: a player's m_fSpeed is fSpeed alone
     expect(pet.speedFactor).toBe(1); // not the speed factor, whose > 1.9 means a returning NPC
     steps(world, 20);
-    near(pet.act.body.pos[0], 100 + 20 * 0.3);
+    near(pet.act.body.pos[0], 100 + 20 * 0.6);
     near(other.act.body.pos[0], 100 + 20 * 0.15);
   });
 
