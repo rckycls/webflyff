@@ -41,8 +41,20 @@ const DST_MP_MAX_RATE = 53;
 const DST_ATKPOWER_RATE = 66;
 const DST_ADJDEF_RATE = 72;
 const DST_ATKPOWER = 83;
-/** The stats a pet gives in percent (`"%s +%d%%"` for these four, `DrawPetInformation` :464). */
-const RATE_STATS: ReadonlySet<number> = new Set([DST_ATKPOWER_RATE, DST_ADJDEF_RATE, DST_HP_MAX_RATE, DST_MP_MAX_RATE]);
+/** 2026-12-11 (owner): the stats of the new pets' rows and of their second bonuses (pet.inc AvailDestParam2). */
+const DST_CHR_CHANCECRITICAL = 9;
+const DST_SPEED = 11;
+const DST_SPELL_RATE = 75;
+const DST_CRITICAL_BONUS = 77;
+const DST_STAT_ALLUP = 10003;
+/**
+ * The stats a pet gives in percent (`"%s +%d%%"` for these four, `DrawPetInformation` :464); 2026-12-11, also the second
+ * bonuses' critical chance, speed, casting time and critical damage (`IsDst_Rate`).
+ */
+const RATE_STATS: ReadonlySet<number> = new Set([
+  DST_ATKPOWER_RATE, DST_ADJDEF_RATE, DST_HP_MAX_RATE, DST_MP_MAX_RATE,
+  DST_CHR_CHANCECRITICAL, DST_SPEED, DST_SPELL_RATE, DST_CRITICAL_BONUS,
+]);
 
 /**
  * The stat's name, by the switch of each place that writes it: the window's line (`DrawPetInformation`, :425-462) names
@@ -63,6 +75,12 @@ function statTid(dst: number, place: 'window' | 'step'): string {
     case DST_HP_MAX: return place === 'window' ? 'TID_TOOLTIP_HP' : 'TID_TOOLTIP_DST_HP_MAX';
     case DST_HP_MAX_RATE: return 'TID_TOOLTIP_DST_HP_MAX_RATE';
     case DST_MP_MAX_RATE: return 'TID_TOOLTIP_DST_MP_MAX_RATE';
+    // 2026-12-11 (owner): Griffin's and Unicorn's all stats, and the second bonuses, by the item tooltips' names
+    case DST_STAT_ALLUP: return 'TID_GAME_TOOLTIPALLSTAT';
+    case DST_CHR_CHANCECRITICAL: return 'TID_TOOLTIP_DST_CRITICAL_RATE';
+    case DST_SPEED: return 'TID_TOOLTIP_SPEED';
+    case DST_SPELL_RATE: return 'TID_TOOLTIP_DST_SPELL_RATE';
+    case DST_CRITICAL_BONUS: return 'TID_TOOLTIP_DST_CRITICAL_BONUS';
     default: return '';
   }
 }
@@ -71,6 +89,17 @@ function statTid(dst: number, place: 'window' | 'step'): string {
 export function petStatText(texts: Texts, dst: number, param: number, place: 'window' | 'step'): string {
   const name = texts.get(statTid(dst, place))?.text ?? '';
   return RATE_STATS.has(dst) ? `${name} +${param}%` : `${name} +${param}`;
+}
+
+/**
+ * 2026-12-11 (owner): the second bonus as the pet window's one line under the face writes it (158 px, Verdana 12 px):
+ * "Additional Damage of Critical Hits" (245 px) and "Decreased Casting Time" (188 px) as the owner names them, ADOCH and
+ * DCT; the others by their names (`petStatText`). The tooltips keep the full names.
+ */
+export function petBonus2WindowText(texts: Texts, dst: number, param: number): string {
+  if (dst === DST_CRITICAL_BONUS) return `ADOCH +${param}%`;
+  if (dst === DST_SPELL_RATE) return `DCT +${param}%`;
+  return petStatText(texts, dst, param, 'step');
 }
 
 /** The grade's text by level (`TID_GAME_PETGRADE_E` for the egg, then D, C, B, A, S). */
@@ -113,6 +142,26 @@ export function availDestParam(pet: Pick<PetData, 'kind' | 'level' | 'availLevel
   let param = 0;
   for (let level = PetLevel.D; level <= pet.level; level++) param += stepValue(pet, level, pets) ?? 0;
   return { dst: kind.dst, param };
+}
+
+/**
+ * 2026-12-11 (owner, "add another bonus"): `CPet::GetAvailDestParam2` (pet.cpp), the second bonus: the kind's `dst2` and
+ * the sum of its `steps2` for the steps rolled at D up to the pet's level; 0 and 0 for a kind without one (or a sum of 0,
+ * which the World does not put on).
+ */
+export function availDestParam2(pet: Pick<PetData, 'kind' | 'level' | 'availLevels'>, pets: WebPets | undefined): { dst: number; param: number } {
+  const kind = pets?.kinds[pet.kind];
+  if (kind?.dst2 === undefined || kind.dst2 === 0) return { dst: 0, param: 0 };
+  let param = 0;
+  for (let level = PetLevel.D; level <= pet.level; level++) param += stepValue2(pet, level, pets) ?? 0;
+  return param > 0 ? { dst: kind.dst2, param } : { dst: 0, param: 0 };
+}
+
+/** 2026-12-11: the second bonus's value of the step rolled at `level` (`m_anParam2`), or null for none. */
+export function stepValue2(pet: Pick<PetData, 'kind' | 'availLevels'>, level: number, pets: WebPets | undefined): number | null {
+  const step = level >= PetLevel.D && level <= PetLevel.S ? pet.availLevels[level - 1] ?? 0 : 0;
+  if (step < 1 || step > 9) return null;
+  return pets?.kinds[pet.kind]?.steps2?.[step - 1] ?? null;
 }
 
 /**
@@ -213,6 +262,9 @@ export function petBuffTooltip(item: InventoryItem, prop: Pick<WebItemProp, 'nam
   if (pet.level !== PetLevel.EGG) {
     const { dst, param } = availDestParam(pet, data.pets);
     lines.push(`${text('TID_GAME_ABILITY')} : ${petStatText(data.texts, dst, param, 'step')}`);
+    // 2026-12-11 (owner): the second bonus under the first
+    const second = availDestParam2(pet, data.pets);
+    if (second.dst !== 0) lines.push(`${text('TID_GAME_ABILITY')} : ${petStatText(data.texts, second.dst, second.param, 'step')}`);
     const steps: string[] = [];
     for (let level = PetLevel.D; level <= pet.level; level++) steps.push(`Lv${pet.availLevels[level - 1] ?? 0}`);
     lines.push(`(${steps.join('/')})`);

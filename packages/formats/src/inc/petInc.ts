@@ -6,6 +6,8 @@
 //   IncrementExp { 250 125 62 31 }            D to A
 //   MaxEnergy { 180 300 420 600 1500 }        D to S
 //   Penalty { 0.16 0  ... }                   D to S: the EXP lost (a float) and the energy lost
+//   AvailDestParam2 { DST_CRITICAL_BONUS  1 1 2 3 4 6 9 11 14  ... }   2026-12-11, the server's only: each kind's second
+//                                             bonus, a DST and 9 steps a row in AvailDestParam's order (dst2, steps2)
 //
 // The loader also knows `LevelupAvail` and `AddLifeProbability`, which the server reads from its own data; they are not in
 // the client's file and not kept. Any other word is passed over, as the C++ loop's GetToken does.
@@ -46,6 +48,7 @@ export function readPetInc(text: string, defines: ReadonlyMap<string, number>, f
   const incrementExp: number[] = [];
   const maxEnergy: number[] = [];
   const penalty: Array<{ exp: number; energy: number }> = [];
+  const second: Array<{ dst2: number; steps2: number[] }> = [];
 
   for (let subject = r.tokenOrEnd(); subject !== undefined; subject = r.tokenOrEnd()) {
     switch (subject.text) {
@@ -62,6 +65,18 @@ export function readPetInc(text: string, defines: ReadonlyMap<string, number>, f
             r.number(`the S model of kind ${kind}`),
           ];
           kinds[kind] = { kind, dst, steps, itemId, models, hatchWeight: r.number(`the hatch weight of kind ${kind}`) };
+          kind++;
+        }
+        break;
+      }
+      case 'AvailDestParam2': {
+        // 2026-12-11 (owner): the server's second bonus, one row a kind in AvailDestParam's order: the DST, then 9 steps.
+        // The World keeps the rows of kinds below PK_MAX and reads past the others (pet.cpp, "AvailDestParam2")
+        open('AvailDestParam2');
+        let kind = 0;
+        for (let dst2 = r.number("a DST or '}'"); !closed(); dst2 = r.number("a DST or '}'")) {
+          const steps2 = Array.from({ length: MAX_PET_AVAIL_LEVEL }, (_, i) => r.number(`second step ${i + 1} of kind ${kind}`));
+          if (pkMax === undefined || kind < pkMax) second[kind] = { dst2, steps2 };
           kind++;
         }
         break;
@@ -100,6 +115,11 @@ export function readPetInc(text: string, defines: ReadonlyMap<string, number>, f
       // any other word is passed over
     }
   }
+  // the second bonus joins its kind's row; a DST of 0 is none (CPet::GetAvailDestParam2)
+  second.forEach((row, kind) => {
+    const target = kinds[kind];
+    if (target !== undefined && row.dst2 !== 0) Object.assign(target, row);
+  });
   return { kinds, feedEnergy, incrementExp, maxEnergy, penalty };
 
   /** A block of one number a level, from D: `values[level - PL_D]`, at most `max` of them. */

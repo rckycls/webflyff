@@ -527,6 +527,13 @@ export interface WebPetKind {
   models: [number, number, number];
   /** `m_dwProbability`: the chance out of 10,000 that an egg hatches into this kind (`CPetProperty::Hatch`, `pet.cpp:78-89`). */
   hatchWeight: number;
+  /**
+   * 2026-12-11 (owner, "add another bonus"): the second bonus, the server's `pet.inc` `AvailDestParam2` row of this kind
+   * (`dwDstParam2`, `m_anParam2`): its `DST_*` and 9 step values, added for the steps rolled as `steps` are
+   * (`CPet::GetAvailDestParam2`). Absent in the client packs' table, which has no such block.
+   */
+  dst2?: number;
+  steps2?: number[];
 }
 
 /** A row of a `FeedEnergy` block (`FEEDENERGY`): an item whose `dwCost` is in the range makes this much food. */

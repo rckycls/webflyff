@@ -24,7 +24,8 @@ import { EGG_CAMERA, PET_CAMERAS, PetPortrait, petCamera } from '../src/world/re
 import { terrainGround } from '../src/world/sim/collision';
 import { WorldState } from '../src/world/WorldState';
 import { OWN_ID, STARTER_EQUIPMENT } from './helpers/ownState';
-import { EGG_SLOT, MI_TIGER_D, TIGER_C, art, ownAddObj, pet, petData, petItem, read } from './helpers/petData';
+import { EGG_SLOT, MI_TIGER_D, PETS, TIGER_C, art, ownAddObj, pet, petData, petItem, read } from './helpers/petData';
+import type { GameData } from '../src/world/gameData';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -137,6 +138,32 @@ describe('CWndPetStatus (hud/petStatusWindow.ts)', () => {
     window.frame.element.querySelector<HTMLButtonElement>('[data-control="WIDC_BUTTON1"]')!.click();
     expect(window.frame.element.style.height).toBe('112px');
     expect(window.frame.element.querySelector<HTMLElement>('.hud-pet-steps')!.hidden).toBe(true);
+  });
+
+  it('2026-12-11 (owner): the second bonus under the face, short; each step\'s second value under its first', () => {
+    const data = petData();
+    const second: GameData = {
+      ...data,
+      texts: new Map([...data.texts, ['TID_TOOLTIP_DST_CRITICAL_BONUS', { id: 'TID_TOOLTIP_DST_CRITICAL_BONUS', text: 'Additional Damage of Critical Hits', color: 0xff000000 }]]),
+      pets: { ...PETS, kinds: PETS.kinds.map((k) => (k.kind === 0 ? { ...k, dst2: 77, steps2: [1, 1, 2, 3, 4, 6, 9, 11, 14] } : k)) },
+    };
+    const window = new PetStatusWindow(art, second, document);
+    document.body.append(window.window.element);
+    window.open(statusFrame());
+    window.update(petItem(TIGER_C));
+    // steps 1 and 3: 1 + 2
+    const line = window.frame.element.querySelector<HTMLElement>('.hud-pet-bonus2')!;
+    expect([line.textContent, line.style.left, line.style.top]).toEqual(['ADOCH +3%', '8px', '74px']);
+    expect(at(window, '.hud-pet-value').map((e) => e.textContent)).toEqual(['STR +5', 'C Level', '3']);
+    window.frame.element.querySelector<HTMLButtonElement>('[data-control="WIDC_BUTTON1"]')!.click();
+    window.update(petItem(TIGER_C));
+    at(window, '.hud-pet-step-cell').filter((cell) => !cell.hidden)[1]!.dispatchEvent(new MouseEvent('pointerenter'));
+    window.update(petItem(TIGER_C));
+    const tooltip = window.frame.element.querySelector<HTMLElement>('.hud-pet-tooltip')!;
+    expect(tooltip.textContent).toBe('STR +4Additional Damage of Critical Hits +2%');
+    // a pet of a kind without one shows none
+    window.update(petItem({ ...TIGER_C, kind: 6 }));
+    expect(line.textContent).toBe('');
   });
 
   it('keeps a locked level\'s old step while the miracle window rolls (LockShowLevel, R3)', () => {
