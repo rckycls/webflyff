@@ -16,6 +16,7 @@ import { PHONE_QUERY } from './phoneWindows';
 import { fitsEquipmentSlot } from '../items/equipment';
 import { usableFromBag } from '../items/travelItems';
 import { isRide } from '../items/rideItems';
+import { gearRarity } from '../items/gearRarity';
 import { itemIconOf, itemName } from '../pets/petStatus';
 import type { WebItemProp } from '@flyffweb/formats';
 import { BAG_PLACES } from '@flyffweb/protocol';
@@ -426,6 +427,9 @@ export class InventoryWindow {
       // (SetExtra), which is not used nor dragged, and the ticket in use (GetTicket)
       const held = item !== undefined && this.actions.held?.(id) === true;
       if (item !== undefined && (held || this.actions.inUse?.(id) === true)) cell.classList.add('is-in-use');
+      // custom (owner 2026-12-10): the rarity light behind the icon (gearRarity.ts); Common and anything not gear get none
+      const rarity = prop === undefined ? null : gearRarity(prop, this.data.shopSold);
+      if (rarity !== null && rarity !== 'common') cell.classList.add(`rarity-${rarity}`);
       // 2026-11-09 (pets R2): the name of `GetName` (a raised pet's "Cage"), the icon of `SetTexture` (by its pet's level)
       const name = item !== undefined && prop !== undefined ? itemName(item, prop, this.data) : 'Unknown item';
       cell.setAttribute('aria-label', (item ? `${name} ×${item.count}, slot ${slot + 1}` : `Empty slot ${slot + 1}`) + (locked ? ', locked' : ''));
@@ -494,6 +498,9 @@ export class InventoryWindow {
       cell.className = 'inventory-equipped-cell'; cell.dataset.silent = ''; cell.dataset.equipmentPart = String(part);
       Object.assign(cell.style, { left: `${x}px`, top: `${y}px`, width: `${size}px`, height: `${size}px` });
       cell.setAttribute('aria-label', item ? `Equipped ${prop?.name ?? 'Unknown equipment'}` : `Empty equipment slot ${part}`);
+      // custom (owner 2026-12-10): the rarity light under the worn icon, as in the bag
+      const rarity = prop === undefined ? null : gearRarity(prop, this.data.shopSold);
+      if (rarity !== null && rarity !== 'common') cell.classList.add(`rarity-${rarity}`);
       // a worn item shows the item tooltip (CWndInventory::OnMouseWndSurface, WndField.cpp:1151); an empty slot its name
       if (item) cell.removeAttribute('title'); else cell.title = `Equipment slot ${part}`;
       if (prop?.icon) { const img = this.doc.createElement('img'); img.src = this.art.url(prop.icon); img.alt = ''; cell.append(img); }

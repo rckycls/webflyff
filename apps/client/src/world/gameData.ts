@@ -1,4 +1,4 @@
-import { CHAT_KEY, CTRLS_KEY, GAME_DATA_KEYS, HONOR_NEEDS_KEY, ITEM_ETC_KEY, PETS_KEY, ULTIMATE_KEY, WORLD_NO_FLY_KEY } from '@flyffweb/formats';
+import { CHAT_KEY, CTRLS_KEY, GAME_DATA_KEYS, HONOR_NEEDS_KEY, ITEM_ETC_KEY, PETS_KEY, SHOP_SOLD_KEY, ULTIMATE_KEY, WORLD_NO_FLY_KEY } from '@flyffweb/formats';
 import type { WebChat, WebHonorNeeds, WebUltimate } from '@flyffweb/formats';
 import type {
   ExpRow,
@@ -106,6 +106,9 @@ export interface GameData {
   chat?: WebChat;
   /** 2026-11-10: the set jewels' stats and the jewel windows' descriptions; absent without `data/ultimate.json`. */
   ultimate?: WebUltimate;
+  /** custom (owner 2026-12-10): the ids of every item an NPC shop sells, for the inventory's rarity light (gearRarity.ts);
+   *  absent without `data/shopSold.json`, and then nothing is marked Rare. */
+  shopSold?: ReadonlySet<number>;
   /**
    * 2026-11-09 (pets R1): the raised pets' table of `pet.inc` (`CPetProperty`), `pets.kinds[PK_*]`; absent without
    * `data/pets.json`: a summoned egg is still drawn (`MI_PET_EGG`), a hatched pet is not.
@@ -180,6 +183,7 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
     ? undefined : withWingCardStats(itemEtcOf(await store.json<WebItemEtc>(ITEM_ETC_KEY)));
   const chat = store.url(CHAT_KEY) === null ? undefined : await store.json<WebChat>(CHAT_KEY);
   const ultimate = store.url(ULTIMATE_KEY) === null ? undefined : await store.json<WebUltimate>(ULTIMATE_KEY);
+  const shopSold = store.url(SHOP_SOLD_KEY) === null ? undefined : new Set(await store.json<number[]>(SHOP_SOLD_KEY));
   const pets = store.url(PETS_KEY) === null ? undefined : await store.json<WebPets>(PETS_KEY); // pets R1
   const ctrls = store.url(CTRLS_KEY) === null ? [] : await store.json<WebCtrl[]>(CTRLS_KEY); // 2026-11-15 (housing)
   // 2026-11-11: the honour titles' needs (the honour window); none in game files converted before it
@@ -216,6 +220,7 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
     ...(itemEtc !== undefined ? { itemEtc } : {}),
     ...(chat !== undefined ? { chat } : {}),
     ...(ultimate !== undefined ? { ultimate } : {}),
+    ...(shopSold !== undefined ? { shopSold } : {}),
     ...(pets !== undefined ? { pets } : {}),
   }), (key) => store.url(key) !== null); // custom (owner 2026-12-06): Dark Ivillis's dark models, when converted
 }

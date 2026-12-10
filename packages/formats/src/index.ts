@@ -86,7 +86,7 @@ export {
   readDungeonScript, readGuildQuestSpawns, readMoverSummons, readPartyQuestSpawns, readRandomEventMonsters, readSecretRoomMonsters,
 } from './inc/spawnScripts';
 export type { QuestSpawn, RoamSpot, ScriptDungeon, ScriptMonster } from './inc/spawnScripts';
-export { DROP_ROLL, ITEM_DIRECTORY_KEY } from './web/itemDirectory';
+export { DROP_ROLL, ITEM_DIRECTORY_KEY, SHOP_SOLD_KEY } from './web/itemDirectory';
 export {
   ROLL, TWO_32, belowChance, chestChances, dropRoll, exchangePayChances, giftboxChance, itemChanceFactor, kindItemChance,
   kindThreshold, listChances, luckRowOf, pickChance, questDropChance, round6,

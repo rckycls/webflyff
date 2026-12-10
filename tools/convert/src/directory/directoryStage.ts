@@ -11,6 +11,9 @@
 // (GM Lysis and the other EventMonster.lua bosses, Clockworks, Big Muscle, Mushmoot, ... which only `/createmonster` or an
 // Event.lua spawn brings) are left out with their drops; an item left with no source is `hidden` from the search.
 //
+// custom (owner 2026-12-10): the stage also writes `data/shopSold.json` (SHOP_SOLD_KEY), the ids of every item an NPC shop
+// sells, for the inventory's rarity light (unsold weapons, armour and jewellery are Rare); 4.5 KB instead of the 1.7 MB directory.
+//
 // `--only directory` runs just this stage. Without a Resource folder the stage says so and writes nothing.
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -21,7 +24,7 @@ import {
   readCharacterInc, readContinents, readDropEvents, readDungeonScript, readExcept, readExchanges, readExpDropLuck,
   readGiftboxes, readGuildQuestSpawns, readMoverSummons, readObjRecord, readPackItems, readPartyQuestSpawns, readPropItem,
   readPropMover, readPropMoverExDrops, readPropQuest, readRandomEventMonsters, readRespawns, readSecretRoomMonsters,
-  readStringTable, readTextClient, readWorldInc, round6, ITEM_DIRECTORY_KEY,
+  readStringTable, readTextClient, readWorldInc, round6, ITEM_DIRECTORY_KEY, SHOP_SOLD_KEY,
 } from '@flyffweb/formats';
 import type {
   ChancePair, ItemProp, ListEntry, MoverProp, QuestDrop, RespawnRow, ScriptMonster, TitledRegion, WebDirMonster,
@@ -196,6 +199,15 @@ export function kindRange(array: KindArray | undefined, minUniq: number, maxUniq
   }
   if (lo < 0 || hi < 0) return null;
   return array.items.slice(lo, hi + 1);
+}
+
+/** custom (owner 2026-12-10): the ids of the items any NPC shop sells (a chip shop too), ascending: `data/shopSold.json`.
+ *  Only a vendor some world places counts: KePe_Rocbin and KePe_Ciel are in character.inc but in no .dyo (review 2026-12-10). */
+export function shopSoldIds(items: Readonly<Record<string, readonly WebDirSource[]>>): number[] {
+  return Object.entries(items)
+    .filter(([, sources]) => sources.some((source) => source.t === 'shop' && (source.at?.length ?? 0) > 0))
+    .map(([id]) => Number(id))
+    .sort((a, b) => a - b);
 }
 
 /** short( dwLevel - n ), at least 1 (LoadPropMoverEx's DropKind range). */
@@ -757,6 +769,9 @@ export const directoryStage: Stage = {
       const bytes = new TextEncoder().encode(JSON.stringify(catalog));
       await ctx.writer.write(ITEM_DIRECTORY_KEY, bytes, 'Resource/propMoverEx.inc');
       ctx.report.ok(KIND, 'Resource/propMoverEx.inc', 0, bytes.length);
+      const sold = new TextEncoder().encode(JSON.stringify(shopSoldIds(catalog.items)));
+      await ctx.writer.write(SHOP_SOLD_KEY, sold, 'Resource/character.inc');
+      ctx.report.ok(KIND, 'Resource/character.inc', 0, sold.length);
     } catch (error) {
       ctx.report.fail(KIND, error instanceof FormatError ? error.file : 'Resource', error);
     }

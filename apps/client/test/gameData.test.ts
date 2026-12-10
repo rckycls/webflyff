@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GAME_DATA_KEYS, WORLD_NO_FLY_KEY } from '@flyffweb/formats';
+import { GAME_DATA_KEYS, SHOP_SOLD_KEY, WORLD_NO_FLY_KEY } from '@flyffweb/formats';
 import type { WebExpRow, WebItemProp, WebJob, WebMover, WebSkill } from '@flyffweb/formats';
 import { GameDataMissingError, loadGameData } from '../src/world/gameData';
 import { GROUND_MOUNT_ITEM } from '../src/world/mount/groundMount';
@@ -66,6 +66,15 @@ describe('loadGameData: the combat catalogs', () => {
   it('worldNoFly names the worlds without flight (Piece 7 M5)', async () => {
     const data = await loadGameData(storeOf(catalogFiles({ [WORLD_NO_FLY_KEY]: [203, 41] })));
     expect([...data.noFlyWorlds].sort((a, b) => a - b)).toEqual([41, 203, 245]); // 245: custom (owner 2026-12-01), the daily dungeon's run
+  });
+
+  // custom (owner 2026-12-10): the inventory's rarity light; optional, so an older bundle marks nothing Rare
+  it('shopSold holds the items an NPC shop sells, and is absent without data/shopSold.json', async () => {
+    const withList = await loadGameData(storeOf(catalogFiles({ [SHOP_SOLD_KEY]: [502, 21] })));
+    expect([...withList.shopSold!].sort((a, b) => a - b)).toEqual([21, 502]);
+    const store = storeOf(catalogFiles());
+    expect((await loadGameData(store)).shopSold).toBeUndefined();
+    expect(store.asked).not.toContain(SHOP_SOLD_KEY);
   });
 
   it('itemProps are looked up by item id', async () => {
