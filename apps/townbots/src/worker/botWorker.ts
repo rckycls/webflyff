@@ -56,7 +56,8 @@ export class BotWorker {
   handle(msg: ToWorker): void {
     if (msg.type === 'stop') void this.stop();
     else if (msg.type === 'login') this.login(msg.account);
-    else void this.logout(msg.account);
+    else if (msg.type === 'logout') void this.logout(msg.account);
+    // (2026-12-09, part 2: a habit answer goes to the worker's habit gate, not here)
   }
 
   /** The step loop and the timers; says it is ready. */

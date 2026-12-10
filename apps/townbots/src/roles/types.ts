@@ -1,4 +1,5 @@
 // What a role sees of its bot (`RoleIo`, which the runner makes from the bot's body) and what it gives back.
+import type { HabitKind } from '../habits/book';
 import type { InventoryItem, Vec3 } from '@flyffweb/protocol';
 import type { FarmState } from '@flyffweb/client/src/world/autoplay/controller';
 import type { AutoPlaySettings } from '@flyffweb/client/src/world/autoplay/settings';
@@ -14,6 +15,21 @@ export interface RoleRunner {
   busy(): boolean;
   /** The role is taken away (the bot leaves the world): stop what runs, close what is open. */
   stop(): void;
+}
+
+/**
+ * 2026-12-09 (bot service part 2): how a bot walks, from its traits: hops while it runs, short stops on the way (now and
+ * then a look round), and a stop to watch a real player's fight near it.
+ */
+export interface WalkStyle {
+  /** Hops a minute while it runs (0: none). */
+  hopsPerMin: number;
+  /** Stops a minute on a walk (1-4 s each). */
+  pausesPerMin: number;
+  /** Seconds it watches a fight. */
+  watchSec: [number, number];
+  /** A real player fighting near the bot, to watch (`RoleIo.fightNear`); none: it never watches. */
+  watch?(): Vec3 | undefined;
 }
 
 export interface RoleIo {
@@ -39,6 +55,13 @@ export interface RoleIo {
   peaceStance(): void;
   /** A motion of the Motion window, by its `MOT_BASE_*` id. */
   motion(id: number): void;
+  /** 2026-12-10 (final review): whether it sits (the SIT flag, set when the World has answered). */
+  sitting(): boolean;
+  /**
+   * 2026-12-10 (final review): SITDOWN (`down`) or STANDUP, as the Motion window's Sit, when the bot may (not hurt,
+   * attacking, jumping or in an action: `canToggleSit`) and is not so already; true when sent.
+   */
+  sit(down: boolean): boolean;
   /** REVIVAL_TO_LODESTAR, as the revive window's button. */
   revive(): void;
   /** The bag by object id. */
@@ -69,6 +92,17 @@ export interface RoleIo {
   /** A line in nearby chat on its own death or a captain/boss kill, in its language (2026-11-25; the controller limits it to one a minute). */
   react(kind: 'death' | 'kill'): void;
   log(line: string): void;
+  /**
+   * 2026-12-09 (part 2): asks the habit book for `habit` where `at` is (its area), held `holdMs`; `answer` is called
+   * once (at once, yes, when there is no book). One habit at a time: a new ask lets the bot's old hold go.
+   */
+  habit(habit: HabitKind, at: Vec3, holdMs: number, answer: (ok: boolean) => void): void;
+  /** 2026-12-09 (part 2): the bot's habit is over: its area is free for another bot. */
+  habitDone(): void;
+  /** 2026-12-09 (part 2): a real player fighting within `range` of the bot: where. */
+  fightNear(range: number): Vec3 | undefined;
+  /** 2026-12-09 (part 2): how the bot walks (its traits, with the behaviour settings); none: as before. */
+  walkStyle?: WalkStyle;
 }
 
 /** Auto Play as the farm role drives it (`AutoPlay` and its feed, for one bot). */

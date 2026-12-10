@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { AutoPlaySettings } from '@flyffweb/client/src/world/autoplay/settings';
-import { FarmRole, SpotBook, farmSettings } from '../src/roles/farm';
-import type { Spot } from '../src/settings';
+import { FarmRole, SpotBook, farmSettings, favouriteSpot } from '../src/roles/farm';
+import { pickRoute } from '../src/roles/route';
+import type { Places, Spot } from '../src/settings';
 import { fakeFarm, fakeIo, item } from './fakeIo';
+import { traitsOf } from '../src/traits';
+import type { Traits } from '../src/traits';
+import { BEHAVIOUR } from './fakeBehaviour';
 
 const SPOT: Spot = { id: 'north', center: [100, 0, 100], radius: 15, kinds: [20, 21], minLevel: 1, maxLevel: 14, route: 'north', max: 2 };
 const ROUTE: [number, number, number][] = [[10, 0, 10], [100, 0, 100]];
@@ -132,6 +136,224 @@ describe('FarmRole: hunters that do not look alike (owner 2026-11-24)', () => {
   });
 });
 
+describe('FarmRole: a hunter that roams (2026-12-09, part 2: the Hunter)', () => {
+  function roamer(random: () => number = () => 0.5) {
+    const io = fakeIo(random);
+    io.items.set(5, item(5, 2000, 50));
+    const farm = fakeFarm();
+    const role = new FarmRole(SPOT, ROUTE, { potions: [2000], readySkills: [], buffs: [] }, io, () => farm, () => 40 * MIN, { roams: true });
+    return { io, farm, role };
+  }
+
+  it('never jumps while it looks for monsters', () => {
+    const { farm, role, io } = roamer();
+    for (let i = 0; i < 6; i++) role.tick();
+    expect(farm.started).toHaveLength(1);
+    farm.isSeeking = true;
+    for (let t = 0; t <= 120_000; t += 500) { io.t = t; role.tick(); }
+    expect(io.calls.filter((c) => c === 'jump')).toHaveLength(0);
+  });
+
+  it("spreads to 0.3-0.8 of the field's radius when it roams", () => {
+    for (const r of [0, 0.25, 0.5, 0.75, 0.999]) {
+      const { farm, role, io } = roamer(() => r);
+      for (let i = 0; i < 6; i++) role.tick();
+      expect(farm.started).toHaveLength(1);
+      const off = Math.hypot(io.pos[0] - 100, io.pos[2] - 100);
+      expect(off).toBeGreaterThanOrEqual(0.3 * SPOT.radius - 1e-9);
+      expect(off).toBeLessThanOrEqual(0.8 * SPOT.radius + 1e-9);
+    }
+  });
+});
+
+describe('FarmRole: field habits (2026-12-09, part 2: breaks, sitting, emotes, one bot per habit in an area)', () => {
+  /** A hunter at its field with the Hunter (a fake: its pauses and level-ups), its habits and `over` traits. */
+  function habitual(over: Partial<Traits> = {}, potion = true) {
+    const io = fakeIo(() => 0.5);
+    if (potion) io.items.set(5, item(5, 2000, 50));
+    const farm = fakeFarm();
+    const hunter = {
+      paused: [] as boolean[], levelUps: 0,
+      pause(on: boolean): void { hunter.paused.push(on); },
+      takeLevelUps(): number { const n = hunter.levelUps; hunter.levelUps = 0; return n; },
+    };
+    const traits = { ...traitsOf('acc', BEHAVIOUR), breaksPerHour: 0, social: 0, ...over };
+    const role = new FarmRole(SPOT, ROUTE, { potions: [2000], readySkills: [], buffs: [] }, io, () => farm, () => 600 * MIN,
+      { roams: true, habits: { traits, b: BEHAVIOUR.habits, hunter: () => hunter } });
+    for (let i = 0; i < 6; i++) role.tick();
+    expect(farm.started).toHaveLength(1);
+    let t = 0;
+    /** Ticks a second apart until `until` (or until `stop` says so). */
+    const runTo = (until: number, stop: () => boolean = () => false): void => {
+      for (; t <= until && !stop(); t += 1000) { io.t = t; role.tick(); }
+    };
+    return { io, farm, hunter, role, runTo, now: () => t };
+  }
+
+  it('takes a break in the field when due and allowed, fighting back if hit', () => {
+    const { io, farm, hunter, runTo } = habitual({ breaksPerHour: 6 });
+    // due at about 6.9 minutes (0.5 here), but it is fighting then: no break until the fight is over
+    farm.isFighting = true;
+    runTo(10 * MIN);
+    expect(io.asks).toEqual([]);
+    farm.isFighting = false;
+    runTo(11 * MIN, () => io.asks.length > 0);
+    // a stand break 2 times in 3 (1-4 minutes here: the middle at 0.5)
+    expect(io.asks[0]).toMatchObject({ habit: 'stand', holdMs: 2.5 * MIN });
+    expect(hunter.paused).toEqual([true]);
+    const at = io.asks[0]!.t;
+    // hit during it: the Hunter still steps (paused, it fights what hits it)
+    farm.isFighting = true;
+    const steps = farm.steps;
+    runTo(at + MIN);
+    expect(farm.steps).toBeGreaterThan(steps);
+    expect(hunter.paused).toEqual([true]);
+    farm.isFighting = false;
+    runTo(at + 2.5 * MIN + 1000);
+    expect(hunter.paused).toEqual([true, false]);
+    expect(io.calls.filter((c) => c === 'habitDone')).toHaveLength(1);
+  });
+
+  it('skips the break when the book says no', () => {
+    const { io, hunter, runTo } = habitual({ breaksPerHour: 6 });
+    io.habitOk = () => false;
+    runTo(40 * MIN);
+    expect(io.asks.length).toBeGreaterThanOrEqual(2);
+    expect(hunter.paused).toEqual([]);
+    expect(io.calls).not.toContain('habitDone');
+    // skipped, not asked again at once: the next one from its clock
+    expect(io.asks[1]!.t - io.asks[0]!.t).toBeGreaterThanOrEqual(3 * MIN);
+  });
+
+  it('sits to heal when low with no potion and stands up when hit', () => {
+    const count = (call: string): number => io.calls.filter((c) => c === call).length;
+    // with a potion it never sits
+    const potioned = habitual();
+    potioned.io.hp = 0.3;
+    potioned.runTo(MIN);
+    expect(potioned.io.asks).toEqual([]);
+
+    const { io, farm, hunter, runTo, now } = habitual({}, false);
+    io.hp = 0.4;
+    runTo(5000);
+    expect(io.asks).toHaveLength(1);
+    expect(io.asks[0]).toMatchObject({ habit: 'sit', holdMs: 3 * MIN });
+    expect([count('sit'), count('stand'), io.isSitting]).toEqual([1, 0, true]);
+    expect(hunter.paused).toEqual([true]);
+    io.hp = 0.7;
+    runTo(now() + 20_000);
+    expect([count('sit'), count('stand')]).toEqual([1, 0]);
+    // hit: it stands up and fights
+    farm.isFighting = true;
+    runTo(now());
+    expect([count('sit'), count('stand'), io.isSitting]).toEqual([1, 1, false]);
+    expect(hunter.paused).toEqual([true, false]);
+    expect(io.calls.filter((c) => c === 'habitDone')).toHaveLength(1);
+    // low again after the fight: it sits, and stands up at 95 % HP
+    farm.isFighting = false;
+    io.hp = 0.4;
+    runTo(now() + 2000);
+    expect([count('sit'), count('stand'), io.isSitting]).toEqual([2, 1, true]);
+    io.hp = 0.95;
+    runTo(now() + 2000);
+    expect([count('sit'), count('stand'), io.isSitting]).toEqual([2, 2, false]);
+  });
+
+  it('hit while hurt, it stands up as soon as it may (final review)', () => {
+    const { io, farm, hunter, runTo, now } = habitual({}, false);
+    io.hp = 0.4;
+    runTo(5000);
+    expect(io.isSitting).toBe(true);
+    // hurt: the stand-up is refused at first
+    io.sitRefused = true;
+    farm.isFighting = true;
+    runTo(now() + 2000);
+    expect(io.isSitting).toBe(true);
+    expect(hunter.paused).toEqual([true, false]);
+    io.sitRefused = false;
+    runTo(now() + 1000);
+    expect(io.isSitting).toBe(false);
+    expect(io.calls.filter((c) => c === 'stand')).toHaveLength(1);
+  });
+
+  it('a refused sit is tried again, and the rest ends standing (final review)', () => {
+    const { io, runTo, now } = habitual({}, false);
+    io.sitRefused = true;
+    io.hp = 0.4;
+    runTo(5000);
+    expect(io.asks.map((a) => a.habit)).toEqual(['sit']);
+    expect(io.isSitting).toBe(false);
+    io.sitRefused = false;
+    runTo(now() + 3000);
+    expect(io.isSitting).toBe(true);
+    io.hp = 0.95;
+    runTo(now() + 5000);
+    expect(io.isSitting).toBe(false);
+    expect(io.calls.filter((c) => c === 'sit')).toHaveLength(1);
+  });
+
+  it('cheers after a level-up only when the book allows', () => {
+    // never, with no social odds
+    const shy = habitual({ social: 0 });
+    shy.hunter.levelUps = 1;
+    shy.runTo(5000);
+    expect(shy.io.asks).toEqual([]);
+
+    const { io, hunter, runTo, now } = habitual({ social: 1 });
+    io.habitOk = () => false;
+    hunter.levelUps = 1;
+    runTo(5000);
+    expect(io.asks.map((a) => a.habit)).toEqual(['emote']);
+    expect(io.calls.some((c) => c.startsWith('motion'))).toBe(false);
+    io.habitOk = () => true;
+    hunter.levelUps = 1;
+    runTo(now() + 2000);
+    expect(io.asks[1]).toMatchObject({ habit: 'emote', holdMs: 10_000 });
+    // one of the behaviour's emotes (20 or 10: the second at 0.5)
+    expect(io.calls).toContain('motion 10');
+    expect(hunter.paused).toEqual([true]);
+    runTo(io.asks[1]!.t + 11_000);
+    expect(hunter.paused).toEqual([true, false]);
+    expect(io.calls.filter((c) => c === 'habitDone')).toHaveLength(1);
+  });
+
+  it('a death during a break lets the habit go', () => {
+    const { io, hunter, runTo } = habitual({ breaksPerHour: 6 });
+    runTo(11 * MIN, () => io.asks.length > 0);
+    expect(hunter.paused).toEqual([true]);
+    io.isDead = true;
+    runTo(io.t + 2000);
+    expect(io.calls).toContain('revive');
+    expect(io.calls).toContain('habitDone');
+    expect(hunter.paused).toEqual([true, false]);
+  });
+});
+
+describe('FarmRole: route variants (2026-12-09, part 2)', () => {
+  it('takes a route variant and walks the same one home', () => {
+    const variant: [number, number, number][] = [[10, 0, 10], [60, 0, 40], [100, 0, 100]];
+    const places = { town: [], lodestar: [0, 0, 0], shopSpots: [], spots: [SPOT], routes: { north: ROUTE }, routeVariants: { north: [variant] } } as unknown as Places;
+    // the route or one of its variants, each now and then
+    expect(pickRoute(places, 'north', () => 0)).toEqual(ROUTE);
+    expect(pickRoute(places, 'north', () => 0.99)).toEqual(variant);
+    expect(pickRoute({ ...places, routeVariants: undefined }, 'north', () => 0.99)).toEqual(ROUTE);
+    const io = fakeIo();
+    io.items.set(5, item(5, 2000, 50));
+    const farm = fakeFarm();
+    const role = new FarmRole(SPOT, pickRoute(places, 'north', () => 0.99), { potions: [2000], readySkills: [], buffs: [] }, io, () => farm, () => 40 * MIN);
+    for (let i = 0; i < 6; i++) role.tick();
+    expect(farm.started).toHaveLength(1);
+    io.t = 41 * MIN;
+    expect(run(role)).toBe('done');
+    // out along the variant, home along it backwards
+    const walks = io.calls.filter((c) => c.startsWith('walk '));
+    const mid = walks.map((w, i) => (w === 'walk 60,0,40' ? i : -1)).filter((i) => i >= 0);
+    expect(mid).toHaveLength(2);
+    expect(walks.slice(mid[1]!)).toContain('walk 10,0,10');
+    expect(walks.indexOf('walk 100,0,100', mid[1]!)).toBe(-1);
+  });
+});
+
 describe('FarmRole: how long it farmed (2026-11-24, for the recovery)', () => {
   it('counts the time Auto Play ran at the spot', () => {
     const { role, io } = farmRole();
@@ -218,6 +440,27 @@ describe('FarmRole: a party support (2026-11-24)', () => {
 });
 
 describe('SpotBook', () => {
+  it('prefers its favourite spot when it has room (2026-12-09, part 2)', () => {
+    const a: Spot = { ...SPOT, id: 'a', max: 1 }, b: Spot = { ...SPOT, id: 'b', max: 1 }, c: Spot = { ...SPOT, id: 'c', max: 1 };
+    const high: Spot = { ...SPOT, id: 'h', minLevel: 50, maxLevel: 60 };
+    const book = new SpotBook([a, b, c, high], () => 0);
+    expect(book.take('x', 5, undefined, 1, 'c')?.id).toBe('c');
+    // full: as before (the least held, then by random)
+    expect(book.take('y', 5, undefined, 1, 'c')?.id).toBe('a');
+    // a favourite that does not fit its level is not given
+    expect(book.take('z', 5, undefined, 1, 'h')?.id).toBe('b');
+    // the favourite: a fixed pick by the key among the spots that fit its level (and its own spots, as a hunter)
+    const all = [a, b, c, high];
+    expect(favouriteSpot(all, 'acc1', 5)).toBe(favouriteSpot(all, 'acc1', 5));
+    const picks = new Set(Array.from({ length: 20 }, (_, i) => favouriteSpot(all, `acc${i}`, 5)));
+    expect([...picks].every((id) => id === 'a' || id === 'b' || id === 'c')).toBe(true);
+    expect(picks.size).toBeGreaterThan(1);
+    expect(favouriteSpot(all, 'acc1', 5, ['b'])).toBe('b');
+    expect(favouriteSpot([high], 'acc1', 5)).toBeUndefined();
+    // a hunter whose own spots do not fit its level: any of them
+    expect(favouriteSpot(all, 'acc1', 5, ['h'])).toBe('h');
+  });
+
   it('gives a spot that fits the level, at most two bots each', () => {
     const book = new SpotBook([SPOT]);
     expect(book.take('a', 9)?.id).toBe('north');

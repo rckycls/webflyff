@@ -36,6 +36,20 @@ describe('pickCombatSkills', () => {
     expect(picked.buffs.map((i) => own[i]!.skill)).toEqual([6, 5]);
     expect(pickCombatSkills(own, DATA, 30, { handed: undefined, ignoreLevel: true }).attacks.map((i) => own[i]!.skill)).toEqual([9]);
   });
+
+  it('area skills go to areas, not attacks (2026-12-09, part 2)', () => {
+    const own = slots([1, 2, 4, 3]);
+    const picked = pickCombatSkills(own, DATA, 55, { handed: undefined, ignoreLevel: false, areaSkills: [4, 2] });
+    // strongest first: 4 (L30), then 2 (L20); the rest stay attacks
+    expect(picked.areas.map((i) => own[i]!.skill)).toEqual([4, 2]);
+    expect(picked.attacks.map((i) => own[i]!.skill)).toEqual([3, 1]);
+    // none given: no areas, attacks as before
+    const plain = pickCombatSkills(own, DATA, 55, { handed: undefined, ignoreLevel: false });
+    expect(plain.areas).toEqual([]);
+    expect(plain.attacks.map((i) => own[i]!.skill)).toEqual([3, 2, 1]);
+    // an area skill above the level is left out
+    expect(pickCombatSkills(own, DATA, 25, { handed: undefined, ignoreLevel: false, areaSkills: [4] }).areas).toEqual([]);
+  });
 });
 
 describe('pickCombatSkills: what the World and the field allow (2026-11-24 review)', () => {

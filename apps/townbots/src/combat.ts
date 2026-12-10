@@ -61,24 +61,29 @@ export interface CombatPick {
   attacks: number[];
   /** Skill list indexes for Auto Play's buffs. */
   buffs: number[];
+  /** 2026-12-09 (part 2): skill list indexes of its area attacks (`areaSkills`), strongest first; none without them. */
+  areas: number[];
 }
 
 /**
  * `slots`: the bot's skill list (skill id and learned level); `level`: the bot's; `handed`: its weapon's hands (`HD_*`,
  * undefined when not known: any skill); `weapon`, `shield`: what it holds (`weaponFits`); `ignoreLevel`: a Master or
- * Hero, whom the game lets use any of its skills.
+ * Hero, whom the game lets use any of its skills. `areaSkills` (2026-12-09, part 2): the skill ids that hit an area; those
+ * the bot can use go to `areas`, never to `attacks`.
  */
 export function pickCombatSkills(
   slots: ReadonlyArray<{ skill: number; level: number }>, data: ReadonlyMap<number, CombatSkill>, level: number,
-  opts: { handed: number | undefined; weapon?: number; shield?: boolean; ignoreLevel: boolean },
+  opts: { handed: number | undefined; weapon?: number; shield?: boolean; ignoreLevel: boolean; areaSkills?: readonly number[] },
 ): CombatPick {
   const gear: Gear = { weapon: opts.weapon, shield: opts.shield === true };
   const usable = slots.map((slot, index) => ({ index, slot, prop: data.get(slot.skill) }))
     .filter((s): s is { index: number; slot: { skill: number; level: number }; prop: CombatSkill } =>
       s.prop !== undefined && s.slot.level > 0 && s.prop.reqLevel >= 0 && (opts.ignoreLevel || s.prop.reqLevel <= level) && weaponFits(s.prop.linkKind, gear))
     .sort((a, b) => b.prop.reqLevel - a.prop.reqLevel);
-  const attacks = usable.filter((s) => s.prop.evildoing < 0 && ATTACK_TARGETS.has(s.prop.exeTarget)
-    && (s.prop.handed === 0 || opts.handed === undefined || s.prop.handed === opts.handed));
+  const area = new Set(opts.areaSkills ?? []);
+  const inHand = (s: { prop: CombatSkill }): boolean => s.prop.handed === 0 || opts.handed === undefined || s.prop.handed === opts.handed;
+  const areas = usable.filter((s) => area.has(s.slot.skill) && inHand(s));
+  const attacks = usable.filter((s) => !area.has(s.slot.skill) && s.prop.evildoing < 0 && ATTACK_TARGETS.has(s.prop.exeTarget) && inHand(s));
   const buffs = usable.filter((s) => s.prop.evildoing >= 0 && SELF_BUFF_TARGETS.has(s.prop.exeTarget) && !NO_BUFF.has(s.slot.skill) && lasting(s.prop, s.slot.level));
-  return { attacks: attacks.slice(0, MAX_ATTACKS).map((s) => s.index), buffs: buffs.slice(0, MAX_BUFFS).map((s) => s.index) };
+  return { attacks: attacks.slice(0, MAX_ATTACKS).map((s) => s.index), buffs: buffs.slice(0, MAX_BUFFS).map((s) => s.index), areas: areas.map((s) => s.index) };
 }

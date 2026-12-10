@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { gameText, loadSettings, parseSettings } from '../src/settings';
+import { BEHAVIOUR, behaviour } from './fakeBehaviour';
 import { SCHEDULE } from './fakeSchedule';
 
 /** A small valid settings object with made-up data (the real roster is private): two regions, a field and a shop one. */
@@ -183,6 +184,39 @@ describe('the stock file', () => {
   });
 });
 
+describe('areas, NPC stops and route variants (2026-12-09, part 2)', () => {
+  it('takes areas, NPC stops and route variants', () => {
+    const v = valid();
+    expect(parseSettings(v).regions.a!.places.areas).toBeUndefined();
+    Object.assign(v.regions.a.places, {
+      areas: [{ name: 'plaza', minX: 0, maxX: 50, minZ: -10, maxZ: 40 }],
+      npcs: [{ pos: [5, 0, 6], kind: 'buff' }, { pos: [7, 0, 8], kind: 'shop' }, { pos: [9, 0, 9], kind: 'other' }],
+      routeVariants: { north: [[[10, 0, 10], [50, 0, 70], [100, 0, 100]], [[10, 0, 10], [100, 0, 100]]] },
+    });
+    const p = parseSettings(v).regions.a!.places;
+    expect(p.areas).toEqual([{ name: 'plaza', minX: 0, maxX: 50, minZ: -10, maxZ: 40 }]);
+    expect(p.npcs).toEqual([{ pos: [5, 0, 6], kind: 'buff' }, { pos: [7, 0, 8], kind: 'shop' }, { pos: [9, 0, 9], kind: 'other' }]);
+    expect(p.routeVariants?.north).toHaveLength(2);
+  });
+
+  const box = (name: string, minX = 0, maxX = 10) => ({ name, minX, maxX, minZ: 0, maxZ: 10 });
+  const broken: Array<[string, (p: Record<string, any>) => void, string]> = [
+    ['an area with minX at maxX or above', (p) => { p.areas = [box('x', 10, 10)]; }, 'places.areas[0]'],
+    ['an area with minZ above maxZ', (p) => { p.areas = [{ ...box('x'), minZ: 5, maxZ: 1 }]; }, 'places.areas[0]'],
+    ['two areas of one name', (p) => { p.areas = [box('x'), box('x', 20, 30)]; }, 'places.areas[1].name'],
+    ['an NPC stop of an unknown kind', (p) => { p.npcs = [{ pos: [1, 0, 1], kind: 'inn' }]; }, 'places.npcs[0].kind'],
+    ['a route variant of fewer than 2 points', (p) => { p.routeVariants = { north: [[[1, 0, 1]]] }; }, 'places.routeVariants.north[0]'],
+    ['variants of a route not in routes', (p) => { p.routeVariants = { south: [[[1, 0, 1], [2, 0, 2]]] }; }, 'places.routeVariants.south'],
+  ];
+  for (const [what, breakIt, where] of broken) {
+    it(`refuses ${what}, naming the place`, () => {
+      const v = valid();
+      breakIt(v.regions.a.places);
+      expect(() => parseSettings(v)).toThrow(where);
+    });
+  }
+});
+
 describe('town links', () => {
   it('must name places the town has', () => {
     const v = valid();
@@ -234,6 +268,17 @@ describe('fixed roles (2026-11-24: 120 bots, each with its own role)', () => {
   it("takes the vendors' own stock lists (2026-11-24): item, count and price; none when not given", () => {
     expect(parseSettings(fixed()).items.vendorStock).toEqual({ mats: [{ itemId: 9001, count: 50, price: 1000 }] });
     expect(parseSettings(valid()).items.vendorStock).toEqual({});
+  });
+
+  it("takes how the vendors play their shops (2026-12-09): markup, retitle and move odds, titles by stock list; none when not given", () => {
+    const v = fixed();
+    v.items.vendorPlay = { markup: [1.5, 2.5], retitle: 0.3, move: 0.2 };
+    v.items.vendorTitles = { mats: ['made up one', 'made up two'] };
+    const s = parseSettings(v);
+    expect(s.items.vendorPlay).toEqual({ markup: [1.5, 2.5], retitle: 0.3, move: 0.2 });
+    expect(s.items.vendorTitles).toEqual({ mats: ['made up one', 'made up two'] });
+    expect(parseSettings(fixed()).items.vendorPlay).toBeUndefined();
+    expect(parseSettings(fixed()).items.vendorTitles).toEqual({});
   });
 
   it('takes what the bots say (2026-11-24): shouts, Vietnamese shouts and small talk, the Full Shout item; none when not given', () => {
@@ -288,6 +333,13 @@ describe('fixed roles (2026-11-24: 120 bots, each with its own role)', () => {
     ['a stock list that items.vendorStock does not have', (v) => { v.bots[2].stock = 'cards'; }, /bots\[2\]\.stock/],
     ['a stock price of 0', (v) => { v.items.vendorStock.mats[0].price = 0; }, /items\.vendorStock\.mats\[0\]\.price/],
     ['a stock count of 0', (v) => { v.items.vendorStock.mats[0].count = 0; }, /items\.vendorStock\.mats\[0\]\.count/],
+    ['a markup whose low end is above its high end', (v) => { v.items.vendorPlay = { markup: [3, 2], retitle: 0, move: 0 }; }, /items\.vendorPlay\.markup/],
+    ['a markup of 0', (v) => { v.items.vendorPlay = { markup: [0, 2], retitle: 0, move: 0 }; }, /items\.vendorPlay\.markup/],
+    ['retitle odds above 1', (v) => { v.items.vendorPlay = { markup: [1, 2], retitle: 1.5, move: 0 }; }, /items\.vendorPlay\.retitle/],
+    ['move odds below 0', (v) => { v.items.vendorPlay = { markup: [1, 2], retitle: 0, move: -0.1 }; }, /items\.vendorPlay\.move/],
+    ['titles for a stock list items.vendorStock does not have', (v) => { v.items.vendorTitles = { cards: ['made up'] }; }, /items\.vendorTitles\.cards/],
+    ['a vendor title over 30 characters', (v) => { v.items.vendorTitles = { mats: ['x'.repeat(31)] }; }, /items\.vendorTitles\.mats\[0\]/],
+    ['a vendor title the game cannot show', (v) => { v.items.vendorTitles = { mats: ['\u0103n c\u01a1m'] }; }, /items\.vendorTitles\.mats\[0\]/],
     ['a line the game cannot send', (v) => { v.talk = { shouts: ['\u0103n c\u01a1m'], viShouts: [], viLines: [] }; }, /talk\.shouts\[0\]/],
     ['a shout over 100 characters', (v) => { v.talk = { shouts: ['x'.repeat(101)], viShouts: [], viLines: [] }; }, /talk\.shouts\[0\]/],
   ];
@@ -488,6 +540,29 @@ describe('talk settings of 2026-12-02, round 2 (fewer dialogs, advanced bot part
 
 // 2026-12-09 (bot service): the manager's worker groups, play schedule, control API and state file. Made-up values.
 describe('the bot service settings', () => {
+  it("takes the bots' behaviour (2026-12-09 part 2); none when not given", () => {
+    expect(parseSettings({ ...valid(), behaviour: behaviour() }).behaviour).toEqual(BEHAVIOUR);
+    expect(parseSettings(valid()).behaviour).toBeUndefined();
+    const broken = (path: RegExp, change: (b: ReturnType<typeof behaviour>) => void): void => {
+      const b = behaviour();
+      change(b);
+      expect(() => parseSettings({ ...valid(), behaviour: b }), String(path)).toThrow(path);
+    };
+    broken(/behaviour\.hunt\.potionAt.*low end first/, (b) => { b.hunt.potionAt = [70, 50]; });
+    broken(/behaviour\.hunt\.potionAt/, (b) => { b.hunt.potionAt = [0, 50]; });
+    broken(/behaviour\.hunt\.potionAt/, (b) => { b.hunt.potionAt = [50, 100]; });
+    broken(/behaviour\.traits\.hopper/, (b) => { b.traits.hopper = 1.2; });
+    broken(/behaviour\.moods/, (b) => { b.moods = []; });
+    broken(/behaviour\.moods\[0\]\.weight/, (b) => { b.moods[0]!.weight = 0; });
+    broken(/behaviour\.hunt\.areaSkills\[0\]/, (b) => { (b.hunt.areaSkills as unknown[]) = ['x']; });
+    broken(/behaviour\.habits\.afk/, (b) => { b.habits.afk = [0, 5]; });
+    broken(/behaviour\.hunt\.gather/, (b) => { b.hunt.gather = [2.5, 4]; });
+    // final review: Cheer (26) needs a focused player, Sit (2) toggles, 24 is no motion
+    broken(/behaviour\.habits\.emote\[0\].*plain motion/, (b) => { b.habits.emote = [26, 10]; });
+    broken(/behaviour\.habits\.emote\[1\].*plain motion/, (b) => { b.habits.emote = [10, 2]; });
+    broken(/behaviour\.habits\.emote\[0\].*plain motion/, (b) => { b.habits.emote = [24]; });
+  });
+
   it('reads worker groups that hold every region once', () => {
     expect(parseSettings({ ...valid(), workerGroups: [['a'], ['b']] }).workerGroups).toEqual([['a'], ['b']]);
     expect(parseSettings(valid()).workerGroups).toBeUndefined();

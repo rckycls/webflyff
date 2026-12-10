@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { RouteWalker } from '../src/roles/route';
+import type { Vec3 } from '@flyffweb/protocol';
+import { RouteWalker, TownWalk } from '../src/roles/route';
+import type { WalkStyle } from '../src/roles/types';
 import { fakeIo } from './fakeIo';
+import type { FakeIo } from './fakeIo';
 
 describe('RouteWalker', () => {
   it('walks the points in order and arrives', () => {
@@ -159,5 +162,110 @@ describe('TownWalk', () => {
     }
     expect(starts).toEqual([0, 1]);
     expect(status).toBe('arrived');
+  });
+});
+
+describe('a walk with a style (2026-12-09, part 2: hops, stops, watching)', () => {
+  const STYLE: WalkStyle = { hopsPerMin: 0, pausesPerMin: 0, watchSec: [2, 6] };
+  /**
+   * The bot moves toward where it was last told to walk at `speed` m/s (the fake's walks do not arrive at once); ticks
+   * 250 ms apart from `from` to `to`. Each walk is kept with how far it is from where the bot stood.
+   */
+  function rig(style: WalkStyle | undefined, walker: 'route' | 'town' = 'route') {
+    const io = fakeIo();
+    io.stuck = true;
+    const walks: Array<{ t: number; from: Vec3; to: Vec3 }> = [];
+    const walkTo = io.walkTo;
+    io.walkTo = (pos) => { walks.push({ t: io.t, from: [...io.pos] as Vec3, to: [...pos] as Vec3 }); walkTo(pos); };
+    const far: Vec3 = [5000, 0, 0];
+    const walk = walker === 'route' ? new RouteWalker([far], io, style === undefined ? {} : { style }) : new TownWalk(far, io, style);
+    let speed = 5;
+    const run = (from: number, to: number): void => {
+      for (let t = from; t <= to; t += 250) {
+        io.t = t;
+        walk.tick();
+        step(io, speed * 0.25);
+      }
+    };
+    return { io, walks, run, setSpeed: (v: number) => { speed = v; }, jumps: () => io.calls.filter((c) => c === 'jump').length };
+  }
+  function step(io: FakeIo, m: number): void {
+    const d = io.dest;
+    if (d === null) return;
+    const dx = d[0] - io.pos[0], dz = d[2] - io.pos[2], len = Math.hypot(dx, dz);
+    if (len <= m) io.pos = [d[0], d[1], d[2]];
+    else io.pos = [io.pos[0] + (dx / len) * m, io.pos[1], io.pos[2] + (dz / len) * m];
+  }
+  const off = (w: { from: Vec3; to: Vec3 }): number => Math.hypot(w.to[0] - w.from[0], w.to[2] - w.from[2]);
+
+  it('hops only while running', () => {
+    const r = rig({ ...STYLE, hopsPerMin: 6 });
+    r.run(0, 60_000);
+    expect(r.jumps()).toBeGreaterThanOrEqual(3);
+    const ran = r.jumps();
+    r.setSpeed(0);
+    r.run(60_250, 75_000);
+    expect(r.jumps()).toBe(ran);
+    // a town walk with the style hops too
+    const town = rig({ ...STYLE, hopsPerMin: 6 }, 'town');
+    town.run(0, 60_000);
+    expect(town.jumps()).toBeGreaterThanOrEqual(3);
+  });
+
+  it('never hops standing still', () => {
+    const r = rig({ ...STYLE, hopsPerMin: 60 });
+    r.setSpeed(0);
+    r.run(0, 60_000);
+    expect(r.jumps()).toBe(0);
+  });
+
+  it('stops do not count as stuck', () => {
+    // so slow that a metre takes 12 s of walking (and its side steps): with its stops (2.5 s each, 3 s apart) over 20 s
+    const r = rig({ ...STYLE, pausesPerMin: 1000 });
+    r.setSpeed(1 / 12);
+    r.run(0, 180_000);
+    expect(r.io.logs.filter((l) => l.startsWith('stuck'))).toEqual([]);
+    // it stopped (a walk to where it stands) many times
+    expect(r.walks.filter((w) => off(w) < 0.01).length).toBeGreaterThan(10);
+  });
+
+  it('stuck with a style steps aside instead of jumping', () => {
+    const r = rig(STYLE);
+    r.setSpeed(0);
+    r.run(0, 15_000);
+    expect(r.jumps()).toBe(0);
+    const aside = r.walks.filter((w) => Math.abs(off(w) - 0.8) < 0.01);
+    expect(aside.length).toBeGreaterThanOrEqual(1);
+    // across the way (the way is along x): a step in z
+    expect(Math.abs(aside[0]!.to[2] - aside[0]!.from[2])).toBeCloseTo(0.8, 2);
+    // and the walk is asked again after it
+    expect(r.walks.at(-1)!.to).toEqual([5000, 0, 0]);
+  });
+
+  it('stops to watch a player fight, at most once in 2 minutes', () => {
+    const r = rig({ ...STYLE, watch: () => r.io.fightNear(15) });
+    r.io.fight = [0, 0, 5];
+    r.run(0, 300_000);
+    const watches = r.walks.filter((w) => Math.abs(off(w) - 0.3) < 0.01);
+    expect(watches).toHaveLength(3);
+    for (let i = 1; i < watches.length; i++) expect(watches[i]!.t - watches[i - 1]!.t).toBeGreaterThanOrEqual(120_000);
+    // it stands watchSec (2-6 s), then walks on
+    const resumed = r.walks.find((w) => w.t > watches[0]!.t && w.to[0] === 5000)!;
+    expect(resumed.t - watches[0]!.t).toBeGreaterThanOrEqual(2000);
+    expect(resumed.t - watches[0]!.t).toBeLessThanOrEqual(6500);
+    expect(r.io.calls).toContain('fightNear 15');
+  });
+
+  it('no style: walks as before', () => {
+    const r = rig(undefined);
+    r.io.fight = [0, 0, 5];
+    r.run(0, 60_000);
+    expect(r.walks.map((w) => w.to.join(','))).toEqual(['5000,0,0']);
+    expect(r.jumps()).toBe(0);
+    expect(r.io.calls.some((c) => c.startsWith('fightNear'))).toBe(false);
+    // stuck: a jump as it asks again, as before
+    r.setSpeed(0);
+    r.run(60_250, 70_000);
+    expect(r.jumps()).toBeGreaterThanOrEqual(1);
   });
 });

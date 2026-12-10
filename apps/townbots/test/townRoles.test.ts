@@ -4,6 +4,10 @@ import { fakeFarm, fakeIo, item } from './fakeIo';
 import { FarmRole, SpotBook } from '../src/roles/farm';
 import { GiantRole } from '../src/roles/giants';
 import type { Spot } from '../src/settings';
+import type { Vec3 } from '@flyffweb/protocol';
+import { traitsOf } from '../src/traits';
+import type { Traits } from '../src/traits';
+import { BEHAVIOUR } from './fakeBehaviour';
 
 const TOWN: [number, number, number][] = [[1, 0, 1], [20, 0, 20], [40, 0, 40]];
 const MIN = 60_000;
@@ -49,6 +53,112 @@ describe('AfkRole', () => {
       role.tick();
     }
     expect(io.calls.filter((c) => c.startsWith('walk'))).toHaveLength(1);
+  });
+});
+
+describe('town habits through the book (2026-12-09, part 2; owner: not more than 1 bot doing the same habit at a time)', () => {
+  const habits = (over: Partial<Traits> = {}) => ({ traits: { ...traitsOf('acc', BEHAVIOUR), ...over }, b: BEHAVIOUR.habits });
+  const same = (a: Vec3, b: Vec3): boolean => a[0] === b[0] && a[2] === b[2];
+  /** A seeded random (Park-Miller). */
+  const seeded = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  /** The times of the walks `io` is sent on. */
+  const walkTimes = (io: ReturnType<typeof fakeIo>): number[] => {
+    const times: number[] = [];
+    const walk = io.walkTo;
+    io.walkTo = (pos) => { times.push(io.t); walk(pos); };
+    return times;
+  };
+
+  it('an AFK bot never stays where the book says no', () => {
+    const io = fakeIo(seeded(11));
+    const X = TOWN[1]!;
+    io.habitOk = (habit, at) => !(habit === 'afk' && same(at, X));
+    const role = new AfkRole(TOWN, io, () => 180 * MIN, habits());
+    let since: number | null = null, longest = 0;
+    for (let t = 0; t < 180 * MIN; t += 1000) {
+      io.t = t;
+      role.tick();
+      if (same(io.pos, X)) { since ??= t; longest = Math.max(longest, t - since); } else since = null;
+    }
+    expect(io.asks.every((a) => a.habit === 'afk')).toBe(true);
+    expect(io.asks.filter((a) => same(a.at, X)).length).toBeGreaterThan(0);
+    // refused there: it stands 4-20 s as a wanderer does, never an AFK stay; then it asks again elsewhere
+    expect(longest).toBeLessThan(20_000);
+    io.asks.forEach((a, i) => { if (same(a.at, X) && i + 1 < io.asks.length) expect(same(io.asks[i + 1]!.at, X)).toBe(false); });
+    expect(io.asks.some((a) => !same(a.at, X))).toBe(true);
+  });
+
+  it("an AFK bot stays its habit's time when the book says yes, then lets it go", () => {
+    const io = fakeIo(() => 0.5);
+    const times = walkTimes(io);
+    const role = new AfkRole(TOWN, io, () => 60 * MIN, habits());
+    let t = 0;
+    for (; io.asks.length === 0 && t < 10 * MIN; t += 1000) { io.t = t; role.tick(); }
+    // 4-12 minutes (the made-up behaviour): the middle at 0.5
+    expect(io.asks[0]).toMatchObject({ habit: 'afk', holdMs: 8 * MIN });
+    const askedAt = io.asks[0]!.t, walks = times.length;
+    for (; t < askedAt + 8 * MIN; t += 1000) { io.t = t; role.tick(); }
+    expect(times).toHaveLength(walks);
+    expect(io.calls).not.toContain('habitDone');
+    for (; t <= askedAt + 8 * MIN + 5000; t += 1000) { io.t = t; role.tick(); }
+    const done = io.calls.indexOf('habitDone');
+    expect(done).toBeGreaterThan(-1);
+    expect(io.calls.slice(done).some((c) => c.startsWith('walk'))).toBe(true);
+    // its time up, the last hold is let go too: one done for each yes
+    for (; t <= 61 * MIN; t += 1000) { io.t = t; if (role.tick() === 'done') break; }
+    expect(io.calls.filter((c) => c === 'habitDone')).toHaveLength(io.asks.length);
+  });
+
+  it('an AFK bot waits at its place for the answer; stopped while it waits, it tells the book', () => {
+    const io = fakeIo(() => 0.5);
+    io.habitLater = true;
+    const times = walkTimes(io);
+    const role = new AfkRole(TOWN, io, () => 60 * MIN, habits());
+    let t = 0;
+    for (; io.asks.length === 0 && t < 10 * MIN; t += 1000) { io.t = t; role.tick(); }
+    for (const end = t + 4000; t < end; t += 1000) { io.t = t; role.tick(); }
+    expect(times).toHaveLength(1);
+    role.stop();
+    expect(io.calls).toContain('habitDone');
+    // a late answer after that changes nothing
+    io.answers[0]!(true);
+    expect(io.calls.filter((c) => c === 'habitDone')).toHaveLength(1);
+  });
+
+  it('a wanderer takes a stand break when its clock is due and the book allows it', () => {
+    const io = fakeIo(seeded(5));
+    const times = walkTimes(io);
+    const role = new WanderRole(TOWN, io, () => 180 * MIN, [5], habits({ breaksPerHour: 6 }));
+    for (let t = 0; t < 180 * MIN; t += 1000) { io.t = t; role.tick(); }
+    expect(io.asks.length).toBeGreaterThanOrEqual(5);
+    for (const a of io.asks) {
+      expect(a.habit).toBe('stand');
+      expect(a.holdMs).toBeGreaterThanOrEqual(MIN);
+      expect(a.holdMs).toBeLessThan(4 * MIN);
+      // it stands where it asked for the whole break
+      expect(times.filter((w) => w > a.t && w < a.t + a.holdMs)).toEqual([]);
+    }
+    expect(io.calls.filter((c) => c === 'habitDone').length).toBeGreaterThanOrEqual(io.asks.length - 1);
+  });
+
+  it('a wanderer the book refuses stops 4-20 s as usual, and asks again at a later place', () => {
+    const io = fakeIo(seeded(5));
+    io.habitOk = () => false;
+    const times = walkTimes(io);
+    const role = new WanderRole(TOWN, io, () => 60 * MIN, [5], habits({ breaksPerHour: 6 }));
+    for (let t = 0; t < 60 * MIN; t += 1000) { io.t = t; role.tick(); }
+    expect(io.asks.length).toBeGreaterThanOrEqual(2);
+    const longest = Math.max(...times.slice(1).map((w, i) => w - times[i]!));
+    expect(longest).toBeLessThanOrEqual(21_000);
+    expect(io.calls).not.toContain('habitDone');
+  });
+
+  it('no habits given: no asks, AFK and wandering as before', () => {
+    const io = fakeIo(() => 0.1);
+    const afk = new AfkRole(TOWN, io, () => 30 * MIN);
+    const wander = new WanderRole(TOWN, io, () => 30 * MIN, [5]);
+    for (let t = 0; t < 30 * MIN; t += 5000) { io.t = t; afk.tick(); wander.tick(); }
+    expect(io.asks).toEqual([]);
   });
 });
 

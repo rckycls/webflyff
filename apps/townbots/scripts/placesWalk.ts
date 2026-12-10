@@ -13,6 +13,7 @@ import type { Ground } from '@flyffweb/client/src/world/sim/collision';
 import { ObjSta } from '@flyffweb/client/src/world/sim/constants';
 import { WorldState } from '@flyffweb/client/src/world/WorldState';
 import { botWalkTo } from '../src/body';
+import { inBox } from '../src/habits/areas';
 import { ARRIVE_M } from '../src/roles/route';
 import { groundDistance } from '../src/roles/types';
 import type { Places } from '../src/settings';
@@ -92,17 +93,74 @@ export function walker(data: GameData, ground: Ground, added: AddedMover, equipm
  * along the route to the field's centre, and home from there along the route backwards.
  */
 export function routeWalks(places: Pick<Places, 'lodestar' | 'routes' | 'spots'>): PlannedWalk[] {
+  return Object.entries(places.routes).flatMap(([name, route]) => wayWalks(`routes.${name}`, route, name, places));
+}
+
+/**
+ * 2026-12-09 (bot service part 2): the walks of every route variant (`routeVariants`), as `routeWalks` walks a route:
+ * out from the lodestar along it to each of its route's fields, and home from there along it backwards.
+ */
+export function variantWalks(places: Pick<Places, 'lodestar' | 'routes' | 'routeVariants' | 'spots'>): PlannedWalk[] {
+  return Object.entries(places.routeVariants ?? {}).flatMap(([name, variants]) => variants.flatMap((variant, v) => wayWalks(`routeVariants.${name}[${v}]`, variant, name, places)));
+}
+
+/** The walks out and home of the way `label` (the route `route` or a variant of it). */
+function wayWalks(label: string, way: readonly Vec3[], route: string, places: Pick<Places, 'lodestar' | 'spots'>): PlannedWalk[] {
   const walks: PlannedWalk[] = [];
-  for (const [name, route] of Object.entries(places.routes)) {
-    const points = route.map((pos, i): WalkPoint => ({ name: `routes.${name}[${i}]`, pos }));
-    const fields = places.spots.filter((spot) => spot.route === name).map((spot): WalkPoint => ({ name: `spot ${spot.id}`, pos: spot.center }));
-    for (const field of fields.length > 0 ? fields : [undefined]) {
-      const to = field === undefined ? '' : ` (${field.name})`;
-      walks.push({ what: `routes.${name} out${to}`, from: places.lodestar, points: field === undefined ? points : [...points, field], settle: false });
-      walks.push({ what: `routes.${name} home${to}`, from: (field ?? points[points.length - 1]!).pos, points: [...points].reverse(), settle: false });
-    }
+  const points = way.map((pos, i): WalkPoint => ({ name: `${label}[${i}]`, pos }));
+  const fields = places.spots.filter((spot) => spot.route === route).map((spot): WalkPoint => ({ name: `spot ${spot.id}`, pos: spot.center }));
+  for (const field of fields.length > 0 ? fields : [undefined]) {
+    const to = field === undefined ? '' : ` (${field.name})`;
+    walks.push({ what: `${label} out${to}`, from: places.lodestar, points: field === undefined ? points : [...points, field], settle: false });
+    walks.push({ what: `${label} home${to}`, from: (field ?? points[points.length - 1]!).pos, points: [...points].reverse(), settle: false });
   }
   return walks;
+}
+
+/** A variant's inner points move this far to a side (m); a leg longer than `VARIANT_LONG_M` gets a point mid-way this far aside (m). */
+const VARIANT_MOVE_M: [number, number] = [2, 5];
+const VARIANT_MID_M: [number, number] = [2, 4];
+const VARIANT_LONG_M = 25;
+/** Places tried for each point before it stays where it is. */
+const VARIANT_TRIES = 3;
+
+/**
+ * 2026-12-09 (part 2): a variant of a route, for `checkPlaces --variants`: its ends where they are, each inner point
+ * 2-5 m to a side (across the way there), and on each leg over 25 m a point mid-way 2-4 m aside. A moved place is put
+ * on the ground by `place` (undefined: none there) and kept only when `clear` says a bot walks both ways between it
+ * and the point before it and the route's next point; after 3 places that are not, the point stays where it is (task
+ * 14: moving every point at once found no variant for most town routes, a wall somewhere on a long route). So every
+ * leg of the variant is clear both ways as far as `clear` knows; the whole walk is checked after.
+ */
+export function routeVariantBy(route: readonly Vec3[], random: () => number, place: (p: Vec3) => Vec3 | undefined, clear: (from: Vec3, to: Vec3) => boolean): Vec3[] {
+  const aside = (p: Vec3, from: Vec3, to: Vec3, [lo, hi]: [number, number]): Vec3 => {
+    const across = Math.atan2(to[2] - from[2], to[0] - from[0]) + Math.PI / 2;
+    const m = (random() < 0.5 ? -1 : 1) * (lo + random() * (hi - lo));
+    return [p[0] + Math.cos(across) * m, p[1], p[2] + Math.sin(across) * m];
+  };
+  const both = (a: Vec3, b: Vec3): boolean => clear(a, b) && clear(b, a);
+  /** The first of 3 places (`make`) on the ground with clear legs to `a` and `b`. */
+  const tryPlaces = (make: () => Vec3, a: Vec3, b: Vec3): Vec3 | undefined => {
+    for (let k = 0; k < VARIANT_TRIES; k++) {
+      const p = place(make());
+      if (p !== undefined && both(a, p) && both(p, b)) return p;
+    }
+    return undefined;
+  };
+  const first = route[0];
+  if (first === undefined) return [];
+  const out: Vec3[] = [[first[0], first[1], first[2]]];
+  for (let i = 1; i < route.length; i++) {
+    const p = route[i]!, last = out[out.length - 1]!, next = route[i + 1];
+    const cur: Vec3 = (next === undefined ? undefined : tryPlaces(() => aside(p, route[i - 1]!, next, VARIANT_MOVE_M), last, next)) ?? [p[0], p[1], p[2]];
+    if (Math.hypot(cur[0] - last[0], cur[2] - last[2]) > VARIANT_LONG_M) {
+      const mid: Vec3 = [(last[0] + cur[0]) / 2, (last[1] + cur[1]) / 2, (last[2] + cur[2]) / 2];
+      const m = tryPlaces(() => aside(mid, last, cur, VARIANT_MID_M), last, cur);
+      if (m !== undefined) out.push(m);
+    }
+    out.push(cur);
+  }
+  return out;
 }
 
 /**
@@ -139,6 +197,13 @@ export function exitProblems(places: Pick<Places, 'town' | 'routes' | 'spots' | 
   for (const [name, points] of Object.entries(places.routes)) points.forEach((p, i) => check(`routes.${name}[${i}]`, p));
   for (const spot of places.spots) check(`spot ${spot.id}`, spot.center);
   return out;
+}
+
+/** 2026-12-09 (part 2): with areas in the file, each town point in one of them (`town point <i> at <x,z> is in no area`). */
+export function areaProblems(places: Pick<Places, 'town' | 'areas'>): string[] {
+  const areas = places.areas ?? [];
+  if (areas.length === 0) return [];
+  return places.town.flatMap((p, i) => (areas.some((a) => inBox(a, p[0], p[2])) ? [] : [`town point ${i} at ${Math.round(p[0])},${Math.round(p[2])} is in no area`]));
 }
 
 const rounded = (p: Vec3): string => p.map(Math.round).join(',');

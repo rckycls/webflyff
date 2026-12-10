@@ -2,7 +2,7 @@
 // lasts before the bot starts the same role again (a hunter walks home now and then, as a player does to restock), and
 // what a bot does that is not in its region's world (a hunting ground can be a world of its own: a death there wakes
 // the bot in a town of another world, and the region's Blinkwing brings it back).
-import type { BotRole, Region, Role } from './settings';
+import type { BotRole, Range, Region, Role } from './settings';
 import type { RoleRunner, RoleStatus } from './roles/types';
 
 const MIN = 60_000;
@@ -31,9 +31,9 @@ export function fallbackMs(role: BotRole): number {
   return role === 'hunter' || role === 'giants' ? HUNT_FALLBACK_MS : FIXED_FALLBACK_MS;
 }
 
-/** How long one run of `role` lasts (ms). */
-export function fixedDuration(role: BotRole, random: () => number): number {
-  const [min, max] = DURATION[role];
+/** How long one run of `role` lasts (ms); 2026-12-09 (part 2): a hunter's `runMin` minutes with the behaviour settings. */
+export function fixedDuration(role: BotRole, random: () => number, runMin?: Range): number {
+  const [min, max] = role === 'hunter' && runMin !== undefined ? [runMin[0] * MIN, runMin[1] * MIN] : DURATION[role];
   return min === Infinity ? Infinity : min + random() * (max - min);
 }
 

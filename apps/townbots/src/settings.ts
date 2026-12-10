@@ -6,8 +6,10 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { chatBytes, isGameText, validateCharacterName } from '@flyffweb/protocol';
 import type { Vec3 } from '@flyffweb/protocol';
+import { MotId, motionProp } from '@flyffweb/client/src/world/motion/motionTable';
 import type { NameWords } from './names';
 import { townNodes } from './townGraph';
+import type { VendorPlay } from './roles/vendorPlay';
 
 export type Group = 'rookie' | 'first' | 'veteran' | 'hero';
 export type Role = 'farming' | 'wandering' | 'upgrading' | 'shop' | 'afk' | 'giants';
@@ -24,6 +26,9 @@ const LANGS: readonly Lang[] = ['vi', 'th', 'pt', 'en', 'tl'];
  * takes turns at the region's roles (`Region.roleTargets`), as before.
  */
 export type BotRole = 'idle' | 'patrol' | 'hunter' | 'vendor' | 'giants';
+/** 2026-12-09 (part 2): the NPCs a bot stops at in town (a shop, the buff NPC, any other). */
+export type NpcKind = 'shop' | 'buff' | 'other';
+export const NPC_KINDS: readonly NpcKind[] = ['shop', 'buff', 'other'];
 export const BOT_ROLES: readonly BotRole[] = ['idle', 'patrol', 'hunter', 'vendor', 'giants'];
 const GROUPS: readonly Group[] = ['rookie', 'first', 'veteran', 'hero'];
 /** Each group's levels and job ids: [min level, max level, min job, max job]. */
@@ -92,6 +97,15 @@ export interface Places {
   revival?: Vec3[];
   /** Boxes (world x/z) a bot leaving the place on foot may stand in at the end of its walk: the place's exits. */
   exits?: Array<{ minX: number; maxX: number; minZ: number; maxZ: number }>;
+  /**
+   * 2026-12-09 (part 2): the parts of a town players see at once (its plaza, a shop street...), boxes in world x/z by
+   * name: the habit book's areas (`habits/areas.ts`; one bot per habit in an area). None: fields and 64 m cells only.
+   */
+  areas?: Array<{ name: string; minX: number; maxX: number; minZ: number; maxZ: number }>;
+  /** 2026-12-09 (part 2): the NPCs a bot stops at in town (a town trip, a start in town). */
+  npcs?: Array<{ pos: Vec3; kind: NpcKind }>;
+  /** 2026-12-09 (part 2): other ways out along a route, by its name (`routes`): each from the town to its fields. */
+  routeVariants?: Record<string, Vec3[][]>;
 }
 
 export interface ItemPlan {
@@ -112,6 +126,13 @@ export interface ItemPlan {
    * (the install's sends and restocks), and its price. A vendor never wears what it sells. None when not given.
    */
   vendorStock: Record<string, Array<{ itemId: number; count: number; price: number }>>;
+  /**
+   * 2026-12-09 (owner: "vendors vend expensive and change their position sometimes"): how the vendors play their shops,
+   * their markup over their lists and the odds they change title or spot (`roles/vendorPlay.ts`); none: as before.
+   */
+  vendorPlay?: VendorPlay;
+  /** 2026-12-09: more titles for the vendors of each stock list (by its name), beside a vendor's own; none when not given. */
+  vendorTitles: Record<string, string[]>;
 }
 
 /**
@@ -128,6 +149,44 @@ export interface Region {
 
 /** Setup's job changes and skill lines, by the bot's final job id. */
 export interface SetupPlan { jobChains: Record<string, number[]>; skillLines: Record<string, string[]> }
+
+/** From the first to the second, low end first. */
+export type Range = [number, number];
+
+/**
+ * 2026-12-09 (bot service part 2): how the bots hunt, rest and walk (the values are private: deploy/townbots/
+ * behaviour.json). Each bot takes its own value in each range (`traits.ts`). Without it, the bots play as in part 1.
+ */
+export interface Behaviour {
+  hunt: {
+    /** HP % a bot drinks at, and below which it backs off when two or more monsters hit it. */
+    potionAt: Range; backOffAt: Range;
+    /** The share of its attacks that are plain hits between its skills. */
+    plainHits: Range;
+    /** The skills (`SI_*` ids) that hit an area: used to gather, never as single attacks. */
+    areaSkills: number[];
+    /** The level from which a bot with an area skill gathers monsters, and how many. */
+    gatherFrom: number; gather: Range;
+    /** Minutes of one hunt before a town trip; the odds that a hunt goes to the bot's favourite field. */
+    runMin: Range; favourite: number;
+  };
+  traits: {
+    /** The share of bots that hop while running, and how often (a minute); breaks an hour; social odds; stops a minute on a walk. */
+    hopper: number; hopsPerMin: Range; breaksPerHour: Range; social: Range; pausesPerMin: Range;
+  };
+  /** A session's mood, picked by weight: it scales the bot's breaks and social odds. */
+  moods: Array<{ name: string; weight: number; breaks: number; social: number }>;
+  habits: {
+    /** Minutes of a stand break and of an AFK. */
+    stand: Range; afk: Range;
+    /** HP % below which a hunter with no potion sits to heal. */
+    sitBelow: number;
+    /** Stops of a town trip; seconds at an NPC; shops looked at on a browse and seconds before each; seconds of watching a fight. */
+    tripStops: Range; npcSec: Range; browseShops: Range; browseSec: Range; watchSec: Range;
+    /** The motions (`MOT_BASE_*`) played after a level-up or a big kill. */
+    emote: number[];
+  };
+}
 
 export interface TownBotsSettings {
   /** The public gateway's `gateway.config.json`: the bots' own gateway takes its routes. */
@@ -156,6 +215,8 @@ export interface TownBotsSettings {
   control?: { port: number; secret: string };
   /** 2026-12-09: where the manager keeps its day (played minutes, deaths, holds, pause, targets) across restarts. */
   stateFile?: string;
+  /** 2026-12-09 (part 2): how the bots hunt, rest and walk; none: as in part 1 (Auto Play hunting, no habit book). */
+  behaviour?: Behaviour;
 }
 
 /** 2026-12-09: a bot's play habit: how long it plays a day and a session, and how many days a week it takes off. */
@@ -271,6 +332,20 @@ function str(value: unknown, path: string): string {
 function int(value: unknown, path: string, min: number, max = Number.MAX_SAFE_INTEGER): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) fail(path, `must be a whole number from ${min} to ${max}`);
   return value;
+}
+
+/**
+ * 2026-12-10 (final review): the Motion window's motions that are no emote for a bot: a toggle, a teleport, or one that
+ * needs a focused player (a bot has none: Cheer did nothing).
+ */
+const NOT_EMOTES: ReadonlySet<number> = new Set([MotId.BATTLE, MotId.SIT, MotId.PICKUP, MotId.ESCAPE, MotId.CHEER, MotId.AUTOATTACK, MotId.COUPLE]);
+
+function emoteId(value: unknown, path: string): number {
+  const id = int(value, path, 1, 100);
+  if (motionProp(id) === undefined || NOT_EMOTES.has(id)) {
+    fail(path, `${id} is not a plain motion of the Motion window (not Combat Stance, Sit, Pickup, Escape, Cheer, Auto Attack or Propose)`);
+  }
+  return id;
 }
 
 function num(value: unknown, path: string): number {
@@ -393,6 +468,40 @@ function places(value: unknown, path: string): Places {
     });
   }
   if (p.revival !== undefined) parsed.revival = vecs(p.revival, `${path}.revival`);
+  if (p.areas !== undefined) {
+    const names = new Set<string>();
+    parsed.areas = arr(p.areas, `${path}.areas`).map((value, i) => {
+      const at = `${path}.areas[${i}]`, a = obj(value, at);
+      const name = str(a.name, `${at}.name`);
+      if (names.has(name)) fail(`${at}.name`, 'is the name of another area');
+      names.add(name);
+      const box = { name, minX: num(a.minX, `${at}.minX`), maxX: num(a.maxX, `${at}.maxX`), minZ: num(a.minZ, `${at}.minZ`), maxZ: num(a.maxZ, `${at}.maxZ`) };
+      if (box.minX >= box.maxX) fail(at, 'must have minX below maxX');
+      if (box.minZ >= box.maxZ) fail(at, 'must have minZ below maxZ');
+      return box;
+    });
+  }
+  if (p.npcs !== undefined) {
+    parsed.npcs = arr(p.npcs, `${path}.npcs`).map((value, i) => {
+      const at = `${path}.npcs[${i}]`, n = obj(value, at);
+      const kind = str(n.kind, `${at}.kind`) as NpcKind;
+      if (!NPC_KINDS.includes(kind)) fail(`${at}.kind`, `must be one of ${NPC_KINDS.join(', ')}`);
+      return { pos: vec(n.pos, `${at}.pos`), kind };
+    });
+  }
+  if (p.routeVariants !== undefined) {
+    const variants: Record<string, Vec3[][]> = {};
+    for (const [name, list] of Object.entries(obj(p.routeVariants, `${path}.routeVariants`))) {
+      const at = `${path}.routeVariants.${name}`;
+      if (!Object.hasOwn(routes, name)) fail(at, `names no route in ${path}.routes`);
+      variants[name] = arr(list, at).map((points, i) => {
+        const way = vecs(points, `${at}[${i}]`);
+        if (way.length < 2) fail(`${at}[${i}]`, 'must have at least two points');
+        return way;
+      });
+    }
+    parsed.routeVariants = variants;
+  }
   if (p.townLinks !== undefined) {
     const names = townNodes(parsed);
     parsed.townLinks = arr(p.townLinks, `${path}.townLinks`).map((value, i) => {
@@ -458,6 +567,12 @@ function items(value: unknown, path: string): ItemPlan {
       return { itemId: int(s.itemId, `${p}.itemId`, 1), count: int(s.count, `${p}.count`, 1), price: int(s.price, `${p}.price`, 1) };
     });
   }
+  const vendorTitles: ItemPlan['vendorTitles'] = {};
+  for (const [name, list] of Object.entries(it.vendorTitles === undefined ? {} : obj(it.vendorTitles, `${path}.vendorTitles`))) {
+    if (!Object.hasOwn(vendorStock, name)) fail(`${path}.vendorTitles.${name}`, 'names no list in items.vendorStock');
+    vendorTitles[name] = arr(list, `${path}.vendorTitles.${name}`).map((v, i) => shopTitle(v, `${path}.vendorTitles.${name}[${i}]`));
+  }
+  const vendorPlay = it.vendorPlay === undefined ? undefined : playOf(it.vendorPlay, `${path}.vendorPlay`);
   const renameScroll = it.renameScroll === undefined ? undefined : int(it.renameScroll, `${path}.renameScroll`, 1);
   if (renameScroll !== undefined && gear.includes(renameScroll)) fail(`${path}.renameScroll`, 'is also a gear item');
   return {
@@ -470,7 +585,34 @@ function items(value: unknown, path: string): ItemPlan {
     gear,
     ...(renameScroll === undefined ? {} : { renameScroll }),
     vendorStock,
+    ...(vendorPlay === undefined ? {} : { vendorPlay }),
+    vendorTitles,
   };
+}
+
+/** A shop title: some text the game can show (windows-1252), at most 30 characters. */
+function shopTitle(value: unknown, path: string): string {
+  const title = str(value, path);
+  if (title.length > MAX_TITLE) fail(path, `is longer than ${MAX_TITLE} characters`);
+  if (!gameText(title)) fail(path, 'has a character the game cannot show (windows-1252 only)');
+  return title;
+}
+
+/** The odds of something, from 0 (never) to 1 (every time). */
+function odds(value: unknown, path: string): number {
+  const v = num(value, path);
+  if (v < 0 || v > 1) fail(path, 'must be from 0 to 1');
+  return v;
+}
+
+/** `items.vendorPlay`: a markup range above 0 (low end first, at most 100) and the retitle and move odds. */
+function playOf(value: unknown, path: string): VendorPlay {
+  const p = obj(value, path);
+  const range = arr(p.markup, `${path}.markup`);
+  if (range.length !== 2) fail(`${path}.markup`, 'must be two numbers, low end first');
+  const low = num(range[0], `${path}.markup`), high = num(range[1], `${path}.markup`);
+  if (!(low > 0) || high < low || high > 100) fail(`${path}.markup`, 'must be two numbers above 0 and at most 100, low end first');
+  return { markup: [low, high], retitle: odds(p.retitle, `${path}.retitle`), move: odds(p.move, `${path}.move`) };
 }
 
 /** A word of a name: letters only, `min` to 12 (a name that stands alone is 4 at least: the game takes 4 to 16). */
@@ -563,6 +705,63 @@ export function parseSettings(json: unknown): TownBotsSettings {
     ...(root.schedule === undefined ? {} : { schedule: schedule(root.schedule, 'schedule') }),
     ...(root.control === undefined ? {} : { control: control(root.control, 'control') }),
     ...(root.stateFile === undefined ? {} : { stateFile: str(root.stateFile, 'stateFile') }),
+    ...(root.behaviour === undefined ? {} : { behaviour: behaviourOf(root.behaviour, 'behaviour') }),
+  };
+}
+
+/** Two numbers from `lo` to `hi`, low end first (`whole`: whole numbers). */
+function range(value: unknown, path: string, lo: number, hi: number, whole = false): Range {
+  const list = arr(value, path);
+  if (list.length !== 2) fail(path, 'must be two numbers, low end first');
+  const a = num(list[0], path), b = num(list[1], path);
+  if (whole && (!Number.isInteger(a) || !Number.isInteger(b))) fail(path, 'must be two whole numbers, low end first');
+  if (a < lo || b > hi) fail(path, `must be two numbers from ${lo} to ${hi}, low end first`);
+  if (b < a) fail(path, 'must be two numbers, low end first');
+  return [a, b];
+}
+
+/** A range above 0, to at most `hi`. */
+function above0(value: unknown, path: string, hi: number): Range {
+  const r = range(value, path, 0, hi);
+  if (!(r[0] > 0)) fail(path, `must be two numbers above 0 and at most ${hi}, low end first`);
+  return r;
+}
+
+/** `behaviour` (2026-12-09, part 2). */
+function behaviourOf(value: unknown, path: string): Behaviour {
+  const b = obj(value, path);
+  const h = obj(b.hunt, `${path}.hunt`), t = obj(b.traits, `${path}.traits`), k = obj(b.habits, `${path}.habits`);
+  const p = `${path}.hunt`, q = `${path}.traits`, r = `${path}.habits`;
+  const moods = arr(b.moods, `${path}.moods`).map((m, i) => {
+    const o = obj(m, `${path}.moods[${i}]`), at = `${path}.moods[${i}]`;
+    const weight = num(o.weight, `${at}.weight`), breaks = num(o.breaks, `${at}.breaks`), social = num(o.social, `${at}.social`);
+    if (!(weight > 0)) fail(`${at}.weight`, 'must be above 0');
+    if (breaks < 0 || breaks > 10) fail(`${at}.breaks`, 'must be from 0 to 10');
+    if (social < 0 || social > 10) fail(`${at}.social`, 'must be from 0 to 10');
+    return { name: str(o.name, `${at}.name`), weight, breaks, social };
+  });
+  if (moods.length === 0) fail(`${path}.moods`, 'must hold at least one mood');
+  return {
+    hunt: {
+      potionAt: range(h.potionAt, `${p}.potionAt`, 1, 99), backOffAt: range(h.backOffAt, `${p}.backOffAt`, 1, 99),
+      plainHits: range(h.plainHits, `${p}.plainHits`, 0, 1),
+      areaSkills: arr(h.areaSkills, `${p}.areaSkills`).map((v, i) => int(v, `${p}.areaSkills[${i}]`, 1)),
+      gatherFrom: int(h.gatherFrom, `${p}.gatherFrom`, 1, 200), gather: range(h.gather, `${p}.gather`, 2, 10, true),
+      runMin: above0(h.runMin, `${p}.runMin`, 24 * 60), favourite: odds(h.favourite, `${p}.favourite`),
+    },
+    traits: {
+      hopper: odds(t.hopper, `${q}.hopper`), hopsPerMin: range(t.hopsPerMin, `${q}.hopsPerMin`, 0, 60),
+      breaksPerHour: range(t.breaksPerHour, `${q}.breaksPerHour`, 0, 60), social: range(t.social, `${q}.social`, 0, 1),
+      pausesPerMin: range(t.pausesPerMin, `${q}.pausesPerMin`, 0, 60),
+    },
+    moods,
+    habits: {
+      stand: above0(k.stand, `${r}.stand`, 120), afk: above0(k.afk, `${r}.afk`, 120), sitBelow: int(k.sitBelow, `${r}.sitBelow`, 1, 99),
+      tripStops: range(k.tripStops, `${r}.tripStops`, 1, 10, true), npcSec: above0(k.npcSec, `${r}.npcSec`, 600),
+      browseShops: range(k.browseShops, `${r}.browseShops`, 1, 10, true), browseSec: above0(k.browseSec, `${r}.browseSec`, 600),
+      watchSec: above0(k.watchSec, `${r}.watchSec`, 600),
+      emote: arr(k.emote, `${r}.emote`).map((v, i) => emoteId(v, `${r}.emote[${i}]`)),
+    },
   };
 }
 
@@ -764,11 +963,11 @@ function readPart(value: unknown, base: string): unknown {
   return JSON.parse(text) as unknown;
 }
 
-/** Reads and checks the settings file; `items`, `replies`, `setup`, `names`, `talk`, `schedule` and each region's `places` may be file names beside it. */
+/** Reads and checks the settings file; `items`, `replies`, `setup`, `names`, `talk`, `schedule`, `behaviour` and each region's `places` may be file names beside it. */
 export function loadSettings(path: string): TownBotsSettings {
   const root = obj(JSON.parse(readFileSync(path, 'utf8')) as unknown, 'settings');
   const base = dirname(path);
-  for (const key of ['items', 'replies', 'setup', 'names', 'talk', 'schedule'] as const) root[key] = readPart(root[key], base);
+  for (const key of ['items', 'replies', 'setup', 'names', 'talk', 'schedule', 'behaviour'] as const) root[key] = readPart(root[key], base);
   if (typeof root.regions === 'object' && root.regions !== null) {
     for (const region of Object.values(root.regions as Json)) {
       if (typeof region === 'object' && region !== null) (region as Json).places = readPart((region as Json).places, base);

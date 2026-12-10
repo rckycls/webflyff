@@ -86,6 +86,16 @@ describe('BotWorker', () => {
     expect(lefts().map((p) => (p as { account: string }).account)).toEqual(['acc0', 'acc1']);
   });
 
+  it('a habit answer is not a logout (2026-12-09, part 2)', async () => {
+    const { bots, w, lefts } = setup();
+    w.handle({ type: 'login', account: 'acc0' });
+    await vi.advanceTimersByTimeAsync(0);
+    w.handle({ type: 'habitAnswer', id: 1, ok: true });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(bots[0]!.leaves).toBe(0);
+    expect(lefts()).toEqual([]);
+  });
+
   it('logs out at once a bot that is not fighting', async () => {
     const { w, lefts } = setup();
     w.handle({ type: 'login', account: 'acc0' });

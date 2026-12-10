@@ -63,6 +63,24 @@ function setup(bots: BotSpec[], sched: Schedule | undefined, saved?: SavedState)
 const of = (s: Sent): string => (s.msg as { account: string }).account;
 
 describe('Manager', () => {
+  it('answers a habit ask from its book and frees it when the bot leaves (2026-12-09, part 2)', () => {
+    const w = setup([bot(0), bot(1)], schedule(2));
+    const answers = () => w.sent.filter((s) => s.msg.type === 'habitAnswer').map((s) => ({ index: s.index, ...s.msg }));
+    w.m.onWorker(0, { type: 'habit', id: 7, account: 'acc0', habit: 'stand', area: 'X', holdMs: 10 * MIN });
+    w.m.onWorker(1, { type: 'habit', id: 3, account: 'acc1', habit: 'stand', area: 'X', holdMs: MIN });
+    expect(answers()).toEqual([{ index: 0, type: 'habitAnswer', id: 7, ok: true }, { index: 1, type: 'habitAnswer', id: 3, ok: false }]);
+    // acc0 leaves: its stand is free; past the start gap acc1 may have it
+    w.m.onWorker(0, { type: 'left', account: 'acc0', message: 'logged out', asked: true, relog: false });
+    w.clock.t += MIN;
+    w.m.onWorker(1, { type: 'habit', id: 4, account: 'acc1', habit: 'stand', area: 'X', holdMs: 10 * MIN });
+    expect(answers()[2]).toEqual({ index: 1, type: 'habitAnswer', id: 4, ok: true });
+    // habitDone frees it too
+    w.m.onWorker(1, { type: 'habitDone', account: 'acc1' });
+    w.clock.t += MIN;
+    w.m.onWorker(0, { type: 'habit', id: 8, account: 'acc0', habit: 'stand', area: 'X', holdMs: MIN });
+    expect(answers()[3]).toEqual({ index: 0, type: 'habitAnswer', id: 8, ok: true });
+  });
+
   it('logs in at most loginsPerMinute, and only up to the ramped target', () => {
     const w = setup(Array.from({ length: 20 }, (_, i) => bot(i)), schedule(10));
     w.run(30 * MIN);
