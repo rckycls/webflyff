@@ -4820,7 +4820,8 @@ export class WorldScreen {
       views.cull(stage.camera, this.ownAt(), this.drawnLimit(), (objectId) => kept.has(objectId), this.gameOptions.detail);
       views.update(world.movers, animated);
       this.angelLayer?.update(this.angelsShown(world), animated); // 2026-11-10
-      this.groundItems?.update(world.groundItems, stage.camera, this.stepsRun);
+      // custom (owner 2026-12-11): a common drop is drawn near the own character only
+      this.groundItems?.update(world.groundItems, stage.camera, this.stepsRun, this.ownAt());
       this.ctrlModels?.update(world.ctrls, now / 1000); // 2026-11-15 (housing)
       // 2026-11-15 (post-merge): their collision objects, fetched only where the movers collide with them
       this.ctrlCollision?.update(this.inHousingWorld ? world.ctrls : NO_CTRLS);

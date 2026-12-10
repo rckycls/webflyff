@@ -12,18 +12,20 @@ const update = (id: number, count: number): ScriptMessage => ({ objectId: SELF_I
   fields: new ArWriter().u8(0).u8(id).u8(0).u32(count).u32(0).toBytes() });
 const equip = (on: boolean): ScriptMessage => ({ objectId: SELF_ID, type: 6,
   fields: new ArWriter().u8(8).u32(0).u8(on ? 1 : 0).u32(21).i32(0).u8(0).bytes(new Uint8Array(3)).i32(-1).toBytes() });
-function groundItem(): ScriptMessage {
-  const w = new ArWriter().u8(4).u32(2800).u8(4).u32(2800).u16(100)
-    .vec3([SQUARE[0] + 1, SQUARE[1], SQUARE[2]]).i16(0).u32(901);
-  w.u32(0).u32(2800).u32(0).string('').i16(2).u8(0).i32(0).i32(0).u8(0).i32(0).u32(0).u8(0).i32(0).i32(0)
+function groundItem(objectId = 901, itemId = 2800, dz = 0): ScriptMessage {
+  const w = new ArWriter().u8(4).u32(itemId).u8(4).u32(itemId).u16(100)
+    .vec3([SQUARE[0] + 1, SQUARE[1], SQUARE[2] + dz]).i16(0).u32(objectId);
+  w.u32(0).u32(itemId).u32(0).string('').i16(2).u8(0).i32(0).i32(0).u8(0).i32(0).u32(0).u8(0).i32(0).i32(0)
     .u32(0).u32(0).u32(0).i32(0).i64(0n).u32(0).u8(0).i32(0);
-  return { objectId: 901, type: 0xf0, fields: w.toBytes() };
+  return { objectId, type: 0xf0, fields: w.toBytes() };
 }
 
 test('ground models load and remain pickable on desktop and phone', async ({ page }, info) => {
   const shaderErrors: string[] = [];
   page.on('console', message => { if (/Shader Error|VALIDATE_STATUS/.test(message.text())) shaderErrors.push(message.text()); });
-  // Exercise the native nReflect material branch with a small, reliably converted item.
+  // Exercise the native nReflect material branch with a small, reliably converted item. 2026-12-11 (CUSTOM): the Lollipop
+  // is a common drop now (commonDrops.ts), drawn faded and never reflecting: this checks the faded shader; the reflecting
+  // branch is in the next test.
   await page.route(/\/data\/itemProps\.[^/]+\.json/i, async route => {
     const response = await route.fetch();
     const props = await response.json() as Array<{ id: number; reflect?: number }>;
@@ -47,6 +49,37 @@ test('ground models load and remain pickable on desktop and phone', async ({ pag
   await expect.poll(() => sentOf(gateway, 0xffffff07).some(p => p.body.readUInt32LE(8) === 901)).toBe(true);
   gateway.pushCache(script.later([writeDelObj(901)]));
   await expect(drop).toHaveCount(0);
+});
+
+// custom (owner 2026-12-11): a common drop (food, a white weapon) is smaller, part grey, without the sparkle, and a white
+// weapon drops as the plain suit box; a rare drop (here a green sword, made to reflect) is drawn as before.
+test('common drops are smaller and faded beside a rare one, and their shaders compile', async ({ page }, info) => {
+  const shaderErrors: string[] = [];
+  page.on('console', message => { if (/Shader Error|VALIDATE_STATUS/.test(message.text())) shaderErrors.push(message.text()); });
+  await page.route(/\/data\/itemProps\.[^/]+\.json/i, async route => {
+    const response = await route.fetch();
+    const props = await response.json() as Array<{ id: number; reflect?: number }>;
+    const prop = props.find(prop => prop.id === 22026);
+    if (prop) prop.reflect = 1;
+    await route.fulfill({ response, json: props });
+  });
+  const models: string[] = [];
+  page.on('request', request => { const m = /\/models\/(item_[a-z0-9]+)\./.exec(request.url()); if (m) models.push(m[1]!); });
+  const script = createWorldScript({ playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE,
+    self: writeAddSelf(SELF_ID, { ...self, player: { ...SELF_PLAYER, own: newVagrantOwn(), equipmentObjectIds: Array(31).fill(NULL_ID) } }),
+    // the Lollipop (food), the Long Sword (white) and the Guardian Sword (green)
+    others: [groundItem(901, 2800, 0), groundItem(902, 23, 1.5), groundItem(903, 22026, -1.5)],
+  });
+  await playGateway(page, script);
+  await enterFlaris(page);
+  for (const name of [/Pick up Lollipop/, /Pick up Long Sword/, /Pick up Guardian Sword/]) {
+    await expect(page.getByRole('button', { name })).toHaveClass(/has-drop-model/, ON_FRAMES);
+  }
+  await page.screenshot({ path: info.outputPath('common-drops.png') });
+  expect(shaderErrors).toEqual([]);
+  // the white sword's own model is never fetched: it lies as the suit box
+  expect(models).toContain('item_genmatsuitbox');
+  expect(models).not.toContain('item_weaswonormal');
 });
 
 /** A tile of Flaris' ring: two tiles from Webby's, 13_6. */

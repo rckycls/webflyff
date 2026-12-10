@@ -47,7 +47,8 @@ const RANK_SUPER = 7;
 const AII_MONSTER = 2;
 /**
  * `AII_PET` (`Resource/defineNeuz.h:9`): the `dwAI` of a pick-up pet's (and a buff pet's) mover, the World's `CAIPet`,
- * which goes through objects (2026-11-29, `MoverBody.throughObjects`) and walks at twice its `fSpeed` (2026-12-03).
+ * which goes through objects (2026-11-29, `MoverBody.throughObjects`) and walks at four times its `fSpeed` (2026-12-03:
+ * twice; 2026-12-11: four times).
  */
 const AII_PET = 5;
 /** `II_WEA_HAN_HAND` (`Resource/defineItem.h:25`): the bare hand's item, a player's active hand when it is empty. */
@@ -1018,7 +1019,7 @@ export class WorldState {
    * of the object (`CObj::Serialize`), with its HP (`m_nHitPoint`) and, for a player, its level. Its speed is
    * `CMover::GetSpeed( m_fSpeed )` (`MoverParam.cpp:3262`): `m_fSpeed` is the mover's `fSpeed`, halved for a monster
    * (`CreateObj.cpp:644-649`: `dwAI == AII_MONSTER`; a player's is set again from `fSpeed` alone, `Mover.cpp:1521`) and
-   * doubled for a pick-up pet (`dwAI == AII_PET`, the patched World's CreateObj, 2026-12-03 custom), times
+   * four times for a pick-up pet (`dwAI == AII_PET`, the patched World's CreateObj, 2026-12-03/12-11 custom), times
    * `m_fSpeedFactor`, which is 1 (`Mover.cpp:517`) unless the NPC part of the ADD_OBJ sends one
    * (`ObjSerializeOpt.cpp:753`); floats throughout, and no buff changes it here. The own mover's numbers are its
    * `OwnState`'s, when the world has them; any other's max HP is `maxHpOf`'s.
@@ -1234,14 +1235,15 @@ export class WorldState {
    * `m_fSpeed` (`CreateObj.cpp:640-660`): the table's `fSpeed`, halved for a monster (`AII_MONSTER`). 2026-12-03 (owner,
    * custom: "make looter speed x2 speed"): the patched World's CreateObj doubles a pick-up pet's (`else if( pProp->dwAI
    * == AII_PET ) m_fSpeed *= 2.0F`, after the monster's halving), so its walk here matches the server's SETDESTPOS /
-   * SETDESTOBJ steps. Not the speed factor: the World sends 1 for it.
+   * SETDESTOBJ steps. Not the speed factor: the World sends 1 for it. 2026-12-11 (owner, custom: "make pets loot faster
+   * again by 100%"): four times (`m_fSpeed *= 4.0F`).
    */
   private runOf(added: AddedMover): number {
     const prop = this.data.movers.get(added.index);
     const tableSpeed = f32(prop?.speed ?? 0);
     if (added.isPlayer) return tableSpeed;
     if (prop?.ai === AII_MONSTER) return f32(tableSpeed / 2);
-    if (prop?.ai === AII_PET) return f32(tableSpeed * 2);
+    if (prop?.ai === AII_PET) return f32(tableSpeed * 4);
     return tableSpeed;
   }
 
