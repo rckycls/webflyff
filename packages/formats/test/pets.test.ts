@@ -103,6 +103,24 @@ describe('readPetInc', () => {
     ]);
   });
 
+  it('2026-12-11: AvailDestParam2 gives each kind its second bonus; a DST of 0 is none, a kind past PK_MAX is read past', () => {
+    const DST2 = new Map([...DEFINES, ['DST_CRITICAL_BONUS', 77], ['DST_HP_MAX_RATE', 52]]);
+    const pets = readPetInc(FILE + script(
+      'AvailDestParam2\t// custom',
+      '{',
+      '//\tthe stat\t1 to 9',
+      '\tDST_CRITICAL_BONUS\t1\t1\t2\t3\t4\t6\t9\t11\t14\t// tiger',
+      '\t0\t\t\t0\t0\t0\t0\t0\t0\t0\t0\t0',
+      '\tDST_HP_MAX_RATE\t\t1\t1\t2\t3\t4\t6\t9\t11\t14',
+      '\tDST_HP_MAX_RATE\t\t9\t9\t9\t9\t9\t9\t9\t9\t9\t// a fourth kind, PK_MAX is 3',
+      '}',
+    ), DST2);
+    expect(pets.kinds[0]).toMatchObject({ dst: 1, dst2: 77, steps2: [1, 1, 2, 3, 4, 6, 9, 11, 14] });
+    expect(pets.kinds[1]).not.toHaveProperty('dst2');
+    expect(pets.kinds[2]).toMatchObject({ dst: 77, dst2: 52, steps2: [1, 1, 2, 3, 4, 6, 9, 11, 14] });
+    expect(pets.kinds).toHaveLength(3);
+  });
+
   it('gives empty tables for the blocks the file lacks, and passes over words it does not know', () => {
     const pets = readPetInc(script('LevelupAvail', '{', '\t10000\t0\t0', '}', 'MaxEnergy { 180 }'), DEFINES);
     expect(pets).toEqual({ kinds: [], feedEnergy: [[], []], incrementExp: [], maxEnergy: [180], penalty: [] });

@@ -3662,6 +3662,11 @@ html[data-turned] .hud-on-top[popover] {
 .hud-pet-row > .hud-pet-value { margin-left: 2px; }
 .hud-pet-label { color: rgb(74, 74, 173); text-shadow: 1px 1px rgb(160, 160, 240); }
 .hud-pet-value { color: rgb(255, 28, 174); }
+/* 2026-12-11 (owner): the pet's second bonus under its face; a name too long for its 158 px ends in "..." */
+.hud-pet-bonus2 {
+  position: absolute; white-space: nowrap; line-height: 12px; pointer-events: none; overflow: hidden;
+  text-overflow: ellipsis; color: rgb(255, 28, 174);
+}
 .hud-pet-number { color: #ffffff; text-shadow: 1px 1px #000000; }
 .hud-pet-status .hud-res-custom canvas { display: block; }
 .hud-pet-steps[hidden], .hud-pet-step[hidden], .hud-pet-step-cell[hidden] { display: none; }

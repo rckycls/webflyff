@@ -31,7 +31,7 @@ import { formatDuration } from '../hud/duration';
 import { formatText } from '../hud/format';
 import { PetLevel } from '../pets/raisedPet';
 import {
-  availDestParam, itemName, petExpPercent, petGradeTid, petLife, petMaxEnergy, petMaxExp, petStatText,
+  availDestParam, availDestParam2, itemName, petExpPercent, petGradeTid, petLife, petMaxEnergy, petMaxExp, petStatText,
 } from '../pets/petStatus';
 import { NeedVis, isVisPet, satisfyNeedVis, visEndAt, visKeepTimeText, visTimeLeft } from '../pets/buffPet';
 import type { VisPet } from '../pets/buffPet';
@@ -839,6 +839,12 @@ ${dstName(dst)}+${value}${ADDED_OPT_RATES.has(dst) ? '%' : ''}`, ADDED_OPT);
       const { dst, param } = availDestParam(pet, data.pets);
       put('\n', GENERAL);
       put(`${text('TID_GAME_ABILITY')} : ${petStatText(data.texts, dst, param, 'step')}`, RESIST_SM1);
+      // 2026-12-11 (owner, "add another bonus"): the second bonus under the first
+      const second = availDestParam2(pet, data.pets);
+      if (second.dst !== 0) {
+        put('\n', GENERAL);
+        put(`${text('TID_GAME_ABILITY')} : ${petStatText(data.texts, second.dst, second.param, 'step')}`, RESIST_SM1);
+      }
     }
     const percent = petExpPercent(pet.exp, petMaxExp(pet.level));
     const exp = percent >= Math.fround(99.99) ? formatText(text('TID_GAME_PET_TOOLTIP_EXP_MAX'), [])

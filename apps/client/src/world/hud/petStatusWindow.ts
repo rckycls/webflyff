@@ -26,7 +26,8 @@ import type { WebItemProp, WebMover, WebPets } from '@flyffweb/formats';
 import type { InventoryItem, PetData } from '@flyffweb/protocol';
 import type { Texts } from '../gameData';
 import {
-  availDestParam, petExpText, petGradeTid, petLife, petMaxEnergy, petMaxExp, petStatText, petTitle, stepValue,
+  availDestParam, availDestParam2, petBonus2WindowText, petExpText, petGradeTid, petLife, petMaxEnergy, petMaxExp,
+  petStatText, petTitle, stepValue, stepValue2,
 } from '../pets/petStatus';
 import { PetLevel } from '../pets/raisedPet';
 import type { UiArt } from './art';
@@ -64,6 +65,11 @@ const HP = { left: 102, top: 46, right: 177 };
 const EXP = { left: 102, top: 60, right: 177 };
 const STEPS = { left: 6, top: 88, bottom: 124 };
 const BUTTON = { left: 170, top: 74, width: 10, height: 10 };
+/**
+ * 2026-12-11 (owner, "add another bonus"): the second bonus's line, under the face box (6-74) and left of WIDC_BUTTON1
+ * (170), above the steps' back (86), in the collapsed window's client area: one line of 12 px from 74, 158 px wide.
+ */
+const BONUS2 = { left: 8, top: 74, width: 158 };
 /** `lpHP->rect.Width()`: both gauges' full width. */
 const GAUGE_WIDTH = HP.right - HP.left;
 /** The gauges' colours (`MakeGaugeVertex`, :307, :319). */
@@ -102,7 +108,8 @@ export class PetStatusWindow {
   private readonly locks: Array<{ level: number; step: number }> = [{ level: -1, step: -1 }, { level: -1, step: -1 }];
   private readonly gauges: { energy: Gauge; exp: Gauge };
   private readonly texts: {
-    level: HTMLElement; ability: HTMLElement; life: HTMLElement; points: HTMLElement[]; exp: HTMLElement;
+    level: HTMLElement; ability: HTMLElement; bonus2: HTMLElement; life: HTMLElement; points: HTMLElement[];
+    exp: HTMLElement;
   };
   private readonly steps: HTMLElement;
   private readonly stepIcons: HTMLImageElement[] = [];
@@ -155,8 +162,11 @@ export class PetStatusWindow {
     const life = this.text('hud-pet-value', 100, 32);
     const points = [0, 1, 2].map(() => this.text('hud-pet-number', 0, HP.top));
     const exp = this.text('hud-pet-number', 0, EXP.top);
-    body.append(level, life, ...points, exp);
-    this.texts = { level, ability, life, points, exp };
+    // 2026-12-11 (owner): the second bonus, in the stat's colour
+    const bonus2 = this.text('hud-pet-bonus2', BONUS2.left, BONUS2.top);
+    bonus2.style.maxWidth = `${BONUS2.width}px`;
+    body.append(level, life, ...points, exp, bonus2);
+    this.texts = { level, ability, bonus2, life, points, exp };
 
     // the steps (m_bExtension): PetLevelBg.tga, an icon a level, the cells the pointer is tested in
     const steps = doc.createElement('div');
@@ -287,6 +297,8 @@ export class PetStatusWindow {
     const { dst, param } = availDestParam(pet, this.data.pets);
     this.texts.ability.textContent = dst !== 0 && param !== 0
       ? petStatText(this.data.texts, dst, param, 'window') : this.word('TID_GAME_PET_EGG_ABILITY');
+    const second = availDestParam2(pet, this.data.pets);
+    this.texts.bonus2.textContent = second.dst !== 0 ? petBonus2WindowText(this.data.texts, second.dst, second.param) : '';
     this.texts.life.textContent = String(petLife(pet));
     this.drawNumbers(pet, maxEnergy, maxExp);
     this.drawSteps(pet);
@@ -382,9 +394,16 @@ export class PetStatusWindow {
     const pet = this.item?.pet;
     if (level < 0 || !this.extension || pet === undefined) return;
     const value = stepValue(pet, level, this.data.pets);
-    const dst = this.data.pets?.kinds[pet.kind]?.dst;
+    const kind = this.data.pets?.kinds[pet.kind];
+    const dst = kind?.dst;
     if (value === null || dst === undefined) return;
-    const tooltip = createTooltip(this.doc, this.art, [[{ text: petStatText(this.data.texts, dst, value, 'step'), color: 0xff0000 }]]);
+    const lines = [[{ text: petStatText(this.data.texts, dst, value, 'step'), color: 0xff0000 }]];
+    // 2026-12-11 (owner): the step's second bonus under its first
+    const value2 = stepValue2(pet, level, this.data.pets);
+    if (value2 !== null && value2 > 0 && kind?.dst2 !== undefined && kind.dst2 !== 0) {
+      lines.push([{ text: petStatText(this.data.texts, kind.dst2, value2, 'step'), color: 0xff0000 }]);
+    }
+    const tooltip = createTooltip(this.doc, this.art, lines);
     tooltip.classList.add('hud-pet-tooltip');
     this.frame.element.append(tooltip);
     positionItemDetails(tooltip, cell, this.doc);
