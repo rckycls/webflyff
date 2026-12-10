@@ -10,11 +10,21 @@
 // dwCost, and an NPC with AddVendorSlot tabs in Resource takes their names (data/npcs.json).
 // 2026-12-01 (pot stacks): every item takes Resource's dwPackMax (the food, Refreshers, Vital Drinks and Pills stack 9999
 // there, 99 in the client packs); see convert/src/data/resourcePackMax.ts.
+// 2026-12-10 (owner: "display the correct amount the server is reading"): every item takes its whole Resource row
+// (names, texts and stats, as the converter writes an item), not only the gear's stats; and the sets, socket cards,
+// accessories' refine stats (data/itemEtc.json), the Ultimate jewels (data/ultimate.json), the raised pets
+// (data/pets.json) and the client texts (data/texts.json: the card exchanges name the cards) come from Resource too.
+// The client packs keep the original values: x1 sets, accessories and jewels (the server's are x5 since 2026-11-04),
+// x1 cards (2x since 2026-12-10, their names and texts with them) and the old % pets (stock since 2026-11-11).
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { decodeScript, parseDefines, readCharacterInc, readModelIndex, readPropItem, readStringTable } from '@flyffweb/formats';
-import type { ModelElem, WebItemProp, WebNpc } from '@flyffweb/formats';
+import {
+  GAME_DATA_KEYS, ITEM_ETC_KEY, PETS_KEY, STRING_FILES, ULTIMATE_KEY, decodeScript, parseDefines, readAccessories,
+  readCharacterInc, readModelIndex, readPetInc, readPropItem, readPropItemEtc, readStringTable, readTextClient,
+} from '@flyffweb/formats';
+import type { ModelElem, WebItemProp, WebNpc, WebUltimate } from '@flyffweb/formats';
 import { webItemPropOf } from './convert/src/data/gameDataStage';
+import { readGemAbility } from './convert/src/data/ultimateCatalog';
 import { applyResourcePackMax } from './convert/src/data/resourcePackMax';
 import { AssetWriter } from './convert/src/output/AssetWriter';
 
@@ -51,11 +61,18 @@ for (const line of text.split(/\r?\n/)) {
 const byId = new Map(rows.map(row => [row.id, row]));
 let changed = 0;
 for (const item of catalog) {
-  if (!gearIds.has(item.id)) continue;
   const row = byId.get(item.id);
-  if (!row) throw new Error(`Resource gear ${item.id} is missing`);
-  const next = { ...item, abilityMin: row.abilityMin, abilityMax: row.abilityMax, adjParams: [...row.adjParams] };
-  if (JSON.stringify(item) !== JSON.stringify(next)) changed++;
+  if (!row) {
+    if (gearIds.has(item.id)) throw new Error(`Resource gear ${item.id} is missing`);
+    continue;
+  }
+  // 2026-12-10: the whole row, keeping the catalog's converted models and icon (and its fields' order)
+  const { item: fresh } = webItemPropOf(row, new Map(), () => null);
+  const next: WebItemProp = { ...item, ...fresh, model: item.model, dropModel: item.dropModel, icon: item.icon };
+  for (const k of Object.keys(next)) if (!(k in fresh)) delete (next as unknown as Record<string, unknown>)[k];
+  if (JSON.stringify(item) === JSON.stringify(next)) continue;
+  changed++;
+  for (const k of Object.keys(item)) delete (item as unknown as Record<string, unknown>)[k];
   Object.assign(item, next);
 }
 const known = new Set(catalog.map(item => item.id));
@@ -118,9 +135,51 @@ for (const npc of npcs) {
   tabsChanged.push(npc.key);
 }
 
+// 2026-12-10: the sets, socket cards and accessories (CProject::LoadPiercingAvail, CAccessoryProperty), the Ultimate
+// jewels (CUltimateWeapon::Load_GemAbility; the catalog's window descriptions stay) and the raised pets (CPetProperty),
+// read from Resource as the World reads them, as the converter's data and ultimate stages read them from the packs
+const readJson = async (dataKey: string): Promise<{ bytes: Buffer; json: unknown }> => {
+  const file = index.files[dataKey];
+  if (!file) throw new Error(`Existing ${dataKey} is missing`);
+  const bytes = await fs.readFile(path.join(out, file));
+  return { bytes, json: JSON.parse(bytes.toString('utf8')) };
+};
+const etcStrings = new Map<string, string>();
+for (const name of STRING_FILES) {
+  const bytes = await fs.readFile(path.join(resource, name)).catch(() => null);
+  if (bytes === null) continue;
+  for (const [entry, value] of readStringTable(decodeScript(bytes), name)) if (!etcStrings.has(entry)) etcStrings.set(entry, value);
+}
+const etcBefore = await readJson(ITEM_ETC_KEY);
+const etc = {
+  ...readPropItemEtc(await readText('propItemEtc.inc'), defines, etcStrings, 'propItemEtc.inc'),
+  accessories: readAccessories(await readText('accessory.inc'), defines, 'accessory.inc'),
+};
+const ultimateBefore = await readJson(ULTIMATE_KEY);
+const ultimate: WebUltimate = {
+  ...(ultimateBefore.json as WebUltimate),
+  ...readGemAbility(await readText('Ultimate_GemAbility.txt'), defines),
+};
+const petsBefore = await readJson(PETS_KEY);
+const pets = readPetInc(await readText('pet.inc'), defines, 'pet.inc');
+// 2026-12-10: the client texts too (textClient.inc), as the data stage's buildTexts writes them: the card exchanges
+// (Collins, the Card Master) name the cards by their 2x percents
+const textsKey = GAME_DATA_KEYS.texts;
+const textsBefore = await readJson(textsKey);
+const texts = Object.fromEntries([...readTextClient(await readText('textClient.inc'), etcStrings, 'textClient.inc')].map(
+  ([id, { text, color }]) => {
+    const textId = defines.get(id);
+    return [id, textId === undefined ? { text, color } : { text, color, textId }];
+  },
+));
+
 const backup = path.join(root, 'Output/before-resource-gear-catalog');
 await fs.mkdir(backup, { recursive: true });
-for (const [name, bytes] of [['index.json', indexBytes], ['itemProps.json', currentBytes], ['npcs.json', npcBytes]] as const) {
+for (const [name, bytes] of [
+  ['index.json', indexBytes], ['itemProps.json', currentBytes], ['npcs.json', npcBytes],
+  ['itemEtc.json', etcBefore.bytes], ['ultimate.json', ultimateBefore.bytes], ['pets.json', petsBefore.bytes],
+  ['texts.json', textsBefore.bytes],
+] as const) {
   try { await fs.writeFile(path.join(backup, name), bytes, { flag: 'wx' }); }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; }
 }
@@ -129,7 +188,20 @@ index.files[key] = await writer.write(key, new TextEncoder().encode(JSON.stringi
 if (tabsChanged.length > 0) {
   index.files[npcKey] = await writer.write(npcKey, new TextEncoder().encode(JSON.stringify(npcs)), 'Resource/character.inc');
 }
+const tables: Array<[string, unknown, unknown, string]> = [
+  [ITEM_ETC_KEY, etc, etcBefore.json, 'Resource/propItemEtc.inc'],
+  [ULTIMATE_KEY, ultimate, ultimateBefore.json, 'Resource/Ultimate_GemAbility.txt'],
+  [PETS_KEY, pets, petsBefore.json, 'Resource/pet.inc'],
+  [textsKey, texts, textsBefore.json, 'Resource/textClient.inc'],
+];
+const tablesChanged: string[] = [];
+for (const [dataKey, table, before, source] of tables) {
+  if (JSON.stringify(table) === JSON.stringify(before)) continue;
+  index.files[dataKey] = await writer.write(dataKey, new TextEncoder().encode(JSON.stringify(table)), source);
+  tablesChanged.push(`${dataKey} -> ${index.files[dataKey]}`);
+}
 await fs.writeFile(indexFile, JSON.stringify(index));
-console.log(`Updated ${changed} existing gear catalog entries; ${catalog.length} total items; ${index.files[key]}`);
+console.log(`Updated ${changed} existing catalog entries from Resource; ${catalog.length} total items; ${index.files[key]}`);
+console.log(`Sets ${etc.sets.length}, cards ${etc.piercing.length}, accessories ${etc.accessories.length}, jewel stats ${ultimate.abilities.length}, pets ${pets.kinds.length}, texts ${Object.keys(texts).length} from Resource; changed: ${tablesChanged.length > 0 ? tablesChanged.join(', ') : 'none'}`);
 if (added.length > 0) console.log(`Added ${added.length} gear items only Resource has: ${added.join(', ')}`);
 console.log(`Updated ${prices} NPC shop prices; shop tabs or menus of ${tabsChanged.length} NPCs${tabsChanged.length > 0 ? ` (${tabsChanged.join(', ')}); ${index.files[npcKey]}` : ''}`);
