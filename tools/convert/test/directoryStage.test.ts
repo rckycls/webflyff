@@ -310,13 +310,26 @@ describe('the stage\'s pieces', () => {
 describe('shopSoldIds', () => {
   it('lists every item a shop sells (a chip shop too), ascending, and nothing else', () => {
     const drop: WebDirSource = { t: 'drop', m: 1, raw: 1, p: [0.1, 0.1], count: 1 };
+    const at = [{ w: 1, x: 6968, z: 3328, n: 1 }];
     const items: Record<string, WebDirSource[]> = {
-      '61': [{ t: 'shop', npc: 'A', tab: 'Weapon' }],
+      '61': [{ t: 'shop', npc: 'A', tab: 'Weapon', at }],
       '136': [drop],
-      '7': [drop, { t: 'shop', npc: 'B', tab: 'Armor', chip: true }],
+      '7': [drop, { t: 'shop', npc: 'B', tab: 'Armor', chip: true, at }],
       '9': [],
       '500': [{ t: 'box', box: 26000, p: 0.5, count: 1 }, { t: 'reward', quest: 3, count: 1 }],
     };
     expect(shopSoldIds(items)).toEqual([7, 61]);
+  });
+
+  // review 2026-12-10: KePe_Rocbin and KePe_Ciel are in character.inc but in no .dyo, so no player reaches them; their
+  // 64 level-60 helmets and suits are sold nowhere else and must not count as sold
+  it('leaves out a vendor no world places, unless a placed vendor sells the item too', () => {
+    const at = [{ w: 1, x: 6968, z: 3328, n: 1 }];
+    const items: Record<string, WebDirSource[]> = {
+      '5400': [{ t: 'shop', npc: 'Rocbin', tab: 'Helmet' }],
+      '5401': [{ t: 'shop', npc: 'Ciel', tab: 'Suit', at: [] }],
+      '502': [{ t: 'shop', npc: 'Rocbin', tab: 'Suit' }, { t: 'shop', npc: 'Boboku', tab: 'Armor', at }],
+    };
+    expect(shopSoldIds(items)).toEqual([502]);
   });
 });

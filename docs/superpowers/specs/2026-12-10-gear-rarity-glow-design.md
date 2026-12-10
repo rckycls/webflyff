@@ -18,8 +18,11 @@ one rule.
 
 Unique and Ultimate win over Common/Rare. `ARMOR_SET` (3) means nothing here: it marks every set piece, shop sets too.
 
-Counts with today's data (itemProps ec2b36b3e0, itemDirectory ba8e502cb2): Common 603, Rare 1,002 (837 of them
-obtainable in game; the rest are unused or GM-only items no player holds), Unique 50, Ultimate 90.
+Counts with today's data (itemProps ec2b36b3e0, itemDirectory ba8e502cb2): Common 539, Rare 1,066, Unique 50, Ultimate 90.
+Before the final review, Common was 603 and Rare 1,002 (837 of them obtainable in game; the rest are unused or GM-only
+items no player holds). The review found 64 level-60 helmets and suits (Koon, Hodr, Prato, Silven, Hagal, ...) listed only
+by KePe_Rocbin and KePe_Ciel. Those two vendors are in character.inc but in no world's .dyo, so no player can buy from
+them, and the 64 pieces are now Rare.
 
 ## Which items glow
 
@@ -38,7 +41,7 @@ guild bank and other item windows stay as they are for now (owner: "on inventory
 ## How it is built (chosen: worked out at convert time)
 
 - The `directory` convert stage (tools/convert/src/directory/directoryStage.ts) already knows every item's sources. It
-  also writes a small new data file, `data/shopSold.json`: the ids of every item with a `shop` source (918 ids, 4.5 KB
+  also writes a small new data file, `data/shopSold.json`: the ids of every item with a `shop` source whose vendor some world places (854 ids, 4.2 KB
   today; the stage has no item kinds at hand, so the client applies the gear filter). Common = in the list; Rare = in
   scope and not in the list.
 - The game loads that file at login the way `data/ultimate.json` is loaded (optional: `store.url(KEY) === null` means

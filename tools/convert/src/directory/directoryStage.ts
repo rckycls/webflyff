@@ -201,10 +201,11 @@ export function kindRange(array: KindArray | undefined, minUniq: number, maxUniq
   return array.items.slice(lo, hi + 1);
 }
 
-/** custom (owner 2026-12-10): the ids of the items any NPC shop sells (a chip shop too), ascending: `data/shopSold.json`. */
+/** custom (owner 2026-12-10): the ids of the items any NPC shop sells (a chip shop too), ascending: `data/shopSold.json`.
+ *  Only a vendor some world places counts: KePe_Rocbin and KePe_Ciel are in character.inc but in no .dyo (review 2026-12-10). */
 export function shopSoldIds(items: Readonly<Record<string, readonly WebDirSource[]>>): number[] {
   return Object.entries(items)
-    .filter(([, sources]) => sources.some((source) => source.t === 'shop'))
+    .filter(([, sources]) => sources.some((source) => source.t === 'shop' && (source.at?.length ?? 0) > 0))
     .map(([id]) => Number(id))
     .sort((a, b) => a - b);
 }
