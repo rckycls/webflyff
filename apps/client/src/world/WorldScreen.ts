@@ -442,7 +442,7 @@ import { autoPlayUses } from './autoplay/skillTimers';
 import { transformCoord } from './sim/d3dx';
 import { isEmptyDest } from './sim/moverRules';
 import { STEPS_PER_SECOND, catchUp } from './sim/stepper';
-import { SimulationClock } from './simulationClock';
+import { LoadClock, SimulationClock } from './simulationClock';
 import { watchOpenWindows } from './hud/openWindows';
 import { LOST_TEXT, WorldSession } from './WorldSession';
 import type { WorldEvent } from './WorldSession';
@@ -1129,6 +1129,8 @@ export class WorldScreen {
   /** The chase camera behind the own mover, which follows it once a rules step. */
   private backCamera = new BackCamera();
   private simulationClock: SimulationClock | undefined;
+  /** The buffs' clock while a map loads, from the world's making to the rules' start (2026-12-14). */
+  private loadClock: LoadClock | undefined;
   private paused = false;
   /**
    * While paused, the rules steps the next frame runs (the test hooks' `step`), and the calls that wait for that frame to
@@ -1431,6 +1433,7 @@ export class WorldScreen {
       }
     } else if (event.type === 'messages') {
       try {
+        (this.loadClock ?? this.simulationClock)?.settle(); // 2026-12-14: the time passed, before what was sent since
         this.apply(event.messages);
       } catch (error) {
         // the error is the browser's, not the server's: the overlay lists it (spec §4) and the world goes on
@@ -1491,6 +1494,8 @@ export class WorldScreen {
     // the rules stand the movers on the stage's land and objects once their tiles are in (`ground`)
     this.world = new WorldState(this.data!, this.entry.clock, this.ground, this.own);
     this.world.ownGround = this.ownGround; // custom (owner 2026-12-02): the daily dungeon's walls
+    const loading = this.world;
+    this.loadClock = new LoadClock((steps) => loading.skipSteps(steps));
     this.entered = pos;
     this.apply(messages, true);
     // (2026-11-13: the own buffs come with the new world's own ADD_OBJ, read now, as at a log-in: none is carried over)
@@ -3920,7 +3925,10 @@ export class WorldScreen {
     view.addEventListener('keydown', this.onKeyDown);
     view.addEventListener('keyup', this.onKeyUp);
     this.lastTime = performance.now();
+    this.loadClock?.settle();
+    this.loadClock = undefined;
     this.simulationClock = new SimulationClock((steps, now) => this.simulate(steps, now), () => this.paused || this.over);
+    this.simulationClock.onLost = (steps) => this.world?.skipSteps(steps);
     // `ready()` resolves at the end of the first frame (`frame`), once the camera is placed and the world drawn
     renderer.setAnimationLoop((now) => this.frame(now));
     void this.makePortrait();
@@ -8356,7 +8364,7 @@ this.follow(world, stage);
       'focus', 'attackLoop', 'skillUse', 'mark', 'effects', 'effectRenderer', 'effectTextures', 'numbers', 'marks',
       'hud', 'hudArt', 'taskBar', 'attackButton', 'cameraControls', 'jumpButton', 'actionSlotButton', 'logOutBox', 'reviveWindow',
       'resurrectionConfirm', 'characterWindow', 'skillWindow', 'inventoryWindow', 'moverMenu', 'dialog', 'shopWindow', 'itemUse',
-      'itemActions', 'groundItems', 'nearbyItems', 'ownMover', 'simulationClock', 'minimap', 'teleporter', 'worldMap',
+      'itemActions', 'groundItems', 'nearbyItems', 'ownMover', 'simulationClock', 'loadClock', 'minimap', 'teleporter', 'worldMap',
       'questWindow', 'questTracker', 'itemCast', 'castGauge', 'messageBox', 'selectVillage', 'returnScroll', 'partyHud'] as const) this[key] = undefined;
   }
 

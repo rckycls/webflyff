@@ -2500,3 +2500,12 @@ describe('2026-12-03 (skill-states): stun, root and invisibility on the movers i
     expect(isInvisible(world.movers.get(OTHER_ID)!)).toBe(true);
   });
 });
+
+describe('skipSteps', () => {
+  it('moves the buffs\' clock on by the steps not run', () => {
+    const { world } = newWorld();
+    steps(world, 60);
+    world.skipSteps(540);
+    expect(world.nowMs()).toBe(10_000);
+  });
+});

@@ -946,6 +946,11 @@ export class WorldState {
     this.combat({ kind: 'flight', moverId: m.objectId, flying: false });
   }
 
+  /** Steps a stall dropped (`SimulationClock.onLost`): none of them runs, but the clock takes their time. */
+  skipSteps(steps: number): void {
+    this.steps += steps;
+  }
+
   /** Piece 7 M2: the world's own clock, ms, from its steps (60 a second): the buffs' times run on it. */
   nowMs(): number {
     return (this.steps * 1000) / 60;
