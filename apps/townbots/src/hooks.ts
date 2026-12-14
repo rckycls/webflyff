@@ -17,7 +17,6 @@ import { sightBlocked } from '@flyffweb/client/src/world/combat/lineOfSight';
 import type { GameData } from '@flyffweb/client/src/world/gameData';
 import type { ItemUse } from '@flyffweb/client/src/world/items/itemUse';
 import type { OwnState } from '@flyffweb/client/src/world/OwnState';
-import type { OwnMover } from '@flyffweb/client/src/world/ownMover';
 import { Ik3, ObjSta } from '@flyffweb/client/src/world/sim/constants';
 import type { Ground } from '@flyffweb/client/src/world/sim/collision';
 import type { SkillUse } from '@flyffweb/client/src/world/skills/skillUse';
@@ -36,7 +35,8 @@ export interface BotParts {
   own(): OwnState | undefined;
   focus(): Focus | undefined;
   attack(): AttackLoop | undefined;
-  ownMover(): OwnMover | undefined;
+  /** A walk of the bot, sent to the World (`BotBody.walkTo`). */
+  walkTo(pos: Vec3): void;
   skillUse(): SkillUse | undefined;
   itemUse(): ItemUse | undefined;
   ground(): Ground | undefined;
@@ -96,10 +96,9 @@ export function headlessHooks(p: BotParts, party?: PartyHooks, claims?: RealPlay
       loop.onMoverPressed(objectId, now, true);
     },
     focusId: () => p.focus()?.targetId ?? null,
-    walkTo: (pos) => {
-      const self = p.world()?.self();
-      if (self !== undefined) p.ownMover()?.walkTo(self, pos, false);
-    },
+    // 2026-12-14 (lag and reconnect batch 2): sent, as every bot walk; the World had a support or an Auto Play hunter
+    // where its last sent walk ended
+    walkTo: (pos) => p.walkTo(pos),
     pick: () => false,
     itemThere: () => false,
     bagFull: () => bagIsFull(p.own()?.inventory ?? null, p.own()?.inventorySlots ?? [], p.own()?.bagLimit ?? 0),

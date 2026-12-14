@@ -763,9 +763,7 @@ export class BotController {
   huntControl(spot?: Spot, giants = false): FarmControl {
     const behaviour = this.w.settings.behaviour!;
     const claims = new RealPlayerClaims((name) => this.w.botNames.has(name), () => this.body.world()?.nowMs() ?? 0);
-    // 2026-12-10 (final review): its walks (roam, back off, kite, stop) sent as every bot walk (`botWalkTo`: DESTPOS, a
-    // sitting bot stood up first); Auto Play's own hook keeps the screen's way, which the World is not told of
-    const hooks = { ...headlessHooks(this.body, this.partyHooks(), claims), walkTo: (pos: Vec3) => this.body.walkTo(pos) };
+    const hooks = headlessHooks(this.body, this.partyHooks(), claims);
     const monsters = this.w.monsters ??= new MonsterBook();
     const world = this.body.world(), self = world?.self();
     const hand = self === undefined || world === undefined ? null : world.handItem(self);

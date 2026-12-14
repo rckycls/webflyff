@@ -6320,7 +6320,9 @@ this.follow(world, stage);
       focusId: () => this.focus?.targetId ?? null,
       walkTo: (pos) => {
         const self = this.world?.self();
-        if (self !== undefined) this.ownMover?.walkTo(self, pos, false);
+        // 2026-12-14 (lag and reconnect batch 2): the World is told, as for a tap; it had the player where the last tap
+        // ended, and put them back or refused their hits
+        if (self !== undefined) this.ownMover?.walkTo(self, pos);
       },
       pick: (objectId) => this.itemActions?.pick(objectId, performance.now()) ?? false,
       itemThere: (objectId) => this.world?.groundItems.has(objectId) === true,

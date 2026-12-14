@@ -80,7 +80,6 @@ describe('BotController: hunting with the Hunter (behaviour)', () => {
     const walks = c.walks.length;
     c.run(60_000);
     expect(c.walks.length - walks).toBeGreaterThanOrEqual(3);
-    expect(c.unsent).toEqual([]);
   });
 
   it('without behaviour it hunts with Auto Play and jumps while it looks, as before', () => {

@@ -4,7 +4,7 @@
 // No keys are ever held and nothing is tapped: the roles drive it through `walkTo`, the attack loop and the session.
 import type { WorldManifest } from '@flyffweb/formats';
 import { NULL_ID } from '@flyffweb/protocol';
-import type { AddedMover, BundleMessage, CharacterSummary, WorldMessage } from '@flyffweb/protocol';
+import type { AddedMover, BundleMessage, CharacterSummary, Vec3, WorldMessage } from '@flyffweb/protocol';
 import type { CollisionShapes, MoveIntent } from '@flyffweb/scene';
 import { DiskAssets, Terrain } from '@flyffweb/client/src/headless/diskAssets';
 import { headlessViews } from '@flyffweb/client/src/headless/headlessViews';
@@ -28,6 +28,7 @@ import type { WorldEvent } from '@flyffweb/client/src/world/WorldSession';
 import { WorldState, isLive } from '@flyffweb/client/src/world/WorldState';
 import type { Mover, WorldChanges } from '@flyffweb/client/src/world/WorldState';
 import type { BotParts } from './hooks';
+import { LongWalk } from './longWalk';
 import type { BotSpec } from './settings';
 
 /** No keys held: the mode stays as it is, as on the world screen with nothing pressed (Ruling 40). */
@@ -218,7 +219,6 @@ export class BotBody implements BotParts {
   own(): OwnState | undefined { return this.own_; }
   focus(): Focus | undefined { return this.focus_; }
   attack(): AttackLoop | undefined { return this.attack_; }
-  ownMover(): OwnMover | undefined { return this.ownMover_; }
   skillUse(): SkillUse | undefined { return this.skillUse_; }
   itemUse(): ItemUse | undefined { return this.itemUse_; }
   ground(): Ground | undefined { return this.ground_; }
@@ -231,13 +231,18 @@ export class BotBody implements BotParts {
   clockTick(): bigint { return this.entry?.clock.tick() ?? 0n; }
 
   /**
-   * A straight walk to `pos`: the destination set and sent (DESTPOS), standing up first when sitting (`botWalkTo`). Auto
-   * Play's own short walks keep the screen's way (`headlessHooks`).
+   * A straight walk to `pos`: the destination set and sent (DESTPOS), standing up first when sitting (`botWalkTo`).
+   * 2026-12-14 (lag and reconnect batch 2): every walk of a bot, Auto Play's too, and a long one in pieces (`LongWalk`).
    */
   walkTo(pos: [number, number, number]): void {
     const self = this.self();
-    if (self !== undefined && this.ownMover_ !== undefined) botWalkTo(this.ownMover_, self, pos);
+    if (self !== undefined && this.ownMover_ !== undefined) this.walk.start(pos, self.act.body.pos as Vec3, self.dest?.pos ?? null);
   }
+
+  private readonly walk = new LongWalk((to) => {
+    const self = this.self();
+    if (self !== undefined && this.ownMover_ !== undefined) botWalkTo(this.ownMover_, self, to);
+  });
 
   /**
    * Logs in, picks the first open channel and the first character (made with the bot's name and look when `create` and
@@ -312,6 +317,8 @@ export class BotBody implements BotParts {
     const jump = this.jumpNext;
     this.jumpNext = false;
     rulesStep({ world, ownMover, attack, skillUse, views, take: () => this.take(world) }, performance.now(), role, jump);
+    const self = this.self();
+    if (self !== undefined) this.walk.step(self.act.body.pos as Vec3, self.dest?.pos ?? null);
   }
 
   private async handOver(lobby: HeadlessLobby, slot: number): Promise<WorldEntry> {

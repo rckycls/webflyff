@@ -46,8 +46,6 @@ export function controllerRig(o: RigOptions) {
   const vendor: Uint8Array[] = [];
   /** 2026-12-09 (part 2): its jumps. */
   let jumps = 0;
-  /** 2026-12-10 (final review): its walks the World was not told of (`OwnMover.walkTo` with `send` false). */
-  const unsent: string[] = [];
   const self = {
     objectId: 1, kind: 'player', isSelf: true, flying: false,
     act: { body: { pos, speed: 0.1, angle: 0 }, isDie: () => false, isFlying: () => false, state: 0, stateFlag: 0, motion: 0, clearDest: () => {}, report: () => ({}) },
@@ -77,9 +75,6 @@ export function controllerRig(o: RigOptions) {
     own: () => ({ gold: 1_000_000, inventory, equipmentObjectIds: [], level: spec.level, exp: 0, job: spec.job, skills: [], hp: 100, maxHp: () => 100,
       mp: 100, maxMp: () => 100, fp: 100, maxFp: () => 100 }),
     world: () => world,
-    ownMover: () => (world === undefined ? undefined : {
-      walkTo: (_self: unknown, to: Vec3, send = true) => { if (!send) unsent.push(to.join(',')); body.walkTo(to); },
-    }),
     attack: () => undefined,
     skillUse: () => undefined,
     itemUse: () => undefined,
@@ -114,5 +109,5 @@ export function controllerRig(o: RigOptions) {
       controller.step();
     }
   };
-  return { controller, self, pos, walks, unsent, floors, used, logs, reports, vendor, places, run, jumps: () => jumps };
+  return { controller, self, pos, walks, floors, used, logs, reports, vendor, places, run, jumps: () => jumps };
 }

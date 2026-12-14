@@ -17,7 +17,7 @@ function fakeParts() {
     own: () => own,
     focus: () => ({ targetId: null, select: () => {} }),
     attack: () => ({ onMoverPressed: (id: number, _now: number, second: boolean) => pressed.push([id, second]), stop: () => {} }),
-    ownMover: () => ({ walkTo: (_self: unknown, pos: number[]) => walked.push(pos) }),
+    walkTo: (pos: number[]) => walked.push(pos),
     skillUse: () => undefined,
     itemUse: () => undefined,
     ground: () => undefined,
