@@ -1,8 +1,10 @@
 // Custom (owner 2026-12-14): cFlyFF's cape pieces as capes of this server, ids 20400 on (outer repo Resource/defineItem.h
 // II_ARM_S_CLO_CFCAPE*, `patches/2026-12-14-cflyff-capes.patch`). Unlike the 11 flying wing capes (render/wingCapes.ts)
 // they are ordinary cloaks: a body part per sex (`part_cf_m_*`, `part_cf_f_*`) skinned to the wearer's skeleton. Looks
-// and stats only; the stats and the wing cards are the wing capes'. The model and icon files are cFlyFF's and not in git
-// (`tools/import_capes.ts`).
+// and stats only; all stats +10 and the wing cards as the wing capes'. The model files are cFlyFF's and not in git; the icons
+// are drawn from them (owner 2026-12-15: cFlyFF's own showed other items), by `tools/import_capes.ts`.
+//
+// Owner 2026-12-15: the arena cloaks and the bear dolls also run 10% faster, the six after them 15%.
 
 import type { WebItemModel, WebItemProp } from '@flyffweb/formats';
 
@@ -12,19 +14,20 @@ export interface CfCape {
   /** The part model's name for a male and a female wearer, without `part_` and `.o3d`. */
   male: string;
   female: string;
-  /** cFlyFF's icon, `Client/Item/<icon>.dds`. */
+  /** `Client/Item/<icon>.dds`. */
   icon: string;
+  /** `DST_SPEED`, 0 for none. The server reads its own row (`Resource/propItem.txt`); this must match it. */
+  speed: number;
 }
 
-/** `[name, male, female, icon]`; a part name is the text after `cf_m_` or `cf_f_`. */
-type Row = readonly [string, string, string, string];
+/** `[name, male, female]`. */
+type Row = readonly [string, string, string];
 
-const same = (name: string, part: string, icon: string): Row => [name, `cf_m_${part}`, `cf_f_${part}`, icon];
+const same = (name: string, part: string): Row => [name, `cf_m_${part}`, `cf_f_${part}`];
 const arena = (n: number, name: string, female = `femalecloakarena0${n}`): Row =>
-  [name, `cf_m_malecloakarena0${n}`, `cf_f_${female}`, `cf_itm_cloakarena0${n}`];
-const bear = (n: number, name: string, icon: string): Row => same(`Bear Doll (${name})`, `beardolls00${n}`, icon);
-const butterfly = (n: number, name: string, icon: string): Row =>
-  same(name, `ornaments${String(n).padStart(3, '0')}`, icon);
+  [name, `cf_m_malecloakarena0${n}`, `cf_f_${female}`];
+const bear = (n: number, name: string): Row => same(`Bear Doll (${name})`, `beardolls00${n}`);
+const butterfly = (n: number, name: string): Row => same(name, `ornaments${String(n).padStart(3, '0')}`);
 
 const ROWS: readonly Row[] = [
   arena(1, 'Blessing of Rhisis'),
@@ -36,40 +39,42 @@ const ROWS: readonly Row[] = [
   arena(7, "Earth's Embrace Cloak"),
   arena(8, 'Soul Surge Cloak'),
   arena(9, 'Spring Echo Cloak'),
-  bear(1, 'Mage', 'cf_itm_clothbear08_32'),
-  bear(2, 'Lady', 'cf_item_benben_bear_32'),
-  bear(3, 'Gentleman', 'cf_itm_clothbear01_32'),
-  bear(4, 'Office', 'cf_itm_clothbear07_32'),
-  bear(5, 'Rogue', 'cf_itm_clothbear06_32'),
-  bear(6, 'Ronin', 'cf_itm_clothbear05_32'),
-  bear(7, 'Swimmer', 'cf_itm_clothbear04_32'),
-  bear(8, 'Scholar', 'cf_itm_clothbear03_32'),
-  bear(9, 'Jazz', 'cf_itm_clothbear02_32'),
-  same('Cool Guitar', 'beishijita', 'cf_itm_mcloguitar'),
-  same('Rose Wings', 'fmmeiguichibang', 'cf_itm_mcloangelwing'),
-  same('Popcorn Bucket', 'fmmihuatong', 'cf_itm_fmmihuatong'),
-  same('Heart Bear Backpack', 'fmxiaoxiongbeishi', 'cf_itm_fmxiaoxiongbeishi'),
-  same('Blood Bat Wings', 'kuloubeishi', 'cf_itm_mclobatwing'),
-  same('Melody Guitar', 'nvshijita', 'cf_itm_fnvshijita'),
-  butterfly(1, 'Golden Butterfly Wings', 'cf_itm_wing08_32'),
-  butterfly(2, 'Pink Plume Wings', 'cf_itm_mclobatwing'),
-  butterfly(3, 'Jade Night Butterfly Wings', 'cf_itm_wing07_32'),
-  butterfly(4, 'Azure Butterfly Wings', 'cf_itm_wing06_32'),
-  butterfly(5, 'Amber Butterfly Wings', 'cf_itm_wing05_32'),
-  butterfly(6, 'Sweet Dream Butterfly Wings', 'cf_itm_wing04_32'),
-  butterfly(7, 'Ink Butterfly Wings', 'cf_itm_wing03_32'),
-  butterfly(8, 'Ember Butterfly Wings', 'cf_itm_wing02_32'),
-  butterfly(9, 'Clear Sky Butterfly Wings', 'cf_itm_wing01_32'),
-  butterfly(10, 'White Butterfly Wings', 'cf_itm_wing09_32'),
+  bear(1, 'Mage'),
+  bear(2, 'Lady'),
+  bear(3, 'Gentleman'),
+  bear(4, 'Office'),
+  bear(5, 'Rogue'),
+  bear(6, 'Ronin'),
+  bear(7, 'Swimmer'),
+  bear(8, 'Scholar'),
+  bear(9, 'Jazz'),
+  same('Cool Guitar', 'beishijita'),
+  same('Rose Wings', 'fmmeiguichibang'),
+  same('Popcorn Bucket', 'fmmihuatong'),
+  same('Heart Bear Backpack', 'fmxiaoxiongbeishi'),
+  same('Blood Bat Wings', 'kuloubeishi'),
+  same('Melody Guitar', 'nvshijita'),
+  butterfly(1, 'Golden Butterfly Wings'),
+  butterfly(2, 'Pink Plume Wings'),
+  butterfly(3, 'Jade Night Butterfly Wings'),
+  butterfly(4, 'Azure Butterfly Wings'),
+  butterfly(5, 'Amber Butterfly Wings'),
+  butterfly(6, 'Sweet Dream Butterfly Wings'),
+  butterfly(7, 'Ink Butterfly Wings'),
+  butterfly(8, 'Ember Butterfly Wings'),
+  butterfly(9, 'Clear Sky Butterfly Wings'),
+  butterfly(10, 'White Butterfly Wings'),
   // cFlyFF has a female model only: both bodies wear it (plan 2026-12-13)
-  ['Valentine Wings', 'cf_f_shanmaoqingrenjie', 'cf_f_shanmaoqingrenjie', 'cf_itm_mclobatwing'],
-  same('Fashion Wings', 'wing_05', 'cf_itm_241224_m05_wings_32'),
+  ['Valentine Wings', 'cf_f_shanmaoqingrenjie', 'cf_f_shanmaoqingrenjie'],
+  same('Fashion Wings', 'wing_05'),
 ];
 
 export const CF_CAPE_FIRST = 20400;
 
-export const CF_CAPES: readonly CfCape[] = ROWS.map(([name, male, female, icon], i) => ({
-  item: CF_CAPE_FIRST + i, name, male, female, icon,
+export const CF_CAPES: readonly CfCape[] = ROWS.map(([name, male, female], i) => ({
+  item: CF_CAPE_FIRST + i, name, male, female,
+  icon: `itm_cfcape${String(i + 1).padStart(2, '0')}`,
+  speed: i < 18 ? 10 : i < 24 ? 15 : 0,
 }));
 
 export const isCfCapeId = (item: number): boolean => item >= CF_CAPE_FIRST && item < CF_CAPE_FIRST + CF_CAPES.length;
@@ -91,8 +96,8 @@ const propOf = (cape: CfCape): WebItemProp => ({
   weaponType: -1,
   attackSpeed: -1,
   attackRange: -1,
-  destParams: [10003, -1, -1],
-  adjParams: [10, -1, -1],
+  destParams: [10003, cape.speed > 0 ? 11 : -1, -1], // DST_STAT_ALLUP, DST_SPEED
+  adjParams: [10, cape.speed > 0 ? cape.speed : -1, -1],
   sfxHit: -1,
   sfxMissile: -1,
   linkKindBullet: -1,
@@ -104,9 +109,15 @@ const propOf = (cape: CfCape): WebItemProp => ({
   permanence: 1,
 });
 
-/** The catalog's items with the capes, which the client packs never had; a row already there (the gear sync's) stays. */
+/**
+ * The catalog's items with the capes, which the client packs never had; a row already there (the gear sync's) stays, with
+ * the icon drawn from the model (owner 2026-12-15): the sync keeps a row's older icon.
+ */
 export function withCfCapes(itemProps: Map<number, WebItemProp>): Map<number, WebItemProp> {
-  for (const cape of CF_CAPES) if (!itemProps.has(cape.item)) itemProps.set(cape.item, propOf(cape));
+  for (const cape of CF_CAPES) {
+    const own = propOf(cape), there = itemProps.get(cape.item);
+    itemProps.set(cape.item, there === undefined ? own : { ...there, icon: own.icon });
+  }
   return itemProps;
 }
 

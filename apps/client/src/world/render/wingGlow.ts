@@ -22,7 +22,7 @@ import {
   ShaderMaterial, Vector2, Vector3,
 } from 'three';
 import type { WingGlowLevel } from '../items/wingCards';
-import { NO_WING_GLOW, wingGlowColour } from '../items/wingCards';
+import { NO_WING_GLOW, WING_GLOW_KINDS, wingGlowColour } from '../items/wingCards';
 import { STEPS_PER_SECOND } from '../sim/stepper';
 
 /**
@@ -248,7 +248,7 @@ void main() {
 }`;
 
 /**
- * Which card kind (1 STR, 2 DEX, 3 INT, 4 STA) each of `wisps` wisps shows for a cape holding `mix` (how many of each):
+ * Which card kind (1 STR, 2 DEX, 3 INT, 4 STA, 5 golden) each of `wisps` wisps shows for a cape holding `mix` (how many of each):
  * shared out by the cards, each kind coming round by turns, the first half for the right wing and the rest for the left
  * (the wisps go by turns on each wing, `wispPath`), so each wing has the mix. Gold (0) for every one when no cards.
  */
@@ -256,11 +256,11 @@ export function wispKinds(mix: readonly number[], wisps: number): number[] {
   const total = mix.reduce((sum, n) => sum + n, 0);
   if (total === 0) return new Array<number>(wisps).fill(0);
   // the order the colours come round: each next the kind most owed its share so far
-  const given = [0, 0, 0, 0];
+  const given = new Array<number>(WING_GLOW_KINDS).fill(0);
   const order: number[] = [];
   for (let i = 0; i < wisps; i++) {
     let best = 0, owed = -Infinity;
-    for (let k = 0; k < 4; k++) {
+    for (let k = 0; k < WING_GLOW_KINDS; k++) {
       const n = mix[k] ?? 0;
       if (n === 0) continue;
       const due = (n * (i + 1)) / total - given[k]!;
@@ -306,8 +306,8 @@ const drawSize = new Vector2();
  */
 export class WingGlow {
   private readonly meshes: Mesh[] = [];
-  /** By card kind, 0 (gold) to 4. */
-  private readonly palettes: Palette[] = [0, 1, 2, 3, 4].map(() => ({
+  /** By card kind, 0 (none, gold) to `WING_GLOW_KINDS`. */
+  private readonly palettes: Palette[] = Array.from({ length: WING_GLOW_KINDS + 1 }, () => ({
     shades: [new Color(), new Color(), new Color()], cores: [new Color(), new Color(), new Color()], dust: new Color(),
   }));
   private box: Box3 | null = null;
@@ -357,7 +357,7 @@ export class WingGlow {
 
   set(level: WingGlowLevel): void {
     if (this.released) return;
-    const mix = [0, 1, 2, 3].map((k) => level.mix[k] ?? 0);
+    const mix = Array.from({ length: WING_GLOW_KINDS }, (_, k) => level.mix[k] ?? 0);
     if (level.count === this.level.count && mix.every((n, k) => n === this.level.mix[k])) return;
     this.level = { count: level.count, mix };
     this.knobs = wispKnobs(level.count);

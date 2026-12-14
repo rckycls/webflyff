@@ -1,9 +1,12 @@
 // custom (owner 2026-11-26): wing cape cards, a feature of this server with no Neuz rule. The 11 CUSTOM wing capes
 // (20250-20260, render/wingCapes.ts) take up to 4 card slots, opened at the Piercing NPC like a suit's (a Moonstone and
-// 100,000 penya at the suit odds; a failed try never breaks the cape), and only the 4 wing cards go in. A card adds 30
+// 100,000 penya at the suit odds; a failed try never breaks the cape), and only the wing cards go in. A card adds 30
 // to one stat while the cape is worn (first 5; the owner: "make it 30 per card"), and more wisps go round the wings with
 // each card (render/wingGlow.ts), each kind in its own colour, mixed as the cards are (the owner: "combine the colors of
 // wings if the cards are mixed"; before, all in the colour of the kind held most).
+//
+// Owner 2026-12-15: four more cards, +15% speed, attack, max HP and max MP, from Santa's Grand offers only. All four glow
+// gold, a fifth kind.
 //
 // The server's side is the outer repo's Source/_Common/WingCapeCards.h (patch 2026-11-26-wing-cape-cards): the same ids,
 // and the cards carried to other players in the cape's equip option, bits 8-15, as a mix code counted in the same
@@ -21,23 +24,27 @@ export const WING_CAPE_LAST = 20260;
 export const IK3_WINGCARD = 149;
 /** MAX_PIERCING_WINGCAPE (WingCapeCards.h). */
 export const MAX_PIERCING_WING_CAPE = 4;
-/** What one card adds to its stat (propItemEtc.inc). */
+/** What one card adds to its stat (propItemEtc.inc): a stat card's points, and (2026-12-15) a golden one's percent. */
 export const WING_CARD_BONUS = 30;
+export const GOLDEN_CARD_BONUS = 15;
 
 /** Whether `itemId` takes wing cards: one of the 11 wing capes, or (2026-12-14) of cFlyFF's capes (`cfCapes.ts`). */
 export const isWingCapeId = (itemId: number): boolean => (itemId >= WING_CAPE_FIRST && itemId <= WING_CAPE_LAST)
   || isCfCapeId(itemId);
 
-/** A card's glow kind: 1 STR, 2 DEX, 3 INT, 4 STA (the order of the card ids). */
-export type WingCardKind = 1 | 2 | 3 | 4;
+/** A card's glow kind: 1 STR, 2 DEX, 3 INT, 4 STA (the order of the card ids), 5 every golden one. */
+export type WingCardKind = 1 | 2 | 3 | 4 | 5;
 
 export interface WingCard {
   id: number;
   kind: WingCardKind;
-  stat: 'STR' | 'DEX' | 'INT' | 'STA';
+  /** What it adds to, as its description says it. */
+  stat: string;
   word: string;
-  /** DST_STR 1, DST_DEX 2, DST_INT 3, DST_STA 4 (Resource/defineAttribute.h). */
+  /** DST_STR 1, DST_DEX 2, DST_INT 3, DST_STA 4; DST_SPEED 11, DST_HP_MAX_RATE 52, DST_MP_MAX_RATE 53, DST_ATKPOWER_RATE 66. */
   dst: number;
+  /** What it adds (propItemEtc.inc): points, or percent for the golden ones. */
+  adj: number;
   /** The colour of this kind's wisps. */
   colour: number;
   /** Its icon: 2026-11-29 (owner, "change the icons for wing cards") FlyffWeb's own (OWN_ITEM_ICON); was an element card's. */
@@ -50,12 +57,25 @@ export interface WingCard {
  */
 const OWN_ITEM_ICON = 'ui/ownitem/';
 
-/** II_GEN_MAT_WINGCARD_STR, _DEX, _INT, _STA (Resource/defineItem.h 20290-20293). */
+/** The golden cards' wisps, and a cape's with no cards. */
+const GOLD = 0xffd36b;
+
+const stat = (id: number, kind: WingCardKind, name: string, word: string, colour: number): WingCard =>
+  ({ id, kind, stat: name, word, dst: kind, adj: WING_CARD_BONUS, colour, icon: `${OWN_ITEM_ICON}wingcard_${name.toLowerCase()}.png` });
+const golden = (id: number, name: string, word: string, dst: number, icon: string): WingCard =>
+  ({ id, kind: 5, stat: name, word, dst, adj: GOLDEN_CARD_BONUS, colour: GOLD, icon: `${OWN_ITEM_ICON}wingcard_${icon}.png` });
+
+/** II_GEN_MAT_WINGCARD_STR, _DEX, _INT, _STA, _SPEED, _ATTACK, _HP, _MP (Resource/defineItem.h 20290-20297). */
 export const WING_CARDS: readonly WingCard[] = [
-  { id: 20290, kind: 1, stat: 'STR', word: 'Strength', dst: 1, colour: 0xff5a3c, icon: `${OWN_ITEM_ICON}wingcard_str.png` },
-  { id: 20291, kind: 2, stat: 'DEX', word: 'Dexterity', dst: 2, colour: 0x6dff9a, icon: `${OWN_ITEM_ICON}wingcard_dex.png` },
-  { id: 20292, kind: 3, stat: 'INT', word: 'Intelligence', dst: 3, colour: 0xb98bff, icon: `${OWN_ITEM_ICON}wingcard_int.png` },
-  { id: 20293, kind: 4, stat: 'STA', word: 'Stamina', dst: 4, colour: 0x4fb6ff, icon: `${OWN_ITEM_ICON}wingcard_sta.png` },
+  stat(20290, 1, 'STR', 'Strength', 0xff5a3c),
+  stat(20291, 2, 'DEX', 'Dexterity', 0x6dff9a),
+  stat(20292, 3, 'INT', 'Intelligence', 0xb98bff),
+  stat(20293, 4, 'STA', 'Stamina', 0x4fb6ff),
+  // custom (owner 2026-12-15): the golden ones
+  golden(20294, 'speed', 'Speed', 11, 'speed'),
+  golden(20295, 'attack', 'Attack', 66, 'attack'),
+  golden(20296, 'max HP', 'Vitality', 52, 'hp'),
+  golden(20297, 'max MP', 'Spirit', 53, 'mp'),
 ];
 
 const BY_ID: ReadonlyMap<number, WingCard> = new Map(WING_CARDS.map((card) => [card.id, card]));
@@ -63,22 +83,25 @@ const BY_ID: ReadonlyMap<number, WingCard> = new Map(WING_CARDS.map((card) => [c
 /** The wing card of `itemId`, or undefined. */
 export const wingCardOf = (itemId: number): WingCard | undefined => BY_ID.get(itemId);
 
-/** The colour of a glow kind (1-4); gold for none. */
+/** The glow kinds, 1 to this. */
+export const WING_GLOW_KINDS = 5;
+
+/** The colour of a glow kind (1-5); gold for none. */
 export function wingGlowColour(kind: number): number {
-  return WING_CARDS[kind - 1]?.colour ?? 0xffd36b;
+  return WING_CARDS.find((card) => card.kind === kind)?.colour ?? GOLD;
 }
 
-/** How a wing cape's wisps go: the cards in it (0-4), and how many of each kind (STR, DEX, INT, STA). */
+/** How a wing cape's wisps go: the cards in it (0-4), and how many of each kind (STR, DEX, INT, STA, golden). */
 export interface WingGlowLevel {
   count: number;
   mix: readonly number[];
 }
 
-export const NO_WING_GLOW: WingGlowLevel = { count: 0, mix: [0, 0, 0, 0] };
+export const NO_WING_GLOW: WingGlowLevel = { count: 0, mix: [0, 0, 0, 0, 0] };
 
 /** A cape's wisps from its slots: the wing cards in them, by kind (at most 4). */
 export function wingGlowOf(slots: readonly number[]): WingGlowLevel {
-  const mix = [0, 0, 0, 0];
+  const mix = [0, 0, 0, 0, 0];
   let count = 0;
   for (const id of slots) {
     const card = BY_ID.get(id);
@@ -91,18 +114,20 @@ export function wingGlowOf(slots: readonly number[]): WingGlowLevel {
 
 /**
  * Every mix of at most 4 cards, by its code (`WingCardMixCode`, WingCapeCards.h): counted STR, then DEX, INT and STA
- * rising, so code 0 is none and there are 70 in all.
+ * rising, so code 0 is none; first the 70 with no golden card, then those with 1 to 4, 126 in all.
  */
 const MIXES: ReadonlyArray<readonly number[]> = (() => {
   const all: number[][] = [];
   const most = MAX_PIERCING_WING_CAPE;
-  for (let a = 0; a <= most; a++)
-    for (let b = 0; a + b <= most; b++)
-      for (let c = 0; a + b + c <= most; c++) for (let d = 0; a + b + c + d <= most; d++) all.push([a, b, c, d]);
+  for (let e = 0; e <= most; e++)
+    for (let a = 0; e + a <= most; a++)
+      for (let b = 0; e + a + b <= most; b++)
+        for (let c = 0; e + a + b + c <= most; c++)
+          for (let d = 0; e + a + b + c + d <= most; d++) all.push([a, b, c, d, e]);
   return all;
 })();
 
-/** The mix code of `mix` (how many STR, DEX, INT, STA), as the server packs it; 0 for none or more than 4 cards. */
+/** The mix code of `mix` (how many STR, DEX, INT, STA, golden), as the server packs it; 0 for none or more than 4 cards. */
 export function wingMixCode(mix: readonly number[]): number {
   const code = MIXES.findIndex((m) => m.every((n, k) => n === (mix[k] ?? 0)));
   return code < 0 ? 0 : code;
@@ -124,7 +149,9 @@ function cardProp(card: WingCard): WebItemProp {
   return {
     id: card.id,
     name: `Wing Card of ${card.word}`,
-    description: `+${WING_CARD_BONUS} ${card.stat} when placed in a wing cape. Each card adds glowing wisps in its colour round the wings.`,
+    description: card.kind === 5
+      ? `+${card.adj}% ${card.stat} when placed in a wing cape. Each card adds golden wisps round the wings.`
+      : `+${card.adj} ${card.stat} when placed in a wing cape. Each card adds glowing wisps in its colour round the wings.`,
     cost: 20000,
     packMax: 9999,
     kind1: 3,
@@ -187,7 +214,7 @@ export function withWingCards(props: Map<number, WebItemProp>): Map<number, WebI
 
 /** What each card gives (propItemEtc.inc's `Piercing` blocks). */
 export const WING_CARD_STATS: readonly WebPiercingAvail[] = WING_CARDS.map((card) => ({
-  itemId: card.id, params: [{ dst: card.dst, adj: WING_CARD_BONUS }],
+  itemId: card.id, params: [{ dst: card.dst, adj: card.adj }],
 }));
 
 /** The tooltip's socket cards with the wing cards', each added when the converted table lacks it. */

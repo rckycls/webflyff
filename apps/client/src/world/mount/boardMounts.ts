@@ -2,7 +2,8 @@
 // files into the client folder; they are not in git). To the server each is the Grey Wolf Mount under another item id
 // (outer repo patches/2026-12-14-cflyff-mounts.patch). Drawn (MoverViews `seatBoard`): the model was made round V15's
 // sitting ride pose, so the rider sits at its origin with no bones turned; only the model's own spinning parts move, and
-// the pair hovers with a slow bob. Owner 2026-12-14: each also has a golden copy, gold textures and 30% faster.
+// the pair hovers with a slow bob. Owner 2026-12-14: each also has a golden copy, gold textures and faster (30%, then 15%: owner
+// 2026-12-15).
 
 export interface BoardMount {
   /** `II_SYS_SYS_SCR_CFMOUNT01` to `28` (outer repo `Resource/defineItem.h`). */
@@ -19,10 +20,10 @@ export interface BoardMount {
 }
 
 /**
- * A golden mount's `DST_SPEED`: 30% faster than the others, which run 1.8 times the run on foot (+80), so 2.34 times.
+ * A golden mount's `DST_SPEED`: 15% faster than the others, which run 1.8 times the run on foot (+80), so 2.07 times.
  * The server reads its own row (`Resource/propItem.txt`); this must match it.
  */
-export const GOLDEN_MOUNT_SPEED = 134;
+export const GOLDEN_MOUNT_SPEED = 107;
 
 /** cFlyFF's models 3074 to 3087, in order: name, scale, lift. */
 const MODELS: ReadonlyArray<readonly [string, number, number]> = [

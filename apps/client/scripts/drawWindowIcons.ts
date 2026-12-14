@@ -894,6 +894,28 @@ const WING_CARD_COLOURS: Record<string, readonly [string, string, string]> = {
   wingcard_sta: ['#d4eeff', '#4fb6ff', '#0f4a8a'],
 };
 
+/**
+ * custom (owner 2026-12-15): the four golden cards: the same card in gold, its own sign large between the wings, in its own
+ * colours (light, middle, dark) and glow: a bolt for speed, a sword for attack, a heart for HP, a drop for MP.
+ */
+const GOLDEN_CARD_SIGNS: Record<string, readonly [light: string, middle: string, dark: string, sign: string]> = {
+  wingcard_speed: ['#f4ffe0', '#7dff5a', '#1c7a1a', 'M1.8 -7.4 L-4.2 1 L-0.6 1 L-2 7.6 L4.4 -1.6 L0.7 -1.6 Z'],
+  wingcard_attack: ['#ffffff', '#ff8a3a', '#a02a08', 'M0 -8 L1.8 -5.4 L1.5 2 L4.4 2 L4.4 3.9 L1.2 3.9 L1.2 7.4 L-1.2 7.4 L-1.2 3.9 L-4.4 3.9 L-4.4 2 L-1.5 2 L-1.8 -5.4 Z'],
+  wingcard_hp: ['#ffd0d8', '#ff3a5a', '#8a0a24', 'M0 6.8 C-7.4 1.4 -6.4 -5.4 -3.2 -5.6 C-1.4 -5.7 -0.4 -4.4 0 -3 C0.4 -4.4 1.4 -5.7 3.2 -5.6 C6.4 -5.4 7.4 1.4 0 6.8 Z'],
+  wingcard_mp: ['#dcf4ff', '#3a9aff', '#0c3a9a', 'M0 -7.8 C1.6 -4 5 -0.8 5 2.6 C5 5.4 2.8 7.2 0 7.2 C-2.8 7.2 -5 5.4 -5 2.6 C-5 -0.8 -1.6 -4 0 -7.8 Z'],
+};
+const GOLD_CARD = ['#fff3b8', '#ffc644', '#8a5206'] as const;
+
+/** A golden card's picture: the wing card in gold, and its sign. */
+function goldenCard([light, middle, dark, sign]: readonly [string, string, string, string]): string {
+  return `${wingCard(GOLD_CARD)}
+<defs><linearGradient id="gcSign" x1="0" y1="-7" x2="0" y2="7" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${light}"/><stop offset=".5" stop-color="${middle}"/><stop offset="1" stop-color="${dark}"/></linearGradient>
+<radialGradient id="gcGlow"><stop offset="0" stop-color="${middle}" stop-opacity=".9"/><stop offset="1" stop-color="${middle}" stop-opacity="0"/></radialGradient></defs>
+<g transform="translate(16 16)"><circle r="9" fill="url(#gcGlow)"/>
+  <path d="${sign}" fill="none" stroke="#1a0c10" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="${sign}" fill="url(#gcSign)" stroke="#ffffff" stroke-width=".5" stroke-linejoin="round"/></g>`;
+}
+
 /** A wing card's picture: the card, its frame in `light`/`middle`/`dark`, the glowing wings, the gem, a sparkle. */
 function wingCard([light, middle, dark]: readonly [string, string, string]): string {
   // the left wing from the middle, its feathers' tips scalloped along its lower edge; the right one mirrored
@@ -991,6 +1013,16 @@ try {
     console.log(path.relative(process.cwd(), file));
   }
   // custom (owner 2026-12-08): Advance Assist 3: the rest only without --only
+  const item = async (name: string, inner: string): Promise<void> => {
+    await page.setContent(`<html><body style="margin:0;background:transparent"><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">${inner}</svg></body></html>`);
+    const png = await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: 32, height: 32 } });
+    const file = path.join(icons, 'items', `${name}.png`);
+    await writeFile(file, png);
+    console.log(path.relative(process.cwd(), file));
+  };
+  await mkdir(path.join(icons, 'items'), { recursive: true });
+  // custom (owner 2026-12-15): the golden wing cards, with --only too
+  for (const [name, look] of Object.entries(GOLDEN_CARD_SIGNS)) if (!ONLY || ONLY.has(name)) await item(name, goldenCard(look));
   if (!ONLY) {
     for (const tier of [1, 2, 3, 4]) {
       const n = MEDAL_SIZE;
@@ -1008,14 +1040,6 @@ try {
       console.log(path.relative(process.cwd(), file));
     }
     // 2026-11-29: the wing cards' and the wing capes' item icons (above)
-    await mkdir(path.join(icons, 'items'), { recursive: true });
-    const item = async (name: string, inner: string): Promise<void> => {
-      await page.setContent(`<html><body style="margin:0;background:transparent"><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">${inner}</svg></body></html>`);
-      const png = await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: 32, height: 32 } });
-      const file = path.join(icons, 'items', `${name}.png`);
-      await writeFile(file, png);
-      console.log(path.relative(process.cwd(), file));
-    };
     for (const [name, colours] of Object.entries(WING_CARD_COLOURS)) await item(name, wingCard(colours));
     for (const name of WING_CAPE_ICONS) {
       const wing = `data:image/png;base64,${(await convertedItemIcon(name)).toString('base64')}`;

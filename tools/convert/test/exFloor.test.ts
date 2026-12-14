@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ModelElem, TerrainTexture } from '@flyffweb/formats';
 import { CRIMSON, ORANGE, emberHarpy, encodeDds32, lavaFloor, orangeFlame } from '../src/ex/lavaTexture';
+import { exFloorDrops } from '../src/ex/exFloorDrops';
 import { indexesForWorld } from '../src/ex/exFloorWorld';
 import type { WorldIndexes } from '../src/world/convertWorld';
 
@@ -57,5 +58,17 @@ describe('the ids of the EX floor', () => {
 
   it('are unchanged for every other world', () => {
     expect(indexesForWorld('WdHeaven01', indexes)).toBe(indexes);
+  });
+});
+
+describe('the drops of the EX floor (owner 2026-12-15: no accessories, no pet egg)', () => {
+  it('leaves them out for its monsters, and keeps the rest', () => {
+    const rule = exFloorDrops(new Map([
+      ['MI_EX1_A', 900], ['MI_B', 901], ['IK2_JEWELRY', 22], ['IK2_FOOD', 10], ['IK2_MATERIAL', 17],
+      ['II_PET_EGG', 21029], ['II_GEN_MAT_ELE_CANDLE', 3200],
+    ]));
+    expect([rule.isMonster(900), rule.isMonster(901)]).toEqual([true, false]);
+    expect([rule.removed(5000, 22), rule.removed(21029, 17), rule.removed(3200, 17), rule.removed(1, 10)]).toEqual([true, true, true, true]);
+    expect(rule.removed(5001, 17)).toBe(false);
   });
 });
