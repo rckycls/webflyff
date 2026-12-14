@@ -1,5 +1,5 @@
 // custom (owner 2026-11-19): Bozman's Craft Card window (docs/superpowers/specs/2026-11-19-craft-card-design.md). V15 has
-// none. A Craft Stone and 1-5 cards of one kind (all suit or all weapon) roll for one random top card: a 7% suit card or an
+// none. A Craft Stone and 1-5 cards of one kind (all suit or all weapon) roll for one random top card: a 14% suit card or an
 // A weapon card. The left part takes the items, the right part ("split screen", owner) shows what the last craft made.
 // VIP characters (and game masters) may repeat the same combination up to 5 / 10 / 15 / 20 times in one press.
 //
@@ -62,7 +62,7 @@ export const CRAFT_CARD: ResLayout = {
   ],
 };
 
-const KIND_MAKES: Record<CardKind, string> = { suit: 'one random 7% suit card', weapon: 'one random A weapon card' };
+const KIND_MAKES: Record<CardKind, string> = { suit: 'one random 14% suit card', weapon: 'one random A weapon card' };
 
 export class CraftCardWindow extends NpcWindow {
   private npcId = 0;
@@ -124,9 +124,9 @@ export class CraftCardWindow extends NpcWindow {
     if (slotIndex === 0) {
       if (prop.id !== CRAFT_STONE) { this.host.sayText('Only a Craft Stone goes there.'); return; }
     } else {
-      if (isTopCard(prop.id)) { this.host.sayText('7% and A cards cannot be crafted.'); return; }
+      if (isTopCard(prop.id)) { this.host.sayText('14% and A cards cannot be crafted.'); return; }
       const input = cardInput(prop.id);
-      if (input === null) { this.host.sayText('Only 2%, 3% and 4% suit cards or D, C and B weapon cards go there.'); return; }
+      if (input === null) { this.host.sayText('Only 4%, 6% and 8% suit cards or D, C and B weapon cards go there.'); return; }
       const kind = this.kind();
       if (kind !== null && input.kind !== kind && this.filledCards() > (this.cards[slotIndex - 1] === null ? 0 : 1)) {
         this.host.sayText('Suit and weapon cards cannot be mixed.');
