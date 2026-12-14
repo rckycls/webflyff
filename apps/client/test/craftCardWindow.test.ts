@@ -12,10 +12,10 @@ import { itemProp, newVagrant } from './helpers/ownState';
 const BOZMAN = 0x3001;
 const PROPS = new Map<number, WebItemProp>([
   [20280, itemProp({ id: 20280, kind2: 17, kind3: 39, name: 'Craft Stone', icon: 'items/stone.png' })],
-  [3207, itemProp({ id: 3207, kind2: 17, kind3: 62, name: 'Volcano Card(4%)', icon: 'items/magma.png' })],
-  [3255, itemProp({ id: 3255, kind2: 17, kind3: 62, name: 'Volcano Card(3%)', icon: 'items/v3.png' })],
-  [3208, itemProp({ id: 3208, kind2: 17, kind3: 62, name: 'Volcano Card(7%)', icon: 'items/v7.png' })],
-  [3218, itemProp({ id: 3218, kind2: 17, kind3: 62, name: 'Lightning Card(7%)', icon: 'items/l7.png' })],
+  [3207, itemProp({ id: 3207, kind2: 17, kind3: 62, name: 'Volcano Card(8%)', icon: 'items/magma.png' })],
+  [3255, itemProp({ id: 3255, kind2: 17, kind3: 62, name: 'Volcano Card(6%)', icon: 'items/v3.png' })],
+  [3208, itemProp({ id: 3208, kind2: 17, kind3: 62, name: 'Volcano Card(14%)', icon: 'items/v7.png' })],
+  [3218, itemProp({ id: 3218, kind2: 17, kind3: 62, name: 'Lightning Card(14%)', icon: 'items/l7.png' })],
   [26596, itemProp({ id: 26596, kind2: 17, kind3: 63, name: 'Fire Card (B)', icon: 'items/fb.png' })],
   [2800, itemProp({ id: 2800, kind1: 4, kind2: 14, kind3: 0, name: 'Potion', icon: 'items/potion.png' })],
 ]);
@@ -28,7 +28,7 @@ afterEach(() => {
 
 function rig(options: { authorization?: string; answerYes?: boolean } = {}) {
   const own = newVagrant();
-  // 1: 12 stones, 2: 3 Magma 4%, 3: 1 Volcano 3%, 4: a Volcano 7%, 5: 5 Fire B, 6: a potion, 7: 10 Magma 4%
+  // 1: 12 stones, 2: 3 Magma 8%, 3: 1 Volcano 6%, 4: a Volcano 14%, 5: 5 Fire B, 6: a potion, 7: 10 Magma 8%
   const items: Array<[number, number, number]> = [[1, 20280, 12], [2, 3207, 3], [3, 3255, 1], [4, 3208, 1], [5, 26596, 5], [6, 2800, 3], [7, 3207, 10]];
   for (const [objectId, itemId, count] of items) own.inventory!.set(objectId, { objectId, itemId, count });
   const reserved = new Map<number, number>();
@@ -76,7 +76,7 @@ describe('Craft Card window', () => {
     }
   });
 
-  it('a stone and a 4% card show Chance: 20% and Makes: one random 7% suit card', () => {
+  it('a stone and an 8% card show Chance: 20% and Makes: one random 14% suit card', () => {
     const r = rig();
     expect(r.window.openAt(BOZMAN)).toBe(true);
     expect(r.layer.querySelector('.hud-craft-card .hud-window-title')!.textContent).toBe('Craft Card');
@@ -86,7 +86,7 @@ describe('Craft Card window', () => {
     expect(r.window.state.stone).toBe(1);
     expect(r.window.state.cards).toEqual([2, null, null, null, null]);
     expect(info(r)).toContain('Chance: 20%');
-    expect(info(r)).toContain('Makes: one random 7% suit card');
+    expect(info(r)).toContain('Makes: one random 14% suit card');
     r.window.take(3, false);
     expect(info(r)).toContain('Chance: 35%');
   });
@@ -100,12 +100,14 @@ describe('Craft Card window', () => {
     expect(r.window.state.cards).toEqual([2, null, null, null, null]);
   });
 
-  it('a 7% card is refused with "7% and A cards cannot be crafted."; anything else is refused', () => {
+  it('a 14% card is refused with "14% and A cards cannot be crafted."; anything else is refused', () => {
     const r = rig();
     r.window.openAt(BOZMAN);
     expect(r.window.take(4, false)).toBe('taken');
-    expect(r.texts).toEqual(['7% and A cards cannot be crafted.']);
+    expect(r.texts).toEqual(['14% and A cards cannot be crafted.']);
     expect(r.window.take(6, false)).toBe('refused');
+    r.window.drop(1, 6); // the potion, dropped on a card slot
+    expect(r.texts.at(-1)).toBe('Only 4%, 6% and 8% suit cards or D, C and B weapon cards go there.');
     expect(r.window.state.cards).toEqual([null, null, null, null, null]);
   });
 
@@ -214,8 +216,8 @@ describe('Craft Card window', () => {
     expect(r.window.state.cards).toEqual([null, null, null, null, null]);
     expect(r.reserved.size).toBe(0);
     expect(result(r)).toContain('Success!');
-    expect(result(r)).toContain('Lightning Card(7%)');
-    expect(r.texts.at(-1)).toBe('You crafted Lightning Card(7%)!');
+    expect(result(r)).toContain('Lightning Card(14%)');
+    expect(r.texts.at(-1)).toBe('You crafted Lightning Card(14%)!');
     expect(craftButton(r).disabled).toBe(false);
   });
 
@@ -239,8 +241,8 @@ describe('Craft Card window', () => {
     bulkButton(r).click();
     r.window.onResult({ type: 'craftCard', code: 0, made: [0, 3218, 0] });
     expect(result(r)).toContain('3 tries: 1 made');
-    expect(result(r)).toContain('Lightning Card(7%) x1');
-    expect(r.texts.at(-1)).toBe('3 tries: 1 made (Lightning Card(7%) x1).');
+    expect(result(r)).toContain('Lightning Card(14%) x1');
+    expect(r.texts.at(-1)).toBe('3 tries: 1 made (Lightning Card(14%) x1).');
   });
 
   it('a refused answer (2) keeps the slots, says "You are too far from Bozman.", unlocks Craft', () => {

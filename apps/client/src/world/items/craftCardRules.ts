@@ -2,8 +2,8 @@
 // decides everything (outer repo Source/WORLDSERVER/CraftCard.h); this copy only shows the chance, fills the slots and
 // caps the bulk number. Change both together.
 //
-//   points: 2% / D = 5, 3% / C = 10, 4% / B = 20; +5 for each card after the first; never past 90
-//   results: a random 7% suit card or a random A weapon card (5 families each, equal odds)
+//   points: suit 4% / weapon D = 5, 6% / C = 10, 8% / B = 20; +5 for each card after the first; never past 90
+//   results: a random 14% suit card or a random A weapon card (5 families each, equal odds)
 //   tries: VIP1 'A' 5, VIP2 'B' 10, VIP3 'C' 15, VIP4 'E' 20, a game master ('L' and up) 20, anyone else 1
 
 import type { WebItemProp } from '@flyffweb/formats';
@@ -17,7 +17,7 @@ const MAX_CHANCE = 90;
 
 export type CardKind = 'suit' | 'weapon';
 
-/** Suit 2%, 3%, 4% (II_GEN_MAT_ELE_*: Volcano, Ocean, Lightning, Earthquake, Vacuum). */
+/** Suit 4%, 6%, 8% (II_GEN_MAT_ELE_*: Volcano, Ocean, Lightning, Earthquake, Vacuum). */
 const SUIT_2 = [3204, 3209, 3214, 3219, 3224];
 const SUIT_3 = [3255, 3256, 3258, 3259, 3257];
 const SUIT_4 = [3207, 3212, 3217, 3222, 3227];
@@ -35,7 +35,7 @@ const INPUTS: ReadonlyMap<number, CardInput> = new Map([
   ...WEAPON_D.map((id) => id + 2).map(input('weapon', 20)),
 ]);
 
-/** The ten results: the 7% suit cards and the A weapon cards. */
+/** The ten results: the 14% suit cards and the A weapon cards. */
 const TOP_CARDS: ReadonlySet<number> = new Set([3208, 3213, 3218, 3223, 3228, ...WEAPON_D.map((id) => id + 3)]);
 
 /** A card the window takes, its kind and points; null for anything else. */

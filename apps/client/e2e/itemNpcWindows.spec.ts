@@ -286,7 +286,7 @@ test('BoBoChan: Safe Element, Create Unique Weapon, Remove Jewel, Remove Element
   await expect(removePiercing).toBeVisible();
   await bagOpen(page);
   await putIn(page, 5);
-  await expect(removePiercing.locator('[data-control="WIDC_STATIC_PIERCING1"]')).toContainText('+2%');
+  await expect(removePiercing.locator('[data-control="WIDC_STATIC_PIERCING1"]')).toContainText('+4%');
   await phoneSized(removePiercing);
   await shot('remove-piercing');
   await removePiercing.locator('[data-control="WIDC_START"]').click();

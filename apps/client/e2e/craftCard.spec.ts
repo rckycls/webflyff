@@ -18,7 +18,7 @@ const CRAFT_CARD = 0x8fff0110;
 /** `MMI.CRAFT_CARD` (hud/moverMenu.ts): the web client's own menu number. */
 const ENTRY = 9201;
 
-/** Webby (a VIP2, letter 'B') with 5 Craft Stones (3), 3 Volcano 4% (4), a Volcano 3% (5) and 2 Fire B (6). */
+/** Webby (a VIP2, letter 'B') with 5 Craft Stones (3), 3 Volcano 8% (4), a Volcano 6% (5) and 2 Fire B (6). */
 function scriptOf(): WorldScript {
   const own = newVagrantOwn();
   own.inventory = [
@@ -77,7 +77,7 @@ test('Craft Card at Bozman: a stone and two suit cards, Craft, the answer in the
   await putIn(page, 6); // a weapon card after suit cards: refused
   await expect(craft.locator('[data-control^="WIDC_SLOT_CARD"][data-filled]')).toHaveCount(2);
   await expect(craft.locator('[data-control="WIDC_INFO"]')).toContainText('Chance: 35%');
-  await expect(craft.locator('[data-control="WIDC_INFO"]')).toContainText('Makes: one random 7% suit card');
+  await expect(craft.locator('[data-control="WIDC_INFO"]')).toContainText('Makes: one random 14% suit card');
   await shot('craft-card-filled');
 
   await craft.locator('[data-craft="craft"]').click();
@@ -93,7 +93,7 @@ test('Craft Card at Bozman: a stone and two suit cards, Craft, the answer in the
 
   gateway.pushCache(script.later([writeCraftCard(SELF_ID, 0, [3218])]));
   await expect(craft.locator('[data-control="WIDC_RESULT"]')).toContainText('Success!');
-  await expect(craft.locator('[data-control="WIDC_RESULT"]')).toContainText('Lightning Card(7%)');
+  await expect(craft.locator('[data-control="WIDC_RESULT"]')).toContainText('Lightning Card(14%)');
   await expect(craft.locator('[data-filled]')).toHaveCount(0);
   await shot('craft-card-result');
 });

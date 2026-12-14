@@ -27,7 +27,7 @@ describe('craftChance', () => {
     expect(craftChance([])).toBe(0);
   });
 
-  it('counts weapon B and C as 4% and 3%', () => {
+  it('counts weapon B and C as 8% and 6%', () => {
     expect(craftChance([26596, 26595])).toBe(35);
     expect(craftChance([26594])).toBe(5);
   });
