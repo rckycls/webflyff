@@ -2,7 +2,7 @@
 // custom (owner 2026-11-15): the Auto Play window (hud/autoPlay/autoPlayWindow.ts).
 import { afterEach, describe, expect, it } from 'vitest';
 import type { UiArt } from '../src/world/hud/art';
-import { AutoPlayWindow } from '../src/world/hud/autoPlay/autoPlayWindow';
+import { AutoPlayWindow, autoPlayWindowSize } from '../src/world/hud/autoPlay/autoPlayWindow';
 import type { AutoPlayItemChoice } from '../src/world/hud/autoPlay/autoPlayWindow';
 import { defaultSettings } from '../src/world/autoplay/settings';
 import type { AutoPlaySettings } from '../src/world/autoplay/settings';
@@ -27,6 +27,10 @@ const CHOICES: AutoPlayItemChoice[] = [
 
 let target: { playerId: number; name: string } | null = { playerId: 501, name: 'Rocky' };
 let usage: { usedMin: number; limitMin: number | null; resetsAt: string } | null = null;
+/** 2026-12-15: what each skill is to the Support tab's buff list (no flags: a buff for either). */
+const KINDS: Record<number, { buff: boolean; sides?: { me: boolean; partner: boolean } }> = {
+  3: { buff: false }, 4: { buff: false }, 5: { buff: true }, 6: { buff: true, sides: { me: true, partner: false } }, 7: { buff: true },
+};
 function rig(settings: AutoPlaySettings = defaultSettings(), allowed = true) {
   let saves = 0, savers = 0;
   const play = {
@@ -44,7 +48,7 @@ function rig(settings: AutoPlaySettings = defaultSettings(), allowed = true) {
     count: (itemIndex) => CHOICES.find((c) => c.itemIndex === itemIndex)?.count ?? 0,
     farmAllowed: () => allowed,
     now: () => 0,
-    skillChoices: () => SKILLS,
+    skillChoices: () => SKILLS.map((s) => ({ ...s, ...KINDS[s.skillIndex] })),
     skill: (skillIndex) => SKILLS.find((c) => c.skillIndex === skillIndex) ?? null,
     buffItemChoices: () => [{ itemIndex: 3001, name: 'Strength Scroll', icon: null, count: 2 }],
     showSaver: () => { savers++; },
@@ -406,57 +410,83 @@ describe('AutoPlayWindow: Support tab', () => {
     target = { playerId: 501, name: 'Rocky' };
   });
 
-  it('Heals: 2 slots taking a learned skill; Partner buffs: 16 slots (2026-12-03, was 8) in rows of 8', () => {
+  it('Heals: 2 slots taking a learned skill', () => {
     const { w, play, press } = rig();
     w.open('support');
     expect(page(w).querySelectorAll('.auto-heals .auto-slot')).toHaveLength(2);
-    const partnerBuffs = page(w).querySelector<HTMLElement>('.auto-partnerBuffs')!;
-    expect(partnerBuffs.querySelectorAll('.auto-slot')).toHaveLength(16);
-    expect(partnerBuffs.classList.contains('auto-slot-grid')).toBe(true);
-    expect(partnerBuffs.style.getPropertyValue('--auto-slot-columns')).toBe('8');
-    expect(page(w).querySelector('.auto-heals')!.classList.contains('auto-slot-grid')).toBe(false);
     press(page(w), 'Choose heal 1');
     press(page(w).querySelector<HTMLElement>('.auto-pick-list')!, 'Slash');
     expect(play.settings.support.heals).toEqual([3]);
-    press(page(w), 'Choose partner buff 1');
-    press(page(w).querySelector<HTMLElement>('.auto-pick-list')!, 'Protect');
-    expect(play.settings.support.buffs).toEqual([5]);
   });
 
-  it('2026-12-03: the 16th partner buff slot takes a skill once the 15 before it are filled; × clears one', () => {
-    const { w, play, press } = rig();
-    play.settings.support.buffs = Array.from({ length: 15 }, () => 5);
+  // custom (owner 2026-12-15, "make the support tab like ... advance assist", then "only the buffs part"): the buffs as a list
+  const listed = (w: AutoPlayWindow) => [...page(w).querySelectorAll<HTMLElement>('.auto-buff-row[data-skill]')].map((r) => Number(r.dataset.skill));
+  const box = (w: AutoPlayWindow, label: string) => page(w).querySelector<HTMLButtonElement>(`[aria-label="${label}"]`);
+
+  it('the partner and the heals stay as they were, the buff list under them', () => {
+    const { w } = rig();
     w.open('support');
-    const sixteenth = page(w).querySelector<HTMLButtonElement>('[aria-label="Choose partner buff 16"]')!;
-    expect(sixteenth.disabled).toBe(false);
-    press(page(w), 'Choose partner buff 16');
-    press(page(w).querySelector<HTMLElement>('.auto-pick-list')!, 'Slash');
-    expect(play.settings.support.buffs).toHaveLength(16);
-    expect(play.settings.support.buffs[15]).toBe(3);
-    press(page(w), 'Clear partner buff 16');
-    expect(play.settings.support.buffs).toHaveLength(15);
+    expect([...page(w).children].map((c) => c.className)).toEqual(
+      ['auto-card auto-card-partner', 'auto-card auto-card-heals', 'auto-card auto-card-buff-list']);
+    expect(page(w).querySelector('.auto-card-partner .auto-percents')).not.toBeNull();
+    expect(page(w).querySelector('.auto-card-buff-list .auto-buff-table')).not.toBeNull();
+    expect(page(w).querySelector('.auto-partner-bar, .auto-buff-foot')).toBeNull();
   });
 
-  // 2026-12-07 (mobile-fixes-1207, players: partner buff slots "still not fixed on mobile"): on a phone the page shows 190
-  // of its 294 px, and a slot's list went at its end, out of sight; the × (hidden on a phone now) took taps on the slot
+  it('only buffs are listed (and what is already kept), with "-" where a buff cannot go', () => {
+    const { w, play } = rig();
+    w.open('support');
+    expect(listed(w)).toEqual([5, 6, 7]);
+    expect([box(w, 'Protect on me') !== null, box(w, 'Protect on the partner') !== null, box(w, 'Blitz on the partner')]).toEqual([true, true, null]);
+    play.settings.support.buffs = [3];
+    w.refresh();
+    expect(listed(w)).toEqual([3, 5, 6, 7]);
+  });
+
+  it('"On partner" keeps a buff on the partner in the order ticked; the arrows change the order', () => {
+    const { w, play, saves } = rig();
+    w.open('support');
+    box(w, 'Sneaker on the partner')!.click();
+    box(w, 'Protect on the partner')!.click();
+    expect(play.settings.support.buffs).toEqual([7, 5]);
+    expect(listed(w)).toEqual([7, 5, 6]);
+    expect([box(w, 'Move Sneaker up')!.disabled, box(w, 'Move Protect down')!.disabled, box(w, 'Move Blitz up')!.disabled]).toEqual([true, true, true]);
+    box(w, 'Move Protect up')!.click();
+    expect([play.settings.support.buffs, listed(w)]).toEqual([[5, 7], [5, 7, 6]]);
+    const before = saves();
+    box(w, 'Sneaker on the partner')!.click();
+    expect([play.settings.support.buffs, saves() - before]).toEqual([[5], 1]);
+  });
+
+  it('"On partner" takes 16 at most; "On me" is the Skills tab\'s buffs, 8 at most', () => {
+    const { w, play } = rig();
+    play.settings.support.buffs = Array.from({ length: 16 }, (_, i) => 100 + i);
+    play.settings.skills.buffs = Array.from({ length: 7 }, (_, i) => ({ kind: 'skill' as const, index: 100 + i }));
+    w.open('support');
+    expect(box(w, 'Protect on the partner')!.disabled).toBe(true);
+    box(w, 'Protect on me')!.click();
+    expect(play.settings.skills.buffs.at(-1)).toEqual({ kind: 'skill', index: 5 });
+    expect([box(w, 'Protect on me')!.disabled, box(w, 'Sneaker on me')!.disabled]).toEqual([false, true]);
+    box(w, 'Protect on me')!.click();
+    expect(play.settings.skills.buffs).toHaveLength(7);
+  });
+
+  // 2026-12-07 (mobile-fixes-1207): a slot's list right under it, the × (hidden on a phone) not needed to clear it
   it('2026-12-07: a slot\'s pick list opens right under its row, the slot marked; a filled slot\'s list has Clear', () => {
     const { w, play, press, saves } = rig();
-    play.settings.support.buffs = [3, 4, 5];
+    play.settings.support.heals = [3, 4];
     w.open('support');
-    press(page(w), 'Choose partner buff 2');
+    press(page(w), 'Choose heal 2');
     const list = page(w).querySelector<HTMLElement>('.auto-pick-list')!;
-    expect(list.previousElementSibling!.classList.contains('auto-partnerBuffs')).toBe(true);
-    expect(page(w).querySelector('[aria-label="Choose partner buff 2"]')!.classList.contains('is-picking')).toBe(true);
+    expect(list.previousElementSibling!.classList.contains('auto-heals')).toBe(true);
+    expect(page(w).querySelector('[aria-label="Choose heal 2"]')!.classList.contains('is-picking')).toBe(true);
     const before = saves();
     press(list, 'Clear slot 2');
-    expect(play.settings.support.buffs).toEqual([3, 5]);
+    expect(play.settings.support.heals).toEqual([3]);
     expect(saves()).toBe(before + 1);
     expect(page(w).querySelector('.auto-pick-list')).toBeNull();
-    // an empty slot's list: no Clear; the heals' list under the heals
-    press(page(w), 'Choose partner buff 3');
+    press(page(w), 'Choose heal 2'); // an empty slot's list: no Clear
     expect(page(w).querySelector('.auto-pick-list .auto-pick-clear')).toBeNull();
-    press(page(w), 'Choose heal 1');
-    expect(page(w).querySelector('.auto-pick-list')!.previousElementSibling!.classList.contains('auto-heals')).toBe(true);
   });
 
   it('heal percents step by 5; Resurrect partner is a V15 box, on by default', () => {
@@ -530,5 +560,33 @@ describe('AutoPlayWindow: the hunting centre', () => {
     const now = w.frame.element.querySelector<HTMLElement>('.auto-farm')!;
     expect(now.querySelector('[data-name="auto-center-start"]')!.getAttribute('aria-checked')).toBe('true');
     expect(now.querySelector('[data-name="auto-center-lastKill"]')!.getAttribute('aria-checked')).toBe('false');
+  });
+});
+
+// custom (owner 2026-12-14, "make autoplay window bigger so slots are more seen, make it more responsive to mobile")
+describe('AutoPlayWindow: its size', () => {
+  const desktop = { width: 620, height: 410, wide: true };
+
+  it('is 620 x 410 on a desktop, and on a phone not laid out yet', () => {
+    expect(autoPlayWindowSize(false, { width: 1280, height: 672 }, 0.8)).toEqual(desktop);
+    expect(autoPlayWindowSize(true, { width: 0, height: 0 }, 0.8)).toEqual(desktop);
+  });
+
+  it('fills a phone held on its side, two columns wide', () => {
+    // shown at the Window Size: 620 px across at most, the room less 17 down
+    expect(autoPlayWindowSize(true, { width: 863, height: 330 }, 0.8)).toEqual({ width: 775, height: 391, wide: true });
+    expect(autoPlayWindowSize(true, { width: 863, height: 330 }, 0.9)).toEqual({ width: 688, height: 347, wide: true });
+  });
+
+  it('is one column on an upright phone, and no taller than 440 shown', () => {
+    // (2026-12-15: a desktop's two columns are the phone's on its side)
+    expect(autoPlayWindowSize(true, { width: 360, height: 760 }, 0.8)).toEqual({ width: 428, height: 550, wide: false });
+  });
+
+  it('opens at the desktop size', () => {
+    const { w } = rig();
+    w.open();
+    expect([w.frame.element.style.width, w.frame.element.style.height]).toEqual(['620px', '410px']);
+    expect(w.frame.element.classList.contains('is-wide')).toBe(true);
   });
 });

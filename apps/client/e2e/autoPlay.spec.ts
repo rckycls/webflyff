@@ -145,7 +145,7 @@ test.describe('Auto Play Support: a buffer\'s buffs (autoplay-support-16)', () =
   const casts = (gateway: Gateway): Array<[number, number]> =>
     sentOf(gateway, PacketType.USESKILL).map((s) => [s.body.readUInt16LE(10), s.body.readUInt32LE(12)]);
 
-  test('each partner buff once on Rocky, in slot order; a Skills tab buff on Webby; the 16 partner buff slots in two rows of 8', async ({ page }, info) => {
+  test('each partner buff once on Rocky, in slot order; a Skills tab buff on Webby; the buffs listed as Advance Assist lists them', async ({ page }, info) => {
     const own = newVagrantOwn();
     const skills = own.skills.map((slot, i) => (LEARNED.has(i) ? { skill: LEARNED.get(i)!, level: 1 } : slot));
     const webby: AddedMover = {
@@ -184,19 +184,17 @@ test.describe('Auto Play Support: a buffer\'s buffs (autoplay-support-16)', () =
     await expect(autoWindow).toBeVisible();
     await press(autoWindow.getByRole('tab', { name: 'Support' }));
     await expect(autoWindow.locator('.auto-support-partner')).toHaveText('Rocky');
-    // owner: "Add more slots for Support Tab for buff skill slots": 16, two rows of 8 under the caption, inside the page
-    const slots = autoWindow.locator('.auto-partnerBuffs .auto-slot');
-    await expect(slots).toHaveCount(16);
-    const boxes = await Promise.all(Array.from({ length: 16 }, (_, i) => slots.nth(i).boundingBox()));
-    const page16 = (await autoWindow.locator('.auto-support').boundingBox())!;
-    for (let i = 0; i < 16; i++) {
-      const box = boxes[i]!, first = boxes[i < 8 ? 0 : 8]!;
-      expect(Math.abs(box.y - first.y), `slot ${i + 1} in its row`).toBeLessThan(1);
-      expect(Math.abs(box.x - boxes[i % 8]!.x), `slot ${i + 1} in its column`).toBeLessThan(1);
-      expect(box.x + box.width, `slot ${i + 1} inside the page`).toBeLessThanOrEqual(page16.x + page16.width);
-    }
-    expect(boxes[8]!.y).toBeGreaterThan(boxes[0]!.y + boxes[0]!.height);
-    await autoWindow.screenshot({ path: info.outputPath(`auto-play-support-16-${info.project.name}.png`) });
+    // custom (owner 2026-12-15, "make the support tab like ... advance assist", then "only the buffs part"): the buff list
+    // under the partner and the heals
+    const above = autoWindow.locator('.auto-card-partner'), table = autoWindow.locator('.auto-card-buff-list');
+    await expect(table.locator('.auto-buff-row[data-skill]')).toHaveCount(4);
+    await expect(table.locator('[data-name="on-partner"][aria-checked="true"]')).toHaveCount(3);
+    await expect(table.locator('[data-name="on-me"][aria-checked="true"]')).toHaveCount(1);
+    const [aboveBox, tableBox, supportBox] = await Promise.all(
+      [above, table, autoWindow.locator('.auto-support')].map(async (part) => (await part.boundingBox())!));
+    expect(tableBox.y, 'the list under the partner').toBeGreaterThanOrEqual(aboveBox.y + aboveBox.height);
+    expect(tableBox.width, 'the list the page wide').toBeGreaterThan(supportBox.width - 2);
+    await autoWindow.screenshot({ path: `${process.env.SHOTS}/auto-play-support-16-${info.project.name}.png` });
 
     // Webby's own Mental Sign on, 20 s long: due again in 15 s, while Rocky is the focus of the casts on him
     gateway.pushCache(script.later([writeSetSkillState(SELF_ID, SELF_ID, 1, MENTAL_SIGN, 1, 20_000)]));
@@ -211,4 +209,84 @@ test.describe('Auto Play Support: a buffer\'s buffs (autoplay-support-16)', () =
     hits.forEach(clearTimeout);
     expect((await page.evaluate(() => window.__client!.stats())).errors).toEqual([]);
   });
+
+  // custom (owner 2026-12-14, "make autoplay window bigger so slots are more seen, make it more responsive to mobile so it
+  // does not cramp up"): every tab fits without scrolling, the slots are a finger's size and the window stays on screen
+  test('a big window: every tab without scrolling, big slots, on screen', async ({ page }, info) => {
+    const own = newVagrantOwn();
+    const skills = own.skills.map((slot, i) => (LEARNED.has(i) ? { skill: LEARNED.get(i)!, level: 1 } : slot));
+    const webby: AddedMover = {
+      ...self, hitPoint: 230,
+      player: { ...SELF_PLAYER, level: 1, job: JOB_ASSIST, sta: own.sta, dex: own.dex, own: { ...own, skills } },
+    };
+    await page.addInitScript(([key, partner]) => {
+      try {
+        localStorage.setItem(key, JSON.stringify({
+          version: 1,
+          skills: { actionSlot: false, ready: [3, 4], buffs: [3, 4, 5, 6].map((index) => ({ kind: 'skill', index })) },
+          support: { partnerPlayerId: partner, partnerName: 'Rocky', heals: [3], buffs: [3, 4, 5, 6, 3, 4, 5, 6, 3], partnerBelow: 70, selfBelow: 50, resurrect: true },
+        }));
+      } catch { /* no storage: the slots are empty, the sizes are the same */ }
+    }, [`flyffweb.autoPlay.${SELF_PLAYER.playerId}`, PARTNER_PLAYER_ID] as const);
+    await playGateway(page, createWorldScript({
+      playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE, self: writeAddSelf(SELF_ID, webby), others: [writeAddPlayer(PARTNER_ID, rocky)],
+    }), { listed: { level: 1, equipment: MALE_VAGRANT } });
+    await enterFlaris(page);
+    await openAutoPlay(page);
+    const autoWindow = page.locator('.hud-auto-play');
+    const viewport = page.viewportSize()!;
+    const box = (await autoWindow.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    expect.soft(box.width).toBeGreaterThanOrEqual(470);
+    // the X in the title bar's right corner, whatever width the screen gives the window
+    const close = (await autoWindow.locator('.hud-window-close').boundingBox())!;
+    expect.soft(box.x + box.width - (close.x + close.width), 'the X from the right edge').toBeLessThanOrEqual(24);
+    const scrolling: string[] = [];
+    for (const tab of ['Farm', 'Potions', 'Skills', 'Support']) {
+      await press(autoWindow.getByRole('tab', { name: tab }));
+      await page.screenshot({ path: `${process.env.SHOTS}/auto-play-${tab.toLowerCase()}-${info.project.name}.png` });
+      // custom (owner 2026-12-15): the tab's cards fill its page, down to the bottom
+      const gap = await autoWindow.locator('.hud-gc-page:visible').evaluate((el) => el.getBoundingClientRect().bottom
+        - Math.max(0, ...[...el.querySelectorAll('.auto-card, .auto-pot-row')].map((card) => card.getBoundingClientRect().bottom)));
+      expect.soft(gap, `${tab}: empty under the cards`).toBeLessThanOrEqual(30);
+      // a card's heading stays at its top, its slots spread under it
+      for (const [top, heading] of await autoWindow.locator('.hud-gc-page:visible .auto-slot-row > .auto-farm-caption').evaluateAll(
+        (captions) => captions.map((c) => [c.getBoundingClientRect().top - c.closest('.auto-card')!.getBoundingClientRect().top, c.textContent] as const))) {
+        expect.soft(top, `${tab}: ${heading} at the top of its card`).toBeLessThanOrEqual(14);
+      }
+      const over = await autoWindow.locator('.hud-gc-page:visible').evaluate((el) => el.scrollHeight - el.clientHeight);
+      if (over > 1) scrolling.push(`${tab} by ${over}`);
+    }
+    expect.soft(scrolling).toEqual([]);
+    for (const tab of ['Potions', 'Skills', 'Support']) {
+      await press(autoWindow.getByRole('tab', { name: tab }));
+      const slot = (await autoWindow.locator('.auto-slot:visible').first().boundingBox())!;
+      expect(slot.width, `${tab} slot`).toBeGreaterThanOrEqual(34);
+    }
+    // a tapped slot's pick list is in sight
+    // custom (owner 2026-12-15): each filled slot names its skill under it, and the pick list opens over the page
+    await expect.soft(autoWindow.locator('.auto-heals .auto-slot-name').first()).toHaveText('Cannon Ball');
+    // the list's headings on one line each
+    const headings = await autoWindow.locator('.auto-buff-head > span').evaluateAll((spans) => spans.map((s) => s.getBoundingClientRect().height));
+    expect.soft(Math.max(...headings), 'no heading on two lines').toBeLessThan(2 * Math.min(...headings));
+    const first = autoWindow.getByRole('button', { name: 'Choose heal 1', exact: true });
+    const was = (await first.boundingBox())!;
+    await press(first);
+    expect.soft((await first.boundingBox())!.y, 'the slots stay put under the pick list').toBeCloseTo(was.y, 0);
+    const list = autoWindow.locator('.auto-pick-list');
+    await expect(list).toBeInViewport();
+    // custom (owner 2026-12-15): each choice a small tile, its name in small bold letters under its icon
+    const tile = list.locator('.auto-pick:not(.auto-pick-clear)').first();
+    const [tileBox, iconBox, nameBox] = await Promise.all(
+      [tile, tile.locator('.auto-icon'), tile.locator('.auto-pick-name')].map(async (part) => (await part.boundingBox())!));
+    expect.soft(nameBox.y, 'the name under the icon').toBeGreaterThanOrEqual(iconBox.y + iconBox.height - 1);
+    expect.soft(tileBox.width, 'a narrow tile').toBeLessThanOrEqual(90);
+    await expect.soft(tile.locator('.auto-pick-name')).toHaveCSS('font-weight', '700');
+    await expect.soft(tile.locator('.auto-pick-name')).toHaveCSS('font-size', '10px');
+    await page.screenshot({ path: `${process.env.SHOTS}/auto-play-pick-${info.project.name}.png` });
+  });
+
 });

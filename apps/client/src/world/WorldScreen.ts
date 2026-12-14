@@ -6281,7 +6281,12 @@ this.follow(world, stage);
   private autoPlaySkillChoice(skillIndex: number): AutoPlaySkillChoice | null {
     const slot = this.own?.skills[skillIndex];
     const skill = slot === undefined || slot.level <= 0 ? undefined : this.data?.skills.get(slot.skill);
-    return skill === undefined ? null : { skillIndex, name: skill.name, icon: skill.icon ? this.hudArt!.url(skill.icon) : null };
+    if (skill === undefined) return null;
+    const sides = buffSides(skillReach(skill)); // the Assist's names: `self` the caster, `main` the one helped
+    return {
+      skillIndex, name: skill.name, icon: skill.icon ? this.hudArt!.url(skill.icon) : null,
+      buff: isAssistBuff(skill, slot!.level), sides: { me: sides.self, partner: sides.main },
+    };
   }
 
   /** custom (owner 2026-11-15): the bag's items that `keep` takes, one entry per item, sorted by name. */
