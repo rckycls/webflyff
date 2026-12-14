@@ -42,6 +42,26 @@ function requestedRoute(url: string | undefined): string | undefined {
   return CONNECT_PATH.exec(path)?.[1];
 }
 
+/**
+ * Which page a connection belongs to (2026-12-14, lag and reconnect batch 2), from the query the client adds:
+ * `s` a random id the page made when it loaded, `n` the number of this connection of the page, `k` the numbers of the
+ * older ones it still uses. A phone that loses its network leaves connections the gateway would hold until the pong
+ * timeout, and the account server refuses the login again while they are there; the page says itself which are over.
+ * The id is random, so nobody can end another player's connections. A client without it works as before.
+ */
+export interface PageConnection {
+  page: string;
+  number: number;
+  inUse: ReadonlySet<number>;
+}
+
+export function pageConnection(url: string | undefined): PageConnection | undefined {
+  const query = /^[^?]*\?s=([0-9a-f]{32})&n=(\d{1,6})&k=((?:\d{1,6}(?:\.\d{1,6}){0,15})?)$/.exec(url ?? '');
+  if (query === null) return undefined;
+  const inUse = query[3] === '' ? [] : query[3]!.split('.').map(Number);
+  return { page: query[1]!, number: Number(query[2]), inUse: new Set(inUse) };
+}
+
 /** Answers an upgrade request with an HTTP error and hangs up, so the connection never becomes a WebSocket. */
 function refuse(socket: Duplex, status: 400 | 403 | 404): void {
   socket.on('error', () => {}); // the browser may be gone already; nothing is left to tell
@@ -63,12 +83,14 @@ const closeLine = (address: string, routeKey: string, result: RelayResult): stri
  * - 4009 when the gateway already has `maxConnections` open connections;
  * - 4007 when the player's address already has `maxConnectionsPerAddress` of them;
  * - 4008 when the player's address has made `maxNewConnectionsPerAddressPerMinute` in the last 60 seconds.
+ * 2026-12-14: before those counts, the older connections the same page no longer uses are ended (`pageConnection`,
+ * `why=replaced`).
  * Anything else is relayed (`startRelay`), and only such a connection counts towards those limits: a refused one
  * never reaches a server.
  *
  * Writes to `log` one line when a relay starts, `open <address> <routeKey>`, and one when it ends,
  * `close <address> <routeKey> code=<code> up=<bytes> down=<bytes> why=<reason>`, the reason (`CloseReason`) followed
- * by its numbers when it has some: `why=rate run=<packets> runMs=<ms> pause=<ms>`, `why=too-big bytes=<bytes>`
+ * by its numbers when it has some: `why=rate run=<packets> runMs=<ms> pause=<ms>`, `why=too-big bytes=<bytes>`, `why=slow-link unsent=<bytes>`
  * (2026-12-10). Every refusal goes to a `RefusalLog`, which
  * writes `refused <address> <reason>` once per address and reason a minute and sums the rest. Nothing a packet
  * holds is ever logged, because the password hash is in those, and nothing else a browser sent either: not its
@@ -93,18 +115,25 @@ export async function startGateway(
   const wss = new WebSocketServer({ noServer: true, maxPayload: limits.maxPacketBytes + 1 });
   /** Every relay, from its start until its close line is written and its slot given back. */
   const relays = new Set<Promise<void>>();
+  /** The relays of each page that names itself (`pageConnection`), by connection number. */
+  const pages = new Map<string, Map<number, () => void>>();
 
   const server = http.createServer((_request, response) => {
     response.writeHead(404, { Connection: 'close', 'Content-Length': 0 }).end();
   });
 
-  const onConnection = (ws: WebSocket, routeKey: string, address: string): void => {
+  const onConnection = (ws: WebSocket, routeKey: string, address: string, from: PageConnection | undefined): void => {
     ws.on('error', () => {}); // `ws` closes the connection after an error by itself; this keeps it from throwing
     const refuseWith = (code: number, reason: RefusalReason): void => {
       refusals.refused(address, reason);
       ws.close(code);
     };
     if (!Object.hasOwn(config.routes, routeKey)) return refuseWith(CloseCode.NOT_ALLOWED, 'route');
+    if (from !== undefined) {
+      for (const [number, replace] of [...pages.get(from.page) ?? []]) {
+        if (number < from.number && !from.inUse.has(number)) replace();
+      }
+    }
     if (open >= limits.maxConnections) return refuseWith(CloseCode.GATEWAY_FULL, 'full');
     if (!counter.acquire(address)) return refuseWith(CloseCode.TOO_MANY_CONNECTIONS, 'per-address');
     if (!rate.allow(address)) {
@@ -134,8 +163,15 @@ export async function startGateway(
       return;
     }
     log.info(`open ${address} ${routeKey}`);
+    if (from !== undefined) {
+      const mine = pages.get(from.page) ?? new Map<number, () => void>();
+      pages.set(from.page, mine.set(from.number, relay.replace));
+    }
     const life = relay.done.then((result) => {
       giveBack();
+      const mine = from === undefined ? undefined : pages.get(from.page);
+      if (mine?.get(from!.number) === relay.replace) mine.delete(from!.number);
+      if (mine?.size === 0) pages.delete(from!.page);
       // the certifier allow-list's reason (website spec §3.5): a word, never what the packet held
       if (result.refused !== undefined) log.info(`forbidden ${address} ${routeKey} ${result.refused}`);
       if (result.preregRefused !== undefined) log.info(`prereg-refused ${address} account=${result.preregRefused}`);
@@ -158,7 +194,7 @@ export async function startGateway(
     const routeKey = requestedRoute(request.url);
     if (routeKey === undefined) return refuseUpgrade(404, 'path');
     if (address === undefined) return refuseUpgrade(400, 'address');
-    wss.handleUpgrade(request, socket, head, (ws) => onConnection(ws, routeKey, address));
+    wss.handleUpgrade(request, socket, head, (ws) => onConnection(ws, routeKey, address, pageConnection(request.url)));
   });
 
   try {

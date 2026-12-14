@@ -1,11 +1,11 @@
 import http from 'node:http';
 import net from 'node:net';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket, type ClientOptions } from 'ws';
 import { bytesToHex, encodeCertify, encodeCloseExistingConnection, encodeGatewayClientAddr, hashPassword } from '@flyffweb/protocol';
 import { startFakeFlyffServer, type FakeFlyffServer, type FakeFlyffServerOptions } from '@flyffweb/testkit';
 import { DEFAULT_LIMITS, type GatewayConfig, type Limits } from '../src/config';
-import { startGateway, type Gateway } from '../src/server';
+import { pageConnection, startGateway, type Gateway } from '../src/server';
 
 const ORIGIN = 'http://app.test';
 const CERTIFIER = '172.31.238.55:23000';
@@ -473,4 +473,41 @@ it('logs an account refused while the game is closed for maintenance, with 4011'
   ]);
   expect(t.logs.filter((line) => line.startsWith('prereg-refused '))).toEqual([]);
   expect(t.fake.received).toEqual([]);
+});
+
+// 2026-12-14 (lag and reconnect batch 2): a page's next login ends what it left behind on a dead network.
+describe('connections of one page', () => {
+  const PAGE = 'ab'.repeat(16);
+  const of = (number: number, inUse: number[] = [], page = PAGE) => `${LOGIN}?s=${page}&n=${number}&k=${inUse.join('.')}`;
+
+  it('ends the older ones the page no longer uses, and only those', async () => {
+    const t = await setup();
+    const stale = await t.browser(of(1));
+    const kept = await t.browser(of(2, [1]));
+    const other = await t.browser(of(1, [], 'cd'.repeat(16)));
+    const unnamed = await t.browser(LOGIN);
+    const next = await t.browser(of(3, [2]));
+    expect(await stale.closed).toBe(1006);
+    await expect.poll(() => closeLines(t.logs)).toHaveLength(1);
+    expect(closeLines(t.logs)[0]).toContain('why=replaced');
+    for (const open of [kept, other, unnamed, next]) expect(open.ws.readyState).toBe(WebSocket.OPEN);
+  });
+
+  it('does not let an older number end a newer connection', async () => {
+    const t = await setup();
+    const newer = await t.browser(of(5));
+    const late = await t.browser(of(4));
+    const after = await t.browser(of(6, [5]));
+    expect(await late.closed).toBe(1006);
+    expect(newer.ws.readyState).toBe(WebSocket.OPEN);
+    expect(after.ws.readyState).toBe(WebSocket.OPEN);
+  });
+
+  it('takes a query it does not know as no page at all', () => {
+    const base = `/connect/${LOGIN}`;
+    expect(pageConnection(base)).toBeUndefined();
+    expect(pageConnection(`${base}?s=short&n=1&k=`)).toBeUndefined();
+    expect(pageConnection(`${base}?s=${PAGE}&n=1&k=1,2`)).toBeUndefined();
+    expect(pageConnection(`${base}?s=${PAGE}&n=7&k=2.5`)).toEqual({ page: PAGE, number: 7, inUse: new Set([2, 5]) });
+  });
 });

@@ -6,11 +6,21 @@ export const CONNECT_TIMEOUT_MS = 15_000;
 /**
  * The browser's way to reach a game server: one WebSocket per server connection, at
  * `<gatewayUrl>/connect/<address>:<port>`, each binary message one packet body.
+ *
+ * 2026-12-14 (lag and reconnect batch 2): the address ends with `?s=<page>&n=<number>&k=<numbers in use>`, so that the
+ * gateway ends at once what this page left behind on a dead network (the gateway's `pageConnection`); an older gateway
+ * ignores it.
  */
 export function openWebSocketChannel(gatewayUrl: string): OpenChannel {
   const base = gatewayUrl.replace(/\/+$/, '');
+  // Not kept for the next load: a copied tab would have the same id, and the two would end each other's connections.
+  const page = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  let opens = 0;
+  const inUse = new Set<number>();
   return (target) => new Promise<PacketChannel>((resolve, reject) => {
-    const socket = new WebSocket(`${base}/connect/${target}`);
+    const number = ++opens;
+    const socket = new WebSocket(`${base}/connect/${target}?s=${page}&n=${number}&k=${[...inUse].slice(-16).join('.')}`);
+    inUse.add(number);
     socket.binaryType = 'arraybuffer';
     const channel: PacketChannel = {
       // A send after the socket began closing has nowhere to go; the owner learns of the close through `onClose`.
@@ -19,6 +29,7 @@ export function openWebSocketChannel(gatewayUrl: string): OpenChannel {
         if (socket.readyState === WebSocket.OPEN) socket.send(body.slice());
       },
       close() {
+        inUse.delete(number);
         socket.close();
       },
       onPacket: () => {},
@@ -26,6 +37,7 @@ export function openWebSocketChannel(gatewayUrl: string): OpenChannel {
     };
     let opened = false;
     const timer = setTimeout(() => {
+      inUse.delete(number);
       reject(new Error('the gateway did not answer in time'));
       socket.close();
     }, CONNECT_TIMEOUT_MS);
@@ -42,10 +54,13 @@ export function openWebSocketChannel(gatewayUrl: string): OpenChannel {
     // close event, but WebKit on Windows (Playwright's WebKit build) never does; the promise settles once either way.
     socket.onerror = () => {
       clearTimeout(timer);
-      if (!opened) reject(new Error('the gateway could not be reached'));
+      if (opened) return;
+      inUse.delete(number);
+      reject(new Error('the gateway could not be reached'));
     };
     socket.onclose = (event) => {
       clearTimeout(timer);
+      inUse.delete(number);
       // A socket that never opened is a gateway that could not be reached, or that refused the upgrade (an origin it
       // does not allow, a path it does not serve); the browser reports both as code 1006.
       if (opened) channel.onClose(event.code);

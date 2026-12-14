@@ -28,8 +28,9 @@ it('has the limits of the global constraints as its defaults', () => {
     maxConnections: 1000,
     maxServerBodyBytes: 1048576,
     connectTimeoutMs: 10000,
-    pingIntervalMs: 30000,
+    pingIntervalMs: 10000,
     pongTimeoutMs: 60000,
+    maxUnsentBytes: 2097152,
     maxHeldPackets: 4,
   });
 });

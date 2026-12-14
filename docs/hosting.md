@@ -272,6 +272,8 @@ The log has one line when a connection opens and one when it closes, with the ti
 
 - `why=browser`: the browser ended it. With `code=1006` the player's network broke or the tab died without a goodbye; `1001` is a page closed or reloaded; `1000` or `1005` is the game closing it (log out, character select).
 - `why=pong-timeout` (`code=1006`): the browser stopped answering the gateway's pings for a minute (a phone asleep, a frozen tab).
+- `why=replaced` (`code=1006`): the same game page logged in again after a lost network, so its old connection was ended at once (2026-12-14). This is normal and makes the login quicker.
+- `why=slow-link unsent=<bytes>` (`code=1006`): the player's network was more than 2 MB behind; the game logs in again by itself.
 - `why=server-closed` (`code=4002`): the server ended it.
 - `why=rate run=<packets> runMs=<ms> pause=<ms>` (`code=4004`): the browser sent more packets than its budget holds (see [Limits players can meet](#limits-players-can-meet)). A long `pause` and a short `runMs` is a stalled network catching up; a `runMs` of seconds is a flood.
 - `why=too-big bytes=<bytes>` (`code=4004`): one packet over 16 KB.
@@ -751,6 +753,7 @@ All browser players reach the servers from the gateway's address. Once the new c
 | Open connections in all | `maxConnections` | 1000 | "The game is full right now. Try again in a few minutes." |
 | Packets a connection sends a second, kept up for any time | `maxPacketsPerSecond` | 100 | "Too much data was sent. Disconnected." |
 | Packets a connection may send at once after a quiet spell | `maxPacketBurst` | 400 | "Too much data was sent. Disconnected." |
+| Bytes waiting for a player whose network is too slow | `maxUnsentBytes` | 2097152 (2 MB) | The connection is lost and the game logs in again. |
 
 The game sends about 10 to 40 packets a second in play. When a phone's network stalls for some seconds, what the game queued meanwhile arrives at once when it comes back: `maxPacketBurst` lets that through. Keep it at 400 or less: the cache server takes 400 at once and drops (without cutting the player) what goes past.
 

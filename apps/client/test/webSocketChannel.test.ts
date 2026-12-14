@@ -38,7 +38,7 @@ describe('openWebSocketChannel', () => {
     const { url, requests, connection } = await gateway();
     const channel = await openWebSocketChannel(url)('172.31.238.55:23000');
     const socket = await connection;
-    expect(requests).toEqual(['/connect/172.31.238.55:23000']);
+    expect(requests).toEqual([expect.stringMatching(/^\/connect\/172\.31\.238\.55:23000\?s=[0-9a-f]{32}&n=1&k=$/)]);
 
     const received: Uint8Array[] = [];
     channel.onPacket = (body) => received.push(body);
@@ -62,6 +62,18 @@ describe('openWebSocketChannel', () => {
     const closed = new Promise<number>((resolve) => { channel.onClose = resolve; });
     (await connection).close(4002);
     expect(await closed).toBe(4002);
+  });
+
+  it('tells the gateway which of its connections it still uses', async () => {
+    const { url, requests } = await gateway();
+    const open = openWebSocketChannel(url);
+    const first = await open('172.31.238.55:23000');
+    await open('172.31.238.55:23000');
+    first.close();
+    await open('172.31.238.55:23000');
+    const asked = requests.slice(-3).map((request) => /^(.*)&n=(.*)&k=(.*)$/.exec(request)!.slice(1));
+    expect(new Set(asked.map(([page]) => page)).size).toBe(1);
+    expect(asked.map(([, n, k]) => [n, k])).toEqual([['1', ''], ['2', '1'], ['3', '2']]);
   });
 
   it('closes the connection when asked to', async () => {

@@ -34,6 +34,8 @@ export interface RelayOptions {
  * - `browser`: the browser closed it, or its connection broke without a close (1006); the code tells which;
  * - `bad-frame`: `ws` cut a message it could not take (1002, 1007, 1009);
  * - `pong-timeout`: no pong came within `pongTimeoutMs` (1006);
+ * - `replaced`: the same page opened a newer connection and no longer uses this one (1006; 2026-12-14, server.ts);
+ * - `slow-link`: the browser is more than `maxUnsentBytes` behind (1006; 2026-12-14);
  * - `server-closed` (4002); `unreachable`: the TCP connection failed (4001); `connect-timeout`: no protocol ID within
  *   `connectTimeoutMs` (4001); `bad-server-data` (4005);
  * - `rate`: over the packet budget; `too-big`: a packet over `maxPacketBytes`; `too-early`: more than `maxHeldPackets`
@@ -42,7 +44,7 @@ export interface RelayOptions {
  * - `prereg` (4010), `maintenance` (4011).
  */
 export type CloseReason =
-  | 'browser' | 'bad-frame' | 'pong-timeout' | 'server-closed' | 'unreachable' | 'connect-timeout' | 'bad-server-data'
+  | 'browser' | 'bad-frame' | 'pong-timeout' | 'replaced' | 'slow-link' | 'server-closed' | 'unreachable' | 'connect-timeout' | 'bad-server-data'
   | 'rate' | 'too-big' | 'too-early' | 'text-message' | 'forbidden-packet' | 'certifier-refused' | 'prereg' | 'maintenance';
 
 export interface RelayResult {
@@ -56,7 +58,8 @@ export interface RelayResult {
   why: CloseReason;
   /**
    * Numbers that go with `why` in the log: for `rate` the run that went over the budget (`run` packets in `runMs`,
-   * after a quiet spell of `pause` ms; `PacketBudget`), for `too-big` the packet's `bytes`.
+   * after a quiet spell of `pause` ms; `PacketBudget`), for `too-big` the packet's `bytes`, for `slow-link` the
+   * `unsent` bytes.
    */
   detail?: Readonly<Record<string, number>>;
   /** Packet body bytes passed from the browser to the server. Not counted: frame headers, the client address. */
@@ -129,15 +132,19 @@ function closeCodeOfWsError(error: Error): number {
  * - A browser that sleeps leaves a WebSocket that never closes: every `pingIntervalMs` the relay pings it, and if no
  *   pong comes within `pongTimeoutMs` of the first unanswered ping, the WebSocket is terminated and, with it, the
  *   TCP connection, so the server does not keep the session.
+ * - 2026-12-14 (lag and reconnect batch 2): a browser more than `maxUnsentBytes` behind is cut: it would see the world of
+ *   a minute ago, and its login again starts fresh. Nothing is left out before that: the World puts moves, deaths and
+ *   drops of one turn in the same packet. A server that does not read makes the relay stop reading the browser.
  * - Login PINGs and cache KEEP_ALIVE replies run here so background-tab timer throttling does not expire a live
  *   browser connection. Closing the WebSocket still destroys the TCP connection and all its timers.
  *
  * Throws, before anything is opened, when `clientAddress` is not a dotted IPv4 address. It writes no log: the
  * caller knows the address and the route and, from `done`, the code, why it ended and the byte counts.
  *
- * `done` resolves once the connection is over and the TCP socket is gone.
+ * `done` resolves once the connection is over and the TCP socket is gone. `replace` ends it at once because the page
+ * has a newer connection instead (`replaced`).
  */
-export function startRelay(ws: WebSocket, opts: RelayOptions): { done: Promise<RelayResult> } {
+export function startRelay(ws: WebSocket, opts: RelayOptions): { done: Promise<RelayResult>; replace(): void } {
   const { route, limits } = opts;
   if (normalizeIPv4(opts.clientAddress) !== opts.clientAddress) {
     // It goes into a packet when the protocol ID arrives; a bad value must not wait to throw inside a socket listener.
@@ -176,10 +183,7 @@ export function startRelay(ws: WebSocket, opts: RelayOptions): { done: Promise<R
     if (ws.readyState !== ws.OPEN) return;
     ws.ping();
     // Runs from the first ping that gets no answer, and is cancelled by any pong.
-    pongTimer ??= setTimeout(() => {
-      finish(ABNORMAL_CLOSURE, 'pong-timeout', false); // nobody is listening for a close code
-      ws.terminate();
-    }, limits.pongTimeoutMs);
+    pongTimer ??= setTimeout(() => cut('pong-timeout'), limits.pongTimeoutMs);
   }, limits.pingIntervalMs);
 
   /**
@@ -199,7 +203,15 @@ export function startRelay(ws: WebSocket, opts: RelayOptions): { done: Promise<R
     clearTimeout(pongTimer);
     held.length = 0;
     tcp.destroy();
+    if (ws.isPaused) ws.resume(); // it must still read the browser's own close
     if (closeWebSocket && ws.readyState === ws.OPEN) ws.close(code);
+  };
+
+  /** Ends the connection of a browser that cannot be told: a close frame would wait behind what it never read. */
+  const cut = (reason: CloseReason, numbers?: Record<string, number>): void => {
+    if (finished) return;
+    finish(ABNORMAL_CLOSURE, reason, false, numbers);
+    ws.terminate();
   };
 
   /**
@@ -223,7 +235,10 @@ export function startRelay(ws: WebSocket, opts: RelayOptions): { done: Promise<R
 
   /** Passes a browser body to the server. Only once the protocol ID is known. */
   const forward = (body: Uint8Array): void => {
-    tcp.write(encodeClientFrame(body, protocolId!));
+    if (!tcp.write(encodeClientFrame(body, protocolId!)) && !ws.isPaused) {
+      ws.pause(); // the server is behind: what the browser sends waits in its own connection, not here
+      tcp.once('drain', () => ws.resume());
+    }
     bytesUp += body.byteLength;
   };
 
@@ -236,6 +251,7 @@ export function startRelay(ws: WebSocket, opts: RelayOptions): { done: Promise<R
       }
       ws.send(body, { binary: true });
       bytesDown += body.byteLength;
+      if (ws.bufferedAmount > limits.maxUnsentBytes) cut('slow-link', { unsent: ws.bufferedAmount });
       return;
     }
     // The first body of a connection: the protocol ID, which is not for the browser.
@@ -331,5 +347,5 @@ export function startRelay(ws: WebSocket, opts: RelayOptions): { done: Promise<R
   ws.on('error', (error) => finish(closeCodeOfWsError(error), 'bad-frame', false));
   ws.on('close', (code) => finish(code, 'browser', false));
 
-  return { done };
+  return { done, replace: () => cut('replaced') };
 }
