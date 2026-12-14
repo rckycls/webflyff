@@ -3,7 +3,7 @@
 // chest window. 2026-12-06 (Dark Ivillis): the difficulty in the prompt and the requests, the boss's line, and the chest's
 // 2 s reveal. 2026-12-08: the chests' green loot lines (DUNGEON_LOOT), the own one after the reveal.
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DungeonDifficulty, DungeonEntry, DungeonGoal, DungeonMessage } from '@flyffweb/protocol';
 import type { UiArt } from '../src/world/hud/art';
 import { BOSS_BANNER_MS } from '../src/world/dungeon/bossBanner';
@@ -58,6 +58,7 @@ function make(
   const host: DungeonHudHost = {
     session, party: () => party, say: (text) => { counts.said.push(text); }, ownPlayerId: () => OWN, itemName: (id) => `Item #${id}`,
     moverName: (id) => (id === 861 ? 'Crasher' : id === 1157 ? 'Guardian' : null), names,
+    gradePictures: () => ({ picture: async () => new Blob() }), // 2026-12-15
     ...(announce ? { announce: (text: string, color: number) => { counts.announced.push([text, color]); } } : {}),
   };
   const hud = new DungeonHud(art, host);
@@ -327,5 +328,40 @@ describe('DungeonHud (custom, owner 2026-12-01)', () => {
     expect(panel.style.getPropertyValue('--dungeon-goals-top')).toBe('302px');
     hud.goal.placeUnder(null);
     expect(panel.style.getPropertyValue('--dungeon-goals-top')).toBe('');
+  });
+
+  // custom (owner 2026-12-15): the dungeon grade
+  const grade: DungeonMessage = {
+    type: 'dungeonGrade', grade: 'S', seconds: 900, deaths: 0, worldId: 245, dungeon: 'Dark Ivillis', difficulty: 0, difficultyName: 'Easy',
+    members: [{ playerId: OWN, name: 'Me', job: 7, level: 120 }],
+  };
+  const offer: DungeonMessage = { type: 'dungeonChest', phase: 'offer', secondsLeft: 15 };
+
+  beforeEach(() => { HTMLCanvasElement.prototype.getContext = (() => null) as never; }); // jsdom draws nothing
+
+  it('2026-12-15: a graded run shows its chests on the grade screen, not in the window', () => {
+    const { hud, counts } = make();
+    hud.handle(grade);
+    hud.handle(offer);
+    expect([hud.grade.isOpen, hud.chest.isOpen]).toEqual([true, false]);
+    hud.grade.element.querySelector<HTMLButtonElement>('[data-chest="1"]')!.click();
+    expect(counts.picks).toEqual([1]);
+  });
+
+  it('2026-12-15: closed before the pick, the chest window takes the offer and the result over', () => {
+    const { hud, counts } = make();
+    hud.handle(grade);
+    hud.handle(offer);
+    hud.grade.close();
+    expect([hud.grade.isOpen, hud.chest.isOpen]).toEqual([false, true]);
+    hud.chest.element.querySelector<HTMLButtonElement>('[data-chest="3"]')!.click();
+    expect(counts.picks).toEqual([3]);
+  });
+
+  it('2026-12-15: leaving the run closes the grade screen', () => {
+    const { hud } = make();
+    hud.handle(grade);
+    hud.handle({ type: 'dungeonRun', inside: false, worldId: 0, scrollsLeft: null, secondsToLeave: 0, difficulty: 0, difficultyName: '' });
+    expect(hud.grade.isOpen).toBe(false);
   });
 });

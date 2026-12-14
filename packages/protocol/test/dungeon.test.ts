@@ -4,14 +4,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   DARK_IVILLIS_DIFFICULTIES, encodeBundle, writeDungeonBoss, writeDungeonChestOffer, writeDungeonChestResult, writeDungeonGoal,
-  writeDungeonList, writeDungeonLoot, writeDungeonReady, writeDungeonRun,
+  writeDungeonGrade, writeDungeonList, writeDungeonLoot, writeDungeonReady, writeDungeonRun,
 } from '@flyffweb/testkit';
 import type { ScriptMessage } from '@flyffweb/testkit';
 import {
   DungeonMessageType, PacketType, WORLD_READERS, decodeWorldPacket, encodeDungeonChestPick, encodeDungeonEnter,
   encodeDungeonLeave, encodeDungeonList, encodeDungeonReadyAnswer, encodeDungeonReadyCheck, encodeDungeonReturn, readBundle,
 } from '../src';
-import type { DungeonEntry, DungeonGoal } from '../src';
+import type { DungeonEntry, DungeonGoal, DungeonGrade } from '../src';
 import { ArWriter } from '../src';
 
 const PLAYER = 9;
@@ -43,7 +43,7 @@ describe('the daily dungeon packets (custom, owner 2026-12-01)', () => {
     // MsgHdr.h's SNAPSHOTTYPE_DUNGEON_*; 0x9A0A is the advance-assist branch's SNAPSHOTTYPE_ASSIST_STATE
     expect(DungeonMessageType).toEqual({
       DUNGEON_LIST: 0x9a05, DUNGEON_READY: 0x9a06, DUNGEON_CHEST: 0x9a07, DUNGEON_RUN: 0x9a08, DUNGEON_GOAL: 0x9a0b,
-      DUNGEON_BOSS: 0x9a0c, DUNGEON_LOOT: 0x9a0e,
+      DUNGEON_BOSS: 0x9a0c, DUNGEON_LOOT: 0x9a0e, DUNGEON_GRADE: 0x9a0f,
     });
   });
 
@@ -196,6 +196,21 @@ describe('the daily dungeon packets (custom, owner 2026-12-01)', () => {
     expect(m?.objectId).toBe(PLAYER);
     expect(m?.value).toEqual({ type: 'dungeonBoss', monster: 1157, name: 'Dark Ivillis Guardian' });
     expect(read([writeDungeonBoss(PLAYER, 1157, '')])[0]?.value).toEqual({ type: 'dungeonBoss', monster: 1157, name: '' });
+  });
+
+  it('2026-12-15: GRADE reads the grade, the time, the deaths, the dungeon and the members', () => {
+    const grade: DungeonGrade = {
+      grade: 'SSS', seconds: 754, deaths: 1, worldId: 245, dungeon: 'Dark Ivillis', difficulty: 2, difficultyName: 'Hard',
+      members: [{ playerId: PLAYER, name: 'Kaizen', job: 7, level: 125 }, { playerId: 70002, name: 'Lumi', job: 9, level: 123 }],
+    };
+    const [m] = read([writeDungeonGrade(PLAYER, grade)]);
+    expect(m?.objectId).toBe(PLAYER);
+    expect(m?.value).toEqual({ type: 'dungeonGrade', ...grade });
+    // the World's bytes: SSS is 5, then DWORD seconds, WORD deaths, DWORD world
+    expect([...writeDungeonGrade(PLAYER, grade).fields.slice(0, 11)]).toEqual([5, 0xf2, 2, 0, 0, 1, 0, 245, 0, 0, 0]);
+    for (const [byte, letter] of ['C', 'B', 'A', 'S', 'SS', 'SSS'].entries()) {
+      expect(writeDungeonGrade(PLAYER, { ...grade, grade: letter as DungeonGrade['grade'] }).fields[0]).toBe(byte);
+    }
   });
 
   it('a long dungeon name reads back', () => {

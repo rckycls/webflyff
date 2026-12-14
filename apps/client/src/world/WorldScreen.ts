@@ -262,6 +262,12 @@ import { DungeonHud, NO_RUN } from './dungeon/dungeonHud'; // custom (owner 2026
 import { isOpengKey } from './hideSeek/hideSeekData'; // custom (owner 2026-12-07): Hide and Seek
 import type { HideSeekState } from '@flyffweb/protocol'; // custom (owner 2026-12-07): Hide and Seek
 import type { DungeonRunInfo } from './dungeon/dungeonWindow';
+// custom (owner 2026-12-15): the dungeon grade's share pictures
+import type { DungeonGrade } from '@flyffweb/protocol';
+import { PICTURE_CAVE } from './dungeon/gradePicture';
+import { GradePictures } from './dungeon/gradePictures';
+import { GRADE_STYLE } from './dungeon/gradeArt';
+import { heroPicture } from './render/heroPicture';
 // custom (owner 2026-12-02): the daily dungeon's goals, walls and timer
 import type { DungeonWall } from '@flyffweb/protocol';
 import { NO_GOAL, NO_WALLS, activeGoal, goalStateOf, wallGround } from './dungeon/dungeonGoal';
@@ -1708,7 +1714,7 @@ export class WorldScreen {
       }
       if (value.type === 'dungeonList' || value.type === 'dungeonReady' || value.type === 'dungeonChest' || value.type === 'dungeonRun'
         || value.type === 'dungeonGoal' || value.type === 'dungeonBoss' // 2026-12-02: and the goal; 12-06: and a boss
-        || value.type === 'dungeonLoot') { // 2026-12-08: and the chests' loot lines
+        || value.type === 'dungeonLoot' || value.type === 'dungeonGrade') { // 2026-12-08: and the chests' loot lines; 12-15: the grade
         if (self === undefined || objectId === self.objectId) this.onDungeon(value);
         continue;
       }
@@ -3208,6 +3214,7 @@ export class WorldScreen {
       itemName: (id) => this.data?.itemProps.get(id)?.name ?? `Item #${id}`,
       moverName: (id) => this.data?.movers.get(id)?.name || null, // 2026-12-02: the goal list's monsters
       names: this.dungeonNames, // 2026-12-02: kept across world changes
+      gradePictures: (grade) => this.gradePictures(grade), // 2026-12-15
     }, doc);
     this.dungeonHud.setRun(this.dungeonRun);
     this.dungeonHud.setGoal(this.dungeonGoal); // 2026-12-02
@@ -6730,7 +6737,8 @@ this.follow(world, stage);
    */
   private onDungeon(
     message: Extract<WorldMessage, {
-      type: 'dungeonList' | 'dungeonReady' | 'dungeonChest' | 'dungeonRun' | 'dungeonGoal' | 'dungeonBoss' | 'dungeonLoot';
+      type: 'dungeonList' | 'dungeonReady' | 'dungeonChest' | 'dungeonRun' | 'dungeonGoal' | 'dungeonBoss' | 'dungeonLoot'
+        | 'dungeonGrade';
     }>,
   ): void {
     // 2026-12-02: the goal, kept as the run is; its walls go up (or down) at once in this world
@@ -6749,6 +6757,44 @@ this.follow(world, stage);
       };
     }
     this.dungeonHud?.handle(message);
+  }
+
+  /**
+   * custom (owner 2026-12-15): the share pictures of a run whose grade just came: how each member in view looks is taken now
+   * (they may be gone when a picture is asked for); the drawing waits for that press and uses the page's renderer.
+   */
+  private gradePictures(grade: DungeonGrade): GradePictures {
+    const { world, services, data, page } = this;
+    const own = this.entry.character.playerId;
+    const looks = new Map<number, MoverLook>();
+    if (world !== undefined && data !== undefined) {
+      for (const { playerId } of grade.members) {
+        const mover = playerId === own ? world.self() : world.moverByPlayerId(playerId);
+        const equipment = this.own?.inventory
+          ? this.own.equipmentObjectIds.map((id) => this.own!.inventory!.get(id)?.itemId ?? 0) : this.entry.character.equipment;
+        const look = mover === undefined ? null : lookOf(mover, data, equipment);
+        if (look !== null) looks.set(playerId, look);
+      }
+    }
+    const doc = this.element.ownerDocument;
+    const report = (message: string): void => this.reportOnce(`grade picture: ${message}`, new Error(message));
+    return new GradePictures(grade, own, {
+      hero: async (member) => {
+        const look = looks.get(member.playerId);
+        if (look === undefined || services === undefined || data === undefined || page === undefined) return null;
+        return heroPicture(page.renderer, services, data, look, member.job, GRADE_STYLE[grade.grade].rims, doc, report);
+      },
+      cave: async () => {
+        const url = this.hudArt?.url(themeKey(PICTURE_CAVE)) ?? '';
+        if (url === '') return null;
+        const image = doc.createElement('img');
+        image.src = url;
+        await image.decode();
+        return image;
+      },
+      jobName: (job) => data?.jobs[job]?.title ?? '',
+      report,
+    }, doc);
   }
 
   /** custom (owner 2026-12-02): the run's walls while inside it and in its world; none otherwise. */
