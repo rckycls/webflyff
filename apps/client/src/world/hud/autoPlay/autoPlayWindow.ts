@@ -403,7 +403,7 @@ export class AutoPlayWindow {
       const button = doc.createElement('button');
       button.type = 'button';
       button.className = 'auto-pick';
-      button.append(this.picture(skill.icon), doc.createTextNode(skill.name));
+      button.append(this.picture(skill.icon), this.pickName(skill.name));
       button.addEventListener('click', () => put(() => this.setEntry(at.list, at.slot, { kind: 'skill', index: skill.skillIndex })));
       list.append(button);
     }
@@ -412,7 +412,7 @@ export class AutoPlayWindow {
         const button = doc.createElement('button');
         button.type = 'button';
         button.className = 'auto-pick';
-        button.append(this.picture(item.icon), doc.createTextNode(`${item.name} ×${item.count}`));
+        button.append(this.picture(item.icon), this.pickName(`${item.name} ×${item.count}`));
         button.addEventListener('click', () => put(() => this.setEntry('buffs', at.slot, { kind: 'item', index: item.itemIndex })));
         list.append(button);
       }
@@ -745,7 +745,7 @@ export class AutoPlayWindow {
       const button = doc.createElement('button');
       button.type = 'button';
       button.className = 'auto-pick';
-      button.append(this.picture(choice.icon), doc.createTextNode(`${choice.name} ×${choice.count}`));
+      button.append(this.picture(choice.icon), this.pickName(`${choice.name} ×${choice.count}`));
       button.addEventListener('click', () => {
         this.play.settings.pots.rows[row].itemIndex = choice.itemIndex;
         this.picking = null;
@@ -758,6 +758,14 @@ export class AutoPlayWindow {
       list.dataset.empty = '';
     }
     return list;
+  }
+
+  /** 2026-12-15 (owner): a choice's name, in small bold letters under its icon (style.css `.auto-pick-name`). */
+  private pickName(text: string): HTMLElement {
+    const name = this.doc.createElement('span');
+    name.className = 'auto-pick-name';
+    name.textContent = text;
+    return name;
   }
 
   private picture(url: string | null): HTMLElement {

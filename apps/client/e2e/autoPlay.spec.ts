@@ -263,6 +263,14 @@ test.describe('Auto Play Support: a buffer\'s buffs (autoplay-support-16)', () =
     await press(autoWindow.getByRole('button', { name: 'Choose partner buff 1', exact: true }));
     const list = autoWindow.locator('.auto-pick-list');
     await expect(list).toBeInViewport();
+    // custom (owner 2026-12-15): each choice a small tile, its name in small bold letters under its icon
+    const tile = list.locator('.auto-pick:not(.auto-pick-clear)').first();
+    const [tileBox, iconBox, nameBox] = await Promise.all(
+      [tile, tile.locator('.auto-icon'), tile.locator('.auto-pick-name')].map(async (part) => (await part.boundingBox())!));
+    expect.soft(nameBox.y, 'the name under the icon').toBeGreaterThanOrEqual(iconBox.y + iconBox.height - 1);
+    expect.soft(tileBox.width, 'a narrow tile').toBeLessThanOrEqual(90);
+    await expect.soft(tile.locator('.auto-pick-name')).toHaveCSS('font-weight', '700');
+    await expect.soft(tile.locator('.auto-pick-name')).toHaveCSS('font-size', '10px');
     await page.screenshot({ path: `${process.env.SHOTS}/auto-play-pick-${info.project.name}.png` });
   });
 
