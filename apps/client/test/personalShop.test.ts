@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import type { AddedMover } from '@flyffweb/protocol';
 import { BuyPad, SellPad } from '../src/world/vendor/vendorKeypad';
 import { VendorBook } from '../src/world/vendor/vendorBook';
+import { shopSlot } from '../src/world/vendor/personalShop';
+import { IK3_EGG, PetLevel } from '../src/world/pets/raisedPet';
 import {
   canPutUp, checkShopName, openGoldOk, priceColor, registerGoldOk, slotName, slotPoint, vendorGold, withCommas,
 } from '../src/world/vendor/vendorRules';
@@ -195,5 +197,16 @@ describe('the shop state (CVTInfo, g_Chatting)', () => {
     expect(book.apply(SELF, { type: 'chattingLine', playerId: 9, text: 'who' }, SELF, itemOf)).toEqual([]);
     expect(book.apply(SELF, { type: 'chattingRemove', playerId: 2 }, SELF, itemOf)).toContainEqual({ kind: 'chatLeave', name: 'Buyer' });
     expect([...book.members.values()]).toEqual(['Seller']);
+  });
+});
+
+// 2026-12-14 (owner: "vending of raised pets no icon")
+describe('a shop slot', () => {
+  it("draws a raised pet with its level's icon, as the bag does", () => {
+    const prop = { name: 'Baby Dragon Cage', icon: 'ui/item/itm_egg.png', kind3: IK3_EGG, packMax: 1 };
+    const data = { itemProps: new Map([[21000, prop]]), texts: new Map(), movers: new Map() };
+    const item = { itemId: 21000, flag: 0, pet: { level: PetLevel.B, name: '' } };
+    const view = shopSlot(data as never, item as never, 1, 100_000_000);
+    expect(view).toMatchObject({ name: 'Baby Dragon Cage', icon: 'ui/item/itm_egg_01.png', count: 1, cost: 100_000_000 });
   });
 });

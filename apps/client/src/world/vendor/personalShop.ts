@@ -27,6 +27,7 @@ import type { AddedMover } from '@flyffweb/protocol';
 import type { UiArt } from '../hud/art';
 import type { WindowFrame } from '../hud/frame';
 import { formatText } from '../hud/format';
+import { itemIconOf, itemName } from '../pets/petStatus';
 import type { CardButton } from '../hud/phoneItemCard';
 import { BuyPadWindow, SellPadWindow, VendorChatWindow, VendorWindow } from '../hud/vendor/vendorWindows';
 import type { SlotView } from '../hud/vendor/vendorWindows';
@@ -105,6 +106,15 @@ const BLUE = 0xff0000ff;
 export const MAX_SHORT_STOPS = 5;
 /** `IK3_*` of the items that stack: `dwPackMax > 1` (WndVendorCtrl.cpp:223). */
 const FLAG_EXPIRED = 0x01;
+
+/** What a slot shows of `item`: the bag's icon and name, a raised pet's by its level and as its "Cage" (2026-12-14). */
+export function shopSlot(data: GameData, item: InventoryItem, count: number, cost: number): SlotView {
+  const prop = data.itemProps.get(item.itemId);
+  return {
+    item, name: prop === undefined ? `#${item.itemId}` : itemName(item, prop, data), icon: itemIconOf(item, prop),
+    stacks: (prop?.packMax ?? 1) > 1, count, cost, expired: ((item.flag ?? 0) & FLAG_EXPIRED) !== 0,
+  };
+}
 
 export class PersonalShop {
   readonly book = new VendorBook();
@@ -512,11 +522,7 @@ export class PersonalShop {
         cost = entry?.cost ?? 0;
       }
       if (item === undefined) { views.push(null); continue; }
-      const prop = this.host.data.itemProps.get(item.itemId);
-      views.push({
-        item, name: prop?.name ?? `#${item.itemId}`, icon: prop?.icon ?? null, stacks: (prop?.packMax ?? 1) > 1,
-        count, cost, expired: ((item.flag ?? 0) & FLAG_EXPIRED) !== 0,
-      });
+      views.push(shopSlot(this.host.data, item, count, cost));
     }
     this.window.setSlots(views);
   }
