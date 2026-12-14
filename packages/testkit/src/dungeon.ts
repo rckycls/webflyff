@@ -1,11 +1,13 @@
 // custom (owner 2026-12-01): the daily dungeon's snapshots as the World's patch writes them, under the player's own id, in
 // the order of the readers (`@flyffweb/protocol` world/dungeon.ts); 2026-12-02: and DUNGEON_GOAL (0x9A0B); 2026-12-06 (Dark
 // Ivillis): the difficulties in the list, the ready check, the run and the goal, and DUNGEON_BOSS (0x9A0C); 2026-12-08: each
-// difficulty's level and boss rates, the chest's upgrade and DUNGEON_LOOT (0x9A0E); VIP perks: the chest peek, the loot's VIP level.
+// difficulty's level and boss rates, the chest's upgrade and DUNGEON_LOOT (0x9A0E); VIP perks: the chest peek, the loot's VIP level;
+// 2026-12-15: DUNGEON_GRADE (0x9A0F).
 
 import { ArWriter, DungeonMessageType } from '@flyffweb/protocol';
 import type {
-  ChestKind, DungeonChestItem, DungeonChestResult, DungeonDifficulty, DungeonEntry, DungeonGoal, DungeonLoot, DungeonReadyMember,
+  ChestKind, DungeonChestItem, DungeonChestResult, DungeonDifficulty, DungeonEntry, DungeonGoal, DungeonGrade, DungeonLoot,
+  DungeonReadyMember,
 } from '@flyffweb/protocol';
 import type { ScriptMessage } from './world';
 
@@ -137,4 +139,14 @@ export function writeDungeonLoot(
   const w = new ArWriter().u32(loot.playerId).string(loot.name).u8(KIND_BYTE[loot.kind]).u32(loot.itemId).u16(loot.count)
     .u8(loot.upgrade ?? 0).u8(loot.vip ?? 0);
   return { objectId, type: DungeonMessageType.DUNGEON_LOOT, fields: w.toBytes() };
+}
+
+const GRADE_BYTE: Readonly<Record<DungeonGrade['grade'], number>> = { C: 0, B: 1, A: 2, S: 3, SS: 4, SSS: 5 };
+
+/** 2026-12-15: DUNGEON_GRADE, the own player's grade of a cleared run, right before the chest offer. */
+export function writeDungeonGrade(objectId: number, grade: DungeonGrade): ScriptMessage {
+  const w = new ArWriter().u8(GRADE_BYTE[grade.grade]).u32(grade.seconds).u16(grade.deaths).u32(grade.worldId).string(grade.dungeon)
+    .u8(grade.difficulty).string(grade.difficultyName).u8(grade.members.length);
+  for (const member of grade.members) w.u32(member.playerId).string(member.name).u32(member.job).u16(member.level);
+  return { objectId, type: DungeonMessageType.DUNGEON_GRADE, fields: w.toBytes() };
 }

@@ -33,6 +33,10 @@
 //   snapshot  SNAPSHOTTYPE_DUNGEON_LOOT 0x9A0E (owner 2026-12-08): u32 player id, name, BYTE chest kind, u32 item id, WORD
 //             count, BYTE upgrade, (VIP perks) BYTE the picker's VIP level (0 none); what a member of the clear got from a
 //             chest, to every member of it (a green chat line, a gold "[VIP]" one for a VIP's)
+//   snapshot  SNAPSHOTTYPE_DUNGEON_GRADE 0x9A0F (owner 2026-12-15, the dungeon grade): BYTE grade (0 C, 1 B, 2 A, 3 S, 4 SS,
+//             5 SSS), u32 seconds from the entry to the clear, WORD the player's own deaths, u32 world id, the dungeon's name,
+//             BYTE difficulty, its name, BYTE n, per member of the clear u32 id, name, u32 job, WORD level; right before the
+//             chest offer, only for a difficulty with SetGradeTimes
 
 import type { ArReader } from '../ar/ArReader';
 import { PacketType } from '../constants';
@@ -45,6 +49,7 @@ export const DungeonMessageType = {
   DUNGEON_GOAL: 0x9a0b, // owner 2026-12-02: the goal list, the elapsed time and the walls
   DUNGEON_BOSS: 0x9a0c, // owner 2026-12-06: a boss of the player's run appeared
   DUNGEON_LOOT: 0x9a0e, // owner 2026-12-08: what a member of the clear got from a chest
+  DUNGEON_GRADE: 0x9a0f, // owner 2026-12-15: the run's grade, before the chests
 } as const;
 
 /** A name's buffer as the World's strings are read elsewhere (`MAX_PLAYER`); reasons and dungeon names are shorter. */
@@ -139,6 +144,32 @@ export interface DungeonLoot {
   vip: number;
 }
 
+/** owner 2026-12-15: a run's grade, worst to best. */
+export type DungeonGradeLetter = 'C' | 'B' | 'A' | 'S' | 'SS' | 'SSS';
+const GRADE_LETTERS: readonly DungeonGradeLetter[] = ['C', 'B', 'A', 'S', 'SS', 'SSS'];
+
+/** owner 2026-12-15: DUNGEON_GRADE, the own player's grade of a cleared run and who cleared it. */
+export interface DungeonGrade {
+  grade: DungeonGradeLetter;
+  /** From the entry to the final kill. */
+  seconds: number;
+  /** The own player's deaths in the run. */
+  deaths: number;
+  worldId: number;
+  dungeon: string;
+  difficulty: number;
+  difficultyName: string;
+  /** Every member of the clear, the own player too. */
+  members: DungeonGradeMember[];
+}
+
+export interface DungeonGradeMember {
+  playerId: number;
+  name: string;
+  job: number;
+  level: number;
+}
+
 /** A line of the goal list: one monster kind of the current stage, its counted kills and how many the stage has. */
 export interface DungeonGoalLine {
   monster: number;
@@ -183,7 +214,8 @@ export type DungeonMessage =
       difficulty: number; difficultyName: string;
     }
   | { type: 'dungeonBoss'; monster: number; name: string }
-  | ({ type: 'dungeonLoot' } & DungeonLoot);
+  | ({ type: 'dungeonLoot' } & DungeonLoot)
+  | ({ type: 'dungeonGrade' } & DungeonGrade);
 
 /** The packets as the pretend servers read them (`decodeWorldPacket`). */
 export type DungeonPacket =
@@ -378,6 +410,23 @@ function readDungeonLoot(r: ArReader): DungeonMessage {
   return { type: 'dungeonLoot', playerId, name, kind, itemId, count, upgrade, vip };
 }
 
+function readDungeonGrade(r: ArReader): DungeonMessage {
+  const grade = pick(r, GRADE_LETTERS, 'grade');
+  const seconds = r.u32(), deaths = r.u16(), worldId = r.u32();
+  const dungeon = r.string(DUNGEON_NAME_BUFFER);
+  const difficulty = r.u8();
+  const difficultyName = r.string(NAME_BUFFER);
+  const count = r.u8();
+  const members: DungeonGradeMember[] = [];
+  for (let i = 0; i < count; i++) {
+    const playerId = r.u32();
+    const name = r.string(NAME_BUFFER);
+    const job = r.u32(), level = r.u16();
+    members.push({ playerId, name, job, level });
+  }
+  return { type: 'dungeonGrade', grade, seconds, deaths, worldId, dungeon, difficulty, difficultyName, members };
+}
+
 export const DUNGEON_READERS: ReadonlyArray<[number, (r: ArReader) => DungeonMessage]> = [
   [DungeonMessageType.DUNGEON_LIST, readDungeonList],
   [DungeonMessageType.DUNGEON_READY, readDungeonReady],
@@ -386,4 +435,5 @@ export const DUNGEON_READERS: ReadonlyArray<[number, (r: ArReader) => DungeonMes
   [DungeonMessageType.DUNGEON_GOAL, readDungeonGoal],
   [DungeonMessageType.DUNGEON_BOSS, readDungeonBoss],
   [DungeonMessageType.DUNGEON_LOOT, readDungeonLoot],
+  [DungeonMessageType.DUNGEON_GRADE, readDungeonGrade],
 ];
