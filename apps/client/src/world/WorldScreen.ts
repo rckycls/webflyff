@@ -3046,6 +3046,7 @@ export class WorldScreen {
       say: (tid) => this.say(tid),
       confirm: (text, ok) => messageBox.open(text, 'okCancel', ok),
       send: (floor) => session.sendHeavenTowerTeleport(floor),
+      assistPaired: () => this.advanceAssist?.pair?.state === 2, // custom (owner 2026-12-12): EX Floor 1
     }, this.hudArt!, doc);
     // 2026-11-11: the Lord system (lord/lordHud.ts): the Lord Manager's windows, the Lord Skill window, the event icons
     this.lordHud = new LordHud({

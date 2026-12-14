@@ -68,6 +68,8 @@ export interface HeavenTowerHost {
   confirm(text: string, ok: () => void): void;
   /** `SendTeleportToHeavenTower( floor )`, floors 1 to 5 and 7 (EX Floor 1). */
   send(floor: number): void;
+  /** custom (owner 2026-12-12): whether the player has an Assist paired, which follows into EX Floor 1 for a second fee. */
+  assistPaired(): boolean;
 }
 
 /** The catalog's text of a line; "Do not Enter." is its seventh. */
@@ -150,7 +152,9 @@ export class HeavenTowerWindow {
   /** The entrance box's words. */
   private question(line: number): string {
     if (line === EX_FLOOR) {
-      return `EX Floor 1 is for level ${EX_FLOOR_MIN_LEVEL} and up. Do you want to enter for ${EX_FLOOR_COST.toLocaleString('en-US')} penya?`;
+      const cost = `${EX_FLOOR_COST.toLocaleString('en-US')} penya`;
+      const assist = this.host.assistPaired() ? ` Your Assist comes along for another ${cost}.` : '';
+      return `EX Floor 1 is for level ${EX_FLOOR_MIN_LEVEL} and up. Do you want to enter for ${cost}?${assist}`;
     }
     const message = this.host.text(`${floorTid(line)}_MSG`);
     return line === SECRET_ROOM ? message : formatText(message, [FLOOR_COSTS[line]!]);

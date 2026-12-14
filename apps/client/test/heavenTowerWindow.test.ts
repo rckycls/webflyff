@@ -30,7 +30,7 @@ const press = (row: HTMLElement): void => {
   row.click();
 };
 
-function rig() {
+function rig(assistPaired = false) {
   const said: string[] = [], sent: number[] = [];
   let box: { text: string; ok: () => void } | null = null;
   const host: HeavenTowerHost = {
@@ -38,6 +38,7 @@ function rig() {
     say: (tid) => void said.push(tid),
     confirm: (text, ok) => { box = { text, ok }; },
     send: (floor) => void sent.push(floor),
+    assistPaired: () => assistPaired,
   };
   const window = new HeavenTowerWindow(host, art, document);
   document.body.append(window.element);
@@ -104,6 +105,15 @@ describe('the Forsaken Tower window (CWndHeavenTower)', () => {
     r.box()!.ok();
     expect(r.sent).toEqual([7]);
     expect(r.window.isOpen).toBe(false);
+  });
+
+  it('custom (owner 2026-12-12): with an Assist paired, EX Floor 1 says its second 10,000,000 before it is paid; the old floors do not', () => {
+    const r = rig(true);
+    r.window.open();
+    press(r.rows()[6]!);
+    expect(r.box()!.text).toBe('EX Floor 1 is for level 120 and up. Do you want to enter for 10,000,000 penya? Your Assist comes along for another 10,000,000 penya.');
+    press(r.rows()[2]!);
+    expect(r.box()!.text).toBe('You need to pay 50000 penya to enter floor B3.');
   });
 
   it('takes no click without its own press: the opening tap of a phone lands on a line as a click alone', () => {
