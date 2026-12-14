@@ -19,7 +19,9 @@ import {
   NpcWindow, drawSlotIcon, freeOf, onSlotPress, propOf, setDescription, slotBox, takeDrops,
 } from './npcWindowKit';
 import type { BagPress, NpcWindowHost } from './npcWindowKit';
-import { MOONSTONES, SUNSTONES, mixCount, mixEndLine, mixFill, mixMax } from './mixBulk';
+import {
+  MOONSTONES, SUNSTONES, mixCount, mixEndLine, mixFill, mixMax, mixPlan, MixPace,
+} from './mixBulk';
 import type { MixRow, MixStack, MixStop } from './mixBulk';
 import { gemKind } from './ultimateRules';
 
@@ -81,9 +83,10 @@ export const MIX_JEWEL_CONFIRM: ResLayout = {
  * custom (owner 2026-12-02, "Bulk shining oricalkum creation feature"): a count box and Max (what the bag's stones allow)
  * over START. Owner, later that day ("Start and Make is kinda confusing ... Just use start button and no make button"):
  * START makes the count box's number. One (the box's 1) is V15's START, the slots' empty ones filled from the bag first.
- * More are a run: START's request again after each answer, the slots filled from the bag each time (mixBulk.ts
- * `mixFill`), START showing Stop (ButtStop.bmp) while it runs; it stops on any answer but success (a full bag says so),
- * and its line counts the makes, then says "Made N Shining Oricalkum.". A stone put in with Shift fills its whole row
+ * More are a run: START's request once a make. Owner 2026-12-14 ("Make this instant create"): all sent at once, their ids
+ * worked out ahead (mixBulk.ts `mixPlan`), past 200 at 50 a second (`MixPace`), START showing Stop (ButtStop.bmp) until
+ * the last answer; an answer but success sends no more (a full bag says so), and its line counts the makes, then says
+ * "Made N Shining Oricalkum.". A stone put in with Shift fills its whole row
  * ("Use shift to fill whole row"). Max is START's picture with its own word (hud/button.ts `wordButton`).
  */
 export class MixJewelWindow extends NpcWindow {
@@ -92,8 +95,18 @@ export class MixJewelWindow extends NpcWindow {
   /** `m_bStart`: START sent, not answered. */
   private sent = false;
   private confirm: ResWindow | null = null;
-  /** custom (owner 2026-12-02): the run: the makes asked, the made, Stop pressed; null when none runs. */
-  private bulk: { target: number; made: number; stop: boolean } | null = null;
+  /**
+   * custom (owner 2026-12-02): the run: the makes asked, the requests not yet sent, the sent without an answer, the made,
+   * Stop pressed, why an answer refused; null when none runs.
+   */
+  private bulk: {
+    target: number; waiting: number[][]; flight: number; made: number; stop: boolean; failed: MixStop | null;
+  } | null = null;
+  /** custom (owner 2026-12-14): how fast a run's requests go, and the timer for the ones waiting. */
+  private readonly pace = new MixPace();
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  /** custom (owner 2026-12-14): answers still due for a run that a closed window ended. */
+  private stale = 0;
   /** custom (owner 2026-12-02): the line under START (a run's progress, its end), '' for the stones' Max. */
   private bulkLine = '';
   /** custom (owner 2026-12-02): the count box, kept over the window's openings. */
@@ -155,13 +168,14 @@ export class MixJewelWindow extends NpcWindow {
   /**
    * START (:19413-19469): ULTIMATE_MAKEITEM with the ten slots, disabled until the answer.
    * custom (owner 2026-12-02): the count box's number: one is V15's START, its empty slots filled from the bag first; more
-   * a run (`bulkSend`). While a run goes START is Stop, which ends it after the answer awaited.
+   * a run (`bulkSend`). While a run goes START is Stop, which sends no more; the ones already sent are still made.
    */
   start(): void {
     if (this.bulk !== null) {
       if (this.bulk.stop) return;
       this.bulk.stop = true;
-      this.bulkLine = `Stopping after ${this.bulk.made + 1} of ${this.bulk.target}...`;
+      this.bulk.waiting = [];
+      this.bulkLine = `Stopping after ${this.bulk.made + this.bulk.flight} of ${this.bulk.target}...`;
       this.draw();
       return;
     }
@@ -175,7 +189,13 @@ export class MixJewelWindow extends NpcWindow {
       return;
     }
     if (count > 1) {
-      this.bulk = { target: count, made: 0, stop: false };
+      this.fillEmpty();
+      if (this.slots.some((id) => id === null)) { // (the stones counted in Max fill them: never so)
+        this.draw();
+        return;
+      }
+      const waiting = mixPlan(this.slots as number[], this.stacks(true), count);
+      this.bulk = { target: count, waiting, flight: 0, made: 0, stop: false, failed: null };
       this.bulkSend();
       return;
     }
@@ -192,6 +212,10 @@ export class MixJewelWindow extends NpcWindow {
 
   /** `ReceiveResult` (:19487-19519): the slots emptied; success the confirm, failure and cancel close, a full bag says so. */
   onResult(result: number): void {
+    if (this.stale > 0) { // custom (owner 2026-12-14): an answer of a run that a closed window ended
+      this.stale--;
+      return;
+    }
     if (!this.isOpen) return;
     if (this.bulk !== null) {
       this.bulkResult(result); // custom (owner 2026-12-02): a run's answer
@@ -215,35 +239,48 @@ export class MixJewelWindow extends NpcWindow {
     return max;
   }
 
-  /** The next request of the run: the slots' empty ones filled from the bag as it is now; short of stones, the run ends. */
+  /** The run's requests that may go now (`MixPace`), the rest a moment later. */
   private bulkSend(): void {
     const bulk = this.bulk;
     if (bulk === null) return;
-    this.fillEmpty();
-    if (this.slots.some((id) => id === null)) {
-      this.bulkEnd('noStones');
-      return;
+    while (bulk.waiting.length > 0 && this.pace.take(Date.now())) {
+      this.host.send({ type: 'makeItem', itemIds: bulk.waiting.shift()! });
+      bulk.flight++;
     }
-    this.bulkLine = `Making ${bulk.made + 1} of ${bulk.target}...`;
+    if (bulk.waiting.length > 0 && this.timer === null) {
+      this.timer = setTimeout(() => {
+        this.timer = null;
+        this.bulkSend();
+      }, 100);
+    }
+    if (!bulk.stop) this.bulkProgress();
     this.draw();
-    this.host.send({ type: 'makeItem', itemIds: [...this.slots] as number[] });
+  }
+
+  private bulkProgress(): void {
+    const bulk = this.bulk!;
+    this.bulkLine = `Making ${Math.min(bulk.made + 1, bulk.target)} of ${bulk.target}...`;
   }
 
   /**
-   * A run's answer: the slots let go (their stones are gone, or the World kept them); success counts and sends the next
-   * (the bag's changes came before it); anything else ends the run.
+   * A run's answer: the slots let go (their stones are gone, or the World kept them). Success counts; anything else sends
+   * no more, and is what the line says once every sent request is answered.
    */
   private bulkResult(result: number): void {
     const bulk = this.bulk!;
     this.emptySlots();
-    if (result !== UltimateResult.SUCCESS) {
-      this.bulkEnd(result === UltimateResult.INVENTORY ? 'bagFull' : 'refused');
+    bulk.flight--;
+    if (result === UltimateResult.SUCCESS) bulk.made++;
+    else if (bulk.failed === null) {
+      bulk.failed = result === UltimateResult.INVENTORY ? 'bagFull' : 'refused';
+      bulk.waiting = [];
+    }
+    if (bulk.flight > 0 || bulk.waiting.length > 0) {
+      if (!bulk.stop) this.bulkProgress();
+      this.draw();
       return;
     }
-    bulk.made++;
-    if (bulk.made >= bulk.target) this.bulkEnd(null);
-    else if (bulk.stop) this.bulkEnd('stopped');
-    else this.bulkSend();
+    this.bulkEnd(bulk.failed ?? (bulk.made >= bulk.target ? null : bulk.stop ? 'stopped' : 'noStones'));
   }
 
   /** The run's end: its line "Made N Shining Oricalkum." (and why it stopped early); the confirm too when any was made. */
@@ -347,7 +384,11 @@ export class MixJewelWindow extends NpcWindow {
   protected reset(): void {
     this.emptySlots();
     this.sent = false;
-    this.bulk = null; // custom (owner 2026-12-02): a closed window ends its run (an answer still on its way is dropped)
+    // custom (owner 2026-12-02): a closed window ends its run; (owner 2026-12-14) its answers still on their way are dropped
+    this.stale += this.bulk?.flight ?? 0;
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timer = null;
+    this.bulk = null;
     this.bulkLine = '';
   }
 

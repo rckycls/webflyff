@@ -1,7 +1,7 @@
 // custom (owner 2026-12-02): the bulk Shining Oricalkum row's sums (items/mixBulk.ts).
 
 import { describe, expect, it } from 'vitest';
-import { mixCount, mixEndLine, mixFill, mixMax, mixPick } from '../src/world/items/mixBulk';
+import { mixCount, mixEndLine, mixFill, mixMax, mixPick, MIX_AT_ONCE, MixPace, mixPlan } from '../src/world/items/mixBulk';
 
 const SUN = 2035, SUN_EVENT = 2082, MOON = 2036, MOON_EVENT = 2083;
 
@@ -88,5 +88,41 @@ describe('mixEndLine', () => {
     expect(mixEndLine(0, 'Shining Oricalkum', 'refused')).toBe('Made 0 Shining Oricalkum. The stones were refused.');
     expect(mixEndLine(2, 'Shining Oricalkum', 'stopped')).toBe('Made 2 Shining Oricalkum. You stopped it.');
     expect(mixEndLine(4, 'Shining Oricalkum', 'noStones')).toBe('Made 4 Shining Oricalkum. Not enough stones left.');
+  });
+});
+
+describe('mixPlan (custom 2026-12-14: a whole run\'s requests, ahead of their answers)', () => {
+  const stacks = () => [{ objectId: 3, itemId: 2035, free: 11 }, { objectId: 4, itemId: 2082, free: 4 }, { objectId: 9, itemId: 2036, free: 15 }];
+
+  it('takes the first from the slots, then from what each leaves, smallest stacks first', () => {
+    expect(mixPlan([3, 3, 3, 3, 3, 9, 9, 9, 9, 9], stacks(), 3)).toEqual([
+      [3, 3, 3, 3, 3, 9, 9, 9, 9, 9],
+      [4, 4, 4, 4, 3, 9, 9, 9, 9, 9],
+      [3, 3, 3, 3, 3, 9, 9, 9, 9, 9],
+    ]);
+  });
+
+  it('goes as far as the stacks go, and leaves them as they were', () => {
+    const own = stacks();
+    expect(mixPlan([3, 3, 3, 3, 3, 9, 9, 9, 9, 9], own, 9)).toHaveLength(3);
+    expect(own).toEqual(stacks());
+  });
+});
+
+describe('MixPace (the gateway\'s packet budget, 400 at once and 100 a second, kept under)', () => {
+  it('lets 200 go at once, then 50 a second, never saving up more than 200', () => {
+    const pace = new MixPace();
+    let n = 0;
+    while (pace.take(1000)) n++;
+    expect(n).toBe(MIX_AT_ONCE);
+    expect(MIX_AT_ONCE).toBe(200);
+    expect(pace.take(1010)).toBe(false);
+    expect(pace.take(1020)).toBe(true);
+    n = 0;
+    while (pace.take(2020)) n++;
+    expect(n).toBe(50);
+    n = 0;
+    while (pace.take(1_000_000)) n++;
+    expect(n).toBe(200);
   });
 });
