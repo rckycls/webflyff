@@ -36,6 +36,8 @@ import {
   leanFor, riderMotion, riseCurve, wolfTimeScale,
 } from '../mount/groundMount';
 import type { MountFit, WolfMotion } from '../mount/groundMount';
+import { HOVER, boardMountOf } from '../mount/boardMounts';
+import type { BoardMount } from '../mount/boardMounts';
 import { findMountBones, holdWolf, saddleOf, seatRider, straddle, unstraddle } from '../mount/mountRig';
 import type { MountBones } from '../mount/mountRig';
 import { detailLevelOf } from './moverDetail';
@@ -210,6 +212,7 @@ interface View {
    * lean (degrees), how far getting on has gone (0 to 1), the saddle (eased), and the bones the rider is posed by.
    */
   mount: {
+    item: number; time: number; // 2026-12-14: whose mount it is, and how long it has been ridden (the hover's bob)
     model: MountModel | null; playing: WolfMotion | null; still: number;
     yaw: number | null; bank: number; lean: number; rise: number; gallop: number; back: number | null;
     saddle: Vector3 | null; bones: MountBones | null;
@@ -287,8 +290,8 @@ export interface MoverViewsOptions {
    * 2026-11-18 (ground mount): whether a player rides the ground mount (`isGroundMounted`), and the model of its creature
    * (a new one each call, `loadMountModel`); without both no mount is drawn.
    */
-  mountedOf?: (mover: Mover) => boolean;
-  loadMount?: () => Promise<MountModel>;
+  mountedOf?: (mover: Mover) => number | null; // 2026-12-14: the mount's item (`boardMounts.ts`), null on foot
+  loadMount?: (item: number) => Promise<MountModel>;
   /**
    * 2026-11-26 (wing cape cards, custom): how a mover's wing cape glows (the cards in it and their kind,
    * `items/wingCards.ts`); none without it.
@@ -789,18 +792,17 @@ export class MoverViews {
     const { mover } = view;
     const load = this.options.loadMount;
     const want = load !== undefined && (mover.added.index === MI_MALE || mover.added.index === MI_FEMALE)
-      && (this.options.mountedOf?.(mover) ?? false);
-    if (want === (view.mount !== null)) return;
-    if (!want) {
-      this.dropMount(view);
-      return;
-    }
+      ? this.options.mountedOf?.(mover) ?? null : null;
+    if (want === (view.mount?.item ?? null)) return;
+    if (view.mount !== null) this.dropMount(view);
+    if (want === null) return;
     const mount: NonNullable<View['mount']> = {
+      item: want, time: 0,
       model: null, playing: null, still: 0, yaw: null, bank: 0, lean: 0, rise: 0, gallop: 0, back: null, saddle: null,
       bones: null,
     };
     view.mount = mount;
-    const task = load!().then(
+    const task = load!(want).then(
       (model) => {
         if (view.mount !== mount || view.gone || this.disposed) {
           model.release(); // got off, gone or disposed while it loaded
@@ -866,6 +868,11 @@ export class MoverViews {
     const mount = view.mount;
     const model = mount?.model;
     if (!mount || !model) return;
+    const board = boardMountOf(mount.item);
+    if (board !== undefined) {
+      this.seatBoard(view, mount, model, board, dt); // 2026-12-14
+      return;
+    }
     const fit = fitOf(view);
     const act = view.mover.act;
     const moving = isMoving(act.state);
@@ -903,12 +910,8 @@ export class MoverViews {
     this.seatMount(view, mount, model, fit, dt);
   }
 
-  /**
-   * 2026-11-18, round 2 (`MOUNT_FEEL`): the pair turned toward the facing and banked, the wolf grown in, and the rider
-   * seated on the saddle, leaning and rocking, its legs astride. After both mixers' frames.
-   */
-  private seatMount(view: View, mount: NonNullable<View['mount']>, model: MountModel, fit: MountFit, dt: number): void {
-    const act = view.mover.act;
+  /** 2026-11-18, round 2 (`MOUNT_FEEL`): the pair turned toward the facing over a moment and banked into the turn. */
+  private turnMount(view: View, mount: NonNullable<View['mount']>, dt: number): void {
     const facing = view.scrAngle;
     const yaw = mount.yaw === null ? facing : easeAngle(mount.yaw, facing, dt, MOUNT_FEEL.turnSeconds);
     const rate = mount.yaw === null || dt <= 0 ? 0 : angleDelta(mount.yaw, yaw) / dt;
@@ -917,6 +920,30 @@ export class MoverViews {
     view.holder.rotation.y = yaw * RAD;
     view.holder.rotation.z = -mount.bank * RAD; // into the turn: a left turn (the facing growing) tips toward +x, the left
     mount.rise = Math.min(1, mount.rise + dt / MOUNT_FEEL.riseSeconds);
+  }
+
+  /**
+   * 2026-12-14 (`boardMounts.ts`): an extra mount and its rider, together: hovering at the mount's lift with a slow bob,
+   * turned and banked, growing in. The rider's own pose seats it; nothing of it is turned.
+   */
+  private seatBoard(view: View, mount: NonNullable<View['mount']>, model: MountModel, board: BoardMount, dt: number): void {
+    model.mixer.update(dt);
+    this.turnMount(view, mount, dt);
+    mount.time += dt;
+    const risen = riseCurve(mount.rise);
+    const y = board.lift * risen + HOVER.height * Math.sin((2 * Math.PI * mount.time) / HOVER.seconds);
+    model.object.scale.setScalar(board.scale * (MOUNT_FEEL.riseFrom + (1 - MOUNT_FEEL.riseFrom) * risen));
+    model.object.position.set(0, y, 0);
+    view.model?.root.position.set(0, y, 0);
+  }
+
+  /**
+   * 2026-11-18, round 2 (`MOUNT_FEEL`): the pair turned toward the facing and banked, the wolf grown in, and the rider
+   * seated on the saddle, leaning and rocking, its legs astride. After both mixers' frames.
+   */
+  private seatMount(view: View, mount: NonNullable<View['mount']>, model: MountModel, fit: MountFit, dt: number): void {
+    const act = view.mover.act;
+    this.turnMount(view, mount, dt);
     const grown = MOUNT_FEEL.riseFrom + (1 - MOUNT_FEEL.riseFrom) * riseCurve(mount.rise);
     model.object.scale.setScalar(fit.wolfScale * grown);
     const rider = view.model;

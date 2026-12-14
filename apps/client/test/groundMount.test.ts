@@ -37,9 +37,9 @@ describe('who rides', () => {
 
 describe('the run with the mount', () => {
   it('is GetSpeed\'s DST_SPEED +80 in floats (2026-12-09: x1.2 the old +50), the table\'s run without it', () => {
-    expect(mountedSpeed(f32(0.1), true)).toBe(f32(f32(0.1) * f32(1.8)));
-    expect(mountedSpeed(f32(0.1), true) / (0.1 * 1.5)).toBeCloseTo(1.2, 5);
-    expect(mountedSpeed(f32(0.1), false)).toBe(f32(0.1));
+    expect(mountedSpeed(f32(0.1), GROUND_MOUNT_ITEM)).toBe(f32(f32(0.1) * f32(1.8)));
+    expect(mountedSpeed(f32(0.1), GROUND_MOUNT_ITEM) / (0.1 * 1.5)).toBeCloseTo(1.2, 5);
+    expect(mountedSpeed(f32(0.1), null)).toBe(f32(0.1));
   });
 });
 
@@ -63,7 +63,7 @@ describe('the wolf\'s walk', () => {
     expect(wolfTimeScale(run, ObjSta.BMOVE, 0, 1.5)).toBe(0.6);
     expect(wolfTimeScale(1, ObjSta.FMOVE, 0, 1.5)).toBe(2.5);
     // 2026-12-09: a player's run (0.1) on the +80 mount, 0.18 a step: the walk plays 1.6 times, under the 2.5 cap
-    expect(wolfTimeScale(mountedSpeed(f32(0.1), true), ObjSta.FMOVE, 0, 1.5)).toBeCloseTo(0.18 / (0.075 * 1.5), 5);
+    expect(wolfTimeScale(mountedSpeed(f32(0.1), GROUND_MOUNT_ITEM), ObjSta.FMOVE, 0, 1.5)).toBeCloseTo(0.18 / (0.075 * 1.5), 5);
   });
 });
 

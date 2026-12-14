@@ -10,7 +10,7 @@
 // Rules, first match wins:
 //   1. The model has its own bones                                   -> own
 //   2. No skin object and no object hung from a bone                 -> none
-//   3. part_m* / part_male*  -> mvr_male;  part_f* / part_female*    -> mvr_female
+//   3. part_m* / part_male*  -> mvr_male;  part_f* / part_female*    -> mvr_female   (2026-12-14: also after cFlyFF's part_cf_)
 //   4. <model>.chr exists                                            -> chr
 //   5. otherwise: "skinned model without skeleton" (thrown; the stage reports the model as failed)
 //
@@ -37,8 +37,8 @@ export function skeletonFor(o3dBase: string, model: O3dModel, has: (chrBase: str
   );
   if (!usesBones) return { kind: 'none' };
   const base = o3dBase.toLowerCase();
-  if (/^part_(m|male)/.test(base)) return { kind: 'chr', chr: 'mvr_male' };
-  if (/^part_(f|female)/.test(base)) return { kind: 'chr', chr: 'mvr_female' };
+  if (/^part_(cf_)?(m|male)/.test(base)) return { kind: 'chr', chr: 'mvr_male' };
+  if (/^part_(cf_)?(f|female)/.test(base)) return { kind: 'chr', chr: 'mvr_female' };
   if (has(base)) return { kind: 'chr', chr: base };
   throw new Error(
     `skinned model without skeleton: ${o3dBase} uses bones, but has none of its own and there is no ${base}.chr`,

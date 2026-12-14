@@ -25,7 +25,7 @@ import type { FlightRide } from './sim/flight';
 import type { SimMover } from './sim/moverRules';
 import { Dst, FISTS, NO_ADJUST, attackSpeed, maxHitPoint, monsterMaxHitPoint } from './sim/params';
 import { lordSkill } from './lord/lordData';
-import { GROUND_MOUNT_ITEM, mountedSpeed } from './mount/groundMount';
+import { mountItemOf, mountedSpeed } from './mount/groundMount';
 
 const f32 = Math.fround;
 
@@ -36,7 +36,7 @@ const f32 = Math.fround;
  */
 function syncMountSpeed(m: Mover): void {
   if (m.isSelf || m.added.player === undefined) return;
-  m.act.body.speed = mountedSpeed(m.baseSpeed, m.buffs.has(0, GROUND_MOUNT_ITEM));
+  m.act.body.speed = mountedSpeed(m.baseSpeed, mountItemOf(m.buffs));
 }
 
 /** 2026-12-03 (skill-states): `RANK_MIDBOSS`, `RANK_SUPER` (`Resource/defineAttribute.h:163-165`): no stun takes them. */

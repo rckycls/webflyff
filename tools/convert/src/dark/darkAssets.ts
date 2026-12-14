@@ -58,11 +58,16 @@ function remap(indices: number, map: readonly number[]): number {
  * whatever the end colours' order.
  */
 export function darkenColorBlock(view: DataView, at: number, tint: Tint, alwaysFour: boolean): void {
+  recolorColorBlock(view, at, (c) => scale565(c, tint), alwaysFour);
+}
+
+/** `darkenColorBlock` with the new colour of each end colour given by `map`. */
+function recolorColorBlock(view: DataView, at: number, map: (c: number) => number, alwaysFour: boolean): void {
   const c0 = view.getUint16(at, true);
   const c1 = view.getUint16(at + 2, true);
   const indices = view.getUint32(at + 4, true);
-  const n0 = scale565(c0, tint);
-  const n1 = scale565(c1, tint);
+  const n0 = map(c0);
+  const n1 = map(c1);
   let out: [number, number, number];
   if (alwaysFour || c0 > c1) {
     if (n0 > n1 || (alwaysFour && n0 === n1)) out = [n0, n1, indices];
@@ -87,6 +92,56 @@ function maskShift(mask: number): number {
 
 /** A darker copy of a `.dds` file (any DXT1-5 or uncompressed RGB layout); `file` labels errors. */
 export function darkenDds(bytes: Uint8Array, tint: Tint, file: string): Uint8Array {
+  const factors = [tint.r, tint.g, tint.b];
+  return recolorDds(bytes, {
+    c565: (c) => scale565(c, tint),
+    pixel: (values, maxes) => values.map((value, c) => channel(value, maxes[c]!, factors[c]!)),
+  }, file);
+}
+
+// custom (owner 2026-12-14): the golden mounts. A colour becomes the gold of its own brightness, so the painted detail
+// (edges, shading, patterns) stays; the alpha is left as it is.
+/** Gold by brightness, from shadow to highlight: `[brightness, r, g, b]`, brightness 0..1, colours 0..255. */
+const GOLD_RAMP: ReadonlyArray<readonly [number, number, number, number]> = [
+  [0, 40, 20, 2], [0.25, 112, 66, 6], [0.5, 192, 132, 18], [0.72, 244, 192, 44], [0.88, 255, 228, 112],
+  [1, 255, 250, 214],
+];
+
+/** The gold of an RGB colour (0..255 each). */
+export function gold(r: number, g: number, b: number): [number, number, number] {
+  const light = ((0.299 * r + 0.587 * g + 0.114 * b) / 255) ** 0.8;
+  const i = Math.max(1, GOLD_RAMP.findIndex(([at]) => light <= at));
+  const [a0, r0, g0, b0] = GOLD_RAMP[i - 1]!;
+  const [a1, r1, g1, b1] = GOLD_RAMP[i]!;
+  const k = Math.min(1, (light - a0) / (a1 - a0));
+  const mix = (from: number, to: number): number => Math.round(from + (to - from) * k);
+  return [mix(r0, r1), mix(g0, g1), mix(b0, b1)];
+}
+
+/** A golden copy of a `.dds` file, of the same format and size; `file` labels errors. */
+export function goldDds(bytes: Uint8Array, file: string): Uint8Array {
+  return recolorDds(bytes, {
+    c565: (c) => {
+      const r5 = (c >> 11) & 31;
+      const g6 = (c >> 5) & 63;
+      const b5 = c & 31;
+      const [r, g, b] = gold((r5 << 3) | (r5 >> 2), (g6 << 2) | (g6 >> 4), (b5 << 3) | (b5 >> 2));
+      return (Math.round((r * 31) / 255) << 11) | (Math.round((g * 63) / 255) << 5) | Math.round((b * 31) / 255);
+    },
+    pixel: (values, maxes) => {
+      const [r, g, b] = values.map((value, c) => (value * 255) / maxes[c]!);
+      return gold(r!, g!, b!).map((value, c) => Math.round((value * maxes[c]!) / 255));
+    },
+  }, file);
+}
+
+/** A colour change: of a DXT end colour, and of an uncompressed pixel's r, g, b (each with its own maximum). */
+interface Recolor {
+  c565: (c: number) => number;
+  pixel: (values: number[], maxes: number[]) => number[];
+}
+
+function recolorDds(bytes: Uint8Array, recolor: Recolor, file: string): Uint8Array {
   const out = new Uint8Array(bytes);
   const view = new DataView(out.buffer, out.byteOffset, out.byteLength);
   if (out.byteLength < HEADER_BYTES || view.getUint32(0, true) !== MAGIC || view.getUint32(4, true) !== 124) {
@@ -101,12 +156,11 @@ export function darkenDds(bytes: Uint8Array, tint: Tint, file: string): Uint8Arr
     const block = dxt1 ? 8 : 16;
     const colorAt = dxt1 ? 0 : 8;
     if (payload % block !== 0) throw new Error(`${file}: ${payload} data bytes are not whole ${fourCC} blocks`);
-    for (let at = HEADER_BYTES; at < out.byteLength; at += block) darkenColorBlock(view, at + colorAt, tint, !dxt1);
+    for (let at = HEADER_BYTES; at < out.byteLength; at += block) recolorColorBlock(view, at + colorAt, recolor.c565, !dxt1);
     return out;
   }
   const bits = view.getUint32(88, true);
   const masks = [view.getUint32(92, true), view.getUint32(96, true), view.getUint32(100, true)];
-  const factors = [tint.r, tint.g, tint.b];
   const size = bits / 8;
   if (![2, 3, 4].includes(size) || masks.some((m) => m === 0)) {
     throw new Error(`${file}: uncompressed layout of ${bits} bits (masks ${masks.join(', ')}) is not handled`);
@@ -118,11 +172,9 @@ export function darkenDds(bytes: Uint8Array, tint: Tint, file: string): Uint8Arr
     for (let k = 0; k < size; k++) px |= out[at + k]! << (k * 8);
     px >>>= 0;
     let next = px;
-    for (let c = 0; c < 3; c++) {
-      const max = masks[c]! >>> shifts[c]!;
-      const value = (px & masks[c]!) >>> shifts[c]!;
-      next = ((next & ~masks[c]!) | (channel(value, max, factors[c]!) << shifts[c]!)) >>> 0;
-    }
+    const maxes = masks.map((mask, c) => mask >>> shifts[c]!);
+    const values = recolor.pixel(masks.map((mask, c) => (px & mask) >>> shifts[c]!), maxes);
+    for (let c = 0; c < 3; c++) next = ((next & ~masks[c]!) | (values[c]! << shifts[c]!)) >>> 0;
     for (let k = 0; k < size; k++) out[at + k] = (next >>> (k * 8)) & 0xff;
   }
   return out;

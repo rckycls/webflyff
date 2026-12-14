@@ -9,7 +9,7 @@
 
 import type { WebItemProp } from '@flyffweb/formats';
 import { useOf } from './premiumItems';
-import { GROUND_MOUNT_ITEM } from '../mount/groundMount';
+import { MOUNT_ITEMS } from '../mount/groundMount';
 
 /** `IK2_BLINKWING` (`Resource/defineItemkind.h:40`): the Town and place Blinkwings, and the Escape Blinkwing. */
 export const IK2_BLINKWING = 22;
@@ -81,7 +81,7 @@ export type Refusal = { kind: 'say'; tid: string; args?: string } | { kind: 'box
 export function useRefusal(check: UseCheck): Refusal | null {
   const { prop } = check;
   // 2026-11-18: on the ground mount its item gets off at once, moving or not, with no cast (CUser::DoUseGroundMount)
-  if (prop.id === GROUND_MOUNT_ITEM && check.mounted === true) return null;
+  if (MOUNT_ITEMS.includes(prop.id) && check.mounted === true) return null; // 2026-12-14: any mount item
   // IsUseItemReadyTime, for an item with a cast (DPClient.cpp:10326; Mover.cpp:2809-2824); one's own shop is not in
   // the browser
   if (prop.castMs !== undefined) {

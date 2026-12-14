@@ -27,6 +27,7 @@ import type { Stage } from '../run';
 import { textureKey } from '../textures/convertTexture';
 import { matchesOnly, runLimited } from '../util';
 import { writeCollision } from './collisionFiles';
+import { floorPart } from './floorPart';
 import { buildModelGlb } from './modelGlb';
 import { buildMotionGlb } from './motionGlb';
 import { skeletonFor, skeletonOfMotion } from './skeletonFor';
@@ -145,6 +146,7 @@ export async function convertModel(src: string, ctx: ModelsContext): Promise<voi
   }
 
   const base = stem(src);
+  model = floorPart(base, model); // custom (owner 2026-12-14): cFlyFF's butterfly wings, lifted to the back
   const choice = skeletonFor(base, model, ctx.skeletons.has);
   const skeleton = choice.kind === 'chr' ? await ctx.skeletons.get(choice.chr) : null;
   const missing = new Set<string>();
