@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { GAME_DATA_KEYS, SHOP_SOLD_KEY, WORLD_NO_FLY_KEY } from '@flyffweb/formats';
 import type { WebExpRow, WebItemProp, WebJob, WebMover, WebSkill } from '@flyffweb/formats';
 import { GameDataMissingError, loadGameData } from '../src/world/gameData';
-import { GROUND_MOUNT_ITEM } from '../src/world/mount/groundMount';
+import { MOUNT_ITEMS } from '../src/world/mount/groundMount';
 import { CRAFT_STONE } from '../src/world/items/craftCardRules';
 import { WING_CARDS } from '../src/world/items/wingCards';
 import { ACQUISITION_LOW_2H, AMPLIFICATION_ES_2H } from '../src/world/items/voteScrolls';
@@ -86,7 +86,7 @@ describe('loadGameData: the combat catalogs', () => {
     // Triple Awakening and the Scroll of Greater Smelting (custom, owner 2026-12-07), then the eight CBT carry-over boxes
     // 20308-20315 (custom, owner 2026-12-09)
     expect([...data.itemProps.keys()]).toEqual([
-      21, 22, GROUND_MOUNT_ITEM, CRAFT_STONE, ...WING_CARDS.map((card) => card.id), AMPLIFICATION_ES_2H, ACQUISITION_LOW_2H,
+      21, 22, ...MOUNT_ITEMS, CRAFT_STONE, ...WING_CARDS.map((card) => card.id), AMPLIFICATION_ES_2H, ACQUISITION_LOW_2H,
       QUIZ_GACHA_BOX, ...HIDE_SEEK_BOXES, TRIPLE_AWAKEN, GREATER_SMELT, ...CBT_BOX_PROPS.map((box) => box.id),
     ]);
     // custom (owner 2026-12-07): Hide and Seek's Openg, only in the server's Resource, is in the NPC map
@@ -111,7 +111,7 @@ describe('loadGameData: the combat catalogs', () => {
     // the sword once, the ground mount's item (2026-11-18), the Craft Stone (2026-11-19), the 4 wing cards (2026-11-26)
     // the 2 vote scrolls (2026-11-27), the OSF Premium Gacha Box (2026-11-30), Hide and Seek's 4 boxes (2026-12-07) and
     // the Triple Awakening and Greater Smelting scrolls (2026-12-07) and the 8 CBT carry-over boxes (2026-12-09)
-    expect(data.itemProps.size).toBe(24);
+    expect(data.itemProps.size).toBe(23 + MOUNT_ITEMS.length); // 2026-12-14: every mount item
     expect(data.itemProps.get(21)!.name).toBe('Later');
   });
 

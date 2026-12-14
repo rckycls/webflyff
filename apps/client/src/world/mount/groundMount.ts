@@ -19,6 +19,7 @@
 import type { WebItemProp } from '@flyffweb/formats';
 import { buffedSpeed } from '../sim/moverRules';
 import { Mta, ObjSta, ObjStaF } from '../sim/constants';
+import { BOARD_MOUNTS, boardMountOf } from './boardMounts';
 
 /** `II_SYS_SYS_SCR_GROUNDMOUNT01` (outer repo `Resource/defineItem.h`, after `II_PET_LAWOLF1`). */
 export const GROUND_MOUNT_ITEM = 20270;
@@ -71,10 +72,29 @@ export const GROUND_MOUNT_PROP: WebItemProp = {
   permanence: 1,
 };
 
-/** The catalog with the mount's item, added when the converted catalog lacks it. */
+/** 2026-12-14 (`boardMounts.ts`): an extra mount's item, the Grey Wolf Mount's under its own name and icon. */
+const BOARD_PROPS: readonly WebItemProp[] = BOARD_MOUNTS.map((m) => ({
+  ...GROUND_MOUNT_PROP,
+  id: m.item,
+  name: m.name,
+  description: `Use it to ride the ${m.name} on the ground, ${m.speed ?? GROUND_MOUNT_SPEED}% faster than on foot. Use `
+    + 'it again to get off. Attacking or using a skill throws you off. Only where flying is allowed.',
+  adjParams: [m.speed ?? GROUND_MOUNT_SPEED, -1, -1],
+  icon: `ui/item/cf_item_${m.model}.png`,
+}));
+
+/** The catalog with the mounts' items, added when the converted catalog lacks them. */
 export function withGroundMount(props: Map<number, WebItemProp>): Map<number, WebItemProp> {
-  if (!props.has(GROUND_MOUNT_ITEM)) props.set(GROUND_MOUNT_ITEM, GROUND_MOUNT_PROP);
+  for (const prop of [GROUND_MOUNT_PROP, ...BOARD_PROPS]) if (!props.has(prop.id)) props.set(prop.id, prop);
   return props;
+}
+
+/** Every item that is a ground mount: the Grey Wolf's and the board models'. */
+export const MOUNT_ITEMS: readonly number[] = [GROUND_MOUNT_ITEM, ...BOARD_MOUNTS.map((m) => m.item)];
+
+/** The mount item whose buff the mover has, or null. */
+export function mountItemOf(buffs: MountedMover['buffs']): number | null {
+  return MOUNT_ITEMS.find((item) => buffs.has(BUFF_ITEM, item)) ?? null;
 }
 
 /** What `isGroundMounted` reads of a mover. */
@@ -89,7 +109,7 @@ export interface MountedMover {
  * shows it off at once, before the server's REMOVESKILLINFLUENCE comes back (the server throws it off for those).
  */
 export function isGroundMounted(mover: MountedMover): boolean {
-  if (!mover.buffs.has(BUFF_ITEM, GROUND_MOUNT_ITEM) || mover.hp <= 0) return false;
+  if (mountItemOf(mover.buffs) === null || mover.hp <= 0) return false;
   const { stateFlag, state } = mover.act;
   if (stateFlag & ObjStaF.FLY) return false;
   if (state & ObjSta.ATK_ALL) return false;
@@ -98,8 +118,8 @@ export function isGroundMounted(mover: MountedMover): boolean {
 }
 
 /** Another player's run: the table's, with the mount's DST_SPEED while mounted (`CMover::GetSpeed`). */
-export function mountedSpeed(baseSpeed: number, mounted: boolean): number {
-  return mounted ? buffedSpeed(baseSpeed, GROUND_MOUNT_SPEED) : baseSpeed;
+export function mountedSpeed(baseSpeed: number, mount: number | null): number {
+  return mount === null ? baseSpeed : buffedSpeed(baseSpeed, boardMountOf(mount)?.speed ?? GROUND_MOUNT_SPEED);
 }
 
 /** The mover's feet go forward or back (`OBJSTA_FMOVE`, `OBJSTA_BMOVE`). */

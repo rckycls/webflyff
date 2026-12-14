@@ -372,8 +372,9 @@ import { WorldIndicatorLayer } from './render/WorldIndicatorLayer';
 import { beautyLook, drawnHair, lookOf, ownWorn, sexChangeLook } from './render/looks';
 import type { MoverLook } from './render/looks';
 import { MoveMark } from './render/moveMark';
-import { firstMotion, loadHeldItems, loadMountModel, loadMoverModel, loadRideModel } from './render/moverModels';
-import { GROUND_MOUNT_ITEM, isGroundMounted } from './mount/groundMount';
+import { firstMotion, loadBoardMountModel, loadHeldItems, loadMountModel, loadMoverModel, loadRideModel } from './render/moverModels';
+import { isGroundMounted, mountItemOf } from './mount/groundMount';
+import { boardMountOf } from './mount/boardMounts';
 import { guildLine, nameShown, nameTagOf } from './render/nameTags';
 import { GuildCombatBook } from './guildCombat/guildCombatBook';
 import { GuildCombatHud } from './guildCombat/guildCombatHud';
@@ -1299,7 +1300,7 @@ export class WorldScreen {
       bubbles: () => this.speechBubbles?.list() ?? [],
       wingCapes: () => this.views?.wingCapes() ?? [], // 2026-11-17
       // 2026-11-18 (ground mount): the mounted players, their wolves drawn or not, and their run
-      mounts: () => [...(this.world?.movers.values() ?? [])].flatMap((m) => (m.buffs.has(0, GROUND_MOUNT_ITEM) ? [{
+      mounts: () => [...(this.world?.movers.values() ?? [])].flatMap((m) => (mountItemOf(m.buffs) !== null ? [{
         objectId: m.objectId, drawn: this.views?.mounted().includes(m.objectId) === true, speed: m.act.body.speed,
       }] : [])),
       water: () => this.stage?.waterMeshes() ?? [], // 2026-11-19 (water)
@@ -2005,8 +2006,11 @@ export class WorldScreen {
         alphaOf: (mover) => (this.siegeHidden(mover) ? 0 : bodyAlpha(mover, this.world?.self()?.added.player?.authorization ?? 0)),
         unpickable: (mover) => isInvisible(mover) || this.siegeHidden(mover),
         // 2026-11-18 (ground mount): a mounted player's wolf, with its rider seated on it
-        mountedOf: (mover) => isGroundMounted(mover),
-        loadMount: loadMountModel(services),
+        mountedOf: (mover) => (isGroundMounted(mover) ? mountItemOf(mover.buffs) : null),
+        loadMount: (item) => {
+          const board = boardMountOf(item);
+          return board ? loadBoardMountModel(services, board)() : loadMountModel(services)();
+        },
         wingGlowOf: (mover) => this.wingGlowOfMover(mover), // 2026-11-26 (wing cape cards)
       },
     );
@@ -6331,7 +6335,7 @@ this.follow(world, stage);
       flying: own !== undefined && (own.act.stateFlag & ObjStaF.FLY) !== 0,
       returnBuff: own?.buffs.list(now).some((b) => b.buffType === 0 && b.id === 10469) === true,
       // 2026-11-18: on the ground mount (its item then gets off at once, with no cast)
-      mounted: own?.buffs.has(0, GROUND_MOUNT_ITEM) === true,
+      mounted: own !== undefined && own !== null && mountItemOf(own.buffs) !== null,
       level: this.own?.level ?? own?.level ?? 1,
       worldFly: !(this.data?.noFlyWorlds.has(this.worldId) ?? false),
       landAttr: at === undefined ? HAttr.NONE : this.ground.landAttr(at[0], at[2]),

@@ -26,6 +26,7 @@ import { textureExKey } from '@flyffweb/formats';
 import type { AnimationClip, Material, Object3D, Texture } from 'three';
 import { AnimationMixer, Color, Group, Mesh, MeshBasicMaterial, SRGBColorSpace, SkinnedMesh } from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { BoardMount } from '../mount/boardMounts';
 import type { GameData } from '../gameData';
 import { heldModels } from './looks';
 import type { MoverLook } from './looks';
@@ -314,6 +315,27 @@ export function loadMountModel(
     }, () => {});
     const [stand, idle, walk] = await Promise.all([clip('stand'), clip('idle1'), clip('walk')]);
     return { object: character.root, mixer: character.mixer, motions: { stand, idle, walk }, release: () => character.release() };
+  };
+}
+
+/**
+ * 2026-12-14 (`mount/boardMounts.ts`): an extra ground mount's model, a new copy each call, with the model's own clips
+ * (its spinning parts) playing. It has no mount motions: only the mixer is advanced.
+ */
+export function loadBoardMountModel(
+  services: Pick<SceneServices, 'store' | 'loaders' | 'textures' | 'models' | 'motions'>, board: BoardMount,
+): () => Promise<MountModel> {
+  return async () => {
+    const key = `models/item_cf_${board.model}.glb`;
+    const copy = await loadModelCopy(services, key);
+    const keys = await applyTextures(copy.scene, services.textures);
+    const mixer = new AnimationMixer(copy.scene);
+    const gltf = await loadGltf(services.store, services.loaders.gltf, key);
+    for (const clip of gltf.animations) mixer.clipAction(loopMotion(clip).clip).play();
+    return {
+      object: copy.scene, mixer, motions: { stand: null, idle: null, walk: null },
+      release: alsoGiveBack(releaser(copy.scene, keys, services.textures), copy),
+    };
   };
 }
 
