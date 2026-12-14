@@ -18,6 +18,7 @@
 // ahead from the game's own models by scripts/renderJobPortraits.ts (src/icons/jobs/job<N>_<m|f>.png).
 
 import autoPlay from '../../icons/icon_autoplay.png';
+import mocoPet from '../../icons/itm_petmocomochi.png'; // custom (owner 2026-12-15): the Mocomochi buff pet's item
 import partyFinder from '../../icons/icon_partyfinder.png';
 import partyFinderBare from '../../icons/bare/icon_partyfinder.png';
 import guildFinder from '../../icons/icon_guildfinder.png';
@@ -130,6 +131,7 @@ export function jobPortraitKey(job: number, sex: number): string {
 
 /** The own icons' URLs (the build's), by their UI keys. */
 export const OWN_ICONS: ReadonlyMap<string, string> = new Map([
+  ['ui/item/itm_petmocomochi.png', mocoPet],
   ['ui/icon_siegeranking.png', siegeRanking],
   ['ui/bare/icon_siegeranking.png', siegeRankingBare],
   ['ui/icon_autoplay.png', autoPlay],

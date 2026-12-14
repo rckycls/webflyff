@@ -211,3 +211,13 @@ it('shows the list over the line; the highlight follows the typing, Enter or Tab
   expect(send).toHaveBeenCalledTimes(1);
   chat.dispose();
 });
+
+it('marks the server\'s own green game lines, which a phone then draws green like the desktop', () => {
+  const chat = new ChatWindow(vi.fn(), vi.fn()); document.body.append(chat.element);
+  chat.append('system', '', 'You received a pet.', undefined, 0xff00ff00);
+  chat.append('system', '', 'another line', undefined, 0xffffffff);
+  const [green, other] = [...chat.element.querySelectorAll<HTMLElement>('[role="log"] > div')];
+  expect(green!.dataset.tone).toBe('game');
+  expect(other!.dataset.tone).toBeUndefined();
+  chat.dispose();
+});

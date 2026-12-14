@@ -326,6 +326,17 @@ QUEST_BOSS_LV1
   });
 });
 
+describe('custom items the directory never shows', () => {
+  it('hides the Mini Mocomochi', () => {
+    const files = {
+      ...BASE_FILES,
+      'define.h': `${DEFINES}\n#define II_PET_MOCOMOCHI 20319`,
+      'propItem.txt': `${BASE_FILES['propItem.txt']}\n${itemRow('II_PET_MOCOMOCHI', 'MiniMoco', 1, 1, '=')}`,
+    };
+    expect(buildItemDirectory(resource(files), () => {}).hidden).toContain(20319);
+  });
+});
+
 describe('the stage\'s pieces', () => {
   it('the live rate: HighRateProfile\'s MonsterItem through its names, else Constant.inc', () => {
     expect(readItemRate('const float DropRate = 10.0f; // drops\nconst float MonsterItem = DropRate;', null)?.value).toBe(10);
