@@ -3,9 +3,9 @@
 // window, alone, with no box; a shortcut with no such icon keeps its text.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AppId } from '../src/world/hud/applets';
+import { APPLETS, AppId } from '../src/world/hud/applets';
 import type { UiArt } from '../src/world/hud/art';
-import { MOBILE_SHORTCUTS, MobileTools, iconCssSize, shortcutTip, startMenuName } from '../src/world/hud/mobileTools';
+import { ALL_SHORTCUTS, DEFAULT_SHORTCUTS, MOBILE_SHORTCUTS, MobileTools, iconCssSize, shortcutTip, startMenuName } from '../src/world/hud/mobileTools';
 
 const art = (have: (key: string) => boolean = () => true): UiArt => ({
   url: (key) => (have(key) ? `/assets/${key}` : ''),
@@ -73,6 +73,53 @@ describe('MOBILE_SHORTCUTS (2026-11-10, owner: the important windows of the Star
     expect(tools.buttons.map((b) => [b.getAttribute('aria-label'), b.dataset.rank])).toEqual(
       MOBILE_SHORTCUTS.map(({ label, rank }) => [label, String(rank)]),
     );
+    tools.dispose();
+  });
+});
+
+describe('MobileTools.arrange (custom, owner 2026-12-14: which icons show, at most 12, and their order)', () => {
+  const make = () => {
+    const tools = new MobileTools(art(), [
+      ...ALL_SHORTCUTS.map((shortcut) => ({ ...shortcut, id: shortcut.window, run: () => {} })),
+      { label: 'Stats', applet: null, run: () => {} },
+    ], document);
+    const extra = document.createElement('button');
+    extra.setAttribute('aria-label', 'Full Screen');
+    tools.element.append(extra);
+    document.body.append(tools.element);
+    const shown = () => [...tools.element.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'));
+    const columns = () => tools.element.style.getPropertyValue('--hud-shortcut-columns');
+    return { tools, shown, columns };
+  };
+
+  it('offers the other windows too, and shows the first 12 of the old row unless chosen otherwise', () => {
+    expect(ALL_SHORTCUTS.slice(0, 13)).toEqual(MOBILE_SHORTCUTS);
+    expect(ALL_SHORTCUTS.slice(13).map((s) => s.label)).toEqual([
+      'Status', 'Backpack', 'Quest Diary', 'Motion', 'Navigator', 'Chatting', 'Couple', 'Party Finder', 'Guild', 'Guild Finder',
+      'Quiz Event', 'Vote', 'Auto Play', 'Advance Assist', 'Awaken', 'Job Change', 'Private Shop', 'Housing', 'Quick Sell', 'Option',
+    ]);
+    expect(new Set(ALL_SHORTCUTS.map((s) => s.window)).size).toBe(ALL_SHORTCUTS.length);
+    expect(DEFAULT_SHORTCUTS).toEqual(MOBILE_SHORTCUTS.slice(0, 12).map((s) => s.window));
+  });
+
+  it('gives every offered window an icon', () => {
+    for (const { label, applet } of ALL_SHORTCUTS) expect(APPLETS.get(applet)?.icon, label).toBeTruthy();
+  });
+
+  it('holds only the chosen ones, in their order, Stats and Full Screen after them, six to a row', () => {
+    const { tools, shown, columns } = make();
+    tools.arrange(DEFAULT_SHORTCUTS);
+    expect(shown()).toEqual([...MOBILE_SHORTCUTS.slice(0, 12).map((s) => s.label), 'Stats', 'Full Screen']);
+    expect(columns()).toBe('6');
+    tools.arrange(['awaken', 'partyFinder', 'inventory']);
+    expect(shown()).toEqual(['Awaken', 'Party Finder', 'Bag', 'Stats', 'Full Screen']);
+    expect(columns()).toBe('3');
+    tools.arrange([]);
+    expect(shown()).toEqual(['Stats', 'Full Screen']);
+    expect(columns()).toBe('1');
+    // the list of the buttons keeps every one, in the order made (Stats last)
+    expect(tools.buttons).toHaveLength(ALL_SHORTCUTS.length + 1);
+    expect(tools.buttons.at(-1)!.getAttribute('aria-label')).toBe('Stats');
     tools.dispose();
   });
 });

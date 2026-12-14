@@ -97,7 +97,8 @@ import type { FlightStick } from './controls';
 import { FlightControl } from './flightControl';
 import type { FlightInput } from './flightControl';
 import { FlightButtons } from './hud/flightButtons';
-import { MOBILE_SHORTCUTS, MobileTools } from './hud/mobileTools';
+import { ALL_SHORTCUTS, DEFAULT_SHORTCUTS, MobileTools } from './hud/mobileTools';
+import { shownShortcuts } from './hud/shortcutOrder';
 import { FullscreenButton } from './hud/fullscreenButton';
 import { watchSecondFingerTaps } from './hud/secondFingerTaps';
 import { OWN_ICONS } from './hud/ownIcons';
@@ -2737,7 +2738,7 @@ export class WorldScreen {
     // shows the same icons, each with the task bar's applet tooltip ("[Hotkey H]": TID_GAME_TOOLTIP_HOTKEY)
     const overlayShown = this.page!.overlay.shown;
     const mobileTools = new MobileTools(this.hudArt!, [
-      ...MOBILE_SHORTCUTS.map(({ label, applet, window, rank }) => ({ label, applet, rank, run: () => this.openWindow(window) })),
+      ...ALL_SHORTCUTS.map(({ label, applet, window, rank }) => ({ id: window, label, applet, rank, run: () => this.openWindow(window) })),
       ...(overlayShown
         ? [{ label: 'Stats', applet: null, run: () => { statsButton!.ariaExpanded = String(this.page!.overlay.togglePanel()); } }]
         : []),
@@ -2752,6 +2753,7 @@ export class WorldScreen {
       homeScreenHint: (text) => this.messageBox?.open(text, 'ok', () => {}),
     });
     mobileTools.element.append(this.fullscreenButton.element);
+    this.applyShortcuts(); // custom (owner 2026-12-14): the player's own choice of icons and order
     // 2026-11-20 (owner, "allow opening a window while walking on mobile"): a second finger's tap on a button, a tab, a
     // window's close button... while the first walks clicks it (the phone's browser makes no click of it)
     this.stopSecondFingerTaps?.();
@@ -4669,6 +4671,11 @@ export class WorldScreen {
       ticketLeft: ticket === null ? null : keepLeft(ticket),
       pocketLeft: pocket === null ? null : keepLeft(pocket),
     };
+  }
+
+  /** custom (owner 2026-12-14): the top shortcuts the player shows (at most 12), in their order. */
+  private applyShortcuts(): void {
+    this.mobileTools?.arrange(shownShortcuts(ALL_SHORTCUTS.map((s) => s.window), DEFAULT_SHORTCUTS, this.gameOptions.shortcuts));
   }
 
   /**
@@ -7423,6 +7430,9 @@ this.follow(world, stage);
         break;
       case 'nearbyItems': case 'nearbyItemsSide': // custom (owner 2026-12-01): the Controls page's Nearby items list
         this.applyNearbyItems();
+        break;
+      case 'shortcuts': // custom (owner 2026-12-14): the Top Icons page
+        this.applyShortcuts();
         break;
       case 'statusAnimation': case 'inventoryAnimation': { // custom (owner 2026-12-02): the Video page's Animation checks
         // on: the next frame loads the model of an open window (syncLivePortraits); off: its model let go, and the still

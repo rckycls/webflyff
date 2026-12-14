@@ -28,6 +28,7 @@ import { createTooltip, positionItemDetails } from './itemDetails';
 import type { TooltipLine } from '../items/itemTooltip';
 import { MENU } from './taskBar';
 import type { TaskBarWindow } from './taskBar';
+import { MAX_SHORTCUTS } from './shortcutOrder';
 
 /** The Start menu's icons' size (Client/Icon/Icon_*.dds, 32 x 32). */
 const ICON_SIZE = 32;
@@ -43,6 +44,8 @@ export const bareIconKey = (file: string): string => themeKey(file).replace(/^ui
  * it shows (null: none, its text shows, its name its tooltip), its action, and its rank (`data-rank`).
  */
 export interface MobileTool {
+  /** Custom (owner 2026-12-14): the name its order and hiding are kept by (its window's); none, a fixed one (Stats). */
+  id?: string;
   label: string;
   applet: number | null;
   run: () => void;
@@ -84,6 +87,44 @@ export const MOBILE_SHORTCUTS: ReadonlyArray<{ label: string; applet: number; wi
   { label: 'Duration', applet: AppId.COMM_ITEM, window: 'itemTime', rank: 13 },
 ];
 
+/**
+ * Custom (owner 2026-12-14, "add the other icons like awaken, party finder etc as options"): the Start menu's other
+ * windows, offered on the Option window's Top Icons page, in the Start menu's order (those of its folders after its top
+ * lines'). None shows until ticked there.
+ */
+const EXTRA_SHORTCUTS: ReadonlyArray<{ label: string; applet: number; window: TaskBarWindow }> = [
+  { label: 'Status', applet: AppId.STATUS1, window: 'status' },
+  { label: 'Backpack', applet: 689, window: 'bagEx' },
+  { label: 'Quest Diary', applet: AppId.QUEST_EX_LIST, window: 'quests' },
+  { label: 'Motion', applet: 172, window: 'motion' },
+  { label: 'Navigator', applet: AppId.NAVIGATOR, window: 'navigator' },
+  { label: 'Chatting', applet: 1014, window: 'chat' },
+  { label: 'Couple', applet: 813, window: 'couple' },
+  { label: 'Party Finder', applet: AppId.PARTY_FINDER, window: 'partyFinder' },
+  { label: 'Guild', applet: 323, window: 'guild' },
+  { label: 'Guild Finder', applet: AppId.GUILD_FINDER, window: 'guildFinder' },
+  { label: 'Quiz Event', applet: AppId.QUIZ, window: 'quiz' },
+  { label: 'Vote', applet: AppId.VOTE, window: 'vote' },
+  { label: 'Auto Play', applet: AppId.AUTO_PLAY, window: 'autoPlay' },
+  { label: 'Advance Assist', applet: AppId.ADVANCE_ASSIST, window: 'advanceAssist' },
+  { label: 'Awaken', applet: AppId.AWAKEN, window: 'awaken' },
+  { label: 'Job Change', applet: AppId.QUICK_JOB_CHANGE, window: 'quickJob' },
+  { label: 'Private Shop', applet: 591, window: 'vendor' },
+  { label: 'Housing', applet: 811, window: 'housing' },
+  { label: 'Quick Sell', applet: AppId.QUICK_SELL, window: 'quickSell' },
+  { label: 'Option', applet: AppId.OPTIONEX, window: 'option' },
+];
+
+/** Custom (owner 2026-12-14): every window a top shortcut can be, as the Top Icons page lists them. */
+export const ALL_SHORTCUTS: ReadonlyArray<{ label: string; applet: number; window: TaskBarWindow; rank?: number }> =
+  [...MOBILE_SHORTCUTS, ...EXTRA_SHORTCUTS];
+
+/**
+ * Custom (owner 2026-12-14, "only show max of 12 icons"): the shortcuts shown unless chosen otherwise: the first 12 of
+ * `MOBILE_SHORTCUTS`, its two rows. Duration, the thirteenth, is ticked in another's place on the Top Icons page.
+ */
+export const DEFAULT_SHORTCUTS: readonly TaskBarWindow[] = MOBILE_SHORTCUTS.slice(0, MAX_SHORTCUTS).map(({ window }) => window);
+
 /** 2026-11-20: the Start menu's name of an applet's line (a folder's too, taskBar.ts MENU), or null for none there. */
 export function startMenuName(applet: number): string | null {
   for (const entry of MENU) {
@@ -114,10 +155,13 @@ export function shortcutTip(applet: number, label: string, hotkeyWord: string = 
 }
 
 /** The URL of an applet's icon without its frame, or with it before that convert; '' for none. */
-function appletIconUrl(art: UiArt, applet: number): string {
+export function appletIconUrl(art: UiArt, applet: number): string {
   const file = APPLETS.get(applet)?.icon ?? null;
   return file === null ? '' : art.url(bareIconKey(file)) || art.url(themeKey(file));
 }
+
+/** The shortcuts to a row (style.css); fewer shown narrow the rows to their number (`--hud-shortcut-columns`). */
+const COLUMNS = 6;
 
 /**
  * The icons' size in CSS px at a device pixel ratio: 32 device px times the ratio rounded to a whole number (at least 1), so
@@ -140,6 +184,8 @@ export class MobileTools {
   private readonly root: HTMLElement;
   /** The tooltip shown while the mouse is over an icon (2026-11-20), or null. */
   private tip: HTMLElement | null = null;
+  /** Custom (owner 2026-12-14): the shortcuts a player chooses from, by their names. */
+  private readonly named: ReadonlyMap<string, HTMLButtonElement>;
 
   constructor(private readonly art: UiArt, tools: readonly MobileTool[], private readonly doc: Document = document,
     private readonly hotkeyWord: string = HOTKEY_WORD) {
@@ -173,6 +219,7 @@ export class MobileTools {
       return button;
     });
     element.append(...this.buttons);
+    this.named = new Map(tools.flatMap(({ id }, i) => (id === undefined ? [] : [[id, this.buttons[i]!] as const])));
     this.element = element;
     this.view = doc.defaultView;
     this.root = doc.documentElement;
@@ -190,6 +237,25 @@ export class MobileTools {
       const on = labels.has(button.getAttribute('aria-label') ?? '');
       if (button.hasAttribute('data-alert') !== on) button.toggleAttribute('data-alert', on);
     }
+  }
+
+  /**
+   * custom (owner 2026-12-14): the toolbar holds the named shortcuts of `shown` only, in its order; the others (Stats, the
+   * full screen button appended after) stay after them. `buttons` keeps every one, in the order made.
+   */
+  arrange(shown: readonly string[]): void {
+    this.hideTip();
+    const named = new Set<Element>(this.named.values());
+    for (const button of named) button.remove();
+    const after = this.element.firstElementChild;
+    let count = 0;
+    for (const name of shown) {
+      const button = this.named.get(name);
+      if (button === undefined) continue;
+      this.element.insertBefore(button, after);
+      count += 1;
+    }
+    this.element.style.setProperty('--hud-shortcut-columns', String(Math.max(1, Math.min(COLUMNS, count))));
   }
 
   dispose(): void {

@@ -1300,6 +1300,13 @@ describe('APPLETS (CWndMgr::AddAllApplet, FuncApplet.cpp:178-301)', () => {
       expect(OWN_ICONS.get(`ui/bare/icon_${name}.png`), name).toMatch(new RegExp(`bare/icon_${name}\\.png$`));
     }
     expect(themeKey('Icon_AssistStay.png')).toBe('ui/icon_assiststay.png');
+    // custom (owner 2026-12-14, "create new icons for guild finder and party finder"): their own, no longer the party's
+    expect(APPLETS.get(AppId.PARTY_FINDER)!.icon).toBe('Icon_PartyFinder.png');
+    expect(APPLETS.get(AppId.GUILD_FINDER)!.icon).toBe('Icon_GuildFinder.png');
+    for (const name of ['partyfinder', 'guildfinder']) {
+      expect(OWN_ICONS.get(`ui/icon_${name}.png`), name).toMatch(new RegExp(`/icon_${name}\\.png$`));
+      expect(OWN_ICONS.get(`ui/bare/icon_${name}.png`), name).toMatch(new RegExp(`bare/icon_${name}\\.png$`));
+    }
     // custom (owner 2026-12-08): and the Quick Sell window's, its own icon
     expect(APPLETS.get(9023)).toEqual({ name: 'APP_QUICK_SELL', icon: 'Icon_QuickSell.png', desc: { text: 'Quick Sell' }, hotkey: null });
     for (const id of [9001, 9002, 9003, 9004, 9005, 9006, 9007, 9008, 9009, 9010, 9013, 9023]) {
@@ -1322,7 +1329,7 @@ describe('APPLETS (CWndMgr::AddAllApplet, FuncApplet.cpp:178-301)', () => {
     // (scripts/drawPostButtons.ts)
     expect(OWN_ICONS.get('ui/buttreadall.png')).toMatch(/buttreadall\.png$/);
     expect(OWN_ICONS.get('ui/buttdeleteread.png')).toMatch(/buttdeleteread\.png$/);
-    expect(OWN_ICONS.size).toBe(16 + 2 + 24 + 2 + 6 + 13 + 1 + 4 + 5 + 2 + 1 + 2 + 8 + 2 + 4); // 2026-12-08: Quiz Event, Dungeons, framed and not; Quick Sell, framed and not, and Advance Assist 3's four, framed and not; custom (owner 2026-12-07): the new scrolls' two item icons; 2026-12-06: the Dungeons window's Ivillis picture; 2026-12-02: Read All, Delete Read; 2026-12-01: the chest window's five chest pictures; the Dungeons window's four word buttons; 2026-11-28: Redeem Code, Item Directory, Vote, framed and not; 2026-11-30: Join
+    expect(OWN_ICONS.size).toBe(16 + 2 + 24 + 2 + 6 + 13 + 1 + 4 + 5 + 2 + 1 + 2 + 8 + 2 + 4 + 4); // 2026-12-14: the two Finders', framed and not; 2026-12-08: Quiz Event, Dungeons, framed and not; Quick Sell, framed and not, and Advance Assist 3's four, framed and not; custom (owner 2026-12-07): the new scrolls' two item icons; 2026-12-06: the Dungeons window's Ivillis picture; 2026-12-02: Read All, Delete Read; 2026-12-01: the chest window's five chest pictures; the Dungeons window's four word buttons; 2026-11-28: Redeem Code, Item Directory, Vote, framed and not; 2026-11-30: Join
     // 2026-11-29 (owner): the own item icons, the four wing cards' and the nine wing capes' (items/wingCards.ts)
     for (const card of ['str', 'dex', 'int', 'sta']) expect(OWN_ICONS.get(`ui/ownitem/wingcard_${card}.png`)).toMatch(/items\/wingcard_/);
     expect(OWN_ICONS.get('ui/ownitem/cape_itm_ridridwinfeather01.png')).toMatch(/items\/cape_itm_ridridwinfeather01\.png$/);

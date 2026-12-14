@@ -75,6 +75,15 @@
 // Applied at once (`OptionHost.display`) and kept. The desktop: 46 px a group down from Task Bar Keys' line; the phone:
 // the same first column.
 //
+// Custom (owner 2026-12-14, "Add option to show which icons only to show on top button shortcuts and change their
+// order"; "add the other icons like awaken, party finder etc as options, only show max of 12"): a fourth tab, "Top Icons"
+// (not Neuz's), for the top shortcuts (mobileTools.ts `ALL_SHORTCUTS`; options/gameOptions.ts `shortcuts`), applied at
+// once and kept. The shown ones (at most 12) stand first, two columns of six (the screen's two rows of six), each with a
+// tick (unticked, it leaves the screen) and two arrows that move it one place. The other windows follow with a tick each:
+// ticked, one comes last on the screen; with 12 shown they are greyed. Reset puts the first choice back. Stats and the
+// full screen button stay where they are. The desktop: the others under the shown, four columns; the phone: beside them,
+// two columns, in a box that scrolls.
+//
 // Custom (owner 2026-12-02, "character on T dont have animation (make this an option)", "Character Animation on inventory
 // not working (make this an option as well)"): the Video page's Animation row, two checks, both on by default: Status (T)
 // and Inventory, the own character playing its standing motion in the status window's face and the bag's body
@@ -93,6 +102,9 @@ import { place } from './button';
 import type { ControlRect } from './button';
 import { WindowFrame } from './frame';
 import { radioButton, sixFrameButton } from './radio';
+import { ALL_SHORTCUTS, DEFAULT_SHORTCUTS, appletIconUrl } from './mobileTools';
+import type { TaskBarWindow } from './taskBar';
+import { MAX_SHORTCUTS, moveShortcut, shownShortcuts, toggleShortcut } from './shortcutOrder';
 import type { RadioButton } from './radio';
 import { stepSlider } from './stepSlider';
 import type { StepSlider } from './stepSlider';
@@ -109,8 +121,8 @@ const PAGE = { x: TABS.left + 5, y: TABS.top };
 /** `rect.right -= 15`: the tab control's tiles and strip stop 15 px short of its right (WndControl.cpp:4326, :4223). */
 const SHORT = 15;
 /** The tabs (`TID_TOOLTIP_OPT_VIDEOAUDIO`, `TID_TOOLTIP_OPT_GAME`, WndOption.cpp:57-66); custom (2026-11-30) Controls. */
-const TAB_TITLES = ['Video', 'Game / Audio', 'Controls'] as const;
-type Tab = 0 | 1 | 2;
+const TAB_TITLES = ['Video', 'Game / Audio', 'Controls', 'Top Icons'] as const;
+type Tab = 0 | 1 | 2 | 3;
 /** MAX_SLIDER (WndOptionGame.cpp:9). */
 const MAX_STEP = 10;
 /** The custom controls' width: 458 - 348. */
@@ -587,6 +599,60 @@ function controlsPlacement(at: { x: number; y: number } | null): ControlsPlaceme
   return { statics, radios };
 }
 
+/** Custom (owner 2026-12-14): the Top Icons page's shortcuts by their window's name, as listed. */
+const SHORTCUT_NAMES = ALL_SHORTCUTS.map((shortcut) => shortcut.window);
+const ICONS_NOTE = 'Up to 12 icons, six to a row: the left column is the top row.';
+/** A row's height (shown, and the others), a heading's, the arrow buttons' width, Reset's, and the icon's size. */
+const ICON_ROW = 21;
+const OTHER_ROW = 20;
+const ICON_HEAD = 20;
+const ARROW = 20;
+const RESET_WIDTH = 72;
+const ROW_ICON = 16;
+/** The rows of a column of shown ones: a row on the screen. */
+const SHOWN_ROWS = 6;
+
+/** The page's columns: the shown ones' two, then the others' (under them, or beside them from `beside`). */
+interface IconsLayout {
+  /** The box that holds the rows, in the window's client area. */
+  box: ControlRect;
+  note: ControlRect;
+  shownWidth: number;
+  shownGap: number;
+  otherWidth: number;
+  otherGap: number;
+  otherColumns: number;
+  /** The others' left when beside the shown; null under them. */
+  beside: number | null;
+}
+
+/** The desktop's page at the other pages' columns, or the phone's (`at`, the tab control's top left, `height` tall). */
+function iconsLayout(at: { x: number; y: number; height: number } | null): IconsLayout {
+  if (at === null) {
+    return {
+      note: rectOf([8, 18, 470, 34]), box: { left: PAGE.x + 8, top: PAGE.y + 38, width: 462, height: 308 },
+      shownWidth: 222, shownGap: 18, otherWidth: 112, otherGap: 4, otherColumns: 4, beside: null,
+    };
+  }
+  const x = at.x + PHONE_PAD;
+  const y = at.y + PHONE_PAD;
+  const width = 4 * PHONE_COLUMN + 3 * PHONE_GAP;
+  const top = y + PHONE_HEADER + 4;
+  return {
+    note: { left: x, top: y, width, height: PHONE_HEADER },
+    box: { left: x, top, width, height: at.y + at.height - TAB_TILE_HEIGHT - 2 - top },
+    shownWidth: PHONE_COLUMN, shownGap: PHONE_GAP, otherWidth: PHONE_COLUMN, otherGap: PHONE_GAP, otherColumns: 2,
+    beside: 2 * (PHONE_COLUMN + PHONE_GAP),
+  };
+}
+
+/** A row of the Top Icons page. */
+interface ShortcutRow {
+  check: RadioButton;
+  up: HTMLButtonElement;
+  down: HTMLButtonElement;
+}
+
 /** What the window reads and changes. */
 export interface OptionHost {
   /** The sliders' steps and their setters; null when the page has no sound (the sliders greyed). */
@@ -639,8 +705,13 @@ export class OptionWindow {
   private graphicsSlider!: StepSlider;
   private graphicsStep!: HTMLElement;
   private reloadNote!: HTMLElement;
-  /** 2026-11-27 (display-options): the pages, the chosen tab (0 Video, 1 Game / Audio, 2026-11-30 2 Controls) and its strip. */
-  private readonly pages: readonly [HTMLElement, HTMLElement, HTMLElement];
+  /** 2026-11-27 (display-options): the pages, the chosen tab (0 Video, 1 Game / Audio, 2026-11-30 2 Controls, 2026-12-14 3 Top Icons) and its strip. */
+  private readonly pages: readonly [HTMLElement, HTMLElement, HTMLElement, HTMLElement];
+  /** Custom (owner 2026-12-14): the Top Icons page's rows by shortcut, its layout, headings and Reset. */
+  private readonly shortcutRows = new Map<TaskBarWindow, ShortcutRow>();
+  private iconLayout!: IconsLayout;
+  private shownHead!: HTMLElement;
+  private otherHead!: HTMLElement;
   private tab: Tab = 1;
   /** Custom (owner 2026-11-30): the Controls page's line under Task Bar Keys. */
   private slotKeysNote!: HTMLElement;
@@ -685,8 +756,10 @@ export class OptionWindow {
     const page = pageOf('game', TAB_TITLES[1]);
     const video = pageOf('video', TAB_TITLES[0]);
     const controls = pageOf('controls', TAB_TITLES[2]);
-    this.pages = [video, page, controls];
-    body.append(tiles, video, page, controls);
+    const icons = pageOf('icons', TAB_TITLES[3]);
+    this.pages = [video, page, controls, icons];
+    body.append(tiles, video, page, controls, icons);
+    this.buildIcons(icons, iconsLayout(this.mobile ? { ...phoneTabs, height: tabs.height } : null));
     this.buildVideo(video, videoAt);
     this.buildControls(controls, controlsPlacement(this.mobile ? phoneTabs : null));
 
@@ -770,6 +843,118 @@ export class OptionWindow {
     for (const pair of CONTROL_PAIRS) this.addPair(page, pair, at.radios.get(pair.id)!);
   }
 
+  /** Custom (owner 2026-12-14): the Top Icons page's lines, a row for each shortcut, and Reset. */
+  private buildIcons(page: HTMLElement, at: IconsLayout): void {
+    this.iconLayout = at;
+    const scroll = this.doc.createElement('div');
+    scroll.className = 'hud-option-scroll';
+    place(scroll, at.box);
+    this.shownHead = this.static('', { left: 0, top: 0, width: at.box.width - RESET_WIDTH, height: 18 }, 'shownHead');
+    this.otherHead = this.static('', { left: 0, top: 0, width: 1, height: 18 }, 'otherHead');
+    scroll.append(this.shownHead, this.otherHead);
+    page.append(this.static(ICONS_NOTE, at.note, 'iconsNote'), scroll);
+    const check0: ControlRect = { left: 0, top: 0, width: at.shownWidth, height: PHONE_HEADER };
+    for (const { window: name, label, applet } of ALL_SHORTCUTS) {
+      const check = sixFrameButton(this.doc, this.art, 'ButtCheck.bmp', 14, check0,
+        { role: 'checkbox', name: `Show ${label}`, label }, () => this.toggleIcon(name));
+      check.element.dataset.shortcut = name;
+      // the icon between the check's box and its name
+      const icon = this.doc.createElement('span');
+      icon.className = 'hud-option-shortcut-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.style.backgroundImage = `url(${JSON.stringify(appletIconUrl(this.art, applet))})`;
+      check.element.querySelector<HTMLElement>('.hud-radio-label')!.style.left = `${14 + 4 + ROW_ICON + 2}px`;
+      check.element.append(icon);
+      const arrow = (way: 'up' | 'down', by: -1 | 1): HTMLButtonElement => {
+        const button = this.arrowButton(way === 'up' ? '▲' : '▼', () => this.moveIcon(name, by));
+        button.dataset.shortcut = name;
+        button.dataset.move = way;
+        button.setAttribute('aria-label', `Move ${label} ${way}`);
+        return button;
+      };
+      const row = { check, up: arrow('up', -1), down: arrow('down', 1) };
+      this.shortcutRows.set(name, row);
+      scroll.append(check.element, row.up, row.down);
+    }
+    const reset = this.arrowButton('Reset', () => this.keepIcons(null));
+    reset.dataset.shortcutsReset = '';
+    place(reset, { left: (at.beside === null ? at.box.width : at.beside - at.shownGap) - RESET_WIDTH, top: 0, width: RESET_WIDTH, height: 18 });
+    scroll.append(reset);
+    this.showIcons();
+  }
+
+  /** A small pale button of the Top Icons page, which takes no focus, as the window's others take none. */
+  private arrowButton(text: string, press: () => void): HTMLButtonElement {
+    const button = this.doc.createElement('button');
+    button.type = 'button';
+    button.tabIndex = -1;
+    button.className = 'hud-option-move';
+    button.textContent = text;
+    button.addEventListener('mousedown', (event) => event.preventDefault());
+    button.addEventListener('click', press);
+    return button;
+  }
+
+  private shownIcons(): TaskBarWindow[] {
+    return shownShortcuts(SHORTCUT_NAMES, DEFAULT_SHORTCUTS, this.host.game.shortcuts);
+  }
+
+  private toggleIcon(name: TaskBarWindow): void {
+    this.keepIcons(toggleShortcut(this.shownIcons(), name));
+  }
+
+  private moveIcon(name: TaskBarWindow, by: -1 | 1): void {
+    this.keepIcons(moveShortcut(this.shownIcons(), name, by));
+  }
+
+  /** The shown ones set (null, the first choice), kept and applied, and the page shown as they are now. */
+  private keepIcons(shortcuts: readonly string[] | null): void {
+    this.host.game.shortcuts = shortcuts;
+    this.host.saveGame();
+    this.host.display('shortcuts');
+    this.showIcons();
+  }
+
+  /**
+   * The Top Icons page's rows: the shown ones in their order, six to a column, ticked, with their arrows (the ends'
+   * greyed); the others unticked, without, greyed once 12 are shown.
+   */
+  private showIcons(): void {
+    const at = this.iconLayout;
+    const shown = this.shownIcons();
+    const full = shown.length >= MAX_SHORTCUTS;
+    const text = (head: HTMLElement, value: string): void => { head.querySelector('.hud-res-static-text')!.textContent = value; };
+    text(this.shownHead, `On screen: ${shown.length} of ${MAX_SHORTCUTS}${full && at.beside === null ? '. Untick one to add another.' : ''}`);
+    text(this.otherHead, at.beside === null ? 'Other windows: tick to add' : full ? 'Untick one to add another' : 'Tick to add');
+    shown.forEach((name, i) => {
+      const row = this.shortcutRows.get(name)!;
+      const left = Math.trunc(i / SHOWN_ROWS) * (at.shownWidth + at.shownGap);
+      const top = ICON_HEAD + (i % SHOWN_ROWS) * ICON_ROW;
+      place(row.check.element, { left, top, width: at.shownWidth - 2 * ARROW - 8, height: PHONE_HEADER });
+      place(row.up, { left: left + at.shownWidth - 2 * ARROW - 4, top, width: ARROW, height: PHONE_HEADER });
+      place(row.down, { left: left + at.shownWidth - ARROW, top, width: ARROW, height: PHONE_HEADER });
+      row.check.checked = true;
+      row.check.disabled = false;
+      row.up.hidden = row.down.hidden = false;
+      row.up.disabled = i === 0;
+      row.down.disabled = i === shown.length - 1;
+    });
+    const left = at.beside ?? 0;
+    const headTop = at.beside === null ? ICON_HEAD + Math.min(SHOWN_ROWS, shown.length) * ICON_ROW + 2 : 0;
+    place(this.otherHead, { left, top: headTop, width: at.box.width - left, height: 18 });
+    SHORTCUT_NAMES.filter((name) => !shown.includes(name)).forEach((name, i) => {
+      const row = this.shortcutRows.get(name)!;
+      place(row.check.element, {
+        left: left + (i % at.otherColumns) * (at.otherWidth + at.otherGap),
+        top: headTop + ICON_HEAD + Math.trunc(i / at.otherColumns) * OTHER_ROW,
+        width: at.otherWidth, height: PHONE_HEADER,
+      });
+      row.check.checked = false;
+      row.check.disabled = full;
+      row.up.hidden = row.down.hidden = true;
+    });
+  }
+
   /** Custom (owner 2026-11-30): Task Bar Keys' radios and line as `slotKeys` is now. */
   private showSlotKeys(): void {
     const keys = this.host.game.slotKeys;
@@ -787,7 +972,7 @@ export class OptionWindow {
   }
 
   private makeStrip(): HTMLElement {
-    const strip = tabStrip(this.doc, this.art, this.drawn, TAB_TITLES, this.tab, (tab) => this.showTab(tab === 0 || tab === 2 ? tab : 1));
+    const strip = tabStrip(this.doc, this.art, this.drawn, TAB_TITLES, this.tab, (tab) => this.showTab(tab === 0 || tab === 2 || tab === 3 ? tab : 1));
     strip.classList.add('hud-option-tabs');
     strip.style.left = `${this.tabs.left}px`;
     strip.style.top = `${this.tabs.top + this.tabs.height - TAB_TILE_HEIGHT}px`;

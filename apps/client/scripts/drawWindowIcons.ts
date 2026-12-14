@@ -1,7 +1,8 @@
 // `npx tsx apps/client/scripts/drawWindowIcons.ts`: draws FlyffWeb's own Start-menu icons (hud/ownIcons.ts) for the three
 // windows V15 has no icon for (owner 2026-11-17): Siege Ranking (a castle with a flag), Auto Play (a gear with a play
 // sign) and the Pet Filter (a paw over a funnel); 2026-11-20 the Teleport window (a blue portal) and the Awaken window (a
-// sword in a violet glow). They copy Client/Icon's look (Icon_Status.dds, Icon_Housing.dds and the
+// sword in a violet glow), 2026-12-14 the Party Finder's (a magnifying glass over three players) and the Guild Finder's (a
+// guild shield and a magnifying glass). They copy Client/Icon's look (Icon_Status.dds, Icon_Housing.dds and the
 // rest): 32 x 32, a white panel (2..29, 3..29) in a peach and red rim, an orange orb (centre 15.5, 16.2, radius 12.9) and
 // the picture over it, outlined in a dark shade of its own colour. Each is also written frameless (`ui/bare/`, as the
 // converter's `stripIconFrame` makes the phone shortcuts' icons): the orb and the picture alone.
@@ -535,6 +536,59 @@ ${corners([[6.6, 12.4, 11.4, 12.4, 11.4, 7.6], [19.6, 7.6, 19.6, 12.4, 24.4, 12.
 <path d="M5.6 15.2 A9.9 9.9 0 0 1 12 6.2" stroke="#fffaf0" stroke-width=".7" fill="none" stroke-linecap="round" opacity=".85"/>
 <path d="M14 5 H17 L16.6 8.4 H14.4 Z" fill="#c890ff" stroke="#3a1060" stroke-width=".6" stroke-linejoin="round"/>
 <path d="M4.4 27 H26.6" stroke="#3a2e1e" stroke-width="1" stroke-linecap="round"/>`,
+
+  // custom (owner 2026-12-14, "create new icons for guild finder and party finder"):
+  // Party Finder: a gold-rimmed magnifying glass over three players, the middle one in front
+  icon_partyfinder: `
+<defs>
+  <radialGradient id="pfGlass" cx="11.4" cy="10.6" r="11" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#d4eeff"/><stop offset="1" stop-color="#84bcf0"/>
+  </radialGradient>
+  <linearGradient id="pfGold" x1="6" y1="5" x2="23" y2="23" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#fff2a8"/><stop offset=".5" stop-color="#f8b820"/><stop offset="1" stop-color="#b86a08"/>
+  </linearGradient>
+  <clipPath id="pfLens"><circle cx="14" cy="14" r="8.6"/></clipPath>
+</defs>
+<path d="M20.2 20.2 L26 26" stroke="#4a2408" stroke-width="4.8" stroke-linecap="round"/>
+<path d="M20.4 20.4 L25.8 25.8" stroke="#a8642a" stroke-width="2.7" stroke-linecap="round"/>
+<path d="M22 21.4 L25.6 25" stroke="#e0a060" stroke-width=".8" stroke-linecap="round"/>
+<circle cx="14" cy="14" r="9" fill="url(#pfGlass)"/>
+<g clip-path="url(#pfLens)" stroke-width=".75" stroke-linejoin="round">
+  <circle cx="8.8" cy="12.6" r="2.1" fill="#f0683c" stroke="#6a1c08"/>
+  <path d="M5.2 22 C5.2 17.6 6.8 15.6 8.8 15.6 C10.8 15.6 12.4 17.6 12.4 22 Z" fill="#f0683c" stroke="#6a1c08"/>
+  <circle cx="19.2" cy="12.6" r="2.1" fill="#3cb44c" stroke="#0e4a18"/>
+  <path d="M15.6 22 C15.6 17.6 17.2 15.6 19.2 15.6 C21.2 15.6 22.8 17.6 22.8 22 Z" fill="#3cb44c" stroke="#0e4a18"/>
+  <circle cx="14" cy="11.6" r="2.9" fill="#3a78e8" stroke="#0e1e5a"/>
+  <path d="M9.2 24 C9.2 17.8 11.2 15.4 14 15.4 C16.8 15.4 18.8 17.8 18.8 24 Z" fill="#3a78e8" stroke="#0e1e5a"/>
+  <circle cx="13" cy="10.6" r=".9" fill="#bcd8ff" stroke="none"/>
+</g>
+<circle cx="14" cy="14" r="9" fill="none" stroke="#4a2c04" stroke-width="2.9"/>
+<circle cx="14" cy="14" r="9" fill="none" stroke="url(#pfGold)" stroke-width="1.6"/>
+<path d="M7.6 12 A6.8 6.8 0 0 1 12 7.4" fill="none" stroke="#fff" stroke-width=".9" stroke-linecap="round"/>`,
+
+  // Guild Finder: the guild's red and gold shield with its crown, a magnifying glass at its lower right
+  icon_guildfinder: `
+<defs>
+  <linearGradient id="gfShield" x1="5" y1="0" x2="23" y2="0" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#ff8a6e"/><stop offset=".45" stop-color="#d8322c"/><stop offset="1" stop-color="#8a1418"/>
+  </linearGradient>
+  <linearGradient id="gfGold" x1="0" y1="8" x2="0" y2="18" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#fff6b8"/><stop offset=".45" stop-color="#ffc42a"/><stop offset="1" stop-color="#d07808"/>
+  </linearGradient>
+  <radialGradient id="gfGlass" cx="19.6" cy="18.6" r="6.6" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#d4eeff"/><stop offset="1" stop-color="#6aa8e8"/>
+  </radialGradient>
+</defs>
+<path d="M4.6 5.4 Q9.4 6.8 13.8 4.4 Q18.2 6.8 23 5.4 V14.4 C23 20.6 18.8 24.6 13.8 26.8 C8.8 24.6 4.6 20.6 4.6 14.4 Z"
+  fill="url(#gfShield)" stroke="#4a080c" stroke-width="1.1" stroke-linejoin="round"/>
+<path d="M6.2 7.4 Q10.2 8.2 13.8 6.4 Q17.4 8.2 21.4 7.4 V14.4 C21.4 19.4 18.2 22.8 13.8 25 C9.4 22.8 6.2 19.4 6.2 14.4 Z"
+  fill="none" stroke="#ffcc3a" stroke-width=".8" stroke-linejoin="round"/>
+<path d="M8.4 17 L7.8 10.4 L11 13 L13.4 9 L15.8 13 L19 10.4 L18.4 17 Z" fill="url(#gfGold)" stroke="#5a2e04" stroke-width=".8" stroke-linejoin="round"/>
+<path d="M23.8 24.4 L27 27.6" stroke="#4a2408" stroke-width="4.2" stroke-linecap="round"/>
+<path d="M24 24.6 L26.8 27.4" stroke="#b8743a" stroke-width="2.2" stroke-linecap="round"/>
+<circle cx="20.8" cy="21.2" r="5.2" fill="url(#gfGlass)" stroke="#1c2a5a" stroke-width="2.4"/>
+<circle cx="20.8" cy="21.2" r="5.2" fill="none" stroke="#dfe6f4" stroke-width="1"/>
+<path d="M17.6 20.4 A3.4 3.4 0 0 1 20 18" fill="none" stroke="#fff" stroke-width=".9" stroke-linecap="round"/>`,
 };
 
 /** custom (owner 2026-12-08): Advance Assist 3: the pictures also drawn at BIG_SIZE into icons/big/ (the HUD buttons). */
