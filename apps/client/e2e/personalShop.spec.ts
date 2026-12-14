@@ -233,7 +233,8 @@ test('the buyer: the balloon, the shop asked for, a buy with a quantity, the sho
     const name = (await row.locator('.vendor-slot-name').textContent())!.replace(/ x10$/, '');
     await expect(card.locator('.hud-item-tooltip-line').first()).toContainText(name);
     await expect(card.locator('.hud-item-tooltip-line').filter({ hasText: /\b50\b/ })).not.toHaveCount(0);
-    await expect(shop.locator('.vendor-phone-detail')).toContainText('50 penya');
+    await expect(shop.locator('.vendor-phone-detail-price')).toHaveText('50');
+    await expect(shop.locator('.vendor-phone-detail img[alt="penya"]')).toBeVisible();
     await page.screenshot({ path: info.outputPath('buyer-card.png') });
     await card.locator('[data-item-action="buy"]').tap();
     await expect(card).toBeHidden();
@@ -347,6 +348,9 @@ test('a price in Red Chips is picked, sent and written; a Perin price is refused
     await sell.locator('[data-control="WIDC_NUM00"]').click();
   }
   const chips = sell.getByRole('button', { name: 'Red Chips', exact: true });
+  // 2026-12-14 (owner, "small icons instead of names"): the buttons are the coins, their names for a screen reader
+  await expect(chips).toHaveText('');
+  await expect.poll(() => chips.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   await chips.click();
   await expect(chips).toHaveAttribute('aria-pressed', 'true');
   await page.screenshot({ path: info.outputPath('sell-red-chips.png') });
@@ -357,7 +361,8 @@ test('a price in Red Chips is picked, sent and written; a Perin price is refused
   expect([register.u8(), register.u8(), register.u8(), register.i16(), register.i32(), register.u8()]).toEqual([0, 0, 6, 5, 500, 2]);
   gateway.pushCache(script.later([writeRegisterPVendorItem(SELF_ID, 0, 6, 5, 500, 2)]));
   const slot = isMobile ? shop.locator('.vendor-phone-row[data-slot="0"]') : shop.locator('.vendor-slot[data-slot="0"]');
-  await expect(slot.locator('.vendor-slot-price')).toHaveText(isMobile ? '500 Chips' : '500 Red Chips');
+  await expect(slot.locator('.vendor-slot-price')).toHaveText('500');
+  await expect(slot.locator('.vendor-slot-price img[alt="Red Chips"]')).toBeVisible();
   await page.screenshot({ path: info.outputPath('slot-red-chips.png') });
 
   // another's shop with a Perin price: the pad totals it in Perin, and a bag without Perin is refused
@@ -373,11 +378,15 @@ test('a price in Red Chips is picked, sent and written; a Perin price is refused
     const card = page.locator('.phone-item-card');
     await expect(card.locator('.hud-item-tooltip-line').filter({ hasText: 'Price: 3 Perin' })).toHaveCount(1);
     await card.locator('[data-item-action="buy"]').tap();
-    await expect(buy.locator('[data-field="total"]')).toHaveText('30 Perin');
+    await expect(buy.locator('[data-field="total"]')).toHaveText('30');
+    await expect(buy.locator('[data-field="total"] img[alt="Perin"]')).toBeVisible();
+    await page.screenshot({ path: info.outputPath('buy-perin.png') });
     await buy.locator('[data-vendor-button="ok"]').tap();
   } else {
     await shop.locator('.vendor-slot[data-slot="0"]').dblclick();
-    await expect(buy.locator('[data-control="WIDC_STATIC5"] .hud-res-static-text')).toHaveText('30 Perin');
+    await expect(buy.locator('[data-control="WIDC_STATIC5"] .hud-res-static-text')).toHaveText('30');
+    await expect(buy.locator('[data-control="WIDC_STATIC5"] img[alt="Perin"]')).toBeVisible();
+    await page.screenshot({ path: info.outputPath('buy-perin.png') });
     await buy.locator('[data-control="WIDC_OK"]').click();
   }
   await okBox(page, 'You do not have enough Perin.');

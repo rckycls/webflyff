@@ -37,7 +37,7 @@ import type { VendorEvent } from './vendorBook';
 import {
   APPROACH_RANGE, VENDOR_SLOTS, canPutUp, checkShopName, inShopReach, openGoldOk, registerGoldOk,
 } from './vendorRules';
-import { PAY_MAX, currencyName, payable, priceText } from './vendorRules';
+import { CURRENCY_ITEM, PAY_MAX, currencyName, payable, priceText } from './vendorRules';
 
 /** What the shop sends (`CDPClient::Send*`, world/vendor.ts's encoders through the session). */
 export interface VendorSend {
@@ -109,6 +109,11 @@ export const MAX_SHORT_STOPS = 5;
 const FLAG_EXPIRED = 0x01;
 
 /** What a slot shows of `item`: the bag's icon and name, a raised pet's by its level and as its "Cage" (2026-12-14). */
+/** The coins of the three currencies: the penya seed as the mail shows it, and Perin's and the Red Chip's item icons. */
+export function currencyCoins(data: GameData): (string | null)[] {
+  return CURRENCY_ITEM.map((itemId, currency) => currency === 0 ? 'ui/item/itm_golgolseed.png' : data.itemProps?.get(itemId)?.icon ?? null);
+}
+
 export function shopSlot(data: GameData, item: InventoryItem, count: number, cost: number, currency = 0): SlotView {
   const prop = data.itemProps.get(item.itemId);
   return {
@@ -152,10 +157,10 @@ export class PersonalShop {
       buy: (slot) => this.startBuy(slot),
       tooltip: (slot, anchor) => this.tooltip(slot, anchor),
       details: (slot, anchor) => this.details(slot, anchor),
-    }, doc);
+    }, doc, currencyCoins(host.data));
     this.window.frame.onClose = () => this.destroyed();
-    this.sell = new SellPadWindow(art, (result) => this.register(result), doc);
-    this.buyPad = new BuyPadWindow(art, (count) => this.buy(count), doc);
+    this.sell = new SellPadWindow(art, (result) => this.register(result), doc, currencyCoins(host.data));
+    this.buyPad = new BuyPadWindow(art, (count) => this.buy(count), doc, currencyCoins(host.data));
     this.chat = new VendorChatWindow(art, (id, english) => this.text(id, english), doc);
     this.chat.onSend = (text) => {
       try { host.send.chat(text); } catch { /* a letter the game's encoding lacks: not sent */ }
