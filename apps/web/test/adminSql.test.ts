@@ -26,11 +26,29 @@ function procedure(name: string): string {
 it('takes the panel\'s letters, not the VIP ones (2026-11-19: they come from the VIP list), compared as bytes (a lower-case one would be past P)', () => {
   for (const name of ['usp_AdminSetLoginAuthority', 'usp_AdminSetCharacterAuthority', 'usp_AdminCharacterAuthority']) {
     const text = procedure(name);
-    expect(text).toContain('CAST(@authority AS binary(1)) NOT IN (0x46, 0x4A, 0x4C, 0x4D, 0x4E, 0x4F, 0x50)');
+    expect(text).toContain('CAST(@authority AS binary(1)) NOT IN (0x46, 0x4A, 0x4B, 0x4C, 0x4D, 0x4E, 0x4F, 0x50)');
     expect(text).not.toMatch(/0x41|0x42|0x43|0x45/);
     expect(text).toContain('SELECT -1 AS changed');
   }
   expect(procedure('usp_AdminCharacterAuthority')).toMatch(/WHERE m_idPlayer = @idPlayer AND serverindex = '01'/);
+});
+
+/** The parts BB_EventGm.ps1 runs on a server whose panel is already installed (2026-12-10). */
+function eventGmBlocks(): string[] {
+  return [...sql.matchAll(/^-- EventGM begin\r?\n([\s\S]*?)^-- EventGM end/gm)].map((m) => m[1]!);
+}
+
+it('2026-12-10: each Event GM procedure is inside EventGM markers with its grant; each block names its database', () => {
+  const blocks = eventGmBlocks();
+  expect(sql.match(/^-- EventGM begin/gm)).toHaveLength(blocks.length);
+  for (const block of blocks) expect(block).toMatch(/^USE \[\w+\]\r?\nGO\r?\n/);
+  const all = blocks.join('\n');
+  for (const name of ['usp_AdminSetLoginAuthority', 'usp_AdminSetCharacterAuthority', 'usp_AdminCharacterAuthority']) {
+    expect(all).toContain(`CREATE PROCEDURE dbo.${name}`);
+    expect(all).toContain(`GRANT EXECUTE ON OBJECT::dbo.${name} TO [flyffweb_admin]`);
+    // dropping a procedure drops its grant: each is given once, in its own block
+    expect(code.split(`OBJECT::dbo.${name} TO`)).toHaveLength(2);
+  }
 });
 
 it('pages with OFFSET / FETCH and gives the total, in both lists', () => {

@@ -3,8 +3,8 @@
 
 import { AUTHORITY_TITLES, SETTABLE_AUTHORITIES } from '@flyffweb/protocol';
 
-/** The letters the panel gives an account or a character: player, VIP 1-4 (vip-auth), helper, GM 1-3, operator, admin. */
-export type Authority = 'F' | 'A' | 'B' | 'C' | 'E' | 'J' | 'L' | 'M' | 'N' | 'O' | 'P';
+/** The letters the panel gives an account or a character: player, VIP 1-4 (vip-auth), helper, Event GM (K), GM 1-3, operator, admin. */
+export type Authority = 'F' | 'A' | 'B' | 'C' | 'E' | 'J' | 'K' | 'L' | 'M' | 'N' | 'O' | 'P';
 export const AUTHORITIES: readonly Authority[] = SETTABLE_AUTHORITIES as readonly Authority[];
 export const AUTHORITY_NAMES: Readonly<Record<Authority, string>> = Object.freeze(
   Object.fromEntries(AUTHORITIES.map((letter) => [letter, AUTHORITY_TITLES[letter]])) as Record<Authority, string>,

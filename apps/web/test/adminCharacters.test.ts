@@ -139,6 +139,17 @@ it('pages the character list 10 at a time, deleted ones too, and a rename drops 
   expect((await act('characters.page', { page: 2 }, s)).body).toMatchObject({ kept: false, rows: expect.arrayContaining([expect.objectContaining({ name: 'Zeddy' })]) });
 });
 
+it('2026-12-10: Event GM (K) is never set on, or taken off, one character', async () => {
+  const s = setUp(true);
+  const refused = { status: 400, body: { error: 'invalid', field: 'authority', message: 'Event GM goes on whole accounts: set it on the account.' } };
+  expect(await act('characters.authority', { idPlayer: '0000001', authority: 'K' }, s)).toMatchObject(refused);
+  s.store.accounts[0]!.authority = 'K';
+  s.store.characters[0]!.authority = 'K';
+  expect(await act('characters.authority', { idPlayer: '0000001', authority: 'F' }, s)).toMatchObject(refused);
+  expect(s.store.characters[0]!.authority).toBe('K');
+  expect(s.store.log).toEqual([]);
+});
+
 it('sets one character\'s level while the servers run, and shows the level it plays with', async () => {
   const s = setUp(true);
   expect((await act('characters.authority', { idPlayer: '0000001', authority: 'Q' }, s)).body.field).toBe('authority');

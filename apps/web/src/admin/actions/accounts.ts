@@ -156,6 +156,8 @@ const email: ActionHandler = async (body, ctx, deps) => {
  * The account's own authority letter (`m_chLoginAuthority`), then, unless `characters` is false, the same letter on
  * every character of the account (`m_chAuthority`). Each is its own audit row, so the log says which one was done when
  * the second fails. Both are read at the next login (the account's wins in the game unless it is a player or a VIP).
+ * 2026-12-10 (custom, the owner's request): Event GM (K) goes on, and comes off, the whole account: a character left
+ * with the K letter on a player's account would still play as an Event GM.
  */
 const authority: ActionHandler = async (body, ctx, deps) => {
   const row = await target(body, deps);
@@ -163,7 +165,7 @@ const authority: ActionHandler = async (body, ctx, deps) => {
   const letter = body.authority;
   if (!isAuthority(letter)) return invalid('authority');
   if (body.characters !== undefined && typeof body.characters !== 'boolean') return invalid('characters');
-  const alsoCharacters = body.characters !== false;
+  const alsoCharacters = body.characters !== false || letter === 'K' || row.authority === 'K';
 
   const first = await runAudited(deps, ctx, { action: 'accounts.authority', account: row.account, before: { authority: row.authority } }, async () => (
     (await deps.store.setLoginAuthority(row.account, letter))

@@ -86,6 +86,14 @@ it('refuses VIP letters (2026-11-19: they come from the VIP tab), sets a level o
   expect(s.store.log.slice(1).map((r) => [r.action, r.result])).toEqual([['accounts.authority', 'ok'], ['accounts.charactersAuthority', 'failed']]);
 });
 
+it('2026-12-10: Event GM (K) goes on the whole account: its characters too, whatever `characters` says', async () => {
+  const s = setUp();
+  const set = await act('accounts.authority', { account: 'tester1', authority: 'K', characters: false }, s);
+  expect(set).toMatchObject({ status: 200, body: { ok: true, characters: 1 } });
+  expect(s.store.accounts[1]!.authority).toBe('K');
+  expect(s.store.characters[1]!.authority).toBe('K');
+});
+
 it('pages the account list 10 at a time with the total, filters it, and keeps pages until an edit drops them', async () => {
   const s = setUp();
   for (let i = 1; i <= 23; i++) s.store.accounts.push(memoryAccount(`player${String(i).padStart(2, '0')}`, { email: i === 5 ? 'five@example.com' : null }));

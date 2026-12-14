@@ -191,6 +191,7 @@ test('2026-11-17: sets a character\'s own level and an account\'s level, each in
   await expect(accounts.getByRole('heading', { name: 'player05', exact: true })).toBeVisible();
   const accountLevel = accounts.locator('label', { hasText: 'Account level' }).locator('select');
   await expect(accountLevel.locator('option', { hasText: /VIP \d \(/ })).toHaveCount(0);
+  await expect(accountLevel.locator('option', { hasText: 'Event GM (K)' })).toHaveCount(1); // 2026-12-10
   await accountLevel.selectOption('L');
   await accounts.getByLabel('Also its characters').uncheck();
   await accounts.getByRole('button', { name: 'Set account level', exact: true }).click();

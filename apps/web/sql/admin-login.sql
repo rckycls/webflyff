@@ -11,6 +11,10 @@
 -- Every procedure takes typed parameters and builds no SQL from text. Prefix searches escape [ % _ first. The
 -- server index is always '01'. Procedures are dropped and made again (this works on every SQL Server version), so
 -- their grants are given again at the end of each database's part.
+--
+-- 2026-12-10 (custom, the owner's request): the parts between "EventGM begin" and "EventGM end" lines are what the
+-- Event GM letter adds or changes. deploy\BB_EventGm.ps1 runs only those on a server that has the panel, so the
+-- login's password stays as it is; each names its own database.
 
 USE [ACCOUNT_DBF]
 GO
@@ -162,7 +166,10 @@ UPDATE dbo.ACCOUNT_TBL_DETAIL SET email = @email WHERE account = @account
 SELECT @@ROWCOUNT AS changed
 GO
 
--- F player, J helper, L/M/N GM 1-3, (2026-11-19: no VIP 1-4 letters A/B/C/E here: the website gives and takes them from
+-- EventGM begin
+USE [ACCOUNT_DBF]
+GO
+-- F player, J helper, K Event GM (2026-12-10, custom), L/M/N GM 1-3, (2026-11-19: no VIP 1-4 letters A/B/C/E here: the website gives and takes them from
 -- the VIP list, vip.sql) O operator, P administrator (Source/_Common/authorization.h). The letters are compared as written (BINARY), so a
 -- lower-case one is refused.
 IF OBJECT_ID(N'dbo.usp_AdminSetLoginAuthority', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminSetLoginAuthority
@@ -171,7 +178,7 @@ CREATE PROCEDURE dbo.usp_AdminSetLoginAuthority
 	@account varchar(32), @authority char(1)
 AS
 SET NOCOUNT ON
-IF @authority IS NULL OR CAST(@authority AS binary(1)) NOT IN (0x46, 0x4A, 0x4C, 0x4D, 0x4E, 0x4F, 0x50)
+IF @authority IS NULL OR CAST(@authority AS binary(1)) NOT IN (0x46, 0x4A, 0x4B, 0x4C, 0x4D, 0x4E, 0x4F, 0x50)
 BEGIN
 	SELECT -1 AS changed
 	RETURN
@@ -179,6 +186,7 @@ END
 UPDATE dbo.ACCOUNT_TBL_DETAIL SET m_chLoginAuthority = @authority WHERE account = @account
 SELECT @@ROWCOUNT AS changed
 GO
+-- EventGM end
 
 -- A ban: LOGIN_STR refuses a login while BlockTime >= today. NULL means unban: yesterday, as a new account has.
 -- A date must be today or later, or 99991231 (forever); anything else is refused with -1.
@@ -227,14 +235,22 @@ GRANT EXECUTE ON OBJECT::dbo.usp_AdminAccountPage TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminAccountGet TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminSetPassword TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminSetEmail TO [flyffweb_admin]
-GRANT EXECUTE ON OBJECT::dbo.usp_AdminSetLoginAuthority TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminSetBlockTime TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_CreateNewAccount TO [flyffweb_admin]
 GO
+-- EventGM begin
+USE [ACCOUNT_DBF]
+GO
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminSetLoginAuthority TO [flyffweb_admin]
+GO
+-- EventGM end
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- Characters (CHARACTER_01_DBF)
 -- ---------------------------------------------------------------------------------------------------------------
+USE [CHARACTER_01_DBF]
+GO
+-- EventGM begin
 USE [CHARACTER_01_DBF]
 GO
 IF OBJECT_ID(N'dbo.usp_AdminSetCharacterAuthority', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminSetCharacterAuthority
@@ -243,7 +259,7 @@ CREATE PROCEDURE dbo.usp_AdminSetCharacterAuthority
 	@account varchar(32), @authority char(1)
 AS
 SET NOCOUNT ON
-IF @authority IS NULL OR CAST(@authority AS binary(1)) NOT IN (0x46, 0x4A, 0x4C, 0x4D, 0x4E, 0x4F, 0x50)
+IF @authority IS NULL OR CAST(@authority AS binary(1)) NOT IN (0x46, 0x4A, 0x4B, 0x4C, 0x4D, 0x4E, 0x4F, 0x50)
 BEGIN
 	SELECT -1 AS changed
 	RETURN
@@ -260,7 +276,7 @@ CREATE PROCEDURE dbo.usp_AdminCharacterAuthority
 	@idPlayer char(7), @authority char(1)
 AS
 SET NOCOUNT ON
-IF @authority IS NULL OR CAST(@authority AS binary(1)) NOT IN (0x46, 0x4A, 0x4C, 0x4D, 0x4E, 0x4F, 0x50)
+IF @authority IS NULL OR CAST(@authority AS binary(1)) NOT IN (0x46, 0x4A, 0x4B, 0x4C, 0x4D, 0x4E, 0x4F, 0x50)
 BEGIN
 	SELECT -1 AS changed
 	RETURN
@@ -268,6 +284,7 @@ END
 UPDATE dbo.CHARACTER_TBL SET m_chAuthority = @authority WHERE m_idPlayer = @idPlayer AND serverindex = '01'
 SELECT @@ROWCOUNT AS changed
 GO
+-- EventGM end
 
 IF OBJECT_ID(N'dbo.usp_AdminCharacterSearch', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminCharacterSearch
 GO
@@ -535,8 +552,6 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'flyffweb_admin')
 	CREATE USER [flyffweb_admin] FOR LOGIN [flyffweb_admin]
 GO
-GRANT EXECUTE ON OBJECT::dbo.usp_AdminSetCharacterAuthority TO [flyffweb_admin]
-GRANT EXECUTE ON OBJECT::dbo.usp_AdminCharacterAuthority TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminCharacterSearch TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminCharacterPage TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminCharacterGet TO [flyffweb_admin]
@@ -550,3 +565,10 @@ GRANT EXECUTE ON OBJECT::dbo.usp_AdminItemSend TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminItemSendList TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminItemSendCancel TO [flyffweb_admin]
 GO
+-- EventGM begin
+USE [CHARACTER_01_DBF]
+GO
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminSetCharacterAuthority TO [flyffweb_admin]
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminCharacterAuthority TO [flyffweb_admin]
+GO
+-- EventGM end
