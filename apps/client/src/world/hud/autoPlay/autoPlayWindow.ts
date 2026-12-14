@@ -8,6 +8,8 @@
 // on every tab (`refreshRun`); the AUTO button opens this window and starts nothing (autoButton.ts).
 // 2026-12-14 (owner, "make autoplay window bigger so slots are more seen, make it more responsive to mobile so it does not
 // cramp up"): a bigger window and slots; on a phone it fills the room, its lines in two columns (`autoPlayWindowSize`).
+// 2026-12-15 (owner, "so much empty spaces, use space better to make it prettier"): every tab in cards that fill the page,
+// the skills' names under their slots, the pick list opening over the page.
 
 import { themeUrl } from '../art';
 import type { UiArt } from '../art';
@@ -91,12 +93,12 @@ type SlotList = 'ready' | 'buffs' | 'heals' | 'partnerBuffs';
 type SlotEntry = { kind: 'skill' | 'item'; index: number };
 const ROW_NAMES: Record<GaugeRow, string> = { hp: 'HP', mp: 'MP', fp: 'FP' };
 
-/** The desktop's size (2026-12-14: 480 x 440, was 360 x 290), every tab whole. */
-const WIDTH = 480;
-const HEIGHT = 440;
+/** The desktop's size (2026-12-15: 620 x 410, two columns as a phone on its side; was 360 x 290). */
+const WIDTH = 620;
+const HEIGHT = 410;
 /** A phone shows it this big at most, with this much of the room left round it (8 px a side, and one for rounding). */
 const PHONE_SHOWN = { width: 620, height: 440, spare: 17 };
-/** From this width the Farm and Support tabs' lines stand in two columns. */
+/** From this width the tabs' cards stand side by side. */
 const WIDE = 600;
 
 /**
@@ -105,7 +107,7 @@ const WIDE = 600;
  * whole with its words at the other windows' size; `wide` for two columns.
  */
 export function autoPlayWindowSize(phone: boolean, room: { width: number; height: number }, scale: number): { width: number; height: number; wide: boolean } {
-  if (!phone || room.width <= 0 || room.height <= 0) return { width: WIDTH, height: HEIGHT, wide: false };
+  if (!phone || room.width <= 0 || room.height <= 0) return { width: WIDTH, height: HEIGHT, wide: true };
   const width = Math.floor(Math.min(room.width - PHONE_SHOWN.spare, PHONE_SHOWN.width) / scale);
   const height = Math.floor(Math.min(room.height - PHONE_SHOWN.spare, PHONE_SHOWN.height) / scale);
   return { width, height, wide: width >= WIDE };
@@ -275,8 +277,9 @@ export class AutoPlayWindow {
     const page = doc.createElement('div');
     page.className = 'auto-skills';
     const slot = this.check('auto-action-slot', 'Use Action Slot', skills.actionSlot, (on) => { skills.actionSlot = on; });
-    page.append(slot, ...this.withPickList('ready', this.slotRow('ready', 'Ready skills', MAX_READY, 'ready skill')),
-      ...this.withPickList('buffs', this.slotRow('buffs', 'Buffs', MAX_BUFFS, 'buff')));
+    page.append(
+      this.card('ready', ...this.withPickList('ready', this.slotRow('ready', 'Ready skills', MAX_READY, 'ready skill')), slot),
+      this.card('buffs', ...this.withPickList('buffs', this.slotRow('buffs', 'Buffs', MAX_BUFFS, 'buff'))));
     return page;
   }
 
@@ -357,6 +360,7 @@ export class AutoPlayWindow {
         if (entry.kind === 'item' && this.deps.count(entry.index) === 0) button.classList.add('is-missing');
         if (shown === null) button.classList.add('is-missing');
       }
+      button.classList.toggle('is-empty', i >= filled);
       button.append(this.picture(shown?.icon ?? null));
       button.title = shown?.name ?? (i < filled ? '?' : 'Choose');
       button.addEventListener('click', () => {
@@ -368,6 +372,10 @@ export class AutoPlayWindow {
       });
       cell.append(button);
       if (i < filled) {
+        const called = doc.createElement('span');
+        called.className = 'auto-slot-name';
+        called.textContent = shown?.name ?? '?';
+        cell.append(called);
         const clear = this.word('×', () => {
           this.removeEntry(list, i);
           this.pickingSkill = null;
@@ -386,6 +394,7 @@ export class AutoPlayWindow {
     const doc = this.doc;
     const list = doc.createElement('div');
     list.className = 'auto-pick-list';
+    list.dataset.list = at.list;
     const put = (choose: () => void) => {
       choose();
       this.pickingSkill = null;
@@ -483,14 +492,20 @@ export class AutoPlayWindow {
       return line;
     };
 
+    const percents = doc.createElement('div');
+    percents.className = 'auto-percents';
+    percents.append(
+      percent('Heal partner', 'Partner HP', () => support.partnerBelow, (v) => { support.partnerBelow = v; }),
+      percent('Heal me', 'My HP', () => support.selfBelow, (v) => { support.selfBelow = v; }));
+    // 2026-12-15: on the partner's line, to leave the buffs their height on a phone
+    const resurrect = this.check('auto-resurrect', 'Resurrect', support.resurrect, (on) => { support.resurrect = on; });
+    resurrect.setAttribute('aria-label', 'Resurrect partner');
+    partner.append(resurrect);
     const parts: HTMLElement[] = [
-      this.columns(
-        [partner, ...this.withPickList('heals', this.slotRow('heals', 'Heals', MAX_HEALS, 'heal'))],
-        [percent('Heal partner', 'Partner HP', () => support.partnerBelow, (v) => { support.partnerBelow = v; }),
-          percent('Heal me', 'My HP', () => support.selfBelow, (v) => { support.selfBelow = v; })],
-      ),
-      ...this.withPickList('partnerBuffs', this.slotRow('partnerBuffs', 'Partner buffs', MAX_PARTNER_BUFFS, 'partner buff', PARTNER_BUFFS_PER_ROW)),
-      this.check('auto-resurrect', 'Resurrect partner', support.resurrect, (on) => { support.resurrect = on; }),
+      this.card('partner', partner, percents),
+      this.card('heals', ...this.withPickList('heals', this.slotRow('heals', 'Heals', MAX_HEALS, 'heal'))),
+      this.card('partner-buffs',
+        ...this.withPickList('partnerBuffs', this.slotRow('partnerBuffs', 'Partner buffs', MAX_PARTNER_BUFFS, 'partner buff', PARTNER_BUFFS_PER_ROW))),
     ];
     page.append(...parts, ...this.weekLine());
     return page;
@@ -559,9 +574,16 @@ export class AutoPlayWindow {
       'only-choose');
     choose.setAttribute('aria-label', 'Choose');
     kinds.append(this.caption('Monsters'), chosen, choose);
-    const parts: HTMLElement[] = [this.columns([radius, center, after], [loot, giants, kinds])];
-    if (this.choosingKinds) parts.push(this.kindList());
-    page.append(...parts, ...(lines.length > 0 ? [stats] : []), ...this.weekLine());
+    const hints: Array<[HTMLElement, string]> = [
+      [radius, 'How far from the centre it hunts.'], [center, 'Where the hunting area sits.'],
+      [after, 'Auto Play stops by itself after this.'], [loot, 'Leaves what the Pet Filter (U) leaves.'],
+      [giants, 'Giants and bosses are left alone.'], [kinds, 'Choose to hunt only some kinds.'],
+    ];
+    for (const [line, hint] of hints) line.dataset.hint = hint;
+    page.append(
+      this.card('area', this.title('Hunting area'), radius, center, after),
+      this.card('targets', this.title('Targets'), loot, giants, kinds, ...(this.choosingKinds ? [this.kindList()] : [])),
+      ...(lines.length > 0 ? [stats] : []), ...this.weekLine());
     return page;
   }
 
@@ -609,17 +631,19 @@ export class AutoPlayWindow {
     return usage !== null && usage.limitMin !== null && usage.usedMin >= usage.limitMin;
   }
 
-  /** Columns side by side in a wide window, one under the other else (style.css `.auto-columns`). */
-  private columns(...columns: HTMLElement[][]): HTMLElement {
-    const box = this.doc.createElement('div');
-    box.className = 'auto-columns';
-    for (const parts of columns) {
-      const column = this.doc.createElement('div');
-      column.className = 'auto-column';
-      column.append(...parts);
-      box.append(column);
-    }
-    return box;
+  /** 2026-12-15 (owner): a boxed group of a tab's settings; the cards fill the page between them (style.css). */
+  private card(name: string, ...parts: HTMLElement[]): HTMLElement {
+    const card = this.doc.createElement('div');
+    card.className = `auto-card auto-card-${name}`;
+    card.append(...parts);
+    return card;
+  }
+
+  private title(text: string): HTMLElement {
+    const title = this.doc.createElement('span');
+    title.className = 'auto-card-title';
+    title.textContent = text;
+    return title;
   }
 
   private caption(text: string): HTMLElement {
@@ -685,8 +709,10 @@ export class AutoPlayWindow {
     const head = this.check('auto-pots', 'Auto pots', pots.enabled, (on) => { pots.enabled = on; });
     head.classList.add('auto-pots-on');
 
-    const rows = GAUGE_ROWS.map((row, i) => this.potionRow(row, counts[i]!));
-    const out: HTMLElement[] = [head, ...rows];
+    const cards = doc.createElement('div');
+    cards.className = 'auto-pot-cards';
+    cards.append(...GAUGE_ROWS.map((row, i) => this.potionRow(row, counts[i]!)));
+    const out: HTMLElement[] = [head, cards];
     if (this.picking !== null) out.push(this.pickList(this.picking, choices));
     return out;
   }
@@ -732,7 +758,10 @@ export class AutoPlayWindow {
     const use = doc.createElement('span');
     use.className = 'auto-pot-use';
     use.textContent = 'below';
-    line.append(label, slot, amount, use, lower, below, higher, on, clear);
+    const called = doc.createElement('span');
+    called.className = 'auto-pot-item';
+    called.textContent = set.itemIndex > 0 ? item?.name ?? '?' : 'No item';
+    line.append(label, slot, called, amount, use, lower, below, higher, on, clear);
     return line;
   }
 
@@ -740,6 +769,7 @@ export class AutoPlayWindow {
     const doc = this.doc;
     const list = doc.createElement('div');
     list.className = 'auto-pick-list';
+    list.dataset.list = 'pots';
     list.setAttribute('aria-label', `${ROW_NAMES[row]} items`);
     for (const choice of choices) {
       const button = doc.createElement('button');

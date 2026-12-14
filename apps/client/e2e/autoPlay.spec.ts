@@ -250,6 +250,15 @@ test.describe('Auto Play Support: a buffer\'s buffs (autoplay-support-16)', () =
     for (const tab of ['Farm', 'Potions', 'Skills', 'Support']) {
       await press(autoWindow.getByRole('tab', { name: tab }));
       await page.screenshot({ path: `${process.env.SHOTS}/auto-play-${tab.toLowerCase()}-${info.project.name}.png` });
+      // custom (owner 2026-12-15): the tab's cards fill its page, down to the bottom
+      const gap = await autoWindow.locator('.hud-gc-page:visible').evaluate((el) => el.getBoundingClientRect().bottom
+        - Math.max(0, ...[...el.querySelectorAll('.auto-card, .auto-pot-row')].map((card) => card.getBoundingClientRect().bottom)));
+      expect.soft(gap, `${tab}: empty under the cards`).toBeLessThanOrEqual(30);
+      // a card's heading stays at its top, its slots spread under it
+      for (const [top, heading] of await autoWindow.locator('.hud-gc-page:visible .auto-slot-row > .auto-farm-caption').evaluateAll(
+        (captions) => captions.map((c) => [c.getBoundingClientRect().top - c.closest('.auto-card')!.getBoundingClientRect().top, c.textContent] as const))) {
+        expect.soft(top, `${tab}: ${heading} at the top of its card`).toBeLessThanOrEqual(14);
+      }
       const over = await autoWindow.locator('.hud-gc-page:visible').evaluate((el) => el.scrollHeight - el.clientHeight);
       if (over > 1) scrolling.push(`${tab} by ${over}`);
     }
@@ -260,7 +269,12 @@ test.describe('Auto Play Support: a buffer\'s buffs (autoplay-support-16)', () =
       expect(slot.width, `${tab} slot`).toBeGreaterThanOrEqual(34);
     }
     // a tapped slot's pick list is in sight
-    await press(autoWindow.getByRole('button', { name: 'Choose partner buff 1', exact: true }));
+    // custom (owner 2026-12-15): each filled slot names its skill under it, and the pick list opens over the page
+    await expect.soft(autoWindow.locator('.auto-partnerBuffs .auto-slot-name').first()).toHaveText('Cannon Ball');
+    const first = autoWindow.getByRole('button', { name: 'Choose partner buff 1', exact: true });
+    const was = (await first.boundingBox())!;
+    await press(first);
+    expect.soft((await first.boundingBox())!.y, 'the slots stay put under the pick list').toBeCloseTo(was.y, 0);
     const list = autoWindow.locator('.auto-pick-list');
     await expect(list).toBeInViewport();
     // custom (owner 2026-12-15): each choice a small tile, its name in small bold letters under its icon

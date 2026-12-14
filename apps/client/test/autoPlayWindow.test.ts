@@ -535,9 +535,9 @@ describe('AutoPlayWindow: the hunting centre', () => {
 
 // custom (owner 2026-12-14, "make autoplay window bigger so slots are more seen, make it more responsive to mobile")
 describe('AutoPlayWindow: its size', () => {
-  const desktop = { width: 480, height: 440, wide: false };
+  const desktop = { width: 620, height: 410, wide: true };
 
-  it('is 480 x 440 on a desktop, and on a phone not laid out yet', () => {
+  it('is 620 x 410 on a desktop, and on a phone not laid out yet', () => {
     expect(autoPlayWindowSize(false, { width: 1280, height: 672 }, 0.8)).toEqual(desktop);
     expect(autoPlayWindowSize(true, { width: 0, height: 0 }, 0.8)).toEqual(desktop);
   });
@@ -549,13 +549,14 @@ describe('AutoPlayWindow: its size', () => {
   });
 
   it('is one column on an upright phone, and no taller than 440 shown', () => {
+    // (2026-12-15: a desktop's two columns are the phone's on its side)
     expect(autoPlayWindowSize(true, { width: 360, height: 760 }, 0.8)).toEqual({ width: 428, height: 550, wide: false });
   });
 
   it('opens at the desktop size', () => {
     const { w } = rig();
     w.open();
-    expect([w.frame.element.style.width, w.frame.element.style.height]).toEqual(['480px', '440px']);
-    expect(w.frame.element.classList.contains('is-wide')).toBe(false);
+    expect([w.frame.element.style.width, w.frame.element.style.height]).toEqual(['620px', '410px']);
+    expect(w.frame.element.classList.contains('is-wide')).toBe(true);
   });
 });
