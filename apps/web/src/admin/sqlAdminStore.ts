@@ -1,4 +1,4 @@
-// The admin panel's SQL Server store (admin panel spec §5.4): two pools, ACCOUNT_DBF and CHARACTER_01_DBF, logged in as
+// The admin panel's SQL Server store (admin panel spec §5.4): a pool each for ACCOUNT_DBF, CHARACTER_01_DBF and LOGGING_01_DBF, logged in as
 // `flyffweb_admin`, which may run the usp_Admin* procedures (apps/web/sql/admin-login.sql) and usp_CreateNewAccount,
 // and nothing else. Typed parameters only. Checked by the owner's run in the VM, as sqlAccountStore is.
 
@@ -9,6 +9,8 @@ import type { AdminConfig } from './config';
 import type {
   AccountRow, AdminStore, CharacterDetail, CharacterRow, LogFilter, LogRow, Page, PendingSend,
 } from './adminStore';
+import { eventGmRows } from './eventGmLog';
+import type { EventGmTradeRow } from './eventGmLog';
 
 type Row = Record<string, unknown>;
 
@@ -66,10 +68,19 @@ function pendingSend(r: Row): PendingSend {
   };
 }
 
+function eventGmTradeRow(r: Row): EventGmTradeRow {
+  return {
+    tradeId: num(r.tradeId), at: iso(r.at), toId: trimmed(r.toId), penya: num(r.penya),
+    itemId: r.itemId === null || r.itemId === undefined ? null : num(r.itemId), count: num(r.count), upgrade: num(r.upgrade),
+    element: num(r.element), elementLevel: num(r.elementLevel), randomOpt: trimmed(r.randomOpt ?? '0'),
+  };
+}
+
 export function sqlAdminStore(settings: WebConfig['sql'], login: AdminConfig['sql']): AdminStore & { close(): Promise<void> } {
   const as = { ...settings, user: login.user, password: login.password };
   const accounts = lazyPool(as, settings.accountDatabase);
   const characters = lazyPool(as, settings.characterDatabase);
+  const logs = lazyPool(as, settings.loggingDatabase);
   const onAccounts = async () => (await accounts.get()).request();
   const onCharacters = async () => (await characters.get()).request();
   const changed = (result: sql.IProcedureResult<Row>) => Number(firstValue(result)) > 0;
@@ -235,6 +246,24 @@ export function sqlAdminStore(settings: WebConfig['sql'], login: AdminConfig['sq
         .input('idPlayer', sql.Char(7), idPlayer).input('no', sql.Int, no)
         .execute('dbo.usp_AdminItemSendCancel'));
     },
+    async eventGmCharacters() {
+      return rows(await (await onCharacters()).execute('dbo.usp_AdminEventGmCharacters'))
+        .map((r) => ({ idPlayer: trimmed(r.idPlayer), name: trimmed(r.name), account: trimmed(r.account) }));
+    },
+    async eventGmLog(idPlayer, from, to) {
+      const result = await (await logs.get()).request()
+        .input('idPlayer', sql.Char(7), idPlayer).input('from', sql.DateTime, from).input('to', sql.DateTime, to)
+        .execute('dbo.usp_AdminEventGmLog');
+      const [lines, trades] = result.recordsets as unknown as [Row[], Row[]];
+      const tradeRows = trades.map(eventGmTradeRow);
+      const names = new Map<string, string>();
+      for (const id of new Set(tradeRows.map((r) => r.toId))) {
+        const found = await (await onCharacters()).input('idPlayer', sql.Char(7), id).execute('dbo.usp_AdminCharacterGet');
+        const row = rows(found)[0];
+        if (row !== undefined) names.set(id, trimmed(row.name));
+      }
+      return eventGmRows(lines.map((r) => ({ at: iso(r.at), words: String(r.words ?? '') })), tradeRows, (id) => names.get(id));
+    },
     async sqlAlive() {
       try {
         await (await onAccounts()).execute('dbo.usp_AdminRecentLogins');
@@ -244,7 +273,7 @@ export function sqlAdminStore(settings: WebConfig['sql'], login: AdminConfig['sq
       }
     },
     async close() {
-      await Promise.all([accounts.close(), characters.close()]);
+      await Promise.all([accounts.close(), characters.close(), logs.close()]);
     },
   };
 }

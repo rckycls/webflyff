@@ -610,3 +610,74 @@ GRANT EXECUTE ON OBJECT::dbo.usp_AdminCharacterAuthority TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminWipeAccountItems TO [flyffweb_admin]
 GO
 -- EventGM end
+
+-- EventGM begin
+USE [CHARACTER_01_DBF]
+GO
+-- 2026-12-10 (custom): the Event GM tab's picker: every Event GM character (letter K), deleted ones too
+IF OBJECT_ID(N'dbo.usp_AdminEventGmCharacters', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminEventGmCharacters
+GO
+CREATE PROCEDURE dbo.usp_AdminEventGmCharacters
+AS
+SET NOCOUNT ON
+SELECT m_idPlayer AS idPlayer, m_szName AS name, account
+FROM dbo.CHARACTER_TBL
+WHERE serverindex = '01' AND m_chAuthority = 'K'
+ORDER BY m_szName, m_idPlayer
+GO
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminEventGmCharacters TO [flyffweb_admin]
+GO
+-- EventGM end
+
+-- ===============================================================================================================
+-- LOGGING_01_DBF (2026-12-10): the Event GM log
+-- ===============================================================================================================
+-- EventGM begin
+USE [LOGGING_01_DBF]
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'flyffweb_admin')
+	CREATE USER [flyffweb_admin] FOR LOGIN [flyffweb_admin]
+GO
+-- What one Event GM did from @from to @to (UTC, @to not included; the tables hold this machine's time), two lists:
+-- 1. the lines the World logged with the tag [EventGM] (their other lines are plain GM chat);
+-- 2. their trades, a row for each item they gave (one row with a null itemId when they gave none).
+-- Who gave what (World MoverItem.cpp TradeLastConfirm, Database DbManagerLog.cpp LogItem): tblTradeItemLog.idPlayer is
+-- the one who GAVE the item, but tblTradeDetailLog.TradeGold is the penya that character RECEIVED. So the penya the
+-- Event GM gave is in the other side's row.
+IF OBJECT_ID(N'dbo.usp_AdminEventGmLog', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminEventGmLog
+GO
+CREATE PROCEDURE dbo.usp_AdminEventGmLog
+	@idPlayer char(7), @from datetime, @to datetime
+AS
+SET NOCOUNT ON
+DECLARE @shift int, @localFrom datetime, @localTo datetime
+SET @shift = DATEDIFF(minute, GETUTCDATE(), GETDATE())
+SET @localFrom = DATEADD(minute, @shift, @from)
+SET @localTo = DATEADD(minute, @shift, @to)
+
+SELECT TOP (500)
+	DATEADD(minute, -@shift, CONVERT(datetime, LEFT(s_date, 8) + ' ' + SUBSTRING(s_date, 9, 2) + ':' + SUBSTRING(s_date, 11, 2) + ':' + SUBSTRING(s_date, 13, 2))) AS at,
+	RTRIM(m_szWords) AS words
+FROM dbo.LOG_GAMEMASTER_TBL
+WHERE m_idPlayer = @idPlayer AND serverindex = '01' AND m_szWords LIKE '[[]EventGM] %'
+	AND s_date >= CONVERT(char(8), @localFrom, 112) + REPLACE(CONVERT(char(8), @localFrom, 108), ':', '')
+	AND s_date < CONVERT(char(8), @localTo, 112) + REPLACE(CONVERT(char(8), @localTo, 108), ':', '')
+ORDER BY s_date DESC, SEQ DESC
+
+SELECT t.TradeID AS tradeId, DATEADD(minute, -@shift, t.TradeDt) AS at, o.idPlayer AS toId, o.TradeGold AS penya,
+	i.ItemIndex AS itemId, i.ItemCnt AS count, i.AbilityOpt AS upgrade, i.ItemResist AS element,
+	i.ResistAbilityOpt AS elementLevel, CONVERT(varchar(20), i.RandomOpt) AS randomOpt
+FROM (
+	SELECT TOP (500) l.TradeID, l.serverindex, l.TradeDt
+	FROM dbo.tblTradeLog l
+	JOIN dbo.tblTradeDetailLog d ON d.TradeID = l.TradeID AND d.serverindex = l.serverindex AND d.idPlayer = @idPlayer
+	WHERE l.serverindex = '01' AND l.TradeDt >= @localFrom AND l.TradeDt < @localTo
+	ORDER BY l.TradeDt DESC, l.TradeID DESC
+) t
+JOIN dbo.tblTradeDetailLog o ON o.TradeID = t.TradeID AND o.serverindex = t.serverindex AND o.idPlayer <> @idPlayer
+LEFT JOIN dbo.tblTradeItemLog i ON i.TradeID = t.TradeID AND i.serverindex = t.serverindex AND i.idPlayer = @idPlayer
+ORDER BY t.TradeDt DESC, t.TradeID DESC, i.ItemIndex, i.ItemSerialNum
+GO
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminEventGmLog TO [flyffweb_admin]
+GO
+-- EventGM end

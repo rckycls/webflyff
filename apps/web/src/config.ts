@@ -41,6 +41,8 @@ export interface WebConfig {
   trustedProxies: string[];
   sql: {
     host: string; port: number; user: string; password: string; accountDatabase: string; characterDatabase: string;
+    /** 2026-12-10: the game's log database (the Event GM tab); LOGGING_01_DBF when the file leaves it out. */
+    loggingDatabase: string;
     trustServerCertificate: boolean;
   };
   /** The key the form tickets are signed with: 32 characters or more. */
@@ -150,6 +152,7 @@ export function parseWebConfig(json: unknown): WebConfig {
       password: text(sql.password, 'sql.password'),
       accountDatabase: text(sql.accountDatabase, 'sql.accountDatabase'),
       characterDatabase: text(sql.characterDatabase, 'sql.characterDatabase'),
+      loggingDatabase: sql.loggingDatabase === undefined ? 'LOGGING_01_DBF' : text(sql.loggingDatabase, 'sql.loggingDatabase'),
       trustServerCertificate: sql.trustServerCertificate,
     },
     ticketSecret,

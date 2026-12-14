@@ -32,7 +32,7 @@ A bad or missing value stops the service at start with a line `web: cannot use <
 | `listen` | Where it listens: `127.0.0.1`, port `8091`. |
 | `siteOrigin` | The site's own address, as the browser's address bar shows it: `https://play.example.com`, no slash at the end. A sign-up from any other page is refused. |
 | `trustedProxies` | `["127.0.0.1"]`: Caddy. From these, the player's address is read from `X-Forwarded-For`, as the gateway does. |
-| `sql` | SQL Server: `host`, `port` (TCP, usually 1433), `user` (`flyffweb_site`), `password`, `accountDatabase` (`ACCOUNT_DBF`), `characterDatabase` (`CHARACTER_01_DBF`), `trustServerCertificate` (`true` for SQL Server's own certificate). |
+| `sql` | SQL Server: `host`, `port` (TCP, usually 1433), `user` (`flyffweb_site`), `password`, `accountDatabase` (`ACCOUNT_DBF`), `characterDatabase` (`CHARACTER_01_DBF`), `loggingDatabase` (`LOGGING_01_DBF`, also when left out: the admin panel's Event GM tab), `trustServerCertificate` (`true` for SQL Server's own certificate). |
 | `ticketSecret` | 32 or more random characters. The form tickets are signed with it. Keep it secret; changing it only makes open sign-up pages fetch a new ticket. |
 | `servers` | The certifier's and the login server's ports on this machine. The status says online when both take a connection within 1 second. |
 | `limits` | Optional. See below. |

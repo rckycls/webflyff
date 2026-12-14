@@ -2,6 +2,7 @@
 // the login `flyffweb_admin` through the `usp_Admin*` procedures; the tests and the demo use test/support/memoryAdminStore.
 
 import { AUTHORITY_TITLES, SETTABLE_AUTHORITIES } from '@flyffweb/protocol';
+import type { EventGmLogRow } from './eventGmLog';
 
 /** The letters the panel gives an account or a character: player, VIP 1-4 (vip-auth), helper, Event GM (K), GM 1-3, operator, admin. */
 export type Authority = 'F' | 'A' | 'B' | 'C' | 'E' | 'J' | 'K' | 'L' | 'M' | 'N' | 'O' | 'P';
@@ -97,6 +98,8 @@ export interface PendingSend {
   byPanel: boolean;
 }
 
+export interface EventGmCharacter { idPlayer: string; name: string; account: string }
+
 export interface AdminStore {
   logBegin(entry: LogEntry): Promise<number>;
   logEnd(id: number, result: LogResult, after: string): Promise<void>;
@@ -143,5 +146,9 @@ export interface AdminStore {
   pendingSends(idPlayer: string): Promise<PendingSend[]>;
   /** Deletes only an ItemFlag 0 row whose ItemBillingNo starts with 'ADMIN'. */
   cancelSend(idPlayer: string, no: number): Promise<boolean>;
+  /** 2026-12-10 (custom): every character with the letter K, by name. */
+  eventGmCharacters(): Promise<EventGmCharacter[]>;
+  /** What an Event GM did from `from` until just before `to`, newest first: at most 500 commands and 500 trades. */
+  eventGmLog(idPlayer: string, from: Date, to: Date): Promise<EventGmLogRow[]>;
   sqlAlive(): Promise<boolean>;
 }

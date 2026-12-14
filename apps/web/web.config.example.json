@@ -9,6 +9,7 @@
     "password": "the password given to Install-WebLogin.ps1",
     "accountDatabase": "ACCOUNT_DBF",
     "characterDatabase": "CHARACTER_01_DBF",
+    "loggingDatabase": "LOGGING_01_DBF",
     "trustServerCertificate": true
   },
   "ticketSecret": "replace with 32 or more random characters, never shared",

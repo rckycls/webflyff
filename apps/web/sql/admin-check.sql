@@ -1,7 +1,7 @@
 -- The admin login's check (admin panel spec section 5.8). Run it LOGGED IN AS flyffweb_admin, in SQL Server
 -- Management Studio (Connect: SQL Server Authentication, flyffweb_admin and its password) or with
 --   sqlcmd -S 127.0.0.1,1433 -U flyffweb_admin -i admin-check.sql
--- It prints 10 lines; every one must start with PASS. It writes one audit row with the action 'check' and changes
+-- It prints 11 lines; every one must start with PASS. It writes one audit row with the action 'check' and changes
 -- nothing else.
 
 SET NOCOUNT ON
@@ -122,3 +122,28 @@ IF (SELECT COUNT(*) FROM #auth WHERE changed = 0) = 5 AND (SELECT COUNT(*) FROM 
 ELSE
 	PRINT 'FAIL 10: the authority procedures take or refuse the wrong letters'
 DROP TABLE #auth
+
+-- 11. The Event GM tab (2026-12-10): its two reads answer; the trade log's tables cannot be read directly.
+BEGIN TRY
+	EXEC CHARACTER_01_DBF.dbo.usp_AdminEventGmCharacters
+	DECLARE @gmTo datetime, @gmFrom datetime
+	SET @gmTo = GETUTCDATE()
+	SET @gmFrom = DATEADD(day, -7, @gmTo)
+	EXEC LOGGING_01_DBF.dbo.usp_AdminEventGmLog @idPlayer = '0000000', @from = @gmFrom, @to = @gmTo
+	DECLARE @direct bit
+	SET @direct = 0
+	BEGIN TRY
+		SELECT @rows = COUNT(*) FROM LOGGING_01_DBF.dbo.tblTradeDetailLog
+		SET @direct = 1
+	END TRY
+	BEGIN CATCH
+		SET @direct = 0
+	END CATCH
+	IF @direct = 0
+		PRINT 'PASS 11: the Event GM log answers, and its tables cannot be read directly'
+	ELSE
+		PRINT 'FAIL 11: flyffweb_admin can read tblTradeDetailLog directly'
+END TRY
+BEGIN CATCH
+	PRINT 'FAIL 11: the Event GM log does not answer: ' + ERROR_MESSAGE()
+END CATCH

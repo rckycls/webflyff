@@ -2,8 +2,10 @@
 // case-insensitively (as SQL Server's collation does), and records each call's name in `calls`.
 
 import type {
-  AccountRow, AdminStore, Authority, CharacterDetail, CharacterRow, LogEntry, LogFilter, LogResult, LogRow, Page, PendingSend,
+  AccountRow, AdminStore, Authority, CharacterDetail, CharacterRow, EventGmCharacter, LogEntry, LogFilter, LogResult, LogRow, Page, PendingSend,
 } from '../../src/admin/adminStore';
+import { EVENT_GM_MAX, EVENT_GM_TAG, eventGmRows } from '../../src/admin/eventGmLog';
+import type { EventGmItem, EventGmLogRow, EventGmTradeRow } from '../../src/admin/eventGmLog';
 
 export interface MemoryAccount extends AccountRow { passwordHash: string }
 /** A character, and what it holds besides its penya (for the Event GM wipe, 2026-12-10). */
@@ -13,7 +15,11 @@ export interface MemoryCharacter extends CharacterDetail { bagItems?: string[]; 
 const byText = (a: string, b: string) => a.toLowerCase().localeCompare(b.toLowerCase());
 export interface MemorySend extends PendingSend { idPlayer: string; billingNo: string | null; delivered: boolean }
 
-export interface MemorySeed { accounts?: MemoryAccount[]; characters?: MemoryCharacter[]; sends?: MemorySend[] }
+/** A LOG_GAMEMASTER_TBL line (an Event GM's are tagged, the rest is GM chat), and a trade with what `from` gave. */
+export interface MemoryGmLine { idPlayer: string; at: string; words: string }
+export interface MemoryTrade { tradeId: number; at: string; from: string; toId: string; penya: number; items: EventGmItem[] }
+
+export interface MemorySeed { accounts?: MemoryAccount[]; characters?: MemoryCharacter[]; sends?: MemorySend[]; gmLines?: MemoryGmLine[]; trades?: MemoryTrade[] }
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
@@ -39,6 +45,8 @@ export class MemoryAdminStore implements AdminStore {
   readonly accounts: MemoryAccount[];
   readonly characters: MemoryCharacter[];
   readonly sends: MemorySend[];
+  readonly gmLines: MemoryGmLine[];
+  readonly trades: MemoryTrade[];
   readonly log: LogRow[] = [];
   readonly calls: string[] = [];
   /** Methods that throw when called (a database error). */
@@ -50,6 +58,8 @@ export class MemoryAdminStore implements AdminStore {
     this.accounts = seed.accounts ?? [];
     this.characters = seed.characters ?? [];
     this.sends = seed.sends ?? [];
+    this.gmLines = seed.gmLines ?? [];
+    this.trades = seed.trades ?? [];
     this.nextSend = this.sends.reduce((max, s) => Math.max(max, s.no), 0) + 1;
   }
 
@@ -276,6 +286,22 @@ export class MemoryAdminStore implements AdminStore {
     if (i < 0) return false;
     this.sends.splice(i, 1);
     return true;
+  }
+
+  async eventGmCharacters(): Promise<EventGmCharacter[]> {
+    this.call('eventGmCharacters');
+    return this.characters.filter((c) => c.authority === 'K').sort((x, y) => byText(x.name, y.name))
+      .map(({ idPlayer, name, account }) => ({ idPlayer, name, account }));
+  }
+
+  async eventGmLog(idPlayer: string, from: Date, to: Date): Promise<EventGmLogRow[]> {
+    this.call('eventGmLog');
+    const newest = <T extends { at: string }>(list: T[]) => list.filter((r) => new Date(r.at) >= from && new Date(r.at) < to)
+      .sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, EVENT_GM_MAX);
+    const none = { itemId: null, count: 0, upgrade: 0, element: 0, elementLevel: 0, randomOpt: '0' };
+    const tradeRows = newest(this.trades.filter((t) => t.from === idPlayer)).flatMap(({ items, from: _from, ...trade }): EventGmTradeRow[] => (
+      items.length === 0 ? [{ ...trade, ...none }] : items.map((item) => ({ ...trade, ...item }))));
+    return eventGmRows(newest(this.gmLines.filter((l) => l.idPlayer === idPlayer && l.words.startsWith(EVENT_GM_TAG))), tradeRows, (id) => this.character(id)?.name);
   }
 
   async sqlAlive(): Promise<boolean> {

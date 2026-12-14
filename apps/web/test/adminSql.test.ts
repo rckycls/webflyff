@@ -16,6 +16,8 @@ const PROCEDURES = [
   'usp_AdminAccountPage', 'usp_AdminCharacterPage', 'usp_AdminCharacterAuthority',
   // 2026-12-10: an account that stops being an Event GM is emptied
   'usp_AdminWipeAccountItems',
+  // 2026-12-10: the Event GM tab
+  'usp_AdminEventGmCharacters', 'usp_AdminEventGmLog',
 ];
 
 /** A procedure's text in admin-login.sql, comments taken out. */
@@ -45,7 +47,7 @@ it('2026-12-10: each Event GM procedure is inside EventGM markers with its grant
   expect(sql.match(/^-- EventGM begin/gm)).toHaveLength(blocks.length);
   for (const block of blocks) expect(block).toMatch(/^USE \[\w+\]\r?\nGO\r?\n/);
   const all = blocks.join('\n');
-  for (const name of ['usp_AdminSetLoginAuthority', 'usp_AdminSetCharacterAuthority', 'usp_AdminCharacterAuthority', 'usp_AdminWipeAccountItems']) {
+  for (const name of ['usp_AdminSetLoginAuthority', 'usp_AdminSetCharacterAuthority', 'usp_AdminCharacterAuthority', 'usp_AdminWipeAccountItems', 'usp_AdminEventGmCharacters', 'usp_AdminEventGmLog']) {
     expect(all).toContain(`CREATE PROCEDURE dbo.${name}`);
     expect(all).toContain(`GRANT EXECUTE ON OBJECT::dbo.${name} TO [flyffweb_admin]`);
     // dropping a procedure drops its grant: each is given once, in its own block
@@ -71,6 +73,20 @@ it('2026-12-10: the Event GM wipe empties each place items and penya are kept, f
   expect(text).toMatch(/SELECT COUNT\(\*\) AS changed FROM @ids$/);
 });
 
+it('2026-12-10: the Event GM log reads the tagged lines, and the items the Event GM GAVE (tblTradeItemLog names the giver); never an IP address', () => {
+  const text = procedure('usp_AdminEventGmLog').replace(/\s+/g, ' ');
+  expect(text).not.toContain('PlayerIP');
+  expect(text).toContain("m_szWords LIKE '[[]EventGM] %'");
+  expect(text).toContain('i.idPlayer = @idPlayer'); // the giver of an item row
+  expect(text).toContain('o.idPlayer <> @idPlayer'); // the other side: its TradeGold is the penya it received
+  expect(text).toContain('o.TradeGold AS penya');
+  expect([...text.matchAll(/TOP \((\d+)\)/g)].map((m) => m[1])).toEqual(['500', '500']);
+  // its part of the file makes the login's user in the log database
+  const block = eventGmBlocks().find((b) => b.includes('usp_AdminEventGmLog'))!;
+  expect(block).toMatch(/^USE \[LOGGING_01_DBF\]/);
+  expect(block).toContain('CREATE USER [flyffweb_admin] FOR LOGIN [flyffweb_admin]');
+});
+
 it('pages with OFFSET / FETCH and gives the total, in both lists', () => {
   for (const name of ['usp_AdminAccountPage', 'usp_AdminCharacterPage']) {
     const text = procedure(name);
@@ -85,12 +101,12 @@ it('pages with OFFSET / FETCH and gives the total, in both lists', () => {
   }
 });
 
-it('checks the new procedures in admin-check.sql, 10 PASS lines', () => {
+it('checks the new procedures in admin-check.sql, 11 PASS lines', () => {
   const check = readFileSync(fileURLToPath(new URL('../sql/admin-check.sql', import.meta.url)), 'utf8');
-  for (const name of ['usp_AdminAccountPage', 'usp_AdminCharacterPage', 'usp_AdminCharacterAuthority', 'usp_AdminSetLoginAuthority', 'usp_AdminSetCharacterAuthority']) {
+  for (const name of ['usp_AdminAccountPage', 'usp_AdminCharacterPage', 'usp_AdminCharacterAuthority', 'usp_AdminSetLoginAuthority', 'usp_AdminSetCharacterAuthority', 'usp_AdminWipeAccountItems', 'usp_AdminEventGmCharacters', 'usp_AdminEventGmLog']) {
     expect(check).toContain(name);
   }
-  expect([...check.matchAll(/PRINT 'PASS (\d+):/g)].map((m) => Number(m[1]))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  expect([...check.matchAll(/PRINT 'PASS (\d+):/g)].map((m) => Number(m[1]))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
   // 2026-11-19 (VIP perks): check 10 expects the VIP letters refused, a panel letter taken
   const ten = check.slice(check.indexOf('-- 10.'), check.indexOf('DROP TABLE #auth'));
   expect(ten).toContain("@authority = 'J'");
@@ -128,7 +144,7 @@ it('builds no SQL from text', () => {
 it('escapes LIKE wildcards in every prefix search', () => {
   const likes = [...code.matchAll(/\bLIKE\s+([^\s]+)/gi)].map((m) => m[1]!);
   expect(likes.length).toBeGreaterThan(0);
-  for (const pattern of likes) expect(pattern).toMatch(/^@\w*(pattern|Pattern|Like)\b|^'ADMIN%'$/);
+  for (const pattern of likes) expect(pattern).toMatch(/^@\w*(pattern|Pattern|Like)\b|^'ADMIN%'$|^'\[\[\]EventGM\]$/); // the last: the Event GM log's fixed tag
 });
 
 it('2026-12-02 (owner): the Send tab\'s items are ordinary, m_bCharged 1 (the Database server reads 0 as premium)', () => {
