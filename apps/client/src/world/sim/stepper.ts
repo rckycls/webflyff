@@ -14,17 +14,21 @@ export const MAX_STEPS_PER_FRAME = 60;
 export class FixedStepper {
   /** The part of a step still owed: 0 up to (not including) 1. */
   private carry = 0;
+  /** The whole steps the last `advance` dropped over the cap: not run, but their time has passed. */
+  lost = 0;
 
   /**
    * The whole steps due after `dtSeconds`, at most `MAX_STEPS_PER_FRAME`. Over the cap the rest of the backlog is
    * dropped, so later frames do not keep paying it off. A negative or non-finite time gives 0 and changes nothing.
    */
   advance(dtSeconds: number): number {
+    this.lost = 0;
     if (!Number.isFinite(dtSeconds) || dtSeconds < 0) return 0;
     const owed = this.carry + dtSeconds * STEPS_PER_SECOND;
     const whole = Math.floor(owed);
     if (whole > MAX_STEPS_PER_FRAME) {
       this.carry = 0;
+      this.lost = whole - MAX_STEPS_PER_FRAME;
       return MAX_STEPS_PER_FRAME;
     }
     this.carry = owed - whole;
