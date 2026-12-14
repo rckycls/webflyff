@@ -13,7 +13,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { parseArgs } = require('util');
 const paint = require('./paint.cjs');
-const { dec, upscale, each, erase, areas, texels, decal, stamp, shade, hsv, lum, BLUE, DEEP, WHITE, RED } = paint;
+const { dec, upscale, each, erase, areas, texels, decal, stamp, dxt1, copyModel, shade, hsv, lum, BLUE, DEEP, WHITE, RED } = paint;
 
 const { values } = parseArgs({ options: { client: { type: 'string' }, assets: { type: 'string' } } });
 if (!values.client || !values.assets) throw new Error('usage: make.cjs --client <Client> --assets <dist/assets>');
@@ -87,103 +87,15 @@ const recolor=(t,ref)=>each(t,(r,g,b)=>{const [h,s,v]=hsv(r,g,b),l=lum(r,g,b);if
 
 // ---------------------------------------------------------------- the files
 
-/** DXT1 (no alpha) with its mip chain: each 4x4 block's ends are its two most different colours along its main axis. */
-function dxt1(image) {
-  const to565 = (c) => ((c[0] >> 3) << 11) | ((c[1] >> 2) << 5) | (c[2] >> 3);
-  const from565 = (v) => [((v >> 11) * 255) / 31, (((v >> 5) & 63) * 255) / 63, ((v & 31) * 255) / 31];
-  const blocks = [];
-  let mips = 0;
-  for (let t = image; ; mips++) {
-    const bw = Math.max(1, t.w >> 2);
-    const bh = Math.max(1, t.h >> 2);
-    const data = Buffer.alloc(bw * bh * 8);
-    for (let by = 0; by < bh; by++) {
-      for (let bx = 0; bx < bw; bx++) {
-        const px = [];
-        for (let j = 0; j < 16; j++) {
-          const x = Math.min(t.w - 1, bx * 4 + (j % 4));
-          const y = Math.min(t.h - 1, by * 4 + (j >> 2));
-          const i = (y * t.w + x) * 4;
-          px.push([t.px[i], t.px[i + 1], t.px[i + 2]]);
-        }
-        const mean = [0, 1, 2].map((c) => px.reduce((s, p) => s + p[c], 0) / 16);
-        let axis = [1, 1, 1];
-        for (let it = 0; it < 4; it++) {
-          const next = [0, 0, 0];
-          for (const p of px) {
-            const d = [p[0] - mean[0], p[1] - mean[1], p[2] - mean[2]];
-            const k = d[0] * axis[0] + d[1] * axis[1] + d[2] * axis[2];
-            for (let c = 0; c < 3; c++) next[c] += d[c] * k;
-          }
-          const n = Math.hypot(...next);
-          if (n < 1e-6) break;
-          axis = next.map((v) => v / n);
-        }
-        const along = (p) => p[0] * axis[0] + p[1] * axis[1] + p[2] * axis[2];
-        const sorted = [...px].sort((a, b) => along(a) - along(b));
-        let a = to565(sorted[15]);
-        let b = to565(sorted[0]);
-        if (a < b) [a, b] = [b, a];
-        const p0 = from565(a);
-        const p1 = from565(b);
-        const palette = [p0, p1, p0.map((v, c) => (2 * v + p1[c]) / 3), p0.map((v, c) => (v + 2 * p1[c]) / 3)];
-        let bits = 0;
-        if (a !== b) {
-          px.forEach((p, j) => {
-            const far = palette.map((q) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2);
-            bits |= far.indexOf(Math.min(...far)) << (2 * j);
-          });
-        }
-        const o = (by * bw + bx) * 8;
-        data.writeUInt16LE(a, o);
-        data.writeUInt16LE(b, o + 2);
-        data.writeUInt32LE(bits >>> 0, o + 4);
-      }
-    }
-    blocks.push(data);
-    if (t.w === 1 && t.h === 1) break;
-    const w = Math.max(1, t.w >> 1);
-    const h = Math.max(1, t.h >> 1);
-    const half = Buffer.alloc(w * h * 4, 255);
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        for (let c = 0; c < 3; c++) {
-          const g = (dx, dy) => t.px[(Math.min(t.h - 1, y * 2 + dy) * t.w + Math.min(t.w - 1, x * 2 + dx)) * 4 + c];
-          half[(y * w + x) * 4 + c] = (g(0, 0) + g(1, 0) + g(0, 1) + g(1, 1)) / 4;
-        }
-      }
-    }
-    t = { w, h, px: half };
-  }
-  const head = Buffer.alloc(128);
-  head.write('DDS ', 0);
-  for (const [at, v] of [[4, 124], [8, 0xa1007], [12, image.h], [16, image.w], [20, (image.w * image.h) / 2],
-    [28, mips + 1], [76, 32], [80, 4], [108, 0x401008]]) head.writeUInt32LE(v, at);
-  head.write('DXT1', 84);
-  return Buffer.concat([head, ...blocks]);
-}
-
 /** A name of the original's length, so the model's file keeps its layout. */
 const renamed = (name) => name.replace('Baseball01', 'Dodgers017');
-
-/** The model with its own name (stored XOR 0xcd) and its textures' names changed. */
-function model(from) {
-  const bytes = fs.readFileSync(path.join(client, 'Model', from));
-  const out = Buffer.from(bytes);
-  for (const key of [0, 0xcd]) {
-    const old = Buffer.from('Baseball01', 'latin1').map((b) => b ^ key);
-    const next = Buffer.from('Dodgers017', 'latin1').map((b) => b ^ key);
-    for (let at = bytes.indexOf(old); at >= 0; at = bytes.indexOf(old, at + 1)) out.set(next, at);
-  }
-  fs.writeFileSync(path.join(client, 'Model', renamed(from)), out);
-}
 
 const PARTS = { Upper: 'Upper', Cap: 'Cap', Hand: 'Hand', Foot: 'Foot' };
 for (const g of ['m', 'f']) {
   for (const part of Object.values(PARTS)) {
     // the male hands are bare skin: the original's model serves
     if (g === 'm' && part === 'Hand') continue;
-    model(`Part_${g}CloBaseball01${part}.o3d`);
+    copyModel(client, `Part_${g}CloBaseball01${part}.o3d`, 'Baseball01', 'Dodgers017');
     const name = `Part_${g}CloBaseball01${part}.dds`;
     fs.writeFileSync(path.join(client, 'Model', 'TextureMid', renamed(name)), dxt1(out[g + part]));
   }

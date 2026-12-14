@@ -53,6 +53,19 @@ export const SERVER_ONLY_ITEMS: readonly CatalogItem[] = [
   { id: 20527, name: 'Dodgers Ohtani Gloves(F)', packMax: 1, upgradable: true },
   { id: 20528, name: 'Dodgers Ohtani Shoes(F)', packMax: 1, upgradable: true },
   { id: 20529, name: 'Dodgers Ohtani Set(F)', packMax: 1, upgradable: false },
+  // custom (owner 2026-12-15): the Barcelona Ronaldo and Argentina Messi sets (client items/soccerSets.ts)
+  { id: 20530, name: 'Barcelona Ronaldo Uniform(M)', packMax: 1, upgradable: true },
+  { id: 20531, name: 'Barcelona Ronaldo Shoes(M)', packMax: 1, upgradable: true },
+  { id: 20532, name: 'Barcelona Ronaldo Set(M)', packMax: 1, upgradable: false },
+  { id: 20533, name: 'Barcelona Ronaldo Uniform(F)', packMax: 1, upgradable: true },
+  { id: 20534, name: 'Barcelona Ronaldo Shoes(F)', packMax: 1, upgradable: true },
+  { id: 20535, name: 'Barcelona Ronaldo Set(F)', packMax: 1, upgradable: false },
+  { id: 20536, name: 'Argentina Messi Uniform(M)', packMax: 1, upgradable: true },
+  { id: 20537, name: 'Argentina Messi Shoes(M)', packMax: 1, upgradable: true },
+  { id: 20538, name: 'Argentina Messi Set(M)', packMax: 1, upgradable: false },
+  { id: 20539, name: 'Argentina Messi Uniform(F)', packMax: 1, upgradable: true },
+  { id: 20540, name: 'Argentina Messi Shoes(F)', packMax: 1, upgradable: true },
+  { id: 20541, name: 'Argentina Messi Set(F)', packMax: 1, upgradable: false },
 ];
 
 /** One file of FlyffWeb's converted data by its key (`data/itemProps.json`), and the fingerprinted name it has. Throws. */

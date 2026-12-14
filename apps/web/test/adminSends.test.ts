@@ -27,7 +27,9 @@ it('loads the item list from the converted data, without nameless items, with th
   expect(catalog.map((i) => i.id)).toEqual([21, 500, 2001, 5000, 20283, 20284, 20285, 20286, 20287, 20288, 20289,
     20308, 20309, 20310, 20311, 20312, 20313, 20314, 20315, 20316, 20317, 20318,
     // custom (owner 2026-12-15): the Dodgers #17 Ohtani set
-    ...Array.from({ length: 10 }, (_, i) => 20520 + i)]);
+    ...Array.from({ length: 10 }, (_, i) => 20520 + i),
+    // and the two soccer sets
+    ...Array.from({ length: 12 }, (_, i) => 20530 + i)]);
   expect(catalog.filter((i) => i.id >= 20308 && i.id <= 20315).map((i) => i.name)).toEqual([
     'CBT Special Box (M)', 'CBT Special Box (F)', 'Wing Cape Gacha Box', 'Looter Pet Gacha Box', 'Mask & Glasses Gacha Box',
     'Starter Fashion Gacha Box (M)', 'Starter Fashion Gacha Box (F)', 'CBT Scroll Pack']);

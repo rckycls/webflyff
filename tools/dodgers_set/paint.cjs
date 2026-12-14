@@ -2,6 +2,7 @@
 // model's own space, so they read right whatever way the texture is laid out.
 'use strict';
 const fs = require('fs');
+const path = require('path');
 function dec(b){const h=b.readUInt32LE(12),w=b.readUInt32LE(16);let o=128;const px=Buffer.alloc(w*h*4);
 const c565=v=>[(v>>11)*255/31|0,((v>>5)&63)*255/63|0,(v&31)*255/31|0];
 for(let y=0;y<h;y+=4)for(let x=0;x<w;x+=4){const a=b.readUInt16LE(o),c=b.readUInt16LE(o+2),bits=b.readUInt32LE(o+4);o+=8;
@@ -51,3 +52,93 @@ const hit=(u,v)=>masks.some(l=>l.mask.hit((u-(l.dx||0))*k0+l.mask.w/2,l.mask.h/2
 const near=(u,v)=>{for(let a=0;a<12;a++)if(hit(u+o*Math.cos(a*Math.PI/6),v+o*Math.sin(a*Math.PI/6)))return true;return false};
 for(let k=0;k<t.w*t.h;k++){if(!m.has[k])continue;const p=m.pos.subarray(k*6,k*6+6),n=Math.hypot(p[3],p[4],p[5]);if((p[3]*d[0]+p[5]*d[2])/n<facing||p[0]>maxX||p[0]<minX)continue;const u=p[0]*c+p[2]*s-cx,v=p[1]-y+arch*u*u-slope*u;if(Math.abs(u)>W*.8+o||Math.abs(v)>H+o)continue;let cf=0,cl=0;const step=W/M.w*3;for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const a=u+i*step*.5,b=v+j*step*.5;if(hit(a,b))cf++;else if(line&&near(a,b))cl++}if(!cf&&!cl)continue;const i4=k*4,sh=Math.max(.6,Math.min(1.06,.55+.45*lum(t.px[i4],t.px[i4+1],t.px[i4+2])/(m.ref||120))),rest=9-cf-cl;for(let q=0;q<3;q++)t.px[i4+q]=Math.min(255,(cf*fill[q]*sh+cl*(line?line[q]:0)*sh+rest*t.px[i4+q])/9)}}
 module.exports={dec,upscale,each,erase,areas,texels,decal,stamp,mask,shade,hsv,lum,BLUE,DEEP,WHITE,RED};
+
+/** DXT1 (no alpha) with its mip chain: each 4x4 block's ends are its two most different colours along its main axis. */
+function dxt1(image) {
+  const to565 = (c) => ((c[0] >> 3) << 11) | ((c[1] >> 2) << 5) | (c[2] >> 3);
+  const from565 = (v) => [((v >> 11) * 255) / 31, (((v >> 5) & 63) * 255) / 63, ((v & 31) * 255) / 31];
+  const blocks = [];
+  let mips = 0;
+  for (let t = image; ; mips++) {
+    const bw = Math.max(1, t.w >> 2);
+    const bh = Math.max(1, t.h >> 2);
+    const data = Buffer.alloc(bw * bh * 8);
+    for (let by = 0; by < bh; by++) {
+      for (let bx = 0; bx < bw; bx++) {
+        const px = [];
+        for (let j = 0; j < 16; j++) {
+          const x = Math.min(t.w - 1, bx * 4 + (j % 4));
+          const y = Math.min(t.h - 1, by * 4 + (j >> 2));
+          const i = (y * t.w + x) * 4;
+          px.push([t.px[i], t.px[i + 1], t.px[i + 2]]);
+        }
+        const mean = [0, 1, 2].map((c) => px.reduce((s, p) => s + p[c], 0) / 16);
+        let axis = [1, 1, 1];
+        for (let it = 0; it < 4; it++) {
+          const next = [0, 0, 0];
+          for (const p of px) {
+            const d = [p[0] - mean[0], p[1] - mean[1], p[2] - mean[2]];
+            const k = d[0] * axis[0] + d[1] * axis[1] + d[2] * axis[2];
+            for (let c = 0; c < 3; c++) next[c] += d[c] * k;
+          }
+          const n = Math.hypot(...next);
+          if (n < 1e-6) break;
+          axis = next.map((v) => v / n);
+        }
+        const along = (p) => p[0] * axis[0] + p[1] * axis[1] + p[2] * axis[2];
+        const sorted = [...px].sort((a, b) => along(a) - along(b));
+        let a = to565(sorted[15]);
+        let b = to565(sorted[0]);
+        if (a < b) [a, b] = [b, a];
+        const p0 = from565(a);
+        const p1 = from565(b);
+        const palette = [p0, p1, p0.map((v, c) => (2 * v + p1[c]) / 3), p0.map((v, c) => (v + 2 * p1[c]) / 3)];
+        let bits = 0;
+        if (a !== b) {
+          px.forEach((p, j) => {
+            const far = palette.map((q) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2);
+            bits |= far.indexOf(Math.min(...far)) << (2 * j);
+          });
+        }
+        const o = (by * bw + bx) * 8;
+        data.writeUInt16LE(a, o);
+        data.writeUInt16LE(b, o + 2);
+        data.writeUInt32LE(bits >>> 0, o + 4);
+      }
+    }
+    blocks.push(data);
+    if (t.w === 1 && t.h === 1) break;
+    const w = Math.max(1, t.w >> 1);
+    const h = Math.max(1, t.h >> 1);
+    const half = Buffer.alloc(w * h * 4, 255);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        for (let c = 0; c < 3; c++) {
+          const g = (dx, dy) => t.px[(Math.min(t.h - 1, y * 2 + dy) * t.w + Math.min(t.w - 1, x * 2 + dx)) * 4 + c];
+          half[(y * w + x) * 4 + c] = (g(0, 0) + g(1, 0) + g(0, 1) + g(1, 1)) / 4;
+        }
+      }
+    }
+    t = { w, h, px: half };
+  }
+  const head = Buffer.alloc(128);
+  head.write('DDS ', 0);
+  for (const [at, v] of [[4, 124], [8, 0xa1007], [12, image.h], [16, image.w], [20, (image.w * image.h) / 2],
+    [28, mips + 1], [76, 32], [80, 4], [108, 0x401008]]) head.writeUInt32LE(v, at);
+  head.write('DXT1', 84);
+  return Buffer.concat([head, ...blocks]);
+}
+
+/** A client model under a new name: its own name (stored XOR 0xcd) and its textures' names, `old` to `next` (one length). */
+function copyModel(client, from, old, next) {
+  if (old.length !== next.length) throw new Error(`${old} and ${next} differ in length`);
+  const bytes = fs.readFileSync(path.join(client, 'Model', from));
+  const out = Buffer.from(bytes);
+  for (const key of [0, 0xcd]) {
+    const find = Buffer.from(old, 'latin1').map((b) => b ^ key);
+    const put = Buffer.from(next, 'latin1').map((b) => b ^ key);
+    for (let at = bytes.indexOf(find); at >= 0; at = bytes.indexOf(find, at + 1)) out.set(put, at);
+  }
+  fs.writeFileSync(path.join(client, 'Model', from.replace(old, next)), out);
+}
+Object.assign(module.exports, { dxt1, copyModel });
