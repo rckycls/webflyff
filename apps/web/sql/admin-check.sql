@@ -108,6 +108,7 @@ DROP TABLE #cpage
 CREATE TABLE #auth (changed int)
 INSERT #auth EXEC ACCOUNT_DBF.dbo.usp_AdminSetLoginAuthority @account = 'nobody-check', @authority = 'J'
 INSERT #auth EXEC ACCOUNT_DBF.dbo.usp_AdminSetLoginAuthority @account = 'nobody-check', @authority = 'K'
+INSERT #auth EXEC CHARACTER_01_DBF.dbo.usp_AdminWipeAccountItems @account = 'nobody-check' -- an Event GM's emptying, for no character
 INSERT #auth EXEC ACCOUNT_DBF.dbo.usp_AdminSetLoginAuthority @account = 'nobody-check', @authority = 'p'
 INSERT #auth EXEC ACCOUNT_DBF.dbo.usp_AdminSetLoginAuthority @account = 'nobody-check', @authority = 'E'
 INSERT #auth EXEC CHARACTER_01_DBF.dbo.usp_AdminSetCharacterAuthority @account = 'nobody-check', @authority = 'L'
@@ -116,7 +117,7 @@ INSERT #auth EXEC CHARACTER_01_DBF.dbo.usp_AdminSetCharacterAuthority @account =
 INSERT #auth EXEC CHARACTER_01_DBF.dbo.usp_AdminCharacterAuthority @idPlayer = 'x-check', @authority = 'F'
 INSERT #auth EXEC CHARACTER_01_DBF.dbo.usp_AdminCharacterAuthority @idPlayer = 'x-check', @authority = 'f'
 INSERT #auth EXEC CHARACTER_01_DBF.dbo.usp_AdminCharacterAuthority @idPlayer = 'x-check', @authority = 'B'
-IF (SELECT COUNT(*) FROM #auth WHERE changed = 0) = 4 AND (SELECT COUNT(*) FROM #auth WHERE changed = -1) = 6
+IF (SELECT COUNT(*) FROM #auth WHERE changed = 0) = 5 AND (SELECT COUNT(*) FROM #auth WHERE changed = -1) = 6
 	PRINT 'PASS 10: the panel''s letters are taken; VIP, lower-case and unknown letters are refused'
 ELSE
 	PRINT 'FAIL 10: the authority procedures take or refuse the wrong letters'

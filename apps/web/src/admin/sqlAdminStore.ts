@@ -155,6 +155,10 @@ export function sqlAdminStore(settings: WebConfig['sql'], login: AdminConfig['sq
         .execute('dbo.usp_AdminSetCharacterAuthority');
       return Math.max(0, Number(firstValue(result)));
     },
+    async wipeAccountItems(account) {
+      const result = await (await onCharacters()).input('account', sql.VarChar(32), account).execute('dbo.usp_AdminWipeAccountItems');
+      return Math.max(0, Number(firstValue(result)));
+    },
     async setOneCharacterAuthority(idPlayer, authority) {
       return changed(await (await onCharacters())
         .input('idPlayer', sql.Char(7), idPlayer).input('authority', sql.Char(1), authority)

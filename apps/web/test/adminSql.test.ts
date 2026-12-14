@@ -14,6 +14,8 @@ const PROCEDURES = [
   'usp_AdminCharacterUndelete', 'usp_AdminItemSend', 'usp_AdminItemSendList', 'usp_AdminItemSendCancel',
   // 2026-11-17: the paged lists and one character's authority letter
   'usp_AdminAccountPage', 'usp_AdminCharacterPage', 'usp_AdminCharacterAuthority',
+  // 2026-12-10: an account that stops being an Event GM is emptied
+  'usp_AdminWipeAccountItems',
 ];
 
 /** A procedure's text in admin-login.sql, comments taken out. */
@@ -43,12 +45,30 @@ it('2026-12-10: each Event GM procedure is inside EventGM markers with its grant
   expect(sql.match(/^-- EventGM begin/gm)).toHaveLength(blocks.length);
   for (const block of blocks) expect(block).toMatch(/^USE \[\w+\]\r?\nGO\r?\n/);
   const all = blocks.join('\n');
-  for (const name of ['usp_AdminSetLoginAuthority', 'usp_AdminSetCharacterAuthority', 'usp_AdminCharacterAuthority']) {
+  for (const name of ['usp_AdminSetLoginAuthority', 'usp_AdminSetCharacterAuthority', 'usp_AdminCharacterAuthority', 'usp_AdminWipeAccountItems']) {
     expect(all).toContain(`CREATE PROCEDURE dbo.${name}`);
     expect(all).toContain(`GRANT EXECUTE ON OBJECT::dbo.${name} TO [flyffweb_admin]`);
     // dropping a procedure drops its grant: each is given once, in its own block
     expect(code.split(`OBJECT::dbo.${name} TO`)).toHaveLength(2);
   }
+});
+
+it('2026-12-10: the Event GM wipe empties each place items and penya are kept, for that account\'s characters only, all or nothing', () => {
+  const text = procedure('usp_AdminWipeAccountItems').replace(/\s+/g, ' ').trim();
+  expect(text).toContain("FROM dbo.CHARACTER_TBL WHERE account = @account AND serverindex = '01'");
+  expect(text).toMatch(/SET XACT_ABORT ON .*BEGIN TRANSACTION .*COMMIT TRANSACTION/);
+  const set = (table: string) => new RegExp(`UPDATE t SET ((?:(?!UPDATE t).)*?) FROM dbo\\.${table} t JOIN @ids i ON i\\.m_idPlayer = t\\.(m_idPlayer|idPlayer) WHERE t\\.serverindex = '01'`).exec(text)?.[1];
+  // an empty list is '$', as a new character's row has (Database.sql)
+  expect(set('INVENTORY_TBL')).toBe("m_Inventory = '$', m_apIndex = '$', m_adwEquipment = '$', m_dwObjIndex = '$'");
+  expect(set('INVENTORY_EXT_TBL')).toBe("m_extInventory = '$', m_InventoryPiercing = '$', szInventoryPet = '$'");
+  expect(set('tblPocket')).toBe("szItem = '$', szIndex = '$', szObjIndex = '$'");
+  expect(set('tblPocketExt')).toBe("szExt = '$', szPiercing = '$', szPet = '$'");
+  expect(set('BANK_TBL')).toBe("m_Bank = '$', m_apIndex_Bank = '$', m_dwObjIndex_Bank = '$', m_dwGoldBank = 0");
+  expect(set('BANK_EXT_TBL')).toBe("m_extBank = '$', m_BankPiercing = '$', szBankPet = '$'");
+  expect(set('CHARACTER_TBL')).toBe('m_dwGold = 0, m_dwPetId = -1, m_dwRideItemIdx = 0');
+  expect(text).toContain("DELETE t FROM dbo.MAIL_TBL t JOIN @ids i ON i.m_idPlayer = t.idReceiver WHERE t.serverindex IN ('01', '51')");
+  expect(text).toContain("DELETE t FROM dbo.ITEM_SEND_TBL t JOIN @ids i ON i.m_idPlayer = t.m_idPlayer WHERE t.serverindex = '01' AND t.ItemFlag = 0");
+  expect(text).toMatch(/SELECT COUNT\(\*\) AS changed FROM @ids$/);
 });
 
 it('pages with OFFSET / FETCH and gives the total, in both lists', () => {

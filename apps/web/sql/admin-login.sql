@@ -284,6 +284,43 @@ END
 UPDATE dbo.CHARACTER_TBL SET m_chAuthority = @authority WHERE m_idPlayer = @idPlayer AND serverindex = '01'
 SELECT @@ROWCOUNT AS changed
 GO
+
+-- 2026-12-10 (custom, the owner's request): empties every character of an account that stops being an Event GM (deleted
+-- ones too): bags, worn items, pocket bags, banks, mails, items on their way and penya, all or nothing. '$' is an
+-- empty list, as a new character's row has it (the server then uses an empty bag's own order). Items already delivered
+-- (ItemFlag 1) are only history and stay. The panel runs it only while the Database and World servers are stopped:
+-- they keep characters and mails in memory.
+IF OBJECT_ID(N'dbo.usp_AdminWipeAccountItems', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminWipeAccountItems
+GO
+CREATE PROCEDURE dbo.usp_AdminWipeAccountItems
+	@account varchar(32)
+AS
+SET NOCOUNT ON
+SET XACT_ABORT ON
+DECLARE @ids TABLE (m_idPlayer char(7) NOT NULL PRIMARY KEY)
+BEGIN TRANSACTION
+INSERT @ids SELECT DISTINCT m_idPlayer FROM dbo.CHARACTER_TBL WHERE account = @account AND serverindex = '01' AND m_idPlayer IS NOT NULL
+UPDATE t SET m_Inventory = '$', m_apIndex = '$', m_adwEquipment = '$', m_dwObjIndex = '$'
+	FROM dbo.INVENTORY_TBL t JOIN @ids i ON i.m_idPlayer = t.m_idPlayer WHERE t.serverindex = '01'
+UPDATE t SET m_extInventory = '$', m_InventoryPiercing = '$', szInventoryPet = '$'
+	FROM dbo.INVENTORY_EXT_TBL t JOIN @ids i ON i.m_idPlayer = t.m_idPlayer WHERE t.serverindex = '01'
+UPDATE t SET szItem = '$', szIndex = '$', szObjIndex = '$'
+	FROM dbo.tblPocket t JOIN @ids i ON i.m_idPlayer = t.idPlayer WHERE t.serverindex = '01'
+UPDATE t SET szExt = '$', szPiercing = '$', szPet = '$'
+	FROM dbo.tblPocketExt t JOIN @ids i ON i.m_idPlayer = t.idPlayer WHERE t.serverindex = '01'
+UPDATE t SET m_Bank = '$', m_apIndex_Bank = '$', m_dwObjIndex_Bank = '$', m_dwGoldBank = 0
+	FROM dbo.BANK_TBL t JOIN @ids i ON i.m_idPlayer = t.m_idPlayer WHERE t.serverindex = '01'
+UPDATE t SET m_extBank = '$', m_BankPiercing = '$', szBankPet = '$'
+	FROM dbo.BANK_EXT_TBL t JOIN @ids i ON i.m_idPlayer = t.m_idPlayer WHERE t.serverindex = '01'
+-- no pet out and no board ridden: their items are gone
+UPDATE t SET m_dwGold = 0, m_dwPetId = -1, m_dwRideItemIdx = 0
+	FROM dbo.CHARACTER_TBL t JOIN @ids i ON i.m_idPlayer = t.m_idPlayer WHERE t.serverindex = '01'
+-- '51': mails a tool has put in and the Database server has not taken up yet
+DELETE t FROM dbo.MAIL_TBL t JOIN @ids i ON i.m_idPlayer = t.idReceiver WHERE t.serverindex IN ('01', '51')
+DELETE t FROM dbo.ITEM_SEND_TBL t JOIN @ids i ON i.m_idPlayer = t.m_idPlayer WHERE t.serverindex = '01' AND t.ItemFlag = 0
+COMMIT TRANSACTION
+SELECT COUNT(*) AS changed FROM @ids
+GO
 -- EventGM end
 
 IF OBJECT_ID(N'dbo.usp_AdminCharacterSearch', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminCharacterSearch
@@ -570,5 +607,6 @@ USE [CHARACTER_01_DBF]
 GO
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminSetCharacterAuthority TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminCharacterAuthority TO [flyffweb_admin]
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminWipeAccountItems TO [flyffweb_admin]
 GO
 -- EventGM end

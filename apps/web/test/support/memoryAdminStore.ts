@@ -6,7 +6,8 @@ import type {
 } from '../../src/admin/adminStore';
 
 export interface MemoryAccount extends AccountRow { passwordHash: string }
-export type MemoryCharacter = CharacterDetail;
+/** A character, and what it holds besides its penya (for the Event GM wipe, 2026-12-10). */
+export interface MemoryCharacter extends CharacterDetail { bagItems?: string[]; bankItems?: string[]; bankPenya?: number; mailItems?: string[] }
 
 /** SQL Server's order for these names (a case-insensitive collation). */
 const byText = (a: string, b: string) => a.toLowerCase().localeCompare(b.toLowerCase());
@@ -156,6 +157,16 @@ export class MemoryAdminStore implements AdminStore {
     this.call('setCharacterAuthority');
     const mine = this.characters.filter((c) => same(c.account, account));
     for (const c of mine) c.authority = authority;
+    return mine.length;
+  }
+
+  async wipeAccountItems(account: string): Promise<number> {
+    this.call('wipeAccountItems');
+    const mine = this.characters.filter((c) => same(c.account, account));
+    for (const c of mine) {
+      Object.assign(c, { gold: 0, bagItems: [], bankItems: [], bankPenya: 0, mailItems: [] });
+      for (let i = this.sends.length - 1; i >= 0; i--) if (this.sends[i]!.idPlayer === c.idPlayer && !this.sends[i]!.delivered) this.sends.splice(i, 1);
+    }
     return mine.length;
   }
 

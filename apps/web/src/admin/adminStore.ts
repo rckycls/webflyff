@@ -117,6 +117,11 @@ export interface AdminStore {
   setLoginAuthority(account: string, authority: Authority): Promise<boolean>;
   /** Every character of the account; the characters changed. */
   setCharacterAuthority(account: string, authority: Authority): Promise<number>;
+  /**
+   * 2026-12-10 (custom): empties every character of the account (bags, worn items, pocket bags, banks, mails, items on
+   * their way, penya); the characters emptied. Only while the Database and World servers are stopped.
+   */
+  wipeAccountItems(account: string): Promise<number>;
   /** One character's own letter. */
   setOneCharacterAuthority(idPlayer: string, authority: Authority): Promise<boolean>;
   /** `yyyymmdd`, or null for yesterday by SQL Server's clock (unban). */
