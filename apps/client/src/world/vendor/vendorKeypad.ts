@@ -5,7 +5,7 @@
 //   CWndRegVend   _Interface/WndRegVend.cpp:32-58 (SetItem), :142-270 (the buttons), :360-500 (ProcessCalc, OnChar)
 //   CWndVendorBuy _Interface/WndVendorBuy.cpp:35-60 (OnInitialUpdate), :94-216 (the buttons, OK), :241-312 (OnChar)
 
-import { MAX_PRICE } from './vendorRules';
+import { MAX_PRICE, PAY_MAX } from './vendorRules';
 
 /** A key of the pads: a digit, 00, 000, Min, Max, the calculator's, Backspace (8) and Escape (27). */
 export type PadKey =
@@ -25,6 +25,8 @@ export class SellPad {
   /** `WIDC_SELLNUM` and `WIDC_SELLPRI`'s titles. */
   readonly values: [string, string];
   focus: 0 | 1;
+  /** 2026-12-14: what the price is in: 0 penya, 1 Perin, 2 Red Chips. */
+  currency = 0;
   private first = true;
   private calc = { value: 0, op: '' };
 
@@ -53,7 +55,7 @@ export class SellPad {
         if (str !== '0' && (str + key).length <= 9) this.values[focus] = str + key;
         return;
       case 'min': this.values[focus] = '1'; return;
-      case 'max': this.values[focus] = String(focus === 0 ? this.stack : 2_100_000_000); return;
+      case 'max': this.values[focus] = String(focus === 0 ? this.stack : this.currency ? PAY_MAX : 2_100_000_000); return;
       default: this.onChar(key);
     }
   }
@@ -110,14 +112,14 @@ export class SellPad {
    * OK (:272-296): the count (under 1 nothing; over the stack the stack) and the price (64 bits, capped at INT_MAX; under 1
    * nothing). Null when nothing is sent.
    */
-  result(): { count: number; cost: number } | null {
+  result(): { count: number; cost: number; currency: number } | null {
     let count = atoi(this.values[0]);
     if (count < 1) return null;
     if (count > this.stack) count = this.stack;
     const digits = /^\s*\d+/.exec(this.values[1])?.[0] ?? '0';
-    const cost = Math.min(Number(digits.trim()), MAX_PRICE);
+    const cost = Math.min(Number(digits.trim()), this.currency ? PAY_MAX : MAX_PRICE);
     if (!(cost >= 1)) return null;
-    return { count, cost };
+    return { count, cost, currency: this.currency };
   }
 }
 
@@ -127,7 +129,7 @@ export class BuyPad {
   private first = true;
 
   /** `OnInitialUpdate`: all the slot holds. */
-  constructor(readonly max: number, readonly cost: number) {
+  constructor(readonly max: number, readonly cost: number, readonly currency = 0) {
     this.value = String(max);
   }
 

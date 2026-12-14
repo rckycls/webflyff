@@ -3820,6 +3820,13 @@ html[data-turned] .hud-on-top[popover] {
 .vendor-slot-count { right: 150px; top: 19px; color: rgb(16, 16, 255); }
 .vendor-slot.is-carried-over::before { content: ''; position: absolute; left: 0; top: 0; width: 32px; height: 32px; background-image: var(--vendor-mark); pointer-events: none; }
 .vendor-pad-arrow { position: absolute; background-repeat: no-repeat; pointer-events: none; }
+/* 2026-12-14 (vendor-currency): Penya, Perin or Red Chips on the price keypad */
+.vendor-currency { display: flex; gap: 3px; }
+.hud-vendor-sell .vendor-currency button { flex: 1; min-width: 0; min-height: 0; padding: 0 2px; font: 11px/20px Verdana, Tahoma, sans-serif; white-space: nowrap; background: #fffaf6; color: #000000; text-shadow: none; border: 1px solid #9cb6cf; border-radius: 4px; cursor: pointer; }
+.hud-vendor-sell .vendor-currency button[aria-pressed='true'] { border-color: #3d8bd6; background: #dcecff; box-shadow: inset 0 0 0 1px #3d8bd6; }
+.hud-vendor-sell .vendor-currency button:disabled { opacity: .4; cursor: default; }
+/* the phone's silver pills are !important: the chosen currency is blue there */
+.vendor-sheet .vendor-currency > button[data-vendor-button][aria-pressed='true']:not(:disabled) { background: #3d8bd6 !important; border-color: #2e70a9 !important; }
 .hud-vendor-sell [data-control='WIDC_SELLNUM'], .hud-vendor-sell [data-control='WIDC_SELLPRI'] { cursor: pointer; }
 /* the chat room's tab control: its texts over the strip of tabs at the bottom (CWndTabCtrl) */
 .vendor-chat-tabs { overflow: hidden; }

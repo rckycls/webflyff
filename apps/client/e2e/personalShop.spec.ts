@@ -197,7 +197,7 @@ test('the buyer: the balloon, the shop asked for, a buy with a quantity, the sho
   await expect.poll(() => sent(gateway, VendorPacket.QUERY_PVENDOR_ITEM).length).toBe(1);
   expect(fields(sent(gateway, VendorPacket.QUERY_PVENDOR_ITEM)[0]!.body).u32()).toBe(SELLER_ID);
   gateway.pushCache(script.later([writePVendorItems(SELLER_ID, [
-    { slot: 0, item: { objectId: 3, itemId: POTION, count: 20 }, count: 10, cost: 50 },
+    { slot: 0, item: { objectId: 3, itemId: POTION, count: 20 }, count: 10, cost: 50, currency: 0 },
   ], true)]));
   const shop = page.locator('.hud-vendor');
   await expect(shop).toBeVisible();
@@ -302,7 +302,7 @@ test('2026-11-24: a seller out of reach is walked to and its shop asked for on a
   const pos = (await page.evaluate((id) => window.__client!.movers().find((m) => m.objectId === id)?.pos, SELF_ID))!;
   expect(Math.hypot(pos[0] - at[0], pos[1] - at[1], pos[2] - at[2])).toBeLessThan(20);
   gateway.pushCache(script.later([writePVendorItems(SELLER_ID, [
-    { slot: 0, item: { objectId: 3, itemId: POTION, count: 20 }, count: 10, cost: 50 },
+    { slot: 0, item: { objectId: 3, itemId: POTION, count: 20 }, count: 10, cost: 50, currency: 0 },
   ], false)]));
   const shop = page.locator('.hud-vendor');
   const bag = page.locator('.hud-inventory');
@@ -315,4 +315,71 @@ test('2026-11-24: a seller out of reach is walked to and its shop asked for on a
   await expect(bag).toBeHidden();
   await expect.poll(() => sent(gateway, VendorPacket.PVENDOR_CLOSE).length).toBe(1);
   expect(fields(sent(gateway, VendorPacket.PVENDOR_CLOSE)[0]!.body).u32()).toBe(SELLER_ID);
+});
+
+// 2026-12-14 (owner: "Make private shops sell with either penya, perin or red chips"): each item in its own currency
+test('a price in Red Chips is picked, sent and written; a Perin price is refused without Perin', async ({ page, isMobile }, info) => {
+  const seller: AddedMover = {
+    ...BASE, index: MI_MALE, pos: [SQUARE[0] + 2, groundAt(SQUARE[0] + 2, SQUARE[2]), SQUARE[2]], angle: 0, objectId: SELLER_ID,
+    isPlayer: true,
+    player: {
+      ...SELF_PLAYER, self: false, name: 'Seller', playerId: SELLER_PLAYER, equipmentObjectIds: [], shopTitle: 'Perin only',
+      worn: MALE_VAGRANT.map((itemId, part) => ({ part: [2, 4, 5][part]!, itemId, flag: 0 })),
+    },
+  };
+  const script = scriptOf();
+  const gateway = await playGateway(page, script);
+  await enterFlaris(page);
+  await openOwnShop(page);
+  const shop = page.locator('.hud-vendor');
+  const bag = page.locator('.hud-inventory');
+  const sell = page.locator('.hud-vendor-sell');
+  if (isMobile) await bag.locator('[data-bag-slot="6"]').tap();
+  else await bag.locator('[data-bag-slot="6"]').dragTo(shop.locator('.vendor-slot[data-slot="0"]'));
+  await expect(sell).toBeVisible();
+  if (isMobile) {
+    await sell.locator('[data-field="price"]').tap();
+    await sell.locator('[data-pad-key="5"]').tap();
+    await sell.locator('[data-pad-key="00"]').tap();
+  } else {
+    await sell.locator('[data-control="WIDC_SELLPRI"]').click();
+    await sell.locator('[data-control="WIDC_NUM5"]').click();
+    await sell.locator('[data-control="WIDC_NUM00"]').click();
+  }
+  const chips = sell.getByRole('button', { name: 'Red Chips', exact: true });
+  await chips.click();
+  await expect(chips).toHaveAttribute('aria-pressed', 'true');
+  await page.screenshot({ path: info.outputPath('sell-red-chips.png') });
+  if (isMobile) await sell.locator('[data-vendor-button="ok"]').tap();
+  else await sell.locator('[data-control="WIDC_OK"]').click();
+  await expect.poll(() => sent(gateway, VendorPacket.REGISTER_PVENDOR_ITEM).length).toBe(1);
+  const register = fields(sent(gateway, VendorPacket.REGISTER_PVENDOR_ITEM)[0]!.body);
+  expect([register.u8(), register.u8(), register.u8(), register.i16(), register.i32(), register.u8()]).toEqual([0, 0, 6, 5, 500, 2]);
+  gateway.pushCache(script.later([writeRegisterPVendorItem(SELF_ID, 0, 6, 5, 500, 2)]));
+  const slot = isMobile ? shop.locator('.vendor-phone-row[data-slot="0"]') : shop.locator('.vendor-slot[data-slot="0"]');
+  await expect(slot.locator('.vendor-slot-price')).toHaveText(isMobile ? '500 Chips' : '500 Red Chips');
+  await page.screenshot({ path: info.outputPath('slot-red-chips.png') });
+
+  // another's shop with a Perin price: the pad totals it in Perin, and a bag without Perin is refused
+  await shop.locator('.hud-window-close').click();
+  await expect(shop).toBeHidden();
+  gateway.pushCache(script.later([writeAddPlayer(seller.objectId, seller), writePVendorItems(SELLER_ID, [
+    { slot: 0, item: { objectId: 3, itemId: POTION, count: 20 }, count: 10, cost: 3, currency: 1 },
+  ], false)]));
+  await expect(shop).toHaveAttribute('data-vendor-mode', 'buyer');
+  const buy = page.locator('.hud-vendor-buy');
+  if (isMobile) {
+    await shop.locator('.vendor-phone-row[data-slot="0"]').tap();
+    const card = page.locator('.phone-item-card');
+    await expect(card.locator('.hud-item-tooltip-line').filter({ hasText: 'Price: 3 Perin' })).toHaveCount(1);
+    await card.locator('[data-item-action="buy"]').tap();
+    await expect(buy.locator('[data-field="total"]')).toHaveText('30 Perin');
+    await buy.locator('[data-vendor-button="ok"]').tap();
+  } else {
+    await shop.locator('.vendor-slot[data-slot="0"]').dblclick();
+    await expect(buy.locator('[data-control="WIDC_STATIC5"] .hud-res-static-text')).toHaveText('30 Perin');
+    await buy.locator('[data-control="WIDC_OK"]').click();
+  }
+  await okBox(page, 'You do not have enough Perin.');
+  expect(sent(gateway, VendorPacket.BUY_PVENDOR_ITEM)).toHaveLength(0);
 });

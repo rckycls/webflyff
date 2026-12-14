@@ -7146,7 +7146,7 @@ this.follow(world, stage);
       send: {
         open: (title) => send(() => encodePVendorOpen(title)),
         close: (vendorId) => send(() => encodePVendorClose(vendorId)),
-        register: (slot, objectId, count, cost) => send(() => encodeRegisterPVendorItem(slot, objectId, count, cost)),
+        register: (slot, objectId, count, cost, currency) => send(() => encodeRegisterPVendorItem(slot, objectId, count, cost, currency)),
         unregister: (slot) => send(() => encodeUnregisterPVendorItem(slot)),
         query: (vendorId) => send(() => encodeQueryPVendorItem(vendorId)),
         buy: (vendorId, slot, itemId, count) => { this.sounds?.shop(); send(() => encodeBuyPVendorItem(vendorId, slot, itemId, count)); },
@@ -7182,18 +7182,18 @@ this.follow(world, stage);
         this.guildBankHud?.isOpen === true || this.duels.own.duel !== 0,
       invalidNames: () => this.partyCatalog?.invalidNames ?? [],
       wordChange: (text) => wordChange(text, this.data?.chat?.filter ?? null),
-      tooltip: (item, cost, anchor) => {
+      tooltip: (item, cost, anchor, currency) => {
         tooltip?.remove();
         tooltip = undefined;
         if (item === null || anchor === null || doc.defaultView?.matchMedia?.('(pointer: coarse)').matches === true) return;
-        const ctx = { ...ownTooltipContext(this.own, item, 'other'), flag: 'vendor' as const, vendorCost: cost };
+        const ctx = { ...ownTooltipContext(this.own, item, 'other'), flag: 'vendor' as const, vendorCost: cost, vendorCurrency: currency };
         tooltip = createItemDetails(doc, this.hudArt!, this.data!, item, this.data!.itemProps.get(item.itemId), ctx);
         tooltip.classList.add('shop-item-details');
         (anchor.closest('.hud-window')?.parentElement ?? doc.body).append(tooltip);
         positionItemDetails(tooltip, anchor, doc);
       },
       // 2026-12-02 (owner, phone-items): the phone's card, the same tooltip with Buy
-      card: (item, cost, anchor, buttons) => this.showItemCard(item, anchor, buttons, { flag: 'vendor', vendorCost: cost }),
+      card: (item, cost, anchor, buttons, currency) => this.showItemCard(item, anchor, buttons, { flag: 'vendor', vendorCost: cost, vendorCurrency: currency }),
       // 2026-11-24 (shop-chat-fixes): the walk to a seller out of reach (SetDestObj with its arrival range, as the NPC's walk),
       // and the stop before a query in reach (`ClearDest`, as ShowMoverMenu's in reach, WndWorld.cpp:6533; stopOwnMover's
       // move part: the keys held stay held, and a player still walking by them closes the shop as it opens)

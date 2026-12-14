@@ -7,7 +7,7 @@ import { VendorBook } from '../src/world/vendor/vendorBook';
 import { shopSlot } from '../src/world/vendor/personalShop';
 import { IK3_EGG, PetLevel } from '../src/world/pets/raisedPet';
 import {
-  canPutUp, checkShopName, openGoldOk, priceColor, registerGoldOk, slotName, slotPoint, vendorGold, withCommas,
+  canPutUp, checkShopName, openGoldOk, payable, priceColor, priceText, registerGoldOk, slotName, slotPoint, vendorGold, withCommas,
 } from '../src/world/vendor/vendorRules';
 
 describe('the shop rules', () => {
@@ -43,15 +43,15 @@ describe('the shop rules', () => {
   });
 
   it("checks the bag's penya and the prices as Neuz's int does", () => {
-    const slots = [{ objectId: 1, count: 10, cost: 100 }, null];
+    const slots = [{ objectId: 1, count: 10, cost: 100, currency: 0 }, null];
     expect(vendorGold(5_000, slots)).toBe(6_000);
     expect(openGoldOk(0, [])).toBe(false);
     expect(openGoldOk(5_000, slots)).toBe(true);
-    expect(openGoldOk(0, [{ objectId: 1, count: 1, cost: 2_100_000_000 }])).toBe(false);
+    expect(openGoldOk(0, [{ objectId: 1, count: 1, cost: 2_100_000_000, currency: 0 }])).toBe(false);
     expect(registerGoldOk(5_000, slots, 1_000, 2)).toBe(true);
     expect(registerGoldOk(5_000, slots, 1_000_000_000, 3)).toBe(false);
     // int wrap: 30,000 x 100,000 is negative in 32 bits, so the total is under 0
-    expect(openGoldOk(10, [{ objectId: 1, count: 30_000, cost: 100_000 }])).toBe(false);
+    expect(openGoldOk(10, [{ objectId: 1, count: 30_000, cost: 100_000, currency: 0 }])).toBe(false);
   });
 
   it('checks the name: banned words, the word filter, 6 to 32 bytes', () => {
@@ -98,7 +98,7 @@ describe('the registration keypad (CWndRegVend)', () => {
     expect(pad.result()).toBeNull(); // the price is 0
     pad.focus = 1;
     pad.press('9');
-    expect(pad.result()).toEqual({ count: 5, cost: 9 }); // 53 cut to the stack
+    expect(pad.result()).toEqual({ count: 5, cost: 9, currency: 0 }); // 53 cut to the stack
   });
 
   it('calculates: 12 * 3 =', () => {
@@ -114,7 +114,7 @@ describe('the registration keypad (CWndRegVend)', () => {
     expect(pad.values[1]).toBe('0');
     for (const key of ['9', '9', '9', '9', '9', '9', '9', '9', '9', '9', '9'] as const) pad.press(key);
     expect(pad.values[1]).toBe('9999999999');
-    expect(pad.result()).toEqual({ count: 1, cost: 2_147_483_647 });
+    expect(pad.result()).toEqual({ count: 1, cost: 2_147_483_647, currency: 0 });
   });
 });
 
@@ -156,7 +156,7 @@ describe('the shop state (CVTInfo, g_Chatting)', () => {
 
   it("holds the own slots, opens, saves and reloads them", () => {
     const book = new VendorBook();
-    const register = { type: 'registerPVendorItem', slot: 2, itemType: 0, objectId: 7, count: 10, cost: 50 } as const;
+    const register = { type: 'registerPVendorItem', slot: 2, itemType: 0, objectId: 7, count: 10, cost: 50, currency: 1 } as const;
     expect(book.apply(SELLER, register, SELF, itemOf)).toEqual([]); // another mover's: not ours
     expect(book.apply(SELF, register, SELF, itemOf)).toEqual([{ kind: 'ownSlot', slot: 2, objectId: 7, held: true }]);
     expect(book.isVendor).toBe(true);
@@ -164,15 +164,15 @@ describe('the shop state (CVTInfo, g_Chatting)', () => {
     expect(book.ownOpen(SELF)).toBe(true);
     // a sale of 4: the line's numbers
     expect(book.apply(SELF, { type: 'pvendorItemNum', slot: 2, left: 6, buyer: 'Bob' }, SELF, itemOf)).toEqual([
-      { kind: 'itemNum', sellerId: SELF, slot: 2, left: 6, buyer: 'Bob', sold: 4, itemId: 2800, total: 200 },
+      { kind: 'itemNum', sellerId: SELF, slot: 2, left: 6, buyer: 'Bob', sold: 4, itemId: 2800, total: 200, currency: 1 },
     ]);
-    expect(book.own[2]).toEqual({ objectId: 7, count: 6, cost: 50 });
+    expect(book.own[2]).toEqual({ objectId: 7, count: 6, cost: 50, currency: 1 });
     book.save(itemOf);
     const closed = book.apply(SELF, { type: 'pvendorClose', clearTitle: true }, SELF, itemOf);
     expect(closed).toContainEqual({ kind: 'ownSlot', slot: 2, objectId: 7, held: false });
     expect(closed.find((e) => e.kind === 'ownClosed')).toMatchObject({ title: 'My shop' });
     expect(book.isVendor).toBe(false);
-    expect(book.reload(itemOf)).toEqual([{ slot: 2, objectId: 7, count: 6, cost: 50 }]);
+    expect(book.reload(itemOf)).toEqual([{ slot: 2, objectId: 7, count: 6, cost: 50, currency: 1 }]);
     // the stack shrank under the saved count: dropped
     expect(book.reload(() => ({ itemId: 2800, count: 2 }))).toEqual([]);
     expect(book.saved[2]).toBeNull();
@@ -180,7 +180,7 @@ describe('the shop state (CVTInfo, g_Chatting)', () => {
 
   it('browses a shop, follows its sales, and closes with it', () => {
     const book = new VendorBook();
-    const items = [{ slot: 1, item: { objectId: 3, itemId: 2800, count: 20 }, count: 5, cost: 10 }];
+    const items = [{ slot: 1, item: { objectId: 3, itemId: 2800, count: 20 }, count: 5, cost: 10, currency: 0 }];
     expect(book.apply(SELLER, { type: 'pvendorItems', items, chatting: true }, SELF, itemOf)).toEqual([{ kind: 'browse', sellerId: SELLER, chatting: true }]);
     expect(book.browsed?.items[1]?.count).toBe(5);
     book.apply(SELLER, { type: 'pvendorItemNum', slot: 1, left: 0, buyer: 'Ann' }, SELF, itemOf);
@@ -208,5 +208,35 @@ describe('a shop slot', () => {
     const item = { itemId: 21000, flag: 0, pet: { level: PetLevel.B, name: '' } };
     const view = shopSlot(data as never, item as never, 1, 100_000_000);
     expect(view).toMatchObject({ name: 'Baby Dragon Cage', icon: 'ui/item/itm_egg_01.png', count: 1, cost: 100_000_000 });
+  });
+});
+
+// 2026-12-14 (owner: "Make private shops sell with either penya, perin or red chips"), each item in its own
+describe('Perin and Red Chip prices', () => {
+  const perin = { objectId: 1, count: 1, cost: 5, currency: 1 };
+
+  it('keeps the penya checks to the penya prices', () => {
+    expect(vendorGold(100, [perin, { objectId: 2, count: 2, cost: 50, currency: 0 }])).toBe(200);
+    expect(openGoldOk(0, [perin])).toBe(true);
+    expect(openGoldOk(0, [null])).toBe(false);
+  });
+
+  it('writes a price in its currency', () => {
+    expect([priceText(1500, 0), priceText(5, 1), priceText(500, 2)]).toEqual(['1,500 penya', '5 Perin', '500 Red Chips']);
+  });
+
+  it('caps a Perin or chip price at one payment', () => {
+    const pad = new SellPad(1);
+    pad.press('max');
+    pad.currency = 1;
+    expect(pad.result()).toEqual({ count: 1, cost: 32767, currency: 1 });
+  });
+
+  it('counts the Perin or chips that can pay: not bound, not expired', () => {
+    const bag = [
+      { itemId: 26460, count: 30, flag: 0 }, { itemId: 26460, count: 5, flag: 2 }, { itemId: 26460, count: 7, flag: 1 },
+      { itemId: 26456, count: 3, flag: 0 },
+    ];
+    expect([payable(bag, 2), payable(bag, 1)]).toEqual([30, 3]);
   });
 });

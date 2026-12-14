@@ -77,6 +77,8 @@ export interface VendorItem {
   item: InventoryItem;
   count: number;
   cost: number;
+  /** 2026-12-14: what the price is in: 0 penya, 1 Perin, 2 Red Chips. */
+  currency: number;
 }
 
 export interface ChattingMember {
@@ -88,7 +90,7 @@ export type VendorMessage =
   | { type: 'pvendorOpen'; title: string }
   /** `byClearTitle`: 1 when the shop shut (to all in range), 0 to a buyer who left (the title stays). */
   | { type: 'pvendorClose'; clearTitle: boolean }
-  | { type: 'registerPVendorItem'; slot: number; itemType: number; objectId: number; count: number; cost: number }
+  | { type: 'registerPVendorItem'; slot: number; itemType: number; objectId: number; count: number; cost: number; currency: number }
   | { type: 'unregisterPVendorItem'; slot: number }
   | { type: 'pvendorItems'; items: VendorItem[]; chatting: boolean }
   | { type: 'pvendorItemNum'; slot: number; left: number; buyer: string }
@@ -112,8 +114,8 @@ export const readPVendorOpen = (r: ArReader): VendorMessage => ({ type: 'pvendor
 export const readPVendorClose = (r: ArReader): VendorMessage => ({ type: 'pvendorClose', clearTitle: r.u8() !== 0 });
 
 export function readRegisterPVendorItem(r: ArReader): VendorMessage {
-  const slot = slotOf(r), itemType = r.u8(), objectId = r.u8(), count = r.i16(), cost = r.i32();
-  return { type: 'registerPVendorItem', slot, itemType, objectId, count, cost };
+  const slot = slotOf(r), itemType = r.u8(), objectId = r.u8(), count = r.i16(), cost = r.i32(), currency = r.u8();
+  return { type: 'registerPVendorItem', slot, itemType, objectId, count, cost, currency };
 }
 
 export const readUnregisterPVendorItem = (r: ArReader): VendorMessage => ({ type: 'unregisterPVendorItem', slot: slotOf(r) });
@@ -135,7 +137,7 @@ export function readPVendorItems(r: ArReader): VendorMessage {
     const item = readInventoryItem(r);
     const extra = r.i32(); // ar >> nExtra
     const cost = r.i32(); // ar >> m_nCost
-    items.push({ slot, item, count: extra, cost });
+    items.push({ slot, item, count: extra, cost, currency: r.u8() });
   }
   const chatting = r.i32() !== 0; // ar >> g_Chatting.m_bState
   return { type: 'pvendorItems', items, chatting };
@@ -197,10 +199,10 @@ export const encodePVendorClose = (vendorId: number): Uint8Array =>
   clientPacket(VendorPacket.PVENDOR_CLOSE).u32(vendorId).toBytes();
 
 /** `SendRegisterPVendorItem( iIndex, 0, (BYTE)objId, nNum, nCost )` (WndRegVend.cpp:347). */
-export function encodeRegisterPVendorItem(slot: number, objectId: number, count: number, cost: number): Uint8Array {
+export function encodeRegisterPVendorItem(slot: number, objectId: number, count: number, cost: number, currency = 0): Uint8Array {
   integer(slot, 0, MAX_VENDOR_REVISION - 1, 'shop slot'); integer(objectId, 0, 255, 'item');
-  integer(count, 1, 32767, 'quantity'); integer(cost, 1, 0x7fffffff, 'price');
-  return clientPacket(VendorPacket.REGISTER_PVENDOR_ITEM).u8(slot).u8(0).u8(objectId).i16(count).i32(cost).toBytes();
+  integer(count, 1, 32767, 'quantity'); integer(cost, 1, 0x7fffffff, 'price'); integer(currency, 0, 2, 'currency');
+  return clientPacket(VendorPacket.REGISTER_PVENDOR_ITEM).u8(slot).u8(0).u8(objectId).i16(count).i32(cost).u8(currency).toBytes();
 }
 
 export function encodeUnregisterPVendorItem(slot: number): Uint8Array {
@@ -234,7 +236,7 @@ export const encodeCloseChattingRoom = (): Uint8Array => clientPacket(VendorPack
 export type VendorRequestPacket =
   | { type: 'pvendorOpenRequest'; title: string }
   | { type: 'pvendorCloseRequest'; vendorId: number }
-  | { type: 'registerPVendorItemRequest'; slot: number; itemType: number; objectId: number; count: number; cost: number }
+  | { type: 'registerPVendorItemRequest'; slot: number; itemType: number; objectId: number; count: number; cost: number; currency: number }
   | { type: 'unregisterPVendorItemRequest'; slot: number }
   | { type: 'queryPVendorItem'; vendorId: number }
   | { type: 'buyPVendorItem'; vendorId: number; slot: number; itemId: number; count: number }
@@ -248,8 +250,8 @@ export function readVendorRequestPacket(packetType: number, r: ArReader): Vendor
     case VendorPacket.PVENDOR_OPEN: return { type: 'pvendorOpenRequest', title: r.string(MAX_VENDORNAME) };
     case VendorPacket.PVENDOR_CLOSE: return { type: 'pvendorCloseRequest', vendorId: r.u32() };
     case VendorPacket.REGISTER_PVENDOR_ITEM: {
-      const slot = r.u8(), itemType = r.u8(), objectId = r.u8(), count = r.i16(), cost = r.i32();
-      return { type: 'registerPVendorItemRequest', slot, itemType, objectId, count, cost };
+      const slot = r.u8(), itemType = r.u8(), objectId = r.u8(), count = r.i16(), cost = r.i32(), currency = r.u8();
+      return { type: 'registerPVendorItemRequest', slot, itemType, objectId, count, cost, currency };
     }
     case VendorPacket.UNREGISTER_PVENDOR_ITEM: return { type: 'unregisterPVendorItemRequest', slot: r.u8() };
     case VendorPacket.QUERY_PVENDOR_ITEM: return { type: 'queryPVendorItem', vendorId: r.u32() };

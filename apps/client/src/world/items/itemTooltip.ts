@@ -23,6 +23,7 @@
 // an Ultimate weapon ends with its set jewels' stats (PutAddedOpt), from data/ultimate.json; `ultimateSockets` gives the
 // socket row `CToolTip::SetUltimateToolTip` draws.
 
+import { priceText } from '../vendor/vendorRules';
 import type { WebItemEtc, WebItemProp, WebMover, WebPets, WebPiercingAvail, WebSetItem, WebUltimate } from '@flyffweb/formats';
 import type { InventoryItem, PetData } from '@flyffweb/protocol';
 import { vipShopPrice } from '@flyffweb/protocol';
@@ -79,6 +80,8 @@ export interface TooltipContext {
   chipVendor?: boolean;
   /** 2026-11-10: with the vendor flag (`APP_VENDOR`), the personal shop's unit price (`m_nCost`, WndManager.cpp:5809-5822). */
   vendorCost?: number;
+  /** 2026-12-14 (vendor-currency): what it is in, 1 Perin, 2 Red Chips; else penya. */
+  vendorCurrency?: number;
   /** custom (owner 2026-12-01, Shop Buyback): a sale's buy-back price, for the whole stack (the shop's Buyback tab). */
   buybackPrice?: number;
   /** 2026-11-09 (pets R2): the own player has the buff (`HasBuff( type, id )`), for PutPetFeedPocket. */
@@ -669,7 +672,8 @@ export function itemTooltip(item: InventoryItem, prop: WebItemProp, data: Toolti
     if (taxed !== null) beforeTax(before);
   } else if (ctx.flag === 'vendor' && ctx.vendorCost !== undefined) {
     // 2026-11-10: a personal shop's slot (`flag == APP_VENDOR`, WndManager.cpp:5809-5822): its own price
-    put(`\n${format('TID_GAME_TOOLTIP_SHELLCOST2', withCommas(ctx.vendorCost >>> 0))}`, GENERAL);
+    put(ctx.vendorCurrency ? `\nPrice: ${priceText(ctx.vendorCost, ctx.vendorCurrency)}`
+      : `\n${format('TID_GAME_TOOLTIP_SHELLCOST2', withCommas(ctx.vendorCost >>> 0))}`, GENERAL);
   }
 
   // 17. PutSetItemOpt (:4941-4993)
