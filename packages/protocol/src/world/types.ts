@@ -57,6 +57,8 @@ export type WorldMessage = ChatMessage | NpcMessage | ShopMessage | QuestMessage
   | { type: 'addMover'; mover: AddedMover }
   /** 2026-11-15 (housing): ADD_OBJ of a control (`OT_CTRL`): a placed piece of furniture, a chest, a trigger. */
   | { type: 'addCtrl'; ctrl: AddedCtrl }
+  // 2026-12-14 (chest-open): COMMONPLACE_ACTION 0, COMMONPLACE_ALPHA 1, COMMONPLACE_QUAKE 2
+  | { type: 'commonPlace'; kind: number }
   /** ADD_OBJ of any other object (`OT_SFX`, ...), which the browser does not read past its type. */
   | { type: 'addOther'; objectType: number }
   | { type: 'delObj' }

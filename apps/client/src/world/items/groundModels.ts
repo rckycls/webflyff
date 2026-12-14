@@ -8,7 +8,12 @@ import type { GameData } from '../gameData';
 import { slideVectorUnder, touchedBy } from '../sim/object3d';
 import { COMMON_DROP, COMMON_DROP_GLSL, DROP_RANGE, isCommonDrop, isPlainWeapon } from './commonDrops';
 
-export interface DropModel { root: Object3D; height: number; animate?(seconds: number): void; release(): void }
+export interface DropModel {
+  root: Object3D; height: number;
+  /** 2026-12-14 (chest-open): its animation's length in seconds, to play once; 0 or none without one. */
+  duration?: number;
+  animate?(seconds: number): void; release(): void;
+}
 /** `faded`: custom (owner 2026-12-11, commonDrops.ts): a common drop's model, drawn greyer and darker, never reflecting. */
 export type DropLoader = (key: string, reflect?: boolean, faded?: boolean) => Promise<DropModel>;
 
@@ -73,7 +78,7 @@ export function loadDropModel(services: Pick<SceneServices, 'store' | 'loaders' 
       for (const clip of gltf.animations) mixer.clipAction(loopMotion(clip).clip).play();
       const box = modelBoxOf(root, key);
       return { root, height: box ? Math.abs(box.max[1] - box.min[1]) : 0,
-        animate: seconds => mixer.setTime(seconds), release };
+        duration: Math.max(0, ...gltf.animations.map(clip => clip.duration)), animate: seconds => mixer.setTime(seconds), release };
     } catch (error) { release(); throw error; }
   };
 }

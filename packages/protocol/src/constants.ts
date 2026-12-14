@@ -491,6 +491,8 @@ export const MessageType = {
   SENDACTMSG: 0x005c,
   ADD_OBJ: 0x00f0,
   DEL_OBJ: 0x00f1,
+  /** `SNAPSHOTTYPE_COMMONPlACE`: a control plays its action (a chest opens, `CDPClient::OnCommonPlace`). */
+  COMMONPLACE: 0x007e,
   REPLACE: 0x00f2,
   WORLD_READINFO: 0x9910,
   // 2026-11-09 (pets M0): the pets (`MsgHdr.h:1194-1201`, `:1237`, `:1271`, `:1309-1310`; world/pets.ts)

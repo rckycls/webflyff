@@ -74,6 +74,46 @@ describe('CtrlModels', () => {
   });
 });
 
+describe('CtrlModels.open (2026-12-14, chest-open: SetActionPlay, the lid once)', () => {
+  const data = gameDataOf({ ctrls: new Map([[25, { id: 25, model: 'models/ctrl_chest.glb', scale: 1 }]]) });
+  const CHEST: AddedCtrl = { index: 25, scale: 1, pos: [100, 0, 100], angle: 0, objectId: 0x7100 };
+  const loader = (times: number[]): DropLoader => async () => {
+    const root = new Group();
+    root.userData = { bbMin: [-1, 0, -1], bbMax: [1, 1, 1] };
+    return { root, height: 1, duration: 1.2, animate: (seconds: number) => times.push(seconds), release: () => {} };
+  };
+  const last = (times: number[]): number => Math.round(times.at(-1)! * 100) / 100;
+
+  it('plays from the frame it is opened on and holds the last pose', async () => {
+    const times: number[] = [];
+    const layer = new CtrlModels(new Group(), data, loader(times));
+    const ctrls = new Map([[CHEST.objectId, CHEST]]);
+    layer.update(ctrls, 10);
+    await layer.settled();
+    layer.update(ctrls, 11);
+    expect(times).toEqual([0]); // closed: nothing plays until the server says so
+    layer.open(CHEST.objectId);
+    layer.update(ctrls, 20);
+    expect(last(times)).toBe(0);
+    layer.update(ctrls, 20.5);
+    expect(last(times)).toBe(0.5);
+    layer.update(ctrls, 30);
+    expect(last(times)).toBe(1.2);
+  });
+
+  it('an open told before the model is in plays once it is', async () => {
+    const times: number[] = [];
+    const layer = new CtrlModels(new Group(), data, loader(times));
+    const ctrls = new Map([[CHEST.objectId, CHEST]]);
+    layer.update(ctrls, 10);
+    layer.open(CHEST.objectId);
+    await layer.settled();
+    layer.update(ctrls, 12);
+    layer.update(ctrls, 12.3);
+    expect(last(times)).toBe(0.3);
+  });
+});
+
 describe('CtrlCollision (2026-11-15 post-merge: the movers collide with placed furniture)', () => {
   const data = gameDataOf({ ctrls: new Map([
     [47, { id: 47, model: 'models/ctrl_houfurbedbasic01.glb', scale: 0.7 }],
