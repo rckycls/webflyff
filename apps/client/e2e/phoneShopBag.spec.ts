@@ -143,7 +143,7 @@ test('the personal shop on a phone: the own shop and another\'s, each beside the
   await sign.tap();
   await expect.poll(() => sentOf(gateway, VendorPacket.QUERY_PVENDOR_ITEM).length).toBe(1);
   gateway.pushCache(script.later([writePVendorItems(SELLER_ID, [
-    { slot: 0, item: { objectId: 3, itemId: POTION, count: 20 }, count: 10, cost: 50 },
+    { slot: 0, item: { objectId: 3, itemId: POTION, count: 20 }, count: 10, cost: 50, currency: 0 },
   ], true)]));
   await expect(shop).toHaveAttribute('data-vendor-mode', 'buyer');
   await expect(bag).toBeVisible();

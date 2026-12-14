@@ -36,7 +36,7 @@ export type VendorEvent =
   /** The browsed shop shut, or the buyer left it. */
   | { kind: 'browseClosed'; sellerId: number }
   /** A slot's count changed (PVENDOR_ITEM_NUM); for the own shop, `sold` pieces of `itemId` went to `buyer` for `total`. */
-  | { kind: 'itemNum'; sellerId: number; slot: number; left: number; buyer: string; sold: number; itemId: number; total: number }
+  | { kind: 'itemNum'; sellerId: number; slot: number; left: number; buyer: string; sold: number; itemId: number; total: number; currency: number }
   | { kind: 'chatMembers' }
   | { kind: 'chatEnter'; name: string }
   | { kind: 'chatLeave'; name: string }
@@ -117,7 +117,7 @@ export class VendorBook {
         if (before !== null && before !== undefined && before.objectId !== value.objectId) {
           events.push({ kind: 'ownSlot', slot: value.slot, objectId: before.objectId, held: false });
         }
-        this.own[value.slot] = { objectId: value.objectId, count: value.count, cost: value.cost };
+        this.own[value.slot] = { objectId: value.objectId, count: value.count, cost: value.cost, currency: value.currency };
         events.push({ kind: 'ownSlot', slot: value.slot, objectId: value.objectId, held: true });
         return events;
       }
@@ -189,13 +189,14 @@ export class VendorBook {
     objectId: number, slot: number, left: number, buyer: string, selfId: number | undefined,
     itemOf: (objectId: number) => { itemId: number } | undefined,
   ): VendorEvent[] {
-    let sold = 0, itemId = 0, total = 0;
+    let sold = 0, itemId = 0, total = 0, currency = 0;
     const events: VendorEvent[] = [];
     if (objectId === selfId) {
       const entry = this.own[slot];
       if (entry) {
         sold = entry.count - left;
         total = Math.imul(sold, entry.cost);
+        currency = entry.currency;
         itemId = itemOf(entry.objectId)?.itemId ?? 0;
         if (left <= 0) {
           // VendorItemNum's m_apItem_VT[i] = NULL: the bag item is let go (the server takes the pieces sold from it)
@@ -211,7 +212,7 @@ export class VendorBook {
       }
     }
     this.saved[slot] = null;
-    events.unshift({ kind: 'itemNum', sellerId: objectId, slot, left, buyer, sold, itemId, total });
+    events.unshift({ kind: 'itemNum', sellerId: objectId, slot, left, buyer, sold, itemId, total, currency });
     return events;
   }
 
@@ -234,7 +235,7 @@ export class VendorBook {
       const item = itemOf(entry.objectId);
       if (item === undefined || item.itemId !== entry.itemId) continue;
       if (entry.count > item.count) { this.saved[slot] = null; continue; }
-      again.push({ slot, objectId: entry.objectId, count: entry.count, cost: entry.cost });
+      again.push({ slot, objectId: entry.objectId, count: entry.count, cost: entry.cost, currency: entry.currency });
     }
     return again;
   }

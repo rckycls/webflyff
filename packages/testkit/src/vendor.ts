@@ -17,8 +17,8 @@ export const writePVendorClose = (sellerId: number, clearTitle: boolean): Script
   scripted(sellerId, VendorMessageType.PVENDOR_CLOSE, new ArWriter().u8(clearTitle ? 1 : 0));
 
 /** REGISTER_PVENDOR_ITEM: `AddRegisterPVendorItem` (:931-938), to the seller. */
-export const writeRegisterPVendorItem = (sellerId: number, slot: number, objectId: number, count: number, cost: number): ScriptMessage =>
-  scripted(sellerId, VendorMessageType.REGISTER_PVENDOR_ITEM, new ArWriter().u8(slot).u8(0).u8(objectId).i16(count).i32(cost));
+export const writeRegisterPVendorItem = (sellerId: number, slot: number, objectId: number, count: number, cost: number, currency = 0): ScriptMessage =>
+  scripted(sellerId, VendorMessageType.REGISTER_PVENDOR_ITEM, new ArWriter().u8(slot).u8(0).u8(objectId).i16(count).i32(cost).u8(currency));
 
 /** UNREGISTER_PVENDOR_ITEM: `AddUnregisterPVendorItem` (:922-929), to the seller. */
 export const writeUnregisterPVendorItem = (sellerId: number, slot: number): ScriptMessage =>
@@ -30,7 +30,7 @@ export function writePVendorItems(sellerId: number, items: readonly VendorItem[]
   for (const entry of items) {
     w.u8(entry.slot);
     writeItemElem(w, entry.item);
-    w.i32(entry.count).i32(entry.cost);
+    w.i32(entry.count).i32(entry.cost).u8(entry.currency);
   }
   w.i32(chatting ? 1 : 0);
   return scripted(sellerId, VendorMessageType.PVENDOR_ITEM, w);

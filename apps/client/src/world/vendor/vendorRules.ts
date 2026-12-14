@@ -52,6 +52,8 @@ export interface OwnSlot {
   objectId: number;
   count: number;
   cost: number;
+  /** 2026-12-14 (vendor-currency): 0 penya, 1 Perin, 2 Red Chips. */
+  currency: number;
 }
 
 /**
@@ -64,7 +66,9 @@ export function slotPoint(i: number): { x: number; y: number } {
 }
 
 /** The price's colour by its size (WndVendorCtrl.cpp:142-152). */
-export function priceColor(cost: number): number {
+export function priceColor(cost: number, currency = 0): number {
+  if (currency === PERIN) return 0xff9a5b00;
+  if (currency === CHIP) return 0xffb00040;
   if (cost >= 1_000_000_000) return 0xff990099;
   if (cost >= 100_000_000) return 0xffcc0303;
   if (cost >= 10_000_000) return 0xffff6600;
@@ -128,14 +132,16 @@ export const isGuildCloak = (kind3: number | undefined, guildId: number): boolea
  */
 export function vendorGold(gold: number, slots: readonly (OwnSlot | null)[]): number {
   let total = gold | 0;
-  for (const slot of slots) if (slot !== null) total = (total + Math.imul(slot.cost, slot.count)) | 0;
+  // 2026-12-14: a Perin or chip price brings no penya
+  for (const slot of slots) if (slot !== null && !slot.currency) total = (total + Math.imul(slot.cost, slot.count)) | 0;
   return total;
 }
 
 /** OK's gold check (WndVendor.cpp:332): the total must be over 0 and under 2,100,000,000. */
 export const openGoldOk = (gold: number, slots: readonly (OwnSlot | null)[]): boolean => {
   const total = vendorGold(gold, slots);
-  return total > 0 && total < MAX_TOTAL_GOLD;
+  // 2026-12-14: a shop of Perin or chip prices alone opens with no penya in the bag
+  return (total > 0 || slots.some((slot) => Boolean(slot?.currency))) && total >= 0 && total < MAX_TOTAL_GOLD;
 };
 
 /** The registration's gold check (WndRegVend.cpp:308-330): with this price and count added (in 64 bits), over 0, under the cap, and grown. */
@@ -167,3 +173,20 @@ export function checkShopName(typed: string, invalidNames: readonly string[], wo
 
 /** The balloon's text (DialogMsg.cpp:932-942): the line breaks as spaces. */
 export const balloonText = (title: string): string => title.replace(/\n/g, ' ');
+
+// --- 2026-12-14 (owner: "Make private shops sell with either penya, perin or red chips"), each item in its own ---
+
+export const PERIN = 1, CHIP = 2;
+/** The most Perin or chips one payment moves (an item count is a short; the World's `VENDOR_PAY_MAX`). */
+export const PAY_MAX = 32767;
+/** II_SYS_SYS_SCR_PERIN and II_CHP_RED (defineItem.h), by currency. */
+export const CURRENCY_ITEM: readonly number[] = [0, 26456, 26460];
+export const currencyName = (currency: number): string => currency === PERIN ? 'Perin' : currency === CHIP ? 'Red Chips' : 'penya';
+export const priceText = (cost: number, currency: number): string => `${withCommas(cost)} ${currencyName(currency)}`;
+
+/** The Perin or chips of the bag that can pay: not expired (flag 1), not bound (flag 2), as the World counts them. */
+export function payable(items: Iterable<{ itemId: number; count: number; flag?: number }>, currency: number): number {
+  let total = 0;
+  for (const item of items) if (item.itemId === CURRENCY_ITEM[currency] && ((item.flag ?? 0) & 3) === 0) total += item.count;
+  return total;
+}

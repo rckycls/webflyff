@@ -18,7 +18,22 @@ import type { NumpadKey } from '../numpad';
 import { BUY, CHAT, PAD_KEYS, SELL, VENDOR } from './vendorLayouts';
 import { BuyPad, SellPad } from '../../vendor/vendorKeypad';
 import type { PadKey } from '../../vendor/vendorKeypad';
-import { VENDOR_SLOTS, priceColor, shortPrice, slotName, slotPoint, withCommas } from '../../vendor/vendorRules';
+import { CURRENCY_ITEM, PAY_MAX, VENDOR_SLOTS, currencyName, priceColor, priceText, shortPrice, slotName, slotPoint, withCommas } from '../../vendor/vendorRules';
+
+/** The currencies' coin pictures (penya, Perin, Red Chips); null where the game has none. */
+export type Coins = readonly (string | null)[];
+
+/** 2026-12-14 (owner, "small icons instead of names"): a currency's picture, its name on hover and for a screen reader. */
+function coin(doc: Document, art: UiArt, coins: Coins, currency: number): Node {
+  const key = coins[currency];
+  if (!key) return doc.createTextNode(` ${currencyName(currency)}`);
+  const image = doc.createElement('img');
+  image.className = 'vendor-coin';
+  image.src = art.url(key);
+  image.alt = image.title = currencyName(currency);
+  image.draggable = false;
+  return image;
+}
 
 /** What a slot shows: the item (its icon and name), the count up for sale and the unit price. */
 export interface SlotView {
@@ -28,6 +43,8 @@ export interface SlotView {
   stacks: boolean;
   count: number;
   cost: number;
+  /** 2026-12-14: what the price is in: 0 penya, 1 Perin, 2 Red Chips. */
+  currency: number;
   expired: boolean;
 }
 
@@ -109,7 +126,8 @@ export class VendorWindow {
   private pageNext: HTMLButtonElement | null = null;
   private detail: HTMLElement | null = null;
 
-  constructor(private readonly art: UiArt, private readonly actions: VendorWindowActions, private readonly doc: Document = document) {
+  constructor(private readonly art: UiArt, private readonly actions: VendorWindowActions, private readonly doc: Document = document,
+    private readonly coins: Coins = []) {
     this.phone = isPhone(doc);
     this.measure = doc.createElement('canvas').getContext('2d');
     if (this.measure !== null) this.measure.font = SLOT_FONT;
@@ -296,7 +314,7 @@ export class VendorWindow {
       const view = this.slots[i] ?? null;
       if (view !== null) {
         cell.classList.add('is-filled');
-        cell.setAttribute('aria-label', `${view.name} x${view.count}, ${withCommas(view.cost)} penya`);
+        cell.setAttribute('aria-label', `${view.name} x${view.count}, ${priceText(view.cost, view.currency)}`);
         if (view.icon !== null) {
           const icon = doc.createElement('img');
           icon.className = 'vendor-slot-icon';
@@ -312,7 +330,8 @@ export class VendorWindow {
         const price = doc.createElement('span');
         price.className = 'vendor-slot-price';
         price.textContent = withCommas(view.cost);
-        price.style.color = cssRgb(priceColor(view.cost));
+        if (view.currency) price.append(coin(doc, this.art, this.coins, view.currency));
+        price.style.color = cssRgb(priceColor(view.cost, view.currency));
         cell.append(name, price);
         if (view.stacks) {
           const count = doc.createElement('span');
@@ -376,7 +395,8 @@ export class VendorWindow {
         cell.classList.add('is-filled');
         name.textContent = phoneItemName(view);
         price.textContent = shortPrice(view.cost);
-        price.style.color = cssRgb(priceColor(view.cost));
+        if (view.currency) price.append(coin(doc, this.art, this.coins, view.currency));
+        price.style.color = cssRgb(priceColor(view.cost, view.currency));
         if (view.stacks) {
           const count = doc.createElement('span');
           count.className = 'vendor-phone-count';
@@ -433,8 +453,9 @@ export class VendorWindow {
     name.textContent = phoneItemName(view);
     const price = doc.createElement('span');
     price.className = 'vendor-phone-detail-price';
-    price.textContent = `${withCommas(view.cost)} penya`;
-    price.style.color = cssRgb(priceColor(view.cost));
+    price.textContent = withCommas(view.cost);
+    price.append(coin(doc, this.art, this.coins, view.currency));
+    price.style.color = cssRgb(priceColor(view.cost, view.currency));
     this.detail.append(name, price);
     if (this.own && !open) this.detail.append(textButton(doc, 'Remove', () => this.actions.remove(i), 'remove'));
   }
@@ -507,8 +528,23 @@ export class SellPadWindow {
   private fields: [HTMLElement, HTMLElement] | null = null;
   slot = -1;
   objectId = -1;
+  /** 2026-12-14 (vendor-currency): Penya, Perin or Red Chips, for this item's price. */
+  private readonly currencies: HTMLButtonElement[];
 
-  constructor(art: UiArt, private readonly submit: (result: { count: number; cost: number } | null) => void, private readonly doc: Document = document) {
+  constructor(art: UiArt, private readonly submit: (result: { count: number; cost: number; currency: number } | null) => void, private readonly doc: Document = document,
+    coins: Coins = []) {
+    this.currencies = ['Penya', 'Perin', 'Red Chips'].map((label, currency) => {
+      const button = textButton(doc, label, () => this.pick(currency), `currency-${currency}`);
+      button.setAttribute('aria-label', label);
+      button.title = label;
+      button.replaceChildren(coin(doc, art, coins, currency));
+      return button;
+    });
+    const currencyRow = doc.createElement('div');
+    currencyRow.className = 'vendor-currency';
+    currencyRow.setAttribute('role', 'group');
+    currencyRow.setAttribute('aria-label', 'Price in');
+    currencyRow.append(...this.currencies);
     if (!isPhone(doc)) {
       const res = new ResWindow({ ...SELL, frame: { mobileScale: 1, fitWhole: true } }, art, doc);
       this.res = res;
@@ -527,6 +563,10 @@ export class SellPadWindow {
       arrow.style.backgroundImage = themeUrl(art, 'WndVenderArrowEx.tga');
       res.frame.body.append(arrow);
       this.arrow = arrow;
+      // under the two fields, above OK and Cancel
+      place(currencyRow, { left: 6, top: 62, width: 182, height: 24 });
+      currencyRow.style.position = 'absolute';
+      res.frame.body.append(currencyRow);
       res.frame.element.tabIndex = -1;
       res.frame.element.addEventListener('keydown', (event) => this.onKey(event));
     } else {
@@ -545,7 +585,7 @@ export class SellPadWindow {
       const buttons = doc.createElement('div');
       buttons.className = 'vendor-sheet-buttons';
       buttons.append(textButton(doc, 'OK', () => this.submit(this.pad.result()), 'ok'), textButton(doc, 'Cancel', () => this.close(), 'cancel'));
-      side.append(count.row, price.row, buttons);
+      side.append(count.row, price.row, currencyRow, buttons);
       frame.body.append(side, numpad(doc, SELL_KEYS, 5, (key) => { this.pad.press(key); this.draw(); }));
       // a hardware keyboard's keys still type, as on the desktop
       frame.element.tabIndex = -1;
@@ -559,10 +599,12 @@ export class SellPadWindow {
   }
 
   /** `SetItem` and `OnInitialUpdate`: the stack's count and 0, centred over the shop (`MoveParentCenter`). */
-  open(slot: number, objectId: number, stack: number): void {
+  open(slot: number, objectId: number, stack: number, itemId: number): void {
     this.slot = slot;
     this.objectId = objectId;
     this.pad = new SellPad(stack);
+    // never Perin for Perin, nor chips for chips
+    for (const [currency, button] of this.currencies.entries()) button.disabled = currency > 0 && CURRENCY_ITEM[currency] === itemId;
     if (this.res !== null) this.res.open('center');
     else this.frame.open('center');
     this.draw();
@@ -585,7 +627,15 @@ export class SellPadWindow {
     this.draw();
   }
 
+  /** The currency of the price being typed; a price over one payment of Perin or chips comes down to it. */
+  private pick(currency: number): void {
+    this.pad.currency = currency;
+    if (currency && Number(this.pad.values[1]) > PAY_MAX) this.pad.values[1] = String(PAY_MAX);
+    this.draw();
+  }
+
   private draw(): void {
+    for (const [currency, button] of this.currencies.entries()) button.setAttribute('aria-pressed', String(this.pad.currency === currency));
     if (this.res !== null) {
       this.res.setText('WIDC_SELLNUM', withCommas(Number(this.pad.values[0])));
       this.res.setText('WIDC_SELLPRI', withCommas(Number(this.pad.values[1])));
@@ -613,7 +663,8 @@ export class BuyPadWindow {
   private price: HTMLElement | null = null;
   private total: HTMLElement | null = null;
 
-  constructor(art: UiArt, private readonly submit: (count: number) => void, private readonly doc: Document = document) {
+  constructor(private readonly art: UiArt, private readonly submit: (count: number) => void, private readonly doc: Document = document,
+    private readonly coins: Coins = []) {
     if (!isPhone(doc)) {
       const res = new ResWindow({ ...BUY, frame: { mobileScale: 1, fitWhole: true } }, art, doc);
       this.res = res;
@@ -654,9 +705,9 @@ export class BuyPadWindow {
     return this.frame.isOpen;
   }
 
-  open(slot: number, max: number, cost: number): void {
+  open(slot: number, max: number, cost: number, currency = 0): void {
     this.slot = slot;
-    this.pad = new BuyPad(max, cost);
+    this.pad = new BuyPad(max, cost, currency);
     if (this.res !== null) this.res.open('center');
     else this.frame.open('center');
     this.draw();
@@ -680,14 +731,19 @@ export class BuyPadWindow {
   }
 
   private draw(): void {
+    // a Perin or chip price has its coin after the number
+    const money = (element: HTMLElement, n: number): void => {
+      element.textContent = withCommas(n);
+      if (this.pad.currency) element.append(coin(this.doc, this.art, this.coins, this.pad.currency));
+    };
     if (this.res !== null) {
       this.res.setText('WIDC_BUYNUM', withCommas(this.pad.count));
-      this.res.setText('WIDC_STATIC4', withCommas(this.pad.cost));
-      this.res.setText('WIDC_STATIC5', withCommas(this.pad.total));
+      money(this.res.control('WIDC_STATIC4'), this.pad.cost);
+      money(this.res.control('WIDC_STATIC5'), this.pad.total);
     } else {
       if (this.field !== null) this.field.textContent = withCommas(this.pad.count);
-      if (this.price !== null) this.price.textContent = withCommas(this.pad.cost);
-      if (this.total !== null) this.total.textContent = withCommas(this.pad.total);
+      if (this.price !== null) money(this.price, this.pad.cost);
+      if (this.total !== null) money(this.total, this.pad.total);
     }
   }
 }

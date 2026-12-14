@@ -27,6 +27,7 @@ import type { AddedMover } from '@flyffweb/protocol';
 import type { UiArt } from '../hud/art';
 import type { WindowFrame } from '../hud/frame';
 import { formatText } from '../hud/format';
+import { itemIconOf, itemName } from '../pets/petStatus';
 import type { CardButton } from '../hud/phoneItemCard';
 import { BuyPadWindow, SellPadWindow, VendorChatWindow, VendorWindow } from '../hud/vendor/vendorWindows';
 import type { SlotView } from '../hud/vendor/vendorWindows';
@@ -36,12 +37,13 @@ import type { VendorEvent } from './vendorBook';
 import {
   APPROACH_RANGE, VENDOR_SLOTS, canPutUp, checkShopName, inShopReach, openGoldOk, registerGoldOk,
 } from './vendorRules';
+import { CURRENCY_ITEM, PAY_MAX, currencyName, payable, priceText } from './vendorRules';
 
 /** What the shop sends (`CDPClient::Send*`, world/vendor.ts's encoders through the session). */
 export interface VendorSend {
   open(title: string): void;
   close(vendorId: number): void;
-  register(slot: number, objectId: number, count: number, cost: number): void;
+  register(slot: number, objectId: number, count: number, cost: number, currency: number): void;
   unregister(slot: number): void;
   query(vendorId: number): void;
   buy(vendorId: number, slot: number, itemId: number, count: number): void;
@@ -84,12 +86,12 @@ export interface ShopHost {
   /** `CWndMgr::WordChange`. */
   wordChange(text: string): string;
   /** The item's tooltip as APP_VENDOR puts it (with the price), over `anchor`; null hides it. */
-  tooltip(item: InventoryItem | null, cost: number, anchor: HTMLElement | null): void;
+  tooltip(item: InventoryItem | null, cost: number, anchor: HTMLElement | null, currency?: number): void;
   /**
    * 2026-12-02 (owner, phone-items): the phone's item card (hud/phoneItemCard.ts): the tooltip as APP_VENDOR puts it, by
    * `anchor`, with `buttons`; null hides it.
    */
-  card(item: InventoryItem | null, cost: number, anchor: HTMLElement | null, buttons: readonly CardButton[]): void;
+  card(item: InventoryItem | null, cost: number, anchor: HTMLElement | null, buttons: readonly CardButton[], currency?: number): void;
   /**
    * 2026-11-24: the walk to a seller out of reach, `SetDestObj( objectId, range )` (PLAYERSETDESTOBJ when it changes), the
    * auto-run ended; the rules and the server stop it at `range`.
@@ -105,6 +107,20 @@ const BLUE = 0xff0000ff;
 export const MAX_SHORT_STOPS = 5;
 /** `IK3_*` of the items that stack: `dwPackMax > 1` (WndVendorCtrl.cpp:223). */
 const FLAG_EXPIRED = 0x01;
+
+/** What a slot shows of `item`: the bag's icon and name, a raised pet's by its level and as its "Cage" (2026-12-14). */
+/** The coins of the three currencies: the penya seed as the mail shows it, and Perin's and the Red Chip's item icons. */
+export function currencyCoins(data: GameData): (string | null)[] {
+  return CURRENCY_ITEM.map((itemId, currency) => currency === 0 ? 'ui/item/itm_golgolseed.png' : data.itemProps?.get(itemId)?.icon ?? null);
+}
+
+export function shopSlot(data: GameData, item: InventoryItem, count: number, cost: number, currency = 0): SlotView {
+  const prop = data.itemProps.get(item.itemId);
+  return {
+    item, name: prop === undefined ? `#${item.itemId}` : itemName(item, prop, data), icon: itemIconOf(item, prop),
+    stacks: (prop?.packMax ?? 1) > 1, count, cost, currency, expired: ((item.flag ?? 0) & FLAG_EXPIRED) !== 0,
+  };
+}
 
 export class PersonalShop {
   readonly book = new VendorBook();
@@ -141,10 +157,10 @@ export class PersonalShop {
       buy: (slot) => this.startBuy(slot),
       tooltip: (slot, anchor) => this.tooltip(slot, anchor),
       details: (slot, anchor) => this.details(slot, anchor),
-    }, doc);
+    }, doc, currencyCoins(host.data));
     this.window.frame.onClose = () => this.destroyed();
-    this.sell = new SellPadWindow(art, (result) => this.register(result), doc);
-    this.buyPad = new BuyPadWindow(art, (count) => this.buy(count), doc);
+    this.sell = new SellPadWindow(art, (result) => this.register(result), doc, currencyCoins(host.data));
+    this.buyPad = new BuyPadWindow(art, (count) => this.buy(count), doc, currencyCoins(host.data));
     this.chat = new VendorChatWindow(art, (id, english) => this.text(id, english), doc);
     this.chat.onSend = (text) => {
       try { host.send.chat(text); } catch { /* a letter the game's encoding lacks: not sent */ }
@@ -440,8 +456,10 @@ export class PersonalShop {
     if (this.window.isOpen) this.drawSlots();
     if (event.sellerId === this.selfId && event.sold > 0) {
       const name = this.host.data.itemProps.get(event.itemId)?.name ?? '';
-      const line = formatText(this.text('TID_GAME_BUY_INFO', 'Character: %s has purchased %s(%d), it is spent %d penya.'),
-        [event.buyer, name, event.sold, event.total]);
+      // 2026-12-14 (vendor-currency): Neuz's line says penya
+      const line = event.currency ? `Character: ${event.buyer} has purchased ${name}(${event.sold}), it is spent ${priceText(event.total, event.currency)}.`
+        : formatText(this.text('TID_GAME_BUY_INFO', 'Character: %s has purchased %s(%d), it is spent %d penya.'),
+          [event.buyer, name, event.sold, event.total]);
       this.chat.addInfo(line, BLUE);
     }
     if (this.buyPad.isOpen && this.buyPad.slot === event.slot && event.left <= 0) this.buyPad.close();
@@ -474,7 +492,7 @@ export class PersonalShop {
       const own = this.host.own();
       for (const entry of this.book.reload((id) => own?.inventory?.get(id))) {
         if (this.book.own[entry.slot] !== null) continue;
-        try { this.host.send.register(entry.slot, entry.objectId, entry.count, entry.cost); } catch { /* out of range: skipped */ }
+        try { this.host.send.register(entry.slot, entry.objectId, entry.count, entry.cost, entry.currency); } catch { /* out of range: skipped */ }
       }
     }
   }
@@ -499,24 +517,22 @@ export class PersonalShop {
     const own = this.host.own();
     const views: (SlotView | null)[] = [];
     for (let i = 0; i < VENDOR_SLOTS; i++) {
-      let item: InventoryItem | undefined, count = 0, cost = 0;
+      let item: InventoryItem | undefined, count = 0, cost = 0, currency = 0;
       if (this.shown === this.selfId) {
         const entry = this.book.own[i];
         item = entry ? own?.inventory?.get(entry.objectId) : undefined;
         count = entry?.count ?? 0;
         cost = entry?.cost ?? 0;
+        currency = entry?.currency ?? 0;
       } else {
         const entry = this.book.browsed?.items[i];
         item = entry?.item;
         count = entry?.count ?? 0;
         cost = entry?.cost ?? 0;
+        currency = entry?.currency ?? 0;
       }
       if (item === undefined) { views.push(null); continue; }
-      const prop = this.host.data.itemProps.get(item.itemId);
-      views.push({
-        item, name: prop?.name ?? `#${item.itemId}`, icon: prop?.icon ?? null, stacks: (prop?.packMax ?? 1) > 1,
-        count, cost, expired: ((item.flag ?? 0) & FLAG_EXPIRED) !== 0,
-      });
+      views.push(shopSlot(this.host.data, item, count, cost, currency));
     }
     this.window.setSlots(views);
   }
@@ -536,21 +552,21 @@ export class PersonalShop {
     const worn = bagSlot < 0 || bagSlot >= BAG_PLACES || own.equipmentObjectIds.includes(objectId);
     const held = this.host.inventory.held(objectId) || this.book.heldObjectIds().includes(objectId);
     if (!canPutUp(item, this.host.data.itemProps.get(item.itemId)?.kind3, held, worn)) return;
-    this.sell.open(slot, objectId, item.count);
+    this.sell.open(slot, objectId, item.count, item.itemId);
   }
 
   /** The registration keypad's OK (WndRegVend.cpp:272-349): the gold check, then REGISTER_PVENDOR_ITEM. */
-  private register(result: { count: number; cost: number } | null): void {
+  private register(result: { count: number; cost: number; currency: number } | null): void {
     if (result === null) return;
     const own = this.host.own();
     const item = own?.inventory?.get(this.sell.objectId);
     if (own === undefined || item === undefined) { this.sell.close(); return; }
-    if (!registerGoldOk(own.gold, this.book.own, result.cost, result.count)) {
+    if (!result.currency && !registerGoldOk(own.gold, this.book.own, result.cost, result.count)) {
       this.host.box(this.text('TID_GAME_VENDOR_MAX_ALL_GOLD', 'The amount of Penya in your inventory and the price of what you are selling cannot exceed 2,100,000,000.'), 'ok', () => {});
       return;
     }
     try {
-      this.host.send.register(this.sell.slot, this.sell.objectId, result.count, result.cost);
+      this.host.send.register(this.sell.slot, this.sell.objectId, result.count, result.cost, result.currency);
     } catch { /* out of range: nothing sent */ }
     this.sell.close();
   }
@@ -650,7 +666,7 @@ export class PersonalShop {
   private startBuy(slot: number): void {
     const entry = this.book.browsed?.items[slot];
     if (entry === null || entry === undefined) return;
-    this.buyPad.open(slot, entry.count, entry.cost);
+    this.buyPad.open(slot, entry.count, entry.cost, entry.currency);
   }
 
   /** The buy keypad's OK (WndVendorBuy.cpp:189-207): the count over 0, the penya enough, then BUY_PVENDOR_ITEM. */
@@ -659,7 +675,13 @@ export class PersonalShop {
     const entry = browsed?.items[this.buyPad.slot];
     if (browsed === null || entry === null || entry === undefined || count < 1) return;
     const pieces = Math.min(count, entry.count);
-    if ((this.host.own()?.gold ?? 0) < entry.cost * pieces) {
+    // 2026-12-14 (vendor-currency): Perin and chips come from the own bag, at most PAY_MAX in one purchase
+    const total = entry.cost * pieces;
+    if (entry.currency) {
+      const refusal = total > PAY_MAX ? `At most ${priceText(PAY_MAX, entry.currency)} can be paid in one purchase.`
+        : payable(this.host.own()?.inventory?.values() ?? [], entry.currency) < total ? `You do not have enough ${currencyName(entry.currency)}.` : null;
+      if (refusal !== null) { this.host.box(refusal, 'ok', () => {}); return; }
+    } else if ((this.host.own()?.gold ?? 0) < total) {
       this.host.box(this.text('TID_GAME_LACKMONEY', 'You do not have enough Penya.'), 'ok', () => {});
       return;
     }
@@ -676,7 +698,7 @@ export class PersonalShop {
   private details(slot: number, anchor: HTMLElement): void {
     const entry = this.book.browsed?.items[slot];
     if (this.shown === this.selfId || entry === null || entry === undefined) { this.host.card(null, 0, null, []); return; }
-    this.host.card(entry.item, entry.cost, anchor, [{ action: 'buy', label: 'Buy', run: () => this.startBuy(slot) }]);
+    this.host.card(entry.item, entry.cost, anchor, [{ action: 'buy', label: 'Buy', run: () => this.startBuy(slot) }], entry.currency);
   }
 
   private tooltip(slot: number | null, anchor: HTMLElement | null): void {
@@ -685,10 +707,10 @@ export class PersonalShop {
     if (this.shown === this.selfId) {
       const entry = this.book.own[slot];
       const item = entry ? own?.inventory?.get(entry.objectId) : undefined;
-      this.host.tooltip(item ?? null, entry?.cost ?? 0, item ? anchor : null);
+      this.host.tooltip(item ?? null, entry?.cost ?? 0, item ? anchor : null, entry?.currency);
     } else {
       const entry = this.book.browsed?.items[slot];
-      this.host.tooltip(entry?.item ?? null, entry?.cost ?? 0, entry ? anchor : null);
+      this.host.tooltip(entry?.item ?? null, entry?.cost ?? 0, entry ? anchor : null, entry?.currency);
     }
   }
 }

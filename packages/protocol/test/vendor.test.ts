@@ -28,7 +28,7 @@ describe('the shop snapshots', () => {
     expect(read(writePVendorClose(7, true))).toEqual({ type: 'pvendorClose', clearTitle: true });
     expect(read(writePVendorClose(7, false))).toEqual({ type: 'pvendorClose', clearTitle: false });
     expect(read(writeRegisterPVendorItem(7, 3, 12, 5, 1500))).toEqual({
-      type: 'registerPVendorItem', slot: 3, itemType: 0, objectId: 12, count: 5, cost: 1500,
+      type: 'registerPVendorItem', slot: 3, itemType: 0, objectId: 12, count: 5, cost: 1500, currency: 0,
     });
     expect(read(writeUnregisterPVendorItem(7, 19))).toEqual({ type: 'unregisterPVendorItem', slot: 19 });
     expect(read(writePVendorItemNum(7, 2, 0, 'Buyer'))).toEqual({ type: 'pvendorItemNum', slot: 2, left: 0, buyer: 'Buyer' });
@@ -36,8 +36,8 @@ describe('the shop snapshots', () => {
 
   it("reads a shop's items with their counts, prices and the room state", () => {
     const items = [
-      { slot: 0, item: { objectId: 4, itemId: 2800, count: 20 }, count: 10, cost: 120 },
-      { slot: 13, item: { objectId: 9, itemId: 21, count: 1, abilityOption: 3 }, count: 1, cost: 2_000_000_000 },
+      { slot: 0, item: { objectId: 4, itemId: 2800, count: 20 }, count: 10, cost: 120, currency: 0 },
+      { slot: 13, item: { objectId: 9, itemId: 21, count: 1, abilityOption: 3 }, count: 1, cost: 2_000_000_000, currency: 2 },
     ];
     expect(read(writePVendorItems(7, items, true))).toEqual({ type: 'pvendorItems', items, chatting: true });
     expect(read(writePVendorItems(7, [], false))).toEqual({ type: 'pvendorItems', items: [], chatting: false });
@@ -46,8 +46,8 @@ describe('the shop snapshots', () => {
   it('refuses a slot past MAX_VENDITEM or given twice', () => {
     expect(() => read(writeRegisterPVendorItem(7, 30, 1, 1, 1))).toThrow(ProtocolError);
     const twice = [
-      { slot: 1, item: { objectId: 4, itemId: 2800, count: 1 }, count: 1, cost: 1 },
-      { slot: 1, item: { objectId: 5, itemId: 2800, count: 1 }, count: 1, cost: 1 },
+      { slot: 1, item: { objectId: 4, itemId: 2800, count: 1 }, count: 1, cost: 1, currency: 0 },
+      { slot: 1, item: { objectId: 5, itemId: 2800, count: 1 }, count: 1, cost: 1, currency: 0 },
     ];
     expect(() => read(writePVendorItems(7, twice, false))).toThrow(ProtocolError);
   });
@@ -81,7 +81,10 @@ describe('the shop senders', () => {
     r = head(encodePVendorClose(77), VendorPacket.PVENDOR_CLOSE);
     expect(r.u32()).toBe(77); r.expectEnd();
     r = head(encodeRegisterPVendorItem(19, 41, 3, 2_147_483_647), VendorPacket.REGISTER_PVENDOR_ITEM);
-    expect([r.u8(), r.u8(), r.u8(), r.i16(), r.i32()]).toEqual([19, 0, 41, 3, 2_147_483_647]); r.expectEnd();
+    expect([r.u8(), r.u8(), r.u8(), r.i16(), r.i32(), r.u8()]).toEqual([19, 0, 41, 3, 2_147_483_647, 0]); r.expectEnd();
+    // 2026-12-14 (vendor-currency): a price in Red Chips
+    r = head(encodeRegisterPVendorItem(19, 41, 3, 500, 2), VendorPacket.REGISTER_PVENDOR_ITEM);
+    expect([r.u8(), r.u8(), r.u8(), r.i16(), r.i32(), r.u8()]).toEqual([19, 0, 41, 3, 500, 2]); r.expectEnd();
     r = head(encodeUnregisterPVendorItem(4), VendorPacket.UNREGISTER_PVENDOR_ITEM);
     expect(r.u8()).toBe(4); r.expectEnd();
     r = head(encodeQueryPVendorItem(88), VendorPacket.QUERY_PVENDOR_ITEM);
@@ -108,7 +111,7 @@ describe('the shop senders', () => {
     expect(decodeWorldPacket(encodeBuyPVendorItem(88, 2, 2800, 7))).toEqual({ type: 'buyPVendorItem', vendorId: 88, slot: 2, itemId: 2800, count: 7 });
     expect(decodeWorldPacket(encodePVendorOpen('A fine shop'))).toEqual({ type: 'pvendorOpenRequest', title: 'A fine shop' });
     expect(decodeWorldPacket(encodeRegisterPVendorItem(1, 5, 2, 99))).toEqual({
-      type: 'registerPVendorItemRequest', slot: 1, itemType: 0, objectId: 5, count: 2, cost: 99,
+      type: 'registerPVendorItemRequest', slot: 1, itemType: 0, objectId: 5, count: 2, cost: 99, currency: 0,
     });
     expect(decodeWorldPacket(encodeCloseChattingRoom())).toEqual({ type: 'closeChattingRoom' });
   });
