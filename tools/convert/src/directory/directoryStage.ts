@@ -103,6 +103,16 @@ const WORMON_PARTY_QUESTS: ReadonlySet<string> = new Set(['QUEST_BOSS_LV1', 'QUE
 /** The movers whose drop roll the level gap does not cut (CMover::DropItem, Mover.cpp:7818-7823). */
 const NO_LEVEL_CUT = ['MI_CLOCKWORK1', 'MI_DEMIAN5', 'MI_KEAKOON5', 'MI_MUFFRIN5'];
 /**
+ * custom (owner 2026-12-14): Azria's monsters (CMover::DropItem and Source/_Common/AzriaDrops.h, kept in step): no
+ * level-gap cut, and no potions (the Refreshers too), food or lower cards (suit 4% and 6%, weapon D and C).
+ */
+const AZRIA_WORLD = 'WI_WORLD_KEBARAS';
+const AZRIA_NO_KINDS = ['IK2_POTION', 'IK2_REFRESHER', 'IK2_FOOD'];
+const AZRIA_NO_CARDS = [
+  'CANDLE', 'RAIN', 'SPARK', 'SAND', 'BREEZE', 'VOLCANO3', 'OCEAN3', 'LIGHTING3', 'EARTHQUAKE3', 'VACCUM3',
+  'CANDLED', 'RAINATKD', 'BREEZEATKD', 'SPARKATKD', 'SANDATKD', 'CANDLEC', 'RAINATKC', 'BREEZEATKC', 'SPARKATKC', 'SANDATKC',
+].map((name) => `II_GEN_MAT_ELE_${name}`);
+/**
  * RANK_BOSS (Resource/defineAttribute.h:162): the giants. Since server patch 2026-11-24-giants-buffpang
  * (owner, "giants should drop their normal loot even when the player is overleveled") CMover::DropItem does not cut
  * their drop roll by the level gap either. Since server patch 2026-12-09-boss-drop-gap (owner, "remove the level gaps on
@@ -368,7 +378,12 @@ export function buildItemDirectory(res: ResourceReader, warn: (source: string, m
     if (list === undefined) sources.set(item, (list = []));
     list.push(source);
   };
-  const noCut = new Set(NO_LEVEL_CUT.flatMap((name) => (defines.has(name) ? [defines.get(name)!] : [])));
+  const idsOf = (names: readonly string[]): Set<number> => new Set(names.flatMap((name) => (defines.has(name) ? [defines.get(name)!] : [])));
+  const noCut = idsOf(NO_LEVEL_CUT);
+  const azriaWorld = defines.get(AZRIA_WORLD);
+  const azriaKinds = idsOf(AZRIA_NO_KINDS);
+  const azriaCards = idsOf(AZRIA_NO_CARDS);
+  const notInAzria = (item: number): boolean => azriaCards.has(item) || azriaKinds.has(items.get(item)?.kind2 ?? -1);
   const monsterOf = (id: number): WebDirMonster | null => {
     const existing = monsters[String(id)];
     if (existing !== undefined) return existing;
@@ -484,11 +499,16 @@ export function buildItemDirectory(res: ResourceReader, warn: (source: string, m
       continue;
     }
     const monster = monsterOf(id)!;
+    // custom (owner 2026-12-14): a monster met only in Azria drops as the World has it there
+    const azria = monster.spawns.length > 0 && monster.spawns.every((spawn) => spawn.w === azriaWorld);
+    if (azria) monster.noLevelCut = true;
+    const dropsHere = (item: number): boolean => !(azria && notInAzria(item));
     const maxItems = own?.maxItems ?? 0;
     const flying = prop.flying;
-    const ownEntries = own?.entries ?? [];
+    const ownEntries = (own?.entries ?? []).filter((e) => e.kind !== 'item' || dropsHere(e.item));
     const level = prop.level >>> 0;
-    const applying = events.map((line, i) => ({ line, i })).filter(({ line }) => level >= (line.minLevel >>> 0) && level <= (line.maxLevel >>> 0));
+    const applying = events.map((line, i) => ({ line, i }))
+      .filter(({ line }) => level >= (line.minLevel >>> 0) && level <= (line.maxLevel >>> 0) && dropsHere(line.item));
     const list = (factor: 0 | 1): ListEntry[] => [
       ...ownEntries.map((e): ListEntry => (e.kind === 'gold'
         ? { item: false, counted: false, p: 1 }
@@ -544,7 +564,7 @@ export function buildItemDirectory(res: ResourceReader, warn: (source: string, m
       const ownItems = new Set(ownEntries.flatMap((e) => (e.kind === 'item' ? [e.item] : [])));
       const minusOne = applying.every(({ line }) => line.number === -1);
       const missed = new Set([...misses].map((j) => applying[j]!.line.item));
-      if (minusOne && [...missed].every((item) => ownItems.has(item))) {
+      if (!azria && minusOne && [...missed].every((item) => ownItems.has(item))) {
         monster.reach = { a: [round6(reach[0]!.a), round6(reach[1]!.a)], b: [round6(reach[0]!.b), round6(reach[1]!.b)] };
         applying.forEach(({ line }, j) => {
           if (!missed.has(line.item)) return;

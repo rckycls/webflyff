@@ -164,6 +164,31 @@ region3`);
     expect(suit.t === 'drop' && suit.p[1]).toBe(1);
   });
 
+  it('custom 2026-12-14: a monster of Azria has no level-gap cut and drops no lower cards, potions or food', () => {
+    const snack = itemRow('II_SNACK', 'Snack', 1, 1).split('\t');
+    snack[6] = 'IK2_FOOD';
+    const files: Record<string, string> = {
+      ...BASE_FILES,
+      'define.h': `${DEFINES}\n#define MI_YETI 40\n#define WI_WORLD_KEBARAS 2\n#define IK2_FOOD 14\n#define II_SNACK 2800\n#define II_GEN_MAT_ELE_CANDLE 3204`,
+      'propMover.txt': [BASE_FILES['propMover.txt']!, moverRow('MI_YETI', 'Yeti', 73, 1)].join('\n'),
+      'propItem.txt': [BASE_FILES['propItem.txt']!, snack.join('\t'), itemRow('II_GEN_MAT_ELE_CANDLE', 'Card', 1, 1)].join('\n'),
+      'propMoverEx.inc': `${BASE_FILES['propMoverEx.inc']!}\n    MI_YETI { Maxitem = 5; DropGold(1, 2); DropItem(II_TWINKLE, 300000000, 0, 1); }`,
+      'propDropEvent.inc': ['II_BOX', 'II_SNACK', 'II_GEN_MAT_ELE_CANDLE'].map((id) => `DropItem(${id}, 61600, 0, -1, 1, 150);`).join('\n'),
+      'World.inc': `${BASE_FILES['World.inc']!}\nWI_WORLD_KEBARAS "WdKebaras"`,
+    };
+    const rgn = 'respawn7 5 40 100 0 100 7 60 1 90 90 110 110 1 30 1 24 1 1 2 0.0 -1 0 0';
+    const dir = buildItemDirectory(resource(files, { ...world, 'wdkebaras/wdkebaras.rgn': rgn }), () => {});
+    const from = (item: string): number[] => (dir.items[item] ?? []).flatMap((s) => (s.t === 'drop' ? [s.m] : [])).sort();
+    expect(dir.monsters['40']!.noLevelCut).toBe(true);
+    expect(dir.monsters['20']!.noLevelCut).toBeUndefined();
+    expect(from('2950')).toContain(40);
+    expect(from('26000')).toContain(40); // the box still drops there, written out: the rule would give the food too
+    expect(dir.monsters['40']!.reach).toBeUndefined();
+    expect(from('2800')).not.toContain(40);
+    expect(from('3204')).not.toContain(40);
+    expect(dir.monsters['20']!.reach).toBeDefined(); // Madrigal's monsters drop as before
+  });
+
   it('2026-12-09: a world-wide line of an item the own list has is written out; the rule stays for the others', () => {
     const files: Record<string, string> = {
       ...BASE_FILES,
