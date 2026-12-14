@@ -368,7 +368,7 @@ import type { Page3d } from './page3d';
 import { DamageNumbers, screenProjector } from './render/DamageNumbers';
 import { MoverViews } from './render/MoverViews';
 import { NameTagLayer } from './render/NameTagLayer';
-import { WorldIndicatorLayer } from './render/WorldIndicatorLayer';
+import { WorldIndicatorLayer, stunMarked } from './render/WorldIndicatorLayer';
 import { beautyLook, drawnHair, lookOf, ownWorn, sexChangeLook } from './render/looks';
 import type { MoverLook } from './render/looks';
 import { MoveMark } from './render/moveMark';
@@ -4841,8 +4841,8 @@ export class WorldScreen {
       const completed = this.own?.completedQuests ?? [];
       const markerIndex = this.questMarkerIndex;
       this.indicators!.sync(world.movers, (mover) => markerIndex?.forNpc(mover.added.npc?.characterKey ?? '', quests, completed, owner) ?? null, now,
-        // 2026-12-03 (skill-states): a player's stun mark (RenderChrState, MoverRender.cpp:1151-1206: players only, CHS_STUN)
-        (mover) => mover.kind === 'player' && (mover.act.chrState & Chs.STUN) !== 0 && !isInvisible(mover) && !this.siegeHidden(mover));
+        // 2026-12-03 (skill-states): the stun mark (CHS_STUN), 2026-12-15: over monsters too
+        (mover) => stunMarked(mover) && !this.siegeHidden(mover));
       this.indicators!.update(stage.camera, renderer.getSize(drawingSize).y, (objectId) => views.placeOf(objectId), now);
       this.speechBubbles?.update(stage.camera, drawingSize.y, (objectId) => views.placeOf(objectId));
       // 2026-11-10: the sellers' balloons (CDialogMsg::Render's vendor part, DialogMsg.cpp:630-716)
