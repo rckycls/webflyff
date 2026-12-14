@@ -29,6 +29,29 @@ export interface MusicPort {
 /** NULL_ID as the server's `u_long` carries it. */
 const NULL_ID = 0xffffffff;
 
+/** Custom (owner 2026-12-14): a season's tracks in a random order, each once before any comes again. */
+export class Playlist {
+  private queue: number[] = [];
+  private last = 0;
+
+  constructor(private readonly random: () => number = Math.random) {}
+
+  /** The next of `ids` (not empty); never the one just given, when there is another. */
+  next(ids: readonly number[]): number {
+    this.queue = this.queue.filter((id) => ids.includes(id));
+    if (this.queue.length === 0) {
+      const queue = [...ids];
+      for (let i = queue.length - 1; i > 0; i--) {
+        const j = Math.floor(this.random() * (i + 1));
+        [queue[i], queue[j]] = [queue[j]!, queue[i]!];
+      }
+      if (queue.length > 1 && queue[0] === this.last) queue.push(queue.shift()!);
+      this.queue = queue;
+    }
+    return (this.last = this.queue.shift()!);
+  }
+}
+
 export class MusicRules {
   /** `m_dwIdBgmMusic`: the track block A plays when nothing plays, 0 for none. */
   private base = 0;
@@ -38,7 +61,16 @@ export class MusicRules {
   /** `REGIONELEM::m_bInside` of each region of the world. */
   private inside: boolean[] = [];
 
-  constructor(private readonly port: MusicPort, private readonly audio: Pick<WebAudio, 'music' | 'worlds'>) {}
+  /**
+   * `season` (custom, owner 2026-12-14): the tracks that stand in for the world's music now (Christmas Madrigal), none
+   * for the world's own. Asked each step: the server's season comes after the world is entered.
+   */
+  constructor(
+    private readonly port: MusicPort,
+    private readonly audio: Pick<WebAudio, 'music' | 'worlds'>,
+    private readonly season: () => readonly number[] = () => [],
+    private readonly playlist = new Playlist(),
+  ) {}
 
   /** `PlayMusic( id, loops )` (Music2.cpp:101-112): nothing for 0, NULL_ID or an id with no file. */
   play(id: number, loops = 1): void {
@@ -66,6 +98,13 @@ export class MusicRules {
 
   /** One rules step with the own player at `pos` (FlyFF). `landHeight` is `GetLandHeight` there, for inn regions. */
   step(pos: { x: number; y: number; z: number }, landHeight: () => number): void {
+    // custom (owner 2026-12-14): a season's playlist: the next track when nothing plays, the regions' left alone. The
+    // jingles still cut in (`play`), and the next track follows them.
+    const season = this.season();
+    if (season.length > 0) {
+      if (this.port.isStopped()) this.play(this.playlist.next(season), 1);
+      return;
+    }
     if (this.base !== 0) {
       if (this.port.isStopped()) {
         this.play(this.base, 1); // PlayBGM (Music2.cpp:114-123)

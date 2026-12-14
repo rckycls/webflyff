@@ -28,6 +28,12 @@ const MODELTYPE_SFX = 4;
  */
 export const NAMED_SOUNDS: readonly string[] = ['PCSkillCastCheer.wav', 'ItemGnCollector.wav'];
 
+/**
+ * Custom (owner 2026-12-14): the Christmas season's tracks, every `Music/Xmas*.ogg` in name order, as music ids from this
+ * one up (the client's `XMAS_MUSIC_FIRST`); no script names them.
+ */
+export const XMAS_MUSIC_FIRST = 9001;
+
 export interface AudioSources {
   /** Sound id → the WAV's path in the client folder. */
   sounds: Map<number, string>;
@@ -97,5 +103,6 @@ export function audioSources(
     if (file === null) missing(out.missingMusic, written);
     else out.music.set(id, file);
   }
+  client.list(DEFAULT_BGM.dir, /^xmas.*\.ogg$/i).forEach((file, i) => out.music.set(XMAS_MUSIC_FIRST + i, file));
   return out;
 }

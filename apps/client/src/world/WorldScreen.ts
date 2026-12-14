@@ -348,6 +348,7 @@ import { FurniturePlacement, RED_TEXTURE, loadCollisionMesh } from './furniture/
 import { PlacementControls } from './furniture/placementBar';
 import { RoomPapering } from './furniture/roomPapering';
 import { isPhone } from './hud/numpad';
+import { CHRISTMAS_DECORATIONS, christmasTracks, isChristmas, snowflakes } from './winter/christmas';
 import type { HousingEvent } from './housing/housingBook';
 import { NearbyItems } from './items/nearbyItems';
 import {
@@ -1391,7 +1392,9 @@ export class WorldScreen {
         void loadAudio(services.store, (error) => this.reportOnce(`audio: ${messageOf(error)}`, error)).then((catalog) => {
           if (this.over || catalog === null) return;
           audio.setCatalog(catalog, services.store);
-          this.music = new MusicRules(audio.music, catalog);
+          // custom (owner 2026-12-14): Christmas Madrigal's own playlist
+          const carols = christmasTracks(catalog);
+          this.music = new MusicRules(audio.music, catalog, () => (isChristmas(this.season, this.worldId) ? carols : []));
           if (this.world !== undefined) this.music.enterWorld(this.worldId); // a world entered before the catalog came
           this.sounds = new WorldSounds(audio, this.music, catalog);
         });
@@ -1517,6 +1520,8 @@ export class WorldScreen {
   private apply(messages: BundleMessage<WorldMessage>[], joining = false): void {
     const world = this.world!;
     for (const { objectId, value } of messages) {
+      // custom (owner 2026-12-14): the season, first in each JOIN, before that world's stage is made
+      if (value.type === 'environmentSetting') { this.season = value.season; continue; }
       const self = world.self();
       if (!joining) this.autoPlayMessage(objectId, value, self); // custom (owner 2026-11-15)
       if (!joining) this.quickJobAnswer(value); // 2026-11-30
@@ -1966,6 +1971,13 @@ export class WorldScreen {
     if (url) void lowPriorityFetch(url, new AbortController().signal).catch(() => {});
   }
 
+  /** Custom (owner 2026-12-14): the server's season (`SEASON_*`). */
+  private season = 0;
+
+  private applySnow(): void {
+    this.stage?.setSnowfall(snowflakes(this.gameOptions.weather, isTouchScreen(globalThis)));
+  }
+
   private async openStage(folder: string, services: SceneServices, generation: number): Promise<void> {
     // 2026-11-15 (post-merge): a room or a guild house in its own indoor light (World3D.cpp:1837-1893), once its world is
     // converted with it; the other indoor worlds keep the noon light for now
@@ -1973,6 +1985,7 @@ export class WorldScreen {
     const stage = await WorldStage.open(folder, services, RADIUS, {
       indoorLight: this.inHousingWorld,
       lightScale: this.worldId === RUN_DUNGEON_WORLD ? RUN_DUNGEON_LIGHT : 1,
+      winter: isChristmas(this.season, this.worldId),
     });
     if (this.over || generation !== this.stageGeneration) {
       stage.dispose();
@@ -1981,6 +1994,8 @@ export class WorldScreen {
     this.stage = stage;
     // 2026-11-27 (display-options): the Video page's Object Range and Resolution, as kept
     stage.setObjectRange(this.gameOptions.objectRange);
+    stage.decorate(CHRISTMAS_DECORATIONS); // custom (owner 2026-12-14): a winter stage only
+    this.applySnow();
     setRenderScale(services.renderer, fixedResolutionScale(this.gameOptions.resolution));
     this.resetAutoResolution(); // 2026-11-28 (graphics-presets): Resolution Auto starts again at High
     // Piece 7 M5: the world's size for the flight collision's edge (ClipX, ClipZ)
@@ -7407,6 +7422,7 @@ this.follow(world, stage);
    * or make the tags; the glow checks, the crowd and the camera checks are read where they are used, each frame.
    */
   private applyDisplay(option: keyof GameOptions): void {
+    this.applySnow(); // custom (owner 2026-12-14): Weather, its own radios or the Graphics slider's
     switch (option) {
       case 'showMyName': case 'showOthersName': case 'showMonsterName': case 'showPetName':
         this.recolorTags();

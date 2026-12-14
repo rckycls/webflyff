@@ -159,6 +159,8 @@ export interface GameOptions {
   statusAnimation: boolean;
   /** Custom (owner 2026-12-02): the inventory's body animated; false, the still picture. */
   inventoryAnimation: boolean;
+  /** Custom (owner 2026-12-14): the weather drawn (Christmas Madrigal's snowfall, winter/christmas.ts). */
+  weather: WeatherChoice;
   /** 2026-12-02: `m_BuffStatusMode` 1: the own buffs' icons in columns down, flipped by a double-click on one. */
   buffsVertical: boolean;
   /** Custom (owner 2026-12-02): a phone's windows Small, Medium or Large (hud/phoneWindows.ts). */
@@ -177,6 +179,8 @@ export type DetailLevel = 0 | 1 | 2;
 export type ResolutionLevel = DetailLevel | 3;
 /** 2026-11-28 (graphics-presets): Frame Rate's choice: 0 at most 30, 1 at most 60, 2 the screen's own rate. */
 export type FrameRateChoice = 0 | 1 | 2;
+/** Custom (owner 2026-12-14): Weather's choice: 0 Off, 1 Low, 2 Normal. */
+export type WeatherChoice = 0 | 1 | 2;
 /** 2026-11-28 (graphics-presets): the Graphics slider's steps, 0 Fastest to 4 Best Looking. */
 export type GraphicsStep = 0 | 1 | 2 | 3 | 4;
 
@@ -186,12 +190,13 @@ export const GRAPHICS_STEP_NAMES = ['Fastest', 'Fast', 'Balanced', 'Good', 'Best
 export const FRAME_RATE_CAPS: readonly [30, 60, null] = [30, 60, null];
 
 /** The Video page's High / Middle / Low radio groups; custom (owner 2026-12-02) Window Size's Small / Medium / Large. */
-export const LEVEL_OPTIONS = ['objectRange', 'crowd', 'resolution', 'detail', 'effects', 'frameRate', 'windowSize'] as const;
+export const LEVEL_OPTIONS = ['objectRange', 'crowd', 'resolution', 'detail', 'effects', 'frameRate', 'windowSize', 'weather'] as const;
 export type LevelOption = typeof LEVEL_OPTIONS[number];
 
 /** 2026-11-28 (graphics-presets): what the Graphics slider sets, in this order. */
 export const PRESET_OPTIONS = [
   'resolution', 'objectRange', 'crowd', 'detail', 'effects', 'myItemGlow', 'othersItemGlow', 'frameRate', 'antiAliasing',
+  'weather', // custom (owner 2026-12-14)
 ] as const;
 export type PresetOption = typeof PRESET_OPTIONS[number];
 type PresetValues = Pick<GameOptions, PresetOption>;
@@ -203,23 +208,23 @@ type PresetValues = Pick<GameOptions, PresetOption>;
 const STEPS: ReadonlyArray<Omit<PresetValues, 'frameRate'> & { frameRate: { touch: FrameRateChoice; desktop: FrameRateChoice } }> = [
   {
     resolution: 2, objectRange: 2, crowd: 2, detail: 2, effects: 2, myItemGlow: true, othersItemGlow: false,
-    frameRate: { touch: 0, desktop: 0 }, antiAliasing: false,
+    frameRate: { touch: 0, desktop: 0 }, antiAliasing: false, weather: 0,
   },
   {
     resolution: 1, objectRange: 2, crowd: 2, detail: 2, effects: 1, myItemGlow: true, othersItemGlow: false,
-    frameRate: { touch: 0, desktop: 1 }, antiAliasing: false,
+    frameRate: { touch: 0, desktop: 1 }, antiAliasing: false, weather: 1,
   },
   {
     resolution: 3, objectRange: 1, crowd: 1, detail: 1, effects: 1, myItemGlow: true, othersItemGlow: true,
-    frameRate: { touch: 1, desktop: 1 }, antiAliasing: false,
+    frameRate: { touch: 1, desktop: 1 }, antiAliasing: false, weather: 2,
   },
   {
     resolution: 0, objectRange: 1, crowd: 0, detail: 0, effects: 0, myItemGlow: true, othersItemGlow: true,
-    frameRate: { touch: 1, desktop: 2 }, antiAliasing: true,
+    frameRate: { touch: 1, desktop: 2 }, antiAliasing: true, weather: 2,
   },
   {
     resolution: 0, objectRange: 0, crowd: 0, detail: 0, effects: 0, myItemGlow: true, othersItemGlow: true,
-    frameRate: { touch: 1, desktop: 2 }, antiAliasing: true,
+    frameRate: { touch: 1, desktop: 2 }, antiAliasing: true, weather: 2,
   },
 ];
 
@@ -315,7 +320,7 @@ function validValue(key: keyof GameOptions, kept: unknown): GameOptions[keyof Ga
       return isLevel(kept) ? kept : undefined;
     case 'resolution':
       return isLevel(kept) || kept === 3 ? kept : undefined;
-    case 'frameRate': case 'windowSize':
+    case 'frameRate': case 'windowSize': case 'weather':
       return isLevel(kept) ? kept : undefined;
     case 'graphics':
       return kept === 'custom' || isLevel(kept) || kept === 3 || kept === 4 ? kept : undefined;
@@ -358,6 +363,8 @@ export function loadGameOptions(storage: Pick<Storage, 'getItem'> | null, touch:
     if (v !== undefined) (options as unknown as Record<string, unknown>)[key] = v;
   }
   if (firstVisit) options.graphics = ownChoice ? 'custom' : step;
+  // custom (owner 2026-12-14): kept before Weather came: the kept slider step's
+  else if (kept('weather') === undefined && options.graphics !== 'custom') options.weather = presetValues(options.graphics, touch).weather;
   return options;
 }
 

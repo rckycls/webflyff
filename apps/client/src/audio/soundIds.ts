@@ -54,3 +54,6 @@ export const PREFETCHED: readonly number[] = [
 
 /** RANK_BOSS (Resource/defineAttribute.h:162). */
 export const RANK_BOSS = 4;
+
+/** Custom (owner 2026-12-14): the Christmas season's first music id (the converter's audio stage, `Music/Xmas*.ogg`). */
+export const XMAS_MUSIC_FIRST = 9001;

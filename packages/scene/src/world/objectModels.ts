@@ -114,6 +114,8 @@ export class ObjectModels {
     private readonly cache: Pick<TextureCache, 'acquire' | 'release'>,
     private readonly overlay: Pick<Overlay, 'error' | 'addGpuBytes'>,
     private readonly idleBytes = 0,
+    // custom (owner 2026-12-14): a winter stage's own models, with their snowy textures (`winter.ts`)
+    private readonly retexture?: (key: string) => string,
   ) {}
 
   /**
@@ -258,6 +260,13 @@ export class ObjectModels {
     // applyTextures resolves the materials' texture keys once each through the shared cache
     const holder = new Group();
     for (const parts of template.levels) for (const part of parts) holder.add(new Mesh(part.geometry, part.material));
+    const retexture = this.retexture;
+    if (retexture !== undefined) {
+      for (const material of template.materials) {
+        const named: unknown = material.userData.texture;
+        if (typeof named === 'string') material.userData.texture = retexture(named);
+      }
+    }
     template.textures = await applyTextures(holder, this.cache);
     for (const geometry of template.geometries) template.bytes += geometryBytes(geometry);
     this.overlay.addGpuBytes(template.bytes);

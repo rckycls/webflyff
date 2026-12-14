@@ -27,6 +27,8 @@ export * from './overlay/gpuMemory';
 export * from './overlay/rendererCounts';
 export * from './world/TerrainTile';
 export * from './world/WorldStage';
+export * from './world/winter';
+export * from './world/decorations';
 export * from './world/collision';
 export * from './world/ground';
 export * from './world/heightSampler';
