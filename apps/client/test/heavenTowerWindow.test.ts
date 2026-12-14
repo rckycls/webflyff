@@ -30,7 +30,7 @@ const press = (row: HTMLElement): void => {
   row.click();
 };
 
-function rig() {
+function rig(assistPaired = false) {
   const said: string[] = [], sent: number[] = [];
   let box: { text: string; ok: () => void } | null = null;
   const host: HeavenTowerHost = {
@@ -38,6 +38,7 @@ function rig() {
     say: (tid) => void said.push(tid),
     confirm: (text, ok) => { box = { text, ok }; },
     send: (floor) => void sent.push(floor),
+    assistPaired: () => assistPaired,
   };
   const window = new HeavenTowerWindow(host, art, document);
   document.body.append(window.element);
@@ -46,15 +47,15 @@ function rig() {
 }
 
 describe('the Forsaken Tower window (CWndHeavenTower)', () => {
-  it('is APP_HEAVEN_TOWER laid out as InitWnd leaves it: 80 px wider, as tall as its seven lines', () => {
+  it('is APP_HEAVEN_TOWER laid out as InitWnd leaves it: 80 px wider, as tall as its eight lines (custom, 2026-12-12: EX Floor 1)', () => {
     expect(HEAVEN_TOWER.title).toBe('Enter Forsaken Tower');
     expect(HEAVEN_TOWER.width).toBe(304 + 80);
-    // 7 lines of 15 px + 10 (the list), + the text's 100, + 60
-    expect(HEAVEN_TOWER.height).toBe(7 * 15 + 10 + 100 + 60);
+    // 8 lines of 15 px + 10 (the list), + the text's 100, + 60
+    expect(HEAVEN_TOWER.height).toBe(8 * 15 + 10 + 100 + 60);
     expect(FLOOR_COSTS).toEqual([10000, 30000, 50000, 70000, 100000]);
   });
 
-  it('opens with the description and the seven lines "%d. %s"; a second open says TID_GAME_WND_OVERLAPED', () => {
+  it('opens with the description and the eight lines "%d. %s"; a second open says TID_GAME_WND_OVERLAPED', () => {
     const r = rig();
     r.window.open();
     expect(r.window.isOpen).toBe(true);
@@ -62,7 +63,8 @@ describe('the Forsaken Tower window (CWndHeavenTower)', () => {
     expect(r.rows().map((row) => row.textContent)).toEqual([
       '1. Enter Floor B1. (Monster Level 62-72)', '2. Enter Floor B2. (Monster Level 74-84)',
       '3. Enter Floor B3. (Monster Level 86-96)', '4. Enter Floor B4. (Monster Level 98-108)',
-      '5. Enter Floor B5. (Monster Level 110-120)', '6. Enter Floor B6. (Secret Room)', '7. Do not Enter.',
+      '5. Enter Floor B5. (Monster Level 110-120)', '6. Enter Floor B6. (Secret Room)', '7. EX Floor 1 (Level 120+)',
+      '8. Do not Enter.',
     ]);
     r.window.open();
     expect(r.said).toEqual(['TID_GAME_WND_OVERLAPED']);
@@ -90,9 +92,28 @@ describe('the Forsaken Tower window (CWndHeavenTower)', () => {
     r.box()!.ok();
     expect(r.sent).toEqual([]);
     expect(r.window.isOpen).toBe(true);
-    press(r.rows()[6]!);
+    press(r.rows()[7]!);
     expect(r.window.isOpen).toBe(false);
     expect(r.sent).toEqual([]);
+  });
+
+  it('custom (owner 2026-12-12): EX Floor 1 says its level and 10,000,000 penya; OK sends floor 7', () => {
+    const r = rig();
+    r.window.open();
+    press(r.rows()[6]!);
+    expect(r.box()!.text).toBe('EX Floor 1 is for level 120 and up. Do you want to enter for 10,000,000 penya?');
+    r.box()!.ok();
+    expect(r.sent).toEqual([7]);
+    expect(r.window.isOpen).toBe(false);
+  });
+
+  it('custom (owner 2026-12-12): with an Assist paired, EX Floor 1 says its second 10,000,000 before it is paid; the old floors do not', () => {
+    const r = rig(true);
+    r.window.open();
+    press(r.rows()[6]!);
+    expect(r.box()!.text).toBe('EX Floor 1 is for level 120 and up. Do you want to enter for 10,000,000 penya? Your Assist comes along for another 10,000,000 penya.');
+    press(r.rows()[2]!);
+    expect(r.box()!.text).toBe('You need to pay 50000 penya to enter floor B3.');
   });
 
   it('takes no click without its own press: the opening tap of a phone lands on a line as a click alone', () => {

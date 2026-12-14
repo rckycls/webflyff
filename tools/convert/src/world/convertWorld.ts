@@ -70,6 +70,7 @@ import { effectKeyOf } from '../output/keys';
 import type { Stage, StageContext } from '../run';
 import { textureKey } from '../textures/convertTexture';
 import { matchesOnly, runLimited } from '../util';
+import { indexesForWorld } from '../ex/exFloorWorld';
 import { WORLD_EFFECT_MODELS, WORLD_SFX_OBJECTS } from './worldEffects';
 
 /** MODELTYPE_SFX (Source/_Common/Model.h:14): a model that is a `.sfx` effect (2026-12-02: `effectOf`). */
@@ -91,6 +92,8 @@ export interface WorldIndexes {
   terrain: ReadonlyMap<number, TerrainTexture>;
   /** `mdlObj.inc` and `mdlDyna.inc`: `<object type>:<id>` to entry. A later entry with the same type and id wins. */
   models: ReadonlyMap<string, ModelElem>;
+  /** custom (owner 2026-12-12): OT_SFX names (lower case) this world draws besides `WORLD_SFX_OBJECTS` (the EX floor's flames). */
+  sfxObjects?: ReadonlySet<string>;
 }
 
 export function loadWorldIndexes(client: ClientFs): WorldIndexes {
@@ -229,8 +232,9 @@ class WorldBuild {
     if (this.effectOfId.has(id)) return this.effectOfId.get(id)!;
     const elem = this.indexes.models.get(id);
     let effect: { key: string; distant: number } | null = null;
-    const kept = (objType === OT.OBJ && WORLD_EFFECT_MODELS.has(elem?.name.toLowerCase() ?? '')) ||
-      (objType === OT.SFX && WORLD_SFX_OBJECTS.has(elem?.name.toLowerCase() ?? ''));
+    const name = elem?.name.toLowerCase() ?? '';
+    const kept = (objType === OT.OBJ && WORLD_EFFECT_MODELS.has(name)) ||
+      (objType === OT.SFX && (WORLD_SFX_OBJECTS.has(name) || this.indexes.sfxObjects?.has(name) === true));
     if (elem !== undefined && elem.modelType === MODELTYPE_SFX && kept) {
       const key = effectKeyOf(modelFileName(elem));
       if (this.ctx.writer.pathOf(key) === undefined) {
@@ -435,7 +439,7 @@ export async function convertWorld(
 
   const web = webName(folder);
   const jobs = tileJobs(ctx, relDir, stem(wldFile));
-  const world = new WorldBuild(ctx, indexes);
+  const world = new WorldBuild(ctx, indexesForWorld(folder, indexes)); // custom (owner 2026-12-12): the EX floor's lava copies
   const turns = new Turns(jobs.length);
   const written = new Map<number, string>(); // order to hashed path
   let sfxSkipped = 0;

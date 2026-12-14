@@ -223,7 +223,7 @@ export class WorldSession {
   /** 2026-11-10: Enter and Leave Arena (`SendHdr( PACKETTYPE_ARENA_ENTER / _EXIT )`, `WndWorld.cpp:5927-5934`). */
   sendArenaEnter(): void { this.playingCache()?.send(encodeArenaEnter()); }
   sendArenaExit(): void { this.playingCache()?.send(encodeArenaExit()); }
-  /** 2026-11-10: the Forsaken Tower's OK (`SendTeleportToHeavenTower( nFloor )`, `DPClient.cpp:17828-17835`), floors 1-5. */
+  /** 2026-11-10: the Forsaken Tower's OK (`SendTeleportToHeavenTower( nFloor )`, `DPClient.cpp:17828-17835`), floors 1-5 and 7 (EX Floor 1). */
   sendHeavenTowerTeleport(floor: number): void { this.playingCache()?.send(encodeHeavenTowerTeleport(floor)); }
   /** custom (owner 2026-11-19): the Teleport window's place number (a patched World server; others ignore it). */
   sendTeleportWindow(place: number): void { this.playingCache()?.send(encodeTeleportWindow(place)); }

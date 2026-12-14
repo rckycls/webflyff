@@ -267,6 +267,7 @@ import type { DungeonWall } from '@flyffweb/protocol';
 import { NO_GOAL, NO_WALLS, activeGoal, goalStateOf, wallGround } from './dungeon/dungeonGoal';
 import { buildDungeonMap } from './dungeon/dungeonMap';
 import { RUN_DUNGEON_LIGHT, RUN_DUNGEON_WORLD } from './dungeon/dungeonData'; // custom (owner 2026-12-08): Dark Ivillis darker
+import { EX_FLOOR_WORLD } from './dungeon/exFloorData'; // custom (owner 2026-12-12): EX Floor 1 in its own warm light
 import type { DungeonGoalState } from './dungeon/dungeonGoal';
 import { DungeonBarriers } from './dungeon/dungeonBarriers';
 import { AdvanceAssist } from './assist/advanceAssist'; // custom (owner 2026-12-02): Advance Assist
@@ -2026,8 +2027,9 @@ export class WorldScreen {
     // 2026-11-15 (post-merge): a room or a guild house in its own indoor light (World3D.cpp:1837-1893), once its world is
     // converted with it; the other indoor worlds keep the noon light for now
     // custom (owner 2026-12-08): Dark Ivillis darker than the temple whose map it shows
+    // custom (owner 2026-12-12): EX Floor 1 in the warm light of its own .wld
     const stage = await WorldStage.open(folder, services, RADIUS, {
-      indoorLight: this.inHousingWorld,
+      indoorLight: this.inHousingWorld || this.worldId === EX_FLOOR_WORLD,
       lightScale: this.worldId === RUN_DUNGEON_WORLD ? RUN_DUNGEON_LIGHT : 1,
       winter: isChristmas(this.season, this.worldId),
     });
@@ -3119,6 +3121,7 @@ export class WorldScreen {
       say: (tid) => this.say(tid),
       confirm: (text, ok) => messageBox.open(text, 'okCancel', ok),
       send: (floor) => session.sendHeavenTowerTeleport(floor),
+      assistPaired: () => this.advanceAssist?.pair?.state === 2, // custom (owner 2026-12-12): EX Floor 1
     }, this.hudArt!, doc);
     // 2026-11-11: the Lord system (lord/lordHud.ts): the Lord Manager's windows, the Lord Skill window, the event icons
     this.lordHud = new LordHud({

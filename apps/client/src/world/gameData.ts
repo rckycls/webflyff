@@ -37,6 +37,7 @@ import { withCbtBoxes } from './items/cbtBoxes'; // custom (owner 2026-12-09): t
 import { withHideSeekNpc } from './hideSeek/hideSeekData'; // custom (owner 2026-12-07): Hide and Seek's Openg
 import { withXmasItems, withXmasSanta } from './xmas/xmasData'; // custom (owner 2026-12-12/13): the Christmas exchange
 import { withRunDungeonMovers, withRunDungeonWorlds } from './dungeon/dungeonData'; // custom (owner 2026-12-01): the daily dungeon's run
+import { withExFloor } from './dungeon/exFloorData'; // custom (owner 2026-12-12): Forsaken Tower EX Floor 1
 
 /** NULL_ID, written `=` in `propItem.txt`: the `exclusive` and `baseIgnore` of an item that takes off and hides nothing. */
 export const NO_PART = -1;
@@ -193,7 +194,9 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
   // 2026-11-11: the honour titles' needs (the honour window); none in game files converted before it
   const honorNeeds = store.url(HONOR_NEEDS_KEY) === null ? {} : await store.json<WebHonorNeeds>(HONOR_NEEDS_KEY);
   // custom (owner 2026-12-01): and the daily dungeon's run world and monsters (dungeon/dungeonData.ts)
-  return withRunDungeonMovers(withRunDungeonWorlds({
+  // custom (owner 2026-12-12): and EX Floor 1's (dungeon/exFloorData.ts)
+  const hasAsset = (key: string): boolean => store.url(key) !== null;
+  return withExFloor(withRunDungeonMovers(withRunDungeonWorlds({
     movers: new Map(movers.map((mover) => [mover.index, withLaterColumns(mover)])),
     // custom (owner 2026-12-14): with the worn parts of cFlyFF's capes (`items/cfCapes.ts`)
     items: withCfCapeParts(new Map(items.map((item) => [item.id, withHides(item)]))),
@@ -230,5 +233,5 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
     ...(ultimate !== undefined ? { ultimate } : {}),
     ...(shopSold !== undefined ? { shopSold } : {}),
     ...(pets !== undefined ? { pets } : {}),
-  }), (key) => store.url(key) !== null); // custom (owner 2026-12-06): Dark Ivillis's dark models, when converted
+  }), hasAsset), hasAsset); // custom (owner 2026-12-06): Dark Ivillis's dark models, when converted
 }

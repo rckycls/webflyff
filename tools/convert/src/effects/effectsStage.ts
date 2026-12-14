@@ -43,6 +43,7 @@ import { ktxAvailable } from '../textures/ktx';
 import type { KtxTool } from '../textures/ktx';
 import { listed, matchesOnly, plural, runLimited } from '../util';
 import { WORLD_EFFECT_MODELS } from '../world/worldEffects';
+import { EX_FLOOR_FLAME, exFlame } from '../ex/exFloorWorld'; // custom (owner 2026-12-12)
 
 const STAGE = 'effects';
 /** The report kinds: the effect files, the textures they name, and the mesh parts kept in them. */
@@ -194,7 +195,8 @@ export function createEffectsStage(options: EffectsStageOptions = {}): Stage {
 /**
  * The `.sfx` files of the model index that the client has and `--only` lets through, one per file, in name order: the
  * OT_SFX entries', and (2026-12-02) the world objects' effect models the worlds stage keeps (`WORLD_EFFECT_MODELS`,
- * `obj_enterdungeon`).
+ * `obj_enterdungeon`). custom (owner 2026-12-12): and the EX floor's orange flame, which no index names: only the work
+ * folder of `npm run ex:floor` has it.
  */
 function listEffectFiles(ctx: StageContext): EffectFile[] {
   const all = matchesOnly(STAGE, ctx.only);
@@ -208,6 +210,8 @@ function listEffectFiles(ctx: StageContext): EffectFile[] {
     const src = ctx.client.find(SFX_DIR, `${stem}.sfx`);
     if (src !== null && !files.has(src)) files.set(src, { src, stem });
   }
+  const flame = exFlame(EX_FLOOR_FLAME), flameFile = ctx.client.find(SFX_DIR, `${flame}.sfx`);
+  if (flameFile !== null && (all || matchesOnly(flame, ctx.only))) files.set(flameFile, { src: flameFile, stem: flame });
   return [...files.values()].sort((a, b) => (a.stem < b.stem ? -1 : a.stem > b.stem ? 1 : 0));
 }
 

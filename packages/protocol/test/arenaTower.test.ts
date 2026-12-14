@@ -31,12 +31,12 @@ describe('the Forsaken Tower teleport (__VER >= 12, __HEAVEN_TOWER)', () => {
     expect(r.i32()).toBe(3);
     r.expectEnd();
     expect(PacketType.HEAVENTOWER_TELEPORT).toBe(0x70001008);
-    for (const floor of [1, 2, 3, 4, 5]) {
+    for (const floor of [1, 2, 3, 4, 5, 7]) { // custom (owner 2026-12-12): 7 is EX Floor 1
       expect(decodeWorldPacket(encodeHeavenTowerTeleport(floor))).toEqual({ type: 'heavenTowerTeleport', floor });
     }
   });
 
-  it('refuses a floor the window never sends (only 1-5 go out, WndField.cpp:21851-21856)', () => {
-    for (const floor of [0, 6, 7, -1, 1.5]) expect(() => encodeHeavenTowerTeleport(floor)).toThrow();
+  it('refuses a floor the window never sends (1-5 and 7, EX Floor 1, go out, WndField.cpp:21851-21856)', () => {
+    for (const floor of [0, 6, 8, -1, 1.5]) expect(() => encodeHeavenTowerTeleport(floor)).toThrow();
   });
 });
