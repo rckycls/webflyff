@@ -3104,6 +3104,16 @@ export class WorldScreen {
       monstersNear: () => this.autoPlayMonstersNear(),
       usage: () => autoPlayLimit.state, // custom (owner 2026-11-17): the weekly hours
       monsterName: (index) => this.data?.movers.get(index)?.name ?? String(index),
+      // 2026-12-15: the Support tab's card of that partner
+      partner: (playerId) => {
+        const world = this.world, m = world?.moverByPlayerId(playerId), me = world?.self();
+        if (world === undefined || m === undefined || m.isSelf || m.added.player === undefined) return null;
+        return {
+          job: this.data?.jobs[m.added.player.job]?.title ?? '', level: m.level, hp: m.hp, maxHp: m.maxHp ?? m.hp,
+          distance: me === undefined ? null : Math.hypot(m.act.body.pos[0] - me.act.body.pos[0], m.act.body.pos[2] - me.act.body.pos[2]),
+          buffs: this.shownBuffs(m.buffs.list(world.nowMs())),
+        };
+      },
       // 2026-11-17 (owner): Support mode's partner, the player targeted now (not oneself)
       targetPlayer: () => {
         const id = this.focus?.targetId ?? null, m = id === null ? undefined : this.world?.movers.get(id);
@@ -6107,13 +6117,7 @@ this.follow(world, stage);
       card: () => {
         const b = body(), o = b?.own(), self = b?.self(), world = b?.world(), data = this.data;
         if (o === undefined || self === undefined || world === undefined || data === undefined) return null;
-        const buffs = [];
-        for (const buff of self.buffs.list(world.nowMs())) {
-          const skill = buff.buffType === BUFF_SKILL ? data.skills.get(buff.id) : undefined;
-          const prop = buff.buffType === BUFF_ITEM || buff.buffType === BUFF_ITEM2 ? data.itemProps.get(buff.id) : undefined;
-          const shown = skill ?? prop;
-          if (shown !== undefined) buffs.push({ id: buff.id, name: shown.name, icon: icon(shown.icon), leftMs: buff.leftMs });
-        }
+        const buffs = this.shownBuffs(self.buffs.list(world.nowMs()));
         return {
           name: self.name, job: data.jobs[o.job]?.title ?? '', level: o.level, hp: o.hp, maxHp: o.maxHp(), mp: o.mp,
           maxMp: o.maxMp(), fp: o.fp, maxFp: o.maxFp(), buffs,
@@ -6172,10 +6176,25 @@ this.follow(world, stage);
   }
 
   /** custom (owner 2026-11-15): a learned skill slot as the Skills tab shows it, or null. */
+  /** A mover's buffs with their names and pictures (the Assist's card, and Auto Play Support's partner card). */
+  private shownBuffs(buffs: readonly BuffShown[]): Array<{ id: number; name: string; icon: string | null; leftMs: number }> {
+    return buffs.flatMap((buff) => {
+      const skill = buff.buffType === BUFF_SKILL ? this.data?.skills.get(buff.id) : undefined;
+      const prop = buff.buffType === BUFF_ITEM || buff.buffType === BUFF_ITEM2 ? this.data?.itemProps.get(buff.id) : undefined;
+      const shown = skill ?? prop;
+      return shown === undefined ? [] : [{ id: buff.id, name: shown.name, icon: shown.icon ? this.hudArt!.url(shown.icon) : null, leftMs: buff.leftMs }];
+    });
+  }
+
   private autoPlaySkillChoice(skillIndex: number): AutoPlaySkillChoice | null {
     const slot = this.own?.skills[skillIndex];
     const skill = slot === undefined || slot.level <= 0 ? undefined : this.data?.skills.get(slot.skill);
-    return skill === undefined ? null : { skillIndex, name: skill.name, icon: skill.icon ? this.hudArt!.url(skill.icon) : null };
+    if (skill === undefined) return null;
+    const sides = buffSides(skillReach(skill)); // the Assist's names: `self` the caster, `main` the one helped
+    return {
+      skillIndex, name: skill.name, icon: skill.icon ? this.hudArt!.url(skill.icon) : null,
+      buff: isAssistBuff(skill, slot!.level), sides: { me: sides.self, partner: sides.main },
+    };
   }
 
   /** custom (owner 2026-11-15): the bag's items that `keep` takes, one entry per item, sorted by name. */

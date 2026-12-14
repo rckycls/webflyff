@@ -78,8 +78,6 @@ export const MAX_HEALS = 2;
  * of 8, room for a full-support Ringmaster's (was 8).
  */
 export const MAX_PARTNER_BUFFS = 16;
-/** 2026-12-03: the partner buffs' slots in each row of the Support tab. */
-export const PARTNER_BUFFS_PER_ROW = 8;
 const STORE_KEY = 'flyffweb.autoPlay.';
 
 export function defaultSettings(): AutoPlaySettings {

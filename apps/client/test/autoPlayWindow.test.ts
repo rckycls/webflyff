@@ -27,6 +27,13 @@ const CHOICES: AutoPlayItemChoice[] = [
 
 let target: { playerId: number; name: string } | null = { playerId: 501, name: 'Rocky' };
 let usage: { usedMin: number; limitMin: number | null; resetsAt: string } | null = null;
+/** 2026-12-15: the partner as the Support tab's card shows them; null: not in view. */
+const ROCKY = { job: 'Ringmaster', level: 60, hp: 300, maxHp: 900, distance: 4.4, buffs: [{ name: 'Protect', icon: null, leftMs: 90_000 }] };
+let partnerShown: typeof ROCKY | null = null;
+/** 2026-12-15: what each skill is to the Support tab's buff list (no flags: a buff for either). */
+const KINDS: Record<number, { buff: boolean; sides?: { me: boolean; partner: boolean } }> = {
+  3: { buff: false }, 4: { buff: false }, 5: { buff: true }, 6: { buff: true, sides: { me: true, partner: false } }, 7: { buff: true },
+};
 function rig(settings: AutoPlaySettings = defaultSettings(), allowed = true) {
   let saves = 0, savers = 0;
   const play = {
@@ -44,7 +51,8 @@ function rig(settings: AutoPlaySettings = defaultSettings(), allowed = true) {
     count: (itemIndex) => CHOICES.find((c) => c.itemIndex === itemIndex)?.count ?? 0,
     farmAllowed: () => allowed,
     now: () => 0,
-    skillChoices: () => SKILLS,
+    skillChoices: () => SKILLS.map((s) => ({ ...s, ...KINDS[s.skillIndex] })),
+    partner: (playerId) => (playerId === 501 ? partnerShown : null),
     skill: (skillIndex) => SKILLS.find((c) => c.skillIndex === skillIndex) ?? null,
     buffItemChoices: () => [{ itemIndex: 3001, name: 'Strength Scroll', icon: null, count: 2 }],
     showSaver: () => { savers++; },
@@ -406,57 +414,89 @@ describe('AutoPlayWindow: Support tab', () => {
     target = { playerId: 501, name: 'Rocky' };
   });
 
-  it('Heals: 2 slots taking a learned skill; Partner buffs: 16 slots (2026-12-03, was 8) in rows of 8', () => {
+  it('Heals: 2 slots taking a learned skill', () => {
     const { w, play, press } = rig();
     w.open('support');
     expect(page(w).querySelectorAll('.auto-heals .auto-slot')).toHaveLength(2);
-    const partnerBuffs = page(w).querySelector<HTMLElement>('.auto-partnerBuffs')!;
-    expect(partnerBuffs.querySelectorAll('.auto-slot')).toHaveLength(16);
-    expect(partnerBuffs.classList.contains('auto-slot-grid')).toBe(true);
-    expect(partnerBuffs.style.getPropertyValue('--auto-slot-columns')).toBe('8');
-    expect(page(w).querySelector('.auto-heals')!.classList.contains('auto-slot-grid')).toBe(false);
     press(page(w), 'Choose heal 1');
     press(page(w).querySelector<HTMLElement>('.auto-pick-list')!, 'Slash');
     expect(play.settings.support.heals).toEqual([3]);
-    press(page(w), 'Choose partner buff 1');
-    press(page(w).querySelector<HTMLElement>('.auto-pick-list')!, 'Protect');
-    expect(play.settings.support.buffs).toEqual([5]);
   });
 
-  it('2026-12-03: the 16th partner buff slot takes a skill once the 15 before it are filled; × clears one', () => {
-    const { w, play, press } = rig();
-    play.settings.support.buffs = Array.from({ length: 15 }, () => 5);
+  // custom (owner 2026-12-15, "make the support tab like ... advance assist"): the partner's card and a buff list
+  const text = (w: AutoPlayWindow, part: string) => page(w).querySelector(part)!.textContent;
+  const listed = (w: AutoPlayWindow) => [...page(w).querySelectorAll<HTMLElement>('.auto-buff-row[data-skill]')].map((r) => Number(r.dataset.skill));
+  const box = (w: AutoPlayWindow, label: string) => page(w).querySelector<HTMLButtonElement>(`[aria-label="${label}"]`);
+
+  it('the partner\'s card: name, job and level, HP, distance and buffs; out of sight it says so', () => {
+    const { w, press } = rig();
+    partnerShown = ROCKY;
     w.open('support');
-    const sixteenth = page(w).querySelector<HTMLButtonElement>('[aria-label="Choose partner buff 16"]')!;
-    expect(sixteenth.disabled).toBe(false);
-    press(page(w), 'Choose partner buff 16');
-    press(page(w).querySelector<HTMLElement>('.auto-pick-list')!, 'Slash');
-    expect(play.settings.support.buffs).toHaveLength(16);
-    expect(play.settings.support.buffs[15]).toBe(3);
-    press(page(w), 'Clear partner buff 16');
-    expect(play.settings.support.buffs).toHaveLength(15);
+    expect([text(w, '.auto-support-partner'), text(w, '.auto-partner-bar'), text(w, '.auto-partner-distance')]).toEqual(['None', 'HP -', 'No partner.']);
+    press(page(w), 'Use target');
+    expect([text(w, '.auto-support-partner'), text(w, '.auto-partner-level'), text(w, '.auto-partner-bar'), text(w, '.auto-partner-distance')])
+      .toEqual(['Rocky', 'Ringmaster Lv 60', 'HP 300 / 900', 'Distance: 4 m']);
+    expect(page(w).querySelector<HTMLElement>('.auto-partner-bar > i')!.style.width).toBe('33.3%');
+    expect(text(w, '.auto-partner-buffs')).toBe('1m');
+    partnerShown = null;
+    w.refresh();
+    expect([text(w, '.auto-partner-bar'), text(w, '.auto-partner-distance'), text(w, '.auto-partner-buffs')]).toEqual(['HP -', 'Not in view.', 'No buffs.']);
   });
 
-  // 2026-12-07 (mobile-fixes-1207, players: partner buff slots "still not fixed on mobile"): on a phone the page shows 190
-  // of its 294 px, and a slot's list went at its end, out of sight; the × (hidden on a phone now) took taps on the slot
+  it('only buffs are listed (and what is already kept), with "-" where a buff cannot go', () => {
+    const { w, play } = rig();
+    w.open('support');
+    expect(listed(w)).toEqual([5, 6, 7]);
+    expect([box(w, 'Protect on me') !== null, box(w, 'Protect on the partner') !== null, box(w, 'Blitz on the partner')]).toEqual([true, true, null]);
+    play.settings.support.buffs = [3];
+    w.refresh();
+    expect(listed(w)).toEqual([3, 5, 6, 7]);
+  });
+
+  it('"On partner" keeps a buff on the partner in the order ticked; the arrows change the order', () => {
+    const { w, play, saves } = rig();
+    w.open('support');
+    box(w, 'Sneaker on the partner')!.click();
+    box(w, 'Protect on the partner')!.click();
+    expect(play.settings.support.buffs).toEqual([7, 5]);
+    expect(listed(w)).toEqual([7, 5, 6]);
+    expect([box(w, 'Move Sneaker up')!.disabled, box(w, 'Move Protect down')!.disabled, box(w, 'Move Blitz up')!.disabled]).toEqual([true, true, true]);
+    box(w, 'Move Protect up')!.click();
+    expect([play.settings.support.buffs, listed(w)]).toEqual([[5, 7], [5, 7, 6]]);
+    const before = saves();
+    box(w, 'Sneaker on the partner')!.click();
+    expect([play.settings.support.buffs, saves() - before]).toEqual([[5], 1]);
+  });
+
+  it('"On partner" takes 16 at most; "On me" is the Skills tab\'s buffs, 8 at most', () => {
+    const { w, play } = rig();
+    play.settings.support.buffs = Array.from({ length: 16 }, (_, i) => 100 + i);
+    play.settings.skills.buffs = Array.from({ length: 7 }, (_, i) => ({ kind: 'skill' as const, index: 100 + i }));
+    w.open('support');
+    expect(box(w, 'Protect on the partner')!.disabled).toBe(true);
+    box(w, 'Protect on me')!.click();
+    expect(play.settings.skills.buffs.at(-1)).toEqual({ kind: 'skill', index: 5 });
+    expect([box(w, 'Protect on me')!.disabled, box(w, 'Sneaker on me')!.disabled]).toEqual([false, true]);
+    box(w, 'Protect on me')!.click();
+    expect(play.settings.skills.buffs).toHaveLength(7);
+  });
+
+  // 2026-12-07 (mobile-fixes-1207): a slot's list right under it, the × (hidden on a phone) not needed to clear it
   it('2026-12-07: a slot\'s pick list opens right under its row, the slot marked; a filled slot\'s list has Clear', () => {
     const { w, play, press, saves } = rig();
-    play.settings.support.buffs = [3, 4, 5];
+    play.settings.support.heals = [3, 4];
     w.open('support');
-    press(page(w), 'Choose partner buff 2');
+    press(page(w), 'Choose heal 2');
     const list = page(w).querySelector<HTMLElement>('.auto-pick-list')!;
-    expect(list.previousElementSibling!.classList.contains('auto-partnerBuffs')).toBe(true);
-    expect(page(w).querySelector('[aria-label="Choose partner buff 2"]')!.classList.contains('is-picking')).toBe(true);
+    expect(list.previousElementSibling!.classList.contains('auto-heals')).toBe(true);
+    expect(page(w).querySelector('[aria-label="Choose heal 2"]')!.classList.contains('is-picking')).toBe(true);
     const before = saves();
     press(list, 'Clear slot 2');
-    expect(play.settings.support.buffs).toEqual([3, 5]);
+    expect(play.settings.support.heals).toEqual([3]);
     expect(saves()).toBe(before + 1);
     expect(page(w).querySelector('.auto-pick-list')).toBeNull();
-    // an empty slot's list: no Clear; the heals' list under the heals
-    press(page(w), 'Choose partner buff 3');
+    press(page(w), 'Choose heal 2'); // an empty slot's list: no Clear
     expect(page(w).querySelector('.auto-pick-list .auto-pick-clear')).toBeNull();
-    press(page(w), 'Choose heal 1');
-    expect(page(w).querySelector('.auto-pick-list')!.previousElementSibling!.classList.contains('auto-heals')).toBe(true);
   });
 
   it('heal percents step by 5; Resurrect partner is a V15 box, on by default', () => {
