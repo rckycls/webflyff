@@ -18,11 +18,13 @@
 //                  big in the middle of the screen (bossBanner.ts)
 //   DUNGEON_LOOT   (2026-12-08) what each member of the clear got from a chest: a small green line in the chat (lootLine.ts),
 //                  "You got a Fire Ring +7 from a Bronze Chest"; the own one once the chest window has opened the chest
+//   DUNGEON_GRADE  (2026-12-15) the run's grade, right before the chest offer: the grade's screen (gradeScreen.ts), which then
+//                  shows the chests in place of the window; closed before the pick, the window takes them over
 //
 // 2026-12-06: the difficulty. The window asks the ready check and the entry at the one chosen; the prompt says the check's
 // ("Lead wants to enter Dark Ivillis (Hard). Are you ready?"), from the list's difficulties; the run keeps its own.
 
-import type { DungeonDifficulty, DungeonMessage } from '@flyffweb/protocol';
+import type { DungeonDifficulty, DungeonGrade, DungeonMessage } from '@flyffweb/protocol';
 import type { WorldSession } from '../WorldSession';
 import type { UiArt } from '../hud/art';
 import { BossBanner, bossLine } from './bossBanner';
@@ -30,6 +32,8 @@ import { ChestWindow } from './chestWindow';
 import { NO_GOAL, goalStateOf } from './dungeonGoal';
 import type { DungeonGoalState } from './dungeonGoal';
 import { GoalHud } from './goalHud';
+import { GradeScreen } from './gradeScreen';
+import type { GradeScreenHost } from './gradeScreen';
 import { lootColor, lootLine } from './lootLine';
 import { DungeonWindow } from './dungeonWindow';
 import type { DungeonHost, DungeonRunInfo } from './dungeonWindow';
@@ -55,6 +59,8 @@ export interface DungeonHudHost {
   moverName(id: number): string | null;
   /** 2026-12-02: the dungeons' names by world id, kept by the host across world changes (none: the HUD's own). */
   names?: Map<number, string>;
+  /** 2026-12-15: the share pictures of a run whose grade just came (gradePictures.ts). */
+  gradePictures(grade: DungeonGrade): ReturnType<GradeScreenHost['pictures']>;
 }
 
 export const NO_RUN: DungeonRunInfo = { inside: false, worldId: 0, scrollsLeft: null, secondsToLeave: 0 };
@@ -66,6 +72,8 @@ export class DungeonHud {
   readonly window: DungeonWindow;
   readonly prompt: ReadyPrompt;
   readonly chest: ChestWindow;
+  /** 2026-12-15: the grade's screen. */
+  readonly grade: GradeScreen;
   private readonly names: Map<number, string>;
   /** 2026-12-06: the dungeons' difficulties by world id (the list's). */
   private readonly difficulties = new Map<number, readonly DungeonDifficulty[]>();
@@ -97,11 +105,18 @@ export class DungeonHud {
     this.window = new DungeonWindow(art, this.host, doc);
     this.prompt = new ReadyPrompt(art, (ready) => this.host.answer(ready), (worldId) => this.names.get(worldId) ?? 'a dungeon', doc);
     this.chest = new ChestWindow(art, this.host, (id) => hostOf.itemName(id), (text) => hostOf.say(text), doc);
+    this.grade = new GradeScreen(art, {
+      pick: (slot) => this.host.pick(slot),
+      itemName: (id) => hostOf.itemName(id),
+      say: (text) => hostOf.say(text),
+      onWaiting: (secondsLeft) => this.chest.offer(secondsLeft),
+      pictures: (grade) => hostOf.gradePictures(grade),
+    }, doc);
   }
 
   /** The window and the prompt, for the HUD's layer. */
   get elements(): HTMLElement[] {
-    return [this.window.element, this.window.leaveConfirm.element, this.prompt.window.element, this.chest.element];
+    return [this.window.element, this.window.leaveConfirm.element, this.prompt.window.element, this.chest.element, this.grade.element];
   }
 
   /** 2026-12-02: the timer and the goal list, for the HUD's layer under the windows; 2026-12-06: and the boss's line. */
@@ -169,12 +184,19 @@ export class DungeonHud {
         // the countdown's start, for a player without the window open (a later snapshot of the same countdown says nothing)
         const counting = (run: DungeonRunInfo) => run.inside && run.secondsToLeave > 0;
         if (counting(this.run) && !counting(before)) this.hostOf.say(leavingLine(this.run.secondsToLeave));
+        if (!this.run.inside) this.grade.close(); // 2026-12-15
         return;
       }
-      case 'dungeonChest':
-        if (message.phase === 'offer') this.chest.offer(message.secondsLeft);
-        else this.chest.result(message);
+      case 'dungeonGrade':
+        this.chest.close();
+        this.grade.show(message);
         return;
+      case 'dungeonChest': {
+        const chests = this.grade.isOpen ? this.grade : this.chest;
+        if (message.phase === 'offer') chests.offer(message.secondsLeft);
+        else chests.result(message);
+        return;
+      }
       case 'dungeonGoal':
         this.setGoal(goalStateOf(message, Date.now()));
         return;
@@ -189,7 +211,7 @@ export class DungeonHud {
           else this.hostOf.say(line);
         };
         // the own chest's line once it has opened (the 2 s shake keeps the surprise); the others' at once
-        if (own) this.chest.whenRevealed(announce);
+        if (own) this.grade.whenRevealed(() => this.chest.whenRevealed(announce));
         else announce();
         return;
       }
@@ -208,6 +230,7 @@ export class DungeonHud {
     this.boss.dispose();
     this.goal.dispose();
     this.prompt.dispose();
+    this.grade.dispose();
     this.chest.dispose();
     this.window.dispose();
   }
