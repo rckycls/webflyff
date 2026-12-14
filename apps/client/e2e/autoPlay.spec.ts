@@ -145,7 +145,7 @@ test.describe('Auto Play Support: a buffer\'s buffs (autoplay-support-16)', () =
   const casts = (gateway: Gateway): Array<[number, number]> =>
     sentOf(gateway, PacketType.USESKILL).map((s) => [s.body.readUInt16LE(10), s.body.readUInt32LE(12)]);
 
-  test('each partner buff once on Rocky, in slot order; a Skills tab buff on Webby; the Support tab as Advance Assist, the partner card and the buff list', async ({ page }, info) => {
+  test('each partner buff once on Rocky, in slot order; a Skills tab buff on Webby; the buffs listed as Advance Assist lists them', async ({ page }, info) => {
     const own = newVagrantOwn();
     const skills = own.skills.map((slot, i) => (LEARNED.has(i) ? { skill: LEARNED.get(i)!, level: 1 } : slot));
     const webby: AddedMover = {
@@ -184,16 +184,16 @@ test.describe('Auto Play Support: a buffer\'s buffs (autoplay-support-16)', () =
     await expect(autoWindow).toBeVisible();
     await press(autoWindow.getByRole('tab', { name: 'Support' }));
     await expect(autoWindow.locator('.auto-support-partner')).toHaveText('Rocky');
-    // custom (owner 2026-12-15, "make the support tab like ... advance assist"): Rocky's card, the buff list beside it
-    const card = autoWindow.locator('.auto-card-partner'), table = autoWindow.locator('.auto-card-buff-list');
-    await expect(card.locator('.auto-partner-level')).toHaveText(/ Lv \d+$/);
-    await expect(card.locator('.auto-partner-bar')).toHaveText(/^HP \d+ \/ \d+$/);
-    await expect(card.locator('.auto-partner-distance')).toHaveText(/^Distance: \d+ m$/);
+    // custom (owner 2026-12-15, "make the support tab like ... advance assist", then "only the buffs part"): the buff list
+    // under the partner and the heals
+    const above = autoWindow.locator('.auto-card-partner'), table = autoWindow.locator('.auto-card-buff-list');
     await expect(table.locator('.auto-buff-row[data-skill]')).toHaveCount(4);
     await expect(table.locator('[data-name="on-partner"][aria-checked="true"]')).toHaveCount(3);
     await expect(table.locator('[data-name="on-me"][aria-checked="true"]')).toHaveCount(1);
-    const [cardBox, tableBox] = await Promise.all([card, table].map(async (part) => (await part.boundingBox())!));
-    expect(tableBox.x, 'the list right of the card').toBeGreaterThanOrEqual(cardBox.x + cardBox.width);
+    const [aboveBox, tableBox, supportBox] = await Promise.all(
+      [above, table, autoWindow.locator('.auto-support')].map(async (part) => (await part.boundingBox())!));
+    expect(tableBox.y, 'the list under the partner').toBeGreaterThanOrEqual(aboveBox.y + aboveBox.height);
+    expect(tableBox.width, 'the list the page wide').toBeGreaterThan(supportBox.width - 2);
     await autoWindow.screenshot({ path: `${process.env.SHOTS}/auto-play-support-16-${info.project.name}.png` });
 
     // Webby's own Mental Sign on, 20 s long: due again in 15 s, while Rocky is the focus of the casts on him
@@ -253,7 +253,7 @@ test.describe('Auto Play Support: a buffer\'s buffs (autoplay-support-16)', () =
         - Math.max(0, ...[...el.querySelectorAll('.auto-card, .auto-pot-row')].map((card) => card.getBoundingClientRect().bottom)));
       expect.soft(gap, `${tab}: empty under the cards`).toBeLessThanOrEqual(30);
       // a card's heading stays at its top, its slots spread under it
-      for (const [top, heading] of await autoWindow.locator('.hud-gc-page:visible .auto-card:not(.auto-card-partner) .auto-slot-row > .auto-farm-caption').evaluateAll(
+      for (const [top, heading] of await autoWindow.locator('.hud-gc-page:visible .auto-slot-row > .auto-farm-caption').evaluateAll(
         (captions) => captions.map((c) => [c.getBoundingClientRect().top - c.closest('.auto-card')!.getBoundingClientRect().top, c.textContent] as const))) {
         expect.soft(top, `${tab}: ${heading} at the top of its card`).toBeLessThanOrEqual(14);
       }
@@ -269,13 +269,7 @@ test.describe('Auto Play Support: a buffer\'s buffs (autoplay-support-16)', () =
     // a tapped slot's pick list is in sight
     // custom (owner 2026-12-15): each filled slot names its skill under it, and the pick list opens over the page
     await expect.soft(autoWindow.locator('.auto-heals .auto-slot-name').first()).toHaveText('Cannon Ball');
-    // the card is whole (nothing of it below the page), the buff list beside it
-    const inside = await autoWindow.locator('.auto-card-partner').evaluate((el) => el.scrollHeight - el.clientHeight);
-    expect.soft(inside, 'the partner card without scrolling').toBeLessThanOrEqual(1);
-    // the heals side by side across the card, their names unbroken; the list's headings on one line each
-    const heals = await Promise.all([1, 2].map(async (i) => (await autoWindow.getByRole('button', { name: `Choose heal ${i}`, exact: true }).boundingBox())!));
-    const cardAt = (await autoWindow.locator('.auto-card-partner').boundingBox())!;
-    expect.soft(heals[1]!.x - heals[0]!.x, 'the heal slots apart').toBeGreaterThanOrEqual(cardAt.width * 0.35);
+    // the list's headings on one line each
     const headings = await autoWindow.locator('.auto-buff-head > span').evaluateAll((spans) => spans.map((s) => s.getBoundingClientRect().height));
     expect.soft(Math.max(...headings), 'no heading on two lines').toBeLessThan(2 * Math.min(...headings));
     const first = autoWindow.getByRole('button', { name: 'Choose heal 1', exact: true });

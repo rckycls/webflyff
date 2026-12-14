@@ -27,9 +27,6 @@ const CHOICES: AutoPlayItemChoice[] = [
 
 let target: { playerId: number; name: string } | null = { playerId: 501, name: 'Rocky' };
 let usage: { usedMin: number; limitMin: number | null; resetsAt: string } | null = null;
-/** 2026-12-15: the partner as the Support tab's card shows them; null: not in view. */
-const ROCKY = { job: 'Ringmaster', level: 60, hp: 300, maxHp: 900, distance: 4.4, buffs: [{ name: 'Protect', icon: null, leftMs: 90_000 }] };
-let partnerShown: typeof ROCKY | null = null;
 /** 2026-12-15: what each skill is to the Support tab's buff list (no flags: a buff for either). */
 const KINDS: Record<number, { buff: boolean; sides?: { me: boolean; partner: boolean } }> = {
   3: { buff: false }, 4: { buff: false }, 5: { buff: true }, 6: { buff: true, sides: { me: true, partner: false } }, 7: { buff: true },
@@ -52,7 +49,6 @@ function rig(settings: AutoPlaySettings = defaultSettings(), allowed = true) {
     farmAllowed: () => allowed,
     now: () => 0,
     skillChoices: () => SKILLS.map((s) => ({ ...s, ...KINDS[s.skillIndex] })),
-    partner: (playerId) => (playerId === 501 ? partnerShown : null),
     skill: (skillIndex) => SKILLS.find((c) => c.skillIndex === skillIndex) ?? null,
     buffItemChoices: () => [{ itemIndex: 3001, name: 'Strength Scroll', icon: null, count: 2 }],
     showSaver: () => { savers++; },
@@ -423,24 +419,18 @@ describe('AutoPlayWindow: Support tab', () => {
     expect(play.settings.support.heals).toEqual([3]);
   });
 
-  // custom (owner 2026-12-15, "make the support tab like ... advance assist"): the partner's card and a buff list
-  const text = (w: AutoPlayWindow, part: string) => page(w).querySelector(part)!.textContent;
+  // custom (owner 2026-12-15, "make the support tab like ... advance assist", then "only the buffs part"): the buffs as a list
   const listed = (w: AutoPlayWindow) => [...page(w).querySelectorAll<HTMLElement>('.auto-buff-row[data-skill]')].map((r) => Number(r.dataset.skill));
   const box = (w: AutoPlayWindow, label: string) => page(w).querySelector<HTMLButtonElement>(`[aria-label="${label}"]`);
 
-  it('the partner\'s card: name, job and level, HP, distance and buffs; out of sight it says so', () => {
-    const { w, press } = rig();
-    partnerShown = ROCKY;
+  it('the partner and the heals stay as they were, the buff list under them', () => {
+    const { w } = rig();
     w.open('support');
-    expect([text(w, '.auto-support-partner'), text(w, '.auto-partner-bar'), text(w, '.auto-partner-distance')]).toEqual(['None', 'HP -', 'No partner.']);
-    press(page(w), 'Use target');
-    expect([text(w, '.auto-support-partner'), text(w, '.auto-partner-level'), text(w, '.auto-partner-bar'), text(w, '.auto-partner-distance')])
-      .toEqual(['Rocky', 'Ringmaster Lv 60', 'HP 300 / 900', 'Distance: 4 m']);
-    expect(page(w).querySelector<HTMLElement>('.auto-partner-bar > i')!.style.width).toBe('33.3%');
-    expect(text(w, '.auto-partner-buffs')).toBe('1m');
-    partnerShown = null;
-    w.refresh();
-    expect([text(w, '.auto-partner-bar'), text(w, '.auto-partner-distance'), text(w, '.auto-partner-buffs')]).toEqual(['HP -', 'Not in view.', 'No buffs.']);
+    expect([...page(w).children].map((c) => c.className)).toEqual(
+      ['auto-card auto-card-partner', 'auto-card auto-card-heals', 'auto-card auto-card-buff-list']);
+    expect(page(w).querySelector('.auto-card-partner .auto-percents')).not.toBeNull();
+    expect(page(w).querySelector('.auto-card-buff-list .auto-buff-table')).not.toBeNull();
+    expect(page(w).querySelector('.auto-partner-bar, .auto-buff-foot')).toBeNull();
   });
 
   it('only buffs are listed (and what is already kept), with "-" where a buff cannot go', () => {

@@ -147,7 +147,7 @@ export function countdown(seconds: number): string {
 }
 
 /** A buff's time left on the card: "12m", "45s", "1h". */
-export function shortLeft(ms: number): string {
+function shortLeft(ms: number): string {
   if (ms <= 0) return '';
   const s = Math.ceil(ms / 1000);
   return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h`;

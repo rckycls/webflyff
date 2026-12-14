@@ -12,7 +12,6 @@
 // the skills' names under their slots, the pick list opening over the page.
 
 import { themeUrl } from '../art';
-import { shortLeft } from '../advanceAssist/advanceAssistWindow';
 import type { UiArt } from '../art';
 import { radioFrame } from '../radio';
 import { WindowFrame, layoutBottomOf } from '../frame';
@@ -43,16 +42,6 @@ export interface AutoPlaySkillChoice {
   sides?: { me: boolean; partner: boolean };
 }
 
-/** 2026-12-15: Support's partner in view, as their card shows them. */
-export interface AutoPlayPartner {
-  job: string;
-  level: number;
-  hp: number;
-  maxHp: number;
-  distance: number | null;
-  buffs: ReadonlyArray<{ name: string; icon: string | null; leftMs: number }>;
-}
-
 /** What the window reads of the game. */
 export interface AutoPlayWindowDeps {
   /** The bag's potions, refreshers, drinks, food and pills, one entry per item index. */
@@ -79,8 +68,6 @@ export interface AutoPlayWindowDeps {
   monsterName?(index: number): string;
   /** 2026-11-17 (owner): the player targeted now (Support mode's partner), or null. */
   targetPlayer?(): { playerId: number; name: string } | null;
-  /** 2026-12-15: that partner, or null while out of sight. */
-  partner?(playerId: number): AutoPlayPartner | null;
   /** 2026-11-17 (owner): the weekly hours the web service counted, or null while unknown. */
   usage?(): { usedMin: number; limitMin: number | null; resetsAt: string } | null;
 }
@@ -140,8 +127,6 @@ export class AutoPlayWindow {
   private revealPick = false;
   /** The Support tab's partner line says this after "Use target" with nobody targeted. */
   private partnerNote = '';
-  /** What the partner's card shows now (`refreshPartner`). */
-  private partnerShown = '';
   /** The Farm tab's list of monster kinds is open. */
   private choosingKinds = false;
   /** What was drawn, as a string, to draw only what changed. */
@@ -449,38 +434,28 @@ export class AutoPlayWindow {
     const key = JSON.stringify(['support', support, play.settings.skills.buffs, this.pickingSkill, named, this.deps.skillChoices(),
       this.partnerNote, this.deps.usage?.() ?? null]);
     const page = this.tabs.pages[TABS.indexOf('support')]!;
-    if (key !== this.shown) {
-      this.shown = key;
-      this.partnerShown = '';
-      page.replaceChildren(this.supportPage());
-      this.revealPickList(page);
-    }
-    this.refreshPartner(page);
+    if (key === this.shown) return;
+    this.shown = key;
+    page.replaceChildren(this.supportPage());
+    this.revealPickList(page);
   }
 
   /**
    * 2026-11-17 (owner, "another tab solely for buffers"): Support mode: the partner (the player targeted), the heals and
    * the percents they are used under, the buffs kept on the partner, raising them (Start / Stop: the bar under the tabs,
-   * 2026-11-20). custom (owner 2026-12-15, "make the support tab like ... advance assist"): the partner's card on the
-   * left (badge, name, job and level, HP, distance, buffs, Use target / Clear, the heals), the buff list on the right.
+   * 2026-11-20). custom (owner 2026-12-15, "make the support tab like ... advance assist", then "only the buffs part"):
+   * the partner and the heals in two cards, under them the buffs listed as Advance Assist lists them.
    */
   private supportPage(): HTMLElement {
     const doc = this.doc, support = this.play.settings.support;
     const page = doc.createElement('div');
     page.className = 'auto-support';
-    const part = <T extends keyof HTMLElementTagNameMap>(tag: T, className: string, ...children: HTMLElement[]): HTMLElementTagNameMap[T] => {
-      const element = doc.createElement(tag);
-      element.className = className;
-      element.append(...children);
-      return element;
-    };
 
-    const badge = part('span', 'auto-partner-badge');
-    badge.style.backgroundImage = themeUrl(this.art, 'Icon_AdvanceAssist.png');
-    const name = part('div', 'auto-support-partner');
+    const partner = doc.createElement('div');
+    partner.className = 'auto-farm-line';
+    const name = doc.createElement('span');
+    name.className = 'auto-support-partner';
     name.textContent = this.partnerNote !== '' ? this.partnerNote : support.partnerPlayerId === 0 ? 'None' : support.partnerName;
-    const head = part('div', 'auto-partner-head', badge, part('div', 'auto-partner-who', name, part('div', 'auto-partner-level')));
-    const bar = part('div', 'auto-partner-bar', part('i', ''), part('span', ''));
     const use = this.word('Use target', () => {
       const target = this.deps.targetPlayer?.() ?? null;
       this.partnerNote = target === null ? 'Target a player first' : '';
@@ -497,24 +472,35 @@ export class AutoPlayWindow {
       this.changed();
     }, 'partner-clear');
     clear.disabled = support.partnerPlayerId === 0;
-    const card = this.card('partner', head, bar, part('div', 'auto-partner-distance'), part('div', 'auto-partner-buffs'),
-      part('div', 'auto-partner-buttons', use, clear),
-      ...this.withPickList('heals', this.slotRow('heals', 'Heals', MAX_HEALS, 'heal')));
+    partner.append(this.caption('Partner'), name, use, clear);
 
     const percent = (caption: string, label: string, get: () => number, set: (value: number) => void): HTMLElement => {
-      const value = part('span', 'auto-pot-below');
+      const line = doc.createElement('div');
+      line.className = 'auto-farm-line';
+      const value = doc.createElement('span');
+      value.className = 'auto-pot-below';
       value.textContent = `${get()}%`;
-      return part('div', 'auto-farm-line', this.caption(caption),
+      line.append(this.caption(caption),
         this.stepButton('-', `${label} lower`, () => set(Math.max(BELOW.min, get() - BELOW.step))),
         value,
         this.stepButton('+', `${label} higher`, () => set(Math.min(BELOW.max, get() + BELOW.step))));
+      return line;
     };
-    const foot = part('div', 'auto-buff-foot',
-      percent('Heal partner', 'Partner HP', () => support.partnerBelow, (v) => { support.partnerBelow = v; }),
-      percent('Heal me', 'My HP', () => support.selfBelow, (v) => { support.selfBelow = v; }),
-      this.check('auto-resurrect', 'Resurrect partner', support.resurrect, (on) => { support.resurrect = on; }));
 
-    page.append(card, this.card('buff-list', this.buffTable(), foot), ...this.weekLine());
+    const percents = doc.createElement('div');
+    percents.className = 'auto-percents';
+    percents.append(
+      percent('Heal partner', 'Partner HP', () => support.partnerBelow, (v) => { support.partnerBelow = v; }),
+      percent('Heal me', 'My HP', () => support.selfBelow, (v) => { support.selfBelow = v; }));
+    // 2026-12-15: on the partner's line, to leave the buffs their height on a phone
+    const resurrect = this.check('auto-resurrect', 'Resurrect', support.resurrect, (on) => { support.resurrect = on; });
+    resurrect.setAttribute('aria-label', 'Resurrect partner');
+    partner.append(resurrect);
+    page.append(
+      this.card('partner', partner, percents),
+      this.card('heals', ...this.withPickList('heals', this.slotRow('heals', 'Heals', MAX_HEALS, 'heal'))),
+      this.card('buff-list', this.buffTable()),
+      ...this.weekLine());
     return page;
   }
 
@@ -596,36 +582,6 @@ export class AutoPlayWindow {
       table.append(none);
     }
     return table;
-  }
-
-  /** The card's partner, redrawn in place (the list beside it keeps the finger's press while their HP moves). */
-  private refreshPartner(page: HTMLElement): void {
-    const id = this.play.settings.support.partnerPlayerId;
-    const them = id === 0 ? null : this.deps.partner?.(id) ?? null;
-    const distance = them?.distance ?? null;
-    const key = JSON.stringify([id, them === null ? null : [them.job, them.level, them.hp, them.maxHp,
-      distance === null ? null : Math.round(distance), them.buffs.map((b) => [b.name, shortLeft(b.leftMs)])]]);
-    if (key === this.partnerShown) return;
-    this.partnerShown = key;
-    const at = <T extends HTMLElement>(selector: string): T => page.querySelector<T>(selector)!;
-    at('.auto-partner-level').textContent = them === null ? '' : `${them.job} Lv ${them.level}`;
-    at('.auto-partner-bar > i').style.width =
-      `${(them === null || them.maxHp <= 0 ? 0 : Math.min(1, them.hp / them.maxHp) * 100).toFixed(1)}%`;
-    at('.auto-partner-bar > span').textContent = them === null ? 'HP -' : `HP ${them.hp} / ${them.maxHp}`;
-    at('.auto-partner-distance').textContent = id === 0 ? 'No partner.' : them === null ? 'Not in view.'
-      : distance === null ? 'Distance: -' : `Distance: ${Math.round(distance)} m`;
-    const buffs = (them?.buffs ?? []).map((b) => {
-      const cell = this.doc.createElement('span');
-      cell.className = 'auto-partner-buff';
-      cell.title = b.name;
-      const time = this.doc.createElement('b');
-      time.textContent = shortLeft(b.leftMs);
-      cell.append(this.picture(b.icon), time);
-      return cell;
-    });
-    const row = at('.auto-partner-buffs');
-    if (buffs.length === 0) row.textContent = 'No buffs.';
-    else row.replaceChildren(...buffs);
   }
 
   private refreshFarm(): void {

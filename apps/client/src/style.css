@@ -6334,31 +6334,13 @@ html[data-turned] .hud-on-top[popover] {
   content: attr(data-hint); flex-basis: 100%; color: #8a7666; font-size: 11px; font-weight: normal;
 }
 
-/* Support, as Advance Assist (owner 2026-12-15): the partner's card, the buff list beside it */
-.hud-auto-play .auto-card-partner { gap: 3px; }
-.hud-auto-play .auto-partner-head { display: flex; align-items: center; gap: 6px; }
-.hud-auto-play .auto-partner-badge { flex: none; width: 32px; height: 32px; background: no-repeat center / 100% 100%; }
-.hud-auto-play .auto-partner-who { min-width: 0; }
-.hud-auto-play .auto-support-partner { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: bold; }
-.hud-auto-play .auto-partner-level { min-height: 13px; color: #2e70a9; font-size: 11px; line-height: 13px; }
-.hud-auto-play .auto-partner-bar {
-  position: relative; flex: none; height: 14px; overflow: hidden; border-radius: 2px; background: #3a2c28;
-  color: #ffffff; font-size: 10px; font-weight: bold; line-height: 14px; text-align: center;
-}
-.hud-auto-play .auto-partner-bar > i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#ff8a7e, #c4261b); }
-.hud-auto-play .auto-partner-bar > span { position: relative; }
-.hud-auto-play .auto-partner-distance { font-size: 11px; }
-.hud-auto-play .auto-partner-buffs {
-  display: flex; flex-wrap: wrap; align-content: flex-start; gap: 2px; min-height: 26px; max-height: 52px; overflow-y: auto;
-  color: #4b4b4b; font-size: 11px;
-}
-.hud-auto-play .auto-partner-buff { position: relative; width: 24px; height: 24px; }
-.hud-auto-play .auto-partner-buff .auto-icon { display: block; width: 24px; height: 24px; }
-.hud-auto-play .auto-partner-buff > b {
-  position: absolute; right: 0; bottom: 0; color: #ffffff; font-size: 9px; line-height: 10px; text-shadow: 0 0 2px #000000, 0 0 2px #000000;
-}
-.hud-auto-play .auto-partner-buttons { display: flex; gap: 4px; }
-.hud-auto-play .auto-partner-buttons .auto-word { flex: 1 1 0; }
+/* Support: the partner and the heals above the buffs, listed as Advance Assist lists them (owner 2026-12-15) */
+.hud-auto-play .auto-percents { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 12px; flex: 1; align-items: center; }
+.hud-auto-play .auto-percents .auto-farm-caption, .hud-auto-play .auto-card-partner > .auto-farm-line > .auto-farm-caption { width: auto; }
+.hud-auto-play .auto-card-partner > .auto-farm-line { flex-wrap: wrap; column-gap: 8px; }
+/* the heals' two slots beside their heading, a line lower than under it */
+.hud-auto-play .auto-card-heals .auto-slot-row { grid-template-columns: auto repeat(2, minmax(0, 1fr)); }
+.hud-auto-play .auto-card-heals .auto-slot-row > .auto-farm-caption { grid-column: 1; align-self: start; width: auto; border-bottom: 0; }
 .hud-auto-play .auto-card-buff-list { min-height: 0; padding-top: 3px; }
 .hud-auto-play .auto-buff-table { overscroll-behavior: contain; }
 .hud-auto-play .auto-buff-row {
@@ -6379,14 +6361,6 @@ html[data-turned] .hud-on-top[popover] {
 .hud-auto-play .auto-arrows { display: inline-flex; gap: 2px; }
 .hud-auto-play .auto-arrows .auto-word { min-width: 30px; padding: 0; }
 .hud-auto-play .auto-none { color: #8a8a8a; }
-.hud-auto-play .auto-buff-foot {
-  display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px;
-  margin-top: auto; padding-top: 4px; border-top: 1px solid #f0ddcf;
-}
-.hud-auto-play .auto-buff-foot .auto-farm-caption { width: auto; }
-/* the heals at the card's foot, two slots side by side */
-.hud-auto-play .auto-card.auto-card-partner > .auto-slot-row { flex: none; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: auto; }
-
 /* the slots: their names under them, spread over the card */
 .hud-auto-play .auto-card .auto-slot-row {
   flex: 1 0 auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); justify-items: center;
@@ -6442,8 +6416,14 @@ html[data-turned] .hud-on-top[popover] {
 
 /* wide: the cards side by side, and the pick list over the page (a partner buff's at the top, clear of its slots) */
 .hud-auto-play.is-wide :is(.auto-farm, .auto-skills) { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 1fr; }
-/* the card and the list fill the page; a long list scrolls by itself, the card and the heal lines stay */
-.hud-auto-play.is-wide .auto-support { flex: 1 1 0; min-height: 0; grid-template-columns: 196px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+/* the list fills what is left of the page and scrolls by itself; the partner and the heals stay */
+.hud-auto-play.is-wide .auto-support {
+  flex: 1 1 0; min-height: 0; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: 'partner heals' 'buffs buffs';
+}
+.hud-auto-play.is-wide .auto-card-partner { grid-area: partner; }
+.hud-auto-play.is-wide .auto-card-heals { grid-area: heals; }
+.hud-auto-play.is-wide .auto-card-buff-list { grid-area: buffs; }
 .hud-auto-play.is-wide .auto-buff-table { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 .hud-auto-play :is(.auto-farm-stats, .auto-week) { grid-column: 1 / -1; }
 .hud-auto-play.is-wide .auto-pick-list {
