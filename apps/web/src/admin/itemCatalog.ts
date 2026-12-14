@@ -42,6 +42,17 @@ export const SERVER_ONLY_ITEMS: readonly CatalogItem[] = [
   { id: 20316, name: 'Ornaments', packMax: 9999, upgradable: false },
   { id: 20317, name: 'Holly', packMax: 9999, upgradable: false },
   { id: 20318, name: 'Mistletoe', packMax: 9999, upgradable: false },
+  // custom (owner 2026-12-15): the Dodgers #17 Ohtani set (client items/dodgersSet.ts)
+  { id: 20520, name: 'Dodgers Ohtani Cap(M)', packMax: 1, upgradable: true },
+  { id: 20521, name: 'Dodgers Ohtani Jersey(M)', packMax: 1, upgradable: true },
+  { id: 20522, name: 'Dodgers Ohtani Gloves(M)', packMax: 1, upgradable: true },
+  { id: 20523, name: 'Dodgers Ohtani Shoes(M)', packMax: 1, upgradable: true },
+  { id: 20524, name: 'Dodgers Ohtani Set(M)', packMax: 1, upgradable: false },
+  { id: 20525, name: 'Dodgers Ohtani Cap(F)', packMax: 1, upgradable: true },
+  { id: 20526, name: 'Dodgers Ohtani Jersey(F)', packMax: 1, upgradable: true },
+  { id: 20527, name: 'Dodgers Ohtani Gloves(F)', packMax: 1, upgradable: true },
+  { id: 20528, name: 'Dodgers Ohtani Shoes(F)', packMax: 1, upgradable: true },
+  { id: 20529, name: 'Dodgers Ohtani Set(F)', packMax: 1, upgradable: false },
 ];
 
 /** One file of FlyffWeb's converted data by its key (`data/itemProps.json`), and the fingerprinted name it has. Throws. */
