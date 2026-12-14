@@ -8,7 +8,7 @@ import {
   encodeEnchant, encodePiercing, encodePiercingSize, encodeRandomScroll, encodeSmeltSafety, encodeUltimateEnchantWeapon, readBundle,
   encodeUltimateMakeGem, encodeUltimateSetGem, UltimateResult, UltimateState,
   encodeRepairItem, encodeUltimateMakeItem, encodeUltimateRemoveGem, encodeUltimateTransWeapon,
-  encodePiercingRemove, encodeRemoveAttribute, encodeAwakenWindow, encodeLegendSkillUp,
+  encodeBlessednessCancel, encodeRemoveItemLevelDown, encodePiercingRemove, encodeRemoveAttribute, encodeAwakenWindow, encodeLegendSkillUp,
 } from '../src';
 
 describe("the Hero skill's level-up (2026-11-30, CWndHeroSkillUp)", () => {
@@ -195,6 +195,13 @@ describe('the item NPC windows\' packets (2026-11-11, docs/superpowers/specs/202
     expect(words(encodeRemoveAttribute(9))).toEqual([NULL_ID, 0xf000d00b, 9]);
     expect(decodeWorldPacket(encodePiercingRemove(9))).toEqual({ type: 'piercingRemove', itemId: 9 });
     expect(decodeWorldPacket(encodeRemoveAttribute(9))).toEqual({ type: 'removeAttribute', itemId: 9 });
+  });
+
+  it('REMOVE_ITEM_LEVEL_DOWN and BLESSEDNESS_CANCEL: the item (DPClient.cpp:10276-10305)', () => {
+    expect(words(encodeRemoveItemLevelDown(9))).toEqual([NULL_ID, 0x70000005, 9]);
+    expect(words(encodeBlessednessCancel(9))).toEqual([NULL_ID, 0x7000000a, 9]);
+    expect(decodeWorldPacket(encodeRemoveItemLevelDown(9))).toEqual({ type: 'removeItemLevelDown', itemId: 9 });
+    expect(decodeWorldPacket(encodeBlessednessCancel(9))).toEqual({ type: 'blessednessCancel', itemId: 9 });
   });
 
   it('REMOVE_ATTRIBUTE 0x0122: a BOOL (AddRemoveAttribute, User.cpp:7813-7821)', () => {

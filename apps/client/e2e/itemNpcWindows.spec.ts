@@ -295,6 +295,43 @@ test('BoBoChan: Safe Element, Create Unique Weapon, Remove Jewel, Remove Element
   await expect(removePiercing).toBeHidden();
 });
 
+test('2026-12-14: Peach removes a level reduction and a premium item blessing', async ({ page }, info) => {
+  const CATSEON_SUIT = 10332; // a costume (PARTS_CLOTH)
+  const script = scriptOf('MaFl_Peach', [
+    { objectId: 3, itemId: BLUE_JADE, count: 1, randomOption: 1n << 62n }, // level -5
+    { objectId: 4, itemId: CATSEON_SUIT, count: 1, randomOption: BigInt((1 << 10) | 5) << 8n }, // STR +5
+  ]);
+  const gateway = await playGateway(page, script);
+  await enterFlaris(page);
+  const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
+
+  await tapMover(page, NPC_ID);
+  if (isPhone() && !(await page.locator('.hud-mover-menu').isVisible())) {
+    await expect.poll(() => targetsOf(gateway).some(([target]) => target === NPC_ID), ON_FRAMES).toBe(true);
+    if (!(await page.locator('.hud-mover-menu').isVisible())) await tapMover(page, NPC_ID);
+  }
+  for (const entry of [71, 79]) await expect(page.locator(`.hud-mover-menu [data-menu-entry="${entry}"]`)).toBeEnabled(ON_FRAMES);
+  await shot('peach-menu');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.hud-mover-menu')).toBeHidden();
+
+  for (const [entry, css, slot, type] of [[71, '.hud-remove-level-down', 3, 0x70000005], [79, '.hud-remove-blessing', 4, 0x7000000a]] as const) {
+    await chooseEntry(page, gateway, entry);
+    const window = page.locator(css);
+    await expect(window).toBeVisible();
+    await expect(window.locator('[data-control="WIDC_START"]')).toBeDisabled();
+    await bagOpen(page);
+    await putIn(page, slot);
+    await expect(window.locator('[data-slot][data-filled]')).toHaveCount(1);
+    await phoneSized(window);
+    await shot(css.slice(5));
+    await window.locator('[data-control="WIDC_START"]').click();
+    await expect.poll(() => sentOf(gateway, type).length).toBe(1);
+    expect(words(gateway, type)).toEqual([slot]);
+    await expect(window).toBeHidden();
+  }
+});
+
 test('2026-12-08 (VIP): a VIP4 Safe Upgrade takes 50 tries, ten a page, and sends its rows about 0.67 s apart', async ({ page }, info) => {
   const VIP4 = 0x45; // 'E' (_Common/authorization.h)
   const script = scriptOf('MaFl_Bobochan', [

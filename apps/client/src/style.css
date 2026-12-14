@@ -4859,13 +4859,13 @@ html[data-turned] .hud-on-top[popover] {
   }
 
   /* Create Jewels and Remove Element upgrading: the slot and START at the left, the words at the right */
-  :is(.hud-jewel-extraction, .hud-remove-attribute) { --panel-width: 330px; }
-  :is(.hud-jewel-extraction, .hud-remove-attribute) > .hud-window-body {
+  :is(.hud-jewel-extraction, .hud-remove-attribute, .hud-remove-level-down, .hud-remove-blessing) { --panel-width: 330px; }
+  :is(.hud-jewel-extraction, .hud-remove-attribute, .hud-remove-level-down, .hud-remove-blessing) > .hud-window-body {
     display: grid; grid-template-columns: 84px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 8px; align-items: start;
   }
-  :is(.hud-jewel-extraction, .hud-remove-attribute) [data-control="WIDC_PIC_SLOT"] { grid-area: 1 / 1; }
-  :is(.hud-jewel-extraction, .hud-remove-attribute) [data-control="WIDC_START"] { grid-area: 2 / 1; align-self: start; }
-  :is(.hud-jewel-extraction, .hud-remove-attribute) [data-control="WIDC_TEXT1"] { grid-area: 1 / 2 / 3 / 3; --text-max: 104px; }
+  :is(.hud-jewel-extraction, .hud-remove-attribute, .hud-remove-level-down, .hud-remove-blessing) [data-control="WIDC_PIC_SLOT"] { grid-area: 1 / 1; }
+  :is(.hud-jewel-extraction, .hud-remove-attribute, .hud-remove-level-down, .hud-remove-blessing) [data-control="WIDC_START"] { grid-area: 2 / 1; align-self: start; }
+  :is(.hud-jewel-extraction, .hud-remove-attribute, .hud-remove-level-down, .hud-remove-blessing) [data-control="WIDC_TEXT1"] { grid-area: 1 / 2 / 3 / 3; --text-max: 104px; }
 
   /* Create Unique / Ultimate Weapon: the weapon over the Shining Oricalkum and the jewel (as Neuz places them), START under
      them, the jewel by level at their right; the description under them all */

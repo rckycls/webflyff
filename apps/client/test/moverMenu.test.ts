@@ -49,6 +49,12 @@ describe('npcMenuEntries (CWndWorld::ShowMoverMenu, WndWorld.cpp:6649-6684)', ()
     expect(enabled({ key: 't', name: 'T', menus: [0, 146], teleports: [{ x: 1, z: 2 }] })).toEqual([MMI.DIALOG, MMI.TELEPORTER]);
   });
 
+  it("2026-12-14: Remove Level Reduction (71) and Remove Premium Item Blessing (79) work (WndWorld.cpp:4381-4432)", () => {
+    const card: WebNpc = { key: 'MaFl_PrepaidCard', name: 'Card', menus: [MMI.LVREQDOWN_CANCEL, MMI.BLESSING_CANCEL] };
+    expect([MMI.LVREQDOWN_CANCEL, MMI.BLESSING_CANCEL]).toEqual([71, 79]);
+    expect(npcMenuEntries(card, TEXTS, false).map((entry) => [entry.id, entry.enabled])).toEqual([[71, true], [79, true]]);
+  });
+
   it("Buff Pang's Get Buffed! (MMI_NPC_BUFF 74) is enabled, with its TID_MMI_DIALOG + 74 text", () => {
     const pang: WebNpc = { key: 'MaFl_Helper', name: 'Buff Pang', menus: [0, 74] };
     const texts = new Map([...TEXTS, text('TID_MMI_NPC_BUFF', 7074, 'Get Buffed!')]);

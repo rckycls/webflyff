@@ -356,7 +356,7 @@ export type WorldPacket =
   /** 2026-11-30: the Hero skill's level-up, its five jewels (world/upgrade.ts). */
   | { type: 'legendSkillUp'; itemIds: number[] }
   | { type: 'repairItem'; objectIds: number[] }
-  | { type: 'piercingRemove' | 'removeAttribute'; itemId: number }
+  | { type: 'piercingRemove' | 'removeAttribute' | 'removeItemLevelDown' | 'blessednessCancel'; itemId: number }
   /** 2026-11-10: Summon Angel's START (its text and the stacks in it) and the full angel's buff icon (world/angel.ts). */
   | { type: 'createAngel'; text: string; parts: AngelStack[] }
   | { type: 'angelBuff' }
@@ -627,6 +627,10 @@ function decodeClientPacket(r: ArReader): WorldPacket {
     case PacketType.PIERCINGREMOVE: case PacketType.REMOVE_ATTRIBUTE: {
       const itemId = r.u32(); r.expectEnd();
       return { type: packetType === PacketType.PIERCINGREMOVE ? 'piercingRemove' : 'removeAttribute', itemId };
+    }
+    case PacketType.REMOVE_ITEM_LEVEL_DOWN: case PacketType.BLESSEDNESS_CANCEL: {
+      const itemId = r.u32(); r.expectEnd();
+      return { type: packetType === PacketType.REMOVE_ITEM_LEVEL_DOWN ? 'removeItemLevelDown' : 'blessednessCancel', itemId };
     }
     case PacketType.REPAIRITEM: {
       const count = r.u8();

@@ -145,6 +145,18 @@ export function encodeRemoveAttribute(itemId: number): Uint8Array {
   return clientPacket(PacketType.REMOVE_ATTRIBUTE).u32(itemId).toBytes();
 }
 
+/** 2026-12-14: Remove Level Reduction (`CDPClient::SendRemoveItemLevelDown`, DPClient.cpp:10276-10281): the item. */
+export function encodeRemoveItemLevelDown(itemId: number): Uint8Array {
+  checkId(itemId);
+  return clientPacket(PacketType.REMOVE_ITEM_LEVEL_DOWN).u32(itemId).toBytes();
+}
+
+/** 2026-12-14: Remove Premium Item Blessing (`CDPClient::SendBlessednessCancel`, DPClient.cpp:10297-10305): the item. */
+export function encodeBlessednessCancel(itemId: number): Uint8Array {
+  checkId(itemId);
+  return clientPacket(PacketType.BLESSEDNESS_CANCEL).u32(itemId).toBytes();
+}
+
 /** ULTIMATE's states (`MsgHdr.h:1585-1590`). */
 export const UltimateState = { MAKEITEM: 1, TRANSWEAPON: 2, MAKEGEM: 3, SETGEM: 4, REMOVEGEM: 5, ENCHANTWEAPON: 6 } as const;
 /** ULTIMATE's results (`CUltimateWeapon`'s enum, `_Common/UltimateWeapon.h:19`). */

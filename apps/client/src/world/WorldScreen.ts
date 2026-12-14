@@ -7691,6 +7691,10 @@ this.follow(world, stage);
       this.itemNpc?.heroSkillUp.open(); // 2026-11-30: the Hero skill's level-up (MMI_LEGEND_SKILLUP, CWndHeroSkillUp)
     } else if (entry === MMI.ATTRIBUTE) {
       this.itemNpc?.removeAttribute.open(); // 2026-11-11: Remove Element upgrading (:5045-5060)
+    } else if (entry === MMI.LVREQDOWN_CANCEL) {
+      this.itemNpc?.removeLevelDown.open(); // 2026-12-14: Remove Level Reduction (:4381-4400)
+    } else if (entry === MMI.BLESSING_CANCEL) {
+      this.itemNpc?.removeBlessing.open(); // 2026-12-14: Remove Premium Item Blessing (:4413-4432)
     } else if (entry === MMI.SMELT_REMOVE_PIERCING) {
       this.itemNpc?.removePiercing.open(); // 2026-11-11: Remove a Pierced Card (:5061-5080)
     } else if (entry === MMI.REPAIR) {
