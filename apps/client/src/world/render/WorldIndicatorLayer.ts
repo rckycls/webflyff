@@ -4,6 +4,8 @@ import type { PerspectiveCamera, Scene } from 'three';
 import { CanvasTexture, LinearFilter, SRGBColorSpace, Sprite, SpriteMaterial, Vector3 } from 'three';
 import type { Mover } from '../WorldState';
 import type { QuestMarker } from '../quests/questMarkers';
+import { isInvisible } from '../gmModes';
+import { Chs } from '../sim/chrState';
 
 const EMOTE_MS = 5000;
 const QUEST_FRAMES: Record<QuestMarker, number> = { available: 1, inProgress: 2, ready: 3, future: 4 };
@@ -11,6 +13,15 @@ const QUEST_FRAMES: Record<QuestMarker, number> = { available: 1, inProgress: 2,
 const DLGEMOT_STUN = 6;
 /** `RenderTexture( point, pTexture, 220 )` (`MoverRender.cpp:1202`): the stun mark's alpha. */
 const STUN_ALPHA = 220 / 255;
+
+/**
+ * Who has the stun mark: a stunned player (`CMover::RenderChrState`) and, 2026-12-15 (owner), a stunned monster, which
+ * Neuz leaves bare: a Stone Hand stun showed nothing. Not an NPC, a dead mover or an invisible one.
+ */
+export function stunMarked(mover: Mover): boolean {
+  return mover.kind !== 'npc' && mover.hp !== 0 && !mover.act.isDie() && (mover.act.chrState & Chs.STUN) !== 0 &&
+    !isInvisible(mover);
+}
 
 interface Indicator {
   quest: QuestMarker | null;
@@ -75,7 +86,7 @@ export class WorldIndicatorLayer {
 
   /**
    * Synchronizes per-character quest markers and drops indicators for movers that left view. 2026-12-03 (skill-states):
-   * `stunned` says which movers have the stun mark (a player with `CHS_STUN`, `RenderChrState`).
+   * `stunned` says which movers have the stun mark (`stunMarked`).
    */
   sync(
     movers: ReadonlyMap<number, Mover>, markerOf: (mover: Mover) => QuestMarker | null, now: number,

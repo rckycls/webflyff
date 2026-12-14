@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { Scene, Sprite, SpriteMaterial } from 'three';
 import type { WebUiSheets } from '@flyffweb/formats';
 import type { Mover } from '../src/world/WorldState';
-import { WorldIndicatorLayer } from '../src/world/render/WorldIndicatorLayer';
+import { WorldIndicatorLayer, stunMarked } from '../src/world/render/WorldIndicatorLayer';
+import { Chs } from '../src/world/sim/chrState';
 import type { QuestMarker } from '../src/world/quests/questMarkers';
 
 describe('original FlyFF world indicator artwork', () => {
@@ -75,5 +76,23 @@ describe('the stun mark over a stunned player', () => {
     layer.sync(new Map([[3, { objectId: 3, kind: 'player' } as Mover]]), () => null, 1000, () => true);
     expect(scene.children).toHaveLength(0);
     layer.dispose();
+  });
+});
+
+// 2026-12-15 (owner): a stunned monster has the mark too (Neuz draws it on players only), so a Stone Hand stun shows.
+describe('who has the stun mark', () => {
+  const mover = (kind: string, chrState: number, hp: number | null = 10) =>
+    ({ kind, hp, added: {}, act: { chrState, isDie: () => false } }) as unknown as Mover;
+
+  it('a stunned monster or player, not an NPC, a dead mover, one not stunned or an invisible one', () => {
+    expect(stunMarked(mover('monster', Chs.STUN))).toBe(true);
+    expect(stunMarked(mover('player', Chs.STUN))).toBe(true);
+    expect(stunMarked(mover('player', Chs.STUN, null))).toBe(true);
+    expect(stunMarked(mover('npc', Chs.STUN))).toBe(false);
+    expect(stunMarked(mover('monster', Chs.STUN, 0))).toBe(false);
+    expect(stunMarked(mover('monster', 0))).toBe(false);
+    const hidden = mover('player', Chs.STUN);
+    Object.assign(hidden.added, { player: { mode: 0xffffffff } });
+    expect(stunMarked(hidden)).toBe(false);
   });
 });
