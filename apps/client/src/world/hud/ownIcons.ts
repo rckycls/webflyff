@@ -11,10 +11,17 @@
 // 2026-11-28 (owner, "create icons for Redeem Code, Item Directory and Vote"): those three windows' icons too, in the place
 // of the event coupon's, the magic book's and the Upcut Stone's item icons.
 
+// 2026-12-14 (owner, "create new icons for guild finder and party finder"): the two Finders' own, in the place of the
+// party's (Icon_Troupe.dds), which both showed beside Party and Guild.
+
 // custom (owner 2026-11-20): the Quick Job Change window's icon (the same draw script) and its 24 job portraits, drawn
 // ahead from the game's own models by scripts/renderJobPortraits.ts (src/icons/jobs/job<N>_<m|f>.png).
 
 import autoPlay from '../../icons/icon_autoplay.png';
+import partyFinder from '../../icons/icon_partyfinder.png';
+import partyFinderBare from '../../icons/bare/icon_partyfinder.png';
+import guildFinder from '../../icons/icon_guildfinder.png';
+import guildFinderBare from '../../icons/bare/icon_guildfinder.png';
 import awaken from '../../icons/icon_awaken.png';
 import jobChange from '../../icons/icon_jobchange.png';
 import jobChangeBare from '../../icons/bare/icon_jobchange.png';
@@ -91,6 +98,8 @@ export const OWN_ICON_FILES = {
   itemDirectory: 'Icon_ItemDirectory.png',
   vote: 'Icon_Vote.png',
   quickSell: 'Icon_QuickSell.png', // custom (owner 2026-12-08): the Quick Sell window
+  partyFinder: 'Icon_PartyFinder.png', // custom (owner 2026-12-14): the Party Finder
+  guildFinder: 'Icon_GuildFinder.png', // custom (owner 2026-12-14): the Guild Finder
   // custom (owner 2026-12-08): Advance Assist 3
   advanceAssist: 'Icon_AdvanceAssist.png',
   assistRebuff: 'Icon_AssistRebuff.png',
@@ -164,6 +173,10 @@ export const OWN_ICONS: ReadonlyMap<string, string> = new Map([
   ['ui/bare/icon_vote.png', voteBare],
   ['ui/icon_quicksell.png', quickSell], // custom (owner 2026-12-08): the Quick Sell window's
   ['ui/bare/icon_quicksell.png', quickSellBare],
+  ['ui/icon_partyfinder.png', partyFinder], // custom (owner 2026-12-14): the two Finders'
+  ['ui/bare/icon_partyfinder.png', partyFinderBare],
+  ['ui/icon_guildfinder.png', guildFinder],
+  ['ui/bare/icon_guildfinder.png', guildFinderBare],
   // custom (owner 2026-11-27): the full screen button's two icons (hud/fullscreenButton.ts), frameless only
   ['ui/bare/icon_fullscreen.png', fullscreenBare],
   ['ui/bare/icon_fullscreenexit.png', fullscreenExitBare],

@@ -36,6 +36,8 @@ const rowText = (page: Page, i: number, part: 'name' | 'left') => page.locator('
 test('J, the Start menu and the phone shortcut open the Item Time window: SM timers, then item buffs, counting down', async ({ page, isMobile }, info) => {
   const script = scriptFor();
   const gateway = await playGateway(page, script);
+  // custom (owner 2026-12-14): the Duration shortcut is not one of the first 12: ticked here, as the Top Icons page keeps it
+  await page.addInitScript(() => localStorage.setItem('flyffweb.gameOptions', JSON.stringify({ shortcuts: ['itemTime'] })));
   await enterFlaris(page);
   gateway.pushCache(script.later([writeSmMode(SM_REVIVAL, 3600), writeSmMode(SM_SHOUT15, 1199)]));
   const itemTime = page.locator('.hud-item-time');

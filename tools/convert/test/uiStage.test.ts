@@ -223,10 +223,12 @@ describe('stripIconFrame (2026-11-10, the phone shortcuts: the icon alone)', () 
     expect([...image.data]).toEqual(before);
   });
 
-  it("names the phone shortcuts' eight icons, in the Start menu's order (FuncApplet.cpp:179-260), then the Item Time window's", () => {
+  it("names the top shortcuts' icons: the Start menu's eight (FuncApplet.cpp:179-260), the Item Time window's, then the other windows'", () => {
     expect(BARE_ICONS.map((file) => file.toLowerCase())).toEqual([
       'icon_status.dds', 'icon_character.dds', 'icon_inventory.dds', 'icon_skill.dds', 'icon_quest.dds', 'icon_applet.dds',
       'icon_messenger.dds', 'icon_troupe.dds', 'icon_citemtime.dds', // 2026-12-08 (APP_COMM_ITEM, :225)
+      // 2026-12-14: the other windows offered as top icons
+      'icon_bagbag.tga', 'icon_motion.dds', 'icon_navigator.dds', 'icon_chat.dds', 'icon_couple.dds', 'icon_housing.dds',
     ]);
   });
 });
@@ -460,7 +462,7 @@ describe('the UI stage on a small hand-made client', () => {
   });
 
   it("writes a bare copy of the phone shortcuts' icons under ui/bare/, and the icon itself as before", async () => {
-    const run = await runUi({ 'Icon/icon_skill.dds': dds(32, 32, framedIcon()), 'Icon/Icon_Motion.dds': dds(32, 32, framedIcon()) });
+    const run = await runUi({ 'Icon/icon_skill.dds': dds(32, 32, framedIcon()), 'Icon/Icon_Logout.dds': dds(32, 32, framedIcon()) });
     expect(run.report.failures).toEqual([]);
     const full = await png(run, 'ui/icon_skill.png');
     expect(pixel(full, 5, 5)).toEqual([255, 255, 255, 255]);
@@ -471,8 +473,8 @@ describe('the UI stage on a small hand-made client', () => {
     expect(pixel(bare, 15, 1)).toEqual([0, 0, 0, 0]);
     expect(pixel(bare, 10, 10)).toEqual([10, 20, 30, 255]);
     // only the icons the shortcuts show
-    expect(run.writer.pathOf('ui/icon_motion.png')).toBeDefined();
-    expect(run.writer.pathOf('ui/bare/icon_motion.png')).toBeUndefined();
+    expect(run.writer.pathOf('ui/icon_logout.png')).toBeDefined();
+    expect(run.writer.pathOf('ui/bare/icon_logout.png')).toBeUndefined();
   });
 
   it('writes the bare copy with --only naming the icon', async () => {

@@ -99,6 +99,11 @@
 //
 //   windowSize      0 Small, 1 Medium (the default), 2 Large: the scale a phone draws its windows at, 0.7, 0.8 or 0.9
 //
+// Custom (owner 2026-12-14, "Add option to show which icons only to show on top button shortcuts and change their
+// order"; "only show max of 12"): the Option window's Top Icons page (hud/shortcutOrder.ts), applied at once:
+//
+//   shortcuts        the top shortcuts shown, in their order, by their window's name; null (the default) the first choice
+//
 // Neuz writes them to neuz.ini when it closes (HwOption.cpp:1069-1126); the browser keeps them in its storage at once, one
 // set for every character, as neuz.ini is one per client.
 
@@ -164,6 +169,8 @@ export interface GameOptions {
   buffsVertical: boolean;
   /** Custom (owner 2026-12-02): a phone's windows Small, Medium or Large (hud/phoneWindows.ts). */
   windowSize: WindowSize;
+  /** Custom (owner 2026-12-14): the top shortcuts shown, in order (hud/shortcutOrder.ts); null, the first choice. */
+  shortcuts: readonly string[] | null;
 }
 
 /** Custom (owner 2026-12-02): Window Size's choice: 0 Small, 1 Medium, 2 Large. */
@@ -258,7 +265,7 @@ export const LAST_WEEK_VIDEO_DEFAULTS: Readonly<Pick<GameOptions, 'resolution' |
 export const DEFAULT_GAME_OPTIONS: Readonly<GameOptions> = {
   trade: true, party: true, autoAttack: true, translucent: false, battleMusic: false, cameraLock: true, zoomLimit: true,
   invertCameraUp: false, invertCameraTurn: false, slotKeys: DEFAULT_SLOT_KEYS, nearbyItems: true, nearbyItemsSide: 'left',
-  buffsVertical: false, windowSize: 1,
+  buffsVertical: false, windowSize: 1, shortcuts: null,
   showMyName: true, showOthersName: true, showMonsterName: true, showPetName: true,
   statusAnimation: true, inventoryAnimation: true, // custom (owner 2026-12-02)
   ...presetValues(4, false), graphics: 4,
@@ -320,6 +327,8 @@ function validValue(key: keyof GameOptions, kept: unknown): GameOptions[keyof Ga
       return isLevel(kept) ? kept : undefined;
     case 'graphics':
       return kept === 'custom' || isLevel(kept) || kept === 3 || kept === 4 ? kept : undefined;
+    case 'shortcuts':
+      return Array.isArray(kept) && kept.every((name) => typeof name === 'string') ? (kept as string[]) : undefined;
     case 'slotKeys':
       return slotKeysOf(kept);
     case 'nearbyItemsSide':

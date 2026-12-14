@@ -66,7 +66,8 @@ describe('OptionWindow: Neuz\'s Option window, its Game / Audio page (APP_OPTEX_
     expect(text).not.toContain('P.K');
     const tabs = [...w.frame.element.querySelectorAll<HTMLButtonElement>('.hud-tab-title')];
     // custom (owner 2026-11-30): a third, Controls
-    expect(tabs.map((t) => t.textContent)).toEqual(['Video', 'Game / Audio', 'Controls']);
+    // custom (owner 2026-12-14): a fourth, Top Icons
+    expect(tabs.map((t) => t.textContent)).toEqual(['Video', 'Game / Audio', 'Controls', 'Top Icons']);
     expect(tabs[0]!.disabled).toBe(false);
     expect(tabs[1]!.getAttribute('aria-selected')).toBe('true');
     expect(w.frame.element.querySelector<HTMLElement>('[data-page="video"]')!.hidden).toBe(true);
@@ -688,5 +689,109 @@ describe('2026-11-28 (graphics-presets): the Video page\'s Graphics slider and i
       slider(w).dispatchEvent(new MouseEvent('pointerup', { clientX: knobX, bubbles: true }));
       expect(calls).toEqual([]);
     });
+  });
+});
+
+describe('OptionWindow: custom (owner 2026-12-14): the Top Icons page', () => {
+  const icons = (w: OptionWindow) => w.frame.element.querySelector<HTMLElement>('[data-page="icons"]')!;
+  const open = (w: OptionWindow) => w.frame.element.querySelectorAll<HTMLButtonElement>('.hud-tab-title')[3]!.click();
+  const row = (w: OptionWindow, id: string) => {
+    const at = (selector: string) => icons(w).querySelector<HTMLButtonElement>(selector)!;
+    return { check: at(`.hud-six-frame[data-shortcut="${id}"]`), up: at(`[data-move="up"][data-shortcut="${id}"]`),
+      down: at(`[data-move="down"][data-shortcut="${id}"]`) };
+  };
+  /** The ticked or unticked names as the page's rows stand, column by column (shown) or row by row (the others). */
+  const names = (w: OptionWindow, ticked: boolean) => [...icons(w).querySelectorAll<HTMLElement>(`.hud-six-frame[data-shortcut][aria-checked="${ticked}"]`)]
+    .sort((a, b) => {
+      const [ax, ay, bx, by] = [a.style.left, a.style.top, b.style.left, b.style.top].map(parseFloat) as [number, number, number, number];
+      return ticked ? ax - bx || ay - by : ay - by || ax - bx;
+    })
+    .map((b) => b.getAttribute('aria-label')!.replace('Show ', ''));
+  const head = (w: OptionWindow) => icons(w).querySelector('[data-static="shownHead"]')!.textContent;
+  const FIRST = ['Character', 'Bag', 'Skill', 'Dungeons', 'Teleport', 'Item Directory', 'World Map', 'Party',
+    'Messenger', 'Pet Filter', 'Siege Ranking', 'Redeem Code'];
+
+  it('shows its page from its tab: the 12 shown with arrows, the other windows unticked and greyed', () => {
+    const { w } = make();
+    expect(icons(w).hidden).toBe(true);
+    open(w);
+    expect(icons(w).hidden).toBe(false);
+    expect(names(w, true)).toEqual(FIRST);
+    expect(names(w, false)).toHaveLength(21);
+    expect(names(w, false).slice(0, 2)).toEqual(['Duration', 'Status']);
+    expect(head(w)).toBe('On screen: 12 of 12. Untick one to add another.');
+    expect(row(w, 'character').up.disabled).toBe(true);
+    expect(row(w, 'redeemCode').down.disabled).toBe(true);
+    expect(row(w, 'inventory').up.disabled).toBe(false);
+    expect(row(w, 'awaken').check.disabled).toBe(true);
+    expect(row(w, 'awaken').up.hidden).toBe(true);
+    expect(row(w, 'awaken').down.hidden).toBe(true);
+    expect(row(w, 'party').check.disabled).toBe(false);
+  });
+
+  it('a shown one unticked makes room; another ticked comes last; kept and applied at once', () => {
+    const { w, host, calls } = make();
+    open(w);
+    row(w, 'party').check.click();
+    expect(host.game.shortcuts).toHaveLength(11);
+    expect(host.game.shortcuts).not.toContain('party');
+    expect(calls).toEqual(['saveGame', 'display shortcuts']);
+    expect(head(w)).toBe('On screen: 11 of 12');
+    expect(row(w, 'awaken').check.disabled).toBe(false);
+    row(w, 'awaken').check.click();
+    expect(host.game.shortcuts!.at(-1)).toBe('awaken');
+    expect(names(w, true).at(-1)).toBe('Awaken');
+    expect(row(w, 'awaken').up.hidden).toBe(false);
+    expect(row(w, 'party').check.disabled).toBe(true);
+  });
+
+  it('the arrows move an icon one place', () => {
+    const { w, host } = make();
+    open(w);
+    row(w, 'inventory').up.click();
+    expect(host.game.shortcuts!.slice(0, 2)).toEqual(['inventory', 'character']);
+    expect(names(w, true).slice(0, 3)).toEqual(['Bag', 'Character', 'Skill']);
+    expect(row(w, 'inventory').up.disabled).toBe(true);
+    row(w, 'inventory').down.click();
+    expect(names(w, true).slice(0, 3)).toEqual(['Character', 'Bag', 'Skill']);
+  });
+
+  it('opens on what is kept, and Reset puts the first choice back', () => {
+    const { w, host, calls } = make(undefined, 0, { shortcuts: ['teleport', 'awaken'] });
+    open(w);
+    expect(names(w, true)).toEqual(['Teleport', 'Awaken']);
+    expect(head(w)).toBe('On screen: 2 of 12');
+    icons(w).querySelector<HTMLButtonElement>('[data-shortcuts-reset]')!.click();
+    expect(host.game.shortcuts).toBeNull();
+    expect(calls).toEqual(['saveGame', 'display shortcuts']);
+    expect(names(w, true)).toEqual(FIRST);
+  });
+
+  it('the desktop: every row above the tab strip with 12 shown, 6 shown and none', () => {
+    for (const shortcuts of [null, ['character', 'inventory', 'skills', 'party', 'guild', 'awaken'], []]) {
+      const { w } = make(undefined, 0, { shortcuts });
+      open(w);
+      const scroll = icons(w).querySelector<HTMLElement>('.hud-option-scroll')!;
+      for (const element of scroll.querySelectorAll<HTMLElement>('button:not([hidden])')) {
+        expect(parseFloat(element.style.top) + parseFloat(element.style.height)).toBeLessThanOrEqual(parseFloat(scroll.style.height));
+      }
+    }
+  });
+
+  it('the phone: the shown in two columns, the others beside them, in a box above the tab strip that scrolls', () => {
+    const original = window.matchMedia;
+    window.matchMedia = vi.fn().mockReturnValue({ matches: true });
+    try {
+      const { w } = make();
+      open(w);
+      const lefts = (ticked: boolean) => [...icons(w).querySelectorAll<HTMLElement>(`.hud-six-frame[data-shortcut][aria-checked="${ticked}"]`)]
+        .map((c) => parseFloat(c.style.left));
+      expect(new Set(lefts(true)).size).toBe(2);
+      expect(new Set(lefts(false)).size).toBe(2);
+      expect(Math.min(...lefts(false))).toBeGreaterThan(Math.max(...lefts(true)));
+      const scroll = icons(w).querySelector<HTMLElement>('.hud-option-scroll')!;
+      const strip = parseFloat(w.frame.element.querySelector<HTMLElement>('.hud-option-tabs')!.style.top);
+      expect(parseFloat(scroll.style.top) + parseFloat(scroll.style.height)).toBeLessThanOrEqual(strip);
+    } finally { window.matchMedia = original; }
   });
 });

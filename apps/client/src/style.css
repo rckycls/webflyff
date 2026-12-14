@@ -1909,9 +1909,10 @@ fieldset:disabled .btn {
 .hud-mobile-tools > .hud-fullscreen { grid-row: 3; grid-column: 1; }
 .hud-mobile-tools > .hud-fullscreen[hidden] { display: none; }
 /* 2026-12-08 (owner, "Can you make the J or duration window from the original flyff work"): the Item Time window's shortcut
-   (Duration, the thirteenth) in that third row beside the full screen button, on the phone and the desktop, away from the
-   Action Slot button under the rows' right */
-.hud-mobile-tools > button[data-rank='13'] { grid-row: 3; grid-column: 2; }
+   (Duration, the thirteenth) flows on into that third row beside the full screen button, away from the Action Slot button
+   under the rows' right. custom (owner 2026-12-14): the player chooses the shortcuts and their order, at most 12
+   (Option, Top Icons), so no shortcut has a place of its own: they fill the rows as they stand, the rows as narrow as the
+   number shown when under six (`--hud-shortcut-columns`, MobileTools.arrange) */
 /* 2026-11-13 (owner): the shortcuts in two rows of four, which every phone has room for (the narrow phones no longer drop
    the least used, as the one row did); 2026-11-18 (owner, "2 rows of 5 include pet filter and autoplay"): two rows of five,
    the target bar stepping left of them where the centre would meet them (below); 2026-11-28 (owner, "make the icons above
@@ -1953,7 +1954,7 @@ fieldset:disabled .btn {
 @media (max-width: 1600px) and (pointer: coarse) {
   .hud-mobile-tools {
     display: grid;
-    grid-template-columns: repeat(6, auto);
+    grid-template-columns: repeat(var(--hud-shortcut-columns, 6), auto);
     position: absolute;
     /* 2026-11-13: under the windows and menus (from 1), which their second row would otherwise cover: an open window's
        close button, an NPC's menu. 2026-11-20 (owner, "never hide the icons above when a window is open", "can the icons go
@@ -2000,7 +2001,7 @@ fieldset:disabled .btn {
   .world { --desktop-icon: 38px; --desktop-cell: 42px; }
   .hud-mobile-tools {
     display: grid;
-    grid-template-columns: repeat(6, var(--desktop-cell, 36px));
+    grid-template-columns: repeat(var(--hud-shortcut-columns, 6), var(--desktop-cell, 36px));
     position: absolute;
     z-index: 0;
     top: 2px;
@@ -7066,3 +7067,15 @@ html[data-turned] .hud-on-top[popover] {
   .hud-advance-assist .assist-login-box .assist-edit { height: 28px; font-size: 14px; }
   .hud-advance-assist .assist-presets .assist-edit { height: 30px; font-size: 14px; }
 }
+
+/* custom (owner 2026-12-14): the Option window's Top Icons page: its rows in a box that scrolls where they do not fit (a
+   phone's), a row's icon between its check and its name, and its arrows (and Reset) as small pale buttons */
+.hud-option-scroll { position: absolute; overflow-x: hidden; overflow-y: auto; pointer-events: auto; touch-action: pan-y; overscroll-behavior: contain; }
+.hud-option .hud-six-frame:disabled .hud-option-shortcut-icon { opacity: 0.45; }
+.hud-option-shortcut-icon { position: absolute; left: 18px; top: 1px; width: 16px; height: 16px; background: no-repeat center / contain; pointer-events: none; }
+.hud-option-move {
+  position: absolute; margin: 0; padding: 0; border: 1px solid #b95332; border-radius: 3px; background: #fbeee8; color: #6a2410;
+  font: 11px/1 Verdana, sans-serif; cursor: pointer; pointer-events: auto; touch-action: manipulation;
+}
+.hud-option-move:active { background: #f1dcd2; }
+.hud-option-move:disabled { opacity: 0.35; cursor: default; }

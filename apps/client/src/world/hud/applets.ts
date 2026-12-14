@@ -174,12 +174,12 @@ export const APPLETS: ReadonlyMap<number, Applet> = new Map([
   // hotkey; 2026-12-08 (owner, "make icons for Quiz Event and Dungeons"): its own window icon (ownIcons.ts), in the place
   // of the quest parchment's
   [AppId.QUIZ, applet('APP_QUIZ', OWN_ICON_FILES.quiz, 'Quiz Event')],
-  // custom (owner 2026-11-30): the Party Finder, in the Start menu's Community folder after Guild, no hotkey; the party's
-  // own icon (Icon_Troupe.dds)
-  [AppId.PARTY_FINDER, applet('APP_PARTY_FINDER', 'Icon_Troupe.dds', 'Party Finder')],
-  // custom (owner 2026-11-30): the Guild Finder, in the Community folder after Party Finder, no hotkey; the Guild applet's
-  // own icon (APP_GUILD's Icon_Troupe.dds)
-  [AppId.GUILD_FINDER, applet('APP_GUILD_FINDER', 'Icon_Troupe.dds', 'Guild Finder')],
+  // custom (owner 2026-11-30): the Party Finder, in the Start menu's Community folder after Guild, no hotkey; 2026-12-14
+  // (owner): its own icon (ownIcons.ts), in the place of the party's
+  [AppId.PARTY_FINDER, applet('APP_PARTY_FINDER', OWN_ICON_FILES.partyFinder, 'Party Finder')],
+  // custom (owner 2026-11-30): the Guild Finder, in the Community folder after Party Finder, no hotkey; 2026-12-14 (owner):
+  // its own icon (ownIcons.ts), in the place of APP_GUILD's Icon_Troupe.dds
+  [AppId.GUILD_FINDER, applet('APP_GUILD_FINDER', OWN_ICON_FILES.guildFinder, 'Guild Finder')],
   // custom (owner 2026-12-01): the Dungeons window, first in the Start menu's Events folder (Extras until 2026-12-08), no
   // hotkey; 2026-12-08 (owner): its own window icon (ownIcons.ts), in the place of the event box's; it is also a top-right
   // shortcut (mobileTools.ts), in the Quest Diary's place

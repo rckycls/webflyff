@@ -31,6 +31,8 @@ describe('the game options (HwOption.cpp)', () => {
       buffsVertical: false,
       // custom (owner 2026-12-02, "make B default"): a phone's windows Medium
       windowSize: 1,
+      // custom (owner 2026-12-14): the first choice of top shortcuts
+      shortcuts: null,
     });
     expect(loadGameOptions(null, false)).toEqual(DEFAULT_GAME_OPTIONS);
   });
@@ -241,5 +243,28 @@ describe('the game options (HwOption.cpp)', () => {
       ]);
       expect(o).toMatchObject({ graphics: 0, ...presetValues(0, false), showOthersName: true });
     });
+  });
+});
+
+describe('custom (owner 2026-12-14): the top shortcuts kept', () => {
+  const storageOf = () => {
+    let kept: string | null = null;
+    return { getItem: () => kept, setItem: (_key: string, value: string) => { kept = value; } };
+  };
+
+  it('keeps the shown ones in their order, none of them too', () => {
+    const storage = storageOf();
+    saveGameOptions(storage, { ...DEFAULT_GAME_OPTIONS, shortcuts: ['party', 'skills'] });
+    expect(loadGameOptions(storage, false).shortcuts).toEqual(['party', 'skills']);
+    saveGameOptions(storage, { ...DEFAULT_GAME_OPTIONS, shortcuts: [] });
+    expect(loadGameOptions(storage, false).shortcuts).toEqual([]);
+  });
+
+  it('reads a value that is no list of names as the first choice', () => {
+    const storage = storageOf();
+    for (const shortcuts of ['party', [1, 2], {}]) {
+      storage.setItem('k', JSON.stringify({ shortcuts }));
+      expect(loadGameOptions(storage, false).shortcuts).toBeNull();
+    }
   });
 });
