@@ -211,4 +211,59 @@ test.describe('Auto Play Support: a buffer\'s buffs (autoplay-support-16)', () =
     hits.forEach(clearTimeout);
     expect((await page.evaluate(() => window.__client!.stats())).errors).toEqual([]);
   });
+
+  // custom (owner 2026-12-14, "make autoplay window bigger so slots are more seen, make it more responsive to mobile so it
+  // does not cramp up"): every tab fits without scrolling, the slots are a finger's size and the window stays on screen
+  test('a big window: every tab without scrolling, big slots, on screen', async ({ page }, info) => {
+    const own = newVagrantOwn();
+    const skills = own.skills.map((slot, i) => (LEARNED.has(i) ? { skill: LEARNED.get(i)!, level: 1 } : slot));
+    const webby: AddedMover = {
+      ...self, hitPoint: 230,
+      player: { ...SELF_PLAYER, level: 1, job: JOB_ASSIST, sta: own.sta, dex: own.dex, own: { ...own, skills } },
+    };
+    await page.addInitScript(([key, partner]) => {
+      try {
+        localStorage.setItem(key, JSON.stringify({
+          version: 1,
+          skills: { actionSlot: false, ready: [3, 4], buffs: [3, 4, 5, 6].map((index) => ({ kind: 'skill', index })) },
+          support: { partnerPlayerId: partner, partnerName: 'Rocky', heals: [3], buffs: [3, 4, 5, 6, 3, 4, 5, 6, 3], partnerBelow: 70, selfBelow: 50, resurrect: true },
+        }));
+      } catch { /* no storage: the slots are empty, the sizes are the same */ }
+    }, [`flyffweb.autoPlay.${SELF_PLAYER.playerId}`, PARTNER_PLAYER_ID] as const);
+    await playGateway(page, createWorldScript({
+      playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE, self: writeAddSelf(SELF_ID, webby), others: [writeAddPlayer(PARTNER_ID, rocky)],
+    }), { listed: { level: 1, equipment: MALE_VAGRANT } });
+    await enterFlaris(page);
+    await openAutoPlay(page);
+    const autoWindow = page.locator('.hud-auto-play');
+    const viewport = page.viewportSize()!;
+    const box = (await autoWindow.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    expect.soft(box.width).toBeGreaterThanOrEqual(470);
+    // the X in the title bar's right corner, whatever width the screen gives the window
+    const close = (await autoWindow.locator('.hud-window-close').boundingBox())!;
+    expect.soft(box.x + box.width - (close.x + close.width), 'the X from the right edge').toBeLessThanOrEqual(24);
+    const scrolling: string[] = [];
+    for (const tab of ['Farm', 'Potions', 'Skills', 'Support']) {
+      await press(autoWindow.getByRole('tab', { name: tab }));
+      await page.screenshot({ path: `${process.env.SHOTS}/auto-play-${tab.toLowerCase()}-${info.project.name}.png` });
+      const over = await autoWindow.locator('.hud-gc-page:visible').evaluate((el) => el.scrollHeight - el.clientHeight);
+      if (over > 1) scrolling.push(`${tab} by ${over}`);
+    }
+    expect.soft(scrolling).toEqual([]);
+    for (const tab of ['Potions', 'Skills', 'Support']) {
+      await press(autoWindow.getByRole('tab', { name: tab }));
+      const slot = (await autoWindow.locator('.auto-slot:visible').first().boundingBox())!;
+      expect(slot.width, `${tab} slot`).toBeGreaterThanOrEqual(34);
+    }
+    // a tapped slot's pick list is in sight
+    await press(autoWindow.getByRole('button', { name: 'Choose partner buff 1', exact: true }));
+    const list = autoWindow.locator('.auto-pick-list');
+    await expect(list).toBeInViewport();
+    await page.screenshot({ path: `${process.env.SHOTS}/auto-play-pick-${info.project.name}.png` });
+  });
+
 });

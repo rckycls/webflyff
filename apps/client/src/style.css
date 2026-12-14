@@ -6265,13 +6265,13 @@ html[data-turned] .hud-on-top[popover] {
   .hud-awaken-info .hud-res-text-body { font-size: 12px; line-height: 15px; }
 }
 .hud-auto-play .auto-slot {
-  width: 34px; height: 34px; padding: 1px; border: 0; border-radius: 0;
+  width: 44px; height: 44px; padding: 1px; border: 0; border-radius: 0;
   background: var(--v15-slot, #f3e4d8) 0 0 / 100% 100% no-repeat;
 }
-.hud-auto-play .auto-slot .auto-icon { width: 32px; height: 32px; }
+.hud-auto-play .auto-slot .auto-icon { width: 40px; height: 40px; }
 .hud-auto-play .auto-slot-clear { top: -4px; right: -4px; width: 16px; min-width: 0; height: 16px; padding: 0; font-size: 10px; line-height: 14px; }
 .hud-auto-play .auto-pick { border: 1px solid #d8b8a4; border-radius: 3px; background: #ffffff; color: #000000; font: 11px Verdana, Tahoma, sans-serif; }
-.hud-auto-play .auto-pick .auto-icon { width: 24px; height: 24px; }
+.hud-auto-play .auto-pick .auto-icon { width: 30px; height: 30px; }
 @media (max-width: 1600px) and (pointer: coarse) {
   :is(.hud-auto-play, .hud-awaken-confirm, .hud-advance-assist) .auto-check { min-height: 28px; }
   .hud-auto-play .auto-word { min-width: 30px; height: 30px; font-size: 12px; line-height: 28px; }
@@ -6303,11 +6303,30 @@ html[data-turned] .hud-on-top[popover] {
 .hud-auto-play .auto-support-partner { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hud-auto-play .auto-support .auto-farm-caption { width: 84px; }
 /* 2026-12-03 (owner, "Add more slots for Support Tab for buff skill slots"): the 16 partner buffs, two rows of 8 under
-   their caption (8 slots of 34 px and their gaps, 293 px, fit the page; beside the caption they would not) */
+   their caption (8 slots of 44 px and their gaps, 380 px, fit the page; beside the caption they would not) */
 .hud-auto-play .auto-slot-row.auto-slot-grid {
-  display: grid; grid-template-columns: repeat(var(--auto-slot-columns, 8), 34px); gap: 3px; justify-content: start;
+  display: grid; grid-template-columns: repeat(var(--auto-slot-columns, 8), 44px); gap: 4px; justify-content: start;
 }
 .hud-auto-play .auto-slot-row.auto-slot-grid > .auto-farm-caption { grid-column: 1 / -1; width: auto; }
+
+/* custom (owner 2026-12-14, "make autoplay window bigger so slots are more seen, make it more responsive to mobile"): the
+   slots 44 px (above), the Skills tab's 8 buffs in one line under their caption, a bigger pick list, and in a wide window
+   (a phone held on its side, `is-wide`, autoPlayWindow.ts) the Farm and Support tabs' lines in two columns */
+.hud-auto-play .auto-slot-row { gap: 4px; }
+.hud-auto-play .auto-slot-row.auto-buffs > .auto-farm-caption { width: 100%; }
+.hud-auto-play .auto-pick-list { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; max-height: 128px; }
+.hud-auto-play .auto-pick-list[data-empty] { display: block; }
+.hud-auto-play .auto-pick { min-height: 36px; font-size: 12px; }
+.hud-auto-play :is(.auto-columns, .auto-column) { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.hud-auto-play.is-wide .auto-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 5px 18px; align-items: start; }
+.hud-auto-play.is-wide .auto-only-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1600px) and (pointer: coarse) {
+  /* the X at the right of whatever width the room gives (the frame puts it for the width it was made at), and a finger's */
+  .hud-auto-play > .hud-window-close { left: auto !important; right: 7px !important; }
+  .hud-auto-play > .hud-window-close::before { content: ''; position: absolute; inset: -8px -8px -10px -12px; }
+  .hud-auto-play .auto-play-tabs .hud-gc-page { font-size: 13px; line-height: 16px; }
+  .hud-auto-play .auto-pick { min-height: 42px; }
+}
 /* 2026-11-17: the Backpack (hud/pocket/bagExWindow.ts; docs/2026-11-17-extra-bag-research.md §3). CWndBagEx is
    InventoryBag.tga (the boxes and the "Bag.1" "Bag.2" words are in it); each grid is CWndItemCtrl's cells of 32 px, 6 across,
    by position, the hovered item 4 px larger, a stack's count at the bottom right; InventoryBagEff.tga at alpha 150 over a

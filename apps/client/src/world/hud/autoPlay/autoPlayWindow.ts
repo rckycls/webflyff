@@ -6,11 +6,14 @@
 // custom (owner 2026-11-16): the farm bot's looting skips what the Pet Filter leaves behind (hud/petFilterWindow.ts, U).
 // 2026-11-20 (owner, "stop and start should be inside the autoplay window"): Start / Stop is one bar under the tab strip,
 // on every tab (`refreshRun`); the AUTO button opens this window and starts nothing (autoButton.ts).
+// 2026-12-14 (owner, "make autoplay window bigger so slots are more seen, make it more responsive to mobile so it does not
+// cramp up"): a bigger window and slots; on a phone it fills the room, its lines in two columns (`autoPlayWindowSize`).
 
 import { themeUrl } from '../art';
 import type { UiArt } from '../art';
 import { radioFrame } from '../radio';
-import { WindowFrame } from '../frame';
+import { WindowFrame, layoutBottomOf } from '../frame';
+import { PHONE_QUERY, chosenPhoneWindowScale } from '../phoneWindows';
 import { TabPages } from '../guildCombat/tabs';
 import { textButton } from '../numpad';
 import { formatDuration } from '../duration';
@@ -88,10 +91,25 @@ type SlotList = 'ready' | 'buffs' | 'heals' | 'partnerBuffs';
 type SlotEntry = { kind: 'skill' | 'item'; index: number };
 const ROW_NAMES: Record<GaugeRow, string> = { hp: 'HP', mp: 'MP', fp: 'FP' };
 
-const WIDTH = 360;
-// 2026-11-17: 290 for the Farm tab's monster options (was 250); the Support tab scrolls. (330 made the phone take it for a
-// full phone window, which hides the AUTO button.)
-const HEIGHT = 290;
+/** The desktop's size (2026-12-14: 480 x 440, was 360 x 290), every tab whole. */
+const WIDTH = 480;
+const HEIGHT = 440;
+/** A phone shows it this big at most, with this much of the room left round it (8 px a side, and one for rounding). */
+const PHONE_SHOWN = { width: 620, height: 440, spare: 17 };
+/** From this width the Farm and Support tabs' lines stand in two columns. */
+const WIDE = 600;
+
+/**
+ * 2026-12-14 (owner): the window's size. On a phone, as much of `room` (the HUD's layer less the task bar) as it may
+ * show, laid out at that divided by the Window Size's `scale`, so that the phone's one rule (phoneWindows.ts) shows it
+ * whole with its words at the other windows' size; `wide` for two columns.
+ */
+export function autoPlayWindowSize(phone: boolean, room: { width: number; height: number }, scale: number): { width: number; height: number; wide: boolean } {
+  if (!phone || room.width <= 0 || room.height <= 0) return { width: WIDTH, height: HEIGHT, wide: false };
+  const width = Math.floor(Math.min(room.width - PHONE_SHOWN.spare, PHONE_SHOWN.width) / scale);
+  const height = Math.floor(Math.min(room.height - PHONE_SHOWN.spare, PHONE_SHOWN.height) / scale);
+  return { width, height, wide: width >= WIDE };
+}
 
 export class AutoPlayWindow {
   readonly frame: WindowFrame;
@@ -133,6 +151,25 @@ export class AutoPlayWindow {
     this.frame.onClose = () => {
       this.picking = null; this.pickingSkill = null; this.choosingKinds = false; this.shown = ''; this.runShown = '';
     };
+    doc.defaultView?.addEventListener('resize', this.onScreen);
+  }
+
+  /** 2026-12-14: the screen changed (a phone turned): an open window sized and put again. */
+  private readonly onScreen = (): void => {
+    if (!this.frame.isOpen) return;
+    this.fitSize();
+    this.frame.refit();
+  };
+
+  /** 2026-12-14: the window at the screen's size for it (`autoPlayWindowSize`). */
+  private fitSize(): void {
+    const layer = this.frame.element.parentElement;
+    const room = layer === null ? { width: 0, height: 0 }
+      : { width: layer.clientWidth, height: layer.clientHeight - layoutBottomOf(layer) };
+    const phone = this.doc.defaultView?.matchMedia?.(PHONE_QUERY).matches === true;
+    const size = autoPlayWindowSize(phone, room, chosenPhoneWindowScale());
+    this.frame.element.classList.toggle('is-wide', size.wide);
+    this.frame.setSize(size.width, size.height);
   }
 
   get isOpen(): boolean {
@@ -141,7 +178,10 @@ export class AutoPlayWindow {
 
   /** Opens it centred on `tab`. */
   open(tab: AutoPlayTab = 'farm'): void {
-    if (!this.frame.isOpen) this.frame.open('center');
+    if (!this.frame.isOpen) {
+      this.fitSize();
+      this.frame.open('center');
+    }
     this.showTab(tab);
   }
 
@@ -177,6 +217,7 @@ export class AutoPlayWindow {
   }
 
   dispose(): void {
+    this.doc.defaultView?.removeEventListener('resize', this.onScreen);
     this.frame.close();
     this.frame.element.remove();
   }
@@ -443,10 +484,11 @@ export class AutoPlayWindow {
     };
 
     const parts: HTMLElement[] = [
-      partner,
-      ...this.withPickList('heals', this.slotRow('heals', 'Heals', MAX_HEALS, 'heal')),
-      percent('Heal partner', 'Partner HP', () => support.partnerBelow, (v) => { support.partnerBelow = v; }),
-      percent('Heal me', 'My HP', () => support.selfBelow, (v) => { support.selfBelow = v; }),
+      this.columns(
+        [partner, ...this.withPickList('heals', this.slotRow('heals', 'Heals', MAX_HEALS, 'heal'))],
+        [percent('Heal partner', 'Partner HP', () => support.partnerBelow, (v) => { support.partnerBelow = v; }),
+          percent('Heal me', 'My HP', () => support.selfBelow, (v) => { support.selfBelow = v; })],
+      ),
       ...this.withPickList('partnerBuffs', this.slotRow('partnerBuffs', 'Partner buffs', MAX_PARTNER_BUFFS, 'partner buff', PARTNER_BUFFS_PER_ROW)),
       this.check('auto-resurrect', 'Resurrect partner', support.resurrect, (on) => { support.resurrect = on; }),
     ];
@@ -517,9 +559,9 @@ export class AutoPlayWindow {
       'only-choose');
     choose.setAttribute('aria-label', 'Choose');
     kinds.append(this.caption('Monsters'), chosen, choose);
-    const parts: HTMLElement[] = [radius, center, loot, giants, kinds];
+    const parts: HTMLElement[] = [this.columns([radius, center, after], [loot, giants, kinds])];
     if (this.choosingKinds) parts.push(this.kindList());
-    page.append(...parts, after, ...(lines.length > 0 ? [stats] : []), ...this.weekLine());
+    page.append(...parts, ...(lines.length > 0 ? [stats] : []), ...this.weekLine());
     return page;
   }
 
@@ -565,6 +607,19 @@ export class AutoPlayWindow {
   private outOfHours(): boolean {
     const usage = this.deps.usage?.() ?? null;
     return usage !== null && usage.limitMin !== null && usage.usedMin >= usage.limitMin;
+  }
+
+  /** Columns side by side in a wide window, one under the other else (style.css `.auto-columns`). */
+  private columns(...columns: HTMLElement[][]): HTMLElement {
+    const box = this.doc.createElement('div');
+    box.className = 'auto-columns';
+    for (const parts of columns) {
+      const column = this.doc.createElement('div');
+      column.className = 'auto-column';
+      column.append(...parts);
+      box.append(column);
+    }
+    return box;
   }
 
   private caption(text: string): HTMLElement {

@@ -2,7 +2,7 @@
 // custom (owner 2026-11-15): the Auto Play window (hud/autoPlay/autoPlayWindow.ts).
 import { afterEach, describe, expect, it } from 'vitest';
 import type { UiArt } from '../src/world/hud/art';
-import { AutoPlayWindow } from '../src/world/hud/autoPlay/autoPlayWindow';
+import { AutoPlayWindow, autoPlayWindowSize } from '../src/world/hud/autoPlay/autoPlayWindow';
 import type { AutoPlayItemChoice } from '../src/world/hud/autoPlay/autoPlayWindow';
 import { defaultSettings } from '../src/world/autoplay/settings';
 import type { AutoPlaySettings } from '../src/world/autoplay/settings';
@@ -530,5 +530,32 @@ describe('AutoPlayWindow: the hunting centre', () => {
     const now = w.frame.element.querySelector<HTMLElement>('.auto-farm')!;
     expect(now.querySelector('[data-name="auto-center-start"]')!.getAttribute('aria-checked')).toBe('true');
     expect(now.querySelector('[data-name="auto-center-lastKill"]')!.getAttribute('aria-checked')).toBe('false');
+  });
+});
+
+// custom (owner 2026-12-14, "make autoplay window bigger so slots are more seen, make it more responsive to mobile")
+describe('AutoPlayWindow: its size', () => {
+  const desktop = { width: 480, height: 440, wide: false };
+
+  it('is 480 x 440 on a desktop, and on a phone not laid out yet', () => {
+    expect(autoPlayWindowSize(false, { width: 1280, height: 672 }, 0.8)).toEqual(desktop);
+    expect(autoPlayWindowSize(true, { width: 0, height: 0 }, 0.8)).toEqual(desktop);
+  });
+
+  it('fills a phone held on its side, two columns wide', () => {
+    // shown at the Window Size: 620 px across at most, the room less 17 down
+    expect(autoPlayWindowSize(true, { width: 863, height: 330 }, 0.8)).toEqual({ width: 775, height: 391, wide: true });
+    expect(autoPlayWindowSize(true, { width: 863, height: 330 }, 0.9)).toEqual({ width: 688, height: 347, wide: true });
+  });
+
+  it('is one column on an upright phone, and no taller than 440 shown', () => {
+    expect(autoPlayWindowSize(true, { width: 360, height: 760 }, 0.8)).toEqual({ width: 428, height: 550, wide: false });
+  });
+
+  it('opens at the desktop size', () => {
+    const { w } = rig();
+    w.open();
+    expect([w.frame.element.style.width, w.frame.element.style.height]).toEqual(['480px', '440px']);
+    expect(w.frame.element.classList.contains('is-wide')).toBe(false);
   });
 });
