@@ -171,6 +171,8 @@ interface View {
   held: HeldItem[];
   /** The height of the top of what is drawn, at scale 1; null while the model loads. */
   head: number | null;
+  /** 2026-12-12 (lag batch 1): `placeOf`'s answer, filled again at each call (names are placed every frame). */
+  place?: { at: Vec3; head: Vec3 };
   /** The placeholder figure is what is drawn (`showPlaceholder`). */
   placeholder: boolean;
   /** What the model added to the overlay's GPU estimate. */
@@ -548,6 +550,11 @@ export class MoverViews {
   }
 
   /** 2026-11-27: how many movers `cull` left out this frame (for the test hooks and the Stats panel). */
+  /** 2026-12-12: whether the mover's view is one `cull` left out (false for a mover with no view yet). */
+  isCulled(objectId: number): boolean {
+    return this.views.get(objectId)?.culled === true;
+  }
+
   culledCount(): number {
     let n = 0;
     for (const view of this.views.values()) if (view.culled) n++;
@@ -634,14 +641,24 @@ export class MoverViews {
     return [...this.views.values()].flatMap((view) => (view.mount?.model ? [view.mover.objectId] : []));
   }
 
+  /**
+   * Where the mover is drawn and the top of it, in the web's axes. The answer is the view's own object, filled again at
+   * the next call for that mover: read it, do not keep it.
+   */
   placeOf(objectId: number): { at: Vec3; head: Vec3 } | null {
     const view = this.views.get(objectId);
     // 2026-11-27: one the frame does not draw (`cull`) has no name, balloon or sign over it either
     if (view === undefined || view.head === null || view.culled) return null;
-    const at = toWebPosition(view.scrPos);
+    const [x, y, z] = view.scrPos;
+    const webZ = 0 - z; // as `toWebPosition`, with no -0
     // 2026-11-18: a rider's name over its raised head (the seated pose's head is lower than a standing one's)
     const seat = view.mount?.model && view.model !== null ? view.model.root.position.y - SEATED_HEAD_DROP : 0;
-    return { at, head: [at[0], at[1] + (view.head + seat) * view.mover.added.scale, at[2]] };
+    const place = (view.place ??= { at: [0, 0, 0], head: [0, 0, 0] });
+    place.at[0] = place.head[0] = x;
+    place.at[1] = y;
+    place.head[1] = y + (view.head + seat) * view.mover.added.scale;
+    place.at[2] = place.head[2] = webZ;
+    return place;
   }
 
   /**

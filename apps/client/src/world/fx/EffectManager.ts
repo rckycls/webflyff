@@ -352,6 +352,7 @@ export class EffectManager {
    * deleted when `find` has no such mover (unless it follows a destination).
    */
   step(find: (objectId: number) => { pos: Vec3 } | undefined): void {
+    if (this.effects.length === 0) return; // 2026-12-12 (lag batch 1): no new lists on a tick with nothing to step
     const next: EffectRequest[] = [];
     const before = this.effects;
     this.effects = before.filter((effect) => {
@@ -398,7 +399,8 @@ export class EffectManager {
    */
   draw(camera: Camera): void {
     camera.updateMatrixWorld();
-    const invView = toWebMatrix(Float32Array.from(camera.matrixWorld.elements));
+    this.cameraWorld.set(camera.matrixWorld.elements);
+    const invView = toWebMatrix(this.cameraWorld);
     this.renderer.begin();
     for (const effect of this.effects) {
       if (effect.hidden?.() === true) continue;
@@ -416,6 +418,10 @@ export class EffectManager {
     this.renderer.end();
   }
 
+  /** 2026-12-12 (lag batch 1): the camera's matrix and the missiles in flight, filled again each time, not made anew. */
+  private readonly cameraWorld = new Float32Array(16);
+  private readonly liveMissiles = new Set<number>();
+
   /**
    * Piece 7 M2: one 60 Hz tick of the missiles' flight models, given the missiles in flight (`Missiles.views`): a new one
    * gets its model once its file is in (`CreateSfx`), each steps (`m_pSfxObj->Process()`) and goes back to frame 0 at its
@@ -423,7 +429,8 @@ export class EffectManager {
    * in flight drops its model. A missile whose file cannot be had flies undrawn (said once).
    */
   stepMissiles(views: readonly MissileView[]): void {
-    const live = new Set<number>();
+    const live = this.liveMissiles;
+    live.clear();
     for (const view of views) {
       live.add(view.id);
       let missile = this.missiles.get(view.id);
@@ -438,7 +445,7 @@ export class EffectManager {
       const over = model.step();
       if (view.loopFrame !== null ? model.frame === view.loopFrame : over) model.rewind();
     }
-    for (const id of [...this.missiles.keys()]) if (!live.has(id)) this.missiles.delete(id);
+    for (const id of this.missiles.keys()) if (!live.has(id)) this.missiles.delete(id);
   }
 
   /** The flight model of the missile `id`, `xi`'s file, as soon as it is in (and the missile still flies). */

@@ -12,6 +12,8 @@ import { debugOverlayShownHere } from '../debugOverlay';
 import { pageAssets, pageGameData } from '../pageAssets';
 import type { GameData } from './gameData';
 import { isTouchScreen, loadGameOptions } from './options/gameOptions';
+import { pageHardware } from './options/hardware';
+import type { Hardware } from './options/hardware';
 
 /** The page's renderer and overlay. */
 export interface Page3d {
@@ -58,8 +60,10 @@ function hasWebGL2(doc: Document): boolean {
  * 2026-11-28 (graphics-presets): whether the page's renderer is made antialiased: the kept Anti-Aliasing, or on a first
  * visit the device's first step's (a PC's Best Looking: on; a phone's Balanced: off).
  */
-export function pageAntialias(storage: Pick<Storage, 'getItem'> | null, view: { matchMedia?: Window['matchMedia'] } | undefined): boolean {
-  return loadGameOptions(storage, isTouchScreen(view)).antiAliasing;
+export function pageAntialias(
+  storage: Pick<Storage, 'getItem'> | null, view: { matchMedia?: Window['matchMedia'] } | undefined, hardware?: Hardware,
+): boolean {
+  return loadGameOptions(storage, isTouchScreen(view), hardware).antiAliasing;
 }
 
 /** The page's local storage, or null where it is blocked. */
@@ -94,7 +98,7 @@ export function page3d(doc: Document): Page3d {
     const overlay = new Overlay(holder, { hidden: !debugOverlayShownHere(doc.defaultView?.location.search ?? '') });
     let renderer: WebGLRenderer;
     // 2026-11-28 (graphics-presets): the Video page's Anti-Aliasing, as kept (a reload applies a change)
-    const antialias = pageAntialias(storageOf(doc), doc.defaultView ?? undefined);
+    const antialias = pageAntialias(storageOf(doc), doc.defaultView ?? undefined, pageHardware(doc));
     try {
       renderer = createRenderer(holder, overlay, { antialias });
     } catch (error) {

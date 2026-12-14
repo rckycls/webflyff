@@ -246,6 +246,8 @@ export class OwnState {
    * second, PET_SET_EXP, PET_FEED, and the rest): what the pet windows and an open tooltip draw, not the bag's cells.
    */
   petRevision = 0;
+  /** 2026-12-12 (lag batch 1): bumped when the current or completed quests change (the NPCs' markers are kept). */
+  questRevision = 0;
   gold = 0;
   readonly inventoryError: string | null;
   /** The shortcut bars, once the TASKBAR message after the ADD_OBJ has come. */
@@ -1200,6 +1202,7 @@ export class OwnState {
    */
   private onSetQuest(quest: OwnQuest): OwnEvent[] {
     if (this.completedQuests.includes(quest.id)) return [];
+    this.questRevision++;
     const copy: OwnQuest = { ...quest, kills: [...quest.kills] as [number, number] };
     const before = this.quests.get(quest.id);
     if (quest.state === QS_END) {
@@ -1214,6 +1217,7 @@ export class OwnState {
 
   /** `OnRemoveQuest` (`DPClient.cpp:14633-14684`): -1 cancelled, 0 removed, 1 every list, 2 the completed list. */
   private onRemoveQuest(kind: number, questId: number): OwnEvent[] {
+    this.questRevision++;
     if (kind === 1 || kind === 2) {
       this.completedQuests = [];
       if (kind === 1) {

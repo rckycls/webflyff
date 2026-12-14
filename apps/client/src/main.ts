@@ -9,6 +9,8 @@ import { autoPlayLimit } from './world/autoplay/usageLimit';
 import { LobbyApp } from './lobby/LobbyApp';
 import { LoginFlow, systemClock } from './lobby/LoginFlow';
 import { openWebSocketChannel } from './net/webSocketChannel';
+import { browserSignals } from './net/pageSignals';
+import { loginKeeper, pageWasReloaded } from './lobby/storedLogin';
 import { installTestHooks } from './testHooks';
 import { WorldScreen } from './world/WorldScreen';
 import { discardedNote } from './world/backgroundAwake';
@@ -79,4 +81,8 @@ app = new LobbyApp(root, flow, (entry, done, onDrop, reconnected) => {
   // custom (owner 2026-11-17): Auto Play's weekly hours: the site session with the login the game accepted
   (account, password) => void autoPlayLimit.signIn(account, password),
   // 2026-12-07 (mobile-fixes-1207): the browser closed the hidden tab to save memory, and this is its reload
-  discardedNote(document as Document & { wasDiscarded?: boolean }));
+  discardedNote(document as Document & { wasDiscarded?: boolean }),
+  // 2026-12-12 (lag batch 1): the automatic reconnect's page, and the login kept across a reload (storedLogin.ts)
+  browserSignals(window, document),
+  loginKeeper(pageSessionStorage(), systemClock, pageWasReloaded(window, document), window),
+  (account) => void autoPlayLimit.resume(account));

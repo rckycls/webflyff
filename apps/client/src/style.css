@@ -3081,6 +3081,9 @@ html[data-turned] .hud-on-top[popover] {
 }
 
 /* The box of a dropped world (Piece 6 M3, hud/dropBox.ts): Neuz's message box with the web's two buttons */
+/* 2026-12-12 (lag batch 1): "Recovering the picture…", over the pale canvas while the WebGL context is gone */
+.hud-recovering { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); padding: 8px 14px; border-radius: 4px; background: rgb(0 0 0 / 70%); color: #fff; font-size: 14px; line-height: 18px; white-space: nowrap; pointer-events: none; }
+.hud-recovering[hidden] { display: none; }
 .hud-dropbox-text { position: absolute; color: #000; font-size: 12px; line-height: 16px; text-align: center; overflow-wrap: anywhere; }
 .hud-dropbox-button { position: absolute; border: 1px solid #6b5a3a; border-radius: 3px; background: linear-gradient(#f6edd2, #d9c69a); color: #2a1e0a; font-size: 12px; padding: 0; }
 .hud-dropbox-button:disabled { color: #8a7d62; }

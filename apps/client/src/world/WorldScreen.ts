@@ -43,6 +43,7 @@ import { Vector2, Vector3 } from 'three';
 import { isUpright } from '../landscape';
 import { isTurned } from '../turn/turnedFrame';
 import { UNEXPECTED_PROBLEM } from '../lobby/errorText';
+import { systemClock } from '../lobby/LoginFlow';
 import type { WorldEntry } from '../lobby/LoginFlow';
 import { h } from '../lobby/views/dom';
 import type { OpenChannel } from '../net/PacketChannel';
@@ -138,9 +139,11 @@ import { SkillWindow } from './hud/skillWindow';
 import { OptionWindow } from './hud/optionWindow';
 import { DropBox } from './hud/dropBox';
 import { PictureLostBox } from './hud/pictureLostBox';
-import { PICTURE_LOST_TEXT, PictureWatch } from './pictureWatch';
+import { PICTURE_LOST_MS, PICTURE_LOST_TEXT, PICTURE_RECOVERING_TEXT, PictureWatch } from './pictureWatch';
 import type { WorldDraw } from './pictureWatch';
-import type { BoxState, KeptLogin } from '../lobby/reconnect';
+import { retryModeFor } from '../lobby/reconnect';
+import type { BoxState, KeptLogin, RetryMode } from '../lobby/reconnect';
+import { browserSignals } from '../net/pageSignals';
 import { TaskBar } from './hud/taskBar';
 import { createItemDetails, createTooltip, ownTooltipContext, positionItemDetails, setTooltipWorld } from './hud/itemDetails';
 import { PhoneItemCard } from './hud/phoneItemCard';
@@ -204,7 +207,8 @@ import { PartyHpBars } from './render/PartyHpBars';
 import { partyEffects } from './fx/partyEffects';
 import type { PartyEffectContext, PartyMover } from './fx/partyEffects';
 import type { PartyHpMember } from './render/PartyHpBars';
-import { QuestMarkerIndex } from './quests/questMarkers';
+import { QuestMarkerCache, QuestMarkerIndex } from './quests/questMarkers';
+import type { QuestMarker } from './quests/questMarkers';
 import { questLines, timedOut } from './quests/questLines';
 import { createQuestLookup, questPet } from './quests/questRules';
 import { hasSkillToRaise } from './skills/skillRules';
@@ -220,6 +224,7 @@ import {
   encodePVendorOpen, encodeQueryPVendorItem, encodeRegisterPVendorItem, encodeUnregisterPVendorItem,
 } from '@flyffweb/protocol';
 import { Minimap, minimapMaskKey, navigatorBig } from './hud/minimap';
+import type { NavigatorMarker } from './hud/minimap';
 import { MAP_PASSED_KEYS, WorldMap } from './hud/worldMap';
 import type { MapView } from './hud/worldMap';
 import { loadWorldMap } from './worldMapData';
@@ -362,6 +367,8 @@ import { GuildHud } from './guild/guildHud';
 import { canInvite, logoKey } from './guild/guildRules';
 import type { TaskBarData, TaskBarWindow } from './hud/taskBar';
 import { OwnMover, pickOnStage } from './ownMover';
+import { needsFullStep } from './sim/farMovers';
+import { pageHardware } from './options/hardware';
 import { OwnState } from './OwnState';
 import { NoWebGLError, page3d, sceneAssets } from './page3d';
 import type { Page3d } from './page3d';
@@ -530,6 +537,8 @@ async function loadAngelModel(services: SceneServices, name: string): Promise<An
 }
 
 const drawingSize = new Vector2();
+/** 2026-12-12 (lag batch 1): the parts of the HUD that need not follow every frame are made this often. */
+const SLOW_HUD_MS = 100;
 /** MMI_DIALOG is refused this long after an item drop (`GetTickCount() - m_dwDropTime < 3000`, WndWorld.cpp:5164). */
 const DROP_GUARD_MS = 3000;
 
@@ -540,6 +549,8 @@ const DROP_GUARD_MS = 3000;
  */
 export interface DroppedWorld {
   message: string;
+  /** 2026-12-12 (lag batch 1): how the reconnect tries by itself (`retryModeFor`); 'now' without it. */
+  retry?: RetryMode;
   /** The kept login, until the lobby takes it (and blanks this): the reconnect alone holds it then, for its 5 minutes. */
   kept: KeptLogin | undefined;
   box(state: BoxState): void;
@@ -828,7 +839,7 @@ export class WorldScreen {
    * Party Invites, Automatic Attack, Translucency and Battle Music, kept in the browser's storage.
    */
   // 2026-11-28 (graphics-presets): the defaults and the first visit depend on the device (a phone: Balanced)
-  private readonly gameOptions = loadGameOptions(autoPlayStorage(), isTouchScreen(globalThis));
+  private readonly gameOptions = loadGameOptions(autoPlayStorage(), isTouchScreen(globalThis), pageHardware(globalThis.document));
   /**
    * 2026-12-02 (owner: "Skill cooldown not showing"): the own skills' cool-downs (`m_tmReUseDelay`), by the level's
    * `dwCooldown`, for the task bar's sweep and the skill tooltip; kept over a world change, as the server keeps its own.
@@ -949,6 +960,17 @@ export class WorldScreen {
   /** The quest catalog (Piece 7 M1; null without one: quests listed by id), the quest window and the tracker. */
   private questCatalog: QuestCatalog | null = null;
   private questMarkerIndex: QuestMarkerIndex | null = null;
+  /** 2026-12-12 (lag batch 1): when the buff displays and the Navigator's list were last made (`SLOW_HUD_MS`). */
+  private slowHudAt = -Infinity;
+  private targetBuffsFor: number | null = null;
+  private minimapMarkers: NavigatorMarker[] | null = null;
+  private minimapMarkersAt = 0;
+  /** 2026-12-12 (lag batch 1): the markers, worked out again only when what they come from changed. */
+  private readonly questMarkerCache = new QuestMarkerCache();
+  private readonly markerOf = (mover: Mover): QuestMarker | null =>
+    this.questMarkerCache.get(mover.added.npc?.characterKey ?? '', this.workOutMarker);
+  private readonly workOutMarker = (characterKey: string): QuestMarker | null =>
+    this.questMarkerIndex?.forNpc(characterKey, this.own?.quests ?? new Map(), this.own?.completedQuests ?? [], this.questOwner()) ?? null;
   private questWindow: QuestWindow | undefined;
   private questTracker: QuestTracker | undefined;
   /**
@@ -1222,7 +1244,9 @@ export class WorldScreen {
     this.endingsAreDrops = reconnected;
     this.votePopUpAsked = reconnected; // custom (owner 2026-11-26)
     // the session takes over the login-server connection first, so that an ending below closes it too
-    this.session = new WorldSession(open, entry, (event) => this.onEvent(event));
+    const view = root.ownerDocument.defaultView;
+    this.session = new WorldSession(open, entry, (event) => this.onEvent(event), systemClock,
+      view === null ? null : browserSignals(view, root.ownerDocument));
     this.assistOpen = open; // custom (owner 2026-12-02)
     this.shown = new Promise<void>((resolve, reject) => {
       this.resolveShown = resolve;
@@ -1341,6 +1365,9 @@ export class WorldScreen {
   private async start(): Promise<void> {
     try {
       this.session.start().catch((error: unknown) => this.fail(error));
+      // 2026-12-12 (lag batch 1): a phone's screen stays on while the world is played; one that locks stops the page and
+      // drops the connection. A desktop's only while Auto Play runs.
+      if (this.pointerKind() === 'touch') this.holdScreenAwake();
       this.backgroundAwake ??= BackgroundAwake.forPage(this.element.ownerDocument); // custom (owner 2026-12-03)
       if (this.hiddenSpell === undefined) { // 2026-12-07 (mobile-fixes-1207)
         const doc = this.element.ownerDocument;
@@ -1491,6 +1518,9 @@ export class WorldScreen {
     // the rules stand the movers on the stage's land and objects once their tiles are in (`ground`)
     this.world = new WorldState(this.data!, this.entry.clock, this.ground, this.own);
     this.world.ownGround = this.ownGround; // custom (owner 2026-12-02): the daily dungeon's walls
+    // 2026-12-12 (lag batch 1): the movers the frame does not draw are stepped the cheap way (sim/farMovers.ts)
+    this.world.stepsOthers = this.stepsInFull;
+    this.world.settlesOthers = true;
     this.entered = pos;
     this.apply(messages, true);
     // (2026-11-13: the own buffs come with the new world's own ADD_OBJ, read now, as at a log-in: none is carried over)
@@ -3766,13 +3796,26 @@ export class WorldScreen {
     );
     // 2026-12-09 (white-screen): Reload when the world has gone undrawn too long (pictureWatch.ts), over every window
     const pictureLostBox = new PictureLostBox(this.hudArt!, PICTURE_LOST_TEXT, doc);
-    pictureLostBox.onReload = () => doc.defaultView?.location.reload();
+    // 2026-12-12: the browser's "leave the page?" question is not asked for the box's own Reload, which logs back in
+    pictureLostBox.onReload = () => {
+      this.stopAsking();
+      doc.defaultView?.location.reload();
+    };
     pictureLostBox.onLater = () => this.pictureWatch?.dismiss();
     this.hud!.element.append(pictureLostBox.element);
     this.pictureLostBox = pictureLostBox;
+    const recovering = doc.createElement('div');
+    recovering.className = 'hud-recovering';
+    recovering.setAttribute('role', 'status');
+    recovering.textContent = PICTURE_RECOVERING_TEXT;
+    recovering.hidden = true;
+    this.hud!.element.append(recovering);
     this.pictureWatch = new PictureWatch({
       show: () => pictureLostBox.show(this.hud?.element.clientWidth ?? 0),
       hide: () => pictureLostBox.hide(),
+    }, PICTURE_LOST_MS, {
+      show: () => { recovering.hidden = false; },
+      hide: () => { recovering.hidden = true; },
     });
     // what the friend list said while the world loaded
     if (this.friendEvents.length > 0) friendHud.handle(this.friendEvents.splice(0));
@@ -4817,6 +4860,7 @@ export class WorldScreen {
       this.cameraPlaced = true;
       // 2026-11-27: the movers this frame draws (on screen, the nearest of a crowd), then their poses, once
       const kept = this.keptDrawn();
+      this.keptNow = kept; // and the rules step these in full (`stepsInFull`)
       views.cull(stage.camera, this.ownAt(), this.drawnLimit(), (objectId) => kept.has(objectId), this.gameOptions.detail);
       views.update(world.movers, animated);
       this.angelLayer?.update(this.angelsShown(world), animated); // 2026-11-10
@@ -4836,11 +4880,10 @@ export class WorldScreen {
       this.tags!.update(stage.camera, renderer.getSize(drawingSize).y,
         (objectId) => (this.siegeHidden(world.movers.get(objectId)) ? null : views.placeOf(objectId)),
         selfId === undefined ? null : views.placeOf(selfId)?.at ?? null);
-      const owner = this.questOwner();
-      const quests = this.own?.quests ?? new Map();
-      const completed = this.own?.completedQuests ?? [];
-      const markerIndex = this.questMarkerIndex;
-      this.indicators!.sync(world.movers, (mover) => markerIndex?.forNpc(mover.added.npc?.characterKey ?? '', quests, completed, owner) ?? null, now,
+      const own = this.own;
+      this.questMarkerCache.frame(now, own, this.questMarkerIndex, own?.inventoryRevision, own?.questRevision, own?.petRevision,
+        own?.level, own?.job, own?.gold, own?.exp);
+      this.indicators!.sync(world.movers, this.markerOf, now,
         // 2026-12-03 (skill-states): a player's stun mark (RenderChrState, MoverRender.cpp:1151-1206: players only, CHS_STUN)
         (mover) => mover.kind === 'player' && (mover.act.chrState & Chs.STUN) !== 0 && !isInvisible(mover) && !this.siegeHidden(mover));
       this.indicators!.update(stage.camera, renderer.getSize(drawingSize).y, (objectId) => views.placeOf(objectId), now);
@@ -5321,6 +5364,37 @@ this.follow(world, stage);
    * turn of the device, once the task bar is laid out for the new size, the open windows are kept on the screen
    * (`refitWindows`, spec §3.10: the windows' layer hides what is past its edges).
    */
+  /**
+   * The Navigator's frame. 2026-12-12 (lag batch 1): its marker list is made only while the window is open, and about ten
+   * times a second; it was made from every mover each frame, open or not. The map and the arrow still move each frame.
+   */
+  private updateMinimap(world: WorldState, self: Mover | undefined, now: number): void {
+    const minimap = this.minimap;
+    if (self === undefined || minimap === undefined) return;
+    if (!minimap.frame.isOpen) {
+      this.minimapMarkers = null;
+      return;
+    }
+    if (this.minimapMarkers === null || now - this.minimapMarkersAt >= SLOW_HUD_MS) {
+      this.minimapMarkersAt = now;
+      const goalMonsters = this.goalMonsters(); // custom (owner 2026-12-02): marked on the run's map
+      const markers: NavigatorMarker[] = [];
+      for (const mover of world.movers.values()) {
+        if (mover.isSelf || mover.hp <= 0 || isInvisible(mover) || isGameMaster(mover.added.player?.authorization ?? 0) ||
+          // custom (owner 2026-12-07): Hide and Seek's Openg is found by looking, not on the Navigator
+          isOpengKey(mover.added.npc?.characterKey)) continue;
+        markers.push({
+          id: mover.objectId, kind: navigatorKind(mover, this.party), name: mover.name, pos: mover.act.body.pos,
+          goal: goalMonsters !== null && mover.kind === 'monster' && goalMonsters.has(mover.added.index),
+          // custom (owner 2026-12-08, "Add giant indicator on navigation"): giants and bosses by their mover prop's rank
+          big: mover.kind === 'monster' ? navigatorBig(this.data?.movers.get(mover.added.index)?.rank) : undefined,
+        });
+      }
+      this.minimapMarkers = markers;
+    }
+    minimap.update(self.act.body.pos, this.backCamera.heading ?? 0, this.minimapMarkers);
+  }
+
   private drawHud(world: WorldState, now: number): void {
     const self = world.self();
     const loop = this.attackLoop!;
@@ -5341,10 +5415,19 @@ this.follow(world, stage);
     // tracker makes way for the list: `data-has-dungeon-goals`, hud/openWindows.ts)
     this.dungeonHud?.frame(this.worldId);
     if (this.dungeonHud?.goal.shown === true) this.dungeonHud.goal.placeUnder(this.leftColumnBottom(this.dungeonHud.goal.panel));
-    this.buffStatus?.update(self?.buffs.list(buffNow) ?? [], this.data!.skills, buffNow, {
-      sm: this.smTimers.list(), level: this.own?.level ?? 1, resist: this.resistElements,
-    });
-    this.targetBuffs?.update(target?.buffs.list(buffNow) ?? [], this.data!.skills, buffNow, this.element.clientWidth);
+    // 2026-12-12 (lag batch 1): what reads the buff lists is made about ten times a second (each frame made new lists and
+    // looks, garbage a phone then stops to collect); the target's at once when the target changes
+    const slow = now - this.slowHudAt >= SLOW_HUD_MS;
+    if (slow) {
+      this.slowHudAt = now;
+      this.buffStatus?.update(self?.buffs.list(buffNow) ?? [], this.data!.skills, buffNow, {
+        sm: this.smTimers.list(), level: this.own?.level ?? 1, resist: this.resistElements,
+      });
+    }
+    if (slow || targetId !== this.targetBuffsFor) {
+      this.targetBuffsFor = targetId;
+      this.targetBuffs?.update(target?.buffs.list(buffNow) ?? [], this.data!.skills, buffNow, this.element.clientWidth);
+    }
     const gameMaster = isGameMaster(self?.added.player?.authorization ?? 0);
     this.hud!.frame(now, this.own, self?.name ?? this.entry.character.name, target, gameMaster);
     this.refreshShortcutAlerts(now); // custom (owner 2026-11-30): the shortcuts' red dots
@@ -5363,14 +5446,15 @@ this.follow(world, stage);
       () => foldObstacles(this.hud?.element ?? null));
     this.nearbyItems?.update(world.groundItems, self?.act.body.pos ?? null);
     // 2026-11-05: the ticket in use (GetTicket), which the bag draws faded: redrawn when it changes
-    const ticket = this.own?.inventory && self !== undefined ? ticketInUse(this.own.inventory.values(), this.data!.itemProps,
-      self.buffs.list(buffNow).filter((b) => b.buffType === 0).map((b) => b.id)) : null;
+    const ticket = !slow ? this.ticketInUse
+      : this.own?.inventory && self !== undefined ? ticketInUse(this.own.inventory.values(), this.data!.itemProps,
+        self.buffs.list(buffNow).filter((b) => b.buffType === 0).map((b) => b.id)) : null;
     if (ticket !== this.ticketInUse) {
       this.ticketInUse = ticket;
       if (this.own) this.inventoryWindow?.update(this.own, true);
     }
     // 2026-12-08 (owner): the Item Time window's rows and times, while it is open (CWndCommItemCtrl::OnDraw)
-    if (this.itemTimeWindow?.isOpen === true) this.itemTimeWindow.update(this.itemTimeState(self?.buffs.list(buffNow) ?? [], ticket));
+    if (slow && this.itemTimeWindow?.isOpen === true) this.itemTimeWindow.update(this.itemTimeState(self?.buffs.list(buffNow) ?? [], ticket));
     // 2026-11-09 (pets R2): the summoned raised pet's item, drawn faded, likewise
     const petSlot = this.own?.petSlot ?? null;
     if (petSlot !== this.bagPetSlot) {
@@ -5463,17 +5547,7 @@ this.follow(world, stage);
       this.questWindow?.update(questState);
     }
     if (self !== undefined) this.syncDungeonMap(self.act.body.pos); // custom (owner 2026-12-02)
-    const goalMonsters = this.goalMonsters(); // custom (owner 2026-12-02): marked on the run's map
-    if (self !== undefined) this.minimap?.update(self.act.body.pos, this.backCamera.heading ?? 0,
-      [...world.movers.values()].filter(mover => !mover.isSelf && mover.hp > 0 && !isInvisible(mover) &&
-        !isGameMaster(mover.added.player?.authorization ?? 0) &&
-        // custom (owner 2026-12-07): Hide and Seek's Openg is found by looking, not on the Navigator
-        !isOpengKey(mover.added.npc?.characterKey)).map(mover => ({
-        id: mover.objectId, kind: navigatorKind(mover, this.party), name: mover.name, pos: mover.act.body.pos,
-        goal: goalMonsters !== null && mover.kind === 'monster' && goalMonsters.has(mover.added.index),
-        // custom (owner 2026-12-08, "Add giant indicator on navigation"): giants and bosses by their mover prop's rank
-        big: mover.kind === 'monster' ? navigatorBig(this.data?.movers.get(mover.added.index)?.rank) : undefined,
-      })));
+    this.updateMinimap(world, self, now);
     // 2026-11-10: in the Arena "Revive here" is always greyed (CWndRevival::OnDraw, WndField.cpp:12161-12172)
     // custom (owner 2026-12-01): and in a dungeon run with no Scroll of Resurrection left (the World refuses it)
     this.reviveWindow?.update((this.itemUse?.canRevive ?? false) && !isArena(this.worldId) && this.dungeonHud?.scrollsExhausted !== true);
@@ -5864,15 +5938,21 @@ this.follow(world, stage);
     this.autoPlayDrops = new Set(world.groundItems.keys());
   }
 
+  private holdScreenAwake(): void {
+    const doc = this.element.ownerDocument;
+    this.screenAwake ??= new ScreenAwake(doc.defaultView?.navigator ?? {}, doc);
+    this.screenAwake.hold();
+  }
+
   /**
    * custom (owner 2026-11-15): the screen kept on while the farm bot runs; on a phone, the first start of the page says
    * that locking the phone stops it (a web page cannot run while the phone is locked).
    */
   private autoPlayKeepAwake(on: boolean): void {
     const doc = this.element.ownerDocument;
-    this.screenAwake ??= new ScreenAwake(doc.defaultView?.navigator ?? {}, doc);
-    if (!on) { this.screenAwake.release(); return; }
-    this.screenAwake.hold();
+    // 2026-12-12 (lag batch 1): a phone's screen stays on for the whole session, not only while Auto Play runs
+    if (!on) { if (this.pointerKind() !== 'touch') this.screenAwake?.release(); return; }
+    this.holdScreenAwake();
     if (!this.phoneTipSaid && isPhone(doc)) {
       this.phoneTipSaid = true;
       this.hud?.messages.add('Keep the game open and the screen on. Locking the phone stops Auto Play.', AUTO_PLAY_COLOR);
@@ -5939,6 +6019,13 @@ this.follow(world, stage);
    * 2026-11-28 (graphics-presets) and the own pets (the raised pet, a pick-up or buff pet), which with the others are
    * also drawn at full detail whatever the Video page's Detail.
    */
+  /** The movers always drawn (`keptDrawn`), as of the last frame. */
+  private keptNow: ReadonlySet<number> = new Set();
+
+  private readonly stepsInFull = (mover: Mover): boolean =>
+    this.views?.isCulled(mover.objectId) !== true || this.keptNow.has(mover.objectId) ||
+    needsFullStep(mover, this.world?.self()?.act.body.pos ?? null);
+
   private keptDrawn(): ReadonlySet<number> {
     const ids = this.ownSide();
     const target = this.focus?.targetId ?? null;
@@ -8117,7 +8204,7 @@ this.follow(world, stage);
     this.hideSeekIcon = undefined;
     // custom (owner 2026-11-15): Auto Play ends with its world; the screen may sleep again
     this.autoPlay?.dispose();
-    this.screenAwake?.release();
+    if (this.pointerKind() !== 'touch') this.screenAwake?.release(); // a phone's stays on while the next world loads
     this.audio?.stopWorld(); // travel and leaving stop the world's sounds (Piece 6 design §3.3)
     this.optionWindow?.dispose();
     this.optionWindow = undefined;
@@ -8442,8 +8529,13 @@ this.follow(world, stage);
     const shown = message === LOST_TEXT && this.hiddenSpell?.explainsDrop() === true ? `${message} ${BACKGROUND_DROP_TEXT}` : message;
     const dropped: DroppedWorld = {
       message: shown,
+      retry: retryModeFor(message, this.session.closeCode),
       kept,
-      box: (state) => box.show(state, layer.clientWidth),
+      box: (state) => {
+        box.show(state, layer.clientWidth);
+        // the screen may sleep once there is nothing left to reconnect with
+        if (!state.canReconnect) this.screenAwake?.release();
+      },
       onReconnect: () => {},
       onBack: () => {},
       close: () => {

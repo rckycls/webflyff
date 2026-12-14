@@ -11,6 +11,8 @@ export interface UsageState { usedMin: number; limitMin: number | null; resetsAt
 
 export interface UsageApi {
   login(account: string, password: string): Promise<boolean>;
+  /** The account the site's session (its cookie) is still logged in as; also takes its token for `tick`. */
+  session(): Promise<string | undefined>;
   status(): Promise<UsageState | null>;
   /** `ms`: the running time since the last tick (2026-11-18). */
   tick(ms: number): Promise<UsageState | null>;
@@ -25,6 +27,12 @@ export class AutoPlayLimit {
   /** The game's login was accepted: the site session with the same account, then the count. */
   async signIn(account: string, password: string): Promise<void> {
     if (!(await this.api.login(account, password))) return;
+    this.state = await this.api.status();
+  }
+
+  /** 2026-12-12: the game logged back in after a reload, with no password: the site's session, if it is this account's. */
+  async resume(account: string): Promise<void> {
+    if ((await this.api.session())?.toLowerCase() !== account.toLowerCase()) return;
     this.state = await this.api.status();
   }
 
@@ -47,6 +55,7 @@ export function siteUsageApi(fetchFn: typeof fetch): UsageApi {
   const site = new VipApi(fetchFn);
   return {
     login: async (account, password) => (await site.login(account, password)).ok,
+    session: () => site.session(),
     status: () => site.autoPlayStatus(),
     tick: (ms) => site.autoPlayTick(ms),
   };

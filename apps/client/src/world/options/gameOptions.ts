@@ -102,6 +102,7 @@
 // Neuz writes them to neuz.ini when it closes (HwOption.cpp:1069-1126); the browser keeps them in its storage at once, one
 // set for every character, as neuz.ini is one per client.
 
+import type { Hardware } from './hardware';
 import { DEFAULT_SLOT_KEYS, slotKeysOf } from '../hud/slotKeys';
 import type { SlotKeys } from '../hud/slotKeys';
 
@@ -333,9 +334,13 @@ function validValue(key: keyof GameOptions, kept: unknown): GameOptions[keyof Ga
  * storage, the defaults. 2026-11-28 (graphics-presets): the defaults are the device's first step (`touch`: a phone,
  * Balanced; else Best Looking), and a first visit (no slider step kept) applies the first-visit rules (header).
  */
-export function loadGameOptions(storage: Pick<Storage, 'getItem'> | null, touch: boolean): GameOptions {
-  const step: GraphicsStep = touch ? 2 : 4;
+export function loadGameOptions(
+  storage: Pick<Storage, 'getItem'> | null, touch: boolean, hardware?: Hardware,
+): GameOptions {
+  // 2026-12-12 (lag batch 1): a first visit on a weak PC at Balanced, and on a dense screen without anti-aliasing
+  const step: GraphicsStep = touch || hardware?.weak === true ? 2 : 4;
   const options: GameOptions = { ...DEFAULT_GAME_OPTIONS, ...presetValues(step, touch), graphics: step };
+  if (hardware !== undefined && hardware.pixelRatio >= 1.5) options.antiAliasing = false;
   let value: Partial<Record<keyof GameOptions, unknown>>;
   try {
     const raw = storage?.getItem(KEY);

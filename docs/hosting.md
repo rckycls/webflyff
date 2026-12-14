@@ -437,7 +437,9 @@ play.example.com {
 		}
 	}
 	handle /connect/* {
-		reverse_proxy 127.0.0.1:8090
+		reverse_proxy 127.0.0.1:8090 {
+			stream_close_delay 5m
+		}
 	}
 	handle /api/vip/requests {
 		request_body {
@@ -492,7 +494,7 @@ What it does:
 - `encode zstd gzip` compresses the types its `match` lists. Caddy's own list leaves out `application/octet-stream` and `model/gltf-binary`, which are the map tiles and collision files (`.bin`) and the models (`.glb`): about 16 MB a first entry into a world that compress to a fraction of that (a tile to 3-6 %). The list above is Caddy's usual text types plus those two. Fingerprinted game files are cached for one year as immutable; the mutable asset index and reports do not get this policy. New conversions produce new fingerprinted URLs.
 - `no-cache` (2026-11-28): the pages (`/`, `/play/`, `/sign-up/`, `/vip/`, the Home Screen app's files) and the game files without a fingerprint (`/assets/index.json`) are checked with the site on every load. An unchanged file answers "304 Not Modified" with no body, and a changed one comes at once. Without the header, a browser could keep using a page from before an update for hours. The game then ran the old client against the new website: the vote reward's two 2-hour scrolls showed as "Item 20281". The build's `/client/*` files carry a hash in their names, so a new build is new addresses: they keep the browser's usual caching.
 
-- `/connect/*` goes to the gateway. Caddy passes WebSocket connections through by itself and adds the player's address in the `X-Forwarded-For` header, which is what the gateway reads (because of `trustedProxies`).
+- `/connect/*` goes to the gateway. Caddy passes WebSocket connections through by itself and adds the player's address in the `X-Forwarded-For` header, which is what the gateway reads (because of `trustedProxies`). `stream_close_delay 5m` (2026-12-12): when Caddy reloads its configuration (`caddy reload`), the game connections already open stay for up to 5 more minutes instead of all dropping at once. It does not help a restart of the `flyff-caddy` service (nor the gateway's), which still drops every player: do those in maintenance, not at peak.
 - `/assets/*` is read from `FlyffWeb\dist`, so `/assets/x` is the file `FlyffWeb\dist\assets\x`: where `npm run convert` writes.
 - The `respond /assets/report.json 404` line keeps one file private. `npm run convert` leaves a `report.json` in that folder, and it holds the folder paths of the computer that did the converting. Everything else in `dist\assets` is meant to be public, so only this file is blocked: a visitor who asks for it gets "not found". The line sits inside the `/assets/*` block, before `file_server`, so it takes effect before the file is served. Step 9 checks it.
 - `/api/*` goes to the web service (step 6b), with bodies of at most 4 KB (a sign-up is a few hundred bytes; the service itself takes at most 1 KB). The one exception is `/api/vip/requests`, a player's payment receipt (step 8c): up to 8 MB (a 5 MB picture sent as text), and Caddy reads it whole before passing it on (`request_buffers`), so a slow phone upload does not run out the service's 10-second limit. Caddy puts the more exact `handle /api/vip/requests` before `handle /api/*` by itself. The other is `/api/vote/gtop100` (2026-11-26), where GTOP100 sends its vote pingbacks: up to 50 votes in one JSON body, so up to 64 KB (docs/2026-11-26-gtop-vote.md).
