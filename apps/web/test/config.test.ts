@@ -32,6 +32,14 @@ it('fills the default limits and reserved names', () => {
   expect(config.reservedNames).toEqual(DEFAULT_RESERVED_NAMES);
 });
 
+it('2026-12-10: LOGGING_01_DBF is the log database when the file names none (older files)', () => {
+  const older = structuredClone(example) as { sql: Record<string, unknown> };
+  delete older.sql.loggingDatabase;
+  expect(parseWebConfig(older).sql.loggingDatabase).toBe('LOGGING_01_DBF');
+  older.sql.loggingDatabase = 'OTHER_LOG';
+  expect(parseWebConfig(older).sql.loggingDatabase).toBe('OTHER_LOG');
+});
+
 it('takes limits and reserved names from the file', () => {
   const json = { ...example, limits: { createdPerHour: 10 }, reservedNames: { exact: ['Boss'], prefixes: ['mod'] } };
   const config = parseWebConfig(json);

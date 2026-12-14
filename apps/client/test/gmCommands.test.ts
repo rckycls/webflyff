@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CLIENT_HALVES, runClientHalf } from '../src/world/gmCommands';
 import type { ClientHalfContext } from '../src/world/gmCommands';
+import { EVENT_GM_COMMANDS, isEventGm, isGameMaster } from '../src/world/authorization';
 import { lineAction, suggest } from '../src/world/hud/chatCommands';
 import { CHAT_COMMANDS, EMOTICONS } from '../src/world/hud/chatCommandTable';
 
@@ -92,6 +93,32 @@ describe('the client halves of FuncTextCmd.cpp (2026-11-10)', () => {
       .toEqual({ kind: 'client', command: 'createitem', args: '2800 5', line: '/ci 2800 5' });
     expect(lineAction('/ud', ADMIN, CHAT_COMMANDS, EMOTICONS)).toEqual({ kind: 'send' });
     expect(lineAction('/ci 2800', 'F'.charCodeAt(0), CHAT_COMMANDS, EMOTICONS)).toEqual({ kind: 'drop' });
+  });
+
+  it('2026-12-10: an Event GM (K) has its eleven commands and no other GM command', () => {
+    const K = 'K'.charCodeAt(0);
+    const names = CHAT_COMMANDS.filter((c) => c.auth > 'K'.charCodeAt(0)).map((c) => c.names[0]!);
+    for (const name of EVENT_GM_COMMANDS) expect(CHAT_COMMANDS.some((c) => c.names[0] === name)).toBe(true);
+    expect(EVENT_GM_COMMANDS.size).toBe(11);
+    expect(names.filter((name) => lineAction(`/${name} 1`, K, CHAT_COMMANDS, EMOTICONS).kind !== 'drop').sort())
+      .toEqual([...EVENT_GM_COMMANDS].filter((name) => name !== 'system').sort());
+    // /ci and /sro are TCM_BOTH: /ci runs its client half, which sends the line as typed
+    expect(lineAction('/ci 500 1', K, CHAT_COMMANDS, EMOTICONS))
+      .toEqual({ kind: 'client', command: 'createitem', args: '500 1', line: '/ci 500 1' });
+    expect(lineAction('/sro 1 5', K, CHAT_COMMANDS, EMOTICONS)).toEqual({ kind: 'send' });
+    expect(lineAction('/sys Hello', K, CHAT_COMMANDS, EMOTICONS)).toEqual({ kind: 'send' });
+    for (const line of ['/getgold 1', '/aroundkill', '/undying2']) {
+      expect(lineAction(line, K, CHAT_COMMANDS, EMOTICONS)).toEqual({ kind: 'drop' });
+    }
+    const shown = suggest('/c', K, CHAT_COMMANDS).rows.map((row) => row.name);
+    expect(shown).toContain('createitem');
+    expect(shown).toContain('createnpc');
+    expect(shown).not.toContain('changejob');
+    // a helper (J) below it and a player get none of them
+    expect(lineAction('/ci 500 1', 'J'.charCodeAt(0), CHAT_COMMANDS, EMOTICONS)).toEqual({ kind: 'drop' });
+    expect(isEventGm(K)).toBe(true);
+    expect(isEventGm('L'.charCodeAt(0))).toBe(false);
+    expect(isGameMaster(K)).toBe(false); // no GM extras
   });
 
   it("2026-12-08: the World's custom commands go to the server, by their names and authorization (FuncTextCmd.cpp)", () => {

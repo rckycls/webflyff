@@ -2,9 +2,10 @@
 // the login `flyffweb_admin` through the `usp_Admin*` procedures; the tests and the demo use test/support/memoryAdminStore.
 
 import { AUTHORITY_TITLES, SETTABLE_AUTHORITIES } from '@flyffweb/protocol';
+import type { EventGmLogRow } from './eventGmLog';
 
-/** The letters the panel gives an account or a character: player, VIP 1-4 (vip-auth), helper, GM 1-3, operator, admin. */
-export type Authority = 'F' | 'A' | 'B' | 'C' | 'E' | 'J' | 'L' | 'M' | 'N' | 'O' | 'P';
+/** The letters the panel gives an account or a character: player, VIP 1-4 (vip-auth), helper, Event GM (K), GM 1-3, operator, admin. */
+export type Authority = 'F' | 'A' | 'B' | 'C' | 'E' | 'J' | 'K' | 'L' | 'M' | 'N' | 'O' | 'P';
 export const AUTHORITIES: readonly Authority[] = SETTABLE_AUTHORITIES as readonly Authority[];
 export const AUTHORITY_NAMES: Readonly<Record<Authority, string>> = Object.freeze(
   Object.fromEntries(AUTHORITIES.map((letter) => [letter, AUTHORITY_TITLES[letter]])) as Record<Authority, string>,
@@ -97,6 +98,8 @@ export interface PendingSend {
   byPanel: boolean;
 }
 
+export interface EventGmCharacter { idPlayer: string; name: string; account: string }
+
 export interface AdminStore {
   logBegin(entry: LogEntry): Promise<number>;
   logEnd(id: number, result: LogResult, after: string): Promise<void>;
@@ -117,6 +120,11 @@ export interface AdminStore {
   setLoginAuthority(account: string, authority: Authority): Promise<boolean>;
   /** Every character of the account; the characters changed. */
   setCharacterAuthority(account: string, authority: Authority): Promise<number>;
+  /**
+   * 2026-12-10 (custom): empties every character of the account (bags, worn items, pocket bags, banks, mails, items on
+   * their way, penya); the characters emptied. Only while the Database and World servers are stopped.
+   */
+  wipeAccountItems(account: string): Promise<number>;
   /** One character's own letter. */
   setOneCharacterAuthority(idPlayer: string, authority: Authority): Promise<boolean>;
   /** `yyyymmdd`, or null for yesterday by SQL Server's clock (unban). */
@@ -138,5 +146,10 @@ export interface AdminStore {
   pendingSends(idPlayer: string): Promise<PendingSend[]>;
   /** Deletes only an ItemFlag 0 row whose ItemBillingNo starts with 'ADMIN'. */
   cancelSend(idPlayer: string, no: number): Promise<boolean>;
+  /** 2026-12-10 (custom): every character with the letter K, by name. */
+  eventGmCharacters(): Promise<EventGmCharacter[]>;
+  /** What an Event GM did from `from` until just before `to`, newest first: at most 500 commands and 500 trades.
+   *  `tradesOnly`: no commands (the Discord posts, which ask every minute). */
+  eventGmLog(idPlayer: string, from: Date, to: Date, tradesOnly?: boolean): Promise<EventGmLogRow[]>;
   sqlAlive(): Promise<boolean>;
 }

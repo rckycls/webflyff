@@ -44,14 +44,19 @@ export const SERVER_ONLY_ITEMS: readonly CatalogItem[] = [
   { id: 20318, name: 'Mistletoe', packMax: 9999, upgradable: false },
 ];
 
+/** One file of FlyffWeb's converted data by its key (`data/itemProps.json`), and the fingerprinted name it has. Throws. */
+export function readConvertedData(assetsDir: string, key: string): { file: string; data: unknown } {
+  const index = JSON.parse(readFileSync(join(assetsDir, 'index.json'), 'utf8')) as { files?: Record<string, unknown> };
+  const file = index.files?.[key];
+  if (typeof file !== 'string') throw new Error(`index.json names no ${key}`);
+  return { file, data: JSON.parse(readFileSync(join(assetsDir, file), 'utf8')) as unknown };
+}
+
 /** The items with a name, by id, and the server-only ones it lacks; `[]` and one warning when the data cannot be read (the
  * Send tab then finds nothing). */
 export function loadItemCatalog(assetsDir: string, warn: (line: string) => void): CatalogItem[] {
   try {
-    const index = JSON.parse(readFileSync(join(assetsDir, 'index.json'), 'utf8')) as { files?: Record<string, unknown> };
-    const file = index.files?.['data/itemProps.json'];
-    if (typeof file !== 'string') throw new Error('index.json names no data/itemProps.json');
-    const props = JSON.parse(readFileSync(join(assetsDir, file), 'utf8')) as unknown;
+    const { file, data: props } = readConvertedData(assetsDir, 'data/itemProps.json');
     if (!Array.isArray(props)) throw new Error(`${file} is not a list`);
     const items: CatalogItem[] = props
       .filter((p): p is { id: number; name: string; packMax?: number; kind1?: number } =>

@@ -83,14 +83,24 @@ export function accountsTab(nav) {
       return 'Email saved.';
     }));
 
-    // the account's level, and its characters' too unless unticked
+    // the account's level, and its characters' too unless unticked. Event GM (K, 2026-12-10) always goes on and comes off
+    // the whole account, and an account that stops being one is emptied (the servers must be stopped for that).
     const level = levelSelect(a.authority);
     const alsoCharacters = el('input', { type: 'checkbox', checked: characters.length > 0, disabled: characters.length === 0 });
+    const wholeAccount = () => a.authority === 'K' || level.value === 'K';
+    const showWhole = () => {
+      alsoCharacters.disabled = characters.length === 0 || wholeAccount();
+      if (wholeAccount()) alsoCharacters.checked = characters.length > 0;
+    };
+    level.addEventListener('change', showWhole);
+    showWhole();
     const setLevel = el('button', { type: 'button', text: 'Set account level' });
     setLevel.addEventListener('click', busy(setLevel, message, async () => {
       const also = alsoCharacters.checked && characters.length > 0;
       const what = also ? `${a.account} and its ${characters.length} character(s)` : `the account ${a.account} (not its characters)`;
-      if (!confirmBox(`Make ${what} ${authorityName(level.value)}? It takes effect at the next login.`)) return undefined;
+      const wipe = a.authority === 'K' && level.value !== 'K'
+        ? `\n\nThis empties every character of ${a.account}: bags, equipped items, pocket bags, banks, mailbox items and penya. It can't be undone.` : '';
+      if (!confirmBox(`Make ${what} ${authorityName(level.value)}? It takes effect at the next login.${wipe}`)) return undefined;
       await api('accounts.authority', { account: a.account, authority: level.value, characters: also }, { write: true });
       await open(a.account);
       return undefined;
@@ -127,7 +137,7 @@ export function accountsTab(nav) {
       el('div', { class: 'row' }, field('Password', password), setPassword),
       el('div', { class: 'row' }, field('Email', email), setEmail),
       el('div', { class: 'row' }, field('Account level', level), el('label', { class: 'inline' }, alsoCharacters, 'Also its characters'), setLevel),
-      el('p', { class: 'small', text: 'In the game the account\'s level counts for all its characters, unless it is Player or VIP: then each character\'s own level counts (set it on the character). VIP 1-4 are titles only: VIP players play exactly as players do. It takes effect at the next login.' }),
+      el('p', { class: 'small', text: 'In the game the account\'s level counts for all its characters, unless it is Player or VIP: then each character\'s own level counts (set it on the character). VIP 1-4 are titles only: VIP players play exactly as players do. It takes effect at the next login. Event GM always goes on the whole account; taking it away empties every character, and needs the servers stopped.' }),
       el('div', { class: 'row' }, field('Ban until', until), el('label', {}, 'Forever', forever), field('Reason', reason), banButton, unbanButton),
       el('p', { class: 'small', text: 'A ban stops the next login. A player who is online keeps playing until they log out.' }),
       message.node));

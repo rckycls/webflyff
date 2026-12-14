@@ -22,6 +22,7 @@ test.setTimeout(120_000);
 
 const ADMIN = 0x50; // 'P', AUTH_ADMINISTRATOR
 const GM = 0x4c; // 'L', AUTH_GAMEMASTER
+const EVENT_GM = 0x4b; // 'K', AUTH_EVENTGM (custom, 2026-12-10)
 const PLAYER = 0x46; // 'F', AUTH_GENERAL
 const MATCHLESS = 0x1, TRANSPARENT = 0x2; // _Common/authorization.h:106-107
 const WATCHER = 9301, GUIDE = 9302;
@@ -125,6 +126,17 @@ test('a game master: its own name and modes, and its commands sent as Neuz sends
   // the invisible game master is seen again: its name comes back
   gateway.pushCache(script.later([modifyMode(WATCHER, 0)]));
   await expect.poll(async () => (await tagOf(page, WATCHER))?.text).toBe('Watcher [GM]');
+});
+
+test('an Event GM (K, 2026-12-10): its own commands are sent, a game master\'s others go nowhere', async ({ page, isMobile }) => {
+  const gateway = await playGateway(page, scriptOf(EVENT_GM, 0)); await enterFlaris(page);
+  await expect.poll(async () => (await tagOf(page, SELF_ID))?.text).toBe('Webby [GM]');
+  const { say } = await openChat(page, isMobile);
+  await say('/ci 500 1');
+  await expect.poll(() => sentLines(gateway)).toEqual(['/ci 500 1']);
+  await say('/getgold 1');
+  await say('Hello');
+  await expect.poll(() => sentLines(gateway)).toEqual(['/ci 500 1', 'Hello']);
 });
 
 test("a player: a game master's command goes nowhere, and a game master is seen as Neuz shows one", async ({ page, isMobile }) => {

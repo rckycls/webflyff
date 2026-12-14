@@ -30,27 +30,35 @@ function value(raw: string): string {
 }
 
 /** The webhook link in the text of a `.env` file (key in any case, the last line wins); null: off, with why when it is bad. */
-export function parseCodesWebhookEnv(text: string): { url: string | null; problem?: string } {
+export function parseWebhookEnv(text: string, keyName: string): { url: string | null; problem?: string } {
   let found: string | undefined;
   for (const line of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
     const trimmed = line.trim();
     if (trimmed === '' || trimmed.startsWith('#')) continue;
     const eq = trimmed.indexOf('=');
     if (eq <= 0) continue;
-    if (trimmed.slice(0, eq).trim().replace(/^export\s+/i, '').toUpperCase() === KEY_NAME) found = value(trimmed.slice(eq + 1));
+    if (trimmed.slice(0, eq).trim().replace(/^export\s+/i, '').toUpperCase() === keyName) found = value(trimmed.slice(eq + 1));
   }
   if (found === undefined || found === '') return { url: null };
   const match = WEBHOOK.exec(found);
-  if (match === null) return { url: null, problem: `${KEY_NAME} is not a Discord webhook link (https://discord.com/api/webhooks/...)` };
+  if (match === null) return { url: null, problem: `${keyName} is not a Discord webhook link (https://discord.com/api/webhooks/...)` };
   return { url: `https://discord.com/api/webhooks/${match[1]}/${match[2]}` };
 }
 
-/** Reads the `--env` file (at most every 5 seconds); no path, no file or no line: off. The log never shows the link. */
-export class CodesWebhookSetting {
+export const parseCodesWebhookEnv = (text: string): { url: string | null; problem?: string } => parseWebhookEnv(text, KEY_NAME);
+
+/**
+ * A webhook link in the `--env` file (read at most every 5 seconds); no path, no file or no line: off. The log says on or
+ * off with `label` and never shows the link. 2026-12-10: for any key, #gm-trades too (admin/gmTradesDiscord.ts).
+ */
+export class WebhookSetting {
   private kept: { at: number; url: string | null } | undefined;
   private lastLine: string | undefined;
 
-  constructor(private readonly path: string | undefined, private readonly log: Logger, private readonly now: () => number = Date.now) {}
+  constructor(
+    private readonly path: string | undefined, private readonly log: Logger, private readonly keyName: string,
+    private readonly label: string, private readonly now: () => number = Date.now, private readonly webhook = 'webhook',
+  ) {}
 
   current(): string | null {
     const now = this.now();
@@ -58,16 +66,16 @@ export class CodesWebhookSetting {
     let url: string | null = null;
     let line: string;
     let warn = false;
-    if (this.path === undefined) line = 'discord codes: off (no --env file given)';
+    if (this.path === undefined) line = `${this.label}: off (no --env file given)`;
     else {
       try {
-        const parsed = parseCodesWebhookEnv(readFileSync(this.path, 'utf8'));
+        const parsed = parseWebhookEnv(readFileSync(this.path, 'utf8'), this.keyName);
         url = parsed.url;
         warn = parsed.problem !== undefined;
-        line = parsed.problem !== undefined ? `discord codes: off: ${parsed.problem}`
-          : url === null ? `discord codes: off (no ${KEY_NAME})` : 'discord codes: on (the #codes webhook is set)';
+        line = parsed.problem !== undefined ? `${this.label}: off: ${parsed.problem}`
+          : url === null ? `${this.label}: off (no ${this.keyName})` : `${this.label}: on (the ${this.webhook} is set)`;
       } catch (error) {
-        line = `discord codes: off (cannot read ${this.path}: ${(error as NodeJS.ErrnoException).code ?? (error as Error).message})`;
+        line = `${this.label}: off (cannot read ${this.path}: ${(error as NodeJS.ErrnoException).code ?? (error as Error).message})`;
       }
     }
     if (line !== this.lastLine) {
@@ -77,6 +85,13 @@ export class CodesWebhookSetting {
     }
     this.kept = { at: now, url };
     return url;
+  }
+}
+
+/** The #codes webhook. */
+export class CodesWebhookSetting extends WebhookSetting {
+  constructor(path: string | undefined, log: Logger, now: () => number = Date.now) {
+    super(path, log, KEY_NAME, 'discord codes', now, '#codes webhook');
   }
 }
 
@@ -211,12 +226,14 @@ function answerProblem(status: number, body: unknown, retryAfter: string | null)
 }
 
 /** Posts to the webhook `url()` gives (`?wait=true`, so Discord says whether the message was made). */
-export function webhookPoster(url: () => string | null, fetchFn: typeof fetch, timeoutMs = DISCORD_POST_TIMEOUT_MS): CodePoster {
+export function webhookPoster(
+  url: () => string | null, fetchFn: typeof fetch, timeoutMs = DISCORD_POST_TIMEOUT_MS, offProblem = DISCORD_OFF,
+): CodePoster {
   return {
     on: () => url() !== null,
     async post(message) {
       const target = url();
-      if (target === null) return { posted: false, problem: DISCORD_OFF };
+      if (target === null) return { posted: false, problem: offProblem };
       try {
         const res = await fetchFn(`${target}?wait=true`, {
           method: 'POST',

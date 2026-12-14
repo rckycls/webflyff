@@ -191,6 +191,7 @@ test('2026-11-17: sets a character\'s own level and an account\'s level, each in
   await expect(accounts.getByRole('heading', { name: 'player05', exact: true })).toBeVisible();
   const accountLevel = accounts.locator('label', { hasText: 'Account level' }).locator('select');
   await expect(accountLevel.locator('option', { hasText: /VIP \d \(/ })).toHaveCount(0);
+  await expect(accountLevel.locator('option', { hasText: 'Event GM (K)' })).toHaveCount(1); // 2026-12-10
   await accountLevel.selectOption('L');
   await accounts.getByLabel('Also its characters').uncheck();
   await accounts.getByRole('button', { name: 'Set account level', exact: true }).click();
@@ -205,6 +206,23 @@ test('2026-11-17: sets a character\'s own level and an account\'s level, each in
   const log = section(page, 'Log');
   await expect(log.getByRole('cell', { name: 'characters.authority', exact: true }).first()).toBeVisible();
   await expect(log.getByRole('cell', { name: 'accounts.authority', exact: true }).first()).toBeVisible();
+});
+
+test('2026-12-10: the Event GM tab shows what an Event GM did and gave, newest first, and not their plain chat', async ({ page }) => {
+  await openTab(page, 'Event GM');
+  const tab = section(page, 'Event GM');
+  await expect(tab.locator('select option')).toHaveText(['Walker27 (player27)']);
+  const rows = tab.locator('tbody tr');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText('Gave Alt:');
+  await expect(rows.nth(0).locator('li')).toHaveText(['Wooden Sword +10, Fire +5 x1']);
+  await expect(rows.nth(1)).toContainText('system Welcome to the event');
+  await expect(rows.nth(2)).toContainText('/createitem 21 1');
+  // a day with nothing
+  await tab.getByLabel('From').fill('2026-01-01');
+  await tab.getByLabel('To').fill('2026-01-02');
+  await tab.getByRole('button', { name: 'Show', exact: true }).click();
+  await expect(tab.getByRole('cell', { name: 'Nothing found.' })).toBeVisible();
 });
 
 /** 2026-12-09 (bot service): a made-up bot service status: 2 regions, 3 bots, one event. No real names. */

@@ -94,6 +94,8 @@ const READ_ACTIONS = [
   'codes.list', 'codes.get', 'codes.keys', 'codes.uses',
   // 2026-12-09 (bot service): the Bots tab's status
   'bots.status',
+  // 2026-12-10: the Event GM tab (it has no writes)
+  'eventgm.list', 'eventgm.log',
 ];
 /** The one action that carries a picture: a bigger body, read only with a live session. */
 const UPLOAD_ACTION = 'vip.qrAdd';

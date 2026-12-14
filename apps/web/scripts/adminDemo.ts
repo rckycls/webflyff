@@ -67,16 +67,26 @@ const store = new MemoryAdminStore({
     memoryAccount('Poreotix', { email: 'owner@example.com', authority: 'P' }),
     memoryAccount('tester1', { email: '<img src=x onerror=alert(1)>' }),
     memoryAccount('tester2'),
-    ...players.map((name, i) => memoryAccount(name, { email: `${name}@example.com`, authority: i % 7 === 3 ? VIP_LETTERS[(i / 7) | 0]! : i === 12 ? 'L' : 'F' })),
+    ...players.map((name, i) => memoryAccount(name, { email: `${name}@example.com`, authority: i % 7 === 3 ? VIP_LETTERS[(i / 7) | 0]! : i === 12 ? 'L' : i === 26 ? 'K' : 'F' })),
   ],
   characters: [
     memoryCharacter('0000001', 'Hero', 'Poreotix', { level: 60, gold: 1_500_000 }),
     memoryCharacter('0000002', 'Alt', 'tester1', { slot: 0 }),
     memoryCharacter('0000003', 'Busy', 'tester2', { online: true, level: 33 }),
     ...players.map((name, i) => memoryCharacter(String(i + 10).padStart(7, '0'), `Walker${String(i + 1).padStart(2, '0')}`, name, {
-      level: 1 + ((i * 7) % 120), job: i % 9, online: i % 5 === 0, authority: i === 20 ? 'B' : 'F',
+      level: 1 + ((i * 7) % 120), job: i % 9, online: i % 5 === 0, authority: i === 20 ? 'B' : i === 26 ? 'K' : 'F',
     })),
   ],
+  // 2026-12-10: the Event GM Walker27 (player27): two logged lines and a trade an hour ago
+  gmLines: [
+    { idPlayer: '0000036', at: new Date(now() - 70 * 60_000).toISOString(), words: '[EventGM] /createitem 21 1' },
+    { idPlayer: '0000036', at: new Date(now() - 65 * 60_000).toISOString(), words: '[EventGM] system Welcome to the event' },
+    { idPlayer: '0000036', at: new Date(now() - 64 * 60_000).toISOString(), words: 'plain chat, not shown' },
+  ],
+  trades: [{
+    tradeId: 1001, at: new Date(now() - 60 * 60_000).toISOString(), from: '0000036', toId: '0000002', penya: 0,
+    items: [{ itemId: 21, count: 1, upgrade: 10, element: 1, elementLevel: 5, randomOpt: '0' }],
+  }],
 }, now);
 
 // Support / VIP: two requests waiting (tester1's with a reference that holds markup, to show it stays text), one QR

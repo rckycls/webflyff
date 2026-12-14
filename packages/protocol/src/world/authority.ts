@@ -4,6 +4,9 @@
 // VIP1-VIP4 (vip-auth, 2026-11-17, the owner's request) are titles only: the servers treat them as AUTH_GENERAL in every
 // check (`GetAuthLevel`, patch `2026-11-17-vip-auth`). Their letters sit before 'F' ('D' is AUTH_OBSERVER's), so each
 // test against a letter after 'F' (the helper, the game masters...) gives them what it gives a player.
+//
+// Event GM (2026-12-10, the owner's request): the letter K, staff who host events. Below 'L', so it has no game master
+// right but its own list of commands (`EventGmCommandAllowed`, `WORLDSERVER/EventGmRules.h`). For whole accounts only.
 
 export const Authority = Object.freeze({
   OBSERVER: 'D',
@@ -11,6 +14,7 @@ export const Authority = Object.freeze({
   LOGCHATTING: 'G',
   JOURNALIST: 'H',
   HELPER: 'J',
+  EventGm: 'K',
   GAMEMASTER: 'L',
   GAMEMASTER2: 'M',
   GAMEMASTER3: 'N',
@@ -29,7 +33,7 @@ export const VIP_AUTHORITIES: readonly AuthorityLetter[] = Object.freeze([Author
 
 /** Each letter's title, as the admin panel shows it. */
 export const AUTHORITY_TITLES: Readonly<Record<AuthorityLetter, string>> = Object.freeze({
-  D: 'Observer', F: 'Player', G: 'Chat logger', H: 'Journalist', J: 'Helper', L: 'GM 1', M: 'GM 2', N: 'GM 3',
+  D: 'Observer', F: 'Player', G: 'Chat logger', H: 'Journalist', J: 'Helper', K: 'Event GM', L: 'GM 1', M: 'GM 2', N: 'GM 3',
   O: 'Operator', P: 'Admin', A: 'VIP 1', B: 'VIP 2', C: 'VIP 3', E: 'VIP 4',
 });
 
@@ -38,7 +42,7 @@ export const AUTHORITY_TITLES: Readonly<Record<AuthorityLetter, string>> = Objec
  * no VIP letters any more: the website gives and takes them from the VIP list (the panel's VIP tab, Give VIP).
  */
 export const SETTABLE_AUTHORITIES: readonly AuthorityLetter[] = Object.freeze([
-  Authority.GENERAL, Authority.HELPER,
+  Authority.GENERAL, Authority.HELPER, Authority.EventGm,
   Authority.GAMEMASTER, Authority.GAMEMASTER2, Authority.GAMEMASTER3, Authority.OPERATOR, Authority.ADMINISTRATOR,
 ]);
 

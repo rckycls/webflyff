@@ -5,6 +5,7 @@ import { ACCOUNT_ACTIONS } from './accounts';
 import { BOT_ACTIONS } from './bots';
 import { CHARACTER_ACTIONS } from './characters';
 import { CODE_ACTIONS } from './codes';
+import { EVENT_GM_ACTIONS } from './eventGm';
 import { LOG_ACTIONS } from './log';
 import { QUIZ_ACTIONS } from './quiz';
 import { SEND_ACTIONS } from './sends';
@@ -16,6 +17,7 @@ export const ADMIN_ACTIONS: Record<string, ActionHandler> = {
   ...BOT_ACTIONS,
   ...CHARACTER_ACTIONS,
   ...CODE_ACTIONS,
+  ...EVENT_GM_ACTIONS,
   ...LOG_ACTIONS,
   ...QUIZ_ACTIONS,
   ...SEND_ACTIONS,

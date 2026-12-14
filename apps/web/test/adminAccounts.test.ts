@@ -2,7 +2,7 @@ import { hashPassword } from '@flyffweb/protocol';
 import { expect, it } from 'vitest';
 import { ACCOUNT_ACTIONS } from '../src/admin/actions/accounts';
 import { dayText, MemoryAdminStore, memoryAccount, memoryCharacter } from './support/memoryAdminStore';
-import { testContext, testDeps } from './support/adminDeps';
+import { allPorts, testContext, testDeps } from './support/adminDeps';
 
 function setUp() {
   let deps: ReturnType<typeof testDeps>;
@@ -84,6 +84,75 @@ it('refuses VIP letters (2026-11-19: they come from the VIP tab), sets a level o
   expect(half.body.message).toMatch(/account's level was changed, but its characters' levels were not/);
   expect(s.store.accounts[1]!.authority).toBe('L');
   expect(s.store.log.slice(1).map((r) => [r.action, r.result])).toEqual([['accounts.authority', 'ok'], ['accounts.charactersAuthority', 'failed']]);
+});
+
+it('2026-12-10: Event GM (K) goes on the whole account: its characters too, whatever `characters` says', async () => {
+  const s = setUp();
+  const set = await act('accounts.authority', { account: 'tester1', authority: 'K', characters: false }, s);
+  expect(set).toMatchObject({ status: 200, body: { ok: true, characters: 1 } });
+  expect(s.store.accounts[1]!.authority).toBe('K');
+  expect(s.store.characters[1]!.authority).toBe('K');
+});
+
+/** An Event GM account with 2 characters that hold items and penya in every place (2026-12-10), and a player's. */
+function eventGmAccount(serversRunning: boolean) {
+  let deps: ReturnType<typeof testDeps>;
+  const full = { authority: 'K' as const, gold: 5000, bagItems: ['Guardian Sword'], bankItems: ['Lusaka Axe'], bankPenya: 700, mailItems: ['Scroll of SProtect'] };
+  const store = new MemoryAdminStore({
+    accounts: [memoryAccount('host1', { authority: 'K' }), memoryAccount('tester1')],
+    characters: [
+      memoryCharacter('0000001', 'Host', 'host1', { ...full }), memoryCharacter('0000002', 'Hostess', 'host1', { ...full, slot: 1, deleted: true }),
+      memoryCharacter('0000003', 'Alt', 'tester1', { ...full, authority: 'F' }),
+    ],
+    sends: [
+      { no: 1, idPlayer: '0000001', item: '21', count: 1, upgrade: 0, received: '2026-12-01T00:00:00.000Z', byPanel: true, billingNo: 'ADMIN1', delivered: false },
+      { no: 2, idPlayer: '0000001', item: '21', count: 1, upgrade: 0, received: '2026-12-01T00:00:00.000Z', byPanel: true, billingNo: 'ADMIN2', delivered: true },
+    ],
+  }, () => deps.now());
+  const openPorts = allPorts();
+  if (!serversRunning) for (const port of [7000, 24000, 7200, 3101]) openPorts.delete(port);
+  deps = testDeps({ store, openPorts });
+  return { deps, store, ctx: testContext(deps) };
+}
+const EMPTY = { gold: 0, bagItems: [], bankItems: [], bankPenya: 0, mailItems: [] };
+const FULL = { gold: 5000, bagItems: ['Guardian Sword'], bankItems: ['Lusaka Axe'], bankPenya: 700, mailItems: ['Scroll of SProtect'] };
+
+it('2026-12-10: an account that stops being an Event GM is emptied first, every character of it, then gets the new letter', async () => {
+  const s = eventGmAccount(false);
+  const set = await act('accounts.authority', { account: 'host1', authority: 'F', characters: false }, s);
+  expect(set).toMatchObject({ status: 200, body: { ok: true, characters: 2 } });
+  expect(s.store.accounts[0]!.authority).toBe('F');
+  for (const c of s.store.characters.slice(0, 2)) expect(c).toMatchObject({ ...EMPTY, authority: 'F' });
+  expect(s.store.characters[2]).toMatchObject(FULL); // another account's
+  // the item still on its way is gone, the delivered one's row (history) stays
+  expect(s.store.sends.map((x) => x.no)).toEqual([2]);
+  expect(s.store.log.map((r) => [r.action, r.result])).toEqual([['accounts.wipe', 'ok'], ['accounts.authority', 'ok'], ['accounts.charactersAuthority', 'ok']]);
+  expect(s.store.log[0]).toMatchObject({ account: 'host1', before: '{"authority":"K","characters":["Host","Hostess"]}', after: '{"characters":2}' });
+});
+
+it('2026-12-10: taking Event GM away needs the servers stopped: nothing is emptied and the letter stays', async () => {
+  const s = eventGmAccount(true);
+  const set = await act('accounts.authority', { account: 'host1', authority: 'F' }, s);
+  expect(set).toMatchObject({ status: 423, body: { error: 'locked', message: 'Database up, World up' } });
+  expect(s.store.accounts[0]!.authority).toBe('K');
+  for (const c of s.store.characters.slice(0, 2)) expect(c).toMatchObject({ ...FULL, authority: 'K' });
+  expect(s.store.log.map((r) => [r.action, r.result])).toEqual([['accounts.wipe', 'refused']]);
+});
+
+it('2026-12-10: the letter stays Event GM when the emptying fails', async () => {
+  const s = eventGmAccount(false);
+  s.store.failing.add('wipeAccountItems');
+  expect((await act('accounts.authority', { account: 'host1', authority: 'F' }, s)).status).toBe(500);
+  expect(s.store.accounts[0]!.authority).toBe('K');
+  expect(s.store.log.map((r) => [r.action, r.result])).toEqual([['accounts.wipe', 'failed']]);
+});
+
+it('2026-12-10: giving Event GM empties nothing and needs no stop; Event GM again is no change of letter', async () => {
+  const s = eventGmAccount(true);
+  expect((await act('accounts.authority', { account: 'tester1', authority: 'K' }, s)).status).toBe(200);
+  expect((await act('accounts.authority', { account: 'host1', authority: 'K' }, s)).status).toBe(200);
+  expect(s.store.calls).not.toContain('wipeAccountItems');
+  for (const c of s.store.characters) expect(c).toMatchObject({ ...FULL, authority: 'K' });
 });
 
 it('pages the account list 10 at a time with the total, filters it, and keeps pages until an edit drops them', async () => {

@@ -26,6 +26,8 @@ export interface AutoPlayHooks {
   now(): number;
   worldId(): number;
   inDuel(): boolean;
+  /** 2026-12-10 (custom, the owner's request): the own account is an Event GM's, which may not use Auto Play. */
+  eventGm?(): boolean;
   alive(): boolean;
   gauges(): Gauges;
   inventory(): ReadonlyMap<number, InventoryItem> | null;
@@ -288,6 +290,7 @@ export class AutoPlay {
   start(): boolean {
     const h = this.hooks;
     if (this.farm === 'running' && this.mode === 'farm') return true;
+    if (this.eventGmRefused()) return false;
     const refused = farmBlocked(h.worldId(), h.inDuel(), this.settings.openWorlds) ? 'not allowed here' : h.flying() ? 'flying' : !h.alive() ? 'you died'
       : this.outOfHours() ? 'weekly limit reached' : null;
     const self = h.self();
@@ -309,6 +312,7 @@ export class AutoPlay {
   startSupport(): boolean {
     const h = this.hooks;
     if (this.farm === 'running' && this.mode === 'support') return true;
+    if (this.eventGmRefused()) return false;
     const refused = supportBlocked(h.worldId(), h.inDuel()) ? 'not allowed here' : !h.alive() ? 'you died'
       : this.outOfHours() ? 'weekly limit reached' : this.settings.support.partnerPlayerId === 0 ? 'no partner' : null;
     const self = h.self();
@@ -321,6 +325,12 @@ export class AutoPlay {
     this.phase = 'supporting';
     h.say('Support started.');
     h.keepAwake(true);
+    return true;
+  }
+
+  private eventGmRefused(): boolean {
+    if (this.hooks.eventGm?.() !== true) return false;
+    this.hooks.say("Event GMs can't use Auto Play.");
     return true;
   }
 

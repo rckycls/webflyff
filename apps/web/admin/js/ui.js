@@ -174,7 +174,7 @@ export function banText(blockTime) {
  * list (VIP tab, Give VIP).
  */
 export const AUTHORITY_NAMES = {
-  F: 'Player', J: 'Helper', L: 'GM 1', M: 'GM 2', N: 'GM 3', O: 'Operator', P: 'Admin',
+  F: 'Player', J: 'Helper', K: 'Event GM', L: 'GM 1', M: 'GM 2', N: 'GM 3', O: 'Operator', P: 'Admin',
 };
 
 /** VIP 1-4 (A, B, C, E): titles only, a Player in the game; shown, never picked. */

@@ -72,7 +72,7 @@ try {
 } finally {
 	$connection.Close()
 }
-Write-Host 'Made: the login flyffweb_admin, its users in ACCOUNT_DBF and CHARACTER_01_DBF, the usp_Admin* procedures and ACCOUNT_DBF.dbo.WEB_ADMIN_LOG.'
+Write-Host 'Made: the login flyffweb_admin, its users in ACCOUNT_DBF, CHARACTER_01_DBF and LOGGING_01_DBF, the usp_Admin* procedures and ACCOUNT_DBF.dbo.WEB_ADMIN_LOG.'
 if ($windowsOnly -eq 1) {
 	Write-Warning 'This SQL Server takes Windows logins only, so flyffweb_admin cannot log in. Turn on "SQL Server and Windows Authentication mode" (server properties, Security) and restart SQL Server.'
 }

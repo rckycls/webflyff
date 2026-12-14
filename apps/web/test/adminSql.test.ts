@@ -14,6 +14,10 @@ const PROCEDURES = [
   'usp_AdminCharacterUndelete', 'usp_AdminItemSend', 'usp_AdminItemSendList', 'usp_AdminItemSendCancel',
   // 2026-11-17: the paged lists and one character's authority letter
   'usp_AdminAccountPage', 'usp_AdminCharacterPage', 'usp_AdminCharacterAuthority',
+  // 2026-12-10: an account that stops being an Event GM is emptied
+  'usp_AdminWipeAccountItems',
+  // 2026-12-10: the Event GM tab
+  'usp_AdminEventGmCharacters', 'usp_AdminEventGmLog',
 ];
 
 /** A procedure's text in admin-login.sql, comments taken out. */
@@ -26,11 +30,75 @@ function procedure(name: string): string {
 it('takes the panel\'s letters, not the VIP ones (2026-11-19: they come from the VIP list), compared as bytes (a lower-case one would be past P)', () => {
   for (const name of ['usp_AdminSetLoginAuthority', 'usp_AdminSetCharacterAuthority', 'usp_AdminCharacterAuthority']) {
     const text = procedure(name);
-    expect(text).toContain('CAST(@authority AS binary(1)) NOT IN (0x46, 0x4A, 0x4C, 0x4D, 0x4E, 0x4F, 0x50)');
+    expect(text).toContain('CAST(@authority AS binary(1)) NOT IN (0x46, 0x4A, 0x4B, 0x4C, 0x4D, 0x4E, 0x4F, 0x50)');
     expect(text).not.toMatch(/0x41|0x42|0x43|0x45/);
     expect(text).toContain('SELECT -1 AS changed');
   }
   expect(procedure('usp_AdminCharacterAuthority')).toMatch(/WHERE m_idPlayer = @idPlayer AND serverindex = '01'/);
+});
+
+/** The parts BB_EventGm.ps1 runs on a server whose panel is already installed (2026-12-10). */
+function eventGmBlocks(): string[] {
+  return [...sql.matchAll(/^-- EventGM begin\r?\n([\s\S]*?)^-- EventGM end/gm)].map((m) => m[1]!);
+}
+
+it('2026-12-10: each Event GM procedure is inside EventGM markers with its grant; each block names its database', () => {
+  const blocks = eventGmBlocks();
+  expect(sql.match(/^-- EventGM begin/gm)).toHaveLength(blocks.length);
+  for (const block of blocks) expect(block).toMatch(/^USE \[\w+\]\r?\nGO\r?\n/);
+  const all = blocks.join('\n');
+  for (const name of ['usp_AdminSetLoginAuthority', 'usp_AdminSetCharacterAuthority', 'usp_AdminCharacterAuthority', 'usp_AdminWipeAccountItems', 'usp_AdminEventGmCharacters', 'usp_AdminEventGmLog']) {
+    expect(all).toContain(`CREATE PROCEDURE dbo.${name}`);
+    expect(all).toContain(`GRANT EXECUTE ON OBJECT::dbo.${name} TO [flyffweb_admin]`);
+    // dropping a procedure drops its grant: each is given once, in its own block
+    expect(code.split(`OBJECT::dbo.${name} TO`)).toHaveLength(2);
+  }
+});
+
+it('2026-12-10: the Event GM wipe empties each place items and penya are kept, for that account\'s characters only, all or nothing', () => {
+  const text = procedure('usp_AdminWipeAccountItems').replace(/\s+/g, ' ').trim();
+  expect(text).toContain("FROM dbo.CHARACTER_TBL WHERE account = @account AND serverindex = '01'");
+  expect(text).toMatch(/SET XACT_ABORT ON .*BEGIN TRANSACTION .*COMMIT TRANSACTION/);
+  const set = (table: string) => new RegExp(`UPDATE t SET ((?:(?!UPDATE t).)*?) FROM dbo\\.${table} t JOIN @ids i ON i\\.m_idPlayer = t\\.(m_idPlayer|idPlayer) WHERE t\\.serverindex = '01'`).exec(text)?.[1];
+  // an empty list is '$', as a new character's row has (Database.sql)
+  expect(set('INVENTORY_TBL')).toBe("m_Inventory = '$', m_apIndex = '$', m_adwEquipment = '$', m_dwObjIndex = '$'");
+  expect(set('INVENTORY_EXT_TBL')).toBe("m_extInventory = '$', m_InventoryPiercing = '$', szInventoryPet = '$'");
+  expect(set('tblPocket')).toBe("szItem = '$', szIndex = '$', szObjIndex = '$'");
+  expect(set('tblPocketExt')).toBe("szExt = '$', szPiercing = '$', szPet = '$'");
+  expect(set('BANK_TBL')).toBe("m_Bank = '$', m_apIndex_Bank = '$', m_dwObjIndex_Bank = '$', m_dwGoldBank = 0");
+  expect(set('BANK_EXT_TBL')).toBe("m_extBank = '$', m_BankPiercing = '$', szBankPet = '$'");
+  expect(set('CHARACTER_TBL')).toBe('m_dwGold = 0, m_dwPetId = -1, m_dwRideItemIdx = 0');
+  expect(text).toContain("DELETE t FROM dbo.MAIL_TBL t JOIN @ids i ON i.m_idPlayer = t.idReceiver WHERE t.serverindex IN ('01', '51')");
+  expect(text).toContain("DELETE t FROM dbo.ITEM_SEND_TBL t JOIN @ids i ON i.m_idPlayer = t.m_idPlayer WHERE t.serverindex = '01' AND t.ItemFlag = 0");
+  expect(text).toMatch(/SELECT COUNT\(\*\) AS changed FROM @ids$/);
+});
+
+it('2026-12-10: the Event GM log reads the tagged lines, and the items the Event GM GAVE (tblTradeItemLog names the giver); never an IP address', () => {
+  const text = procedure('usp_AdminEventGmLog').replace(/\s+/g, ' ');
+  expect(text).not.toContain('PlayerIP');
+  expect(text).toContain("m_szWords LIKE '[[]EventGM] %'");
+  expect(text).toContain('i.idPlayer = @idPlayer'); // the giver of an item row
+  expect(text).toContain('o.idPlayer <> @idPlayer'); // the other side: its TradeGold is the penya it received
+  expect(text).toContain('o.TradeGold AS penya');
+  expect([...text.matchAll(/TOP \((\d+)\)/g)].map((m) => m[1])).toEqual(['500', '500']);
+  // its part of the file makes the login's user in the log database
+  const block = eventGmBlocks().find((b) => b.includes('usp_AdminEventGmLog'))!;
+  expect(block).toMatch(/^USE \[LOGGING_01_DBF\]/);
+  expect(block).toContain('CREATE USER [flyffweb_admin] FOR LOGIN [flyffweb_admin]');
+});
+
+it('2026-12-14: the Discord posts ask for the trades alone, and both log tables have an index to find a minute by', () => {
+  const text = procedure('usp_AdminEventGmLog').replace(/\s+/g, ' ');
+  expect(text).toContain('@to datetime, @tradesOnly bit = 0');
+  // the GM chat is read only for the panel's list
+  expect(text).toMatch(/IF @tradesOnly = 0 SELECT TOP \(500\) [^;]*? FROM dbo\.LOG_GAMEMASTER_TBL/);
+  const block = eventGmBlocks().find((b) => b.includes('usp_AdminEventGmLog'))!.replace(/\s+/g, ' ');
+  for (const [table, name, columns] of [
+    ['LOG_GAMEMASTER_TBL', 'IX_LOG_GAMEMASTER_TBL_player_date', 'm_idPlayer, s_date'], ['tblTradeLog', 'IX_tblTradeLog_TradeDt', 'TradeDt'],
+  ]) {
+    // made once: the file is run again at each update
+    expect(block).toContain(`IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'${name}' AND object_id = OBJECT_ID(N'dbo.${table}')) CREATE INDEX ${name} ON dbo.${table} (${columns})`);
+  }
 });
 
 it('pages with OFFSET / FETCH and gives the total, in both lists', () => {
@@ -47,12 +115,12 @@ it('pages with OFFSET / FETCH and gives the total, in both lists', () => {
   }
 });
 
-it('checks the new procedures in admin-check.sql, 10 PASS lines', () => {
+it('checks the new procedures in admin-check.sql, 11 PASS lines', () => {
   const check = readFileSync(fileURLToPath(new URL('../sql/admin-check.sql', import.meta.url)), 'utf8');
-  for (const name of ['usp_AdminAccountPage', 'usp_AdminCharacterPage', 'usp_AdminCharacterAuthority', 'usp_AdminSetLoginAuthority', 'usp_AdminSetCharacterAuthority']) {
+  for (const name of ['usp_AdminAccountPage', 'usp_AdminCharacterPage', 'usp_AdminCharacterAuthority', 'usp_AdminSetLoginAuthority', 'usp_AdminSetCharacterAuthority', 'usp_AdminWipeAccountItems', 'usp_AdminEventGmCharacters', 'usp_AdminEventGmLog']) {
     expect(check).toContain(name);
   }
-  expect([...check.matchAll(/PRINT 'PASS (\d+):/g)].map((m) => Number(m[1]))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  expect([...check.matchAll(/PRINT 'PASS (\d+):/g)].map((m) => Number(m[1]))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
   // 2026-11-19 (VIP perks): check 10 expects the VIP letters refused, a panel letter taken
   const ten = check.slice(check.indexOf('-- 10.'), check.indexOf('DROP TABLE #auth'));
   expect(ten).toContain("@authority = 'J'");
@@ -90,7 +158,7 @@ it('builds no SQL from text', () => {
 it('escapes LIKE wildcards in every prefix search', () => {
   const likes = [...code.matchAll(/\bLIKE\s+([^\s]+)/gi)].map((m) => m[1]!);
   expect(likes.length).toBeGreaterThan(0);
-  for (const pattern of likes) expect(pattern).toMatch(/^@\w*(pattern|Pattern|Like)\b|^'ADMIN%'$/);
+  for (const pattern of likes) expect(pattern).toMatch(/^@\w*(pattern|Pattern|Like)\b|^'ADMIN%'$|^'\[\[\]EventGM\]$/); // the last: the Event GM log's fixed tag
 });
 
 it('2026-12-02 (owner): the Send tab\'s items are ordinary, m_bCharged 1 (the Database server reads 0 as premium)', () => {

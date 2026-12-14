@@ -547,7 +547,7 @@ cd "$FlyffWeb\apps\web\sql"
 powershell -ExecutionPolicy Bypass -File .\Install-AdminLogin.ps1
 ```
 
-It asks twice for a new password for `flyffweb_admin` (12 characters or more; you need it in point 4). Success: `Check passed: flyffweb_admin logged in on 127.0.0.1,1433 ...`. Then open `admin-check.sql` (same folder) in SQL Server Management Studio, connected **as `flyffweb_admin`** (SQL Server Authentication), and run it: it prints 10 lines, and every one must start with `PASS`.
+It asks twice for a new password for `flyffweb_admin` (12 characters or more; you need it in point 4). Success: `Check passed: flyffweb_admin logged in on 127.0.0.1,1433 ...`. Then open `admin-check.sql` (same folder) in SQL Server Management Studio, connected **as `flyffweb_admin`** (SQL Server Authentication), and run it: it prints 11 lines, and every one must start with `PASS`.
 
 3. **Your panel login.** In `$FlyffWeb`:
 

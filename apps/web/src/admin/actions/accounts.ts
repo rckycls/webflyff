@@ -11,6 +11,7 @@ import type { AccountRow, Authority, Page } from '../adminStore';
 import { runAudited } from '../audit';
 import { PAGE_SIZE, withStale } from '../pageCache';
 import type { AccountFilter, Stale } from '../pageCache';
+import { characterEditsOpen } from '../serverState';
 import { dateInput, invalid, localDay, okReply, pageField, reply, textField } from './fields';
 
 const isAuthority = (letter: unknown): letter is Authority => typeof letter === 'string' && (AUTHORITIES as readonly string[]).includes(letter);
@@ -153,9 +154,31 @@ const email: ActionHandler = async (body, ctx, deps) => {
 };
 
 /**
+ * 2026-12-10 (custom, the owner's request): empties every character of an Event GM account before it becomes anything
+ * else. A character edit, so only while the servers are stopped: the Database server would write its copy back.
+ */
+async function wipeItems(row: AccountRow, ctx: AdminContext, deps: AdminDeps): Promise<HttpAnswer> {
+  let characters: unknown;
+  try {
+    characters = (await deps.store.searchCharacters({ account: row.account })).map((c) => c.name);
+  } catch {
+    characters = 'not read';
+  }
+  return runAudited(deps, ctx, { action: 'accounts.wipe', account: row.account, before: { authority: row.authority, characters } }, async () => {
+    const lock = await characterEditsOpen(deps);
+    if (!lock.open) return { answer: reply(423, { error: 'locked', message: lock.seen }), result: 'refused', after: { locked: lock.seen } };
+    const emptied = await deps.store.wipeAccountItems(row.account);
+    return { answer: okReply({ characters: emptied }), result: 'ok', after: { characters: emptied } };
+  });
+}
+
+/**
  * The account's own authority letter (`m_chLoginAuthority`), then, unless `characters` is false, the same letter on
  * every character of the account (`m_chAuthority`). Each is its own audit row, so the log says which one was done when
  * the second fails. Both are read at the next login (the account's wins in the game unless it is a player or a VIP).
+ * 2026-12-10 (custom, the owner's request): Event GM (K) goes on, and comes off, the whole account: a character left
+ * with the K letter on a player's account would still play as an Event GM. An account that stops being an Event GM is
+ * emptied first (wipeItems), so nothing it made reaches the players.
  */
 const authority: ActionHandler = async (body, ctx, deps) => {
   const row = await target(body, deps);
@@ -163,8 +186,12 @@ const authority: ActionHandler = async (body, ctx, deps) => {
   const letter = body.authority;
   if (!isAuthority(letter)) return invalid('authority');
   if (body.characters !== undefined && typeof body.characters !== 'boolean') return invalid('characters');
-  const alsoCharacters = body.characters !== false;
+  const alsoCharacters = body.characters !== false || letter === 'K' || row.authority === 'K';
 
+  if (row.authority === 'K' && letter !== 'K') {
+    const wiped = await wipeItems(row, ctx, deps);
+    if (wiped.status !== 200) return wiped;
+  }
   const first = await runAudited(deps, ctx, { action: 'accounts.authority', account: row.account, before: { authority: row.authority } }, async () => (
     (await deps.store.setLoginAuthority(row.account, letter))
       ? { answer: okReply({ characters: 0 }), result: 'ok', after: { authority: letter } }

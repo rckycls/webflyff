@@ -11,6 +11,10 @@
 -- Every procedure takes typed parameters and builds no SQL from text. Prefix searches escape [ % _ first. The
 -- server index is always '01'. Procedures are dropped and made again (this works on every SQL Server version), so
 -- their grants are given again at the end of each database's part.
+--
+-- 2026-12-10 (custom, the owner's request): the parts between "EventGM begin" and "EventGM end" lines are what the
+-- Event GM letter adds or changes. deploy\BB_EventGm.ps1 runs only those on a server that has the panel, so the
+-- login's password stays as it is; each names its own database.
 
 USE [ACCOUNT_DBF]
 GO
@@ -162,7 +166,10 @@ UPDATE dbo.ACCOUNT_TBL_DETAIL SET email = @email WHERE account = @account
 SELECT @@ROWCOUNT AS changed
 GO
 
--- F player, J helper, L/M/N GM 1-3, (2026-11-19: no VIP 1-4 letters A/B/C/E here: the website gives and takes them from
+-- EventGM begin
+USE [ACCOUNT_DBF]
+GO
+-- F player, J helper, K Event GM (2026-12-10, custom), L/M/N GM 1-3, (2026-11-19: no VIP 1-4 letters A/B/C/E here: the website gives and takes them from
 -- the VIP list, vip.sql) O operator, P administrator (Source/_Common/authorization.h). The letters are compared as written (BINARY), so a
 -- lower-case one is refused.
 IF OBJECT_ID(N'dbo.usp_AdminSetLoginAuthority', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminSetLoginAuthority
@@ -171,7 +178,7 @@ CREATE PROCEDURE dbo.usp_AdminSetLoginAuthority
 	@account varchar(32), @authority char(1)
 AS
 SET NOCOUNT ON
-IF @authority IS NULL OR CAST(@authority AS binary(1)) NOT IN (0x46, 0x4A, 0x4C, 0x4D, 0x4E, 0x4F, 0x50)
+IF @authority IS NULL OR CAST(@authority AS binary(1)) NOT IN (0x46, 0x4A, 0x4B, 0x4C, 0x4D, 0x4E, 0x4F, 0x50)
 BEGIN
 	SELECT -1 AS changed
 	RETURN
@@ -179,6 +186,7 @@ END
 UPDATE dbo.ACCOUNT_TBL_DETAIL SET m_chLoginAuthority = @authority WHERE account = @account
 SELECT @@ROWCOUNT AS changed
 GO
+-- EventGM end
 
 -- A ban: LOGIN_STR refuses a login while BlockTime >= today. NULL means unban: yesterday, as a new account has.
 -- A date must be today or later, or 99991231 (forever); anything else is refused with -1.
@@ -227,14 +235,22 @@ GRANT EXECUTE ON OBJECT::dbo.usp_AdminAccountPage TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminAccountGet TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminSetPassword TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminSetEmail TO [flyffweb_admin]
-GRANT EXECUTE ON OBJECT::dbo.usp_AdminSetLoginAuthority TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminSetBlockTime TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_CreateNewAccount TO [flyffweb_admin]
 GO
+-- EventGM begin
+USE [ACCOUNT_DBF]
+GO
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminSetLoginAuthority TO [flyffweb_admin]
+GO
+-- EventGM end
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- Characters (CHARACTER_01_DBF)
 -- ---------------------------------------------------------------------------------------------------------------
+USE [CHARACTER_01_DBF]
+GO
+-- EventGM begin
 USE [CHARACTER_01_DBF]
 GO
 IF OBJECT_ID(N'dbo.usp_AdminSetCharacterAuthority', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminSetCharacterAuthority
@@ -243,7 +259,7 @@ CREATE PROCEDURE dbo.usp_AdminSetCharacterAuthority
 	@account varchar(32), @authority char(1)
 AS
 SET NOCOUNT ON
-IF @authority IS NULL OR CAST(@authority AS binary(1)) NOT IN (0x46, 0x4A, 0x4C, 0x4D, 0x4E, 0x4F, 0x50)
+IF @authority IS NULL OR CAST(@authority AS binary(1)) NOT IN (0x46, 0x4A, 0x4B, 0x4C, 0x4D, 0x4E, 0x4F, 0x50)
 BEGIN
 	SELECT -1 AS changed
 	RETURN
@@ -260,7 +276,7 @@ CREATE PROCEDURE dbo.usp_AdminCharacterAuthority
 	@idPlayer char(7), @authority char(1)
 AS
 SET NOCOUNT ON
-IF @authority IS NULL OR CAST(@authority AS binary(1)) NOT IN (0x46, 0x4A, 0x4C, 0x4D, 0x4E, 0x4F, 0x50)
+IF @authority IS NULL OR CAST(@authority AS binary(1)) NOT IN (0x46, 0x4A, 0x4B, 0x4C, 0x4D, 0x4E, 0x4F, 0x50)
 BEGIN
 	SELECT -1 AS changed
 	RETURN
@@ -268,6 +284,44 @@ END
 UPDATE dbo.CHARACTER_TBL SET m_chAuthority = @authority WHERE m_idPlayer = @idPlayer AND serverindex = '01'
 SELECT @@ROWCOUNT AS changed
 GO
+
+-- 2026-12-10 (custom, the owner's request): empties every character of an account that stops being an Event GM (deleted
+-- ones too): bags, worn items, pocket bags, banks, mails, items on their way and penya, all or nothing. '$' is an
+-- empty list, as a new character's row has it (the server then uses an empty bag's own order). Items already delivered
+-- (ItemFlag 1) are only history and stay. The panel runs it only while the Database and World servers are stopped:
+-- they keep characters and mails in memory.
+IF OBJECT_ID(N'dbo.usp_AdminWipeAccountItems', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminWipeAccountItems
+GO
+CREATE PROCEDURE dbo.usp_AdminWipeAccountItems
+	@account varchar(32)
+AS
+SET NOCOUNT ON
+SET XACT_ABORT ON
+DECLARE @ids TABLE (m_idPlayer char(7) NOT NULL PRIMARY KEY)
+BEGIN TRANSACTION
+INSERT @ids SELECT DISTINCT m_idPlayer FROM dbo.CHARACTER_TBL WHERE account = @account AND serverindex = '01' AND m_idPlayer IS NOT NULL
+UPDATE t SET m_Inventory = '$', m_apIndex = '$', m_adwEquipment = '$', m_dwObjIndex = '$'
+	FROM dbo.INVENTORY_TBL t JOIN @ids i ON i.m_idPlayer = t.m_idPlayer WHERE t.serverindex = '01'
+UPDATE t SET m_extInventory = '$', m_InventoryPiercing = '$', szInventoryPet = '$'
+	FROM dbo.INVENTORY_EXT_TBL t JOIN @ids i ON i.m_idPlayer = t.m_idPlayer WHERE t.serverindex = '01'
+UPDATE t SET szItem = '$', szIndex = '$', szObjIndex = '$'
+	FROM dbo.tblPocket t JOIN @ids i ON i.m_idPlayer = t.idPlayer WHERE t.serverindex = '01'
+UPDATE t SET szExt = '$', szPiercing = '$', szPet = '$'
+	FROM dbo.tblPocketExt t JOIN @ids i ON i.m_idPlayer = t.idPlayer WHERE t.serverindex = '01'
+UPDATE t SET m_Bank = '$', m_apIndex_Bank = '$', m_dwObjIndex_Bank = '$', m_dwGoldBank = 0
+	FROM dbo.BANK_TBL t JOIN @ids i ON i.m_idPlayer = t.m_idPlayer WHERE t.serverindex = '01'
+UPDATE t SET m_extBank = '$', m_BankPiercing = '$', szBankPet = '$'
+	FROM dbo.BANK_EXT_TBL t JOIN @ids i ON i.m_idPlayer = t.m_idPlayer WHERE t.serverindex = '01'
+-- no pet out and no board ridden: their items are gone
+UPDATE t SET m_dwGold = 0, m_dwPetId = -1, m_dwRideItemIdx = 0
+	FROM dbo.CHARACTER_TBL t JOIN @ids i ON i.m_idPlayer = t.m_idPlayer WHERE t.serverindex = '01'
+-- '51': mails a tool has put in and the Database server has not taken up yet
+DELETE t FROM dbo.MAIL_TBL t JOIN @ids i ON i.m_idPlayer = t.idReceiver WHERE t.serverindex IN ('01', '51')
+DELETE t FROM dbo.ITEM_SEND_TBL t JOIN @ids i ON i.m_idPlayer = t.m_idPlayer WHERE t.serverindex = '01' AND t.ItemFlag = 0
+COMMIT TRANSACTION
+SELECT COUNT(*) AS changed FROM @ids
+GO
+-- EventGM end
 
 IF OBJECT_ID(N'dbo.usp_AdminCharacterSearch', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminCharacterSearch
 GO
@@ -535,8 +589,6 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'flyffweb_admin')
 	CREATE USER [flyffweb_admin] FOR LOGIN [flyffweb_admin]
 GO
-GRANT EXECUTE ON OBJECT::dbo.usp_AdminSetCharacterAuthority TO [flyffweb_admin]
-GRANT EXECUTE ON OBJECT::dbo.usp_AdminCharacterAuthority TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminCharacterSearch TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminCharacterPage TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminCharacterGet TO [flyffweb_admin]
@@ -550,3 +602,91 @@ GRANT EXECUTE ON OBJECT::dbo.usp_AdminItemSend TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminItemSendList TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminItemSendCancel TO [flyffweb_admin]
 GO
+-- EventGM begin
+USE [CHARACTER_01_DBF]
+GO
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminSetCharacterAuthority TO [flyffweb_admin]
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminCharacterAuthority TO [flyffweb_admin]
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminWipeAccountItems TO [flyffweb_admin]
+GO
+-- EventGM end
+
+-- EventGM begin
+USE [CHARACTER_01_DBF]
+GO
+-- 2026-12-10 (custom): the Event GM tab's picker: every Event GM character (letter K), deleted ones too
+IF OBJECT_ID(N'dbo.usp_AdminEventGmCharacters', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminEventGmCharacters
+GO
+CREATE PROCEDURE dbo.usp_AdminEventGmCharacters
+AS
+SET NOCOUNT ON
+SELECT m_idPlayer AS idPlayer, m_szName AS name, account
+FROM dbo.CHARACTER_TBL
+WHERE serverindex = '01' AND m_chAuthority = 'K'
+ORDER BY m_szName, m_idPlayer
+GO
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminEventGmCharacters TO [flyffweb_admin]
+GO
+-- EventGM end
+
+-- ===============================================================================================================
+-- LOGGING_01_DBF (2026-12-10): the Event GM log
+-- ===============================================================================================================
+-- EventGM begin
+USE [LOGGING_01_DBF]
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'flyffweb_admin')
+	CREATE USER [flyffweb_admin] FOR LOGIN [flyffweb_admin]
+GO
+-- What one Event GM did from @from to @to (UTC, @to not included; the tables hold this machine's time), two lists:
+-- 1. the lines the World logged with the tag [EventGM] (their other lines are plain GM chat);
+-- 2. their trades, a row for each item they gave (one row with a null itemId when they gave none).
+-- Who gave what (World MoverItem.cpp TradeLastConfirm, Database DbManagerLog.cpp LogItem): tblTradeItemLog.idPlayer is
+-- the one who GAVE the item, but tblTradeDetailLog.TradeGold is the penya that character RECEIVED. So the penya the
+-- Event GM gave is in the other side's row.
+-- The website's Discord posts (#gm-trades) ask for the trades alone, every minute (@tradesOnly = 1: only list 2). Stock has no
+-- index to find a minute by in either table, so each question would read all of it: the two indexes below.
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_LOG_GAMEMASTER_TBL_player_date' AND object_id = OBJECT_ID(N'dbo.LOG_GAMEMASTER_TBL'))
+	CREATE INDEX IX_LOG_GAMEMASTER_TBL_player_date ON dbo.LOG_GAMEMASTER_TBL (m_idPlayer, s_date)
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_tblTradeLog_TradeDt' AND object_id = OBJECT_ID(N'dbo.tblTradeLog'))
+	CREATE INDEX IX_tblTradeLog_TradeDt ON dbo.tblTradeLog (TradeDt)
+GO
+IF OBJECT_ID(N'dbo.usp_AdminEventGmLog', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminEventGmLog
+GO
+CREATE PROCEDURE dbo.usp_AdminEventGmLog
+	@idPlayer char(7), @from datetime, @to datetime, @tradesOnly bit = 0
+AS
+SET NOCOUNT ON
+DECLARE @shift int, @localFrom datetime, @localTo datetime
+SET @shift = DATEDIFF(minute, GETUTCDATE(), GETDATE())
+SET @localFrom = DATEADD(minute, @shift, @from)
+SET @localTo = DATEADD(minute, @shift, @to)
+
+IF @tradesOnly = 0
+SELECT TOP (500)
+	DATEADD(minute, -@shift, CONVERT(datetime, LEFT(s_date, 8) + ' ' + SUBSTRING(s_date, 9, 2) + ':' + SUBSTRING(s_date, 11, 2) + ':' + SUBSTRING(s_date, 13, 2))) AS at,
+	RTRIM(m_szWords) AS words
+FROM dbo.LOG_GAMEMASTER_TBL
+WHERE m_idPlayer = @idPlayer AND serverindex = '01' AND m_szWords LIKE '[[]EventGM] %'
+	AND s_date >= CONVERT(char(8), @localFrom, 112) + REPLACE(CONVERT(char(8), @localFrom, 108), ':', '')
+	AND s_date < CONVERT(char(8), @localTo, 112) + REPLACE(CONVERT(char(8), @localTo, 108), ':', '')
+ORDER BY s_date DESC, SEQ DESC
+
+SELECT t.TradeID AS tradeId, DATEADD(minute, -@shift, t.TradeDt) AS at, o.idPlayer AS toId, o.TradeGold AS penya,
+	i.ItemIndex AS itemId, i.ItemCnt AS count, i.AbilityOpt AS upgrade, i.ItemResist AS element,
+	i.ResistAbilityOpt AS elementLevel, CONVERT(varchar(20), i.RandomOpt) AS randomOpt
+FROM (
+	SELECT TOP (500) l.TradeID, l.serverindex, l.TradeDt
+	FROM dbo.tblTradeLog l
+	JOIN dbo.tblTradeDetailLog d ON d.TradeID = l.TradeID AND d.serverindex = l.serverindex AND d.idPlayer = @idPlayer
+	WHERE l.serverindex = '01' AND l.TradeDt >= @localFrom AND l.TradeDt < @localTo
+	ORDER BY l.TradeDt DESC, l.TradeID DESC
+) t
+JOIN dbo.tblTradeDetailLog o ON o.TradeID = t.TradeID AND o.serverindex = t.serverindex AND o.idPlayer <> @idPlayer
+LEFT JOIN dbo.tblTradeItemLog i ON i.TradeID = t.TradeID AND i.serverindex = t.serverindex AND i.idPlayer = @idPlayer
+ORDER BY t.TradeDt DESC, t.TradeID DESC, i.ItemIndex, i.ItemSerialNum
+GO
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminEventGmLog TO [flyffweb_admin]
+GO
+-- EventGM end

@@ -25,6 +25,8 @@ const SHAPES = {
   refresh: [['path', { d: 'M20 11a8 8 0 1 0-2.3 5.7' }], ['path', { d: 'M20 4v7h-7' }]],
   vip: [['path', { d: 'M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z' }]],
   quiz: [['circle', { cx: '12', cy: '12', r: '9' }], ['path', { d: 'M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.9-1.1 1.8M12 17h.01' }]],
+  // 2026-12-10: a flag (the Event GM log)
+  eventgm: [['path', { d: 'M5 21V4M5 4h13l-3 4.5 3 4.5H5' }]],
   // 2026-12-09 (bot service): a robot head
   bot: [['rect', { x: '4', y: '8', width: '16', height: '12', rx: '3' }], ['path', { d: 'M12 8V4M12 4h.01M2 13v3M22 13v3' }],
     ['path', { d: 'M9 13h.01M15 13h.01M9.5 17h5' }]],

@@ -4,9 +4,10 @@ import { parseArgs } from 'node:util';
 import { ADMIN_ACTIONS } from './admin/actions';
 import { loadItemCatalog } from './admin/itemCatalog';
 import { sqlAdminStore } from './admin/sqlAdminStore';
+import { GM_TRADES_EVERY_MS, GM_TRADES_KEY, GmTradesPoster, gmTradesPath, loadTidTexts } from './admin/gmTradesDiscord';
 import { probeState } from './admin/serverState';
 import { startAdmin } from './admin/startAdmin';
-import { CodesWebhookSetting, webhookPoster } from './codes/discordCodes';
+import { CodesWebhookSetting, WebhookSetting, webhookPoster } from './codes/discordCodes';
 import { BotsSecretSetting, botsClient } from './admin/botsApi';
 import { parseWebConfig, type WebConfig } from './config';
 import { DiscordCache, loadDiscord } from './discord';
@@ -126,10 +127,11 @@ if (config.admin !== undefined) codesWebhook.current(); // its state in the log 
 // 2026-12-09 (bot service): the Bots tab reaches the bot service with TOWNBOTS_CONTROL_SECRET from the --env file
 const botsSecret = new BotsSecretSetting(envPath, consoleLogger);
 if (config.admin !== undefined) botsSecret.current();
+const itemCatalog = config.admin === undefined ? [] : loadItemCatalog(config.admin.assetsDir, (line) => consoleLogger.warn(line));
 void startAdmin(config, consoleLogger, () => {
   adminStore = sqlAdminStore(config.sql, config.admin!.sql);
   return adminStore;
-}, config.admin === undefined ? [] : loadItemCatalog(config.admin.assetsDir, (line) => consoleLogger.warn(line)), ADMIN_ACTIONS, vip.admin, vip.quizAdmin,
+}, itemCatalog, ADMIN_ACTIONS, vip.admin, vip.quizAdmin,
 webhookPoster(() => codesWebhook.current(), fetch), peaks,
 config.admin === undefined ? undefined : botsClient(config.admin.bots, () => botsSecret.current()))
   .then((started) => { adminServer = started; });
@@ -149,8 +151,23 @@ const peakTimer = setInterval(() => {
 }, PEAK_EVERY_MS);
 peakTimer.unref();
 
+// 2026-12-10: every Event GM (letter K) trade posted to Discord #gm-trades while the --env file has
+// DISCORD_GMTRADES_WEBHOOK_URL (admin/gmTradesDiscord.ts). The trades come from the panel's store, so only with the panel.
+let gmTradesTimer: NodeJS.Timeout | undefined;
+if (config.admin !== undefined) {
+  const gmTradesWebhook = new WebhookSetting(envPath, consoleLogger, GM_TRADES_KEY, 'discord gm trades');
+  gmTradesWebhook.current(); // its state in the log from the start
+  const itemNames = new Map(itemCatalog.map((item) => [item.id, item.name]));
+  const gmTrades = new GmTradesPoster(() => (adminServer === undefined ? undefined : adminStore),
+    webhookPoster(() => gmTradesWebhook.current(), fetch), (id) => itemNames.get(id) ?? `item ${id}`,
+    loadTidTexts(config.admin.assetsDir, (line) => consoleLogger.warn(line)), gmTradesPath(signUpsPath), consoleLogger);
+  gmTradesTimer = setInterval(() => void gmTrades.tick(), GM_TRADES_EVERY_MS);
+  gmTradesTimer.unref();
+}
+
 const stop = (): void => {
   clearInterval(peakTimer);
+  clearInterval(gmTradesTimer);
   server.close();
   server.closeAllConnections();
   adminServer?.close();

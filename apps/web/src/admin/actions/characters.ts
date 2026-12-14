@@ -154,7 +154,8 @@ const undelete: ActionHandler = async (body, ctx, deps) => onCharacter(body, ctx
 
 /**
  * One character's own authority letter. No stop needed (read fresh at each entry into the game); it counts in the game
- * only while the account's letter is a player's or a VIP's (`gameAuthority`).
+ * only while the account's letter is a player's or a VIP's (`gameAuthority`). 2026-12-10 (custom, the owner's request):
+ * Event GM (K) goes on whole accounts only (accounts.ts).
  */
 const authority: ActionHandler = async (body, ctx, deps) => {
   const idPlayer = idPlayerField(body);
@@ -163,6 +164,9 @@ const authority: ActionHandler = async (body, ctx, deps) => {
   if (typeof letter !== 'string' || !(AUTHORITIES as readonly string[]).includes(letter)) return invalid('authority');
   const c = await deps.store.getCharacter(idPlayer);
   if (c === undefined) return notFound();
+  if (letter === 'K' || (await deps.store.getAccount(c.account))?.authority === 'K') {
+    return invalid('authority', 'Event GM goes on whole accounts: set it on the account.');
+  }
   const answer = await runAudited(deps, ctx, { action: 'characters.authority', account: c.account, characterName: c.name, before: { authority: c.authority } },
     async () => ((await deps.store.setOneCharacterAuthority(c.idPlayer, letter as Authority))
       ? done({ authority: letter }) : refused('The database did not change it.', {})));

@@ -2,7 +2,8 @@
 // is shown (the hits on its focus, `fx/combatEffects.ts`) and what is hidden from the others (the target bar of a game
 // master, `hud/targetBar.ts`).
 
-import { authorityLevel } from '@flyffweb/protocol';
+import { Authority, authorityLevel } from '@flyffweb/protocol';
+import type { ChatCommand } from './hud/chatCommands';
 
 /** `AUTH_GAMEMASTER` (`_Common/authorization.h:23`), the letter `'L'`. */
 export const AUTH_GAMEMASTER = 0x4c;
@@ -20,6 +21,7 @@ export function isGameMaster(authorization: number): boolean {
 /**
  * `GetAuthorizationRank` (`authorization.h:58-82`) as this server's Neuz is built (`VersionCommon.h:208-212`): its VIP
  * letters rank with the players and its staff moderator under the game masters; -1 for a letter it has no rank for.
+ * 2026-12-10 (custom, the owner's request): 'K', the staff moderator's letter, is the Event GM.
  */
 const RANKS: ReadonlyMap<string, number> = new Map([
   ['D', 0], ['F', 10], ['1', 11], ['2', 12], ['3', 13], ['G', 20], ['H', 30], ['J', 40], ['K', 45], ['L', 50], ['M', 60],
@@ -37,4 +39,24 @@ export function isAuthorizationHigher(current: number, required: number): boolea
   const need = RANKS.get(String.fromCharCode(required)) ?? -1;
   if (have < 0 || need < 0) return required <= level;
   return have >= need;
+}
+
+/** `AUTH_EVENTGM` (2026-12-10, custom, the owner's request): staff who host events, the letter 'K'. */
+const AUTH_EVENTGM = Authority.EventGm.charCodeAt(0);
+
+/** `IsAuthEventGm` (`_Common/authorization.h`). */
+export function isEventGm(authorization: number): boolean {
+  return authorization === AUTH_EVENTGM;
+}
+
+/** `EventGmCommandAllowed` (`WORLDSERVER/EventGmRules.h`): an Event GM's commands, by their long names. */
+export const EVENT_GM_COMMANDS: ReadonlySet<string> = new Set([
+  'teleport', 'summon', 'invisible', 'noinvisible', 'undying', 'noundying',
+  'createitem', 'createitem2', 'SetRandomOption', 'createnpc', 'system',
+]);
+
+/** Whether an account may use a chat command: `IsAuthHigher` of its letter, or it is one of an Event GM's. */
+export function commandAllowed(authorization: number, command: ChatCommand): boolean {
+  return isAuthorizationHigher(authorization, command.auth)
+    || (isEventGm(authorization) && EVENT_GM_COMMANDS.has(command.names[0]!));
 }
