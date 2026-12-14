@@ -87,6 +87,20 @@ it('2026-12-10: the Event GM log reads the tagged lines, and the items the Event
   expect(block).toContain('CREATE USER [flyffweb_admin] FOR LOGIN [flyffweb_admin]');
 });
 
+it('2026-12-14: the Discord posts ask for the trades alone, and both log tables have an index to find a minute by', () => {
+  const text = procedure('usp_AdminEventGmLog').replace(/\s+/g, ' ');
+  expect(text).toContain('@to datetime, @tradesOnly bit = 0');
+  // the GM chat is read only for the panel's list
+  expect(text).toMatch(/IF @tradesOnly = 0 SELECT TOP \(500\) [^;]*? FROM dbo\.LOG_GAMEMASTER_TBL/);
+  const block = eventGmBlocks().find((b) => b.includes('usp_AdminEventGmLog'))!.replace(/\s+/g, ' ');
+  for (const [table, name, columns] of [
+    ['LOG_GAMEMASTER_TBL', 'IX_LOG_GAMEMASTER_TBL_player_date', 'm_idPlayer, s_date'], ['tblTradeLog', 'IX_tblTradeLog_TradeDt', 'TradeDt'],
+  ]) {
+    // made once: the file is run again at each update
+    expect(block).toContain(`IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'${name}' AND object_id = OBJECT_ID(N'dbo.${table}')) CREATE INDEX ${name} ON dbo.${table} (${columns})`);
+  }
+});
+
 it('pages with OFFSET / FETCH and gives the total, in both lists', () => {
   for (const name of ['usp_AdminAccountPage', 'usp_AdminCharacterPage']) {
     const text = procedure(name);

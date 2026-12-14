@@ -644,10 +644,18 @@ GO
 -- Who gave what (World MoverItem.cpp TradeLastConfirm, Database DbManagerLog.cpp LogItem): tblTradeItemLog.idPlayer is
 -- the one who GAVE the item, but tblTradeDetailLog.TradeGold is the penya that character RECEIVED. So the penya the
 -- Event GM gave is in the other side's row.
+-- The website's Discord posts (#gm-trades) ask for the trades alone, every minute (@tradesOnly = 1: only list 2). Stock has no
+-- index to find a minute by in either table, so each question would read all of it: the two indexes below.
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_LOG_GAMEMASTER_TBL_player_date' AND object_id = OBJECT_ID(N'dbo.LOG_GAMEMASTER_TBL'))
+	CREATE INDEX IX_LOG_GAMEMASTER_TBL_player_date ON dbo.LOG_GAMEMASTER_TBL (m_idPlayer, s_date)
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_tblTradeLog_TradeDt' AND object_id = OBJECT_ID(N'dbo.tblTradeLog'))
+	CREATE INDEX IX_tblTradeLog_TradeDt ON dbo.tblTradeLog (TradeDt)
+GO
 IF OBJECT_ID(N'dbo.usp_AdminEventGmLog', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminEventGmLog
 GO
 CREATE PROCEDURE dbo.usp_AdminEventGmLog
-	@idPlayer char(7), @from datetime, @to datetime
+	@idPlayer char(7), @from datetime, @to datetime, @tradesOnly bit = 0
 AS
 SET NOCOUNT ON
 DECLARE @shift int, @localFrom datetime, @localTo datetime
@@ -655,6 +663,7 @@ SET @shift = DATEDIFF(minute, GETUTCDATE(), GETDATE())
 SET @localFrom = DATEADD(minute, @shift, @from)
 SET @localTo = DATEADD(minute, @shift, @to)
 
+IF @tradesOnly = 0
 SELECT TOP (500)
 	DATEADD(minute, -@shift, CONVERT(datetime, LEFT(s_date, 8) + ' ' + SUBSTRING(s_date, 9, 2) + ':' + SUBSTRING(s_date, 11, 2) + ':' + SUBSTRING(s_date, 13, 2))) AS at,
 	RTRIM(m_szWords) AS words

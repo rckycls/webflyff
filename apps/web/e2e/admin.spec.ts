@@ -216,7 +216,7 @@ test('2026-12-10: the Event GM tab shows what an Event GM did and gave, newest f
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(0)).toContainText('Gave Alt:');
   await expect(rows.nth(0).locator('li')).toHaveText(['Wooden Sword +10, Fire +5 x1']);
-  await expect(rows.nth(1)).toContainText('refused: open the bank');
+  await expect(rows.nth(1)).toContainText('system Welcome to the event');
   await expect(rows.nth(2)).toContainText('/createitem 21 1');
   // a day with nothing
   await tab.getByLabel('From').fill('2026-01-01');

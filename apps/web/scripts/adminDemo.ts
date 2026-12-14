@@ -80,7 +80,7 @@ const store = new MemoryAdminStore({
   // 2026-12-10: the Event GM Walker27 (player27): two logged lines and a trade an hour ago
   gmLines: [
     { idPlayer: '0000036', at: new Date(now() - 70 * 60_000).toISOString(), words: '[EventGM] /createitem 21 1' },
-    { idPlayer: '0000036', at: new Date(now() - 65 * 60_000).toISOString(), words: '[EventGM] refused: open the bank' },
+    { idPlayer: '0000036', at: new Date(now() - 65 * 60_000).toISOString(), words: '[EventGM] system Welcome to the event' },
     { idPlayer: '0000036', at: new Date(now() - 64 * 60_000).toISOString(), words: 'plain chat, not shown' },
   ],
   trades: [{

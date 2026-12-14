@@ -250,11 +250,13 @@ export function sqlAdminStore(settings: WebConfig['sql'], login: AdminConfig['sq
       return rows(await (await onCharacters()).execute('dbo.usp_AdminEventGmCharacters'))
         .map((r) => ({ idPlayer: trimmed(r.idPlayer), name: trimmed(r.name), account: trimmed(r.account) }));
     },
-    async eventGmLog(idPlayer, from, to) {
+    async eventGmLog(idPlayer, from, to, tradesOnly = false) {
       const result = await (await logs.get()).request()
         .input('idPlayer', sql.Char(7), idPlayer).input('from', sql.DateTime, from).input('to', sql.DateTime, to)
+        .input('tradesOnly', sql.Bit, tradesOnly)
         .execute('dbo.usp_AdminEventGmLog');
-      const [lines, trades] = result.recordsets as unknown as [Row[], Row[]];
+      const sets = result.recordsets as unknown as Row[][];
+      const [lines, trades] = tradesOnly ? [[], sets[0]!] : [sets[0]!, sets[1]!];
       const tradeRows = trades.map(eventGmTradeRow);
       const names = new Map<string, string>();
       for (const id of new Set(tradeRows.map((r) => r.toId))) {

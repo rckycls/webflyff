@@ -148,7 +148,8 @@ export interface AdminStore {
   cancelSend(idPlayer: string, no: number): Promise<boolean>;
   /** 2026-12-10 (custom): every character with the letter K, by name. */
   eventGmCharacters(): Promise<EventGmCharacter[]>;
-  /** What an Event GM did from `from` until just before `to`, newest first: at most 500 commands and 500 trades. */
-  eventGmLog(idPlayer: string, from: Date, to: Date): Promise<EventGmLogRow[]>;
+  /** What an Event GM did from `from` until just before `to`, newest first: at most 500 commands and 500 trades.
+   *  `tradesOnly`: no commands (the Discord posts, which ask every minute). */
+  eventGmLog(idPlayer: string, from: Date, to: Date, tradesOnly?: boolean): Promise<EventGmLogRow[]>;
   sqlAlive(): Promise<boolean>;
 }

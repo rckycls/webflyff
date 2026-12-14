@@ -85,11 +85,11 @@ describe('the post', () => {
 
 /** A store with one Event GM whose trades are `trades`, as usp_AdminEventGmLog gives them: from `from`, before `to`. */
 function fakeStore(trades: Trade[]) {
-  const asked: Array<{ from: number; to: number }> = [];
+  const asked: Array<{ from: number; to: number; tradesOnly: boolean | undefined }> = [];
   const store = {
     eventGmCharacters: async () => [{ idPlayer: '0000036', name: 'Walker27', account: 'secretaccount' }],
-    eventGmLog: async (_id: string, from: Date, to: Date): Promise<EventGmLogRow[]> => {
-      asked.push({ from: from.getTime(), to: to.getTime() });
+    eventGmLog: async (_id: string, from: Date, to: Date, tradesOnly?: boolean): Promise<EventGmLogRow[]> => {
+      asked.push({ from: from.getTime(), to: to.getTime(), tradesOnly });
       const rows: EventGmLogRow[] = trades.filter((t) => Date.parse(t.at) >= from.getTime() && Date.parse(t.at) < to.getTime());
       rows.push({ at: new Date(to.getTime() - 1).toISOString(), kind: 'command', text: 'ci 21 Wooden Sword x1' });
       return rows.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
@@ -128,6 +128,13 @@ async function started(options: Parameters<typeof rig>[1] = {}) {
 }
 
 describe('which trades are posted', () => {
+  it('asks for the trades alone: this runs every minute, and the GM chat is a big table', async () => {
+    const r = await started();
+    await r.poster.tick();
+    expect(r.asked.length).toBeGreaterThan(0);
+    expect(r.asked.every((a) => a.tradesOnly === true)).toBe(true);
+  });
+
   it('the first start posts no old trades and starts from now', async () => {
     const r = rig([trade(1, NOW - 5 * MINUTE), trade(2, NOW - 3 * MINUTE), trade(3, NOW - MINUTE)]);
     expect(await r.poster.tick()).toBe(0);

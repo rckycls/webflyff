@@ -141,7 +141,7 @@ export class GmTradesPoster {
     const from = new Date(Math.max(state.start, state.since - LOOK_BACK_MS));
     const trades: { gm: string; row: Trade }[] = [];
     for (const gm of await store.eventGmCharacters()) {
-      for (const row of await store.eventGmLog(gm.idPlayer, from, new Date(now))) if (row.kind === 'trade') trades.push({ gm: gm.name, row });
+      for (const row of await store.eventGmLog(gm.idPlayer, from, new Date(now), true)) if (row.kind === 'trade') trades.push({ gm: gm.name, row });
     }
     trades.sort((a, b) => Date.parse(a.row.at) - Date.parse(b.row.at) || a.row.tradeId - b.row.tradeId);
 

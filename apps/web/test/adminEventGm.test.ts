@@ -1,5 +1,7 @@
 // 2026-12-10 (custom, the owner's request): the Event GM tab: what each Event GM (letter K) did, and the items they gave.
 
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 import { EVENT_GM_ACTIONS } from '../src/admin/actions/eventGm';
 import { isReadAction } from '../src/admin/adminServer';
@@ -23,7 +25,7 @@ function seeded() {
       { idPlayer: '0000007', at: ago(80), words: 'hello all' },
       { idPlayer: '0000009', at: ago(70), words: '[EventGM] somebody else' },
       { idPlayer: '0000007', at: ago(60 * 24 * 30), words: '[EventGM] a month ago' },
-      { idPlayer: '0000007', at: ago(20), words: '[EventGM] refused: open the bank' },
+      { idPlayer: '0000007', at: ago(20), words: '[EventGM] system Welcome to the event' },
     ],
     trades: [
       {
@@ -54,7 +56,7 @@ it('shows the commands and the trades of one Event GM within the dates, newest f
   expect(answer.body).toEqual({
     full: false,
     rows: [
-      { at: ago(20), kind: 'command', text: 'refused: open the bank' },
+      { at: ago(20), kind: 'command', text: 'system Welcome to the event' },
       {
         at: ago(40), kind: 'trade', tradeId: 501, to: 'Winner', penya: 0, items: [
           { itemId: 21, name: 'Wooden Sword', count: 1, upgrade: 10, element: 1, elementLevel: 5, randomOpt: '0' },
@@ -109,4 +111,10 @@ it('says when the list is full: the newest 500 of a kind', async () => {
   expect(answer.body.full).toBe(true);
   expect(rows.filter((r) => r.kind === 'command')).toHaveLength(500);
   expect(rows[0]!.text).toBe('line 0');
+});
+
+it('2026-12-14: the tab says only what the log has: a refused command leaves no line', () => {
+  const page = readFileSync(fileURLToPath(new URL('../admin/js/eventgm.js', import.meta.url)), 'utf8');
+  const text = /class: 'sub', text: '(What each Event GM[^']*)'/.exec(page)?.[1];
+  expect(text).toBe('What each Event GM (K) did: the commands the server carried out, and every item they gave by trade.');
 });

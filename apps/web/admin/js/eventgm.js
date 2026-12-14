@@ -35,7 +35,7 @@ export function eventGmTab() {
   const filters = el('form', { class: 'row' }, el('label', {}, 'Event GM', who), el('label', {}, 'From', from), el('label', {}, 'To', to), load);
   const node = el('section', { 'aria-label': 'Event GM' }, el('h2', { text: 'Event GM' }),
     el('div', { class: 'card' },
-      el('p', { class: 'sub', text: 'What each Event GM (K) did: their commands, what the server refused them, and every item they gave by trade.' }),
+      el('p', { class: 'sub', text: 'What each Event GM (K) did: the commands the server carried out, and every item they gave by trade.' }),
       filters, message.node),
     list, note);
 

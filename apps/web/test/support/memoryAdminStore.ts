@@ -294,14 +294,14 @@ export class MemoryAdminStore implements AdminStore {
       .map(({ idPlayer, name, account }) => ({ idPlayer, name, account }));
   }
 
-  async eventGmLog(idPlayer: string, from: Date, to: Date): Promise<EventGmLogRow[]> {
+  async eventGmLog(idPlayer: string, from: Date, to: Date, tradesOnly = false): Promise<EventGmLogRow[]> {
     this.call('eventGmLog');
     const newest = <T extends { at: string }>(list: T[]) => list.filter((r) => new Date(r.at) >= from && new Date(r.at) < to)
       .sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, EVENT_GM_MAX);
     const none = { itemId: null, count: 0, upgrade: 0, element: 0, elementLevel: 0, randomOpt: '0' };
     const tradeRows = newest(this.trades.filter((t) => t.from === idPlayer)).flatMap(({ items, from: _from, ...trade }): EventGmTradeRow[] => (
       items.length === 0 ? [{ ...trade, ...none }] : items.map((item) => ({ ...trade, ...item }))));
-    return eventGmRows(newest(this.gmLines.filter((l) => l.idPlayer === idPlayer && l.words.startsWith(EVENT_GM_TAG))), tradeRows, (id) => this.character(id)?.name);
+    return eventGmRows(tradesOnly ? [] : newest(this.gmLines.filter((l) => l.idPlayer === idPlayer && l.words.startsWith(EVENT_GM_TAG))), tradeRows, (id) => this.character(id)?.name);
   }
 
   async sqlAlive(): Promise<boolean> {
