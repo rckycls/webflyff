@@ -12,7 +12,7 @@ const shared = (picture: Promise<Blob> = Promise.resolve(PNG)): SharedPicture =>
 function make(over: Partial<ShareEnv> = {}): { env: ShareEnv; did: unknown[] } {
   const did: unknown[] = [];
   const env: ShareEnv = {
-    phone: false, canShare: () => true, pasteKeys: 'Ctrl+V',
+    phone: false, canShare: () => true, canSave: true, pasteKeys: 'Ctrl+V',
     share: async (data) => { did.push(['share', data.files[0]!.name, data.files[0]!.type, data.text]); },
     copy: async (picture) => { await picture; did.push(['copy']); },
     open: (url) => { did.push(['open', url]); return true; },
@@ -78,6 +78,25 @@ describe('shareGrade', () => {
       const { env, did } = make({ phone: true, ...over });
       expect(await shareGrade('facebook', shared(), env)).toBe('Picture saved. Add it to your post.');
       expect(did).toEqual([['save', 'osflyff-dark-ivillis-s.png']]);
+    }
+  });
+
+  it('an app\'s own browser, where a save does nothing: the share menu, or the line to open another browser', async () => {
+    const menu = make({ phone: true, canSave: false });
+    expect(await shareGrade('download', shared(), menu.env)).toBe('');
+    expect(menu.did).toEqual([['share', 'osflyff-dark-ivillis-s.png', 'image/png', undefined]]);
+    const none = make({ phone: true, canSave: false, canShare: () => false });
+    for (const target of ['download', 'facebook', 'x'] as const) {
+      expect(await shareGrade(target, shared(), none.env)).toBe('This browser cannot save pictures. Please open the game in Chrome or Safari.');
+    }
+    expect(none.did).toEqual([]);
+  });
+
+  it('no longer wanted when the picture is ready: nothing is saved, shared or opened', async () => {
+    for (const phone of [false, true]) {
+      const { env, did } = make({ phone });
+      for (const target of ['download', 'facebook', 'x'] as const) expect(await shareGrade(target, shared(), env, () => false)).toBe('');
+      expect(did.filter((one) => (one as string[])[0] !== 'copy')).toEqual([]);
     }
   });
 

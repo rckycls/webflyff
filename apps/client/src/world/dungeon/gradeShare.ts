@@ -4,7 +4,8 @@
 //   phone   Facebook and X open the phone's own share menu with the picture, and the player picks the app
 //   PC      the picture is copied and the site opens in a new tab: the player pastes it. A browser that refuses the copy saves
 //           the picture instead
-//   Download, or a phone without a share menu for pictures: the picture is saved
+//   Download, or a phone without a share menu for pictures: the picture is saved. Facebook's and Messenger's own browsers save
+//           nothing and say nothing: the share menu where they have one, else a line to open the game in another browser
 
 export type ShareTarget = 'facebook' | 'x' | 'download';
 
@@ -19,6 +20,8 @@ export interface ShareEnv {
   copy(picture: Promise<Blob>): Promise<void>;
   /** Opens `url` in a new tab; false when the browser stopped it. */
   open(url: string): boolean;
+  /** False in an app's own browser, where a save does nothing. */
+  canSave: boolean;
   save(picture: Blob, name: string): void;
   /** `Ctrl+V`, or `Cmd+V` on a Mac. */
   pasteKeys: string;
@@ -36,16 +39,22 @@ export const SHARE_LINE = {
   failed: 'The picture could not be made. Please try again.',
   saved: 'Picture saved.',
   savedForPost: 'Picture saved. Add it to your post.',
+  otherBrowser: 'This browser cannot save pictures. Please open the game in Chrome or Safari.',
 } as const;
-const SITE_NAME = { facebook: 'Facebook', x: 'X' } as const;
+const SITE_NAME = { facebook: 'Facebook', x: 'X', download: 'Download' } as const;
 
 const postUrl = (target: 'facebook' | 'x', text: string): string => (target === 'x'
   ? `https://x.com/intent/post?text=${encodeURIComponent(text)}` : 'https://www.facebook.com/');
 
 const errorName = (error: unknown): string => (error instanceof Error || error instanceof DOMException ? error.name : '');
 
-/** Shares and gives the line to tell the player ('' for none: the player closed the share menu). Never rejects. */
-export async function shareGrade(target: ShareTarget, shared: SharedPicture, env: ShareEnv): Promise<string> {
+/**
+ * Shares and gives the line to tell the player ('' for none: the player closed the share menu). Never rejects. Nothing more
+ * is done once `wanted` says no (the screen was closed while the picture was made).
+ */
+export async function shareGrade(
+  target: ShareTarget, shared: SharedPicture, env: ShareEnv, wanted: () => boolean = () => true,
+): Promise<string> {
   // the copy is asked for at once, while the press still counts for the browser; the picture may still be on its way
   const copied = target !== 'download' && !env.phone
     ? env.copy(shared.picture).then(() => true, () => false) : Promise.resolve(false);
@@ -57,11 +66,14 @@ export async function shareGrade(target: ShareTarget, shared: SharedPicture, env
     await copied;
     return SHARE_LINE.failed;
   }
-  if (target === 'download') {
+  if (!wanted()) return '';
+  const save = (line: string): string => {
+    if (!env.canSave) return SHARE_LINE.otherBrowser;
     env.save(picture, shared.name);
-    return SHARE_LINE.saved;
-  }
-  if (env.phone) {
+    return line;
+  };
+  if (target === 'download' && env.canSave) return save(SHARE_LINE.saved);
+  if (env.phone || target === 'download') {
     const file = new File([picture], shared.name, { type: 'image/png' });
     if (env.canShare(file)) {
       try {
@@ -74,10 +86,10 @@ export async function shareGrade(target: ShareTarget, shared: SharedPicture, env
         if (errorName(error) === 'NotAllowedError') return `Your picture is ready. Press ${SITE_NAME[target]} again.`;
       }
     }
-    env.save(picture, shared.name);
-    return SHARE_LINE.savedForPost;
+    return save(SHARE_LINE.savedForPost);
   }
   const onClipboard = await copied;
+  if (!wanted()) return '';
   if (!onClipboard) env.save(picture, shared.name);
   const opened = env.open(postUrl(target, shared.text));
   if (!onClipboard) return opened ? SHARE_LINE.savedForPost : `Picture saved. Open ${SITE_NAME[target]} and add it to your post.`;
@@ -103,6 +115,8 @@ export function browserShareEnv(view: Window & typeof globalThis): ShareEnv {
       tab.opener = null;
       return true;
     },
+    // the in-app browsers of Facebook, Messenger, Instagram and TikTok
+    canSave: !/FBAN|FBAV|FB_IAB|Instagram|BytedanceWebview|musical_ly/i.test(navigator.userAgent),
     save: (picture, name) => {
       const href = view.URL.createObjectURL(picture);
       const link = doc.createElement('a');

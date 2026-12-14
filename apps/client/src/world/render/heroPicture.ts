@@ -69,14 +69,20 @@ function lit(root: Object3D): MeshPhongMaterial[] {
   return made;
 }
 
+/** The longest wait for the graphics card to hand a draw back. */
+const READ_WAIT_MS = 10_000;
+
 /** Draws `scene` into a target `width` x `height` and gives its pixels, rows from the bottom up, colour times alpha. */
 async function read(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, width: number, height: number): Promise<Uint8Array> {
+  // a lost context draws nothing and says nothing: no empty picture is kept as a hero's
+  if (renderer.getContext().isContextLost()) throw new Error('the graphics context is lost');
   const target = new WebGLRenderTarget(width, height, { samples: 4 });
   target.texture.colorSpace = SRGBColorSpace;
   const pixels = new Uint8Array(width * height * 4);
   const oldTarget = renderer.getRenderTarget();
   const oldColor = renderer.getClearColor(new Color());
   const oldAlpha = renderer.getClearAlpha();
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     try {
       renderer.setRenderTarget(target);
@@ -87,9 +93,13 @@ async function read(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCa
       renderer.setRenderTarget(oldTarget);
       renderer.setClearColor(oldColor, oldAlpha);
     }
-    await renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height, pixels);
+    await new Promise((resolve, reject) => {
+      timer = setTimeout(() => reject(new Error('the graphics card did not answer')), READ_WAIT_MS);
+      renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height, pixels).then(resolve, reject);
+    });
     return pixels;
   } finally {
+    clearTimeout(timer);
     target.dispose();
   }
 }

@@ -24,7 +24,7 @@ const gradeOf = (...ids: number[]): DungeonGrade => ({
 function make(ids: number[], hero: (one: DungeonGradeMember) => Promise<Hero | null>) {
   const asked: number[] = [], reports: string[] = [];
   const pictures = new GradePictures(gradeOf(...ids), OWN, {
-    hero: (one) => { asked.push(one.playerId); return hero(one); }, cave: async () => { throw new Error('gone'); },
+    hero: (one) => { asked.push(one.playerId); return hero(one); }, cave: async () => null,
     jobName: (job) => `job ${job}`, report: (message) => reports.push(message),
   });
   return { pictures, asked, reports };
@@ -59,15 +59,20 @@ describe('GradePictures (custom, owner 2026-12-15)', () => {
     expect(drawn).toHaveLength(2);
   });
 
-  it('a member out of view or one that cannot be drawn is left out, and no cave is no obstacle', async () => {
-    const { pictures, reports } = make([OWN, 501, 502], async (one) => {
+  it('a member out of view is left out; one that could not be loaded is too, until the next press', async () => {
+    let model = false;
+    const { pictures, asked, reports } = make([OWN, 501, 502], async (one) => {
       if (one.playerId === 501) return null;
-      if (one.playerId === 502) throw new Error('no model');
+      if (one.playerId === 502 && !model) throw new Error('no model');
       return heroOf(one);
     });
     await pictures.picture('party');
     expect(unitsOf(drawn[0])).toEqual([OWN]);
-    expect(drawn[0]!.cave).toBeNull();
     expect(reports).toEqual(['P502: no model']);
+    model = true;
+    const whole = await pictures.picture('party');
+    expect(unitsOf(drawn[1])).toEqual([502, OWN]);
+    expect(asked).toEqual([501, 502, OWN, 502]); // the others are not drawn again
+    expect(await pictures.picture('party')).toBe(whole);
   });
 });

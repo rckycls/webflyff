@@ -30,7 +30,7 @@ export class GradePictures {
   constructor(readonly grade: DungeonGrade, private readonly ownPlayerId: number, private readonly source: GradePictureSource,
     private readonly doc: Document = document) {}
 
-  /** The picture as a PNG. One that failed is made again at the next call. */
+  /** The picture as a PNG. One that failed, or lacks something that could not be loaded, is made again at the next call. */
   picture(kind: PictureKind): Promise<Blob> {
     let made = this.pictures.get(kind);
     if (made === undefined) {
@@ -45,14 +45,21 @@ export class GradePictures {
     const { members } = this.grade;
     const own = members.find((member) => member.playerId === this.ownPlayerId);
     const others = members.filter((member) => member !== own);
-    const [cave] = await Promise.all([this.source.cave().catch(() => null), loadPictureFonts(this.doc)]);
+    let whole = true;
+    const lacks = (what: string) => (error: unknown): null => {
+      whole = false;
+      this.source.report(`${what}: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    };
+    const [cave] = await Promise.all([this.source.cave().catch(lacks('the cave')), loadPictureFonts(this.doc)]);
     // the own character is drawn last, in front; the heroes one by one: each takes the page's renderer for a moment
     const heroes: Hero[] = [];
     const shown = kind === 'solo' ? [] : others.slice(0, MOST_HEROES - (own === undefined ? 0 : 1));
     for (const member of own === undefined ? shown : [...shown, own]) {
-      const hero = await this.hero(member);
+      const hero = await this.hero(member).catch(lacks(member.name));
       if (hero !== null) heroes.push(hero);
     }
+    if (!whole) this.pictures.delete(kind); // this one is shared, the next press tries again
     return pngOf(drawGradePicture({
       grade: this.grade, kind, heroes, cave, date: this.date,
       own: own === undefined ? { name: '', jobName: '', level: 0 } : { name: own.name, jobName: this.source.jobName(own.job), level: own.level },
@@ -62,12 +69,9 @@ export class GradePictures {
   private hero(member: DungeonGradeMember): Promise<Hero | null> {
     let drawn = this.heroes.get(member.playerId);
     if (drawn === undefined) {
-      drawn = this.source.hero(member).catch((error: unknown) => {
-        this.source.report(`${member.name}: ${error instanceof Error ? error.message : String(error)}`);
-        this.heroes.delete(member.playerId); // it may work the next time
-        return null;
-      });
+      drawn = this.source.hero(member);
       this.heroes.set(member.playerId, drawn);
+      drawn.catch(() => this.heroes.delete(member.playerId));
     }
     return drawn;
   }

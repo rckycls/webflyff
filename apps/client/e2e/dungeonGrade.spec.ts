@@ -113,6 +113,7 @@ test('the grade comes up with the chests; the pick, the reward, and it stays unt
   await expect(chests).toHaveCount(4);
   await expectWhole(page);
   await shot(page, 'grade-sss');
+  if (isPhone()) await expect(page.locator('.hud-jump')).toHaveCSS('visibility', 'hidden'); // under the icons
   await chests.nth(2).click();
   await expect.poll(() => sentOf(gateway, PacketType.DUNGEON_CHEST_PICK).length).toBe(1);
   expect(sentOf(gateway, PacketType.DUNGEON_CHEST_PICK).map(({ body }) => decodeWorldPacket(new Uint8Array(body)))[0])
@@ -129,6 +130,7 @@ test('the grade comes up with the chests; the pick, the reward, and it stays unt
   await page.locator('.hud-dungeon-grade-close').click();
   await expect(screen(page)).toBeHidden();
   await expect(page.locator('.hud-dungeon-chest')).toBeHidden();
+  if (isPhone()) await expect(page.locator('.hud-jump')).toHaveCSS('visibility', 'visible');
 });
 
 test('closed before the pick, the chests go on in their window', async ({ page }) => {
@@ -142,6 +144,38 @@ test('closed before the pick, the chests go on in their window', async ({ page }
   await expect(page.locator('.hud-dungeon-chest')).toBeVisible();
   await page.locator('.hud-dungeon-chest [data-chest="1"]').click();
   await expect.poll(() => sentOf(gateway, PacketType.DUNGEON_CHEST_PICK).length).toBe(1);
+});
+
+test('the Leave question is over the chests, before the pick and after it', async ({ page }) => {
+  const { script, gateway } = await enter(page);
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Events', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Dungeons', exact: true }).click();
+  gateway.pushCache(script.later([writeDungeonRun(SELF_ID, { inside: true, worldId: IVILLIS, scrollsLeft: 3, secondsToLeave: 90 })]));
+  const leave = page.locator('.hud-dungeons [data-control="WIDC_LEAVE"]');
+  await expect(leave).toBeVisible();
+  await leave.click();
+  const box = page.locator('.hud-dungeon-leave');
+  await expect(box).toBeVisible();
+  gateway.pushCache(script.later([writeDungeonGrade(SELF_ID, gradeOf('SS', 4)), writeDungeonChestOffer(SELF_ID, 15)]));
+  await expect(screen(page)).toBeVisible();
+  await shot(page, 'grade-leave');
+  await box.locator('[data-control="WIDC_NO"]').click(); // a chest over it would take the press
+  await expect(box).toBeHidden();
+  expect(sentOf(gateway, PacketType.DUNGEON_CHEST_PICK)).toHaveLength(0);
+  await page.locator('.hud-dungeon-grade [data-chest="0"]').click();
+  await expect.poll(() => sentOf(gateway, PacketType.DUNGEON_CHEST_PICK).length).toBe(1);
+  gateway.pushCache(script.later([writeDungeonChestResult(SELF_ID, {
+    picked: 0, kinds: ['gold', 'silver', 'bronze', 'platinum'], itemId: 20283, count: 1, mailed: false,
+    peek: [{ itemId: 20283, count: 1, upgrade: 0 }, { itemId: 20283, count: 3, upgrade: 0 }, { itemId: 20283, count: 1, upgrade: 0 }, { itemId: 22049, count: 1, upgrade: 7 }],
+  })]));
+  await expect(page.locator('.hud-dungeon-grade-reward')).toContainText('You got');
+  if (isPhone()) return; // the Dungeons window is under the screen there: the X first
+  await leave.click();
+  await expect(box).toBeVisible();
+  await shot(page, 'grade-leave-after');
+  await box.locator('[data-control="WIDC_YES"]').click();
+  await expect.poll(() => sentOf(gateway, PacketType.DUNGEON_LEAVE).length).toBe(1);
 });
 
 test('Download saves the party photo, then Just me', async ({ page }) => {

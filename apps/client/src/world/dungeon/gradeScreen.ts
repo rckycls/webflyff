@@ -60,10 +60,11 @@ export class GradeScreen {
   private readonly status: HTMLElement;
   private readonly kinds: HTMLElement;
   private readonly kindButtons = new Map<PictureKind, HTMLButtonElement>();
+  private readonly icons: HTMLButtonElement[] = [];
   private grade: DungeonGrade | null = null;
   private pictures: ReturnType<GradeScreenHost['pictures']> | null = null;
   private kind: PictureKind = 'party';
-  /** The press whose line is told; a later one, another grade or the closing lets it go. */
+  /** The press that is shared and whose line is told; another grade or the closing lets it go. */
   private press = 0;
   private busy = false;
 
@@ -139,7 +140,7 @@ export class GradeScreen {
     this.grade = grade;
     this.pictures = this.host.pictures(grade);
     this.press++;
-    this.busy = false;
+    this.setBusy(false);
     const style = GRADE_STYLE[grade.grade];
     this.element.dataset.grade = grade.grade;
     this.element.style.setProperty('--grade-light', style.light);
@@ -214,16 +215,22 @@ export class GradeScreen {
     for (const [of, button] of this.kindButtons) button.setAttribute('aria-checked', String(of === kind));
   }
 
+  /** While a picture is made or shared the icons wait, so that the line always speaks of the picture that is ringed. */
+  private setBusy(busy: boolean): void {
+    this.busy = busy;
+    for (const button of this.icons) button.disabled = busy;
+  }
+
   private async share(target: ShareTarget): Promise<void> {
     const { grade, pictures } = this;
     if (grade === null || pictures === null || this.busy) return;
     const press = ++this.press;
-    this.busy = true;
+    this.setBusy(true);
     this.tell(SHARE_LINE.making);
     const env = this.host.share ?? browserShareEnv((this.doc.defaultView ?? window) as Window & typeof globalThis);
-    const line = await shareGrade(target, { picture: pictures.picture(this.kind), name: pictureFileName(grade), text: postText(grade) }, env);
+    const line = await shareGrade(target, { picture: pictures.picture(this.kind), name: pictureFileName(grade), text: postText(grade) }, env, () => press === this.press);
     if (press !== this.press) return;
-    this.busy = false;
+    this.setBusy(false);
     this.tell(line);
   }
 
@@ -244,6 +251,7 @@ export class GradeScreen {
     const label = this.doc.createElement('span');
     label.textContent = name;
     button.append(label);
+    this.icons.push(button);
     return button;
   }
 

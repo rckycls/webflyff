@@ -21,17 +21,17 @@ const RESULT: DungeonChestResult = {
 };
 
 function make(over: Partial<ShareEnv> = {}) {
-  const picks: number[] = [], waiting: number[] = [], asked: PictureKind[] = [], saved: string[] = [];
+  const picks: number[] = [], waiting: number[] = [], asked: PictureKind[] = [], saved: string[] = [], opened: string[] = [];
   const screen = new GradeScreen(art, {
     pick: (slot) => picks.push(slot), itemName: () => 'Gacha Box', say: () => undefined, onWaiting: (seconds) => waiting.push(seconds),
     pictures: () => ({ picture: async (kind) => { asked.push(kind); return new Blob(['png']); } }),
     share: {
-      phone: false, canShare: () => false, share: async () => undefined, copy: async () => undefined, open: () => true,
+      phone: false, canShare: () => false, share: async () => undefined, copy: async () => undefined, open: (url) => { opened.push(url); return true; }, canSave: true,
       save: (_picture, name) => { saved.push(name); }, pasteKeys: 'Ctrl+V', ...over,
     },
   });
   document.body.append(screen.element);
-  return { screen, picks, waiting, asked, saved };
+  return { screen, picks, waiting, asked, saved, opened };
 }
 const part = (name: string) => document.querySelector<HTMLElement>(`.hud-dungeon-grade-${name}`)!;
 const chest = (i: number) => document.querySelector<HTMLButtonElement>(`[data-chest="${i}"]`)!;
@@ -109,7 +109,8 @@ describe('GradeScreen (custom, owner 2026-12-15)', () => {
     press('[data-picture="solo"]');
     expect(part('status').textContent).toBe('');
     press('[data-share="download"]');
-    await vi.waitFor(() => expect(asked).toEqual(['party', 'solo']));
+    await vi.waitFor(() => expect(saved).toHaveLength(2));
+    expect(asked).toEqual(['party', 'solo']);
     screen.show({ ...GRADE, members: [member(500, 'Kaizen')] });
     expect(part('kinds').hidden).toBe(true);
     press('[data-share="download"]');
@@ -118,18 +119,21 @@ describe('GradeScreen (custom, owner 2026-12-15)', () => {
     expect(saved[0]).toBe('osflyff-dark-ivillis-ss.png');
   });
 
-  it('one press at a time; a press of a screen closed meanwhile tells nothing in the next one', async () => {
+  it('the icons wait for the press under way; one of a screen closed meanwhile opens and tells nothing', async () => {
     let copied = (): void => undefined;
-    const { screen, asked } = make({ copy: () => new Promise<void>((resolve) => { copied = resolve; }) });
+    const { screen, asked, opened } = make({ copy: () => new Promise<void>((resolve) => { copied = resolve; }) });
     screen.show(GRADE);
     press('[data-share="facebook"]');
     press('[data-share="x"]');
+    press('[data-picture="solo"]');
     expect(asked).toEqual(['party']);
+    expect(document.querySelector('[data-picture="party"]')!.getAttribute('aria-checked')).toBe('true');
     expect(part('status').textContent).toBe('Making your picture...');
     screen.close();
     screen.show(GRADE);
     copied();
     await new Promise((resolve) => { setTimeout(resolve, 20); });
-    expect(part('status').textContent).toBe('');
+    expect([part('status').textContent, opened]).toEqual(['', []]);
+    expect(document.querySelector<HTMLButtonElement>('[data-share="x"]')!.disabled).toBe(false);
   });
 });

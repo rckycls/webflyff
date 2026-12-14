@@ -7012,18 +7012,21 @@ html[data-turned] .hud-on-top[popover] {
   .hud-dungeon-chest-slot:is(.is-shaking, .is-opening, .is-flipping) { animation: none; }
 }
 /* custom (owner 2026-12-15): the grade's screen (world/dungeon/gradeScreen.ts): the end of a run over the game, no window
-   behind it. It lets every press through but those on the chests, the icons and the X. Over the windows; while the chests
-   wait for the pick over a phone's open bag too. Desktop: one column; a phone held sideways: the letters left, the rest right */
+   behind it. It lets every press through but those on the chests, the icons and the X. Over the windows while the chests
+   wait for the pick over a phone's open bag too. Desktop: one column, and after the pick the windows the player opens are over
+   it; a phone held sideways: the letters left, the rest right, and the buttons under the icons stand aside */
 .hud-dungeon-grade {
   --grade-cap: clamp(120px, 25vh, 290px);
   --grade-chest: clamp(64px, 8.5vh, 92px);
   --grade-icon: clamp(44px, 6.3vh, 68px);
-  position: absolute; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; padding-top: 6.5vh;
+  position: absolute; inset: 0; z-index: 0; display: flex; flex-direction: column; align-items: center; padding-top: 6.5vh;
   pointer-events: none; color: #ffffff; font: 15px/1.3 Verdana, Geneva, Tahoma, sans-serif; text-align: center;
   text-shadow: 0 1px 2px #000000, 0 0 6px rgba(0, 0, 0, 0.9);
 }
 .hud-dungeon-grade[data-choosing] { z-index: 69; }
+.hud-dungeon-leave:not([hidden]) { z-index: 70 !important; } /* its question is never under the chests */
 .hud-dungeon-grade button { pointer-events: auto; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.hud-dungeon-grade:not([data-choosing]) .hud-dungeon-chest-slot { pointer-events: none; }
 .hud-dungeon-grade button:focus-visible { outline: 2px solid #c2e9ff; outline-offset: 3px; }
 .hud-dungeon-grade-scrim {
   position: absolute; inset: 0;
@@ -7089,6 +7092,11 @@ html[data-turned] .hud-on-top[popover] {
 .hud-dungeon-grade-icon[aria-checked='false'] { opacity: 0.6; }
 .hud-dungeon-grade-icon[aria-checked='true'] svg { box-shadow: 0 0 0 3px #ffffff; }
 .hud-dungeon-grade-status { min-height: 1.3em; margin-top: 8px; max-width: min(560px, 92vw); font-weight: bold; }
+/* a short screen: higher up, the icons clear of the chat */
+@media (max-height: 800px) {
+  .hud-dungeon-grade { padding-top: 1.5vh; }
+  .hud-dungeon-grade-chests { margin-top: 2vh; }
+}
 @media (prefers-reduced-motion: reduce) {
   .hud-dungeon-grade-stage > canvas { animation: none !important; }
 }
@@ -7120,6 +7128,8 @@ html[data-turned] .hud-on-top[popover] {
     flex-direction: row; justify-content: center; align-items: center; padding: 0 calc(var(--game-safe-right, 0px) + 6px) 0 calc(var(--game-safe-left, 0px) + 6px);
     font-size: 13px;
   }
+  .hud-dungeon-grade:not([data-choosing]) { z-index: 50; }
+  .world[data-has-dungeon-grade] :is(.hud-jump, .hud-action-trigger, .hud-quick-slots) { visibility: hidden; }
   .hud-dungeon-grade-scrim { background: radial-gradient(ellipse 70% 90% at 50% 50%, rgba(8, 4, 20, 0.78), rgba(8, 4, 20, 0.62) 60%, rgba(8, 4, 20, 0.2) 100%); }
   :is(.hud-dungeon-grade-run, .hud-dungeon-grade-rest) { flex: 0 1 50%; min-width: 0; }
   .hud-dungeon-grade-chests { margin-top: 0; gap: clamp(10px, 2vw, 22px); }
