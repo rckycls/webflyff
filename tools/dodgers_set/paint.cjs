@@ -26,7 +26,8 @@ for(let it=0;it<60;it++)for(const k of m)for(let c=0;c<3;c++)px[k*4+c]=(px[(k-1)
 // connected areas of a colour, with their sizes
 function areas(t,test){const {w,h,px}=t,size=new Int32Array(w*h),seen=new Uint8Array(w*h);for(let k=0;k<w*h;k++){if(seen[k]||!test(px[k*4],px[k*4+1],px[k*4+2]))continue;const st=[k],all=[];seen[k]=1;while(st.length){const c=st.pop();all.push(c);for(const q of[c-1,c+1,c-w,c+w])if(q>=0&&q<w*h&&!seen[q]&&test(px[q*4],px[q*4+1],px[q*4+2])){seen[q]=1;st.push(q)}}for(const c of all)size[c]=all.length}return size}
 // 3D position + normal of every texel
-function texels(file,w,h){const g=load(file),pos=new Float32Array(w*h*6),has=new Uint8Array(w*h);for(const pr of g.j.meshes[0].primitives){const P=acc(g,pr.attributes.POSITION),N=acc(g,pr.attributes.NORMAL),U=acc(g,pr.attributes.TEXCOORD_0),I=acc(g,pr.indices).map(a=>a[0]);for(let t=0;t<I.length;t+=3){const v=[0,1,2].map(k=>({x:U[I[t+k]][0]*w,y:U[I[t+k]][1]*h,p:[...P[I[t+k]],...N[I[t+k]]]}));const [a,b,c]=v,ar=(b.x-a.x)*(c.y-a.y)-(c.x-a.x)*(b.y-a.y);if(Math.abs(ar)<1e-9)continue;
+function texels(file,w,h){const g=load(file);return texelsOf(g.j.meshes[0].primitives.map(pr=>({P:acc(g,pr.attributes.POSITION),N:acc(g,pr.attributes.NORMAL),U:acc(g,pr.attributes.TEXCOORD_0),I:acc(g,pr.indices).map(a=>a[0])})),w,h)}
+function texelsOf(meshes,w,h){const pos=new Float32Array(w*h*6),has=new Uint8Array(w*h);for(const {P,N,U,I} of meshes){for(let t=0;t<I.length;t+=3){const v=[0,1,2].map(k=>({x:U[I[t+k]][0]*w,y:U[I[t+k]][1]*h,p:[...P[I[t+k]],...N[I[t+k]]]}));const [a,b,c]=v,ar=(b.x-a.x)*(c.y-a.y)-(c.x-a.x)*(b.y-a.y);if(Math.abs(ar)<1e-9)continue;
 for(let y=Math.floor(Math.min(a.y,b.y,c.y))-1;y<=Math.max(a.y,b.y,c.y)+1;y++)for(let x=Math.floor(Math.min(a.x,b.x,c.x))-1;x<=Math.max(a.x,b.x,c.x)+1;x++){if(x<0||y<0||x>=w||y>=h)continue;const px=x+.5,py=y+.5,w0=((b.x-px)*(c.y-py)-(c.x-px)*(b.y-py))/ar,w1=((c.x-px)*(a.y-py)-(a.x-px)*(c.y-py))/ar,w2=1-w0-w1;const inside=w0>=0&&w1>=0&&w2>=0;if(!inside&&(Math.min(w0,w1,w2)<-.15||has[y*w+x]))continue;for(let q=0;q<6;q++)pos[(y*w+x)*6+q]=w0*a.p[q]+w1*b.p[q]+w2*c.p[q];has[y*w+x]=1}}}return{pos,has}}
 // athletic block letters on a 4x6 grid
 const rect=(x0,y0,x1,y1)=>[[x0,y0],[x1,y0],[x1,y1],[x0,y1]];
@@ -141,4 +142,4 @@ function copyModel(client, from, old, next) {
   }
   fs.writeFileSync(path.join(client, 'Model', from.replace(old, next)), out);
 }
-Object.assign(module.exports, { dxt1, copyModel });
+Object.assign(module.exports, { dxt1, copyModel, texelsOf });

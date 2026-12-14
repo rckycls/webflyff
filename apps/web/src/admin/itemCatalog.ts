@@ -53,7 +53,7 @@ export const SERVER_ONLY_ITEMS: readonly CatalogItem[] = [
   { id: 20527, name: 'Dodgers Ohtani Gloves(F)', packMax: 1, upgradable: true },
   { id: 20528, name: 'Dodgers Ohtani Shoes(F)', packMax: 1, upgradable: true },
   { id: 20529, name: 'Dodgers Ohtani Set(F)', packMax: 1, upgradable: false },
-  // custom (owner 2026-12-15): the Barcelona Ronaldo and Argentina Messi sets (client items/soccerSets.ts)
+  // custom (owner 2026-12-15): the soccer sets (Barcelona, Argentina, Inter Miami, Madrid) (client items/soccerSets.ts)
   { id: 20530, name: 'Barcelona Ronaldo Uniform(M)', packMax: 1, upgradable: true },
   { id: 20531, name: 'Barcelona Ronaldo Shoes(M)', packMax: 1, upgradable: true },
   { id: 20532, name: 'Barcelona Ronaldo Set(M)', packMax: 1, upgradable: false },
@@ -66,6 +66,18 @@ export const SERVER_ONLY_ITEMS: readonly CatalogItem[] = [
   { id: 20539, name: 'Argentina Messi Uniform(F)', packMax: 1, upgradable: true },
   { id: 20540, name: 'Argentina Messi Shoes(F)', packMax: 1, upgradable: true },
   { id: 20541, name: 'Argentina Messi Set(F)', packMax: 1, upgradable: false },
+  { id: 20542, name: 'Inter Miami Messi Uniform(M)', packMax: 1, upgradable: true },
+  { id: 20543, name: 'Inter Miami Messi Shoes(M)', packMax: 1, upgradable: true },
+  { id: 20544, name: 'Inter Miami Messi Set(M)', packMax: 1, upgradable: false },
+  { id: 20545, name: 'Inter Miami Messi Uniform(F)', packMax: 1, upgradable: true },
+  { id: 20546, name: 'Inter Miami Messi Shoes(F)', packMax: 1, upgradable: true },
+  { id: 20547, name: 'Inter Miami Messi Set(F)', packMax: 1, upgradable: false },
+  { id: 20548, name: 'Madrid Ronaldo Uniform(M)', packMax: 1, upgradable: true },
+  { id: 20549, name: 'Madrid Ronaldo Shoes(M)', packMax: 1, upgradable: true },
+  { id: 20550, name: 'Madrid Ronaldo Set(M)', packMax: 1, upgradable: false },
+  { id: 20551, name: 'Madrid Ronaldo Uniform(F)', packMax: 1, upgradable: true },
+  { id: 20552, name: 'Madrid Ronaldo Shoes(F)', packMax: 1, upgradable: true },
+  { id: 20553, name: 'Madrid Ronaldo Set(F)', packMax: 1, upgradable: false },
 ];
 
 /** One file of FlyffWeb's converted data by its key (`data/itemProps.json`), and the fingerprinted name it has. Throws. */

@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { SOCCER_SETS, withSoccerSetParts, withSoccerSets } from '../src/world/items/soccerSets';
 
 describe('the soccer sets', () => {
-  it('are twelve pieces, 20530-20541, six of each in the originals\' order', () => {
-    expect(SOCCER_SETS.map((p) => p.item)).toEqual([...Array(12).keys()].map((i) => 20530 + i));
-    expect(SOCCER_SETS.map((p) => p.original)).toEqual([...Array(12).keys()].map((i) => 16229 + (i % 6)));
+  it('are twenty-four pieces, 20530-20553, six of each in the originals\' order', () => {
+    expect(SOCCER_SETS.map((p) => p.item)).toEqual([...Array(24).keys()].map((i) => 20530 + i));
+    expect(SOCCER_SETS.map((p) => p.original)).toEqual([...Array(24).keys()].map((i) => 16229 + (i % 6)));
   });
 
   it('copy the original row under their own name and icon, with no price', () => {

@@ -1,6 +1,6 @@
-// Custom (owner 2026-12-15): two soccer sets, the V15 White Soccer Set (M) and (F) redesigned as Barcelona RONALDO 7 and
-// Argentina MESSI 10. The server's side is the outer repo's Resource: II_ARM_*_CHR_BARCA01*/MESSI01* and their boxes,
-// ids 20530-20541, each six in the originals' order (16229-16234). Sold nowhere: admins send them.
+// Custom (owner 2026-12-15): four soccer sets, the V15 White Soccer Set (M) and (F) redesigned as Barcelona RONALDO 7,
+// Argentina MESSI 10, Inter Miami MESSI 10 and Real Madrid RONALDO 7 (with Fly Emirates). The server's side is the outer repo's Resource: II_ARM_*_CHR_BARCA01*/MESSI01*/MIAMI01*/MADRID01* and
+// their boxes, ids 20530-20553, each six in the originals' order (16229-16234). Sold nowhere: admins send them.
 // The part models, textures and icons are not in git (`tools/soccer_sets/make.cjs` makes them into the client folder).
 // Each item is the original's row with its own name, text and files.
 
@@ -30,6 +30,8 @@ const set = (first: number, title: string, tag: string): SoccerPiece[] =>
 export const SOCCER_SETS: readonly SoccerPiece[] = [
   ...set(20530, 'Barcelona Ronaldo', 'barca007'),
   ...set(20536, 'Argentina Messi', 'messi010'),
+  ...set(20542, 'Inter Miami Messi', 'miami010'),
+  ...set(20548, 'Madrid Ronaldo', 'madrid07'),
 ];
 
 const renamed = (path: string, tag: string): string => path.replace('soccer02', tag);
