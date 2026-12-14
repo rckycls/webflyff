@@ -189,10 +189,12 @@ export class ChatWindow {
     if (this.typing) (this.doc.activeElement as HTMLElement).blur();
     delete this.element.dataset.expanded; this.toggle.ariaExpanded = 'false';
   }
-  /** `_color`: the desktop chat's (neuzChat.ts); the phone colours a line by its channel. */
+  /** `_color`: the desktop chat's (neuzChat.ts); the phone colours a line by its channel, but for the server's green game lines. */
   append(channel: ChatChannel | 'system' | 'announcement', sender: string, text: string, recipient?: string, _color?: number, _style?: number): void {
     const bottom = this.log.scrollHeight - this.log.clientHeight - this.log.scrollTop < 24;
     const line = this.doc.createElement('div'); line.dataset.channel = channel;
+    // custom (2026-12-15): OnText's green game line stays green on a phone too
+    if (channel === 'system' && _color === 0xff00ff00) line.dataset.tone = 'game';
     line.textContent = `[${channel}] ${sender.slice(0, 32)}${recipient ? ` → ${recipient.slice(0, 32)}` : ''}${sender ? ': ' : ''}${text.slice(0, 1023)}`;
     this.filterLine(line); this.log.append(line);
     while (this.log.children.length > 150) this.log.firstElementChild!.remove();

@@ -113,6 +113,8 @@ const AZRIA_NO_CARDS = [
   'CANDLE', 'RAIN', 'SPARK', 'SAND', 'BREEZE', 'VOLCANO3', 'OCEAN3', 'LIGHTING3', 'EARTHQUAKE3', 'VACCUM3',
   'CANDLED', 'RAINATKD', 'BREEZEATKD', 'SPARKATKD', 'SANDATKD', 'CANDLEC', 'RAINATKC', 'BREEZEATKC', 'SPARKATKC', 'SANDATKC',
 ].map((name) => `II_GEN_MAT_ELE_${name}`);
+/** Custom items the directory never shows (owner 2026-12-15). */
+const NEVER_LISTED = ['II_PET_MOCOMOCHI'];
 /**
  * RANK_BOSS (Resource/defineAttribute.h:162): the giants. Since server patch 2026-11-24-giants-buffpang
  * (owner, "giants should drop their normal loot even when the player is overleveled") CMover::DropItem does not cut
@@ -751,6 +753,10 @@ export function buildItemDirectory(res: ResourceReader, warn: (source: string, m
   // a package or an exchange that a hidden item is needed for, and so on
   const hidden = new Set<number>();
   for (const item of gmItems) if (items.has(item) && (sources.get(item)?.length ?? 0) === 0) hidden.add(item);
+  for (const name of NEVER_LISTED) {
+    const item = defines.get(name);
+    if (item !== undefined && items.has(item)) hidden.add(item);
+  }
   for (let grew = hidden.size > 0; grew;) {
     grew = false;
     for (const [item, list] of sources) {

@@ -2591,6 +2591,7 @@ html[data-turned] .hud-on-top[popover] {
 .chat-transcript [data-channel=whisper] { color: #aaf4bc; }
 .chat-transcript [data-channel=shout] { color: #ffbddd; }
 .chat-transcript [data-channel=system], .chat-feedback { color: #ffdfa2; }
+.chat-transcript [data-channel=system][data-tone=game] { color: #6dff6d; }
 .hud-chat form { display: flex; flex-wrap: wrap; gap: 4px; padding: 5px; background: #292523e8; }
 .hud-chat form[hidden], .hud-chat input[hidden] { display: none; }
 .hud-chat input { min-width: 0; flex: 1; width: 140px; }

@@ -36,6 +36,7 @@ import { withNewScrolls } from './items/newScrolls'; // custom (owner 2026-12-07
 import { withCbtBoxes } from './items/cbtBoxes'; // custom (owner 2026-12-09): the CBT carry-over boxes
 import { withHideSeekNpc } from './hideSeek/hideSeekData'; // custom (owner 2026-12-07): Hide and Seek's Openg
 import { withXmasItems, withXmasSanta } from './xmas/xmasData'; // custom (owner 2026-12-12/13): the Christmas exchange
+import { withMocoPet } from './pets/mocoPet'; // custom (owner 2026-12-15): the Mocomochi buff pet
 import { withRunDungeonMovers, withRunDungeonWorlds } from './dungeon/dungeonData'; // custom (owner 2026-12-01): the daily dungeon's run
 import { withExFloor } from './dungeon/exFloorData'; // custom (owner 2026-12-12): Forsaken Tower EX Floor 1
 
@@ -196,7 +197,7 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
   // custom (owner 2026-12-01): and the daily dungeon's run world and monsters (dungeon/dungeonData.ts)
   // custom (owner 2026-12-12): and EX Floor 1's (dungeon/exFloorData.ts)
   const hasAsset = (key: string): boolean => store.url(key) !== null;
-  return withExFloor(withRunDungeonMovers(withRunDungeonWorlds({
+  return withMocoPet(withExFloor(withRunDungeonMovers(withRunDungeonWorlds({
     movers: new Map(movers.map((mover) => [mover.index, withLaterColumns(mover)])),
     // custom (owner 2026-12-14): with the worn parts of cFlyFF's capes (`items/cfCapes.ts`)
     items: withCfCapeParts(new Map(items.map((item) => [item.id, withHides(item)]))),
@@ -233,5 +234,5 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
     ...(ultimate !== undefined ? { ultimate } : {}),
     ...(shopSold !== undefined ? { shopSold } : {}),
     ...(pets !== undefined ? { pets } : {}),
-  }), hasAsset), hasAsset); // custom (owner 2026-12-06): Dark Ivillis's dark models, when converted
+  }), hasAsset), hasAsset)); // custom (owner 2026-12-06): Dark Ivillis's dark models, when converted
 }
