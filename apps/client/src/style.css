@@ -3277,6 +3277,54 @@ html[data-turned] .hud-on-top[popover] {
   .hud-guild-finder[data-phone] :is([data-control='WIDC_JOIN'], [data-control='WIDC_REFRESH'])::after { content: ''; position: absolute; inset: -8px; }
 }
 
+/* custom (owner 2026-12-12/13): Santa's Christmas Exchange (xmas/xmasWindow.ts): the bag's counts and the times over the five
+   offers at the left and the re-roll, the swap and the daily quests at the right */
+.hud-xmas, .hud-window.hud-xmas[data-mobile-window] { color: #000000; font: 12px/15px Verdana, Tahoma, sans-serif; }
+.hud-xmas [data-control='WIDC_BODY'] {
+  display: grid; grid-template-columns: 382px 1fr; grid-template-rows: 30px 1fr; gap: 4px 8px;
+}
+.hud-xmas .xmas-top { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; padding: 0 4px; }
+.hud-xmas .xmas-held { display: flex; gap: 16px; }
+.hud-xmas .xmas-kind { display: inline-flex; align-items: center; gap: 5px; }
+.hud-xmas .xmas-kind b { font-size: 14px; }
+.hud-xmas .xmas-times { display: flex; flex-direction: column; color: #4b4b4b; font-size: 11px; line-height: 14px; text-align: right; }
+.hud-xmas :is(.xmas-left, .xmas-right) { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.hud-xmas :is(.xmas-offer, .xmas-box) { box-sizing: border-box; border: 1px solid #d8b8a4; border-radius: 3px; background: #fffaf6; }
+.hud-xmas .xmas-offer { display: flex; flex: 1; align-items: center; gap: 8px; min-height: 0; padding: 0 8px 0 6px; }
+.hud-xmas .xmas-offer[data-tier='2'] { border-color: #c77700; background: #fff3dc; }
+.hud-xmas .xmas-offer[data-tier='3'] { border-color: #b3261e; background: #ffe9e4; }
+.hud-xmas .xmas-reward { flex: none; width: 32px; height: 32px; }
+.hud-xmas .xmas-words { flex: 1; min-width: 0; }
+.hud-xmas .xmas-line { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.hud-xmas .xmas-words .xmas-line { justify-content: flex-start; }
+.hud-xmas .xmas-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: bold; }
+.hud-xmas .xmas-tier { flex: none; color: #5a6572; }
+.hud-xmas .xmas-tier[data-tier='1'] { color: #1f7a3a; }
+.hud-xmas .xmas-tier[data-tier='2'] { color: #a85f00; font-weight: bold; }
+.hud-xmas .xmas-tier[data-tier='3'] { color: #b3261e; font-weight: bold; }
+.hud-xmas .xmas-price { display: flex; gap: 12px; margin-top: 2px; }
+.hud-xmas .xmas-cost { display: inline-flex; align-items: center; gap: 3px; color: #1f7a3a; font-weight: bold; }
+.hud-xmas .xmas-cost.is-short { color: #c3261e; }
+.hud-xmas .xmas-odds { flex: none; height: 18px; padding: 0 4px; font-size: 11px; line-height: 18px; text-align: center; }
+.hud-xmas .xmas-box { display: flex; flex-direction: column; justify-content: center; gap: 5px; padding: 6px 8px; }
+.hud-xmas .xmas-box b { color: #b3261e; }
+.hud-xmas .xmas-tasks { flex: 1; }
+.hud-xmas .xmas-note { color: #4b4b4b; font-size: 11px; line-height: 14px; }
+.hud-xmas .xmas-pick { display: flex; gap: 2px; }
+.hud-xmas .xmas-kind-button {
+  box-sizing: border-box; width: 30px; height: 30px; padding: 2px; border: 1px solid transparent; border-radius: 4px; background: none; cursor: pointer;
+}
+.hud-xmas .xmas-kind-button[aria-pressed='true'] { border-color: #b3261e; background: #ffe3dc; }
+.hud-xmas .xmas-arrow { font-weight: bold; }
+.hud-xmas .xmas-count { flex: 1; text-align: center; white-space: nowrap; }
+.hud-xmas .xmas-task .xmas-name { font-weight: normal; }
+.hud-xmas .xmas-task .auto-word { flex: none; min-width: 66px; }
+.hud-xmas .xmas-offer .auto-word { flex: none; min-width: 60px; height: 28px; line-height: 26px; }
+@media (max-width: 1600px) and (pointer: coarse) {
+  .hud-xmas .auto-word { position: relative; height: 28px; line-height: 26px; }
+  .hud-xmas .auto-word::after { content: ''; position: absolute; inset: -5px -3px; }
+}
+
 /* Piece 7 M4: the party's quick view (CWndPartyQuick, hud/party/partyQuick.ts) */
 /* 2026-11-30 (party-window): the theme's Verdana 9 (12 px), the text not cut at the row's edge; the lit row's fill over the
    row's tiles, under its text and bar (OnDraw's order) */
@@ -6218,14 +6266,14 @@ html[data-turned] .hud-on-top[popover] {
 :is(.hud-auto-play, .hud-awaken-confirm, .hud-advance-assist) .auto-v15-check[data-frame='3'] { background-position: -42px 0; }
 :is(.hud-auto-play, .hud-awaken-confirm, .hud-advance-assist) .auto-check:hover .auto-v15-check[data-frame='1'] { background-position: 0 0; }
 :is(.hud-auto-play, .hud-awaken-confirm, .hud-advance-assist) .auto-check:hover .auto-v15-check[data-frame='3'] { background-position: -28px 0; }
-:is(.hud-auto-play, .hud-awaken, .hud-redeem, .hud-quick-job, .hud-vote, .hud-quiz, .hud-pet-filter, .hud-advance-assist) .auto-word {
+:is(.hud-auto-play, .hud-awaken, .hud-redeem, .hud-quick-job, .hud-vote, .hud-quiz, .hud-pet-filter, .hud-advance-assist, .hud-xmas) .auto-word {
   box-sizing: border-box; min-width: 22px; height: 22px; padding: 0 6px; border: 1px solid #a3a3a3; border-radius: 5px;
   background: linear-gradient(#ffffff, #f6f6f6 45%, #e1e1e1 55%, #f3f3f3); box-shadow: inset 0 1px 0 #ffffff, 0 1px 1px #00000033;
   color: #ffffff; font: bold 11px/20px Verdana, Tahoma, sans-serif; white-space: nowrap; cursor: pointer;
   text-shadow: 1px 0 #7d7d7d, -1px 0 #7d7d7d, 0 1px #7d7d7d, 0 -1px #7d7d7d, 1px 1px #7d7d7d;
 }
-:is(.hud-auto-play, .hud-awaken, .hud-redeem, .hud-quick-job, .hud-vote, .hud-quiz, .hud-pet-filter, .hud-advance-assist) .auto-word:active:not(:disabled) { background: linear-gradient(#e9e9e9, #dadada); }
-:is(.hud-auto-play, .hud-awaken, .hud-redeem, .hud-quick-job, .hud-vote, .hud-quiz, .hud-pet-filter, .hud-advance-assist) .auto-word:disabled { opacity: 0.5; cursor: default; }
+:is(.hud-auto-play, .hud-awaken, .hud-redeem, .hud-quick-job, .hud-vote, .hud-quiz, .hud-pet-filter, .hud-advance-assist, .hud-xmas) .auto-word:active:not(:disabled) { background: linear-gradient(#e9e9e9, #dadada); }
+:is(.hud-auto-play, .hud-awaken, .hud-redeem, .hud-quick-job, .hud-vote, .hud-quiz, .hud-pet-filter, .hud-advance-assist, .hud-xmas) .auto-word:disabled { opacity: 0.5; cursor: default; }
 /* custom (owner 2026-11-19): the Awaken window (items/awakenWindow.ts): Awaken as wide as Cancel's picture, the awakening's
    lines in the tooltip's blue on the box of words, "Not awakened" in black, the box's check box in its words' font */
 .hud-awaken [data-control="WIDC_AWAKEN"] .auto-word {

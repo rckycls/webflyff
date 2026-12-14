@@ -37,6 +37,8 @@ import type { AssistPacket } from '../world/assist';
 import type { DungeonPacket } from '../world/dungeon';
 import { readHideSeekPacket } from '../world/hideSeek';
 import type { HideSeekPacket } from '../world/hideSeek';
+import { readXmasPacket } from '../world/xmas';
+import type { XmasPacket } from '../world/xmas';
 import type { CraftCardRequest } from '../world/craftCard';
 import { ArReader } from '../ar/ArReader';
 import { DPID_UNKNOWN, MessageType, PacketType } from '../constants';
@@ -475,6 +477,8 @@ export type WorldPacket =
   | AssistPacket
   // custom (owner 2026-12-07): Hide and Seek (world/hideSeek.ts)
   | HideSeekPacket
+  // custom (owner 2026-12-12/13): the Christmas exchange (world/xmas.ts)
+  | XmasPacket
   | { type: 'unknown'; packetType: number };
 
 /**
@@ -724,6 +728,9 @@ function decodeClientPacket(r: ArReader): WorldPacket {
       return readAssistPacket(packetType, r);
     case PacketType.HIDESEEK_FOUND: // custom (owner 2026-12-07)
       return readHideSeekPacket(r);
+    case PacketType.XMAS_OPEN: case PacketType.XMAS_TRADE: case PacketType.XMAS_REROLL: case PacketType.XMAS_CONVERT:
+    case PacketType.XMAS_TASK: // custom (owner 2026-12-12/13)
+      return readXmasPacket(packetType, r);
     case PacketType.CRAFT_CARD: // custom (owner 2026-11-19)
       return readCraftCardPacket(r);
     case PacketType.TRANSFORM_ITEM: { // CTransformStuff::Serialize's loading side (pet.cpp:705-718), each part 8 bytes

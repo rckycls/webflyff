@@ -32,6 +32,7 @@ import { withHideSeekBoxes } from './items/hideSeekBoxes'; // custom (owner 2026
 import { withNewScrolls } from './items/newScrolls'; // custom (owner 2026-12-07): Triple Awakening, Greater Smelting
 import { withCbtBoxes } from './items/cbtBoxes'; // custom (owner 2026-12-09): the CBT carry-over boxes
 import { withHideSeekNpc } from './hideSeek/hideSeekData'; // custom (owner 2026-12-07): Hide and Seek's Openg
+import { withXmasItems, withXmasSanta } from './xmas/xmasData'; // custom (owner 2026-12-12/13): the Christmas exchange
 import { withRunDungeonMovers, withRunDungeonWorlds } from './dungeon/dungeonData'; // custom (owner 2026-12-01): the daily dungeon's run
 
 /** NULL_ID, written `=` in `propItem.txt`: the `exclusive` and `baseIgnore` of an item that takes off and hides nothing. */
@@ -192,8 +193,9 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
   return withRunDungeonMovers(withRunDungeonWorlds({
     movers: new Map(movers.map((mover) => [mover.index, withLaterColumns(mover)])),
     items: new Map(items.map((item) => [item.id, withHides(item)])),
-    // custom (owner 2026-12-07): with Hide and Seek's Openg, an NPC only the server's Resource has (`hideSeek/hideSeekData.ts`)
-    npcs: withHideSeekNpc(new Map(npcs.map((npc) => [npc.key.toLowerCase(), npc]))),
+    // custom (owner 2026-12-07): with Hide and Seek's Openg, an NPC only the server's Resource has (`hideSeek/hideSeekData.ts`);
+    // custom (owner 2026-12-12/13) and the Christmas exchange's Santa (`xmas/xmasData.ts`)
+    npcs: withXmasSanta(withHideSeekNpc(new Map(npcs.map((npc) => [npc.key.toLowerCase(), npc])))),
     nameColors,
     honorTitles: new Map(Object.entries(honorTitles).map(([id, title]) => [Number(id), title])),
     honorNeeds: new Map(Object.entries(honorNeeds).map(([id, need]) => [Number(id), need])),
@@ -203,9 +205,10 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
     // and the vote reward's two 2-hour scrolls (`items/voteScrolls.ts`); 2026-11-30 and the OSF Premium Gacha Box
     // (`items/quizGacha.ts`); custom (owner 2026-12-07) and Hide and Seek's four prize boxes (`items/hideSeekBoxes.ts`),
     // and the Scroll of Triple Awakening and the Scroll of Greater Smelting (`items/newScrolls.ts`); custom (owner
-    // 2026-12-09) and the eight CBT carry-over boxes (`items/cbtBoxes.ts`)
-    itemProps: withCbtBoxes(withNewScrolls(withHideSeekBoxes(withQuizGacha(withVoteScrolls(withWingCards(withCraftStone(
-      withGroundMount(new Map(itemProps.map((prop) => [prop.id, withPackMax(prop)])))))))))),
+    // 2026-12-09) and the eight CBT carry-over boxes (`items/cbtBoxes.ts`); custom (owner 2026-12-12/13) and
+    // Ornaments, Holly and Mistletoe (`xmas/xmasData.ts`)
+    itemProps: withXmasItems(withCbtBoxes(withNewScrolls(withHideSeekBoxes(withQuizGacha(withVoteScrolls(withWingCards(withCraftStone(
+      withGroundMount(new Map(itemProps.map((prop) => [prop.id, withPackMax(prop)]))))))))))),
     jobs: jobs.map(withTitle),
     exp: exp.map((row) => ({
       exp1: BigInt(row.exp1), exp2: BigInt(row.exp2), lpPoint: row.lpPoint, limitExp: BigInt(row.limitExp),

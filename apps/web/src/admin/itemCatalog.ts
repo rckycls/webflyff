@@ -38,6 +38,10 @@ export const SERVER_ONLY_ITEMS: readonly CatalogItem[] = [
   { id: 20313, name: 'Starter Fashion Gacha Box (M)', packMax: 9999, upgradable: false },
   { id: 20314, name: 'Starter Fashion Gacha Box (F)', packMax: 9999, upgradable: false },
   { id: 20315, name: 'CBT Scroll Pack', packMax: 9999, upgradable: false },
+  // custom (owner 2026-12-12/13): the Christmas exchange's three kinds (client xmas/xmasData.ts)
+  { id: 20316, name: 'Ornaments', packMax: 9999, upgradable: false },
+  { id: 20317, name: 'Holly', packMax: 9999, upgradable: false },
+  { id: 20318, name: 'Mistletoe', packMax: 9999, upgradable: false },
 ];
 
 /** The items with a name, by id, and the server-only ones it lacks; `[]` and one warning when the data cannot be read (the

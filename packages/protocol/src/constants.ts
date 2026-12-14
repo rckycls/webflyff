@@ -111,6 +111,15 @@ export const PacketType = {
    * patches/2026-12-07-hide-and-seek.patch (`CDPSrvr::OnHideSeekFound`).
    */
   HIDESEEK_FOUND: 0x8fff0190,
+  /**
+   * custom (owner 2026-12-12/13): the Christmas exchange (world/xmas.ts). Not in V15: the outer repo's
+   * patches/2026-12-14-christmas-exchange.patch (`CDPSrvr::OnXmas*`).
+   */
+  XMAS_OPEN: 0x8fff01a0,
+  XMAS_TRADE: 0x8fff01a1,
+  XMAS_REROLL: 0x8fff01a2,
+  XMAS_CONVERT: 0x8fff01a3,
+  XMAS_TASK: 0x8fff01a4,
   /** 2026-11-05: the upgrade cursor's packets (`MsgHdr.h`; world/upgrade.ts). */
   ENCHANT: 0xf000b024,
   PIERCING: 0xf000b025,

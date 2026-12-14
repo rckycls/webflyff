@@ -143,6 +143,7 @@ const ROWS: readonly Row[] = [
   ['assistcooldown', 'assistcooldown', 'P', 'S', '[minutes 0-1440]', 'Show or set the Assist summon cooldown'],
   ['assistcdclear', 'assistcdclear', 'N', 'S', '', 'Clear every Assist summon cooldown'],
   ['hideseek', 'hns', 'P', 'S', 'start | stop | spots | add | del | reload', 'Hide and Seek'],
+  ['xmas', 'xmas', 'P', 'S', 'status | reload | rerolls <n>', 'The Christmas exchange'],
 ];
 
 const ROUTES = { C: 'client', S: 'server', B: 'both' } as const;

@@ -167,7 +167,7 @@ export function conditionRows(quest: OwnQuest, prop: WebQuest | undefined, owner
   for (const kill of prop.kills ?? []) {
     if (kill.mover === 0) continue;
     const count = Math.min(quest.kills[kill.slot] ?? 0, kill.count);
-    row(formatText(textOf(texts, 'TID_QUEST_KILL_NPC', 'Defeat %s #b(%d/%d)#nb'), [names.mover(kill.mover), count, kill.count]),
+    row(formatText(textOf(texts, 'TID_QUEST_KILL_NPC', 'Defeat %s #b(%d/%d)#nb'), [kill.name ?? names.mover(kill.mover), count, kill.count]),
       count >= kill.count, kill.goal);
   }
   const itemRow = (item: WebQuestItem): void => {

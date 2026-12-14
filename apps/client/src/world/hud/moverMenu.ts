@@ -18,6 +18,7 @@ import type { WebNpc } from '@flyffweb/formats';
 import type { Texts } from '../gameData';
 import { opensShop } from './chipShop';
 import { isOpengKey } from '../hideSeek/hideSeekData'; // custom (owner 2026-12-07): Hide and Seek
+import { isXmasSantaKey } from '../xmas/xmasData'; // custom (owner 2026-12-12/13): the Christmas exchange
 
 export interface MenuEntry { id: number; label: string; enabled: boolean }
 /** The MMI ids the browser acts on (Resource/defineNeuz.h:92-305). */
@@ -68,6 +69,11 @@ export const MMI = {
    * the account (CDPSrvr::OnHideSeekFound). A number no MMI uses.
    */
   HIDE_SEEK_FOUND: 9202,
+  /**
+   * custom (owner 2026-12-12/13): the Christmas exchange on Santa (xmas/xmasWindow.ts), added by the web client itself for
+   * `MaFl_XmasSanta`; the World checks him (XmasMng.cpp). A number no MMI uses.
+   */
+  XMAS_EXCHANGE: 9203,
 } as const;
 /** custom (owner 2026-11-19): the NPC whose menu gets "Craft Card" (Saint Morning's armour shop). */
 export const CRAFT_CARD_NPC = 'masa_bozman';
@@ -148,6 +154,8 @@ export function npcMenuEntries(npc: WebNpc | undefined, texts: Texts, ownIsBaseJ
   if (npc?.key.toLowerCase() === CRAFT_CARD_NPC) entries.push({ id: MMI.CRAFT_CARD, label: 'Craft Card', enabled: true });
   // custom (owner 2026-12-07): Hide and Seek's Openg, whose only entry it is
   if (isOpengKey(npc?.key)) entries.push({ id: MMI.HIDE_SEEK_FOUND, label: 'Found You!', enabled: true });
+  // custom (owner 2026-12-12/13): the Christmas exchange's Santa, whose only entry it is
+  if (isXmasSantaKey(npc?.key)) entries.push({ id: MMI.XMAS_EXCHANGE, label: 'Christmas Exchange', enabled: true });
   return entries;
 }
 
@@ -185,6 +193,8 @@ function v15MenuEntries(npc: WebNpc | undefined, texts: Texts, ownIsBaseJob: boo
 export function soleEntry(npc: WebNpc | undefined, entries: readonly MenuEntry[]): number | null {
   // custom (owner 2026-12-07): Openg has no menu of his own, but the menu shows "Found You!" rather than a Dialog at once
   if (isOpengKey(npc?.key)) return null;
+  // custom (owner 2026-12-12/13): Santa's one entry opens at once
+  if (isXmasSantaKey(npc?.key)) return MMI.XMAS_EXCHANGE;
   const ids = [...new Set(npc?.menus ?? [])];
   if (ids.length > 1) return null;
   if (ids.length === 0) return MMI.DIALOG;

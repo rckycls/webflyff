@@ -66,6 +66,7 @@ import { browserVoteMemory } from './vote/voteFlow'; // custom (owner 2026-12-09
 import { QuizIcon } from './quiz/quizIcon'; // custom (owner 2026-11-28): the Quiz Event
 import { HideSeekIcon } from './hideSeek/hideSeekIcon'; // custom (owner 2026-12-07): Hide and Seek's badge
 import { hideSeekBadgeText, hideSeekRulesTitle } from './hideSeek/hideSeekBadge';
+import { XmasWindow } from './xmas/xmasWindow'; // custom (owner 2026-12-12/13): the Christmas exchange
 import { QuizWatch } from './quiz/quizWatch';
 import { QuizWindow } from './quiz/quizWindow';
 
@@ -1084,6 +1085,8 @@ export class WorldScreen {
   private quizIcon: QuizIcon | undefined;
   /** custom (owner 2026-12-07): Hide and Seek's badge (hideSeek/hideSeekIcon.ts), from `hideSeekState`. */
   private hideSeekIcon: HideSeekIcon | undefined;
+  /** custom (owner 2026-12-12/13): Santa's Christmas Exchange (xmas/xmasWindow.ts). */
+  private xmas: XmasWindow | undefined;
   private quizWindow: QuizWindow | undefined;
   private quizMailTaker: CodeMailTaker | undefined;
   /** custom (owner 2026-11-20): the site session kept alive while in the world (60 minutes idle), for the codes. */
@@ -1656,6 +1659,8 @@ export class WorldScreen {
         if (self === undefined || objectId === self.objectId) this.hideSeekState = { state: value, receivedAt: performance.now() };
         continue;
       }
+      // custom (owner 2026-12-12/13): the Christmas exchange's answer, the own player's only
+      if (value.type === 'xmasState') { if (objectId === self?.objectId) this.xmas?.onState(value); continue; }
       // custom (owner 2026-12-09, "Uses left: 5"): the bag buttons' uses left today, the own account's
       if (value.type === 'vipBagUses') {
         if (self === undefined || objectId === self.objectId) this.vipBagUses.set(value, performance.now());
@@ -2572,6 +2577,18 @@ export class WorldScreen {
           box.open('Craft Card', 'Repeat how many times?', 'Times:', max, 2, max);
         },
       },
+    });
+    // custom (owner 2026-12-12/13): Santa's Christmas Exchange (xmas/xmasWindow.ts)
+    this.xmas = new XmasWindow({
+      own: () => this.own, props: this.data!.itemProps,
+      send: (packet) => this.session.sendXmas(packet),
+      say: (text) => this.hud?.messages.add(text, 0xffffffff),
+      confirm: (text, yes) => this.messageBox?.open(text, 'okCancel', yes),
+      tooltip: (item, anchor, within) => this.showBankTooltip(item, anchor, within),
+      card: (item, anchor) => this.showItemCard(item, anchor, []),
+      mobile: () => doc.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true,
+      now: () => performance.now(),
+      ui: { art: this.hudArt!, doc, layer: () => this.hud?.element ?? null },
     });
     // 2026-11-10: the Priest of Confession's Summon Angel (angel/summonAngelWindow.ts)
     this.summonAngel = new SummonAngelWindow({
@@ -5394,6 +5411,7 @@ this.follow(world, stage);
     }
     if (this.own) this.inventoryWindow?.update(this.own);
     this.petWindows?.frame(); // 2026-11-09 (pets R2): the pet's status window, drawn as OnDraw draws it each frame
+    this.xmas?.frame(); // custom (owner 2026-12-12/13): the bag's counts and the times left
     this.syncLivePortraits(now); // custom (owner 2026-12-02): the face's and the bag's animated models
     this.buffPet?.frame(); // 2026-11-09 (pets B1): the buff pet's window, its Process and OnDraw
     this.inventoryWindow?.drawCooldowns((objectId) => this.itemUse?.cooldownDone(objectId) ?? null); // 2026-11-05
@@ -5407,6 +5425,7 @@ this.follow(world, stage);
       this.upgradeNpc?.safety.dismiss();
       this.jewels?.dismiss(); // 2026-11-10: and the jewel windows (:8198-8222)
       this.itemNpc?.dismiss(); // 2026-11-11: and the item NPC windows (:8198-8496)
+      this.xmas?.close(); // custom (owner 2026-12-12/13)
       this.bankHud?.moved(); // 2026-11-10 (bank-mail): and the bank (:8313-8337)
       this.guildBankHud?.moved(); // 2026-11-15: and the guild bank (:8351-8356)
       this.postHud?.moved(); // and the post (:8383-8394)
@@ -7121,6 +7140,7 @@ this.follow(world, stage);
     this.postHud?.moved();
     this.itemNpc?.dismiss();
     this.upgradeNpc?.piercing.dismiss();
+    this.xmas?.close(); // custom (owner 2026-12-12/13)
   }
 
   /**
@@ -7693,6 +7713,8 @@ this.follow(world, stage);
     } else if (entry === MMI.HIDE_SEEK_FOUND) {
       // custom (owner 2026-12-07): Hide and Seek's "Found You!"; the World checks the round, the distance and the account
       this.session.sendHideSeekFound(id);
+    } else if (entry === MMI.XMAS_EXCHANGE) {
+      this.xmas?.request(id); // custom (owner 2026-12-12/13): the Christmas exchange; the World's answer opens it
     } else if (entry === MMI.CRAFT_CARD) {
       // custom (owner 2026-11-19): Bozman's Craft Card; as Piercing, nothing while a shop or a beauty window is open
       if (this.shopWindow?.frame.isOpen !== true && this.beautyShop?.isOpen !== true) this.itemNpc?.craftCard.openAt(id);
@@ -8264,6 +8286,8 @@ this.follow(world, stage);
     this.jewels = undefined;
     this.itemNpc?.close();
     this.itemNpc = undefined;
+    this.xmas?.close(); // custom (owner 2026-12-12/13)
+    this.xmas = undefined;
     this.craftTries?.close();
     this.craftTries = undefined;
     // 2026-11-10: Summon Angel
