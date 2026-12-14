@@ -13,6 +13,7 @@ import { BufferGeometry, Float32BufferAttribute, Group, LineBasicMaterial, LineS
 import type { Object3D } from 'three';
 import type { GameData } from '../gameData';
 import type { DropLoader, DropModel } from '../items/groundModels';
+import { objRadius } from '../combat/attackLoop';
 import { obbOf, placedMatrix } from './placementRules';
 import type { ModelBox, Obb } from './placementRules';
 
@@ -67,6 +68,8 @@ export class CtrlModels {
    */
   looping: (index: number) => boolean = () => false;
   private selected: { id: number; box: LineSegments } | null = null;
+  /** 2026-12-14 (chest-open): the controls told to open, and when their animation began (null until drawn). */
+  private readonly opened = new Map<number, number | null>();
   private dead = false;
   private readonly failed = new Set<string>();
   private readonly pending = new Set<Promise<void>>();
@@ -78,6 +81,13 @@ export class CtrlModels {
   update(ctrls: ReadonlyMap<number, AddedCtrl>, seconds = 0): void {
     for (const [id, view] of this.views) if (ctrls.get(id) !== view.ctrl) this.drop(id, view);
     for (const view of this.views.values()) if (view.model !== undefined && this.looping(view.ctrl.index)) view.model.animate?.(seconds);
+    for (const [id, from] of this.opened) {
+      if (!ctrls.has(id)) { this.opened.delete(id); continue; }
+      const model = this.views.get(id)?.model;
+      if (model === undefined) continue;
+      if (from === null) this.opened.set(id, seconds);
+      model.animate?.(Math.min(seconds - (from ?? seconds), model.duration ?? 0));
+    }
     for (const [id, ctrl] of ctrls) {
       if (this.views.has(id)) continue;
       const root = new Group();
@@ -99,6 +109,25 @@ export class CtrlModels {
         if (!this.dead && !this.failed.has(key)) { this.failed.add(key); this.report(`control ${key}: ${String(error)}`); }
       }));
     }
+  }
+
+  /** 2026-12-14 (chest-open): `SetActionPlay` (CommonCtrl.cpp:658): its animation once, from the next frame it is drawn. */
+  open(objectId: number): void {
+    this.opened.set(objectId, null);
+  }
+
+  /** 2026-12-14 (chest-open): the middle of a drawn control's box (D3D), for the test hooks; null while not drawn. */
+  middle(objectId: number): [number, number, number] | null {
+    const view = this.views.get(objectId);
+    if (view?.box === undefined) return null;
+    const { center } = obbOf(view.box, placedMatrix(view.ctrl.scale, view.ctrl.angle, view.ctrl.pos));
+    return [center[0]!, center[1]!, center[2]!];
+  }
+
+  /** 2026-12-14 (chest-open): `GetRadius` of a drawn control (Obj.cpp:781-790); 0 while its model is not in. */
+  radius(objectId: number): number {
+    const view = this.views.get(objectId);
+    return view?.box === undefined ? 0 : objRadius(view.box, view.ctrl.scale);
   }
 
   /** The world boxes of the drawn controls (`m_OBB`), but `except` (the piece being moved). */

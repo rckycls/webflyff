@@ -58,7 +58,7 @@ export {
 } from './guildBank';
 // 2026-11-15: personal housing, and the ADD_OBJ of a control
 export {
-  writeAddCtrl, writeHousingAllInfo, writeHousingFurnitureList, writeHousingPapering, writeHousingSetupFurniture,
+  writeAddCtrl, writeCommonPlace, writeHousingAllInfo, writeHousingFurnitureList, writeHousingPapering, writeHousingSetupFurniture,
   writeHousingSetVisitAllow, writeHousingVisitableList,
 } from './housing';
 // 2026-11-15: the guild house

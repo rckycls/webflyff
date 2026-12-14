@@ -795,6 +795,34 @@ describe('WorldState: stepping', () => {
     expect(world.movers.get(1)!.act.body.pos).toEqual([100, 0, 100]);
   });
 
+  // 2026-12-14 (chest-open): a chest is a walk's target too (prj.GetCtrl); the server opens it on arrival
+  it('a mover sent after a chest walks to it and stops in range', () => {
+    const { world } = newWorld();
+    add(world, playerOf(1, 'Opener'));
+    world.apply(0x7001, { type: 'addCtrl', ctrl: { index: 25, scale: 1, pos: [100, 0, 120], angle: 0, objectId: 0x7001 } });
+    world.apply(1, { type: 'setDestObj', targetId: 0x7001, range: 2 });
+    steps(world, 300);
+    const opener = world.movers.get(1)!;
+    const gap = Math.hypot(100 - opener.act.body.pos[0], 120 - opener.act.body.pos[2]);
+    expect(gap).toBeLessThan(2);
+    expect(gap).toBeGreaterThan(1.5);
+    expect(opener.act.state & ObjSta.MOVE_ALL).toBe(ObjSta.STAND);
+    expect(opener.dest?.targetId ?? null).toBeNull();
+  });
+
+  it("stops farther out from a chest with a radius (IsRangeObj's 0.8 of it)", () => {
+    const { world } = newWorld();
+    add(world, playerOf(1, 'Opener'));
+    world.ctrlRadius = () => 5;
+    world.apply(0x7001, { type: 'addCtrl', ctrl: { index: 25, scale: 1, pos: [100, 0, 120], angle: 0, objectId: 0x7001 } });
+    world.apply(1, { type: 'setDestObj', targetId: 0x7001, range: 2 });
+    steps(world, 300);
+    const opener = world.movers.get(1)!;
+    const gap = Math.hypot(100 - opener.act.body.pos[0], 120 - opener.act.body.pos[2]);
+    expect(gap).toBeLessThan(6);
+    expect(gap).toBeGreaterThan(5.5);
+  });
+
   it('DESTANGLE turns the mover to the angle', () => {
     const { world } = newWorld();
     add(world, playerOf(1, 'Turner'));

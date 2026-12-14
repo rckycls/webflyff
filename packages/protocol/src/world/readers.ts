@@ -94,6 +94,8 @@ import {
 export const WORLD_READERS: ReadonlyMap<number, MessageReader<WorldMessage>> =
   new Map<number, MessageReader<WorldMessage>>([
     [MessageType.ADD_OBJ, readAddObj],
+    // 2026-12-14 (chest-open): OnCommonPlace, under the control's id
+    [MessageType.COMMONPLACE, r => ({ type: 'commonPlace', kind: r.u8() })],
     // Server calculated display values: gear, awakenings, sets, sockets and buffs.
     [0x8871, r => ({ type: 'profileStats', values: Array.from({ length: 14 }, () => r.i32()) })],
     // custom (owner 2026-11-19, VIP perks): the bag's new order after the VIP sort

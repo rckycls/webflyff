@@ -2,7 +2,7 @@
 // handlers read them and written as its senders write them.
 import { describe, expect, it } from 'vitest';
 import {
-  encodeBundle, writeAddCtrl, writeDelObj, writeHousingAllInfo, writeHousingFurnitureList, writeHousingPapering,
+  encodeBundle, writeAddCtrl, writeCommonPlace, writeDelObj, writeHousingAllInfo, writeHousingFurnitureList, writeHousingPapering,
   writeHousingSetupFurniture, writeHousingSetVisitAllow, writeHousingVisitableList,
 } from '@flyffweb/testkit';
 import {
@@ -21,6 +21,19 @@ function read(messages: Parameters<typeof encodeBundle>[2]) {
 
 const BED: HousingInfo = { itemId: 4916, secondsLeft: 2_591_000, placed: true, pos: [253.5, 100, 240.25], angle: 45 };
 const SOFA: HousingInfo = { itemId: 4917, secondsLeft: 86_000, placed: false, pos: [0, 0, 0], angle: 0 };
+
+// 2026-12-14 (chest-open): CUserMng::AddCommonPlace, a control told to play its action (CDPClient::OnCommonPlace)
+describe('COMMONPLACE', () => {
+  it('reads the control and what it does', () => {
+    const bundle = readBundle(encodeBundle(PacketType.SNAPSHOT, SELF, [writeCommonPlace(0x7001, 0), writeCommonPlace(0x7001, 1)]), WORLD_READERS);
+    expect(bundle.mismatched).toEqual([]);
+    expect(bundle.skipped).toEqual([]);
+    expect(bundle.messages).toEqual([
+      { objectId: 0x7001, type: expect.anything(), value: { type: 'commonPlace', kind: 0 } },
+      { objectId: 0x7001, type: expect.anything(), value: { type: 'commonPlace', kind: 1 } },
+    ].map((m) => expect.objectContaining({ objectId: m.objectId, value: m.value })));
+  });
+});
 
 describe('the housing snapshots', () => {
   it('reads the login list with the friends allowed in', () => {

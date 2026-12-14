@@ -451,7 +451,20 @@ export class WorldState {
   private moversByName: Map<string, number> | undefined;
 
   /** `prj.GetCtrl`, for the rules that follow an object. */
-  private readonly find = (objectId: number): Mover | undefined => this.byId.get(objectId);
+  private readonly find = (objectId: number): Mover | undefined => this.byId.get(objectId) ?? this.ctrlTarget(objectId);
+
+  /** 2026-12-14 (chest-open): a control's `GetRadius`, from its drawn model (the world screen's); 0 while not known. */
+  ctrlRadius: (objectId: number) => number = () => 0;
+
+  /**
+   * 2026-12-14 (chest-open): a chest or other control as a walk's target (`SetDestObj`, `prj.GetCtrl`). The rules read
+   * only its place and radius of a target.
+   */
+  private ctrlTarget(objectId: number): Mover | undefined {
+    const ctrl = this.ctrls.get(objectId);
+    if (ctrl === undefined) return undefined;
+    return { objectId, act: { body: { pos: ctrl.pos } }, radius: this.ctrlRadius(objectId) } as unknown as Mover;
+  }
 
   /**
    * `CDPClient::OnUseSkill` (`DPClient.cpp:3894-3950`) beyond the mover's rules, told of each USESKILL of a mover in view
@@ -695,7 +708,7 @@ export class WorldState {
         setDestAngle(m, message.angle, message.left);
         break;
       case 'setDestObj': // OnMoverSetDestObj (:8561) follows only a target that is in view
-        if (this.byId.has(message.targetId)) setDestObj(m, message.targetId, message.range);
+        if (this.find(message.targetId) !== undefined) setDestObj(m, message.targetId, message.range);
         break;
       case 'setSpeedFactor': // 2026-12-07 (monster-fixes): OnSetSpeedFactor, a monster's chase / go-home run
         this.setSpeedFactor(m, message.factor);

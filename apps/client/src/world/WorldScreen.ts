@@ -1534,6 +1534,8 @@ export class WorldScreen {
       if (this.friendHud !== undefined && this.friendEvents.length > 0) this.friendHud.handle(this.friendEvents.splice(0));
       // custom (owner 2026-11-30): the Guild Finder's list (hud/guild/guildFinderWindow.ts)
       if (value.type === 'guildFinderList') { this.guildHud?.finder.setList(value.guilds); continue; }
+      // 2026-12-14 (chest-open): a chest told to open (OnCommonPlace, COMMONPLACE_ACTION): its lid, once
+      if (value.type === 'commonPlace') { if (value.kind === 0) this.ctrlModels?.open(objectId); continue; }
       // 2026-11-10: the guild's messages (guild/guildBook.ts); their events to the windows once they exist
       if (isGuildMessage(value)) {
         const guildEvents = this.guildBook.apply(objectId, value, this.guildContext(world));
@@ -3820,6 +3822,8 @@ export class WorldScreen {
           if (press.point !== undefined) this.placeMonster(press.point);
           return true;
         }
+        // 2026-12-14 (chest-open): a chest pressed: walked to, and the server opens it on arrival
+        if (press.mover === null && this.pressCtrl()) return true;
         const pressed = press.mover === null ? undefined : this.world?.movers.get(press.mover);
         this.autoPlay?.onEvent({ kind: 'manualControl' }); // custom (owner 2026-11-15): the player's own press
         // 2026-11-11: a press on a mover (a target, an NPC, a player) ends the auto-run (autoRun.ts)
@@ -6962,7 +6966,14 @@ this.follow(world, stage);
     if (!this.cameraPlaced) return null;
     const candidate = this.views?.pickCandidates(undefined).find((c) => c.objectId === objectId);
     const camera = this.stage?.camera;
-    if (candidate === undefined || camera === undefined) return null;
+    if (camera === undefined) return null;
+    // 2026-12-14 (chest-open): a control (a chest), by its box's middle
+    const chest = candidate === undefined ? this.ctrlModels?.middle(objectId) ?? null : null;
+    if (chest !== null) {
+      const at = new Vector3(...toWebPosition(chest)).project(camera);
+      return [(at.x + 1) / 2, (1 - at.y) / 2];
+    }
+    if (candidate === undefined) return null;
     const { min, max } = candidate.box;
     const middle: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
     const ndc = new Vector3(...toWebPosition(transformCoord(middle, candidate.world))).project(camera);
@@ -7570,6 +7581,26 @@ this.follow(world, stage);
     const layer = this.hud.element.getBoundingClientRect();
     this.moverMenu?.open(entries.map((e) => ({ ...e, enabled: true })), { x: press.x - layer.left, y: press.y - layer.top },
       (entry) => hud.choosePiece(entry));
+    return true;
+  }
+
+  /**
+   * 2026-12-14 (chest-open): the last press, on a control (a treasure chest, the nearest by its box): the player walks to
+   * it (`CMD_SetUseItem`, MoverMsg.cpp:536) and the server opens it on arrival (`CUser::OnMsgArrival`). False for none,
+   * in a personal room or a guild house (their furniture keeps its own presses), and in the air.
+   */
+  private pressCtrl(): boolean {
+    const stage = this.stage, press = this.placementControls?.lastPress, own = this.world?.self();
+    if (this.inHousingWorld || stage === undefined || press == null || own === undefined) return false;
+    if (own.act.isFlying() || own.act.isDie()) return false;
+    const ray = pickRay(stage.camera, press.ndc[0], press.ndc[1]);
+    if (ray === null) return false;
+    const id = this.ctrlModels?.pick(ray.orig, ray.dir) ?? null;
+    if (id === null) return false;
+    this.autoPlay?.onEvent({ kind: 'manualControl' });
+    this.autoRun?.stop();
+    this.world!.ctrlRadius = (objectId) => this.ctrlModels?.radius(objectId) ?? 0;
+    this.attackLoop!.walkTo(id);
     return true;
   }
 

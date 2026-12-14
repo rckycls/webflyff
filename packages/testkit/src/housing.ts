@@ -60,3 +60,8 @@ export function writeAddCtrl(ctrl: AddedCtrl): ScriptMessage {
     .u32(ctrl.objectId);
   return scripted(ctrl.objectId, MessageType.ADD_OBJ, w);
 }
+
+/** COMMONPLACE: `CUserMng::AddCommonPlace` (`WORLDSERVER/User.cpp:7435`), a `COMMONPLACE_*` kind (2026-12-14). */
+export function writeCommonPlace(objectId: number, kind: number): ScriptMessage {
+  return scripted(objectId, 0x007e, new ArWriter().u8(kind));
+}
