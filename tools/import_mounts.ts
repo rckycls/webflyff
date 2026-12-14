@@ -13,6 +13,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { readO3d } from '@flyffweb/formats';
+import { copy } from './cflyff_copy';
 import { goldDds, renameO3dTextures } from './convert/src/dark/darkAssets';
 
 /** `Client/Model/item_cf_<n>.o3d`, n from 3074 to 3087. */
@@ -22,17 +23,6 @@ const { values } = parseArgs({ options: { from: { type: 'string' }, client: { ty
 if (!values.from || !values.client) throw new Error('usage: import_mounts.ts --from <cFlyFF folder> --client <Client>');
 const from = path.join(values.from, 'Client');
 const client = values.client;
-
-async function copy(source: string, target: string): Promise<boolean> {
-  const bytes = await fs.readFile(source);
-  const there = await fs.readFile(target).catch(() => null);
-  if (there !== null) {
-    if (!there.equals(bytes)) throw new Error(`${target} exists with other contents: not overwritten`);
-    return false;
-  }
-  await fs.writeFile(target, bytes);
-  return true;
-}
 
 const golden = (name: string): string => name.replace(/(\.[^.]+)$/, '_gold$1');
 

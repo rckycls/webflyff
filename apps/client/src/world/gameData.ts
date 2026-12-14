@@ -23,6 +23,7 @@ import type {
 import type { AssetStore } from '@flyffweb/scene';
 import { itemEtcOf } from './items/itemTooltip';
 import type { ItemEtc } from './items/itemTooltip';
+import { withCfCapeParts, withCfCapes } from './items/cfCapes';
 import { withGroundMount } from './mount/groundMount';
 import { withCraftStone } from './items/craftCardRules';
 import { withWingCardStats, withWingCards } from './items/wingCards';
@@ -191,7 +192,8 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
   // custom (owner 2026-12-01): and the daily dungeon's run world and monsters (dungeon/dungeonData.ts)
   return withRunDungeonMovers(withRunDungeonWorlds({
     movers: new Map(movers.map((mover) => [mover.index, withLaterColumns(mover)])),
-    items: new Map(items.map((item) => [item.id, withHides(item)])),
+    // custom (owner 2026-12-14): with the worn parts of cFlyFF's capes (`items/cfCapes.ts`)
+    items: withCfCapeParts(new Map(items.map((item) => [item.id, withHides(item)]))),
     // custom (owner 2026-12-07): with Hide and Seek's Openg, an NPC only the server's Resource has (`hideSeek/hideSeekData.ts`)
     npcs: withHideSeekNpc(new Map(npcs.map((npc) => [npc.key.toLowerCase(), npc]))),
     nameColors,
@@ -204,8 +206,8 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
     // (`items/quizGacha.ts`); custom (owner 2026-12-07) and Hide and Seek's four prize boxes (`items/hideSeekBoxes.ts`),
     // and the Scroll of Triple Awakening and the Scroll of Greater Smelting (`items/newScrolls.ts`); custom (owner
     // 2026-12-09) and the eight CBT carry-over boxes (`items/cbtBoxes.ts`)
-    itemProps: withCbtBoxes(withNewScrolls(withHideSeekBoxes(withQuizGacha(withVoteScrolls(withWingCards(withCraftStone(
-      withGroundMount(new Map(itemProps.map((prop) => [prop.id, withPackMax(prop)])))))))))),
+    itemProps: withCfCapes(withCbtBoxes(withNewScrolls(withHideSeekBoxes(withQuizGacha(withVoteScrolls(withWingCards(withCraftStone(
+      withGroundMount(new Map(itemProps.map((prop) => [prop.id, withPackMax(prop)]))))))))))),
     jobs: jobs.map(withTitle),
     exp: exp.map((row) => ({
       exp1: BigInt(row.exp1), exp2: BigInt(row.exp2), lpPoint: row.lpPoint, limitExp: BigInt(row.limitExp),

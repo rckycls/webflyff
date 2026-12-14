@@ -10,6 +10,7 @@
 // order (`wingGlowFromOption`). The cards live only in the server's Resource (propItem.txt, propItemEtc.inc), so the game data
 // adds them here when the converted catalogs lack them, as the Craft Stone (craftCardRules.ts): no convert is needed.
 
+import { isCfCapeId } from './cfCapes';
 import type { WebItemProp, WebPiercingAvail } from '@flyffweb/formats';
 import type { ItemEtc } from './itemTooltip';
 
@@ -23,8 +24,9 @@ export const MAX_PIERCING_WING_CAPE = 4;
 /** What one card adds to its stat (propItemEtc.inc). */
 export const WING_CARD_BONUS = 30;
 
-/** Whether `itemId` is one of the 11 wing capes. */
-export const isWingCapeId = (itemId: number): boolean => itemId >= WING_CAPE_FIRST && itemId <= WING_CAPE_LAST;
+/** Whether `itemId` takes wing cards: one of the 11 wing capes, or (2026-12-14) of cFlyFF's capes (`cfCapes.ts`). */
+export const isWingCapeId = (itemId: number): boolean => (itemId >= WING_CAPE_FIRST && itemId <= WING_CAPE_LAST)
+  || isCfCapeId(itemId);
 
 /** A card's glow kind: 1 STR, 2 DEX, 3 INT, 4 STA (the order of the card ids). */
 export type WingCardKind = 1 | 2 | 3 | 4;

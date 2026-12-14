@@ -5,6 +5,7 @@ import { GAME_DATA_KEYS } from '@flyffweb/formats';
 import type { WebItemProp, WebMover } from '@flyffweb/formats';
 import { ServerClock } from '../src/net/serverClock';
 import { GameDataMissingError, loadGameData } from '../src/world/gameData';
+import { CF_CAPES } from '../src/world/items/cfCapes';
 import type { GameData } from '../src/world/gameData';
 import { OwnState } from '../src/world/OwnState';
 import { HAttr, terrainGround } from '../src/world/sim/collision';
@@ -1802,7 +1803,7 @@ describe('loadGameData', () => {
     expect(store.asked.sort()).toEqual(Object.values(GAME_DATA_KEYS).sort());
     expect([...data.movers.keys()]).toEqual([11, 20]); // numbers, not the JSON's text
     expect(data.movers.get(20)!.name).toBe('Aibatt');
-    expect([...data.items.keys()]).toEqual([500]);
+    expect([...data.items.keys()]).toEqual([500, ...CF_CAPES.map((cape) => cape.item)]); // and cFlyFF's capes (2026-12-14)
     expect(data.items.get(500)!.part).toBe(6);
     // lower-cased, as GetCharacter looks them up; custom (owner 2026-12-07): Openg is added when the data lacks him
     expect([...data.npcs.keys()]).toEqual(['mafl_mikyel', 'mada_cooky', 'mafl_openg']);
