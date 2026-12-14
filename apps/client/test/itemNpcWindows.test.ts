@@ -2,7 +2,7 @@
 // The item NPC windows (2026-11-11, items/itemNpcWindows.ts; docs/superpowers/specs/2026-11-11-item-npc-windows-research.md):
 // their slots, refusals, packets and answers, as Neuz runs them.
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { WebItemProp, WebUltimate } from '@flyffweb/formats';
 import { ItemNpcWindows } from '../src/world/items/itemNpcWindows';
 import type { NpcWindowHost, NpcWindowPacket } from '../src/world/items/npcWindowKit';
@@ -148,7 +148,7 @@ describe('Create Shining Oricalkum in bulk', () => {
     count.dispatchEvent(new Event('input'));
   };
 
-  it('Max is what the stones allow; START sends one at a time, each after the answer, and ends "Made N Shining Oricalkum."', () => {
+  it('Max is what the stones allow; START sends the whole run at once, and ends "Made N Shining Oricalkum."', () => {
     const r = rig();
     r.own.inventory!.set(8, { objectId: 8, itemId: 2035, count: 12 });
     r.own.inventory!.set(9, { objectId: 9, itemId: 2036, count: 3 });
@@ -163,18 +163,19 @@ describe('Create Shining Oricalkum in bulk', () => {
     bulkOf(r.layer, 'max').click();
     expect((bulkOf(r.layer, 'count') as HTMLInputElement).value).toBe('2');
     start(r.layer).click();
-    expect(r.sent).toEqual([{ type: 'makeItem', itemIds: [8, 8, 8, 8, 8, 9, 9, 9, 14, 14] }]);
+    // both at once, the second's ids worked out ahead: what the World leaves after the first
+    expect(r.sent).toEqual([
+      { type: 'makeItem', itemIds: [8, 8, 8, 8, 8, 9, 9, 9, 14, 14] },
+      { type: 'makeItem', itemIds: [8, 8, 8, 8, 8, 14, 14, 14, 14, 14] },
+    ]);
     expect(mix.state.slots).toEqual([8, 8, 8, 8, 8, 9, 9, 9, 14, 14]); // the slots show the stones going
     expect(mix.state.bulk).toEqual({ target: 2, made: 0 });
     expect(bulkOf(r.layer, 'line').textContent).toBe('Making 1 of 2...');
     expect(start(r.layer).getAttribute('aria-label')).toBe('Stop');
     expect(start(r.layer).style.backgroundImage).toContain('buttstop');
-    expect(start(r.layer).disabled).toBe(false);
     expect((bulkOf(r.layer, 'max') as HTMLButtonElement).disabled).toBe(true);
     serve(r, (r.sent[0] as { itemIds: number[] }).itemIds);
     r.windows.onUltimate({ state: 1, result: 0 });
-    // the next ids from the bag as it is now: Moonstone 9 is gone
-    expect(r.sent[1]).toEqual({ type: 'makeItem', itemIds: [8, 8, 8, 8, 8, 14, 14, 14, 14, 14] });
     expect(bulkOf(r.layer, 'line').textContent).toBe('Making 2 of 2...');
     expect(r.layer.querySelector<HTMLElement>('.hud-mix-jewel-confirm')).toBeNull(); // no confirm between makes
     serve(r, (r.sent[1] as { itemIds: number[] }).itemIds);
@@ -232,7 +233,7 @@ describe('Create Shining Oricalkum in bulk', () => {
     expect(mix.state.slots.slice(0, 5)).toEqual([8, null, null, null, null]);
   });
 
-  it('a full bag or a refusal stops the run and says so; the window stays open', () => {
+  it('a full bag or a refusal is said once every answer is in; the window stays open', () => {
     const r = rig();
     r.own.inventory!.set(8, { objectId: 8, itemId: 2035, count: 15 });
     r.own.inventory!.set(9, { objectId: 9, itemId: 2036, count: 15 });
@@ -240,41 +241,73 @@ describe('Create Shining Oricalkum in bulk', () => {
     mix.open();
     typeCount(r.layer, '3');
     start(r.layer).click();
+    expect(r.sent).toHaveLength(3);
     serve(r, (r.sent[0] as { itemIds: number[] }).itemIds);
     r.windows.onUltimate({ state: 1, result: 0 });
     r.windows.onUltimate({ state: 1, result: 4 }); // ULTIMATE_INVENTORY
-    expect(r.sent).toHaveLength(2);
+    expect(mix.state.bulk).toEqual({ target: 3, made: 1 });
+    r.windows.onUltimate({ state: 1, result: 4 });
     expect(bulkOf(r.layer, 'line').textContent).toBe('Made 1 Shining Oricalkum. Your bag is full.');
     expect(r.alerts).toEqual([]); // the line says it, not V15's box
     expect(r.reserved.size).toBe(0);
     expect(mix.isOpen).toBe(true);
     start(r.layer).click(); // 3 is more than the stones left allow now
-    expect(r.sent).toHaveLength(2);
+    expect(r.sent).toHaveLength(3);
     expect(bulkOf(r.layer, 'line').textContent).toBe('Type a number from 1 to 2.');
     typeCount(r.layer, '2');
     start(r.layer).click();
-    expect(r.sent).toHaveLength(3);
-    r.windows.onUltimate({ state: 1, result: 2 }); // ULTIMATE_CANCEL at the first
+    expect(r.sent).toHaveLength(5);
+    r.windows.onUltimate({ state: 1, result: 2 }); // ULTIMATE_CANCEL
+    r.windows.onUltimate({ state: 1, result: 2 });
     expect(bulkOf(r.layer, 'line').textContent).toBe('Made 0 Shining Oricalkum. The stones were refused.');
     expect(mix.isOpen).toBe(true);
   });
 
-  it('START is Stop while a run goes: it ends the run after the answer awaited', () => {
+  /** Stones for 300 makes. */
+  const big = () => {
     const r = rig();
-    r.own.inventory!.set(8, { objectId: 8, itemId: 2035, count: 15 });
-    r.own.inventory!.set(9, { objectId: 9, itemId: 2036, count: 15 });
+    r.own.inventory!.set(8, { objectId: 8, itemId: 2035, count: 1500 });
+    r.own.inventory!.set(9, { objectId: 9, itemId: 2036, count: 1500 });
     const mix = r.windows.jewels.mix;
     mix.open();
-    typeCount(r.layer, '3');
-    start(r.layer).click();
-    start(r.layer).click(); // Stop
-    expect(bulkOf(r.layer, 'line').textContent).toBe('Stopping after 1 of 3...');
-    expect(start(r.layer).disabled).toBe(true);
-    serve(r, (r.sent[0] as { itemIds: number[] }).itemIds);
-    r.windows.onUltimate({ state: 1, result: 0 });
-    expect(r.sent).toHaveLength(1);
-    expect(bulkOf(r.layer, 'line').textContent).toBe('Made 1 Shining Oricalkum. You stopped it.');
-    expect(start(r.layer).disabled).toBe(false);
+    typeCount(r.layer, '250');
+    return { r, mix };
+  };
+
+  it('a run past what the gateway takes at once: 200 go, the rest follow at 50 a second', () => {
+    vi.useFakeTimers();
+    try {
+      const { r, mix } = big();
+      start(r.layer).click();
+      expect(r.sent).toHaveLength(200);
+      vi.advanceTimersByTime(500);
+      expect(r.sent).toHaveLength(225);
+      vi.advanceTimersByTime(5000);
+      expect(r.sent).toHaveLength(250);
+      for (let i = 0; i < 250; i++) r.windows.onUltimate({ state: 1, result: 0 });
+      expect(mix.state.bulk).toBeNull();
+      expect(bulkOf(r.layer, 'line').textContent).toBe('Made 250 Shining Oricalkum.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('START is Stop while a run goes: it sends no more, and counts the ones already sent', () => {
+    vi.useFakeTimers();
+    try {
+      const { r } = big();
+      start(r.layer).click();
+      start(r.layer).click(); // Stop
+      expect(bulkOf(r.layer, 'line').textContent).toBe('Stopping after 200 of 250...');
+      expect(start(r.layer).disabled).toBe(true);
+      vi.advanceTimersByTime(5000);
+      expect(r.sent).toHaveLength(200);
+      for (let i = 0; i < 200; i++) r.windows.onUltimate({ state: 1, result: 0 });
+      expect(bulkOf(r.layer, 'line').textContent).toBe('Made 200 Shining Oricalkum. You stopped it.');
+      expect(start(r.layer).disabled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('the slots\' stones count in Max; the slots wait while a run goes; a bad count or no stones say so', () => {
@@ -293,18 +326,14 @@ describe('Create Shining Oricalkum in bulk', () => {
     expect(bulkOf(r.layer, 'line').textContent).toBe('Type a number from 1 to 2.');
     typeCount(r.layer, '2');
     start(r.layer).click();
-    expect(r.sent).toEqual([{ type: 'makeItem', itemIds: [8, 8, 8, 8, 8, 9, 9, 9, 9, 9] }]); // the player's slots first
+    // the player's slots first; then the last pieces of a stack first (they free their bag slots)
+    expect(r.sent).toEqual([
+      { type: 'makeItem', itemIds: [8, 8, 8, 8, 8, 9, 9, 9, 9, 9] },
+      { type: 'makeItem', itemIds: [8, 14, 14, 14, 14, 9, 15, 15, 15, 15] },
+    ]);
     expect(r.windows.take(14)).toBe('refused');
-    mix.drop(0, 14, true);
-    mix.start(); // Stop
-    expect(r.sent).toHaveLength(1);
     serve(r, (r.sent[0] as { itemIds: number[] }).itemIds);
     r.windows.onUltimate({ state: 1, result: 0 });
-    expect(bulkOf(r.layer, 'line').textContent).toBe('Made 1 Shining Oricalkum. You stopped it.');
-    typeCount(r.layer, '1');
-    start(r.layer).click();
-    // (the last pieces of a stack first: they free their bag slots)
-    expect(r.sent[1]).toEqual({ type: 'makeItem', itemIds: [8, 14, 14, 14, 14, 9, 15, 15, 15, 15] });
     serve(r, (r.sent[1] as { itemIds: number[] }).itemIds);
     r.windows.onUltimate({ state: 1, result: 0 });
     start(r.layer).click(); // one Sunstone and one Moonstone left
@@ -312,7 +341,7 @@ describe('Create Shining Oricalkum in bulk', () => {
     expect(bulkOf(r.layer, 'line').textContent).toBe('One needs 5 Sunstone and 5 Moonstone.');
   });
 
-  it('a window closed mid-run drops the answer still on its way', () => {
+  it('a window closed mid-run drops the answers still on their way, also once it is open again', () => {
     const r = rig();
     r.own.inventory!.set(8, { objectId: 8, itemId: 2035, count: 15 });
     r.own.inventory!.set(9, { objectId: 9, itemId: 2036, count: 15 });
@@ -320,13 +349,18 @@ describe('Create Shining Oricalkum in bulk', () => {
     mix.open();
     typeCount(r.layer, '2');
     start(r.layer).click();
-    expect(r.sent).toHaveLength(1);
+    expect(r.sent).toHaveLength(2);
     mix.close();
     expect(r.reserved.size).toBe(0);
+    mix.open();
     r.windows.onUltimate({ state: 1, result: 0 });
-    expect(r.sent).toHaveLength(1);
+    r.windows.onUltimate({ state: 1, result: 0 });
     expect(mix.state.bulk).toBeNull();
     expect(r.layer.querySelector('.hud-mix-jewel-confirm')).toBeNull();
+    typeCount(r.layer, '1');
+    start(r.layer).click();
+    r.windows.onUltimate({ state: 1, result: 0 }); // this make's own answer
+    expect(r.layer.querySelector('.hud-mix-jewel-confirm')).not.toBeNull();
   });
 });
 

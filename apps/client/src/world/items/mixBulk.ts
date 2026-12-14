@@ -2,7 +2,8 @@
 // V15 makes one Shining Oricalkum a START: ULTIMATE_MAKEITEM with ten bag object ids, five Sunstone pieces then five
 // Moonstone pieces, an id named once a piece (`CUltimateWeapon::MakeItem`, _Common/UltimateWeapon.cpp:421-520: each id's
 // count at most its stack's, five of each kind, room for the product). The bulk row (jewelMenuWindows.ts `MixJewelWindow`)
-// sends that same request again after each answer, picking the ids from the bag each time; these are its sums. (Owner,
+// sends that same request once a make; these are its sums. (Owner 2026-12-14, "Make this instant create": the requests
+// no longer wait for each other's answers; their ids are worked out ahead, `mixPlan`, and sent at once, `MixPace`.) (Owner,
 // later on 2026-12-02: no Make button, START makes the count box's number, its empty slots filled from the bag; Shift
 // fills a whole row: `mixFill`.)
 
@@ -47,6 +48,47 @@ function pick(stacks: readonly MixStack[], kinds: ReadonlySet<number>, count: nu
 export function mixPick(stacks: readonly MixStack[]): number[] | null {
   const ids = mixFill(Array<number | null>(MIX_EACH * 2).fill(null), stacks);
   return ids.every((id) => id !== null) ? ids as number[] : null;
+}
+
+/**
+ * The requests of a run of `count` makes, worked out before any answer: `first` (the slots' ten ids), then each from what
+ * the ones before leave of `stacks` (a stack's pieces in `first` still counted). The World takes exactly the named
+ * pieces, a stack keeping its id until it is empty, so the bag need not be asked between. Short of `count` when the
+ * stones run out.
+ */
+export function mixPlan(first: readonly number[], stacks: readonly MixStack[], count: number): number[][] {
+  const left = stacks.map((stack) => ({ ...stack }));
+  const byId = new Map(left.map((stack) => [stack.objectId, stack]));
+  const plan: number[][] = [];
+  for (let ids: number[] | null = [...first]; ids !== null && plan.length < count; ids = mixPick(left)) {
+    plan.push(ids);
+    for (const id of ids) {
+      const stack = byId.get(id);
+      if (stack !== undefined) stack.free--;
+    }
+  }
+  return plan;
+}
+
+/**
+ * How fast a run's requests go. The gateway closes a connection that sends more than its budget (400 at once, then 100 a
+ * second, apps/gateway/src/limits.ts), and the game's other packets need room in it too.
+ */
+export const MIX_AT_ONCE = 200;
+export const MIX_PER_SECOND = 50;
+
+/** That budget, kept over the window's runs: `take` is true when one more request may go at `now` (ms). */
+export class MixPace {
+  private tokens = MIX_AT_ONCE;
+  private at: number | null = null;
+
+  take(now: number): boolean {
+    if (this.at !== null) this.tokens = Math.min(MIX_AT_ONCE, this.tokens + (Math.max(0, now - this.at) * MIX_PER_SECOND) / 1000);
+    this.at = now;
+    if (this.tokens < 1) return false;
+    this.tokens -= 1;
+    return true;
+  }
 }
 
 /** The first slot of the Sunstones' row (0) and of the Moonstones' (5). */

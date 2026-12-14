@@ -371,7 +371,7 @@ test('Peach: Create Shining Oricalkum from five Sunstones and five Moonstones', 
 });
 
 // custom (owner 2026-12-02): the count box and Max over START (no Make button); Shift fills a stone's whole row; START
-// makes the count, one MAKEITEM after each answer, the slots filled from the bag, Stop in its place while it runs; the
+// makes the count, one MAKEITEM a make, all at once (owner 2026-12-14), Stop in its place while the answers come; the
 // line counts, the end says it
 test('Peach: Create Shining Oricalkum in bulk: Shift fills a row, Max, START makes the count', async ({ page }, info) => {
   const UI_NUM = 0;
@@ -406,19 +406,18 @@ test('Peach: Create Shining Oricalkum in bulk: Shift fills a row, Max, START mak
   await phoneSized(mix);
   await page.screenshot({ path: info.outputPath('mix-bulk.png') });
   await start.click();
-  await expect.poll(() => sentOf(gateway, MAKEITEM).length).toBe(1);
+  await expect.poll(() => sentOf(gateway, MAKEITEM).length).toBe(2); // the whole run, no answer yet
   expect(words(gateway, MAKEITEM)).toEqual([3, 3, 3, 3, 3, 4, 4, 4, 4, 4]);
+  expect(words(gateway, MAKEITEM, 1)).toEqual([3, 3, 3, 3, 3, 4, 4, 4, 4, 4]);
   await expect(line).toHaveText('Making 1 of 2...');
   await expect(start).toHaveAttribute('aria-label', 'Stop');
   await expect(mix.locator('[data-slot][data-filled]')).toHaveCount(10);
   await page.screenshot({ path: info.outputPath('mix-bulk-running.png') });
-  // the World's MakeItem: the stones' new counts, then the answer; the next request only then
+  // the World's MakeItem, once a request: the stones' new counts, then the answer
   gateway.pushCache(script.later([
     writeUpdateItem(SELF_ID, 3, UI_NUM, 7), writeUpdateItem(SELF_ID, 4, UI_NUM, 6),
     writeUltimate(SELF_ID, UltimateState.MAKEITEM, UltimateResult.SUCCESS),
   ]));
-  await expect.poll(() => sentOf(gateway, MAKEITEM).length).toBe(2);
-  expect(words(gateway, MAKEITEM, 1)).toEqual([3, 3, 3, 3, 3, 4, 4, 4, 4, 4]);
   await expect(line).toHaveText('Making 2 of 2...');
   await expect(page.locator('.hud-mix-jewel-confirm')).toBeHidden();
   gateway.pushCache(script.later([
