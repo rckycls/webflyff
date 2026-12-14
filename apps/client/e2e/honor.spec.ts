@@ -13,6 +13,7 @@ import { createWorldScript, honorCounts, newVagrantOwn, writeAddPlayer, writeAdd
 import {
   BASE, MADRIGAL, MALE_VAGRANT, MI_MALE, ON_FRAMES, SELF_ID, SELF_PLAYER, SQUARE, enterFlaris, groundAt, playGateway, self, sentOf,
 } from './worldHarness';
+import { PHONE_WINDOW_SCALE } from '../src/world/hud/phoneWindows';
 
 test.setTimeout(150_000);
 
@@ -45,10 +46,11 @@ async function phoneChecks(page: Page, window: Locator): Promise<void> {
   const scale = await window.evaluate((e) => e.getBoundingClientRect().width / (e as HTMLElement).offsetWidth);
   for (const words of await window.locator('.hud-honor-rows [role="option"], .hud-char-tab-title, .hud-honor-empty').all()) {
     if (!await words.isVisible()) continue;
-    expect(await words.evaluate((e) => parseFloat(getComputedStyle(e).fontSize)) * scale).toBeGreaterThanOrEqual(14);
+    // laid out at 14 px, drawn at the phone's Window Size since 2026-12-02 (phoneWindows.ts, Medium 0.8)
+    expect(await words.evaluate((e) => parseFloat(getComputedStyle(e).fontSize)) * scale).toBeGreaterThanOrEqual(14 * PHONE_WINDOW_SCALE - 0.01);
   }
   for (const target of await window.locator('.hud-honor-rows [role="option"], .hud-char-tab-title, [data-button="honor-ok"]').all()) {
-    if (await target.isVisible()) expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(39.5);
+    if (await target.isVisible()) expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(39.5 * PHONE_WINDOW_SCALE - 0.01);
   }
   const view = page.viewportSize()!, at = (await window.boundingBox())!;
   expect(at.x >= 0 && at.y >= 0 && at.x + at.width <= view.width + 0.5 && at.y + at.height <= view.height + 0.5).toBe(true);

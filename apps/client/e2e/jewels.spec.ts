@@ -11,6 +11,7 @@ import {
   MADRIGAL, NPC_ID, ON_FRAMES, SELF_ID, SELF_PLAYER, SQUARE, enterFlaris, julia, playGateway, self, sentOf, tapMover, targetsOf,
 } from './worldHarness';
 import type { Gateway } from './worldHarness';
+import { PHONE_WINDOW_SCALE } from '../src/world/hud/phoneWindows';
 
 test.setTimeout(150_000);
 
@@ -127,9 +128,10 @@ test('Create Jewels breaks a weapon into Rubies; Jewel Setting sets a Ruby in th
   if (isPhone()) {
     // the phone (2026-11-14, the V15 look, compact): the description in Neuz's 12 px, START its own picture, the sockets 36 px
     expect(await setting.locator('.hud-res-text-body').evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBe(12);
-    expect((await settingStart.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+    // drawn at the phone's Window Size since 2026-12-02 (phoneWindows.ts, Medium 0.8)
+    expect((await settingStart.boundingBox())!.height).toBeGreaterThanOrEqual(24 * PHONE_WINDOW_SCALE - 0.01);
     const slotBox = (await sockets.nth(1).boundingBox())!;
-    expect(slotBox.width).toBeGreaterThanOrEqual(36);
+    expect(slotBox.width).toBeGreaterThanOrEqual(36 * PHONE_WINDOW_SCALE - 0.01);
     // 2026-11-11 (owner): the bag beside it shows its items alone, not the worn equipment
     await expect(bag).toHaveClass(/inventory-items-only/);
     await expect(bag.locator('.inventory-equipment-box')).toBeHidden();

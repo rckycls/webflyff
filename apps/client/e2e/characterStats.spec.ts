@@ -72,7 +72,8 @@ test('the Character window shows the combat stats V15 computes', async ({ page, 
     await expect(value(name)).toBeVisible();
   }
   // the new rows: the Hyper Set's 4 pieces, the set +10 and the awakening
-  await expect(value('criticalDamage')).toHaveText('+40%');
+  // the server's set bonuses (x5 since 2026-11-04), which the client shows since 2026-12-10
+  await expect(value('criticalDamage')).toHaveText('+200%');
   await expect(value('castingSpeed')).toHaveText('+15%');
   await expect(value('hitRate')).toHaveText('+234%');
   const dex = Number(await value('dex').textContent());
@@ -114,7 +115,7 @@ test('the Character window shows the combat stats V15 computes', async ({ page, 
 
   // a buff's SETDESTPARAM (Critical Damage +20) moves its row, and its end takes it back
   gateway.pushCache(script.later([writeSetDestParam(SELF_ID, DST.criticalBonus, 20, -1)]));
-  await expect(value('criticalDamage')).toHaveText('+60%');
+  await expect(value('criticalDamage')).toHaveText('+220%');
   gateway.pushCache(script.later([writeSetDestParam(SELF_ID, DST.criticalBonus, -20, -1)]));
-  await expect(value('criticalDamage')).toHaveText('+40%');
+  await expect(value('criticalDamage')).toHaveText('+200%');
 });

@@ -23,6 +23,7 @@ import {
   enterFlaris, groundAt, hpOf, hudTexts, movedState, ownAt, playGateway, recordHudTexts, self, sentOf, tapMover, targetsOf,
 } from './worldHarness';
 import type { Gateway, Listed, Sent } from './worldHarness';
+import { PHONE_MARGIN } from '../src/world/hud/phoneWindows';
 
 // Entering, loading Flaris and drawing it with SwiftShader take much longer than a lobby screen. The waits on the frame
 // loop (the swings, what a frame plays, the windows it draws, a screenshot) are `ON_FRAMES` (ruling R28).
@@ -363,7 +364,9 @@ test.describe('fighting against the pretend world server', () => {
       const hud = (await page.locator('.world-hud').boundingBox())!;
       const bar = (await page.locator('.hud-taskbar-strip').boundingBox())!;
       expect(Math.abs(box.x + box.width / 2 - (hud.x + hud.width / 2))).toBeLessThanOrEqual(1);
-      expect(Math.abs(box.y + box.height / 2 - (hud.y + bar.y) / 2)).toBeLessThanOrEqual(1);
+      // since 2026-12-02 a phone's windows open near the top (phoneWindows.ts), whole above the task bar
+      expect(Math.abs(box.y - hud.y - PHONE_MARGIN)).toBeLessThanOrEqual(1);
+      expect(box.y + box.height).toBeLessThanOrEqual(bar.y + 1);
       expect(box.width).toBeGreaterThan(box.height * 1.4);
       await expect(character).not.toHaveAttribute('data-scrolls');
       await page.screenshot({ path: test.info().outputPath('mobile-character.png') });

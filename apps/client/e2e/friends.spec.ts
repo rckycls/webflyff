@@ -12,6 +12,7 @@ import {
 } from '@flyffweb/testkit';
 import type { WorldScript } from '@flyffweb/testkit';
 import { MADRIGAL, SELF_ID, SQUARE, enterFlaris, hudTexts, playGateway, recordHudTexts, self, sentOf } from './worldHarness';
+import { PHONE_WINDOW_SCALE } from '../src/world/hud/phoneWindows';
 
 test.setTimeout(120_000);
 
@@ -97,8 +98,8 @@ test('the Messenger from Start: the list, its icons, a log-in notice and the men
   await page.locator('.hud-friend-menu [data-menu-entry="3"]').click();
   await expect.poll(() => sentOf(gateway, FriendPacket.SETFRIENDSTATE).length).toBe(1);
   expect(fieldsOf(sentOf(gateway, FriendPacket.SETFRIENDSTATE)[0]!.body, 2)).toEqual([WEBBY, 3]);
-  // 2026-11-10 (owner): it opens centred across and above the task bar; on the phone at the phones' 0.7, not the whole
-  // screen
+  // 2026-11-10 (owner): it opens centred across and above the task bar; on the phone at its Window Size (2026-12-02,
+  // Medium 0.8), not the whole screen
   const phone = test.info().project.name === 'phone';
   const box = (await page.locator('.hud-messenger').boundingBox())!;
   const layer = (await page.locator('.hud-messenger').evaluate((el) => {
@@ -106,7 +107,7 @@ test('the Messenger from Start: the list, its icons, a log-in notice and the men
     return { x: r.x, width: r.width };
   }));
   expect(Math.abs(box.x + box.width / 2 - (layer.x + layer.width / 2))).toBeLessThanOrEqual(2);
-  expect(Math.abs(box.width - 352 * (phone ? 0.7 : 1))).toBeLessThanOrEqual(1);
+  expect(Math.abs(box.width - 352 * (phone ? PHONE_WINDOW_SCALE : 1))).toBeLessThanOrEqual(1);
   const bar = (await page.locator('.hud-taskbar-strip').boundingBox())!;
   expect(box.y).toBeGreaterThan(0);
   expect(box.y + box.height).toBeLessThanOrEqual(bar.y + 1);

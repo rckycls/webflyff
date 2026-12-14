@@ -14,6 +14,7 @@ import {
 } from '@flyffweb/testkit';
 import { NPC_ID, ON_FRAMES, SELF_ID, SELF_PLAYER, SQUARE, MADRIGAL, enterFlaris, julia, playGateway, self, sentOf, tapMover, targetsOf, typeAmount } from './worldHarness';
 import type { Gateway } from './worldHarness';
+import { PHONE_WINDOW_SCALE } from '../src/world/hud/phoneWindows';
 
 test.setTimeout(180_000);
 
@@ -54,7 +55,8 @@ async function phoneChecks(page: Page, window: Locator): Promise<void> {
     expect(await words.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(12);
   }
   for (const button of await window.locator('.hud-picture-button').all()) {
-    if (await button.isVisible()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+    // drawn at the phone's Window Size since 2026-12-02 (phoneWindows.ts, Medium 0.8)
+    if (await button.isVisible()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(24 * PHONE_WINDOW_SCALE - 0.01);
   }
   const view = page.viewportSize()!, at = (await window.boundingBox())!;
   expect(at.x >= 0 && at.y >= 0 && at.x + at.width <= view.width && at.y + at.height <= view.height).toBe(true);
