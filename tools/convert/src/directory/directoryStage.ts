@@ -32,6 +32,7 @@ import type {
 } from '@flyffweb/formats';
 import type { Stage, StageContext } from '../run';
 import { matchesOnly } from '../util';
+import { exFloorDrops } from '../ex/exFloorDrops'; // custom (owner 2026-12-12)
 
 const KIND = 'directory';
 
@@ -468,6 +469,7 @@ export function buildItemDirectory(res: ResourceReader, warn: (source: string, m
   const rolls = (raw: number): [number, number] => [dropRoll(raw, base), dropRoll(raw, live)];
   const eventRolls = events.map((line) => rolls(line.probability));
   let explicitEvents = 0;
+  const exFloor = exFloorDrops(defines); // custom (owner 2026-12-12): the EX floor's monsters drop valuables only
   for (const id of [...candidates].sort((a, b) => a - b)) {
     const prop = movers.get(id);
     if (prop === undefined) continue;
@@ -488,7 +490,8 @@ export function buildItemDirectory(res: ResourceReader, warn: (source: string, m
     const flying = prop.flying;
     const ownEntries = own?.entries ?? [];
     const level = prop.level >>> 0;
-    const applying = events.map((line, i) => ({ line, i })).filter(({ line }) => level >= (line.minLevel >>> 0) && level <= (line.maxLevel >>> 0));
+    const applying = events.map((line, i) => ({ line, i })).filter(({ line }) => level >= (line.minLevel >>> 0) && level <= (line.maxLevel >>> 0))
+      .filter(({ line }) => !(exFloor.isMonster(id) && exFloor.removed(line.item, items.get(line.item)?.kind2)));
     const list = (factor: 0 | 1): ListEntry[] => [
       ...ownEntries.map((e): ListEntry => (e.kind === 'gold'
         ? { item: false, counted: false, p: 1 }
@@ -544,7 +547,8 @@ export function buildItemDirectory(res: ResourceReader, warn: (source: string, m
       const ownItems = new Set(ownEntries.flatMap((e) => (e.kind === 'item' ? [e.item] : [])));
       const minusOne = applying.every(({ line }) => line.number === -1);
       const missed = new Set([...misses].map((j) => applying[j]!.line.item));
-      if (minusOne && [...missed].every((item) => ownItems.has(item))) {
+      // the window gives every monster with `reach` every line of its level, so the EX floor's lines are written out
+      if (!exFloor.isMonster(id) && minusOne && [...missed].every((item) => ownItems.has(item))) {
         monster.reach = { a: [round6(reach[0]!.a), round6(reach[1]!.a)], b: [round6(reach[0]!.b), round6(reach[1]!.b)] };
         applying.forEach(({ line }, j) => {
           if (!missed.has(line.item)) return;
@@ -552,7 +556,7 @@ export function buildItemDirectory(res: ResourceReader, warn: (source: string, m
           add(line.item, { t: 'drop', m: id, raw: line.probability, p, count: 1, event: true });
         });
       } else {
-        explicitEvents++;
+        if (!exFloor.isMonster(id)) explicitEvents++;
         applying.forEach(({ line }, j) => {
           const p: ChancePair = [round6(full[0].chances[ownEntries.length + j]!), round6(full[1].chances[ownEntries.length + j]!)];
           if (p[0] === 0 && p[1] === 0) return;

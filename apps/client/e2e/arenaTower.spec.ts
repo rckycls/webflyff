@@ -143,19 +143,21 @@ test('the Forsaken Tower: its window, a floor\'s cost, HEAVENTOWER_TELEPORT, and
   await expect(tower.locator('.hud-window-title')).toHaveText('Enter Forsaken Tower');
   await expect(tower).toContainText('The Forsaken Tower');
   const rows = tower.locator('[data-floor]');
-  await expect(rows).toHaveCount(7);
+  await expect(rows).toHaveCount(8);
   await expect(rows.nth(0)).toHaveText('1. Enter Floor B1. (Monster Level 62-72)');
-  await expect(rows.nth(6)).toHaveText('7. Do not Enter.');
+  await expect(rows.nth(6)).toHaveText('7. EX Floor 1 (Level 120+)'); // custom (owner 2026-12-12)
+  await expect(rows.nth(7)).toHaveText('8. Do not Enter.');
   // the tap that opened it chose no line (the phone's click after a tap lands on the window now under the finger)
   await expect(page.locator('.hud-message:visible')).toHaveCount(0);
   await expect(tower.locator('[data-chosen]')).toHaveCount(0);
   await shot('tower-window');
   if (isPhone()) {
-    // the phone (2026-11-14, the V15 look, compact): Neuz's 12 px words, each line 26 px for a finger, the window inside the screen
+    // the phone (2026-11-14, the V15 look, compact): Neuz's 12 px words, each line 26 px for a finger, the window inside the screen;
+    // all of it drawn at the phone windows' 0.8 since 2026-12-02 (phoneWindows.ts PHONE_WINDOW_SCALE)
     for (const target of [tower.locator('.hud-res-text-body'), rows.nth(0), tower.locator('.hud-window-title')]) {
       expect(await target.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBe(12);
     }
-    expect((await rows.nth(2).boundingBox())!.height).toBeGreaterThanOrEqual(26);
+    expect((await rows.nth(2).boundingBox())!.height).toBeGreaterThanOrEqual(26 * 0.8 - 0.1);
     await expect(tower.locator('.hud-window-frame')).toHaveCSS('display', 'grid');
     const view = page.viewportSize()!;
     const at = (await tower.boundingBox())!;

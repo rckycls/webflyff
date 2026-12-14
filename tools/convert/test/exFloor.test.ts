@@ -1,0 +1,61 @@
+// custom (owner 2026-12-12): Forsaken Tower EX Floor 1: the lava colours and the ids its map is converted against.
+
+import { describe, expect, it } from 'vitest';
+import type { ModelElem, TerrainTexture } from '@flyffweb/formats';
+import { CRIMSON, ORANGE, emberHarpy, encodeDds32, lavaFloor, orangeFlame } from '../src/ex/lavaTexture';
+import { indexesForWorld } from '../src/ex/exFloorWorld';
+import type { WorldIndexes } from '../src/world/convertWorld';
+
+const image = (...pixels: number[][]) => ({ width: pixels.length, height: 1, data: new Uint8Array(pixels.flat()) });
+
+describe('the lava colours', () => {
+  it('keep the alpha and the size, and make the floor dark', () => {
+    const out = lavaFloor(image([200, 200, 200, 255], [120, 110, 100, 64]));
+    expect([out.width, out.height]).toEqual([2, 1]);
+    expect([out.data[3], out.data[7]]).toEqual([255, 64]);
+    expect(Math.max(out.data[4]!, out.data[5]!, out.data[6]!)).toBeLessThan(255);
+  });
+
+  it('the ranks differ: the same pixel in two ember palettes is not the same colour', () => {
+    const pixel = image([220, 60, 60, 255], [240, 200, 60, 255], [60, 60, 220, 255]);
+    expect([...emberHarpy(pixel, ORANGE).data]).not.toEqual([...emberHarpy(pixel, CRIMSON).data]);
+  });
+
+  it('the green flame burns orange, its black stays black and its alpha stays', () => {
+    const [r, g, b, a, ...dark] = orangeFlame(image([20, 220, 40, 90], [0, 0, 0, 255])).data;
+    expect(r!).toBeGreaterThan(g!);
+    expect(g!).toBeGreaterThan(b!);
+    expect([a, ...dark]).toEqual([90, 0, 0, 0, 255]);
+  });
+
+  it('a .dds of 32 bits, B G R A', () => {
+    const out = encodeDds32(image([1, 2, 3, 4]));
+    expect(out.length).toBeGreaterThanOrEqual(132);
+    expect([...out.slice(128, 132)]).toEqual([3, 2, 1, 4]);
+  });
+});
+
+describe('the ids of the EX floor', () => {
+  const tile = (file: string): TerrainTexture => ({ file }) as TerrainTexture;
+  const model = (name: string): ModelElem => ({ name }) as ModelElem;
+  const indexes: WorldIndexes = {
+    terrain: new Map([[127, tile('Heaven_Tile01.dds')], [10, tile('grass.dds')]]),
+    models: new Map([['0:899', model('HeavenWall08')], ['0:12', model('tree')], ['5:899', model('HeavenWall08')],
+      ['4:1896', model('sfx_heavenfire01')]]),
+  };
+
+  it('lead to the lava copies in its own folder', () => {
+    const ex = indexesForWorld('WdHeavenEX01', indexes);
+    expect(ex.terrain.get(127)!.file).toBe('ex_Heaven_Tile01.dds');
+    expect(ex.terrain.get(10)!.file).toBe('grass.dds');
+    expect(ex.models.get('0:899')!.name).toBe('ExHeavenWall08');
+    expect(ex.models.get('0:12')!.name).toBe('tree');
+    expect(ex.models.get('5:899')!.name).toBe('HeavenWall08');
+    expect(ex.models.get('4:1896')!.name).toBe('exf_heavenfire01');
+    expect(ex.sfxObjects?.has('exf_heavenfire01')).toBe(true);
+  });
+
+  it('are unchanged for every other world', () => {
+    expect(indexesForWorld('WdHeaven01', indexes)).toBe(indexes);
+  });
+});

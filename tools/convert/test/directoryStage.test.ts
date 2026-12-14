@@ -186,6 +186,26 @@ region3`);
     expect((dir.items['26000'] ?? []).filter((s) => s.t === 'drop' && s.m === 20)).toEqual([]);
   });
 
+  it('custom (owner 2026-12-12): an EX Floor 1 monster has no world-wide food, potion, quest item or low card; the others keep them', () => {
+    const files: Record<string, string> = {
+      ...BASE_FILES,
+      'define.h': `${DEFINES}\n#define MI_EX1_HARPY01 1184\n#define II_GEN_MAT_ELE_CANDLE 2700\n#define IK2_FOOD 13\n#define II_FOOD 2801`,
+      'propMover.txt': `${BASE_FILES['propMover.txt']}\n${moverRow('MI_EX1_HARPY01', 'Ember', 9, 1)}`,
+      'propItem.txt': [BASE_FILES['propItem.txt']!, itemRow('II_GEN_MAT_ELE_CANDLE', 'Card', 1, 1, '='),
+        itemRow('II_FOOD', 'Food', 1, 1, '=').replace('IK2_ARMOR', 'IK2_FOOD')].join('\n'),
+      'propDropEvent.inc': ['II_GEN_MAT_ELE_CANDLE', 'II_FOOD', 'II_BOX'].map((item) => `DropItem(${item}, 61600, 0, -1, 1, 150);`).join('\n'),
+    };
+    const rgn = RGN.replace('region3', 'respawn7 5 1184 50 0 50 3 60 1 40 40 60 60 1 30 1 24 1 1 2 0.0 -1 0 0\nregion3');
+    const dir = buildItemDirectory(resource(files, { ...world, 'wdmadrigal/wdmadrigal.rgn': rgn }), () => {});
+    const of = (item: number) => (dir.items[String(item)] ?? []).filter((s) => s.t === 'drop' && s.m === 1184);
+    expect(of(2700)).toEqual([]);
+    expect(of(2801)).toEqual([]);
+    // what is left is written out: the window's rule gives a monster with `reach` every line of its level
+    expect(of(26000)).toHaveLength(1);
+    expect(dir.monsters['1184']!.reach).toBeUndefined();
+    expect(dir.monsters['20']!.reach).toBeDefined();
+  });
+
   it('a DropKind: the kind\'s items of the level range (level - 5 to - 2) share the roll', () => {
     const dir = buildItemDirectory(resource(BASE_FILES, world), () => {});
     const rows = ['502', '503'].map((id) => dir.items[id]!.find((s) => s.t === 'kind'));

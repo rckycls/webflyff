@@ -5,6 +5,7 @@ import { AUDIO_KEY } from '@flyffweb/formats';
 import type { WebAudio } from '@flyffweb/formats';
 import type { AssetStore } from '@flyffweb/scene';
 import { withRunDungeonAudio } from '../world/dungeon/dungeonData';
+import { withExFloorAudio } from '../world/dungeon/exFloorData';
 
 /**
  * The catalog, or null when the asset index lacks it (said once through `report`, with what to run) or it cannot be
@@ -18,7 +19,8 @@ export async function loadAudio(
     return null;
   }
   try {
-    return withRunDungeonAudio(await store.json<WebAudio>(AUDIO_KEY)); // custom (owner 2026-12-01): the run world's music
+    // custom (owner 2026-12-01): the run world's music; custom (owner 2026-12-12): and EX Floor 1's
+    return withExFloorAudio(withRunDungeonAudio(await store.json<WebAudio>(AUDIO_KEY)));
   } catch (error) {
     report(error instanceof Error ? error : new Error(String(error)));
     return null;

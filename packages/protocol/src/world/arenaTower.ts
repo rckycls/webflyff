@@ -26,13 +26,16 @@ export function encodeArenaExit(): Uint8Array {
 /** The floors the tower window sends (`CWndHeavenTowerEntranceConfirm::OnChildNotify`, `WndField.cpp:21851-21856`). */
 const FIRST_FLOOR = 1;
 const LAST_FLOOR = 5;
+/** custom (owner 2026-12-12): EX Floor 1 (`EXFLOOR_NUMBER`, `WORLDSERVER/ExFloor.h`); 6 stays the secret room's line, never sent. */
+const EX_FLOOR = 7;
 
 /**
  * The Forsaken Tower's OK: `CDPClient::SendTeleportToHeavenTower( nFloor )` (`Neuz/DPClient.cpp:17828-17835`), the floor
- * (1-5) as an `int`. `CDPSrvr::OnTeleportToHeavenTower` (`DPSrvr.cpp:9509-9575`) drops it away from the tower's NPC or for
+ * (1-5, and 7 for EX Floor 1) as an `int`. `CDPSrvr::OnTeleportToHeavenTower` (`DPSrvr.cpp:9509-9575`) drops it away from the tower's NPC or for
  * another floor, answers `TID_GAME_LACKMONEY` without the fee, and otherwise takes the fee and sends the player there.
  */
 export function encodeHeavenTowerTeleport(floor: number): Uint8Array {
-  if (!Number.isInteger(floor) || floor < FIRST_FLOOR || floor > LAST_FLOOR) throw new ProtocolError('Invalid Forsaken Tower floor');
+  const known = floor === EX_FLOOR || (Number.isInteger(floor) && floor >= FIRST_FLOOR && floor <= LAST_FLOOR);
+  if (!known) throw new ProtocolError('Invalid Forsaken Tower floor');
   return clientPacket(PacketType.HEAVENTOWER_TELEPORT).i32(floor).toBytes();
 }
