@@ -28,6 +28,7 @@ import { withCraftStone } from './items/craftCardRules';
 import { withWingCardStats, withWingCards } from './items/wingCards';
 import { withVoteScrolls } from './items/voteScrolls';
 import { withQuizGacha } from './items/quizGacha';
+import { withStarterBlinkwings } from './items/starterBlinkwings';
 import { withHideSeekBoxes } from './items/hideSeekBoxes'; // custom (owner 2026-12-07): Hide and Seek's prizes
 import { withNewScrolls } from './items/newScrolls'; // custom (owner 2026-12-07): Triple Awakening, Greater Smelting
 import { withCbtBoxes } from './items/cbtBoxes'; // custom (owner 2026-12-09): the CBT carry-over boxes
@@ -203,9 +204,10 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
     // and the vote reward's two 2-hour scrolls (`items/voteScrolls.ts`); 2026-11-30 and the OSF Premium Gacha Box
     // (`items/quizGacha.ts`); custom (owner 2026-12-07) and Hide and Seek's four prize boxes (`items/hideSeekBoxes.ts`),
     // and the Scroll of Triple Awakening and the Scroll of Greater Smelting (`items/newScrolls.ts`); custom (owner
-    // 2026-12-09) and the eight CBT carry-over boxes (`items/cbtBoxes.ts`)
-    itemProps: withCbtBoxes(withNewScrolls(withHideSeekBoxes(withQuizGacha(withVoteScrolls(withWingCards(withCraftStone(
-      withGroundMount(new Map(itemProps.map((prop) => [prop.id, withPackMax(prop)])))))))))),
+    // 2026-12-09) and the eight CBT carry-over boxes (`items/cbtBoxes.ts`); custom (owner 2026-12-14) and the seven new
+    // characters' Blinkwings (`items/starterBlinkwings.ts`)
+    itemProps: withStarterBlinkwings(withCbtBoxes(withNewScrolls(withHideSeekBoxes(withQuizGacha(withVoteScrolls(withWingCards(withCraftStone(
+      withGroundMount(new Map(itemProps.map((prop) => [prop.id, withPackMax(prop)]))))))))))),
     jobs: jobs.map(withTitle),
     exp: exp.map((row) => ({
       exp1: BigInt(row.exp1), exp2: BigInt(row.exp2), lpPoint: row.lpPoint, limitExp: BigInt(row.limitExp),
