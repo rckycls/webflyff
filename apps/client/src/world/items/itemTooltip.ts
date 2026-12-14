@@ -25,7 +25,9 @@
 
 import type { WebItemEtc, WebItemProp, WebMover, WebPets, WebPiercingAvail, WebSetItem, WebUltimate } from '@flyffweb/formats';
 import type { InventoryItem, PetData } from '@flyffweb/protocol';
-import { vipShopPrice } from '@flyffweb/protocol';
+import {
+  AWAKE_SAFE_FLAG, awakeningLine, awakeningOption, awakeningOptionCount, awakeningTexts, dstTid, isDstRate, rateValue, vipShopPrice,
+} from '@flyffweb/protocol';
 import type { Texts } from '../gameData';
 import { formatDuration } from '../hud/duration';
 import { formatText } from '../hud/format';
@@ -177,63 +179,11 @@ const ULTIMATE_NAME_ROOM = '             ';
 /** dwEffective0..3: the min~max numbers by the refine multiplier (:5047-5056). */
 const EFFECTIVE = [0x000000, 0x00ff00, 0xff0000, 0x808080] as const;
 
-// ---- the DST names (g_DstString, :4338-4451, without __NEWWPN1024) and IsDst_Rate (:4453-4518) --------------------
-
-/** [dst, TID, rate]: generated from the C++ tables; a DST listed twice keeps its first entry, as FindDstString does. */
-const DST_TABLE: ReadonlyArray<readonly [number, string, boolean]> = [
-  [1, 'TID_TOOLTIP_STR', false], [2, 'TID_TOOLTIP_DEX', false], [3, 'TID_TOOLTIP_INT', false], [4, 'TID_TOOLTIP_STA', false],
-  [11, 'TID_TOOLTIP_SPEED', true], [12, 'TID_TOOLTIP_ABILITYMIN', false], [13, 'TID_TOOLTIP_ABILITYMAX', false],
-  [24, 'TID_TOOLTIP_ATKSPEED', true], [26, 'TID_TOOLTIP_DEFENCE', false], [27, 'TID_TOOLTIP_DEFMAGIC', false],
-  [28, 'TID_TOOLTIP_DEFELECTRICITY', false], [10002, 'TID_TOOLTIP_DEFALLELEMETAL', false], [30, 'TID_TOOLTIP_DEFFIFE', false],
-  [31, 'TID_TOOLTIP_DEFWIND', false], [32, 'TID_TOOLTIP_DEFWATER', false], [33, 'TID_TOOLTIP_DEFEARTH', false],
-  [35, 'TID_TOOLTIP_MAXHP', false], [36, 'TID_TOOLTIP_MAXMP', false], [37, 'TID_TOOLTIP_MAXFP', false],
-  [38, 'TID_TOOLTIP_HP', false], [39, 'TID_TOOLTIP_MP', false], [40, 'TID_TOOLTIP_FP', false],
-  [41, 'TID_TOOLTIP_HPRECOVERY', false], [42, 'TID_TOOLTIP_MPRECOVERY', false], [43, 'TID_TOOLTIP_FPRECOVERY', false],
-  [10007, 'TID_TOOLTIP_HPRECOVERYRATE', true], [10008, 'TID_TOOLTIP_MPRECOVERYRATE', true],
-  [10009, 'TID_TOOLTIP_FPRECOVERYRATE', true], [10012, 'TID_TOOLTIP_ALL_RECOVERY', false],
-  [10013, 'TID_TOOLTIP_ALL_RECOVERY_RATE', true], [44, 'TID_TOOLTIP_KILL_HP', false], [45, 'TID_TOOLTIP_KILL_MP', false],
-  [46, 'TID_TOOLTIP_KILL_FP', false], [10014, 'TID_TOOLTIP_KILL_ALL', false], [10015, 'TID_TOOLTIP_KILL_HP_RATE', true],
-  [10016, 'TID_TOOLTIP_KILL_MP_RATE', true], [10017, 'TID_TOOLTIP_KILL_FP_RATE', true],
-  [10018, 'TID_TOOLTIP_KILL_ALL_RATE', true], [10019, 'TID_TOOLTIP_ALL_DEC_RATE', true], [47, 'TID_TOOLTIP_HITRATE', true],
-  [63, 'TID_TOOLTIP_CHRDMG', false], [64, 'TID_TOOLTIP_CHRSTATE', false], [65, 'TID_TOOLTIP_PARRY', false],
-  [66, 'TID_TOOLTIP_ATKPOWER', true], [68, 'TID_TOOLTIP_JUMPING', false], [14, 'TID_GAME_TOOLTIP_BLOCK', true],
-  [8, 'TID_GAME_TOOLTIP_BLOCKRANGE', true], [10003, 'TID_GAME_TOOLTIPALLSTAT', false],
-  [52, 'TID_TOOLTIP_DST_HP_MAX_RATE', true], [62, 'TID_GAME_TOOLTIPCONDITIONRATE', false],
-  [72, 'TID_TOOLTIP_DST_ADJDEF_RATE', true], [53, 'TID_TOOLTIP_DST_MP_MAX_RATE', true], [54, 'TID_TOOLTIP_DST_FP_RATE', true],
-  [9, 'TID_TOOLTIP_DST_CRITICAL_RATE', true], [55, 'TID_TOOLTIP_DST_CHR_WEAEATKCHANGE', false],
-  [15, 'TID_TOOLTIP_DST_MASTRY_EARTH', true], [17, 'TID_TOOLTIP_DST_MASTRY_FIRE', true],
-  [18, 'TID_TOOLTIP_DST_MASTRY_WATER', true], [19, 'TID_TOOLTIP_DST_MASTRY_ELECTRICITY', true],
-  [20, 'TID_TOOLTIP_DST_MASTRY_WIND', true], [29, 'TID_TOOLTIP_DST_REFLECT_DAMAGE', true],
-  [73, 'TID_TOOLTIP_DST_MP_DEC_RATE', true], [74, 'TID_TOOLTIP_DST_FP_DEC_RATE', true],
-  [75, 'TID_TOOLTIP_DST_SPELL_RATE', true], [76, 'TID_TOOLTIP_DST_CAST_CRITICAL_RATE', true],
-  [77, 'TID_TOOLTIP_DST_CRITICAL_BONUS', true], [5, 'TID_TOOLTIP_DST_YOY_DMG', false], [6, 'TID_TOOLTIP_DST_BOW_DMG', false],
-  [21, 'TID_TOOLTIP_DST_KNUCKLE_DMG', false], [25, 'TID_TOOLTIP_DST_SWD_DMG', false], [34, 'TID_TOOLTIP_DST_AXE_DMG', false],
-  [51, 'TID_TOOLTIP_ATTACKSPEED_RATE', true], [56, 'TID_TOOLTIP_DST_DMG_GET', true], [22, 'TID_TOOLTIP_DST_DMG_GET', false],
-  [67, 'TID_TOOLTIP_DST_EXPERIENCE', true], [81, 'TID_TOOLTIP_DST_MELEE_STEALHP', false],
-  [79, 'TID_TOOLTIP_DST_MONSTER_DMG', true], [80, 'TID_TOOLTIP_DST_PVP_DMG', true], [82, 'TID_TOOLTIP_DST_HEAL', false],
-  [83, 'TID_TOOLTIP_ATKPOWER_VALUE', false], [85, 'TID_TOOLTIP_DST_ONEHANDMASTER_DMG', false],
-  [86, 'TID_TOOLTIP_DST_TWOHANDMASTER_DMG', false], [87, 'TID_TOOLTIP_DST_YOYOMASTER_DMG', false],
-  [88, 'TID_TOOLTIP_DST_BOWMASTER_DMG', false], [89, 'TID_TOOLTIP_DST_KNUCKLEMASTER_DMG', false],
-  [90, 'TID_TOOLTIP_DST_HAWKEYE', true], [91, 'TID_TOOLTIP_DEFMAGIC_RATE', true], [92, 'TID_TOOLTIP_DST_GIFTBOX', false],
-  [10004, 'TID_TOOLTIP_DST_HPDMG_UP', false], [10005, 'TID_TOOLTIP_DST_DEFHITRATE_DOWN', true],
-  [93, 'TID_TOOLTIP_RESTPOINT_RATE', true], [7, 'TID_GAME_TOOLTIP_ATTACKRANGE4', false],
-  [16, 'TID_GAME_TOOLTIP_MOVEMENT1', false], [61, 'TID_GAME_TOOLTIP_IMMUNITY1', false],
-];
-const DST_NAMES = new Map<number, string>();
-for (const [dst, tid] of DST_TABLE) if (!DST_NAMES.has(dst)) DST_NAMES.set(dst, tid);
-const DST_RATES: ReadonlySet<number> = new Set(DST_TABLE.filter(([, , rate]) => rate).map(([dst]) => dst));
-
 const DST_STR = 1;
 const DST_DEX = 2;
 const DST_INT = 3;
 const DST_STA = 4;
-const DST_ATTACKSPEED = 24;
 const DST_STAT_ALLUP = 10003;
-
-/** `IsDst_Rate`: the DST's value is a percentage. */
-export const isDstRate = (dst: number): boolean => DST_RATES.has(dst);
-/** 2026-11-11: the TID of a DST's name (`GetDSTStringId`), for the item NPC windows. */
-export const dstTid = (dst: number): string | undefined => DST_NAMES.get(dst);
 
 // ---- item kinds and the rest of the constants -------------------------------------------------------------------------
 
@@ -319,26 +269,19 @@ const JOB_TEXTS = [
   ...['KNIGHT', 'BLADE', 'JESTER', 'RANGER', 'RINGMASTER', 'BILLPOSTER', 'PSYCHIKEEPER', 'ELEMENTOR'].map((job) => `TID_GAME_TOOLTIP_${job}_HERO`),
 ];
 
-// ---- the awakening (m_iRandomOptItemId, randomoption.cpp) -------------------------------------------------------------
+// ---- the awakening (m_iRandomOptItemId, randomoption.cpp): its options and their wording are in the protocol package's
+// world/awakening.ts (2026-12-10), which the website's #gm-trades posts use too -----------------------------------------
 
-const AWAKE_SAFE_FLAG = 1n << 61n;
+export { awakeningOption, dstTid, isDstRate, rateValue };
+
 const LEVEL_DOWN_5 = 1n << 62n;
 const LEVEL_DOWN_10 = 1n << 63n;
-const MAX_RANDOM_OPTION = 3;
 
 const unsigned = (raw: bigint): bigint => BigInt.asUintN(64, raw);
 
-/** The options counted from the first, up to the first empty one; the safe flag is not cleared (GetViewRandomOptionSize). */
-function viewOptionCount(raw: bigint): number {
-  const bits = unsigned(raw);
-  let n = 0;
-  while (n < MAX_RANDOM_OPTION && ((bits >> BigInt(8 + 18 * n)) & 0x3ffffn) !== 0n) n++;
-  return n;
-}
-
 /** `GetRandomOptionSize` (:171-197): 0 when the safe flag is set. */
 function optionCount(raw: bigint): number {
-  return (unsigned(raw) & AWAKE_SAFE_FLAG) !== 0n ? 0 : viewOptionCount(raw);
+  return (unsigned(raw) & AWAKE_SAFE_FLAG) !== 0n ? 0 : awakeningOptionCount(raw);
 }
 
 /**
@@ -355,15 +298,6 @@ export function awakeningParams(raw: bigint | undefined): Array<{ dst: number; a
   return params;
 }
 
-/** `GetParam` (:151-169): option `i`'s DST (7 bits) and value, or null when its DST is 0. */
-export function awakeningOption(raw: bigint, i: number): { dst: number; adj: number } | null {
-  const n = Number(BigInt.asIntN(32, BigInt.asIntN(64, raw) >> BigInt(8 + 18 * i)));
-  let adj = n & 0x1ff;
-  if ((n & 0x200) !== 0) adj = -adj;
-  const dst = (n >> 10) & 0x7f;
-  return dst > 0 ? { dst, adj } : null;
-}
-
 /** `CItemElem::GetLevelDown` (Item.cpp:645-663): -10, -5 or 0, from bits 63 and 62 (63 first). */
 export function levelDown(raw: bigint | undefined): number {
   if (raw === undefined) return 0;
@@ -373,35 +307,19 @@ export function levelDown(raw: bigint | undefined): number {
   return 0;
 }
 
-/** One option as `PutAwakeningBlessing` words it (:4719-4830); Attack Speed's ends in a space, as Neuz's. */
-function awakeningLine(opt: { dst: number; adj: number }, dstName: (dst: number) => string): string {
-  const sign = opt.adj > 0 ? '+' : '-';
-  return isDstRate(opt.dst)
-    ? `${dstName(opt.dst)} ${sign}${Math.abs(rateValue(opt.dst, opt.adj))}%${opt.dst === DST_ATTACKSPEED ? ' ' : ''}`
-    : `${dstName(opt.dst)} ${sign}${Math.abs(opt.adj)}`;
-}
-
 /**
  * custom (owner 2026-11-19, the Awaken window): the item's awakening options, a trimmed line each, worded as the tooltip's
  * (the options under the Awakening Protection flag included, as the tooltip shows them struck through).
  */
-export function awakeningLines(raw: bigint | undefined, texts: TooltipData['texts']): string[] {
-  if (raw === undefined) return [];
-  const dstName = (dst: number): string => texts.get(DST_NAMES.get(dst) ?? '')?.text ?? '';
-  const lines: string[] = [];
-  for (let i = 0; i < viewOptionCount(raw); i++) {
-    const opt = awakeningOption(raw, i);
-    if (opt !== null) lines.push(awakeningLine(opt, dstName).trim());
-  }
-  return lines;
-}
+export const awakeningLines = (raw: bigint | undefined, texts: TooltipData['texts']): string[] =>
+  (raw === undefined ? [] : awakeningTexts(raw, (tid) => texts.get(tid)?.text ?? ''));
 
 /** custom (owner 2026-11-19): `GetRandomOptionKind( item ) == eAwakening`: a suit, weapon, shield, gloves, boots or helmet. */
 export const isAwakenable = (prop: Pick<WebItemProp, 'part'>): boolean => AWAKENING_PARTS.has(prop.part);
 
 /** custom (owner 2026-11-19): the item has awakening options, or the Awakening Protection flag (the server counts both). */
 export const isAwakened = (raw: bigint | undefined): boolean =>
-  raw !== undefined && (viewOptionCount(raw) > 0 || (unsigned(raw) & AWAKE_SAFE_FLAG) !== 0n);
+  raw !== undefined && (awakeningOptionCount(raw) > 0 || (unsigned(raw) & AWAKE_SAFE_FLAG) !== 0n);
 
 // ---- jobs (CMover::IsInteriorityJob, MoverParam.cpp:409-458; JTYPE_*) --------------------------------------------------
 
@@ -442,8 +360,6 @@ const signed = (n: number): string => (n >= 0 ? `+${n}` : String(n));
 /** `GetNumberFormatEx` (xUtil.cpp:396-410): a comma every three digits. */
 const withCommas = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
-/** A value as the rate formats print it: ATTACKSPEED's is `adj / 2 / 10` (C integer division). */
-export const rateValue = (dst: number, adj: number): number => (dst === DST_ATTACKSPEED ? Math.trunc(Math.trunc(adj / 2) / 10) : adj);
 
 /** `CItemBase::GetCost` (Item.cpp:123-145): -1 without a cost; a refined item's goes up, in float32. */
 function itemCost(prop: WebItemProp, option: number): number {
@@ -492,7 +408,7 @@ export function itemTooltip(item: InventoryItem, prop: WebItemProp, data: Toolti
     let at = 0;
     return text(tid).replace(/%(?:\.\d+)?[ds]/g, () => String(values[at++] ?? ''));
   };
-  const dstName = (dst: number): string => text(DST_NAMES.get(dst) ?? '');
+  const dstName = (dst: number): string => text(dstTid(dst) ?? '');
   const option = item.abilityOption ?? 0;
   const flag = item.flag ?? 0;
   const viewer = ctx.viewer;
@@ -908,14 +824,14 @@ ${dstName(dst)}+${value}${ADDED_OPT_RATES.has(dst) ? '%' : ''}`, ADDED_OPT);
     if (kind < 0) return;
     const raw = item.randomOption ?? 0n;
     const safe = (unsigned(raw) & AWAKE_SAFE_FLAG) !== 0n;
-    const size = safe ? viewOptionCount(raw) : optionCount(raw);
+    const size = safe ? awakeningOptionCount(raw) : optionCount(raw);
     if (kind === 0 && size === 0) put(`\n"${text('TID_GAME_AWAKENING')}"`, AWAKENING);
     if (kind === 1 && size > 0) put(`\n${text('TID_GAME_BLESSING_CAPTION')}`, BLESSING);
     if (kind === 3 && size === 0) put(`\n"${text('TID_GAME_AWAKENNIG_PET_00')}"`, BLESSING);
     for (let i = 0; i < size; i++) {
       const opt = awakeningOption(raw, i);
       if (opt === null) continue;
-      put(`\n${awakeningLine(opt, dstName)}`, kind === 0 ? AWAKENING : BLESSING, { strike: kind === 0 && safe });
+      put(`\n${awakeningLine(opt, text)}`, kind === 0 ? AWAKENING : BLESSING, { strike: kind === 0 && safe });
     }
     if (kind === 1 && size > 0) put(`\n${text('TID_GAME_BLESSING_WARNING')}`, RED);
   }
@@ -938,7 +854,7 @@ export function visPetInfo(pet: VisPet, data: Pick<TooltipData, 'texts' | 'itemP
       sums.set(dst, (sums.get(dst) ?? 0) + (vis.adjParams[k] ?? 0));
     });
   });
-  const name = (dst: number): string => data.texts.get(DST_NAMES.get(dst) ?? '')?.text ?? '';
+  const name = (dst: number): string => data.texts.get(dstTid(dst) ?? '')?.text ?? '';
   const lines = [...sums].sort((a, b) => a[0] - b[0]).map(([dst, value]) => ({
     text: isDstRate(dst) ? `${name(dst)}${signed(rateValue(dst, value))}%` : `${name(dst)}${signed(value)}`, color: PIERCING,
   }));
