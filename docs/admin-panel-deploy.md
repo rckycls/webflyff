@@ -15,7 +15,7 @@ Hyper-V VM, then on the live server. The full how-to of each step is `docs/hosti
 
    Pass: it ends with `Check passed: flyffweb_admin logged in ...`.
 3. **The check script.** In SQL Server Management Studio, connect **as `flyffweb_admin`** (SQL Server Authentication) and
-   run `apps\web\sql\admin-check.sql`. Pass: 10 lines, every one starting with `PASS`.
+   run `apps\web\sql\admin-check.sql`. Pass: 11 lines, every one starting with `PASS`.
 4. **Your panel login.** In `<FlyffWeb>`: `npm run admin:setup -- --file C:\flyff-web\admin-login.json` (add the key to
    your authenticator app; type its code). Pass: `Written: ...`.
 5. **The settings.** Add the `admin` section of hosting step 8b, point 4, to the VM's `web.config.json`, but with
