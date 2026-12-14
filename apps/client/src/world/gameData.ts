@@ -28,6 +28,7 @@ import { withCraftStone } from './items/craftCardRules';
 import { withWingCardStats, withWingCards } from './items/wingCards';
 import { withVoteScrolls } from './items/voteScrolls';
 import { withQuizGacha } from './items/quizGacha';
+import { withCustomSkillTimes } from './skills/customSkillTimes';
 import { withHideSeekBoxes } from './items/hideSeekBoxes'; // custom (owner 2026-12-07): Hide and Seek's prizes
 import { withNewScrolls } from './items/newScrolls'; // custom (owner 2026-12-07): Triple Awakening, Greater Smelting
 import { withCbtBoxes } from './items/cbtBoxes'; // custom (owner 2026-12-09): the CBT carry-over boxes
@@ -214,7 +215,7 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
       id, textId === undefined ? { id, text, color } : { id, text, color, textId },
     ])),
     effects: new Map(Object.entries(effects).map(([id, effect]) => [Number(id), effect])),
-    skills: new Map(skills.map((skill) => [skill.id, skill])),
+    skills: new Map(withCustomSkillTimes(skills).map((skill) => [skill.id, skill])),
     noFlyWorlds: new Set(noFly),
     ctrls: new Map(ctrls.map((ctrl) => [ctrl.id, ctrl])),
     ...(itemEtc !== undefined ? { itemEtc } : {}),
