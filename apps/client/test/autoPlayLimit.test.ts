@@ -16,6 +16,7 @@ function api(state: UsageState | null, loginOk = true) {
   const calls: string[] = [];
   const fake: UsageApi = {
     login: async (account, password) => { calls.push(`login ${account} ${password}`); return loginOk; },
+    session: async () => { calls.push('session'); return loginOk ? 'webby' : undefined; },
     status: async () => { calls.push('status'); return state; },
     tick: async () => { calls.push('tick'); if (state !== null) state = { ...state, usedMin: state.usedMin + 1 }; return state; },
   };

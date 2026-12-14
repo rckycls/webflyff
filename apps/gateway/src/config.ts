@@ -26,8 +26,15 @@ export interface Limits {
   /** The largest body a server may send. */
   maxServerBodyBytes: number;
   connectTimeoutMs: number;
+  /**
+   * How often a browser is pinged. 2026-12-14 (lag and reconnect batch 2): 10 s, so that a dead link is found after
+   * about 70 s instead of 90.
+   */
   pingIntervalMs: number;
+  /** Kept at 60 s: a phone whose player answers a message stops reading for that long and comes back to a live game. */
   pongTimeoutMs: number;
+  /** The bytes that may wait for a browser that does not read fast enough (2026-12-14). */
+  maxUnsentBytes: number;
   /** How many browser packets are kept until the server's protocol ID arrives. */
   maxHeldPackets: number;
 }
@@ -41,8 +48,9 @@ export const DEFAULT_LIMITS: Limits = Object.freeze({
   maxConnections: 1000,
   maxServerBodyBytes: 1048576,
   connectTimeoutMs: 10000,
-  pingIntervalMs: 30000,
+  pingIntervalMs: 10000,
   pongTimeoutMs: 60000,
+  maxUnsentBytes: 2097152,
   maxHeldPackets: 4,
 });
 

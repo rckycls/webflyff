@@ -65,7 +65,7 @@ test('reconnect: a dropped cache connection freezes the world behind the box, an
   expect(await page.evaluate(() => window.__client!.own()!.hp)).toBe(100);
   await gateway.closeCache(4002);
   await expect(box(page)).toBeVisible();
-  await expect(page.getByRole('alert')).toHaveText('The connection to the game was lost.');
+  await expect(page.getByRole('alert')).toHaveText('The connection to the game was lost. Trying again shortly…');
   const sentAtDrop = gateway.sent.length;
   await page.waitForTimeout(1000);
   expect(gateway.sent.length).toBe(sentAtDrop); // the frozen world sends nothing
@@ -81,12 +81,11 @@ test('reconnect: a dropped cache connection freezes the world behind the box, an
   expect(errors).toEqual([]);
 });
 
-test('reconnect: a dropped login connection shows the box too', async ({ page, isMobile }) => {
+test('reconnect: a dropped login connection shows the box too', async ({ page }) => {
   const gateway = await playGateway(page, freshFlaris);
   await enterFlaris(page);
   await gateway.closeLogin(1006);
-  await expect(box(page)).toBeVisible();
-  await reconnect(page, isMobile);
+  await expect(box(page)).toBeVisible(); // and it tries again at once (2026-12-12, lag batch 1)
   await expect.poll(() => page.evaluate(() => window.__client!.own()?.hp ?? null), { timeout: 30_000 }).toBe(77);
 });
 
@@ -95,7 +94,7 @@ test('reconnect: an account still in the game keeps the box, and a later tap get
   await enterFlaris(page);
   await gateway.closeCache(4002);
   await reconnect(page, isMobile);
-  await expect(page.getByRole('alert')).toHaveText('This account is still in the game. Wait a minute, then tap Reconnect.');
+  await expect(page.getByRole('alert')).toHaveText('This account is still in the game. Trying again shortly…');
   expect(gateway.sent.filter((p) => p.type === PacketType.CLOSE_EXISTING_CONNECTION)).toEqual([]); // nothing kicked
   await reconnect(page, isMobile);
   await expect.poll(() => page.evaluate(() => window.__client!.own()?.hp ?? null), { timeout: 30_000 }).toBe(77);
@@ -145,10 +144,40 @@ test('reconnect: a new world that drops before it is shown brings the box back, 
   await held; // the reconnect's world is entered, and waits for its sheets
   await gateway.closeCache(4002);
   await expect(box(page)).toBeVisible();
-  await expect(page.getByRole('alert')).toHaveText('The connection to the game was lost.');
+  await expect(page.getByRole('alert')).toHaveText('The connection to the game was lost. Trying again shortly…');
   await expect(page.getByRole('button', { name: 'Reconnect' })).toBeEnabled();
   release();
   await reconnect(page, isMobile);
   await expect.poll(() => page.evaluate(() => window.__client!.own()?.hp ?? null), { timeout: 30_000 }).toBe(77);
   expect(certifies(gateway)).toHaveLength(3);
+});
+
+test('2026-12-12 (lag batch 1): a dropped world comes back by itself, with no tap', async ({ page }) => {
+  const errors = errorsOf(page);
+  const gateway = await playGateway(page, freshFlaris);
+  await enterFlaris(page);
+  await gateway.closeCache(4001);
+  await expect.poll(() => page.evaluate(() => window.__client!.own()?.hp ?? null), { timeout: 30_000 }).toBe(77);
+  await expect(box(page)).toHaveCount(0);
+  expect(certifies(gateway)).toHaveLength(2);
+  expect(gateway.sent.filter((p) => p.type === PacketType.CLOSE_EXISTING_CONNECTION)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('2026-12-12 (lag batch 1): a reload goes back to the same character, and Log out forgets the login', async ({ page }) => {
+  const errors = errorsOf(page);
+  const gateway = await playGateway(page, freshFlaris);
+  await enterFlaris(page);
+  await page.reload();
+  // the test hooks throw until the new page has its world screen
+  await expect.poll(() => page.evaluate(() => {
+    try { return window.__client?.own()?.hp ?? null; } catch { return null; }
+  }), { timeout: 60_000 }).toBe(77);
+  await expect(page.getByLabel('Password')).toHaveCount(0);
+  expect(certifies(gateway)).toHaveLength(2);
+  expect(certifies(gateway)[1]!.body.equals(certifies(gateway)[0]!.body)).toBe(true);
+  // kept for this tab only, never in the local storage
+  expect(await page.evaluate(() => sessionStorage.getItem('flyffweb.resume'))).not.toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem('flyffweb.resume'))).toBeNull();
+  expect(errors).toEqual([]);
 });

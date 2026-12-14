@@ -17,7 +17,7 @@ import type { Ground } from './sim/collision';
 import { ActMsg, Ext, Ik3, Kt, Mti, ObjSta, ObjStaF, Si, Sut } from './sim/constants';
 import {
   resetForRide, applyBehavior2, applyDestPos, applyMotion, applyMoved, applyMoved2, applyMoverAngle, applyMoverCorr, applyMoverCorr2,
-  buffedSpeed, clearDestObj, clearDestPos, setDestAngle, setDestObj, setDestPos, stepMover,
+  buffedSpeed, clearDestObj, clearDestPos, setDestAngle, setDestObj, setDestPos, settleMover, stepMover,
 } from './sim/moverRules';
 import { PetFlag, PetLevel, eggDestination, petModelIndex, petMoverId } from './pets/raisedPet';
 import { PARTS_RIDE } from './sim/constants';
@@ -898,6 +898,11 @@ export class WorldState {
     for (const m of this.byId.values()) {
       m.buffs.step(now);
       if (!this.stepsMover(m)) {
+        if (this.settlesOthers) { // 2026-12-12 (lag batch 1): the screen's undrawn movers
+          settleMover(m);
+          if (m.added.isPlayer) this.petStep(m);
+          continue;
+        }
         // 2026-11-27: one the rules do not step (`stepsOthers`) is put where it walks to, so that where it is reads true
         const to = m.dest?.pos;
         if (to != null) {
@@ -923,6 +928,8 @@ export class WorldState {
    * One not stepped is put at once where a DESTPOS sends it.
    */
   stepsOthers: ((m: Mover) => boolean) | null = null;
+  /** 2026-12-12: the world screen's way with a mover `stepsOthers` leaves out: `settleMover`, and its pet as ever. */
+  settlesOthers = false;
 
   /** Whether `step` steps `m`: the own mover always, the others as `stepsOthers` says. */
   stepsMover(m: Mover): boolean {

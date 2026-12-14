@@ -5,6 +5,37 @@ import { isEndQuestCondition, petTermsMet, type QuestCatalog, type QuestOwner } 
 export type QuestMarker = 'available' | 'future' | 'inProgress' | 'ready';
 interface QuestLink { quest: WebQuest; item: number }
 
+/** A kept marker is worked out again after this long at the latest (what the stamp does not see: a skill's level). */
+export const MARKER_MAX_AGE_MS = 2000;
+
+/**
+ * 2026-12-12 (lag batch 1): the NPCs' markers kept between frames. Working them out walks every quest of the NPC and the
+ * character's lists and items; each frame did that for every NPC. Now only when the stamp changes (what the markers are
+ * worked out from: the own state's object, its bag, quest and pet revisions, level, job, penya and EXP, and the index).
+ */
+export class QuestMarkerCache {
+  private readonly markers = new Map<string, QuestMarker | null>();
+  private stamp: readonly unknown[] = [];
+  private since = 0;
+
+  /** Starts a frame: forgets the markers when `stamp` differs from the last frame's, or they are old. */
+  frame(now: number, ...stamp: unknown[]): void {
+    if (now - this.since < MARKER_MAX_AGE_MS && stamp.length === this.stamp.length && stamp.every((value, i) => value === this.stamp[i])) return;
+    this.stamp = stamp;
+    this.since = now;
+    this.markers.clear();
+  }
+
+  get(characterKey: string, work: (characterKey: string) => QuestMarker | null): QuestMarker | null {
+    let marker = this.markers.get(characterKey);
+    if (marker === undefined) {
+      marker = work(characterKey);
+      this.markers.set(characterKey, marker);
+    }
+    return marker;
+  }
+}
+
 /** Indexes quest giver and hand-in NPCs once, then derives the v15 head marker for the current character. */
 export class QuestMarkerIndex {
   private readonly sources = new Map<string, QuestLink[]>();

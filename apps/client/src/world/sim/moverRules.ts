@@ -550,6 +550,23 @@ export function isEmptyDest(m: SimMover): boolean {
 }
 
 /**
+ * 2026-12-12 (lag batch 1, the browser's): the cheap step of a mover the screen does not draw (`farMovers.ts`). It is put
+ * at once where it is going and takes what it was to take there (`onArriveAtPos`: a correction's report), with no
+ * collision and no walk.
+ */
+export function settleMover(m: SimMover): void {
+  bind(m);
+  const to = m.dest?.pos;
+  if (to != null) m.act.body.pos = [to[0], to[1], to[2]];
+  if (to != null || m.corr?.action) onArriveAtPos(m);
+  const angle = m.dest?.angle;
+  if (angle !== undefined && angle >= 0) {
+    m.act.body.angle = angle;
+    clearDestAngle(m);
+  }
+}
+
+/**
  * One 60 Hz step of `CMover::Process` (`Mover.cpp:3488-3906`) for any mover: `m_nCorr` counted down (:3524-3525),
  * `ProcessMove`, then `act.step()` at `GetSpeed`, and `OnActCollision` where the step met something (:3899-3905).
  * `find` is `prj.GetCtrl` for the followed object; `ground` goes to `act.step`. `ProcessAI` runs the mover's `ai` (a

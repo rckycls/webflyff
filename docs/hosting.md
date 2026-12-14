@@ -272,6 +272,8 @@ The log has one line when a connection opens and one when it closes, with the ti
 
 - `why=browser`: the browser ended it. With `code=1006` the player's network broke or the tab died without a goodbye; `1001` is a page closed or reloaded; `1000` or `1005` is the game closing it (log out, character select).
 - `why=pong-timeout` (`code=1006`): the browser stopped answering the gateway's pings for a minute (a phone asleep, a frozen tab).
+- `why=replaced` (`code=1006`): the same game page logged in again after a lost network, so its old connection was ended at once (2026-12-14). This is normal and makes the login quicker.
+- `why=slow-link unsent=<bytes>` (`code=1006`): the player's network was more than 2 MB behind; the game logs in again by itself.
 - `why=server-closed` (`code=4002`): the server ended it.
 - `why=rate run=<packets> runMs=<ms> pause=<ms>` (`code=4004`): the browser sent more packets than its budget holds (see [Limits players can meet](#limits-players-can-meet)). A long `pause` and a short `runMs` is a stalled network catching up; a `runMs` of seconds is a flood.
 - `why=too-big bytes=<bytes>` (`code=4004`): one packet over 16 KB.
@@ -437,7 +439,9 @@ play.example.com {
 		}
 	}
 	handle /connect/* {
-		reverse_proxy 127.0.0.1:8090
+		reverse_proxy 127.0.0.1:8090 {
+			stream_close_delay 5m
+		}
 	}
 	handle /api/vip/requests {
 		request_body {
@@ -492,7 +496,7 @@ What it does:
 - `encode zstd gzip` compresses the types its `match` lists. Caddy's own list leaves out `application/octet-stream` and `model/gltf-binary`, which are the map tiles and collision files (`.bin`) and the models (`.glb`): about 16 MB a first entry into a world that compress to a fraction of that (a tile to 3-6 %). The list above is Caddy's usual text types plus those two. Fingerprinted game files are cached for one year as immutable; the mutable asset index and reports do not get this policy. New conversions produce new fingerprinted URLs.
 - `no-cache` (2026-11-28): the pages (`/`, `/play/`, `/sign-up/`, `/vip/`, the Home Screen app's files) and the game files without a fingerprint (`/assets/index.json`) are checked with the site on every load. An unchanged file answers "304 Not Modified" with no body, and a changed one comes at once. Without the header, a browser could keep using a page from before an update for hours. The game then ran the old client against the new website: the vote reward's two 2-hour scrolls showed as "Item 20281". The build's `/client/*` files carry a hash in their names, so a new build is new addresses: they keep the browser's usual caching.
 
-- `/connect/*` goes to the gateway. Caddy passes WebSocket connections through by itself and adds the player's address in the `X-Forwarded-For` header, which is what the gateway reads (because of `trustedProxies`).
+- `/connect/*` goes to the gateway. Caddy passes WebSocket connections through by itself and adds the player's address in the `X-Forwarded-For` header, which is what the gateway reads (because of `trustedProxies`). `stream_close_delay 5m` (2026-12-12): when Caddy reloads its configuration (`caddy reload`), the game connections already open stay for up to 5 more minutes instead of all dropping at once. It does not help a restart of the `flyff-caddy` service (nor the gateway's), which still drops every player: do those in maintenance, not at peak.
 - `/assets/*` is read from `FlyffWeb\dist`, so `/assets/x` is the file `FlyffWeb\dist\assets\x`: where `npm run convert` writes.
 - The `respond /assets/report.json 404` line keeps one file private. `npm run convert` leaves a `report.json` in that folder, and it holds the folder paths of the computer that did the converting. Everything else in `dist\assets` is meant to be public, so only this file is blocked: a visitor who asks for it gets "not found". The line sits inside the `/assets/*` block, before `file_server`, so it takes effect before the file is served. Step 9 checks it.
 - `/api/*` goes to the web service (step 6b), with bodies of at most 4 KB (a sign-up is a few hundred bytes; the service itself takes at most 1 KB). The one exception is `/api/vip/requests`, a player's payment receipt (step 8c): up to 8 MB (a 5 MB picture sent as text), and Caddy reads it whole before passing it on (`request_buffers`), so a slow phone upload does not run out the service's 10-second limit. Caddy puts the more exact `handle /api/vip/requests` before `handle /api/*` by itself. The other is `/api/vote/gtop100` (2026-11-26), where GTOP100 sends its vote pingbacks: up to 50 votes in one JSON body, so up to 64 KB (docs/2026-11-26-gtop-vote.md).
@@ -749,6 +753,7 @@ All browser players reach the servers from the gateway's address. Once the new c
 | Open connections in all | `maxConnections` | 1000 | "The game is full right now. Try again in a few minutes." |
 | Packets a connection sends a second, kept up for any time | `maxPacketsPerSecond` | 100 | "Too much data was sent. Disconnected." |
 | Packets a connection may send at once after a quiet spell | `maxPacketBurst` | 400 | "Too much data was sent. Disconnected." |
+| Bytes waiting for a player whose network is too slow | `maxUnsentBytes` | 2097152 (2 MB) | The connection is lost and the game logs in again. |
 
 The game sends about 10 to 40 packets a second in play. When a phone's network stalls for some seconds, what the game queued meanwhile arrives at once when it comes back: `maxPacketBurst` lets that through. Keep it at 400 or less: the cache server takes 400 at once and drops (without cutting the player) what goes past.
 

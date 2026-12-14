@@ -33,13 +33,16 @@ const isEffect = (xi: number): boolean => xi !== NULL_ID && xi > 0;
 export class BuffPetAuras {
   /** The id of the aura each mover has (`m_pSfxBuffPet`'s), by object id. */
   private readonly playing = new Map<number, number>();
+  /** The movers `sync` saw with an aura, emptied and filled again each frame. */
+  private readonly seen = new Set<number>();
 
   /**
    * `CMover::Process`'s test (`Mover.cpp:3958-3961`) for each mover in view: a set id with no aura (or another id's, which
    * `SetSfxBuffPet` replaces on MOVER_CHANGESFX) plays its effect; an id gone (or a mover gone) lets it go.
    */
   sync(movers: Iterable<AuraMover>, play: (request: EffectRequest) => void): void {
-    const seen = new Set<number>();
+    const seen = this.seen;
+    seen.clear();
     for (const mover of movers) {
       const id = mover.objectId, xi = mover.moverSfxId;
       if (!isEffect(xi)) continue;
@@ -49,7 +52,7 @@ export class BuffPetAuras {
       const pos = mover.act.body.pos;
       play({ xi, pos: [pos[0], pos[1], pos[2]], followId: id, whileTrue: () => this.playing.get(id) === xi, lift: 0 });
     }
-    for (const id of [...this.playing.keys()]) if (!seen.has(id)) this.playing.delete(id);
+    for (const id of this.playing.keys()) if (!seen.has(id)) this.playing.delete(id);
   }
 
   /** The aura of `objectId`, or undefined. */

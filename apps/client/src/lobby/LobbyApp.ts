@@ -3,6 +3,12 @@ import { UNEXPECTED_PROBLEM } from './errorText';
 import type { FlowClock, LobbyEvent, LoginFlow, WorldEntry } from './LoginFlow';
 import { systemClock } from './LoginFlow';
 import { Reconnect } from './reconnect';
+import type { KeptLogin, ReconnectOut, RetryMode } from './reconnect';
+import { NO_KEEPER } from './storedLogin';
+import type { LoginKeeper } from './storedLogin';
+import { resumeView } from './views/resumeView';
+import { STILL_PAGE } from '../net/pageSignals';
+import type { PageSignals } from '../net/pageSignals';
 import type { DroppedWorld } from '../world/WorldScreen';
 import { alertElement, alreadyConnectedView } from './views/messageView';
 import { characterView } from './views/characterView';
@@ -24,7 +30,7 @@ import { pageAssets, pageGameData } from '../pageAssets';
 import { themeKey } from '../world/hud/art';
 import { loadingPictures } from '../world/loading/loadingPicture';
 
-type Screen = 'login' | 'alreadyConnected' | 'servers' | 'characters' | 'create' | 'delete';
+type Screen = 'login' | 'alreadyConnected' | 'servers' | 'characters' | 'create' | 'delete' | 'resume';
 
 /**
  * The screens on which the session is open and an `error` event answers a request of the player (a name already in
@@ -32,6 +38,12 @@ type Screen = 'login' | 'alreadyConnected' | 'servers' | 'characters' | 'create'
  * ends the login, and the player goes back to the login form.
  */
 const SESSION_SCREENS: ReadonlySet<Screen> = new Set<Screen>(['servers', 'characters', 'create', 'delete']);
+
+/** 2026-12-12 (lag batch 1): a drop this soon after a reconnect entered the world counts as the same trouble. */
+const QUICK_DROP_MS = 90_000;
+/** After this many of them in a row, only the button reconnects. */
+const MAX_QUICK_DROPS = 4;
+const RESUMING_TEXT = 'Logging back in…';
 
 /**
  * The lobby page: one screen at a time in `root`, driven by the `LobbyEvent`s of the flow (hand them to `handle`)
@@ -76,6 +88,11 @@ export class LobbyApp {
   private world: object | undefined;
   /** The reconnect of a dropped world, while its box shows (Piece 6 M3): it takes the flow's events first. */
   private reconnect: Reconnect | undefined;
+  /**
+   * 2026-12-12 (lag batch 1): the last world a reconnect entered: when, how far its retry waits had got, and how many
+   * in a row dropped again soon. Undefined after a login by hand.
+   */
+  private lastReconnect: { at: number; step: number; quick: number } | undefined;
 
   /**
    * `onEnter` takes over when the player enters the world with a character: it gets the `WorldEntry` (the lobby has let go of
@@ -112,11 +129,72 @@ export class LobbyApp {
      * browser closed the hidden tab to save memory, `discardedNote`), or none.
      */
     initialStatus = '',
+    /** 2026-12-12 (lag batch 1): the page, for the automatic reconnect's waits (`net/pageSignals.ts`). */
+    private readonly page: PageSignals = STILL_PAGE,
+    /** 2026-12-12 (lag batch 1): the login kept across a reload (`storedLogin.ts`). */
+    private readonly keeper: LoginKeeper = NO_KEEPER,
+    /** 2026-12-12: a reload logs back in with this account: the site's session is asked for it (usageLimit.ts). */
+    onResume: (account: string) => void = () => {},
   ) {
     this.account = initialAccount.trim();
     this.scale = new LobbyScale(root, [this.notice, this.status]);
     this.mount();
-    this.showLogin(undefined, initialStatus === '' ? undefined : initialStatus);
+    const resumed = keeper.resume();
+    if (resumed === undefined) {
+      this.showLogin(undefined, initialStatus === '' ? undefined : initialStatus);
+    } else {
+      onResume(resumed.account);
+      this.resume(resumed);
+    }
+  }
+
+  /** 2026-12-12: a reloaded page with a kept login: the reconnect's attempts, on a screen of the lobby. */
+  private resume(kept: KeptLogin): void {
+    this.account = kept.account;
+    const view = resumeView({ onReconnect: () => { this.onPlayTap(); reconnect.tap(); }, onBack: () => reconnect.back() });
+    this.show('resume', view);
+    const reconnect: Reconnect = new Reconnect(this.flow, kept, this.clock, this.reconnectOut(
+      (state) => view.show(state),
+      () => { this.reconnect = undefined; },
+      () => ({ step: reconnect.step, quick: 0 }),
+    ), RESUMING_TEXT, { mode: 'now', step: 0, page: this.page });
+    this.reconnect = reconnect;
+  }
+
+  /**
+   * Where a reconnect leads. `leave` closes what it was shown on (the frozen world, or the resume screen); `record` is
+   * what a world it enters is remembered with.
+   */
+  private reconnectOut(
+    box: ReconnectOut['box'], leave: () => void, record: () => { step: number; quick: number },
+  ): ReconnectOut {
+    const back = (show: () => void): void => {
+      this.keeper.forget();
+      leave();
+      this.mount();
+      show();
+      this.stage.querySelector<HTMLElement>('h2')?.focus();
+    };
+    return {
+      box,
+      enter: (character) => {
+        leave();
+        this.characters = [character];
+        this.lastReconnect = { at: this.clock.now(), ...record() };
+        this.enter(character, true);
+      },
+      toLogin: (message) => back(() => this.showLogin(message)),
+      toServers: (message, servers) => back(() => {
+        this.servers = servers;
+        this.showServers();
+        this.setAlert(message);
+      }),
+      toCharacters: (message, characters) => back(() => {
+        this.characters = characters;
+        this.showCharacters();
+        this.setAlert(message);
+      }),
+    };
   }
 
   /** Puts the lobby's frame in the page. */
@@ -304,6 +382,7 @@ export class LobbyApp {
    * is for the world a reconnect enters (`onEnter`).
    */
   private enter(character: CharacterSummary, reconnected = false): void {
+    if (!reconnected) this.lastReconnect = undefined;
     this.onPlayTap();
     // what is in flight finishes: the world's own requests for the same files wait for it
     this.prefetch.stop();
@@ -326,9 +405,14 @@ export class LobbyApp {
     delete this.stage.dataset.screen;
     const world = {};
     this.world = world;
+    this.keeper.hold({
+      account: entry.account, passwordHash: entry.passwordHash, serverId: entry.serverId, channelId: entry.channelId,
+      playerId: entry.character.playerId,
+    });
     this.onEnter(entry, (message) => {
       if (this.world !== world) return;
       this.world = undefined;
+      this.keeper.forget();
       this.mount();
       this.showLogin(message);
       // Back from the world: keyboard and screen-reader users start at the top of the form, as on any later screen.
@@ -344,39 +428,23 @@ export class LobbyApp {
    * `enter`, or back to the lobby at the step the server's answer leads to.
    */
   private dropped(drop: DroppedWorld): void {
+    this.keeper.pause();
     const leave = (): void => {
       this.reconnect = undefined;
       this.world = undefined;
       drop.close();
     };
-    const back = (show: () => void): void => {
-      leave();
-      this.mount();
-      show();
-      this.stage.querySelector<HTMLElement>('h2')?.focus();
-    };
     // taken, not shared: the frozen world may stay up past the 5 minutes, and the hash must not stay with it
     const kept = drop.kept!;
     drop.kept = undefined;
-    this.reconnect = new Reconnect(this.flow, kept, this.clock, {
-      box: (state) => drop.box(state),
-      enter: (character) => {
-        leave();
-        this.characters = [character];
-        this.enter(character, true);
-      },
-      toLogin: (message) => back(() => this.showLogin(message)),
-      toServers: (message, servers) => back(() => {
-        this.servers = servers;
-        this.showServers();
-        this.setAlert(message);
-      }),
-      toCharacters: (message, characters) => back(() => {
-        this.characters = characters;
-        this.showCharacters();
-        this.setAlert(message);
-      }),
-    }, drop.message);
+    // a world that drops soon after a reconnect entered it keeps the longer waits; after a few in a row only the button
+    const last = this.lastReconnect;
+    const quick = last !== undefined && this.clock.now() - last.at < QUICK_DROP_MS ? last.quick + 1 : 0;
+    const mode: RetryMode = quick >= MAX_QUICK_DROPS ? 'never' : drop.retry ?? 'now';
+    const reconnect: Reconnect = new Reconnect(this.flow, kept, this.clock,
+      this.reconnectOut((state) => drop.box(state), leave, () => ({ step: reconnect.step, quick })),
+      drop.message, { mode, step: quick > 0 ? last!.step : 0, page: this.page });
+    this.reconnect = reconnect;
     drop.onReconnect = () => {
       this.onPlayTap(); // the landscape lock, as the login and Enter taps ask (the plan's ruling 9)
       this.reconnect?.tap();
@@ -386,6 +454,7 @@ export class LobbyApp {
 
   /** Leaves the session: every connection is closed, and the login form is shown. */
   private logout(): void {
+    this.keeper.forget();
     this.flow.dispose();
     this.showLogin();
   }

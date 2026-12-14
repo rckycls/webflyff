@@ -95,7 +95,8 @@ it('keeps login alive without browser timers and stops its heartbeat when the br
   const h = await harness(relayOptions(server.port, 'login'));
   h.client.send(new Uint8Array([0xfc]));
   await server.waitForBodies(1);
-  const index = intervals.mock.calls.findIndex(([, ms]) => ms === 10_000);
+  // the browser's pings run every 10 s too (2026-12-14), and are set first
+  const index = intervals.mock.calls.findLastIndex(([, ms]) => ms === 10_000);
   expect(index).toBeGreaterThanOrEqual(0);
   const heartbeat = intervals.mock.calls[index]![0] as () => void;
   for (let i = 0; i < 3; i++) heartbeat();
@@ -535,4 +536,17 @@ it('passes an allowed account in any case, and never asks the lock on a login ro
   expect(lock).not.toHaveBeenCalled();
   const result = l.close().then(() => l.result);
   await expect(result).resolves.not.toHaveProperty('preregRefused');
+});
+
+it('cuts a browser that is too far behind, and says how far', async () => {
+  const server = await fakeServer();
+  const h = await harness(relayOptions(server.port, 'cache', { limits: { ...DEFAULT_LIMITS, maxUnsentBytes: 200_000 } }));
+  h.client.send(new Uint8Array([0xfc]));
+  await server.waitForBodies(1);
+  h.client.pause(); // a phone whose network takes nothing
+  for (let i = 0; i < 200; i++) server.send(new Uint8Array(100_000));
+  const result = await h.result;
+  expect(result).toMatchObject({ closeCode: 1006, why: 'slow-link' });
+  expect(result.detail!.unsent).toBeGreaterThan(200_000);
+  h.client.resume();
 });

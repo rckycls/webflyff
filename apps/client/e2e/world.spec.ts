@@ -848,7 +848,7 @@ test.describe('the world screen against scripted servers', () => {
     // 4002: the server ended the connection (the gateway passes the close on)
     await gateway.closeCache(4002);
 
-    await expect(page.getByRole('alert')).toHaveText('The connection to the game was lost.');
+    await expect(page.getByRole('alert')).toHaveText('The connection to the game was lost. Trying again shortly…');
     await page.getByRole('button', { name: 'Back to login' }).click();
     await expect(page.getByRole('button', { name: 'Log in' })).toBeEnabled();
     await expect(page.getByRole('button', { name: 'Start' })).toHaveCount(0);

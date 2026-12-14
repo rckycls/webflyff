@@ -62,7 +62,9 @@ import { UNEXPECTED_PROBLEM, closeText, errorText } from '../lobby/errorText';
 import { serverIdOf } from './pets/raisedPet';
 import { GATEWAY_UNREACHABLE, PING_INTERVAL_MS, TIMEOUT_TEXT, systemClock } from '../lobby/LoginFlow';
 import type { FlowClock, WorldEntry } from '../lobby/LoginFlow';
+import { LinkWatch } from '../net/linkWatch';
 import type { OpenChannel, PacketChannel } from '../net/PacketChannel';
+import type { PageSignals } from '../net/pageSignals';
 
 /**
  * What the world screen is told. After `ended`, both connections are closed and nothing more comes. `messages` of the
@@ -421,6 +423,10 @@ export class WorldSession {
   /** The timer of the step in flight: the pause, or the wait for the PRE_JOIN or JOIN answer. */
   private timer: ReturnType<typeof setTimeout> | undefined;
   private pingTimer: ReturnType<typeof setTimeout> | undefined;
+  /** 2026-12-12 (lag batch 1): the WebSocket close code, when a closing connection ended the session. */
+  closeCode: number | undefined;
+  /** 2026-12-12 (lag batch 1): the dead-link timeout, when the page was given (`linkPage`). */
+  private readonly link: LinkWatch | undefined;
   /** What was logged already, so that a type is named once per session. */
   private readonly warned = new Set<string>();
 
@@ -433,15 +439,23 @@ export class WorldSession {
     private readonly entry: WorldEntry,
     private readonly emit: (event: WorldEvent) => void,
     private readonly clock: FlowClock = systemClock,
+    /** The page, for the dead-link timeout (`net/linkWatch.ts`); without it there is none. */
+    linkPage: PageSignals | null = null,
   ) {
     this.worldId = entry.character.worldId;
+    if (linkPage !== null) {
+      this.link = new LinkWatch(clock, linkPage, () => this.entry.login.send(encodePing(this.clock.now())),
+        () => this.end(LOST_TEXT));
+    }
     entry.login.onPacket = (body) => {
+      this.link?.heard();
       if (!this.over) this.guarded(() => this.onLoginPacket(body));
     };
     entry.login.onClose = (code) => {
-      if (!this.over) this.end(this.closedText(code));
+      if (!this.over) this.end(this.closedText(code), code);
     };
     this.startPing();
+    this.link?.start();
   }
 
   /**
@@ -479,12 +493,14 @@ export class WorldSession {
       return;
     }
     this.cache = cache;
+    this.link?.heard(); // it opened
     cache.onPacket = (body) => {
+      this.link?.heard();
       if (!this.over) this.guarded(() => this.onCachePacket(body));
     };
     cache.onClose = (code) => {
       // The server closing the connection after JOIN is how the world server turns away a character that is still in the world.
-      if (!this.over) this.end(this.closedText(code, this.phase === 'join'));
+      if (!this.over) this.end(this.closedText(code, this.phase === 'join'), code);
     };
     this.phase = 'pausing';
     this.timer = this.clock.setTimeout(() => {
@@ -1011,6 +1027,7 @@ export class WorldSession {
     this.destination = undefined;
     this.joinPacket = undefined; // it holds the password hash (Piece 6 M3)
     this.stopTimer();
+    this.link?.stop();
     if (this.pingTimer !== undefined) this.clock.clearTimeout(this.pingTimer);
     this.pingTimer = undefined;
     this.cache?.close();
@@ -1018,8 +1035,9 @@ export class WorldSession {
   }
 
   /** Ends the session with the text to show. Everything is closed first, so a screen that reacts by starting over finds nothing open. */
-  private end(message: string): void {
+  private end(message: string, code?: number): void {
     if (this.over) return;
+    this.closeCode = code;
     this.close();
     this.notify({ type: 'ended', message });
   }

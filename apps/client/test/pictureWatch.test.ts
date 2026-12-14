@@ -101,3 +101,22 @@ describe('PictureLostBox', () => {
     expect(box.isOpen).toBe(false);
   });
 });
+
+describe('PictureWatch: the line while the picture recovers (2026-12-12, lag batch 1)', () => {
+  const notice = (log: string[], name: string) => ({ show: () => { log.push(name + ' on'); }, hide: () => { log.push(name + ' off'); } });
+
+  it('shows the line at the first undrawn frame, hands over to the box, and clears it once drawn', () => {
+    const log: string[] = [];
+    const watch = new PictureWatch(notice(log, 'box'), PICTURE_LOST_MS, notice(log, 'line'));
+    watch.frame(0, 'drawn');
+    watch.frame(16, 'lost');
+    watch.frame(32, 'lost');
+    expect(log).toEqual(['line on']);
+    watch.frame(48, 'drawn');
+    expect(log).toEqual(['line on', 'line off']);
+    log.length = 0;
+    watch.frame(100, 'lost');
+    watch.frame(100 + PICTURE_LOST_MS, 'loading');
+    expect(log).toEqual(['line on', 'line off', 'box on']);
+  });
+});

@@ -263,6 +263,16 @@ export async function playGateway(
       try { localStorage.setItem('flyffweb.jobPopup', 'off'); } catch { /* storage blocked: the pop-up may show */ }
     });
   }
+  // 2026-12-12 (lag batch 1): the page is told of a strong PC, so that the first visit's graphics do not depend on the
+  // machine that runs the tests (world/options/hardware.ts; the pictures' SwiftShader would count as a weak one)
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'hardwareConcurrency', { get: () => 16, configurable: true });
+    Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => 8, configurable: true });
+    const get = WebGL2RenderingContext.prototype.getParameter;
+    WebGL2RenderingContext.prototype.getParameter = function (this: WebGL2RenderingContext, name: number) {
+      return name === 0x9246 ? 'NVIDIA GeForce (test)' : get.call(this, name); // UNMASKED_RENDERER_WEBGL
+    };
+  });
   // a script per entry (the n-th login connection's and its cache connection's), so a reconnect gets a fresh world;
   // custom (owner 2026-12-02): each connection keeps the script of its entry (Advance Assist's two sessions at once)
   let entries = 0;
@@ -313,6 +323,9 @@ export async function playGateway(
           reply(new ArWriter().u32(PacketType.CACHE_ADDR).string('172.31.238.55').toBytes());
           reply(options.playerList?.(entry) ?? playerList(options.listed));
         }
+        // 2026-12-12 (lag batch 1): the login server answers each PING (DPLoginSrvr::OnPing); the page drops a link
+        // that stays quiet for 15 s
+        if (type === PacketType.PING) reply(new ArWriter().u32(PacketType.PING).u32(body.readUInt32LE(8)).toBytes());
         own.answer('login', body).forEach(reply);
       } else {
         own.answer('cache', body).forEach(reply);
