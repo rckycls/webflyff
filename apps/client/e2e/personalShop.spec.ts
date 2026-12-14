@@ -142,6 +142,8 @@ test('the seller: an item up with its price, the shop named and opened, a sale, 
   gateway.pushCache(script.later([writePVendorItemNum(SELF_ID, 0, 3, 'Buyer')]));
   if (isMobile) await expect(slot.locator('.vendor-slot-name')).toContainText('x3');
   else await expect(slot.locator('.vendor-slot-count')).toHaveText('3');
+  // the shop opens in front of its chat (personalShop.ts `ownOpened`): a click on the chat's title brings it forward
+  if (!isMobile) await chat.locator('.hud-window-title').click({ position: { x: 8, y: 5 } });
   await chat.locator('[data-vendor-button="information"]').click();
   await expect(chat.locator('.vendor-chat-pane').nth(1)).toContainText('Character: Buyer has purchased');
   await expect(chat.locator('.vendor-chat-pane').nth(1)).toContainText('2000 penya');

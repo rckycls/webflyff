@@ -9,6 +9,7 @@ import type { Locator, Page } from '@playwright/test';
 import { createWorldScript, newVagrantOwn, writeAddSelf, writeDefinedText, writeSetJobSkill } from '@flyffweb/testkit';
 import { MADRIGAL, SELF_ID, SELF_PLAYER, SQUARE, enterFlaris, playGateway, self, sentOf } from './worldHarness';
 import type { Gateway } from './worldHarness';
+import { PHONE_WINDOW_SCALE } from '../src/world/hud/phoneWindows';
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -113,8 +114,9 @@ test('a 568 x 320 phone: the window and its Yes/No box whole above the task bar,
   await expectWhole(page, win);
   for (const control of ['WIDC_GO"] button', 'WIDC_LEFT"]', 'WIDC_RIGHT"]']) {
     const box = (await win.locator(`[data-control="${control}`).boundingBox())!;
-    expect(box.height, control).toBeGreaterThanOrEqual(28);
-    expect(box.width, control).toBeGreaterThanOrEqual(40);
+    // drawn at the phone's Window Size since 2026-12-02 (phoneWindows.ts, Medium 0.8)
+    expect(box.height, control).toBeGreaterThanOrEqual(28 * PHONE_WINDOW_SCALE - 0.01);
+    expect(box.width, control).toBeGreaterThanOrEqual(40 * PHONE_WINDOW_SCALE - 0.01);
   }
   // the words scroll inside their box
   const words = win.locator('[data-control="WIDC_TEXT1"] .hud-res-text-body');
@@ -124,7 +126,7 @@ test('a 568 x 320 phone: the window and its Yes/No box whole above the task bar,
   await expect(box).toBeVisible();
   await expectWhole(page, box);
   const yes = (await box.locator('[data-control="WIDC_YES"]').boundingBox())!;
-  expect(yes.height).toBeGreaterThanOrEqual(24);
+  expect(yes.height).toBeGreaterThanOrEqual(24 * PHONE_WINDOW_SCALE - 0.01);
 });
 
 test('a Lv14 Vagrant: no pop-up; Start -> Systems -> Job Change says the 1st job change opens at level 15', async ({ page }) => {

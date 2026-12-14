@@ -16,6 +16,7 @@ import {
   sentOf, tapMover, targetsOf,
 } from './worldHarness';
 import type { Gateway } from './worldHarness';
+import { PHONE_WINDOW_SCALE } from '../src/world/hud/phoneWindows';
 
 test.setTimeout(150_000);
 
@@ -73,7 +74,8 @@ async function phoneFits(page: Page, window: ReturnType<Page['locator']>): Promi
   expect(box.x + box.width).toBeLessThanOrEqual(view.width + 1);
   expect(box.y + box.height).toBeLessThanOrEqual(view.height);
   await expect(window.locator('.hud-window-frame')).toHaveCSS('display', 'grid');
-  expect((await window.locator('.hud-beauty-box').first().boundingBox())!.width).toBeGreaterThanOrEqual(60);
+  // drawn at the phone's Window Size since 2026-12-02 (phoneWindows.ts, Medium 0.8)
+  expect((await window.locator('.hud-beauty-box').first().boundingBox())!.width).toBeGreaterThanOrEqual(60 * PHONE_WINDOW_SCALE - 0.01);
 }
 
 test('the hair window: a style and a colour, 6,000,000 penya, SET_HAIR; the new hair on the player and on another', async ({ page }, info) => {
