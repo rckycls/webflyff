@@ -73,7 +73,8 @@ export interface WebQuest {
   repeat?: true;
   /** `SetEndCondLimitTime`, minutes. */
   limitTime?: number;
-  kills?: Array<{ slot: number; mover: number; count: number; goal?: WebQuestGoal }>;
+  /** custom (owner 2026-12-13): `name` in place of the mover's own, for a kill of many kinds (Christmas's "Giants"). */
+  kills?: Array<{ slot: number; mover: number; count: number; goal?: WebQuestGoal; name?: string }>;
   items?: WebQuestItem[];
   oneItems?: WebQuestItem[];
   patrol?: { world: number; name: string; goal?: WebQuestGoal };

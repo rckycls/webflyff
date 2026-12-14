@@ -78,6 +78,8 @@ export class TerrainLighting {
   readonly sunColor = new Vector3(0, 0, 0);
   /** Unit vector from the ground toward the sun, in the web frame. */
   readonly sunDirection = new Vector3(0, 1, 0);
+  /** Custom (owner 2026-12-14): how much snow lies on the ground, 0 none to 1 (`winter.ts`). */
+  readonly snow = { value: 0 };
 }
 
 export interface TerrainDeps {
@@ -121,6 +123,7 @@ const FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uAmbient;
   uniform vec3 uSunColor;
   uniform vec3 uSunDirection;
+  uniform float uSnow;
   varying vec2 vTextureUv;
   varying vec2 vLightUv;
   varying vec3 vNormal;
@@ -139,6 +142,14 @@ const FRAGMENT_SHADER = /* glsl */ `
     // stage 1: current x light map, doubled (D3DTOP_MODULATE2X)
     vec4 light = texture2D(uLight, vLightUv);
     colour = min(colour * light.rgb * 2.0, 1.0);
+    // custom (owner 2026-12-14): Christmas Madrigal. Grass lies deep under snow; paths, stone and rock keep less. After
+    // the light map, which is what tints the fields green; the snow takes its brightness alone.
+    float grass = smoothstep(-0.02, 0.09, colour.g - max(colour.r, colour.b));
+    float grain = dot(colour, vec3(0.299, 0.587, 0.114));
+    vec3 lit = diffuse * light.rgb * 2.0; // its brightest channel: a coloured light map is not a shadow
+    float shade = clamp(max(lit.r, max(lit.g, lit.b)), 0.72, 1.06);
+    vec3 snow = vec3(0.83, 0.87, 0.95) * shade * (0.90 + 0.22 * grain);
+    colour = mix(colour, min(snow, 1.0), uSnow * (0.34 + 0.58 * grass));
 
     #ifdef BLENDED
       gl_FragColor = vec4(colour, light.a);
@@ -166,6 +177,7 @@ function terrainMaterial(blended: boolean, layer: LayerUniforms, lighting: Terra
       uAmbient: { value: lighting.ambient },
       uSunColor: { value: lighting.sunColor },
       uSunDirection: { value: lighting.sunDirection },
+      uSnow: lighting.snow,
     },
     defines: blended ? { BLENDED: '' } : {},
     vertexShader: VERTEX_SHADER,

@@ -72,7 +72,7 @@ export function questLines(change: QuestChange, catalog: QuestCatalog | null, na
       for (const slot of [0, 1] as const) {
         if (before.kills[slot] === after.kills[slot]) continue;
         const kill = prop?.kills?.find((k) => k.slot === slot);
-        const name = kill === undefined ? '???' : names.mover(kill.mover);
+        const name = kill === undefined ? '???' : kill.name ?? names.mover(kill.mover);
         lines.push({ text: formatText(text('TID_QUEST_KILL_NPC', 'Defeat %s #b(%d/%d)#nb'), [name, after.kills[slot], kill?.count ?? after.kills[slot]]) });
       }
       if (!before.dialog && after.dialog) {

@@ -135,6 +135,57 @@ export function goldDds(bytes: Uint8Array, file: string): Uint8Array {
   }, file);
 }
 
+// custom (owner 2026-12-14): Christmas Madrigal's snowy trees and grass. What is bright in the painted texture (the tops
+// and tips the artist lit) turns snow white, and the rest turns a colder, greyer shade of itself; the alpha stays.
+const SNOW = [234, 242, 252] as const;
+const luminance = (r: number, g: number, b: number): number => 0.299 * r + 0.587 * g + 0.114 * b;
+const from565 = (c: number): [number, number, number] => {
+  const r5 = (c >> 11) & 31;
+  const g6 = (c >> 5) & 63;
+  const b5 = c & 31;
+  return [(r5 << 3) | (r5 >> 2), (g6 << 2) | (g6 >> 4), (b5 << 3) | (b5 >> 2)];
+};
+
+/** A snowy copy of a `.dds` file, of the same format and size; `file` labels errors. */
+export function snowDds(bytes: Uint8Array, file: string): Uint8Array {
+  // first the picture's own range of brightness, so that dark pines and pale leaves both get caps
+  const seen: number[] = [];
+  recolorDds(bytes, {
+    c565: (c) => {
+      seen.push(luminance(...from565(c)));
+      return c;
+    },
+    pixel: (values, maxes) => {
+      const [r, g, b] = values.map((value, c) => (value * 255) / maxes[c]!);
+      seen.push(luminance(r!, g!, b!));
+      return values;
+    },
+  }, file);
+  seen.sort((a, b) => a - b);
+  const low = seen[Math.floor(seen.length * 0.25)] ?? 0;
+  const high = Math.max(low + 1, seen[Math.floor(seen.length * 0.85)] ?? 255);
+  const snowy = (r: number, g: number, b: number): number[] => {
+    const y = luminance(r, g, b);
+    const t = Math.min(1, Math.max(0, (y - low) / (high - low)));
+    const cap = 0.12 + 0.83 * t * t * (3 - 2 * t);
+    const cold = [y * 0.82, y * 0.95, y * 1.1];
+    return [r, g, b].map((value, i) => {
+      const base = value * 0.6 + cold[i]! * 0.4;
+      return Math.min(255, Math.round(base + (SNOW[i]! - base) * cap));
+    });
+  };
+  return recolorDds(bytes, {
+    c565: (c) => {
+      const [r, g, b] = snowy(...from565(c));
+      return (Math.round((r! * 31) / 255) << 11) | (Math.round((g! * 63) / 255) << 5) | Math.round((b! * 31) / 255);
+    },
+    pixel: (values, maxes) => {
+      const [r, g, b] = values.map((value, c) => (value * 255) / maxes[c]!);
+      return snowy(r!, g!, b!).map((value, c) => Math.round((value * maxes[c]!) / 255));
+    },
+  }, file);
+}
+
 /** A colour change: of a DXT end colour, and of an uncompressed pixel's r, g, b (each with its own maximum). */
 interface Recolor {
   c565: (c: number) => number;

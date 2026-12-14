@@ -67,6 +67,7 @@ import { browserVoteMemory } from './vote/voteFlow'; // custom (owner 2026-12-09
 import { QuizIcon } from './quiz/quizIcon'; // custom (owner 2026-11-28): the Quiz Event
 import { HideSeekIcon } from './hideSeek/hideSeekIcon'; // custom (owner 2026-12-07): Hide and Seek's badge
 import { hideSeekBadgeText, hideSeekRulesTitle } from './hideSeek/hideSeekBadge';
+import { XmasWindow } from './xmas/xmasWindow'; // custom (owner 2026-12-12/13): the Christmas exchange
 import { QuizWatch } from './quiz/quizWatch';
 import { QuizWindow } from './quiz/quizWindow';
 
@@ -354,6 +355,7 @@ import { FurniturePlacement, RED_TEXTURE, loadCollisionMesh } from './furniture/
 import { PlacementControls } from './furniture/placementBar';
 import { RoomPapering } from './furniture/roomPapering';
 import { isPhone } from './hud/numpad';
+import { CHRISTMAS_DECORATIONS, christmasTracks, isChristmas, snowflakes } from './winter/christmas';
 import type { HousingEvent } from './housing/housingBook';
 import { NearbyItems } from './items/nearbyItems';
 import {
@@ -1107,6 +1109,8 @@ export class WorldScreen {
   private quizIcon: QuizIcon | undefined;
   /** custom (owner 2026-12-07): Hide and Seek's badge (hideSeek/hideSeekIcon.ts), from `hideSeekState`. */
   private hideSeekIcon: HideSeekIcon | undefined;
+  /** custom (owner 2026-12-12/13): Santa's Christmas Exchange (xmas/xmasWindow.ts). */
+  private xmas: XmasWindow | undefined;
   private quizWindow: QuizWindow | undefined;
   private quizMailTaker: CodeMailTaker | undefined;
   /** custom (owner 2026-11-20): the site session kept alive while in the world (60 minutes idle), for the codes. */
@@ -1422,7 +1426,9 @@ export class WorldScreen {
         void loadAudio(services.store, (error) => this.reportOnce(`audio: ${messageOf(error)}`, error)).then((catalog) => {
           if (this.over || catalog === null) return;
           audio.setCatalog(catalog, services.store);
-          this.music = new MusicRules(audio.music, catalog);
+          // custom (owner 2026-12-14): Christmas Madrigal's own playlist
+          const carols = christmasTracks(catalog);
+          this.music = new MusicRules(audio.music, catalog, () => (isChristmas(this.season, this.worldId) ? carols : []));
           if (this.world !== undefined) this.music.enterWorld(this.worldId); // a world entered before the catalog came
           this.sounds = new WorldSounds(audio, this.music, catalog);
         });
@@ -1554,6 +1560,8 @@ export class WorldScreen {
   private apply(messages: BundleMessage<WorldMessage>[], joining = false): void {
     const world = this.world!;
     for (const { objectId, value } of messages) {
+      // custom (owner 2026-12-14): the season, first in each JOIN, before that world's stage is made
+      if (value.type === 'environmentSetting') { this.season = value.season; continue; }
       const self = world.self();
       if (!joining) this.autoPlayMessage(objectId, value, self); // custom (owner 2026-11-15)
       if (!joining) this.quickJobAnswer(value); // 2026-11-30
@@ -1690,6 +1698,8 @@ export class WorldScreen {
         if (self === undefined || objectId === self.objectId) this.hideSeekState = { state: value, receivedAt: performance.now() };
         continue;
       }
+      // custom (owner 2026-12-12/13): the Christmas exchange's answer, the own player's only
+      if (value.type === 'xmasState') { if (objectId === self?.objectId) this.xmas?.onState(value); continue; }
       // custom (owner 2026-12-09, "Uses left: 5"): the bag buttons' uses left today, the own account's
       if (value.type === 'vipBagUses') {
         if (self === undefined || objectId === self.objectId) this.vipBagUses.set(value, performance.now());
@@ -2005,6 +2015,13 @@ export class WorldScreen {
     if (url) void lowPriorityFetch(url, new AbortController().signal).catch(() => {});
   }
 
+  /** Custom (owner 2026-12-14): the server's season (`SEASON_*`). */
+  private season = 0;
+
+  private applySnow(): void {
+    this.stage?.setSnowfall(snowflakes(this.gameOptions.weather, isTouchScreen(globalThis)));
+  }
+
   private async openStage(folder: string, services: SceneServices, generation: number): Promise<void> {
     // 2026-11-15 (post-merge): a room or a guild house in its own indoor light (World3D.cpp:1837-1893), once its world is
     // converted with it; the other indoor worlds keep the noon light for now
@@ -2012,6 +2029,7 @@ export class WorldScreen {
     const stage = await WorldStage.open(folder, services, RADIUS, {
       indoorLight: this.inHousingWorld,
       lightScale: this.worldId === RUN_DUNGEON_WORLD ? RUN_DUNGEON_LIGHT : 1,
+      winter: isChristmas(this.season, this.worldId),
     });
     if (this.over || generation !== this.stageGeneration) {
       stage.dispose();
@@ -2020,6 +2038,8 @@ export class WorldScreen {
     this.stage = stage;
     // 2026-11-27 (display-options): the Video page's Object Range and Resolution, as kept
     stage.setObjectRange(this.gameOptions.objectRange);
+    stage.decorate(CHRISTMAS_DECORATIONS); // custom (owner 2026-12-14): a winter stage only
+    this.applySnow();
     setRenderScale(services.renderer, fixedResolutionScale(this.gameOptions.resolution));
     this.resetAutoResolution(); // 2026-11-28 (graphics-presets): Resolution Auto starts again at High
     // Piece 7 M5: the world's size for the flight collision's edge (ClipX, ClipZ)
@@ -2599,6 +2619,18 @@ export class WorldScreen {
           box.open('Craft Card', 'Repeat how many times?', 'Times:', max, 2, max);
         },
       },
+    });
+    // custom (owner 2026-12-12/13): Santa's Christmas Exchange (xmas/xmasWindow.ts)
+    this.xmas = new XmasWindow({
+      own: () => this.own, props: this.data!.itemProps,
+      send: (packet) => this.session.sendXmas(packet),
+      say: (text) => this.hud?.messages.add(text, 0xffffffff),
+      confirm: (text, yes) => this.messageBox?.open(text, 'okCancel', yes),
+      tooltip: (item, anchor, within) => this.showBankTooltip(item, anchor, within),
+      card: (item, anchor) => this.showItemCard(item, anchor, []),
+      mobile: () => doc.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true,
+      now: () => performance.now(),
+      ui: { art: this.hudArt!, doc, layer: () => this.hud?.element ?? null },
     });
     // 2026-11-10: the Priest of Confession's Summon Angel (angel/summonAngelWindow.ts)
     this.summonAngel = new SummonAngelWindow({
@@ -5486,6 +5518,7 @@ this.follow(world, stage);
     }
     if (this.own) this.inventoryWindow?.update(this.own);
     this.petWindows?.frame(); // 2026-11-09 (pets R2): the pet's status window, drawn as OnDraw draws it each frame
+    this.xmas?.frame(); // custom (owner 2026-12-12/13): the bag's counts and the times left
     this.syncLivePortraits(now); // custom (owner 2026-12-02): the face's and the bag's animated models
     this.buffPet?.frame(); // 2026-11-09 (pets B1): the buff pet's window, its Process and OnDraw
     this.inventoryWindow?.drawCooldowns((objectId) => this.itemUse?.cooldownDone(objectId) ?? null); // 2026-11-05
@@ -5499,6 +5532,7 @@ this.follow(world, stage);
       this.upgradeNpc?.safety.dismiss();
       this.jewels?.dismiss(); // 2026-11-10: and the jewel windows (:8198-8222)
       this.itemNpc?.dismiss(); // 2026-11-11: and the item NPC windows (:8198-8496)
+      this.xmas?.close(); // custom (owner 2026-12-12/13)
       this.bankHud?.moved(); // 2026-11-10 (bank-mail): and the bank (:8313-8337)
       this.guildBankHud?.moved(); // 2026-11-15: and the guild bank (:8351-8356)
       this.postHud?.moved(); // and the post (:8383-8394)
@@ -7230,6 +7264,7 @@ this.follow(world, stage);
     this.postHud?.moved();
     this.itemNpc?.dismiss();
     this.upgradeNpc?.piercing.dismiss();
+    this.xmas?.close(); // custom (owner 2026-12-12/13)
   }
 
   /**
@@ -7531,6 +7566,7 @@ this.follow(world, stage);
    * or make the tags; the glow checks, the crowd and the camera checks are read where they are used, each frame.
    */
   private applyDisplay(option: keyof GameOptions): void {
+    this.applySnow(); // custom (owner 2026-12-14): Weather, its own radios or the Graphics slider's
     switch (option) {
       case 'showMyName': case 'showOthersName': case 'showMonsterName': case 'showPetName':
         this.recolorTags();
@@ -7824,6 +7860,8 @@ this.follow(world, stage);
     } else if (entry === MMI.HIDE_SEEK_FOUND) {
       // custom (owner 2026-12-07): Hide and Seek's "Found You!"; the World checks the round, the distance and the account
       this.session.sendHideSeekFound(id);
+    } else if (entry === MMI.XMAS_EXCHANGE) {
+      this.xmas?.request(id); // custom (owner 2026-12-12/13): the Christmas exchange; the World's answer opens it
     } else if (entry === MMI.CRAFT_CARD) {
       // custom (owner 2026-11-19): Bozman's Craft Card; as Piercing, nothing while a shop or a beauty window is open
       if (this.shopWindow?.frame.isOpen !== true && this.beautyShop?.isOpen !== true) this.itemNpc?.craftCard.openAt(id);
@@ -8399,6 +8437,8 @@ this.follow(world, stage);
     this.jewels = undefined;
     this.itemNpc?.close();
     this.itemNpc = undefined;
+    this.xmas?.close(); // custom (owner 2026-12-12/13)
+    this.xmas = undefined;
     this.craftTries?.close();
     this.craftTries = undefined;
     // 2026-11-10: Summon Angel

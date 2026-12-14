@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { WebAudio } from '@flyffweb/formats';
-import { MusicRules } from '../src/world/sound/musicRules';
+import { MusicRules, Playlist } from '../src/world/sound/musicRules';
 import type { MusicPort } from '../src/world/sound/musicRules';
 
 /** A port that plays as Music2.cpp does: the same key while playing is not restarted; `end()` is the track's end. */
@@ -49,6 +49,39 @@ function setup() {
   const at = (x: number, z: number, y = 100, land = 100) => rules.step({ x, y, z }, () => land);
   return { port, rules, at };
 }
+
+describe('Christmas playlist (custom, owner 2026-12-14)', () => {
+  it('plays every track once before any comes again, and never one twice running', () => {
+    let seed = 1;
+    const list = new Playlist(() => (seed = (seed * 48271) % 2147483647) / 2147483647);
+    const ids = [1, 2, 3, 8];
+    const played = Array.from({ length: 40 }, () => list.next(ids));
+    for (let round = 0; round < 10; round++) expect(played.slice(round * 4, round * 4 + 4).sort()).toEqual([1, 2, 3, 8]);
+    for (let i = 1; i < played.length; i++) expect(played[i]).not.toBe(played[i - 1]);
+  });
+
+  it('stands in for the world\'s and the regions\' music while the season is on, and gives it back after', () => {
+    const port = new FakePort();
+    let season: number[] = [3, 8];
+    const rules = new MusicRules(port, AUDIO, () => season, new Playlist(() => 0.99));
+    rules.enterWorld(1);
+    const at = () => rules.step({ x: 6970, y: 100, z: 3230 }, () => 100);
+    at();
+    at();
+    expect(port.log).toEqual(['stop', 'music/bgmto2music.ogg 1']);
+    port.end();
+    at();
+    expect(port.log.at(-1)).toBe('music/bgmth1general.ogg 1');
+    rules.play(22); // a jingle cuts in, and the next carol follows it
+    port.end();
+    at();
+    expect(port.log.at(-1)).toBe('music/bgmto2music.ogg 1');
+    season = [];
+    at();
+    at();
+    expect(port.log.at(-1)).toBe('music/bgmto1flaris.ogg 1');
+  });
+});
 
 describe('MusicRules (CWndWorld::Process, WndWorld.cpp:8013-8048, :8562-8689)', () => {
   it('in Central Flarine, from outside both rows: row 47 starts Flaris, row 55 makes it loop', () => {

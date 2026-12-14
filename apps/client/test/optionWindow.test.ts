@@ -407,10 +407,10 @@ describe('OptionWindow: Neuz\'s Option window, its Game / Audio page (APP_OPTEX_
       for (const label of [
         'Video Option', 'Resolution', 'Object Range', 'Characters', 'High', 'Middle', 'Low', 'Item effect', 'My Items',
         "Others' Items", 'Expand Camera Viewpoint', 'Show Monster Name', 'Show My Name', 'Show Others Name', 'Show Pet Name',
-        'Camera Fix',
+        'Camera Fix', 'Weather', 'Off', 'Normal', // custom (owner 2026-12-14): Weather
       ]) expect(text).toContain(label);
       // left out: what the browser does not have
-      for (const label of ['Field Detail', 'Object Detail', 'Shadow Detail', 'Gamma', 'Weather', 'View Mask']) expect(text).not.toContain(label);
+      for (const label of ['Field Detail', 'Object Detail', 'Shadow Detail', 'Gamma', 'View Mask']) expect(text).not.toContain(label);
       w.toggle();
       w.toggle();
       expect(video(w).hidden).toBe(false);

@@ -56,7 +56,8 @@
 //   Show My Name     CHECK6             m_nPlayerName        kept
 //   Show Others Name CHECK7             m_nOtherPlayerName   kept: the whole tag and the party HP bar
 //   (Show Pet Name)                                          CUSTOM: the pets' tags
-//   Weather, Window Mode, View Mask  CHECK3/4, VIEWMASK      left out (no weather; the browser's window; a server mode)
+//   Weather          CHECK3             m_bWeather           CUSTOM since 2026-12-14: Off, Low, Normal (the snowfall)
+//   Window Mode, View Mask  CHECK4, VIEWMASK                 left out (the browser's window; a server mode)
 //   Camera Fix       CHECK5             m_bCameraLock        kept
 //
 // The desktop: the radio groups at V15's rows (8,28 / 8,48 / 8,70), High / Middle / Low at V15's radios' rects; the
@@ -328,6 +329,12 @@ const LEVELS: readonly LevelSpec[] = [
     header: [8, 210, 104, 228], radios: [[108, 214, 158, 230], [170, 214, 236, 230], [234, 214, 284, 230]],
   },
   {
+    // custom (owner 2026-12-14, "add graphic options to weather off, low, normal"): under Animation
+    id: 'weather', title: 'Weather', labels: ['Off', 'Low', 'Normal'],
+    tips: ['No falling snow.', 'A light snowfall: easier on a slow device.', 'The full snowfall of the Christmas season.'],
+    header: [8, 328, 104, 344], radios: [[108, 328, 158, 344], [170, 328, 236, 344], [234, 328, 298, 344]],
+  },
+  {
     // custom (owner 2026-12-02, "add these 3 as options and make B default"): a phone's or tablet's windows' size
     // (hud/phoneWindows.ts); the phone's page only, a PC keeping Neuz's sizes
     id: 'windowSize', title: 'Window Size', labels: ['Small', 'Medium', 'Large'],
@@ -406,7 +413,7 @@ function phoneVideoPlacement(at: { x: number; y: number }): VideoPlacement {
   const levels = new Map<LevelOption, ControlRect[]>();
   const checks = new Map<VideoCheck, ControlRect>();
   const columns: PhoneGroup[][] = [
-    ['resolution', 'objectRange', 'crowd', 'detail'], ['effects', 'frameRate', 'itemEffect'], ['videoNames', 'animation'],
+    ['resolution', 'objectRange', 'crowd', 'detail'], ['effects', 'frameRate', 'itemEffect'], ['videoNames', 'animation', 'weather'],
     ['videoCamera', 'videoPicture', 'windowSize'], // custom (owner 2026-12-02): Window Size under Picture
   ];
   const groupChecks: Record<Exclude<PhoneGroup, LevelOption>, VideoCheck[]> = {

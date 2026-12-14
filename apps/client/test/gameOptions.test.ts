@@ -20,7 +20,7 @@ describe('the game options (HwOption.cpp)', () => {
       showMyName: true, showOthersName: true, showMonsterName: true, showPetName: true, myItemGlow: true, othersItemGlow: true,
       // 2026-11-28 (graphics-presets): the Graphics slider's Best Looking, a PC's first step (Object Range High)
       objectRange: 0, crowd: 0, resolution: 0,
-      graphics: 4, detail: 0, effects: 0, frameRate: 2, antiAliasing: true,
+      graphics: 4, detail: 0, effects: 0, frameRate: 2, antiAliasing: true, weather: 2,
       // custom (owner 2026-11-30): the task bar's keys, Neuz's F1-F9
       slotKeys: 'f',
       // custom (owner 2026-12-01): the Nearby items list shown, a phone's at the left
@@ -182,15 +182,15 @@ describe('the game options (HwOption.cpp)', () => {
     it('each step sets the table\'s values, phone and PC', () => {
       expect(presetValues(0, true)).toEqual({
         resolution: 2, objectRange: 2, crowd: 2, detail: 2, effects: 2, myItemGlow: true, othersItemGlow: false, frameRate: 0,
-        antiAliasing: false,
+        antiAliasing: false, weather: 0,
       });
       expect(presetValues(2, true)).toEqual({
         resolution: 3, objectRange: 1, crowd: 1, detail: 1, effects: 1, myItemGlow: true, othersItemGlow: true, frameRate: 1,
-        antiAliasing: false,
+        antiAliasing: false, weather: 2,
       });
       expect(presetValues(4, false)).toEqual({
         resolution: 0, objectRange: 0, crowd: 0, detail: 0, effects: 0, myItemGlow: true, othersItemGlow: true, frameRate: 2,
-        antiAliasing: true,
+        antiAliasing: true, weather: 2,
       });
       expect(presetValues(1, true)).toMatchObject({ resolution: 1, effects: 1, othersItemGlow: false, frameRate: 0 });
       expect(presetValues(3, false)).toMatchObject({ resolution: 0, objectRange: 1, crowd: 0, detail: 0, frameRate: 2, antiAliasing: true });
@@ -239,7 +239,7 @@ describe('the game options (HwOption.cpp)', () => {
       const o = loadGameOptions(null, false);
       expect(applyPreset(o, 4, false)).toEqual([]);
       expect(applyPreset(o, 0, false)).toEqual([
-        'resolution', 'objectRange', 'crowd', 'detail', 'effects', 'othersItemGlow', 'frameRate', 'antiAliasing',
+        'resolution', 'objectRange', 'crowd', 'detail', 'effects', 'othersItemGlow', 'frameRate', 'antiAliasing', 'weather',
       ]);
       expect(o).toMatchObject({ graphics: 0, ...presetValues(0, false), showOthersName: true });
     });

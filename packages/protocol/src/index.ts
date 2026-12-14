@@ -98,6 +98,7 @@ export * from './world/quickSell'; // custom (owner 2026-12-08): Quick Sell
 export * from './world/dungeon'; // custom (owner 2026-12-01): the daily dungeon
 export * from './world/assist'; // custom (owner 2026-12-02): Advance Assist
 export * from './world/hideSeek'; // custom (owner 2026-12-07): Hide and Seek
+export * from './world/xmas'; // custom (owner 2026-12-12/13): the Christmas exchange
 export * from './world/tax'; // 2026-11-15
 export * from './world/guildCombat'; // 2026-11-15: the Guild Siege
 export * from './world/authority'; // 2026-11-17: the authority letters, VIP1-VIP4 (vip-auth)

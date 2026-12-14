@@ -41,6 +41,12 @@ import { d3dColor, dimLight, lightFactor, stageLight } from './lighting';
 import { ObjectPool } from './objects';
 import { TileStreamer } from './tileStreamer';
 import { WaterSurfaces } from './water';
+import { ObjectModels } from './objectModels';
+import { createDecorations } from './decorations';
+import type { Decoration } from './decorations';
+import { createSnowfall } from './snowfall';
+import { winterTexture } from './winter';
+import type { StageExtra } from './winter';
 
 /** The client's field of view, pi / 4 at zoom level 0 (CWorld::Projection, World3D.cpp:64), and near plane (:51). */
 const FOV_DEGREES = 45;
@@ -115,6 +121,13 @@ export class WorldStage {
   private readonly shapes: CollisionShapes;
   private readonly streamer: TileStreamer;
   private readonly water: WaterSurfaces;
+  /** Custom (owner 2026-12-14): a winter stage's snowfall and decorations (`winter.ts`). */
+  private readonly extras: StageExtra[] = [];
+  /** A winter stage's own models (their textures snowy), else null. */
+  private readonly winterModels: ObjectModels | null;
+  private decorated = false;
+  private snowfall: StageExtra | null = null;
+  private flakes = 0;
   /** What `ground` gives, once asked for. */
   private world: Ground | undefined;
 
@@ -124,7 +137,7 @@ export class WorldStage {
    * owned: `dispose` leaves them alone. 2026-11-15 (post-merge): `indoorLight` lights an indoor world with its own light
    * (`stageLight`), when its manifest carries it; else every world has the noon light.
    */
-  static async open(world: string, services: SceneServices, radius: number, options: { indoorLight?: boolean; lightScale?: number } = {}): Promise<WorldStage> {
+  static async open(world: string, services: SceneServices, radius: number, options: { indoorLight?: boolean; lightScale?: number; winter?: boolean } = {}): Promise<WorldStage> {
     // fetched beside the manifest, so it adds no wait; it never rejects
     const waterCatalog = loadWaterCatalog(services.store);
     const manifest = await services.store.manifest(world);
@@ -136,7 +149,8 @@ export class WorldStage {
       !manifest.tiles || typeof manifest.tiles !== 'object' || Array.isArray(manifest.tiles)) {
       throw new Error(`Invalid world manifest: ${world}`);
     }
-    return new WorldStage(world, manifest, services, radius, options.indoorLight === true, await waterCatalog, lightFactor(options.lightScale));
+    return new WorldStage(world, manifest, services, radius, options.indoorLight === true, await waterCatalog, lightFactor(options.lightScale),
+      options.winter === true);
   }
 
   private constructor(
@@ -147,6 +161,7 @@ export class WorldStage {
     indoorLight: boolean,
     waterCatalog: WebTerrainWater | null,
     lightScale = 1, // custom (owner 2026-12-08): the light, sky and fog dimmed (1: as they are)
+    winter = false, // custom (owner 2026-12-14): snowy trees and ground (`winter.ts`)
   ) {
     const { renderer, store, loaders, textures, overlay } = services;
     this.renderer = renderer;
@@ -164,13 +179,18 @@ export class WorldStage {
     lighting.ambient.set(...light.ambient);
     lighting.sunColor.set(...light.sunColor);
     lighting.sunDirection.set(...light.sunDirection);
+    lighting.snow.value = winter ? 1 : 0;
     this.ambient = new AmbientLight(new Color().setRGB(...light.ambient, SRGBColorSpace), Math.PI);
     this.sun = new DirectionalLight(new Color().setRGB(...light.sunColor, SRGBColorSpace), Math.PI);
     this.sun.position.set(...light.sunDirection);
     this.scene.add(this.ambient, this.sun);
 
     // 2026-12-02 (asset-cache): the page's object models when it has them, kept over world changes
-    this.pool = new ObjectPool(store, loaders, textures, overlay, services.objectModels);
+    // custom (owner 2026-12-14): a winter stage loads its own, so the page's kept models stay without snow
+    this.winterModels = winter
+      ? new ObjectModels(store, loaders, textures, overlay, 0, winterTexture((key) => store.url(key) !== null))
+      : null;
+    this.pool = new ObjectPool(store, loaders, textures, overlay, this.winterModels ?? services.objectModels);
     this.shapes = new CollisionShapes(store, manifest, overlay);
     this.water = new WaterSurfaces(waterCatalog, textures, (texture) => uploadTexture(this.renderer, texture));
     this.streamer = new TileStreamer(world, manifest, store, this.scene, {
@@ -254,6 +274,7 @@ export class WorldStage {
       this.camera.updateProjectionMatrix();
     }
     this.water.update(performance.now(), this.camera);
+    for (const extra of this.extras) extra.update(this.camera.position, performance.now() / 1000);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -290,8 +311,29 @@ export class WorldStage {
     return this.streamer.restore();
   }
 
+  /** Custom (owner 2026-12-14): the decorations of a winter stage, once. */
+  decorate(list: readonly Decoration[]): void {
+    if (this.winterModels === null || this.decorated) return;
+    this.decorated = true;
+    this.extras.push(createDecorations(this.scene, list, this.winterModels, (at) => this.heightAt(at)));
+  }
+
+  /** Custom (owner 2026-12-14): the falling snow of a winter stage, of `flakes` flakes; 0 stops it. */
+  setSnowfall(flakes: number): void {
+    const count = this.winterModels === null ? 0 : flakes;
+    if (count === this.flakes) return;
+    this.flakes = count;
+    if (this.snowfall !== null) {
+      this.extras.splice(this.extras.indexOf(this.snowfall), 1);
+      this.snowfall.dispose();
+      this.snowfall = null;
+    }
+    if (count > 0) this.extras.push((this.snowfall = createSnowfall(this.scene, count)));
+  }
+
   /** Gives back the tiles, the objects' models and their textures. Whatever was added to `scene` is the caller's to remove. */
   dispose(): void {
+    for (const extra of this.extras.splice(0)) extra.dispose();
     this.streamer.dispose();
     this.water.dispose();
     this.shapes.dispose();

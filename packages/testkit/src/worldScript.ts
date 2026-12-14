@@ -10,6 +10,8 @@ const SEASON_NONE = 0;
 export interface WorldScriptOptions {
   /** The own character's object ID: the bundle header's player object ID and the object of WORLD_READINFO. */
   playerObjectId: number;
+  /** The JOIN's season (`SEASON_*`); none without it. */
+  season?: number;
   worldId: number;
   /** Where WORLD_READINFO puts the player. */
   pos: Vec3;
@@ -91,7 +93,7 @@ export function createWorldScript(o: WorldScriptOptions): WorldScript {
       if (type === PacketType.JOIN) {
         const own = o.playerObjectId;
         const messages = [
-          writeEnvironmentSetting(own, SEASON_NONE), writeWorldReadInfo(own, o.worldId, o.pos), o.self, writeGameTimer(own, 0),
+          writeEnvironmentSetting(own, o.season ?? SEASON_NONE), writeWorldReadInfo(own, o.worldId, o.pos), o.self, writeGameTimer(own, 0),
           ...o.others,
         ];
         return [encodeBundle(PacketType.JOIN, own, messages, { index })];
