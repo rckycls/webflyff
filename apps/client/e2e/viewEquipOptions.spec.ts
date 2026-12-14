@@ -37,11 +37,14 @@ const lead: AddedMover = {
 /** TID_DIAG_0088, "Permission to view equipment denied." (Resource/defineText.h). */
 const TID_DIAG_0088 = 2673;
 
-function scriptOf(): WorldScript {
+/** II_ARM_F_KNI_HELMET05 and its set (Knighz Helmet, Suit, Gauntlet, Boots) on their parts: a tall set tooltip. */
+const KNIGHZ = [{ part: 6, itemId: 22294 }, { part: 2, itemId: 22295 }, { part: 4, itemId: 22296 }, { part: 5, itemId: 22297 }];
+
+function scriptOf(other: AddedMover = lead): WorldScript {
   return createWorldScript({
     playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE,
     self: writeAddSelf(SELF_ID, { ...self, player: { ...SELF_PLAYER, own: newVagrantOwn(), equipmentObjectIds: Array(31).fill(NULL_ID) } }),
-    others: [writeAddPlayer(LEAD_ID, lead)],
+    others: [writeAddPlayer(LEAD_ID, other)],
   });
 }
 
@@ -107,6 +110,53 @@ test('View equipment: QUERYEQUIP for the player, the View window with its parts 
   gateway.pushCache(script.later([writeDefinedText(SELF_ID, TID_DIAG_0088)]));
   await expect(page.getByText('Permission to view equipment denied.').first()).toBeAttached(ON_FRAMES);
   await expect(window).toBeHidden();
+});
+
+// 2026-12-14 (the owner's recording: the tooltip blinking while the mouse rests on a slot): a tooltip too tall to fit above
+// or below its slot is moved over it; a mouse tooltip takes no pointer (Neuz's g_toolTip), so the slot stays hovered
+test('View equipment: a tooltip moved over its own slot is shown once and stays, it does not blink', async ({ page }) => {
+  test.skip(isPhone(), 'a phone shows the tooltip on a tap, with a close button of its own');
+  // the Knighz suit's set tooltip, taller than the room above its slot and below it
+  await page.setViewportSize({ width: 1280, height: 600 });
+  const script = scriptOf({
+    ...lead,
+    player: { ...lead.player!, worn: [...FEMALE_VAGRANT.filter((w) => !KNIGHZ.some((k) => k.part === w.part)), ...KNIGHZ.map((k) => ({ ...k, flag: 0, option: 9 }))] },
+  });
+  const gateway = await playGateway(page, script);
+  await enterFlaris(page);
+  await openLeadMenu(page, gateway);
+  await menuEntry(page, 24).click();
+  await expect.poll(() => decoded(gateway, QueryEquipPacket.QUERYEQUIP), ON_FRAMES).toContainEqual({ type: 'queryEquipRequest', objectId: LEAD_ID });
+  gateway.pushCache(script.later([writeQueryEquip(LEAD_ID, KNIGHZ.map(({ part }) => ({ part })))]));
+  const suit = page.locator('.hud-query-equip-slot[data-part="2"]');
+  await expect(suit).toBeEnabled(ON_FRAMES);
+  // the tooltips made from here on, counted
+  await page.evaluate(() => {
+    const counted = window as unknown as { tooltipsMade: number };
+    counted.tooltipsMade = 0;
+    new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node instanceof Element && node.classList.contains('hud-query-equip-tooltip')) counted.tooltipsMade++;
+        }
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  const slot = (await suit.boundingBox())!;
+  const x = slot.x + slot.width / 2, y = slot.y + slot.height / 2;
+  await page.mouse.move(x, y);
+  const tooltip = page.locator('.hud-query-equip-tooltip');
+  await expect(tooltip).toBeAttached();
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(() => (window as unknown as { tooltipsMade: number }).tooltipsMade), 'tooltips made while the mouse rests').toBe(1);
+  await expect(tooltip).toBeVisible();
+  // the case under test: the tooltip stands over the mouse
+  const tip = (await tooltip.boundingBox())!;
+  expect(x > tip.x && x < tip.x + tip.width && y > tip.y && y < tip.y + tip.height).toBe(true);
+  await shot(page, 'view-equipment-covered-slot');
+  // and it still closes when the mouse leaves the slot
+  await page.mouse.move(5, 5);
+  await expect(tooltip).toHaveCount(0);
 });
 
 test('the Option window\'s Game / Audio page: the radios kept or sent; trades and party invites refused by them', async ({ page }) => {

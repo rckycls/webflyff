@@ -3074,6 +3074,10 @@ html[data-turned] .hud-on-top[popover] {
   position: absolute; inset: 0; pointer-events: none; background: rgb(255, 100, 100); mix-blend-mode: multiply;
   -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
 }
+/* 2026-12-14 (the tooltip blinked): a mouse tooltip takes no pointer, as Neuz's g_toolTip. A tall one is moved over its own
+   slot, and there it took the hover from the slot, which closed it, which gave the hover back, several times a second.
+   The phone's card keeps the pointer for its close button. */
+.hud-query-equip:not([data-phone]) .hud-query-equip-tooltip { pointer-events: none; }
 @media (max-width: 1600px) and (pointer: coarse) {
   .hud-query-equip-slot:not(:disabled)::after { content: ''; position: absolute; inset: -2px; }
   /* the card's close button clear of the name line */
