@@ -117,7 +117,7 @@ describe('loadGameData: the combat catalogs', () => {
     // the 2 vote scrolls (2026-11-27), the OSF Premium Gacha Box (2026-11-30), Hide and Seek's 4 boxes (2026-12-07) and
     // the Triple Awakening and Greater Smelting scrolls (2026-12-07) and the 8 CBT carry-over boxes (2026-12-09)
     // 2026-12-14: every mount item and cape; and the Christmas exchange's 3 kinds (2026-12-12/13)
-    expect(data.itemProps.size).toBe(26 + MOUNT_ITEMS.length + CF_CAPES.length);
+    expect(data.itemProps.size).toBe(22 + WING_CARDS.length + MOUNT_ITEMS.length + CF_CAPES.length);
     expect(data.itemProps.get(21)!.name).toBe('Later');
   });
 

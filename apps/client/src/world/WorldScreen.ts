@@ -2624,7 +2624,7 @@ export class WorldScreen {
     });
     // custom (owner 2026-12-12/13): Santa's Christmas Exchange (xmas/xmasWindow.ts)
     this.xmas = new XmasWindow({
-      own: () => this.own, props: this.data!.itemProps,
+      own: () => this.own, props: this.data!.itemProps, ...(this.data!.pets !== undefined ? { pets: this.data!.pets } : {}),
       send: (packet) => this.session.sendXmas(packet),
       say: (text) => this.hud?.messages.add(text, 0xffffffff),
       confirm: (text, yes) => this.messageBox?.open(text, 'okCancel', yes),

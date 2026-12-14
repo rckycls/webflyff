@@ -19,8 +19,8 @@ const BOARD: XmasBoard = {
     { serial: 11, item: 10211, num: 1, tier: 0, price: [5, 15, 0] },
     { serial: 12, item: 21081, num: 1, tier: 1, price: [17, 21, 12] },
     { serial: 13, item: 26341, num: 1, tier: 1, price: [0, 0, 50] },
-    { serial: 14, item: 20283, num: 1, tier: 2, price: [60, 0, 40] },
-    { serial: 15, item: 20283, num: 3, tier: 3, price: [63, 63, 64] },
+    { serial: 14, item: 20404, num: 1, tier: 2, price: [60, 0, 40] },
+    { serial: 15, item: 21043, num: 1, tier: 3, price: [63, 63, 64] },
   ],
   tasks: [{ quest: 5112, state: 1, count: 12, need: 30 }, { quest: 5113, state: 2, count: 20, need: 20 }],
 };
@@ -48,6 +48,9 @@ test('Santa: his offers, a trade, the new offer', async ({ page }, info) => {
   const exchange = page.locator('.hud-xmas');
   await expect(exchange).toBeVisible(ON_FRAMES);
   await expect(exchange.locator('.xmas-kind b')).toHaveText(['12', '33', '60']);
+  // owner 2026-12-15: a pet is offered as the perfect one, and a cape by the icon drawn from its model
+  await expect(exchange.locator('.xmas-offer .xmas-name').nth(4)).toHaveText('Unicorn Corral (S, 1-3-5-7-9)');
+  await expect(exchange.locator('.xmas-offer .xmas-reward img').nth(3)).toHaveJSProperty('naturalWidth', 32);
   await page.screenshot({ path: info.outputPath('1-open.png') });
   const box = (await exchange.boundingBox())!, view = page.viewportSize()!;
   expect(box.x).toBeGreaterThanOrEqual(0);

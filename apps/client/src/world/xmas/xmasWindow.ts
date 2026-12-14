@@ -6,17 +6,21 @@
 //   left      the five offers: the item, its tier, its price (red: not enough) and Trade; the tiers' chances under them
 //   right     Re-roll (all five at once; one free a day, they add up), 3 of one kind for 1 of another, the two daily quests
 //
+// Owner 2026-12-15: a raised pet among the offers is always the perfect one (XmasMng.cpp `MakePerfectPet`), and is named so.
+//
 // It opens on the World's answer, and closes when the player walks away. One layout for the desktop and the phone (held on
 // its side): the phone shows the window fitted whole.
 
 import { XMAS_OFFERS, XmasResult } from '@flyffweb/protocol';
 import type { InventoryItem, XmasBoard, XmasOffer, XmasPacket, XmasState, XmasTask } from '@flyffweb/protocol';
-import type { WebItemProp, WebQuest } from '@flyffweb/formats';
+import type { WebItemProp, WebPets, WebQuest } from '@flyffweb/formats';
 import type { OwnState } from '../OwnState';
 import { countOf } from '../autoplay/potions';
 import type { UiArt } from '../hud/art';
 import { textButton } from '../hud/numpad';
 import { ResWindow } from '../hud/resWindow';
+import { itemIconOf, petMaxEnergy } from '../pets/petStatus';
+import { PetLevel } from '../pets/raisedPet';
 import { XMAS_QUESTS } from './xmasData';
 
 export const TIER_NAMES = ['Mini', 'Minor', 'Major', 'Grand'] as const;
@@ -30,6 +34,8 @@ const LOCK_MS = 3000;
 export interface XmasHost {
   own(): OwnState | undefined;
   props: ReadonlyMap<number, WebItemProp>;
+  /** The raised pets' table, which says what items are pets. */
+  pets?: WebPets;
   send(packet: XmasPacket): void;
   /** A line in the chat. */
   say(text: string): void;
@@ -42,6 +48,19 @@ export interface XmasHost {
   /** Milliseconds, as `performance.now()`. */
   now(): number;
   ui: { art: UiArt; doc: Document; layer(): HTMLElement | null };
+}
+
+/** The levels of a perfect pet's five classes, D to S, as `MakePerfectPet` gives them. */
+const PERFECT_LEVELS = [1, 3, 5, 7, 9];
+
+/** The item as Santa gives it, for its name, icon and tooltip: a pet's is the perfect one. */
+export function rewardItem(itemId: number, count: number, pets: WebPets | undefined): InventoryItem {
+  const kind = pets?.kinds.findIndex((k) => k.itemId === itemId) ?? -1;
+  if (kind < 0) return { objectId: 0, itemId, count };
+  const pet = {
+    kind, level: PetLevel.S, exp: 0, energy: petMaxEnergy(PetLevel.S, pets), life: 1, availLevels: [...PERFECT_LEVELS], name: '',
+  };
+  return { objectId: 0, itemId, count, pet };
 }
 
 /** "3d 4h", "4h 10m", "9m". */
@@ -151,7 +170,8 @@ export class XmasWindow {
   }
 
   private nameOf(id: number): string {
-    return this.host.props.get(id)?.name ?? `item #${id}`;
+    const name = this.host.props.get(id)?.name ?? `item #${id}`;
+    return rewardItem(id, 1, this.host.pets).pet === undefined ? name : `${name} (S, ${PERFECT_LEVELS.join('-')})`;
   }
 
   private kindName(kind: number): string {
@@ -323,7 +343,8 @@ export class XmasWindow {
   private icon(id: number, size: number): HTMLElement {
     const prop = this.host.props.get(id);
     const img = this.host.ui.doc.createElement('img');
-    if (prop?.icon) img.src = this.host.ui.art.url(prop.icon);
+    const key = itemIconOf(rewardItem(id, 1, this.host.pets), prop);
+    if (key) img.src = this.host.ui.art.url(key);
     img.alt = '';
     img.width = size;
     img.height = size;
@@ -333,7 +354,7 @@ export class XmasWindow {
 
   /** The item's own tooltip: under the mouse, or a phone's tap. */
   private tip(box: HTMLElement, id: number, count: number): void {
-    const item: InventoryItem = { objectId: 0, itemId: id, count };
+    const item = rewardItem(id, count, this.host.pets);
     box.addEventListener('pointerenter', (event) => {
       if (event.pointerType === 'mouse') this.host.tooltip(item, box, this.window!.frame.element);
     });

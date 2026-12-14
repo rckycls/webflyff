@@ -25,8 +25,16 @@ describe('cFlyFF capes', () => {
     }
   });
 
-  it('keep a catalog row already there (the server data wins over the built-in one)', () => {
-    const own = { id: 20400, name: 'from the server data' } as WebItemProp;
-    expect(withCfCapes(new Map([[20400, own]])).get(20400)).toBe(own);
+  it('have an icon each, drawn from their own model; the cloaks and dolls run 10% faster, the six after them 15%', () => {
+    expect(new Set(CF_CAPES.map((c) => c.icon)).size).toBe(36);
+    const props = withCfCapes(new Map<number, WebItemProp>());
+    expect(props.get(20400)).toMatchObject({ icon: 'ui/item/itm_cfcape01.png', destParams: [10003, 11, -1], adjParams: [10, 10, -1] });
+    expect([20417, 20418, 20423].map((id) => props.get(id)!.adjParams[1])).toEqual([10, 15, 15]);
+    expect(props.get(20424)).toMatchObject({ destParams: [10003, -1, -1], adjParams: [10, -1, -1] });
+  });
+
+  it('keep a catalog row already there (the server data wins over the built-in one), but for its icon', () => {
+    const own = { id: 20400, name: 'from the server data', icon: 'ui/item/cf_itm_cloakarena01.png' } as WebItemProp;
+    expect(withCfCapes(new Map([[20400, own]])).get(20400)).toEqual({ ...own, icon: 'ui/item/itm_cfcape01.png' });
   });
 });

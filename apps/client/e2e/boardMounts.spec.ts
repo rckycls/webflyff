@@ -108,7 +108,7 @@ test('the board mounts: used, cast, ridden by both bodies, faster, and off again
   gateway.pushCache(script.later([writeSetSkillState(RIDER_ID, RIDER_ID, BUFF_ITEM, OTHER, 1, MOUNT_TIME)]));
   await expect.poll(() => drawnIds(page), ON_FRAMES).toEqual([RIDER_ID]);
   const riderSpeed = (await mounts(page)).find((m) => m.objectId === RIDER_ID)!.speed;
-  expect(riderSpeed).toBeCloseTo(Math.fround(female.speed * 2.34), 5);
+  expect(riderSpeed).toBeCloseTo(Math.fround(female.speed * 2.07), 5);
 
   // the item: DOUSEITEM for its object; the server's 1 s cast, then the buff and the run
   await openBag(page);

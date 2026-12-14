@@ -25,10 +25,10 @@ describe('board mounts', () => {
     }
   });
 
-  it('golden run 30% faster than the others, by their buff', () => {
+  it('golden run 15% faster than the others, by their buff', () => {
     const [plain, golden] = [BOARD_MOUNTS[0]!, BOARD_MOUNTS[14]!];
-    expect(mountedSpeed(0.1, golden.item) / mountedSpeed(0.1, plain.item)).toBeCloseTo(1.3, 5);
-    expect(mountedSpeed(0.1, golden.item)).toBeCloseTo(0.234, 5);
+    expect(mountedSpeed(0.1, golden.item) / mountedSpeed(0.1, plain.item)).toBeCloseTo(1.15, 5);
+    expect(mountedSpeed(0.1, golden.item)).toBeCloseTo(0.207, 5);
     expect(withGroundMount(new Map<number, WebItemProp>()).get(golden.item)!.adjParams[0]).toBe(GOLDEN_MOUNT_SPEED);
   });
 

@@ -3,21 +3,23 @@
 // (xmas/xmasData.ts), his menu, and the window (xmas/xmasWindow.ts): what it shows, sends and refuses.
 
 import { afterEach, describe, expect, it } from 'vitest';
-import type { WebItemProp, WebNpc, WebQuest } from '@flyffweb/formats';
+import type { WebItemProp, WebNpc, WebPets, WebQuest } from '@flyffweb/formats';
 import { XmasResult } from '@flyffweb/protocol';
 import type { XmasBoard, XmasPacket, XmasState } from '@flyffweb/protocol';
 import { MMI, npcMenuEntries, soleEntry } from '../src/world/hud/moverMenu';
 import { conditionRows } from '../src/world/quests/questRules';
 import type { QuestOwner } from '../src/world/quests/questRules';
 import { XMAS_ITEM_PROPS, XMAS_QUESTS, XMAS_SANTA_KEY, XMAS_SANTA_NPC, withXmasItems, withXmasSanta } from '../src/world/xmas/xmasData';
-import { XmasWindow, timeLeft } from '../src/world/xmas/xmasWindow';
+import { XmasWindow, rewardItem, timeLeft } from '../src/world/xmas/xmasWindow';
 import { itemProp, newVagrant } from './helpers/ownState';
 
 const SANTA = 0x3001;
 const PROPS = withXmasItems(new Map<number, WebItemProp>([
   [10211, itemProp({ id: 10211, name: 'Re-Stat', icon: 'items/restat.png' })],
   [20283, itemProp({ id: 20283, name: 'OSF Premium Gacha Box', icon: 'items/box.png' })],
+  [21041, itemProp({ id: 21041, name: 'Rabbit Coop', kind3: 120, icon: 'ui/item/rabbit.png' })],
 ]));
+const PETS = { kinds: [{ kind: 0, itemId: 21039 }, { kind: 1, itemId: 21041 }], maxEnergy: [1, 2, 3, 4, 5000] } as unknown as WebPets;
 
 const board = (change: Partial<XmasBoard> = {}): XmasBoard => ({
   rerolls: 1, dropsLeft: 2 * 86400, closeLeft: 6 * 86400 + 3600, kinds: [20316, 20317, 20318], chances: [50, 35, 10, 5],
@@ -45,7 +47,7 @@ function rig(counts: readonly [number, number, number]) {
   const layer = document.createElement('div');
   document.body.append(layer);
   const window = new XmasWindow({
-    own: () => own, props: PROPS, send: (packet) => void sent.push(packet), say: (text) => void said.push(text),
+    own: () => own, props: PROPS, pets: PETS, send: (packet) => void sent.push(packet), say: (text) => void said.push(text),
     confirm: (text, yes) => { asked.push(text); yes(); }, tooltip: () => {}, card: () => {}, mobile: () => false, now: () => now,
     ui: { art: { url: (key) => `/assets/${key}`, sheets: null }, doc: document, layer: () => layer },
   });
@@ -113,6 +115,19 @@ describe('the Christmas Exchange window', () => {
     r.window.onState(answer({ result: XmasResult.TRADED, item: 10211, num: 1 }));
     expect(r.said).toEqual(['Santa gives you Re-Stat.']);
     expect(r.all('.xmas-kind b').map((b) => b.textContent)).toEqual(['0', '0', '0']);
+  });
+
+  it('a raised pet is offered as the perfect one, by name, tooltip and answer (owner 2026-12-15)', () => {
+    const r = rig([99, 99, 99]);
+    const offers = board().offers.map((offer, i) => (i === 0 ? { ...offer, item: 21041, tier: 3 } : offer));
+    r.window.onState(answer({ board: board({ offers }) }));
+    expect(r.all('.xmas-offer .xmas-name')[0]!.textContent).toBe('Rabbit Coop (S, 1-3-5-7-9)');
+    expect(rewardItem(21041, 1, PETS).pet).toEqual({
+      kind: 1, level: 5, exp: 0, energy: 5000, life: 1, availLevels: [1, 3, 5, 7, 9], name: '',
+    });
+    expect(rewardItem(20283, 3, PETS)).toEqual({ objectId: 0, itemId: 20283, count: 3 });
+    r.window.onState(answer({ result: XmasResult.TRADED, item: 21041, num: 1 }));
+    expect(r.said).toEqual(['Santa gives you Rabbit Coop (S, 1-3-5-7-9).']);
   });
 
   it('a press without an answer works again after 3 seconds', () => {

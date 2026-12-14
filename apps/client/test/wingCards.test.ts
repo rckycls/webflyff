@@ -18,9 +18,9 @@ import {
   wispKinds, wispPath, wispShade,
 } from '../src/world/render/wingGlow';
 
-const [STR, DEX, INT, STA] = WING_CARDS.map((card) => card.id) as [number, number, number, number];
-/** `count` cards all of `kind` (1 STR, 2 DEX, 3 INT, 4 STA). */
-const cards = (count: number, kind: number): WingGlowLevel => ({ count, mix: [1, 2, 3, 4].map((k) => (k === kind ? count : 0)) });
+const [STR, DEX, INT, STA, SPEED, ATTACK] = WING_CARDS.map((card) => card.id) as [number, number, number, number, number, number];
+/** `count` cards all of `kind` (1 STR, 2 DEX, 3 INT, 4 STA, 5 golden). */
+const cards = (count: number, kind: number): WingGlowLevel => ({ count, mix: [1, 2, 3, 4, 5].map((k) => (k === kind ? count : 0)) });
 
 const prop = (over: Partial<WebItemProp>): WebItemProp => ({
   id: 1, name: 'x', packMax: 1, kind1: 3, kind2: 0, kind3: 0, handed: -1, part: -1, abilityMin: 0, abilityMax: 0,
@@ -36,13 +36,15 @@ const SUIT_CARD = prop({ id: 3204, kind3: 62 });
 const WING_CARD = WING_CARD_PROPS[0]!;
 
 describe('the wing cards (wingCards.ts)', () => {
-  it('are four cards of their own kind, one stat each, 20290-20293', () => {
+  it('are eight cards of their own kind, one stat each, 20290-20297', () => {
     expect(WING_CARDS.map((c) => [c.id, c.stat, c.dst])).toEqual([
       [20290, 'STR', 1], [20291, 'DEX', 2], [20292, 'INT', 3], [20293, 'STA', 4],
+      [20294, 'speed', 11], [20295, 'attack', 66], [20296, 'max HP', 52], [20297, 'max MP', 53],
     ]);
     expect(WING_CARD_PROPS.every((p) => p.kind3 === IK3_WINGCARD && p.packMax === 9999)).toBe(true);
     expect(WING_CARD_PROPS.map((p) => p.name)).toEqual([
       'Wing Card of Strength', 'Wing Card of Dexterity', 'Wing Card of Intelligence', 'Wing Card of Stamina',
+      'Wing Card of Speed', 'Wing Card of Attack', 'Wing Card of Vitality', 'Wing Card of Spirit',
     ]);
     expect(wingCardOf(INT)?.kind).toBe(3);
     expect(wingCardOf(3204)).toBeUndefined();
@@ -57,13 +59,14 @@ describe('the wing cards (wingCards.ts)', () => {
     const props = withWingCards(new Map([[STR, converted]]));
     expect(props.get(STR)).toBe(converted);
     expect(props.get(STA)?.name).toBe('Wing Card of Stamina');
-    expect(props.size).toBe(4);
+    expect(props.size).toBe(8);
   });
 
   // 2026-11-29 (owner, "change the icons for wing cards and also the wing capes add a distinction for inventory icons")
   it('have their own icons, one each, no longer the element cards\'', () => {
     expect(WING_CARDS.map((card) => card.icon)).toEqual([
       'ui/ownitem/wingcard_str.png', 'ui/ownitem/wingcard_dex.png', 'ui/ownitem/wingcard_int.png', 'ui/ownitem/wingcard_sta.png',
+      'ui/ownitem/wingcard_speed.png', 'ui/ownitem/wingcard_attack.png', 'ui/ownitem/wingcard_hp.png', 'ui/ownitem/wingcard_mp.png',
     ]);
     expect(WING_CARD_PROPS.map((card) => card.icon)).toEqual(WING_CARDS.map((card) => card.icon));
   });
@@ -87,6 +90,8 @@ describe('the wing cards (wingCards.ts)', () => {
     expect(out.piercing.get(3204)).toEqual([{ dst: 52, adj: 2 }]);
     expect(out.piercing.get(DEX)).toEqual([{ dst: 2, adj: 30 }]); // 30 a card (the owner: "make it 30 per card")
     expect(WING_CARD_PROPS[0]!.description).toContain('+30 STR');
+    expect(out.piercing.get(SPEED)).toEqual([{ dst: 11, adj: 15 }]);
+    expect(WING_CARD_PROPS[6]!.description).toContain('+15% max HP');
     expect(etc.piercing.has(DEX)).toBe(false);
   });
 });
@@ -99,11 +104,12 @@ describe('wingGlowOf (WingCapeGlowBits, WingCapeCards.h)', () => {
   });
 
   it('counts the cards of each kind (STR, DEX, INT, STA), at most 4', () => {
-    expect(wingGlowOf([STR, 0, 0, 0])).toEqual({ count: 1, mix: [1, 0, 0, 0] });
-    expect(wingGlowOf([STR, DEX, DEX, 0])).toEqual({ count: 3, mix: [1, 2, 0, 0] });
-    expect(wingGlowOf([INT, INT, INT, STA])).toEqual({ count: 4, mix: [0, 0, 3, 1] });
-    expect(wingGlowOf([STA, INT, DEX, STR])).toEqual({ count: 4, mix: [1, 1, 1, 1] });
-    expect(wingGlowOf([STR, STR, STR, STR, DEX])).toEqual({ count: 4, mix: [4, 0, 0, 0] });
+    expect(wingGlowOf([STR, 0, 0, 0])).toEqual({ count: 1, mix: [1, 0, 0, 0, 0] });
+    expect(wingGlowOf([SPEED, ATTACK, STR, 0])).toEqual({ count: 3, mix: [1, 0, 0, 0, 2] }); // the golden ones together
+    expect(wingGlowOf([STR, DEX, DEX, 0])).toEqual({ count: 3, mix: [1, 2, 0, 0, 0] });
+    expect(wingGlowOf([INT, INT, INT, STA])).toEqual({ count: 4, mix: [0, 0, 3, 1, 0] });
+    expect(wingGlowOf([STA, INT, DEX, STR])).toEqual({ count: 4, mix: [1, 1, 1, 1, 0] });
+    expect(wingGlowOf([STR, STR, STR, STR, DEX])).toEqual({ count: 4, mix: [4, 0, 0, 0, 0] });
   });
 
   it('a mix code a mix, 0 to 69, counted as WingCardMixCode (WingCapeCards.h) counts them', () => {
@@ -122,20 +128,25 @@ describe('wingGlowOf (WingCapeGlowBits, WingCapeCards.h)', () => {
     expect(wingMixCode([1, 0, 0, 0])).toBe(35);
     expect(wingMixCode([4, 0, 0, 0])).toBe(69);
     expect(wingMixCode([3, 3, 0, 0])).toBe(0); // more than 4: none
+    // the golden cards' mixes come after those 70, which a World without them packs the same
+    expect(wingMixCode([0, 0, 0, 0, 1])).toBe(70);
+    expect(wingMixCode([0, 0, 0, 0, 4])).toBe(125);
+    for (let code = 1; code <= 125; code++) expect(wingMixCode(wingGlowFromOption(code << 8).mix)).toBe(code);
   });
 
   it("another player's cards from the cape's equip option: bits 8-15 the mix code", () => {
     expect(wingGlowFromOption(0)).toEqual(NO_WING_GLOW);
-    expect(wingGlowFromOption(wingMixCode([2, 1, 0, 1]) << 8)).toEqual({ count: 4, mix: [2, 1, 0, 1] });
-    expect(wingGlowFromOption(wingMixCode([0, 0, 3, 0]) << 8)).toEqual({ count: 3, mix: [0, 0, 3, 0] });
+    expect(wingGlowFromOption(wingMixCode([2, 1, 0, 1]) << 8)).toEqual({ count: 4, mix: [2, 1, 0, 1, 0] });
+    expect(wingGlowFromOption(wingMixCode([0, 0, 3, 0]) << 8)).toEqual({ count: 3, mix: [0, 0, 3, 0, 0] });
     // the low byte (an upgrade) and the element bytes do not reach it
-    expect(wingGlowFromOption(0xff | (wingMixCode([1, 1, 1, 1]) << 8) | (5 << 16) | (9 << 24))).toEqual({ count: 4, mix: [1, 1, 1, 1] });
+    expect(wingGlowFromOption(0xff | (wingMixCode([1, 1, 1, 1]) << 8) | (5 << 16) | (9 << 24))).toEqual({ count: 4, mix: [1, 1, 1, 1, 0] });
     expect(wingGlowFromOption(200 << 8)).toEqual(NO_WING_GLOW); // past the last code
   });
 
   it('a kind has its colour, gold for none', () => {
     expect(wingGlowColour(1)).toBe(0xff5a3c);
     expect(wingGlowColour(4)).toBe(0x4fb6ff);
+    expect(wingGlowColour(5)).toBe(0xffd36b);
     expect(wingGlowColour(0)).toBe(0xffd36b);
   });
 });
@@ -203,6 +214,7 @@ describe('the wisps by card count (wingGlow.ts)', () => {
     for (const side of [0, 1]) expect(new Set(each.filter((_, i) => i % 2 === side)).size).toBe(4);
     expect([1, 2, 3, 4].map((k) => count(wispKinds([2, 1, 0, 0], 7), k))).toEqual([5, 2, 0, 0]); // 3/4: 4.7 and 2.3
     expect(new Set(wispKinds([0, 2, 0, 0], 4))).toEqual(new Set([2]));
+    expect(count(wispKinds([2, 0, 0, 0, 2], 12), 5)).toBe(6); // half red, half gold
     expect(wispKinds([0, 0, 0, 0], 3)).toEqual([0, 0, 0]);
   });
 
@@ -363,7 +375,7 @@ describe('WingGlow: the wisps (wingGlow.ts)', () => {
     // a change of mix alone changes the colours
     glow.set({ count: 4, mix: [0, 0, 4, 0] });
     glow.step(1 / 60);
-    expect(glow.current.mix).toEqual([0, 0, 4, 0]);
+    expect(glow.current.mix).toEqual([0, 0, 4, 0, 0]);
     expect(strongest(0)).toBe(2); // violet: blue strongest
   });
 
