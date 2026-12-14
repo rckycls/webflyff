@@ -1,6 +1,7 @@
 import { VIP_AUTHORITIES } from '@flyffweb/protocol';
 import type { AddedPlayer } from '@flyffweb/protocol';
 import type { WebNameColors } from '@flyffweb/formats';
+import { isEventGm } from '../authorization';
 import { isInvisible } from '../gmModes';
 import { Belli } from '../sim/constants';
 import type { Mover } from '../WorldState';
@@ -196,7 +197,7 @@ function playerText(name: string, player: AddedPlayer, honorTitles: ReadonlyMap<
   const title = honorTitles.get(player.honor);
   let text = title === undefined || title === '' ? name : `[${title}] ${name}`;
   if (player.authorization >= AUTH_ADMINISTRATOR) text += ' [Admin]';
-  else if (player.authorization >= AUTH_GAMEMASTER) text += ' [GM]';
+  else if (player.authorization >= AUTH_GAMEMASTER || isEventGm(player.authorization)) text += ' [GM]';
   return text;
 }
 
@@ -206,7 +207,7 @@ function playerColor(player: AddedPlayer, colors: WebNameColors, inParty: boolea
   if (player.pkPropensity > 0) return colors.chaotic;
   if (player.pkTime > 0) return colors.ready;
   if (rank >= AUTH_ADMINISTRATOR) return COLOR_ADMINISTRATOR;
-  if (rank >= AUTH_GAMEMASTER) return COLOR_GAMEMASTER;
+  if (rank >= AUTH_GAMEMASTER || isEventGm(rank)) return COLOR_GAMEMASTER; // an Event GM too (custom, 2026-12-10)
   if (AUTH_GENERAL_VIP.includes(rank)) return COLOR_VIP;
   return inParty ? COLOR_PARTY : colors.general;
 }

@@ -388,6 +388,15 @@ describe('AutoPlay controller: the farm bot (spec 6.2-6.5, 6.8)', () => {
     expect(play.bagIsFull).toBe(true);
   });
 
+  it('2026-12-10: an Event GM cannot start either mode', () => {
+    const { state, hooks } = world();
+    const play = new AutoPlay({ ...hooks, eventGm: () => true }, defaultSettings());
+    expect(play.start()).toBe(false);
+    expect(play.startSupport()).toBe(false);
+    expect(play.farm).not.toBe('running');
+    expect(state.said).toEqual(["Event GMs can't use Auto Play.", "Event GMs can't use Auto Play."]);
+  });
+
   it('died → stopped, "you died", one line, the alert and the title', () => {
     const { state, hooks } = world();
     const play = new AutoPlay(hooks, defaultSettings());

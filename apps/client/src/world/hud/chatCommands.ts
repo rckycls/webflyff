@@ -14,7 +14,7 @@
 //
 // The web adds what an English Neuz leaves out: each row's words (its usage) and a GM mark, and the arrows walk the list.
 
-import { isAuthorizationHigher } from '../authorization';
+import { commandAllowed } from '../authorization';
 import { CLIENT_HALVES } from '../gmCommands';
 import type { CommandRoute } from './chatCommandTable';
 
@@ -52,7 +52,7 @@ export function suggest(
   if (!line.startsWith('/')) return { typing: false, rows: [], selected: -1 };
   const space = line.indexOf(' ');
   const word = space < 0 ? line.slice(1) : line.slice(1, space);
-  const allowed = commands.filter((command) => isAuthorizationHigher(authorization, command.auth));
+  const allowed = commands.filter((command) => commandAllowed(authorization, command));
   if (space >= 0) {
     const command = allowed.find((c) => c.names.includes(word));
     return { typing: false, rows: command ? [{ command, name: word }] : [], selected: -1 };
@@ -84,7 +84,7 @@ export function lineAction(
     const lower = rest.toLowerCase();
     return !line.includes('#') && emoticons.some((e) => e.toLowerCase() === lower) ? { kind: 'send' } : { kind: 'drop' };
   }
-  if (!isAuthorizationHigher(authorization, command.auth)) return { kind: 'drop' };
+  if (!commandAllowed(authorization, command)) return { kind: 'drop' };
   // 2026-11-10: a TCM_BOTH command whose client half decides what goes (gmCommands.ts) runs here too, with the line typed
   if (command.route === 'client' || CLIENT_HALVES.has(command.names[0]!)) {
     return { kind: 'client', command: command.names[0]!, args: space < 0 ? '' : rest.slice(space + 1), line };

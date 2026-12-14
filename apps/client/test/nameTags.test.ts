@@ -32,8 +32,8 @@ describe('nameTagOf: players', () => {
     expect(tagOfPlayer({})).toEqual({ text: 'Rocky', color: 0xfff0f0f0, maxDistance: 100 });
   });
 
-  it('a GM gets " [GM]" and COLOR_GAMEMASTER', () => {
-    for (const letter of ['L', 'M', 'N', 'O']) {
+  it('a GM gets " [GM]" and COLOR_GAMEMASTER, an Event GM too (K, 2026-12-10)', () => {
+    for (const letter of ['K', 'L', 'M', 'N', 'O']) {
       expect(tagOfPlayer({ authorization: auth(letter) })).toEqual({ text: 'Rocky [GM]', color: 0xff2d7cae, maxDistance: 100 });
     }
   });
@@ -42,9 +42,9 @@ describe('nameTagOf: players', () => {
     expect(tagOfPlayer({ authorization: auth('P') })).toEqual({ text: 'Rocky [Admin]', color: 0xffae2d2d, maxDistance: 100 });
   });
 
-  it('a VIP gets the cornsilk colour and no tag; the staff moderator and the lower ranks are ordinary', () => {
+  it('a VIP gets the cornsilk colour and no tag; the lower ranks are ordinary', () => {
     for (const letter of ['1', '2', '3']) expect(tagOfPlayer({ authorization: auth(letter) })?.color).toBe(0xfffff8dc);
-    for (const letter of ['D', 'F', 'G', 'H', 'J', 'K']) {
+    for (const letter of ['D', 'F', 'G', 'H', 'J']) {
       expect(tagOfPlayer({ authorization: auth(letter) })).toEqual({ text: 'Rocky', color: 0xfff0f0f0, maxDistance: 100 });
     }
   });

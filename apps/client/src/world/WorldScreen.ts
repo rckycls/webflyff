@@ -102,7 +102,7 @@ import { FullscreenButton } from './hud/fullscreenButton';
 import { watchSecondFingerTaps } from './hud/secondFingerTaps';
 import { OWN_ICONS } from './hud/ownIcons';
 import { TurboGauge } from './render/TurboGauge';
-import { isGameMaster } from './authorization';
+import { isEventGm, isGameMaster } from './authorization';
 import { Mode, bodyAlpha, isFrozen, isInvisible, modeLine, showsBubble } from './gmModes';
 import { runClientHalf } from './gmCommands';
 import { CHATSTY } from './hud/chatRules';
@@ -6199,6 +6199,7 @@ this.follow(world, stage);
       now: () => this.world?.nowMs() ?? 0, // the rules' own clock: steps, so a paused or hidden page stays consistent
       worldId: () => this.worldId,
       inDuel: () => this.duels.own.duel !== 0,
+      eventGm: () => isEventGm(this.world?.self()?.added.player?.authorization ?? 0),
       alive: () => { const self = this.world?.self(); return self !== undefined && !self.act.isDie(); },
       gauges: () => {
         const o = own();
