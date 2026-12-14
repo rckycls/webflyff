@@ -22,7 +22,7 @@ import { encodeCheering, encodeDoEscape, encodeMotion, encodePropose } from '@fl
 // 2026-11-17 (view-equip-options): View Equipment and the Option window's mode options
 import { PVPCONFIRM_MODE, PVP_ACCEPT, PVP_REFUSE, encodeChangeMode, encodeQueryEquip, encodeQueryEquipSetting } from '@flyffweb/protocol';
 import {
-  encodeLegendSkillUp, encodePiercingRemove, encodeRemoveAttribute, encodeRepairItem, encodeUltimateMakeItem, encodeUltimateRemoveGem,
+  encodeBlessednessCancel, encodeLegendSkillUp, encodePiercingRemove, encodeRemoveItemLevelDown, encodeRemoveAttribute, encodeRepairItem, encodeUltimateMakeItem, encodeUltimateRemoveGem,
   encodeUltimateTransWeapon,
 } from '@flyffweb/protocol';
 import { encodeCraftCard } from '@flyffweb/protocol'; // custom (owner 2026-11-19): Bozman's Craft Card
@@ -187,6 +187,8 @@ export class WorldSession {
       case 'legendSkillUp': cache.send(encodeLegendSkillUp(packet.itemIds)); return; // 2026-11-30: the Hero skill's level-up
       case 'piercingRemove': cache.send(encodePiercingRemove(packet.itemId)); return;
       case 'removeAttribute': cache.send(encodeRemoveAttribute(packet.itemId)); return;
+      case 'removeItemLevelDown': cache.send(encodeRemoveItemLevelDown(packet.itemId)); return; // 2026-12-14
+      case 'blessednessCancel': cache.send(encodeBlessednessCancel(packet.itemId)); return;
       case 'repair': cache.send(encodeRepairItem(packet.objectIds)); return;
       // custom (owner 2026-11-19): Bozman's Craft Card (CRAFT_CARD 0x8fff0110)
       case 'craftCard': {

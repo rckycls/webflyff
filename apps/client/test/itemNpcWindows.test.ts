@@ -438,6 +438,75 @@ describe('Remove a Pierced Card (CWndRemovePiercing)', () => {
   });
 });
 
+/** A sword with a reduced level requirement, two blessed costumes, a costume without a blessing and an awakened suit. */
+const blessing = (dst: number, adj: number): bigint => BigInt((dst << 10) | adj) << 8n;
+const LEVEL_DOWN_5 = 1n << 62n;
+function removalRig() {
+  const r = rig();
+  const extra: Array<[number, number, bigint | undefined]> = [
+    [14, 57, LEVEL_DOWN_5], [15, 9500, blessing(1, 5)], [16, 9500, undefined], [17, 9501, blessing(3, 7)], [18, 600, blessing(1, 4)],
+  ];
+  (r.host.props as Map<number, WebItemProp>).set(9500, itemProp({ id: 9500, kind2: 7, kind3: 18, part: 27, name: 'Costume', icon: 'items/c.png' }));
+  (r.host.props as Map<number, WebItemProp>).set(9501, itemProp({ id: 9501, kind2: 7, kind3: 0, part: 8, name: 'Cloak', icon: 'items/k.png' }));
+  for (const [objectId, itemId, randomOption] of extra) r.own.inventory!.set(objectId, { objectId, itemId, count: 1, randomOption });
+  return r;
+}
+
+describe('Remove Level Reduction (CWndLvReqDown)', () => {
+  it('takes only a level-reduced item; START sends it and closes', () => {
+    const r = removalRig();
+    const remove = r.windows.removeLevelDown;
+    remove.open();
+    expect(r.layer.querySelector('.hud-remove-level-down')!.textContent).toContain('Level Reduction cannot be returned once removed.');
+    const start = button(r.layer, 'hud-remove-level-down', 'WIDC_START');
+    expect(start.disabled).toBe(true);
+    expect(r.windows.take(12)).toBe('pass'); // a potion is still used
+    expect(r.windows.take(3)).toBe('taken'); // no reduction
+    expect(r.said).toEqual(['TID_GAME_INVALID_TARGET_ITEM']);
+    expect(remove.state.item).toBeNull();
+    r.windows.take(14);
+    expect(remove.state.item).toBe(14);
+    expect(r.reserved.get(14)).toBe(1);
+    start.click();
+    expect(r.sent).toEqual([{ type: 'removeItemLevelDown', itemId: 14 }]);
+    expect(remove.isOpen).toBe(false);
+    expect(r.reserved.has(14)).toBe(false);
+  });
+});
+
+describe('Remove Premium Item Blessing (CWndBlessingCancel)', () => {
+  it('takes only a blessed costume or cloak, the last one put in; START sends it and closes', () => {
+    const r = removalRig();
+    const remove = r.windows.removeBlessing;
+    remove.open();
+    expect(r.layer.querySelector('.hud-remove-blessing')!.textContent).toContain('Cancel the Blessing of an item here.');
+    r.windows.take(16); // no blessing
+    r.windows.take(18); // a suit's awakening is no blessing
+    expect(r.said).toEqual(['TID_GAME_BLESSEDNESS_CANCEL', 'TID_GAME_BLESSEDNESS_CANCEL']);
+    expect(remove.state.item).toBeNull();
+    r.windows.take(15);
+    r.windows.take(17);
+    expect(remove.state.item).toBe(17);
+    expect([...r.reserved]).toEqual([[17, 1]]);
+    button(r.layer, 'hud-remove-blessing', 'WIDC_START').click();
+    expect(r.sent).toEqual([{ type: 'blessednessCancel', itemId: 17 }]);
+    expect(remove.isOpen).toBe(false);
+  });
+
+  it('a press on the slot lets the item go; closing the bag closes the window', () => {
+    const r = removalRig();
+    const remove = r.windows.removeBlessing;
+    remove.open();
+    r.windows.take(15);
+    r.layer.querySelector('.hud-remove-blessing [data-slot]')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(remove.state.item).toBeNull();
+    expect(r.reserved.size).toBe(0);
+    expect(button(r.layer, 'hud-remove-blessing', 'WIDC_START').disabled).toBe(true);
+    r.windows.bagClosed();
+    expect(remove.isOpen).toBe(false);
+  });
+});
+
 describe('the Repair window (CWndRepairItem)', () => {
   it('the cost formula: the endurance lost in percent times dwCost / 1000 + 1 (WndRepairItem.cpp:139-140)', () => {
     expect(repairCost(400, 1000, 5000)).toBe(60 * 6);

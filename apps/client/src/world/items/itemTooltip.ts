@@ -340,7 +340,7 @@ function viewOptionCount(raw: bigint): number {
 }
 
 /** `GetRandomOptionSize` (:171-197): 0 when the safe flag is set. */
-function optionCount(raw: bigint): number {
+export function optionCount(raw: bigint): number {
   return (unsigned(raw) & AWAKE_SAFE_FLAG) !== 0n ? 0 : viewOptionCount(raw);
 }
 

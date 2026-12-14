@@ -25,6 +25,8 @@ export type NpcWindowPacket =
   | { type: 'legendSkillUp'; itemIds: number[] }
   | { type: 'piercingRemove'; itemId: number }
   | { type: 'removeAttribute'; itemId: number }
+  | { type: 'removeItemLevelDown'; itemId: number }
+  | { type: 'blessednessCancel'; itemId: number }
   | { type: 'repair'; objectIds: number[] }
   | { type: 'chat'; text: string }
   /** custom (owner 2026-11-19): Bozman's Craft Card (craftCardWindow.ts). */

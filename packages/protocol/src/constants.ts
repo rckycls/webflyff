@@ -116,6 +116,9 @@ export const PacketType = {
   PIERCING: 0xf000b025,
   RANDOMSCROLL: 0xf000d00d,
   DO_USE_ITEM_TARGET: 0x70000004,
+  /** 2026-12-14: Remove Level Reduction and Remove Premium Item Blessing (`MsgHdr.h:676, :682`). */
+  REMOVE_ITEM_LEVEL_DOWN: 0x70000005,
+  BLESSEDNESS_CANCEL: 0x7000000a,
   ULTIMATE_ENCHANTWEAPON: 0xf000f113,
   /** 2026-11-10: Create Jewels and Jewel Setting (`MsgHdr.h:610, 613`; world/upgrade.ts). */
   ULTIMATE_MAKEGEM: 0xf000f111,

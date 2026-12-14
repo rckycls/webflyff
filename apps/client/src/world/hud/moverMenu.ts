@@ -40,6 +40,7 @@ export const MMI = {
    */
   REPAIR: 14, SMELT_MIXJEWEL: 51, SMELT_CHANGEGWEAPON: 54, SMELT_CHANGEUWEAPON: 55, ATTRIBUTE: 59, SMELT_REMOVE_PIERCING: 72,
   SMELT_REMOVE_JEWEL: 95, SMELT_SAFETY_ELEMENT: 167,
+  LVREQDOWN_CANCEL: 71, BLESSING_CANCEL: 79,
   /** 2026-11-30: the Mysterious Robed Girl's "Level-up Hero Skill!" (items/heroSkillUpWindow.ts; defineNeuz.h:152). */
   LEGEND_SKILLUP: 56,
   /** 2026-11-15: Enter House, Enter Friend's House (Charlie, the room's door) and Exit House (housing/housingHud.ts). */
@@ -121,6 +122,8 @@ const UPGRADE_ENTRIES: ReadonlySet<number> = new Set([
   MMI.SMELT_REMOVE_JEWEL, MMI.SMELT_SAFETY_ELEMENT,
   // 2026-11-30: the Mysterious Robed Girl's Hero skill level-up (items/heroSkillUpWindow.ts)
   MMI.LEGEND_SKILLUP,
+  // 2026-12-14: Remove Level Reduction and Remove Premium Item Blessing (items/removalWindows.ts)
+  MMI.LVREQDOWN_CANCEL, MMI.BLESSING_CANCEL,
 ]);
 /** 2026-11-11: MMI_LORD_STATE 91, TENDER 92, VOTE 93, EVENT 94, INFO 101 (`Resource/defineNeuz.h:195-210`). */
 const LORD_MENU: ReadonlySet<number> = new Set([91, 92, 93, 94, 101]);

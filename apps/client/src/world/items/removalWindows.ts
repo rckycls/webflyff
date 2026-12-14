@@ -6,12 +6,17 @@
 //                                  CWndRemoveAttributeConfirm :22031-22098            confirm's YES; the answer 0x0122
 //   APP_SMELT_REMOVE_PIERCING_EX   CWndRemovePiercing :22101-22395                    PIERCINGREMOVE 0xf000f809, then closes
 //
-// Both cost the server's Penya (100,000; 1,000,000), which the server checks: the windows show the cost in their texts only.
+// 2026-12-14: and Remove Level Reduction (APP_LVREQDOWN, CWndLvReqDown, WndLvReqDown.cpp; REMOVE_ITEM_LEVEL_DOWN
+// 0x70000005) and Remove Premium Item Blessing (APP_CANCEL_BLESSING, CWndBlessingCancel, WndBlessingCancel.cpp;
+// BLESSEDNESS_CANCEL 0x7000000a): one slot and START, which sends and closes; both free.
+//
+// The first two cost the server's Penya (100,000; 1,000,000), which the server checks: the windows show the cost in their texts only.
 
-import type { WebPiercingAvail } from '@flyffweb/formats';
+import type { WebItemProp, WebPiercingAvail } from '@flyffweb/formats';
+import type { InventoryItem } from '@flyffweb/protocol';
 import { ResWindow } from '../hud/resWindow';
 import type { ResControl, ResLayout } from '../hud/resWindow';
-import { dstTid, isDstRate, rateValue } from './itemTooltip';
+import { dstTid, isDstRate, levelDown, optionCount, rateValue } from './itemTooltip';
 import {
   NpcWindow, drawSlotIcon, isEleRefinable, onSlotPress, propOf, setDescription, slotBox, takeDrops,
 } from './npcWindowKit';
@@ -255,6 +260,124 @@ export class RemovePiercingWindow extends NpcWindow {
       } else out += `${name}+${adj}  `;
     }
     return out;
+  }
+
+  private letGo(): void {
+    if (this.item !== null) this.host.reserve(this.item, false);
+    this.item = null;
+  }
+}
+
+// ---- Remove Level Reduction, Remove Premium Item Blessing ----------------------------------------------------------
+
+/** APP_LVREQDOWN and APP_CANCEL_BLESSING (resdata.inc): 272 x 208, the slot, the description, START. */
+const oneItem = (title: string): ResLayout => ({
+  title, width: 272, height: 208,
+  controls: [
+    { kind: 'static', id: 'WIDC_PIC_SLOT', rect: [114, 24, 146, 56], picture: 'WndChgElemItem.bmp' },
+    { kind: 'text', id: 'WIDC_TEXT1', rect: [16, 68, 250, 134], tile: EDIT, scroll: true },
+    { ...START, rect: [98, 144, 162, 164] },
+  ],
+});
+
+/** `GetRandomOptionKind`'s eBlessing parts (RandomOption.cpp:128-135): cloak, and the costume's hat, suit, gloves, boots. */
+const BLESSING_PARTS: ReadonlySet<number> = new Set([8, 26, 27, 28, 29]);
+
+/** What tells the two windows apart. */
+export interface OneItemRemoval {
+  layout: ResLayout;
+  className: string;
+  /** Client/ReqLvDown.inc and ItemBlessingCancel.inc. */
+  description: string;
+  accepts(prop: WebItemProp, item: InventoryItem): boolean;
+  /** The line when an item is not one it takes. */
+  refusal: string;
+  packet: 'removeItemLevelDown' | 'blessednessCancel';
+}
+
+export const REMOVE_LEVEL_DOWN: OneItemRemoval = {
+  layout: oneItem('Cancel Reduction'), className: 'hud-remove-level-down', packet: 'removeItemLevelDown',
+  description: 'Cancel the level reduction here.#nc\nCancel item level reduction.#nc\n'
+    + '#b#cffff0000 Level Reduction cannot be returned once removed.#nb#nc',
+  accepts: (_prop, item) => levelDown(item.randomOption) < 0,
+  refusal: 'TID_GAME_INVALID_TARGET_ITEM', // Neuz takes nothing and says nothing; the server's own line for it
+};
+
+export const REMOVE_BLESSING: OneItemRemoval = {
+  layout: oneItem('Remove Premium Item Blessing'), className: 'hud-remove-blessing', packet: 'blessednessCancel',
+  description: 'Cancel the Blessing of an item here. Once the Blessing is removed it cannot be returned.#nc',
+  accepts: (prop, item) => BLESSING_PARTS.has(prop.part) && optionCount(item.randomOption ?? 0n) > 0,
+  refusal: 'TID_GAME_BLESSEDNESS_CANCEL', // OnDropIcon's
+};
+
+/**
+ * One item in, START sends it and the window closes. The server says how it went (the blessing's box) or changes the item.
+ */
+export class OneItemRemovalWindow extends NpcWindow {
+  private item: number | null = null;
+
+  constructor(host: NpcWindowHost, private readonly spec: OneItemRemoval) {
+    super(host);
+  }
+
+  protected layout(): ResLayout { return this.spec.layout; }
+  protected className(): string { return this.spec.className; }
+
+  get state(): { item: number | null } {
+    return { item: this.item };
+  }
+
+  protected opening(window: ResWindow): void {
+    setDescription(window, 'WIDC_TEXT1', this.host.ui.doc, this.spec.description);
+  }
+
+  /** The bag's double-click and the phone's tap: a piece of gear goes to the slot; anything else is used. */
+  take(objectId: number): BagPress {
+    const prop = propOf(this.host, objectId);
+    if (prop === undefined || prop.part < 0 || this.host.reserved(objectId) > 0) return 'pass';
+    this.setItem(objectId);
+    return 'taken';
+  }
+
+  /** `OnDropIcon`: an item it takes replaces the one in; any other is refused by a line. */
+  setItem(objectId: number): void {
+    const prop = propOf(this.host, objectId), item = this.host.own()?.inventory?.get(objectId);
+    if (prop === undefined || item === undefined) return;
+    if (!this.spec.accepts(prop, item)) {
+      this.host.say(this.spec.refusal);
+      return;
+    }
+    this.letGo();
+    this.item = objectId;
+    this.host.reserve(objectId, true);
+    this.draw();
+  }
+
+  start(): void {
+    if (this.item === null) return;
+    this.host.send({ type: this.spec.packet, itemId: this.item });
+    this.close();
+  }
+
+  protected wire(window: ResWindow): void {
+    const box = slotBox(window, 'WIDC_PIC_SLOT');
+    box.dataset.slot = '0';
+    takeDrops(box, (objectId) => { if (this.host.reserved(objectId) === 0) this.setItem(objectId); });
+    onSlotPress(this.host, box, () => { this.letGo(); this.draw(); }); // OnLButtonDblClk
+    window.button('WIDC_START').onclick = () => this.start();
+  }
+
+  protected reset(): void {
+    this.letGo();
+  }
+
+  protected draw(): void {
+    const window = this.window;
+    if (window === null) return;
+    const box = slotBox(window, 'WIDC_PIC_SLOT');
+    drawSlotIcon(this.host, box, propOf(this.host, this.item));
+    box.toggleAttribute('data-filled', this.item !== null);
+    window.button('WIDC_START').disabled = this.item === null;
   }
 
   private letGo(): void {

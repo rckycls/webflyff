@@ -8,7 +8,9 @@ import type { CraftCardHost } from './craftCardWindow';
 import { HeroSkillUpWindow } from './heroSkillUpWindow';
 import { JewelMenuWindows } from './jewelMenuWindows';
 import type { BagPress, NpcWindow, NpcWindowHost } from './npcWindowKit';
-import { RemoveAttributeWindow, RemovePiercingWindow } from './removalWindows';
+import {
+  OneItemRemovalWindow, REMOVE_BLESSING, REMOVE_LEVEL_DOWN, RemoveAttributeWindow, RemovePiercingWindow,
+} from './removalWindows';
 import { RepairWindow } from './repairWindow';
 import type { RepairBusy } from './repairWindow';
 import { ResistItemWindow } from './resistItemWindow';
@@ -17,6 +19,9 @@ export class ItemNpcWindows {
   readonly jewels: JewelMenuWindows;
   readonly removeAttribute: RemoveAttributeWindow;
   readonly removePiercing: RemovePiercingWindow;
+  /** 2026-12-14: Remove Level Reduction and Remove Premium Item Blessing. */
+  readonly removeLevelDown: OneItemRemovalWindow;
+  readonly removeBlessing: OneItemRemovalWindow;
   readonly repair: RepairWindow;
   readonly resistItem: ResistItemWindow;
   /** custom (owner 2026-11-19): Bozman's Craft Card (craftCardWindow.ts). */
@@ -33,6 +38,8 @@ export class ItemNpcWindows {
     this.jewels = new JewelMenuWindows(host);
     this.removeAttribute = new RemoveAttributeWindow(host);
     this.removePiercing = new RemovePiercingWindow(host, extra.cards);
+    this.removeLevelDown = new OneItemRemovalWindow(host, REMOVE_LEVEL_DOWN);
+    this.removeBlessing = new OneItemRemovalWindow(host, REMOVE_BLESSING);
     this.repair = new RepairWindow(host, extra.repairBusy);
     this.resistItem = new ResistItemWindow(host);
     this.craftCard = new CraftCardWindow({ ...host, ...extra.craft });
@@ -41,7 +48,8 @@ export class ItemNpcWindows {
 
   get all(): NpcWindow[] {
     return [
-      ...this.jewels.all, this.removeAttribute, this.removePiercing, this.repair, this.resistItem, this.craftCard, this.heroSkillUp,
+      ...this.jewels.all, this.removeAttribute, this.removePiercing,
+      this.removeLevelDown, this.removeBlessing, this.repair, this.resistItem, this.craftCard, this.heroSkillUp,
     ];
   }
 
