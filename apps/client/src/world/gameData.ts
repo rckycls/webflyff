@@ -24,6 +24,7 @@ import type { AssetStore } from '@flyffweb/scene';
 import { itemEtcOf } from './items/itemTooltip';
 import type { ItemEtc } from './items/itemTooltip';
 import { withCfCapeParts, withCfCapes } from './items/cfCapes';
+import { withAuroraSetParts, withAuroraSets } from './items/auroraSets'; // custom (owner 2026-12-15)
 import { withDodgersSet, withDodgersSetParts } from './items/dodgersSet'; // custom (owner 2026-12-15)
 import { withSoccerSetParts, withSoccerSets } from './items/soccerSets'; // custom (owner 2026-12-15)
 import { withGroundMount } from './mount/groundMount';
@@ -202,7 +203,7 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
   return withMocoPet(withExFloor(withRunDungeonMovers(withRunDungeonWorlds({
     movers: new Map(movers.map((mover) => [mover.index, withLaterColumns(mover)])),
     // custom (owner 2026-12-14): with the worn parts of cFlyFF's capes (`items/cfCapes.ts`)
-    items: withSoccerSetParts(withDodgersSetParts(withCfCapeParts(new Map(items.map((item) => [item.id, withHides(item)]))))),
+    items: withAuroraSetParts(withSoccerSetParts(withDodgersSetParts(withCfCapeParts(new Map(items.map((item) => [item.id, withHides(item)])))))),
     // custom (owner 2026-12-07): with Hide and Seek's Openg, an NPC only the server's Resource has (`hideSeek/hideSeekData.ts`);
     // custom (owner 2026-12-12/13) and the Christmas exchange's Santa (`xmas/xmasData.ts`)
     npcs: withXmasSanta(withHideSeekNpc(new Map(npcs.map((npc) => [npc.key.toLowerCase(), npc])))),
@@ -218,8 +219,8 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
     // 2026-12-09) and the eight CBT carry-over boxes (`items/cbtBoxes.ts`); custom (owner 2026-12-14) and the seven new
     // characters' Blinkwings (`items/starterBlinkwings.ts`) and the cFlyFF capes (`withCfCapes`); custom (owner
     // 2026-12-12/13) and Ornaments, Holly and Mistletoe (`xmas/xmasData.ts`)
-    itemProps: withSoccerSets(withDodgersSet(withXmasItems(withCfCapes(withStarterBlinkwings(withCbtBoxes(withNewScrolls(withHideSeekBoxes(withQuizGacha(withVoteScrolls(withWingCards(withCraftStone(
-      withGroundMount(new Map(itemProps.map((prop) => [prop.id, withPackMax(prop)]))))))))))))))),
+    itemProps: withAuroraSets(withSoccerSets(withDodgersSet(withXmasItems(withCfCapes(withStarterBlinkwings(withCbtBoxes(withNewScrolls(withHideSeekBoxes(withQuizGacha(withVoteScrolls(withWingCards(withCraftStone(
+      withGroundMount(new Map(itemProps.map((prop) => [prop.id, withPackMax(prop)])))))))))))))))),
     jobs: jobs.map(withTitle),
     exp: exp.map((row) => ({
       exp1: BigInt(row.exp1), exp2: BigInt(row.exp2), lpPoint: row.lpPoint, limitExp: BigInt(row.limitExp),

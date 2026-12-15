@@ -78,6 +78,17 @@ export const SERVER_ONLY_ITEMS: readonly CatalogItem[] = [
   { id: 20551, name: 'Madrid Ronaldo Uniform(F)', packMax: 1, upgradable: true },
   { id: 20552, name: 'Madrid Ronaldo Shoes(F)', packMax: 1, upgradable: true },
   { id: 20553, name: 'Madrid Ronaldo Set(F)', packMax: 1, upgradable: false },
+  // custom (owner 2026-12-15): the Aurora sets, level 129 (client items/auroraSets.ts); Knight first
+  { id: 20650, name: 'Valkaris Helmet', packMax: 1, upgradable: true },
+  { id: 20651, name: 'Valkaris Suit', packMax: 1, upgradable: true },
+  { id: 20652, name: 'Valkaris Gauntlet', packMax: 1, upgradable: true },
+  { id: 20653, name: 'Valkaris Boots', packMax: 1, upgradable: true },
+  { id: 20654, name: 'Valkaris Set', packMax: 1, upgradable: false },
+  { id: 20655, name: 'Valkenya Helmet', packMax: 1, upgradable: true },
+  { id: 20656, name: 'Valkenya Suit', packMax: 1, upgradable: true },
+  { id: 20657, name: 'Valkenya Gauntlet', packMax: 1, upgradable: true },
+  { id: 20658, name: 'Valkenya Boots', packMax: 1, upgradable: true },
+  { id: 20659, name: 'Valkenya Set', packMax: 1, upgradable: false },
 ];
 
 /** One file of FlyffWeb's converted data by its key (`data/itemProps.json`), and the fingerprinted name it has. Throws. */
