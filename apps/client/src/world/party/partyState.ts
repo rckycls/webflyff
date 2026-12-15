@@ -258,7 +258,9 @@ export class PartyState {
     for (let j = 1; j < this.sizeOf; j++) {
       if (!this.slots[j]!.removed) {
         this.swap(0, j);
-        return [{ kind: 'iconsCleared' }, { kind: 'changed' }];
+        // custom (owner 2026-12-15, party-skill-dc): the Core and World keep the running party skills when the leader drops, so the
+        // icons stay (Neuz cleared them, as V15's servers ended the skills)
+        return [{ kind: 'changed' }];
       }
     }
     this.initParty();
