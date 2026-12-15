@@ -206,6 +206,7 @@ fieldset:disabled .btn {
   background: var(--alert-bg);
   color: var(--alert-text);
   font-weight: 600;
+  white-space: pre-line; /* custom (owner 2026-12-15): the steps of a message, a line each (noWebGLText) */
   overflow-wrap: anywhere;
 }
 

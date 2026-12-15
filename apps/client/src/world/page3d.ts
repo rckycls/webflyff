@@ -43,6 +43,23 @@ export class NoWebGLError extends Error {
   }
 }
 
+/**
+ * custom (owner 2026-12-15): what the player is told then, with what to do about it, a step a line. A PC's browser mostly
+ * has it off after its graphics process crashed (until it is restarted) or by its setting; a phone's has no such setting.
+ */
+export function noWebGLText(touch: boolean): string {
+  return [
+    "Your browser isn't letting the game draw its 3D world. To fix it:",
+    '1. Close the browser completely, then open it again.',
+    touch
+      ? '2. If you opened the game inside another app, such as Messenger or Facebook, open it in Chrome or Safari instead.'
+      : '2. In Chrome or Edge, open Settings > System, turn on "Use graphics acceleration when available", then relaunch.',
+    touch
+      ? '3. Still not working? Update the browser, then restart your device.'
+      : '3. Still not working? Update the browser and your graphics driver, then restart the PC.',
+  ].join('\n');
+}
+
 let page: Page3d | undefined;
 let assets: Promise<{ services: SceneServices; data: GameData }> | undefined;
 

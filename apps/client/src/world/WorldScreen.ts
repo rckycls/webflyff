@@ -380,7 +380,7 @@ import { OwnMover, pickOnStage } from './ownMover';
 import { needsFullStep } from './sim/farMovers';
 import { pageHardware } from './options/hardware';
 import { OwnState } from './OwnState';
-import { NoWebGLError, page3d, sceneAssets } from './page3d';
+import { NoWebGLError, noWebGLText, page3d, sceneAssets } from './page3d';
 import type { Page3d } from './page3d';
 import { DamageNumbers, screenProjector } from './render/DamageNumbers';
 import { MoverViews } from './render/MoverViews';
@@ -481,7 +481,6 @@ const VENDOR_MESSAGES: ReadonlySet<WorldMessage['type']> = new Set<WorldMessage[
 /** `TEXT_DIAG` (`MsgHdr.h:1574`): a server text shown in a box (`OnText`, `OpenMessageBoxUpper`). */
 const TEXT_DIAG = 2;
 const NOT_AVAILABLE_TEXT = "This map isn't available in the browser yet.";
-const NO_WEBGL_TEXT = "This browser can't show the 3D world (WebGL is off or not supported).";
 const OUT_OF_DATE_TEXT = 'The game files on the server are out of date.';
 const TOO_SLOW_TEXT = 'The game files took too long to load. Check the connection and try again.';
 /** How long the map around the player and the models in view may take to load before the entry gives up. */
@@ -520,7 +519,7 @@ const TID_GAME_MODIFY_ATTACK_SPEED = 3456;
 
 /** The text an entry that failed ends with: its cause, where the player or the owner can do something about it. */
 function endingOf(error: unknown): string {
-  if (error instanceof NoWebGLError) return NO_WEBGL_TEXT;
+  if (error instanceof NoWebGLError) return noWebGLText(isTouchScreen(globalThis));
   if (error instanceof GameDataMissingError) return OUT_OF_DATE_TEXT;
   return UNEXPECTED_PROBLEM;
 }

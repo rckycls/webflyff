@@ -305,7 +305,16 @@ test.describe('the world screen against scripted servers', () => {
     // the screen ends as it opens, so the loading screen may be gone before a test could see it
     await tapEnter(page);
 
-    await expect(page.getByRole('alert')).toHaveText("This browser can't show the 3D world (WebGL is off or not supported).");
+    // custom (owner 2026-12-15): with what to do about it, for a PC or for a phone
+    const alert = page.getByRole('alert');
+    await expect(alert).toContainText("Your browser isn't letting the game draw its 3D world.");
+    await expect(alert).toContainText('1. Close the browser completely');
+    const touch = test.info().project.use.hasTouch === true;
+    await expect(alert).toContainText(touch ? 'open it in Chrome or Safari instead' : 'Use graphics acceleration when available');
+    await expect(alert).not.toContainText(touch ? 'graphics acceleration' : 'Safari');
+    // each step on a line of its own, all of it on the screen's width
+    expect(await alert.evaluate((el) => getComputedStyle(el).whiteSpaceCollapse)).toBe('preserve-breaks');
+    expect(await alert.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await expect(page.getByRole('button', { name: 'Log in' })).toBeEnabled();
   });
 
