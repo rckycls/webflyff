@@ -49,7 +49,7 @@ const fill=(m,t)=>{for(let it=0;it<12;it++){const add=[];for(let k=0;k<t.w*t.h;k
 const skin=(r,g,b)=>{const [h,s,v]=hsv(r,g,b);return h>8&&h<40&&s>.2&&v>.35};
 /** The twice-wide texture: the original on the left, the front's cloth baked flat on the right. */
 function atlas(src, mesh) {
-  const left = upscale(src, 3);
+  const left = upscale(src, 2);
   const t = { w: left.w * 2, h: left.h, px: Buffer.alloc(left.w * 2 * left.h * 4, 255) };
   for (let y = 0; y < left.h; y++) left.px.copy(t.px, y * t.w * 4, y * left.w * 4, (y + 1) * left.w * 4);
   // plain cloth around the front, so its edges do not bleed another colour
@@ -90,9 +90,9 @@ function flatFront(t, m, K, front) {
   }
 }
 function make(g,K,flat){const out={};
- {const src=tex(`Part_${g}CloSoccer02Upper.dds`);for(const box of(g==='m'?[[122,0,200,132],[436,20,512,62]]:[[262,112,366,232],[322,35,390,78]]))erase(src,box,(r,gr,b)=>lum(r,gr,b)<205||hsv(r,gr,b)[1]>.2,3);const t=flat?atlas(src,flat):upscale(src,3);const m=outward(fill(flat?texelsOf([flat],t.w,t.h):texels(glb(g,'upper'),t.w,t.h),t),t);
+ {const src=tex(`Part_${g}CloSoccer02Upper.dds`);for(const box of(g==='m'?[[122,0,200,132],[436,20,512,62]]:[[262,112,366,232],[322,35,390,78]]))erase(src,box,(r,gr,b)=>lum(r,gr,b)<205||hsv(r,gr,b)[1]>.2,3);const t=flat?atlas(src,flat):upscale(src,4);const m=outward(fill(flat?texelsOf([flat],t.w,t.h):texels(glb(g,'upper'),t.w,t.h),t),t);
   const waist=g==='m'?WAIST.m:WAIST.f;
-  const sm=smoothLum(t,6),smShorts=smoothLum(t,16);
+  const sm=smoothLum(t,8),smShorts=smoothLum(t,22);
   each(t,(r,gr,b,x,y,i)=>{const k=i/4;if(!m.has[k]||skin(r,gr,b))return;const X=m.pos[k*6],Y=m.pos[k*6+1],[h,s,v]=hsv(r,gr,b),l=lum(r,gr,b);
    if(v<.12&&Y>.9)return;if(g==='f'&&Y>.9&&Math.abs(X)>.15&&(h<45||h>330)&&s>.05)return;const cloth=v>=.55&&s<.3;if(Y>waist||(cloth&&Y>.6)){const stripe=Math.abs(X)>(g==='m'?.145:.13)?(K.name==='MESSI'?1:0):Math.floor(Math.abs(X)/K.w+.5)%2;const col=stripe?K.b:K.a;
     // the old print and side lines take plain cloth's light
@@ -111,7 +111,7 @@ function make(g,K,flat){const out={};
   out.Upper=t}
  {const src=tex(`Part_${g}CloSoccer02Foot.dds`);const sc=src.w/256;
   erase(src,[10*sc,158*sc,52*sc,188*sc].map(Math.round),(r,gr,b)=>lum(r,gr,b)<170,3);
-  const t=upscale(src,3);const m=fill(texels(glb(g,'foot'),t.w,t.h),t);const sm=smoothLum(t,6);
+  const t=upscale(src,src.w>256?2:4);const m=fill(texels(glb(g,'foot'),t.w,t.h),t);const sm=smoothLum(t,8);
   each(t,(r,gr,b,x,y,i)=>{const k=i/4;if(skin(r,gr,b))return;const Y=m.has[k]?m.pos[k*6+1]:1,[h,s,v]=hsv(r,gr,b),l=lum(r,gr,b);
    if((h<20||h>320)&&s>.45)return shade(K.boot,Math.max(l,20),45);
    if(Y>FOOT){if(v<.45)return shade(K.band,Math.max(l,60),90);if(s<.2)return shade(K.sock,218+(Math.max(200,Math.min(255,sm[k]))-218)*.4,232)}});
