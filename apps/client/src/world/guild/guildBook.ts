@@ -291,8 +291,10 @@ export class GuildBook {
         guild.contributionPxp = info.guildPxpCount;
         const entry = guild.members.get(info.playerId);
         if (entry !== undefined) {
-          entry.givePxp = info.pxpCount;
-          entry.giveGold = info.penya;
+          // custom (owner 2026-12-16, guild-stones): the packet carries this gift (`CONTRIBUTION_CHANGED_INFO.dwPxpCount`, `dwPenya`), as
+          // V15's client adds it (`CGuild::SetContribution`): the member's list showed only the last gift
+          entry.givePxp += info.pxpCount;
+          entry.giveGold += info.penya;
         }
         events.push({ kind: 'changed' });
         if (levelled) events.push({ kind: 'tags' }); // custom (owner 2026-12-15, guild-buffs)

@@ -47,6 +47,12 @@ const CLOAK_LEVEL = 4;
 /** `IK3_GEM` (`Resource/defineItemkind.h:107`): the quest items Contribute Guild gives; `IK3_CLOAK` (:92). */
 const IK3_GEM = 34;
 const IK3_CLOAK = 24;
+/**
+ * custom (owner 2026-12-16, guild-stones): the Sunstone (`II_GEN_MAT_ORICHALCUM01`) and the Moonstone (`II_GEN_MAT_MOONSTONE`,
+ * `defineItem.h:886-887`) are taken by Contribute Guild too, each worth 3 Red Crystals (the World's `GuildDonateRules.h`). The
+ * event stones are other items and stay out.
+ */
+export const GUILD_DONATION_STONES: ReadonlySet<number> = new Set([2035, 2036]);
 /** `WEAPON_ULTIMATE` (`dwReferStat1`, defineItemkind.h:234): "(U)" before the name in the log. */
 const WEAPON_ULTIMATE = 2;
 /** `II_ARM_S_CLO_CLO_DRAGON1` .. 4 (`Resource/defineItem.h:1468-1471`): the siege cloaks keep their own names in the log. */
@@ -194,10 +200,10 @@ export function meritPenya(typed: string): number {
   return value < 0 ? 0 : Math.min(value, INT_MAX);
 }
 
-/** The bag's gems (`dwItemKind3 == IK3_GEM`, :130-150), in object order, as Quest Items lists them. */
+/** The bag's gems (`dwItemKind3 == IK3_GEM`, :130-150) and, custom (owner 2026-12-16), the Sunstones and Moonstones, in object order, as Quest Items lists them. */
 export function meritItems(bag: ReadonlyMap<number, InventoryItem> | null, prop: (itemId: number) => WebItemProp | undefined): InventoryItem[] {
   if (bag === null) return [];
-  return [...bag.values()].filter((item) => prop(item.itemId)?.kind3 === IK3_GEM).sort((a, b) => a.objectId - b.objectId);
+  return [...bag.values()].filter((item) => prop(item.itemId)?.kind3 === IK3_GEM || GUILD_DONATION_STONES.has(item.itemId)).sort((a, b) => a.objectId - b.objectId);
 }
 
 /** `CString::Left` past `n` characters with "..." (the log's names at 9, its items at 25). */
