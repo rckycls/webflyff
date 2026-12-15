@@ -1,5 +1,5 @@
 // The home page (website spec §3.2; the owner's design of 2026-11-11): the game's art over the whole page, minimal. The
-// first screen has the logo (in the art), the Closed Beta label, a big Play button, the server status and a quiet Sign up;
+// first screen has the logo (in the art), the Now Open label, a big Play button, the server status and a quiet Sign up;
 // News and About follow below. No game code: three.js, the scene and the world stay on /play, and so does the landscape
 // cover (`npm run check:public-build` checks the first).
 import { content } from 'virtual:site-content';
@@ -47,7 +47,7 @@ root.replaceChildren(
   el('header', { class: 'home-hero' },
     siteLogo(),
     el('div', { class: 'home-call' },
-      el('p', { class: 'site-badge' }, 'Closed Beta'),
+      el('p', { class: 'site-badge' }, 'Now Open'),
       el('a', { class: 'play-button', href: '/play/' }, 'Play'),
       status,
       peak,

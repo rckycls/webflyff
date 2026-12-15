@@ -7,6 +7,7 @@ import { APP_DIR, homeScreenApp } from './homeScreenApp.ts';
 import { siteContent } from './siteContent.ts';
 import { siteHeaders } from './siteHeaders.ts';
 import { siteRoutes } from './siteRoutes.ts';
+import { siteSeo } from './siteSeo.ts';
 
 // This file is FlyffWeb/apps/client/vite.config.ts. The root scripts run Vite from FlyffWeb with `--config` pointing here,
 // so the root is set explicitly: the pages and src/ are next to this file.
@@ -29,6 +30,7 @@ export default defineConfig(({ command }) => {
     publicDir: false,
     // (2026-11-27: homeScreenApp copies play/app/, the home-screen app's manifest and icons, into the build)
     plugins: [serveDist({ distDir: path.join(flyffwebRoot, 'dist') }), siteRoutes(), siteContent(path.join(clientRoot, 'content')),
+      siteSeo(path.join(clientRoot, 'content')),
       homeScreenApp(path.join(clientRoot, APP_DIR))],
     define: gateway?.define,
     // `host` makes the dev server reachable from a phone on the same Wi-Fi.

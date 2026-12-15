@@ -34,7 +34,7 @@ test('shows the online count, the news and the links', async ({ page }) => {
   await expect(page.locator('.site-peak')).toBeHidden();
   await expect(page.getByRole('link', { name: 'Play', exact: true })).toHaveAttribute('href', '/play/');
   await expect(page.getByRole('link', { name: 'Sign up', exact: true })).toHaveAttribute('href', '/sign-up/');
-  await expect(page.getByText('Closed Beta', { exact: true })).toBeVisible();
+  await expect(page.getByText('Now Open', { exact: true })).toBeVisible();
   // 2026-11-21: every post since the beta opened, newest first, in a box that scrolls on its own
   const posts = page.getByRole('region', { name: 'News posts' });
   await expect(posts.locator('article').first()).toBeVisible();

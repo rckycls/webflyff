@@ -6,6 +6,6 @@ FlyFF in your browser: the classic game, played on a PC, a tablet or a phone, wi
 - **Made for phones too:** touch controls, the game's own keyboard, and windows that fit a small screen.
 - **Start menu extras:** Teleport; Dungeons, Quiz Event, Vote and Redeem Code under **Events**; Auto Play, Advance Assist, Pet Filter, Item Directory, Awaken, Job Change, Private Shop, Housing and Quick Sell under **Systems**. Card crafting is at Bozman in Saint Morning.
 
-This server is in **closed beta**. Things may change, and progress may be reset before the full launch.
+OSFlyFF is **officially launched**: the closed beta is over. We keep adding new content, with the news right above.
 
 Found a bug? Tell us in **#bug-reports** on our [Discord](https://discord.gg/wJTREXRPSE).
