@@ -91,7 +91,7 @@ test('a weapon fashion: its model and glow are drawn, and both windows have its 
   await enterFlaris(page);
 
   // Webby's two plain swords glow as the fashion does; Lead's +10 axe does not
-  const glows = () => page.evaluate(() => window.__client!.display()!.glows);
+  const glows = () => page.evaluate(() => window.__client!.display!()!.glows);
   await expect.poll(glows, ON_FRAMES).toBe(2);
   await page.waitForTimeout(500);
   expect(await glows()).toBe(2);
