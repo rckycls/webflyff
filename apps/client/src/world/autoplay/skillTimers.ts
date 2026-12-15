@@ -24,6 +24,11 @@ export class SkillTimers {
   ready(skillIndex: number, now: number): boolean {
     return now >= (this.until.get(skillIndex) ?? -Infinity);
   }
+
+  /** 2026-12-15 (autoplay-casters): what is left of its timer (ms). */
+  leftMs(skillIndex: number, now: number): number {
+    return Math.max(0, (this.until.get(skillIndex) ?? -Infinity) - now);
+  }
 }
 
 /** `WUI_TARGETCURSORPTZ` (`Resource/define.h:21`): a skill used at a point of the ground, Blinkpool's. */

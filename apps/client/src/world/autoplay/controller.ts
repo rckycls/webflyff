@@ -21,8 +21,10 @@ import { pickNearest } from '../combat/attackNearest';
 import { farmBlocked, potsBlocked } from './zones';
 import { healWaiting, partyOnlySlots, pickSupportAction, skillReach, supportBlocked } from './support';
 import type { SupportInput } from './support';
+import type { CasterHooks } from './casterHooks';
 
-export interface AutoPlayHooks {
+/** 2026-12-15 (autoplay-casters): `CasterHooks` may be left out: then every weapon fights the one way. */
+export interface AutoPlayHooks extends Partial<CasterHooks> {
   now(): number;
   worldId(): number;
   inDuel(): boolean;
@@ -145,6 +147,13 @@ const LOOT_GIVE_UP_MS = 6000;
 const LOOT_SKIP_MS = 180_000;
 /** After a chain ends or a skill is answered, this long before the next skill (ms, spec 6.4). */
 const CAST_GAP_MS = 1000;
+/**
+ * 2026-12-15 (autoplay-casters): a staff's or wand's cast is no standstill for at most this long since it was asked for or
+ * the World began it: the Action Slot's cast times run all up front (`GetQueueCastingTime`), 7 s and more (ms).
+ */
+const CASTING_MOST_MS = 15_000;
+/** 2026-12-15: with a staff or a wand, a skill ready within this is waited for, with no normal attack (ms; < BLOCKED_MS). */
+const SKILL_SOON_MS = 1000;
 /** No answer from the server: try again after this long (ms). */
 const CAST_SAFETY_MS = 5000;
 /**
@@ -248,6 +257,16 @@ export class AutoPlay {
   private readonly landing = new Map<string, { skillIndex: number; targetId: number; at: number }>();
   /** 2026-12-03: the buff slots taken and never shown, in a row (FAILS_TO_SKIP of them skip the slot). */
   private readonly noShows = new Map<number, number>();
+  /** 2026-12-15 (autoplay-casters): the last cast asked for or begun (ms), and whether the World has answered it. */
+  private castAt = -Infinity;
+  private castAnswered = true;
+  /** The last cast is neither answered nor under way since then (ms): the client dropped it. */
+  private castIdleSince: number | null = null;
+  /** Casts refused in a row with a staff or a wand. */
+  private refusals = 0;
+  /** The target was engaged as a caster (no normal attack), and a staff's normal attack turned on since. */
+  private engagedAsCaster = false;
+  private normalOn = false;
   /** An error inside Auto Play (WorldScreen reports it once). */
   onError: (error: unknown) => void = () => {};
 
@@ -401,6 +420,11 @@ export class AutoPlay {
     this.resurrectCast = null;
     this.resurrectHold = -Infinity;
     this.bagIsFull = h.bagFull();
+    this.castAt = -Infinity;
+    this.castAnswered = true;
+    this.castIdleSince = null;
+    this.refusals = 0;
+    this.engagedAsCaster = this.normalOn = false;
     this.clientFails.clear();
     this.failedSkills.clear();
     this.partyOnlySaid.clear();
@@ -529,10 +553,13 @@ export class AutoPlay {
         }
         this.timers.ok(e.skillIndex, now);
         this.clientFails.delete(e.skillIndex);
+        this.castAt = now;
+        this.refusals = 0;
         this.answered(now);
         break;
       case 'skillRefused':
-        this.timers.refused(e.skillIndex >= 0 ? e.skillIndex : this.lastSkill ?? -1, now);
+        if (this.casts() && this.buffCast === null) this.casterRefused(e.skillIndex, now);
+        else this.timers.refused(e.skillIndex >= 0 ? e.skillIndex : this.lastSkill ?? -1, now);
         this.buffCast = null;
         this.answered(now);
         break;
@@ -553,10 +580,30 @@ export class AutoPlay {
     if (reason !== null) this.stop(reason);
   }
 
-  /** The server answered a skill or ended a chain: the next one a second later. */
+  /**
+   * The server answered a skill or ended a chain: the next one a second later. 2026-12-15 (autoplay-casters): with a staff
+   * or a wand the second counts from the cast's first answer (`m_SkillTimer` asks no more), so the next chain goes as soon
+   * as the last one ends.
+   */
   private answered(now: number): void {
-    this.castWait = now + CAST_GAP_MS;
+    if (!this.casts() || !this.castAnswered) this.castWait = now + CAST_GAP_MS;
+    this.castAnswered = true;
     this.buffing = false;
+  }
+
+  /** 2026-12-15 (autoplay-casters): the farm bot fights with a staff or a wand: its skills, not its normal attack. */
+  private casts(): boolean {
+    return this.mode === 'farm' && this.hooks.castsSkills?.() === true;
+  }
+
+  /**
+   * 2026-12-15 (autoplay-casters): a cast of a staff or a wand refused. One refusal may be told twice (its text and
+   * CLEAR_USESKILL): the first counts. The first in a row is only tried again a second later; from the second on, the skill
+   * (the Action Slot's first, for a chain) waits its 3 s, and the others go.
+   */
+  private casterRefused(skillIndex: number, now: number): void {
+    if (this.castAnswered || ++this.refusals < 2) return;
+    this.timers.refused(skillIndex >= 0 ? skillIndex : this.lastSkill ?? this.hooks.actionSlotSkills?.()[0] ?? -1, now);
   }
 
   /**
@@ -568,6 +615,11 @@ export class AutoPlay {
   private clientFailed(skillIndex: number, name: string, now: number): void {
     if (skillIndex !== this.lastSkill) return;
     this.buffCast = null;
+    // 2026-12-15 (autoplay-casters): an object on the line is the place's fault, not the skill's: the side step gets past it
+    if (this.casts() && this.targetBehindObject()) {
+      this.answered(now);
+      return;
+    }
     this.timers.refused(skillIndex, now);
     this.answered(now);
     const fails = (this.clientFails.get(skillIndex) ?? 0) + 1;
@@ -575,6 +627,11 @@ export class AutoPlay {
     if (fails < FAILS_TO_SKIP || this.failedSkills.has(skillIndex)) return;
     this.failedSkills.add(skillIndex);
     this.hooks.say(`Auto Play: ${name} cannot be used, so it is skipped.`);
+  }
+
+  private targetBehindObject(): boolean {
+    for (const m of this.hooks.movers()) if (m.objectId === this.target) return this.hooks.lineBlocked(m);
+    return false;
   }
 
   /** 2026-11-30 (blinkpool): a skill slot the bot may cast: learned, one Auto Play uses, not skipped this run. */
@@ -785,6 +842,16 @@ export class AutoPlay {
       this.letGoWand();
       return false;
     }
+    // 2026-12-15 (autoplay-casters, owner: "Elementor and Psykeeper auto always stopping and turning to normal attacks"): a
+    // caster stands far off with no hit until its cast times are over: that was taken for an obstacle after 1.5 s (a side
+    // step, which ends the cast and the chain) and for a stuck target after 5 s. Casting is neither
+    const caster = this.casts();
+    if (caster && now - this.castAt < CASTING_MOST_MS && h.casting?.() === true) {
+      this.stillSince = now;
+      if (!this.stuck.onTheWay) this.stuck.attacked(now);
+    }
+    // a wand's normal shot charges for 1.6 s (`MAX_POWER_GAUGE`): the side step let it go each time just before it went
+    if (caster && this.wandHeld && !h.lineBlocked(target)) this.stillSince = now;
     // 2026-11-30 (autoplay-target): a step closer on the way keeps the target (the 5 s rule counts from it)
     this.stuck.approach(groundDistance(self.act.body.pos, target.act.body.pos), now);
     if (this.stuck.onTheWay && this.leaveOnTheWay(self, target, now)) {
@@ -812,6 +879,11 @@ export class AutoPlay {
       if (now - this.lastEngage >= ENGAGE_AGAIN_MS) this.engage(id, now);
       return true;
     }
+    if (caster) {
+      this.casterStep(id, now);
+      return true;
+    }
+    if (this.engagedAsCaster) this.engage(id, now); // the staff was changed for another weapon: its auto attack on
     if (this.skillStep(now)) return true;
     // not while a fired skill waits for its answer: the press would drop it (clearCmd, worldPressed)
     if (h.holdsWand() && !this.wandHeld && !h.chainBusy() && now >= this.castWait) {
@@ -855,6 +927,53 @@ export class AutoPlay {
   }
 
   /**
+   * 2026-12-15 (autoplay-casters): a step of the fight with a staff or a wand: skill after skill, the normal attack only
+   * when none can go now or within SKILL_SOON_MS (no MP, every one cooling down, none set). The ready skills first, then the
+   * Action Slot; its first skill cooling down or not paid for, which the World answers by refusing the whole chain, the
+   * next one of it that can go is cast by itself.
+   */
+  private casterStep(id: number, now: number): void {
+    const h = this.hooks, skills = this.settings.skills, busy = h.castUnderWay?.() ?? h.chainBusy();
+    if (busy || this.castAnswered) this.castIdleSince = null;
+    else this.castIdleSince ??= now;
+    // asked for, not under way and not answered: dropped by the client (the target died, a swing was on, its skill timer)
+    if (this.castIdleSince !== null && now - this.castIdleSince >= CAST_GAP_MS) {
+      this.castWait = Math.min(this.castWait, now);
+      this.castAnswered = true;
+      if (h.chainBusy()) this.engage(id, now); // the press ends the Action Slot that was asked for
+    }
+    if (busy || h.chainBusy() || now < this.castWait) return;
+    const slot = skills.actionSlot ? h.actionSlotSkills?.() ?? [] : [];
+    let next: number | null = null, soonest = Infinity;
+    for (const i of [...skills.ready, ...slot]) {
+      if (i < 0 || !this.skillUsable(i) || !this.payable(i)) continue;
+      const left = Math.max(this.timers.leftMs(i, now), h.skillLeftMs?.(i) ?? 0);
+      soonest = Math.min(soonest, left);
+      if (left <= 0) { next = i; break; }
+    }
+    if (next !== null) {
+      if (this.normalOn) {
+        this.normalOn = false;
+        h.normalAttack?.(false);
+      }
+      const chain = !skills.ready.includes(next) && next === slot[0], skill = next;
+      this.cast(now, () => (chain ? h.useActionSlot() : h.useSkill(skill)), chain ? null : skill);
+    } else if (soonest > SKILL_SOON_MS) {
+      if (!h.holdsWand()) {
+        if (!this.normalOn) h.normalAttack?.(true);
+        this.normalOn = true;
+      } else if (!this.wandHeld) {
+        this.wandHeld = true;
+        h.wandHold(true);
+      }
+    }
+  }
+
+  private payable(skillIndex: number): boolean {
+    return this.hooks.skillPayable?.(skillIndex) ?? this.hooks.skillCostOk(skillIndex);
+  }
+
+  /**
    * Casts (a wand's held press let go first: a press during a chain ends it) and waits for the server's answer.
    * 2026-12-03 (autoplay-support-16): `buffOn`, the mover a buff cast is for (its buff is then awaited there, `landing`).
    */
@@ -863,6 +982,9 @@ export class AutoPlay {
     this.lastSkill = skill;
     this.buffCast = skill !== null && buffOn !== null ? { skillIndex: skill, targetId: buffOn } : null;
     this.castWait = now + CAST_SAFETY_MS;
+    this.castAt = now;
+    this.castAnswered = false;
+    this.castIdleSince = null;
     use();
   }
 
@@ -979,6 +1101,10 @@ export class AutoPlay {
     this.lastEngage = now;
     this.phase = 'fighting';
     this.hooks.engage(id);
+    // 2026-12-15 (autoplay-casters): the target only selected: a staff's auto attack would run in and swing between casts
+    this.normalOn = false;
+    this.engagedAsCaster = this.casts();
+    if (this.engagedAsCaster) this.hooks.normalAttack?.(false);
   }
 
   private walkHome(now: number): void {

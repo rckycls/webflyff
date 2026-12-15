@@ -78,6 +78,7 @@ let requestCount = 0;
 const newRequestId = (): string => globalThis.crypto?.randomUUID?.() ?? `r${Date.now().toString(36)}${(++requestCount).toString(36)}`;
 import { AutoPlay } from './autoplay/controller';
 import type { AutoPlayHooks } from './autoplay/controller';
+import { casterHooks } from './autoplay/casterHooks';
 import { loadSettings, saveSettings } from './autoplay/settings';
 import { countOf, isPotionProp } from './autoplay/potions';
 import { farmBlocked } from './autoplay/zones';
@@ -6354,6 +6355,12 @@ this.follow(world, stage);
   private autoPlayHooks(): AutoPlayHooks {
     const own = (): OwnState | undefined => this.own;
     return {
+      // 2026-12-15 (autoplay-casters): the fight with a staff or a wand
+      ...casterHooks({
+        self: () => this.world?.self(), own, loop: () => this.attackLoop, skillUse: () => this.skillUse,
+        focusId: () => this.focus?.targetId ?? null, cost: (skillIndex) => this.autoPlaySkillLevel(skillIndex),
+        cooldownLeft: (skillId) => this.skillCooldowns.leftMs(skillId, performance.now()), now: () => performance.now(),
+      }),
       now: () => this.world?.nowMs() ?? 0, // the rules' own clock: steps, so a paused or hidden page stays consistent
       worldId: () => this.worldId,
       inDuel: () => this.duels.own.duel !== 0,
