@@ -175,6 +175,12 @@ describe('the game options (HwOption.cpp)', () => {
     expect(combatMusicOf(true, 247, false, 150, 150)).toBeNull();
   });
 
+  it('2026-12-15: nor in Saint Morning Circus (248, our own world): the town\'s music goes on during fights', () => {
+    expect(combatMusicOf(true, 248, false, 6968, 3328)).toBeNull();
+    expect(combatMusicOf(true, 248, false, 7600, 2000)).toBeNull();
+    expect(combatMusicOf(true, 249, false, 6968, 3328)).toBe(15);
+  });
+
   describe('2026-11-28 (graphics-presets): the Graphics slider', () => {
     /** What a browser kept on 2026-11-27: last week's options, without the slider's. */
     const LAST_WEEK = {

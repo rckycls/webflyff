@@ -7,7 +7,8 @@ import type { MissileClass, MissileLaunch } from './combat/missiles';
 import { BUFF_ITEM, BUFF_ITEM2, BUFF_SKILL, MoverBuffs, joinBuffParams } from './buffs';
 import type { OwnShots } from './combat/ownShots';
 import type { GameData } from './gameData';
-import { ICED_BANG, STOMP } from './dungeon/frozenKebarasData'; // custom (owner 2026-12-15): Frozen Kebaras
+import { STOMP } from './dungeon/frozenKebarasData'; // custom (owner 2026-12-15): Frozen Kebaras
+import { isStomper } from './dungeon/saintCircusData'; // custom (owner 2026-12-15): Saint Morning Circus
 import { lodestarRate } from './OwnState';
 import type { OwnEvent, OwnState } from './OwnState';
 import { Parts } from './render/looks';
@@ -1659,12 +1660,12 @@ export class WorldState {
    * :1522-1538), then the blow (`onDamageMsgC`); one that lands holds a player attacker's model 5 steps, and a monster's
    * and its victim's not at all (:1693-1701), and flashes the attacker's model (:1704-1717). The own swing's first blow
    * (`dwState` `OBJSTA_ATK1`) that lands earns the task bar an action point, to 100 (:1679-1685, `OwnState.earnActionPoint`).
-   * The hit sound is the screen's. custom (owner 2026-12-15): Frozen Kebaras. Iced Bang's `OBJSTA_ATK4` is a stomp: it has no
+   * The hit sound is the screen's. custom (owner 2026-12-15): Frozen Kebaras. Iced Bang's and the Queen Popcrank's `OBJSTA_ATK4` is a stomp: it has no
    * victim here, the World sends the damage to each player near it.
    */
   private onAttackMelee(attacker: Mover, state: number): void {
     if (OWN_MELEE_HANDLERS.has(attacker.added.index)) return;
-    if (attacker.added.index === ICED_BANG && state === ObjSta.ATK4) { // custom (owner 2026-12-15): Frozen Kebaras
+    if (isStomper(attacker.added.index) && state === ObjSta.ATK4) { // custom (owner 2026-12-15): Frozen Kebaras, Saint Morning Circus
       const [x, y, z] = attacker.act.body.pos;
       this.combat({ kind: 'stomp', pos: [x, y, z], ...STOMP });
       return;
