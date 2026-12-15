@@ -87,6 +87,15 @@ for (const id of [...gearIds].sort((a, b) => a - b)) {
   catalog.push(item);
   added.push(`${id} ${row.name}`);
 }
+// 2026-12-16 (owner, "Make 6 more Sacred beads"): the beads (vis, IK3_VIS 138) the server adds, as the gear it adds: a bead only
+// Resource has is added whole, with the Sacred Bead picture its row names. The client packs hold the first five Sacred Beads.
+const IK3_VIS = 138;
+for (const row of [...byId.values()].sort((x, y) => x.id - y.id)) {
+  if (row.kind3 !== IK3_VIS || known.has(row.id)) continue;
+  const { item } = webItemPropOf(row, models, () => null);
+  catalog.push(item);
+  added.push(`${row.id} ${row.name}`);
+}
 catalog.sort((a, b) => a.id - b.id);
 
 // 2026-12-01 (pot stacks): the World stacks by Resource's dwPackMax, and the Database server makes a bigger stack one piece
@@ -203,5 +212,5 @@ for (const [dataKey, table, before, source] of tables) {
 await fs.writeFile(indexFile, JSON.stringify(index));
 console.log(`Updated ${changed} existing catalog entries from Resource; ${catalog.length} total items; ${index.files[key]}`);
 console.log(`Sets ${etc.sets.length}, cards ${etc.piercing.length}, accessories ${etc.accessories.length}, jewel stats ${ultimate.abilities.length}, pets ${pets.kinds.length}, texts ${Object.keys(texts).length} from Resource; changed: ${tablesChanged.length > 0 ? tablesChanged.join(', ') : 'none'}`);
-if (added.length > 0) console.log(`Added ${added.length} gear items only Resource has: ${added.join(', ')}`);
+if (added.length > 0) console.log(`Added ${added.length} gear items and beads only Resource has: ${added.join(', ')}`);
 console.log(`Updated ${prices} NPC shop prices; shop tabs or menus of ${tabsChanged.length} NPCs${tabsChanged.length > 0 ? ` (${tabsChanged.join(', ')}); ${index.files[npcKey]}` : ''}`);
