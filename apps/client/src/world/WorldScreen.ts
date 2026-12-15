@@ -1585,6 +1585,8 @@ export class WorldScreen {
       if (this.friendHud !== undefined && this.friendEvents.length > 0) this.friendHud.handle(this.friendEvents.splice(0));
       // custom (owner 2026-11-30): the Guild Finder's list (hud/guild/guildFinderWindow.ts)
       if (value.type === 'guildFinderList') { this.guildHud?.finder.setList(value.guilds); continue; }
+      // custom (owner 2026-12-15, guild-buffs): the guild window's Buffs tab (hud/guild/guildBuffPage.ts)
+      if (value.type === 'guildBuffState') { this.guildHud?.window.buffs.setState(value); continue; }
       // 2026-12-14 (chest-open): a chest told to open (OnCommonPlace, COMMONPLACE_ACTION): its lid, once
       if (value.type === 'commonPlace') { if (value.kind === 0) this.ctrlModels?.open(objectId); continue; }
       // 2026-11-10: the guild's messages (guild/guildBook.ts); their events to the windows once they exist
@@ -3441,6 +3443,7 @@ export class WorldScreen {
       nameCatalog: () => ({ invalidNames: this.partyCatalog?.invalidNames ?? [], letters: this.partyCatalog?.letters ?? '' }),
       openMessage: (name) => { friendHud.openMessage(name); },
       now: () => Math.floor(Date.now() / 1000),
+      ownGold: () => this.own?.gold ?? 0, // custom (owner 2026-12-15, guild-buffs)
     }, this.guildBook, (key) => this.services?.store.url(key) ?? '', doc);
     this.guildHud = guildHud;
     // 2026-11-15: the Guild Siege's glue (guildCombat/guildCombatHud.ts); the book is the screen's

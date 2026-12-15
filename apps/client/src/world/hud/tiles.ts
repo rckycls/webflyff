@@ -201,19 +201,25 @@ export function stripTabPieces(columns: number, tabs: number, chosen: number): T
  * the strip's tiles (`tabStripTiles`), the chosen tab's over them (`chosenTabTiles`) and each title over its share, the chosen
  * one black, the others white (`OnDraw`, :4220-4285). A press on a title calls `choose` with its index.
  * 2026-12-02: the tiles on one canvas (`tabCanvas`: no seams between them).
+ * custom (owner 2026-12-15, guild-buffs): `fitted` shares the whole width out (`fittedTabPieces`), the titles on the same
+ * edges: the guild window's six tabs, which Neuz's 8 px tiles would give 64 px of its 401.
  */
 export function tabStrip(
   doc: Document, art: UiArt, width: number, titles: readonly string[], chosen: number, choose?: (tab: number) => void,
+  fitted = false,
 ): HTMLElement {
   const strip = doc.createElement('div');
   strip.className = 'hud-tab-strip';
   strip.style.width = `${width}px`;
   strip.style.height = `${TAB_TILE_HEIGHT}px`;
   const columns = Math.trunc(width / TAB_TILE);
-  const tiles = tabCanvas(doc, art, columns * TAB_TILE, stripTabPieces(columns, titles.length, chosen));
+  const drawn = fitted ? width : columns * TAB_TILE;
+  const tiles = tabCanvas(doc, art, drawn, fitted
+    ? fittedTabPieces(width, titles.length, chosen) : stripTabPieces(columns, titles.length, chosen));
   tiles.style.left = '0px';
-  tiles.style.width = `${columns * TAB_TILE}px`;
+  tiles.style.width = `${drawn}px`;
   const share = Math.trunc(columns / Math.max(titles.length, 1)) * TAB_TILE;
+  const edge = (k: number): number => (fitted ? Math.round((width * k) / titles.length) : k * share);
   const buttons = titles.map((title, i) => {
     const button = doc.createElement('button');
     button.type = 'button';
@@ -221,8 +227,8 @@ export function tabStrip(
     button.dataset.tab = String(i);
     button.setAttribute('aria-pressed', String(i === chosen));
     button.textContent = title;
-    button.style.left = `${i * share}px`;
-    button.style.width = `${share}px`;
+    button.style.left = `${edge(i)}px`;
+    button.style.width = `${edge(i + 1) - edge(i)}px`;
     if (choose !== undefined) button.addEventListener('click', () => choose(i));
     return button;
   });

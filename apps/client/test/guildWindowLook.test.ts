@@ -11,6 +11,7 @@ import type { GuildView } from '../src/world/hud/guild/guildWindow';
 import type { Guild } from '../src/world/guild/guildBook';
 import { rankIcons } from '../src/world/guild/guildRules';
 import type { MemberRow } from '../src/world/guild/guildRules';
+import { fittedTabPieces } from '../src/world/hud/tiles';
 
 const art: UiArt = { url: (key) => `/assets/${key}`, sheets: null };
 const OWN = 500;
@@ -56,14 +57,17 @@ describe('the guild window in V15\'s look', () => {
     expect(tiles.compareDocumentPosition(firstPage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('the shared tab strip: 401 px at the control\'s bottom, five titles of 80 px', () => {
+  // custom (owner 2026-12-15, guild-buffs): the sixth tab, Buffs, so the strip is fitted: 401 px shared, no cut title
+  it('the shared tab strip: 401 px at the control\'s bottom, six titles over all of it', () => {
     const window = open();
     const strip = window.frame.element.querySelector<HTMLElement>('.hud-guild-tabs.hud-tab-strip')!;
     expect(strip).not.toBeNull();
     expect([strip.style.left, strip.style.top, strip.style.width]).toEqual(['18px', '310px', '401px']);
     const titles = [...strip.querySelectorAll<HTMLElement>('.hud-tab-title.hud-guild-tab')];
     expect(titles.map((title) => [title.dataset.tab, title.style.left, title.style.width])).toEqual(
-      [0, 1, 2, 3, 4].map((i) => [String(i), `${i * 80}px`, '80px']));
+      [[0, 67], [67, 67], [134, 67], [201, 66], [267, 67], [334, 67]].map(([left, width], i) => [String(i), `${left}px`, `${width}px`]));
+    expect(titles.map((title) => title.textContent)).toEqual(['Information', 'Member', 'Title', 'Guild Duel', 'Permissions', 'Buffs']);
+    expect(strip.querySelector('canvas')!.dataset.tiles).toBe(fittedTabPieces(401, 6, 0).map(({ index }) => index).join(' '));
     titles[2]!.click();
     expect(window.currentTab).toBe(2);
     expect(window.frame.element.querySelector('.hud-guild-tab[data-tab="2"]')!.getAttribute('aria-pressed')).toBe('true');
@@ -71,7 +75,8 @@ describe('the guild window in V15\'s look', () => {
 
   it('the pages at the tab control\'s client rect: 4 px in, 404 x 292', () => {
     const pages = [...open().frame.element.querySelectorAll<HTMLElement>('.hud-guild-page')];
-    expect(pages).toHaveLength(5);
+    expect(pages).toHaveLength(6);
+    expect(pages[5]!.dataset.page).toBe('buffs');
     for (const page of pages) expect(rect(page)).toEqual(['22px', '10px', '404px', '292px']);
   });
 

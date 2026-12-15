@@ -3,7 +3,7 @@
 // appendix A): the Information tab's buttons, the name, nickname, salary, logo and disband windows, the invite window.
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { ArReader, GuildPacket } from '@flyffweb/protocol';
+import { ArReader, GuildPacket, decodeWorldPacket } from '@flyffweb/protocol';
 import type { GuildWhole } from '@flyffweb/protocol';
 import type { Texts } from '../src/world/gameData';
 import type { UiArt } from '../src/world/hud/art';
@@ -54,7 +54,7 @@ function setup(guild: GuildWhole | null, ownId = OWN) {
     send: (bytes) => { sent.push(bytes); }, ownPlayerId: () => ownId, say: (text) => { lines.push(text); },
     playerData: data, playerVersion: () => 0, recolorTags: () => {}, setChatGuild: (inGuild) => { chatGuild.push(inGuild); },
     playMusic: (id) => { music.push(id); }, nameCatalog: () => ({ invalidNames: [], letters: '' }), openMessage: () => {},
-    now: () => 0,
+    now: () => 0, ownGold: () => 5_000_000,
   }, book, () => '');
   document.body.append(...hud.elements);
   made.push(hud);
@@ -182,5 +182,45 @@ describe('the invite window and the join', () => {
     expect(music).toEqual([26]);
     expect(chatGuild).toEqual([true]);
     expect(lines).toContain('You have joined the Bakers guild.');
+  });
+});
+
+// custom (owner 2026-12-15, guild-buffs): the sixth tab, Buffs (hud/guild/guildBuffPage.ts)
+describe('the guild window\'s Buffs tab', () => {
+  const up = { type: 'guildBuffState' as const, buffs: [10, 20, 30].map((guildLevel) => ({ guildLevel, price: 1_000_000, secondsLeft: 0 })), history: [] };
+  const buffTab = '.hud-guild-tab[data-tab="5"]';
+  const status = (): string[] => [...document.querySelectorAll('.hud-guild-buff-status')].map((s) => s.textContent!);
+
+  it('chosen, it asks the World; a Rookie\'s Buy asks in the message box, and its OK sends GUILD_BUFF_BUY', () => {
+    const { hud, sent } = setup(whole({ level: 20, masterId: LEAD }));
+    hud.toggle();
+    expect(sent).toEqual([]);
+    click(buffTab);
+    expect(sent.map((bytes) => decodeWorldPacket(bytes))).toEqual([{ type: 'guildBuffAsk' }]);
+    hud.window.buffs.setState(up);
+    expect(status()).toEqual(['Buy 1,000,000', 'Buy 1,000,000', 'Guild level 30']);
+    click('.hud-guild-buff:nth-of-type(2) button');
+    expect(box()).toBe('Buy the Battle Banner for your whole guild for 1,000,000 penya?');
+    expect(sent).toHaveLength(1);
+    click('.hud-message-button[data-button="ok"]');
+    expect(decodeWorldPacket(sent[1]!)).toEqual({ type: 'guildBuffBuy', buff: 1 });
+    expect(sent).toHaveLength(2);
+    // opened again on the tab: asked again
+    hud.toggle();
+    hud.toggle();
+    expect(decodeWorldPacket(sent[2]!)).toEqual({ type: 'guildBuffAsk' });
+  });
+
+  it('a guild left or disbanded with the tab open: its buffs and its question are gone', () => {
+    const { hud, book, ctx, sent } = setup(whole({ level: 20 }));
+    hud.toggle();
+    click(buffTab);
+    hud.window.buffs.setState(up);
+    click('.hud-guild-buff:nth-of-type(2) button');
+    hud.handle(book.apply(-1, { type: 'destroyGuild', masterName: 'Webby', guildId: GUILD }, ctx));
+    hud.handle(book.apply(OWN_OBJECT, { type: 'setGuild', guildId: 0 }, ctx));
+    expect(status()).toEqual(['', '', '']);
+    click('.hud-message-button[data-button="ok"]');
+    expect(sent).toHaveLength(1);
   });
 });

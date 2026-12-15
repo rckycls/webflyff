@@ -27,6 +27,8 @@ import { readPartyFinderPacket } from '../world/partyFinder';
 import type { PartyFinderPacket } from '../world/partyFinder';
 import { readGuildFinderPacket } from '../world/guildFinder';
 import type { GuildFinderPacket } from '../world/guildFinder';
+import { readGuildBuffPacket } from '../world/guildBuff';
+import type { GuildBuffPacket } from '../world/guildBuff';
 import { readShopBuybackPacket } from '../world/shopBuyback';
 import type { ShopBuybackPacket } from '../world/shopBuyback';
 import { readQuickSellPacket } from '../world/quickSell';
@@ -467,6 +469,8 @@ export type WorldPacket =
   | PartyFinderPacket
   // custom (owner 2026-11-30): public guilds and the Guild Finder (world/guildFinder.ts)
   | GuildFinderPacket
+  // custom (owner 2026-12-15): the guild buffs (world/guildBuff.ts)
+  | GuildBuffPacket
   // custom (owner 2026-12-01): Shop Buyback (world/shopBuyback.ts)
   | ShopBuybackPacket
   // custom (owner 2026-12-08): Quick Sell (world/quickSell.ts)
@@ -720,6 +724,8 @@ function decodeClientPacket(r: ArReader): WorldPacket {
       return readPartyFinderPacket(packetType, r);
     case PacketType.GUILD_PUBLIC: case PacketType.GUILD_FINDER: case PacketType.GUILD_FINDER_JOIN: // custom (owner 2026-11-30)
       return readGuildFinderPacket(packetType, r);
+    case PacketType.GUILD_BUFF_ASK: case PacketType.GUILD_BUFF_BUY: // custom (owner 2026-12-15)
+      return readGuildBuffPacket(packetType, r);
     case PacketType.SHOP_BUYBACK_LIST: case PacketType.SHOP_BUYBACK: // custom (owner 2026-12-01)
       return readShopBuybackPacket(packetType, r);
     case PacketType.QUICK_SELL: case PacketType.QUICK_BUYBACK: // custom (owner 2026-12-08)

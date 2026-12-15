@@ -11,7 +11,7 @@
 //   CWndGuildCtrlEx                    _Interface/WndMessengerCtrl.cpp:1094-1419 the Messenger's Guild tab
 
 import { encodeAddGuildMember, encodeChgMaster, encodeDestroyGuild, encodeGuildAuthority, encodeGuildClass,
-  encodeGuildInvite, encodeGuildLogo, encodeGuildMemberLevel, encodeGuildNickname, encodeGuildNotice, encodeGuildPenya,
+  encodeGuildBuffAsk, encodeGuildBuffBuy, encodeGuildInvite, encodeGuildLogo, encodeGuildMemberLevel, encodeGuildNickname, encodeGuildNotice, encodeGuildPenya,
   encodeGuildFinder, encodeGuildFinderJoin, encodeGuildPublic, encodeGuildSetName, encodeQueryPlayerData2, encodeQuerySetGuildName, encodeRemoveGuildMember } from '@flyffweb/protocol';
 import type { Texts } from '../gameData';
 import type { UiArt } from '../hud/art';
@@ -60,6 +60,8 @@ export interface GuildHudScreen {
   openMessage(name: string): void;
   /** The world's clock, in seconds since 1970 (the war's time left). */
   now(): number;
+  /** custom (owner 2026-12-15, guild-buffs): the own penya, which pays for a guild buff. */
+  ownGold(): number;
 }
 
 export class GuildHud {
@@ -90,6 +92,8 @@ export class GuildHud {
    * scroll's object id, or 0x7f for the server's forced rename (QUERYSETGUILDNAME).
    */
   private nameId = 0xff;
+  /** custom (owner 2026-12-15, guild-buffs): the guild the Buffs tab is of (0: none), to see a change of it. */
+  private buffsOf = 0;
 
   constructor(
     art: UiArt,
@@ -100,7 +104,15 @@ export class GuildHud {
     private readonly doc: Document = document,
   ) {
     const text = (id: string, english: string): string => this.text(id, english);
-    this.window = new GuildWindow(art, text, url, doc);
+    this.window = new GuildWindow(art, text, url, doc, {
+      ask: () => this.send(encodeGuildBuffAsk()),
+      buy: (buff) => this.send(encodeGuildBuffBuy(buff)),
+      confirm: (question, yes) => this.messageBox.open(question, 'okCancel', yes),
+      state: () => {
+        const guild = this.guild;
+        return guild === null ? null : { guildId: guild.guildId, level: guild.level, penya: this.screen.ownGold() };
+      },
+    });
     this.invite = new GuildInviteWindow(art, doc);
     this.nameWindow = guildNameWindow(art, doc);
     this.nicknameWindow = guildNicknameWindow(art, doc);
@@ -118,6 +130,7 @@ export class GuildHud {
       say: (text) => this.screen.say(text, WHITE),
     }, doc);
 
+    this.buffsOf = this.guild?.guildId ?? 0;
     this.window.onInfo = (button) => this.infoButton(button);
     this.window.onSort = (key) => this.sortBy(key);
     this.window.onMemberMenu = (row, at) => this.openMenu(row, at);
@@ -166,6 +179,7 @@ export class GuildHud {
   toggle(): void {
     if (this.window.isOpen) { this.window.frame.close(); return; }
     this.window.frame.open('center');
+    this.window.opened();
     this.update();
   }
 
@@ -213,6 +227,11 @@ export class GuildHud {
       }
     }
     if (tags) this.screen.recolorTags();
+    const guildId = this.guild?.guildId ?? 0;
+    if (guildId !== this.buffsOf) {
+      this.buffsOf = guildId;
+      this.window.buffs.guildChanged();
+    }
   }
 
   /** Every frame while open: the tabs drawn from the guild. */
