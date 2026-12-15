@@ -31,7 +31,9 @@ it('loads the item list from the converted data, without nameless items, with th
     // and the four soccer sets
     ...Array.from({ length: 24 }, (_, i) => 20530 + i),
     // and the 13 Iced Vampire weapons
-    ...Array.from({ length: 13 }, (_, i) => 20554 + i)]);
+    ...Array.from({ length: 13 }, (_, i) => 20554 + i),
+    // and the eight jobs' Aurora sets, ten ids each
+    ...Array.from({ length: 80 }, (_, i) => 20650 + i)]);
   expect(catalog.filter((i) => i.id >= 20308 && i.id <= 20315).map((i) => i.name)).toEqual([
     'CBT Special Box (M)', 'CBT Special Box (F)', 'Wing Cape Gacha Box', 'Looter Pet Gacha Box', 'Mask & Glasses Gacha Box',
     'Starter Fashion Gacha Box (M)', 'Starter Fashion Gacha Box (F)', 'CBT Scroll Pack']);
