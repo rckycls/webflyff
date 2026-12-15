@@ -60,7 +60,7 @@ export class GroundItems {
       const size = Math.max(8, Math.min(28, 128 / Math.max(1, distance))) * (mobile ? .5 : 1);
       button.style.setProperty('--drop-icon-size', `${size}px`);
       pos.project(camera);
-      button.hidden = !near || pos.z < -1 || pos.z > 1 || Math.abs(pos.x) > 1 || Math.abs(pos.y) > 1;
+      button.hidden = !near || view?.waiting === true || pos.z < -1 || pos.z > 1 || Math.abs(pos.x) > 1 || Math.abs(pos.y) > 1;
       button.style.left = `${(pos.x + 1) * 50}%`; button.style.top = `${(1 - pos.y) * 50}%`;
     }
   }

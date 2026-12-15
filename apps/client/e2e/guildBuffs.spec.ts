@@ -67,7 +67,9 @@ test('a Rookie buys the Battle Banner for the guild: asked once, paid once, up f
   await expect.poll(() => sentOf(gateway, PacketType.GUILD_BUFF_ASK).length).toBe(1);
 
   const status = guildWindow(page).locator('.hud-guild-buff-status');
-  await expect(status.nth(0)).toHaveText(/^4[12]:\d\d left$/);
+  // 2026-12-16: a buff that is up shows its time over a button that adds an hour
+  await expect(status.nth(0)).toHaveText(/^4[12]:\d\d leftBuy \+1 hour$/);
+  await expect(status.nth(0).locator('button')).toBeEnabled();
   await expect(status.nth(1)).toHaveText('Buy 1,000,000');
   await expect(status.nth(2)).toHaveText('Guild level 30');
   // the tab's pictures, and every word of it whole
@@ -95,7 +97,7 @@ test('a Rookie buys the Battle Banner for the guild: asked once, paid once, up f
   // the World: the buff on Webby, as on every member, and the state
   bought = true;
   gateway.pushCache(script.later([writeSetSkillState(SELF_ID, SELF_ID, 0, BATTLE, 0, 3_600_000), state()]));
-  await expect(status.nth(1)).toHaveText(/^(60:00|59:5\d) left$/);
+  await expect(status.nth(1)).toHaveText(/^(60:00|59:5\d) leftBuy \+1 hour$/);
   await expect(guildWindow(page).locator('.hud-guild-buff-row').first().locator('span').nth(1)).toHaveText('Webby');
   await expect(guildWindow(page).locator('.hud-guild-buff-row').first().locator('span').nth(2)).toHaveText('Battle Banner');
   const icon = page.locator('.hud-buffs .hud-buff').first();

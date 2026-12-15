@@ -7,6 +7,11 @@
 // It is cheap to draw: everything of a kind is merged into one geometry, and all the sparkles are one point cloud, so a
 // chest adds 3 to 7 draw calls closed and one more open. The textures are computed here (no canvas), a few small ones a
 // chest, and go with it.
+//
+// custom (owner 2026-12-16): the opening is a show of a second or so (`openingShow`): the light inside flashes big, the beams
+// flare and widen, the sparkles start at the mouth and fly out to their places, the crystals pulse and the light on the
+// ground swells. It all moves what is drawn already (scales, opacities, one uniform), so no draw call is added. The items
+// that come out of the chest are items/chestPops.ts's.
 
 import {
   AdditiveBlending, BufferGeometry, Color, DataTexture, DoubleSide, Euler, Float32BufferAttribute, Group, LinearFilter,
@@ -98,6 +103,20 @@ const LOOKS: Readonly<Record<IcedKind, Look>> = {
 const BEAM_SHUT = 0.5, BEAM_OPEN = 0.75, BEAM_PULSE = 0.1, PULSE_SECONDS = 5;
 /** The seconds the light takes to come out, about the lid's. */
 const OPEN_SECONDS = 0.9;
+/** The opening's show: the flash's seconds, the sparkles' flight out of the mouth, and the crystals' pulse. */
+const FLASH_SECONDS = 0.75, BURST_SECONDS = 0.9, PULSE_AGE = 1.3;
+
+/**
+ * What the opening looks like `age` seconds after the chest was told to open (negative: shut): `flash` 0 to 1 (up in 80 ms, then
+ * down), `burst` 1 to 0 (the sparkles' share of the way back to the mouth), `pulse` -1 to 1 (the crystals' swell, dying away).
+ */
+export function openingShow(age: number): { flash: number; burst: number; pulse: number } {
+  if (!(age >= 0)) return { flash: 0, burst: 0, pulse: 0 };
+  const flash = age < 0.08 ? age / 0.08 : Math.max(0, 1 - (age - 0.08) / FLASH_SECONDS) ** 2;
+  const burst = Math.max(0, 1 - age / BURST_SECONDS) ** 2;
+  const pulse = Math.max(0, 1 - age / PULSE_AGE) * Math.sin(age * Math.PI * 2 * 3);
+  return { flash, burst, pulse };
+}
 /** The seconds the floating crystals take round the chest, and the curtains' texture to pass once. */
 const CIRCLE_SECONDS = 48, DRIFT_SECONDS = 36;
 const FLOATING = 9;
@@ -355,15 +374,18 @@ attribute float phase;
 attribute vec3 color;
 uniform float time;
 uniform float height;
+uniform float burst;
+uniform vec3 mouth;
 varying vec3 vColour;
 varying float vLight;
 void main() {
   float turn = 0.5 + 0.5 * sin(time * (1.3 + 0.9 * fract(phase * 1.7)) + phase);
   vLight = 0.25 + 0.75 * turn * turn;
   vColour = color;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec3 at = mix(position, mouth, burst);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(at, 1.0);
   float scale = length(modelMatrix[0].xyz);
-  gl_PointSize = size * scale * (0.7 + 0.3 * turn) * projectionMatrix[1][1] * height * 0.5 / gl_Position.w;
+  gl_PointSize = size * scale * (0.7 + 0.3 * turn) * (1.0 + 1.6 * burst) * projectionMatrix[1][1] * height * 0.5 / gl_Position.w;
 }`;
 const SPARKLE_FRAGMENT = /* glsl */ `
 uniform sampler2D star;
@@ -379,8 +401,12 @@ const buffer = new Vector2();
 export class IcedChest {
   readonly root: Object3D = new Group();
   private readonly beam: MeshBasicMaterial | null = null;
+  private beamMesh: Mesh | null = null;
+  private groundMesh: Mesh | null = null;
+  private crystalMesh: Mesh | null = null;
   private readonly inside: Sprite;
   private readonly insideOpacity: number;
+  private readonly insideSize: readonly [number, number];
   private readonly floating: Mesh | null = null;
   private readonly curtains: Texture | null = null;
   private readonly sparkles: ShaderMaterial;
@@ -395,15 +421,16 @@ export class IcedChest {
     this.root.name = `iced chest ${kind}`;
     this.root.scale.setScalar(1 / k); // the control's root is k times as big: everything in here is in metres
 
-    this.add('crystals', this.crystals(look, random, land), this.ice(0.95), 0);
+    this.crystalMesh = this.add('crystals', this.crystals(look, random, land), this.ice(0.95), 0);
 
     const soft = this.own(softTexture());
     const glow = this.sheet(soft, 1);
     glow.blending = AdditiveBlending;
-    this.add('ground', groundGeometry(look, land), glow, 0);
+    this.groundMesh = this.add('ground', groundGeometry(look, land), glow, 0);
 
     const [colour, width, height, opacity] = look.inside;
     this.insideOpacity = opacity;
+    this.insideSize = [k * width, k * height];
     this.inside = new Sprite(this.own(new SpriteMaterial({
       map: soft, color: colour, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, fog: false,
     })));
@@ -416,7 +443,7 @@ export class IcedChest {
 
     if (look.beams.length > 0) {
       this.beam = this.sheet(this.own(beamTexture()), BEAM_SHUT);
-      this.add('beam', beamGeometry(look), this.beam, 10);
+      this.beamMesh = this.add('beam', beamGeometry(look), this.beam, 10);
     }
     if (look.aurora) {
       this.add('flake', flakeGeometry(k, land), this.sheet(this.own(flakeTexture()), 1), 5);
@@ -426,7 +453,10 @@ export class IcedChest {
     }
 
     this.sparkles = this.own(new ShaderMaterial({
-      uniforms: { time: { value: 0 }, height: { value: 1 }, star: { value: this.own(starTexture()) } },
+      uniforms: {
+        time: { value: 0 }, height: { value: 1 }, star: { value: this.own(starTexture()) }, burst: { value: 0 },
+        mouth: { value: new Vector3(0, k * 0.62, 0) },
+      },
       vertexShader: SPARKLE_VERTEX, fragmentShader: SPARKLE_FRAGMENT, transparent: true, blending: AdditiveBlending, depthWrite: false,
     }));
     const cloud = new Points(this.own(sparkleGeometry(look, kind, random)), this.sparkles);
@@ -444,12 +474,18 @@ export class IcedChest {
     if (!opened) this.openedAt = null;
     else this.openedAt ??= seconds;
     const light = this.openedAt === null ? 0 : Math.min(1, (seconds - this.openedAt) / OPEN_SECONDS);
+    const show = openingShow(this.openedAt === null ? -1 : seconds - this.openedAt);
     this.inside.visible = light > 0;
-    this.inside.material.opacity = this.insideOpacity * light;
+    this.inside.material.opacity = Math.min(1, this.insideOpacity * light + 0.55 * show.flash);
+    this.inside.scale.set(this.insideSize[0] * (1 + 1.2 * show.flash), this.insideSize[1] * (1 + 1.6 * show.flash), 1);
     if (this.beam !== null) {
       const pulse = 1 + BEAM_PULSE * Math.sin(seconds * Math.PI * 2 / PULSE_SECONDS);
-      this.beam.opacity = (BEAM_SHUT + (BEAM_OPEN - BEAM_SHUT) * light) * pulse;
+      this.beam.opacity = Math.min(1, (BEAM_SHUT + (BEAM_OPEN - BEAM_SHUT) * light) * pulse * (1 + 0.8 * show.flash));
     }
+    this.beamMesh?.scale.set(1 + 0.6 * show.flash, 1 + 0.25 * show.flash, 1 + 0.6 * show.flash);
+    this.groundMesh?.scale.set(1 + 0.35 * show.flash, 1, 1 + 0.35 * show.flash);
+    this.crystalMesh?.scale.set(1, 1 + 0.07 * show.pulse, 1);
+    this.sparkles.uniforms.burst!.value = show.burst;
     if (this.floating !== null) {
       this.floating.rotation.y = (seconds / CIRCLE_SECONDS % 1) * Math.PI * 2;
       this.floating.position.y = 0.18 * Math.sin(seconds * 1.1);

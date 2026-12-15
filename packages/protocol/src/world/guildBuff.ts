@@ -9,6 +9,8 @@
 //             buyer's name (empty: deleted), BYTE buff, DWORD when (unix seconds)
 //
 // The World answers an ASK, and sends every member the state after a purchase; one without the patch ignores both packets.
+// 2026-12-16: a BUY on a buff that is up is accepted too: it adds an hour to the end (now + time left + 1 hour), refused only when
+// the time left would pass 30 days (720 hours). The price stays per hour; the messages do not change.
 
 import type { ArReader } from '../ar/ArReader';
 import { PacketType } from '../constants';

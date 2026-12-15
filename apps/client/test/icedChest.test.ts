@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { Box3, Group, Mesh, Points, Sprite, Vector3 } from 'three';
 import type { BufferGeometry, Material, Object3D, Texture } from 'three';
 import type { AddedCtrl } from '@flyffweb/protocol';
-import { IcedChest, icedKindOf } from '../src/world/furniture/icedChest';
+import { IcedChest, icedKindOf, openingShow } from '../src/world/furniture/icedChest';
 import type { IcedKind } from '../src/world/furniture/icedChest';
 import { CtrlModels } from '../src/world/furniture/ctrlModels';
 import type { DropLoader } from '../src/world/items/groundModels';
@@ -197,5 +197,54 @@ describe('CtrlModels with the iced chests', () => {
     layer.update(new Map([[PLAIN.objectId, PLAIN]]), 5);
     expect(freed).toBe(1);
     expect(scene.children).toEqual([plain]);
+  });
+});
+
+describe('the opening show (2026-12-16): a flash, a burst of sparkles out of the mouth, the crystals pulsing', () => {
+  it('is nothing while shut; the flash comes up in 80 ms and is gone in under a second, the burst ends in 0.9 s', () => {
+    expect(openingShow(-1)).toEqual({ flash: 0, burst: 0, pulse: 0 });
+    expect(openingShow(Number.NaN)).toEqual({ flash: 0, burst: 0, pulse: 0 });
+    expect(openingShow(0).flash).toBe(0);
+    expect(openingShow(0.08).flash).toBe(1);
+    expect(openingShow(0.3).flash).toBeLessThan(1);
+    expect(openingShow(0.3).flash).toBeGreaterThan(0.2);
+    expect(openingShow(1).flash).toBe(0);
+    expect(openingShow(0).burst).toBe(1);
+    expect(openingShow(0.45).burst).toBeCloseTo(0.25);
+    expect(openingShow(0.9).burst).toBe(0);
+    expect(Math.abs(openingShow(0.2).pulse)).toBeGreaterThan(0.1);
+    expect(openingShow(1.3).pulse).toBeCloseTo(0);
+  });
+
+  it('opened: the sparkles start at the mouth and are in their places after the burst, the light inside swells and settles, no object is added', () => {
+    for (const kind of KINDS) {
+      const chest = new IcedChest(kind);
+      const sparkles = chest.root.getObjectByName('sparkles') as Drawn;
+      const inside = chest.root.getObjectByName('inside') as Sprite;
+      const count = drawn(chest.root).length;
+      chest.update(10, false);
+      expect(sparkles.material.uniforms!.burst!.value).toBe(0);
+      chest.update(11, true); // the first frame it is drawn open
+      expect(sparkles.material.uniforms!.burst!.value).toBe(1);
+      expect(inside.scale.x).toBeGreaterThan(0);
+      chest.update(11.08, true);
+      const flashed = inside.scale.x;
+      chest.update(13, true);
+      expect(sparkles.material.uniforms!.burst!.value).toBe(0);
+      expect(inside.scale.x).toBeLessThan(flashed);
+      expect(drawn(chest.root).length).toBe(count + 1); // the light inside, which shows once open, as before
+      const beam = chest.root.getObjectByName('beam');
+      if (beam !== undefined) { expect(beam.scale.x).toBe(1); chest.update(14, false); expect(sparkles.material.uniforms!.burst!.value).toBe(0); }
+    }
+  });
+
+  it('the beam widens and flares with the flash and is back to its size after', () => {
+    const chest = new IcedChest('fast');
+    const beam = chest.root.getObjectByName('beam')!;
+    chest.update(5, true);
+    chest.update(5.08, true);
+    expect(beam.scale.x).toBeGreaterThan(1.3);
+    chest.update(8, true);
+    expect(beam.scale.x).toBe(1);
   });
 });

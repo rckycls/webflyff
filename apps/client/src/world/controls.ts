@@ -257,6 +257,13 @@ export interface WorldPress {
   touch: boolean;
   /** 2026-11-05: where on the ground or an object it went down, when not on a mover (the monster summon's place). */
   point?: Vec3;
+  /**
+   * custom (owner 2026-12-16): where this press itself went down, in normalized device coordinates, and whether it was a left press
+   * with the right button held (no mover, no chest). The world screen's chest pick reads these and not the last pointer-down it saw,
+   * which a second finger or a chord's left press (it comes as a move) does not refresh.
+   */
+  ndc?: readonly [number, number];
+  groundOnly?: boolean;
 }
 
 /** `PointerEvent.button` of the right (secondary) button. */
@@ -292,7 +299,7 @@ type Listen = Pick<EventTarget, 'addEventListener' | 'removeEventListener'>;
  * to `report` (the overlay), and the press gives nothing; without `report` it is thrown.
  */
 export class TapToWalk {
-  private press: { pointerId: number; x: number; y: number; time: number; hit: TapHit | null; tap: boolean; deferred: boolean; double: boolean; alt: boolean } | null = null;
+  private press: { pointerId: number; x: number; y: number; time: number; hit: TapHit | null; tap: boolean; deferred: boolean; double: boolean; alt: boolean; ndc: readonly [number, number]; groundOnly: boolean } | null = null;
   /** Piece 7 M4: where a right press went down (`m_ptMouseSpot`). */
   private menuPress: { x: number; y: number } | null = null;
   /** The last press that went down, for the next one's double click; null after a double click's second press. */
@@ -406,8 +413,9 @@ export class TapToWalk {
       && Math.abs(y - last.y) <= DOUBLE_PX;
     this.last = double ? null : { x, y, time };
     let hit: TapHit | null;
+    const ndc: readonly [number, number] = [((x - box.left) / box.width) * 2 - 1, 1 - ((y - box.top) / box.height) * 2];
     try {
-      hit = this.pick(((x - box.left) / box.width) * 2 - 1, 1 - ((y - box.top) / box.height) * 2, groundOnly);
+      hit = this.pick(ndc[0], ndc[1], groundOnly);
     } catch (error) {
       if (this.report === undefined) throw error;
       this.report(error);
@@ -415,12 +423,12 @@ export class TapToWalk {
     }
     const deferred = event.pointerType === 'touch';
     const alt = event.altKey === true;
-    this.press = { pointerId, x, y, time, hit, tap: true, deferred, double, alt };
+    this.press = { pointerId, x, y, time, hit, tap: true, deferred, double, alt, ndc, groundOnly };
     const mover = hit !== null && 'mover' in hit ? hit.mover : null;
     if (mover !== null) this.canvas.setPointerCapture?.(pointerId);
     // 2026-11-05: a press `onPress` takes for itself (true: the monster summon's place) walks nowhere
     const point = hit !== null && 'point' in hit ? { point: hit.point } : {};
-    if (!deferred && this.onPress?.({ mover, time, double, alt, touch: false, ...point }) === true) this.press.tap = false;
+    if (!deferred && this.onPress?.({ mover, time, double, alt, touch: false, ndc, groundOnly, ...point }) === true) this.press.tap = false;
     else if (!deferred && hit !== null && 'point' in hit) {
       // 2026-11-20: a mouse's press on the ground walks as it goes down (m_bFreeMove, WndWorldControlPlayer.cpp:300-338)
       this.dest = hit.point;
@@ -490,7 +498,7 @@ export class TapToWalk {
     if (!press.tap || moved(press, event) || event.timeStamp - press.time > TAP_HOLD_MS) return;
     if (press.deferred) {
       const point = press.hit !== null && 'point' in press.hit ? { point: press.hit.point } : {};
-      const taken = this.onPress?.({ mover: press.hit !== null && 'mover' in press.hit ? press.hit.mover : null, time: press.time, double: press.double, alt: press.alt, touch: true, ...point }) === true;
+      const taken = this.onPress?.({ mover: press.hit !== null && 'mover' in press.hit ? press.hit.mover : null, time: press.time, double: press.double, alt: press.alt, touch: true, ndc: press.ndc, groundOnly: press.groundOnly, ...point }) === true;
       this.letGo(press, event);
       if (taken) return;
     }
