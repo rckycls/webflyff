@@ -107,6 +107,21 @@ describe('Contribute Guild (CanContribute, MeritResultMsg)', () => {
     const bag = new Map<number, InventoryItem>([[9, { objectId: 9, itemId: GEM, count: 3 }], [2, { objectId: 2, itemId: STACK, count: 1 }]]);
     expect(meritItems(bag, prop).map((item) => item.objectId)).toEqual([9]);
   });
+
+  // custom (owner 2026-12-16, guild-stones): the Sunstone (2035) and Moonstone (2036) go in with the gems; the event stones (2082, 2083) do not
+  it('lists the Sunstones and Moonstones with the gems, in object order, and not the event stones', () => {
+    const stones = new Map<number, Partial<WebItemProp>>([
+      [2035, { name: 'Sunstone', packMax: 9999, kind3: 36 }], [2036, { name: 'Moonstone', packMax: 9999, kind3: 37 }],
+      [2082, { name: 'Event Sunstone', packMax: 9999, kind3: 36 }], [2083, { name: 'Event Moonstone', packMax: 9999, kind3: 37 }],
+    ]);
+    const stoneProp = (itemId: number) => (stones.get(itemId) ?? props.get(itemId)) as WebItemProp | undefined;
+    const bag = new Map<number, InventoryItem>([
+      [7, { objectId: 7, itemId: 2036, count: 40 }], [3, { objectId: 3, itemId: 2035, count: 12 }], [5, { objectId: 5, itemId: 2082, count: 5 }],
+      [6, { objectId: 6, itemId: 2083, count: 5 }], [9, { objectId: 9, itemId: GEM, count: 3 }], [2, { objectId: 2, itemId: STACK, count: 1 }],
+    ]);
+    expect(meritItems(bag, stoneProp).map((item) => item.objectId)).toEqual([3, 7, 9]);
+    expect(meritItems(null, stoneProp)).toEqual([]);
+  });
 });
 
 describe('the log lines (OnGuildBankLogList)', () => {

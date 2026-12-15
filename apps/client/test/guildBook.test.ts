@@ -106,6 +106,25 @@ describe('the guild book', () => {
     expect(book.own(OWN)!.members.get(OWN)).toMatchObject({ givePxp: 30, giveGold: 5200 });
   });
 
+  // custom (owner 2026-12-16, guild-stones): the packet carries one gift; the member's totals and the guild's points move at once
+  it('each contribution adds its gift to the member and sets the guild\'s points and level from the packet', () => {
+    const book = new GuildBook();
+    const ctx = contextOf();
+    book.setOwn(GUILD, 0);
+    book.apply(OWN_OBJECT, { type: 'guildWhole', guild: whole({ contributionPxp: 100, members: [{ ...whole().members[0]!, givePxp: 500, giveGold: 7 }] }) }, ctx);
+    const give = (pxpCount: number, penya: number, guildPxpCount: number, guildLevel: number) => book.apply(-1, {
+      type: 'guildContribution', info: { guildId: GUILD, playerId: OWN, pxpCount, penya, guildPxpCount, guildPenya: 0, guildLevel },
+    }, ctx);
+    give(1170, 0, 1270, 1); // a Sunstone: 3 Red Crystals of 390
+    expect(book.own(OWN)).toMatchObject({ contributionPxp: 1270, level: 1 });
+    expect(book.own(OWN)!.members.get(OWN)).toMatchObject({ givePxp: 1670, giveGold: 7 });
+    expect(lines(give(2340, 0, 90, 2))).toEqual(['TID_GAME_GUILDLEVELUP']); // two Moonstones lift the level and leave the rest
+    expect(book.own(OWN)).toMatchObject({ contributionPxp: 90, level: 2 });
+    expect(book.own(OWN)!.members.get(OWN)).toMatchObject({ givePxp: 4010, giveGold: 7 });
+    give(0, 1000, 90, 2);
+    expect(book.own(OWN)!.members.get(OWN)).toMatchObject({ givePxp: 4010, giveGold: 1007 });
+  });
+
   // custom (owner 2026-12-15, guild-buffs): every player is told a guild's new level, for its tier's colour
   it('another guild\'s new level draws its tags again without a line; an unknown guild\'s is nothing', () => {
     const book = new GuildBook();

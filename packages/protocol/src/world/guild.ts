@@ -187,7 +187,7 @@ export interface GuildRanking {
 export interface GuildContribution {
   guildId: number;
   playerId: number;
-  /** The member's totals after the gift. */
+  /** This gift's points and penya (`dwPxpCount`, `dwPenya`); the receiver adds them to the member's totals (`CGuild::SetContribution`). */
   pxpCount: number;
   penya: number;
   /** The guild's points and fund after it. */
