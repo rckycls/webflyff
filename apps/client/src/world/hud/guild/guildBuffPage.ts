@@ -1,6 +1,7 @@
 // custom (owner 2026-12-15, guild-buffs): the guild window's Buffs tab, a feature of this server with no Neuz window
 // (docs/superpowers/specs/2026-12-15-guild-buffs-design.md and docs/guild-buffs/guild-buffs-tab.png, outer repo). Any
 // member buys one of three buffs for the whole guild with their own penya, an hour each; the list says who bought what.
+// 2026-12-16: a buff that is up can be bought again, each purchase adding an hour to its end, up to 30 days in all.
 // The World decides every purchase (world/guildBuff.ts in @flyffweb/protocol); its answer to a tab shown and to every
 // purchase is the whole state, from which the page counts the time down itself.
 
@@ -13,6 +14,23 @@ import type { TextScrollBar } from '../resWindow';
 /** The list's room inside its border, and a row (guild-buffs-tab.png). */
 const LIST = { width: 384, height: 132 };
 const ROW = 21;
+
+/** The longest a buff may run (720 hours) and an hour, in seconds: the World refuses a purchase that would pass the first. */
+export const MAX_BUFF_SECONDS = 720 * 3600;
+const HOUR = 3600;
+
+/**
+ * What a buff that is up shows: m:ss for the last hour (the way the tab always counted), days, hours and minutes after it
+ * ("2 d 5 h 10 m left", a leading zero part left out).
+ */
+export function timeLeftText(seconds: number): string {
+  if (seconds <= HOUR) return `${Math.trunc(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} left`;
+  const days = Math.trunc(seconds / 86_400), hours = Math.trunc((seconds % 86_400) / HOUR), minutes = Math.trunc((seconds % HOUR) / 60);
+  return `${days > 0 ? `${days} d ` : ''}${hours} h ${minutes} m left`;
+}
+
+/** Whether the time left is at or over 30 days minus an hour: the World refuses a purchase that would pass 30 days, and the button goes grey there. */
+export const atMaximum = (secondsLeft: number): boolean => secondsLeft >= MAX_BUFF_SECONDS - HOUR;
 
 /** What the page needs of the guild's windows (guild/guildHud.ts). */
 export interface GuildBuffHost {
@@ -29,6 +47,10 @@ export interface GuildBuffHost {
 interface Card {
   element: HTMLElement;
   status: HTMLElement;
+  /** The time left of a buff that is up, above its button. */
+  time: HTMLElement;
+  /** The one Buy button, kept so that a press under way is not lost when its label changes. */
+  button: HTMLButtonElement | null;
   /** What the status shows now, so a frame writes only what changed. */
   shown: string;
 }
@@ -64,7 +86,7 @@ export class GuildBuffPage {
       const status = this.make('div', 'hud-guild-buff-status');
       element.append(icon, this.make('div', 'hud-guild-buff-name', banner.name),
         ...banner.effect.map((line) => this.make('div', 'hud-guild-buff-effect', line)), status);
-      return { element, status, shown: '' };
+      return { element, status, time: this.make('div', 'hud-guild-buff-left'), button: null, shown: '' };
     });
     const list = this.make('div', 'hud-guild-buff-list');
     this.rows = this.make('div', 'hud-guild-buff-rows');
@@ -108,51 +130,61 @@ export class GuildBuffPage {
     else this.shown();
   }
 
-  /** Every frame the tab is open: the times, and the buttons as the level and the penya change. */
+  /**
+   * Every frame the tab is open: the times, and the buttons as the level and the penya change. A buff that is up shows its
+   * time and a button that adds an hour ("Buy +1 hour"); at 30 days less an hour the button says "Max 30 days" and is grey.
+   */
   update(): void {
     const own = this.host.state();
     this.cards.forEach((card, i) => {
       const buff = own === null ? undefined : this.buffs?.[i];
       const locked = own !== null && buff !== undefined && own.level < buff.guildLevel;
       const left = buff === undefined ? 0 : Math.ceil((buff.endsAt - Date.now()) / 1000);
-      const kind = buff === undefined ? 'none' : left > 0 ? 'time' : locked ? 'locked' : 'buy';
-      const text = kind === 'time' ? `${Math.trunc(left / 60)}:${two(left % 60)} left`
-        : kind === 'locked' ? `Guild level ${buff!.guildLevel}`
-          : kind === 'buy' ? `Buy ${buff!.price.toLocaleString('en-US')}` : '';
-      const off = kind === 'buy' && (this.pending || own!.penya < buff!.price);
-      const key = `${kind}|${text}|${off}`;
+      const up = buff !== undefined && left > 0;
+      const kind = buff === undefined ? 'none' : up ? 'time' : locked ? 'locked' : 'buy';
+      const hasButton = kind === 'time' || kind === 'buy';
+      const maxed = up && atMaximum(left);
+      const label = !hasButton ? '' : maxed ? 'Max 30 days' : up ? 'Buy +1 hour' : `Buy ${buff!.price.toLocaleString('en-US')}`;
+      const timeText = up ? timeLeftText(left) : '';
+      const lone = kind === 'locked' ? `Guild level ${buff!.guildLevel}` : '';
+      const off = hasButton && (this.pending || maxed || locked || own!.penya < buff!.price);
+      const key = `${kind}|${timeText}|${label}|${lone}|${off}`;
       if (key === card.shown) return;
       const before = card.shown.split('|')[0];
       card.shown = key;
       card.element.toggleAttribute('data-locked', kind === 'locked');
       card.status.dataset.kind = kind;
-      if (kind !== 'buy') { card.status.textContent = text; return; }
+      if (!hasButton) { card.status.textContent = lone; return; }
       // the same button as long as it stays one, so a press under way is not lost
-      let button = before === 'buy' ? card.status.querySelector('button') : null;
-      if (button === null) {
-        button = this.doc.createElement('button');
+      if (card.button === null) {
+        const button = this.doc.createElement('button');
         button.type = 'button';
         button.addEventListener('click', () => this.press(i));
-        card.status.replaceChildren(button);
+        card.button = button;
       }
-      button.textContent = text;
-      button.disabled = off;
+      card.time.textContent = timeText;
+      if (before !== kind) card.status.replaceChildren(...(kind === 'time' ? [card.time, card.button] : [card.button]));
+      card.button.textContent = label;
+      card.button.disabled = off;
     });
   }
 
-  /** Whether buff `i` can be bought now, for the guild `guildId`. */
+  /** Whether buff `i` can be bought now, for the guild `guildId`: not at 30 days less an hour, nor too low a guild, nor too little penya. */
   private canBuy(i: number, guildId: number): boolean {
     const own = this.host.state(), buff = this.buffs?.[i];
-    return own !== null && buff !== undefined && own.guildId === guildId && !this.pending && buff.endsAt <= Date.now()
-      && own.level >= buff.guildLevel && own.penya >= buff.price;
+    if (own === null || buff === undefined || own.guildId !== guildId || this.pending) return false;
+    const left = Math.ceil((buff.endsAt - Date.now()) / 1000);
+    return own.level >= buff.guildLevel && own.penya >= buff.price && !(left > 0 && atMaximum(left));
   }
 
   private press(i: number): void {
     const guildId = this.host.state()?.guildId ?? 0;
     if (!this.canBuy(i, guildId)) return;
-    const price = this.buffs![i]!.price.toLocaleString('en-US');
-    this.host.confirm(`Buy the ${GUILD_BANNERS[i]!.name} for your whole guild for ${price} penya?`, () => {
-      // looked at again: another member may have bought it while the question was open
+    const buff = this.buffs![i]!, price = buff.price.toLocaleString('en-US'), up = buff.endsAt > Date.now();
+    const text = up ? `Add an hour to the ${GUILD_BANNERS[i]!.name} of your whole guild for ${price} penya?`
+      : `Buy the ${GUILD_BANNERS[i]!.name} for your whole guild for ${price} penya?`;
+    this.host.confirm(text, () => {
+      // looked at again: the buff may have reached its 30 days, or the penya gone, while the question was open
       if (!this.canBuy(i, guildId)) return;
       this.pending = true;
       this.host.buy(i);
