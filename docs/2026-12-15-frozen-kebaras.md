@@ -14,7 +14,7 @@ Bang's stomp.
 - Sizes follow the server's `mdlDyna.inc`: Giant Yetti 2.1, Ghost King 1.2, Iced Bang 4.0. `MoverViews.update` sets each
   mover's scale on its own holder every drawn frame. Test hook `__client.drawnHeight` (read only) gives a mover's drawn height in metres.
 - Winter: `isWinter` is true on 247 in every season (apart from `isChristmas`, which stays Madrigal only). Falling snow follows
-  the player's Weather option. Music: Kebaras' own track. Auto Play zones include 247.
+  the player's Weather option. Music: Kebaras' own track; it stays during fights (no battle track in 247). Auto Play zones include 247.
 - The Dungeons window's picture is `icons/dungeon_247.png`, made by `scripts/drawDungeonPictures.ts` (optional `frost` look).
 
 ## The stomp

@@ -407,7 +407,7 @@ export function gameOptionCommand(command: string): { option: 'trade' | 'party';
  */
 export function combatMusicOf(on: boolean, worldId: number, indoor: boolean, x: number, z: number): number | null {
   if (!on) return null;
-  if (worldId === WI_WORLD_GUILDWAR || DUNGEONS.has(worldId) || indoor) return null;
+  if (worldId === WI_WORLD_GUILDWAR || DUNGEONS.has(worldId) || worldId === WI_DUNGEON_RUN_FROZEN || indoor) return null;
   // CRect rectSaintmorning( 7535, 1846, 9283, 3134 ): left <= x < right, top <= z < bottom
   const ix = Math.trunc(x), iz = Math.trunc(z);
   if (ix >= 7535 && ix < 9283 && iz >= 1846 && iz < 3134) return BGM_BA_SAINTMORNING;
@@ -420,6 +420,8 @@ export function combatMusicOf(on: boolean, worldId: number, indoor: boolean, x: 
 /** `Resource/defineWorld.h`: WI_WORLD_GUILDWAR, WI_DUNGEON_MUSCLE, WI_DUNGEON_KRRR, WI_DUNGEON_BEAR. */
 const WI_WORLD_GUILDWAR = 202;
 const DUNGEONS: ReadonlySet<number> = new Set([210, 220, 230]);
+/** custom (owner 2026-12-15): Frozen Kebaras, our own addition (not in V15): no battle track, its own music goes on. */
+const WI_DUNGEON_RUN_FROZEN = 247;
 /** `Resource/defineSound.h`: the battle tracks. */
 const BGM_BA_FLARIS = 15;
 const BGM_BA_CRISIS = 16;
