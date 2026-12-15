@@ -362,8 +362,8 @@ const VIDEO_PHONE_TITLES: Readonly<Record<string, string>> = { videoNames: 'Name
 
 const VIDEO_CHECKS: ReadonlyArray<{ id: VideoCheck; label: string; rect: Rect; tip?: string }> = [
   // CUSTOM: V15's Item effect slider (CUSTOM2 104,128-196,144) as two checks, the second in BG effect's row (CUSTOM3)
-  { id: 'myItemGlow', label: 'My Items', rect: [104, 128, 200, 144], tip: 'The glow of your weapons and of your wing cape\'s cards.' },
-  { id: 'othersItemGlow', label: 'Others\' Items', rect: [104, 154, 200, 170], tip: 'The glow of other players\' weapons and wing cape cards.' },
+  { id: 'myItemGlow', label: 'My Items', rect: [104, 128, 200, 144], tip: 'The glow of your weapons, of a full armor set (+3 and up) and of your wing cape\'s cards.' },
+  { id: 'othersItemGlow', label: 'Others\' Items', rect: [104, 154, 200, 170], tip: 'The glow of other players\' weapons, armor sets and wing cape cards.' },
   // the right column, V15's order (CHECK1, CHECK8, CHECK6, CHECK7, then CHECK5), 26 px apart
   { id: 'zoomExpand', label: 'Expand Camera Viewpoint', rect: [288, 28, 478, 44], tip: 'Zoom the camera out further.' },
   { id: 'showMonsterName', label: 'Show Monster Name', rect: [288, 54, 478, 70] },

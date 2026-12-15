@@ -323,6 +323,8 @@ import { ANGELS, angelPercent, angelTarget, isAngelBuff } from './angel/angelRul
 import { AngelGauges, AngelLayer } from './render/AngelLayer';
 import type { AngelModel, AngelShown } from './render/AngelLayer';
 import { WeaponGlows, glowOf, weaponOption } from './render/weaponGlow';
+import { SET_PARTS, SetItemGlows, setItemLevel } from './render/setItemGlow';
+import type { SetMover } from './render/setItemGlow';
 import { NO_WING_GLOW, isWingCapeId, wingGlowFromOption, wingGlowOf } from './items/wingCards';
 import type { WingGlowLevel } from './items/wingCards';
 import { ParticleLayer } from './render/ParticleLayer';
@@ -782,6 +784,8 @@ export class WorldScreen {
   private localEvents = new Map<number, number>();
   /** 2026-11-09: the held weapons' upgrade and element glow (render/weaponGlow.ts). */
   private readonly weaponGlows = new WeaponGlows((effect) => this.effects?.play(effect), () => this.stepsRun);
+  /** 2026-12-15 (armor glow): the worn sets' glow (render/setItemGlow.ts). */
+  private readonly setGlows = new SetItemGlows((effect) => this.effects?.play(effect), () => this.stepsRun);
   /** 2026-11-27 (display-options): whether `weaponGlows` was ticked since both Item effect checks went off. */
   private glowsShown = true;
   /** 2026-11-05: the movers whose buff wings show (`m_pSfxWing`), and when they were last looked at. */
@@ -1345,7 +1349,7 @@ export class WorldScreen {
       // 2026-11-27 (display-options)
       display: () => (this.services === undefined ? null : {
         pixelRatio: this.services.renderer.getPixelRatio(), drawnLimit: this.drawnLimit(), culled: this.views?.culledCount() ?? 0,
-        zoom: this.backCamera.zoom, glows: this.weaponGlows.glowing,
+        zoom: this.backCamera.zoom, glows: this.weaponGlows.glowing, setGlows: this.setGlows.glowing,
       }),
       // custom (owner 2026-12-02, char-anim-mail): the animated face and body
       livePortraits: () => ({
@@ -4377,7 +4381,7 @@ export class WorldScreen {
     // with both off, one last empty tick ends the glow shown, and then nothing is looked at
     const mine = this.gameOptions.myItemGlow, others = this.gameOptions.othersItemGlow;
     if (!mine && !others) {
-      if (this.glowsShown) this.weaponGlows.tick([]);
+      if (this.glowsShown) { this.weaponGlows.tick([]); this.setGlows.tick([]); }
       this.glowsShown = false;
       return;
     }
@@ -4415,6 +4419,35 @@ export class WorldScreen {
     if (found.length > limit) found.sort((a, b) => a[2] - b[2]);
     const weapons = found.slice(0, limit).map(([id, glowing]): [number, GlowingWeapon[]] => [id, glowing]);
     for (let i = 0; i < Math.min(steps, 4); i++) this.weaponGlows.tick(weapons);
+    this.tickSetGlows(mine, others);
+  }
+
+  /**
+   * 2026-12-15 (armor glow): the worn sets that glow, with the same Item effect checks and limits as the weapons': the own
+   * always, another's only for the nearest `GLOW_LIMITS` of those near. A set's level is its smallest upgrade (the own
+   * items' from the bag, the others' `m_aEquipInfo[].nOption & 0xFF`).
+   */
+  private tickSetGlows(mine: boolean, others: boolean): void {
+    const world = this.world, views = this.views;
+    if (world === undefined || views === undefined) return;
+    const found: Array<[mover: SetMover, rank: number]> = [];
+    for (const [id, mover] of world.movers) {
+      const player = mover.added.player;
+      if (player === undefined || isInvisible(mover)) continue;
+      if (!(mover.isSelf ? mine : others)) continue;
+      const upgrades = SET_PARTS.map((part) => {
+        if (mover.isSelf) return this.own?.inventory?.get(this.own.equipmentObjectIds[part] ?? NULL_ID)?.abilityOption;
+        const worn = player.worn.find((w) => w.part === part);
+        return worn === undefined ? undefined : (worn.option ?? 0) & 0xff;
+      });
+      const level = setItemLevel(upgrades);
+      if (level === 0) continue;
+      const bones = views.setBones(id, WEAPON_GLOW_RANGE);
+      if (bones !== null) found.push([{ objectId: id, level, bones }, mover.isSelf ? -1 : views.rankOf(id)]);
+    }
+    const limit = GLOW_LIMITS[this.pointerKind()][this.gameOptions.crowd] + (found.some(([, rank]) => rank < 0) ? 1 : 0);
+    if (found.length > limit) found.sort((a, b) => a[1] - b[1]);
+    this.setGlows.tick(found.slice(0, limit).map(([mover]) => mover));
   }
 
   /**
