@@ -79,6 +79,8 @@ export interface CombatFxOut {
   flash(moverId: number, direction: Vec3, color?: Vec3): void;
   /** The mover's `m_nDmgCnt = 10`: its drawing shakes, a monster's. */
   shake(moverId: number): void;
+  /** `CCamera::SetQuake`: the camera shakes for `frames` frames by `size` metres (`CameraQuake`). */
+  quake(frames: number, size: number): void; // custom (owner 2026-12-15): Frozen Kebaras
 }
 
 /**
@@ -139,6 +141,7 @@ const bannerAt = (p: Vec3): Vec3 => [p[0], f32(p[1] + BANNER_RAISE), p[2]];
  * - `sfxObj`: `CDPClient::OnCreateSfxObj` (`DPClient.cpp:4038-4067`): the effect at its absolute position, with no source
  *   (`NULL_ID`), or on its mover as both source and destination (`CreateSfx( xi, vPos, idObj, vPos, idObj )`): it follows
  *   the mover, and stays where the mover was last when it goes; the mover's angle goes with it.
+ * - `stomp` (custom, owner 2026-12-15: Frozen Kebaras): the ring at the place, and the camera's quake.
  * - `swing` and `text`: nothing here (the rules played the swing; the texts are the messages window's).
  *
  * The world gives the movers as they are when the event is played: a message's at the start of the next frame, before
@@ -192,6 +195,10 @@ export function playCombatEvent(event: CombatEvent, world: CombatFxWorld, out: C
     }
     case 'sfxObj':
       playSfxObj(event, world, out);
+      return;
+    case 'stomp': // custom (owner 2026-12-15): Frozen Kebaras
+      out.effect({ xi: event.xi, pos: event.pos, scale: event.scale }, NO_PARTIES);
+      out.quake(event.quakeFrames, event.quakeSize);
       return;
     default: // swing, text
       return;

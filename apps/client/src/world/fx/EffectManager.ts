@@ -95,6 +95,7 @@ export const Xi = {
   SKILL_RAG_SUP_NATURE02: 578,
   SKILL_RAG_BOW_TRIPLESHOT03: 579,
   EVE_EVENT_FAIRYLY: 810,
+  NPCSP1DIRCIRCLE: 1614, // the ring of the Clockworks' stomp; custom (owner 2026-12-15): Frozen Kebaras
 } as const;
 
 /** The ids `CreateSfx` makes a `CSfxGenNormalDmg01` of (`CreateObj.cpp:61-64`). */

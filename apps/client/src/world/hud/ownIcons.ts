@@ -68,6 +68,7 @@ import chestPlatinum from '../../icons/chest_platinum.png';
 import chestSilver from '../../icons/chest_silver.png';
 // custom (owner 2026-12-06): the Dungeons window's picture of each dungeon, by its world (scripts/drawDungeonPictures.ts)
 import dungeonIvillis from '../../icons/dungeon_245.png';
+import dungeonFrozen from '../../icons/dungeon_247.png'; // custom (owner 2026-12-15): Frozen Kebaras
 // custom (owner 2026-12-08, "New icon for Advance Assist System", "New dedicated icon for Rebuff All button", "Make icons
 // for Stay and Follow button"): Advance Assist 3 (scripts/drawWindowIcons.ts)
 import advanceAssist from '../../icons/icon_advanceassist.png';
@@ -161,6 +162,7 @@ export const OWN_ICONS: ReadonlyMap<string, string> = new Map([
   ['ui/chest_gold.png', chestGold],
   ['ui/chest_platinum.png', chestPlatinum],
   ['ui/dungeon_245.png', dungeonIvillis], // custom (owner 2026-12-06): Ivillis (world 245), the Dungeons window's
+  ['ui/dungeon_247.png', dungeonFrozen], // custom (owner 2026-12-15): Frozen Kebaras (world 247), the Dungeons window's
   ['ui/icon_quiz.png', quiz], // custom (owner 2026-12-08): the Quiz Event and Dungeons windows'
   ['ui/bare/icon_quiz.png', quizBare],
   ['ui/icon_dungeons.png', dungeons],

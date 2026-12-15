@@ -7,13 +7,21 @@
 
 import type { Decoration } from '@flyffweb/scene';
 import { XMAS_MUSIC_FIRST } from '../../audio/soundIds';
+import { FROZEN_WORLD } from '../dungeon/frozenKebarasData'; // custom (owner 2026-12-15): Frozen Kebaras
 
 /** `SEASON_WINTER` (Resource/define.h). */
 export const SEASON_WINTER = 4;
-/** `WI_WORLD_MADRIGAL`: the only world with the look. */
+/** `WI_WORLD_MADRIGAL`: the only world with the Christmas look. */
 const MADRIGAL = 1;
 
 export const isChristmas = (season: number, worldId: number): boolean => season === SEASON_WINTER && worldId === MADRIGAL;
+
+/**
+ * Whether a world is drawn in snow (snowy trees and ground, falling snow): Madrigal at Christmas, and the frozen dungeon in
+ * every season, which has none of Madrigal's decorations and carols.
+ */
+export const isWinter = (season: number, worldId: number): boolean =>
+  isChristmas(season, worldId) || worldId === FROZEN_WORLD; // custom (owner 2026-12-15): Frozen Kebaras
 
 /** The Christmas playlist's music ids in an audio catalog (tools/make_christmas_music.ts, and any other Xmas file). */
 export const christmasTracks = (audio: { music: Record<number, unknown> }): number[] =>

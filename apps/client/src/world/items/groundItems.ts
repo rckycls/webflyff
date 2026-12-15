@@ -6,6 +6,7 @@ import type { GameData } from '../gameData';
 import type { UiArt } from '../hud/art';
 import type { GroundModels } from './groundModels';
 import { COMMON_DROP, DROP_RANGE, isCommonDrop } from './commonDrops';
+import { itemIconOf } from '../pets/petStatus';
 
 /** Accessible pickup targets follow world models; icons remain as a fallback for missing assets. */
 export class GroundItems {
@@ -27,7 +28,8 @@ export class GroundItems {
         const prop = this.data.itemProps.get(drop.item.itemId);
         button = this.doc.createElement('button'); button.type = 'button'; button.dataset.groundItem = String(id); button.dataset.silent = '';
         button.title = `${prop?.name ?? 'Item'} ×${drop.item.count}`; button.setAttribute('aria-label', `Pick up ${button.title}`);
-        if (prop?.icon) { const img = this.doc.createElement('img'); img.src = this.art.url(prop.icon); img.alt = ''; button.append(img); }
+        const icon = itemIconOf(drop.item, prop); // custom (owner 2026-12-15): Frozen Kebaras: a raised pet's goes by its level
+        if (icon) { const img = this.doc.createElement('img'); img.src = this.art.url(icon); img.alt = ''; button.append(img); }
         else button.textContent = '◆';
         let touch: { id: number; x: number; y: number } | null = null, suppressClick = false;
         button.addEventListener('pointerdown', (event) => {
