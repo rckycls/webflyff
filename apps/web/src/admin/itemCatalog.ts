@@ -78,6 +78,20 @@ export const SERVER_ONLY_ITEMS: readonly CatalogItem[] = [
   { id: 20551, name: 'Madrid Ronaldo Uniform(F)', packMax: 1, upgradable: true },
   { id: 20552, name: 'Madrid Ronaldo Shoes(F)', packMax: 1, upgradable: true },
   { id: 20553, name: 'Madrid Ronaldo Set(F)', packMax: 1, upgradable: false },
+  // custom (owner 2026-12-15): the Iced Vampire weapons, 10% stronger than the Ultimate Vampire weapons (art: tools/iced_vampire)
+  { id: 20554, name: 'Iced Vampire Blade', packMax: 1, upgradable: true },
+  { id: 20555, name: 'Iced Vampire Slayer (Physical)', packMax: 1, upgradable: true },
+  { id: 20556, name: 'Iced Vampire Slayer (Magic)', packMax: 1, upgradable: true },
+  { id: 20557, name: 'Iced Vampire Axe', packMax: 1, upgradable: true },
+  { id: 20558, name: 'Iced Vampire Two-hand Axe (Physical)', packMax: 1, upgradable: true },
+  { id: 20559, name: 'Iced Vampire Two-hand Axe (Magic)', packMax: 1, upgradable: true },
+  { id: 20560, name: 'Iced Vampire Knuckle (Physical)', packMax: 1, upgradable: true },
+  { id: 20561, name: 'Iced Vampire Knuckle (Magic)', packMax: 1, upgradable: true },
+  { id: 20562, name: 'Iced Vampire Stick', packMax: 1, upgradable: true },
+  { id: 20563, name: 'Iced Vampire Wand', packMax: 1, upgradable: true },
+  { id: 20564, name: 'Iced Vampire Staff', packMax: 1, upgradable: true },
+  { id: 20565, name: 'Iced Vampire Bow', packMax: 1, upgradable: true },
+  { id: 20566, name: 'Iced Vampire Yo-Yo', packMax: 1, upgradable: true },
 ];
 
 /** One file of FlyffWeb's converted data by its key (`data/itemProps.json`), and the fingerprinted name it has. Throws. */

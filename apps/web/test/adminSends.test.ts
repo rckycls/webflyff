@@ -29,7 +29,9 @@ it('loads the item list from the converted data, without nameless items, with th
     // custom (owner 2026-12-15): the Dodgers #17 Ohtani set
     ...Array.from({ length: 10 }, (_, i) => 20520 + i),
     // and the four soccer sets
-    ...Array.from({ length: 24 }, (_, i) => 20530 + i)]);
+    ...Array.from({ length: 24 }, (_, i) => 20530 + i),
+    // and the 13 Iced Vampire weapons
+    ...Array.from({ length: 13 }, (_, i) => 20554 + i)]);
   expect(catalog.filter((i) => i.id >= 20308 && i.id <= 20315).map((i) => i.name)).toEqual([
     'CBT Special Box (M)', 'CBT Special Box (F)', 'Wing Cape Gacha Box', 'Looter Pet Gacha Box', 'Mask & Glasses Gacha Box',
     'Starter Fashion Gacha Box (M)', 'Starter Fashion Gacha Box (F)', 'CBT Scroll Pack']);
@@ -53,6 +55,10 @@ it('searches by id first, then by name in any case', () => {
   expect(searchItems(catalog, 'cap').map((i) => i.name)).toEqual([
     'Vagrant Cap', 'Captain Hat Scroll', 'Wing Cape Gacha Box', 'Dodgers Ohtani Cap(M)', 'Dodgers Ohtani Cap(F)']);
   expect(searchItems(catalog, '')).toEqual([]);
+  // custom (owner 2026-12-15): the Iced Vampire weapons are found by name, and can carry +0 to +10
+  expect(searchItems(catalog, 'iced vampire knuckle')).toEqual([
+    { id: 20560, name: 'Iced Vampire Knuckle (Physical)', packMax: 1, upgradable: true },
+    { id: 20561, name: 'Iced Vampire Knuckle (Magic)', packMax: 1, upgradable: true }]);
 });
 
 it('sends an item within its stack and upgrade limits, marked as the panel\'s', async () => {
