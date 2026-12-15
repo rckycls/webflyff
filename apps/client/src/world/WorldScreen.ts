@@ -322,7 +322,7 @@ import { PARTS_CAP, PARTS_HAT, setHairColor, setHairMesh } from './beauty/beauty
 import { ANGELS, angelPercent, angelTarget, isAngelBuff } from './angel/angelRules';
 import { AngelGauges, AngelLayer } from './render/AngelLayer';
 import type { AngelModel, AngelShown } from './render/AngelLayer';
-import { WeaponGlows, glowOf, weaponOption } from './render/weaponGlow';
+import { WeaponGlows, weaponOption } from './render/weaponGlow';
 import { SET_PARTS, SetItemGlows, setItemLevel } from './render/setItemGlow';
 import type { SetMover } from './render/setItemGlow';
 import { NO_WING_GLOW, isWingCapeId, wingGlowFromOption, wingGlowOf } from './items/wingCards';
@@ -392,6 +392,7 @@ import { DamageNumbers, screenProjector } from './render/DamageNumbers';
 import { MoverViews } from './render/MoverViews';
 import { NameTagLayer } from './render/NameTagLayer';
 import { WorldIndicatorLayer, stunMarked } from './render/WorldIndicatorLayer';
+import { FASHION_MAIN, FASHION_OFF, handGlow } from './items/weaponFashion';
 import { beautyLook, drawnHair, lookOf, ownWorn, sexChangeLook } from './render/looks';
 import type { MoverLook } from './render/looks';
 import { MoveMark } from './render/moveMark';
@@ -2900,9 +2901,9 @@ export class WorldScreen {
         if (this.petCare?.millOpen === true) this.sayRefusal({ kind: 'say', tid: 'TID_SBEVE_NOTUSEITEM' });
         else this.itemUse!.use(id, 'bag');
       },
-      equip: (id, shift) => {
+      equip: (id, shift, place) => {
         if (!this.tradeLimit() && !this.summonAngelUse(id) && !this.beautyRefusesItem(id) &&
-          !this.takeIntoUpgradeWindow(id, shift === true)) itemActions.equip(id);
+          !this.takeIntoUpgradeWindow(id, shift === true)) itemActions.equip(id, place);
       },
       land: (id) => { this.itemUse!.land(id); }, // Piece 7 M5: the worn ride's equipment cell
       // 2026-11-05: the upgrade cursor's target, its wait and its cancel
@@ -4425,18 +4426,22 @@ export class WorldScreen {
       const glowing: GlowingWeapon[] = [];
       for (const { hand, object } of held) {
         const part = hand === 'right' ? PARTS_RWEAPON : PARTS_LWEAPON;
-        let itemId: number | undefined, option: WeaponOption;
+        // 2026-12-16 (weapon fashion, custom): a fashion shown over the weapon glows in its place
+        const over = hand === 'right' ? FASHION_MAIN : FASHION_OFF;
+        let itemId: number | undefined, fashionId: number | undefined, option: WeaponOption;
         if (mover.isSelf) {
           const item = this.own?.inventory?.get(this.own.equipmentObjectIds[part] ?? NULL_ID);
           itemId = item?.itemId;
+          fashionId = this.own?.inventory?.get(this.own.equipmentObjectIds[over] ?? NULL_ID)?.itemId;
           option = { upgrade: item?.abilityOption ?? 0, element: item?.resist ?? 0, elementLevel: item?.resistOption ?? 0 };
         } else {
           const worn = player.worn.find((w) => w.part === part);
           itemId = worn?.itemId;
+          fashionId = player.worn.find((w) => w.part === over)?.itemId;
           option = weaponOption(worn?.option ?? 0);
         }
-        const prop = itemId === undefined ? undefined : data.itemProps.get(itemId);
-        const glow = prop === undefined ? null : glowOf(prop, option);
+        const propOf = (id: number | undefined) => (id === undefined ? undefined : data.itemProps.get(id));
+        const glow = handGlow(propOf(itemId), option, propOf(fashionId));
         if (glow !== null) glowing.push({ object, glow });
       }
       if (glowing.length > 0) found.push([id, glowing, mover.isSelf ? -1 : views.rankOf(id)]);

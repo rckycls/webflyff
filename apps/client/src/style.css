@@ -2187,6 +2187,8 @@ button.hud-hideseek-icon:hover { filter: brightness(1.2); }
 .inventory-equipped-cell { position: absolute; background: none; border: 0; padding: 0; cursor: pointer; display: grid; place-items: center; }
 .inventory-equipped-cell img { position: relative; width: 32px; height: 32px; max-width: 95%; max-height: 95%; object-fit: contain; pointer-events: none; }
 .inventory-equipped-cell:hover { outline: 1px solid #e6a380; }
+/* 2026-12-16 (weapon fashion, custom): its two boxes have no place in the windows' own pictures, so they draw a frame */
+.weapon-fashion-slot { box-sizing: border-box; border: 1px solid #a8905c; border-radius: 3px; background: rgba(255, 250, 232, .72); }
 /* 2026-12-01 (owner: "Taller, 6 across"): a PC bag shows --inventory-bag-rows rows of 32 px (9, fewer on a short screen,
    never under V15's 4: inventoryWindow.ts layRows); its box, the penya, the VIP tools and Select go down 32 px for each row
    past 4. The phone's rules below keep their own sizes (6 rows). */

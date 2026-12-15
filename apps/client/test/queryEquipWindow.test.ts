@@ -12,7 +12,10 @@ const ART = { url: (key: string) => key, sheets: null };
 const BOW = itemProp({ id: 30, name: 'Bow', kind1: 1, kind2: 2, kind3: 7, handed: 2, part: 10, icon: 'bow.dds' });
 const RING = itemProp({ id: 40, name: 'Ring', kind2: 21, part: 20, icon: 'ring.dds' });
 const HAT = itemProp({ id: 50, name: 'Fashion Hat', part: 26, icon: 'hat.dds' });
+const FASHION = itemProp({ id: 20750, name: 'Sword Fashion', kind3: 150, part: 17, icon: 'fas.dds' });
+const GLOVES = itemProp({ id: 60, name: 'Gloves', part: 4, icon: 'glove.dds' });
 const PROPS = new Map([
+  [FASHION.id, FASHION], [GLOVES.id, GLOVES],
   [WOODEN_SWORD.id, { ...WOODEN_SWORD, icon: 'sword.dds' }], [SUIT.id, { ...SUIT, icon: 'suit.dds' }],
   [BOW.id, BOW], [RING.id, RING], [HAT.id, HAT],
 ]);
@@ -51,8 +54,8 @@ describe('QueryEquipWindow', () => {
     expect(w.frame.element.style.height).toBe('284px');
     const model = w.frame.element.querySelector<HTMLElement>('.hud-query-equip-model')!;
     expect([model.style.left, model.style.top, model.style.width, model.style.height]).toEqual(['54px', '32px', '120px', '174px']);
-    // 19 slots, empty ones disabled
-    expect(w.frame.element.querySelectorAll('.hud-query-equip-slot')).toHaveLength(19);
+    // 19 slots and the two weapon fashion ones (2026-12-16), empty ones disabled
+    expect(w.frame.element.querySelectorAll('.hud-query-equip-slot')).toHaveLength(21);
     expect(slot(w, 10).disabled).toBe(true);
   });
 
@@ -76,6 +79,16 @@ describe('QueryEquipWindow', () => {
     // the expired hat tinted
     expect(icon(26).querySelector('.hud-query-equip-expired')).not.toBeNull();
     expect(icon(10).querySelector('.hud-query-equip-expired')).toBeNull();
+  });
+
+  it('weapon fashion (custom, 2026-12-16): a box of its own for each, the gauntlets still in theirs', () => {
+    const w = make();
+    w.open(target([{ part: 4, itemId: GLOVES.id, flag: 0 }, { part: 17, itemId: FASHION.id, flag: 0 }]), []);
+    expect(slot(w, 4).getAttribute('aria-label')).toBe('Gloves');
+    expect(slot(w, 17)).not.toBe(slot(w, 4));
+    expect(slot(w, 17).getAttribute('aria-label')).toBe('Sword Fashion');
+    expect(slot(w, 18).getAttribute('aria-label')).toBe('Weapon Fashion (off): empty');
+    expect(slot(w, 18).disabled).toBe(true);
   });
 
   it('a two-handed weapon\'s copy in the left hand at alpha 100', () => {

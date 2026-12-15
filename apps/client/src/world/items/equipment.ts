@@ -6,7 +6,9 @@ export function fitsEquipmentSlot(prop: Pick<WebItemProp, 'part' | 'handed'> | u
   if (prop.part === part) return true;
   if ((part === 21 && prop.part === 20) || (part === 23 && prop.part === 22)) return true;
   if (part === 9 && prop.part === 10 && prop.handed === 1) return true;
-  return [[6, 14], [2, 15], [4, 17], [5, 18]].some((family) => family.includes(part) && family.includes(prop.part));
+  // 2026-12-16 (weapon fashion, custom): 17 and 18 (the unused second gauntlets and boots) are the fashions' places
+  if (part === 18 && prop.part === 17) return true;
+  return [[6, 14], [2, 15]].some((family) => family.includes(part) && family.includes(prop.part));
 }
 
 /** MoverEquip.cpp:471-520,702-710: incoming nPart is preserved on the wire, often -1. */

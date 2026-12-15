@@ -3,7 +3,8 @@
 // fits (Source/_Common/WeaponFashionRules.h); a fashion left on by a full bag is not drawn.
 
 import type { WebItemProp } from '@flyffweb/formats';
-import type { WeaponOption } from '../render/weaponGlow';
+import type { Glow, WeaponOption } from '../render/weaponGlow';
+import { glowOf } from '../render/weaponGlow';
 
 /** The body places: `PARTS_HAND2` over the right hand's weapon, `PARTS_FOOT2` over the left one or the shield. */
 export const FASHION_MAIN = 17;
@@ -39,3 +40,18 @@ export function fashionGlow(fashion: Pick<WebItemProp, 'referTarget2'>): { optio
     referStat1: code >= 100000 ? 2 : 0, // WEAPON_ULTIMATE
   };
 }
+
+/** The glow of the weapon in a hand: its own, or that of the fashion shown over it and nothing else. */
+export function handGlow(real: WebItemProp | undefined, option: WeaponOption, fashion: WebItemProp | undefined): Glow | null {
+  if (real === undefined) return null;
+  const shown = shownFashion(real, fashion);
+  if (shown === undefined) return glowOf(real, option);
+  const fixed = fashionGlow(shown);
+  return glowOf({ referStat1: fixed.referStat1 }, fixed.option);
+}
+
+/** The boxes of both equipment windows: in the lower corners of the character's picture, the only free room there. */
+export const FASHION_BOXES = [
+  { part: FASHION_MAIN, x: 52, y: 178, size: 28, name: 'Weapon Fashion (main)' },
+  { part: FASHION_OFF, x: 148, y: 178, size: 28, name: 'Weapon Fashion (off)' },
+] as const;

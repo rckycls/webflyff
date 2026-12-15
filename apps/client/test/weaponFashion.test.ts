@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { WornPart } from '@flyffweb/protocol';
 import type { WebItemProp } from '@flyffweb/formats';
 import { lookKey } from '../src/world/beauty/beautyPictures';
-import { equipmentPart } from '../src/world/items/equipment';
-import { fashionGlow, isWeaponFashion, shownFashion, weaponType } from '../src/world/items/weaponFashion';
+import { equipmentPart, fitsEquipmentSlot } from '../src/world/items/equipment';
+import { fashionGlow, handGlow, isWeaponFashion, shownFashion, weaponType } from '../src/world/items/weaponFashion';
 import { beautyLook, heldModels, lookOf, ownWorn, sexChangeLook } from '../src/world/render/looks';
 import { glowOf } from '../src/world/render/weaponGlow';
 import { MI_MALE, addedPlayer, gameDataOf, moverFrom, webMoverOf } from './helpers/movers';
@@ -123,5 +123,33 @@ describe('the server\'s equip messages', () => {
     expect(equipmentPart(prop(FAS_SWO), OFF, true, 7, none)).toBe(OFF);
     expect(equipmentPart(prop(FAS_SWO), MAIN, true, 7, none)).toBe(MAIN);
     expect(equipmentPart(prop(FAS_SWO), -1, false, 7, none, OFF)).toBe(OFF);
+  });
+});
+
+describe('the boxes', () => {
+  it('take weapon fashions alone: the gauntlet and boots boxes no more, and a shield fashion only the off one', () => {
+    expect(fitsEquipmentSlot({ part: 17, handed: -1 }, 4)).toBe(false);
+    expect(fitsEquipmentSlot({ part: 17, handed: -1 }, 17)).toBe(true);
+    expect(fitsEquipmentSlot({ part: 17, handed: -1 }, 18)).toBe(true);
+    expect(fitsEquipmentSlot({ part: 18, handed: -1 }, 18)).toBe(true);
+    expect(fitsEquipmentSlot({ part: 18, handed: -1 }, 17)).toBe(false);
+    expect(fitsEquipmentSlot({ part: 18, handed: -1 }, 5)).toBe(false);
+    expect(fitsEquipmentSlot({ part: 4, handed: -1 }, 17)).toBe(false);
+  });
+});
+
+describe('the glow of a hand', () => {
+  const plus10 = { upgrade: 10, element: 0, elementLevel: 0 }, plain = { upgrade: 0, element: 0, elementLevel: 0 };
+  const glowing = fashion(FAS_SWO, 2, MAIN, { referTarget2: 100010 });
+  it('is the fashion\'s: none over a +10 sword when it has none, the Ultimate +10 over a plain one when it has that', () => {
+    expect(handGlow(prop(SWORD), plus10, prop(FAS_SWO))).toBeNull();
+    expect(handGlow(prop(SWORD), plain, glowing)).toEqual(glowOf({ referStat1: 2 }, plus10));
+  });
+  it('is the weapon\'s without a fashion, or under one of another type', () => {
+    const own = glowOf(prop(SWORD), plus10);
+    expect(own).not.toBeNull();
+    expect(handGlow(prop(SWORD), plus10, undefined)).toEqual(own);
+    expect(handGlow(prop(SWORD), plus10, prop(FAS_AXE))).toEqual(own);
+    expect(handGlow(undefined, plus10, glowing)).toBeNull();
   });
 });

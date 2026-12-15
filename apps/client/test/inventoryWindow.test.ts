@@ -87,6 +87,31 @@ describe('inventory window', () => {
     ui.dispose();
   });
 
+  it('weapon fashion (custom, 2026-12-16): a box of its own for each, and a drop on one asks for its place', () => {
+    const FASHION = 20750, itemProps = new Map(ownGameData().itemProps);
+    itemProps.set(FASHION, itemProp({ id: FASHION, name: 'Sword Fashion', kind3: 150, part: 17 }));
+    const data = ownGameData({ itemProps });
+    const own = newVagrant(1, STARTER_EQUIPMENT, data), equip = vi.fn();
+    own.inventory!.set(10, { objectId: 10, itemId: FASHION, count: 1 });
+    own.inventory!.set(43, { objectId: 43, itemId: FASHION, count: 1 });
+    own.equipmentObjectIds[17] = 43;
+    const ui = new InventoryWindow({ url: () => '', sheets: null }, data, {
+      use: vi.fn(), equip, drop: vi.fn(), move: vi.fn(), shortcut: vi.fn(),
+    });
+    document.body.append(ui.frame.element); ui.toggle(own);
+    const box = (part: number): HTMLButtonElement => ui.frame.element.querySelector(`[data-equipment-part="${part}"]`)!;
+    expect(box(17).getAttribute('aria-label')).toBe('Equipped Sword Fashion');
+    expect(box(18).getAttribute('aria-label')).toBe('Empty Weapon Fashion (off) slot');
+    expect(box(18).title).toBe('Weapon Fashion (off)');
+    expect(box(4)).not.toBeNull();
+    expect(box(5)).not.toBeNull();
+    const bag = ui.frame.element.querySelector(`[data-bag-slot="${own.inventorySlots.indexOf(10)}"]`)!;
+    bag.dispatchEvent(new Event('dragstart', { bubbles: true }));
+    box(18).dispatchEvent(new Event('drop', { bubbles: true, cancelable: true }));
+    expect(equip).toHaveBeenCalledWith(10, false, 18);
+    ui.dispose();
+  });
+
   // custom (owner 2026-12-10, docs/superpowers/specs/2026-12-10-gear-rarity-glow-design.md): the rarity light
   it('custom (owner 2026-12-10): rarity light classes on bag and worn cells', () => {
     const itemProps = new Map(ownGameData().itemProps);

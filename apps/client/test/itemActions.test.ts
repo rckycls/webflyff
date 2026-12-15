@@ -15,6 +15,12 @@ describe('item actions', () => {
     expect(own.inventory!.get(6)?.count).toBe(2);
     expect(actions.equip(6)).toBe(true);
     expect(sender.sendEquipItem).toHaveBeenCalledWith(6, -1);
+    // weapon fashion (2026-12-16): dropped on a box, it asks for that place; a worn item still names its own
+    expect(actions.equip(6, 18)).toBe(true);
+    expect(sender.sendEquipItem).toHaveBeenLastCalledWith(6, 18);
+    own.equipmentObjectIds[17] = 6;
+    expect(actions.equip(6, 18)).toBe(true);
+    expect(sender.sendEquipItem).toHaveBeenLastCalledWith(6, 17);
   });
   it('approaches one drop at a time and only advances the nearby queue after removal or timeout', () => {
     const own = newVagrant();
