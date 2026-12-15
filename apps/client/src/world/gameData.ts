@@ -26,6 +26,7 @@ import type { ItemEtc } from './items/itemTooltip';
 import { withCfCapeParts, withCfCapes } from './items/cfCapes';
 import { withAuroraSetParts, withAuroraSets } from './items/auroraSets'; // custom (owner 2026-12-15)
 import { withDodgersSet, withDodgersSetParts } from './items/dodgersSet'; // custom (owner 2026-12-15)
+import { withSnowyRudolf, withSnowyRudolfParts } from './items/snowyRudolf'; // custom (owner 2026-12-16)
 import { withSoccerSetParts, withSoccerSets } from './items/soccerSets'; // custom (owner 2026-12-15)
 import { withGuildBanners } from './items/guildBanners'; // custom (owner 2026-12-15, guild-buffs)
 import { withGroundMount } from './mount/groundMount';
@@ -207,7 +208,7 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
   return withMocoPet(withSaintCircus(withFrozenKebaras(withExFloor(withRunDungeonMovers(withRunDungeonWorlds({
     movers: new Map(movers.map((mover) => [mover.index, withLaterColumns(mover)])),
     // custom (owner 2026-12-14): with the worn parts of cFlyFF's capes (`items/cfCapes.ts`)
-    items: withAuroraSetParts(withSoccerSetParts(withDodgersSetParts(withCfCapeParts(new Map(items.map((item) => [item.id, withHides(item)])))))),
+    items: withSnowyRudolfParts(withAuroraSetParts(withSoccerSetParts(withDodgersSetParts(withCfCapeParts(new Map(items.map((item) => [item.id, withHides(item)]))))))),
     // custom (owner 2026-12-07): with Hide and Seek's Openg, an NPC only the server's Resource has (`hideSeek/hideSeekData.ts`);
     // custom (owner 2026-12-12/13) and the Christmas exchange's Santa (`xmas/xmasData.ts`)
     npcs: withXmasSanta(withHideSeekNpc(new Map(npcs.map((npc) => [npc.key.toLowerCase(), npc])))),
@@ -224,8 +225,8 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
     // characters' Blinkwings (`items/starterBlinkwings.ts`) and the cFlyFF capes (`withCfCapes`); custom (owner
     // 2026-12-12/13) and Ornaments, Holly and Mistletoe (`xmas/xmasData.ts`); custom (owner 2026-12-15, guild-buffs) and
     // the guild buffs' three banners (`items/guildBanners.ts`)
-    itemProps: withAuroraSets(withGuildBanners(withSoccerSets(withDodgersSet(withXmasItems(withCfCapes(withStarterBlinkwings(withCbtBoxes(withNewScrolls(withHideSeekBoxes(withQuizGacha(withVoteScrolls(withWingCards(withCraftStone(
-      withGroundMount(new Map(itemProps.map((prop) => [prop.id, withPackMax(prop)]))))))))))))))))),
+    itemProps: withSnowyRudolf(withAuroraSets(withGuildBanners(withSoccerSets(withDodgersSet(withXmasItems(withCfCapes(withStarterBlinkwings(withCbtBoxes(withNewScrolls(withHideSeekBoxes(withQuizGacha(withVoteScrolls(withWingCards(withCraftStone(
+      withGroundMount(new Map(itemProps.map((prop) => [prop.id, withPackMax(prop)])))))))))))))))))),
     jobs: jobs.map(withTitle),
     exp: exp.map((row) => ({
       exp1: BigInt(row.exp1), exp2: BigInt(row.exp2), lpPoint: row.lpPoint, limitExp: BigInt(row.limitExp),
