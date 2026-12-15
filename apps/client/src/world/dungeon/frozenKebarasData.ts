@@ -63,9 +63,10 @@ const AMINUS_CHEST = 25;
 
 /**
  * Iced Bang's motions: Giant Bang's, with `MTI_ATK4` (26), which mdlDyna.inc gives it alone, the first swing's file. The
- * stomp's hit frame is that motion's (a mover without the motion stands, and never hits).
+ * stomp's hit frame is that motion's (a mover without the motion stands, and never hits). The Queen Popcrank's (Saint
+ * Morning Circus, saintCircusData.ts) are made the same way.
  */
-const bangMotions = (motions: WebMover['motions']): WebMover['motions'] =>
+export const stompMotions = (motions: WebMover['motions']): WebMover['motions'] =>
   motions['23'] === undefined ? motions : { ...motions, '26': motions['23'] };
 
 /** The game data with the dungeon's world, monsters and chests. `hasAsset` says whether the asset index has a key. */
@@ -78,7 +79,7 @@ export function withFrozenKebaras(data: GameData, hasAsset: (key: string) => boo
     data.movers.set(mover.index, {
       ...row, index: mover.index, name: mover.name, level: mover.level, rank: mover.rank, addHp: mover.hp, expValue: mover.exp,
       element: mover.element, speed: SPEED, belligerence: BELLIGERENCE, killable: 1,
-      motions: mover.index === ICED_BANG ? bangMotions(row.motions) : row.motions,
+      motions: mover.index === ICED_BANG ? stompMotions(row.motions) : row.motions,
       model: hasAsset(mover.model) ? mover.model : row.model,
     });
   }

@@ -40,6 +40,13 @@ describe('Christmas Madrigal', () => {
     expect(isWinter(SEASON_WINTER, 245)).toBe(false);
   });
 
+  test('Saint Morning Circus (248) has no snow, in winter either: a warm dusk', () => {
+    // custom (owner 2026-12-15): Saint Morning Circus
+    expect(isWinter(0, 248)).toBe(false);
+    expect(isWinter(SEASON_WINTER, 248)).toBe(false);
+    expect(isChristmas(SEASON_WINTER, 248)).toBe(false);
+  });
+
   test('Weather Off draws no snow, Low less than Normal, a touch screen fewer', () => {
     expect(snowflakes(0, false)).toBe(0);
     expect(snowflakes(1, false)).toBeGreaterThan(0);

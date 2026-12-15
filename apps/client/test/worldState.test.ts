@@ -1556,9 +1556,11 @@ describe('WorldState: the other fight messages', () => {
   it("Iced Bang's fourth swing is a stomp: the ring and the quake at its feet, and no hit for the one it swings at", () => {
     // custom (owner 2026-12-15): Frozen Kebaras; the World sends the damage of the stomp to each player by itself
     const ICED_BANG = 1195;
+    const QUEEN_POPCRANK = 1204; // custom (owner 2026-12-15): Saint Morning Circus: the same stomp
     const swing = (index: number, message: number): CombatEvent[] => {
       const { world, data } = combatWorld();
       data.movers.set(ICED_BANG, webMoverOf({ index: ICED_BANG, name: 'Iced Bang', addHp: 3_000_000, killable: 1, belligerence: 12, atk1: AIBATT_ATK1 }));
+      data.movers.set(QUEEN_POPCRANK, webMoverOf({ index: QUEEN_POPCRANK, name: 'Queen Popcrank', addHp: 3_000_000, killable: 1, belligerence: 12, atk1: AIBATT_ATK1 }));
       add(world, npcOf(MONSTER, index, '', { pos: [103, 0, 101], hitPoint: 100, state: ObjSta.STAND, belligerence: 12 }));
       const monster = world.movers.get(MONSTER)!;
       world.apply(MONSTER, { type: 'meleeAttack', message, targetId: OWN_ID, param2: 0, param3: 0x00010000 });
@@ -1574,6 +1576,10 @@ describe('WorldState: the other fight messages', () => {
       { kind: 'stomp', xi: 1614, pos: [103, 0, 101], scale: 2, quakeFrames: 60, quakeSize: 1.5 },
     ]);
     expect(swing(ICED_BANG, ActMsg.ATK1)).toEqual(normal);
+    expect(swing(QUEEN_POPCRANK, ActMsg.ATK4)).toEqual([
+      { kind: 'stomp', xi: 1614, pos: [103, 0, 101], scale: 2, quakeFrames: 60, quakeSize: 1.5 },
+    ]);
+    expect(swing(QUEEN_POPCRANK, ActMsg.ATK1)).toEqual(normal);
     expect(swing(AIBATT, ActMsg.ATK4)).toEqual(normal);
   });
 

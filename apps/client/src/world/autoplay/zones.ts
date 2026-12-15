@@ -16,6 +16,7 @@ export const FARM_BLOCKED_WORLDS: ReadonlySet<number> = new Set([
   211, // WI_WORLD_QUIZ
   245, // WI_DUNGEON_RUN_IVILLIS (the daily dungeon's run)
   247, // WI_DUNGEON_RUN_FROZEN (the weekly dungeon's run); custom (owner 2026-12-15): Frozen Kebaras
+  248, // WI_DUNGEON_RUN_CIRCUS (the second weekly dungeon's run); custom (owner 2026-12-15): Saint Morning Circus
   ...range(241, 244), // WI_WORLD_GUILDWAR1TO1_0 .. _L (1:1 guild war)
 ]);
 
