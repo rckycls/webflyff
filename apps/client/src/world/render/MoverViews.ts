@@ -11,7 +11,7 @@
 // went past a hit frame of a swing. In combat a player plays its weapon's set of each motion (`motionFor`). A hit
 // flashes a model and shakes a monster's drawing (`sparks.ts`): `flash` and `shake`, stepped with the rules.
 
-import { attachHeld, geometryBytes, handPosition } from '@flyffweb/scene';
+import { attachHeld, boneJoint, geometryBytes, handBones, handPosition } from '@flyffweb/scene';
 import type { AssembledCharacter, CharacterLevel, LoopedMotion, ModelBox, Overlay } from '@flyffweb/scene';
 import { toWebPosition } from '@flyffweb/formats';
 import type { MotionEvents, Vec3, WebItemProp, WebMover } from '@flyffweb/formats';
@@ -50,6 +50,7 @@ import type { SparkInfo, SparkUniforms } from './sparks';
 import { playWing } from './wingCapes';
 import type { WingMotion, WingPlaying } from './wingCapes';
 import { NO_WING_GLOW } from '../items/wingCards';
+import type { SetBones } from './setItemGlow';
 import type { WingGlowLevel } from '../items/wingCards';
 
 /** `m_fBlendWeight += 0.05f` a frame move (`CModelObject::FrameMove`, `ModelObject.cpp:1749-1754`): 20 steps of blending. */
@@ -1098,6 +1099,27 @@ export class MoverViews {
     if (!view.mover.isSelf && view.rank > within * within) return [];
     return view.held.flatMap((held) => (held.hand && held.item.parent !== null ? [{ hand: held.hand, object: held.item }] : []));
   }
+
+  /**
+   * 2026-12-15 (armor glow): a mover's body for the set glow's effects, null when its model is not there, the frame does not
+   * draw it (`cull`), or it is farther than `within` metres from the camera's focus (the own is always near). The same object
+   * for as long as the model lasts.
+   */
+  setBones(objectId: number, within = Infinity): SetBones | null {
+    const view = this.views.get(objectId);
+    if (view === undefined || view.model === null || view.culled) return null;
+    if (!view.mover.isSelf && view.rank > within * within) return null;
+    const model = view.model;
+    let bones = this.bodies.get(model);
+    if (bones === undefined) {
+      bones = { joint: (index) => boneJoint(model, index), hands: handBones(model) };
+      this.bodies.set(model, bones);
+    }
+    return bones;
+  }
+
+  /** 2026-12-15: `setBones`' objects, by model. */
+  private readonly bodies = new WeakMap<AssembledCharacter, SetBones>();
 
   /**
    * 2026-11-27 (weapon glow): how near a mover's view was to the camera's focus at the last `cull`, as the square of the

@@ -159,3 +159,17 @@ function bodyMesh(object: Object3D): SkinnedMesh | null {
   }
   return null;
 }
+
+/**
+ * 2026-12-15 (armor glow): the joint of bone `index` of the character's skeleton (`CModelObject::GetMatrixBone`), null when
+ * the character has no such bone. For effects that follow the body, as the set item glow's (`CSfxPartsLinkShoulder`).
+ */
+export function boneJoint(character: AssembledCharacter, index: number): Object3D | null {
+  return bodyMesh(character.root)?.skeleton.bones[index] ?? null;
+}
+
+/** 2026-12-15: the right and left hand's bone indices (`GetRHandIdx`, `GetLHandIdx`); null for a skeleton without grips. */
+export function handBones(character: AssembledCharacter): { right: number; left: number } | null {
+  const { grips } = character;
+  return grips === null ? null : { right: grips.rHand, left: grips.lHand };
+}

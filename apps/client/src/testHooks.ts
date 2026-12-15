@@ -137,7 +137,7 @@ export interface ClientHooks {
    * 2026-11-27 (display-options): what the Video page sets, as drawn: the renderer's pixel ratio, the most movers a frame
    * draws and how many it left out, the camera's zoom (`m_fZoom`), the weapon glow effects playing.
    */
-  display?(): { pixelRatio: number; drawnLimit: number; culled: number; zoom: number; glows: number } | null;
+  display?(): { pixelRatio: number; drawnLimit: number; culled: number; zoom: number; glows: number; setGlows: number } | null;
   /**
    * Custom (owner 2026-12-02, char-anim-mail): the status window's face and the bag's body as animated
    * (render/livePortrait.ts): whether each holds a model now, and how many of its pictures were read back so far.
