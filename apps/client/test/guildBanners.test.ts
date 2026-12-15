@@ -4,6 +4,7 @@ import type { WebItemProp } from '@flyffweb/formats';
 import { describe, expect, it } from 'vitest';
 import { GUILD_BANNERS, withGuildBanners } from '../src/world/items/guildBanners';
 import { OWN_ICONS } from '../src/world/hud/ownIcons';
+import { buildSearchIndex } from '../src/world/directory/directoryData';
 
 const lord = (id: number, extra: Partial<WebItemProp> = {}): WebItemProp => ({
   id, name: `Lord's ${id}`, description: 'The Lord\'s', kind3: 50, destParams: [-1, -1, -1], adjParams: [-1, -1, -1],
@@ -36,5 +37,10 @@ describe('the guild banners', () => {
   it('each icon is one of FlyffWeb\'s own', () => {
     expect(GUILD_BANNERS.map((banner) => banner.icon)).toEqual(['harvest', 'battle', 'kinship'].map((n) => `ui/ownitem/gbuff_${n}.png`));
     for (const { icon } of GUILD_BANNERS) expect(OWN_ICONS.get(icon)).toMatch(/gbuff_[a-z]+\.png$/);
+  });
+
+  it('are not in the Item Directory: nobody can own one', () => {
+    const props = withGuildBanners(catalog(lord(20019), lord(20020), lord(20021)));
+    expect(buildSearchIndex(props, null).map((entry) => entry.id)).toEqual([20019, 20020, 20021]);
   });
 });

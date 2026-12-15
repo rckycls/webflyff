@@ -6,6 +6,7 @@
 import { ITEM_DIRECTORY_KEY, dropRoll, itemChanceFactor } from '@flyffweb/formats';
 import type { WebDirMonster, WebDirSource, WebDirSpawn, WebItemDirectory, WebItemProp } from '@flyffweb/formats';
 import type { AssetStore } from '@flyffweb/scene';
+import { GUILD_BANNERS } from '../items/guildBanners';
 
 /**
  * The catalog, or null when the asset index lacks it (said through `report`, with what to run) or it cannot be downloaded or
@@ -50,7 +51,8 @@ export function buildSearchIndex(
   const entries: SearchEntry[] = [];
   const worldWide = new Set(directory?.events.map((e) => e.item) ?? []);
   // 2026-12-02 (owner): an item only a GM boss or a GM event gives is not listed
-  const hidden = new Set(directory?.hidden ?? []);
+  // nor a guild buff's banner (2026-12-15): nobody can own one
+  const hidden = new Set([...(directory?.hidden ?? []), ...GUILD_BANNERS.map((banner) => banner.item)]);
   for (const prop of itemProps.values()) {
     const name = prop.name.trim();
     if (name === '' || name === '0' || /^[=*-]+$/.test(name) || hidden.has(prop.id)) continue;
