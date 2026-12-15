@@ -1553,6 +1553,30 @@ describe('WorldState: the other fight messages', () => {
     expect([monster.act.paused, self.act.paused]).toEqual([0, 0]);
   });
 
+  it("Iced Bang's fourth swing is a stomp: the ring and the quake at its feet, and no hit for the one it swings at", () => {
+    // custom (owner 2026-12-15): Frozen Kebaras; the World sends the damage of the stomp to each player by itself
+    const ICED_BANG = 1195;
+    const swing = (index: number, message: number): CombatEvent[] => {
+      const { world, data } = combatWorld();
+      data.movers.set(ICED_BANG, webMoverOf({ index: ICED_BANG, name: 'Iced Bang', addHp: 3_000_000, killable: 1, belligerence: 12, atk1: AIBATT_ATK1 }));
+      add(world, npcOf(MONSTER, index, '', { pos: [103, 0, 101], hitPoint: 100, state: ObjSta.STAND, belligerence: 12 }));
+      const monster = world.movers.get(MONSTER)!;
+      world.apply(MONSTER, { type: 'meleeAttack', message, targetId: OWN_ID, param2: 0, param3: 0x00010000 });
+      world.takeChanges();
+      hitFrames(monster, [0]);
+      world.step();
+      return world.takeChanges().combat;
+    };
+    const normal = [
+      spark(OWN_ID, MONSTER), { kind: 'attackerHit', attackerId: MONSTER, victimId: OWN_ID, weapon: AIBATT_ATK1 }, spark(MONSTER, OWN_ID),
+    ];
+    expect(swing(ICED_BANG, ActMsg.ATK4)).toEqual([
+      { kind: 'stomp', xi: 1614, pos: [103, 0, 101], scale: 2, quakeFrames: 60, quakeSize: 1.5 },
+    ]);
+    expect(swing(ICED_BANG, ActMsg.ATK1)).toEqual(normal);
+    expect(swing(AIBATT, ActMsg.ATK4)).toEqual(normal);
+  });
+
   it('a monster whose dwAtk1 is `=` (NULL_ID) attacks with no item: GetActiveHandItemProp gives none', () => {
     const { world } = combatWorld();
     add(world, npcOf(MONSTER, AIBATT_TWIN, '', { pos: [101, 0, 100], hitPoint: 200, state: ObjSta.STAND, belligerence: 3 }));

@@ -284,6 +284,26 @@ describe('DungeonWindow (custom, owner 2026-12-01)', () => {
     expect(w.element.querySelectorAll('[data-member]').length).toBe(0);
   });
 
+  it('2026-12-15: with two dungeons, Enter belongs to the dungeon of the ready check; the status names it', () => {
+    const FROZEN: DungeonEntry = { ...IVILLIS, worldId: 247, name: 'Frozen Kebaras', kind: 'weekly' };
+    const h = host({ inParty: true, isLeader: true });
+    const w = open(h);
+    w.setList([IVILLIS, FROZEN], 0);
+    w.element.dispatchEvent(new Event('pointerdown'));
+    w.setReady({ open: true, worldId: 245, leaderId: 1, leaderName: 'Lead', secondsLeft: 24, canEnter: true, difficulty: 2, members: [] });
+    expect(w.window.control('WIDC_STATIC2').textContent).toBe('Ready check: Ivillis Dungeon (Hard): 24 s - everyone is ready');
+    expect(lit(w)).toBe(true);
+    rows(w)[1]!.click(); // the other dungeon is chosen
+    expect(lit(w)).toBe(false);
+    h.calls.length = 0;
+    button(w, 'WIDC_ENTER').click();
+    expect(h.calls).toEqual([]);
+    rows(w)[0]!.click(); // the check's dungeon again
+    expect(lit(w)).toBe(true);
+    button(w, 'WIDC_ENTER').click();
+    expect(h.calls).toEqual([['enter', 245, 2]]);
+  });
+
   it('Return shows only with a run to return to; Leave only while inside a run', () => {
     const h = host();
     const w = open(h);

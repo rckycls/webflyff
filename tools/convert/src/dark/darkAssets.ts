@@ -187,12 +187,12 @@ export function snowDds(bytes: Uint8Array, file: string): Uint8Array {
 }
 
 /** A colour change: of a DXT end colour, and of an uncompressed pixel's r, g, b (each with its own maximum). */
-interface Recolor {
+export interface Recolor {
   c565: (c: number) => number;
   pixel: (values: number[], maxes: number[]) => number[];
 }
 
-function recolorDds(bytes: Uint8Array, recolor: Recolor, file: string): Uint8Array {
+export function recolorDds(bytes: Uint8Array, recolor: Recolor, file: string): Uint8Array {
   const out = new Uint8Array(bytes);
   const view = new DataView(out.buffer, out.byteOffset, out.byteLength);
   if (out.byteLength < HEADER_BYTES || view.getUint32(0, true) !== MAGIC || view.getUint32(4, true) !== 124) {

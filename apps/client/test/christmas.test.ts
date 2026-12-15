@@ -1,7 +1,7 @@
 // Custom (owner 2026-12-14): Christmas Madrigal's switch, snowflake count and decoration list (winter/christmas.ts).
 import { describe, expect, test } from 'vitest';
 import { winterTexture } from '@flyffweb/scene';
-import { CHRISTMAS_DECORATIONS, SEASON_WINTER, christmasTracks, isChristmas, isManilaNight, snowflakes } from '../src/world/winter/christmas';
+import { CHRISTMAS_DECORATIONS, SEASON_WINTER, christmasTracks, isChristmas, isManilaNight, isWinter, snowflakes } from '../src/world/winter/christmas';
 
 describe('Christmas Madrigal', () => {
   test('only Madrigal in the server\'s winter', () => {
@@ -28,6 +28,16 @@ describe('Christmas Madrigal', () => {
     expect(christmasTracks(music('xmas01_a', 'xmas02_b'))).toEqual({ day: [9001, 9002], night: [9001, 9002] });
     expect(christmasTracks(music('xmasday01_a'))).toEqual({ day: [9001], night: [9001] });
     expect(christmasTracks(music())).toEqual({ day: [], night: [] });
+  });
+
+  test('Frozen Kebaras (247) has the snow in every season, but is not Christmas Madrigal: no decorations, no carols', () => {
+    // custom (owner 2026-12-15): Frozen Kebaras
+    expect(isWinter(0, 247)).toBe(true);
+    expect(isWinter(SEASON_WINTER, 247)).toBe(true);
+    expect(isChristmas(SEASON_WINTER, 247)).toBe(false);
+    expect(isWinter(SEASON_WINTER, 1)).toBe(true);
+    expect(isWinter(0, 1)).toBe(false);
+    expect(isWinter(SEASON_WINTER, 245)).toBe(false);
   });
 
   test('Weather Off draws no snow, Low less than Normal, a touch screen fewer', () => {

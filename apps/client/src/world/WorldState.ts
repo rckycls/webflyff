@@ -7,6 +7,7 @@ import type { MissileClass, MissileLaunch } from './combat/missiles';
 import { BUFF_ITEM, BUFF_ITEM2, BUFF_SKILL, MoverBuffs, joinBuffParams } from './buffs';
 import type { OwnShots } from './combat/ownShots';
 import type { GameData } from './gameData';
+import { ICED_BANG, STOMP } from './dungeon/frozenKebarasData'; // custom (owner 2026-12-15): Frozen Kebaras
 import { lodestarRate } from './OwnState';
 import type { OwnEvent, OwnState } from './OwnState';
 import { Parts } from './render/looks';
@@ -258,6 +259,11 @@ export type CombatEvent =
   /** `buffOn`: the caster has the skill's buff already (`HasBuff`), which keeps a lasting effect from starting again. */
   | { kind: 'skillHit'; casterId: number; targetId: number; skill: number; landed: boolean; level?: number; buffOn?: boolean }
   | { kind: 'sfxObj'; xi: number; pos: Vec3 | null; moverId: number | null }
+  /**
+   * custom (owner 2026-12-15): Frozen Kebaras. Iced Bang's fourth swing, as the Clockworks' (`OnAttackMelee_ClockWorks`,
+   * `MoverActEvent.cpp:964-995`): the ring `xi` at `pos` at `scale`, and the camera's quake.
+   */
+  | { kind: 'stomp'; xi: number; pos: Vec3; scale: number; quakeFrames: number; quakeSize: number }
   /** Piece 7 M2: a job change, the own or another's: `XI_GEN_LEVEL_UP01` on the mover (`DPClient.cpp:3637`, `:3700`). */
   | { kind: 'jobChanged'; moverId: number }
   /** Piece 7 M2: a skill's cast effect (`dwSfxObj`) on its caster as the skill begins (`MoverSkill.cpp:993-996`). */
@@ -1653,10 +1659,16 @@ export class WorldState {
    * :1522-1538), then the blow (`onDamageMsgC`); one that lands holds a player attacker's model 5 steps, and a monster's
    * and its victim's not at all (:1693-1701), and flashes the attacker's model (:1704-1717). The own swing's first blow
    * (`dwState` `OBJSTA_ATK1`) that lands earns the task bar an action point, to 100 (:1679-1685, `OwnState.earnActionPoint`).
-   * The hit sound is the screen's.
+   * The hit sound is the screen's. custom (owner 2026-12-15): Frozen Kebaras. Iced Bang's `OBJSTA_ATK4` is a stomp: it has no
+   * victim here, the World sends the damage to each player near it.
    */
   private onAttackMelee(attacker: Mover, state: number): void {
     if (OWN_MELEE_HANDLERS.has(attacker.added.index)) return;
+    if (attacker.added.index === ICED_BANG && state === ObjSta.ATK4) { // custom (owner 2026-12-15): Frozen Kebaras
+      const [x, y, z] = attacker.act.body.pos;
+      this.combat({ kind: 'stomp', pos: [x, y, z], ...STOMP });
+      return;
+    }
     const targetId = attacker.act.targetId;
     const victim = targetId === null ? undefined : this.byId.get(targetId);
     if (victim === undefined) return;

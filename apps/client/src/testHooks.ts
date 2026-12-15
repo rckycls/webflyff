@@ -104,6 +104,11 @@ export interface ClientHooks {
    */
   screenOf(objectId: number): [number, number] | null;
   /**
+   * custom (owner 2026-12-15): Frozen Kebaras. How high the model of the mover `objectId` is as it is drawn now, in metres;
+   * null when its model is not drawn.
+   */
+  drawnHeight?(objectId: number): number | null;
+  /**
    * 2026-11-10: the name tags over the movers' heads, by object ID: the text drawn, and how opaque its mover's body is
    * (`bodyAlpha`: 1 whole, 0 not drawn, else an invisible player's blend).
    */
@@ -188,6 +193,7 @@ export function createClientHooks(): ClientHooks {
     step: async (steps) => current().step(steps),
     played: () => current().played(),
     screenOf: (objectId) => current().screenOf(objectId),
+    drawnHeight: (objectId) => current().drawnHeight?.(objectId) ?? null, // custom (owner 2026-12-15): Frozen Kebaras
     tags: () => current().tags(),
     angels: () => current().angels?.() ?? [],
     looks: () => current().looks?.() ?? [], // 2026-11-15

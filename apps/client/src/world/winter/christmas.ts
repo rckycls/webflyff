@@ -7,10 +7,11 @@
 
 import type { Decoration } from '@flyffweb/scene';
 import { XMAS_MUSIC_FIRST } from '../../audio/soundIds';
+import { FROZEN_WORLD } from '../dungeon/frozenKebarasData'; // custom (owner 2026-12-15): Frozen Kebaras
 
 /** `SEASON_WINTER` (Resource/define.h). */
 export const SEASON_WINTER = 4;
-/** `WI_WORLD_MADRIGAL`: the only world with the look. */
+/** `WI_WORLD_MADRIGAL`: the only world with the Christmas look. */
 const MADRIGAL = 1;
 
 export const isChristmas = (season: number, worldId: number): boolean => season === SEASON_WINTER && worldId === MADRIGAL;
@@ -36,6 +37,13 @@ export function christmasTracks(audio: { music: Record<number, { ogg: string }> 
   };
   return { day: without('night'), night: without('day') };
 }
+/**
+ * Whether a world is drawn in snow (snowy trees and ground, falling snow): Madrigal at Christmas, and the frozen dungeon in
+ * every season, which has none of Madrigal's decorations and carols.
+ */
+export const isWinter = (season: number, worldId: number): boolean =>
+  isChristmas(season, worldId) || worldId === FROZEN_WORLD; // custom (owner 2026-12-15): Frozen Kebaras
+
 
 /** The snowflakes drawn by the Weather option (0 Off, 1 Low, 2 Normal), fewer on a touch screen. */
 export const snowflakes = (weather: 0 | 1 | 2, touch: boolean): number =>

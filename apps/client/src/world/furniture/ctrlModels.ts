@@ -16,12 +16,16 @@ import type { DropLoader, DropModel } from '../items/groundModels';
 import { objRadius } from '../combat/attackLoop';
 import { obbOf, placedMatrix } from './placementRules';
 import type { ModelBox, Obb } from './placementRules';
+import { IcedChest, icedKindOf } from './icedChest'; // custom (owner 2026-12-15): Frozen Kebaras
+import type { LandUnder } from './icedChest';
 
 interface View {
   ctrl: AddedCtrl;
   root: Group;
   model?: DropModel;
   box?: ModelBox;
+  /** custom (owner 2026-12-15): Frozen Kebaras. The crystals and lights of an iced chest. */
+  iced?: IcedChest;
 }
 
 /** The rotation a control is drawn with: the D3D z reflected turns RotationY( -angle ) into a positive web turn. */
@@ -75,7 +79,9 @@ export class CtrlModels {
   private readonly pending = new Set<Promise<void>>();
 
   constructor(private readonly scene: Object3D, private readonly data: Pick<GameData, 'ctrls'>, private readonly load: DropLoader,
-    private readonly report: (message: string) => void = () => {}) {}
+    private readonly report: (message: string) => void = () => {},
+    /** custom (owner 2026-12-15): Frozen Kebaras. The land's height at x, z (D3D), null where none is loaded. */
+    private readonly land: (x: number, z: number) => number | null = () => null) {}
 
   /** Follows the controls in view: new ones are loaded and placed, gone or changed ones removed. */
   update(ctrls: ReadonlyMap<number, AddedCtrl>, seconds = 0): void {
@@ -88,6 +94,8 @@ export class CtrlModels {
       if (from === null) this.opened.set(id, seconds);
       model.animate?.(Math.min(seconds - (from ?? seconds), model.duration ?? 0));
     }
+    // custom (owner 2026-12-15): Frozen Kebaras
+    for (const [id, view] of this.views) view.iced?.update(seconds, this.opened.has(id));
     for (const [id, ctrl] of ctrls) {
       if (this.views.has(id)) continue;
       const root = new Group();
@@ -105,10 +113,18 @@ export class CtrlModels {
         view.box = boxOf(model, key) ?? undefined;
         model.animate?.(0);
         root.add(model.root);
+        const kind = icedKindOf(ctrl.index); // custom (owner 2026-12-15): Frozen Kebaras
+        if (kind !== null) root.add((view.iced = new IcedChest(kind, this.landUnder(ctrl))).root);
       }).catch((error) => {
         if (!this.dead && !this.failed.has(key)) { this.failed.add(key); this.report(`control ${key}: ${String(error)}`); }
       }));
     }
+  }
+
+  /** custom (owner 2026-12-15): Frozen Kebaras. The land beside a control, in its own frame and from its own height. */
+  private landUnder({ pos, angle }: AddedCtrl): LandUnder {
+    const turn = webTurn(angle), cos = Math.cos(turn), sin = Math.sin(turn);
+    return (x, z) => (this.land(pos[0] + x * cos + z * sin, pos[2] + x * sin - z * cos) ?? pos[1]) - pos[1];
   }
 
   /** 2026-12-14 (chest-open): `SetActionPlay` (CommonCtrl.cpp:658): its animation once, from the next frame it is drawn. */
@@ -186,6 +202,7 @@ export class CtrlModels {
     if (this.selected?.id === id) this.select(null);
     view.root.removeFromParent();
     view.model?.release();
+    view.iced?.dispose(); // custom (owner 2026-12-15): Frozen Kebaras
     this.views.delete(id);
   }
 

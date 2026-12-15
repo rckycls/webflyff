@@ -341,8 +341,8 @@ export class DungeonWindow {
         this.host.say(ONLY_LEADER_LINE);
         return;
       }
-      // the leader goes in once the World says every member is ready, at the check's difficulty
-      if (this.ready.open && this.ready.canEnter) this.host.enter(this.ready.worldId, this.ready.difficulty ?? 0);
+      // the leader goes in once the World says every member is ready, at the check's difficulty; only on the check's dungeon
+      if (this.ready.open && this.ready.canEnter && dungeon.worldId === this.ready.worldId) this.host.enter(this.ready.worldId, this.ready.difficulty ?? 0);
       return;
     }
     if (dungeon.myClears >= dungeon.clearsPerReset) {
@@ -378,8 +378,9 @@ export class DungeonWindow {
   /** Enter "lights up for the leader" (the spec): a party's leader once every member is ready, a lone player with clears left. */
   private enterLit(): boolean {
     const party = this.host.party();
-    if (party.inParty) return party.isLeader && this.ready.open && this.ready.canEnter;
     const dungeon = this.current();
+    // a party enters the dungeon of its ready check: with another row chosen Enter stays unlit
+    if (party.inParty) return party.isLeader && this.ready.open && this.ready.canEnter && dungeon?.worldId === this.ready.worldId;
     return dungeon !== undefined && dungeon.myClears < dungeon.clearsPerReset;
   }
 
@@ -435,8 +436,11 @@ export class DungeonWindow {
   private statusLine(): string {
     if (this.ready.open) {
       const left = Math.max(0, this.ready.secondsLeft - Math.floor((this.now() - this.readyAt) / 1000));
+      const checkWorld = this.ready.worldId;
       const name = this.difficultyName(this.ready.worldId, this.ready.difficulty ?? 0);
-      return `Ready check${name !== '' ? ` (${name})` : ''}: ${left} s${this.ready.canEnter ? ' - everyone is ready' : ''}`;
+      // with more than one dungeon the line says which dungeon the check is for
+      const dungeonName = this.dungeons.length > 1 ? this.dungeons.find((d) => d.worldId === checkWorld)?.name ?? '' : '';
+      return `Ready check${dungeonName !== '' ? `: ${dungeonName}` : ''}${name !== '' ? ` (${name})` : ''}: ${left} s${this.ready.canEnter ? ' - everyone is ready' : ''}`;
     }
     if (this.run.inside) {
       const parts = ['You are in the dungeon.'];

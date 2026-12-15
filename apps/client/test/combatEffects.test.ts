@@ -57,7 +57,8 @@ type Played =
   | { effect: EffectRequest }
   | { number: [Vec3, number, boolean] }
   | { flash: [number, Vec3] | [number, Vec3, Vec3] }
-  | { shake: number };
+  | { shake: number }
+  | { quake: [number, number] };
 
 function recorder(): { played: Played[]; parties: EffectParties[]; out: CombatFxOut } {
   const played: Played[] = [];
@@ -73,6 +74,7 @@ function recorder(): { played: Played[]; parties: EffectParties[]; out: CombatFx
       number: (pos, value, ownHurt) => void played.push({ number: [pos, value, ownHurt] }),
       flash: (moverId, direction, color) => void played.push({ flash: color === undefined ? [moverId, direction] : [moverId, direction, color] }),
       shake: (moverId) => void played.push({ shake: moverId }),
+      quake: (frames, size) => void played.push({ quake: [frames, size] }), // custom (owner 2026-12-15): Frozen Kebaras
     },
   };
 }
@@ -249,6 +251,16 @@ describe("playCombatEvent: a model's flash (m_SparkInfo: CMover::OnDamage, Mover
     playCombatEvent({ kind: 'spark', moverId: MONSTER_ID, fromId: OWN_ID }, worldOf({ gone: [OWN_ID] }), r.out);
     playCombatEvent({ kind: 'spark', moverId: MONSTER_ID, fromId: OWN_ID }, worldOf({ gone: [MONSTER_ID] }), r.out);
     expect(r.played).toEqual([]);
+  });
+});
+
+describe("playCombatEvent: Iced Bang's stomp (custom, owner 2026-12-15: Frozen Kebaras)", () => {
+  it('the ring where it stands, twice its size, and the camera quakes 60 frames; seen at every effect setting', () => {
+    const r = recorder();
+    playCombatEvent({ kind: 'stomp', xi: 1614, pos: MONSTER_AT, scale: 2, quakeFrames: 60, quakeSize: 1.5 }, worldOf(), r.out);
+    expect(r.played).toEqual([{ effect: { xi: Xi.NPCSP1DIRCIRCLE, pos: MONSTER_AT, scale: 2 } }, { quake: [60, 1.5] }]);
+    expect(Xi.NPCSP1DIRCIRCLE).toBe(1614);
+    expect(r.parties).toEqual([{ by: null, on: null }]);
   });
 });
 

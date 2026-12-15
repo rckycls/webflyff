@@ -307,7 +307,7 @@ describe('SkillUse: a bar slot (UseSkillShortCut, CMD_SetUseSkill, ProcessMoveAr
     expect(r.own.act.paused).toBe(4);
     // the skill's effect: CSfxFixed 1.3 m before the caster and 1 m up, turned by the caster's raw angle (ruling R11)
     const effects: EffectRequest[] = [];
-    const out: CombatFxOut = { effect: (e) => void effects.push(e), number: () => {}, flash: () => {}, shake: () => {} };
+    const out: CombatFxOut = { effect: (e) => void effects.push(e), number: () => {}, flash: () => {}, shake: () => {}, quake: () => {} };
     const fxWorld = {
       movers: r.world.movers, selfId: OWN_ID, gameMaster: false, focusId: MONSTER_ID, itemProps: new Map(), skills: vagrantSkills(),
     };
@@ -917,7 +917,7 @@ describe('WorldState: CREATESFXOBJ (OnCreateSfxObj, DPClient.cpp:4038-4067)', ()
       { kind: 'sfxObj', xi: 108, pos: [0, -0, 4], moverId: null },
     ]);
     const effects: EffectRequest[] = [];
-    const out: CombatFxOut = { effect: (e) => void effects.push(e), number: () => {}, flash: () => {}, shake: () => {} };
+    const out: CombatFxOut = { effect: (e) => void effects.push(e), number: () => {}, flash: () => {}, shake: () => {}, quake: () => {} };
     const fxWorld = { movers: r.world.movers, selfId: OWN_ID, gameMaster: false, focusId: null, itemProps: new Map() };
     playCombatEvent(sfx[0]!, fxWorld, out);
     expect(effects).toEqual([{ xi: 108, pos: MONSTER_AT, followId: MONSTER_ID, followDest: true, sourceAngle: 270 }]);

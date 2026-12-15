@@ -365,7 +365,8 @@ import { FurniturePlacement, RED_TEXTURE, loadCollisionMesh } from './furniture/
 import { PlacementControls } from './furniture/placementBar';
 import { RoomPapering } from './furniture/roomPapering';
 import { isPhone } from './hud/numpad';
-import { CHRISTMAS_DECORATIONS, christmasTracks, isChristmas, isManilaNight, snowflakes } from './winter/christmas';
+import { CHRISTMAS_DECORATIONS, christmasTracks, isChristmas, isManilaNight, isWinter, snowflakes } from './winter/christmas';
+import { CameraQuake } from './fx/cameraQuake'; // custom (owner 2026-12-15): Frozen Kebaras
 import type { HousingEvent } from './housing/housingBook';
 import { NearbyItems } from './items/nearbyItems';
 import {
@@ -1167,6 +1168,9 @@ export class WorldScreen {
   private ownLeft: OwnState | undefined;
   /** The chase camera behind the own mover, which follows it once a rules step. */
   private backCamera = new BackCamera();
+  /** custom (owner 2026-12-15): Frozen Kebaras. The camera's shake, a frame a rules step, and how far off it is now. */
+  private readonly quake = new CameraQuake();
+  private quakeOffset: [number, number, number] | null = null;
   private simulationClock: SimulationClock | undefined;
   /** The buffs' clock while a map loads, from the world's making to the rules' start (2026-12-14). */
   private loadClock: LoadClock | undefined;
@@ -1321,6 +1325,7 @@ export class WorldScreen {
         };
       },
       screenOf: (objectId) => this.screenOf(objectId),
+      drawnHeight: (objectId) => this.views?.drawnHeight(objectId) ?? null, // custom (owner 2026-12-15): Frozen Kebaras
       tags: () => [...(this.world?.movers.values() ?? [])].map((m) => ({
         objectId: m.objectId, text: this.tags?.textOf(m.objectId) ?? null,
         alpha: bodyAlpha(m, this.world?.self()?.added.player?.authorization ?? 0),
@@ -2044,7 +2049,7 @@ export class WorldScreen {
     const stage = await WorldStage.open(folder, services, RADIUS, {
       indoorLight: this.inHousingWorld || this.worldId === EX_FLOOR_WORLD,
       lightScale: this.worldId === RUN_DUNGEON_WORLD ? RUN_DUNGEON_LIGHT : 1,
-      winter: isChristmas(this.season, this.worldId),
+      winter: isWinter(this.season, this.worldId), // custom (owner 2026-12-15): Frozen Kebaras
     });
     if (this.over || generation !== this.stageGeneration) {
       stage.dispose();
@@ -2053,7 +2058,7 @@ export class WorldScreen {
     this.stage = stage;
     // 2026-11-27 (display-options): the Video page's Object Range and Resolution, as kept
     stage.setObjectRange(this.gameOptions.objectRange);
-    stage.decorate(CHRISTMAS_DECORATIONS); // custom (owner 2026-12-14): a winter stage only
+    if (isChristmas(this.season, this.worldId)) stage.decorate(CHRISTMAS_DECORATIONS); // custom (owner 2026-12-14): Madrigal only
     this.applySnow();
     setRenderScale(services.renderer, fixedResolutionScale(this.gameOptions.resolution));
     this.resetAutoResolution(); // 2026-11-28 (graphics-presets): Resolution Auto starts again at High
@@ -2736,7 +2741,7 @@ export class WorldScreen {
       (pos, mobile) => this.effects?.play(dropShine(pos, mobile))); // XI_GEN_ITEM_SHINE01, CItem::Render (2026-12-01: smaller, fainter)
     this.dropModels = dropModels;
     this.ctrlModels = new CtrlModels(this.stage!.scene, this.data!, loadDropModel(this.services!),
-      (message) => this.page!.overlay.error(message));
+      (message) => this.page!.overlay.error(message), (x, z) => this.ground.terrainHeight(x, z)); // custom (owner 2026-12-15): Frozen Kebaras
     // 2026-11-15 (post-merge): and their collision meshes, for the movers in the housing worlds (furniture/ctrlCollision.ts)
     this.ctrlCollision ??= new CtrlCollision(this.data!, this.services!.store, (message) => this.page!.overlay.error(message));
     // 2026-11-15 (guild house): the guild furniture's controls loop their animation (DPClient.cpp:1302-1315)
@@ -4683,6 +4688,7 @@ export class WorldScreen {
       },
       flash: (moverId, direction, color) => views.flash(moverId, direction, color),
       shake: (moverId) => views.shake(moverId),
+      quake: (frames, size) => this.quake.start(frames, size), // custom (owner 2026-12-15): Frozen Kebaras
     };
     for (const event of changes.combat) {
       if (event.kind === 'swing') {
@@ -4958,7 +4964,11 @@ export class WorldScreen {
       // the map around the own mover, and the chase camera of the last rules step (of now, before the first)
       stage.focus(this.ownAt());
       const view = this.backCamera.view ?? this.follow(world, stage);
-      stage.setCamera(view.position, view.target);
+      const shaken = (at: Vec3): Vec3 => { // custom (owner 2026-12-15): Frozen Kebaras
+        const off = this.quakeOffset;
+        return off === null ? at : [at[0] + off[0], at[1] + off[1], at[2] + off[2]];
+      };
+      stage.setCamera(shaken(view.position), shaken(view.target));
       this.cameraPlaced = true;
       // 2026-11-27: the movers this frame draws (on screen, the nearest of a crowd), then their poses, once
       const kept = this.keptDrawn();
@@ -5160,6 +5170,7 @@ export class WorldScreen {
   private step(world: WorldState, stage: WorldStage, views: MoverViews, now: number): void {
     this.stepsRun++;
     this.cameraControls?.step();
+    this.quakeOffset = this.quake.next(Math.random); // custom (owner 2026-12-15): Frozen Kebaras
     const own = world.self();
     // CMover::Process (Mover.cpp:3977-3978): a living own player's action points rise with the clock (ProcessActionPoint)
     if (own !== undefined && (!own.act.isDie() || own.hp > 0)) this.own?.processActionPoint(now);

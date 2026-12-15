@@ -1,6 +1,7 @@
 import type { GroundItem, Vec3 } from '@flyffweb/protocol';
 import type { GameData } from '../gameData';
 import type { UiArt } from '../hud/art';
+import { itemIconOf } from '../pets/petStatus';
 
 export const PICKUP_LIST_RANGE = 5;
 
@@ -47,7 +48,8 @@ export class NearbyItems {
       const label = `${prop.name} ×${drop.item.count} · ${distance.toFixed(1)}m`;
       if (row.text.textContent !== label) row.text.textContent = label;
       row.button.setAttribute('aria-label', `Pick up nearby ${prop.name} ×${drop.item.count}`);
-      const src = prop.icon ? this.art.url(prop.icon) : '';
+      const key = itemIconOf(drop.item, prop); // custom (owner 2026-12-15): Frozen Kebaras: a raised pet's goes by its level
+      const src = key ? this.art.url(key) : '';
       if (row.icon.getAttribute('src') !== src) { if (src) row.icon.src = src; else row.icon.removeAttribute('src'); }
       row.icon.hidden = !src;
     }
