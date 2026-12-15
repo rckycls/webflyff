@@ -36,8 +36,24 @@ const MARK_BOTTOM_PX = 5;
  * 2026-11-10 (guild): the guild line 12 px above the name (`vOut.y - 32` against `- 20`), centred the same way, and the
  * 24 x 24 logo left of the wider of the two lines, 2 px off it, its top 29 px above the head point (`RenderName`,
  * `MoverRender.cpp:1569-1646`). The logo is drawn opaque (DESTBLEND ZERO): its black stays black.
+ *
+ * custom (owner 2026-12-16): the guild name's font is 1.1 times the player name's (13.2 px against 12), its outline half as
+ * thick (1 px beyond the letters, not 2: the white border of a guild tier's name too), and a little gap, 2 px, between its
+ * line and the name's. The line was 12 px above the name with its 15 px box 3 px over the name's; with the 1.1 times taller
+ * box (16.5 px) and the same 3 px over, the old place is 13.5 px above, and the gap 2 px more: 15.5, kept whole as 16 px (a gap of 2.5 px between the boxes)
+ * so that the letters stay sharp. `guildLayout` has these for the tests.
  */
-const GUILD_ABOVE_PX = 32;
+export const GUILD_FONT_PX = FONT_PX * 1.1;
+export const GUILD_LINE_PX = LINE_PX * 1.1;
+export const GUILD_OUTLINE_PX = OUTLINE_PX / 2;
+export const GUILD_GAP_PX = 2;
+const GUILD_OVERLAP_PX = 3;
+const GUILD_STEP_PX = Math.round(GUILD_LINE_PX - GUILD_OVERLAP_PX + GUILD_GAP_PX);
+const GUILD_FONT = `${GUILD_FONT_PX}px Verdana, sans-serif`;
+const GUILD_ABOVE_PX = ABOVE_PX + GUILD_STEP_PX;
+/** What the tests read: the guild line's font, outline, top and the gap between its box and the name's (px, above the head point). */
+export const guildLayout = (): { font: string; outline: number; above: number; gap: number } =>
+  ({ font: GUILD_FONT, outline: GUILD_OUTLINE_PX, above: GUILD_ABOVE_PX, gap: GUILD_ABOVE_PX - GUILD_LINE_PX + GUILD_OVERLAP_PX - ABOVE_PX });
 const LOGO_PX = 24;
 const LOGO_GAP_PX = 2;
 const LOGO_BOTTOM_PX = 5;
@@ -226,7 +242,9 @@ export class NameTagLayer {
     // the box round the head point (0, 0), y down: the text's top 20 px above it and 3 px left of centred, the mark after
     const mark = tag.mark ?? null;
     const guild = tag.guild;
+    context.font = GUILD_FONT;
     const guildWidth = guild === undefined ? 0 : Math.ceil(context.measureText(guild.text).width);
+    context.font = FONT;
     // the mark and the logo go by the wider of the two lines (`:1514-1522`, `:1631-1642`)
     const wide = Math.max(textWidth, guildWidth);
     const textLeft = -Math.floor(textWidth / 2) - LEFT_PX, textTop = -ABOVE_PX;
@@ -242,15 +260,15 @@ export class NameTagLayer {
     const trophyAt = { ...trophyPlaced, left: trophyPlaced.left - shift };
     const markLeft = Math.ceil(wide / 2), markTop = -(MARK_PX + MARK_BOTTOM_PX);
     // 2026-11-17 (owner): the weekly banner over all the rest
-    const below = Math.min(textTop - OUTLINE_PX, mark === null ? Infinity : markTop, guild === undefined ? Infinity : guildTop - OUTLINE_PX,
+    const below = Math.min(textTop - OUTLINE_PX, mark === null ? Infinity : markTop, guild === undefined ? Infinity : guildTop - GUILD_OUTLINE_PX,
       logo === null ? Infinity : logoTop, trophy === null ? Infinity : trophyAt.top, vip === null ? Infinity : vipAt.top);
     const badge = tag.badge ?? null;
     const bannerAt = badge === null ? null : bannerPlace(badge, below);
-    const left = Math.min(textLeft - OUTLINE_PX, guild === undefined ? Infinity : guildLeft - OUTLINE_PX, logo === null ? Infinity : logoLeft,
+    const left = Math.min(textLeft - OUTLINE_PX, guild === undefined ? Infinity : guildLeft - GUILD_OUTLINE_PX, logo === null ? Infinity : logoLeft,
       trophy === null ? Infinity : trophyAt.left, vip === null ? Infinity : vipAt.left, bannerAt?.left ?? Infinity);
     const top = Math.min(below, bannerAt?.top ?? Infinity);
     const right = Math.max(textLeft + textWidth + OUTLINE_PX, mark === null ? -Infinity : markLeft + MARK_PX,
-      guild === undefined ? -Infinity : guildLeft + guildWidth + OUTLINE_PX, bannerAt === null ? -Infinity : bannerAt.left + bannerAt.width);
+      guild === undefined ? -Infinity : guildLeft + guildWidth + GUILD_OUTLINE_PX, bannerAt === null ? -Infinity : bannerAt.left + bannerAt.width);
     const bottom = textTop + LINE_PX + OUTLINE_PX;
     const width = right - left;
     const height = bottom - top;
@@ -265,10 +283,14 @@ export class NameTagLayer {
     // custom (owner 2026-12-15, guild-buffs): the guild line first, so that a tier's white outline (the lines overlap by
     // 3 px) goes under the name and not over it
     if (guild !== undefined) {
+      context.font = GUILD_FONT;
+      context.lineWidth = 2 * GUILD_OUTLINE_PX;
       context.strokeStyle = guild.outline === undefined ? OUTLINE_COLOR : cssColor(guild.outline);
       context.strokeText(guild.text, guildLeft - left, guildTop - top);
       context.fillStyle = cssColor(guild.color);
       context.fillText(guild.text, guildLeft - left, guildTop - top);
+      context.font = FONT;
+      context.lineWidth = 2 * OUTLINE_PX;
     }
     context.strokeStyle = OUTLINE_COLOR;
     context.strokeText(tag.text, textLeft - left, textTop - top);

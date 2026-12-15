@@ -3,7 +3,7 @@ import type { WebMover } from '@flyffweb/formats';
 import { Scene } from 'three';
 import type { SpriteMaterial } from 'three';
 import { readFileSync } from 'node:fs';
-import { BANNER_SIZE, NameTagLayer, VIP_SHIFT_PX, bannerPlace, trophyPlace, vipPlace } from '../src/world/render/NameTagLayer';
+import { BANNER_SIZE, NameTagLayer, VIP_SHIFT_PX, bannerPlace, guildLayout, trophyPlace, vipPlace } from '../src/world/render/NameTagLayer';
 import { badgeKey, legendMark, nameShown, nameTagOf, tagOpacity, vipKey, vipTier } from '../src/world/render/nameTags';
 import type { GuildLine } from '../src/world/render/nameTags';
 import { addedNpc, addedPlayer, gameDataOf, moverFrom, webMoverOf } from './helpers/movers';
@@ -253,6 +253,47 @@ describe('nameTagOf: the party (MoverRender.cpp:1403-1407)', () => {
     layer.recolor(movers, tagOf);
     expect(drawn).toHaveLength(8);
     expect(drawn[4]).toBe(`stroke Bakers ${usual}`);
+    layer.dispose();
+  });
+
+  it('custom (owner 2026-12-16): the guild name is 1.1 times the player name, its outline half as thick, with a small gap above the name, and the canvas holds it all', () => {
+    interface Call { kind: string; text: string; font: string; lineWidth: number; y: number }
+    const calls: Call[] = [];
+    const canvas = { width: 0, height: 0, getContext: () => context };
+    const context = {
+      font: '', textBaseline: '', lineJoin: '', lineWidth: 0, strokeStyle: '', fillStyle: '',
+      // the width follows the font, as a real canvas's does
+      measureText: (text: string) => ({ width: text.length * 7 * (Number.parseFloat(context.font) / 12) }), scale: () => {},
+      strokeText: (text: string, _x: number, y: number) => { calls.push({ kind: 'stroke', text, font: context.font, lineWidth: context.lineWidth, y }); },
+      fillText: (text: string, _x: number, y: number) => { calls.push({ kind: 'fill', text, font: context.font, lineWidth: context.lineWidth, y }); },
+    };
+    const doc = { defaultView: { devicePixelRatio: 2 }, createElement: () => canvas } as unknown as Document;
+    const layer = new NameTagLayer(new Scene(), doc);
+    const lira = moverFrom(addedPlayer(1, { name: 'Lira' }), data);
+    const guild: GuildLine = { text: 'Bakers', color: 0xff1f55d8, logo: null, outline: 0xffffffff };
+    layer.sync({ added: [lira], removed: [], combat: [], own: [], dropped: 0 }, new Map([[1, lira]]),
+      (mover) => nameTagOf(mover, undefined, colors, titles, () => false, [], () => guild));
+    const guildStroke = calls.find((c) => c.kind === 'stroke' && c.text === 'Bakers')!;
+    const nameStroke = calls.find((c) => c.kind === 'stroke' && c.text === 'Lira')!;
+    const guildFill = calls.find((c) => c.kind === 'fill' && c.text === 'Bakers')!;
+    const nameFill = calls.find((c) => c.kind === 'fill' && c.text === 'Lira')!;
+    // the name keeps its 12 px and its 2 px outline (4 px line); the guild's font is exactly 1.1 times it, its outline half
+    expect(Number.parseFloat(nameFill.font)).toBe(12);
+    expect(nameStroke.lineWidth).toBe(4);
+    expect(Number.parseFloat(guildFill.font) / Number.parseFloat(nameFill.font)).toBeCloseTo(1.1, 10);
+    expect(guildStroke.font).toBe(guildFill.font);
+    expect(guildStroke.lineWidth).toBe(nameStroke.lineWidth / 2);
+    // a gap of 2 to 3 px between the guild line's box and the name's box
+    const layout = guildLayout();
+    expect(layout.gap).toBeGreaterThanOrEqual(2);
+    expect(layout.gap).toBeLessThanOrEqual(3);
+    expect(layout.above - 20).toBe(guildFill.y < nameFill.y ? nameFill.y - guildFill.y : -1);
+    // the canvas (at the pixel ratio 2) is tall enough: from the guild line's top and outline to the name's bottom and outline
+    const guildTop = -layout.above - layout.outline;
+    const nameBottom = -20 + 15 + 2;
+    expect(canvas.height).toBe(Math.ceil((nameBottom - guildTop) * 2));
+    // and wide enough for the bigger guild text (6 letters at 7 px a letter, 1.1 times)
+    expect(canvas.width).toBeGreaterThanOrEqual(Math.ceil(6 * 7 * 1.1) * 2);
     layer.dispose();
   });
 });
