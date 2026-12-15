@@ -169,8 +169,9 @@ export interface BeautyPicturesHost {
 }
 
 /** What makes a look's picture: its parts, hair colour and held items. */
-function keyOf(look: MoverLook): string {
-  return `${look.parts.join(',')}|${look.hairColor}|${look.held.right}|${look.held.left}|${look.held.back ?? null}`;
+export function lookKey(look: MoverLook): string {
+  return `${look.parts.join(',')}|${look.hairColor}|${look.held.right}|${look.held.left}|${look.held.back ?? null}`
+    + `|${look.held.rightModel ?? null}|${look.held.leftModel ?? null}`; // 2026-12-16 (weapon fashion)
 }
 
 export interface LookChange {
@@ -200,7 +201,7 @@ export class BeautyPictures {
   setStill(box: HTMLElement): void {
     const look = this.host.look({}, true);
     if (look === null) return;
-    const key = keyOf(look);
+    const key = lookKey(look);
     if (key === this.stillKey) return;
     this.stillKey = key;
     const ticket = ++this.stillTicket;
@@ -214,7 +215,7 @@ export class BeautyPictures {
     if (this.turning.canvas.parentElement !== box) box.prepend(this.turning.canvas);
     const look = this.host.look(change, true);
     if (look === null) return;
-    const key = keyOf(look);
+    const key = lookKey(look);
     if (key === this.turningKey) return;
     this.turningKey = key;
     const ticket = ++this.turningTicket;
@@ -229,7 +230,7 @@ export class BeautyPictures {
   setSmall(box: HTMLElement, change: LookChange, view: BeautyView): void {
     const look = this.host.look(change, false);
     if (look === null) return;
-    const key = `${keyOf(look)}|${view.scale}`;
+    const key = `${lookKey(look)}|${view.scale}`;
     if (this.smallKeys.get(box) === key) return;
     this.smallKeys.set(box, key);
     const ticket = (this.smallTickets.get(box) ?? 0) + 1;
