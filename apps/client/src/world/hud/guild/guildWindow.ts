@@ -1,5 +1,5 @@
 // The guild window (2026-11-10, guild research §3, appendix A §2.1-2.6): `CWndGuild`, APP_GUILD 323, opened by G and by
-// Start → Guild, and its five tabs.
+// Start → Guild, and its five tabs; custom (owner 2026-12-15, guild-buffs): and a sixth, Buffs (guildBuffPage.ts).
 //
 //   resdata.inc APP_GUILD                Resource/resdata.inc:5243-5263    "WndTile07.tga" tiled, 448 x 368, "Guild Window":
 //                                                                          WIDC_TABCTRL1 18,6-434,330
@@ -31,8 +31,11 @@ import { sixFrameButton } from '../radio';
 import type { RadioButton } from '../radio';
 import { EDIT, TAB_TILE_HEIGHT, editTiles, tabStrip } from '../tiles';
 import { phoneWords } from './guildDialogs';
+import { GuildBuffPage } from './guildBuffPage'; // custom (owner 2026-12-15, guild-buffs)
+import type { GuildBuffHost } from './guildBuffPage';
 import { jobFrames, playerDataFrame } from '../../friends/friendRules';
 import type { Guild } from '../../guild/guildBook';
+import { guildLevelText } from '../../guild/guildTier'; // custom (owner 2026-12-15, guild-buffs)
 import {
   GuildRank, POWER_ROWS, RANK_NAMES, TITLE_ROWS, isPublicGuild, logoKey, maxOfRank, memberColor, memberName, rankCount,
   rankIcons,
@@ -50,10 +53,15 @@ const DRAWN = TABS.width - 15;
  * with a frame keeps 4 px of it each side and 10 at the bottom (`SetWndRect`, WndBase.cpp:1847-1853): 404 x 292.
  */
 const PAGE: ControlRect = { left: TABS.left + 4, top: TABS.top + 4, width: 404, height: 292 };
-const TAB_TITLES: ReadonlyArray<[string, string]> = [
+/** custom (owner 2026-12-15, guild-buffs): the sixth tab, with no V15 text of its own. */
+const BUFFS_TAB = 5;
+const TAB_TITLES: ReadonlyArray<[string | null, string]> = [
   ['TID_GAME_TOOLTIP_GUILDINFO', 'Information'], ['TID_GAME_TOOLTIP_GUILDMEMBER', 'Member'],
   ['TID_GAME_TOOLTIP_APPELLATION', 'Title'], ['TID_GAME_TOOLTIP_GUILDWAR', 'Guild Duel'], ['TID_GAME_TOOLTIP_AGIT', 'Permissions'],
+  [null, 'Buffs'],
 ];
+/** A window with nobody to ask for the buffs (the tests of the other tabs). */
+const NO_BUFFS: GuildBuffHost = { ask: () => {}, buy: () => {}, confirm: () => {}, state: () => null };
 
 const INFO: ResLayout = {
   title: 'Information Window', width: 404, height: 300,
@@ -66,7 +74,7 @@ const INFO: ResLayout = {
     { kind: 'static', id: 'WIDC_STATIC6', rect: [236, 24, 302, 44], text: 'Member' },
     { kind: 'static', id: 'WIDC_STATIC7', rect: [236, 42, 302, 62], text: 'Logo' },
     { kind: 'text', id: 'WIDC_TEXT1', rect: [6, 84, 378, 254], tile: 'WndEditTile00.tga', scroll: true },
-    { kind: 'static', id: 'WIDC_GUILDLEVEL', rect: [304, 6, 359, 22], text: '0' },
+    { kind: 'static', id: 'WIDC_GUILDLEVEL', rect: [304, 6, 400, 22], text: '0' }, // custom (owner 2026-12-15, guild-buffs): V15's 359, with room for the tier
     { kind: 'static', id: 'WIDC_GUILDMASTER', rect: [66, 24, 166, 44] },
     { kind: 'static', id: 'WIDC_GUILDEXPMERIT', rect: [66, 42, 166, 62], text: '0' },
     { kind: 'static', id: 'WIDC_GUILDPENYAMERIT', rect: [66, 60, 166, 80], text: '0' },
@@ -204,6 +212,8 @@ export type InfoButton = 'name' | 'notice' | 'logo' | 'disband';
 
 export class GuildWindow {
   readonly frame: WindowFrame;
+  /** custom (owner 2026-12-15, guild-buffs): the Buffs tab. */
+  readonly buffs: GuildBuffPage;
   onInfo: (button: InfoButton) => void = () => {};
   onSort: (key: MemberSortKey) => void = () => {};
   /** A member's menu (a right click, or a tap on a phone), at this point of the window layer. */
@@ -244,6 +254,7 @@ export class GuildWindow {
     private readonly text: (id: string, english: string) => string,
     private readonly url: (key: string) => string,
     private readonly doc: Document = document,
+    buffs: GuildBuffHost = NO_BUFFS,
   ) {
     // 2026-11-30: fitted whole on a phone only; V15 never scales a window (as the party window)
     const frame = new WindowFrame('Guild Window', art, phone(doc)
@@ -338,6 +349,9 @@ export class GuildWindow {
     this.power.button('WIDC_BUTTON11').disabled = true; // always (WndGuildTabPower.cpp:108-110)
     this.moveInto('power', this.power);
 
+    this.buffs = new GuildBuffPage(art, buffs, doc);
+    this.mount(this.buffs.element);
+
     this.strip = doc.createElement('div');
     frame.body.append(this.strip);
     this.showTab(0);
@@ -355,20 +369,27 @@ export class GuildWindow {
   showTab(tab: number): void {
     this.tab = tab;
     this.pages.forEach((page, i) => { page.hidden = i !== tab; });
-    // 2026-11-30: the shared strip on the control's last 20 px, 15 px short of its right, five titles of 80 px
-    // (WndControl.cpp:4222-4283, :4396-4436); the chosen title black, the others white
-    const titles = TAB_TITLES.map(([id, english]) => this.text(id, english));
-    const strip = tabStrip(this.doc, this.art, DRAWN, titles, tab, (chosen) => this.showTab(chosen));
+    // 2026-11-30: the shared strip on the control's last 20 px, 15 px short of its right (WndControl.cpp:4222-4283,
+    // :4396-4436); the chosen title black, the others white; custom (owner 2026-12-15, guild-buffs): six titles share it
+    const titles = TAB_TITLES.map(([id, english]) => (id === null ? english : this.text(id, english)));
+    const strip = tabStrip(this.doc, this.art, DRAWN, titles, tab, (chosen) => this.showTab(chosen), true);
     strip.classList.add('hud-guild-tabs');
     place(strip, { left: TABS.left, top: TABS.top + TABS.height - TAB_TILE_HEIGHT, width: DRAWN, height: TAB_TILE_HEIGHT });
     for (const title of strip.querySelectorAll('.hud-tab-title')) title.classList.add('hud-guild-tab');
     this.strip.replaceWith(strip);
     this.strip = strip;
     this.scroll.draw();
+    if (tab === BUFFS_TAB) this.buffs.shown();
+  }
+
+  /** custom (owner 2026-12-15, guild-buffs): the window opened on the Buffs tab asks the World again. */
+  opened(): void {
+    if (this.tab === BUFFS_TAB) this.buffs.shown();
   }
 
   /** The tabs' `UpdateData`, written only where they changed. */
   update(view: GuildView): void {
+    if (this.tab === BUFFS_TAB) this.buffs.update();
     const key = JSON.stringify([view, this.selected, view.rows]);
     if (key === this.shown) return;
     this.shown = key;
@@ -387,7 +408,7 @@ export class GuildWindow {
   private updateInfo({ guild, masterName }: GuildView): void {
     const info = this.info;
     info.setText('WIDC_GUILDNAME', guild?.name ?? '');
-    info.setText('WIDC_GUILDLEVEL', guild === null ? '' : String(guild.level));
+    info.setText('WIDC_GUILDLEVEL', guild === null ? '' : guildLevelText(guild.level)); // custom (owner 2026-12-15, guild-buffs)
     info.setText('WIDC_GUILDMASTER', guild === null ? '' : masterName);
     info.setText('WIDC_GUILDNUMBER', guild === null ? '' : `${guild.members.size} / ${maxOfRank(GuildRank.ROOKIE, guild.level)}`);
     info.setText('WIDC_GUILDEXPMERIT', guild === null ? '' : String(guild.contributionPxp));

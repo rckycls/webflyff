@@ -3281,6 +3281,8 @@ html[data-turned] .hud-on-top[popover] {
 .hud-guild-finder-head { position: absolute; inset: 0; }
 .hud-guild-finder-cell { position: absolute; top: 0; box-sizing: border-box; padding-left: 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .hud-guild-finder .hud-res-list-rows > [role='option'] { position: relative; }
+/* custom (owner 2026-12-15, guild-buffs): the guild's tier before its level */
+.hud-guild-tier { display: inline-block; width: 8px; height: 8px; margin-right: 4px; vertical-align: 0; }
 @media (max-width: 1600px) and (pointer: coarse) {
   .hud-guild-finder[data-mobile-window] { font-size: 12px; }
   .hud-guild-finder[data-phone] .hud-res-list-rows > [role='option'] { height: 36px; line-height: 36px; }
@@ -4022,6 +4024,39 @@ html[data-turned] .hud-on-top[popover] {
 }
 .hud-guild .hud-res-text-body { color: #000000; }
 .hud-guild-invite { z-index: 40; }
+/* custom (owner 2026-12-15, guild-buffs): the six tabs' titles, 11 px Arial in the middle of 67 px ("Information" whole),
+   and the Buffs tab (hud/guild/guildBuffPage.ts; docs/guild-buffs/guild-buffs-tab.png, outer repo) */
+.hud-guild .hud-guild-tab { padding: 0 1px; font: 11px/21px Arial, sans-serif; text-align: center; }
+.hud-guild-buffs { font: 11px/14px Verdana, Arial, sans-serif; color: #000000; }
+.hud-guild-buff { position: absolute; top: 2px; width: 131px; text-align: center; }
+.hud-guild-buff:nth-of-type(2) { left: 131px; }
+.hud-guild-buff:nth-of-type(3) { left: 262px; }
+.hud-guild-buff img { display: block; margin: 0 auto; width: 48px; height: 48px; image-rendering: pixelated; }
+.hud-guild-buff[data-locked] img { filter: grayscale(1); opacity: 0.55; }
+.hud-guild-buff-name { margin: 5px 0 1px; font-weight: bold; }
+.hud-guild-buff-effect { height: 14px; white-space: nowrap; }
+.hud-guild-buff-status { height: 24px; margin-top: 5px; line-height: 20px; }
+.hud-guild-buff-status[data-kind=time] { color: #0a7a2a; font-weight: bold; }
+.hud-guild-buff-status[data-kind=locked] { color: #888888; }
+.hud-guild-buff-status button {
+  box-sizing: border-box; height: 20px; padding: 0 7px; border: 1px solid #777777; border-radius: 5px;
+  background: linear-gradient(#ffffff, #c9c9cf); color: #000000; font: bold 11px/17px Verdana, Arial, sans-serif; cursor: pointer;
+}
+.hud-guild-buff-status button:disabled { color: #999999; border-color: #aaaaaa; cursor: default; }
+.hud-guild-buff-status button:active:not(:disabled) { background: linear-gradient(#c9c9cf, #f0f0f4); }
+.hud-guild-buff-heading { position: absolute; left: 6px; top: 137px; color: #2a6ea8; font-weight: bold; }
+.hud-guild-buff-list {
+  position: absolute; left: 4px; top: 154px; box-sizing: border-box; width: 386px; height: 134px; border: 1px solid #9aa0c0;
+  border-radius: 3px; background: #f7f7fb;
+}
+.hud-guild-buff-rows { width: 368px; height: 132px; overflow: hidden auto; scrollbar-width: none; touch-action: pan-y; }
+.hud-guild-buff-rows::-webkit-scrollbar { display: none; }
+.hud-guild-buff-row, .hud-guild-buff-none { box-sizing: border-box; height: 21px; padding-left: 8px; line-height: 21px; white-space: nowrap; }
+.hud-guild-buff-none { color: #666666; }
+.hud-guild-buff-row { display: flex; }
+.hud-guild-buff-row span { overflow: hidden; text-overflow: ellipsis; }
+.hud-guild-buff-row span:nth-child(1) { flex: 0 0 100px; color: #666666; }
+.hud-guild-buff-row span:nth-child(2) { flex: 0 0 120px; padding-right: 6px; box-sizing: border-box; font-weight: bold; }
 /* The phone: the window fitted whole on the screen (its frame's fitWhole), every word 14 px, the picture buttons short
    words a finger can read (as the trade's and the shop's), the text fields 16 px (no zoom on focus); a tap on a member
    opens its menu (no right click). The joystick and the shortcuts hide while the guild window is open. */
@@ -4029,8 +4064,8 @@ html[data-turned] .hud-on-top[popover] {
   .world[data-has-guild] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   .hud-guild, .hud-guild-dialog, .hud-guild-menu,
   :is(.hud-guild, .hud-guild-dialog) :is(.hud-res-static-text, .hud-res-text-body, .hud-guild-member-text, .hud-window-title) { font-size: 14px; }
-  /* 2026-11-30: the tab titles in the phone's 14 px (the guild window's rule), Arial so "Information" fits V15's 80 px tabs */
-  .hud-guild .hud-guild-tab { padding: 0 1px; font: 14px/20px Arial, sans-serif; text-align: center; }
+  /* 2026-11-30: the tab titles in Arial; custom (owner 2026-12-15, guild-buffs): 12 px, so "Information" fits the six tabs */
+  .hud-guild .hud-guild-tab { padding: 0; font: 12px/20px Arial, sans-serif; text-align: center; }
   /* 2026-11-30: a finger's reach round the 20 px titles, unseen (as the party's) */
   .hud-guild .hud-guild-tab::before { content: ''; position: absolute; inset: -6px 0 -4px; }
   /* final review (2026-11-30): the Public guild box over the strip's reach, its own reach 6 px further down (the

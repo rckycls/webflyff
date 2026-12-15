@@ -3,6 +3,7 @@ import type { AddedPlayer } from '@flyffweb/protocol';
 import type { WebNameColors } from '@flyffweb/formats';
 import { isEventGm } from '../authorization';
 import { isInvisible } from '../gmModes';
+import { guildTier } from '../guild/guildTier'; // custom (owner 2026-12-15, guild-buffs)
 import { Belli } from '../sim/constants';
 import type { Mover } from '../WorldState';
 import { OPENG_TAG_RANGE, isOpengKey } from '../hideSeek/hideSeekData'; // custom (owner 2026-12-07): Hide and Seek
@@ -51,6 +52,8 @@ export interface GuildLine {
   color: number;
   /** The logo's picture key (`Icon_CloakSLogoNN.jpg`), or null for a guild with none. */
   logo: string | null;
+  /** custom (owner 2026-12-15, guild-buffs): the outline's colour (a tier's white), or absent for the tag's usual one. */
+  outline?: number;
 }
 
 /** What the tag reads of a player's guild: its name and logo (0 none), and whether the player is its master. */
@@ -58,6 +61,8 @@ export interface TagGuild {
   name: string;
   logo: number;
   master: boolean;
+  /** custom (owner 2026-12-15, guild-buffs): its level, for its tier's colour; absent: no tier. */
+  level?: number;
 }
 
 /** 2026-11-15: a trophy's picture key (`TexGuildCombatWinner.bmp`, `TexGuildCombatBest.bmp`, `CWndWorld::m_TexGuildWinner / m_TexGuildBest`). */
@@ -85,11 +90,16 @@ export interface SiegeColors { name: number | null; defender: number | null }
 /**
  * 2026-11-10: the guild line (`RenderName`, `MoverRender.cpp:1484-1660`): the guild's name, no brackets, white, the
  * master's light yellow; the 24 x 24 logo when it has one. 2026-11-15 (`:1580-1596`): in the siege's world the siege
- * colour in place of the white (the master's stays yellow), and a defender's pink over both.
+ * colour in place of the white (the master's stays yellow), and a defender's pink over both. custom (owner 2026-12-15, guild-buffs):
+ * where the siege has no colour, a guild of level 10 and more has its tier's (guild/guildTier.ts), the master's line too.
  */
 export function guildLine(guild: TagGuild, logoKey: (logo: number) => string, siege?: SiegeColors): GuildLine {
-  const color = siege?.defender ?? (guild.master ? COLOR_GUILD_MASTER : siege?.name ?? COLOR_GUILD);
-  return { text: guild.name, color, logo: guild.logo === 0 ? null : logoKey(guild.logo) };
+  const inSiege = (siege?.defender ?? siege?.name ?? null) !== null;
+  const tier = inSiege ? null : guildTier(guild.level ?? 0);
+  const color = siege?.defender ?? tier?.color ?? (guild.master ? COLOR_GUILD_MASTER : siege?.name ?? COLOR_GUILD);
+  return {
+    text: guild.name, color, logo: guild.logo === 0 ? null : logoKey(guild.logo), ...(tier?.whiteOutline ? { outline: 0xffffffff } : {}),
+  };
 }
 
 /**

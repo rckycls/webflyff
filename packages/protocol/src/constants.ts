@@ -120,6 +120,12 @@ export const PacketType = {
   XMAS_REROLL: 0x8fff01a2,
   XMAS_CONVERT: 0x8fff01a3,
   XMAS_TASK: 0x8fff01a4,
+  /**
+   * custom (owner 2026-12-15): the guild buffs (world/guildBuff.ts). Not in V15: the outer repo's
+   * patches/2026-12-15-guild-buffs.patch (`PACKETTYPE_GUILD_BUFF_ASK`, `PACKETTYPE_GUILD_BUFF_BUY`).
+   */
+  GUILD_BUFF_ASK: 0x8fff01b0,
+  GUILD_BUFF_BUY: 0x8fff01b1,
   /** 2026-11-05: the upgrade cursor's packets (`MsgHdr.h`; world/upgrade.ts). */
   ENCHANT: 0xf000b024,
   PIERCING: 0xf000b025,

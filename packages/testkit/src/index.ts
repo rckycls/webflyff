@@ -76,7 +76,7 @@ export {
   directAddGuildMember, directChgMaster, directGuild, directGuildChat, directGuildClass, directGuildError,
   directGuildMemberLevel, directGuildMemberLogin, directGuildNickname, directGuildSetName, directRemoveGuildMember,
   guildMember, guildWhole, writeAllGuilds, writeCreateGuild, writeDestroyGuild, writeGuild, writeGuildAuthority,
-  writeGuildContribution, writeGuildInvite, writeGuildLogo, writeGuildNotice, writeGuildPenya, writeGuildRealPenya,
+  writeGuildContribution, writeGuildInvite, writeGuildLevel, writeGuildLogo, writeGuildNotice, writeGuildPenya, writeGuildRealPenya,
   writeSetGuild, writeSetWar,
 } from './guild';
 // 2026-11-11: the honour titles
@@ -89,6 +89,7 @@ export { writePetFilterSaved } from './petFilterSaved';
 export { writeCraftCard } from './craftCard';
 export { writePartyFinderList, writePartyPublic } from './partyFinder'; // custom (owner 2026-11-30)
 export { writeGuildFinderList } from './guildFinder'; // custom (owner 2026-11-30)
+export { writeGuildBuffState } from './guildBuff'; // custom (owner 2026-12-15)
 export { writeShopBuybackList } from './shopBuyback'; // custom (owner 2026-12-01)
 export { writeAssistState } from './assist'; // custom (owner 2026-12-02)
 export { writeHideSeekState } from './hideSeek'; // custom (owner 2026-12-07)

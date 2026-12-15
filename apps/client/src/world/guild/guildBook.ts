@@ -273,11 +273,18 @@ export class GuildBook {
         guild.logo = message.logo;
         return [{ kind: 'tags' }, { kind: 'changed' }];
       }
+      case 'guildLevel': { // custom (owner 2026-12-15, guild-buffs): the tier's colour over its members
+        const guild = this.guilds.get(message.guildId);
+        if (guild === undefined) return [];
+        guild.level = message.level;
+        return [{ kind: 'tags' }, { kind: 'changed' }];
+      }
       case 'guildContribution': {
         const { info } = message;
         const guild = this.guilds.get(info.guildId);
         if (guild === undefined) return [];
         const events: GuildEvent[] = [];
+        const levelled = info.guildLevel !== guild.level;
         if (info.guildLevel > guild.level) events.push({ kind: 'line', tid: 'TID_GAME_GUILDLEVELUP', english: 'Guild level has increased.', args: [] });
         guild.level = info.guildLevel;
         guild.gold = info.guildPenya;
@@ -288,6 +295,7 @@ export class GuildBook {
           entry.giveGold = info.penya;
         }
         events.push({ kind: 'changed' });
+        if (levelled) events.push({ kind: 'tags' }); // custom (owner 2026-12-15, guild-buffs)
         return events;
       }
       case 'guildNotice': {

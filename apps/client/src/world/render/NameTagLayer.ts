@@ -130,7 +130,7 @@ const at = new Vector3();
 
 /** A tag's guild line as one string ('' for none): what `recolor` compares and the tests read. */
 const guildKey = (tag: NameTag): string =>
-  (tag.guild === undefined ? '' : `${tag.guild.text}|${tag.guild.color.toString(16)}|${tag.guild.logo ?? ''}`);
+  (tag.guild === undefined ? '' : `${tag.guild.text}|${tag.guild.color.toString(16)}|${tag.guild.logo ?? ''}${tag.guild.outline === undefined ? '' : `|${tag.guild.outline.toString(16)}`}`);
 
 export class NameTagLayer {
 
@@ -262,15 +262,18 @@ export class NameTagLayer {
     context.textBaseline = 'top';
     context.lineJoin = 'round';
     context.lineWidth = 2 * OUTLINE_PX;
-    context.strokeStyle = OUTLINE_COLOR;
-    context.strokeText(tag.text, textLeft - left, textTop - top);
-    context.fillStyle = cssColor(tag.color);
-    context.fillText(tag.text, textLeft - left, textTop - top);
+    // custom (owner 2026-12-15, guild-buffs): the guild line first, so that a tier's white outline (the lines overlap by
+    // 3 px) goes under the name and not over it
     if (guild !== undefined) {
+      context.strokeStyle = guild.outline === undefined ? OUTLINE_COLOR : cssColor(guild.outline);
       context.strokeText(guild.text, guildLeft - left, guildTop - top);
       context.fillStyle = cssColor(guild.color);
       context.fillText(guild.text, guildLeft - left, guildTop - top);
     }
+    context.strokeStyle = OUTLINE_COLOR;
+    context.strokeText(tag.text, textLeft - left, textTop - top);
+    context.fillStyle = cssColor(tag.color);
+    context.fillText(tag.text, textLeft - left, textTop - top);
 
     const texture = new CanvasTexture(canvas);
     texture.colorSpace = SRGBColorSpace;

@@ -113,7 +113,7 @@ describe('the check box in the guild HUD', () => {
     const hud = new GuildHud(art, texts, {
       send: (bytes) => { sent.push(bytes); }, ownPlayerId: () => OWN, say: (text) => { lines.push(text); },
       playerData: data, playerVersion: () => 0, recolorTags: () => {}, setChatGuild: () => {}, playMusic: () => {},
-      nameCatalog: () => ({ invalidNames: [], letters: '' }), openMessage: () => {}, now: () => 0,
+      nameCatalog: () => ({ invalidNames: [], letters: '' }), openMessage: () => {}, now: () => 0, ownGold: () => 0,
     }, book, () => '');
     document.body.append(...hud.elements);
     made.push(hud);
@@ -161,7 +161,7 @@ describe('the Guild Finder in the guild HUD (custom, owner 2026-11-30)', () => {
     const hud = new GuildHud(art, texts, {
       send: (bytes) => { sent.push(bytes); }, ownPlayerId: () => OWN, say: () => {}, playerData: data, playerVersion: () => 0,
       recolorTags: () => {}, setChatGuild: () => {}, playMusic: () => {}, nameCatalog: () => ({ invalidNames: [], letters: '' }),
-      openMessage: () => {}, now: () => 0,
+      openMessage: () => {}, now: () => 0, ownGold: () => 0,
     }, book, () => '');
     document.body.append(...hud.elements);
     made.push(hud);
@@ -186,7 +186,7 @@ describe('the Guild Duel buttons (final review, 2026-11-30)', () => {
     const hud = new GuildHud(art, texts, {
       send: () => {}, ownPlayerId: () => OWN, say: (text) => { lines.push(text); }, playerData: data, playerVersion: () => 0,
       recolorTags: () => {}, setChatGuild: () => {}, playMusic: () => {}, nameCatalog: () => ({ invalidNames: [], letters: '' }),
-      openMessage: () => {}, now: () => 0,
+      openMessage: () => {}, now: () => 0, ownGold: () => 0,
     }, book, () => '');
     document.body.append(...hud.elements);
     made.push(hud);

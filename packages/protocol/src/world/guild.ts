@@ -82,6 +82,8 @@ export const GuildMessageType = {
   GUILD_NOTICE: 0x00fd,
   GUILD_AUTHORITY: 0x00fe,
   GUILD_PENYA: 0x00ff,
+  /** custom (owner 2026-12-15, guild-buffs): SNAPSHOTTYPE_GUILD_LEVEL, a guild's new level to every player (its tier's colour). */
+  GUILD_LEVEL: 0x9a22,
 } as const;
 
 /** `_Common/guild.h:20-30`: the buffers' sizes, terminator included. */
@@ -221,6 +223,7 @@ export type GuildMessage =
   | { type: 'guildWhole'; guild: GuildWhole }
   | { type: 'allGuilds'; lastId: number; guilds: GuildSummary[]; ranking: GuildRanking }
   | { type: 'guildLogo'; guildId: number; logo: number }
+  | { type: 'guildLevel'; guildId: number; level: number } // custom (owner 2026-12-15, guild-buffs)
   | { type: 'guildContribution'; info: GuildContribution }
   | { type: 'guildNotice'; guildId: number; notice: string }
   | { type: 'guildAuthority'; power: number[] }
@@ -366,6 +369,12 @@ export function readGuildLogo(r: ArReader): GuildMessage {
   return { type: 'guildLogo', guildId, logo: r.u32() };
 }
 
+/** custom (owner 2026-12-15, guild-buffs): GUILD_LEVEL: idGuild, level. */
+export function readGuildLevel(r: ArReader): GuildMessage {
+  const guildId = r.u32();
+  return { type: 'guildLevel', guildId, level: r.i32() };
+}
+
 export function readGuildContribution(r: ArReader): GuildMessage {
   const guildId = r.u32(), playerId = r.u32(), pxpCount = r.u32(), penya = r.u32();
   const guildPxpCount = r.u32(), guildPenya = r.u32(), guildLevel = r.u16();
@@ -399,6 +408,7 @@ export const GUILD_READERS: ReadonlyArray<readonly [number, (r: ArReader) => Gui
   [GuildMessageType.GUILD, readGuild],
   [GuildMessageType.ALL_GUILDS, readAllGuilds],
   [GuildMessageType.GUILD_LOGO, readGuildLogo],
+  [GuildMessageType.GUILD_LEVEL, readGuildLevel],
   [GuildMessageType.GUILD_CONTRIBUTION, readGuildContribution],
   [GuildMessageType.GUILD_NOTICE, readGuildNotice],
   [GuildMessageType.GUILD_AUTHORITY, readGuildAuthority],
@@ -409,7 +419,7 @@ export const GUILD_READERS: ReadonlyArray<readonly [number, (r: ArReader) => Gui
 ];
 
 const GUILD_TYPES = new Set<string>([
-  'guildInvite', 'setGuild', 'createGuild', 'destroyGuild', 'guildWhole', 'allGuilds', 'guildLogo', 'guildContribution',
+  'guildInvite', 'setGuild', 'createGuild', 'destroyGuild', 'guildWhole', 'allGuilds', 'guildLogo', 'guildLevel', 'guildContribution',
   'guildNotice', 'guildAuthority', 'guildPenya', 'guildRealPenya', 'setWar', 'guildWar', 'guildMemberAdded',
   'guildMemberRemoved', 'guildMemberLevel', 'guildClass', 'guildMasterChanged', 'guildNickname', 'guildMemberLogin',
   'guildGameJoin', 'guildError', 'guildSetName', 'guildMsgControl',

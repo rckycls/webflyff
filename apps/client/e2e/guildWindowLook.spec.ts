@@ -1,4 +1,4 @@
-// 2026-11-30: the guild window in V15's look (docs/2026-11-30-guild-window.md), desktop and phone: the five tabs of a guild
+// 2026-11-30: the guild window in V15's look (docs/2026-11-30-guild-window.md), desktop and phone: the tabs of a guild
 // of sixteen with a notice of several lines. With `GUILD_SHOTS` set to a folder, each tab's picture (and on the phone the
 // whole screen) is saved there, for the before/after pictures.
 import path from 'node:path';
@@ -27,7 +27,7 @@ async function shoot(page: Page, name: string): Promise<void> {
   if (isPhone()) await page.screenshot({ path: path.join(shots, `${project}-${name}-screen.png`) });
 }
 
-test('the guild window\'s five tabs', async ({ page }) => {
+test('the guild window\'s six tabs', async ({ page }) => {
   const script = createWorldScript({
     playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE, self: writeAddSelf(SELF_ID, { ...self, player: { ...self.player!, guildId: GUILD } }), others: [],
   });
@@ -50,7 +50,7 @@ test('the guild window\'s five tabs', async ({ page }) => {
   await expect(guildWindow(page)).toBeVisible();
   await expect(guildWindow(page).locator('[data-control="WIDC_GUILDNAME"]')).toHaveText('Bakers');
   await page.waitForTimeout(2500);
-  const pages = ['info', 'member', 'title', 'war', 'power'];
+  const pages = ['info', 'member', 'title', 'war', 'power', 'buffs'];
   for (let tab = 0; tab < pages.length; tab++) {
     await guildWindow(page).locator(`.hud-guild-tab[data-tab="${tab}"]`).click();
     await expect(guildWindow(page).locator(`.hud-guild-tab[data-tab="${tab}"]`)).toHaveAttribute('aria-pressed', 'true');
@@ -72,7 +72,7 @@ test('the guild window\'s five tabs', async ({ page }) => {
     const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('[data-check]')?.getAttribute('data-check') ?? null,
       [check.x + 8, check.y + check.height + 4]);
     expect(hit).toBe('public-guild');
-    // the five tab titles whole in V15's 80 px tabs
+    // the six tab titles whole (custom, owner 2026-12-15: the sixth is Buffs)
     const cut = await guildWindow(page).locator('.hud-guild-tab').evaluateAll((tabs) =>
       tabs.filter((tab) => tab.scrollWidth > tab.clientWidth + 1).map((tab) => tab.textContent));
     expect(cut).toEqual([]);

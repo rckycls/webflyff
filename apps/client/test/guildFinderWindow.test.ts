@@ -58,6 +58,18 @@ describe('GuildFinderWindow (custom, owner 2026-11-30)', () => {
     expect(finder.window.element.querySelector('[data-control="WIDC_STATIC2"]')?.textContent).toBe('2 public guilds');
   });
 
+  it('custom (owner 2026-12-15, guild-buffs): a small square of the tier\'s colour before the level, none below level 10', () => {
+    const finder = open(host());
+    finder.setList([{ ...HUNTERS, level: 40 }, BAKERS]);
+    const [ruby, none] = rows(finder).map((row) => row.querySelector<HTMLElement>('[data-cell="level"]')!);
+    expect(ruby!.textContent).toBe('40');
+    const square = ruby!.querySelector<HTMLElement>('.hud-guild-tier')!;
+    expect(ruby!.firstChild).toBe(square);
+    expect(square.title).toBe('Ruby');
+    expect(square.style.backgroundColor).toBe('rgb(200, 29, 43)');
+    expect(none!.querySelector('.hud-guild-tier')).toBeNull();
+  });
+
   it('an empty list says so', () => {
     const finder = open(host());
     finder.setList([]);

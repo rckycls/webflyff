@@ -5,6 +5,7 @@ import type { SpriteMaterial } from 'three';
 import { readFileSync } from 'node:fs';
 import { BANNER_SIZE, NameTagLayer, VIP_SHIFT_PX, bannerPlace, trophyPlace, vipPlace } from '../src/world/render/NameTagLayer';
 import { badgeKey, legendMark, nameShown, nameTagOf, tagOpacity, vipKey, vipTier } from '../src/world/render/nameTags';
+import type { GuildLine } from '../src/world/render/nameTags';
 import { addedNpc, addedPlayer, gameDataOf, moverFrom, webMoverOf } from './helpers/movers';
 
 // The colours of PKSetting.inc are not all the code has: a different set shows the tag takes them from `nameColors`
@@ -223,6 +224,35 @@ describe('nameTagOf: the party (MoverRender.cpp:1403-1407)', () => {
     gm.added.player!.mode = TRANSPARENT_MODE;
     layer.recolor(movers, tagOf);
     expect(layer.count()).toBe(0);
+    layer.dispose();
+  });
+
+  it('custom (owner 2026-12-15, guild-buffs): the guild line goes under the name with its own outline, and is drawn again when only that changes', () => {
+    const drawn: string[] = [];
+    const context = {
+      font: '', textBaseline: '', lineJoin: '', lineWidth: 0, strokeStyle: '', fillStyle: '',
+      measureText: (text: string) => ({ width: text.length * 7 }), scale: () => {},
+      strokeText: (text: string) => { drawn.push(`stroke ${text} ${context.strokeStyle}`); },
+      fillText: (text: string) => { drawn.push(`fill ${text} ${context.fillStyle}`); },
+    };
+    const doc = { defaultView: { devicePixelRatio: 1 }, createElement: () => ({ width: 0, height: 0, getContext: () => context }) } as unknown as Document;
+    const layer = new NameTagLayer(new Scene(), doc);
+    const lira = moverFrom(addedPlayer(1, { name: 'Lira' }), data);
+    const movers = new Map([[1, lira]]);
+    let guild: GuildLine = { text: 'Bakers', color: 0xff1f55d8, logo: null, outline: 0xffffffff };
+    const tagOf = (mover: typeof lira) => nameTagOf(mover, undefined, colors, titles, () => false, [], () => guild);
+    layer.sync({ added: [lira], removed: [], combat: [], own: [], dropped: 0 }, movers, tagOf);
+    expect(drawn[0]).toBe('stroke Bakers rgb(255, 255, 255)');
+    expect(drawn[1]).toBe('fill Bakers rgb(31, 85, 216)');
+    expect(drawn[2]).toMatch(/^stroke Lira /);
+    const usual = drawn[2]!.slice('stroke Lira '.length);
+    expect(usual).not.toBe('rgb(255, 255, 255)');
+    layer.recolor(movers, tagOf);
+    expect(drawn).toHaveLength(4);
+    guild = { text: 'Bakers', color: 0xff1f55d8, logo: null };
+    layer.recolor(movers, tagOf);
+    expect(drawn).toHaveLength(8);
+    expect(drawn[4]).toBe(`stroke Bakers ${usual}`);
     layer.dispose();
   });
 });

@@ -10,6 +10,7 @@ import { PET_FILTER_SAVED_READERS } from './petFilterSaved'; // custom (owner 20
 import { CRAFT_CARD_READERS } from './craftCard'; // custom (owner 2026-11-19)
 import { PARTY_FINDER_READERS } from './partyFinder'; // custom (owner 2026-11-30)
 import { GUILD_FINDER_READERS } from './guildFinder'; // custom (owner 2026-11-30)
+import { GUILD_BUFF_READERS } from './guildBuff'; // custom (owner 2026-12-15)
 import { SHOP_BUYBACK_READERS } from './shopBuyback'; // custom (owner 2026-12-01)
 import { ASSIST_READERS } from './assist'; // custom (owner 2026-12-02)
 import { DUNGEON_READERS } from './dungeon'; // custom (owner 2026-12-01)
@@ -289,6 +290,8 @@ export const WORLD_READERS: ReadonlyMap<number, MessageReader<WorldMessage>> =
     ...PARTY_FINDER_READERS,
     // custom (owner 2026-11-30): the Guild Finder's list (world/guildFinder.ts)
     ...GUILD_FINDER_READERS,
+    // custom (owner 2026-12-15): the guild buffs' state (world/guildBuff.ts)
+    ...GUILD_BUFF_READERS,
     // custom (owner 2026-12-01): the Shop Buyback list (world/shopBuyback.ts)
     ...SHOP_BUYBACK_READERS,
     // custom (owner 2026-12-02): Advance Assist's pair state (world/assist.ts)

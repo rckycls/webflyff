@@ -106,6 +106,30 @@ describe('the guild book', () => {
     expect(book.own(OWN)!.members.get(OWN)).toMatchObject({ givePxp: 30, giveGold: 5200 });
   });
 
+  // custom (owner 2026-12-15, guild-buffs): every player is told a guild's new level, for its tier's colour
+  it('another guild\'s new level draws its tags again without a line; an unknown guild\'s is nothing', () => {
+    const book = new GuildBook();
+    const ctx = contextOf();
+    book.apply(-1, { type: 'createGuild', masterId: LEAD, guildId: GUILD, masterName: 'Lead', name: 'Bakers' }, ctx);
+    const events = book.apply(-1, { type: 'guildLevel', guildId: GUILD, level: 20 }, ctx);
+    expect(events.map((event) => event.kind).sort()).toEqual(['changed', 'tags']);
+    expect(book.guild(GUILD)!.level).toBe(20);
+    expect(book.apply(-1, { type: 'guildLevel', guildId: 999, level: 20 }, ctx)).toEqual([]);
+    expect(book.guild(999)).toBeUndefined();
+  });
+
+  it('a contribution that raises the own guild says its line and draws the tags again; one that does not, neither', () => {
+    const book = new GuildBook();
+    const ctx = contextOf();
+    book.setOwn(GUILD, 0);
+    book.apply(OWN_OBJECT, { type: 'guildWhole', guild: whole() }, ctx);
+    const give = (guildLevel: number) => book.apply(-1, {
+      type: 'guildContribution', info: { guildId: GUILD, playerId: OWN, pxpCount: 1, penya: 0, guildPxpCount: 1, guildPenya: 0, guildLevel },
+    }, ctx);
+    expect(give(10).map((event) => event.kind)).toEqual(['line', 'changed', 'tags']);
+    expect(give(10).map((event) => event.kind)).toEqual(['changed']);
+  });
+
   it('the invite window opens only for a guild it knows; a disband speaks only to its members', () => {
     const book = new GuildBook();
     const ctx = contextOf();
