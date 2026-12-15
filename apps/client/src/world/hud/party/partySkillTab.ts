@@ -13,11 +13,15 @@
 
 import type { WebParty } from '@flyffweb/formats';
 import type { UiArt } from '../art';
+import { byFinger } from '../slotGestures';
 
 const COLUMNS = 3;
 const BLACK = 'rgb(0, 0, 0)';
 const RED = 'rgb(255, 0, 0)';
 const DIM = 54 / 255;
+/** 2026-12-16 (owner, "Add party skills to taskbar"): the phone's Task bar button, as the Motion window's, in the grid's empty 9th cell. */
+const BUTTON_WIDTH = 120;
+const BUTTON_HEIGHT = 29;
 
 /** What the tab reads of the party. */
 interface PartyLike {
@@ -31,15 +35,41 @@ export class PartySkillTab {
   onUse: (skill: number) => void = () => {};
   /** A press on a skill the party's level allows, to carry to the task bar: its id and the press. */
   onDrag: (skill: number, event: PointerEvent) => void = () => {};
+  /** The phone's Task bar button: the skill a finger chose, to pick for the next slot tapped. */
+  onPick: (skill: number) => void = () => {};
   /** What the cells were last made for: the party's kind and level, and the catalog. */
   private shown = '';
   private shownCatalog: WebParty | null = null;
   private party: PartyLike | null = null;
+  /** The phone's chosen skill (a finger's tap on a skill the party's level allows), which the Task bar button picks. */
+  private chosen: number | null = null;
+  private readonly taskBarButton: HTMLButtonElement | null;
 
   /** `size`: the tab's client area (the tab control's less its strip). */
   constructor(private readonly art: UiArt, private readonly size: { width: number; height: number }, private readonly doc: Document = document) {
     this.element = doc.createElement('div');
     this.element.className = 'hud-party-skill-grid';
+    const mobile = doc.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true;
+    if (mobile) {
+      const w = Math.trunc(size.width / COLUMNS);
+      const h = Math.trunc(size.height / COLUMNS);
+      const button = doc.createElement('button');
+      button.type = 'button';
+      button.className = 'hud-party-taskbar';
+      button.dataset.button = 'taskbar';
+      button.textContent = 'Task bar';
+      button.disabled = true;
+      Object.assign(button.style, {
+        position: 'absolute', left: `${2 * w + Math.trunc((w - BUTTON_WIDTH) / 2)}px`, top: `${2 * h + Math.trunc((h - BUTTON_HEIGHT) / 2)}px`,
+        width: `${BUTTON_WIDTH}px`, height: `${BUTTON_HEIGHT}px`,
+      });
+      button.addEventListener('click', () => {
+        if (this.chosen !== null) this.onPick(this.chosen);
+      });
+      this.taskBarButton = button;
+    } else {
+      this.taskBarButton = null;
+    }
   }
 
   /** The cells from the party and the catalog (none without it). */
@@ -50,6 +80,7 @@ export class PartySkillTab {
     this.shown = key;
     this.shownCatalog = catalog;
     if (catalog === null) {
+      this.chosen = null;
       this.element.replaceChildren();
       return;
     }
@@ -78,10 +109,28 @@ export class PartySkillTab {
       cell.addEventListener('dblclick', () => this.onUse(skill.id));
       cell.addEventListener('pointerdown', (event) => {
         if (event.button !== 0 || this.party === null || this.party.level < skill.level) return;
+        // 2026-12-16: a finger has no drag: it chooses the skill, and the Task bar button picks it (as the Motion window's)
+        if (byFinger(event)) {
+          this.chosen = skill.id;
+          this.mark();
+          return;
+        }
         this.onDrag(skill.id, event);
       });
       cells.push(cell);
     }
-    this.element.replaceChildren(...cells);
+    // the party's level falling below the chosen skill's (or the party ending) drops the choice
+    const chosen = catalog.skills.find((s) => s.id === this.chosen);
+    if (chosen === undefined || party.kind === 0 || party.level < chosen.level) this.chosen = null;
+    this.element.replaceChildren(...cells, ...(this.taskBarButton === null ? [] : [this.taskBarButton]));
+    this.mark();
+  }
+
+  /** The phone's chosen skill marked, and the Task bar button's state. */
+  private mark(): void {
+    for (const cell of this.element.querySelectorAll<HTMLElement>('.hud-party-skill')) {
+      cell.toggleAttribute('data-chosen', cell.dataset.skill === String(this.chosen));
+    }
+    if (this.taskBarButton !== null) this.taskBarButton.disabled = this.chosen === null;
   }
 }

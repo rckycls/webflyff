@@ -496,7 +496,7 @@ export type MotionCarried = Extract<Carried, { from: 'motions' | 'emoticons' }>;
  * What a finger may pick for the next slot tapped: a skill, a bag item (2026-11-12), a motion or an emoticon (2026-11-14),
  * the chat's line (2026-12-07, ui-fixes-1207), an applet (2026-12-07, Advance Assist 2).
  */
-type Picked = Extract<Carried, { from: 'skills' | 'inventory' | 'motions' | 'emoticons' | 'chat' | 'applet' }>;
+type Picked = Extract<Carried, { from: 'skills' | 'inventory' | 'motions' | 'emoticons' | 'chat' | 'applet' | 'partySkills' }>;
 
 /** A slot on screen, and the view it shows (as a string, to redraw it only when it changes). */
 interface SlotElement {
@@ -872,6 +872,15 @@ export class TaskBar {
   /** Piece 7 M4: a party skill of the party window's Skill tab carried to the bar with the mouse, as `carrySkill`. */
   carryPartySkill(skill: number, event: PointerEvent): void {
     this.gestures.press({ from: 'partySkills', skill }, event);
+  }
+
+  /**
+   * 2026-12-16 (owner, "Add party skills to taskbar"; the phone, which has no drag): a party skill chosen in the party window's
+   * Skill tab and picked by its Task bar button: the next slot of the item row, a quick slot or the applet row tapped takes it,
+   * as the desktop's drag does. A press anywhere else but in `within` (the party window) lets it go.
+   */
+  pickPartySkill(skill: number, within: Element): void {
+    if (this.data.partySkills?.has(skill) === true) this.pick({ from: 'partySkills', skill }, within);
   }
 
   /** 2026-11-11: a Lord skill of the Lord Skill window carried to the bar with the mouse, as `carrySkill`. */
@@ -1655,7 +1664,8 @@ export class TaskBar {
     // 2026-12-07: and the chat's line, as a motion (OnDropIcon puts SHORTCUT_CHAT on those two, WndTaskBar.cpp:1985-1992);
     // an applet (Advance Assist 2) the same
     const rows = this.picked?.from === 'inventory' ? ['item']
-      : this.pickedMotion !== null || this.picked?.from === 'chat' || this.picked?.from === 'applet' ? ['item', 'applet'] : ['item', 'queue', 'applet'];
+      : this.pickedMotion !== null || this.picked?.from === 'chat' || this.picked?.from === 'applet' || this.picked?.from === 'partySkills'
+        ? ['item', 'applet'] : ['item', 'queue', 'applet'];
     if (slot !== null && this.strip.contains(slot) && rows.includes(slot.dataset.row ?? '')) return;
     this.dropPick();
   };

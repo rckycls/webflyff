@@ -65,6 +65,8 @@ export interface PartyHudScreen {
   now(): number;
   /** A party skill of the Skill tab carried to the task bar. */
   carryPartySkill(skill: number, event: PointerEvent): void;
+  /** 2026-12-16 (the phone): a party skill picked by a finger for the next task bar slot tapped; `within` is the party window. */
+  pickPartySkill?(skill: number, within: Element): void;
   /** 2026-11-15 (post-merge): the own player is in a party duel (`g_pPlayer->m_nDuel == 2`); none when not given. */
   partyDuel?(): boolean;
   /** 2026-11-17: the Option window's Party Invites is Disapprove (`g_Option.m_bParty == FALSE`). */
@@ -136,6 +138,11 @@ export class PartyHud {
     this.window.onBox = box;
     this.window.skillTab.onUse = (skill) => this.useSkill(skill);
     this.window.skillTab.onDrag = (skill, event) => screen.carryPartySkill(skill, event);
+    // 2026-12-16 (the phone, which has no drag): the Task bar button picks the chosen skill and the window closes, as the Motion window's
+    this.window.skillTab.onPick = (skill) => {
+      this.window.frame.close();
+      screen.pickPartySkill?.(skill, this.window.frame.element);
+    };
     this.quick.onSelect = (playerId) => screen.target(playerId);
     this.quick.onDetail = () => {
       if (this.window.frame.isOpen) this.window.frame.close();

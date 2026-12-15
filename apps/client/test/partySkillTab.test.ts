@@ -82,4 +82,56 @@ describe('PartySkillTab', () => {
     tab.update(party(1, 20), null);
     expect(cells(tab)).toEqual([]);
   });
+
+  describe('on a phone (2026-12-16, "Add party skills to taskbar")', () => {
+    const PHONE = '(max-width: 1600px) and (pointer: coarse)';
+    const onPhone = (run: () => void) => {
+      Object.defineProperty(window, 'matchMedia', {
+        configurable: true, value: (query: string) => ({ matches: query === PHONE || query === '(pointer: coarse)' }),
+      });
+      try {
+        run();
+      } finally {
+        delete (window as { matchMedia?: unknown }).matchMedia;
+      }
+    };
+    const finger = (cell: HTMLElement) => {
+      const event = new MouseEvent('pointerdown', { bubbles: true, button: 0 });
+      Object.defineProperty(event, 'pointerType', { value: 'touch' });
+      cell.dispatchEvent(event);
+    };
+
+    it("a tap chooses a skill the level allows (no drag), and the Task bar button picks it; the desktop has no button", () => {
+      onPhone(() => {
+        const tab = new PartySkillTab(art, { width: 426, height: 130 });
+        document.body.append(tab.element);
+        const drag = vi.fn();
+        const pick = vi.fn();
+        tab.onDrag = drag;
+        tab.onPick = pick;
+        tab.update(party(1, 20), CATALOG);
+        const button = tab.element.querySelector<HTMLButtonElement>('.hud-party-taskbar')!;
+        expect(button.textContent).toBe('Task bar');
+        // in the grid's empty 9th cell: col 2, row 2 of 142 x 43 cells
+        expect([button.style.left, button.style.top]).toEqual([`${2 * 142 + 11}px`, `${2 * 43 + 7}px`]);
+        expect(button.disabled).toBe(true);
+        // Gift Box (level 40) is not usable at 20: not chosen
+        finger(cells(tab)[7]!);
+        expect(button.disabled).toBe(true);
+        finger(cells(tab)[4]!);
+        expect(cells(tab).map((cell) => cell.hasAttribute('data-chosen'))).toEqual([false, false, false, false, true, false, false, false]);
+        expect(button.disabled).toBe(false);
+        button.click();
+        expect(pick.mock.calls).toEqual([[5]]);
+        expect(drag).not.toHaveBeenCalled();
+        // the party's level falling below it drops the choice
+        tab.update(party(1, 17), CATALOG);
+        expect(button.disabled).toBe(true);
+        expect(tab.element.querySelector('.hud-party-taskbar')).toBe(button);
+      });
+      const desktop = new PartySkillTab(art, { width: 426, height: 130 });
+      desktop.update(party(1, 20), CATALOG);
+      expect(desktop.element.querySelector('.hud-party-taskbar')).toBeNull();
+    });
+  });
 });

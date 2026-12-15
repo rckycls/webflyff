@@ -3394,6 +3394,7 @@ export class WorldScreen {
       ownPlayerId: () => this.entry.character.playerId,
       now: () => this.world?.nowMs() ?? 0,
       carryPartySkill: (skill, event) => taskBar.carryPartySkill(skill, event),
+      pickPartySkill: (skill, within) => taskBar.pickPartySkill(skill, within),
       partyDuel: () => this.duels.own.duel === 2, // 2026-11-15 (post-merge): WndParty.cpp:309, :365
       partyRefused: () => !this.gameOptions.party, // 2026-11-17: the Option window's Party Invites
       jobName: (job) => this.data?.jobs[job]?.title ?? '', // custom (owner 2026-11-30): the Party Finder's Job column

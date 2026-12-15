@@ -3479,6 +3479,38 @@ describe('TaskBar: the party skills (Piece 7 M4, [R §8.1], [R §7.2])', () => {
     slot(bar, 'queue', 0).dispatchEvent(pointer('pointerup', 30, 30));
     expect(record.sent).toHaveLength(1);
   });
+
+  it("a party skill picked by a finger (the phone's Task bar button) goes on the next item or applet slot tapped, not the action slot", () => {
+    const own = vagrantWithSkills(5, 0, [3, 0, 0]);
+    const { bar, sent } = editingOn(own);
+    bar.update(own, { ...EDIT_DATA, partySkills: PARTY_SKILLS });
+    const window = document.createElement('div');
+    document.body.append(window);
+    // a skill the catalog lacks is not picked
+    bar.pickPartySkill(99, window);
+    expect(bar.carrying).toBe(false);
+    bar.pickPartySkill(5, window);
+    expect(bar.carrying).toBe(true);
+    // the item row lit, not the action slot
+    const lit = (row: string) => bar.element.querySelector<HTMLElement>(`.hud-taskbar-lit[data-row="${row}"]`)!.hidden;
+    expect([lit('item'), lit('queue')]).toEqual([false, true]);
+    // a press in the window keeps it; one on the action slot lets it go with nothing placed
+    window.dispatchEvent(touch('pointerdown'));
+    expect(bar.carrying).toBe(true);
+    slot(bar, 'queue', 0).dispatchEvent(touch('pointerdown'));
+    expect(bar.carrying).toBe(false);
+    expect(sent).toEqual([]);
+    // picked again, an item slot takes it with the packet the desktop drag sends
+    bar.pickPartySkill(5, window);
+    slot(bar, 'item', 3).dispatchEvent(touch('pointerdown'));
+    slot(bar, 'item', 3).click();
+    expect(bar.carrying).toBe(false);
+    expect(sent).toEqual([{
+      type: 'ADDITEMTASKBAR', bar: 0, slot: 3,
+      shortcut: { kind: ShortcutKind.SKILL, id: 5, type: 2, index: 3, userId: 0, data: 1, text: 'Linked Attack' },
+    }]);
+    window.remove();
+  });
 });
 
 describe('the Character and Skill windows: the 2026-11-04 audit', () => {
