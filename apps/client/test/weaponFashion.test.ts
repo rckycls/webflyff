@@ -3,7 +3,7 @@ import type { WornPart } from '@flyffweb/protocol';
 import type { WebItemProp } from '@flyffweb/formats';
 import { lookKey } from '../src/world/beauty/beautyPictures';
 import { equipmentPart, fitsEquipmentSlot } from '../src/world/items/equipment';
-import { fashionGlow, handGlow, isWeaponFashion, shownFashion, weaponType } from '../src/world/items/weaponFashion';
+import { fashionGlow, fashionIn, handGlow, isWeaponFashion, shownFashion, weaponType } from '../src/world/items/weaponFashion';
 import { beautyLook, heldModels, lookOf, ownWorn, sexChangeLook } from '../src/world/render/looks';
 import { glowOf } from '../src/world/render/weaponGlow';
 import { MI_MALE, addedPlayer, gameDataOf, moverFrom, webMoverOf } from './helpers/movers';
@@ -144,6 +144,13 @@ describe('the glow of a hand', () => {
   it('is the fashion\'s: none over a +10 sword when it has none, the Ultimate +10 over a plain one when it has that', () => {
     expect(handGlow(prop(SWORD), plus10, prop(FAS_SWO))).toBeNull();
     expect(handGlow(prop(SWORD), plain, glowing)).toEqual(glowOf({ referStat1: 2 }, plus10));
+  });
+  it('is not an expired fashion\'s, which is not drawn either', () => {
+    const props = new Map([[FAS_SWO, glowing]]);
+    expect(fashionIn({ itemId: FAS_SWO, flag: 0 }, props)).toBe(glowing);
+    expect(fashionIn({ itemId: FAS_SWO }, props)).toBe(glowing);
+    expect(fashionIn({ itemId: FAS_SWO, flag: 1 }, props)).toBeUndefined();
+    expect(fashionIn(undefined, props)).toBeUndefined();
   });
   it('is the weapon\'s without a fashion, or under one of another type', () => {
     const own = glowOf(prop(SWORD), plus10);

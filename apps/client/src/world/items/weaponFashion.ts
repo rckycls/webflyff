@@ -41,6 +41,11 @@ export function fashionGlow(fashion: Pick<WebItemProp, 'referTarget2'>): { optio
   };
 }
 
+/** The item worn in a fashion's place; none when it is expired (`CItemElem::expired`, flag bit 1), as `heldBy` draws it. */
+export function fashionIn(worn: { itemId: number; flag?: number } | undefined, props: ReadonlyMap<number, WebItemProp>): WebItemProp | undefined {
+  return worn === undefined || ((worn.flag ?? 0) & 0x01) !== 0 ? undefined : props.get(worn.itemId);
+}
+
 /** The glow of the weapon in a hand: its own, or that of the fashion shown over it and nothing else. */
 export function handGlow(real: WebItemProp | undefined, option: WeaponOption, fashion: WebItemProp | undefined): Glow | null {
   if (real === undefined) return null;
