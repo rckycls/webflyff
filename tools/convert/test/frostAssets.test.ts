@@ -3,8 +3,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   FROST_CHESTS, FROST_OBJECTS, MONSTER_TINT, GIANT_TINT, frostChestPixel, frostDds, frostModelName, frostObject, frostPixel,
-  frostTexture, icedBangPixel, objectTint, toLinear, toSrgb,
+  frostTexture, icedBangPixel, objectTint, sortPlaced, toLinear, toSrgb,
 } from '../src/frost/frostAssets';
+import { textureVariants } from '../src/dark/modelCopy';
+import type { ModelElem } from '@flyffweb/formats';
 
 const grey = (r: number, g: number, b: number): number => 0.3 * r + 0.59 * g + 0.11 * b;
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
@@ -87,7 +89,7 @@ describe('the names', () => {
     expect(FROST_CHESTS.map((c) => c.model)).toEqual(['ctrl_frzchest01', 'ctrl_frzchest02', 'ctrl_frzchest03', 'ctrl_frzchest04']);
   });
   it('the map\'s objects each have a rule', () => {
-    expect(FROST_OBJECTS.length).toBe(13);
+    expect(FROST_OBJECTS.length).toBe(12);
     for (const name of FROST_OBJECTS) expect(objectTint(name)).toBeDefined();
     expect(objectTint('rustiagate01')).toEqual([0.72, 0.98, 1.07, 1.28]);
   });
@@ -110,5 +112,49 @@ describe('frostDds', () => {
     expect(out.length).toBe(file.length);
     expect(out[131]).toBe(77);
     expect(out[128]).toBeGreaterThan(out[130]!); // blue now above red
+  });
+});
+
+// values worked out independently, by hand-written formulas of the sample's shader on linear light
+describe('exact values', () => {
+  it('icedBangPixel: body, warm and hot', () => {
+    const want = [[103.2926787757895, 158.08920798789805, 202.11577673338343], [196.99388407705385, 237.97407265510952, 255], [124.32682223031833, 255, 255]];
+    [[120, 120, 120], [200, 150, 120], [255, 120, 0]].forEach((px, i) => {
+      icedBangPixel(px as [number, number, number]).forEach((v, c) => expect(v).toBeCloseTo(want[i]![c]!, 6));
+    });
+  });
+
+  it('frostChestPixel: wood and trim of mid, slow and fast', () => {
+    const want = {
+      mid: [[0.3379000175, 0.587525020625, 0.7733125140625], [0.72739072, 0.8119936, 0.89659648]],
+      slow: [[0.2235375121875, 0.507675019375, 0.748125015625], [0.69918976, 0.77439232, 0.86839552]],
+      fast: [[0.3330125165625, 0.1539125090625, 0.647375021875], [0.82139392, 0.6179904, 0.2319936]],
+    } as const;
+    for (const kind of ['mid', 'slow', 'fast'] as const) {
+      frostChestPixel([0.3, 0.2, 0.1], kind).forEach((v, c) => expect(v).toBeCloseTo(want[kind][0]![c]!, 9));
+      frostChestPixel([0.15, 0.15, 0.15], kind).forEach((v, c) => expect(v).toBeCloseTo(want[kind][1]![c]!, 9));
+    }
+  });
+});
+
+describe('textureVariants', () => {
+  it('finds the texture and its -et and -etNN files, not -etx or another texture', () => {
+    const files = ['a.dds', 'a-et.DDS', 'a-et01.dds', 'a-etx.dds', 'a-01.dds', 'ab.dds', 'A-ET02.dds'];
+    expect(textureVariants(files, 'A.dds')).toEqual(['a.dds', 'a-et.DDS', 'a-et01.dds', 'A-ET02.dds']);
+  });
+});
+
+describe('sortPlaced', () => {
+  const elem = (type: number, name: string, modelType = 0): ModelElem => ({ type, name, modelType }) as ModelElem;
+  const models = new Map<string, ModelElem>([
+    ['0:1', elem(0, 'MaTaPrRock02')], ['0:2', elem(0, 'MaDaPrTree01')], ['0:3', elem(0, 'madaprtree01')],
+    ['0:4', elem(0, 'Azriaice01')], ['0:5', elem(0, 'Flame', 4)], ['5:1', elem(5, 'Yeti01')],
+  ]);
+
+  it('puts every placed mesh model in the frost or the plain set, once, and reports the unknown', () => {
+    const { frost, plain, unknown } = sortPlaced(['0:1', '0:2', '0:3', '0:4', '0:5', '5:1', '0:99'], models);
+    expect(frost.map((e) => e.name)).toEqual(['MaTaPrRock02']);
+    expect(plain.map((e) => e.name)).toEqual(['MaDaPrTree01', 'Azriaice01', 'Yeti01']);
+    expect(unknown).toEqual(['0:99']);
   });
 });

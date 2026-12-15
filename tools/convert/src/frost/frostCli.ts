@@ -1,7 +1,7 @@
 // custom (owner 2026-12-15): Frozen Kebaras, the frost models, textures and chests (web client only).
 //
 //   npm run frozen:kebaras -- --client <client folder> --map <Resource/World/WdFrozenKebaras> --out <work folder>
-//   npm run convert -- --client <work folder> --out dist/assets --only "mvr_frz*,frz_*,obj_frz*,ctrl_frz*,wdfrozenkebaras*"
+//   npm run convert -- --client <work folder> --out dist/assets --only "<the list the run prints at its end>"
 //
 // --map is the folder the server repo's map script writes. Into <work folder> go: the map folder as it is
 // (World/WdFrozenKebaras); the six monsters' models (frostAssets.ts) as Model/mvr_frz<name>.o3d with their .chr and every
@@ -14,17 +14,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { readO3d } from '@flyffweb/formats';
+import { modelFileName, readLnd, readO3d } from '@flyffweb/formats';
+import { ClientFs } from '../ClientFs';
+import { loadWorldIndexes } from '../world/convertWorld';
 import { renameO3dTextures } from '../dark/darkAssets';
 import { PACKS, findFile, materialTextures, shape, textureVariants } from '../dark/modelCopy';
 import {
-  CHEST_SOURCE, FROST_CHESTS, FROST_MONSTERS, FROST_OBJECTS, chestPaint, frostDds, frostModelName, frostObject, frostPixel,
+  CHEST_SOURCE, FROST_CHESTS, FROST_MONSTERS, FROST_OBJECTS, chestPaint, sortPlaced, frostDds, frostModelName, frostObject, frostPixel,
   frostTexture, frostTextureShared, objectTint,
 } from './frostAssets';
 
 const bytesOf = (file: string): Uint8Array => new Uint8Array(fs.readFileSync(file));
 
-function main(): void {
+async function main(): Promise<void> {
   const { values } = parseArgs({ options: { client: { type: 'string' }, map: { type: 'string' }, out: { type: 'string' } } });
   if (values.client === undefined || values.map === undefined || values.out === undefined) {
     throw new Error('usage: --client <client folder> --map <WdFrozenKebaras folder> --out <work folder>');
@@ -110,6 +112,54 @@ function main(): void {
     console.log(`${to}.o3d  (obj_${name})  ${made.join(', ')}`);
   }
 
+  // every other model the map places, and its terrain textures, unchanged: the work folder is complete by itself, so the
+  // narrow convert of it keeps them in the manifest (the converter drops a placed model that is not in the client folder)
+  const clientFs = await ClientFs.open(client);
+  const indexes = loadWorldIndexes(clientFs);
+  const placed = new Set<string>();
+  const layers = new Set<number>();
+  for (const name of fs.readdirSync(map).filter((n) => /\.lnd$/i.test(n))) {
+    const land = readLnd(bytesOf(path.join(map, name)), name);
+    for (const rec of land.objects) if (!(rec.scale[0] === 0 && rec.scale[1] === 0 && rec.scale[2] === 0)) placed.add(`${rec.objType}:${rec.index}`);
+    for (const layer of land.layers) layers.add(layer.textureId);
+  }
+  const sorted = sortPlaced(placed, indexes.models);
+  if (sorted.unknown.length > 0) throw new Error(`the map places objects the model index does not know: ${sorted.unknown.join(', ')}`);
+  const placedFrost = new Set(sorted.frost.map((elem) => elem.name.toLowerCase()));
+  const notPlaced = FROST_OBJECTS.filter((name) => !placedFrost.has(name.toLowerCase()));
+  if (notPlaced.length > 0) throw new Error(`frost objects the map does not place (take them out of FROST_OBJECTS): ${notPlaced.join(', ')}`);
+  const stems = (file: string): string => file.replace(/\.[^.]*$/, '').toLowerCase();
+  const only: string[] = ['mvr_frz*', 'frz_*', 'obj_frz*', 'ctrl_frz*', 'wdfrozenkebaras*'];
+  const outWorldTextures = path.join(out, 'World', 'TextureMid');
+  fs.mkdirSync(outWorldTextures, { recursive: true });
+  let plainTextures = 0;
+  for (const elem of sorted.plain) {
+    const wanted = modelFileName(elem);
+    const real = clientFs.find('Model', wanted);
+    if (real === null) throw new Error(`the map places ${elem.name} (${wanted}), which is neither in the client nor copied`);
+    const bytes = bytesOf(real);
+    const names = materialTextures(readO3d(bytes, path.basename(real)));
+    fs.writeFileSync(path.join(outModels, path.basename(real)), bytes);
+    only.push(stems(path.basename(real)));
+    for (const texture of names.keys()) {
+      const variants = textureVariants(textureFiles, texture);
+      if (variants.length === 0) throw new Error(`${wanted}: texture ${texture} is not in ${textureDir}`);
+      for (const file of variants) {
+        fs.copyFileSync(path.join(textureDir, file), path.join(outTextures, file));
+        only.push(stems(file));
+        plainTextures++;
+      }
+    }
+  }
+  const terrainDir = clientFs.find('World', 'TextureMid');
+  for (const id of layers) {
+    const texture = indexes.terrain.get(id);
+    if (texture === undefined || terrainDir === null) continue;
+    fs.copyFileSync(findFile(terrainDir, texture.file), path.join(outWorldTextures, path.basename(findFile(terrainDir, texture.file))));
+    only.push(stems(texture.file));
+  }
+  console.log(`${sorted.plain.length} other models (${plainTextures} textures) and ${layers.size} terrain layers copied unchanged`);
+
   for (const { model, texture, kind } of FROST_CHESTS) {
     const names = copyModel(CHEST_SOURCE, model, () => texture);
     if (names.length !== 1) throw new Error(`${CHEST_SOURCE}: one texture expected, it has ${names.join(', ')}`);
@@ -118,6 +168,10 @@ function main(): void {
     console.log(`${model}.o3d  (${CHEST_SOURCE}, ${names[0]})  ${texture}  ${kind}`);
   }
   console.log(`${FROST_MONSTERS.length} monsters, ${FROST_OBJECTS.length} objects, ${FROST_CHESTS.length} chests, ${textures} textures -> ${out}`);
+  console.log(`convert with: npm run convert -- --client <work folder> --out <assets folder> --only "${[...new Set(only)].join(',')}"`);
 }
 
-main();
+main().catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : error);
+  process.exit(1);
+});

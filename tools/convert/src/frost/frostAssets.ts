@@ -7,6 +7,8 @@
 //   - frostChestPixel takes and gives linear 0..1, as the sample's shader does; frostDds does the byte conversion.
 // A colour is clamped to 0..1 before it is encoded, as the sample's screen would clamp it.
 
+import { modelFileName } from '@flyffweb/formats';
+import type { ModelElem } from '@flyffweb/formats';
 import { recolorDds } from '../dark/darkAssets';
 
 type Rgb = readonly [number, number, number];
@@ -132,10 +134,10 @@ export const FROST_MONSTERS: readonly { name: string; model: string; paint: (rgb
   { name: 'bang', model: 'Mvr_Bang', paint: icedBangPixel },
 ];
 
-/** The map's objects that get a frost copy (names as in mdlObj.inc; the 13 of the map's 26 that the patterns below name). */
+/** The map's objects that get a frost copy (names as in mdlObj.inc; the 12 of the map's 26 that the patterns below name). */
 export const FROST_OBJECTS: readonly string[] = [
   'MaTaPrRock02', 'MaTaPrRock03', 'HarRuin01', 'HarRuin02', 'HarRuin04', 'HarRuin05', 'HarRuin06', 'RustiaGate01',
-  'MaTaPrPillar-Down', 'Azriaice01', 'Azriaice02', 'Azriaice03', 'HeavenTorch05',
+  'MaTaPrPillar-Down', 'Azriaice02', 'Azriaice03', 'HeavenTorch05',
 ];
 
 const OBJECT_TINTS: readonly (readonly [RegExp, Tint])[] = [
@@ -162,3 +164,29 @@ export const FROST_CHESTS: readonly { model: string; texture: string; kind: Ches
 ];
 /** What the chests are copied from. */
 export const CHEST_SOURCE = 'Ctrl_MaFlPrMarseItemBox-01';
+
+/**
+ * The models a map places, sorted into those that get a frost copy and those that are copied unchanged (so that the work
+ * folder holds every model the map places). `placed` is `<object type>:<id>` per distinct object; a placed id the index
+ * does not know comes back in `unknown`; an SFX or billboard entry has no mesh and is left out.
+ */
+export function sortPlaced(
+  placed: Iterable<string>,
+  models: ReadonlyMap<string, ModelElem>,
+): { frost: ModelElem[]; plain: ModelElem[]; unknown: string[] } {
+  const frostNames: ReadonlySet<string> = new Set(FROST_OBJECTS.map((name) => name.toLowerCase()));
+  const out = { frost: [] as ModelElem[], plain: [] as ModelElem[], unknown: [] as string[] };
+  const seen = new Set<string>();
+  for (const id of placed) {
+    const elem = models.get(id);
+    if (elem === undefined) {
+      out.unknown.push(id);
+      continue;
+    }
+    const file = modelFileName(elem).toLowerCase();
+    if (!file.endsWith('.o3d') || seen.has(file)) continue;
+    seen.add(file);
+    (id.startsWith('0:') && frostNames.has(elem.name.toLowerCase()) ? out.frost : out.plain).push(elem);
+  }
+  return out;
+}
