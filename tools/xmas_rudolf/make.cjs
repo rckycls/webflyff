@@ -22,8 +22,8 @@ const files = fs.readdirSync(textureDir);
 const tex = (name) => dec(fs.readFileSync(path.join(textureDir, files.find((f) => f.toLowerCase() === name.toLowerCase()))));
 const glb = (g, k) => path.join(values.assets, index[`models/part_${g}clorudolf01${k.toLowerCase()}.glb`]);
 
-const ICE = [226, 237, 250], SNOW = [247, 250, 254], FROST = [196, 214, 238], WHITE = [253, 254, 255];
-const GREEN = [22, 122, 66], RED = [206, 32, 48], GOLD = [255, 205, 60], PINK = [240, 192, 202];
+const CREAM = [255, 252, 244], SNOW = [247, 250, 254], FROST = [196, 214, 238], WHITE = [253, 254, 255];
+const GREEN = [22, 122, 66], RED = [214, 30, 46], GOLD = [255, 212, 70];
 const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 // colour kept rich in the shade, light on the lit side, as the other tools' `shade`
@@ -75,15 +75,31 @@ function make(g, part, scale) {
     const k = i / 4;
     if (t.px[i + 3] < 128 || !m.has[k]) return;
     const [h, s, v] = hsv(r, gr, b);
-    // owner 2026-12-16: no texture and no detail, flat colours only (the eyes and the dark soles stay as they are)
+    const l = L[k];
+    // owner 2026-12-16 (second ask): the original fur, folds and details, only lighter and with more colours. The dark eyes and soles stay.
     if (v < 0.28 && (s < 0.4 || v < 0.12)) return;
-    if (v > 0.85 && s > 0.8 && h >= 30 && h <= 62) return GOLD;
-    if ((part === 'Shoes' || part === 'Gloves') && (h < 20 || h > 320) && s > 0.15 && v > 0.3) return RED;
-    if (isRed(h, s, v)) return part === 'Hat' && m.pos[k * 6 + 2] < 0.1 ? GREEN : RED;
-    if (part === 'Hat' && (h < 8 || h > 320) && s > 0.12 && s < 0.5 && v > 0.7) return PINK;
-    if (s < 0.25 && v <= 0.6) return ICE;
-    if (s < 0.2 && v > 0.6) return WHITE;
-    if (isFur(h, s, v)) return v < (g === 'f' && m.pos[k * 6 + 1] < 0.87 && m.pos[k * 6 + 1] > 0.77 ? 0.8 : 0.6) && s > 0.4 && part === 'Suit' && trimAt(g, m.pos[k * 6], m.pos[k * 6 + 1]) ? GREEN : ICE;
+    // the bell and buckles stay gold
+    if (v > 0.85 && s > 0.8 && h >= 30 && h <= 62) return;
+    if (part === 'Shoes' && (h < 20 || h > 320) && s > 0.12 && v > 0.3) return paint(GREEN, l, v > 0.8 ? 120 : 150);
+    if (isRed(h, s, v)) {
+      // the antlers behind the nose: holly green; the nose and the gloves stay red; the boots go green
+      if (part === 'Hat' && m.pos[k * 6 + 2] < 0.1) return paint(GREEN, l, 150);
+      if (part === 'Shoes') return paint(GREEN, l, 150);
+      return paint(RED, l, 150);
+    }
+    if (part === 'Hat' && (h < 8 || h > 320) && s > 0.12 && s < 0.5 && v > 0.7) return; // the pink inside the ears
+    if (s < 0.25 && v <= 0.6) return paint(FROST, Ls[k] * 0.4 + l * 0.6, 120);
+    if (s < 0.2 && v > 0.6) {
+      // a spot of white on the brown fur (the sparkles on the back) turns gold
+      if (around[k] > 0.5 && v > 0.85) return GOLD;
+      return mix(SNOW, WHITE, clamp01((l - 150) / 100));
+    }
+    if (isFur(h, s, v)) {
+      // the dark band of the collar and the women's belt is red
+      if (v < 0.6 && s > 0.4 && part === 'Suit' && trimAt(g, m.pos[k * 6], m.pos[k * 6 + 1])) return paint(RED, l, 95);
+      // the fur keeps its own folds and strands, in cream-white with a cool blue in the shade
+      return paint(mix(CREAM, FROST, clamp01((150 - l) / 90) * 0.5), l * 0.8 + Ls[k] * 0.2, 118);
+    }
   });
   return t;
 }
@@ -100,9 +116,10 @@ function icon(name, next) {
       if (!(v & 0x8000) || (h > 280 && h < 320 && s > 0.8 && val > 0.8)) continue;
       const l = lum(...c);
       let to = null;
-      if (val > 0.85 && s > 0.8 && h >= 30 && h <= 62) to = GOLD;
-      else if (isRed(h, s, val)) to = (/Hat/.test(name) && y < 14 && Math.abs(x - 16) > 3) ? GREEN : RED;
-      else if (s < 0.25 || isFur(h, s, val)) to = val < 0.46 && s > 0.4 && /Suit/.test(name) ? GREEN : (val > 0.28 ? (s < 0.2 ? WHITE : ICE) : null);
+      if (val > 0.85 && s > 0.8 && h >= 30 && h <= 62) to = null;
+      else if (isRed(h, s, val)) to = (/Hat/.test(name) && y < 14 && Math.abs(x - 16) > 3) || /Shoes/.test(name) ? paint(GREEN, l, 150) : paint(RED, l, 150);
+      else if (s < 0.2 && val > 0.6) to = SNOW;
+      else if (isFur(h, s, val)) to = val < 0.46 && s > 0.4 && /Suit/.test(name) ? paint(RED, l, 95) : paint(mix(CREAM, FROST, clamp01((150 - l) / 90) * 0.5), l, 135);
       if (to) bytes.writeUInt16LE(0x8000 | ((to[0] >> 3) << 10) | ((to[1] >> 3) << 5) | (to[2] >> 3), at);
     }
   }

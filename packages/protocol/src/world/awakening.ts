@@ -43,6 +43,7 @@ const DST_TABLE: ReadonlyArray<readonly [number, string, boolean]> = [
   [10004, 'TID_TOOLTIP_DST_HPDMG_UP', false], [10005, 'TID_TOOLTIP_DST_DEFHITRATE_DOWN', true],
   [93, 'TID_TOOLTIP_RESTPOINT_RATE', true], [7, 'TID_GAME_TOOLTIP_ATTACKRANGE4', false],
   [16, 'TID_GAME_TOOLTIP_MOVEMENT1', false], [61, 'TID_GAME_TOOLTIP_IMMUNITY1', false],
+  [10020, 'TID_CUSTOM_LUCKY_DROP', true], // custom (owner 2026-12-16): DST_LUCKY_DROP, +n% item drop (the White Christmas Rudolf set)
 ];
 const DST_NAMES = new Map<number, string>();
 for (const [dst, tid] of DST_TABLE) if (!DST_NAMES.has(dst)) DST_NAMES.set(dst, tid);

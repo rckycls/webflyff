@@ -411,7 +411,7 @@ export function itemTooltip(item: InventoryItem, prop: WebItemProp, data: Toolti
     let at = 0;
     return text(tid).replace(/%(?:\.\d+)?[ds]/g, () => String(values[at++] ?? ''));
   };
-  const dstName = (dst: number): string => text(dstTid(dst) ?? '');
+  const dstName = (dst: number): string => (dst === 10020 ? 'Item Drop ' : text(dstTid(dst) ?? '')); // 10020: custom (owner 2026-12-16), DST_LUCKY_DROP
   const option = item.abilityOption ?? 0;
   const flag = item.flag ?? 0;
   const viewer = ctx.viewer;

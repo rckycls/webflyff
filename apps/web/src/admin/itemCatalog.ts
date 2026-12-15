@@ -173,6 +173,17 @@ export const SERVER_ONLY_ITEMS: readonly CatalogItem[] = [
   { id: 20727, name: 'Cyrelith Gauntlet', packMax: 1, upgradable: true },
   { id: 20728, name: 'Cyrelith Boots', packMax: 1, upgradable: true },
   { id: 20729, name: 'Cyrelith Set', packMax: 1, upgradable: false },
+  // custom (owner 2026-12-16): the White Christmas Rudolf set, 14 days (client items/snowyRudolf.ts)
+  { id: 20730, name: 'Snowy Rudolf Hat (M)', packMax: 1, upgradable: true },
+  { id: 20731, name: 'Snowy Rudolf Suit (M)', packMax: 1, upgradable: true },
+  { id: 20732, name: 'Snowy Rudolf Gloves (M)', packMax: 1, upgradable: true },
+  { id: 20733, name: 'Snowy Rudolf Shoes (M)', packMax: 1, upgradable: true },
+  { id: 20734, name: 'Snowy Rudolf Set (M) - 14 days', packMax: 1, upgradable: false },
+  { id: 20735, name: 'Snowy Rudolf Hat (F)', packMax: 1, upgradable: true },
+  { id: 20736, name: 'Snowy Rudolf Suit (F)', packMax: 1, upgradable: true },
+  { id: 20737, name: 'Snowy Rudolf Gloves (F)', packMax: 1, upgradable: true },
+  { id: 20738, name: 'Snowy Rudolf Shoes (F)', packMax: 1, upgradable: true },
+  { id: 20739, name: 'Snowy Rudolf Set (F) - 14 days', packMax: 1, upgradable: false },
 ];
 
 /** One file of FlyffWeb's converted data by its key (`data/itemProps.json`), and the fingerprinted name it has. Throws. */
