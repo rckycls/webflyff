@@ -708,6 +708,17 @@ export class MoverViews {
     return view === undefined || view.culled ? null : candidateOf(view);
   }
 
+  /**
+   * custom (owner 2026-12-15): Frozen Kebaras, for the test hooks. How high the model of the mover `objectId` is as it is
+   * drawn now (its posed points, in metres), or null when its model is not drawn.
+   */
+  drawnHeight(objectId: number): number | null {
+    const view = this.views.get(objectId);
+    if (view === undefined || view.culled || view.model === null) return null;
+    const { min, max } = new Box3().setFromObject(view.holder, true);
+    return max.y - min.y;
+  }
+
   /** The movers drawn with their own model. */
   count(): number {
     let n = 0;

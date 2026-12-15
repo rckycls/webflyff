@@ -1320,6 +1320,7 @@ export class WorldScreen {
         };
       },
       screenOf: (objectId) => this.screenOf(objectId),
+      drawnHeight: (objectId) => this.views?.drawnHeight(objectId) ?? null, // custom (owner 2026-12-15): Frozen Kebaras
       tags: () => [...(this.world?.movers.values() ?? [])].map((m) => ({
         objectId: m.objectId, text: this.tags?.textOf(m.objectId) ?? null,
         alpha: bodyAlpha(m, this.world?.self()?.added.player?.authorization ?? 0),

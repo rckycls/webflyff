@@ -221,6 +221,27 @@ describe('MoverViews', () => {
     expect(r.views.count()).toBe(1);
   });
 
+  // custom (owner 2026-12-15): Frozen Kebaras
+  it('draws each mover at the size the World sent, whichever model comes first and though they share a skeleton', async () => {
+    const giant = later(), small = later();
+    const loads = [giant, small];
+    const r = rig(async () => loads.shift()!.promise);
+    r.add(moverFrom(addedNpc(7, 21, {}, { pos: [0, 5, -10], scale: 2.1 })));
+    r.add(moverFrom(addedNpc(8, 21, {}, { pos: [3, 5, -10], scale: 1.25 })));
+    r.views.update(r.movers, 0);
+    expect(r.views.drawnHeight(7)).toBeNull(); // nothing is drawn of it yet
+    expect(r.views.drawnHeight(9)).toBeNull(); // no such mover
+    small.resolve(fakeModel());
+    await vi.waitFor(() => { r.views.update(r.movers, 0); expect(r.views.drawnHeight(8)).toBeCloseTo(2 * 1.25, 5); });
+    expect(r.views.drawnHeight(7)).toBeNull();
+    giant.resolve(fakeModel());
+    await r.views.settled();
+    r.views.update(r.movers, 0);
+    expect(r.views.drawnHeight(7)).toBeCloseTo(2 * 2.1, 5); // the model is 2 m high
+    expect(r.views.drawnHeight(8)).toBeCloseTo(2 * 1.25, 5);
+    r.views.dispose();
+  });
+
   it('draws an invisible body see-through or not at all, as alphaOf says, and whole again after (2026-11-10)', async () => {
     const model = fakeModel();
     const box = model.root.children[0] as Mesh;

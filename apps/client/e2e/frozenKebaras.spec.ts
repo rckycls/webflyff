@@ -75,12 +75,18 @@ test('the entrance: the snowy land, with a Frost Yetti on it', async ({ page }, 
 });
 
 test('the six monsters in their frost models', async ({ page }, info) => {
-  // the wide clearing of the Giant Yetti
-  await enter(page, dungeon(452, 186, EAST, [
-    monsterAt(1190, 9301, 461, 190, WEST), monsterAt(1191, 9302, 461, 186, WEST), monsterAt(1192, 9303, 461, 182, WEST),
-    monsterAt(1193, 9304, 469, 194, WEST), monsterAt(1194, 9305, 469, 178, WEST), monsterAt(ICED_BANG, 9306, 480, 186, WEST),
+  // the wide clearing of the Giant Yetti, past its lamp post
+  await enter(page, dungeon(460, 186, EAST, [
+    monsterAt(1190, 9301, 469, 190, WEST), monsterAt(1191, 9302, 469, 186, WEST), monsterAt(1192, 9303, 469, 182, WEST),
+    monsterAt(1193, 9304, 477, 194, WEST), monsterAt(1194, 9305, 477, 178, WEST), monsterAt(ICED_BANG, 9306, 488, 186, WEST),
   ]));
-  for (let i = 0; i < 6; i++) await expect.poll(() => screenOf(page, 9301 + i), ON_FRAMES).not.toBeNull();
+  const heightOf = (objectId: number) => page.evaluate((id) => window.__client!.drawnHeight!(id), objectId);
+  for (let i = 0; i < 6; i++) await expect.poll(() => heightOf(9301 + i), ON_FRAMES).not.toBeNull();
+  const [yetti, giantYetti, mammoth, giantMammoth, ghostKing, icedBang] =
+    await Promise.all([1, 2, 3, 4, 5, 6].map(async (i) => (await heightOf(9300 + i))!)) as [number, number, number, number, number, number];
+  expect(giantYetti).toBeGreaterThan(yetti * 1.4);
+  expect(giantMammoth).toBeGreaterThan(mammoth * 1.4);
+  expect(icedBang).toBeGreaterThan(Math.max(giantYetti, giantMammoth, ghostKing) * 1.2);
   await page.waitForTimeout(3000);
   await shot(page, info, 'monsters');
   await noErrors(page);
@@ -132,6 +138,7 @@ test('a raised pet on the ground shows its name, and a press picks it up', async
   gateway.pushCache(script.later([petOnGround(PET, 21039, groundOf(153, 152))]));
   const pet = page.getByRole('button', { name: 'Pick up White Tiger Cage ×1' }).first();
   await expect(pet).toHaveClass(/has-drop-model/, ON_FRAMES);
+  await page.waitForTimeout(2000); // the loading picture fades
   await shot(page, info, 'pet-on-ground');
   await pet.click();
   await expect.poll(() => sentOf(gateway, 0xffffff07).some((s) => s.body.readUInt32LE(8) === PET), ON_FRAMES).toBe(true);
