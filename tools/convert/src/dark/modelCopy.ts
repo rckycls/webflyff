@@ -34,3 +34,13 @@ export function shape(model: O3dModel): string {
     return value;
   });
 }
+
+/** The files of `textureFiles` that are the texture `texture` or its texture-ex variants (`-et`, `-et01`, ...). */
+export function textureVariants(textureFiles: readonly string[], texture: string): string[] {
+  const stemOf = (file: string): string => file.slice(0, file.indexOf('.') < 0 ? undefined : file.indexOf('.')).toLowerCase();
+  const title = stemOf(texture);
+  return textureFiles.filter((file) => {
+    const stem = stemOf(file);
+    return stem === title || (stem.startsWith(`${title}-et`) && /^\d*$/.test(stem.slice(title.length + 3)));
+  });
+}

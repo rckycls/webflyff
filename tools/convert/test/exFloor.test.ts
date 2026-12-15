@@ -61,6 +61,27 @@ describe('the ids of the EX floor', () => {
   });
 });
 
+describe('the ids of Frozen Kebaras (owner 2026-12-15)', () => {
+  const model = (name: string): ModelElem => ({ name }) as ModelElem;
+  const indexes: WorldIndexes = {
+    terrain: new Map([[10, { file: 'grass.dds' } as TerrainTexture]]),
+    models: new Map([['0:1', model('MaTaPrRock02')], ['0:2', model('tree')], ['5:1', model('MaTaPrRock02')], ['0:3', model('Azriaice01')]]),
+  };
+
+  it('lead to the frost copies of the objects it uses, in its own folder', () => {
+    const frz = indexesForWorld('WdFrozenKebaras', indexes);
+    expect(frz.models.get('0:1')!.name).toBe('FrzMaTaPrRock02');
+    expect(frz.models.get('0:3')!.name).toBe('FrzAzriaice01');
+    expect(frz.models.get('0:2')!.name).toBe('tree');
+    expect(frz.models.get('5:1')!.name).toBe('MaTaPrRock02');
+    expect(frz.terrain.get(10)!.file).toBe('grass.dds');
+  });
+
+  it('leave every other folder alone', () => {
+    expect(indexesForWorld('WdHeaven01', indexes)).toBe(indexes);
+  });
+});
+
 describe('the drops of the EX floor (owner 2026-12-15: no accessories, no pet egg)', () => {
   it('leaves them out for its monsters, and keeps the rest', () => {
     const rule = exFloorDrops(new Map([

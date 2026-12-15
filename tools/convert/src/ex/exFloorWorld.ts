@@ -4,6 +4,7 @@
 
 import type { ModelElem, TerrainTexture } from '@flyffweb/formats';
 import type { WorldIndexes } from '../world/convertWorld';
+import { FROST_FOLDER, FROST_OBJECTS, frostObject } from '../frost/frostAssets';
 
 /** The map's folder, lower case. */
 export const EX_FLOOR_FOLDER = 'wdheavenex01';
@@ -30,6 +31,7 @@ const MODELS = lower(EX_FLOOR_MODELS);
 
 /** The indexes `folder` is converted against: for the EX floor its ids lead to the lava copies, else `indexes` as given. */
 export function indexesForWorld(folder: string, indexes: WorldIndexes): WorldIndexes {
+  if (folder.toLowerCase() === FROST_FOLDER) return frostIndexes(indexes);
   if (folder.toLowerCase() !== EX_FLOOR_FOLDER) return indexes;
   const terrain = new Map<number, TerrainTexture>();
   for (const [id, texture] of indexes.terrain) {
@@ -43,4 +45,16 @@ export function indexesForWorld(folder: string, indexes: WorldIndexes): WorldInd
     else models.set(id, elem);
   }
   return { terrain, models, sfxObjects: new Set([exFlame(EX_FLOOR_FLAME)]) };
+}
+
+const FROST_MODELS: ReadonlySet<string> = new Set(FROST_OBJECTS.map((name) => name.toLowerCase()));
+
+// custom (owner 2026-12-15): Frozen Kebaras. Its map keeps the field's model ids; the folder WdFrozenKebaras alone is
+// pointed at the frost copies that frost/frostCli.ts makes (the terrain is the map's own baked colours).
+function frostIndexes(indexes: WorldIndexes): WorldIndexes {
+  const models = new Map<string, ModelElem>();
+  for (const [id, elem] of indexes.models) {
+    models.set(id, id.startsWith('0:') && FROST_MODELS.has(elem.name.toLowerCase()) ? { ...elem, name: frostObject(elem.name) } : elem);
+  }
+  return { ...indexes, models };
 }
