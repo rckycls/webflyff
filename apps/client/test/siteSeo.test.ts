@@ -21,6 +21,11 @@ it('puts the title, description, canonical address and share card into the home 
   expect(html).toContain('<meta name="robots" content="index, follow" />');
 });
 
+it('tells the size of the share card, and only of the card', () => {
+  expect(seoHtml(SHELL, 'index.html', content, ORIGIN, '/share-card.png')).toContain('<meta property="og:image:width" content="1200" />');
+  expect(seoHtml(SHELL, 'index.html', content, ORIGIN, '/client/site/02-boss-fight.webp')).not.toContain('og:image:width');
+});
+
 it('carries the news and About text as plain HTML in the home page, escaped, the newest posts only up to the cap', () => {
   const html = seoHtml(SHELL, 'index.html', content, ORIGIN, null);
   expect(html).toContain('<main id="site"><div class="site-prerender"><h1>OSFlyFF: play FlyFF in your browser</h1>');

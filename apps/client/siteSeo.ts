@@ -8,13 +8,17 @@
 //
 // The site's address is `https://osflyff.online`; a build for another address sets `SITE_ORIGIN`.
 
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import type { Plugin } from 'vite';
 import { readSiteContent, type SiteContent } from './siteContent';
 
-
 export const DEFAULT_ORIGIN = 'https://osflyff.online';
 export const SITE_NAME = 'OSFlyFF';
-/** The share card's picture, a file of content/screenshots. */
+/** The share card's picture, `content/share-card.png` (1200 x 630, scripts/drawShareCard.ts), served at the site's root. */
+export const SHARE_CARD_FILE = 'share-card.png';
+export const SHARE_CARD_PATH = `/${SHARE_CARD_FILE}`;
+/** Without it: this screenshot of content/screenshots. */
 export const SHARE_IMAGE = '02-boss-fight.webp';
 /** The posts the home page's plain HTML carries (the page itself shows them all). */
 export const PRERENDERED_POSTS = 10;
@@ -75,6 +79,7 @@ export function headTags(page: PageSeo, origin: string, image: string | null): s
     );
     if (image !== null) {
       lines.push(`<meta property="og:image" content="${escapeHtml(origin + image)}" />`, `<meta name="twitter:image" content="${escapeHtml(origin + image)}" />`);
+      if (image === SHARE_CARD_PATH) lines.push(`<meta property="og:image:width" content="1200" />`, `<meta property="og:image:height" content="630" />`);
     }
   }
   return lines.join('\n    ');
@@ -143,8 +148,9 @@ export function siteSeo(contentDir: string): Plugin {
   const origin = siteOrigin();
   let building = false;
   const content = (): SiteContent => readSiteContent(contentDir, () => {});
-  /** The share card's picture: the boss fight screenshot (else the first one), as the build puts it (`/client/site/<name>`), or none in the dev server. */
+  /** The share card's picture: the card (else the boss fight screenshot, else the first one), as the build puts it (`/client/site/<name>`), or none in the dev server. */
   const shareImage = (c: SiteContent): string | null => {
+    if (building && existsSync(path.join(contentDir, SHARE_CARD_FILE))) return SHARE_CARD_PATH;
     const name = c.screenshots.includes(SHARE_IMAGE) ? SHARE_IMAGE : c.screenshots[0];
     return building && name !== undefined ? `/client/site/${encodeURIComponent(name)}` : null;
   };
@@ -164,6 +170,8 @@ export function siteSeo(contentDir: string): Plugin {
     },
     generateBundle() {
       const newest = content().news[0]?.date;
+      const card = path.join(contentDir, SHARE_CARD_FILE);
+      if (existsSync(card)) this.emitFile({ type: 'asset', fileName: SHARE_CARD_FILE, source: readFileSync(card) });
       this.emitFile({ type: 'asset', fileName: 'robots.txt', source: robotsTxt(origin) });
       this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: sitemapXml(origin, newest) });
     },
