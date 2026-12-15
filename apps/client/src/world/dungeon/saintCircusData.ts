@@ -3,8 +3,8 @@
 //
 //   the world   WI_DUNGEON_RUN_CIRCUS 248 (defineWorld.h), a map of its own (worlds/wdsaintcircus), no flying. There is no
 //               other map to show instead: without its files the world stays unmapped and the world screen says so.
-//   the movers  MI_CIR_* 1196-1204 (defineObj.h): the real Circus Bear, Cardpuppet, Violet Magician Troupe, Popcrank and
-//               Clawdoll models, skeletons and motions (no recolour, no model files of their own), with the names, levels,
+//   the movers  MI_CIR_* 1196-1204 (defineObj.h): the real Bearnerky (circus bear), Cardpuppet, Violet Magician Troupe and
+//               Popcrank models, skeletons and motions (no recolour, no model files of their own), with the names, levels,
 //               HP and EXP of propMover.txt (each has the stats of the Frozen Kebaras monster of its stage).
 //   the chests  the four iced chests, controls 104-107, as they are (furniture/icedChest.ts is not tied to a world)
 //   no snow     winter/christmas.ts is not told about 248: the circus has a warm dusk, not snow
@@ -27,7 +27,7 @@ export const isStomper = (index: number): boolean => index === ICED_BANG || inde
 /** A monster: its index (MI_CIR_*), the mover whose model, skeleton and motions it has, its row of propMover.txt and its size. */
 export interface CircusMover {
   index: number;
-  /** The original monster's index (MI_CIRCUSBEAR2 ...): its row gives the model, the skeleton and the motions. */
+  /** The original monster's index (MI_BEARNUCKY2 ...): its row gives the model, the skeleton and the motions. */
   original: number;
   name: string;
   level: number;
@@ -47,14 +47,14 @@ export interface CircusMover {
  * those of mdlDyna.inc. If the server's propMover.txt or mdlDyna.inc changes, this table must change.
  */
 export const CIRCUS_MOVERS: readonly CircusMover[] = [
-  { index: 1196, original: 117, name: 'Circus Bear', level: 45, rank: 2, hp: 18_100, exp: 1_692, element: 4, scale: 1 },
-  { index: 1197, original: 119, name: 'Giant Circus Bear', level: 45, rank: 5, hp: 500_000, exp: 59_050, element: 1, scale: 2 },
+  { index: 1196, original: 834, name: 'Circus Bear', level: 45, rank: 2, hp: 18_100, exp: 1_692, element: 4, scale: 1 },
+  { index: 1197, original: 836, name: 'Giant Circus Bear', level: 45, rank: 5, hp: 500_000, exp: 59_050, element: 1, scale: 2 },
   { index: 1198, original: 85, name: 'Card Puppet', level: 50, rank: 2, hp: 71_400, exp: 3_101, element: 4, scale: 1 },
   { index: 1199, original: 812, name: 'Violet Troupe Magician', level: 50, rank: 2, hp: 71_400, exp: 3_101, element: 4, scale: 1.5 },
   { index: 1200, original: 816, name: 'Arc Master of the Troupe', level: 55, rank: 5, hp: 1_000_000, exp: 182_870, element: 1, scale: 2.5 },
   { index: 1201, original: 520, name: 'Pawn Popcrank', level: 65, rank: 2, hp: 77_600, exp: 12_897, element: 3, scale: 1 },
   { index: 1202, original: 522, name: 'Rook Popcrank', level: 65, rank: 2, hp: 77_600, exp: 12_897, element: 3, scale: 1 },
-  { index: 1203, original: 533, name: 'Claw Doll', level: 65, rank: 2, hp: 77_600, exp: 12_897, element: 3, scale: 1 },
+  { index: 1203, original: 523, name: 'Bishop Popcrank', level: 65, rank: 2, hp: 77_600, exp: 12_897, element: 3, scale: 2 },
   { index: QUEEN_POPCRANK, original: 839, name: 'Queen Popcrank', level: 65, rank: 5, hp: 3_000_000, exp: 536_810, element: 1, scale: 4.5 },
 ];
 /** `fSpeed` and `dwBelligerence` (BELLI_MELEE) of all nine. */

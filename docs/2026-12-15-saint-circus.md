@@ -8,11 +8,11 @@ Here: world 248 `WdSaintCircus`, nine circus monsters (1196-1204) and the Queen 
 
 - `world/dungeon/saintCircusData.ts` (wrapped in `gameData.ts`): world 248 maps to `wdsaintcircus` only when its manifest is in the
   converted index. Otherwise it is unmapped and the screen says the world is not available: never a black screen. No flying.
-- `CIRCUS_MOVERS`: the real Circus Bear (117), Giant Circus Bear (119), Cardpuppet (85), Violet Magician Troupe member (812), Arc
-  Master (816), Pawn / Rook Popcrank (520 / 522), Clawdoll (533) and Queen Popcrank (839) models, skeletons and motions: no
+- `CIRCUS_MOVERS`: the real circus bear model of Specialist / Captain Bearnerky (834 / 836; the old Circus Bear rows 117 / 119 use a wrong model in this game's data), Cardpuppet (85), Violet Magician Troupe member (812), Arc
+  Master (816), Pawn / Rook / Bishop Popcrank (520 / 522 / 523) and Queen Popcrank (839) models, skeletons and motions: no
   recolour, no model files of their own. Each row carries the name, level, rank, HP, EXP and element of the server's `propMover.txt`
   rows MI_CIR_* (which equal the Frozen monster of the stage), speed 0.06, belligerence 12, and the size of `mdlDyna.inc`
-  (1196 1.0, 1197 2.0, 1198 1.0, 1199 1.5, 1200 2.5, 1201-1203 1.0, 1204 4.5). If the server's `propMover.txt` or `mdlDyna.inc`
+  (1196 1.0, 1197 2.0, 1198 1.0, 1199 1.5, 1200 2.5, 1201-1202 1.0, 1203 2.0, 1204 4.5). If the server's `propMover.txt` or `mdlDyna.inc`
   changes, this table must change.
 - The chests are the four iced chests (controls 104-107) as they are: `furniture/icedChest.ts` is keyed on the control, not the world.
 - No snow: `isWinter` is not told about 248 (a warm dusk). Auto Play zones include 248 (blocked, as 245 and 247).
@@ -47,7 +47,7 @@ hook is needed in `exFloorWorld.ts`: the ids are the client's own.
 
 - vitest: `saintCircusData.test.ts` (9), the stomp case of `worldState.test.ts`, `gameOptions`, `christmas`, `combatEffects`,
   `dungeonWindow`, `frozenKebarasData` and the converter's `circusAssets.test.ts`, `frostAssets`, `exFloor`. `npm run typecheck`.
-- `npm run saint:circus` was run against the Frozen Kebaras map folder as a stand-in (26 models, 36 textures, 5 terrain layers).
-  The convert line was not run, nor against the real circus map.
+- `npm run saint:circus` was run against the server's `WdSaintCircus` map folder (40 models, 83 textures, 5 terrain layers). The
+  convert line itself was not run.
 - Not seen: the world in a running browser or World (the map, the nine monsters' look in it, the stomp, the music, the picture in
   the window).
