@@ -48,10 +48,10 @@ export interface CircusMover {
  */
 export const CIRCUS_MOVERS: readonly CircusMover[] = [
   { index: 1196, original: 834, name: 'Circus Bear', level: 45, rank: 2, hp: 18_100, exp: 1_692, element: 4, scale: 1 },
-  { index: 1197, original: 836, name: 'Giant Circus Bear', level: 45, rank: 5, hp: 500_000, exp: 59_050, element: 1, scale: 2 },
+  { index: 1197, original: 836, name: 'Giant Circus Bear', level: 45, rank: 5, hp: 500_000, exp: 59_050, element: 1, scale: 3.2 },
   { index: 1198, original: 85, name: 'Card Puppet', level: 50, rank: 2, hp: 71_400, exp: 3_101, element: 4, scale: 1 },
   { index: 1199, original: 812, name: 'Violet Troupe Magician', level: 50, rank: 2, hp: 71_400, exp: 3_101, element: 4, scale: 1.5 },
-  { index: 1200, original: 816, name: 'Arc Master of the Troupe', level: 55, rank: 5, hp: 1_000_000, exp: 182_870, element: 1, scale: 2.5 },
+  { index: 1200, original: 816, name: 'Arc Master of the Troupe', level: 55, rank: 5, hp: 1_000_000, exp: 182_870, element: 1, scale: 2.8 },
   { index: 1201, original: 520, name: 'Pawn Popcrank', level: 65, rank: 2, hp: 77_600, exp: 12_897, element: 3, scale: 1 },
   { index: 1202, original: 522, name: 'Rook Popcrank', level: 65, rank: 2, hp: 77_600, exp: 12_897, element: 3, scale: 1 },
   { index: 1203, original: 523, name: 'Bishop Popcrank', level: 65, rank: 2, hp: 77_600, exp: 12_897, element: 3, scale: 2 },

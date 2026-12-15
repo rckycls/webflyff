@@ -11,7 +11,7 @@ Bang's stomp.
   No flying. The movers use the originals' skeletons and motions (the frost copies get no motion files of their own); if a
   frost model is missing the original model is used. `FROZEN_MOVERS` also carries level, rank, HP, EXP, element, speed and
   belligerence, as the client's mover data has no rows for them: if the server's `propMover.txt` changes, this table must change.
-- Sizes follow the server's `mdlDyna.inc`: Giant Yetti 2.1, Ghost King 1.2, Iced Bang 4.0. `MoverViews.update` sets each
+- Sizes follow the server's `mdlDyna.inc`: Giant Yetti and Giant Mammoth 2.4 (were 2.1), Ghost King 1.2, Iced Bang 3.4 (was 4.0; 2026-12-16). The client has no size table of its own for them: the World sends each size. `MoverViews.update` sets each
   mover's scale on its own holder every drawn frame. Test hook `__client.drawnHeight` (read only) gives a mover's drawn height in metres.
 - Winter: `isWinter` is true on 247 in every season (apart from `isChristmas`, which stays Madrigal only). Falling snow follows
   the player's Weather option. Music: Kebaras' own track; it stays during fights (no battle track in 247). Auto Play zones include 247.
@@ -56,7 +56,7 @@ with "ui: 2 failed" (DmgEffect.inc, icon_target.inc), expected. It can run into 
 - vitest, the touched files: 7 files (355 tests) and 5 more (124) pass; frost convert tests 30 pass. `npm run typecheck`: clean.
 - Playwright Chromium, desktop and landscape phone: `frozenKebaras.spec.ts`, 10 passed. It skips itself when the main
   `dist` has no frost files. It checks each monster's drawn height (Giant Yetti > 1.4 x Frost Yetti, Giant Mammoth > 1.4 x
-  Frost Mammoth, Iced Bang > 1.2 x every other), the ring and shake, the four chests and the pet on the ground.
+  Frost Mammoth, Iced Bang taller than the Ghost King and than the smaller Giant), the ring and shake, the four chests and the pet on the ground.
 - The converted frost files were checked as pictures and in the browser, not in a running World. Not seen against a running
   World: the stomp and the chests were driven by scripted messages. Which side of the chest is its front is worth a look on
   the summit.

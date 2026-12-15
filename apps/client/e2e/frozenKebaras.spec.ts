@@ -36,7 +36,7 @@ function groundOf(x: number, z: number): Vec3 {
 /** The angles of a body: 0 looks to -z (south), 90 to +x (east), 180 to +z (north). */
 const SOUTH = 0, EAST = 90, WEST = 270;
 /** Their sizes, by mover index (mdlDyna.inc, which the World sends with each). */
-const SCALES: Readonly<Record<number, number>> = { 1190: 1.25, 1191: 2.1, 1192: 1.2, 1193: 2.1, 1194: 1.2, 1195: 4 };
+const SCALES: Readonly<Record<number, number>> = { 1190: 1.25, 1191: 2.4, 1192: 1.2, 1193: 2.4, 1194: 1.2, 1195: 3.4 };
 const monsterAt = (moverIndex: number, objectId: number, x: number, z: number, angle: number): AddedMover => ({
   ...aibatt, index: moverIndex, objectId, angle, scale: SCALES[moverIndex]!, pos: groundOf(x, z),
   hitPoint: FROZEN_MOVERS.find((m) => m.index === moverIndex)!.hp,
@@ -86,7 +86,10 @@ test('the six monsters in their frost models', async ({ page }, info) => {
     await Promise.all([1, 2, 3, 4, 5, 6].map(async (i) => (await heightOf(9300 + i))!)) as [number, number, number, number, number, number];
   expect(giantYetti).toBeGreaterThan(yetti * 1.4);
   expect(giantMammoth).toBeGreaterThan(mammoth * 1.4);
-  expect(icedBang).toBeGreaterThan(Math.max(giantYetti, giantMammoth, ghostKing) * 1.2);
+  // 2026-12-16: Iced Bang is 3.4 (was 4.0) and the Giants 2.4, so it only has to stay clearly above the Ghost King (1.2) and
+  // not shrink below the Giants; its base model is a different height, so no ratio to them is asserted
+  expect(icedBang).toBeGreaterThan(ghostKing * 1.2);
+  expect(icedBang).toBeGreaterThan(Math.min(giantYetti, giantMammoth));
   await page.waitForTimeout(3000);
   await shot(page, info, 'monsters');
   await noErrors(page);

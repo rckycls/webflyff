@@ -52,8 +52,8 @@ describe('Saint Morning Circus game data', () => {
   it('every one of the nine monsters has a row: its name and size, the original model, skeleton and motions', () => {
     const d = withSaintCircus(data(), converted);
     expect(CIRCUS_MOVERS.map((m) => [m.index, m.name, m.original, m.scale])).toEqual([
-      [1196, 'Circus Bear', 834, 1], [1197, 'Giant Circus Bear', 836, 2], [1198, 'Card Puppet', 85, 1],
-      [1199, 'Violet Troupe Magician', 812, 1.5], [1200, 'Arc Master of the Troupe', 816, 2.5], [1201, 'Pawn Popcrank', 520, 1],
+      [1196, 'Circus Bear', 834, 1], [1197, 'Giant Circus Bear', 836, 3.2], [1198, 'Card Puppet', 85, 1],
+      [1199, 'Violet Troupe Magician', 812, 1.5], [1200, 'Arc Master of the Troupe', 816, 2.8], [1201, 'Pawn Popcrank', 520, 1],
       [1202, 'Rook Popcrank', 522, 1], [1203, 'Bishop Popcrank', 523, 2], [1204, 'Queen Popcrank', 839, 4.5],
     ]);
     for (const mover of CIRCUS_MOVERS) {
