@@ -30,10 +30,32 @@ const itemFiles = lower(itemDir);
 const tex = (name) => dec(fs.readFileSync(path.join(textureDir, textureFiles.get(name.toLowerCase()))));
 
 // ---------------------------------------------------------------- the jobs: the original's name, and the aurora's colours
-// `stops` run along the body, feet first; `glow` is the trim, `deep` the shadowed metal and cloth under it
+// `stops` run along the body, feet first; `glow` is the trim, `deep` the shadowed metal and cloth under it. The original's
+// colours are told apart by hue: `main` is what becomes the aurora, `trim` what becomes the glow, `skin` what stays
+// (the women's bare skin and every job's hands), the rest is deep cloth. `refs` fix a class's light (else the texture's own).
+const gold = (h, s, v) => h >= 36 && h < 75 && s > 0.2 && v > 0.4;
+const red = (h, s, v) => (h < 14 || h > 335) && s > 0.4 && v > 0.2;
 const JOBS = {
-  Knight: { from: 'Kin05', to: 'KinAr', stops: [[24, 196, 120], [34, 214, 196], [80, 176, 255], [150, 110, 255], [236, 110, 214]], glow: [214, 255, 244], deep: [8, 38, 70] },
+  Knight: { from: 'Kin05', to: 'KinAr', stops: [[24, 196, 120], [34, 214, 196], [80, 176, 255], [150, 110, 255], [236, 110, 214]], glow: [214, 255, 244], deep: [8, 38, 70],
+    skin: (h, s, v) => h < 32 && s < 0.38 && v > 0.55, trim: (h, s, v) => (h < 14 || h > 335) && s > 0.6, main: gold, refs: { main: 215, trim: 95, deep: 170, neutral: 110 } },
+  Blade: { from: 'Bla05', to: 'BlaAr', stops: [[84, 58, 200], [118, 106, 255], [90, 190, 255], [170, 240, 255], [236, 214, 255]], glow: [236, 246, 255], deep: [14, 20, 66], light: true,
+    skin: () => false, trim: () => false, main: (h, s, v) => h >= 28 && h < 75 && s > 0.12 && v > 0.45 },
+  Jester: { from: 'Jst05', to: 'JstAr', stops: [[255, 96, 170], [255, 150, 200], [255, 196, 124], [255, 228, 150], [198, 160, 255]], glow: [255, 244, 214], deep: [58, 14, 56], light: true,
+    skin: () => false, trim: gold, main: (h, s, v) => h >= 180 && h < 310 && s > 0.22 && v > 0.22 },
+  Ranger: { from: 'Rag05', to: 'RagAr', stops: [[10, 150, 90], [30, 212, 120], [140, 236, 110], [60, 222, 200], [100, 170, 255]], glow: [232, 255, 210], deep: [6, 44, 36],
+    skin: (h, s, v) => h >= 12 && h < 32 && s > 0.12 && s < 0.48 && v > 0.62, trim: (h, s, v) => h >= 15 && h < 68 && s > 0.5 && v > 0.55, main: (h, s, v) => h >= 140 && h < 215 && s > 0.22 },
+  Ringmaster: { from: 'Rin05', to: 'RinAr', stops: [[190, 40, 150], [230, 80, 200], [160, 100, 255], [90, 150, 255], [80, 230, 230]], glow: [255, 236, 250], deep: [40, 10, 52],
+    skin: (h, s, v) => h >= 16 && h < 32 && s > 0.15 && s < 0.46 && v > 0.62, trim: gold, main: red },
+  Billposter: { from: 'Bil05', to: 'BilAr', stops: [[255, 96, 60], [255, 160, 70], [255, 214, 110], [190, 242, 130], [90, 226, 204]], glow: [255, 246, 220], deep: [86, 24, 40], light: true,
+    skin: (h, s, v) => h >= 16 && h < 32 && s > 0.15 && s < 0.46 && v > 0.62, trim: (h, s, v) => h >= 20 && h < 68 && s > 0.5 && v > 0.55, main: red },
+  Psykeeper: { from: 'Psy05', to: 'PsyAr', stops: [[30, 60, 170], [40, 120, 230], [60, 200, 240], [130, 120, 255], [190, 90, 255]], glow: [226, 240, 255], deep: [8, 14, 52],
+    skin: (h, s, v) => h >= 14 && h < 32 && s > 0.15 && s < 0.46 && v > 0.62, trim: gold, main: red },
+  Elementor: { from: 'Ele05', to: 'EleAr', stops: [[20, 170, 170], [60, 220, 215], [170, 245, 235], [150, 200, 255], [230, 200, 255]], glow: [240, 255, 252], deep: [8, 44, 60], light: true,
+    skin: (h, s, v) => h >= 14 && h < 32 && s > 0.15 && s < 0.46 && v > 0.62, trim: gold, main: red },
 };
+
+// owner 2026-12-15: every set wears the same aurora (the Knight's); only what the old colours were differs per job
+for (const job of Object.values(JOBS)) Object.assign(job, { stops: JOBS.Knight.stops, glow: JOBS.Knight.glow, deep: JOBS.Knight.deep });
 
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -61,28 +83,38 @@ function paint(job, src, glbName, kind) {
     }
     for (const [k, q] of add) { m.pos.copyWithin(k * 6, q * 6, q * 6 + 6); m.has[k] = 1; }
   }
+  // pass 1: what each texel is, and each class's own light
+  const klass = new Uint8Array(t.w * t.h); // 0 none, 1 skip, 2 trim, 3 main, 4 deep, 5 neutral
+  const lights = { 2: [], 3: [], 4: [], 5: [] };
   each(t, (r, g, b, x, y, i) => {
     const k = i / 4;
     if (!m.has[k]) return;
     const [h, s, v] = hsv(r, g, b);
+    const c = v < 0.13 || job.skin(h, s, v) ? 1 : job.trim(h, s, v) ? 2 : job.main(h, s, v) ? 3 : s > 0.15 ? 4 : 5;
+    klass[k] = c;
+    if (c > 1) lights[c].push(lum(r, g, b));
+  });
+  const pct = (a, q) => (a.length ? a.sort((x, y) => x - y)[Math.floor((a.length - 1) * q)] : 100);
+  const ref = { 2: job.refs?.trim ?? Math.max(60, pct(lights[2], 0.6)), 3: job.refs?.main ?? Math.max(60, pct(lights[3], 0.8)),
+    4: job.refs?.deep ?? Math.max(60, pct(lights[4], 0.8)), 5: job.refs?.neutral ?? Math.max(60, pct(lights[5], 0.8)) };
+  each(t, (r, g, b, x, y, i) => {
+    const k = i / 4;
+    const c = klass[k];
+    if (c < 2) return;
     const l = lum(r, g, b);
     const X = m.pos[k * 6], Y = m.pos[k * 6 + 1], Z = m.pos[k * 6 + 2];
     const au = aurora(job, X, Y, Z);
-    if (v < 0.13) return; // the visor's slits and the stitches' shadows
-    if (h < 32 && s < 0.38 && v > 0.55) return; // bare skin on the women's parts
-    // trim: the old red and orange edging becomes the glow
-    if ((h < 14 || h > 335) && s > 0.6) return shade(mix(job.glow, au.col, 0.1), l, 95);
-    // gold: the aurora itself, the old light kept
-    if (h >= 36 && h < 75 && s > 0.2 && v > 0.4) {
-      let c = au.col;
-      if (au.edge < 0.05) c = mix(c, job.glow, 0.8 * (1 - au.edge / 0.05)); // a ribbon's edge shines
-      return shade(c, l, 215);
+    if (c === 2) return shade(mix(job.glow, au.col, 0.1), l, ref[2]); // the edging glows
+    if (c === 3) { // the aurora itself, the old light kept
+      let col = au.col;
+      if (au.edge < 0.05) col = mix(col, job.glow, 0.8 * (1 - au.edge / 0.05)); // a ribbon's edge shines
+      return shade(col, l, ref[3]);
     }
-    // bronze and shadow: the same aurora, deep
-    if (s > 0.15 && v >= 0.13) return shade(mix(job.deep, au.col, 0.5 + 0.2 * au.curtain), l, 170);
-    // greys and dark cloth: midnight, with a few stars
+    if (c === 4) return shade(mix(job.deep, au.col, 0.5 + 0.2 * au.curtain), l, ref[4]); // bronze and shadow
+    // greys: pale metal takes a pearly aurora, dark cloth is midnight with a few stars
+    if (job.light && hsv(r, g, b)[2] > 0.55) return shade(mix([232, 240, 255], au.col, 0.4), l, ref[5]);
     const star = hash(Math.round(X * 90), Math.round(Y * 90), Math.round(Z * 90)) > 0.9965;
-    return star ? [235, 248, 255] : shade(mix(job.deep, au.col, 0.14), l, 110);
+    return star ? [235, 248, 255] : shade(mix(job.deep, au.col, 0.14), l, ref[5]);
   });
   return t;
 }
@@ -99,10 +131,12 @@ function icon(job, name, to) {
       if (!(v & 0x8000) || (h > 280 && h < 320 && s > 0.8 && bright > 0.8)) continue;
       const l = lum(...c);
       const col = ramp(job.stops, clamp(1 - (y + x * 0.35) / 38));
-      if ((h < 14 || h > 335) && s > 0.6) put(x, y, shade(job.glow, l, 120));
-      else if (h >= 36 && h < 75 && s > 0.2 && bright > 0.5) put(x, y, shade(col, l, 215));
+      const hh = h;
+      if (bright < 0.13 || job.skin(hh, s, bright)) continue;
+      if (job.trim(hh, s, bright)) put(x, y, shade(job.glow, l, 120));
+      else if (job.main(hh, s, bright)) put(x, y, shade(col, l, job.refs?.main ?? 150));
       else if (s > 0.15) put(x, y, shade(mix(job.deep, col, 0.45), l, 150));
-      else if (bright < 0.3) put(x, y, shade(job.deep, l, 80));
+      else put(x, y, shade(job.light && bright > 0.55 ? mix([232, 240, 255], col, 0.4) : job.deep, l, 120));
     }
   }
   fs.writeFileSync(path.join(itemDir, `${to}.dds`), bytes);

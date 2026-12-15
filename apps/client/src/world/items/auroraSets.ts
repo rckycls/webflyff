@@ -1,5 +1,5 @@
 // Custom (owner 2026-12-15): the Aurora sets, the old level 107 job sets (Gricky, Labon, ...) redone as level 129 sets with
-// their own names (Knight: Valkaris for men, Valkenya for women). The server's side is the outer repo's Resource:
+// their own names (Knight: Valkaris for men, Valkenya for women; all eight jobs). The server's side is the outer repo's Resource:
 // II_ARM_{M,F}_<JOB>_{HELMET,SUIT,GAUNTLET,BOOTS}_AUR01 and II_SYS_SYS_SCR_BX{M,F}<JOB>AUR01, ten ids a job from 20650
 // (a man's four parts and his box, then a woman's), with the level 120 set's rows as their originals. Sold nowhere:
 // admins send them (apps/web SERVER_ONLY_ITEMS). The level, defense and set bonuses are Resource's (the gear sync);
@@ -29,6 +29,13 @@ interface Job {
 
 const JOBS: readonly Job[] = [
   { job: 'Knight', first: 20650, original: 22418, names: { M: 'Valkaris', F: 'Valkenya' }, art: { from: 'kinset05', to: 'kinar' } },
+  { job: 'Blade', first: 20660, original: 22426, names: { M: 'Sylvexa', F: 'Sylvaron' }, art: { from: 'blaset05', to: 'blaar' } },
+  { job: 'Jester', first: 20670, original: 22434, names: { M: 'Quilvane', F: 'Quilvira' }, art: { from: 'jstset05', to: 'jstar' } },
+  { job: 'Ranger', first: 20680, original: 22442, names: { M: 'Thalorn', F: 'Thalessa' }, art: { from: 'ragset05', to: 'ragar' } },
+  { job: 'Ringmaster', first: 20690, original: 22450, names: { M: 'Zephyros', F: 'Zephyrine' }, art: { from: 'rinset05', to: 'rinar' } },
+  { job: 'Billposter', first: 20700, original: 22458, names: { M: 'Lumivar', F: 'Lumirael' }, art: { from: 'bilset05', to: 'bilar' } },
+  { job: 'Psykeeper', first: 20710, original: 22466, names: { M: 'Noctavia', F: 'Noctivar' }, art: { from: 'psyset05', to: 'psyar' } },
+  { job: 'Elementor', first: 20720, original: 22474, names: { M: 'Cyrelune', F: 'Cyrelith' }, art: { from: 'eleset05', to: 'elear' } },
 ];
 
 const PARTS = ['Helmet', 'Suit', 'Gauntlet', 'Boots'] as const;
