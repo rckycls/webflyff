@@ -7,6 +7,8 @@
 //   node tools/aurora_sets/make.cjs --client <Client> --assets <dist/assets with the original parts> [--job Knight]
 //   npm run convert -- --client <Client> --only "*kinar*"
 //
+// (2026-12-16: the holes of the originals' textures are kept; see docs/2026-12-16-aurora-armor-alpha.md. Files made before
+// that need making and converting again.)
 // The file names: the original's `Kin05` becomes `KinAr` (one length, as the model files store their names).
 'use strict';
 const fs = require('fs');

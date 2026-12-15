@@ -7,14 +7,14 @@ function dec(b){const h=b.readUInt32LE(12),w=b.readUInt32LE(16);let o=128;const 
 const c565=v=>[(v>>11)*255/31|0,((v>>5)&63)*255/63|0,(v&31)*255/31|0];
 for(let y=0;y<h;y+=4)for(let x=0;x<w;x+=4){const a=b.readUInt16LE(o),c=b.readUInt16LE(o+2),bits=b.readUInt32LE(o+4);o+=8;
 const p=c565(a),q=c565(c);const t=[p,q,a>c?p.map((v,i)=>(2*v+q[i])/3|0):p.map((v,i)=>(v+q[i])>>1),a>c?p.map((v,i)=>(v+2*q[i])/3|0):[0,0,0]];
-for(let j=0;j<16;j++){const X=x+(j%4),Y=y+(j>>2);if(X>=w||Y>=h)continue;const k=(bits>>>(2*j))&3;const d=(Y*w+X)*4;px[d]=t[k][0];px[d+1]=t[k][1];px[d+2]=t[k][2];px[d+3]=255;}}
+for(let j=0;j<16;j++){const X=x+(j%4),Y=y+(j>>2);if(X>=w||Y>=h)continue;const k=(bits>>>(2*j))&3;const d=(Y*w+X)*4;px[d]=t[k][0];px[d+1]=t[k][1];px[d+2]=t[k][2];px[d+3]=a<=c&&k===3?0:255;}}
 return{w,h,px}}
 function load(f){const b=fs.readFileSync(f);const n=b.readUInt32LE(12);const j=JSON.parse(b.slice(20,20+n));return{j,bin:b.slice(28+n)}}
 function acc({j,bin},i){const a=j.accessors[i],v=j.bufferViews[a.bufferView];const c={VEC2:2,VEC3:3,VEC4:4,SCALAR:1}[a.type];const s=a.componentType===5126?4:a.componentType===5123?2:a.componentType===5125?4:1;const stride=v.byteStride||c*s;const o=(v.byteOffset||0)+(a.byteOffset||0);const out=[];for(let k=0;k<a.count;k++){const r=[];for(let q=0;q<c;q++){const p=o+k*stride+q*s;r.push(a.componentType===5126?bin.readFloatLE(p):a.componentType===5123?bin.readUInt16LE(p):a.componentType===5125?bin.readUInt32LE(p):bin.readUInt8(p))}out.push(r)}return out}
 const BLUE=[0,90,156],DEEP=[8,62,118],WHITE=[244,246,248],RED=[200,28,46];
 const hsv=(r,g,b)=>{const M=Math.max(r,g,b),m=Math.min(r,g,b),d=M-m;let h=0;if(d){h=M===r?((g-b)/d+6)%6:M===g?(b-r)/d+2:(r-g)/d+4;h*=60}return[h,M?d/M:0,M/255]};
 const lum=(r,g,b)=>.3*r+.59*g+.11*b;
-function upscale(t,f){const w=t.w*f,h=t.h*f,px=Buffer.alloc(w*h*4);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const X=Math.max(0,(x+.5)/f-.5),Y=Math.max(0,(y+.5)/f-.5),x0=X|0,y0=Y|0,x1=Math.min(t.w-1,x0+1),y1=Math.min(t.h-1,y0+1),fx=X-x0,fy=Y-y0;for(let c=0;c<4;c++){const g=(a,b)=>t.px[(b*t.w+a)*4+c];px[(y*w+x)*4+c]=(g(x0,y0)*(1-fx)+g(x1,y0)*fx)*(1-fy)+(g(x0,y1)*(1-fx)+g(x1,y1)*fx)*fy}}return{w,h,px}}
+function upscale(t,f){const w=t.w*f,h=t.h*f,px=Buffer.alloc(w*h*4);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const X=Math.max(0,(x+.5)/f-.5),Y=Math.max(0,(y+.5)/f-.5),x0=X|0,y0=Y|0,x1=Math.min(t.w-1,x0+1),y1=Math.min(t.h-1,y0+1),fx=X-x0,fy=Y-y0;const wt=[(1-fx)*(1-fy),fx*(1-fy),(1-fx)*fy,fx*fy],at=[[x0,y0],[x1,y0],[x0,y1],[x1,y1]].map(([a,b])=>(b*t.w+a)*4);let sa=0;for(let q=0;q<4;q++)sa+=wt[q]*t.px[at[q]+3];px[(y*w+x)*4+3]=sa;for(let c=0;c<3;c++){let v=0;for(let q=0;q<4;q++)v+=wt[q]*t.px[at[q]+3]*t.px[at[q]+c];px[(y*w+x)*4+c]=sa>0?v/sa:0}}return{w,h,px}}
 function each(t,fn){for(let y=0;y<t.h;y++)for(let x=0;x<t.w;x++){const i=(y*t.w+x)*4,p=t.px;const c=fn(p[i],p[i+1],p[i+2],x,y,i);if(c){p[i]=c[0];p[i+1]=c[1];p[i+2]=c[2]}}}
 // shade: keep the painted folds of the source, in a new colour
 const shade=(col,l,ref)=>{const k=l/ref;return col.map(v=>Math.max(0,Math.min(255,k<=1?v*(0.25+0.75*k):v+(255-v)*(k-1)*.6)))};
@@ -54,7 +54,11 @@ const near=(u,v)=>{for(let a=0;a<12;a++)if(hit(u+o*Math.cos(a*Math.PI/6),v+o*Mat
 for(let k=0;k<t.w*t.h;k++){if(!m.has[k])continue;const p=m.pos.subarray(k*6,k*6+6),n=Math.hypot(p[3],p[4],p[5]);if((p[3]*d[0]+p[5]*d[2])/n<facing||p[0]>maxX||p[0]<minX)continue;const u=p[0]*c+p[2]*s-cx,v=p[1]-y+arch*u*u-slope*u;if(Math.abs(u)>W*.8+o||Math.abs(v)>H+o)continue;let cf=0,cl=0;const step=W/M.w*3;for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const a=u+i*step*.5,b=v+j*step*.5;if(hit(a,b))cf++;else if(line&&near(a,b))cl++}if(!cf&&!cl)continue;const i4=k*4,sh=Math.max(.6,Math.min(1.06,.55+.45*lum(t.px[i4],t.px[i4+1],t.px[i4+2])/(m.ref||120))),rest=9-cf-cl;for(let q=0;q<3;q++)t.px[i4+q]=Math.min(255,(cf*fill[q]*sh+cl*(line?line[q]:0)*sh+rest*t.px[i4+q])/9)}}
 module.exports={dec,upscale,each,erase,areas,texels,decal,stamp,mask,shade,hsv,lum,BLUE,DEEP,WHITE,RED};
 
-/** DXT1 (no alpha) with its mip chain: each 4x4 block's ends are its two most different colours along its main axis. */
+/**
+ * DXT1 with its mip chain: each 4x4 block's ends are its two most different colours along its main axis. The image's
+ * alpha is kept as DXT1's 1 bit (the client's armors, weapons and wings cut their shapes out with it): a texel with alpha
+ * below 128 is the transparent black of a block in 3-colour mode (colour0 <= colour1, index 3), as the original files have it.
+ */
 function dxt1(image) {
   const to565 = (c) => ((c[0] >> 3) << 11) | ((c[1] >> 2) << 5) | (c[2] >> 3);
   const from565 = (v) => [((v >> 11) * 255) / 31, (((v >> 5) & 63) * 255) / 63, ((v & 31) * 255) / 31];
@@ -67,13 +71,18 @@ function dxt1(image) {
     for (let by = 0; by < bh; by++) {
       for (let bx = 0; bx < bw; bx++) {
         const px = [];
+        const clear = [];
         for (let j = 0; j < 16; j++) {
           const x = Math.min(t.w - 1, bx * 4 + (j % 4));
           const y = Math.min(t.h - 1, by * 4 + (j >> 2));
           const i = (y * t.w + x) * 4;
-          px.push([t.px[i], t.px[i + 1], t.px[i + 2]]);
+          const hole = t.px[i + 3] < 128;
+          clear.push(hole);
+          if (!hole) px.push([t.px[i], t.px[i + 1], t.px[i + 2]]);
         }
-        const mean = [0, 1, 2].map((c) => px.reduce((s, p) => s + p[c], 0) / 16);
+        const holes = clear.filter(Boolean).length;
+        if (px.length === 0) px.push([0, 0, 0]);
+        const mean = [0, 1, 2].map((c) => px.reduce((s, p) => s + p[c], 0) / px.length);
         let axis = [1, 1, 1];
         for (let it = 0; it < 4; it++) {
           const next = [0, 0, 0];
@@ -88,19 +97,23 @@ function dxt1(image) {
         }
         const along = (p) => p[0] * axis[0] + p[1] * axis[1] + p[2] * axis[2];
         const sorted = [...px].sort((a, b) => along(a) - along(b));
-        let a = to565(sorted[15]);
+        let a = to565(sorted[sorted.length - 1]);
         let b = to565(sorted[0]);
-        if (a < b) [a, b] = [b, a];
+        // 4 colours when a > b; with holes the ends are the other way round (3 colours and the hole)
+        if (holes === 0 ? a < b : a > b) [a, b] = [b, a];
+        if (holes === 0 && a === b) b = a; // flat: the decoder reads colour0 <= colour1 and takes index 0 as colour0
         const p0 = from565(a);
         const p1 = from565(b);
-        const palette = [p0, p1, p0.map((v, c) => (2 * v + p1[c]) / 3), p0.map((v, c) => (v + 2 * p1[c]) / 3)];
+        const palette = holes === 0 ? [p0, p1, p0.map((v, c) => (2 * v + p1[c]) / 3), p0.map((v, c) => (v + 2 * p1[c]) / 3)]
+          : [p0, p1, p0.map((v, c) => (v + p1[c]) / 2)];
         let bits = 0;
-        if (a !== b) {
-          px.forEach((p, j) => {
-            const far = palette.map((q) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2);
-            bits |= far.indexOf(Math.min(...far)) << (2 * j);
-          });
-        }
+        let seen = 0;
+        clear.forEach((hole, j) => {
+          if (hole) { bits |= 3 << (2 * j); return; }
+          const p = px[seen++];
+          const far = palette.map((q) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2);
+          bits |= far.indexOf(Math.min(...far)) << (2 * j);
+        });
         const o = (by * bw + bx) * 8;
         data.writeUInt16LE(a, o);
         data.writeUInt16LE(b, o + 2);
@@ -114,9 +127,12 @@ function dxt1(image) {
     const half = Buffer.alloc(w * h * 4, 255);
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
+        const g = (dx, dy, c) => t.px[(Math.min(t.h - 1, y * 2 + dy) * t.w + Math.min(t.w - 1, x * 2 + dx)) * 4 + c];
+        const quad = [[0, 0], [1, 0], [0, 1], [1, 1]];
+        const alpha = quad.reduce((s, [dx, dy]) => s + g(dx, dy, 3), 0);
+        half[(y * w + x) * 4 + 3] = alpha / 4;
         for (let c = 0; c < 3; c++) {
-          const g = (dx, dy) => t.px[(Math.min(t.h - 1, y * 2 + dy) * t.w + Math.min(t.w - 1, x * 2 + dx)) * 4 + c];
-          half[(y * w + x) * 4 + c] = (g(0, 0) + g(1, 0) + g(0, 1) + g(1, 1)) / 4;
+          half[(y * w + x) * 4 + c] = alpha === 0 ? 0 : quad.reduce((s, [dx, dy]) => s + g(dx, dy, c) * g(dx, dy, 3), 0) / alpha;
         }
       }
     }
