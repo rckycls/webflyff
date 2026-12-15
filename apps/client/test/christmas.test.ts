@@ -1,13 +1,33 @@
 // Custom (owner 2026-12-14): Christmas Madrigal's switch, snowflake count and decoration list (winter/christmas.ts).
 import { describe, expect, test } from 'vitest';
 import { winterTexture } from '@flyffweb/scene';
-import { CHRISTMAS_DECORATIONS, SEASON_WINTER, isChristmas, snowflakes } from '../src/world/winter/christmas';
+import { CHRISTMAS_DECORATIONS, SEASON_WINTER, christmasTracks, isChristmas, isManilaNight, snowflakes } from '../src/world/winter/christmas';
 
 describe('Christmas Madrigal', () => {
   test('only Madrigal in the server\'s winter', () => {
     expect(isChristmas(SEASON_WINTER, 1)).toBe(true);
     expect(isChristmas(0, 1)).toBe(false);
     expect(isChristmas(SEASON_WINTER, 2)).toBe(false);
+  });
+
+  test('lively songs from 6 in the morning in Manila, mellow ones from 6 in the evening', () => {
+    const manila = (time: string): number => Date.parse(`2026-12-20T${time}+08:00`);
+    expect(isManilaNight(manila('05:59:59'))).toBe(true);
+    expect(isManilaNight(manila('06:00:00'))).toBe(false);
+    expect(isManilaNight(manila('17:59:59'))).toBe(false);
+    expect(isManilaNight(manila('18:00:00'))).toBe(true);
+    expect(isManilaNight(manila('00:00:00'))).toBe(true);
+  });
+
+  test('the file name says when a song plays; one without a time plays at both', () => {
+    const music = (...names: string[]) => ({
+      music: Object.fromEntries([['7', { ogg: 'music/town.ogg' }], ...names.map((name, i) => [String(9001 + i), { ogg: `music/${name}.ogg` }])]),
+    });
+    expect(christmasTracks(music('xmasday01_a', 'xmasnight01_b', 'xmas_own'))).toEqual({ day: [9001, 9003], night: [9002, 9003] });
+    // the assets from before the two lists, and a list with no song of its own: all of them
+    expect(christmasTracks(music('xmas01_a', 'xmas02_b'))).toEqual({ day: [9001, 9002], night: [9001, 9002] });
+    expect(christmasTracks(music('xmasday01_a'))).toEqual({ day: [9001], night: [9001] });
+    expect(christmasTracks(music())).toEqual({ day: [], night: [] });
   });
 
   test('Weather Off draws no snow, Low less than Normal, a touch screen fewer', () => {

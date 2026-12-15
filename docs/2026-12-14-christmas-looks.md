@@ -16,12 +16,14 @@ change those columns of the `LANG_ENG` line to `SEASON_NONE` and restart the Wor
   too: Fastest Off, the next step Low, the rest Normal.
 - A Christmas tree with gifts, snowmen and small snowy trees in Flaris, Saint Morning and Darkon and the fields
   round them. They have no collision.
-- Background music: nine Christmas instrumentals instead of the world's and the towns' music, in a shuffled order,
-  each once before any comes again. Jingles (level up, death, NPCs) and battle music still cut in. The title screen
+- Background music: 21 Christmas instrumentals instead of the world's and the towns' music, in a shuffled order,
+  each once before any comes again: 14 lively ones by day, 7 mellow ones at night. Night is 18:00 to 6:00 Philippine
+  time (the web world itself is always at noon); a song that is playing at the change plays to its end. Jingles (level up, death, NPCs) and battle music still cut in. The title screen
   and other worlds keep their own music.
 
 The instrumentals are our own synthesized arrangements of public-domain carols (`tools/make_christmas_music.ts`).
-Any other `Client/Music/Xmas*.ogg` you have the rights to joins the same playlist at the next convert.
+Your own files (music you have the rights to) join at the next convert, by name: `Client/Music/XmasDay*.ogg` by day,
+`XmasNight*.ogg` at night, any other `Xmas*.ogg` at both.
 
 ## Before building the package
 

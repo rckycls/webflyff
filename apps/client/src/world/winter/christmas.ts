@@ -15,9 +15,27 @@ const MADRIGAL = 1;
 
 export const isChristmas = (season: number, worldId: number): boolean => season === SEASON_WINTER && worldId === MADRIGAL;
 
-/** The Christmas playlist's music ids in an audio catalog (tools/make_christmas_music.ts, and any other Xmas file). */
-export const christmasTracks = (audio: { music: Record<number, unknown> }): number[] =>
-  Object.keys(audio.music).map(Number).filter((id) => id >= XMAS_MUSIC_FIRST);
+/**
+ * Night for the music (owner 2026-12-15): 6 in the evening to 6 in the morning in Manila (UTC+8 all year), the same for every
+ * player. The web world itself has no day and night: it stays at noon.
+ */
+export const isManilaNight = (nowMs: number): boolean => {
+  const hour = Math.floor(nowMs / 3_600_000 + 8) % 24;
+  return hour < 6 || hour >= 18;
+};
+
+/**
+ * The Christmas playlists' music ids in an audio catalog (tools/make_christmas_music.ts, and any other Xmas file): the
+ * `XmasDay*` files by day, the `XmasNight*` ones at night, any other in both. A list with none of its own has them all.
+ */
+export function christmasTracks(audio: { music: Record<number, { ogg: string }> }): { day: number[]; night: number[] } {
+  const all = Object.keys(audio.music).map(Number).filter((id) => id >= XMAS_MUSIC_FIRST);
+  const without = (other: string): number[] => {
+    const ids = all.filter((id) => !audio.music[id]!.ogg.toLowerCase().includes(`/xmas${other}`));
+    return ids.length > 0 ? ids : all;
+  };
+  return { day: without('night'), night: without('day') };
+}
 
 /** The snowflakes drawn by the Weather option (0 Off, 1 Low, 2 Normal), fewer on a touch screen. */
 export const snowflakes = (weather: 0 | 1 | 2, touch: boolean): number =>
