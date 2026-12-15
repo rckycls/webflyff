@@ -132,6 +132,32 @@ describe('siegeNameColor and siegeDefenderLine (MoverRender.cpp:1236-1245, :1580
     expect(guildLine({ name: 'A', logo: 0, master: true }, logo, { name: 0xffffffff, defender: 0xfffea8ff }).color).toBe(0xfffea8ff);
     expect(guildLine({ name: 'A', logo: 0, master: false }, logo).color).toBe(0xffffffff);
   });
+  // custom (owner 2026-12-15, guild-buffs): the guild's tier colours its line, and the siege's colours come first
+  it('a guild\'s tier colours its line, the master\'s too, with a white outline below Royal Gold; none below level 10', () => {
+    const line = (level: number, master: boolean, name: number | null = null, defender: number | null = null) =>
+      guildLine({ name: 'A', logo: 0, master, level }, () => 'logo', { name, defender });
+    for (const master of [false, true]) {
+      expect(line(20, master)).toMatchObject({ color: 0xff1f55d8, outline: 0xffffffff });
+      expect(line(50, master).color).toBe(0xffd69a00);
+      expect(line(50, master).outline).toBeUndefined();
+    }
+    expect(line(9, false).color).toBe(0xffffffff);
+    expect(line(9, true).color).toBe(0xffffff99);
+    expect([line(9, false).outline, line(9, true).outline]).toEqual([undefined, undefined]);
+  });
+  it('the siege\'s colours stay as they are at every guild level', () => {
+    for (const level of [1, 10, 20, 30, 40, 50]) {
+      const line = (master: boolean, defender: number | null) =>
+        guildLine({ name: 'A', logo: 0, master, level }, () => 'logo', { name: 0xff00ff00, defender });
+      expect([line(false, null).color, line(true, null).color]).toEqual([0xff00ff00, 0xffffff99]);
+      expect([line(false, 0xfffea8ff).color, line(true, 0xfffea8ff).color]).toEqual([0xfffea8ff, 0xfffea8ff]);
+      expect([line(false, null), line(true, null), line(false, 0xfffea8ff), line(true, 0xfffea8ff)].map((l) => l.outline))
+        .toEqual([undefined, undefined, undefined, undefined]);
+      // a defender outside the siege's world
+      expect(guildLine({ name: 'A', logo: 0, master: false, level }, () => 'logo', { name: null, defender: 0xfffea8ff }))
+        .toEqual({ text: 'A', color: 0xfffea8ff, logo: null });
+    }
+  });
 });
 
 describe('the book on a world change (B2 review, carried)', () => {

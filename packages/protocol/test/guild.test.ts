@@ -12,7 +12,7 @@ import {
   writeAddPlayer, directAddGuildMember, directChgMaster, directGuild, directGuildClass, directGuildError, directGuildMemberLevel,
   directGuildMemberLogin, directGuildNickname, directGuildSetName, directRemoveGuildMember, encodeBundle, guildMember,
   guildWhole, writeAllGuilds, writeCreateGuild, writeDestroyGuild, writeGuild, writeGuildAuthority, writeGuildContribution,
-  writeGuildInvite, writeGuildLogo, writeGuildNotice, writeGuildPenya, writeGuildRealPenya, writeSetGuild, writeSetWar,
+  writeGuildInvite, writeGuildLevel, writeGuildLogo, writeGuildNotice, writeGuildPenya, writeGuildRealPenya, writeSetGuild, writeSetWar,
 } from '@flyffweb/testkit';
 
 const SELF = 9;
@@ -42,6 +42,7 @@ describe('the guild snapshots', () => {
       writeGuildPenya(SELF, 3, 250),
       writeGuildRealPenya(SELF, 400, 4),
       writeSetWar(OTHER, 6),
+      writeGuildLevel(GUILD, 20), // custom (owner 2026-12-15, guild-buffs)
     ]);
     const result = readBundle(bundle, WORLD_READERS);
     expect(result.mismatched).toEqual([]);
@@ -64,6 +65,7 @@ describe('the guild snapshots', () => {
     expect(values[10]).toEqual({ type: 'guildPenya', rank: 3, penya: 250 });
     expect(values[11]).toEqual({ type: 'guildRealPenya', gold: 400, rank: 4 });
     expect(values[12]).toEqual({ type: 'setWar', warId: 6 });
+    expect(values[13]).toEqual({ type: 'guildLevel', guildId: GUILD, level: 20 });
   });
 });
 

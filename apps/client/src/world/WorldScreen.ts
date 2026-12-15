@@ -395,7 +395,7 @@ import { boardMountOf } from './mount/boardMounts';
 import { guildLine, nameShown, nameTagOf } from './render/nameTags';
 import { GuildCombatBook } from './guildCombat/guildCombatBook';
 import { GuildCombatHud } from './guildCombat/guildCombatHud';
-import { MoverGcState, trophyOf } from './guildCombat/guildCombatRules';
+import { MoverGcState, SIEGE, trophyOf } from './guildCombat/guildCombatRules';
 import { SiegeRankingCache, SiegeWeeklyFeed, badgeOf } from './guildCombat/siegeWebApi';
 import { siegeDefenderLine, siegeHides, siegeNameColor, siegeSideOf } from './combat/siege';
 import { ArenaHud, ArenaState } from './hud/guildCombat/arenaHud';
@@ -7673,7 +7673,9 @@ this.follow(world, stage);
     if (guild === undefined) return undefined;
     // 2026-11-15 (B5): the siege's colours (MoverRender.cpp:1580-1596): its own in 202, a defender's pink in any world
     const defender = siegeDefenderLine(this.guildCombatBook.warPlayers.has(player.playerId), this.guildCombatBook.warState);
-    return guildLine({ name: guild.name, logo: guild.logo, master: guild.masterId === player.playerId }, logoKey, { name: this.siegeColorOf(mover), defender });
+    // custom (owner 2026-12-15, guild-buffs): the tier's colour by the level, never in the siege's world (also for a watcher without a guild)
+    const level = this.worldId === SIEGE.worldId ? 0 : guild.level;
+    return guildLine({ name: guild.name, logo: guild.logo, master: guild.masterId === player.playerId, level }, logoKey, { name: this.siegeColorOf(mover), defender });
   };
 
   /** 2026-11-15 (B5): a player's name colour in the siege's world (`bOtherColor`, MoverRender.cpp:1236-1245), or none. */

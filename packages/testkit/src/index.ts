@@ -76,7 +76,7 @@ export {
   directAddGuildMember, directChgMaster, directGuild, directGuildChat, directGuildClass, directGuildError,
   directGuildMemberLevel, directGuildMemberLogin, directGuildNickname, directGuildSetName, directRemoveGuildMember,
   guildMember, guildWhole, writeAllGuilds, writeCreateGuild, writeDestroyGuild, writeGuild, writeGuildAuthority,
-  writeGuildContribution, writeGuildInvite, writeGuildLogo, writeGuildNotice, writeGuildPenya, writeGuildRealPenya,
+  writeGuildContribution, writeGuildInvite, writeGuildLevel, writeGuildLogo, writeGuildNotice, writeGuildPenya, writeGuildRealPenya,
   writeSetGuild, writeSetWar,
 } from './guild';
 // 2026-11-11: the honour titles

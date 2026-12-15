@@ -3281,6 +3281,8 @@ html[data-turned] .hud-on-top[popover] {
 .hud-guild-finder-head { position: absolute; inset: 0; }
 .hud-guild-finder-cell { position: absolute; top: 0; box-sizing: border-box; padding-left: 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .hud-guild-finder .hud-res-list-rows > [role='option'] { position: relative; }
+/* custom (owner 2026-12-15, guild-buffs): the guild's tier before its level */
+.hud-guild-tier { display: inline-block; width: 8px; height: 8px; margin-right: 4px; vertical-align: 0; }
 @media (max-width: 1600px) and (pointer: coarse) {
   .hud-guild-finder[data-mobile-window] { font-size: 12px; }
   .hud-guild-finder[data-phone] .hud-res-list-rows > [role='option'] { height: 36px; line-height: 36px; }

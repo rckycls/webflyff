@@ -57,6 +57,16 @@ describe('the guild window in V15\'s look', () => {
     expect(tiles.compareDocumentPosition(firstPage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  // custom (owner 2026-12-15, guild-buffs): the tier's name after the level
+  it('the Information tab reads the level with its tier, in a place wide enough', () => {
+    const window = open();
+    const level = window.frame.element.querySelector<HTMLElement>('[data-control="WIDC_GUILDLEVEL"]')!;
+    expect(level.textContent).toBe('6');
+    window.update({ ...view, guild: { ...guild, level: 20 } });
+    expect(level.textContent).toBe('20 Sapphire');
+    expect(level.style.width).toBe('96px');
+  });
+
   // custom (owner 2026-12-15, guild-buffs): the sixth tab, Buffs, so the strip is fitted: 401 px shared, no cut title
   it('the shared tab strip: 401 px at the control\'s bottom, six titles over all of it', () => {
     const window = open();

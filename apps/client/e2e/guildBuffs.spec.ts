@@ -17,6 +17,7 @@ test.setTimeout(120_000);
 const WEBBY = 500, LEAD = 70002, GUILD = 77;
 const BATTLE = 20591;
 const shots = process.env.GUILD_SHOTS;
+if (shots !== undefined) test.use({ deviceScaleFactor: 2 });
 const isPhone = (): boolean => test.info().project.use.hasTouch === true;
 const guildWindow = (page: Page) => page.locator('.hud-guild');
 
@@ -59,6 +60,7 @@ test('a Rookie buys the Battle Banner for the guild: asked once, paid once, up f
   await page.getByRole('menuitem', { name: 'Social', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Guild', exact: true }).click();
   await expect(guildWindow(page).locator('[data-control="WIDC_GUILDNAME"]')).toHaveText('Bakers');
+  await expect(guildWindow(page).locator('[data-control="WIDC_GUILDLEVEL"]')).toHaveText('20 Sapphire');
   await shoot(page, 'web-info');
   expect(sentOf(gateway, PacketType.GUILD_BUFF_ASK)).toHaveLength(0);
   await guildWindow(page).locator('.hud-guild-tab', { hasText: 'Buffs' }).click();

@@ -35,6 +35,7 @@ import { GuildBuffPage } from './guildBuffPage'; // custom (owner 2026-12-15, gu
 import type { GuildBuffHost } from './guildBuffPage';
 import { jobFrames, playerDataFrame } from '../../friends/friendRules';
 import type { Guild } from '../../guild/guildBook';
+import { guildLevelText } from '../../guild/guildTier'; // custom (owner 2026-12-15, guild-buffs)
 import {
   GuildRank, POWER_ROWS, RANK_NAMES, TITLE_ROWS, isPublicGuild, logoKey, maxOfRank, memberColor, memberName, rankCount,
   rankIcons,
@@ -73,7 +74,7 @@ const INFO: ResLayout = {
     { kind: 'static', id: 'WIDC_STATIC6', rect: [236, 24, 302, 44], text: 'Member' },
     { kind: 'static', id: 'WIDC_STATIC7', rect: [236, 42, 302, 62], text: 'Logo' },
     { kind: 'text', id: 'WIDC_TEXT1', rect: [6, 84, 378, 254], tile: 'WndEditTile00.tga', scroll: true },
-    { kind: 'static', id: 'WIDC_GUILDLEVEL', rect: [304, 6, 359, 22], text: '0' },
+    { kind: 'static', id: 'WIDC_GUILDLEVEL', rect: [304, 6, 400, 22], text: '0' }, // custom (owner 2026-12-15, guild-buffs): V15's 359, with room for the tier
     { kind: 'static', id: 'WIDC_GUILDMASTER', rect: [66, 24, 166, 44] },
     { kind: 'static', id: 'WIDC_GUILDEXPMERIT', rect: [66, 42, 166, 62], text: '0' },
     { kind: 'static', id: 'WIDC_GUILDPENYAMERIT', rect: [66, 60, 166, 80], text: '0' },
@@ -407,7 +408,7 @@ export class GuildWindow {
   private updateInfo({ guild, masterName }: GuildView): void {
     const info = this.info;
     info.setText('WIDC_GUILDNAME', guild?.name ?? '');
-    info.setText('WIDC_GUILDLEVEL', guild === null ? '' : String(guild.level));
+    info.setText('WIDC_GUILDLEVEL', guild === null ? '' : guildLevelText(guild.level)); // custom (owner 2026-12-15, guild-buffs)
     info.setText('WIDC_GUILDMASTER', guild === null ? '' : masterName);
     info.setText('WIDC_GUILDNUMBER', guild === null ? '' : `${guild.members.size} / ${maxOfRank(GuildRank.ROOKIE, guild.level)}`);
     info.setText('WIDC_GUILDEXPMERIT', guild === null ? '' : String(guild.contributionPxp));

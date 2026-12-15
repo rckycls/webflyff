@@ -14,6 +14,7 @@
 // The phone: the window fitted whole, its rows taller for a finger (style.css), as the Party Finder.
 
 import type { GuildFinderEntry } from '@flyffweb/protocol';
+import { guildTier } from '../../guild/guildTier';
 import type { UiArt } from '../art';
 import { ResWindow } from '../resWindow';
 import type { ResLayout } from '../resWindow';
@@ -137,6 +138,15 @@ export class GuildFinderWindow {
       guild: guild.name, level: String(guild.level), members: `${guild.members}/${guild.cap}`, master: guild.masterName,
     };
     for (const [key, , left, width] of COLUMNS) row.append(this.cell(key, values[key] ?? '', left, width));
+    // custom (owner 2026-12-15, guild-buffs): the tier's colour before the level
+    const tier = guildTier(guild.level);
+    if (tier !== null) {
+      const square = this.doc.createElement('i');
+      square.className = 'hud-guild-tier';
+      square.title = tier.name;
+      square.style.backgroundColor = `#${(tier.color & 0xffffff).toString(16).padStart(6, '0')}`;
+      row.querySelector('[data-cell="level"]')!.prepend(square);
+    }
     row.title = `${guild.name}: ${guild.masterName}`;
     row.addEventListener('click', () => {
       if (!this.pressed) return;

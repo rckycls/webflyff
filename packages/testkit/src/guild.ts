@@ -104,6 +104,10 @@ export function writeAllGuilds(ownObjectId: number, guilds: readonly GuildSummar
 export const writeGuildLogo = (guildId: number, logo: number): ScriptMessage =>
   scripted(NULL_ID, GuildMessageType.GUILD_LOGO, new ArWriter().u32(guildId).u32(logo));
 
+/** custom (owner 2026-12-15, guild-buffs): GUILD_LEVEL: to every player. */
+export const writeGuildLevel = (guildId: number, level: number): ScriptMessage =>
+  scripted(NULL_ID, GuildMessageType.GUILD_LEVEL, new ArWriter().u32(guildId).i32(level));
+
 /** GUILD_CONTRIBUTION (`DPCoreClient.cpp:2274-2304`): `CONTRIBUTION_CHANGED_INFO`. */
 export function writeGuildContribution(ownObjectId: number, info: { guildId: number; playerId: number; pxpCount: number; penya: number; guildPxpCount: number; guildPenya: number; guildLevel: number }): ScriptMessage {
   return scripted(ownObjectId, GuildMessageType.GUILD_CONTRIBUTION, new ArWriter().u32(info.guildId).u32(info.playerId)
