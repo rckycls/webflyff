@@ -1,10 +1,14 @@
 // Custom (owner 2026-12-14): the Christmas season's background music, made here by a small synthesizer: our own
 // arrangements of carols whose tunes are in the public domain, so there is no recording or songwriter to license.
-// Written as `Music/Xmas<NN>_<name>.ogg` in the client folder; the converter lists them as music ids 9001 and up, and
-// Christmas Madrigal plays them in a shuffled order, each once before any comes again (world/sound/musicRules.ts).
-// Any other `Music/Xmas*.ogg` the owner adds (a recording they hold the rights to) joins the same list.
+// Written as `Music/XmasDay<NN>_<name>.ogg` and `Music/XmasNight<NN>_<name>.ogg` in the client folder; the converter lists
+// them as music ids 9001 and up, and Christmas Madrigal plays them in a shuffled order, each once before any comes again
+// (world/sound/musicRules.ts): the lively ones by day, the mellow ones at night (owner 2026-12-15).
+// Any other `Music/XmasDay*.ogg` or `XmasNight*.ogg` the owner adds (a recording they hold the rights to) joins its list, and
+// a plain `Xmas*.ogg` both.
 //
-//   npx tsx tools/make_christmas_music.ts --client <Client>
+// The tunes added on 2026-12-15 were read from published notation of the public-domain carols (abcnotation.com).
+//
+//   npx tsx tools/make_christmas_music.ts --client <Client> [--only <name>,<name>]
 //   npm run convert -- --client <Client> --only "audio,data"
 
 import { execFileSync } from 'node:child_process';
@@ -16,8 +20,10 @@ import { findFfmpeg } from './convert/src/audio/ffmpeg';
 
 const RATE = 44100;
 
-type Instrument = 'bell' | 'celesta' | 'musicbox' | 'flute' | 'strings' | 'pad' | 'harp' | 'bass' | 'sleigh';
-type Feel = 'bounce' | 'waltz' | 'arpeggio' | 'march';
+type Instrument = 'bell' | 'celesta' | 'musicbox' | 'flute' | 'strings' | 'pad' | 'harp' | 'bass' | 'sleigh'
+  | 'xylophone' | 'piano' | 'brass' | 'stab' | 'kick' | 'snare' | 'hat' | 'crash';
+/** `party`, `swing` and `jig` (6 beats a bar) have a drum kit; `lullaby` (6 beats a bar) is one harp note a beat. */
+type Feel = 'bounce' | 'waltz' | 'arpeggio' | 'march' | 'party' | 'swing' | 'jig' | 'lullaby';
 
 interface Song {
   name: string;
@@ -35,7 +41,17 @@ interface Song {
   leads: [Instrument, Instrument];
   feel: Feel;
   sleigh: boolean;
+  /** A mellow one, for the night; the others are the day's. */
+  night?: boolean;
+  /** The last third of the verses is this many semitones higher. */
+  lift?: number;
+  /** A bar between the verses only after each `n`, for a short tune (1 if not given). */
+  gapEvery?: number;
+  /** From this beat of a verse on, both instruments play. */
+  tutti?: number;
 }
+
+const hasKit = (song: Song): boolean => song.feel === 'party' || song.feel === 'swing' || song.feel === 'jig';
 
 /** `n` copies of `text`, space between. */
 const times = (n: number, text: string): string => Array(n).fill(text).join(' ');
@@ -49,6 +65,15 @@ const RUN = 'D4:.5 E4:.5 F#4:.5 G4:.5 A4:.5 A#4:.5 C5:.5 D5:.5 C5:.5 A#4:.5 A4:.
 const GLORIA = 'D5:2 E5:.5 D5:.5 C5:.5 B4:.5 C5:2 D5:.5 C5:.5 B4:.5 A4:.5 B4:2 C5:.5 B4:.5 A4:.5 G4:.5 A4:1.5 D4:.5 D4:2 '
   + 'G4:1 A4:1 B4:1 C5:1 B4:2 A4:2';
 const ANGELS = 'B4:1 B4:1 B4:1 D5:1 D5:1.5 C5:.5 B4:2 B4:1 A4:1 B4:1 D5:1 B4:1.5 A4:.5 G4:2';
+const KING = 'G4:1 G4:1 G4:1 A4:1 G4:1 G4:1 D4:2 E4:1 D4:1 E4:1 F#4:1 G4:2 G4:2';
+const DONG = 'G4:1 G4:1 A4:.5 G4:.5 F#4:.5 E4:.5 D4:3 D4:1 E4:1 G4:1 G4:1 F#4:1 G4:2 G4:2';
+const GLORIA_DONG = 'D5:1.5 C5:.5 B4:.5 C5:.5 D5:.5 B4:.5 C5:1.5 B4:.5 A4:.5 B4:.5 C5:.5 A4:.5 B4:1.5 A4:.5 G4:.5 A4:.5 B4:.5 G4:.5 '
+  + 'A4:1.5 G4:.5 F#4:.5 G4:.5 A4:.5 F#4:.5 G4:1.5 F#4:.5 E4:.5 F#4:.5 G4:.5 E4:.5 F#4:1.5 E4:.5 D4:1 D4:1 E4:1 G4:1 G4:1 F#4:1 G4:2 G4:2';
+const GO_TELL = 'B4:2 B4:.75 A4:.25 G4:.75 E4:.25 D4:2 G4:2 A4:.5 A4:1 A4:.5 G4:1 A4:1 B4:1 D5:1 E5:1 D5:1 '
+  + 'B4:2 B4:.75 A4:.25 G4:.75 E4:.25 D4:2 G4:1.5 A4:.5 B4:1 B4:1 A4:.75 G4:.25 A4:1 G4:3';
+const ROOF = 'D5:1 D5:.5 E5:.5 D5:1 B4:.5 A4:.5 G4:1 B4:1 D5:2';
+const GREENSLEEVES = 'G4:2 A4:1 B4:1.5 C5:.5 B4:1 A4:2 F#4:1 D4:1.5 E4:.5 F#4:1';
+const GREEN_HIGH = 'D5:3 D5:1.5 C#5:.5 B4:1 A4:2 F#4:1 D4:1.5 E4:.5 F#4:1 G4:2 E4:1';
 
 const SONGS: readonly Song[] = [
   {
@@ -59,7 +84,7 @@ const SONGS: readonly Song[] = [
     chords: 'G:12 C:4 Am:4 D7:8 G:4 G:12 C:8 D7:8 G:4 G:16 C:4 G:4 A7:4 D7:4 G:16 C:4 G:4 D7:4 G:4',
   },
   {
-    name: 'SilentNight', bpm: 84, beatsPerBar: 3, pickup: 0, verses: 3, leads: ['musicbox', 'flute'], feel: 'arpeggio', sleigh: false,
+    name: 'SilentNight', bpm: 84, beatsPerBar: 3, pickup: 0, verses: 3, leads: ['musicbox', 'flute'], feel: 'arpeggio', sleigh: false, night: true,
     melody: 'G4:1.5 A4:.5 G4:1 E4:3 G4:1.5 A4:.5 G4:1 E4:3 D5:2 D5:1 B4:3 C5:2 C5:1 G4:3 '
       + times(2, 'A4:2 A4:1 C5:1.5 B4:.5 A4:1 G4:1.5 A4:.5 G4:1 E4:3')
       + ' D5:2 D5:1 F5:1.5 D5:.5 B4:1 C5:3 E5:3 C5:1 G4:1 E4:1 G4:1.5 F4:.5 D4:1 C4:6',
@@ -88,14 +113,14 @@ const SONGS: readonly Song[] = [
     chords: 'C:4 G:2 C:2 F:2 G:2 C:2 C:8 C:4 G7:4 F:2 C:2 G7:2 C:2',
   },
   {
-    name: 'OChristmasTree', bpm: 96, beatsPerBar: 3, pickup: 1, verses: 5, leads: ['musicbox', 'celesta'], feel: 'waltz', sleigh: false,
+    name: 'OChristmasTree', bpm: 96, beatsPerBar: 3, pickup: 1, verses: 5, leads: ['musicbox', 'celesta'], feel: 'waltz', sleigh: false, night: true,
     melody: 'D4:1 G4:.75 G4:.25 G4:1 A4:1 B4:.75 B4:.25 B4:1.5 B4:.5 A4:.5 B4:.5 C5:1 F#4:1 A4:1 G4:1 D5:.5 D5:.5 '
       + 'B4:1 E5:1.5 D5:.5 D5:1 C5:1 C5:.5 C5:.5 A4:1 D5:1.5 C5:.5 C5:1 B4:1 D4:1 '
       + 'G4:.75 G4:.25 G4:1 A4:1 B4:.75 B4:.25 B4:1.5 B4:.5 A4:.5 B4:.5 C5:1 F#4:1 A4:1 G4:1 R:1',
     chords: 'G:6 D7:3 G:3 C:3 Am:3 D7:3 G:3 G:6 D7:3 G:3',
   },
   {
-    name: 'TheFirstNoel', bpm: 96, beatsPerBar: 3, pickup: 1, verses: 3, leads: ['flute', 'celesta'], feel: 'arpeggio', sleigh: false,
+    name: 'TheFirstNoel', bpm: 96, beatsPerBar: 3, pickup: 1, verses: 3, leads: ['flute', 'celesta'], feel: 'arpeggio', sleigh: false, night: true,
     melody: `F#4:.5 E4:.5 ${times(2, NOEL_LINE)} `
       + 'D4:1.5 E4:.5 F#4:.5 G4:.5 A4:2 D5:.5 C#5:.5 B4:2 B4:1 A4:3 D5:1 C#5:1 B4:1 A4:1 B4:1 C#5:1 D5:1 A4:1 G4:1 F#4:3',
     chords: `${times(2, 'D:6 G:3 D:3 G:3 A7:3 G:3 D:3')} D:6 G:3 D:3 G:3 A7:3 D:6`,
@@ -110,6 +135,96 @@ const SONGS: readonly Song[] = [
     name: 'AngelsWeHaveHeard', bpm: 110, beatsPerBar: 4, pickup: 0, verses: 3, leads: ['celesta', 'strings'], feel: 'arpeggio', sleigh: true,
     melody: `${times(2, ANGELS)} ${GLORIA} ${GLORIA} G4:4`,
     chords: `${times(2, 'G:10 D:2 G:4')} ${times(2, 'G:4 C:4 G:4 D:4 G:2 C:2 G:2 D7:2')} G:4`,
+  },
+  // ---- 2026-12-15: more lively ones for the day, with drums ----
+  {
+    name: 'UpOnTheHousetop', bpm: 132, beatsPerBar: 4, pickup: 0, verses: 4, leads: ['xylophone', 'brass'], feel: 'party', sleigh: true, lift: 2,
+    melody: `${ROOF} E5:1 E5:1 D5:1 B4:1 A4:1 D5:1 D5:2 ${ROOF} E5:1 E5:.5 E5:.5 D5:.5 D5:.5 B4:1 A4:1 D5:1 G4:2 `
+      + 'C5:1 C5:1 E5:2 D5:1 D5:.5 D5:.5 B4:2 A4:1 C5:1 C5:2 B4:1 D5:.5 D5:.5 G4:1 B4:1 '
+      + 'D5:1 D5:.5 E5:.5 D5:1 B4:1 C5:1 D5:1 E5:1 R:1 D5:1 D5:.5 E5:.5 D5:.5 D5:.5 B4:1 A4:1 D5:1 G4:1 R:1',
+    chords: 'G:8 C:2 G:2 D7:4 G:8 C:2 G:2 D7:2 G:2 C:4 G:4 D7:4 G:6 G7:2 C:1 G:1 C:2 G:4 D7:2 G:2',
+  },
+  {
+    name: 'JollyOldSaintNicholas', bpm: 116, beatsPerBar: 4, pickup: 0, verses: 6, leads: ['piano', 'xylophone'], feel: 'party', sleigh: true, lift: 2,
+    gapEvery: 2,
+    melody: 'B4:.5 B4:.5 B4:.5 B4:.5 A4:.5 A4:.5 A4:1 G4:.5 G4:.5 G4:.5 G4:.5 B4:2 E4:.5 E4:.5 E4:.5 E4:.5 D4:.5 D4:.5 G4:1 '
+      + 'F#4:.5 G4:.5 A4:.5 B4:.5 A4:2 '
+      + 'B4:.5 B4:.5 B4:.5 B4:.5 A4:.5 A4:.5 A4:1 G4:.5 G4:.5 G4:.5 G4:.5 B4:2 E4:.5 E4:.5 E4:.5 E4:.5 D4:.5 D4:.5 G4:1 '
+      + 'A4:.5 G4:.5 A4:.5 B4:.5 G4:2',
+    chords: 'G:2 D:2 Em:2 Bm:2 C:2 G:2 D:4 G:2 D:2 Em:2 Bm:2 C:2 G:2 D7:2 G:2',
+  },
+  {
+    name: 'GodRestYeMerry', bpm: 168, beatsPerBar: 4, pickup: 1, verses: 4, leads: ['piano', 'brass'], feel: 'swing', sleigh: true, lift: 2,
+    melody: `${times(2, 'E4:1 E4:1 B4:1 B4:1 A4:1 G4:1 F#4:1 E4:1 D4:1 E4:1 F#4:1 G4:1 A4:1 B4:3')} `
+      + 'B4:1 C5:1 A4:1 B4:1 C5:1 D5:1 E5:1 B4:1 A4:1 G4:1 E4:1 F#4:1 G4:1 A4:2 G4:1 A4:1 B4:2 C5:1 B4:1 B4:1 A4:1 G4:1 F#4:1 '
+      + 'E4:2 G4:.5 F#4:.5 E4:1 A4:2 G4:1 A4:1 B4:1 C5:1 D5:1 E5:1 B4:1 A4:1 G4:1 F#4:1 E4:3 R:1',
+    chords: 'Em:8 C:4 B7:4 Em:8 C:4 B:4 Am:4 G:4 Em:4 D:4 G:4 B7:4 Em:4 D:4 G:4 B7:4 Em:4',
+  },
+  {
+    name: 'GoodKingWenceslas', bpm: 152, beatsPerBar: 4, pickup: 0, verses: 4, leads: ['xylophone', 'flute'], feel: 'party', sleigh: true, lift: 2,
+    melody: `${times(2, KING)} D5:1 C5:1 B4:1 A4:1 B4:1 A4:1 G4:2 E4:1 D4:1 E4:1 F#4:1 G4:2 G4:2 `
+      + 'D4:1 D4:1 E4:1 F#4:1 G4:1 G4:1 A4:2 D5:1 C5:1 B4:1 A4:1 G4:2 C5:2 G4:4',
+    chords: 'G:8 C:2 D7:2 G:12 C:2 D7:2 G:8 Em:4 C:2 D7:2 G:4 D:4 G:2 D7:2 G:4 Em:2 C:2 G:4',
+  },
+  {
+    name: 'ISawThreeShips', bpm: 345, beatsPerBar: 6, pickup: 1, verses: 9, leads: ['flute', 'piano'], feel: 'jig', sleigh: true, lift: 2, gapEvery: 3,
+    melody: 'D4:1 G4:2 G4:1 A4:2 B4:1 D5:2 B4:1 A4:2 C5:1 B4:2 G4:1 G4:2 B4:1 A4:2 F#4:1 D4:2 D4:1 '
+      + 'G4:2 G4:1 A4:2 B4:1 D5:2 B4:1 A4:2 C5:1 B4:2 G4:1 G4:1 A4:1 B4:1 A4:3 G4:2 R:1',
+    chords: 'G:3 D:3 G:3 Am:3 G:6 D:6 G:3 D:3 G:3 Am:3 G:6 D:3 G:3',
+  },
+  {
+    name: 'DingDongMerrily', bpm: 168, beatsPerBar: 4, pickup: 0, verses: 3, leads: ['bell', 'brass'], feel: 'party', sleigh: true, lift: 2,
+    melody: `${times(2, DONG)} ${times(2, GLORIA_DONG)}`,
+    chords: `${times(2, 'G:2 D:2 G:4 C:2 D7:2 G:4')} ${times(2, 'G:2 Em:2 Am:2 D7:2 G:2 Em:2 Am:2 D7:2 Em:2 C:2 D:4 C:2 D7:2 G:4')}`,
+  },
+  {
+    name: 'HarkTheHerald', bpm: 132, beatsPerBar: 4, pickup: 0, verses: 3, leads: ['brass', 'bell'], feel: 'party', sleigh: true, lift: 2,
+    melody: 'D4:1 G4:1 G4:1.5 F#4:.5 G4:1 B4:1 B4:1 A4:1 D5:1 D5:1 D5:1.5 C5:.5 B4:1 A4:1 B4:2 '
+      + 'D4:1 G4:1 G4:1.5 F#4:.5 G4:1 B4:1 B4:1 A4:1 D5:1 A4:1 A4:1.5 G4:.5 F#4:1 E4:1 D4:2 '
+      + `${times(2, 'D5:1 D5:1 D5:1 G4:1 C5:1 B4:1 B4:1 A4:1')} `
+      + 'E5:1 E5:1 E5:1 D5:1 C5:1 B4:1 C5:2 A4:1 B4:.5 C5:.5 D5:1.5 G4:.5 G4:1 A4:1 B4:2 '
+      + 'E5:1.5 E5:.5 E5:1 D5:1 C5:1 B4:1 C5:2 A4:1 B4:.5 C5:.5 D5:1.5 G4:.5 G4:1 A4:1 G4:2',
+    chords: 'G:2 D:2 G:2 D:2 G:2 C:2 D:2 G:4 D:2 G:2 A:2 D:4 A:2 D:4 G:2 D7:1 G:1 D:2 G:4 D7:1 G:1 D:2 '
+      + `${times(2, 'C:3 E7:1 Am:1 E:1 Am:2 D:2 G:2 C:1 D:1 G:2')}`,
+  },
+  {
+    name: 'GoTellItOnTheMountain', bpm: 126, beatsPerBar: 4, pickup: 0, verses: 3, leads: ['piano', 'brass'], feel: 'swing', sleigh: false, lift: 2,
+    melody: `${GO_TELL} G4:1 B4:1 D5:1 D5:1 E5:1 D5:1 B4:2 G4:1 A4:1 A4:1 G4:1 A4:1 B4:3 G4:1 `
+      + `B4:1 D5:1 D5:1 E5:1 D5:1 B4:2 G4:1 A4:1 A4:1 G4:1 E4:1 D4:2 C5:2 ${GO_TELL} R:1`,
+    chords: 'G:8 D:4 G:2 D7:2 G:10 D7:2 G:12 D7:4 G:12 A:4 D:2 D7:2 G:8 D:4 G:2 D7:2 G:10 D7:2 G:4',
+  },
+  // ---- 2026-12-15: more mellow ones for the night ----
+  {
+    name: 'OHolyNight', bpm: 168, beatsPerBar: 6, pickup: 0, verses: 1, leads: ['flute', 'strings'], feel: 'lullaby', sleigh: false, night: true,
+    tutti: 144,
+    melody: 'D4:3 D4:2 D4:1 F4:5 F4:1 G4:2 G4:1 D#4:2 G4:1 A#4:6 F4:2 F4:1 D4:2 C4:1 A#3:3 D4:2 D#4:1 F4:3 D#4:2 C4:1 A#3:10 R:2 '
+      + 'D4:3 D4:2 D4:1 F4:5 F4:1 G4:2 G4:1 D#4:2 G4:1 A#4:6 F4:2 F4:1 E4:2 D4:1 A4:3 F4:2 G4:1 A4:3 A#4:2 A4:1 D4:9 R:2 F4:1 '
+      + 'F4:3 G4:3 C4:3 F4:3 G4:2 F4:1 A#4:2 D4:1 G4:3 F4:2 F4:1 F4:3 G4:3 C4:3 F4:3 G4:2 F4:1 A#4:2 D4:1 F4:5 R:1 '
+      + 'A#4:8 R:1 A4:2 G4:1 A4:8 R:1 A4:3 C5:7 R:1 G4:1 G4:2 G4:1 A#4:9 R:2 A#4:1 D5:6 C5:5 F4:1 A#4:8 R:1 A4:2 G4:1 '
+      + 'F4:7 R:1 F4:1 G4:2 F4:1 F4:8 R:1 A#4:3 C5:8 R:1 F4:3 D5:9 C5:3 A#4:5 R:1 A4:3 A#4:2 C5:1 A#4:10 R:2',
+    chords: 'A#:12 D#:6 A#:18 F:6 A#:24 D#:6 A#:12 Dm:6 A:6 Dm:12 F:12 A#:12 F:12 A#:12 Gm:12 Dm:12 Cm:12 Gm:12 A#:6 F:6 A#:6 D#:6 '
+      + 'A#:6 F:6 A#:12 F:12 A#:9 F:3 A#:6 F:6 A#:12',
+  },
+  {
+    name: 'WhatChildIsThis', bpm: 96, beatsPerBar: 3, pickup: 1, verses: 2, leads: ['flute', 'musicbox'], feel: 'arpeggio', sleigh: false, night: true,
+    tutti: 48,
+    melody: `E4:1 ${GREENSLEEVES} G4:2 E4:1 E4:1.5 D#4:.5 E4:1 F#4:2 D#4:1 B3:2 E4:1 ${GREENSLEEVES} `
+      + `G4:1.5 F#4:.5 E4:1 D#4:1.5 C#4:.5 D#4:1 E4:5 R:1 ${GREEN_HIGH} E4:1.5 D#4:.5 E4:1 F#4:2 D#4:1 B3:3 `
+      + `${GREEN_HIGH} D#4:1.5 C#4:.5 D#4:1 E4:5 R:1`,
+    chords: 'Em:6 D:6 Em:6 B7:6 Em:6 D:6 Em:3 B7:3 Em:6 G:6 D:6 Em:6 B7:6 G:6 D:6 Em:3 B7:3 Em:6',
+  },
+  {
+    name: 'AwayInAManger', bpm: 84, beatsPerBar: 3, pickup: 1, verses: 3, leads: ['musicbox', 'strings'], feel: 'arpeggio', sleigh: false, night: true,
+    melody: 'C5:1 C5:1.5 A#4:.5 A4:1 A4:1.5 G4:.5 F4:1 F4:1 E4:1 D4:1 C4:2 C4:1 C4:1.5 D4:.5 C4:1 C4:1 G4:1 E4:1 D4:1 C4:1 F4:1 A4:2 '
+      + 'C5:1 C5:1.5 A#4:.5 A4:1 A4:1.5 G4:.5 F4:1 F4:1 E4:1 D4:1 C4:2 C4:1 A#4:1.5 A4:.5 G4:1 A4:1 G4:1 F4:1 G4:1 D4:1 E4:1 F4:2 R:1',
+    chords: 'F:6 A#:3 F:3 C7:6 F:6 F:6 A#:3 F:3 C7:3 F:3 C7:3 F:3',
+  },
+  {
+    name: 'InTheBleakMidwinter', bpm: 80, beatsPerBar: 4, pickup: 0, verses: 3, leads: ['celesta', 'flute'], feel: 'arpeggio', sleigh: false, night: true,
+    melody: 'B4:1.5 C5:.5 D5:1 B4:1 A4:2 G4:1 R:1 A4:1.5 B4:.5 A4:1 E4:1 A4:3 R:1 '
+      + 'B4:1.5 C5:.5 D5:1 B4:1 A4:2 G4:1 R:1 A4:1 B4:1 A4:1.5 G4:.5 G4:4 C5:1.5 B4:.5 C5:1 D5:1 E5:2 B4:2 D5:1 B4:1 A4:1 G4:1 F#4:3 R:1 '
+      + 'B4:1.5 C5:.5 D5:1 B4:1 A4:2 G4:1 R:1 A4:1 B4:1 A4:1.5 G4:.5 G4:4',
+    chords: 'G:4 Em:4 Am:4 D:4 G:4 Em:4 Am:2 D7:2 G:4 C:4 Am:2 Em:2 G:4 D:4 G:4 Em:4 Am:2 D7:2 G:4',
   },
 ];
 
@@ -238,6 +353,31 @@ function sleigh(): Float32Array {
   return out;
 }
 
+/** The bass drum: a low tone that falls as it fades. */
+function kick(): Float32Array {
+  const out = new Float32Array(Math.round(RATE * 0.22));
+  let phase = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / RATE;
+    phase += (2 * Math.PI * (48 + 85 * Math.exp(-t * 38))) / RATE;
+    out[i] = Math.sin(phase) * Math.exp(-t * 17) * Math.min(1, i / 60);
+  }
+  return out;
+}
+
+/** Bright noise that fades by `fall` a second, with `body` of a drum's tone: the snare, the hat and the cymbal. */
+function noise(seconds: number, fall: number, body: number): Float32Array {
+  const out = new Float32Array(Math.round(RATE * seconds));
+  let last = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / RATE;
+    const now = random() * 2 - 1;
+    out[i] = ((now - last) * 0.5 + body * Math.sin(2 * Math.PI * 195 * t)) * Math.exp(-t * fall) * Math.min(1, i / 40);
+    last = now;
+  }
+  return out;
+}
+
 const hertz = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
 
 function play(mix: Mix, instrument: Instrument, midi: number, at: number, seconds: number, gain: number, pan: number): void {
@@ -255,6 +395,61 @@ function play(mix: Mix, instrument: Instrument, midi: number, at: number, second
     case 'harp': add(mix, at, pluck(freq), gain * 0.7, pan); return;
     case 'bass': add(mix, at, struck(freq, [[1, 1, 0.8], [2, 0.35, 0.4], [3, 0.08, 0.2]]), gain * 0.8, pan); return;
     case 'sleigh': add(mix, at, sleigh(), gain, pan); return;
+    case 'xylophone': add(mix, at, struck(freq, [[1, 1, 0.34], [3.93, 0.3, 0.12], [9.2, 0.06, 0.04]]), gain, pan); return;
+    case 'piano':
+      add(mix, at, struck(freq, [[1, 1, 0.9], [2.001, 0.5, 0.6], [3.004, 0.28, 0.4], [4.01, 0.16, 0.28], [5.02, 0.09, 0.2], [6.03, 0.05, 0.14]]), gain * 0.62, pan);
+      return;
+    case 'brass': add(mix, at, held(freq, seconds * 0.85, [1, 0.72, 0.55, 0.36, 0.22, 0.13, 0.07], 0.035, 0.09, 2, 0.003), gain * 0.3, pan); return;
+    case 'stab': add(mix, at, held(freq, 0.07, [1, 0.5, 0.32, 0.18, 0.1], 0.008, 0.07, 1, 0), gain, pan); return;
+    case 'kick': add(mix, at, kick(), gain, pan); return;
+    case 'snare': add(mix, at, noise(0.2, 26, 0.35), gain, pan); return;
+    case 'hat': add(mix, at, noise(0.07, 75, 0), gain, pan); return;
+    case 'crash': add(mix, at, noise(1.3, 3.6, 0), gain, pan); return;
+  }
+}
+
+/** The drums, the bass and the short chords of the lively feels; `full` 0 (the first verse) without the snare. */
+function rhythm(mix: Mix, song: Song, chord: Chord, from: number, beats: number, at: (beat: number) => number, full: number): void {
+  const spb = 60 / song.bpm;
+  const [root, third, fifth] = chord.notes as [number, number, number];
+  const stab = (beat: number, gain: number): void =>
+    chord.notes.forEach((note, i) => play(mix, 'stab', note + 12, at(beat), 0, gain * (0.75 + 0.25 * full), (i - 1) * 0.45));
+  const hat = (beat: number, gain: number): void => play(mix, 'hat', 0, at(beat), 0, gain, 0.4);
+  const snare = (beat: number, gain: number): void => play(mix, 'snare', 0, at(beat), 0, gain * (full > 0 ? 1 : 0.35), -0.1);
+  for (let b = 0; b < beats; b++) {
+    const beat = from + b;
+    const inBar = Math.round(beat) % song.beatsPerBar;
+    if (song.feel === 'jig') {
+      if (inBar % 3 === 0) {
+        play(mix, 'bass', (inBar === 0 ? root : fifth) - 12, at(beat), spb * 2, 0.21, 0);
+        if (inBar === 0) play(mix, 'kick', 0, at(beat), 0, 0.23, 0);
+        else snare(beat, 0.11);
+      } else if (inBar % 3 === 2) stab(beat, 0.05);
+      hat(beat, inBar % 3 === 0 ? 0.05 : inBar % 3 === 2 ? 0.035 : 0.018);
+      continue;
+    }
+    const back = inBar % 2 === 1;
+    if (song.feel === 'swing') {
+      // a walking bass, the ride's "ding, ding-a", the chords with the snare
+      play(mix, 'bass', [root, third, fifth, third][inBar]! - 12, at(beat), spb, 0.18, 0);
+      hat(beat, 0.06);
+      if (back) {
+        hat(beat + 0.5, 0.05);
+        snare(beat, 0.1);
+        stab(beat, 0.05);
+        if (inBar === 3) stab(beat + 0.5, 0.035);
+      } else play(mix, 'kick', 0, at(beat), 0, 0.16, 0);
+      continue;
+    }
+    if (back) snare(beat, 0.14);
+    else {
+      play(mix, 'kick', 0, at(beat), 0, 0.23, 0);
+      play(mix, 'bass', (inBar === 0 ? root : fifth) - 12, at(beat), spb, 0.2, 0);
+    }
+    if (inBar === 3 && full > 0) play(mix, 'bass', fifth - 12, at(beat + 0.5), spb * 0.5, 0.16, 0);
+    hat(beat, 0.04);
+    hat(beat + 0.5, 0.07);
+    stab(beat + 0.5, 0.05);
   }
 }
 
@@ -263,9 +458,15 @@ function accompany(mix: Mix, song: Song, chord: Chord, from: number, beats: numb
   const spb = 60 / song.bpm;
   const [root, third, fifth] = chord.notes as [number, number, number];
   chord.notes.forEach((note, i) => play(mix, 'pad', note + 12, at(from), beats * spb, 0.07 * (0.6 + 0.4 * full), (i - 1) * 0.4));
+  if (hasKit(song)) return rhythm(mix, song, chord, from, beats, at, full);
   for (let beat = 0; beat < beats; beat++) {
     const inBar = (from + beat) % song.beatsPerBar;
     const time = at(from + beat);
+    if (song.feel === 'lullaby') {
+      play(mix, 'harp', [root + 12, fifth + 12, root + 24, third + 24, root + 24, fifth + 12][inBar]!, time, spb, inBar % 3 === 0 ? 0.15 : 0.11, [-0.35, 0, 0.35][inBar % 3]!);
+      if (inBar === 0) play(mix, 'bass', root - 12, time, spb * 3, 0.22, 0);
+      continue;
+    }
     if (song.feel === 'arpeggio') {
       const notes = [root + 12, fifth + 12, third + 24, fifth + 12];
       const half = (2 * (from + beat)) % notes.length;
@@ -317,11 +518,23 @@ function render(song: Song): Mix {
   const spb = 60 / song.bpm;
   const intro = song.beatsPerBar * (song.beatsPerBar > 2 ? 2 : 4);
   const gap = song.beatsPerBar * (song.beatsPerBar > 2 ? 1 : 2);
-  const total = intro + song.verses * (length + gap);
+  const every = song.gapEvery ?? 1;
+  const gapAfter = (verse: number): number => ((verse + 1) % every === 0 || verse === song.verses - 1 ? gap : 0);
+  const starts = [intro];
+  for (let verse = 0; verse < song.verses; verse++) starts.push(starts[verse]! + length + gapAfter(verse));
+  const liftOf = (verse: number): number => (verse >= Math.ceil((song.verses * 2) / 3) ? song.lift ?? 0 : 0);
+  const lifted = (chord: Chord, by: number): Chord => (by === 0 ? chord : { ...chord, notes: chord.notes.map((note) => note + by) });
+  const total = starts[song.verses]!;
   const seconds = total * spb + 4.5;
   const mix: Mix = { left: new Float32Array(Math.round(seconds * RATE)), right: new Float32Array(Math.round(seconds * RATE)) };
-  const at = (beat: number): number => 0.3 + beat * spb;
+  // swing: the second half of a beat comes late
+  const late = (part: number): number => (part < 0.5 ? part * 1.26 : 0.63 + (part - 0.5) * 0.74);
+  const at = (beat: number): number => 0.3 + (song.feel === 'swing' ? Math.floor(beat) + late(beat - Math.floor(beat)) : beat) * spb;
   const shake = (from: number, beats: number, gain: number): void => {
+    if (song.beatsPerBar === 6) {
+      for (let beat = 0; beat < beats; beat++) play(mix, 'sleigh', 0, at(from + beat), 0, beat % 3 === 0 ? gain : gain * 0.5, 0.55);
+      return;
+    }
     for (let beat = 0; beat < beats; beat += 0.5) play(mix, 'sleigh', 0, at(from + beat), 0, beat % 1 === 0 ? gain : gain * 0.55, 0.55);
   };
   const back = (start: number, chord: Chord, full: number): void => {
@@ -338,12 +551,16 @@ function render(song: Song): Mix {
   if (song.sleigh) shake(intro / 2, intro / 2 - song.pickup, 0.05);
 
   for (let verse = 0; verse < song.verses; verse++) {
-    const start = intro + verse * (length + gap);
-    const form = verse % 3; // the first instrument, the second, both
+    const start = starts[verse]!;
+    const up = liftOf(verse);
     const full = verse === 0 ? 0 : 1;
-    for (const chord of chords) back(start, chord, full);
-    for (const note of notes) {
-      if (note.midi === null) continue;
+    if (hasKit(song) && verse > 0 && verse % every === 0) play(mix, 'crash', 0, at(start), 0, 0.09, -0.3);
+    for (const chord of chords) back(start, lifted(chord, up), full);
+    for (const tune of notes) {
+      if (tune.midi === null) continue;
+      const note = { ...tune, midi: tune.midi + up };
+      // the first instrument, the second, both
+      const form = song.tutti !== undefined && note.at >= song.tutti ? 2 : verse % 3;
       const time = at(start + note.at);
       const held = note.beats * spb;
       if (form === 0) play(mix, song.leads[0], note.midi + 12, time, held, 0.34, 0.1);
@@ -354,14 +571,26 @@ function render(song: Song): Mix {
       }
     }
     // the third time: chimes on each chord's first beat
-    if (form === 2) for (const chord of chords) play(mix, 'bell', chord.notes[0]! + 24, at(start + chord.at), spb, 0.08, -0.6);
+    if (verse % 3 === 2) for (const chord of chords) play(mix, 'bell', chord.notes[0]! + up + 24, at(start + chord.at), spb, 0.08, -0.6);
     if (song.sleigh && verse > 0) shake(start, length, 0.06);
     // the bar between: the last chord, then the next time starts
-    if (verse < song.verses - 1) back(start + length, { at: 0, beats: gap - 0, notes: chords[chords.length - 1]!.notes }, full);
+    if (verse === song.verses - 1 || gapAfter(verse) === 0) continue;
+    const between = lifted({ ...chords[chords.length - 1]!, at: 0, beats: gap }, up);
+    if (!hasKit(song)) {
+      back(start + length, between, full);
+      continue;
+    }
+    // half a bar of it, then the fifth of the next verse's key with a roll on the snare
+    const home = chords[chords.length - 1]!.notes[0]! + liftOf(verse + 1);
+    back(start + length, { ...between, beats: gap / 2 }, full);
+    back(start + length, { at: gap / 2, beats: gap / 2, notes: [7, 11, 14, 17].map((step) => home + step - (home >= 55 ? 12 : 0)) }, full);
+    const steps = song.beatsPerBar === 6 ? [3, 4, 4.5, 5, 5.5] : [2, 2.5, 3, 3.25, 3.5, 3.75];
+    steps.forEach((beat, i) => play(mix, 'snare', 0, at(start + length + beat), 0, 0.06 + 0.018 * i, -0.1));
   }
   // the end: the last chord rolled upward and left to ring
-  const end = intro + song.verses * (length + gap) - gap;
-  const last = chords[chords.length - 1]!.notes;
+  const end = total - gap;
+  const last = lifted(chords[chords.length - 1]!, liftOf(song.verses - 1)).notes;
+  if (hasKit(song)) play(mix, 'crash', 0, at(end), 0, 0.1, -0.3);
   [last[0]! - 12, last[0]!, last[1]!, last[2]!, last[0]! + 12, last[1]! + 12, last[2]! + 12, last[0]! + 24].forEach((note, i) => {
     play(mix, i < 1 ? 'bass' : 'celesta', note + 12, at(end) + i * 0.11, 2, 0.22, (i - 4) * 0.15);
   });
@@ -403,19 +632,26 @@ function wav(mix: Mix, loudness: number): Buffer {
   return Buffer.concat([header, data]);
 }
 
-const { values } = parseArgs({ options: { client: { type: 'string' }, loudness: { type: 'string' } } });
-if (!values.client) throw new Error('usage: make_christmas_music.ts --client <Client> [--loudness <rms 0..1>]');
+const { values } = parseArgs({ options: { client: { type: 'string' }, loudness: { type: 'string' }, only: { type: 'string' } } });
+if (!values.client) throw new Error('usage: make_christmas_music.ts --client <Client> [--loudness <rms 0..1>] [--only <name>,<name>]');
+const only = values.only?.split(',');
 const ffmpeg = await findFfmpeg();
 if (ffmpeg === null) throw new Error('FFmpeg not found (winget install --id Gyan.FFmpeg -e)');
 const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'xmas-'));
 try {
+  const count = { Day: 0, Night: 0 };
   for (const [i, song] of SONGS.entries()) {
+    const time = song.night ? 'Night' : 'Day';
+    const number = String(++count[time]).padStart(2, '0');
+    if (only && !only.includes(song.name)) continue;
     const file = path.join(temp, 'song.wav');
     const mix = render(song);
-    await fs.writeFile(file, wav(mix, Number(values.loudness ?? 0.155)));
-    const out = path.join(values.client, 'Music', `Xmas${String(i + 1).padStart(2, '0')}_${song.name}.ogg`);
+    await fs.writeFile(file, wav(mix, Number(values.loudness ?? (song.night ? 0.125 : hasKit(song) ? 0.145 : 0.155))));
+    const out = path.join(values.client, 'Music', `Xmas${time}${number}_${song.name}.ogg`);
     execFileSync(ffmpeg, ['-nostdin', '-loglevel', 'error', '-y', '-i', file, '-map_metadata', '-1', '-fflags', '+bitexact',
       '-codec:a', 'libvorbis', '-q:a', '3', out], { windowsHide: true });
+    // the name it had until 2026-12-15
+    await fs.rm(path.join(values.client, 'Music', `Xmas${String(i + 1).padStart(2, '0')}_${song.name}.ogg`), { force: true });
     console.log(`${path.basename(out)}  ${Math.round(mix.left.length / RATE)} s`);
   }
 } finally {

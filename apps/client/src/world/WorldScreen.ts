@@ -365,7 +365,7 @@ import { FurniturePlacement, RED_TEXTURE, loadCollisionMesh } from './furniture/
 import { PlacementControls } from './furniture/placementBar';
 import { RoomPapering } from './furniture/roomPapering';
 import { isPhone } from './hud/numpad';
-import { CHRISTMAS_DECORATIONS, christmasTracks, isChristmas, snowflakes } from './winter/christmas';
+import { CHRISTMAS_DECORATIONS, christmasTracks, isChristmas, isManilaNight, snowflakes } from './winter/christmas';
 import type { HousingEvent } from './housing/housingBook';
 import { NearbyItems } from './items/nearbyItems';
 import {
@@ -1439,7 +1439,8 @@ export class WorldScreen {
           audio.setCatalog(catalog, services.store);
           // custom (owner 2026-12-14): Christmas Madrigal's own playlist
           const carols = christmasTracks(catalog);
-          this.music = new MusicRules(audio.music, catalog, () => (isChristmas(this.season, this.worldId) ? carols : []));
+          this.music = new MusicRules(audio.music, catalog,
+            () => (isChristmas(this.season, this.worldId) ? carols[isManilaNight(Date.now()) ? 'night' : 'day'] : []));
           if (this.world !== undefined) this.music.enterWorld(this.worldId); // a world entered before the catalog came
           this.sounds = new WorldSounds(audio, this.music, catalog);
         });
