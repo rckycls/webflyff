@@ -79,18 +79,27 @@ describe('PartyState: forming and leaving ([R §3.3])', () => {
 });
 
 describe('PartyState: the members\' states ([R §1.1])', () => {
-  it('SET_PARTY_MEMBER_PARAM marks a member offline; the leader offline swaps slot 0 with the first online member and clears the icons', () => {
+  it('SET_PARTY_MEMBER_PARAM marks a member offline; the leader offline swaps slot 0 with the first online member and keeps the running party skills', () => {
     const p = party();
     p.apply(member([LEAD, WEBBY, THIRD]));
     p.apply({ type: 'setPartyMemberParam', playerId: THIRD, param: 0, value: 1 });
     expect(p.members.map((m) => m.removed)).toEqual([false, false, true]);
     const swapped = p.apply({ type: 'setPartyMemberParam', playerId: LEAD, param: 0, value: 1 });
     expect(p.members.map((m) => [m.playerId, m.removed])).toEqual([[WEBBY, false], [LEAD, true], [THIRD, true]]);
-    expect(kinds(swapped)).toEqual(expect.arrayContaining(['iconsCleared', 'changed']));
+    // party-skill-dc (owner 2026-12-15): the servers keep the skills running when the leader drops, so the icons stay
+    expect(kinds(swapped)).toEqual(['changed']);
     expect(lines(swapped)).toEqual([]);
     // back online
     p.apply({ type: 'setPartyMemberParam', playerId: LEAD, param: 0, value: 0 });
     expect(p.members[1]!.removed).toBe(false);
+  });
+
+  it('a leader who drops leaves the modes on, so the members keep their skill icons (the servers keep the skills running)', () => {
+    const p = party();
+    p.apply(member([LEAD, WEBBY, THIRD], 'Lead', 'Webby', WEBBY, { kind: 1, modeTime: [1, 0, 1, 0, 0] }));
+    const events = p.apply({ type: 'setPartyMemberParam', playerId: LEAD, param: 0, value: 1 });
+    expect(kinds(events)).not.toContain('iconsCleared');
+    expect([p.modeOn(0), p.modeOn(2)]).toEqual([true, true]);
   });
 
   it('the leader offline with nobody else online ends the party (InitParty)', () => {
