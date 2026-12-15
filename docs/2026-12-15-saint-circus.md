@@ -47,7 +47,7 @@ hook is needed in `exFloorWorld.ts`: the ids are the client's own.
 
 - vitest: `saintCircusData.test.ts` (9), the stomp case of `worldState.test.ts`, `gameOptions`, `christmas`, `combatEffects`,
   `dungeonWindow`, `frozenKebarasData` and the converter's `circusAssets.test.ts`, `frostAssets`, `exFloor`. `npm run typecheck`.
-- `npm run saint:circus` was run against the server's `WdSaintCircus` map folder (40 models, 83 textures, 5 terrain layers). The
+- `npm run saint:circus` was run against the server's `WdSaintCircus` map folder (69 models, 124 textures, 10 terrain layers; the narrow convert of it ran, only the 2 expected ui failures). The
   convert line itself was not run.
 - Not seen: the world in a running browser or World (the map, the nine monsters' look in it, the stomp, the music, the picture in
   the window).
