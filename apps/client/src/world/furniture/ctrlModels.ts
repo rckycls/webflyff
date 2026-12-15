@@ -44,6 +44,24 @@ export function boxOf(model: DropModel, key: string): ModelBox | null {
 }
 
 /**
+ * custom (owner 2026-12-16): how far along a ray (a multiple of its direction) the point `at` lies, by its projection on it:
+ * where the ground a press landed on is, to tell whether a chest is in front of it.
+ */
+export function depthAlong(orig: readonly number[], dir: readonly number[], at: readonly number[]): number {
+  const length = dir[0]! * dir[0]! + dir[1]! * dir[1]! + dir[2]! * dir[2]!;
+  return length === 0 ? 0 : ((at[0]! - orig[0]!) * dir[0]! + (at[1]! - orig[1]!) * dir[1]! + (at[2]! - orig[2]!) * dir[2]!) / length;
+}
+
+/** custom (owner 2026-12-16): whether the mover walks to one of the controls (a `SetDestObj` on a chest), the walk a press elsewhere ends. */
+export function walksToCtrl(own: { dest?: { targetId: number | null } | null } | undefined, ctrls: ReadonlyMap<number, unknown>): boolean {
+  const target = own?.dest?.targetId;
+  return target !== undefined && target !== null && ctrls.has(target);
+}
+
+/** custom (owner 2026-12-16): how far (as a multiple of the ray's direction, about metres) a chest may be behind the ground point of a press. */
+export const CHEST_SLACK = 0.05;
+
+/**
  * 2026-11-15 (guild house): where a ray (D3D: a point and a direction) meets a box first, as a multiple of the direction;
  * null when it misses or the box is behind.
  */
@@ -154,12 +172,17 @@ export class CtrlModels {
     }
   }
 
-  /** 2026-11-15 (guild house): the nearest drawn control a ray (D3D) meets, by its box; null for none. */
-  pick(orig: readonly number[], dir: readonly number[], accept: (objectId: number) => boolean = () => true): number | null {
+  /**
+   * 2026-11-15 (guild house): the nearest drawn control a ray (D3D) meets, by its box; null for none. custom (owner 2026-12-16):
+   * `before`, how far along the ray the ground (or object) the press landed on is: a control whose box the ray enters only
+   * past it is behind what was pressed, not pressed.
+   */
+  pick(orig: readonly number[], dir: readonly number[], accept: (objectId: number) => boolean = () => true, before?: number): number | null {
     let best: number | null = null, nearest = Infinity;
     for (const [id, view] of this.views) {
       if (view.box === undefined || !accept(id)) continue;
       const t = rayMeetsObb(orig, dir, obbOf(view.box, placedMatrix(view.ctrl.scale, view.ctrl.angle, view.ctrl.pos)));
+      if (t !== null && before !== undefined && t > before + CHEST_SLACK) continue;
       if (t !== null && t < nearest) { nearest = t; best = id; }
     }
     return best;

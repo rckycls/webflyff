@@ -32,6 +32,24 @@ Aminus chest is the fall-back. The light on the ground and the snowflake follow 
 draw calls on top of the plain chest's 2 (closed / open): mid 3 / 4, slow 4 / 5, good 4 / 5, fast 7 / 8. They are back to
 the base count once the chest is gone.
 
+### Opening (2026-12-16)
+
+- **Only a press on the chest opens it.** `WorldScreen.chestPressed` takes the press's own point (`WorldPress.ndc`, not the last
+  pointer-down the screen saw: a second finger's tap or a chord's left press has none of its own), needs no mover under it and
+  no right button held, and the chest's box met before the ground the press landed on (`CtrlModels.pick`, `before`): a press on
+  the ground behind or beside a chest is a walk. Only then `attackLoop.walkTo` sends the destination; the server opens it on
+  arrival. Walking past, auto play, auto run and the pick-up buttons (they send ground items' ids) never name a chest.
+  Any other press, or a key or the joystick, ends a walk to a chest (`cancelCtrlWalk`: the own mover stops and the World is told).
+- **The show** (`openingShow` in `icedChest.ts`, a second or so after `commonPlace` kind 0): the light inside flashes big, the
+  beams flare and widen, the sparkles start at the mouth and fly out to their places, the crystals pulse and the light on the
+  ground swells. It moves what is drawn already (scales, opacities, one uniform): the draw calls above do not change.
+- **The burst of items** (`items/chestPops.ts`, drawn by `GroundModels`): an item first drawn within 5 m of an iced chest opened
+  in the last 4 s (or 0.6 s before the message), level with it, flies out of the chest's mouth (0.62 of its size up) on an arc of
+  0.5 to 0.8 s (by distance), staggered 80 to 120 ms (the last no later than 2.5 s after the opening), spinning, with a hop and
+  the existing item sparkle where it lands. Only the drawing: the item's position, id and pick-up are the packet's; its pick-up
+  button waits until it is let go. The World should drop the items 1.5 to 3.5 m from the chest, in front of or beside it, at
+  their final spot, and send `commonPlace` kind 0 in the same bundle as the drops or before them.
+
 A raised pet on the ground asked for an icon that does not exist; `items/groundItems.ts` and `items/nearbyItems.ts` now use
 the icon of its level, as the bag does (the chests drop raised pets).
 

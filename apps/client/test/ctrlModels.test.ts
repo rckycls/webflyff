@@ -5,7 +5,7 @@ import type { AddedCtrl } from '@flyffweb/protocol';
 import { ServerClock } from '../src/net/serverClock';
 import { WorldState } from '../src/world/WorldState';
 import { terrainGround } from '../src/world/sim/collision';
-import { CtrlModels, ctrlModelOf } from '../src/world/furniture/ctrlModels';
+import { CtrlModels, ctrlModelOf, depthAlong, walksToCtrl } from '../src/world/furniture/ctrlModels';
 import { CtrlCollision } from '../src/world/furniture/ctrlCollision';
 import type { ShapeStore } from '../src/world/furniture/ctrlCollision';
 import { placedMatrix } from '../src/world/furniture/placementRules';
@@ -156,5 +156,67 @@ describe('CtrlCollision (2026-11-15 post-merge: the movers collide with placed f
     expect(layer.objects[0]!.matrix).toEqual(placedMatrix(moved.scale, moved.angle, moved.pos));
     layer.update(new Map());
     expect(layer.objects).toEqual([]);
+  });
+});
+
+describe('which control a press is on (2026-12-16: a chest opens only on a press on the chest itself)', () => {
+  const data = gameDataOf({ ctrls: new Map([[25, { id: 25, model: 'models/ctrl_chest.glb', scale: 1 }]]) });
+  // a chest 2 x 1 x 2 m at (100, 0, 100): its box from y 0 to 1
+  const CHEST: AddedCtrl = { index: 25, scale: 1, pos: [100, 0, 100], angle: 0, objectId: 0x7100 };
+  const load: DropLoader = async () => {
+    const root = new Group();
+    root.userData = { bbMin: [-1, 0, -1], bbMax: [1, 1, 1] };
+    return { root, height: 1, release: () => {} };
+  };
+  async function layer(): Promise<CtrlModels> {
+    const models = new CtrlModels(new Group(), data, load);
+    models.update(new Map([[CHEST.objectId, CHEST]]));
+    await models.settled();
+    return models;
+  }
+  // the camera 10 m south of the chest and 5 m up, looking at the chest's middle: one unit along the view axis is 1 m of depth
+  const orig = [100, 5, 90];
+  const through = (target: number[]): number[] => {
+    const d = [target[0]! - orig[0]!, target[1]! - orig[1]!, target[2]! - orig[2]!];
+    return d.map((v) => v / d[2]!);
+  };
+
+  it('the ray at the chest picks it; one beside it, above it or behind it picks nothing', async () => {
+    const chests = await layer();
+    expect(chests.pick(orig, through([100, 0.5, 100]))).toBe(CHEST.objectId);
+    expect(chests.pick(orig, through([103, 0.5, 100]))).toBeNull();
+    expect(chests.pick(orig, through([100, 3, 100]))).toBeNull();
+  });
+
+  it('a press on the ground behind the chest, which the ray meets after the box, is the ground and not the chest', async () => {
+    const chests = await layer();
+    const ray = through([100, 0.2, 100.5]); // goes through the box and on to the ground behind
+    const behind = [100, 0, 108]; // the ground it lands on, 8 m behind the chest's back
+    const along = depthAlong(orig, ray, [100, -1, 108]);
+    expect(chests.pick(orig, ray)).toBe(CHEST.objectId); // as the box alone says
+    expect(chests.pick(orig, ray, undefined, along)).toBe(CHEST.objectId); // ground past the box: a press on the chest
+    // ground in front of the box, level with the camera's side of it: the ray never reaches the box
+    const front = depthAlong(orig, through([100, 0, 94]), [100, 0, 94]);
+    expect(front).toBeCloseTo(4);
+    expect(chests.pick(orig, through([100, 0.2, 100.5]), undefined, front)).toBeNull();
+    expect(behind).toHaveLength(3);
+  });
+
+  it('the depth of a point along a ray is the multiple of the direction that reaches it', () => {
+    expect(depthAlong([0, 0, 0], [0, 0, 1], [3, 4, 5])).toBe(5);
+    expect(depthAlong([0, 0, 0], [0, 0, 2], [0, 0, 8])).toBe(4);
+    expect(depthAlong([0, 0, 0], [0, 0, 0], [1, 1, 1])).toBe(0);
+  });
+});
+
+describe('walksToCtrl (2026-12-16: a press elsewhere ends the walk to a chest, and only that walk)', () => {
+  const ctrls = new Map([[0x7100, { index: 25 }]]);
+  it('is true for a walk to a control only', () => {
+    expect(walksToCtrl({ dest: { targetId: 0x7100 } }, ctrls)).toBe(true);
+    expect(walksToCtrl({ dest: { targetId: 77 } }, ctrls)).toBe(false); // a monster, a ground item
+    expect(walksToCtrl({ dest: { targetId: null } }, ctrls)).toBe(false);
+    expect(walksToCtrl({ dest: null }, ctrls)).toBe(false);
+    expect(walksToCtrl({}, ctrls)).toBe(false);
+    expect(walksToCtrl(undefined, ctrls)).toBe(false);
   });
 });

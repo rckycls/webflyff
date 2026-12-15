@@ -699,6 +699,30 @@ describe('TapToWalk', () => {
     expect(menus).toEqual([7]);
   });
 
+  it("a press carries the point it went down at (2026-12-16: a chest is picked by it, not by the last pointer-down the screen saw)", () => {
+    const { canvas, presses } = tapToWalk(() => ({ mover: 7 }));
+    canvas.fire("pointerdown", 110, 70, 1000);
+    canvas.fire("pointerup", 110, 70, 1050);
+    expect(presses[0]!.ndc).toEqual([0, 0]);
+    expect(presses[0]!.groundOnly).toBe(false);
+    // a finger: handed on at its let-go, with the point it went down at, though another finger has pressed since
+    const touch = tapToWalk(() => ({ point: [1, 2, 3] }));
+    touch.canvas.fire("pointerdown", 60, 45, 100, { pointerType: "touch", pointerId: 7, isPrimary: false });
+    touch.canvas.fire("pointerup", 60, 45, 150, { pointerType: "touch", pointerId: 7, isPrimary: false });
+    expect(touch.presses).toHaveLength(1);
+    expect(touch.presses[0]!.ndc).toEqual([-0.5, 0.5]);
+  });
+
+  it("a left press with the right button held is a ground-only press, which a chest never takes", () => {
+    const { canvas, presses } = tapToWalk(() => ({ point: [1, 2, 3] }));
+    canvas.fire("pointerdown", 110, 70, 1000, { button: 2 });
+    canvas.fire("pointermove", 110, 70, 1300, { button: 0, buttons: 3 });
+    expect(presses).toHaveLength(1);
+    expect(presses[0]!.groundOnly).toBe(true);
+    expect(presses[0]!.mover).toBeNull();
+    expect(presses[0]!.ndc).toEqual([0, 0]);
+  });
+
   it('a press with Alt held says so (Piece 7 M4)', () => {
     const { canvas, presses } = tapToWalk(() => ({ mover: 7 }));
     canvas.fire('pointerdown', 100, 50, 1000, { altKey: true });
@@ -869,7 +893,7 @@ describe('TapToWalk', () => {
     const { canvas, tap, presses } = tapToWalk(() => ({ mover: 7 }));
     canvas.fire('pointerdown', 100, 50, 1000);
     // OnLButtonDown: picked and handed on at once; SetCapture keeps the pointer's let-go
-    expect(presses).toEqual([{ mover: 7, time: 1000, double: false, alt: false, touch: false }]);
+    expect(presses).toEqual([{ mover: 7, time: 1000, double: false, alt: false, touch: false, ndc: expect.any(Array), groundOnly: false }]);
     expect(canvas.captured).toEqual([1]);
     expect(tap.heldMover()).toEqual({ mover: 7, time: 1000 });
     // a drag or a long hold is still the press (moving the cursor away does not matter, [combat §2.1])
@@ -901,7 +925,7 @@ describe('TapToWalk', () => {
     const { canvas, tap, presses } = tapToWalk(() => hit);
     // OnLButtonDown's other branch (WndWorld.cpp:6919-6929) runs as the button goes down, a drag or not
     canvas.fire('pointerdown', 100, 50, 1000);
-    expect(presses).toEqual([{ mover: null, time: 1000, double: false, alt: false, touch: false, point: [1, 2, 3] }]); // 2026-11-05: and where
+    expect(presses).toEqual([{ mover: null, time: 1000, double: false, alt: false, touch: false, ndc: expect.any(Array), groundOnly: false, point: [1, 2, 3] }]); // 2026-11-05: and where
     expect(tap.heldMover()).toBeNull();
     // 2026-11-20 (mouse-drag): and walks at once, the drag after it changing nothing
     expect(tap.take()).toEqual([1, 2, 3]);
@@ -911,7 +935,7 @@ describe('TapToWalk', () => {
     hit = null;
     canvas.fire('pointerdown', 100, 50, 3000);
     canvas.fire('pointerup', 100, 50, 3010);
-    expect(presses.at(-1)).toEqual({ mover: null, time: 3000, double: false, alt: false, touch: false });
+    expect(presses.at(-1)).toEqual({ mover: null, time: 3000, double: false, alt: false, touch: false, ndc: expect.any(Array), groundOnly: false });
     expect(tap.take()).toBeNull();
     // a pick that throws hands on no press
     const other = new FakeCanvas();
@@ -1005,7 +1029,7 @@ describe('TapToWalk', () => {
     canvas.fire('pointerdown', 110, 70, 1000);
     canvas.fire('pointerup', 110, 70, 1010);
     expect(tap.take()).toBeNull();
-    expect(presses).toEqual([{ mover: null, time: 0, double: false, alt: false, touch: false, point: expect.any(Array) }, { mover: 7, time: 1000, double: false, alt: false, touch: false }]);
+    expect(presses).toEqual([{ mover: null, time: 0, double: false, alt: false, touch: false, ndc: expect.any(Array), groundOnly: false, point: expect.any(Array) }, { mover: 7, time: 1000, double: false, alt: false, touch: false, ndc: expect.any(Array), groundOnly: false }]);
     // beside the mover, the ground is picked as before
     canvas.fire('pointerdown', 170, 70, 2000);
     canvas.fire('pointerup', 170, 70, 2010);

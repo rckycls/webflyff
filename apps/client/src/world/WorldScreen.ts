@@ -96,7 +96,7 @@ import { OwnShots } from './combat/ownShots';
 import { Focus } from './combat/focus';
 import { NO_FLIGHT_STICK, TapToWalk, WalkKey, controlIntent, flightKeys, flightStick, movesOrTurns } from './controls';
 import { AutoRunKeys, autoRunStops, goesOnUnfocused } from './autoRun';
-import type { FlightStick } from './controls';
+import type { FlightStick, WorldPress } from './controls';
 import { FlightControl } from './flightControl';
 import type { FlightInput } from './flightControl';
 import { FlightButtons } from './hud/flightButtons';
@@ -359,7 +359,9 @@ import { formatText } from './hud/format';
 import { ItemActions } from './items/itemActions';
 import { GroundItems } from './items/groundItems';
 import { GroundModels, dropShine, loadDropModel } from './items/groundModels';
-import { CtrlModels } from './furniture/ctrlModels'; // 2026-11-15 (housing)
+import { CtrlModels, depthAlong, walksToCtrl } from './furniture/ctrlModels'; // 2026-11-15 (housing)
+import { icedKindOf } from './furniture/icedChest'; // custom (owner 2026-12-16): the chests' burst of items
+import { ChestPops } from './items/chestPops';
 import { CtrlCollision } from './furniture/ctrlCollision'; // 2026-11-15 (post-merge)
 import { FurniturePlacement, RED_TEXTURE, loadCollisionMesh } from './furniture/placement';
 import { PlacementControls } from './furniture/placementBar';
@@ -1139,6 +1141,8 @@ export class WorldScreen {
   private dropModels: GroundModels | undefined;
   /** 2026-11-15 (housing): the controls in view (placed furniture), furniture/ctrlModels.ts. */
   private ctrlModels: CtrlModels | undefined;
+  /** custom (owner 2026-12-16): the iced chests that were opened, and the items flying out of them (items/chestPops.ts). */
+  private readonly chestPops = new ChestPops();
   /** 2026-11-15 (post-merge): their collision objects, which the movers hit in the housing worlds (furniture/ctrlCollision.ts). */
   private ctrlCollision: CtrlCollision | undefined;
 
@@ -1599,7 +1603,15 @@ export class WorldScreen {
       // custom (owner 2026-12-15, guild-buffs): the guild window's Buffs tab (hud/guild/guildBuffPage.ts)
       if (value.type === 'guildBuffState') { this.guildHud?.window.buffs.setState(value); continue; }
       // 2026-12-14 (chest-open): a chest told to open (OnCommonPlace, COMMONPLACE_ACTION): its lid, once
-      if (value.type === 'commonPlace') { if (value.kind === 0) this.ctrlModels?.open(objectId); continue; }
+      if (value.type === 'commonPlace') {
+        if (value.kind === 0) {
+          this.ctrlModels?.open(objectId);
+          // custom (owner 2026-12-16): an iced chest's items fly out of it (the World drops them 1.5 to 3.5 m from it)
+          const chest = world.ctrls.get(objectId);
+          if (chest !== undefined && icedKindOf(chest.index) !== null) this.chestPops.open(objectId, chest.pos, chest.scale, this.stepsRun / 60);
+        }
+        continue;
+      }
       // 2026-11-10: the guild's messages (guild/guildBook.ts); their events to the windows once they exist
       if (isGuildMessage(value)) {
         const guildEvents = this.guildBook.apply(objectId, value, this.guildContext(world));
@@ -2740,6 +2752,7 @@ export class WorldScreen {
       () => this.ground, message => this.page!.overlay.error(message),
       (pos, mobile) => this.effects?.play(dropShine(pos, mobile))); // XI_GEN_ITEM_SHINE01, CItem::Render (2026-12-01: smaller, fainter)
     this.dropModels = dropModels;
+    dropModels.pops = this.chestPops; // custom (owner 2026-12-16)
     this.ctrlModels = new CtrlModels(this.stage!.scene, this.data!, loadDropModel(this.services!),
       (message) => this.page!.overlay.error(message), (x, z) => this.ground.terrainHeight(x, z)); // custom (owner 2026-12-15): Frozen Kebaras
     // 2026-11-15 (post-merge): and their collision meshes, for the movers in the housing worlds (furniture/ctrlCollision.ts)
@@ -3913,6 +3926,9 @@ export class WorldScreen {
         this.tracking.stop();
         // 2026-11-24 (shop-chat-fixes): and the walk to a seller's shop (a press on a seller starts it again below)
         this.personalShop?.cancelApproach();
+        // custom (owner 2026-12-16): a chest opens only on a press on the chest itself; any other press ends a walk to one
+        const chest = this.chestPressed(press);
+        if (chest === null) this.cancelCtrlWalk();
         // 2026-11-15 (housing): a piece being placed takes the press (WndWorld.cpp:6814-6826); a finger's goes to its bar
         if (this.placement?.active === true) {
           if (!press.touch) this.confirmPlacement();
@@ -3932,7 +3948,7 @@ export class WorldScreen {
           return true;
         }
         // 2026-12-14 (chest-open): a chest pressed: walked to, and the server opens it on arrival
-        if (press.mover === null && this.pressCtrl()) return true;
+        if (chest !== null && this.pressCtrl(chest)) return true;
         const pressed = press.mover === null ? undefined : this.world?.movers.get(press.mover);
         this.autoPlay?.onEvent({ kind: 'manualControl' }); // custom (owner 2026-11-15): the player's own press
         // 2026-11-11: a press on a mover (a target, an NPC, a player) ends the auto-run (autoRun.ts)
@@ -5231,6 +5247,7 @@ export class WorldScreen {
       // 2026-11-24 (shop-chat-fixes): and the walk to a seller's shop
       if (movesOrTurns(intent)) {
         loop.stop('move'); this.tracking.stop(); this.personalShop?.cancelApproach(); this.autoPlay?.onEvent({ kind: 'manualControl' });
+        this.cancelCtrlWalk(); // custom (owner 2026-12-16): a key or the joystick ends the walk to a chest
       }
       this.itemActions?.step(now);
       // the task bar's skills, then the reserved skill's branch of Process, which leaves neither the attack nor the controls
@@ -7843,23 +7860,44 @@ this.follow(world, stage);
   }
 
   /**
-   * 2026-12-14 (chest-open): the last press, on a control (a treasure chest, the nearest by its box): the player walks to
-   * it (`CMD_SetUseItem`, MoverMsg.cpp:536) and the server opens it on arrival (`CUser::OnMsgArrival`). False for none,
-   * in a personal room or a guild house (their furniture keeps its own presses), and in the air.
+   * custom (owner 2026-12-16): the chest a press went down on, or null. Only a press that hits the chest itself counts: no
+   * mover under it, not a left press with the right button held (the camera's), by the press's own point and not the last
+   * pointer-down seen (a second finger's tap, or a chord's left press, has none), and the chest's box met before the ground the
+   * press landed on (a press on the ground behind a chest, or beside it, is a walk).
    */
-  private pressCtrl(): boolean {
-    const stage = this.stage, press = this.placementControls?.lastPress, own = this.world?.self();
-    if (this.inHousingWorld || stage === undefined || press == null || own === undefined) return false;
-    if (own.act.isFlying() || own.act.isDie()) return false;
+  private chestPressed(press: WorldPress): number | null {
+    const stage = this.stage;
+    if (this.inHousingWorld || stage === undefined || press.mover !== null || press.groundOnly === true || press.ndc === undefined) return null;
     const ray = pickRay(stage.camera, press.ndc[0], press.ndc[1]);
-    if (ray === null) return false;
-    const id = this.ctrlModels?.pick(ray.orig, ray.dir) ?? null;
-    if (id === null) return false;
+    if (ray === null) return null;
+    const before = press.point === undefined ? undefined : depthAlong(ray.orig, ray.dir, press.point);
+    return this.ctrlModels?.pick(ray.orig, ray.dir, undefined, before) ?? null;
+  }
+
+  /**
+   * 2026-12-14 (chest-open): a press on the control `id` (a treasure chest, `chestPressed`): the player walks to it
+   * (`CMD_SetUseItem`, MoverMsg.cpp:536) and the server opens it on arrival (`CUser::OnMsgArrival`). False in the air and for
+   * the dead; the client sends nothing else, so a chest is never opened by walking past it.
+   */
+  private pressCtrl(id: number): boolean {
+    const own = this.world?.self();
+    if (own === undefined || own.act.isFlying() || own.act.isDie()) return false;
     this.autoPlay?.onEvent({ kind: 'manualControl' });
     this.autoRun?.stop();
     this.world!.ctrlRadius = (objectId) => this.ctrlModels?.radius(objectId) ?? 0;
     this.attackLoop!.walkTo(id);
     return true;
+  }
+
+  /**
+   * custom (owner 2026-12-16): the own mover is walking to a control (a chest): it stops there and then, and the World is
+   * told (a key's forward does not end a walk it already goes by, and a press on a player or a far NPC sends nothing that
+   * does), so that it does not arrive and open the chest. Nothing for any other walk.
+   */
+  private cancelCtrlWalk(): void {
+    const own = this.world?.self();
+    if (own === undefined || !walksToCtrl(own, this.world!.ctrls)) return;
+    this.ownMover?.stop(own);
   }
 
   private menuPoint(id: number): { x: number; y: number } | null {
