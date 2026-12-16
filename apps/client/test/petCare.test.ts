@@ -15,7 +15,7 @@ import { ItemUse } from '../src/world/items/itemUse';
 import type { UseFrom } from '../src/world/items/itemUse';
 import { OwnState } from '../src/world/OwnState';
 import {
-  MiracleRoll, foodCountOf, foodCountStart, foodCountText, millRefusal, miracleOf, needsPet, petItemUse,
+  MiracleRoll, foodCountOf, foodCountStart, foodCountText, millRefusal, miracleOf, needsPet, petItemUse, rebirthRefusal,
 } from '../src/world/pets/petCare';
 import { PetCareWindows } from '../src/world/pets/petCareWindows';
 import type { PetCareHost, PetCarePacket } from '../src/world/pets/petCareWindows';
@@ -387,5 +387,73 @@ describe("the tamer's miracle (CWndPetMiracle, WndPetSys.cpp:1269-1634)", () => 
     p.step();
     expect(p.win('Chance of the Pet Tamer')).toBeUndefined();
     expect(p.windows.status.isOpen).toBe(false);
+  });
+});
+
+// Pet Rebirth (owner 2026-12-16): the Scroll of Pet Rebirth and the (R) scrolls
+describe('the rebirth scrolls (pets/petCare.ts, petCareWindows.ts)', () => {
+  const REBIRTH = 20780, MISTAKE_R = 20781, MIRACLE_R = 20782;
+  const sPet = pet({ level: 5, availLevels: [1, 3, 5, 7, 9, 0] });
+  const reborn = pet({ level: 3, availLevels: [0x11, 0x43, 0x25, 7, 9, 0] });
+  const rebornS = pet({ level: 5, availLevels: [0x11, 0x33, 0x55, 0x77, 0x99, 0] });
+
+  it('takes their own branches', () => {
+    expect([REBIRTH, MISTAKE_R, MIRACLE_R].map((id) => petItemUse({ id }))).toEqual(['rebirth', 'mistake', 'miracle']);
+  });
+
+  it('refuses a scroll that does not fit the pet', () => {
+    expect(rebirthRefusal(REBIRTH, TIGER_B)).toBe('Only an S level pet can be reborn.');
+    expect(rebirthRefusal(REBIRTH, reborn)).toBe('This pet has already been reborn.');
+    expect(rebirthRefusal(REBIRTH, rebornS)).toBe('This pet has already been reborn.');
+    for (const id of [MISTAKE, MIRACLE]) expect(rebirthRefusal(id, reborn)).toBe('This pet is reborn: use the (R) scroll.');
+    for (const id of [MISTAKE_R, MIRACLE_R]) expect(rebirthRefusal(id, sPet)).toBe('This scroll works only on a reborn pet.');
+    expect(rebirthRefusal(REBIRTH, sPet)).toBeNull();
+    expect(rebirthRefusal(MISTAKE, sPet)).toBeNull();
+    expect(rebirthRefusal(MIRACLE_R, rebornS)).toBeNull();
+    expect(rebirthRefusal(MISTAKE, undefined)).toBeNull();
+    expect(rebirthRefusal(21034, reborn)).toBeNull(); // the life scroll takes either
+  });
+
+  function withScrolls(bagPet: PetData) {
+    const p = pretendWorld(bagPet);
+    for (const [slot, itemId] of [[40, REBIRTH], [41, MISTAKE_R], [42, MIRACLE_R]] as const) {
+      p.own.inventory!.set(slot, { objectId: slot, itemId, count: 1 });
+    }
+    return p;
+  }
+  for (const id of [REBIRTH, MISTAKE_R, MIRACLE_R]) {
+    PROPS.set(id, itemProp({ id, name: `Rebirth ${id}`, kind2: 19, kind3: 50, part: -1, exeTarget: 19 }));
+  }
+
+  it('the rebirth scroll asks first; OK uses it', () => {
+    const p = withScrolls(sPet);
+    expect(p.use(40)).toBe(true);
+    expect(p.boxes.map((b) => b.text))
+      .toEqual(['Rebirth this pet? It goes back to Lv. D and keeps every stat it has. This cannot be undone.']);
+    expect(p.used).toEqual([]);
+    p.boxes[0]!.ok();
+    expect(p.used).toEqual([[40, -1, -1, 77]]);
+  });
+
+  it('a refused scroll says why and sends nothing', () => {
+    const p = withScrolls(TIGER_C);
+    p.use(40);
+    p.use(41);
+    p.use(42);
+    expect(p.alerts).toEqual([
+      'Only an S level pet can be reborn.', 'This scroll works only on a reborn pet.', 'This scroll works only on a reborn pet.',
+    ]);
+    const r = withScrolls(rebornS);
+    r.use(SLOTS.mistake);
+    r.use(SLOTS.miracle);
+    expect(r.alerts).toEqual(['This pet is reborn: use the (R) scroll.', 'This pet is reborn: use the (R) scroll.']);
+    expect([p.boxes, p.used, p.sent, r.boxes, r.used, r.sent]).toEqual([[], [], [], [], [], []]);
+  });
+
+  it('the (R) Blessing sends the mistake packet for its own scroll', () => {
+    const p = withScrolls(reborn);
+    p.use(41);
+    p.boxes[0]!.ok();
+    expect(p.sent).toEqual([['petTamerMistake', 41]]);
   });
 });

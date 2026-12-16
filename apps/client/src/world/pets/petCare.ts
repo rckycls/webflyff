@@ -17,7 +17,7 @@
 //                                                                                  price, else TID_GAME_NOTFOOD
 
 import type { WebItemProp } from '@flyffweb/formats';
-import { climbStep } from './rebirth';
+import { climbStep, isReborn } from './rebirth';
 import type { InventoryItem, PetData } from '@flyffweb/protocol';
 import { PetLevel } from './raisedPet';
 
@@ -30,6 +30,30 @@ export const II_SYS_SYS_SCR_PET_HATCH = 21036;
 export const II_SYS_SYS_FEED_01 = 21037;
 export const II_SYS_SYS_FEED_MAKER = 21038;
 export const II_SYS_SYS_SCR_PET_NAMING = 20039;
+/** Pet Rebirth (owner 2026-12-16). */
+export const II_SYS_SYS_SCR_PET_REBIRTH = 20780;
+export const II_SYS_SYS_SCR_PET_TAMER_MISTAKE_R = 20781;
+export const II_SYS_SYS_SCR_PET_TAMER_MIRACLE_R = 20782;
+
+/**
+ * Why the scroll `scrollId` does nothing for `pet`, or null: rebirth is for an S pet not yet reborn, the tamer's (R)
+ * scrolls for a reborn pet, the normal ones for the others (the World refuses the same, DPSrvr.cpp / MoverSkill.cpp).
+ */
+export function rebirthRefusal(scrollId: number, pet: PetData | undefined): string | null {
+  if (pet === undefined) return null;
+  const reborn = isReborn(pet);
+  if (scrollId === II_SYS_SYS_SCR_PET_REBIRTH) {
+    if (reborn) return 'This pet has already been reborn.';
+    return pet.level === PetLevel.S ? null : 'Only an S level pet can be reborn.';
+  }
+  if (scrollId === II_SYS_SYS_SCR_PET_TAMER_MISTAKE || scrollId === II_SYS_SYS_SCR_PET_TAMER_MIRACLE) {
+    return reborn ? 'This pet is reborn: use the (R) scroll.' : null;
+  }
+  if (scrollId === II_SYS_SYS_SCR_PET_TAMER_MISTAKE_R || scrollId === II_SYS_SYS_SCR_PET_TAMER_MIRACLE_R) {
+    return reborn ? null : 'This scroll works only on a reborn pet.';
+  }
+  return null;
+}
 
 /** `EXT_PET` (`Resource/define.h:57`): an item used on the summoned raised pet. */
 const EXT_PET = 19;
@@ -42,12 +66,14 @@ const IK3_GEM = 34;
  * USE_PET_FEED at once, the feed maker opens the food mill, the life scroll its own confirm, the naming scroll the name
  * window. The tonics, the feed pockets, the S pet's food and the second life scroll are plain DOUSEITEMs.
  */
-export type PetItemUse = 'miracle' | 'mistake' | 'hatch' | 'feed' | 'feedMaker' | 'life' | 'naming';
+export type PetItemUse = 'miracle' | 'mistake' | 'hatch' | 'feed' | 'feedMaker' | 'life' | 'naming' | 'rebirth';
 
 const PET_ITEM_USES: ReadonlyMap<number, PetItemUse> = new Map([
   [II_SYS_SYS_SCR_PET_TAMER_MIRACLE, 'miracle'], [II_SYS_SYS_SCR_PET_TAMER_MISTAKE, 'mistake'],
   [II_SYS_SYS_SCR_PET_HATCH, 'hatch'], [II_SYS_SYS_FEED_01, 'feed'], [II_SYS_SYS_FEED_MAKER, 'feedMaker'],
   [II_SYS_SYS_SCR_PET_LIFE, 'life'], [II_SYS_SYS_SCR_PET_NAMING, 'naming'],
+  [II_SYS_SYS_SCR_PET_REBIRTH, 'rebirth'], [II_SYS_SYS_SCR_PET_TAMER_MISTAKE_R, 'mistake'],
+  [II_SYS_SYS_SCR_PET_TAMER_MIRACLE_R, 'miracle'],
 ]);
 
 /** The pet branch `prop`'s use takes, or null for none. */

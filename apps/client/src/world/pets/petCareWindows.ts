@@ -29,7 +29,7 @@ import { CHANGE_NAME } from '../items/itemWindowLayouts';
 import { nameRefusal } from '../items/itemWindows';
 import type { OwnState } from '../OwnState';
 import {
-  MiracleRoll, foodCountOf, foodCountStart, foodCountText, millRefusal, miracleOf, petItemUse,
+  MiracleRoll, foodCountOf, foodCountStart, foodCountText, millRefusal, miracleOf, petItemUse, rebirthRefusal,
 } from './petCare';
 
 const EDIT = 'WndEditTile00.tga';
@@ -172,7 +172,17 @@ export class PetCareWindows {
     const item = this.host.own()?.inventory?.get(objectId);
     const prop = item && this.host.props.get(item.itemId);
     const kind = prop ? petItemUse(prop) : null;
+    // Pet Rebirth: a scroll that does not fit the pet says why, and nothing is sent
+    const refused = prop && kind ? rebirthRefusal(prop.id, this.host.own()?.petItem()?.pet) : null;
+    if (refused !== null) {
+      this.host.alert(refused);
+      return true;
+    }
     switch (kind) {
+      case 'rebirth':
+        this.host.box('Rebirth this pet? It goes back to Lv. D and keeps every stat it has. This cannot be undone.',
+          () => this.host.use(objectId, 'confirmed', target));
+        return true;
       case 'miracle':
         this.openMiracle(objectId);
         return true;
