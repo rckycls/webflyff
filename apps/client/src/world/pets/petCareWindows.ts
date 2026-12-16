@@ -180,7 +180,8 @@ export class PetCareWindows {
     }
     switch (kind) {
       case 'rebirth':
-        this.host.box('Rebirth this pet? It goes back to Lv. D and keeps every stat it has. This cannot be undone.',
+        this.host.box('Rebirth this pet? It goes back to Lv. D and keeps every stat it has. A pet that dies at Lv. D or C cannot '
+          + 'be revived. This cannot be undone.',
           () => this.host.use(objectId, 'confirmed', target));
         return true;
       case 'miracle':

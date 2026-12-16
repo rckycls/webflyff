@@ -3,7 +3,7 @@
 // is put on a pet's model and taken off again. Looks: docs/superpowers/specs/2026-12-16-pet-rebirth-images/ (outer repo).
 
 import { describe, expect, it } from 'vitest';
-import { Bone, BoxGeometry, BufferAttribute, Group, MeshStandardMaterial, Points, Skeleton, SkinnedMesh, Texture } from 'three';
+import { Bone, BoxGeometry, BufferAttribute, Group, MeshStandardMaterial, Points, ShaderMaterial, Skeleton, SkinnedMesh, Texture } from 'three';
 import { applyRebornSkin, recolorTexel } from '../src/world/render/rebornSkin';
 
 const near = (got: readonly number[], want: readonly number[]): void => {
@@ -37,9 +37,9 @@ describe('the reborn tiger\'s colours', () => {
   });
 });
 
-function model(): { root: Group; mesh: SkinnedMesh; material: MeshStandardMaterial } {
+function model(width = 1): { root: Group; mesh: SkinnedMesh; material: MeshStandardMaterial } {
   const material = new MeshStandardMaterial({ map: new Texture() });
-  const geometry = new BoxGeometry();
+  const geometry = new BoxGeometry(width, width, width * 2); // 1: about the tiger's size, 2.4 across
   // bound to the one bone, as a glb skin's vertices are
   const count = geometry.getAttribute('position').count;
   geometry.setAttribute('skinIndex', new BufferAttribute(new Uint16Array(count * 4), 4));
@@ -53,6 +53,22 @@ function model(): { root: Group; mesh: SkinnedMesh; material: MeshStandardMateri
 const meshes = (root: Group): SkinnedMesh[] => root.children.filter((c): c is SkinnedMesh => c instanceof SkinnedMesh);
 
 describe('putting the look on a pet\'s model', () => {
+  it('gives a small pet a thinner glow and smaller sparkles, and no pet more than the tiger\'s', () => {
+    const measured = (width: number): number[] => {
+      const { root, mesh } = model(width);
+      applyRebornSkin(root, { kind: 1, level: 5 });
+      const shader = { uniforms: {}, vertexShader: '#include <begin_vertex>', fragmentShader: '' };
+      (meshes(root).find((m) => m !== mesh)!.material as MeshStandardMaterial).onBeforeCompile(shader as never, undefined as never);
+      const points = root.children.find((c): c is Points => c instanceof Points)!;
+      const size = (points.material as ShaderMaterial).uniforms.uSize!.value as number;
+      return [Number(/normal \) \* ([\d.]+)/.exec(shader.vertexShader)![1]), size];
+    };
+    const [small, tiger, big] = [measured(0.4), measured(1), measured(1.8)];
+    expect(tiger).toEqual(big);
+    expect(small[0]! / tiger[0]!).toBeCloseTo(0.49, 1);
+    expect(small[1]! / tiger[1]!).toBeCloseTo(0.49, 1);
+  });
+
   it('recolours a copy of the material, keeping what the material compiled before, and undoes it', () => {
     const { root, mesh, material } = model();
     let before = 0;

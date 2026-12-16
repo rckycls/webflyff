@@ -42,6 +42,10 @@ describe('TaxBook: TAX_ALLINFO kept as CTax keeps it', () => {
 });
 
 describe('taxApplies and tooltipTax (CTax::IsApplyTaxRate)', () => {
+  it('takes no tax on the Scroll of Pet Rebirth: with 8% its 2,000,000,000 would not fit under the penya limit', () => {
+    expect([20780, 20781, 20782].map(taxApplies)).toEqual([false, true, true]);
+  });
+
   it('every item but perin, the red chip and the two awakening scrolls', () => {
     expect([1, 26456, 26460, 26461, 20024].map(taxApplies)).toEqual([true, false, false, false, false]);
   });

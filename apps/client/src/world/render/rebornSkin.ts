@@ -5,7 +5,7 @@
 
 import {
   AdditiveBlending, BackSide, Box3, BufferAttribute, BufferGeometry, Color, Mesh, MeshBasicMaterial, Points, SRGBColorSpace,
-  ShaderMaterial, SkinnedMesh, Vector2,
+  ShaderMaterial, SkinnedMesh, Vector2, Vector3,
 } from 'three';
 import type { Material, Object3D, Texture, WebGLProgramParametersWithUniforms, WebGLRenderer } from 'three';
 import { REBORN_COLOURS } from '../pets/rebirth';
@@ -120,8 +120,9 @@ const AURAS: Readonly<Record<number, { out: number; opacity: number }>> = {
  * The body's far side drawn again a little larger, added to what is behind it: a rim of light round the pet, strongest at
  * the body and fading to nothing at its own edge (where its far side turns away), a glow rather than an outline.
  */
-function auraMaterial(level: number, skin: Material): MeshBasicMaterial {
-  const { out, opacity } = AURAS[level]!;
+function auraMaterial(level: number, skin: Material, size: number): MeshBasicMaterial {
+  const { opacity } = AURAS[level]!;
+  const out = AURAS[level]!.out * size;
   const [r, g, b] = rankColour(level);
   const material = new MeshBasicMaterial({
     color: new Color().setRGB(r / 255, g / 255, b / 255, SRGBColorSpace), transparent: true, opacity, side: BackSide,
@@ -154,9 +155,19 @@ function auraMaterial(level: number, skin: Material): MeshBasicMaterial {
 /** The twinkling gold points round an S pet. */
 export const SPARKLES = 12;
 
-function sparkles(root: Object3D): Points {
+/** The model's box in `root`'s own space. */
+function boxOf(root: Object3D): Box3 {
   root.updateWorldMatrix(true, true);
-  const box = new Box3().setFromObject(root).applyMatrix4(root.matrixWorld.clone().invert());
+  return new Box3().setFromObject(root).applyMatrix4(root.matrixWorld.clone().invert());
+}
+
+/**
+ * How big the aura and the sparkles are on this model: 1 for a pet of the tiger's size (2 metres corner to corner) or
+ * bigger, less for a smaller one (the rabbit, under 1 metre, is drowned by a tiger's glow).
+ */
+const sizeOf = (box: Box3): number => (box.isEmpty() ? 1 : Math.min(1, box.getSize(new Vector3()).length() / 2));
+
+function sparkles(box: Box3, scale: number): Points {
   const position = new Float32Array(SPARKLES * 3), phase = new Float32Array(SPARKLES);
   const half = box.isEmpty() ? [0.4, 0.4, 0.6] : [(box.max.x - box.min.x) / 2, (box.max.y - box.min.y) / 2, (box.max.z - box.min.z) / 2];
   const middle = box.isEmpty() ? [0, 0.4, 0] : [(box.max.x + box.min.x) / 2, (box.max.y + box.min.y) / 2, (box.max.z + box.min.z) / 2];
@@ -173,17 +184,18 @@ function sparkles(root: Object3D): Points {
   geometry.setAttribute('aPhase', new BufferAttribute(phase, 1));
   const size = new Vector2();
   const material = new ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uPixels: { value: 300 } },
+    uniforms: { uTime: { value: 0 }, uPixels: { value: 300 }, uSize: { value: 0.24 * scale } },
     vertexShader: `
       attribute float aPhase;
       uniform float uTime;
       uniform float uPixels;
+      uniform float uSize;
       varying float vGlow;
       void main() {
         vGlow = pow( 0.5 + 0.5 * sin( uTime * 2.6 + aPhase ), 3.0 );
         vec4 seen = modelViewMatrix * vec4( position, 1.0 );
         gl_Position = projectionMatrix * seen;
-        gl_PointSize = 0.24 * uPixels * projectionMatrix[1][1] / max( -seen.z, 0.1 ) * ( 0.5 + 0.5 * vGlow );
+        gl_PointSize = uSize * uPixels * projectionMatrix[1][1] / max( -seen.z, 0.1 ) * ( 0.5 + 0.5 * vGlow );
       }`,
     fragmentShader: `
       varying float vGlow;
@@ -217,7 +229,8 @@ export function applyRebornSkin(root: Object3D, look: RebornLook): () => void {
   const undos: Array<() => void> = [];
   const meshes: Mesh[] = [];
   root.traverse((object) => { if (object instanceof Mesh) meshes.push(object); });
-  const glint = look.level === 5 ? sparkles(root) : null;
+  const box = boxOf(root), size = sizeOf(box);
+  const glint = look.level === 5 ? sparkles(box, size) : null;
   const auras: MeshBasicMaterial[] = [];
   for (const mesh of meshes) {
     if (RECOLOURED.has(look.kind)) {
@@ -231,7 +244,7 @@ export function applyRebornSkin(root: Object3D, look: RebornLook): () => void {
     }
     if (AURAS[look.level] === undefined) continue;
     const skin = Array.isArray(mesh.material) ? mesh.material[0]! : mesh.material;
-    const aura = auraMaterial(look.level, skin);
+    const aura = auraMaterial(look.level, skin, size);
     auras.push(aura);
     const shell = mesh instanceof SkinnedMesh ? new SkinnedMesh(mesh.geometry, aura) : new Mesh(mesh.geometry, aura);
     shell.position.copy(mesh.position);

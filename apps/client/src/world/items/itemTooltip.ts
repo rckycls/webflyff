@@ -827,7 +827,9 @@ ${dstName(dst)}+${value}${ADDED_OPT_RATES.has(dst) ? '%' : ''}`, ADDED_OPT);
   function putAwakening(): void {
     // GetRandomOptionKind (randomoption.cpp:112-147): 2026-11-09 (pets R2), a raised pet from C up (eSystemPet 2) as a
     // pick-up pet (eEatPet 3)
-    const systemPet = prop.kind3 === IK3_EGG && (item.pet?.level ?? PetLevel.EGG) >= PetLevel.C;
+    // custom (2026-12-16): and a reborn pet at any rank, its awakening kept from its first S
+    const systemPet = prop.kind3 === IK3_EGG && item.pet !== undefined && item.pet !== null
+      && (item.pet.level >= PetLevel.C || isReborn(item.pet));
     const kind = AWAKENING_PARTS.has(prop.part) ? 0 : BLESSING_PARTS.has(prop.part) ? 1 : prop.kind3 === IK3_PET || systemPet ? 3 : -1;
     if (kind < 0) return;
     const raw = item.randomOption ?? 0n;

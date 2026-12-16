@@ -50,6 +50,16 @@ describe('reborn pets (pets/rebirth.ts)', () => {
     expect(petModelIndex(rebornD, pets)).toBe(MI_TIGER_S);
   });
 
+  it('keeps the awakening on a reborn pet below C, as the server does', () => {
+    const base = petData();
+    const data = { ...base, pets, texts: new Map([...base.texts, ['TID_GAME_AWAKENNIG_PET_00', { id: 'TID_GAME_AWAKENNIG_PET_00', text: 'UNAWAKENED', color: 0 }]]) };
+    const shown = (p: PetData): boolean => JSON.stringify(itemTooltip(petItem(p), data.itemProps.get(II_TIGER)!, data,
+      { flag: 'inventory', viewer: null })).includes('UNAWAKENED');
+    expect(shown({ ...normal, level: 3 })).toBe(true); // B level
+    expect(shown({ ...normal, level: 1 })).toBe(false);
+    expect(shown(rebornD)).toBe(true);
+  });
+
   it('names the grade "Lv. D (R)" in the rank\'s colour, with both climbs in the tooltips', () => {
     const data = { ...petData(), pets };
     const item = petItem({ ...rebornD, level: 2, availLevels: [0x11, 0x43, 5, 7, 9, 0] });
