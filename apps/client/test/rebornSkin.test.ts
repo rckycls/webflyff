@@ -1,0 +1,84 @@
+// @vitest-environment jsdom
+// Pet Rebirth (owner 2026-12-16): the reborn skins' colour rule, which the shader mirrors (render/rebornSkin.ts), and what
+// is put on a pet's model and taken off again. Looks: docs/superpowers/specs/2026-12-16-pet-rebirth-images/ (outer repo).
+
+import { describe, expect, it } from 'vitest';
+import { Bone, BoxGeometry, BufferAttribute, Group, MeshStandardMaterial, Points, Skeleton, SkinnedMesh, Texture } from 'three';
+import { applyRebornSkin, recolorTexel } from '../src/world/render/rebornSkin';
+
+const near = (got: readonly number[], want: readonly number[]): void => {
+  want.forEach((value, i) => expect(Math.abs(got[i]! - value), `${got.join()} vs ${want.join()}`).toBeLessThanOrEqual(2));
+};
+
+describe('the reborn tiger\'s colours', () => {
+  it('D to A: the gold stripes take the rank\'s colour, the black fur and red mouth stay', () => {
+    near(recolorTexel([200, 170, 80], [0.7, 0.7], 0, 1), [184, 244, 215]);
+    expect(recolorTexel([45, 35, 35], [0.7, 0.7], 0, 1)).toEqual([45, 35, 35]);
+    expect(recolorTexel([190, 60, 45], [0.7, 0.7], 0, 1)).toEqual([190, 60, 45]);
+  });
+
+  it('D to A: the blue eyes take the rank\'s colour, only in their corner of the skin', () => {
+    const eye = recolorTexel([60, 130, 220], [0.2, 0.2], 0, 4);
+    expect(eye[0]).toBeGreaterThan(eye[2]);
+    expect(recolorTexel([60, 130, 220], [0.7, 0.7], 0, 4)).toEqual([60, 130, 220]);
+  });
+
+  it('S: the black body turns royal gold and the gold stripes turn dark', () => {
+    near(recolorTexel([45, 35, 35], [0.7, 0.7], 0, 5), [232, 184, 63]);
+    near(recolorTexel([200, 170, 80], [0.7, 0.7], 0, 5), [30, 26, 28]);
+  });
+
+  it('S: a dim, barely gold texel of the dark body turns gold too, as in the approved preview', () => {
+    near(recolorTexel([60, 52, 40], [0.7, 0.7], 0, 5), [235, 194, 89]);
+  });
+
+  it('leaves a kind with no rule yet as it is', () => {
+    expect(recolorTexel([200, 170, 80], [0.7, 0.7], 3, 5)).toEqual([200, 170, 80]);
+  });
+});
+
+function model(): { root: Group; mesh: SkinnedMesh; material: MeshStandardMaterial } {
+  const material = new MeshStandardMaterial({ map: new Texture() });
+  const geometry = new BoxGeometry();
+  // bound to the one bone, as a glb skin's vertices are
+  const count = geometry.getAttribute('position').count;
+  geometry.setAttribute('skinIndex', new BufferAttribute(new Uint16Array(count * 4), 4));
+  geometry.setAttribute('skinWeight', new BufferAttribute(new Float32Array(count * 4).map((_, i) => (i % 4 === 0 ? 1 : 0)), 4));
+  const mesh = new SkinnedMesh(geometry, material);
+  mesh.bind(new Skeleton([new Bone()]));
+  const root = new Group();
+  root.add(mesh);
+  return { root, mesh, material };
+}
+const meshes = (root: Group): SkinnedMesh[] => root.children.filter((c): c is SkinnedMesh => c instanceof SkinnedMesh);
+
+describe('putting the look on a pet\'s model', () => {
+  it('recolours a copy of the material, keeping what the material compiled before, and undoes it', () => {
+    const { root, mesh, material } = model();
+    let before = 0;
+    material.onBeforeCompile = () => { before++; };
+    const undo = applyRebornSkin(root, { kind: 0, level: 2 });
+    const worn = mesh.material as MeshStandardMaterial;
+    expect(worn).not.toBe(material);
+    const shader = { uniforms: {}, vertexShader: '', fragmentShader: '#include <common>\n#include <map_fragment>' };
+    worn.onBeforeCompile(shader as never, undefined as never);
+    expect(before).toBe(1);
+    expect(shader.fragmentShader).toContain('rebornRecolor');
+    expect(meshes(root)).toHaveLength(1); // C: no aura yet
+    undo();
+    expect(mesh.material).toBe(material);
+  });
+
+  it('adds the aura from B up, with 12 gold sparkles at S, and takes them away', () => {
+    for (const [level, shells, sparkles] of [[1, 0, 0], [3, 1, 0], [4, 1, 0], [5, 1, 12]] as const) {
+      const { root, mesh } = model();
+      const undo = applyRebornSkin(root, { kind: 0, level });
+      expect(meshes(root), `rank ${level}`).toHaveLength(1 + shells);
+      for (const shell of meshes(root).filter((m) => m !== mesh)) expect(shell.skeleton).toBe(mesh.skeleton);
+      const points = root.children.filter((c): c is Points => c instanceof Points);
+      expect(points.reduce((n, p) => n + p.geometry.getAttribute('position').count, 0), `rank ${level}`).toBe(sparkles);
+      undo();
+      expect(root.children).toEqual([mesh]);
+    }
+  });
+});

@@ -431,3 +431,25 @@ describe('the raised pet\'s drawing', () => {
     expect(scene.children).toEqual([]);
   });
 });
+
+describe('the reborn look (Pet Rebirth)', () => {
+  it('a reborn pet\'s mover wears it: the own one\'s from its item, another\'s from the wire; no other mover', () => {
+    const p = pretendWorld(pet({ level: 2, availLevels: [0x11, 0x43, 5, 7, 9, 0] }));
+    p.step();
+    expect(p.world.rebornLookOf(petOf(p.world, OWN_ID)!)).toEqual({ kind: 0, level: 2 });
+    expect(p.world.rebornLookOf(p.self())).toBeNull();
+    // the level byte 0x84: rank A, reborn
+    p.send(otherWithPet({ modelIndex: MI_TIGER_S, level: 0x84, name: '' }));
+    p.step(64);
+    expect(p.world.rebornLookOf(petOf(p.world, OTHER)!)).toEqual({ kind: 0, level: 4 });
+  });
+
+  it('a pet not reborn wears none', () => {
+    const p = pretendWorld(pet({ level: 5, availLevels: [1, 3, 5, 7, 9, 0] }));
+    p.step();
+    expect(p.world.rebornLookOf(petOf(p.world, OWN_ID)!)).toBeNull();
+    p.send(otherWithPet({ modelIndex: MI_TIGER_S, level: 5, name: '' }));
+    p.step(64);
+    expect(p.world.rebornLookOf(petOf(p.world, OTHER)!)).toBeNull();
+  });
+});

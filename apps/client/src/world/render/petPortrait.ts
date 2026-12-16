@@ -20,6 +20,8 @@
 // face box is 64 x 84, and its camera is made from the model (`buffPetCamera`).
 
 import type { AssembledCharacter, LoopedMotion } from '@flyffweb/scene';
+import type { RebornLook } from './rebornSkin';
+import { applyRebornSkin } from './rebornSkin';
 import { Scene } from 'three';
 import type { WebGLRenderer } from 'three';
 import { PictureTarget, drawPicture, portraitCamera, unlit } from './portrait';
@@ -108,6 +110,7 @@ export class PetPortrait {
   /** 2026-11-09 (pets review): one render target for every frame drawn, let go with the model (`clear`). */
   private readonly picture = new PictureTarget();
   private model: AssembledCharacter | null = null;
+  private undoReborn: (() => void) | null = null;
   private motion: LoopedMotion | null = null;
   private camera: PetCamera | null = null;
   /** `m_fFrameCurrent`, and the frame last drawn (-1: none). */
@@ -140,13 +143,15 @@ export class PetPortrait {
    * `m_pPetModel` made (`Process`, :998-1023): `model` scaled by the camera's scale, as it is otherwise (the identity's
    * turn and place), unlit, playing `motion` from its first frame. A model shown before is released.
    */
-  show(model: AssembledCharacter, motion: LoopedMotion | null, camera: PetCamera): void {
+  show(model: AssembledCharacter, motion: LoopedMotion | null, camera: PetCamera, reborn: RebornLook | null = null): void {
     this.clear();
     this.model = model;
     this.motion = motion;
     this.camera = camera;
     const { root } = model;
     unlit(root);
+    // Pet Rebirth: after unlit, which would replace the copies
+    this.undoReborn = reborn === null ? null : applyRebornSkin(root, reborn);
     root.scale.setScalar(camera.scale);
     root.rotation.set(0, 0, 0);
     root.position.set(0, 0, 0);
@@ -161,6 +166,8 @@ export class PetPortrait {
     this.generation++;
     if (this.model !== null) {
       this.scene.remove(this.model.root);
+      this.undoReborn?.();
+      this.undoReborn = null;
       this.model.release();
     }
     this.model = null;

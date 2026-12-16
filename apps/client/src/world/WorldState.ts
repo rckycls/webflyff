@@ -1,4 +1,6 @@
 import { AttackFlag, BAG_PLACES, DstParam, NULL_ID, STATE_BASEMOTION_MODE, StateModeFlag } from '@flyffweb/protocol';
+import type { RebornLook } from './render/rebornSkin';
+import { isReborn } from './pets/rebirth';
 import type { WebSkill } from '@flyffweb/formats';
 import type { AddedMover, AddedPlayer, Vec3, WorldMessage } from '@flyffweb/protocol';
 import type { ServerClock } from '../net/serverClock';
@@ -1547,6 +1549,24 @@ export class WorldState {
     if (pet.levelup === PetFlag.LEVEL_UP) this.combat({ kind: 'petLevelUp', ownerId: owner.objectId });
     if (own) this.pendingOwn.push({ kind: 'pet', change: { kind: 'shown', levelup: pet.levelup } });
     pet.levelup = 0;
+  }
+
+  /**
+   * Pet Rebirth: the look a raised pet's mover wears when its pet is reborn (render/rebornSkin.ts): the own one's from
+   * its item, another's from the wire (its kind by the S model); null for every other mover.
+   */
+  rebornLookOf(mover: Mover): RebornLook | null {
+    const owner = mover.petOwner === undefined ? undefined : this.byId.get(mover.petOwner);
+    if (owner === undefined) return null;
+    const numbers = this.numbersOf(owner);
+    if (numbers !== undefined) {
+      const pet = numbers.petItem()?.pet;
+      return pet !== undefined && isReborn(pet) ? { kind: pet.kind, level: pet.level } : null;
+    }
+    const id = owner.pet?.id;
+    if (!id?.reborn) return null;
+    const kind = this.data.pets?.kinds.find((k) => k.models[2] === id.modelIndex);
+    return kind === undefined ? null : { kind: kind.kind, level: id.level };
   }
 
   /** `m_pet.GetObj()->Delete(); m_pet.SetObj( NULL )`: the pet mover goes, as a DEL_OBJ takes a mover. */
