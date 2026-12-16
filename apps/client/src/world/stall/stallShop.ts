@@ -15,6 +15,7 @@ import type { StallChoice } from '../hud/stall/setUpWindow';
 import { BuyPadWindow, VendorWindow } from '../hud/vendor/vendorWindows';
 import type { GameData } from '../gameData';
 import type { OwnState } from '../OwnState';
+import { STALL_KEEPERS } from '../items/stallKeepers';
 import { itemIconOf, itemName } from '../pets/petStatus';
 import { MAX_SHORT_STOPS, currencyCoins, shopSlot } from '../vendor/personalShop';
 import {
@@ -23,9 +24,6 @@ import {
 import type { Mover } from '../WorldState';
 import type { StallBook } from './stallBook';
 
-/** The stall keeper items (`VendorStallRules.h`, `IsAvatarItem`). */
-const FIRST_KEEPER = 20790;
-const LAST_KEEPER = 20792;
 /** The slots and the hours a day of VIP 0 to 4; 0 hours is no limit. */
 const SLOTS: readonly number[] = [0, 4, 8, 12, 20];
 const HOURS: readonly number[] = [0, 10, 14, 18, 0];
@@ -341,7 +339,7 @@ export class StallShop {
     const choices: StallChoice[] = [{ item: 0, name: 'My own look', icon: null }];
     const own = this.host.own();
     for (const item of own?.inventory?.values() ?? []) {
-      if (item.itemId < FIRST_KEEPER || item.itemId > LAST_KEEPER || choices.some((c) => c.item === item.itemId)) continue;
+      if (!STALL_KEEPERS.includes(item.itemId) || choices.some((c) => c.item === item.itemId)) continue;
       const bagSlot = own?.inventorySlots?.indexOf(item.objectId);
       if (bagSlot !== undefined && bagSlot >= BAG_PLACES) continue;
       const prop = this.host.data.itemProps.get(item.itemId);
