@@ -191,7 +191,10 @@ function sparkles(root: Object3D): Points {
         vec2 d = gl_PointCoord - 0.5;
         float core = max( 0.0, 1.0 - 4.0 * length( d ) );
         float rays = max( 0.0, 1.0 - 2.0 * length( d ) ) * max( 0.0, 1.0 - 90.0 * abs( d.x * d.y ) );
-        gl_FragColor = vec4( vec3( 1.0, 0.84, 0.38 ) * ( core + rays ) * vGlow, 1.0 );
+        // the brightness goes in the alpha: an alpha of 1 painted black squares on a see-through picture (the portrait)
+        float lit = min( 1.0, core + rays ) * vGlow;
+        if ( lit < 0.01 ) discard;
+        gl_FragColor = vec4( 1.0, 0.84, 0.38, lit );
       }`,
     transparent: true, blending: AdditiveBlending, depthWrite: false,
   });
