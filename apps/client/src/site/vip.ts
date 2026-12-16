@@ -9,6 +9,10 @@ import { el, showLobbyArt, siteLogo, siteRoot } from './page';
 import { ReceiptError, receiptBase64 } from './receiptPicture';
 import { countryCurrency, priceText, tierPrice, VipApi } from './vipApi';
 import type { Answer, Currency, Me, MyRequest, VipPageData, VipTier } from './vipApi';
+import { qrPicture } from './qrCrop';
+import type { QrPicture } from './qrCrop';
+import { icon } from './vipIcons';
+import type { IconName } from './vipIcons';
 import { giftLine, tierPerks } from './vipPerks';
 import './site.css';
 
@@ -66,11 +70,16 @@ const intro = el('section', { class: 'site-panel', 'aria-labelledby': 'vip-title
   el('p', { class: 'site-quiet' }, 'Monthly, not automatic: nothing renews by itself. Send a new receipt each month you want VIP.'));
 const account = el('div', { class: 'vip-account' });
 
-const tiersBox = el('div', { class: 'vip-tiers', role: 'radiogroup', 'aria-label': 'VIP tier' });
+const tiersBox = el('div', { class: 'vip-tiers' });
 const currencyBox = el('div', { class: 'vip-currency', role: 'group', 'aria-label': 'Prices in' });
-const tiersPanel = el('section', { class: 'site-panel', 'aria-labelledby': 'vip-step-1' }, el('h2', { id: 'vip-step-1' }, '1. Pick a tier'), currencyBox, tiersBox);
+const tiersPanel = el('section', { class: 'site-panel vip-plans', 'aria-labelledby': 'vip-step-1' }, el('h2', { id: 'vip-step-1' }, '1. Pick a tier'), currencyBox, tiersBox);
 
 const qrBox = el('div', { class: 'vip-qrs' });
+/** A QR over the whole window, to scan it from another phone; a tap or Escape closes it. */
+const zoomPicture = el('img', { alt: '' });
+const zoom = el('dialog', { class: 'vip-zoom', 'aria-label': 'QR code, enlarged' }, zoomPicture,
+  el('button', { type: 'button', class: 'site-button' }, 'Close'));
+zoom.addEventListener('click', () => zoom.close());
 const payLine = el('p', { class: 'site-quiet vip-pay-line' });
 const payPanel = el('section', { class: 'site-panel', 'aria-labelledby': 'vip-step-2' }, el('h2', { id: 'vip-step-2' }, '2. Pay by QR'), payLine, qrBox);
 
@@ -89,6 +98,7 @@ root.replaceChildren(
   el('header', { class: 'site-top' }, siteLogo()),
   intro, pageAlert, tiersPanel, payPanel, sendPanel, requestsPanel,
   el('p', { class: 'site-back' }, el('a', { href: '/' }, 'Home')),
+  zoom,
 );
 intro.append(account);
 showLobbyArt();
@@ -128,21 +138,119 @@ function renderCurrency(): void {
   currencyBox.replaceChildren(el('span', {}, 'Prices in'), choice('PHP', '₱ Pesos'), choice('USD', 'US$'));
 }
 
+/** A line under each tier's name: a short reading of its own perks below. */
+const TAGLINES = [
+  'The first step: every VIP perk, at its starting size.',
+  'More Auto Play and bag uses, and cheaper Advance Assist.',
+  'No EXP lost on death, and no daily limit on the bag buttons.',
+  'No weekly or daily limits, and free Advance Assist.',
+];
+
+/** A perk line's icon, by what it is about. */
+function perkIcon(line: string): IconName {
+  if (/star by your name/.test(line)) return 'star';
+  if (/^Auto Play/.test(line)) return 'autoPlay';
+  if (/^Gift box/.test(line)) return 'gift';
+  if (/NPC shops/.test(line)) return 'shop';
+  if (/EXP/.test(line)) return 'death';
+  if (/^Stat pets/.test(line)) return 'hunger';
+  if (/^Teleport/.test(line)) return 'teleport';
+  if (/^Bag Sort/.test(line)) return 'bag';
+  return 'assist';
+}
+
+/** The line as it is, its numbers and limits in bold: what differs between the tiers. */
+function boldNumbers(line: string): (Node | string)[] {
+  return line.split(/(\d[\d,]*(?:%|x| h\b| HP\b)?|no weekly limit|no daily limit|never get hungry|for free|^Half|^No EXP)/)
+    .map((part, i) => (i % 2 === 1 ? el('strong', {}, part) : part));
+}
+
+/** The picked tier's card stands out, and its button says so. */
+function markPicked(): void {
+  for (const card of tiersBox.querySelectorAll<HTMLElement>('.vip-tier')) {
+    const on = card.dataset.level === String(picked);
+    card.classList.toggle('is-picked', on);
+    const button = card.querySelector<HTMLButtonElement>('.vip-choose')!;
+    button.setAttribute('aria-pressed', String(on));
+    button.textContent = on ? `✓ ${card.dataset.name} chosen` : `Choose ${card.dataset.name}`;
+  }
+}
+
+function pick(level: number): void {
+  if (picked === level) return;
+  picked = level;
+  markPicked();
+  renderPay();
+  renderSend();
+}
+
+function tierCard(tier: VipTier): HTMLElement {
+  const lines = tierPerks(tier.level, tier.autoPlayHours ?? null); // 2026-11-19 (VIP perks): what the tier gives
+  const isChip = (line: string) => /star by your name|^Gift box/.test(line);
+  const listed = lines.filter((line) => !isChip(line));
+  const button = el('button', { type: 'button', class: 'vip-choose' });
+  button.addEventListener('click', (event) => {
+    event.stopPropagation();
+    pick(tier.level);
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    payPanel.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+  });
+  const list = el('ul', { class: 'vip-tier-perks' }, ...listed.map((line) => el('li', {}, icon(perkIcon(line)), el('span', {}, ...boldNumbers(line)))));
+  const card = el('article', { class: 'vip-tier', 'data-level': String(tier.level), 'data-name': tier.name },
+    el('div', { class: 'vip-tier-head' }, el('h3', { class: 'vip-tier-name' }, tier.name), icon('star', `vip-star vip-star-${tier.level}`)),
+    el('p', { class: 'vip-tier-about' }, TAGLINES[tier.level - 1] ?? ''),
+    el('p', { class: 'vip-tier-cost' }, el('span', { class: 'vip-tier-price' }, shownPrice(tier)), el('span', { class: 'vip-tier-month' }, '/ month')),
+    el('div', { class: 'vip-tier-action' }, button,
+      el('p', { class: 'vip-tier-terms' }, 'Pay by QR for one month. Nothing renews by itself.')),
+    list,
+    el('ul', { class: 'vip-tier-chips' }, ...lines.filter(isChip).map((line) => el('li', {}, line))));
+  // the cards share their rows, so that each perk sits level with the same perk in the next card
+  list.style.gridRow = `span ${listed.length}`;
+  card.style.gridRow = `span ${listed.length + 5}`;
+  card.addEventListener('click', () => pick(tier.level));
+  return card;
+}
+
+/** The tiers as price cards, side by side on a desktop and one under another on a phone. */
 function renderTiers(): void {
   const tiers = data?.tiers ?? [];
   if (picked === undefined || !tiers.some((t) => t.level === picked)) picked = tiers[0]?.level;
-  tiersBox.replaceChildren(...tiers.map((tier) => {
-    const input = el('input', { type: 'radio', name: 'vip-tier', value: String(tier.level), id: `vip-tier-${tier.level}` });
-    input.checked = tier.level === picked;
-    input.addEventListener('change', () => { picked = tier.level; renderPay(); renderSend(); });
-    return el('label', { class: 'vip-tier', for: input.id }, input,
-      el('span', { class: 'vip-tier-name' }, tier.name),
-      el('span', { class: 'vip-tier-price' }, shownPrice(tier)),
-      el('span', { class: 'vip-tier-month' }, 'a month'),
-      // 2026-11-19 (VIP perks): what the tier gives
-      el('ul', { class: 'vip-tier-perks' }, ...tierPerks(tier.level, tier.autoPlayHours ?? null).map((line) => el('li', {}, line))));
-  }));
-  if (tiers.length === 0) tiersBox.replaceChildren(el('p', { class: 'site-quiet' }, 'No tiers are open now.'));
+  tiersBox.style.setProperty('--tiers', String(tiers.length));
+  tiersBox.replaceChildren(...(tiers.length === 0 ? [el('p', { class: 'site-quiet' }, 'No tiers are open now.')] : tiers.map(tierCard)));
+  markPicked();
+}
+
+/** Each payment QR's picture, cropped to the code once. */
+const pictures = new Map<string, Promise<QrPicture | null>>();
+
+function qrCard(qr: VipPageData['qrs'][number]): HTMLElement {
+  const image = el('img', { src: qr.image, alt: `${qr.label} QR code`, loading: 'lazy', width: '240', height: '240' });
+  const show = () => {
+    zoomPicture.src = image.src;
+    zoomPicture.alt = image.alt;
+    zoom.showModal();
+  };
+  const open = el('button', { type: 'button', class: 'vip-qr-open', 'aria-label': `Enlarge the ${qr.label} QR code` }, image);
+  open.addEventListener('click', show);
+  const enlarge = el('button', { type: 'button', class: 'vip-qr-action' }, icon('enlarge'), el('span', {}, 'Enlarge'));
+  enlarge.addEventListener('click', show);
+  const fileName = `${qr.label.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'payment'}-qr.png`;
+  const save = el('a', { class: 'vip-qr-action', href: qr.image, download: fileName }, icon('download'), el('span', {}, 'Save QR'));
+  let picture = pictures.get(qr.image);
+  if (picture === undefined) pictures.set(qr.image, picture = qrPicture(qr.image));
+  void picture.then((made) => {
+    if (made === null) return;
+    save.href = made.url;
+    if (!made.cropped) return;
+    image.src = made.url;
+    image.classList.add('vip-qr-cropped');
+  });
+  return el('figure', { class: 'vip-qr' }, open,
+    el('figcaption', {},
+      el('strong', {}, qr.label),
+      el('span', {}, qr.accountName),
+      ...(qr.note === '' ? [] : [el('span', { class: 'site-quiet' }, qr.note)])),
+    el('div', { class: 'vip-qr-actions' }, enlarge, save));
 }
 
 function renderPay(): void {
@@ -151,12 +259,7 @@ function renderPay(): void {
   payLine.textContent = qrs.length === 0 ? '' : tier === undefined ? 'Pay with any of these, then keep the receipt.'
     : `Pay ${shownPrice(tier)} for ${tier.name} with any of these, then keep the receipt and its reference number.`;
   qrBox.replaceChildren(...(qrs.length === 0 ? [el('p', { class: 'site-quiet' }, 'Payments are not open yet. Please check back soon.')]
-    : qrs.map((qr) => el('figure', { class: 'vip-qr' },
-      el('img', { src: qr.image, alt: `${qr.label} QR code`, loading: 'lazy', width: '240', height: '240' }),
-      el('figcaption', {},
-        el('strong', {}, qr.label),
-        el('span', {}, qr.accountName),
-        ...(qr.note === '' ? [] : [el('span', { class: 'site-quiet' }, qr.note)]))))));
+    : qrs.map(qrCard)));
 }
 
 /** What a new tier does to a VIP that runs, said before sending. */
