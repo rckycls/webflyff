@@ -98,6 +98,7 @@ export { writeDungeonChestOffer, writeDungeonChestResult, writeDungeonGoal, writ
 export { DARK_IVILLIS_DIFFICULTIES, writeDungeonBoss } from './dungeon'; // custom (owner 2026-12-06): Dark Ivillis
 export { writeDungeonLoot } from './dungeon'; // custom (owner 2026-12-08): the chest loot line
 export { writeDungeonGrade } from './dungeon'; // custom (owner 2026-12-15): the dungeon grade
+export { writeDungeonRank } from './dungeon'; // custom (owner 2026-12-16): the Rankings tab
 export type { DungeonDifficultyInput, DungeonEntryInput, DungeonGoalInput } from './dungeon';
 export { writeTaxInfo } from './tax';
 // 2026-11-15 (social): the couple and the duels

@@ -99,6 +99,8 @@ export const PacketType = {
   DUNGEON_RETURN: 0x8fff0154,
   DUNGEON_LEAVE: 0x8fff0155,
   DUNGEON_CHEST_PICK: 0x8fff0156,
+  /** custom (owner 2026-12-16): the Dungeons window's Rankings tab asks for a dungeon's and difficulty's board. */
+  DUNGEON_RANK: 0x8fff015b,
   /**
    * custom (owner 2026-12-02): Advance Assist (world/assist.ts). Not in V15: added by the outer repo's
    * patches/2026-12-02-advance-assist.patch (`CDPSrvr::OnAssistBind`, `OnAssistSummon`, `OnAssistUnbind`).

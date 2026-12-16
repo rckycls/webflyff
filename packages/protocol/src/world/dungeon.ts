@@ -8,6 +8,8 @@
 //   packet    PACKETTYPE_DUNGEON_RETURN 0x8FFF0154: empty
 //   packet    PACKETTYPE_DUNGEON_LEAVE 0x8FFF0155: empty
 //   packet    PACKETTYPE_DUNGEON_CHEST_PICK 0x8FFF0156: BYTE slot 0-3
+//   packet    PACKETTYPE_DUNGEON_RANK 0x8FFF015B (owner 2026-12-16, the Rankings tab): u32 world id, BYTE difficulty; the
+//             World ignores one within 500 ms of the player's last
 //   snapshot  SNAPSHOTTYPE_DUNGEON_LIST 0x9A05, World -> web client, under the player's own id: BYTE count, then per
 //             dungeon u32 world id, name, BYTE kind (0 daily, 1 weekly), WORD min level, WORD max level, BYTE min players,
 //             BYTE max players, BYTE clears per reset, BYTE my clears, DWORD seconds to reset, (owner 2026-12-06) BYTE
@@ -37,6 +39,9 @@
 //             5 SSS), u32 seconds from the entry to the clear, WORD the player's own deaths, u32 world id, the dungeon's name,
 //             BYTE difficulty, its name, BYTE n, per member of the clear u32 id, name, u32 job, WORD level; right before the
 //             chest offer, only for a difficulty with SetGradeTimes
+//   snapshot  SNAPSHOTTYPE_DUNGEON_RANK 0x9A23 (owner 2026-12-16), the answer to DUNGEON_RANK: u32 world id, BYTE difficulty,
+//             BYTE has mine (0/1), [the own entry], BYTE n (0..10), n entries, fastest first; an entry: u32 rank (1-based),
+//             u32 player id, name, BYTE job, WORD level, BYTE grade (0 C .. 5 SSS, 255 none), u32 seconds, WORD deaths
 
 import type { ArReader } from '../ar/ArReader';
 import { PacketType } from '../constants';
@@ -50,6 +55,7 @@ export const DungeonMessageType = {
   DUNGEON_BOSS: 0x9a0c, // owner 2026-12-06: a boss of the player's run appeared
   DUNGEON_LOOT: 0x9a0e, // owner 2026-12-08: what a member of the clear got from a chest
   DUNGEON_GRADE: 0x9a0f, // owner 2026-12-15: the run's grade, before the chests
+  DUNGEON_RANK: 0x9a23, // owner 2026-12-16: a dungeon's and difficulty's best times
 } as const;
 
 /** A name's buffer as the World's strings are read elsewhere (`MAX_PLAYER`); reasons and dungeon names are shorter. */
@@ -170,6 +176,30 @@ export interface DungeonGradeMember {
   level: number;
 }
 
+/** owner 2026-12-16: a character's best run on a board. */
+export interface DungeonRankEntry {
+  /** 1-based. */
+  rank: number;
+  playerId: number;
+  name: string;
+  job: number;
+  level: number;
+  /** null: the run had none. */
+  grade: DungeonGradeLetter | null;
+  seconds: number;
+  deaths: number;
+}
+
+/** owner 2026-12-16: DUNGEON_RANK, the best times of one dungeon at one difficulty. */
+export interface DungeonRankBoard {
+  worldId: number;
+  difficulty: number;
+  /** The own player's best run; null: no clear yet. */
+  mine: DungeonRankEntry | null;
+  /** At most 10, best first. */
+  top: DungeonRankEntry[];
+}
+
 /** A line of the goal list: one monster kind of the current stage, its counted kills and how many the stage has. */
 export interface DungeonGoalLine {
   monster: number;
@@ -215,7 +245,8 @@ export type DungeonMessage =
     }
   | { type: 'dungeonBoss'; monster: number; name: string }
   | ({ type: 'dungeonLoot' } & DungeonLoot)
-  | ({ type: 'dungeonGrade' } & DungeonGrade);
+  | ({ type: 'dungeonGrade' } & DungeonGrade)
+  | ({ type: 'dungeonRank' } & DungeonRankBoard);
 
 /** The packets as the pretend servers read them (`decodeWorldPacket`). */
 export type DungeonPacket =
@@ -225,7 +256,8 @@ export type DungeonPacket =
   | { type: 'dungeonEnter'; worldId: number; difficulty: number }
   | { type: 'dungeonReturn' }
   | { type: 'dungeonLeave' }
-  | { type: 'dungeonChestPick'; slot: number };
+  | { type: 'dungeonChestPick'; slot: number }
+  | { type: 'dungeonRankAsk'; worldId: number; difficulty: number };
 
 function checkId(id: number): void {
   if (!Number.isInteger(id) || id < 0 || id > 0xffffffff) throw new RangeError('invalid id');
@@ -270,7 +302,14 @@ export function encodeDungeonChestPick(slot: number): Uint8Array {
   return clientPacket(PacketType.DUNGEON_CHEST_PICK).u8(slot).toBytes();
 }
 
-/** The seven packets' bodies, after the type (`decodeWorldPacket`). */
+/** owner 2026-12-16: asks for the board of the dungeon `worldId` at `difficulty` (its index in the list row). */
+export function encodeDungeonRank(worldId: number, difficulty: number): Uint8Array {
+  checkId(worldId);
+  checkDifficulty(difficulty);
+  return clientPacket(PacketType.DUNGEON_RANK).u32(worldId).u8(difficulty).toBytes();
+}
+
+/** The packets' bodies, after the type (`decodeWorldPacket`). */
 export function readDungeonPacket(packetType: number, r: ArReader): DungeonPacket {
   switch (packetType) {
     case PacketType.DUNGEON_LIST: r.expectEnd(); return { type: 'dungeonListAsk' };
@@ -284,6 +323,9 @@ export function readDungeonPacket(packetType: number, r: ArReader): DungeonPacke
     case PacketType.DUNGEON_RETURN: r.expectEnd(); return { type: 'dungeonReturn' };
     case PacketType.DUNGEON_LEAVE: r.expectEnd(); return { type: 'dungeonLeave' };
     case PacketType.DUNGEON_CHEST_PICK: { const slot = r.u8(); r.expectEnd(); return { type: 'dungeonChestPick', slot }; }
+    case PacketType.DUNGEON_RANK: {
+      const worldId = r.u32(), difficulty = r.u8(); r.expectEnd(); return { type: 'dungeonRankAsk', worldId, difficulty };
+    }
     default: throw new ProtocolError(`not a dungeon packet ${packetType}`);
   }
 }
@@ -427,6 +469,31 @@ function readDungeonGrade(r: ArReader): DungeonMessage {
   return { type: 'dungeonGrade', grade, seconds, deaths, worldId, dungeon, difficulty, difficultyName, members };
 }
 
+/** A board's "no grade". */
+const NO_GRADE = 255;
+
+function readRankEntry(r: ArReader): DungeonRankEntry {
+  const rank = r.u32(), playerId = r.u32();
+  const name = r.string(NAME_BUFFER);
+  const job = r.u8(), level = r.u16();
+  const at = r.position();
+  const gradeByte = r.u8();
+  const grade = gradeByte === NO_GRADE ? null : GRADE_LETTERS[gradeByte];
+  if (grade === undefined) throw new ProtocolError(`invalid grade ${gradeByte}`, at);
+  const seconds = r.u32(), deaths = r.u16();
+  return { rank, playerId, name, job, level, grade, seconds, deaths };
+}
+
+function readDungeonRank(r: ArReader): DungeonMessage {
+  const worldId = r.u32();
+  const difficulty = r.u8();
+  const mine = r.u8() !== 0 ? readRankEntry(r) : null;
+  const count = r.u8();
+  const top: DungeonRankEntry[] = [];
+  for (let i = 0; i < count; i++) top.push(readRankEntry(r));
+  return { type: 'dungeonRank', worldId, difficulty, mine, top };
+}
+
 export const DUNGEON_READERS: ReadonlyArray<[number, (r: ArReader) => DungeonMessage]> = [
   [DungeonMessageType.DUNGEON_LIST, readDungeonList],
   [DungeonMessageType.DUNGEON_READY, readDungeonReady],
@@ -436,4 +503,5 @@ export const DUNGEON_READERS: ReadonlyArray<[number, (r: ArReader) => DungeonMes
   [DungeonMessageType.DUNGEON_BOSS, readDungeonBoss],
   [DungeonMessageType.DUNGEON_LOOT, readDungeonLoot],
   [DungeonMessageType.DUNGEON_GRADE, readDungeonGrade],
+  [DungeonMessageType.DUNGEON_RANK, readDungeonRank],
 ];

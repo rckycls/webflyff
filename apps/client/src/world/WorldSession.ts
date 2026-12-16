@@ -37,7 +37,7 @@ import { encodeXmas } from '@flyffweb/protocol'; // custom (owner 2026-12-12/13)
 import type { XmasPacket } from '@flyffweb/protocol';
 import {
   encodeDungeonChestPick, encodeDungeonEnter, encodeDungeonLeave, encodeDungeonList, encodeDungeonReadyAnswer,
-  encodeDungeonReadyCheck, encodeDungeonReturn,
+  encodeDungeonRank, encodeDungeonReadyCheck, encodeDungeonReturn,
 } from '@flyffweb/protocol';
 import type { NpcWindowPacket } from './items/npcWindowKit';
 import {
@@ -360,6 +360,8 @@ export class WorldSession {
   sendDungeonReturn(): void { this.playingCache()?.send(encodeDungeonReturn()); }
   sendDungeonLeave(): void { this.playingCache()?.send(encodeDungeonLeave()); }
   sendDungeonChestPick(slot: number): void { this.playingCache()?.send(encodeDungeonChestPick(slot)); }
+  /** custom (owner 2026-12-16): the Rankings tab's board of a dungeon at a difficulty. */
+  sendDungeonRank(worldId: number, difficulty: number): void { this.playingCache()?.send(encodeDungeonRank(worldId, difficulty)); }
   /** custom (owner 2026-12-07): Hide and Seek's "Found You!" on Openg (HIDESEEK_FOUND); the World decides the point. */
   sendHideSeekFound(objectId: number): void { this.playingCache()?.send(encodeHideSeekFound(objectId)); }
   /** custom (owner 2026-12-12/13): the Christmas exchange's five packets (world/xmas.ts); the World decides. */

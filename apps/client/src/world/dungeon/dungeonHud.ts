@@ -20,6 +20,7 @@
 //                  "You got a Fire Ring +7 from a Bronze Chest"; the own one once the chest window has opened the chest
 //   DUNGEON_GRADE  (2026-12-15) the run's grade, right before the chest offer: the grade's screen (gradeScreen.ts), which then
 //                  shows the chests in place of the window; closed before the pick, the window takes them over
+//   DUNGEON_RANK   (2026-12-16) the window's Rankings tab: a dungeon's and difficulty's best times
 //
 // 2026-12-06: the difficulty. The window asks the ready check and the entry at the one chosen; the prompt says the check's
 // ("Lead wants to enter Dark Ivillis (Hard). Are you ready?"), from the list's difficulties; the run keeps its own.
@@ -44,7 +45,7 @@ export type DungeonChestMessage = Extract<DungeonMessage, { type: 'dungeonChest'
 /** What the HUD needs of the world screen. */
 export interface DungeonHudHost {
   session: Pick<WorldSession, 'sendDungeonList' | 'sendDungeonReadyCheck' | 'sendDungeonReadyAnswer' | 'sendDungeonEnter'
-    | 'sendDungeonReturn' | 'sendDungeonLeave' | 'sendDungeonChestPick'>;
+    | 'sendDungeonReturn' | 'sendDungeonLeave' | 'sendDungeonChestPick' | 'sendDungeonRank'>;
   /** The own player's party: in one, and its leader. */
   party(): { inParty: boolean; isLeader: boolean };
   /** A line in the chat. */
@@ -57,6 +58,8 @@ export interface DungeonHudHost {
   itemName(itemId: number): string;
   /** 2026-12-02: a monster's name (the game data's movers), null when unknown: the goal list's rows. */
   moverName(id: number): string | null;
+  /** 2026-12-16: a job's name (the Rankings tab's icons' tooltips). */
+  jobName(job: number): string;
   /** 2026-12-02: the dungeons' names by world id, kept by the host across world changes (none: the HUD's own). */
   names?: Map<number, string>;
   /** 2026-12-15: the share pictures of a run whose grade just came (gradePictures.ts). */
@@ -99,6 +102,8 @@ export class DungeonHud {
       leave: () => session.sendDungeonLeave(),
       answer: (ready) => session.sendDungeonReadyAnswer(ready),
       pick: (slot) => session.sendDungeonChestPick(slot),
+      rank: (worldId, difficulty) => session.sendDungeonRank(worldId, difficulty),
+      jobName: (job) => hostOf.jobName(job),
       party: () => hostOf.party(),
       say: (text) => hostOf.say(text),
     };
@@ -199,6 +204,9 @@ export class DungeonHud {
       }
       case 'dungeonGoal':
         this.setGoal(goalStateOf(message, Date.now()));
+        return;
+      case 'dungeonRank':
+        this.window.setRank(message);
         return;
       case 'dungeonLoot': {
         const own = message.playerId === this.hostOf.ownPlayerId();

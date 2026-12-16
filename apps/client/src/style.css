@@ -6964,6 +6964,29 @@ html[data-turned] .hud-on-top[popover] {
 .hud-dungeons { color: #000000; font: 12px/15px Verdana, Arial, sans-serif; }
 .hud-dungeons .hud-res-static.is-group .hud-res-static-text { left: 3px; font-weight: bold; }
 .hud-dungeons-head { position: absolute; inset: 0; }
+/* 2026-12-16 (owner): the Team and Rankings tabs under the list, and the rankings: the own best run on top, the top 10 in two
+   columns of five */
+.hud-dungeons [data-control='WIDC_TABS'] { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; border-bottom: 1px solid #5a2a98; box-sizing: border-box; }
+.hud-dungeons-tabs { display: flex; gap: 3px; }
+.hud-dungeons-tab { width: 96px; height: 19px; padding: 0; border: 1px solid #6a6a6a; border-bottom: 0; border-radius: 4px 4px 0 0; font: bold 12px/17px Verdana, Arial, sans-serif; color: #303030; background: linear-gradient(#fafafa, #d8d8d8); cursor: pointer; }
+.hud-dungeons-tab:hover { border-color: #7a4cc0; }
+.hud-dungeons-tab[aria-selected='true'] { color: #ffffff; border-color: #3a1a68; background: linear-gradient(#9a6ad8, #5a2a98); text-shadow: 0 1px 1px rgba(0, 0, 0, 0.5); }
+.hud-dungeons-board-title { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 4px 2px; font-weight: bold; color: #3a1a68; }
+.hud-dungeons [data-control='WIDC_CUSTOM2'] { display: flex; flex-direction: column; gap: 4px; padding: 4px; box-sizing: border-box; overflow: hidden; }
+.hud-dungeons-rank-top { display: grid; grid-auto-flow: column; grid-template-rows: repeat(5, 19px); grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 8px; }
+.hud-dungeons-rank-row { display: flex; align-items: center; gap: 5px; height: 19px; padding: 0 5px; box-sizing: border-box; border-radius: 3px; white-space: nowrap; }
+.hud-dungeons-rank-top > .hud-dungeons-rank-row:nth-child(odd) { background: rgba(70, 35, 110, 0.07); }
+.hud-dungeons-rank-row[data-own], .hud-dungeons-rank-top > .hud-dungeons-rank-row[data-own] { background: linear-gradient(#ffe9a0, #ffd257); box-shadow: inset 0 0 0 1px #a06c00; font-weight: bold; }
+.hud-dungeons-rank-row[data-rank-mine] { flex: none; height: 22px; }
+.hud-dungeons-rank-number { flex: none; width: 36px; text-align: right; font-weight: bold; color: #3a1a68; }
+.hud-dungeons-rank-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.hud-dungeons-rank-job { flex: none; display: inline-flex; justify-content: flex-end; width: 32px; }
+.hud-dungeons-rank-icon { display: block; background-repeat: no-repeat; }
+.hud-dungeons-rank-grade { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 17px; border-radius: 3px; color: #c8c8d0; background: #1c0f30; }
+.hud-dungeons-rank-grade canvas { display: block; }
+.hud-dungeons-rank-time { flex: none; width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
+.hud-dungeons-rank-none { display: block; flex: none; height: 22px; line-height: 22px; border-radius: 3px; text-align: center; background: rgba(70, 35, 110, 0.12); color: #3a2458; }
+.hud-dungeons-rank-note { display: block; padding-top: 34px; text-align: center; color: #505050; }
 .hud-dungeons-cell { position: absolute; top: 0; box-sizing: border-box; padding-left: 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .hud-dungeons .hud-res-list-rows > [data-member] { position: relative; height: 18px; line-height: 18px; }
 .hud-dungeons [data-control][hidden] { display: none; }
@@ -6994,11 +7017,12 @@ html[data-turned] .hud-on-top[popover] {
 .hud-dungeons-pip[data-on] { border-color: #8a5a00; background: radial-gradient(circle at 35% 35%, #fff6c8, #f4c430 55%, #c08400); box-shadow: 0 0 4px rgba(255, 210, 80, 0.9); }
 .hud-dungeons-picture > .hud-dungeons-clears { position: absolute; top: 6px; right: 6px; }
 .hud-dungeons-reset { grid-column: 3; grid-row: 2 / 4; justify-self: end; align-self: end; color: #505050; font-size: 11px; line-height: 14px; text-align: right; white-space: pre-line; }
-.hud-dungeons .hud-res-custom { display: flex; flex-direction: column; gap: 7px; padding: 5px; box-sizing: border-box; }
-.hud-dungeons-picture { position: relative; display: block; flex: none; width: 100%; aspect-ratio: 16 / 9; border-radius: 3px; background: center / cover no-repeat; box-shadow: 0 0 0 1px #000000, 0 0 8px rgba(110, 60, 180, 0.6); }
+.hud-dungeons [data-control='WIDC_CUSTOM1'] { display: flex; flex-direction: column; gap: 7px; padding: 5px; box-sizing: border-box; overflow: hidden; }
+/* 2026-12-16: a long description (Saint Morning Circus) takes its room from the picture, and scrolls when that is not enough */
+.hud-dungeons-picture { position: relative; display: block; flex: 1 1 0; min-height: 72px; max-height: 129px; width: 100%; border-radius: 3px; background: center / cover no-repeat; box-shadow: 0 0 0 1px #000000, 0 0 8px rgba(110, 60, 180, 0.6); }
 .hud-dungeons-picture-name { position: absolute; left: 8px; right: 8px; bottom: 6px; color: #ffffff; font-size: 16px; line-height: 19px; font-weight: bold; text-shadow: 0 0 2px #000000, 1px 1px 2px #000000, 0 0 6px #6a2aa0; }
-.hud-dungeons-about { display: block; color: #303030; font-size: 11px; text-align: center; }
-.hud-dungeons-difficulty { display: flex; gap: 4px; }
+.hud-dungeons-about { display: block; flex: none; color: #303030; font-size: 11px; text-align: center; }
+.hud-dungeons-difficulty { display: flex; flex: none; gap: 4px; }
 .hud-dungeons-level-button { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 36px; padding: 0; border: 1px solid #6a6a6a; border-radius: 3px; font: bold 12px Verdana, Arial, sans-serif; color: #303030; background: linear-gradient(#fafafa, #d8d8d8); cursor: pointer; }
 /* 2026-12-08 (owner): each difficulty's level, small under its name */
 .hud-dungeons-level-name { display: block; line-height: 15px; }
@@ -7010,7 +7034,7 @@ html[data-turned] .hud-on-top[popover] {
 .hud-dungeons-level-button[aria-checked='true'][data-name='hard'] { background: linear-gradient(#e05050, #a01818); border-color: #6a0c0c; }
 .hud-dungeons-level-button[data-locked] { cursor: default; }
 .hud-dungeons-level-button[data-locked]:not([aria-checked='true']) { opacity: 0.6; }
-.hud-dungeons-description { display: block; padding: 0 4px; color: #3a2458; font-size: 11px; line-height: 15px; font-style: italic; text-align: center; }
+.hud-dungeons-description { display: block; flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 0 4px; color: #3a2458; font-size: 11px; line-height: 15px; font-style: italic; text-align: center; }
 .hud-dungeons [data-state='cannot'] { color: #a00000; }
 /* Enter unlit (not every member ready, or cleared): its disabled quarter, yet it still takes the press that says why */
 .hud-dungeons .hud-picture-button[data-unlit],

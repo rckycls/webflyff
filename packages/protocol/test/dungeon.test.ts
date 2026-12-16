@@ -4,14 +4,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   DARK_IVILLIS_DIFFICULTIES, encodeBundle, writeDungeonBoss, writeDungeonChestOffer, writeDungeonChestResult, writeDungeonGoal,
-  writeDungeonGrade, writeDungeonList, writeDungeonLoot, writeDungeonReady, writeDungeonRun,
+  writeDungeonGrade, writeDungeonList, writeDungeonLoot, writeDungeonRank, writeDungeonReady, writeDungeonRun,
 } from '@flyffweb/testkit';
 import type { ScriptMessage } from '@flyffweb/testkit';
 import {
   DungeonMessageType, PacketType, WORLD_READERS, decodeWorldPacket, encodeDungeonChestPick, encodeDungeonEnter,
-  encodeDungeonLeave, encodeDungeonList, encodeDungeonReadyAnswer, encodeDungeonReadyCheck, encodeDungeonReturn, readBundle,
+  encodeDungeonLeave, encodeDungeonList, encodeDungeonRank, encodeDungeonReadyAnswer, encodeDungeonReadyCheck, encodeDungeonReturn,
+  readBundle,
 } from '../src';
-import type { DungeonEntry, DungeonGoal, DungeonGrade } from '../src';
+import type { DungeonEntry, DungeonGoal, DungeonGrade, DungeonRankEntry } from '../src';
 import { ArWriter } from '../src';
 
 const PLAYER = 9;
@@ -43,8 +44,9 @@ describe('the daily dungeon packets (custom, owner 2026-12-01)', () => {
     // MsgHdr.h's SNAPSHOTTYPE_DUNGEON_*; 0x9A0A is the advance-assist branch's SNAPSHOTTYPE_ASSIST_STATE
     expect(DungeonMessageType).toEqual({
       DUNGEON_LIST: 0x9a05, DUNGEON_READY: 0x9a06, DUNGEON_CHEST: 0x9a07, DUNGEON_RUN: 0x9a08, DUNGEON_GOAL: 0x9a0b,
-      DUNGEON_BOSS: 0x9a0c, DUNGEON_LOOT: 0x9a0e, DUNGEON_GRADE: 0x9a0f,
+      DUNGEON_BOSS: 0x9a0c, DUNGEON_LOOT: 0x9a0e, DUNGEON_GRADE: 0x9a0f, DUNGEON_RANK: 0x9a23,
     });
+    expect(PacketType.DUNGEON_RANK).toBe(0x8fff015b);
   });
 
   it('each encoder starts with its id and round-trips', () => {
@@ -234,5 +236,45 @@ describe('the daily dungeon packets (custom, owner 2026-12-01)', () => {
       DungeonMessageType.DUNGEON_LOOT,
     ]);
     expect(result.messages.map((m) => m.value)).toEqual([{ type: 'dungeonChest', phase: 'offer', secondsLeft: 15 }]);
+  });
+});
+
+describe('the rankings (custom, owner 2026-12-16)', () => {
+  const entry: DungeonRankEntry = {
+    rank: 3, playerId: 500, name: 'Webby', job: 16, level: 120, grade: 'SS', seconds: 342, deaths: 2,
+  };
+
+  it('asks with the world and the difficulty', () => {
+    const bytes = encodeDungeonRank(248, 2);
+    expect(typeOf(bytes)).toBe(0x8fff015b);
+    expect([...bytes.slice(8)]).toEqual([248, 0, 0, 0, 2]);
+    expect(decodeWorldPacket(bytes)).toEqual({ type: 'dungeonRankAsk', worldId: 248, difficulty: 2 });
+    expect(() => encodeDungeonRank(248, 256)).toThrow(RangeError);
+  });
+
+  it('reads the board as the World writes it, field by field', () => {
+    const w = new ArWriter().u32(248).u8(1).u8(1)
+      .u32(3).u32(500).string('Webby').u8(16).u16(120).u8(4).u32(342).u16(2) // mine
+      .u8(2)
+      .u32(1).u32(7).string('Ann').u8(1).u16(60).u8(5).u32(200).u16(0)
+      .u32(2).u32(8).string('Bob').u8(2).u16(61).u8(255).u32(3725).u16(9);
+    expect(read([{ objectId: PLAYER, type: DungeonMessageType.DUNGEON_RANK, fields: w.toBytes() }])[0]?.value).toEqual({
+      type: 'dungeonRank', worldId: 248, difficulty: 1, mine: entry,
+      top: [
+        { rank: 1, playerId: 7, name: 'Ann', job: 1, level: 60, grade: 'SSS', seconds: 200, deaths: 0 },
+        { rank: 2, playerId: 8, name: 'Bob', job: 2, level: 61, grade: null, seconds: 3725, deaths: 9 },
+      ],
+    });
+  });
+
+  it('no clear yet and an empty board; a bad grade byte drops the message', () => {
+    const empty = { worldId: 245, difficulty: 0, mine: null, top: [] };
+    expect(read([writeDungeonRank(PLAYER, empty)])[0]?.value).toEqual({ type: 'dungeonRank', ...empty });
+    const ten = { ...empty, mine: entry, top: Array.from({ length: 10 }, (_, i) => ({ ...entry, rank: i + 1 })) };
+    expect(read([writeDungeonRank(PLAYER, ten)])[0]?.value).toEqual({ type: 'dungeonRank', ...ten });
+    const fields = new ArWriter().u32(245).u8(0).u8(1).u32(1).u32(1).string('A').u8(1).u16(1).u8(6).u32(1).u16(0).u8(0).toBytes();
+    const result = readBundle(
+      encodeBundle(PacketType.SNAPSHOT, PLAYER, [{ objectId: PLAYER, type: DungeonMessageType.DUNGEON_RANK, fields }]), WORLD_READERS);
+    expect(result.mismatched).toEqual([DungeonMessageType.DUNGEON_RANK]);
   });
 });
