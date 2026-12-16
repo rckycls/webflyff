@@ -9,14 +9,14 @@ import { glowOf } from '../render/weaponGlow';
 /** The body places: `PARTS_HAND2` over the right hand's weapon, `PARTS_FOOT2` over the left one or the shield. */
 export const FASHION_MAIN = 17;
 export const FASHION_OFF = 18;
-/** `IK3_WEAPON_FASHION` and `IK3_SHIELD` (`Resource/defineItemkind.h`). */
-export const IK3_WEAPON_FASHION = 150;
+/** `IK3_WEAPON_SKIN` and `IK3_SHIELD` (`Resource/defineItemkind.h`). */
+export const IK3_WEAPON_SKIN = 150;
 const IK3_SHIELD = 16;
 /** `HD_TWO`. */
 const HD_TWO = 2;
 
 export function isWeaponFashion(prop: Pick<WebItemProp, 'kind3'> | undefined): boolean {
-  return prop?.kind3 === IK3_WEAPON_FASHION;
+  return prop?.kind3 === IK3_WEAPON_SKIN;
 }
 
 /** A weapon's type as a fashion names it (`dwReferTarget1`): its IK3, plus 1000 for two hands; a shield is its IK3. */

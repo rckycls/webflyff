@@ -3,7 +3,7 @@ import type { WornPart } from '@flyffweb/protocol';
 import type { WebItemProp } from '@flyffweb/formats';
 import { lookKey } from '../src/world/beauty/beautyPictures';
 import { equipmentPart, fitsEquipmentSlot } from '../src/world/items/equipment';
-import { fashionGlow, fashionIn, handGlow, isWeaponFashion, shownFashion, weaponType } from '../src/world/items/weaponFashion';
+import { IK3_WEAPON_SKIN, fashionGlow, fashionIn, handGlow, isWeaponFashion, shownFashion, weaponType } from '../src/world/items/weaponFashion';
 import { beautyLook, heldModels, lookOf, ownWorn, sexChangeLook } from '../src/world/render/looks';
 import { glowOf } from '../src/world/render/weaponGlow';
 import { MI_MALE, addedPlayer, gameDataOf, moverFrom, webMoverOf } from './helpers/movers';
@@ -128,13 +128,25 @@ describe('the server\'s equip messages', () => {
 
 describe('the boxes', () => {
   it('take weapon fashions alone: the gauntlet and boots boxes no more, and a shield fashion only the off one', () => {
-    expect(fitsEquipmentSlot({ part: 17, handed: -1 }, 4)).toBe(false);
-    expect(fitsEquipmentSlot({ part: 17, handed: -1 }, 17)).toBe(true);
-    expect(fitsEquipmentSlot({ part: 17, handed: -1 }, 18)).toBe(true);
-    expect(fitsEquipmentSlot({ part: 18, handed: -1 }, 18)).toBe(true);
-    expect(fitsEquipmentSlot({ part: 18, handed: -1 }, 17)).toBe(false);
-    expect(fitsEquipmentSlot({ part: 18, handed: -1 }, 5)).toBe(false);
-    expect(fitsEquipmentSlot({ part: 4, handed: -1 }, 17)).toBe(false);
+    const skin = (part: number) => ({ part, handed: -1, kind3: IK3_WEAPON_SKIN });
+    expect(fitsEquipmentSlot(skin(17), 4)).toBe(false);
+    expect(fitsEquipmentSlot(skin(17), 17)).toBe(true);
+    expect(fitsEquipmentSlot(skin(17), 18)).toBe(true);
+    expect(fitsEquipmentSlot(skin(18), 18)).toBe(true);
+    expect(fitsEquipmentSlot(skin(18), 17)).toBe(false);
+    expect(fitsEquipmentSlot(skin(18), 5)).toBe(false);
+    expect(fitsEquipmentSlot({ part: 4, handed: -1, kind3: 20 }, 17)).toBe(false);
+  });
+  it('refuse every other kind, even one whose row names these places; a skin goes nowhere else', () => {
+    for (const kind3 of [-1, 2, 16, 20, 149, 151]) {
+      for (const box of [17, 18]) {
+        expect(fitsEquipmentSlot({ part: 17, handed: -1, kind3 }, box)).toBe(false);
+        expect(fitsEquipmentSlot({ part: 18, handed: -1, kind3 }, box)).toBe(false);
+      }
+    }
+    expect(fitsEquipmentSlot({ part: 10, handed: 1, kind3: IK3_WEAPON_SKIN }, 10)).toBe(false);
+    expect(fitsEquipmentSlot(prop(SWORD), 10)).toBe(true);
+    expect(fitsEquipmentSlot(prop(SWORD), 17)).toBe(false);
   });
 });
 
