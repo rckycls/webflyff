@@ -11,7 +11,7 @@ import type { SkillUse } from '../skills/skillUse';
 import type { Mover } from '../WorldState';
 
 export interface CasterHooks {
-  /** A staff or a wand in the hand: the bot fights with its skills, normal attacks only with none to cast. */
+  /** A staff or a wand in the hand: the bot fights with its skills, normal attacks only with none to cast (none set, no MP). */
   castsSkills(): boolean;
   /** A skill of ours is cast now (its cast time, its shot, an Action Slot chain), or one waits for the World's answer. */
   casting(): boolean;
