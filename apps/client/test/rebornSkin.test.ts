@@ -3,7 +3,7 @@
 // is put on a pet's model and taken off again. Looks: docs/superpowers/specs/2026-12-16-pet-rebirth-images/ (outer repo).
 
 import { describe, expect, it } from 'vitest';
-import { Bone, BoxGeometry, BufferAttribute, Group, MeshStandardMaterial, Points, ShaderMaterial, Skeleton, SkinnedMesh, Texture } from 'three';
+import { Bone, BoxGeometry, BufferAttribute, Group, MeshBasicMaterial, MeshStandardMaterial, Points, ShaderMaterial, Skeleton, SkinnedMesh, Texture } from 'three';
 import { applyRebornSkin, recolorTexel } from '../src/world/render/rebornSkin';
 
 const near = (got: readonly number[], want: readonly number[]): void => {
@@ -45,12 +45,19 @@ function model(width = 1): { root: Group; mesh: SkinnedMesh; material: MeshStand
   geometry.setAttribute('skinIndex', new BufferAttribute(new Uint16Array(count * 4), 4));
   geometry.setAttribute('skinWeight', new BufferAttribute(new Float32Array(count * 4).map((_, i) => (i % 4 === 0 ? 1 : 0)), 4));
   const mesh = new SkinnedMesh(geometry, material);
-  mesh.bind(new Skeleton([new Bone()]));
-  const root = new Group();
-  root.add(mesh);
+  const root = new Group(), bone = new Bone();
+  root.add(bone, mesh);
+  mesh.bind(new Skeleton([bone]));
   return { root, mesh, material };
 }
-const meshes = (root: Group): SkinnedMesh[] => root.children.filter((c): c is SkinnedMesh => c instanceof SkinnedMesh);
+/** Every skinned mesh under `root`; only those that are drawn with `drawn`. */
+function meshes(root: Group, drawn = false): SkinnedMesh[] {
+  const found: SkinnedMesh[] = [];
+  const keep = (object: unknown): void => { if (object instanceof SkinnedMesh) found.push(object); };
+  if (drawn) root.traverseVisible(keep);
+  else root.traverse(keep);
+  return found;
+}
 
 describe('putting the look on a pet\'s model', () => {
   it('gives a small pet a thinner glow and smaller sparkles, and no pet more than the tiger\'s', () => {
@@ -88,13 +95,52 @@ describe('putting the look on a pet\'s model', () => {
   it('adds the aura from B up, with 12 gold sparkles at S, and takes them away', () => {
     for (const [level, shells, sparkles] of [[1, 0, 0], [3, 1, 0], [4, 1, 0], [5, 1, 12]] as const) {
       const { root, mesh } = model();
+      const bare = [...root.children];
       const undo = applyRebornSkin(root, { kind: 0, level });
       expect(meshes(root), `rank ${level}`).toHaveLength(1 + shells);
       for (const shell of meshes(root).filter((m) => m !== mesh)) expect(shell.skeleton).toBe(mesh.skeleton);
       const points = root.children.filter((c): c is Points => c instanceof Points);
       expect(points.reduce((n, p) => n + p.geometry.getAttribute('position').count, 0), `rank ${level}`).toBe(sparkles);
       undo();
-      expect(root.children).toEqual([mesh]);
+      expect(root.children).toEqual(bare);
+      expect(meshes(root)).toEqual([mesh]);
     }
+  });
+
+  it('draws one aura for a model whose detail levels are single meshes (the nine-tail fox), not one a level', () => {
+    const { root, mesh } = model();
+    const lower = model().mesh; // its lod1: hidden, beside the lod0 mesh, until the first `setLevel` takes it off
+    lower.visible = false;
+    root.add(lower);
+    const undo = applyRebornSkin(root, { kind: 3, level: 5 });
+    expect(meshes(root, true)).toHaveLength(2);
+    // the far level shown in its place (`setLevel`): its own aura comes with it, the near one's goes
+    mesh.removeFromParent();
+    lower.visible = true;
+    const far = meshes(root, true);
+    expect(far).toHaveLength(2);
+    expect(far.find((m) => m !== lower)!.skeleton).toBe(lower.skeleton);
+    undo();
+    expect(meshes(root)).toEqual([lower]);
+    expect(meshes(mesh as never)).toEqual([mesh]);
+  });
+
+  it('sizes the glow the same whichever way the pet faces, and compiles one aura shader for it', () => {
+    const worn = (turn: number): unknown => {
+      const { root, mesh } = model(0.4);
+      const holder = new Group();
+      holder.position.set(6900, 100, 3300);
+      holder.rotation.y = turn;
+      holder.add(root);
+      applyRebornSkin(root, { kind: 1, level: 5 });
+      const points = root.children.find((c): c is Points => c instanceof Points)!;
+      const aura = meshes(root).find((m) => m !== mesh)!.material as unknown as MeshBasicMaterial;
+      return {
+        size: ((points.material as ShaderMaterial).uniforms.uSize!.value as number).toFixed(3),
+        at: Array.from(points.geometry.getAttribute('position').array).map((n) => Math.round(n * 100) + 0), // + 0: no -0
+        shader: aura.customProgramCacheKey(),
+      };
+    };
+    for (const turn of [0.4, Math.PI / 4, 2]) expect(worn(turn)).toEqual(worn(0));
   });
 });

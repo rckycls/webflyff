@@ -4,7 +4,7 @@
 // `recolorTexel` is the shader's rule in TypeScript (sRGB, 0-255): keep the two the same.
 
 import {
-  AdditiveBlending, BackSide, Box3, BufferAttribute, BufferGeometry, Color, Mesh, MeshBasicMaterial, Points, SRGBColorSpace,
+  AdditiveBlending, BackSide, Box3, BufferAttribute, BufferGeometry, Color, Matrix4, Mesh, MeshBasicMaterial, Points, SRGBColorSpace,
   ShaderMaterial, SkinnedMesh, Vector2, Vector3,
 } from 'three';
 import type { Material, Object3D, Texture, WebGLProgramParametersWithUniforms, WebGLRenderer } from 'three';
@@ -122,7 +122,8 @@ const AURAS: Readonly<Record<number, { out: number; opacity: number }>> = {
  */
 function auraMaterial(level: number, skin: Material, size: number): MeshBasicMaterial {
   const { opacity } = AURAS[level]!;
-  const out = AURAS[level]!.out * size;
+  // rounded once: the shader's text and its cache key must be the same number
+  const out = (AURAS[level]!.out * size).toFixed(4);
   const [r, g, b] = rankColour(level);
   const material = new MeshBasicMaterial({
     color: new Color().setRGB(r / 255, g / 255, b / 255, SRGBColorSpace), transparent: true, opacity, side: BackSide,
@@ -136,7 +137,7 @@ function auraMaterial(level: number, skin: Material, size: number): MeshBasicMat
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying float vRim;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n  transformed += normalize( normal ) * ${out.toFixed(4)};`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n  transformed += normalize( normal ) * ${out};`)
       .replace('#include <project_vertex>', `#include <project_vertex>
 #ifdef USE_SKINNING
   vRim = abs( dot( normalize( normalMatrix * objectNormal ), normalize( -mvPosition.xyz ) ) );
@@ -155,10 +156,20 @@ function auraMaterial(level: number, skin: Material, size: number): MeshBasicMat
 /** The twinkling gold points round an S pet. */
 export const SPARKLES = 12;
 
-/** The model's box in `root`'s own space. */
-function boxOf(root: Object3D): Box3 {
-  root.updateWorldMatrix(true, true);
-  return new Box3().setFromObject(root).applyMatrix4(root.matrixWorld.clone().invert());
+/**
+ * The box of `meshes` in `root`'s own space. Each mesh's own box, not `Box3.setFromObject`'s: that one lies along the
+ * world's axes, so it grew with the way the pet faced.
+ */
+function boxOf(root: Object3D, meshes: readonly Mesh[]): Box3 {
+  root.updateWorldMatrix(true, false);
+  root.updateMatrixWorld(true); // this one also sets the skinned meshes' inverse matrices, which their boxes are taken with
+  const toRoot = root.matrixWorld.clone().invert(), box = new Box3(), own = new Box3(), matrix = new Matrix4();
+  for (const mesh of meshes) {
+    const holder = mesh instanceof SkinnedMesh ? mesh : mesh.geometry;
+    if (holder.boundingBox === null) holder.computeBoundingBox();
+    box.union(own.copy(holder.boundingBox!).applyMatrix4(matrix.multiplyMatrices(toRoot, mesh.matrixWorld)));
+  }
+  return box;
 }
 
 /**
@@ -229,7 +240,7 @@ export function applyRebornSkin(root: Object3D, look: RebornLook): () => void {
   const undos: Array<() => void> = [];
   const meshes: Mesh[] = [];
   root.traverse((object) => { if (object instanceof Mesh) meshes.push(object); });
-  const box = boxOf(root), size = sizeOf(box);
+  const box = boxOf(root, meshes), size = sizeOf(box);
   const glint = look.level === 5 ? sparkles(box, size) : null;
   const auras: MeshBasicMaterial[] = [];
   for (const mesh of meshes) {
@@ -247,13 +258,11 @@ export function applyRebornSkin(root: Object3D, look: RebornLook): () => void {
     const aura = auraMaterial(look.level, skin, size);
     auras.push(aura);
     const shell = mesh instanceof SkinnedMesh ? new SkinnedMesh(mesh.geometry, aura) : new Mesh(mesh.geometry, aura);
-    shell.position.copy(mesh.position);
-    shell.quaternion.copy(mesh.quaternion);
-    shell.scale.copy(mesh.scale);
     if (shell instanceof SkinnedMesh) shell.bind((mesh as SkinnedMesh).skeleton, (mesh as SkinnedMesh).bindMatrix);
     shell.frustumCulled = false;
     shell.raycast = () => {};
-    (mesh.parent ?? root).add(shell);
+    // under the mesh, not beside it: a detail level may be the mesh itself (the nine-tail fox's), hidden or taken off alone
+    mesh.add(shell);
     undos.push(() => shell.removeFromParent());
   }
   undos.push(() => { for (const aura of auras) aura.dispose(); });
