@@ -3,11 +3,14 @@
 // reborn when its D byte has a second step. The server's side: Source/_Common/PetRebirthRules.h.
 
 import { describe, expect, it } from 'vitest';
+import type { WebItemProp } from '@flyffweb/formats';
 import type { PetData } from '@flyffweb/protocol';
+import { OWN_ICONS } from '../src/world/hud/ownIcons';
 import { itemTooltip } from '../src/world/items/itemTooltip';
 import { miracleOf } from '../src/world/pets/petCare';
 import { availDestParam, availDestParam2, petBuffTooltip, stepValue } from '../src/world/pets/petStatus';
 import { petModelIndex } from '../src/world/pets/raisedPet';
+import { withRebirthIcons } from '../src/world/pets/rebirthIcons';
 import { REBORN_COLOURS, climbStep, isReborn, petGradeLabel, stepsOf } from '../src/world/pets/rebirth';
 import { II_TIGER, MI_TIGER_S, PETS, pet, petData, petItem } from './helpers/petData';
 
@@ -75,5 +78,30 @@ describe('reborn pets (pets/rebirth.ts)', () => {
     expect(lines[old]!.find((run) => run.text === 'Lv3')?.color).toBe(0x007fff);
     expect(lines[old + 1]!.find((run) => run.text === 'Lv4')?.color).toBe(0x3aaaff);
     expect(petBuffTooltip(item, data.itemProps.get(II_TIGER)!, data).slice(-2)).toEqual(['(Lv1/Lv3/Lv5/Lv7/Lv9)', '(Lv1/Lv4)']);
+  });
+});
+
+describe('the scrolls\' own icons (owner 2026-12-17)', () => {
+  const row = (id: number, icon: string): [number, WebItemProp] => [id, { id, name: `Item ${id}`, icon } as WebItemProp];
+
+  it('take the place of the Egg Hatcher\'s and the normal Pet Tamer scrolls\', which keep theirs', () => {
+    const props = withRebirthIcons(new Map([
+      row(21036, 'ui/item/itm_syssysscrpethatch.png'), row(21030, 'ui/item/itm_syssysscrpetmistake.png'),
+      row(20780, 'ui/item/itm_syssysscrpethatch.png'), row(20781, 'ui/item/itm_syssysscrpetmistake.png'),
+      row(20782, 'ui/item/itm_syssysscrpetmiracle.png'),
+    ]));
+    expect([20780, 20781, 20782].map((id) => props.get(id)?.icon)).toEqual([
+      'ui/ownitem/rebirth_scroll.png', 'ui/ownitem/rebirth_blessing.png', 'ui/ownitem/rebirth_chance.png',
+    ]);
+    expect(props.get(20780)?.name).toBe('Item 20780');
+    expect(props.get(21036)?.icon).toBe('ui/item/itm_syssysscrpethatch.png');
+    expect(props.get(21030)?.icon).toBe('ui/item/itm_syssysscrpetmistake.png');
+  });
+
+  it('are pictures the client has, and a catalog without the scrolls stays as it is', () => {
+    for (const name of ['scroll', 'blessing', 'chance']) {
+      expect(OWN_ICONS.get(`ui/ownitem/rebirth_${name}.png`)).toMatch(/items\/rebirth_[a-z]+\.png$/);
+    }
+    expect(withRebirthIcons(new Map()).size).toBe(0);
   });
 });
