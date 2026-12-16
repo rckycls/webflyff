@@ -58,7 +58,7 @@ function setUp(options: { vip?: number; gold?: number; registered?: number | nul
     shop.press(7);
     shop.apply({ type: 'stallItems', stallId: 7, owner: 'Ana', title: 'Cheap swords', goods: [good] });
   };
-  return { shop, host, self, figures, book, show, cardButton, card: () => card, taken: () => { registered = 0; } };
+  return { shop, host, self, figures, book, show, cardButton, card: () => card, taken: () => { registered = 0; }, shut: () => { registered = null; } };
 }
 
 const padKey = (window: HTMLElement, key: string): void => window.querySelector<HTMLButtonElement>(`[data-pad-key="${key}"]`)!.click();
@@ -124,13 +124,13 @@ describe("a stall's window", () => {
     expect(shop.window.isOpen).toBe(false);
   });
 
-  it('buys by slot and item id, and refuses without the penya', () => {
+  it('buys by slot and item id at the price shown, and refuses without the penya', () => {
     const { shop, host, show, cardButton } = setUp();
     show();
     cardButton('buy');
     expect(shop.buyPad.isOpen).toBe(true);
     shop.buy(1); // the keypad's OK
-    expect(host.send).toHaveBeenLastCalledWith({ op: 'buy', stallId: 7, slot: 2, itemId: SWORD, count: 1 });
+    expect(host.send).toHaveBeenLastCalledWith({ op: 'buy', stallId: 7, slot: 2, itemId: SWORD, count: 1, price: 5_000_000, currency: 0 });
   });
 
   it('says it when the penya is short, and sends nothing', () => {
@@ -241,6 +241,31 @@ describe('Set up stall', () => {
     taken();
     shop.apply({ type: 'stallMine', mine });
     expect(host.closeShopWindow).toHaveBeenCalled();
+  });
+
+  it('forgets a refused set up with the shop window shut, or with an old stall opened again', () => {
+    const mine: MyStall = {
+      state: 'open', character: '', secondsLeft: -1, slots: 20, goods: [good], penya: 0, perin: 0, chips: 0, sales: [], offers: [],
+    };
+    const shut = setUp({ registered: 2 });
+    shut.shop.setUp();
+    button(shut.shop.setUpWindow.element, 'ok').click();
+    shut.shut();
+    shut.shop.step();
+    shut.taken(); // opened later, with nothing registered yet
+    shut.shop.apply({ type: 'stallMine', mine });
+    expect(shut.host.closeShopWindow).not.toHaveBeenCalled();
+
+    const again = setUp({ registered: 2 });
+    again.shop.setUp();
+    button(again.shop.setUpWindow.element, 'ok').click();
+    again.taken();
+    again.book.apply({ type: 'stallMine', mine: { ...mine, state: 'closed' } });
+    again.shop.toggleMine();
+    button(again.shop.mine.element, 'open-again').click();
+    expect(again.host.send).toHaveBeenLastCalledWith({ op: 'open' });
+    again.shop.apply({ type: 'stallMine', mine });
+    expect(again.host.closeShopWindow).not.toHaveBeenCalled();
   });
 });
 

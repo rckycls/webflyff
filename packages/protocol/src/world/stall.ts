@@ -5,7 +5,8 @@
 //   packet    PACKETTYPE_STALL 0x8FFF01D0, web client -> World: BYTE op, then its fields
 //               1 set up     string title, DWORD avatar item id (0: a copy of the owner)
 //               2 view       DWORD stall
-//               3 buy        DWORD stall, BYTE slot, DWORD item id, WORD num
+//               3 buy        DWORD stall, BYTE slot, DWORD item id, WORD num, DWORD price, BYTE currency (as shown to the
+//                            buyer: refused if they changed)
 //               4 offer      DWORD stall, BYTE slot, DWORD item id, DWORD penya, DWORD perin, DWORD chips
 //               5 my stall   6 collect   7 take down   8 take back (BYTE slot)   9 open again
 //   snapshot  SNAPSHOTTYPE_STALL 0x9A40, World -> web client, under the player's own id: BYTE kind, then
@@ -120,7 +121,7 @@ export type StallMessage =
 export type StallOp =
   | { op: 'setUp'; title: string; avatarItem: number }
   | { op: 'view'; stallId: number }
-  | { op: 'buy'; stallId: number; slot: number; itemId: number; count: number }
+  | { op: 'buy'; stallId: number; slot: number; itemId: number; count: number; price: number; currency: number }
   | { op: 'offer'; stallId: number; slot: number; itemId: number; penya: number; perin: number; chips: number }
   | { op: 'mine' }
   | { op: 'collect' }
@@ -155,7 +156,8 @@ export function encodeStall(request: StallOp): Uint8Array {
       break;
     case 'buy':
       w.u32(dword(request.stallId, 'stall')).u8(slotIn(request.slot)).u32(dword(request.itemId, 'item'))
-        .u16(integer(request.count, 1, 0x7fff, 'quantity'));
+        .u16(integer(request.count, 1, 0x7fff, 'quantity')).u32(dword(request.price, 'price'))
+        .u8(integer(request.currency, 0, 2, 'currency'));
       break;
     case 'offer':
       w.u32(dword(request.stallId, 'stall')).u8(slotIn(request.slot)).u32(dword(request.itemId, 'item'))
@@ -177,7 +179,9 @@ export function readStallPacket(r: ArReader): StallPacket {
   switch (op) {
     case 'setUp': request = { op, title: r.string(MAX_VENDORNAME), avatarItem: r.u32() }; break;
     case 'view': request = { op, stallId: r.u32() }; break;
-    case 'buy': request = { op, stallId: r.u32(), slot: r.u8(), itemId: r.u32(), count: r.u16() }; break;
+    case 'buy':
+      request = { op, stallId: r.u32(), slot: r.u8(), itemId: r.u32(), count: r.u16(), price: r.u32(), currency: r.u8() };
+      break;
     case 'offer':
       request = { op, stallId: r.u32(), slot: r.u8(), itemId: r.u32(), penya: r.u32(), perin: r.u32(), chips: r.u32() };
       break;

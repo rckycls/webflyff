@@ -89,6 +89,19 @@ describe('the stall figures', () => {
     expect(drawn()).toHaveLength(30);
   });
 
+  it('keeps a drawn figure on a phone until another is clearly nearer', () => {
+    const stalls = Array.from({ length: 31 }, (_, i) => figure(i + 1, { pos: [100 + i * 3, 0, 100] }));
+    const layer = layerOf(true);
+    layer.sync(stalls, [100, 0, -100]);
+    // to and fro over the middle: the first and the last are nearly as far
+    for (const x of [46, 44, 46, 44]) layer.sync(stalls, [100 + x, 0, -100]);
+    expect(looks).toHaveLength(30);
+    expect(drawn()).not.toContain('mover 31');
+    layer.sync(stalls, [100 + 70, 0, -100]);
+    expect(drawn()).toContain('mover 31');
+    expect(drawn()).not.toContain('mover 1');
+  });
+
   it('draws every figure off a phone', () => {
     layerOf().sync(Array.from({ length: 35 }, (_, i) => figure(i + 1)), [100, 0, -100]);
     expect(drawn()).toHaveLength(35);

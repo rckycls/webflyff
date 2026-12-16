@@ -7450,10 +7450,6 @@ this.follow(world, stage);
     if (this.world?.movers.get(id)?.act.isFlying() !== true) this.attackLoop?.followTo(id);
   }
 
-  /**
-   * 2026-11-10: the personal shop and what it asks of the screen: the packets, the bag (held items, its phone tap-to-pick),
-   * the boxes, the windows that keep it shut, the name rules and the APP_VENDOR tooltip.
-   */
   /** custom (owner 2026-12-16, vendor-stall): the stall figures and their signs, for this world. */
   private makeStallLayer(doc: Document): StallLayer {
     const services = this.services!;
@@ -7520,6 +7516,10 @@ this.follow(world, stage);
     });
   }
 
+  /**
+   * 2026-11-10: the personal shop and what it asks of the screen: the packets, the bag (held items, its phone tap-to-pick),
+   * the boxes, the windows that keep it shut, the name rules and the APP_VENDOR tooltip.
+   */
   private makePersonalShop(inventoryWindow: InventoryWindow, messageBox: MessageBox, doc: Document): PersonalShop {
     const session = this.session;
     const send = (bytes: () => Uint8Array): void => session.sendVendor(bytes());

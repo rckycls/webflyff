@@ -94,7 +94,10 @@ export class StallShop {
       collect: () => host.send({ op: 'collect' }),
       takeDown: () => host.box('Take your stall down? Unsold items and money come back to you.', 'okCancel',
         () => host.send({ op: 'takeDown' })),
-      openAgain: () => host.send({ op: 'open' }),
+      openAgain: () => {
+        this.settingUp = false; // a set up refused before: this is another stall's answer
+        host.send({ op: 'open' });
+      },
       whisper: (name) => host.whisper(name),
     }, data, doc);
   }
@@ -137,6 +140,7 @@ export class StallShop {
 
   /** Each rules step: the walk to a stall, ended as the walk to a seller's is (`PersonalShop.stepApproach`). */
   step(): void {
+    if (this.settingUp && this.host.registered() === null) this.settingUp = false; // the shop window went: nothing to close
     const id = this.approaching;
     if (id === null) return;
     const own = this.host.self();
@@ -279,7 +283,10 @@ export class StallShop {
       refusal = this.host.data.texts.get('TID_GAME_LACKMONEY')?.text ?? 'You do not have enough Penya.';
     }
     if (refusal !== null) { this.host.box(refusal, 'ok', () => {}); return; }
-    this.host.send({ op: 'buy', stallId: this.shown, slot: good.slot, itemId: good.item.itemId, count: pieces });
+    this.host.send({
+      op: 'buy', stallId: this.shown, slot: good.slot, itemId: good.item.itemId, count: pieces, price: good.price,
+      currency: good.currency,
+    });
     this.buyPad.close();
   }
 

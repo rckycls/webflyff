@@ -20,6 +20,8 @@ import { WorldState } from '../WorldState';
 
 /** The most figures a phone draws; the stalls farther than these are their signs alone. */
 const PHONE_FIGURES = 30;
+/** A figure drawn already counts as this much nearer (of the distance squared), so two about as far do not take turns. */
+const DRAWN_KEEPS = 0.8;
 /** Where the sign of a stall with no figure drawn hangs: a player's head (metres). */
 const HEAD_HEIGHT = 1.8;
 
@@ -125,12 +127,12 @@ export class StallLayer {
     this.deps.signs.update(camera, canvas, layer, (stallId) => this.placeOf(stallId));
   }
 
-  /** The stall under a press at (`clientX`, `clientY`): on its sign, else on its figure; null for none. */
   /** The stall whose sign is under the page's point. */
   signAt(clientX: number, clientY: number): number | null {
     return this.deps.signs.at(clientX, clientY);
   }
 
+  /** The stall under a press at (`clientX`, `clientY`): on its sign, else on its figure; null for none. */
   pick(clientX: number, clientY: number): number | null {
     const onSign = this.deps.signs.at(clientX, clientY);
     if (onSign !== null) return onSign;
@@ -159,7 +161,8 @@ export class StallLayer {
     if (!this.deps.phone || stalls.length <= PHONE_FIGURES) return new Set(stalls.map((figure) => figure.stallId));
     const away = (figure: StallFigure): number => {
       const [x, y, z] = toWebPosition(figure.pos);
-      return (x - focus[0]) ** 2 + (y - focus[1]) ** 2 + (z - focus[2]) ** 2;
+      const squared = (x - focus[0]) ** 2 + (y - focus[1]) ** 2 + (z - focus[2]) ** 2;
+      return this.shown.get(figure.stallId)?.drawn === true ? squared * DRAWN_KEEPS : squared;
     };
     return new Set([...stalls].sort((a, b) => away(a) - away(b)).slice(0, PHONE_FIGURES).map((figure) => figure.stallId));
   }

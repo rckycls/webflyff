@@ -94,7 +94,8 @@ describe('the stall packet', () => {
   const ops: [StallOp, Uint8Array][] = [
     [{ op: 'setUp', title: 'Cheap potions', avatarItem: 20790 }, sent(1, (w) => w.string('Cheap potions').u32(20790))],
     [{ op: 'view', stallId: 7 }, sent(2, (w) => w.u32(7))],
-    [{ op: 'buy', stallId: 7, slot: 3, itemId: 2800, count: 5 }, sent(3, (w) => w.u32(7).u8(3).u32(2800).u16(5))],
+    [{ op: 'buy', stallId: 7, slot: 3, itemId: 2800, count: 5, price: 900, currency: 2 },
+      sent(3, (w) => w.u32(7).u8(3).u32(2800).u16(5).u32(900).u8(2))],
     [{ op: 'offer', stallId: 7, slot: 3, itemId: 2800, penya: 1000, perin: 2, chips: 3 },
       sent(4, (w) => w.u32(7).u8(3).u32(2800).u32(1000).u32(2).u32(3))],
     [{ op: 'mine' }, sent(5)],
@@ -115,7 +116,7 @@ describe('the stall packet', () => {
 
   it('refuses a slot, a count or an amount that does not fit its field', () => {
     expect(() => encodeStall({ op: 'takeBack', slot: 20 })).toThrow(RangeError);
-    expect(() => encodeStall({ op: 'buy', stallId: 7, slot: 0, itemId: 1, count: 0 })).toThrow(RangeError);
+    expect(() => encodeStall({ op: 'buy', stallId: 7, slot: 0, itemId: 1, count: 0, price: 1, currency: 0 })).toThrow(RangeError);
     expect(() => encodeStall({ op: 'offer', stallId: 7, slot: 0, itemId: 1, penya: -1, perin: 0, chips: 0 })).toThrow(RangeError);
   });
 });
