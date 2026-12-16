@@ -15,7 +15,7 @@ import type { Mover } from '../src/world/WorldState';
 
 const art: UiArt = { url: (key) => `/assets/${key}`, sheets: null };
 const SWORD = 21;
-const KEEPER = 20781;
+const KEEPER = 20791;
 
 const figure = (stallId: number, pos: Vec3): StallFigure => ({
   stallId, owner: 'Ana', title: 'Cheap swords', pos, angle: 0, avatar: 0,

@@ -92,7 +92,7 @@ describe('the stall packet', () => {
     fields(new ArWriter().u32(DPID_UNKNOWN).u32(0x8fff01d0).u8(op)).toBytes();
 
   const ops: [StallOp, Uint8Array][] = [
-    [{ op: 'setUp', title: 'Cheap potions', avatarItem: 20780 }, sent(1, (w) => w.string('Cheap potions').u32(20780))],
+    [{ op: 'setUp', title: 'Cheap potions', avatarItem: 20790 }, sent(1, (w) => w.string('Cheap potions').u32(20790))],
     [{ op: 'view', stallId: 7 }, sent(2, (w) => w.u32(7))],
     [{ op: 'buy', stallId: 7, slot: 3, itemId: 2800, count: 5 }, sent(3, (w) => w.u32(7).u8(3).u32(2800).u16(5))],
     [{ op: 'offer', stallId: 7, slot: 3, itemId: 2800, penya: 1000, perin: 2, chips: 3 },

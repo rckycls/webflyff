@@ -24,8 +24,8 @@ import type { Mover } from '../WorldState';
 import type { StallBook } from './stallBook';
 
 /** The stall keeper items (`VendorStallRules.h`, `IsAvatarItem`). */
-const FIRST_KEEPER = 20780;
-const LAST_KEEPER = 20782;
+const FIRST_KEEPER = 20790;
+const LAST_KEEPER = 20792;
 /** The slots and the hours a day of VIP 0 to 4; 0 hours is no limit. */
 const SLOTS: readonly number[] = [0, 4, 8, 12, 20];
 const HOURS: readonly number[] = [0, 10, 14, 18, 0];
