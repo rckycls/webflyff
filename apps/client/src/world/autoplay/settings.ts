@@ -48,6 +48,11 @@ export interface AutoPlaySettings {
     buffs: number[];
     resurrect: boolean;
   };
+  /**
+   * 2026-12-16 (owner, "add autoplay instant convert penya to perin (Add threshold)"): the carried penya at `at` or more
+   * goes to Perins while Auto Play runs (controller.ts `stepPenya`).
+   */
+  penya: { convert: boolean; at: number };
   /** Which mode the AUTO button starts: the one last started. */
   mode: 'farm' | 'support';
   /**
@@ -69,6 +74,8 @@ export type BuffEntry = AutoPlaySettings['skills']['buffs'][number];
 export const RADIUS = { min: 5, max: 60, step: 5, initial: 15 } as const;
 export const BELOW = { min: 10, max: 90, step: 5 } as const;
 export const STOP_AFTER = { min: 60, max: 720, step: 60 } as const;
+/** The auto convert's threshold: a Perin (`PERIN_VALUE`) up to 2,000,000,000, a Perin at a time. */
+export const PENYA_AT = { min: 100_000_000, max: 2_000_000_000, step: 100_000_000, initial: 1_000_000_000 } as const;
 export const MAX_READY = 4;
 export const MAX_BUFFS = 8;
 export const MAX_ONLY = 16;
@@ -94,6 +101,7 @@ export function defaultSettings(): AutoPlaySettings {
     },
     skills: { actionSlot: true, ready: [], buffs: [] },
     support: { partnerPlayerId: 0, partnerName: '', heals: [], partnerBelow: 70, selfBelow: 50, buffs: [], resurrect: true },
+    penya: { convert: false, at: PENYA_AT.initial },
     mode: 'farm',
   };
 }
@@ -150,6 +158,9 @@ export function clampSettings(raw: unknown): AutoPlaySettings {
   out.partnerBelow = stepped(support.partnerBelow, BELOW.min, BELOW.max, BELOW.step, out.partnerBelow);
   out.selfBelow = stepped(support.selfBelow, BELOW.min, BELOW.max, BELOW.step, out.selfBelow);
   if (typeof support.resurrect === 'boolean') out.resurrect = support.resurrect;
+  const penya = isObject(raw.penya) ? raw.penya : {};
+  if (typeof penya.convert === 'boolean') s.penya.convert = penya.convert;
+  s.penya.at = stepped(penya.at, PENYA_AT.min, PENYA_AT.max, PENYA_AT.step, PENYA_AT.initial);
   if (raw.mode === 'support') s.mode = 'support';
   return s;
 }

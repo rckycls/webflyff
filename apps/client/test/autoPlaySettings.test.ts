@@ -184,3 +184,21 @@ describe('Auto Play settings: the hunting centre (owner 2026-11-18)', () => {
     expect(clampSettings(raw).farm.center).toBe('lastKill');
   });
 });
+
+// custom (owner 2026-12-16): auto convert Penya to Perin, off until switched on
+describe('Auto Play settings: auto convert Penya to Perin', () => {
+  const penya = (value: unknown) => clampSettings({ ...defaultSettings(), penya: value }).penya;
+
+  it('is off, at 1,000,000,000, for new and for older stored settings', () => {
+    expect(defaultSettings().penya).toEqual({ convert: false, at: 1_000_000_000 });
+    const { penya: _, ...older } = defaultSettings();
+    expect(clampSettings(older).penya).toEqual({ convert: false, at: 1_000_000_000 });
+  });
+
+  it('keeps the switch and the threshold, in steps of 100,000,000 from one Perin to 2,000,000,000', () => {
+    expect(penya({ convert: true, at: 300_000_000 })).toEqual({ convert: true, at: 300_000_000 });
+    expect([penya({ at: 1 }).at, penya({ at: 249_000_000 }).at, penya({ at: 9e12 }).at, penya({ at: 'x' }).at])
+      .toEqual([100_000_000, 200_000_000, 2_000_000_000, 1_000_000_000]);
+    expect(penya({ convert: 'yes' }).convert).toBe(false);
+  });
+});

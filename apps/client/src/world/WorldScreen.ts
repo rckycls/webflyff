@@ -2946,7 +2946,8 @@ export class WorldScreen {
         sort: () => { if (!this.tradeLimit()) this.session.sendVipSortInventory(); },
         perin: () => { if (!this.tradeLimit()) this.session.sendVipPerinConvert(); },
         // custom (owner 2026-12-09, "instead of saying "5 uses a day" just saying "Uses left: 5""): the World's count
-        usesLeft: (button) => this.vipBagUses.left(button, vipLevelOf(this.world?.self()?.added.player?.authorization ?? 0), performance.now()),
+        usesLeft: (button) => button === 'perin' ? this.perinUsesLeft()
+          : this.vipBagUses.left(button, vipLevelOf(this.world?.self()?.added.player?.authorization ?? 0), performance.now()),
       },
       drop: (id, count) => {
         if (this.dialog?.frame.isOpen === true) return; // no drop while the dialogue is open (DPClient.cpp:9378-9382)
@@ -3212,6 +3213,7 @@ export class WorldScreen {
       showSaver: () => { this.autoPlayWindow?.frame.close(); this.saverScreen?.show(); },
       monstersNear: () => this.autoPlayMonstersNear(),
       usage: () => autoPlayLimit.state, // custom (owner 2026-11-17): the weekly hours
+      perinUsesLeft: () => this.perinUsesLeft(), // 2026-12-16 (autoplay-perin)
       monsterName: (index) => this.data?.movers.get(index)?.name ?? String(index),
       // 2026-11-17 (owner): Support mode's partner, the player targeted now (not oneself)
       targetPlayer: () => {
@@ -4474,6 +4476,11 @@ export class WorldScreen {
     const limit = GLOW_LIMITS[this.pointerKind()][this.gameOptions.crowd] + (found.some(([, rank]) => rank < 0) ? 1 : 0);
     if (found.length > limit) found.sort((a, b) => a[1] - b[1]);
     this.setGlows.tick(found.slice(0, limit).map(([mover]) => mover));
+  }
+
+  /** The bag's Penya -> Perin uses left today, as the World counts them (vipBagUses.ts). */
+  private perinUsesLeft(): number | null | undefined {
+    return this.vipBagUses.left('perin', vipLevelOf(this.world?.self()?.added.player?.authorization ?? 0), performance.now());
   }
 
   /**
@@ -6527,6 +6534,14 @@ this.follow(world, stage);
       // custom (owner 2026-11-17): the weekly hours, counted by the web service (autoplay/usageLimit.ts)
       usageLeftMin: () => autoPlayLimit.leftMin(),
       usageTick: (ms) => void autoPlayLimit.tick(ms),
+      // 2026-12-16 (autoplay-perin): the bag's Penya -> Perin button, pressed by Auto Play; the World drops it in a trade or a shop
+      gold: () => own()?.gold ?? 0,
+      perinUsesLeft: () => this.perinUsesLeft(),
+      convertPenya: () => {
+        if (this.tradeHud?.windowOpen === true || this.personalShop?.isOpen === true) return false;
+        this.session.sendVipPerinConvert();
+        return true;
+      },
       resurrectSkill: () => {
         const index = this.own?.skills.findIndex((slot) => slot.skill === Si.ASS_HEAL_RESURRECTION && slot.level > 0) ?? -1;
         return index >= 0 ? index : null;

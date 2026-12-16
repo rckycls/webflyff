@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { InventoryItem, Vec3 } from '@flyffweb/protocol';
-import { AutoPlay } from '../src/world/autoplay/controller';
+import { AutoPlay, PENYA_AGAIN_MS } from '../src/world/autoplay/controller';
 import type { AutoPlayHooks } from '../src/world/autoplay/controller';
 import type { Gauges } from '../src/world/autoplay/potions';
 import { defaultSettings } from '../src/world/autoplay/settings';
@@ -66,6 +66,11 @@ function world() {
     party: new Set<number>(),
     noMp: new Set<number>(),
     skillRows: new Map<number, { id: number; name: string; exeTarget: number; useChance: number }>(),
+    // 2026-12-16 (autoplay-perin): the carried penya, the bag button's uses left and the converts sent
+    gold: 0,
+    perinUses: undefined as number | null | undefined,
+    perinBusy: false,
+    converts: 0,
   };
   const hooks: AutoPlayHooks = {
     now: () => state.now,
@@ -117,6 +122,9 @@ function world() {
     supportSkill: (i) => state.skillRows.get(i),
     usageLeftMin: () => state.left,
     usageTick: (ms) => { state.usageTicks++; state.usageMs.push(ms); },
+    gold: () => state.gold,
+    perinUsesLeft: () => state.perinUses,
+    convertPenya: () => { if (state.perinBusy) return false; state.converts++; return true; },
   };
   return { state, hooks };
 }
@@ -1394,5 +1402,113 @@ describe('AutoPlay controller: the target kept on the way (owner bug, 2026-11-30
     wanderer.pos[0] = 21;
     run(play2, stray.state, 1);
     expect(stray.state.engaged).toEqual([41, 42]);
+  });
+});
+
+// custom (owner 2026-12-16, "add autoplay instant convert penya to perin (Add threshold) and only works when autplay is
+// started"): the carried penya at the threshold goes to Perins by the bag button's own packet, only while Auto Play runs.
+describe('AutoPlay: auto convert Penya to Perin', () => {
+  const M = 1_000_000;
+  const convertOn = (at = 500 * M): AutoPlaySettings => {
+    const s = defaultSettings();
+    s.penya = { convert: true, at };
+    return s;
+  };
+  const rig = (settings = convertOn()) => {
+    const { state, hooks } = world();
+    return { state, play: new AutoPlay(hooks, settings) };
+  };
+
+  it('converts as soon as the penya reaches the threshold, not below it', () => {
+    const { state, play } = rig();
+    play.start();
+    state.gold = 499 * M;
+    run(play, state, 3);
+    expect(state.converts).toBe(0);
+    state.gold = 500 * M;
+    run(play, state, 1);
+    expect(state.converts).toBe(1);
+  });
+
+  it('does nothing until Auto Play is started, and nothing after it stops', () => {
+    const { state, play } = rig();
+    state.gold = 900 * M;
+    run(play, state, 3);
+    expect(state.converts).toBe(0);
+    play.start();
+    play.stop('you took control');
+    run(play, state, 3);
+    expect(state.converts).toBe(0);
+  });
+
+  it('does nothing with the option off', () => {
+    const s = convertOn();
+    s.penya.convert = false;
+    const { state, play } = rig(s);
+    state.gold = 900 * M;
+    play.start();
+    run(play, state, 3);
+    expect(state.converts).toBe(0);
+  });
+
+  it('converts in Support mode too', () => {
+    const s = convertOn();
+    s.support.partnerPlayerId = 501;
+    const { state, play } = rig(s);
+    state.gold = 900 * M;
+    play.startSupport();
+    run(play, state, 1);
+    expect(state.converts).toBe(1);
+  });
+
+  it('waits for the answer, and goes again at once after a convert went through', () => {
+    const { state, play } = rig();
+    state.gold = 550 * M;
+    play.start();
+    run(play, state, 30);
+    expect(state.converts).toBe(1);
+    state.gold = 50 * M; // the World took the 500,000,000
+    run(play, state, 1);
+    state.gold = 500 * M;
+    run(play, state, 1);
+    expect(state.converts).toBe(2);
+  });
+
+  it('tries again a minute later when the penya did not move (no bag room, say)', () => {
+    const { state, play } = rig();
+    state.gold = 550 * M;
+    play.start();
+    run(play, state, 1);
+    state.now += PENYA_AGAIN_MS - 1000;
+    run(play, state, 1);
+    expect(state.converts).toBe(1);
+    state.now += 1000;
+    run(play, state, 1);
+    expect(state.converts).toBe(2);
+  });
+
+  it('sends nothing with no use left today, saying so once', () => {
+    const { state, play } = rig();
+    state.gold = 900 * M;
+    state.perinUses = 0;
+    play.start();
+    run(play, state, 30);
+    expect(state.converts).toBe(0);
+    expect(state.said.filter((t) => t === 'Auto convert: no Penya to Perin uses left today.')).toHaveLength(1);
+    state.perinUses = 5; // the day turned
+    run(play, state, 1);
+    expect(state.converts).toBe(1);
+  });
+
+  it('waits out a trade or an own shop, then converts', () => {
+    const { state, play } = rig();
+    state.gold = 900 * M;
+    state.perinBusy = true;
+    play.start();
+    run(play, state, 3);
+    expect(state.converts).toBe(0);
+    state.perinBusy = false;
+    run(play, state, 1);
+    expect(state.converts).toBe(1);
   });
 });

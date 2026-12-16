@@ -290,3 +290,36 @@ test.describe('Auto Play Support: a buffer\'s buffs (autoplay-support-16)', () =
   });
 
 });
+
+// custom (owner 2026-12-16, "add autoplay instant convert penya to perin (Add threshold) and only works when autplay is
+// started"): the Farm tab's switch and threshold, and the bag button's VIP_PERIN_CONVERT sent only once Auto Play runs.
+test('Auto Play: auto convert Penya to Perin converts only once Auto Play is started', async ({ page, isMobile }, info) => {
+  const VIP_PERIN_CONVERT = 0x8fff0103;
+  const own = newVagrantOwn();
+  own.gold = 950_000_000;
+  const script = createWorldScript({
+    playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE,
+    self: writeAddSelf(SELF_ID, { ...self, player: { ...SELF_PLAYER, own } }), others: [writeAddMonster(MONSTER_ID, aibatt)],
+  });
+  const gateway = await playGateway(page, script);
+  await enterFlaris(page);
+  await openAutoPlay(page);
+  const autoWindow = page.locator('.hud-auto-play');
+  const card = autoWindow.locator('.auto-card-penya');
+  const option = card.getByRole('checkbox', { name: 'Auto convert Penya to Perin' });
+  if (isMobile) await option.tap();
+  else await option.click();
+  const lower = card.getByRole('button', { name: 'Threshold lower' });
+  if (isMobile) await lower.tap();
+  else await lower.click();
+  await expect(card.locator('.auto-penya-at')).toHaveText('900M');
+  await card.scrollIntoViewIfNeeded();
+  await autoWindow.screenshot({ path: info.outputPath(`auto-play-perin-${isMobile ? 'phone' : 'desktop'}.png`) });
+  // the switch and the threshold are on and reached, but Auto Play is not started: nothing is sent
+  await page.waitForTimeout(1500);
+  expect(sentOf(gateway, VIP_PERIN_CONVERT)).toHaveLength(0);
+  await runBar(page).getByRole('button', { name: 'Start', exact: true }).click();
+  await expect.poll(() => sentOf(gateway, VIP_PERIN_CONVERT).length, ON_FRAMES).toBe(1);
+  await autoWindow.screenshot({ path: info.outputPath(`auto-play-perin-running-${isMobile ? 'phone' : 'desktop'}.png`) });
+  expect((await page.evaluate(() => window.__client!.stats())).errors).toEqual([]);
+});
