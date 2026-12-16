@@ -32,8 +32,63 @@ describe('the reborn tiger\'s colours', () => {
     near(recolorTexel([60, 52, 40], [0.7, 0.7], 0, 5), [235, 194, 89]);
   });
 
-  it('leaves a kind with no rule yet as it is', () => {
-    expect(recolorTexel([200, 170, 80], [0.7, 0.7], 3, 5)).toEqual([200, 170, 80]);
+  it('leaves a kind with no rule as it is', () => {
+    expect(recolorTexel([200, 170, 80], [0.7, 0.7], 7, 5)).toEqual([200, 170, 80]);
+  });
+});
+
+// The numbers are the approved sheets' script's (other-pets-rules.ts, beside the sheets), not this rule's own.
+describe('the other reborn pets\' colours, as on the sheets the owner approved', () => {
+  type Texel = [string, readonly number[], { d?: readonly number[]; a?: readonly number[]; s?: readonly number[] }];
+  const PETS: ReadonlyArray<[string, number, Texel[]]> = [
+    ['lion', 1, [
+      ['the mane', [200, 90, 40], { d: [184, 244, 215], a: [255, 184, 191], s: [32, 28, 30] }],
+      ['the dark body', [50, 45, 45], { s: [233, 188, 72] }],
+      ['yellow is not its mane', [200, 190, 60], {}],
+    ]],
+    ['rabbit', 2, [
+      ['the pink patches', [230, 90, 120], { d: [92, 230, 163], a: [255, 92, 108], s: [60, 34, 20] }],
+      ['the white fur', [235, 232, 230], { s: [237, 198, 101] }],
+      ['the dark eye', [60, 55, 55], {}],
+    ]],
+    ['nine-tail fox', 3, [
+      ['the white fur', [235, 235, 240], { d: [135, 224, 180], a: [240, 135, 145], s: [238, 201, 108] }],
+      ['the grey paws and tail marks', [110, 110, 150], { d: [54, 224, 141], a: [255, 54, 74], s: [81, 51, 19] }],
+      ['the red eye', [200, 30, 30], {}],
+    ]],
+    ['dragon', 4, [
+      ['the red scales', [200, 90, 40], { d: [184, 244, 215], a: [255, 184, 191], s: [32, 28, 30] }],
+      ['the dark body', [50, 45, 45], { s: [233, 188, 72] }],
+    ]],
+    ['griffin', 5, [
+      ['its yellow too', [200, 190, 60], { d: [184, 244, 215], a: [255, 184, 191], s: [32, 28, 30] }],
+      ['the dark body', [50, 45, 45], { s: [233, 188, 72] }],
+    ]],
+    ['unicorn', 6, [
+      ['the brown coat', [190, 110, 70], { d: [105, 232, 170], a: [255, 105, 119], s: [241, 213, 140] }],
+      ['the white mane', [235, 235, 240], {}],
+      ['the blue eye', [60, 110, 200], {}],
+    ]],
+  ];
+  for (const [name, kind, texels] of PETS) {
+    it(name, () => {
+      for (const [, rgb, { d, a, s }] of texels) {
+        near(recolorTexel(rgb, [0.2, 0.2], kind, 1), d ?? rgb);
+        near(recolorTexel(rgb, [0.2, 0.2], kind, 4), a ?? rgb);
+        near(recolorTexel(rgb, [0.2, 0.2], kind, 5), s ?? rgb);
+      }
+    });
+  }
+
+  it('wears the recoloured skin on every kind, told which pet it is', () => {
+    for (let kind = 0; kind <= 6; kind++) {
+      const { root, mesh, material } = model();
+      applyRebornSkin(root, { kind, level: 1 });
+      expect(mesh.material, `kind ${kind}`).not.toBe(material);
+      const shader = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: '', fragmentShader: '' };
+      (mesh.material as MeshStandardMaterial).onBeforeCompile(shader as never, undefined as never);
+      expect(shader.uniforms.uRebornKind?.value).toBe(kind);
+    }
   });
 });
 

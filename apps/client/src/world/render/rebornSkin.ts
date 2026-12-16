@@ -17,9 +17,6 @@ export interface RebornLook {
 }
 
 type Rgb = [number, number, number];
-/** The kinds with a colour rule; the others are added as the owner approves their shade sheets. 0: the white tiger. */
-const RECOLOURED: ReadonlySet<number> = new Set([0]);
-
 const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 const mix = (a: readonly number[], b: readonly number[], t: number): Rgb =>
   [0, 1, 2].map((i) => a[i]! + (b[i]! - a[i]!) * t) as Rgb;
@@ -31,39 +28,145 @@ function rankColour(level: number): readonly [number, number, number] {
   return REBORN_COLOURS[level as 1 | 2 | 3 | 4 | 5] ?? REBORN_COLOURS[1];
 }
 
+/** A texel of the skin: its hue (degrees), chroma and brightest channel (sRGB, 0-255), `l` its brightness (0-1), its place. */
+interface Texel {
+  h: number;
+  ch: number;
+  max: number;
+  l: number;
+  uv: readonly [number, number];
+}
+/** What a texel turns towards at a rank, and how far (0-1); null leaves it. */
+type Rule = (texel: Texel, level: number) => readonly [colour: Rgb, weight: number] | null;
+
+const GOLD = rankColour(5);
+const gold = (lift: number): Rgb => ramp(GOLD, clamp01(lift));
+/** Whether hue `h` is from `a` to `b`, through 360 when `a` is the bigger. */
+const between = (h: number, a: number, b: number): boolean => (a <= b ? h >= a && h <= b : h >= a || h <= b);
+
 /**
  * The white tiger's rule. D to A: the gold stripes (hue 27-75) take the rank's colour, and the blue eyes (in the skin's
  * top left corner); the black fur, the mouth and the claws stay. S: the dark body turns gold and the stripes dark.
  */
-export function recolorTexel(rgb: readonly number[], uv: readonly [number, number], kind: number, level: number): Rgb {
-  const same: Rgb = [rgb[0]!, rgb[1]!, rgb[2]!];
-  if (!RECOLOURED.has(kind)) return same;
-  const [r, g, b] = same;
-  const max = Math.max(r, g, b), ch = max - Math.min(r, g, b);
-  let h = 0;
-  if (ch > 0) h = 60 * (max === r ? (((g - b) / ch) % 6 + 6) % 6 : max === g ? (b - r) / ch + 2 : (r - g) / ch + 4);
+const tiger: Rule = ({ h, ch, max, l, uv }, level) => {
   const stripe = h >= 27 && h <= 75 ? clamp01((ch - 12) / 40) : 0;
-  const l = clamp01((max / 255) * 1.12);
-  const round = (c: Rgb): Rgb => c.map(Math.round) as Rgb;
   if (level < 5) {
-    if (stripe > 0) return round(mix(same, ramp(rankColour(level), clamp01(l * 1.08)), stripe));
-    if (h >= 180 && h <= 235 && ch > 40 && uv[0] < 0.35 && uv[1] < 0.35) return round(ramp(rankColour(level), l));
-    return same;
+    if (stripe > 0) return [ramp(rankColour(level), clamp01(l * 1.08)), stripe];
+    return h >= 180 && h <= 235 && ch > 40 && uv[0] < 0.35 && uv[1] < 0.35 ? [ramp(rankColour(level), l), 1] : null;
   }
   // a faint stripe (under 0.3) on the dark body goes gold with it, as the approved preview drew it
   const dark = stripe > 0.02 ? stripe : 0;
   const body = max < 135 && ch < 34 ? clamp01((135 - max) / 40) : 0;
-  if (body > dark && stripe < 0.3) return round(mix(same, ramp(rankColour(5), clamp01(0.42 + (max / 255) * 1.15)), body));
-  return round(mix(same, [14 + l * 18, 10 + l * 18, 12 + l * 18], dark));
+  if (body > dark && stripe < 0.3) return [gold(0.42 + (max / 255) * 1.15), body];
+  return [[14 + l * 18, 10 + l * 18, 12 + l * 18], dark];
+};
+
+/**
+ * The dark pets with a warm accent (mane, scales, wings), hue 340 to `last`: D to A the accent takes the rank's colour;
+ * S the dark body turns gold and the accent dark.
+ */
+const darkCoat = (last: number): Rule => ({ h, ch, max, l }, level) => {
+  const accent = between(h, 340, last) ? clamp01((ch - 45) / 45) : 0;
+  if (level < 5) return accent > 0 ? [ramp(rankColour(level), clamp01(l * 1.08)), accent] : null;
+  const body = max < 135 && ch < 55 ? clamp01((135 - max) / 40) : 0;
+  if (body > accent && accent < 0.3) return [gold(0.42 + (max / 255) * 1.15), body];
+  return accent > 0 ? [[14 + l * 20, 10 + l * 20, 12 + l * 20], accent] : null;
+};
+
+/** D to A: the pink patches take the colour. S: the patches turn dark brown and the white fur gold. */
+const rabbit: Rule = ({ h, ch, max, l }, level) => {
+  const pink = between(h, 300, 20) ? clamp01((ch - 25) / 50) : 0;
+  if (level < 5) return pink > 0 ? [ramp(rankColour(level), clamp01(l * 0.66 + 0.06)), pink] : null;
+  if (pink > 0.3) return [[60, 34, 20], pink];
+  const fur = clamp01((max - 90) / 60);
+  return fur > 0 ? [gold(0.15 + (max / 255) * 0.62), fur] : null;
+};
+
+/** The white fur is washed with the colour and the grey paws and tail marks take it whole; S: gold, with brown marks. */
+const fox: Rule = ({ h, ch, max, l }, level) => {
+  const light = clamp01((max - 140) / 50) * clamp01((80 - ch) / 30);
+  const shade = between(h, 200, 290) && max <= 190 ? clamp01((190 - max) / 40) : 0;
+  if (level < 5) {
+    const colour = rankColour(level);
+    if (shade > 0.2) return [ramp(colour, clamp01(l * 0.95)), shade];
+    return light > 0 ? [colour.map((v) => (v * 0.55 + 255 * 0.45) * (max / 255)) as Rgb, light] : null;
+  }
+  if (shade > 0.2) return [[70, 44, 16].map((v) => v * (0.5 + l)) as Rgb, shade];
+  return light > 0 ? [gold(0.12 + (max / 255) * 0.66), light] : null;
+};
+
+/** The brown coat takes the colour, gold at S; the white mane and the horn stay. */
+const unicorn: Rule = ({ h, ch, l }, level) => {
+  const coat = between(h, 340, 40) ? clamp01((ch - 30) / 40) : 0;
+  if (coat === 0) return null;
+  return [level < 5 ? ramp(rankColour(level), clamp01(l * 0.9)) : gold(0.2 + l * 0.75), coat];
+};
+
+/** The rules by kind (`PK_*`, `Resource/define.h:250-256`), each as on its shade sheet the owner approved 2026-12-16. */
+const RULES: Readonly<Record<number, Rule>> = {
+  0: tiger, 1: darkCoat(45), 2: rabbit, 3: fox, 4: darkCoat(45), 5: darkCoat(58), 6: unicorn,
+};
+
+/** A texel of kind `kind`'s S skin at `uv` as a reborn pet of rank `level` wears it. */
+export function recolorTexel(rgb: readonly number[], uv: readonly [number, number], kind: number, level: number): Rgb {
+  const same: Rgb = [rgb[0]!, rgb[1]!, rgb[2]!];
+  const [r, g, b] = same;
+  const max = Math.max(r, g, b), ch = max - Math.min(r, g, b);
+  let h = 0;
+  if (ch > 0) h = 60 * (max === r ? (((g - b) / ch) % 6 + 6) % 6 : max === g ? (b - r) / ch + 2 : (r - g) / ch + 4);
+  const hit = RULES[kind]?.({ h, ch, max, l: clamp01((max / 255) * 1.12), uv }, level) ?? null;
+  return hit === null ? same : mix(same, hit[0], hit[1]).map(Math.round) as Rgb;
 }
 
 /** `recolorTexel` on the skin's texel, in sRGB as it is (the texture reads linear: put back and forth). */
 const DECLARATIONS = `
 uniform vec3 uReborn;
 uniform float uRebornS;
+uniform int uRebornKind;
 vec3 rebornToSrgb( vec3 c ) { return mix( pow( c, vec3( 0.41666 ) ) * 1.055 - 0.055, c * 12.92, vec3( lessThanEqual( c, vec3( 0.0031308 ) ) ) ); }
 vec3 rebornToLinear( vec3 c ) { return mix( pow( c * 0.9478672986 + 0.0521327014, vec3( 2.4 ) ), c * 0.0773993808, vec3( lessThanEqual( c, vec3( 0.04045 ) ) ) ); }
 vec3 rebornRamp( vec3 t, float l ) { return l < 0.62 ? t * ( l / 0.62 ) : t + ( 1.0 - t ) * clamp( ( l - 0.62 ) / 0.38, 0.0, 1.0 ) * 0.75; }
+float rebornUnit( float x ) { return clamp( x, 0.0, 1.0 ); }
+// RULES one for one: what a texel turns towards in rgb, how far in a; mx and ch in 0-255
+vec4 rebornTiger( float h, float ch, float mx, float l, vec2 uv ) {
+  float stripe = ( h >= 27.0 && h <= 75.0 ) ? rebornUnit( ( ch - 12.0 ) / 40.0 ) : 0.0;
+  if ( uRebornS < 0.5 ) {
+    if ( stripe > 0.0 ) return vec4( rebornRamp( uReborn, rebornUnit( l * 1.08 ) ), stripe );
+    if ( h >= 180.0 && h <= 235.0 && ch > 40.0 && uv.x < 0.35 && uv.y < 0.35 ) return vec4( rebornRamp( uReborn, l ), 1.0 );
+    return vec4( 0.0 );
+  }
+  float dark = stripe > 0.02 ? stripe : 0.0;
+  float body = ( mx < 135.0 && ch < 34.0 ) ? rebornUnit( ( 135.0 - mx ) / 40.0 ) : 0.0;
+  if ( body > dark && stripe < 0.3 ) return vec4( rebornRamp( uReborn, rebornUnit( 0.42 + mx / 255.0 * 1.15 ) ), body );
+  return vec4( ( vec3( 14.0, 10.0, 12.0 ) + l * 18.0 ) / 255.0, dark );
+}
+vec4 rebornDarkCoat( float h, float ch, float mx, float l, float last ) {
+  float accent = ( h >= 340.0 || h <= last ) ? rebornUnit( ( ch - 45.0 ) / 45.0 ) : 0.0;
+  if ( uRebornS < 0.5 ) return vec4( rebornRamp( uReborn, rebornUnit( l * 1.08 ) ), accent );
+  float body = ( mx < 135.0 && ch < 55.0 ) ? rebornUnit( ( 135.0 - mx ) / 40.0 ) : 0.0;
+  if ( body > accent && accent < 0.3 ) return vec4( rebornRamp( uReborn, rebornUnit( 0.42 + mx / 255.0 * 1.15 ) ), body );
+  return vec4( ( vec3( 14.0, 10.0, 12.0 ) + l * 20.0 ) / 255.0, accent );
+}
+vec4 rebornRabbit( float h, float ch, float mx, float l ) {
+  float pink = ( h >= 300.0 || h <= 20.0 ) ? rebornUnit( ( ch - 25.0 ) / 50.0 ) : 0.0;
+  if ( uRebornS < 0.5 ) return vec4( rebornRamp( uReborn, rebornUnit( l * 0.66 + 0.06 ) ), pink );
+  if ( pink > 0.3 ) return vec4( vec3( 60.0, 34.0, 20.0 ) / 255.0, pink );
+  return vec4( rebornRamp( uReborn, rebornUnit( 0.15 + mx / 255.0 * 0.62 ) ), rebornUnit( ( mx - 90.0 ) / 60.0 ) );
+}
+vec4 rebornFox( float h, float ch, float mx, float l ) {
+  float light = rebornUnit( ( mx - 140.0 ) / 50.0 ) * rebornUnit( ( 80.0 - ch ) / 30.0 );
+  float shade = ( h >= 200.0 && h <= 290.0 && mx <= 190.0 ) ? rebornUnit( ( 190.0 - mx ) / 40.0 ) : 0.0;
+  if ( uRebornS < 0.5 ) {
+    if ( shade > 0.2 ) return vec4( rebornRamp( uReborn, rebornUnit( l * 0.95 ) ), shade );
+    return vec4( ( uReborn * 0.55 + 0.45 ) * mx / 255.0, light );
+  }
+  if ( shade > 0.2 ) return vec4( vec3( 70.0, 44.0, 16.0 ) / 255.0 * ( 0.5 + l ), shade );
+  return vec4( rebornRamp( uReborn, rebornUnit( 0.12 + mx / 255.0 * 0.66 ) ), light );
+}
+vec4 rebornUnicorn( float h, float ch, float l ) {
+  float coat = ( h >= 340.0 || h <= 40.0 ) ? rebornUnit( ( ch - 30.0 ) / 40.0 ) : 0.0;
+  return vec4( rebornRamp( uReborn, rebornUnit( uRebornS < 0.5 ? l * 0.9 : 0.2 + l * 0.75 ) ), coat );
+}
 vec3 rebornRecolor( vec3 c, vec2 uv ) {
   float mx = max( c.r, max( c.g, c.b ) );
   float ch = mx - min( c.r, min( c.g, c.b ) );
@@ -74,17 +177,17 @@ vec3 rebornRecolor( vec3 c, vec2 uv ) {
     else h = ( c.r - c.g ) / ch + 4.0;
     h *= 60.0;
   }
-  float stripe = ( h >= 27.0 && h <= 75.0 ) ? clamp( ( ch * 255.0 - 12.0 ) / 40.0, 0.0, 1.0 ) : 0.0;
-  float l = clamp( mx * 1.12, 0.0, 1.0 );
-  if ( uRebornS < 0.5 ) {
-    if ( stripe > 0.0 ) return mix( c, rebornRamp( uReborn, clamp( l * 1.08, 0.0, 1.0 ) ), stripe );
-    if ( h >= 180.0 && h <= 235.0 && ch * 255.0 > 40.0 && uv.x < 0.35 && uv.y < 0.35 ) return rebornRamp( uReborn, l );
-    return c;
-  }
-  float dark = stripe > 0.02 ? stripe : 0.0;
-  float body = ( mx * 255.0 < 135.0 && ch * 255.0 < 34.0 ) ? clamp( ( 135.0 - mx * 255.0 ) / 40.0, 0.0, 1.0 ) : 0.0;
-  if ( body > dark && stripe < 0.3 ) return mix( c, rebornRamp( uReborn, clamp( 0.42 + mx * 1.15, 0.0, 1.0 ) ), body );
-  return mix( c, ( vec3( 14.0, 10.0, 12.0 ) + l * 18.0 ) / 255.0, dark );
+  float l = rebornUnit( mx * 1.12 );
+  ch *= 255.0;
+  mx *= 255.0;
+  vec4 hit = vec4( 0.0 );
+  if ( uRebornKind == 0 ) hit = rebornTiger( h, ch, mx, l, uv );
+  else if ( uRebornKind == 1 || uRebornKind == 4 ) hit = rebornDarkCoat( h, ch, mx, l, 45.0 );
+  else if ( uRebornKind == 5 ) hit = rebornDarkCoat( h, ch, mx, l, 58.0 );
+  else if ( uRebornKind == 2 ) hit = rebornRabbit( h, ch, mx, l );
+  else if ( uRebornKind == 3 ) hit = rebornFox( h, ch, mx, l );
+  else if ( uRebornKind == 6 ) hit = rebornUnicorn( h, ch, l );
+  return mix( c, hit.rgb, hit.a );
 }
 `;
 const RECOLOUR = `#include <map_fragment>
@@ -93,13 +196,16 @@ const RECOLOUR = `#include <map_fragment>
 #endif`;
 
 /** A copy of `material` that recolours its texture, still compiling what `material` compiled (the hit's flash). */
-function dressed(material: Material, level: number): Material {
+function dressed(material: Material, { kind, level }: RebornLook): Material {
   const copy = material.clone();
   const compile = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   const [r, g, b] = rankColour(level);
   // not a Color: the shader works on the sRGB numbers as `recolorTexel` does
-  const uniforms = { uReborn: { value: [r / 255, g / 255, b / 255] }, uRebornS: { value: level === 5 ? 1 : 0 } };
+  const uniforms = {
+    uReborn: { value: [r / 255, g / 255, b / 255] }, uRebornS: { value: level === 5 ? 1 : 0 },
+    uRebornKind: { value: kind },
+  };
   copy.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms, renderer: WebGLRenderer) => {
     compile.call(material, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
@@ -244,9 +350,9 @@ export function applyRebornSkin(root: Object3D, look: RebornLook): () => void {
   const glint = look.level === 5 ? sparkles(box, size) : null;
   const auras: MeshBasicMaterial[] = [];
   for (const mesh of meshes) {
-    if (RECOLOURED.has(look.kind)) {
+    if (RULES[look.kind] !== undefined) {
       const own = mesh.material;
-      const worn = Array.isArray(own) ? own.map((m) => dressed(m, look.level)) : dressed(own, look.level);
+      const worn = Array.isArray(own) ? own.map((m) => dressed(m, look)) : dressed(own, look);
       mesh.material = worn;
       undos.push(() => {
         mesh.material = own;
