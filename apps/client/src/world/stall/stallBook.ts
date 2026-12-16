@@ -12,12 +12,15 @@ export const isStallMessage = (message: WorldMessage): message is StallMessage =
 export class StallBook {
   private readonly figures = new Map<number, StallFigure>();
   private own: MyStall | null = null;
+  /** An offer or a sale not yet looked at: the dot on My Stall. */
+  news = false;
 
   apply(message: StallMessage): void {
     switch (message.type) {
       case 'stallAdd': this.figures.set(message.stall.stallId, message.stall); break;
       case 'stallRemove': this.figures.delete(message.stallId); break;
       case 'stallMine': this.own = message.mine; break;
+      case 'stallNews': this.news = true; break;
     }
   }
 
@@ -32,6 +35,11 @@ export class StallBook {
 
   mine(): MyStall | null {
     return this.own;
+  }
+
+  /** My Stall was opened. */
+  seen(): void {
+    this.news = false;
   }
 
   /** A change of map: its figures go. The own state is not the map's. */

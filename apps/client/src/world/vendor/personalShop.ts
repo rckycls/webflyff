@@ -99,6 +99,8 @@ export interface ShopHost {
   walkTo(objectId: number, range: number): void;
   /** 2026-11-24: the character stops where it is (`ClearDest`, a walk to a point or a mover), before a query in reach. */
   stopWalk(): void;
+  /** custom (2026-12-16, vendor-stall): "Set up stall": whether it is offered, and the press. */
+  stall?: { canSetUp(): boolean; setUp(): void };
 }
 
 const RED = 0xffff0000;
@@ -151,6 +153,7 @@ export class PersonalShop {
       ok: (name) => this.ok(name),
       cancel: () => this.cancel(),
       reset: () => this.resetSlots(),
+      setUpStall: () => host.stall?.setUp(),
       chat: () => this.openChat(),
       drop: (slot, objectId) => this.drop(slot, objectId),
       remove: (slot) => this.remove(slot),
@@ -312,6 +315,18 @@ export class PersonalShop {
     // close button, Cancel and Escape do; else it closes the window
     if (this.window.isOpen) { this.cancel(); return; }
     this.openOwn('');
+  }
+
+  /** custom (vendor-stall): the own shop while it registers: the name typed and the slots filled; null otherwise. */
+  registered(): { name: string; count: number } | null {
+    if (!this.window.isOpen || this.shown !== this.selfId || this.book.ownOpen(this.selfId)) return null;
+    return { name: this.window.typedName, count: this.book.own.filter((entry) => entry !== null).length };
+  }
+
+  /** custom (vendor-stall): a stall took the registered items: the window shuts and nothing is registered again. */
+  closeAfterStall(): void {
+    if (this.window.isOpen && this.shown === this.selfId) this.window.close();
+    this.book.clearSaved();
   }
 
   /** ADD_OBJ of a mover. */
@@ -480,6 +495,7 @@ export class PersonalShop {
     this.window.setTitle(this.text('TID_GAME_VENDOR_TITLE', 'Private Shop'));
     this.window.setOpen(open);
     this.window.showOk(!open);
+    this.window.setStallButton(this.host.stall?.canSetUp() === true);
     this.drawSlots();
     this.placeBesideBag();
     if (!open) {

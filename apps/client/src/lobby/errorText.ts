@@ -6,6 +6,8 @@ export const ServerError = {
   FLYFF_PASSWORD: 120,
   CERT_GENERAL: 136,
   NO_SUCH_GROUP: 1319,
+  /** custom (owner 2026-12-16, vendor-stall): a delete refused while the character's stall holds something. */
+  STALL_NOT_EMPTY: 9500,
 } as const;
 
 // The text of each code `CDPCertified::OnError` and `CDPLoginClient::OnError` show, from `Resource/textClient.txt.txt`.
@@ -40,6 +42,7 @@ const SERVER_ERRORS: ReadonlyMap<number, string> = new Map([
   [138, 'Version mismatch.  Try to patch again.'],
   [1316, 'That character name is already in use.'],
   [ServerError.NO_SUCH_GROUP, 'Oops. Try again.'],
+  [ServerError.STALL_NOT_EMPTY, "This character's stall still holds items or money. Take it down in My Stall first."],
 ]);
 
 /**

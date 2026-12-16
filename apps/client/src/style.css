@@ -7409,3 +7409,35 @@ html[data-turned] .hud-on-top[popover] {
 }
 .hud-option-move:active { background: #f1dcd2; }
 .hud-option-move:disabled { opacity: 0.35; cursor: default; }
+
+/* custom (owner 2026-12-16, vendor-stall): Set up stall on the shop's registering view, the offer pad, the set up box and
+   My Stall. The dot on My Stall (an offer or a sale not yet seen) is the shortcuts' red one. */
+.vendor-stall-button { position: absolute; margin: 0; padding: 0; font: bold 11px Verdana, sans-serif; cursor: pointer; }
+.hud-menu-line[data-alert]::after, .hud-taskbar-start[data-alert]::after {
+  content: ''; position: absolute; right: 3px; top: 3px; width: 8px; height: 8px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 35% 35%, #ff7a7a, #e8141c 55%, #a8070d); box-shadow: 0 0 3px 1px #ff2a2acc;
+}
+.stall-offer-heading { margin: 0; font: 13px Verdana, sans-serif; color: #000; }
+.hud-stall-offer output, .hud-stall-offer [data-field] { min-width: 120px; }
+.stall-setup, .stall-mine {
+  display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; padding: 8px; overflow: hidden;
+  font: 13px Verdana, sans-serif; color: #000;
+}
+.stall-setup p, .stall-mine p { margin: 0; }
+.stall-looks { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; align-content: flex-start; overflow-y: auto; }
+.stall-looks button { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 96px; min-height: 56px;
+  padding: 4px; font: bold 11px Verdana, sans-serif; cursor: pointer; }
+.stall-looks button[aria-pressed='true'] { outline: 2px solid #1566d6; }
+.stall-looks img { width: 32px; height: 32px; }
+.stall-buttons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.stall-buttons button, .stall-good button { min-height: 28px; padding: 0 10px; cursor: pointer; }
+.stall-status { font-weight: bold; }
+.stall-list { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; }
+.stall-good { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid #0002; }
+.stall-good > img { width: 32px; height: 32px; }
+.stall-good > div:not(.stall-offer) { flex: 1; min-width: 0; }
+.stall-offer { display: flex; flex-basis: 100%; align-items: center; justify-content: space-between; gap: 6px;
+  padding-left: 38px; font-size: 12px; }
+.stall-heading { margin-top: 6px !important; font-weight: bold; }
+.stall-sale { font-size: 12px; }
+.stall-money { font-weight: bold; }

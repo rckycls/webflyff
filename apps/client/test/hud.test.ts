@@ -1084,8 +1084,8 @@ describe('TaskBar (CWndTaskBar, WndTaskBar.cpp)', () => {
     const systemsMenu = menu.querySelector<HTMLElement>('.hud-taskbar-submenu[aria-label="Systems"]')!;
     expect(systemsMenu.hidden).toBe(false);
     const systemsItems = [...systemsMenu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-    expect(systemsItems.map((item) => item.getAttribute('aria-label'))).toEqual(['Auto Play', 'Advance Assist', 'Pet Filter', 'Item Directory', 'Duration', 'Awaken', 'Job Change', 'Private Shop', 'Housing', 'Quick Sell']);
-    expect(systemsItems.map((item) => item.querySelector('.hud-menu-hotkey')!.textContent)).toEqual(['', '', 'U', '', 'J', '', '', '', 'Y', '']);
+    expect(systemsItems.map((item) => item.getAttribute('aria-label'))).toEqual(['Auto Play', 'Advance Assist', 'Pet Filter', 'Item Directory', 'Duration', 'Awaken', 'Job Change', 'Private Shop', 'My Stall', 'Housing', 'Quick Sell']);
+    expect(systemsItems.map((item) => item.querySelector('.hud-menu-hotkey')!.textContent)).toEqual(['', '', 'U', '', 'J', '', '', '', '', 'Y', '']);
     const systemIcons = systemsItems.map((item) => item.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage);
     expect(systemIcons[0]).toContain('/assets/ui/icon_autoplay.png');
     expect(systemIcons[2]).toContain('/assets/ui/icon_petfilter.png');
@@ -1093,7 +1093,7 @@ describe('TaskBar (CWndTaskBar, WndTaskBar.cpp)', () => {
     expect(systemIcons[4]).toContain('/assets/ui/icon_citemtime.png');
     expect(systemIcons[5]).toContain('/assets/ui/icon_awaken.png');
     expect(systemIcons[6]).toContain('/assets/ui/icon_jobchange.png');
-    expect(systemIcons[9]).toContain('/assets/ui/icon_quicksell.png');
+    expect(systemIcons[10]).toContain('/assets/ui/icon_quicksell.png');
     systemsItems[6]!.click();
     expect(calls).toEqual(['open quickJob']);
     calls.length = 0;

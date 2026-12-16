@@ -126,6 +126,11 @@ export class StallLayer {
   }
 
   /** The stall under a press at (`clientX`, `clientY`): on its sign, else on its figure; null for none. */
+  /** The stall whose sign is under the page's point. */
+  signAt(clientX: number, clientY: number): number | null {
+    return this.deps.signs.at(clientX, clientY);
+  }
+
   pick(clientX: number, clientY: number): number | null {
     const onSign = this.deps.signs.at(clientX, clientY);
     if (onSign !== null) return onSign;

@@ -64,7 +64,7 @@ import type { SlotKeys } from './slotKeys';
 export type TaskBarWindow = 'character' | 'status' | 'skills' | 'inventory' | 'chat' | 'navigator' | 'worldmap' | 'option'
   | 'quests' | 'party' | 'messenger' | 'vendor' | 'guild' | 'lordSkill' | 'motion' | 'housing' | 'guildFurniture' | 'couple'
   | 'siegeRanking' | 'autoPlay' | 'bagEx' | 'petFilter' | 'awaken' | 'teleport' | 'redeemCode' | 'quickJob' | 'itemDirectory' | 'vote'
-  | 'quiz' | 'partyFinder' | 'guildFinder' | 'dungeons' | 'advanceAssist' | 'quickSell' | 'itemTime';
+  | 'quiz' | 'partyFinder' | 'guildFinder' | 'dungeons' | 'advanceAssist' | 'quickSell' | 'itemTime' | 'myStall';
 /**
  * 2026-11-15 (owner, Guild Siege C2): the Siege Ranking window's own id: it is no applet of Neuz's (no hotkey); its Start menu
  * line and the icons open it. 2026-11-17 (owner): it, Auto Play and the Pet Filter have FlyffWeb's own icons (`APPLETS`).
@@ -109,6 +109,7 @@ const WINDOWS: ReadonlyMap<number, TaskBarWindow> = new Map([
   [APP_PARTY, 'party'],
   [APP_MESSENGER_EX, 'messenger'],
   [APP_VENDOR_REVISION, 'vendor'],
+  [AppId.MY_STALL, 'myStall'], // custom (owner 2026-12-16, vendor-stall)
   [APP_GUILD, 'guild'],
   // 2026-11-11: APP_LORD_SKILL (Resource/ResData.h:633), the Lord Skill window, L (FuncApplet.cpp:166-171)
   [728, 'lordSkill'],
@@ -208,7 +209,7 @@ export const MENU: ReadonlyArray<{ id: number; text: string } | { folder: string
     { id: APP_AUTO_PLAY, text: 'Auto Play' }, { id: AppId.ADVANCE_ASSIST, text: 'Advance Assist' },
     { id: APP_PETFILTER, text: 'Pet Filter' }, { id: AppId.ITEM_DIRECTORY, text: 'Item Directory' },
     { id: AppId.COMM_ITEM, text: 'Duration' }, { id: AppId.AWAKEN, text: 'Awaken' }, { id: AppId.QUICK_JOB_CHANGE, text: 'Job Change' },
-    { id: APP_VENDOR_REVISION, text: 'Private Shop' }, { id: 811, text: 'Housing' },
+    { id: APP_VENDOR_REVISION, text: 'Private Shop' }, { id: AppId.MY_STALL, text: 'My Stall' }, { id: 811, text: 'Housing' },
     { id: AppId.QUICK_SELL, text: 'Quick Sell' },
   ] },
   // CWndTaskMenu's APP_OPTIONEX line, 'Option' (TID_APP_OPTION), just before Log out (WndTaskBar.cpp:2638)
@@ -819,6 +820,12 @@ export class TaskBar {
   /** Opens the Start menu (`OpenMenu`: Escape with nothing else to do, `WndManager.cpp:3421-3427`). */
   openMenu(): void {
     this.menu.open();
+  }
+
+  /** custom (owner 2026-12-16, vendor-stall): a red dot on an applet's line of the Start menu, and on the Start button. */
+  setMenuAlert(applet: number, on: boolean): void {
+    this.menu.setAlert(applet, on);
+    if (this.start.hasAttribute('data-alert') !== on) this.start.toggleAttribute('data-alert', on);
   }
 
   /** Closes the Start menu. */

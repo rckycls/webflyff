@@ -110,6 +110,7 @@ const EXTRA_SHORTCUTS: ReadonlyArray<{ label: string; applet: number; window: Ta
   { label: 'Awaken', applet: AppId.AWAKEN, window: 'awaken' },
   { label: 'Job Change', applet: AppId.QUICK_JOB_CHANGE, window: 'quickJob' },
   { label: 'Private Shop', applet: 591, window: 'vendor' },
+  { label: 'My Stall', applet: AppId.MY_STALL, window: 'myStall' },
   { label: 'Housing', applet: 811, window: 'housing' },
   { label: 'Quick Sell', applet: AppId.QUICK_SELL, window: 'quickSell' },
   { label: 'Option', applet: AppId.OPTIONEX, window: 'option' },

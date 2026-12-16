@@ -574,6 +574,13 @@ export class NeuzChat {
     if (this.typing) this.input.blur();
   }
 
+  /** custom (vendor-stall): the chat open with its line set to whisper `name`. */
+  whisperTo(name: string): void {
+    this.open();
+    this.input.value = `/whisper ${name} `;
+    this.drawMacro();
+  }
+
   /** Closes the chat (`WIDC_CLOSE`); the System window stays as it is. */
   hide(): void {
     this.frame.close();

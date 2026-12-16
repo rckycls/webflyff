@@ -63,7 +63,7 @@ for (const size of [...DESKTOPS, ...PHONES]) {
     // Item Time window's Duration after the Item Directory), on the screen
     const FOLDERS: [folder: string, lines: string[]][] = [
       ['Events', ['Dungeons', 'Quiz Event', 'Siege Ranking', 'Vote', 'Redeem Code']],
-      ['Systems', ['Auto Play', 'Advance Assist', 'Pet Filter', 'Item Directory', 'Duration', 'Awaken', 'Job Change', 'Private Shop', 'Housing', 'Quick Sell']],
+      ['Systems', ['Auto Play', 'Advance Assist', 'Pet Filter', 'Item Directory', 'Duration', 'Awaken', 'Job Change', 'Private Shop', 'My Stall', 'Housing', 'Quick Sell']],
       ['Social', ['Chatting', 'Messenger', 'Couple', 'Party', 'Party Finder', 'Guild', 'Guild Finder']],
     ];
     for (const [name, names] of FOLDERS) {
