@@ -22,6 +22,7 @@ export {
   writePartyMapInfo, writePartyMember, writePartyRequest, writePartyRequestCancel, writePartySkillBlitz, writePartySkillCall,
   writePartySkillRetreat, writePartySkillSphereCircle, writeQueryPlayerData, writeSetPartyMemberParam, writeSetPartyMode,
   // 2026-11-09: the pets
+  writeItemElem, // custom (owner 2026-12-16, vendor-stall)
   writeMoverChangeSfx, writePet, writePetCall, writePetFeed, writePetLevelup, writePetMill, writePetRelease,
   writePetResurrectionResult, writePetSetExp, writePetState, writeSetPetName, writeVisPetActivate,
 } from './world';

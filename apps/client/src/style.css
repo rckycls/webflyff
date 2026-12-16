@@ -3910,6 +3910,9 @@ html[data-turned] .hud-on-top[popover] {
 .vendor-sign-center { left: 32px; width: var(--sign-center); background-size: 100% 100%; }
 .vendor-sign-right { left: calc(32px + var(--sign-center)); width: 32px; }
 .vendor-sign-text { position: absolute; left: 32px; top: 10px; white-space: nowrap; font: 12px/14px Verdana, Arial, sans-serif; }
+/* custom (owner 2026-12-16, vendor-stall): whose stall it is, under its sign. */
+.vendor-sign-under { position: absolute; left: calc(32px + var(--sign-center) / 2); top: 30px; transform: translateX(-50%); white-space: nowrap; font: 11px/13px Verdana, Arial, sans-serif; color: #fff; text-shadow: 0 0 2px #000, 0 1px 1px #000; }
+.vendor-signs[data-phone] .vendor-sign-under { font-size: 14px; line-height: 16px; }
 .vendor-signs[data-phone] .vendor-sign { pointer-events: auto; cursor: pointer; }
 .vendor-signs[data-phone] .vendor-sign-text { top: 8px; font-size: 14px; line-height: 16px; }
 

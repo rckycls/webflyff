@@ -126,6 +126,8 @@ export const PacketType = {
    */
   GUILD_BUFF_ASK: 0x8fff01b0,
   GUILD_BUFF_BUY: 0x8fff01b1,
+  /** custom (owner 2026-12-16): the vendor stall (world/stall.ts, `PACKETTYPE_STALL`). */
+  STALL: 0x8fff01d0,
   /** 2026-11-05: the upgrade cursor's packets (`MsgHdr.h`; world/upgrade.ts). */
   ENCHANT: 0xf000b024,
   PIERCING: 0xf000b025,

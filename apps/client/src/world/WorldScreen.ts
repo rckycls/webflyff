@@ -222,6 +222,9 @@ import { dialogueStays, ownStands } from './hud/dialogue/dialogueStays';
 import { SHOP_DRAG, ShopWindow } from './hud/shopWindow';
 import { wordChange } from './hud/chatSend';
 import { PersonalShop } from './vendor/personalShop';
+import { isStallMessage, StallBook } from './stall/stallBook'; // custom (owner 2026-12-16, vendor-stall)
+import { StallLayer } from './stall/stallLayer';
+import { VendorSignLayer } from './render/VendorSignLayer';
 import {
   encodeBuyPVendorItem, encodeChatting, encodeCloseChattingRoom, encodeEnterChattingRoom, encodeOpenChattingRoom, encodePVendorClose,
   encodePVendorOpen, encodeQueryPVendorItem, encodeRegisterPVendorItem, encodeUnregisterPVendorItem,
@@ -851,6 +854,9 @@ export class WorldScreen {
    * world. Its events wait for the windows while a world loads; GETFRIENDSTATE is sent at once.
    */
   private readonly messenger = new Messenger();
+  /** custom (owner 2026-12-16, vendor-stall): what the World said about stalls, and their figures in this world. */
+  private readonly stallBook = new StallBook();
+  private stallLayer: StallLayer | undefined;
   private readonly friendOptions = loadFriendOptions((() => { try { return globalThis.localStorage ?? null; } catch { return null; } })());
   /**
    * 2026-11-17 (view-equip-options): the other `g_Option` settings of the Option window (options/gameOptions.ts): Trading,
@@ -1799,6 +1805,8 @@ export class WorldScreen {
       if (value.type === 'shopBuyback') { this.shopWindow?.receiveBuyback(value.entries); continue; }
       // 2026-11-10: the personal shop's snapshots and its chat room (OnPVendor*, OnChatting)
       if (VENDOR_MESSAGES.has(value.type)) { this.personalShop?.apply(objectId, value); continue; }
+      // custom (owner 2026-12-16, vendor-stall): the stalls (world/stall/)
+      if (isStallMessage(value)) { this.stallBook.apply(value); continue; }
       if (value.type === 'gmChat') {
         // OnGMChat: each line an announcement (TID_ADMIN_ANNOUNCE, DPClient.cpp:6707-6719)
         for (const text of value.texts) this.chatWindow?.append('announcement', '', text);
@@ -3145,6 +3153,8 @@ export class WorldScreen {
     inventoryWindow.onShopClose = () => this.shopWindow?.frame.close();
     // 2026-11-10: the personal shop (docs/superpowers/specs/2026-11-10-personal-shop-research.md)
     this.personalShop = this.makePersonalShop(inventoryWindow, messageBox, doc);
+    this.stallLayer?.dispose();
+    this.stallLayer = this.makeStallLayer(doc); // custom (owner 2026-12-16, vendor-stall)
     this.teleporter = new TeleporterWindow(this.hudArt!, id => this.canTalk(id), (key, index) => session.sendTeleporter(key, index), doc);
     // 2026-11-10: the Forsaken Tower's window, its entrance box the shared message box (MB_OKCANCEL)
     this.heavenTower = new HeavenTowerWindow({
@@ -5021,6 +5031,11 @@ export class WorldScreen {
       if (this.personalShop !== undefined && this.hud !== undefined) {
         this.personalShop.frame(stage.camera, renderer.domElement.getBoundingClientRect(), this.hud.element.getBoundingClientRect(),
           (objectId) => views.placeOf(objectId));
+      }
+      // custom (owner 2026-12-16, vendor-stall): the stall figures and their signs
+      if (this.stallLayer !== undefined && this.hud !== undefined && (this.stallBook.count > 0 || this.stallLayer.busy)) {
+        this.stallLayer.frame(this.stallBook.stalls(), stage.camera, renderer.domElement.getBoundingClientRect(),
+          this.hud.element.getBoundingClientRect(), this.ownAt(), animated, this.drawnLimit(), this.gameOptions.detail);
       }
       this.effects?.draw(stage.camera);
       this.particleLayer?.draw(this.petParticles); // pets R1
@@ -7418,6 +7433,20 @@ this.follow(world, stage);
    * 2026-11-10: the personal shop and what it asks of the screen: the packets, the bag (held items, its phone tap-to-pick),
    * the boxes, the windows that keep it shut, the name rules and the APP_VENDOR tooltip.
    */
+  /** custom (owner 2026-12-16, vendor-stall): the stall figures and their signs, for this world. */
+  private makeStallLayer(doc: Document): StallLayer {
+    const services = this.services!;
+    const data = this.data!;
+    const signs = new VendorSignLayer(doc, this.hudArt!, () => {});
+    this.hud?.element.prepend(signs.element);
+    return new StallLayer({
+      data, scene: this.stage!.scene, signs, overlay: this.page!.overlay,
+      phone: doc.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true,
+      loadModel: loadMoverModel(services), loadMotion: (key) => loadMotion(services, key),
+      loadHeld: loadHeldItems(services, data),
+    });
+  }
+
   private makePersonalShop(inventoryWindow: InventoryWindow, messageBox: MessageBox, doc: Document): PersonalShop {
     const session = this.session;
     const send = (bytes: () => Uint8Array): void => session.sendVendor(bytes());
@@ -8626,6 +8655,10 @@ this.follow(world, stage);
       for (const element of this.personalShop.elements) element.remove();
       this.personalShop = undefined;
     }
+    // custom (owner 2026-12-16, vendor-stall): this map's figures go; the next map's are sent after it is entered
+    this.stallLayer?.dispose();
+    this.stallLayer = undefined;
+    this.stallBook.clear();
     this.partyHud?.dispose();
     this.friendHud?.dispose();
     this.friendHud = undefined;
