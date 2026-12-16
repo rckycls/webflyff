@@ -132,6 +132,9 @@ interface RigOptions {
   /** 2026-11-10: the invisible bodies' blend and who cannot be clicked. */
   alphaOf?: MoverViewsOptions['alphaOf'];
   unpickable?: MoverViewsOptions['unpickable'];
+  /** 2026-12-16 (feet in the ground): the ground mount. */
+  mountedOf?: MoverViewsOptions['mountedOf'];
+  loadMount?: MoverViewsOptions['loadMount'];
 }
 
 function rig(
@@ -152,7 +155,7 @@ function rig(
   };
   const views = new MoverViews(scene, load, overlay, lookFor, loadMotion, loadHeld, options.itemProps ?? new Map(), {
     moverProps: options.moverProps, random: options.random, sounds: options.sounds, loadRide: options.loadRide,
-    alphaOf: options.alphaOf, unpickable: options.unpickable,
+    alphaOf: options.alphaOf, unpickable: options.unpickable, mountedOf: options.mountedOf, loadMount: options.loadMount,
   });
   const movers = new Map<number, Mover>();
   const sync = (changes: WorldChanges) => views.sync(changes, movers);
@@ -219,6 +222,49 @@ describe('MoverViews', () => {
     // the name tag goes on the top of the model, scaled with it
     expect(r.views.placeOf(7)).toEqual({ at: toWebPosition(aibatt.act.body.pos), head: [6970, 103, -3330] });
     expect(r.views.count()).toBe(1);
+  });
+
+  // 2026-12-16 (owner: "i can only see half of my feet"): the player models' soles sit about 5 cm under their origin, and
+  // the Windows client draws every player 0.07 up for it (CMover::Render, MoverRender.cpp:253-258); NPCs and monsters not.
+  it('draws a player 0.07 m above where it stands, an NPC where it stands, and leaves the name tags', async () => {
+    const r = rig();
+    const player = moverFrom(addedPlayer(7, {}, { pos: [6968, 100, 3328] }));
+    const npc = moverFrom(addedNpc(8, 21, {}, { pos: [6970, 100, 3328] }));
+    r.add(player);
+    r.add(npc);
+    await r.views.settled();
+    r.views.update(r.movers, 0);
+
+    expect(r.scene.getObjectByName('mover 7')!.position.y).toBeCloseTo(100.07, 6);
+    expect(r.scene.getObjectByName('mover 8')!.position.y).toBe(100);
+    expect(r.views.placeOf(7)!.at).toEqual([6968, 100, -3328]);
+    r.views.dispose();
+  });
+
+  it('draws a mounted player without the heel lift, so the mount stays on the ground', async () => {
+    let mounted: number | null = 20270;
+    const r = rig(undefined, undefined, undefined, {
+      mountedOf: () => mounted,
+      loadMount: async () => {
+        const object = new Group();
+        return { object, mixer: new AnimationMixer(object), motions: { stand: null, idle: null, walk: null }, release: () => {} };
+      },
+    });
+    const player = moverFrom(addedPlayer(7, {}, { pos: [6968, 100, 3328] }));
+    r.add(player);
+    await r.views.settled();
+    r.views.step(r.movers); // the mount is taken on a step
+    await r.views.settled();
+    r.views.update(r.movers, 0);
+    const holder = r.scene.getObjectByName('mover 7')!;
+    expect(r.views.mounted()).toEqual([7]);
+    expect(holder.position.y).toBe(100);
+
+    mounted = null; // got off
+    r.views.step(r.movers);
+    r.views.update(r.movers, 0);
+    expect(holder.position.y).toBeCloseTo(100.07, 6);
+    r.views.dispose();
   });
 
   // custom (owner 2026-12-15): Frozen Kebaras
@@ -586,7 +632,8 @@ describe('MoverViews', () => {
       r.views.update(r.movers, 0);
       const moved = (id: number): boolean => {
         const at = toWebPosition(r.movers.get(id)!.act.body.pos);
-        return r.scene.getObjectByName(`mover ${id}`)!.position.toArray().some((v, i) => Math.abs(v - at[i]!) > 1e-9);
+        // x and z: a shake moves nothing else, and a player is drawn up by its heel lift
+        return r.scene.getObjectByName(`mover ${id}`)!.position.toArray().some((v, i) => i !== 1 && Math.abs(v - at[i]!) > 1e-9);
       };
       expect([moved(5), moved(7), moved(8)]).toEqual([false, false, true]);
     });
@@ -658,10 +705,10 @@ describe('MoverViews', () => {
       r.scene.updateMatrixWorld();
 
       expect(loadHeld).toHaveBeenCalledWith(look, expect.any(Function));
-      // it hangs from the right hand, 1.5 m up, and goes up to 3 m
+      // it hangs from the right hand, 1.5 m up, and goes up to 3 m (the player is drawn 0.07 up: its heel lift)
       const hand = model.root.getObjectByName('hand')!;
       expect(sword.item.parent?.parent).toBe(hand);
-      expect(new Vector3().setFromMatrixPosition(sword.item.matrixWorld).y).toBeCloseTo(1.5, 6);
+      expect(new Vector3().setFromMatrixPosition(sword.item.matrixWorld).y).toBeCloseTo(1.57, 6);
       expect(model.added).toEqual([{ min: [-0.05, -1.5, -0.05], max: [0.05, 1.5, 0.05] }]);
       // the top of the body as before: the 2 m box (MoverRender.cpp:1349 projects the model's box, where a weapon
       // adds only its own box, at the model's origin)
@@ -1544,7 +1591,7 @@ describe('flight (Piece 7 M5)', () => {
     expect(mixer.existingAction(walk)?.isRunning()).toBe(true);
     // the buff wings' place: event 0 in Spine2's space (D3D z mirrored), back in D3D
     const back = r.views.backAt(8)!;
-    expect(back.map((v) => Math.round(v * 1000) / 1000)).toEqual([0.165, 51.203, -0.069]);
+    expect(back.map((v) => Math.round(v * 1000) / 1000)).toEqual([0.165, 51.273, -0.069]); // with the flier's heel lift of 0.07
   });
 });
 

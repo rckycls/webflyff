@@ -55,6 +55,12 @@ import type { WingGlowLevel } from '../items/wingCards';
 
 /** `m_fBlendWeight += 0.05f` a frame move (`CModelObject::FrameMove`, `ModelObject.cpp:1749-1754`): 20 steps of blending. */
 const BLEND_SECONDS = 20 / STEPS_PER_SECOND;
+/**
+ * 2026-12-16 (owner: "i can only see half of my feet"): the Windows client draws every player 0.07 above where it stands
+ * (`CMover::Render`, `MoverRender.cpp:253-258`, "by the height of the shoe's heel"): the player models' soles are about
+ * 0.05 under their origin. Only what is drawn: the rules, the name tags and the packets keep the place the mover stands.
+ */
+const PLAYER_HEEL_LIFT = 0.07;
 /** The placeholder: a grey figure a little taller than a person, standing on its origin. */
 const PLACEHOLDER_HEIGHT = 1.8;
 const PLACEHOLDER_RADIUS = 0.3;
@@ -466,6 +472,8 @@ export class MoverViews {
       view.owedDt = 0;
       const { holder } = view;
       holder.position.set(...toWebPosition(this.shaken(view) ? shakenPos(view.scrPos, this.random) : view.scrPos));
+      // 2026-12-16: a player on foot is drawn over where it stands (`PLAYER_HEEL_LIFT`); the mount stays on the ground
+      if (view.mover.added.isPlayer && !view.mount?.model) holder.position.y += PLAYER_HEEL_LIFT;
       setSparkUniforms(view.sparkUniforms, view.spark);
       holder.rotation.y = (view.scrAngle * Math.PI) / 180;
       // Piece 7 M5: YawPitchRoll( -angle, -angleX, 0 ) (CMover::SetAngleX): in the web's axes the pitch is +x
