@@ -45,6 +45,7 @@ function host(party: { inParty: boolean; isLeader: boolean } = { inParty: false,
     leave: () => { calls.push(['leave']); },
     answer: (ready) => { calls.push(['answer', ready]); },
     pick: (slot) => { calls.push(['pick', slot]); },
+    peek: (slot) => { calls.push(['peek', slot]); },
     party: () => party,
     say: (text) => { calls.push(['say', text]); },
   };

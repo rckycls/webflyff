@@ -99,6 +99,8 @@ export const PacketType = {
   DUNGEON_RETURN: 0x8fff0154,
   DUNGEON_LEAVE: 0x8fff0155,
   DUNGEON_CHEST_PICK: 0x8fff0156,
+  /** custom (owner 2026-12-16, chest peek): see what a closed chest holds before the pick. */
+  DUNGEON_CHEST_PEEK: 0x8fff015e,
   /**
    * custom (owner 2026-12-02): Advance Assist (world/assist.ts). Not in V15: added by the outer repo's
    * patches/2026-12-02-advance-assist.patch (`CDPSrvr::OnAssistBind`, `OnAssistSummon`, `OnAssistUnbind`).

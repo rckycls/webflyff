@@ -733,6 +733,7 @@ function decodeClientPacket(r: ArReader): WorldPacket {
     case PacketType.DUNGEON_LIST: case PacketType.DUNGEON_READY_CHECK: case PacketType.DUNGEON_READY_ANSWER:
     case PacketType.DUNGEON_ENTER: case PacketType.DUNGEON_RETURN: case PacketType.DUNGEON_LEAVE:
     case PacketType.DUNGEON_CHEST_PICK: // custom (owner 2026-12-01)
+    case PacketType.DUNGEON_CHEST_PEEK: // custom (owner 2026-12-16, chest peek)
       return readDungeonPacket(packetType, r);
     case PacketType.ASSIST_BIND: case PacketType.ASSIST_SUMMON: case PacketType.ASSIST_UNBIND: // custom (owner 2026-12-02)
       return readAssistPacket(packetType, r);

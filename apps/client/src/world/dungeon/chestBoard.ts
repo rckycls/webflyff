@@ -3,7 +3,7 @@
 // them, the seconds, the picked chest's shake, the opening and the VIP peek; the place they are in gives the rest
 // (`ChestSurface`). What each step does is told in chestWindow.ts.
 
-import type { ChestKind, DungeonChestResult } from '@flyffweb/protocol';
+import type { ChestKind, DungeonChestPeeked, DungeonChestPeekState, DungeonChestResult } from '@flyffweb/protocol';
 import type { UiArt } from '../hud/art';
 import { upgradedName } from './lootLine';
 
@@ -17,6 +17,20 @@ export const CHEST_SHAKE_MS = 2000;
 export const MAIL_LINE = 'Your chest reward was sent by mail.';
 
 const KIND_WORD: Readonly<Record<ChestKind, string>> = { bronze: 'Bronze', silver: 'Silver', gold: 'Gold', platinum: 'Platinum' };
+
+/** owner 2026-12-16, chest peek: the "Peek" button is this eye alone. Its gradients need ids of their own, one per eye. */
+let eyes = 0;
+function eyeSvg(): string {
+  const id = `hud-eye-${eyes += 1}`;
+  return '<svg viewBox="0 0 48 32" aria-hidden="true">'
+    + `<defs><linearGradient id="${id}-white" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c4dcff"/></linearGradient>`
+    + `<radialGradient id="${id}-iris" cx="0.5" cy="0.68" r="0.66"><stop offset="0" stop-color="#b6fbff"/><stop offset="0.45" stop-color="#2fb4f0"/><stop offset="1" stop-color="#173a9c"/></radialGradient></defs>`
+    + `<path d="M3 16C9 7 16 3 24 3s15 4 21 13c-6 9-13 13-21 13S9 25 3 16z" fill="url(#${id}-white)" stroke="#16305f" stroke-width="2.4" stroke-linejoin="round"/>`
+    + `<circle cx="24" cy="16" r="10.5" fill="url(#${id}-iris)"/>`
+    + '<circle cx="24" cy="16" r="4.6" fill="#071433"/>'
+    + '<circle cx="20.4" cy="12" r="3.1" fill="#ffffff"/><circle cx="28" cy="20" r="1.5" fill="#ffffff" opacity="0.85"/></svg>';
+}
+const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7S18.5 19 12 19 1.5 12 1.5 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/></svg>';
 
 /** Where the chests are shown. */
 export interface ChestSurface {
@@ -36,6 +50,10 @@ export interface ChestSurface {
 export class ChestBoard {
   private readonly slots: HTMLButtonElement[] = [];
   private readonly words: HTMLElement[] = [];
+  /** owner 2026-12-16, chest peek: the "Peek" buttons, the peeks left and the chests looked into (by slot). */
+  private readonly eyes: HTMLButtonElement[] = [];
+  private peeksLeft = 0;
+  private readonly peeked = new Map<number, DungeonChestPeeked>();
   private secondsLeft = 0;
   private offered = false;
   private picked = false;
@@ -50,7 +68,7 @@ export class ChestBoard {
   /** `pick` is DUNGEON_CHEST_PICK; `itemName(id)` the catalog's name of the item; `say(text)` a line in the chat. */
   constructor(private readonly art: UiArt, private readonly surface: ChestSurface, private readonly pick: (slot: number) => void,
     private readonly itemName: (itemId: number) => string, private readonly say: (text: string) => void,
-    private readonly doc: Document = document) {
+    private readonly doc: Document = document, private readonly peek: (slot: number) => void = () => undefined) {
     for (let i = 0; i < CHESTS; i++) {
       const button = doc.createElement('button');
       button.type = 'button';
@@ -62,6 +80,15 @@ export class ChestBoard {
       word.className = 'hud-dungeon-chest-word';
       word.dataset.chestWord = String(i);
       surface.place(i, button, word);
+      const eye = doc.createElement('button');
+      eye.type = 'button';
+      eye.className = 'hud-dungeon-chest-peek';
+      eye.dataset.peek = String(i);
+      eye.setAttribute('aria-label', `Peek into chest ${i + 1}`);
+      eye.innerHTML = eyeSvg();
+      eye.addEventListener('mousedown', (event) => event.preventDefault()); // the keys stay the game's
+      eye.addEventListener('click', () => this.look(i));
+      this.eyes.push(eye);
       this.slots.push(button);
       this.words.push(word);
     }
@@ -80,6 +107,8 @@ export class ChestBoard {
     this.picked = false;
     this.revealed = false;
     this.secondsLeft = Math.max(0, secondsLeft);
+    this.peeksLeft = 0;
+    this.peeked.clear();
     this.show('closed', -1, []);
     this.surface.reward('');
     this.drawSeconds();
@@ -87,16 +116,27 @@ export class ChestBoard {
     this.schedule();
   }
 
+  /** owner 2026-12-16, chest peek: the peeks there are and the chests looked into; only while an offer waits for its pick. */
+  peeks(state: DungeonChestPeekState): void {
+    if (!this.offered || this.picked) return;
+    this.peeksLeft = state.left;
+    for (const chest of state.chests) this.peeked.set(chest.slot, chest);
+    this.drawPeeked(-1);
+    this.drawSeconds();
+  }
+
   /**
    * The result: the picked chest's kind at once, shaking for 2 s; then every chest's kind, the picked one framed, the
    * reward line; `done` 5 s after that.
    */
   result(result: DungeonChestResult): void {
+    if (!this.offered) this.peeked.clear(); // owner 2026-12-16, chest peek: a result with no offer before it has none
     this.stop();
     this.picked = true;
     this.revealed = true;
     const kind = result.kinds[result.picked] ?? 'bronze';
     this.show('closed', result.picked, []);
+    this.drawPeeked(result.picked);
     const slot = this.slots[result.picked];
     if (slot !== undefined) {
       slot.dataset.tier = kind;
@@ -127,6 +167,7 @@ export class ChestBoard {
       this.say(MAIL_LINE);
     }
     this.surface.reward(lines.join(' '));
+    this.drawPeeked(result.picked);
     const peeking = this.showPeek(result);
     this.flushReveal();
     this.surface.seconds('');
@@ -136,17 +177,50 @@ export class ChestBoard {
     }, peeking ? REVEAL_PEEK_MS : REVEAL_MS);
   }
 
+  /**
+   * owner 2026-12-16, chest peek: each looked-into chest shows its kind and what it holds (`except` is the picked one, which has its own
+   * show), and while the pick waits the others have their "Peek" button.
+   */
+  private drawPeeked(except: number): void {
+    const choosing = this.offered && !this.picked;
+    for (let i = 0; i < CHESTS; i++) {
+      const chest = this.peeked.get(i);
+      const word = this.words[i]!;
+      word.classList.toggle('has-peek', chest === undefined && choosing && this.peeksLeft > 0);
+      if (i === except) continue;
+      if (chest !== undefined) {
+        const slot = this.slots[i]!;
+        slot.dataset.kind = chest.kind;
+        slot.dataset.tier = chest.kind;
+        slot.style.backgroundImage = `url("${this.art.url(`ui/chest_${chest.kind}.png`)}")`;
+        this.caption(word, chest);
+      } else if (choosing) {
+        if (this.peeksLeft > 0) word.replaceChildren(this.eyes[i]!);
+        else word.replaceChildren();
+      } else if (word.contains(this.eyes[i]!)) word.replaceChildren(); // picked: the others' buttons go
+    }
+  }
+
+  /** An item under a chest that was not picked. */
+  private caption(word: HTMLElement, item: { itemId: number; count: number; upgrade: number }): void {
+    const name = upgradedName(this.itemName(item.itemId), item.upgrade);
+    const caption = item.count > 1 ? `${item.count} ${name}` : name;
+    word.textContent = caption;
+    word.title = caption;
+    word.classList.add('is-peek');
+  }
+
+  private look(slot: number): void {
+    if (this.picked || this.revealed || this.peeksLeft <= 0 || this.peeked.has(slot)) return;
+    this.peek(slot);
+  }
+
   /** VIP perks (owner 2026-12-08): the other chests' items under them; true when there was a peek. */
   private showPeek(result: DungeonChestResult): boolean {
     if (result.peek.length !== CHESTS) return false;
     result.peek.forEach((item, i) => {
       if (i === result.picked || item.itemId === 0) return;
-      const name = upgradedName(this.itemName(item.itemId), item.upgrade);
-      const caption = item.count > 1 ? `${item.count} ${name}` : name;
-      const word = this.words[i]!;
-      word.textContent = caption;
-      word.title = caption;
-      word.classList.add('is-peek');
+      this.caption(this.words[i]!, item);
     });
     return true;
   }
@@ -165,6 +239,7 @@ export class ChestBoard {
     if (this.picked || this.revealed) return;
     this.picked = true;
     this.slots[slot]!.classList.add('is-picked');
+    this.drawPeeked(-1);
     this.drawSeconds();
     this.pick(slot);
   }
@@ -181,13 +256,14 @@ export class ChestBoard {
       if (mode === 'closed') delete slot.dataset.tier;
       const word = this.words[i]!;
       word.textContent = mode === 'open' ? KIND_WORD[kinds[i] ?? 'bronze'] : '';
-      word.classList.remove('is-peek'); // VIP perks (owner 2026-12-08)
+      word.classList.remove('is-peek', 'has-peek'); // VIP perks (owner 2026-12-08)
       word.removeAttribute('title');
     }
   }
 
   private drawSeconds(): void {
-    this.surface.seconds(this.picked ? 'Opening...' : this.surface.countdown(this.secondsLeft));
+    const peeks = this.peeksLeft > 0 ? ` - ${this.peeksLeft} ${this.peeksLeft === 1 ? 'peek' : 'peeks'} left` : '';
+    this.surface.seconds(this.picked ? 'Opening...' : `${this.surface.countdown(this.secondsLeft)}${peeks}`);
   }
 
   private schedule(): void {

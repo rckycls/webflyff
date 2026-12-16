@@ -8,6 +8,7 @@
 //   packet    PACKETTYPE_DUNGEON_RETURN 0x8FFF0154: empty
 //   packet    PACKETTYPE_DUNGEON_LEAVE 0x8FFF0155: empty
 //   packet    PACKETTYPE_DUNGEON_CHEST_PICK 0x8FFF0156: BYTE slot 0-3
+//   packet    PACKETTYPE_DUNGEON_CHEST_PEEK 0x8FFF015E: BYTE slot 0-3 (owner 2026-12-16, chest peek)
 //   snapshot  SNAPSHOTTYPE_DUNGEON_LIST 0x9A05, World -> web client, under the player's own id: BYTE count, then per
 //             dungeon u32 world id, name, BYTE kind (0 daily, 1 weekly), WORD min level, WORD max level, BYTE min players,
 //             BYTE max players, BYTE clears per reset, BYTE my clears, DWORD seconds to reset, (owner 2026-12-06) BYTE
@@ -132,6 +133,18 @@ export interface DungeonChestItem {
   upgrade: number;
 }
 
+/** owner 2026-12-16, chest peek: a closed chest the player looked into (slot 0-3): its kind and what it holds. */
+export interface DungeonChestPeeked extends DungeonChestItem {
+  slot: number;
+  kind: ChestKind;
+}
+
+/** owner 2026-12-16, chest peek: the peeks left and every chest looked into so far (phase 2). */
+export interface DungeonChestPeekState {
+  left: number;
+  chests: DungeonChestPeeked[];
+}
+
 /** owner 2026-12-08: DUNGEON_LOOT, what a member of the clear got from a chest. */
 export interface DungeonLoot {
   playerId: number;
@@ -209,6 +222,7 @@ export type DungeonMessage =
     }
   | { type: 'dungeonChest'; phase: 'offer'; secondsLeft: number }
   | ({ type: 'dungeonChest'; phase: 'result' } & DungeonChestResult)
+  | ({ type: 'dungeonChest'; phase: 'peek' } & DungeonChestPeekState)
   | {
       type: 'dungeonRun'; inside: boolean; worldId: number; scrollsLeft: number | null; secondsToLeave: number;
       difficulty: number; difficultyName: string;
@@ -225,7 +239,8 @@ export type DungeonPacket =
   | { type: 'dungeonEnter'; worldId: number; difficulty: number }
   | { type: 'dungeonReturn' }
   | { type: 'dungeonLeave' }
-  | { type: 'dungeonChestPick'; slot: number };
+  | { type: 'dungeonChestPick'; slot: number }
+  | { type: 'dungeonChestPeek'; slot: number };
 
 function checkId(id: number): void {
   if (!Number.isInteger(id) || id < 0 || id > 0xffffffff) throw new RangeError('invalid id');
@@ -270,6 +285,11 @@ export function encodeDungeonChestPick(slot: number): Uint8Array {
   return clientPacket(PacketType.DUNGEON_CHEST_PICK).u8(slot).toBytes();
 }
 
+export function encodeDungeonChestPeek(slot: number): Uint8Array {
+  if (!Number.isInteger(slot) || slot < 0 || slot > 3) throw new RangeError('invalid slot');
+  return clientPacket(PacketType.DUNGEON_CHEST_PEEK).u8(slot).toBytes();
+}
+
 /** The seven packets' bodies, after the type (`decodeWorldPacket`). */
 export function readDungeonPacket(packetType: number, r: ArReader): DungeonPacket {
   switch (packetType) {
@@ -284,6 +304,7 @@ export function readDungeonPacket(packetType: number, r: ArReader): DungeonPacke
     case PacketType.DUNGEON_RETURN: r.expectEnd(); return { type: 'dungeonReturn' };
     case PacketType.DUNGEON_LEAVE: r.expectEnd(); return { type: 'dungeonLeave' };
     case PacketType.DUNGEON_CHEST_PICK: { const slot = r.u8(); r.expectEnd(); return { type: 'dungeonChestPick', slot }; }
+    case PacketType.DUNGEON_CHEST_PEEK: { const slot = r.u8(); r.expectEnd(); return { type: 'dungeonChestPeek', slot }; }
     default: throw new ProtocolError(`not a dungeon packet ${packetType}`);
   }
 }
@@ -349,7 +370,17 @@ function readDungeonReady(r: ArReader): DungeonMessage {
 }
 
 function readDungeonChest(r: ArReader): DungeonMessage {
-  if (r.u8() === 0) return { type: 'dungeonChest', phase: 'offer', secondsLeft: r.u8() };
+  const phase = r.u8();
+  if (phase === 0) return { type: 'dungeonChest', phase: 'offer', secondsLeft: r.u8() };
+  if (phase === 2) {
+    const left = r.u8(), n = r.u8();
+    const chests: DungeonChestPeeked[] = [];
+    for (let i = 0; i < n; i++) {
+      const slot = r.u8(), kind = pick(r, CHEST_KINDS, 'chest kind');
+      chests.push({ slot, kind, itemId: r.u32(), count: r.u16(), upgrade: r.u8() });
+    }
+    return { type: 'dungeonChest', phase: 'peek', left, chests };
+  }
   const picked = r.u8();
   const kinds = [0, 1, 2, 3].map(() => pick(r, CHEST_KINDS, 'chest kind')) as [ChestKind, ChestKind, ChestKind, ChestKind];
   const itemId = r.u32(), count = r.u16();

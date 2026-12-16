@@ -23,7 +23,7 @@ const RESULT: DungeonChestResult = {
 function make(over: Partial<ShareEnv> = {}) {
   const picks: number[] = [], waiting: number[] = [], asked: PictureKind[] = [], saved: string[] = [], opened: string[] = [];
   const screen = new GradeScreen(art, {
-    pick: (slot) => picks.push(slot), itemName: () => 'Gacha Box', say: () => undefined, onWaiting: (seconds) => waiting.push(seconds),
+    pick: (slot) => picks.push(slot), peek: () => undefined, itemName: () => 'Gacha Box', say: () => undefined, onWaiting: (seconds) => waiting.push(seconds),
     pictures: () => ({ picture: async (kind) => { asked.push(kind); return new Blob(['png']); } }),
     share: {
       phone: false, canShare: () => false, share: async () => undefined, copy: async () => undefined, open: (url) => { opened.push(url); return true; }, canSave: true,

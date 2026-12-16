@@ -24,7 +24,7 @@
 // 2026-12-06: the difficulty. The window asks the ready check and the entry at the one chosen; the prompt says the check's
 // ("Lead wants to enter Dark Ivillis (Hard). Are you ready?"), from the list's difficulties; the run keeps its own.
 
-import type { DungeonDifficulty, DungeonGrade, DungeonMessage } from '@flyffweb/protocol';
+import type { DungeonDifficulty, DungeonGrade, DungeonMessage, DungeonChestPeekState } from '@flyffweb/protocol';
 import type { WorldSession } from '../WorldSession';
 import type { UiArt } from '../hud/art';
 import { BossBanner, bossLine } from './bossBanner';
@@ -44,7 +44,7 @@ export type DungeonChestMessage = Extract<DungeonMessage, { type: 'dungeonChest'
 /** What the HUD needs of the world screen. */
 export interface DungeonHudHost {
   session: Pick<WorldSession, 'sendDungeonList' | 'sendDungeonReadyCheck' | 'sendDungeonReadyAnswer' | 'sendDungeonEnter'
-    | 'sendDungeonReturn' | 'sendDungeonLeave' | 'sendDungeonChestPick'>;
+    | 'sendDungeonReturn' | 'sendDungeonLeave' | 'sendDungeonChestPick' | 'sendDungeonChestPeek'>;
   /** The own player's party: in one, and its leader. */
   party(): { inParty: boolean; isLeader: boolean };
   /** A line in the chat. */
@@ -72,6 +72,8 @@ export class DungeonHud {
   readonly window: DungeonWindow;
   readonly prompt: ReadyPrompt;
   readonly chest: ChestWindow;
+  /** custom (owner 2026-12-16, chest peek): the offer's peek state, for the window when the grade's screen is closed. */
+  private peeked: DungeonChestPeekState | null = null;
   /** 2026-12-15: the grade's screen. */
   readonly grade: GradeScreen;
   private readonly names: Map<number, string>;
@@ -99,6 +101,7 @@ export class DungeonHud {
       leave: () => session.sendDungeonLeave(),
       answer: (ready) => session.sendDungeonReadyAnswer(ready),
       pick: (slot) => session.sendDungeonChestPick(slot),
+      peek: (slot) => session.sendDungeonChestPeek(slot),
       party: () => hostOf.party(),
       say: (text) => hostOf.say(text),
     };
@@ -107,9 +110,13 @@ export class DungeonHud {
     this.chest = new ChestWindow(art, this.host, (id) => hostOf.itemName(id), (text) => hostOf.say(text), doc);
     this.grade = new GradeScreen(art, {
       pick: (slot) => this.host.pick(slot),
+      peek: (slot) => this.host.peek(slot),
       itemName: (id) => hostOf.itemName(id),
       say: (text) => hostOf.say(text),
-      onWaiting: (secondsLeft) => this.chest.offer(secondsLeft),
+      onWaiting: (secondsLeft) => {
+        this.chest.offer(secondsLeft);
+        if (this.peeked !== null) this.chest.peeks(this.peeked); // owner 2026-12-16, chest peek: the window takes them over too
+      },
       pictures: (grade) => hostOf.gradePictures(grade),
     }, doc);
   }
@@ -193,8 +200,13 @@ export class DungeonHud {
         return;
       case 'dungeonChest': {
         const chests = this.grade.isOpen ? this.grade : this.chest;
-        if (message.phase === 'offer') chests.offer(message.secondsLeft);
-        else chests.result(message);
+        if (message.phase === 'offer') {
+          this.peeked = null;
+          chests.offer(message.secondsLeft);
+        } else if (message.phase === 'peek') {
+          this.peeked = message; // owner 2026-12-16, chest peek
+          chests.peeks(message);
+        } else chests.result(message);
         return;
       }
       case 'dungeonGoal':
