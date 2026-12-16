@@ -178,8 +178,8 @@ export class ChestBoard {
   }
 
   /**
-   * owner 2026-12-16, chest peek: each looked-into chest shows its kind and what it holds (`except` is the picked one, which has its own
-   * show), and while the pick waits the others have their "Peek" button.
+   * owner 2026-12-16, chest peek: each looked-into chest shows its tier, not its item (`except` is the picked one, which has its own
+   * show); its glow and the others' eyes are there only while the pick waits.
    */
   private drawPeeked(except: number): void {
     const choosing = this.offered && !this.picked;
@@ -191,23 +191,15 @@ export class ChestBoard {
       if (chest !== undefined) {
         const slot = this.slots[i]!;
         slot.dataset.kind = chest.kind;
-        slot.dataset.tier = chest.kind;
+        if (choosing) slot.dataset.tier = chest.kind;
+        else delete slot.dataset.tier; // the glow is the picked one's alone
         slot.style.backgroundImage = `url("${this.art.url(`ui/chest_${chest.kind}.png`)}")`;
-        this.caption(word, chest);
+        word.textContent = KIND_WORD[chest.kind];
       } else if (choosing) {
         if (this.peeksLeft > 0) word.replaceChildren(this.eyes[i]!);
         else word.replaceChildren();
       } else if (word.contains(this.eyes[i]!)) word.replaceChildren(); // picked: the others' buttons go
     }
-  }
-
-  /** An item under a chest that was not picked. */
-  private caption(word: HTMLElement, item: { itemId: number; count: number; upgrade: number }): void {
-    const name = upgradedName(this.itemName(item.itemId), item.upgrade);
-    const caption = item.count > 1 ? `${item.count} ${name}` : name;
-    word.textContent = caption;
-    word.title = caption;
-    word.classList.add('is-peek');
   }
 
   private look(slot: number): void {
@@ -220,7 +212,12 @@ export class ChestBoard {
     if (result.peek.length !== CHESTS) return false;
     result.peek.forEach((item, i) => {
       if (i === result.picked || item.itemId === 0) return;
-      this.caption(this.words[i]!, item);
+      const name = upgradedName(this.itemName(item.itemId), item.upgrade);
+      const caption = item.count > 1 ? `${item.count} ${name}` : name;
+      const word = this.words[i]!;
+      word.textContent = caption;
+      word.title = caption;
+      word.classList.add('is-peek');
     });
     return true;
   }

@@ -248,9 +248,10 @@ test("a VIP looks into a chest before the pick; the window keeps it when the scr
   await eyes.nth(1).click();
   await expect.poll(() => sentOf(gateway, PacketType.DUNGEON_CHEST_PEEK).length).toBe(1);
   expect(sentOf(gateway, PacketType.DUNGEON_CHEST_PICK)).toHaveLength(0);
-  gateway.pushCache(script.later([writeDungeonChestPeek(SELF_ID, { left: 1, chests: [{ slot: 1, kind: "gold", itemId: 22354, count: 1, upgrade: 5 }] })]));
+  gateway.pushCache(script.later([writeDungeonChestPeek(SELF_ID, { left: 1, chests: [{ slot: 1, kind: "gold" }] })]));
   await expect(page.locator(".hud-dungeon-grade [data-chest=\"1\"]")).toHaveAttribute("data-kind", "gold");
   await expect(eyes).toHaveCount(3);
+  await expect(page.locator(".hud-dungeon-grade [data-chest-word=\"1\"]")).toHaveText("Gold");
   await expectWhole(page);
   await shot(page, "grade-peeked");
   await page.locator(".hud-dungeon-grade-close").click();

@@ -1,7 +1,7 @@
 // custom (owner 2026-12-01, the daily dungeon): the chest window, 352 x 220, "Choose a chest". After a clear the World offers
-// four closed chests (DUNGEON_CHEST phase 0) and the player has 15 s to pick one.
+// four closed chests (DUNGEON_CHEST phase 0) and the player has 20 s (15 before 2026-12-16) to pick one.
 //
-//   offer(15)   four closed chests (64 x 64, src/icons/chest_*.png) and the seconds; the window stays open at 0 s, waiting for
+//   offer(20)   four closed chests (64 x 64, src/icons/chest_*.png) and the seconds; the window stays open at 0 s, waiting for
 //               the World's own random pick (it picks for a player who does nothing)
 //   a click     the pick (once: the window ignores clicks after), the chosen chest is marked while the World answers
 //   result(r)   phase 1 (2026-12-06, owner: "when you click a chest it should show the tier, after 2 seconds open the chest
@@ -10,12 +10,12 @@
 //               then it opens (its kind's picture), the other three turn over to show theirs, and the line "You got <item
 //               name> x<count>." (the mail line "Your chest reward was sent by mail." when the bag was full) is in the window
 //               and in the chat; the window closes 5 s after the opening. A result can come with no offer before it (a
-//               player who reconnected within the 15 s): the window then opens straight into the shaking chest
+//               player who reconnected within the 20 s): the window then opens straight into the shaking chest
 //   peek        VIP perks (owner 2026-12-08, VIP3+): a result with `peek` shows, at the opening, what each other chest held
 //               under it (the item's name in small type, two lines at most, the full name on hover) instead of its kind's
 //               word; the window then stays 8 s. An unknown item (id 0) keeps the kind's word
 //   peeks       owner 2026-12-16, chest peek: VIP1-3 have 1 and VIP4 2 looks into closed chests before the pick (an eye under each one): the
-//               chest then shows its kind and what it holds, and picking it gives just that
+//               chest then shows its tier (not its item)
 //
 // 2026-12-15: the chests themselves are chestBoard.ts now, which the grade's screen (gradeScreen.ts) shows too. This window is for
 // a clear without a grade, a screen closed before the pick, and a player who reconnected.

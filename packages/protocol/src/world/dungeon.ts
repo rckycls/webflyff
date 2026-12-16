@@ -133,8 +133,8 @@ export interface DungeonChestItem {
   upgrade: number;
 }
 
-/** owner 2026-12-16, chest peek: a closed chest the player looked into (slot 0-3): its kind and what it holds. */
-export interface DungeonChestPeeked extends DungeonChestItem {
+/** owner 2026-12-16, chest peek: a closed chest the player looked into (slot 0-3): its tier only, not what it holds. */
+export interface DungeonChestPeeked {
   slot: number;
   kind: ChestKind;
 }
@@ -376,8 +376,7 @@ function readDungeonChest(r: ArReader): DungeonMessage {
     const left = r.u8(), n = r.u8();
     const chests: DungeonChestPeeked[] = [];
     for (let i = 0; i < n; i++) {
-      const slot = r.u8(), kind = pick(r, CHEST_KINDS, 'chest kind');
-      chests.push({ slot, kind, itemId: r.u32(), count: r.u16(), upgrade: r.u8() });
+      chests.push({ slot: r.u8(), kind: pick(r, CHEST_KINDS, 'chest kind') });
     }
     return { type: 'dungeonChest', phase: 'peek', left, chests };
   }

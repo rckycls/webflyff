@@ -90,7 +90,7 @@ export function writeDungeonChestOffer(objectId: number, secondsLeft: number): S
 /** owner 2026-12-16, chest peek: phase 2, the peeks left and the chests looked into. */
 export function writeDungeonChestPeek(objectId: number, state: DungeonChestPeekState): ScriptMessage {
   const w = new ArWriter().u8(2).u8(state.left).u8(state.chests.length);
-  for (const c of state.chests) w.u8(c.slot).u8(['bronze', 'silver', 'gold', 'platinum'].indexOf(c.kind)).u32(c.itemId).u16(c.count).u8(c.upgrade);
+  for (const c of state.chests) w.u8(c.slot).u8(['bronze', 'silver', 'gold', 'platinum'].indexOf(c.kind));
   return { objectId, type: DungeonMessageType.DUNGEON_CHEST, fields: w.toBytes() };
 }
 

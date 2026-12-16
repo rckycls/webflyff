@@ -243,7 +243,7 @@ describe("chest peek (custom, owner 2026-12-16)", () => {
     expect(typeOf(bytes)).toBe(PacketType.DUNGEON_CHEST_PEEK);
     expect(decodeWorldPacket(bytes)).toEqual({ type: "dungeonChestPeek", slot: 1 });
     expect(() => encodeDungeonChestPeek(4)).toThrow(RangeError);
-    const state = { left: 1, chests: [{ slot: 2, kind: "platinum" as const, itemId: 20283, count: 3, upgrade: 7 }] };
+    const state = { left: 1, chests: [{ slot: 2, kind: "platinum" as const }] };
     expect(read([writeDungeonChestPeek(PLAYER, state), writeDungeonChestOffer(PLAYER, 9)]).map((m) => m.value)).toEqual([
       { type: "dungeonChest", phase: "peek", ...state }, { type: "dungeonChest", phase: "offer", secondsLeft: 9 },
     ]);

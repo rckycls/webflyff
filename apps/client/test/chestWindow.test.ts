@@ -190,7 +190,7 @@ describe('ChestWindow (custom, owner 2026-12-01)', () => {
 
 describe('chest peek (custom, owner 2026-12-16)', () => {
   const eye = (c: ChestWindow, i: number) => c.element.querySelector<HTMLButtonElement>(`[data-peek="${i}"]`);
-  const seen = { slot: 1, kind: 'gold' as const, itemId: 20283, count: 2, upgrade: 0 };
+  const seen = { slot: 1, kind: 'gold' as const };
 
   it('has no "Peek" without peeks', () => {
     const { chest } = make();
@@ -198,7 +198,7 @@ describe('chest peek (custom, owner 2026-12-16)', () => {
     expect(chest.element.querySelector('[data-peek]')).toBeNull();
   });
 
-  it('a "Peek" asks for that chest without picking it; the chest then shows what it holds', () => {
+  it('an eye asks for that chest without picking it; the chest then shows its tier, not an item', () => {
     const { chest, picks, peeks } = make();
     chest.offer(15);
     chest.peeks({ left: 1, chests: [] });
@@ -208,7 +208,8 @@ describe('chest peek (custom, owner 2026-12-16)', () => {
     expect(picks).toEqual([]);
     chest.peeks({ left: 0, chests: [seen] });
     expect(slot(chest, 1).dataset.kind).toBe('gold');
-    expect(word(chest, 1)).toBe('2 Gacha Box');
+    expect(word(chest, 1)).toBe('Gold');
+    expect(slot(chest, 1).dataset.tier).toBe('gold');
     expect(chest.element.querySelector('[data-peek]')).toBeNull();
     expect(seconds(chest)).not.toContain('peek');
     slot(chest, 3).click();
@@ -223,16 +224,17 @@ describe('chest peek (custom, owner 2026-12-16)', () => {
     expect(chest.element.querySelector('[data-peek]')).toBeNull();
   });
 
-  it('a looked-into chest keeps its item through the opening; the next offer starts clean', () => {
+  it('a looked-into chest keeps its tier through the opening, its glow gone; the next offer starts clean', () => {
     vi.useFakeTimers();
     const { chest } = make();
     chest.offer(15);
     chest.peeks({ left: 1, chests: [seen] });
     expect(eye(chest, 0)).not.toBeNull();
     chest.result({ ...RESULT, picked: 2 });
-    expect(word(chest, 1)).toBe('2 Gacha Box');
+    expect(word(chest, 1)).toBe('Gold');
+    expect(slot(chest, 1).dataset.tier).toBeUndefined();
     vi.advanceTimersByTime(CHEST_SHAKE_MS);
-    expect(word(chest, 1)).toBe('2 Gacha Box');
+    expect(slot(chest, 1).dataset.tier).toBeUndefined();
     expect(word(chest, 0)).toBe('Bronze');
     expect(chest.element.querySelector('[data-peek]')).toBeNull();
     chest.offer(15);
