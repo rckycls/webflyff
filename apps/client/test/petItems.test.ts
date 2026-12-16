@@ -171,18 +171,18 @@ describe('BUFF_PET in the buff bar (GetSystemPetTextureKey, PutPetTooltipInfo)',
 
   it('picks the pet item\'s icon by the own pet\'s level; a hatched pet\'s item has none at the egg\'s level', () => {
     const data = petData();
-    expect(petBuffIcon(data.itemProps.get(II_TIGER)!, 5)).toBe('ui/item/itm_petwhitetiger01_02.png');
-    expect(petBuffIcon(data.itemProps.get(II_TIGER)!, 3)).toBe('ui/item/itm_petwhitetiger01_01.png');
-    expect(petBuffIcon(data.itemProps.get(II_TIGER)!, 0)).toBeNull();
+    expect(petBuffIcon(data.itemProps.get(II_TIGER)!, pet({ level: 5 }))).toBe('ui/item/itm_petwhitetiger01_02.png');
+    expect(petBuffIcon(data.itemProps.get(II_TIGER)!, pet({ level: 3 }))).toBe('ui/item/itm_petwhitetiger01_01.png');
+    expect(petBuffIcon(data.itemProps.get(II_TIGER)!, pet({ level: 0 }))).toBeNull();
     expect(petBuffIcon(data.itemProps.get(II_TIGER)!, null)).toBeNull();
-    expect(petBuffIcon(data.itemProps.get(II_PET_EGG)!, 0)).toBe('ui/item/itm_petegg.png');
+    expect(petBuffIcon(data.itemProps.get(II_PET_EGG)!, pet({ level: 0 }))).toBe('ui/item/itm_petegg.png');
   });
 
   it('shows it among the item buffs in the map\'s order, with no time, and the pet\'s tooltip', () => {
     const data = petData();
     let level: number | null = 5;
     const status = new BuffStatus(art, document, {
-      items: data.itemProps, petLevel: () => level,
+      items: data.itemProps, pet: () => (level === null ? null : pet({ level })),
       petTooltip: () => petBuffTooltip(petItem({ ...TIGER_C, level: 5, availLevels: [1, 3, 2, 1, 9, 0] }), data.itemProps.get(II_TIGER)!, data),
     });
     document.body.append(status.element);

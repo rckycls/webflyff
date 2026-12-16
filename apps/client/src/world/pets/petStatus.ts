@@ -207,10 +207,19 @@ export function petIconKey(icon: string | null, level: number): string | null {
   return suffix === '' ? icon : icon.replace(/\.png$/, `${suffix}.png`);
 }
 
+/**
+ * custom (owner 2026-12-17, Pet Rebirth): a raised pet's icon: a reborn one's is its S picture in the rank's shade, FlyffWeb's
+ * own (src/icons/items/, scripts/drawRebornPetIcons.ts); any other's `petIconKey`.
+ */
+function raisedPetIcon(icon: string | null, pet: Pick<PetData, 'level' | 'availLevels'>): string | null {
+  if (icon === null || !isReborn(pet) || pet.level < PetLevel.D || pet.level > PetLevel.S) return petIconKey(icon, pet.level);
+  return icon.replace(/^ui\/item\/(.*)\.png$/, `ui/ownitem/$1_r${pet.level}.png`);
+}
+
 /** The icon a bag item draws with (`m_pTexture`, `SetTexture`): its prop's, by its pet's level for an `IK3_EGG` one. */
 export function itemIconOf(item: Pick<InventoryItem, 'pet'>, prop: Pick<WebItemProp, 'icon' | 'kind3'> | undefined): string | null {
   if (prop === undefined) return null;
-  return prop.kind3 === IK3_EGG ? petIconKey(prop.icon, item.pet?.level ?? PetLevel.EGG) : prop.icon;
+  return prop.kind3 === IK3_EGG && item.pet !== undefined ? raisedPetIcon(prop.icon, item.pet) : prop.icon;
 }
 
 /** What `cageName` and the window's title read. */
@@ -246,13 +255,13 @@ export function petTitle(pet: PetData, prop: Pick<WebItemProp, 'name'>, data: Pe
 /**
  * `CWndWorld::GetSystemPetTextureKey` (`WndWorld.cpp:9160-9182`) with the textures the world loads for the buff bar
  * (`:3600-3626`): a `BUFF_PET`'s icon. An `IK3_EGG` item other than the egg has three, `_00`, `_01`, `_02`, picked by the
- * own pet's level (`own`, null with none); its plain key has no texture, so at the egg's level or with no pet nothing is
+ * own pet's level (`own`, null with none; a reborn one's as in the bag); its plain key has no texture, so at the egg's level or with no pet nothing is
  * drawn (null). The egg's item, and any other item, has its plain icon.
  */
-export function petBuffIcon(prop: Pick<WebItemProp, 'id' | 'icon' | 'kind3'>, own: number | null): string | null {
+export function petBuffIcon(prop: Pick<WebItemProp, 'id' | 'icon' | 'kind3'>, own: Pick<PetData, 'level' | 'availLevels'> | null): string | null {
   if (prop.kind3 !== IK3_EGG || prop.id === II_PET_EGG) return prop.icon;
-  if (own === null || own < PetLevel.D || own > PetLevel.S) return null;
-  return petIconKey(prop.icon, own);
+  if (own === null || own.level < PetLevel.D || own.level > PetLevel.S) return null;
+  return raisedPetIcon(prop.icon, own);
 }
 
 /**

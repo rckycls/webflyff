@@ -2351,7 +2351,7 @@ export class WorldScreen {
       // 2026-11-09 (pets R3): the feed pocket's buff double-clicked turns it off (WndWorld.cpp:7280-7283)
       onFeedPocket: () => this.session.sendFeedPocketInactive(),
       // 2026-11-09 (pets R2): BUFF_PET's icon by the own pet's level, and its tooltip (PutPetTooltipInfo)
-      petLevel: () => this.own?.petItem()?.pet?.level ?? null,
+      pet: () => this.own?.petItem()?.pet ?? null,
       petTooltip: () => {
         const item = this.own?.petItem();
         const prop = item === undefined ? undefined : this.data?.itemProps.get(item.itemId);

@@ -8,7 +8,7 @@ import type { PetData } from '@flyffweb/protocol';
 import { OWN_ICONS } from '../src/world/hud/ownIcons';
 import { itemTooltip } from '../src/world/items/itemTooltip';
 import { miracleOf } from '../src/world/pets/petCare';
-import { availDestParam, availDestParam2, petBuffTooltip, stepValue } from '../src/world/pets/petStatus';
+import { availDestParam, availDestParam2, itemIconOf, petBuffIcon, petBuffTooltip, stepValue } from '../src/world/pets/petStatus';
 import { petModelIndex } from '../src/world/pets/raisedPet';
 import { withRebirthIcons } from '../src/world/pets/rebirthIcons';
 import { REBORN_COLOURS, climbStep, isReborn, petGradeLabel, stepsOf } from '../src/world/pets/rebirth';
@@ -78,6 +78,32 @@ describe('reborn pets (pets/rebirth.ts)', () => {
     expect(lines[old]!.find((run) => run.text === 'Lv3')?.color).toBe(0x007fff);
     expect(lines[old + 1]!.find((run) => run.text === 'Lv4')?.color).toBe(0x3aaaff);
     expect(petBuffTooltip(item, data.itemProps.get(II_TIGER)!, data).slice(-2)).toEqual(['(Lv1/Lv3/Lv5/Lv7/Lv9)', '(Lv1/Lv4)']);
+  });
+});
+
+describe('a reborn pet\'s icon (owner 2026-12-17)', () => {
+  const tiger = petData().itemProps.get(II_TIGER)!;
+
+  it('is its S picture in the rank\'s shade, in the bag and in the buff bar', () => {
+    const ranks = [1, 2, 3, 4, 5].map((level) => pet({ level, availLevels: [0x11, 3, 5, 7, 9, 0] }));
+    const own = [1, 2, 3, 4, 5].map((level) => `ui/ownitem/itm_petwhitetiger01_r${level}.png`);
+    expect(ranks.map((p) => itemIconOf(petItem(p), tiger))).toEqual(own);
+    expect(ranks.map((p) => petBuffIcon(tiger, p))).toEqual(own);
+  });
+
+  it('is the game\'s own by level for a pet not reborn', () => {
+    expect(itemIconOf(petItem(normal), tiger)).toBe('ui/item/itm_petwhitetiger01_01.png');
+    expect(petBuffIcon(tiger, normal)).toBe('ui/item/itm_petwhitetiger01_01.png');
+  });
+
+  it('is a picture the client has, for all seven pets and five ranks', () => {
+    // Resource/propItem.txt, the IK3_EGG items after the egg
+    for (const icon of ['whitetiger01', 'barbarylion01', 'rabbit02', 'ninefox01', 'dragon01', 'eagle01', 'unicorn01']) {
+      for (let level = 1; level <= 5; level++) {
+        const key = itemIconOf(petItem(pet({ level, availLevels: [0x11, 3, 5, 7, 9, 0] })), { ...tiger, icon: `ui/item/itm_pet${icon}.png` });
+        expect(OWN_ICONS.has(key!), key!).toBe(true);
+      }
+    }
   });
 });
 
