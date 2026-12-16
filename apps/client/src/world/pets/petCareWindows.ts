@@ -19,6 +19,7 @@
 // its item by a drop on its slot or, as the element change does (a phone has no drag), a click on it in the bag.
 
 import type { WebItemProp } from '@flyffweb/formats';
+import { climbStep } from './rebirth';
 import { NULL_ID } from '@flyffweb/protocol';
 import type { UiArt } from '../hud/art';
 import { themeKey } from '../hud/art';
@@ -28,7 +29,7 @@ import { CHANGE_NAME } from '../items/itemWindowLayouts';
 import { nameRefusal } from '../items/itemWindows';
 import type { OwnState } from '../OwnState';
 import {
-  MiracleRoll, availLevel, foodCountOf, foodCountStart, foodCountText, millRefusal, miracleOf, petItemUse,
+  MiracleRoll, foodCountOf, foodCountStart, foodCountText, millRefusal, miracleOf, petItemUse,
 } from './petCare';
 
 const EDIT = 'WndEditTile00.tga';
@@ -249,7 +250,7 @@ export class PetCareWindows {
   miracleResult(): void {
     const open = this.miracle, pet = this.host.own()?.petItem()?.pet;
     if (open === null || !this.window(PET_MIRACLE).isOpen || pet === undefined) return;
-    open.roll.receive(availLevel(pet, pet.level - 1), availLevel(pet, pet.level));
+    open.roll.receive(climbStep(pet, pet.level - 1), climbStep(pet, pet.level));
     this.drawMiracle();
   }
 

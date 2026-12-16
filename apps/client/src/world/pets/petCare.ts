@@ -17,6 +17,7 @@
 //                                                                                  price, else TID_GAME_NOTFOOD
 
 import type { WebItemProp } from '@flyffweb/formats';
+import { climbStep } from './rebirth';
 import type { InventoryItem, PetData } from '@flyffweb/protocol';
 import { PetLevel } from './raisedPet';
 
@@ -59,11 +60,6 @@ export function needsPet(prop: Pick<WebItemProp, 'exeTarget'>): boolean {
   return prop.exeTarget === EXT_PET;
 }
 
-/** `CPet::GetAvailLevel` (`pet.cpp:367-372`): the step rolled at `level`, D to S; 0 otherwise. */
-export function availLevel(pet: Pick<PetData, 'availLevels'>, level: number): number {
-  return level >= PetLevel.D && level <= PetLevel.S ? pet.availLevels[level - 1] ?? 0 : 0;
-}
-
 /** `TID_GAME_PET_GRADE_*` ("Lv. C" ...) of a level (`CWndPetMiracle::OnInitialUpdate`, :1382-1396). */
 const GRADE_TIDS: Readonly<Record<number, string>> = {
   [PetLevel.C]: 'TID_GAME_PET_GRADE_C', [PetLevel.B]: 'TID_GAME_PET_GRADE_B', [PetLevel.A]: 'TID_GAME_PET_GRADE_A',
@@ -80,7 +76,7 @@ export function miracleOf(pet: Pick<PetData, 'level' | 'availLevels'>): {
   const level = pet.level;
   if (level !== PetLevel.B && level !== PetLevel.A && level !== PetLevel.S) return null;
   return {
-    level, grades: [GRADE_TIDS[level - 1]!, GRADE_TIDS[level]!], steps: [availLevel(pet, level - 1), availLevel(pet, level)],
+    level, grades: [GRADE_TIDS[level - 1]!, GRADE_TIDS[level]!], steps: [climbStep(pet, level - 1), climbStep(pet, level)],
   };
 }
 

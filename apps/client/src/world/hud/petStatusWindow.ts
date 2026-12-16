@@ -26,9 +26,10 @@ import type { WebItemProp, WebMover, WebPets } from '@flyffweb/formats';
 import type { InventoryItem, PetData } from '@flyffweb/protocol';
 import type { Texts } from '../gameData';
 import {
-  availDestParam, availDestParam2, petBonus2WindowText, petExpText, petGradeTid, petLife, petMaxEnergy, petMaxExp,
+  availDestParam, availDestParam2, petBonus2WindowText, petExpText, petLife, petMaxEnergy, petMaxExp,
   petStatText, petTitle, stepValue, stepValue2,
 } from '../pets/petStatus';
+import { climbStep, isReborn, petGradeLabel, rebornColour } from '../pets/rebirth';
 import { PetLevel } from '../pets/raisedPet';
 import type { UiArt } from './art';
 import { themeKey, themeUrl } from './art';
@@ -263,7 +264,7 @@ export class PetStatusWindow {
     const lock = this.locks[slot]!;
     if (on) {
       lock.level = level;
-      lock.step = this.item?.pet?.availLevels[level - 1] ?? 0;
+      lock.step = this.item?.pet === undefined ? 0 : climbStep(this.item.pet, level);
     } else {
       lock.level = -1;
       lock.step = -1;
@@ -293,7 +294,9 @@ export class PetStatusWindow {
     this.gauges.exp.set(Math.min(GAUGE_WIDTH, Math.max(0, Math.trunc(f32(f32(GAUGE_WIDTH / maxExp) * pet.exp)))));
 
     // DrawPetInformation: the grade (:417-418), the stat or "None" (:464-468), the life (:471-472), in ARGB(255, 255, 28, 174)
-    this.texts.level.textContent = this.word(petGradeTid(pet.level));
+    this.texts.level.textContent = petGradeLabel(pet, this.data.texts);
+    // Pet Rebirth: the grade in the rank's colour
+    this.texts.level.style.color = isReborn(pet) ? `#${rebornColour(pet.level).toString(16).padStart(6, '0')}` : '';
     const { dst, param } = availDestParam(pet, this.data.pets);
     this.texts.ability.textContent = dst !== 0 && param !== 0
       ? petStatText(this.data.texts, dst, param, 'window') : this.word('TID_GAME_PET_EGG_ABILITY');
@@ -349,7 +352,7 @@ export class PetStatusWindow {
     let x = STEPS.left - 2;
     this.stepIcons.forEach((icon, i) => {
       const level = i + PetLevel.D;
-      const rolled = pet.availLevels[level - 1] ?? 0;
+      const rolled = climbStep(pet, level);
       const cell = this.stepCells[i]!;
       cell.hidden = level > pet.level;
       if (level > pet.level || rolled === 0) {

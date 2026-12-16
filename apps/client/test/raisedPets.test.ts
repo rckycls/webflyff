@@ -140,7 +140,7 @@ const kinds = (combat: readonly CombatEvent[]) => combat.map((e) => e.kind).filt
 
 /** Another player's ADD_OBJ with `pet` out. */
 function otherWithPet(petOut?: { modelIndex: number; level: number; name: string }): ScriptMessage {
-  return writeAddPlayer(OTHER, addedPlayer(OTHER, { name: 'Other', ...(petOut !== undefined ? { pet: petOut } : {}) }, { pos: [120, 0, 100] }));
+  return writeAddPlayer(OTHER, addedPlayer(OTHER, { name: 'Other', ...(petOut !== undefined ? { pet: { reborn: false, ...petOut } } : {}) }, { pos: [120, 0, 100] }));
 }
 
 // ---- the rules ---------------------------------------------------------------------------------------------------
@@ -156,11 +156,11 @@ describe('the raised pet rules', () => {
   });
 
   it('picks the model by level (CPet::GetIndex) and the item (CPet::GetItemId)', () => {
-    expect(petModelIndex({ kind: 0, level: 0 }, undefined)).toBe(MI_PET_EGG);
-    expect([1, 2, 3, 4, 5].map((level) => petModelIndex({ kind: 0, level }, PETS)))
+    expect(petModelIndex({ kind: 0, level: 0, availLevels: [] }, undefined)).toBe(MI_PET_EGG);
+    expect([1, 2, 3, 4, 5].map((level) => petModelIndex({ kind: 0, level, availLevels: [] }, PETS)))
       .toEqual([MI_TIGER_D, MI_TIGER_D, MI_TIGER_B, MI_TIGER_B, MI_TIGER_S]);
-    expect(petModelIndex({ kind: 7, level: 3 }, PETS)).toBe(0); // a kind the table lacks: no pet
-    expect(petModelIndex({ kind: 0, level: 3 }, undefined)).toBe(0); // no pets.json
+    expect(petModelIndex({ kind: 7, level: 3, availLevels: [] }, PETS)).toBe(0); // a kind the table lacks: no pet
+    expect(petModelIndex({ kind: 0, level: 3, availLevels: [] }, undefined)).toBe(0); // no pets.json
     expect(petItemId({ kind: 0, level: 0 }, undefined)).toBe(II_PET_EGG);
     expect(petItemId({ kind: 0, level: 2 }, PETS)).toBe(II_TIGER);
     expect(petItemId({ kind: 5, level: 2 }, PETS)).toBeNull();

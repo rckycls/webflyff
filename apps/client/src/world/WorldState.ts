@@ -208,7 +208,7 @@ export interface ClientPet {
    * `m_dwPetId` of a mover whose numbers are not the world's (`OwnState.petSlot` is the own one's): the pet's model and
    * level, `MAKELONG( index, level )` (ADD_OBJ, PET_CALL, PET_LEVELUP), or null for `NULL_ID`.
    */
-  id: { modelIndex: number; level: number } | null;
+  id: { modelIndex: number; level: number; reborn: boolean } | null;
   /** `m_pObj`: the object id of the pet mover made for it (`petMoverId`), or null while there is none. */
   moverId: number | null;
   /** `m_nLevelup`: why the pet mover is to be made again (`PetFlag`); its making plays it and puts back 0. */
@@ -1158,7 +1158,7 @@ export class WorldState {
     if (own) return { id: null, moverId: null, levelup: 0, name: this.numbers?.petItem()?.pet?.name ?? '', steps: 0 };
     const pet = player.pet;
     return {
-      id: pet === undefined ? null : { modelIndex: pet.modelIndex, level: pet.level }, moverId: null, levelup: 0,
+      id: pet === undefined ? null : { modelIndex: pet.modelIndex, level: pet.level, reborn: pet.reborn }, moverId: null, levelup: 0,
       name: pet?.name ?? '', steps: 0,
     };
   }
@@ -1580,7 +1580,7 @@ export class WorldState {
   private petCall(m: Mover, message: MessageOf<'petCall'>): void {
     const pet = this.clientPet(m);
     if (this.numbersOf(m) !== undefined) this.toOwn(message, m.objectId);
-    else pet.id = { modelIndex: message.modelIndex, level: message.level };
+    else pet.id = { modelIndex: message.modelIndex, level: message.level, reborn: message.reborn };
     pet.name = message.name;
   }
 
@@ -1607,7 +1607,7 @@ export class WorldState {
   private petLevelup(m: Mover, message: MessageOf<'petLevelup'>): void {
     if (this.numbersOf(m) !== undefined) return;
     const pet = this.clientPet(m);
-    pet.id = { modelIndex: message.modelIndex, level: message.level };
+    pet.id = { modelIndex: message.modelIndex, level: message.level, reborn: message.reborn };
     if (pet.moverId === null) return;
     pet.levelup = PetFlag.LEVEL_UP;
     this.dropPet(pet);

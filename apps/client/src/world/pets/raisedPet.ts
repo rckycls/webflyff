@@ -11,6 +11,7 @@
 //   CWorld::PickObject_Fast        _Common/World3D.cpp:2703-2707      another player's pet is never picked
 
 import { NULL_ID } from '@flyffweb/protocol';
+import { isReborn } from './rebirth';
 import type { PetData, Vec3 } from '@flyffweb/protocol';
 import type { WebPets } from '@flyffweb/formats';
 import { angleToVector } from '../sim/ActionMover';
@@ -58,10 +59,11 @@ export function serverIdOf(objectId: number): number {
  * (`m_adwIndex[0..2]`, `pets.json`). 0 for a kind the table lacks (the C++ reads through the NULL row), and without the
  * table: `ProcessPet` makes no pet for 0.
  */
-export function petModelIndex(pet: Pick<PetData, 'kind' | 'level'>, pets: WebPets | undefined): number {
+export function petModelIndex(pet: Pick<PetData, 'kind' | 'level' | 'availLevels'>, pets: WebPets | undefined): number {
   if (pet.level === PetLevel.EGG) return MI_PET_EGG;
   const models = pets?.kinds[pet.kind]?.models;
   if (models === undefined) return 0;
+  if (isReborn(pet)) return models[2]; // Pet Rebirth: the S look at every rank
   if (pet.level < PetLevel.B) return models[0];
   if (pet.level < PetLevel.S) return models[1];
   return models[2];

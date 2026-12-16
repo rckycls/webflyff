@@ -11,7 +11,7 @@ import {
   ArReader, ArWriter, MAX_VIS, MessageType, NULL_ID, PacketType, WORLD_READERS, decodeWorldPacket, encodeClearPetName,
   encodeFeedPocketInactive, encodeMakePetFeed, encodePetFilter, encodePetRelease, encodePetTamerMiracle, encodePetTamerMistake, encodeRemoveVis,
   encodeSwapVis, encodeUsePetFeed, encodePickupPetAwakeningCancel, encodeQuePetResurrection, encodeTransformItem,
-  readBundle,
+  readBundle, readPetCall, readPetLevelup,
 } from '../src';
 import type { AddedMover, AddedPlayer, InventoryItem, OwnCharacter, PetData, WorldMessage } from '../src';
 
@@ -76,7 +76,7 @@ describe('the pet in an item (CItemElem::Serialize, ObjSerialize.cpp:120-132; CP
 
 describe('another player\'s pet (ObjSerializeOpt.cpp:299-316, read :664-672)', () => {
   it('splits MAKELONG( index, level ) and keeps the name', () => {
-    const pet = { modelIndex: 1157, level: 5, name: 'Rex' };
+    const pet = { modelIndex: 1157, level: 5, reborn: false, name: 'Rex' };
     const [value] = read([writeAddPlayer(OTHER, otherWith(pet))]);
     expect(value?.type === 'addMover' ? value.mover.player?.pet : undefined).toEqual(pet);
   });
@@ -103,9 +103,9 @@ describe('the pet messages (DPClient.cpp:16398-16632, 18446-18467, 19002-19042)'
       writeMoverChangeSfx(0x3001, 1234),
       writeVisPetActivate(PLAYER, 12, 0x3001),
     ])).toEqual([
-      { type: 'petCall', itemObjectId: 7, modelIndex: 1157, level: 2, name: LONG_NAME },
+      { type: 'petCall', itemObjectId: 7, modelIndex: 1157, level: 2, reborn: false, name: LONG_NAME },
       { type: 'petRelease' },
-      { type: 'petLevelup', modelIndex: 1158, level: 3 },
+      { type: 'petLevelup', modelIndex: 1158, level: 3, reborn: false },
       { type: 'petSetExp', exp: 50000 },
       { type: 'pet', pet: PET, flag: 1 },
       { type: 'petState', itemObjectId: 7, life: 2, energy: 179, exp: 99999 },
@@ -303,5 +303,14 @@ describe("the Pet Tamer's rare packets (DPClient.cpp:17416-17421, :17996-18009; 
     expect(decodeWorldPacket(bytes)).toEqual({ type: 'transformItem', transform: 0, parts });
     expect(() => encodeTransformItem(0, [{ objectId: 1, count: 0x8000 }])).toThrow(RangeError);
     expect(() => encodeTransformItem(0, [{ objectId: -1, count: 1 }])).toThrow(RangeError);
+  });
+});
+
+describe('reborn pets (Pet Rebirth)', () => {
+  it('reads bit 0x80 of a pet\'s level byte as reborn, apart from the level', () => {
+    const call = new ArWriter().u32(7).u32(1157).u8(0x81).string('Rex').toBytes();
+    expect(readPetCall(new ArReader(call))).toEqual({ type: 'petCall', itemObjectId: 7, modelIndex: 1157, level: 1, reborn: true, name: 'Rex' });
+    const up = new ArWriter().u32(((0x82 << 16) | 1158) >>> 0).toBytes();
+    expect(readPetLevelup(new ArReader(up))).toEqual({ type: 'petLevelup', modelIndex: 1158, level: 2, reborn: true });
   });
 });

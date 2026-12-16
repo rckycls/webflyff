@@ -1,0 +1,69 @@
+// @vitest-environment jsdom
+// Pet Rebirth (owner 2026-12-16): each step byte holds both climbs (low 4 bits the first, high 4 the second); a pet is
+// reborn when its D byte has a second step. The server's side: Source/_Common/PetRebirthRules.h.
+
+import { describe, expect, it } from 'vitest';
+import type { PetData } from '@flyffweb/protocol';
+import { itemTooltip } from '../src/world/items/itemTooltip';
+import { miracleOf } from '../src/world/pets/petCare';
+import { availDestParam, availDestParam2, petBuffTooltip, stepValue } from '../src/world/pets/petStatus';
+import { petModelIndex } from '../src/world/pets/raisedPet';
+import { REBORN_COLOURS, climbStep, isReborn, petGradeLabel, stepsOf } from '../src/world/pets/rebirth';
+import { II_TIGER, MI_TIGER_S, PETS, pet, petData, petItem } from './helpers/petData';
+
+const STEPS = [2, 4, 8, 14, 22, 32, 44, 58, 74];
+const pets = {
+  ...PETS,
+  kinds: PETS.kinds.map((k) => (k.kind === 0 ? { ...k, steps: STEPS, dst2: 77, steps2: [1, 1, 2, 3, 4, 6, 9, 11, 14] } : k)),
+};
+const perfect: PetData = pet({ level: 5, availLevels: [0x11, 0x33, 0x55, 0x77, 0x99, 0] });
+const rebornD: PetData = pet({ level: 1, availLevels: [0x11, 3, 5, 7, 9, 0] });
+const normal: PetData = pet({ level: 3, availLevels: [1, 3, 5, 0, 0, 0] });
+
+describe('reborn pets (pets/rebirth.ts)', () => {
+  it('reads the climb a pet is on and both climbs\' steps', () => {
+    expect([isReborn(perfect), isReborn(rebornD), isReborn(normal)]).toEqual([true, true, false]);
+    expect(climbStep(perfect, 3)).toBe(5);
+    expect(climbStep(rebornD, 1)).toBe(1);
+    expect(climbStep(normal, 2)).toBe(3);
+    expect([climbStep(perfect, 0), climbStep(perfect, 6)]).toEqual([0, 0]);
+    expect(stepsOf(rebornD, 1)).toEqual([1, 3, 5, 7, 9]);
+    expect(stepsOf(rebornD, 2)).toEqual([1]);
+    expect(stepsOf(normal, 1)).toEqual([1, 3, 5]);
+    expect(stepsOf(normal, 2)).toEqual([]);
+  });
+
+  it('adds both climbs: a perfect reborn S has twice the stats, a reborn D keeps the old S\'s', () => {
+    expect(availDestParam(perfect, pets).param).toBe(300);
+    expect(availDestParam(rebornD, pets).param).toBe(152);
+    expect(availDestParam2(perfect, pets).param).toBe(60);
+    expect(availDestParam2(rebornD, pets).param).toBe(31);
+    expect(availDestParam(normal, pets).param).toBe(2 + 8 + 22);
+  });
+
+  it('shows the climb it is on: the step values and the miracle window\'s two steps', () => {
+    expect(stepValue(rebornD, 1, pets)).toBe(2);
+    expect(miracleOf({ level: 3, availLevels: [0x11, 0x23, 0x45, 7, 9, 0] })?.steps).toEqual([2, 4]);
+  });
+
+  it('wears the S look at every rank', () => {
+    expect(petModelIndex(rebornD, pets)).toBe(MI_TIGER_S);
+  });
+
+  it('names the grade "Lv. D (R)" in the rank\'s colour, with both climbs in the tooltips', () => {
+    const data = { ...petData(), pets };
+    const item = petItem({ ...rebornD, level: 2, availLevels: [0x11, 0x43, 5, 7, 9, 0] });
+    expect(petGradeLabel(item.pet!, data.texts)).toBe('Lv. C (R)');
+    expect(petGradeLabel(normal, data.texts)).toBe('B Level');
+    expect(REBORN_COLOURS[2]).toEqual([58, 170, 255]);
+    const lines = itemTooltip(item, data.itemProps.get(II_TIGER)!, data, { flag: 'inventory', viewer: null });
+    const text = lines.map((line) => line.map((run) => run.text).join(''));
+    expect(text).toContain('Level : Lv. C (R)');
+    const old = text.indexOf('(Lv1/Lv3/Lv5/Lv7/Lv9)');
+    expect(old).toBeGreaterThan(-1);
+    expect(text[old + 1]).toBe('(Lv1/Lv4)');
+    expect(lines[old]!.find((run) => run.text === 'Lv3')?.color).toBe(0x007fff);
+    expect(lines[old + 1]!.find((run) => run.text === 'Lv4')?.color).toBe(0x3aaaff);
+    expect(petBuffTooltip(item, data.itemProps.get(II_TIGER)!, data).slice(-2)).toEqual(['(Lv1/Lv3/Lv5/Lv7/Lv9)', '(Lv1/Lv4)']);
+  });
+});
