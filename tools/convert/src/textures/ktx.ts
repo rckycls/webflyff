@@ -28,9 +28,9 @@ export type KtxMode = 'etc1s' | 'uastc';
 /**
  * The command line (without the executable) that turns a PNG into a KTX2 file: sRGB 8-bit RGBA in, mip chain
  * generated, ETC1S (`basis-lz`, small) or UASTC (larger, better quality) out. Both transcode to the compressed
- * formats of phone and PC GPUs in the browser.
+ * formats of phone and PC GPUs in the browser. `levels` stops the mip chain at that many pictures (the full one when not set).
  */
-export function buildKtxArgs(input: string, output: string, mode: KtxMode): string[] {
+export function buildKtxArgs(input: string, output: string, mode: KtxMode, levels?: number): string[] {
   return [
     'create',
     '--format',
@@ -38,6 +38,7 @@ export function buildKtxArgs(input: string, output: string, mode: KtxMode): stri
     '--encode',
     mode === 'etc1s' ? 'basis-lz' : 'uastc',
     '--generate-mipmap',
+    ...(levels === undefined ? [] : ['--levels', String(levels)]),
     input,
     output,
   ];

@@ -49,6 +49,7 @@ export type TextureKind = (typeof TEXTURE_FOLDERS)[number]['kind'] | 'sfx';
 
 /** Where uastc-overrides.json sits: FlyffWeb/tools/convert/, two levels above this file. */
 const DEFAULT_OVERRIDES_FILE = fileURLToPath(new URL('../../uastc-overrides.json', import.meta.url));
+const MIP_LEVELS_FILE = fileURLToPath(new URL('../../mip-levels.json', import.meta.url));
 
 /**
  * The logical key of a texture: the web name of its file name, extension included (so `Face.dds` and `Face.tga` stay
@@ -79,6 +80,20 @@ export function parseUastcOverrides(text: string, source: string): ReadonlySet<s
 
 export async function loadUastcOverrides(file: string = DEFAULT_OVERRIDES_FILE): Promise<ReadonlySet<string>> {
   return parseUastcOverrides(await fs.readFile(file, 'utf8'), file);
+}
+
+/**
+ * Textures (file name with extension, any case) whose mip chain stops early, with the number of pictures it keeps; keys are
+ * web names. For models made by AI tools, whose texture is cut into hundreds of tiny pieces: the small pictures mix
+ * neighbouring pieces into noise, and the model looks scrambled from a few metres away.
+ */
+export function parseMipLevels(text: string, source: string): ReadonlyMap<string, number> {
+  const parsed: unknown = JSON.parse(text);
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)
+    || !Object.values(parsed).every((levels) => Number.isInteger(levels) && (levels as number) >= 1)) {
+    throw new Error(`${source} must map texture file names to whole numbers from 1, such as {"Item_A.dds": 3}`);
+  }
+  return new Map(Object.entries(parsed as Record<string, number>).map(([name, levels]) => [webName(name), levels]));
 }
 
 /** `uastc` for a file name listed in the overrides (compared by web name), else `etc1s`. */
@@ -155,6 +170,8 @@ export interface TextureContext {
   maxTextureSize?: number;
   /** From `parseUastcOverrides`. */
   uastcOverrides: ReadonlySet<string>;
+  /** From `parseMipLevels`; none when not set. */
+  mipLevels?: ReadonlyMap<string, number>;
 }
 
 /**
@@ -167,12 +184,16 @@ export async function convertTexture(src: string, logicalKey: string, ctx: Textu
   const image = downscaleToFit(decodeImage(bytes, src), ctx.maxTextureSize);
   const mode = textureMode(path.basename(src), ctx.uastcOverrides);
 
+  const full = Math.floor(Math.log2(Math.max(image.width, image.height))) + 1;
+  const cap = ctx.mipLevels?.get(webName(path.basename(src)));
+  const levels = cap === undefined ? undefined : Math.min(cap, full);
+
   const id = randomUUID();
   const pngFile = path.join(ctx.tempDir, `${id}.png`);
   const ktx2File = path.join(ctx.tempDir, `${id}.ktx2`);
   try {
     await fs.writeFile(pngFile, encodePng(image));
-    await runKtx(ctx.ktxPath, buildKtxArgs(pngFile, ktx2File, mode));
+    await runKtx(ctx.ktxPath, buildKtxArgs(pngFile, ktx2File, mode, levels));
     const converted = new Uint8Array(await fs.readFile(ktx2File));
     await ctx.writer.write(logicalKey, converted, src);
     ctx.report.ok(ctx.reportKind ?? 'textures', src, bytes.length, converted.length);
@@ -207,6 +228,7 @@ export function createTexturesStage(options: { findKtx?: () => Promise<KtxTool |
         return;
       }
       const uastcOverrides = await loadUastcOverrides();
+      const mipLevels = parseMipLevels(await fs.readFile(MIP_LEVELS_FILE, 'utf8'), MIP_LEVELS_FILE);
 
       const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'flyffweb-ktx-'));
       try {
@@ -217,6 +239,7 @@ export function createTexturesStage(options: { findKtx?: () => Promise<KtxTool |
           tempDir,
           maxTextureSize: ctx.maxTextureSize,
           uastcOverrides,
+          mipLevels,
         };
         await runLimited(todo, ctx.jobs, async ({ src, logicalKey }) => {
           try {
