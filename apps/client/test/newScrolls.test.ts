@@ -3,9 +3,10 @@
 import { describe, expect, it } from 'vitest';
 import type { WebItemProp } from '@flyffweb/formats';
 import {
-  GREATER_SMELT, GREATER_SMELT_PROP, TRIPLE_AWAKEN, TRIPLE_AWAKEN_PROP, withNewScrolls,
+  GREATER_SMELT, GREATER_SMELT_PROP, TRIPLE_AWAKEN, TRIPLE_AWAKEN_PROP, UNLINK, UNLINK_PROP, withNewScrolls,
 } from '../src/world/items/newScrolls';
-import { upgradeKindOf } from '../src/world/items/upgradeItems';
+import { upgradeKindOf, upgradeRefusal } from '../src/world/items/upgradeItems';
+import type { InventoryItem } from '@flyffweb/protocol';
 
 describe('withNewScrolls', () => {
   it('adds the Scroll of Triple Awakening as the Scroll of Awakening, aimed at an item, stacking to 9999', () => {
@@ -37,5 +38,33 @@ describe('withNewScrolls', () => {
     const props = withNewScrolls(new Map([[TRIPLE_AWAKEN, converted]]));
     expect(props.get(TRIPLE_AWAKEN)?.name).toBe('Converted');
     expect(props.get(GREATER_SMELT)?.name).toBe('Scroll of Greater Smelting');
+  });
+});
+
+// custom (owner 2026-12-17): the Scroll of Unlink (items/newScrolls.ts), frees worn, soul-linked gear
+describe('Scroll of Unlink', () => {
+  const equipGear = { id: 1, kind1: 1, kind2: 2, kind3: 5, flag: 0x04 } as unknown as WebItemProp;
+  const plainGear = { id: 2, kind1: 1, kind2: 2, kind3: 5, flag: 0 } as unknown as WebItemProp;
+  const bagItem = (flag: number): InventoryItem => ({ flag } as unknown as InventoryItem);
+
+  it('is added as a scroll aimed at an item, stacking to 9999', () => {
+    const props = withNewScrolls(new Map<number, WebItemProp>());
+    expect(props.get(UNLINK)).toMatchObject({
+      id: 20800, name: 'Scroll of Unlink', packMax: 9999, exeTarget: 21, kind1: 5, kind2: 19, kind3: 50,
+      icon: 'ui/ownitem/itm_syssysscrunlink.png',
+    });
+    expect(upgradeKindOf(UNLINK_PROP)).toBe('target');
+    expect(UNLINK_PROP.description).toBe(
+      'Frees one piece of soul-linked gear you have worn, so it can be traded again. Use it, then click the item. Wearing the item again links it again.',
+    );
+  });
+
+  it('accepts a soul-linked bind-on-equip item', () => {
+    expect(upgradeRefusal(UNLINK_PROP, equipGear, bagItem(0x02))).toBeNull();
+  });
+
+  it('refuses an item that is not soul-linked, and one that is not bind-on-equip', () => {
+    expect(upgradeRefusal(UNLINK_PROP, equipGear, bagItem(0))).toBe('TID_GAME_INVALID_TARGET_ITEM');
+    expect(upgradeRefusal(UNLINK_PROP, plainGear, bagItem(0x02))).toBe('TID_GAME_INVALID_TARGET_ITEM');
   });
 });

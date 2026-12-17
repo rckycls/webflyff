@@ -35,7 +35,9 @@ it('loads the item list from the converted data, without nameless items, with th
     // and the eight jobs' Aurora sets, ten ids each
     ...Array.from({ length: 80 }, (_, i) => 20650 + i),
     // and the White Christmas Rudolf set, ten ids
-    ...Array.from({ length: 10 }, (_, i) => 20730 + i)]);
+    ...Array.from({ length: 10 }, (_, i) => 20730 + i),
+    // custom (owner 2026-12-17): and the Scroll of Unlink
+    20800]);
   expect(catalog.filter((i) => i.id >= 20308 && i.id <= 20315).map((i) => i.name)).toEqual([
     'CBT Special Box (M)', 'CBT Special Box (F)', 'Wing Cape Gacha Box', 'Looter Pet Gacha Box', 'Mask & Glasses Gacha Box',
     'Starter Fashion Gacha Box (M)', 'Starter Fashion Gacha Box (F)', 'CBT Scroll Pack']);
