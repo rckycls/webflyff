@@ -166,6 +166,41 @@ test('shows an approved request with its VIP end date, a rejected one with the r
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
+// 2026-12-16 (owner): a card per tier, and the payment QR cropped to its code, enlarged and saved
+test('picks a tier by its button, and shows the QR cropped to its code, enlarged and saved', async ({ page }) => {
+  await mockService(page);
+  // a made-up payment screenshot: a tall picture with three finder squares on a white card (it encodes nothing)
+  const finder = (x: number, y: number) => `<path fill="#000" d="M${x} ${y}h70v70h-70z"/><path fill="#fff" d="M${x + 10} ${y + 10}h50v50h-50z"/><path fill="#000" d="M${x + 20} ${y + 20}h30v30h-30z"/>`;
+  const shot = `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="900"><rect width="500" height="900" fill="#005ce6"/><rect x="80" y="180" width="340" height="340" fill="#fff"/>${finder(125, 225)}${finder(305, 225)}${finder(125, 405)}</svg>`;
+  await page.route('**/api/vip/qr/*', (route) => route.fulfill({ body: shot, contentType: 'image/svg+xml' }));
+  await page.goto('/vip/');
+
+  await page.getByRole('button', { name: 'Choose VIP 3' }).click();
+  await expect(page.locator('.vip-pay-line')).toContainText('Pay $6 for VIP 3');
+  await expect(page.getByRole('button', { name: 'VIP 3 chosen' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Choose VIP 1' })).toHaveAttribute('aria-pressed', 'false');
+
+  const image = page.locator('.vip-qr img');
+  await image.scrollIntoViewIfNeeded();
+  await expect(image).toHaveClass(/vip-qr-cropped/);
+  // the code alone: a square, not the tall picture
+  expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth === img.naturalHeight)).toBe(true);
+  const save = page.getByRole('link', { name: 'Save QR' });
+  await expect(save).toHaveAttribute('download', 'gcash-qr.png');
+  await expect(save).toHaveAttribute('href', /^blob:/);
+  const download = page.waitForEvent('download');
+  await save.click();
+  expect((await download).suggestedFilename()).toBe('gcash-qr.png');
+
+  await page.getByRole('button', { name: 'Enlarge', exact: true }).click();
+  const zoom = page.getByRole('dialog', { name: 'QR code, enlarged' });
+  await expect(zoom).toBeVisible();
+  await expect(zoom.locator('img')).toHaveAttribute('src', /^blob:/);
+  await zoom.getByRole('button', { name: 'Close' }).click();
+  await expect(zoom).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
 test.describe('in the Philippines', () => {
   test.use({ timezoneId: 'Asia/Manila', locale: 'en-PH' });
 

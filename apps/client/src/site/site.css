@@ -145,8 +145,9 @@ html.has-art .site-top .site-logo { height: 100%; }
 /* off screen, out of the tab order and hidden from screen readers (the trap, spec §3.4) */
 .trap { position: absolute; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }
 
-/* Support / VIP: tier cards to pick from, the payment QRs, the receipt form and the player's requests. */
-.vip-page .site-panel, .vip-page .site-back, .vip-page .site-alert { width: min(760px, calc(100% - 24px)); }
+/* Support / VIP: the tiers compared side by side (a column each), the payment QRs, the receipt form and the player's
+   requests. */
+.vip-page .site-panel, .vip-page .site-back, .vip-page .site-alert { width: min(860px, calc(100% - 24px)); }
 .vip-page > .site-alert { margin: 0 auto 16px; padding: 0 4px; }
 .vip-account { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
 .vip-account:empty { display: none; }
@@ -161,28 +162,69 @@ html.has-art .site-top .site-logo { height: 100%; }
 }
 .vip-currency button[aria-pressed="true"] { border-color: var(--gold-1); background: rgba(255, 229, 138, 0.12); color: var(--gold-1); }
 .vip-currency button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.vip-tiers { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+
+/* The tiers as price cards (owner 2026-12-16). The cards share the grid's rows, so their perks line up. */
+.vip-page .site-panel.vip-plans { width: min(1180px, calc(100% - 24px)); }
+.vip-tiers { display: grid; grid-template-columns: repeat(var(--tiers, 4), minmax(0, 1fr)); column-gap: 12px; }
+.vip-tiers > .site-quiet { grid-column: 1 / -1; }
 .vip-tier {
-  position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 16px 10px;
-  border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, 0.05); cursor: pointer; text-align: center;
+  display: grid; grid-template-rows: subgrid; row-gap: 0; min-width: 0; margin-bottom: 12px; padding: 18px 16px;
+  border: 1px solid var(--line); border-radius: 18px; background: #0d1524; cursor: pointer;
 }
-.vip-tier input { position: absolute; opacity: 0; pointer-events: none; }
-.vip-tier:has(input:checked) { border-color: var(--gold-1); background: rgba(255, 229, 138, 0.12); box-shadow: 0 0 0 1px var(--gold-1); }
-.vip-tier:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
-.vip-tier-name { font-weight: 700; letter-spacing: 0.06em; }
-.vip-tier-price { color: var(--gold-1); font: 800 28px/1.2 var(--font); }
-.vip-tier-month { color: var(--quiet); font-size: 14px; }
-/* 2026-11-19 (VIP perks): what each tier gives, under its price */
-.vip-tier-perks { margin: 8px 0 0; padding: 0; list-style: none; color: var(--muted); font-size: 13px; line-height: 1.45; }
-.vip-tier-perks li + li { margin-top: 2px; }
+.vip-tier.is-picked { border-color: var(--gold-1); background: linear-gradient(160deg, #2b3550, #121a2c 60%); box-shadow: 0 0 0 1px var(--gold-1), 0 10px 28px rgba(0, 0, 0, 0.35); }
+.vip-tier-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.vip-tier-name { font: 800 21px/1.3 var(--font); }
+.vip-tier-about { margin: 4px 0 14px; color: var(--muted); font-size: 14px; }
+.vip-tier-cost { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; align-self: end; margin: 0 0 14px; }
+.vip-tier-price { color: var(--ink); font: 800 36px/1.1 var(--font); }
+.vip-tier.is-picked .vip-tier-price { color: var(--gold-1); }
+.vip-tier-month { color: var(--muted); font-size: 16px; }
+.vip-tier-action { padding-bottom: 14px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+.vip-choose {
+  width: 100%; min-height: 48px; padding: 10px 8px; border: 1px solid rgba(255, 255, 255, 0.75); border-radius: 12px;
+  background: none; color: var(--ink); cursor: pointer; font: 700 16px/1.2 var(--font);
+}
+.vip-choose:hover { background: rgba(255, 255, 255, 0.1); }
+.vip-choose[aria-pressed="true"] { border-color: transparent; background: linear-gradient(180deg, var(--gold-1), var(--gold-2)); color: var(--gold-ink); font-weight: 800; }
+.vip-choose:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.vip-tier-terms { margin-top: 8px; color: var(--quiet); font-size: 14px; line-height: 1.4; }
+.vip-tier-perks { display: grid; grid-template-rows: subgrid; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.vip-tier-perks li { display: flex; align-items: flex-start; gap: 9px; padding: 6px 0; }
+.vip-tier-perks strong { color: var(--ink); }
+.vip-tier-chips { display: flex; flex-wrap: wrap; align-content: start; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
+.vip-tier-chips li { padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.09); color: var(--ink); font-size: 14px; }
+.vip-icon, .vip-star { flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.vip-icon { width: 18px; height: 18px; margin-top: 1px; color: var(--gold-1); }
+.vip-star { width: 30px; height: 30px; fill: currentColor; stroke-width: 1; color: var(--quiet); }
+.vip-star-1 { color: #e0975a; }
+.vip-star-2 { color: #d9e1ec; }
+.vip-star-3 { color: #ffd23f; }
+.vip-star-4 { color: #c08cff; }
+/* two by two on a narrower screen, one under another on a phone held upright */
+@media (max-width: 1000px) { .vip-tiers { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .vip-tiers { grid-template-columns: minmax(0, 1fr); } }
 .vip-gift { color: var(--gold-1); }
 .vip-pay-line { margin-bottom: 12px; }
 .vip-pay-line:empty { display: none; }
 .vip-qrs { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-.vip-qr { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, 0.05); }
-.vip-qr img { display: block; width: 100%; max-width: 280px; height: auto; aspect-ratio: 1; margin: 0 auto; border-radius: 8px; background: #fff; object-fit: contain; }
+.vip-qr { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 14px 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, 0.05); }
+.vip-qr-open { display: block; width: 100%; max-width: 300px; margin: 0 auto; padding: 0; border: 0; border-radius: 10px; background: none; cursor: zoom-in; }
+.vip-qr-open:focus-visible { outline: 2px solid var(--gold-1); outline-offset: 3px; }
+.vip-qr img { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 10px; background: #fff; object-fit: contain; }
 .vip-qr figcaption { display: flex; flex-direction: column; gap: 2px; text-align: center; }
 .vip-qr strong { color: var(--gold-1); font-size: 17px; }
+.vip-qr-actions { display: flex; justify-content: center; gap: 12px; }
+.vip-qr-action {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 84px; padding: 8px 10px;
+  border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, 0.06); color: var(--ink);
+  cursor: pointer; font: 700 14px/1.2 var(--font); text-decoration: none;
+}
+.vip-qr-action .vip-icon { width: 26px; height: 26px; margin: 0; }
+.vip-qr-action:hover { border-color: var(--gold-1); }
+.vip-qr-action:focus-visible { outline: 2px solid var(--gold-1); outline-offset: 2px; }
+.vip-zoom { max-width: none; max-height: none; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: #101d34; text-align: center; }
+.vip-zoom::backdrop { background: rgba(4, 10, 20, 0.92); }
+.vip-zoom img { display: block; width: min(92vw - 24px, 100vh - 120px); height: min(92vw - 24px, 100vh - 120px); margin: 0 auto 12px; border-radius: 8px; background: #fff; object-fit: contain; }
 .site-form-inline { max-width: 480px; }
 .site-form-inline > .site-quiet { margin-bottom: 12px; }
 .site-field input[type='file'] { padding: 8px; background: rgba(255, 255, 255, 0.94); color: #111; }
