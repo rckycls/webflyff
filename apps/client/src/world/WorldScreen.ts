@@ -2965,7 +2965,7 @@ export class WorldScreen {
           : this.vipBagUses.left(button, vipLevelOf(this.world?.self()?.added.player?.authorization ?? 0), performance.now()),
       },
       // custom (owner 2026-12-17): the Fashion check by the fashion slots
-      fashion: { shown: () => fashionShown(), set: (on) => this.setFashion(on) },
+      fashion: { shown: (part) => fashionShown(part), set: (part, on) => this.setFashion(part, on) },
       drop: (id, count) => {
         if (this.dialog?.frame.isOpen === true) return; // no drop while the dialogue is open (DPClient.cpp:9378-9382)
         // 2026-11-10 (bank-mail): nor while the bank is open (WndWorld.cpp:7776-7797)
@@ -4610,12 +4610,12 @@ export class WorldScreen {
   }
 
   /**
-   * custom (owner 2026-12-17): the inventory's Fashion check: the choice kept, and every player in view dressed again
-   * (the same swap as a change of worn items, `MoverViews.refresh`), with the inventory's picture of the own character.
+   * custom (owner 2026-12-17): a fashion slot's check in the inventory: the choice kept, and every player in view dressed
+   * again (the same swap as a change of worn items, `MoverViews.refresh`), with the inventory's picture of the own character.
    */
-  private setFashion(on: boolean): void {
-    if (on === fashionShown()) return;
-    setFashionShown(on);
+  private setFashion(part: number, on: boolean): void {
+    if (on === fashionShown(part)) return;
+    setFashionShown(part, on);
     for (const mover of this.world?.movers.values() ?? []) if (mover.kind === 'player') this.views?.refresh(mover);
     if (this.inventoryWindow?.frame.isOpen === true) void this.makePortrait(true);
   }

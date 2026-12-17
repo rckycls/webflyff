@@ -83,12 +83,11 @@ const OVERCOATS = [
 ] as const;
 
 /**
- * custom (owner 2026-12-17): a player's worn list as this client draws it: with the Fashion check off (`fashionView.ts`)
- * the fashion slots are as empty, so the armour under them shows. Others than players (NPCs) are not touched.
+ * custom (owner 2026-12-17): a player's worn list as this client draws it: a fashion slot whose check is off
+ * (`fashionView.ts`) is as empty, so the armour under it shows. Others than players (NPCs) are not touched.
  */
 function drawnWorn(worn: readonly WornPart[]): readonly WornPart[] {
-  if (fashionShown()) return worn;
-  return worn.filter((w) => !OVERCOATS.some(([, overcoat]) => overcoat === w.part));
+  return worn.filter((w) => fashionShown(w.part));
 }
 
 type MotionTable = Readonly<Record<string, string | undefined>>;

@@ -16,7 +16,7 @@ async function openBag(page: Page): Promise<void> {
   await expect(page.locator('.hud-inventory [data-bag-slot="0"]')).toBeVisible(ON_FRAMES);
 }
 
-test('Bag: the Fashion check is on, turns off and on, and is kept', async ({ page }, info) => {
+test('Bag: each fashion slot has a check at its top right, on at first, kept when turned off and on', async ({ page }, info) => {
   const script = createWorldScript({
     playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE,
     self: writeAddSelf(SELF_ID, { ...self, player: { ...SELF_PLAYER, own: newVagrantOwn() } }), others: [],
@@ -24,13 +24,16 @@ test('Bag: the Fashion check is on, turns off and on, and is kept', async ({ pag
   await playGateway(page, script);
   await enterFlaris(page);
   await openBag(page);
-  const box = page.getByRole('checkbox', { name: 'Show fashion' });
-  if (isPhone() && (await box.count()) === 0) return; // the phone's bag shows the items alone while its equipment is hidden
-  await expect(box).toBeChecked();
-  await page.screenshot({ path: info.outputPath('fashion-check-on.png') });
-  await box.uncheck();
-  await expect.poll(() => page.evaluate(() => localStorage.getItem('flyffweb.showFashion'))).toBe('0');
-  await page.screenshot({ path: info.outputPath('fashion-check-off.png') });
-  await box.check();
-  await expect.poll(() => page.evaluate(() => localStorage.getItem('flyffweb.showFashion'))).toBe('1');
+  const boxes = page.locator('.hud-inventory input.inventory-fashion-check');
+  if (isPhone() && (await boxes.count()) === 0) return; // the phone's bag shows the items alone while its equipment is hidden
+  await expect(boxes).toHaveCount(4);
+  const glove = page.getByRole('checkbox', { name: 'Show fashion glove' });
+  await expect(glove).toBeChecked();
+  await page.screenshot({ path: info.outputPath('fashion-checks-on.png') });
+  await glove.uncheck();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('flyffweb.fashionHidden'))).toBe('[28]');
+  await expect(page.getByRole('checkbox', { name: 'Show fashion hat' })).toBeChecked();
+  await page.screenshot({ path: info.outputPath('fashion-checks-glove-off.png') });
+  await glove.check();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('flyffweb.fashionHidden'))).toBe('[]');
 });

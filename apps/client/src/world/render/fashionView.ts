@@ -1,27 +1,31 @@
-// custom (owner 2026-12-17, "Add check/uncheck on fashion to toggle display"): whether this client draws the fashion worn by
-// other players and the own character (the hat, cloth, glove, boots and second cloak slots). Off, a player is dressed from
-// its armour alone. It is a choice of this browser only: nothing is sent, and the worn items are as they were.
-// The choice is kept in the page's storage; where that is blocked it lasts until the page closes.
+// custom (owner 2026-12-17, "Add check/uncheck on fashion to toggle display"; "Should be per part at the top right corner of
+// each box"): which fashion parts (the hat, cloth, glove and boots slots of the bag) this client draws, one choice for
+// each. A part switched off is as empty on every player, so the armour under it shows. It is a choice of this browser only:
+// nothing is sent, and the worn items are as they were. The choices are kept in the page's storage; where that is blocked
+// they last until the page closes.
 
-const KEY = 'flyffweb.showFashion';
+const KEY = 'flyffweb.fashionHidden';
 
 function pageStorage(): Pick<Storage, 'getItem' | 'setItem'> | null {
   try { return globalThis.localStorage ?? null; } catch { return null; }
 }
 
-function stored(): boolean {
-  try { return pageStorage()?.getItem(KEY) !== '0'; } catch { return true; }
+function stored(): Set<number> {
+  try {
+    const value: unknown = JSON.parse(pageStorage()?.getItem(KEY) ?? '[]');
+    return new Set(Array.isArray(value) ? value.filter((part): part is number => Number.isInteger(part)) : []);
+  } catch { return new Set(); }
 }
 
-let shown = stored();
+const hidden = stored();
 
-/** True (the first visit's choice) while fashion is drawn. */
-export function fashionShown(): boolean {
-  return shown;
+/** True (the first visit's choice) while the fashion part `part` (a `Parts` slot) is drawn. */
+export function fashionShown(part: number): boolean {
+  return !hidden.has(part);
 }
 
-/** Takes the choice and keeps it for the next visit. */
-export function setFashionShown(on: boolean): void {
-  shown = on;
-  try { pageStorage()?.setItem(KEY, on ? '1' : '0'); } catch { /* blocked storage: kept for this page only */ }
+/** Takes the choice for `part` and keeps it for the next visit. */
+export function setFashionShown(part: number, on: boolean): void {
+  if (on) hidden.delete(part); else hidden.add(part);
+  try { pageStorage()?.setItem(KEY, JSON.stringify([...hidden].sort((a, b) => a - b))); } catch { /* blocked storage: kept for this page only */ }
 }
