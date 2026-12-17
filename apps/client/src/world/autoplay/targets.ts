@@ -172,6 +172,11 @@ export class StuckWatch {
     this.hit = true;
   }
 
+  /** 2026-12-16 (autoplay-casters-2): nothing can go at the target now (every skill cools down): the 5 s count from here. */
+  hold(now: number): void {
+    this.last = this.closerAt = now;
+  }
+
   /** 2026-11-30 (autoplay-target): the distance to the target now (m); on the way, a step closer is going at it. */
   approach(dist: number, now: number): void {
     if (this.target === null || this.hit || dist > this.nearest - CLOSER) return;

@@ -47,6 +47,7 @@ const spell = (id: number, name: string, linkKind: number, reqMp: number, castin
 const FIREBIRD = spell(168, 'Firebird', 7, 48, 600, 0), ICESHARK = spell(177, 'Iceshark', 7, 48, 600, 0);
 const VOID = spell(180, 'Void', 7, 48, 600, 0);
 const METEO = spell(183, 'Meteo Shower', 7, 90, 2000, 10_000), BLIZZARD = spell(186, 'Blizzard', 7, 90, 4000, 15_000);
+const LIGHTNING = spell(184, 'Lightingstorm', 7, 90, 2000, 10_000), SANDSTORM = spell(185, 'Sandstorm', 7, 90, 2000, 10_000);
 const BOMB = spell(162, 'Psychic Bomb', 6, 58, 600, 0), SPIRIT = spell(164, 'Spirit Bomb', 6, 60, 600, 0);
 const DEMON = spell(160, 'Demonology', 6, 39, 100, 0), SQUARE = spell(167, 'Psychic Square', 6, 100, 600, 12_000);
 
@@ -69,8 +70,12 @@ interface Options {
   settings?: (s: AutoPlaySettings) => void;
   /** Blows until the monster dies and another comes; none by default. */
   hitsToKill?: number;
+  /** How far east of the player the monsters stand (m); 12 by default. */
+  dist?: number;
   /** An object stands on the line to the monster. */
   behindObject?: boolean;
+  /** The World takes no skill (a monster another player claimed). */
+  refuseAll?: boolean;
   /** Started as the world opens: the client drops the first cast. */
   atOnce?: boolean;
 }
@@ -113,17 +118,19 @@ function fight(options: Options) {
   };
   addModel(own);
   let monster = MONSTER_ID, blows = 0;
-  /** 12 m east: inside the spells' 15 m (`AR_WAND`). */
+  /** 12 m east by default: inside the spells' 15 m (`AR_WAND`). */
+  const monsterAt: Vec3 = [100 + (options.dist ?? 12), 0, 100];
   const spawn = (): void => {
     world.apply(monster, {
       type: 'addMover',
-      mover: addedNpc(monster, MONSTER, {}, { pos: [112, 0, 100], angle: 270, state: ObjSta.STAND, belligerence: Belli.ACTIVEATTACK }),
+      mover: addedNpc(monster, MONSTER, {}, { pos: monsterAt, angle: 270, state: ObjSta.STAND, belligerence: Belli.ACTIVEATTACK }),
     });
     addModel(world.movers.get(monster)!);
   };
   spawn();
 
   let now = 10_000;
+  let gaveUp = 0;
   const log = { melee: 0, shots: 0, walks: 0, queueEnds: 0, skills: [] as string[], refused: 0, castAt: [] as number[] };
 
   // the World server
@@ -140,7 +147,7 @@ function fight(options: Options) {
     frames.delete(dead);
     loop.onRemoved(id);
     world.apply(id, { type: 'delMover' } as unknown as WorldMessage);
-    play.onEvent({ kind: 'kill', targetId: id, pos: [112, 0, 100] });
+    play.onEvent({ kind: 'kill', targetId: id, pos: monsterAt });
     monster++;
     spawn();
   };
@@ -151,7 +158,7 @@ function fight(options: Options) {
   };
   const begin = (index: number, useType: number): boolean => {
     const skill = known[index]!, level = skill.levels[0]!;
-    if (server.busy || (server.ready.get(index) ?? 0) > now || server.mp < level.reqMp) return refuse();
+    if (options.refuseAll === true || server.busy || (server.ready.get(index) ?? 0) > now || server.mp < level.reqMp) return refuse();
     const castMs = useType === QUEUEING ? 0
       : useType === QUEUESTART ? slot.reduce((ms, s) => ms + s.levels[0]!.castingTime!, 0) * 0.7 : level.castingTime!;
     server.busy = true;
@@ -238,7 +245,7 @@ function fight(options: Options) {
     useActionSlot: () => skillUse.useActionSlot(), useSkill: (i) => skillUse.useSlot(i),
     skillKnown: (i) => known[i] !== undefined, skillCostOk: (i) => server.mp >= known[i]!.levels[0]!.reqMp,
     skillCooldownMs: (i) => known[i]!.levels[0]!.cooldown, buffs: () => [], standing: () => true, buffSkillId: (i) => known[i]?.id,
-    disengage: () => { loop.stop('ground'); focus.select(null); own.act.clearDest(); },
+    disengage: () => { gaveUp++; loop.stop('ground'); focus.select(null); own.act.clearDest(); },
     indexOf: () => MONSTER, lineBlocked: () => options.behindObject === true, partner: () => null, castOn: () => {}, follow: () => {}, followInAir: () => {},
     resurrectSkill: () => null, supportSkill: () => undefined, usageLeftMin: () => null, usageTick: () => {},
     ...casterHooks({
@@ -269,7 +276,7 @@ function fight(options: Options) {
   };
   if (options.atOnce !== true) run(1.5); // past the skill timer the own mover starts with (m_SkillTimer)
   play.start();
-  return { run, log, play, errors, server, loop, moved: () => Math.abs(own.act.body.pos[0] - 100) };
+  return { run, log, play, errors, server, loop, gaveUp: () => gaveUp, moved: () => Math.abs(own.act.body.pos[0] - 100) };
 }
 
 /** The longest time with no skill begun (ms). */
@@ -364,6 +371,36 @@ describe('Auto Play casters: skills with a cooldown of their own', () => {
     expect(f.errors).toEqual([]);
     expect([f.log.melee, f.log.walks, f.log.queueEnds]).toEqual([0, 0, 0]);
     expect(f.log.skills).toContain('Blizzard');
+  });
+
+  // owner 2026-12-16, "Still doing basic attacks": the big spells alone cool down together for 10 to 15 s (the World counts
+  // a skill's own cooldown with Activition too), and the bot ran in and swung until the first was back
+  describe.each([
+    { job: 'Elementor', weapon: STAFF, slot: [METEO, LIGHTNING, SANDSTORM, BLIZZARD], casts: 10 },
+    { job: 'Elementor', weapon: STAFF, slot: [BLIZZARD], casts: 2 },
+    { job: 'Psykeeper', weapon: WAND, slot: [SQUARE], casts: 3 },
+  ])('$job, $slot.length big spells alone', ({ weapon, slot, casts }) => {
+    it.each([1.2, 3, 12])('every one cooling down, a monster at %d m: waited for, never a normal attack', (dist) => {
+      for (const hitsToKill of [undefined, 1, 3]) {
+        const f = fight({ weapon, slot, dist, activition: true, refresher: true, ...(hitsToKill === undefined ? {} : { hitsToKill }) });
+        f.run(60);
+        expect(f.errors).toEqual([]);
+        expect([f.log.melee, f.log.shots, f.log.walks]).toEqual([0, 0, 0]);
+        expect(f.moved()).toBeLessThan(0.5);
+        expect(f.gaveUp()).toBe(0); // the wait is no stuck target
+        expect(f.log.skills.length).toBeGreaterThanOrEqual(casts);
+      }
+    });
+  });
+
+  it('every skill refused by the World: never a normal attack, and the target is given up', () => {
+    for (const { weapon, slot } of JOBS) {
+      const f = fight({ weapon, slot, activition: true, refresher: true, refuseAll: true });
+      f.run(40);
+      expect(f.errors).toEqual([]);
+      expect([f.log.melee, f.log.shots]).toEqual([0, 0]);
+      expect(f.gaveUp()).toBeGreaterThan(0);
+    }
   });
 
   it('no MP left and no item: the normal attack until there is some', () => {

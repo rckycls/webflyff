@@ -152,8 +152,6 @@ const CAST_GAP_MS = 1000;
  * the World began it: the Action Slot's cast times run all up front (`GetQueueCastingTime`), 7 s and more (ms).
  */
 const CASTING_MOST_MS = 15_000;
-/** 2026-12-15: with a staff or a wand, a skill ready within this is waited for, with no normal attack (ms; < BLOCKED_MS). */
-const SKILL_SOON_MS = 1000;
 /** No answer from the server: try again after this long (ms). */
 const CAST_SAFETY_MS = 5000;
 /**
@@ -880,7 +878,7 @@ export class AutoPlay {
       return true;
     }
     if (caster) {
-      this.casterStep(id, now);
+      this.casterStep(target, now);
       return true;
     }
     if (this.engagedAsCaster) this.engage(id, now); // the staff was changed for another weapon: its auto attack on
@@ -928,12 +926,14 @@ export class AutoPlay {
 
   /**
    * 2026-12-15 (autoplay-casters): a step of the fight with a staff or a wand: skill after skill, the normal attack only
-   * when none can go now or within SKILL_SOON_MS (no MP, every one cooling down, none set). The ready skills first, then the
-   * Action Slot; its first skill cooling down or not paid for, which the World answers by refusing the whole chain, the
-   * next one of it that can go is cast by itself.
+   * with none to cast (none set or usable, no MP for any). The ready skills first, then the Action Slot; its
+   * first skill cooling down or not paid for, which the World answers by refusing the whole chain, the next one of it that
+   * can go is cast by itself.
+   * 2026-12-16 (owner: "Still doing basic attacks"): every skill cooling down is waited for as well. The big spells alone
+   * (Meteo Shower, Blizzard) are off together for 10 to 15 s, with Activition too, and the bot ran in and swung till then.
    */
-  private casterStep(id: number, now: number): void {
-    const h = this.hooks, skills = this.settings.skills, busy = h.castUnderWay?.() ?? h.chainBusy();
+  private casterStep(target: TargetMover, now: number): void {
+    const id = target.objectId, h = this.hooks, skills = this.settings.skills, busy = h.castUnderWay?.() ?? h.chainBusy();
     if (busy || this.castAnswered) this.castIdleSince = null;
     else this.castIdleSince ??= now;
     // asked for, not under way and not answered: dropped by the client (the target died, a swing was on, its skill timer)
@@ -944,21 +944,29 @@ export class AutoPlay {
     }
     if (busy || h.chainBusy() || now < this.castWait) return;
     const slot = skills.actionSlot ? h.actionSlotSkills?.() ?? [] : [];
-    let next: number | null = null, soonest = Infinity;
+    let next: number | null = null, waiting = false, cooling = false;
     for (const i of [...skills.ready, ...slot]) {
       if (i < 0 || !this.skillUsable(i) || !this.payable(i)) continue;
-      const left = Math.max(this.timers.leftMs(i, now), h.skillLeftMs?.(i) ?? 0);
-      soonest = Math.min(soonest, left);
-      if (left <= 0) { next = i; break; }
+      const cooldown = h.skillLeftMs?.(i) ?? 0;
+      if (cooldown <= 0 && this.timers.ready(i, now)) { next = i; break; }
+      waiting = true;
+      cooling ||= cooldown > 0;
+    }
+    if ((next !== null || waiting) && this.normalOn) {
+      this.normalOn = false;
+      h.normalAttack?.(false);
     }
     if (next !== null) {
-      if (this.normalOn) {
-        this.normalOn = false;
-        h.normalAttack?.(false);
-      }
       const chain = !skills.ready.includes(next) && next === slot[0], skill = next;
       this.cast(now, () => (chain ? h.useActionSlot() : h.useSkill(skill)), chain ? null : skill);
-    } else if (soonest > SKILL_SOON_MS) {
+    } else if (waiting) {
+      this.letGoWand();
+      // a cooldown is no standstill; a refused skill's 3 s are (the 5 s rule then leaves the target), and so is an object
+      if (cooling && !h.lineBlocked(target)) {
+        this.stillSince = now;
+        this.stuck.hold(now);
+      }
+    } else {
       if (!h.holdsWand()) {
         if (!this.normalOn) h.normalAttack?.(true);
         this.normalOn = true;
