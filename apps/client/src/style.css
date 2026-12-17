@@ -6447,6 +6447,12 @@ html[data-turned] .hud-on-top[popover] {
   content: attr(data-hint); flex-basis: 100%; color: #8a7666; font-size: 11px; font-weight: normal;
 }
 
+/* Farm: the auto convert (2026-12-16) under both cards, its switch and its threshold on one line where they fit */
+.hud-auto-play .auto-card-penya { grid-column: 1 / -1; }
+.hud-auto-play .auto-penya { flex-wrap: wrap; justify-content: space-between; column-gap: 12px; row-gap: 2px; }
+.hud-auto-play .auto-penya-threshold { display: inline-flex; align-items: center; gap: 4px; }
+.hud-auto-play .auto-penya-at { min-width: 52px; text-align: center; }
+
 /* Support: the partner and the heals above the buffs, listed as Advance Assist lists them (owner 2026-12-15) */
 .hud-auto-play .auto-percents { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 12px; flex: 1; align-items: center; }
 .hud-auto-play .auto-percents .auto-farm-caption, .hud-auto-play .auto-card-partner > .auto-farm-line > .auto-farm-caption { width: auto; }

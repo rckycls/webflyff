@@ -20,7 +20,7 @@ import { TabPages } from '../guildCombat/tabs';
 import { textButton } from '../numpad';
 import { formatDuration } from '../duration';
 import {
-  BELOW, GAUGE_ROWS, MAX_BUFFS, MAX_HEALS, MAX_PARTNER_BUFFS, MAX_READY, RADIUS, STOP_AFTER,
+  BELOW, GAUGE_ROWS, MAX_BUFFS, MAX_HEALS, MAX_PARTNER_BUFFS, MAX_READY, PENYA_AT, RADIUS, STOP_AFTER,
 } from '../../autoplay/settings';
 import type { AutoPlaySettings, GaugeRow } from '../../autoplay/settings';
 
@@ -70,6 +70,8 @@ export interface AutoPlayWindowDeps {
   targetPlayer?(): { playerId: number; name: string } | null;
   /** 2026-11-17 (owner): the weekly hours the web service counted, or null while unknown. */
   usage?(): { usedMin: number; limitMin: number | null; resetsAt: string } | null;
+  /** 2026-12-16: the Penya -> Perin uses left today: a count, null for no limit, undefined while not known. */
+  perinUsesLeft?(): number | null | undefined;
 }
 
 /** What the window edits and shows: Auto Play's settings (kept after each change) and the farm bot. */
@@ -588,7 +590,8 @@ export class AutoPlayWindow {
     const play = this.play;
     const lines = play.farm === 'off' ? [] : play.stats.lines(this.deps.now());
     const near = this.choosingKinds ? this.deps.monstersNear?.() ?? [] : [];
-    const key = JSON.stringify(['farm', play.settings.farm, lines, this.choosingKinds, near, this.deps.usage?.() ?? null]);
+    const key = JSON.stringify(['farm', play.settings.farm, play.settings.penya, this.deps.perinUsesLeft?.(), lines, this.choosingKinds,
+      near, this.deps.usage?.() ?? null]);
     if (key === this.shown) return;
     this.shown = key;
     this.tabs.pages[TABS.indexOf('farm')]!.replaceChildren(this.farmPage(lines));
@@ -656,8 +659,33 @@ export class AutoPlayWindow {
     page.append(
       this.card('area', this.title('Hunting area'), radius, center, after),
       this.card('targets', this.title('Targets'), loot, giants, kinds, ...(this.choosingKinds ? [this.kindList()] : [])),
+      this.card('penya', this.penyaLine()),
       ...(lines.length > 0 ? [stats] : []), ...this.weekLine());
     return page;
+  }
+
+  /**
+   * 2026-12-16 (owner, "add autoplay instant convert penya to perin (Add threshold)"): the switch and the penya it waits
+   * for. It runs with Auto Play, in either mode, and each convert is one of the bag button's uses of the day.
+   */
+  private penyaLine(): HTMLElement {
+    const doc = this.doc, penya = this.play.settings.penya;
+    const line = doc.createElement('div');
+    line.className = 'auto-farm-line auto-penya';
+    const on = this.check('auto-perin', 'Auto convert Penya to Perin', penya.convert, (value) => { penya.convert = value; });
+    const at = doc.createElement('span');
+    at.className = 'auto-penya-at';
+    at.textContent = `${(penya.at / 1_000_000).toLocaleString('en-US')}M`;
+    const threshold = doc.createElement('span');
+    threshold.className = 'auto-penya-threshold';
+    threshold.append('at',
+      this.stepButton('-', 'Threshold lower', () => { penya.at = Math.max(PENYA_AT.min, penya.at - PENYA_AT.step); }),
+      at,
+      this.stepButton('+', 'Threshold higher', () => { penya.at = Math.min(PENYA_AT.max, penya.at + PENYA_AT.step); }));
+    const left = this.deps.perinUsesLeft?.();
+    line.dataset.hint = `Converts while Auto Play runs.${left === undefined ? '' : ` Uses left: ${left ?? 'unlimited'}`}`;
+    line.append(on, threshold);
+    return line;
   }
 
   /** The monster kinds in the radius, and the chosen ones no longer near, each a V15 check box; "All kinds" clears them. */

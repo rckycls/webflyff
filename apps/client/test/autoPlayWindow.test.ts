@@ -27,6 +27,7 @@ const CHOICES: AutoPlayItemChoice[] = [
 
 let target: { playerId: number; name: string } | null = { playerId: 501, name: 'Rocky' };
 let usage: { usedMin: number; limitMin: number | null; resetsAt: string } | null = null;
+let perinUses: number | null | undefined;
 /** 2026-12-15: what each skill is to the Support tab's buff list (no flags: a buff for either). */
 const KINDS: Record<number, { buff: boolean; sides?: { me: boolean; partner: boolean } }> = {
   3: { buff: false }, 4: { buff: false }, 5: { buff: true }, 6: { buff: true, sides: { me: true, partner: false } }, 7: { buff: true },
@@ -56,6 +57,7 @@ function rig(settings: AutoPlaySettings = defaultSettings(), allowed = true) {
     monsterName: (index) => NAMES.get(index) ?? '?',
     targetPlayer: () => target,
     usage: () => usage,
+    perinUsesLeft: () => perinUses,
   }, document);
   document.body.append(w.frame.element);
   const row = (name: 'hp' | 'mp' | 'fp') => w.frame.element.querySelector<HTMLElement>(`.auto-pot-row[data-row="${name}"]`)!;
@@ -588,5 +590,52 @@ describe('AutoPlayWindow: its size', () => {
     w.open();
     expect([w.frame.element.style.width, w.frame.element.style.height]).toEqual(['620px', '410px']);
     expect(w.frame.element.classList.contains('is-wide')).toBe(true);
+  });
+});
+
+// custom (owner 2026-12-16): the Farm tab's auto convert Penya to Perin, a switch and its threshold
+describe('AutoPlayWindow: auto convert Penya to Perin', () => {
+  const card = (w: AutoPlayWindow) => w.frame.element.querySelector<HTMLElement>('.auto-card-penya')!;
+  const check = (w: AutoPlayWindow) => card(w).querySelector<HTMLButtonElement>('[data-name="auto-perin"]')!;
+  const at = (w: AutoPlayWindow) => card(w).querySelector('.auto-penya-at')!.textContent;
+  const hint = (w: AutoPlayWindow) => card(w).querySelector<HTMLElement>('.auto-penya')!.dataset.hint;
+
+  it('is switched on and its threshold moved by 100,000,000, both kept', () => {
+    const { w, play, saves, press } = rig();
+    w.open();
+    expect(check(w).getAttribute('aria-checked')).toBe('false');
+    expect(at(w)).toBe('1,000M');
+    check(w).click();
+    press(card(w), 'Threshold lower');
+    expect(play.settings.penya).toEqual({ convert: true, at: 900_000_000 });
+    expect(check(w).getAttribute('aria-checked')).toBe('true');
+    expect(at(w)).toBe('900M');
+    expect(saves()).toBe(2);
+  });
+
+  it('stays within one Perin and 2,000,000,000', () => {
+    const s = defaultSettings();
+    s.penya.at = 100_000_000;
+    const { w, play, press } = rig(s);
+    w.open();
+    press(card(w), 'Threshold lower');
+    expect(play.settings.penya.at).toBe(100_000_000);
+    play.settings.penya.at = 2_000_000_000;
+    press(card(w), 'Threshold higher');
+    expect(play.settings.penya.at).toBe(2_000_000_000);
+  });
+
+  it('names the uses left today once the World has said them', () => {
+    perinUses = undefined;
+    const { w } = rig();
+    w.open();
+    expect(hint(w)).not.toContain('Uses left');
+    perinUses = 3;
+    w.refresh();
+    expect(hint(w)).toContain('Uses left: 3');
+    perinUses = null;
+    w.refresh();
+    expect(hint(w)).toContain('Uses left: unlimited');
+    perinUses = undefined;
   });
 });

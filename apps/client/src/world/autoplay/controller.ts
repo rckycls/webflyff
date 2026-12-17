@@ -122,6 +122,13 @@ export interface AutoPlayHooks extends Partial<CasterHooks> {
   usageLeftMin(): number | null;
   /** Running time for the server's count: `ms` ran since the last tick (a minute, or the part-minute at a stop). */
   usageTick(ms: number): void;
+  // 2026-12-16 (autoplay-perin): the auto convert; left out (the town bots): nothing is converted
+  /** The carried penya. */
+  gold?(): number;
+  /** The bag's Penya -> Perin uses left today: a count, null for no limit, undefined while the World has not said. */
+  perinUsesLeft?(): number | null | undefined;
+  /** Sends the bag button's convert; false, nothing sent, while the World would drop it (a trade, a shop). */
+  convertPenya?(): boolean;
 }
 
 export type FarmState = 'off' | 'running' | 'stopped';
@@ -130,6 +137,10 @@ export type FarmPhase = 'seeking' | 'fighting' | 'looting' | 'buffing' | 'return
 const PARTNER_GONE_MS = 10_000;
 /** 2026-11-17 (owner): the weekly hours are ticked once a minute while the farm bot or Support mode runs (ms). */
 const USAGE_TICK_MS = 60_000;
+/** 2026-12-16 (autoplay-perin): a convert after which the penya did not move (no bag room) is tried again after this (ms). */
+export const PENYA_AGAIN_MS = 60_000;
+/** `PERIN_VALUE` (Resource/define.h): a convert that went through took at least this. */
+const PERIN_PENYA = 100_000_000;
 
 const ROW_NAMES: Record<GaugeRow, string> = { hp: 'HP', mp: 'MP', fp: 'FP' };
 /** The values of the spec (6.3, 6.5). */
@@ -201,6 +212,10 @@ export class AutoPlay {
   private airFollow = false;
   /** 2026-12-02 (autoplay-rm): the party-skill slots whose "party members only" line was said this run. */
   private readonly partyOnlySaid = new Set<number>();
+  /** 2026-12-16 (autoplay-perin): the convert sent and not seen in the penya yet. */
+  private penyaSent: { gold: number; at: number } | null = null;
+  /** "No uses left today" was said this run. */
+  private penyaOutSaid = false;
   /** The last weekly-hours tick (2026-11-17). */
   private lastUsageTick = 0;
   phase: FarmPhase = 'seeking';
@@ -395,6 +410,8 @@ export class AutoPlay {
     }
     this.partnerLostSince = null;
     this.lastUsageTick = h.now();
+    this.penyaSent = null;
+    this.penyaOutSaid = false;
     this.farm = 'running';
     this.phase = 'seeking';
     this.lastStop = null;
@@ -465,12 +482,35 @@ export class AutoPlay {
     try {
       this.stepPots();
       if (this.farm === 'running' && this.stepUsage()) {
+        this.stepPenya();
         if (this.mode === 'support') this.stepSupport();
         else this.stepFarm();
       }
     } catch (error) {
       this.failed(error);
     }
+  }
+
+  /**
+   * 2026-12-16 (owner, "add autoplay instant convert penya to perin ... only works when autplay is started"): in either
+   * mode, the carried penya at the threshold is sent to the World's own Penya -> Perin (`OnVipPerinConvert`, the bag's
+   * button): as many Perins as the penya buys, each convert one of the day's uses. The World checks everything again.
+   */
+  private stepPenya(): void {
+    const h = this.hooks, { convert, at } = this.settings.penya;
+    if (!convert || h.gold === undefined || h.convertPenya === undefined) return;
+    const gold = h.gold(), now = h.now(), sent = this.penyaSent;
+    if (sent !== null) {
+      if (gold <= sent.gold - PERIN_PENYA) this.penyaSent = null;
+      else if (now - sent.at < PENYA_AGAIN_MS) return;
+    }
+    if (gold < at) return;
+    if (h.perinUsesLeft?.() === 0) {
+      if (!this.penyaOutSaid) h.say('Auto convert: no Penya to Perin uses left today.');
+      this.penyaOutSaid = true;
+      return;
+    }
+    if (h.convertPenya()) this.penyaSent = { gold, at: now };
   }
 
   onEvent(e: AutoPlayEvent): void {
