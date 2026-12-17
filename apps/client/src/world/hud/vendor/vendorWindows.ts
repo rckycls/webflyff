@@ -68,6 +68,8 @@ export interface VendorWindowActions {
    * the item's card by `anchor` (its tooltip with the price, as the desktop's hover shows it), with Buy.
    */
   details(slot: number, anchor: HTMLElement): void;
+  /** custom (2026-12-16, vendor-stall): "Set up stall" of the seller's registering view. */
+  setUpStall(): void;
 }
 
 /** 2026-11-10: the phone's keypad sheets, wide enough for the numpad beside the values (a landscape phone has ~360 px above the bar). */
@@ -111,6 +113,12 @@ export class VendorWindow {
   private readonly okButton: HTMLButtonElement;
   private readonly cancelButton: HTMLButtonElement;
   private readonly resetButton: HTMLButtonElement;
+  /** custom (2026-12-16, vendor-stall): Set up stall (hidden until `setStallButton`), and a buyer's Chat. */
+  private readonly stallButton: HTMLButtonElement;
+  private readonly chatButton: HTMLButtonElement;
+  private stallShown = false;
+  /** custom (vendor-stall): a buyer's click shows the item's card off a phone too (Buy and Add Offer). */
+  cardOnClick = false;
   private readonly slotArea: HTMLElement;
   private readonly measure: CanvasRenderingContext2D | null;
   /** The phone's chosen empty slot for the next bag item. */
@@ -143,7 +151,13 @@ export class VendorWindow {
       this.okButton.addEventListener('click', () => this.actions.ok(this.name.value));
       this.cancelButton.addEventListener('click', () => this.actions.cancel());
       this.resetButton.addEventListener('click', () => this.actions.reset());
-      res.button('WIDC_CHAT').addEventListener('click', () => this.actions.chat());
+      this.chatButton = res.button('WIDC_CHAT');
+      this.chatButton.addEventListener('click', () => this.actions.chat());
+      // custom (vendor-stall): on the Sale List's line, left of Reset
+      this.stallButton = sharedTextButton(doc, 'Set up stall', () => this.actions.setUpStall(), 'set-up-stall');
+      this.stallButton.className = 'vendor-stall-button';
+      place(this.stallButton, { left: 180, top: 36, width: 104, height: 20 });
+      res.frame.body.append(this.stallButton);
       this.name.addEventListener('keydown', (event) => { if (event.key === 'Enter') this.actions.ok(this.name.value); });
       this.slotArea = res.control('SLOTS');
       this.slotArea.classList.add('vendor-slots');
@@ -185,7 +199,10 @@ export class VendorWindow {
       this.okButton = textButton(doc, 'Open', () => this.actions.ok(this.name.value), 'ok');
       this.cancelButton = textButton(doc, 'Cancel', () => this.actions.cancel(), 'cancel');
       this.resetButton = textButton(doc, 'Reset', () => this.actions.reset(), 'reset');
-      buttons.append(this.okButton, this.cancelButton, this.resetButton, textButton(doc, 'Chat', () => this.actions.chat(), 'chat'));
+      this.chatButton = textButton(doc, 'Chat', () => this.actions.chat(), 'chat');
+      this.stallButton = textButton(doc, 'Set up stall', () => this.actions.setUpStall(), 'set-up-stall');
+      this.stallButton.dataset.button = 'set-up-stall';
+      buttons.append(this.okButton, this.cancelButton, this.resetButton, this.chatButton, this.stallButton);
       head.append(label);
       this.hint = doc.createElement('p');
       this.hint.className = 'vendor-phone-hint';
@@ -206,6 +223,7 @@ export class VendorWindow {
       this.detail.className = 'vendor-phone-detail';
       body.append(head, this.slotArea, this.pager, this.detail, this.hint, buttons);
     }
+    this.stallButton.hidden = true;
     this.frame.element.classList.add('hud-vendor');
     // the close button is Cancel (WIDC_CANCEL or WTBID_CLOSE, WndVendor.cpp:380-392): it asks first while the own shop is open
     this.frame.element.addEventListener('click', (event) => {
@@ -221,8 +239,11 @@ export class VendorWindow {
   }
 
   /** The window as a seller's (own) or a buyer's: the name field, OK and Cancel (`SetVendor`, WndVendor.cpp:49-69). */
-  setMode(own: boolean, title: string): void {
+  setMode(own: boolean, title: string, chat = true): void {
     this.own = own;
+    this.chatButton.hidden = !chat;
+    this.stallShown = false;
+    this.stallButton.hidden = true;
     this.chosen = null;
     this.name.value = title;
     this.name.disabled = !own;
@@ -233,6 +254,12 @@ export class VendorWindow {
     this.resetButton.hidden = !own;
     this.frame.element.dataset.vendorMode = own ? 'seller' : 'buyer';
     this.draw();
+  }
+
+  /** custom (vendor-stall): Set up stall, on the own shop before it opens. */
+  setStallButton(shown: boolean): void {
+    this.stallShown = shown;
+    this.stallButton.hidden = !shown || !this.own || this.frame.element.hasAttribute('data-vendor-open');
   }
 
   /** The window's title (`SetTitle`): "Private Shop", or "Private Shop(Shop is opening)" once open. */
@@ -249,6 +276,7 @@ export class VendorWindow {
     // window and asks (Cancel's question), as the close button does; passed over, it closed the bag under it instead
     this.frame.onEscape = open ? () => this.actions.cancel() : undefined;
     this.frame.element.toggleAttribute('data-vendor-open', open);
+    this.setStallButton(this.stallShown);
     this.draw();
   }
 
@@ -347,6 +375,7 @@ export class VendorWindow {
           if (this.own) this.actions.remove(i);
         });
         cell.addEventListener('dblclick', () => { if (!this.own) this.actions.buy(i); });
+        cell.addEventListener('click', () => { if (!this.own && this.cardOnClick) this.actions.details(i, cell); });
       }
       this.slotArea.append(cell);
     }

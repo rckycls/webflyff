@@ -208,6 +208,19 @@ export class TaskMenu {
   }
 
   /**
+   * custom (owner 2026-12-16, vendor-stall): a red dot on an applet's line, and on the folder that holds it, while something
+   * waits there.
+   */
+  setAlert(id: number, on: boolean): void {
+    const line = this.appletLines.get(id);
+    if (line === undefined || line.hasAttribute('data-alert') === on) return;
+    line.toggleAttribute('data-alert', on);
+    for (const folder of this.folders) {
+      if (folder.menu.contains(line)) folder.line.toggleAttribute('data-alert', folder.menu.querySelector('[data-alert]') !== null);
+    }
+  }
+
+  /**
    * 2026-11-18: `folder`'s sub-menu shown at its line's right, top to top, the others hidden (`Process`, :2522-2572): left
    * of the line where it would pass the layer's right, up where its bottom would pass the menu's (the bar's top).
    */

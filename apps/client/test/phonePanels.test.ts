@@ -43,7 +43,7 @@ describe('the private shop on a phone: a 5 x 2 grid, ten a page', () => {
   const phone = () => vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width'), media: query }));
   const actions = (): VendorWindowActions => ({
     ok: vi.fn(), cancel: vi.fn(), reset: vi.fn(), chat: vi.fn(), drop: vi.fn(), remove: vi.fn(), buy: vi.fn(), tooltip: vi.fn(),
-    details: vi.fn(),
+    details: vi.fn(), setUpStall: vi.fn(),
   });
   const potion = (cost: number, count: number): SlotView => ({
     item: { objectId: 6, itemId: 4805, count } as SlotView['item'], name: 'Refresher', icon: 'item/potion.png', stacks: true, count, cost,

@@ -222,8 +222,13 @@ import { dialogueStays, ownStands } from './hud/dialogue/dialogueStays';
 import { SHOP_DRAG, ShopWindow } from './hud/shopWindow';
 import { wordChange } from './hud/chatSend';
 import { PersonalShop } from './vendor/personalShop';
+import { isStallMessage, StallBook } from './stall/stallBook'; // custom (owner 2026-12-16, vendor-stall)
+import { StallShop } from './stall/stallShop';
+import { AppId } from './hud/applets';
+import { StallLayer } from './stall/stallLayer';
+import { VendorSignLayer } from './render/VendorSignLayer';
 import {
-  encodeBuyPVendorItem, encodeChatting, encodeCloseChattingRoom, encodeEnterChattingRoom, encodeOpenChattingRoom, encodePVendorClose,
+  encodeBuyPVendorItem, encodeChatting, encodeStall, encodeCloseChattingRoom, encodeEnterChattingRoom, encodeOpenChattingRoom, encodePVendorClose,
   encodePVendorOpen, encodeQueryPVendorItem, encodeRegisterPVendorItem, encodeUnregisterPVendorItem,
 } from '@flyffweb/protocol';
 import { Minimap, minimapMaskKey, navigatorBig } from './hud/minimap';
@@ -851,6 +856,10 @@ export class WorldScreen {
    * world. Its events wait for the windows while a world loads; GETFRIENDSTATE is sent at once.
    */
   private readonly messenger = new Messenger();
+  /** custom (owner 2026-12-16, vendor-stall): what the World said about stalls, and their figures in this world. */
+  private readonly stallBook = new StallBook();
+  private stallLayer: StallLayer | undefined;
+  private stallShop: StallShop | undefined;
   private readonly friendOptions = loadFriendOptions((() => { try { return globalThis.localStorage ?? null; } catch { return null; } })());
   /**
    * 2026-11-17 (view-equip-options): the other `g_Option` settings of the Option window (options/gameOptions.ts): Trading,
@@ -1800,6 +1809,8 @@ export class WorldScreen {
       if (value.type === 'shopBuyback') { this.shopWindow?.receiveBuyback(value.entries); continue; }
       // 2026-11-10: the personal shop's snapshots and its chat room (OnPVendor*, OnChatting)
       if (VENDOR_MESSAGES.has(value.type)) { this.personalShop?.apply(objectId, value); continue; }
+      // custom (owner 2026-12-16, vendor-stall): the stalls (world/stall/)
+      if (isStallMessage(value)) { this.stallBook.apply(value); this.stallShop?.apply(value); continue; }
       if (value.type === 'gmChat') {
         // OnGMChat: each line an announcement (TID_ADMIN_ANNOUNCE, DPClient.cpp:6707-6719)
         for (const text of value.texts) this.chatWindow?.append('announcement', '', text);
@@ -3146,6 +3157,9 @@ export class WorldScreen {
     inventoryWindow.onShopClose = () => this.shopWindow?.frame.close();
     // 2026-11-10: the personal shop (docs/superpowers/specs/2026-11-10-personal-shop-research.md)
     this.personalShop = this.makePersonalShop(inventoryWindow, messageBox, doc);
+    this.stallLayer?.dispose();
+    this.stallLayer = this.makeStallLayer(doc); // custom (owner 2026-12-16, vendor-stall)
+    this.stallShop = this.makeStallShop(messageBox, doc);
     this.teleporter = new TeleporterWindow(this.hudArt!, id => this.canTalk(id), (key, index) => session.sendTeleporter(key, index), doc);
     // 2026-11-10: the Forsaken Tower's window, its entrance box the shared message box (MB_OKCANCEL)
     this.heavenTower = new HeavenTowerWindow({
@@ -3877,6 +3891,7 @@ export class WorldScreen {
       ...tradeHud.elements, ...social.elements, ...guildHud.elements, ...bankHud.elements, ...guildBankHud.elements, ...housingHud.elements, ...guildHouseHud.elements, ...postHud.elements, this.mailNotice.element,
       ...pocketHud.elements, // 2026-11-17 (extra bag)
       ...(this.personalShop?.elements.slice(1) ?? []),
+      ...(this.stallShop?.elements ?? []), // custom (owner 2026-12-16, vendor-stall)
     );
     // 2026-12-09 (white-screen): Reload when the world has gone undrawn too long (pictureWatch.ts), over every window
     const pictureLostBox = new PictureLostBox(this.hudArt!, PICTURE_LOST_TEXT, doc);
@@ -3929,6 +3944,7 @@ export class WorldScreen {
         this.tracking.stop();
         // 2026-11-24 (shop-chat-fixes): and the walk to a seller's shop (a press on a seller starts it again below)
         this.personalShop?.cancelApproach();
+        this.stallShop?.cancelApproach(); // custom (owner 2026-12-16, vendor-stall): and to a stall
         // custom (owner 2026-12-16): a chest opens only on a press on the chest itself; any other press ends a walk to one
         const chest = this.chestPressed(press);
         if (chest === null) this.cancelCtrlWalk();
@@ -3942,7 +3958,7 @@ export class WorldScreen {
         // 2026-11-10: a frozen player (/freeze, DONMOVE_MODE) does nothing with a press (OnLButtonDown, WndWorld.cpp:6729-6730)
         if (isFrozen(this.world?.self())) return true;
         // 2026-11-10: nor a seller with an item up, nor anyone with a shop window open (WndWorld.cpp:6721-6728)
-        if (this.personalShop?.blocksWorld === true) return true;
+        if (this.personalShop?.blocksWorld === true || this.stallShop?.isOpen === true) return true;
         // 2026-11-10: nor with Jewel Setting open (OnLButtonDown, WndWorld.cpp:6761-6762)
         if (this.jewels?.setting.isOpen === true) return true;
         // 2026-11-05: an armed monster summon takes the press, on the ground it went down on
@@ -3954,6 +3970,13 @@ export class WorldScreen {
         if (chest !== null && this.pressCtrl(chest)) return true;
         const pressed = press.mover === null ? undefined : this.world?.movers.get(press.mover);
         this.autoPlay?.onEvent({ kind: 'manualControl' }); // custom (owner 2026-11-15): the player's own press
+        // custom (owner 2026-12-16, vendor-stall): a stall's sign, or its figure on open ground: asked for, or walked to
+        const stallId = this.stallPressed(press);
+        if (stallId !== null) {
+          this.autoRun?.stop();
+          attackLoop.stop('move');
+          if (this.stallShop?.press(stallId) === true) return true;
+        }
         // 2026-11-11: a press on a mover (a target, an NPC, a player) ends the auto-run (autoRun.ts)
         if (press.mover !== null) this.autoRun?.stop();
         if (press.mover === null) attackLoop.onGroundPressed(press.double);
@@ -4848,6 +4871,8 @@ export class WorldScreen {
    * its place); Dungeons has none, as the dungeons' list comes only when its window asks for it.
    */
   private refreshShortcutAlerts(now: number): void {
+    // custom (owner 2026-12-16, vendor-stall): a dot on My Stall in the Start menu for an offer or a sale not yet seen
+    this.taskBar?.setMenuAlert(AppId.MY_STALL, this.stallBook.news);
     const tools = this.mobileTools;
     if (tools === undefined || now - this.shortcutAlertsAt < 500) return;
     this.shortcutAlertsAt = now;
@@ -4857,6 +4882,7 @@ export class WorldScreen {
       if (own.remainGP > 0) alerts.add('Character');
       if (hasSkillToRaise(own.skills, own.skillPoint, this.data!.skills, own.level, own.job)) alerts.add('Skill');
     }
+    if (this.stallBook.news) alerts.add('My Stall');
     tools.setAlerts(alerts);
   }
 
@@ -5023,6 +5049,11 @@ export class WorldScreen {
       if (this.personalShop !== undefined && this.hud !== undefined) {
         this.personalShop.frame(stage.camera, renderer.domElement.getBoundingClientRect(), this.hud.element.getBoundingClientRect(),
           (objectId) => views.placeOf(objectId));
+      }
+      // custom (owner 2026-12-16, vendor-stall): the stall figures and their signs
+      if (this.stallLayer !== undefined && this.hud !== undefined && (this.stallBook.count > 0 || this.stallLayer.busy)) {
+        this.stallLayer.frame(this.stallBook.stalls(), stage.camera, renderer.domElement.getBoundingClientRect(),
+          this.hud.element.getBoundingClientRect(), this.ownAt(), animated, this.drawnLimit(), this.gameOptions.detail);
       }
       this.effects?.draw(stage.camera);
       this.particleLayer?.draw(this.petParticles); // pets R1
@@ -5250,6 +5281,7 @@ export class WorldScreen {
       // 2026-11-24 (shop-chat-fixes): and the walk to a seller's shop
       if (movesOrTurns(intent)) {
         loop.stop('move'); this.tracking.stop(); this.personalShop?.cancelApproach(); this.autoPlay?.onEvent({ kind: 'manualControl' });
+        this.stallShop?.cancelApproach(); // custom (vendor-stall)
         this.cancelCtrlWalk(); // custom (owner 2026-12-16): a key or the joystick ends the walk to a chest
       }
       this.itemActions?.step(now);
@@ -5278,6 +5310,7 @@ export class WorldScreen {
         );
         // 2026-11-24 (shop-chat-fixes): the walk to a seller, its shop asked for on arrival
         this.personalShop?.stepApproach();
+        this.stallShop?.step(); // custom (owner 2026-12-16, vendor-stall)
       }
     }
     world.step();
@@ -5642,6 +5675,7 @@ this.follow(world, stage);
     if (this.guildCombatHud?.isOpen === true && !ownStands(self)) this.guildCombatHud.closeForMove();
     // 2026-11-24 (owner): another's shop window goes when the player moves, with the bag it opened (WndWorld.cpp:8056-8114)
     if (this.personalShop?.browsing === true && !ownStands(self)) this.personalShop.moved();
+    if (this.stallShop?.isOpen === true && !ownStands(self)) this.stallShop.moved(); // custom (vendor-stall)
     this.shopWindow?.update();
     // 2026-11-10: the personal shop's slots follow the bag (the names and counts of the own items)
     if (this.own !== undefined && this.own.inventoryRevision !== this.vendorRevision) {
@@ -5835,6 +5869,8 @@ this.follow(world, stage);
     if (window === 'petFilter') { this.petFilterWindow?.toggle(this.petFilter); return; }
     // custom (owner 2026-11-19): the Awaken window, from the Start menu
     if (window === 'awaken') { this.awaken?.toggle(); return; }
+    // custom (owner 2026-12-16, vendor-stall): the My Stall window, from the Start menu
+    if (window === 'myStall') { this.stallShop?.toggleMine(); return; }
     // 2026-11-10: APP_VENDOR_REVISION, the personal shop, refused while the Summon Angel window is open (WndManager.cpp:2685-2695)
     if (window === 'vendor') {
       if (this.summonAngel?.isOpen === true) this.say('TID_GAME_SUMMONANGELUSING');
@@ -7416,6 +7452,72 @@ this.follow(world, stage);
     if (this.world?.movers.get(id)?.act.isFlying() !== true) this.attackLoop?.followTo(id);
   }
 
+  /** custom (owner 2026-12-16, vendor-stall): the stall figures and their signs, for this world. */
+  private makeStallLayer(doc: Document): StallLayer {
+    const services = this.services!;
+    const data = this.data!;
+    const signs = new VendorSignLayer(doc, this.hudArt!, (stallId) => this.pressStallSign(stallId));
+    this.hud?.element.prepend(signs.element);
+    return new StallLayer({
+      data, scene: this.stage!.scene, signs, overlay: this.page!.overlay,
+      phone: doc.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true,
+      loadModel: loadMoverModel(services), loadMotion: (key) => loadMotion(services, key),
+      loadHeld: loadHeldItems(services, data),
+    });
+  }
+
+  /** custom (owner 2026-12-16, vendor-stall): a phone's tap on a stall's sign, as `pressShopSign` is a seller's. */
+  private pressStallSign(stallId: number): void {
+    if (this.placement?.active === true || isFrozen(this.world?.self()) || this.personalShop?.blocksWorld === true ||
+      this.stallShop?.isOpen === true || this.jewels?.setting.isOpen === true || this.itemWindows?.armed === true) return;
+    this.tracking.stop();
+    this.personalShop?.cancelApproach();
+    this.autoPlay?.onEvent({ kind: 'manualControl' });
+    this.autoRun?.stop();
+    this.attackLoop?.stop('move');
+    this.stallShop?.press(stallId);
+  }
+
+  /** custom (vendor-stall): the stall a press is on: its sign first, then its figure where no mover was picked. */
+  private stallPressed(press: WorldPress): number | null {
+    const canvas = this.page?.renderer.domElement;
+    if (this.stallLayer === undefined || canvas === undefined || press.ndc === undefined || press.groundOnly === true) return null;
+    const box = canvas.getBoundingClientRect();
+    const x = box.left + ((press.ndc[0] + 1) / 2) * box.width, y = box.top + ((1 - press.ndc[1]) / 2) * box.height;
+    return press.mover === null ? this.stallLayer.pick(x, y) : this.stallLayer.signAt(x, y);
+  }
+
+  private makeStallShop(messageBox: MessageBox, doc: Document): StallShop {
+    const session = this.session;
+    return new StallShop({
+      doc, art: this.hudArt!, data: this.data!, book: this.stallBook,
+      send: (op) => { try { session.sendVendor(encodeStall(op)); } catch { /* out of range: nothing sent */ } },
+      own: () => this.own,
+      self: () => this.world?.self(),
+      figure: (stallId) => this.stallBook.stalls().find((stall) => stall.stallId === stallId),
+      vipLevel: () => vipLevelOf(this.world?.self()?.added.player?.authorization ?? 0),
+      say: (text) => this.hud?.messages.add(text, WHITE),
+      box: (text, buttons, onOk, onCancel) => messageBox.open(text, buttons, onOk, onCancel),
+      card: (item, cost, anchor, buttons, currency) => this.showItemCard(item, anchor, buttons, { flag: 'vendor', vendorCost: cost, vendorCurrency: currency }),
+      walkTo: (pos) => {
+        this.autoRun?.stop();
+        const own = this.world?.self();
+        if (own !== undefined) this.ownMover?.walkTo(own, pos);
+      },
+      stopWalk: () => {
+        this.autoRun?.stop();
+        this.ownMover?.stop(this.world?.self());
+      },
+      busy: () => this.personalShop?.isOpen === true || this.shopWindow?.frame.isOpen === true || this.dialog?.frame.isOpen === true ||
+        this.bankHud?.isOpen === true || this.guildBankHud?.isOpen === true || this.duels.own.duel !== 0,
+      registered: () => this.personalShop?.registered() ?? null,
+      closeShopWindow: () => this.personalShop?.closeAfterStall(),
+      invalidNames: () => this.partyCatalog?.invalidNames ?? [],
+      wordChange: (text) => wordChange(text, this.data?.chat?.filter ?? null),
+      whisper: (name) => { if (this.chatWindow instanceof NeuzChat) this.chatWindow.whisperTo(name); },
+    });
+  }
+
   /**
    * 2026-11-10: the personal shop and what it asks of the screen: the packets, the bag (held items, its phone tap-to-pick),
    * the boxes, the windows that keep it shut, the name rules and the APP_VENDOR tooltip.
@@ -7462,7 +7564,7 @@ this.follow(world, stage);
       // CWndVendor::Initialize (WndVendor.cpp:204-213) and SetVendor's dialogue (:67-68); 2026-11-15 (post-merge): and a duel
       // of either kind (`m_nDuel`, :209-212)
       busy: () => this.shopWindow?.frame.isOpen === true || this.dialog?.frame.isOpen === true || this.bankHud?.isOpen === true ||
-        this.guildBankHud?.isOpen === true || this.duels.own.duel !== 0,
+        this.guildBankHud?.isOpen === true || this.duels.own.duel !== 0 || this.stallShop?.isOpen === true,
       invalidNames: () => this.partyCatalog?.invalidNames ?? [],
       wordChange: (text) => wordChange(text, this.data?.chat?.filter ?? null),
       tooltip: (item, cost, anchor, currency) => {
@@ -7488,6 +7590,8 @@ this.follow(world, stage);
         this.autoRun?.stop();
         this.ownMover?.stop(this.world?.self());
       },
+      // custom (owner 2026-12-16, vendor-stall): Set up stall on the registering view
+      stall: { canSetUp: () => this.stallShop?.canSetUp() === true, setUp: () => this.stallShop?.setUp() },
     });
     // 2026-11-24 (shop-chat-fixes): a phone's tap on a balloon is a press on its seller: what a press in the world ends, ends
     shop.onSign = (objectId) => this.pressShopSign(objectId);
@@ -7505,7 +7609,7 @@ this.follow(world, stage);
   private pressShopSign(objectId: number): void {
     const shop = this.personalShop;
     if (shop === undefined) return;
-    if (this.placement?.active === true || isFrozen(this.world?.self()) || shop.blocksWorld ||
+    if (this.placement?.active === true || isFrozen(this.world?.self()) || shop.blocksWorld || this.stallShop?.isOpen === true ||
       this.jewels?.setting.isOpen === true || this.itemWindows?.armed === true) return;
     this.tracking.stop();
     shop.cancelApproach();
@@ -8628,6 +8732,15 @@ this.follow(world, stage);
       for (const element of this.personalShop.elements) element.remove();
       this.personalShop = undefined;
     }
+    // custom (owner 2026-12-16, vendor-stall): this map's figures go; the next map's are sent after it is entered
+    this.stallLayer?.dispose();
+    this.stallLayer = undefined;
+    if (this.stallShop !== undefined) {
+      this.stallShop.reset();
+      for (const element of this.stallShop.elements) element.remove();
+      this.stallShop = undefined;
+    }
+    this.stallBook.clear();
     this.partyHud?.dispose();
     this.friendHud?.dispose();
     this.friendHud = undefined;

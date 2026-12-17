@@ -28,6 +28,8 @@ const PICTURE_ALPHA = 200 / 255;
 interface Sign {
   element: HTMLElement;
   title: string;
+  /** custom (owner 2026-12-16, vendor-stall): a second line under the balloon ('' for none). */
+  under: string;
   /** cx: the text's width plus 16, rounded up to 16. */
   width: number;
   /** 2026-11-27: the transform last written. */
@@ -53,14 +55,14 @@ export class VendorSignLayer {
   }
 
   /** A seller's title (`AddVendorMessage`), or none (`RemoveVendorMessage`) for ''. */
-  set(objectId: number, title: string): void {
+  set(objectId: number, title: string, under = ''): void {
     const old = this.signs.get(objectId);
     if (title === '') {
       old?.element.remove();
       this.signs.delete(objectId);
       return;
     }
-    if (old?.title === title) return;
+    if (old?.title === title && old.under === under) return;
     old?.element.remove();
     const text = balloonText(title);
     const measured = this.measure?.measureText(text).width ?? text.length * 7;
@@ -84,6 +86,12 @@ export class VendorSignLayer {
     // rand() % 2 ? 0xffff0000 : 0xff0000ff (DialogMsg.cpp:978-983)
     words.style.color = Math.floor(this.random() * 2) % 2 === 1 ? 'rgb(255, 0, 0)' : 'rgb(0, 0, 255)';
     element.append(piece('left', 'texDialogBox_left.tga'), piece('center', 'texDialogBox_center.TGA'), piece('right', 'texDialogBox_right.tga'), words);
+    if (under !== '') {
+      const name = doc.createElement('span');
+      name.className = 'vendor-sign-under';
+      name.textContent = under;
+      element.append(name);
+    }
     if (this.phone) {
       element.setAttribute('role', 'button');
       element.setAttribute('aria-label', `Shop: ${text}`);
@@ -94,7 +102,7 @@ export class VendorSignLayer {
     }
     element.hidden = true;
     this.element.append(element);
-    this.signs.set(objectId, { element, title, width: cx });
+    this.signs.set(objectId, { element, title, under, width: cx });
   }
 
   has(objectId: number): boolean {

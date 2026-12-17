@@ -272,7 +272,7 @@ test.describe('landscape (spec §3.10)', () => {
         ['Social', ['Chatting', 'Messenger', 'Couple', 'Party', 'Party Finder', 'Guild', 'Guild Finder'], []],
         ['Events', ['Dungeons', 'Quiz Event', 'Siege Ranking', 'Vote', 'Redeem Code'],
           [['Dungeons', 'icon_dungeons'], ['Quiz Event', 'icon_quiz'], ['Siege Ranking', 'icon_siegeranking'], ['Redeem Code', 'icon_redeemcode']]],
-        ['Systems', ['Auto Play', 'Advance Assist', 'Pet Filter', 'Item Directory', 'Duration', 'Awaken', 'Job Change', 'Private Shop', 'Housing', 'Quick Sell'],
+        ['Systems', ['Auto Play', 'Advance Assist', 'Pet Filter', 'Item Directory', 'Duration', 'Awaken', 'Job Change', 'Private Shop', 'My Stall', 'Housing', 'Quick Sell'],
           [['Auto Play', 'icon_autoplay'], ['Pet Filter', 'icon_petfilter'], ['Awaken', 'icon_awaken'], ['Job Change', 'icon_jobchange']]],
       ];
       for (const [folder, names, icons] of FOLDERS) {

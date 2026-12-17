@@ -84,6 +84,8 @@ export const AppId = {
   ASSIST_SUMMON: 9022,
   /** custom (owner 2026-12-08): the Quick Sell window (hud/shopWindow.ts `openQuick`), the client's own id. */
   QUICK_SELL: 9023,
+  /** custom (owner 2026-12-16, vendor-stall): the My Stall window (world/stall/stallShop.ts), the client's own id. */
+  MY_STALL: 9024,
 } as const;
 
 /**
@@ -203,6 +205,8 @@ export const APPLETS: ReadonlyMap<number, Applet> = new Map([
   // custom (owner 2026-12-08): the Quick Sell window, last in the Start menu's Extras folder, no hotkey; its own icon
   // (ownIcons.ts: a penya pouch, a gold coin and a lightning bolt)
   [AppId.QUICK_SELL, applet('APP_QUICK_SELL', OWN_ICON_FILES.quickSell, 'Quick Sell')],
+  // custom (owner 2026-12-16, vendor-stall): My Stall, after Private Shop in the Systems folder, with its icon
+  [AppId.MY_STALL, applet('APP_MY_STALL', 'Icon_Applet.dds', 'My Stall')],
 ]);
 
 /** The text `text` names: the catalog's for a TID (`texts`, '' for one it lacks), the C++'s own otherwise. */
