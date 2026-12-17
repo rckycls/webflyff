@@ -50,7 +50,7 @@ describe('Scroll of Unlink', () => {
   it('is added as a scroll aimed at an item, stacking to 9999', () => {
     const props = withNewScrolls(new Map<number, WebItemProp>());
     expect(props.get(UNLINK)).toMatchObject({
-      id: 20800, name: 'Scroll of Unlink', packMax: 9999, exeTarget: 21, kind1: 5, kind2: 19, kind3: 50,
+      id: 20800, name: 'Scroll of Unlink', packMax: 9999, exeTarget: 21, kind1: 5, kind2: 19, kind3: 50, cost: 100000000,
       icon: 'ui/ownitem/itm_syssysscrunlink.png',
     });
     expect(upgradeKindOf(UNLINK_PROP)).toBe('target');

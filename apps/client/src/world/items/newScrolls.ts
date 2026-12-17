@@ -92,6 +92,8 @@ export const UNLINK_PROP: WebItemProp = {
   description: 'Frees one piece of soul-linked gear you have worn, so it can be traded again. Use it, then click the item. '
     + 'Wearing the item again links it again.',
   icon: 'ui/ownitem/itm_syssysscrunlink.png',
+  // custom (owner 2026-12-17): sold at Dior's Premiums tab for 100,000,000 (propItem.txt: dwItemRare 209, dwShopAble 1)
+  cost: 100000000,
   itemLevel: 1,
 };
 
