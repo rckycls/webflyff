@@ -49,6 +49,7 @@ function host(party: { inParty: boolean; isLeader: boolean } = { inParty: false,
     pick: (slot) => { calls.push(['pick', slot]); },
     rank: (id, difficulty) => { calls.push(['rank', id, difficulty]); },
     jobName: (job) => (job === 16 ? 'Lord Templer' : ''),
+    peek: (slot) => { calls.push(['peek', slot]); },
     party: () => party,
     say: (text) => { calls.push(['say', text]); },
   };

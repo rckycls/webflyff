@@ -20,12 +20,13 @@ const PEEK: DungeonChestResult = {
   ],
 };
 
-function make(): { chest: ChestWindow; picks: number[]; said: string[] } {
+function make(): { chest: ChestWindow; picks: number[]; peeks: number[]; said: string[] } {
   const picks: number[] = [];
   const said: string[] = [];
-  const chest = new ChestWindow(art, { pick: (slot) => picks.push(slot) }, (id) => (id === 20283 ? 'Gacha Box' : `Item #${id}`), (t) => said.push(t));
+  const peeks: number[] = [];
+  const chest = new ChestWindow(art, { pick: (slot) => picks.push(slot), peek: (slot) => peeks.push(slot) }, (id) => (id === 20283 ? 'Gacha Box' : `Item #${id}`), (t) => said.push(t));
   document.body.append(chest.element);
-  return { chest, picks, said };
+  return { chest, picks, peeks, said };
 }
 const slot = (c: ChestWindow, i: number) => c.element.querySelector<HTMLButtonElement>(`[data-chest="${i}"]`)!;
 const word = (c: ChestWindow, i: number) => c.element.querySelector(`[data-chest-word="${i}"]`)!.textContent;
@@ -184,5 +185,60 @@ describe('ChestWindow (custom, owner 2026-12-01)', () => {
     expect(chest.element.querySelectorAll('.is-peek').length).toBe(0);
     slot(chest, 3).click();
     expect(picks).toEqual([3]);
+  });
+});
+
+describe('chest peek (custom, owner 2026-12-16)', () => {
+  const eye = (c: ChestWindow, i: number) => c.element.querySelector<HTMLButtonElement>(`[data-peek="${i}"]`);
+  const seen = { slot: 1, kind: 'gold' as const };
+
+  it('has no "Peek" without peeks', () => {
+    const { chest } = make();
+    chest.offer(15);
+    expect(chest.element.querySelector('[data-peek]')).toBeNull();
+  });
+
+  it('an eye asks for that chest without picking it; the chest then shows its tier, not an item', () => {
+    const { chest, picks, peeks } = make();
+    chest.offer(15);
+    chest.peeks({ left: 1, chests: [] });
+    expect(seconds(chest)).toContain('1 peek left');
+    eye(chest, 1)!.click();
+    expect(peeks).toEqual([1]);
+    expect(picks).toEqual([]);
+    chest.peeks({ left: 0, chests: [seen] });
+    expect(slot(chest, 1).dataset.kind).toBe('gold');
+    expect(word(chest, 1)).toBe('Gold');
+    expect(slot(chest, 1).dataset.tier).toBe('gold');
+    expect(chest.element.querySelector('[data-peek]')).toBeNull();
+    expect(seconds(chest)).not.toContain('peek');
+    slot(chest, 3).click();
+    expect(picks).toEqual([3]);
+  });
+
+  it('the pick takes the unused "Peek" buttons away', () => {
+    const { chest } = make();
+    chest.offer(15);
+    chest.peeks({ left: 2, chests: [] });
+    slot(chest, 0).click();
+    expect(chest.element.querySelector('[data-peek]')).toBeNull();
+  });
+
+  it('a looked-into chest keeps its tier through the opening, its glow gone; the next offer starts clean', () => {
+    vi.useFakeTimers();
+    const { chest } = make();
+    chest.offer(15);
+    chest.peeks({ left: 1, chests: [seen] });
+    expect(eye(chest, 0)).not.toBeNull();
+    chest.result({ ...RESULT, picked: 2 });
+    expect(word(chest, 1)).toBe('Gold');
+    expect(slot(chest, 1).dataset.tier).toBeUndefined();
+    vi.advanceTimersByTime(CHEST_SHAKE_MS);
+    expect(slot(chest, 1).dataset.tier).toBeUndefined();
+    expect(word(chest, 0)).toBe('Bronze');
+    expect(chest.element.querySelector('[data-peek]')).toBeNull();
+    chest.offer(15);
+    expect(slot(chest, 1).dataset.kind).toBe('closed');
+    expect(word(chest, 1)).toBe('');
   });
 });

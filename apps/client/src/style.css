@@ -7047,6 +7047,26 @@ html[data-turned] .hud-on-top[popover] {
 .hud-dungeon-chest-slot:hover { border-color: #8cb4e0; }
 .hud-dungeon-chest-slot.is-picked { border-color: #e8a010; box-shadow: 0 0 6px #e8a010; }
 .hud-dungeon-chest-word { display: block; height: 15px; margin-top: 6px; text-align: center; }
+/* owner 2026-12-16, chest peek: the eye under a closed chest a player may look into (the eye alone, no box); it blinks, each
+   chest at its own moment, and lights up under the pointer */
+.hud-dungeon-chest-word.has-peek { height: auto; margin-top: 4px; }
+.hud-dungeon-chest-peek {
+  display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 32px; padding: 0; border: 0; background: none;
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.hud-dungeon-chest-peek svg {
+  display: block; width: 39px; height: 26px; filter: drop-shadow(0 2px 2px rgba(20, 45, 100, 0.45));
+  transition: transform 0.15s, filter 0.15s; animation: hud-eye-blink 4.2s ease-in-out infinite;
+}
+.hud-dungeon-chest-peek[data-peek='1'] svg { animation-delay: 0.35s; }
+.hud-dungeon-chest-peek[data-peek='2'] svg { animation-delay: 0.7s; }
+.hud-dungeon-chest-peek[data-peek='3'] svg { animation-delay: 1.05s; }
+.hud-dungeon-chest-peek:hover svg { transform: scale(1.14); filter: drop-shadow(0 0 7px #58d4ff); }
+.hud-dungeon-chest-peek:active svg { transform: scale(0.94); }
+@keyframes hud-eye-blink { 0%, 90%, 100% { scale: 1 1; } 94% { scale: 1 0.1; } }
+@media (prefers-reduced-motion: reduce) {
+  .hud-dungeon-chest-peek svg { animation: none; }
+}
 /* 2026-12-08 (owner, VIP perks): the chest peek, another chest's item in small type, two lines at most (the full name on hover);
    it may reach into the seconds row, empty after the opening */
 .hud-dungeon-chest-word.is-peek {
@@ -7093,6 +7113,10 @@ html[data-turned] .hud-on-top[popover] {
 .hud-dungeon-leave:not([hidden]) { z-index: 70 !important; } /* its question is never under the chests */
 .hud-dungeon-grade button { pointer-events: auto; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .hud-dungeon-grade:not([data-choosing]) .hud-dungeon-chest-slot { pointer-events: none; }
+.hud-dungeon-grade .hud-dungeon-chest-peek { width: 64px; height: 40px; }
+.hud-dungeon-grade .hud-dungeon-chest-peek svg { width: 51px; height: 34px; filter: drop-shadow(0 0 7px rgba(130, 215, 255, 0.7)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.8)); }
+.hud-dungeon-grade .hud-dungeon-chest-peek:hover svg { filter: drop-shadow(0 0 12px #6fdcff) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.8)); }
+.hud-dungeon-grade .hud-dungeon-chest-word.has-peek { height: auto; }
 .hud-dungeon-grade button:focus-visible { outline: 2px solid #c2e9ff; outline-offset: 3px; }
 .hud-dungeon-grade-scrim {
   position: absolute; inset: 0;

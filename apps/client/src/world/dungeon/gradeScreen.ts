@@ -10,7 +10,7 @@
 // Only the chests, the icons and the X take presses: everything else lets them through to the game. A phone held sideways has
 // the letters on the left half and the rest on the right one (style.css).
 
-import type { DungeonChestResult, DungeonGrade } from '@flyffweb/protocol';
+import type { DungeonChestPeekState, DungeonChestResult, DungeonGrade } from '@flyffweb/protocol';
 import type { UiArt } from '../hud/art';
 import { ChestBoard } from './chestBoard';
 import { drawGradeGlow, drawGradeLetter, drawRays, drawSparkles, gradeLayout, GRADE_STYLE } from './gradeArt';
@@ -25,6 +25,8 @@ const ROOM = 0.34;
 const RAYS = 560;
 
 export interface GradeScreenHost {
+  /** custom (owner 2026-12-16, chest peek): DUNGEON_CHEST_PEEK. */
+  peek(slot: number): void;
   /** DUNGEON_CHEST_PICK. */
   pick(slot: number): void;
   itemName(itemId: number): string;
@@ -128,7 +130,7 @@ export class GradeScreen {
       countdown: (seconds) => `Choose a chest: ${seconds} s`,
       open: () => { this.chests.hidden = false; this.waitingChanged(); },
       done: () => undefined, // it stays: the picture may still be shared
-    }, (slot) => host.pick(slot), (id) => host.itemName(id), (text) => host.say(text), doc);
+    }, (slot) => host.pick(slot), (id) => host.itemName(id), (text) => host.say(text), doc, (slot) => host.peek(slot));
   }
 
   get isOpen(): boolean {
@@ -174,6 +176,11 @@ export class GradeScreen {
 
   offer(secondsLeft: number): void {
     this.board.offer(secondsLeft);
+  }
+
+  /** custom (owner 2026-12-16, chest peek). */
+  peeks(state: DungeonChestPeekState): void {
+    this.board.peeks(state);
   }
 
   result(result: DungeonChestResult): void {

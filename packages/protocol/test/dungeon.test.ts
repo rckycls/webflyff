@@ -3,12 +3,12 @@
 // 2026-12-08: each difficulty's level and boss rates, the chest's +N, DUNGEON_LOOT.
 import { describe, expect, it } from 'vitest';
 import {
-  DARK_IVILLIS_DIFFICULTIES, encodeBundle, writeDungeonBoss, writeDungeonChestOffer, writeDungeonChestResult, writeDungeonGoal,
+  DARK_IVILLIS_DIFFICULTIES, encodeBundle, writeDungeonBoss, writeDungeonChestOffer, writeDungeonChestPeek, writeDungeonChestResult, writeDungeonGoal,
   writeDungeonGrade, writeDungeonList, writeDungeonLoot, writeDungeonRank, writeDungeonReady, writeDungeonRun,
 } from '@flyffweb/testkit';
 import type { ScriptMessage } from '@flyffweb/testkit';
 import {
-  DungeonMessageType, PacketType, WORLD_READERS, decodeWorldPacket, encodeDungeonChestPick, encodeDungeonEnter,
+  DungeonMessageType, PacketType, WORLD_READERS, decodeWorldPacket, encodeDungeonChestPeek, encodeDungeonChestPick, encodeDungeonEnter,
   encodeDungeonLeave, encodeDungeonList, encodeDungeonRank, encodeDungeonReadyAnswer, encodeDungeonReadyCheck, encodeDungeonReturn,
   readBundle,
 } from '../src';
@@ -276,5 +276,18 @@ describe('the rankings (custom, owner 2026-12-16)', () => {
     const result = readBundle(
       encodeBundle(PacketType.SNAPSHOT, PLAYER, [{ objectId: PLAYER, type: DungeonMessageType.DUNGEON_RANK, fields }]), WORLD_READERS);
     expect(result.mismatched).toEqual([DungeonMessageType.DUNGEON_RANK]);
+  });
+});
+
+describe("chest peek (custom, owner 2026-12-16)", () => {
+  it("sends the slot and reads the peek state", () => {
+    const bytes = encodeDungeonChestPeek(1);
+    expect(typeOf(bytes)).toBe(PacketType.DUNGEON_CHEST_PEEK);
+    expect(decodeWorldPacket(bytes)).toEqual({ type: "dungeonChestPeek", slot: 1 });
+    expect(() => encodeDungeonChestPeek(4)).toThrow(RangeError);
+    const state = { left: 1, chests: [{ slot: 2, kind: "platinum" as const }] };
+    expect(read([writeDungeonChestPeek(PLAYER, state), writeDungeonChestOffer(PLAYER, 9)]).map((m) => m.value)).toEqual([
+      { type: "dungeonChest", phase: "peek", ...state }, { type: "dungeonChest", phase: "offer", secondsLeft: 9 },
+    ]);
   });
 });

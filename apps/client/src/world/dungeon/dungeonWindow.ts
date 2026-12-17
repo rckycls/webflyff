@@ -61,6 +61,8 @@ export interface DungeonHost {
   leave(): void;
   /** DUNGEON_READY_ANSWER. */
   answer(ready: boolean): void;
+  /** custom (owner 2026-12-16, chest peek): DUNGEON_CHEST_PEEK. */
+  peek(slot: number): void;
   /** DUNGEON_CHEST_PICK. */
   pick(slot: number): void;
   /** DUNGEON_RANK: the board of a dungeon at a difficulty. */

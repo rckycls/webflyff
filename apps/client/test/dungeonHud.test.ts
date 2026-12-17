@@ -55,6 +55,7 @@ function make(
     sendDungeonEnter: (worldId: number, difficulty?: number) => { counts.sent.push(['enter', worldId, difficulty]); }, sendDungeonReturn: () => {},
     sendDungeonLeave: () => { counts.leaves += 1; }, sendDungeonChestPick: (slot: number) => { counts.picks.push(slot); },
     sendDungeonRank: (worldId: number, difficulty: number) => { counts.sent.push(['rank', worldId, difficulty]); },
+    sendDungeonChestPeek: (slot: number) => { counts.sent.push(['peek', slot]); },
   };
   const host: DungeonHudHost = {
     session, party: () => party, say: (text) => { counts.said.push(text); }, ownPlayerId: () => OWN, itemName: (id) => `Item #${id}`,

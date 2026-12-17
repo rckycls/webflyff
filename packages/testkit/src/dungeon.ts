@@ -6,7 +6,7 @@
 
 import { ArWriter, DungeonMessageType } from '@flyffweb/protocol';
 import type {
-  ChestKind, DungeonChestItem, DungeonChestResult, DungeonDifficulty, DungeonEntry, DungeonGoal, DungeonGrade, DungeonLoot,
+  ChestKind, DungeonChestItem, DungeonChestPeekState, DungeonChestResult, DungeonDifficulty, DungeonEntry, DungeonGoal, DungeonGrade, DungeonLoot,
   DungeonRankBoard, DungeonRankEntry, DungeonReadyMember,
 } from '@flyffweb/protocol';
 import type { ScriptMessage } from './world';
@@ -87,6 +87,13 @@ export function writeDungeonChestOffer(objectId: number, secondsLeft: number): S
 }
 
 /** 2026-12-08: `upgrade` 0 when left out; VIP perks: `peek` (4 items) none when left out or empty. */
+/** owner 2026-12-16, chest peek: phase 2, the peeks left and the chests looked into. */
+export function writeDungeonChestPeek(objectId: number, state: DungeonChestPeekState): ScriptMessage {
+  const w = new ArWriter().u8(2).u8(state.left).u8(state.chests.length);
+  for (const c of state.chests) w.u8(c.slot).u8(['bronze', 'silver', 'gold', 'platinum'].indexOf(c.kind));
+  return { objectId, type: DungeonMessageType.DUNGEON_CHEST, fields: w.toBytes() };
+}
+
 export function writeDungeonChestResult(
   objectId: number, result: Omit<DungeonChestResult, 'upgrade' | 'peek'> & { upgrade?: number; peek?: DungeonChestItem[] },
 ): ScriptMessage {

@@ -9,7 +9,7 @@ import type { Page } from '@playwright/test';
 import { NULL_ID, PacketType, decodeWorldPacket } from '@flyffweb/protocol';
 import type { AddedMover, DungeonGrade, DungeonGradeLetter } from '@flyffweb/protocol';
 import {
-  createWorldScript, newVagrantOwn, writeAddPlayer, writeAddSelf, writeDungeonChestOffer, writeDungeonChestResult, writeDungeonGrade, writeDungeonRun,
+  createWorldScript, newVagrantOwn, writeAddPlayer, writeAddSelf, writeDungeonChestOffer, writeDungeonChestPeek, writeDungeonChestResult, writeDungeonGrade, writeDungeonRun,
 } from '@flyffweb/testkit';
 import type { WorldScript } from '@flyffweb/testkit';
 import { BASE, MADRIGAL, MAX_HUMAN_PARTS, MI_FEMALE, MI_MALE, SELF_ID, SELF_PLAYER, SQUARE, enterFlaris, groundAt, playGateway, self, sentOf } from './worldHarness';
@@ -233,4 +233,34 @@ test('Facebook: copied and opened on a PC; the share menu on a phone', async ({ 
   }
   const types = await page.evaluate(async () => (await navigator.clipboard.read()).flatMap((item) => item.types));
   expect(types).toEqual(['image/png']);
+});
+
+test("a VIP looks into a chest before the pick; the window keeps it when the screen is closed", async ({ page }) => {
+  const { script, gateway } = await enter(page);
+  gateway.pushCache(script.later([
+    writeDungeonRun(SELF_ID, { inside: true, worldId: IVILLIS, scrollsLeft: 3, secondsToLeave: 90 }),
+    writeDungeonGrade(SELF_ID, gradeOf("SSS", 4)), writeDungeonChestOffer(SELF_ID, 15), writeDungeonChestPeek(SELF_ID, { left: 2, chests: [] }),
+  ]));
+  const eyes = page.locator(".hud-dungeon-grade [data-peek]");
+  await expect(eyes).toHaveCount(4);
+  await expectWhole(page);
+  await shot(page, "grade-peek");
+  await eyes.nth(1).click();
+  await expect.poll(() => sentOf(gateway, PacketType.DUNGEON_CHEST_PEEK).length).toBe(1);
+  expect(sentOf(gateway, PacketType.DUNGEON_CHEST_PICK)).toHaveLength(0);
+  gateway.pushCache(script.later([writeDungeonChestPeek(SELF_ID, { left: 1, chests: [{ slot: 1, kind: "gold" }] })]));
+  await expect(page.locator(".hud-dungeon-grade [data-chest=\"1\"]")).toHaveAttribute("data-kind", "gold");
+  await expect(eyes).toHaveCount(3);
+  await expect(page.locator(".hud-dungeon-grade [data-chest-word=\"1\"]")).toHaveText("Gold");
+  await expectWhole(page);
+  await shot(page, "grade-peeked");
+  await page.locator(".hud-dungeon-grade-close").click();
+  const window = page.locator(".hud-dungeon-chest");
+  await expect(window).toBeVisible();
+  await expect(window.locator("[data-peek]")).toHaveCount(3);
+  await expect(window.locator("[data-chest=\"1\"]")).toHaveAttribute("data-kind", "gold");
+  await shot(page, "window-peeked");
+  await window.locator("[data-chest=\"1\"]").click();
+  await expect.poll(() => sentOf(gateway, PacketType.DUNGEON_CHEST_PICK).length).toBe(1);
+  await expect(window.locator("[data-peek]")).toHaveCount(0);
 });
