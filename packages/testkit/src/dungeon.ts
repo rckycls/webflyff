@@ -2,12 +2,12 @@
 // the order of the readers (`@flyffweb/protocol` world/dungeon.ts); 2026-12-02: and DUNGEON_GOAL (0x9A0B); 2026-12-06 (Dark
 // Ivillis): the difficulties in the list, the ready check, the run and the goal, and DUNGEON_BOSS (0x9A0C); 2026-12-08: each
 // difficulty's level and boss rates, the chest's upgrade and DUNGEON_LOOT (0x9A0E); VIP perks: the chest peek, the loot's VIP level;
-// 2026-12-15: DUNGEON_GRADE (0x9A0F).
+// 2026-12-15: DUNGEON_GRADE (0x9A0F); 2026-12-16: DUNGEON_RANK (0x9A23).
 
 import { ArWriter, DungeonMessageType } from '@flyffweb/protocol';
 import type {
   ChestKind, DungeonChestItem, DungeonChestResult, DungeonDifficulty, DungeonEntry, DungeonGoal, DungeonGrade, DungeonLoot,
-  DungeonReadyMember,
+  DungeonRankBoard, DungeonRankEntry, DungeonReadyMember,
 } from '@flyffweb/protocol';
 import type { ScriptMessage } from './world';
 
@@ -149,4 +149,18 @@ export function writeDungeonGrade(objectId: number, grade: DungeonGrade): Script
     .u8(grade.difficulty).string(grade.difficultyName).u8(grade.members.length);
   for (const member of grade.members) w.u32(member.playerId).string(member.name).u32(member.job).u16(member.level);
   return { objectId, type: DungeonMessageType.DUNGEON_GRADE, fields: w.toBytes() };
+}
+
+/** 2026-12-16: DUNGEON_RANK, a dungeon's and difficulty's best times; `mine` null writes has mine 0. */
+export function writeDungeonRank(objectId: number, board: DungeonRankBoard): ScriptMessage {
+  const w = new ArWriter().u32(board.worldId).u8(board.difficulty);
+  const entry = (e: DungeonRankEntry) => {
+    w.u32(e.rank).u32(e.playerId).string(e.name).u8(e.job).u16(e.level).u8(e.grade === null ? 255 : GRADE_BYTE[e.grade])
+      .u32(e.seconds).u16(e.deaths);
+  };
+  w.u8(board.mine === null ? 0 : 1);
+  if (board.mine !== null) entry(board.mine);
+  w.u8(board.top.length);
+  for (const e of board.top) entry(e);
+  return { objectId, type: DungeonMessageType.DUNGEON_RANK, fields: w.toBytes() };
 }

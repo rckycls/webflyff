@@ -12,8 +12,13 @@
 //                Medium / Hard, the World's list; each button's tooltip has its HP, damage and EXP rates and boss
 //                drops) and under them the dungeon's one-sentence description (2026-12-07, the Lua's SetDescription).
 //                Solo, the player picks; in a party only the leader picks, and the members see the open check's
-//   the party    under the list while a ready check is open (DUNGEON_READY): each member and his state, or the reason a
-//                member cannot go (state 3)
+//   the tabs     (owner 2026-12-16) under the list: "Team" (at first) and "Rankings"; a ready check opening shows Team
+//   the party    (Team) while a ready check is open (DUNGEON_READY): each member and his state, or the reason a member
+//                cannot go (state 3)
+//   the rankings (Rankings) the chosen dungeon's board at the chosen difficulty (DUNGEON_RANK): the own best run on top,
+//                then the top 10 in two columns of five. Asked when the tab is shown or the dungeon or difficulty changes,
+//                at least 600 ms apart, asked once more with no answer in 2 s, and kept until the window is opened again.
+//                A party's member may press a difficulty here to see its board (it changes nothing for the party)
 //   Ready check  the party leader's: asks the World for the check at the chosen difficulty (a pick while the check is
 //                open asks again: the World starts it over); a member, or a lone player in a party, hears the rule
 //   Enter        solo: goes in at the chosen difficulty (a dungeon with no clears left says so); a party's leader: goes
@@ -31,11 +36,16 @@
 // the plain violet ground of style.css.
 // The phone: the window fitted whole, its rows taller for a finger (style.css).
 
-import type { DungeonDifficulty, DungeonEntry, DungeonReadyMember, ReadyState } from '@flyffweb/protocol';
+import type {
+  DungeonDifficulty, DungeonEntry, DungeonRankBoard, DungeonRankEntry, DungeonReadyMember, ReadyState,
+} from '@flyffweb/protocol';
+import { jobFrames, playerDataFrame } from '../friends/friendRules';
+import { themeUrl } from '../hud/art';
 import type { UiArt } from '../hud/art';
 import { DUEL_CONFIRM } from '../hud/duel/duelWindows';
 import { ResWindow } from '../hud/resWindow';
 import type { ResLayout } from '../hud/resWindow';
+import { drawGradeLetter, gradeLayout } from './gradeArt';
 
 /** What the window asks of the dungeon HUD (and what the other dungeon windows use). */
 export interface DungeonHost {
@@ -53,6 +63,10 @@ export interface DungeonHost {
   answer(ready: boolean): void;
   /** DUNGEON_CHEST_PICK. */
   pick(slot: number): void;
+  /** DUNGEON_RANK: the board of a dungeon at a difficulty. */
+  rank(worldId: number, difficulty: number): void;
+  /** A job's name ('' unknown). */
+  jobName(job: number): string;
   /** The own player's party: in one, and its leader. */
   party(): { inParty: boolean; isLeader: boolean };
   /** A line of the window's own in the chat. */
@@ -98,7 +112,33 @@ const READY_PICTURE = 'ui/buttready.png';
 const STATE_TEXT: Readonly<Record<ReadyState, string>> = { waiting: 'Waiting', ready: 'Ready', notReady: 'Not ready', cannot: "Can't go" };
 
 export const DUNGEONS_WIDTH = 672;
-export const DUNGEONS_HEIGHT = 504;
+/** 2026-12-16: 38 px taller than 504, for the tabs and the rows of the rankings. */
+export const DUNGEONS_HEIGHT = 542;
+
+/** owner 2026-12-16: the Rankings tab's asks: apart at least, the wait for an answer, and the asks a board gets. */
+export const RANK_GAP_MS = 600;
+export const RANK_WAIT_MS = 2000;
+const RANK_TRIES = 2;
+export const RANK_LOADING = 'Loading the rankings...';
+export const RANK_NO_ANSWER = 'No answer from the server. Press Rankings to try again.';
+export const RANK_NO_CLEARS = 'Nobody has cleared it yet. Be the first!';
+export const RANK_NO_OWN = 'You have no clear here yet.';
+/** A board's rows shown: two columns of five. */
+const RANK_ROWS = 10;
+/** A small grade's letters: the em in CSS px, and the canvas's pixels per CSS px. */
+const GRADE_EM = 19;
+const GRADE_SHARP = 3;
+
+export type DungeonTab = 'team' | 'rankings';
+
+/** owner 2026-12-16: "5:42", "1:02:05". */
+export function rankTime(seconds: number): string {
+  const s = Math.max(0, Math.trunc(seconds));
+  const two = (n: number): string => String(n).padStart(2, '0');
+  const hours = Math.trunc(s / 3600);
+  const minutes = Math.trunc(s / 60) % 60;
+  return hours > 0 ? `${hours}:${two(minutes)}:${two(s % 60)}` : `${minutes}:${two(s % 60)}`;
+}
 
 function layout(mobile: boolean): ResLayout {
   return {
@@ -109,13 +149,15 @@ function layout(mobile: boolean): ResLayout {
       { kind: 'static', id: 'WIDC_STATIC1', rect: [8, 8, 404, 26], group: 'WndEditTile200.tga', text: 'Dungeons' },
       { kind: 'list', id: 'WIDC_LISTBOX1', rect: [8, 30, 404, 288], tile: 'WndEditTile00.tga' },
       { kind: 'custom', id: 'WIDC_CUSTOM1', rect: [412, 8, 652, 288], tile: 'WndEditTile00.tga' },
-      { kind: 'static', id: 'WIDC_STATIC3', rect: [8, 294, 652, 312], group: 'WndEditTile200.tga' },
-      { kind: 'list', id: 'WIDC_LISTBOX2', rect: [8, 316, 652, 406], tile: 'WndEditTile00.tga' },
-      { kind: 'static', id: 'WIDC_STATIC2', rect: [8, 412, 652, 430] },
-      { kind: 'button', id: 'WIDC_READY', rect: [156, 438, 252, 458], picture: READY_PICTURE, label: 'Ready check', quarter: 96 },
-      { kind: 'button', id: 'WIDC_ENTER', rect: [264, 438, 336, 458], picture: 'ui/buttenter.png', label: 'Enter', quarter: 72 },
-      { kind: 'button', id: 'WIDC_RETURN', rect: [348, 438, 420, 458], picture: 'ui/buttreturn.png', label: 'Return', quarter: 72 },
-      { kind: 'button', id: 'WIDC_LEAVE', rect: [432, 438, 504, 458], picture: 'ui/buttleave.png', label: 'Leave', quarter: 72 },
+      { kind: 'custom', id: 'WIDC_TABS', rect: [8, 292, 652, 312] },
+      { kind: 'static', id: 'WIDC_STATIC3', rect: [8, 314, 652, 332], group: 'WndEditTile200.tga' },
+      { kind: 'list', id: 'WIDC_LISTBOX2', rect: [8, 334, 652, 444], tile: 'WndEditTile00.tga' },
+      { kind: 'custom', id: 'WIDC_CUSTOM2', rect: [8, 314, 652, 444], tile: 'WndEditTile00.tga' },
+      { kind: 'static', id: 'WIDC_STATIC2', rect: [8, 450, 652, 468] },
+      { kind: 'button', id: 'WIDC_READY', rect: [156, 476, 252, 496], picture: READY_PICTURE, label: 'Ready check', quarter: 96 },
+      { kind: 'button', id: 'WIDC_ENTER', rect: [264, 476, 336, 496], picture: 'ui/buttenter.png', label: 'Enter', quarter: 72 },
+      { kind: 'button', id: 'WIDC_RETURN', rect: [348, 476, 420, 496], picture: 'ui/buttreturn.png', label: 'Return', quarter: 72 },
+      { kind: 'button', id: 'WIDC_LEAVE', rect: [432, 476, 504, 496], picture: 'ui/buttleave.png', label: 'Leave', quarter: 72 },
     ],
     frame: mobile ? { mobileScale: 1, fitWhole: true } : undefined,
   };
@@ -216,6 +258,19 @@ export class DungeonWindow {
   private pressed = false;
   /** The reset cells of the rows drawn (the tick rewrites only these and the status line). */
   private resetCells: HTMLElement[] = [];
+  /** 2026-12-16: the tab shown, its two buttons and the board's title beside them. */
+  private tab: DungeonTab = 'team';
+  private readonly tabButtons = new Map<DungeonTab, HTMLButtonElement>();
+  private readonly boardTitle: HTMLElement;
+  /** The boards received since the window was opened, by "world:difficulty". */
+  private readonly boards = new Map<string, DungeonRankBoard>();
+  /** A party member's difficulty pressed on the Rankings tab, by dungeon: the board he looks at. */
+  private readonly viewed = new Map<number, number>();
+  /** The board asked for and not yet answered, the one that got no answer, and when the last ask went. */
+  private rankAsked: string | null = null;
+  private rankFailed: string | null = null;
+  private rankAskedAt = -RANK_GAP_MS;
+  private rankTimer: number | undefined;
 
   constructor(private readonly art: UiArt, private readonly host: DungeonHost, private readonly doc: Document = document) {
     const mobile = doc.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true;
@@ -226,6 +281,23 @@ export class DungeonWindow {
     window.frame.rememberAs = 'APP_DUNGEONS';
     window.frame.element.addEventListener('pointerdown', () => { this.pressed = true; }, true);
     window.setContent('WIDC_STATIC3', this.header(MEMBER_COLUMNS));
+    const tabs = doc.createElement('div');
+    tabs.className = 'hud-dungeons-tabs';
+    tabs.setAttribute('role', 'tablist');
+    for (const [tab, title] of [['team', 'Team'], ['rankings', 'Rankings']] as const) {
+      const button = doc.createElement('button');
+      button.type = 'button';
+      button.className = 'hud-dungeons-tab';
+      button.setAttribute('role', 'tab');
+      button.dataset.tab = tab;
+      button.textContent = title;
+      button.addEventListener('click', () => this.showTab(tab));
+      this.tabButtons.set(tab, button);
+      tabs.append(button);
+    }
+    this.boardTitle = doc.createElement('span');
+    this.boardTitle.className = 'hud-dungeons-board-title';
+    window.setContent('WIDC_TABS', tabs, this.boardTitle);
     window.button('WIDC_READY').addEventListener('click', () => this.readyCheck());
     window.button('WIDC_ENTER').addEventListener('click', () => this.enter());
     window.button('WIDC_RETURN').addEventListener('click', () => this.host.returnToRun());
@@ -262,6 +334,9 @@ export class DungeonWindow {
 
   open(): void {
     this.pressed = false;
+    this.boards.clear(); // the rankings are asked afresh
+    this.viewed.clear();
+    this.rankFailed = null;
     this.window.open();
     this.draw();
     this.schedule();
@@ -293,8 +368,21 @@ export class DungeonWindow {
     this.schedule();
   }
 
+  /** 2026-12-16: a board from the World (a late one is kept too). */
+  setRank(board: DungeonRankBoard): void {
+    const key = `${board.worldId}:${board.difficulty}`;
+    this.boards.set(key, board);
+    if (this.rankFailed === key) this.rankFailed = null;
+    if (this.rankAsked === key) {
+      this.rankAsked = null;
+      this.stopRankTimer();
+    }
+    this.drawRankings();
+  }
+
   /** The party's ready check (open: false closes it). */
   setReady(ready: DungeonReadyInfo): void {
+    if (ready.open && !this.ready.open) this.tab = 'team'; // a check opening: the members' states are what matters
     this.ready = ready;
     this.readyAt = Date.now();
     this.draw();
@@ -310,6 +398,8 @@ export class DungeonWindow {
 
   /** The difficulty the window would ask for the dungeon `worldId` (its index; the open check's when one is). */
   difficultyOf(worldId: number): number {
+    const looked = this.viewed.get(worldId);
+    if (looked !== undefined && this.lookingAsMember()) return looked;
     if (this.ready.open && this.ready.worldId === worldId && this.host.party().inParty) return this.ready.difficulty ?? 0;
     return this.difficulties.get(worldId) ?? 0;
   }
@@ -359,7 +449,14 @@ export class DungeonWindow {
   private pickDifficulty(dungeon: DungeonEntry, index: number): void {
     const party = this.host.party();
     if (party.inParty && !party.isLeader) {
-      this.host.say(ONLY_LEADER_DIFFICULTY_LINE);
+      // on the Rankings tab a member looks at that difficulty's board; the party's choice stays the leader's
+      if (this.tab === 'rankings') {
+        this.viewed.set(dungeon.worldId, index);
+        this.drawDetails();
+        this.drawRankings();
+      } else {
+        this.host.say(ONLY_LEADER_DIFFICULTY_LINE);
+      }
       return;
     }
     this.difficulties.set(dungeon.worldId, index);
@@ -367,6 +464,179 @@ export class DungeonWindow {
       this.host.readyCheck(dungeon.worldId, index);
     }
     this.drawDetails();
+    this.drawRankings();
+  }
+
+  // ---- the tabs and the rankings (2026-12-16)
+
+  private showTab(tab: DungeonTab): void {
+    if (tab === 'rankings') this.rankFailed = null; // pressing the tab again after no answer asks again
+    this.tab = tab;
+    this.drawTabs();
+    this.drawDetails(); // a member's buttons are his to look with on the Rankings tab
+    this.drawRankings();
+  }
+
+  private lookingAsMember(): boolean {
+    const party = this.host.party();
+    return this.tab === 'rankings' && party.inParty && !party.isLeader;
+  }
+
+  private drawTabs(): void {
+    for (const [tab, button] of this.tabButtons) button.setAttribute('aria-selected', String(tab === this.tab));
+    const part = (id: string) => this.window.element.querySelector<HTMLElement>(`[data-control="${id}"]`)!;
+    part('WIDC_STATIC3').hidden = this.tab !== 'team';
+    part('WIDC_LISTBOX2').hidden = this.tab !== 'team';
+    part('WIDC_CUSTOM2').hidden = this.tab !== 'rankings';
+    this.boardTitle.hidden = this.tab !== 'rankings';
+  }
+
+  /** The chosen dungeon's and difficulty's board, or why there is none yet; asks for it when it is not here. */
+  private drawRankings(): void {
+    if (this.tab !== 'rankings') return;
+    const dungeon = this.current();
+    if (dungeon === undefined) {
+      this.boardTitle.textContent = '';
+      this.window.setContent('WIDC_CUSTOM2', this.span('hud-dungeons-rank-note', 'No dungeons right now.'));
+      return;
+    }
+    const difficulty = this.difficultyOf(dungeon.worldId);
+    const name = this.difficultyName(dungeon.worldId, difficulty);
+    this.boardTitle.textContent = `Best times: ${dungeon.name}${name !== '' ? ` (${name})` : ''}`;
+    const key = `${dungeon.worldId}:${difficulty}`;
+    const board = this.boards.get(key);
+    if (board === undefined) {
+      const failed = this.rankFailed === key;
+      this.window.setContent('WIDC_CUSTOM2', this.span('hud-dungeons-rank-note', failed ? RANK_NO_ANSWER : RANK_LOADING));
+      if (!failed) this.wantRank();
+      return;
+    }
+    const mine = board.mine === null ? this.span('hud-dungeons-rank-none', RANK_NO_OWN) : this.rankRow(board.mine, true);
+    mine.dataset.rankMine = '';
+    let rest: HTMLElement;
+    if (board.top.length === 0) {
+      rest = this.span('hud-dungeons-rank-note', RANK_NO_CLEARS);
+    } else {
+      rest = this.doc.createElement('div');
+      rest.className = 'hud-dungeons-rank-top';
+      rest.append(...board.top.slice(0, RANK_ROWS).map((entry) => this.rankRow(entry, entry.playerId === board.mine?.playerId)));
+    }
+    this.window.setContent('WIDC_CUSTOM2', mine, rest);
+  }
+
+  /** A board's row: rank, name, job, grade, time; the own one highlighted. */
+  private rankRow(entry: DungeonRankEntry, own: boolean): HTMLElement {
+    const row = this.doc.createElement('div');
+    row.className = 'hud-dungeons-rank-row';
+    row.dataset.player = String(entry.playerId);
+    row.toggleAttribute('data-own', own);
+    const jobName = this.host.jobName(entry.job);
+    const deaths = `${entry.deaths} ${entry.deaths === 1 ? 'death' : 'deaths'}`;
+    row.title = [entry.name, jobName, `Lv ${entry.level}`, deaths].filter((part) => part !== '').join(', ');
+    row.append(
+      this.span('hud-dungeons-rank-number', `#${entry.rank}`, 'rank'),
+      this.span('hud-dungeons-rank-name', entry.name, 'player'),
+      this.jobIcons(entry.job, entry.level, jobName),
+      this.gradeMark(entry.grade),
+      this.span('hud-dungeons-rank-time', rankTime(entry.seconds), 'time'),
+    );
+    return row;
+  }
+
+  /** V15's job icons as the Messenger draws them: a master's or hero's mark, then the job's. */
+  private jobIcons(job: number, level: number, jobName: string): HTMLElement {
+    const icons = this.span('hud-dungeons-rank-job', '', 'job');
+    icons.setAttribute('role', 'img');
+    icons.setAttribute('aria-label', jobName);
+    const frames = jobFrames(job, level);
+    for (const frame of [frames.type, frames.job]) {
+      const at = frame === null ? null : playerDataFrame(frame);
+      if (at === null) continue;
+      const icon = this.span('hud-dungeons-rank-icon');
+      icon.dataset.frame = String(frame);
+      icon.style.backgroundImage = themeUrl(this.art, 'icon_PlayerData.dds');
+      icon.style.width = `${at.size}px`;
+      icon.style.height = `${at.size}px`;
+      icon.style.backgroundPosition = `-${at.x}px -${at.y}px`;
+      icons.append(icon);
+    }
+    return icons;
+  }
+
+  /** The grade in the grade screen's letters (gradeArt.ts), small, on a dark ground; "-" for a run without one. */
+  private gradeMark(grade: DungeonRankEntry['grade']): HTMLElement {
+    const mark = this.span('hud-dungeons-rank-grade', '', 'grade');
+    if (grade === null) {
+      mark.textContent = '-';
+      return mark;
+    }
+    mark.dataset.grade = grade;
+    mark.setAttribute('role', 'img');
+    mark.setAttribute('aria-label', `Grade ${grade}`);
+    const layout = gradeLayout(grade);
+    const canvas = this.doc.createElement('canvas');
+    const width = Math.ceil((layout.right - layout.left) * GRADE_EM) + 4;
+    const height = Math.ceil(layout.cap * GRADE_EM) + 4;
+    canvas.width = width * GRADE_SHARP;
+    canvas.height = height * GRADE_SHARP;
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
+    const ctx = canvas.getContext('2d');
+    if (ctx !== null) {
+      const baseline = (layout.cap * GRADE_EM + 2) * GRADE_SHARP;
+      for (let i = 0; i < grade.length; i++) drawGradeLetter(ctx, grade, i, canvas.width / 2, baseline, GRADE_EM * GRADE_SHARP);
+    }
+    mark.append(canvas);
+    return mark;
+  }
+
+  /** The board the tab shows and still lacks; null when none is wanted. */
+  private wantedRank(): { key: string; worldId: number; difficulty: number } | null {
+    const dungeon = this.current();
+    if (!this.window.isOpen || this.tab !== 'rankings' || dungeon === undefined) return null;
+    const difficulty = this.difficultyOf(dungeon.worldId);
+    const key = `${dungeon.worldId}:${difficulty}`;
+    return this.boards.has(key) || this.rankFailed === key ? null : { key, worldId: dungeon.worldId, difficulty };
+  }
+
+  /** Asks for the board shown: at once, or when 600 ms have passed since the last ask. */
+  private wantRank(): void {
+    const wanted = this.wantedRank();
+    if (wanted === null || this.rankAsked === wanted.key) return;
+    this.rankAsked = null; // another board: the one asked before is not waited for
+    this.stopRankTimer();
+    const wait = this.rankAskedAt + RANK_GAP_MS - this.now();
+    if (wait > 0) this.rankLater(wait, () => this.wantRank());
+    else this.sendRank(wanted, 1);
+  }
+
+  private sendRank(wanted: { key: string; worldId: number; difficulty: number }, tries: number): void {
+    this.rankAsked = wanted.key;
+    this.rankAskedAt = this.now();
+    this.host.rank(wanted.worldId, wanted.difficulty);
+    this.rankLater(RANK_WAIT_MS, () => {
+      this.rankAsked = null;
+      if (this.wantedRank()?.key !== wanted.key) return;
+      if (tries < RANK_TRIES) {
+        this.sendRank(wanted, tries + 1);
+        return;
+      }
+      this.rankFailed = wanted.key;
+      this.drawRankings();
+    });
+  }
+
+  private rankLater(ms: number, run: () => void): void {
+    const view = this.doc.defaultView ?? window;
+    this.rankTimer = view.setTimeout(() => {
+      this.rankTimer = undefined;
+      run();
+    }, ms);
+  }
+
+  private stopRankTimer(): void {
+    if (this.rankTimer !== undefined) (this.doc.defaultView ?? window).clearTimeout(this.rankTimer);
+    this.rankTimer = undefined;
   }
 
   /** Leave asks first: leaving is final. 2026-12-02: the goal list's Leave button (goalHud.ts) asks the same. */
@@ -413,7 +683,9 @@ export class DungeonWindow {
     this.window.button('WIDC_RETURN').hidden = this.returnWorldId === 0;
     this.window.button('WIDC_LEAVE').hidden = !this.run.inside;
     this.drawEnter();
+    this.drawTabs();
     this.drawDetails();
+    this.drawRankings();
     this.window.setText('WIDC_STATIC2', this.statusLine());
   }
 
@@ -549,7 +821,7 @@ export class DungeonWindow {
           this.span('hud-dungeons-level-min', levelText(difficulty.minLevel), 'difficulty-level'));
         button.title = difficultyText(difficulty); // 2026-12-07: the rates moved here from under the buttons
         // a member sees the leader's choice: his buttons are not his to press (a press still says why)
-        button.toggleAttribute('data-locked', party.inParty && !party.isLeader);
+        button.toggleAttribute('data-locked', party.inParty && !party.isLeader && this.tab !== 'rankings');
         button.addEventListener('click', () => {
           if (this.pressed) this.pickDifficulty(dungeon, index);
         });
@@ -592,6 +864,7 @@ export class DungeonWindow {
     });
     this.drawEnter();
     this.drawDetails();
+    this.drawRankings();
   }
 
   // ---- the clock
@@ -615,5 +888,7 @@ export class DungeonWindow {
   private stop(): void {
     if (this.timer !== undefined) (this.doc.defaultView ?? window).clearTimeout(this.timer);
     this.timer = undefined;
+    this.stopRankTimer();
+    this.rankAsked = null;
   }
 }

@@ -3,10 +3,12 @@
 // Ready check, Enter, Return and Leave buttons. 2026-12-06 (Dark Ivillis): the big rows, the picture and the difficulties.
 // 2026-12-08: no maximum level ("Lv 60+"), each difficulty's level on its button, the bosses' rates in its tooltip.
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { DungeonDifficulty, DungeonEntry } from '@flyffweb/protocol';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DungeonDifficulty, DungeonEntry, DungeonRankBoard, DungeonRankEntry } from '@flyffweb/protocol';
 import type { UiArt } from '../src/world/hud/art';
-import { DungeonWindow, difficultyText, levelText, resetAtText, resetLine } from '../src/world/dungeon/dungeonWindow';
+import {
+  DungeonWindow, RANK_LOADING, RANK_NO_ANSWER, RANK_NO_CLEARS, RANK_NO_OWN, difficultyText, levelText, rankTime, resetAtText, resetLine,
+} from '../src/world/dungeon/dungeonWindow';
 import type { DungeonHost } from '../src/world/dungeon/dungeonWindow';
 
 const art: UiArt = { url: (key) => `/assets/${key}`, sheets: null };
@@ -45,6 +47,8 @@ function host(party: { inParty: boolean; isLeader: boolean } = { inParty: false,
     leave: () => { calls.push(['leave']); },
     answer: (ready) => { calls.push(['answer', ready]); },
     pick: (slot) => { calls.push(['pick', slot]); },
+    rank: (id, difficulty) => { calls.push(['rank', id, difficulty]); },
+    jobName: (job) => (job === 16 ? 'Lord Templer' : ''),
     party: () => party,
     say: (text) => { calls.push(['say', text]); },
   };
@@ -470,5 +474,135 @@ describe('DungeonWindow (custom, owner 2026-12-01)', () => {
     h.calls.length = 0;
     button(w, 'WIDC_ENTER').click();
     expect(h.calls).toEqual([['enter', 246, 0]]);
+  });
+});
+
+describe('DungeonWindow: the Team and Rankings tabs (custom, owner 2026-12-16)', () => {
+  beforeEach(() => {
+    HTMLCanvasElement.prototype.getContext = (() => null) as never; // jsdom draws nothing
+    vi.useFakeTimers();
+  });
+
+  const entry = (rank: number, over: Partial<DungeonRankEntry> = {}): DungeonRankEntry => ({
+    rank, playerId: 100 + rank, name: `Player${rank}`, job: 16, level: 120, grade: 'S', seconds: 342, deaths: 1, ...over,
+  });
+  const board = (difficulty: number, over: Partial<DungeonRankBoard> = {}): DungeonRankBoard => ({
+    worldId: 245, difficulty, mine: null, top: [], ...over,
+  });
+  const tab = (w: DungeonWindow, name: 'team' | 'rankings') => w.element.querySelector<HTMLElement>(`[data-tab="${name}"]`)!;
+  const part = (w: DungeonWindow, id: string) => w.element.querySelector<HTMLElement>(`[data-control="${id}"]`)!;
+  const panel = (w: DungeonWindow) => part(w, 'WIDC_CUSTOM2');
+  const asks = (h: { calls: unknown[][] }) => h.calls.filter((c) => c[0] === 'rank').map((c) => c.slice(1));
+  const opened = (party?: { inParty: boolean; isLeader: boolean }) => {
+    const h = host(party);
+    const w = open(h);
+    w.element.dispatchEvent(new Event('pointerdown'));
+    w.setList([IVILLIS], 0);
+    return { h, w };
+  };
+  const ready = { open: true, worldId: 245, leaderId: 1, leaderName: 'Lead', secondsLeft: 30, canEnter: false, members: [] } as const;
+
+  it('the time', () => {
+    expect([rankTime(5), rankTime(342), rankTime(3725)]).toEqual(['0:05', '5:42', '1:02:05']);
+  });
+
+  it('Team at first; Rankings asks for the chosen board and draws it, the own row on top and in the ten', () => {
+    const { h, w } = opened();
+    expect(tab(w, 'team').getAttribute('aria-selected')).toBe('true');
+    expect(panel(w).hidden).toBe(true);
+    expect(part(w, 'WIDC_LISTBOX2').hidden).toBe(false);
+    expect(asks(h)).toEqual([]);
+    tab(w, 'rankings').click();
+    expect(asks(h)).toEqual([[245, 0]]);
+    expect(part(w, 'WIDC_LISTBOX2').hidden).toBe(true);
+    expect(part(w, 'WIDC_STATIC3').hidden).toBe(true);
+    expect(panel(w).textContent).toBe(RANK_LOADING);
+    expect(w.element.querySelector('.hud-dungeons-board-title')!.textContent).toBe('Best times: Ivillis Dungeon (Easy)');
+    const top = Array.from({ length: 10 }, (_, i) => entry(i + 1));
+    w.setRank(board(0, { mine: top[2]!, top }));
+    const mine = panel(w).querySelector<HTMLElement>('[data-rank-mine]')!;
+    expect(cells(mine)).toEqual(['#3', 'Player3', '', '', '5:42']);
+    expect(mine.hasAttribute('data-own')).toBe(true);
+    expect(mine.title).toBe('Player3, Lord Templer, Lv 120, 1 death');
+    expect(mine.querySelector('[data-grade]')!.getAttribute('data-grade')).toBe('S');
+    expect(mine.querySelectorAll('.hud-dungeons-rank-icon')).toHaveLength(2); // a master's mark and the job's
+    const listed = [...panel(w).querySelectorAll<HTMLElement>('.hud-dungeons-rank-top > *')];
+    expect(listed).toHaveLength(10);
+    expect(listed.filter((row) => row.hasAttribute('data-own')).map((row) => row.dataset.player)).toEqual(['103']);
+  });
+
+  it('nobody yet, and no own clear, in words', () => {
+    const { w } = opened();
+    tab(w, 'rankings').click();
+    w.setRank(board(0));
+    expect(panel(w).textContent).toBe(RANK_NO_OWN + RANK_NO_CLEARS);
+  });
+
+  it('asks at least 600 ms apart, keeps what it has, and asks afresh when opened again', () => {
+    const { h, w } = opened();
+    tab(w, 'rankings').click();
+    w.setRank(board(0));
+    levels(w)[1]!.click(); // at once: it waits
+    levels(w)[2]!.click(); // only the last is asked
+    expect(asks(h)).toEqual([[245, 0]]);
+    vi.advanceTimersByTime(599);
+    expect(asks(h)).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(asks(h)).toEqual([[245, 0], [245, 2]]);
+    w.setRank(board(2));
+    levels(w)[0]!.click(); // kept: no ask
+    tab(w, 'team').click();
+    tab(w, 'rankings').click();
+    vi.advanceTimersByTime(5000);
+    expect(asks(h)).toHaveLength(2);
+    w.close();
+    w.open();
+    expect(asks(h)).toEqual([[245, 0], [245, 2], [245, 0]]);
+  });
+
+  it('asks once more after 2 s with no answer, then says so; the tab pressed again asks again', () => {
+    const { h, w } = opened();
+    tab(w, 'rankings').click();
+    vi.advanceTimersByTime(1999);
+    expect(asks(h)).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(asks(h)).toHaveLength(2);
+    vi.advanceTimersByTime(2000);
+    expect(asks(h)).toHaveLength(2);
+    expect(panel(w).textContent).toBe(RANK_NO_ANSWER);
+    tab(w, 'rankings').click();
+    expect(asks(h)).toHaveLength(3);
+  });
+
+  it('a closed window asks no more', () => {
+    const { h, w } = opened();
+    tab(w, 'rankings').click();
+    w.close();
+    vi.advanceTimersByTime(10_000);
+    expect(asks(h)).toHaveLength(1);
+  });
+
+  it('a ready check opening shows Team; its later states leave the tab alone', () => {
+    const { w } = opened({ inParty: true, isLeader: true });
+    tab(w, 'rankings').click();
+    w.setReady(ready);
+    expect(tab(w, 'team').getAttribute('aria-selected')).toBe('true');
+    expect(panel(w).hidden).toBe(true);
+    tab(w, 'rankings').click();
+    w.setReady({ ...ready, secondsLeft: 29 });
+    expect(tab(w, 'rankings').getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('a party member looks at another difficulty on Rankings without changing the party\'s', () => {
+    const { h, w } = opened({ inParty: true, isLeader: false });
+    tab(w, 'rankings').click();
+    w.setRank(board(0));
+    vi.advanceTimersByTime(600);
+    levels(w)[2]!.click();
+    expect(asks(h)).toEqual([[245, 0], [245, 2]]);
+    expect(checked(w)).toEqual(['Hard']);
+    tab(w, 'team').click();
+    expect(checked(w)).toEqual(['Easy']);
+    expect(h.calls.filter((c) => c[0] === 'say' || c[0] === 'readyCheck')).toEqual([]);
   });
 });

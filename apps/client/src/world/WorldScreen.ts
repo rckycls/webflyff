@@ -1738,7 +1738,8 @@ export class WorldScreen {
       }
       if (value.type === 'dungeonList' || value.type === 'dungeonReady' || value.type === 'dungeonChest' || value.type === 'dungeonRun'
         || value.type === 'dungeonGoal' || value.type === 'dungeonBoss' // 2026-12-02: and the goal; 12-06: and a boss
-        || value.type === 'dungeonLoot' || value.type === 'dungeonGrade') { // 2026-12-08: and the chests' loot lines; 12-15: the grade
+        || value.type === 'dungeonLoot' || value.type === 'dungeonGrade' // 2026-12-08: and the chests' loot lines; 12-15: the grade
+        || value.type === 'dungeonRank') { // 2026-12-16: and the Rankings tab's boards
         if (self === undefined || objectId === self.objectId) this.onDungeon(value);
         continue;
       }
@@ -3238,6 +3239,7 @@ export class WorldScreen {
       ownPlayerId: () => this.entry.character.playerId,
       itemName: (id) => this.data?.itemProps.get(id)?.name ?? `Item #${id}`,
       moverName: (id) => this.data?.movers.get(id)?.name || null, // 2026-12-02: the goal list's monsters
+      jobName: (job) => this.data?.jobs[job]?.title ?? '', // 2026-12-16: the Rankings tab's job icons
       names: this.dungeonNames, // 2026-12-02: kept across world changes
       gradePictures: (grade) => this.gradePictures(grade), // 2026-12-15
     }, doc);
@@ -6810,7 +6812,7 @@ this.follow(world, stage);
   private onDungeon(
     message: Extract<WorldMessage, {
       type: 'dungeonList' | 'dungeonReady' | 'dungeonChest' | 'dungeonRun' | 'dungeonGoal' | 'dungeonBoss' | 'dungeonLoot'
-        | 'dungeonGrade';
+        | 'dungeonGrade' | 'dungeonRank';
     }>,
   ): void {
     // 2026-12-02: the goal, kept as the run is; its walls go up (or down) at once in this world

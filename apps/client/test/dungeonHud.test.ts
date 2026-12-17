@@ -54,11 +54,13 @@ function make(
     sendDungeonReadyAnswer: () => {},
     sendDungeonEnter: (worldId: number, difficulty?: number) => { counts.sent.push(['enter', worldId, difficulty]); }, sendDungeonReturn: () => {},
     sendDungeonLeave: () => { counts.leaves += 1; }, sendDungeonChestPick: (slot: number) => { counts.picks.push(slot); },
+    sendDungeonRank: (worldId: number, difficulty: number) => { counts.sent.push(['rank', worldId, difficulty]); },
   };
   const host: DungeonHudHost = {
     session, party: () => party, say: (text) => { counts.said.push(text); }, ownPlayerId: () => OWN, itemName: (id) => `Item #${id}`,
     moverName: (id) => (id === 861 ? 'Crasher' : id === 1157 ? 'Guardian' : null), names,
     gradePictures: () => ({ picture: async () => new Blob() }), // 2026-12-15
+    jobName: () => '', // 2026-12-16
     ...(announce ? { announce: (text: string, color: number) => { counts.announced.push([text, color]); } } : {}),
   };
   const hud = new DungeonHud(art, host);

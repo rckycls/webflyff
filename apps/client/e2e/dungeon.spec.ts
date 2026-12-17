@@ -12,7 +12,7 @@ import { PacketType, decodeWorldPacket } from '@flyffweb/protocol';
 import type { PartyBlock } from '@flyffweb/protocol';
 import {
   DARK_IVILLIS_DIFFICULTIES, createWorldScript, writeAddSelf, writeDungeonChestOffer, writeDungeonChestResult, writeDungeonList,
-  writeDungeonLoot, writeDungeonReady,
+  writeDungeonLoot, writeDungeonRank, writeDungeonReady,
   writeDungeonRun, writePartyMember,
 } from '@flyffweb/testkit';
 import type { DungeonEntryInput, WorldScript } from '@flyffweb/testkit';
@@ -350,4 +350,66 @@ test('2026-12-06 Dark Ivillis: the difficulty buttons, Enter at Hard, and the ch
     await page.waitForTimeout(900);
     await page.screenshot({ path: path.join(SHOTS, `${isPhone() ? 'phone' : 'desktop'}-chest-open.png`) });
   }
+});
+
+test('2026-12-16: the Team and Rankings tabs; a long description stays in the details; the ten rows are whole', async ({ page }) => {
+  const script = scriptOf();
+  const gateway = await playGateway(page, script);
+  await enterFlaris(page);
+  await openDungeons(page);
+  const CIRCUS = 248;
+  const circus: DungeonEntryInput = {
+    ...IVILLIS_ENTRY, worldId: CIRCUS, name: 'Saint Morning Circus', kind: 'weekly', minLevel: 60, maxLevel: 0, clearsPerReset: 2,
+    difficulties: DARK_IVILLIS_DIFFICULTIES,
+    description: 'Saint Morning has been taken over by a traveling circus. Follow the cobbled street through the fairground to the town square, where the Queen Popcrank waits for a party strong enough to bring her down.',
+  };
+  gateway.pushCache(script.later([writeDungeonList(SELF_ID, [circus, IVILLIS_ENTRY], 0)]));
+  await expect(page.locator('.hud-dungeons [data-dungeon="248"]')).toBeVisible();
+  // the description ends inside the details panel, above the tabs
+  const bottomOf = async (selector: string) => {
+    const box = (await page.locator(selector).boundingBox())!;
+    return box.y + box.height;
+  };
+  const details = await bottomOf('.hud-dungeons [data-control="WIDC_CUSTOM1"]');
+  expect(await bottomOf('.hud-dungeons-description')).toBeLessThanOrEqual(details + 0.5);
+  expect(details).toBeLessThanOrEqual((await page.locator('.hud-dungeons [data-control="WIDC_TABS"]').boundingBox())!.y + 0.5);
+  gateway.pushCache(script.later([readyOpen(false, WEBBY, 'Webby', 'waiting')]));
+  await expect(page.locator('.hud-dungeons [data-member]')).toHaveCount(2);
+  await shot(page, 'tab-team', '.hud-dungeons');
+  gateway.pushCache(script.later([writeDungeonReady(SELF_ID, null)]));
+
+  await page.locator('.hud-dungeons [data-tab="rankings"]').click();
+  await expect.poll(() => sentOf(gateway, PacketType.DUNGEON_RANK).length).toBe(1);
+  expect(decoded(gateway, PacketType.DUNGEON_RANK)[0]).toEqual({ type: 'dungeonRankAsk', worldId: CIRCUS, difficulty: 0 });
+  await expect(page.locator('.hud-dungeons [data-control="WIDC_CUSTOM2"]')).toHaveText('Loading the rankings...');
+  // made-up players: names, jobs (first, master and hero ones), grades and times
+  const players: Array<[string, number, number, 'C' | 'B' | 'A' | 'S' | 'SS' | 'SSS' | null, number]> = [
+    ['Nimbus', 24, 130, 'SSS', 342], ['PebbleFox', 17, 121, 'SSS', 358], ['Quillon', 10, 120, 'SS', 401], ['Webby', 16, 120, 'SS', 433],
+    ['MintWaffle', 13, 112, 'S', 470], ['Harborly', 6, 97, 'S', 512], ['LongestNameEver1', 31, 129, 'A', 655], ['Tindra', 9, 88, 'B', 801],
+    ['Cobalt', 8, 74, 'C', 3599], ['Juniper', 11, 66, null, 3725],
+  ];
+  const top = players.map(([name, job, level, grade, seconds], i) => ({
+    rank: i + 1, playerId: name === 'Webby' ? WEBBY : 900 + i, name, job, level, grade, seconds, deaths: i % 3,
+  }));
+  gateway.pushCache(script.later([writeDungeonRank(SELF_ID, { worldId: CIRCUS, difficulty: 0, mine: top[3]!, top })]));
+  const rows = page.locator('.hud-dungeons-rank-top > *');
+  await expect(rows).toHaveCount(10);
+  await expect(page.locator('.hud-dungeons-rank-top > [data-own]')).toHaveCount(1);
+  await expect(page.locator('.hud-dungeons-rank-row[data-rank-mine]')).toContainText('#4');
+  // all ten inside the panel: none scrolled or cut
+  const panel = (await page.locator('.hud-dungeons [data-control="WIDC_CUSTOM2"]').boundingBox())!;
+  for (const box of await rows.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, r: r.right, b: r.bottom }; }))) {
+    expect(box.x).toBeGreaterThanOrEqual(panel.x - 0.5);
+    expect(box.r).toBeLessThanOrEqual(panel.x + panel.width + 0.5);
+    expect(box.b).toBeLessThanOrEqual(panel.y + panel.height + 0.5);
+  }
+  await expectWhole(page, '.hud-dungeons');
+  await shot(page, 'tab-rankings', '.hud-dungeons');
+
+  // another difficulty: asked, and with no clears there it says so
+  await page.locator('.hud-dungeons [data-difficulty="2"]').click();
+  await expect.poll(() => sentOf(gateway, PacketType.DUNGEON_RANK).length).toBe(2);
+  gateway.pushCache(script.later([writeDungeonRank(SELF_ID, { worldId: CIRCUS, difficulty: 2, mine: null, top: [] })]));
+  await expect(page.locator('.hud-dungeons [data-control="WIDC_CUSTOM2"]')).toContainText('Nobody has cleared it yet.');
+  await shot(page, 'tab-rankings-empty', '.hud-dungeons');
 });
