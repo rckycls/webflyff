@@ -56,12 +56,14 @@ export class ArenaPrompt {
   private readonly yes: HTMLButtonElement;
   private readonly no: HTMLButtonElement;
 
-  /** `answer(kind, yes)`: a press, or the close box (no) for accept, return and leave. */
+  /** `answer(kind, yes)`: a press, or the close box (no) for accept and leave. */
   constructor(art: UiArt, private readonly answer: (kind: ArenaPromptKind, yes: boolean) => void,
     private readonly doc: Document = document) {
     const window = new ResWindow(LAYOUT, art, doc);
     window.frame.element.classList.add('hud-dungeon-ready', 'hud-arena-prompt');
     window.frame.overBag = true;
+    // review 2026-12-17: Escape (Neuz's habit for clearing a target) never answers: only the buttons and the close box do
+    window.frame.escapeCloses = false;
     this.yes = wordButton(doc, art, 'ButtStart.bmp', 'Yes', { left: 64, top: 108, width: 72, height: 20 }, 64, () => this.reply(true));
     this.no = wordButton(doc, art, 'ButtStart.bmp', 'No', { left: 148, top: 108, width: 72, height: 20 }, 64, () => this.reply(false));
     this.yes.dataset.arena = 'yes';
@@ -73,8 +75,9 @@ export class ArenaPrompt {
       const quiet = this.quiet;
       this.open_ = null;
       this.quiet = false;
-      // the close box: no, except for the vote (no answer is Stay)
-      if (!quiet && kind !== null && kind !== 'vote') this.answer(kind, false);
+      // the close box: no for accept and leave; for the vote (no answer is Stay) and the Return / Leave box (it means
+      // Return: only the Leave button leaves, review 2026-12-17) nothing is sent
+      if (!quiet && kind !== null && kind !== 'vote' && kind !== 'return') this.answer(kind, false);
     };
     this.window = window;
   }

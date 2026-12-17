@@ -76,6 +76,17 @@ describe('ArenaPrompt (custom, owner 2026-12-17)', () => {
     expect(answers).toEqual([['return', false]]);
   });
 
+  it('review 2026-12-17: the close box or Escape never leaves the match; only Leave does', () => {
+    const { prompt, answers } = make();
+    expect(prompt.window.frame.escapeCloses).toBe(false);
+    prompt.open('return', 0);
+    prompt.window.close();
+    expect(answers).toEqual([]);
+    prompt.open('leave', 0);
+    prompt.window.close();
+    expect(answers).toEqual([['leave', false]]);
+  });
+
   it('leave: says it counts as a loss', () => {
     const { prompt, answers } = make();
     prompt.open('leave', 0);
