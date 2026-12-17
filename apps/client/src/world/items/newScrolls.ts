@@ -19,6 +19,8 @@ import type { WebItemProp } from '@flyffweb/formats';
 export const TRIPLE_AWAKEN = 20288;
 /** II_SYS_SYS_SCR_GREATERSMELT (Resource/defineItem.h). */
 export const GREATER_SMELT = 20289;
+/** II_SYS_SYS_SCR_UNLINK (Resource/defineItem.h): custom (owner 2026-12-17), frees one piece of worn, soul-linked gear. */
+export const UNLINK = 20800;
 
 /** The Scroll of Triple Awakening: the Scroll of Awakening's catalog row (II_SYS_SYS_SCR_AWAKE 26461: IK3_SCROLL, aimed
  * at an item, exeTarget 21) with its own id, name, text, stack and icon. */
@@ -80,9 +82,25 @@ export const GREATER_SMELT_PROP: WebItemProp = {
   itemLevel: 1,
 };
 
-/** The catalog with both scrolls, each added when the converted catalog lacks it. */
+/** The Scroll of Unlink: an item aimed at an item as the Scroll of Awakening's row (IK3_SCROLL, exeTarget 21), with its own id,
+ * name, text, stack and icon (the Awakening icon in cyan). The World frees only gear that is bind-on-equip and was worn
+ * (DoUseItemTarget_Unlink); upgradeRefusal says the same before the packet is sent. */
+export const UNLINK_PROP: WebItemProp = {
+  ...TRIPLE_AWAKEN_PROP,
+  id: UNLINK,
+  name: 'Scroll of Unlink',
+  description: 'Frees one piece of soul-linked gear you have worn, so it can be traded again. Use it, then click the item. '
+    + 'Wearing the item again links it again.',
+  icon: 'ui/ownitem/itm_syssysscrunlink.png',
+  // custom (owner 2026-12-17): sold at Dior's Premiums tab for 100,000,000 (propItem.txt: dwItemRare 209, dwShopAble 1)
+  cost: 100000000,
+  itemLevel: 1,
+};
+
+/** The catalog with the new scrolls, each added when the converted catalog lacks it. */
 export function withNewScrolls(props: Map<number, WebItemProp>): Map<number, WebItemProp> {
   if (!props.has(TRIPLE_AWAKEN)) props.set(TRIPLE_AWAKEN, TRIPLE_AWAKEN_PROP);
   if (!props.has(GREATER_SMELT)) props.set(GREATER_SMELT, GREATER_SMELT_PROP);
+  if (!props.has(UNLINK)) props.set(UNLINK, UNLINK_PROP);
   return props;
 }

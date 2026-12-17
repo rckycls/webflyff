@@ -29,6 +29,7 @@ export const SERVER_ONLY_ITEMS: readonly CatalogItem[] = [
   // custom (owner 2026-12-07): the new scrolls, sold nowhere (client items/newScrolls.ts)
   { id: 20288, name: 'Scroll of Triple Awakening', packMax: 9999, upgradable: false },
   { id: 20289, name: 'Scroll of Greater Smelting', packMax: 9999, upgradable: false },
+  { id: 20800, name: 'Scroll of Unlink', packMax: 9999, upgradable: false }, // custom (owner 2026-12-17)
   // custom (owner 2026-12-09): the CBT carry-over boxes (client items/cbtBoxes.ts)
   { id: 20308, name: 'CBT Special Box (M)', packMax: 9999, upgradable: false },
   { id: 20309, name: 'CBT Special Box (F)', packMax: 9999, upgradable: false },

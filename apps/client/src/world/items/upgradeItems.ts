@@ -10,6 +10,7 @@
 
 import type { WebItemProp } from '@flyffweb/formats';
 import type { InventoryItem } from '@flyffweb/protocol';
+import { UNLINK } from './newScrolls'; // custom (owner 2026-12-17): Scroll of Unlink
 import { IK3_WINGCARD, MAX_PIERCING_WING_CAPE, isWingCapeId } from './wingCards';
 
 /**
@@ -102,6 +103,11 @@ function pierceable(target: WebItemProp, sockets: number, cardKind: number): boo
 /** RunUpgrade's refusal of `target` (its prop and its bag item) for `material`: a TID said as a line, or null to go on. */
 export function upgradeRefusal(material: WebItemProp, target: WebItemProp, item: InventoryItem): string | null {
   const kind = upgradeKindOf(material);
+  // custom (owner 2026-12-17): the Scroll of Unlink frees only worn, soul-linked gear: bind-on-equip (IP_FLAG_EQUIP_BIND 0x04)
+  // with its own soul-link flag (FLAG_BINDS 0x02) set. The World checks the rest (IsBinds() once the flag is cleared).
+  if (material.id === UNLINK) {
+    return ((target.flag ?? 0) & 0x04) !== 0 && ((item.flag ?? 0) & 0x02) !== 0 ? null : 'TID_GAME_INVALID_TARGET_ITEM';
+  }
   if (kind === 'piercing') {
     const sockets = item.piercing ?? [];
     if (!pierceable(target, sockets.length, material.kind3)) return 'TID_PIERCING_POSSIBLE_ITEM';
