@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { WornPart } from '@flyffweb/protocol';
 import { GAME_DATA_KEYS } from '@flyffweb/formats';
 import type { WebItemModel, WebItemProp, WebMover } from '@flyffweb/formats';
 import { DEFAULT_MALE, partKey } from '@flyffweb/scene';
 import { loadGameData } from '../src/world/gameData';
 import { heldModels, isWingCape, lookOf } from '../src/world/render/looks';
+import { fashionShown, setFashionShown } from '../src/world/render/fashionView';
 import { catalogFiles } from './helpers/gameDataFiles';
 import { MI_FEMALE, MI_MALE, addedNpc, addedPlayer, gameDataOf, moverFrom, webMoverOf } from './helpers/movers';
 
@@ -517,5 +518,34 @@ describe('wing capes (2026-11-17)', () => {
     const cloth = lookOf(player([worn(PARTS.CLOAK, 4761)]), data);
     expect(cloth?.held.back).toBeUndefined();
     expect(cloth?.parts).toContain('models/part_mcloakmonkey.glb');
+  });
+});
+
+describe('custom (owner 2026-12-17): the Fashion check off', () => {
+  afterEach(() => setFashionShown(true));
+  const dressed = [worn(PARTS.UPPER, 700), worn(PARTS.CAP, 711), worn(PARTS.HAT, 731), worn(PARTS.CLOTH, 720), worn(PARTS.CLOAK2, 800)];
+
+  it('a player is dressed from the armour alone: the fashion slots are as empty', () => {
+    setFashionShown(false);
+    const parts = lookOf(player(dressed), data)?.parts ?? [];
+    expect(parts).toContain('models/part_mmer01upper.glb');
+    expect(parts).toContain('models/part_mcap02cap.glb');
+    expect(parts).not.toContain('models/part_mhat02hat.glb');
+    expect(parts).not.toContain('models/part_mfas01cloth.glb');
+    expect(parts).toEqual(lookOf(player(dressed.slice(0, 2)), data)?.parts);
+  });
+
+  it('the choice is kept, and on again the fashion shows as before', () => {
+    setFashionShown(false);
+    expect(fashionShown()).toBe(false);
+    expect(globalThis.localStorage?.getItem('flyffweb.showFashion') ?? '0').toBe('0');
+    setFashionShown(true);
+    expect(lookOf(player(dressed), data)?.parts).toContain('models/part_mhat02hat.glb');
+  });
+
+  it('an NPC is not touched', () => {
+    setFashionShown(false);
+    const npc = moverFrom(addedNpc(2, MI_MALE, { worn: [worn(PARTS.HAT, 731)] }), data);
+    expect(lookOf(npc, data)?.parts).toContain('models/part_mhat02hat.glb');
   });
 });

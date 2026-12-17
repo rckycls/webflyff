@@ -571,3 +571,30 @@ describe('inventory window', () => {
     ui.dispose(); world.remove(); slot.remove(); elsewhere.remove();
   });
 });
+
+describe('custom (owner 2026-12-17): the Fashion check', () => {
+  const open = (fashion?: { shown(): boolean; set(on: boolean): void }): InventoryWindow => {
+    const own = newVagrant();
+    const ui = new InventoryWindow({ url: () => '', sheets: null }, ownGameData(), {
+      use: vi.fn(), equip: vi.fn(), drop: vi.fn(), move: vi.fn(), shortcut: vi.fn(), ...(fashion ? { fashion } : {}),
+    });
+    document.body.append(ui.frame.element); ui.toggle(own);
+    ui.frame.open({ x: 0, y: 0 }); ui.update(own);
+    return ui;
+  };
+
+  it('shows a check box with the choice, and sends a change of it', () => {
+    const set = vi.fn();
+    const ui = open({ shown: () => true, set });
+    const box = ui.frame.element.querySelector<HTMLInputElement>('.inventory-fashion-check input');
+    expect(box?.checked).toBe(true);
+    box!.checked = false; box!.dispatchEvent(new Event('change'));
+    expect(set).toHaveBeenCalledWith(false);
+  });
+
+  it('starts unchecked when fashion is off, and is not there for a window without the choice', () => {
+    expect(open({ shown: () => false, set: vi.fn() }).frame.element.querySelector<HTMLInputElement>('.inventory-fashion-check input')?.checked).toBe(false);
+    document.body.replaceChildren();
+    expect(open().frame.element.querySelector('.inventory-fashion-check')).toBeNull();
+  });
+});

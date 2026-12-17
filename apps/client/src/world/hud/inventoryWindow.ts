@@ -73,6 +73,8 @@ export interface InventoryActions {
    * count left today (vipBagUses.ts): a number, null for no limit, undefined while not known (no count named).
    */
   vip?: { level(): number; sort(): void; perin(): void; usesLeft?(button: VipBagButton): number | null | undefined };
+  /** custom (owner 2026-12-17): the Fashion check beside the fashion slots: whether fashion is drawn, and its choice. */
+  fashion?: { shown(): boolean; set(on: boolean): void };
   /** 2026-11-09 (pets R2): the own player has the buff, for the tooltips that ask (PutPetFeedPocket). */
   hasBuff?(buffType: number, id: number): boolean;
   /** 2026-11-20 (mouse-drag-ui): a line in the system messages (`PutString( prj.GetText( tid ) )`). */
@@ -520,6 +522,18 @@ export class InventoryWindow {
         if (isRideProp(prop)) this.actions.land?.(item.objectId); else this.actions.equip(item.objectId);
       });
       equipment.append(cell);
+    }
+    // custom (owner 2026-12-17): the Fashion check left of the fashion row: off, fashion is not drawn on any player
+    const fashion = this.actions.fashion;
+    if (fashion) {
+      const label = this.doc.createElement('label'); label.className = 'inventory-fashion-check';
+      label.title = 'Show fashion';
+      const box = this.doc.createElement('input'); box.type = 'checkbox'; box.checked = fashion.shown();
+      box.setAttribute('aria-label', 'Show fashion');
+      box.addEventListener('change', () => fashion.set(box.checked));
+      const word = this.doc.createElement('span'); word.textContent = 'Fashion';
+      label.append(box, word);
+      equipment.append(label);
     }
     scroll.append(grid);
     if (this.mobile) {

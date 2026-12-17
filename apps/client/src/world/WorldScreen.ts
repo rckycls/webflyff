@@ -400,6 +400,7 @@ import { NameTagLayer } from './render/NameTagLayer';
 import { WorldIndicatorLayer, stunMarked } from './render/WorldIndicatorLayer';
 import { beautyLook, drawnHair, lookOf, ownWorn, sexChangeLook } from './render/looks';
 import type { MoverLook } from './render/looks';
+import { fashionShown, setFashionShown } from './render/fashionView';
 import { MoveMark } from './render/moveMark';
 import { firstMotion, loadBoardMountModel, loadHeldItems, loadMountModel, loadMoverModel, loadRideModel } from './render/moverModels';
 import { isGroundMounted, mountItemOf } from './mount/groundMount';
@@ -2963,6 +2964,8 @@ export class WorldScreen {
         usesLeft: (button) => button === 'perin' ? this.perinUsesLeft()
           : this.vipBagUses.left(button, vipLevelOf(this.world?.self()?.added.player?.authorization ?? 0), performance.now()),
       },
+      // custom (owner 2026-12-17): the Fashion check by the fashion slots
+      fashion: { shown: () => fashionShown(), set: (on) => this.setFashion(on) },
       drop: (id, count) => {
         if (this.dialog?.frame.isOpen === true) return; // no drop while the dialogue is open (DPClient.cpp:9378-9382)
         // 2026-11-10 (bank-mail): nor while the bank is open (WndWorld.cpp:7776-7797)
@@ -4604,6 +4607,17 @@ export class WorldScreen {
     if (count > 0) this.bagReserved.set(objectId, count);
     else this.bagReserved.delete(objectId);
     if (this.own) this.inventoryWindow?.update(this.own, true);
+  }
+
+  /**
+   * custom (owner 2026-12-17): the inventory's Fashion check: the choice kept, and every player in view dressed again
+   * (the same swap as a change of worn items, `MoverViews.refresh`), with the inventory's picture of the own character.
+   */
+  private setFashion(on: boolean): void {
+    if (on === fashionShown()) return;
+    setFashionShown(on);
+    for (const mover of this.world?.movers.values() ?? []) if (mover.kind === 'player') this.views?.refresh(mover);
+    if (this.inventoryWindow?.frame.isOpen === true) void this.makePortrait(true);
   }
 
   /**

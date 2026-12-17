@@ -7,6 +7,7 @@ import { Mti } from '../sim/constants';
 import { NO_PART } from '../gameData';
 import type { GameData } from '../gameData';
 import type { Mover } from '../WorldState';
+import { fashionShown } from './fashionView';
 
 /**
  * Which converted files make up a mover, as logical keys of the asset index, and how Neuz builds them. A player (and
@@ -80,6 +81,15 @@ const OVERCOATS = [
   [Parts.CAP, Parts.HAT], [Parts.UPPER_BODY, Parts.CLOTH], [Parts.HAND, Parts.GLOVE], [Parts.FOOT, Parts.BOOTS],
   [Parts.CLOAK, Parts.CLOAK2],
 ] as const;
+
+/**
+ * custom (owner 2026-12-17): a player's worn list as this client draws it: with the Fashion check off (`fashionView.ts`)
+ * the fashion slots are as empty, so the armour under them shows. Others than players (NPCs) are not touched.
+ */
+function drawnWorn(worn: readonly WornPart[]): readonly WornPart[] {
+  if (fashionShown()) return worn;
+  return worn.filter((w) => !OVERCOATS.some(([, overcoat]) => overcoat === w.part));
+}
 
 type MotionTable = Readonly<Record<string, string | undefined>>;
 
@@ -296,7 +306,7 @@ export function ownWorn(itemIds: readonly number[], data: GameData): WornPart[] 
 export function characterLook(character: CharacterSummary, data: GameData): MoverLook {
   return humanLook({
     gender: character.sex === Sex.FEMALE ? 'female' : 'male', hairMesh: character.hairMesh,
-    headMesh: character.headMesh, hairColor: character.hairColor, worn: ownWorn(character.equipment, data),
+    headMesh: character.headMesh, hairColor: character.hairColor, worn: drawnWorn(ownWorn(character.equipment, data)),
   }, data);
 }
 
@@ -326,7 +336,7 @@ export function lookOf(mover: Mover, data: GameData, ownEquipment: readonly numb
         hairMesh: player.hairMesh,
         headMesh: player.headMesh,
         hairColor: player.hairColor,
-        worn: mover.isSelf ? ownWorn(ownEquipment, data) : player.worn,
+        worn: drawnWorn(mover.isSelf ? ownWorn(ownEquipment, data) : player.worn),
       }, data);
     }
     const npc = added.npc;
