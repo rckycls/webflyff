@@ -146,6 +146,8 @@ const ROWS: readonly Row[] = [
   ['xmas', 'xmas', 'P', 'S', 'status | reload | rerolls <n>', 'The Christmas exchange'],
   ['arenareload', 'arenareload', 'P', 'S', '', 'Reload Arena.lua and ArenaMap1.txt'],
   ['arenatest', 'arenatest', 'P', 'S', '<kills> <name> <name> ...', 'Arena test match (Arena channel, no rank)'],
+  // not a World command: in an Arena match the World takes the line as chat to the whole match (CArenaGuard::ChatRoute)
+  ['all', 'all', 'F', 'S', '<text>', 'Arena: chat to the whole match'],
 ];
 
 const ROUTES = { C: 'client', S: 'server', B: 'both' } as const;
