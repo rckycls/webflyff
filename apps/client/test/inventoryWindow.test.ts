@@ -571,3 +571,64 @@ describe('inventory window', () => {
     ui.dispose(); world.remove(); slot.remove(); elsewhere.remove();
   });
 });
+
+describe('custom (owner 2026-12-18): Lock Item', () => {
+  const draw = (lock = vi.fn(), notice = vi.fn(), drop = vi.fn()) => {
+    const own = newVagrant();
+    own.inventory!.set(10, { objectId: 10, itemId: 21, count: 1, flag: 0x08 }); // the Wooden Sword, locked
+    own.inventory!.set(11, { objectId: 11, itemId: 21, count: 1 });
+    const ui = new InventoryWindow({ url: () => '', sheets: null }, ownGameData(), {
+      use: vi.fn(), equip: vi.fn(), drop, move: vi.fn(), shortcut: vi.fn(), lock, notice,
+    });
+    document.body.append(ui.frame.element); ui.toggle(own);
+    return { own, ui, lock, notice, drop };
+  };
+
+  it('a locked item shows the lock icon (at 45% in the style), an unlocked one none', () => {
+    const { ui } = draw();
+    expect(ui.frame.element.querySelector('[data-bag-slot="10"] .inventory-itemlock')).not.toBeNull();
+    expect(ui.frame.element.querySelector('[data-bag-slot="10"]')!.classList.contains('is-item-locked')).toBe(true);
+    expect(ui.frame.element.querySelector('[data-bag-slot="11"] .inventory-itemlock')).toBeNull();
+    expect(ui.frame.element.querySelector('[data-bag-slot="10"]')!.getAttribute('aria-label')).toContain('locked item');
+  });
+
+  it('a PC\'s right click on a bag item locks it, or unlocks a locked one; the card says so', () => {
+    const { ui, lock } = draw();
+    const cell = (slot: number) => ui.frame.element.querySelector<HTMLElement>(`[data-bag-slot="${slot}"]`)!;
+    const click = (slot: number): boolean => cell(slot).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(click(10)).toBe(false); // the browser's own menu is stopped
+    expect(lock).toHaveBeenLastCalledWith(10, false);
+    click(11);
+    expect(lock).toHaveBeenLastCalledWith(11, true);
+    cell(11).dispatchEvent(new MouseEvent('mouseenter'));
+    expect(ui.frame.element.querySelector('.inventory-lock-hint')?.textContent).toBe('Right-click to lock');
+    cell(10).dispatchEvent(new MouseEvent('mouseenter'));
+    expect(ui.frame.element.querySelector('.inventory-lock-hint')?.textContent).toBe('Right-click to unlock');
+  });
+
+  it('on a phone the item card has a Lock or Unlock button that sends the change', () => {
+    const { ui, own, lock } = draw();
+    onPhone(ui, own);
+    const open = (slot: number) => {
+      ui.frame.element.querySelector<HTMLElement>(`[data-bag-slot="${slot}"]`)!.click();
+      return ui.frame.element.querySelector<HTMLButtonElement>('[data-item-action$="lock-item"]');
+    };
+    const unlock = open(10);
+    expect(unlock?.textContent).toBe('Unlock');
+    unlock!.click();
+    expect(lock).toHaveBeenLastCalledWith(10, false);
+    const free = open(11);
+    expect(free?.textContent).toBe('Lock');
+    free!.click();
+    expect(lock).toHaveBeenLastCalledWith(11, true);
+  });
+
+  it('a locked item is not dropped from the bag, and the player is told', () => {
+    const { ui, own, notice, drop } = draw();
+    onPhone(ui, own);
+    ui.frame.element.querySelector<HTMLElement>('[data-bag-slot="10"]')!.click();
+    ui.frame.element.querySelector<HTMLButtonElement>('[data-item-action="drop"]')!.click();
+    expect(notice).toHaveBeenCalledWith('That item is locked.');
+    expect(drop).not.toHaveBeenCalled();
+  });
+});

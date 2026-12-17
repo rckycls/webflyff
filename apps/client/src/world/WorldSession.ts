@@ -14,7 +14,7 @@ import {
   encodeCreateMonster, encodeRemoveQuest, encodeReturnScroll, encodeStateModeCancel, encodePetRelease,
   encodeUsePetFeed, encodeMakePetFeed, encodePetTamerMistake, encodePetTamerMiracle, encodeFeedPocketInactive, encodeClearPetName,
   encodeRemoveVis, encodeSwapVis, encodeQuePetResurrection, encodeTransformItem, encodePickupPetAwakeningCancel, encodePetFilter,
-  encodeVipSortInventory, encodeVipPerinConvert,
+  encodeVipSortInventory, encodeVipPerinConvert, encodeItemLock,
   encodeAwakenWindow,
 } from '@flyffweb/protocol';
 import { encodeMagicAttack, encodeRangeAttack, encodeSfxClear, encodeSfxHit, encodeSfxId } from '@flyffweb/protocol';
@@ -273,6 +273,8 @@ export class WorldSession {
   /** custom (owner 2026-11-19, VIP perks): the bag's VIP buttons (protocol world/vipBag.ts). */
   sendVipSortInventory(): void { this.playingCache()?.send(encodeVipSortInventory()); }
   sendVipPerinConvert(): void { this.playingCache()?.send(encodeVipPerinConvert()); }
+  /** custom (owner 2026-12-18): the bag's Lock / Unlock of an item (protocol world/itemLock.ts). */
+  sendItemLock(itemId: number, on: boolean): void { this.playingCache()?.send(encodeItemLock(itemId, on)); }
   /** custom (owner 2026-11-19): the Awaken window's press (a patched World server; others ignore it). */
   sendAwaken(itemId: number, awakeId: number, reversionId: number): void {
     this.playingCache()?.send(encodeAwakenWindow(itemId, awakeId, reversionId));

@@ -106,6 +106,7 @@ export * from './world/guildCombat'; // 2026-11-15: the Guild Siege
 export * from './world/awakening'; // 2026-12-10: the awakening's options and wording (tooltip, #gm-trades posts)
 export * from './world/authority'; // 2026-11-17: the authority letters, VIP1-VIP4 (vip-auth)
 export * from './world/vipPerks'; // 2026-11-19: the VIP perks' numbers (shop discount, death EXP); 2026-12-08: teleport, Assist, bag uses
+export * from './world/itemLock'; // 2026-12-18: Lock Item (the bag's lock)
 export * from './world/vipBag'; // 2026-11-19: the VIP bag buttons (sort, penya to Perins); everyone's since 2026-12-08
 export * from './world/bagSlots'; // 2026-11-24: the bag's 102 places and each letter's usable ones (vip-bag-slots)
 export * from './world/teleportWindow'; // custom (owner 2026-11-19): the Teleport window
