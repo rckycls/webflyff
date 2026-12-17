@@ -144,6 +144,8 @@ const ROWS: readonly Row[] = [
   ['assistcdclear', 'assistcdclear', 'N', 'S', '', 'Clear every Assist summon cooldown'],
   ['hideseek', 'hns', 'P', 'S', 'start | stop | spots | add | del | reload', 'Hide and Seek'],
   ['xmas', 'xmas', 'P', 'S', 'status | reload | rerolls <n>', 'The Christmas exchange'],
+  ['arenareload', 'arenareload', 'P', 'S', '', 'Reload Arena.lua and ArenaMap1.txt'],
+  ['arenatest', 'arenatest', 'P', 'S', '<kills> <name> <name> ...', 'Arena test match (Arena channel, no rank)'],
 ];
 
 const ROUTES = { C: 'client', S: 'server', B: 'both' } as const;
