@@ -36,6 +36,7 @@
 // the pet item's icon (`RenderBuffIcon`, `WndWorld.cpp:9209-9218`; its texture, :3594-3596), no time under it (:9323-9325),
 // and the tooltip of its name and the buff pet's vis (`PutVisPetInfo` of `GetVisPetItem` of that item, :9392-9401).
 
+import type { PetData } from '@flyffweb/protocol';
 import type { WebItemProp, WebSkill } from '@flyffweb/formats';
 import type { BuffShown } from '../buffs';
 import { petBuffIcon } from '../pets/petStatus';
@@ -227,8 +228,8 @@ export interface BuffStatusOptions {
   onPlace?: (at: { x: number; y: number }) => void;
   /** The room the task bar takes off the layer's bottom; by default the windows' (`setLayoutBottom`). */
   layoutBottom?: () => number;
-  /** 2026-11-09 (pets R2): the own summoned raised pet's level (`g_pPlayer->GetPet()->GetLevel()`), null for none. */
-  petLevel?: () => number | null;
+  /** 2026-11-09 (pets R2): the own summoned raised pet (`g_pPlayer->GetPet()`), null for none. */
+  pet?: () => PetData | null;
   /** 2026-11-09 (pets R2): the own pet item's tooltip (`PutPetTooltipInfo( GetPetItem() )`), null with none. */
   petTooltip?: () => string[] | null;
   /**
@@ -400,7 +401,7 @@ export class BuffStatus {
    * (`PutPetTooltipInfo`, :9371-9379), else the item's name.
    */
   private petLook(buff: BuffShown, item: ItemsOf extends ReadonlyMap<number, infer I> ? I : never): Look | null {
-    const icon = petBuffIcon({ id: buff.id, icon: item.icon, kind3: item.kind3 ?? -1 }, this.options.petLevel?.() ?? null);
+    const icon = petBuffIcon({ id: buff.id, icon: item.icon, kind3: item.kind3 ?? -1 }, this.options.pet?.() ?? null);
     if (icon === null) return null;
     return {
       key: `${BUFF_PET}:${buff.id}:${icon}`, name: item.name, icon, copies: 0, harmful: false,

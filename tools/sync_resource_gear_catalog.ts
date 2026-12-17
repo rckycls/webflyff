@@ -96,6 +96,14 @@ for (const row of [...byId.values()].sort((x, y) => x.id - y.id)) {
   catalog.push(item);
   added.push(`${row.id} ${row.name}`);
 }
+// 2026-12-16 (owner, Pet Rebirth): its scrolls (Resource only), added whole as the beads are
+const PET_REBIRTH_SCROLLS = [20780, 20781, 20782];
+for (const id of PET_REBIRTH_SCROLLS) {
+  const row = byId.get(id);
+  if (!row || known.has(id)) continue;
+  catalog.push(webItemPropOf(row, models, () => null).item);
+  added.push(`${id} ${row.name}`);
+}
 catalog.sort((a, b) => a.id - b.id);
 
 // 2026-12-01 (pot stacks): the World stacks by Resource's dwPackMax, and the Database server makes a bigger stack one piece

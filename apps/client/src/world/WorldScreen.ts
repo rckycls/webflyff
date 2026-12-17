@@ -1,4 +1,5 @@
 import { PostHud } from './post/postHud';
+import type { RebornLook } from './render/rebornSkin';
 import { MAIL_DRAG, MAIL_PENYA_DRAG } from './hud/post/postWindows';
 import { MailNotice } from './hud/mailNotice';
 import { BankHud } from './bank/bankHud';
@@ -2114,6 +2115,7 @@ export class WorldScreen {
           return board ? loadBoardMountModel(services, board)() : loadMountModel(services)();
         },
         wingGlowOf: (mover) => this.wingGlowOfMover(mover), // 2026-11-26 (wing cape cards)
+        rebornSkinOf: (mover) => this.world?.rebornLookOf(mover) ?? null, // Pet Rebirth
       },
     );
     this.world!.onEquipmentChange = (mover) => {
@@ -2361,7 +2363,7 @@ export class WorldScreen {
       // 2026-11-09 (pets R3): the feed pocket's buff double-clicked turns it off (WndWorld.cpp:7280-7283)
       onFeedPocket: () => this.session.sendFeedPocketInactive(),
       // 2026-11-09 (pets R2): BUFF_PET's icon by the own pet's level, and its tooltip (PutPetTooltipInfo)
-      petLevel: () => this.own?.petItem()?.pet?.level ?? null,
+      pet: () => this.own?.petItem()?.pet ?? null,
       petTooltip: () => {
         const item = this.own?.petItem();
         const prop = item === undefined ? undefined : this.data?.itemProps.get(item.itemId);
@@ -8173,7 +8175,9 @@ this.follow(world, stage);
    * mover's model with its texture set, loaded for the portrait alone, and its stand motion (the egg's idle, which
    * mdlDyna.inc lists as its MTI_STAND). Null when it cannot be had, said once.
    */
-  private async petPortraitModel(mover: Mover): Promise<{ model: AssembledCharacter; motion: LoopedMotion | null } | null> {
+  private async petPortraitModel(
+    mover: Mover,
+  ): Promise<{ model: AssembledCharacter; motion: LoopedMotion | null; reborn: RebornLook | null } | null> {
     const services = this.services, data = this.data;
     if (services === undefined || data === undefined) return null;
     const look = lookOf(mover, data, []);
@@ -8192,7 +8196,7 @@ this.follow(world, stage);
         model.release();
         return null;
       }
-      return { model, motion };
+      return { model, motion, reborn: this.world?.rebornLookOf(mover) ?? null };
     } catch (error) {
       if (!this.over) report(messageOf(error));
       return null;

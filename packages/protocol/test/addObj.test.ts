@@ -172,7 +172,7 @@ describe('ADD_OBJ (OnAddObj)', () => {
           // 2026-11-15 (social): m_idparty, m_idDuelParty and m_nDuel, kept when one is not 0
           duel: { partyId: 9, duelParty: 0, duel: 0 },
           // 2026-11-09 (pets M0): MAKELONG( 3, 5 ) and the pet's name, kept
-          pet: { modelIndex: 3, level: 5, name: 'Rex' },
+          pet: { modelIndex: 3, level: 5, reborn: false, name: 'Rex' },
           worn: [
             // 2026-11-09: each part's nOption (written as its index here) is kept
             { part: 2, itemId: 500, flag: 0, option: 2 }, { part: 10, itemId: 21, flag: 1, option: 10 },

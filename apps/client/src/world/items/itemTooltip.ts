@@ -33,8 +33,9 @@ import type { Texts } from '../gameData';
 import { formatDuration } from '../hud/duration';
 import { formatText } from '../hud/format';
 import { PetLevel } from '../pets/raisedPet';
+import { isReborn, petGradeLabel, rebornColour, stepsOf } from '../pets/rebirth';
 import {
-  availDestParam, availDestParam2, itemName, petExpPercent, petGradeTid, petLife, petMaxEnergy, petMaxExp, petStatText,
+  availDestParam, availDestParam2, itemName, petExpPercent, petLife, petMaxEnergy, petMaxExp, petStatText,
 } from '../pets/petStatus';
 import { NeedVis, isVisPet, satisfyNeedVis, visEndAt, visKeepTimeText, visTimeLeft } from '../pets/buffPet';
 import type { VisPet } from '../pets/buffPet';
@@ -754,7 +755,7 @@ ${dstName(dst)}+${value}${ADDED_OPT_RATES.has(dst) ? '%' : ''}`, ADDED_OPT);
     putPetKind();
     if ((flag & FLAG_EXPIRED) !== 0) put(` ${text('TID_GAME_PETINFO_DEAD')}`, RESIST_SM1, { bold: true });
     put('\n', GENERAL);
-    put(`${text('TID_GAME_CHARACTER_02')} : ${text(petGradeTid(pet.level))}`, RESIST_SM);
+    put(`${text('TID_GAME_CHARACTER_02')} : ${petGradeLabel(pet, data.texts)}`, isReborn(pet) ? rebornColour(pet.level) : RESIST_SM);
     if (pet.level !== PetLevel.EGG) {
       const { dst, param } = availDestParam(pet, data.pets);
       put('\n', GENERAL);
@@ -771,13 +772,16 @@ ${dstName(dst)}+${value}${ADDED_OPT_RATES.has(dst) ? '%' : ''}`, ADDED_OPT);
       : formatText(text('TID_GAME_PET_TOOLTIP_EXP'), [percent]);
     if (pet.level > PetLevel.EGG) {
       put('\n', GENERAL);
-      put('(', 0x00c8ff);
-      for (let level = PetLevel.D; level <= pet.level; level++) {
-        put(formatText(text('TID_GAME_PET_TOOLTIP_LEVEL'), [pet.availLevels[level - 1] ?? 0]), 0x007fff);
-        if (level !== pet.level) put('/', 0x00c8ff);
+      // Pet Rebirth: a reborn pet's old five steps in the usual blue, the new climb's under them in the rank's colour
+      for (const climb of isReborn(pet) ? [1, 2] as const : [1] as const) {
+        put('(', 0x00c8ff);
+        stepsOf(pet, climb).forEach((step, i) => {
+          if (i > 0) put('/', 0x00c8ff);
+          put(formatText(text('TID_GAME_PET_TOOLTIP_LEVEL'), [step]), climb === 2 ? rebornColour(pet.level) : 0x007fff);
+        });
+        put(')', 0x00c8ff);
+        put('\n', GENERAL);
       }
-      put(')', 0x00c8ff);
-      put('\n', GENERAL);
       put(exp, 0x7878dc);
       put('\n', GENERAL);
       put(formatText(text('TID_GAME_PET_TOOLTIP_LIFE'), [petLife(pet)]), 0xff6464);
@@ -823,7 +827,9 @@ ${dstName(dst)}+${value}${ADDED_OPT_RATES.has(dst) ? '%' : ''}`, ADDED_OPT);
   function putAwakening(): void {
     // GetRandomOptionKind (randomoption.cpp:112-147): 2026-11-09 (pets R2), a raised pet from C up (eSystemPet 2) as a
     // pick-up pet (eEatPet 3)
-    const systemPet = prop.kind3 === IK3_EGG && (item.pet?.level ?? PetLevel.EGG) >= PetLevel.C;
+    // custom (2026-12-16): and a reborn pet at any rank, its awakening kept from its first S
+    const systemPet = prop.kind3 === IK3_EGG && item.pet !== undefined && item.pet !== null
+      && (item.pet.level >= PetLevel.C || isReborn(item.pet));
     const kind = AWAKENING_PARTS.has(prop.part) ? 0 : BLESSING_PARTS.has(prop.part) ? 1 : prop.kind3 === IK3_PET || systemPet ? 3 : -1;
     if (kind < 0) return;
     const raw = item.randomOption ?? 0n;

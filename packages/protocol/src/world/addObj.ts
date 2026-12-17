@@ -3,7 +3,7 @@ import { readBuffs } from './buffs';
 import type { MessageHeader } from '../bundle';
 import { ObjectType } from '../constants';
 import { readOwnAfterEquipment } from './own';
-import { MAX_PET_NAME } from './pets';
+import { MAX_PET_NAME, petWireLevel } from './pets';
 import { readGroundItem } from './items';
 import { readQuest, readQuestIds } from './quest';
 import type { OwnNumbers } from './own';
@@ -183,7 +183,7 @@ function readPlayer(r: ArReader, self: boolean): AddedPlayer {
   // __PET_0410, :664-667), and its name (__PET_1024, :668-672)
   const petId = r.u32();
   const petName = r.string(MAX_PET_NAME);
-  const pet = petId === NULL_ID ? undefined : { modelIndex: petId & 0xffff, level: petId >>> 16, name: petName };
+  const pet = petId === NULL_ID ? undefined : { modelIndex: petId & 0xffff, ...petWireLevel(petId >>> 16), name: petName };
   return { ...base, worn, equipmentObjectIds: [], own: null, shopTitle, ...(pet !== undefined ? { pet } : {}) };
 }
 

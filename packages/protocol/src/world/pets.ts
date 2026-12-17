@@ -55,11 +55,11 @@ export function readPet(r: ArReader): PetData {
 /** The pet messages, as their `CDPClient::On*` handlers read them. */
 export type PetMessage =
   /** A mover summoned its raised pet (to all in view): the item's object id (the own one's bag slot), the model, the level, the name. */
-  | { type: 'petCall'; itemObjectId: number; modelIndex: number; level: number; name: string }
+  | { type: 'petCall'; itemObjectId: number; modelIndex: number; level: number; reborn: boolean; name: string }
   /** A mover sent its raised pet back (to all in view). */
   | { type: 'petRelease' }
   /** Another mover's raised pet changed level or kind (to all in view but the owner): its new model and level. */
-  | { type: 'petLevelup'; modelIndex: number; level: number }
+  | { type: 'petLevelup'; modelIndex: number; level: number; reborn: boolean }
   /** The own raised pet's EXP. */
   | { type: 'petSetExp'; exp: number }
   /** The own raised pet whole, and why it came: `PF_PET` 0, `PF_PET_LEVEL_UP` 1, `_LEVEL_DOWN` 2, `_GET_AVAIL` 3 (`pet.h:89-92`). */
@@ -79,13 +79,21 @@ export type PetMessage =
   /** The own buff pet came out or went: its item and its mover, both `NULL_ID` when it went (`__PETVIS`). */
   | { type: 'visPetActivate'; itemObjectId: number; petMoverId: number };
 
+/**
+ * Pet Rebirth (owner 2026-12-16): another player's pet's level byte, bit 0x80 for a reborn pet (`PET_LEVEL_REBORN`,
+ * `PetRebirthRules.h`), apart from its level.
+ */
+export function petWireLevel(wire: number): { level: number; reborn: boolean } {
+  return { level: wire & 0x7f, reborn: (wire & 0x80) !== 0 };
+}
+
 /** PET_CALL: `OnPetCall` (`DPClient.cpp:16398-16418`): `ar >> dwPetId >> dwIndex >> nPetLevel`, then the name. */
 export function readPetCall(r: ArReader): PetMessage {
   const itemObjectId = r.u32(); // dwPetId: the summoned item's m_dwObjId
   const modelIndex = r.u32(); // dwIndex: CPet::GetIndex(), an MI_PET_* id
-  const level = r.u8(); // (BYTE)nPetLevel
+  const wire = petWireLevel(r.u8()); // (BYTE)nPetLevel, its reborn bit apart
   const name = r.string(MAX_PET_NAME); // ReadString( szPetName, MAX_PET_NAME ) (__PET_1024)
-  return { type: 'petCall', itemObjectId, modelIndex, level, name };
+  return { type: 'petCall', itemObjectId, modelIndex, ...wire, name };
 }
 
 /**
@@ -251,7 +259,7 @@ export function readPetRelease(): PetMessage {
 /** PET_LEVELUP: `OnPetLevelup` (`DPClient.cpp:16500-16512`): `ar >> dwPetId`, `MAKELONG( index, level )`. */
 export function readPetLevelup(r: ArReader): PetMessage {
   const petId = r.u32();
-  return { type: 'petLevelup', modelIndex: petId & 0xffff, level: petId >>> 16 };
+  return { type: 'petLevelup', modelIndex: petId & 0xffff, ...petWireLevel(petId >>> 16) };
 }
 
 /** PET_SET_EXP: `OnPetSetExp` (`DPClient.cpp:16514-16538`): `ar >> dwExp`. */

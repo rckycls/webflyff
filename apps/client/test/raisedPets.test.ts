@@ -140,7 +140,7 @@ const kinds = (combat: readonly CombatEvent[]) => combat.map((e) => e.kind).filt
 
 /** Another player's ADD_OBJ with `pet` out. */
 function otherWithPet(petOut?: { modelIndex: number; level: number; name: string }): ScriptMessage {
-  return writeAddPlayer(OTHER, addedPlayer(OTHER, { name: 'Other', ...(petOut !== undefined ? { pet: petOut } : {}) }, { pos: [120, 0, 100] }));
+  return writeAddPlayer(OTHER, addedPlayer(OTHER, { name: 'Other', ...(petOut !== undefined ? { pet: { reborn: false, ...petOut } } : {}) }, { pos: [120, 0, 100] }));
 }
 
 // ---- the rules ---------------------------------------------------------------------------------------------------
@@ -156,11 +156,11 @@ describe('the raised pet rules', () => {
   });
 
   it('picks the model by level (CPet::GetIndex) and the item (CPet::GetItemId)', () => {
-    expect(petModelIndex({ kind: 0, level: 0 }, undefined)).toBe(MI_PET_EGG);
-    expect([1, 2, 3, 4, 5].map((level) => petModelIndex({ kind: 0, level }, PETS)))
+    expect(petModelIndex({ kind: 0, level: 0, availLevels: [] }, undefined)).toBe(MI_PET_EGG);
+    expect([1, 2, 3, 4, 5].map((level) => petModelIndex({ kind: 0, level, availLevels: [] }, PETS)))
       .toEqual([MI_TIGER_D, MI_TIGER_D, MI_TIGER_B, MI_TIGER_B, MI_TIGER_S]);
-    expect(petModelIndex({ kind: 7, level: 3 }, PETS)).toBe(0); // a kind the table lacks: no pet
-    expect(petModelIndex({ kind: 0, level: 3 }, undefined)).toBe(0); // no pets.json
+    expect(petModelIndex({ kind: 7, level: 3, availLevels: [] }, PETS)).toBe(0); // a kind the table lacks: no pet
+    expect(petModelIndex({ kind: 0, level: 3, availLevels: [] }, undefined)).toBe(0); // no pets.json
     expect(petItemId({ kind: 0, level: 0 }, undefined)).toBe(II_PET_EGG);
     expect(petItemId({ kind: 0, level: 2 }, PETS)).toBe(II_TIGER);
     expect(petItemId({ kind: 5, level: 2 }, PETS)).toBeNull();
@@ -429,5 +429,27 @@ describe('the raised pet\'s drawing', () => {
     layer.dispose();
     expect(held).toEqual([]);
     expect(scene.children).toEqual([]);
+  });
+});
+
+describe('the reborn look (Pet Rebirth)', () => {
+  it('a reborn pet\'s mover wears it: the own one\'s from its item, another\'s from the wire; no other mover', () => {
+    const p = pretendWorld(pet({ level: 2, availLevels: [0x11, 0x43, 5, 7, 9, 0] }));
+    p.step();
+    expect(p.world.rebornLookOf(petOf(p.world, OWN_ID)!)).toEqual({ kind: 0, level: 2 });
+    expect(p.world.rebornLookOf(p.self())).toBeNull();
+    // the level byte 0x84: rank A, reborn
+    p.send(otherWithPet({ modelIndex: MI_TIGER_S, level: 0x84, name: '' }));
+    p.step(64);
+    expect(p.world.rebornLookOf(petOf(p.world, OTHER)!)).toEqual({ kind: 0, level: 4 });
+  });
+
+  it('a pet not reborn wears none', () => {
+    const p = pretendWorld(pet({ level: 5, availLevels: [1, 3, 5, 7, 9, 0] }));
+    p.step();
+    expect(p.world.rebornLookOf(petOf(p.world, OWN_ID)!)).toBeNull();
+    p.send(otherWithPet({ modelIndex: MI_TIGER_S, level: 5, name: '' }));
+    p.step(64);
+    expect(p.world.rebornLookOf(petOf(p.world, OTHER)!)).toBeNull();
   });
 });

@@ -3,7 +3,7 @@
 // drive it as the world opens and closes it.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AnimationClip, AnimationMixer, Group } from 'three';
+import { AnimationClip, AnimationMixer, BoxGeometry, Group, Mesh, MeshStandardMaterial, Texture } from 'three';
 import type { WebGLRenderTarget, WebGLRenderer } from 'three';
 import type { PetData } from '@flyffweb/protocol';
 import { writePetCall, writePetRelease } from '@flyffweb/testkit';
@@ -384,5 +384,21 @@ describe('the pet windows on a landscape phone (2026-11-12, owner: as big as the
       w.open(null, 1280);
       expect(w.frame.element.style.transform).toBe('');
     });
+  });
+});
+
+describe('the reborn look in the portrait (Pet Rebirth)', () => {
+  it('goes on after the portrait\'s unlit, and comes off before the model is given back', () => {
+    const portrait = new PetPortrait(document);
+    const model = fakeModel();
+    const mesh = new Mesh(new BoxGeometry(), new MeshStandardMaterial({ map: new Texture() }));
+    model.root.add(mesh);
+    let onRelease: unknown;
+    model.release = vi.fn(() => { onRelease = mesh.material; });
+    portrait.show(model, null, EGG_CAMERA, { kind: 0, level: 2 });
+    const worn = mesh.material as { type: string; customProgramCacheKey(): string };
+    expect([worn.type, worn.customProgramCacheKey().endsWith('|reborn')]).toEqual(['MeshBasicMaterial', true]);
+    portrait.clear();
+    expect((onRelease as { customProgramCacheKey(): string }).customProgramCacheKey().endsWith('|reborn')).toBe(false);
   });
 });

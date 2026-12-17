@@ -13,6 +13,7 @@
 //   CWndPetStatus::Process      _Interface/WndPetSys.cpp:986-1029  the portrait's model, the pet mover's while there is one
 
 import type { AssembledCharacter, LoopedMotion } from '@flyffweb/scene';
+import type { RebornLook } from '../render/rebornSkin';
 import type { WebGLRenderer } from 'three';
 import type { UiArt } from '../hud/art';
 import type { WindowFrame } from '../hud/frame';
@@ -35,7 +36,7 @@ export interface PetWindowsHost {
   /** The own pet's mover (`m_pet.GetObj()`), undefined while there is none. */
   petMover(): Mover | undefined;
   /** The model and stand motion of `mover` (the egg's idle), loaded for the portrait alone; null when it cannot be had. */
-  loadPortrait(mover: Mover): Promise<{ model: AssembledCharacter; motion: LoopedMotion | null } | null>;
+  loadPortrait(mover: Mover): Promise<{ model: AssembledCharacter; motion: LoopedMotion | null; reborn?: RebornLook | null } | null>;
   /** The page's renderer, the portrait's drawing; null while there is none. */
   renderer(): WebGLRenderer | null;
   /** R3: the pet mover made again after the tamer's miracle (`PF_PET_GET_AVAIL`), the miracle window's two steps. */
@@ -121,7 +122,7 @@ export class PetWindows {
           if (loaded === null) return;
           // a newer model was asked for, or the window closed, meanwhile: this one is let go
           if (ticket !== this.loading || this.portraitOf !== of) loaded.model.release();
-          else this.portrait.show(loaded.model, loaded.motion, camera);
+          else this.portrait.show(loaded.model, loaded.motion, camera, loaded.reborn ?? null);
         });
       }
     }

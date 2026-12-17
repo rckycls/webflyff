@@ -20,6 +20,7 @@ import type { InventoryItem, PetData } from '@flyffweb/protocol';
 import type { Texts } from '../gameData';
 import { formatText } from '../hud/format';
 import { II_PET_EGG, IK3_EGG, PetLevel, petModelIndex } from './raisedPet';
+import { climbStep, isReborn, petGradeLabel, stepsOf } from './rebirth';
 
 const f32 = Math.fround;
 
@@ -136,12 +137,19 @@ export function petLife(pet: Pick<PetData, 'level' | 'life'>): number {
  * level (`m_anParam[ m_anAvailLevel[ i - 1 ] - 1 ]`); 0 and 0 for a kind the table lacks. A level whose step is 0 adds
  * nothing (the C++ reads `m_anParam[-1]`, the field before the table).
  */
+/**
+ * `PetStepSum` (`PetRebirthRules.h`): the values of the steps up to the pet's level; a reborn pet: all five first
+ * steps, and the second climb's up to its level. A step 0 adds nothing.
+ */
+function stepSum(pet: Pick<PetData, 'level' | 'availLevels'>, table: readonly number[]): number {
+  const value = (step: number): number => table[step - 1] ?? 0;
+  return [...stepsOf(pet, 1), ...stepsOf(pet, 2)].reduce((total, step) => total + value(step), 0);
+}
+
 export function availDestParam(pet: Pick<PetData, 'kind' | 'level' | 'availLevels'>, pets: WebPets | undefined): { dst: number; param: number } {
   const kind = pets?.kinds[pet.kind];
   if (kind === undefined) return { dst: 0, param: 0 };
-  let param = 0;
-  for (let level = PetLevel.D; level <= pet.level; level++) param += stepValue(pet, level, pets) ?? 0;
-  return { dst: kind.dst, param };
+  return { dst: kind.dst, param: stepSum(pet, kind.steps) };
 }
 
 /**
@@ -152,14 +160,13 @@ export function availDestParam(pet: Pick<PetData, 'kind' | 'level' | 'availLevel
 export function availDestParam2(pet: Pick<PetData, 'kind' | 'level' | 'availLevels'>, pets: WebPets | undefined): { dst: number; param: number } {
   const kind = pets?.kinds[pet.kind];
   if (kind?.dst2 === undefined || kind.dst2 === 0) return { dst: 0, param: 0 };
-  let param = 0;
-  for (let level = PetLevel.D; level <= pet.level; level++) param += stepValue2(pet, level, pets) ?? 0;
+  const param = stepSum(pet, kind.steps2 ?? []);
   return param > 0 ? { dst: kind.dst2, param } : { dst: 0, param: 0 };
 }
 
 /** 2026-12-11: the second bonus's value of the step rolled at `level` (`m_anParam2`), or null for none. */
 export function stepValue2(pet: Pick<PetData, 'kind' | 'availLevels'>, level: number, pets: WebPets | undefined): number | null {
-  const step = level >= PetLevel.D && level <= PetLevel.S ? pet.availLevels[level - 1] ?? 0 : 0;
+  const step = climbStep(pet, level);
   if (step < 1 || step > 9) return null;
   return pets?.kinds[pet.kind]?.steps2?.[step - 1] ?? null;
 }
@@ -169,7 +176,7 @@ export function stepValue2(pet: Pick<PetData, 'kind' | 'availLevels'>, level: nu
  * null for none rolled (0) or a kind the table lacks.
  */
 export function stepValue(pet: Pick<PetData, 'kind' | 'availLevels'>, level: number, pets: WebPets | undefined): number | null {
-  const step = level >= PetLevel.D && level <= PetLevel.S ? pet.availLevels[level - 1] ?? 0 : 0;
+  const step = climbStep(pet, level);
   if (step === 0) return null;
   return pets?.kinds[pet.kind]?.steps[step - 1] ?? null;
 }
@@ -200,10 +207,19 @@ export function petIconKey(icon: string | null, level: number): string | null {
   return suffix === '' ? icon : icon.replace(/\.png$/, `${suffix}.png`);
 }
 
+/**
+ * custom (owner 2026-12-17, Pet Rebirth): a raised pet's icon: a reborn one's is its S picture in the rank's shade, FlyffWeb's
+ * own (src/icons/items/, scripts/drawRebornPetIcons.ts); any other's `petIconKey`.
+ */
+function raisedPetIcon(icon: string | null, pet: Pick<PetData, 'level' | 'availLevels'>): string | null {
+  if (icon === null || !isReborn(pet) || pet.level < PetLevel.D || pet.level > PetLevel.S) return petIconKey(icon, pet.level);
+  return icon.replace(/^ui\/item\/(.*)\.png$/, `ui/ownitem/$1_r${pet.level}.png`);
+}
+
 /** The icon a bag item draws with (`m_pTexture`, `SetTexture`): its prop's, by its pet's level for an `IK3_EGG` one. */
 export function itemIconOf(item: Pick<InventoryItem, 'pet'>, prop: Pick<WebItemProp, 'icon' | 'kind3'> | undefined): string | null {
   if (prop === undefined) return null;
-  return prop.kind3 === IK3_EGG ? petIconKey(prop.icon, item.pet?.level ?? PetLevel.EGG) : prop.icon;
+  return prop.kind3 === IK3_EGG && item.pet !== undefined ? raisedPetIcon(prop.icon, item.pet) : prop.icon;
 }
 
 /** What `cageName` and the window's title read. */
@@ -239,13 +255,13 @@ export function petTitle(pet: PetData, prop: Pick<WebItemProp, 'name'>, data: Pe
 /**
  * `CWndWorld::GetSystemPetTextureKey` (`WndWorld.cpp:9160-9182`) with the textures the world loads for the buff bar
  * (`:3600-3626`): a `BUFF_PET`'s icon. An `IK3_EGG` item other than the egg has three, `_00`, `_01`, `_02`, picked by the
- * own pet's level (`own`, null with none); its plain key has no texture, so at the egg's level or with no pet nothing is
+ * own pet's level (`own`, null with none; a reborn one's as in the bag); its plain key has no texture, so at the egg's level or with no pet nothing is
  * drawn (null). The egg's item, and any other item, has its plain icon.
  */
-export function petBuffIcon(prop: Pick<WebItemProp, 'id' | 'icon' | 'kind3'>, own: number | null): string | null {
+export function petBuffIcon(prop: Pick<WebItemProp, 'id' | 'icon' | 'kind3'>, own: Pick<PetData, 'level' | 'availLevels'> | null): string | null {
   if (prop.kind3 !== IK3_EGG || prop.id === II_PET_EGG) return prop.icon;
-  if (own === null || own < PetLevel.D || own > PetLevel.S) return null;
-  return petIconKey(prop.icon, own);
+  if (own === null || own.level < PetLevel.D || own.level > PetLevel.S) return null;
+  return raisedPetIcon(prop.icon, own);
 }
 
 /**
@@ -258,16 +274,17 @@ export function petBuffTooltip(item: InventoryItem, prop: Pick<WebItemProp, 'nam
   const pet = item.pet;
   if (pet === undefined) return lines;
   const text = (tid: string): string => data.texts.get(tid)?.text ?? '';
-  lines.push(`${text('TID_GAME_CHARACTER_02')} : ${text(petGradeTid(pet.level))}`);
+  lines.push(`${text('TID_GAME_CHARACTER_02')} : ${petGradeLabel(pet, data.texts)}`);
   if (pet.level !== PetLevel.EGG) {
     const { dst, param } = availDestParam(pet, data.pets);
     lines.push(`${text('TID_GAME_ABILITY')} : ${petStatText(data.texts, dst, param, 'step')}`);
     // 2026-12-11 (owner): the second bonus under the first
     const second = availDestParam2(pet, data.pets);
     if (second.dst !== 0) lines.push(`${text('TID_GAME_ABILITY')} : ${petStatText(data.texts, second.dst, second.param, 'step')}`);
-    const steps: string[] = [];
-    for (let level = PetLevel.D; level <= pet.level; level++) steps.push(`Lv${pet.availLevels[level - 1] ?? 0}`);
-    lines.push(`(${steps.join('/')})`);
+    // Pet Rebirth: a reborn pet's two climbs, a line each
+    for (const climb of isReborn(pet) ? [1, 2] as const : [1] as const) {
+      lines.push(`(${stepsOf(pet, climb).map((step) => `Lv${step}`).join('/')})`);
+    }
   }
   return lines;
 }

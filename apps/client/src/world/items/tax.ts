@@ -26,8 +26,11 @@ const WI_WORLD_ARENA = 208;
 /** `Tax.h:6-7`: TAX_SALES, TAX_PURCHASE. */
 const TAX_SALES = 0;
 const TAX_PURCHASE = 1;
-/** II_SYS_SYS_SCR_PERIN, II_CHP_RED, II_SYS_SYS_SCR_AWAKE, II_SYS_SYS_SCR_PETAWAKE (defineItem.h). */
-const UNTAXED: ReadonlySet<number> = new Set([26456, 26460, 26461, 20024]);
+/**
+ * II_SYS_SYS_SCR_PERIN, II_CHP_RED, II_SYS_SYS_SCR_AWAKE, II_SYS_SYS_SCR_PETAWAKE (defineItem.h), and custom (2026-12-16)
+ * II_SYS_SYS_SCR_PET_REBIRTH: its 2,000,000,000 with a tax of 8% or more is past the most penya a player can hold.
+ */
+const UNTAXED: ReadonlySet<number> = new Set([26456, 26460, 26461, 20024, 20780]);
 
 /** The rates of the area the player stands in, as the floats CTax gives. */
 export interface TooltipTax {

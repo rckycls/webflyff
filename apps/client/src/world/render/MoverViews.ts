@@ -12,6 +12,8 @@
 // flashes a model and shakes a monster's drawing (`sparks.ts`): `flash` and `shake`, stepped with the rules.
 
 import { attachHeld, boneJoint, geometryBytes, handBones, handPosition } from '@flyffweb/scene';
+import type { RebornLook } from './rebornSkin';
+import { applyRebornSkin } from './rebornSkin';
 import type { AssembledCharacter, CharacterLevel, LoopedMotion, ModelBox, Overlay } from '@flyffweb/scene';
 import { toWebPosition } from '@flyffweb/formats';
 import type { MotionEvents, Vec3, WebItemProp, WebMover } from '@flyffweb/formats';
@@ -162,6 +164,8 @@ function timeOf(motion: LoopedMotion, frame: number): number {
 }
 
 interface View {
+  /** Pet Rebirth: takes the reborn shades off the model, before it is given back. */
+  undoReborn?: () => void;
   mover: Mover;
   look: MoverLook | null;
   /** `handOf`'s last answer and what it was made from (asked several times a step: Piece 6 M5, part B). */
@@ -298,6 +302,8 @@ export interface MoverViewsOptions {
    * `items/wingCards.ts`); none without it.
    */
   wingGlowOf?: (mover: Mover) => WingGlowLevel;
+  /** Pet Rebirth: the new shades a reborn pet's mover wears (`render/rebornSkin.ts`); null or without it none. */
+  rebornSkinOf?: (mover: Mover) => RebornLook | null;
 }
 
 /**
@@ -410,6 +416,7 @@ export class MoverViews {
     const model = view.model;
     if (model === null) return;
     model.root.removeFromParent();
+    view.undoReborn?.();
     model.release();
     for (const held of view.held) held.release();
     view.held = [];
@@ -1232,6 +1239,9 @@ export class MoverViews {
     view.holder.add(root);
     // the skinned parts take the model's flash; the items of the hands, held later (`hold`), are not skinned
     lightWithSpark(root, view.sparkUniforms);
+    // Pet Rebirth: after the flash's shader, which the copies it wears keep; taken off before the model is given back
+    const reborn = this.options.rebornSkinOf?.(view.mover);
+    if (reborn) view.undoReborn = applyRebornSkin(root, reborn);
     if (model === null) return;
     const bytes = bytesOf(root);
     this.overlay.addGpuBytes(bytes);
@@ -1293,6 +1303,7 @@ export class MoverViews {
 
   /** Takes back what `attach` did of a model that threw on the way, and lets the model go. */
   private detach(view: View, loaded: AssembledCharacter | Object3D): void {
+    view.undoReborn?.();
     ('release' in loaded ? loaded.root : loaded).removeFromParent();
     if (view.bytes !== 0) this.overlay.addGpuBytes(-view.bytes);
     view.bytes = 0;
@@ -1321,6 +1332,7 @@ export class MoverViews {
     this.views.delete(view.mover.objectId);
     view.holder.removeFromParent();
     if (view.model !== null) {
+      view.undoReborn?.();
       view.model.release();
       for (const held of view.held) held.release();
       view.held = [];

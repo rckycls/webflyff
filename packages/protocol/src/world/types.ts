@@ -675,7 +675,7 @@ export interface AddedPlayer {
    * (`ObjSerializeOpt.cpp:299-316`, read :664-672): `MAKELONG( CPet::GetIndex(), level )` split into the pet's
    * `MI_PET_*` model and its level, and the pet's name ('' for none). The own character's is `own.petSlot`.
    */
-  pet?: { modelIndex: number; level: number; name: string };
+  pet?: { modelIndex: number; level: number; reborn: boolean; name: string };
 }
 
 /** The NPC part of `CMover::Serialize` (`_Common/ObjSerializeOpt.cpp:689`), which monsters take too. */
