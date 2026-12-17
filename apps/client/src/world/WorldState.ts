@@ -30,6 +30,7 @@ import type { SimMover } from './sim/moverRules';
 import { Dst, FISTS, NO_ADJUST, attackSpeed, maxHitPoint, monsterMaxHitPoint } from './sim/params';
 import { lordSkill } from './lord/lordData';
 import { mountItemOf, mountedSpeed } from './mount/groundMount';
+import { clampSpeed } from './arena/arenaModel'; // custom (owner 2026-12-17): Arena 6v6
 
 const f32 = Math.fround;
 
@@ -447,6 +448,8 @@ export class WorldState {
   onEquipmentChange: (mover: Mover) => void = () => {};
   private readonly byId = new Map<number, Mover>();
   private own: Mover | undefined;
+  /** custom (owner 2026-12-17): Arena 6v6's cap on the own run in percent of the plain walk while in a match, else null. */
+  private speedCapPct: number | null = null;
   private pendingAdded: Mover[] = [];
   private pendingRemoved = new Set<number>();
   private pendingCombat: CombatEvent[] = [];
@@ -528,6 +531,17 @@ export class WorldState {
   /** The player's own character, once its ADD_OBJ (the one with the bundle's player object ID) has come. */
   self(): Mover | undefined {
     return this.own;
+  }
+
+  /**
+   * custom (owner 2026-12-17): Arena 6v6: no run over `pct` percent of the plain walk (`baseSpeed`) while in a match
+   * (null: none). The World caps its GetSpeed the same way (Arena.lua nSpeedCapPct), so its HIGH_RATE_STATS run is capped
+   * already; this holds the browser's own sum (before the first HIGH_RATE_STATS) to it too.
+   */
+  setSpeedCapPct(pct: number | null): void {
+    if (pct === this.speedCapPct) return;
+    this.speedCapPct = pct;
+    if (this.own !== undefined) this.syncOwnRun(this.own);
   }
 
   /** `prj.GetUserByID( idPlayer )` (Piece 7 M4): the player in view with this database ID (`m_idPlayer`), the own one included. */
@@ -1262,7 +1276,8 @@ export class WorldState {
     const numbers = this.numbersOf(m);
     if (numbers === undefined) return;
     const server = m.profileSpeed?.();
-    m.act.body.speed = server !== undefined ? f32(server) : buffedSpeed(m.baseSpeed, numbers.adj.get(Dst.SPEED) ?? 0);
+    const run = server !== undefined ? f32(server) : buffedSpeed(m.baseSpeed, numbers.adj.get(Dst.SPEED) ?? 0);
+    m.act.body.speed = this.speedCapPct === null ? run : f32(clampSpeed(run, this.speedCapPct, m.baseSpeed)); // custom (owner 2026-12-17)
   }
 
   /**

@@ -1299,6 +1299,16 @@ describe('WorldState: the own character\'s numbers (OwnState, one source of its 
       expect(world.self()!.act.body.speed).toBe(f32(0.105));
     });
 
+    it('custom (owner 2026-12-17): Arena 6v6 caps the own run at 100% of the plain walk while in a match', () => {
+      const { world, self } = combatWorld();
+      world.apply(OWN_ID, profile(AWAKENED), true);
+      world.setSpeedCapPct(100);
+      expect(self.act.body.speed).toBe(f32(0.1));
+      world.apply(OWN_ID, profile(AWAKENED));
+      expect(self.act.body.speed).toBe(f32(0.1));
+      world.setSpeedCapPct(null);
+      expect(self.act.body.speed).toBe(f32(0.105));
+    });
     it("an unequip and a re-equip follow the server's run, and SETDESTPARAM never adds the awakening a second time", () => {
       const { world, own, self } = combatWorld();
       world.apply(OWN_ID, profile(AWAKENED), true);

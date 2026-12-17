@@ -3,14 +3,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   encodeBundle, writeArenaChat, writeArenaLock, writeArenaMoving, writeArenaPrompt, writeArenaQueue, writeArenaResult,
-  writeArenaState, writeArenaVote,
+  writeArenaState, writeArenaTeams, writeArenaVote,
 } from '@flyffweb/testkit';
 import type { ScriptMessage } from '@flyffweb/testkit';
 import {
   ArenaMessageType, PacketType, WORLD_READERS, decodeWorldPacket, encodeArenaAccept, encodeArenaJoin, encodeArenaLeave,
   encodeArenaLoaded, encodeArenaVote, readBundle,
 } from '../src';
-import type { ArenaChat, ArenaMoving, ArenaPrompt, ArenaQueue, ArenaResult, ArenaState } from '../src';
+import type { ArenaChat, ArenaMoving, ArenaPrompt, ArenaQueue, ArenaResult, ArenaState, ArenaTeams } from '../src';
 
 const PLAYER = 9;
 
@@ -37,6 +37,7 @@ describe('the Arena 6v6 packets (custom, owner 2026-12-17)', () => {
     expect(ArenaMessageType).toEqual({
       ARENA_MOVING: 0x9a30, ARENA_STATE: 0x9a31, ARENA_VOTE: 0x9a32, ARENA_LOCK: 0x9a33,
       ARENA_PROMPT: 0x9a34, ARENA_QUEUE: 0x9a35, ARENA_RESULT: 0x9a36, ARENA_CHAT: 0x9a37,
+      ARENA_TEAMS: 0x9a38,
     });
   });
 
@@ -107,5 +108,15 @@ describe('the Arena 6v6 packets (custom, owner 2026-12-17)', () => {
     expect(one(writeArenaChat(PLAYER, c))).toEqual({ type: 'arenaChat', ...c });
     const team: ArenaChat = { all: false, sameTeam: true, name: 'Ally', text: 'push mid' };
     expect(one(writeArenaChat(PLAYER, team))).toEqual({ type: 'arenaChat', ...team });
+  });
+
+  it('teams (Task 12, 0x9A38): BYTE count, then u32 player id and BYTE team each', () => {
+    expect(ArenaMessageType.ARENA_TEAMS).toBe(0x9a38);
+    const t: ArenaTeams = { teams: [{ playerId: 70001, team: 0 }, { playerId: 70002, team: 1 }] };
+    const fields = writeArenaTeams(PLAYER, t).fields;
+    expect(fields.length).toBe(1 + 2 * 5);
+    expect([...fields.slice(0, 6)]).toEqual([2, 0x71, 0x11, 0x01, 0x00, 0]);
+    expect(one(writeArenaTeams(PLAYER, t))).toEqual({ type: 'arenaTeams', ...t });
+    expect(one(writeArenaTeams(PLAYER, { teams: [] }))).toEqual({ type: 'arenaTeams', teams: [] });
   });
 });

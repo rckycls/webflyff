@@ -1053,25 +1053,31 @@ describe('TaskBar (CWndTaskBar, WndTaskBar.cpp)', () => {
     expect(events.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_folder.png');
     events.click();
     const eventsItems = [...eventsMenu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-    expect(eventsItems.map((item) => item.getAttribute('aria-label'))).toEqual(['Dungeons', 'Quiz Event', 'Siege Ranking', 'Vote', 'Redeem Code']);
-    expect(eventsItems.map((item) => item.querySelector('.hud-menu-hotkey')!.textContent)).toEqual(['', '', '', '', '']);
+    expect(eventsItems.map((item) => item.getAttribute('aria-label'))).toEqual(['Dungeons', 'Arena 6v6', 'Quiz Event', 'Siege Ranking', 'Vote', 'Redeem Code']);
+    expect(eventsItems.map((item) => item.querySelector('.hud-menu-hotkey')!.textContent)).toEqual(['', '', '', '', '', '']);
     const eventIcons = eventsItems.map((item) => item.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage);
     expect(eventIcons[0]).toContain('/assets/ui/icon_dungeons.png');
-    expect(eventIcons[1]).toContain('/assets/ui/icon_quiz.png');
-    expect(eventIcons[2]).toContain('/assets/ui/icon_siegeranking.png');
-    expect(eventIcons[3]).toContain('/assets/ui/icon_vote.png');
-    expect(eventIcons[4]).toContain('/assets/ui/icon_redeemcode.png');
+    expect(eventIcons[1]).toContain('/assets/ui/icon_applet.png');
+    expect(eventIcons[2]).toContain('/assets/ui/icon_quiz.png');
+    expect(eventIcons[3]).toContain('/assets/ui/icon_siegeranking.png');
+    expect(eventIcons[4]).toContain('/assets/ui/icon_vote.png');
+    expect(eventIcons[5]).toContain('/assets/ui/icon_redeemcode.png');
     eventsItems[0]!.click();
     expect(calls).toEqual(['open dungeons']);
     calls.length = 0;
     start.click();
     events.click();
     eventsItems[1]!.click();
+    expect(calls).toEqual(['open arena6v6']);
+    calls.length = 0;
+    start.click();
+    events.click();
+    eventsItems[2]!.click();
     expect(calls).toEqual(['open quiz']);
     calls.length = 0;
     start.click();
     events.click();
-    eventsItems[4]!.click();
+    eventsItems[5]!.click();
     expect(calls).toEqual(['open redeemCode']);
     calls.length = 0;
     // custom (owner 2026-12-08): the Systems folder: Auto Play, Advance Assist, the Pet Filter (U), the Item Directory, the
@@ -1119,8 +1125,8 @@ describe('TaskBar (CWndTaskBar, WndTaskBar.cpp)', () => {
     document.body.dispatchEvent(pointer('pointerdown', 400, 100));
     expect(bar.menuOpen).toBe(false);
     // its owner hears each opening and closing (the world screen hides the joystick meanwhile; 2026-11-18: Messenger's too;
-    // 2026-12-08: Teleport, Dungeons, Quiz Event, Redeem Code and Job Change; and Duration)
-    expect(changes).toEqual(Array.from({ length: 22 }, (_, i) => i % 2 === 0));
+    // 2026-12-08: Teleport, Dungeons, Quiz Event, Redeem Code and Job Change; and Duration; 2026-12-17: Arena 6v6)
+    expect(changes).toEqual(Array.from({ length: 24 }, (_, i) => i % 2 === 0));
   });
 
   it('a press on an applet with a window in Piece 4 opens it; the other applets do nothing; a non-applet goes to the owner', () => {

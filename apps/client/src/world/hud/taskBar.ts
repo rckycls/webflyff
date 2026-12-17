@@ -64,7 +64,8 @@ import type { SlotKeys } from './slotKeys';
 export type TaskBarWindow = 'character' | 'status' | 'skills' | 'inventory' | 'chat' | 'navigator' | 'worldmap' | 'option'
   | 'quests' | 'party' | 'messenger' | 'vendor' | 'guild' | 'lordSkill' | 'motion' | 'housing' | 'guildFurniture' | 'couple'
   | 'siegeRanking' | 'autoPlay' | 'bagEx' | 'petFilter' | 'awaken' | 'teleport' | 'redeemCode' | 'quickJob' | 'itemDirectory' | 'vote'
-  | 'quiz' | 'partyFinder' | 'guildFinder' | 'dungeons' | 'advanceAssist' | 'quickSell' | 'itemTime' | 'myStall';
+  | 'quiz' | 'partyFinder' | 'guildFinder' | 'dungeons' | 'advanceAssist' | 'quickSell' | 'itemTime' | 'myStall'
+  | 'arena6v6';
 /**
  * 2026-11-15 (owner, Guild Siege C2): the Siege Ranking window's own id: it is no applet of Neuz's (no hotkey); its Start menu
  * line and the icons open it. 2026-11-17 (owner): it, Auto Play and the Pet Filter have FlyffWeb's own icons (`APPLETS`).
@@ -110,6 +111,7 @@ const WINDOWS: ReadonlyMap<number, TaskBarWindow> = new Map([
   [APP_MESSENGER_EX, 'messenger'],
   [APP_VENDOR_REVISION, 'vendor'],
   [AppId.MY_STALL, 'myStall'], // custom (owner 2026-12-16, vendor-stall)
+  [AppId.ARENA_6V6, 'arena6v6'], // custom (owner 2026-12-17)
   [APP_GUILD, 'guild'],
   // 2026-11-11: APP_LORD_SKILL (Resource/ResData.h:633), the Lord Skill window, L (FuncApplet.cpp:166-171)
   [728, 'lordSkill'],
@@ -191,7 +193,7 @@ export const MENU: ReadonlyArray<{ id: number; text: string } | { folder: string
   // it also opens from its HUD icon), the Siege Ranking (Guild Siege C2, 2026-11-15), the GTOP100 Vote window
   // (world/vote/voteWindow.ts, custom 2026-11-26) and the Redeem Code window (world/codes/redeemCodeWindow.ts, custom 2026-11-20)
   { folder: 'Events', items: [
-    { id: AppId.DUNGEONS, text: 'Dungeons' }, { id: AppId.QUIZ, text: 'Quiz Event' },
+    { id: AppId.DUNGEONS, text: 'Dungeons' }, { id: AppId.ARENA_6V6, text: 'Arena 6v6' }, { id: AppId.QUIZ, text: 'Quiz Event' },
     { id: APP_SIEGE_RANKING, text: 'Siege Ranking' }, { id: AppId.VOTE, text: 'Vote' },
     { id: AppId.REDEEM_CODE, text: 'Redeem Code' },
   ] },

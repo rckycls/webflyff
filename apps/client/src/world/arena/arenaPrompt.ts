@@ -1,0 +1,156 @@
+// custom (owner 2026-12-17): Arena 6v6's popups, one at a time, in the ready check's layout (dungeon/readyPrompt.ts): a
+// question, a line of the seconds left, and two word buttons (START's picture with its own word, hud/button.ts).
+//
+//   accept   "Match found": Accept / Reject, 15 s (the World's ARENA_PROMPT kind 0). The close box is Reject.
+//   vote     the forfeit vote at 0-0 (ARENA_VOTE): Forfeit / Stay, 15 s. No answer is Stay.
+//   return   back in the base after a reconnect (ARENA_PROMPT kind 1): Return / Leave. Return just closes it.
+//   leave    the window's Leave Match: Yes leaves (a loss and the queue bar) / No.
+//
+// The time running out closes the popup without an answer (the World's own timer decides). A popup the game closes
+// (ARENA_PROMPT kind 255, a match that ended) answers nothing. Not modal: the player keeps moving.
+
+import type { UiArt } from '../hud/art';
+import { wordButton } from '../hud/button';
+import { ResWindow } from '../hud/resWindow';
+import type { ResLayout } from '../hud/resWindow';
+
+export type ArenaPromptKind = 'accept' | 'vote' | 'return' | 'leave';
+
+const EDIT = 'WndEditTile00.tga';
+const WIDTH = 288;
+
+const LAYOUT: ResLayout = {
+  title: 'Arena 6v6', width: WIDTH, height: 162,
+  controls: [
+    { kind: 'text', id: 'WIDC_TEXT1', rect: [10, 8, 266, 72], tile: EDIT },
+    { kind: 'text', id: 'WIDC_TEXT2', rect: [10, 76, 266, 100], tile: EDIT },
+  ],
+};
+
+const WORDS: Record<ArenaPromptKind, { title: string; question: string; yes: string; no: string }> = {
+  accept: {
+    title: 'Match found', yes: 'Accept', no: 'Reject',
+    question: 'An Arena 6v6 match is ready. Accepting locks your equipment, skills and pets until the match ends.',
+  },
+  vote: {
+    title: 'Forfeit vote', yes: 'Forfeit', no: 'Stay',
+    question: 'No kills yet. Forfeit the match? 7 of 12 votes end it with no rank change.',
+  },
+  return: {
+    title: 'Arena 6v6', yes: 'Return', no: 'Leave',
+    question: 'You are back in your base. Return to the match, or leave it (it counts as a loss)?',
+  },
+  leave: {
+    title: 'Leave the match', yes: 'Leave', no: 'Stay',
+    question: 'Leave the Arena match? It counts as a loss and bars you from the queue for 5 minutes.',
+  },
+};
+
+export class ArenaPrompt {
+  readonly window: ResWindow;
+  private open_: ArenaPromptKind | null = null;
+  private seconds = 0;
+  private timer: number | undefined;
+  /** The next close answers nothing (a press already answered, the game closed it, the time ran out, a new popup). */
+  private quiet = false;
+  private readonly yes: HTMLButtonElement;
+  private readonly no: HTMLButtonElement;
+
+  /** `answer(kind, yes)`: a press, or the close box (no) for accept, return and leave. */
+  constructor(art: UiArt, private readonly answer: (kind: ArenaPromptKind, yes: boolean) => void,
+    private readonly doc: Document = document) {
+    const window = new ResWindow(LAYOUT, art, doc);
+    window.frame.element.classList.add('hud-dungeon-ready', 'hud-arena-prompt');
+    window.frame.overBag = true;
+    this.yes = wordButton(doc, art, 'ButtStart.bmp', 'Yes', { left: 64, top: 108, width: 72, height: 20 }, 64, () => this.reply(true));
+    this.no = wordButton(doc, art, 'ButtStart.bmp', 'No', { left: 148, top: 108, width: 72, height: 20 }, 64, () => this.reply(false));
+    this.yes.dataset.arena = 'yes';
+    this.no.dataset.arena = 'no';
+    window.frame.body.append(this.yes, this.no);
+    window.onClose = () => {
+      this.stop();
+      const kind = this.open_;
+      const quiet = this.quiet;
+      this.open_ = null;
+      this.quiet = false;
+      // the close box: no, except for the vote (no answer is Stay)
+      if (!quiet && kind !== null && kind !== 'vote') this.answer(kind, false);
+    };
+    this.window = window;
+  }
+
+  get isOpen(): boolean {
+    return this.window.isOpen;
+  }
+
+  /** The popup open, or null. */
+  get kind(): ArenaPromptKind | null {
+    return this.open_;
+  }
+
+  /** Shows `kind` with `seconds` to answer (0: no timer); an open popup is replaced without an answer. */
+  open(kind: ArenaPromptKind, seconds: number): void {
+    if (this.window.isOpen && this.open_ !== kind) this.close();
+    this.stop();
+    const words = WORDS[kind];
+    this.open_ = kind;
+    this.window.frame.setTitle(words.title);
+    this.window.setText('WIDC_TEXT1', words.question);
+    this.setWord(this.yes, words.yes);
+    this.setWord(this.no, words.no);
+    this.seconds = seconds;
+    this.draw();
+    if (!this.window.isOpen) {
+      const layer = this.window.frame.element.parentElement;
+      this.window.open({ x: Math.trunc(((layer?.clientWidth ?? 0) - WIDTH) / 2), y: 70 });
+    }
+    if (seconds > 0) this.schedule();
+  }
+
+  /** Closed by the game: no answer. */
+  close(): void {
+    if (!this.window.isOpen) return;
+    this.quiet = true;
+    this.window.close();
+  }
+
+  dispose(): void {
+    this.stop();
+    this.window.dispose();
+  }
+
+  private setWord(button: HTMLButtonElement, word: string): void {
+    button.textContent = word;
+    button.setAttribute('aria-label', word);
+  }
+
+  private reply(yes: boolean): void {
+    const kind = this.open_;
+    if (!this.window.isOpen || kind === null) return;
+    this.close();
+    this.answer(kind, yes);
+  }
+
+  private draw(): void {
+    this.window.setText('WIDC_TEXT2', this.seconds > 0 ? `${this.seconds} s` : '');
+  }
+
+  private schedule(): void {
+    const view = this.doc.defaultView ?? window;
+    this.timer = view.setTimeout(() => {
+      this.timer = undefined;
+      this.seconds -= 1;
+      if (this.seconds <= 0) {
+        this.close();
+        return;
+      }
+      this.draw();
+      this.schedule();
+    }, 1000);
+  }
+
+  private stop(): void {
+    if (this.timer !== undefined) (this.doc.defaultView ?? window).clearTimeout(this.timer);
+    this.timer = undefined;
+  }
+}

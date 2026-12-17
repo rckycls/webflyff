@@ -16,6 +16,8 @@
 //             ARENA_RESULT 0x9A36  BYTE end (1 win, 2 draw, 3 forfeit, 4 cancel), char winner team (-1 none),
 //                                  i32 rank change, i32 new rank
 //             ARENA_CHAT   0x9A37  BYTE all (/all), BYTE same team as me, string name, string text
+//             ARENA_TEAMS  0x9A38  BYTE count, count x (u32 player id, BYTE team): with every state in a match, for the
+//                                  name colours
 //
 // The World decides everything (the queue, the lock, kills, bases, the clock); the client shows it. The clock is the
 // server's: the client counts from (when the state came) - sincePhaseMs.
@@ -26,7 +28,7 @@ import { clientPacket } from './packet';
 
 export const ArenaMessageType = {
   ARENA_MOVING: 0x9a30, ARENA_STATE: 0x9a31, ARENA_VOTE: 0x9a32, ARENA_LOCK: 0x9a33,
-  ARENA_PROMPT: 0x9a34, ARENA_QUEUE: 0x9a35, ARENA_RESULT: 0x9a36, ARENA_CHAT: 0x9a37,
+  ARENA_PROMPT: 0x9a34, ARENA_QUEUE: 0x9a35, ARENA_RESULT: 0x9a36, ARENA_CHAT: 0x9a37, ARENA_TEAMS: 0x9a38,
 } as const;
 
 /** 'none': not in a match (the state that ends the scoreboard). */
@@ -54,6 +56,8 @@ export interface ArenaResult { end: 'none' | 'win' | 'draw' | 'forfeit' | 'cance
 /** Log in again on this channel now (the kept login): kind arena at the start, home at the end. */
 export interface ArenaMoving { kind: 'arena' | 'home'; channel: number }
 export interface ArenaChat { all: boolean; sameTeam: boolean; name: string; text: string }
+/** Every member's team (0 Team A, 1 Team B), by player id. */
+export interface ArenaTeams { teams: Array<{ playerId: number; team: 0 | 1 }> }
 
 export type ArenaMessage =
   | ({ type: 'arenaState' } & ArenaState)
@@ -63,7 +67,8 @@ export type ArenaMessage =
   | ({ type: 'arenaQueue' } & ArenaQueue)
   | ({ type: 'arenaResult' } & ArenaResult)
   | ({ type: 'arenaMoving' } & ArenaMoving)
-  | ({ type: 'arenaChat' } & ArenaChat);
+  | ({ type: 'arenaChat' } & ArenaChat)
+  | ({ type: 'arenaTeams' } & ArenaTeams);
 
 /** The packets as the pretend servers read them (`decodeWorldPacket`). */
 export type ArenaPacket =
@@ -118,6 +123,15 @@ function readState(r: ArReader): ArenaMessage {
   return { type: 'arenaState', phase, myTeam, score, swapped, sincePhaseMs, sinceLiveMs };
 }
 
+function readTeams(r: ArReader): ArenaMessage {
+  const teams: ArenaTeams['teams'] = [];
+  for (let n = r.u8(); n > 0; n--) {
+    const playerId = r.u32();
+    teams.push({ playerId, team: r.u8() === 1 ? 1 : 0 });
+  }
+  return { type: 'arenaTeams', teams };
+}
+
 function readResult(r: ArReader): ArenaMessage {
   const end = ENDS[r.u8()] ?? 'none';
   const w = r.u8();
@@ -135,5 +149,6 @@ export const ARENA_READERS: ReadonlyArray<[number, (r: ArReader) => ArenaMessage
     type: 'arenaQueue', state: QUEUES[r.u8()] ?? 'out', seconds: r.u32(), rank: r.i32(), wins: r.i32(), losses: r.i32(),
   })],
   [ArenaMessageType.ARENA_RESULT, readResult],
+  [ArenaMessageType.ARENA_TEAMS, readTeams],
   [ArenaMessageType.ARENA_CHAT, (r) => ({ type: 'arenaChat', all: r.u8() !== 0, sameTeam: r.u8() !== 0, name: r.string(64), text: r.string(1024) })],
 ];

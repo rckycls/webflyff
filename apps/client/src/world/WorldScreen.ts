@@ -166,7 +166,10 @@ import { QuestTracker } from './hud/quests/questTracker';
 import { QuestWindow } from './hud/quests/questWindow';
 import type { QuestWindowState } from './hud/quests/questWindow';
 import { loadQuests } from './quests/questCatalog';
-import { pageAssets } from '../pageAssets';
+import { pageAssets, pageGameData } from '../pageAssets';
+import { WorldPrefetch } from '../lobby/worldPrefetch'; // custom (owner 2026-12-17): Arena 6v6's preload
+import { ARENA_6V6_MIDDLE, ARENA_6V6_WORLD, Arena6v6Hud, isArena6v6Message } from './arena/arena6v6Hud'; // custom (owner 2026-12-17)
+import type { ArenaMessage } from '@flyffweb/protocol'; // custom (owner 2026-12-17): Arena 6v6
 import { lowPriorityFetch } from '../lobby/worldPrefetch';
 import { LoadingScreen } from './loading/loadingScreen';
 import { loadingPictures } from './loading/loadingPicture';
@@ -1133,6 +1136,15 @@ export class WorldScreen {
   private quizIcon: QuizIcon | undefined;
   /** custom (owner 2026-12-07): Hide and Seek's badge (hideSeek/hideSeekIcon.ts), from `hideSeekState`. */
   private hideSeekIcon: HideSeekIcon | undefined;
+  /**
+   * custom (owner 2026-12-17): Arena 6v6 (arena/arena6v6Hud.ts), made once with the screen (`arenaSix`) and kept across
+   * world changes: the queue, the lock and the match go on through a teleport; each world's HUD takes its elements.
+   */
+  private arena6v6: Arena6v6Hud | undefined;
+  /** custom (owner 2026-12-17): the arena's map fetched into the cache while the player searches. */
+  private arenaPrefetch: WorldPrefetch | undefined;
+  /** custom (owner 2026-12-17): the arena's world is drawn (showWorld): its LOADED may go. */
+  private arenaWorldShown = false;
   /** custom (owner 2026-12-12/13): Santa's Christmas Exchange (xmas/xmasWindow.ts). */
   private xmas: XmasWindow | undefined;
   private quizWindow: QuizWindow | undefined;
@@ -1737,6 +1749,11 @@ export class WorldScreen {
       // custom (owner 2026-12-07): Hide and Seek's state, the own player's only (the badge)
       if (value.type === 'hideSeekState') {
         if (self === undefined || objectId === self.objectId) this.hideSeekState = { state: value, receivedAt: performance.now() };
+        continue;
+      }
+      // custom (owner 2026-12-17): Arena 6v6's snapshots, the own player's only
+      if (isArena6v6Message(value)) {
+        if (self === undefined || objectId === self.objectId) this.onArena6v6(value);
         continue;
       }
       // custom (owner 2026-12-12/13): the Christmas exchange's answer, the own player's only
@@ -3864,6 +3881,7 @@ export class WorldScreen {
     this.hud!.element.append(
       this.arenaHud.element, // 2026-11-15 (B5): first, under the windows, as Neuz draws it in the world's background
       ...this.dungeonHud.goalElements, // custom (owner 2026-12-02): the run's time and goal list, under the windows too
+      ...this.arenaSix().boardElements, // custom (owner 2026-12-17): Arena 6v6's scoreboard and result, under the windows
       this.questTracker.element, this.teleporter.frame.element, this.heavenTower.element, ...this.lordHud.elements, this.lordHud.eventIcons, ...this.guildCombatHud.elements,
       this.motionWindow.frame.element, // 2026-11-14
       this.itemTimeWindow.frame.element, // 2026-12-08 (owner): the Item Time window
@@ -3872,6 +3890,7 @@ export class WorldScreen {
       this.petFilterWindow.element, // custom (owner 2026-11-16)
       this.teleportWindow.element, // custom (owner 2026-11-19)
       ...this.dungeonHud.elements, // custom (owner 2026-12-01)
+      ...this.arenaSix().windowElements, // custom (owner 2026-12-17): the Arena 6v6 window and popups
       this.advanceAssistWindow.frame.element, // custom (owner 2026-12-02)
       this.assistCostConfirm.element, // custom (owner 2026-12-08): over the Assist window
       this.redeemCodeWindow.element, // custom (owner 2026-11-20)
@@ -4086,6 +4105,9 @@ export class WorldScreen {
     // `ready()` resolves at the end of the first frame (`frame`), once the camera is placed and the world drawn
     renderer.setAnimationLoop((now) => this.frame(now));
     void this.makePortrait();
+    // custom (owner 2026-12-17): the arena's world is drawn: tell the World (its ready barrier waits for everyone)
+    this.arenaWorldShown = this.worldId === ARENA_6V6_WORLD;
+    this.arenaLoaded();
   }
 
   /**
@@ -5762,6 +5784,9 @@ this.follow(world, stage);
     this.hideSeekIcon?.refresh(hideSeekText, hideSeekText === null ? '' : hideSeekRulesTitle(hideSeek!.state.minPoints));
     this.placeHideSeekIcon();
     this.quizWindow?.update();
+    // custom (owner 2026-12-17): Arena 6v6's clocks, and the walk's cap while in a match
+    this.arena6v6?.frame();
+    this.world?.setSpeedCapPct(this.arena6v6?.speedCapPct ?? null);
   }
 
   /**
@@ -5862,6 +5887,7 @@ this.follow(world, stage);
     if (window === 'itemDirectory') { this.itemDirectoryWindow?.toggle(); return; } // custom (owner 2026-11-24): the Item Directory
     if (window === 'vote') { this.voteWindow?.toggle(); return; } // custom (owner 2026-11-26): the GTOP100 Vote window
     if (window === 'dungeons') { this.dungeonHud?.toggle(); return; } // custom (owner 2026-12-01): the Dungeons window
+    if (window === 'arena6v6') { this.arenaSix().window.toggle(); return; } // custom (owner 2026-12-17): the Arena 6v6 window
     if (window === 'quickSell') { this.shopWindow?.toggleQuick(); return; } // custom (owner 2026-12-08): the Quick Sell window
     // custom (owner 2026-12-02): Advance Assist; admins only from 2026-12-03, open to everyone again 2026-12-08 ("open this
     // feature for public"). The World still refuses a non-GM main while its WorldServer.ini says AssistAdminOnly 1.
@@ -6313,6 +6339,53 @@ this.follow(world, stage);
   }
 
   /** custom (owner 2026-12-02): the page's Advance Assist for this main, attached once per screen (assist/advanceAssist.ts). */
+  /** custom (owner 2026-12-17): Arena 6v6's HUD, made once; its pictures are the world's own (`hudArt`) as it is then. */
+  private arenaSix(): Arena6v6Hud {
+    if (this.arena6v6 !== undefined) return this.arena6v6;
+    const session = this.session;
+    const art: UiArt = { url: (key) => this.hudArt?.url(key) ?? this.services?.store.url(key) ?? '', sheets: null };
+    this.arena6v6 = new Arena6v6Hud(art, {
+      join: () => session.sendArenaJoin(),
+      leave: () => session.sendArenaLeave(),
+      accept: (ok) => session.sendArenaAccept(ok),
+      vote: (forfeit) => session.sendArenaVote(forfeit),
+      // the match chat in the general tab, tagged [All] or [Team] (the World routes it: arena/arenaGuard)
+      chat: (sender, text) => this.chatWindow?.append('nearby', sender, text),
+      system: (text) => {
+        this.chatWindow?.append('system', '', text);
+        this.hud?.messages.add(text, 0xffffff00);
+      },
+      move: (kind, channel) => this.arenaMove(kind, channel),
+      preload: () => {
+        this.arenaPrefetch ??= new WorldPrefetch(pageAssets, async (worldId) => (await pageGameData()).worlds.get(worldId));
+        void this.arenaPrefetch.start(ARENA_6V6_WORLD, ARENA_6V6_MIDDLE);
+      },
+    }, () => performance.now(), this.element.ownerDocument);
+    return this.arena6v6;
+  }
+
+  /** custom (owner 2026-12-17): an Arena 6v6 snapshot of the own player; a loading match hears LOADED once the map is drawn. */
+  private onArena6v6(message: ArenaMessage): void {
+    const arena = this.arenaSix();
+    arena.handle(message);
+    if (message.type === 'arenaState') this.arenaLoaded();
+  }
+
+  /** custom (owner 2026-12-17): LOADED, when the arena's world is drawn while its match loads (the World ignores a repeat). */
+  private arenaLoaded(): void {
+    if (this.arenaWorldShown && this.arena6v6?.phase === 'loading') this.session.sendArenaLoaded();
+  }
+
+  /**
+   * custom (owner 2026-12-17): ARENA_MOVING: off to the arena's channel or back to the player's own. The session ends as a
+   * drop whose reconnect logs in on `channel` at once (lobby/reconnect.ts; "still in the game" is retried).
+   */
+  private arenaMove(kind: 'arena' | 'home', channel: number): void {
+    if (this.onDrop === undefined) return;
+    this.arenaPrefetch?.stop();
+    this.drop(kind === 'arena' ? 'Going to the Arena&' : 'Going back to your channel&', channel);
+  }
+
   private assist(): AdvanceAssist {
     this.advanceAssist ??= AdvanceAssist.attach(this.assistHost());
     return this.advanceAssist;
@@ -7873,6 +7946,8 @@ this.follow(world, stage);
 
   /** 2026-11-15 (B5): a player's name colour in the siege's world (`bOtherColor`, MoverRender.cpp:1236-1245), or none. */
   private readonly siegeColorOf = (mover: Mover): number | null =>
+    // custom (owner 2026-12-17): in an Arena 6v6 match, the own team green and the other red, before the siege's
+    this.arena6v6?.nameColor(mover.added.player?.playerId ?? -1) ??
     siegeNameColor(this.world?.self()?.added.player?.guildId ?? 0, mover.added.player?.guildId ?? 0, this.worldId);
 
   /** 2026-11-15 (B5): a player its line-ups hide from the own player in 202 (`GCWAR_RENDER_SKIP_MODE`, Mover.cpp:3321-3368). */
@@ -8574,6 +8649,7 @@ this.follow(world, stage);
     this.quizIcon = undefined;
     this.hideSeekIcon?.element.remove(); // custom (owner 2026-12-07); its state is kept (`hideSeekState`)
     this.hideSeekIcon = undefined;
+    this.arenaWorldShown = false; // custom (owner 2026-12-17)
     // custom (owner 2026-11-15): Auto Play ends with its world; the screen may sleep again
     this.autoPlay?.dispose();
     if (this.pointerKind() !== 'touch') this.screenAwake?.release(); // a phone's stays on while the next world loads
@@ -8858,6 +8934,9 @@ this.follow(world, stage);
     this.stopWatchingWindows();
     this.stopAsking();
     this.disposeWorld();
+    this.arena6v6?.dispose(); // custom (owner 2026-12-17): made once with the screen
+    this.arena6v6 = undefined;
+    this.arenaPrefetch?.abort();
     this.effectModels?.dispose(); // 2026-12-02 (asset-cache): kept across worlds, let go of with the screen
     this.effectModels = undefined;
     this.loading?.dispose(); // 2026-11-20
@@ -8874,12 +8953,13 @@ this.follow(world, stage);
    * windows close, and the last picture (or the loading text) stays behind the drop box. The lobby gets the kept login (`onDrop`), and the screen drops the hash from its entry, which the session and
    * its JOIN shared. `close` takes the frozen world away for good, without `onEnd`: the lobby goes on from there.
    */
-  private drop(message: string): void {
+  private drop(message: string, channelId?: number): void {
     if (this.over) return;
     this.over = true;
     const entry = this.entry;
+    // custom (owner 2026-12-17): Arena 6v6's channel move (`arenaMove`) logs in again on the given channel
     const kept: KeptLogin = {
-      account: entry.account, passwordHash: entry.passwordHash, serverId: entry.serverId, channelId: entry.channelId,
+      account: entry.account, passwordHash: entry.passwordHash, serverId: entry.serverId, channelId: channelId ?? entry.channelId,
       playerId: entry.character.playerId,
     };
     entry.passwordHash = '';
@@ -8912,7 +8992,7 @@ this.follow(world, stage);
     const shown = message === LOST_TEXT && this.hiddenSpell?.explainsDrop() === true ? `${message} ${BACKGROUND_DROP_TEXT}` : message;
     const dropped: DroppedWorld = {
       message: shown,
-      retry: retryModeFor(message, this.session.closeCode),
+      retry: channelId !== undefined ? 'now' : retryModeFor(message, this.session.closeCode),
       kept,
       box: (state) => {
         box.show(state, layer.clientWidth);

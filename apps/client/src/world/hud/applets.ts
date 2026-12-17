@@ -86,6 +86,7 @@ export const AppId = {
   QUICK_SELL: 9023,
   /** custom (owner 2026-12-16, vendor-stall): the My Stall window (world/stall/stallShop.ts), the client's own id. */
   MY_STALL: 9024,
+  ARENA_6V6: 9025, // custom (owner 2026-12-17): the Arena 6v6 window
 } as const;
 
 /**
@@ -207,6 +208,8 @@ export const APPLETS: ReadonlyMap<number, Applet> = new Map([
   [AppId.QUICK_SELL, applet('APP_QUICK_SELL', OWN_ICON_FILES.quickSell, 'Quick Sell')],
   // custom (owner 2026-12-16, vendor-stall): My Stall, after Private Shop in the Systems folder, with its icon
   [AppId.MY_STALL, applet('APP_MY_STALL', 'Icon_Applet.dds', 'My Stall')],
+  // custom (owner 2026-12-17): Arena 6v6, in the Start menu's Events folder after Dungeons
+  [AppId.ARENA_6V6, applet('APP_ARENA_6V6', 'Icon_Applet.dds', 'Arena 6v6')],
 ]);
 
 /** The text `text` names: the catalog's for a TID (`texts`, '' for one it lacks), the C++'s own otherwise. */

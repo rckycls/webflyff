@@ -104,6 +104,7 @@ const EXTRA_SHORTCUTS: ReadonlyArray<{ label: string; applet: number; window: Ta
   { label: 'Guild', applet: 323, window: 'guild' },
   { label: 'Guild Finder', applet: AppId.GUILD_FINDER, window: 'guildFinder' },
   { label: 'Quiz Event', applet: AppId.QUIZ, window: 'quiz' },
+  { label: 'Arena 6v6', applet: AppId.ARENA_6V6, window: 'arena6v6' }, // custom (owner 2026-12-17)
   { label: 'Vote', applet: AppId.VOTE, window: 'vote' },
   { label: 'Auto Play', applet: AppId.AUTO_PLAY, window: 'autoPlay' },
   { label: 'Advance Assist', applet: AppId.ADVANCE_ASSIST, window: 'advanceAssist' },

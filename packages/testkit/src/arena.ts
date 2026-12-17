@@ -4,7 +4,7 @@
 // arenaAccept, arenaLoaded, arenaVote).
 
 import { ArWriter, ArenaMessageType } from '@flyffweb/protocol';
-import type { ArenaChat, ArenaLock, ArenaMoving, ArenaPrompt, ArenaQueue, ArenaResult, ArenaState, ArenaVote } from '@flyffweb/protocol';
+import type { ArenaChat, ArenaLock, ArenaMoving, ArenaPrompt, ArenaQueue, ArenaResult, ArenaState, ArenaTeams, ArenaVote } from '@flyffweb/protocol';
 import type { ScriptMessage } from './world';
 
 const PHASE = { loading: 0, prep: 1, live: 2, ended: 3, none: 255 } as const;
@@ -46,6 +46,12 @@ export function writeArenaResult(objectId: number, r: ArenaResult): ScriptMessag
 
 export function writeArenaMoving(objectId: number, m: ArenaMoving): ScriptMessage {
   return message(ArenaMessageType.ARENA_MOVING, new ArWriter().u8(m.kind === 'arena' ? 0 : 1).u32(m.channel), objectId);
+}
+
+export function writeArenaTeams(objectId: number, t: ArenaTeams): ScriptMessage {
+  const w = new ArWriter().u8(t.teams.length);
+  for (const { playerId, team } of t.teams) w.u32(playerId).u8(team);
+  return message(ArenaMessageType.ARENA_TEAMS, w, objectId);
 }
 
 export function writeArenaChat(objectId: number, c: ArenaChat): ScriptMessage {
