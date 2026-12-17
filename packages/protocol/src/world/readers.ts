@@ -17,6 +17,7 @@ import { ASSIST_READERS } from './assist'; // custom (owner 2026-12-02)
 import { DUNGEON_READERS } from './dungeon'; // custom (owner 2026-12-01)
 import { HIDESEEK_READERS } from './hideSeek'; // custom (owner 2026-12-07)
 import { XMAS_READERS } from './xmas'; // custom (owner 2026-12-12/13)
+import { ARENA_READERS } from './arena'; // custom (owner 2026-12-17)
 import { TAX_READERS } from './tax';
 import { GUILD_COMBAT_READERS } from './guildCombat';
 import { POST_READERS } from './post';
@@ -305,6 +306,8 @@ export const WORLD_READERS: ReadonlyMap<number, MessageReader<WorldMessage>> =
     ...HIDESEEK_READERS,
     // custom (owner 2026-12-12/13): the Christmas exchange's board (world/xmas.ts)
     ...XMAS_READERS,
+    // custom (owner 2026-12-17): Arena 6v6's snapshots (world/arena.ts)
+    ...ARENA_READERS,
     // 2026-11-15: the tax rates, for the shop prices in item tooltips (world/tax.ts)
     ...TAX_READERS,
     // 2026-11-15 (social): the couple (world/couple.ts)

@@ -95,6 +95,7 @@ export { writeShopBuybackList } from './shopBuyback'; // custom (owner 2026-12-0
 export { writeAssistState } from './assist'; // custom (owner 2026-12-02)
 export { writeHideSeekState } from './hideSeek'; // custom (owner 2026-12-07)
 export { writeXmasState } from './xmas'; // custom (owner 2026-12-12/13)
+export { writeArenaChat, writeArenaLock, writeArenaMoving, writeArenaPrompt, writeArenaQueue, writeArenaResult, writeArenaState, writeArenaVote } from './arena'; // custom (owner 2026-12-17): Arena 6v6
 export { writeDungeonChestOffer, writeDungeonChestPeek, writeDungeonChestResult, writeDungeonGoal, writeDungeonList, writeDungeonReady, writeDungeonRun } from './dungeon'; // custom (owner 2026-12-01)
 export { DARK_IVILLIS_DIFFICULTIES, writeDungeonBoss } from './dungeon'; // custom (owner 2026-12-06): Dark Ivillis
 export { writeDungeonLoot } from './dungeon'; // custom (owner 2026-12-08): the chest loot line

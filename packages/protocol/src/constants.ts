@@ -125,6 +125,15 @@ export const PacketType = {
   XMAS_CONVERT: 0x8fff01a3,
   XMAS_TASK: 0x8fff01a4,
   /**
+   * custom (owner 2026-12-17): Arena 6v6 (world/arena.ts). Not in V15: the outer repo's patches/2026-12-17-arena.patch
+   * (`CDPSrvr::OnArena*`).
+   */
+  ARENA_JOIN: 0x8fff0208,
+  ARENA_LEAVE: 0x8fff0209,
+  ARENA_ACCEPT: 0x8fff020a,
+  ARENA_LOADED: 0x8fff020b,
+  ARENA_VOTE: 0x8fff020e,
+  /**
    * custom (owner 2026-12-15): the guild buffs (world/guildBuff.ts). Not in V15: the outer repo's
    * patches/2026-12-15-guild-buffs.patch (`PACKETTYPE_GUILD_BUFF_ASK`, `PACKETTYPE_GUILD_BUFF_BUY`).
    */
