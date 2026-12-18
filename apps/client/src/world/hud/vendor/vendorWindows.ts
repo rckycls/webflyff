@@ -73,6 +73,9 @@ export interface VendorWindowActions {
 }
 
 /** 2026-11-10: the phone's keypad sheets, wide enough for the numpad beside the values (a landscape phone has ~360 px above the bar). */
+/** custom (stall-look 2026-12-19): the desktop Private Shop's extra row for Set up stall, px. */
+const STALL_ROW = 28;
+
 const PHONE_SHEET = { sellWidth: 540, buyWidth: 480, height: 290 };
 
 /** The slot font: `m_pFontText` (Verdana 9 points, 12 px); the measure for the 108 px cut. */
@@ -140,7 +143,8 @@ export class VendorWindow {
     this.measure = doc.createElement('canvas').getContext('2d');
     if (this.measure !== null) this.measure.font = SLOT_FONT;
     if (!this.phone) {
-      const res = new ResWindow({ ...VENDOR, frame: { mobileScale: 1, fitWhole: true } }, art, doc);
+      // 2026-12-19 (owner, stall-look): taller by a row for Set up stall under the Sale List
+      const res = new ResWindow({ ...VENDOR, height: VENDOR.height + STALL_ROW, frame: { mobileScale: 1, fitWhole: true } }, art, doc);
       this.res = res;
       this.frame = res.frame;
       this.element = res.element;
@@ -153,10 +157,10 @@ export class VendorWindow {
       this.resetButton.addEventListener('click', () => this.actions.reset());
       this.chatButton = res.button('WIDC_CHAT');
       this.chatButton.addEventListener('click', () => this.actions.chat());
-      // custom (vendor-stall): on the Sale List's line, left of Reset
-      // 2026-12-19 (owner, stall-look): the game's button, a word on the Start button's picture
-      this.stallButton = wordButton(doc, art, 'ButtStart.bmp', 'Set up stall', { left: 180, top: 36, width: 104, height: 20 }, 64,
-        () => this.actions.setUpStall());
+      // custom (vendor-stall), 2026-12-19 (owner, stall-look): under the Sale List's last row (424), under Reset and
+      // Chat and as wide as both, drawn from Reset's own picture (its word cut out) so it looks like the buttons above it
+      this.stallButton = wordButton(doc, art, 'ButtReset.bmp', 'Set up stall',
+        { left: 288, top: 436, width: 144, height: 20 }, 72, () => this.actions.setUpStall());
       this.stallButton.dataset.button = 'set-up-stall';
       this.stallButton.classList.add('vendor-stall-button');
       res.frame.body.append(this.stallButton);
