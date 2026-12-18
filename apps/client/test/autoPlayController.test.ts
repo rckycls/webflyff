@@ -548,7 +548,7 @@ describe('AutoPlay in a hidden tab (spec 6.10): the rules step from the worker c
     state.mobs = [first, second];
     const play = new AutoPlay(hooks, defaultSettings());
     let pulse: (() => void) | null = null, clockNow = 0, drawing = true;
-    const saver = new SaverScreen(play, { isPhone: () => false, gauges: () => state.gauges, onShow: (shown) => { drawing = !shown; } }, {
+    const saver = new SaverScreen(play, { isPhone: () => false, autoOpen: () => true, gauges: () => state.gauges, onShow: (shown) => { drawing = !shown; } }, {
       createElement: () => ({ append() {}, addEventListener() {}, setAttribute() {}, style: {}, dataset: {}, className: '', hidden: true, textContent: '' }),
     } as unknown as Document);
     const clock = new SimulationClock((steps) => {

@@ -5,7 +5,7 @@ import { SAVER_AFTER_MS, SaverScreen } from '../src/world/hud/autoPlay/saverScre
 
 afterEach(() => { document.body.replaceChildren(); });
 
-function rig(phone = true) {
+function rig(phone = true, auto = { on: true }) {
   const shows: boolean[] = [];
   const play = {
     farm: 'running' as 'off' | 'running' | 'stopped', lastStop: null as string | null, phase: 'fighting',
@@ -13,11 +13,12 @@ function rig(phone = true) {
   };
   const saver = new SaverScreen(play, {
     isPhone: () => phone,
+    autoOpen: () => auto.on,
     gauges: () => ({ hp: 500, maxHp: 1000, mp: 50, maxMp: 100, fp: 10, maxFp: 100 }),
     onShow: (shown) => shows.push(shown),
   }, document);
   document.body.append(saver.element);
-  return { saver, play, shows };
+  return { saver, play, shows, auto };
 }
 
 describe('SaverScreen', () => {
@@ -45,6 +46,19 @@ describe('SaverScreen', () => {
     off.saver.step(0);
     off.saver.step(SAVER_AFTER_MS * 3);
     expect(off.saver.shown).toBe(false);
+  });
+
+  it('custom (owner 2026-12-19): Auto Battery Saver OFF: never by itself; show() (its button) still opens it; ON again works', () => {
+    const { saver, auto } = rig(true, { on: false });
+    saver.step(0);
+    saver.step(SAVER_AFTER_MS * 3);
+    expect(saver.shown).toBe(false);
+    saver.show();
+    expect(saver.shown).toBe(true);
+    saver.hide();
+    auto.on = true;
+    saver.step(SAVER_AFTER_MS * 3 + 1);
+    expect(saver.shown).toBe(true);
   });
 
   it('a touch resets the timer', () => {

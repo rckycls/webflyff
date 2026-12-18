@@ -161,6 +161,8 @@ export interface GameOptions {
   nearbyItems: boolean;
   /** Custom (owner 2026-12-01): where a phone's or tablet's Nearby items list sits (a PC's stays on the right). */
   nearbyItemsSide: NearbyItemsSide;
+  /** Custom (owner 2026-12-19): Auto Play's battery saver opens by itself on a phone (hud/autoPlay/saverScreen.ts). */
+  autoSaver: boolean;
   /** Custom (owner 2026-12-02): the status window's face (T) animated; false, the still picture. */
   statusAnimation: boolean;
   /** Custom (owner 2026-12-02): the inventory's body animated; false, the still picture. */
@@ -269,7 +271,7 @@ export const LAST_WEEK_VIDEO_DEFAULTS: Readonly<Pick<GameOptions, 'resolution' |
  */
 export const DEFAULT_GAME_OPTIONS: Readonly<GameOptions> = {
   trade: true, party: true, autoAttack: true, translucent: false, battleMusic: false, cameraLock: true, zoomLimit: true,
-  invertCameraUp: false, invertCameraTurn: false, slotKeys: DEFAULT_SLOT_KEYS, nearbyItems: true, nearbyItemsSide: 'left',
+  invertCameraUp: false, invertCameraTurn: false, slotKeys: DEFAULT_SLOT_KEYS, nearbyItems: true, nearbyItemsSide: 'left', autoSaver: true,
   buffsVertical: false, windowSize: 1, shortcuts: null,
   showMyName: true, showOthersName: true, showMonsterName: true, showPetName: true,
   statusAnimation: true, inventoryAnimation: true, // custom (owner 2026-12-02)

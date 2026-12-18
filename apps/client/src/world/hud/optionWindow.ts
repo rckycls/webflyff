@@ -138,7 +138,7 @@ type Rect = readonly [left: number, top: number, right: number, bottom: number];
 
 /** A pair of radios (one option), the first one "on". */
 export type PairId = 'trade' | 'say' | 'messenger' | 'duel' | 'party' | 'autoAttack' | 'equip' | 'join' | 'slotKeys'
-  | 'nearbyItems' | 'nearbyItemsSide';
+  | 'nearbyItems' | 'nearbyItemsSide' | 'autoSaver';
 type CheckId = 'instantHelp' | 'guide' | 'translucent' | 'battleMusic' | CameraCheck;
 /** 2026-11-20 (phone-camera-invert): the "Invert Camera" checks, named as the options they set. */
 type CameraCheck = 'invertCameraUp' | 'invertCameraTurn';
@@ -214,13 +214,22 @@ const CONTROL_PAIRS: readonly PairSpec[] = [
     tips: ['On a phone or tablet, the list at the left over the chat.', 'On a phone or tablet, the list on the right.'],
     header: [8, 138, 222, 156], radios: [[8, 158, 108, 174], [104, 158, 204, 174]],
   },
+  // custom (owner 2026-12-19): whether Auto Play's battery saver opens by itself (its button opens it either way)
+  {
+    id: 'autoSaver', title: 'Auto Battery Saver', labels: ['ON', 'OFF'],
+    tips: ['Auto Play darkens a phone\'s screen by itself.', 'The screen stays on until you press Battery saver.'],
+    header: [8, 206, 222, 224], radios: [[8, 226, 108, 242], [104, 226, 204, 242]],
+  },
 ];
+/** Custom (owner 2026-12-19): the line under Auto Battery Saver. */
+const AUTO_SAVER_NOTE = 'On a phone, Auto Play darkens the screen after 2 minutes with no touch.';
 /** Custom (owner 2026-12-01): the line under Nearby Items Place. */
 const NEARBY_SIDE_NOTE = 'Where the list sits on a phone or tablet; a PC keeps it on the right.';
 const CONTROL_STATICS: ReadonlyArray<{ id: string; title: string; rect: Rect }> = [
   { id: 'controlsHeading', title: 'Control Options', rect: [8, 0, 128, 18] },
   { id: 'slotKeysNote', title: '', rect: [8, 66, 470, 84] },
   { id: 'nearbyItemsSideNote', title: NEARBY_SIDE_NOTE, rect: [8, 180, 470, 198] },
+  { id: 'autoSaverNote', title: AUTO_SAVER_NOTE, rect: [8, 248, 470, 266] },
 ];
 const SLOT_KEYS_NOTES: Readonly<Record<SlotKeys, string>> = {
   f: 'F1-F9 use the slots of the bar shown; 1-8 switch the bar.',
@@ -587,7 +596,7 @@ function controlsPlacement(at: { x: number; y: number } | null): ControlsPlaceme
   let y = at.y + PHONE_PAD;
   const half = PHONE_COLUMN / 2;
   /** 2026-12-01: the pairs with a line under them, and that line's static. */
-  const notes: Partial<Record<PairId, string>> = { slotKeys: 'slotKeysNote', nearbyItemsSide: 'nearbyItemsSideNote' };
+  const notes: Partial<Record<PairId, string>> = { slotKeys: 'slotKeysNote', nearbyItemsSide: 'nearbyItemsSideNote', autoSaver: 'autoSaverNote' };
   for (const pair of CONTROL_PAIRS) {
     statics.set(pair.id, { left: x, top: y, width: PHONE_COLUMN, height: PHONE_HEADER });
     y += PHONE_HEADER + 2;
@@ -1129,6 +1138,7 @@ export class OptionWindow {
       duel: (mode & PVPCONFIRM_MODE) === 0, equip: (mode & EQUIP_DENIAL_MODE) === 0,
       // custom (owner 2026-12-01): the Controls page's Nearby items list, Show and Left the first radios
       nearbyItems: game.nearbyItems, nearbyItemsSide: game.nearbyItemsSide === 'left',
+      autoSaver: game.autoSaver, // custom (owner 2026-12-19)
     };
     for (const [id, on] of Object.entries(states) as Array<[Exclude<PairId, 'slotKeys'>, boolean]>) this.showPair(id, on);
     this.showSlotKeys(); // custom (owner 2026-11-30): the Controls page
@@ -1185,6 +1195,10 @@ export class OptionWindow {
         game.nearbyItemsSide = on ? 'left' : 'right';
         this.host.saveGame();
         this.host.display('nearbyItemsSide');
+        break;
+      case 'autoSaver': // custom (owner 2026-12-19): read by the battery saver at its next step
+        game.autoSaver = on;
+        this.host.saveGame();
         break;
     }
     this.showPair(id, on);

@@ -24,7 +24,7 @@ describe('the game options (HwOption.cpp)', () => {
       // custom (owner 2026-11-30): the task bar's keys, Neuz's F1-F9
       slotKeys: 'f',
       // custom (owner 2026-12-01): the Nearby items list shown, a phone's at the left
-      nearbyItems: true, nearbyItemsSide: 'left',
+      nearbyItems: true, nearbyItemsSide: 'left', autoSaver: true,
       // custom (owner 2026-12-02): the status window's face and the bag's body animated
       statusAnimation: true, inventoryAnimation: true,
       // 2026-12-02: the buffs across (m_BuffStatusMode 0, HwOption.cpp:257)

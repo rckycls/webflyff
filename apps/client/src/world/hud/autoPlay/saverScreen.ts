@@ -1,7 +1,7 @@
 // custom (owner 2026-11-15): Auto Play's battery saver: a black screen with dim text over the game while the farm bot runs
 // (docs/superpowers/specs/2026-11-15-auto-play-design.md, 6.10). While it shows, WorldScreen stops drawing the world
 // (`onShow`); the rules keep stepping from the worker clock. It opens from the Farm tab, and by itself on a phone after 2
-// minutes with no touch; a tap closes it; a stop closes it (the AUTO button and the chat then say why).
+// minutes with no touch (unless Auto Battery Saver is off, 2026-12-19); a tap closes it; a stop closes it (the AUTO button and the chat then say why).
 
 import type { Gauges } from '../../autoplay/potions';
 
@@ -19,6 +19,8 @@ export interface SaverPlay {
 
 export interface SaverDeps {
   isPhone(): boolean;
+  /** Custom (owner 2026-12-19): Option > Controls > Auto Battery Saver; off, only its button opens the saver. */
+  autoOpen(): boolean;
   gauges(): Gauges;
   /** The saver opened (true: stop drawing the world) or closed (false: draw again). */
   onShow(shown: boolean): void;
@@ -102,7 +104,7 @@ export class SaverScreen {
       this.draw(now);
       return;
     }
-    if (running && this.deps.isPhone() && now - this.lastTouch >= SAVER_AFTER_MS) this.show();
+    if (running && this.deps.isPhone() && this.deps.autoOpen() && now - this.lastTouch >= SAVER_AFTER_MS) this.show();
   }
 
   private draw(now: number): void {

@@ -111,10 +111,14 @@ function blackBow([x, y, z], [nx, ny, nz]) {
   const S = 1.32;
   return { position: [S * (y - 0.5), -S * z, -S * (x + 0.02)], normal: [ny, -nz, -nx] };
 }
-/** Black Knuckle: on the right forearm, fingers -X, the back of the hand (+Z in the file) +Y, the thumb (-X) +Z. */
+/**
+ * Black Knuckle: on the right forearm, fingers -X, the back of the hand (+Z in the file) +Y, the thumb (-X) +Z.
+ * Owner 2026-12-19: was too big and sat high up the arm (S 0.75, centred on the hand); now smaller and moved down so the
+ * fist covers the hand (grip X -0.355..0.195, like the Infinity Gauntlet's -0.49..0.19) and the cuff stops at the elbow.
+ */
 function blackKnuckle([x, y, z], [nx, ny, nz]) {
-  const S = 0.75;
-  return { position: [-S * (y - 0.5), S * z + 0.03, -S * x], normal: [-ny, nz, -nx] };
+  const S = 0.55, DOWN = 0.08;
+  return { position: [-S * (y - 0.5) - DOWN, S * z + 0.03, -S * x], normal: [-ny, nz, -nx] };
 }
 /**
  * Black Yo-Yo ("Black Yo-yo 2.glb", owner 2026-12-18: two halves on a handle, as the game's yo-yos): the handle along the

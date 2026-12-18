@@ -355,6 +355,24 @@ describe('OptionWindow: Neuz\'s Option window, its Game / Audio page (APP_OPTEX_
       expect(radio('nearbyItemsSide', 'on').getAttribute('aria-checked')).toBe('true');
     });
 
+    it('custom (owner 2026-12-19): Auto Battery Saver (ON / OFF) under Nearby Items Place, ON by default; OFF and ON kept', () => {
+      const { w, host, calls, radio } = make();
+      tab(w, 2).click();
+      expect(radio('autoSaver', 'on').getAttribute('aria-label')).toBe('Auto Battery Saver: ON');
+      expect(radio('autoSaver', 'off').getAttribute('aria-label')).toBe('Auto Battery Saver: OFF');
+      expect(radio('autoSaver', 'on').getAttribute('aria-checked')).toBe('true');
+      expect(controls(w).querySelector('[data-static="autoSaverNote"]')!.textContent)
+        .toBe('On a phone, Auto Play darkens the screen after 2 minutes with no touch.');
+      expect([radio('autoSaver', 'on').style.left, radio('autoSaver', 'on').style.top]).toEqual(['23px', '232px']);
+      radio('autoSaver', 'off').click();
+      expect(host.game.autoSaver).toBe(false);
+      expect(calls).toEqual(['saveGame']);
+      expect(radio('autoSaver', 'off').getAttribute('aria-checked')).toBe('true');
+      radio('autoSaver', 'on').click();
+      expect(host.game.autoSaver).toBe(true);
+      expect(make(undefined, 0, { autoSaver: false }).radio('autoSaver', 'off').getAttribute('aria-checked')).toBe('true');
+    });
+
     it('custom (owner 2026-12-01): opens on the kept Hide and Right', () => {
       const { radio } = make(undefined, 0, { nearbyItems: false, nearbyItemsSide: 'right' });
       expect(radio('nearbyItems', 'off').getAttribute('aria-checked')).toBe('true');
@@ -374,7 +392,8 @@ describe('OptionWindow: Neuz\'s Option window, its Game / Audio page (APP_OPTEX_
         };
         const order = ['[data-static="slotKeys"]', '.hud-radio[data-option="slotKeys"][data-value="on"]', '[data-static="slotKeysNote"]',
           '[data-static="nearbyItems"]', '.hud-radio[data-option="nearbyItems"][data-value="on"]', '[data-static="nearbyItemsSide"]',
-          '.hud-radio[data-option="nearbyItemsSide"][data-value="on"]', '[data-static="nearbyItemsSideNote"]'].map(at);
+          '.hud-radio[data-option="nearbyItemsSide"][data-value="on"]', '[data-static="nearbyItemsSideNote"]',
+          '[data-static="autoSaver"]', '.hud-radio[data-option="autoSaver"][data-value="on"]', '[data-static="autoSaverNote"]'].map(at);
         // one under the other, none over the one before it, all at the first column's left
         for (let i = 1; i < order.length; i++) {
           expect(order[i]!.top).toBeGreaterThanOrEqual(order[i - 1]!.bottom);
@@ -717,7 +736,7 @@ describe('OptionWindow: custom (owner 2026-12-14): the Top Icons page', () => {
     open(w);
     expect(icons(w).hidden).toBe(false);
     expect(names(w, true)).toEqual(FIRST);
-    expect(names(w, false)).toHaveLength(21);
+    expect(names(w, false)).toHaveLength(22); // 2026-12-16: and My Stall
     expect(names(w, false).slice(0, 2)).toEqual(['Duration', 'Status']);
     expect(head(w)).toBe('On screen: 12 of 12. Untick one to add another.');
     expect(row(w, 'character').up.disabled).toBe(true);

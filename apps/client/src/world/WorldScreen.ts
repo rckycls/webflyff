@@ -3425,6 +3425,7 @@ export class WorldScreen {
     }, doc);
     this.saverScreen = new SaverScreen(this.autoPlay!, {
       isPhone: () => isPhone(doc),
+      autoOpen: () => this.gameOptions.autoSaver, // custom (owner 2026-12-19)
       gauges: () => {
         const o = this.own;
         return o ? { hp: o.hp, maxHp: o.maxHp(), mp: o.mp, maxMp: o.maxMp(), fp: o.fp, maxFp: o.maxFp() }
