@@ -15,6 +15,14 @@ const IK3_SHIELD = 16;
 /** `HD_TWO`. */
 const HD_TWO = 2;
 
+/**
+ * The black weapon skins (custom, owner 2026-12-18): Black Axe 20765 and the nine of its set, 20766 to 20774, give off
+ * thin dark smoke strands while shown (render/weaponSmoke.ts).
+ */
+export function isSmokeSkin(itemId: number | null | undefined): boolean {
+  return itemId != null && itemId >= 20765 && itemId <= 20774;
+}
+
 export function isWeaponFashion(prop: Pick<WebItemProp, 'kind3'> | undefined): boolean {
   return prop?.kind3 === IK3_WEAPON_SKIN;
 }

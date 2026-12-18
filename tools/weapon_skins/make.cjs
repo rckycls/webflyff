@@ -5,6 +5,8 @@
 //   node tools/weapon_skins/make.cjs infinity --glb <infinity-gauntlet.glb> --client <Client>
 //   npm run convert -- --client <Client> --only "*infinity*"
 //
+// --look <picture.png>: the owner's reference picture of the weapon on a white ground sets its colours (look.cjs).
+//
 // The item itself is in the outer repo: tools/weapon-fashion/items.cjs. The texture also has a line in
 // tools/convert/mip-levels.json.
 'use strict';
@@ -14,6 +16,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { parseArgs } = require('util');
 const { dxt1 } = require('../dodgers_set/paint.cjs');
+const { matchLook } = require('./look.cjs');
 
 const SIZE = 1024; // texture
 const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
@@ -62,13 +65,116 @@ function goldAndStones(c) {
   });
 }
 
-// forces: the ends of the swing trail and of the upgrade glow (web axes), the Bloody Knuckle's.
+/**
+ * Kasaka's Venom Fang. The file is a sword 1 unit long standing on its pommel: blade +Y, hand guard +X, claws on both
+ * faces (Z), the middle of the grip near y 0.23. A one-handed sword lies along the hand's +X with the grip at the origin
+ * (web axes), its width on Z: the axes are turned round, nothing is mirrored.
+ */
+function fang([x, y, z], [nx, ny, nz]) {
+  const SIZE_UP = 1.15, GRIP = 0.23;
+  return { position: [SIZE_UP * (y - GRIP), SIZE_UP * z, SIZE_UP * x], normal: [ny, nz, nx] };
+}
+
+/**
+ * A weapon whose file lies on its side in the XY plane, `angle` degrees from +X along the grip towards the head, through
+ * `centre`. It is turned in that plane to the axes of a sword (along the hand's +X, width on Z), with the point `grip` along
+ * the line at the origin, and made `size` times as large. `flip` -1 turns it half round the grip (guard or blade to the other side).
+ */
+const lying = ({ angle, centre, grip, size, flip = 1 }) => ([x, y, z], [nx, ny, nz]) => {
+  const c = Math.cos((angle * Math.PI) / 180), s = Math.sin((angle * Math.PI) / 180);
+  const turn = (a, b, depth) => [a * c + b * s, flip * depth, flip * (a * s - b * c)]; // along, thickness, across
+  const [along, thick, across] = turn(x - centre[0], y - centre[1], z);
+  return { position: [size * (along - grip), size * thick, size * across], normal: turn(nx, ny, nz) };
+};
+
+// Venom Fang Dagger: the hand guard is up and to the right; a little shorter than a sword.
+const dagger = lying({ angle: 147.3, centre: [0.226, 0.206], grip: -0.025, size: 0.85 });
+// Two-Handed Axe of Escanor: as long as the game's own two-handed axes, the hand on the blue grip. The crescent faces
+// the other way from a sword's guard: the standing pose points the axe at the ground, and on that side it was buried.
+const escanor = lying({ angle: 44.3, centre: [-0.445, 0.014], grip: 0.135, size: 1.7 });
+// Black Axe: stands on its pommel (head up, blade on -X, handle at x 0.1); as long as the Bloody Axe, the hand low on the
+// handle. Owner 2026-12-18: the blade is under: its edge faces down when the axe hangs from the hand.
+const blackAxe = lying({ angle: 90, centre: [0.1, 0], grip: 0.2, size: 1.2, flip: -1 });
+
+// The rest of the black set (owner 2026-12-18, "Black Weapons" folder): every file stands 1 unit tall on its pommel (head
+// +Y), its width on X, its thickness on Z. Each is sized and gripped like the game's own weapon of its type (the
+// sources in tools/weapon-fashion/items.cjs); a blade's edge goes under, as the Black Axe's.
+const standing = ({ grip, size, flip = 1, x = 0 }) => lying({ angle: 90, centre: [x, 0], grip, size, flip });
+const blackSword = standing({ grip: 0.12, size: 1.15 }); // the edge is the bulge on +X
+const blackTwoSword = standing({ grip: 0.06, size: 1.9 }); // the short grip under the rings; teeth on +X
+const blackTwoAxe = standing({ grip: 0.18, size: 2.3, flip: -1, x: 0.01 }); // the crescent (-X) under, the saw above
+const blackStaff = standing({ grip: 0.44, size: 1.46 });
+const blackStick = standing({ grip: 0.25, size: 1.1 }); // held at the handle, as a sceptre (the game's sticks: the middle)
+const blackWand = standing({ grip: 0.3, size: 1.2 });
+/** Black Bow: limbs along the hand's X, grip at the middle; the limbs bow out to +Z, the tips back to -Z, as the game's. */
+function blackBow([x, y, z], [nx, ny, nz]) {
+  const S = 1.32;
+  return { position: [S * (y - 0.5), -S * z, -S * (x + 0.02)], normal: [ny, -nz, -nx] };
+}
+/** Black Knuckle: on the right forearm, fingers -X, the back of the hand (+Z in the file) +Y, the thumb (-X) +Z. */
+function blackKnuckle([x, y, z], [nx, ny, nz]) {
+  const S = 0.75;
+  return { position: [-S * (y - 0.5), S * z + 0.03, -S * x], normal: [-ny, nz, -nx] };
+}
+/**
+ * Black Yo-Yo ("Black Yo-yo 2.glb", owner 2026-12-18: two halves on a handle, as the game's yo-yos): the handle along the
+ * file's Z goes up the hand's Y with its middle (file y 0.5) in the fist, so the faces lie flat in the hand's XZ.
+ */
+function blackYoyo([x, y, z], [nx, ny, nz]) {
+  const S = 0.62;
+  return { position: [S * x, S * z, -S * (y - 0.5)], normal: [nx, nz, -ny] };
+}
+
+/** A sword's bag picture: the flat of the blade, tip to the upper right, drawn wider so that it stays whole at 32 pixels. */
+const swordIcon = ([x, y, z]) => [(x + 1.7 * z) * Math.SQRT1_2, (1.7 * z - x) * Math.SQRT1_2, y];
+
+// forces: the ends of the swing trail and of the upgrade glow (web axes); the gauntlet has the Bloody Knuckle's.
+// icon: a point as [right, down, towards the eye] in the bag picture. weigh: how much a colour counts in that picture.
 const SKINS = {
   infinity: {
     name: 'WeaKnuInfinity', place: gauntlet, mirrored: true, paint: goldAndStones,
     forces: [[-0.26, 0.067, 0.1], [-0.295, -0.118, -0.1], [-0.256, 0.07, -0.096], [-0.295, -0.125, 0.087]],
+    icon: (p) => [-p[2], p[0], p[1]], // the back of the hand, fingers up
+    weigh: (r, g, b) => (b > r * 0.75 || g > r * 1.05 || (r > 150 && g < r * 0.45) ? 6 : 1), // a stone is only 2 or 3 pixels
   },
+  kasaka: {
+    name: 'WeaSwoKasaka', place: fang, mirrored: false, paint: (c) => c,
+    forces: [[0.76, 0, -0.08], [0.25, 0, -0.08], [0.87, 0, 0.06], [0.25, 0, 0.08]],
+    icon: swordIcon, weigh: () => 1,
+  },
+  venomdagger: {
+    name: 'WeaSwoVenomDagger', place: dagger, mirrored: false, paint: (c) => c,
+    forces: [[0.6, 0, -0.08], [0.2, 0, -0.08], [0.68, 0, -0.09], [0.2, 0, 0.05]],
+    icon: swordIcon, weigh: () => 1,
+  },
+  escanor: {
+    name: 'WeaAxtEscanor', place: escanor, mirrored: false, paint: (c) => c,
+    forces: [[1.85, 0, -0.38], [1.2, 0, -0.38], [1.85, 0, 0.36], [1.2, 0, 0.36]],
+    icon: swordIcon, weigh: () => 1,
+  },
+  blackaxe: {
+    name: 'WeaAxeBlackAxe', place: blackAxe, mirrored: false, paint: (c) => c,
+    forces: [[0.84, 0, 0.42], [0.3, 0, 0.42], [0.84, 0, -0.18], [0.3, 0, -0.18]],
+    icon: swordIcon, weigh: () => 1,
+  },
+  // the rest of the black set: forces as their source weapon's (or along their own head)
+  ...Object.fromEntries([
+    ['blacksword', 'WeaSwoBlackSword', blackSword, [[0.79, 0, 0.13], [0.32, 0, 0.12], [1.01, 0, -0.13], [0.31, 0, -0.13]]],
+    ['blacktwosword', 'WeaSwtBlackTwoSword', blackTwoSword, [[1.59, 0, -0.11], [0.51, 0, -0.18], [1.59, 0, 0.11], [0.51, 0, 0.18]]],
+    ['blacktwoaxe', 'WeaAxtBlackTwoAxe', blackTwoAxe, [[1.85, 0, -0.5], [1.2, 0, -0.5], [1.85, 0, 0.5], [1.2, 0, 0.5]]],
+    ['blackknuckle', 'WeaKnuBlackKnuckle', blackKnuckle, [[-0.26, 0.07, 0.1], [-0.3, -0.12, -0.1], [-0.26, 0.07, -0.1], [-0.3, -0.12, 0.09]],
+      (p) => [-p[2], p[0], p[1]]],
+    ['blackyoyo', 'WeaYoyBlackYoyo', blackYoyo, [[0.32, 0.07, -0.31], [-0.32, -0.07, 0.32], [0.27, 0.1, 0.37], [-0.32, -0.07, -0.3]],
+      (p) => [p[0], p[2], p[1]]],
+    ['blackbow', 'WeaBowBlackBow', blackBow, [[-0.28, 0.01, 0.22], [-0.66, 0.01, -0.18], [0.28, 0.01, 0.22], [0.66, 0.01, -0.18]]],
+    ['blackstaff', 'WeaStaBlackStaff', blackStaff, [[0.47, 0.06, -0.26], [0.82, -0.06, 0.01], [0.82, 0.06, 0.01], [0.34, -0.06, 0.26]]],
+    ['blackstick', 'WeaCheBlackStick', blackStick, [[0.83, 0, 0.1], [0.4, 0, 0.1], [0.83, 0, -0.1], [0.4, 0, -0.1]]],
+    ['blackwand', 'WeaWanBlackWand', blackWand, [[0.72, 0, -0.08], [0.35, 0, -0.3], [0.72, 0, 0.08], [0.35, 0, 0.3]]],
+  ].map(([key, name, place, forces, icon = swordIcon]) =>
+    [key, { name, place, mirrored: false, paint: (c) => c, forces, icon, weigh: () => 1 }])),
 };
+// Owner 2026-12-18 ("3b"): the whole black set jet black, the PNG's shading kept, the highlights a little soft.
+for (const [key, skin] of Object.entries(SKINS)) if (key.startsWith('black')) skin.tone = { dark: 2, knee: 140, gloss: 0.5 };
 
 /** The one mesh and the base colour picture of a .glb. */
 function readGlb(file) {
@@ -102,8 +208,8 @@ function readGlb(file) {
   };
 }
 
-/** The picture at SIZE x SIZE, its empty black filled from the edges (no dark seams), then painted. RGBA. */
-function texture(picture, paint) {
+/** The picture at SIZE x SIZE, its empty black filled from the edges (no dark seams), matched to `look`, then painted. RGBA. */
+function texture(picture, paint, look, tone) {
   const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'skin-')), 'picture');
   fs.writeFileSync(tmp, picture);
   const raw = execFileSync('ffmpeg', ['-v', 'error', '-i', tmp, '-vf', `scale=${SIZE}:${SIZE}:flags=area`,
@@ -124,6 +230,7 @@ function texture(picture, paint) {
     }
     full = next;
   }
+  if (look) matchLook(rgb, look, tone);
   const px = Buffer.alloc(SIZE * SIZE * 4, 255);
   for (let i = 0; i < SIZE * SIZE; i++)
     paint([rgb[3 * i], rgb[3 * i + 1], rgb[3 * i + 2]]).forEach((v, c) => { px[4 * i + c] = clamp(Math.round(v), 0, 255); });
@@ -180,12 +287,10 @@ function o3d(name, mesh, forces) {
 }
 
 /**
- * The bag picture: the back of the hand, fingers up, 32x32 on the client's magenta colour key. A stone is only 2 or 3 pixels
- * wide here, so its colour counts for more than the gold around it.
+ * The bag picture, 32x32 on the client's magenta colour key, seen as the skin's `icon` turns it.
  */
-function icon(mesh, tex) {
+function icon(mesh, tex, { icon: turn, weigh }) {
   const W = 32, F = 10, N = W * F;
-  const turn = (p) => [-p[2], p[0], p[1]]; // right, down, towards the eye
   const pts = mesh.positions.map(turn);
   const [x0, y0] = [0, 1].map((k) => Math.min(...pts.map((p) => p[k])));
   const [x1, y1] = [0, 1].map((k) => Math.max(...pts.map((p) => p[k])));
@@ -228,7 +333,7 @@ function icon(mesh, tex) {
       if (depth[from] === -Infinity) continue;
       hit++;
       const [r, g, b] = rgb.subarray(from * 3, from * 3 + 3);
-      const w = b > r * 0.75 || g > r * 1.05 || (r > 150 && g < r * 0.45) ? 6 : 1; // a stone
+      const w = weigh(r, g, b);
       weight += w;
       for (let k = 0; k < 3; k++) sum[k] += w * rgb[from * 3 + k];
     }
@@ -238,9 +343,9 @@ function icon(mesh, tex) {
   return Buffer.concat([head, px]);
 }
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { glb: { type: 'string' }, client: { type: 'string' } } });
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { glb: { type: 'string' }, client: { type: 'string' }, look: { type: 'string' }, dark: { type: 'string' }, knee: { type: 'string' }, gloss: { type: 'string' } } });
 const skin = SKINS[positionals[0]];
-if (!skin || !values.glb || !values.client) throw new Error(`usage: make.cjs <${Object.keys(SKINS).join('|')}> --glb <file> --client <Client>`);
+if (!skin || !values.glb || !values.client) throw new Error(`usage: make.cjs <${Object.keys(SKINS).join('|')}> --glb <file> --client <Client> [--look <picture.png>] [--dark <1 or more>] [--knee <0-255>] [--gloss <0-1>]`);
 
 const source = readGlb(values.glb);
 const placed = source.positions.map((p, i) => skin.place(p, source.normals[i]));
@@ -250,7 +355,7 @@ const mesh = {
   uvs: source.uvs,
   indices: skin.mirrored ? source.indices.map((_, i, all) => all[i % 3 === 0 ? i : i % 3 === 1 ? i + 1 : i - 1]) : source.indices,
 };
-const tex = texture(source.picture, skin.paint);
+const tex = texture(source.picture, skin.paint, values.look, { ...skin.tone, ...Object.fromEntries(['dark', 'knee', 'gloss'].filter((k) => values[k]).map((k) => [k, +values[k]])) });
 const write = (dir, file, bytes) => {
   const to = path.join(values.client, dir, file);
   fs.mkdirSync(path.dirname(to), { recursive: true });
@@ -259,5 +364,5 @@ const write = (dir, file, bytes) => {
 };
 write('Model', `Item_${skin.name}.o3d`, o3d(skin.name, mesh, skin.forces));
 write('Model/TextureMid', `Item_${skin.name}.dds`, dxt1(tex));
-write('Item', `Itm_${skin.name}.dds`, icon(mesh, tex));
+write('Item', `Itm_${skin.name}.dds`, icon(mesh, tex, skin));
 console.log(`${mesh.positions.length} points, ${mesh.indices.length / 3} triangles`);

@@ -1112,6 +1112,17 @@ export class MoverViews {
   }
 
   /**
+   * 2026-12-18 (weapon fashion, custom): the black skins a mover holds now (both of a yo-yo's), for their smoke strands
+   * (`render/weaponSmoke.ts`); none when the frame does not draw it, nor of another farther than `within` metres.
+   */
+  smokingWeapons(objectId: number, within = Infinity): Object3D[] {
+    const view = this.views.get(objectId);
+    if (view === undefined || view.model === null || view.culled) return [];
+    if (!view.mover.isSelf && view.rank > within * within) return [];
+    return view.held.flatMap((held) => (held.smoke && held.item.parent !== null ? [held.item] : []));
+  }
+
+  /**
    * 2026-12-15 (armor glow): a mover's body for the set glow's effects, null when its model is not there, the frame does not
    * draw it (`cull`), or it is farther than `within` metres from the camera's focus (the own is always near). The same object
    * for as long as the model lasts.

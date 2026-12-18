@@ -38,7 +38,7 @@ import {
   rendererCounts, setRenderScale,
 } from '@flyffweb/scene';
 import type { AssembledCharacter, CollisionObject, EffectTextureProvider, Ground, LoopedMotion, SceneServices } from '@flyffweb/scene';
-import type { Object3D, WebGLRenderer } from 'three';
+import type { Camera, Object3D, WebGLRenderer } from 'three';
 import { Vector2, Vector3 } from 'three';
 import { isUpright } from '../landscape';
 import { isTurned } from '../turn/turnedFrame';
@@ -277,6 +277,7 @@ import { RUN_DUNGEON_LIGHT, RUN_DUNGEON_WORLD } from './dungeon/dungeonData'; //
 import { EX_FLOOR_WORLD } from './dungeon/exFloorData'; // custom (owner 2026-12-12): EX Floor 1 in its own warm light
 import type { DungeonGoalState } from './dungeon/dungeonGoal';
 import { DungeonBarriers } from './dungeon/dungeonBarriers';
+import { WeaponSmoke } from './render/weaponSmoke';
 import { AdvanceAssist } from './assist/advanceAssist'; // custom (owner 2026-12-02): Advance Assist
 import type { AssistHost } from './assist/advanceAssist';
 import { assistUses } from './assist/assistDriver';
@@ -1083,6 +1084,8 @@ export class WorldScreen {
   private dungeonGoal: DungeonGoalState = NO_GOAL;
   private readonly dungeonNames = new Map<number, string>();
   private dungeonBarriers: DungeonBarriers | undefined;
+  /** 2026-12-18 (weapon fashion, custom): the black skins' smoke strands, in this stage's scene. */
+  private weaponSmoke: WeaponSmoke | undefined;
   /**
    * custom (owner 2026-12-02): Advance Assist (assist/advanceAssist.ts): the page's Assist, which outlives this screen (a
    * drop suspends it, the reconnected main's screen attaches it again), and this world's window for it (Start -> Extras).
@@ -2124,6 +2127,7 @@ export class WorldScreen {
     // custom (owner 2026-12-02): the run's walls' barriers, in this stage's scene
     this.dungeonBarriers = new DungeonBarriers(stage.scene);
     this.syncDungeonWalls();
+    this.weaponSmoke = new WeaponSmoke(stage.scene); // 2026-12-18 (weapon fashion, custom)
     // 2026-12-02 (owner: "forsaken tower cant see the exit circle"): the world's effect objects, the dungeon gates' and
     // tower exits' swirl (CObj::Render of a CSfxModel, Obj.cpp:316-325)
     for (const request of worldEffectRequests(stage.manifest.effects ?? [],
@@ -4454,6 +4458,28 @@ export class WorldScreen {
   }
 
   /**
+   * 2026-12-18 (weapon fashion, custom): the black skins' smoke strands, once a drawn frame, with the weapon glow's Item
+   * effect checks and limits: the own always, another's only for the nearest `GLOW_LIMITS` near and drawn holding one.
+   * With both checks off, the strands out finish fading and no more come.
+   */
+  private tickSmoke(world: WorldState, views: MoverViews, dt: number, camera: Camera): void {
+    const smoke = this.weaponSmoke;
+    if (smoke === undefined) return;
+    const mine = this.gameOptions.myItemGlow, others = this.gameOptions.othersItemGlow;
+    const found: Array<[weapons: Object3D[], rank: number]> = [];
+    if (mine || others) {
+      for (const [id, mover] of world.movers) {
+        if (mover.added.player === undefined || isInvisible(mover) || !(mover.isSelf ? mine : others)) continue;
+        const weapons = views.smokingWeapons(id, WEAPON_GLOW_RANGE);
+        if (weapons.length > 0) found.push([weapons, mover.isSelf ? -1 : views.rankOf(id)]);
+      }
+    }
+    const limit = GLOW_LIMITS[this.pointerKind()][this.gameOptions.crowd] + (found.some(([, rank]) => rank < 0) ? 1 : 0);
+    if (found.length > limit) found.sort((a, b) => a[1] - b[1]);
+    smoke.update(found.slice(0, limit).flatMap(([weapons]) => weapons), dt, camera);
+  }
+
+  /**
    * 2026-12-15 (armor glow): the worn sets that glow, with the same Item effect checks and limits as the weapons': the own
    * always, another's only for the nearest `GLOW_LIMITS` of those near. A set's level is its smallest upgrade (the own
    * items' from the bag, the others' `m_aEquipInfo[].nOption & 0xFF`).
@@ -4997,6 +5023,7 @@ export class WorldScreen {
       this.keptNow = kept; // and the rules step these in full (`stepsInFull`)
       views.cull(stage.camera, this.ownAt(), this.drawnLimit(), (objectId) => kept.has(objectId), this.gameOptions.detail);
       views.update(world.movers, animated);
+      this.tickSmoke(world, views, dt, stage.camera); // 2026-12-18 (weapon fashion, custom): the black skins' smoke
       this.angelLayer?.update(this.angelsShown(world), animated); // 2026-11-10
       // custom (owner 2026-12-11): a common drop is drawn near the own character only
       this.groundItems?.update(world.groundItems, stage.camera, this.stepsRun, this.ownAt());
@@ -8527,6 +8554,8 @@ this.follow(world, stage);
     this.speechBubbles?.dispose();
     this.dungeonBarriers?.dispose(); // custom (owner 2026-12-02): `dungeonGoal` stays for the next world
     this.dungeonBarriers = undefined;
+    this.weaponSmoke?.dispose();
+    this.weaponSmoke = undefined;
     this.effectRenderer?.dispose();
     this.effectTextures?.dispose();
     // 2026-12-02 (asset-cache): the effect models stay for the next world (the renderer never disposes their geometry,

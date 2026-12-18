@@ -6,7 +6,7 @@ import { Sex, defaultHairRgb } from '../../lobby/appearance';
 import { Mti } from '../sim/constants';
 import { NO_PART } from '../gameData';
 import type { GameData } from '../gameData';
-import { FASHION_MAIN, FASHION_OFF, isWeaponFashion, shownFashion, weaponType } from '../items/weaponFashion';
+import { FASHION_MAIN, FASHION_OFF, isSmokeSkin, isWeaponFashion, shownFashion, weaponType } from '../items/weaponFashion';
 import type { Mover } from '../WorldState';
 
 /**
@@ -258,6 +258,8 @@ export interface HeldModel {
   slot: HeldSlot;
   /** 2026-11-09: the weapon part it is (PARTS_RWEAPON or _LWEAPON, for its glow); null for a shield or a yoyo's copy. */
   hand?: 'right' | 'left' | null;
+  /** 2026-12-18 (weapon fashion, custom): a black skin shown, which gives off smoke strands (`isSmokeSkin`). */
+  smoke?: true;
 }
 
 /**
@@ -275,19 +277,21 @@ export function heldModels(held: MoverLook['held'], data: GameData): HeldModel[]
   const out: HeldModel[] = [];
   const modelOf = (real: WebItemProp | undefined, fashion: number | null | undefined): string | null | undefined =>
     (fashion == null ? undefined : data.itemProps.get(fashion)?.model) ?? real?.model;
+  const smoke = (fashion: number | null | undefined) => (isSmokeSkin(fashion) ? { smoke: true as const } : {});
   const right = held.right === null ? undefined : data.itemProps.get(held.right);
   const model = modelOf(right, held.rightModel);
   if (right !== undefined && model) {
-    if (right.kind3 === Ik3.KNUCKLEHAMMER) out.push({ model, slot: 'knuckle', hand: 'right' });
-    else if (right.kind3 === Ik3.BOW) out.push({ model, slot: 'left', hand: 'right' });
-    else if (right.kind3 === Ik3.YOYO) out.push({ model, slot: 'right', hand: 'right' }, { model, slot: 'left', hand: null });
-    else out.push({ model, slot: 'right', hand: 'right' });
+    const s = smoke(held.rightModel);
+    if (right.kind3 === Ik3.KNUCKLEHAMMER) out.push({ model, slot: 'knuckle', hand: 'right', ...s });
+    else if (right.kind3 === Ik3.BOW) out.push({ model, slot: 'left', hand: 'right', ...s });
+    else if (right.kind3 === Ik3.YOYO) out.push({ model, slot: 'right', hand: 'right', ...s }, { model, slot: 'left', hand: null, ...s });
+    else out.push({ model, slot: 'right', hand: 'right', ...s });
   }
   const left = held.left === null ? undefined : data.itemProps.get(held.left);
   const leftModel = modelOf(left, held.leftModel);
   if (left !== undefined && leftModel) {
     const shield = left.part === Parts.SHIELD;
-    out.push({ model: leftModel, slot: shield ? 'shield' : 'left', hand: shield ? null : 'left' });
+    out.push({ model: leftModel, slot: shield ? 'shield' : 'left', hand: shield ? null : 'left', ...smoke(held.leftModel) });
   }
   // 2026-11-17 (wing capes): the wings on the back, the cape's own model
   const back = held.back == null ? undefined : data.itemProps.get(held.back);
