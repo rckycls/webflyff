@@ -236,12 +236,12 @@ export function encodePickupPetAwakeningCancel(itemObjectId: number): Uint8Array
   return clientPacket(PacketType.PICKUP_PET_AWAKENING_CANCEL).u32(itemObjectId).toBytes();
 }
 
-/** The Pet Filter's second DWORD: boxes 32-34 (apps/client/src/world/items/petFilter.ts). */
-const PET_FILTER_HIGH_BITS = 0x7;
+/** The Pet Filter's second DWORD: boxes 32-35 (apps/client/src/world/items/petFilter.ts). */
+const PET_FILTER_HIGH_BITS = 0xf;
 
 /**
  * custom (owner 2026-11-16, round 2 2026-11-29): the Pet Filter (apps/client/src/world/items/petFilter.ts): two DWORDs, a
- * bit per box of items the own pick-up pet leaves on the ground (boxes 0-31, then 32-34). Not in V15: the World server's
+ * bit per box of items the own pick-up pet leaves on the ground (boxes 0-31, then 32-35). Not in V15: the World server's
  * patch (patches/2026-11-29-pet-filter-2.patch in the outer repo) keeps them on the player (`CUser::m_dwPetfilter` and
  * `m_dwPetfilterHigh`) and `CAIPet::SubItemLoot` skips those items. A World server without the patch ignores it.
  */

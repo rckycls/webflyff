@@ -273,15 +273,15 @@ describe("the Pet Tamer's rare packets (DPClient.cpp:17416-17421, :17996-18009; 
     expect(decodeWorldPacket(encodePickupPetAwakeningCancel(6))).toEqual({ type: 'pickupPetAwakeningCancel', itemObjectId: 6 });
   });
 
-  it('PET_FILTER 0x8fff0105 (custom, owner 2026-11-29): two DWORDs, boxes 0-31 then 32-34; anything else is refused', () => {
+  it('PET_FILTER 0x8fff0105 (custom, owner 2026-11-29): two DWORDs, boxes 0-31 then 32-35; anything else is refused', () => {
     const r = body(encodePetFilter(0x80018000, 0x5), 0x8fff0105);
     expect(r.u32()).toBe(0x80018000);
     expect(r.u32()).toBe(0x5);
     r.expectEnd();
     expect(decodeWorldPacket(encodePetFilter(0, 0))).toEqual({ type: 'petFilter', lo: 0, hi: 0 });
-    expect(decodeWorldPacket(encodePetFilter(0xffffffff, 0x7))).toEqual({ type: 'petFilter', lo: 0xffffffff, hi: 0x7 });
+    expect(decodeWorldPacket(encodePetFilter(0xffffffff, 0xf))).toEqual({ type: 'petFilter', lo: 0xffffffff, hi: 0xf });
     expect(() => encodePetFilter(0x100000000, 0)).toThrow(RangeError);
-    expect(() => encodePetFilter(0, 0x8)).toThrow(RangeError);
+    expect(() => encodePetFilter(0, 0x10)).toThrow(RangeError);
     expect(() => encodePetFilter(-1, 0)).toThrow(RangeError);
     expect(() => encodePetFilter(1.5, 0)).toThrow(RangeError);
   });

@@ -1,5 +1,5 @@
 // custom (owner 2026-12-03, pet-filter-save): SNAPSHOTTYPE_PETFILTER (0x9A10) as CUser::AddPetFilter writes it
-// (the outer repo's patches/2026-12-03-pet-filter-save.patch): BYTE saved, DWORD boxes 0-31, DWORD boxes 32-34.
+// (the outer repo's patches/2026-12-03-pet-filter-save.patch): BYTE saved, DWORD boxes 0-31, DWORD boxes 32-35.
 import { describe, expect, it } from 'vitest';
 import { encodeBundle, writePetFilterSaved } from '@flyffweb/testkit';
 import type { ScriptMessage } from '@flyffweb/testkit';

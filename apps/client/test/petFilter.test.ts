@@ -67,12 +67,14 @@ const DROPS: ReadonlyArray<[name: string, item: PetFilterItem, box: PetFilterBox
   ['Fireshower', item(2905, 3, 15, 33), 'events'],
   ['Pink Balloons (Event)', item(26554, 5, 19, 136), 'events'],
   ['Hover Board', item(6315, 4, 20, 40), 'else'],
-  ['Sacred Bead of Iblis', item(26897, 5, 19, 138), 'else'],
+  ['Sacred Bead of Iblis', item(26897, 5, 19, 138), 'beads'],
+  ['Bead of the Tiger', item(26848, 5, 19, 138), 'beads'],
+  ['Bead Slot Key (a scroll)', item(26855, 5, 19, 50), 'scroll'],
 ];
 
 describe('petFilterBox', () => {
-  it('has 35 boxes, each with its label and tooltip', () => {
-    expect(PET_FILTER_BOXES).toHaveLength(35);
+  it('has 36 boxes, each with its label and tooltip', () => {
+    expect(PET_FILTER_BOXES).toHaveLength(36);
     for (const box of PET_FILTER_BOXES) {
       expect(PET_FILTER_LABELS[box]).not.toBe('');
       expect(PET_FILTER_TIPS[box]).not.toBe('');
@@ -106,10 +108,11 @@ describe('petFilterBlocks', () => {
 });
 
 describe('the packet and the kept filter', () => {
-  it('puts boxes 0-31 in the first DWORD and 32-34 in the second', () => {
+  it('puts boxes 0-31 in the first DWORD and 32-35 in the second', () => {
     expect(petFilterWords(PET_FILTER_NONE)).toEqual([0, 0]);
     expect(petFilterWords(new Set<PetFilterBox>(['hpFood', 'card3', 'keys', 'egg', 'else']))).toEqual([(1 | (1 << 16) | (1 << 31)) >>> 0, 1 | 4]);
-    expect(petFilterWords(new Set(PET_FILTER_BOXES))).toEqual([0xffffffff, 7]);
+    expect(petFilterWords(new Set(PET_FILTER_BOXES))).toEqual([0xffffffff, 15]);
+    expect(petFilterWords(new Set<PetFilterBox>(['beads']))).toEqual([0, 8]);
   });
 
   it('2026-12-03 (pet-filter-save): the two DWORDs the World saved back to the same boxes', () => {
@@ -118,8 +121,8 @@ describe('the packet and the kept filter', () => {
       const [lo, hi] = petFilterWords(filter);
       expect([...petFilterFromWords(lo, hi)].sort()).toEqual([...filter].sort());
     }
-    // bits past box 34 are not boxes
-    expect(petFilterFromWords(0, 0xfffffff8).size).toBe(0);
+    // bits past box 35 are not boxes
+    expect(petFilterFromWords(0, 0xfffffff0).size).toBe(0);
   });
 
   it("turns round 1's 19 Wakazaki bits into boxes", () => {
