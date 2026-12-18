@@ -286,3 +286,45 @@ describe('news and the World\'s lines', () => {
     expect(shop.mine.isOpen).toBe(false);
   });
 });
+
+describe('the look (owner 2026-12-19: the game buttons on the offer, set up and shop windows)', () => {
+  const isGameArt = (b: HTMLButtonElement): boolean => b.classList.contains('hud-picture-button');
+
+  it('draws Add Offer and Cancel of the offer window with the game art, in a bigger window', () => {
+    const { shop, show, cardButton } = setUp();
+    show();
+    cardButton('offer');
+    const pad = shop.offerPad.element;
+    expect(button(pad, 'ok').classList.contains('hud-word-button')).toBe(true);
+    expect(button(pad, 'ok').getAttribute('aria-label')).toBe('Add Offer');
+    expect(isGameArt(button(pad, 'cancel'))).toBe(true);
+    expect(button(pad, 'cancel').getAttribute('aria-label')).toBe('Cancel');
+    expect(parseInt(pad.style.width, 10)).toBeGreaterThanOrEqual(520);
+    expect(pad.querySelector('.stall-offer-item')?.textContent).toContain('Asking');
+  });
+
+  it('draws Set up and Cancel of the set up window with the game art, the stall keepers under a section title', () => {
+    const { shop } = setUp({ registered: 2 });
+    shop.setUp();
+    const window = shop.setUpWindow.element;
+    expect(button(window, 'ok').classList.contains('hud-word-button')).toBe(true);
+    expect(isGameArt(button(window, 'cancel'))).toBe(true);
+    expect(window.querySelector('.stall-section')?.textContent).toBe('Stall keeper');
+    expect(parseInt(window.style.width, 10)).toBeGreaterThanOrEqual(420);
+  });
+
+  it("draws the shop's Set up stall with the game art", () => {
+    const window = new VendorWindow(art, {} as unknown as VendorWindowActions, document);
+    expect(window.element.querySelector('[data-button="set-up-stall"]')!.classList.contains('hud-word-button')).toBe(true);
+  });
+
+  it("puts the shop's Set up stall under the last row of the Sale List, inside the window, as wide as Reset and Chat", () => {
+    const window = new VendorWindow(art, {} as unknown as VendorWindowActions, document);
+    const stall = window.element.querySelector<HTMLElement>('[data-button="set-up-stall"]')!;
+    const reset = window.element.querySelector<HTMLElement>('[data-id="WIDC_RESET"]') ?? window.element.querySelectorAll<HTMLElement>('.hud-picture-button')[2]!;
+    expect(parseInt(stall.style.top, 10)).toBeGreaterThanOrEqual(424);
+    expect(parseInt(window.element.style.height, 10)).toBeGreaterThanOrEqual(464 + 28);
+    expect(stall.style.left).toBe(reset.style.left);
+    expect(parseInt(stall.style.width, 10)).toBe(144);
+  });
+});

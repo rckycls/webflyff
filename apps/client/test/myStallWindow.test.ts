@@ -103,6 +103,31 @@ describe('My Stall', () => {
   });
 });
 
+describe('the look (owner 2026-12-19: game buttons, sections, a bigger window)', () => {
+  it('is bigger than the first 440 x 340', () => {
+    const { window } = setUp(open);
+    expect(parseInt(window.element.style.width, 10)).toBeGreaterThanOrEqual(560);
+    expect(parseInt(window.element.style.height, 10)).toBeGreaterThanOrEqual(460);
+  });
+
+  it('draws every button with the game art, its word on the Start button picture', () => {
+    const { window } = setUp({ ...open, state: 'closed' });
+    const buttons = [...window.element.querySelectorAll<HTMLButtonElement>('.hud-window-body [data-button]')];
+    expect(buttons.length).toBeGreaterThan(0);
+    for (const button of buttons) expect(button.classList.contains('hud-word-button')).toBe(true);
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(expect.arrayContaining(['Take back', 'Whisper', 'Collect money', 'Take down stall', 'Open again']));
+  });
+
+  it('puts the items, their offers, the sales and the money in sections of their own', () => {
+    const { window } = setUp(open);
+    const titles = [...window.element.querySelectorAll('.stall-section')].map((t) => t.textContent);
+    expect(titles).toEqual(['Items on sale (2)', 'Sales']);
+    const sword = window.element.querySelectorAll('.stall-good')[0]!;
+    expect(sword.querySelector('.stall-offers-title')?.textContent).toBe('Offers (2)');
+    expect(window.element.querySelector('.stall-money-box [data-button="collect"]')).not.toBeNull();
+  });
+});
+
 describe('the Start menu', () => {
   it('has My Stall, with a dot on it and on its folder while there is news', () => {
     const menu = new TaskMenu(art, [{ folder: 'Systems', items: [{ id: AppId.MY_STALL, text: 'My Stall', enabled: true }] }],
