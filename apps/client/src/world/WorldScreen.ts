@@ -2,6 +2,8 @@ import { PostHud } from './post/postHud';
 import type { RebornLook } from './render/rebornSkin';
 import { MAIL_DRAG, MAIL_PENYA_DRAG } from './hud/post/postWindows';
 import { MailNotice } from './hud/mailNotice';
+import { parseClearNotice, clearNoticeText, parsePlatinumNotice, platinumNoticeText } from './hud/clearNotice'; // custom (owner 2026-12-17)
+import { ClearBanner } from './hud/clearBanner';
 import { BankHud } from './bank/bankHud';
 import { GuildBankHud } from './guildBank/guildBankHud';
 import { HousingHud } from './housing/housingHud'; // 2026-11-15 (housing)
@@ -1075,6 +1077,8 @@ export class WorldScreen {
    * (disposeWorld leaves it) and given to the next world's HUD.
    */
   private dungeonHud: DungeonHud | undefined;
+  /** custom (owner 2026-12-17): the box in the middle for a dungeon clear with the grade S, SS or SSS (one for each world's HUD). */
+  private clearBanner: ClearBanner | undefined;
   private dungeonRun: DungeonRunInfo = NO_RUN;
   /**
    * custom (owner 2026-12-07): Hide and Seek's last state (HIDESEEK_STATE, the own player's) and when it came
@@ -1912,6 +1916,15 @@ export class WorldScreen {
         else if (value.type === 'playerCount') {
           const entry = texts?.get('TID_ADMIN_WORLDCOUNT');
           this.chatWindow?.append('system', '', formatText(entry?.text ?? '[World CCU] %d', [value.count]), undefined, entry?.color, CHATSTY.GENERAL);
+        } else if (parseClearNotice(value.text) !== null) {
+          // custom (owner 2026-12-17): a dungeon clear with the grade S, SS or SSS: a gold line in the chat (the sender is the tone) and the box in the middle
+          const notice = parseClearNotice(value.text)!;
+          this.chatWindow?.append('highlight', notice.grade, clearNoticeText(notice));
+          this.clearBanner?.show(notice);
+        } else if (parsePlatinumNotice(value.text) !== null) {
+          // custom (owner 2026-12-17): a Platinum chest's reward, a highlighted line in the chat only
+          const notice = parsePlatinumNotice(value.text)!;
+          this.chatWindow?.append('highlight', 'plt', platinumNoticeText(notice, this.data?.itemProps.get(notice.itemId)?.name ?? `Item #${notice.itemId}`));
         } else {
           const line = formatText(texts?.get('TID_ADMIN_ANNOUNCE')?.text ?? '%s', [value.text]);
           this.chatWindow?.append('announcement', '', line);
@@ -3872,6 +3885,7 @@ export class WorldScreen {
       this.petFilterWindow.element, // custom (owner 2026-11-16)
       this.teleportWindow.element, // custom (owner 2026-11-19)
       ...this.dungeonHud.elements, // custom (owner 2026-12-01)
+      (this.clearBanner = new ClearBanner()).element, // custom (owner 2026-12-17)
       this.advanceAssistWindow.frame.element, // custom (owner 2026-12-02)
       this.assistCostConfirm.element, // custom (owner 2026-12-08): over the Assist window
       this.redeemCodeWindow.element, // custom (owner 2026-11-20)
@@ -8558,6 +8572,8 @@ this.follow(world, stage);
     this.voteWindow?.dispose(); // custom (owner 2026-11-26): its checks and countdown stop with the world
     // custom (owner 2026-12-01): the dungeon windows' timers stop with the world; `dungeonRun` stays for the next world
     this.dungeonHud?.dispose();
+    this.clearBanner?.dispose(); // custom (owner 2026-12-17)
+    this.clearBanner = undefined;
     this.dungeonHud = undefined;
     // custom (owner 2026-12-02): the Advance Assist window goes with the world (the next one makes it again); the Assist stays
     this.advanceAssistWindow?.dispose();

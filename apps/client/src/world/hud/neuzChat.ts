@@ -42,7 +42,7 @@ import type { ChatSettings } from './chatSettings';
 import type { SendOutcome, WordFilter } from './chatSend';
 import {
   CHATSTY, CHAT_TABS, DEFAULT_FILTERS, chatLayout, chatLine, editStrip, focusPrefix, logGets, replyLine, tabShows,
-  whisperNameOf, whisperedName,
+  toneOf, whisperNameOf, whisperedName,
 } from './chatRules';
 import type { ChatLine, ChatSource } from './chatRules';
 import { WindowFrame } from './frame';
@@ -174,6 +174,7 @@ class ChatText {
     const element = this.doc.createElement('div');
     element.className = 'neuz-chat-line';
     element.style.color = cssRgb(line.color);
+    if (line.tone !== undefined) element.dataset.tone = line.tone; // custom (owner 2026-12-17): the SSS banner
     element.textContent = line.text;
     return element;
   }
@@ -649,13 +650,14 @@ export class NeuzChat {
    * The phone chat's way in (chatWindow.ts's `append`), as Neuz writes each kind: 'system' is a game line (the screen's
    * messages and the System window), "[sender] text" when it has a sender (`OnGMSay`, DPClient.cpp:12076-12089).
    */
-  append(channel: ChatChannel | 'system' | 'announcement', sender: string, text: string, recipient?: string, color?: number, style?: number): void {
+  append(channel: ChatChannel | 'system' | 'announcement' | 'highlight', sender: string, text: string, recipient?: string, color?: number, style?: number): void {
     switch (channel) {
       case 'nearby': this.put({ kind: 'general', sender, text }); break;
       case 'whisper': this.put({ kind: 'whisper', sender, recipient: recipient ?? '', text }); break;
       case 'shout': this.put({ kind: 'shout', sender, text, color }); break;
       case 'party': case 'guild': this.put({ kind: channel, sender, text }); break;
       case 'announcement': this.put({ kind: 'announcement', text }); break;
+      case 'highlight': this.put({ kind: 'highlight', text, tone: toneOf(sender) }); break; // custom (owner 2026-12-17): the sender is the tone
       case 'system': this.put({ kind: 'game', text: sender === '' ? text : `[${sender}] ${text}`, color: color ?? (sender === '' ? undefined : NO_WAKE), ...(style !== undefined ? { style } : {}) }); break;
     }
   }

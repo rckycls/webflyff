@@ -66,6 +66,7 @@ export type ChatSource =
   | { kind: 'shout'; sender: string; text: string; color?: number }
   | { kind: 'party' | 'guild'; sender: string; text: string }
   | { kind: 'announcement'; text: string }
+  | { kind: 'highlight'; text: string; tone: ChatTone }
   | { kind: 'game'; text: string; color?: number; style?: number };
 
 /** A line as the chat keeps it: its text, ARGB colour and style; `said` for one said nearby (its bubble). */
@@ -74,6 +75,16 @@ export interface ChatLine {
   color: number;
   style: number;
   said?: boolean;
+  /** custom (owner 2026-12-17): a line drawn in its own design (a gold line for a dungeon's S, SS or SSS clear). */
+  tone?: ChatTone;
+}
+
+/** custom (owner 2026-12-17): the designs a highlighted system line can have. */
+export type ChatTone = 's' | 'ss' | 'sss' | 'plt';
+
+/** The tone a highlighted line's sender names (the chats' append has no other room for it): s, ss, plt, else sss. */
+export function toneOf(sender: string): ChatTone {
+  return sender === 's' || sender === 'ss' || sender === 'plt' ? sender : 'sss';
 }
 
 const WHITE = 0xffffffff;
@@ -87,6 +98,8 @@ const PARTY_COLOR = 0xff99cc00;
 const GUILD_COLOR = 0xffffbaff;
 /** `TID_ADMIN_ANNOUNCE`'s colour (textClient.inc:1702), "%s" in English, `OnSystem` and `OnGMChat`. */
 const ANNOUNCE_COLOR = 0xffffff99;
+/** custom (owner 2026-12-17): the text colour of a highlighted line (the clear's grade). */
+const HIGHLIGHT_COLORS: Record<ChatTone, number> = { s: 0xffd8efff, ss: 0xffffe2c2, sss: 0xffffe08a, plt: 0xffe9fbff };
 
 /** A line written as DPClient.cpp writes it, `own` the player's name (whose whispers go "->"). */
 export function chatLine(source: ChatSource, own: string): ChatLine {
@@ -106,6 +119,8 @@ export function chatLine(source: ChatSource, own: string): ChatLine {
       return { text: `[${source.sender}] ${source.text}`, color: GUILD_COLOR, style: CHATSTY.GUILD };
     case 'announcement':
       return { text: source.text, color: ANNOUNCE_COLOR, style: CHATSTY.SYSTEM };
+    case 'highlight':
+      return { text: source.text, color: HIGHLIGHT_COLORS[source.tone], style: CHATSTY.SYSTEM, tone: source.tone };
     case 'game':
       // 2026-11-10: PutString with another style (OnGetPlayerCount's CHATSTY_GENERAL), else the game's
       return { text: source.text, color: source.color ?? WHITE, style: source.style ?? CHATSTY.GAME };

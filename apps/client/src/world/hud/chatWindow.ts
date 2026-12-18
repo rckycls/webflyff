@@ -5,10 +5,11 @@ import type { ChatCommand } from './chatCommands';
 import { CHAT_COMMANDS, EMOTICONS } from './chatCommandTable';
 import { ChatHistory, CommandSuggestions } from './chatInput';
 import { ChatSender } from './chatSend';
+import { toneOf } from './chatRules';
 import type { SendOutcome, WordFilter } from './chatSend';
 
 /** Session-local chat. Only server echoes enter the transcript; text is never interpreted as markup. */
-type ChatView = ChatChannel | 'all' | 'system' | 'announcement';
+type ChatView = ChatChannel | 'all' | 'system' | 'announcement' | 'highlight';
 
 const ICONS: Record<string, string> = {
   Send: 'M3 10 21 3 14 21 11 13 3 10ZM11 13 21 3',
@@ -177,7 +178,7 @@ export class ChatWindow {
     this.log.scrollTop = this.log.scrollHeight;
   }
   private filterLine(line: HTMLElement): void {
-    line.hidden = this.view !== 'all' && line.dataset.channel !== this.view && !(this.view === 'system' && line.dataset.channel === 'announcement');
+    line.hidden = this.view !== 'all' && line.dataset.channel !== this.view && !(this.view === 'system' && (line.dataset.channel === 'announcement' || line.dataset.channel === 'highlight'));
   }
   private get mobile(): boolean { return this.doc.defaultView?.matchMedia?.('(pointer: coarse)').matches ?? false; }
   private readonly onOutsidePress = (event: Event): void => {
@@ -190,11 +191,12 @@ export class ChatWindow {
     delete this.element.dataset.expanded; this.toggle.ariaExpanded = 'false';
   }
   /** `_color`: the desktop chat's (neuzChat.ts); the phone colours a line by its channel, but for the server's green game lines. */
-  append(channel: ChatChannel | 'system' | 'announcement', sender: string, text: string, recipient?: string, _color?: number, _style?: number): void {
+  append(channel: ChatChannel | 'system' | 'announcement' | 'highlight', sender: string, text: string, recipient?: string, _color?: number, _style?: number): void {
     const bottom = this.log.scrollHeight - this.log.clientHeight - this.log.scrollTop < 24;
     const line = this.doc.createElement('div'); line.dataset.channel = channel;
     // custom (2026-12-15): OnText's green game line stays green on a phone too
     if (channel === 'system' && _color === 0xff00ff00) line.dataset.tone = 'game';
+    if (channel === 'highlight') { line.dataset.tone = toneOf(sender); line.textContent = text.slice(0, 1023); } else // custom (owner 2026-12-17): the SSS banner
     line.textContent = `[${channel}] ${sender.slice(0, 32)}${recipient ? ` → ${recipient.slice(0, 32)}` : ''}${sender ? ': ' : ''}${text.slice(0, 1023)}`;
     this.filterLine(line); this.log.append(line);
     while (this.log.children.length > 150) this.log.firstElementChild!.remove();

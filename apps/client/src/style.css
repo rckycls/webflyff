@@ -3677,6 +3677,44 @@ html[data-turned] .hud-on-top[popover] {
 .neuz-chat-words::-webkit-scrollbar { display: none; }
 /* m_timerInputTimeOut: 300 s after the last use the words go, the scroll bar stays */
 .neuz-chat-text[data-faded] .neuz-chat-line { visibility: hidden; }
+/* custom (owner 2026-12-17): the line of a dungeon clear with the grade S, SS or SSS: a gold line, its colour by the grade (the SSS one shines) */
+.neuz-chat-line[data-tone], .chat-transcript [data-channel=highlight] {
+  --tone: #ffd54a; --tone-text: #fff1b0;
+  font-weight: bold; color: var(--tone-text); text-shadow: 0 0 4px var(--tone), 0 1px 0 #3a2400;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 55%, transparent), color-mix(in srgb, var(--tone) 20%, transparent) 60%, transparent);
+  border-left: 3px solid var(--tone); border-radius: 2px; padding: 1px 3px; margin: 2px 0;
+  box-shadow: inset 0 0 6px color-mix(in srgb, var(--tone) 35%, transparent);
+}
+:is(.neuz-chat-line, .chat-transcript [data-channel=highlight])[data-tone='s'] { --tone: #6fc3ff; --tone-text: #d8efff; }
+:is(.neuz-chat-line, .chat-transcript [data-channel=highlight])[data-tone='ss'] { --tone: #ff9d3c; --tone-text: #ffe2c2; }
+:is(.neuz-chat-line, .chat-transcript [data-channel=highlight])[data-tone='plt'] { --tone: #b9a6ff; --tone-text: #f3eeff; animation: clear-shine 2.4s ease-in-out 3; }
+:is(.neuz-chat-line, .chat-transcript [data-channel=highlight])[data-tone='sss'] { animation: clear-shine 2.4s ease-in-out 3; }
+@keyframes clear-shine { 50% { box-shadow: inset 0 0 12px rgba(255, 245, 190, .9), 0 0 6px rgba(255, 200, 40, .8); } }
+/* the box in the lower middle of the screen (clearBanner.ts): black, see-through; names, dungeon and grade highlighted */
+.hud-clear-banner {
+  position: absolute; left: 50%; bottom: 22%; translate: -50% 0; width: fit-content; max-width: min(720px, 92%); box-sizing: border-box; pointer-events: none;
+  display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 8px;
+  background: rgba(0, 0, 0, .1); border: 1px solid rgba(255, 255, 255, .06); text-shadow: 0 1px 3px #000, 0 0 2px #000;
+  font: 600 13px/1.35 Verdana, Geneva, Tahoma, sans-serif; color: #f1f1f1; text-align: center; justify-content: center; overflow-wrap: anywhere;
+  --grade: #ffd54a;
+}
+.hud-clear-banner[hidden] { display: none; }
+.hud-clear-banner[data-grade='s'] { --grade: #6fc3ff; }
+.hud-clear-banner[data-grade='ss'] { --grade: #ff9d3c; }
+.hud-clear-banner[data-grade='sss'] { --grade: #ffd54a; border-color: rgba(255, 213, 74, .3); }
+.hud-clear-banner-star { color: var(--grade); font-size: 18px; text-shadow: 0 0 8px var(--grade); flex: none; }
+.hud-clear-banner-names { color: #ffe9a3; font-weight: 800; }
+.hud-clear-banner-place { color: #7fe3ff; font-weight: 800; }
+.hud-clear-banner-grade { color: var(--grade); font-size: 18px; font-weight: 900; letter-spacing: 1px; text-shadow: 0 0 10px var(--grade), 0 2px 0 #000; }
+.hud-clear-banner.is-entering { animation: hud-clear-banner-in 8s ease-out both; }
+@keyframes hud-clear-banner-in {
+  0% { opacity: 0; transform: translateY(14px) scale(.96); }
+  4% { opacity: 1; transform: none; }
+  92% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .hud-clear-banner.is-entering { animation: none; } :is(.neuz-chat-line, .chat-transcript [data-channel=highlight])[data-tone] { animation: none; } }
+@media (max-width: 1600px) and (pointer: coarse) { .hud-clear-banner { bottom: 30%; font-size: 9px; gap: 5px; padding: 3px 7px; border-radius: 6px; max-width: min(520px, 80%); } .hud-clear-banner-star { font-size: 11px; } .hud-clear-banner-grade { font-size: 11px; } }
 .neuz-chat-edit { position: absolute; }
 .neuz-chat-edit input {
   position: absolute; left: 0; top: 0; width: 100%; height: 100%; box-sizing: border-box; margin: 0; padding: 0 3px;
