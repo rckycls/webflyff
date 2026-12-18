@@ -185,6 +185,21 @@ export const SERVER_ONLY_ITEMS: readonly CatalogItem[] = [
   { id: 20737, name: 'Snowy Rudolf Gloves (F)', packMax: 1, upgradable: true },
   { id: 20738, name: 'Snowy Rudolf Shoes (F)', packMax: 1, upgradable: true },
   { id: 20739, name: 'Snowy Rudolf Set (F) - 14 days', packMax: 1, upgradable: false },
+  // custom (owner 2026-12-19): the jet black Vader set, hair and Neko mask (client items/blackFashion.ts)
+  { id: 20885, name: 'Jet Black Vader Hat (M)', packMax: 1, upgradable: true },
+  { id: 20886, name: 'Jet Black Vader Suit (M)', packMax: 1, upgradable: true },
+  { id: 20887, name: 'Jet Black Vader Gloves (M)', packMax: 1, upgradable: true },
+  { id: 20888, name: 'Jet Black Vader Shoes (M)', packMax: 1, upgradable: true },
+  { id: 20889, name: 'Jet Black Vader Set (M)', packMax: 1, upgradable: false },
+  { id: 20890, name: 'Jet Black Vader Hat (F)', packMax: 1, upgradable: true },
+  { id: 20891, name: 'Jet Black Vader Suit (F)', packMax: 1, upgradable: true },
+  { id: 20892, name: 'Jet Black Vader Gloves (F)', packMax: 1, upgradable: true },
+  { id: 20893, name: 'Jet Black Vader Shoes (F)', packMax: 1, upgradable: true },
+  { id: 20894, name: 'Jet Black Vader Set (F)', packMax: 1, upgradable: false },
+  { id: 20895, name: 'Jet Black Vader Cloak', packMax: 1, upgradable: true },
+  { id: 20896, name: 'Cactus Hair (M) Jet Black', packMax: 1, upgradable: true },
+  { id: 20897, name: 'High-class Hair (F) Jet Black', packMax: 1, upgradable: true },
+  { id: 20898, name: 'Jet Black Neko Soul Mask', packMax: 1, upgradable: true },
 ];
 
 /** One file of FlyffWeb's converted data by its key (`data/itemProps.json`), and the fingerprinted name it has. Throws. */
