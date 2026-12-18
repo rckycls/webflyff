@@ -347,6 +347,11 @@ export class ActionMover implements ChrParams {
    */
   aniSpeed = 1;
   /**
+   * CUSTOM (pet walk): the animation speed of a mover that walks forward on the ground in walk mode (`OBJSTAF_WALK`),
+   * null for the C++'s 1.0. Only the raised pet has one: its models play the same clip for walk and run.
+   */
+  walkAniSpeed: number | null = null;
+  /**
    * `m_pModel->m_nPause`: the steps the model's motion still holds still (`CModel::FrameMove` does nothing while it is
    * above 0, `Model.cpp:15-16`). `pause` sets it; a swing counts it down, a step at a time; a new motion clears it.
    */
@@ -1009,6 +1014,9 @@ export class ActionMover implements ChrParams {
   private processAniSpeed(): void {
     const atk = this.state & ObjSta.ATK_ALL;
     this.aniSpeed = !this.body.isPlayer ? 1 : atAttackSpeed(atk) ? this.attackSpeed() : atCastingSpeed(atk) ? this.castingSpeed() : 1;
+    if (this.walkAniSpeed !== null && (this.stateFlag & ObjStaF.WALK) !== 0 && (this.state & ObjSta.MOVE_ALL) === ObjSta.FMOVE) {
+      this.aniSpeed = this.walkAniSpeed; // CUSTOM (pet walk)
+    }
   }
 
   /** `CActionMover::ProcessAction` (`ActionMover.cpp:210-334`) on the ground; `vPos` is the position the step starts at. */

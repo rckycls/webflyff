@@ -17,8 +17,9 @@ import { npcMenuEntries } from '../src/world/hud/moverMenu';
 import { OwnState } from '../src/world/OwnState';
 import type { OwnEvent } from '../src/world/OwnState';
 import {
-  II_PET_EGG, MI_PET_EGG, eggDestination, isClientMade, petItemId, petModelIndex, petMoverId, serverIdOf,
+  II_PET_EGG, MI_PET_EGG, PET_WALK_ANI_SPEED, eggDestination, isClientMade, petItemId, petModelIndex, petMoverId, serverIdOf,
 } from '../src/world/pets/raisedPet';
+import { Mti, ObjStaF } from '../src/world/sim/constants';
 import { PARTICLES_PER_KIND, PetParticles, createPetParticle } from '../src/world/pets/petParticles';
 import type { ParticleRandom } from '../src/world/pets/petParticles';
 import { lookOf } from '../src/world/render/looks';
@@ -291,6 +292,26 @@ describe('the own raised pet', () => {
     expect(petOf(p.world, OWN_ID)).toBeUndefined();
     p.step(64);
     expect(petOf(p.world, OWN_ID)?.act.body.pos).toEqual([300, 0, 300]);
+  });
+
+  it('walks when its owner walks: a quarter of the speed, the walk motion played slower; runs again with the owner (CUSTOM)', () => {
+    const p = pretendWorld(pet());
+    p.step();
+    const egg = petOf(p.world, OWN_ID)!;
+    p.self().act.stateFlag |= ObjStaF.WALK;
+    egg.act.body.pos = [95, 0, 100];
+    p.step(2);
+    const x = egg.act.body.pos[0];
+    p.step();
+    expect(egg.act.body.pos[0] - x).toBeCloseTo(f32(0.025), 4); // the owner's walk, 0.1 / 4 a step
+    expect(egg.act.motion).toBe(Mti.WALK);
+    expect(egg.act.aniSpeed).toBe(PET_WALK_ANI_SPEED);
+    p.self().act.stateFlag &= ~ObjStaF.WALK;
+    p.step();
+    const x2 = egg.act.body.pos[0];
+    p.step();
+    expect(egg.act.body.pos[0] - x2).toBeCloseTo(f32(0.1), 4);
+    expect(egg.act.aniSpeed).toBe(1);
   });
 
   it('opens the pet\'s status and release entries on MaFl_Pet\'s menu', () => {

@@ -23,7 +23,7 @@ import {
   resetForRide, applyBehavior2, applyDestPos, applyMotion, applyMoved, applyMoved2, applyMoverAngle, applyMoverCorr, applyMoverCorr2,
   buffedSpeed, clearDestObj, clearDestPos, setDestAngle, setDestObj, setDestPos, settleMover, stepMover,
 } from './sim/moverRules';
-import { PetFlag, PetLevel, eggDestination, petModelIndex, petMoverId } from './pets/raisedPet';
+import { PET_WALK_ANI_SPEED, PetFlag, PetLevel, eggDestination, petModelIndex, petMoverId, withOwnerWalk } from './pets/raisedPet';
 import { PARTS_RIDE } from './sim/constants';
 import type { FlightRide } from './sim/flight';
 import type { SimMover } from './sim/moverRules';
@@ -1550,6 +1550,7 @@ export class WorldState {
     mover.petOwner = owner.objectId;
     mover.speedOwner = () => this.byId.get(owner.objectId);
     mover.ai = () => this.eggAi(mover);
+    mover.act.walkAniSpeed = PET_WALK_ANI_SPEED; // CUSTOM (pet walk)
     this.byId.set(objectId, mover);
     this.pendingAdded.push(mover);
     pet.moverId = objectId;
@@ -1586,13 +1587,15 @@ export class WorldState {
 
   /**
    * `CAIEgg::MoveProcessIdle` (`pet.cpp:493-570`), each step after the pet's `ProcessMove`: nothing for a dead or flying
-   * pet; else to the side of the owner nearer it, once more than 1 m away (`eggDestination`), with `MoveToDst`'s
-   * `SetDestPos( vDst, true, FALSE )` and `m_nCorr = -1` (:477-483). An owner out of view leaves it be (the C++ would read
-   * through the NULL; the owner's DEL_OBJ takes the pet first).
+   * pet; else (CUSTOM, pet walk: the owner's walk mode copied, `withOwnerWalk`) to the side of the owner nearer it, once
+   * more than 1 m away (`eggDestination`), with `MoveToDst`'s `SetDestPos( vDst, true, FALSE )` and `m_nCorr = -1`
+   * (:477-483). An owner out of view leaves it be (the C++ would read through the NULL; the owner's DEL_OBJ takes the
+   * pet first).
    */
   private eggAi(pet: Mover): void {
     const owner = pet.petOwner === undefined ? undefined : this.byId.get(pet.petOwner);
     if (owner === undefined || isDie(pet) || (pet.act.state & ObjSta.DMG_FLY_ALL) !== 0) return;
+    pet.act.stateFlag = withOwnerWalk(pet.act.stateFlag, owner.act.stateFlag); // CUSTOM (pet walk): walks with a walking owner
     const { pos, angle } = owner.act.body;
     const to = eggDestination({ pos, angle, angleX: owner.act.angleX }, pet.act.body.pos, this.ground.terrainHeight(pos[0], pos[2]) ?? 0);
     if (to === null) return;
