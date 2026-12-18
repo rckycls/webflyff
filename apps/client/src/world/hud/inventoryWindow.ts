@@ -32,6 +32,9 @@ const PERIN_PENYA = 100_000_000;
 /** `CItemElem::expired` (`m_byFlag`, `_Common/Item.h:119`). */
 const ITEM_EXPIRED = 0x01;
 
+/** custom (owner 2026-12-17): the fashion slots' names (PARTS_HAT, _CLOTH, _GLOVE, _BOOTS: 26 to 29) for their checks. */
+const FASHION_NAMES = ['hat', 'cloth', 'glove', 'boots'] as const;
+
 /** Piece 7 M5: a ride's prop (`PARTS_RIDE` with flight columns). */
 const isRideProp = (prop: WebItemProp | undefined): boolean => prop !== undefined && isRide(prop);
 
@@ -73,6 +76,8 @@ export interface InventoryActions {
    * count left today (vipBagUses.ts): a number, null for no limit, undefined while not known (no count named).
    */
   vip?: { level(): number; sort(): void; perin(): void; usesLeft?(button: VipBagButton): number | null | undefined };
+  /** custom (owner 2026-12-17): the check in the top right corner of each fashion slot: whether that part is drawn, and its choice. */
+  fashion?: { shown(part: number): boolean; set(part: number, on: boolean): void };
   /** 2026-11-09 (pets R2): the own player has the buff, for the tooltips that ask (PutPetFeedPocket). */
   hasBuff?(buffType: number, id: number): boolean;
   /** 2026-11-20 (mouse-drag-ui): a line in the system messages (`PutString( prj.GetText( tid ) )`). */
@@ -520,6 +525,21 @@ export class InventoryWindow {
         if (isRideProp(prop)) this.actions.land?.(item.objectId); else this.actions.equip(item.objectId);
       });
       equipment.append(cell);
+    }
+    // custom (owner 2026-12-17, "per part at the top right corner of each box"): a check in the top right corner of each
+    // fashion slot (hat, cloth, glove, boots); off, that part is not drawn on any player
+    const fashion = this.actions.fashion;
+    if (fashion) {
+      for (const [part, x, y, size] of slots as Array<[number, number, number, number]>) {
+        if (part < 26 || part > 29) continue;
+        const box = this.doc.createElement('input'); box.type = 'checkbox'; box.className = 'inventory-fashion-check';
+        box.checked = fashion.shown(part); box.dataset.fashionPart = String(part);
+        const name = FASHION_NAMES[part - 26]!;
+        box.title = `Show ${name}`; box.setAttribute('aria-label', `Show fashion ${name}`);
+        Object.assign(box.style, { left: `${x + size - 13}px`, top: `${y + 1}px` });
+        box.addEventListener('change', () => fashion.set(part, box.checked));
+        equipment.append(box);
+      }
     }
     scroll.append(grid);
     if (this.mobile) {

@@ -1,15 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { WornPart } from '@flyffweb/protocol';
 import { GAME_DATA_KEYS } from '@flyffweb/formats';
 import type { WebItemModel, WebItemProp, WebMover } from '@flyffweb/formats';
 import { DEFAULT_MALE, partKey } from '@flyffweb/scene';
 import { loadGameData } from '../src/world/gameData';
 import { heldModels, isWingCape, lookOf } from '../src/world/render/looks';
+import { fashionShown, setFashionShown } from '../src/world/render/fashionView';
 import { catalogFiles } from './helpers/gameDataFiles';
 import { MI_FEMALE, MI_MALE, addedNpc, addedPlayer, gameDataOf, moverFrom, webMoverOf } from './helpers/movers';
 
 /** `PARTS_*` (`Resource/defineNeuz.h:24-61`). */
-const PARTS = { HEAD: 0, HAIR: 1, UPPER: 2, LOWER: 3, HAND: 4, FOOT: 5, CAP: 6, CLOAK: 8, LWEAPON: 9, RWEAPON: 10, SHIELD: 11, HAT: 26, CLOTH: 27, CLOAK2: 30 };
+const PARTS = { GLOVE: 28, HEAD: 0, HAIR: 1, UPPER: 2, LOWER: 3, HAND: 4, FOOT: 5, CAP: 6, CLOAK: 8, LWEAPON: 9, RWEAPON: 10, SHIELD: 11, HAT: 26, CLOTH: 27, CLOAK2: 30 };
 /** `IK3_*` (`Resource/defineItemkind.h`): a sword, a knuckle, a yoyo, a bow and a shield. */
 const IK3 = { SWD: 2, KNUCKLEHAMMER: 5, YOYO: 11, BOW: 12, SHIELD: 16, CLOAK: 24 };
 /** NULL_ID, `=` in propItem.txt: no `dwExclusive` or `dwBasePartsIgnore`. */
@@ -517,5 +518,35 @@ describe('wing capes (2026-11-17)', () => {
     const cloth = lookOf(player([worn(PARTS.CLOAK, 4761)]), data);
     expect(cloth?.held.back).toBeUndefined();
     expect(cloth?.parts).toContain('models/part_mcloakmonkey.glb');
+  });
+});
+
+describe('custom (owner 2026-12-17): a fashion part\'s check off', () => {
+  afterEach(() => { for (const part of [26, 27, 28, 29]) setFashionShown(part, true); });
+  const dressed = [worn(PARTS.UPPER, 700), worn(PARTS.CAP, 711), worn(PARTS.HAT, 731), worn(PARTS.CLOTH, 720), worn(PARTS.CLOAK2, 800)];
+
+  it('only that part is as empty: the armour under it shows, the other fashion stays', () => {
+    setFashionShown(PARTS.HAT, false);
+    const parts = lookOf(player(dressed), data)?.parts ?? [];
+    expect(parts).toContain('models/part_mcap02cap.glb');
+    expect(parts).not.toContain('models/part_mhat02hat.glb');
+    expect(parts).toContain('models/part_mfas01cloth.glb');
+    expect(parts).toEqual(lookOf(player(dressed.filter((w) => w.part !== PARTS.HAT)), data)?.parts);
+  });
+
+  it('every part off is the armour alone; the choice is kept, and on again the fashion shows as before', () => {
+    setFashionShown(PARTS.HAT, false); setFashionShown(PARTS.CLOTH, false);
+    expect(fashionShown(PARTS.HAT)).toBe(false);
+    expect(fashionShown(PARTS.GLOVE)).toBe(true);
+    const parts = lookOf(player(dressed), data)?.parts ?? [];
+    expect(parts).toContain('models/part_mmer01upper.glb');
+    setFashionShown(PARTS.HAT, true); setFashionShown(PARTS.CLOTH, true);
+    expect(lookOf(player(dressed), data)?.parts).toContain('models/part_mhat02hat.glb');
+  });
+
+  it('an NPC is not touched', () => {
+    setFashionShown(PARTS.HAT, false);
+    const npc = moverFrom(addedNpc(2, MI_MALE, { worn: [worn(PARTS.HAT, 731)] }), data);
+    expect(lookOf(npc, data)?.parts).toContain('models/part_mhat02hat.glb');
   });
 });

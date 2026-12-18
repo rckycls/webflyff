@@ -571,3 +571,33 @@ describe('inventory window', () => {
     ui.dispose(); world.remove(); slot.remove(); elsewhere.remove();
   });
 });
+
+describe('custom (owner 2026-12-17): the fashion slots\' checks', () => {
+  const open = (fashion?: { shown(part: number): boolean; set(part: number, on: boolean): void }): InventoryWindow => {
+    const own = newVagrant();
+    const ui = new InventoryWindow({ url: () => '', sheets: null }, ownGameData(), {
+      use: vi.fn(), equip: vi.fn(), drop: vi.fn(), move: vi.fn(), shortcut: vi.fn(), ...(fashion ? { fashion } : {}),
+    });
+    document.body.append(ui.frame.element); ui.toggle(own);
+    ui.frame.open({ x: 0, y: 0 }); ui.update(own);
+    return ui;
+  };
+  const checks = (ui: InventoryWindow): HTMLInputElement[] => [...ui.frame.element.querySelectorAll<HTMLInputElement>('input.inventory-fashion-check')];
+
+  it('has a check for each of the four fashion slots, each with its own choice, and sends a change of that one', () => {
+    const set = vi.fn();
+    const ui = open({ shown: (part) => part !== 27, set });
+    const boxes = checks(ui);
+    expect(boxes.map((box) => box.dataset.fashionPart)).toEqual(['26', '27', '28', '29']);
+    expect(boxes.map((box) => box.checked)).toEqual([true, false, true, true]);
+    // in the top right corner of the slot's box (the equipment panel's slots are at left 52, 82, 114, 144; top 210; 31 px)
+    expect(boxes[0]!.style.left).toBe('70px');
+    expect(boxes[0]!.style.top).toBe('211px');
+    boxes[2]!.checked = false; boxes[2]!.dispatchEvent(new Event('change'));
+    expect(set).toHaveBeenCalledWith(28, false);
+  });
+
+  it('is not there for a window without the choice', () => {
+    expect(checks(open())).toHaveLength(0);
+  });
+});
