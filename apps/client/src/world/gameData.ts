@@ -37,6 +37,7 @@ import { withVoteScrolls } from './items/voteScrolls';
 import { withQuizGacha } from './items/quizGacha';
 import { withStarterBlinkwings } from './items/starterBlinkwings';
 import { withCustomSkillTimes } from './skills/customSkillTimes';
+import { withCustomItemTime } from './items/customItemTimes'; // custom (owner 2026-12-19): the Scroll of Velocity lasts 30 minutes
 import { withHideSeekBoxes } from './items/hideSeekBoxes'; // custom (owner 2026-12-07): Hide and Seek's prizes
 import { withStallKeepers } from './items/stallKeepers'; // custom (owner 2026-12-16, vendor-stall)
 import { withNewScrolls } from './items/newScrolls'; // custom (owner 2026-12-07): Triple Awakening, Greater Smelting
@@ -152,7 +153,7 @@ const withLaterColumns = (mover: WebMover): WebMover => ({
  * An item of an itemProps.json from before the converter kept `packMax` (`dwPackMax`) lacks it: it reads as 1, one to a
  * slot, so the task bar counts nothing and keeps no item id for it.
  */
-const withPackMax = (prop: WebItemProp): WebItemProp => ({ ...prop, packMax: prop.packMax ?? 1 });
+const withPackMax = (prop: WebItemProp): WebItemProp => withCustomItemTime({ ...prop, packMax: prop.packMax ?? 1 });
 
 /** A job of a jobs.json from before the converter kept the job's name (etc.inc) lacks it: it reads as no name. */
 const withTitle = (job: WebJob): WebJob => ({ ...job, title: job.title ?? '' });
