@@ -45,6 +45,8 @@ export const PacketType = {
   /** custom (owner 2026-11-19, VIP perks): the bag's VIP buttons (world/vipBag.ts; outer repo patch 2026-11-19-vip-bag-buttons). */
   VIP_SORT_INVENTORY: 0x8fff0102,
   VIP_PERIN_CONVERT: 0x8fff0103,
+  /** custom (owner 2026-12-18): Lock Item (world/itemLock.ts; outer repo patch 2026-12-18-item-lock). */
+  ITEM_LOCK: 0x8fff01c0,
   /**
    * custom (owner 2026-11-19): Bozman's Craft Card (world/craftCard.ts). Not in V15: added by the outer repo's
    * patches/2026-11-19-craft-card.patch (`PACKETTYPE_CRAFT_CARD`, `CDPSrvr::OnCraftCard`).

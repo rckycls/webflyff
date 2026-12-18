@@ -19,7 +19,7 @@ import { isRide } from '../items/rideItems';
 import { gearRarity } from '../items/gearRarity';
 import { itemIconOf, itemName } from '../pets/petStatus';
 import type { WebItemProp } from '@flyffweb/formats';
-import { BAG_PLACES } from '@flyffweb/protocol';
+import { BAG_PLACES, ITEM_LOCKED } from '@flyffweb/protocol';
 import type { InventoryItem } from '@flyffweb/protocol';
 import vipPerinIcon from '../../icons/vip_perin.svg';
 import vipSortIcon from '../../icons/vip_sort.svg';
@@ -34,6 +34,12 @@ const ITEM_EXPIRED = 0x01;
 
 /** custom (owner 2026-12-17): the fashion slots' names (PARTS_HAT, _CLOTH, _GLOVE, _BOOTS: 26 to 29) for their checks. */
 const FASHION_NAMES = ['hat', 'cloth', 'glove', 'boots'] as const;
+
+/** custom (owner 2026-12-18, Lock Item): the item's flag byte has the lock bit (the World's `CItemElem::locked`). */
+export const isItemLocked = (item: InventoryItem | undefined): boolean => item !== undefined && ((item.flag ?? 0) & ITEM_LOCKED) !== 0;
+
+/** custom (owner 2026-12-18): what a refused sale, drop or delete says (the World says the same). */
+export const LOCKED_ITEM_TEXT = 'That item is locked.';
 
 /** Piece 7 M5: a ride's prop (`PARTS_RIDE` with flight columns). */
 const isRideProp = (prop: WebItemProp | undefined): boolean => prop !== undefined && isRide(prop);
@@ -52,6 +58,8 @@ export interface InventoryActions {
    * tapped takes it as `shortcut` would (`TaskBar.pickItem`); a press elsewhere than in `within` (the bag) lets it go.
    */
   pickShortcut?(id: number, within: Element): void;
+  /** custom (owner 2026-12-18, Lock Item): lock or unlock a bag item (the World keeps the lock in the item's flag byte). */
+  lock?(id: number, on: boolean): void;
   /**
    * 2026-11-05: the upgrade cursor (items/upgradeCursor.ts): whether it is on, the item its wait is for, a bag item
    * clicked as its target (true when taken), and its cancel (a right click, the bag closing).
@@ -446,11 +454,18 @@ export class InventoryWindow {
       } else if (item) cell.append('?');
       if (item) { const count = this.doc.createElement('span'); count.textContent = String(item.count - (this.actions.reservedCount?.(id) ?? 0)); cell.append(count); }
       if (locked) { const lock = this.doc.createElement('i'); lock.className = 'inventory-lock'; lock.setAttribute('aria-hidden', 'true'); cell.append(lock); }
+      // custom (owner 2026-12-18, Lock Item): a locked item shows a lock at half strength over its icon, enough to see it without hiding the item
+      if (isItemLocked(item)) {
+        cell.classList.add('is-item-locked');
+        const mark = this.doc.createElement('i'); mark.className = 'inventory-itemlock'; mark.setAttribute('aria-hidden', 'true'); cell.append(mark);
+        cell.setAttribute('aria-label', `${cell.getAttribute('aria-label') ?? ''}, locked item`);
+      }
       cell.addEventListener('click', (event) => {
         // 2026-11-05: in the upgrade mode a click is its target's (CWndItemCtrl::OnLButtonDown); an empty cell does nothing
         if (this.actions.upgrade?.active() === true) { if (item) this.actions.upgrade.pick(id); return; }
         // custom (2026-11-29): with the bag's Select on, a tap ticks the item for the shop's Sell
-        if (this.bulkSell?.on() === true) { if (item) this.bulkSell.tick(id); return; }
+        if (this.bulkSell?.on() === true) { if (item) { if (isItemLocked(item)) this.actions.notice?.(LOCKED_ITEM_TEXT); else this.bulkSell.tick(id); } return; }
+        if (this.shopSelect && isItemLocked(item)) { this.actions.notice?.(LOCKED_ITEM_TEXT); return; }
         if (this.shopSelect) { this.selected = item ? id : null; this.actionsOpen = false; this.drawDetails(); this.shopSelect(item ? id : -1); return; }
         // 2026-12-02: with Shift held (a tablet's keyboard), as a drop with it (Shining Oricalkum: the whole row)
         if (this.mobile && item && this.trade?.active() === true && this.trade.card?.() !== true) { if (!held) this.trade.tapItem(id, event.shiftKey); return; }
@@ -461,6 +476,13 @@ export class InventoryWindow {
         this.drawDetails();
       });
       this.hoverItem(cell, item?.objectId);
+      // custom (owner 2026-12-18, Lock Item): on a PC a right click on a bag item locks or unlocks it (not while the upgrade cursor is on)
+      cell.addEventListener('contextmenu', (event) => {
+        if (this.mobile || !item || this.actions.lock === undefined || this.actions.upgrade?.active() === true) return;
+        if (own.equipmentObjectIds.includes(id) || held) return;
+        event.preventDefault();
+        this.actions.lock(id, !isItemLocked(item));
+      });
       cell.addEventListener('dblclick', (event) => {
         event.preventDefault();
         if (!item || this.mobile || this.shopSelect) return;
@@ -770,6 +792,13 @@ export class InventoryWindow {
     const close = this.doc.createElement('button'); close.type = 'button'; close.className = 'inventory-details-close';
     close.textContent = '×'; close.setAttribute('aria-label', 'Close item details');
     close.addEventListener('click', () => { this.actionsOpen = false; this.drawDetails(); }); details.append(close);
+    // custom (owner 2026-12-18, Lock Item): Lock / Unlock under the item's card, for a bag item (not a worn one, not one a window holds)
+    const lockable = this.actions.lock !== undefined && !own.equipmentObjectIds.includes(item.objectId) && this.actions.held?.(item.objectId) !== true;
+    const lockButton = (el: HTMLButtonElement): void => {
+      const now = isItemLocked(item);
+      el.type = 'button'; el.dataset.itemAction = now ? 'unlock-item' : 'lock-item'; el.textContent = now ? 'Unlock' : 'Lock';
+      el.addEventListener('click', () => { el.blur(); this.actions.lock?.(item.objectId, !now); });
+    };
     if (this.mobile) {
       // 2026-12-03 (owner: "Inventory tool tip cannot close and going over the screen"): the buttons in a row of their own
       // at the card's foot, under its text, which scrolls when the card would be taller than the bag (the CSS)
@@ -806,8 +835,14 @@ export class InventoryWindow {
         // usable one (the move the server allows), when there is one
         const place = own.inventorySlots.indexOf(item.objectId), free = own.firstFreeUsablePlace();
         if (own.isLockedPlace(place) && free >= 0) button('unlock', 'Move out', () => this.actions.move(place, free));
+        if (lockable) { const el = this.doc.createElement('button'); lockButton(el); el.disabled = own.hp <= 0; actions.append(el); }
         button('drop', 'Drop', () => this.requestDrop(item.objectId));
       }
+    } else if (lockable) {
+      // a PC's card goes when the pointer leaves the cell, so no button on it: the right click does it, and the card says so
+      const hint = this.doc.createElement('p'); hint.className = 'inventory-lock-hint';
+      hint.textContent = isItemLocked(item) ? 'Right-click to unlock' : 'Right-click to lock';
+      details.append(hint);
     }
     this.showDetails(own, item, details);
   }
@@ -918,6 +953,7 @@ export class InventoryWindow {
     const own = this.own, item = own?.inventory?.get(id);
     if (!own || !item || own.equipmentObjectIds.includes(id) || own.hp <= 0) return;
     this.actionsOpen = false; this.drawDetails();
+    if (isItemLocked(item)) { this.actions.notice?.(LOCKED_ITEM_TEXT); return; } // custom (owner 2026-12-18, Lock Item)
     const limit = this.actions.dropLimit?.() ?? null;
     if (limit !== null) { this.actions.say?.(limit); return; }
     const start = dropStart(item, this.data.itemProps.get(item.itemId), this.actions.held?.(id) === true);

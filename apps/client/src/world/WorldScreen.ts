@@ -156,7 +156,7 @@ import { PhoneItemCard } from './hud/phoneItemCard';
 import type { CardButton } from './hud/phoneItemCard';
 import type { TooltipContext } from './items/itemTooltip';
 import { TaxBook, tooltipTax } from './items/tax'; // 2026-11-15, item tooltip gaps
-import { InventoryWindow } from './hud/inventoryWindow';
+import { InventoryWindow, LOCKED_ITEM_TEXT, isItemLocked } from './hud/inventoryWindow';
 import { VipBagUsesLeft } from './hud/vipBagUses';
 import { ChatWindow } from './hud/chatWindow';
 import { NeuzChat } from './hud/neuzChat';
@@ -3003,6 +3003,8 @@ export class WorldScreen {
       shortcut: (id, slot) => taskBar.setInventoryShortcut(id, slot),
       // 2026-11-12: the phone's Task bar button: the next item slot tapped takes the item (ADDITEMTASKBAR, as the drag)
       pickShortcut: (id, within) => taskBar.pickItem(id, within),
+      // custom (owner 2026-12-18, Lock Item): the bag's Lock / Unlock; a locked item is not sold at a shop (the World refuses too)
+      lock: (id, on) => this.session.sendItemLock(id, on),
     }, doc);
     this.inventoryWindow = inventoryWindow;
     // 2026-11-09 (pets R2): the raised pet's status window (CWndPetStatus) and its portrait
@@ -3141,12 +3143,12 @@ export class WorldScreen {
       // 2026-11-15: the Red Chip merchant's buy (SendBuyChipItem, WndShop.cpp:649-655, the same sound)
       buyChip: (tab, id, count, itemId) => { this.sounds?.shop(); session.sendBuyChipItem(tab, id, count, itemId); },
       // custom (2026-11-29, bulk sell): a bulk sale's stacks after the first are quiet (one trade sound for the sale)
-      sell: (id, count, quiet) => { if (quiet !== true) this.sounds?.shop(); session.sendSellItem(id, count); },
+      sell: (id, count, quiet) => { if (this.lockedItemRefused(id)) return; if (quiet !== true) this.sounds?.shop(); session.sendSellItem(id, count); },
       // custom (owner 2026-12-01): Shop Buyback: the list asked when a shop opens; a buy-back, with the trade sound
       buybackList: () => session.sendShopBuybackList(),
       buyback: (key) => { this.sounds?.shop(); session.sendShopBuyback(key); },
       // custom (owner 2026-12-08): Quick Sell's sale and buy-back, with the same sounds, no vendor NPC
-      quickSell: (id, count, quiet) => { if (quiet !== true) this.sounds?.shop(); session.sendQuickSell(id, count); },
+      quickSell: (id, count, quiet) => { if (this.lockedItemRefused(id)) return; if (quiet !== true) this.sounds?.shop(); session.sendQuickSell(id, count); },
       quickBuyback: (key) => { this.sounds?.shop(); session.sendQuickBuyback(key); },
       alert: (text) => { if (text !== '' && this.messageBox?.isOpen !== true) this.messageBox?.open(text, 'ok', () => {}); },
       confirm: (text, ok) => { if (this.messageBox?.isOpen !== true) this.messageBox?.open(text, 'okCancel', ok); },
@@ -4621,6 +4623,13 @@ export class WorldScreen {
     if (count > 0) this.bagReserved.set(objectId, count);
     else this.bagReserved.delete(objectId);
     if (this.own) this.inventoryWindow?.update(this.own, true);
+  }
+
+  /** custom (owner 2026-12-18, Lock Item): a bag item the owner locked is not sold: said once, and true. */
+  private lockedItemRefused(id: number): boolean {
+    if (!isItemLocked(this.own?.inventory?.get(id))) return false;
+    this.hud?.messages.add(LOCKED_ITEM_TEXT, this.data?.texts.get('TID_GAME_LACKSPACE')?.color ?? 0xffffffff);
+    return true;
   }
 
   /**

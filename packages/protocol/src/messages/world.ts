@@ -347,6 +347,7 @@ export type WorldPacket =
   | { type: 'petFilter'; lo: number; hi: number }
   /** custom (owner 2026-11-19, VIP perks): the bag's VIP buttons (world/vipBag.ts), no body. */
   | { type: 'vipSortInventory' | 'vipPerinConvert' }
+  | { type: 'itemLock'; id: number; on: boolean } // custom (owner 2026-12-18)
   | { type: 'transformItem'; transform: number; parts: Array<{ objectId: number; count: number }> }
   | { type: 'setPlayerName'; playerId: number; name: string }
   | { type: 'enchant' | 'piercing' | 'randomScroll'; targetId: number; materialId: number }
@@ -723,6 +724,10 @@ function decodeClientPacket(r: ArReader): WorldPacket {
     case PacketType.VIP_SORT_INVENTORY: case PacketType.VIP_PERIN_CONVERT: // custom (owner 2026-11-19, VIP perks)
       r.expectEnd();
       return { type: packetType === PacketType.VIP_SORT_INVENTORY ? 'vipSortInventory' : 'vipPerinConvert' };
+    case PacketType.ITEM_LOCK: { // custom (owner 2026-12-18)
+      const id = r.u8(), on = r.u8() !== 0; r.expectEnd();
+      return { type: 'itemLock', id, on };
+    }
     case PacketType.PARTY_PUBLIC: case PacketType.PARTY_FINDER: case PacketType.PARTY_FINDER_JOIN: // custom (owner 2026-11-30)
       return readPartyFinderPacket(packetType, r);
     case PacketType.GUILD_PUBLIC: case PacketType.GUILD_FINDER: case PacketType.GUILD_FINDER_JOIN: // custom (owner 2026-11-30)

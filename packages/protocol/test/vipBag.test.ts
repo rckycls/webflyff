@@ -3,7 +3,7 @@
 // answers a sort with SNAPSHOTTYPE_VIP_INVENTORY_SORT 0x8870: a BYTE count, then each bag slot's object id (m_apIndex).
 import { describe, expect, it } from 'vitest';
 import { encodeBundle } from '@flyffweb/testkit';
-import { ArReader, ArWriter, PacketType, WORLD_READERS, decodeWorldPacket, encodeVipPerinConvert, encodeVipSortInventory, readBundle } from '../src';
+import { ArReader, ArWriter, PacketType, WORLD_READERS, decodeWorldPacket, encodeItemLock, encodeVipPerinConvert, encodeVipSortInventory, readBundle } from '../src';
 
 const body = (bytes: Uint8Array, type: number): ArReader => {
   const r = new ArReader(bytes);
@@ -48,5 +48,17 @@ describe('the VIP bag buttons', () => {
       { type: 'vipBagUses', sort: 3, perin: 0, resetSec: 4_000 },
       { type: 'vipBagUses', sort: null, perin: null, resetSec: 86_399 },
     ]);
+  });
+});
+
+// custom (owner 2026-12-18, "Add inventory lock item"): the outer repo's patches/2026-12-18-item-lock.patch
+describe('Lock Item', () => {
+  it('sends the bag item\'s id and 1 to lock, 0 to unlock', () => {
+    expect(PacketType.ITEM_LOCK).toBe(0x8fff01c0);
+    const lock = body(encodeItemLock(37, true), 0x8fff01c0);
+    expect([lock.u8(), lock.u8()]).toEqual([37, 1]);
+    lock.expectEnd();
+    expect(decodeWorldPacket(encodeItemLock(5, false))).toEqual({ type: 'itemLock', id: 5, on: false });
+    expect(decodeWorldPacket(encodeItemLock(5, true))).toEqual({ type: 'itemLock', id: 5, on: true });
   });
 });
