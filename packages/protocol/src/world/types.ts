@@ -24,6 +24,7 @@ import type { PostMessage } from './post';
 import type { LordMessage } from './lord';
 import type { HonorMessage } from './honor';
 import type { HpLayerMessage } from './hpLayer';
+import type { RunSpeedMessage } from './runSpeed';
 import type { TaxMessage } from './tax';
 import type { CoupleMessage } from './couple'; // 2026-11-15 (social)
 import type { DuelMessage } from './duel'; // 2026-11-15 (social)
@@ -44,7 +45,7 @@ import type { HideSeekMessage } from './hideSeek'; // custom (owner 2026-12-07)
 import type { XmasMessage } from './xmas'; // custom (owner 2026-12-12/13)
 
 export type WorldMessage = ChatMessage | NpcMessage | ShopMessage | QuestMessage | PetMessage | FriendMessage | TradeMessage | VendorMessage
-  | GuildMessage | GuildDirectMessage | BankMessage | GuildBankMessage | HousingMessage | GuildHouseMessage | PostMessage | LordMessage | HonorMessage | HpLayerMessage
+  | GuildMessage | GuildDirectMessage | BankMessage | GuildBankMessage | HousingMessage | GuildHouseMessage | PostMessage | LordMessage | HonorMessage | HpLayerMessage | RunSpeedMessage
   | TaxMessage | CraftCardMessage | PartyFinderMessage | GuildFinderMessage | ShopBuybackMessage | DungeonMessage | PetFilterSavedMessage | AssistMessage
   | HideSeekMessage | XmasMessage | GuildBuffMessage | StallMessage
   | CoupleMessage | DuelMessage | GuildCombatMessage | PocketMessage | QueryEquipMessage | VipBagMessage

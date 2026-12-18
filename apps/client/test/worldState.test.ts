@@ -297,6 +297,22 @@ describe('flight in the world (Piece 7 M5)', () => {
     expect(world.movers.get(2)!.act.body.speed).toBe(base);
   });
 
+  it('2026-12-19: another player runs at the World\'s number (runSpeed), mount and all, not the table\'s', () => {
+    const { world } = newWorld(ownGameData());
+    add(world, playerOf(1, 'Fast'));
+    const other = world.movers.get(1)!;
+    const base = other.act.body.speed;
+    world.apply(1, { type: 'runSpeed', speed: 0.35 });
+    expect(other.act.body.speed).toBe(Math.fround(0.35));
+    // the World's number has the mount's DST_SPEED in it: the buff adds nothing on top, and its end keeps the number
+    world.apply(1, { type: 'setSkillState', targetId: 1, buffType: 0, id: 20270, level: 1, time: 999_999_999 });
+    expect(other.act.body.speed).toBe(Math.fround(0.35));
+    world.apply(1, { type: 'removeSkillInfluence', buffType: 0, id: 20270 });
+    expect(other.act.body.speed).toBe(Math.fround(0.35));
+    world.apply(1, { type: 'runSpeed', speed: base });
+    expect(other.act.body.speed).toBe(base);
+  });
+
   it('another player taking off and landing (DOEQUIP part 13) flies and lands it', () => {
     const { world } = newWorld(flightData());
     add(world, playerOf(1, 'Other', { pos: [100, 0, 100] }));

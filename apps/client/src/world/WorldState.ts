@@ -34,13 +34,13 @@ import { mountItemOf, mountedSpeed } from './mount/groundMount';
 const f32 = Math.fround;
 
 /**
- * 2026-11-18 (ground mount, `mount/groundMount.ts`): another player's run, with the mount's DST_SPEED while it has the
- * mount's buff, as Neuz's `GetSpeed` counts a buff's parameters for every mover. The own run is the server's
- * (SETDESTPARAM and the profile's speed).
+ * Another player's run. The World's number once it came (2026-12-19, `runSpeed`: every DST_SPEED in it, the mount's too,
+ * so nothing is added to it). Before that (2026-11-18, ground mount) the table's, with the mount's DST_SPEED while it has
+ * the mount's buff. The own run is the server's too (`syncOwnRun`).
  */
-function syncMountSpeed(m: Mover): void {
+function syncOtherRun(m: Mover): void {
   if (m.isSelf || m.added.player === undefined) return;
-  m.act.body.speed = mountedSpeed(m.baseSpeed, mountItemOf(m.buffs));
+  m.act.body.speed = m.serverRun ?? mountedSpeed(m.baseSpeed, mountItemOf(m.buffs));
 }
 
 /** 2026-12-03 (skill-states): `RANK_MIDBOSS`, `RANK_SUPER` (`Resource/defineAttribute.h:163-165`): no stun takes them. */
@@ -135,6 +135,8 @@ export interface Mover extends SimMover {
   /** Piece 7 M2: the buffs on the mover (`m_buffs`), and its speed before `DST_SPEED` (`m_fSpeed` times its factor). */
   buffs: MoverBuffs;
   baseSpeed: number;
+  /** Another player's run as the World has it (`runSpeed`, 2026-12-19); none until it came. */
+  serverRun?: number;
   /** Piece 7 M3: `m_dwStateMode`, a player's from its ADD_OBJ, then STATEMODE's (`OnStateMode`, `DPClient.cpp:12381-12440`). */
   stateMode: number;
   /**
@@ -734,12 +736,12 @@ export class WorldState {
       case 'setSkillState': { // OnSetSkillState (:14158-14181): AddBuff on the target, its stats the server's to send
         const target = this.byId.get(message.targetId);
         target?.buffs.add(message.buffType, message.id, message.level, message.time, this.nowMs());
-        if (target !== undefined) syncMountSpeed(target); // 2026-11-18 (ground mount)
+        if (target !== undefined) syncOtherRun(target); // 2026-11-18 (ground mount)
         break;
       }
       case 'removeSkillInfluence': // :14993-15003
         m.buffs.remove(message.buffType, message.id);
-        syncMountSpeed(m); // 2026-11-18 (ground mount)
+        syncOtherRun(m); // 2026-11-18 (ground mount)
         break;
       case 'stateMode': // Piece 7 M3, OnStateMode (:12381-12440): the mode, and ON's ready effect
         m.stateMode = message.mode;
@@ -768,9 +770,14 @@ export class WorldState {
         m.added.index = m.added.player.sex === 0 ? MI_MALE_INDEX : MI_FEMALE_INDEX;
         m.added.scale = 1;
         break;
+      case 'runSpeed': // custom (owner 2026-12-19): the World's run of another player
+        if (m.isSelf) break; // the own one is HIGH_RATE_STATS'
+        m.serverRun = f32(message.speed);
+        syncOtherRun(m);
+        break;
       case 'removeAllSkillInfluence': // :15005-15010
         m.buffs.removeCommon();
-        syncMountSpeed(m); // 2026-11-18 (ground mount)
+        syncOtherRun(m); // 2026-11-18 (ground mount)
         break;
       case 'setDestParam': // :3266-3301: the own numbers' buff layer; DST_SPEED the own run
       case 'resetDestParam':
@@ -1128,7 +1135,7 @@ export class WorldState {
       ));
       this.syncOwnRun(mover);
     }
-    syncMountSpeed(mover); // 2026-11-18 (ground mount): another player that comes in mounted
+    syncOtherRun(mover); // 2026-11-18 (ground mount): another player that comes in mounted
     this.applyAddedStates(mover, prop?.rank ?? 0);
     act.findMover = (id) => this.byId.get(id)?.act;
     act.hitPoint = () => mover.hp;
@@ -1293,7 +1300,7 @@ export class WorldState {
     m.act.body.returning = !m.added.isPlayer && m.speedFactor > 1.9;
     m.act.body.speed = m.baseSpeed;
     if (m.isSelf) this.syncOwnRun(m);
-    else syncMountSpeed(m);
+    else syncOtherRun(m);
   }
 
   /**
