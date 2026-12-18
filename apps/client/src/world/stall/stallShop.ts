@@ -2,7 +2,7 @@
 // seller of a shop is), today's shop window in a buyer's view with Buy and Add Offer, "Set up stall" from the shop's
 // registering view, and My Stall. The World decides everything; this only asks and shows.
 
-import { BAG_PLACES } from '@flyffweb/protocol';
+import { BAG_PLACES, VIP_STALL_HOURS, VIP_STALL_SLOTS } from '@flyffweb/protocol';
 import type { InventoryItem, MyStall, StallFigure, StallGood, StallMessage, StallOp } from '@flyffweb/protocol';
 import type { Vec3 } from '@flyffweb/formats';
 import type { UiArt } from '../hud/art';
@@ -24,9 +24,9 @@ import {
 import type { Mover } from '../WorldState';
 import type { StallBook } from './stallBook';
 
-/** The slots and the hours a day of VIP 0 to 4; 0 hours is no limit. */
-const SLOTS: readonly number[] = [0, 4, 8, 12, 20];
-const HOURS: readonly number[] = [0, 10, 14, 18, 0];
+/** The slots and the hours a day of VIP 0 to 4; 0 hours is no limit (shared with the VIP page). */
+const SLOTS: readonly number[] = VIP_STALL_SLOTS;
+const HOURS: readonly number[] = VIP_STALL_HOURS;
 
 /** What the stall asks of the world screen. */
 export interface StallHost {

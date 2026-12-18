@@ -2,7 +2,10 @@
 // (docs/superpowers/specs/2026-11-19-vip-perks-design.md §6). The shop discount and the death rule are the shared numbers
 // (packages/protocol vipPerks.ts, the World server's VipPerks.h); the Auto Play hours come with the tiers from the site.
 
-import { VIP_SHOP_PERCENT, vipAssistMinuteCost, vipBagDailyUses, vipDeathExpFactor, vipPetFeedEnergy, vipPetFreeFeedBag, vipPetHungerSlow, vipTeleportCost } from '@flyffweb/protocol';
+import {
+  VIP_CHEST_PEEKS, VIP_CHEST_SHOW_FROM, VIP_DAILY_DUNGEON_RUNS, VIP_SHOP_PERCENT, VIP_STALL_HOURS, VIP_STALL_SLOTS, VIP_WEEKLY_DUNGEON_RUNS,
+  vipAssistMinuteCost, vipBagDailyUses, vipDeathExpFactor, vipPetFeedEnergy, vipPetFreeFeedBag, vipPetHungerSlow, vipTeleportCost,
+} from '@flyffweb/protocol';
 
 const STARS = ['Bronze', 'Silver', 'Gold', 'Purple'];
 
@@ -22,6 +25,9 @@ export function tierPerks(level: number, autoPlayHours: number | null): string[]
     ...(death === 0 ? ['No EXP lost on death'] : death < 1 ? ['Half EXP lost on death'] : []),
     // custom (owner 2026-12-08, "Make stat pets feeding easier for VIPs")
     ...(vipPetFreeFeedBag(level) ? [petLine(level)] : []),
+    // custom (owner 2026-12-08 ... 12-19): the dungeon runs, the chest peeks (chest-peek), the Vendor Stall (vendor-stall) and
+    // the mounts' cast time (vip-mount-cast, the World's VipSkipsMountCast: every VIP level)
+    ...(level >= 1 && level <= 4 ? extraLines(level as 1 | 2 | 3 | 4) : []),
     // custom (owner 2026-12-08, "Remove vip for teleporting. Make it 100k per teleport 80k for vip1 and 2 the. 50k for 3 and
     // 4 / Always show sort and penya convert to non vip but add limits / ... / Advance assist cost: Non vip 100k per minute /
     // Vip 1 80k / Vip 2 60k / Vip 3 40k / Vip 4 free"): the tier's own teleport price, bag button uses (the buttons are
@@ -29,6 +35,16 @@ export function tierPerks(level: number, autoPlayHours: number | null): string[]
     `Teleport for ${penya(vipTeleportCost(level))} penya`,
     uses === null ? 'Bag Sort and Penya to Perin with no daily limit' : `Bag Sort and Penya to Perin ${uses} uses a day each`,
     assist === 0 ? 'Advance Assist for free' : `Advance Assist for ${penya(assist)} penya a minute`,
+  ];
+}
+
+function extraLines(level: 1 | 2 | 3 | 4): string[] {
+  const peeks = VIP_CHEST_PEEKS[level], slots = VIP_STALL_SLOTS[level], hours = VIP_STALL_HOURS[level];
+  return [
+    `Dark Ivillis ${VIP_DAILY_DUNGEON_RUNS[level]} runs a day, Frozen Kebaras and Saint Morning Circus ${VIP_WEEKLY_DUNGEON_RUNS[level]} runs a week each`,
+    `Look into ${peeks} closed dungeon chest${peeks === 1 ? '' : 's'} before you pick${level >= VIP_CHEST_SHOW_FROM ? ', and see the other chests after' : ''}`,
+    `Vendor Stall with ${slots} items, ${hours === 0 ? 'open until you close it' : `open ${hours} h a day`}`,
+    'Mounts with no cast time',
   ];
 }
 

@@ -40,6 +40,12 @@ export const StallMessageType = { STALL: 0x9a40 } as const;
 /** The most slots a stall has (VIP 4). */
 export const STALL_SLOTS = 20;
 
+/** The slots of VIP 0 to 4 (the World's StallMng.cpp); 0 = no stall. */
+export const VIP_STALL_SLOTS = Object.freeze([0, 4, 8, 12, STALL_SLOTS] as const);
+
+/** The hours a day a stall stays open, VIP 0 to 4; 0 = no limit (VIP 4) or no stall (VIP 0). */
+export const VIP_STALL_HOURS = Object.freeze([0, 10, 14, 18, 0] as const);
+
 /** A name as the World's strings are read elsewhere. */
 const NAME_BUFFER = 64;
 /** A line of the World's. */
