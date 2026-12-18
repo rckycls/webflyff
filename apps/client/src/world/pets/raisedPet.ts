@@ -15,6 +15,7 @@ import { isReborn } from './rebirth';
 import type { PetData, Vec3 } from '@flyffweb/protocol';
 import type { WebPets } from '@flyffweb/formats';
 import { angleToVector } from '../sim/ActionMover';
+import { ObjStaF } from '../sim/constants';
 
 const f32 = Math.fround;
 
@@ -73,6 +74,20 @@ export function petModelIndex(pet: Pick<PetData, 'kind' | 'level' | 'availLevels
 export function petItemId(pet: Pick<PetData, 'kind' | 'level'>, pets: WebPets | undefined): number | null {
   if (pet.level === PetLevel.EGG) return II_PET_EGG;
   return pets?.kinds[pet.kind]?.itemId ?? null;
+}
+
+/**
+ * CUSTOM (pet walk): how fast a raised pet's walk motion plays while it walks with its owner. Its models have one clip
+ * for walk and run, made for the run; at a quarter of the speed it plays at this, so the legs do not race.
+ */
+export const PET_WALK_ANI_SPEED = 0.5;
+
+/**
+ * CUSTOM (pet walk): the pet's state flags with the owner's walk mode (`OBJSTAF_WALK`) copied in, so it walks at a
+ * quarter of the owner's speed while the owner walks (Neuz's pet always runs, then waits).
+ */
+export function withOwnerWalk(petFlag: number, ownerFlag: number): number {
+  return ((petFlag & ~ObjStaF.WALK) | (ownerFlag & ObjStaF.WALK)) >>> 0;
 }
 
 /** What `CAIEgg::MoveProcessIdle` reads of the owner: its position and its two angles. */
