@@ -95,6 +95,19 @@ export function vipAssistMinuteCost(vipLevel: number): number {
   return byLevel<number>(VIP_ASSIST_MINUTE_COST, vipLevel);
 }
 
+/**
+ * custom (owner 2026-12-08, 2026-12-15): the runs of Dark Ivillis a day and of each weekly dungeon (Frozen Kebaras, Saint
+ * Morning Circus) a week, VIP 0 to 4 (Resource/RunDungeon.lua's SetVipClears).
+ */
+export const VIP_DAILY_DUNGEON_RUNS = Object.freeze([2, 3, 3, 4, 4] as const);
+export const VIP_WEEKLY_DUNGEON_RUNS = Object.freeze([1, 2, 2, 2, 3] as const);
+
+/** custom (owner 2026-12-16, chest peek): closed dungeon chests to look into before the pick (RunDungeon.lua's SetVipChestPeeks). */
+export const VIP_CHEST_PEEKS = Object.freeze([0, 1, 1, 1, 2] as const);
+
+/** custom (owner 2026-12-08): from this VIP level up, the other chests are shown after the pick (RunDungeon.lua's SetVipChestPeek). */
+export const VIP_CHEST_SHOW_FROM = 3;
+
 /** The uses a day of each bag button: 5; 10 for VIP1, 20 for VIP2; null (no limit) for VIP3-4. */
 export function vipBagDailyUses(vipLevel: number): number | null {
   return byLevel<number | null>(VIP_BAG_DAILY_USES, vipLevel);

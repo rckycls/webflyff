@@ -156,12 +156,16 @@ function perkIcon(line: string): IconName {
   if (/^Stat pets/.test(line)) return 'hunger';
   if (/^Teleport/.test(line)) return 'teleport';
   if (/^Bag Sort/.test(line)) return 'bag';
+  if (/^Dark Ivillis/.test(line)) return 'dungeon';
+  if (/dungeon chest/.test(line)) return 'peek';
+  if (/^Vendor Stall/.test(line)) return 'stall';
+  if (/^Mounts/.test(line)) return 'mount';
   return 'assist';
 }
 
 /** The line as it is, its numbers and limits in bold: what differs between the tiers. */
 function boldNumbers(line: string): (Node | string)[] {
-  return line.split(/(\d[\d,]*(?:%|x| h\b| HP\b)?|no weekly limit|no daily limit|never get hungry|for free|^Half|^No EXP)/)
+  return line.split(/(\d[\d,]*(?:%|x| h\b| HP\b)?|no weekly limit|no daily limit|never get hungry|for free|open until you close it|^Half|^No EXP)/)
     .map((part, i) => (i % 2 === 1 ? el('strong', {}, part) : part));
 }
 
