@@ -14,11 +14,12 @@ export class ItemActions {
     private readonly drops: () => ReadonlyMap<number, GroundItem>, private readonly props: ReadonlyMap<number, WebItemProp>,
     private readonly session: Sender, private readonly approach: (pos: Vec3) => void) {}
 
-  equip(id: number): boolean {
+  /** `place` (2026-12-16): the part asked for when it is put on (a weapon fashion dropped on a box); -1 leaves it to the server. */
+  equip(id: number, place = -1): boolean {
     const own = this.own(), item = own?.inventory?.get(id), prop = item && this.props.get(item.itemId);
     if (!own || own.hp <= 0 || !item || item.count <= 0 || !prop || prop.part < 0 || prop.part >= 31 || prop.part === 13) return false;
     const part = own.equipmentObjectIds.indexOf(id);
-    this.session.sendEquipItem(id, part < 0 ? -1 : part);
+    this.session.sendEquipItem(id, part < 0 ? place : part);
     return true;
   }
   /**

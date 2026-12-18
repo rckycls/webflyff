@@ -1,12 +1,16 @@
 import type { WebItemProp } from '@flyffweb/formats';
+import { FASHION_MAIN, FASHION_OFF, isWeaponFashion } from './weaponFashion';
 
 /** Native primary/secondary equipment families; unrelated catalog types must never appear in a slot. */
-export function fitsEquipmentSlot(prop: Pick<WebItemProp, 'part' | 'handed'> | undefined, part: number): boolean {
+export function fitsEquipmentSlot(prop: Pick<WebItemProp, 'part' | 'handed' | 'kind3'> | undefined, part: number): boolean {
   if (!prop || prop.part < 0) return false;
+  // 2026-12-16 (weapon fashion, custom): its two places take weapon skins alone, and a weapon skin goes nowhere else
+  if (isWeaponFashion(prop) !== (part === FASHION_MAIN || part === FASHION_OFF)) return false;
   if (prop.part === part) return true;
   if ((part === 21 && prop.part === 20) || (part === 23 && prop.part === 22)) return true;
   if (part === 9 && prop.part === 10 && prop.handed === 1) return true;
-  return [[6, 14], [2, 15], [4, 17], [5, 18]].some((family) => family.includes(part) && family.includes(prop.part));
+  if (part === FASHION_OFF && prop.part === FASHION_MAIN) return true;
+  return [[6, 14], [2, 15]].some((family) => family.includes(part) && family.includes(prop.part));
 }
 
 /** MoverEquip.cpp:471-520,702-710: incoming nPart is preserved on the wire, often -1. */

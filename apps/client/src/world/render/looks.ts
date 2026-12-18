@@ -6,6 +6,7 @@ import { Sex, defaultHairRgb } from '../../lobby/appearance';
 import { Mti } from '../sim/constants';
 import { NO_PART } from '../gameData';
 import type { GameData } from '../gameData';
+import { FASHION_MAIN, FASHION_OFF, isSmokeSkin, isWeaponFashion, shownFashion, weaponType } from '../items/weaponFashion';
 import type { Mover } from '../WorldState';
 import { fashionShown } from './fashionView';
 
@@ -33,8 +34,13 @@ export interface MoverLook {
    * every hand of a mover that is not dressed. `heldModels` says what is drawn there.
    *
    * 2026-11-17 (wing capes): `back` is the wing cape drawn on the back (`wingCapeShown`); absent or null for none.
+   *
+   * 2026-12-16 (weapon fashion, custom): `rightModel` and `leftModel` are the fashion items drawn over them
+   * (`shownFashion`), absent or null for none. `right` and `left` stay the real items: the motions go by them.
    */
-  held: { right: number | null; left: number | null; back?: number | null };
+  held: {
+    right: number | null; left: number | null; back?: number | null; rightModel?: number | null; leftModel?: number | null;
+  };
   /**
    * 2026-11-09 (pets R1): the model's extra texture set (`WebMover.textureEx`, `m_nTextureEx`, 1 to 7), which every
    * material draws with in place of its own texture (`CMover::Render`, `MoverRender.cpp:388-391`); absent for none. A
@@ -67,6 +73,9 @@ const IK3_CLOAK = 24;
 export function isWingCape(prop: Pick<WebItemProp, 'kind3' | 'model'> | undefined): boolean {
   return prop !== undefined && prop.kind3 === IK3_CLOAK && !!prop.model;
 }
+
+/** `MAX_HUMAN_PARTS` (`Resource/defineNeuz.h`). */
+const MAX_HUMAN_PARTS = 31;
 
 /** What a slot shows with no item: `PARTSMESH_UPPER`, `_LOWER`, `_HAND` and `_FOOT` (`MoverEquip.cpp:75-78`, used at :426-445). */
 const BARE_BODY = [
@@ -147,7 +156,8 @@ function equippedBy(worn: readonly WornPart[], gender: Gender, data: GameData): 
   for (const w of worn) {
     const item = data.items.get(w.itemId);
     const model = item?.[gender];
-    if (item === undefined || !model || w.part === Parts.HEAD || w.part === Parts.HAIR) continue;
+    if (item === undefined || !model || w.part === Parts.HEAD || w.part === Parts.HAIR
+      || w.part === FASHION_MAIN || w.part === FASHION_OFF) continue; // 2026-12-16: a weapon fashion is no body part
     equipped.set(w.part, { model, exclusive: item.exclusive, baseIgnore: item.baseIgnore, expired: (w.flag & ITEM_EXPIRED) !== 0 });
   }
   return equipped;
@@ -216,7 +226,7 @@ function humanLook({ gender, hairMesh, headMesh, hairColor, worn }: Dressing, da
     parts,
     motion: motionOf(body?.motions ?? {}, motionKey(gender, DEFAULT_MOTION[gender])),
     hairColor: drawnHairColor(gender, hairMesh, hairColor),
-    held: back === null ? heldBy(worn) : { ...heldBy(worn), back },
+    held: back === null ? heldBy(worn, data) : { ...heldBy(worn, data), back },
   };
 }
 
@@ -235,13 +245,20 @@ function wingCapeShown(worn: readonly WornPart[], data: GameData): number | null
  * The items of the hand slots of `worn` (`MoverLook.held`). An expired one is none: `UpdateParts` takes its part off
  * (`MoverEquip.cpp:346-347`, `:407-408`, `:416-417`, `:423-424`). The id is kept whether the catalog knows it or not.
  */
-function heldBy(worn: readonly WornPart[]): MoverLook['held'] {
+function heldBy(worn: readonly WornPart[], data: GameData): MoverLook['held'] {
   const bySlot = new Map(worn.map((w) => [w.part, w]));
   const inSlot = (slot: number): number | null => {
     const w = bySlot.get(slot);
     return w === undefined || (w.flag & ITEM_EXPIRED) !== 0 ? null : w.itemId;
   };
-  return { right: inSlot(Parts.RWEAPON), left: inSlot(Parts.LWEAPON) ?? inSlot(Parts.SHIELD) };
+  const right = inSlot(Parts.RWEAPON), left = inSlot(Parts.LWEAPON) ?? inSlot(Parts.SHIELD);
+  const over = (real: number | null, place: number): number | null => {
+    const fashion = inSlot(place);
+    if (real === null || fashion === null) return null;
+    return shownFashion(data.itemProps.get(real), data.itemProps.get(fashion))?.id ?? null;
+  };
+  const rightModel = over(right, FASHION_MAIN), leftModel = over(left, FASHION_OFF);
+  return { right, left, ...(rightModel === null ? {} : { rightModel }), ...(leftModel === null ? {} : { leftModel }) };
 }
 
 /** A held item to draw: its model and where it hangs (`attachHeld`). */
@@ -250,6 +267,8 @@ export interface HeldModel {
   slot: HeldSlot;
   /** 2026-11-09: the weapon part it is (PARTS_RWEAPON or _LWEAPON, for its glow); null for a shield or a yoyo's copy. */
   hand?: 'right' | 'left' | null;
+  /** 2026-12-18 (weapon fashion, custom): a black skin shown, which gives off smoke strands (`isSmokeSkin`). */
+  smoke?: true;
 }
 
 /**
@@ -261,21 +280,27 @@ export interface HeldModel {
  *   :419-422). Which of the two slots it is in, its row says: a shield's `dwParts` is PARTS_SHIELD, and a left-hand
  *   weapon's is PARTS_RWEAPON, a one-handed weapon `DoEquip` put in the left hand (:488-506, and the note at :573).
  * An item with no model, or one the catalog lacks, shows nothing in its hand.
+ * 2026-12-16 (weapon fashion): a fashion over the item gives only the model; the hand and grip stay the real item's.
  */
 export function heldModels(held: MoverLook['held'], data: GameData): HeldModel[] {
   const out: HeldModel[] = [];
+  const modelOf = (real: WebItemProp | undefined, fashion: number | null | undefined): string | null | undefined =>
+    (fashion == null ? undefined : data.itemProps.get(fashion)?.model) ?? real?.model;
+  const smoke = (fashion: number | null | undefined) => (isSmokeSkin(fashion) ? { smoke: true as const } : {});
   const right = held.right === null ? undefined : data.itemProps.get(held.right);
-  if (right?.model) {
-    const { model } = right;
-    if (right.kind3 === Ik3.KNUCKLEHAMMER) out.push({ model, slot: 'knuckle', hand: 'right' });
-    else if (right.kind3 === Ik3.BOW) out.push({ model, slot: 'left', hand: 'right' });
-    else if (right.kind3 === Ik3.YOYO) out.push({ model, slot: 'right', hand: 'right' }, { model, slot: 'left', hand: null });
-    else out.push({ model, slot: 'right', hand: 'right' });
+  const model = modelOf(right, held.rightModel);
+  if (right !== undefined && model) {
+    const s = smoke(held.rightModel);
+    if (right.kind3 === Ik3.KNUCKLEHAMMER) out.push({ model, slot: 'knuckle', hand: 'right', ...s });
+    else if (right.kind3 === Ik3.BOW) out.push({ model, slot: 'left', hand: 'right', ...s });
+    else if (right.kind3 === Ik3.YOYO) out.push({ model, slot: 'right', hand: 'right', ...s }, { model, slot: 'left', hand: null, ...s });
+    else out.push({ model, slot: 'right', hand: 'right', ...s });
   }
   const left = held.left === null ? undefined : data.itemProps.get(held.left);
-  if (left?.model) {
+  const leftModel = modelOf(left, held.leftModel);
+  if (left !== undefined && leftModel) {
     const shield = left.part === Parts.SHIELD;
-    out.push({ model: left.model, slot: shield ? 'shield' : 'left', hand: shield ? null : 'left' });
+    out.push({ model: leftModel, slot: shield ? 'shield' : 'left', hand: shield ? null : 'left', ...smoke(held.leftModel) });
   }
   // 2026-11-17 (wing capes): the wings on the back, the cape's own model
   const back = held.back == null ? undefined : data.itemProps.get(held.back);
@@ -288,15 +313,34 @@ export function heldModels(held: MoverLook['held'], data: GameData): HeldModel[]
  * (`Neuz/DPLoginClient.cpp:478-494`): each in the slot its item takes (`dwParts`), but a second right-hand weapon moves
  * the first one to the left hand (the list has them the other way round). Ids the catalogs lack are skipped, and so are
  * items worn nowhere (`dwParts` is NULL_ID, -1 here).
+ *
+ * 2026-12-16 (weapon fashion): a fashion goes over the hand whose weapon is its type, the right one first, as the World
+ * puts it there. In game the ids come one for every part (`equipmentObjectIds`), so a fashion keeps its own place.
  */
 export function ownWorn(itemIds: readonly number[], data: GameData): WornPart[] {
   const slots = new Map<number, number>();
-  for (const itemId of itemIds) {
+  const fashions: Array<[itemId: number, place: number]> = [];
+  for (const [at, itemId] of itemIds.entries()) {
+    if (isWeaponFashion(data.itemProps.get(itemId))) {
+      fashions.push([itemId, at]);
+      continue;
+    }
     const part = data.items.get(itemId)?.part ?? data.itemProps.get(itemId)?.part;
     if (part === undefined || part < 0) continue;
     const right = slots.get(Parts.RWEAPON);
     if (part === Parts.RWEAPON && right !== undefined) slots.set(Parts.LWEAPON, right);
     slots.set(part, itemId);
+  }
+  const typeAt = (...parts: number[]): number | undefined => {
+    const id = parts.map((part) => slots.get(part)).find((worn) => worn !== undefined);
+    const prop = id === undefined ? undefined : data.itemProps.get(id);
+    return prop === undefined ? undefined : weaponType(prop);
+  };
+  for (const [itemId, at] of fashions) {
+    const type = data.itemProps.get(itemId)!.referTarget1;
+    const place = itemIds.length === MAX_HUMAN_PARTS ? at
+      : !slots.has(FASHION_MAIN) && typeAt(Parts.RWEAPON) === type ? FASHION_MAIN : FASHION_OFF;
+    if (place === FASHION_MAIN || place === FASHION_OFF) slots.set(place, itemId);
   }
   return [...slots].map(([part, itemId]) => ({ part, itemId, flag: 0 }));
 }
@@ -363,7 +407,7 @@ export function lookOf(mover: Mover, data: GameData, ownEquipment: readonly numb
  * lines are commented out, :225-229: the raw texture), the head `face` (0 to 4), and the player's weapons and shield.
  */
 export function sexChangeLook(sex: number, hairMesh: number, face: number, worn: readonly WornPart[], data: GameData): MoverLook {
-  const held = new Set<number>([Parts.LWEAPON, Parts.RWEAPON, Parts.SHIELD]);
+  const held = new Set<number>([Parts.LWEAPON, Parts.RWEAPON, Parts.SHIELD, FASHION_MAIN, FASHION_OFF]);
   const look = humanLook({
     gender: sex === Sex.MALE ? 'female' : 'male', hairMesh, headMesh: face, hairColor: 0xffffffff,
     worn: worn.filter((w) => held.has(w.part)),
@@ -380,7 +424,7 @@ export function beautyLook(
   sex: number, look: { hairMesh: number; hairColor: number; headMesh: number }, worn: readonly WornPart[], held: boolean,
   data: GameData,
 ): MoverLook {
-  const hands = new Set<number>([Parts.LWEAPON, Parts.RWEAPON, Parts.SHIELD]);
+  const hands = new Set<number>([Parts.LWEAPON, Parts.RWEAPON, Parts.SHIELD, FASHION_MAIN, FASHION_OFF]);
   return humanLook({
     gender: sex === Sex.MALE ? 'male' : 'female', hairMesh: look.hairMesh, headMesh: look.headMesh, hairColor: look.hairColor,
     worn: held ? worn : worn.filter((w) => !hands.has(w.part)),

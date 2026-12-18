@@ -14,6 +14,7 @@ import {
   createTexturesStage,
   downscaleToFit,
   loadUastcOverrides,
+  parseMipLevels,
   parseUastcOverrides,
   textureKey,
   textureMode,
@@ -93,6 +94,11 @@ describe('buildKtxArgs', () => {
     ]);
   });
 
+  it('caps the mip chain when told to', () => {
+    const args = buildKtxArgs('in.png', 'out.ktx2', 'etc1s', 3);
+    expect(args.slice(args.indexOf('--generate-mipmap'))).toEqual(['--generate-mipmap', '--levels', '3', 'in.png', 'out.ktx2']);
+  });
+
   it('encodes etc1s with basis-lz', () => {
     expect(buildKtxArgs('in.png', 'out.ktx2', 'etc1s')).toEqual([
       'create',
@@ -104,6 +110,15 @@ describe('buildKtxArgs', () => {
       'in.png',
       'out.ktx2',
     ]);
+  });
+});
+
+describe('parseMipLevels', () => {
+  it('reads names in any case and refuses anything but whole numbers from 1', () => {
+    expect(parseMipLevels('{"Item_A.dds": 3}', 'x')).toEqual(new Map([['item_a.dds', 3]]));
+    for (const bad of ['[]', '{"a.dds": 0}', '{"a.dds": 1.5}', '{"a.dds": "3"}', 'null']) {
+      expect(() => parseMipLevels(bad, 'x')).toThrow(/x /);
+    }
   });
 });
 
@@ -310,6 +325,23 @@ describe.skipIf(ktx === null)('texture conversion with the real ktx', () => {
 
     const bytes = await readWritten(writer, 'textures/sharp.dds.ktx2');
     expect(ktx2Header(bytes)).toMatchObject({ width: 8, height: 8, supercompression: 0 });
+  });
+
+  it('stops the mip chain of a listed texture at its number of levels', async () => {
+    const writer = new AssetWriter(path.join(work, 'out'));
+    const levelsOf = async (name: string, size: number): Promise<number> => {
+      const source = path.join(work, name);
+      await fs.writeFile(source, solid(size, size, [0, 255, 0, 255]));
+      const key = textureKey('model', name);
+      await convertTexture(source, key, {
+        writer, report: new Report(), ktxPath: tool.path, tempDir: work, uastcOverrides: new Set(),
+        mipLevels: new Map([['few.dds', 3], ['tiny.dds', 3]]),
+      });
+      return ktx2Header(await readWritten(writer, key)).levels;
+    };
+    expect(await levelsOf('Few.dds', 16)).toBe(3);
+    expect(await levelsOf('Other.dds', 16)).toBe(5);
+    expect(await levelsOf('Tiny.dds', 2)).toBe(2); // a 2x2 picture has only two
   });
 
   it('shrinks a texture that is larger than the cap before encoding it', async () => {

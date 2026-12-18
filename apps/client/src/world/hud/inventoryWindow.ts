@@ -14,6 +14,7 @@ import { setIconDrag } from './dragIcon';
 import { WindowFrame, layoutBottomOf, refitWindows } from './frame';
 import { PHONE_QUERY } from './phoneWindows';
 import { fitsEquipmentSlot } from '../items/equipment';
+import { FASHION_BOXES, isWeaponFashion } from '../items/weaponFashion';
 import { usableFromBag } from '../items/travelItems';
 import { isRide } from '../items/rideItems';
 import { gearRarity } from '../items/gearRarity';
@@ -47,7 +48,8 @@ const isRideProp = (prop: WebItemProp | undefined): boolean => prop !== undefine
 export interface InventoryActions {
   /** 2026-11-05: `shift`, Shift held on the double-click (the safe upgrade fills a column with it). */
   use(id: number, shift?: boolean): void;
-  equip(id: number, shift?: boolean): void;
+  /** `place`: the part a weapon fashion was dropped on (2026-12-16). */
+  equip(id: number, shift?: boolean, place?: number): void;
   /** Piece 7 M5: the worn ride's equipment cell lands it (`ItemUse.land`). */
   land?(id: number): void;
   drop(id: number, count: number): void;
@@ -513,23 +515,26 @@ export class InventoryWindow {
     const alternate = (part: number, other: number): number => this.itemAt(other) ? other : part;
     const slots = [
       [10, 6, 4, 44], [alternate(11, 9), 6, 52, 44], [25, 6, 100, 44], [8, 6, 148, 44], [12, 6, 196, 44],
-      [alternate(6, 14), 178, 4, 44], [alternate(2, 15), 178, 52, 44], [alternate(4, 17), 178, 100, 44],
-      [alternate(5, 18), 178, 148, 44], [13, 176, 196, 44],
+      [alternate(6, 14), 178, 4, 44], [alternate(2, 15), 178, 52, 44], [4, 178, 100, 44],
+      [5, 178, 148, 44], [13, 176, 196, 44],
       [20, 52, 4, 24], [22, 76, 4, 24], [19, 102, 4, 24], [23, 128, 4, 24], [21, 152, 4, 24],
       [26, 52, 210, 31], [27, 82, 210, 31], [28, 114, 210, 31], [29, 144, 210, 31],
+      ...FASHION_BOXES.map(({ part, x, y, size }) => [part, x, y, size]), // custom (owner 2026-12-16)
     ];
     for (const [part, x, y, size] of slots as Array<[number, number, number, number]>) {
       const item = this.itemAt(part);
       const prop = item && this.data.itemProps.get(item.itemId);
       const cell = this.doc.createElement('button'); cell.type = 'button';
-      cell.className = 'inventory-equipped-cell'; cell.dataset.silent = ''; cell.dataset.equipmentPart = String(part);
+      const fashion = FASHION_BOXES.find((box) => box.part === part);
+      cell.className = `inventory-equipped-cell${fashion === undefined ? '' : ' weapon-fashion-slot'}`; cell.dataset.silent = ''; cell.dataset.equipmentPart = String(part);
       Object.assign(cell.style, { left: `${x}px`, top: `${y}px`, width: `${size}px`, height: `${size}px` });
-      cell.setAttribute('aria-label', item ? `Equipped ${prop?.name ?? 'Unknown equipment'}` : `Empty equipment slot ${part}`);
+      cell.setAttribute('aria-label', item ? `Equipped ${prop?.name ?? 'Unknown equipment'}`
+        : fashion !== undefined ? `Empty ${fashion.name} slot` : `Empty equipment slot ${part}`);
       // custom (owner 2026-12-10): the rarity light under the worn icon, as in the bag
       const rarity = prop === undefined ? null : gearRarity(prop, this.data.shopSold);
       if (rarity !== null && rarity !== 'common') cell.classList.add(`rarity-${rarity}`);
       // a worn item shows the item tooltip (CWndInventory::OnMouseWndSurface, WndField.cpp:1151); an empty slot its name
-      if (item) cell.removeAttribute('title'); else cell.title = `Equipment slot ${part}`;
+      if (item) cell.removeAttribute('title'); else cell.title = fashion?.name ?? `Equipment slot ${part}`;
       if (prop?.icon) { const img = this.doc.createElement('img'); img.src = this.art.url(prop.icon); img.alt = ''; cell.append(img); }
       cell.addEventListener('click', () => {
         if (!item) return;
@@ -1051,7 +1056,10 @@ export class InventoryWindow {
     const equipment = target?.closest?.<HTMLElement>('[data-equipment-part]');
     if (equipment && this.frame.element.contains(equipment)) {
       const item = this.own?.inventory?.get(drag.id);
-      if (item && fitsEquipmentSlot(this.data.itemProps.get(item.itemId), Number(equipment.dataset.equipmentPart))) this.actions.equip(drag.id);
+      const prop = item && this.data.itemProps.get(item.itemId), part = Number(equipment.dataset.equipmentPart);
+      if (fitsEquipmentSlot(prop, part)) {
+        if (isWeaponFashion(prop)) this.actions.equip(drag.id, false, part); else this.actions.equip(drag.id);
+      }
       return;
     }
     const shortcut = target?.closest?.<HTMLElement>('.hud-slot[data-row="item"]');

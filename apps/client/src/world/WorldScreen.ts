@@ -41,7 +41,7 @@ import {
   rendererCounts, setRenderScale,
 } from '@flyffweb/scene';
 import type { AssembledCharacter, CollisionObject, EffectTextureProvider, Ground, LoopedMotion, SceneServices } from '@flyffweb/scene';
-import type { Object3D, WebGLRenderer } from 'three';
+import type { Camera, Object3D, WebGLRenderer } from 'three';
 import { Vector2, Vector3 } from 'three';
 import { isUpright } from '../landscape';
 import { isTurned } from '../turn/turnedFrame';
@@ -285,6 +285,7 @@ import { RUN_DUNGEON_LIGHT, RUN_DUNGEON_WORLD } from './dungeon/dungeonData'; //
 import { EX_FLOOR_WORLD } from './dungeon/exFloorData'; // custom (owner 2026-12-12): EX Floor 1 in its own warm light
 import type { DungeonGoalState } from './dungeon/dungeonGoal';
 import { DungeonBarriers } from './dungeon/dungeonBarriers';
+import { WeaponSmoke } from './render/weaponSmoke';
 import { AdvanceAssist } from './assist/advanceAssist'; // custom (owner 2026-12-02): Advance Assist
 import type { AssistHost } from './assist/advanceAssist';
 import { assistUses } from './assist/assistDriver';
@@ -330,7 +331,7 @@ import { PARTS_CAP, PARTS_HAT, setHairColor, setHairMesh } from './beauty/beauty
 import { ANGELS, angelPercent, angelTarget, isAngelBuff } from './angel/angelRules';
 import { AngelGauges, AngelLayer } from './render/AngelLayer';
 import type { AngelModel, AngelShown } from './render/AngelLayer';
-import { WeaponGlows, glowOf, weaponOption } from './render/weaponGlow';
+import { WeaponGlows, weaponOption } from './render/weaponGlow';
 import { SET_PARTS, SetItemGlows, setItemLevel } from './render/setItemGlow';
 import type { SetMover } from './render/setItemGlow';
 import { NO_WING_GLOW, isWingCapeId, wingGlowFromOption, wingGlowOf } from './items/wingCards';
@@ -400,6 +401,7 @@ import { DamageNumbers, screenProjector } from './render/DamageNumbers';
 import { MoverViews } from './render/MoverViews';
 import { NameTagLayer } from './render/NameTagLayer';
 import { WorldIndicatorLayer, stunMarked } from './render/WorldIndicatorLayer';
+import { FASHION_MAIN, FASHION_OFF, fashionIn, handGlow } from './items/weaponFashion';
 import { beautyLook, drawnHair, lookOf, ownWorn, sexChangeLook } from './render/looks';
 import type { MoverLook } from './render/looks';
 import { fashionShown, setFashionShown } from './render/fashionView';
@@ -1097,6 +1099,8 @@ export class WorldScreen {
   private dungeonGoal: DungeonGoalState = NO_GOAL;
   private readonly dungeonNames = new Map<number, string>();
   private dungeonBarriers: DungeonBarriers | undefined;
+  /** 2026-12-18 (weapon fashion, custom): the black skins' smoke strands, in this stage's scene. */
+  private weaponSmoke: WeaponSmoke | undefined;
   /**
    * custom (owner 2026-12-02): Advance Assist (assist/advanceAssist.ts): the page's Assist, which outlives this screen (a
    * drop suspends it, the reconnected main's screen attaches it again), and this world's window for it (Start -> Extras).
@@ -2151,6 +2155,7 @@ export class WorldScreen {
     // custom (owner 2026-12-02): the run's walls' barriers, in this stage's scene
     this.dungeonBarriers = new DungeonBarriers(stage.scene);
     this.syncDungeonWalls();
+    this.weaponSmoke = new WeaponSmoke(stage.scene); // 2026-12-18 (weapon fashion, custom)
     // 2026-12-02 (owner: "forsaken tower cant see the exit circle"): the world's effect objects, the dungeon gates' and
     // tower exits' swirl (CObj::Render of a CSfxModel, Obj.cpp:316-325)
     for (const request of worldEffectRequests(stage.manifest.effects ?? [],
@@ -2928,9 +2933,9 @@ export class WorldScreen {
         if (this.petCare?.millOpen === true) this.sayRefusal({ kind: 'say', tid: 'TID_SBEVE_NOTUSEITEM' });
         else this.itemUse!.use(id, 'bag');
       },
-      equip: (id, shift) => {
+      equip: (id, shift, place) => {
         if (!this.tradeLimit() && !this.summonAngelUse(id) && !this.beautyRefusesItem(id) &&
-          !this.takeIntoUpgradeWindow(id, shift === true)) itemActions.equip(id);
+          !this.takeIntoUpgradeWindow(id, shift === true)) itemActions.equip(id, place);
       },
       land: (id) => { this.itemUse!.land(id); }, // Piece 7 M5: the worn ride's equipment cell
       // 2026-11-05: the upgrade cursor's target, its wait and its cancel
@@ -4473,18 +4478,22 @@ export class WorldScreen {
       const glowing: GlowingWeapon[] = [];
       for (const { hand, object } of held) {
         const part = hand === 'right' ? PARTS_RWEAPON : PARTS_LWEAPON;
-        let itemId: number | undefined, option: WeaponOption;
+        // 2026-12-16 (weapon fashion, custom): a fashion shown over the weapon glows in its place
+        const over = hand === 'right' ? FASHION_MAIN : FASHION_OFF;
+        let itemId: number | undefined, fashion: { itemId: number; flag?: number } | undefined, option: WeaponOption;
         if (mover.isSelf) {
           const item = this.own?.inventory?.get(this.own.equipmentObjectIds[part] ?? NULL_ID);
           itemId = item?.itemId;
+          fashion = this.own?.inventory?.get(this.own.equipmentObjectIds[over] ?? NULL_ID);
           option = { upgrade: item?.abilityOption ?? 0, element: item?.resist ?? 0, elementLevel: item?.resistOption ?? 0 };
         } else {
           const worn = player.worn.find((w) => w.part === part);
           itemId = worn?.itemId;
+          fashion = player.worn.find((w) => w.part === over);
           option = weaponOption(worn?.option ?? 0);
         }
         const prop = itemId === undefined ? undefined : data.itemProps.get(itemId);
-        const glow = prop === undefined ? null : glowOf(prop, option);
+        const glow = handGlow(prop, option, fashionIn(fashion, data.itemProps));
         if (glow !== null) glowing.push({ object, glow });
       }
       if (glowing.length > 0) found.push([id, glowing, mover.isSelf ? -1 : views.rankOf(id)]);
@@ -4494,6 +4503,28 @@ export class WorldScreen {
     const weapons = found.slice(0, limit).map(([id, glowing]): [number, GlowingWeapon[]] => [id, glowing]);
     for (let i = 0; i < Math.min(steps, 4); i++) this.weaponGlows.tick(weapons);
     this.tickSetGlows(mine, others);
+  }
+
+  /**
+   * 2026-12-18 (weapon fashion, custom): the black skins' smoke strands, once a drawn frame, with the weapon glow's Item
+   * effect checks and limits: the own always, another's only for the nearest `GLOW_LIMITS` near and drawn holding one.
+   * With both checks off, the strands out finish fading and no more come.
+   */
+  private tickSmoke(world: WorldState, views: MoverViews, dt: number, camera: Camera): void {
+    const smoke = this.weaponSmoke;
+    if (smoke === undefined) return;
+    const mine = this.gameOptions.myItemGlow, others = this.gameOptions.othersItemGlow;
+    const found: Array<[weapons: Object3D[], rank: number]> = [];
+    if (mine || others) {
+      for (const [id, mover] of world.movers) {
+        if (mover.added.player === undefined || isInvisible(mover) || !(mover.isSelf ? mine : others)) continue;
+        const weapons = views.smokingWeapons(id, WEAPON_GLOW_RANGE);
+        if (weapons.length > 0) found.push([weapons, mover.isSelf ? -1 : views.rankOf(id)]);
+      }
+    }
+    const limit = GLOW_LIMITS[this.pointerKind()][this.gameOptions.crowd] + (found.some(([, rank]) => rank < 0) ? 1 : 0);
+    if (found.length > limit) found.sort((a, b) => a[1] - b[1]);
+    smoke.update(found.slice(0, limit).flatMap(([weapons]) => weapons), dt, camera);
   }
 
   /**
@@ -5066,6 +5097,7 @@ export class WorldScreen {
       this.keptNow = kept; // and the rules step these in full (`stepsInFull`)
       views.cull(stage.camera, this.ownAt(), this.drawnLimit(), (objectId) => kept.has(objectId), this.gameOptions.detail);
       views.update(world.movers, animated);
+      this.tickSmoke(world, views, dt, stage.camera); // 2026-12-18 (weapon fashion, custom): the black skins' smoke
       this.angelLayer?.update(this.angelsShown(world), animated); // 2026-11-10
       // custom (owner 2026-12-11): a common drop is drawn near the own character only
       this.groundItems?.update(world.groundItems, stage.camera, this.stepsRun, this.ownAt());
@@ -8686,6 +8718,8 @@ this.follow(world, stage);
     this.speechBubbles?.dispose();
     this.dungeonBarriers?.dispose(); // custom (owner 2026-12-02): `dungeonGoal` stays for the next world
     this.dungeonBarriers = undefined;
+    this.weaponSmoke?.dispose();
+    this.weaponSmoke = undefined;
     this.effectRenderer?.dispose();
     this.effectTextures?.dispose();
     // 2026-12-02 (asset-cache): the effect models stay for the next world (the renderer never disposes their geometry,

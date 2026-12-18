@@ -24,6 +24,7 @@ import type { WebItemProp } from '@flyffweb/formats';
 import type { InventoryItem, QueryEquipPart, WornPart } from '@flyffweb/protocol';
 import type { TooltipData } from '../items/itemTooltip';
 import type { TooltipViewer } from '../items/itemTooltip';
+import { FASHION_BOXES } from '../items/weaponFashion';
 import type { UiArt } from './art';
 import { WindowFrame } from './frame';
 import { createItemDetails, positionItemDetails, queryEquipTooltipContext } from './itemDetails';
@@ -44,11 +45,11 @@ export const MODEL_RECT = { left: 54, top: 32, width: 120, height: 174 } as cons
  * The slots (`OnInitialUpdate`, WndField.cpp:874-917): each WIDC_CUSTOM rect and the parts drawn in it, in the order `OnDraw`
  * draws them (the higher part last, on top; its tooltip the one shown).
  */
-const SLOTS: ReadonlyArray<{ parts: readonly number[]; x: number; y: number; size: number }> = [
+const SLOTS: ReadonlyArray<{ parts: readonly number[]; x: number; y: number; size: number; name?: string }> = [
   { parts: [6, 14], x: 178, y: 4, size: 44 }, // CUSTOM1: PARTS_CAP, PARTS_CAP2
   { parts: [2, 15], x: 178, y: 52, size: 44 }, // CUSTOM2: PARTS_UPPER_BODY, PARTS_UPPER2
-  { parts: [4, 17], x: 178, y: 100, size: 44 }, // CUSTOM3: PARTS_HAND, PARTS_HAND2
-  { parts: [5, 18], x: 178, y: 148, size: 44 }, // CUSTOM4: PARTS_FOOT, PARTS_FOOT2
+  { parts: [4], x: 178, y: 100, size: 44 }, // CUSTOM3: PARTS_HAND (PARTS_HAND2 is a weapon fashion's since 2026-12-16)
+  { parts: [5], x: 178, y: 148, size: 44 }, // CUSTOM4: PARTS_FOOT (PARTS_FOOT2: the same)
   { parts: [10], x: 6, y: 4, size: 44 }, // CUSTOM5: PARTS_RWEAPON
   { parts: [9, 11], x: 6, y: 52, size: 44 }, // CUSTOM6: PARTS_LWEAPON, PARTS_SHIELD
   { parts: [25], x: 6, y: 100, size: 44 }, // CUSTOM7: PARTS_BULLET
@@ -64,11 +65,13 @@ const SLOTS: ReadonlyArray<{ parts: readonly number[]; x: number; y: number; siz
   { parts: [27], x: 82, y: 210, size: 31 }, // CUSTOM17: PARTS_CLOTH
   { parts: [28], x: 114, y: 210, size: 31 }, // CUSTOM18: PARTS_GLOVE
   { parts: [29], x: 144, y: 210, size: 31 }, // CUSTOM19: PARTS_BOOTS
+  ...FASHION_BOXES.map(({ part, x, y, size, name }) => ({ parts: [part], x, y, size, name })), // custom (owner 2026-12-16)
 ];
 
 /** The icon's place in its slot (`OnDraw`, :622-646): +6,+6 at 1; the jewellery (19-23) at 0.8 and the costume (26-29) at 0.9. */
 export function iconPlacement(part: number): { offset: number; scale: number } {
   if (part >= 19 && part <= 23) return { offset: 0, scale: 0.8 };
+  if (part === 17 || part === 18) return { offset: 1, scale: 0.8 }; // weapon fashion
   if (part >= 26 && part <= 29) return { offset: 0, scale: 0.9 };
   return { offset: 6, scale: 1 };
 }
@@ -192,7 +195,8 @@ export class QueryEquipWindow {
     const cells = SLOTS.map((slot) => {
       const cell = this.doc.createElement('button');
       cell.type = 'button';
-      cell.className = 'hud-query-equip-slot';
+      cell.className = `hud-query-equip-slot${slot.name === undefined ? '' : ' weapon-fashion-slot'}`;
+      if (slot.name !== undefined) cell.title = slot.name;
       cell.dataset.silent = '';
       Object.assign(cell.style, { left: `${slot.x}px`, top: `${slot.y}px`, width: `${slot.size}px`, height: `${slot.size}px` });
       const shown = slot.parts.filter((part) => this.items.has(part) && this.data.itemProps.get(this.items.get(part)!.itemId) !== undefined);
@@ -206,7 +210,7 @@ export class QueryEquipWindow {
         if (prop.icon) cell.append(this.icon(part, item, prop, prop.icon));
       }
       const prop = top === undefined ? undefined : this.data.itemProps.get(this.items.get(top)!.itemId);
-      cell.setAttribute('aria-label', prop === undefined ? 'Empty slot' : prop.name);
+      cell.setAttribute('aria-label', prop !== undefined ? prop.name : slot.name === undefined ? 'Empty slot' : `${slot.name}: empty`);
       cell.disabled = top === undefined;
       if (top !== undefined) {
         if (this.mobile) {

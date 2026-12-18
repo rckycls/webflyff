@@ -377,6 +377,8 @@ export interface HeldItem {
   slot: HeldSlot;
   /** 2026-11-09: the weapon part it is, for its glow (`HeldModel.hand`). */
   hand?: 'right' | 'left' | null;
+  /** 2026-12-18 (weapon fashion, custom): a black skin's smoke strands (`HeldModel.smoke`). */
+  smoke?: true;
   /** 2026-11-17: a wing cape's (slot `back`) motions, posed at its idle's first frame (the stand's); `playWing` flaps it. */
   wing?: WingMotions;
   /** 2026-11-26 (wing cape cards): a wing cape's glow, by the cards in it (`render/wingGlow.ts`). */
@@ -397,7 +399,7 @@ export function loadHeldItems(
   const { textures } = services;
   const failed = new Set<string>();
   return async (look, report) => {
-    const items = await Promise.all(heldModels(look.held, data).map(async ({ model, slot, hand }): Promise<HeldItem[]> => {
+    const items = await Promise.all(heldModels(look.held, data).map(async ({ model, slot, hand, smoke }): Promise<HeldItem[]> => {
       if (failed.has(model)) return [];
       let copy: ModelCopy | undefined;
       try {
@@ -413,7 +415,7 @@ export function loadHeldItems(
         // the character view draws lod0 (assemble.ts), and so does the hand
         for (const child of [...scene.children]) if (child !== lod) child.removeFromParent();
         const keys = await applyTextures(lod, textures);
-        return [{ item: scene, slot, hand: hand ?? null, release: alsoGiveBack(releaser(scene, keys, textures), taken) }];
+        return [{ item: scene, slot, hand: hand ?? null, ...(smoke ? { smoke } : {}), release: alsoGiveBack(releaser(scene, keys, textures), taken) }];
       } catch (error) {
         copy?.release(); // 2026-12-02 (asset-cache)
         if (!failed.has(model)) report(`held item ${model}: ${messageOf(error)}`);
