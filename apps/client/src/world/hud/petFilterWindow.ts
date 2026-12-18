@@ -1,7 +1,7 @@
 // custom (owner 2026-11-16, round 2 2026-11-29): the Pet Filter window, in the look of the Wakazaki pet filter it started
 // from (RaGEZONE's APP_PETFILTER: WndTile00 tiles, group bars on WndEditTile200, ButtCheck.bmp checks, Apply on
 // ButtCharApply.tga, the line "Choose the items you DO NOT want to pick up"). Round 2 has a box for every kind of item that
-// drops (items/petFilter.ts): 35 in seven groups, five columns, with Check All and Clear All.
+// drops (items/petFilter.ts): 36 in seven groups, five columns, with Check All and Clear All.
 //
 //   open           the checks from the kept filter, the window centred
 //   a check        flips its box in the window's own copy
@@ -49,7 +49,7 @@ const PLACES: Readonly<Record<PetFilterBox, readonly [column: number, row: numbe
   eleCard: [2, 1], card2: [2, 2], card3: [2, 3], card4: [2, 4], card7: [2, 5],
   cardD: [3, 1], cardC: [3, 2], cardB: [3, 3], cardA: [3, 4], wingCard: [3, 5],
   sunstone: [2, 7], moonstone: [2, 8], gems: [3, 7], craftStone: [3, 8],
-  quest: [4, 1], scroll: [4, 2], boxes: [4, 3], keys: [4, 4], egg: [4, 5], events: [4, 6], else: [4, 7],
+  quest: [4, 1], scroll: [4, 2], boxes: [4, 3], keys: [4, 4], egg: [4, 5], events: [4, 6], beads: [4, 7], else: [4, 8],
 };
 
 /** The entry: 660 x 250, tiled; its bars, the place of Check All and Clear All, and Apply (the checks are added beside). */

@@ -24,7 +24,7 @@ const word = (window: PetFilterWindow, name: string): HTMLButtonElement =>
   window.window.frame.body.querySelector<HTMLButtonElement>(`[data-pet-filter="${name}"]`)!;
 
 describe('the Pet Filter window', () => {
-  it('has seven groups, 35 checks in five columns, Check All, Clear All, Apply and the bottom line', () => {
+  it('has seven groups, 36 checks in five columns, Check All, Clear All, Apply and the bottom line', () => {
     const { window, checks } = opened(new Set());
     expect(window.window.frame.element.querySelector('.hud-window-title')!.textContent).toBe('Pet Filter');
     expect([PET_FILTER_LAYOUT.width, PET_FILTER_LAYOUT.height]).toEqual([660, 250]);
@@ -32,7 +32,7 @@ describe('the Pet Filter window', () => {
       .map((id) => window.window.control(id).textContent);
     expect(bars).toEqual(['Food', 'Jewellery', 'Weapons', 'Armour', 'Cards', 'Materials', 'Misc.']);
     expect(window.window.control('WIDC_PF_LINE').textContent).toBe('Choose the items you DO NOT want to pick up');
-    expect(checks).toHaveLength(35);
+    expect(checks).toHaveLength(36);
     // the cards in two columns under one bar: 3% under 2% in the first, C beside it in the second
     const card3 = check(checks, '3% Cards'), cardC = check(checks, 'C Cards');
     expect([card3.style.left, card3.style.top, card3.style.width, card3.style.height]).toEqual(['264px', '68px', '124px', '16px']);
@@ -62,7 +62,7 @@ describe('the Pet Filter window', () => {
   it('Check All and Clear All fill and empty the copy, greyed when there is nothing to do', () => {
     const { window, checks } = opened(new Set());
     word(window, 'all').click();
-    expect(ticked(checks)).toHaveLength(35);
+    expect(ticked(checks)).toHaveLength(36);
     expect(word(window, 'all').disabled).toBe(true);
     expect(word(window, 'none').disabled).toBe(false);
     word(window, 'none').click();

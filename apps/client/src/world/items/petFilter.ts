@@ -3,12 +3,12 @@
 // then asked for one that covers what drops now ("it's not covering most of the drop items like Lower cards like 3% and D
 // and C cards and some other items"), and chose "boxes for everything" (docs/superpowers/plans/2026-11-29-pet-filter-2.md).
 //
-// 35 boxes in seven groups. Every item that can lie on the ground falls in exactly one box: the first rule of `petFilterBox`
+// 36 boxes in seven groups (2026-12-18: Beads added, bit 35, after Everything Else so a kept filter's bits keep their meaning). Every item that can lie on the ground falls in exactly one box: the first rule of `petFilterBox`
 // that fits, with "Everything Else" for the rest. A checked box is a kind the pet does NOT pick up; penya is always picked up.
 // Auto Play's looting skips the same items. The World server has the same rules in `_Common/PetFilter.h` (the outer repo's
 // patch); keep the two the same, box for box and bit for bit.
 
-/** The boxes, in their bits' order (bit `index`; 0-31 in the packet's first DWORD, 32-34 in its second). */
+/** The boxes, in their bits' order (bit `index`; 0-31 in the packet's first DWORD, 32-35 in its second). */
 export const PET_FILTER_BOXES = [
   'hpFood', 'mpFood', 'fpFood', 'buff',
   'weaponNormal', 'weaponGreen', 'weaponUltimate',
@@ -16,7 +16,7 @@ export const PET_FILTER_BOXES = [
   'necklace', 'earring', 'ring',
   'eleCard', 'card2', 'card3', 'card4', 'card7', 'cardD', 'cardC', 'cardB', 'cardA', 'wingCard',
   'sunstone', 'moonstone', 'gems', 'craftStone',
-  'quest', 'scroll', 'boxes', 'keys', 'egg', 'events', 'else',
+  'quest', 'scroll', 'boxes', 'keys', 'egg', 'events', 'else', 'beads',
 ] as const;
 export type PetFilterBox = typeof PET_FILTER_BOXES[number];
 
@@ -31,7 +31,7 @@ export const PET_FILTER_LABELS: Readonly<Record<PetFilterBox, string>> = {
   cardD: 'D Cards', cardC: 'C Cards', cardB: 'B Cards', cardA: 'A Cards', wingCard: 'Wing Cape Cards',
   sunstone: 'Sunstone', moonstone: 'Moonstone', gems: 'Gems', craftStone: 'Craft Stone',
   quest: 'Quest Items', scroll: 'Scrolls', boxes: 'Boxes & Gifts', keys: 'Keys', egg: 'Egg', events: 'Event Items',
-  else: 'Everything Else',
+  else: 'Everything Else', beads: 'Beads',
 };
 
 /** A box's tooltip: what it takes in. */
@@ -52,7 +52,8 @@ export const PET_FILTER_TIPS: Readonly<Record<PetFilterBox, string>> = {
   quest: 'Monster parts and quest drops', scroll: 'Protect, Awakening, Reversion and other scrolls',
   boxes: 'Gift boxes, Aminus and Mystical boxes, Guardian, Historic and Angel boxes', keys: 'Keys', egg: 'Pet eggs',
   events: 'Flowers, Heart Pieces, fireworks, balloons and other event items',
-  else: 'Anything not in another box (mounts, Vis beads ...)',
+  else: 'Anything not in another box (mounts, riding clouds, hover boards ...)',
+  beads: 'Beads, Precious Beads and Sacred Beads',
 };
 
 /** A filter: the boxes checked. */
@@ -64,7 +65,7 @@ const IK1_GOLD = 0, IK1_WEAPON = 1, IK1_ARMOR = 2;
 const IK2_ARMOR = 7, IK2_ARMORETC = 8, IK2_REFRESHER = 11, IK2_POTION = 12, IK2_FOOD = 14, IK2_GEM = 16, IK2_SYSTEM = 19, IK2_BUFF = 29;
 const IK3_SHIELD = 16, IK3_REFRESHER = 25, IK3_EARRING = 27, IK3_NECKLACE = 28, IK3_RING = 29, IK3_MAGICTRICK = 33, IK3_GEM = 34;
 const IK3_DRINK = 35, IK3_ELECARD = 37, IK3_EVENTMAIN = 42, IK3_QUEST = 43, IK3_EVENTSUB = 46, IK3_SCROLL = 50, IK3_ULTIMATE = 102;
-const IK3_BALLOON = 136, IK3_KEY = 148, IK3_WINGCARD = 149;
+const IK3_BALLOON = 136, IK3_VIS = 138, IK3_KEY = 148, IK3_WINGCARD = 149;
 /** `dwReferStat1`: WEAPON_UNIQUE, WEAPON_ULTIMATE, ARMOR_SET. */
 const WEAPON_UNIQUE = 1, WEAPON_ULTIMATE = 2, ARMOR_SET = 3;
 
@@ -129,6 +130,7 @@ export function petFilterBox(item: PetFilterItem): PetFilterBox | null {
   if (k3 === IK3_SCROLL) return 'scroll';
   if (k3 === IK3_KEY) return 'keys';
   if (k3 === IK3_EVENTSUB || k3 === IK3_BALLOON || k3 === IK3_MAGICTRICK || (k2 === IK2_SYSTEM && k3 === IK3_GEM)) return 'events';
+  if (k3 === IK3_VIS) return 'beads';
   return 'else';
 }
 
@@ -139,7 +141,7 @@ export function petFilterBlocks(filter: PetFilter, item: PetFilterItem | undefin
   return box !== null && filter.has(box);
 }
 
-/** The packet's two DWORDs: boxes 0-31, then 32-34. */
+/** The packet's two DWORDs: boxes 0-31, then 32-35. */
 export function petFilterWords(filter: PetFilter): [lo: number, hi: number] {
   let lo = 0, hi = 0;
   PET_FILTER_BOXES.forEach((box, i) => {

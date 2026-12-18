@@ -3,7 +3,7 @@
 // PET_FILTER_TBL made by `BB_PetFilter.sql`), sent once after log-in.
 //
 //   snapshot  SNAPSHOTTYPE_PETFILTER 0x9A10 (Source/_Network/MsgHdr.h), object the own player:
-//             BYTE saved (0: none saved yet), DWORD boxes 0-31, DWORD boxes 32-34
+//             BYTE saved (0: none saved yet), DWORD boxes 0-31, DWORD boxes 32-35
 //             (CUser::AddPetFilter, from CDPDatabaseClient::OnPetFilterLoaded)
 //
 // With `saved` the client shows that filter; with none, it sends the one its browser kept (PETFILTER2), which the
@@ -20,7 +20,7 @@ export type PetFilterSavedMessage = {
   saved: boolean;
   /** Boxes 0-31, a bit each. */
   lo: number;
-  /** Boxes 32-34. */
+  /** Boxes 32-35. */
   hi: number;
 };
 

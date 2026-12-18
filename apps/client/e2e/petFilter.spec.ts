@@ -1,5 +1,5 @@
 // custom (owner 2026-11-16, round 2 2026-11-29): the Pet Filter window against the pretend world server
-// (docs/superpowers/plans/2026-11-29-pet-filter-2.md): from the Start menu (and U with a keyboard), its 35 boxes, Check All
+// (docs/superpowers/plans/2026-11-29-pet-filter-2.md): from the Start menu (and U with a keyboard), its 36 boxes, Check All
 // and Clear All, Apply keeping the filter and telling the World server (two DWORDs), and the kept filter (round 1's number
 // too) sent on the next entry.
 
@@ -24,13 +24,13 @@ async function openFromStart(page: Page): Promise<void> {
   await expect(page.locator('.hud-pet-filter')).toBeVisible();
 }
 
-test('Pet Filter: the Start menu opens the 35 boxes; Apply keeps 3% and D cards, Keys and Egg and tells the World server', async ({ page, isMobile }, info) => {
+test('Pet Filter: the Start menu opens the 36 boxes; Apply keeps 3% and D cards, Keys and Egg and tells the World server', async ({ page, isMobile }, info) => {
   const gateway = await playGateway(page, script());
   await enterFlaris(page);
   await openFromStart(page);
   const win = page.locator('.hud-pet-filter');
   const checks = win.getByRole('checkbox');
-  await expect(checks).toHaveCount(35);
+  await expect(checks).toHaveCount(36);
   for (const box of await checks.all()) await expect(box).toHaveAttribute('aria-checked', 'false');
   await expect(win).toContainText('Choose the items you DO NOT want to pick up');
   // the whole window on screen, above the task bar, every check and button inside it

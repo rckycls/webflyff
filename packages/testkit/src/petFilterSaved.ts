@@ -4,7 +4,7 @@
 import { ArWriter, PetFilterSavedMessageType } from '@flyffweb/protocol';
 import type { ScriptMessage } from './world';
 
-/** PETFILTER: whether the account has one saved, then boxes 0-31 and 32-34. */
+/** PETFILTER: whether the account has one saved, then boxes 0-31 and 32-35. */
 export function writePetFilterSaved(objectId: number, saved: boolean, lo: number, hi: number): ScriptMessage {
   const fields = new ArWriter().u8(saved ? 1 : 0).u32(lo >>> 0).u32(hi >>> 0).toBytes();
   return { objectId, type: PetFilterSavedMessageType.PETFILTER, fields };
