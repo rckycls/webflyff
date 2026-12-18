@@ -156,6 +156,7 @@ import { PhoneItemCard } from './hud/phoneItemCard';
 import type { CardButton } from './hud/phoneItemCard';
 import type { TooltipContext } from './items/itemTooltip';
 import { TaxBook, tooltipTax } from './items/tax'; // 2026-11-15, item tooltip gaps
+import { bagInUse, bagInUseKey } from './items/bagInUse'; // custom (owner 2026-12-19): the active looter pet faded
 import { InventoryWindow, LOCKED_ITEM_TEXT, isItemLocked } from './hud/inventoryWindow';
 import { VipBagUsesLeft } from './hud/vipBagUses';
 import { ChatWindow } from './hud/chatWindow';
@@ -810,8 +811,11 @@ export class WorldScreen {
   private lastTagCheck = 0;
   /** 2026-11-05: the ticket in use (`CMover::GetTicket`), drawn faded in the bag. */
   private ticketInUse: number | null = null;
-  /** 2026-11-09 (pets R2): the summoned raised pet's bag slot the bag was last drawn with (`GetPetId()`, drawn faded). */
-  private bagPetSlot: number | null = null;
+  /**
+   * 2026-11-09 (pets R2): the summoned raised pet's bag slot the bag was last drawn with (`GetPetId()`, drawn faded); custom
+   * (owner 2026-12-19): with the active looter pet's (`bagInUseKey`).
+   */
+  private bagPetSlot = '';
   /** 2026-11-09 (pets R2): the raised pet's status window and its portrait (pets/petWindows.ts). */
   private petWindows: PetWindows | undefined;
   /** 2026-11-09 (pets R3): the raised pet's care windows: the food mill, the tamer's miracle, the scrolls' boxes. */
@@ -2966,8 +2970,9 @@ export class WorldScreen {
       },
       // 2026-11-10: a stack in the trade shows the count less the traded (`m_nItemNum - GetExtra()`, WndItemCtrl.cpp:705-708)
       reservedCount: (id) => (this.bagDieFlag ? this.bagReserved.get(id) ?? 0 : 0) + this.tradeExtraShown(id),
-      // 2026-11-09 (pets R2): and the summoned raised pet's item (`g_pPlayer->GetPetId()`, WndItemCtrl.cpp:472-487)
-      inUse: (id) => id === this.ticketInUse || id === this.own?.petSlot,
+      // 2026-11-09 (pets R2): and the summoned raised pet's item (`g_pPlayer->GetPetId()`, WndItemCtrl.cpp:472-487); custom
+      // (owner 2026-12-19): and the active looter pet's (`visPetSlot`)
+      inUse: (id) => bagInUse(id, this.own, this.ticketInUse),
       hammer: () => this.upgrade?.active === true,
       // 2026-11-09 (pets R2): the own buffs, for the feed pocket's tooltip (PutPetFeedPocket)
       hasBuff: (buffType, id) => this.world?.self()?.buffs.list(this.world.nowMs())
@@ -5699,8 +5704,8 @@ this.follow(world, stage);
     }
     // 2026-12-08 (owner): the Item Time window's rows and times, while it is open (CWndCommItemCtrl::OnDraw)
     if (slow && this.itemTimeWindow?.isOpen === true) this.itemTimeWindow.update(this.itemTimeState(self?.buffs.list(buffNow) ?? [], ticket));
-    // 2026-11-09 (pets R2): the summoned raised pet's item, drawn faded, likewise
-    const petSlot = this.own?.petSlot ?? null;
+    // 2026-11-09 (pets R2): the summoned raised pet's item, drawn faded, likewise; custom (owner 2026-12-19): and the looter pet's
+    const petSlot = bagInUseKey(this.own);
     if (petSlot !== this.bagPetSlot) {
       this.bagPetSlot = petSlot;
       if (this.own) this.inventoryWindow?.update(this.own, true);
