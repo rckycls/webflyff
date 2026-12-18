@@ -10,7 +10,7 @@
 import type { InventoryItem } from '@flyffweb/protocol';
 import type { UiArt } from '../art';
 import { cssRgb, themeUrl } from '../art';
-import { place } from '../button';
+import { place, wordButton } from '../button';
 import { WindowFrame } from '../frame';
 import { ResWindow } from '../resWindow';
 import { COUNT_KEYS, dropTyping, isPhone, numpad, textButton as sharedTextButton, valueBox } from '../numpad';
@@ -154,9 +154,11 @@ export class VendorWindow {
       this.chatButton = res.button('WIDC_CHAT');
       this.chatButton.addEventListener('click', () => this.actions.chat());
       // custom (vendor-stall): on the Sale List's line, left of Reset
-      this.stallButton = sharedTextButton(doc, 'Set up stall', () => this.actions.setUpStall(), 'set-up-stall');
-      this.stallButton.className = 'vendor-stall-button';
-      place(this.stallButton, { left: 180, top: 36, width: 104, height: 20 });
+      // 2026-12-19 (owner, stall-look): the game's button, a word on the Start button's picture
+      this.stallButton = wordButton(doc, art, 'ButtStart.bmp', 'Set up stall', { left: 180, top: 36, width: 104, height: 20 }, 64,
+        () => this.actions.setUpStall());
+      this.stallButton.dataset.button = 'set-up-stall';
+      this.stallButton.classList.add('vendor-stall-button');
       res.frame.body.append(this.stallButton);
       this.name.addEventListener('keydown', (event) => { if (event.key === 'Enter') this.actions.ok(this.name.value); });
       this.slotArea = res.control('SLOTS');
