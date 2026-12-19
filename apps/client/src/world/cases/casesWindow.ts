@@ -5,7 +5,7 @@
 //   top      the cases: picture, name, price
 //   middle   the picked case's picture, or the reel while it spins; its five chances
 //   list     every prize, Common to Legendary, in its tier's colour
-//   bottom   the Perins held, Open and Skip
+//   bottom   the Perins held, "Skip animation" (kept in the browser), Open and Skip
 //
 // The World gives the prize at once; the window tells it, and shows the new chances, when the reel stops. One layout for the
 // desktop and the phone (held on its side): the phone shows the window fitted whole.
@@ -17,6 +17,7 @@ import type { OwnState } from '../OwnState';
 import { countOf } from '../autoplay/potions';
 import type { UiArt } from '../hud/art';
 import { textButton } from '../hud/numpad';
+import { sixFrameButton } from '../hud/radio';
 import { ResWindow } from '../hud/resWindow';
 import { REEL_AT, REEL_MS, reelStrip } from './reel';
 
@@ -27,6 +28,9 @@ export const PERIN_ITEM = 26456;
 const LOCK_MS = 3000;
 /** A reel cell's width, with its gap (style.css `.cases-cell`). */
 const CELL = 72;
+
+/** Where "Skip animation" is kept. */
+const SKIP_KEY = 'flyffweb.casesSkip';
 
 export interface CasesHost {
   own(): OwnState | undefined;
@@ -76,8 +80,14 @@ export class CasesWindow {
   private spin: Spin | null = null;
   /** What the window last drew that changes without an answer: the Perins and the lock. */
   private drawn = '';
+  /** "Skip animation": the prize at once, with no reel. */
+  private skip = false;
+  /** The picked case's last prize, shown in the stage. */
+  private last: CasePrize | null = null;
 
-  constructor(private readonly host: CasesHost) {}
+  constructor(private readonly host: CasesHost) {
+    try { this.skip = host.ui.doc.defaultView?.localStorage.getItem(SKIP_KEY) === '1'; } catch { /* storage shut off */ }
+  }
 
   get isOpen(): boolean {
     return this.window?.isOpen === true;
@@ -89,6 +99,7 @@ export class CasesWindow {
     this.note = 'Loading...';
     this.cases = null;
     this.detail = null;
+    this.last = null;
     this.show();
     this.host.send({ type: 'caseAsk' });
     this.draw();
@@ -135,6 +146,7 @@ export class CasesWindow {
     this.cases = cases;
     if (!cases.some((c) => c.id === this.selected)) this.selected = cases[0]?.id ?? '';
     this.detail = null;
+    this.last = null;
     this.note = cases.length === 0 ? 'There are no cases right now.' : 'Loading...';
     if (this.selected !== '') this.host.send({ type: 'caseView', id: this.selected });
     this.draw();
@@ -145,6 +157,7 @@ export class CasesWindow {
     if (this.spin !== null || id === this.selected) return;
     this.selected = id;
     this.detail = null;
+    this.last = null;
     this.note = 'Loading...';
     this.opening = 0;
     this.host.send({ type: 'caseView', id });
@@ -161,10 +174,10 @@ export class CasesWindow {
 
   // ---- the reel
   private start(won: CasePrize, after: CaseDetail): void {
-    // closed meanwhile, or another case picked: the prize is only told
-    if (!this.isOpen || after.id !== this.selected || this.detail === null) {
+    // "Skip animation", closed meanwhile, or another case picked: no reel
+    if (this.skip || !this.isOpen || after.id !== this.selected || this.detail === null) {
       this.tell(won);
-      if (after.id === this.selected) this.detail = after;
+      this.land(won, after);
       this.draw();
       return;
     }
@@ -186,8 +199,21 @@ export class CasesWindow {
     const spin = this.spin;
     if (spin === null) return;
     this.spin = null;
-    if (spin.after.id === this.selected) this.detail = spin.after;
+    this.land(spin.won, spin.after);
     this.tell(spin.won);
+    this.draw();
+  }
+
+  /** The prize in the stage and the chances after it, when its case is still the picked one. */
+  private land(won: CasePrize, after: CaseDetail): void {
+    if (after.id !== this.selected) return;
+    this.detail = after;
+    this.last = won;
+  }
+
+  private tick(): void {
+    this.skip = !this.skip;
+    try { this.host.ui.doc.defaultView?.localStorage.setItem(SKIP_KEY, this.skip ? '1' : '0'); } catch { /* storage shut off */ }
     this.draw();
   }
 
@@ -246,9 +272,9 @@ export class CasesWindow {
     }
     const held = this.held();
     const spinning = this.spin !== null;
-    const stage = this.spin?.element ?? this.el('div', 'cases-stage', this.icon(detail.picture, 64), this.el('b', '', detail.name));
+    const stage = this.spin?.element ?? this.drawStage(detail);
     const open = this.button(`Open (${detail.price} Perin)`, 'open', !spinning && !this.locked() && held >= detail.price, () => this.open());
-    const buttons = this.el('div', 'cases-bottom', this.el('span', 'cases-held', this.icon(PERIN_ITEM, 24), `Perins: ${held}`), open);
+    const buttons = this.el('div', 'cases-bottom', this.el('span', 'cases-held', this.icon(PERIN_ITEM, 24), `Perins: ${held}`), this.drawSkipTick(), open);
     if (spinning) buttons.append(this.button('Skip', 'skip', true, () => this.finish()));
     this.body.replaceChildren(
       tabs,
@@ -261,6 +287,24 @@ export class CasesWindow {
       this.el('div', 'cases-prizes', ...[...detail.prizes].sort((a, b) => a.tier - b.tier).map((prize) => this.drawPrize(prize))),
       buttons,
     );
+  }
+
+  /** The case's picture and name, or the prize it last gave. */
+  private drawStage(detail: CaseDetail): HTMLElement {
+    const won = this.last;
+    const label = won === null ? detail.name : `${this.nameOf(won.item)}${won.num > 1 ? ` x${won.num}` : ''}`;
+    const stage = this.el('div', 'cases-stage', this.icon(won?.item ?? detail.picture, 64), this.el('b', '', label));
+    if (won !== null) stage.dataset.tier = String(won.tier);
+    return stage;
+  }
+
+  private drawSkipTick(): HTMLElement {
+    const { doc, art } = this.host.ui;
+    const tick = sixFrameButton(doc, art, 'ButtCheck.bmp', 14, { left: 0, top: 0, width: 112, height: 18 },
+      { role: 'checkbox', name: 'Skip animation', label: 'Skip animation' }, () => this.tick());
+    tick.checked = this.skip;
+    tick.element.dataset.cases = 'skip-animation';
+    return tick.element;
   }
 
   private drawTab(c: CaseSummary): HTMLElement {

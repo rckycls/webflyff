@@ -7651,4 +7651,7 @@ html[data-turned] .hud-on-top[popover] {
 .hud-cases .cases-prize small { position: absolute; right: 2px; bottom: 0; font-size: 10px; font-weight: bold; }
 .hud-cases .cases-bottom { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; height: 30px; }
 .hud-cases .cases-held { display: flex; flex: 1; align-items: center; gap: 5px; font-weight: bold; }
-.hud-cases .cases-bottom button { min-width: 120px; height: 28px; font-weight: bold; }
+.hud-cases .cases-bottom button.auto-word { min-width: 120px; height: 28px; font-weight: bold; }
+.hud-cases .cases-bottom .hud-six-frame { position: relative; flex: none; }
+.hud-cases .cases-stage[data-tier] { border-bottom: 4px solid var(--tier); }
+.hud-cases .cases-stage[data-tier] b { color: var(--tier); }

@@ -26,7 +26,10 @@ const LIST = { type: 'caseList' as const, cases: [
 const state = (result: number, d: CaseDetail | null = detail(), won: CasePrize | null = null, id = 'starter') =>
   ({ type: 'caseState' as const, result, id, detail: d, won });
 
-afterEach(() => document.body.replaceChildren());
+afterEach(() => {
+  document.body.replaceChildren();
+  document.defaultView!.localStorage.clear();
+});
 
 function rig(perins = 5) {
   const own = newVagrant();
@@ -106,9 +109,46 @@ describe('the Cases window', () => {
     r.pass(REEL_MS);
     expect(r.said).toEqual(['You got Golden Bike (Legendary).']);
     expect(r.all('.cases-odds [data-tier="4"]')[0]!.textContent).toBe('Legendary 1%');
+    // and the stage shows what was won
+    expect([r.all('.cases-stage')[0]!.textContent, r.all('.cases-stage')[0]!.dataset.tier]).toEqual(['Golden Bike', '4']);
     expect(r.button('open').disabled).toBe(false);
     r.pass(REEL_MS);
     expect(r.said).toHaveLength(1);
+  });
+
+  it('with Skip animation ticked, the prize is shown and told at once', () => {
+    const r = rig();
+    r.shown();
+    expect(r.button('skip-animation').getAttribute('aria-checked')).toBe('false');
+    r.button('skip-animation').click();
+    expect(r.button('skip-animation').getAttribute('aria-checked')).toBe('true');
+    expect(r.sent).toEqual([]);
+    r.button('open').click();
+    r.window.onMessage(state(CaseResult.OPENED, detail({ weights: [6000, 2500, 1000, 400, 100] }), { item: 10211, num: 3, tier: 0 }));
+    expect(r.all('.cases-reel')).toHaveLength(0);
+    expect(r.said).toEqual(['You got Re-Stat x3 (Common).']);
+    expect(r.all('.cases-stage')[0]!.textContent).toBe('Re-Stat x3');
+    expect(r.all('.cases-odds [data-tier="4"]')[0]!.textContent).toBe('Legendary 1%');
+    expect(r.button('open').disabled).toBe(false);
+    // another case: its own picture again, not the last prize
+    r.button('case-two').click();
+    r.window.onMessage(state(CaseResult.VIEW, detail({ id: 'two', name: 'Second' }), null, 'two'));
+    expect(r.all('.cases-stage')[0]!.textContent).toBe('Second');
+  });
+
+  it('the tick is kept for the next time', () => {
+    const r = rig();
+    r.shown();
+    r.button('skip-animation').click();
+    document.body.replaceChildren();
+    const s = rig();
+    s.shown();
+    expect(s.button('skip-animation').getAttribute('aria-checked')).toBe('true');
+    s.button('skip-animation').click();
+    document.body.replaceChildren();
+    const t = rig();
+    t.shown();
+    expect(t.button('skip-animation').getAttribute('aria-checked')).toBe('false');
   });
 
   it('Skip stops the reel at once', () => {
