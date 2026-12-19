@@ -104,6 +104,13 @@ describe('loadGameData: the combat catalogs', () => {
     expect(data.itemProps.has(23)).toBe(false);
   });
 
+  // custom (owner 2026-12-19): the jet black sets' rows are made at load time, their worn models with them
+  it('gives a jet black piece its own worn model', async () => {
+    const kaiHat = { id: 17045, male: 'models/part_mclomartialart01cap.glb', female: null };
+    const data = await loadGameData(storeOf(catalogFiles({ [GAME_DATA_KEYS.items]: [kaiHat] })));
+    expect(data.items.get(20899)?.male).toBe('models/part_mclomartialartbkcap.glb');
+  });
+
   it('an itemProps.json from before the converter kept dwPackMax reads it as 1: one to a slot, nothing counted', async () => {
     const { packMax: _dropped, ...older } = WOODEN_SWORD;
     const data = await loadGameData(storeOf(catalogFiles({ [GAME_DATA_KEYS.itemProps]: [older] })));

@@ -150,6 +150,8 @@ const FITS: Readonly<Record<string, Partial<Record<Gender, WingFit>>>> = {
   item_ridridwinfeather01: FEATHER, item_ridridwinfeather02: FEATHER,
   item_ridridwinangel01: ANGEL, item_ridridwinangel02: ANGEL,
   item_ridridwinprophet01: PROPHET, item_ridridwinprophet02: PROPHET,
+  // the jet black capes (2026-12-19, items/jetBlackSets.ts) sit as their originals
+  item_ridridwinfeatherbk: FEATHER, item_ridridwinangelbk: ANGEL, item_ridridwinprophetbk: PROPHET,
   item_ridridbutterpeacock01: BUTTERFLY, item_ridridbutterbujun01: BUTTERFLY, item_ridridbuttermolpo01: BUTTERFLY,
   item_ridridbuttertrans01: BUTTERFLY,
   item_ridriddragonfly01: both({ back: 0.03, up: -0.1, scale: 0.8 }),

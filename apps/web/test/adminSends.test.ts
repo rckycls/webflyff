@@ -39,7 +39,9 @@ it('loads the item list from the converted data, without nameless items, with th
     // custom (owner 2026-12-17): and the Scroll of Unlink
     20800,
     // custom (owner 2026-12-19): and the jet black Vader set, hair and Neko mask
-    ...Array.from({ length: 14 }, (_, i) => 20885 + i)]);
+    ...Array.from({ length: 14 }, (_, i) => 20885 + i),
+    // custom (owner 2026-12-19): and the jet black sets, their boxes and the three wing capes
+    ...Array.from({ length: 93 }, (_, i) => 20899 + i)]);
   expect(catalog.filter((i) => i.id >= 20308 && i.id <= 20315).map((i) => i.name)).toEqual([
     'CBT Special Box (M)', 'CBT Special Box (F)', 'Wing Cape Gacha Box', 'Looter Pet Gacha Box', 'Mask & Glasses Gacha Box',
     'Starter Fashion Gacha Box (M)', 'Starter Fashion Gacha Box (F)', 'CBT Scroll Pack']);
@@ -61,7 +63,9 @@ it('searches by id first, then by name in any case', () => {
   expect(searchItems(catalog, '500').map((i) => i.id)[0]).toBe(500);
   // custom (owner 2026-12-09): "cap" also finds the CBT Wing Cape Gacha Box
   expect(searchItems(catalog, 'cap').map((i) => i.name)).toEqual([
-    'Vagrant Cap', 'Captain Hat Scroll', 'Wing Cape Gacha Box', 'Dodgers Ohtani Cap(M)', 'Dodgers Ohtani Cap(F)']);
+    'Vagrant Cap', 'Captain Hat Scroll', 'Wing Cape Gacha Box', 'Dodgers Ohtani Cap(M)', 'Dodgers Ohtani Cap(F)',
+    // custom (owner 2026-12-19): and the jet black wing capes
+    'Jet Black Elegant Wings Cape', 'Jet Black Angelic Wings Cape', 'Jet Black Divine Prophet Wings Cape']);
   expect(searchItems(catalog, '')).toEqual([]);
   // custom (owner 2026-12-15): the Iced Vampire weapons are found by name, and can carry +0 to +10
   expect(searchItems(catalog, 'iced vampire knuckle')).toEqual([

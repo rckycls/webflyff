@@ -6,6 +6,7 @@
 // catalog lacks them. The models, textures and icons are not in git (`tools/black_fashion/make.cjs` makes them).
 
 import type { WebItemModel, WebItemProp } from '@flyffweb/formats';
+import { JET_BLACK_BONUS } from './jetBlackSets';
 
 export interface BlackFashionPiece {
   item: number;
@@ -45,6 +46,8 @@ export const BLACK_FASHION: readonly BlackFashionPiece[] = [
 ];
 
 const BOXES: ReadonlySet<number> = new Set([20889, 20894]);
+/** 2026-12-19 (owner): the two hairs and the mask give the jet black sets' bonus, all stats +5 and speed +3%. */
+const BONUS: ReadonlySet<number> = new Set([20896, 20897, 20898]);
 /** The original's file names to the jet black ones (models, icons). */
 const RENAME: readonly (readonly [string, string])[] = [['darthvader', 'darthblack'], ['darkvader', 'darthblack'],
   ['wig05s', 'wig05k'], ['masksoul01', 'masksoulbk']];
@@ -57,7 +60,8 @@ export function withBlackFashion(itemProps: Map<number, WebItemProp>): Map<numbe
     if (from === undefined || itemProps.has(item)) continue;
     const { cost: _cost, ...row } = from;
     const icon = !BOXES.has(item) && row.icon ? renamed(row.icon) : row.icon;
-    itemProps.set(item, { ...row, id: item, name, description, ...(icon ? { icon } : {}) });
+    const bonus = BONUS.has(item) ? { destParams: [...JET_BLACK_BONUS.destParams], adjParams: [...JET_BLACK_BONUS.adjParams] } : {};
+    itemProps.set(item, { ...row, id: item, name, description, ...(icon ? { icon } : {}), ...bonus });
   }
   return itemProps;
 }
