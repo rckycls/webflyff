@@ -35,6 +35,8 @@ import type { AssistRole } from '@flyffweb/protocol';
 import { encodeHideSeekFound } from '@flyffweb/protocol'; // custom (owner 2026-12-07)
 import { encodeXmas } from '@flyffweb/protocol'; // custom (owner 2026-12-12/13)
 import type { XmasPacket } from '@flyffweb/protocol';
+import { encodeCase } from '@flyffweb/protocol'; // custom (owner 2026-12-19)
+import type { CasePacket } from '@flyffweb/protocol';
 import {
   encodeDungeonChestPeek, encodeDungeonChestPick, encodeDungeonEnter, encodeDungeonLeave, encodeDungeonList, encodeDungeonReadyAnswer,
   encodeDungeonRank, encodeDungeonReadyCheck, encodeDungeonReturn,
@@ -369,6 +371,8 @@ export class WorldSession {
   sendHideSeekFound(objectId: number): void { this.playingCache()?.send(encodeHideSeekFound(objectId)); }
   /** custom (owner 2026-12-12/13): the Christmas exchange's five packets (world/xmas.ts); the World decides. */
   sendXmas(packet: XmasPacket): void { this.playingCache()?.send(encodeXmas(packet)); }
+  /** custom (owner 2026-12-19): case opening's three packets (world/cases.ts); the World decides. */
+  sendCase(packet: CasePacket): void { this.playingCache()?.send(encodeCase(packet)); }
   /** BLOCK 7 (`DPClient.cpp:4572`): an invite came while the invite box was open. */
   sendBlock(inviterName: string): void { this.playingCache()?.send(encodeBlock(7, this.entry.character.name, inviterName)); }
   sendQueryPlayerData(playerId: number): void { this.playingCache()?.send(encodeQueryPlayerData(playerId)); }

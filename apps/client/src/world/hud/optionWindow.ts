@@ -638,6 +638,8 @@ interface IconsLayout {
   otherWidth: number;
   otherGap: number;
   otherColumns: number;
+  /** One of the others' rows. */
+  otherRow: number;
   /** The others' left when beside the shown; null under them. */
   beside: number | null;
 }
@@ -648,6 +650,8 @@ function iconsLayout(at: { x: number; y: number; height: number } | null): Icons
     return {
       note: rectOf([8, 18, 470, 34]), box: { left: PAGE.x + 8, top: PAGE.y + 38, width: 462, height: 308 },
       shownWidth: 222, shownGap: 18, otherWidth: 112, otherGap: 4, otherColumns: 4, beside: null,
+      // custom (owner 2026-12-19): 17, not OTHER_ROW: with Cases the others of 6 shown take 8 rows
+      otherRow: 17,
     };
   }
   const x = at.x + PHONE_PAD;
@@ -657,7 +661,7 @@ function iconsLayout(at: { x: number; y: number; height: number } | null): Icons
   return {
     note: { left: x, top: y, width, height: PHONE_HEADER },
     box: { left: x, top, width, height: at.y + at.height - TAB_TILE_HEIGHT - 2 - top },
-    shownWidth: PHONE_COLUMN, shownGap: PHONE_GAP, otherWidth: PHONE_COLUMN, otherGap: PHONE_GAP, otherColumns: 2,
+    shownWidth: PHONE_COLUMN, shownGap: PHONE_GAP, otherWidth: PHONE_COLUMN, otherGap: PHONE_GAP, otherColumns: 2, otherRow: OTHER_ROW,
     beside: 2 * (PHONE_COLUMN + PHONE_GAP),
   };
 }
@@ -962,8 +966,8 @@ export class OptionWindow {
       const row = this.shortcutRows.get(name)!;
       place(row.check.element, {
         left: left + (i % at.otherColumns) * (at.otherWidth + at.otherGap),
-        top: headTop + ICON_HEAD + Math.trunc(i / at.otherColumns) * OTHER_ROW,
-        width: at.otherWidth, height: PHONE_HEADER,
+        top: headTop + ICON_HEAD + Math.trunc(i / at.otherColumns) * at.otherRow,
+        width: at.otherWidth, height: Math.min(PHONE_HEADER, at.otherRow),
       });
       row.check.checked = false;
       row.check.disabled = full;

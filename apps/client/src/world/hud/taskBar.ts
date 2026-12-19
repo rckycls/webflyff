@@ -64,7 +64,7 @@ import type { SlotKeys } from './slotKeys';
 export type TaskBarWindow = 'character' | 'status' | 'skills' | 'inventory' | 'chat' | 'navigator' | 'worldmap' | 'option'
   | 'quests' | 'party' | 'messenger' | 'vendor' | 'guild' | 'lordSkill' | 'motion' | 'housing' | 'guildFurniture' | 'couple'
   | 'siegeRanking' | 'autoPlay' | 'bagEx' | 'petFilter' | 'awaken' | 'teleport' | 'redeemCode' | 'quickJob' | 'itemDirectory' | 'vote'
-  | 'quiz' | 'partyFinder' | 'guildFinder' | 'dungeons' | 'advanceAssist' | 'quickSell' | 'itemTime' | 'myStall';
+  | 'quiz' | 'partyFinder' | 'guildFinder' | 'dungeons' | 'advanceAssist' | 'quickSell' | 'itemTime' | 'myStall' | 'cases';
 /**
  * 2026-11-15 (owner, Guild Siege C2): the Siege Ranking window's own id: it is no applet of Neuz's (no hotkey); its Start menu
  * line and the icons open it. 2026-11-17 (owner): it, Auto Play and the Pet Filter have FlyffWeb's own icons (`APPLETS`).
@@ -137,6 +137,7 @@ const WINDOWS: ReadonlyMap<number, TaskBarWindow> = new Map([
   [AppId.PARTY_FINDER, 'partyFinder'], // custom (owner 2026-11-30)
   [AppId.GUILD_FINDER, 'guildFinder'], // custom (owner 2026-11-30)
   [AppId.DUNGEONS, 'dungeons'], // custom (owner 2026-12-01)
+  [AppId.CASES, 'cases'], // custom (owner 2026-12-19)
   [AppId.ADVANCE_ASSIST, 'advanceAssist'], // custom (owner 2026-12-02)
   [AppId.QUICK_SELL, 'quickSell'], // custom (owner 2026-12-08)
 ]);
@@ -191,7 +192,7 @@ export const MENU: ReadonlyArray<{ id: number; text: string } | { folder: string
   // it also opens from its HUD icon), the Siege Ranking (Guild Siege C2, 2026-11-15), the GTOP100 Vote window
   // (world/vote/voteWindow.ts, custom 2026-11-26) and the Redeem Code window (world/codes/redeemCodeWindow.ts, custom 2026-11-20)
   { folder: 'Events', items: [
-    { id: AppId.DUNGEONS, text: 'Dungeons' }, { id: AppId.QUIZ, text: 'Quiz Event' },
+    { id: AppId.DUNGEONS, text: 'Dungeons' }, { id: AppId.CASES, text: 'Cases' }, { id: AppId.QUIZ, text: 'Quiz Event' },
     { id: APP_SIEGE_RANKING, text: 'Siege Ranking' }, { id: AppId.VOTE, text: 'Vote' },
     { id: AppId.REDEEM_CODE, text: 'Redeem Code' },
   ] },

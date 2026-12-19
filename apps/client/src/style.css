@@ -7610,3 +7610,45 @@ html[data-turned] .hud-on-top[popover] {
 .stall-offer-heading { font: bold 13px Verdana, Tahoma, sans-serif; color: #000; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stall-offer-asking { margin-top: 3px !important; color: #2e70a9; }
 .hud-stall-offer output, .hud-stall-offer [data-field] { min-width: 120px; }
+
+/* custom (owner 2026-12-19): the Cases window (world/cases/casesWindow.ts). The tiers' colours are CS:GO's. */
+.hud-cases, .hud-window.hud-cases[data-mobile-window] { color: #000000; font: 12px/15px Verdana, Tahoma, sans-serif; }
+.hud-cases [data-control='WIDC_BODY'] { display: flex; flex-direction: column; gap: 6px; }
+.hud-cases [data-tier='0'] { --tier: #7d93a8; }
+.hud-cases [data-tier='1'] { --tier: #4b69ff; }
+.hud-cases [data-tier='2'] { --tier: #8847ff; }
+.hud-cases [data-tier='3'] { --tier: #d32ce6; }
+.hud-cases [data-tier='4'] { --tier: #c98a00; }
+.hud-cases .cases-tabs { display: flex; flex: none; gap: 4px; overflow-x: auto; }
+.hud-cases .cases-tab {
+  display: flex; flex: none; align-items: center; gap: 6px; padding: 3px 8px 3px 4px; border: 1px solid #d8b8a4; border-radius: 4px;
+  background: #fffaf6; text-align: left; cursor: pointer;
+}
+.hud-cases .cases-tab[aria-pressed='true'] { border-color: #b3261e; background: #ffe9e4; }
+.hud-cases .cases-tab span { display: flex; flex-direction: column; }
+.hud-cases .cases-tab small { color: #4b4b4b; }
+.hud-cases .cases-note { flex: 1; padding-top: 60px; text-align: center; }
+.hud-cases :is(.cases-stage, .cases-reel) {
+  position: relative; flex: none; height: 80px; overflow: hidden; border-radius: 4px; background: #2b2f36; color: #ffffff;
+}
+.hud-cases .cases-stage { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 16px; }
+.hud-cases .cases-track { display: flex; gap: 4px; width: max-content; padding-top: 8px; transition: transform 5s cubic-bezier(0.12, 0.75, 0.15, 1); }
+.hud-cases .cases-cell {
+  display: flex; box-sizing: border-box; flex: none; align-items: center; justify-content: center; width: 68px; height: 64px;
+  border-bottom: 4px solid var(--tier); border-radius: 3px; background: #454b55;
+}
+.hud-cases .cases-marker { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: #ffd25c; }
+.hud-cases .cases-odds { display: flex; flex: none; justify-content: center; gap: 12px; font-size: 11px; font-weight: bold; }
+.hud-cases .cases-tier { color: var(--tier); }
+.hud-cases .cases-prizes {
+  display: flex; flex: 1; flex-wrap: wrap; align-content: flex-start; gap: 3px; min-height: 0; overflow-y: auto; padding: 4px;
+  border: 1px solid #d8b8a4; border-radius: 3px; background: #fffaf6;
+}
+.hud-cases .cases-prize {
+  position: relative; box-sizing: border-box; width: 38px; height: 40px; padding: 2px; border: 1px solid #d8b8a4;
+  border-bottom: 4px solid var(--tier); border-radius: 3px; background: #ffffff; text-align: center;
+}
+.hud-cases .cases-prize small { position: absolute; right: 2px; bottom: 0; font-size: 10px; font-weight: bold; }
+.hud-cases .cases-bottom { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; height: 30px; }
+.hud-cases .cases-held { display: flex; flex: 1; align-items: center; gap: 5px; font-weight: bold; }
+.hud-cases .cases-bottom button { min-width: 120px; height: 28px; font-weight: bold; }
