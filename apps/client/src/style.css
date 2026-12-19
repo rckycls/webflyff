@@ -6054,6 +6054,65 @@ html[data-turned] .hud-on-top[popover] {
   .world[data-has-dungeon-goals] .hud-quest-tracker { display: none; }
 }
 
+/* custom (owner 2026-12-17): Arena 6v6's scoreboard at the top centre (arena/arena6v6Hud.ts): TEAM A n · the clock ·
+   n TEAM B on a dark plate, the own side underlined in green; the target line under it; the padlock LOCKED beside it; a +1
+   that rises over the side that scored. The result line in the middle of the screen. No presses on any of it. */
+.hud-arena-board {
+  position: absolute; left: 50%; top: 46px; transform: translateX(-50%); pointer-events: none; text-align: center;
+  font: bold 15px/1 Verdana, Geneva, Tahoma, sans-serif; color: #ffffff; z-index: 2;
+  text-shadow: 1px 1px 1px #000, -1px -1px 1px #000, 1px -1px 1px #000, -1px 1px 1px #000;
+}
+.hud-arena-board[hidden], .hud-arena-board [hidden], .hud-arena-result[hidden] { display: none; }
+.hud-arena-score {
+  display: inline-flex; align-items: center; gap: 14px; padding: 6px 14px; border-radius: 6px;
+  background: linear-gradient(180deg, rgba(20, 24, 40, 0.86), rgba(6, 8, 16, 0.86)); border: 1px solid rgba(255, 215, 120, 0.55);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+.hud-arena-side { min-width: 92px; white-space: pre; letter-spacing: 0.5px; }
+.hud-arena-side[data-side="0"] { color: #8ec8ff; text-align: right; }
+.hud-arena-side[data-side="1"] { color: #ff9a8e; text-align: left; }
+.hud-arena-side.is-own { text-decoration: underline 2px #40e040; text-underline-offset: 4px; }
+.hud-arena-clock {
+  min-width: 70px; padding: 2px 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.08);
+  font-size: 14px; color: #ffe680; white-space: nowrap;
+}
+.hud-arena-clock.is-warn { color: #ff5050; }
+.hud-arena-sub { margin-top: 3px; font: 11px/1.2 Verdana, Geneva, Tahoma, sans-serif; color: #e0e0e0; }
+.hud-arena-lock {
+  position: absolute; left: calc(100% + 8px); top: 6px; display: flex; align-items: center; gap: 4px; padding: 3px 6px;
+  border-radius: 4px; background: rgba(120, 0, 0, 0.75); color: #ffd24a; font: bold 11px/1 Verdana, Geneva, Tahoma, sans-serif;
+  white-space: nowrap;
+}
+/* the badge alone (locked from Accept, before the match): where the plate would be */
+.hud-arena-score[hidden] ~ .hud-arena-lock { position: static; display: inline-flex; }
+.hud-arena-pop {
+  position: absolute; top: 0; font-size: 18px; color: #ffff60; opacity: 0;
+}
+.hud-arena-pop[data-side="0"] { left: 18%; }
+.hud-arena-pop[data-side="1"] { right: 18%; }
+.hud-arena-pop.is-on { animation: hud-arena-pop 0.9s ease-out; }
+@keyframes hud-arena-pop {
+  0% { opacity: 0; transform: translateY(6px) scale(0.8); }
+  20% { opacity: 1; transform: translateY(0) scale(1.2); }
+  100% { opacity: 0; transform: translateY(-22px) scale(1); }
+}
+.hud-arena-result {
+  position: absolute; left: 0; right: 0; top: 32%; text-align: center; pointer-events: none;
+  font: bold 26px/1.2 Verdana, Geneva, Tahoma, sans-serif; color: #ffe680;
+  text-shadow: 2px 2px 2px #000, -1px -1px 2px #000, 1px -1px 2px #000, -1px 1px 2px #000;
+}
+.hud-arena-window .hud-res-text-body, .hud-arena-prompt .hud-res-text-body { font-family: Verdana, Tahoma, sans-serif; font-size: 12px; }
+/* the phone: under the target bar (.7, 39 px), clear of the top icons at the sides; smaller */
+@media (max-width: 1600px) and (pointer: coarse) {
+  .hud-arena-board { top: calc(env(safe-area-inset-top, 0px) + 40px); font-size: 12px; }
+  .hud-arena-score { gap: 8px; padding: 3px 8px; }
+  .hud-arena-side { min-width: 64px; }
+  .hud-arena-clock { min-width: 54px; font-size: 11px; }
+  .hud-arena-sub { font-size: 9px; }
+  .hud-arena-lock { top: 3px; font-size: 9px; }
+  .hud-arena-result { font-size: 18px; top: 28%; }
+}
+
 /* custom (owner 2026-12-02, "show the navigation inside dungeon", "design a better minimap ... for it"; world/dungeon/
    dungeonMap.ts): inside a run the Navigator shows the run's own map on a dark ground (no NavDunFog): the route drawn on
    its canvas (violet rim and glow, the walls pink), and round dots in plain colours over it instead of V15's sprites:

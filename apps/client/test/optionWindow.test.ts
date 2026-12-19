@@ -736,7 +736,7 @@ describe('OptionWindow: custom (owner 2026-12-14): the Top Icons page', () => {
     open(w);
     expect(icons(w).hidden).toBe(false);
     expect(names(w, true)).toEqual(FIRST);
-    expect(names(w, false)).toHaveLength(23); // 2026-12-16: and My Stall; 2026-12-19: and Cases
+    expect(names(w, false)).toHaveLength(24); // 2026-12-16: and My Stall; 2026-12-19: and Cases; 2026-12-17: and Arena 6v6
     expect(names(w, false).slice(0, 2)).toEqual(['Duration', 'Status']);
     expect(head(w)).toBe('On screen: 12 of 12. Untick one to add another.');
     expect(row(w, 'character').up.disabled).toBe(true);

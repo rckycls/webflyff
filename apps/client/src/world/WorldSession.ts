@@ -33,6 +33,7 @@ import { encodePartyFinder, encodePartyFinderJoin, encodePartyPublic } from '@fl
 import { encodeAssistBind, encodeAssistSummon, encodeAssistUnbind } from '@flyffweb/protocol'; // custom (owner 2026-12-02)
 import type { AssistRole } from '@flyffweb/protocol';
 import { encodeHideSeekFound } from '@flyffweb/protocol'; // custom (owner 2026-12-07)
+import { encodeArenaAccept, encodeArenaJoin, encodeArenaLeave, encodeArenaLoaded, encodeArenaVote } from '@flyffweb/protocol'; // custom (owner 2026-12-17)
 import { encodeXmas } from '@flyffweb/protocol'; // custom (owner 2026-12-12/13)
 import type { XmasPacket } from '@flyffweb/protocol';
 import { encodeCase } from '@flyffweb/protocol'; // custom (owner 2026-12-19)
@@ -369,6 +370,12 @@ export class WorldSession {
   sendDungeonChestPeek(slot: number): void { this.playingCache()?.send(encodeDungeonChestPeek(slot)); } // custom (owner 2026-12-16, chest peek)
   /** custom (owner 2026-12-07): Hide and Seek's "Found You!" on Openg (HIDESEEK_FOUND); the World decides the point. */
   sendHideSeekFound(objectId: number): void { this.playingCache()?.send(encodeHideSeekFound(objectId)); }
+  /** custom (owner 2026-12-17): Arena 6v6's five packets (world/arena/arena6v6Hud.ts); the World and Core decide. */
+  sendArenaJoin(): void { this.playingCache()?.send(encodeArenaJoin()); }
+  sendArenaLeave(): void { this.playingCache()?.send(encodeArenaLeave()); }
+  sendArenaAccept(ok: boolean): void { this.playingCache()?.send(encodeArenaAccept(ok)); }
+  sendArenaVote(forfeit: boolean): void { this.playingCache()?.send(encodeArenaVote(forfeit)); }
+  sendArenaLoaded(): void { this.playingCache()?.send(encodeArenaLoaded()); }
   /** custom (owner 2026-12-12/13): the Christmas exchange's five packets (world/xmas.ts); the World decides. */
   sendXmas(packet: XmasPacket): void { this.playingCache()?.send(encodeXmas(packet)); }
   /** custom (owner 2026-12-19): case opening's three packets (world/cases.ts); the World decides. */

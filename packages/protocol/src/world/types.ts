@@ -44,11 +44,12 @@ import type { AssistMessage } from './assist'; // custom (owner 2026-12-02)
 import type { HideSeekMessage } from './hideSeek'; // custom (owner 2026-12-07)
 import type { XmasMessage } from './xmas'; // custom (owner 2026-12-12/13)
 import type { CaseMessage } from './cases'; // custom (owner 2026-12-19)
+import type { ArenaMessage } from './arena'; // custom (owner 2026-12-17)
 
 export type WorldMessage = ChatMessage | NpcMessage | ShopMessage | QuestMessage | PetMessage | FriendMessage | TradeMessage | VendorMessage
   | GuildMessage | GuildDirectMessage | BankMessage | GuildBankMessage | HousingMessage | GuildHouseMessage | PostMessage | LordMessage | HonorMessage | HpLayerMessage | RunSpeedMessage
   | TaxMessage | CraftCardMessage | PartyFinderMessage | GuildFinderMessage | ShopBuybackMessage | DungeonMessage | PetFilterSavedMessage | AssistMessage
-  | HideSeekMessage | XmasMessage | CaseMessage | GuildBuffMessage | StallMessage
+  | HideSeekMessage | XmasMessage | CaseMessage | GuildBuffMessage | StallMessage | ArenaMessage
   | CoupleMessage | DuelMessage | GuildCombatMessage | PocketMessage | QueryEquipMessage | VipBagMessage
   | { type: 'profileStats'; values: number[] }
   | { type: 'addItem'; item: GroundItem }

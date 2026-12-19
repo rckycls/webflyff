@@ -45,6 +45,8 @@ import { readCasePacket } from '../world/cases'; // custom (owner 2026-12-19)
 import type { CasePacket } from '../world/cases';
 import { readXmasPacket } from '../world/xmas';
 import type { XmasPacket } from '../world/xmas';
+import { readArenaPacket } from '../world/arena';
+import type { ArenaPacket } from '../world/arena';
 import type { CraftCardRequest } from '../world/craftCard';
 import { ArReader } from '../ar/ArReader';
 import { DPID_UNKNOWN, MessageType, PacketType } from '../constants';
@@ -491,6 +493,8 @@ export type WorldPacket =
   | XmasPacket
   // custom (owner 2026-12-19): case opening (world/cases.ts)
   | CasePacket
+  // custom (owner 2026-12-17): Arena 6v6 (world/arena.ts)
+  | ArenaPacket
   | { type: 'unknown'; packetType: number };
 
 /**
@@ -759,6 +763,9 @@ function decodeClientPacket(r: ArReader): WorldPacket {
       return readXmasPacket(packetType, r);
     case PacketType.CASE_LIST: case PacketType.CASE_VIEW: case PacketType.CASE_OPEN: // custom (owner 2026-12-19)
       return readCasePacket(packetType, r);
+    case PacketType.ARENA_JOIN: case PacketType.ARENA_LEAVE: case PacketType.ARENA_ACCEPT: case PacketType.ARENA_LOADED:
+    case PacketType.ARENA_VOTE: // custom (owner 2026-12-17)
+      return readArenaPacket(packetType, r);
     case PacketType.CRAFT_CARD: // custom (owner 2026-11-19)
       return readCraftCardPacket(r);
     case PacketType.TRANSFORM_ITEM: { // CTransformStuff::Serialize's loading side (pet.cpp:705-718), each part 8 bytes

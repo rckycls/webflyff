@@ -158,6 +158,11 @@ it('lists every command the account may use by its long name, sorted, the typed 
   expect(suggest('/su Rocky', 'L'.charCodeAt(0), COMMANDS)).toMatchObject({ typing: false, rows: [{ name: 'su' }] });
 });
 
+// 2026-12-17 (Arena 6v6): /all is match chat - the World routes it (CArenaGuard::ChatRoute), so every player may send it
+it('the real table sends /all text to the server for every player', () => {
+  expect(lineAction('/all hello there', 'F'.charCodeAt(0), CHAT_COMMANDS, [])).toEqual({ kind: 'send' });
+});
+
 it('a line as ParsingCommand takes it: sent, run here (TCM_CLIENT), or dropped (unknown, refused); an emoticon is sent', () => {
   const emoticons = ['laugh', 'cat face'];
   expect(lineAction('hello', 70, COMMANDS, emoticons)).toEqual({ kind: 'send' });
