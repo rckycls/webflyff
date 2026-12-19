@@ -26,6 +26,8 @@ export const CASE_TIER_NAMES = ['Common', 'Uncommon', 'Rare', 'Mythical', 'Legen
 export const PERIN_ITEM = 26456;
 /** A press waits for its answer this long at most before the button works again. */
 const LOCK_MS = 3000;
+/** After a prize: the World refuses another open within a second (CASE_OPEN_GAP, CaseMng.cpp), so none is asked. */
+const GAP_MS = 1100;
 /** A reel cell's width, with its gap (style.css `.cases-cell`). */
 const CELL = 72;
 
@@ -78,6 +80,8 @@ export class CasesWindow {
   private note = '';
   /** An open was asked and not answered: until when the button waits for it. */
   private opening = 0;
+  /** Until when the last prize keeps Open locked (`GAP_MS`). */
+  private cooling = 0;
   private spin: Spin | null = null;
   /** What the window last drew that changes without an answer: the Perins and the lock. */
   private drawn = '';
@@ -115,6 +119,7 @@ export class CasesWindow {
     const asked = this.opening > 0;
     this.opening = 0;
     if (message.result === CaseResult.OPENED && message.won !== null && message.detail !== null) {
+      this.cooling = this.host.now() + GAP_MS;
       this.start(message.won, message.detail);
       return;
     }
@@ -225,7 +230,7 @@ export class CasesWindow {
 
   // ---- what it draws
   private locked(): boolean {
-    return this.host.now() < this.opening;
+    return this.host.now() < Math.max(this.opening, this.cooling);
   }
 
   private held(): number {
@@ -276,7 +281,8 @@ export class CasesWindow {
     const stage = this.spin?.element ?? this.drawStage(detail);
     const open = this.button(`Open (${detail.price} Perin)`, 'open', !spinning && !this.locked() && held >= detail.price, () => this.open());
     const buttons = this.el('div', 'cases-bottom', this.el('span', 'cases-held', this.icon(PERIN_ITEM, 24), `Perins: ${held}`), this.drawSkipTick(), open);
-    if (spinning) buttons.append(this.button('Skip', 'skip', true, () => this.finish()));
+    // left of Open, never in its place: a second click on Open must not cut the reel
+    if (spinning) open.before(this.button('Skip', 'skip', true, () => this.finish()));
     this.body.replaceChildren(
       tabs,
       stage,

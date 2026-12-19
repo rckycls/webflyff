@@ -123,6 +123,7 @@ describe('the Cases window', () => {
     expect(r.all('.cases-odds [data-tier="4"]')[0]!.textContent).toBe('Legendary 1%');
     // and the stage shows what was won
     expect([r.all('.cases-stage')[0]!.textContent, r.all('.cases-stage')[0]!.dataset.tier]).toEqual(['Golden Bike', '4']);
+    r.pass(1100); // a second after the prize
     expect(r.button('open').disabled).toBe(false);
     r.pass(REEL_MS);
     expect(r.said).toHaveLength(1);
@@ -141,6 +142,31 @@ describe('the Cases window', () => {
     expect(r.tones).toEqual([undefined, 'mythical', 'legendary']);
   });
 
+  it('spam: nothing more is asked within a second of a prize, so the World never has to refuse', () => {
+    const r = rig();
+    r.shown();
+    r.button('skip-animation').click();
+    r.button('open').click();
+    r.window.onMessage(state(CaseResult.OPENED, detail(), { item: 10211, num: 1, tier: 0 }));
+    r.button('open').click();
+    r.pass(900);
+    r.button('open').click();
+    expect(r.sent.filter((packet) => packet.type === 'caseOpen')).toHaveLength(1);
+    expect(r.button('open').disabled).toBe(true);
+    r.pass(300);
+    r.button('open').click();
+    expect(r.sent.filter((packet) => packet.type === 'caseOpen')).toHaveLength(2);
+  });
+
+  it('spam: Skip does not take the place of Open, so a second click leaves the reel running', () => {
+    const r = rig();
+    r.shown();
+    r.button('open').click();
+    r.window.onMessage(state(CaseResult.OPENED, detail(), { item: 10211, num: 1, tier: 0 }));
+    const row = [...r.all('.cases-bottom')[0]!.querySelectorAll<HTMLElement>('[data-cases]')].map((e) => e.dataset.cases);
+    expect(row).toEqual(['skip-animation', 'skip', 'open']);
+  });
+
   it('with Skip animation ticked, the prize is shown and told at once', () => {
     const r = rig();
     r.shown();
@@ -154,6 +180,7 @@ describe('the Cases window', () => {
     expect(r.said).toEqual(['You got Re-Stat x3 (Common).']);
     expect(r.all('.cases-stage')[0]!.textContent).toBe('Re-Stat x3');
     expect(r.all('.cases-odds [data-tier="4"]')[0]!.textContent).toBe('Legendary 1%');
+    r.pass(1100); // a second after the prize
     expect(r.button('open').disabled).toBe(false);
     // another case: its own picture again, not the last prize
     r.button('case-two').click();
@@ -183,6 +210,7 @@ describe('the Cases window', () => {
     r.window.onMessage(state(CaseResult.OPENED, detail(), { item: 10211, num: 3, tier: 0 }));
     r.button('skip').click();
     expect(r.said).toEqual(['You got Re-Stat x3 (Common).']);
+    r.pass(1100); // a second after the prize
     expect(r.button('open').disabled).toBe(false);
   });
 
@@ -198,6 +226,7 @@ describe('the Cases window', () => {
     r.window.onMessage(state(CaseResult.VIEW));
     expect(r.all('.cases-reel')).toHaveLength(0);
     expect(r.said).toHaveLength(1);
+    r.pass(1100); // a second after the prize
     expect(r.button('open').disabled).toBe(false);
   });
 
