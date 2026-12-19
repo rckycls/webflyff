@@ -12,6 +12,6 @@ export function writeGuildBuffState(
   const w = new ArWriter().u8(buffs.length);
   for (const b of buffs) w.u8(b.guildLevel).u32(b.price).u32(b.secondsLeft);
   w.u8(history.length);
-  for (const h of history) w.string(h.name).u8(h.buff).u32(h.boughtAt);
+  for (const h of history) w.string(h.name).u8(h.buff).u32(h.boughtAt).u16(h.hours);
   return { objectId, type: GuildBuffMessageType.GUILD_BUFF_STATE, fields: w.toBytes() };
 }

@@ -108,6 +108,11 @@ describe('wornGearParams: RedoEquip\'s parameters of the worn items', () => {
     expect(wornGearParams(wearing({ [PARTS.lweapon]: item(ULTIMATE, sword) }), DATA).get(Dst.SPELL_RATE)).toBeUndefined();
   });
 
+  it('custom (owner 2026-12-20): an Extreme armor\'s jewel counts where it is worn', () => {
+    expect(wornGearParams(wearing({ [PARTS.hand]: item(HAND, { ultimate: [7] }) }), DATA).get(Dst.SPELL_RATE)).toBe(5);
+    expect(wornGearParams(wearing({ [PARTS.hand]: item(HAND, { ultimate: [0] }) }), DATA).get(Dst.SPELL_RATE)).toBeUndefined();
+  });
+
   it('each source is kept to +-100000 (HighRateProfile::Gear)', () => {
     expect(wornGearParams(wearing({ [PARTS.hand]: item(HUGE) }), DATA).get(Dst.PARRY)).toBe(100000);
   });

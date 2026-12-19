@@ -26,6 +26,7 @@ import type { TooltipData } from '../items/itemTooltip';
 import type { TooltipViewer } from '../items/itemTooltip';
 import { FASHION_BOXES } from '../items/weaponFashion';
 import type { UiArt } from './art';
+import { cardCloseButton } from './cardButtons';
 import { WindowFrame } from './frame';
 import { createItemDetails, positionItemDetails, queryEquipTooltipContext } from './itemDetails';
 
@@ -258,13 +259,7 @@ export class QueryEquipWindow {
     const details = createItemDetails(this.doc, this.art, this.data, item, prop, context);
     details.classList.add('hud-query-equip-tooltip');
     if (this.mobile) {
-      const close = this.doc.createElement('button');
-      close.type = 'button';
-      close.className = 'inventory-details-close';
-      close.textContent = '×';
-      close.setAttribute('aria-label', 'Close item details');
-      close.addEventListener('click', () => this.hideTip());
-      details.append(close);
+      details.append(cardCloseButton(this.doc, this.art, () => this.hideTip()));
     }
     this.frame.body.append(details);
     positionItemDetails(details, anchor, this.doc);

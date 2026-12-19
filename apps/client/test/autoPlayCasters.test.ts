@@ -48,6 +48,7 @@ const FIREBIRD = spell(168, 'Firebird', 7, 48, 600, 0), ICESHARK = spell(177, 'I
 const VOID = spell(180, 'Void', 7, 48, 600, 0);
 const METEO = spell(183, 'Meteo Shower', 7, 90, 2000, 10_000), BLIZZARD = spell(186, 'Blizzard', 7, 90, 4000, 15_000);
 const LIGHTNING = spell(184, 'Lightingstorm', 7, 90, 2000, 10_000), SANDSTORM = spell(185, 'Sandstorm', 7, 90, 2000, 10_000);
+const WINDFIELD = spell(182, 'Windfield', 7, 60, 600, 0);
 const BOMB = spell(162, 'Psychic Bomb', 6, 58, 600, 0), SPIRIT = spell(164, 'Spirit Bomb', 6, 60, 600, 0);
 const DEMON = spell(160, 'Demonology', 6, 39, 100, 0), SQUARE = spell(167, 'Psychic Square', 6, 100, 600, 12_000);
 
@@ -363,6 +364,22 @@ describe('Auto Play casters: skills with a cooldown of their own', () => {
       expect(f.log.skills.filter((name) => name === slot[0]!.name).length).toBeGreaterThan(2);
       expect(longestGap(f.log.castAt)).toBeLessThan(5000);
     }
+  });
+
+  // owner 2026-12-20, "Ready Skill 3 and 4 not working properly": Windfield (no cooldown) in the second slot was taken
+  // every time the first was cooling down, so the third and fourth never had a turn
+  it('Elementor: the Ready skills take turns, one with no cooldown or not', () => {
+    const f = fight({
+      weapon: STAFF, slot: [LIGHTNING, WINDFIELD, METEO, BLIZZARD], activition: true, refresher: true,
+      settings: (s) => { s.skills.ready = [0, 1, 2, 3]; s.skills.actionSlot = false; },
+    });
+    f.run(60);
+    expect(f.errors).toEqual([]);
+    expect(f.log.skills.slice(0, 4)).toEqual(['Lightingstorm', 'Windfield', 'Meteo Shower', 'Blizzard']);
+    for (const name of ['Lightingstorm', 'Meteo Shower', 'Blizzard']) {
+      expect(f.log.skills.filter((cast) => cast === name).length).toBeGreaterThanOrEqual(2); // Blizzard: 15 s off, 4 s cast
+    }
+    expect([f.log.melee, f.log.refused]).toEqual([0, 0]);
   });
 
   it('Elementor: 7 s of cast times up front is no stuck target (the 5 s rule)', () => {

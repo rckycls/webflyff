@@ -5,7 +5,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import type { WebItemProp } from '@flyffweb/formats';
-import { ENCHANT_TIME, PiercingWindow, SmeltSafetyWindow, enchantTime, isPierceAble } from '../src/world/items/upgradeNpcWindows';
+import { ENCHANT_TIME, PiercingWindow, SmeltSafetyWindow, enchantTime, isPierceAble, smeltSafetyLayout } from '../src/world/items/upgradeNpcWindows';
 import type { UpgradeNpcHost } from '../src/world/items/upgradeNpcWindows';
 import { PIERCING } from '../src/world/items/itemWindowLayouts';
 import { itemProp, newVagrant } from './helpers/ownState';
@@ -49,6 +49,8 @@ function rig(vip = 0) {
     dieFlag: (on) => { die = on; }, openBag: () => {}, effect: (on) => { effect = on; },
     sendPiercingSize: (...args) => void sent.push(['piercingSize', ...args]),
     sendSmeltSafety: (...args) => void sent.push(['smeltSafety', ...args]),
+    sendExArmor: (...args) => void sent.push(['exArmor', ...args]),
+    sayText: (text) => void said.push(text), inSet: (itemId) => itemId !== 703,
     now: () => now,
     vipLevel: () => vip,
     ui: { art: { url: (key) => `/assets/${key}`, sheets: null }, doc: document, layer: () => layer },
@@ -604,5 +606,114 @@ describe('PiercingWindow: the Scroll of Greater Smelting slot (2026-12-07, CUSTO
       for (const [other, its] of rects) if (other !== id) expect(overlap(rect, its), `${id} over ${other}`).toBe(false);
     }
     expect(rects.get('WIDC_OK')![1]).toBeGreaterThan(rects.get('WIDC_STATIC10')![3]);
+  });
+});
+
+describe('custom (owner 2026-12-20): Create Extreme Armor, many tries from one Start (the safe upgrade\'s window)', () => {
+  const piece = (id: number, limitLevel: number, name: string): void => {
+    PROPS.set(id, itemProp({ id, kind1: 2, kind2: 7, kind3: 18, part: 2, limitLevel, name, icon: `items/${id}.png` }));
+  };
+  const setUp = () => {
+    piece(700, 120, 'Nox Suit');
+    piece(701, 129, 'Sylvexa Suit');
+    piece(702, 105, 'Old Suit');
+    piece(703, 120, 'Loose Suit'); // in no set
+    for (const [id, name] of [[2034, 'Shining Oricalkum'], [2029, 'Diamond'], [26970, 'Obsidian Stone'], [10488, 'Scroll of XProtect']] as const) {
+      PROPS.set(id, itemProp({ id, kind1: 4, name, icon: `items/${id}.png` }));
+    }
+    const r = rig();
+    const give = (objectId: number, itemId: number, count = 1, abilityOption = 0, ultimate: number[] = []): void => {
+      r.own.inventory!.set(objectId, { objectId, itemId, count, abilityOption, ultimate });
+    };
+    give(20, 700, 1, 10); give(21, 701, 1, 10); give(22, 700, 1, 9); give(23, 702, 1, 10); give(24, 703, 1, 10); give(25, 700, 1, 10, [0]);
+    give(30, 2034, 20); give(31, 2029, 20); give(32, 26970, 20); give(33, 10488, 20);
+    const safety = new SmeltSafetyWindow(r.host);
+    safety.open('extreme');
+    const window = r.layer.querySelector<HTMLElement>('.hud-smelt-safety')!;
+    const press = (id: string) => window.querySelector<HTMLButtonElement>(`[data-control="${id}"]`)!.click();
+    const next = () => { r.advance(ENCHANT_TIME + 1); safety.step(); };
+    return { r, safety, window, press, next, sends: () => r.sent.filter((s) => s[0] === 'exArmor') };
+  };
+
+  it('takes one +10 set piece of level 120 up, and says why it refuses the rest', () => {
+    const { r, safety } = setUp();
+    for (const objectId of [22, 23, 24]) safety.take(objectId);
+    expect(r.said).toEqual(Array(3).fill('Only +10 set armor of level 120 or higher.'));
+    safety.take(25);
+    expect(r.said.at(-1)).toBe('That armor is already Extreme.');
+    expect(r.reserved.size).toBe(0);
+    safety.take(20);
+    safety.take(21); // one piece at a time: a second one is not a material
+    expect(r.reserved.get(20)).toBe(1);
+    expect(r.reserved.has(21)).toBe(false);
+  });
+
+  it('has the safe upgrade\'s own Start, Stop and Reset pictures, ten rows of three materials, no goal to set', () => {
+    const { window } = setUp();
+    const layout = smeltSafetyLayout('extreme').controls;
+    const picture = (id: string) => (layout.find((c) => c.id === id) as { picture?: string }).picture;
+    expect(['WIDC_BUTTON_START', 'WIDC_BUTTON_STOP', 'WIDC_BUTTON_RESET'].map(picture)).toEqual(['ButtStart.bmp', 'Buttstop.bmp', 'ButtReset.bmp']);
+    expect(layout.filter((c) => /^(MATERIAL|SCROLL1_|SCROLL2_|SCROLL3_)\d$/.test(c.id))).toHaveLength(30);
+    expect(window.querySelector<HTMLInputElement>('[data-control="WIDC_EDIT_MAX_GRADE"] input, input[data-control="WIDC_EDIT_MAX_GRADE"]')!.disabled).toBe(true);
+    // the owner (2026-12-20): no chance shown
+    expect(window.textContent).not.toContain('2%');
+    expect(window.textContent).not.toContain('Chance');
+  });
+
+  it('one Start tries the piece row after row until it is Extreme', () => {
+    const { r, safety, press, next, sends } = setUp();
+    safety.take(31); // a gem before the piece: nothing to put it in
+    safety.take(20);
+    safety.take(31); // a gem before an Oricalkum
+    expect(r.said.at(-1)).toBe('Put the Shining Oricalkum in first.');
+    safety.take(30, true);
+    safety.take(32); // the wrong gem for a level 120 piece
+    expect(r.said.at(-1)).toBe('This armor takes a Diamond.');
+    safety.take(31, true);
+    safety.take(33, true);
+    expect([30, 31, 33].map((id) => r.reserved.get(id))).toEqual([10, 10, 10]);
+    press('WIDC_BUTTON_START');
+    next();
+    expect(sends()).toEqual([['exArmor', 20, 30, 31, 33]]);
+    safety.onExResult(1); // failed
+    next();
+    expect(sends()).toHaveLength(2);
+    r.own.inventory!.get(20)!.ultimate = [0];
+    safety.onExResult(0); // made
+    expect(r.said.at(-1)).toBe('Nox Suit is now Extreme Armor!');
+    next();
+    next();
+    expect(sends()).toHaveLength(2); // nothing more once it is Extreme
+    safety.onResult(1); // the safe upgrade's own answer is not this window's
+    expect(sends()).toHaveLength(2);
+  });
+
+  it('a level 129 piece takes Obsidian; without a full row Start says what is missing', () => {
+    const { r, safety, press, next, sends } = setUp();
+    safety.take(21);
+    safety.take(30);
+    safety.take(32);
+    press('WIDC_BUTTON_START'); // no scroll yet
+    expect(r.said.at(-1)).toBe('Each try needs a Shining Oricalkum, its gem and a Scroll of XProtect.');
+    safety.take(33);
+    press('WIDC_BUTTON_START');
+    next();
+    expect(sends()).toEqual([['exArmor', 21, 30, 32, 33]]);
+  });
+
+  it('a refusal stops the run, and closing lets everything go', () => {
+    const { r, safety, press, next, sends } = setUp();
+    safety.take(20);
+    safety.take(30, true);
+    safety.take(31, true);
+    safety.take(33, true);
+    press('WIDC_BUTTON_START');
+    next();
+    safety.onExResult(2);
+    expect(r.said.at(-1)).toBe('The server refused. Stopped.');
+    next();
+    expect(sends()).toHaveLength(1);
+    safety.close();
+    expect(r.reserved.size).toBe(0);
   });
 });

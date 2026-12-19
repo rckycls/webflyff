@@ -250,3 +250,42 @@ describe('Jewel Setting (CWndSmeltJewel)', () => {
     expect(r.windows.setting.turn.model).toBe(false);
   });
 });
+
+describe('custom (owner 2026-12-20): Jewel Setting takes Extreme Armor', () => {
+  const suit = (id: number, limitLevel: number) => itemProp({ id, kind1: 2, kind2: 10, kind3: 18, name: `Suit ${limitLevel}`, limitLevel });
+  const armorRig = () => {
+    const r = rig();
+    for (const prop of [suit(700, 120), suit(701, 129), itemProp({ id: 2029, kind1: 4, name: 'Diamond' }), itemProp({ id: 26970, kind1: 4, name: 'Obsidian Stone' })]) PROPS.set(prop.id, prop);
+    const give = (objectId: number, itemId: number, abilityOption = 0, ultimate: number[] = []) =>
+      r.own.inventory!.set(objectId, { objectId, itemId, count: 1, abilityOption, ultimate });
+    give(20, 700, 10, [0]); give(21, 701, 10, [0]); give(22, 700, 10); give(23, 700, 9, [0]);
+    give(24, 2029); give(25, 26970);
+    r.windows.setting.open();
+    return r;
+  };
+
+  it('a Lv 120 piece takes a Diamond and sends it; a Lv 129 piece only an Obsidian Stone', () => {
+    const r = armorRig();
+    expect(r.windows.tapItem(20)).toBe(true);
+    expect(r.windows.setting.state).toMatchObject({ weapon: 20, jewels: [0], usable: 0 });
+    r.windows.tapItem(25); // an Obsidian Stone does not go into a Lv 120 piece
+    expect(r.windows.setting.state.jewel).toBeNull();
+    expect(r.alerts.at(-1)).toBe('This armor takes a Diamond.');
+    r.windows.tapItem(24);
+    expect(r.windows.setting.state.jewel).toBe(24);
+
+    r.windows.tapItem(21);
+    r.windows.tapItem(24);
+    expect(r.windows.setting.state.jewel).toBeNull();
+    expect(r.alerts.at(-1)).toBe('This armor takes an Obsidian Stone.');
+    r.windows.tapItem(25);
+    expect(r.windows.setting.state).toMatchObject({ weapon: 21, jewels: [26970], jewel: 25 });
+  });
+
+  it('armor that is not Extreme, or under +10, does not go in', () => {
+    const r = armorRig();
+    expect(r.windows.tapItem(22)).toBe(false);
+    expect(r.windows.tapItem(23)).toBe(false);
+    expect(r.windows.setting.state.weapon).toBeNull();
+  });
+});

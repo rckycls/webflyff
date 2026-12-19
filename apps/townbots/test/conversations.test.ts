@@ -212,3 +212,20 @@ describe('the wait after a talk from the settings (2026-12-02: owner, more talk 
     expect(a.said.length).toBe(3);
   });
 });
+
+describe('talkShare (2026-12-20: owner, reduce the bot scripts by 90%)', () => {
+  it('a talk left out of the share is not played, and its bots wait as after a talk', () => {
+    const clock = { t: 0 };
+    let r = 0.2;
+    const book = new ConversationBook({ th: [two] }, () => r, () => clock.t, undefined, [120, 120], 0.1);
+    const a = bot('A', 0), b = bot('B', 5);
+    book.tick([a, b]);
+    expect(a.said).toEqual([]);
+    expect(book.active()).toBe(0);
+    r = 0;
+    clock.t = 119_000; book.tick([a, b]);
+    expect(a.said).toEqual([]);
+    clock.t = 120_000; book.tick([a, b]);
+    expect(a.said).toEqual(['a0']);
+  });
+});

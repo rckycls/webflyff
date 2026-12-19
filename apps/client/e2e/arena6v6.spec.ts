@@ -41,6 +41,9 @@ async function openArena(page: Page): Promise<Locator> {
   return win;
 }
 
+// OFF for now (owner 2026-12-20): Arena 6v6 has no menu entry, so these tests are skipped
+test.skip(true, 'Arena 6v6 is off for now');
+
 test('Arena 6v6: the window, Join Queue, the match found, Accept, the lock and the scoreboard', async ({ page }, info) => {
   const script = createWorldScript({ playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE, self: writeAddSelf(SELF_ID, self), others: [] });
   const gateway = await playGateway(page, script);

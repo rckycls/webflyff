@@ -283,3 +283,17 @@ describe('fewer dialogs (2026-12-02: owner, "lessen bot dialogs")', () => {
     expect(said).toHaveLength(1);
   });
 });
+
+describe('talkShare (2026-12-20: owner, reduce the bot scripts by 90%)', () => {
+  it('a small-talk line that comes due is said only for the share, and the wait starts again either way', () => {
+    let t = 0, r = 0;
+    const timer = new TalkTimer(() => r, () => t, [600, 600], 0.1);
+    t = 10 * MIN;
+    r = 0.5;
+    expect(timer.due(true)).toBe(false);
+    r = 0.05;
+    expect(timer.due(true)).toBe(false);
+    t = 20 * MIN;
+    expect(timer.due(true)).toBe(true);
+  });
+});

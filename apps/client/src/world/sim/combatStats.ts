@@ -45,6 +45,7 @@ import { Dst, setDestParam } from './params';
 import { SET_ENCHANT, awakeningParams } from '../items/itemTooltip';
 import type { ItemEtc } from '../items/itemTooltip';
 import { isUltimate, ultimateDestParams } from '../items/ultimateRules';
+import { isExArmor } from '../items/exArmorRules'; // custom (owner 2026-12-20): Extreme Armor
 import { MAX_PIERCING_WING_CAPE, isWingCapeId } from '../items/wingCards';
 
 const f32 = Math.fround;
@@ -118,7 +119,8 @@ export function wornGearParams(worn: ReadonlyArray<InventoryItem | undefined>, d
       for (const { dst, adj: value } of awakeningParams(item.randomOption)) put(dst, value);
     }
     // SetDestParamUltimate: the right hand's set jewels (GetDestParamUltimate asks only that it is an Ultimate weapon)
-    if (part === PARTS_RWEAPON && isUltimate(prop)) {
+    // custom (owner 2026-12-20): and an Extreme armor's one jewel, wherever it is worn
+    if ((part === PARTS_RWEAPON && isUltimate(prop)) || isExArmor(item, prop)) {
       for (const [dst, value] of ultimateDestParams(item.ultimate ?? [], data.ultimate)) put(dst, value);
     }
   });

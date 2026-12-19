@@ -24,6 +24,7 @@ import { slotTooltip } from './npcWindowKit';
 import { MAX_PIERCING_WING_CAPE, isWingCapeId } from './wingCards';
 import { GREATER_SMELT } from './newScrolls';
 import { safeTries, upgradeSpeed } from './upgradeItems';
+import { SHINING_ORICALKUM, exGem, isExArmor, isExPiece, OBSIDIAN } from './exArmorRules'; // custom (owner 2026-12-20)
 
 const NULL_ID = 0xffffffff;
 /** The Moonstones (II_GEN_MAT_MOONSTONE, _1), the Sunstones (ORICHALCUM01, _1), Shining Oricalkum (ORICHALCUM02). */
@@ -95,6 +96,10 @@ export interface UpgradeNpcHost {
   /** custom (owner 2026-12-07): greaterId, the Scroll of Greater Smelting or NULL_ID. */
   sendPiercingSize(itemId: number, moonstoneId: number, protectId: number, greaterId: number): void;
   sendSmeltSafety(itemId: number, materialId: number, scrollId: number, smeltingId: number, greaterId: number): void;
+  /** custom (owner 2026-12-20): one Create Extreme Armor try (the 'extreme' mode), its set test and its chat lines. */
+  sendExArmor(armorId: number, oriId: number, gemId: number, scrollId: number): void;
+  inSet(itemId: number): boolean;
+  sayText(text: string): void;
   now(): number;
   /** Custom (owner 2026-12-08): the own VIP level (0 none): Safe Upgrade's tries and the time between its sends. */
   vipLevel?(): number;
@@ -300,7 +305,7 @@ export class PiercingWindow {
 }
 
 /** The safe upgrade's modes (`WND_NORMAL`, `WND_ACCESSARY`, `WND_PIERCING`; 2026-11-11 `WND_ELEMENT`, WndField.h:2471-2475). */
-export type SafetyMode = 'normal' | 'accessory' | 'piercing' | 'element';
+export type SafetyMode = 'normal' | 'accessory' | 'piercing' | 'element' | 'extreme';
 
 /**
  * `SMELT_MAX`: Neuz's ten rows, the rows drawn at once (custom 2026-12-08: a VIP's further tries in pages of ten,
@@ -375,6 +380,9 @@ const MODES: Record<SafetyMode, ModeRules> = {
     title: 'TID_GAME_SMELTSAFETY_ELEMENT', nowTitle: 'TID_GAME_SMELT_SAFETY_NOW_GRADE', maxTitle: 'TID_GAME_SMELT_SAFETY_MAX_GRADE',
     wide: true, missing: 'TID_GAME_SMELT_SAFETY_ERROR20', noMaterial: 'TID_GAME_SMELT_SAFETY_ERROR17', refusal: 'TID_GAME_SMELT_SAFETY_ERROR01',
   },
+  // custom (owner 2026-12-20): Create Extreme Armor: a try a row (Shining Oricalkum, the piece's gem, XProtect), the same
+  // window; no TID has its words, so its titles and lines are its own
+  extreme: { title: '', nowTitle: '', maxTitle: '', wide: true, missing: '', noMaterial: '', refusal: '' },
 };
 
 /**
@@ -384,7 +392,9 @@ const MODES: Record<SafetyMode, ModeRules> = {
 export function smeltSafetyLayout(mode: SafetyMode, paged = false): ResLayout {
   const wide = MODES[mode].wide;
   // 2026-12-07 (CUSTOM): the Greater Smelting column widens every mode; the header moves by half of it, staying centred
-  const x = (wide ? 16 : 0) + GREATER_COLUMN / 2, bar = (wide ? 32 : 0) + GREATER_COLUMN;
+  // (2026-12-20: not Create Extreme Armor, which takes no smelting scroll)
+  const column = mode === 'extreme' ? 0 : GREATER_COLUMN;
+  const x = (wide ? 16 : 0) + column / 2, bar = (wide ? 32 : 0) + column;
   const greater = wide ? 134 : 98;
   const controls: ResControl[] = [
     { kind: 'static', id: 'WIDC_STATIC1', rect: [130 + x, 8, 162 + x, 40], picture: 'WndChgElemItem.bmp' },
@@ -406,7 +416,7 @@ export function smeltSafetyLayout(mode: SafetyMode, paged = false): ResLayout {
       { kind: 'static', id: `RESULT${i}`, rect: [116 + bar, top, 284 + bar, top + 32], picture: 'Window02.bmp' },
     );
     if (wide) controls.push({ kind: 'static', id: `SCROLL2_${i}`, rect: [98, top, 130, top + 32], picture: 'WndChgElemItem.bmp' });
-    controls.push({ kind: 'static', id: `SCROLL3_${i}`, rect: [greater, top, greater + 32, top + 32], picture: 'WndChgElemItem.bmp' });
+    if (column > 0) controls.push({ kind: 'static', id: `SCROLL3_${i}`, rect: [greater, top, greater + 32, top + 32], picture: 'WndChgElemItem.bmp' });
   }
   if (paged) {
     controls.push(
@@ -415,7 +425,7 @@ export function smeltSafetyLayout(mode: SafetyMode, paged = false): ResLayout {
       { kind: 'button', id: 'WIDC_PAGE_RIGHT', rect: [228 + x, 508, 269 + x, 528], picture: 'ButtRight2.bmp', label: 'Later tries', quarter: 41 },
     );
   }
-  return { title: 'Safe Upgrade', width: (wide ? 336 : 304) + GREATER_COLUMN, height: 544 + (paged ? PAGER_HEIGHT : 0), controls };
+  return { title: 'Safe Upgrade', width: (wide ? 336 : 304) + column, height: 544 + (paged ? PAGER_HEIGHT : 0), controls };
 }
 
 /**
@@ -427,6 +437,8 @@ export class SmeltSafetyWindow {
   private window: ResWindow | null = null;
   private mode: SafetyMode = 'normal';
   private target: number | null = null;
+  /** The bag item `take` asks about. */
+  private pending: number | null = null;
   private rows: SafetyRow[] = [];
   private materialCount = 0;
   private scroll1Count = 0;
@@ -479,9 +491,13 @@ export class SmeltSafetyWindow {
     const rules = MODES[mode];
     const window = new ResWindow(smeltSafetyLayout(mode, this.tries > SMELT_MAX), this.host.ui.art, this.host.ui.doc);
     window.frame.element.classList.add('hud-smelt-safety');
-    window.frame.setTitle(this.host.text(rules.title) || 'Safe Upgrade');
-    window.setText('WIDC_TITLE_NOW_GRADE', this.host.text(rules.nowTitle));
-    window.setText('WIDC_TITLE_MAX_GRADE', this.host.text(rules.maxTitle));
+    window.frame.element.classList.toggle('hud-smelt-extreme', mode === 'extreme'); // custom (owner 2026-12-20)
+    const extreme = mode === 'extreme';
+    window.frame.setTitle(extreme ? 'Create Extreme Armor' : this.host.text(rules.title) || 'Safe Upgrade');
+    window.setText('WIDC_TITLE_NOW_GRADE', extreme ? '' : this.host.text(rules.nowTitle));
+    window.setText('WIDC_TITLE_MAX_GRADE', extreme ? 'Goal' : this.host.text(rules.maxTitle));
+    // the goal is fixed: no arrows; the owner (2026-12-20): no chance shown either
+    if (extreme) for (const id of ['WIDC_BUTTON_PLUS', 'WIDC_BUTTON_MINUS']) window.button(id).style.visibility = 'hidden';
     for (const id of ['WIDC_TITLE_NOW_GRADE', 'WIDC_TITLE_MAX_GRADE', 'WIDC_NOW_GRADE']) window.control(id).classList.add('is-centred');
     if (this.tries > SMELT_MAX) window.control('WIDC_PAGE').classList.add('is-centred');
     this.window = window;
@@ -489,7 +505,7 @@ export class SmeltSafetyWindow {
     // 2026-11-11: each row's place in the phone's grid (style.css: the header takes the first two rows)
     for (let i = 0; i < SMELT_MAX; i++) {
       for (const column of ['MATERIAL', 'SCROLL1_', 'SCROLL2_', 'SCROLL3_', 'RESULT']) {
-        if (column === 'SCROLL2_' && !rules.wide) continue;
+        if ((column === 'SCROLL2_' && !rules.wide) || (column === 'SCROLL3_' && extreme)) continue;
         window.control(`${column}${i}`).parentElement!.style.setProperty('--safety-row', String(i + 3));
       }
     }
@@ -531,8 +547,13 @@ export class SmeltSafetyWindow {
     if (!own || !item || !prop || free(this.host, objectId) <= 0) return;
     const rules = MODES[this.mode];
     if (this.target === null) {
+      if (this.mode === 'extreme' && isExArmor(item, prop)) {
+        this.host.sayText('That armor is already Extreme.');
+        return;
+      }
+      this.pending = objectId;
       if (!this.acceptsTarget(prop)) {
-        this.host.say(rules.refusal);
+        this.refuse(rules.refusal, 'Only +10 set armor of level 120 or higher.');
         return;
       }
       this.target = objectId;
@@ -542,7 +563,7 @@ export class SmeltSafetyWindow {
       return;
     }
     const more = (): boolean => free(this.host, objectId) > 0;
-    if (prop.id === GREATER_SMELT) {
+    if (prop.id === GREATER_SMELT && this.mode !== 'extreme') {
       // 2026-12-07 (CUSTOM): the Scroll of Greater Smelting, in its own column only, in every mode and at every level
       if (this.scroll3Count < this.materialCount) {
         this.scroll3Count = Math.max(this.currentRow, this.scroll3Count);
@@ -564,7 +585,7 @@ export class SmeltSafetyWindow {
           this.add('scroll1', objectId);
           if (!shift) break;
         }
-      } else if (this.scroll1Count < this.tries) this.host.say(this.noMaterial());
+      } else if (this.scroll1Count < this.tries) this.refuse(this.noMaterial(), 'Put the Shining Oricalkum in first.');
     } else if (this.isScroll2(prop)) {
       if (this.scroll2Count < this.materialCount) {
         this.scroll2Count = Math.max(this.currentRow, this.scroll2Count);
@@ -573,12 +594,16 @@ export class SmeltSafetyWindow {
           if (!shift) break;
         }
       } else if (this.scroll2Count < this.tries) {
-        this.host.say(this.noMaterial());
+        this.refuse(this.noMaterial(), 'Put the Shining Oricalkum in first.');
       }
     } else if (this.mode === 'element' && isElementalCard(prop.id)) {
       // 2026-11-11: a card Safe Element does not take here (WndField.cpp:24625-24638)
       const resist = this.host.own()?.inventory?.get(this.target)?.resist ?? 0;
       this.host.say(resist !== 0 ? 'TID_GAME_SMELT_SAFETY_ERROR18' : 'TID_GAME_SMELT_SAFETY_ERROR19');
+    } else if (this.mode === 'extreme') {
+      const gem = this.gem();
+      this.host.sayText(prop.id === OBSIDIAN || prop.id === 2029
+        ? `This armor takes ${gem === OBSIDIAN ? 'an Obsidian Stone' : 'a Diamond'}.` : 'That does not go in here.');
     } else {
       this.host.say('TID_GAME_SMELT_SAFETY_ERROR06');
     }
@@ -592,6 +617,22 @@ export class SmeltSafetyWindow {
 
   /** SMELT_SAFETY's answer (`OnSmeltSafety`, DPClient.cpp:18748-18783): 1 success, 2 failure; 0 and 3 change nothing. */
   onResult(result: number): void {
+    if (this.mode !== 'extreme') this.mark(result);
+  }
+
+  /** custom (owner 2026-12-20): ULTIMATE state EXARMOR, Create Extreme Armor's answer: 0 made, 1 failed, else refused. */
+  onExResult(result: number): void {
+    if (!this.isOpen || this.mode !== 'extreme') return;
+    if (result !== 0 && result !== 1) {
+      this.host.sayText('The server refused. Stopped.');
+      this.stop();
+      return;
+    }
+    if (result === 0) this.host.sayText(`${this.targetProp()?.name ?? 'Your armor'} is now Extreme Armor!`);
+    this.mark(result === 0 ? 1 : 2);
+  }
+
+  private mark(result: number): void {
     if (!this.isOpen || (result !== 1 && result !== 2) || this.currentRow >= this.tries) return;
     this.rows[this.currentRow]!.result = result === 1 ? 'success' : 'failure';
     this.currentRow++;
@@ -622,8 +663,10 @@ export class SmeltSafetyWindow {
     if (this.timer.end < now) {
       this.resultSwitch = false;
       const row = this.rows[this.currentRow];
-      if (row !== undefined && row.material !== null && row.scroll1 !== null) {
-        this.host.sendSmeltSafety(this.target, row.material, row.scroll1, row.scroll2 ?? NULL_ID, row.scroll3 ?? NULL_ID);
+      const extreme = this.mode === 'extreme';
+      if (row !== undefined && row.material !== null && row.scroll1 !== null && (!extreme || row.scroll2 !== null)) {
+        if (extreme) this.host.sendExArmor(this.target, row.material, row.scroll1, row.scroll2!);
+        else this.host.sendSmeltSafety(this.target, row.material, row.scroll1, row.scroll2 ?? NULL_ID, row.scroll3 ?? NULL_ID);
         for (const key of ['material', 'scroll1', 'scroll2', 'scroll3'] as const) {
           if (row[key] !== null) this.host.reserve(row[key]!, false);
           row[key] = null;
@@ -653,7 +696,7 @@ export class SmeltSafetyWindow {
     target.onclick = () => { if (this.host.mobile?.() === true) takeOut(); };
     for (let i = 0; i < SMELT_MAX; i++) {
       for (const [column, key] of SAFETY_COLUMNS) {
-        if (!MODES[this.mode].wide && key === 'scroll2') continue;
+        if (!this.hasColumn(key)) continue;
         const box = window.control(`${column}${i}`).parentElement!;
         box.ondblclick = (event) => this.removeLast(key, event.shiftKey);
         box.onclick = () => { if (this.host.mobile?.() === true) this.removeLast(key); };
@@ -705,7 +748,7 @@ export class SmeltSafetyWindow {
   private start(): void {
     if (this.running) return;
     if (this.target === null) {
-      this.host.say('TID_GAME_SMELT_SAFETY_ERROR07');
+      this.refuse('TID_GAME_SMELT_SAFETY_ERROR07', 'Put a +10 set armor of level 120 or higher in first.');
       return;
     }
     if (this.validCount() > 0) {
@@ -721,10 +764,33 @@ export class SmeltSafetyWindow {
       this.refresh();
       return;
     }
-    if (this.currentValue() === this.defaultMax()) this.host.say('TID_GAME_SMELT_SAFETY_ERROR13');
+    if (this.currentValue() === this.defaultMax()) this.refuse('TID_GAME_SMELT_SAFETY_ERROR13', 'That armor is already Extreme.');
     else if (this.currentRow >= this.tries) this.host.say('TID_GAME_SMELT_SAFETY_ERROR15');
-    else if (this.materialCount <= this.currentRow || this.scroll1Count <= this.currentRow) this.host.say(this.missing());
+    else if (this.loaded() <= this.currentRow) this.refuse(this.missing(), 'Each try needs a Shining Oricalkum, its gem and a Scroll of XProtect.');
     else this.host.say('TID_GAME_SMELT_SAFETY_ERROR14');
+  }
+
+  /** A refusal: Neuz's line by its TID, or Create Extreme Armor's own. */
+  private refuse(tid: string, text: string): void {
+    if (this.mode === 'extreme') this.host.sayText(text);
+    else this.host.say(tid);
+  }
+
+  /** The rows with everything a try needs. */
+  private loaded(): number {
+    const both = Math.min(this.materialCount, this.scroll1Count);
+    return this.mode === 'extreme' ? Math.min(both, this.scroll2Count) : both;
+  }
+
+  private hasColumn(key: SafetyColumn): boolean {
+    if (key === 'scroll2') return MODES[this.mode].wide;
+    return key !== 'scroll3' || this.mode !== 'extreme';
+  }
+
+  /** The gem the piece in takes (Create Extreme Armor). */
+  private gem(): number {
+    const prop = this.targetProp();
+    return prop === undefined ? 0 : exGem(prop);
   }
 
   private stop(): void {
@@ -829,7 +895,7 @@ export class SmeltSafetyWindow {
 
   /** `RefreshValidSmeltCounter` (:24716-24729): the rows that may still go, up to the goal. */
   private validCount(): number {
-    const valid = Math.min(this.materialCount, this.scroll1Count) - this.currentRow;
+    const valid = this.loaded() - this.currentRow;
     return Math.max(0, Math.min(valid, Math.max(this.goal - this.currentValue(), 0)));
   }
 
@@ -847,12 +913,14 @@ export class SmeltSafetyWindow {
     const item = this.target === null ? undefined : this.host.own()?.inventory?.get(this.target);
     if (item === undefined) return 0;
     if (this.mode === 'element') return item.resistOption ?? 0; // GetResistAbilityOption (:25148-25150)
+    if (this.mode === 'extreme') return item.ultimate?.length ?? 0; // the EX slot
     return this.mode === 'piercing' ? item.piercing?.length ?? 0 : item.abilityOption ?? 0;
   }
 
   /** `GetDefaultMaxSmeltValue` (:25197-25234): 10, 20 for an accessory, 4 sockets for a suit. */
   private defaultMax(): number {
     if (this.mode === 'accessory' || this.mode === 'element') return 20;
+    if (this.mode === 'extreme') return 1;
     if (this.mode === 'piercing') {
       const prop = this.targetProp();
       if (prop !== undefined && isWingCapeId(prop.id)) return MAX_PIERCING_WING_CAPE; // 2026-11-26 (wing cape cards)
@@ -864,6 +932,10 @@ export class SmeltSafetyWindow {
   private acceptsTarget(prop: WebItemProp): boolean {
     if (this.mode === 'normal') return [IK2_ARMOR, IK2_WEAPON_MAGIC, IK2_WEAPON_DIRECT, IK2_ARMORETC].includes(prop.kind2);
     if (this.mode === 'accessory') return prop.kind2 === IK2_JEWELRY;
+    if (this.mode === 'extreme') {
+      const item = this.host.own()?.inventory?.get(this.pending ?? -1);
+      return item?.abilityOption === 10 && isExPiece(prop, this.host.inSet(prop.id));
+    }
     // 2026-11-11: `IsEleRefineryAble` (Item.cpp:374-385): a suit or a weapon
     if (this.mode === 'element') return prop.kind3 === IK3_SUIT || prop.kind2 === IK2_WEAPON_DIRECT || prop.kind2 === IK2_WEAPON_MAGIC;
     return isPierceAble(prop, 0, false);
@@ -883,18 +955,21 @@ export class SmeltSafetyWindow {
       }
       return prop.id === this.chosenCard;
     }
+    if (this.mode === 'extreme') return prop.id === SHINING_ORICALKUM;
     return MOONSTONES.has(prop.id);
   }
 
   private isScroll1(prop: WebItemProp): boolean {
     if (this.mode === 'normal') return prop.id === (this.isUltimate() ? XPROTECT : SPROTECT);
     if (this.mode === 'element') return prop.id === SPROTECT; // :25083-25088
+    if (this.mode === 'extreme') return prop.id === this.gem();
     return prop.id === (this.mode === 'accessory' ? APROTECT : GPROTECT);
   }
 
   private isScroll2(prop: WebItemProp): boolean {
     // 2026-11-11: Safe Element's Smelting (Elements) under 10 (:25110-25117)
     if (this.mode === 'element') return prop.id === SMELTING2 && this.currentValue() < ELEMENT_SCROLL2_LEVEL;
+    if (this.mode === 'extreme') return prop.id === XPROTECT;
     return this.mode === 'normal' && prop.id === SMELTING && this.currentValue() < SCROLL2_LEVEL && !this.isUltimate();
   }
 
@@ -912,6 +987,7 @@ export class SmeltSafetyWindow {
     const scroll3 = this.target !== null ? GREATER_SMELT : null;
     if (this.mode === 'piercing') return { material: 2036, scroll1: GPROTECT, scroll2: null, scroll3 };
     if (this.mode === 'accessory') return { material: 2036, scroll1: APROTECT, scroll2: null, scroll3 };
+    if (this.mode === 'extreme') return { material: SHINING_ORICALKUM, scroll1: this.gem() || null, scroll2: XPROTECT, scroll3: null };
     if (this.mode === 'element') {
       // the item's element's card, else the card chosen, else none; SProtect always; Smelting (Elements) under 10
       // (DrawListItem :24805-24852, :24879-24891, :24907-24917)
@@ -938,10 +1014,11 @@ export class SmeltSafetyWindow {
     slotTooltip(this.host, target, this.target);
     if (this.target === null) target.title = this.host.text('TID_GAME_TOOLTIP_SMELT_SAFETY_ITEM');
     target.toggleAttribute('data-upgrade-wait', this.running && this.timer !== null);
-    window.setText('WIDC_NOW_GRADE', this.target === null ? '--' : String(this.currentValue()));
+    const extreme = this.mode === 'extreme';
+    window.setText('WIDC_NOW_GRADE', extreme ? '' : this.target === null ? '--' : String(this.currentValue()));
     const input = window.input('WIDC_EDIT_MAX_GRADE');
-    input.disabled = this.running || this.target === null;
-    const goal = this.target === null ? '' : String(this.goal);
+    input.disabled = extreme || this.running || this.target === null;
+    const goal = extreme ? 'EX' : this.target === null ? '' : String(this.goal);
     if (input.value !== goal && this.host.ui.doc.activeElement !== input) input.value = goal;
     const icons = this.placeholders();
     const art = this.host.ui.art;
@@ -959,7 +1036,7 @@ export class SmeltSafetyWindow {
       const bar = window.control(`RESULT${slot}`).parentElement!;
       bar.style.visibility = row === undefined ? 'hidden' : '';
       for (const [column, key] of SAFETY_COLUMNS) {
-        if (!MODES[this.mode].wide && key === 'scroll2') continue;
+        if (!this.hasColumn(key)) continue;
         const box = window.control(`${column}${slot}`).parentElement!;
         box.style.visibility = row === undefined ? 'hidden' : '';
         box.dataset.try = String(i + 1);

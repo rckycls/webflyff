@@ -18,6 +18,7 @@ import { dstTid } from './itemTooltip';
 import {
   NpcWindow, drawSlotIcon, freeOf, onSlotPress, propOf, setDescription, slotBox, takeDrops,
 } from './npcWindowKit';
+import { isExArmor } from './exArmorRules'; // custom (owner 2026-12-20): Extreme Armor
 import type { BagPress, NpcWindowHost } from './npcWindowKit';
 import {
   MOONSTONES, SUNSTONES, mixCount, mixEndLine, mixFill, mixMax, mixPlan, MixPace,
@@ -674,7 +675,7 @@ export class RemoveJewelWindow extends NpcWindow {
   take(objectId: number): BagPress {
     const prop = propOf(this.host, objectId);
     if (prop === undefined || this.host.reserved(objectId) > 0) return 'pass';
-    if (prop.referStat1 !== WEAPON_ULTIMATE && prop.kind2 !== IK2_MATERIAL) return 'pass';
+    if (prop.referStat1 !== WEAPON_ULTIMATE && prop.kind2 !== IK2_MATERIAL && !this.isEx(objectId, prop)) return 'pass';
     this.setItem(objectId);
     return 'taken';
   }
@@ -754,6 +755,12 @@ export class RemoveJewelWindow extends NpcWindow {
     return byDst === undefined ? text : this.host.text(byDst);
   }
 
+  /** custom (owner 2026-12-20): an Extreme armor, whose jewel a Moonstone takes out too. */
+  private isEx(objectId: number, prop: WebItemProp): boolean {
+    const item = this.host.own()?.inventory?.get(objectId);
+    return item !== undefined && isExArmor(item, prop);
+  }
+
   private setMoonstone(objectId: number, prop: WebItemProp): void {
     if (!MOONSTONES.has(prop.id)) {
       this.host.say('TID_GAME_REMOVE_JEWEL_ERROR1');
@@ -765,7 +772,8 @@ export class RemoveJewelWindow extends NpcWindow {
 
   private setWeapon(objectId: number, prop: WebItemProp): void {
     const sockets = this.host.own()?.inventory?.get(objectId)?.ultimate?.length ?? 0;
-    if ((prop.kind2 !== IK2_WEAPON_DIRECT && prop.kind2 !== IK2_WEAPON_MAGIC) || prop.referStat1 !== WEAPON_ULTIMATE || sockets <= 0) {
+    const ultimateWeapon = (prop.kind2 === IK2_WEAPON_DIRECT || prop.kind2 === IK2_WEAPON_MAGIC) && prop.referStat1 === WEAPON_ULTIMATE;
+    if ((!ultimateWeapon && !this.isEx(objectId, prop)) || sockets <= 0) {
       this.host.say('TID_GAME_REMOVE_JEWEL_ERROR2');
       return;
     }

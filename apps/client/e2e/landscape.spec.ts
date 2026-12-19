@@ -270,7 +270,7 @@ test.describe('landscape (spec §3.10)', () => {
       // 2026-12-08 (owner): V15's Item Time window as Duration, after the Item Directory
       const FOLDERS: [folder: string, lines: string[], icons: [line: string, file: string][]][] = [
         ['Social', ['Chatting', 'Messenger', 'Couple', 'Party', 'Party Finder', 'Guild', 'Guild Finder'], []],
-        ['Events', ['Dungeons', 'Arena 6v6', 'Quiz Event', 'Siege Ranking', 'Vote', 'Redeem Code'],
+        ['Events', ['Dungeons', 'Cases', 'Quiz Event', 'Siege Ranking', 'Vote', 'Redeem Code'],
           [['Dungeons', 'icon_dungeons'], ['Quiz Event', 'icon_quiz'], ['Siege Ranking', 'icon_siegeranking'], ['Redeem Code', 'icon_redeemcode']]],
         ['Systems', ['Auto Play', 'Advance Assist', 'Pet Filter', 'Item Directory', 'Duration', 'Awaken', 'Job Change', 'Private Shop', 'My Stall', 'Housing', 'Quick Sell'],
           [['Auto Play', 'icon_autoplay'], ['Pet Filter', 'icon_petfilter'], ['Awaken', 'icon_awaken'], ['Job Change', 'icon_jobchange']]],

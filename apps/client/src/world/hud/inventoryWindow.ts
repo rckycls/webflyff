@@ -7,6 +7,7 @@ import { upgradeKindOf } from '../items/upgradeItems';
 import type { OwnState } from '../OwnState';
 import type { GameData } from '../gameData';
 import { themeUrl } from './art';
+import { cardCloseButton, dressCardButton } from './cardButtons';
 import type { UiArt } from './art';
 import { DropWindows, dropStart } from './dropWindows';
 import type { CardButton } from './phoneItemCard';
@@ -794,14 +795,12 @@ export class InventoryWindow {
     const prop = this.data.itemProps.get(item.itemId);
     const details = this.tooltipOf(own, item);
     this.detailsItem = item;
-    const close = this.doc.createElement('button'); close.type = 'button'; close.className = 'inventory-details-close';
-    close.textContent = '×'; close.setAttribute('aria-label', 'Close item details');
-    close.addEventListener('click', () => { this.actionsOpen = false; this.drawDetails(); }); details.append(close);
+    details.append(cardCloseButton(this.doc, this.mobile ? this.art : undefined, () => { this.actionsOpen = false; this.drawDetails(); }));
     // custom (owner 2026-12-18, Lock Item): Lock / Unlock under the item's card, for a bag item (not a worn one, not one a window holds)
     const lockable = this.actions.lock !== undefined && !own.equipmentObjectIds.includes(item.objectId) && this.actions.held?.(item.objectId) !== true;
     const lockButton = (el: HTMLButtonElement): void => {
       const now = isItemLocked(item);
-      el.type = 'button'; el.dataset.itemAction = now ? 'unlock-item' : 'lock-item'; el.textContent = now ? 'Unlock' : 'Lock';
+      el.type = 'button'; dressCardButton(el, this.art, now ? 'unlock-item' : 'lock-item', now ? 'Unlock' : 'Lock');
       el.addEventListener('click', () => { el.blur(); this.actions.lock?.(item.objectId, !now); });
     };
     if (this.mobile) {
@@ -810,7 +809,7 @@ export class InventoryWindow {
       const actions = this.doc.createElement('div'); actions.className = 'inventory-details-actions';
       // 2026-11-10 (owner): a tap on Use, Equip, Unequip or Drop closes the tooltip it is on; a tap on the item opens it again
       const button = (action: string, label: string, run: () => void) => {
-        const el = this.doc.createElement('button'); el.type = 'button'; el.dataset.itemAction = action; el.textContent = label;
+        const el = this.doc.createElement('button'); el.type = 'button'; dressCardButton(el, this.art, action, label);
         el.disabled = own.hp <= 0;
         el.addEventListener('click', () => { el.blur(); this.actionsOpen = false; this.drawDetails(); run(); });
         actions.append(el);
@@ -865,7 +864,6 @@ export class InventoryWindow {
    */
   private showDetails(own: OwnState, item: InventoryItem, details: HTMLElement): void {
     const subs = this.comparisonOf(own, item);
-    if (this.mobile) for (const box of [details, ...subs]) markInText(box);
     if (this.mobile && subs.length > 0) {
       const row = this.doc.createElement('div');
       row.className = 'inventory-compare-row';
@@ -915,7 +913,6 @@ export class InventoryWindow {
     const mainScroll = textOf(details)?.scrollTop ?? 0;
     for (const child of [...details.children]) if (child.tagName !== 'BUTTON' && !child.classList.contains('inventory-details-actions')) child.remove();
     details.prepend(...fresh.children);
-    if (this.mobile) markInText(details);
     const text = textOf(details);
     if (text) text.scrollTop = mainScroll;
     this.detailsItem = item;
@@ -924,7 +921,6 @@ export class InventoryWindow {
     const scrolls = old.map((el) => textOf(el)?.scrollTop ?? 0);
     for (const el of old) el.remove();
     const subs = this.comparisonOf(own, item);
-    if (this.mobile) for (const sub of subs) markInText(sub);
     const keepScroll = (): void => subs.forEach((el, i) => { const sub = textOf(el); if (sub) sub.scrollTop = scrolls[i] ?? 0; });
     let row = details.parentElement?.classList.contains('inventory-compare-row') === true ? details.parentElement : null;
     if (row === null && this.mobile && subs.length > 0) {
@@ -1087,10 +1083,4 @@ export class InventoryWindow {
 /** 2026-12-03: a tooltip's text, the part of it that scrolls on a phone. */
 function textOf(box: Element): HTMLElement | null {
   return box.querySelector<HTMLElement>(':scope > .hud-item-tooltip-text');
-}
-
-/** 2026-12-03: on a phone an Ultimate's mark is put in the text, so it scrolls with the name it stands on (the CSS). */
-function markInText(box: Element): void {
-  const mark = box.querySelector(':scope > .hud-item-tooltip-ultimate'), text = textOf(box);
-  if (mark !== null && text !== null) text.prepend(mark);
 }

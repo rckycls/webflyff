@@ -64,6 +64,8 @@ export const MMI = {
    * his key. A number no MMI uses.
    */
   CRAFT_CARD: 9201,
+  /** custom (owner 2026-12-20): Create Extreme Armor, under the Upgrade Specialist's weapon entries. */
+  EXARMOR: 9204,
   /**
    * custom (owner 2026-12-07): Hide and Seek's "Found You!" on Openg (hideSeek/hideSeekData.ts). Not an MMI: the web client
    * adds the line itself for `MaFl_Openg`, who has no menu in character.inc; the World checks the round, the distance and
@@ -155,6 +157,8 @@ export function npcMenuEntries(npc: WebNpc | undefined, texts: Texts, ownIsBaseJ
   const entries = v15MenuEntries(npc, texts, ownIsBaseJob, guildBank);
   // custom (owner 2026-11-19): Bozman's Craft Card, last
   if (npc?.key.toLowerCase() === CRAFT_CARD_NPC) entries.push({ id: MMI.CRAFT_CARD, label: 'Craft Card', enabled: true });
+  // custom (owner 2026-12-20): Create Extreme Armor, at whoever makes Ultimate weapons
+  if (npc?.menus?.includes(MMI.SMELT_CHANGEUWEAPON)) entries.push({ id: MMI.EXARMOR, label: 'Create Extreme Armor', enabled: true });
   // custom (owner 2026-12-07): Hide and Seek's Openg, whose only entry it is
   if (isOpengKey(npc?.key)) entries.push({ id: MMI.HIDE_SEEK_FOUND, label: 'Found You!', enabled: true });
   // custom (owner 2026-12-12/13): the Christmas exchange's Santa, whose only entry it is

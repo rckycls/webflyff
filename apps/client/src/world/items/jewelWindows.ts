@@ -28,6 +28,7 @@ import type { OwnState } from '../OwnState';
 import { WeaponPortrait, smeltJewelCamera } from '../render/weaponPortrait';
 import type { WeaponModel } from '../render/weaponPortrait';
 import { canCreateJewels, gemKind, isJewel, isUltimate, usableSocket } from './ultimateRules';
+import { OBSIDIAN, exGem, showsExSlot } from './exArmorRules'; // custom (owner 2026-12-20): Extreme Armor
 import { slotTooltip } from './npcWindowKit';
 import { upgradeSpeed } from './upgradeItems';
 
@@ -392,7 +393,7 @@ export class SmeltJewelWindow extends JewelWindow {
    */
   take(objectId: number): boolean {
     const item = this.host.own()?.inventory?.get(objectId);
-    if (item === undefined || !isJewel(item.itemId) || free(this.host, objectId) <= 0) return false;
+    if (item === undefined || (!isJewel(item.itemId) && item.itemId !== OBSIDIAN) || free(this.host, objectId) <= 0) return false;
     this.setJewel(objectId);
     return true;
   }
@@ -400,17 +401,23 @@ export class SmeltJewelWindow extends JewelWindow {
   /** A phone's tap on a bag item: where a drop would take it, an Ultimate weapon to the weapon, a jewel to its socket. */
   tapItem(objectId: number): boolean {
     const prop = propOf(this.host, objectId);
-    if (prop !== undefined && isUltimate(prop) && free(this.host, objectId) > 0) {
+    if (prop !== undefined && this.takesTarget(objectId, prop) && free(this.host, objectId) > 0) {
       this.setWeapon(objectId);
       return true;
     }
     return this.take(objectId);
   }
 
+  /** custom (owner 2026-12-20): an Ultimate weapon, or an Extreme armor at +10. */
+  private takesTarget(objectId: number, prop: WebItemProp): boolean {
+    const item = this.host.own()?.inventory?.get(objectId);
+    return isUltimate(prop) || (item !== undefined && showsExSlot(item, prop));
+  }
+
   /** `OnDropIcon` on WIDC_CUSTOM1 (:20300-20330): an Ultimate weapon, in place of any before it. */
   setWeapon(objectId: number): void {
     const prop = propOf(this.host, objectId);
-    if (this.running || prop === undefined || !isUltimate(prop)) return;
+    if (this.running || prop === undefined || !this.takesTarget(objectId, prop)) return;
     if (this.weapon !== null) this.host.reserve(this.weapon, false);
     this.weapon = objectId;
     this.host.reserve(objectId, true);
@@ -421,7 +428,16 @@ export class SmeltJewelWindow extends JewelWindow {
   /** `OnDropIcon` on a socket (:20332-20361), `SetJewel` (:20365-20389): one of the five jewels, into the usable socket. */
   setJewel(objectId: number, socket = this.usable): void {
     const item = this.host.own()?.inventory?.get(objectId);
-    if (this.running || this.weapon === null || this.jewels.length === 0 || item === undefined || !isJewel(item.itemId)) return;
+    if (this.running || this.weapon === null || this.jewels.length === 0 || item === undefined) return;
+    if (!isJewel(item.itemId) && item.itemId !== OBSIDIAN) return;
+    // custom (owner 2026-12-20): an Extreme armor takes its level's gem only, a weapon one of the five jewels
+    const target = propOf(this.host, this.weapon);
+    if (target?.kind1 === 2) {
+      if (item.itemId !== exGem(target)) {
+        this.host.alert(`This armor takes ${exGem(target) === OBSIDIAN ? 'an Obsidian Stone' : 'a Diamond'}.`);
+        return;
+      }
+    } else if (!isJewel(item.itemId)) return;
     if (this.usable < 0 || this.jewels[this.usable] !== 0 || socket !== this.usable) return;
     this.jewels[this.usable] = item.itemId;
     this.jewel = objectId;
@@ -572,7 +588,8 @@ export class SmeltJewelWindow extends JewelWindow {
       this.dropModel();
       this.modelOf = itemId;
       const prop = itemId === null ? undefined : this.host.props.get(itemId);
-      if (itemId !== null && prop !== undefined && this.host.loadWeapon !== undefined) {
+      // custom (owner 2026-12-20): an armor has no weapon model to turn; its icon stays
+      if (itemId !== null && prop !== undefined && prop.kind1 !== 2 && this.host.loadWeapon !== undefined) {
         const ticket = ++this.loading;
         void this.host.loadWeapon(itemId).then((model) => {
           if (model === null) return;

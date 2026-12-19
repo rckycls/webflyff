@@ -19,23 +19,34 @@ const stateOf = (left: readonly number[] = [2530, 0, 0], history: GuildBuffPurch
 
 /** A Rookie with 5,000,000 penya in a level 20 guild. */
 function pageWith(own: ReturnType<GuildBuffHost['state']> = { guildId: 77, level: 20, penya: 5 * MILLION }) {
-  const asks: number[] = [], bought: number[] = [];
+  const asks: number[] = [], bought: number[] = [], hours: number[] = [], errors: string[] = [];
   const questions: Array<{ text: string; yes: () => void }> = [];
   const host = {
     own,
     ask: () => { asks.push(1); },
-    buy: (buff: number) => { bought.push(buff); },
+    buy: (buff: number, count: number) => { bought.push(buff); hours.push(count); },
+    error: (text: string) => { errors.push(text); },
     confirm: (text: string, yes: () => void) => { questions.push({ text, yes }); },
     state() { return this.own; },
   };
   const page = new GuildBuffPage(art, host);
   document.body.append(page.element);
   const card = (i: number): HTMLElement => page.element.querySelectorAll<HTMLElement>('.hud-guild-buff')[i]!;
-  const status = (i: number): string => card(i).querySelector('.hud-guild-buff-status')!.textContent!;
+  // the card's words under its effect, without the dropdown's own option texts
+  const status = (i: number): string => {
+    const copy = card(i).querySelector('.hud-guild-buff-status')!.cloneNode(true) as HTMLElement;
+    copy.querySelectorAll('select').forEach((select) => select.remove());
+    return copy.textContent!;
+  };
+  const select = (i: number): HTMLSelectElement | null => card(i).querySelector('select');
+  const choose = (i: number, label: string): void => {
+    select(i)!.value = [...select(i)!.options].find((option) => option.textContent === label)!.value;
+    select(i)!.dispatchEvent(new Event('change'));
+  };
   const button = (i: number): HTMLButtonElement | null => card(i).querySelector('button');
   const time = (i: number): string | null => card(i).querySelector('.hud-guild-buff-left')?.textContent ?? null;
   const history = (): string[][] => [...page.element.querySelectorAll('.hud-guild-buff-row')].map((row) => [...row.children].map((cell) => cell.textContent!));
-  return { page, host, asks, bought, questions, card, status, button, time, history };
+  return { page, host, asks, bought, hours, errors, questions, card, status, button, select, choose, time, history };
 }
 
 beforeEach(() => { vi.useFakeTimers({ now: new Date(2026, 11, 15, 21, 0) }); });
@@ -61,9 +72,9 @@ describe('the guild buffs page', () => {
     const { page, card, button, status, time } = pageWith();
     page.shown();
     page.setState(stateOf());
-    expect([0, 1, 2].map(status)).toEqual(['42:10 leftBuy +1 hour', 'Buy 1,000,000', 'Guild level 30']);
+    expect([0, 1, 2].map(status)).toEqual(['1M penyaBuy42:10 left', '1M penyaBuy', 'Guild level 30']);
     expect(time(0)).toBe('42:10 left');
-    expect(button(0)!.textContent).toBe('Buy +1 hour');
+    expect(button(0)!.textContent).toBe('Buy');
     expect(button(0)!.disabled).toBe(false);
     expect(time(1)).toBeNull();
     expect(button(1)!.disabled).toBe(false);
@@ -81,7 +92,7 @@ describe('the guild buffs page', () => {
     expect(time(0)).toBe('0:09 left');
     vi.advanceTimersByTime(9_000);
     page.update();
-    expect(status(0)).toBe('Buy 1,000,000');
+    expect(status(0)).toBe('1M penyaBuy');
     expect(time(0)).toBeNull();
     expect(button(0)!.disabled).toBe(false);
     expect(asks).toHaveLength(1);
@@ -113,13 +124,13 @@ describe('the guild buffs page', () => {
     page.shown();
     page.setState(stateOf());
     button(0)!.click();
-    expect(questions.map((q) => q.text)).toEqual(['Add an hour to the Harvest Banner of your whole guild for 1,000,000 penya?']);
+    expect(questions.map((q) => q.text)).toEqual(['Add 1 hour to the Harvest Banner of your whole guild for 1,000,000 penya?']);
     questions[0]!.yes();
     expect(bought).toEqual([0]);
     expect(button(0)!.disabled).toBe(true); // while the World answers
     page.setState(stateOf([2530 + 3600, 0, 0]));
     expect(button(0)!.disabled).toBe(false);
-    expect(button(0)!.textContent).toBe('Buy +1 hour');
+    expect(button(0)!.textContent).toBe('Buy');
     button(0)!.click();
     questions[1]!.yes();
     expect(bought).toEqual([0, 0]);
@@ -140,7 +151,7 @@ describe('the guild buffs page', () => {
     expect(button(0)!.textContent).toBe('Max 30 days');
     vi.advanceTimersByTime(2_000); // one second under 719 h
     page.update();
-    expect(button(0)!.textContent).toBe('Buy +1 hour');
+    expect(button(0)!.textContent).toBe('Buy');
     expect(button(0)!.disabled).toBe(false);
     expect(bought).toEqual([]);
   });
@@ -150,7 +161,7 @@ describe('the guild buffs page', () => {
     page.shown();
     page.setState(stateOf());
     button(1)!.click();
-    expect(questions.map((q) => q.text)).toEqual(['Buy the Battle Banner for your whole guild for 1,000,000 penya?']);
+    expect(questions.map((q) => q.text)).toEqual(['Buy 1 hour of the Battle Banner for your whole guild for 1,000,000 penya?']);
     expect(bought).toEqual([]); // not answered, or No
     button(1)!.click();
     questions[1]!.yes();
@@ -189,29 +200,126 @@ describe('the guild buffs page', () => {
     expect(bought).toEqual([1]);
   });
 
-  it('with less than the price the button is grey, and it lights as the penya comes', () => {
-    const { page, host, questions, button } = pageWith({ guildId: 77, level: 20, penya: 999_999 });
+  it('the dropdown beside Buy: 1hr chosen, then 1d, 1w, 2w and Max; no dropdown where nothing can be bought', () => {
+    const { page, select, choose, button } = pageWith();
     page.shown();
-    page.setState(stateOf());
-    expect(button(1)!.disabled).toBe(true);
-    button(1)!.click();
-    expect(questions).toEqual([]);
-    host.own = { guildId: 77, level: 20, penya: MILLION };
+    page.setState(stateOf([2530, 0, 0]));
+    expect([...select(1)!.options].map((option) => option.textContent)).toEqual(['1hr', '1d', '1w', '2w', 'Max']);
+    expect(select(1)!.selectedOptions[0]!.textContent).toBe('1hr');
+    expect(button(1)!.nextElementSibling).toBe(select(1));
+    expect(select(2)).toBeNull(); // the guild is too low
+    // the choice stays while the time counts down, and is 1hr again when the tab is opened anew
+    choose(0, '1w');
+    vi.advanceTimersByTime(61_000);
     page.update();
-    expect(button(1)!.disabled).toBe(false);
+    expect(select(0)!.selectedOptions[0]!.textContent).toBe('1w');
+    page.shown();
+    expect(select(0)!.selectedOptions[0]!.textContent).toBe('1hr');
+  });
+
+  it('each choice asks its own price and sends its hours', () => {
+    const { page, questions, bought, hours, button, choose } = pageWith({ guildId: 77, level: 20, penya: 2_000 * MILLION });
+    page.shown();
+    for (const label of ['1d', '1w', '2w', 'Max']) {
+      page.setState(stateOf([0, 0, 0]));
+      choose(1, label);
+      button(1)!.click();
+      questions.at(-1)!.yes();
+    }
+    expect(questions.map((q) => q.text)).toEqual([
+      'Buy 1 day of the Battle Banner for your whole guild for 24,000,000 penya?',
+      'Buy 7 days of the Battle Banner for your whole guild for 168,000,000 penya?',
+      'Buy 14 days of the Battle Banner for your whole guild for 336,000,000 penya?',
+      'Buy 30 days of the Battle Banner for your whole guild for 720,000,000 penya?',
+    ]);
+    expect(bought).toEqual([1, 1, 1, 1]);
+    expect(hours).toEqual([24, 168, 336, 720]);
+  });
+
+  it('Max buys the whole hours that still fit under 30 days', () => {
+    const { page, questions, hours, button, choose } = pageWith({ guildId: 77, level: 20, penya: 2_000 * MILLION });
+    page.shown();
+    for (const left of [14 * 86_400, 86_400, 5 * 3600 + 1800]) {
+      page.setState(stateOf([left, 0, 0]));
+      choose(0, 'Max');
+      button(0)!.click();
+      questions.at(-1)!.yes();
+    }
+    expect(questions.map((q) => q.text)).toEqual([
+      'Add 16 days to the Harvest Banner of your whole guild for 384,000,000 penya?',
+      'Add 29 days to the Harvest Banner of your whole guild for 696,000,000 penya?',
+      'Add 29 days 18 hours to the Harvest Banner of your whole guild for 714,000,000 penya?',
+    ]);
+    expect(hours).toEqual([384, 696, 714]);
+  });
+
+  it('a choice that would pass 30 days, or costs more than the penya: an error, and nothing is bought', () => {
+    const { page, host, questions, errors, bought, button, choose } = pageWith({ guildId: 77, level: 20, penya: 100 * MILLION });
+    page.shown();
+    page.setState(stateOf([29 * 86_400, 0, 0]));
+    choose(0, '1w');
+    button(0)!.click();
+    expect(errors).toEqual(['Only 1 day more fits on the Harvest Banner (30 days at most). Nothing was bought.']);
+    page.setState(stateOf([0, 0, 0]));
+    choose(0, '1w');
+    expect(button(0)!.disabled).toBe(false);
+    button(0)!.click();
+    expect(errors.at(-1)).toBe('You need 168,000,000 penya for 7 days of the Harvest Banner. Nothing was bought.');
+    expect(questions).toEqual([]);
+    expect(bought).toEqual([]);
+    // the penya goes while the question is open: the same error at Yes
+    host.own = { guildId: 77, level: 20, penya: 200 * MILLION };
+    button(0)!.click();
+    host.own = { guildId: 77, level: 20, penya: 0 };
+    questions[0]!.yes();
+    expect(errors).toHaveLength(3);
+    expect(bought).toEqual([]);
+  });
+
+  it('the price above the button: 1M to start with, then what the chosen time costs; the time left below', () => {
+    const { page, card, choose } = pageWith();
+    page.shown();
+    page.setState(stateOf([14 * 86_400, 0, 0]));
+    const cost = (i: number): string => card(i).querySelector('.hud-guild-buff-cost')!.textContent!;
+    const order = (i: number): string[] => [...card(i).querySelector('.hud-guild-buff-status')!.children].map((child) => child.className);
+    expect(order(0)).toEqual(['hud-guild-buff-cost', 'hud-guild-buff-buy', 'hud-guild-buff-left']);
+    expect(order(1)).toEqual(['hud-guild-buff-cost', 'hud-guild-buff-buy']);
+    expect([cost(0), cost(1)]).toEqual(['1M penya', '1M penya']);
+    for (const [label, text] of [['1d', '24M penya'], ['1w', '168M penya'], ['2w', '336M penya'], ['Max', '720M penya'], ['1hr', '1M penya']] as const) {
+      choose(1, label);
+      expect(cost(1), label).toBe(text);
+    }
+    choose(0, 'Max'); // 14 days up: 16 more fit, and an hour later one more
+    expect(cost(0)).toBe('384M penya');
+    vi.advanceTimersByTime(3_600_000);
+    page.update();
+    expect(cost(0)).toBe('385M penya');
+    page.shown();
+    expect([cost(0), cost(1)]).toEqual(['1M penya', '1M penya']);
+    // full: nothing to buy, so no price
+    page.setState(stateOf([720 * 3600, 0, 0]));
+    expect(cost(0)).toBe('');
   });
 
   it('the history: when by the local clock, who and what, newest first; a deleted buyer; a name is only text', () => {
     const { page, history } = pageWith();
     page.shown();
     page.setState(stateOf([2530, 0, 0], [
-      { name: 'Webby', buff: 0, boughtAt: AT }, { name: '', buff: 1, boughtAt: AT - 3600 }, { name: '<img src=x>', buff: 2, boughtAt: AT - 86_400 },
+      { name: 'Webby', buff: 0, boughtAt: AT, hours: 1 }, { name: '', buff: 1, boughtAt: AT - 3600, hours: 1 }, { name: '<img src=x>', buff: 2, boughtAt: AT - 86_400, hours: 1 },
     ]));
     expect(page.element.querySelector('.hud-guild-buff-heading')!.textContent).toBe('History');
     expect(history()).toEqual([
       ['12/15 20:41', 'Webby', 'Harvest Banner'], ['12/15 19:41', '(deleted)', 'Battle Banner'], ['12/14 20:41', '<img src=x>', 'Kinship Banner'],
     ]);
     expect(page.element.querySelector('.hud-guild-buff-row img')).toBeNull();
+  });
+
+  it('the history says how much was bought when it was more than 1hr, as the dropdown names it', () => {
+    const { page, history } = pageWith();
+    page.shown();
+    page.setState(stateOf([2530, 0, 0], [1, 5, 24, 168, 336, 384, 714, 720].map((hours) => ({ name: 'Webby', buff: 1, boughtAt: AT, hours }))));
+    expect(history().map((cells) => cells[2])).toEqual(['', ' +5h', ' +1d', ' +1w', ' +2w', ' +16d', ' +29d 18h', ' +30d']
+      .map((amount) => `Battle Banner${amount}`));
   });
 
   it('an empty history says so, once the World has answered', () => {
@@ -226,7 +334,7 @@ describe('the guild buffs page', () => {
   it('another guild: the buffs and the history go, and it asks again if the tab is showing', () => {
     const { page, host, asks, history, status } = pageWith();
     page.shown();
-    page.setState(stateOf([2530, 0, 0], [{ name: 'Webby', buff: 0, boughtAt: AT }]));
+    page.setState(stateOf([2530, 0, 0], [{ name: 'Webby', buff: 0, boughtAt: AT, hours: 1 }]));
     host.own = { guildId: 78, level: 50, penya: 0 };
     page.guildChanged();
     expect(asks).toHaveLength(2);

@@ -9,7 +9,19 @@ import {
   encodeUltimateMakeGem, encodeUltimateSetGem, UltimateResult, UltimateState,
   encodeRepairItem, encodeUltimateMakeItem, encodeUltimateRemoveGem, encodeUltimateTransWeapon,
   encodeBlessednessCancel, encodeRemoveItemLevelDown, encodePiercingRemove, encodeRemoveAttribute, encodeAwakenWindow, encodeLegendSkillUp,
+  encodeExArmorCreate,
 } from '../src';
+
+describe('Extreme Armor (owner 2026-12-20, CDPSrvr::OnExArmorCreate)', () => {
+  it('EXARMOR_CREATE 0x8fff0230: the armor, the Shining Oricalkum, the gem and the scroll; the answer is ULTIMATE state 7', () => {
+    const r = new ArReader(encodeExArmorCreate(3, 4, 5, 6));
+    expect([r.u32(), r.u32(), r.u32(), r.u32(), r.u32(), r.u32()]).toEqual([NULL_ID, 0x8fff0230, 3, 4, 5, 6]);
+    r.expectEnd();
+    expect(decodeWorldPacket(encodeExArmorCreate(3, 4, 5, 6))).toEqual({ type: 'exArmorCreate', armorId: 3, oriId: 4, gemId: 5, scrollId: 6 });
+    expect(UltimateState.EXARMOR).toBe(7);
+    expect(() => encodeExArmorCreate(3, 4, 5, -1)).toThrow();
+  });
+});
 
 describe("the Hero skill's level-up (2026-11-30, CWndHeroSkillUp)", () => {
   it('LEGENDSKILLUP_START: the five jewels as five object ids, Diamond to Topaz (SendLegendSkillUp, DPClient.cpp:16608-16617)', () => {
@@ -155,7 +167,7 @@ describe('the jewel windows\' packets (2026-11-10, jewels research §5)', () => 
   });
 
   it('the states and results are MsgHdr.h:1585-1590 and UltimateWeapon.h:19', () => {
-    expect(UltimateState).toEqual({ MAKEITEM: 1, TRANSWEAPON: 2, MAKEGEM: 3, SETGEM: 4, REMOVEGEM: 5, ENCHANTWEAPON: 6 });
+    expect(UltimateState).toEqual({ MAKEITEM: 1, TRANSWEAPON: 2, MAKEGEM: 3, SETGEM: 4, REMOVEGEM: 5, ENCHANTWEAPON: 6, EXARMOR: 7 });
     expect(UltimateResult).toEqual({ SUCCESS: 0, FAILED: 1, CANCEL: 2, ISULTIMATE: 3, INVENTORY: 4, ISNOTULTIMATE: 5 });
   });
 });

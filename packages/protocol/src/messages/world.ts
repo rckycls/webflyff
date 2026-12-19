@@ -367,6 +367,8 @@ export type WorldPacket =
   /** 2026-11-30: the Hero skill's level-up, its five jewels (world/upgrade.ts). */
   | { type: 'legendSkillUp'; itemIds: number[] }
   | { type: 'repairItem'; objectIds: number[] }
+  /** custom (owner 2026-12-20): Create Extreme Armor, one try. */
+  | { type: 'exArmorCreate'; armorId: number; oriId: number; gemId: number; scrollId: number }
   | { type: 'piercingRemove' | 'removeAttribute' | 'removeItemLevelDown' | 'blessednessCancel'; itemId: number }
   /** 2026-11-10: Summon Angel's START (its text and the stacks in it) and the full angel's buff icon (world/angel.ts). */
   | { type: 'createAngel'; text: string; parts: AngelStack[] }
@@ -651,6 +653,11 @@ function decodeClientPacket(r: ArReader): WorldPacket {
     case PacketType.REMOVE_ITEM_LEVEL_DOWN: case PacketType.BLESSEDNESS_CANCEL: {
       const itemId = r.u32(); r.expectEnd();
       return { type: packetType === PacketType.REMOVE_ITEM_LEVEL_DOWN ? 'removeItemLevelDown' : 'blessednessCancel', itemId };
+    }
+    case PacketType.EXARMOR_CREATE: {
+      const armorId = r.u32(), oriId = r.u32(), gemId = r.u32(), scrollId = r.u32();
+      r.expectEnd();
+      return { type: 'exArmorCreate', armorId, oriId, gemId, scrollId };
     }
     case PacketType.REPAIRITEM: {
       const count = r.u8();

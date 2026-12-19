@@ -103,7 +103,7 @@ async function run(): Promise<void> {
   // a shout every 3-5 minutes from one shouter in the game; each worker shouts its share of them
   const shouters = controllers.filter((c) => c.body.spec.shout);
   const allShouters = all.bots.filter((b) => b.shout).length;
-  const clock = new ShoutClock(Math.random, () => Date.now(), settings.talk === undefined || allShouters === 0 ? 0 : shouters.length / allShouters,
+  const clock = new ShoutClock(Math.random, () => Date.now(), settings.talk === undefined || allShouters === 0 ? 0 : (shouters.length / allShouters) * (settings.talk.talkShare ?? 1),
     settings.talk?.shoutEverySeconds);
   const shoutLines = new LinePicker(Math.random), viShoutLines = new LinePicker(Math.random);
   const shoutTimer = setInterval(() => {
@@ -113,7 +113,7 @@ async function run(): Promise<void> {
   }, 5_000);
   // scripted conversations between bots of one language (this worker's bots only)
   const scripts = Object.fromEntries(Object.entries(settings.talk?.langs ?? {}).map(([lang, t]) => [lang, t.scripts]));
-  const book = new ConversationBook(scripts, Math.random, () => Date.now(), undefined, settings.talk?.scriptWaitSeconds);
+  const book = new ConversationBook(scripts, Math.random, () => Date.now(), undefined, settings.talk?.scriptWaitSeconds, settings.talk?.talkShare);
   const talkers = controllers.map((c) => c.talker());
   const talkTimer = setInterval(() => {
     try { book.tick(talkers); } catch (error) { log(`conversations: ${(error as Error).message}`); }

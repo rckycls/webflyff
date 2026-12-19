@@ -61,7 +61,7 @@ const TAB_TITLES: ReadonlyArray<[string | null, string]> = [
   [null, 'Buffs'],
 ];
 /** A window with nobody to ask for the buffs (the tests of the other tabs). */
-const NO_BUFFS: GuildBuffHost = { ask: () => {}, buy: () => {}, confirm: () => {}, state: () => null };
+const NO_BUFFS: GuildBuffHost = { ask: () => {}, buy: () => {}, error: () => {}, confirm: () => {}, state: () => null };
 
 const INFO: ResLayout = {
   title: 'Information Window', width: 404, height: 300,

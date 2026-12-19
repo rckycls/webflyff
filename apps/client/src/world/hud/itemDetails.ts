@@ -6,7 +6,8 @@
 import type { WebItemProp } from '@flyffweb/formats';
 import type { InventoryItem } from '@flyffweb/protocol';
 import type { OwnState } from '../OwnState';
-import { itemTooltip, ultimateSockets } from '../items/itemTooltip';
+import { itemTooltip, ultimateSockets, ULTIMATE_NAME_ROOM } from '../items/itemTooltip';
+import { showsExSlot } from '../items/exArmorRules'; // custom (owner 2026-12-20): Extreme Armor
 import type { TooltipContext, TooltipData, TooltipFlag, TooltipLine, TooltipViewer } from '../items/itemTooltip';
 import type { TooltipTax } from '../items/tax';
 import { themeKey, themeUrl } from './art';
@@ -165,19 +166,36 @@ export function createItemDetails(
     : itemTooltip(item, prop, data, ctx);
   details.append(tooltipFrame(doc, art), tooltipText(doc, lines));
   const sockets = prop === undefined ? null : ultimateSockets(item, prop);
-  if (sockets !== null) details.append(...ultimateMarks(doc, art, data, sockets));
+  if (sockets !== null) {
+    const [icon, ...row] = ultimateMarks(doc, art, data, sockets, showsExSlot(item, prop!));
+    tagName(details, icon!);
+    details.append(...row);
+  }
   return details;
 }
 
 /**
- * 2026-11-10: an Ultimate item's marks (`CToolTip`, tooltip.cpp:745-780): Icon_Ultimate.dds at the top left (10, 8), and
+ * 2026-12-20 (owner, "The ultimate tag is off on every item tooltip"): the tag stands in the name's own line, where Neuz's
+ * spaces held its room. At Neuz's fixed spot it covered the name's start, and sat half a line low under "[ Equipped ]".
+ */
+function tagName(details: HTMLElement, icon: HTMLElement): void {
+  const name = [...details.querySelectorAll('.hud-item-tooltip-line > span')]
+    .find((span) => span.textContent!.startsWith(ULTIMATE_NAME_ROOM));
+  if (name === undefined) return;
+  name.textContent = name.textContent!.slice(ULTIMATE_NAME_ROOM.length);
+  name.before(icon);
+}
+
+/**
+ * 2026-11-10: an Ultimate item's marks (`CToolTip`, tooltip.cpp:745-780): Icon_Ultimate.dds (`tagName` places it), and
  * with open sockets a 36 px band at the bottom, a WndChgElemItem.bmp a socket every 38 px, each with its jewel's icon.
  */
-function ultimateMarks(doc: Document, art: UiArt, data: TooltipData, sockets: readonly number[]): HTMLElement[] {
+function ultimateMarks(doc: Document, art: UiArt, data: TooltipData, sockets: readonly number[], ex: boolean): HTMLElement[] {
+  // custom (owner 2026-12-20): an Extreme armor's tag is the Ultimate tag's design in the Platinum colour (icon_extreme.png)
   const icon = doc.createElement('img');
   icon.className = 'hud-item-tooltip-ultimate';
-  icon.src = art.url(themeKey('Icon_Ultimate.dds'));
-  icon.alt = '';
+  icon.src = art.url(ex ? 'ui/icon_extreme.png' : themeKey('Icon_Ultimate.dds'));
+  icon.alt = ex ? 'EX' : '';
   if (sockets.length === 0) return [icon];
   const row = doc.createElement('div');
   row.className = 'hud-item-tooltip-sockets';

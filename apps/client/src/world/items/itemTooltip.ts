@@ -40,6 +40,7 @@ import {
 import { NeedVis, isVisPet, satisfyNeedVis, visEndAt, visKeepTimeText, visTimeLeft } from '../pets/buffPet';
 import type { VisPet } from '../pets/buffPet';
 import { isUltimate, ultimateDestParams } from './ultimateRules';
+import { isExArmor, showsExSlot } from './exArmorRules'; // custom (owner 2026-12-20): Extreme Armor
 import { taxApplies } from './tax';
 import { vipPetFeedLine } from '../pets/vipPetFeed';
 import type { TooltipTax } from './tax';
@@ -179,7 +180,7 @@ const ADDED_OPT = 0xff0000;
 const ADDED_OPT_DSTS: readonly number[] = [35, 83, 26, 81, 80, 1, 4, 2, 3];
 const ADDED_OPT_RATES: ReadonlySet<number> = new Set([81, 80]);
 /** The spaces before an Ultimate item's name, room for Icon_Ultimate.dds (PutItemName, :4597-4600). */
-const ULTIMATE_NAME_ROOM = '             ';
+export const ULTIMATE_NAME_ROOM = '             ';
 /** dwEffective0..3: the min~max numbers by the refine multiplier (:5047-5056). */
 const EFFECTIVE = [0x000000, 0x00ff00, 0xff0000, 0x808080] as const;
 
@@ -432,7 +433,7 @@ export function itemTooltip(item: InventoryItem, prop: WebItemProp, data: Toolti
   if ((flag & FLAG_BINDS) !== 0 && !BIND_PREFIX_SKIPPED.has(prop.id) && prop.flag !== IP_FLAG_EQUIP_BIND) {
     name = `${text('TID_GAME_TOOLTIP_ITEM_BINDS')} ${name}`;
   }
-  put(isUltimate(prop) ? `${ULTIMATE_NAME_ROOM}${name}` : name, nameColor, { bold: true });
+  put(isUltimate(prop) || showsExSlot(item, prop) ? `${ULTIMATE_NAME_ROOM}${name}` : name, nameColor, { bold: true });
   if (option !== 0) put(` ${signed(option)}`, nameColor, { bold: true });
   const sockets = item.piercing ?? [];
   if (sockets.length > 0 && prop.id !== SEAL_CHARACTER) {
@@ -642,7 +643,7 @@ export function itemTooltip(item: InventoryItem, prop: WebItemProp, data: Toolti
   putAwakening();
 
   // 22. PutAddedOpt (:5182-5284, called at :6744 for an Ultimate weapon): the set jewels' stats
-  if (isUltimate(prop)) {
+  if (isUltimate(prop) || isExArmor(item, prop)) {
     for (const [dst, value] of ultimateDestParams(item.ultimate ?? [], data.ultimate)) {
       if (!ADDED_OPT_DSTS.includes(dst) || dstName(dst) === '') continue;
       put(`
@@ -911,5 +912,5 @@ function attackSpeedText(speed: number): string {
  * :757-780): one WndChgElemItem.bmp a socket open, each with its jewel's icon (0 for none); null for an item not Ultimate.
  */
 export function ultimateSockets(item: InventoryItem, prop: WebItemProp): number[] | null {
-  return isUltimate(prop) ? [...(item.ultimate ?? [])] : null;
+  return isUltimate(prop) || showsExSlot(item, prop) ? [...(item.ultimate ?? [])] : null;
 }

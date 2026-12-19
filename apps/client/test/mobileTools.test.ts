@@ -96,7 +96,7 @@ describe('MobileTools.arrange (custom, owner 2026-12-14: which icons show, at mo
     expect(ALL_SHORTCUTS.slice(0, 13)).toEqual(MOBILE_SHORTCUTS);
     expect(ALL_SHORTCUTS.slice(13).map((s) => s.label)).toEqual([
       'Status', 'Backpack', 'Quest Diary', 'Motion', 'Navigator', 'Chatting', 'Couple', 'Party Finder', 'Guild', 'Guild Finder',
-      'Cases', 'Quiz Event', 'Arena 6v6', 'Vote', 'Auto Play', 'Advance Assist', 'Awaken', 'Job Change', 'Private Shop', 'My Stall', 'Housing', 'Quick Sell', 'Option',
+      'Cases', 'Quiz Event', 'Vote', 'Auto Play', 'Advance Assist', 'Awaken', 'Job Change', 'Private Shop', 'My Stall', 'Housing', 'Quick Sell', 'Option',
     ]);
     expect(new Set(ALL_SHORTCUTS.map((s) => s.window)).size).toBe(ALL_SHORTCUTS.length);
     expect(DEFAULT_SHORTCUTS).toEqual(MOBILE_SHORTCUTS.slice(0, 12).map((s) => s.window));

@@ -43,7 +43,6 @@ export interface SocialHost {
 }
 
 export class SocialHud {
-  readonly couple = new CoupleBook();
   readonly coupleWindow: CoupleWindow;
   /** `g_WndMng.m_pWndCoupleMessage`: the couple's own OK/Cancel box. */
   readonly coupleBox: MessageBox;
@@ -51,7 +50,9 @@ export class SocialHud {
   readonly duelResult: DuelResultWindow;
   readonly duelCount: DuelCount;
 
-  constructor(art: UiArt, private readonly texts: Texts, private readonly host: SocialHost, doc: Document = document) {
+  constructor(art: UiArt, private readonly texts: Texts, private readonly host: SocialHost, doc: Document = document,
+    // fix 2026-12-20: the screen's, kept through a change of world (the World sends the couple once, at the JOIN)
+    readonly couple: CoupleBook = new CoupleBook()) {
     this.coupleBox = new MessageBox(art, doc);
     this.coupleBox.frame.element.classList.add('hud-couple-message');
     this.coupleWindow = new CoupleWindow(art, {

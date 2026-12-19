@@ -158,9 +158,16 @@ export function encodeBlessednessCancel(itemId: number): Uint8Array {
 }
 
 /** ULTIMATE's states (`MsgHdr.h:1585-1590`). */
-export const UltimateState = { MAKEITEM: 1, TRANSWEAPON: 2, MAKEGEM: 3, SETGEM: 4, REMOVEGEM: 5, ENCHANTWEAPON: 6 } as const;
+export const UltimateState = { MAKEITEM: 1, TRANSWEAPON: 2, MAKEGEM: 3, SETGEM: 4, REMOVEGEM: 5, ENCHANTWEAPON: 6, EXARMOR: 7 } as const;
 /** ULTIMATE's results (`CUltimateWeapon`'s enum, `_Common/UltimateWeapon.h:19`). */
 export const UltimateResult = { SUCCESS: 0, FAILED: 1, CANCEL: 2, ISULTIMATE: 3, INVENTORY: 4, ISNOTULTIMATE: 5 } as const;
+
+/** custom (owner 2026-12-20, "Extreme Armor"): one try of Create Extreme Armor (`CDPSrvr::OnExArmorCreate`): the armor, the
+ * Shining Oricalkum, the Diamond or Obsidian Stone and the Scroll of SProtect; answered by ULTIMATE state EXARMOR. */
+export function encodeExArmorCreate(armorId: number, oriId: number, gemId: number, scrollId: number): Uint8Array {
+  for (const id of [armorId, oriId, gemId, scrollId]) checkId(id);
+  return clientPacket(PacketType.EXARMOR_CREATE).u32(armorId).u32(oriId).u32(gemId).u32(scrollId).toBytes();
+}
 
 /** An inventory object id, or NULL_ID for none (the last fields of PIERCING_SIZE and SMELT_SAFETY). */
 function checkIdOrNull(id: number): void {

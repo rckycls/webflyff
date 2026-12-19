@@ -65,7 +65,7 @@ export class TalkTimer {
   private next: number;
 
   constructor(private readonly random: () => number, private readonly now: () => number,
-    private readonly waitSeconds: readonly [number, number] = [480, 1200]) {
+    private readonly waitSeconds: readonly [number, number] = [480, 1200], private readonly talkShare = 1) {
     this.next = now() + this.gap();
   }
 
@@ -76,7 +76,7 @@ export class TalkTimer {
     const now = this.now();
     if (now < this.next || !playerNear) return false;
     this.next = now + this.gap();
-    return true;
+    return this.talkShare >= 1 || this.random() < this.talkShare;
   }
 
   private gap(): number {

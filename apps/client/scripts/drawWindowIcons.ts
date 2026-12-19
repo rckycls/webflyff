@@ -985,6 +985,90 @@ async function convertedItemIcon(name: string): Promise<Buffer> {
   return readFile(path.join(folder, dated[0]!.file));
 }
 
+/**
+ * custom (owner 2026-12-20, "make the buttons more on icons than text like equip, taskbar, lock"): the phone item card's
+ * buttons (hud/cardButtons.ts), each a frameless orb and picture as the Start menu's, drawn at ACTION_SIZE for a phone's
+ * pixel ratio, to src/icons/actions/. Equip and Unequip: a chest plate with a green plus or a red minus; Use: a red potion;
+ * Task bar: an item going into a slot bar; Move out: an item out of a box; Lock and Unlock: a padlock shut and open; Drop:
+ * a crate falling; To Trade: two arrows; To Bank: a chest; To Extra Bag and To Inventory: a bag with a plus or an arrow.
+ */
+const ACTION_SIZE = 96;
+const ACT_PLATE = `
+<defs><linearGradient id="acPlate" x1="8" y1="0" x2="24" y2="0" gradientUnits="userSpaceOnUse">
+  <stop offset="0" stop-color="#e4ecf8"/><stop offset=".45" stop-color="#9fb2d2"/><stop offset="1" stop-color="#55688e"/>
+</linearGradient></defs>
+<path d="M10.4 8.6 L13.4 7.2 Q16 9.2 18.6 7.2 L21.6 8.6 L24.6 12.4 L22 14.4 L21.2 13.2 V23.6 Q16 25.6 10.8 23.6 V13.2 L10 14.4 L7.4 12.4 Z"
+  fill="url(#acPlate)" stroke="#26344e" stroke-width="1" stroke-linejoin="round"/>
+<path d="M16 10.4 V24.4" stroke="#55688e" stroke-width=".8"/>
+<path d="M12.2 14 Q12 18 12.6 22" fill="none" stroke="#f4f8ff" stroke-width=".8" stroke-linecap="round" opacity=".9"/>`;
+const actBadge = (fill: string, edge: string, sign: string): string => `
+<circle cx="22.6" cy="22.2" r="5" fill="${fill}" stroke="${edge}" stroke-width="1"/>
+<path d="${sign}" stroke="#fff" stroke-width="2" stroke-linecap="round"/>`;
+const ACT_BAG = `
+<defs><linearGradient id="acBag" x1="7" y1="0" x2="22" y2="0" gradientUnits="userSpaceOnUse">
+  <stop offset="0" stop-color="#e8b67a"/><stop offset=".45" stop-color="#b8743a"/><stop offset="1" stop-color="#6e3c16"/>
+</linearGradient></defs>
+<path d="M11 12.2 C7.4 14.6 6 19 7.4 22.8 C8.8 26 12.2 26.6 14.6 26.6 C17 26.6 20.4 26 21.8 22.8 C23.2 19 21.8 14.6 18.2 12.2 Z"
+  fill="url(#acBag)" stroke="#4a2408" stroke-width="1" stroke-linejoin="round"/>
+<path d="M11.2 7.2 L12.4 12.2 H16.8 L18 7.2 Q16.2 8.6 14.6 7.4 Q13 8.6 11.2 7.2 Z" fill="#d49a5a" stroke="#4a2408" stroke-width=".9" stroke-linejoin="round"/>
+<rect x="11.4" y="11.3" width="6.4" height="1.8" rx=".8" fill="#c8302a" stroke="#5a0c08" stroke-width=".6"/>`;
+const ACT_PADLOCK = `
+<defs><linearGradient id="acLock" x1="0" y1="14" x2="0" y2="26" gradientUnits="userSpaceOnUse">
+  <stop offset="0" stop-color="#fff2a0"/><stop offset=".45" stop-color="#ffcc33"/><stop offset="1" stop-color="#c07a0a"/>
+</linearGradient></defs>`;
+const ACT_LOCK_BODY = `
+<rect x="9" y="14.4" width="14" height="11.2" rx="2" fill="url(#acLock)" stroke="#6a4006" stroke-width="1"/>
+<circle cx="16" cy="18.8" r="1.7" fill="#4a2a06"/><rect x="15.25" y="19" width="1.5" height="3.8" rx=".6" fill="#4a2a06"/>
+<path d="M10.6 16.2 H21.4" stroke="#fff8c8" stroke-width=".8" stroke-linecap="round" opacity=".9"/>`;
+const ACTION_PICTURES: Record<string, string> = {
+  equip: ACT_PLATE + actBadge('#3faa3a', '#15541a', 'M22.6 19.6 V24.8 M20 22.2 H25.2'),
+  unequip: ACT_PLATE + actBadge('#d8402e', '#6a1208', 'M20 22.2 H25.2'),
+  use: `
+<defs><linearGradient id="acPotion" x1="0" y1="16" x2="0" y2="25" gradientUnits="userSpaceOnUse">
+  <stop offset="0" stop-color="#ff7a6a"/><stop offset=".5" stop-color="#e0281e"/><stop offset="1" stop-color="#8a0c08"/>
+</linearGradient></defs>
+<path d="M13.4 8.6 H18.6 V11.6 Q24.2 13.6 24.2 19.2 Q24.2 25.8 16 25.8 Q7.8 25.8 7.8 19.2 Q7.8 13.6 13.4 11.6 Z" fill="#eef6ff" stroke="#3a2a2a" stroke-width="1" stroke-linejoin="round"/>
+<path d="M8.9 18.2 Q12.5 16.6 16 18.2 Q19.5 19.8 23.1 18.2 Q23.6 24.8 16 24.8 Q8.4 24.8 8.9 18.2 Z" fill="url(#acPotion)"/>
+<rect x="12.8" y="5.8" width="6.4" height="3.2" rx="1" fill="#a8703a" stroke="#4a2408" stroke-width=".8"/>
+<path d="M11 15.6 Q10 17.6 10.4 19.6" fill="none" stroke="#fff" stroke-width="1" stroke-linecap="round" opacity=".9"/>
+<path d="M23.2 6.4 L23.9 8.1 L25.6 8.8 L23.9 9.5 L23.2 11.2 L22.5 9.5 L20.8 8.8 L22.5 8.1 Z" fill="#fffbd0" stroke="#d89a10" stroke-width=".4"/>`,
+  taskbar: `
+<rect x="5" y="17.6" width="22" height="8.4" rx="2" fill="#7a5236" stroke="#2e1c10" stroke-width="1"/>
+<rect x="6.6" y="19.2" width="5.6" height="5.2" rx=".8" fill="#f3e2c8" stroke="#8a6a4a" stroke-width=".6"/>
+<rect x="13.2" y="19.2" width="5.6" height="5.2" rx=".8" fill="#ffe27a" stroke="#c08a10" stroke-width=".8"/>
+<rect x="19.8" y="19.2" width="5.6" height="5.2" rx=".8" fill="#f3e2c8" stroke="#8a6a4a" stroke-width=".6"/>
+<path d="M14 5.6 H18 V10.8 H21 L16 16 L11 10.8 H14 Z" fill="#46b83e" stroke="#15541a" stroke-width="1" stroke-linejoin="round"/>`,
+  moveout: `
+<path d="M7.6 15.4 H20.4 V25.4 H7.6 Z" fill="#c88a4a" stroke="#4a2408" stroke-width="1" stroke-linejoin="round"/>
+<path d="M7.6 15.4 L10 12.6 H18 L20.4 15.4" fill="#e6b47a" stroke="#4a2408" stroke-width="1" stroke-linejoin="round"/>
+<path d="M12.6 21.4 L19.4 14.6 L17.6 12.8 H25 V20.2 L23.2 18.4 L16.4 25.2 Z" fill="#46b83e" stroke="#15541a" stroke-width="1" stroke-linejoin="round"/>`,
+  lock: ACT_PADLOCK + `
+<path d="M11.6 15 V11.4 Q11.6 6.8 16 6.8 Q20.4 6.8 20.4 11.4 V15" fill="none" stroke="#4a4a56" stroke-width="3"/>
+<path d="M11.6 15 V11.4 Q11.6 6.8 16 6.8 Q20.4 6.8 20.4 11.4 V15" fill="none" stroke="#c8ccd8" stroke-width="1.2"/>` + ACT_LOCK_BODY,
+  unlock: ACT_PADLOCK + `
+<path d="M20.4 15 V9.6 Q20.4 5.2 16 5.2 Q11.6 5.2 11.6 9.6 V11.2" fill="none" stroke="#4a4a56" stroke-width="3"/>
+<path d="M20.4 15 V9.6 Q20.4 5.2 16 5.2 Q11.6 5.2 11.6 9.6 V11.2" fill="none" stroke="#c8ccd8" stroke-width="1.2"/>` + ACT_LOCK_BODY,
+  drop: `
+<ellipse cx="16" cy="26.6" rx="8" ry="1.6" fill="#5a2a10" opacity=".35"/>
+<rect x="10" y="6.4" width="12" height="10.4" rx="1" fill="#c88a4a" stroke="#4a2408" stroke-width="1"/>
+<path d="M10.6 11.6 H21.4 M16 6.8 V16.4" stroke="#7a4a1e" stroke-width=".9"/>
+<path d="M14.4 17.6 H17.6 V20.4 H20.2 L16 25.2 L11.8 20.4 H14.4 Z" fill="#e0402e" stroke="#6a1208" stroke-width="1" stroke-linejoin="round"/>`,
+  trade: `
+<path d="M6.6 10 H18.6 V6.8 L25 11.6 L18.6 16.4 V13.2 H6.6 Z" fill="#46b83e" stroke="#15541a" stroke-width="1" stroke-linejoin="round"/>
+<path d="M25.4 19.6 H13.4 V16.4 L7 21.2 L13.4 26 V22.8 H25.4 Z" fill="#ffb830" stroke="#7a4a06" stroke-width="1" stroke-linejoin="round"/>`,
+  bank: `
+<path d="M7.4 14.6 V11.8 Q16 6 24.6 11.8 V14.6 Z" fill="#a8642a" stroke="#4a2408" stroke-width="1" stroke-linejoin="round"/>
+<rect x="7.4" y="14.6" width="17.2" height="10.6" fill="#c8823e" stroke="#4a2408" stroke-width="1"/>
+<rect x="7.4" y="14" width="17.2" height="1.8" fill="#ffcc33" stroke="#7a4a06" stroke-width=".6"/>
+<rect x="14.4" y="13.2" width="3.2" height="4.6" rx=".6" fill="#ffdd55" stroke="#7a4a06" stroke-width=".7"/>
+<path d="M10.4 9.6 V25 M21.6 9.6 V25" stroke="#7a4a06" stroke-width="1.2" opacity=".7"/>`,
+  pocket: ACT_BAG + actBadge('#3faa3a', '#15541a', 'M22.6 19.6 V24.8 M20 22.2 H25.2'),
+  inventory: ACT_BAG + `
+<circle cx="22.6" cy="21.8" r="5" fill="#3faa3a" stroke="#15541a" stroke-width="1"/>
+<path d="M22.6 18.8 V24.2 M20.4 22 L22.6 24.4 L24.8 22" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`,
+};
+
+
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport: { width: 400, height: 100 }, deviceScaleFactor: 1 });
@@ -1009,6 +1093,17 @@ try {
     await page.setContent(`<html><body style="margin:0;background:transparent">${big}</body></html>`);
     const png = await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: BIG_SIZE, height: BIG_SIZE } });
     const file = path.join(icons, 'big', `${name}.png`);
+    await writeFile(file, png);
+    console.log(path.relative(process.cwd(), file));
+  }
+  // custom (owner 2026-12-20): the phone item card's action icons (ACTION_PICTURES), with --only too
+  await mkdir(path.join(icons, 'actions'), { recursive: true });
+  for (const [name, picture] of Object.entries(ACTION_PICTURES)) {
+    if (ONLY && !ONLY.has(name)) continue;
+    const big = svg(picture, false).replace('width="32" height="32"', `width="${ACTION_SIZE}" height="${ACTION_SIZE}"`);
+    await page.setContent(`<html><body style="margin:0;background:transparent">${big}</body></html>`);
+    const png = await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: ACTION_SIZE, height: ACTION_SIZE } });
+    const file = path.join(icons, 'actions', `${name}.png`);
     await writeFile(file, png);
     console.log(path.relative(process.cwd(), file));
   }

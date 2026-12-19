@@ -162,7 +162,7 @@ describe('Safe Upgrade (CWndSmeltSafety) behind the route', () => {
         if (n > 0) reserved.set(id, n); else reserved.delete(id);
       },
       reserved: (id) => reserved.get(id) ?? 0,
-      dieFlag: () => {}, openBag: () => {}, effect: () => {}, sendPiercingSize: () => {}, sendSmeltSafety: () => {},
+      dieFlag: () => {}, openBag: () => {}, effect: () => {}, sendPiercingSize: () => {}, sendExArmor: () => {}, inSet: () => false, sayText: () => {}, sendSmeltSafety: () => {},
       now: () => 0, ui: { art: { url: (key) => `/assets/${key}`, sheets: null }, doc: document, layer: () => layer },
     };
     const safety = new SmeltSafetyWindow(host);

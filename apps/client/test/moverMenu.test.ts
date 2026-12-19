@@ -211,3 +211,11 @@ describe('2026-11-15 (Guild Siege, B3): Frankie and Donaris (Resource/character.
     expect(enabled({ key: 'x', name: 'x', menus: [0, 36, 41] })).toEqual([0]);
   });
 });
+
+describe('custom (owner 2026-12-20): Create Extreme Armor', () => {
+  it("is offered by whoever makes Ultimate weapons, and no one else", () => {
+    const bobo: WebNpc = { key: 'MaFl_Bobochan', name: 'BoBoChan', menus: [0, 54, 55] };
+    expect(npcMenuEntries(bobo, TEXTS, false).find((e) => e.id === MMI.EXARMOR)).toEqual({ id: MMI.EXARMOR, label: 'Create Extreme Armor', enabled: true });
+    expect(npcMenuEntries(JULIA, TEXTS, false).some((e) => e.id === MMI.EXARMOR)).toBe(false);
+  });
+});

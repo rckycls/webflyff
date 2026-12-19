@@ -8,7 +8,7 @@ import type { InventoryItem, Vec3 } from '@flyffweb/protocol';
 import { buffOf, itemBuffOn, pickBuff, skillBuffDue } from './buffs';
 import type { BuffShown } from '../buffs';
 import { PotionPacer, countOf, findStack, gaugeOf, pickPotion } from './potions';
-import { FAILS_TO_SKIP, SkillTimers, pickReadySkill } from './skillTimers';
+import { FAILS_TO_SKIP, SkillTimers, inTurn, pickReadySkill } from './skillTimers';
 import type { Gauges } from './potions';
 import { GAUGE_ROWS } from './settings';
 import type { AutoPlaySettings, BuffEntry, GaugeRow } from './settings';
@@ -253,6 +253,8 @@ export class AutoPlay {
   private buffing = false;
   /** The last skill the bot cast by itself, for a refusal without a skill (CLEAR_USESKILL). */
   private lastSkill: number | null = null;
+  /** 2026-12-20: the last ready skill the World took, whose next in the list is up (`inTurn`). */
+  private lastReady: number | null = null;
   /** 2026-12-02 (resurrection-confirm): the Resurrection slot cast and not answered yet, and no other before this (ms). */
   private resurrectCast: number | null = null;
   private resurrectHold = -Infinity;
@@ -590,6 +592,7 @@ export class AutoPlay {
           this.buffCast = null;
         }
         this.timers.ok(e.skillIndex, now);
+        if (this.settings.skills.ready.includes(e.skillIndex)) this.lastReady = e.skillIndex;
         this.clientFails.delete(e.skillIndex);
         this.castAt = now;
         this.refusals = 0;
@@ -952,7 +955,7 @@ export class AutoPlay {
   private skillStep(now: number): boolean {
     const h = this.hooks, skills = this.settings.skills;
     if (now < this.castWait || h.chainBusy()) return false;
-    const ready = pickReadySkill(skills.ready, this.timers, (i) => h.skillCostOk(i), (i) => this.skillUsable(i), now);
+    const ready = pickReadySkill(inTurn(skills.ready, this.lastReady), this.timers, (i) => h.skillCostOk(i), (i) => this.skillUsable(i), now);
     if (ready !== null) {
       this.cast(now, () => h.useSkill(ready), ready);
       return true;
@@ -985,7 +988,7 @@ export class AutoPlay {
     if (busy || h.chainBusy() || now < this.castWait) return;
     const slot = skills.actionSlot ? h.actionSlotSkills?.() ?? [] : [];
     let next: number | null = null, waiting = false, cooling = false;
-    for (const i of [...skills.ready, ...slot]) {
+    for (const i of [...inTurn(skills.ready, this.lastReady), ...slot]) {
       if (i < 0 || !this.skillUsable(i) || !this.payable(i)) continue;
       const cooldown = h.skillLeftMs?.(i) ?? 0;
       if (cooldown <= 0 && this.timers.ready(i, now)) { next = i; break; }

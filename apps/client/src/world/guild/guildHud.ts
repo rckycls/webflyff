@@ -106,7 +106,8 @@ export class GuildHud {
     const text = (id: string, english: string): string => this.text(id, english);
     this.window = new GuildWindow(art, text, url, doc, {
       ask: () => this.send(encodeGuildBuffAsk()),
-      buy: (buff) => this.send(encodeGuildBuffBuy(buff)),
+      buy: (buff, hours) => this.send(encodeGuildBuffBuy(buff, hours)),
+      error: (text) => this.messageBox.open(text, 'ok', () => {}),
       confirm: (question, yes) => this.messageBox.open(question, 'okCancel', yes),
       state: () => {
         const guild = this.guild;

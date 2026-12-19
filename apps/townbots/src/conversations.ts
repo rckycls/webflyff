@@ -45,6 +45,8 @@ export class ConversationBook {
     private readonly startChance: number = START_CHANCE,
     /** 2026-12-02 (owner: more talk between the bots close by): the wait after a talk, from and to (s). */
     private readonly waitSeconds: readonly [number, number] = WAIT_SECONDS,
+    /** 2026-12-20 (owner: reduce the bot scripts by 90%): the share of the talks that are played (`talkShare`). */
+    private readonly talkShare: number = 1,
   ) {}
 
   /** How many scripts are running. */
@@ -120,6 +122,8 @@ export class ConversationBook {
     const readyAt = now + (waitMin + this.random() * (waitMax - waitMin)) * 1000;
     for (const s of speakers) this.readyAt.set(s.name, readyAt);
     this.groups.set(key, group);
+    // a talk left out of the share is not played: its bots wait as after one
+    if (this.talkShare < 1 && this.random() >= this.talkShare) return undefined;
     const run: Running = { speakers, world: speakers[0]!.worldId, script, next: 1, nextAt: 0, key };
     this.sayLine(run, script.lines[0]!);
     if (script.lines.length > 1) {

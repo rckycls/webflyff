@@ -25,6 +25,7 @@ import partyFinderBare from '../../icons/bare/icon_partyfinder.png';
 import guildFinder from '../../icons/icon_guildfinder.png';
 import guildFinderBare from '../../icons/bare/icon_guildfinder.png';
 import awaken from '../../icons/icon_awaken.png';
+import extreme from '../../icons/icon_extreme.png'; // custom (owner 2026-12-20): Extreme Armor's tooltip tag
 import jobChange from '../../icons/icon_jobchange.png';
 import jobChangeBare from '../../icons/bare/icon_jobchange.png';
 import fullscreenBare from '../../icons/bare/icon_fullscreen.png';
@@ -122,6 +123,10 @@ export const OWN_ICON_FILES = {
 const OWN_ITEM_ICONS = Object.entries(import.meta.glob<string>('../../icons/items/*.png', { eager: true, import: 'default' }))
   .map(([file, url]): [string, string] => [`ui/ownitem/${file.slice(file.lastIndexOf('/') + 1)}`, url]);
 
+/** custom (owner 2026-12-20): the phone item card's button icons (cardButtons.ts), by file name (`equip.png`). */
+const CARD_ACTION_ICONS = Object.entries(import.meta.glob<string>('../../icons/actions/*.png', { eager: true, import: 'default' }))
+  .map(([file, url]): [string, string] => [`ui/act/${file.slice(file.lastIndexOf('/') + 1)}`, url]);
+
 /** The job portraits' URLs (the build's), by file name (`job6_m.png`). */
 const JOB_PORTRAITS = Object.entries(import.meta.glob<string>('../../icons/jobs/*.png', { eager: true, import: 'default' }))
   .map(([file, url]): [string, string] => [`ui/jobs/${file.slice(file.lastIndexOf('/') + 1)}`, url]);
@@ -146,6 +151,7 @@ export const OWN_ICONS: ReadonlyMap<string, string> = new Map([
   ['ui/icon_petfilter.png', petFilter],
   ['ui/bare/icon_petfilter.png', petFilterBare],
   ['ui/icon_awaken.png', awaken],
+  ['ui/icon_extreme.png', extreme], // custom (owner 2026-12-20): Extreme Armor's tooltip tag
   ['ui/bare/icon_awaken.png', awakenBare],
   ['ui/icon_teleport.png', teleport],
   ['ui/bare/icon_teleport.png', teleportBare],
@@ -204,4 +210,5 @@ export const OWN_ICONS: ReadonlyMap<string, string> = new Map([
   ['ui/bare/icon_assiststay.png', assistStayBare],
   ...JOB_PORTRAITS,
   ...OWN_ITEM_ICONS,
+  ...CARD_ACTION_ICONS,
 ]);

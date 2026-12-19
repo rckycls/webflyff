@@ -723,3 +723,15 @@ describe('the Hero skill level-up (CWndHeroSkillUp, 2026-11-30)', () => {
     expect(hero.isOpen).toBe(false);
   });
 });
+
+describe('custom (owner 2026-12-20): Remove Jewel takes Extreme Armor', () => {
+  it('an EX piece and a Moonstone send REMOVEGEM', () => {
+    const r = rig();
+    PROPS.set(700, itemProp({ id: 700, kind1: 2, kind2: 10, kind3: 18, name: 'Nox Suit', limitLevel: 120 }));
+    r.own.inventory!.set(20, { objectId: 20, itemId: 700, count: 1, abilityOption: 10, ultimate: [2040] });
+    r.windows.jewels.removeJewel.open();
+    r.windows.take(9);
+    r.windows.take(20);
+    expect(r.windows.jewels.removeJewel.state).toEqual({ weapon: 20, moonstone: 9 });
+  });
+});

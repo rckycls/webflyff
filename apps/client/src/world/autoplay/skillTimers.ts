@@ -42,6 +42,15 @@ export function autoPlayUses(skill: { useChance: number } | undefined): boolean 
 /** 2026-11-30 (blinkpool): refused by the client this many times in a row, a skill is skipped for the rest of the run. */
 export const FAILS_TO_SKIP = 3;
 
+/**
+ * 2026-12-20 (owner, "Ready Skill 3 and 4 not working properly"): the ready skills take turns, so `list` from the one
+ * after `last`, the last of them that went. Always from the top, one with no cooldown kept the ones after it out for good.
+ */
+export function inTurn(list: readonly number[], last: number | null): number[] {
+  const at = last === null ? -1 : list.indexOf(last);
+  return [...list.slice(at + 1), ...list.slice(0, at + 1)];
+}
+
 /** The first skill of `list` that is learned, off its timer and paid for (MP, FP), or null. */
 export function pickReadySkill(list: readonly number[], timers: SkillTimers, costOk: (skillIndex: number) => boolean,
   known: (skillIndex: number) => boolean, now: number): number | null {

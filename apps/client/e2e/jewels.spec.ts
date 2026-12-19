@@ -159,6 +159,11 @@ test('Create Jewels breaks a weapon into Rubies; Jewel Setting sets a Ruby in th
   const details = bag.locator('.inventory-details');
   await expect(details).toBeVisible();
   await expect(details.locator('.hud-item-tooltip-ultimate')).toBeVisible();
+  // 2026-12-20: the tag stands in the name's line, clear of the name
+  const tag = (await details.locator('.hud-item-tooltip-ultimate').boundingBox())!;
+  const name = (await details.locator('.hud-item-tooltip-ultimate + span').boundingBox())!;
+  expect(name.x).toBeGreaterThanOrEqual(tag.x + tag.width);
+  expect(Math.abs((name.y + name.height / 2) - (tag.y + tag.height / 2))).toBeLessThan(2.5);
   await expect(details.locator('.hud-item-tooltip-socket')).toHaveCount(3);
   await expect(details.locator(`.hud-item-tooltip-socket[data-jewel="${RUBY02}"]`)).toHaveCount(2);
   await shot('ultimate-tooltip');

@@ -189,7 +189,7 @@ export class BotController {
       return playerId !== undefined && this.party.has(playerId);
     };
     this.rename = new RenameTimer(w.random, () => Date.now(), body.spec.renameSoon);
-    this.talkTimer = new TalkTimer(w.random, () => Date.now(), w.settings.talk?.lineWaitSeconds);
+    this.talkTimer = new TalkTimer(w.random, () => Date.now(), w.settings.talk?.lineWaitSeconds, w.settings.talk?.talkShare);
     this.talkLines = new LinePicker(w.random);
     this.langShouts = new LinePicker(w.random);
     this.reactor = new Reactor(w.random, () => Date.now(), (line) => this.say('nearby', typeLine(line, this.typing, w.random)));

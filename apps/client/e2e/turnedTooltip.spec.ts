@@ -124,13 +124,13 @@ test('upright, the bag\'s and the Backpack\'s item cards are turned with the gam
   const card = bag.locator('.inventory-details');
   const cardButtons = card.locator('[data-item-action], .inventory-details-close');
 
-  // the Ultimate weapon's card (the owner's 40.webp): Equip, Task bar, Drop and the close box
+  // the Ultimate weapon's card (the owner's 40.webp): Equip, Task bar, Lock (2026-12-18), Drop and the close box
   await cell(BLADE_SLOT).tap();
   await expect(card).toBeVisible();
   await expect(card).toContainText('Ultimate Vampire Blade');
   await shot('blade-card');
   await expectTurnedCard(card, bag, 16, cardButtons);
-  await expect(card.locator('[data-item-action]')).toHaveCount(3);
+  await expect(card.locator('[data-item-action]')).toHaveCount(4);
   // its close box answers a real tap
   await card.locator('.inventory-details-close').tap();
   await expect(card).toHaveCount(0);

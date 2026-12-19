@@ -22,7 +22,7 @@ import { encodeCheering, encodeDoEscape, encodeMotion, encodePropose } from '@fl
 // 2026-11-17 (view-equip-options): View Equipment and the Option window's mode options
 import { PVPCONFIRM_MODE, PVP_ACCEPT, PVP_REFUSE, encodeChangeMode, encodeQueryEquip, encodeQueryEquipSetting } from '@flyffweb/protocol';
 import {
-  encodeBlessednessCancel, encodeLegendSkillUp, encodePiercingRemove, encodeRemoveItemLevelDown, encodeRemoveAttribute, encodeRepairItem, encodeUltimateMakeItem, encodeUltimateRemoveGem,
+  encodeBlessednessCancel, encodeExArmorCreate, encodeLegendSkillUp, encodePiercingRemove, encodeRemoveItemLevelDown, encodeRemoveAttribute, encodeRepairItem, encodeUltimateMakeItem, encodeUltimateRemoveGem,
   encodeUltimateTransWeapon,
 } from '@flyffweb/protocol';
 import { encodeCraftCard } from '@flyffweb/protocol'; // custom (owner 2026-11-19): Bozman's Craft Card
@@ -169,6 +169,10 @@ export class WorldSession {
   }
   sendSmeltSafety(itemId: number, materialId: number, scrollId: number, smeltingId: number, greaterId: number): void {
     this.playingCache()?.send(encodeSmeltSafety(itemId, materialId, scrollId, smeltingId, greaterId));
+  }
+  /** custom (owner 2026-12-20): one Create Extreme Armor try. */
+  sendExArmor(armorId: number, oriId: number, gemId: number, scrollId: number): void {
+    this.playingCache()?.send(encodeExArmorCreate(armorId, oriId, gemId, scrollId));
   }
   /** 2026-11-10: Create Jewels' weapon, and Jewel Setting's weapon and jewel (world/upgrade.ts in the protocol). */
   sendUltimateMakeGem(weaponId: number): void { this.playingCache()?.send(encodeUltimateMakeGem(weaponId)); }

@@ -4,7 +4,7 @@
 
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { NULL_ID, PacketType, decodeWorldPacket } from '@flyffweb/protocol';
+import { ArWriter, NULL_ID, PacketType, decodeWorldPacket } from '@flyffweb/protocol';
 import type { AddedMover, Vec3 } from '@flyffweb/protocol';
 import {
   createWorldScript, newVagrantOwn, writeAddPlayer, writeAddSelf, writeAddRegion, writeCouple, writeCoupleResult, writeDecoupleResult,
@@ -18,6 +18,9 @@ import {
 import type { Gateway } from './worldHarness';
 
 test.setTimeout(120_000);
+
+/** Mars Mine, a world of its own. */
+const MARS = 200;
 
 const WEBBY = 500;
 const LEAD = 70002;
@@ -155,4 +158,31 @@ test('the duel: offered only in a /ctd Duel Zone; the request, the question, the
   await page.screenshot({ path: test.info().outputPath('duel-result.png') });
   await result.getByRole('button', { name: 'Yes', exact: true }).click();
   await expect(result).toBeHidden();
+});
+
+test('the couple is kept through a change of world (the World sends it once, at the JOIN)', async ({ page }) => {
+  const scripts: WorldScript[] = [];
+  const gateway = await playGateway(page, () => { const script = scriptOf(); scripts.push(script); return script; });
+  await enterFlaris(page);
+  gateway.pushCache(scripts.at(-1)!.later([
+    writeCouple(SELF_ID, 17000, LEAD, WEBBY),
+    writeQueryPlayerData(SELF_ID, LEAD, 'Lead', { job: 16, level: 75, sex: 1, version: 1, login: 1 }),
+  ]));
+  // to Flaris's own world again, by way of Mars Mine's REPLACE: the windows are made anew
+  gateway.pushCache(new ArWriter().u32(PacketType.REPLACE).u32(MARS).vec3([850, 100, 686]).toBytes());
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeHidden();
+  gateway.pushCache(scripts.at(-1)!.later([writeAddSelf(SELF_ID, { ...self, pos: [850, 100, 686], player: { ...SELF_PLAYER, own: newVagrantOwn(), equipmentObjectIds: Array(31).fill(NULL_ID) } })]));
+  await expect(page.locator('.world')).toHaveAttribute('data-world-id', String(MARS));
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeVisible({ timeout: 60_000 });
+  if (isPhone()) {
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Social', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Couple', exact: true }).click();
+  } else {
+    await page.keyboard.press('KeyF');
+  }
+  const window = page.locator('.hud-couple');
+  await expect(window.locator('[data-page="info"]')).toContainText('Lead');
+  await expect(window.locator('[data-page="info"]')).toHaveAttribute('data-coupled', 'true');
+  await page.screenshot({ path: test.info().outputPath('couple-after-travel.png') });
 });

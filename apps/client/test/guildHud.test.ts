@@ -198,12 +198,12 @@ describe('the guild window\'s Buffs tab', () => {
     click(buffTab);
     expect(sent.map((bytes) => decodeWorldPacket(bytes))).toEqual([{ type: 'guildBuffAsk' }]);
     hud.window.buffs.setState(up);
-    expect(status()).toEqual(['Buy 1,000,000', 'Buy 1,000,000', 'Guild level 30']);
+    expect(status()).toEqual(['1M penyaBuy1hr1d1w2wMax', '1M penyaBuy1hr1d1w2wMax', 'Guild level 30']);
     click('.hud-guild-buff:nth-of-type(2) button');
-    expect(box()).toBe('Buy the Battle Banner for your whole guild for 1,000,000 penya?');
+    expect(box()).toBe('Buy 1 hour of the Battle Banner for your whole guild for 1,000,000 penya?');
     expect(sent).toHaveLength(1);
     click('.hud-message-button[data-button="ok"]');
-    expect(decodeWorldPacket(sent[1]!)).toEqual({ type: 'guildBuffBuy', buff: 1 });
+    expect(decodeWorldPacket(sent[1]!)).toEqual({ type: 'guildBuffBuy', buff: 1, hours: 1 });
     expect(sent).toHaveLength(2);
     // opened again on the tab: asked again
     hud.toggle();

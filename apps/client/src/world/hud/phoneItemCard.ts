@@ -5,6 +5,8 @@
 // closes it, as the bag's card closes on a button and the NPC shop's phone tooltip on the next press.
 
 import { positionItemDetails } from './itemDetails';
+import type { UiArt } from './art';
+import { cardCloseButton, dressCardButton } from './cardButtons';
 
 /** A button of an item card: `action` its `data-item-action` (the tests find it by it), `label` its words, `run` its press. */
 export interface CardButton {
@@ -16,7 +18,7 @@ export interface CardButton {
 export class PhoneItemCard {
   private card: HTMLElement | null = null;
 
-  constructor(private readonly doc: Document = document) {}
+  constructor(private readonly doc: Document = document, private readonly art?: UiArt) {}
 
   get isOpen(): boolean {
     return this.card !== null;
@@ -29,18 +31,11 @@ export class PhoneItemCard {
   show(details: HTMLElement, anchor: HTMLElement, buttons: readonly CardButton[]): void {
     this.hide();
     details.classList.add('phone-item-card');
-    const close = this.doc.createElement('button');
-    close.type = 'button';
-    close.className = 'inventory-details-close';
-    close.textContent = '×';
-    close.setAttribute('aria-label', 'Close item details');
-    close.addEventListener('click', () => this.hide());
-    details.append(close);
+    details.append(cardCloseButton(this.doc, this.art, () => this.hide()));
     for (const { action, label, run } of buttons) {
       const button = this.doc.createElement('button');
       button.type = 'button';
-      button.dataset.itemAction = action;
-      button.textContent = label;
+      dressCardButton(button, this.art, action, label);
       // the card goes first, as the bag's: the press may open a box (the count, the buy pad) where it stood
       button.addEventListener('click', () => { this.hide(); run(); });
       details.append(button);

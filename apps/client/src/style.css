@@ -2315,21 +2315,20 @@ button.weapon-fashion-slot { box-sizing: border-box; border: 1px solid #a8905c; 
 .hud-item-tooltip-text { flex: 1 0 100%; max-width: 200px; white-space: pre-wrap; overflow-wrap: break-word; }
 .hud-item-tooltip-line { min-height: 15px; }
 /* 2026-11-10: an Ultimate item's icon and socket row (CToolTip, tooltip.cpp:745-780; itemDetails.ts ultimateMarks) */
-.hud-item-tooltip-ultimate { position: absolute; left: 10px; top: 8px; pointer-events: none; } /* Icon_Ultimate.dds, 51 x 14 */
+/* 2026-12-20: in the name's line, before the name (itemDetails.ts tagName) */
+.hud-item-tooltip-ultimate { width: 51px; height: 14px; margin-right: 4px; vertical-align: top; pointer-events: none; }
 .hud-item-tooltip-sockets { flex: 1 0 100%; display: flex; gap: 6px; height: 36px; padding: 4px 0 0 max(0px, calc(50% - 94px)); box-sizing: border-box; }
 .hud-item-tooltip-socket { flex: 0 0 32px; width: 32px; height: 32px; background-repeat: no-repeat; }
 .hud-item-tooltip-socket img { display: block; width: 32px; height: 32px; }
 .hud-taskbar-tooltip.hud-item-tooltip { position: fixed; right: auto; z-index: 95; pointer-events: none; }
 /* 2026-11-15: the comparison tooltips (PutToolTipItemAndSubToolTip; itemDetails.ts createComparison): the item tooltip's
-   box, placed by positionItemComparison on the desktop, the Ultimate icon 24 px lower under "[ Equipped ]"
-   (tooltip.cpp:749-751). On the phone the main tooltip and these share one row along the bag's bottom, bottoms level;
+   box, placed by positionItemComparison on the desktop. On the phone the main tooltip and these share one row along the bag's bottom, bottoms level;
    fitPhoneComparison makes the row smaller when it is too wide, and a box too tall scrolls. */
 .inventory-compare.hud-item-tooltip {
   position: fixed; z-index: 2; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; max-width: 228px; padding: 11px;
   color: #000; font: 12px/15px Arial, Helvetica, sans-serif; text-align: left; isolation: isolate; pointer-events: none;
   max-height: calc(100vh - 16px); overflow: hidden;
 }
-.hud-item-tooltip-sub .hud-item-tooltip-ultimate { top: 32px; }
 .hud-inventory[data-mobile-window] .inventory-compare-row {
   position: absolute; right: 12px; bottom: 6px; z-index: 2; display: flex; align-items: flex-end; width: max-content;
   transform-origin: right bottom;
@@ -2398,8 +2397,8 @@ button.weapon-fashion-slot { box-sizing: border-box; border: 1px solid #a8905c; 
    bottom and grew upwards with no limit, so a long one (a +10 set piece with cards and awakenings, an Ultimate weapon, a
    pet) ran past the bag's top and off the screen, its close box with it, and it lay over the bag's items, the one tapped
    too. It is now no taller than the bag less 6 px above and below: the close box in a strip of its own at its top right,
-   the buttons in a row at its foot, and the text between them scrolls (an Ultimate's mark in the text, so it scrolls with
-   the name: inventoryWindow.ts `markInText`). With the equipment beside the items it lies over the equipment, so the
+   the buttons in a row at its foot, and the text between them scrolls (an Ultimate's tag is in the name's line, so it
+   scrolls with it). With the equipment beside the items it lies over the equipment, so the
    items stay to be tapped: the same one again closes it, another shows that one's. The comparison row's boxes (the room
    above the row's bottom, fitPhoneComparison) scroll their text the same way, so the frame stays round the box. */
 .hud-inventory[data-mobile-window] :is(.inventory-details, .inventory-compare).hud-item-tooltip {
@@ -2414,8 +2413,6 @@ button.weapon-fashion-slot { box-sizing: border-box; border: 1px solid #a8905c; 
   position: relative; flex: 0 1 auto; min-height: 15px; max-width: 200px; overflow-y: auto; overscroll-behavior: contain;
   touch-action: pan-y;
 }
-.hud-inventory[data-mobile-window] .hud-item-tooltip-text > .hud-item-tooltip-ultimate { left: -1px; top: -3px; }
-.hud-inventory[data-mobile-window] .hud-item-tooltip-sub > .hud-item-tooltip-text > .hud-item-tooltip-ultimate { top: 21px; }
 .hud-inventory[data-mobile-window] :is(.inventory-details, .inventory-compare) > .hud-item-tooltip-sockets { flex: 0 0 auto; }
 .inventory-details-actions { display: flex; flex-wrap: wrap; gap: 6px; flex: 0 0 auto; }
 .inventory-details-actions:empty { display: none; }
@@ -4111,30 +4108,34 @@ html[data-turned] .hud-on-top[popover] {
 .hud-guild-buff[data-locked] img { filter: grayscale(1); opacity: 0.55; }
 .hud-guild-buff-name { margin: 5px 0 1px; font-weight: bold; }
 .hud-guild-buff-effect { height: 14px; white-space: nowrap; }
-.hud-guild-buff-status { height: 34px; margin-top: 2px; padding-top: 5px; box-sizing: border-box; line-height: 20px; }
-/* 2026-12-16: a buff that is up shows its time over a button that adds an hour (hud/guild/guildBuffPage.ts) */
-.hud-guild-buff-status[data-kind=time] { padding-top: 0; }
-.hud-guild-buff-left { height: 12px; color: #0a7a2a; font-weight: bold; line-height: 12px; white-space: nowrap; }
+.hud-guild-buff-status { height: 58px; margin-top: 8px; line-height: 20px; }
+/* 2026-12-20 (hud/guild/guildBuffPage.ts): the price, then Buy and how long side by side, then the time left */
+.hud-guild-buff-cost { height: 16px; font-weight: bold; line-height: 14px; white-space: nowrap; }
+.hud-guild-buff-left { height: 12px; margin-top: 4px; color: #0a7a2a; font-weight: bold; line-height: 12px; white-space: nowrap; }
 .hud-guild-buff-status[data-kind=locked] { color: #888888; }
-.hud-guild-buff-status button {
-  box-sizing: border-box; height: 20px; padding: 0 7px; border: 1px solid #777777; border-radius: 5px;
+.hud-guild-buff-buy { display: flex; justify-content: center; gap: 4px; }
+.hud-guild-buff-status select { padding: 0 1px; }
+.hud-guild-buff-status button, .hud-guild-buff-status select {
+  box-sizing: border-box; height: 20px; padding-top: 0; padding-bottom: 0; border: 1px solid #777777; border-radius: 5px;
   background: linear-gradient(#ffffff, #c9c9cf); color: #000000; font: bold 11px/17px Verdana, Arial, sans-serif; cursor: pointer;
 }
-.hud-guild-buff-status button:disabled { color: #999999; border-color: #aaaaaa; cursor: default; }
+.hud-guild-buff-status button { padding: 0 11px; }
+.hud-guild-buff-status select[hidden] { display: none; }
+.hud-guild-buff-status button:disabled, .hud-guild-buff-status select:disabled { color: #999999; border-color: #aaaaaa; cursor: default; }
 .hud-guild-buff-status button:active:not(:disabled) { background: linear-gradient(#c9c9cf, #f0f0f4); }
-.hud-guild-buff-heading { position: absolute; left: 6px; top: 137px; color: #2a6ea8; font-weight: bold; }
+.hud-guild-buff-heading { position: absolute; left: 6px; top: 178px; color: #2a6ea8; font-weight: bold; }
 .hud-guild-buff-list {
-  position: absolute; left: 4px; top: 154px; box-sizing: border-box; width: 386px; height: 134px; border: 1px solid #9aa0c0;
+  position: absolute; left: 4px; top: 195px; box-sizing: border-box; width: 386px; height: 86px; border: 1px solid #9aa0c0;
   border-radius: 3px; background: #f7f7fb;
 }
-.hud-guild-buff-rows { width: 368px; height: 132px; overflow: hidden auto; scrollbar-width: none; touch-action: pan-y; }
+.hud-guild-buff-rows { width: 368px; height: 84px; overflow: hidden auto; scrollbar-width: none; touch-action: pan-y; }
 .hud-guild-buff-rows::-webkit-scrollbar { display: none; }
 .hud-guild-buff-row, .hud-guild-buff-none { box-sizing: border-box; height: 21px; padding-left: 8px; line-height: 21px; white-space: nowrap; }
 .hud-guild-buff-none { color: #666666; }
 .hud-guild-buff-row { display: flex; }
 .hud-guild-buff-row span { overflow: hidden; text-overflow: ellipsis; }
-.hud-guild-buff-row span:nth-child(1) { flex: 0 0 100px; color: #666666; }
-.hud-guild-buff-row span:nth-child(2) { flex: 0 0 120px; padding-right: 6px; box-sizing: border-box; font-weight: bold; }
+.hud-guild-buff-row span:nth-child(1) { flex: 0 0 88px; color: #666666; }
+.hud-guild-buff-row span:nth-child(2) { flex: 0 0 110px; padding-right: 6px; box-sizing: border-box; font-weight: bold; }
 /* The phone: the window fitted whole on the screen (its frame's fitWhole), every word 14 px, the picture buttons short
    words a finger can read (as the trade's and the shop's), the text fields 16 px (no zoom on focus); a tap on a member
    opens its menu (no right click). The joystick and the shortcuts hide while the guild window is open. */
@@ -7735,3 +7736,40 @@ html[data-turned] .hud-on-top[popover] {
 .hud-cases .cases-bottom .hud-six-frame { position: relative; flex: none; }
 .hud-cases .cases-stage[data-tier] { border-bottom: 4px solid var(--tier); }
 .hud-cases .cases-stage[data-tier] b { color: var(--tier); }
+
+/* custom (owner 2026-12-20): Create Extreme Armor's fixed goal, "EX", whole in its box */
+.hud-smelt-safety.hud-smelt-extreme [data-control='WIDC_EDIT_MAX_GRADE'] { width: 34px !important; min-width: 34px !important; }
+.hud-smelt-safety.hud-smelt-extreme [data-control='WIDC_EDIT_MAX_GRADE'] :is(input), .hud-smelt-safety.hud-smelt-extreme input[data-control='WIDC_EDIT_MAX_GRADE'] { text-align: center; padding: 0 !important; width: 100% !important; }
+
+/* custom (owner 2026-12-20): the EX tag at its own size (28 x 14), not stretched to the Ultimate tag's 51 px */
+.hud-item-tooltip-ultimate[alt="EX"] { width: 28px; }
+/* custom (owner 2026-12-20): on a phone, Create Extreme Armor is wider, its results (no Greater Smelting column) take the
+   empty column too, so a result picture keeps the shape of Window02 (168 x 32) and is never squashed */
+@media (max-width: 1600px) and (pointer: coarse) {
+  .hud-smelt-safety.hud-smelt-extreme { --panel-width: 580px; }
+  .hud-smelt-safety.hud-smelt-extreme [data-control^="RESULT"] { grid-column: 4 / 6; }
+  .hud-smelt-safety.hud-smelt-extreme :is([data-control="RESULT5"], [data-control="RESULT6"], [data-control="RESULT7"], [data-control="RESULT8"], [data-control="RESULT9"]) { grid-column: 9 / 11; }
+  .hud-smelt-safety.hud-smelt-extreme [data-result] { background-size: contain !important; background-position: center; }
+}
+
+/* custom (owner 2026-12-20, "make the x on tooltip on mobile more visible and more accurate to flyff design"): a phone item
+   card's close box is the title bars' ButtWndExit.tga (cardButtons.ts) at its own size (owner: half the first try), a finger's area round it; ("make the buttons more on icons
+   than text"): its buttons an icon each, the name small and bold under it, no box, spread evenly across the card */
+.inventory-details-close.is-window-exit {
+  width: 15px; height: 14px; min-height: 0 !important; right: 6px; top: 6px; padding: 0; z-index: 3;
+  background: transparent no-repeat -15px 0 / 60px 14px; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.inventory-details-close.is-window-exit:active { background-position: -30px 0; }
+.inventory-details-close.is-window-exit::before { content: ''; position: absolute; inset: -12px; }
+/* :is() as strong as the silver buttons' :is() (which takes its strongest selector), so this wins by coming later */
+:is(.hud-inventory[data-mobile-window] .inventory-details, .phone-item-card) button.hud-card-action {
+  display: inline-flex !important; flex-direction: column; align-items: center; justify-content: flex-start; gap: 1px;
+  flex: 0 0 auto; width: auto; min-width: 40px; min-height: 0 !important; padding: 2px 0 0 !important; border: 0 !important; border-radius: 0 !important;
+  background: none !important; box-shadow: none !important; color: #5a3418 !important; text-shadow: none !important;
+  font: bold 9px/11px Verdana, Tahoma, sans-serif !important; -webkit-tap-highlight-color: transparent;
+}
+:is(.hud-inventory[data-mobile-window] .inventory-details, .phone-item-card) button.hud-card-action:active:not(:disabled) { background: none !important; }
+button.hud-card-action > img { width: 34px; height: 34px; pointer-events: none; filter: drop-shadow(0 1px 1px #5a2a1066); transition: transform 0.08s; }
+button.hud-card-action > span { white-space: nowrap; }
+button.hud-card-action:active:not(:disabled) > img { transform: scale(0.88); }
+.inventory-details-actions:has(> .hud-card-action) { flex: 1 0 100%; justify-content: space-evenly; gap: 6px 0; }

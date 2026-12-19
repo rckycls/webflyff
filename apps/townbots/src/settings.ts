@@ -277,6 +277,11 @@ export interface TalkPlan {
   /** 2026-12-02: the chance (0-1) that a bot says a line on its death or on a captain/boss kill (1 when not given). */
   reactChance?: number;
   /**
+   * 2026-12-20 (owner: reduce the bot scripts by 90%): the share (0-1) of the shouts, scripted talks and small-talk lines
+   * that still happen; 1 when not given (all of them). The rest are skipped and waited out. Replies to players stay.
+   */
+  talkShare?: number;
+  /**
    * 2026-12-02 (owner: "make bot parties high level and actively using party skills"): a roster party's advanced-party
    * name, by its `party` id: 4-16 letters and digits, a letter first (the party window's own rule), no two alike. Its
    * leader in the game makes the party advanced with it; a party with none stays a plain party.
@@ -907,6 +912,7 @@ function talk(value: unknown, path: string): TalkPlan {
   const tradeShare = t.tradeShare === undefined ? undefined : share(t.tradeShare, `${path}.tradeShare`);
   const chatShare = t.chatShare === undefined ? undefined : share(t.chatShare, `${path}.chatShare`);
   const reactChance = t.reactChance === undefined ? undefined : share(t.reactChance, `${path}.reactChance`);
+  const talkShare = t.talkShare === undefined ? undefined : share(t.talkShare, `${path}.talkShare`);
   return {
     shouts: lines(t.shouts, `${path}.shouts`), viShouts: lines(t.viShouts, `${path}.viShouts`), viLines: lines(t.viLines, `${path}.viLines`),
     ...(t.fullShout === undefined ? {} : { fullShout: int(t.fullShout, `${path}.fullShout`, 1) }),
@@ -918,6 +924,7 @@ function talk(value: unknown, path: string): TalkPlan {
     ...(chatShare === undefined ? {} : { chatShare }),
     ...(t.lineWaitSeconds === undefined ? {} : { lineWaitSeconds: secondsRange(t.lineWaitSeconds, `${path}.lineWaitSeconds`) }),
     ...(reactChance === undefined ? {} : { reactChance }),
+    ...(talkShare === undefined ? {} : { talkShare }),
     ...(t.partyNames === undefined ? {} : { partyNames: partyNames(t.partyNames, `${path}.partyNames`) }),
     ...(t.partyNo === undefined ? {} : { partyNo: lines(t.partyNo, `${path}.partyNo`) }),
     ...(parsedLangs === undefined ? {} : { langs: parsedLangs }),

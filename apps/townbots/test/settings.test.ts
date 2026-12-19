@@ -518,6 +518,14 @@ describe('talk settings of 2026-12-02, round 2 (fewer dialogs, advanced bot part
     expect(parseSettings(base()).talk!.partyNames).toBeUndefined();
   });
 
+  it('takes talkShare from 0 to 1 (2026-12-20)', () => {
+    const v = base();
+    Object.assign(v.talk, { talkShare: 0.1 });
+    expect(parseSettings(v).talk!.talkShare).toBe(0.1);
+    Object.assign(v.talk, { talkShare: 2 });
+    expect(() => parseSettings(v)).toThrow(/talk\.talkShare/);
+  });
+
   it('refuses shares out of 0-1, a party name the party window would refuse, one twice, and one for no party', () => {
     const broken: Array<[(t: Record<string, any>) => void, RegExp]> = [
       [(t) => { t.chatShare = -0.1; }, /talk\.chatShare/],

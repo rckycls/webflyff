@@ -191,6 +191,7 @@ import { PlayerDataCenter } from './party/playerData';
 import { FriendHud } from './friends/friendHud';
 import { TradeHud } from './trade/tradeHud';
 import { SocialHud } from './social/socialHud'; // 2026-11-15 (social)
+import { CoupleBook } from './couple/coupleBook';
 import { Follow } from './social/follow'; // 2026-11-15 (social)
 import type { FollowLeader } from './social/follow'; // 2026-11-30 (fly-follow)
 import { isRide, rideRefusal } from './items/rideItems'; // 2026-11-30 (fly-follow)
@@ -238,6 +239,7 @@ import { VendorSignLayer } from './render/VendorSignLayer';
 import {
   encodeBuyPVendorItem, encodeChatting, encodeStall, encodeCloseChattingRoom, encodeEnterChattingRoom, encodeOpenChattingRoom, encodePVendorClose,
   encodePVendorOpen, encodeQueryPVendorItem, encodeRegisterPVendorItem, encodeUnregisterPVendorItem,
+  UltimateState,
 } from '@flyffweb/protocol';
 import { Minimap, minimapMaskKey, navigatorBig } from './hud/minimap';
 import type { NavigatorMarker } from './hud/minimap';
@@ -907,6 +909,8 @@ export class WorldScreen {
   private tradeTooltip: HTMLElement | null = null;
   /** 2026-11-15 (social): the couple's windows (social/socialHud.ts), and its snapshots while the world loads. */
   private social: SocialHud | undefined;
+  /** fix 2026-12-20: the own couple, the screen's as the party is: a change of world makes `social` anew. */
+  private readonly coupleBook = new CoupleBook();
   private socialWaiting: Array<Parameters<SocialHud['onCouple']>[0]> = [];
   /** 2026-11-15 (social): the player followed (`m_objidTracking`, social/follow.ts). */
   private readonly tracking = new Follow();
@@ -1747,7 +1751,11 @@ export class WorldScreen {
       if (value.type === 'summon') { this.itemWindows?.onSummon(value); continue; }
       if (value.type === 'smeltSafety') { this.upgradeNpc?.safety.onResult(value.result); continue; }
       // 2026-11-10: Create Jewels' and Jewel Setting's answers (OnUltimateWeapon, DPClient.cpp:11577-11643)
-      if (value.type === 'ultimate') { this.jewels?.onUltimate(value); this.itemNpc?.onUltimate(value); continue; }
+      if (value.type === 'ultimate') {
+        // custom (owner 2026-12-20): Create Extreme Armor's answer is the safe upgrade window's
+        if (value.state === UltimateState.EXARMOR) this.upgradeNpc?.safety.onExResult(value.result);
+        this.jewels?.onUltimate(value); this.itemNpc?.onUltimate(value); continue;
+      }
       // 2026-11-11: Remove Element upgrading's answer (OnRemoveAttributeResult, DPClient.cpp:6415-6423)
       if (value.type === 'removeAttribute') { this.itemNpc?.removeAttribute.onResult(value.success); continue; }
       // 2026-11-30: the Hero skill level-up's answer (OnLegendSkillUp → CWndHeroSkillUp::ReceiveResult)
@@ -2612,6 +2620,10 @@ export class WorldScreen {
       bagOpen: () => this.inventoryWindow?.frame.isOpen === true,
       closeBag: () => this.inventoryWindow?.frame.close(),
       ui: { art: this.hudArt!, doc, layer: () => this.hud?.element ?? null },
+      // custom (owner 2026-12-20): Create Extreme Armor, the safe upgrade window's 'extreme' mode
+      sendExArmor: (armor, ori, gem, scroll) => this.session.sendExArmor(armor, ori, gem, scroll),
+      inSet: (itemId) => this.data?.itemEtc?.setOf.has(itemId) === true,
+      sayText: (text) => this.hud?.messages.add(text, 0xffffffff),
     };
     this.upgradeNpc = { piercing: new PiercingWindow(upgradeNpcHost), safety: new SmeltSafetyWindow(upgradeNpcHost) };
     // custom (owner 2026-12-08): the Awakening Info window, its table loaded the first time it opens (items/awakenInfo.ts)
@@ -3654,7 +3666,7 @@ export class WorldScreen {
           session.sendBehavior(own.act.report(this.entry.clock.tick()));
         }
       },
-    }, doc);
+    }, doc, this.coupleBook);
     this.social = social;
     for (const message of this.socialWaiting.splice(0)) social.onCouple(message);
     // 2026-11-10 (bank-mail): the bank (bank/bankHud.ts)
@@ -4669,7 +4681,7 @@ export class WorldScreen {
   private showItemCard(item: InventoryItem | null, anchor: HTMLElement | null, buttons: readonly CardButton[], extra?: Partial<TooltipContext>): void {
     if (item === null || anchor === null || this.data === undefined || this.hudArt === undefined) { this.phoneCard?.hide(); return; }
     const doc = this.element.ownerDocument;
-    this.phoneCard ??= new PhoneItemCard(doc);
+    this.phoneCard ??= new PhoneItemCard(doc, this.hudArt);
     const context: TooltipContext = { ...ownTooltipContext(this.own, item, 'other'), ...extra };
     this.phoneCard.show(createItemDetails(doc, this.hudArt, this.data, item, this.data.itemProps.get(item.itemId), context), anchor, buttons);
   }
@@ -8313,6 +8325,8 @@ this.follow(world, stage);
     } else if (entry === MMI.CRAFT_CARD) {
       // custom (owner 2026-11-19): Bozman's Craft Card; as Piercing, nothing while a shop or a beauty window is open
       if (this.shopWindow?.frame.isOpen !== true && this.beautyShop?.isOpen !== true) this.itemNpc?.craftCard.openAt(id);
+    } else if (entry === MMI.EXARMOR) {
+      this.upgradeNpc?.safety.open('extreme'); // custom (owner 2026-12-20): Create Extreme Armor
     } else if (entry === MMI.SMELT_MIXJEWEL) {
       this.itemNpc?.jewels.mix.open(); // 2026-11-11: Create Shining Oricalkum (:4942-4957)
     } else if (entry === MMI.SMELT_CHANGEGWEAPON || entry === MMI.SMELT_CHANGEUWEAPON) {
