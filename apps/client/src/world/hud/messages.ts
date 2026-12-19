@@ -108,9 +108,10 @@ export class MessageLines {
   }
 
   /** `AddMessage( text, color )`: a line in the colour's red, green and blue (its alpha is the line's own). */
-  add(text: string, color: number): void {
+  add(text: string, color: number, tone?: string): void {
     const element = this.doc.createElement('div');
     element.textContent = text;
+    if (tone !== undefined) element.dataset.tone = tone; // custom (owner 2026-12-19): a highlighted line (a case's top prizes)
     element.style.color = cssRgb(color);
     element.style.opacity = '1';
     this.element.append(element);

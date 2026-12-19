@@ -1133,6 +1133,15 @@ fieldset:disabled .btn {
   padding: 0 16px;
 }
 
+/* over the open windows while a highlighted line shows: the Cases window is open when the prize is told */
+.hud-messages:has(> [data-tone]) { z-index: 65; pointer-events: none; }
+
+/* custom (owner 2026-12-19): a highlighted line (your own Mythical or Legendary case prize): its colour glows on a dark band */
+.hud-messages > div[data-tone] {
+  font-weight: bold; line-height: 18px; text-shadow: var(--hud-world-outline), 0 0 8px currentColor;
+  background: linear-gradient(90deg, transparent, rgba(0, 0, 0, .65) 35% 65%, transparent);
+}
+
 /* The caption (Caption), at 184/768 of the height: Arial at a fiftieth of the width, outlined in ARGB(255, 40, 100, 220) */
 .hud-caption {
   position: absolute;
@@ -3707,6 +3716,10 @@ html[data-turned] .hud-on-top[popover] {
 :is(.neuz-chat-line, .chat-transcript [data-channel=highlight])[data-tone='plt'] { --tone: #b9a6ff; --tone-text: #f3eeff; animation: clear-shine 2.4s ease-in-out 3; }
 :is(.neuz-chat-line, .chat-transcript [data-channel=highlight])[data-tone='sss'] { animation: clear-shine 2.4s ease-in-out 3; }
 @keyframes clear-shine { 50% { box-shadow: inset 0 0 12px rgba(255, 245, 190, .9), 0 0 6px rgba(255, 200, 40, .8); } }
+/* custom (owner 2026-12-19): a Mythical or Legendary case prize: the case window's tier colours, glowing in their own colour */
+:is(.neuz-chat-line, .chat-transcript [data-channel=highlight])[data-tone='mythical'] { --tone: #e052f0; --tone-text: #ffd9ff; animation: case-shine 2.4s ease-in-out 3; }
+:is(.neuz-chat-line, .chat-transcript [data-channel=highlight])[data-tone='legendary'] { --tone: #ffb400; --tone-text: #fff3b8; animation: case-shine 1.6s ease-in-out 6; }
+@keyframes case-shine { 50% { box-shadow: inset 0 0 12px var(--tone), 0 0 8px var(--tone); } }
 /* the box in the lower middle of the screen (clearBanner.ts): black, see-through; names, dungeon and grade highlighted */
 .hud-clear-banner {
   position: absolute; left: 50%; bottom: 22%; translate: -50% 0; width: fit-content; max-width: min(720px, 92%); box-sizing: border-box; pointer-events: none;
@@ -3719,6 +3732,11 @@ html[data-turned] .hud-on-top[popover] {
 .hud-clear-banner[data-grade='s'] { --grade: #6fc3ff; }
 .hud-clear-banner[data-grade='ss'] { --grade: #ff9d3c; }
 .hud-clear-banner[data-grade='sss'] { --grade: #ffd54a; border-color: rgba(255, 213, 74, .3); }
+.hud-clear-banner[data-grade='mythical'] { --grade: #f08cff; border-color: rgba(224, 82, 240, .8); background: rgba(40, 0, 52, .68); box-shadow: 0 0 12px rgba(224, 82, 240, .7); }
+.hud-clear-banner[data-grade='legendary'] { --grade: #ffc83d; border-color: rgba(255, 190, 20, .9); background: rgba(48, 30, 0, .72); box-shadow: 0 0 16px rgba(255, 180, 0, .85); }
+/* above the chat window on a small desktop screen */
+@media (pointer: fine) { .hud-clear-banner:is([data-grade='mythical'], [data-grade='legendary']) { bottom: 25%; } }
+.hud-clear-banner-item { color: #fff; font-weight: 800; text-shadow: 0 0 8px var(--grade), 0 1px 0 #000; }
 .hud-clear-banner-star { color: var(--grade); font-size: 18px; text-shadow: 0 0 8px var(--grade); flex: none; }
 .hud-clear-banner-names { color: #ffe9a3; font-weight: 800; }
 .hud-clear-banner-place { color: #7fe3ff; font-weight: 800; }
@@ -6054,7 +6072,7 @@ html[data-turned] .hud-on-top[popover] {
   .world[data-has-dungeon-goals] .hud-quest-tracker { display: none; }
 }
 
-/* custom (owner 2026-12-17): Arena 6v6's scoreboard at the top centre (arena/arena6v6Hud.ts): TEAM A n · the clock ·
+/* custom (owner 2026-12-17): Arena 6v6's scoreboard at the top centre (arena/arena6v6Hud.ts): TEAM A n ï¿½ the clock ï¿½
    n TEAM B on a dark plate, the own side underlined in green; the target line under it; the padlock LOCKED beside it; a +1
    that rises over the side that scored. The result line in the middle of the screen. No presses on any of it. */
 .hud-arena-board {
@@ -7708,6 +7726,9 @@ html[data-turned] .hud-on-top[popover] {
   border-bottom: 4px solid var(--tier); border-radius: 3px; background: #ffffff; text-align: center;
 }
 .hud-cases .cases-prize small { position: absolute; right: 2px; bottom: 0; font-size: 10px; font-weight: bold; }
+.hud-cases .cases-prize small.cases-up {
+  right: auto; bottom: auto; left: 0; top: 0; padding: 0 1px; border-radius: 0 0 3px 0; background: #ffffffd9; font-size: 9px; line-height: 10px;
+}
 .hud-cases .cases-bottom { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; height: 30px; }
 .hud-cases .cases-held { display: flex; flex: 1; align-items: center; gap: 5px; font-weight: bold; }
 .hud-cases .cases-bottom button.auto-word { min-width: 120px; height: 28px; font-weight: bold; }

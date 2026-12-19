@@ -14,6 +14,7 @@ const PROPS = new Map<number, WebItemProp>([
   [10211, itemProp({ id: 10211, name: 'Re-Stat', icon: 'items/restat.png' })],
   [20344, itemProp({ id: 20344, name: 'Golden Bike', icon: 'items/bike.png' })],
   [20283, itemProp({ id: 20283, name: 'Gacha Box', icon: 'items/box.png' })],
+  [20212, itemProp({ id: 20212, name: "Defender's Ring", icon: 'items/ring.png' })],
 ]);
 const WON: CasePrize = { item: 20344, num: 1, tier: 4 };
 const detail = (change: Partial<CaseDetail> = {}): CaseDetail => ({
@@ -34,12 +35,12 @@ afterEach(() => {
 function rig(perins = 5) {
   const own = newVagrant();
   if (perins > 0) own.inventory!.set(100, { objectId: 100, itemId: PERIN, count: perins });
-  const sent: CasePacket[] = [], said: string[] = [];
+  const sent: CasePacket[] = [], said: string[] = [], tones: Array<string | undefined> = [];
   let now = 1000;
   const layer = document.createElement('div');
   document.body.append(layer);
   const window = new CasesWindow({
-    own: () => own, props: PROPS, send: (packet) => void sent.push(packet), say: (text) => void said.push(text),
+    own: () => own, props: PROPS, send: (packet) => void sent.push(packet), say: (text, tone) => { said.push(text); tones.push(tone); },
     tooltip: () => {}, card: () => {}, mobile: () => false, now: () => now, rnd: () => 0.5,
     ui: { art: { url: (key) => `/assets/${key}`, sheets: null }, doc: document, layer: () => layer },
   });
@@ -52,7 +53,7 @@ function rig(perins = 5) {
     window.onMessage(state(CaseResult.VIEW, d));
     sent.length = 0;
   };
-  return { own, window, sent, said, all, button, shown, pass: (ms: number) => { now += ms; window.frame(); } };
+  return { own, window, sent, said, tones, all, button, shown, pass: (ms: number) => { now += ms; window.frame(); } };
 }
 
 describe('the Cases window', () => {
@@ -79,6 +80,17 @@ describe('the Cases window', () => {
     expect(r.all('.cases-held')[0]!.textContent).toContain('5');
     expect(r.button('open').textContent).toBe('Open (1 Perin)');
     expect([percent(10000), percent(50), percent(1234), percent(0)]).toEqual(['100%', '0.5%', '12.34%', '0%']);
+  });
+
+  it('an upgraded prize: its levels in the list, the one drawn in the chat and the stage', () => {
+    const r = rig();
+    r.shown(detail({ prizes: [{ item: 20212, num: 1, tier: 1, up: 6, upMax: 12 }, { item: 10211, num: 1, tier: 0 }, { item: 20344, num: 1, tier: 4, up: 8, upMax: 8 }] }));
+    expect(r.all('.cases-prize').map((e) => e.querySelector('.cases-up')?.textContent ?? '')).toEqual(['', '+6-12', '+8']);
+    r.button('skip-animation').click();
+    r.button('open').click();
+    r.window.onMessage(state(CaseResult.OPENED, detail(), { item: 20212, num: 1, tier: 1, up: 9 }));
+    expect(r.said).toEqual(["You got Defender's Ring +9 (Uncommon)."]);
+    expect(r.all('.cases-stage')[0]!.textContent).toBe("Defender's Ring +9");
   });
 
   it('Open asks once until it is answered', () => {
@@ -111,9 +123,48 @@ describe('the Cases window', () => {
     expect(r.all('.cases-odds [data-tier="4"]')[0]!.textContent).toBe('Legendary 1%');
     // and the stage shows what was won
     expect([r.all('.cases-stage')[0]!.textContent, r.all('.cases-stage')[0]!.dataset.tier]).toEqual(['Golden Bike', '4']);
+    r.pass(1100); // a second after the prize
     expect(r.button('open').disabled).toBe(false);
     r.pass(REEL_MS);
     expect(r.said).toHaveLength(1);
+  });
+
+  it('a Mythical or Legendary win is highlighted in the winner\'s own message', () => {
+    const r = rig();
+    r.shown();
+    r.button('skip-animation').click();
+    for (const tier of [2, 3, 4]) {
+      r.button('open').click();
+      r.window.onMessage(state(CaseResult.OPENED, detail(), { item: 10211, num: 1, tier }));
+      r.pass(2000);
+    }
+    expect(r.said).toHaveLength(3);
+    expect(r.tones).toEqual([undefined, 'mythical', 'legendary']);
+  });
+
+  it('spam: nothing more is asked within a second of a prize, so the World never has to refuse', () => {
+    const r = rig();
+    r.shown();
+    r.button('skip-animation').click();
+    r.button('open').click();
+    r.window.onMessage(state(CaseResult.OPENED, detail(), { item: 10211, num: 1, tier: 0 }));
+    r.button('open').click();
+    r.pass(900);
+    r.button('open').click();
+    expect(r.sent.filter((packet) => packet.type === 'caseOpen')).toHaveLength(1);
+    expect(r.button('open').disabled).toBe(true);
+    r.pass(300);
+    r.button('open').click();
+    expect(r.sent.filter((packet) => packet.type === 'caseOpen')).toHaveLength(2);
+  });
+
+  it('spam: Skip does not take the place of Open, so a second click leaves the reel running', () => {
+    const r = rig();
+    r.shown();
+    r.button('open').click();
+    r.window.onMessage(state(CaseResult.OPENED, detail(), { item: 10211, num: 1, tier: 0 }));
+    const row = [...r.all('.cases-bottom')[0]!.querySelectorAll<HTMLElement>('[data-cases]')].map((e) => e.dataset.cases);
+    expect(row).toEqual(['skip-animation', 'skip', 'open']);
   });
 
   it('with Skip animation ticked, the prize is shown and told at once', () => {
@@ -129,6 +180,7 @@ describe('the Cases window', () => {
     expect(r.said).toEqual(['You got Re-Stat x3 (Common).']);
     expect(r.all('.cases-stage')[0]!.textContent).toBe('Re-Stat x3');
     expect(r.all('.cases-odds [data-tier="4"]')[0]!.textContent).toBe('Legendary 1%');
+    r.pass(1100); // a second after the prize
     expect(r.button('open').disabled).toBe(false);
     // another case: its own picture again, not the last prize
     r.button('case-two').click();
@@ -158,6 +210,7 @@ describe('the Cases window', () => {
     r.window.onMessage(state(CaseResult.OPENED, detail(), { item: 10211, num: 3, tier: 0 }));
     r.button('skip').click();
     expect(r.said).toEqual(['You got Re-Stat x3 (Common).']);
+    r.pass(1100); // a second after the prize
     expect(r.button('open').disabled).toBe(false);
   });
 
@@ -173,6 +226,7 @@ describe('the Cases window', () => {
     r.window.onMessage(state(CaseResult.VIEW));
     expect(r.all('.cases-reel')).toHaveLength(0);
     expect(r.said).toHaveLength(1);
+    r.pass(1100); // a second after the prize
     expect(r.button('open').disabled).toBe(false);
   });
 

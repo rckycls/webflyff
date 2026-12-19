@@ -10,7 +10,7 @@
 // The World gives the prize at once; the window tells it, and shows the new chances, when the reel stops. One layout for the
 // desktop and the phone (held on its side): the phone shows the window fitted whole.
 
-import { CaseResult } from '@flyffweb/protocol';
+import { CASE_TIERS, CaseResult } from '@flyffweb/protocol';
 import type { CaseDetail, CaseMessage, CasePacket, CasePrize, CaseSummary, InventoryItem } from '@flyffweb/protocol';
 import type { WebItemProp } from '@flyffweb/formats';
 import type { OwnState } from '../OwnState';
@@ -26,6 +26,8 @@ export const CASE_TIER_NAMES = ['Common', 'Uncommon', 'Rare', 'Mythical', 'Legen
 export const PERIN_ITEM = 26456;
 /** A press waits for its answer this long at most before the button works again. */
 const LOCK_MS = 3000;
+/** After a prize: the World refuses another open within a second (CASE_OPEN_GAP, CaseMng.cpp), so none is asked. */
+const GAP_MS = 1100;
 /** A reel cell's width, with its gap (style.css `.cases-cell`). */
 const CELL = 72;
 
@@ -37,7 +39,8 @@ export interface CasesHost {
   props: ReadonlyMap<number, WebItemProp>;
   send(packet: CasePacket): void;
   /** A line in the chat. */
-  say(text: string): void;
+  /** `tone`: a Mythical or Legendary prize, whose message is highlighted (owner 2026-12-19). */
+  say(text: string, tone?: 'mythical' | 'legendary'): void;
   /** An item's tooltip by `anchor` (the desktop), or none (nulls). */
   tooltip(item: InventoryItem | null, anchor: HTMLElement | null, within: HTMLElement | null): void;
   /** The phone's item card. */
@@ -77,6 +80,8 @@ export class CasesWindow {
   private note = '';
   /** An open was asked and not answered: until when the button waits for it. */
   private opening = 0;
+  /** Until when the last prize keeps Open locked (`GAP_MS`). */
+  private cooling = 0;
   private spin: Spin | null = null;
   /** What the window last drew that changes without an answer: the Perins and the lock. */
   private drawn = '';
@@ -114,6 +119,7 @@ export class CasesWindow {
     const asked = this.opening > 0;
     this.opening = 0;
     if (message.result === CaseResult.OPENED && message.won !== null && message.detail !== null) {
+      this.cooling = this.host.now() + GAP_MS;
       this.start(message.won, message.detail);
       return;
     }
@@ -218,13 +224,13 @@ export class CasesWindow {
   }
 
   private tell(won: CasePrize): void {
-    const count = won.num > 1 ? ` x${won.num}` : '';
-    this.host.say(`You got ${this.nameOf(won.item)}${count} (${CASE_TIER_NAMES[won.tier] ?? ''}).`);
+    const tone = won.tier === CASE_TIERS - 1 ? 'legendary' : won.tier === CASE_TIERS - 2 ? 'mythical' : undefined;
+    this.host.say(`You got ${this.labelOf(won)} (${CASE_TIER_NAMES[won.tier] ?? ''}).`, tone);
   }
 
   // ---- what it draws
   private locked(): boolean {
-    return this.host.now() < this.opening;
+    return this.host.now() < Math.max(this.opening, this.cooling);
   }
 
   private held(): number {
@@ -275,7 +281,8 @@ export class CasesWindow {
     const stage = this.spin?.element ?? this.drawStage(detail);
     const open = this.button(`Open (${detail.price} Perin)`, 'open', !spinning && !this.locked() && held >= detail.price, () => this.open());
     const buttons = this.el('div', 'cases-bottom', this.el('span', 'cases-held', this.icon(PERIN_ITEM, 24), `Perins: ${held}`), this.drawSkipTick(), open);
-    if (spinning) buttons.append(this.button('Skip', 'skip', true, () => this.finish()));
+    // left of Open, never in its place: a second click on Open must not cut the reel
+    if (spinning) open.before(this.button('Skip', 'skip', true, () => this.finish()));
     this.body.replaceChildren(
       tabs,
       stage,
@@ -292,7 +299,7 @@ export class CasesWindow {
   /** The case's picture and name, or the prize it last gave. */
   private drawStage(detail: CaseDetail): HTMLElement {
     const won = this.last;
-    const label = won === null ? detail.name : `${this.nameOf(won.item)}${won.num > 1 ? ` x${won.num}` : ''}`;
+    const label = won === null ? detail.name : this.labelOf(won);
     const stage = this.el('div', 'cases-stage', this.icon(won?.item ?? detail.picture, 64), this.el('b', '', label));
     if (won !== null) stage.dataset.tier = String(won.tier);
     return stage;
@@ -318,9 +325,13 @@ export class CasesWindow {
   private drawPrize(prize: CasePrize): HTMLElement {
     const cell = this.el('span', 'cases-prize', this.icon(prize.item, 32));
     if (prize.num > 1) cell.append(this.el('small', '', String(prize.num)));
+    const ranged = (prize.upMax ?? 0) > (prize.up ?? 0);
+    if (prize.up) cell.append(this.el('small', 'cases-up', ranged ? `+${prize.up}-${prize.upMax}` : `+${prize.up}`));
     cell.dataset.tier = String(prize.tier);
     cell.dataset.item = String(prize.item);
     const item: InventoryItem = { objectId: 0, itemId: prize.item, count: prize.num };
+    // a drawn level is not known yet: the tooltip is the item's own
+    if (prize.up && !ranged) item.abilityOption = prize.up;
     cell.addEventListener('pointerenter', (event) => {
       if (event.pointerType === 'mouse') this.host.tooltip(item, cell, this.window!.frame.element);
     });
@@ -330,8 +341,10 @@ export class CasesWindow {
   }
 
   // ---- small parts
-  private nameOf(id: number): string {
-    return this.host.props.get(id)?.name ?? `item #${id}`;
+  /** A won prize in words: its name, the upgrade it came with and how many. */
+  private labelOf(prize: CasePrize): string {
+    const name = this.host.props.get(prize.item)?.name ?? `item #${prize.item}`;
+    return `${name}${prize.up ? ` +${prize.up}` : ''}${prize.num > 1 ? ` x${prize.num}` : ''}`;
   }
 
   private el(tag: string, className: string, ...children: Array<Node | string>): HTMLElement {

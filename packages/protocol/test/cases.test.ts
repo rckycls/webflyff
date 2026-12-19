@@ -50,8 +50,8 @@ describe('case opening (custom, owner 2026-12-19)', () => {
   it('an opened case reads back, with what was won', () => {
     const w = new ArWriter().u8(1).u8(CaseResult.OPENED).string('starter').u8(1).string('Starter Case').u32(20283).u16(1);
     for (const weight of DETAIL.weights) w.u16(weight);
-    w.u16(2).u32(10211).u16(1).u8(0).u32(20344).u16(3).u8(4);
-    const fields = w.u32(20344).u16(3).u8(4).toBytes();
+    w.u16(2).u32(10211).u16(1).u8(0).u8(0).u8(0).u32(20344).u16(3).u8(4).u8(0).u8(0);
+    const fields = w.u32(20344).u16(3).u8(4).u8(0).toBytes();
     const state: CaseMessage = {
       type: 'caseState', result: CaseResult.OPENED, id: 'starter', detail: DETAIL, won: { item: 20344, num: 3, tier: 4 },
     };
@@ -59,10 +59,21 @@ describe('case opening (custom, owner 2026-12-19)', () => {
     expect(writeCaseState(PLAYER, state).fields).toEqual(fields);
   });
 
+  it('an upgraded prize: the levels it can come with, and the one it was won with', () => {
+    const detail: CaseDetail = { ...DETAIL, prizes: [{ item: 20212, num: 1, tier: 1, up: 6, upMax: 12 }] };
+    const state: CaseMessage = {
+      type: 'caseState', result: CaseResult.OPENED, id: 'starter', detail, won: { item: 20212, num: 1, tier: 1, up: 9 },
+    };
+    const message = writeCaseState(PLAYER, state);
+    // the prize: item, count, tier, up, upMax; then the won one: item, count, tier, up
+    expect([...message.fields.slice(-17)]).toEqual([0xf4, 0x4e, 0, 0, 1, 0, 1, 6, 12, 0xf4, 0x4e, 0, 0, 1, 0, 1, 9]);
+    expect(read(message)).toEqual(state);
+  });
+
   it('a refusal without the case, and with nothing won', () => {
     const state: CaseMessage = { type: 'caseState', result: CaseResult.GONE, id: 'old', detail: null, won: null };
     const message = writeCaseState(PLAYER, state);
-    expect(message.fields.length).toBe(1 + 1 + 7 + 1 + 7);
+    expect(message.fields.length).toBe(1 + 1 + 7 + 1 + 8);
     expect(read(message)).toEqual(state);
   });
 });
