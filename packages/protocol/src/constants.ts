@@ -127,6 +127,13 @@ export const PacketType = {
   XMAS_CONVERT: 0x8fff01a3,
   XMAS_TASK: 0x8fff01a4,
   /**
+   * custom (owner 2026-12-19): case opening (world/cases.ts). Not in V15: the outer repo's
+   * patches/2026-12-19-case-opening.patch (`CDPSrvr::OnCase*`).
+   */
+  CASE_LIST: 0x8fff01f0,
+  CASE_VIEW: 0x8fff01f1,
+  CASE_OPEN: 0x8fff01f2,
+  /**
    * custom (owner 2026-12-15): the guild buffs (world/guildBuff.ts). Not in V15: the outer repo's
    * patches/2026-12-15-guild-buffs.patch (`PACKETTYPE_GUILD_BUFF_ASK`, `PACKETTYPE_GUILD_BUFF_BUY`).
    */
