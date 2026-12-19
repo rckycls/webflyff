@@ -68,7 +68,7 @@ test('Cases: the Black Case, an open, the reel and the prize', async ({ page }, 
   await expect.poll(() => sentOf(gateway, PacketType.CASE_OPEN).length, ON_FRAMES).toBe(1);
   expect(decodeWorldPacket(new Uint8Array(sentOf(gateway, PacketType.CASE_OPEN)[0]!.body))).toEqual({ type: 'caseOpen', id: 'black', price: 1 });
 
-  const after: CaseDetail = { ...BLACK, weights: [6000, 2500, 1200, 500, 0] };
+  const after: CaseDetail = { ...BLACK, weights: [5650, 2500, 1200, 500, 150] };
   gateway.pushCache(script.later([writeCaseState(SELF_ID, { type: 'caseState', result: CaseResult.OPENED, id: 'black', detail: after, won: WON })]));
   await expect(cases.locator('.cases-reel')).toBeVisible(ON_FRAMES);
   // the strip is aimed so that the 35th cell, the prize, stops under the marker
@@ -85,7 +85,7 @@ test('Cases: the Black Case, an open, the reel and the prize', async ({ page }, 
 
   await expect(cases.locator('.cases-reel')).toHaveCount(0, ON_FRAMES);
   await expect(page.getByText('You got').first()).toBeVisible(ON_FRAMES);
-  await expect(cases.locator('.cases-odds [data-tier="4"]')).toHaveText('Legendary 0%');
+  await expect(cases.locator('.cases-odds [data-tier="4"]')).toHaveText('Legendary 1.5%');
   await expect(cases.locator('[data-cases="open"]')).toBeEnabled();
   await page.screenshot({ path: info.outputPath('4-won.png') });
 
