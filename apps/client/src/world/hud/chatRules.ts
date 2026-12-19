@@ -80,11 +80,11 @@ export interface ChatLine {
 }
 
 /** custom (owner 2026-12-17): the designs a highlighted system line can have. */
-export type ChatTone = 's' | 'ss' | 'sss' | 'plt';
+export type ChatTone = 's' | 'ss' | 'sss' | 'plt' | 'mythical' | 'legendary';
 
-/** The tone a highlighted line's sender names (the chats' append has no other room for it): s, ss, plt, else sss. */
+/** The tone a highlighted line's sender names (the chats' append has no other room for it): one of these, else sss. */
 export function toneOf(sender: string): ChatTone {
-  return sender === 's' || sender === 'ss' || sender === 'plt' ? sender : 'sss';
+  return sender === 's' || sender === 'ss' || sender === 'plt' || sender === 'mythical' || sender === 'legendary' ? sender : 'sss';
 }
 
 const WHITE = 0xffffffff;
@@ -99,7 +99,9 @@ const GUILD_COLOR = 0xffffbaff;
 /** `TID_ADMIN_ANNOUNCE`'s colour (textClient.inc:1702), "%s" in English, `OnSystem` and `OnGMChat`. */
 const ANNOUNCE_COLOR = 0xffffff99;
 /** custom (owner 2026-12-17): the text colour of a highlighted line (the clear's grade). */
-const HIGHLIGHT_COLORS: Record<ChatTone, number> = { s: 0xffd8efff, ss: 0xffffe2c2, sss: 0xffffe08a, plt: 0xffe9fbff };
+const HIGHLIGHT_COLORS: Record<ChatTone, number> = {
+  s: 0xffd8efff, ss: 0xffffe2c2, sss: 0xffffe08a, plt: 0xffe9fbff, mythical: 0xffffd9ff, legendary: 0xfffff3b8,
+};
 
 /** A line written as DPClient.cpp writes it, `own` the player's name (whose whispers go "->"). */
 export function chatLine(source: ChatSource, own: string): ChatLine {

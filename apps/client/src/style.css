@@ -3707,6 +3707,10 @@ html[data-turned] .hud-on-top[popover] {
 :is(.neuz-chat-line, .chat-transcript [data-channel=highlight])[data-tone='plt'] { --tone: #b9a6ff; --tone-text: #f3eeff; animation: clear-shine 2.4s ease-in-out 3; }
 :is(.neuz-chat-line, .chat-transcript [data-channel=highlight])[data-tone='sss'] { animation: clear-shine 2.4s ease-in-out 3; }
 @keyframes clear-shine { 50% { box-shadow: inset 0 0 12px rgba(255, 245, 190, .9), 0 0 6px rgba(255, 200, 40, .8); } }
+/* custom (owner 2026-12-19): a Mythical or Legendary case prize: the case window's tier colours, glowing in their own colour */
+:is(.neuz-chat-line, .chat-transcript [data-channel=highlight])[data-tone='mythical'] { --tone: #e052f0; --tone-text: #ffd9ff; animation: case-shine 2.4s ease-in-out 3; }
+:is(.neuz-chat-line, .chat-transcript [data-channel=highlight])[data-tone='legendary'] { --tone: #ffb400; --tone-text: #fff3b8; animation: case-shine 1.6s ease-in-out 6; }
+@keyframes case-shine { 50% { box-shadow: inset 0 0 12px var(--tone), 0 0 8px var(--tone); } }
 /* the box in the lower middle of the screen (clearBanner.ts): black, see-through; names, dungeon and grade highlighted */
 .hud-clear-banner {
   position: absolute; left: 50%; bottom: 22%; translate: -50% 0; width: fit-content; max-width: min(720px, 92%); box-sizing: border-box; pointer-events: none;
@@ -3719,6 +3723,11 @@ html[data-turned] .hud-on-top[popover] {
 .hud-clear-banner[data-grade='s'] { --grade: #6fc3ff; }
 .hud-clear-banner[data-grade='ss'] { --grade: #ff9d3c; }
 .hud-clear-banner[data-grade='sss'] { --grade: #ffd54a; border-color: rgba(255, 213, 74, .3); }
+.hud-clear-banner[data-grade='mythical'] { --grade: #f08cff; border-color: rgba(224, 82, 240, .8); background: rgba(40, 0, 52, .68); box-shadow: 0 0 12px rgba(224, 82, 240, .7); }
+.hud-clear-banner[data-grade='legendary'] { --grade: #ffc83d; border-color: rgba(255, 190, 20, .9); background: rgba(48, 30, 0, .72); box-shadow: 0 0 16px rgba(255, 180, 0, .85); }
+/* above the chat window on a small desktop screen */
+@media (pointer: fine) { .hud-clear-banner:is([data-grade='mythical'], [data-grade='legendary']) { bottom: 25%; } }
+.hud-clear-banner-item { color: #fff; font-weight: 800; text-shadow: 0 0 8px var(--grade), 0 1px 0 #000; }
 .hud-clear-banner-star { color: var(--grade); font-size: 18px; text-shadow: 0 0 8px var(--grade); flex: none; }
 .hud-clear-banner-names { color: #ffe9a3; font-weight: 800; }
 .hud-clear-banner-place { color: #7fe3ff; font-weight: 800; }

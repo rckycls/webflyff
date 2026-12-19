@@ -2,7 +2,7 @@ import { PostHud } from './post/postHud';
 import type { RebornLook } from './render/rebornSkin';
 import { MAIL_DRAG, MAIL_PENYA_DRAG } from './hud/post/postWindows';
 import { MailNotice } from './hud/mailNotice';
-import { parseClearNotice, clearNoticeText, parsePlatinumNotice, platinumNoticeText } from './hud/clearNotice'; // custom (owner 2026-12-17)
+import { parseClearNotice, clearNoticeText, parsePlatinumNotice, platinumNoticeText, parseCaseNotice, caseNoticeText } from './hud/clearNotice'; // custom (owner 2026-12-17)
 import { ClearBanner } from './hud/clearBanner';
 import { BankHud } from './bank/bankHud';
 import { GuildBankHud } from './guildBank/guildBankHud';
@@ -1956,6 +1956,12 @@ export class WorldScreen {
           // custom (owner 2026-12-17): a Platinum chest's reward, a highlighted line in the chat only
           const notice = parsePlatinumNotice(value.text)!;
           this.chatWindow?.append('highlight', 'plt', platinumNoticeText(notice, this.data?.itemProps.get(notice.itemId)?.name ?? `Item #${notice.itemId}`));
+        } else if (parseCaseNotice(value.text) !== null) {
+          // custom (owner 2026-12-19): a Mythical or Legendary case prize: a line in its tier's design and the box in the middle
+          const notice = parseCaseNotice(value.text)!;
+          const item = this.data?.itemProps.get(notice.itemId)?.name ?? `Item #${notice.itemId}`;
+          this.chatWindow?.append('highlight', notice.tier, caseNoticeText(notice, item));
+          this.clearBanner?.showCase(notice, item);
         } else {
           const line = formatText(texts?.get('TID_ADMIN_ANNOUNCE')?.text ?? '%s', [value.text]);
           this.chatWindow?.append('announcement', '', line);

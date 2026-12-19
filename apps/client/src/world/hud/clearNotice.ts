@@ -73,6 +73,45 @@ export function parsePlatinumNotice(text: string): PlatinumNotice | null {
 
 /** "◆ PLATINUM ◆ Ann got Iced Vampire Sword +7 from Frozen Kebaras" (a count above 1: "x5") */
 export function platinumNoticeText(notice: PlatinumNotice, itemName: string): string {
-  const what = `${itemName}${notice.upgrade > 0 ? ` +${notice.upgrade}` : ''}${notice.count > 1 ? ` x${notice.count}` : ''}`;
-  return `\u25C6 PLATINUM \u25C6 ${notice.player} got ${what} from ${notice.dungeon}`;
+  return `\u25C6 PLATINUM \u25C6 ${notice.player} got ${itemWords(itemName, notice.count, notice.upgrade)} from ${notice.dungeon}`;
+}
+
+/** "Black Sword", "Iced Vampire Sword +7", "Pet Egg x3" */
+export function itemWords(itemName: string, count: number, upgrade: number): string {
+  return `${itemName}${upgrade > 0 ? ` +${upgrade}` : ''}${count > 1 ? ` x${count}` : ''}`;
+}
+
+// custom (owner 2026-12-19): a Mythical or Legendary case prize (CaseNoticeText, CaseRules.h), in the chat and the box:
+// "!CSE|tier|player|item id|count|upgrade|case name"; the name is last because it may hold a "|"
+export const CASE_NOTICE_PREFIX = '!CSE|';
+
+export interface CaseNotice {
+  tier: 'mythical' | 'legendary';
+  player: string;
+  itemId: number;
+  count: number;
+  upgrade: number;
+  caseName: string;
+}
+
+/** The notice a text is, or null for any other system notice. */
+export function parseCaseNotice(text: string): CaseNotice | null {
+  if (!text.startsWith(CASE_NOTICE_PREFIX)) return null;
+  const [tier, player, item, amount, level, ...name] = text.slice(CASE_NOTICE_PREFIX.length).split('|');
+  const [itemId, count, upgrade] = [Number(item), Number(amount), Number(level)];
+  const caseName = name.join('|');
+  if ((tier !== 'mythical' && tier !== 'legendary') || !player || caseName === '') return null;
+  if (![itemId, count, upgrade].every((n) => Number.isInteger(n) && n >= 0)) return null;
+  return { tier, player, itemId, count, upgrade, caseName };
+}
+
+/** "★ LEGENDARY ★" or "◆ MYTHICAL ◆", as the dungeons' grades and Platinum chests are marked. */
+export function caseMark(tier: CaseNotice['tier']): string {
+  return tier === 'legendary' ? '\u2605' : '\u25C6';
+}
+
+/** "★ LEGENDARY ★ Ann won Black Sword from the Black Case" */
+export function caseNoticeText(notice: CaseNotice, itemName: string): string {
+  const mark = caseMark(notice.tier);
+  return `${mark} ${notice.tier.toUpperCase()} ${mark} ${notice.player} won ${itemWords(itemName, notice.count, notice.upgrade)} from the ${notice.caseName}`;
 }

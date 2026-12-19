@@ -2,7 +2,7 @@
 // -> Cases, the Black Case whole on the screen, Open, the reel stopping on the prize, and the chat line after it. Each
 // step leaves a picture in the test's output folder.
 import { expect, test } from '@playwright/test';
-import { CaseResult, NULL_ID, PacketType, decodeWorldPacket } from '@flyffweb/protocol';
+import { ArWriter, CaseResult, NULL_ID, PacketType, decodeWorldPacket } from '@flyffweb/protocol';
 import type { CaseDetail, CasePrize } from '@flyffweb/protocol';
 import { createWorldScript, newVagrantOwn, writeAddSelf, writeCaseList, writeCaseState } from '@flyffweb/testkit';
 import { MADRIGAL, ON_FRAMES, SELF_ID, SELF_PLAYER, SQUARE, enterFlaris, playGateway, self, sentOf } from './worldHarness';
@@ -101,4 +101,21 @@ test('Cases: the Black Case, an open, the reel and the prize', async ({ page }, 
   await expect(cases.locator('.cases-stage')).toHaveText("Defender's Ring +9");
   await expect(cases.locator('.cases-reel')).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('5-skipped.png') });
+
+  // Mythical and Legendary wins told to everyone: a highlighted line in the chat and the box in the middle, one at a time
+  const tell = (text: string) => gateway.pushCache(new ArWriter().u32(PacketType.SYSTEM).string(text).toBytes());
+  tell('!CSE|legendary|Ann|20766|1|0|Black Case');
+  tell('!CSE|mythical|Bo|20761|1|0|Black Case');
+  const banner = page.locator('.hud-clear-banner');
+  // the box is under the windows: close this one to see it
+  await page.keyboard.press('Escape');
+  await expect(cases).toBeHidden(ON_FRAMES);
+  await expect(banner).toHaveAttribute('data-grade', 'legendary', ON_FRAMES);
+  await expect(banner).toContainText('Ann won LEGENDARY Black Sword from the Black Case');
+  await expect(page.locator('[data-tone="mythical"]').first()).toContainText('Bo won Infinity Gauntlet from the Black Case', ON_FRAMES);
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: info.outputPath('6-legendary.png') });
+  await expect(banner).toHaveAttribute('data-grade', 'mythical', { timeout: 15_000 });
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: info.outputPath('7-mythical.png') });
 });
