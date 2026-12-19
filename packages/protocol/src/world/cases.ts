@@ -9,7 +9,8 @@
 //   snapshot  SNAPSHOTTYPE_CASE 0x9A25 (CUser::AddCaseList / AddCaseState), under the player's own id: BYTE kind.
 //             0: BYTE count, each: string id, string name, u32 picture, u16 price
 //             1: BYTE result, string id, BYTE has; if has: string name, u32 picture, u16 price, 5 x u16 weight (0.01%),
-//                u16 n, n x ( u32 item, u16 num, BYTE tier ); then u32 item, u16 num, BYTE tier: what was won, or zeros
+//                u16 n, n x ( u32 item, u16 num, BYTE tier, BYTE up, BYTE upMax ); then u32 item, u16 num, BYTE tier,
+//                BYTE up: what was won, or zeros. up..upMax: the upgrade levels a prize can come with (0: none)
 //
 // The World decides everything; the client shows the case and asks. An old World ignores the packets.
 
@@ -30,7 +31,8 @@ export const CASE_TIERS = 5;
 const ID_SIZE = 26, NAME_SIZE = 33;
 
 export interface CaseSummary { id: string; name: string; picture: number; price: number }
-export interface CasePrize { item: number; num: number; tier: number }
+/** `up`..`upMax`: the upgrade levels a listed prize can come with, drawn when won; a won one has `up` alone. Absent: none. */
+export interface CasePrize { item: number; num: number; tier: number; up?: number; upMax?: number }
 export interface CaseDetail extends CaseSummary { weights: number[]; prizes: CasePrize[] }
 
 export type CaseMessage =
@@ -62,8 +64,15 @@ export function readCasePacket(packetType: number, r: ArReader): CasePacket {
 }
 
 const times = <T>(n: number, read: () => T): T[] => Array.from({ length: n }, () => read());
-const readPrize = (r: ArReader): CasePrize => ({ item: r.u32(), num: r.u16(), tier: Math.min(r.u8(), CASE_TIERS - 1) });
 const readSummary = (r: ArReader, id: string): CaseSummary => ({ id, name: r.string(NAME_SIZE), picture: r.u32(), price: r.u16() });
+
+function readPrize(r: ArReader, listed: boolean): CasePrize {
+  const prize: CasePrize = { item: r.u32(), num: r.u16(), tier: Math.min(r.u8(), CASE_TIERS - 1) };
+  const up = r.u8(), upMax = listed ? r.u8() : 0;
+  if (up > 0) prize.up = up;
+  if (upMax > 0) prize.upMax = upMax;
+  return prize;
+}
 
 function readCase(r: ArReader): CaseMessage {
   if (r.u8() === 0) return { type: 'caseList', cases: times(r.u8(), () => readSummary(r, r.string(ID_SIZE))) };
@@ -72,9 +81,9 @@ function readCase(r: ArReader): CaseMessage {
   if (r.u8() !== 0) {
     const summary = readSummary(r, id);
     const weights = times(CASE_TIERS, () => r.u16());
-    detail = { ...summary, weights, prizes: times(r.u16(), () => readPrize(r)) };
+    detail = { ...summary, weights, prizes: times(r.u16(), () => readPrize(r, true)) };
   }
-  const won = readPrize(r);
+  const won = readPrize(r, false);
   return { type: 'caseState', result, id, detail, won: won.item === 0 ? null : won };
 }
 

@@ -21,8 +21,8 @@ export function writeCaseState(objectId: number, s: CaseMessage): ScriptMessage 
     summary(w, s.detail);
     for (const weight of s.detail.weights) w.u16(weight);
     w.u16(s.detail.prizes.length);
-    for (const prize of s.detail.prizes) w.u32(prize.item).u16(prize.num).u8(prize.tier);
+    for (const prize of s.detail.prizes) w.u32(prize.item).u16(prize.num).u8(prize.tier).u8(prize.up ?? 0).u8(prize.upMax ?? 0);
   }
-  w.u32(s.won?.item ?? 0).u16(s.won?.num ?? 0).u8(s.won?.tier ?? 0);
+  w.u32(s.won?.item ?? 0).u16(s.won?.num ?? 0).u8(s.won?.tier ?? 0).u8(s.won?.up ?? 0);
   return { objectId, type: CaseMessageType.CASE, fields: w.toBytes() };
 }

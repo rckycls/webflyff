@@ -14,6 +14,7 @@ const PROPS = new Map<number, WebItemProp>([
   [10211, itemProp({ id: 10211, name: 'Re-Stat', icon: 'items/restat.png' })],
   [20344, itemProp({ id: 20344, name: 'Golden Bike', icon: 'items/bike.png' })],
   [20283, itemProp({ id: 20283, name: 'Gacha Box', icon: 'items/box.png' })],
+  [20212, itemProp({ id: 20212, name: "Defender's Ring", icon: 'items/ring.png' })],
 ]);
 const WON: CasePrize = { item: 20344, num: 1, tier: 4 };
 const detail = (change: Partial<CaseDetail> = {}): CaseDetail => ({
@@ -79,6 +80,17 @@ describe('the Cases window', () => {
     expect(r.all('.cases-held')[0]!.textContent).toContain('5');
     expect(r.button('open').textContent).toBe('Open (1 Perin)');
     expect([percent(10000), percent(50), percent(1234), percent(0)]).toEqual(['100%', '0.5%', '12.34%', '0%']);
+  });
+
+  it('an upgraded prize: its levels in the list, the one drawn in the chat and the stage', () => {
+    const r = rig();
+    r.shown(detail({ prizes: [{ item: 20212, num: 1, tier: 1, up: 6, upMax: 12 }, { item: 10211, num: 1, tier: 0 }, { item: 20344, num: 1, tier: 4, up: 8, upMax: 8 }] }));
+    expect(r.all('.cases-prize').map((e) => e.querySelector('.cases-up')?.textContent ?? '')).toEqual(['', '+6-12', '+8']);
+    r.button('skip-animation').click();
+    r.button('open').click();
+    r.window.onMessage(state(CaseResult.OPENED, detail(), { item: 20212, num: 1, tier: 1, up: 9 }));
+    expect(r.said).toEqual(["You got Defender's Ring +9 (Uncommon)."]);
+    expect(r.all('.cases-stage')[0]!.textContent).toBe("Defender's Ring +9");
   });
 
   it('Open asks once until it is answered', () => {

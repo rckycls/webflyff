@@ -218,8 +218,7 @@ export class CasesWindow {
   }
 
   private tell(won: CasePrize): void {
-    const count = won.num > 1 ? ` x${won.num}` : '';
-    this.host.say(`You got ${this.nameOf(won.item)}${count} (${CASE_TIER_NAMES[won.tier] ?? ''}).`);
+    this.host.say(`You got ${this.labelOf(won)} (${CASE_TIER_NAMES[won.tier] ?? ''}).`);
   }
 
   // ---- what it draws
@@ -292,7 +291,7 @@ export class CasesWindow {
   /** The case's picture and name, or the prize it last gave. */
   private drawStage(detail: CaseDetail): HTMLElement {
     const won = this.last;
-    const label = won === null ? detail.name : `${this.nameOf(won.item)}${won.num > 1 ? ` x${won.num}` : ''}`;
+    const label = won === null ? detail.name : this.labelOf(won);
     const stage = this.el('div', 'cases-stage', this.icon(won?.item ?? detail.picture, 64), this.el('b', '', label));
     if (won !== null) stage.dataset.tier = String(won.tier);
     return stage;
@@ -318,9 +317,13 @@ export class CasesWindow {
   private drawPrize(prize: CasePrize): HTMLElement {
     const cell = this.el('span', 'cases-prize', this.icon(prize.item, 32));
     if (prize.num > 1) cell.append(this.el('small', '', String(prize.num)));
+    const ranged = (prize.upMax ?? 0) > (prize.up ?? 0);
+    if (prize.up) cell.append(this.el('small', 'cases-up', ranged ? `+${prize.up}-${prize.upMax}` : `+${prize.up}`));
     cell.dataset.tier = String(prize.tier);
     cell.dataset.item = String(prize.item);
     const item: InventoryItem = { objectId: 0, itemId: prize.item, count: prize.num };
+    // a drawn level is not known yet: the tooltip is the item's own
+    if (prize.up && !ranged) item.abilityOption = prize.up;
     cell.addEventListener('pointerenter', (event) => {
       if (event.pointerType === 'mouse') this.host.tooltip(item, cell, this.window!.frame.element);
     });
@@ -330,8 +333,10 @@ export class CasesWindow {
   }
 
   // ---- small parts
-  private nameOf(id: number): string {
-    return this.host.props.get(id)?.name ?? `item #${id}`;
+  /** A won prize in words: its name, the upgrade it came with and how many. */
+  private labelOf(prize: CasePrize): string {
+    const name = this.host.props.get(prize.item)?.name ?? `item #${prize.item}`;
+    return `${name}${prize.up ? ` +${prize.up}` : ''}${prize.num > 1 ? ` x${prize.num}` : ''}`;
   }
 
   private el(tag: string, className: string, ...children: Array<Node | string>): HTMLElement {

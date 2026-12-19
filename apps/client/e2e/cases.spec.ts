@@ -1,5 +1,5 @@
 // custom (owner 2026-12-19): case opening against a scripted world server, on the desktop and on the phone: Start -> Events
-// -> Cases, the starter case whole on the screen, Open, the reel stopping on the prize, and the chat line after it. Each
+// -> Cases, the Black Case whole on the screen, Open, the reel stopping on the prize, and the chat line after it. Each
 // step leaves a picture in the test's output folder.
 import { expect, test } from '@playwright/test';
 import { CaseResult, NULL_ID, PacketType, decodeWorldPacket } from '@flyffweb/protocol';
@@ -10,22 +10,23 @@ import { MADRIGAL, ON_FRAMES, SELF_ID, SELF_PLAYER, SQUARE, enterFlaris, playGat
 test.setTimeout(150_000);
 
 const PERIN = 26456;
-const range = (from: number, to: number): number[] => Array.from({ length: to - from + 1 }, (_, i) => from + i);
-/** Resource/Cases.txt's starter case, by item id. */
-const TIERS = [
-  [...range(10207, 10218), 26477, 20169, 26539, 26540, 26537, 26538, 10428, 10463, 30057, 26529, 26530, 26681, 26682],
-  [10426, 10431, 10432, 26204, 26218, 20037, 20039, 21034],
-  range(26341, 26400),
-  range(20400, 20408),
-  range(20330, 20343),
+/** Resource/Cases.txt's Black Case: [item, count, upgrade from, to], a row a tier. */
+const TIERS: number[][][] = [
+  [[26538,2], [26540,2], [10213,2], [10207,10], [10208,10], [10209,10], [10210,10], [10270,10], [26666,10], [26668,10], [26667,10], [2029,5], [26461,10], [26463,10]], // Common
+  [[20212,1,6,12], [20213,1,6,12], [20214,1,6,12], [20216,1,6,12], [20221,1,6,12], [20222,1,6,12], [20220,1,6,12], [20218,1,6,12], [20219,1,6,12], [2029,5], [10432,50], [10431,5], [20781,2], [20782,2], [21030,5], [21031,5], [20800,1]], // Uncommon
+  [[20889,1], [20894,1], [20983,1], [20988,1], [20973,1], [20978,1], [20963,1], [20968,1], [20953,1], [20958,1], [20943,1], [20948,1], [20933,1], [20938,1], [20923,1], [20928,1], [20913,1], [20918,1], [20903,1], [20908,1]], // Rare
+  [[20780,1], [20764,1], [20763,1], [20762,1], [20761,1], [20896,1], [20897,1], [20898,1], [26910,1], [20989,1], [20990,1], [20991,1]], // Mythical
+  [[20765,1], [20766,1], [20767,1], [20768,1], [20769,1], [20770,1], [20771,1], [20772,1], [20773,1], [20774,1]], // Legendary
 ];
-const STARTER: CaseDetail = {
-  id: 'starter', name: 'Starter Case', picture: 20283, price: 1, weights: [6000, 2500, 1000, 400, 100],
-  prizes: TIERS.flatMap((items, tier) => items.map((item): CasePrize => ({ item, num: 1, tier }))),
+const BLACK: CaseDetail = {
+  id: 'black', name: 'Black Case', picture: 20766, price: 1, weights: [6000, 2500, 1000, 400, 100],
+  prizes: TIERS.flatMap((items, tier) => items.map(([item, num, up, upMax]): CasePrize => ({ item: item!, num: num!, tier, ...(up ? { up, upMax } : {}) }))),
 };
-const WON: CasePrize = { item: 20334, num: 1, tier: 4 };
+/** Black Sword, the Legendary it wins; a +9 Defender's Ring the second open wins. */
+const WON: CasePrize = { item: 20766, num: 1, tier: 4 };
+const RING: CasePrize = { item: 20212, num: 1, tier: 1, up: 9 };
 
-test('Cases: the starter case, an open, the reel and the prize', async ({ page }, info) => {
+test('Cases: the Black Case, an open, the reel and the prize', async ({ page }, info) => {
   const own = newVagrantOwn();
   own.inventory = [{ objectId: 3, itemId: PERIN, count: 5 }];
   const script = createWorldScript({
@@ -41,13 +42,13 @@ test('Cases: the starter case, an open, the reel and the prize', async ({ page }
   await page.getByRole('menuitem', { name: 'Cases', exact: true }).click();
   await expect.poll(() => sentOf(gateway, PacketType.CASE_LIST).length, ON_FRAMES).toBe(1);
 
-  const summary = { id: 'starter', name: 'Starter Case', picture: 20283, price: 1 };
+  const summary = { id: 'black', name: 'Black Case', picture: 20766, price: 1 };
   gateway.pushCache(script.later([writeCaseList(SELF_ID, [summary, { id: 'two', name: 'Mount Case', picture: 20334, price: 3 }])]));
   await expect.poll(() => sentOf(gateway, PacketType.CASE_VIEW).length, ON_FRAMES).toBe(1);
-  gateway.pushCache(script.later([writeCaseState(SELF_ID, { type: 'caseState', result: CaseResult.VIEW, id: 'starter', detail: STARTER, won: null })]));
+  gateway.pushCache(script.later([writeCaseState(SELF_ID, { type: 'caseState', result: CaseResult.VIEW, id: 'black', detail: BLACK, won: null })]));
 
   const cases = page.locator('.hud-cases');
-  await expect(cases.locator('.cases-prize')).toHaveCount(STARTER.prizes.length, ON_FRAMES);
+  await expect(cases.locator('.cases-prize')).toHaveCount(BLACK.prizes.length, ON_FRAMES);
   await expect(cases.locator('.cases-odds [data-tier]')).toHaveText(['Common 60%', 'Uncommon 25%', 'Rare 10%', 'Mythical 4%', 'Legendary 1%']);
   await expect(cases.locator('.cases-held')).toHaveText('Perins: 5');
   await expect(cases.locator('.cases-prize img').last()).toHaveJSProperty('complete', true);
@@ -65,10 +66,10 @@ test('Cases: the starter case, an open, the reel and the prize', async ({ page }
 
   await cases.locator('[data-cases="open"]').click();
   await expect.poll(() => sentOf(gateway, PacketType.CASE_OPEN).length, ON_FRAMES).toBe(1);
-  expect(decodeWorldPacket(new Uint8Array(sentOf(gateway, PacketType.CASE_OPEN)[0]!.body))).toEqual({ type: 'caseOpen', id: 'starter', price: 1 });
+  expect(decodeWorldPacket(new Uint8Array(sentOf(gateway, PacketType.CASE_OPEN)[0]!.body))).toEqual({ type: 'caseOpen', id: 'black', price: 1 });
 
-  const after: CaseDetail = { ...STARTER, weights: [6000, 2500, 1200, 500, 0] };
-  gateway.pushCache(script.later([writeCaseState(SELF_ID, { type: 'caseState', result: CaseResult.OPENED, id: 'starter', detail: after, won: WON })]));
+  const after: CaseDetail = { ...BLACK, weights: [6000, 2500, 1200, 500, 0] };
+  gateway.pushCache(script.later([writeCaseState(SELF_ID, { type: 'caseState', result: CaseResult.OPENED, id: 'black', detail: after, won: WON })]));
   await expect(cases.locator('.cases-reel')).toBeVisible(ON_FRAMES);
   // the strip is aimed so that the 35th cell, the prize, stops under the marker
   const miss = await cases.locator('.cases-reel').evaluate((reel) => {
@@ -95,8 +96,9 @@ test('Cases: the starter case, an open, the reel and the prize', async ({ page }
   await page.waitForTimeout(1100);
   await cases.locator('[data-cases="open"]').click();
   await expect.poll(() => sentOf(gateway, PacketType.CASE_OPEN).length, ON_FRAMES).toBe(2);
-  gateway.pushCache(script.later([writeCaseState(SELF_ID, { type: 'caseState', result: CaseResult.OPENED, id: 'starter', detail: after, won: { item: 26341, num: 1, tier: 2 } })]));
-  await expect(cases.locator('.cases-stage')).toHaveAttribute('data-tier', '2', ON_FRAMES);
+  gateway.pushCache(script.later([writeCaseState(SELF_ID, { type: 'caseState', result: CaseResult.OPENED, id: 'black', detail: after, won: RING })]));
+  await expect(cases.locator('.cases-stage')).toHaveAttribute('data-tier', '1', ON_FRAMES);
+  await expect(cases.locator('.cases-stage')).toHaveText("Defender's Ring +9");
   await expect(cases.locator('.cases-reel')).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('5-skipped.png') });
 });
