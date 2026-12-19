@@ -10,7 +10,7 @@
 // The World gives the prize at once; the window tells it, and shows the new chances, when the reel stops. One layout for the
 // desktop and the phone (held on its side): the phone shows the window fitted whole.
 
-import { CaseResult } from '@flyffweb/protocol';
+import { CASE_TIERS, CaseResult } from '@flyffweb/protocol';
 import type { CaseDetail, CaseMessage, CasePacket, CasePrize, CaseSummary, InventoryItem } from '@flyffweb/protocol';
 import type { WebItemProp } from '@flyffweb/formats';
 import type { OwnState } from '../OwnState';
@@ -37,7 +37,8 @@ export interface CasesHost {
   props: ReadonlyMap<number, WebItemProp>;
   send(packet: CasePacket): void;
   /** A line in the chat. */
-  say(text: string): void;
+  /** `tone`: a Mythical or Legendary prize, whose message is highlighted (owner 2026-12-19). */
+  say(text: string, tone?: 'mythical' | 'legendary'): void;
   /** An item's tooltip by `anchor` (the desktop), or none (nulls). */
   tooltip(item: InventoryItem | null, anchor: HTMLElement | null, within: HTMLElement | null): void;
   /** The phone's item card. */
@@ -218,7 +219,8 @@ export class CasesWindow {
   }
 
   private tell(won: CasePrize): void {
-    this.host.say(`You got ${this.labelOf(won)} (${CASE_TIER_NAMES[won.tier] ?? ''}).`);
+    const tone = won.tier === CASE_TIERS - 1 ? 'legendary' : won.tier === CASE_TIERS - 2 ? 'mythical' : undefined;
+    this.host.say(`You got ${this.labelOf(won)} (${CASE_TIER_NAMES[won.tier] ?? ''}).`, tone);
   }
 
   // ---- what it draws

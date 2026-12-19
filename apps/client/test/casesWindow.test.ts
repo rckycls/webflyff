@@ -35,12 +35,12 @@ afterEach(() => {
 function rig(perins = 5) {
   const own = newVagrant();
   if (perins > 0) own.inventory!.set(100, { objectId: 100, itemId: PERIN, count: perins });
-  const sent: CasePacket[] = [], said: string[] = [];
+  const sent: CasePacket[] = [], said: string[] = [], tones: Array<string | undefined> = [];
   let now = 1000;
   const layer = document.createElement('div');
   document.body.append(layer);
   const window = new CasesWindow({
-    own: () => own, props: PROPS, send: (packet) => void sent.push(packet), say: (text) => void said.push(text),
+    own: () => own, props: PROPS, send: (packet) => void sent.push(packet), say: (text, tone) => { said.push(text); tones.push(tone); },
     tooltip: () => {}, card: () => {}, mobile: () => false, now: () => now, rnd: () => 0.5,
     ui: { art: { url: (key) => `/assets/${key}`, sheets: null }, doc: document, layer: () => layer },
   });
@@ -53,7 +53,7 @@ function rig(perins = 5) {
     window.onMessage(state(CaseResult.VIEW, d));
     sent.length = 0;
   };
-  return { own, window, sent, said, all, button, shown, pass: (ms: number) => { now += ms; window.frame(); } };
+  return { own, window, sent, said, tones, all, button, shown, pass: (ms: number) => { now += ms; window.frame(); } };
 }
 
 describe('the Cases window', () => {
@@ -126,6 +126,19 @@ describe('the Cases window', () => {
     expect(r.button('open').disabled).toBe(false);
     r.pass(REEL_MS);
     expect(r.said).toHaveLength(1);
+  });
+
+  it('a Mythical or Legendary win is highlighted in the winner\'s own message', () => {
+    const r = rig();
+    r.shown();
+    r.button('skip-animation').click();
+    for (const tier of [2, 3, 4]) {
+      r.button('open').click();
+      r.window.onMessage(state(CaseResult.OPENED, detail(), { item: 10211, num: 1, tier }));
+      r.pass(2000);
+    }
+    expect(r.said).toHaveLength(3);
+    expect(r.tones).toEqual([undefined, 'mythical', 'legendary']);
   });
 
   it('with Skip animation ticked, the prize is shown and told at once', () => {

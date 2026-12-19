@@ -1133,6 +1133,15 @@ fieldset:disabled .btn {
   padding: 0 16px;
 }
 
+/* over the open windows while a highlighted line shows: the Cases window is open when the prize is told */
+.hud-messages:has(> [data-tone]) { z-index: 65; pointer-events: none; }
+
+/* custom (owner 2026-12-19): a highlighted line (your own Mythical or Legendary case prize): its colour glows on a dark band */
+.hud-messages > div[data-tone] {
+  font-weight: bold; line-height: 18px; text-shadow: var(--hud-world-outline), 0 0 8px currentColor;
+  background: linear-gradient(90deg, transparent, rgba(0, 0, 0, .65) 35% 65%, transparent);
+}
+
 /* The caption (Caption), at 184/768 of the height: Arial at a fiftieth of the width, outlined in ARGB(255, 40, 100, 220) */
 .hud-caption {
   position: absolute;

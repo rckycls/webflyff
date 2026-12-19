@@ -87,6 +87,9 @@ test('Cases: the Black Case, an open, the reel and the prize', async ({ page }, 
   await expect(page.getByText('You got').first()).toBeVisible(ON_FRAMES);
   await expect(cases.locator('.cases-odds [data-tier="4"]')).toHaveText('Legendary 1.5%');
   await expect(cases.locator('[data-cases="open"]')).toBeEnabled();
+  // the winner's own message of a Legendary: highlighted on the screen and in the chat
+  await expect(page.locator('.hud-messages [data-tone="legendary"]')).toHaveText('You got Black Sword (Legendary).', ON_FRAMES);
+  await expect(page.locator('.neuz-chat-line[data-tone="legendary"], .chat-transcript [data-tone="legendary"]').first()).toContainText('You got Black Sword');
   await page.screenshot({ path: info.outputPath('4-won.png') });
 
   // "Skip animation": the next open shows its prize at once

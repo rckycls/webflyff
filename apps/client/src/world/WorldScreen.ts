@@ -2733,7 +2733,12 @@ export class WorldScreen {
     this.cases = new CasesWindow({
       own: () => this.own, props: this.data!.itemProps,
       send: (packet) => this.session.sendCase(packet),
-      say: (text) => this.hud?.messages.add(text, 0xffffffff),
+      say: (text, tone) => {
+        // custom (owner 2026-12-19): a Mythical or Legendary prize: the message in its tier's colour, and kept in the chat
+        if (tone === undefined) { this.hud?.messages.add(text, 0xffffffff); return; }
+        this.hud?.messages.add(text, tone === 'legendary' ? 0xffffc83d : 0xfff08cff, tone);
+        this.chatWindow?.append('highlight', tone, text);
+      },
       tooltip: (item, anchor, within) => this.showBankTooltip(item, anchor, within),
       card: (item, anchor) => this.showItemCard(item, anchor, []),
       mobile: () => doc.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true,

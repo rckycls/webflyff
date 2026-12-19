@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chatLine, toneOf } from '../src/world/hud/chatRules';
 import { ClearBanner, CLEAR_BANNER_MS } from '../src/world/hud/clearBanner';
+import { MessageLines } from '../src/world/hud/messages';
 import { caseNoticeText, parseCaseNotice, parseClearNotice } from '../src/world/hud/clearNotice';
 
 describe('case win notice', () => {
@@ -35,6 +36,13 @@ describe('case win notice', () => {
     const legendary = chatLine({ kind: 'highlight', text: 'x', tone: 'legendary' }, 'Me');
     expect(mythical.tone).toBe('mythical');
     expect(mythical.color).not.toBe(legendary.color);
+  });
+
+  it('marks a highlighted line on the screen with its tier, a plain one not', () => {
+    const lines = new MessageLines();
+    lines.add('You got Black Sword (Legendary).', 0xffffc83d, 'legendary');
+    lines.add('plain', 0xffffffff);
+    expect([...lines.element.children].map((line) => (line as HTMLElement).dataset.tone)).toEqual(['legendary', undefined]);
   });
 
   it('shows in the box, a clear at the same moment waiting its turn', () => {
