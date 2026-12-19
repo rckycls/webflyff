@@ -103,6 +103,7 @@ const EXTRA_SHORTCUTS: ReadonlyArray<{ label: string; applet: number; window: Ta
   { label: 'Party Finder', applet: AppId.PARTY_FINDER, window: 'partyFinder' },
   { label: 'Guild', applet: 323, window: 'guild' },
   { label: 'Guild Finder', applet: AppId.GUILD_FINDER, window: 'guildFinder' },
+  { label: 'Cases', applet: AppId.CASES, window: 'cases' }, // custom (owner 2026-12-19)
   { label: 'Quiz Event', applet: AppId.QUIZ, window: 'quiz' },
   { label: 'Vote', applet: AppId.VOTE, window: 'vote' },
   { label: 'Auto Play', applet: AppId.AUTO_PLAY, window: 'autoPlay' },

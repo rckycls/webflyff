@@ -87,6 +87,8 @@ import quiz from '../../icons/icon_quiz.png';
 import quizBare from '../../icons/bare/icon_quiz.png';
 import dungeons from '../../icons/icon_dungeons.png';
 import dungeonsBare from '../../icons/bare/icon_dungeons.png';
+import cases from '../../icons/icon_cases.png';
+import casesBare from '../../icons/bare/icon_cases.png';
 
 /** The applets' icon names in `APPLETS` (applets.ts) of the own icons. */
 export const OWN_ICON_FILES = {
@@ -97,6 +99,7 @@ export const OWN_ICON_FILES = {
   teleport: 'Icon_Teleport.png',
   quiz: 'Icon_Quiz.png', // custom (owner 2026-12-08): the Quiz Event window
   dungeons: 'Icon_Dungeons.png', // custom (owner 2026-12-08): the Dungeons window
+  cases: 'Icon_Cases.png', // custom (owner 2026-12-19): the Cases window
   jobChange: 'Icon_JobChange.png',
   redeemCode: 'Icon_RedeemCode.png',
   itemDirectory: 'Icon_ItemDirectory.png',
@@ -171,6 +174,8 @@ export const OWN_ICONS: ReadonlyMap<string, string> = new Map([
   ['ui/bare/icon_quiz.png', quizBare],
   ['ui/icon_dungeons.png', dungeons],
   ['ui/bare/icon_dungeons.png', dungeonsBare],
+  ['ui/icon_cases.png', cases], // custom (owner 2026-12-19): the Cases window's
+  ['ui/bare/icon_cases.png', casesBare],
   ['ui/icon_jobchange.png', jobChange],
   ['ui/bare/icon_jobchange.png', jobChangeBare],
   ['ui/icon_redeemcode.png', redeemCode],

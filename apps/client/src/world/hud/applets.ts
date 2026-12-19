@@ -86,6 +86,8 @@ export const AppId = {
   QUICK_SELL: 9023,
   /** custom (owner 2026-12-16, vendor-stall): the My Stall window (world/stall/stallShop.ts), the client's own id. */
   MY_STALL: 9024,
+  /** custom (owner 2026-12-19): the Cases window (world/cases/casesWindow.ts), the client's own id. */
+  CASES: 9025,
 } as const;
 
 /**
@@ -186,6 +188,8 @@ export const APPLETS: ReadonlyMap<number, Applet> = new Map([
   // hotkey; 2026-12-08 (owner): its own window icon (ownIcons.ts), in the place of the event box's; it is also a top-right
   // shortcut (mobileTools.ts), in the Quest Diary's place
   [AppId.DUNGEONS, applet('APP_DUNGEONS', OWN_ICON_FILES.dungeons, 'Dungeons')],
+  // custom (owner 2026-12-19): the Cases window (case opening), in the Start menu's Events folder after Dungeons, no hotkey
+  [AppId.CASES, applet('APP_CASES', OWN_ICON_FILES.cases, 'Cases')],
   // custom (owner 2026-12-02): the Advance Assist window, in the Start menu's Extras folder after Dungeons, no hotkey; the
   // party's own icon (Icon_Troupe.dds), as the Party Finder's; custom (owner 2026-12-08, "New icon for Advance Assist
   // System"): Advance Assist 3: its own (hud/ownIcons.ts)
