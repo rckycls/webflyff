@@ -11,6 +11,7 @@
 
 import type { WebAudio } from '@flyffweb/formats';
 import type { GameData } from '../gameData';
+import { CORAL_KINGSTER } from './coralIsleData'; // custom (owner 2026-12-20): Coral Isle
 import { ICED_BANG, stompMotions } from './frozenKebarasData';
 
 /** WI_DUNGEON_RUN_CIRCUS (Resource/defineWorld.h). */
@@ -21,8 +22,8 @@ export const CIRCUS_FOLDER = 'wdsaintcircus';
 /** MI_CIR_QUEEN: the boss that does Iced Bang's stomp (its `MTI_ATK4` is the Queen's first swing, as mdlDyna.inc has it). */
 export const QUEEN_POPCRANK = 1204;
 
-/** Whether a mover's fourth swing (`OBJSTA_ATK4`) is the stomp: Iced Bang's and the Queen Popcrank's (`STOMP`). */
-export const isStomper = (index: number): boolean => index === ICED_BANG || index === QUEEN_POPCRANK;
+/** Whether a mover's fourth swing (`OBJSTA_ATK4`) is the stomp: Iced Bang's, the Queen Popcrank's and Boss Kingster's (`STOMP`). */
+export const isStomper = (index: number): boolean => index === ICED_BANG || index === QUEEN_POPCRANK || index === CORAL_KINGSTER;
 
 /** A monster: its index (MI_CIR_*), the mover whose model, skeleton and motions it has, its row of propMover.txt and its size. */
 export interface CircusMover {

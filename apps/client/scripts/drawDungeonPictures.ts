@@ -10,6 +10,8 @@
 // custom (owner 2026-12-15): Saint Morning Circus. `circus` takes no shot: the picture is drawn here from shapes (a warm dusk sky
 // of orange and magenta, a low sun, a wheel's silhouette, two striped tents, string lights): `npx tsx
 // apps/client/scripts/drawDungeonPictures.ts circus 248` writes dungeon_248.png.
+// custom (owner 2026-12-20): Coral Isle. With `beach` the picture keeps its daylight and colours, a little warmer, with a soft
+// dark edge. dungeon_250.png: docs/coral-isle/2026-12-20-view-arena.png of the server repo, part 120 80 960 540, beach.
 
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -79,7 +81,7 @@ function frosted(rgb: readonly number[], x: number, y: number): [number, number,
   }) as [number, number, number];
 }
 
-function make(source: PNG, cut: { x: number; y: number; width: number; height: number }, frost: boolean): PNG {
+function make(source: PNG, cut: { x: number; y: number; width: number; height: number }, look: string | undefined): PNG {
   const out = new PNG({ width: WIDTH, height: HEIGHT });
   // a box of source pixels per output pixel, averaged on a 3 x 3 grid of samples (a smooth downscale)
   const sx = cut.width / WIDTH, sy = cut.height / HEIGHT;
@@ -93,7 +95,17 @@ function make(source: PNG, cut: { x: number; y: number; width: number; height: n
           for (let c = 0; c < 3; c++) rgb[c]! += sample(source, px, py, c) / 9;
         }
       }
-      if (frost) { // custom (owner 2026-12-15): Frozen Kebaras
+      if (look === 'beach') { // custom (owner 2026-12-20): Coral Isle
+        const ex = (x + 0.5) / WIDTH - 0.5, ey = (y + 0.5) / HEIGHT - 0.5;
+        const shade = 0.45 * Math.pow(clamp01((Math.min(1, Math.hypot(ex * 2, ey * 2) / Math.SQRT2) - 0.35) / 0.65), 1.6);
+        const warm = [1.04, 1.01, 0.97], deep = [0x06, 0x22, 0x33];
+        out.data.set([...[0, 1, 2].map((c) => {
+          const bright = Math.max(0, Math.min(255, (rgb[c]! - 128) * 1.1 + 128)) * warm[c]!;
+          return Math.max(0, Math.min(255, Math.round(bright * (1 - shade) + deep[c]! * shade)));
+        }), 255], (y * WIDTH + x) * 4);
+        continue;
+      }
+      if (look === 'frost') { // custom (owner 2026-12-15): Frozen Kebaras
         out.data.set([...frosted(rgb, x, y).map((v) => Math.max(0, Math.min(255, Math.round(v)))), 255], (y * WIDTH + x) * 4);
         continue;
       }
@@ -279,10 +291,10 @@ async function main(): Promise<void> {
   }
   const [shot, world, x, y, width, height, look] = process.argv.slice(2);
   if (shot === undefined || world === undefined || height === undefined) {
-    throw new Error('usage: drawDungeonPictures.ts <shot.png> <world id> <x> <y> <width> <height> [frost] | circus [world id]');
+    throw new Error('usage: drawDungeonPictures.ts <shot.png> <world id> <x> <y> <width> <height> [frost|beach] | circus [world id]');
   }
   const source = PNG.sync.read(await readFile(shot));
-  const picture = make(source, { x: Number(x), y: Number(y), width: Number(width), height: Number(height) }, look === 'frost');
+  const picture = make(source, { x: Number(x), y: Number(y), width: Number(width), height: Number(height) }, look);
   const out = path.join(iconDir, `dungeon_${Number(world)}.png`);
   await writeFile(out, PNG.sync.write(picture));
   console.log(`wrote ${path.relative(process.cwd(), out)}`);

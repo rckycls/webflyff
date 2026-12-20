@@ -142,6 +142,7 @@ const bannerAt = (p: Vec3): Vec3 => [p[0], f32(p[1] + BANNER_RAISE), p[2]];
  *   (`NULL_ID`), or on its mover as both source and destination (`CreateSfx( xi, vPos, idObj, vPos, idObj )`): it follows
  *   the mover, and stays where the mover was last when it goes; the mover's angle goes with it.
  * - `stomp` (custom, owner 2026-12-15: Frozen Kebaras): the ring at the place, and the camera's quake.
+ * - `bossSkill` (custom, owner 2026-12-20: Coral Isle): a final boss' effects, those of its skill on it following it.
  * - `swing` and `text`: nothing here (the rules played the swing; the texts are the messages window's).
  *
  * The world gives the movers as they are when the event is played: a message's at the start of the next frame, before
@@ -200,6 +201,13 @@ export function playCombatEvent(event: CombatEvent, world: CombatFxWorld, out: C
       out.effect({ xi: event.xi, pos: event.pos, scale: event.scale }, NO_PARTIES);
       out.quake(event.quakeFrames, event.quakeSize);
       return;
+    case 'bossSkill': { // custom (owner 2026-12-20): Coral Isle
+      for (const { follow, ...effect } of event.effects) {
+        out.effect(follow === true ? { ...effect, followId: event.bossId, followDest: true } : effect, { by: event.bossId, on: null });
+      }
+      if (event.quake !== null) out.quake(event.quake.frames, event.quake.size);
+      return;
+    }
     default: // swing, text
       return;
   }

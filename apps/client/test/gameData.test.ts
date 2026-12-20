@@ -62,13 +62,13 @@ describe('loadGameData: the combat catalogs', () => {
 
   it('without worldNoFly every world allows flight (Piece 7 M5), but the daily dungeon run 245 (2026-12-01)', async () => {
     const store = storeOf(catalogFiles());
-    expect([...(await loadGameData(store)).noFlyWorlds]).toEqual([245]);
+    expect([...(await loadGameData(store)).noFlyWorlds]).toEqual([245, 247, 248, 250]); // custom: and the weekly dungeons' runs
     expect(store.asked).not.toContain(WORLD_NO_FLY_KEY);
   });
 
   it('worldNoFly names the worlds without flight (Piece 7 M5)', async () => {
     const data = await loadGameData(storeOf(catalogFiles({ [WORLD_NO_FLY_KEY]: [203, 41] })));
-    expect([...data.noFlyWorlds].sort((a, b) => a - b)).toEqual([41, 203, 245]); // 245: custom (owner 2026-12-01), the daily dungeon's run
+    expect([...data.noFlyWorlds].sort((a, b) => a - b)).toEqual([41, 203, 245, 247, 248, 250]); // custom: the dungeon runs (245 daily; 247, 248, 250 weekly)
   });
 
   // custom (owner 2026-12-10): the inventory's rarity light; optional, so an older bundle marks nothing Rare

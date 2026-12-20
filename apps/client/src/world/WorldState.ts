@@ -11,6 +11,8 @@ import type { OwnShots } from './combat/ownShots';
 import type { GameData } from './gameData';
 import { STOMP } from './dungeon/frozenKebarasData'; // custom (owner 2026-12-15): Frozen Kebaras
 import { isStomper } from './dungeon/saintCircusData'; // custom (owner 2026-12-15): Saint Morning Circus
+import { coralBossSkill } from './dungeon/coralIsleData'; // custom (owner 2026-12-20): Coral Isle
+import type { BossSkillShow } from './dungeon/coralIsleData';
 import { lodestarRate } from './OwnState';
 import type { OwnEvent, OwnState } from './OwnState';
 import { Parts } from './render/looks';
@@ -270,6 +272,8 @@ export type CombatEvent =
    * `MoverActEvent.cpp:964-995`): the ring `xi` at `pos` at `scale`, and the camera's quake.
    */
   | { kind: 'stomp'; xi: number; pos: Vec3; scale: number; quakeFrames: number; quakeSize: number }
+  /** custom (owner 2026-12-20): Coral Isle. A final boss' skill (`coralBossSkill`): its effects and the camera's quake. */
+  | { kind: 'bossSkill'; bossId: number; effects: BossSkillShow['effects']; quake: BossSkillShow['quake'] }
   /** Piece 7 M2: a job change, the own or another's: `XI_GEN_LEVEL_UP01` on the mover (`DPClient.cpp:3637`, `:3700`). */
   | { kind: 'jobChanged'; moverId: number }
   /** Piece 7 M2: a skill's cast effect (`dwSfxObj`) on its caster as the skill begins (`MoverSkill.cpp:993-996`). */
@@ -1718,6 +1722,15 @@ export class WorldState {
     const targetId = attacker.act.targetId;
     const victim = targetId === null ? undefined : this.byId.get(targetId);
     if (victim === undefined) return;
+    // custom (owner 2026-12-20): Coral Isle's final bosses swing their skills
+    const skill = coralBossSkill(attacker.added.index, state, attacker.act.body, victim.act.body.pos);
+    if (skill !== null) {
+      this.combat({ kind: 'bossSkill', bossId: attacker.objectId, effects: skill.effects, quake: skill.quake });
+      if (skill.shot !== null) { // its shell flies as an arrow does, with nothing to report: the damage is the World's
+        this.missiles?.launch({ cls: 'arrow', sourceId: attacker.objectId, targetId: victim.objectId, ...skill.shot, report: null });
+      }
+      return;
+    }
     this.combat({ kind: 'spark', moverId: victim.objectId, fromId: attacker.objectId });
     if (!this.onDamageMsgC(victim, attacker, AttackFlag.GENERIC)) return;
     if (state === ObjSta.ATK1) this.numbersOf(attacker)?.earnActionPoint();
