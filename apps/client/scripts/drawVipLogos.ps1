@@ -94,106 +94,126 @@ function Frame($g, $hue) {
 
 $line = C 12 6 10
 
+function PolyShape($g, [double[]]$a, $dark, $light, $line, $lw) {
+  $pts = @(); for ($i = 0; $i -lt $a.Count; $i += 2) { $pts += [System.Drawing.PointF]::new((P $a[$i]), (P $a[$i + 1])) }
+  $p = [System.Drawing.Drawing2D.GraphicsPath]::new(); $p.AddPolygon([System.Drawing.PointF[]]$pts)
+  FillShape $g $p $dark $light $line $lw; $p.Dispose()
+}
+function Flat($g, [double[]]$a, $col) {
+  $pts = @(); for ($i = 0; $i -lt $a.Count; $i += 2) { $pts += [System.Drawing.PointF]::new((P $a[$i]), (P $a[$i + 1])) }
+  $b = [System.Drawing.SolidBrush]::new($col); $g.FillPolygon($b, [System.Drawing.PointF[]]$pts); $b.Dispose()
+}
+function Stroke($g, $col, $w, [double[]]$a) {
+  $pts = @(); for ($i = 0; $i -lt $a.Count; $i += 2) { $pts += [System.Drawing.PointF]::new((P $a[$i]), (P $a[$i + 1])) }
+  $pen = [System.Drawing.Pen]::new($col, [single]($S * $w)); $pen.LineJoin = 'Round'; $pen.StartCap = 'Round'; $pen.EndCap = 'Round'
+  $g.DrawLines($pen, [System.Drawing.PointF[]]$pts); $pen.Dispose()
+}
+function RingStroke($g, $cx, $cy, $rx, $ry, $dark, $light, $w) {
+  $pd = [System.Drawing.Pen]::new($dark, [single]($S * ($w + 0.9))); $g.DrawEllipse($pd, (P ($cx - $rx)), (P ($cy - $ry)), (P (2 * $rx)), (P (2 * $ry))); $pd.Dispose()
+  $pl = [System.Drawing.Pen]::new($light, [single]($S * $w)); $g.DrawEllipse($pl, (P ($cx - $rx)), (P ($cy - $ry)), (P (2 * $rx)), (P (2 * $ry))); $pl.Dispose()
+}
+$dk = C 14 8 12
+
 $logos = @(
-  @{ n = 28; hue = (C 240 170 40); draw = {   # Royal Sun: long rays, short rays, a red gem
+  @{ n = 28; hue = (C 240 170 40); draw = {   # Gold lattice: nested squares and diamonds, an orb at each point
       param($g)
-      Ring-Petals $g 8 22.5 2 9.8 1.9 0.55 (C 150 70 10) (C 255 215 90) $line
-      Ring-Petals $g 8 0 2 10.6 1.9 0.5 (C 190 100 15) (C 255 235 140) $line
-      Orb $g 12 12 5.2 (C 130 60 10) (C 255 205 80) $line
-      Ring $g 12 12 3.4 (C 255 240 170) 0.5
-      Orb $g 12 12 2.2 (C 150 10 30) (C 255 90 100) $line } },
-  @{ n = 29; hue = (C 120 170 255); draw = {  # Polaris: a four-point compass star over eight
+      PolyShape $g @(12,1.8, 22.2,12, 12,22.2, 1.8,12) (C 150 75 10) (C 255 215 90) $line 0.9
+      PolyShape $g @(5.2,5.2, 18.8,5.2, 18.8,18.8, 5.2,18.8) (C 200 120 20) (C 255 236 140) $line 0.9
+      Flat $g @(12,6.2, 17.8,12, 12,17.8, 6.2,12) $dk
+      PolyShape $g @(12,7.4, 16.6,12, 12,16.6, 7.4,12) (C 170 85 10) (C 255 220 100) $line 0.8
+      Flat $g @(9,9, 15,9, 15,15, 9,15) (C 60 25 5)
+      foreach ($o in @(@(12,3.4), @(20.6,12), @(12,20.6), @(3.4,12))) { Orb $g $o[0] $o[1] 1.5 (C 150 10 30) (C 255 110 120) $line }
+      Orb $g 12 12 2.6 (C 150 10 30) (C 255 110 120) $line } },
+  @{ n = 29; hue = (C 110 160 255); draw = {  # Orbit: three tilted rings round a bright core
       param($g)
-      Ring-Petals $g 4 45 1 8.2 1.7 0.4 (C 40 70 160) (C 190 215 255) $line
-      Ring-Petals $g 4 0 1 10.8 2.3 0.35 (C 50 90 200) (C 235 245 255) $line
-      Ring $g 12 12 4.6 (C 150 190 255) 0.6
-      Orb $g 12 12 3.0 (C 30 60 150) (C 200 225 255) $line } },
-  @{ n = 30; hue = (C 60 215 235); draw = {   # Frost: six long thin spikes with short barbs
-      param($g)
-      Ring-Petals $g 6 0 1.5 10.6 1.5 0.5 (C 20 110 170) (C 190 250 255) $line
-      Ring-Petals $g 6 30 2 6.2 1.4 0.55 (C 30 140 190) (C 220 255 255) $line
-      Ring $g 12 12 4.2 (C 140 235 250) 0.6
-      Diamond $g 12 12 3.0 3.0 (C 20 120 190) (C 230 255 255) $line } },
-  @{ n = 31; hue = (C 200 140 255); draw = {  # Wings: three feathers a side, bilateral, a gem between
-      param($g)
-      foreach ($side in @(-1, 1)) {
-        $a = @(@(62, 1.5, 10.6, 1.7), @(84, 3.0, 9.6, 1.6), @(106, 4.5, 8.2, 1.5), @(128, 5.5, 6.6, 1.3))
-        foreach ($f in $a) {
-          $st = $g.Save(); $g.TranslateTransform((P 12), (P 13)); $g.RotateTransform([single]($side * ($f[0] - 90 + 90 - 90)))
-          $g.Restore($st)
-        }
+      foreach ($a in @(0, 60, 120)) {
+        $st = $g.Save(); $g.TranslateTransform((P 12), (P 12)); $g.RotateTransform([single]$a)
+        RingStroke $g 0 0 10.2 4.4 (C 20 40 130) (C 150 195 255) 1.25
+        $g.Restore($st)
       }
-      $st = $g.Save(); $g.TranslateTransform((P 12), (P 13.5))
-      foreach ($side in @(-1, 1)) {
-        foreach ($f in @(@(48, 11.2, 2.0), @(72, 10.2, 1.9), @(96, 8.8, 1.8), @(120, 7.0, 1.6))) {
-          Petal $g ($side * $f[0]) 1.2 $f[1] $f[2] 0.5 (C 95 50 175) (C 235 215 255) $line
-        }
-      }
-      $g.Restore($st)
-      Diamond $g 12 12.5 2.6 3.6 (C 150 20 70) (C 255 130 170) $line } },
-  @{ n = 32; hue = (C 235 70 40); draw = {    # Fire bloom: five red petals round a golden core
+      Orb $g 12 12 4.2 (C 40 70 175) (C 215 235 255) $line
+      Ring $g 12 12 5.6 (C 245 200 70) 0.5
+      foreach ($o in @(@(12,1.6), @(12,22.4))) { Orb $g $o[0] $o[1] 1.2 (C 230 170 40) (C 255 240 160) $line } } },
+  @{ n = 30; hue = (C 60 215 235); draw = {   # Triad: three triangles round a dark centre
       param($g)
-      Ring-Petals $g 5 36 1.5 9.0 2.4 0.5 (C 140 20 10) (C 255 130 40) $line
-      Ring-Petals $g 5 0 1.5 10.6 2.2 0.5 (C 180 30 15) (C 255 200 70) $line
-      Orb $g 12 12 3.6 (C 190 80 10) (C 255 240 140) $line
-      Orb $g 12 12 1.5 (C 255 250 220) (C 255 255 255) $line } },
-  @{ n = 33; hue = (C 110 160 240); draw = {  # Blade wheel: four broad curved blades round a steel hub
+      PolyShape $g @(12,2, 7,11.2, 17,11.2) (C 30 140 205) (C 210 253 255) $line 0.9
+      PolyShape $g @(6.2,12.2, 1.2,21.6, 11.2,21.6) (C 30 130 195) (C 190 250 255) $line 0.9
+      PolyShape $g @(17.8,12.2, 12.8,21.6, 22.8,21.6) (C 30 130 195) (C 190 250 255) $line 0.9
+      Flat $g @(12,6, 9.6,10.4, 14.4,10.4) (C 8 50 80)
+      Flat $g @(6.2,16, 4.6,20, 8.2,20) (C 8 50 80)
+      Flat $g @(17.8,16, 16.2,20, 19.8,20) (C 8 50 80)
+      Diamond $g 12 16.4 2.6 2.6 (C 230 190 40) (C 255 250 190) $line } },
+  @{ n = 31; hue = (C 195 135 255); draw = {  # Horns: two curved horns round a pillar, orbs on the tips
+      param($g)
+      foreach ($m in @(1, -1)) {
+        $st = $g.Save()
+        if ($m -eq -1) { $g.TranslateTransform((P 24), 0); $g.ScaleTransform(-1, 1) }
+        $p = [System.Drawing.Drawing2D.GraphicsPath]::new()
+        $p.AddBezier((P 13.5), (P 21), (P 22), (P 19), (P 23), (P 9), (P 18.5), (P 2.8))
+        $p.AddBezier((P 18.5), (P 2.8), (P 17.8), (P 10.5), (P 16), (P 15), (P 13.5), (P 21))
+        FillShape $g $p (C 80 40 160) (C 235 215 255) $line 0.9; $p.Dispose()
+        Orb $g 18.6 3.4 1.5 (C 230 170 40) (C 255 240 160) $line
+        $g.Restore($st)
+      }
+      PolyShape $g @(12,3, 15,10.5, 12,21.5, 9,10.5) (C 110 50 190) (C 245 230 255) $line 0.9
+      Flat $g @(12,6.5, 13.3,10.5, 12,16.5, 10.7,10.5) (C 50 20 110)
+      Orb $g 12 10.6 1.6 (C 150 20 70) (C 255 130 170) $line } },
+  @{ n = 32; hue = (C 235 60 50); draw = {    # Vortex: five bold arms swirling round a dark eye
       param($g)
       $st = $g.Save(); $g.TranslateTransform((P 12), (P 12))
-      for ($i = 0; $i -lt 4; $i++) {
-        $g.RotateTransform([single](90 * $i))
+      for ($i = 0; $i -lt 5; $i++) {
+        $g.RotateTransform([single](72 * $i))
         $p = [System.Drawing.Drawing2D.GraphicsPath]::new()
-        $p.AddBezier((P 1), (P -2.5), (P 10.5), (P -2.5), (P 12), (P -9), (P 5.5), (P -11))
-        $p.AddBezier((P 5.5), (P -11), (P 9), (P -7), (P 4), (P -6), (P 1), (P -2.5))
-        FillShape $g $p (C 40 80 185) (C 235 245 255) $line 0.9
-        $p.Dispose()
-        $g.RotateTransform([single](-90 * $i))
+        $p.AddBezier((P 0.5), (P -2.5), (P 10), (P -2), (P 12.5), (P -9), (P 5.5), (P -11))
+        $p.AddBezier((P 5.5), (P -11), (P 9.5), (P -6.5), (P 4.5), (P -6), (P 0.5), (P -2.5))
+        FillShape $g $p (C 200 35 30) (C 255 185 150) $line 0.9; $p.Dispose()
+        $g.RotateTransform([single](-72 * $i))
       }
       $g.Restore($st)
-      Ring $g 12 12 4.4 (C 245 190 50) 0.8
-      Orb $g 12 12 3.2 (C 30 60 150) (C 200 225 255) $line } },
-  @{ n = 34; hue = (C 175 100 255); draw = {  # Storm: four broad lightning bolts round a violet core
+      Orb $g 12 12 3.4 (C 10 4 8) (C 70 10 20) $line
+      Ring $g 12 12 3.4 (C 255 215 90) 0.6 } },
+  @{ n = 33; hue = (C 205 215 235); draw = {  # Bulwark: a shield of chevrons
       param($g)
-      $st = $g.Save(); $g.TranslateTransform((P 12), (P 12)); $g.ScaleTransform(1.25, 1.25)
-      for ($i = 0; $i -lt 4; $i++) {
-        $g.RotateTransform([single](90 * $i))
-        $p = [System.Drawing.Drawing2D.GraphicsPath]::new()
-        $p.AddPolygon([System.Drawing.PointF[]]@([System.Drawing.PointF]::new((P -0.5), (P -2.5)), [System.Drawing.PointF]::new((P 3.6), (P -5)), [System.Drawing.PointF]::new((P 1.8), (P -6.2)),
-          [System.Drawing.PointF]::new((P 4.4), (P -9.6)), [System.Drawing.PointF]::new((P -2.4), (P -6.6)), [System.Drawing.PointF]::new((P -0.4), (P -5.4)), [System.Drawing.PointF]::new((P -3.2), (P -3.8))))
-        FillShape $g $p (C 235 140 15) (C 255 250 190) $line 0.8
-        $p.Dispose()
-        $g.RotateTransform([single](-90 * $i))
+      PolyShape $g @(3.5,2.6, 20.5,2.6, 20.5,13.4, 12,22.4, 3.5,13.4) (C 90 105 150) (C 245 250 255) $line 0.9
+      Flat $g @(5.6,4.6, 18.4,4.6, 18.4,12.6, 12,19.6, 5.6,12.6) (C 14 22 60)
+      Stroke $g $line 2.1 @(6.6,8.4, 12,13, 17.4,8.4)
+      Stroke $g (C 245 195 55) 1.3 @(6.6,8.4, 12,13, 17.4,8.4)
+      Stroke $g $line 2.1 @(6.6,12, 12,16.6, 17.4,12)
+      Stroke $g (C 215 225 250) 1.3 @(6.6,12, 12,16.6, 17.4,12)
+      Orb $g 12 6.8 1.7 (C 150 10 30) (C 255 110 120) $line } },
+  @{ n = 34; hue = (C 255 150 40); draw = {   # Knot: four linked rings round a diamond
+      param($g)
+      foreach ($o in @(@(12,7.2), @(16.8,12), @(12,16.8), @(7.2,12))) { RingStroke $g $o[0] $o[1] 5.4 5.4 (C 120 50 8) (C 255 190 80) 1.2 }
+      PolyShape $g @(12,6.6, 17.4,12, 12,17.4, 6.6,12) (C 150 60 10) (C 255 220 110) $line 0.9
+      Orb $g 12 12 2.6 (C 150 10 30) (C 255 110 120) $line } },
+  @{ n = 35; hue = (C 70 215 130); draw = {   # Octagram: an eight-point star, cut and set with a stone
+      param($g)
+      $pts = @()
+      for ($i = 0; $i -lt 16; $i++) { $r = if ($i % 2 -eq 0) { 11.3 } else { 5.8 }; $t = -[math]::PI / 2 + $i * [math]::PI / 8; $pts += (12 + $r * [math]::Cos($t)); $pts += (12 + $r * [math]::Sin($t)) }
+      PolyShape $g $pts (C 25 150 80) (C 190 255 215) $line 0.9
+      $in = @()
+      for ($i = 0; $i -lt 16; $i++) { $r = if ($i % 2 -eq 0) { 6.4 } else { 3.4 }; $t = -[math]::PI / 2 + $i * [math]::PI / 8; $in += (12 + $r * [math]::Cos($t)); $in += (12 + $r * [math]::Sin($t)) }
+      Flat $g $in (C 6 40 25)
+      Ring $g 12 12 4.6 (C 150 245 190) 0.5
+      Orb $g 12 12 2.8 (C 20 120 70) (C 230 255 240) $line } },
+  @{ n = 36; hue = (C 255 100 180); draw = {  # Hourglass: two triangles tip to tip, orbs in the corners
+      param($g)
+      PolyShape $g @(2.2,2.8, 21.8,2.8, 12,12) (C 200 50 130) (C 255 195 232) $line 0.9
+      PolyShape $g @(2.2,21.2, 21.8,21.2, 12,12) (C 200 50 130) (C 255 195 232) $line 0.9
+      Flat $g @(6,4.8, 18,4.8, 12,10.4) (C 90 15 65)
+      Flat $g @(6,19.2, 18,19.2, 12,13.6) (C 90 15 65)
+      foreach ($o in @(@(3.4,3.8), @(20.6,3.8), @(3.4,20.2), @(20.6,20.2))) { Orb $g $o[0] $o[1] 1.3 (C 220 160 30) (C 255 240 150) $line }
+      Orb $g 12 12 2.8 (C 220 160 30) (C 255 245 170) $line } },
+  @{ n = 37; hue = (C 50 215 190); draw = {   # Gem: a cut stone seen from above, eight facets
+      param($g)
+      for ($i = 0; $i -lt 8; $i++) {
+        $t1 = -[math]::PI / 2 - [math]::PI / 8 + $i * [math]::PI / 4; $t2 = $t1 + [math]::PI / 4
+        $a = @(12, 12, (12 + 10.8 * [math]::Cos($t1)), (12 + 10.8 * [math]::Sin($t1)), (12 + 10.8 * [math]::Cos($t2)), (12 + 10.8 * [math]::Sin($t2)))
+        if ($i % 2 -eq 0) { PolyShape $g $a (C 15 120 120) (C 200 255 245) $line 0.8 } else { PolyShape $g $a (C 10 80 95) (C 100 225 220) $line 0.8 }
       }
-      $g.Restore($st)
-      Ring $g 12 12 3.4 (C 215 160 255) 0.7
-      Orb $g 12 12 2.6 (C 90 30 170) (C 230 190 255) $line } },
-  @{ n = 35; hue = (C 140 180 255); draw = {  # Moons: four fat crescents round a pearl
-      param($g)
-      $st = $g.Save(); $g.TranslateTransform((P 12), (P 12))
-      for ($i = 0; $i -lt 4; $i++) {
-        $g.RotateTransform([single](90 * $i))
-        $p = [System.Drawing.Drawing2D.GraphicsPath]::new()
-        $p.AddBezier((P -6), (P -3.5), (P -6.5), (P -12.5), (P 6.5), (P -12.5), (P 6), (P -3.5))
-        $p.AddBezier((P 6), (P -3.5), (P 3.5), (P -8.4), (P -3.5), (P -8.4), (P -6), (P -3.5))
-        FillShape $g $p (C 60 95 200) (C 245 250 255) $line 0.9
-        $p.Dispose()
-        $g.RotateTransform([single](-90 * $i))
-      }
-      $g.Restore($st)
-      Ring-Petals $g 4 45 2.2 4.4 0.9 0.5 (C 90 120 220) (C 220 235 255) $line
-      Orb $g 12 12 2.7 (C 120 140 210) (C 255 255 255) $line } },
-  @{ n = 36; hue = (C 255 110 185); draw = {  # Lotus: two rings of pink petals round a golden heart
-      param($g)
-      Ring-Petals $g 8 22.5 1.5 9.4 2.5 0.5 (C 150 30 95) (C 255 165 215) $line
-      Ring-Petals $g 8 0 1.5 7.2 2.0 0.5 (C 190 50 125) (C 255 215 240) $line
-      Orb $g 12 12 3.4 (C 200 120 20) (C 255 235 120) $line
-      Orb $g 12 12 1.3 (C 255 250 210) (C 255 255 255) $line } },
-  @{ n = 37; hue = (C 50 215 150); draw = {   # Laurel: twelve leaves round an emerald
-      param($g)
-      Ring-Petals $g 12 15 5.2 5.4 1.5 0.5 (C 15 110 70) (C 140 245 190) $line
-      Ring-Petals $g 6 0 1.0 4.6 1.2 0.5 (C 20 130 90) (C 200 255 225) $line
-      Diamond $g 12 12 3.4 3.4 (C 10 120 80) (C 210 255 230) $line
-      Orb $g 12 12 1.2 (C 255 240 150) (C 255 255 255) $line } }
+      $o = @(); for ($i = 0; $i -lt 8; $i++) { $t = -[math]::PI / 2 - [math]::PI / 8 + $i * [math]::PI / 4; $o += (12 + 4.4 * [math]::Cos($t)); $o += (12 + 4.4 * [math]::Sin($t)) }
+      PolyShape $g $o (C 20 140 140) (C 235 255 250) $line 0.8
+      Orb $g 12 12 1.6 (C 255 230 120) (C 255 255 255) $line } }
 )
 
 $sheetBmp = [System.Drawing.Bitmap]::new(10 * 104 + 8, 112)
@@ -207,7 +227,6 @@ foreach ($l in $logos) {
   $g.SmoothingMode = 'AntiAlias'; $g.PixelOffsetMode = 'Half'
   Tile $g $l.hue
   & $l.draw $g
-  Frame $g $l.hue
   $g.Dispose()
   $bmp = [System.Drawing.Bitmap]::new(24, 24)
   $g2 = [System.Drawing.Graphics]::FromImage($bmp)
@@ -220,6 +239,14 @@ foreach ($l in $logos) {
     $q = { param($v) $w = [math]::Min(255, [math]::Max(0, ($v - 128) * 1.12 + 128)); [int]([math]::Round($w / 42.5) * 42.5) }
     $bmp.SetPixel($x, $y, [System.Drawing.Color]::FromArgb(255, [math]::Min(255, (& $q $c.R)), [math]::Min(255, (& $q $c.G)), [math]::Min(255, (& $q $c.B))))
   } }
+  # the frame, solid as the originals': a 1 px line on the edge, a 1 px line two in (dimmer), a bright dot in each corner
+  $hue = $l.hue; $dim = (Mix (C 0 0 0) $hue 0.55); $hi = (Mix $hue (C 255 255 255) 0.55)
+  for ($k = 0; $k -lt 24; $k++) {
+    $bmp.SetPixel($k, 0, $hue); $bmp.SetPixel($k, 23, $hue); $bmp.SetPixel(0, $k, $hue); $bmp.SetPixel(23, $k, $hue)
+    if ($k -ge 2 -and $k -le 21) { $bmp.SetPixel($k, 2, $dim); $bmp.SetPixel($k, 21, $dim); $bmp.SetPixel(2, $k, $dim); $bmp.SetPixel(21, $k, $dim) }
+    if ($k -eq 1 -or $k -eq 22) { $bmp.SetPixel($k, 1, (C 0 0 0)); $bmp.SetPixel($k, 22, (C 0 0 0)) }
+  }
+  foreach ($c in @(@(0,0), @(23,0), @(0,23), @(23,23))) { $bmp.SetPixel($c[0], $c[1], $hi) }
   $bmp.Save((Join-Path $OutDir ("logo{0}.png" -f $l.n)), [System.Drawing.Imaging.ImageFormat]::Png)
   $sg.DrawImage($bmp, [int](8 + $i * 104), 8, 96, 96)
   $bmp.Dispose(); $i++
