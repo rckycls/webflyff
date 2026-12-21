@@ -970,43 +970,57 @@ const NEW_SCROLL_ICONS: readonly (readonly [string, string, readonly [number, nu
 ];
 
 /**
- * custom (owner 2026-12-21): the Scroll of Transfer Piercing's and the Scroll of Transfer Awakening's icons (items/newScrolls.ts):
- * the Scroll of Awakening's converted icon tinted (emerald, violet), with a picture of its own in the bottom right corner on a
- * pale halo, so that the two read apart at a glance: a gold ring set with a ruby (piercing), a glowing four-pointed star
- * (awakening).
+ * custom (owner 2026-12-21, redrawn the same day: "a different style of scroll"): the Scroll of Transfer Piercing's and the
+ * Scroll of Transfer Awakening's icons (items/newScrolls.ts): a hanging scroll of their own (a sheet of paper between two rods,
+ * a cord and tassels) instead of the game's crumpled parchment: jade paper with a gold ring set with a ruby and a needle
+ * through it (piercing), violet paper with a glowing four-pointed star (awakening).
  */
-const TRANSFER_SCROLL_PICTURES: Readonly<Record<string, { tint: readonly [number, number, number]; badge: string }>> = {
-  itm_syssysscrtransferpierce: {
-    tint: [0.5, 1.45, 0.8],
-    badge: `<defs>
-  <linearGradient id="tpGem" x1="0" y1="-9.6" x2="0" y2="-3.6" gradientUnits="userSpaceOnUse">
-    <stop offset="0" stop-color="#ff9aa8"/><stop offset=".5" stop-color="#e01a3c"/><stop offset="1" stop-color="#8a0a22"/>
-  </linearGradient>
+interface ScrollLook { readonly paper: readonly [string, string]; readonly edge: string; readonly trim: string; readonly rod: readonly [string, string]; readonly cap: string; readonly cord: string; readonly emblem: string }
+
+function hangingScroll(id: string, look: ScrollLook): string {
+  const { paper: [light, deep], edge, trim, rod: [rodLight, rodDeep], cap, cord, emblem } = look;
+  return `<defs>
+  <linearGradient id="${id}P" x1="0" y1="5" x2="0" y2="27" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${light}"/><stop offset="1" stop-color="${deep}"/></linearGradient>
+  <linearGradient id="${id}R" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${rodLight}"/><stop offset="1" stop-color="${rodDeep}"/></linearGradient>
 </defs>
-<g transform="translate(22.4 23.4)">
-  <circle r="5.2" fill="none" stroke="#fff6e8" stroke-width="3.6" opacity=".9"/>
-  <path d="M0 -9.8 L3 -6.6 L0 -3.4 L-3 -6.6 Z" fill="none" stroke="#fff6e8" stroke-width="2.2" stroke-linejoin="round" opacity=".9"/>
-  <circle r="5.2" fill="none" stroke="#6a3c04" stroke-width="3"/>
-  <circle r="5.2" fill="none" stroke="#ffd23c" stroke-width="1.7"/>
-  <path d="M-4 -2 A5.2 5.2 0 0 1 -1 -4.9" fill="none" stroke="#fffbe0" stroke-width=".7" stroke-linecap="round"/>
-  <path d="M0 -9.8 L3 -6.6 L0 -3.4 L-3 -6.6 Z" fill="url(#tpGem)" stroke="#4a0614" stroke-width=".8" stroke-linejoin="round"/>
-  <path d="M-1.6 -7 L0 -9 L0.8 -7.4 Z" fill="#ffffff" opacity=".85"/>
-</g>`,
-  },
-  itm_syssysscrtransferawake: {
-    tint: [1.1, 0.55, 1.5],
-    badge: `<defs>
-  <radialGradient id="taGlow" cx="22.6" cy="22.6" r="9.5" gradientUnits="userSpaceOnUse">
-    <stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset=".45" stop-color="#ffe98a" stop-opacity=".8"/>
-    <stop offset="1" stop-color="#ff9be0" stop-opacity="0"/>
-  </radialGradient>
-</defs>
-<circle cx="22.6" cy="22.6" r="9.5" fill="url(#taGlow)"/>
-<path d="${starPath(22.6, 22.6, 8.4, 2.5, 4)}" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round" opacity=".9"/>
-<path d="${starPath(22.6, 22.6, 8.4, 2.5, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".75" stroke-linejoin="round"/>
-<path d="${starPath(22.6, 22.6, 4.2, 1.5, 4)}" fill="#ffffff" transform="rotate(45 22.6 22.6)"/>
-<path d="${starPath(11.4, 24.4, 2.2, 0.7, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".4"/>`,
-  },
+<path d="M11 2.6 Q16 -1.6 21 2.6" fill="none" stroke="#2a1608" stroke-width="2.2" stroke-linecap="round"/>
+<path d="M11 2.6 Q16 -1.6 21 2.6" fill="none" stroke="${cord}" stroke-width="1.1" stroke-linecap="round"/>
+<rect x="6" y="5" width="20" height="22" fill="url(#${id}P)" stroke="${edge}" stroke-width=".9"/>
+<rect x="8.2" y="7.2" width="15.6" height="17.6" fill="none" stroke="${trim}" stroke-width=".8"/>
+<rect x="9.2" y="8.2" width="13.6" height="15.6" fill="none" stroke="${edge}" stroke-width=".35" opacity=".55"/>
+<g>${emblem}</g>
+<rect x="6" y="5" width="20" height="2" fill="#000" opacity=".16"/>
+<rect x="6" y="25" width="20" height="2" fill="#000" opacity=".16"/>
+<rect x="3.4" y="2.2" width="25.2" height="3.4" rx="1.2" fill="url(#${id}R)" stroke="#2a1608" stroke-width=".8"/>
+<rect x="3.4" y="26.4" width="25.2" height="3.4" rx="1.2" fill="url(#${id}R)" stroke="#2a1608" stroke-width=".8"/>
+<circle cx="3.4" cy="3.9" r="2.2" fill="${cap}" stroke="#2a1608" stroke-width=".7"/><circle cx="28.6" cy="3.9" r="2.2" fill="${cap}" stroke="#2a1608" stroke-width=".7"/>
+<circle cx="3.4" cy="28.1" r="2.2" fill="${cap}" stroke="#2a1608" stroke-width=".7"/><circle cx="28.6" cy="28.1" r="2.2" fill="${cap}" stroke="#2a1608" stroke-width=".7"/>
+<path d="M3.4 30.2 L3.4 31.9 M28.6 30.2 L28.6 31.9" stroke="${cord}" stroke-width="1.5" stroke-linecap="round"/>`;
+}
+
+const TRANSFER_SCROLL_ART: Readonly<Record<string, string>> = {
+  itm_syssysscrtransferpierce: hangingScroll('tp', {
+    paper: ['#d6f7d8', '#62c08a'], edge: '#1c5e3e', trim: '#e8b630', rod: ['#a8672c', '#5a3114'], cap: '#ffd23c', cord: '#d8283c',
+    emblem: `<defs><linearGradient id="tpGem" x1="0" y1="9" x2="0" y2="14" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ff9aa8"/><stop offset=".55" stop-color="#e01a3c"/><stop offset="1" stop-color="#8a0a22"/></linearGradient></defs>
+<circle cx="16" cy="17.2" r="4.9" fill="none" stroke="#5a3804" stroke-width="3.4"/>
+<circle cx="16" cy="17.2" r="4.9" fill="none" stroke="#ffd23c" stroke-width="2"/>
+<path d="M12.4 15.4 A4.9 4.9 0 0 1 14.6 13" fill="none" stroke="#fffbe0" stroke-width=".7" stroke-linecap="round"/>
+<path d="M16 8.6 L18.7 11.3 L16 14 L13.3 11.3 Z" fill="url(#tpGem)" stroke="#4a0614" stroke-width=".8" stroke-linejoin="round"/>
+<path d="M14.6 10.6 L16 9.4 L16.6 10.4 Z" fill="#fff" opacity=".85"/>
+<path d="M10 23.6 L22.4 12.8" stroke="#2c3440" stroke-width="2.3" stroke-linecap="round"/>
+<path d="M10 23.6 L22.4 12.8" stroke="#e8eef6" stroke-width="1.1" stroke-linecap="round"/>
+<path d="M23.2 12 L21.4 14.6 L20.6 12.6 Z" fill="#e8eef6" stroke="#2c3440" stroke-width=".6" stroke-linejoin="round"/>`,
+  }),
+  itm_syssysscrtransferawake: hangingScroll('ta', {
+    paper: ['#e6d2ff', '#8e62d4'], edge: '#46277e', trim: '#ffe27a', rod: ['#6a5a98', '#2e2250'], cap: '#e6eaf6', cord: '#ffcf3c',
+    emblem: `<defs><radialGradient id="taGlow" cx="16" cy="16" r="8.4" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset=".5" stop-color="#ffe98a" stop-opacity=".75"/><stop offset="1" stop-color="#ff9be0" stop-opacity="0"/></radialGradient></defs>
+<circle cx="16" cy="16" r="8.4" fill="url(#taGlow)"/>
+<path d="${starPath(16, 16, 7.8, 2.2, 4)}" fill="none" stroke="#3a1a66" stroke-width="2.6" stroke-linejoin="round"/>
+<path d="${starPath(16, 16, 7.8, 2.2, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".7" stroke-linejoin="round"/>
+<path d="${starPath(16, 16, 3.8, 1.3, 4)}" fill="#ffffff" transform="rotate(45 16 16)"/>
+<path d="${starPath(10.2, 21, 2, .6, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".35"/>
+<path d="${starPath(22, 11.2, 1.6, .5, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".3"/>`,
+  }),
 };
 
 /** An SVG filter `#tint` that turns a picture into `tint` times each pixel's brightness (Rec. 709 weights). */
@@ -1159,12 +1173,8 @@ try {
   await mkdir(path.join(icons, 'items'), { recursive: true });
   // custom (owner 2026-12-15): the golden wing cards, with --only too
   for (const [name, look] of Object.entries(GOLDEN_CARD_SIGNS)) if (!ONLY || ONLY.has(name)) await item(name, goldenCard(look));
-  // custom (owner 2026-12-21): the transfer scrolls' icons (TRANSFER_SCROLL_PICTURES), with --only too
-  for (const [name, { tint, badge }] of Object.entries(TRANSFER_SCROLL_PICTURES)) {
-    if (ONLY && !ONLY.has(name)) continue;
-    const picture = `data:image/png;base64,${(await convertedItemIcon('itm_syssysscrawake')).toString('base64')}`;
-    await item(name, `${tintFilter(tint)}<image href="${picture}" x="0" y="0" width="32" height="32" style="image-rendering:pixelated" filter="url(#tint)"/>${badge}`);
-  }
+  // custom (owner 2026-12-21): the transfer scrolls' icons (TRANSFER_SCROLL_ART), with --only too
+  for (const [name, inner] of Object.entries(TRANSFER_SCROLL_ART)) if (!ONLY || ONLY.has(name)) await item(name, inner);
   if (!ONLY) {
     for (const tier of [1, 2, 3, 4]) {
       const n = MEDAL_SIZE;
