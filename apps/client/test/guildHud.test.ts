@@ -132,6 +132,22 @@ describe('the guild window\'s Information tab', () => {
     expect(new ArReader(vip.sentOf(GuildPacket.NW_GUILDLOGO)[0]!.subarray(8)).u32()).toBe(30);
   });
 
+  it('a guild with a logo: a plain master is refused; a VIP master opens the window and sets another (owner 2026-12-21)', () => {
+    const plain = setup(whole({ level: 2, logo: 3 }), OWN, 0);
+    plain.hud.toggle();
+    click('.hud-guild-page[data-page="info"] [data-control="WIDC_BUTTON2"]');
+    expect(plain.hud.logo.isOpen).toBe(false);
+    plain.hud.dispose();
+    document.body.replaceChildren();
+    const vip = setup(whole({ level: 2, logo: 3 }), OWN, 1);
+    vip.hud.toggle();
+    click('.hud-guild-page[data-page="info"] [data-control="WIDC_BUTTON2"]');
+    expect(vip.hud.logo.isOpen).toBe(true);
+    click('.hud-guild-logo-cell[data-logo="41"]');
+    click('.hud-guild-logo [data-control="WIDC_OK"]');
+    expect(new ArReader(vip.sentOf(GuildPacket.NW_GUILDLOGO)[0]!.subarray(8)).u32()).toBe(41);
+  });
+
   it('the rename scroll: the name window with the scroll\'s object id, OK: QUERYSETGUILDNAME ( id, name )', () => {
     const { hud, sentOf } = setup(whole({ name: 'Bakers' }));
     hud.openRename(14);

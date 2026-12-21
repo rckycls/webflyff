@@ -329,7 +329,7 @@ export class GuildHud {
         this.notice.open(guild.notice);
         return;
       case 'logo': {
-        const refusal = logoRefusal(guild, atWar);
+        const refusal = logoRefusal(guild, atWar, this.vipLevel());
         if (refusal !== null) { this.box(refusal, ''); return; }
         this.logo.open(guild.logo);
         return;

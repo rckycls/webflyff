@@ -144,9 +144,10 @@ export function payCheck(typed: string): { ok: true; penya: number } | { ok: fal
 }
 
 /** The Info tab's logo button (`WndGuildTabInfo.cpp:560-582`): at war, a logo already set, guild level under 2. */
-export function logoRefusal(guild: GuildLike, atWar: boolean): string | null {
+export function logoRefusal(guild: GuildLike, atWar: boolean, vipLevel = 0): string | null {
   if (atWar) return 'TID_GAME_GUILDWARERRORLOGO';
-  if (guild.logo !== 0) return 'TID_GAME_GUILDSTILLLOGO';
+  // custom (owner 2026-12-21): a logo already set can be changed again, but only by a VIP master
+  if (guild.logo !== 0 && vipLevel < 1) return 'TID_GAME_GUILDSTILLLOGO';
   if (guild.level < 2) return 'TID_GAME_GUILDNOTLEVEL';
   return null;
 }

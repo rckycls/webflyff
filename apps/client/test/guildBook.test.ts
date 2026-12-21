@@ -187,6 +187,9 @@ describe('the guild rules', () => {
     expect(logoRefusal(guild, true)).toBe('TID_GAME_GUILDWARERRORLOGO');
     expect(logoRefusal(guild, false)).toBe('TID_GAME_GUILDNOTLEVEL');
     expect(logoRefusal({ ...guild, level: 2, logo: 3 }, false)).toBe('TID_GAME_GUILDSTILLLOGO');
+    // custom (owner 2026-12-21): a VIP master may change a logo that is already set
+    expect(logoRefusal({ ...guild, level: 2, logo: 3 }, false, 1)).toBeNull();
+    expect(logoRefusal({ ...guild, level: 2, logo: 3 }, true, 1)).toBe('TID_GAME_GUILDWARERRORLOGO');
     expect(logoRefusal({ ...guild, level: 2 }, false)).toBeNull();
     expect([logoCell(0), logoCell(6), logoCell(19)]).toEqual([{ left: 24, top: 18 }, { left: 54, top: 48 }, { left: 144, top: 108 }]);
     // custom (owner 2026-12-21): the 20 VIP logos 28-47 follow the 20 in the grid, and only a VIP may set one
