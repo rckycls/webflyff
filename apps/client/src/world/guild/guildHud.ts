@@ -102,7 +102,7 @@ export class GuildHud {
     readonly book: GuildBook,
     url: (key: string) => string,
     private readonly doc: Document = document,
-    vipLevel: () => number = () => 0, // custom (owner 2026-12-21): the VIP guild logos
+    private readonly vipLevel: () => number = () => 0, // custom (owner 2026-12-21): the VIP guild logos
   ) {
     const text = (id: string, english: string): string => this.text(id, english);
     this.window = new GuildWindow(art, text, url, doc, {
