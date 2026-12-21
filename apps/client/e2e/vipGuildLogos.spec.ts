@@ -31,7 +31,7 @@ async function openLogoWindow(page: Page, authorization: number, logo: number) {
 test('a player with no VIP sees the 10 VIP logos dimmed and cannot pick one', async ({ page }, info) => {
   const { guild } = await openLogoWindow(page, 0x46, 0);
   await guild.locator('.hud-guild-tab[data-tab="0"]').click();
-  await guild.locator('[data-control="WIDC_BUTTON2"]').click();
+  await guild.locator('.hud-guild-page[data-page="info"] [data-control="WIDC_BUTTON2"]').click();
   const win = page.locator('.hud-guild-logo');
   await expect(win).toBeVisible();
   await expect(win.locator('.hud-guild-logo-cell')).toHaveCount(30);
@@ -48,7 +48,7 @@ test('a player with no VIP sees the 10 VIP logos dimmed and cannot pick one', as
 test('a VIP picks logo 33 and OK sends it; the logo then shows on the Information tab', async ({ page }, info) => {
   const { gateway, guild } = await openLogoWindow(page, VIP1, 0);
   await guild.locator('.hud-guild-tab[data-tab="0"]').click();
-  await guild.locator('[data-control="WIDC_BUTTON2"]').click();
+  await guild.locator('.hud-guild-page[data-page="info"] [data-control="WIDC_BUTTON2"]').click();
   const win = page.locator('.hud-guild-logo');
   await expect(win.locator('.hud-guild-logo-cell[data-locked]')).toHaveCount(0);
   await win.locator('.hud-guild-logo-cell[data-logo="33"]').click();
