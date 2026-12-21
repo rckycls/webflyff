@@ -154,12 +154,20 @@ export function logoRefusal(guild: GuildLike, atWar: boolean): string | null {
 /** The player logos (`CUSTOM_LOGO_MAX - 7`, `WndGuildTabInfo.cpp:229`): 1..20; 21..27 are the GMs'. */
 export const PLAYER_LOGOS = 20;
 export const CUSTOM_LOGO_MAX = 27;
+/** custom (owner 2026-12-21): 10 more logos for the VIPs, 28..37 (the server's OnGuildLogo; drawn by scripts/drawVipLogos.ps1). */
+export const VIP_LOGO_FIRST = 28;
+export const VIP_LOGOS = 10;
+export const isVipLogo = (logo: number): boolean => logo >= VIP_LOGO_FIRST && logo < VIP_LOGO_FIRST + VIP_LOGOS;
+/** Whether a player of `vipLevel` (0 for none) may set `logo`: the plain ones 1..20 anybody, the VIP ones from VIP 1. */
+export const logoAllowed = (logo: number, vipLevel: number): boolean => (logo >= 1 && logo <= PLAYER_LOGOS) || (isVipLogo(logo) && vipLevel >= 1);
 
 /** The logo grid (`OnInitialUpdate`, `WndGuildTabInfo.cpp:257-269`): logo k (0-based) at 24 + col * 30, 18 + row * 30. */
 export const logoCell = (k: number): { left: number; top: number } => ({ left: 24 + (k % 5) * 30, top: 18 + Math.trunc(k / 5) * 30 });
 
 /** The key of a logo picture (1-based), as the UI stage writes it (`Icon_CloakSLogo%02d.jpg`, `WndWorld.cpp:3667-3677`). */
-export const logoKey = (logo: number): string => `ui/logo/icon_cloakslogo${String(logo).padStart(2, '0')}.jpg`;
+export const logoKey = (logo: number): string => isVipLogo(logo)
+  ? `ui/ownlogo/logo${logo}.png` // custom (owner 2026-12-21): FlyffWeb's own (src/icons/logos/, hud/ownIcons.ts)
+  : `ui/logo/icon_cloakslogo${String(logo).padStart(2, '0')}.jpg`;
 
 // --- the member list (`CWndGuildTabMember`) ---
 

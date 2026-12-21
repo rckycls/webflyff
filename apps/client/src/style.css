@@ -4091,6 +4091,7 @@ html[data-turned] .hud-on-top[popover] {
 .hud-guild .hud-res-custom[data-logo], .hud-guild-logo-cell { background-size: 24px 24px; background-repeat: no-repeat; }
 .hud-guild-logo-cell { position: absolute; padding: 0; border: 0; background-color: transparent; cursor: pointer; }
 .hud-guild-logo-cell[aria-pressed=true] { box-shadow: 0 0 0 2px #ff00ff; }
+.hud-guild-logo-cell[data-locked] { opacity: 0.35; cursor: not-allowed; }
 .hud-guild-notice-text {
   position: absolute; left: 3px; top: 3px; width: calc(100% - 6px); height: calc(100% - 6px); box-sizing: border-box; padding: 0;
   border: 0; outline: none; resize: none; background: transparent; color: #000000; font: inherit; line-height: 14px;

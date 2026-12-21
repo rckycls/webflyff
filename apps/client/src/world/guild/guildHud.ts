@@ -102,6 +102,7 @@ export class GuildHud {
     readonly book: GuildBook,
     url: (key: string) => string,
     private readonly doc: Document = document,
+    vipLevel: () => number = () => 0, // custom (owner 2026-12-21): the VIP guild logos
   ) {
     const text = (id: string, english: string): string => this.text(id, english);
     this.window = new GuildWindow(art, text, url, doc, {
@@ -119,7 +120,7 @@ export class GuildHud {
     this.nicknameWindow = guildNicknameWindow(art, doc);
     this.payWindow = guildPayWindow(art, doc);
     this.notice = new GuildNoticeWindow(art, doc);
-    this.logo = new GuildLogoWindow(art, url, doc);
+    this.logo = new GuildLogoWindow(art, url, doc, vipLevel);
     this.disband = new GuildDisbandWindow(art, doc);
     this.messageBox = new MessageBox(art, doc);
     this.menu = new MoverMenu(doc);
