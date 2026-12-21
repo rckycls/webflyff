@@ -969,6 +969,46 @@ const NEW_SCROLL_ICONS: readonly (readonly [string, string, readonly [number, nu
   ['itm_syssysscrgreatersmelt', 'itm_syssysscrsmelti', [1.55, 0.36, 0.34]],
 ];
 
+/**
+ * custom (owner 2026-12-21): the Scroll of Transfer Piercing's and the Scroll of Transfer Awakening's icons (items/newScrolls.ts):
+ * the Scroll of Awakening's converted icon tinted (emerald, violet), with a picture of its own in the bottom right corner on a
+ * pale halo, so that the two read apart at a glance: a gold ring set with a ruby (piercing), a glowing four-pointed star
+ * (awakening).
+ */
+const TRANSFER_SCROLL_PICTURES: Readonly<Record<string, { tint: readonly [number, number, number]; badge: string }>> = {
+  itm_syssysscrtransferpierce: {
+    tint: [0.5, 1.45, 0.8],
+    badge: `<defs>
+  <linearGradient id="tpGem" x1="0" y1="-9.6" x2="0" y2="-3.6" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#ff9aa8"/><stop offset=".5" stop-color="#e01a3c"/><stop offset="1" stop-color="#8a0a22"/>
+  </linearGradient>
+</defs>
+<g transform="translate(22.4 23.4)">
+  <circle r="5.2" fill="none" stroke="#fff6e8" stroke-width="3.6" opacity=".9"/>
+  <path d="M0 -9.8 L3 -6.6 L0 -3.4 L-3 -6.6 Z" fill="none" stroke="#fff6e8" stroke-width="2.2" stroke-linejoin="round" opacity=".9"/>
+  <circle r="5.2" fill="none" stroke="#6a3c04" stroke-width="3"/>
+  <circle r="5.2" fill="none" stroke="#ffd23c" stroke-width="1.7"/>
+  <path d="M-4 -2 A5.2 5.2 0 0 1 -1 -4.9" fill="none" stroke="#fffbe0" stroke-width=".7" stroke-linecap="round"/>
+  <path d="M0 -9.8 L3 -6.6 L0 -3.4 L-3 -6.6 Z" fill="url(#tpGem)" stroke="#4a0614" stroke-width=".8" stroke-linejoin="round"/>
+  <path d="M-1.6 -7 L0 -9 L0.8 -7.4 Z" fill="#ffffff" opacity=".85"/>
+</g>`,
+  },
+  itm_syssysscrtransferawake: {
+    tint: [1.1, 0.55, 1.5],
+    badge: `<defs>
+  <radialGradient id="taGlow" cx="22.6" cy="22.6" r="9.5" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset=".45" stop-color="#ffe98a" stop-opacity=".8"/>
+    <stop offset="1" stop-color="#ff9be0" stop-opacity="0"/>
+  </radialGradient>
+</defs>
+<circle cx="22.6" cy="22.6" r="9.5" fill="url(#taGlow)"/>
+<path d="${starPath(22.6, 22.6, 8.4, 2.5, 4)}" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round" opacity=".9"/>
+<path d="${starPath(22.6, 22.6, 8.4, 2.5, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".75" stroke-linejoin="round"/>
+<path d="${starPath(22.6, 22.6, 4.2, 1.5, 4)}" fill="#ffffff" transform="rotate(45 22.6 22.6)"/>
+<path d="${starPath(11.4, 24.4, 2.2, 0.7, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".4"/>`,
+  },
+};
+
 /** An SVG filter `#tint` that turns a picture into `tint` times each pixel's brightness (Rec. 709 weights). */
 function tintFilter([r, g, b]: readonly [number, number, number]): string {
   const row = (k: number): string => `${0.2126 * k} ${0.7152 * k} ${0.0722 * k} 0 0`;
@@ -977,7 +1017,8 @@ function tintFilter([r, g, b]: readonly [number, number, number]): string {
 
 /** A converted Client/Item picture in dist/assets/ui/item (`<name>.<hash>.png`, the newest when there are several). */
 async function convertedItemIcon(name: string): Promise<Buffer> {
-  const folder = path.resolve(icons, '../../../../dist/assets/ui/item');
+  // FLYFFWEB_DIST: another checkout's dist folder (custom 2026-12-21: a worktree has none of its own); read only here
+  const folder = path.resolve(process.env.FLYFFWEB_DIST ?? path.resolve(icons, '../../../../dist'), 'assets/ui/item');
   const files = (await readdir(folder)).filter((file) => file.startsWith(`${name}.`) && file.endsWith('.png'));
   if (files.length === 0) throw new Error(`${name}.png is not converted in ${folder}: run the converter (ui) first`);
   const dated = await Promise.all(files.map(async (file) => ({ file, at: (await stat(path.join(folder, file))).mtimeMs })));
@@ -1118,6 +1159,12 @@ try {
   await mkdir(path.join(icons, 'items'), { recursive: true });
   // custom (owner 2026-12-15): the golden wing cards, with --only too
   for (const [name, look] of Object.entries(GOLDEN_CARD_SIGNS)) if (!ONLY || ONLY.has(name)) await item(name, goldenCard(look));
+  // custom (owner 2026-12-21): the transfer scrolls' icons (TRANSFER_SCROLL_PICTURES), with --only too
+  for (const [name, { tint, badge }] of Object.entries(TRANSFER_SCROLL_PICTURES)) {
+    if (ONLY && !ONLY.has(name)) continue;
+    const picture = `data:image/png;base64,${(await convertedItemIcon('itm_syssysscrawake')).toString('base64')}`;
+    await item(name, `${tintFilter(tint)}<image href="${picture}" x="0" y="0" width="32" height="32" style="image-rendering:pixelated" filter="url(#tint)"/>${badge}`);
+  }
   if (!ONLY) {
     for (const tier of [1, 2, 3, 4]) {
       const n = MEDAL_SIZE;

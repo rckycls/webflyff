@@ -321,6 +321,8 @@ import { ConfirmBoxes, boxOf } from './items/confirmBoxes';
 import { ticketInUse } from './items/itemWindows';
 import { PiercingWindow, SmeltSafetyWindow } from './items/upgradeNpcWindows';
 import { AwakenWindow } from './items/awakenWindow';
+// custom (owner 2026-12-21): the Transfer Piercing and Transfer Awakening windows, opened by their scrolls
+import { TransferWindows } from './items/transferWindow';
 // custom (owner 2026-12-08): the Awaken window's Info, what each stat can roll
 import { AwakenInfoWindow } from './items/awakenInfoWindow';
 import { loadRandomOptions } from './items/awakenInfo';
@@ -787,6 +789,8 @@ export class WorldScreen {
   /** custom (owner 2026-11-19): the Awaken window, from the Start menu (items/awakenWindow.ts). */
   private awaken: AwakenWindow | undefined;
   private awakenInfo: AwakenInfoWindow | undefined; // custom (owner 2026-12-08)
+  /** custom (owner 2026-12-21): the Transfer Piercing and Transfer Awakening windows (items/transferWindow.ts), from their scrolls. */
+  private transfers: TransferWindows | undefined;
   /** 2026-11-10: Peach's Create Jewels and Jewel Setting (items/jewelWindows.ts). */
   private jewels: JewelWindows | undefined;
   /** 2026-11-11: the rest of the jewel and safe upgrade menus, the Repair window and the GM's ResistItem window. */
@@ -2612,6 +2616,7 @@ export class WorldScreen {
       // 2026-11-10 (bank-mail): the Scroll of Private Custody (bank/bankHud.ts `useScroll`)
       openBank: (objectId, itemId) => this.bankHud?.useScroll(objectId, itemId),
       useCoupon: (kind) => this.beautyShop?.useCoupon(kind), // 2026-11-15: the hair and face coupons
+      openTransfer: (objectId) => void this.transfers?.open(objectId), // custom (owner 2026-12-21): the transfer scrolls
       worldId: () => this.worldId, worldName: () => WORLD_NAMES.get(this.worldId) ?? '', partyName: () => this.party.name,
       isLeader: () => this.party.isLeader(this.entry.character.playerId), focusId: () => this.focus?.targetId ?? NULL_ID,
       ownName: () => this.world?.self()?.name ?? this.entry.character.name,
@@ -2680,6 +2685,16 @@ export class WorldScreen {
       sendAwaken: (item, awake, reversion) => this.session.sendAwaken(item, awake, reversion),
       now: upgradeNpcHost.now, mobile: upgradeNpcHost.mobile, bagOpen: upgradeNpcHost.bagOpen, closeBag: upgradeNpcHost.closeBag,
       info: (part, beside) => this.awakenInfo?.toggle(part, beside),
+      ui: upgradeNpcHost.ui,
+    });
+    // custom (owner 2026-12-21): the Transfer Piercing and Transfer Awakening windows, as the Awaken window's host
+    this.transfers = new TransferWindows({
+      own: upgradeNpcHost.own, tooltip: upgradeNpcHost.tooltip, props: this.data!.itemProps, texts: this.data!.texts,
+      say: upgradeNpcHost.say,
+      sayText: (text) => this.hud?.messages.add(text, this.data?.texts.get('TID_GAME_LACKMONEY')?.color ?? 0xffffffff),
+      reserve: upgradeNpcHost.reserve, reserved: upgradeNpcHost.reserved, openBag: upgradeNpcHost.openBag,
+      sendTransfer: (scroll, from, to) => this.session.sendTransfer(scroll, from, to),
+      now: upgradeNpcHost.now, mobile: upgradeNpcHost.mobile, bagOpen: upgradeNpcHost.bagOpen, closeBag: upgradeNpcHost.closeBag,
       ui: upgradeNpcHost.ui,
     });
     // 2026-11-10: Peach's Create Jewels and Jewel Setting (items/jewelWindows.ts)
@@ -3064,6 +3079,7 @@ export class WorldScreen {
         this.upgradeNpc?.piercing.dismiss(); this.upgradeNpc?.safety.dismiss(); this.petCare?.bagClosed(); this.jewels?.bagClosed();
         this.bankHud?.bagClosed(); this.summonAngel?.bagClosed();
         this.awaken?.dismiss(); // custom (owner 2026-11-19): the Awaken window goes with the bag, as Piercing
+        this.transfers?.dismiss(); // custom (owner 2026-12-21): and the transfer windows
         this.itemNpc?.bagClosed(); // 2026-11-11: and the item NPC windows it closes (:1015-1075)
         taskBar.dropItemPick(); // 2026-11-12: an item the phone's Task bar button picked goes with the bag
       },
@@ -3890,6 +3906,7 @@ export class WorldScreen {
       // 2026-11-17: and beside the Backpack, whose taps go to and from the bag
       this.pocketHud?.isOpen === true ||
       this.awaken?.isOpen === true || // custom (owner 2026-11-19): and beside the Awaken window
+      this.transfers?.isOpen === true || // custom (owner 2026-12-21): and beside the transfer windows
       // 2026-11-25 (owner, "I cant buy anything since the whole big inventory is showing"): and beside the NPC shop, which
       // takes no worn item either: on a small phone the whole bag left the shop a strip with its Buy and Sell cut off
       this.shopWindow?.frame.isOpen === true;
@@ -3904,7 +3921,8 @@ export class WorldScreen {
         // 2026-11-11: and the Upgrade Specialist's Safe Upgrade (Safe Element among them) and Piercing: a tap as the
         // double-click
         this.upgradeNpc?.safety.isOpen === true || this.upgradeNpc?.piercing.isOpen === true ||
-        this.awaken?.isOpen === true, // custom (owner 2026-11-19): and the Awaken window, a tap as the double-click
+        this.awaken?.isOpen === true || // custom (owner 2026-11-19): and the Awaken window, a tap as the double-click
+        this.transfers?.isOpen === true, // custom (owner 2026-12-21): and the transfer windows
       tapItem: (id, shift) => {
         if (tradeHud.windowOpen) tradeHud.tapItem(id);
         else if (bankHud.isOpen) bankHud.tapItem(id);
@@ -3925,7 +3943,8 @@ export class WorldScreen {
       // for each of the three that is open; the trade's card keeps its one button
       card: () => tradeHud.windowOpen || bankHud.isOpen || (pocketHud.isOpen && !(guildBankHud.isOpen || postHud.sending ||
         this.summonAngel?.isOpen === true || this.jewels?.isOpen === true || this.itemNpc?.isOpen === true ||
-        this.upgradeNpc?.safety.isOpen === true || this.upgradeNpc?.piercing.isOpen === true || this.awaken?.isOpen === true)),
+        this.upgradeNpc?.safety.isOpen === true || this.upgradeNpc?.piercing.isOpen === true || this.awaken?.isOpen === true ||
+        this.transfers?.isOpen === true)),
       alone: () => tradeHud.windowOpen,
       moves: (id) => [
         ...(tradeHud.windowOpen ? [{ action: 'trade', label: 'To Trade', run: () => tradeHud.tapItem(id) }] : []),
@@ -4540,6 +4559,7 @@ export class WorldScreen {
   private bagWindows(): ItemWindowsOpen {
     return {
       safety: this.upgradeNpc?.safety, piercing: this.upgradeNpc?.piercing, awaken: this.awaken, // custom (owner 2026-11-19)
+      transfer: this.transfers, // custom (owner 2026-12-21)
       jewels: this.jewels, itemNpc: this.itemNpc,
     };
   }
@@ -5933,6 +5953,7 @@ this.follow(world, stage);
     if (this.autoPlayWindow?.isOpen === true) this.autoPlayWindow.refresh(); // custom (owner 2026-11-15)
     if (this.advanceAssistWindow?.frame.isOpen === true) this.advanceAssistWindow.refresh(); // custom (owner 2026-12-02)
     this.awaken?.update(); // custom (owner 2026-11-19): its slots and panel follow the bag; nothing while closed
+    this.transfers?.update(); // custom (owner 2026-12-21): and the transfer windows
     if (this.awaken?.isOpen !== true && this.awakenInfo?.isOpen === true) this.awakenInfo.close(); // custom (owner 2026-12-08)
     this.autoButton?.refresh(); // custom (owner 2026-11-15)
     this.assistButton?.refresh(); // custom (owner 2026-12-07)
@@ -8951,6 +8972,8 @@ this.follow(world, stage);
     this.upgradeNpc = undefined;
     this.awaken?.close();
     this.awaken = undefined;
+    this.transfers?.close();
+    this.transfers = undefined;
     this.awakenInfo?.dispose();
     this.awakenInfo = undefined;
     this.jewels?.close();

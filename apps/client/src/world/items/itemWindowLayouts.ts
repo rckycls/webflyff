@@ -247,3 +247,38 @@ export const AWAKEN_CONFIRM: ResLayout = {
     no('WIDC_NO', [182, 116, 254, 136]),
   ],
 };
+
+/**
+ * custom (owner 2026-12-21): the Transfer Piercing and Transfer Awakening windows (items/transferWindow.ts), the Awaken
+ * window's look with rows Scroll, From and To, and at the right two boxes of words: what the From item holds and what the To
+ * item holds now. `title` is the window's, `heading` the left group bar's. A phone lays the controls out in one column
+ * (style.css `.hud-transfer`).
+ */
+export const transferLayout = (title: string, heading: string): ResLayout => ({
+  title, width: 352, height: 256,
+  controls: [
+    { kind: 'static', id: 'WIDC_STATIC4', rect: [8, 8, 168, 30], group: GROUP, text: heading },
+    { kind: 'static', id: 'WIDC_STATIC1', rect: [22, 46, 70, 62], text: 'Scroll' },
+    { kind: 'static', id: 'WIDC_STATIC2', rect: [22, 86, 70, 102], text: 'From' },
+    { kind: 'static', id: 'WIDC_STATIC3', rect: [22, 130, 70, 146], text: 'To' },
+    { kind: 'static', id: 'WIDC_STATIC5', rect: [112, 38, 144, 70], picture: 'WndElemItemBlank.tga' },
+    { kind: 'static', id: 'WIDC_STATIC6', rect: [112, 80, 144, 112], picture: 'WndElemItemBlank.tga' },
+    { kind: 'static', id: 'WIDC_STATIC7', rect: [112, 122, 144, 154], picture: 'WndElemItemBlank.tga' },
+    { kind: 'custom', id: 'WIDC_TRANSFER', rect: [12, 192, 84, 212] },
+    cancel('WIDC_CANCEL', [94, 192, 166, 212]),
+    { kind: 'static', id: 'WIDC_STATIC10', rect: [176, 8, 336, 30], group: GROUP, text: 'From holds' },
+    { kind: 'custom', id: 'WIDC_FROM', rect: [176, 36, 336, 112], tile: EDIT },
+    { kind: 'static', id: 'WIDC_STATIC11', rect: [176, 120, 336, 142], group: GROUP, text: 'To holds now' },
+    { kind: 'custom', id: 'WIDC_TO', rect: [176, 148, 336, 214], tile: EDIT },
+  ],
+});
+
+/** custom (owner 2026-12-21): the transfer windows' Yes/No box (the Awaken box's look, without "Don't ask again"). */
+export const TRANSFER_CONFIRM: ResLayout = {
+  title: 'Transfer', width: 336, height: 176, modal: true,
+  controls: [
+    { kind: 'text', id: 'WIDC_TEXT1', rect: [10, 10, 318, 108], tile: EDIT },
+    yes('WIDC_YES', [74, 118, 146, 138]),
+    no('WIDC_NO', [182, 118, 254, 138]),
+  ],
+};

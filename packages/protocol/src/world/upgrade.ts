@@ -216,6 +216,18 @@ export function encodeAwakenWindow(itemId: number, awakeId: number, reversionId:
   return clientPacket(PacketType.AWAKEN_WINDOW).u32(itemId).u32(awakeId).u32(reversionId).toBytes();
 }
 
+/**
+ * custom (owner 2026-12-21): the Transfer Piercing / Transfer Awakening window's press: the scroll, the item to take from and
+ * the item to give to (bag object ids). The World server's patch (outer repo, transfer-scrolls) checks them all, uses one
+ * scroll and moves the piercing or the awakening; a World server without the patch ignores it.
+ */
+export function encodeTransferWindow(scrollId: number, fromId: number, toId: number): Uint8Array {
+  checkId(scrollId);
+  checkId(fromId);
+  checkId(toId);
+  return clientPacket(PacketType.TRANSFER_WINDOW).u32(scrollId).u32(fromId).u32(toId).toBytes();
+}
+
 /** 2026-11-11: REMOVE_ATTRIBUTE (`CDPClient::OnRemoveAttributeResult`, DPClient.cpp:6415-6423): its BOOL. */
 export function readRemoveAttribute(r: ArReader): MessageOf<'removeAttribute'> {
   return { type: 'removeAttribute', success: r.i32() !== 0 };

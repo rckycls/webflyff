@@ -25,6 +25,8 @@ export interface ItemWindowsOpen {
   piercing?: { readonly isOpen: boolean; take(objectId: number): void } | undefined;
   /** custom (owner 2026-11-19): the Awaken window. */
   awaken?: { readonly isOpen: boolean; take(objectId: number): void } | undefined;
+  /** custom (owner 2026-12-21): the Transfer Piercing and Transfer Awakening windows (transferWindow.ts). */
+  transfer?: { readonly isOpen: boolean; take(objectId: number): void } | undefined;
   /** Create Jewels and Jewel Setting: true when taken, false when the bag refuses it. */
   jewels?: { readonly isOpen: boolean; take(objectId: number): boolean; tapItem(objectId: number): boolean } | undefined;
   /** The item NPC windows. */
@@ -39,7 +41,7 @@ export const isWornItem = (own: Pick<OwnState, 'equipmentObjectIds'> | undefined
 
 /** Any of the windows is open. */
 export const itemWindowOpen = (windows: ItemWindowsOpen): boolean =>
-  windows.safety?.isOpen === true || windows.piercing?.isOpen === true || windows.awaken?.isOpen === true ||
+  windows.safety?.isOpen === true || windows.piercing?.isOpen === true || windows.awaken?.isOpen === true || windows.transfer?.isOpen === true ||
   windows.jewels?.isOpen === true || windows.itemNpc?.isOpen === true;
 
 /**
@@ -54,7 +56,7 @@ export function takeIntoItemWindow(
   press: { shift: boolean; tap: boolean }, say: (tid: string) => void,
 ): boolean {
   if (isWornItem(own, objectId)) return false;
-  const { safety, piercing, awaken, jewels, itemNpc } = windows;
+  const { safety, piercing, awaken, transfer, jewels, itemNpc } = windows;
   if (press.tap) {
     if (jewels?.isOpen === true) {
       if (!jewels.tapItem(objectId)) say('TID_SBEVE_NOTUSEITEM');
@@ -70,6 +72,7 @@ export function takeIntoItemWindow(
   if (safety?.isOpen === true) safety.take(objectId, press.tap ? false : press.shift);
   else if (piercing?.isOpen === true) piercing.take(objectId);
   else if (awaken?.isOpen === true) awaken.take(objectId);
+  else if (transfer?.isOpen === true) transfer.take(objectId);
   else if (jewels?.isOpen === true) {
     if (!jewels.take(objectId)) say('TID_SBEVE_NOTUSEITEM');
   } else if (itemNpc?.isOpen === true) {

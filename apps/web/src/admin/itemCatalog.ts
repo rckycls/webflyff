@@ -30,6 +30,9 @@ export const SERVER_ONLY_ITEMS: readonly CatalogItem[] = [
   { id: 20288, name: 'Scroll of Triple Awakening', packMax: 9999, upgradable: false },
   { id: 20289, name: 'Scroll of Greater Smelting', packMax: 9999, upgradable: false },
   { id: 20800, name: 'Scroll of Unlink', packMax: 9999, upgradable: false }, // custom (owner 2026-12-17)
+  // custom (owner 2026-12-21): the transfer scrolls (client items/newScrolls.ts)
+  { id: 20998, name: 'Scroll of Transfer Piercing', packMax: 9999, upgradable: false },
+  { id: 20999, name: 'Scroll of Transfer Awakening (Same Kind)', packMax: 9999, upgradable: false },
   { id: 26970, name: 'Obsidian Stone', packMax: 9999, upgradable: false }, // custom (owner 2026-12-20): Extreme Armor
   // custom (owner 2026-12-21): the Auto Play Time Capsules (client items/autoPlayCapsules.ts)
   { id: 20992, name: 'Auto Play Time Capsule (1 hour)', packMax: 9999, upgradable: false },

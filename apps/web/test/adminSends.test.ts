@@ -44,6 +44,8 @@ it('loads the item list from the converted data, without nameless items, with th
     ...Array.from({ length: 93 }, (_, i) => 20899 + i),
     // custom (owner 2026-12-21): and the four Auto Play Time Capsules
     20992, 20993, 20994, 20995,
+    // custom (owner 2026-12-21): and the Scrolls of Transfer Piercing and Transfer Awakening
+    20998, 20999,
     // custom (owner 2026-12-20): and Extreme Armor's Obsidian Stone
     26970]);
   expect(catalog.filter((i) => i.id >= 20308 && i.id <= 20315).map((i) => i.name)).toEqual([
