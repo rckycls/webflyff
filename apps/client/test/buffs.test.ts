@@ -55,6 +55,15 @@ describe('MoverBuffs (CBuffMgr, buff.cpp)', () => {
     expect(buffs.list(0)).toEqual([]);
   });
 
+  it('REMOVEALLSKILLINFULENCE (a death) keeps the three guild buffs, 20590-20592, and drops the other item and skill buffs (owner 2026-12-21)', () => {
+    const buffs = new MoverBuffs();
+    const ITEM = 0;
+    for (const id of [20589, 20590, 20591, 20592, 20593]) buffs.add(ITEM, id, 1, 3_600_000, 0);
+    buffs.add(SKILL, 20590, 1, 60000, 0); // a skill of that number is not a guild buff
+    buffs.removeCommon();
+    expect(buffs.list(0).map((b) => `${b.buffType}:${b.id}`)).toEqual(['0:20590', '0:20591', '0:20592']);
+  });
+
   it("a BUFF_ITEM2's time is its level, the seconds it had left; it is the server's to end (2026-11-05)", () => {
     const buffs = new MoverBuffs();
     buffs.add(ITEM2, 10270, 7200, 0, 1000); // 2 hours left when it came
