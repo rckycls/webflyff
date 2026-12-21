@@ -992,32 +992,31 @@ function tiedScroll(id: string, look: RolledLook): string {
 </defs>
 ${behind}
 <g transform="rotate(-38 16 16)">
-  <ellipse cx="5.6" cy="16" rx="3.1" ry="5.7" fill="#9c6e30" stroke="#4a2c0a" stroke-width=".9"/>
-  <ellipse cx="5.4" cy="16" rx="2.1" ry="4.3" fill="none" stroke="#6a4416" stroke-width=".55"/>
-  <ellipse cx="5.3" cy="16" rx="1.2" ry="2.7" fill="none" stroke="#6a4416" stroke-width=".5"/>
-  <path d="M5.3 14.2 q.7 1.8 0 3.6" fill="none" stroke="#6a4416" stroke-width=".45"/>
-  <rect x="5.6" y="10.3" width="20.8" height="11.4" fill="url(#${id}B)" stroke="#4a2c0a" stroke-width=".9"/>
-  <path d="M6.2 11.6 H25.6" stroke="#fffdf0" stroke-width=".7" opacity=".85"/>
-  <path d="M6.4 20.6 H25.4" stroke="#7a4e1c" stroke-width=".6" opacity=".6"/>
-  <path d="M7.6 13.4 H12 M8.4 14.6 H11.4 M20 13.2 H24.2 M21 14.4 H24.6" stroke="${ink}" stroke-width=".55" stroke-linecap="round" opacity=".85"/>
-  <path d="M7.2 17.6 H11.6 M8 18.8 H11 M20.2 17.8 H24.6 M21.2 19 H24" stroke="${ink}" stroke-width=".55" stroke-linecap="round" opacity=".85"/>
-  <circle cx="9" cy="16" r=".55" fill="${ink}" opacity=".8"/><circle cx="23" cy="16" r=".55" fill="${ink}" opacity=".8"/>
-  <path d="M6 10.6 l.9 .8 M8.6 21.2 l.8 -.7 M24.4 10.7 l-.7 .7 M13.4 21.3 l.6 -.5" stroke="#6a3c10" stroke-width=".6" opacity=".55"/>
-  <ellipse cx="26.4" cy="16" rx="3.1" ry="5.7" fill="url(#${id}E)" stroke="#4a2c0a" stroke-width=".9"/>
-  <ellipse cx="26.6" cy="16" rx="2.1" ry="4.3" fill="none" stroke="#a87a34" stroke-width=".55"/>
-  <ellipse cx="26.7" cy="16" rx="1.2" ry="2.7" fill="none" stroke="#a87a34" stroke-width=".5"/>
-  <path d="M26.7 14.2 q-.7 1.8 0 3.6" fill="none" stroke="#a87a34" stroke-width=".45"/>
-  <path d="M13.8 20.6 L10.6 27.8 L13.6 26.2 L14.8 28.6 L16.6 21.2 Z" fill="url(#${id}R)" stroke="${ribbonEdge}" stroke-width=".7" stroke-linejoin="round"/>
-  <path d="M17 20.8 L20.4 27.4 L17.4 26.2 L16.4 28.8 L15.4 21.4 Z" fill="url(#${id}R)" stroke="${ribbonEdge}" stroke-width=".7" stroke-linejoin="round"/>
-  <path d="M12.6 22.8 L13.4 25.4 M18.6 23 L18 25.2" stroke="${stripe}" stroke-width=".6"/>
-  <rect x="12.8" y="9.8" width="6" height="12.4" fill="url(#${id}R)" stroke="${ribbonEdge}" stroke-width=".8"/>
-  <rect x="13.5" y="9.8" width=".9" height="12.4" fill="#fff" opacity=".3"/>
-  <path d="M13.9 9.8 V22.2 M17.7 9.8 V22.2" stroke="${stripe}" stroke-width=".55"/>
-  <path d="M15.8 20.8 q-3.6 -1.6 -3 1.6 q1.2 .9 3 -1.6 M15.8 20.8 q3.6 -1.6 3 1.6 q-1.2 .9 -3 -1.6" fill="url(#${id}R)" stroke="${ribbonEdge}" stroke-width=".6" stroke-linejoin="round"/>
-  <path d="M12.4 13.4 q-.6 2.6 .4 5.2 M19.2 13.2 q.5 2.7 -.3 5.1" fill="none" stroke="${waxEdge}" stroke-width=".5" opacity=".6"/>
-  <path d="M15.8 12 L17 12.6 L18.4 12.8 L18.8 14.2 L19.4 15.6 L18.8 17.2 L18.6 18.6 L17.2 19 L15.8 19.8 L14.4 19 L13 18.6 L12.8 17.2 L12.2 15.6 L12.8 14.2 L13.2 12.8 L14.6 12.6 Z" fill="url(#${id}W)" stroke="${waxEdge}" stroke-width=".85" stroke-linejoin="round"/>
-  <circle cx="15.8" cy="16" r="2.9" fill="none" stroke="${waxEdge}" stroke-width=".4" opacity=".65"/>
-  <path d="M13.8 14 q.8 -1.1 2 -1.3" fill="none" stroke="#fff" stroke-width=".7" stroke-linecap="round" opacity=".8"/>
+  <path d="M5.2 9.2 C4 8 2.4 8.6 2.8 10 C3.6 10.6 4.6 10.4 5.2 10.4 Z" fill="#e8c880" stroke="#4a2c0a" stroke-width=".6" stroke-linejoin="round"/>
+  <ellipse cx="5.4" cy="16" rx="3.4" ry="6.3" fill="#9c6e30" stroke="#4a2c0a" stroke-width=".9"/>
+  <path d="M5.9 9.8 C2.6 11.6 2.4 14.8 4 16.4 C2.6 18 3.2 20.4 5.8 22 M5.6 12 C4 13 4 14.6 5 15.6 M5.2 17.6 C4 18.6 4.4 19.8 5.6 20.4" fill="none" stroke="#5a3810" stroke-width=".55"/>
+  <ellipse cx="5.2" cy="16.2" rx="1.1" ry="2.2" fill="#6a4416" stroke="#3a2008" stroke-width=".4"/>
+  <path id="${id}Body" d="M5.8 9.8 C9 9 11.2 11.6 15.8 12.4 C20.4 11.6 22.6 9 25.8 9.8 L26.6 22.2 C23 23 20.6 20.6 15.8 19.8 C11 20.6 8.6 23 5.2 22.2 Z" fill="url(#${id}B)" stroke="#4a2c0a" stroke-width=".9" stroke-linejoin="round"/>
+  <path d="M6.6 11.2 C9.4 10.8 11.4 13 15.8 13.6 C20 13 22.2 10.8 25.4 11.2" fill="none" stroke="#fffdf0" stroke-width=".7" opacity=".85"/>
+  <path d="M7 21 C9.6 21.4 11.6 19.4 15.8 18.8 C20 19.4 22.2 21.4 24.8 21" fill="none" stroke="#7a4e1c" stroke-width=".6" opacity=".65"/>
+  <path d="M12.6 12.6 L10.4 15.4 L12.2 17.4 L10.6 20.4 M19 12.6 L21.4 15.2 L19.4 17.6 L21.2 20.2 M13.4 13.4 L12 16 M18.4 13.6 L19.8 16.4" fill="none" stroke="#7a4e1c" stroke-width=".55" stroke-linejoin="round" opacity=".75"/>
+  <path d="M12.2 13.4 L10.8 15.2 M19.4 13.4 L21 15" stroke="#fffdf0" stroke-width=".45" opacity=".7"/>
+  <path d="M7 12.6 H10.2 M7.8 13.8 H9.8 M21.6 12.4 H24.6 M22 13.6 H24.2 M7.2 18.4 H9.6 M22 18.2 H24.6 M22.6 19.4 H24.2" stroke="${ink}" stroke-width=".55" stroke-linecap="round" opacity=".85"/>
+  <path d="M6.4 10.2 l.9 .9 M9 21.4 l.7 -.8 M24.8 10.4 l-.7 .8 M23.4 21.6 l.6 -.6" stroke="#6a3c10" stroke-width=".6" opacity=".55"/>
+  <ellipse cx="26.6" cy="16" rx="3.4" ry="6.3" fill="url(#${id}E)" stroke="#4a2c0a" stroke-width=".9"/>
+  <path d="M26 9.8 C29.4 11.6 29.6 14.8 28 16.4 C29.4 18 28.8 20.4 26.2 22 M26.4 12 C28 13 28 14.6 27 15.6 M26.8 17.6 C28 18.6 27.6 19.8 26.4 20.4" fill="none" stroke="#a87a34" stroke-width=".55"/>
+  <ellipse cx="26.8" cy="16.2" rx="1.1" ry="2.2" fill="#c89a4c" stroke="#8a5e24" stroke-width=".4"/>
+  <path d="M27.6 22.4 C29.6 22.8 30.6 24.4 29.6 25.6 C28.6 25.4 27.8 24.4 27.2 23.4 Z" fill="#f2dc9c" stroke="#4a2c0a" stroke-width=".6" stroke-linejoin="round"/>
+  <path d="M14.4 19.6 L11.4 27.2 L14.2 25.8 L15 28.4 L16.6 20.2 Z" fill="url(#${id}R)" stroke="${ribbonEdge}" stroke-width=".7" stroke-linejoin="round"/>
+  <path d="M17.2 19.8 L20.8 27 L17.8 26 L16.6 28.6 L15.6 20.4 Z" fill="url(#${id}R)" stroke="${ribbonEdge}" stroke-width=".7" stroke-linejoin="round"/>
+  <path d="M13 22.6 L13.8 25 M19 22.6 L18.4 24.8" stroke="${stripe}" stroke-width=".6"/>
+  <path d="M12.6 11.8 C14.8 13.2 17 13.2 19 11.8 L19.4 20.4 C17 19.6 14.6 19.6 12.2 20.4 Z" fill="url(#${id}R)" stroke="${ribbonEdge}" stroke-width=".8" stroke-linejoin="round"/>
+  <path d="M13.6 12.8 L13.4 19.8 M17.8 12.8 L18 19.8" stroke="${stripe}" stroke-width=".55"/>
+  <path d="M12.4 14.2 C14.8 15.4 17 15.4 19.2 14.2 M12.3 17.8 C14.6 19 17 19 19.4 17.8" fill="none" stroke="${ribbonEdge}" stroke-width=".55" opacity=".75"/>
+  <path d="M15.8 19.4 q-3.4 -1.8 -3 1.4 q1.2 1 3 -1.4 M15.8 19.4 q3.4 -1.8 3 1.4 q-1.2 1 -3 -1.4" fill="url(#${id}R)" stroke="${ribbonEdge}" stroke-width=".6" stroke-linejoin="round"/>
+  <path d="M15.8 12.6 L17 13.2 L18.2 13.4 L18.6 14.6 L19.2 15.8 L18.6 17.2 L18.4 18.4 L17 18.6 L15.8 19.4 L14.6 18.6 L13.2 18.4 L13 17.2 L12.4 15.8 L13 14.6 L13.4 13.4 L14.6 13.2 Z" fill="url(#${id}W)" stroke="${waxEdge}" stroke-width=".85" stroke-linejoin="round"/>
+  <circle cx="15.8" cy="16" r="2.7" fill="none" stroke="${waxEdge}" stroke-width=".4" opacity=".65"/>
+  <path d="M14 14.4 q.8 -1 2 -1.2" fill="none" stroke="#fff" stroke-width=".7" stroke-linecap="round" opacity=".8"/>
   <g transform="rotate(38 15.8 16)">${emblem}</g>
 </g>
 ${front}`;
@@ -1033,7 +1032,7 @@ const TRANSFER_SCROLL_ART: Readonly<Record<string, string>> = {
     front: `<path d="M2.4 27.6 L9.6 22.4" stroke="#2c3440" stroke-width="2" stroke-linecap="round"/><path d="M2.4 27.6 L9.6 22.4" stroke="#e8eef6" stroke-width=".9" stroke-linecap="round"/>
 <path d="M10.8 21.6 L8.6 21.8 L9.4 23.6 Z" fill="#e8eef6" stroke="#2c3440" stroke-width=".5" stroke-linejoin="round"/>
 <circle cx="2.6" cy="27.4" r="1.1" fill="#ffd23c" stroke="#6a4204" stroke-width=".5"/>
-<path d="M29 2.4 l.4 1.1 1.1 .4 -1.1 .4 -.4 1.1 -.4 -1.1 -1.1 -.4 1.1 -.4 Z" fill="#fff6c8" opacity=".9"/>`,
+<path d="M29 2.4 l.4 1.1 1.1 .4 -1.1 .4 -.4 1.1 -.4 -1.1 -1.1 -.4 1.1 -.4 Z" fill="#ffd84a" stroke="#7a3a00" stroke-width=".3"/>`,
   }),
   itm_syssysscrtransferawake: tiedScroll('ta', {
     ribbon: ['#c89cff', '#6a38c0'], ribbonEdge: '#34186a', stripe: '#ffe27a', wax: ['#b4c6f6', '#4a5fa8'], waxEdge: '#2a3468', ink: '#7a46c8',
