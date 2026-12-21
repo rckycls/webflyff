@@ -717,3 +717,28 @@ describe('custom (owner 2026-12-20): Create Extreme Armor, many tries from one S
     expect(r.reserved.size).toBe(0);
   });
 });
+
+describe('custom (owner 2026-12-21): Extreme armor goes on to +15, every other piece stops at +10', () => {
+  const setUp = () => {
+    PROPS.set(700, itemProp({ id: 700, kind1: 2, kind2: 7, kind3: 18, part: 2, limitLevel: 120, name: 'Nox Suit', icon: 'items/700.png' }));
+    const r = rig();
+    r.own.inventory!.set(40, { objectId: 40, itemId: 700, count: 1, abilityOption: 11, ultimate: [2029] }); // an EX piece at +11
+    r.own.inventory!.set(41, { objectId: 41, itemId: 700, count: 1, abilityOption: 10 }); // a plain +10 piece
+    const safety = new SmeltSafetyWindow(r.host);
+    safety.open('normal');
+    const goal = () => r.layer.querySelector<HTMLInputElement>('.hud-smelt-safety input')!.value;
+    return { r, safety, goal };
+  };
+
+  it('the goal of an Extreme armor is +15', () => {
+    const { safety, goal } = setUp();
+    safety.take(40);
+    expect(goal()).toBe('15');
+  });
+
+  it('the goal of any other piece stays +10', () => {
+    const { safety, goal } = setUp();
+    safety.take(41);
+    expect(goal()).toBe('10');
+  });
+});

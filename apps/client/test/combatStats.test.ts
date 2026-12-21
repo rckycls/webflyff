@@ -141,3 +141,15 @@ describe('combatStats: V15\'s formulas', () => {
     expect(combatStats(VAGRANT, 15, 16, (dst) => params.get(dst) ?? 0).evasion).toBe(20);
   });
 });
+
+describe('custom (owner 2026-12-21): the set bonus stops at +10 for an Extreme armor of +11 to +15', () => {
+  it('a set of +15 gives the +10 row, and the lowest piece still decides', () => {
+    const ten = wornGearParams(fourPieces(10, 10, 10, 10), DATA);
+    const fifteen = wornGearParams(fourPieces(15, 15, 15, 15), DATA);
+    expect([Dst.ADJ_HITRATE, Dst.BLOCK_MELEE, Dst.HP_MAX_RATE, Dst.STR].map((dst) => fifteen.get(dst)))
+      .toEqual([Dst.ADJ_HITRATE, Dst.BLOCK_MELEE, Dst.HP_MAX_RATE, Dst.STR].map((dst) => ten.get(dst)));
+    expect(fifteen.get(Dst.ADJ_HITRATE)).toBe(225);
+    const mixed = wornGearParams(fourPieces(15, 12, 14, 11), DATA);
+    expect(mixed.get(Dst.ADJ_HITRATE)).toBe(225);
+  });
+});

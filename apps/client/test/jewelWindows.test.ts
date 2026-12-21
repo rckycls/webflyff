@@ -289,3 +289,39 @@ describe('custom (owner 2026-12-20): Jewel Setting takes Extreme Armor', () => {
     expect(r.windows.setting.state.weapon).toBeNull();
   });
 });
+
+describe('custom (owner 2026-12-21): an Extreme armor of +11 to +15, and its second slot', () => {
+  const suit = itemProp({ id: 700, kind1: 2, kind2: 10, kind3: 18, name: 'Suit 120', limitLevel: 120 });
+  const setUp = () => {
+    const r = rig();
+    for (const prop of [suit, itemProp({ id: 2029, kind1: 4, name: 'Diamond' })]) PROPS.set(prop.id, prop);
+    const give = (objectId: number, itemId: number, abilityOption = 0, ultimate: number[] = []) =>
+      r.own.inventory!.set(objectId, { objectId, itemId, count: 1, abilityOption, ultimate });
+    give(20, 700, 12, [2029]); // +12, its slot is full
+    give(21, 700, 15, [2029, 0]); // +15, the second slot is open
+    give(22, 700, 15, [0, 0]);
+    give(24, 2029);
+    r.windows.setting.open();
+    return r;
+  };
+
+  it('an Extreme armor of +12 goes in; its one slot is full, so no jewel is usable', () => {
+    const r = setUp();
+    expect(r.windows.tapItem(20)).toBe(true);
+    expect(r.windows.setting.state).toMatchObject({ weapon: 20, jewels: [2029], usable: -1 });
+  });
+
+  it('at +15 the second slot is the usable one', () => {
+    const r = setUp();
+    expect(r.windows.tapItem(21)).toBe(true);
+    expect(r.windows.setting.state).toMatchObject({ weapon: 21, jewels: [2029, 0], usable: 1 });
+    r.windows.tapItem(24);
+    expect(r.windows.setting.state.jewel).toBe(24);
+  });
+
+  it('a +15 piece with both slots empty fills the first', () => {
+    const r = setUp();
+    r.windows.tapItem(22);
+    expect(r.windows.setting.state).toMatchObject({ weapon: 22, jewels: [0, 0], usable: 0 });
+  });
+});

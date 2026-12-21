@@ -145,3 +145,12 @@ describe('SetItemGlows', () => {
     expect(effects[0]!.place()).toBeNull();
   });
 });
+
+describe('custom (owner 2026-12-21): the glow stops at +10 for an Extreme armor of +11 to +15', () => {
+  it('a set of +15 draws as +10, and the lowest piece still decides', () => {
+    expect(setItemLevel([15, 15, 15, 15])).toBe(10);
+    expect(setItemLevel([15, 12, 11, 13])).toBe(10);
+    expect(setItemLevel([15, 7, 12, 13])).toBe(7);
+    expect(setItemPoints(setItemLevel([15, 15, 15, 15]))).toEqual(setItemPoints(10));
+  });
+});

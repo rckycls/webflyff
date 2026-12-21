@@ -24,7 +24,7 @@ import { slotTooltip } from './npcWindowKit';
 import { MAX_PIERCING_WING_CAPE, isWingCapeId } from './wingCards';
 import { GREATER_SMELT } from './newScrolls';
 import { safeTries, upgradeSpeed } from './upgradeItems';
-import { SHINING_ORICALKUM, exGem, isExArmor, isExPiece, OBSIDIAN } from './exArmorRules'; // custom (owner 2026-12-20)
+import { SHINING_ORICALKUM, exGem, exMaxOption, isExArmor, isExPiece, OBSIDIAN } from './exArmorRules'; // custom (owner 2026-12-20)
 
 const NULL_ID = 0xffffffff;
 /** The Moonstones (II_GEN_MAT_MOONSTONE, _1), the Sunstones (ORICHALCUM01, _1), Shining Oricalkum (ORICHALCUM02). */
@@ -926,7 +926,10 @@ export class SmeltSafetyWindow {
       if (prop !== undefined && isWingCapeId(prop.id)) return MAX_PIERCING_WING_CAPE; // 2026-11-26 (wing cape cards)
       return prop?.kind3 === IK3_SUIT ? MAX_PIERCING_SUIT : MAX_PIERCING_WEAPON;
     }
-    return 10;
+    // custom (owner 2026-12-21, "EX up to +15"): an Extreme armor goes on to +15, every other piece stops at +10
+    const item = this.target === null ? undefined : this.host.own()?.inventory?.get(this.target);
+    const target = this.targetProp();
+    return item !== undefined && target !== undefined ? exMaxOption(item, target) : 10;
   }
 
   private acceptsTarget(prop: WebItemProp): boolean {

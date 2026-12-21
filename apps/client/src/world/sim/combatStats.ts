@@ -134,7 +134,8 @@ export function wornGearParams(worn: ReadonlyArray<InventoryItem | undefined>, d
       n = live(piece) ? Math.min(n, piece.abilityOption ?? 0) : 0;
       if (n === 0) break;
     }
-    const row = n >= 1 && n <= SET_ENCHANT.length ? SET_ENCHANT[n - 1] : undefined;
+    n = Math.min(n, SET_ENCHANT.length); // custom (owner 2026-12-21): the set bonus stops at +10 for an EX +11 to +15
+    const row = n >= 1 ? SET_ENCHANT[n - 1] : undefined;
     if (row !== undefined) {
       const [hit, block, hpRate, magic, stats] = row;
       if (hit !== 0) put(Dst.ADJ_HITRATE, hit);

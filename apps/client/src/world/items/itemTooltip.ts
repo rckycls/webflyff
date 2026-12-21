@@ -666,7 +666,9 @@ ${dstName(dst)}+${value}${ADDED_OPT_RATES.has(dst) ? '%' : ''}`, ADDED_OPT);
     const ultimate = prop.referStat1 === 2 && (prop.kind2 === IK2_WEAPON_DIRECT || prop.kind2 === IK2_WEAPON_MAGIC);
     const upOption = ultimate ? 10 : option;
     const column = EXP_UP_COLUMN.get(prop.kind3);
-    const up = column === undefined || upOption <= 0 || upOption > 10 ? 0 : EXP_UP_ITEM[Math.min(column, 1)]![upOption]!;
+    // custom (owner 2026-12-21, "EX up to +15"): +11 to +15 add 2 percent a step over +10 (CProject::GetExpUpItem)
+    const up = column === undefined || upOption <= 0 || upOption > 15 ? 0
+      : EXP_UP_ITEM[Math.min(column, 1)]![Math.min(upOption, 10)]! + Math.max(upOption - 10, 0) * 2;
     const f = (flag & FLAG_EXPIRED) !== 0 ? 0 : Math.fround(Math.fround(100 + up) / 100);
     const bonus = option > 0 ? Math.trunc(Math.pow(option, 1.5)) : 0;
     const min = Math.trunc(Math.fround(prop.abilityMin * f)) + bonus;
@@ -684,7 +686,8 @@ ${dstName(dst)}+${value}${ADDED_OPT_RATES.has(dst) ? '%' : ''}`, ADDED_OPT);
       || !(SET_ENCHANT_PARTS as readonly number[]).includes(prop.part)) return;
     let n = Infinity;
     for (const part of SET_ENCHANT_PARTS) n = Math.min(n, ctx.worn?.(part)?.abilityOption ?? 0);
-    if (!(n > 0 && n <= 10)) return;
+    if (!(n > 0)) return;
+    n = Math.min(n, SET_ENCHANT.length); // custom (owner 2026-12-21): the set bonus stops at +10 for an EX +11 to +15
     const [hit, block, hp, magic, stats] = SET_ENCHANT[n - 1]!;
     if (hit > 0) put(`\n${text('TID_TOOLTIP_HITRATE')}+${hit}%`, GENERAL);
     if (block > 0) put(`\n${text('TID_GAME_TOOLTIPBLOCKRATE')}+${block}%`, GENERAL);
