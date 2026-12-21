@@ -348,6 +348,7 @@ import { WeaponGlows, weaponOption } from './render/weaponGlow';
 import { SET_PARTS, SetItemGlows, setItemLevel } from './render/setItemGlow';
 import type { SetMover } from './render/setItemGlow';
 import { NO_WING_GLOW, isWingCapeId, wingGlowFromOption, wingGlowOf } from './items/wingCards';
+import { isBearDollId } from './items/cfCapes';
 import type { WingGlowLevel } from './items/wingCards';
 import { ParticleLayer } from './render/ParticleLayer';
 import { PetParticles, createPetParticle } from './pets/petParticles';
@@ -1406,6 +1407,7 @@ export class WorldScreen {
       // 2026-11-17 (shout bubble): the balloons over the heads
       bubbles: () => this.speechBubbles?.list() ?? [],
       wingCapes: () => this.views?.wingCapes() ?? [], // 2026-11-17
+      dollGlows: () => this.views?.dollGlows() ?? [], // 2026-12-21
       // 2026-11-18 (ground mount): the mounted players, their wolves drawn or not, and their run
       mounts: () => [...(this.world?.movers.values() ?? [])].flatMap((m) => (mountItemOf(m.buffs) !== null ? [{
         objectId: m.objectId, drawn: this.views?.mounted().includes(m.objectId) === true, speed: m.act.body.speed,
@@ -2208,6 +2210,7 @@ export class WorldScreen {
           return board ? loadBoardMountModel(services, board)() : loadMountModel(services)();
         },
         wingGlowOf: (mover) => this.wingGlowOfMover(mover), // 2026-11-26 (wing cape cards)
+        dollGlowOf: (mover) => this.wingGlowOfMover(mover, isBearDollId), // 2026-12-21: the Bear Dolls' charm
         rebornSkinOf: (mover) => this.world?.rebornLookOf(mover) ?? null, // Pet Rebirth
         // custom (owner 2026-12-21): MI_WORLDBOSS 1348 and MI_WORLDBOSS_MINION 1349; `__bbBossSkin` (index to strength) is the preview test's own
         worldBossSkinOf: (mover) => (globalThis as { __bbBossSkin?: Record<number, number> }).__bbBossSkin?.[mover.added.index] ?? (mover.added.index === 1348 ? 1 : mover.added.index === 1349 ? 0.6 : null),
@@ -4570,17 +4573,17 @@ export class WorldScreen {
    * player's from the cape's `m_aEquipInfo[PARTS_CLOAK].nOption` (bits 8-15, `wingGlowFromOption`); none while
    * invisible, as the weapons' glow.
    */
-  private wingGlowOfMover(mover: Mover): WingGlowLevel {
+  private wingGlowOfMover(mover: Mover, accepts: (itemId: number) => boolean = isWingCapeId): WingGlowLevel {
     const player = mover.added.player;
     if (player === undefined || isInvisible(mover)) return NO_WING_GLOW; // 2026-12-03 (skill-states): Dark Illusion too
     // 2026-11-27 (display-options): the Video page's Item effect checks: none of the wisps is then stepped or drawn
     if (!(mover.isSelf ? this.gameOptions.myItemGlow : this.gameOptions.othersItemGlow)) return NO_WING_GLOW;
     if (mover.isSelf) {
       const item = this.own?.inventory?.get(this.own.equipmentObjectIds[PARTS_CLOAK] ?? NULL_ID);
-      return item !== undefined && isWingCapeId(item.itemId) ? wingGlowOf(item.piercing ?? []) : NO_WING_GLOW;
+      return item !== undefined && accepts(item.itemId) ? wingGlowOf(item.piercing ?? []) : NO_WING_GLOW;
     }
     const worn = player.worn.find((w) => w.part === PARTS_CLOAK);
-    return worn !== undefined && isWingCapeId(worn.itemId) ? wingGlowFromOption(worn.option ?? 0) : NO_WING_GLOW;
+    return worn !== undefined && accepts(worn.itemId) ? wingGlowFromOption(worn.option ?? 0) : NO_WING_GLOW;
   }
 
   /**

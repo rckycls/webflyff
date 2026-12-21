@@ -79,6 +79,11 @@ export const CF_CAPES: readonly CfCape[] = ROWS.map(([name, male, female], i) =>
 
 export const isCfCapeId = (item: number): boolean => item >= CF_CAPE_FIRST && item < CF_CAPE_FIRST + CF_CAPES.length;
 
+/** Custom (owner 2026-12-21): the nine Bear Dolls (rows 10 to 18, 20409 to 20417), which show the cards in them as a charm (render/dollGlow.ts). */
+export const BEAR_DOLL_FIRST = CF_CAPE_FIRST + 9;
+export const BEAR_DOLL_LAST = CF_CAPE_FIRST + 17;
+export const isBearDollId = (item: number): boolean => item >= BEAR_DOLL_FIRST && item <= BEAR_DOLL_LAST;
+
 /** A wing cape's row (`II_ARM_S_CLO_WING_*`: a cloak of level 5, all stats +10) with no flying wings of its own. */
 const propOf = (cape: CfCape): WebItemProp => ({
   id: cape.item,

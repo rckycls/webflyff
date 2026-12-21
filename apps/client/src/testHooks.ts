@@ -131,6 +131,8 @@ export interface ClientHooks {
     objectId: number; itemId: number; drawn: boolean; playing: 'idle' | 'flap' | 'stand' | 'walk' | null;
     glow: { count: number; mix: readonly number[] }; wisps: number; points: number;
   }>;
+  /** 2026-12-21 (Bear Doll charm): each mover with one: its cards and kinds, the motes floating and the points they draw. */
+  dollGlows?(): Array<{ objectId: number; glow: { count: number; mix: readonly number[] }; motes: number; points: number }>;
   /**
    * 2026-11-18 (ground mount): each player with the mount's buff: whether its wolf is drawn under it, and its run a step
    * (the rules' `body.speed`).
@@ -199,6 +201,7 @@ export function createClientHooks(): ClientHooks {
     looks: () => current().looks?.() ?? [], // 2026-11-15
     bubbles: () => current().bubbles?.() ?? [], // 2026-11-17
     wingCapes: () => current().wingCapes?.() ?? [], // 2026-11-17
+    dollGlows: () => current().dollGlows?.() ?? [], // 2026-12-21
     mounts: () => current().mounts?.() ?? [], // 2026-11-18
     water: () => current().water?.() ?? [], // 2026-11-19
     display: () => current().display?.() ?? null, // 2026-11-27

@@ -53,6 +53,7 @@ import type { SparkInfo, SparkUniforms } from './sparks';
 import { playWing } from './wingCapes';
 import type { WingMotion, WingPlaying } from './wingCapes';
 import { NO_WING_GLOW } from '../items/wingCards';
+import { DollGlow } from './dollGlow'; // custom (owner 2026-12-21): the Bear Dolls' charm
 import type { SetBones } from './setItemGlow';
 import type { WingGlowLevel } from '../items/wingCards';
 
@@ -240,6 +241,8 @@ interface View {
    */
   culled: boolean;
   owedDt: number;
+  /** Custom (owner 2026-12-21): its Bear Doll's charm, made when the doll first holds a card. */
+  doll?: DollGlow;
   /** `cull`'s distance (squared, metres) from the camera's focus, this frame. */
   rank: number;
 }
@@ -313,6 +316,8 @@ export interface MoverViewsOptions {
    * `items/wingCards.ts`); none without it.
    */
   wingGlowOf?: (mover: Mover) => WingGlowLevel;
+  /** Custom (owner 2026-12-21): the cards in a mover's Bear Doll cape (the charm of hearts and paws, `render/dollGlow.ts`); none without it. */
+  dollGlowOf?: (mover: Mover) => WingGlowLevel;
   /** Pet Rebirth: the new shades a reborn pet's mover wears (`render/rebornSkin.ts`); null or without it none. */
   rebornSkinOf?: (mover: Mover) => RebornLook | null;
   /** custom (owner 2026-12-21): the World Boss's skin and how strong (1 the boss, 0.6 a minion); null or without it none. */
@@ -503,6 +508,7 @@ export class MoverViews {
       // 2026-11-05: a wing flaps: its stand motion, its walk while the thrust is on (WingMotionSetting, Mover.cpp:10704-10738)
       this.flapWing(view, dt);
       this.flapWingCape(view, dt);
+      this.stepDollGlow(view, dt);
       this.drawMount(view, dt); // 2026-11-18 (ground mount)
       // after the frame's pose: CModelObject::Render animates m_mUpdateBone before the ride is drawn (MoverRender.cpp:572, :651)
       this.raiseRide(view);
@@ -1080,6 +1086,16 @@ export class MoverViews {
    * motion, their walk while the wearer walks or runs (OBJSTA_FMOVE, OBJSTA_BMOVE). While the wearer flies they are not
    * drawn (the owner's rule: a flier's own ride is on the back then).
    */
+  private stepDollGlow(view: View, dt: number): void {
+    const level = this.options.dollGlowOf?.(view.mover) ?? NO_WING_GLOW;
+    if (view.doll === undefined) {
+      if (level.count === 0) return;
+      view.doll = new DollGlow(view.holder);
+    }
+    view.doll.set(level);
+    view.doll.step(dt);
+  }
+
   private flapWingCape(view: View, dt: number): void {
     const act = view.mover.act;
     const flying = (act.stateFlag & ObjStaF.FLY) !== 0;
@@ -1196,6 +1212,12 @@ export class MoverViews {
           wisps: held.glow?.wispCount ?? 0, points: held.glow?.pointCount ?? 0,
         }]
         : []));
+  }
+
+  /** Custom (owner 2026-12-21, for the tests): the Bear Doll charms on the movers' backs, with their motes and the points they draw. */
+  dollGlows(): Array<{ objectId: number; glow: WingGlowLevel; motes: number; points: number }> {
+    return [...this.views.values()].flatMap((view) => view.doll === undefined ? []
+      : [{ objectId: view.mover.objectId, glow: view.doll.current, motes: view.doll.moteCount, points: view.doll.pointCount }]);
   }
 
   /** The movers with views, by object id. */
@@ -1364,6 +1386,8 @@ export class MoverViews {
 
   private drop(view: View): void {
     view.gone = true;
+    view.doll?.release();
+    view.doll = undefined;
     this.dropRide(view);
     this.dropMount(view);
     this.views.delete(view.mover.objectId);
