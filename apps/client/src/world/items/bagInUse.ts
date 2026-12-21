@@ -9,13 +9,24 @@ export interface BagPets {
   visPetSlot: number | null;
 }
 
-/** Whether the bag item `id` is in use: the ticket in use, the summoned raised pet's item or the active looter pet's. */
-export function bagInUse(id: number, own: BagPets | undefined, ticket: number | null): boolean {
-  if (id === ticket) return true;
+/**
+ * Custom (owner 2026-12-22, "mounts ... not faded in inventory"): the bag object id of the mount worn right now, null for
+ * none. `mountItem` is the item id of the ground mount whose buff the player has (`mountItemOf`).
+ */
+export function mountSlotInUse(items: Iterable<{ objectId: number; itemId: number }>, mountItem: number | null): number | null {
+  if (mountItem === null) return null;
+  let found: number | null = null;
+  for (const item of items) if (item.itemId === mountItem && (found === null || item.objectId < found)) found = item.objectId;
+  return found;
+}
+
+/** Whether the bag item `id` is in use: the ticket in use, the summoned raised pet's item, the active looter pet's or the worn mount's. */
+export function bagInUse(id: number, own: BagPets | undefined, ticket: number | null, mountSlot: number | null = null): boolean {
+  if (id === ticket || (mountSlot !== null && id === mountSlot)) return true;
   return own !== undefined && (id === own.petSlot || id === own.visPetSlot);
 }
 
 /** What the bag's faded pets hang on: a new key when either pet comes or goes, so the bag is drawn again. */
-export function bagInUseKey(own: BagPets | undefined): string {
-  return `${own?.petSlot ?? ''}/${own?.visPetSlot ?? ''}`;
+export function bagInUseKey(own: BagPets | undefined, mountSlot: number | null = null): string {
+  return `${own?.petSlot ?? ''}/${own?.visPetSlot ?? ''}/${mountSlot ?? ''}`;
 }

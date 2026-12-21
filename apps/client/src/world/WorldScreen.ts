@@ -161,7 +161,7 @@ import { PhoneItemCard } from './hud/phoneItemCard';
 import type { CardButton } from './hud/phoneItemCard';
 import type { TooltipContext } from './items/itemTooltip';
 import { TaxBook, tooltipTax } from './items/tax'; // 2026-11-15, item tooltip gaps
-import { bagInUse, bagInUseKey } from './items/bagInUse'; // custom (owner 2026-12-19): the active looter pet faded
+import { bagInUse, bagInUseKey, mountSlotInUse } from './items/bagInUse'; // custom (owner 2026-12-19): the active looter pet faded
 import { InventoryWindow, LOCKED_ITEM_TEXT, isItemLocked } from './hud/inventoryWindow';
 import { VipBagUsesLeft } from './hud/vipBagUses';
 import { ChatWindow } from './hud/chatWindow';
@@ -826,6 +826,8 @@ export class WorldScreen {
   private lastTagCheck = 0;
   /** 2026-11-05: the ticket in use (`CMover::GetTicket`), drawn faded in the bag. */
   private ticketInUse: number | null = null;
+  /** Custom (owner 2026-12-22): the worn mount's bag object id, drawn faded like the ticket in use. */
+  private mountSlot: number | null = null;
   /**
    * 2026-11-09 (pets R2): the summoned raised pet's bag slot the bag was last drawn with (`GetPetId()`, drawn faded); custom
    * (owner 2026-12-19): with the active looter pet's (`bagInUseKey`).
@@ -3090,7 +3092,7 @@ export class WorldScreen {
       reservedCount: (id) => (this.bagDieFlag ? this.bagReserved.get(id) ?? 0 : 0) + this.tradeExtraShown(id),
       // 2026-11-09 (pets R2): and the summoned raised pet's item (`g_pPlayer->GetPetId()`, WndItemCtrl.cpp:472-487); custom
       // (owner 2026-12-19): and the active looter pet's (`visPetSlot`)
-      inUse: (id) => bagInUse(id, this.own, this.ticketInUse),
+      inUse: (id) => bagInUse(id, this.own, this.ticketInUse, this.mountSlot),
       hammer: () => this.upgrade?.active === true,
       // 2026-11-09 (pets R2): the own buffs, for the feed pocket's tooltip (PutPetFeedPocket)
       hasBuff: (buffType, id) => this.world?.self()?.buffs.list(this.world.nowMs())
@@ -4027,7 +4029,7 @@ export class WorldScreen {
       this.teleportWindow.element, // custom (owner 2026-11-19)
       ...this.dungeonHud.elements, // custom (owner 2026-12-01)
       (this.clearBanner = new ClearBanner()).element, // custom (owner 2026-12-17)
-      (this.bossStats = new WorldBossStatsWindow(document, () => this.entry.character.name)).element, // custom (owner 2026-12-21): the World Boss's stats
+      (this.bossStats = new WorldBossStatsWindow(this.hudArt!, () => this.entry.character.name)).element, // custom (owner 2026-12-21): the World Boss's stats
       ...this.arenaSix().windowElements, // custom (owner 2026-12-17): the Arena 6v6 window and popups
       this.advanceAssistWindow.frame.element, // custom (owner 2026-12-02)
       this.assistCostConfirm.element, // custom (owner 2026-12-08): over the Assist window
@@ -5837,7 +5839,9 @@ this.follow(world, stage);
     // 2026-12-08 (owner): the Item Time window's rows and times, while it is open (CWndCommItemCtrl::OnDraw)
     if (slow && this.itemTimeWindow?.isOpen === true) this.itemTimeWindow.update(this.itemTimeState(self?.buffs.list(buffNow) ?? [], ticket));
     // 2026-11-09 (pets R2): the summoned raised pet's item, drawn faded, likewise; custom (owner 2026-12-19): and the looter pet's
-    const petSlot = bagInUseKey(this.own);
+    // custom (owner 2026-12-22): and the worn mount's (the server's buff of the mount item; the cast has not ended yet: not faded)
+    if (slow) this.mountSlot = this.own?.inventory && self !== undefined ? mountSlotInUse(this.own.inventory.values(), mountItemOf(self.buffs)) : null;
+    const petSlot = bagInUseKey(this.own, this.mountSlot);
     if (petSlot !== this.bagPetSlot) {
       this.bagPetSlot = petSlot;
       if (this.own) this.inventoryWindow?.update(this.own, true);

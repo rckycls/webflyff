@@ -7834,35 +7834,32 @@ button.hud-card-action > span { white-space: nowrap; }
 button.hud-card-action:active:not(:disabled) > img { transform: scale(0.88); }
 .inventory-details-actions:has(> .hud-card-action) { flex: 1 0 100%; justify-content: space-evenly; gap: 6px 0; }
 
-/* custom (owner 2026-12-21): the World Boss's Damage Stats window, top right (worldBossStats.ts) */
-.hud-wb-stats {
-  position: absolute; top: 150px; right: 8px; width: 270px; box-sizing: border-box; padding: 6px 8px 7px; pointer-events: none;
-  background: linear-gradient(180deg, rgba(34, 18, 6, .86), rgba(14, 8, 3, .88)); border: 1px solid rgba(255, 200, 80, .55); border-radius: 7px;
-  box-shadow: 0 0 10px rgba(0, 0, 0, .7), inset 0 0 6px rgba(255, 190, 60, .12); color: #f3e7cc;
-  font: 600 11px/1.3 Verdana, Geneva, Tahoma, sans-serif; text-shadow: 0 1px 2px #000;
-}
-.hud-wb-stats[hidden] { display: none; }
-.hud-wb-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
-.hud-wb-title { color: #ffd54a; font-size: 13px; font-weight: 900; letter-spacing: .3px; text-shadow: 0 0 8px rgba(255, 190, 40, .7), 0 1px 0 #000; }
-.hud-wb-time { color: #9fe0ff; font-variant-numeric: tabular-nums; }
-.hud-wb-gauge { position: relative; height: 14px; margin-bottom: 5px; background: rgba(0, 0, 0, .65); border: 1px solid rgba(255, 255, 255, .22); border-radius: 4px; overflow: hidden; }
-.hud-wb-gauge-fill { position: absolute; inset: 0 auto 0 0; background: linear-gradient(180deg, #ff6a4d, #b3200f); transition: width .6s linear; }
-.hud-wb-gauge-text { position: absolute; inset: 0; text-align: center; font-size: 10px; line-height: 14px; }
-.hud-wb-rows { display: flex; flex-direction: column; gap: 1px; }
-.hud-wb-row { position: relative; display: grid; grid-template-columns: 16px 1fr auto auto 34px; gap: 4px; align-items: center; padding: 1px 4px; border-radius: 3px; overflow: hidden; font-variant-numeric: tabular-nums; }
-.hud-wb-row-bar { position: absolute; inset: 0 auto 0 0; background: rgba(255, 170, 40, .26); z-index: 0; }
-.hud-wb-row > :not(.hud-wb-row-bar) { position: relative; z-index: 1; white-space: nowrap; }
-.hud-wb-row[data-top='1'] .hud-wb-row-bar { background: rgba(255, 213, 74, .5); }
-.hud-wb-row[data-top='2'] .hud-wb-row-bar { background: rgba(205, 215, 230, .4); }
-.hud-wb-row[data-top='3'] .hud-wb-row-bar { background: rgba(214, 145, 80, .42); }
-.hud-wb-row.is-me { outline: 1px solid rgba(120, 220, 255, .85); }
-.hud-wb-rank { color: #ffd54a; text-align: right; }
+/* custom (owner 2026-12-21): the World Boss's Damage Stats window (worldBossStats.ts), 2026-12-22 in Neuz's tiled frame:
+   black words on the window, a status gauge for the HP, the list in a list box's tiles, the own line in the own blue */
+.hud-wb-stats .hud-window-body { color: #000; font: 11px/13px Verdana, Tahoma, sans-serif; font-variant-numeric: tabular-nums; }
+.hud-wb-head { display: flex; justify-content: space-between; align-items: baseline; height: 16px; padding: 0 4px; }
+.hud-wb-title { font-weight: bold; color: #000080; }
+.hud-wb-time { color: #000; }
+.hud-wb-gauge { position: relative; height: 12px; margin: 0 4px 4px; }
+.hud-wb-gauge > .hud-gauge { left: 0; top: 0; }
+.hud-wb-gauge-text { position: absolute; inset: 0; text-align: center; font-size: 10px; line-height: 12px; color: #fff; text-shadow: 1px 1px #000, -1px 0 #000, 0 -1px #000; }
+.hud-wb-cols, .hud-wb-row { display: grid; grid-template-columns: 16px 1fr 50px 42px 32px; gap: 4px; align-items: center; }
+.hud-wb-cols { height: 14px; padding: 0 9px; color: #606060; font-size: 10px; font-weight: bold; }
+.hud-wb-list { position: relative; height: 162px; margin: 0 4px; }
+.hud-wb-list > .hud-edit-tiles { position: absolute; left: 0; top: 0; }
+.hud-wb-rows { position: absolute; left: 4px; right: 4px; top: 6px; display: flex; flex-direction: column; }
+.hud-wb-row { position: relative; height: 15px; padding: 0 1px; }
+.hud-wb-row-bar { position: absolute; left: 0; top: 1px; bottom: 1px; background: rgba(90, 140, 220, .22); }
+.hud-wb-row > :not(.hud-wb-row-bar) { position: relative; white-space: nowrap; }
+.hud-wb-row[data-top] .hud-wb-rank, .hud-wb-row[data-top] .hud-wb-name { font-weight: bold; }
+.hud-wb-row[data-top='1'] .hud-wb-row-bar { background: rgba(255, 190, 0, .38); }
+.hud-wb-row[data-top='2'] .hud-wb-row-bar { background: rgba(120, 140, 170, .32); }
+.hud-wb-row[data-top='3'] .hud-wb-row-bar { background: rgba(200, 120, 50, .3); }
+.hud-wb-row.is-me { color: #0000ff; font-weight: bold; }
+.hud-wb-rank, .hud-wb-dmg, .hud-wb-dps, .hud-wb-pct { text-align: right; }
 .hud-wb-name { overflow: hidden; text-overflow: ellipsis; }
-.hud-wb-dmg { color: #fff; font-weight: 800; text-align: right; }
-.hud-wb-dps { color: #a8d4ff; font-size: 10px; text-align: right; min-width: 38px; }
-.hud-wb-pct { color: #ffcf9a; font-size: 10px; text-align: right; }
-.hud-wb-mine { margin-top: 4px; padding: 2px 4px; border-top: 1px solid rgba(255, 255, 255, .2); color: #8fe3ff; font-variant-numeric: tabular-nums; }
-@media (max-width: 1600px) and (pointer: coarse) { .hud-wb-stats { top: 70px; right: 4px; width: 200px; padding: 3px 5px; font-size: 8px; } .hud-wb-title { font-size: 9px; } .hud-wb-gauge { height: 10px; } .hud-wb-gauge-text { font-size: 7px; line-height: 10px; } .hud-wb-dps, .hud-wb-pct { font-size: 7px; } .hud-wb-row { grid-template-columns: 12px 1fr auto auto 26px; gap: 3px; } }
+.hud-wb-stats[data-collapsed] :is(.hud-wb-cols, .hud-wb-list, .hud-wb-mine) { display: none; }
+.hud-wb-mine { height: 16px; padding: 2px 9px 0; color: #0000ff; font-weight: bold; white-space: nowrap; }
 
 /* custom (owner 2026-12-21): the Badges window (hud/badgeWindow.ts) */
 .hud-badges .badge-list { display: flex; flex-direction: column; gap: 4px; }
