@@ -43,3 +43,16 @@ describe('an Extreme armor\'s tooltip', () => {
     }
   });
 });
+
+// custom (owner 2026-12-21, "EX up to +15"): the tag and the slots stay on from +10 up to +15; a +15 piece has two
+describe('an Extreme armor of +11 to +15\'s tooltip', () => {
+  const suit = itemProp({ id: 700, kind1: 2, kind2: 10, kind3: 18, name: 'Nox Suit', endurance: 100 });
+  const tip = (abilityOption: number, ultimate: number[]) =>
+    createItemDetails(document, art, data, { objectId: 1, itemId: 700, count: 1, abilityOption, ultimate }, suit, { flag: 'other', viewer: null });
+
+  it('has the EX tag and its slot at +12, and two sockets at +15', () => {
+    expect(tip(12, [0]).querySelector('.hud-item-tooltip-ultimate')).not.toBeNull();
+    expect(tip(12, [0]).querySelectorAll('.hud-item-tooltip-socket')).toHaveLength(1);
+    expect(tip(15, [0, 0]).querySelectorAll('.hud-item-tooltip-socket')).toHaveLength(2);
+  });
+});

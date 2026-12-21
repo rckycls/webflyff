@@ -42,6 +42,14 @@ export function withObsidian(props: Map<number, WebItemProp>): Map<number, WebIt
 export const isExArmor = (item: InventoryItem, prop: WebItemProp): boolean =>
   prop.kind1 === IK1_ARMOR && (item.ultimate?.length ?? 0) > 0;
 
-/** Whether the EX tag and the slot show: an Extreme piece at +10. */
+/** Whether the EX tag and the slot show: an Extreme piece from +10 (custom, owner 2026-12-21: it goes on to +15). */
 export const showsExSlot = (item: InventoryItem, prop: WebItemProp): boolean =>
-  isExArmor(item, prop) && item.abilityOption === 10;
+  isExArmor(item, prop) && (item.abilityOption ?? 0) >= 10;
+
+/**
+ * Custom (owner 2026-12-21, "EX up to +15"): an Extreme piece goes on from +10 to +15, every other piece stops at +10
+ * (the World's `ExArmorMaxOption`, Source/_Common/ExArmorRules.h). The second jewel slot opens at +15.
+ */
+export const EX_PLAIN_MAX = 10;
+export const EX_MAX_OPTION = 15;
+export const exMaxOption = (item: InventoryItem, prop: WebItemProp): number => (isExArmor(item, prop) ? EX_MAX_OPTION : EX_PLAIN_MAX);
