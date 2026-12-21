@@ -24,7 +24,7 @@ describe('Advance Assist (custom, owner 2026-12-02)', () => {
     expect(assistNoteText(15 | (10 << 8))).toBe('Summon is not allowed here (a PvP area).');
     expect(assistNoteText(21 | (4 << 8))).toBe('Your Assist was left behind (a party quest dungeon).');
     // custom (owner 2026-12-12): the main could not pay EX Floor 1's fee for its Assist
-    expect(assistNoteText(21 | (12 << 8))).toBe('Your Assist was left behind (EX Floor 1 costs you another 10,000,000 penya for your Assist).');
+    expect(assistNoteText(21 | (12 << 8))).toBe('Your Assist was left behind (EX Floor 1 costs you another 10,000,000 penya for your Assist (EX Floor 2: 20,000,000)).');
     expect(assistNoteText(22)).toBe('Your Assist died and went back to town. Summon it when ready.');
     expect(assistNoteText(0)).toBeNull();
     expect(assistNoteText(99)).toBeNull();

@@ -4,6 +4,10 @@ import { MAIL_DRAG, MAIL_PENYA_DRAG } from './hud/post/postWindows';
 import { MailNotice } from './hud/mailNotice';
 import { parseClearNotice, clearNoticeText, parsePlatinumNotice, platinumNoticeText, parseCaseNotice, caseNoticeText } from './hud/clearNotice'; // custom (owner 2026-12-17)
 import { ClearBanner } from './hud/clearBanner';
+import { BadgeWindow } from './hud/badgeWindow'; // custom (owner 2026-12-21): the badge drawer
+import { BadgeFeed, shownBadge } from './hud/worldBossMarksFeed';
+import type { TagBadge } from './hud/worldBossMarksFeed';
+import { BOSS_TIER_COLORS, BossStatsFeed, WorldBossStatsWindow, bossGiftText, bossNoticeText, isBossDataLine, parseBossCue, parseBossGift, parseBossNotice } from './hud/worldBossStats'; // custom (owner 2026-12-21): the World Boss
 import { BankHud } from './bank/bankHud';
 import { GuildBankHud } from './guildBank/guildBankHud';
 import { HousingHud } from './housing/housingHud'; // 2026-11-15 (housing)
@@ -289,7 +293,7 @@ import type { DungeonWall } from '@flyffweb/protocol';
 import { NO_GOAL, NO_WALLS, activeGoal, goalStateOf, wallGround } from './dungeon/dungeonGoal';
 import { buildDungeonMap } from './dungeon/dungeonMap';
 import { RUN_DUNGEON_LIGHT, RUN_DUNGEON_WORLD } from './dungeon/dungeonData'; // custom (owner 2026-12-08): Dark Ivillis darker
-import { EX_FLOOR_WORLD } from './dungeon/exFloorData'; // custom (owner 2026-12-12): EX Floor 1 in its own warm light
+import { EX_FLOOR_WORLDS } from './dungeon/exFloorData'; // custom (owner 2026-12-12): EX Floor 1 in its own warm light; 2026-12-21: and EX Floor 2 in its own white-gold light
 import type { DungeonGoalState } from './dungeon/dungeonGoal';
 import { DungeonBarriers } from './dungeon/dungeonBarriers';
 import { WeaponSmoke } from './render/weaponSmoke';
@@ -420,7 +424,7 @@ import { guildLine, nameShown, nameTagOf } from './render/nameTags';
 import { GuildCombatBook } from './guildCombat/guildCombatBook';
 import { GuildCombatHud } from './guildCombat/guildCombatHud';
 import { MoverGcState, SIEGE, trophyOf } from './guildCombat/guildCombatRules';
-import { SiegeRankingCache, SiegeWeeklyFeed, badgeOf } from './guildCombat/siegeWebApi';
+import { SiegeRankingCache, SiegeWeeklyFeed } from './guildCombat/siegeWebApi';
 import { siegeDefenderLine, siegeHides, siegeNameColor, siegeSideOf } from './combat/siege';
 import { ArenaHud, ArenaState } from './hud/guildCombat/arenaHud';
 import { saveTextFile } from './hud/guildCombat/download';
@@ -1094,6 +1098,12 @@ export class WorldScreen {
   private dungeonHud: DungeonHud | undefined;
   /** custom (owner 2026-12-17): the box in the middle for a dungeon clear with the grade S, SS or SSS (one for each world's HUD). */
   private clearBanner: ClearBanner | undefined;
+  /** custom (owner 2026-12-21): the World Boss's Damage Stats window and the lines it is built from. */
+  private bossStats: WorldBossStatsWindow | undefined;
+  private readonly bossStatsFeed = new BossStatsFeed();
+  /** custom (owner 2026-12-21): the World Boss badges' website answer, and the Badges window that picks the one shown. */
+  private readonly badgeFeed: BadgeFeed = new BadgeFeed({ onChange: () => { this.recolorTags(); this.badgeWindow?.refresh(); } });
+  private badgeWindow: BadgeWindow | undefined;
   private dungeonRun: DungeonRunInfo = NO_RUN;
   /**
    * custom (owner 2026-12-07): Hide and Seek's last state (HIDESEEK_STATE, the own player's) and when it came
@@ -1943,10 +1953,25 @@ export class WorldScreen {
       // OnGetPlayerCount (:12106-12116): TID_ADMIN_WORLDCOUNT in the chat; OnGetPlayerAddr (:12092-12104): "[IP] name :
       // addr" in blue; OnSystem (:12144-12158): TID_ADMIN_ANNOUNCE in the chat and as a caption
       if (value.type === 'serverText') {
+        // custom (owner 2026-12-21): the World Boss's data lines (stats, gifts and prizes) are the window's and the chat's own design, never a green line
+        if (isBossDataLine(value.text)) {
+          const cue = parseBossCue(value.text);
+          if (cue !== null) { this.views?.cue(cue); continue; }
+          const stats = this.bossStatsFeed.push(value.text);
+          if (stats !== null) this.bossStats?.update(stats);
+          const gift = parseBossGift(value.text);
+          if (gift !== null) {
+            const item = this.data?.itemProps.get(gift.itemId)?.name ?? `Item #${gift.itemId}`;
+            this.chatWindow?.append('system', '', bossGiftText(gift, item), undefined, BOSS_TIER_COLORS[gift.tier]);
+          }
+          continue;
+        }
         if (value.state === TEXT_DIAG) { if (this.messageBox?.isOpen !== true) this.messageBox?.open(value.text, 'ok', () => {}); }
         else this.chatWindow?.append('system', '', value.text, undefined, 0xff00ff00);
         // custom (2026-12-08): the World's Quick Sell refusals (QuickSellRefused) also in the window's status line
         if (value.text.startsWith('Quick Sell ') && this.shopWindow?.isQuick === true) this.shopWindow.feedback(value.text);
+        // custom (owner 2026-12-21): an Auto Play Time Capsule was used: the new count (the web service reads the World's line at once)
+        if (value.text.startsWith('Auto Play time +')) void autoPlayLimit.refresh();
         continue;
       }
       if (value.type === 'playerCount' || value.type === 'playerAddr' || value.type === 'systemNotice') {
@@ -1964,6 +1989,12 @@ export class WorldScreen {
           // custom (owner 2026-12-17): a Platinum chest's reward, a highlighted line in the chat only
           const notice = parsePlatinumNotice(value.text)!;
           this.chatWindow?.append('highlight', 'plt', platinumNoticeText(notice, this.data?.itemProps.get(notice.itemId)?.name ?? `Item #${notice.itemId}`));
+        } else if (parseBossNotice(value.text) !== null) {
+          // custom (owner 2026-12-21): a Mythical or Legendary World Boss gift or prize: a line in its tier's design and the box in the middle
+          const notice = parseBossNotice(value.text)!;
+          const item = this.data?.itemProps.get(notice.itemId)?.name ?? `Item #${notice.itemId}`;
+          this.chatWindow?.append('highlight', notice.tier, bossNoticeText(notice, item));
+          this.clearBanner?.showCase({ ...notice, caseName: 'World Boss' }, item);
         } else if (parseCaseNotice(value.text) !== null) {
           // custom (owner 2026-12-19): a Mythical or Legendary case prize: a line in its tier's design and the box in the middle
           const notice = parseCaseNotice(value.text)!;
@@ -2130,7 +2161,7 @@ export class WorldScreen {
     // custom (owner 2026-12-08): Dark Ivillis darker than the temple whose map it shows
     // custom (owner 2026-12-12): EX Floor 1 in the warm light of its own .wld
     const stage = await WorldStage.open(folder, services, RADIUS, {
-      indoorLight: this.inHousingWorld || this.worldId === EX_FLOOR_WORLD,
+      indoorLight: this.inHousingWorld || EX_FLOOR_WORLDS.has(this.worldId),
       lightScale: this.worldId === RUN_DUNGEON_WORLD ? RUN_DUNGEON_LIGHT : 1,
       winter: isWinter(this.season, this.worldId), // custom (owner 2026-12-15): Frozen Kebaras
     });
@@ -2174,6 +2205,8 @@ export class WorldScreen {
         },
         wingGlowOf: (mover) => this.wingGlowOfMover(mover), // 2026-11-26 (wing cape cards)
         rebornSkinOf: (mover) => this.world?.rebornLookOf(mover) ?? null, // Pet Rebirth
+        // custom (owner 2026-12-21): MI_WORLDBOSS 1348 and MI_WORLDBOSS_MINION 1349; `__bbBossSkin` (index to strength) is the preview test's own
+        worldBossSkinOf: (mover) => (globalThis as { __bbBossSkin?: Record<number, number> }).__bbBossSkin?.[mover.added.index] ?? (mover.added.index === 1348 ? 1 : mover.added.index === 1349 ? 0.6 : null),
       },
     );
     this.world!.onEquipmentChange = (mover) => {
@@ -2966,6 +2999,15 @@ export class WorldScreen {
       this.hudArt!, this.data!.texts, (counts) => this.session.sendModifyStatus(counts), doc,
     );
     this.characterWindow = characterWindow;
+    // custom (owner 2026-12-21): the Badges button and its window (hud/badgeWindow.ts)
+    this.badgeWindow = new BadgeWindow({
+      feed: this.badgeFeed, weekly: () => this.weeklyFeed.current(Date.now()),
+      playerId: () => this.entry.character.playerId, guildId: () => this.world?.self()?.added.player?.guildId ?? 0, now: () => Date.now(),
+      command: (text) => { try { this.session.sendChat('nearby', text, ''); } catch { /* a character the game's code page lacks */ } },
+      onOthersChange: () => this.recolorTags(), mobile: () => this.characterWindow?.frame.element.classList.contains('hud-character-landscape') === true,
+      ui: { art: this.hudArt!, doc, layer: () => this.hud?.element ?? null },
+    });
+    characterWindow.addBadgesButton(() => this.badgeWindow?.toggle());
     // 2026-11-11: the Fame/Master page's OK (CWndHonor::OnChildNotify, WndField.cpp:4159-4165)
     characterWindow.onHonorChange = (honor) => this.session.sendHonorTitleChange(honor);
     const reviveWindow = new ReviveWindow(this.hudArt!, this.data!.texts, () => this.session.sendRevivalToLodestar(), doc);
@@ -3315,6 +3357,7 @@ export class WorldScreen {
       showSaver: () => { this.autoPlayWindow?.frame.close(); this.saverScreen?.show(); },
       monstersNear: () => this.autoPlayMonstersNear(),
       usage: () => autoPlayLimit.state, // custom (owner 2026-11-17): the weekly hours
+      refreshUsage: () => void autoPlayLimit.refresh(), // custom (owner 2026-12-21): and a capsule's time
       perinUsesLeft: () => this.perinUsesLeft(), // 2026-12-16 (autoplay-perin)
       monsterName: (index) => this.data?.movers.get(index)?.name ?? String(index),
       // 2026-11-17 (owner): Support mode's partner, the player targeted now (not oneself)
@@ -3579,6 +3622,7 @@ export class WorldScreen {
     this.guildHud = guildHud;
     // 2026-11-15: the Guild Siege's glue (guildCombat/guildCombatHud.ts); the book is the screen's
     this.weeklyFeed.start();
+    this.badgeFeed.start(); // custom (owner 2026-12-21)
     this.guildCombatHud = new GuildCombatHud({
       send: (bytes) => session.sendGuildCombat(bytes),
       text: (tid) => this.data?.texts.get(tid)?.text ?? '',
@@ -3960,6 +4004,7 @@ export class WorldScreen {
       this.teleportWindow.element, // custom (owner 2026-11-19)
       ...this.dungeonHud.elements, // custom (owner 2026-12-01)
       (this.clearBanner = new ClearBanner()).element, // custom (owner 2026-12-17)
+      (this.bossStats = new WorldBossStatsWindow(document, () => this.entry.character.name)).element, // custom (owner 2026-12-21): the World Boss's stats
       ...this.arenaSix().windowElements, // custom (owner 2026-12-17): the Arena 6v6 window and popups
       this.advanceAssistWindow.frame.element, // custom (owner 2026-12-02)
       this.assistCostConfirm.element, // custom (owner 2026-12-08): over the Assist window
@@ -8081,9 +8126,12 @@ this.follow(world, stage);
   };
 
   /** 2026-11-15 (C1): a player's weekly champion or MVP mark, from the website's answer. */
-  private readonly badgeTagOf = (mover: Mover): 'weeklyChampion' | 'weeklyMvp' | null => {
+  private readonly badgeTagOf = (mover: Mover): TagBadge | null => {
     const player = mover.added.player;
-    return player === undefined ? null : badgeOf(this.weeklyFeed.current(Date.now()), player.playerId, player.guildId ?? 0, Date.now());
+    if (player === undefined) return null;
+    // custom (owner 2026-12-21): the World Boss badges and each player's choice (hud/worldBossMarksFeed.ts); others' badges can be turned off
+    if (this.badgeWindow?.showOthers === false && mover !== this.world?.self()) return null;
+    return shownBadge(this.badgeFeed, this.weeklyFeed.current(Date.now()), player.playerId, player.guildId ?? 0, Date.now());
   };
 
   /** 2026-11-10: what the guild book reads of the world (guild/guildBook.ts `GuildContext`). */
@@ -8754,6 +8802,8 @@ this.follow(world, stage);
     this.dungeonHud?.dispose();
     this.clearBanner?.dispose(); // custom (owner 2026-12-17)
     this.clearBanner = undefined;
+    this.bossStats?.dispose(); // custom (owner 2026-12-21)
+    this.bossStats = undefined;
     this.dungeonHud = undefined;
     // custom (owner 2026-12-02): the Advance Assist window goes with the world (the next one makes it again); the Assist stays
     this.advanceAssistWindow?.dispose();
@@ -8838,6 +8888,7 @@ this.follow(world, stage);
     this.mark?.dispose();
     this.views?.dispose();
     this.weeklyFeed.stop();
+    this.badgeFeed.stop(); // custom (owner 2026-12-21)
     this.tags?.dispose();
     this.indicators?.dispose();
     this.pendingAttackEmotes.clear();
@@ -8908,6 +8959,8 @@ this.follow(world, stage);
     this.itemNpc = undefined;
     this.xmas?.close(); // custom (owner 2026-12-12/13)
     this.xmas = undefined;
+    this.badgeWindow?.close(); // custom (owner 2026-12-21)
+    this.badgeWindow = undefined;
     this.cases?.close(); // custom (owner 2026-12-19)
     this.cases = undefined;
     this.craftTries?.close();

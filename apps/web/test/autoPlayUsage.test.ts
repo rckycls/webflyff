@@ -1,5 +1,5 @@
 // custom (owner 2026-11-17): Auto Play's weekly hours, counted on the server per account (src/vip/autoPlayUsage.ts).
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -117,5 +117,82 @@ describe('AutoPlayUsage: the running time the game measured (owner bug 2026-11-1
   it('a bad time (not a number, below 0) counts as an old game\'s minute', () => {
     const { usage } = book(new Date(2026, 10, 18, 10).getTime());
     expect(usage.tick('tester1', Number.NaN).usedMs).toBe(60_000);
+  });
+});
+
+// 2026-12-21 (Auto Play Time Capsules): the World appends one line per used capsule; the book adds it as bonus time
+describe('AutoPlayUsage: capsules', () => {
+  const line = (account: string, minutes: number) => `AP1\t1766300000\t${account}\t${minutes}\t7\r\n`;
+  function capsuleBook(start = at(2026, 12, 21, 10)) {
+    let now = start;
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'autoplay-capsule-'));
+    dirs.push(dir);
+    const file = path.join(dir, 'autoplay-usage.json'), capsules = path.join(dir, 'AutoPlayCapsules.txt');
+    const make = () => new AutoPlayUsage(file, () => now, capsules);
+    return { usage: make(), make, capsules, tick: (ms: number) => { now += ms; }, setNow: (ms: number) => { now = ms; } };
+  }
+  const MIN = 60_000, LIMIT = 14 * 60 * MIN;
+
+  it('a capsule line adds its minutes once, however often the book is asked', () => {
+    const { usage, capsules } = capsuleBook();
+    expect(usage.status('tester1').bonusMs).toBe(0); // no file yet
+    appendFileSync(capsules, line('Tester1', 720));
+    expect(usage.status('tester1').bonusMs).toBe(720 * MIN);
+    expect(usage.status('tester1').bonusMs).toBe(720 * MIN);
+    appendFileSync(capsules, line('tester1', 60) + line('tester2', 1440));
+    expect(usage.status('tester1').bonusMs).toBe(780 * MIN);
+    expect(usage.status('tester2').bonusMs).toBe(1440 * MIN);
+  });
+
+  it('a half-written line waits for its end; other lines are skipped', () => {
+    const { usage, capsules } = capsuleBook();
+    appendFileSync(capsules, 'AP1\t1\ttester1\t6');
+    expect(usage.status('tester1').bonusMs).toBe(0);
+    appendFileSync(capsules, '0\t7\r\n' + 'junk\r\n' + 'AP1\t1\ttester1\t-5\t7\r\n' + 'AP1\t1\ttester1\t99999999\t7\r\n' + 'AP1\t1\tbad name\t60\t7\r\n' + line('tester1', 60));
+    expect(usage.status('tester1').bonusMs).toBe(120 * MIN);
+  });
+
+  it('the week\'s hours are spent first, then the capsule; the capsule time left stays across Monday', () => {
+    const { usage, capsules, tick, setNow } = capsuleBook(at(2026, 12, 21, 10)); // a Monday
+    const limit = 10 * MIN; // a small week, to fill it in a few ticks
+    appendFileSync(capsules, line('tester1', 12 * 60));
+    usage.tick('tester1', MIN, limit);
+    for (let i = 0; i < 9; i++) { tick(MIN); usage.tick('tester1', MIN, limit); }
+    expect(usage.status('tester1')).toMatchObject({ usedMs: limit, bonusMs: 720 * MIN });
+    tick(MIN);
+    expect(usage.tick('tester1', MIN, limit)).toMatchObject({ usedMs: limit, bonusMs: 719 * MIN });
+    setNow(at(2026, 12, 28, 0, 5)); // the next Monday: the week's hours again, the capsule time left kept
+    expect(usage.status('tester1')).toMatchObject({ usedMs: 0, bonusMs: 719 * MIN });
+    expect(new AutoPlayUsage(path.join(path.dirname(capsules), 'autoplay-usage.json'), () => at(2026, 12, 28, 1), capsules).status('tester1').bonusMs).toBe(719 * MIN);
+  });
+
+  it('a tick that crosses the weekly line takes the rest from the capsule', () => {
+    const { usage, capsules, tick } = capsuleBook();
+    appendFileSync(capsules, line('tester1', 60));
+    // fill the week to 30 s short, using a big limit so the tick adds the minute at once
+    usage.tick('tester1', MIN, 10 * MIN); // used 1 min (limit 10 min)
+    for (let i = 0; i < 8; i++) { tick(MIN); usage.tick('tester1', MIN, 10 * MIN); }
+    expect(usage.status('tester1')).toMatchObject({ usedMs: 9 * MIN, bonusMs: 60 * MIN });
+    tick(MIN);
+    expect(usage.tick('tester1', MIN, 9.5 * MIN)).toMatchObject({ usedMs: 9.5 * MIN, bonusMs: 59.5 * MIN });
+  });
+
+  it('no limit (VIP4) spends no capsule time', () => {
+    const { usage, capsules } = capsuleBook();
+    appendFileSync(capsules, line('tester1', 60));
+    expect(usage.tick('tester1', MIN, null)).toMatchObject({ usedMs: MIN, bonusMs: 60 * MIN });
+  });
+
+  it('a restart reads on from where it stopped (no capsule counted twice), a replaced shorter file from its start', () => {
+    const { usage, make, capsules } = capsuleBook();
+    appendFileSync(capsules, line('tester1', 60));
+    usage.status('tester1');
+    const again = make();
+    expect(again.status('tester1').bonusMs).toBe(60 * MIN);
+    appendFileSync(capsules, line('tester1', 60));
+    expect(make().status('tester1').bonusMs).toBe(120 * MIN);
+    writeFileSync(capsules, 'AP1\t1\ttester9\t60\t7\r\n'); // shorter than the offset: a new file
+    const fresh = make();
+    expect(fresh.status('tester9').bonusMs).toBe(60 * MIN);
   });
 });

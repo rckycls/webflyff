@@ -42,6 +42,8 @@ it('loads the item list from the converted data, without nameless items, with th
     ...Array.from({ length: 14 }, (_, i) => 20885 + i),
     // custom (owner 2026-12-19): and the jet black sets, their boxes and the three wing capes
     ...Array.from({ length: 93 }, (_, i) => 20899 + i),
+    // custom (owner 2026-12-21): and the four Auto Play Time Capsules
+    20992, 20993, 20994, 20995,
     // custom (owner 2026-12-20): and Extreme Armor's Obsidian Stone
     26970]);
   expect(catalog.filter((i) => i.id >= 20308 && i.id <= 20315).map((i) => i.name)).toEqual([
@@ -67,7 +69,10 @@ it('searches by id first, then by name in any case', () => {
   expect(searchItems(catalog, 'cap').map((i) => i.name)).toEqual([
     'Vagrant Cap', 'Captain Hat Scroll', 'Wing Cape Gacha Box', 'Dodgers Ohtani Cap(M)', 'Dodgers Ohtani Cap(F)',
     // custom (owner 2026-12-19): and the jet black wing capes
-    'Jet Black Elegant Wings Cape', 'Jet Black Angelic Wings Cape', 'Jet Black Divine Prophet Wings Cape']);
+    'Jet Black Elegant Wings Cape', 'Jet Black Angelic Wings Cape', 'Jet Black Divine Prophet Wings Cape',
+    // custom (owner 2026-12-21): and the Auto Play Time Capsules
+    'Auto Play Time Capsule (1 hour)', 'Auto Play Time Capsule (2 hours)', 'Auto Play Time Capsule (5 hours)',
+    'Auto Play Time Capsule (10 hours)']);
   expect(searchItems(catalog, '')).toEqual([]);
   // custom (owner 2026-12-15): the Iced Vampire weapons are found by name, and can carry +0 to +10
   expect(searchItems(catalog, 'iced vampire knuckle')).toEqual([

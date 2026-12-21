@@ -123,7 +123,7 @@ it('a normal account: 14 h a week, nothing used yet, the next Monday as the rese
   const headers = await session(port);
   const answer = await call(port, 'GET', '/api/autoplay', { Cookie: headers.Cookie! });
   expect(answer.status).toBe(200);
-  expect(answer.body).toEqual({ usedMin: 0, limitMin: 14 * 60, resetsAt: new Date(2026, 10, 23).toISOString() });
+  expect(answer.body).toEqual({ usedMin: 0, limitMin: 14 * 60, bonusMin: 0, resetsAt: new Date(2026, 10, 23).toISOString() });
 });
 
 it('a tick adds a minute (it needs the CSRF token); the next one the time since', async () => {

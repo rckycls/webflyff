@@ -38,7 +38,7 @@ const accountStore: AccountStore = {
   siegeWeekly: async () => ({ champion: null, mvp: null, endedAt: null, expiresAt: null }), siegeRanking: async () => [],
 };
 
-async function start(options: { vip?: boolean; maxPending?: number } = {}) {
+async function start(options: { vip?: boolean; maxPending?: number; onRequest?: (request: unknown) => void } = {}) {
   let now = 1_763_000_000_000;
   const clock = () => now;
   const lines: string[] = [];
@@ -55,6 +55,7 @@ async function start(options: { vip?: boolean; maxPending?: number } = {}) {
     config: testConfig, vip: { uploadsDir: dir, maxPendingPerAccount: options.maxPending ?? 3, deleteRejectedAfterDays: 30 }, store: siteView(store), files, log,
     sessions: new SessionBook(clock, 60 * 60_000, 12 * 3_600_000),
     loginFailsByAddress: new HourlyLimit(10, clock), loginFailsByAccount: new HourlyLimit(10, clock), loginsByAccount: new HourlyLimit(20, clock), requestsByAccount: new HourlyLimit(6, clock),
+    ...(options.onRequest === undefined ? {} : { onRequest: options.onRequest }),
   });
   const server = createWebServer({
     config: testConfig, store: accountStore, log, refusals: new RefusalLog(log),
@@ -103,6 +104,18 @@ async function logIn(port: number, account = 'tester1', password = 'password-one
 let ids = 0;
 const sendRequest = (port: number, headers: Record<string, string>, body: Record<string, unknown> = {}) =>
   post(port, '/api/vip/requests', { tier: 2, reference: 'GC 1234 5678', receipt: PNG_BASE64, requestId: `r${++ids}`, ...body }, headers);
+
+it('tells the alert hook of each saved request (and a throwing hook does not fail it)', async () => {
+  const seen: unknown[] = [];
+  const { port } = await start({ onRequest: (request) => { seen.push(request); throw new Error('mail is down'); } });
+  const { headers } = await logIn(port);
+  const sent = await sendRequest(port, headers, { currency: 'PHP', reference: 'gc-0001' });
+  expect(sent.status).toBe(201);
+  expect(seen).toEqual([{ id: sent.body.id, account: 'tester1', level: 2, currency: 'PHP', reference: 'gc-0001' }]);
+  // a refused request is not announced
+  expect((await sendRequest(port, headers, { tier: 7 })).status).toBe(400);
+  expect(seen).toHaveLength(1);
+});
 
 it('answers 503 off for every Support / VIP address while the vip section is missing', async () => {
   const { port } = await start({ vip: false });

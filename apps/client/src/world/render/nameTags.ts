@@ -6,6 +6,7 @@ import { isInvisible } from '../gmModes';
 import { guildTier } from '../guild/guildTier'; // custom (owner 2026-12-15, guild-buffs)
 import { Belli } from '../sim/constants';
 import type { Mover } from '../WorldState';
+import type { TagBadge } from '../hud/worldBossMarksFeed'; // custom (owner 2026-12-21)
 import { OPENG_TAG_RANGE, isOpengKey } from '../hideSeek/hideSeekData'; // custom (owner 2026-12-07): Hide and Seek
 
 /** What a mover's name tag says. `color` is 0xAARRGGBB, as Neuz's `D3DCOLOR` and `PKSetting.inc` give it. */
@@ -21,7 +22,7 @@ export interface NameTag {
   /** 2026-11-15 (Guild Siege): the winner's or the MVP's picture left of the guild logo (`trophyKey`), or none. */
   trophy?: 'winner' | 'best' | null;
   /** 2026-11-15 (C1, the owner's custom mark): the weekly champion's or the weekly MVP's banner, over the name (2026-11-17). */
-  badge?: 'weeklyChampion' | 'weeklyMvp' | null;
+  badge?: TagBadge | null;
   /** 2026-11-17 (owner): a VIP player's tier, 1 to 4, whose star shows beside the name (`vipKey`), or none. */
   vip?: VipTier | null;
   /**
@@ -75,7 +76,9 @@ export const trophyKey = (trophy: 'winner' | 'best'): string => `ui/texguildcomb
  * holding Aibatt's fiery eye
  * (hud/ownIcons.ts), in the place of the gold trophies the converter makes (`ui/texguildcombatweekly*.png`, no longer drawn).
  */
-export const badgeKey = (badge: 'weeklyChampion' | 'weeklyMvp'): string => `ui/${badge === 'weeklyChampion' ? 'weeklychampion' : 'weeklymvp'}.png`;
+export const badgeKey = (badge: TagBadge): string => `ui/${BADGE_FILES[badge]}.png`;
+/** custom (owner 2026-12-21): the World Boss's two badges beside the siege's. */
+const BADGE_FILES: Readonly<Record<TagBadge, string>> = { weeklyChampion: 'weeklychampion', weeklyMvp: 'weeklymvp', bossSlayer: 'worldbossslayer', bossHunter: 'worldbosshunter' };
 
 /** `0xFFFFFF99`: the guild line of the guild's master (`MoverRender.cpp:1586-1588`); everyone else's is white. */
 const COLOR_GUILD_MASTER = 0xffffff99;
@@ -171,7 +174,7 @@ export function nameTagOf(
   /** 2026-11-15 (Guild Siege, B5): a player's name colour in world 202 (combat/siege.ts `siegeNameColor`), or none. */
   siegeColorOf: (mover: Mover) => number | null = () => null,
   /** 2026-11-15 (C1): a player's weekly badge from the website (guildCombat/siegeWebApi.ts `badgeOf`), or none. */
-  badgeOf: (mover: Mover) => 'weeklyChampion' | 'weeklyMvp' | null = () => null,
+  badgeOf: (mover: Mover) => TagBadge | null = () => null,
 ): NameTag | null {
   const player = mover.added.player;
   if (mover.kind === 'player' && player !== undefined) {

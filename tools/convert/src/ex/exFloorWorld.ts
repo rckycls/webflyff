@@ -15,6 +15,17 @@ export const EX_FLOOR_TERRAIN: readonly string[] = ['Heaven_Tile01.dds', 'Heaven
 /** The models the map still has (mdlObj.inc 899, 900, 863, 871, 247, 249): walls, ceiling, joints, gate, plants. */
 export const EX_FLOOR_MODELS: readonly string[] = ['HeavenWall08', 'HeavenWall09', 'HeavenColumn01', 'HeavenGate01', 'MaCoPrGr3', 'MaCoPrGr5'];
 
+/** custom (owner 2026-12-21): EX Floor 2's map folder (lower case), made by tools/make-heaven-ex02.mjs of the server repo from WdHeaven02. */
+export const EX_FLOOR_2_FOLDER = 'wdheavenex02';
+
+/** EX Floor 2's textures: the six the tower's Floor 2 is laid with (its .lnd layers). */
+export const EX_FLOOR_2_TERRAIN: readonly string[] = [
+  'Heaven_Tile01.dds', 'Heaven_Tile04.dds', 'Heaven_Tile05.dds', 'Heaven_Tile06.dds', 'Heaven_Tile07.dds', 'Heaven_Tile08.dds',
+];
+
+/** The models EX Floor 2's map still has (mdlObj.inc 899, 900, 863): the outer wall, the ceiling, the joints. */
+export const EX_FLOOR_2_MODELS: readonly string[] = ['HeavenWall08', 'HeavenWall09', 'HeavenColumn01'];
+
 /** The torches' flames, left burning on the ground (mdlDyna.inc XI_GEN_HEAVENFIRE01): green, so they get an orange copy. */
 export const EX_FLOOR_FLAME = 'sfx_heavenfire01';
 
@@ -24,14 +35,34 @@ export const exTexture = (file: string): string => `ex_${file}`;
 export const exFlame = (name: string): string => `exf${name.slice(3)}`;
 /** `HeavenWall08` -> `ExHeavenWall08`: an EX copy of a map model, as mdlObj.inc would name it. */
 export const exModel = (name: string): string => `Ex${name}`;
+/** custom (owner 2026-12-21): `Heaven_Tile01.dds` -> `ex2_Heaven_Tile01.dds` and `HeavenWall08` -> `Ex2HeavenWall08`: EX Floor 2's white copies. */
+export const ex2Texture = (file: string): string => `ex2_${file}`;
+export const ex2Model = (name: string): string => `Ex2${name}`;
 
 const lower = (names: readonly string[]): ReadonlySet<string> => new Set(names.map((name) => name.toLowerCase()));
 const TERRAIN = lower(EX_FLOOR_TERRAIN);
 const MODELS = lower(EX_FLOOR_MODELS);
 
-/** The indexes `folder` is converted against: for the EX floor its ids lead to the lava copies, else `indexes` as given. */
+const TERRAIN_2 = lower(EX_FLOOR_2_TERRAIN);
+const MODELS_2 = lower(EX_FLOOR_2_MODELS);
+
+// custom (owner 2026-12-21): EX Floor 2 keeps the tower's Floor 2 ids, its tiles and its wall models lead to the white copies.
+function light(indexes: WorldIndexes): WorldIndexes {
+  const terrain = new Map<number, TerrainTexture>();
+  for (const [id, texture] of indexes.terrain) {
+    terrain.set(id, TERRAIN_2.has(texture.file.toLowerCase()) ? { ...texture, file: ex2Texture(texture.file) } : texture);
+  }
+  const models = new Map<string, ModelElem>();
+  for (const [id, elem] of indexes.models) {
+    models.set(id, id.startsWith('0:') && MODELS_2.has(elem.name.toLowerCase()) ? { ...elem, name: ex2Model(elem.name) } : elem);
+  }
+  return { ...indexes, terrain, models };
+}
+
+/** The indexes `folder` is converted against: for the EX floors their ids lead to the lava and the white copies, else `indexes` as given. */
 export function indexesForWorld(folder: string, indexes: WorldIndexes): WorldIndexes {
   if (folder.toLowerCase() === FROST_FOLDER) return frostIndexes(indexes);
+  if (folder.toLowerCase() === EX_FLOOR_2_FOLDER) return light(indexes);
   if (folder.toLowerCase() !== EX_FLOOR_FOLDER) return indexes;
   const terrain = new Map<number, TerrainTexture>();
   for (const [id, texture] of indexes.terrain) {

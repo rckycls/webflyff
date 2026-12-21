@@ -7,7 +7,14 @@
  */
 import { VipApi } from '../../site/vipApi';
 
-export interface UsageState { usedMin: number; limitMin: number | null; resetsAt: string }
+/** `bonusMin`: the Auto Play Time Capsules' time left (owner 2026-12-21), spent after the week's hours; absent from an older web service. */
+export interface UsageState { usedMin: number; limitMin: number | null; resetsAt: string; bonusMin?: number }
+
+/** The minutes left to play: the week's hours left plus the capsule time; null with no limit (VIP4). */
+export function usageLeftMin(state: UsageState): number | null {
+  if (state.limitMin === null) return null;
+  return Math.max(0, state.limitMin - state.usedMin) + Math.max(0, state.bonusMin ?? 0);
+}
 
 export interface UsageApi {
   login(account: string, password: string): Promise<boolean>;
@@ -42,11 +49,15 @@ export class AutoPlayLimit {
     if (next !== null) this.state = next;
   }
 
-  /** Minutes left this week; null when there is no limit or it is not known. */
+  /** Minutes left (the week's hours and the capsule time); null when there is no limit or it is not known. */
   leftMin(): number | null {
-    const state = this.state;
-    if (state === null || state.limitMin === null) return null;
-    return Math.max(0, state.limitMin - state.usedMin);
+    return this.state === null ? null : usageLeftMin(this.state);
+  }
+
+  /** 2026-12-21: asks the server for the count again (a capsule was used); the old count stays if it does not answer. */
+  async refresh(): Promise<void> {
+    const next = await this.api.status();
+    if (next !== null) this.state = next;
   }
 }
 

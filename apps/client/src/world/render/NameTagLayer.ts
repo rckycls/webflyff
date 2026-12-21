@@ -7,7 +7,7 @@ import type { Vec3 } from '@flyffweb/formats';
 import { d3dColor } from '@flyffweb/scene';
 import type { PerspectiveCamera, Scene } from 'three';
 import { CanvasTexture, LinearFilter, SRGBColorSpace, Sprite, SpriteMaterial, Vector3 } from 'three';
-import type { WeeklyBadge } from '../guildCombat/siegeWebApi';
+import type { TagBadge as WeeklyBadge } from '../hud/worldBossMarksFeed'; // custom (owner 2026-12-21): the World Boss badges too
 import type { Mover, WorldChanges } from '../WorldState';
 import { badgeKey, tagOpacityFor, trophyKey, vipKey } from './nameTags';
 import type { NameTag } from './nameTags';
@@ -81,6 +81,8 @@ export function trophyPlace(wide: number, hasLogo: boolean): { left: number; top
 export const BANNER_SIZE: Readonly<Record<WeeklyBadge, { width: number; height: number }>> = {
   weeklyChampion: { width: 72, height: 36 },
   weeklyMvp: { width: 72, height: 36 },
+  bossSlayer: { width: 100, height: 40 }, // the words: wider than the weekly crests
+  bossHunter: { width: 100, height: 40 },
 };
 export function bannerPlace(badge: WeeklyBadge, below: number): { left: number; top: number; width: number; height: number } {
   const { width, height } = BANNER_SIZE[badge];

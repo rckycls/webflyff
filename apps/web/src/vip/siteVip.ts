@@ -68,6 +68,8 @@ export interface SiteVipDeps {
   vote?: VoteRoutes;
   /** 2026-11-28 (Quiz Event): `/api/quiz/me|join|answer` on the session (quiz/siteQuiz.ts); absent: 503 off. */
   quiz?: QuizRoutes;
+  /** 2026-12-21 (VIP alerts): told after each new request is saved (the owner's Discord and mail alert); never awaited, never throws into the route. */
+  onRequest?: (request: { id: number; account: string; level: number; currency: VipCurrency; reference: string }) => void;
 }
 
 /** An account's VIP level is read again after this long (ms): a tick a minute does not ask the database each time. */
@@ -167,10 +169,12 @@ export function siteVipRoutes(deps: SiteVipDeps): (req: IncomingMessage, res: Se
     vipLevels.set(key, { level, at: now });
     return level;
   };
-  const usageAnswer = async (account: string, status: UsageStatus) => ({
-    usedMin: Math.floor(status.usedMs / 60_000), limitMin: limitMinutes(await vipLevelOf(account)),
+  // 2026-12-21 (Auto Play Time Capsules): `bonusMin` is the capsule time left, spent after the week's hours
+  const usageAnswer = (status: UsageStatus, limitMin: number | null) => ({
+    usedMin: Math.floor(status.usedMs / 60_000), limitMin, bonusMin: Math.floor(status.bonusMs / 60_000),
     resetsAt: new Date(status.resetsAt).toISOString(),
   });
+  const limitOf = async (account: string): Promise<number | null> => limitMinutes(await vipLevelOf(account));
 
   const login = async (req: IncomingMessage, res: ServerResponse, address: string): Promise<void> => {
     if (req.headers.origin !== config.siteOrigin) return refuseUnread(req, res, 403, { error: 'forbidden' });
@@ -267,6 +271,9 @@ export function siteVipRoutes(deps: SiteVipDeps): (req: IncomingMessage, res: Se
       return send(res, 409, { error: added.refused === 'too_many' ? 'too_many' : 'reference', max: deps.vip.maxPendingPerAccount });
     }
     log.info(`vip ${address} ${logWord(account)} request ${added.id} tier ${tier} ${currency as VipCurrency}`);
+    try {
+      deps.onRequest?.({ id: added.id, account, level: tier, currency: currency as VipCurrency, reference: reference.reference });
+    } catch { /* an alert never fails the request */ }
     send(res, 201, { id: added.id });
   };
 
@@ -311,7 +318,7 @@ export function siteVipRoutes(deps: SiteVipDeps): (req: IncomingMessage, res: Se
         const session = sessionOf(req);
         if (deps.autoPlay === undefined) send(res, 404, { error: 'off' });
         else if (session === undefined) send(res, 401, { error: 'session' });
-        else send(res, 200, await usageAnswer(session.user, deps.autoPlay.status(session.user)));
+        else send(res, 200, usageAnswer(deps.autoPlay.status(session.user), await limitOf(session.user)));
         return true;
       }
       if (path.startsWith('/api/vip/receipt/')) {
@@ -385,7 +392,8 @@ export function siteVipRoutes(deps: SiteVipDeps): (req: IncomingMessage, res: Se
       // 2026-11-18: `{ms}`, the running time the game measured since its last tick
       const { body: raw, whole } = await readBody(req, TICK_BODY_LIMIT);
       const ms = whole ? parseObject(raw)?.ms : undefined;
-      send(res, 200, await usageAnswer(session.user, deps.autoPlay.tick(session.user, typeof ms === 'number' ? ms : undefined)));
+      const limitMin = await limitOf(session.user);
+      send(res, 200, usageAnswer(deps.autoPlay.tick(session.user, typeof ms === 'number' ? ms : undefined, limitMin === null ? null : limitMin * 60_000), limitMin));
       return true;
     }
     return false;

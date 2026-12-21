@@ -24,26 +24,29 @@
 //
 // custom (owner 2026-12-12): line 7 is EX Floor 1, level 120 and up, 10,000,000 penya (the World checks both,
 // WORLDSERVER/ExFloor.h), and "Do not Enter." moved to line 8, as in the server repo's CWndHeavenTower.
+// custom (owner 2026-12-21): line 8 is EX Floor 2, level 120 and up, 20,000,000 penya; "Do not Enter." is line 9.
 
 import type { UiArt } from './art';
 import { formatText } from './format';
 import { ResWindow } from './resWindow';
-import { EX_FLOOR_COST, EX_FLOOR_MIN_LEVEL, EX_FLOOR_NUMBER } from '../dungeon/exFloorData';
+import { EX_FLOOR_2_COST, EX_FLOOR_2_NUMBER, EX_FLOOR_COST, EX_FLOOR_MIN_LEVEL, EX_FLOOR_NUMBER } from '../dungeon/exFloorData';
 import type { ResLayout } from './resWindow';
 
 /** The edit tiles of the text and the list. */
 const EDIT = 'WndEditTile00.tga';
-/** "Do not Enter.", the last line, closes the window (`m_nChoiceNum == 6`, :21751-21755; 7 since EX Floor 1). */
-const DO_NOT_ENTER = 7;
+/** "Do not Enter.", the last line, closes the window (`m_nChoiceNum == 6`, :21751-21755; 7 since EX Floor 1, 8 since EX Floor 2). */
+const DO_NOT_ENTER = 8;
 /** custom (owner 2026-12-12): EX Floor 1's line. */
 const EX_FLOOR = EX_FLOOR_NUMBER - 1;
+/** custom (owner 2026-12-21): EX Floor 2's line. */
+const EX_FLOOR_2 = EX_FLOOR_2_NUMBER - 1;
 /** The Secret Room's line: its box sends nothing (`m_nFloor != 6`, :21851). */
 const SECRET_ROOM = 5;
 /** `m_nCost` (:21662-21666): floors B1 to B5. */
 export const FLOOR_COSTS: readonly number[] = [10000, 30000, 50000, 70000, 100000];
 /** A list line's pitch, `m_nGap` (font height + 2): the browser's list rows are 15 px (style.css `.hud-res-list-rows`). */
 const GAP = 15;
-const LINES = 8;
+const LINES = 9;
 /** "Make the window larger for English" (:21803-21828). */
 const WIDER = 80;
 const LIST_HEIGHT = LINES * GAP + 10;
@@ -66,9 +69,9 @@ export interface HeavenTowerHost {
   say(tid: string): void;
   /** `CWndHeavenTowerEntranceConfirm`: an OK / Cancel box with `text`; OK runs `ok`. */
   confirm(text: string, ok: () => void): void;
-  /** `SendTeleportToHeavenTower( floor )`, floors 1 to 5 and 7 (EX Floor 1). */
+  /** `SendTeleportToHeavenTower( floor )`, floors 1 to 5, 7 (EX Floor 1) and 8 (EX Floor 2). */
   send(floor: number): void;
-  /** custom (owner 2026-12-12): whether the player has an Assist paired, which follows into EX Floor 1 for a second fee. */
+  /** custom (owner 2026-12-12): whether the player has an Assist paired, which follows into an EX floor for a second fee. */
   assistPaired(): boolean;
 }
 
@@ -97,7 +100,7 @@ export class HeavenTowerWindow {
       const row = doc.createElement('div');
       row.setAttribute('role', 'option');
       row.dataset.floor = String(line + 1);
-      row.textContent = `${line + 1}. ${line === EX_FLOOR ? `EX Floor 1 (Level ${EX_FLOOR_MIN_LEVEL}+)` : host.text(floorTid(line))}`;
+      row.textContent = `${line + 1}. ${line === EX_FLOOR ? `EX Floor 1 (Level ${EX_FLOOR_MIN_LEVEL}+)` : line === EX_FLOOR_2 ? `EX Floor 2 (Level ${EX_FLOOR_MIN_LEVEL}+)` : host.text(floorTid(line))}`;
       row.addEventListener('click', () => {
         if (!this.pressed) return; // the opening tap's click, not a press on the line
         this.pressed = false;
@@ -151,10 +154,11 @@ export class HeavenTowerWindow {
 
   /** The entrance box's words. */
   private question(line: number): string {
-    if (line === EX_FLOOR) {
-      const cost = `${EX_FLOOR_COST.toLocaleString('en-US')} penya`;
+    if (line === EX_FLOOR || line === EX_FLOOR_2) {
+      const floor = line === EX_FLOOR ? 1 : 2;
+      const cost = `${(floor === 1 ? EX_FLOOR_COST : EX_FLOOR_2_COST).toLocaleString('en-US')} penya`;
       const assist = this.host.assistPaired() ? ` Your Assist comes along for another ${cost}.` : '';
-      return `EX Floor 1 is for level ${EX_FLOOR_MIN_LEVEL} and up. Do you want to enter for ${cost}?${assist}`;
+      return `EX Floor ${floor} is for level ${EX_FLOOR_MIN_LEVEL} and up. Do you want to enter for ${cost}?${assist}`;
     }
     const message = this.host.text(`${floorTid(line)}_MSG`);
     return line === SECRET_ROOM ? message : formatText(message, [FLOOR_COSTS[line]!]);

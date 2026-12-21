@@ -3,7 +3,7 @@
 // server's count (world/autoplay/usageLimit.ts), and the lobby handing the login over once the game accepted it.
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CharacterSummary, ServerEntry } from '@flyffweb/protocol';
-import { AutoPlayLimit } from '../src/world/autoplay/usageLimit';
+import { AutoPlayLimit, usageLeftMin } from '../src/world/autoplay/usageLimit';
 import type { UsageApi, UsageState } from '../src/world/autoplay/usageLimit';
 import { LobbyApp } from '../src/lobby/LobbyApp';
 import type { LobbyEvent, LoginFlow, WorldEntry } from '../src/lobby/LoginFlow';
@@ -53,6 +53,23 @@ describe('AutoPlayLimit (owner 2026-11-17)', () => {
     const off = new AutoPlayLimit(api(null).fake);
     await off.signIn('webby', 'pw');
     expect(off.leftMin()).toBeNull();
+  });
+
+  // 2026-12-21 (Auto Play Time Capsules): the capsule time counts after the week's hours
+  it('the capsule time is added to the time left; a refresh takes the new count (a capsule was used)', async () => {
+    const { fake, calls } = api({ usedMin: 840, limitMin: 840, resetsAt: '' });
+    const limit = new AutoPlayLimit(fake);
+    await limit.signIn('webby', 'pw');
+    expect(limit.leftMin()).toBe(0);
+    fake.status = async () => { calls.push('status'); return { usedMin: 840, limitMin: 840, bonusMin: 720, resetsAt: '' }; };
+    await limit.refresh();
+    expect(limit.leftMin()).toBe(720);
+    fake.status = async () => null; // the service does not answer: the old count stays
+    await limit.refresh();
+    expect(limit.leftMin()).toBe(720);
+    expect(usageLeftMin({ usedMin: 0, limitMin: 840, bonusMin: 720, resetsAt: '' })).toBe(26 * 60);
+    expect(usageLeftMin({ usedMin: 100, limitMin: 840, resetsAt: '' })).toBe(740); // an older web service sends no bonus
+    expect(usageLeftMin({ usedMin: 9000, limitMin: null, bonusMin: 60, resetsAt: '' })).toBeNull();
   });
 
   it('never below 0', async () => {

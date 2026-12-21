@@ -43,6 +43,7 @@ import { withCustomItemTime } from './items/customItemTimes'; // custom (owner 2
 import { withHideSeekBoxes } from './items/hideSeekBoxes'; // custom (owner 2026-12-07): Hide and Seek's prizes
 import { withStallKeepers } from './items/stallKeepers'; // custom (owner 2026-12-16, vendor-stall)
 import { withNewScrolls } from './items/newScrolls'; // custom (owner 2026-12-07): Triple Awakening, Greater Smelting
+import { withAutoPlayCapsules } from './items/autoPlayCapsules'; // custom (owner 2026-12-21): the Auto Play Time Capsules
 import { withObsidian } from './items/exArmorRules'; // custom (owner 2026-12-20): Extreme Armor's level 129 stone
 import { withCbtBoxes } from './items/cbtBoxes'; // custom (owner 2026-12-09): the CBT carry-over boxes
 import { withHideSeekNpc } from './hideSeek/hideSeekData'; // custom (owner 2026-12-07): Hide and Seek's Openg
@@ -232,8 +233,8 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
     // characters' Blinkwings (`items/starterBlinkwings.ts`) and the cFlyFF capes (`withCfCapes`); custom (owner
     // 2026-12-12/13) and Ornaments, Holly and Mistletoe (`xmas/xmasData.ts`); custom (owner 2026-12-15, guild-buffs) and
     // the guild buffs' three banners (`items/guildBanners.ts`); custom (owner 2026-12-19) and the jet black fashion (`items/blackFashion.ts`), sets and wing capes (`items/jetBlackSets.ts`)
-    itemProps: withObsidian(withRebirthIcons(withStallKeepers(withJetBlackSets(withBlackFashion(withSnowyRudolf(withAuroraSets(withGuildBanners(withSoccerSets(withDodgersSet(withXmasItems(withCfCapes(withStarterBlinkwings(withCbtBoxes(withNewScrolls(withHideSeekBoxes(withQuizGacha(withVoteScrolls(withWingCards(withCraftStone(
-      withGroundMount(new Map(itemProps.map((prop) => [prop.id, withPackMax(prop)]))))))))))))))))))))))),
+    itemProps: withAutoPlayCapsules(withObsidian(withRebirthIcons(withStallKeepers(withJetBlackSets(withBlackFashion(withSnowyRudolf(withAuroraSets(withGuildBanners(withSoccerSets(withDodgersSet(withXmasItems(withCfCapes(withStarterBlinkwings(withCbtBoxes(withNewScrolls(withHideSeekBoxes(withQuizGacha(withVoteScrolls(withWingCards(withCraftStone(
+      withGroundMount(new Map(itemProps.map((prop) => [prop.id, withPackMax(prop)])))))))))))))))))))))))),
     jobs: jobs.map(withTitle),
     exp: exp.map((row) => ({
       exp1: BigInt(row.exp1), exp2: BigInt(row.exp2), lpPoint: row.lpPoint, limitExp: BigInt(row.limitExp),

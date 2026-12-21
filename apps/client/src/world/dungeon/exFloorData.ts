@@ -21,6 +21,21 @@ export const EX_FLOOR_NUMBER = 7;
 export const EX_FLOOR_COST = 10_000_000;
 export const EX_FLOOR_MIN_LEVEL = 120;
 
+// custom (owner 2026-12-21): EX Floor 2, the tower's own Floor 2 (WI_WORLD_HEAVEN02, 22) in white marble and light: world 251
+// (WI_WORLD_HEAVENEX02), line 8 of the tower window, 20,000,000 penya, level 120 and up. Its two monsters (MI_EX2_POLEVIK01 1346,
+// MI_EX2_ABRAXAS01 1347) are Floor 2's own Gullah and Abraxas, with three times EX Floor 1's HP, attack and EXP, in pearl and gold models (models/mvr_ex2*.glb, `npm run ex2:floor`).
+/** WI_WORLD_HEAVENEX02 (Resource/defineWorld.h). */
+export const EX_FLOOR_2_WORLD = 251;
+/** WI_WORLD_HEAVEN02, the floor whose music and flying rule it copies. */
+export const FLOOR_2_WORLD = 22;
+/** Its map folder in the assets. */
+export const EX_FLOOR_2_FOLDER = 'wdheavenex02';
+/** `EXFLOOR2_NUMBER`, `EXFLOOR2_COST` (WORLDSERVER/ExFloor.h): the World checks and takes them; the level is EX Floor 1's. */
+export const EX_FLOOR_2_NUMBER = 8;
+export const EX_FLOOR_2_COST = 20_000_000;
+/** The worlds that are an EX floor, and what an entry (and an Assist's way in) costs on each. */
+export const EX_FLOOR_WORLDS: ReadonlyMap<number, number> = new Map([[EX_FLOOR_WORLD, EX_FLOOR_COST], [EX_FLOOR_2_WORLD, EX_FLOOR_2_COST]]);
+
 /** A monster of the floor: its index (MI_EX1_*), the mover it copies, and what propMover.txt gives it. */
 export interface ExFloorMover {
   index: number;
@@ -45,6 +60,12 @@ export const EX_FLOOR_MOVERS: readonly ExFloorMover[] = [
   { index: 1188, original: 930, name: 'Blazing Abraxas', level: 130, hp: 558_465, exp: 7_180_264, model: 'models/mvr_exabraxas.glb' },
 ];
 
+/** EX Floor 2's monsters: Floor 2's own Gullah and Abraxas, as EX Floor 1 has them, with what propMover.txt gives them (HP, attack and EXP three times as much). */
+export const EX_FLOOR_2_MOVERS: readonly ExFloorMover[] = [
+  { index: 1346, original: 926, name: 'Luminous Gullah', level: 130, hp: 1_426_050, exp: 18_334_929, model: 'models/mvr_ex2polevik.glb' },
+  { index: 1347, original: 930, name: 'Divine Abraxas', level: 130, hp: 1_675_395, exp: 21_540_792, model: 'models/mvr_ex2abraxas.glb' },
+];
+
 /**
  * The game data with the floor's world and monsters. `hasAsset` says whether the asset index has a key: without the
  * lava map the world is Floor 1's own (the same ground and doors), without an ember model the monster is the original's.
@@ -55,7 +76,13 @@ export function withExFloor(data: GameData, hasAsset: (key: string) => boolean =
     data.worlds.set(EX_FLOOR_WORLD, hasAsset(`worlds/${EX_FLOOR_FOLDER}/manifest.json`) ? EX_FLOOR_FOLDER : floor1);
   }
   if (data.noFlyWorlds.has(FLOOR_1_WORLD)) data.noFlyWorlds = new Set([...data.noFlyWorlds, EX_FLOOR_WORLD]);
-  for (const mover of EX_FLOOR_MOVERS) {
+  // custom (owner 2026-12-21): EX Floor 2, the tower's Floor 2 in light
+  const floor2 = data.worlds.get(FLOOR_2_WORLD);
+  if (floor2 !== undefined && !data.worlds.has(EX_FLOOR_2_WORLD)) {
+    data.worlds.set(EX_FLOOR_2_WORLD, hasAsset(`worlds/${EX_FLOOR_2_FOLDER}/manifest.json`) ? EX_FLOOR_2_FOLDER : floor2);
+  }
+  if (data.noFlyWorlds.has(FLOOR_2_WORLD)) data.noFlyWorlds = new Set([...data.noFlyWorlds, EX_FLOOR_2_WORLD]);
+  for (const mover of [...EX_FLOOR_MOVERS, ...EX_FLOOR_2_MOVERS]) {
     const row = data.movers.get(mover.original);
     if (row === undefined || data.movers.has(mover.index)) continue;
     data.movers.set(mover.index, {
@@ -70,5 +97,7 @@ export function withExFloor(data: GameData, hasAsset: (key: string) => boolean =
 export function withExFloorAudio(audio: WebAudio | null): WebAudio | null {
   const music = audio?.worlds[FLOOR_1_WORLD];
   if (audio !== null && music !== undefined && audio.worlds[EX_FLOOR_WORLD] === undefined) audio.worlds[EX_FLOOR_WORLD] = music;
+  const music2 = audio?.worlds[FLOOR_2_WORLD];
+  if (audio !== null && music2 !== undefined && audio.worlds[EX_FLOOR_2_WORLD] === undefined) audio.worlds[EX_FLOOR_2_WORLD] = music2;
   return audio;
 }

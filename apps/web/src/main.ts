@@ -4,6 +4,9 @@ import { parseArgs } from 'node:util';
 import { ADMIN_ACTIONS } from './admin/actions';
 import { loadItemCatalog } from './admin/itemCatalog';
 import { sqlAdminStore } from './admin/sqlAdminStore';
+import { ALERT_KEYS, SmtpSetting } from './notify/alertSettings';
+import { sendMail } from './notify/smtp';
+import { VipAlerts } from './notify/vipAlerts';
 import { GM_TRADES_EVERY_MS, GM_TRADES_KEY, GmTradesPoster, gmTradesPath, loadTidTexts } from './admin/gmTradesDiscord';
 import { probeState } from './admin/serverState';
 import { startAdmin } from './admin/startAdmin';
@@ -11,6 +14,7 @@ import { CodesWebhookSetting, WebhookSetting, webhookPoster } from './codes/disc
 import { BotsSecretSetting, botsClient } from './admin/botsApi';
 import { parseWebConfig, type WebConfig } from './config';
 import { DiscordCache, loadDiscord } from './discord';
+import { BadgeFiles } from './worldBoss';
 import { HourlyLimit } from './hourlyLimit';
 import { consoleLogger } from './log';
 import { RefusalLog } from './refusalLog';
@@ -79,7 +83,13 @@ offsetSetting.range(); // its state in the log from the start
 // 2026-11-26: the GTOP100 daily vote rides on it (vote/), on while the --env file has GTOP100_PINGBACK_KEY.
 const voteSetting = new VoteSetting(envPath, consoleLogger);
 voteSetting.current(); // its state in the log from the start
-const vip = startVip(config, consoleLogger, clock, undefined, { settings: () => voteSetting.current() }, {}); // 2026-11-28: the Quiz Event (quiz/), on with the admin section
+// 2026-12-21: the owner's alert for every new Support / VIP request: Discord (DISCORD_VIPALERTS_WEBHOOK_URL) and mail (VIP_ALERT_*), both from the --env file
+const vipAlertsWebhook = new WebhookSetting(envPath, consoleLogger, ALERT_KEYS.discord, 'vip alerts discord');
+const vipAlertsMail = new SmtpSetting(envPath, consoleLogger);
+vipAlertsWebhook.current(); // their state in the log from the start
+vipAlertsMail.current();
+const vipAlerts = new VipAlerts(webhookPoster(() => vipAlertsWebhook.current(), fetch), () => vipAlertsMail.current(), sendMail, consoleLogger, clock);
+const vip = startVip(config, consoleLogger, clock, undefined, { settings: () => voteSetting.current() }, {}, vipAlerts); // 2026-11-28: the Quiz Event (quiz/), on with the admin section
 // The home page's Discord button (discord.ts): off without web.config.json's discord section, never stops the site
 if (config.discordProblem !== undefined) consoleLogger.warn(`discord: off: ${config.discordProblem}`);
 const discordConfig = config.discord;
@@ -109,6 +119,7 @@ const server = createWebServer({
   ...(vip.votePingback === undefined ? {} : { votePingback: vip.votePingback }),
   ...(vip.quizPublic === undefined ? {} : { quizPublic: vip.quizPublic }),
   discord,
+  badges: new BadgeFiles(clock), // 2026-12-21 (World Boss): the Slayer / Hunter marks and the badge choices
 });
 
 server.once('error', (error: Error) => fail(`web: cannot listen on ${config.listen.host}:${config.listen.port}: ${error.message}`, 1));

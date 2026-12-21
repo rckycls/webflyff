@@ -19,6 +19,7 @@ import { PHONE_QUERY, chosenPhoneWindowScale } from '../phoneWindows';
 import { TabPages } from '../guildCombat/tabs';
 import { textButton } from '../numpad';
 import { formatDuration } from '../duration';
+import { usageLeftMin } from '../../autoplay/usageLimit';
 import {
   BELOW, GAUGE_ROWS, MAX_BUFFS, MAX_HEALS, MAX_PARTNER_BUFFS, MAX_READY, PENYA_AT, RADIUS, STOP_AFTER,
 } from '../../autoplay/settings';
@@ -69,7 +70,9 @@ export interface AutoPlayWindowDeps {
   /** 2026-11-17 (owner): the player targeted now (Support mode's partner), or null. */
   targetPlayer?(): { playerId: number; name: string } | null;
   /** 2026-11-17 (owner): the weekly hours the web service counted, or null while unknown. */
-  usage?(): { usedMin: number; limitMin: number | null; resetsAt: string } | null;
+  usage?(): { usedMin: number; limitMin: number | null; resetsAt: string; bonusMin?: number } | null;
+  /** 2026-12-21: asks the server for the count again (the window is open: a capsule may have been used). */
+  refreshUsage?(): void;
   /** 2026-12-16: the Penya -> Perin uses left today: a count, null for no limit, undefined while not known. */
   perinUsesLeft?(): number | null | undefined;
 }
@@ -91,6 +94,14 @@ export interface AutoPlayWindowPlay {
 }
 
 export type AutoPlayTab = 'farm' | 'potions' | 'skills' | 'support';
+/** Minutes as hours, never days ('26h', '1h30m', '45m', '0h'): the weekly allowance is counted in hours. */
+function hoursText(minutes: number): string {
+  const total = Math.max(0, Math.floor(minutes)), h = Math.floor(total / 60), m = total % 60;
+  if (h === 0) return m === 0 ? '0h' : `${m}m`;
+  return m === 0 ? `${h}h` : `${h}h${m}m`;
+}
+/** How often the open window asks for the weekly count again (ms). */
+const USAGE_POLL_MS = 30_000;
 const TABS: readonly AutoPlayTab[] = ['farm', 'potions', 'skills', 'support'];
 const TAB_LABELS = ['Farm', 'Potions', 'Skills', 'Support'];
 /** The slot rows: the Skills tab's ready skills and buffs, and (2026-11-17) the Support tab's heals. */
@@ -133,6 +144,8 @@ export class AutoPlayWindow {
   private choosingKinds = false;
   /** What was drawn, as a string, to draw only what changed. */
   private shown = '';
+  /** When the weekly count was last asked for while the window was open (ms). */
+  private usagePolledAt = 0;
   /**
    * 2026-11-20 (owner, "stop and start should be inside the autoplay window"): the bar under the tabs, on every tab: Start
    * (Stop while Auto Play runs), Battery saver while the farm bot runs, and what Auto Play is doing.
@@ -186,6 +199,7 @@ export class AutoPlayWindow {
   /** Opens it centred on `tab`. */
   open(tab: AutoPlayTab = 'farm'): void {
     if (!this.frame.isOpen) {
+      this.usagePolledAt = 0; // 2026-12-21: asks for the weekly count at once
       this.fitSize();
       this.frame.open('center');
     }
@@ -209,6 +223,8 @@ export class AutoPlayWindow {
   /** Draws the shown tab as things are now (each frame while it is open; only a change is drawn). */
   refresh(): void {
     if (!this.frame.isOpen) return;
+    const nowMs = Date.now();
+    if (nowMs - this.usagePolledAt > USAGE_POLL_MS) { this.usagePolledAt = nowMs; this.deps.refreshUsage?.(); }
     const tab = TABS[this.tabs.selected];
     this.refreshRun(tab === 'support');
     if (tab === 'farm') { this.refreshFarm(); return; }
@@ -715,21 +731,51 @@ export class AutoPlayWindow {
     return list;
   }
 
-  /** 2026-11-17 (owner): "This week: 13h10m left of 14h", or "no limit" (VIP4); nothing while the count is unknown. */
+  /**
+   * 2026-11-17 (owner): the weekly hours; nothing while the count is unknown. 2026-12-21 (owner, "make the hours display
+   * prettier with a few colors"): the time left over the week's allowance ("26h / 14h" with a 12 h capsule on top), a bar
+   * (the week's hours green, amber or red by how much is left, the capsule time gold after them) and a small note.
+   */
   private weekLine(): HTMLElement[] {
     const usage = this.deps.usage?.() ?? null;
     if (usage === null) return [];
-    const line = this.doc.createElement('div');
-    line.className = 'auto-week';
-    line.textContent = usage.limitMin === null ? 'This week: no limit'
-      : `This week: ${formatDuration(Math.max(0, usage.limitMin - usage.usedMin), 'min')} left of ${formatDuration(usage.limitMin, 'min')}`;
-    return [line];
+    const box = this.doc.createElement('div');
+    const part = (tag: string, className: string, text = ''): HTMLElement => {
+      const el = this.doc.createElement(tag);
+      el.className = className;
+      el.textContent = text;
+      return el;
+    };
+    const title = part('span', 'auto-week-title', 'Auto Play time');
+    if (usage.limitMin === null) {
+      box.className = 'auto-week is-unlimited';
+      box.append(title, part('span', 'auto-week-left', 'No limit'), part('span', 'auto-week-note', 'VIP 4'));
+      return [box];
+    }
+    const bonus = Math.max(0, usage.bonusMin ?? 0), weekLeft = Math.max(0, usage.limitMin - usage.usedMin);
+    const left = weekLeft + bonus;
+    const share = usage.limitMin > 0 ? weekLeft / usage.limitMin : 0;
+    const mood = left <= 0 ? 'is-empty' : weekLeft === 0 ? 'is-bonus' : share > 0.5 ? 'is-high' : share > 0.2 ? 'is-mid' : 'is-low';
+    box.className = `auto-week ${mood}${bonus > 0 ? ' has-bonus' : ''}`;
+    const scale = Math.max(usage.limitMin, left, 1);
+    const bar = part('div', 'auto-week-bar'), week = part('i', 'auto-week-fill'), extra = part('i', 'auto-week-extra');
+    week.style.width = `${(weekLeft / scale) * 100}%`;
+    extra.style.width = `${(bonus / scale) * 100}%`;
+    bar.append(week, extra);
+    const note = bonus > 0 ? `${hoursText(bonus)} capsule time, kept after Monday` : 'Resets every Monday 00:00';
+    box.append(
+      title,
+      part('span', 'auto-week-left', hoursText(left)),
+      part('span', 'auto-week-of', `/ ${hoursText(usage.limitMin)}`),
+      bar, part('span', 'auto-week-note', left <= 0 ? `Out of time. ${note}` : note));
+    return [box];
   }
 
-  /** The week's hours are used up (a known limit). */
+  /** No time left: the week's hours and the capsule time are used up (a known limit). */
   private outOfHours(): boolean {
     const usage = this.deps.usage?.() ?? null;
-    return usage !== null && usage.limitMin !== null && usage.usedMin >= usage.limitMin;
+    const left = usage === null ? null : usageLeftMin(usage);
+    return left !== null && left <= 0;
   }
 
   /** 2026-12-15 (owner): a boxed group of a tab's settings; the cards fill the page between them (style.css). */

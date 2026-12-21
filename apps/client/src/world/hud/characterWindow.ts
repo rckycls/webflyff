@@ -521,6 +521,19 @@ export class CharacterWindow {
     return this.chosenTab;
   }
 
+  /** custom (owner 2026-12-21): the Badges button under the page; it opens the badge drawer (hud/badgeWindow.ts). */
+  addBadgesButton(press: () => void): void {
+    const button = this.frame.element.ownerDocument.createElement('button');
+    button.type = 'button';
+    button.className = 'hud-char-badges';
+    button.dataset.button = 'badges';
+    button.textContent = 'Badges';
+    if (this.mobile) place(button, { left: 8, top: 290, width: 110, height: 24 });
+    else place(button, { left: 8, top: 474, width: 84, height: 22 });
+    button.addEventListener('click', press);
+    this.frame.body.append(button);
+  }
+
   /**
    * `CWndHonor::RefreshList` (:4097-4122): the list made again from the earned titles (`m_vecEarned`), no row chosen and OK
    * disabled; `current` (the own `m_nHonor`) is the pick until a row is chosen. With titles, "No Title" comes first.

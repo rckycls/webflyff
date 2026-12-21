@@ -2,7 +2,10 @@
 
 import { describe, expect, it } from 'vitest';
 import type { WebAudio } from '@flyffweb/formats';
-import { EX_FLOOR_MOVERS, EX_FLOOR_WORLD, withExFloor, withExFloorAudio } from '../src/world/dungeon/exFloorData';
+import {
+  EX_FLOOR_2_COST, EX_FLOOR_2_MOVERS, EX_FLOOR_2_NUMBER, EX_FLOOR_2_WORLD, EX_FLOOR_COST, EX_FLOOR_MOVERS, EX_FLOOR_WORLD, EX_FLOOR_WORLDS,
+  withExFloor, withExFloorAudio,
+} from '../src/world/dungeon/exFloorData';
 import { FARM_BLOCKED_WORLDS } from '../src/world/autoplay/zones';
 import type { GameData } from '../src/world/gameData';
 import { gameDataOf, webMoverOf } from './helpers/movers';
@@ -12,8 +15,10 @@ function data(noFly: number[] = []): GameData {
     movers: new Map([
       [923, webMoverOf({ index: 923, name: 'Harpy', level: 70, addHp: 28602, expValue: 17721, model: 'models/mvr_harpy.glb', textureEx: 1 })],
       [958, webMoverOf({ index: 958, name: 'Small Catsy', model: 'models/mvr_caitsith.glb' })],
+      [930, webMoverOf({ index: 930, name: 'Small Abraxas', model: 'models/mvr_abraxas.glb' })],
+      [926, webMoverOf({ index: 926, name: 'Small Gullah', model: 'models/mvr_polevik.glb' })],
     ]),
-    worlds: new Map([[21, 'wdheaven01']]),
+    worlds: new Map([[21, 'wdheaven01'], [22, 'wdheaven02']]),
     noFlyWorlds: new Set(noFly),
   });
 }
@@ -47,5 +52,40 @@ describe('EX Floor 1 game data', () => {
     expect(withExFloorAudio(audio)!.worlds[246]).toBe(audio.worlds[21]);
     expect(withExFloorAudio(null)).toBeNull();
     expect(FARM_BLOCKED_WORLDS.has(246)).toBe(FARM_BLOCKED_WORLDS.has(21));
+  });
+});
+
+// custom (owner 2026-12-21): EX Floor 2
+describe('EX Floor 2 game data', () => {
+  it('world 251 is the white map once it is converted, the tower\'s Floor 2 until then; it flies as Floor 2 does', () => {
+    expect(EX_FLOOR_2_WORLD).toBe(251);
+    expect(withExFloor(data(), (key) => key === 'worlds/wdheavenex02/manifest.json').worlds.get(251)).toBe('wdheavenex02');
+    expect(withExFloor(data()).worlds.get(251)).toBe('wdheaven02');
+    expect(withExFloor(data([22])).noFlyWorlds.has(251)).toBe(true);
+    expect(withExFloor(data()).noFlyWorlds.has(251)).toBe(false);
+  });
+
+  it('is line 8 of the tower, 20,000,000 penya; the EX worlds know their fees', () => {
+    expect([EX_FLOOR_2_NUMBER, EX_FLOOR_2_COST]).toEqual([8, 20_000_000]);
+    expect([...EX_FLOOR_WORLDS]).toEqual([[246, EX_FLOOR_COST], [251, EX_FLOOR_2_COST]]);
+  });
+
+  it('its monsters are the Gullah 1346 and the Abraxas 1347, EX Floor 1\'s with three times the HP and EXP, in their pearl models', () => {
+    expect(EX_FLOOR_2_MOVERS.map((m) => m.index)).toEqual([1346, 1347]);
+    EX_FLOOR_2_MOVERS.forEach((m, i) => {
+      const one = EX_FLOOR_MOVERS[6 + i]!;
+      expect([m.original, m.level, m.hp, m.exp]).toEqual([one.original, one.level, one.hp * 3, one.exp * 3]);
+    });
+    const d = withExFloor(data(), (key) => key.startsWith('models/mvr_ex2'));
+    expect(d.movers.get(1346)).toMatchObject({
+      index: 1346, name: 'Luminous Gullah', level: 130, addHp: 1_426_050, expValue: 18_334_929, model: 'models/mvr_ex2polevik.glb',
+    });
+    expect(d.movers.has(1340)).toBe(false);
+    expect(withExFloor(data()).movers.get(1347)).toMatchObject({ name: 'Divine Abraxas', model: 'models/mvr_abraxas.glb' });
+  });
+
+  it("the music is Floor 2's", () => {
+    const audio = { sounds: {}, music: {}, worlds: { 22: { bgm: 9, regions: [] } } } as unknown as WebAudio;
+    expect(withExFloorAudio(audio)!.worlds[251]).toBe(audio.worlds[22]);
   });
 });

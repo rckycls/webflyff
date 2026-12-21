@@ -14,6 +14,7 @@
 import { attachHeld, boneJoint, geometryBytes, handBones, handPosition } from '@flyffweb/scene';
 import type { RebornLook } from './rebornSkin';
 import { applyRebornSkin } from './rebornSkin';
+import { applyWorldBossSkin } from './worldBossSkin'; // custom (owner 2026-12-21): the World Boss's skin
 import type { AssembledCharacter, CharacterLevel, LoopedMotion, ModelBox, Overlay } from '@flyffweb/scene';
 import { toWebPosition } from '@flyffweb/formats';
 import type { MotionEvents, Vec3, WebItemProp, WebMover } from '@flyffweb/formats';
@@ -63,6 +64,8 @@ const BLEND_SECONDS = 20 / STEPS_PER_SECOND;
  * 0.05 under their origin. Only what is drawn: the rules, the name tags and the packets keep the place the mover stands.
  */
 const PLAYER_HEEL_LIFT = 0.07;
+/** custom (owner 2026-12-21): the World Boss is a Giant Syliaca scaled up; the model's belly sits low, so it is drawn this much of its extra size higher */
+const WORLD_BOSS_LIFT_PER_SCALE = 0.16;
 /** The placeholder: a grey figure a little taller than a person, standing on its origin. */
 const PLACEHOLDER_HEIGHT = 1.8;
 const PLACEHOLDER_RADIUS = 0.3;
@@ -202,6 +205,8 @@ interface View {
   /** The model's `m_SparkInfo`, and the uniforms its lit skinned parts take it from (`sparks.ts`). */
   spark: SparkInfo;
   sparkUniforms: SparkUniforms;
+  /** custom (owner 2026-12-21): the World Boss's attack cue, 0 to 1: rises while it swings or casts, fades after (the skin's `uWbPulse`) */
+  bossPulse: { value: number };
   /** `CMover::m_nDmgCnt`: the steps a hit still shakes the drawing for. */
   dmgCnt: number;
   /** Piece 7 M5: the drawn pitch (`m_fAngX`, followed as the angle is), degrees, positive nose down. */
@@ -310,6 +315,8 @@ export interface MoverViewsOptions {
   wingGlowOf?: (mover: Mover) => WingGlowLevel;
   /** Pet Rebirth: the new shades a reborn pet's mover wears (`render/rebornSkin.ts`); null or without it none. */
   rebornSkinOf?: (mover: Mover) => RebornLook | null;
+  /** custom (owner 2026-12-21): the World Boss's skin and how strong (1 the boss, 0.6 a minion); null or without it none. */
+  worldBossSkinOf?: (mover: Mover) => number | null;
 }
 
 /**
@@ -454,6 +461,7 @@ export class MoverViews {
         startSpark(view.spark, [Math.fround(-Math.sin(rad)), 0, Math.fround(Math.cos(rad))], SPARK_CAST);
       }
       stepSpark(view.spark);
+      if (view.bossPulse.value > 0) view.bossPulse.value = view.bossPulse.value * 0.9 < 0.02 ? 0 : view.bossPulse.value * 0.9;
       if (view.model === null) continue;
       const act = view.mover.act;
       // CMover::SetMotion loaded a motion: the model starts it at frame 0 (InitAnimate), and this step moves it on
@@ -486,6 +494,8 @@ export class MoverViews {
       // Piece 7 M5: YawPitchRoll( -angle, -angleX, 0 ) (CMover::SetAngleX): in the web's axes the pitch is +x
       holder.rotation.x = (view.scrAngleX * Math.PI) / 180;
       holder.scale.setScalar(view.mover.added.scale);
+      if (view.bossPulse.value > 0) holder.position.x += Math.sin(performance.now() * 0.09) * 0.09 * view.bossPulse.value * view.mover.added.scale;
+      if (this.options.worldBossSkinOf?.(view.mover)) holder.position.y += WORLD_BOSS_LIFT_PER_SCALE * Math.max(0, view.mover.added.scale - 1);
       if (view.model !== null) {
         this.play(view);
         view.model.mixer.update(dt);
@@ -613,6 +623,12 @@ export class MoverViews {
         material.opacity = alpha * ((material.userData.whole as { opacity: number }).opacity);
       }
     });
+  }
+
+  /** custom (owner 2026-12-21): the World Boss has used a skill (the server's `!WBK|id` line): its skin flares and it shakes, fading over about 20 steps */
+  cue(objectId: number): void {
+    const view = this.views.get(objectId);
+    if (view !== undefined) view.bossPulse.value = 1;
   }
 
   /**
@@ -1211,7 +1227,7 @@ export class MoverViews {
       mover, look: this.lookFor(mover), holder, model: null, held: [], head: null, placeholder: false, bytes: 0,
       // ADD_OBJ ends with InitInterpolation (ObjSerializeOpt.cpp:764): a new mover is drawn where it is
       scrPos: copy(mover.act.body.pos), scrAngle: mover.act.body.angle, frame: startFrame(mover.act.motionSets),
-      action: null, played: -1, gone: false, spark: idleSpark(), sparkUniforms: sparkUniforms(), dmgCnt: 0,
+      action: null, played: -1, gone: false, spark: idleSpark(), sparkUniforms: sparkUniforms(), bossPulse: { value: 0 }, dmgCnt: 0,
       scrAngleX: mover.act.angleX, ride: null, swap: null, alpha: 1, mount: null, culled: false, owedDt: 0, rank: 0,
     };
     this.views.set(mover.objectId, view);
@@ -1261,6 +1277,8 @@ export class MoverViews {
     // Pet Rebirth: after the flash's shader, which the copies it wears keep; taken off before the model is given back
     const reborn = this.options.rebornSkinOf?.(view.mover);
     if (reborn) view.undoReborn = applyRebornSkin(root, reborn);
+    const bossSkin = this.options.worldBossSkinOf?.(view.mover);
+    if (bossSkin) view.undoReborn = applyWorldBossSkin(root, bossSkin, view.bossPulse);
     if (model === null) return;
     const bytes = bytesOf(root);
     this.overlay.addGpuBytes(bytes);

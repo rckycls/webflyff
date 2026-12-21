@@ -25,7 +25,7 @@ import type { LoopedMotion } from '@flyffweb/scene';
 import type { OpenChannel } from '../../net/PacketChannel';
 import { ServerError, errorText } from '../../lobby/errorText';
 import type { GameData } from '../gameData';
-import { EX_FLOOR_COST } from '../dungeon/exFloorData';
+import { EX_FLOOR_2_COST, EX_FLOOR_COST } from '../dungeon/exFloorData';
 import type { Ground } from '../sim/collision';
 import { AssistDriver } from './assistDriver';
 import type { AssistDriverDeps, AssistMainView } from './assistDriver';
@@ -48,7 +48,7 @@ const PLACES: Readonly<Record<number, string>> = {
   5: 'a guild house', 6: 'an instance dungeon', 7: 'a ticket world', 8: 'a guild quest area', 9: 'another layer',
   10: 'a PvP area', 11: 'a duel',
   // custom (owner 2026-12-12): ASSIST_PLACE_EX_FEE: the main pays the floor's fee for its Assist too
-  12: `EX Floor 1 costs you another ${penyaText(EX_FLOOR_COST)} penya for your Assist`,
+  12: `EX Floor 1 costs you another ${penyaText(EX_FLOOR_COST)} penya for your Assist (EX Floor 2: ${penyaText(EX_FLOOR_2_COST)})`, // custom (owner 2026-12-21): the same note, the fee by floor
 };
 
 /**

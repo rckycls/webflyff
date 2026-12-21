@@ -145,6 +145,9 @@ const ROWS: readonly Row[] = [
   ['hideseek', 'hns', 'P', 'S', 'start | stop | spots | add | del | reload', 'Hide and Seek'],
   ['xmas', 'xmas', 'P', 'S', 'status | reload | rerolls <n>', 'The Christmas exchange'],
   ['case', 'case', 'P', 'S', 'reload | status', 'Case opening'],
+  ['worldboss', 'worldboss', 'P', 'S', 'status | spawn | kill | reload', 'The World Boss'],
+  // every player: the badge drawer (WORLDSERVER/WorldBoss.h OnBadgeCommand)
+  ['badge', 'badge', 'F', 'S', 'slayer | hunter | champion | mvp | auto | on | off', 'Choose the badge shown by your name'],
   ['arenareload', 'arenareload', 'P', 'S', '', 'Reload Arena.lua and ArenaMap1.txt'],
   ['arenatest', 'arenatest', 'P', 'S', '<kills> <name> <name> ...', 'Arena test match (Arena channel, no rank)'],
   // not a World command: in an Arena match the World takes the line as chat to the whole match (CArenaGuard::ChatRoute)

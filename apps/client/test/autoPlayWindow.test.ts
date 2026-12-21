@@ -26,7 +26,8 @@ const CHOICES: AutoPlayItemChoice[] = [
 ];
 
 let target: { playerId: number; name: string } | null = { playerId: 501, name: 'Rocky' };
-let usage: { usedMin: number; limitMin: number | null; resetsAt: string } | null = null;
+let polls = 0;
+let usage: { usedMin: number; limitMin: number | null; resetsAt: string; bonusMin?: number } | null = null;
 let perinUses: number | null | undefined;
 /** 2026-12-15: what each skill is to the Support tab's buff list (no flags: a buff for either). */
 const KINDS: Record<number, { buff: boolean; sides?: { me: boolean; partner: boolean } }> = {
@@ -57,6 +58,7 @@ function rig(settings: AutoPlaySettings = defaultSettings(), allowed = true) {
     monsterName: (index) => NAMES.get(index) ?? '?',
     targetPlayer: () => target,
     usage: () => usage,
+    refreshUsage: () => { polls++; },
     perinUsesLeft: () => perinUses,
   }, document);
   document.body.append(w.frame.element);
@@ -518,32 +520,72 @@ describe('AutoPlayWindow: Support tab', () => {
   });
 });
 
-// 2026-11-17 (owner): the weekly hours by VIP level
+// 2026-11-17 (owner): the weekly hours by VIP level; 2026-12-21: the capsule time on top, in colours
 describe('AutoPlayWindow: the hours of this week', () => {
   afterEach(() => { usage = null; });
   const line = (w: AutoPlayWindow, page: string) => w.frame.element.querySelector<HTMLElement>(`${page} .auto-week`);
+  const text = (el: HTMLElement | null, part: string) => el?.querySelector(`.auto-week-${part}`)?.textContent;
+  const shows = (w: AutoPlayWindow, page: string) => {
+    const el = line(w, page);
+    return [text(el, 'left'), text(el, 'of'), el?.className.replace('auto-week ', '')];
+  };
 
-  it('Farm and Support show the time left of the hours of the week', () => {
+  it('Farm and Support show the time left over the week\'s hours, in a colour for how much is left', () => {
     usage = { usedMin: 50, limitMin: 840, resetsAt: '2026-11-23T00:00:00.000Z' };
     const { w } = rig();
     w.open('farm');
-    expect(line(w, '.auto-farm')!.textContent).toBe('This week: 13h10m left of 14h');
+    expect(shows(w, '.auto-farm')).toEqual(['13h10m', '/ 14h', 'is-high']);
+    expect(line(w, '.auto-farm')!.querySelector<HTMLElement>('.auto-week-fill')!.style.width).toBe(`${(790 / 840) * 100}%`);
     w.open('support');
-    expect(line(w, '.auto-support')!.textContent).toBe('This week: 13h10m left of 14h');
+    expect(shows(w, '.auto-support')).toEqual(['13h10m', '/ 14h', 'is-high']);
+    usage = { usedMin: 500, limitMin: 840, resetsAt: '' };
+    w.refresh();
+    expect(shows(w, '.auto-support')[2]).toBe('is-mid'); // 340 of 840 left: under half
+    usage = { usedMin: 780, limitMin: 840, resetsAt: '' };
+    w.refresh();
+    expect(shows(w, '.auto-support')[2]).toBe('is-low'); // 60 of 840 left: under a fifth
   });
 
-  it('used up: 0 left, and Start greyed; VIP4: no limit; unknown: no line', () => {
-    usage = { usedMin: 840, limitMin: 840, resetsAt: '' };
+  it('12 hours of capsule time on a normal account with the week unused shows 26h / 14h; the capsule time is gold after the week', () => {
+    usage = { usedMin: 0, limitMin: 840, bonusMin: 720, resetsAt: '' };
     const { w } = rig();
     w.open('farm');
-    expect(line(w, '.auto-farm')!.textContent).toBe('This week: 0s left of 14h');
-    expect(goButton(w).disabled).toBe(true);
-    usage = { usedMin: 9000, limitMin: null, resetsAt: '' };
+    expect(shows(w, '.auto-farm')).toEqual(['26h', '/ 14h', 'is-high has-bonus']);
+    const el = line(w, '.auto-farm')!;
+    expect(el.querySelector<HTMLElement>('.auto-week-fill')!.style.width).toBe(`${(840 / 1560) * 100}%`);
+    expect(el.querySelector<HTMLElement>('.auto-week-extra')!.style.width).toBe(`${(720 / 1560) * 100}%`);
+    expect(text(el, 'note')).toBe('12h capsule time, kept after Monday');
+  });
+
+  it('the week used up but capsule time left: gold, and Start stays on; nothing left: red, 0h, Start greyed', () => {
+    usage = { usedMin: 840, limitMin: 840, bonusMin: 90, resetsAt: '' };
+    const { w } = rig();
+    w.open('farm');
+    expect(shows(w, '.auto-farm')).toEqual(['1h30m', '/ 14h', 'is-bonus has-bonus']);
+    expect(goButton(w).disabled).toBe(false);
+    usage = { usedMin: 840, limitMin: 840, resetsAt: '' };
     w.refresh();
-    expect(line(w, '.auto-farm')!.textContent).toBe('This week: no limit');
+    expect(shows(w, '.auto-farm')).toEqual(['0h', '/ 14h', 'is-empty']);
+    expect(goButton(w).disabled).toBe(true);
+  });
+
+  it('VIP4: no limit; unknown: no card', () => {
+    usage = { usedMin: 9000, limitMin: null, resetsAt: '' };
+    const { w } = rig();
+    w.open('farm');
+    expect(text(line(w, '.auto-farm'), 'left')).toBe('No limit');
+    expect(line(w, '.auto-farm')!.classList.contains('is-unlimited')).toBe(true);
     usage = null;
     w.refresh();
     expect(line(w, '.auto-farm')).toBeNull();
+  });
+
+  it('asks for the count again when it opens (a capsule may have been used)', () => {
+    polls = 0;
+    const { w } = rig();
+    w.open('farm');
+    w.refresh();
+    expect(polls).toBe(1); // at once, and not again within the 30 s
   });
 });
 

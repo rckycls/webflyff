@@ -6678,6 +6678,32 @@ html[data-turned] .hud-on-top[popover] {
 .hud-auto-play.is-wide .auto-card-buff-list { grid-area: buffs; }
 .hud-auto-play.is-wide .auto-buff-table { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 .hud-auto-play :is(.auto-farm-stats, .auto-week) { grid-column: 1 / -1; }
+/* 2026-12-21 (owner, "make the hours display in autoplay prettier with a few colors"): the Auto Play time card: the time left
+   in a colour for how much is left (green, amber, red), a bar of it, the capsule time in gold after the week's hours */
+.hud-auto-play .auto-week {
+  --week: #2fb35a;
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: 8px; row-gap: 3px; padding: 6px 10px 7px;
+  border: 1px solid #e3c6b1; border-left: 5px solid var(--week); border-radius: 8px; background: #ffffff; box-shadow: 0 1px 2px rgba(120, 70, 30, .14);
+}
+.hud-auto-play .auto-week.is-mid { --week: #e89a12; }
+.hud-auto-play .auto-week.is-low, .hud-auto-play .auto-week.is-empty { --week: #dc4234; }
+.hud-auto-play .auto-week.is-bonus { --week: #d98a00; }
+.hud-auto-play .auto-week.is-unlimited { --week: #7b4fd8; }
+.hud-auto-play .auto-week .auto-week-title {
+  grid-column: 1 / -1; font-size: 11px; font-weight: bold; letter-spacing: .05em; text-transform: uppercase; color: #8a6b55;
+}
+.hud-auto-play .auto-week .auto-week-left { font-size: 20px; line-height: 22px; font-weight: bold; color: var(--week); }
+.hud-auto-play .auto-week.is-unlimited .auto-week-left { grid-column: 1 / -1; }
+.hud-auto-play .auto-week .auto-week-of { font-size: 14px; font-weight: bold; color: #7a6a5d; }
+.hud-auto-play .auto-week .auto-week-bar {
+  grid-column: 1 / -1; display: flex; height: 8px; overflow: hidden; border-radius: 4px; background: #eee3d9; box-shadow: inset 0 1px 1px rgba(90, 50, 20, .18);
+}
+.hud-auto-play .auto-week .auto-week-fill { display: block; height: 100%; background: linear-gradient(180deg, color-mix(in srgb, var(--week) 70%, #fff), var(--week)); }
+.hud-auto-play .auto-week .auto-week-extra { display: block; height: 100%; background: linear-gradient(180deg, #ffe07a, #f2a014); }
+.hud-auto-play .auto-week .auto-week-note { grid-column: 1 / -1; font-size: 11px; color: #7a6a5d; }
+.hud-auto-play .auto-week.has-bonus .auto-week-note { color: #a8690a; font-weight: bold; }
+.hud-auto-play .auto-week.is-empty .auto-week-note { color: #c13a2d; font-weight: bold; }
+.hud-auto-play .auto-week.is-unlimited .auto-week-note { color: #7b4fd8; font-weight: bold; }
 .hud-auto-play.is-wide .auto-pick-list {
   position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 6; max-height: 170px; padding: 6px;
   border: 2px solid #2e70a9; border-radius: 8px; background: #fffaf6; box-shadow: 0 4px 14px rgba(0, 0, 0, .3);
@@ -7773,3 +7799,51 @@ button.hud-card-action > img { width: 34px; height: 34px; pointer-events: none; 
 button.hud-card-action > span { white-space: nowrap; }
 button.hud-card-action:active:not(:disabled) > img { transform: scale(0.88); }
 .inventory-details-actions:has(> .hud-card-action) { flex: 1 0 100%; justify-content: space-evenly; gap: 6px 0; }
+
+/* custom (owner 2026-12-21): the World Boss's Damage Stats window, top right (worldBossStats.ts) */
+.hud-wb-stats {
+  position: absolute; top: 150px; right: 8px; width: 270px; box-sizing: border-box; padding: 6px 8px 7px; pointer-events: none;
+  background: linear-gradient(180deg, rgba(34, 18, 6, .86), rgba(14, 8, 3, .88)); border: 1px solid rgba(255, 200, 80, .55); border-radius: 7px;
+  box-shadow: 0 0 10px rgba(0, 0, 0, .7), inset 0 0 6px rgba(255, 190, 60, .12); color: #f3e7cc;
+  font: 600 11px/1.3 Verdana, Geneva, Tahoma, sans-serif; text-shadow: 0 1px 2px #000;
+}
+.hud-wb-stats[hidden] { display: none; }
+.hud-wb-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+.hud-wb-title { color: #ffd54a; font-size: 13px; font-weight: 900; letter-spacing: .3px; text-shadow: 0 0 8px rgba(255, 190, 40, .7), 0 1px 0 #000; }
+.hud-wb-time { color: #9fe0ff; font-variant-numeric: tabular-nums; }
+.hud-wb-gauge { position: relative; height: 14px; margin-bottom: 5px; background: rgba(0, 0, 0, .65); border: 1px solid rgba(255, 255, 255, .22); border-radius: 4px; overflow: hidden; }
+.hud-wb-gauge-fill { position: absolute; inset: 0 auto 0 0; background: linear-gradient(180deg, #ff6a4d, #b3200f); transition: width .6s linear; }
+.hud-wb-gauge-text { position: absolute; inset: 0; text-align: center; font-size: 10px; line-height: 14px; }
+.hud-wb-rows { display: flex; flex-direction: column; gap: 1px; }
+.hud-wb-row { position: relative; display: grid; grid-template-columns: 16px 1fr auto auto 34px; gap: 4px; align-items: center; padding: 1px 4px; border-radius: 3px; overflow: hidden; font-variant-numeric: tabular-nums; }
+.hud-wb-row-bar { position: absolute; inset: 0 auto 0 0; background: rgba(255, 170, 40, .26); z-index: 0; }
+.hud-wb-row > :not(.hud-wb-row-bar) { position: relative; z-index: 1; white-space: nowrap; }
+.hud-wb-row[data-top='1'] .hud-wb-row-bar { background: rgba(255, 213, 74, .5); }
+.hud-wb-row[data-top='2'] .hud-wb-row-bar { background: rgba(205, 215, 230, .4); }
+.hud-wb-row[data-top='3'] .hud-wb-row-bar { background: rgba(214, 145, 80, .42); }
+.hud-wb-row.is-me { outline: 1px solid rgba(120, 220, 255, .85); }
+.hud-wb-rank { color: #ffd54a; text-align: right; }
+.hud-wb-name { overflow: hidden; text-overflow: ellipsis; }
+.hud-wb-dmg { color: #fff; font-weight: 800; text-align: right; }
+.hud-wb-dps { color: #a8d4ff; font-size: 10px; text-align: right; min-width: 38px; }
+.hud-wb-pct { color: #ffcf9a; font-size: 10px; text-align: right; }
+.hud-wb-mine { margin-top: 4px; padding: 2px 4px; border-top: 1px solid rgba(255, 255, 255, .2); color: #8fe3ff; font-variant-numeric: tabular-nums; }
+@media (max-width: 1600px) and (pointer: coarse) { .hud-wb-stats { top: 70px; right: 4px; width: 200px; padding: 3px 5px; font-size: 8px; } .hud-wb-title { font-size: 9px; } .hud-wb-gauge { height: 10px; } .hud-wb-gauge-text { font-size: 7px; line-height: 10px; } .hud-wb-dps, .hud-wb-pct { font-size: 7px; } .hud-wb-row { grid-template-columns: 12px 1fr auto auto 26px; gap: 3px; } }
+
+/* custom (owner 2026-12-21): the Badges window (hud/badgeWindow.ts) */
+.hud-badges .badge-list { display: flex; flex-direction: column; gap: 4px; }
+.hud-badges .badge-row { display: grid; grid-template-columns: 104px 1fr auto; gap: 8px; align-items: center; padding: 3px 6px; text-align: left; color: #f3e7cc; cursor: pointer;
+  background: linear-gradient(180deg, rgba(60, 36, 12, .85), rgba(24, 14, 6, .9)); border: 1px solid rgba(255, 200, 80, .3); border-radius: 5px; font: 600 11px/1.25 Verdana, Geneva, Tahoma, sans-serif; }
+.hud-badges .badge-row:disabled { opacity: .45; cursor: default; filter: grayscale(.7); }
+.hud-badges .badge-row[data-shown='1'] { border-color: #ffd54a; box-shadow: 0 0 8px rgba(255, 200, 60, .55), inset 0 0 6px rgba(255, 200, 60, .2); }
+.hud-badges .badge-picture { width: 100px; height: 40px; object-fit: contain; image-rendering: auto; }
+.hud-badges .badge-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.hud-badges .badge-name { color: #ffd54a; font-size: 12px; }
+.hud-badges .badge-note { color: #cfc2a6; font-size: 10px; font-weight: 500; }
+.hud-badges .badge-state { color: #9fe0ff; font-size: 10px; white-space: nowrap; }
+.hud-badges .badge-controls { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-top: 8px; color: #f3e7cc; font: 600 11px Verdana, Geneva, Tahoma, sans-serif; }
+.hud-badges .badge-auto { padding: 3px 8px; color: #f3e7cc; background: rgba(60, 36, 12, .9); border: 1px solid rgba(255, 200, 80, .4); border-radius: 4px; cursor: pointer; font: inherit; }
+.hud-badges .badge-auto[data-on='1'] { border-color: #ffd54a; color: #ffd54a; }
+.hud-badges .badge-label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
+.hud-badges .badge-foot { margin-top: 6px; color: #b9ac91; font: 500 10px Verdana, Geneva, Tahoma, sans-serif; }
+.hud-char-badges { position: absolute; padding: 2px 8px; color: #f3e7cc; background: linear-gradient(180deg, #5b3a14, #2a1806); border: 1px solid rgba(255, 200, 80, .55); border-radius: 4px; cursor: pointer; font: 700 11px Verdana, Geneva, Tahoma, sans-serif; }

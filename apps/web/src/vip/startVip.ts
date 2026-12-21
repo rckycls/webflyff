@@ -29,6 +29,7 @@ import { sqlVipAdminStore, sqlVipSiteStore } from './sqlVipStore';
 import { VipFiles } from './vipFiles';
 import { VipPerksJob } from './vipPerksJob';
 import type { VipAdminStore, VipCharacterStore, VipSiteStore } from './vipStore';
+import { DEFAULT_CAPSULE_FILE } from './vipConfig';
 import type { VipConfig } from './vipConfig';
 import { handlePingback, PINGBACK_BAD_KEYS_PER_HOUR } from '../vote/pingback';
 import { VOTE_CLAIMS_PER_HOUR, VOTE_STATUS_PER_HOUR, voteRoutes } from '../vote/siteVote';
@@ -37,6 +38,7 @@ import { sqlVoteAdminStore, sqlVoteMailStore, sqlVoteSiteStore } from '../vote/s
 import { deliverVoteClaim, VoteMailJob } from '../vote/voteDelivery';
 import type { VoteSettings } from '../vote/voteSettings';
 import type { VoteAdminStore, VoteMailStore, VoteSiteStore } from '../vote/voteStore';
+import type { VipAlerts } from '../notify/vipAlerts';
 import { QuizMailJob } from '../quiz/quizDelivery';
 import { QuizEngine } from '../quiz/quizEngine';
 import type { QuizPublicView } from '../quiz/quizEngine';
@@ -128,7 +130,7 @@ export async function forgetOldReceipts(vip: VipConfig, store: VipAdminStore, fi
 export function startVip(config: WebConfig, log: Logger, now: () => number, stores: VipStores = {
   site: () => sqlVipSiteStore(config.sql),
   admin: (login) => sqlVipAdminStore(config.sql, login),
-}, voteSetup?: VoteSetup, quizSetup?: QuizSetup): StartedVip {
+}, voteSetup?: VoteSetup, quizSetup?: QuizSetup, alerts?: VipAlerts): StartedVip {
   const off: StartedVip = { routes: undefined, admin: undefined, close: async () => undefined };
   if (config.vipProblem !== undefined) {
     log.warn(`vip: off: ${config.vipProblem}`);
@@ -228,9 +230,22 @@ export function startVip(config: WebConfig, log: Logger, now: () => number, stor
     loginFailsByAccount: new HourlyLimit(LOGIN_FAILS_PER_HOUR, now),
     loginsByAccount: new HourlyLimit(LOGINS_PER_HOUR, now),
     requestsByAccount: new HourlyLimit(REQUESTS_PER_HOUR, now),
+    // 2026-12-21 (VIP alerts): the owner's Discord and mail alert for each new request (notify/vipAlerts.ts)
+    ...(alerts === undefined ? {} : {
+      onRequest: (request) => {
+        void site.tiers()
+          .then((tiers) => tiers.find((t) => t.level === request.level), () => undefined)
+          .then((tier) => alerts.submitted({
+            ...request, tierName: tier?.name ?? null,
+            priceCents: tier === undefined ? null : request.currency === 'PHP' ? tier.pricePhpCents : tier.priceCents,
+          }))
+          .catch(() => undefined);
+      },
+    }),
     // custom (owner 2026-11-17): Auto Play's weekly hours, in the VIP uploads folder the service already writes to
     // (C:\flyff-web\vip-uploads\autoplay-usage.json on the VPS)
-    autoPlay: new AutoPlayUsage(path.join(vip.uploadsDir, 'autoplay-usage.json'), now),
+    // 2026-12-21 (Auto Play Time Capsules): and the file the World server writes a line to for each capsule used
+    autoPlay: new AutoPlayUsage(path.join(vip.uploadsDir, 'autoplay-usage.json'), now, vip.capsuleFile ?? DEFAULT_CAPSULE_FILE),
   });
   log.info(`vip: on, pictures in ${vip.uploadsDir}${admin === undefined ? ' (no admin section: nobody can approve)' : ''}`);
   const timers: NodeJS.Timeout[] = [];

@@ -275,8 +275,11 @@ export function tierPrice(tier: VipTier, currency: Currency): { cents: number; c
 }
 
 /** custom (owner 2026-11-17): the answer of /api/autoplay. */
-function readUsage(b: Record<string, unknown>): { usedMin: number; limitMin: number | null; resetsAt: string } {
-  return { usedMin: Number(b.usedMin ?? 0), limitMin: b.limitMin === null || b.limitMin === undefined ? null : Number(b.limitMin), resetsAt: String(b.resetsAt ?? '') };
+function readUsage(b: Record<string, unknown>): { usedMin: number; limitMin: number | null; resetsAt: string; bonusMin: number } {
+  return {
+    usedMin: Number(b.usedMin ?? 0), limitMin: b.limitMin === null || b.limitMin === undefined ? null : Number(b.limitMin), resetsAt: String(b.resetsAt ?? ''),
+    bonusMin: Math.max(0, Number(b.bonusMin ?? 0) || 0), // 2026-12-21: the capsule time left
+  };
 }
 
 export class VipApi {
@@ -321,13 +324,13 @@ export class VipApi {
   }
 
   /** custom (owner 2026-11-17): Auto Play's weekly hours of the session's account, or null (no session, off, unreachable). */
-  async autoPlayStatus(): Promise<{ usedMin: number; limitMin: number | null; resetsAt: string } | null> {
+  async autoPlayStatus(): Promise<{ usedMin: number; limitMin: number | null; resetsAt: string; bonusMin: number } | null> {
     const answer = await this.call('/api/autoplay', {}, readUsage);
     return answer.ok ? answer.value : null;
   }
 
   /** custom (owner 2026-11-17): one running minute of Auto Play; the new count, or null. */
-  async autoPlayTick(ms: number): Promise<{ usedMin: number; limitMin: number | null; resetsAt: string } | null> {
+  async autoPlayTick(ms: number): Promise<{ usedMin: number; limitMin: number | null; resetsAt: string; bonusMin: number } | null> {
     const answer = await this.post('/api/autoplay/tick', { ms: Math.round(ms) }, readUsage);
     return answer.ok ? answer.value : null;
   }

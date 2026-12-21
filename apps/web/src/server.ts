@@ -21,6 +21,7 @@ import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { resolveClientAddress } from '@flyffweb/protocol';
 import type { DiscordCache } from './discord';
+import type { BadgeFiles } from './worldBoss';
 import type { HourlyLimit } from './hourlyLimit';
 import { BROWSER_COOKIE, BROWSER_ID } from './signUpBook';
 import { handleSignUp, MAX_BODY_BYTES } from './signUpHandler';
@@ -40,6 +41,8 @@ export type WebServerDeps = SignUpDeps & {
   quizPublic?: () => Promise<unknown>;
   /** Without web.config.json's `discord` section, none: `/api/discord` is off. */
   discord?: DiscordCache;
+  /** 2026-12-21 (World Boss): GET /api/badges (worldBoss.ts); none: the lists are empty. */
+  badges?: BadgeFiles;
 };
 
 /** Slow clients get this long to send a request (Caddy sends it at once). */
@@ -144,6 +147,10 @@ export function createWebServer(deps: WebServerDeps): Server {
       const answer = deps.discord === undefined ? 'off' : await deps.discord.get();
       if (answer === 'off') send(res, 404, { error: 'off' });
       else send(res, 200, answer);
+      return;
+    }
+    if (path === '/api/badges' && req.method === 'GET') {
+      send(res, 200, deps.badges?.get() ?? { slayers: [], hunters: [], prefs: [] });
       return;
     }
     if (path === '/api/siege/weekly' && req.method === 'GET') {
