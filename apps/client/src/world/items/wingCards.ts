@@ -20,6 +20,9 @@ import type { ItemEtc } from './itemTooltip';
 /** II_ARM_S_CLO_WING_FEATHER01 to II_ARM_S_CLO_WING_BUTTERFLY05 (Resource/defineItem.h). */
 export const WING_CAPE_FIRST = 20250;
 export const WING_CAPE_LAST = 20260;
+/** custom (owner 2026-12-21): the 3 jet black wing capes (II_ARM_S_CLO_WING_FEATHERBK to _PROPHETBK, `jetBlackSets.ts`) take cards too. */
+export const JET_BLACK_CAPE_FIRST = 20989;
+export const JET_BLACK_CAPE_LAST = 20991;
 /** IK3_WINGCARD (Resource/defineItemkind.h): a card only a wing cape takes. */
 export const IK3_WINGCARD = 149;
 /** MAX_PIERCING_WINGCAPE (WingCapeCards.h). */
@@ -30,7 +33,7 @@ export const GOLDEN_CARD_BONUS = 15;
 
 /** Whether `itemId` takes wing cards: one of the 11 wing capes, or (2026-12-14) of cFlyFF's capes (`cfCapes.ts`). */
 export const isWingCapeId = (itemId: number): boolean => (itemId >= WING_CAPE_FIRST && itemId <= WING_CAPE_LAST)
-  || isCfCapeId(itemId);
+  || (itemId >= JET_BLACK_CAPE_FIRST && itemId <= JET_BLACK_CAPE_LAST) || isCfCapeId(itemId);
 
 /** A card's glow kind: 1 STR, 2 DEX, 3 INT, 4 STA (the order of the card ids), 5 every golden one. */
 export type WingCardKind = 1 | 2 | 3 | 4 | 5;

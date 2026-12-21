@@ -54,6 +54,10 @@ describe('the wing cards (wingCards.ts)', () => {
     expect([20249, 20250, 20255, 20260, 20261].map(isWingCapeId)).toEqual([false, true, true, true, false]);
   });
 
+  it('the 3 jet black wing capes (20989-20991) take cards too (owner 2026-12-21)', () => {
+    expect([20988, 20989, 20990, 20991, 20992].map(isWingCapeId)).toEqual([false, true, true, true, false]);
+  });
+
   it('are added to a catalog that lacks them, and never replace a converted row', () => {
     const converted = prop({ id: STR, name: 'from the packs' });
     const props = withWingCards(new Map([[STR, converted]]));
