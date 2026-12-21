@@ -3,9 +3,13 @@
 import { describe, expect, it } from 'vitest';
 import type { WebItemProp } from '@flyffweb/formats';
 import {
-  GREATER_SMELT, GREATER_SMELT_PROP, TRIPLE_AWAKEN, TRIPLE_AWAKEN_PROP, UNLINK, UNLINK_PROP, withNewScrolls,
+  GREATER_SMELT, GREATER_SMELT_PROP, TRANSFER_AWAKEN, TRANSFER_AWAKEN_PROP, TRANSFER_PIERCE, TRANSFER_PIERCE_PROP, TRIPLE_AWAKEN,
+  TRIPLE_AWAKEN_PROP, UNLINK, UNLINK_PROP, withNewScrolls,
 } from '../src/world/items/newScrolls';
 import { upgradeKindOf, upgradeRefusal } from '../src/world/items/upgradeItems';
+import { useOf } from '../src/world/items/premiumItems';
+import { windowOf } from '../src/world/items/itemWindows';
+import { usableFromBag } from '../src/world/items/travelItems';
 import type { InventoryItem } from '@flyffweb/protocol';
 
 describe('withNewScrolls', () => {
@@ -66,5 +70,39 @@ describe('Scroll of Unlink', () => {
   it('refuses an item that is not soul-linked, and one that is not bind-on-equip', () => {
     expect(upgradeRefusal(UNLINK_PROP, equipGear, bagItem(0))).toBe('TID_GAME_INVALID_TARGET_ITEM');
     expect(upgradeRefusal(UNLINK_PROP, plainGear, bagItem(0x02))).toBe('TID_GAME_INVALID_TARGET_ITEM');
+  });
+});
+
+// custom (owner 2026-12-21): the Scroll of Transfer Piercing and the Scroll of Transfer Awakening (Same Kind)
+describe('transfer scrolls', () => {
+  it('are added, 20998 and 20999, stacking to 9999, each with its own icon and its words', () => {
+    const props = withNewScrolls(new Map<number, WebItemProp>());
+    expect(props.get(TRANSFER_PIERCE)).toMatchObject({
+      id: 20998, name: 'Scroll of Transfer Piercing', packMax: 9999, icon: 'ui/ownitem/itm_syssysscrtransferpierce.png',
+    });
+    expect(props.get(TRANSFER_AWAKEN)).toMatchObject({
+      id: 20999, name: 'Scroll of Transfer Awakening (Same Kind)', packMax: 9999, icon: 'ui/ownitem/itm_syssysscrtransferawake.png',
+    });
+    expect(TRANSFER_PIERCE_PROP.description).toBe(
+      'Double-click to open the Transfer Piercing window. Moves the piercing slots and cards of one item to another item of the same kind (weapon to weapon, suit to suit, wings to wings).',
+    );
+    expect(TRANSFER_AWAKEN_PROP.description).toBe(
+      'Double-click to open the Transfer Awakening window. Moves the awakening of one item to another item of the same kind (sword to sword, axe to axe, helmet to helmet, suit to suit, shield to shield, and so on).',
+    );
+    expect(TRANSFER_PIERCE_PROP.icon).not.toBe(TRANSFER_AWAKEN_PROP.icon);
+  });
+
+  it('are not aimed at an item: a use opens their window, and they are not an upgrade material', () => {
+    for (const prop of [TRANSFER_PIERCE_PROP, TRANSFER_AWAKEN_PROP]) {
+      expect(upgradeKindOf(prop)).toBeNull();
+      expect(windowOf(prop)).toBe('transfer');
+      expect(useOf(prop)).toBe('window');
+      expect(usableFromBag(prop)).toBe(true);
+    }
+  });
+
+  it('keep a catalog row the converted data already has', () => {
+    const own = { ...TRANSFER_PIERCE_PROP, name: 'Own' };
+    expect(withNewScrolls(new Map([[TRANSFER_PIERCE, own]])).get(TRANSFER_PIERCE)?.name).toBe('Own');
   });
 });

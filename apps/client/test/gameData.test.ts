@@ -9,7 +9,7 @@ import { WING_CARDS } from '../src/world/items/wingCards';
 import { ACQUISITION_LOW_2H, AMPLIFICATION_ES_2H } from '../src/world/items/voteScrolls';
 import { QUIZ_GACHA_BOX } from '../src/world/items/quizGacha';
 import { HIDE_SEEK_BOXES } from '../src/world/items/hideSeekBoxes';
-import { GREATER_SMELT, TRIPLE_AWAKEN, UNLINK } from '../src/world/items/newScrolls';
+import { GREATER_SMELT, TRANSFER_AWAKEN, TRANSFER_PIERCE, TRIPLE_AWAKEN, UNLINK } from '../src/world/items/newScrolls';
 import { STALL_KEEPERS } from '../src/world/items/stallKeepers';
 import { CBT_BOX_PROPS } from '../src/world/items/cbtBoxes';
 import { OPENG_KEY, OPENG_NPC } from '../src/world/hideSeek/hideSeekData';
@@ -91,7 +91,7 @@ describe('loadGameData: the combat catalogs', () => {
     // 2026-12-12/13)
     expect([...data.itemProps.keys()]).toEqual([
       21, 22, ...MOUNT_ITEMS, CRAFT_STONE, ...WING_CARDS.map((card) => card.id), AMPLIFICATION_ES_2H, ACQUISITION_LOW_2H,
-      QUIZ_GACHA_BOX, ...HIDE_SEEK_BOXES, TRIPLE_AWAKEN, GREATER_SMELT, UNLINK, ...CBT_BOX_PROPS.map((box) => box.id),
+      QUIZ_GACHA_BOX, ...HIDE_SEEK_BOXES, TRIPLE_AWAKEN, GREATER_SMELT, UNLINK, TRANSFER_PIERCE, TRANSFER_AWAKEN, ...CBT_BOX_PROPS.map((box) => box.id),
       ...CF_CAPES.map((cape) => cape.item), // custom (owner 2026-12-14): cFlyFF's capes
       ...XMAS_ITEM_PROPS.map((prop) => prop.id),
       ...STALL_KEEPERS, // custom (owner 2026-12-16, vendor-stall)
@@ -126,7 +126,7 @@ describe('loadGameData: the combat catalogs', () => {
     // the 2 vote scrolls (2026-11-27), the OSF Premium Gacha Box (2026-11-30), Hide and Seek's 4 boxes (2026-12-07) and
     // the Triple Awakening and Greater Smelting scrolls (2026-12-07) and the 8 CBT carry-over boxes (2026-12-09)
     // 2026-12-14: every mount item and cape; and the Christmas exchange's 3 kinds (2026-12-12/13)
-    expect(data.itemProps.size).toBe(22 + WING_CARDS.length + MOUNT_ITEMS.length + CF_CAPES.length + STALL_KEEPERS.length + 1); // + 1: the Scroll of Unlink (custom, owner 2026-12-17)
+    expect(data.itemProps.size).toBe(22 + WING_CARDS.length + MOUNT_ITEMS.length + CF_CAPES.length + STALL_KEEPERS.length + 3); // + 3: the Scroll of Unlink (custom, owner 2026-12-17) and the two transfer scrolls (2026-12-21)
     expect(data.itemProps.get(21)!.name).toBe('Later');
   });
 

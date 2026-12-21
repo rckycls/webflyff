@@ -15,13 +15,16 @@
 
 import type { WebItemProp } from '@flyffweb/formats';
 import type { InventoryItem } from '@flyffweb/protocol';
+import { TRANSFER_AWAKEN, TRANSFER_PIERCE } from './newScrolls';
 
 /** The item windows the browser has. */
 export type ItemWindow = 'rename' | 'partySummon' | 'ticket' | 'sexChange' | 'attribute' | 'transy' | 'createMonster' | 'guildName'
   // 2026-11-10 (bank-mail): the Scroll of Private Custody opens the bank (DPClient.cpp:10519-10523)
   | 'custody'
   // 2026-11-15: the hair and face coupons ask, then open the beauty shop's window (DPClient.cpp:10440-10458)
-  | 'hairCoupon' | 'faceCoupon';
+  | 'hairCoupon' | 'faceCoupon'
+  // custom (owner 2026-12-21): the Scrolls of Transfer Piercing and Transfer Awakening open their window (items/transferWindow.ts)
+  | 'transfer';
 
 /** `IK3_TICKET` 122 and `IK3_CREATE_MONSTER` 85. */
 const IK3_TICKET = 122;
@@ -34,6 +37,8 @@ const ITEM_WINDOWS: ReadonlyMap<number, ItemWindow> = new Map([
   [15083, 'custody'],
   // 2026-11-15: II_SYS_SYS_SCR_HAIRCHANGE and II_SYS_SYS_SCR_FACEOFFFREE (beauty/beautyWindows.ts)
   [26410, 'hairCoupon'], [26411, 'faceCoupon'],
+  // custom (owner 2026-12-21): the transfer scrolls (newScrolls.ts)
+  [TRANSFER_PIERCE, 'transfer'], [TRANSFER_AWAKEN, 'transfer'],
 ]);
 
 /** The window `prop`'s use opens, or null. */

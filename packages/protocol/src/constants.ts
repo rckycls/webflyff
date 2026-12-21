@@ -150,6 +150,12 @@ export const PacketType = {
   GUILD_BUFF_BUY: 0x8fff01b1,
   /** custom (owner 2026-12-20): Create Extreme Armor, one try (patches/2026-12-20-extreme-armor.patch). */
   EXARMOR_CREATE: 0x8fff0230,
+  /**
+   * custom (owner 2026-12-21): the Transfer Piercing and Transfer Awakening windows' press (world/upgrade.ts
+   * `encodeTransferWindow`). Not in V15: the outer repo's transfer-scrolls patch (`PACKETTYPE_TRANSFER_WINDOW`,
+   * `CDPSrvr::OnTransferWindow`); the scroll's item id says which transfer.
+   */
+  TRANSFER_WINDOW: 0x8fff0270,
   /** custom (owner 2026-12-16): the vendor stall (world/stall.ts, `PACKETTYPE_STALL`). */
   STALL: 0x8fff01d0,
   /** 2026-11-05: the upgrade cursor's packets (`MsgHdr.h`; world/upgrade.ts). */

@@ -21,6 +21,11 @@ export const TRIPLE_AWAKEN = 20288;
 export const GREATER_SMELT = 20289;
 /** II_SYS_SYS_SCR_UNLINK (Resource/defineItem.h): custom (owner 2026-12-17), frees one piece of worn, soul-linked gear. */
 export const UNLINK = 20800;
+/** II_SYS_SYS_SCR_TRANSFER_PIERCE and II_SYS_SYS_SCR_TRANSFER_AWAKE (Resource/defineItem.h): custom (owner 2026-12-21), a
+ * double-click opens the Transfer Piercing / Transfer Awakening window (transferWindow.ts). 20998 and 20999, the last free ids
+ * below 21000: V15's 21000 and 21001 are the Baby Lawolf and Baby Aibatt pets, which the converted catalog already holds. */
+export const TRANSFER_PIERCE = 20998;
+export const TRANSFER_AWAKEN = 20999;
 
 /** The Scroll of Triple Awakening: the Scroll of Awakening's catalog row (II_SYS_SYS_SCR_AWAKE 26461: IK3_SCROLL, aimed
  * at an item, exeTarget 21) with its own id, name, text, stack and icon. */
@@ -97,10 +102,35 @@ export const UNLINK_PROP: WebItemProp = {
   itemLevel: 1,
 };
 
+/** The Scroll of Transfer Piercing: opens a window, so no target (not the Scroll of Awakening's exeTarget 21), stacks to 9999,
+ * trades, is sold nowhere; its own icon (a scroll with a ring and a gem). */
+export const TRANSFER_PIERCE_PROP: WebItemProp = {
+  ...GREATER_SMELT_PROP,
+  id: TRANSFER_PIERCE,
+  name: 'Scroll of Transfer Piercing',
+  description: 'Double-click to open the Transfer Piercing window. Moves the piercing slots and cards of one item to another '
+    + 'item of the same kind (weapon to weapon, suit to suit, wings to wings).',
+  icon: 'ui/ownitem/itm_syssysscrtransferpierce.png',
+  sfxHit: -1,
+};
+
+/** The Scroll of Transfer Awakening (Same Kind): as above for awakening (a scroll with a glowing star). */
+export const TRANSFER_AWAKEN_PROP: WebItemProp = {
+  ...GREATER_SMELT_PROP,
+  id: TRANSFER_AWAKEN,
+  name: 'Scroll of Transfer Awakening (Same Kind)',
+  description: 'Double-click to open the Transfer Awakening window. Moves the awakening of one item to another item of the '
+    + 'same kind (sword to sword, axe to axe, helmet to helmet, suit to suit, shield to shield, and so on).',
+  icon: 'ui/ownitem/itm_syssysscrtransferawake.png',
+  sfxHit: -1,
+};
+
 /** The catalog with the new scrolls, each added when the converted catalog lacks it. */
 export function withNewScrolls(props: Map<number, WebItemProp>): Map<number, WebItemProp> {
   if (!props.has(TRIPLE_AWAKEN)) props.set(TRIPLE_AWAKEN, TRIPLE_AWAKEN_PROP);
   if (!props.has(GREATER_SMELT)) props.set(GREATER_SMELT, GREATER_SMELT_PROP);
   if (!props.has(UNLINK)) props.set(UNLINK, UNLINK_PROP);
+  if (!props.has(TRANSFER_PIERCE)) props.set(TRANSFER_PIERCE, TRANSFER_PIERCE_PROP);
+  if (!props.has(TRANSFER_AWAKEN)) props.set(TRANSFER_AWAKEN, TRANSFER_AWAKEN_PROP);
   return props;
 }

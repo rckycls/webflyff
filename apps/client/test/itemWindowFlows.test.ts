@@ -16,6 +16,8 @@ const PROPS = new Map<number, WebItemProp>([
   [26202, itemProp({ id: 26202, kind2: 19, part: -1, name: 'Party Summon', icon: 'items/partycome.png' })],
   [26201, itemProp({ id: 26201, kind2: 19, part: -1, name: 'Friendship (B)' })],
   [30500, itemProp({ id: 30500, kind2: 19, kind3: 85, part: -1, name: 'Monster Summon' })],
+  [20998, itemProp({ id: 20998, kind2: 19, kind3: 50, part: -1, name: 'Scroll of Transfer Piercing' })],
+  [20999, itemProp({ id: 20999, kind2: 19, kind3: 50, part: -1, name: 'Scroll of Transfer Awakening (Same Kind)' })],
   [500, itemProp({ id: 500, kind1: 1, kind2: 2, kind3: 3, part: 10, name: 'Sword', icon: 'items/sword.png' })],
   [600, itemProp({ id: 600, kind2: 7, kind3: 18, part: 2, sex: 0, abilityMin: 10, abilityMax: 12, limitLevel: 30, name: 'Suit M', icon: 'items/m.png' })],
   [601, itemProp({ id: 601, kind2: 7, kind3: 18, part: 2, sex: 1, abilityMin: 10, abilityMax: 12, limitLevel: 30, name: 'Suit F', icon: 'items/f.png' })],
@@ -133,6 +135,18 @@ describe('ItemWindowFlows', () => {
     expect(r.sent).toEqual([['changeAttribute', 12, 6, 4]]);
     expect(r.reserved).toEqual(new Set());
     expect(r.flows.picking).toBe(false);
+  });
+
+  // custom (owner 2026-12-21): the transfer scrolls' use is their window (items/transferWindow.ts), never a plain DOUSEITEM
+  it('the transfer scrolls: a use asks the host for their window and sends nothing', () => {
+    const opened: number[] = [];
+    const r = rig({ openTransfer: (objectId) => void opened.push(objectId) });
+    r.own.inventory!.set(15, { objectId: 15, itemId: 20998, count: 1 });
+    r.own.inventory!.set(16, { objectId: 16, itemId: 20999, count: 3 });
+    expect(r.flows.open(15, 'bag')).toBe(true);
+    expect(r.flows.open(16, 'bar')).toBe(true);
+    expect(opened).toEqual([15, 16]);
+    expect(r.sent).toEqual([]);
   });
 
   it('element change: a move closes it, sending nothing and letting both items go', () => {

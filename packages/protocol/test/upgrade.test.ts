@@ -8,7 +8,7 @@ import {
   encodeEnchant, encodePiercing, encodePiercingSize, encodeRandomScroll, encodeSmeltSafety, encodeUltimateEnchantWeapon, readBundle,
   encodeUltimateMakeGem, encodeUltimateSetGem, UltimateResult, UltimateState,
   encodeRepairItem, encodeUltimateMakeItem, encodeUltimateRemoveGem, encodeUltimateTransWeapon,
-  encodeBlessednessCancel, encodeRemoveItemLevelDown, encodePiercingRemove, encodeRemoveAttribute, encodeAwakenWindow, encodeLegendSkillUp,
+  encodeBlessednessCancel, encodeRemoveItemLevelDown, encodePiercingRemove, encodeRemoveAttribute, encodeAwakenWindow, encodeTransferWindow, encodeLegendSkillUp,
   encodeExArmorCreate,
 } from '../src';
 
@@ -119,6 +119,14 @@ describe('the Upgrade Specialist\'s packets (2026-11-05)', () => {
     expect(words(encodeAwakenWindow(12, 3, NULL_ID))).toEqual([NULL_ID, 0x8fff0104, 12, 3, NULL_ID]);
     expect(() => encodeAwakenWindow(NULL_ID, 3, 4)).toThrow();
     expect(() => encodeAwakenWindow(12, NULL_ID, 4)).toThrow();
+  });
+
+  it('TRANSFER_WINDOW: the scroll, the item taken from and the item given to (custom 2026-12-21)', () => {
+    expect(PacketType.TRANSFER_WINDOW).toBe(0x8fff0270);
+    expect(words(encodeTransferWindow(7, 3, 4))).toEqual([NULL_ID, 0x8fff0270, 7, 3, 4]);
+    expect(() => encodeTransferWindow(NULL_ID, 3, 4)).toThrow();
+    expect(() => encodeTransferWindow(7, NULL_ID, 4)).toThrow();
+    expect(() => encodeTransferWindow(7, 3, NULL_ID)).toThrow();
   });
 
   it('SMELT_SAFETY 0x9900 is read (a byte), so a bundle goes on after it', () => {
