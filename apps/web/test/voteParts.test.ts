@@ -171,9 +171,9 @@ describe('vote.sql', () => {
     expect(claim.split('requestId = @requestId AND claimedAt > DATEADD(hour, -1, @now)')).toHaveLength(3);
   });
 
-  it('takes a slot per reward stack: the six of VOTE_REWARD, the two 2-hour scrolls among them (2026-11-27)', () => {
+  it('takes a slot per reward stack: the seven of VOTE_REWARD, the 1-hour Auto Play capsule last (2026-12-22)', () => {
     const mail = body('usp_AdminVoteMailSend');
-    expect(VOTE_REWARD.map((r) => r.itemId)).toEqual([10270, 10218, 10207, 10208, 20281, 20282]);
+    expect(VOTE_REWARD.map((r) => r.itemId)).toEqual([10270, 10218, 10207, 10208, 20281, 20282, 20992]);
     const last = VOTE_REWARD.length;
     for (let slot = 1; slot <= last; slot++) {
       expect(mail).toContain(`@item${slot} int = 0, @count${slot} int = 0`);

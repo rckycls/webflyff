@@ -16,7 +16,9 @@ export const VOTE_PENDING_SECONDS = 15 * 60;
  * (Resource/defineItem.h; propItem.txt: IK1_CHARGED, packMax 99, dwCost 0). Mailed bound to the character.
  * 2026-11-27 (owner): and one each of the CUSTOM 2-hour scrolls, Scroll of Amplification ES (2h) (II_SYS_SYS_SCR_AMPES_2H,
  * x1.5 EXP) and Scroll of Acquisition Low (2h) (II_SYS_SYS_SCR_GET01_2H, one more drop roll), the outer repo's Resource
- * and patch 2026-11-27-vote-scrolls. At most six stacks: usp_AdminVoteMailSend (vote.sql) takes six.
+ * and patch 2026-11-27-vote-scrolls. At most seven stacks: usp_AdminVoteMailSend (vote.sql) takes seven.
+ * 2026-12-22 (owner): and one Auto Play Time Capsule (1 hour) (II_SYS_SYS_SCR_AUTOPLAY_1H, patch
+ * 2026-12-21-autoplay-capsules).
  */
 export const VOTE_REWARD: ReadonlyArray<{ itemId: number; count: number }> = [
   { itemId: 10270, count: 1 },
@@ -25,6 +27,7 @@ export const VOTE_REWARD: ReadonlyArray<{ itemId: number; count: number }> = [
   { itemId: 10208, count: 1 },
   { itemId: 20281, count: 1 },
   { itemId: 20282, count: 1 },
+  { itemId: 20992, count: 1 },
 ];
 
 /** GTOP100 takes A-Z and 0-9 in pingUsername (gtop100.com/test/pingback); 16 of them, never the account's name. */

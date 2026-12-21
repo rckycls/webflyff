@@ -73,8 +73,8 @@ it('searches by id first, then by name in any case', () => {
     // custom (owner 2026-12-19): and the jet black wing capes
     'Jet Black Elegant Wings Cape', 'Jet Black Angelic Wings Cape', 'Jet Black Divine Prophet Wings Cape',
     // custom (owner 2026-12-21): and the Auto Play Time Capsules
-    'Auto Play Time Capsule (1 hour)', 'Auto Play Time Capsule (2 hours)', 'Auto Play Time Capsule (5 hours)',
-    'Auto Play Time Capsule (10 hours)']);
+    'APT Capsule (1h)', 'APT Capsule (2h)', 'APT Capsule (5h)',
+    'APT Capsule (10h)']);
   expect(searchItems(catalog, '')).toEqual([]);
   // custom (owner 2026-12-15): the Iced Vampire weapons are found by name, and can carry +0 to +10
   expect(searchItems(catalog, 'iced vampire knuckle')).toEqual([

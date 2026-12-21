@@ -3,7 +3,7 @@
 // as its box, Auto Play's silver word buttons). What it does is voteFlow.ts; this is its look:
 //
 //   the heading   "Support Our Server!" and the invitation
-//   the reward    the six items' icons, names and counts on the box of words, with the bound line under it
+//   the reward    the reward items' icons, names and counts on the box of words, with the bound line under it
 //                 (2026-11-27: two rows more for the two 2-hour scrolls, and 32 px wider, so a long name takes two
 //                 lines beside its icon; 2026-11-28, owner "make the item box responsive so it gets bigger if more items
 //                 are displayed": the box has a row for every two items the website names, and the window grows or

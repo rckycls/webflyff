@@ -16,10 +16,10 @@ test.describe.configure({ timeout: 120_000 });
 
 const LISTING = 'https://gtop100.com/Flyff/server-107338';
 const TOKEN = 'K7Q2M9X4ZP3W8R5T';
-// 2026-11-27: with the two 2-hour scrolls (items/voteScrolls.ts)
+// 2026-11-27: with the two 2-hour scrolls (items/voteScrolls.ts); 2026-12-22: and the 1-hour Auto Play capsule
 const REWARD = [
   { itemId: 10270, count: 1 }, { itemId: 10218, count: 1 }, { itemId: 10207, count: 1 }, { itemId: 10208, count: 1 },
-  { itemId: 20281, count: 1 }, { itemId: 20282, count: 1 },
+  { itemId: 20281, count: 1 }, { itemId: 20282, count: 1 }, { itemId: 20992, count: 1 },
 ];
 const status = (over: Record<string, unknown> = {}) => ({
   state: 'vote', token: TOKEN, nextAt: null, waitSec: 0, openedAgoSec: null, verified: false, reason: null, reward: REWARD, cooldownHours: 24, pendingSec: 900, ...over,
@@ -131,7 +131,7 @@ test('Vote: it pops up at the log-in before a vote; Vote Now opens GTOP100 once 
   await expect(win).toContainText('Daily reward: once every 24 hours after a verified vote.');
   await expect(win).toContainText('Bound to your character: no trade, no shop, no bank.');
   await expect(win.locator('.vote-gift')).toHaveText(['Upcut Stone ×1', 'Activition ×1', 'Refresher Hold ×1', 'Vital Drink X ×1',
-    'Scroll of Amplification ES (2h) ×1', 'Scroll of Acquisition Low (2h) ×1']);
+    'Scroll of Amplification ES (2h) ×1', 'Scroll of Acquisition Low (2h) ×1', 'APT Capsule (1h) ×1']);
   await expect(win).toContainText('Press Vote Now, vote on GTOP100, then come back here.');
   await expect(win.locator('button[data-vote="claim"]')).toBeDisabled();
   await expectWhole(page, win);
@@ -297,7 +297,7 @@ test('Vote: no pop-up at the log-in while this browser remembers a claimed rewar
 
 // 2026-11-28 (owner, "make the item box responsive so it gets bigger if more items are displayed")
 test('Vote: eight reward items make the box a row taller, and the window with it; all of it whole', async ({ page }, info) => {
-  const eight = [...REWARD, { itemId: 10206, count: 5 }, { itemId: 4805, count: 2 }];
+  const eight = [...REWARD, { itemId: 10206, count: 5 }];
   await page.route('**/api/account/session', (route) => route.fulfill({ json: { account: 'webtester', csrf: 'tok' } }));
   await page.route('**/api/vote/status', (route) =>
     route.fulfill({ json: status({ state: 'cooldown', token: null, nextAt: '2026-11-27T08:00:00Z', waitSec: 7_200, reward: eight }) }));

@@ -35,10 +35,10 @@ export const SERVER_ONLY_ITEMS: readonly CatalogItem[] = [
   { id: 20999, name: 'Transfer Stone (Awakening, Same Kind)', packMax: 9999, upgradable: false },
   { id: 26970, name: 'Obsidian Stone', packMax: 9999, upgradable: false }, // custom (owner 2026-12-20): Extreme Armor
   // custom (owner 2026-12-21): the Auto Play Time Capsules (client items/autoPlayCapsules.ts)
-  { id: 20992, name: 'Auto Play Time Capsule (1 hour)', packMax: 9999, upgradable: false },
-  { id: 20993, name: 'Auto Play Time Capsule (2 hours)', packMax: 9999, upgradable: false },
-  { id: 20994, name: 'Auto Play Time Capsule (5 hours)', packMax: 9999, upgradable: false },
-  { id: 20995, name: 'Auto Play Time Capsule (10 hours)', packMax: 9999, upgradable: false },
+  { id: 20992, name: 'APT Capsule (1h)', packMax: 9999, upgradable: false },
+  { id: 20993, name: 'APT Capsule (2h)', packMax: 9999, upgradable: false },
+  { id: 20994, name: 'APT Capsule (5h)', packMax: 9999, upgradable: false },
+  { id: 20995, name: 'APT Capsule (10h)', packMax: 9999, upgradable: false },
   // custom (owner 2026-12-09): the CBT carry-over boxes (client items/cbtBoxes.ts)
   { id: 20308, name: 'CBT Special Box (M)', packMax: 9999, upgradable: false },
   { id: 20309, name: 'CBT Special Box (F)', packMax: 9999, upgradable: false },

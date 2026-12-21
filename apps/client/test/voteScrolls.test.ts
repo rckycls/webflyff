@@ -26,9 +26,9 @@ describe('withVoteScrolls', () => {
     expect(withVoteScrolls(new Map([[AMPLIFICATION_ES_2H, converted]])).get(AMPLIFICATION_ES_2H)?.name).toBe('Converted');
   });
 
-  it('is what the Vote window shows besides the four items of before', () => {
+  it('is what the Vote window shows: the four items of before, both scrolls and the 1-hour Auto Play capsule (2026-12-22)', () => {
     expect(VOTE_REWARD_SHOWN.map((r) => [r.itemId, r.count])).toEqual([
-      [10270, 1], [10218, 1], [10207, 1], [10208, 1], [AMPLIFICATION_ES_2H, 1], [ACQUISITION_LOW_2H, 1],
+      [10270, 1], [10218, 1], [10207, 1], [10208, 1], [AMPLIFICATION_ES_2H, 1], [ACQUISITION_LOW_2H, 1], [20992, 1],
     ]);
   });
 });

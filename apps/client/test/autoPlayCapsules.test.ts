@@ -9,10 +9,10 @@ describe('withAutoPlayCapsules', () => {
   it('adds the four capsules: ids 20992-20995, scrolls that stack, each with its own icon and its hours in the name', () => {
     const props = withAutoPlayCapsules(new Map<number, WebItemProp>());
     expect([...props.keys()]).toEqual([20992, 20993, 20994, 20995]);
-    expect(props.get(AUTOPLAY_CAPSULE_1H)).toMatchObject({ name: 'Auto Play Time Capsule (1 hour)', kind1: 5, kind2: 19, kind3: 50, packMax: 9999 });
-    expect(props.get(AUTOPLAY_CAPSULE_2H)?.name).toBe('Auto Play Time Capsule (2 hours)');
-    expect(props.get(AUTOPLAY_CAPSULE_5H)?.name).toBe('Auto Play Time Capsule (5 hours)');
-    expect(props.get(AUTOPLAY_CAPSULE_10H)?.name).toBe('Auto Play Time Capsule (10 hours)');
+    expect(props.get(AUTOPLAY_CAPSULE_1H)).toMatchObject({ name: 'APT Capsule (1h)', kind1: 5, kind2: 19, kind3: 50, packMax: 9999 });
+    expect(props.get(AUTOPLAY_CAPSULE_2H)?.name).toBe('APT Capsule (2h)');
+    expect(props.get(AUTOPLAY_CAPSULE_5H)?.name).toBe('APT Capsule (5h)');
+    expect(props.get(AUTOPLAY_CAPSULE_10H)?.name).toBe('APT Capsule (10h)');
     expect(new Set(AUTOPLAY_CAPSULE_PROPS.map((p) => p.icon)).size).toBe(4);
     expect(props.get(AUTOPLAY_CAPSULE_1H)?.exeTarget).toBeUndefined(); // used at once, not aimed at an item
     expect([...AUTOPLAY_CAPSULE_HOURS.values()]).toEqual([1, 2, 5, 10]);

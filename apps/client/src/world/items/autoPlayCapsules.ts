@@ -26,9 +26,10 @@ export const AUTOPLAY_CAPSULE_HOURS: ReadonlyMap<number, number> = new Map([
 /** A scroll the player uses on himself: IK1_SYSTEM 5, IK2_SYSTEM 19, IK3_SCROLL 50, the scroll box model, stacking to 9999. */
 const capsuleProp = (id: number, hours: number, icon: string): WebItemProp => ({
   id,
-  name: `Auto Play Time Capsule (${hours} hour${hours === 1 ? '' : 's'})`,
-  description: `Adds ${hours} hour${hours === 1 ? '' : 's'} of Auto Play time to your account. The time is kept until it is used and does not end `
-    + 'on Monday. VIP 4 has no limit and cannot use it.',
+  name: `APT Capsule (${hours}h)`,
+  description: `Auto Play Time (APT) Capsule. Use it to add ${hours} hour${hours === 1 ? '' : 's'} of Auto Play time to your account, `
+    + 'for any of your characters. This extra time is spent only after your weekly Auto Play hours run out, and it stays until you use it '
+    + '(it does not reset on Monday). VIP 4 already has unlimited Auto Play and cannot use it.',
   cost: 1000,
   packMax: 9999,
   kind1: 5,
