@@ -102,23 +102,23 @@ export const UNLINK_PROP: WebItemProp = {
   itemLevel: 1,
 };
 
-/** The Scroll of Transfer Piercing: opens a window, so no target (not the Scroll of Awakening's exeTarget 21), stacks to 9999,
- * trades, is sold nowhere; its own icon (a scroll with a ring and a gem). */
+/** The Transfer Stone (Piercing): opens a window, so no target (not the Scroll of Awakening's exeTarget 21), stacks to 9999,
+ * trades, is sold nowhere; its own icon (a pierced stone with a ring and a gem). */
 export const TRANSFER_PIERCE_PROP: WebItemProp = {
   ...GREATER_SMELT_PROP,
   id: TRANSFER_PIERCE,
-  name: 'Scroll of Transfer Piercing',
+  name: 'Transfer Stone (Piercing)',
   description: 'Double-click to open the Transfer Piercing window. Moves the piercing slots and cards of one item to another '
     + 'item of the same kind (weapon to weapon, suit to suit, wings to wings).',
   icon: 'ui/ownitem/itm_syssysscrtransferpierce.png',
   sfxHit: -1,
 };
 
-/** The Scroll of Transfer Awakening (Same Kind): as above for awakening (a scroll with a glowing star). */
+/** The Transfer Stone (Awakening, Same Kind): as above for awakening (a stone with a glowing star). */
 export const TRANSFER_AWAKEN_PROP: WebItemProp = {
   ...GREATER_SMELT_PROP,
   id: TRANSFER_AWAKEN,
-  name: 'Scroll of Transfer Awakening (Same Kind)',
+  name: 'Transfer Stone (Awakening, Same Kind)',
   description: 'Double-click to open the Transfer Awakening window. Moves the awakening of one item to another item of the '
     + 'same kind (sword to sword, axe to axe, helmet to helmet, suit to suit, shield to shield, and so on).',
   icon: 'ui/ownitem/itm_syssysscrtransferawake.png',

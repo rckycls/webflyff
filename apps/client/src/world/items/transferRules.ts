@@ -1,4 +1,4 @@
-// custom (owner 2026-12-21): the Scroll of Transfer Piercing and the Scroll of Transfer Awakening (Same Kind), the client's
+// custom (owner 2026-12-21): the Transfer Stone (Piercing) and the Transfer Stone (Awakening, Same Kind), the client's
 // copy of the World's rules (spec docs/2026-12-21-transfer-scrolls.md; the World checks all of it again, `OnTransferWindow`).
 // Pure: the window (transferWindow.ts) asks these before it puts an item in a slot and before it sends.
 //

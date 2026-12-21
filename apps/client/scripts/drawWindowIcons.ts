@@ -970,87 +970,52 @@ const NEW_SCROLL_ICONS: readonly (readonly [string, string, readonly [number, nu
 ];
 
 /**
- * custom (owner 2026-12-21, redrawn twice the same day: "a different style of scroll"): the Scroll of Transfer Piercing's and the
- * Scroll of Transfer Awakening's icons (items/newScrolls.ts): a rolled-up parchment lying slantwise, tied with a ribbon and
- * closed with a wax seal; the ribbon and the seal tell the two apart (emerald ribbon, a gold seal set with a ruby = piercing;
- * violet ribbon, a silver seal with a star = awakening).
+ * custom (owner 2026-12-21, after drawing it as a scroll several ways: "just make it a stone"): the Transfer Stone (Piercing)'s and
+ * the Transfer Stone (Awakening, Same Kind)'s icons (items/newScrolls.ts, items 20998 and 20999): a pierced teal rune stone with a gold
+ * ring round its hole and a ruby set on top (piercing), a faceted violet stone with a glowing four-pointed star inlaid (awakening).
+ * Drawn on a 64 x 64 grid and shown at 32 x 32.
  */
-interface RolledLook {
-  readonly ribbon: readonly [string, string]; readonly ribbonEdge: string; readonly stripe: string;
-  readonly wax: readonly [string, string]; readonly waxEdge: string; readonly emblem: string;
-  /** Ink of the runes along the parchment. */ readonly ink: string;
-  /** Drawn behind the scroll / on top of it, in the icon's own 32 x 32 frame. */ readonly behind: string; readonly front: string;
-}
-
-/** A spiral inside an ellipse (the rolled end of a scroll), as an SVG path: `turns` turns from the rim to the middle. */
-function spiralPath(cx: number, cy: number, rx: number, ry: number, turns: number): string {
-  const points = [...Array(61)].map((_, i) => {
-    const u = i / 60;
-    const angle = 0.6 + u * turns * 2 * Math.PI;
-    const shrink = 0.92 - u * 0.86;
-    return `${(cx + rx * shrink * Math.cos(angle) + u * 1.2).toFixed(2)},${(cy + ry * shrink * Math.sin(angle)).toFixed(2)}`;
-  });
-  return `M${points.join('L')}`;
-}
-
-function tiedScroll(id: string, look: RolledLook): string {
-  const { ribbon: [ribbonLight, ribbonDeep], ribbonEdge, stripe, wax: [waxLight, waxDeep], waxEdge, emblem, ink, behind, front } = look;
-  const line = '#5a3810';
-  // drawn on a 64 x 64 grid and shown at 32 x 32; the scroll lies along x and is turned 32 degrees up to the right
-  return `${behind}<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32"><defs>
-  <linearGradient id="${id}B" x1="0" y1="14" x2="0" y2="50" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff4c0"/><stop offset=".3" stop-color="#f1d594"/><stop offset=".72" stop-color="#d6a45c"/><stop offset="1" stop-color="#a06e34"/></linearGradient>
-  <linearGradient id="${id}R" x1="32" y1="0" x2="43" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${ribbonLight}"/><stop offset="1" stop-color="${ribbonDeep}"/></linearGradient>
-  <radialGradient id="${id}W" cx="35" cy="28" r="7" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${waxLight}"/><stop offset="1" stop-color="${waxDeep}"/></radialGradient>
-  <radialGradient id="${id}F" cx="12" cy="26" r="15" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#e8c47e"/><stop offset="1" stop-color="#94642c"/></radialGradient>
-</defs>
-<g transform="rotate(-32 32 32)" stroke-linejoin="round" stroke-linecap="round">
-  <path d="M49 16 C56 12.6 61 15.4 60 21 L59.4 44 C58.4 50 53.4 50.6 49 47.4 Z" fill="#b07838" stroke="${line}" stroke-width="1.2"/>
-  <path d="M52 17.6 C56 16 59 17 58.4 20.2 M52 45.6 C55.6 48 58 47.4 58.4 44.6" fill="none" stroke="#7a4e1c" stroke-width="1"/>
-  <path d="M14 17.6 C22 17 29 19.6 36 19.6 C43 19.6 50 17.4 56.6 16.6 C59 22 59 42 56.6 47.4 C50 46.6 43 44.4 36 44.4 C29 44.4 22 47 14 46.4 Z" fill="url(#${id}B)" stroke="${line}" stroke-width="1.2"/>
-  <path d="M17 20.2 C25 19.6 30 22 36 22 C43 22 49 19.8 55 19" fill="none" stroke="#fffbe6" stroke-width="1.8" opacity=".9"/>
-  <path d="M17 44 C25 44.6 30 42 36 42 C43 42 49 44.2 55 45.2" fill="none" stroke="#8a5a24" stroke-width="1.3" opacity=".6"/>
-  <path d="M44.4 25 H52 M45.4 29 H53.4 M45.4 35 H53.4 M44.4 39 H52 M20 26 H27.4 M20.6 38 H27" stroke="${ink}" stroke-width="1.3" opacity=".5"/>
-  <path d="M56.6 16.6 L58.4 19 L56.6 20.4 M57.4 44.2 L59 46 L56.8 47.2" fill="none" stroke="${line}" stroke-width=".9"/>
-  <ellipse cx="14" cy="32" rx="7.4" ry="14.4" fill="url(#${id}F)" stroke="${line}" stroke-width="1.2"/>
-  <path d="M8.2 21.6 C5.4 28 6 37 10.4 43.4" fill="none" stroke="#fff0b0" stroke-width="2" opacity=".9"/>
-  <path d="${spiralPath(14, 32, 6, 12.4, 2.1)}" fill="none" stroke="#4e3010" stroke-width="1.7"/>
-  <path d="${spiralPath(14.6, 31.4, 6, 12.4, 2.1)}" fill="none" stroke="#f0d08a" stroke-width=".9" opacity=".8"/>
-  <path d="M32.4 18.2 C35 19.8 39.4 19.8 42.4 18.2 L43.6 45.8 C40.6 44.2 35.4 44.2 32 46.2 Z" fill="url(#${id}R)" stroke="${ribbonEdge}" stroke-width="1.2"/>
-  <path d="M33 24.6 C35.6 26.2 39.8 26.2 43 24.6 M32.8 32.4 C35.4 34 40 34 43.2 32.4 M32.6 39.6 C35.4 41.2 40.2 41.2 43.4 39.6" fill="none" stroke="${stripe}" stroke-width="1.1"/>
-  <path d="M33.6 20.4 L33 45 M38.2 21.4 L37.8 43.6" fill="none" stroke="#fff" stroke-width=".8" opacity=".3"/>
-  <path d="M37.4 45 C36 51 32.6 55 29.4 59 L35 57.4 L36.6 61.4 L40.4 45.4 Z" fill="url(#${id}R)" stroke="${ribbonEdge}" stroke-width="1.2"/>
-  <path d="M39.6 45.2 C42.6 49 46.6 52 50.6 53.6 L45.6 54 L47.6 57.6 L38.4 46 Z" fill="url(#${id}R)" stroke="${ribbonEdge}" stroke-width="1.2"/>
-  <path d="M34.6 53 L32.6 56.6 M44 53 L46 55.2" stroke="${stripe}" stroke-width="1"/>
-  <path d="M38.4 44.6 C32 40.6 31.4 48.4 36.4 47.4 Z M38.4 44.6 C44.6 40.6 45.4 48.6 40.4 47.4 Z" fill="url(#${id}R)" stroke="${ribbonEdge}" stroke-width="1.1"/>
-  <path d="M37.8 25 L40 25.8 L42.4 26 L43.4 28 L44.6 30.2 L43.4 32.6 L43 35 L40.4 35.4 L38 37 L35.6 35.4 L33.2 35 L32.8 32.6 L31.6 30.2 L32.8 28 L33.4 26 L35.6 25.8 Z" fill="url(#${id}W)" stroke="${waxEdge}" stroke-width="1.2"/>
-  <circle cx="38" cy="30.6" r="5.2" fill="none" stroke="${waxEdge}" stroke-width=".8" opacity=".65"/>
-  <path d="M34.6 28 C35.6 26.6 37.4 26 39 26.2" fill="none" stroke="#fff" stroke-width="1.3" opacity=".85"/>
-  <g transform="translate(38 30.6) rotate(32) scale(1.7) translate(-15.8 -16)">${emblem}</g>
-</g></svg>${front}`;
-}
-
-const TRANSFER_SCROLL_ART: Readonly<Record<string, string>> = {
-  itm_syssysscrtransferpierce: tiedScroll('tp', {
-    ribbon: ['#5fe09a', '#16875a'], ribbonEdge: '#0a4a30', stripe: '#ffd84a', wax: ['#ffe88a', '#c8901c'], waxEdge: '#6a4204', ink: '#2e7a54',
-    emblem: `<path d="M15.8 13 L17.3 14.6 L15.8 16.2 L14.3 14.6 Z" fill="#e01a3c" stroke="#4a0614" stroke-width=".4" stroke-linejoin="round"/>
-<path d="M15.3 13.9 L15.8 13.4 L16 13.9 Z" fill="#fff" opacity=".85"/>
-<circle cx="15.8" cy="17.5" r="1.5" fill="none" stroke="#fff6c8" stroke-width=".7"/><circle cx="15.8" cy="17.5" r="1.5" fill="none" stroke="#c8901c" stroke-width=".25"/>`,
-    behind: '',
-    front: `<path d="M1.8 3.8 L10.6 10.4" stroke="#2c3440" stroke-width="2" stroke-linecap="round"/><path d="M1.8 3.8 L10.6 10.4" stroke="#e8eef6" stroke-width=".9" stroke-linecap="round"/>
-<path d="M11.8 11.2 L9.2 10.6 L10.6 8.8 Z" fill="#e8eef6" stroke="#2c3440" stroke-width=".5" stroke-linejoin="round"/>
-<circle cx="1.9" cy="3.7" r="1.1" fill="#ffd23c" stroke="#6a4204" stroke-width=".5"/>
-<path d="M28.4 25.2 l.4 1.1 1.1 .4 -1.1 .4 -.4 1.1 -.4 -1.1 -1.1 -.4 1.1 -.4 Z" fill="#ffd84a" stroke="#7a3a00" stroke-width=".3"/>`,
-  }),
-  itm_syssysscrtransferawake: tiedScroll('ta', {
-    ribbon: ['#c89cff', '#6a38c0'], ribbonEdge: '#34186a', stripe: '#ffe27a', wax: ['#b4c6f6', '#4a5fa8'], waxEdge: '#2a3468', ink: '#7a46c8',
-    emblem: `<path d="${starPath(15.8, 16, 3.5, 1, 4)}" fill="#ffd84a" stroke="#7a4a00" stroke-width=".45" stroke-linejoin="round"/>
-<path d="${starPath(15.8, 16, 1.8, .6, 4)}" fill="#fff" transform="rotate(45 15.8 16)"/>`,
-    behind: `<defs><radialGradient id="taAura" cx="16" cy="16" r="15" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffe98a" stop-opacity=".0"/><stop offset=".62" stop-color="#d9a0ff" stop-opacity=".38"/><stop offset="1" stop-color="#b070ff" stop-opacity="0"/></radialGradient></defs><circle cx="16" cy="16" r="15.5" fill="url(#taAura)"/>`,
-    front: `<path d="${starPath(5.6, 5.4, 3.2, .8, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".4" stroke-linejoin="round"/>
-<path d="${starPath(11.4, 2.8, 1.8, .5, 4)}" fill="#fff" stroke="#8a58d0" stroke-width=".3" stroke-linejoin="round"/>
-<path d="${starPath(28, 27.2, 2, .6, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".3" stroke-linejoin="round"/>
-<circle cx="2.6" cy="10.4" r=".8" fill="#fff" opacity=".9"/><circle cx="29.6" cy="21.6" r=".7" fill="#fff" opacity=".9"/>`,
-  }),
+const TRANSFER_STONE_ART: Readonly<Record<string, string>> = {
+  itm_syssysscrtransferpierce: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32"><defs>
+  <radialGradient id="tpStone" cx="22" cy="18" r="46" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#c8f2e0"/><stop offset=".35" stop-color="#6fc0a4"/><stop offset=".75" stop-color="#2e7262"/><stop offset="1" stop-color="#1a4a40"/></radialGradient>
+  <radialGradient id="tpHole" cx="32" cy="38" r="12" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0a1e1a"/><stop offset="1" stop-color="#061210"/></radialGradient>
+  <linearGradient id="tpGold" x1="0" y1="22" x2="0" y2="46" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff2a0"/><stop offset=".5" stop-color="#ffc83c"/><stop offset="1" stop-color="#b9780e"/></linearGradient>
+  <linearGradient id="tpGem" x1="0" y1="6" x2="0" y2="20" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ff9aa8"/><stop offset=".55" stop-color="#e01a3c"/><stop offset="1" stop-color="#8a0a22"/></linearGradient>
+</defs><g stroke-linejoin="round" stroke-linecap="round">
+  <path d="M31 6 C43 4.6 56 13 58 27 C60 42 52 57 36 58.6 C20 60.4 6 52 5.4 36 C4.8 20 17 7.6 31 6 Z" fill="url(#tpStone)" stroke="#123a30" stroke-width="1.6"/>
+  <path d="M11 20 C14 12 22 8.4 30 8.2" fill="none" stroke="#e6fff4" stroke-width="2.2" opacity=".8"/>
+  <path d="M56 36 C55 48 46 56.4 34 57.4" fill="none" stroke="#0e3028" stroke-width="2.4" opacity=".55"/>
+  <path d="M16 46 l5 -3 -2 -5 M49 20 l-4 3 3 4 M42 52 l-2 -5 5 -2 M13 30 l4 1.4" fill="none" stroke="#1c5648" stroke-width="1.2" opacity=".7"/>
+  <circle cx="14" cy="38" r="1" fill="#1c5648" opacity=".7"/><circle cx="50" cy="42" r="1.1" fill="#1c5648" opacity=".7"/><circle cx="46" cy="14" r=".9" fill="#dff8ee" opacity=".7"/><circle cx="21" cy="52" r=".9" fill="#1c5648" opacity=".7"/>
+  <circle cx="32" cy="35" r="12.6" fill="#1a4a40" stroke="#0e3028" stroke-width="1.4"/>
+  <circle cx="32" cy="35" r="10" fill="url(#tpHole)" stroke="#06130f" stroke-width="1.4"/>
+  <path d="M24.4 41 A10 10 0 0 0 39.6 41" fill="none" stroke="#7fd0b4" stroke-width="1.4" opacity=".8"/>
+  <circle cx="32" cy="35" r="13.2" fill="none" stroke="#5a3804" stroke-width="5.4"/>
+  <circle cx="32" cy="35" r="13.2" fill="none" stroke="url(#tpGold)" stroke-width="3.6"/>
+  <path d="M20.4 33 A13.2 13.2 0 0 1 28 23.4" fill="none" stroke="#fffbe0" stroke-width="1.3"/>
+  <path d="M32 9 L38.4 15.4 L32 21.8 L25.6 15.4 Z" fill="url(#tpGem)" stroke="#4a0614" stroke-width="1.5"/>
+  <path d="M28.6 14.4 L32 11 L33.6 13.8 Z" fill="#fff" opacity=".85"/>
+</g></svg>`,
+  itm_syssysscrtransferawake: `<defs><radialGradient id="taAura" cx="16" cy="16" r="15" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffe98a" stop-opacity="0"/><stop offset=".68" stop-color="#d9a0ff" stop-opacity=".34"/><stop offset="1" stop-color="#b070ff" stop-opacity="0"/></radialGradient></defs><circle cx="16" cy="16" r="15.5" fill="url(#taAura)"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32"><defs>
+  <radialGradient id="taStone" cx="24" cy="18" r="44" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#e8d2ff"/><stop offset=".4" stop-color="#9a68dc"/><stop offset=".8" stop-color="#4a2490"/><stop offset="1" stop-color="#2c1260"/></radialGradient>
+  <radialGradient id="taGlow" cx="32" cy="33" r="17" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset=".5" stop-color="#ffe98a" stop-opacity=".7"/><stop offset="1" stop-color="#ff9be0" stop-opacity="0"/></radialGradient>
+</defs><g stroke-linejoin="round" stroke-linecap="round">
+  <path d="M32 4 L55 16.6 L57 44.6 L32 60 L7 44.6 L9 16.6 Z" fill="url(#taStone)" stroke="#220e50" stroke-width="1.8"/>
+  <path d="M32 4 L55 16.6 L32 24 L9 16.6 Z" fill="#fff" opacity=".3"/>
+  <path d="M9 16.6 L32 24 L7 44.6 Z" fill="#fff" opacity=".12"/>
+  <path d="M55 16.6 L32 24 L57 44.6 Z" fill="#000" opacity=".16"/>
+  <path d="M7 44.6 L32 24 L57 44.6 L32 60 Z" fill="#000" opacity=".22"/>
+  <path d="M32 4 L32 24 M9 16.6 L32 24 L55 16.6 M32 24 L32 60 M7 44.6 L32 24 L57 44.6" fill="none" stroke="#2c1260" stroke-width="1" opacity=".55"/>
+  <path d="M12 18.4 L31 6.6" stroke="#f6e8ff" stroke-width="2" opacity=".85"/>
+  <circle cx="32" cy="33" r="17" fill="url(#taGlow)"/>
+  <path d="${starPath(32, 33, 15, 4, 4)}" fill="none" stroke="#2c1260" stroke-width="4" stroke-linejoin="round"/>
+  <path d="${starPath(32, 33, 15, 4, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="${starPath(32, 33, 7.4, 2.4, 4)}" fill="#fff" transform="rotate(45 32 33)"/>
+  <path d="${starPath(16, 30, 3.2, .9, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".6"/><path d="${starPath(48, 30, 2.8, .8, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".6"/>
+</g></svg>
+<path d="${starPath(3.2, 4, 2.4, .6, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".35" stroke-linejoin="round"/>
+<path d="${starPath(29, 2.8, 1.8, .5, 4)}" fill="#fff" stroke="#8a58d0" stroke-width=".3" stroke-linejoin="round"/>`,
 };
 
 /** An SVG filter `#tint` that turns a picture into `tint` times each pixel's brightness (Rec. 709 weights). */
@@ -1203,8 +1168,8 @@ try {
   await mkdir(path.join(icons, 'items'), { recursive: true });
   // custom (owner 2026-12-15): the golden wing cards, with --only too
   for (const [name, look] of Object.entries(GOLDEN_CARD_SIGNS)) if (!ONLY || ONLY.has(name)) await item(name, goldenCard(look));
-  // custom (owner 2026-12-21): the transfer scrolls' icons (TRANSFER_SCROLL_ART), with --only too
-  for (const [name, inner] of Object.entries(TRANSFER_SCROLL_ART)) if (!ONLY || ONLY.has(name)) await item(name, inner);
+  // custom (owner 2026-12-21): the transfer scrolls' icons (TRANSFER_STONE_ART), with --only too
+  for (const [name, inner] of Object.entries(TRANSFER_STONE_ART)) if (!ONLY || ONLY.has(name)) await item(name, inner);
   if (!ONLY) {
     for (const tier of [1, 2, 3, 4]) {
       const n = MEDAL_SIZE;

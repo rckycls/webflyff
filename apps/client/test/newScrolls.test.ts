@@ -73,15 +73,15 @@ describe('Scroll of Unlink', () => {
   });
 });
 
-// custom (owner 2026-12-21): the Scroll of Transfer Piercing and the Scroll of Transfer Awakening (Same Kind)
+// custom (owner 2026-12-21): the Transfer Stone (Piercing) and the Transfer Stone (Awakening, Same Kind)
 describe('transfer scrolls', () => {
   it('are added, 20998 and 20999, stacking to 9999, each with its own icon and its words', () => {
     const props = withNewScrolls(new Map<number, WebItemProp>());
     expect(props.get(TRANSFER_PIERCE)).toMatchObject({
-      id: 20998, name: 'Scroll of Transfer Piercing', packMax: 9999, icon: 'ui/ownitem/itm_syssysscrtransferpierce.png',
+      id: 20998, name: 'Transfer Stone (Piercing)', packMax: 9999, icon: 'ui/ownitem/itm_syssysscrtransferpierce.png',
     });
     expect(props.get(TRANSFER_AWAKEN)).toMatchObject({
-      id: 20999, name: 'Scroll of Transfer Awakening (Same Kind)', packMax: 9999, icon: 'ui/ownitem/itm_syssysscrtransferawake.png',
+      id: 20999, name: 'Transfer Stone (Awakening, Same Kind)', packMax: 9999, icon: 'ui/ownitem/itm_syssysscrtransferawake.png',
     });
     expect(TRANSFER_PIERCE_PROP.description).toBe(
       'Double-click to open the Transfer Piercing window. Moves the piercing slots and cards of one item to another item of the same kind (weapon to weapon, suit to suit, wings to wings).',
