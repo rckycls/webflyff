@@ -4,7 +4,7 @@ import type { GuildWhole } from '@flyffweb/protocol';
 import { GuildBook } from '../src/world/guild/guildBook';
 import type { GuildContext, GuildEvent } from '../src/world/guild/guildBook';
 import {
-  MemberMenu, MemberSort, canInvite, guildNameCheck, logoCell, logoRefusal, maxMembers, maxOfRank, memberAction,
+  MemberMenu, MemberSort, canInvite, guildNameCheck, isVipLogo, logoAllowed, logoCell, logoKey, logoRefusal, maxMembers, maxOfRank, memberAction,
   memberMenuEntries, nicknameCheck, noticeCheck, payCheck, rankIcons, togglePower,
 } from '../src/world/guild/guildRules';
 import type { MemberRow } from '../src/world/guild/guildRules';
@@ -187,8 +187,16 @@ describe('the guild rules', () => {
     expect(logoRefusal(guild, true)).toBe('TID_GAME_GUILDWARERRORLOGO');
     expect(logoRefusal(guild, false)).toBe('TID_GAME_GUILDNOTLEVEL');
     expect(logoRefusal({ ...guild, level: 2, logo: 3 }, false)).toBe('TID_GAME_GUILDSTILLLOGO');
+    // custom (owner 2026-12-21): a VIP master may change a logo that is already set
+    expect(logoRefusal({ ...guild, level: 2, logo: 3 }, false, 1)).toBeNull();
+    expect(logoRefusal({ ...guild, level: 2, logo: 3 }, true, 1)).toBe('TID_GAME_GUILDWARERRORLOGO');
     expect(logoRefusal({ ...guild, level: 2 }, false)).toBeNull();
     expect([logoCell(0), logoCell(6), logoCell(19)]).toEqual([{ left: 24, top: 18 }, { left: 54, top: 48 }, { left: 144, top: 108 }]);
+    // custom (owner 2026-12-21): the 20 VIP logos 28-47 follow the 20 in the grid, and only a VIP may set one
+    expect([logoCell(20), logoCell(39)]).toEqual([{ left: 24, top: 138 }, { left: 144, top: 228 }]);
+    expect([20, 27, 28, 47, 48].map(isVipLogo)).toEqual([false, false, true, true, false]);
+    expect([[5, 0], [20, 0], [21, 5], [27, 5], [28, 0], [28, 1], [47, 4], [48, 4], [0, 1]].map(([l, v]) => logoAllowed(l!, v!))).toEqual([true, true, false, false, false, true, true, false, false]);
+    expect([logoKey(20), logoKey(28), logoKey(47)]).toEqual(['ui/logo/icon_cloakslogo20.jpg', 'ui/ownlogo/logo28.png', 'ui/ownlogo/logo47.png']);
     expect(togglePower([0xff, 4, 0, 0, 0], 1, 4)).toEqual([0xff, 0, 0, 0, 0]);
   });
 

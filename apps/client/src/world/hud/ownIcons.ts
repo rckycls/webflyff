@@ -129,6 +129,10 @@ const OWN_ITEM_ICONS = Object.entries(import.meta.glob<string>('../../icons/item
 const CARD_ACTION_ICONS = Object.entries(import.meta.glob<string>('../../icons/actions/*.png', { eager: true, import: 'default' }))
   .map(([file, url]): [string, string] => [`ui/act/${file.slice(file.lastIndexOf('/') + 1)}`, url]);
 
+/** custom (owner 2026-12-21): the 10 VIP guild logos (src/icons/logos/logo28.png to logo37.png), as `ui/ownlogo/<file>` (guildRules.ts logoKey). */
+const VIP_LOGO_ICONS = Object.entries(import.meta.glob<string>('../../icons/logos/*.png', { eager: true, import: 'default' }))
+  .map(([file, url]): [string, string] => [`ui/ownlogo/${file.slice(file.lastIndexOf('/') + 1)}`, url]);
+
 /** The job portraits' URLs (the build's), by file name (`job6_m.png`). */
 const JOB_PORTRAITS = Object.entries(import.meta.glob<string>('../../icons/jobs/*.png', { eager: true, import: 'default' }))
   .map(([file, url]): [string, string] => [`ui/jobs/${file.slice(file.lastIndexOf('/') + 1)}`, url]);
@@ -214,5 +218,6 @@ export const OWN_ICONS: ReadonlyMap<string, string> = new Map([
   ['ui/bare/icon_assiststay.png', assistStayBare],
   ...JOB_PORTRAITS,
   ...OWN_ITEM_ICONS,
+  ...VIP_LOGO_ICONS,
   ...CARD_ACTION_ICONS,
 ]);

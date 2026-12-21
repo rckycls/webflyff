@@ -18,7 +18,7 @@ import { place } from '../button';
 import { padField } from '../amountBox';
 import { ResWindow } from '../resWindow';
 import type { ResLayout } from '../resWindow';
-import { PLAYER_LOGOS, logoCell, logoKey } from '../../guild/guildRules';
+import { PLAYER_LOGOS, VIP_LOGOS, VIP_LOGO_FIRST, logoAllowed, logoCell, logoKey } from '../../guild/guildRules';
 
 const INVITE: ResLayout = {
   title: 'Invite to Guild', width: 240, height: 144,
@@ -62,13 +62,17 @@ const NOTICE: ResLayout = {
   ],
 };
 
-/** A player's logo window is cut to 208 high, the GM Logo button hidden (`WndGuildTabInfo.cpp:276-288`). */
+/**
+ * A player's logo window is cut to 208 high, the GM Logo button hidden (`WndGuildTabInfo.cpp:276-288`). custom (owner
+ * 2026-12-21): 60 higher, two more rows of 5 for the 10 VIP logos.
+ */
+const LOGO_EXTRA = 120;
 const LOGO: ResLayout = {
-  title: 'Guild Logo Setup Window', width: 208, height: 208, modal: true,
+  title: 'Guild Logo Setup Window', width: 208, height: 208 + LOGO_EXTRA, modal: true,
   controls: [
-    { kind: 'custom', id: 'WIDC_STATIC1', rect: [12, 10, 182, 144], tile: 'WndEditTile00.tga' },
-    { kind: 'button', id: 'WIDC_OK', rect: [18, 150, 90, 170], picture: 'ButtOk.tga', label: 'Setup Logo', quarter: 72 },
-    { kind: 'button', id: 'WIDC_CANCEL', rect: [100, 150, 172, 170], picture: 'ButtCancel.tga', label: 'Cancel', quarter: 72 },
+    { kind: 'custom', id: 'WIDC_STATIC1', rect: [12, 10, 182, 144 + LOGO_EXTRA], tile: 'WndEditTile00.tga' },
+    { kind: 'button', id: 'WIDC_OK', rect: [18, 150 + LOGO_EXTRA, 90, 170 + LOGO_EXTRA], picture: 'ButtOk.tga', label: 'Setup Logo', quarter: 72 },
+    { kind: 'button', id: 'WIDC_CANCEL', rect: [100, 150 + LOGO_EXTRA, 172, 170 + LOGO_EXTRA], picture: 'ButtCancel.tga', label: 'Cancel', quarter: 72 },
   ],
 };
 
@@ -265,21 +269,25 @@ export class GuildLogoWindow {
   private chosen = 0;
   private readonly cells: HTMLButtonElement[] = [];
 
-  constructor(art: UiArt, url: (key: string) => string, doc: Document = document) {
+  /** `vipLevel`: the player's VIP level (0 for none); the VIP logos are dimmed and refuse a click below 1 (custom, owner 2026-12-21). */
+  constructor(art: UiArt, url: (key: string) => string, doc: Document = document, private readonly vipLevel: () => number = () => 0) {
     const window = guildWindow(LOGO, 'hud-guild-logo', art, doc);
     const grid = window.control('WIDC_STATIC1');
-    for (let k = 0; k < PLAYER_LOGOS; k++) {
+    // the 20 player logos, then the 10 VIP ones (28..37) in the rows under them
+    const logos = [...Array.from({ length: PLAYER_LOGOS }, (_, i) => i + 1), ...Array.from({ length: VIP_LOGOS }, (_, i) => VIP_LOGO_FIRST + i)];
+    for (const [k, logo] of logos.entries()) {
       const cell = doc.createElement('button');
       cell.type = 'button';
       cell.className = 'hud-guild-logo-cell';
-      cell.dataset.logo = String(k + 1);
-      cell.setAttribute('aria-label', `Logo ${k + 1}`);
+      cell.dataset.logo = String(logo);
+      cell.setAttribute('aria-label', logo >= VIP_LOGO_FIRST ? `VIP logo ${logo}` : `Logo ${logo}`);
+      if (logo >= VIP_LOGO_FIRST) cell.dataset.vip = '1';
       const at = logoCell(k);
       // the grid's top left is the window's client area: the cells sit at their place less the static's corner
       place(cell, { left: at.left - 12, top: at.top - 10, width: 24, height: 24 });
-      const src = url(logoKey(k + 1));
+      const src = url(logoKey(logo));
       if (src !== '') cell.style.backgroundImage = `url("${src}")`;
-      cell.addEventListener('click', () => { this.choose(k + 1); });
+      cell.addEventListener('click', () => { if (logoAllowed(logo, this.vipLevel())) this.choose(logo); });
       this.cells.push(cell);
       grid.append(cell);
     }
@@ -295,12 +303,18 @@ export class GuildLogoWindow {
   /** Opens with the guild's logo chosen (`m_nSelectLogo = m_dwLogo`). */
   open(logo: number): void {
     this.choose(logo);
+    const vip = this.vipLevel();
+    for (const cell of this.cells) {
+      const locked = cell.dataset.vip === '1' && vip < 1;
+      cell.toggleAttribute('data-locked', locked);
+      cell.title = locked ? 'VIP only' : '';
+    }
     this.window.open();
   }
 
   private choose(logo: number): void {
     this.chosen = logo;
-    this.cells.forEach((cell, k) => cell.setAttribute('aria-pressed', String(k + 1 === logo)));
+    this.cells.forEach((cell) => cell.setAttribute('aria-pressed', String(Number(cell.dataset.logo) === logo)));
   }
 }
 

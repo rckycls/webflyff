@@ -3634,7 +3634,8 @@ export class WorldScreen {
       openMessage: (name) => { friendHud.openMessage(name); },
       now: () => Math.floor(Date.now() / 1000),
       ownGold: () => this.own?.gold ?? 0, // custom (owner 2026-12-15, guild-buffs)
-    }, this.guildBook, (key) => this.services?.store.url(key) ?? '', doc);
+    }, this.guildBook, (key) => OWN_ICONS.get(key) ?? this.services?.store.url(key) ?? '', doc,
+    () => vipLevelOf(this.world?.self()?.added.player?.authorization ?? 0));
     this.guildHud = guildHud;
     // 2026-11-15: the Guild Siege's glue (guildCombat/guildCombatHud.ts); the book is the screen's
     this.weeklyFeed.start();
