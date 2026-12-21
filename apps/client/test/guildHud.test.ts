@@ -35,7 +35,7 @@ const whole = (extra: Partial<GuildWhole> = {}): GuildWhole => ({
   votes: [], quests: [], ...extra,
 });
 
-function setup(guild: GuildWhole | null, ownId = OWN) {
+function setup(guild: GuildWhole | null, ownId = OWN, vipLevel = 0) {
   const sent: Uint8Array[] = [];
   const lines: string[] = [];
   const music: number[] = [];
@@ -55,7 +55,7 @@ function setup(guild: GuildWhole | null, ownId = OWN) {
     playerData: data, playerVersion: () => 0, recolorTags: () => {}, setChatGuild: (inGuild) => { chatGuild.push(inGuild); },
     playMusic: (id) => { music.push(id); }, nameCatalog: () => ({ invalidNames: [], letters: '' }), openMessage: () => {},
     now: () => 0, ownGold: () => 5_000_000,
-  }, book, () => '');
+  }, book, () => '', document, () => vipLevel);
   document.body.append(...hud.elements);
   made.push(hud);
   const typeOf = (bytes: Uint8Array): number => new DataView(bytes.buffer, bytes.byteOffset).getUint32(4, true);
@@ -97,7 +97,7 @@ describe('the guild window\'s Information tab', () => {
     expect(member.sent).toEqual([]);
   });
 
-  it('the logo needs guild level 2; then the 20 logos, one chosen: NW_GUILDLOGO', () => {
+  it('the logo needs guild level 2; then the 20 logos (and the 10 VIP ones), one chosen: NW_GUILDLOGO', () => {
     const low = setup(whole());
     low.hud.toggle();
     click('.hud-guild-page[data-page="info"] [data-control="WIDC_BUTTON2"]');
@@ -107,11 +107,29 @@ describe('the guild window\'s Information tab', () => {
     const { hud, sentOf } = setup(whole({ level: 2 }));
     hud.toggle();
     click('.hud-guild-page[data-page="info"] [data-control="WIDC_BUTTON2"]');
-    expect(document.querySelectorAll('.hud-guild-logo-cell')).toHaveLength(20);
+    expect(document.querySelectorAll('.hud-guild-logo-cell')).toHaveLength(30);
     click('.hud-guild-logo-cell[data-logo="7"]');
     click('.hud-guild-logo [data-control="WIDC_OK"]');
     const [logo] = sentOf(GuildPacket.NW_GUILDLOGO);
     expect(new ArReader(logo!.subarray(8)).u32()).toBe(7);
+  });
+
+  it('the 10 VIP logos (28-37) are locked below VIP 1: a click does nothing; a VIP chooses one and OK sends it (owner 2026-12-21)', () => {
+    const none = setup(whole({ level: 2 }), OWN, 0);
+    none.hud.toggle();
+    click('.hud-guild-page[data-page="info"] [data-control="WIDC_BUTTON2"]');
+    expect(document.querySelectorAll('.hud-guild-logo-cell[data-locked]')).toHaveLength(10);
+    click('.hud-guild-logo-cell[data-logo="30"]');
+    expect(document.querySelectorAll('.hud-guild-logo-cell[aria-pressed=true]')).toHaveLength(0);
+    none.hud.dispose();
+    document.body.replaceChildren();
+    const vip = setup(whole({ level: 2 }), OWN, 2);
+    vip.hud.toggle();
+    click('.hud-guild-page[data-page="info"] [data-control="WIDC_BUTTON2"]');
+    expect(document.querySelectorAll('.hud-guild-logo-cell[data-locked]')).toHaveLength(0);
+    click('.hud-guild-logo-cell[data-logo="30"]');
+    click('.hud-guild-logo [data-control="WIDC_OK"]');
+    expect(new ArReader(vip.sentOf(GuildPacket.NW_GUILDLOGO)[0]!.subarray(8)).u32()).toBe(30);
   });
 
   it('the rename scroll: the name window with the scroll\'s object id, OK: QUERYSETGUILDNAME ( id, name )', () => {
