@@ -970,52 +970,63 @@ const NEW_SCROLL_ICONS: readonly (readonly [string, string, readonly [number, nu
 ];
 
 /**
- * custom (owner 2026-12-21, after drawing it as a scroll several ways: "just make it a stone"): the Transfer Stone (Piercing)'s and
- * the Transfer Stone (Awakening, Same Kind)'s icons (items/newScrolls.ts, items 20998 and 20999): a pierced teal rune stone with a gold
- * ring round its hole and a ruby set on top (piercing), a faceted violet stone with a glowing four-pointed star inlaid (awakening).
- * Drawn on a 64 x 64 grid and shown at 32 x 32.
+ * custom (owner 2026-12-21, after drawing it as a scroll several ways: "just make it a stone", then "a more game stone ... make
+ * piercing like a card"): the Transfer Stone (Piercing)'s and the Transfer Stone (Awakening, Same Kind)'s icons (items/newScrolls.ts,
+ * items 20998 and 20999), drawn like the game's glossy upgrade stones: a teal rock chunk with a card (gold edge, a ruby) slotted into
+ * it (piercing: cards go into the pierced slots), and a faceted violet crystal with a glowing star inlaid (awakening). Drawn on a
+ * 64 x 64 grid and shown at 32 x 32.
  */
 const TRANSFER_STONE_ART: Readonly<Record<string, string>> = {
-  itm_syssysscrtransferpierce: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32"><defs>
-  <radialGradient id="tpStone" cx="22" cy="18" r="46" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#c8f2e0"/><stop offset=".35" stop-color="#6fc0a4"/><stop offset=".75" stop-color="#2e7262"/><stop offset="1" stop-color="#1a4a40"/></radialGradient>
-  <radialGradient id="tpHole" cx="32" cy="38" r="12" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0a1e1a"/><stop offset="1" stop-color="#061210"/></radialGradient>
-  <linearGradient id="tpGold" x1="0" y1="22" x2="0" y2="46" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff2a0"/><stop offset=".5" stop-color="#ffc83c"/><stop offset="1" stop-color="#b9780e"/></linearGradient>
-  <linearGradient id="tpGem" x1="0" y1="6" x2="0" y2="20" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ff9aa8"/><stop offset=".55" stop-color="#e01a3c"/><stop offset="1" stop-color="#8a0a22"/></linearGradient>
-</defs><g stroke-linejoin="round" stroke-linecap="round">
-  <path d="M31 6 C43 4.6 56 13 58 27 C60 42 52 57 36 58.6 C20 60.4 6 52 5.4 36 C4.8 20 17 7.6 31 6 Z" fill="url(#tpStone)" stroke="#123a30" stroke-width="1.6"/>
-  <path d="M11 20 C14 12 22 8.4 30 8.2" fill="none" stroke="#e6fff4" stroke-width="2.2" opacity=".8"/>
-  <path d="M56 36 C55 48 46 56.4 34 57.4" fill="none" stroke="#0e3028" stroke-width="2.4" opacity=".55"/>
-  <path d="M16 46 l5 -3 -2 -5 M49 20 l-4 3 3 4 M42 52 l-2 -5 5 -2 M13 30 l4 1.4" fill="none" stroke="#1c5648" stroke-width="1.2" opacity=".7"/>
-  <circle cx="14" cy="38" r="1" fill="#1c5648" opacity=".7"/><circle cx="50" cy="42" r="1.1" fill="#1c5648" opacity=".7"/><circle cx="46" cy="14" r=".9" fill="#dff8ee" opacity=".7"/><circle cx="21" cy="52" r=".9" fill="#1c5648" opacity=".7"/>
-  <circle cx="32" cy="35" r="12.6" fill="#1a4a40" stroke="#0e3028" stroke-width="1.4"/>
-  <circle cx="32" cy="35" r="10" fill="url(#tpHole)" stroke="#06130f" stroke-width="1.4"/>
-  <path d="M24.4 41 A10 10 0 0 0 39.6 41" fill="none" stroke="#7fd0b4" stroke-width="1.4" opacity=".8"/>
-  <circle cx="32" cy="35" r="13.2" fill="none" stroke="#5a3804" stroke-width="5.4"/>
-  <circle cx="32" cy="35" r="13.2" fill="none" stroke="url(#tpGold)" stroke-width="3.6"/>
-  <path d="M20.4 33 A13.2 13.2 0 0 1 28 23.4" fill="none" stroke="#fffbe0" stroke-width="1.3"/>
-  <path d="M32 9 L38.4 15.4 L32 21.8 L25.6 15.4 Z" fill="url(#tpGem)" stroke="#4a0614" stroke-width="1.5"/>
-  <path d="M28.6 14.4 L32 11 L33.6 13.8 Z" fill="#fff" opacity=".85"/>
-</g></svg>`,
-  itm_syssysscrtransferawake: `<defs><radialGradient id="taAura" cx="16" cy="16" r="15" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffe98a" stop-opacity="0"/><stop offset=".68" stop-color="#d9a0ff" stop-opacity=".34"/><stop offset="1" stop-color="#b070ff" stop-opacity="0"/></radialGradient></defs><circle cx="16" cy="16" r="15.5" fill="url(#taAura)"/>
+  itm_syssysscrtransferpierce: `<defs><radialGradient id="tpAura" cx="16" cy="17" r="15" gradientUnits="userSpaceOnUse"><stop offset=".55" stop-color="#7affd0" stop-opacity=".3"/><stop offset="1" stop-color="#7affd0" stop-opacity="0"/></radialGradient></defs><circle cx="16" cy="17" r="15.5" fill="url(#tpAura)"/>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32"><defs>
-  <radialGradient id="taStone" cx="24" cy="18" r="44" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#e8d2ff"/><stop offset=".4" stop-color="#9a68dc"/><stop offset=".8" stop-color="#4a2490"/><stop offset="1" stop-color="#2c1260"/></radialGradient>
-  <radialGradient id="taGlow" cx="32" cy="33" r="17" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset=".5" stop-color="#ffe98a" stop-opacity=".7"/><stop offset="1" stop-color="#ff9be0" stop-opacity="0"/></radialGradient>
+  <linearGradient id="tpRock" x1="10" y1="8" x2="54" y2="60" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#9ae6cc"/><stop offset=".45" stop-color="#3fa88a"/><stop offset="1" stop-color="#145040"/></linearGradient>
+  <linearGradient id="tpCard" x1="0" y1="10" x2="0" y2="46" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff2a8"/><stop offset=".5" stop-color="#ffc83c"/><stop offset="1" stop-color="#b9780e"/></linearGradient>
+  <linearGradient id="tpFace" x1="0" y1="14" x2="0" y2="42" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1c6a5c"/><stop offset="1" stop-color="#08201c"/></linearGradient>
+  <linearGradient id="tpGem" x1="0" y1="18" x2="0" y2="34" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ff9aa8"/><stop offset=".55" stop-color="#e01a3c"/><stop offset="1" stop-color="#8a0a22"/></linearGradient>
 </defs><g stroke-linejoin="round" stroke-linecap="round">
-  <path d="M32 4 L55 16.6 L57 44.6 L32 60 L7 44.6 L9 16.6 Z" fill="url(#taStone)" stroke="#220e50" stroke-width="1.8"/>
-  <path d="M32 4 L55 16.6 L32 24 L9 16.6 Z" fill="#fff" opacity=".3"/>
-  <path d="M9 16.6 L32 24 L7 44.6 Z" fill="#fff" opacity=".12"/>
-  <path d="M55 16.6 L32 24 L57 44.6 Z" fill="#000" opacity=".16"/>
-  <path d="M7 44.6 L32 24 L57 44.6 L32 60 Z" fill="#000" opacity=".22"/>
-  <path d="M32 4 L32 24 M9 16.6 L32 24 L55 16.6 M32 24 L32 60 M7 44.6 L32 24 L57 44.6" fill="none" stroke="#2c1260" stroke-width="1" opacity=".55"/>
-  <path d="M12 18.4 L31 6.6" stroke="#f6e8ff" stroke-width="2" opacity=".85"/>
-  <circle cx="32" cy="33" r="17" fill="url(#taGlow)"/>
-  <path d="${starPath(32, 33, 15, 4, 4)}" fill="none" stroke="#2c1260" stroke-width="4" stroke-linejoin="round"/>
-  <path d="${starPath(32, 33, 15, 4, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width="1.2" stroke-linejoin="round"/>
-  <path d="${starPath(32, 33, 7.4, 2.4, 4)}" fill="#fff" transform="rotate(45 32 33)"/>
-  <path d="${starPath(16, 30, 3.2, .9, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".6"/><path d="${starPath(48, 30, 2.8, .8, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".6"/>
+  <path d="M8 34 L13 17 L29 8 L47 11 L57 26 L55 46 L43 58 L22 59 L9 49 Z" fill="url(#tpRock)" stroke="#0a2a22" stroke-width="2"/>
+  <path d="M13 17 L29 8 L47 11 L36 21 L20 24 Z" fill="#fff" opacity=".3"/>
+  <path d="M8 34 L13 17 L20 24 L16 40 Z" fill="#fff" opacity=".14"/>
+  <path d="M57 26 L55 46 L43 58 L44 40 Z" fill="#000" opacity=".28"/>
+  <path d="M9 49 L16 40 L44 40 L43 58 L22 59 Z" fill="#000" opacity=".2"/>
+  <path d="M20 24 L36 21 M16 40 L9 49 M44 40 L55 46" fill="none" stroke="#0a2a22" stroke-width="1.2" opacity=".6"/>
+  <path d="M15 20 L28 11" stroke="#eafff6" stroke-width="2.2" opacity=".9"/>
+  <path d="M49 30 L52 36 L48 40 M14 44 L18 47" fill="none" stroke="#9dfff0" stroke-width="1.6" opacity=".85"/>
+  <g transform="rotate(-10 32 30)">
+    <rect x="20" y="9" width="24" height="34" rx="3" fill="url(#tpCard)" stroke="#5a3804" stroke-width="1.8"/>
+    <rect x="23.4" y="12.4" width="17.2" height="27.2" rx="1.6" fill="url(#tpFace)" stroke="#5a3804" stroke-width="1"/>
+    <path d="M32 17.4 L37.4 24 L32 30.6 L26.6 24 Z" fill="url(#tpGem)" stroke="#4a0614" stroke-width="1.3"/>
+    <path d="M29 22.6 L32 19.4 L33.4 22 Z" fill="#fff" opacity=".85"/>
+    <path d="M26.4 34.4 H37.6 M28.4 37 H35.6" stroke="#6ff0d0" stroke-width="1.3" opacity=".8"/>
+    <path d="M22.4 11 L32 10.6" stroke="#fffbe0" stroke-width="1.4" opacity=".9"/>
+  </g>
+  <path d="M10 41 L21 36 L43 36 L55 42 L53 47 L43 58 L22 59 L9 49 Z" fill="url(#tpRock)" stroke="#0a2a22" stroke-width="2"/>
+  <path d="M21 36 L43 36 L55 42 L22 44 Z" fill="#fff" opacity=".25"/>
+  <path d="M24 44 L40 43.6 L52 46" fill="none" stroke="#0a2a22" stroke-width="1.2" opacity=".5"/>
+  <path d="M43 58 L55 42 L53 47 Z" fill="#000" opacity=".3"/>
+  <path d="M13 44 L19 40" stroke="#eafff6" stroke-width="1.6" opacity=".8"/>
 </g></svg>
-<path d="${starPath(3.2, 4, 2.4, .6, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".35" stroke-linejoin="round"/>
-<path d="${starPath(29, 2.8, 1.8, .5, 4)}" fill="#fff" stroke="#8a58d0" stroke-width=".3" stroke-linejoin="round"/>`,
+<path d="${starPath(28.6, 3.4, 2.4, .6, 4)}" fill="#fff" stroke="#2a9a80" stroke-width=".3" stroke-linejoin="round"/>`,
+  itm_syssysscrtransferawake: `<defs><radialGradient id="taAura" cx="16" cy="16" r="15" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffe98a" stop-opacity="0"/><stop offset=".62" stop-color="#d9a0ff" stop-opacity=".4"/><stop offset="1" stop-color="#b070ff" stop-opacity="0"/></radialGradient></defs><circle cx="16" cy="16" r="15.5" fill="url(#taAura)"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32"><defs>
+  <radialGradient id="taGlow" cx="32" cy="32" r="17" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset=".5" stop-color="#ffe98a" stop-opacity=".7"/><stop offset="1" stop-color="#ff9be0" stop-opacity="0"/></radialGradient>
+</defs><g stroke-linejoin="round" stroke-linecap="round">
+  <path d="M32 3 L51 17 L52 41 L32 61 L12 41 L13 17 Z" fill="#6a38c0" stroke="#1c0a46" stroke-width="2"/>
+  <path d="M32 3 L51 17 L32 25 L13 17 Z" fill="#f0e0ff"/>
+  <path d="M13 17 L32 25 L12 41 Z" fill="#b184f0"/>
+  <path d="M51 17 L32 25 L52 41 Z" fill="#7a46d0"/>
+  <path d="M12 41 L32 25 L52 41 L32 61 Z" fill="#4a2296"/>
+  <path d="M12 41 L32 61 L32 25 Z" fill="#5c30b0"/>
+  <path d="M32 3 L32 25 M13 17 L32 25 L51 17 M12 41 L32 25 L52 41 M32 25 L32 61" fill="none" stroke="#1c0a46" stroke-width="1.1" opacity=".5"/>
+  <path d="M17 18 L31 7 M15.4 21 L15 38" stroke="#ffffff" stroke-width="2.2" opacity=".9"/>
+  <circle cx="32" cy="35" r="17" fill="url(#taGlow)"/>
+  <path d="${starPath(32, 35, 15, 4, 4)}" fill="none" stroke="#2c1260" stroke-width="4" stroke-linejoin="round"/>
+  <path d="${starPath(32, 35, 15, 4, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="${starPath(32, 35, 7.4, 2.4, 4)}" fill="#fff" transform="rotate(45 32 35)"/>
+</g></svg>
+<path d="${starPath(4, 5, 2.6, .7, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".35" stroke-linejoin="round"/>
+<path d="${starPath(28.6, 3.2, 1.8, .5, 4)}" fill="#fff" stroke="#8a58d0" stroke-width=".3" stroke-linejoin="round"/>
+<path d="${starPath(28, 27, 1.6, .5, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".3" stroke-linejoin="round"/>`,
 };
 
 /** An SVG filter `#tint` that turns a picture into `tint` times each pixel's brightness (Rec. 709 weights). */
