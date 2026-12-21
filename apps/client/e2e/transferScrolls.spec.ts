@@ -1,4 +1,4 @@
-// custom (owner 2026-12-21): the Scroll of Transfer Piercing and the Scroll of Transfer Awakening (Same Kind) against the
+// custom (owner 2026-12-21): the Transfer Stone (Piercing) and the Transfer Stone (Awakening, Same Kind) against the
 // pretend world server (docs/2026-12-21-transfer-scrolls.md): a double-click on the scroll in the bag (a phone's tap and Use)
 // opens its window with the scroll in its row, the From and To items put in from the bag, the boxes of words, the Yes/No box,
 // TRANSFER_WINDOW 0x8fff0270 sent, the World's answer drawn, and the window closing when the scroll stack is used up.
@@ -87,7 +87,7 @@ test('Transfer Piercing: the scroll opens its window; a sword and a sword go in,
   await expect(win).toBeVisible();
   await expect(win.locator('.hud-window-title')).toHaveText('Transfer Piercing');
   await expect(win.locator('[data-slot][data-filled]')).toHaveCount(1); // the scroll, put in by itself
-  await expect(win.locator('[data-control="WIDC_STATIC5"] img')).toHaveAttribute('alt', 'Scroll of Transfer Piercing');
+  await expect(win.locator('[data-control="WIDC_STATIC5"] img')).toHaveAttribute('alt', 'Transfer Stone (Piercing)');
   await expect(page.locator('.hud-inventory')).toBeVisible();
   await expect(page.locator('.hud-awaken')).toHaveCount(0);
 
@@ -138,7 +138,7 @@ test('Transfer Awakening: the scroll opens its window; the lines in blue; a stic
   const win = page.locator('.hud-transfer-awaken');
   await expect(win).toBeVisible();
   await expect(win.locator('.hud-window-title')).toHaveText('Transfer Awakening');
-  await expect(win.locator('[data-control="WIDC_STATIC5"] img')).toHaveAttribute('alt', 'Scroll of Transfer Awakening (Same Kind)');
+  await expect(win.locator('[data-control="WIDC_STATIC5"] img')).toHaveAttribute('alt', 'Transfer Stone (Awakening, Same Kind)');
 
   await putIn(page, 8);
   await expect(win.locator('[data-control="WIDC_FROM"] .hud-transfer-line')).toHaveText(['STR +20', 'Attack Speed +15%', 'Max. HP +250']);

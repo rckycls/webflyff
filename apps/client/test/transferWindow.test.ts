@@ -20,8 +20,8 @@ const PROPS = new Map<number, WebItemProp>([
   [20250, itemProp({ id: 20250, kind2: 7, kind3: 21, part: 3, name: 'Wing Cape', icon: 'items/cape.png' })],
   [301, itemProp({ id: 301, kind2: 10, kind3: 0, part: -1, name: 'Ruby Card', icon: 'items/ruby.png' })],
   [302, itemProp({ id: 302, kind2: 10, kind3: 0, part: -1, name: 'Sapphire Card', icon: 'items/sapphire.png' })],
-  [20998, itemProp({ id: 20998, kind2: 19, kind3: 50, part: -1, name: 'Scroll of Transfer Piercing', icon: 'items/tp.png' })],
-  [20999, itemProp({ id: 20999, kind2: 19, kind3: 50, part: -1, name: 'Scroll of Transfer Awakening (Same Kind)', icon: 'items/ta.png' })],
+  [20998, itemProp({ id: 20998, kind2: 19, kind3: 50, part: -1, name: 'Transfer Stone (Piercing)', icon: 'items/tp.png' })],
+  [20999, itemProp({ id: 20999, kind2: 19, kind3: 50, part: -1, name: 'Transfer Stone (Awakening, Same Kind)', icon: 'items/ta.png' })],
 ]);
 const texts = new Map<string, ClientText>(Object.entries({
   TID_TOOLTIP_STR: 'STR', TID_TOOLTIP_ATKSPEED: 'Attack Speed', TID_TOOLTIP_MAXHP: 'Max. HP',
@@ -37,8 +37,8 @@ function rig() {
   put(3, 500, { piercing: [301, 0, 302] }); // a sword with three sockets, two cards
   put(4, 501); // a blade, no sockets
   put(5, 600, { piercing: [301] }); // a suit with a card
-  put(6, 20998); // a Scroll of Transfer Piercing, one
-  put(7, 20999); // a Scroll of Transfer Awakening, one
+  put(6, 20998); // a Transfer Stone (Piercing), one
+  put(7, 20999); // a Transfer Stone (Awakening, Same Kind), one
   put(8, 500, { randomOption: SWORD_AWAKENING }); // an awakened sword
   put(9, 501, { randomOption: 0n }); // a blade, not awakened
   put(10, 502, { randomOption: SWORD_AWAKENING }); // an awakened axe
@@ -83,7 +83,7 @@ function rig() {
 }
 
 describe('TransferWindows (custom 2026-12-21)', () => {
-  it('a Scroll of Transfer Piercing opens the piercing window with the scroll in its row and the bag open', () => {
+  it('a Transfer Stone (Piercing) opens the piercing window with the scroll in its row and the bag open', () => {
     const r = rig();
     expect(r.windows.open(3)).toBe(false); // a sword is no scroll
     expect(r.windows.isOpen).toBe(false);
@@ -92,14 +92,14 @@ describe('TransferWindows (custom 2026-12-21)', () => {
     expect(r.windows.awaken.isOpen).toBe(false);
     expect(r.bagOpened()).toBe(1);
     expect(r.win().querySelector('.hud-window-title')!.textContent).toBe('Transfer Piercing');
-    expect(['WIDC_STATIC1', 'WIDC_STATIC2', 'WIDC_STATIC3'].map((id) => r.control(id).textContent)).toEqual(['Scroll', 'From', 'To']);
-    expect(r.icons()).toEqual(['Scroll of Transfer Piercing']);
+    expect(['WIDC_STATIC1', 'WIDC_STATIC2', 'WIDC_STATIC3'].map((id) => r.control(id).textContent)).toEqual(['Stone', 'From', 'To']);
+    expect(r.icons()).toEqual(['Transfer Stone (Piercing)']);
     expect([...r.reserved.keys()]).toEqual([6]);
     expect(r.win().querySelector('[data-control="WIDC_TRANSFER"] button')!.textContent).toBe('Transfer');
     expect(r.win().querySelector('[data-control="WIDC_CANCEL"]')!.tagName).toBe('BUTTON');
   });
 
-  it('a Scroll of Transfer Awakening opens the awakening window, and opening one closes the other', () => {
+  it('a Transfer Stone (Awakening, Same Kind) opens the awakening window, and opening one closes the other', () => {
     const r = rig();
     r.windows.open(6);
     r.windows.open(7);
@@ -117,7 +117,7 @@ describe('TransferWindows (custom 2026-12-21)', () => {
     expect(r.words('WIDC_TO')).toEqual([]);
     r.windows.take(4);
     expect(r.words('WIDC_TO')).toEqual(['No piercing slots']);
-    expect(r.icons()).toEqual(['Scroll of Transfer Piercing', 'Sword', 'Blade']);
+    expect(r.icons()).toEqual(['Transfer Stone (Piercing)', 'Sword', 'Blade']);
     r.windows.take(14);
     expect(r.words('WIDC_TO')).toEqual(['Piercing slots: 1', '(empty slot)']);
     expect([...r.reserved.keys()].sort((a, b) => a - b)).toEqual([3, 6, 14]); // the blade let go
@@ -144,14 +144,14 @@ describe('TransferWindows (custom 2026-12-21)', () => {
     r.windows.open(6);
     r.windows.pierce.takeAt(2, 4); // To first, by a drop
     r.windows.pierce.takeAt(1, 3);
-    expect(r.icons()).toEqual(['Scroll of Transfer Piercing', 'Sword', 'Blade']);
+    expect(r.icons()).toEqual(['Transfer Stone (Piercing)', 'Sword', 'Blade']);
     r.windows.pierce.takeAt(0, 7); // not this window's scroll
     expect(r.said).toEqual(['TID_SBEVE_NOTUSEITEM']);
     const slot = (n: number): HTMLElement => r.win().querySelector<HTMLElement>(`[data-slot="${n}"]`)!;
     slot(1).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
-    expect(r.icons()).toEqual(['Scroll of Transfer Piercing', 'Blade']);
+    expect(r.icons()).toEqual(['Transfer Stone (Piercing)', 'Blade']);
     slot(0).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
-    expect(r.icons()).toEqual(['Scroll of Transfer Piercing', 'Blade']);
+    expect(r.icons()).toEqual(['Transfer Stone (Piercing)', 'Blade']);
     expect([...r.reserved.keys()].sort((a, b) => a - b)).toEqual([4, 6]);
   });
 
@@ -178,7 +178,7 @@ describe('TransferWindows (custom 2026-12-21)', () => {
     r.press();
     expect(r.sent).toEqual([]);
     expect(r.box()!.querySelector('[data-control="WIDC_TEXT1"]')!.textContent).toBe(
-      "Move the piercing of Sword to Blade? Blade's own piercing is replaced and Sword is left with none. It uses 1 Scroll of Transfer Piercing.",
+      "Move the piercing of Sword to Blade? Blade's own piercing is replaced and Sword is left with none. It uses 1 Transfer Stone (Piercing).",
     );
     expect(r.box()!.textContent).not.toContain("Don't ask");
     expect(r.box()!.querySelector('[role="checkbox"]')).toBeNull();
@@ -248,7 +248,7 @@ describe('TransferWindows (custom 2026-12-21)', () => {
     r.own.inventory!.delete(4);
     r.bagChanged();
     expect(r.windows.isOpen).toBe(true);
-    expect(r.icons()).toEqual(['Scroll of Transfer Piercing', 'Sword']);
+    expect(r.icons()).toEqual(['Transfer Stone (Piercing)', 'Sword']);
   });
 
   it('wings to wings: a cape goes in beside a cape only', () => {
@@ -257,7 +257,7 @@ describe('TransferWindows (custom 2026-12-21)', () => {
     r.windows.open(6);
     r.windows.take(13);
     r.windows.take(15);
-    expect(r.icons()).toEqual(['Scroll of Transfer Piercing', 'Wing Cape', 'Wing Cape']);
+    expect(r.icons()).toEqual(['Transfer Stone (Piercing)', 'Wing Cape', 'Wing Cape']);
     r.press();
     r.box()!.querySelector<HTMLElement>('[data-control="WIDC_YES"]')!.click();
     expect(r.sent).toEqual([[6, 13, 15]]);
@@ -273,7 +273,7 @@ describe('TransferWindows (custom 2026-12-21)', () => {
     expect(r.win().querySelector('.hud-window-title')!.textContent).toBe('Transfer Awakening');
     r.press();
     expect(r.box()!.querySelector('[data-control="WIDC_TEXT1"]')!.textContent).toBe(
-      "Move the awakening of Sword to Blade? Blade's own awakening is replaced and Sword is left with none. It uses 1 Scroll of Transfer Awakening (Same Kind).",
+      "Move the awakening of Sword to Blade? Blade's own awakening is replaced and Sword is left with none. It uses 1 Transfer Stone (Awakening, Same Kind).",
     );
     r.box()!.querySelector<HTMLElement>('[data-control="WIDC_YES"]')!.click();
     expect(r.sent).toEqual([[7, 8, 9]]);

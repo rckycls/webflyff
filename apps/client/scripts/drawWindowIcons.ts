@@ -533,7 +533,7 @@ ${corners([[6.6, 12.4, 11.4, 12.4, 11.4, 7.6], [19.6, 7.6, 19.6, 12.4, 24.4, 12.
   fill="url(#dgStone)" stroke="#3a2e1e" stroke-width="1" stroke-linejoin="round"/>
 <path d="M10.7 14.8 L6.6 10.4 M13.2 12.5 L11.1 6.2 M17.8 12.5 L19.9 6.2 M20.3 14.8 L24.4 10.4 M4.8 20.6 H10.2 M20.8 20.6 H26.2 M4.8 23.8 H10.2 M20.8 23.8 H26.2 M7.4 20.6 V23.8 M23.6 20.6 V23.8 M6 17.4 H10.2 M20.8 17.4 H25.2"
   stroke="#6a5a44" stroke-width=".6" opacity=".85"/>
-<path d="M5.6 15.2 A9.9 9.9 0 0 1 12 6.2" stroke="#fffaf0" stroke-width=".7" fill="none" stroke-linecap="round" opacity=".85"/>
+<path d="M5.6 15.2 A9.9 9.9 0 0 1 12 6.2" stroke="#fffaf0" stroke-width=".7" fill="none" stroke-linecap="round" opacity=".5"/>
 <path d="M14 5 H17 L16.6 8.4 H14.4 Z" fill="#c890ff" stroke="#3a1060" stroke-width=".6" stroke-linejoin="round"/>
 <path d="M4.4 27 H26.6" stroke="#3a2e1e" stroke-width="1" stroke-linecap="round"/>`,
 
@@ -970,43 +970,110 @@ const NEW_SCROLL_ICONS: readonly (readonly [string, string, readonly [number, nu
 ];
 
 /**
- * custom (owner 2026-12-21): the Scroll of Transfer Piercing's and the Scroll of Transfer Awakening's icons (items/newScrolls.ts):
- * the Scroll of Awakening's converted icon tinted (emerald, violet), with a picture of its own in the bottom right corner on a
- * pale halo, so that the two read apart at a glance: a gold ring set with a ruby (piercing), a glowing four-pointed star
- * (awakening).
+ * custom (owner 2026-12-21, after drawing it as a scroll several ways: "just make it a stone", then "a more game stone ... make
+ * piercing like a card"): the Transfer Stone (Piercing)'s and the Transfer Stone (Awakening, Same Kind)'s icons (items/newScrolls.ts,
+ * items 20998 and 20999), drawn like the game's glossy upgrade stones: a teal rock chunk with a card (gold edge, a ruby) slotted into
+ * it (piercing: cards go into the pierced slots), and a faceted violet crystal with a glowing star inlaid (awakening). Drawn on a
+ * 64 x 64 grid and shown at 32 x 32.
  */
-const TRANSFER_SCROLL_PICTURES: Readonly<Record<string, { tint: readonly [number, number, number]; badge: string }>> = {
-  itm_syssysscrtransferpierce: {
-    tint: [0.5, 1.45, 0.8],
-    badge: `<defs>
-  <linearGradient id="tpGem" x1="0" y1="-9.6" x2="0" y2="-3.6" gradientUnits="userSpaceOnUse">
-    <stop offset="0" stop-color="#ff9aa8"/><stop offset=".5" stop-color="#e01a3c"/><stop offset="1" stop-color="#8a0a22"/>
-  </linearGradient>
-</defs>
-<g transform="translate(22.4 23.4)">
-  <circle r="5.2" fill="none" stroke="#fff6e8" stroke-width="3.6" opacity=".9"/>
-  <path d="M0 -9.8 L3 -6.6 L0 -3.4 L-3 -6.6 Z" fill="none" stroke="#fff6e8" stroke-width="2.2" stroke-linejoin="round" opacity=".9"/>
-  <circle r="5.2" fill="none" stroke="#6a3c04" stroke-width="3"/>
-  <circle r="5.2" fill="none" stroke="#ffd23c" stroke-width="1.7"/>
-  <path d="M-4 -2 A5.2 5.2 0 0 1 -1 -4.9" fill="none" stroke="#fffbe0" stroke-width=".7" stroke-linecap="round"/>
-  <path d="M0 -9.8 L3 -6.6 L0 -3.4 L-3 -6.6 Z" fill="url(#tpGem)" stroke="#4a0614" stroke-width=".8" stroke-linejoin="round"/>
-  <path d="M-1.6 -7 L0 -9 L0.8 -7.4 Z" fill="#ffffff" opacity=".85"/>
-</g>`,
-  },
-  itm_syssysscrtransferawake: {
-    tint: [1.1, 0.55, 1.5],
-    badge: `<defs>
-  <radialGradient id="taGlow" cx="22.6" cy="22.6" r="9.5" gradientUnits="userSpaceOnUse">
-    <stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset=".45" stop-color="#ffe98a" stop-opacity=".8"/>
-    <stop offset="1" stop-color="#ff9be0" stop-opacity="0"/>
-  </radialGradient>
-</defs>
-<circle cx="22.6" cy="22.6" r="9.5" fill="url(#taGlow)"/>
-<path d="${starPath(22.6, 22.6, 8.4, 2.5, 4)}" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round" opacity=".9"/>
-<path d="${starPath(22.6, 22.6, 8.4, 2.5, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".75" stroke-linejoin="round"/>
-<path d="${starPath(22.6, 22.6, 4.2, 1.5, 4)}" fill="#ffffff" transform="rotate(45 22.6 22.6)"/>
-<path d="${starPath(11.4, 24.4, 2.2, 0.7, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".4"/>`,
-  },
+/** Stone texture filters (a grain that lights the surface, dark flecks, pale flecks), clipped to the shape they are drawn on. */
+function stoneFilters(id: string, seed: number, scale = 0.55): string {
+  const clip = '<feComposite in2="SourceAlpha" operator="in"/>';
+  return `<filter id="${id}Bump" x="0" y="0" width="64" height="64" filterUnits="userSpaceOnUse"><feTurbulence type="fractalNoise" baseFrequency="${scale}" numOctaves="4" seed="${seed}" result="n"/><feDiffuseLighting in="n" surfaceScale="3" diffuseConstant="1.15" lighting-color="#ffffff" result="l"><feDistantLight azimuth="235" elevation="50"/></feDiffuseLighting><feComposite in="l" in2="SourceAlpha" operator="in"/></filter>
+<filter id="${id}Dark" x="0" y="0" width="64" height="64" filterUnits="userSpaceOnUse"><feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" seed="${seed + 3}" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  3.4 0 0 0 -1.95"/>${clip}</filter>
+<filter id="${id}Pale" x="0" y="0" width="64" height="64" filterUnits="userSpaceOnUse"><feTurbulence type="fractalNoise" baseFrequency="1.3" numOctaves="2" seed="${seed + 9}" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 3.4 0 0 -2.15"/>${clip}</filter>`;
+}
+
+/** The three texture layers over `shape` (a path's d). */
+function stoneTexture(id: string, shape: string): string {
+  return `<path d="${shape}" fill="#000" filter="url(#${id}Bump)" style="mix-blend-mode:multiply" opacity=".6"/>
+<path d="${shape}" fill="#000" filter="url(#${id}Dark)" opacity=".5"/>
+<path d="${shape}" fill="#fff" filter="url(#${id}Pale)" opacity=".55"/>`;
+}
+
+const PIERCE_ROCK = 'M8 34 L13 17 L29 8 L47 11 L57 26 L55 46 L43 58 L22 59 L9 49 Z';
+const PIERCE_LIP = 'M10 41 L21 36 L43 36 L55 42 L53 47 L43 58 L22 59 L9 49 Z';
+const AWAKEN_BASE = 'M6 47 L14 41 L24 44 L32 40 L42 44 L51 40 L58 48 L55 58 L44 62 L20 62 L9 58 Z';
+const AWAKEN_CRYSTAL = 'M32 3 L50 15 L51 36 L32 52 L13 36 L14 15 Z';
+
+const TRANSFER_STONE_ART: Readonly<Record<string, string>> = {
+  itm_syssysscrtransferpierce: `<defs><radialGradient id="tpAura" cx="16" cy="17" r="15" gradientUnits="userSpaceOnUse"><stop offset=".55" stop-color="#7affd0" stop-opacity=".3"/><stop offset="1" stop-color="#7affd0" stop-opacity="0"/></radialGradient></defs><circle cx="16" cy="17" r="15.5" fill="url(#tpAura)"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32"><defs>
+  ${stoneFilters('tp', 7)}
+  <linearGradient id="tpRock" x1="10" y1="8" x2="54" y2="60" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#9ae6cc"/><stop offset=".45" stop-color="#3fa88a"/><stop offset="1" stop-color="#145040"/></linearGradient>
+  <linearGradient id="tpCard" x1="0" y1="10" x2="0" y2="46" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff2a8"/><stop offset=".5" stop-color="#ffc83c"/><stop offset="1" stop-color="#b9780e"/></linearGradient>
+  <linearGradient id="tpFace" x1="0" y1="14" x2="0" y2="42" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1c6a5c"/><stop offset="1" stop-color="#08201c"/></linearGradient>
+  <linearGradient id="tpGem" x1="0" y1="18" x2="0" y2="34" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ff9aa8"/><stop offset=".55" stop-color="#e01a3c"/><stop offset="1" stop-color="#8a0a22"/></linearGradient>
+  <radialGradient id="tpSlot" cx="32" cy="30" r="22" gradientUnits="userSpaceOnUse"><stop offset=".5" stop-color="#7affd0" stop-opacity="0"/><stop offset="1" stop-color="#7affd0" stop-opacity=".55"/></radialGradient>
+</defs><g stroke-linejoin="round" stroke-linecap="round">
+  <path d="${PIERCE_ROCK}" fill="url(#tpRock)" stroke="#0a2a22" stroke-width="2"/>
+  <path d="M13 17 L29 8 L47 11 L36 21 L20 24 Z" fill="#fff" opacity=".3"/>
+  <path d="M8 34 L13 17 L20 24 L16 40 Z" fill="#fff" opacity=".14"/>
+  <path d="M57 26 L55 46 L43 58 L44 40 Z" fill="#000" opacity=".28"/>
+  <path d="M9 49 L16 40 L44 40 L43 58 L22 59 Z" fill="#000" opacity=".2"/>
+  <path d="M20 24 L36 21 M16 40 L9 49 M44 40 L55 46 M47 11 L52 19 L57 26" fill="none" stroke="#0a2a22" stroke-width="1.2" opacity=".6"/>
+  ${stoneTexture('tp', PIERCE_ROCK)}
+  <path d="M15 20 L28 11" stroke="#eafff6" stroke-width="2.2" opacity=".9"/>
+  <path d="M49 30 L52 36 L48 40 L51 44 M14 44 L18 47 L15 50 M19 27 L16 31 L18 35" fill="none" stroke="#9dfff0" stroke-width="1.6" opacity=".9"/>
+  <path d="M49 30 L52 36 L48 40 L51 44 M19 27 L16 31 L18 35" fill="none" stroke="#fff" stroke-width=".6" opacity=".9"/>
+  <path d="M10.6 31 l2.4 -.6 M11 38 l2.2 1 M52.6 16 l-2 2.4 M55.6 33 l-2.2 .6 M53 50 l-2 -1.6" fill="none" stroke="#0a2a22" stroke-width="1.5" opacity=".7"/>
+  <path d="M10 26 q2 -1.6 3 .4 M12 27.4 v3" fill="none" stroke="#7dffe0" stroke-width="1" opacity=".75"/><path d="M52 24 l2.4 2.2 -2.4 2.2 M52 24 v4.4" fill="none" stroke="#7dffe0" stroke-width="1" opacity=".75"/>
+  <circle cx="45" cy="16" r="1.4" fill="#0a2a22" opacity=".55"/><circle cx="13" cy="50" r="1.2" fill="#0a2a22" opacity=".5"/>
+  <g transform="rotate(-10 32 30)">
+    <rect x="18" y="7" width="28" height="38" rx="4" fill="url(#tpSlot)"/>
+    <rect x="20" y="9" width="24" height="34" rx="3" fill="url(#tpCard)" stroke="#5a3804" stroke-width="1.8"/>
+    <path d="M20.6 14 L25 9.6 M43.4 14 L39 9.6 M20.6 38 L25 42.4 M43.4 38 L39 42.4" stroke="#fff6c8" stroke-width="1.2" opacity=".9"/>
+    <rect x="23.4" y="12.4" width="17.2" height="27.2" rx="1.6" fill="url(#tpFace)" stroke="#5a3804" stroke-width="1"/>
+    <path d="M24.6 14 L27.6 14 M36.4 14 L39.4 14 M24.6 38 L27.6 38 M36.4 38 L39.4 38" stroke="#6ff0d0" stroke-width="1" opacity=".8"/>
+    <path d="M32 17.4 L37.4 24 L32 30.6 L26.6 24 Z" fill="url(#tpGem)" stroke="#4a0614" stroke-width="1.3"/>
+    <path d="M32 17.4 L32 30.6 M26.6 24 H37.4" stroke="#ff7a8e" stroke-width=".7" opacity=".7"/>
+    <path d="M29 22.6 L32 19.4 L33.4 22 Z" fill="#fff" opacity=".85"/>
+    <path d="M26.4 34.4 H37.6 M28.4 37 H35.6" stroke="#6ff0d0" stroke-width="1.3" opacity=".8"/>
+    <path d="M22.4 11 L32 10.6" stroke="#fffbe0" stroke-width="1.4" opacity=".9"/>
+  </g>
+  <path d="${PIERCE_LIP}" fill="url(#tpRock)" stroke="#0a2a22" stroke-width="2"/>
+  <path d="M21 36 L43 36 L55 42 L22 44 Z" fill="#fff" opacity=".25"/>
+  <path d="M24 44 L40 43.6 L52 46" fill="none" stroke="#0a2a22" stroke-width="1.2" opacity=".5"/>
+  <path d="M43 58 L55 42 L53 47 Z" fill="#000" opacity=".3"/>
+  ${stoneTexture('tp', PIERCE_LIP)}
+  <path d="M13 44 L19 40" stroke="#eafff6" stroke-width="1.6" opacity=".8"/>
+  <path d="M30 46 L28 50 L31 53 M40 47 L42 52" fill="none" stroke="#0a2a22" stroke-width="1.1" opacity=".6"/>
+  <path d="M23 52 l3 1.4 M34 55 l3 -1" stroke="#0a2a22" stroke-width="1.2" opacity=".5"/>
+</g></svg>
+<path d="${starPath(28.6, 3.4, 2.4, .6, 4)}" fill="#fff" stroke="#2a9a80" stroke-width=".3" stroke-linejoin="round"/><path d="${starPath(3.6, 26, 1.6, .5, 4)}" fill="#fff" stroke="#2a9a80" stroke-width=".3" stroke-linejoin="round"/>`,
+  itm_syssysscrtransferawake: `<defs><radialGradient id="taAura" cx="16" cy="16" r="15" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffe98a" stop-opacity="0"/><stop offset=".62" stop-color="#d9a0ff" stop-opacity=".4"/><stop offset="1" stop-color="#b070ff" stop-opacity="0"/></radialGradient></defs><circle cx="16" cy="16" r="15.5" fill="url(#taAura)"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32"><defs>
+  ${stoneFilters('ta', 21, 0.6)}
+  <radialGradient id="taGlow" cx="32" cy="27" r="15" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset=".5" stop-color="#ffe98a" stop-opacity=".7"/><stop offset="1" stop-color="#ff9be0" stop-opacity="0"/></radialGradient>
+  <linearGradient id="taBase" x1="0" y1="40" x2="0" y2="62" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#8a7aa8"/><stop offset=".5" stop-color="#52456e"/><stop offset="1" stop-color="#241a3a"/></linearGradient>
+</defs><g stroke-linejoin="round" stroke-linecap="round">
+  <path d="${AWAKEN_BASE}" fill="url(#taBase)" stroke="#120a22" stroke-width="2"/>
+  <path d="M6 47 L14 41 L24 44 L32 40 L42 44 L51 40 L58 48 L50 50 L32 47 L14 50 Z" fill="#fff" opacity=".22"/>
+  <path d="M14 50 L12 58 M32 47 L33 56 M50 50 L52 57 M24 44 L22 52" fill="none" stroke="#120a22" stroke-width="1.2" opacity=".6"/>
+  ${stoneTexture('ta', AWAKEN_BASE)}
+  <path d="M11 45 L17 42.6 M44 43 L50 41.6" stroke="#e8dcff" stroke-width="1.6" opacity=".8"/>
+  <path d="M13 54 q3 -1 5 1 M40 57 q3 -1.4 6 0" fill="none" stroke="#b894ff" stroke-width="1" opacity=".7"/>
+  <path d="M26 50 L24 55 M38 49 L40 53" fill="none" stroke="#d9baff" stroke-width="1" opacity=".8"/>
+  <path d="${AWAKEN_CRYSTAL}" fill="#6a38c0" stroke="#1c0a46" stroke-width="2"/>
+  <path d="M32 3 L50 15 L32 21 L14 15 Z" fill="#f0e0ff"/>
+  <path d="M14 15 L32 21 L13 36 Z" fill="#b184f0"/>
+  <path d="M50 15 L32 21 L51 36 Z" fill="#7a46d0"/>
+  <path d="M13 36 L32 21 L51 36 L32 52 Z" fill="#4a2296"/>
+  <path d="M13 36 L32 52 L32 21 Z" fill="#5c30b0"/>
+  <path d="M32 3 L32 21 M14 15 L32 21 L50 15 M13 36 L32 21 L51 36 M32 21 L32 52 M22 10 L22 28 M42 10 L42 28" fill="none" stroke="#1c0a46" stroke-width="1" opacity=".45"/>
+  <path d="M18 16 L31 6.6 M16 19 L16 33" stroke="#ffffff" stroke-width="2.2" opacity=".9"/>
+  <path d="M46 20 L48.6 22 M44 31 L46 34 M20 40 L23 44" stroke="#e8d4ff" stroke-width="1.2" opacity=".8"/>
+  <path d="${AWAKEN_CRYSTAL}" fill="#000" filter="url(#taDark)" opacity=".4"/>
+  <path d="${AWAKEN_CRYSTAL}" fill="#fff" filter="url(#taPale)" opacity=".5"/>
+  <circle cx="32" cy="27" r="15" fill="url(#taGlow)"/>
+  <path d="${starPath(32, 27, 13, 3.6, 4)}" fill="none" stroke="#2c1260" stroke-width="3.6" stroke-linejoin="round"/>
+  <path d="${starPath(32, 27, 13, 3.6, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width="1.1" stroke-linejoin="round"/>
+  <path d="${starPath(32, 27, 6.4, 2.1, 4)}" fill="#fff" transform="rotate(45 32 27)"/>
+  <path d="${starPath(19, 24, 2.6, .8, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".5"/><path d="${starPath(45, 24, 2.2, .7, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".5"/>
+</g></svg>
+<path d="${starPath(4, 5, 2.6, .7, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".35" stroke-linejoin="round"/>
+<path d="${starPath(28.6, 3.2, 1.8, .5, 4)}" fill="#fff" stroke="#8a58d0" stroke-width=".3" stroke-linejoin="round"/>
+<path d="${starPath(28, 18, 1.6, .5, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".3" stroke-linejoin="round"/>`,
 };
 
 /** An SVG filter `#tint` that turns a picture into `tint` times each pixel's brightness (Rec. 709 weights). */
@@ -1159,12 +1226,8 @@ try {
   await mkdir(path.join(icons, 'items'), { recursive: true });
   // custom (owner 2026-12-15): the golden wing cards, with --only too
   for (const [name, look] of Object.entries(GOLDEN_CARD_SIGNS)) if (!ONLY || ONLY.has(name)) await item(name, goldenCard(look));
-  // custom (owner 2026-12-21): the transfer scrolls' icons (TRANSFER_SCROLL_PICTURES), with --only too
-  for (const [name, { tint, badge }] of Object.entries(TRANSFER_SCROLL_PICTURES)) {
-    if (ONLY && !ONLY.has(name)) continue;
-    const picture = `data:image/png;base64,${(await convertedItemIcon('itm_syssysscrawake')).toString('base64')}`;
-    await item(name, `${tintFilter(tint)}<image href="${picture}" x="0" y="0" width="32" height="32" style="image-rendering:pixelated" filter="url(#tint)"/>${badge}`);
-  }
+  // custom (owner 2026-12-21): the transfer scrolls' icons (TRANSFER_STONE_ART), with --only too
+  for (const [name, inner] of Object.entries(TRANSFER_STONE_ART)) if (!ONLY || ONLY.has(name)) await item(name, inner);
   if (!ONLY) {
     for (const tier of [1, 2, 3, 4]) {
       const n = MEDAL_SIZE;

@@ -52,7 +52,7 @@ export interface ItemWindowHost {
   openBank?(objectId: number, itemId: number): void;
   /** 2026-11-15: a hair or face coupon's question (beauty/beautyWindows.ts `useCoupon`); no DOUSEITEM goes. */
   useCoupon?(kind: 'hair' | 'face'): void;
-  /** custom (owner 2026-12-21): a Scroll of Transfer Piercing or Transfer Awakening's use opens its window (transferWindow.ts). */
+  /** custom (owner 2026-12-21): a Transfer Stone (Piercing) or Transfer Awakening's use opens its window (transferWindow.ts). */
   openTransfer?(objectId: number): void;
   /** The set pieces' item ids (propItemEtc.inc), which the transmute's twin must match. */
   setItems: ReadonlySet<number>;

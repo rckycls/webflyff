@@ -1,6 +1,6 @@
 // custom (owner 2026-12-21): the Transfer Piercing and Transfer Awakening windows (docs/2026-12-21-transfer-scrolls.md), built
-// as the Awaken window (awakenWindow.ts): "Scroll of Transfer Piercing should open a window to transfer piercing to the same
-// item kind, any weapon to any weapon, suit to suit, wings to wings; Scroll of Transfer Awakening (Same Kind) the awakening
+// as the Awaken window (awakenWindow.ts): "Transfer Stone (Piercing) should open a window to transfer piercing to the same
+// item kind, any weapon to any weapon, suit to suit, wings to wings; Transfer Stone (Awakening, Same Kind) the awakening
 // from one item to another of the same kind, sword to sword, axe to axe, helmet to helmet, suit to suit, shield to shield".
 //
 // It opens when the scroll is double-clicked in the bag (a phone's tap and Use; the Start menu has no line), the scroll

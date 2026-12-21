@@ -258,7 +258,7 @@ export const transferLayout = (title: string, heading: string): ResLayout => ({
   title, width: 352, height: 256,
   controls: [
     { kind: 'static', id: 'WIDC_STATIC4', rect: [8, 8, 168, 30], group: GROUP, text: heading },
-    { kind: 'static', id: 'WIDC_STATIC1', rect: [22, 46, 70, 62], text: 'Scroll' },
+    { kind: 'static', id: 'WIDC_STATIC1', rect: [22, 46, 70, 62], text: 'Stone' },
     { kind: 'static', id: 'WIDC_STATIC2', rect: [22, 86, 70, 102], text: 'From' },
     { kind: 'static', id: 'WIDC_STATIC3', rect: [22, 130, 70, 146], text: 'To' },
     { kind: 'static', id: 'WIDC_STATIC5', rect: [112, 38, 144, 70], picture: 'WndElemItemBlank.tga' },
