@@ -156,7 +156,7 @@ export const PLAYER_LOGOS = 20;
 export const CUSTOM_LOGO_MAX = 27;
 /** custom (owner 2026-12-21): 10 more logos for the VIPs, 28..37 (the server's OnGuildLogo; drawn by scripts/drawVipLogos.ps1). */
 export const VIP_LOGO_FIRST = 28;
-export const VIP_LOGOS = 10;
+export const VIP_LOGOS = 20;
 export const isVipLogo = (logo: number): boolean => logo >= VIP_LOGO_FIRST && logo < VIP_LOGO_FIRST + VIP_LOGOS;
 /** Whether a player of `vipLevel` (0 for none) may set `logo`: the plain ones 1..20 anybody, the VIP ones from VIP 1. */
 export const logoAllowed = (logo: number, vipLevel: number): boolean => (logo >= 1 && logo <= PLAYER_LOGOS) || (isVipLogo(logo) && vipLevel >= 1);

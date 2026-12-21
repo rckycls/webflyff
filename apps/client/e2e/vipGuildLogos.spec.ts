@@ -1,4 +1,4 @@
-// custom (owner 2026-12-21): the 10 VIP guild logos (28-37) in the Guild Logo window: locked and dimmed for a player with no VIP,
+// custom (owner 2026-12-21): the 20 VIP guild logos (28-47) in the Guild Logo window: locked and dimmed for a player with no VIP,
 // open for a VIP, whose choice is sent as NW_GUILDLOGO; and a guild with logo 30 shows it on the Information tab.
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -34,7 +34,7 @@ test('a player with no VIP sees the 10 VIP logos dimmed and cannot pick one', as
   await guild.locator('.hud-guild-page[data-page="info"] [data-control="WIDC_BUTTON2"]').click();
   const win = page.locator('.hud-guild-logo');
   await expect(win).toBeVisible();
-  await expect(win.locator('.hud-guild-logo-cell')).toHaveCount(30);
+  await expect(win.locator('.hud-guild-logo-cell')).toHaveCount(40);
   await expect(win.locator('.hud-guild-logo-cell[data-locked]')).toHaveCount(10);
   await win.locator('.hud-guild-logo-cell[data-logo="31"]').click({ force: true });
   await expect(win.locator('.hud-guild-logo-cell[aria-pressed=true]')).toHaveCount(0);

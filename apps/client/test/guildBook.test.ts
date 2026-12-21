@@ -189,11 +189,11 @@ describe('the guild rules', () => {
     expect(logoRefusal({ ...guild, level: 2, logo: 3 }, false)).toBe('TID_GAME_GUILDSTILLLOGO');
     expect(logoRefusal({ ...guild, level: 2 }, false)).toBeNull();
     expect([logoCell(0), logoCell(6), logoCell(19)]).toEqual([{ left: 24, top: 18 }, { left: 54, top: 48 }, { left: 144, top: 108 }]);
-    // custom (owner 2026-12-21): the 10 VIP logos 28-37 follow the 20 in the grid, and only a VIP may set one
-    expect([logoCell(20), logoCell(29)]).toEqual([{ left: 24, top: 138 }, { left: 144, top: 168 }]);
-    expect([20, 27, 28, 37, 38].map(isVipLogo)).toEqual([false, false, true, true, false]);
-    expect([[5, 0], [20, 0], [21, 5], [27, 5], [28, 0], [28, 1], [37, 4], [38, 4], [0, 1]].map(([l, v]) => logoAllowed(l!, v!))).toEqual([true, true, false, false, false, true, true, false, false]);
-    expect([logoKey(20), logoKey(28), logoKey(37)]).toEqual(['ui/logo/icon_cloakslogo20.jpg', 'ui/ownlogo/logo28.png', 'ui/ownlogo/logo37.png']);
+    // custom (owner 2026-12-21): the 20 VIP logos 28-47 follow the 20 in the grid, and only a VIP may set one
+    expect([logoCell(20), logoCell(39)]).toEqual([{ left: 24, top: 138 }, { left: 144, top: 228 }]);
+    expect([20, 27, 28, 47, 48].map(isVipLogo)).toEqual([false, false, true, true, false]);
+    expect([[5, 0], [20, 0], [21, 5], [27, 5], [28, 0], [28, 1], [47, 4], [48, 4], [0, 1]].map(([l, v]) => logoAllowed(l!, v!))).toEqual([true, true, false, false, false, true, true, false, false]);
+    expect([logoKey(20), logoKey(28), logoKey(47)]).toEqual(['ui/logo/icon_cloakslogo20.jpg', 'ui/ownlogo/logo28.png', 'ui/ownlogo/logo47.png']);
     expect(togglePower([0xff, 4, 0, 0, 0], 1, 4)).toEqual([0xff, 0, 0, 0, 0]);
   });
 

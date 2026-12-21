@@ -66,7 +66,7 @@ const NOTICE: ResLayout = {
  * A player's logo window is cut to 208 high, the GM Logo button hidden (`WndGuildTabInfo.cpp:276-288`). custom (owner
  * 2026-12-21): 60 higher, two more rows of 5 for the 10 VIP logos.
  */
-const LOGO_EXTRA = 60;
+const LOGO_EXTRA = 120;
 const LOGO: ResLayout = {
   title: 'Guild Logo Setup Window', width: 208, height: 208 + LOGO_EXTRA, modal: true,
   controls: [

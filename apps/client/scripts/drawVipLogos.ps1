@@ -214,9 +214,129 @@ $logos = @(
       $o = @(); for ($i = 0; $i -lt 8; $i++) { $t = -[math]::PI / 2 - [math]::PI / 8 + $i * [math]::PI / 4; $o += (12 + 4.4 * [math]::Cos($t)); $o += (12 + 4.4 * [math]::Sin($t)) }
       PolyShape $g $o (C 20 140 140) (C 235 255 250) $line 0.8
       Orb $g 12 12 1.6 (C 255 230 120) (C 255 255 255) $line } }
+,
+  @{ n = 38; hue = (C 235 40 50); draw = {   # Crimson Eye: a red iris, a dark pupil, three tomoe
+      param($g)
+      Orb $g 12 12 10 (C 130 5 15) (C 255 90 70) $line
+      Ring $g 12 12 5.6 (C 20 0 5) 0.6
+      for ($i = 0; $i -lt 3; $i++) {
+        $st = $g.Save(); $g.TranslateTransform((P 12), (P 12)); $g.RotateTransform([single](120 * $i))
+        $p = [System.Drawing.Drawing2D.GraphicsPath]::new()
+        $p.AddBezier((P 1.6), (P -6.3), (P 3.6), (P -7.4), (P 6.6), (P -6), (P 6.2), (P -3))
+        $p.AddBezier((P 6.2), (P -3), (P 5), (P -5), (P 3), (P -5), (P 1.2), (P -4.6))
+        $b = [System.Drawing.SolidBrush]::new((C 14 0 6)); $g.FillPath($b, $p); $b.Dispose(); $p.Dispose()
+        Orb $g 0 -5.6 1.9 (C 5 0 2) (C 45 0 12) (C 5 0 2)
+        $g.Restore($st)
+      }
+      Orb $g 12 12 2.3 (C 4 0 2) (C 40 0 10) (C 4 0 2) } },
+  @{ n = 39; hue = (C 120 205 70); draw = {  # Leaf Spiral: a swirl ending in a leaf
+      param($g)
+      $pts = @()
+      for ($k = 0; $k -le 60; $k++) { $t = $k / 60.0 * 3.1 * [math]::PI; $r = 1.0 + 8.2 * ($k / 60.0); $pts += (12 + $r * [math]::Cos($t - 1.2)); $pts += (12 + $r * [math]::Sin($t - 1.2)) }
+      Stroke $g $line 2.9 $pts
+      Stroke $g (C 245 150 40) 1.9 $pts
+      Stroke $g (C 255 215 120) 0.7 $pts
+      $st = $g.Save(); $g.TranslateTransform((P $pts[120]), (P $pts[121])); $g.RotateTransform(35)
+      Petal $g 0 0 6 1.7 0.55 (C 30 120 40) (C 190 255 140) $line
+      $g.Restore($st)
+      Orb $g 12 12 1.7 (C 200 90 10) (C 255 210 110) $line } },
+  @{ n = 40; hue = (C 235 40 50); draw = {   # Red Clouds: a cloud outlined in white on black
+      param($g)
+      $cl = @(@(7.2,15.2,4.2), @(11.6,12,5.4), @(16.6,14.2,4.6), @(12,17.4,4.6), @(6,10,2.6), @(18.5,9.5,2.2))
+      foreach ($c in $cl) { $pd = [System.Drawing.SolidBrush]::new((C 245 245 250)); $g.FillEllipse($pd, (P ($c[0] - $c[2] - 0.55)), (P ($c[1] - $c[2] - 0.55)), (P (2 * $c[2] + 1.1)), (P (2 * $c[2] + 1.1))); $pd.Dispose() }
+      foreach ($c in $cl) { $p = [System.Drawing.Drawing2D.GraphicsPath]::new(); $p.AddEllipse((P ($c[0] - $c[2])), (P ($c[1] - $c[2])), (P (2 * $c[2])), (P (2 * $c[2])))
+        $br = [System.Drawing.Drawing2D.PathGradientBrush]::new($p); $br.CenterColor = (C 255 80 70); $br.SurroundColors = [System.Drawing.Color[]]@((C 190 15 30)); $g.FillPath($br, $p); $br.Dispose(); $p.Dispose() }
+      Stroke $g (C 255 235 235) 0.7 @(8.5,16, 11,14.2, 13.5,16.2)
+      Stroke $g (C 255 235 235) 0.7 @(14,10.4, 16.8,12.2) } },
+  @{ n = 41; hue = (C 255 150 30); draw = {  # Dragon Orb: an amber sphere with four red stars
+      param($g)
+      Orb $g 12 12 10 (C 190 75 5) (C 255 225 110) $line
+      foreach ($o in @(@(12,7.4), @(7.2,12), @(16.8,12), @(12,16.6))) {
+        $a = @(); for ($i = 0; $i -lt 10; $i++) { $r = if ($i % 2 -eq 0) { 2.5 } else { 1.05 }; $t = -[math]::PI / 2 + $i * [math]::PI / 5; $a += ($o[0] + $r * [math]::Cos($t)); $a += ($o[1] + $r * [math]::Sin($t)) }
+        PolyShape $g $a (C 160 15 20) (C 255 90 60) $line 0.5
+      }
+      Orb $g 7.6 7 1.8 (C 255 240 190) (C 255 255 255) (C 255 230 160) } },
+  @{ n = 42; hue = (C 100 150 230); draw = {  # Wings of Freedom: a white wing and a blue wing crossed
+      param($g)
+      foreach ($w in @(@(1, (C 30 70 170), (C 140 185 250)), @(-1, (C 150 160 185), (C 255 255 255)))) {
+        $st = $g.Save(); $g.TranslateTransform((P 12), (P 20)); if ($w[0] -eq -1) { $g.ScaleTransform(-1, 1) }
+        foreach ($f in @(@(10, 17, 0.95), @(32, 16, 0.95), @(54, 14.5, 0.95), @(76, 12, 0.95))) { Petal $g $f[0] 0 $f[1] $f[2] 0.45 $w[1] $w[2] $line }
+        $g.Restore($st)
+      }
+      Orb $g 12 20 2.0 (C 150 100 20) (C 255 225 120) $line } },
+  @{ n = 43; hue = (C 235 100 40); draw = {  # Transmutation circle: rings, a hexagram, a heart
+      param($g)
+      RingStroke $g 12 12 10 10 $dk (C 255 190 80) 0.8
+      RingStroke $g 12 12 8.2 8.2 $dk (C 245 130 40) 0.5
+      Stroke $g $dk 1.9 @(12,3.4, 20.2,17.6, 3.8,17.6, 12,3.4)
+      Stroke $g (C 255 215 110) 0.9 @(12,3.4, 20.2,17.6, 3.8,17.6, 12,3.4)
+      Stroke $g $dk 1.9 @(12,20.6, 3.8,6.4, 20.2,6.4, 12,20.6)
+      Stroke $g (C 255 215 110) 0.9 @(12,20.6, 3.8,6.4, 20.2,6.4, 12,20.6)
+      RingStroke $g 12 12 3.4 3.4 $dk (C 255 160 60) 0.7
+      Orb $g 12 12 1.7 (C 150 10 30) (C 255 110 100) $line } },
+  @{ n = 44; hue = (C 245 205 80); draw = {  # Pirate Flag: a straw hat over a skull and crossed bones
+      param($g)
+      Stroke $g $line 3.2 @(3,16, 21,23)
+      Stroke $g (C 250 240 210) 2.0 @(3,16, 21,23)
+      Stroke $g $line 3.2 @(21,16, 3,23)
+      Stroke $g (C 250 240 210) 2.0 @(21,16, 3,23)
+      $q = [System.Drawing.Drawing2D.GraphicsPath]::new(); $q.AddEllipse((P 6.2), (P 8.6), (P 11.6), (P 9.6))
+      FillShape $g $q (C 190 180 150) (C 255 255 240) $line 0.8; $q.Dispose()
+      PolyShape $g @(8.8,16, 15.2,16, 14.6,20.2, 9.4,20.2) (C 200 190 160) (C 255 255 240) $line 0.8
+      Orb $g 9.3 13.2 1.8 (C 5 3 5) (C 40 20 20) $line
+      Orb $g 14.7 13.2 1.8 (C 5 3 5) (C 40 20 20) $line
+      Flat $g @(12,14.6, 11.2,16, 12.8,16) (C 20 10 10)
+      Stroke $g $line 0.6 @(10.6,17.6, 10.6,20); Stroke $g $line 0.6 @(12,17.6, 12,20.2); Stroke $g $line 0.6 @(13.4,17.6, 13.4,20)
+      $h = [System.Drawing.Drawing2D.GraphicsPath]::new(); $h.AddBezier((P 7.4), (P 8), (P 7.8), (P 2), (P 16.2), (P 2), (P 16.6), (P 8)); $h.CloseFigure()
+      FillShape $g $h (C 200 140 20) (C 255 235 120) $line 0.8; $h.Dispose()
+      $e = [System.Drawing.Drawing2D.GraphicsPath]::new(); $e.AddEllipse((P 2.4), (P 6.6), (P 19.2), (P 4.2))
+      FillShape $g $e (C 210 150 30) (C 255 240 140) $line 0.8; $e.Dispose()
+      Flat $g @(7.6,6.8, 16.4,6.8, 16.5,5.4, 7.5,5.4) (C 200 25 30) } },
+  @{ n = 45; hue = (C 175 90 255); draw = {  # Spider: a violet body marked in gold, eight legs
+      param($g)
+      foreach ($m in @(1, -1)) {
+        $st = $g.Save(); if ($m -eq -1) { $g.TranslateTransform((P 24), 0); $g.ScaleTransform(-1, 1) }
+        foreach ($leg in @(@(13,9.6, 18.4,4, 21.2,8.4), @(13.4,11.4, 20,8.6, 22,14), @(13.4,13.4, 20.4,13.6, 21.6,19), @(12.8,15.6, 17.8,18.6, 18,22.4))) {
+          Stroke $g $line 2.1 $leg
+          Stroke $g (C 235 190 70) 1.1 $leg
+        }
+        $g.Restore($st)
+      }
+      $a = [System.Drawing.Drawing2D.GraphicsPath]::new(); $a.AddEllipse((P 8.4), (P 9.4), (P 7.2), (P 11.4))
+      FillShape $g $a (C 60 20 130) (C 190 130 255) $line 0.9; $a.Dispose()
+      PolyShape $g @(12,12.4, 13.5,15, 12,17.6, 10.5,15) (C 190 120 10) (C 255 235 120) $line 0.6
+      Orb $g 12 8.6 2.3 (C 60 20 130) (C 190 130 255) $line
+      Orb $g 11.1 8.2 0.55 (C 255 80 80) (C 255 160 160) (C 255 80 80)
+      Orb $g 12.9 8.2 0.55 (C 255 80 80) (C 255 160 160) (C 255 80 80) } },
+  @{ n = 46; hue = (C 255 120 180); draw = {  # Comet: a star trailing a swirling tail
+      param($g)
+      $t = [System.Drawing.Drawing2D.GraphicsPath]::new()
+      $t.AddBezier((P 15.5), (P 8.5), (P 14), (P 14), (P 8), (P 15.5), (P 2.5), (P 20.5))
+      $t.AddBezier((P 2.5), (P 20.5), (P 8), (P 19.5), (P 14.5), (P 17), (P 18.5), (P 10.5))
+      FillShape $g $t (C 150 30 110) (C 255 200 230) $line 0.9; $t.Dispose()
+      $t2 = [System.Drawing.Drawing2D.GraphicsPath]::new()
+      $t2.AddBezier((P 14.4), (P 9.6), (P 11.5), (P 13), (P 8), (P 14.5), (P 5.5), (P 17.5))
+      $t2.AddBezier((P 5.5), (P 17.5), (P 9), (P 15.6), (P 13), (P 13.6), (P 16.4), (P 10.2))
+      $b2 = [System.Drawing.SolidBrush]::new((C 255 235 245)); $g.FillPath($b2, $t2); $b2.Dispose(); $t2.Dispose()
+      $a = @(); for ($i = 0; $i -lt 10; $i++) { $r = if ($i % 2 -eq 0) { 6.6 } else { 2.7 }; $th = -[math]::PI / 2 + $i * [math]::PI / 5; $a += (16 + $r * [math]::Cos($th)); $a += (8 + $r * [math]::Sin($th)) }
+      PolyShape $g $a (C 220 150 20) (C 255 250 190) $line 0.9
+      Orb $g 16 8 1.6 (C 255 230 140) (C 255 255 255) $line
+      foreach ($o in @(@(4.5,6), @(20,18.5), @(3.5,12.5))) { Orb $g $o[0] $o[1] 0.9 (C 255 210 90) (C 255 255 230) $line } } },
+  @{ n = 47; hue = (C 60 190 100); draw = {  # Checker Sun: a green checkered field with a flaming sun
+      param($g)
+      for ($i = 0; $i -lt 5; $i++) { for ($j = 0; $j -lt 5; $j++) {
+        if ((($i + $j) % 2) -eq 0) { Flat $g @((2.5 + $i * 3.8), (2.5 + $j * 3.8), (2.5 + $i * 3.8 + 3.8), (2.5 + $j * 3.8), (2.5 + $i * 3.8 + 3.8), (2.5 + $j * 3.8 + 3.8), (2.5 + $i * 3.8), (2.5 + $j * 3.8 + 3.8)) (C 40 150 80) }
+        else { Flat $g @((2.5 + $i * 3.8), (2.5 + $j * 3.8), (2.5 + $i * 3.8 + 3.8), (2.5 + $j * 3.8), (2.5 + $i * 3.8 + 3.8), (2.5 + $j * 3.8 + 3.8), (2.5 + $i * 3.8), (2.5 + $j * 3.8 + 3.8)) (C 8 24 14) } } }
+      for ($i = 0; $i -lt 8; $i++) {
+        $st = $g.Save(); $g.TranslateTransform((P 12), (P 12)); $g.RotateTransform([single](45 * $i))
+        Petal $g 0 3.4 5.6 1.0 0.5 (C 200 50 10) (C 255 200 70) $line
+        $g.Restore($st)
+      }
+      Orb $g 12 12 4.6 (C 210 70 10) (C 255 235 120) $line
+      Ring $g 12 12 3 (C 255 250 200) 0.4 } }
 )
 
-$sheetBmp = [System.Drawing.Bitmap]::new(10 * 104 + 8, 112)
+$sheetBmp = [System.Drawing.Bitmap]::new(20 * 104 + 8, 112)
 $sg = [System.Drawing.Graphics]::FromImage($sheetBmp)
 $sg.Clear([System.Drawing.Color]::FromArgb(90, 90, 90))
 $sg.InterpolationMode = 'NearestNeighbor'; $sg.PixelOffsetMode = 'Half'

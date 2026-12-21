@@ -107,14 +107,14 @@ describe('the guild window\'s Information tab', () => {
     const { hud, sentOf } = setup(whole({ level: 2 }));
     hud.toggle();
     click('.hud-guild-page[data-page="info"] [data-control="WIDC_BUTTON2"]');
-    expect(document.querySelectorAll('.hud-guild-logo-cell')).toHaveLength(30);
+    expect(document.querySelectorAll('.hud-guild-logo-cell')).toHaveLength(40);
     click('.hud-guild-logo-cell[data-logo="7"]');
     click('.hud-guild-logo [data-control="WIDC_OK"]');
     const [logo] = sentOf(GuildPacket.NW_GUILDLOGO);
     expect(new ArReader(logo!.subarray(8)).u32()).toBe(7);
   });
 
-  it('the 10 VIP logos (28-37) are locked below VIP 1: a click does nothing; a VIP chooses one and OK sends it (owner 2026-12-21)', () => {
+  it('the 20 VIP logos (28-47) are locked below VIP 1: a click does nothing; a VIP chooses one and OK sends it (owner 2026-12-21)', () => {
     const none = setup(whole({ level: 2 }), OWN, 0);
     none.hud.toggle();
     click('.hud-guild-page[data-page="info"] [data-control="WIDC_BUTTON2"]');
