@@ -975,42 +975,75 @@ const NEW_SCROLL_ICONS: readonly (readonly [string, string, readonly [number, nu
  * closed with a wax seal; the ribbon and the seal tell the two apart (emerald ribbon, a gold seal set with a ruby = piercing;
  * violet ribbon, a silver seal with a star = awakening).
  */
-interface RolledLook { readonly ribbon: readonly [string, string]; readonly ribbonEdge: string; readonly wax: readonly [string, string]; readonly waxEdge: string; readonly emblem: string }
+interface RolledLook {
+  readonly ribbon: readonly [string, string]; readonly ribbonEdge: string; readonly stripe: string;
+  readonly wax: readonly [string, string]; readonly waxEdge: string; readonly emblem: string;
+  /** Ink of the runes along the parchment. */ readonly ink: string;
+  /** Drawn behind the scroll / on top of it, in the icon's own 32 x 32 frame. */ readonly behind: string; readonly front: string;
+}
 
 function tiedScroll(id: string, look: RolledLook): string {
-  const { ribbon: [ribbonLight, ribbonDeep], ribbonEdge, wax: [waxLight, waxDeep], waxEdge, emblem } = look;
+  const { ribbon: [ribbonLight, ribbonDeep], ribbonEdge, stripe, wax: [waxLight, waxDeep], waxEdge, emblem, ink, behind, front } = look;
   return `<defs>
-  <linearGradient id="${id}B" x1="0" y1="10" x2="0" y2="22" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff4c8"/><stop offset=".55" stop-color="#ecd08a"/><stop offset="1" stop-color="#b98a45"/></linearGradient>
+  <linearGradient id="${id}B" x1="0" y1="10" x2="0" y2="22" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fffbe0"/><stop offset=".3" stop-color="#f4dd9c"/><stop offset=".75" stop-color="#d9b066"/><stop offset="1" stop-color="#9c6e30"/></linearGradient>
   <linearGradient id="${id}R" x1="13" y1="0" x2="19" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${ribbonLight}"/><stop offset="1" stop-color="${ribbonDeep}"/></linearGradient>
-  <radialGradient id="${id}W" cx="14.4" cy="14.6" r="4" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${waxLight}"/><stop offset="1" stop-color="${waxDeep}"/></radialGradient>
+  <radialGradient id="${id}W" cx="14.6" cy="14.6" r="4.2" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${waxLight}"/><stop offset="1" stop-color="${waxDeep}"/></radialGradient>
+  <radialGradient id="${id}E" cx="25.6" cy="14" r="6" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fffdf0"/><stop offset="1" stop-color="#e9cf8c"/></radialGradient>
 </defs>
+${behind}
 <g transform="rotate(-38 16 16)">
-  <ellipse cx="5.6" cy="16" rx="3" ry="5.6" fill="#b88a48" stroke="#5a3a12" stroke-width=".9"/>
-  <path d="M5.6 11.9 a2.2 4.1 0 1 0 0.1 0 M5.7 13.7 a1.2 2.3 0 1 0 0.1 0" fill="none" stroke="#7a5420" stroke-width=".6"/>
-  <rect x="5.6" y="10.4" width="20.8" height="11.2" fill="url(#${id}B)" stroke="#5a3a12" stroke-width=".9"/>
-  <path d="M7 12.4 H25 M7 19.6 H25" stroke="#fff9dc" stroke-width=".6" opacity=".7"/>
-  <ellipse cx="26.4" cy="16" rx="3" ry="5.6" fill="#f6e2a4" stroke="#5a3a12" stroke-width=".9"/>
-  <path d="M26.4 11.9 a2.2 4.1 0 1 1 -0.1 0 M26.3 13.7 a1.2 2.3 0 1 1 -0.1 0" fill="none" stroke="#9a6e2c" stroke-width=".6"/>
-  <path d="M14.2 20.8 L11.8 27.6 L14.4 26 L15.8 28.4 L17.2 21 Z" fill="url(#${id}R)" stroke="${ribbonEdge}" stroke-width=".7" stroke-linejoin="round"/>
-  <path d="M16.6 20.8 L19 27.6 L16.4 26 L15 28.4 Z" fill="url(#${id}R)" stroke="${ribbonEdge}" stroke-width=".7" stroke-linejoin="round"/>
-  <rect x="13" y="10" width="5.6" height="12" fill="url(#${id}R)" stroke="${ribbonEdge}" stroke-width=".8"/>
-  <rect x="13.6" y="10" width="1" height="12" fill="#fff" opacity=".28"/>
-  <circle cx="15.8" cy="16" r="3.6" fill="url(#${id}W)" stroke="${waxEdge}" stroke-width=".9"/>
-  <circle cx="15.8" cy="16" r="2.6" fill="none" stroke="${waxEdge}" stroke-width=".4" opacity=".6"/>
+  <ellipse cx="5.6" cy="16" rx="3.1" ry="5.7" fill="#9c6e30" stroke="#4a2c0a" stroke-width=".9"/>
+  <ellipse cx="5.4" cy="16" rx="2.1" ry="4.3" fill="none" stroke="#6a4416" stroke-width=".55"/>
+  <ellipse cx="5.3" cy="16" rx="1.2" ry="2.7" fill="none" stroke="#6a4416" stroke-width=".5"/>
+  <path d="M5.3 14.2 q.7 1.8 0 3.6" fill="none" stroke="#6a4416" stroke-width=".45"/>
+  <rect x="5.6" y="10.3" width="20.8" height="11.4" fill="url(#${id}B)" stroke="#4a2c0a" stroke-width=".9"/>
+  <path d="M6.2 11.6 H25.6" stroke="#fffdf0" stroke-width=".7" opacity=".85"/>
+  <path d="M6.4 20.6 H25.4" stroke="#7a4e1c" stroke-width=".6" opacity=".6"/>
+  <path d="M7.6 13.4 H12 M8.4 14.6 H11.4 M20 13.2 H24.2 M21 14.4 H24.6" stroke="${ink}" stroke-width=".55" stroke-linecap="round" opacity=".85"/>
+  <path d="M7.2 17.6 H11.6 M8 18.8 H11 M20.2 17.8 H24.6 M21.2 19 H24" stroke="${ink}" stroke-width=".55" stroke-linecap="round" opacity=".85"/>
+  <circle cx="9" cy="16" r=".55" fill="${ink}" opacity=".8"/><circle cx="23" cy="16" r=".55" fill="${ink}" opacity=".8"/>
+  <path d="M6 10.6 l.9 .8 M8.6 21.2 l.8 -.7 M24.4 10.7 l-.7 .7 M13.4 21.3 l.6 -.5" stroke="#6a3c10" stroke-width=".6" opacity=".55"/>
+  <ellipse cx="26.4" cy="16" rx="3.1" ry="5.7" fill="url(#${id}E)" stroke="#4a2c0a" stroke-width=".9"/>
+  <ellipse cx="26.6" cy="16" rx="2.1" ry="4.3" fill="none" stroke="#a87a34" stroke-width=".55"/>
+  <ellipse cx="26.7" cy="16" rx="1.2" ry="2.7" fill="none" stroke="#a87a34" stroke-width=".5"/>
+  <path d="M26.7 14.2 q-.7 1.8 0 3.6" fill="none" stroke="#a87a34" stroke-width=".45"/>
+  <path d="M13.8 20.6 L10.6 27.8 L13.6 26.2 L14.8 28.6 L16.6 21.2 Z" fill="url(#${id}R)" stroke="${ribbonEdge}" stroke-width=".7" stroke-linejoin="round"/>
+  <path d="M17 20.8 L20.4 27.4 L17.4 26.2 L16.4 28.8 L15.4 21.4 Z" fill="url(#${id}R)" stroke="${ribbonEdge}" stroke-width=".7" stroke-linejoin="round"/>
+  <path d="M12.6 22.8 L13.4 25.4 M18.6 23 L18 25.2" stroke="${stripe}" stroke-width=".6"/>
+  <rect x="12.8" y="9.8" width="6" height="12.4" fill="url(#${id}R)" stroke="${ribbonEdge}" stroke-width=".8"/>
+  <rect x="13.5" y="9.8" width=".9" height="12.4" fill="#fff" opacity=".3"/>
+  <path d="M13.9 9.8 V22.2 M17.7 9.8 V22.2" stroke="${stripe}" stroke-width=".55"/>
+  <path d="M15.8 20.8 q-3.6 -1.6 -3 1.6 q1.2 .9 3 -1.6 M15.8 20.8 q3.6 -1.6 3 1.6 q-1.2 .9 -3 -1.6" fill="url(#${id}R)" stroke="${ribbonEdge}" stroke-width=".6" stroke-linejoin="round"/>
+  <path d="M12.4 13.4 q-.6 2.6 .4 5.2 M19.2 13.2 q.5 2.7 -.3 5.1" fill="none" stroke="${waxEdge}" stroke-width=".5" opacity=".6"/>
+  <path d="M15.8 12 L17 12.6 L18.4 12.8 L18.8 14.2 L19.4 15.6 L18.8 17.2 L18.6 18.6 L17.2 19 L15.8 19.8 L14.4 19 L13 18.6 L12.8 17.2 L12.2 15.6 L12.8 14.2 L13.2 12.8 L14.6 12.6 Z" fill="url(#${id}W)" stroke="${waxEdge}" stroke-width=".85" stroke-linejoin="round"/>
+  <circle cx="15.8" cy="16" r="2.9" fill="none" stroke="${waxEdge}" stroke-width=".4" opacity=".65"/>
+  <path d="M13.8 14 q.8 -1.1 2 -1.3" fill="none" stroke="#fff" stroke-width=".7" stroke-linecap="round" opacity=".8"/>
   <g transform="rotate(38 15.8 16)">${emblem}</g>
-</g>`;
+</g>
+${front}`;
 }
 
 const TRANSFER_SCROLL_ART: Readonly<Record<string, string>> = {
   itm_syssysscrtransferpierce: tiedScroll('tp', {
-    ribbon: ['#5fe09a', '#16875a'], ribbonEdge: '#0a4a30', wax: ['#ffe27a', '#c8901c'], waxEdge: '#6a4204',
-    emblem: `<path d="M15.8 13.2 L17.3 14.8 L15.8 16.4 L14.3 14.8 Z" fill="#e01a3c" stroke="#4a0614" stroke-width=".4" stroke-linejoin="round"/>
-<circle cx="15.8" cy="17.6" r="1.5" fill="none" stroke="#fff6c8" stroke-width=".7"/>`,
+    ribbon: ['#5fe09a', '#16875a'], ribbonEdge: '#0a4a30', stripe: '#ffd84a', wax: ['#ffe88a', '#c8901c'], waxEdge: '#6a4204', ink: '#2e7a54',
+    emblem: `<path d="M15.8 13 L17.3 14.6 L15.8 16.2 L14.3 14.6 Z" fill="#e01a3c" stroke="#4a0614" stroke-width=".4" stroke-linejoin="round"/>
+<path d="M15.3 13.9 L15.8 13.4 L16 13.9 Z" fill="#fff" opacity=".85"/>
+<circle cx="15.8" cy="17.5" r="1.5" fill="none" stroke="#fff6c8" stroke-width=".7"/><circle cx="15.8" cy="17.5" r="1.5" fill="none" stroke="#c8901c" stroke-width=".25"/>`,
+    behind: '',
+    front: `<path d="M2.4 27.6 L9.6 22.4" stroke="#2c3440" stroke-width="2" stroke-linecap="round"/><path d="M2.4 27.6 L9.6 22.4" stroke="#e8eef6" stroke-width=".9" stroke-linecap="round"/>
+<path d="M10.8 21.6 L8.6 21.8 L9.4 23.6 Z" fill="#e8eef6" stroke="#2c3440" stroke-width=".5" stroke-linejoin="round"/>
+<circle cx="2.6" cy="27.4" r="1.1" fill="#ffd23c" stroke="#6a4204" stroke-width=".5"/>
+<path d="M29 2.4 l.4 1.1 1.1 .4 -1.1 .4 -.4 1.1 -.4 -1.1 -1.1 -.4 1.1 -.4 Z" fill="#fff6c8" opacity=".9"/>`,
   }),
   itm_syssysscrtransferawake: tiedScroll('ta', {
-    ribbon: ['#c89cff', '#6a38c0'], ribbonEdge: '#34186a', wax: ['#9fb4ee', '#4a5fa8'], waxEdge: '#3a4470',
-    emblem: `<path d="${starPath(15.8, 16, 3.3, 1, 4)}" fill="#ffd84a" stroke="#7a4a00" stroke-width=".45" stroke-linejoin="round"/>
-<circle cx="15.8" cy="16" r=".6" fill="#fff"/>`,
+    ribbon: ['#c89cff', '#6a38c0'], ribbonEdge: '#34186a', stripe: '#ffe27a', wax: ['#b4c6f6', '#4a5fa8'], waxEdge: '#2a3468', ink: '#7a46c8',
+    emblem: `<path d="${starPath(15.8, 16, 3.5, 1, 4)}" fill="#ffd84a" stroke="#7a4a00" stroke-width=".45" stroke-linejoin="round"/>
+<path d="${starPath(15.8, 16, 1.8, .6, 4)}" fill="#fff" transform="rotate(45 15.8 16)"/>`,
+    behind: `<defs><radialGradient id="taAura" cx="16" cy="16" r="15" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffe98a" stop-opacity=".0"/><stop offset=".62" stop-color="#d9a0ff" stop-opacity=".38"/><stop offset="1" stop-color="#b070ff" stop-opacity="0"/></radialGradient></defs><circle cx="16" cy="16" r="15.5" fill="url(#taAura)"/>`,
+    front: `<path d="${starPath(29, 3.4, 2.4, .7, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".4" stroke-linejoin="round"/>
+<path d="${starPath(5.4, 6.4, 2.2, .6, 4)}" fill="#fff" stroke="#8a58d0" stroke-width=".35" stroke-linejoin="round"/>
+<path d="${starPath(27.8, 26.6, 1.8, .5, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".3" stroke-linejoin="round"/>
+<circle cx="3.6" cy="15.2" r=".8" fill="#fff" opacity=".9"/><circle cx="29.4" cy="17.4" r=".7" fill="#fff" opacity=".9"/>`,
   }),
 };
 
