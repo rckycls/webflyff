@@ -970,56 +970,47 @@ const NEW_SCROLL_ICONS: readonly (readonly [string, string, readonly [number, nu
 ];
 
 /**
- * custom (owner 2026-12-21, redrawn the same day: "a different style of scroll"): the Scroll of Transfer Piercing's and the
- * Scroll of Transfer Awakening's icons (items/newScrolls.ts): a hanging scroll of their own (a sheet of paper between two rods,
- * a cord and tassels) instead of the game's crumpled parchment: jade paper with a gold ring set with a ruby and a needle
- * through it (piercing), violet paper with a glowing four-pointed star (awakening).
+ * custom (owner 2026-12-21, redrawn twice the same day: "a different style of scroll"): the Scroll of Transfer Piercing's and the
+ * Scroll of Transfer Awakening's icons (items/newScrolls.ts): a rolled-up parchment lying slantwise, tied with a ribbon and
+ * closed with a wax seal; the ribbon and the seal tell the two apart (emerald ribbon, a gold seal set with a ruby = piercing;
+ * violet ribbon, a silver seal with a star = awakening).
  */
-interface ScrollLook { readonly paper: readonly [string, string]; readonly edge: string; readonly trim: string; readonly rod: readonly [string, string]; readonly cap: string; readonly cord: string; readonly emblem: string }
+interface RolledLook { readonly ribbon: readonly [string, string]; readonly ribbonEdge: string; readonly wax: readonly [string, string]; readonly waxEdge: string; readonly emblem: string }
 
-function hangingScroll(id: string, look: ScrollLook): string {
-  const { paper: [light, deep], edge, trim, rod: [rodLight, rodDeep], cap, cord, emblem } = look;
+function tiedScroll(id: string, look: RolledLook): string {
+  const { ribbon: [ribbonLight, ribbonDeep], ribbonEdge, wax: [waxLight, waxDeep], waxEdge, emblem } = look;
   return `<defs>
-  <linearGradient id="${id}P" x1="0" y1="5" x2="0" y2="27" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${light}"/><stop offset="1" stop-color="${deep}"/></linearGradient>
-  <linearGradient id="${id}R" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${rodLight}"/><stop offset="1" stop-color="${rodDeep}"/></linearGradient>
+  <linearGradient id="${id}B" x1="0" y1="10" x2="0" y2="22" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff4c8"/><stop offset=".55" stop-color="#ecd08a"/><stop offset="1" stop-color="#b98a45"/></linearGradient>
+  <linearGradient id="${id}R" x1="13" y1="0" x2="19" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${ribbonLight}"/><stop offset="1" stop-color="${ribbonDeep}"/></linearGradient>
+  <radialGradient id="${id}W" cx="14.4" cy="14.6" r="4" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${waxLight}"/><stop offset="1" stop-color="${waxDeep}"/></radialGradient>
 </defs>
-<path d="M11 2.6 Q16 -1.6 21 2.6" fill="none" stroke="#2a1608" stroke-width="2.2" stroke-linecap="round"/>
-<path d="M11 2.6 Q16 -1.6 21 2.6" fill="none" stroke="${cord}" stroke-width="1.1" stroke-linecap="round"/>
-<rect x="6" y="5" width="20" height="22" fill="url(#${id}P)" stroke="${edge}" stroke-width=".9"/>
-<rect x="8.2" y="7.2" width="15.6" height="17.6" fill="none" stroke="${trim}" stroke-width=".8"/>
-<rect x="9.2" y="8.2" width="13.6" height="15.6" fill="none" stroke="${edge}" stroke-width=".35" opacity=".55"/>
-<g>${emblem}</g>
-<rect x="6" y="5" width="20" height="2" fill="#000" opacity=".16"/>
-<rect x="6" y="25" width="20" height="2" fill="#000" opacity=".16"/>
-<rect x="3.4" y="2.2" width="25.2" height="3.4" rx="1.2" fill="url(#${id}R)" stroke="#2a1608" stroke-width=".8"/>
-<rect x="3.4" y="26.4" width="25.2" height="3.4" rx="1.2" fill="url(#${id}R)" stroke="#2a1608" stroke-width=".8"/>
-<circle cx="3.4" cy="3.9" r="2.2" fill="${cap}" stroke="#2a1608" stroke-width=".7"/><circle cx="28.6" cy="3.9" r="2.2" fill="${cap}" stroke="#2a1608" stroke-width=".7"/>
-<circle cx="3.4" cy="28.1" r="2.2" fill="${cap}" stroke="#2a1608" stroke-width=".7"/><circle cx="28.6" cy="28.1" r="2.2" fill="${cap}" stroke="#2a1608" stroke-width=".7"/>
-<path d="M3.4 30.2 L3.4 31.9 M28.6 30.2 L28.6 31.9" stroke="${cord}" stroke-width="1.5" stroke-linecap="round"/>`;
+<g transform="rotate(-38 16 16)">
+  <ellipse cx="5.6" cy="16" rx="3" ry="5.6" fill="#b88a48" stroke="#5a3a12" stroke-width=".9"/>
+  <path d="M5.6 11.9 a2.2 4.1 0 1 0 0.1 0 M5.7 13.7 a1.2 2.3 0 1 0 0.1 0" fill="none" stroke="#7a5420" stroke-width=".6"/>
+  <rect x="5.6" y="10.4" width="20.8" height="11.2" fill="url(#${id}B)" stroke="#5a3a12" stroke-width=".9"/>
+  <path d="M7 12.4 H25 M7 19.6 H25" stroke="#fff9dc" stroke-width=".6" opacity=".7"/>
+  <ellipse cx="26.4" cy="16" rx="3" ry="5.6" fill="#f6e2a4" stroke="#5a3a12" stroke-width=".9"/>
+  <path d="M26.4 11.9 a2.2 4.1 0 1 1 -0.1 0 M26.3 13.7 a1.2 2.3 0 1 1 -0.1 0" fill="none" stroke="#9a6e2c" stroke-width=".6"/>
+  <path d="M14.2 20.8 L11.8 27.6 L14.4 26 L15.8 28.4 L17.2 21 Z" fill="url(#${id}R)" stroke="${ribbonEdge}" stroke-width=".7" stroke-linejoin="round"/>
+  <path d="M16.6 20.8 L19 27.6 L16.4 26 L15 28.4 Z" fill="url(#${id}R)" stroke="${ribbonEdge}" stroke-width=".7" stroke-linejoin="round"/>
+  <rect x="13" y="10" width="5.6" height="12" fill="url(#${id}R)" stroke="${ribbonEdge}" stroke-width=".8"/>
+  <rect x="13.6" y="10" width="1" height="12" fill="#fff" opacity=".28"/>
+  <circle cx="15.8" cy="16" r="3.6" fill="url(#${id}W)" stroke="${waxEdge}" stroke-width=".9"/>
+  <circle cx="15.8" cy="16" r="2.6" fill="none" stroke="${waxEdge}" stroke-width=".4" opacity=".6"/>
+  <g transform="rotate(38 15.8 16)">${emblem}</g>
+</g>`;
 }
 
 const TRANSFER_SCROLL_ART: Readonly<Record<string, string>> = {
-  itm_syssysscrtransferpierce: hangingScroll('tp', {
-    paper: ['#d6f7d8', '#62c08a'], edge: '#1c5e3e', trim: '#e8b630', rod: ['#a8672c', '#5a3114'], cap: '#ffd23c', cord: '#d8283c',
-    emblem: `<defs><linearGradient id="tpGem" x1="0" y1="9" x2="0" y2="14" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ff9aa8"/><stop offset=".55" stop-color="#e01a3c"/><stop offset="1" stop-color="#8a0a22"/></linearGradient></defs>
-<circle cx="16" cy="17.2" r="4.9" fill="none" stroke="#5a3804" stroke-width="3.4"/>
-<circle cx="16" cy="17.2" r="4.9" fill="none" stroke="#ffd23c" stroke-width="2"/>
-<path d="M12.4 15.4 A4.9 4.9 0 0 1 14.6 13" fill="none" stroke="#fffbe0" stroke-width=".7" stroke-linecap="round"/>
-<path d="M16 8.6 L18.7 11.3 L16 14 L13.3 11.3 Z" fill="url(#tpGem)" stroke="#4a0614" stroke-width=".8" stroke-linejoin="round"/>
-<path d="M14.6 10.6 L16 9.4 L16.6 10.4 Z" fill="#fff" opacity=".85"/>
-<path d="M10 23.6 L22.4 12.8" stroke="#2c3440" stroke-width="2.3" stroke-linecap="round"/>
-<path d="M10 23.6 L22.4 12.8" stroke="#e8eef6" stroke-width="1.1" stroke-linecap="round"/>
-<path d="M23.2 12 L21.4 14.6 L20.6 12.6 Z" fill="#e8eef6" stroke="#2c3440" stroke-width=".6" stroke-linejoin="round"/>`,
+  itm_syssysscrtransferpierce: tiedScroll('tp', {
+    ribbon: ['#5fe09a', '#16875a'], ribbonEdge: '#0a4a30', wax: ['#ffe27a', '#c8901c'], waxEdge: '#6a4204',
+    emblem: `<path d="M15.8 13.2 L17.3 14.8 L15.8 16.4 L14.3 14.8 Z" fill="#e01a3c" stroke="#4a0614" stroke-width=".4" stroke-linejoin="round"/>
+<circle cx="15.8" cy="17.6" r="1.5" fill="none" stroke="#fff6c8" stroke-width=".7"/>`,
   }),
-  itm_syssysscrtransferawake: hangingScroll('ta', {
-    paper: ['#e6d2ff', '#8e62d4'], edge: '#46277e', trim: '#ffe27a', rod: ['#6a5a98', '#2e2250'], cap: '#e6eaf6', cord: '#ffcf3c',
-    emblem: `<defs><radialGradient id="taGlow" cx="16" cy="16" r="8.4" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset=".5" stop-color="#ffe98a" stop-opacity=".75"/><stop offset="1" stop-color="#ff9be0" stop-opacity="0"/></radialGradient></defs>
-<circle cx="16" cy="16" r="8.4" fill="url(#taGlow)"/>
-<path d="${starPath(16, 16, 7.8, 2.2, 4)}" fill="none" stroke="#3a1a66" stroke-width="2.6" stroke-linejoin="round"/>
-<path d="${starPath(16, 16, 7.8, 2.2, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".7" stroke-linejoin="round"/>
-<path d="${starPath(16, 16, 3.8, 1.3, 4)}" fill="#ffffff" transform="rotate(45 16 16)"/>
-<path d="${starPath(10.2, 21, 2, .6, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".35"/>
-<path d="${starPath(22, 11.2, 1.6, .5, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".3"/>`,
+  itm_syssysscrtransferawake: tiedScroll('ta', {
+    ribbon: ['#c89cff', '#6a38c0'], ribbonEdge: '#34186a', wax: ['#9fb4ee', '#4a5fa8'], waxEdge: '#3a4470',
+    emblem: `<path d="${starPath(15.8, 16, 3.3, 1, 4)}" fill="#ffd84a" stroke="#7a4a00" stroke-width=".45" stroke-linejoin="round"/>
+<circle cx="15.8" cy="16" r=".6" fill="#fff"/>`,
   }),
 };
 
