@@ -118,7 +118,7 @@ describe('the guild window\'s Information tab', () => {
     const none = setup(whole({ level: 2 }), OWN, 0);
     none.hud.toggle();
     click('.hud-guild-page[data-page="info"] [data-control="WIDC_BUTTON2"]');
-    expect(document.querySelectorAll('.hud-guild-logo-cell[data-locked]')).toHaveLength(10);
+    expect(document.querySelectorAll('.hud-guild-logo-cell[data-locked]')).toHaveLength(20);
     click('.hud-guild-logo-cell[data-logo="30"]');
     expect(document.querySelectorAll('.hud-guild-logo-cell[aria-pressed=true]')).toHaveLength(0);
     none.hud.dispose();

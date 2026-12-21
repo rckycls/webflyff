@@ -28,14 +28,14 @@ async function openLogoWindow(page: Page, authorization: number, logo: number) {
   return { gateway, guild };
 }
 
-test('a player with no VIP sees the 10 VIP logos dimmed and cannot pick one', async ({ page }, info) => {
+test('a player with no VIP sees the 20 VIP logos dimmed and cannot pick one', async ({ page }, info) => {
   const { guild } = await openLogoWindow(page, 0x46, 0);
   await guild.locator('.hud-guild-tab[data-tab="0"]').click();
   await guild.locator('.hud-guild-page[data-page="info"] [data-control="WIDC_BUTTON2"]').click();
   const win = page.locator('.hud-guild-logo');
   await expect(win).toBeVisible();
   await expect(win.locator('.hud-guild-logo-cell')).toHaveCount(40);
-  await expect(win.locator('.hud-guild-logo-cell[data-locked]')).toHaveCount(10);
+  await expect(win.locator('.hud-guild-logo-cell[data-locked]')).toHaveCount(20);
   await win.locator('.hud-guild-logo-cell[data-logo="31"]').click({ force: true });
   await expect(win.locator('.hud-guild-logo-cell[aria-pressed=true]')).toHaveCount(0);
   const box = (await win.boundingBox())!;
