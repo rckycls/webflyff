@@ -11,6 +11,13 @@
 
 /** `BUFF_ITEM` 0 and `BUFF_SKILL` 1 (`_Common/buff.h`): the common buffs a death removes. */
 const COMMON: ReadonlySet<number> = new Set([0, 1]);
+/**
+ * custom (owner 2026-12-21): the guild buffs (II_SYS_SYS_GB_HARVEST 20590 to _KINSHIP 20592) are not common buffs: the
+ * server's IBuffItemBase::IsCommon says no, so a death keeps them, and this client keeps their icons too.
+ */
+const GUILD_BUFF_FIRST = 20590;
+const GUILD_BUFF_LAST = 20592;
+const isGuildBuff = (buff: { buffType: number; id: number }): boolean => buff.buffType === 0 && buff.id >= GUILD_BUFF_FIRST && buff.id <= GUILD_BUFF_LAST;
 /** `BUFF_ITEM2`: an item's buff whose level is its end (on the wire, the seconds it has left). */
 export const BUFF_ITEM2 = 3;
 /** `if( ( m_nCount & 63 ) == 0 )`: how often the times are looked at. */
@@ -65,7 +72,7 @@ export class MoverBuffs {
 
   /** REMOVEALLSKILLINFULENCE's `RemoveCommonBuffs`: the skill and item buffs go. */
   removeCommon(): void {
-    for (const [key, buff] of this.buffs) if (COMMON.has(buff.buffType)) this.buffs.delete(key);
+    for (const [key, buff] of this.buffs) if (COMMON.has(buff.buffType) && !isGuildBuff(buff)) this.buffs.delete(key);
   }
 
   /** One frame at `now` (ms): every 64th looks at the times, and a timed buff that is out goes. */
