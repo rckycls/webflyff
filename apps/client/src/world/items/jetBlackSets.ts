@@ -3,8 +3,8 @@
 // ids 20899-20991: for each set M then F, hat, suit, gloves, shoes and box; then the capes. Every set part gives all
 // stats +5 and speed +3%; a cape keeps its original's stats. Sold nowhere: admins send them (apps/web
 // SERVER_ONLY_ITEMS). This file gives each its name, icon, stats and worn model while the catalog lacks them. The
-// models, textures, icons and wing motions are not in git (`tools/jet_black_sets/make.cjs` makes them). The capes take no
-// wing cards (`wingCards.ts`; the server's WingCapeCards.h).
+// models, textures, icons and wing motions are not in git (`tools/jet_black_sets/make.cjs` makes them). The capes take
+// wing cards (2026-12-21: `wingCards.ts`; the server's WingCapeCards.h).
 
 import type { WebItemModel, WebItemProp } from '@flyffweb/formats';
 
