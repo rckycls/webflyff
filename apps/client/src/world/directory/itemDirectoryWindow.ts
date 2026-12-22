@@ -25,7 +25,8 @@ import { ResWindow } from '../hud/resWindow';
 import type { ResLayout } from '../hud/resWindow';
 import { itemTooltip } from '../items/itemTooltip';
 import type { TooltipLine, TooltipViewer } from '../items/itemTooltip';
-import { isTopCard } from '../items/craftCardRules';
+import { isCraftResult } from '../items/craftCardRules';
+import { S_CARDS } from '../items/sCards';
 import {
   buildSearchIndex, formatChance, formatRaw, kindLine, monsterRows, otherSources, placeLines, searchItems,
 } from './directoryData';
@@ -615,7 +616,7 @@ export class ItemDirectoryWindow {
       count++;
     }
     // custom (owner 2026-11-19): Bozman's Craft Card makes the top cards (items/craftCardRules.ts mirrors the World's rules)
-    if (isTopCard(itemId)) {
+    if (isCraftResult(itemId)) {
       const el = this.doc.createElement('div');
       el.className = 'item-dir-src';
       el.setAttribute('role', 'listitem');
@@ -625,7 +626,9 @@ export class ItemDirectoryWindow {
       head.textContent = 'Craft Card (Bozman)';
       const sub = this.doc.createElement('div');
       sub.className = 'item-dir-src-info';
-      sub.textContent = 'Combine lower cards and a Craft Stone: up to 90% success, then one of the 5 top cards of that kind at random';
+      sub.textContent = S_CARDS.some((c) => c.id === itemId)
+        ? 'Combine A cards and a Craft Stone: up to 45% success, then one of the 5 S cards at random'
+        : 'Combine lower cards and a Craft Stone: up to 90% success, then one of the 5 top cards of that kind at random';
       el.append(head, sub);
       list.append(el);
       count++;

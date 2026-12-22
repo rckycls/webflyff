@@ -4,10 +4,12 @@
 //
 //   points: suit 4% / weapon D = 5, 6% / C = 10, 8% / B = 20; +5 for each card after the first; never past 90
 //   results: a random 14% suit card or a random A weapon card (5 families each, equal odds)
+//   A cards (owner 2026-12-22, never mixed with others) = 5, for a random S weapon card: 5/15/25/35/45%
 //   tries: VIP1 'A' 5, VIP2 'B' 10, VIP3 'C' 15, VIP4 'E' 20, a game master ('L' and up) 20, anyone else 1
 
 import type { WebItemProp } from '@flyffweb/formats';
 import { AUTH_GAMEMASTER } from '../authorization';
+import { S_CARDS } from './sCards';
 
 /** `II_GEN_MAT_CRAFTSTONE` (outer repo `Resource/defineItem.h`): the crafting material. */
 export const CRAFT_STONE = 20280;
@@ -15,7 +17,7 @@ export const CRAFT_STONE = 20280;
 export const CRAFT_CARD_MAX_CARDS = 5;
 const MAX_CHANCE = 90;
 
-export type CardKind = 'suit' | 'weapon';
+export type CardKind = 'suit' | 'weapon' | 'weaponA';
 
 /** Suit 4%, 6%, 8% (II_GEN_MAT_ELE_*: Volcano, Ocean, Lightning, Earthquake, Vacuum). */
 const SUIT_2 = [3204, 3209, 3214, 3219, 3224];
@@ -33,10 +35,13 @@ const INPUTS: ReadonlyMap<number, CardInput> = new Map([
   ...WEAPON_D.map(input('weapon', 5)),
   ...WEAPON_D.map((id) => id + 1).map(input('weapon', 10)),
   ...WEAPON_D.map((id) => id + 2).map(input('weapon', 20)),
+  ...WEAPON_D.map((id) => id + 3).map(input('weaponA', 5)),
 ]);
 
-/** The ten results: the 14% suit cards and the A weapon cards. */
-const TOP_CARDS: ReadonlySet<number> = new Set([3208, 3213, 3218, 3223, 3228, ...WEAPON_D.map((id) => id + 3)]);
+/** The cards nothing is crafted from: the 14% suit cards and the S weapon cards. */
+const TOP_CARDS: ReadonlySet<number> = new Set([3208, 3213, 3218, 3223, 3228, ...S_CARDS.map((c) => c.id)]);
+/** Everything the window can make: those and the A weapon cards. */
+const RESULTS: ReadonlySet<number> = new Set([...TOP_CARDS, ...WEAPON_D.map((id) => id + 3)]);
 
 /** A card the window takes, its kind and points; null for anything else. */
 export function cardInput(itemId: number): CardInput | null {
@@ -45,6 +50,10 @@ export function cardInput(itemId: number): CardInput | null {
 
 export function isTopCard(itemId: number): boolean {
   return TOP_CARDS.has(itemId);
+}
+
+export function isCraftResult(itemId: number): boolean {
+  return RESULTS.has(itemId);
 }
 
 /** In whole percent, as the World works it out (`CraftCardChance`). Not an input counts as nothing. */

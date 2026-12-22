@@ -903,6 +903,13 @@ const GOLDEN_CARD_SIGNS: Record<string, readonly [light: string, middle: string,
   wingcard_attack: ['#ffffff', '#ff8a3a', '#a02a08', 'M0 -8 L1.8 -5.4 L1.5 2 L4.4 2 L4.4 3.9 L1.2 3.9 L1.2 7.4 L-1.2 7.4 L-1.2 3.9 L-4.4 3.9 L-4.4 2 L-1.5 2 L-1.8 -5.4 Z'],
   wingcard_hp: ['#ffd0d8', '#ff3a5a', '#8a0a24', 'M0 6.8 C-7.4 1.4 -6.4 -5.4 -3.2 -5.6 C-1.4 -5.7 -0.4 -4.4 0 -3 C0.4 -4.4 1.4 -5.7 3.2 -5.6 C6.4 -5.4 7.4 1.4 0 6.8 Z'],
   wingcard_mp: ['#dcf4ff', '#3a9aff', '#0c3a9a', 'M0 -7.8 C1.6 -4 5 -0.8 5 2.6 C5 5.4 2.8 7.2 0 7.2 C-2.8 7.2 -5 5.4 -5 2.6 C-5 -0.8 -1.6 -4 0 -7.8 Z'],
+  // custom (owner 2026-12-22): the World Boss cards: crosshair, burst, twin chevrons, shield, four-point star, paw
+  wingcard_critrate: ['#fff0f0', '#ff4a4a', '#8a0f0f', 'M-1.3 -7.8 H1.3 V-4.6 H-1.3 Z M-1.3 4.6 H1.3 V7.8 H-1.3 Z M-7.8 -1.3 H-4.6 V1.3 H-7.8 Z M4.6 -1.3 H7.8 V1.3 H4.6 Z M0 -3 L3 0 L0 3 L-3 0 Z'],
+  wingcard_critdmg: ['#fff4d8', '#ff6a1a', '#8a2402', 'M0 -8 L1.9 -3.3 L6.4 -5.4 L4.2 -0.9 L8 1.2 L3.2 2.2 L4.6 6.8 L0.8 3.9 L-1.6 7.8 L-2.2 3 L-6.8 4.4 L-4.2 0.4 L-7.8 -2.4 L-2.9 -2.6 L-3.6 -7 L-0.4 -3.8 Z'],
+  wingcard_aspd: ['#fffbe0', '#ffe23a', '#8a6a02', 'M-6.6 -6.4 L0.2 0 L-6.6 6.4 L-6.6 2.6 L-3.8 0 L-6.6 -2.6 Z M0.2 -6.4 L7 0 L0.2 6.4 L0.2 2.6 L3 0 L0.2 -2.6 Z'],
+  wingcard_def: ['#e8f0ff', '#7a9aff', '#1c2c8a', 'M0 -7.8 L6.4 -5.4 C6.4 1 4.2 5.2 0 7.8 C-4.2 5.2 -6.4 1 -6.4 -5.4 Z'],
+  wingcard_cast: ['#f4e8ff', '#c05aff', '#4a0c8a', 'M0 -8 L1.9 -1.9 L8 0 L1.9 1.9 L0 8 L-1.9 1.9 L-8 0 L-1.9 -1.9 Z'],
+  wingcard_pve: ['#f0ffe8', '#5ad84a', '#145c12', 'M0 -0.4 C3.4 -0.4 6.2 3 5 5.8 C3.9 8.2 1.7 5.8 0 5.8 C-1.7 5.8 -3.9 8.2 -5 5.8 C-6.2 3 -3.4 -0.4 0 -0.4 Z M-8 -2.6 a1.7 2.1 0 1 0 3.4 0 a1.7 2.1 0 1 0 -3.4 0 Z M-4.2 -5.8 a1.7 2.1 0 1 0 3.4 0 a1.7 2.1 0 1 0 -3.4 0 Z M0.8 -5.8 a1.7 2.1 0 1 0 3.4 0 a1.7 2.1 0 1 0 -3.4 0 Z M4.6 -2.6 a1.7 2.1 0 1 0 3.4 0 a1.7 2.1 0 1 0 -3.4 0 Z'],
 };
 const GOLD_CARD = ['#fff3b8', '#ffc644', '#8a5206'] as const;
 
@@ -1226,6 +1233,15 @@ try {
   await mkdir(path.join(icons, 'items'), { recursive: true });
   // custom (owner 2026-12-15): the golden wing cards, with --only too
   for (const [name, look] of Object.entries(GOLDEN_CARD_SIGNS)) if (!ONLY || ONLY.has(name)) await item(name, goldenCard(look));
+  // custom (owner 2026-12-22): the S weapon cards: the A card's picture, and a small gold S, with --only too
+  for (const [name, parent] of [['scard_fire', 'candle'], ['scard_water', 'rainatk'], ['scard_wind', 'breezeatk'], ['scard_electric', 'sparkatk'], ['scard_land', 'sandatk']] as const) {
+    if (ONLY && !ONLY.has(name)) continue;
+    const picture = `data:image/png;base64,${(await convertedItemIcon(`itm_genmatele${parent}`)).toString('base64')}`;
+    await item(name, `<image href="${picture}" x="0" y="0" width="32" height="32" style="image-rendering:pixelated"/>`
+      // a small S in the bottom-right corner: a dark outline under a gold stroke so it reads on any card
+      + '<path d="M29 21.6 C27.6 20.2 24 20.4 24 22.6 C24 24.8 29 24 29 26.4 C29 28.6 25.2 28.8 23.8 27.4" fill="none" stroke="#000" stroke-width="4" stroke-linecap="round"/>'
+      + '<path d="M29 21.6 C27.6 20.2 24 20.4 24 22.6 C24 24.8 29 24 29 26.4 C29 28.6 25.2 28.8 23.8 27.4" fill="none" stroke="#ffd23c" stroke-width="2" stroke-linecap="round"/>');
+  }
   // custom (owner 2026-12-21): the transfer scrolls' icons (TRANSFER_STONE_ART), with --only too
   for (const [name, inner] of Object.entries(TRANSFER_STONE_ART)) if (!ONLY || ONLY.has(name)) await item(name, inner);
   if (!ONLY) {

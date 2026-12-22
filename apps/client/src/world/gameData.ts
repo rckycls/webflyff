@@ -34,6 +34,7 @@ import { withGuildBanners } from './items/guildBanners'; // custom (owner 2026-1
 import { withRebirthIcons } from './pets/rebirthIcons'; // custom (owner 2026-12-17)
 import { withGroundMount } from './mount/groundMount';
 import { withCraftStone } from './items/craftCardRules';
+import { withSCardStats, withSCards } from './items/sCards';
 import { withWingCardStats, withWingCards } from './items/wingCards';
 import { withVoteScrolls } from './items/voteScrolls';
 import { withQuizGacha } from './items/quizGacha';
@@ -201,7 +202,7 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
   const noFly = store.url(WORLD_NO_FLY_KEY) === null ? [] : await store.json<number[]>(WORLD_NO_FLY_KEY);
   // 2026-11-26: with the wing cards' stats, which only the server's Resource has (`items/wingCards.ts`)
   const itemEtc = store.url(ITEM_ETC_KEY) === null
-    ? undefined : withWingCardStats(itemEtcOf(await store.json<WebItemEtc>(ITEM_ETC_KEY)));
+    ? undefined : withSCardStats(withWingCardStats(itemEtcOf(await store.json<WebItemEtc>(ITEM_ETC_KEY))));
   const chat = store.url(CHAT_KEY) === null ? undefined : await store.json<WebChat>(CHAT_KEY);
   const ultimate = store.url(ULTIMATE_KEY) === null ? undefined : await store.json<WebUltimate>(ULTIMATE_KEY);
   const shopSold = store.url(SHOP_SOLD_KEY) === null ? undefined : new Set(await store.json<number[]>(SHOP_SOLD_KEY));
@@ -233,8 +234,8 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
     // characters' Blinkwings (`items/starterBlinkwings.ts`) and the cFlyFF capes (`withCfCapes`); custom (owner
     // 2026-12-12/13) and Ornaments, Holly and Mistletoe (`xmas/xmasData.ts`); custom (owner 2026-12-15, guild-buffs) and
     // the guild buffs' three banners (`items/guildBanners.ts`); custom (owner 2026-12-19) and the jet black fashion (`items/blackFashion.ts`), sets and wing capes (`items/jetBlackSets.ts`)
-    itemProps: withAutoPlayCapsules(withObsidian(withRebirthIcons(withStallKeepers(withJetBlackSets(withBlackFashion(withSnowyRudolf(withAuroraSets(withGuildBanners(withSoccerSets(withDodgersSet(withXmasItems(withCfCapes(withStarterBlinkwings(withCbtBoxes(withNewScrolls(withHideSeekBoxes(withQuizGacha(withVoteScrolls(withWingCards(withCraftStone(
-      withGroundMount(new Map(itemProps.map((prop) => [prop.id, withPackMax(prop)])))))))))))))))))))))))),
+    itemProps: withSCards(withAutoPlayCapsules(withObsidian(withRebirthIcons(withStallKeepers(withJetBlackSets(withBlackFashion(withSnowyRudolf(withAuroraSets(withGuildBanners(withSoccerSets(withDodgersSet(withXmasItems(withCfCapes(withStarterBlinkwings(withCbtBoxes(withNewScrolls(withHideSeekBoxes(withQuizGacha(withVoteScrolls(withWingCards(withCraftStone(
+      withGroundMount(new Map(itemProps.map((prop) => [prop.id, withPackMax(prop)]))))))))))))))))))))))))),
     jobs: jobs.map(withTitle),
     exp: exp.map((row) => ({
       exp1: BigInt(row.exp1), exp2: BigInt(row.exp2), lpPoint: row.lpPoint, limitExp: BigInt(row.limitExp),

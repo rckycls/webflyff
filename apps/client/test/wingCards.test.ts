@@ -36,15 +36,22 @@ const SUIT_CARD = prop({ id: 3204, kind3: 62 });
 const WING_CARD = WING_CARD_PROPS[0]!;
 
 describe('the wing cards (wingCards.ts)', () => {
-  it('are eight cards of their own kind, one stat each, 20290-20297', () => {
+  it('are fourteen cards, one stat each, 20290-20297 and 20320-20325', () => {
     expect(WING_CARDS.map((c) => [c.id, c.stat, c.dst])).toEqual([
       [20290, 'STR', 1], [20291, 'DEX', 2], [20292, 'INT', 3], [20293, 'STA', 4],
       [20294, 'speed', 11], [20295, 'attack', 66], [20296, 'max HP', 52], [20297, 'max MP', 53],
+      [20320, 'critical chance', 9], [20321, 'critical damage', 77], [20322, 'attack speed', 51],
+      [20323, 'DEF', 72], [20324, 'casting speed', 75], [20325, 'damage to monsters', 79],
     ]);
+    // the World Boss ones (owner 2026-12-22): golden, each its own percent
+    expect(WING_CARDS.slice(8).map((c) => [c.kind, c.adj])).toEqual([[5, 10], [5, 15], [5, 5], [5, 15], [5, 10], [5, 10]]);
+    expect(WING_CARD_PROPS[13]!.description).toContain('+10% damage to monsters');
     expect(WING_CARD_PROPS.every((p) => p.kind3 === IK3_WINGCARD && p.packMax === 9999)).toBe(true);
     expect(WING_CARD_PROPS.map((p) => p.name)).toEqual([
       'Wing Card of Strength', 'Wing Card of Dexterity', 'Wing Card of Intelligence', 'Wing Card of Stamina',
       'Wing Card of Speed', 'Wing Card of Attack', 'Wing Card of Vitality', 'Wing Card of Spirit',
+      'Wing Card of Fortune', 'Wing Card of Ruin', 'Wing Card of Haste', 'Wing Card of Guarding', 'Wing Card of Focus',
+      'Wing Card of the Hunter',
     ]);
     expect(wingCardOf(INT)?.kind).toBe(3);
     expect(wingCardOf(3204)).toBeUndefined();
@@ -59,7 +66,7 @@ describe('the wing cards (wingCards.ts)', () => {
     const props = withWingCards(new Map([[STR, converted]]));
     expect(props.get(STR)).toBe(converted);
     expect(props.get(STA)?.name).toBe('Wing Card of Stamina');
-    expect(props.size).toBe(8);
+    expect(props.size).toBe(14);
   });
 
   // 2026-11-29 (owner, "change the icons for wing cards and also the wing capes add a distinction for inventory icons")
@@ -67,6 +74,8 @@ describe('the wing cards (wingCards.ts)', () => {
     expect(WING_CARDS.map((card) => card.icon)).toEqual([
       'ui/ownitem/wingcard_str.png', 'ui/ownitem/wingcard_dex.png', 'ui/ownitem/wingcard_int.png', 'ui/ownitem/wingcard_sta.png',
       'ui/ownitem/wingcard_speed.png', 'ui/ownitem/wingcard_attack.png', 'ui/ownitem/wingcard_hp.png', 'ui/ownitem/wingcard_mp.png',
+      'ui/ownitem/wingcard_critrate.png', 'ui/ownitem/wingcard_critdmg.png', 'ui/ownitem/wingcard_aspd.png',
+      'ui/ownitem/wingcard_def.png', 'ui/ownitem/wingcard_cast.png', 'ui/ownitem/wingcard_pve.png',
     ]);
     expect(WING_CARD_PROPS.map((card) => card.icon)).toEqual(WING_CARDS.map((card) => card.icon));
   });

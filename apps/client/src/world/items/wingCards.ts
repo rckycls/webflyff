@@ -8,6 +8,9 @@
 // Owner 2026-12-15: four more cards, +15% speed, attack, max HP and max MP, from Santa's Grand offers only. All four glow
 // gold, a fifth kind.
 //
+// Owner 2026-12-22: six more golden ones from the World Boss (20320-20325): crit chance, crit damage, attack speed, DEF,
+// casting speed and monster damage, each with its own percent.
+//
 // The server's side is the outer repo's Source/_Common/WingCapeCards.h (patch 2026-11-26-wing-cape-cards): the same ids,
 // and the cards carried to other players in the cape's equip option, bits 8-15, as a mix code counted in the same
 // order (`wingGlowFromOption`). The cards live only in the server's Resource (propItem.txt, propItemEtc.inc), so the game data
@@ -41,7 +44,11 @@ export interface WingCard {
   /** What it adds to, as its description says it. */
   stat: string;
   word: string;
-  /** DST_STR 1, DST_DEX 2, DST_INT 3, DST_STA 4; DST_SPEED 11, DST_HP_MAX_RATE 52, DST_MP_MAX_RATE 53, DST_ATKPOWER_RATE 66. */
+  /**
+   * DST_STR 1, DST_DEX 2, DST_INT 3, DST_STA 4; DST_SPEED 11, DST_HP_MAX_RATE 52, DST_MP_MAX_RATE 53, DST_ATKPOWER_RATE 66;
+   * DST_CHR_CHANCECRITICAL 9, DST_ATTACKSPEED_RATE 51, DST_ADJDEF_RATE 72, DST_SPELL_RATE 75, DST_CRITICAL_BONUS 77,
+   * DST_MONSTER_DMG 79.
+   */
   dst: number;
   /** What it adds (propItemEtc.inc): points, or percent for the golden ones. */
   adj: number;
@@ -62,10 +69,13 @@ const GOLD = 0xffd36b;
 
 const stat = (id: number, kind: WingCardKind, name: string, word: string, colour: number): WingCard =>
   ({ id, kind, stat: name, word, dst: kind, adj: WING_CARD_BONUS, colour, icon: `${OWN_ITEM_ICON}wingcard_${name.toLowerCase()}.png` });
-const golden = (id: number, name: string, word: string, dst: number, icon: string): WingCard =>
-  ({ id, kind: 5, stat: name, word, dst, adj: GOLDEN_CARD_BONUS, colour: GOLD, icon: `${OWN_ITEM_ICON}wingcard_${icon}.png` });
+const golden = (id: number, name: string, word: string, dst: number, icon: string, adj = GOLDEN_CARD_BONUS): WingCard =>
+  ({ id, kind: 5, stat: name, word, dst, adj, colour: GOLD, icon: `${OWN_ITEM_ICON}wingcard_${icon}.png` });
 
-/** II_GEN_MAT_WINGCARD_STR, _DEX, _INT, _STA, _SPEED, _ATTACK, _HP, _MP (Resource/defineItem.h 20290-20297). */
+/**
+ * II_GEN_MAT_WINGCARD_STR, _DEX, _INT, _STA, _SPEED, _ATTACK, _HP, _MP (Resource/defineItem.h 20290-20297), and
+ * _CRIT, _CRITDMG, _ASPD, _DEF, _CAST, _PVE (20320-20325).
+ */
 export const WING_CARDS: readonly WingCard[] = [
   stat(20290, 1, 'STR', 'Strength', 0xff5a3c),
   stat(20291, 2, 'DEX', 'Dexterity', 0x6dff9a),
@@ -76,6 +86,13 @@ export const WING_CARDS: readonly WingCard[] = [
   golden(20295, 'attack', 'Attack', 66, 'attack'),
   golden(20296, 'max HP', 'Vitality', 52, 'hp'),
   golden(20297, 'max MP', 'Spirit', 53, 'mp'),
+  // custom (owner 2026-12-22): the World Boss ones
+  golden(20320, 'critical chance', 'Fortune', 9, 'critrate', 10),
+  golden(20321, 'critical damage', 'Ruin', 77, 'critdmg', 15),
+  golden(20322, 'attack speed', 'Haste', 51, 'aspd', 5),
+  golden(20323, 'DEF', 'Guarding', 72, 'def', 15),
+  golden(20324, 'casting speed', 'Focus', 75, 'cast', 10),
+  golden(20325, 'damage to monsters', 'the Hunter', 79, 'pve', 10),
 ];
 
 const BY_ID: ReadonlyMap<number, WingCard> = new Map(WING_CARDS.map((card) => [card.id, card]));

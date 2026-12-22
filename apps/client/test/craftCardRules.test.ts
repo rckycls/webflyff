@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { WebItemProp } from '@flyffweb/formats';
 import {
-  CRAFT_STONE, CRAFT_STONE_PROP, affordableTries, cardInput, craftChance, isTopCard, maxTries, withCraftStone,
+  CRAFT_STONE, CRAFT_STONE_PROP, affordableTries, cardInput, craftChance, isCraftResult, isTopCard, maxTries, withCraftStone,
 } from '../src/world/items/craftCardRules';
 
 const letter = (c: string): number => c.charCodeAt(0);
@@ -33,6 +33,18 @@ describe('craftChance', () => {
   });
 });
 
+describe('S cards from A cards (owner 2026-12-22)', () => {
+  it('takes A cards as their own kind, at worse odds than B to A', () => {
+    expect(cardInput(26597)).toEqual({ kind: 'weaponA', points: 5 });
+    expect([1, 2, 3, 4, 5].map((n) => craftChance(Array(n).fill(26613)))).toEqual([5, 15, 25, 35, 45]);
+    for (let n = 1; n <= 5; n++) expect(craftChance(Array(n).fill(26613))).toBeLessThan(craftChance(Array(n).fill(26612)));
+  });
+  it('names A and S cards as craft results', () => {
+    for (const id of [3208, 26597, 20261]) expect(isCraftResult(id)).toBe(true);
+    expect(isCraftResult(26596)).toBe(false);
+  });
+});
+
 describe('cardInput and isTopCard', () => {
   it('knows the 30 inputs by kind and points', () => {
     expect(cardInput(3204)).toEqual({ kind: 'suit', points: 5 });
@@ -44,10 +56,11 @@ describe('cardInput and isTopCard', () => {
   });
 
   it('takes no top card, no seghope card and no stone', () => {
-    for (const id of [3208, 26597, 3237, 3500, 20280]) expect(cardInput(id)).toBeNull();
+    for (const id of [3208, 20261, 3237, 3500, 20280]) expect(cardInput(id)).toBeNull();
     expect(isTopCard(3208)).toBe(true);
     expect(isTopCard(3228)).toBe(true);
-    expect(isTopCard(26613)).toBe(true);
+    expect(isTopCard(20265)).toBe(true);
+    expect(isTopCard(26613)).toBe(false); // A cards go in, for S (owner 2026-12-22)
     expect(isTopCard(3207)).toBe(false);
   });
 });

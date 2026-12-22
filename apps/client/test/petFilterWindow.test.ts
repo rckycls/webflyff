@@ -34,7 +34,7 @@ describe('the Pet Filter window', () => {
     expect(window.window.control('WIDC_PF_LINE').textContent).toBe('Choose the items you DO NOT want to pick up');
     expect(checks).toHaveLength(36);
     // the cards in two columns under one bar: 3% under 2% in the first, C beside it in the second
-    const card3 = check(checks, '3% Cards'), cardC = check(checks, 'C Cards');
+    const card3 = check(checks, '6% Cards'), cardC = check(checks, 'C Cards');
     expect([card3.style.left, card3.style.top, card3.style.width, card3.style.height]).toEqual(['264px', '68px', '124px', '16px']);
     expect([cardC.style.left, cardC.style.top]).toEqual(['392px', '48px']);
     expect(check(checks, 'Everything Else').title).toContain('not in another box');
@@ -49,10 +49,10 @@ describe('the Pet Filter window', () => {
 
   it("shows the kept filter checked; Apply hands over the window's copy and closes", () => {
     const { window, checks } = opened(new Set<PetFilterBox>(['card2', 'scroll']));
-    expect(ticked(checks)).toEqual(['2% Cards', 'Scrolls']);
+    expect(ticked(checks)).toEqual(['4% Cards', 'Scrolls']);
     const applied = vi.fn();
     window.onApply = applied;
-    check(checks, '2% Cards').click();
+    check(checks, '4% Cards').click();
     check(checks, 'D Cards').click();
     window.window.button('WIDC_BUTTON1').click();
     expect([...applied.mock.calls[0]![0]].sort()).toEqual(['cardD', 'scroll']);

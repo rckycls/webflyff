@@ -24,8 +24,13 @@ it('loads the item list from the converted data, without nameless items, with th
   // custom (owner 2026-12-07): and Hide and Seek's four boxes
   // custom (owner 2026-12-09): and the eight CBT carry-over boxes
   // custom (owner 2026-12-12/13): and the Christmas exchange's Ornaments, Holly and Mistletoe
-  expect(catalog.map((i) => i.id)).toEqual([21, 500, 2001, 5000, 20283, 20284, 20285, 20286, 20287, 20288, 20289,
+  expect(catalog.map((i) => i.id)).toEqual([21, 500, 2001, 5000,
+    // custom (owner 2026-12-22): the S weapon cards; below, the wing cape cards
+    20261, 20262, 20263, 20264, 20265,
+    20283, 20284, 20285, 20286, 20287, 20288, 20289,
+    20290, 20291, 20292, 20293, 20294, 20295, 20296, 20297,
     20308, 20309, 20310, 20311, 20312, 20313, 20314, 20315, 20316, 20317, 20318,
+    20320, 20321, 20322, 20323, 20324, 20325,
     // custom (owner 2026-12-15): the Dodgers #17 Ohtani set
     ...Array.from({ length: 10 }, (_, i) => 20520 + i),
     // and the four soccer sets

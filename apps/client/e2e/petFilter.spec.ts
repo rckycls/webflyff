@@ -66,13 +66,13 @@ test('Pet Filter: the Start menu opens the 36 boxes; Apply keeps 3% and D cards,
   for (const c of await checks.all()) await expect(c).toHaveAttribute('aria-checked', 'false');
   // nothing left behind is what the server starts with: nothing sent on entering
   expect(masks(gateway)).toEqual([]);
-  for (const name of ['3% Cards', 'D Cards', 'Keys', 'Egg']) await win.getByRole('checkbox', { name, exact: true }).click();
-  await expect(win.getByRole('checkbox', { name: '3% Cards', exact: true })).toHaveAttribute('aria-checked', 'true');
+  for (const name of ['6% Cards', 'D Cards', 'Keys', 'Egg']) await win.getByRole('checkbox', { name, exact: true }).click();
+  await expect(win.getByRole('checkbox', { name: '6% Cards', exact: true })).toHaveAttribute('aria-checked', 'true');
   // not sent before Apply
   expect(masks(gateway)).toEqual([]);
   await win.getByRole('button', { name: 'Apply' }).click();
   await expect(win).toBeHidden();
-  // 3% Cards bit 16, D Cards 19, Keys 31; Egg 32, the second DWORD's first bit
+  // 6% Cards bit 16, D Cards 19, Keys 31; Egg 32, the second DWORD's first bit
   await expect.poll(() => masks(gateway), ON_FRAMES).toEqual([[0x80090000, 1]]);
   expect(await page.evaluate(() => localStorage.getItem('flyffweb.petFilter'))).toBe('["card3","cardD","keys","egg"]');
   // opened again (U with a keyboard): the kept filter checked
@@ -81,7 +81,7 @@ test('Pet Filter: the Start menu opens the 36 boxes; Apply keeps 3% and D cards,
     await page.keyboard.press('u');
     await expect(win).toBeVisible();
   }
-  for (const name of ['3% Cards', 'D Cards', 'Keys', 'Egg']) {
+  for (const name of ['6% Cards', 'D Cards', 'Keys', 'Egg']) {
     await expect(win.getByRole('checkbox', { name, exact: true })).toHaveAttribute('aria-checked', 'true');
   }
   // a change closed away is dropped, and nothing more is sent
@@ -113,7 +113,7 @@ test('Pet Filter: the account\'s saved filter, from the World, wins over the bro
   const s = script();
   const gateway = await playGateway(page, s);
   await enterFlaris(page);
-  // saved on the server: 3% Cards (bit 16), D Cards (19), Keys (31) and Egg (32)
+  // saved on the server: 6% Cards (bit 16), D Cards (19), Keys (31) and Egg (32)
   gateway.pushCache(s.later([writePetFilterSaved(SELF_ID, true, 0x80090000, 1)]));
   await expect.poll(() => page.evaluate(() => localStorage.getItem('flyffweb.petFilter')), ON_FRAMES)
     .toBe('["card3","cardD","keys","egg"]');
@@ -125,7 +125,7 @@ test('Pet Filter: the account\'s saved filter, from the World, wins over the bro
     await expect(page.locator('.hud-pet-filter')).toBeVisible();
   }
   const win = page.locator('.hud-pet-filter');
-  for (const name of ['3% Cards', 'D Cards', 'Keys', 'Egg']) {
+  for (const name of ['6% Cards', 'D Cards', 'Keys', 'Egg']) {
     await expect(win.getByRole('checkbox', { name, exact: true })).toHaveAttribute('aria-checked', 'true');
   }
   await expect(win.getByRole('checkbox', { name: 'Scrolls', exact: true })).toHaveAttribute('aria-checked', 'false');

@@ -100,14 +100,14 @@ describe('Craft Card window', () => {
     expect(r.window.state.cards).toEqual([2, null, null, null, null]);
   });
 
-  it('a 14% card is refused with "14% and A cards cannot be crafted."; anything else is refused', () => {
+  it('a 14% card is refused with "14% and S cards cannot be crafted."; anything else is refused', () => {
     const r = rig();
     r.window.openAt(BOZMAN);
     expect(r.window.take(4, false)).toBe('taken');
-    expect(r.texts).toEqual(['14% and A cards cannot be crafted.']);
+    expect(r.texts).toEqual(['14% and S cards cannot be crafted.']);
     expect(r.window.take(6, false)).toBe('refused');
     r.window.drop(1, 6); // the potion, dropped on a card slot
-    expect(r.texts.at(-1)).toBe('Only 4%, 6% and 8% suit cards or D, C and B weapon cards go there.');
+    expect(r.texts.at(-1)).toBe('Only 4%, 6% and 8% suit cards or D, C, B and A weapon cards go there.');
     expect(r.window.state.cards).toEqual([null, null, null, null, null]);
   });
 

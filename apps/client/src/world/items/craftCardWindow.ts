@@ -62,7 +62,7 @@ export const CRAFT_CARD: ResLayout = {
   ],
 };
 
-const KIND_MAKES: Record<CardKind, string> = { suit: 'one random 14% suit card', weapon: 'one random A weapon card' };
+const KIND_MAKES: Record<CardKind, string> = { suit: 'one random 14% suit card', weapon: 'one random A weapon card', weaponA: 'one random S weapon card' };
 
 export class CraftCardWindow extends NpcWindow {
   private npcId = 0;
@@ -124,12 +124,12 @@ export class CraftCardWindow extends NpcWindow {
     if (slotIndex === 0) {
       if (prop.id !== CRAFT_STONE) { this.host.sayText('Only a Craft Stone goes there.'); return; }
     } else {
-      if (isTopCard(prop.id)) { this.host.sayText('14% and A cards cannot be crafted.'); return; }
+      if (isTopCard(prop.id)) { this.host.sayText('14% and S cards cannot be crafted.'); return; }
       const input = cardInput(prop.id);
-      if (input === null) { this.host.sayText('Only 4%, 6% and 8% suit cards or D, C and B weapon cards go there.'); return; }
+      if (input === null) { this.host.sayText('Only 4%, 6% and 8% suit cards or D, C, B and A weapon cards go there.'); return; }
       const kind = this.kind();
       if (kind !== null && input.kind !== kind && this.filledCards() > (this.cards[slotIndex - 1] === null ? 0 : 1)) {
-        this.host.sayText('Suit and weapon cards cannot be mixed.');
+        this.host.sayText(input.kind === 'weaponA' || kind === 'weaponA' ? 'A cards only mix with other A cards.' : 'Suit and weapon cards cannot be mixed.');
         return;
       }
     }
@@ -261,7 +261,7 @@ export class CraftCardWindow extends NpcWindow {
     chance.textContent = `Chance: ${this.chance()}%`;
     const makes = doc.createElement('div');
     makes.className = 'craft-card-makes';
-    makes.textContent = `Makes: ${kind === null ? 'a random 7% or A card' : KIND_MAKES[kind]}`;
+    makes.textContent = `Makes: ${kind === null ? 'a random 14% suit, A or S card' : KIND_MAKES[kind]}`;
     window.setContent('WIDC_INFO', chance, makes);
     this.resultBox?.replaceChildren(...this.resultNodes());
     if (this.craftButton) this.craftButton.disabled = this.sent;
