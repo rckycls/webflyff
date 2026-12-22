@@ -101,6 +101,28 @@ describe('CtrlModels.open (2026-12-14, chest-open: SetActionPlay, the lid once)'
     expect(last(times)).toBe(1.2);
   });
 
+  it('is still open when it comes back into view; another control under its id is not (owner 2026-12-22)', async () => {
+    const times: number[] = [];
+    const layer = new CtrlModels(new Group(), data, loader(times));
+    const ctrls = new Map([[CHEST.objectId, CHEST]]);
+    layer.update(ctrls, 10);
+    await layer.settled();
+    layer.open(CHEST.objectId);
+    layer.update(ctrls, 11);
+    layer.update(new Map(), 12);
+    const back = new Map([[CHEST.objectId, { ...CHEST }]]); // added again: a new object
+    layer.update(back, 20);
+    await layer.settled();
+    layer.update(back, 20);
+    expect(last(times)).toBe(1.2);
+    const other = new Map([[CHEST.objectId, { ...CHEST, pos: [5, 0, 5] as [number, number, number] }]]);
+    layer.update(other, 30);
+    await layer.settled();
+    times.length = 0;
+    layer.update(other, 31);
+    expect(times).toEqual([]);
+  });
+
   it('an open told before the model is in plays once it is', async () => {
     const times: number[] = [];
     const layer = new CtrlModels(new Group(), data, loader(times));

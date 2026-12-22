@@ -90,8 +90,12 @@ export class CtrlModels {
    */
   looping: (index: number) => boolean = () => false;
   private selected: { id: number; box: LineSegments } | null = null;
-  /** 2026-12-14 (chest-open): the controls told to open, and when their animation began (null until drawn). */
-  private readonly opened = new Map<number, number | null>();
+  /**
+   * 2026-12-14 (chest-open): the controls told to open: when their animation began (null until drawn) and which control it was
+   * (`placeOf`, null until seen). Custom (owner 2026-12-22, dungeon chests stay on the ground opened): kept when the control
+   * leaves view, so that it is drawn open when it comes back; another control under the same id is not.
+   */
+  private readonly opened = new Map<number, { from: number | null; place: string | null }>();
   private dead = false;
   private readonly failed = new Set<string>();
   private readonly pending = new Set<Promise<void>>();
@@ -105,12 +109,16 @@ export class CtrlModels {
   update(ctrls: ReadonlyMap<number, AddedCtrl>, seconds = 0): void {
     for (const [id, view] of this.views) if (ctrls.get(id) !== view.ctrl) this.drop(id, view);
     for (const view of this.views.values()) if (view.model !== undefined && this.looping(view.ctrl.index)) view.model.animate?.(seconds);
-    for (const [id, from] of this.opened) {
-      if (!ctrls.has(id)) { this.opened.delete(id); continue; }
+    for (const [id, open] of this.opened) {
+      const ctrl = ctrls.get(id);
+      if (ctrl === undefined) continue;
+      const place = `${ctrl.index}:${ctrl.pos.join(',')}`;
+      if (open.place !== null && open.place !== place) { this.opened.delete(id); continue; }
+      open.place = place;
       const model = this.views.get(id)?.model;
       if (model === undefined) continue;
-      if (from === null) this.opened.set(id, seconds);
-      model.animate?.(Math.min(seconds - (from ?? seconds), model.duration ?? 0));
+      open.from ??= seconds;
+      model.animate?.(Math.min(seconds - open.from, model.duration ?? 0));
     }
     // custom (owner 2026-12-15): Frozen Kebaras
     for (const [id, view] of this.views) view.iced?.update(seconds, this.opened.has(id));
@@ -147,7 +155,7 @@ export class CtrlModels {
 
   /** 2026-12-14 (chest-open): `SetActionPlay` (CommonCtrl.cpp:658): its animation once, from the next frame it is drawn. */
   open(objectId: number): void {
-    this.opened.set(objectId, null);
+    this.opened.set(objectId, { from: null, place: null });
   }
 
   /** 2026-12-14 (chest-open): the middle of a drawn control's box (D3D), for the test hooks; null while not drawn. */
