@@ -121,13 +121,24 @@ function paint(job, src, glbName, kind) {
   return t;
 }
 
-// icons: 32x32, A1R5G5B5 behind a 128-byte header; the old gold takes the aurora from the bottom up
+// icons: 32x32, A1R5G5B5 behind a 128-byte header; the old gold takes the aurora from the bottom up. A pixel almost the
+// transparent magenta (the game would draw it pink) becomes it, or the colour beside it where the armor shuts it in
+// (owner 2026-12-23; the outer repo's tools/fix_aurora_icon_pixels.cjs did it to the icons already made)
+const KEY = 0xfc1f;
+const nearKey = (v) => (v & 0x8000) !== 0 && v !== KEY && ((v >> 10) & 31) >= 27 && (v & 31) >= 28 && ((v >> 5) & 31) <= 6;
 function icon(job, name, to) {
   const bytes = fs.readFileSync(path.join(itemDir, itemFiles.get(`${name}.dds`.toLowerCase())));
   const put = (x, y, c) => bytes.writeUInt16LE(0x8000 | ((c[0] >> 3) << 10) | ((c[1] >> 3) << 5) | (c[2] >> 3), 128 + (y * 32 + x) * 2);
+  const at = (x, y) => (x < 0 || y < 0 || x > 31 || y > 31 ? KEY : bytes.readUInt16LE(128 + (y * 32 + x) * 2));
+  const clear = (v) => v === KEY || !(v & 0x8000) || nearKey(v);
   for (let y = 0; y < 32; y++) {
     for (let x = 0; x < 32; x++) {
-      const v = bytes.readUInt16LE(128 + (y * 32 + x) * 2);
+      const v = at(x, y);
+      if (nearKey(v)) {
+        const open = clear(at(x - 1, y)) || clear(at(x + 1, y)) || clear(at(x, y - 1)) || clear(at(x, y + 1));
+        bytes.writeUInt16LE(open ? KEY : at(x - 1, y), 128 + (y * 32 + x) * 2);
+        continue;
+      }
       const c = [((v >> 10) & 31) * 8, ((v >> 5) & 31) * 8, (v & 31) * 8];
       const [h, s, bright] = hsv(...c);
       if (!(v & 0x8000) || (h > 280 && h < 320 && s > 0.8 && bright > 0.8)) continue;
