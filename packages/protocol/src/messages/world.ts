@@ -370,6 +370,7 @@ export type WorldPacket =
   | { type: 'repairItem'; objectIds: number[] }
   /** custom (owner 2026-12-20): Create Extreme Armor, one try. */
   | { type: 'exArmorCreate'; armorId: number; oriId: number; gemId: number; scrollId: number }
+  | { type: 'exProtectCreate'; count: number } // custom (owner 2026-12-23): Create EX Protection Scroll
   | { type: 'piercingRemove' | 'removeAttribute' | 'removeItemLevelDown' | 'blessednessCancel'; itemId: number }
   /** 2026-11-10: Summon Angel's START (its text and the stacks in it) and the full angel's buff icon (world/angel.ts). */
   | { type: 'createAngel'; text: string; parts: AngelStack[] }
@@ -660,6 +661,11 @@ function decodeClientPacket(r: ArReader): WorldPacket {
       const armorId = r.u32(), oriId = r.u32(), gemId = r.u32(), scrollId = r.u32();
       r.expectEnd();
       return { type: 'exArmorCreate', armorId, oriId, gemId, scrollId };
+    }
+    case PacketType.EXPROTECT_CREATE: {
+      const count = r.u16();
+      r.expectEnd();
+      return { type: 'exProtectCreate', count };
     }
     case PacketType.REPAIRITEM: {
       const count = r.u8();

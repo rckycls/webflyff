@@ -26,7 +26,7 @@ import {
   encodeUltimateTransWeapon,
 } from '@flyffweb/protocol';
 import { encodeCraftCard } from '@flyffweb/protocol'; // custom (owner 2026-11-19): Bozman's Craft Card
-import { encodeCraftAccessory } from '@flyffweb/protocol'; // custom (owner 2026-12-23): Bozman's Craft Accessory
+import { encodeCraftAccessory, encodeExProtectCreate } from '@flyffweb/protocol'; // custom (owner 2026-12-23): Bozman's Craft Accessory
 import { encodeTeleportWindow } from '@flyffweb/protocol'; // custom (owner 2026-11-19): the Teleport window
 import { encodeQuickJobChange } from '@flyffweb/protocol'; // custom (owner 2026-11-20): the Quick Job Change window
 // custom (owner 2026-11-30): public parties and the Party Finder
@@ -205,6 +205,7 @@ export class WorldSession {
       case 'blessednessCancel': cache.send(encodeBlessednessCancel(packet.itemId)); return;
       case 'repair': cache.send(encodeRepairItem(packet.objectIds)); return;
       case 'craftAccessory': cache.send(encodeCraftAccessory(packet.npcId, packet.kind)); return; // custom (owner 2026-12-23): Bozman's Craft Accessory
+      case 'exProtect': cache.send(encodeExProtectCreate(packet.count)); return; // custom (owner 2026-12-23): Create EX Protection Scroll
       // custom (owner 2026-11-19): Bozman's Craft Card (CRAFT_CARD 0x8fff0110)
       case 'craftCard': {
         const { npcId, stoneId, cardIds, tries, stopOnSuccess } = packet;

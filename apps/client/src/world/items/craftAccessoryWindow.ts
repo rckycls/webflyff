@@ -17,7 +17,7 @@ import {
 } from './craftAccessoryRules';
 import { CRAFT_STONE } from './craftCardRules';
 import type { CraftCardHost } from './craftCardWindow';
-import { NpcWindow, drawSlotIcon, slotBox } from './npcWindowKit';
+import { NpcWindow, drawSlotIcon, propTooltip, slotBox } from './npcWindowKit';
 import type { BagPress, NpcWindowHost } from './npcWindowKit';
 
 export type CraftAccessoryHost = NpcWindowHost & Pick<CraftCardHost, 'authorization' | 'sayText' | 'confirm'>;
@@ -125,7 +125,7 @@ export class CraftAccessoryWindow extends NpcWindow {
       button.setAttribute('role', 'radio');
       button.append(this.line('craft-accessory-kind-icon', ''), this.line('craft-accessory-kind-name', name), this.line('craft-accessory-count', ''));
       button.onclick = () => this.choose(kind);
-      this.tip(button, AURORA_PIECES[kind]!);
+      propTooltip(this.host, button, AURORA_PIECES[kind]!);
       return button;
     });
     window.setContent('WIDC_KINDS', ...this.kindButtons);
@@ -205,16 +205,8 @@ export class CraftAccessoryWindow extends NpcWindow {
     drawSlotIcon(this.host, box, this.host.props.get(itemId));
     box.dataset.item = String(itemId);
     box.toggleAttribute('data-made', itemId === made);
-    this.tip(box, itemId);
+    propTooltip(this.host, box, itemId);
     return box;
-  }
-
-  /** The item's card under the mouse. */
-  private tip(box: HTMLElement, itemId: number): void {
-    box.addEventListener('pointerenter', (event) => {
-      if (event.pointerType === 'mouse') this.host.tooltip?.({ objectId: 0, itemId, count: 1 }, box, box.closest<HTMLElement>('.hud-window'));
-    });
-    box.addEventListener('pointerleave', () => this.host.tooltip?.(null, null, null));
   }
 
   private line(className: string, text: string): HTMLElement {

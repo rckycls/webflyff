@@ -27,6 +27,7 @@ import { itemTooltip } from '../items/itemTooltip';
 import type { TooltipLine, TooltipViewer } from '../items/itemTooltip';
 import { isCraftResult } from '../items/craftCardRules';
 import { AURORA_ACCESSORIES, AURORA_PIECES, CRAFT_ACCESSORY_KINDS } from '../items/craftAccessoryRules';
+import { EX_PROTECT } from '../items/newScrolls';
 import { S_CARDS } from '../items/sCards';
 import {
   buildSearchIndex, formatChance, formatRaw, kindLine, monsterRows, otherSources, placeLines, searchItems,
@@ -647,6 +648,17 @@ export class ItemDirectoryWindow {
       const sub = this.line(piece ? "The final boss's chest: 4 to 6 pieces in the aurora chest, 2 to 5 in the others, each a ring, earring or necklace piece at random"
         : `10 Aurora ${kind} Pieces and 10 Craft Stones: 50% success (up to 65% for VIPs), then one of the 4 Aurora ${kind.toLowerCase()}s at random`, 'item-dir-src-info');
       el.append(head, sub);
+      list.append(el);
+      count++;
+    }
+    // custom (owner 2026-12-23): the EX Protection Scroll is only made
+    if (itemId === EX_PROTECT) {
+      const el = this.doc.createElement('div');
+      el.className = 'item-dir-src';
+      el.setAttribute('role', 'listitem');
+      el.dataset.kind = 'craft';
+      el.append(this.line('Create EX Protection Scroll (Peach)', 'item-dir-src-head'),
+        this.line('One Scroll of SProtect, XProtect, GProtect and AProtect: always succeeds', 'item-dir-src-info'));
       list.append(el);
       count++;
     }

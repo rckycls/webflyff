@@ -79,6 +79,64 @@ export const MIX_JEWEL_CONFIRM: ResLayout = {
   ],
 };
 
+/** CWndMixJewelConfirm (:19536-19602): what was made, its icon, the words (Neuz's TID_GAME_MIXJEWEL_SUCCESS; custom, a run's own), OK. */
+export class MadeConfirm {
+  private window: ResWindow | null = null;
+
+  constructor(private readonly host: NpcWindowHost) {}
+
+  open(itemId: number, words: string): void {
+    if (this.window === null) {
+      const made = new ResWindow(MIX_JEWEL_CONFIRM, this.host.ui.art, this.host.ui.doc);
+      made.frame.element.classList.add('hud-jewel', 'hud-npc-item', 'hud-mix-jewel-confirm');
+      made.button('WIDC_OK').onclick = () => made.close();
+      this.window = made;
+    }
+    const window = this.window;
+    const layer = this.host.ui.layer();
+    if (layer !== null && window.element.parentElement !== layer) layer.append(window.element);
+    drawSlotIcon(this.host, slotBox(window, 'WIDC_PIC_SLOT'), this.host.props.get(itemId));
+    window.setText('WIDC_TEXT1', words);
+    window.open();
+  }
+
+  close(): void {
+    this.window?.close();
+  }
+}
+
+/** custom (owner 2026-12-02): the row over START (`WIDC_BULK`), "Make [count] [Max]", and the line under it (`WIDC_BULK_LINE`). */
+export function wireBulkRow(host: NpcWindowHost, window: ResWindow, on: { start(): void; count(digits: string): void; max(): void }): void {
+  const doc = host.ui.doc, area = window.control('WIDC_BULK'), line = window.control('WIDC_BULK_LINE');
+  area.classList.add('hud-mix-bulk');
+  const label = doc.createElement('label');
+  label.className = 'hud-mix-bulk-label';
+  label.textContent = 'Make';
+  const count = doc.createElement('input');
+  count.type = 'text';
+  count.inputMode = 'numeric';
+  count.maxLength = 4;
+  count.autocomplete = 'off';
+  count.className = 'hud-mix-bulk-count';
+  count.dataset.bulk = 'count';
+  count.setAttribute('aria-label', 'How many to make');
+  // the game hears none of its keys; Enter is START
+  count.addEventListener('keydown', (event) => {
+    event.stopPropagation();
+    if (event.key === 'Enter') on.start();
+  });
+  count.addEventListener('keyup', (event) => event.stopPropagation());
+  count.addEventListener('input', () => on.count(count.value.replace(/\D/g, '')));
+  label.append(count);
+  // Max: START's picture with its own word (no V15 picture says it at START's size)
+  const max = wordButton(doc, host.ui.art, 'ButtStart.bmp', 'Max', { left: 0, top: 0, width: 64, height: 20 }, 64, on.max);
+  max.dataset.bulk = 'max';
+  area.append(label, max);
+  line.classList.add('hud-mix-bulk-line');
+  line.dataset.bulk = 'line';
+  line.setAttribute('role', 'status');
+}
+
 /**
  * CWndMixJewel: five Sunstones and five Moonstones; START makes a Shining Oricalkum.
  * custom (owner 2026-12-02, "Bulk shining oricalkum creation feature"): a count box and Max (what the bag's stones allow)
@@ -95,7 +153,7 @@ export class MixJewelWindow extends NpcWindow {
   private slots: Array<number | null> = Array(10).fill(null);
   /** `m_bStart`: START sent, not answered. */
   private sent = false;
-  private confirm: ResWindow | null = null;
+  private readonly confirm = new MadeConfirm(this.host);
   /**
    * custom (owner 2026-12-02): the run: the makes asked, the requests not yet sent, the sent without an answer, the made,
    * Stop pressed, why an answer refused; null when none runs.
@@ -131,7 +189,7 @@ export class MixJewelWindow extends NpcWindow {
 
   protected closing(): void {
     this.host.dieFlag(false);
-    this.confirm?.close();
+    this.confirm.close();
   }
 
   /**
@@ -223,7 +281,7 @@ export class MixJewelWindow extends NpcWindow {
       return;
     }
     this.reset();
-    if (result === UltimateResult.SUCCESS) this.openConfirm();
+    if (result === UltimateResult.SUCCESS) this.confirm.open(ORICHALCUM02, this.host.text('TID_GAME_MIXJEWEL_SUCCESS'));
     else if (result === UltimateResult.FAILED || result === UltimateResult.CANCEL) this.close();
     else if (result === UltimateResult.INVENTORY) this.host.alert(this.host.text('TID_GAME_EXTRACTION_ERROR'));
     this.draw();
@@ -292,7 +350,7 @@ export class MixJewelWindow extends NpcWindow {
     this.emptySlots();
     this.bulkLine = mixEndLine(made, product, stop);
     this.draw();
-    if (made > 0) this.openConfirm(mixEndLine(made, product, null)); // the confirm's one line: the count alone
+    if (made > 0) this.confirm.open(ORICHALCUM02, mixEndLine(made, product, null)); // the confirm's one line: the count alone
   }
 
   /**
@@ -347,39 +405,7 @@ export class MixJewelWindow extends NpcWindow {
       });
     });
     window.button('WIDC_START').onclick = () => this.start();
-    this.wireBulk(window.control('WIDC_BULK'), window.control('WIDC_BULK_LINE'));
-  }
-
-  /** custom (owner 2026-12-02): the row over START, "Make [count] [Max]", and the line under it. */
-  private wireBulk(area: HTMLElement, lineArea: HTMLElement): void {
-    const doc = this.host.ui.doc;
-    area.classList.add('hud-mix-bulk');
-    const label = doc.createElement('label');
-    label.className = 'hud-mix-bulk-label';
-    label.textContent = 'Make';
-    const count = doc.createElement('input');
-    count.type = 'text';
-    count.inputMode = 'numeric';
-    count.maxLength = 4;
-    count.autocomplete = 'off';
-    count.className = 'hud-mix-bulk-count';
-    count.dataset.bulk = 'count';
-    count.setAttribute('aria-label', 'How many to make');
-    // the game hears none of its keys; Enter is START
-    count.addEventListener('keydown', (event) => {
-      event.stopPropagation();
-      if (event.key === 'Enter') this.start();
-    });
-    count.addEventListener('keyup', (event) => event.stopPropagation());
-    count.addEventListener('input', () => { this.bulkCount = count.value.replace(/\D/g, ''); });
-    label.append(count);
-    // Max: START's picture with its own word (no V15 picture says it at START's size)
-    const max = wordButton(doc, this.host.ui.art, 'ButtStart.bmp', 'Max', { left: 0, top: 0, width: 64, height: 20 }, 64, () => this.bulkMax());
-    max.dataset.bulk = 'max';
-    area.append(label, max);
-    lineArea.classList.add('hud-mix-bulk-line');
-    lineArea.dataset.bulk = 'line';
-    lineArea.setAttribute('role', 'status');
+    wireBulkRow(this.host, window, { start: () => this.start(), count: (digits) => { this.bulkCount = digits; }, max: () => void this.bulkMax() });
   }
 
   protected reset(): void {
@@ -437,25 +463,6 @@ export class MixJewelWindow extends NpcWindow {
     if (old !== null) this.host.reserve(old, false);
     this.slots[i] = objectId;
     if (objectId !== null) this.host.reserve(objectId, true);
-  }
-
-  /**
-   * CWndMixJewelConfirm (:19536-19602): the Shining Oricalkum's icon, TID_GAME_MIXJEWEL_SUCCESS, OK. (custom, owner
-   * 2026-12-02: a bulk run's end gives its own words.)
-   */
-  private openConfirm(words?: string): void {
-    if (this.confirm === null) {
-      const confirm = new ResWindow(MIX_JEWEL_CONFIRM, this.host.ui.art, this.host.ui.doc);
-      confirm.frame.element.classList.add('hud-jewel', 'hud-npc-item', 'hud-mix-jewel-confirm');
-      confirm.button('WIDC_OK').onclick = () => confirm.close();
-      this.confirm = confirm;
-    }
-    const confirm = this.confirm;
-    const layer = this.host.ui.layer();
-    if (layer !== null && confirm.element.parentElement !== layer) layer.append(confirm.element);
-    drawSlotIcon(this.host, slotBox(confirm, 'WIDC_PIC_SLOT'), this.host.props.get(ORICHALCUM02));
-    confirm.setText('WIDC_TEXT1', words ?? this.host.text('TID_GAME_MIXJEWEL_SUCCESS'));
-    confirm.open();
   }
 }
 

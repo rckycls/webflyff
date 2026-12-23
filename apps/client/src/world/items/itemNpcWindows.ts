@@ -3,9 +3,11 @@
 // presses go to the open one, and the moves, the bag's close and the answers to each.
 
 import type { WebPiercingAvail } from '@flyffweb/formats';
+import { UltimateState } from '@flyffweb/protocol';
 import { CraftAccessoryWindow } from './craftAccessoryWindow';
 import { CraftCardWindow } from './craftCardWindow';
 import type { CraftCardHost } from './craftCardWindow';
+import { ExProtectWindow } from './exProtectWindow';
 import { HeroSkillUpWindow } from './heroSkillUpWindow';
 import { JewelMenuWindows } from './jewelMenuWindows';
 import type { BagPress, NpcWindow, NpcWindowHost } from './npcWindowKit';
@@ -29,6 +31,8 @@ export class ItemNpcWindows {
   readonly craftCard: CraftCardWindow;
   /** custom (owner 2026-12-23): Bozman's Craft Accessory (craftAccessoryWindow.ts). */
   readonly craftAccessory: CraftAccessoryWindow;
+  /** custom (owner 2026-12-23): Create EX Protection Scroll (exProtectWindow.ts). */
+  readonly exProtect: ExProtectWindow;
   /** 2026-11-30: the Mysterious Robed Girl's Hero skill level-up (heroSkillUpWindow.ts). */
   readonly heroSkillUp: HeroSkillUpWindow;
 
@@ -47,13 +51,15 @@ export class ItemNpcWindows {
     this.resistItem = new ResistItemWindow(host);
     this.craftCard = new CraftCardWindow({ ...host, ...extra.craft });
     this.craftAccessory = new CraftAccessoryWindow({ ...host, ...extra.craft });
+    this.exProtect = new ExProtectWindow(host);
     this.heroSkillUp = new HeroSkillUpWindow(host);
   }
 
   get all(): NpcWindow[] {
     return [
       ...this.jewels.all, this.removeAttribute, this.removePiercing,
-      this.removeLevelDown, this.removeBlessing, this.repair, this.resistItem, this.craftCard, this.craftAccessory, this.heroSkillUp,
+      this.removeLevelDown, this.removeBlessing, this.repair, this.resistItem, this.craftCard, this.craftAccessory,
+      this.exProtect, this.heroSkillUp,
     ];
   }
 
@@ -86,6 +92,7 @@ export class ItemNpcWindows {
   }
 
   onUltimate(message: { state: number; result: number }): void {
-    this.jewels.onUltimate(message);
+    if (message.state === UltimateState.EXPROTECT) this.exProtect.onResult(message.result);
+    else this.jewels.onUltimate(message);
   }
 }

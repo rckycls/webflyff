@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { WebItemProp } from '@flyffweb/formats';
 import {
-  GREATER_SMELT, GREATER_SMELT_PROP, TRANSFER_AWAKEN, TRANSFER_AWAKEN_PROP, TRANSFER_PIERCE, TRANSFER_PIERCE_PROP, TRIPLE_AWAKEN,
+  EX_PROTECT, EX_PROTECT_PROP, GREATER_SMELT, GREATER_SMELT_PROP, TRANSFER_AWAKEN, TRANSFER_AWAKEN_PROP, TRANSFER_PIERCE, TRANSFER_PIERCE_PROP, TRIPLE_AWAKEN,
   TRIPLE_AWAKEN_PROP, UNLINK, UNLINK_PROP, withNewScrolls,
 } from '../src/world/items/newScrolls';
 import { upgradeKindOf, upgradeRefusal } from '../src/world/items/upgradeItems';
@@ -35,6 +35,13 @@ describe('withNewScrolls', () => {
     });
     expect(greater?.skillTime).toBeUndefined();
     expect(GREATER_SMELT_PROP.description).toMatch(/^\+20% upgrade success\. .* One is used per try\.$/);
+  });
+
+  it('custom (owner 2026-12-23): adds the EX Protection Scroll, a scroll with its own icon and no use of its own', () => {
+    expect(withNewScrolls(new Map<number, WebItemProp>()).get(EX_PROTECT)).toMatchObject({
+      id: 26971, name: 'EX Protection Scroll', packMax: 9999, kind1: 5, kind2: 19, kind3: 50, icon: 'ui/ownitem/itm_syssysscrexprot.png',
+    });
+    expect(upgradeKindOf(EX_PROTECT_PROP)).toBeNull();
   });
 
   it('keeps a converted row when the catalog has one', () => {

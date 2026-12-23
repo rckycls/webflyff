@@ -10,6 +10,14 @@ export const SHINING_ORICALKUM = 2034;
 export const DIAMOND = 2029;
 export const OBSIDIAN = 26970;
 
+/** Custom (owner 2026-12-23): what makes one EX Protection Scroll (newScrolls.ts EX_PROTECT), one of each: SProtect, XProtect, GProtect,
+ * AProtect (the World's `ExArmorProtectPart`). */
+export const EX_PROTECT_PARTS: ReadonlyArray<readonly [itemId: number, name: string]> = [
+  [10464, 'SProtect'], [10488, 'XProtect'], [10465, 'GProtect'], [26473, 'AProtect'],
+];
+/** Said when a Sunstone or another scroll is tried on an EX piece (the World's `ExArmorUpgradeTakes`). */
+export const EX_UPGRADE_NEEDS = 'Extreme Armor is upgraded in Safe Upgrade, with Shining Oricalkum and an EX Protection Scroll.';
+
 const IK1_ARMOR = 2;
 /** IK3_HELMET, SUIT, GAUNTLET, BOOTS. */
 const EX_PARTS: ReadonlySet<number> = new Set([17, 18, 19, 20]);

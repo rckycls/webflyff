@@ -9,7 +9,7 @@ import {
   encodeUltimateMakeGem, encodeUltimateSetGem, UltimateResult, UltimateState,
   encodeRepairItem, encodeUltimateMakeItem, encodeUltimateRemoveGem, encodeUltimateTransWeapon,
   encodeBlessednessCancel, encodeRemoveItemLevelDown, encodePiercingRemove, encodeRemoveAttribute, encodeAwakenWindow, encodeTransferWindow, encodeLegendSkillUp,
-  encodeExArmorCreate,
+  encodeExArmorCreate, encodeExProtectCreate,
 } from '../src';
 
 describe('Extreme Armor (owner 2026-12-20, CDPSrvr::OnExArmorCreate)', () => {
@@ -20,6 +20,14 @@ describe('Extreme Armor (owner 2026-12-20, CDPSrvr::OnExArmorCreate)', () => {
     expect(decodeWorldPacket(encodeExArmorCreate(3, 4, 5, 6))).toEqual({ type: 'exArmorCreate', armorId: 3, oriId: 4, gemId: 5, scrollId: 6 });
     expect(UltimateState.EXARMOR).toBe(7);
     expect(() => encodeExArmorCreate(3, 4, 5, -1)).toThrow();
+  });
+  it('EXPROTECT_CREATE 0x8fff0231 (owner 2026-12-23): how many; the answer is ULTIMATE state 8', () => {
+    const r = new ArReader(encodeExProtectCreate(9999));
+    expect([r.u32(), r.u32(), r.u16()]).toEqual([NULL_ID, 0x8fff0231, 9999]);
+    r.expectEnd();
+    expect(decodeWorldPacket(encodeExProtectCreate(5))).toEqual({ type: 'exProtectCreate', count: 5 });
+    expect(UltimateState.EXPROTECT).toBe(8);
+    for (const count of [0, 10000, 1.5]) expect(() => encodeExProtectCreate(count)).toThrow();
   });
 });
 
@@ -175,7 +183,7 @@ describe('the jewel windows\' packets (2026-11-10, jewels research §5)', () => 
   });
 
   it('the states and results are MsgHdr.h:1585-1590 and UltimateWeapon.h:19', () => {
-    expect(UltimateState).toEqual({ MAKEITEM: 1, TRANSWEAPON: 2, MAKEGEM: 3, SETGEM: 4, REMOVEGEM: 5, ENCHANTWEAPON: 6, EXARMOR: 7 });
+    expect(UltimateState).toEqual({ MAKEITEM: 1, TRANSWEAPON: 2, MAKEGEM: 3, SETGEM: 4, REMOVEGEM: 5, ENCHANTWEAPON: 6, EXARMOR: 7, EXPROTECT: 8 });
     expect(UltimateResult).toEqual({ SUCCESS: 0, FAILED: 1, CANCEL: 2, ISULTIMATE: 3, INVENTORY: 4, ISNOTULTIMATE: 5 });
   });
 });

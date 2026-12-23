@@ -4128,6 +4128,16 @@ html[data-turned] .hud-on-top[popover] {
 .hud-craft-accessory .craft-accessory-set { font: bold 11px/13px Verdana, Tahoma, sans-serif; }
 .hud-craft-accessory .craft-card-result-icon { position: relative; width: 32px; height: 32px; }
 .hud-craft-accessory .craft-card-result-icon .hud-res-slot { position: absolute; left: 0; top: 0; }
+/* custom (owner 2026-12-23): Create EX Protection Scroll: the four scrolls, what they make, Create Shining Oricalkum's count row */
+.hud-ex-protect [data-control="WIDC_PARTS"] { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; font: 11px/14px Verdana, Tahoma, sans-serif; color: #000; }
+.hud-ex-protect .ex-protect-part { display: flex; flex-direction: column; align-items: center; gap: 1px; box-sizing: border-box; padding: 3px 0 2px; border: 1px solid #b9b19f; border-radius: 3px; background: #fbf8f0; }
+.hud-ex-protect .ex-protect-icon { position: relative; flex: 0 0 auto; width: 32px; height: 32px; }
+.hud-ex-protect .ex-protect-icon .hud-res-slot { position: absolute; left: 0; top: 0; }
+.hud-ex-protect .ex-protect-name { font-weight: bold; }
+.hud-ex-protect .ex-protect-count { font-weight: bold; color: #b02a2a; }
+.hud-ex-protect .ex-protect-count[data-enough='true'] { color: #1d7d1d; }
+.hud-ex-protect [data-control="WIDC_MADE"] { display: flex; align-items: center; justify-content: center; gap: 8px; font: 11px/15px Verdana, Tahoma, sans-serif; color: #000; }
+.hud-ex-protect .ex-protect-words .ex-protect-name { color: #2e70a9; font-size: 12px; }
 .hud-craft-accessory .craft-card-result-icon[data-made] { outline: 2px solid #e0a020; outline-offset: -1px; border-radius: 3px; background: #fff3c4; }
 
 /* 2026-11-10: the guild (guild/guildHud.ts, hud/guild/*.ts; docs/superpowers/specs/2026-11-10-guild-research.md §3).
@@ -5140,6 +5150,11 @@ html[data-turned] .hud-on-top[popover] {
   /* custom (owner 2026-12-02): the count row across over START, the line under it; the box a finger's size */
   .hud-mix-jewel :is([data-control="WIDC_BULK"], [data-control="WIDC_BULK_LINE"]) { grid-column: 1 / -1; width: auto !important; height: auto !important; }
   .hud-mix-jewel .hud-mix-bulk .hud-mix-bulk-count { height: 28px; width: 60px; font-size: 16px; }
+  /* custom (owner 2026-12-23): Create EX Protection Scroll, one column, the count box a finger's size */
+  .hud-ex-protect { --panel-width: 300px; }
+  .hud-ex-protect > .hud-window-body { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 6px; }
+  .hud-ex-protect :is([data-control="WIDC_PARTS"], [data-control="WIDC_MADE"], [data-control="WIDC_BULK"], [data-control="WIDC_BULK_LINE"]) { width: 100% !important; height: auto !important; }
+  .hud-ex-protect .hud-mix-bulk .hud-mix-bulk-count { height: 28px; width: 60px; font-size: 16px; }
 
   /* 2026-11-30: the Hero skill level-up: each jewel over its slot, five across (as Neuz has them), the words, OK and Cancel */
   .hud-hero-skill-up { --panel-width: 300px; }

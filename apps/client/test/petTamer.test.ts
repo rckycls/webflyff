@@ -256,7 +256,7 @@ describe('the revival scrolls (II_SYS_SYS_QUE_PETRESURRECTION02_S/A/B, EXT_ITEM)
     const sent: UpgradeSend[] = [];
     const cursor = new UpgradeCursor({
       own: () => p.own, props: PROPS, now: () => now, hasItemBuff: () => false, boxOpen: () => false,
-      say: () => {}, confirm: () => {}, effect: () => {}, send: (packet) => void sent.push(packet),
+      say: () => {}, sayText: () => {}, confirm: () => {}, effect: () => {}, send: (packet) => void sent.push(packet),
     });
     expect(cursor.begin(SLOTS.revivalS)).toBe(true);
     expect(cursor.pick(SLOTS.deadS)).toBe(true);

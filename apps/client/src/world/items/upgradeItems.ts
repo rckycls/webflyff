@@ -11,6 +11,7 @@
 import type { WebItemProp } from '@flyffweb/formats';
 import type { InventoryItem } from '@flyffweb/protocol';
 import { UNLINK } from './newScrolls'; // custom (owner 2026-12-17): Scroll of Unlink
+import { isExArmor } from './exArmorRules';
 import { IK3_WINGCARD, MAX_PIERCING_WING_CAPE, isWingCapeId } from './wingCards';
 
 /**
@@ -122,7 +123,8 @@ export function upgradeRefusal(material: WebItemProp, target: WebItemProp, item:
     return null;
   }
   if (kind === 'ultimate') return target.referStat1 === WEAPON_ULTIMATE ? null : 'TID_GAME_NOTEQUALITEM';
-  if (material.kind3 === IK3_ENCHANT) return diceRefinable(target) ? null : 'TID_GAME_NOTEQUALITEM';
+  // custom (owner 2026-12-23): not an EX armor piece, which Safe Upgrade alone upgrades, with its own materials
+  if (material.kind3 === IK3_ENCHANT) return diceRefinable(target) && !isExArmor(item, target) ? null : 'TID_GAME_NOTEQUALITEM';
   if (kind === 'randomScroll') {
     return target.kind1 === IK1_WEAPON || target.kind2 === IK2_ARMOR || target.kind2 === IK2_ARMORETC
       ? null : 'TID_GAME_RANDOMSCROLL_ERROR';
@@ -141,7 +143,7 @@ export function safetyConfirm(
   material: WebItemProp, target: WebItemProp, item: InventoryItem, hasBuff: (itemId: number) => boolean,
 ): string | null {
   const ao = item.abilityOption ?? 0, rao = item.resistOption ?? 0;
-  if (SUNSTONES.has(material.id) && ao >= 3 && diceRefinable(target) && !hasBuff(SMELPROT)) return 'TID_GAME_SMELT_SAFETY_CONFIRM_NORMAL';
+  if (SUNSTONES.has(material.id) && ao >= 3 && diceRefinable(target) && !isExArmor(item, target) && !hasBuff(SMELPROT)) return 'TID_GAME_SMELT_SAFETY_CONFIRM_NORMAL';
   if (material.id === ULTIMATE_GEM && target.referStat1 === WEAPON_ULTIMATE && !hasBuff(SMELPROT3)) {
     return 'TID_GAME_SMELT_SAFETY_CONFIRM_HIGHEST';
   }

@@ -13,6 +13,8 @@
 
 import type { WebItemProp } from '@flyffweb/formats';
 import type { OwnState } from '../OwnState';
+import { EX_UPGRADE_NEEDS, isExArmor } from './exArmorRules';
+import { SUNSTONES } from './mixBulk';
 import { safetyConfirm, upgradeKindOf, upgradeRefusal, upgradeSend, upgradeSpeed } from './upgradeItems';
 import type { UpgradeKind, UpgradeSend } from './upgradeItems';
 
@@ -35,6 +37,8 @@ export interface UpgradeHost {
   boxOpen(): boolean;
   /** A line in the TID's colour. */
   say(tid: string): void;
+  /** custom (owner 2026-12-23): a line of the web client's own. */
+  sayText(text: string): void;
   /** A Yes/No box with the TID's text (`%s` filled from `args`). */
   confirm(tid: string, args: string[], ok: () => void, cancel: () => void): void;
   /** The material's effect on the own mover, on or off. */
@@ -155,7 +159,9 @@ export class UpgradeCursor {
     const refusal = held ? 'TID_GAME_NOTEQUALITEM' : upgradeRefusal(materialProp, targetProp, target);
     if (refusal !== null) {
       this.setEffect(false);
-      this.host.say(refusal);
+      // custom (owner 2026-12-23): a Sunstone on an EX armor piece: what it takes instead
+      if (SUNSTONES.has(materialProp.id) && isExArmor(target, targetProp)) this.host.sayText(EX_UPGRADE_NEEDS);
+      else this.host.say(refusal);
       return;
     }
     const until = this.host.now() + upgradeWaitMs(this.host.vipLevel?.() ?? 0);

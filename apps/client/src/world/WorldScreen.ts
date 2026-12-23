@@ -2940,6 +2940,7 @@ export class WorldScreen {
         if (text !== '') confirmBoxes.open(boxOf(tid), text, { ok, closed: cancel });
         else cancel();
       },
+      sayText: (text) => this.hud?.messages.add(text, 0xffffffff),
       effect: (on) => this.upgradeEffect(on),
       jewelSettingWeapon: () => (this.jewels?.setting.isOpen === true ? this.jewels.setting.state.weapon : null),
       vipLevel,
@@ -5943,6 +5944,7 @@ this.follow(world, stage);
     this.xmas?.frame(); // custom (owner 2026-12-12/13): the bag's counts and the times left
     this.cases?.frame(); // custom (owner 2026-12-19): the reel and the Perins held
     this.itemNpc?.craftAccessory.refresh(); // custom (owner 2026-12-23): the pieces and the Craft Stones held
+    this.itemNpc?.exProtect.refresh(); // custom (owner 2026-12-23): the four scrolls held
     // custom (owner 2026-12-23): the GM Panel's line for game masters and Event GMs only, and the open panel kept as things are
     if (slow) {
       this.taskBar?.menu.setShown(AppId.GM_PANEL, seesGmPanel(self?.added.player?.authorization ?? 0));
@@ -8552,6 +8554,8 @@ this.follow(world, stage);
       if (this.shopWindow?.frame.isOpen !== true && this.beautyShop?.isOpen !== true) this.itemNpc?.craftAccessory.openAt(id);
     } else if (entry === MMI.EXARMOR) {
       this.upgradeNpc?.safety.open('extreme'); // custom (owner 2026-12-20): Create Extreme Armor
+    } else if (entry === MMI.EXPROTECT) {
+      this.itemNpc?.exProtect.open(); // custom (owner 2026-12-23): Create EX Protection Scroll
     } else if (entry === MMI.SMELT_MIXJEWEL) {
       this.itemNpc?.jewels.mix.open(); // 2026-11-11: Create Shining Oricalkum (:4942-4957)
     } else if (entry === MMI.SMELT_CHANGEGWEAPON || entry === MMI.SMELT_CHANGEUWEAPON) {

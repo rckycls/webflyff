@@ -22,9 +22,9 @@ import type { OwnState } from '../OwnState';
 import { PIERCING } from './itemWindowLayouts';
 import { slotTooltip } from './npcWindowKit';
 import { MAX_PIERCING_WING_CAPE, isWingCapeId } from './wingCards';
-import { GREATER_SMELT } from './newScrolls';
+import { EX_PROTECT, GREATER_SMELT } from './newScrolls';
 import { safeTries, upgradeSpeed } from './upgradeItems';
-import { SHINING_ORICALKUM, exGem, exMaxOption, isExArmor, isExPiece, OBSIDIAN } from './exArmorRules'; // custom (owner 2026-12-20)
+import { EX_UPGRADE_NEEDS, SHINING_ORICALKUM, exGem, exMaxOption, isExArmor, isExPiece, OBSIDIAN } from './exArmorRules'; // custom (owner 2026-12-20)
 
 const NULL_ID = 0xffffffff;
 /** The Moonstones (II_GEN_MAT_MOONSTONE, _1), the Sunstones (ORICHALCUM01, _1), Shining Oricalkum (ORICHALCUM02). */
@@ -340,6 +340,8 @@ interface SafetyRow {
   result: 'success' | 'failure' | null;
 }
 
+const ORICALKUM_FIRST = 'Put the Shining Oricalkum in first.';
+
 /** A row's item columns, and their controls' names. */
 type SafetyColumn = 'material' | 'scroll1' | 'scroll2' | 'scroll3';
 const SAFETY_COLUMNS: ReadonlyArray<readonly [string, SafetyColumn]> = [
@@ -572,7 +574,7 @@ export class SmeltSafetyWindow {
           if (!shift) break;
         }
       } else if (this.scroll3Count < this.tries) {
-        this.host.say(this.noMaterial());
+        this.refuse(this.noMaterial(), ORICALKUM_FIRST, ORICALKUM_FIRST);
       }
     } else if (this.isMaterial(prop)) {
       while (this.materialCount < this.tries && more()) {
@@ -585,7 +587,7 @@ export class SmeltSafetyWindow {
           this.add('scroll1', objectId);
           if (!shift) break;
         }
-      } else if (this.scroll1Count < this.tries) this.refuse(this.noMaterial(), 'Put the Shining Oricalkum in first.');
+      } else if (this.scroll1Count < this.tries) this.refuse(this.noMaterial(), ORICALKUM_FIRST, ORICALKUM_FIRST);
     } else if (this.isScroll2(prop)) {
       if (this.scroll2Count < this.materialCount) {
         this.scroll2Count = Math.max(this.currentRow, this.scroll2Count);
@@ -594,7 +596,7 @@ export class SmeltSafetyWindow {
           if (!shift) break;
         }
       } else if (this.scroll2Count < this.tries) {
-        this.refuse(this.noMaterial(), 'Put the Shining Oricalkum in first.');
+        this.refuse(this.noMaterial(), ORICALKUM_FIRST);
       }
     } else if (this.mode === 'element' && isElementalCard(prop.id)) {
       // 2026-11-11: a card Safe Element does not take here (WndField.cpp:24625-24638)
@@ -605,7 +607,7 @@ export class SmeltSafetyWindow {
       this.host.sayText(prop.id === OBSIDIAN || prop.id === 2029
         ? `This armor takes ${gem === OBSIDIAN ? 'an Obsidian Stone' : 'a Diamond'}.` : 'That does not go in here.');
     } else {
-      this.host.say('TID_GAME_SMELT_SAFETY_ERROR06');
+      this.refuse('TID_GAME_SMELT_SAFETY_ERROR06', '', EX_UPGRADE_NEEDS);
     }
     this.refresh();
   }
@@ -766,13 +768,15 @@ export class SmeltSafetyWindow {
     }
     if (this.currentValue() === this.defaultMax()) this.refuse('TID_GAME_SMELT_SAFETY_ERROR13', 'That armor is already Extreme.');
     else if (this.currentRow >= this.tries) this.host.say('TID_GAME_SMELT_SAFETY_ERROR15');
-    else if (this.loaded() <= this.currentRow) this.refuse(this.missing(), 'Each try needs a Shining Oricalkum, its gem and a Scroll of XProtect.');
+    else if (this.loaded() <= this.currentRow) this.refuse(this.missing(), 'Each try needs a Shining Oricalkum, its gem and a Scroll of XProtect.',
+      'Each try needs a Shining Oricalkum and an EX Protection Scroll.');
     else this.host.say('TID_GAME_SMELT_SAFETY_ERROR14');
   }
 
-  /** A refusal: Neuz's line by its TID, or Create Extreme Armor's own. */
-  private refuse(tid: string, text: string): void {
+  /** A refusal: Neuz's line by its TID, or Create Extreme Armor's own; `exText`: an EX piece's in Safe Upgrade. */
+  private refuse(tid: string, text: string, exText?: string): void {
     if (this.mode === 'extreme') this.host.sayText(text);
+    else if (exText !== undefined && this.isExTarget()) this.host.sayText(exText);
     else this.host.say(tid);
   }
 
@@ -908,6 +912,15 @@ export class SmeltSafetyWindow {
     return this.targetProp()?.referStat1 === WEAPON_ULTIMATE;
   }
 
+  /**
+   * custom (owner 2026-12-23, "EX Protection Scroll"): Safe Upgrade holds an EX armor piece (+10 to +15): a try takes a Shining
+   * Oricalkum and an EX Protection Scroll, not a Sunstone and SProtect (the World's `ExArmorUpgradeTakes`).
+   */
+  private isExTarget(): boolean {
+    const item = this.target === null ? undefined : this.host.own()?.inventory?.get(this.target), prop = this.targetProp();
+    return this.mode === 'normal' && item !== undefined && prop !== undefined && isExArmor(item, prop);
+  }
+
   /** `GetNowSmeltValue` (:25176-25195): the +N, or the sockets in Safe Piercing. */
   private currentValue(): number {
     const item = this.target === null ? undefined : this.host.own()?.inventory?.get(this.target);
@@ -945,7 +958,7 @@ export class SmeltSafetyWindow {
   }
 
   private isMaterial(prop: WebItemProp): boolean {
-    if (this.mode === 'normal') return this.isUltimate() ? prop.id === ORICHALCUM02 : SUNSTONES.has(prop.id);
+    if (this.mode === 'normal') return this.isUltimate() || this.isExTarget() ? prop.id === ORICHALCUM02 : SUNSTONES.has(prop.id);
     if (this.mode === 'element') {
       // `IsAcceptableMaterial` (:24992-25044): the item's element's card; with none, the first card chooses the kind
       const resist = this.target === null ? 0 : this.host.own()?.inventory?.get(this.target)?.resist ?? 0;
@@ -963,7 +976,7 @@ export class SmeltSafetyWindow {
   }
 
   private isScroll1(prop: WebItemProp): boolean {
-    if (this.mode === 'normal') return prop.id === (this.isUltimate() ? XPROTECT : SPROTECT);
+    if (this.mode === 'normal') return prop.id === (this.isExTarget() ? EX_PROTECT : this.isUltimate() ? XPROTECT : SPROTECT);
     if (this.mode === 'element') return prop.id === SPROTECT; // :25083-25088
     if (this.mode === 'extreme') return prop.id === this.gem();
     return prop.id === (this.mode === 'accessory' ? APROTECT : GPROTECT);
@@ -1001,6 +1014,7 @@ export class SmeltSafetyWindow {
       };
     }
     if (this.target === null) return { material: null, scroll1: null, scroll2: null, scroll3 };
+    if (this.isExTarget()) return { material: ORICHALCUM02, scroll1: EX_PROTECT, scroll2: null, scroll3 };
     const ultimate = this.isUltimate();
     return {
       material: ultimate ? ORICHALCUM02 : 2035, scroll1: ultimate ? XPROTECT : SPROTECT,

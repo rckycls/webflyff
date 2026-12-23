@@ -34,6 +34,7 @@ export const SERVER_ONLY_ITEMS: readonly CatalogItem[] = [
   { id: 20998, name: 'Transfer Stone (Piercing)', packMax: 9999, upgradable: false },
   { id: 20999, name: 'Transfer Stone (Awakening, Same Kind)', packMax: 9999, upgradable: false },
   { id: 26970, name: 'Obsidian Stone', packMax: 9999, upgradable: false }, // custom (owner 2026-12-20): Extreme Armor
+  { id: 26971, name: 'EX Protection Scroll', packMax: 9999, upgradable: false }, // custom (owner 2026-12-23): EX armor +11 to +15
   // custom (owner 2026-12-23): Craft Accessory's three pieces
   { id: 20612, name: 'Aurora Ring Piece', packMax: 9999, upgradable: false },
   { id: 20613, name: 'Aurora Earring Piece', packMax: 9999, upgradable: false },

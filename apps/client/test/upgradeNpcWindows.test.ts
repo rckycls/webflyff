@@ -742,3 +742,60 @@ describe('custom (owner 2026-12-21): Extreme armor goes on to +15, every other p
     expect(goal()).toBe('10');
   });
 });
+
+describe('custom (owner 2026-12-23): Safe Upgrade of an Extreme armor takes Shining Oricalkum and the EX Protection Scroll', () => {
+  const setUp = (abilityOption = 10) => {
+    PROPS.set(700, itemProp({ id: 700, kind1: 2, kind2: 7, kind3: 18, part: 2, limitLevel: 120, name: 'Nox Suit', icon: 'items/700.png' }));
+    for (const id of [2034, 10488, 20289, 26971]) PROPS.set(id, itemProp({ id, kind1: 4, icon: `items/${id}.png` }));
+    const r = rig();
+    const give = (objectId: number, itemId: number, count: number): void => void r.own.inventory!.set(objectId, { objectId, itemId, count });
+    r.own.inventory!.set(40, { objectId: 40, itemId: 700, count: 1, abilityOption, ultimate: [0] });
+    r.own.inventory!.set(41, { objectId: 41, itemId: 700, count: 1, abilityOption: 5 }); // a plain piece
+    give(30, 2034, 5); give(31, 26971, 5); give(32, 20289, 5); give(33, 10488, 5);
+    const safety = new SmeltSafetyWindow(r.host);
+    safety.open('normal');
+    const window = r.layer.querySelector<HTMLElement>('.hud-smelt-safety')!;
+    const start = (): void => window.querySelector<HTMLButtonElement>('[data-control="WIDC_BUTTON_START"]')!.click();
+    const go = (): unknown[][] => { start(); r.advance(ENCHANT_TIME + 1); safety.step(); return r.sent.filter((s) => s[0] === 'smeltSafety'); };
+    return { r, safety, start, go };
+  };
+  const NEEDS = 'Extreme Armor is upgraded in Safe Upgrade, with Shining Oricalkum and an EX Protection Scroll.';
+
+  it('sends the armor, the Shining Oricalkum and the EX Protection Scroll, with no Greater Smelting', () => {
+    const { r, safety, go } = setUp();
+    for (const objectId of [40, 30, 31]) safety.take(objectId);
+    expect(go()).toEqual([['smeltSafety', 40, 30, 31, NULL_ID, NULL_ID]]);
+    expect(r.said).toEqual([]);
+  });
+
+  it('and with one, when it is put in', () => {
+    const { safety, go } = setUp(14);
+    for (const objectId of [40, 30, 31, 32]) safety.take(objectId);
+    expect(go()).toEqual([['smeltSafety', 40, 30, 31, NULL_ID, 32]]);
+  });
+
+  it('refuses the Sunstone, SProtect and XProtect, says what is missing and what goes first', () => {
+    const { r, safety, start } = setUp();
+    safety.take(40);
+    for (const objectId of [5, 7, 33]) safety.take(objectId);
+    expect(r.said.splice(0)).toEqual([NEEDS, NEEDS, NEEDS]);
+    safety.take(31);
+    safety.take(32);
+    expect(r.said.splice(0)).toEqual(Array(2).fill('Put the Shining Oricalkum in first.'));
+    safety.take(30);
+    start();
+    expect(r.said).toEqual(['Each try needs a Shining Oricalkum and an EX Protection Scroll.']);
+    expect(r.sent).toEqual([]);
+  });
+
+  it('every other piece still takes a Sunstone and SProtect, and neither EX material', () => {
+    const { r, safety, go } = setUp();
+    safety.take(41);
+    safety.take(30);
+    safety.take(5);
+    safety.take(31);
+    expect(r.said.splice(0)).toEqual(Array(2).fill('TID_GAME_SMELT_SAFETY_ERROR06'));
+    safety.take(7);
+    expect(go()).toEqual([['smeltSafety', 41, 5, 7, NULL_ID, NULL_ID]]);
+  });
+});

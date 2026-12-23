@@ -17,7 +17,7 @@ import type { Refusal } from './travelItems';
 import { windowOf } from './itemWindows';
 import { petItemUse } from '../pets/petCare';
 import { IK3_VIS, II_SYS_SYS_SCR_PET_MAGIC, II_SYS_SYS_VIS_KEY01 } from '../pets/buffPet';
-import { GREATER_SMELT } from './newScrolls';
+import { EX_PROTECT, GREATER_SMELT } from './newScrolls';
 
 /**
  * The `IK2_*` the server uses (`DoUseItem`): REFRESHER 11, POTION 12, FOOD 14, SYSTEM 19, BLINKWING 22, AIRFUEL 23,
@@ -195,8 +195,8 @@ export function premiumRefusal(check: PremiumCheck): Refusal | null {
   }
   if (prop.id === PIERCING_PROTECTION) return { kind: 'say', tid: 'TID_GAME_ONLYPIER_USE' };
   // custom (owner 2026-12-07): the Scroll of Greater Smelting goes in an upgrade window's slot; a DOUSEITEM would use one
-  // up for nothing (it has no buff)
-  if (prop.id === GREATER_SMELT) return { kind: 'say', tid: 'TID_SBEVE_NOTUSEITEM' };
+  // up for nothing (it has no buff); custom (owner 2026-12-23): the EX Protection Scroll too
+  if (prop.id === GREATER_SMELT || prop.id === EX_PROTECT) return { kind: 'say', tid: 'TID_SBEVE_NOTUSEITEM' };
   return null;
 }
 

@@ -158,7 +158,7 @@ export function encodeBlessednessCancel(itemId: number): Uint8Array {
 }
 
 /** ULTIMATE's states (`MsgHdr.h:1585-1590`). */
-export const UltimateState = { MAKEITEM: 1, TRANSWEAPON: 2, MAKEGEM: 3, SETGEM: 4, REMOVEGEM: 5, ENCHANTWEAPON: 6, EXARMOR: 7 } as const;
+export const UltimateState = { MAKEITEM: 1, TRANSWEAPON: 2, MAKEGEM: 3, SETGEM: 4, REMOVEGEM: 5, ENCHANTWEAPON: 6, EXARMOR: 7, EXPROTECT: 8 } as const;
 /** ULTIMATE's results (`CUltimateWeapon`'s enum, `_Common/UltimateWeapon.h:19`). */
 export const UltimateResult = { SUCCESS: 0, FAILED: 1, CANCEL: 2, ISULTIMATE: 3, INVENTORY: 4, ISNOTULTIMATE: 5 } as const;
 
@@ -167,6 +167,13 @@ export const UltimateResult = { SUCCESS: 0, FAILED: 1, CANCEL: 2, ISULTIMATE: 3,
 export function encodeExArmorCreate(armorId: number, oriId: number, gemId: number, scrollId: number): Uint8Array {
   for (const id of [armorId, oriId, gemId, scrollId]) checkId(id);
   return clientPacket(PacketType.EXARMOR_CREATE).u32(armorId).u32(oriId).u32(gemId).u32(scrollId).toBytes();
+}
+
+/** custom (owner 2026-12-23): Create EX Protection Scroll (`CDPSrvr::OnExProtectCreate`): how many, 1 to 9999. The World finds the
+ * four scrolls in the bag; answered by ULTIMATE state EXPROTECT. */
+export function encodeExProtectCreate(count: number): Uint8Array {
+  if (!Number.isInteger(count) || count < 1 || count > 9999) throw new RangeError(`bad count ${count}`);
+  return clientPacket(PacketType.EXPROTECT_CREATE).u16(count).toBytes();
 }
 
 /** An inventory object id, or NULL_ID for none (the last fields of PIERCING_SIZE and SMELT_SAFETY). */

@@ -667,6 +667,69 @@ describe('custom (owner 2026-12-23): Craft Accessory among the item NPC windows'
   });
 });
 
+describe('custom (owner 2026-12-23): Create EX Protection Scroll', () => {
+  const EXPROTECT = 8;
+  const setUp = (counts: readonly number[] = [12, 7, 3, 5], mobile = false) => {
+    const r = rig(mobile);
+    [10464, 10488, 10465, 26473].forEach((itemId, k) => {
+      if (counts[k]! > 0) r.own.inventory!.set(50 + k, { objectId: 50 + k, itemId, count: counts[k]! });
+    });
+    r.windows.exProtect.open();
+    const root = r.layer.querySelector<HTMLElement>('.hud-ex-protect')!;
+    const line = () => root.querySelector('[data-bulk="line"]')!.textContent;
+    const type = (text: string): void => {
+      const box = root.querySelector<HTMLInputElement>('[data-bulk="count"]')!;
+      box.value = text;
+      box.dispatchEvent(new Event('input'));
+    };
+    return { ...r, root, line, type, start: () => button(r.layer, 'hud-ex-protect', 'WIDC_START'),
+      counts: () => [...root.querySelectorAll<HTMLElement>('.ex-protect-count')].map((c) => `${c.textContent} ${c.dataset.enough}`) };
+  };
+
+  it('shows the four scrolls the bag has and what one takes, without opening the bag, and leaves the bag presses alone', () => {
+    const r = setUp([12, 7, 3, 0], true);
+    expect([...r.root.querySelectorAll('.ex-protect-part .ex-protect-name')].map((n) => n.textContent)).toEqual(['SProtect', 'XProtect', 'GProtect', 'AProtect']);
+    expect(r.counts()).toEqual(['12 / 1 true', '7 / 1 true', '3 / 1 true', '0 / 1 false']);
+    expect([r.bagOpened(), r.windows.take(12)]).toEqual([false, 'pass']);
+    r.start().click();
+    expect(r.line()).toBe('One needs a Scroll of SProtect, XProtect, GProtect and AProtect.');
+    expect(r.sent).toEqual([]);
+  });
+
+  it('START makes the count: one request, held until the answer, then the box with the scroll', () => {
+    const r = setUp();
+    r.root.querySelector<HTMLButtonElement>('[data-bulk="max"]')!.click();
+    expect(r.counts()).toEqual(['12 / 3 true', '7 / 3 true', '3 / 3 true', '5 / 3 true']);
+    r.start().click();
+    r.start().click();
+    expect(r.sent).toEqual([{ type: 'exProtect', count: 3 }]);
+    expect(r.start().disabled).toBe(true);
+    r.windows.onUltimate({ state: EXPROTECT, result: 0 });
+    expect(r.line()).toBe('Made 3 EX Protection Scrolls.');
+    expect(r.layer.querySelector('.hud-mix-jewel-confirm')!.textContent).toContain('Made 3 EX Protection Scrolls.');
+    expect(r.start().disabled).toBe(false);
+  });
+
+  it('a count over the bag is not sent; the bag counts follow; a full bag and a refusal say so', () => {
+    const r = setUp();
+    r.type('4');
+    expect(r.counts()[2]).toBe('3 / 4 false');
+    r.start().click();
+    expect([r.line(), r.sent.length]).toEqual(['Type a number from 1 to 3.', 0]);
+    r.own.inventory!.get(52)!.count = 9;
+    r.windows.exProtect.refresh();
+    expect(r.counts()[2]).toBe('9 / 4 true');
+    r.start().click();
+    r.windows.onUltimate({ state: EXPROTECT, result: 4 });
+    expect(r.line()).toBe('Not enough space in the inventory.');
+    r.start().click();
+    r.windows.onUltimate({ state: EXPROTECT, result: 2 });
+    expect(r.line()).toBe('Cannot be done.');
+    r.windows.dismiss(); // the player moved
+    expect(r.windows.isOpen).toBe(false);
+  });
+});
+
 describe('the Hero skill level-up (CWndHeroSkillUp, 2026-11-30)', () => {
   /** The rig's Ruby (10, two) and Topaz (11), and a Diamond (14), an Emerald (15) and a Sapphire (16). */
   function heroRig(mobile = false) {

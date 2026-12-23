@@ -28,7 +28,7 @@ function rig(sword: { abilityOption?: number; randomOption?: bigint } = {}, vip 
   let boxOpen = false;
   const cursor = new UpgradeCursor({
     own: () => own, props: PROPS, now: () => now, hasItemBuff: () => false, boxOpen: () => boxOpen,
-    say: (tid) => void said.push(tid),
+    say: (tid) => void said.push(tid), sayText: (text) => void said.push(text),
     confirm: (tid, args, ok, cancel) => void boxes.push({ tid, args, ok, cancel }),
     effect: (on) => void effects.push(on),
     send: (packet) => void sent.push(packet),
@@ -38,6 +38,23 @@ function rig(sword: { abilityOption?: number; randomOption?: bigint } = {}, vip 
 }
 
 describe('UpgradeCursor', () => {
+  it('custom (owner 2026-12-23): a Sunstone on an Extreme armor says what it takes, with no box and nothing sent', () => {
+    const own = newVagrant();
+    own.inventory!.set(3, { objectId: 3, itemId: 2035, count: 5 });
+    own.inventory!.set(5, { objectId: 5, itemId: 700, count: 1, abilityOption: 11, ultimate: [0] });
+    const said: string[] = [], boxes: string[] = [];
+    const cursor = new UpgradeCursor({
+      own: () => own, props: new Map([[2035, SUNSTONE], [700, itemProp({ id: 700, kind1: 2, kind2: 7, kind3: 18, part: 2 })]]), now: () => 0,
+      hasItemBuff: () => false, boxOpen: () => false, say: (tid) => void said.push(tid), sayText: (text) => void said.push(text),
+      confirm: (tid) => void boxes.push(tid), effect: () => {}, send: () => { throw new Error('nothing is sent'); },
+    });
+    cursor.begin(3);
+    cursor.pick(5);
+    expect(boxes).toEqual([]);
+    expect(said).toEqual(['Extreme Armor is upgraded in Safe Upgrade, with Shining Oricalkum and an EX Protection Scroll.']);
+    expect(cursor.waitingTarget).toBeNull();
+  });
+
   it('2026-11-11: Shining Oricalkum on the weapon Jewel Setting holds is refused (WndField.cpp:13372-13381)', () => {
     const ORICHALCUM02 = itemProp({ id: 2034, kind3: 119, part: -1 });
     const ULTIMATE = itemProp({ id: 502, kind1: 1, kind2: 2, kind3: 2, part: 10, referStat1: 2 });
@@ -48,7 +65,7 @@ describe('UpgradeCursor', () => {
     let held: number | null = 5;
     const cursor = new UpgradeCursor({
       own: () => own, props: new Map([[2034, ORICHALCUM02], [502, ULTIMATE]]), now: () => 0, hasItemBuff: () => true,
-      boxOpen: () => false, say: (tid) => void said.push(tid), confirm: (_tid, _args, ok) => ok(), effect: () => {},
+      boxOpen: () => false, say: (tid) => void said.push(tid), sayText: () => {}, confirm: (_tid, _args, ok) => ok(), effect: () => {},
       send: () => {}, jewelSettingWeapon: () => held,
     });
     cursor.begin(3);

@@ -9,7 +9,7 @@ import { WING_CARDS } from '../src/world/items/wingCards';
 import { ACQUISITION_LOW_2H, AMPLIFICATION_ES_2H } from '../src/world/items/voteScrolls';
 import { QUIZ_GACHA_BOX } from '../src/world/items/quizGacha';
 import { HIDE_SEEK_BOXES } from '../src/world/items/hideSeekBoxes';
-import { GREATER_SMELT, TRANSFER_AWAKEN, TRANSFER_PIERCE, TRIPLE_AWAKEN, UNLINK } from '../src/world/items/newScrolls';
+import { EX_PROTECT, GREATER_SMELT, TRANSFER_AWAKEN, TRANSFER_PIERCE, TRIPLE_AWAKEN, UNLINK } from '../src/world/items/newScrolls';
 import { AUTOPLAY_CAPSULE_PROPS } from '../src/world/items/autoPlayCapsules';
 import { STALL_KEEPERS } from '../src/world/items/stallKeepers';
 import { CBT_BOX_PROPS } from '../src/world/items/cbtBoxes';
@@ -94,7 +94,7 @@ describe('loadGameData: the combat catalogs', () => {
     // 2026-12-12/13)
     expect([...data.itemProps.keys()]).toEqual([
       21, 22, ...MOUNT_ITEMS, CRAFT_STONE, ...WING_CARDS.map((card) => card.id), AMPLIFICATION_ES_2H, ACQUISITION_LOW_2H,
-      QUIZ_GACHA_BOX, ...HIDE_SEEK_BOXES, TRIPLE_AWAKEN, GREATER_SMELT, UNLINK, TRANSFER_PIERCE, TRANSFER_AWAKEN, ...CBT_BOX_PROPS.map((box) => box.id),
+      QUIZ_GACHA_BOX, ...HIDE_SEEK_BOXES, TRIPLE_AWAKEN, GREATER_SMELT, UNLINK, TRANSFER_PIERCE, TRANSFER_AWAKEN, EX_PROTECT, ...CBT_BOX_PROPS.map((box) => box.id),
       ...CF_CAPES.map((cape) => cape.item), // custom (owner 2026-12-14): cFlyFF's capes
       ...XMAS_ITEM_PROPS.map((prop) => prop.id),
       20612, 20613, 20614, // custom (owner 2026-12-23): the Aurora Ring, Earring and Necklace Pieces
@@ -132,7 +132,7 @@ describe('loadGameData: the combat catalogs', () => {
     // the Triple Awakening and Greater Smelting scrolls (2026-12-07) and the 8 CBT carry-over boxes (2026-12-09)
     // 2026-12-14: every mount item and cape; and the Christmas exchange's 3 kinds (2026-12-12/13)
     // 2026-12-23: the 3 Aurora pieces
-    expect(data.itemProps.size).toBe(25 + WING_CARDS.length + MOUNT_ITEMS.length + CF_CAPES.length + STALL_KEEPERS.length + 1 + AUTOPLAY_CAPSULE_PROPS.length + 2); // + 1: the Scroll of Unlink (custom, owner 2026-12-17); + the 3 Auto Play Time Capsules (2026-12-21); + 2: the two transfer scrolls (2026-12-21)
+    expect(data.itemProps.size).toBe(25 + WING_CARDS.length + MOUNT_ITEMS.length + CF_CAPES.length + STALL_KEEPERS.length + 1 + AUTOPLAY_CAPSULE_PROPS.length + 3); // + 1: the EX Protection Scroll (custom, owner 2026-12-23); + 1: the Scroll of Unlink (custom, owner 2026-12-17); + the 3 Auto Play Time Capsules (2026-12-21); + 2: the two transfer scrolls (2026-12-21)
     expect(data.itemProps.get(21)!.name).toBe('Later');
   });
 

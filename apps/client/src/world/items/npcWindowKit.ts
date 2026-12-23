@@ -32,7 +32,9 @@ export type NpcWindowPacket =
   /** custom (owner 2026-11-19): Bozman's Craft Card (craftCardWindow.ts). */
   | ({ type: 'craftCard' } & CraftCardRequest)
   /** custom (owner 2026-12-23): Bozman's Craft Accessory (craftAccessoryWindow.ts). */
-  | { type: 'craftAccessory'; npcId: number; kind: number };
+  | { type: 'craftAccessory'; npcId: number; kind: number }
+  /** custom (owner 2026-12-23): Create EX Protection Scroll (exProtectWindow.ts). */
+  | { type: 'exProtect'; count: number };
 
 /**
  * 2026-11-15 (consistency scan): an item slot's tooltip host: the item's own tooltip (`createItemDetails`, as the bank's,
@@ -59,6 +61,14 @@ export function slotTooltip(host: SlotTipHost, box: HTMLElement, objectId: numbe
     const id = box.dataset.tipObject;
     const item = id === undefined ? undefined : host.own()?.inventory?.get(Number(id));
     if (item !== undefined) host.tooltip?.(item, box, box.closest<HTMLElement>('.hud-window'));
+  });
+  box.addEventListener('pointerleave', () => host.tooltip?.(null, null, null));
+}
+
+/** custom (owner 2026-12-23): `box` shows item `itemId`'s card under the mouse, held in the bag or not. */
+export function propTooltip(host: SlotTipHost, box: HTMLElement, itemId: number): void {
+  box.addEventListener('pointerenter', (event) => {
+    if (event.pointerType === 'mouse') host.tooltip?.({ objectId: 0, itemId, count: 1 }, box, box.closest<HTMLElement>('.hud-window'));
   });
   box.addEventListener('pointerleave', () => host.tooltip?.(null, null, null));
 }

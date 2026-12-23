@@ -26,6 +26,9 @@ export const UNLINK = 20800;
  * below 21000: V15's 21000 and 21001 are the Baby Lawolf and Baby Aibatt pets, which the converted catalog already holds. */
 export const TRANSFER_PIERCE = 20998;
 export const TRANSFER_AWAKEN = 20999;
+/** II_SYS_SYS_SCR_EXPROT (Resource/defineItem.h): custom (owner 2026-12-23), what an EX armor upgrade takes in place of SProtect;
+ * made from the four protection scrolls (exProtectWindow.ts). */
+export const EX_PROTECT = 26971;
 
 /** The Scroll of Triple Awakening: the Scroll of Awakening's catalog row (II_SYS_SYS_SCR_AWAKE 26461: IK3_SCROLL, aimed
  * at an item, exeTarget 21) with its own id, name, text, stack and icon. */
@@ -125,6 +128,18 @@ export const TRANSFER_AWAKEN_PROP: WebItemProp = {
   sfxHit: -1,
 };
 
+/** The EX Protection Scroll: a scroll for one slot of Safe Upgrade, so no use of its own; its icon has the four scrolls' colours
+ * (scripts/drawExProtectIcon.ts). */
+export const EX_PROTECT_PROP: WebItemProp = {
+  ...GREATER_SMELT_PROP,
+  id: EX_PROTECT,
+  name: 'EX Protection Scroll',
+  description: 'Protects Extreme (EX) armor when you upgrade it from +10 to +15. Put it in Safe Upgrade with a Shining Oricalkum. '
+    + 'One is used per try. Made from one Scroll of SProtect, XProtect, GProtect and AProtect at the Jewel Manager.',
+  icon: 'ui/ownitem/itm_syssysscrexprot.png',
+  sfxHit: -1,
+};
+
 /** The catalog with the new scrolls, each added when the converted catalog lacks it. */
 export function withNewScrolls(props: Map<number, WebItemProp>): Map<number, WebItemProp> {
   if (!props.has(TRIPLE_AWAKEN)) props.set(TRIPLE_AWAKEN, TRIPLE_AWAKEN_PROP);
@@ -132,5 +147,6 @@ export function withNewScrolls(props: Map<number, WebItemProp>): Map<number, Web
   if (!props.has(UNLINK)) props.set(UNLINK, UNLINK_PROP);
   if (!props.has(TRANSFER_PIERCE)) props.set(TRANSFER_PIERCE, TRANSFER_PIERCE_PROP);
   if (!props.has(TRANSFER_AWAKEN)) props.set(TRANSFER_AWAKEN, TRANSFER_AWAKEN_PROP);
+  if (!props.has(EX_PROTECT)) props.set(EX_PROTECT, EX_PROTECT_PROP);
   return props;
 }

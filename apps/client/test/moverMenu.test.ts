@@ -213,6 +213,14 @@ describe('2026-11-15 (Guild Siege, B3): Frankie and Donaris (Resource/character.
   });
 });
 
+describe('custom (owner 2026-12-23): Create EX Protection Scroll', () => {
+  it('is offered by whoever makes Shining Oricalkum, and no one else', () => {
+    const peach: WebNpc = { key: 'MaFl_Peach', name: 'Peach', menus: [0, 2, 51, 52, 53, 71, 79] };
+    expect(npcMenuEntries(peach, TEXTS, false).at(-1)).toEqual({ id: MMI.EXPROTECT, label: 'Create EX Protection Scroll', enabled: true });
+    expect(npcMenuEntries(JULIA, TEXTS, false).some((e) => e.id === MMI.EXPROTECT)).toBe(false);
+  });
+});
+
 describe('custom (owner 2026-12-20): Create Extreme Armor', () => {
   it("is offered by whoever makes Ultimate weapons, and no one else", () => {
     const bobo: WebNpc = { key: 'MaFl_Bobochan', name: 'BoBoChan', menus: [0, 54, 55] };
