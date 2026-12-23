@@ -503,6 +503,7 @@ import { watchOpenWindows } from './hud/openWindows';
 import { LOST_TEXT, WorldSession } from './WorldSession';
 import type { WorldEvent } from './WorldSession';
 import { WorldState, isDie, isLive } from './WorldState';
+import { worldBossSkinStrength } from './worldBossData';
 import type { Mover, WorldChanges } from './WorldState';
 
 const LOADING_TEXT = 'Entering the world…';
@@ -2229,8 +2230,7 @@ export class WorldScreen {
         wingGlowOf: (mover) => this.wingGlowOfMover(mover), // 2026-11-26 (wing cape cards)
         dollGlowOf: (mover) => this.wingGlowOfMover(mover, isBearDollId), // 2026-12-21: the Bear Dolls' charm
         rebornSkinOf: (mover) => this.world?.rebornLookOf(mover) ?? null, // Pet Rebirth
-        // custom (owner 2026-12-21): MI_WORLDBOSS 1348 and MI_WORLDBOSS_MINION 1349; `__bbBossSkin` (index to strength) is the preview test's own
-        worldBossSkinOf: (mover) => (globalThis as { __bbBossSkin?: Record<number, number> }).__bbBossSkin?.[mover.added.index] ?? (mover.added.index === 1348 ? 1 : mover.added.index === 1349 ? 0.6 : null),
+        worldBossSkinOf: (mover) => worldBossSkinStrength(mover.added.index), // custom (owner 2026-12-21)
       },
     );
     this.world!.onEquipmentChange = (mover) => {

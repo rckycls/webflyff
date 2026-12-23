@@ -2575,8 +2575,10 @@ html[data-turned] .hud-on-top[popover] {
      less, for four icons a row.) */
   .hud-target {
     left: max(calc(var(--game-safe-left, 0px) + 217px),
-      min(50%, calc(100% - var(--game-safe-right, 0px) - 100px - 6 * (var(--hud-mobile-icon, 32px) + 4px) - 78px)));
+      min(50%, calc(100% - var(--game-safe-right, 0px) - 100px - 6 * (var(--hud-mobile-icon, 32px) + 4px) - var(--hud-target-clear, 78px))));
   }
+  /* 2026-12-23: with a boss's "xN" beside it, 38 px more: the icons hid the end of the World Boss's "x100", which read "x1" */
+  .hud-target:has(> .hud-target-bars:not([hidden])) { --hud-target-clear: 116px; }
   /* layered boss HP: 20 px under the bar's .7 scale is 14 px on the screen */
   .hud-target-bars { font-size: 20px; margin-top: -4px; }
 }
