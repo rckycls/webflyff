@@ -5,8 +5,8 @@ import { expect, test } from '@playwright/test';
 test('home links to the game and to sign-up', async ({ page }) => {
   await page.route('**/api/status', (route) => route.fulfill({ json: { online: false, players: 0, checkedAt: '' } }));
   await page.goto('/');
-  await expect(page.getByRole('link', { name: 'Play', exact: true })).toHaveAttribute('href', '/play/');
-  await expect(page.getByRole('link', { name: 'Sign up', exact: true })).toHaveAttribute('href', '/sign-up/');
+  await expect(page.getByRole('link', { name: 'Play free', exact: true }).first()).toHaveAttribute('href', '/play/');
+  await expect(page.locator('.hero').getByRole('link', { name: 'Create account' })).toHaveAttribute('href', '/sign-up/');
 });
 
 test('/play shows the lobby', async ({ page }) => {

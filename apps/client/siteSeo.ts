@@ -14,7 +14,7 @@ import type { Plugin } from 'vite';
 import { readSiteContent, type SiteContent } from './siteContent';
 
 export const DEFAULT_ORIGIN = 'https://osflyff.online';
-export const SITE_NAME = 'OSFlyFF';
+export const SITE_NAME = 'OldSkool';
 /** The share card's picture, `content/share-card.png` (1200 x 630, scripts/drawShareCard.ts), served at the site's root. */
 export const SHARE_CARD_FILE = 'share-card.png';
 export const SHARE_CARD_PATH = `/${SHARE_CARD_FILE}`;
@@ -28,26 +28,51 @@ export interface PageSeo { title: string; description: string; path: string; ind
 /** The pages, by the file that makes them. */
 export const PAGES: Record<string, PageSeo> = {
   'index.html': {
-    title: 'OSFlyFF: play FlyFF in your browser on PC and phone',
-    description: 'OSFlyFF is a FlyFF server you play in your browser on a PC, tablet or phone, with nothing to install. EXP, penya and drops x100, every job up to Master and Hero, guilds, Guild Siege, housing, pets and daily dungeons.',
+    title: 'OldSkool: free FlyFF in your browser, on PC and phone',
+    description: 'OldSkool is a free to play FlyFF server in your browser on a PC, tablet or phone, with nothing to install. EXP, penya and drops x100, dungeons, pets, guilds and every job up to Master and Hero.',
     path: '/', index: true,
   },
+  'features/index.html': {
+    title: 'Features · OldSkool',
+    description: 'Dungeons graded C to SSS, Pet Rebirth, giant looter pets, Auto Play, guild buffs, new weapons and sets, all free to play in your browser.',
+    path: '/features/', index: true,
+  },
+  'rates/index.html': {
+    title: 'Rates, drops and awakening options · OldSkool',
+    description: 'EXP, penya and drops x100. Where items drop, upgrade and piercing chances and every awakening option on OldSkool.',
+    path: '/rates/', index: true,
+  },
+  'start/index.html': {
+    title: 'Getting started · OldSkool',
+    description: 'How to start playing OldSkool: make an account, open the game in your browser and level up.',
+    path: '/start/', index: true,
+  },
+  'news/index.html': {
+    title: 'News and patch notes · OldSkool',
+    description: 'Every OldSkool patch note and event, newest first.',
+    path: '/news/', index: true,
+  },
+  'codes/index.html': {
+    title: 'Free redeem codes · OldSkool',
+    description: 'The redeem codes you can use right now on OldSkool, with what each one gives and when it ends.',
+    path: '/codes/', index: true,
+  },
   'sign-up/index.html': {
-    title: 'Sign up · OSFlyFF',
-    description: 'Make your OSFlyFF account and play FlyFF in your browser, on a PC, tablet or phone.',
+    title: 'Sign up · OldSkool',
+    description: 'Make your free OldSkool account and play FlyFF in your browser, on a PC, tablet or phone.',
     path: '/sign-up/', index: true,
   },
   'vip/index.html': {
-    title: 'Support / VIP · OSFlyFF',
-    description: 'Support OSFlyFF and get VIP perks: faster upgrades, cheaper Teleport and Awaken, more Dark Ivillis clears and more.',
+    title: 'Free to play and VIP · OldSkool',
+    description: 'OldSkool is free to play. VIP is an optional monthly extra: more dungeon runs, more Auto Play, your own Vendor Stall and more.',
     path: '/vip/', index: true,
   },
   'play/index.html': {
-    title: 'Play OSFlyFF in your browser',
-    description: 'Play OSFlyFF, the classic FlyFF world, right in your browser on a PC, tablet or phone.',
+    title: 'Play OldSkool in your browser',
+    description: 'Play OldSkool, the classic FlyFF world, right in your browser on a PC, tablet or phone.',
     path: '/play/', index: true,
   },
-  '404.html': { title: 'Page not found · OSFlyFF', description: 'There is no page at this address.', path: '/404.html', index: false },
+  '404.html': { title: 'Page not found · OldSkool', description: 'There is no page at this address.', path: '/404.html', index: false },
 };
 
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -107,7 +132,7 @@ export function homePlainHtml(content: SiteContent, origin: string): string {
   const posts = content.news.slice(0, PRERENDERED_POSTS).map((post) =>
     `<article><h3>${escapeHtml(post.title)}</h3><time datetime="${post.date}">${post.date}</time>${post.html}</article>`).join('');
   const about = content.aboutHtml === '' ? '' : `<section><h2>About ${SITE_NAME}</h2>${content.aboutHtml}</section>`;
-  const links = `<nav><a href="${origin}/play/">Play</a> <a href="${origin}/sign-up/">Sign up</a> <a href="${origin}/vip/">Support / VIP</a></nav>`;
+  const links = `<nav><a href="${origin}/play/">Play</a> <a href="${origin}/sign-up/">Sign up</a> <a href="${origin}/features/">Features</a> <a href="${origin}/rates/">Rates and drops</a> <a href="${origin}/vip/">Free to play and VIP</a> <a href="${origin}/start/">Getting started</a> <a href="${origin}/news/">News</a> <a href="${origin}/codes/">Codes</a></nav>`;
   return `<div class="site-prerender"><h1>${SITE_NAME}: play FlyFF in your browser</h1>${links}<section><h2>News</h2>${posts}</section>${about}</div>`;
 }
 
@@ -139,7 +164,7 @@ export function seoHtml(html: string, key: string, content: SiteContent, origin:
   let extra = headTags(page, origin, image);
   if (key === 'index.html') extra += `\n    <script type="application/ld+json">${homeJsonLd(origin)}</script>`;
   out = out.replace('</head>', `    ${extra}\n  </head>`);
-  if (key === 'index.html') out = out.replace(/(<main id="site">)/, `$1${homePlainHtml(content, origin)}`);
+  if (key === 'index.html' || key === 'news/index.html') out = out.replace(/(<main id="site">)/, `$1${homePlainHtml(content, origin)}`);
   return out;
 }
 

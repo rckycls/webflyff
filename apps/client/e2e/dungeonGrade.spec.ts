@@ -184,7 +184,7 @@ test('Download saves the party photo, then Just me', async ({ page }) => {
     const waiting = page.waitForEvent('download');
     await icon(page, 'download').click();
     const download = await waiting;
-    expect(download.suggestedFilename()).toBe('osflyff-dark-ivillis-sss.png');
+    expect(download.suggestedFilename()).toBe('oldskool-dark-ivillis-sss.png');
     const file = await download.path();
     const png = fs.readFileSync(file);
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1080, 1350]);
@@ -219,7 +219,7 @@ test('Facebook: copied and opened on a PC; the share menu on a phone', async ({ 
     for (const of of ['facebook', 'x']) await icon(page, of).click().then(() => expect(status(page)).toHaveText(''));
     const shared = await page.evaluate(() => (window as unknown as { shared: Array<{ name: string; size: number; text: string | null }> }).shared);
     expect(shared.map(({ name, text }) => [name, text])).toEqual([
-      ['osflyff-dark-ivillis-s.png', null], ['osflyff-dark-ivillis-s.png', 'S on Dark Ivillis (Hard) in 12:34. osflyff.online'],
+      ['oldskool-dark-ivillis-s.png', null], ['oldskool-dark-ivillis-s.png', 'S on Dark Ivillis (Hard) in 12:34. osflyff.online'],
     ]);
     return;
   }

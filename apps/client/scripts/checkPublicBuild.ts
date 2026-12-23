@@ -79,7 +79,8 @@ async function main(): Promise<number> {
     }
     const manifest = JSON.parse(await readFile(path.join(outDir, '.vite/manifest.json'), 'utf8')) as Manifest;
     const gameCodeIn = (file: string) => GAME_CODE.filter(([, pattern]) => (modules.get(file) ?? []).some((id) => pattern.test(id)));
-    for (const page of ['index.html', 'sign-up/index.html', 'vip/index.html']) {
+    for (const page of ['index.html', 'sign-up/index.html', 'vip/index.html',
+      'features/index.html', 'rates/index.html', 'start/index.html', 'news/index.html', 'codes/index.html']) {
       for (const file of startFiles(manifest, page)) {
         for (const [name] of gameCodeIn(file)) problems.push(`${page} loads ${file}, which holds ${name}`);
       }
@@ -93,7 +94,7 @@ async function main(): Promise<number> {
     for (const problem of problems) console.error(`check:public-build: ${problem}`);
     return 1;
   }
-  console.log('check:public-build: ok (no test hooks; home, sign-up and vip load no game code)');
+  console.log('check:public-build: ok (no test hooks; the public pages load no game code)');
   return 0;
 }
 

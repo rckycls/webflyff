@@ -10,6 +10,7 @@ import { VipAlerts } from './notify/vipAlerts';
 import { GM_TRADES_EVERY_MS, GM_TRADES_KEY, GmTradesPoster, gmTradesPath, loadTidTexts } from './admin/gmTradesDiscord';
 import { probeState } from './admin/serverState';
 import { startAdmin } from './admin/startAdmin';
+import { publicCodesView } from './codes/publicCodes';
 import { CodesWebhookSetting, WebhookSetting, webhookPoster } from './codes/discordCodes';
 import { BotsSecretSetting, botsClient } from './admin/botsApi';
 import { parseWebConfig, type WebConfig } from './config';
@@ -99,6 +100,8 @@ const discord = discordConfig === undefined ? undefined
 const peaks = OnlinePeaks.open(peakPath(signUpsPath), consoleLogger, clock);
 const status = new StatusCache(async () => peaks.withSitePeak(
   withMaintenance(statusOffset.apply(await loadStatus(config, store)), prereg.rule().maintenance)), clock);
+const itemCatalog = config.admin === undefined ? [] : loadItemCatalog(config.admin.assetsDir, (line) => consoleLogger.warn(line));
+const itemNames = new Map(itemCatalog.map((item) => [item.id, item.name]));
 const server = createWebServer({
   config,
   store,
@@ -119,6 +122,7 @@ const server = createWebServer({
   ...(vip.votePingback === undefined ? {} : { votePingback: vip.votePingback }),
   ...(vip.quizPublic === undefined ? {} : { quizPublic: vip.quizPublic }),
   discord,
+  ...(vip.codeList === undefined ? {} : { codesPublic: publicCodesView(vip.codeList, (id) => itemNames.get(id), clock) }), // 2026-12-22 (Codes page)
   badges: new BadgeFiles(clock), // 2026-12-21 (World Boss): the Slayer / Hunter marks and the badge choices
 });
 
@@ -138,7 +142,6 @@ if (config.admin !== undefined) codesWebhook.current(); // its state in the log 
 // 2026-12-09 (bot service): the Bots tab reaches the bot service with TOWNBOTS_CONTROL_SECRET from the --env file
 const botsSecret = new BotsSecretSetting(envPath, consoleLogger);
 if (config.admin !== undefined) botsSecret.current();
-const itemCatalog = config.admin === undefined ? [] : loadItemCatalog(config.admin.assetsDir, (line) => consoleLogger.warn(line));
 void startAdmin(config, consoleLogger, () => {
   adminStore = sqlAdminStore(config.sql, config.admin!.sql);
   return adminStore;
@@ -168,7 +171,6 @@ let gmTradesTimer: NodeJS.Timeout | undefined;
 if (config.admin !== undefined) {
   const gmTradesWebhook = new WebhookSetting(envPath, consoleLogger, GM_TRADES_KEY, 'discord gm trades');
   gmTradesWebhook.current(); // its state in the log from the start
-  const itemNames = new Map(itemCatalog.map((item) => [item.id, item.name]));
   const gmTrades = new GmTradesPoster(() => (adminServer === undefined ? undefined : adminStore),
     webhookPoster(() => gmTradesWebhook.current(), fetch), (id) => itemNames.get(id) ?? `item ${id}`,
     loadTidTexts(config.admin.assetsDir, (line) => consoleLogger.warn(line)), gmTradesPath(signUpsPath), consoleLogger);

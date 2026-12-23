@@ -90,6 +90,8 @@ export interface StartedVip {
   routes: VipRoutes | undefined;
   /** 2026-11-28 (Quiz Event): GET /api/quiz/public; none while the quiz cannot run here. */
   quizPublic?: () => Promise<QuizPublicView>;
+  /** 2026-12-22: the site's codes store, for the Codes page's list; only with the admin section, as redeem is. */
+  codeList?: Pick<CodeSiteStore, 'publicCodes'>;
   /** 2026-11-28: the panel's Quiz tab (Task 6): the admin store and "mail the waiting rewards now". */
   quizAdmin?: { store: QuizAdminStore; runRewards: () => Promise<number | undefined> };
   /** 2026-11-26: GTOP100's pingback; none while the vote cannot run (no vip or admin section, or no VoteSetup). */
@@ -266,6 +268,7 @@ export function startVip(config: WebConfig, log: Logger, now: () => number, stor
     routes,
     ...(votePingback === undefined ? {} : { votePingback }),
     ...(quizEngine === undefined ? {} : { quizPublic: () => quizEngine.publicView() }),
+    ...(codeSite === undefined ? {} : { codeList: codeSite }),
     ...(quizAdminStore === undefined || quizJob === undefined ? {} : { quizAdmin: { store: quizAdminStore, runRewards: () => quizJob.run() } }),
     admin: admin === undefined ? undefined : { store: admin, files, ...(codeAdmin === undefined ? {} : { codes: codeAdmin }) },
     close: async () => {

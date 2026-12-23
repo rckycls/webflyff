@@ -834,6 +834,27 @@ SELECT @result AS result, CASE WHEN @result = -1 THEN NULL ELSE @codeId END AS c
 SELECT itemId, count FROM dbo.WEB_CODE_ITEM WHERE codeId = @codeId AND @result <> -1 ORDER BY slot
 GO
 
+-- 2026-12-22 (owner, the site's Codes page): the codes anyone can still redeem (for everyone, on, not ended, not used
+-- up), the soonest to end first, 50 at most; then their items. Listed-accounts and one-use codes are never given.
+IF OBJECT_ID(N'dbo.usp_WebCodePublic', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_WebCodePublic
+GO
+CREATE PROCEDURE dbo.usp_WebCodePublic
+AS
+SET NOCOUNT ON
+DECLARE @now datetime2(0)
+DECLARE @open TABLE (codeId int NOT NULL PRIMARY KEY)
+SET @now = SYSUTCDATETIME()
+INSERT @open (codeId) SELECT TOP 50 id FROM dbo.WEB_CODE
+WHERE kind = 'E' AND isOn = 1 AND expiresAt > @now AND (maxUses IS NULL OR uses < maxUses) ORDER BY id DESC
+SELECT c.id AS codeId, k.keyText, c.label, c.vipLevel, c.vipDays, CONVERT(varchar(19), c.expiresAt, 126) + 'Z' AS expiresAt,
+	c.maxUses, c.uses, c.bound
+FROM @open o
+JOIN dbo.WEB_CODE c ON c.id = o.codeId
+CROSS APPLY (SELECT TOP 1 keyText FROM dbo.WEB_CODE_KEY WHERE codeId = c.id ORDER BY id) k
+ORDER BY c.expiresAt, c.id
+SELECT i.codeId, i.itemId, i.count FROM dbo.WEB_CODE_ITEM i JOIN @open o ON o.codeId = i.codeId ORDER BY i.codeId, i.slot
+GO
+
 -- Uses a key for the account, its items going to the character @idPlayer (the site checked it is the account's with
 -- usp_WebCodeCharacter). The checks, the use, the VIP (as Give VIP sets it: the same level while it runs gets the days
 -- added; another level starts now; the account's letter only over a player or VIP letter) are one transaction under
@@ -1130,6 +1151,7 @@ BEGIN
 	GRANT EXECUTE ON OBJECT::dbo.usp_WebVipReceipt TO [flyffweb_site]
 	GRANT EXECUTE ON OBJECT::dbo.usp_WebCodeCheck TO [flyffweb_site]
 	GRANT EXECUTE ON OBJECT::dbo.usp_WebCodeRedeem TO [flyffweb_site]
+	GRANT EXECUTE ON OBJECT::dbo.usp_WebCodePublic TO [flyffweb_site]
 END
 GO
 IF EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'flyffweb_admin')

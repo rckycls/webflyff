@@ -48,9 +48,15 @@ it('reads lists as xml, never STRING_SPLIT', () => {
   expect(code).not.toMatch(/STRING_SPLIT/i);
 });
 
-it('gives the site only check, redeem and its character lookup, and only the panel writes mail', () => {
+it('lists for everyone only open codes of the everyone kind (2026-12-22)', () => {
+  const open = body('usp_WebCodePublic');
+  expect(open).toContain("WHERE kind = 'E' AND isOn = 1 AND expiresAt > @now AND (maxUses IS NULL OR uses < maxUses)");
+  expect(open).not.toContain('WEB_CODE_ACCOUNT');
+});
+
+it('gives the site only check, redeem, the open list and its character lookup, and only the panel writes mail', () => {
   const site = grants.filter(([p, login]) => login === 'flyffweb_site' && p.startsWith('usp_WebCode')).map(([p]) => p).sort();
-  expect(site).toEqual(['usp_WebCodeCharacter', 'usp_WebCodeCheck', 'usp_WebCodeRedeem']);
+  expect(site).toEqual(['usp_WebCodeCharacter', 'usp_WebCodeCheck', 'usp_WebCodePublic', 'usp_WebCodeRedeem']);
   expect(grants.filter(([p]) => p === 'usp_AdminCodeMailSend')).toEqual([['usp_AdminCodeMailSend', 'flyffweb_admin']]);
   for (const name of ['usp_AdminCodeAdd', 'usp_AdminCodeList', 'usp_AdminCodeGet', 'usp_AdminCodeKeys', 'usp_AdminCodeSave',
     'usp_AdminCodeUses', 'usp_AdminCodePending', 'usp_AdminCodePendingOne', 'usp_AdminCodeMarkDelivered']) {

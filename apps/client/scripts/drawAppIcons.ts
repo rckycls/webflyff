@@ -1,3 +1,5 @@
+// 2026-12-22 (owner, "just use oldskool"): the words behind the face are redrawn first (retitleAppIcon.ts) and this scales
+// appIconOldskool.png.
 // `npx tsx apps/client/scripts/drawAppIcons.ts`: makes the site's icons from the owner's picture (2026-11-28, "use this
 // instead": scripts/appIcon.jpg, 1024 x 1024, a capped character's face on lime green with OSFLYFF written behind).
 // Before, this drew the vote-site banners' "OLDSKOOL FlyFF" logo.
@@ -18,7 +20,7 @@ import { chromium } from '@playwright/test';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const out = path.resolve(here, '../play/app');
-const source = `data:image/jpeg;base64,${(await readFile(path.join(here, 'appIcon.jpg'))).toString('base64')}`;
+const source = `data:image/png;base64,${(await readFile(path.join(here, 'appIconOldskool.png'))).toString('base64')}`;
 
 /** A part of the 1024 px picture: [left, top, size]. The favicons' is the cap and face. */
 type Crop = readonly [number, number, number];

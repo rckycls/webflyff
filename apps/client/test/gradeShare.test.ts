@@ -8,7 +8,7 @@ import { shareGrade } from '../src/world/dungeon/gradeShare';
 import type { ShareEnv, SharedPicture } from '../src/world/dungeon/gradeShare';
 
 const PNG = new Blob(['png'], { type: 'image/png' });
-const shared = (picture: Promise<Blob> = Promise.resolve(PNG)): SharedPicture => ({ picture, name: 'osflyff-dark-ivillis-s.png', text: 'S on Dark Ivillis' });
+const shared = (picture: Promise<Blob> = Promise.resolve(PNG)): SharedPicture => ({ picture, name: 'oldskool-dark-ivillis-s.png', text: 'S on Dark Ivillis' });
 function make(over: Partial<ShareEnv> = {}): { env: ShareEnv; did: unknown[] } {
   const did: unknown[] = [];
   const env: ShareEnv = {
@@ -28,7 +28,7 @@ describe('shareGrade', () => {
     for (const phone of [false, true]) {
       const { env, did } = make({ phone });
       expect(await shareGrade('download', shared(), env)).toBe('Picture saved.');
-      expect(did).toEqual([['save', 'osflyff-dark-ivillis-s.png']]);
+      expect(did).toEqual([['save', 'oldskool-dark-ivillis-s.png']]);
     }
   });
 
@@ -61,7 +61,7 @@ describe('shareGrade', () => {
     expect(await shareGrade('facebook', shared(), env)).toBe('');
     expect(await shareGrade('x', shared(), env)).toBe('');
     expect(did).toEqual([
-      ['share', 'osflyff-dark-ivillis-s.png', 'image/png', undefined], ['share', 'osflyff-dark-ivillis-s.png', 'image/png', 'S on Dark Ivillis'],
+      ['share', 'oldskool-dark-ivillis-s.png', 'image/png', undefined], ['share', 'oldskool-dark-ivillis-s.png', 'image/png', 'S on Dark Ivillis'],
     ]);
   });
 
@@ -77,14 +77,14 @@ describe('shareGrade', () => {
     for (const over of [{ canShare: () => false }, { share: refuse('DataError') }]) {
       const { env, did } = make({ phone: true, ...over });
       expect(await shareGrade('facebook', shared(), env)).toBe('Picture saved. Add it to your post.');
-      expect(did).toEqual([['save', 'osflyff-dark-ivillis-s.png']]);
+      expect(did).toEqual([['save', 'oldskool-dark-ivillis-s.png']]);
     }
   });
 
   it('an app\'s own browser, where a save does nothing: the share menu, or the line to open another browser', async () => {
     const menu = make({ phone: true, canSave: false });
     expect(await shareGrade('download', shared(), menu.env)).toBe('');
-    expect(menu.did).toEqual([['share', 'osflyff-dark-ivillis-s.png', 'image/png', undefined]]);
+    expect(menu.did).toEqual([['share', 'oldskool-dark-ivillis-s.png', 'image/png', undefined]]);
     const none = make({ phone: true, canSave: false, canShare: () => false });
     for (const target of ['download', 'facebook', 'x'] as const) {
       expect(await shareGrade(target, shared(), none.env)).toBe('This browser cannot save pictures. Please open the game in Chrome or Safari.');
@@ -114,8 +114,8 @@ describe('the picture\'s texts', () => {
 
   it('the date, the file name and the post', () => {
     expect(pictureDate(new Date(2026, 11, 15))).toBe('Dec 15, 2026');
-    expect(pictureFileName({ dungeon: 'Dark Ivillis', grade: 'SSS' })).toBe('osflyff-dark-ivillis-sss.png');
-    expect(pictureFileName({ dungeon: '**', grade: 'C' })).toBe('osflyff-dungeon-c.png');
+    expect(pictureFileName({ dungeon: 'Dark Ivillis', grade: 'SSS' })).toBe('oldskool-dark-ivillis-sss.png');
+    expect(pictureFileName({ dungeon: '**', grade: 'C' })).toBe('oldskool-dungeon-c.png');
     expect(postText({ dungeon: 'Dark Ivillis', grade: 'SS', difficultyName: 'Hard', seconds: 754 })).toBe('SS on Dark Ivillis (Hard) in 12:34. osflyff.online');
     expect(postText({ dungeon: 'Ivillis', grade: 'B', difficultyName: '', seconds: 60 })).toBe('B on Ivillis in 01:00. osflyff.online');
   });

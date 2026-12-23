@@ -39,6 +39,8 @@ export type WebServerDeps = SignUpDeps & {
   votePingback?: (req: IncomingMessage, res: ServerResponse, address: string) => Promise<void>;
   /** 2026-11-28 (Quiz Event): GET /api/quiz/public (quiz/quizEngine.ts publicView); none: 200 `{enabled:false, event:null, ...}`. */
   quizPublic?: () => Promise<unknown>;
+  /** 2026-12-22: the codes anyone can still redeem, for the site's Codes page (codes/publicCodes.ts). */
+  codesPublic?: () => Promise<unknown>;
   /** Without web.config.json's `discord` section, none: `/api/discord` is off. */
   discord?: DiscordCache;
   /** 2026-12-21 (World Boss): GET /api/badges (worldBoss.ts); none: the lists are empty. */
@@ -141,6 +143,10 @@ export function createWebServer(deps: WebServerDeps): Server {
       send(res, 200, deps.quizPublic === undefined
         ? { serverNow: Date.now(), enabled: false, schedule: [], event: null, announcements: [] }
         : await deps.quizPublic());
+      return;
+    }
+    if (path === '/api/codes/public' && req.method === 'GET') {
+      send(res, 200, deps.codesPublic === undefined ? { codes: [] } : await deps.codesPublic());
       return;
     }
     if (path === '/api/discord' && req.method === 'GET') {

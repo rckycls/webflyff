@@ -59,6 +59,7 @@ export default defineConfig(({ command }) => {
           signUp: path.join(clientRoot, 'sign-up/index.html'),
           vip: path.join(clientRoot, 'vip/index.html'),
           play: path.join(clientRoot, 'play/index.html'),
+          ...Object.fromEntries(['features', 'rates', 'start', 'news', 'codes'].map((page) => [page, path.join(clientRoot, page, 'index.html')])),
           notFound: path.join(clientRoot, '404.html'),
         },
       },

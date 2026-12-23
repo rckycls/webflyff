@@ -43,7 +43,7 @@ it('makes a 160-bit secret and an otpauth link', () => {
   const secret = newTotpSecret();
   expect(base32Decode(secret)).toHaveLength(20);
   expect(newTotpSecret()).not.toBe(secret);
-  expect(otpauthUrl('ABC', 'Poreotix')).toBe('otpauth://totp/osflyff%20admin:Poreotix?secret=ABC&issuer=osflyff%20admin');
+  expect(otpauthUrl('ABC', 'Poreotix')).toBe('otpauth://totp/OldSkool%20admin:Poreotix?secret=ABC&issuer=OldSkool%20admin');
 });
 
 it('checks a password against its scrypt hash', () => {

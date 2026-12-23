@@ -116,7 +116,7 @@ describe('GradeScreen (custom, owner 2026-12-15)', () => {
     press('[data-share="download"]');
     await vi.waitFor(() => expect(saved).toHaveLength(3));
     expect(asked).toEqual(['party', 'solo', 'solo']);
-    expect(saved[0]).toBe('osflyff-dark-ivillis-ss.png');
+    expect(saved[0]).toBe('oldskool-dark-ivillis-ss.png');
   });
 
   it('the icons wait for the press under way; one of a screen closed meanwhile opens and tells nothing', async () => {

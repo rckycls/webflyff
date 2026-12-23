@@ -18,6 +18,10 @@ const PATHS = {
   hunger: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3.500 2',
   enlarge: 'M10.500 3.500a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20.500 20.500l-5-5M10.500 7.500v6M7.500 10.500h6',
   download: 'M12 3v12M7 10.500l5 5 5-5M4 20.500h16',
+  // 2026-12-22 (the public pages): a paw, a banner and a phone
+  pet: 'M12 13c-3 0-6 3-6 5.5C6 21 8 21 12 20c4 1 6 1 6-1.5 0-2.5-3-5.5-6-5.5zM5 9.5a2 2 0 1 0 0 .01zM9.5 5.5a2 2 0 1 0 0 .01zM14.5 5.5a2 2 0 1 0 0 .01zM19 9.5a2 2 0 1 0 0 .01z',
+  guild: 'M5 21V3M5 4h14l-3 4.5 3 4.5H5',
+  phone: 'M8 2.5h8a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 20V4A1.5 1.5 0 0 1 8 2.5zM11 18.5h2',
 } as const;
 
 export type IconName = keyof typeof PATHS;

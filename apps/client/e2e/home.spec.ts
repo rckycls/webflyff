@@ -21,7 +21,7 @@ async function statusAnswers(page: Page, body: unknown): Promise<void> {
   await page.route('**/api/status', (route) => route.fulfill({ json: body }));
 }
 
-const DISCORD = { url: 'https://discord.gg/abc', name: 'OSFlyff', online: 42, members: 310 };
+const DISCORD = { url: 'https://discord.gg/abc', name: 'OldSkool', online: 42, members: 310 };
 async function discordAnswers(page: Page, status: number, body: unknown): Promise<void> {
   await page.route('**/api/discord', (route) => route.fulfill({ status, json: body }));
 }
@@ -32,28 +32,63 @@ test('shows the online count, the news and the links', async ({ page }) => {
   await expect(page.getByRole('status')).toHaveText('Online · 3 players');
   // 2026-12-03: no peak in the answer, no peak line
   await expect(page.locator('.site-peak')).toBeHidden();
-  await expect(page.getByRole('link', { name: 'Play', exact: true })).toHaveAttribute('href', '/play/');
-  await expect(page.getByRole('link', { name: 'Sign up', exact: true })).toHaveAttribute('href', '/sign-up/');
-  await expect(page.getByText('Now Open', { exact: true })).toBeVisible();
-  // 2026-11-21: every post since the beta opened, newest first, in a box that scrolls on its own
-  const posts = page.getByRole('region', { name: 'News posts' });
-  await expect(posts.locator('article').first()).toBeVisible();
-  expect(await posts.locator('article').count()).toBeGreaterThan(5);
-  await expect(posts.locator('article time').first()).toHaveText(NEWEST);
-  await expect(posts.getByRole('heading', { name: 'Closed beta', exact: true })).toBeAttached();
-  const box = await posts.evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight, overflow: getComputedStyle(el).overflowY }));
-  expect(box.overflow).toBe('auto');
-  expect(box.scroll).toBeGreaterThan(box.client);
-  await expect(page.getByRole('heading', { name: 'About' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Play free', exact: true }).first()).toHaveAttribute('href', '/play/');
+  await expect(page.locator('.hero').getByRole('link', { name: 'Create account' })).toHaveAttribute('href', '/sign-up/');
+  await expect(page.getByText('Now open · Free to play', { exact: true })).toBeVisible();
+  await expect(page.locator('.rates li strong')).toHaveText(['x100', 'x100', 'x100', 'Free']);
+  // the latest three posts, each a link to its place on the News page
+  const teasers = page.locator('.news-teasers li');
+  await expect(teasers).toHaveCount(3);
+  await expect(teasers.first().locator('time')).toHaveText(NEWEST);
+  await expect(teasers.first().getByRole('link')).toHaveAttribute('href', `/news/#${NEWEST}`);
   // the screenshots: captions from their file names, each opening the full picture
-  await expect(page.getByText('Screenshots coming soon')).toHaveCount(0);
   await expect(page.getByRole('img', { name: 'Boss fight' })).toBeAttached();
-  await expect(page.locator('.site-shots a')).toHaveCount(6);
-  await expect(page.getByText('Windows and Mac browsers · Android phones and tablets · iPhone and iPad')).toBeVisible();
+  await expect(page.locator('.shots a')).toHaveCount(6);
 });
 
-// The owner's design (2026-11-11): the game's art over the whole page, minimal; Play stands out, Sign up stays quiet.
-test('the art fills the page; Play stands out and Sign up stays quiet', async ({ page }) => {
+test('the News page holds every post, and a link opens the one asked for', async ({ page }) => {
+  await page.goto('/news/#2026-11-11');
+  expect(await page.locator('details.post').count()).toBeGreaterThan(20);
+  await expect(page.locator('details.post time').first()).toHaveText(NEWEST);
+  await expect(page.locator('details.post').nth(4)).not.toHaveAttribute('open');
+  await expect(page.locator('[id="2026-11-11"]')).toHaveAttribute('open', '');
+});
+
+test('the public pages open, with no sideways scroll on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  for (const [address, heading] of [['/features/', 'Features'], ['/rates/', 'Rates & Drops'], ['/start/', 'Getting Started'], ['/news/', 'News'], ['/vip/', 'Free to Play & VIP'], ['/codes/', 'Codes']] as const) {
+    await page.goto(address);
+    await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  }
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Features' })).toBeVisible();
+});
+
+test('the Codes page lists the open codes, and says so when there are none', async ({ page }) => {
+  let codes: unknown[] = [{ key: 'OPENCODE', label: 'Gift', vipLevel: 1, vipDays: 3, expiresAt: '2027-01-01T00:00:00Z', usesLeft: 5, bound: true, items: [{ name: 'APT Capsule (1h)', count: 2 }] }];
+  await page.route('**/api/codes/public', (route) => route.fulfill({ json: { codes } }));
+  await page.goto('/codes/');
+  const card = page.locator('.code-card');
+  await expect(card.locator('.code-key')).toHaveText('OPENCODE');
+  await expect(card.locator('li')).toHaveText(['VIP 1 for 3 days', '2 × APT Capsule (1h)']);
+  await expect(card.locator('.code-notes')).toContainText('5 left');
+  await expect(card.getByRole('button', { name: 'Copy' })).toBeVisible();
+  codes = [];
+  await page.reload();
+  await expect(page.getByText('No codes are open right now.')).toBeVisible();
+});
+
+test('the awakening options follow the kind of item picked', async ({ page }) => {
+  await page.goto('/rates/');
+  const rows = page.locator('.odds-awake tbody tr');
+  await expect(rows).toHaveCount(14);
+  await page.getByRole('button', { name: 'Boots' }).click();
+  await expect(rows).toHaveCount(6);
+});
+
+// The owner's design (2026-11-11): the game's art over the first screen; Play stands out, Sign up stays quiet.
+test('the art fills the first screen; Play stands out and Sign up stays quiet', async ({ page }) => {
   await statusAnswers(page, { online: true, players: 3, checkedAt: '2026-11-11T00:00:00.000Z' });
   await page.goto('/');
   // the art comes after the page, with the 2 MB asset index: slow on a busy machine's first read
@@ -63,11 +98,11 @@ test('the art fills the page; Play stands out and Sign up stays quiet', async ({
     return { image: layer.backgroundImage, position: layer.position, width: parseFloat(layer.width), height: parseFloat(layer.height) };
   });
   expect(art.image).toContain('screen.');
-  expect(art.position).toBe('fixed');
   expect(art.width).toBeGreaterThanOrEqual(page.viewportSize()!.width - 1);
-  expect(art.height).toBeGreaterThanOrEqual(page.viewportSize()!.height - 1);
-  const play = (await page.getByRole('link', { name: 'Play', exact: true }).boundingBox())!;
-  const signUp = (await page.getByRole('link', { name: 'Sign up', exact: true }).boundingBox())!;
+  // the screen below the top bar
+  expect(art.height).toBeGreaterThanOrEqual(page.viewportSize()!.height - 66);
+  const play = (await page.getByRole('link', { name: 'Play free', exact: true }).first().boundingBox())!;
+  const signUp = (await page.locator('.hero').getByRole('link', { name: 'Create account' }).boundingBox())!;
   expect(play.width * play.height).toBeGreaterThan(2 * signUp.width * signUp.height);
   // Play is on the first screen
   expect(play.y + play.height).toBeLessThanOrEqual(page.viewportSize()!.height);
@@ -83,7 +118,7 @@ test('shows Status unavailable when the service is down', async ({ page }) => {
   await page.route('**/api/status', (route) => route.abort());
   await page.goto('/');
   await expect(page.getByRole('status')).toHaveText('Status unavailable');
-  await expect(page.getByRole('link', { name: 'Play', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Play free', exact: true }).first()).toBeVisible();
 });
 
 test.describe('portrait phone', () => {
@@ -92,7 +127,7 @@ test.describe('portrait phone', () => {
     await statusAnswers(page, { online: true, players: 1, checkedAt: '2026-11-11T00:00:00.000Z' });
     await discordAnswers(page, 200, DISCORD);
     await page.goto('/');
-    await expect(page.getByRole('link', { name: 'Play', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Play free', exact: true }).first()).toBeVisible();
     await expect(page.getByText('42 online · 310 members')).toBeVisible();
     await expect(page.getByText('Turn your device sideways')).toHaveCount(0);
     await expect(page.getByRole('status')).toHaveText('Online · 1 player');
@@ -122,7 +157,7 @@ test('shows the Discord button with the live numbers', async ({ page }) => {
   const box = (await button.boundingBox())!;
   expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height);
   // Play still stands out
-  const play = (await page.getByRole('link', { name: 'Play', exact: true }).boundingBox())!;
+  const play = (await page.getByRole('link', { name: 'Play free', exact: true }).first().boundingBox())!;
   expect(play.width * play.height).toBeGreaterThan(box.width * box.height);
 });
 

@@ -4,7 +4,7 @@
 
 import type {
   AddCodeResult, CodeAdminStore, CodeCheck, CodeDetail, CodeItem, CodeKeyRow, CodeKind, CodeMailResult, CodeMailStore, CodeOffer,
-  CodeRedeem, CodeRefusal, CodeRow, CodeSiteStore, CodeUseRow, LiveVip, NewCode, PendingUse, RedeemRequest,
+  CodeRedeem, CodeRefusal, CodeRow, CodeSiteStore, CodeUseRow, LiveVip, NewCode, PublicCode, PendingUse, RedeemRequest,
 } from '../../src/codes/codeStore';
 import type { MemoryVipStore } from './memoryVipStore';
 
@@ -76,6 +76,17 @@ export class MemoryCodeStore implements CodeSiteStore, CodeAdminStore, CodeMailS
   }
 
   // --- the site ------------------------------------------------------------------------------------------------------
+
+  async publicCodes(): Promise<PublicCode[]> {
+    this.fail('publicCodes');
+    return this.codeRows
+      .filter((c) => c.kind === 'E' && c.on && c.expiresAt > this.now() && (c.maxUses === null || c.uses < c.maxUses))
+      .sort((a, b) => a.expiresAt - b.expiresAt || a.id - b.id)
+      .map((c) => ({
+        key: this.keyRows.find((k) => k.codeId === c.id)!.key, label: c.label, vipLevel: c.vipLevel, vipDays: c.vipDays, expiresAt: iso(c.expiresAt),
+        maxUses: c.maxUses, uses: c.uses, bound: c.bound, items: c.items.map((i) => ({ ...i })),
+      }));
+  }
 
   async check(account: string, key: string): Promise<CodeCheck> {
     this.fail('check');

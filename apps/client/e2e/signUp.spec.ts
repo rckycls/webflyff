@@ -58,7 +58,7 @@ test('success hands the name to the game', async ({ page }) => {
   await signUp(page).click();
   await afterSend(page.getByText('Account created.')).toBeVisible();
   expect(mock.posts).toEqual([{ account: 'hero_01', password: 'abc12345', email: '', website: '', ticket: 't1' }]);
-  await page.getByRole('link', { name: 'Play now' }).click();
+  await page.getByRole('region', { name: 'Account created.' }).getByRole('link', { name: 'Play now' }).click();
   await expect(page).toHaveURL(/\/play\/$/);
   // the game's page: its first compile in the dev server can take a while
   await expect(page.getByLabel('Account')).toHaveValue('hero_01', { timeout: 20_000 });

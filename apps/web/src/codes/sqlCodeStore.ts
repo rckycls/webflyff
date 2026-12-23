@@ -8,7 +8,7 @@ import type { AdminConfig } from '../admin/config';
 import type { WebConfig } from '../config';
 import { lazyPool } from '../sqlAccountStore';
 import type {
-  CodeAdminStore, CodeItem, CodeKind, CodeMailStore, CodeOffer, CodeRefusal, CodeRow, CodeSiteStore, LiveVip, PendingUse,
+  CodeAdminStore, CodeItem, CodeKind, CodeMailStore, CodeOffer, CodeRefusal, CodeRow, CodeSiteStore, LiveVip, PendingUse, PublicCode,
 } from './codeStore';
 
 type Row = Record<string, unknown>;
@@ -68,6 +68,15 @@ export function sqlCodeSiteStore(settings: WebConfig['sql']): CodeSiteStore & { 
   const runAccounts = runner(accounts);
   const runCharacters = runner(characters);
   return {
+    async publicCodes(): Promise<PublicCode[]> {
+      const result = await runAccounts('usp_WebCodePublic');
+      const items = rowsOf(result, 1);
+      return rowsOf(result, 0).map((r) => ({
+        key: text(r.keyText), label: text(r.label), vipLevel: num(r.vipLevel), vipDays: num(r.vipDays), expiresAt: text(r.expiresAt),
+        maxUses: numOrNull(r.maxUses), uses: num(r.uses), bound: bool(r.bound),
+        items: items.filter((i) => num(i.codeId) === num(r.codeId)).map(item),
+      }));
+    },
     async check(account, key) {
       const answer = answerOf(await runAccounts('usp_WebCodeCheck', (r) => r.input('account', sql.VarChar(32), account).input('key', sql.VarChar(32), key)));
       if ((answer.code === 1 || answer.code === 2) && answer.offer !== null) return { ok: true, offer: answer.offer, vip: answer.vip, replaces: answer.code === 2 };

@@ -14,7 +14,7 @@ it('puts the title, description, canonical address and share card into the home 
   const html = seoHtml(SHELL, 'index.html', content, ORIGIN, '/client/site/02-boss-fight.webp');
   expect(html).toContain(`<title>${PAGES['index.html']!.title}</title>`);
   expect(html).not.toContain('<title>FlyFF</title>');
-  expect(html).toContain('<meta name="description" content="OSFlyFF is a FlyFF server');
+  expect(html).toContain('<meta name="description" content="OldSkool is a free to play FlyFF server');
   expect(html).toContain('<link rel="canonical" href="https://osflyff.online/" />');
   expect(html).toContain('<meta property="og:image" content="https://osflyff.online/client/site/02-boss-fight.webp" />');
   expect(html).toContain('<meta name="twitter:card" content="summary_large_image" />');
@@ -28,7 +28,7 @@ it('tells the size of the share card, and only of the card', () => {
 
 it('carries the news and About text as plain HTML in the home page, escaped, the newest posts only up to the cap', () => {
   const html = seoHtml(SHELL, 'index.html', content, ORIGIN, null);
-  expect(html).toContain('<main id="site"><div class="site-prerender"><h1>OSFlyFF: play FlyFF in your browser</h1>');
+  expect(html).toContain('<main id="site"><div class="site-prerender"><h1>OldSkool: play FlyFF in your browser</h1>');
   expect(html).toContain('<h3>Pets &lt;b&gt;&amp; cards&lt;/b&gt;</h3>');
   expect(html).toContain('<p>About text</p>');
   expect(html).toContain('<noscript>JS</noscript>');
@@ -54,7 +54,7 @@ it('robots.txt names the sitemap and keeps crawlers off the web service; the sit
   expect(robotsTxt(ORIGIN)).toBe('User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: https://osflyff.online/sitemap.xml\n');
   const xml = sitemapXml(ORIGIN, '2026-12-11');
   expect(xml).toContain('<loc>https://osflyff.online/</loc><lastmod>2026-12-11</lastmod>');
-  for (const p of ['/sign-up/', '/vip/', '/play/']) expect(xml).toContain(`<loc>https://osflyff.online${p}</loc>`);
+  for (const p of ['/sign-up/', '/vip/', '/play/', '/features/', '/rates/', '/start/', '/news/', '/codes/']) expect(xml).toContain(`<loc>https://osflyff.online${p}</loc>`);
   expect(xml).not.toContain('404');
 });
 

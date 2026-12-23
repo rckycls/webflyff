@@ -73,7 +73,7 @@ export function matchTotp(secret: string, code: string, nowMs: number): number |
   return found;
 }
 
-const ISSUER = 'osflyff admin';
+const ISSUER = 'OldSkool admin';
 
 export function otpauthUrl(secret: string, user: string): string {
   const issuer = encodeURIComponent(ISSUER);

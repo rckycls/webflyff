@@ -35,7 +35,7 @@ export interface VoteWindowHost extends VoteFlowHost {
 }
 
 export const VOTE_LAYOUT: ResLayout = {
-  title: 'Vote for OSFlyFF',
+  title: 'Vote for OldSkool',
   width: 400,
   height: 328,
   controls: [

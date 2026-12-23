@@ -8,6 +8,6 @@ FlyFF in your browser: the classic game, played on a PC, a tablet or a phone, wi
 - **Pets:** raised pets with a second bonus, Pet Rebirth to grow an S pet past its maximum, and a looter pet for every giant.
 - **Start menu extras:** Teleport; Dungeons, Quiz Event, Siege Ranking, Vote and Redeem Code under **Events**; Auto Play, Advance Assist, Pet Filter, Item Directory, Duration, Awaken, Job Change, Private Shop, My Stall, Housing and Quick Sell under **Systems**. Card crafting is at Bozman in Saint Morning.
 
-OSFlyFF is **officially launched**: the closed beta is over. We keep adding new content, with the news right above.
+OldSkool is **officially launched**: the closed beta is over. We keep adding new content, with the news right above.
 
 Found a bug? Tell us in **#bug-reports** on our [Discord](https://discord.gg/wJTREXRPSE).

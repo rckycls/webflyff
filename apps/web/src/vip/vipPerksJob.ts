@@ -22,7 +22,7 @@ export const VIP_JOB_EVERY_MS = 5 * 60_000;
 /** The unsent gift boxes read at a time, and the most pages one run reads (2,000 boxes). */
 export const GIFTS_PER_RUN = 50;
 export const MAX_GIFT_PAGES = 40;
-export const GIFT_TEXT = 'Thank you for supporting osflyff.online!';
+export const GIFT_TEXT = 'Thank you for supporting OldSkool!';
 
 export interface VipJobStores { admin: VipAdminStore; characters: VipCharacterStore; codes?: CodeDeliveryStores }
 export interface VipJobReport { adopted: number; letters: number; cleared: number; sent: number; waiting: number; codesSent: number; codesWaiting: number }

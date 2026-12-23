@@ -57,7 +57,7 @@ async function openVote(page: Page): Promise<Locator> {
   await page.getByRole('menuitem', { name: 'Vote', exact: true }).click();
   const win = page.locator('.hud-vote');
   await expect(win).toBeVisible();
-  await expect(win.locator('.hud-window-title')).toHaveText('Vote for OSFlyFF');
+  await expect(win.locator('.hud-window-title')).toHaveText('Vote for OldSkool');
   return win;
 }
 
@@ -65,7 +65,7 @@ async function openVote(page: Page): Promise<Locator> {
 async function popped(page: Page): Promise<Locator> {
   const win = page.locator('.hud-vote');
   await expect(win).toBeVisible();
-  await expect(win.locator('.hud-window-title')).toHaveText('Vote for OSFlyFF');
+  await expect(win.locator('.hud-window-title')).toHaveText('Vote for OldSkool');
   return win;
 }
 

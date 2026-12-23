@@ -50,7 +50,7 @@ describe('runVipPerksJob', () => {
     characters.rows.push(char({ name: 'Main' }));
     expect(await runVipPerksJob({ admin, characters }, log)).toMatchObject({ sent: 1, waiting: 0 });
     expect(characters.mails.map((m) => [m.itemId, m.count])).toEqual([[10206, 20], [10207, 20], [10208, 20], [4805, 10], [10431, 2]]);
-    expect(characters.mails[0]).toMatchObject({ idPlayer: '0000001', title: 'VIP 2 gift', text: 'Thank you for supporting osflyff.online!' });
+    expect(characters.mails[0]).toMatchObject({ idPlayer: '0000001', title: 'VIP 2 gift', text: 'Thank you for supporting OldSkool!' });
     expect(admin.giftRows[0]).toMatchObject({ characterName: 'Main', items: '10206x20,10207x20,10208x20,4805x10,10431x2' });
   });
 

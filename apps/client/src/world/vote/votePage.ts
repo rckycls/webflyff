@@ -12,7 +12,7 @@
 // shows a plain link the player can tap.
 
 export const GTOP100_LISTING = 'https://gtop100.com/Flyff/server-107338';
-export const VOTE_TAB_NAME = 'osflyff_gtop100';
+export const VOTE_TAB_NAME = 'oldskool_gtop100';
 
 export type OpenResult = 'opened' | 'already' | 'blocked';
 

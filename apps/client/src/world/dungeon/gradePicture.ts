@@ -19,7 +19,9 @@ export const PICTURE_WIDTH = 1080;
 export const PICTURE_HEIGHT = 1350;
 /** The picture behind, by its theme file name. */
 export const PICTURE_CAVE = 'MapLoading_DreadfulCave.tga';
-const SITE = ['osflyff', '.online'] as const;
+/** The name on the picture, two-toned, and the address the post's text links to (the domain keeps its old spelling). */
+const NAME = ['Old', 'Skool'] as const;
+const ADDRESS = 'osflyff.online';
 
 const SERIF = "'OSF Picture Serif', Georgia, 'Times New Roman', serif";
 const SANS = "'OSF Picture Sans', 'Open Sans', 'Segoe UI', Roboto, Arial, sans-serif";
@@ -56,16 +58,16 @@ export function pictureDate(when: Date): string {
   return when.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-/** `osflyff-dark-ivillis-sss.png`. */
+/** `oldskool-dark-ivillis-sss.png`. */
 export function pictureFileName(grade: Pick<DungeonGrade, 'dungeon' | 'grade'>): string {
   const dungeon = grade.dungeon.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'dungeon';
-  return `osflyff-${dungeon}-${grade.grade.toLowerCase()}.png`;
+  return `oldskool-${dungeon}-${grade.grade.toLowerCase()}.png`;
 }
 
 /** The post's text: `SSS on Dark Ivillis (Hard) in 12:34. osflyff.online`. */
 export function postText(grade: Pick<DungeonGrade, 'dungeon' | 'grade' | 'difficultyName' | 'seconds'>): string {
   const difficulty = grade.difficultyName === '' ? '' : ` (${grade.difficultyName})`;
-  return `${grade.grade} on ${grade.dungeon}${difficulty} in ${runTime(grade.seconds)}. ${SITE.join('')}`;
+  return `${grade.grade} on ${grade.dungeon}${difficulty} in ${runTime(grade.seconds)}. ${ADDRESS}`;
 }
 
 /** The names of a party photo, in one line or, when that is too wide, two. */
@@ -293,8 +295,8 @@ function drawWords(ctx: Draw, parts: PictureParts): void {
   ctx.fillStyle = rule;
   ctx.fillRect(64, 1229, 952, 2);
   const site = `700 30px ${SANS}`;
-  const first = drawText(ctx, SITE[0], 64, 1284, { font: site, color: '#ffffff' });
-  drawText(ctx, SITE[1], 64 + first, 1284, { font: site, color: style.deep });
+  const first = drawText(ctx, NAME[0], 64, 1284, { font: site, color: '#ffffff' });
+  drawText(ctx, NAME[1], 64 + first, 1284, { font: site, color: style.deep });
   drawText(ctx, pictureDate(parts.date), 1016, 1283, { font: `400 26px ${SANS}`, color: soft, align: 'right' });
 }
 

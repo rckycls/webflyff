@@ -13,7 +13,7 @@ export const VOTE_JOB_FIRST_MS = 60_000;
 export const VOTE_JOB_EVERY_MS = 5 * 60_000;
 
 export const voteMailTitle = (claimId: number): string => `Vote reward #${claimId}`;
-export const VOTE_MAIL_TEXT = 'Thank you for voting for osflyff.online on GTOP100! Bound to your character. Collect within 15 days.';
+export const VOTE_MAIL_TEXT = 'Thank you for voting for OldSkool on GTOP100! Bound to your character. Collect within 15 days.';
 
 export interface VoteDeliveryStores { admin: VoteAdminStore; mail: VoteMailStore }
 export interface VoteDeliveryReport { sent: number; waiting: number }

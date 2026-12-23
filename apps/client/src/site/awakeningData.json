@@ -1,0 +1,459 @@
+{
+ "lines": [
+  0.35,
+  0.35,
+  0.3
+ ],
+ "parts": [
+  {
+   "label": "Weapon",
+   "stats": [
+    {
+     "name": "STR",
+     "low": "+5",
+     "high": "+140",
+     "oneIn": 14,
+     "topOneIn": 71000
+    },
+    {
+     "name": "DEX",
+     "low": "+5",
+     "high": "+140",
+     "oneIn": 14,
+     "topOneIn": 71000
+    },
+    {
+     "name": "INT",
+     "low": "+5",
+     "high": "+140",
+     "oneIn": 14,
+     "topOneIn": 71000
+    },
+    {
+     "name": "STA",
+     "low": "+5",
+     "high": "+140",
+     "oneIn": 14,
+     "topOneIn": 71000
+    },
+    {
+     "name": "Critical Chance",
+     "low": "+5%",
+     "high": "+50%",
+     "oneIn": 13,
+     "topOneIn": 62000
+    },
+    {
+     "name": "Additional Damage of Critical Hits",
+     "low": "+5%",
+     "high": "+95%",
+     "oneIn": 13,
+     "topOneIn": 62000
+    },
+    {
+     "name": "Speed",
+     "low": "+5%",
+     "high": "+50%",
+     "oneIn": 14,
+     "topOneIn": 71000
+    },
+    {
+     "name": "Attack Speed",
+     "low": "+5%",
+     "high": "+25%",
+     "oneIn": 14,
+     "topOneIn": 44
+    },
+    {
+     "name": "DEF",
+     "low": "+20",
+     "high": "+511",
+     "oneIn": 14,
+     "topOneIn": 71000
+    },
+    {
+     "name": "Attack",
+     "low": "+25",
+     "high": "+511",
+     "oneIn": 14,
+     "topOneIn": 750
+    },
+    {
+     "name": "Max. HP",
+     "low": "+250",
+     "high": "+511",
+     "oneIn": 14,
+     "topOneIn": 44
+    },
+    {
+     "name": "Max. MP",
+     "low": "+250",
+     "high": "+511",
+     "oneIn": 14,
+     "topOneIn": 44
+    },
+    {
+     "name": "Max. FP",
+     "low": "+250",
+     "high": "+511",
+     "oneIn": 14,
+     "topOneIn": 44
+    },
+    {
+     "name": "Decreased Casting Time",
+     "low": "+5%",
+     "high": "+50%",
+     "oneIn": 14,
+     "topOneIn": 71000
+    }
+   ]
+  },
+  {
+   "label": "Shield",
+   "stats": [
+    {
+     "name": "STR",
+     "low": "+5",
+     "high": "+140",
+     "oneIn": 14,
+     "topOneIn": 71000
+    },
+    {
+     "name": "DEX",
+     "low": "+5",
+     "high": "+140",
+     "oneIn": 14,
+     "topOneIn": 71000
+    },
+    {
+     "name": "INT",
+     "low": "+5",
+     "high": "+140",
+     "oneIn": 14,
+     "topOneIn": 71000
+    },
+    {
+     "name": "STA",
+     "low": "+5",
+     "high": "+140",
+     "oneIn": 14,
+     "topOneIn": 71000
+    },
+    {
+     "name": "Critical Chance",
+     "low": "+5%",
+     "high": "+50%",
+     "oneIn": 13,
+     "topOneIn": 62000
+    },
+    {
+     "name": "Additional Damage of Critical Hits",
+     "low": "+5%",
+     "high": "+95%",
+     "oneIn": 13,
+     "topOneIn": 62000
+    },
+    {
+     "name": "Speed",
+     "low": "+5%",
+     "high": "+50%",
+     "oneIn": 14,
+     "topOneIn": 71000
+    },
+    {
+     "name": "Attack Speed",
+     "low": "+5%",
+     "high": "+25%",
+     "oneIn": 14,
+     "topOneIn": 44
+    },
+    {
+     "name": "DEF",
+     "low": "+20",
+     "high": "+511",
+     "oneIn": 14,
+     "topOneIn": 71000
+    },
+    {
+     "name": "Attack",
+     "low": "+25",
+     "high": "+511",
+     "oneIn": 14,
+     "topOneIn": 750
+    },
+    {
+     "name": "Max. HP",
+     "low": "+250",
+     "high": "+511",
+     "oneIn": 14,
+     "topOneIn": 44
+    },
+    {
+     "name": "Max. MP",
+     "low": "+250",
+     "high": "+511",
+     "oneIn": 14,
+     "topOneIn": 44
+    },
+    {
+     "name": "Max. FP",
+     "low": "+250",
+     "high": "+511",
+     "oneIn": 14,
+     "topOneIn": 44
+    },
+    {
+     "name": "Decreased Casting Time",
+     "low": "+5%",
+     "high": "+50%",
+     "oneIn": 14,
+     "topOneIn": 71000
+    }
+   ]
+  },
+  {
+   "label": "Suit",
+   "stats": [
+    {
+     "name": "STR",
+     "low": "+5",
+     "high": "+140",
+     "oneIn": 14,
+     "topOneIn": 71000
+    },
+    {
+     "name": "DEX",
+     "low": "+5",
+     "high": "+140",
+     "oneIn": 14,
+     "topOneIn": 71000
+    },
+    {
+     "name": "INT",
+     "low": "+5",
+     "high": "+140",
+     "oneIn": 14,
+     "topOneIn": 71000
+    },
+    {
+     "name": "STA",
+     "low": "+5",
+     "high": "+140",
+     "oneIn": 14,
+     "topOneIn": 71000
+    },
+    {
+     "name": "Critical Chance",
+     "low": "+5%",
+     "high": "+50%",
+     "oneIn": 13,
+     "topOneIn": 62000
+    },
+    {
+     "name": "Additional Damage of Critical Hits",
+     "low": "+5%",
+     "high": "+95%",
+     "oneIn": 13,
+     "topOneIn": 62000
+    },
+    {
+     "name": "Speed",
+     "low": "+5%",
+     "high": "+50%",
+     "oneIn": 14,
+     "topOneIn": 71000
+    },
+    {
+     "name": "Attack Speed",
+     "low": "+5%",
+     "high": "+25%",
+     "oneIn": 14,
+     "topOneIn": 44
+    },
+    {
+     "name": "DEF",
+     "low": "+20",
+     "high": "+511",
+     "oneIn": 14,
+     "topOneIn": 71000
+    },
+    {
+     "name": "Attack",
+     "low": "+25",
+     "high": "+511",
+     "oneIn": 14,
+     "topOneIn": 750
+    },
+    {
+     "name": "Max. HP",
+     "low": "+250",
+     "high": "+511",
+     "oneIn": 14,
+     "topOneIn": 44
+    },
+    {
+     "name": "Max. MP",
+     "low": "+250",
+     "high": "+511",
+     "oneIn": 14,
+     "topOneIn": 44
+    },
+    {
+     "name": "Max. FP",
+     "low": "+250",
+     "high": "+511",
+     "oneIn": 14,
+     "topOneIn": 44
+    },
+    {
+     "name": "Decreased Casting Time",
+     "low": "+5%",
+     "high": "+50%",
+     "oneIn": 14,
+     "topOneIn": 71000
+    }
+   ]
+  },
+  {
+   "label": "Gauntlet",
+   "stats": [
+    {
+     "name": "Critical Chance",
+     "low": "+5%",
+     "high": "+50%",
+     "oneIn": 5,
+     "topOneIn": 27000
+    },
+    {
+     "name": "Attack Speed",
+     "low": "+5%",
+     "high": "+25%",
+     "oneIn": 6,
+     "topOneIn": 19
+    },
+    {
+     "name": "Attack",
+     "low": "+25",
+     "high": "+511",
+     "oneIn": 6,
+     "topOneIn": 320
+    },
+    {
+     "name": "Max. MP",
+     "low": "+250",
+     "high": "+511",
+     "oneIn": 6,
+     "topOneIn": 19
+    },
+    {
+     "name": "Max. FP",
+     "low": "+250",
+     "high": "+511",
+     "oneIn": 6,
+     "topOneIn": 19
+    },
+    {
+     "name": "Decreased Casting Time",
+     "low": "+5%",
+     "high": "+50%",
+     "oneIn": 6,
+     "topOneIn": 31000
+    }
+   ]
+  },
+  {
+   "label": "Boots",
+   "stats": [
+    {
+     "name": "Additional Damage of Critical Hits",
+     "low": "+5%",
+     "high": "+95%",
+     "oneIn": 5,
+     "topOneIn": 27000
+    },
+    {
+     "name": "Speed",
+     "low": "+5%",
+     "high": "+50%",
+     "oneIn": 6,
+     "topOneIn": 31000
+    },
+    {
+     "name": "DEF",
+     "low": "+20",
+     "high": "+511",
+     "oneIn": 6,
+     "topOneIn": 31000
+    },
+    {
+     "name": "Max. HP",
+     "low": "+250",
+     "high": "+511",
+     "oneIn": 6,
+     "topOneIn": 19
+    },
+    {
+     "name": "Max. MP",
+     "low": "+250",
+     "high": "+511",
+     "oneIn": 6,
+     "topOneIn": 19
+    },
+    {
+     "name": "Max. FP",
+     "low": "+250",
+     "high": "+511",
+     "oneIn": 6,
+     "topOneIn": 19
+    }
+   ]
+  },
+  {
+   "label": "Helmet",
+   "stats": [
+    {
+     "name": "STR",
+     "low": "+5",
+     "high": "+140",
+     "oneIn": 6,
+     "topOneIn": 30000
+    },
+    {
+     "name": "DEX",
+     "low": "+5",
+     "high": "+140",
+     "oneIn": 6,
+     "topOneIn": 30000
+    },
+    {
+     "name": "INT",
+     "low": "+5",
+     "high": "+140",
+     "oneIn": 6,
+     "topOneIn": 30000
+    },
+    {
+     "name": "STA",
+     "low": "+5",
+     "high": "+140",
+     "oneIn": 6,
+     "topOneIn": 30000
+    },
+    {
+     "name": "Max. MP",
+     "low": "+250",
+     "high": "+511",
+     "oneIn": 6,
+     "topOneIn": 19
+    },
+    {
+     "name": "Max. FP",
+     "low": "+250",
+     "high": "+511",
+     "oneIn": 6,
+     "topOneIn": 19
+    }
+   ]
+  }
+ ]
+}

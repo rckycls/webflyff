@@ -1,6 +1,6 @@
 # Official launch: thank you, beta testers!
 
-The closed beta is over and OSFlyFF is open. Thank you to everyone who played, reported bugs and shared ideas. The game is better for it.
+The closed beta is over and OldSkool is open. Thank you to everyone who played, reported bugs and shared ideas. The game is better for it.
 
 - **What your character keeps:** its level and job, and the 7 pieces it wears (main weapon, off-hand, shield, helmet, suit, gauntlets and boots). Everything else starts fresh, and every character starts with 100,000,000 penya.
 - **Beta tester thank-you:** every character at level 100 or more gets a CBT Special Box with a Wing Cape, a Looter Pet, the Grey Wolf Mount, the Air Shark Board, scrolls and buff stones. Nothing in it is bound.

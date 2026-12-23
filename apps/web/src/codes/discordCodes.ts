@@ -184,7 +184,7 @@ export function codeMessage(code: PostedCode, ping: boolean, now: number): Disco
         { name: 'Valid until', value: `${phTime(code.expiresAt)}\nEnds <t:${endsUnix}:R>` },
         { name: 'How to redeem', value: redeem },
       ],
-      footer: { text: 'osflyff.online' },
+      footer: { text: 'OldSkool' },
       timestamp: new Date(now).toISOString(),
     }],
     allowed_mentions: { parse: ping ? ['everyone'] : [] },

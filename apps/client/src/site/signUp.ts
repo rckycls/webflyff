@@ -4,7 +4,8 @@
 import { checkSignUp, normalizeAccount } from '@flyffweb/protocol';
 import type { SignUpField, SignUpProblem } from '@flyffweb/protocol';
 import { pageSessionStorage, putSignUpAccount } from './handoff';
-import { el, showLobbyArt, siteLogo, siteRoot } from './page';
+import { footer, pageHead, topBar } from './chrome';
+import { el, showLobbyArt, siteRoot } from './page';
 import { preregLimitText, SignUpApi } from './signUpApi';
 import type { SignUpAnswer } from './signUpApi';
 import './site.css';
@@ -55,9 +56,10 @@ const form = el('form', { class: 'site-panel site-form', novalidate: '' },
   el('div', { class: 'site-actions' }, submit, progress));
 
 root.replaceChildren(
-  el('header', { class: 'site-top' }, siteLogo()),
+  topBar('sign-up'),
+  pageHead('Create your account', 'Free to play. It takes a minute.'),
   form,
-  el('p', { class: 'site-back' }, el('a', { href: '/' }, 'Home')),
+  footer(),
 );
 showLobbyArt();
 

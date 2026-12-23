@@ -5,7 +5,9 @@
 // service is shown as text. Prices: pesos for players in the Philippines (by the browser's time zone or language), US$
 // for everyone else; a switch changes it, remembered in this browser.
 
-import { el, showLobbyArt, siteLogo, siteRoot } from './page';
+import { footer, pageHead, topBar } from './chrome';
+import { FREE_PERKS } from './facts';
+import { el, showLobbyArt, siteRoot } from './page';
 import { ReceiptError, receiptBase64 } from './receiptPicture';
 import { countryCurrency, priceText, tierPrice, VipApi } from './vipApi';
 import type { Answer, Currency, Me, MyRequest, VipPageData, VipTier } from './vipApi';
@@ -69,6 +71,10 @@ const intro = el('section', { class: 'site-panel', 'aria-labelledby': 'vip-title
   el('p', {}, 'Support the server and get VIP for a month. Pay by QR, then send us the receipt: we check every payment by hand, then turn your VIP on.'),
   el('p', { class: 'site-quiet' }, 'Monthly, not automatic: nothing renews by itself. Send a new receipt each month you want VIP.'));
 const account = el('div', { class: 'vip-account' });
+// 2026-12-22 (owner, "focus on free to play"): what needs no VIP, before the tiers
+const freePanel = el('section', { class: 'site-panel vip-free', 'aria-labelledby': 'vip-free' },
+  el('h2', { id: 'vip-free' }, 'Free for everyone'),
+  el('ul', { class: 'ticks' }, ...FREE_PERKS.map((text) => el('li', {}, text))));
 
 const tiersBox = el('div', { class: 'vip-tiers' });
 const currencyBox = el('div', { class: 'vip-currency', role: 'group', 'aria-label': 'Prices in' });
@@ -95,9 +101,10 @@ requestsPanel.hidden = true;
 const pageAlert = el('p', { class: 'site-alert', role: 'alert' });
 
 root.replaceChildren(
-  el('header', { class: 'site-top' }, siteLogo()),
-  intro, pageAlert, tiersPanel, payPanel, sendPanel, requestsPanel,
-  el('p', { class: 'site-back' }, el('a', { href: '/' }, 'Home')),
+  topBar('vip'),
+  pageHead('Free to Play & VIP', 'Play everything for free. VIP is an optional monthly extra that supports the server.'),
+  freePanel, intro, pageAlert, tiersPanel, payPanel, sendPanel, requestsPanel,
+  footer(),
   zoom,
 );
 intro.append(account);

@@ -36,7 +36,12 @@ export type CodeRedeem =
   | { ok: true; useId: number; offer: CodeOffer; vip: LiveVip | null; repeat: boolean }
   | { ok: false; refused: CodeRefusal; offer: CodeOffer | null; vip: LiveVip | null };
 
+/** A code anyone can still redeem (kind E, on, before its end time, under its cap): the site's Codes page. */
+export interface PublicCode { key: string; label: string; vipLevel: number; vipDays: number; expiresAt: string; maxUses: number | null; uses: number; bound: boolean; items: CodeItem[] }
+
 export interface CodeSiteStore {
+  /** 2026-12-22: the codes for everyone that can still be redeemed, the soonest to end first. */
+  publicCodes(): Promise<PublicCode[]>;
   check(account: string, key: string): Promise<CodeCheck>;
   redeem(request: RedeemRequest): Promise<CodeRedeem>;
   /** The character's name when `idPlayer` (7 digits) is the account's, on server 01, not deleted. */
