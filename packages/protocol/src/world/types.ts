@@ -33,6 +33,7 @@ import type { PocketMessage } from './pocket'; // 2026-11-17 (extra bag)
 import type { QueryEquipMessage } from './queryEquip'; // 2026-11-17 (view-equip-options)
 import type { VipBagMessage } from './vipBag'; // 2026-11-19 (VIP perks)
 import type { CraftCardMessage } from './craftCard'; // custom (owner 2026-11-19)
+import type { CraftAccessoryMessage } from './craftAccessory'; // custom (owner 2026-12-23)
 import type { PartyFinderMessage } from './partyFinder'; // custom (owner 2026-11-30)
 import type { GuildFinderMessage } from './guildFinder'; // custom (owner 2026-11-30)
 import type { GuildBuffMessage } from './guildBuff'; // custom (owner 2026-12-15)
@@ -48,7 +49,7 @@ import type { ArenaMessage } from './arena'; // custom (owner 2026-12-17)
 
 export type WorldMessage = ChatMessage | NpcMessage | ShopMessage | QuestMessage | PetMessage | FriendMessage | TradeMessage | VendorMessage
   | GuildMessage | GuildDirectMessage | BankMessage | GuildBankMessage | HousingMessage | GuildHouseMessage | PostMessage | LordMessage | HonorMessage | HpLayerMessage | RunSpeedMessage
-  | TaxMessage | CraftCardMessage | PartyFinderMessage | GuildFinderMessage | ShopBuybackMessage | DungeonMessage | PetFilterSavedMessage | AssistMessage
+  | TaxMessage | CraftCardMessage | CraftAccessoryMessage | PartyFinderMessage | GuildFinderMessage | ShopBuybackMessage | DungeonMessage | PetFilterSavedMessage | AssistMessage
   | HideSeekMessage | XmasMessage | CaseMessage | GuildBuffMessage | StallMessage | ArenaMessage
   | CoupleMessage | DuelMessage | GuildCombatMessage | PocketMessage | QueryEquipMessage | VipBagMessage
   | { type: 'profileStats'; values: number[] }

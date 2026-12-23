@@ -22,7 +22,9 @@ import { attackSpeed } from '../sim/params';
 import type { WorldSession } from '../WorldSession';
 import { isDie } from '../WorldState';
 import type { Mover, WorldState } from '../WorldState';
+import { ARENA_6V6_WORLD } from '../arena/arenaModel'; // custom (owner 2026-12-22)
 import { isArenaTarget } from './arena';
+import { pkAllows } from './pk'; // 2026-12-22
 import { siegeAllows } from './siege';
 import type { SiegeSide } from './siege';
 import type { Focus } from './focus';
@@ -109,7 +111,13 @@ export function objRadius({ min, max }: ModelBox, scale: number): number {
  * 2026-11-10: the own side of `IsArenaTarget`: the world the own mover is in and where it stands; 2026-11-15, in the Guild
  * Siege's world, the own side of `IsGuildCombatTarget` too (combat/siege.ts).
  */
-export interface ArenaSide { worldId: number; pos: Vec3; siege?: SiegeSide }
+export interface ArenaSide {
+  worldId: number; pos: Vec3; siege?: SiegeSide;
+  /** custom (owner 2026-12-22): Arena 6v6's rule in its world 249 (`Arena6v6Hud.isEnemy`): an enemy of the live match. */
+  arenaEnemy?: (target: Mover) => boolean;
+  /** 2026-12-22: the PK channel's rule (combat/pk.ts); none where PK is off. */
+  pk?: (target: Mover) => boolean;
+}
 
 /**
  * 2026-11-15 (social): the duel's part of `IsAttackAble` for a player (`Mover.cpp:6557-6565`; duel/duelBook.ts): a duel
@@ -134,9 +142,12 @@ export function attackAble(
 ): boolean {
   if (target.added.isPlayer) {
     if (own === undefined || target.isSelf || isDie(target)) return false;
+    // custom (owner 2026-12-22): Arena 6v6: in its world only the match decides (GetHitType, MoverAttack.cpp)
+    if (own.worldId === ARENA_6V6_WORLD) return own.arenaEnemy?.(target) === true;
     // 2026-11-15 (social): a duel first (IsPVPTarget), then the Arena or (Guild Siege) the war
     if (duel !== undefined && duel.isTarget(target)) return duel.able(target);
-    return isArenaTarget(own.worldId, own.pos, target.act.body.pos) || siegeAllows(own.worldId, own.siege, target);
+    return isArenaTarget(own.worldId, own.pos, target.act.body.pos) || siegeAllows(own.worldId, own.siege, target) ||
+      own.pk?.(target) === true;
   }
   if (isDie(target)) return false;
   const prop = moverProps.get(target.added.index);
@@ -340,6 +351,12 @@ export class AttackLoop {
   worldId: () => number = () => 0;
   /** 2026-11-15: the own side of the Guild Siege's rule in world 202 (combat/siege.ts `siegeSideOf`); none elsewhere. */
   siege: () => SiegeSide | undefined = () => undefined;
+  /** custom (owner 2026-12-22): whether a player is an enemy of the own Arena 6v6 match, asked in world 249 only. */
+  arenaEnemy: (target: Mover) => boolean = () => false;
+  /** 2026-12-22: `g_eLocal`'s EVE_PK: the PK channel, where players may attack each other (combat/pk.ts). */
+  pkOn: () => boolean = () => false;
+  /** The player the own one chose to attack there (Ctrl and a press, the phone's Attack button); for no other target. */
+  private pkTarget: number | null = null;
 
   /** `m_bAutoAttack`. */
   get autoAttack(): boolean {
@@ -355,11 +372,24 @@ export class AttackLoop {
   duel: DuelRule | undefined;
 
   /** 2026-11-10: the own side of `IsArenaTarget` (`attackAble`'s `own`): the world and where the own mover stands. */
-  private arenaSide(): ArenaSide | undefined {
+  private arenaSide(forced = this.forcedAttack): ArenaSide | undefined {
     const own = this.world.self();
     if (own === undefined) return undefined;
     const siege = this.siege();
-    return siege === undefined ? { worldId: this.worldId(), pos: own.act.body.pos } : { worldId: this.worldId(), pos: own.act.body.pos, siege };
+    const worldId = this.worldId();
+    const side: ArenaSide = {
+      worldId, pos: own.act.body.pos, arenaEnemy: this.arenaEnemy,
+      ...(this.pkOn() ? { pk: (target: Mover) => pkAllows(own, target, worldId, forced && target.objectId === this.focus.targetId) } : {}),
+    };
+    return siege === undefined ? side : { ...side, siege };
+  }
+
+  /**
+   * 2026-12-22: the target is a player the own one chose to attack on the PK channel: what Ctrl held says in Neuz, to
+   * `IsPKInspection` and in USESKILL's `bControl` (an area skill passes players by without it, Ctrl.cpp `ApplySkillRegion`).
+   */
+  get forcedAttack(): boolean {
+    return this.pkTarget !== null && this.pkTarget === this.focus.targetId && this.pkOn();
   }
 
   /**
@@ -385,14 +415,14 @@ export class AttackLoop {
    * Whether the attack button of a touch screen is enabled (spec §3.9): the focus is a mover in view that `IsAttackAble`
    * accepts (`attackAble`, the rule the attack itself runs at each step), and the player is not dead (`attackButton` does
    * nothing then, as a dead player's press, `WndWorld.cpp:6719-6720`). It only asks: a dead focus is not cleared here, the
-   * attack's step does that.
+   * attack's step does that. 2026-12-22: on the PK channel the button's press is itself the choice to attack a player.
    */
   get canAttackFocus(): boolean {
     if (this.ownIsDead()) return false;
     const id = this.focus.targetId;
     const target = id === null ? undefined : this.world.movers.get(id);
     return target !== undefined &&
-      attackAble(target, this.moverProps, this.world.self()?.act.isFlying() === true, this.arenaSide(), this.duel);
+      attackAble(target, this.moverProps, this.world.self()?.act.isFlying() === true, this.arenaSide(true), this.duel);
   }
 
   /**
@@ -410,9 +440,12 @@ export class AttackLoop {
    * auto-attack on, unless the hand holds a wand. Either press is held (`m_bLButtonDown`, `WndBase.cpp:1324-1331,
    * 1374-1383`) until `onReleased`. A dead player presses nothing (:6719-6720). The first press also drops the skill's
    * command with the melee one (`ClearCmd`) and stops the action slot (`skills.worldPressed`, :6976-6987).
+   * 2026-12-22: `ctrl`: Ctrl was held: a player so pressed is attacked on the PK channel, until another target.
    */
-  onMoverPressed(objectId: number, now: number, double: boolean): void {
+  onMoverPressed(objectId: number, now: number, double: boolean, ctrl = false): void {
     if (this.ownIsDead()) return;
+    if (ctrl) this.pkTarget = objectId;
+    else if (this.pkTarget !== objectId || this.focus.targetId !== objectId) this.pkTarget = null;
     // Piece 7 M5 (Decision 5): in the air a press selects a killable flying monster, and nothing else (WndWorld.cpp:6868-6883)
     if (this.world.self()?.act.isFlying() === true) {
       const target = this.world.movers.get(objectId);
@@ -512,6 +545,7 @@ export class AttackLoop {
 
   attackButton(): void {
     if (this.ownIsDead()) return;
+    this.pkTarget = this.focus.targetId;
     if (this.focus.targetId !== null && !this.holdsWand()) this.auto = true;
   }
 
@@ -527,7 +561,7 @@ export class AttackLoop {
     }
     const id = this.focus.targetId;
     if (id === null) return;
-    this.onMoverPressed(id, now, false);
+    this.onMoverPressed(id, now, false, true);
     this.attackButtonHeld = true;
   }
 

@@ -5,6 +5,8 @@
  */
 export interface PacketChannel {
   send(body: Uint8Array): void;
+  /** custom (owner 2026-12-23): the bytes sent that still wait in the browser (a stalled network); left out: not known. */
+  waiting?(): number;
   /** Closes the connection. `onClose` still fires afterwards, with the code the close ended with. */
   close(): void;
   onPacket: (body: Uint8Array) => void;

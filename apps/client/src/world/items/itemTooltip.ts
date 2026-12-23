@@ -41,6 +41,7 @@ import { NeedVis, isVisPet, satisfyNeedVis, visEndAt, visKeepTimeText, visTimeLe
 import type { VisPet } from '../pets/buffPet';
 import { isUltimate, ultimateDestParams } from './ultimateRules';
 import { isExArmor, showsExSlot } from './exArmorRules'; // custom (owner 2026-12-20): Extreme Armor
+import { bindsGear } from './soulStones'; // custom (owner 2026-12-23)
 import { taxApplies } from './tax';
 import { vipPetFeedLine } from '../pets/vipPetFeed';
 import type { TooltipTax } from './tax';
@@ -447,6 +448,8 @@ export function itemTooltip(item: InventoryItem, prop: WebItemProp, data: Toolti
   if (((prop.flag ?? 0) & IP_FLAG_EQUIP_BIND) !== 0) {
     put(`\n${text((flag & FLAG_BINDS) !== 0 ? 'TID_TOOLTIP_EQUIPBIND_AFTER' : 'TID_TOOLTIP_EQUIPBIND_BEFORE')}`, RED);
   }
+  // custom (owner 2026-12-23): a soul-linked stone's bond goes on to the gear
+  if ((flag & FLAG_BINDS) !== 0 && bindsGear(prop.id)) put('\nGear you use this on becomes soul-linked.', RED);
 
   // 5. PutWeapon (:6151-6170)
   if (prop.kind3 !== IK3_SHIELD && prop.handed !== -1) {

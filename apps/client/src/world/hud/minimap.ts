@@ -27,7 +27,11 @@ export function navigatorBig(rank: number | undefined): NavigatorBig | undefined
 export interface NavigatorMarker { id: number; kind: NavigatorKind; name: string; pos: Vec3; goal?: boolean; big?: NavigatorBig }
 /** custom (owner 2026-12-02): a dungeon run's own map (dungeon/dungeonMap.ts): a picture and the world square it covers. */
 export interface NavigatorMap { element: HTMLElement; x0: number; z0: number; x1: number; z1: number }
+/** custom (owner 2026-12-23): an enemy the Arena's Scout shows (`setPings`). */
+export interface NavigatorPing { id: number; pos: Vec3 }
 const WIDTH = 132, HEIGHT = 128;
+/** Room a ping at the map's edge keeps from it: its own half, and at the left the buttons there. */
+const PING_EDGE = 7, PING_EDGE_LEFT = 17;
 /** The window's size (resdata.inc APP_NAVIGATOR 144 x 160); its client area is 12 narrower and 32 lower (frame.ts). */
 const FRAME_WIDTH = 144, FRAME_HEIGHT = 160;
 /**
@@ -90,6 +94,10 @@ export class Minimap {
   private mapWidth = WIDTH;
   private mapHeight = HEIGHT;
   private readonly zoomButtons: HTMLButtonElement[] = [];
+  /** custom (owner 2026-12-23): the Arena's Scout: the enemies pinged now, and whether the window was opened for them. */
+  private pings: readonly NavigatorPing[] = [];
+  private readonly pingDots = new Map<number, HTMLElement>();
+  private openedForPings = false;
   /**
    * custom (owner 2026-12-02, "show the navigation inside dungeon"): a dungeon run's own map, drawn in place of the
    * landscape pictures, with the dots (and their filter) even in an indoor world; null: none (`setDungeonMap`).
@@ -182,6 +190,49 @@ export class Minimap {
     if (this.filterButton.disabled) this.filterMenu.hidden = true;
   }
   get hasDungeonMap(): boolean { return this.dungeonMap !== null; }
+  /**
+   * custom (owner 2026-12-23): the Arena's Scout: the enemies to ping, [] for none. Whatever the filters say; one outside
+   * the map waits at its edge as an arrow pointing there. A closed Navigator opens for them and closes after.
+   */
+  setPings(pings: readonly NavigatorPing[]): void {
+    const were = this.pings.length;
+    this.pings = pings;
+    if (were === 0 && pings.length > 0 && !this.frame.isOpen) {
+      this.open();
+      this.openedForPings = true;
+    } else if (pings.length === 0 && this.openedForPings) {
+      this.openedForPings = false;
+      if (this.frame.isOpen) this.frame.close();
+    }
+  }
+  private drawPings(center: Vec3, meters: number): void {
+    if (this.pings.length === 0 && this.pingDots.size === 0) return;
+    const midX = this.mapWidth / 2, midY = this.mapHeight / 2;
+    for (const { id, pos } of this.pings) {
+      const { x, y } = pointInto(this.point, pos, center, this.zoom, meters, this.mapWidth, this.mapHeight);
+      const dx = x - midX, dy = y - midY;
+      // how far along the line from the own place the map's edge is; under 1: the enemy is past it
+      const to = Math.min((dx < 0 ? midX - PING_EDGE_LEFT : midX - PING_EDGE) / Math.abs(dx), (midY - PING_EDGE) / Math.abs(dy));
+      const off = to < 1;
+      let dot = this.pingDots.get(id);
+      if (dot === undefined) {
+        dot = this.doc.createElement('span');
+        dot.className = 'navigator-ping';
+        dot.dataset.ping = String(id);
+        this.map.append(dot);
+        this.pingDots.set(id, dot);
+      }
+      dot.style.left = `${Math.round(midX + dx * (off ? to : 1))}px`;
+      dot.style.top = `${Math.round(midY + dy * (off ? to : 1))}px`;
+      dot.toggleAttribute('data-off', off);
+      dot.style.setProperty('--turn', `${Math.round(Math.atan2(dx, -dy) * 180 / Math.PI)}deg`);
+    }
+    this.pingDots.forEach((dot, id) => {
+      if (this.pings.some((ping) => ping.id === id)) return;
+      dot.remove();
+      this.pingDots.delete(id);
+    });
+  }
   open(): void { this.frame.open({ x: this.frame.element.parentElement?.clientWidth ?? 0, y: 0 }); }
   toggle(): void { if (this.frame.isOpen) this.frame.close(); else this.open(); }
   update(center: Vec3, heading: number, markers: readonly NavigatorMarker[]): void {
@@ -248,6 +299,7 @@ export class Minimap {
       }
     }
     this.dots.forEach((dot, id) => { if (!shown.has(id)) { dot.remove(); this.dots.delete(id); } });
+    this.drawPings(center, meters); // custom (owner 2026-12-23)
     if (heading !== this.heading) {
       this.heading = heading;
       this.arrow.style.transform = `translate(-50%, -50%) rotate(${heading * 180 / Math.PI}deg)`;

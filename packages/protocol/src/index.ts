@@ -92,6 +92,7 @@ export * from './world/hpLayer';
 export * from './world/runSpeed'; // custom (owner 2026-12-19): another player's run
 export * from './world/petFilterSaved'; // custom (owner 2026-12-03): the Pet Filter per account
 export * from './world/craftCard'; // custom (owner 2026-11-19): Bozman's Craft Card
+export * from './world/craftAccessory'; // custom (owner 2026-12-23): Bozman's Craft Accessory
 export * from './world/partyFinder'; // custom (owner 2026-11-30): public parties and the Party Finder
 export * from './world/guildFinder'; // custom (owner 2026-11-30): public guilds and the Guild Finder
 export * from './world/guildBuff'; // custom (owner 2026-12-15): the guild buffs

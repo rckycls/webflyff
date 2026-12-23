@@ -311,3 +311,19 @@ describe('the item tooltip: an Ultimate weapon\'s set jewels (2026-11-10, jewels
     expect(textOf(itemTooltip(item({ ultimate: [2045] }), sword, DATA, OTHER)).at(-1)).not.toBe('Attack+25');
   });
 });
+
+describe('a soul-linked stone (custom, owner 2026-12-23): the gear it is used on is soul-linked too', () => {
+  const LINE = 'Gear you use this on becomes soul-linked.';
+  const stone = (id: number) => itemProp({ id, name: 'Stone', kind1: 3, kind2: 12, kind3: 30, part: -1 });
+  const linesOf = (id: number, flag?: number) => textOf(itemTooltip(item({ itemId: id, flag }), stone(id), DATA, OTHER));
+
+  it('says so, in red, on a bound Diamond, Obsidian Stone and Transfer Stone', () => {
+    for (const id of [2029, 26970, 20998, 20999]) expect(linesOf(id, 2)).toContain(LINE);
+    expect(lineOf(itemTooltip(item({ itemId: 2029, flag: 2 }), stone(2029), DATA, OTHER), LINE)).toEqual([{ text: LINE, color: 0xff0000 }]);
+  });
+
+  it('says nothing on a free one, nor on another bound item', () => {
+    expect(linesOf(2029)).not.toContain(LINE);
+    expect(linesOf(2030, 2)).not.toContain(LINE);
+  });
+});

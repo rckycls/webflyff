@@ -23,6 +23,7 @@ import type { DuelRequestPacket } from '../world/duel';
 import { readQueryEquipRequestPacket } from '../world/queryEquip';
 import type { QueryEquipRequestPacket } from '../world/queryEquip';
 import { readCraftCardPacket } from '../world/craftCard';
+import { readCraftAccessoryPacket } from '../world/craftAccessory';
 import { readPartyFinderPacket } from '../world/partyFinder';
 import type { PartyFinderPacket } from '../world/partyFinder';
 import { readGuildFinderPacket } from '../world/guildFinder';
@@ -474,6 +475,7 @@ export type WorldPacket =
   | QueryEquipRequestPacket
   // custom (owner 2026-11-19): Bozman's Craft Card (world/craftCard.ts)
   | ({ type: 'craftCard' } & CraftCardRequest)
+  | { type: 'craftAccessory'; npcId: number } // custom (owner 2026-12-23): Bozman's Craft Accessory (world/craftAccessory.ts)
   // custom (owner 2026-11-30): public parties and the Party Finder (world/partyFinder.ts)
   | PartyFinderPacket
   // custom (owner 2026-11-30): public guilds and the Guild Finder (world/guildFinder.ts)
@@ -771,10 +773,12 @@ function decodeClientPacket(r: ArReader): WorldPacket {
     case PacketType.CASE_LIST: case PacketType.CASE_VIEW: case PacketType.CASE_OPEN: // custom (owner 2026-12-19)
       return readCasePacket(packetType, r);
     case PacketType.ARENA_JOIN: case PacketType.ARENA_LEAVE: case PacketType.ARENA_ACCEPT: case PacketType.ARENA_LOADED:
-    case PacketType.ARENA_VOTE: // custom (owner 2026-12-17)
+    case PacketType.ARENA_VOTE: case PacketType.ARENA_RANK: case PacketType.ARENA_VOICE: case PacketType.ARENA_SKILL: case PacketType.ARENA_BUY: // custom (owner 2026-12-17)
       return readArenaPacket(packetType, r);
     case PacketType.CRAFT_CARD: // custom (owner 2026-11-19)
       return readCraftCardPacket(r);
+    case PacketType.CRAFT_ACCESSORY: // custom (owner 2026-12-23)
+      return readCraftAccessoryPacket(r);
     case PacketType.TRANSFORM_ITEM: { // CTransformStuff::Serialize's loading side (pet.cpp:705-718), each part 8 bytes
       const transform = r.i32(), size = r.u32();
       if (size * 8 !== r.remaining()) throw new ProtocolError('Invalid TRANSFORM_ITEM size');

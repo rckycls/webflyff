@@ -88,6 +88,8 @@ export { writeHpLayer } from './hpLayer';
 export { writePetFilterSaved } from './petFilterSaved';
 // custom (owner 2026-11-19): Bozman's Craft Card's answer
 export { writeCraftCard } from './craftCard';
+// custom (owner 2026-12-23): Bozman's Craft Accessory's answer
+export { writeCraftAccessory } from './craftAccessory';
 export { writePartyFinderList, writePartyPublic } from './partyFinder'; // custom (owner 2026-11-30)
 export { writeGuildFinderList } from './guildFinder'; // custom (owner 2026-11-30)
 export { writeGuildBuffState } from './guildBuff'; // custom (owner 2026-12-15)
@@ -96,7 +98,7 @@ export { writeAssistState } from './assist'; // custom (owner 2026-12-02)
 export { writeHideSeekState } from './hideSeek'; // custom (owner 2026-12-07)
 export { writeXmasState } from './xmas'; // custom (owner 2026-12-12/13)
 export { writeCaseList, writeCaseState } from './cases'; // custom (owner 2026-12-19): case opening
-export { writeArenaChat, writeArenaLock, writeArenaMoving, writeArenaPrompt, writeArenaQueue, writeArenaResult, writeArenaState, writeArenaTeams, writeArenaVote } from './arena'; // custom (owner 2026-12-17): Arena 6v6
+export { writeArenaChat, writeArenaLadder, writeArenaLock, writeArenaMoving, writeArenaPings, writeArenaPrompt, writeArenaQueue, writeArenaResult, writeArenaRoster, writeArenaSkill, writeArenaState, writeArenaTeams, writeArenaVoice, writeArenaVote } from './arena'; // custom (owner 2026-12-17): Arena 6v6
 export { writeDungeonChestOffer, writeDungeonChestPeek, writeDungeonChestResult, writeDungeonGoal, writeDungeonList, writeDungeonReady, writeDungeonRun } from './dungeon'; // custom (owner 2026-12-01)
 export { DARK_IVILLIS_DIFFICULTIES, writeDungeonBoss } from './dungeon'; // custom (owner 2026-12-06): Dark Ivillis
 export { writeDungeonLoot } from './dungeon'; // custom (owner 2026-12-08): the chest loot line

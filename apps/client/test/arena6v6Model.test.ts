@@ -1,22 +1,32 @@
 // custom (owner 2026-12-17): Arena 6v6's words and rules in the client (world/arena/arenaModel.ts).
 import { describe, expect, it } from 'vitest';
-import type { ArenaQueue, ArenaResult, ArenaState } from '@flyffweb/protocol';
+import type { ArenaLadder, ArenaQueue, ArenaResult, ArenaState } from '@flyffweb/protocol';
 import {
-  ARENA_GREEN, ARENA_RED, arenaNameColor, clampSpeed, nameColor, queueText, resultText, scoreboardModel,
+  ARENA_GREEN, ARENA_RED, arenaNameColor, arenaTier, clampSpeed, ladderLine, nameColor, queueStateNow, queueText, rankText, resultText, scoreboardModel, shopLines,
 } from '../src/world/arena/arenaModel';
 
 const LIVE: ArenaState = { phase: 'live', myTeam: 0, score: [0, 0], swapped: false, sincePhaseMs: 0, sinceLiveMs: 0 };
 
 describe('scoreboardModel', () => {
-  it('shows PREPARING 12 at 18 s into the preparation', () => {
+  it('counts 12 down at 18 s into the preparation, with the own team and the target under it', () => {
     const m = scoreboardModel({ ...LIVE, phase: 'prep', sincePhaseMs: 15_000 }, 3_000)!;
-    expect(m.clock).toBe('PREPARING 12');
+    expect([m.clock, m.sub]).toEqual(['00:12', 'Preparing · you are Team A\nFirst to 30 kills · limit 15:00']);
     expect(m.warn).toBe(false);
+    expect(scoreboardModel({ ...LIVE, phase: 'prep', myTeam: 1 }, 0)!.sub).toContain('you are Team B');
   });
 
-  it('shows 04:32 272 s after the live start, Team A left and Team B right, the target line under', () => {
+  it('shows 04:32 272 s after the live start, Team A left and Team B right, no line under it', () => {
     const m = scoreboardModel({ ...LIVE, score: [12, 9], sinceLiveMs: 270_000 }, 2_000)!;
-    expect(m).toEqual({ left: 'TEAM A  12', right: '9  TEAM B', clock: '04:32', sub: 'first to 30 kills · limit 15:00', warn: false });
+    expect(m).toEqual({
+      sides: [{ name: 'TEAM A', own: true, kills: 12, part: 0.4 }, { name: 'TEAM B', own: false, kills: 9, part: 0.3 }],
+      clock: '04:32', sub: '', warn: false,
+    });
+  });
+
+  it('marks the own side wherever it stands, and fills a side no further than the target', () => {
+    const m = scoreboardModel({ ...LIVE, myTeam: 1, score: [31, 15] }, 0)!;
+    expect(m.sides.map((s) => s.own)).toEqual([false, true]);
+    expect(m.sides.map((s) => s.part)).toEqual([1, 0.5]);
   });
 
   it('turns red at 1:30 with 0-0 and says when the forfeit vote opens', () => {
@@ -34,14 +44,14 @@ describe('scoreboardModel', () => {
   });
 
   it('waits for the players while loading, says FINAL once ended, and shows nothing out of a match', () => {
-    expect(scoreboardModel({ ...LIVE, phase: 'loading' }, 0)!.clock).toBe('WAITING');
+    expect(scoreboardModel({ ...LIVE, phase: 'loading' }, 0)!.clock).toBe('00:00');
     expect(scoreboardModel({ ...LIVE, phase: 'loading' }, 0)!.sub).toBe('Waiting for players…');
     expect(scoreboardModel({ ...LIVE, phase: 'ended', score: [30, 21] }, 0)!.clock).toBe('FINAL');
     expect(scoreboardModel({ ...LIVE, phase: 'none' }, 0)).toBeNull();
   });
 
   it('never counts the preparation below 0', () => {
-    expect(scoreboardModel({ ...LIVE, phase: 'prep', sincePhaseMs: 40_000 }, 0)!.clock).toBe('PREPARING 0');
+    expect(scoreboardModel({ ...LIVE, phase: 'prep', sincePhaseMs: 40_000 }, 0)!.clock).toBe('00:00');
   });
 });
 
@@ -76,16 +86,73 @@ describe('the window lines', () => {
     expect(queueText(q, 4_000)).toBe('Queue: searching... 0:34');
     expect(queueText({ ...q, state: 'out' }, 4_000)).toBe('Queue: not in the queue');
     expect(queueText({ ...q, state: 'barred', seconds: 300 }, 61_000)).toBe('Queue: barred for 3:59 (you left a match)');
-    expect(queueText({ ...q, state: 'barred', seconds: 3 }, 9_000)).toBe('Queue: barred for 0:00 (you left a match)');
+  });
+
+  it('the bar is over once its seconds are: out of the queue again, with no word from the World', () => {
+    const q: ArenaQueue = { state: 'barred', seconds: 3, rank: 120, wins: 14, losses: 9 };
+    expect(queueStateNow(q, 2_999)).toBe('barred');
+    expect(queueStateNow(q, 3_000)).toBe('out');
+    expect(queueText(q, 9_000)).toBe('Queue: not in the queue');
+    expect(queueStateNow({ ...q, state: 'searching' }, 9_000)).toBe('searching');
   });
 
   it('the result line, from my side', () => {
     const win: ArenaResult = { end: 'win', winner: 0, delta: 18, newRank: 138 };
-    expect(resultText(win, 0)).toBe('Victory! Rank +18 (now 138)');
-    expect(resultText({ end: 'win', winner: 1, delta: -18, newRank: 102 }, 0)).toBe('Defeat. Rank -18 (now 102)');
+    expect(resultText(win, 0)).toBe('Victory! Rank +18 (now 138, Bronze)');
+    expect(resultText({ end: 'win', winner: 1, delta: -18, newRank: 102 }, 0)).toBe('Defeat. Rank -18 (now 102, Bronze)');
     expect(resultText({ end: 'draw', winner: -1, delta: 0, newRank: 120 }, 0)).toBe('Draw: no rank change.');
     expect(resultText({ end: 'forfeit', winner: -1, delta: 0, newRank: 120 }, 1)).toBe('The match was forfeited: no rank change.');
     expect(resultText({ end: 'cancel', winner: -1, delta: 0, newRank: 120 }, 1)).toBe('The match was cancelled: no rank change.');
-    expect(resultText({ end: 'win', winner: 1, delta: -20, newRank: 0 }, 0, true)).toBe('You left the match: Rank -20 (now 0)');
+    // the World's result with no end yet: this player left, the match goes on
+    expect(resultText({ end: 'none', winner: -1, delta: -20, newRank: 0 }, 0)).toBe('You left the match: Rank -20 (now 0)');
+    expect(resultText({ end: 'none', winner: -1, delta: 0, newRank: 0 }, 0)).toBe('You left the match.'); // a GM test match
+  });
+});
+
+describe('the ladder (custom, owner 2026-12-23)', () => {
+  const LADDER: ArenaLadder = {
+    news: 'now', gain: { match: 0, firstWin: 0, tier: 0 }, item: 0, open: true, points: 470, weekPoints: 480, weekCap: 1500,
+    weekMatches: 7, bonusMatches: 10, tierBonus: 60, firstWin: 80,
+    offers: [{ item: 26970, num: 1, price: 150, limit: 1, bought: 0 }, { item: 2029, num: 3, price: 100, limit: 1, bought: 1 }],
+  };
+  const name = (id: number) => (id === 26970 ? 'Obsidian Stone' : 'Diamond');
+
+  it('the tiers start where the server has them (ArenaRules.h ArenaTierOf)', () => {
+    const at = (rank: number) => arenaTier(rank).name;
+    expect([0, 99, 100, 399, 400, 699, 700, 999, 1000, 1299, 1300, 5000].map(at)).toEqual([
+      'Unranked', 'Unranked', 'Bronze', 'Bronze', 'Silver', 'Silver', 'Gold', 'Gold', 'Platinum', 'Platinum', 'Diamond', 'Diamond',
+    ]);
+  });
+
+  it('the rank line: the tier, the rank, and the way to the next', () => {
+    expect(rankText(420)).toBe('Silver · rank 420 (280 to Gold)');
+    expect(rankText(0)).toBe('Unranked · rank 0 (100 to Bronze)');
+    expect(rankText(1350)).toBe('Diamond · rank 1350');
+  });
+
+  it('the shop\'s lines: the points, the week, the first win, the weekly bonus', () => {
+    expect(shopLines(LADDER, 420)).toEqual(['This week: 480 of 1,500', 'First win today: +80', 'Silver bonus: +60 at 10 matches (7 so far)']);
+    const had: ArenaLadder = { ...LADDER, firstWin: 0, tierBonus: 0, weekMatches: 12 };
+    expect(shopLines(had, 420)).toEqual(['This week: 480 of 1,500', 'First win today: done', 'Silver bonus: done this week']);
+    // unranked: no bonus to have, so say how to get one
+    expect(shopLines({ ...LADDER, tierBonus: 0 }, 40)[2]).toBe('Weekly bonus: from Bronze (rank 100)');
+  });
+
+  it('what a match paid, and why nothing', () => {
+    const paid = (match: number, firstWin: number, tier: number) => ladderLine({ ...LADDER, news: 'paid', gain: { match, firstWin, tier } }, name);
+    expect(paid(20, 0, 0)).toBe('+20 Arena Points.');
+    expect(paid(30, 80, 0)).toBe('+110 Arena Points: match 30, first win today 80.');
+    expect(paid(30, 80, 60)).toBe('+170 Arena Points: match 30, first win today 80, weekly bonus 60.');
+    expect(paid(0, 0, 0)).toBe('No Arena Points: you have this week\'s 1,500 already.');
+  });
+
+  it('what became of a purchase; the World\'s plain numbers say nothing', () => {
+    const line = (news: ArenaLadder['news'], item: number) => ladderLine({ ...LADDER, news, item }, name);
+    expect(line('now', 0)).toBeNull();
+    expect(line('bought', 26970)).toBe('You bought Obsidian Stone.');
+    expect(line('bought', 2029)).toBe('You bought Diamond x3.');
+    expect(line('limit', 26970)).toBe('You have bought this week\'s Obsidian Stone. It is back on Monday.');
+    expect(line('short', 26970)).toBe('You do not have enough Arena Points.');
+    expect(line('failed', 26970)).toBe('The purchase did not go through. Try again later.');
   });
 });

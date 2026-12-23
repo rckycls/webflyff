@@ -2,15 +2,15 @@
 // outer repo patches/2026-12-17-arena.patch), and the World's ARENA_* snapshots as CUser::AddArena* writes them.
 import { describe, expect, it } from 'vitest';
 import {
-  encodeBundle, writeArenaChat, writeArenaLock, writeArenaMoving, writeArenaPrompt, writeArenaQueue, writeArenaResult,
+  encodeBundle, writeArenaLadder, writeArenaPings, writeArenaRoster, writeArenaSkill, writeArenaVoice, writeArenaChat, writeArenaLock, writeArenaMoving, writeArenaPrompt, writeArenaQueue, writeArenaResult,
   writeArenaState, writeArenaTeams, writeArenaVote,
 } from '@flyffweb/testkit';
 import type { ScriptMessage } from '@flyffweb/testkit';
 import {
   ArenaMessageType, PacketType, WORLD_READERS, decodeWorldPacket, encodeArenaAccept, encodeArenaJoin, encodeArenaLeave,
-  encodeArenaLoaded, encodeArenaVote, readBundle,
+  encodeArenaBuy, encodeArenaLoaded, encodeArenaRank, encodeArenaSkill, encodeArenaVoice, encodeArenaVote, readBundle,
 } from '../src';
-import type { ArenaChat, ArenaMoving, ArenaPrompt, ArenaQueue, ArenaResult, ArenaState, ArenaTeams } from '../src';
+import type { ArenaChat, ArenaLadder, ArenaMoving, ArenaPings, ArenaPrompt, ArenaQueue, ArenaResult, ArenaRoster, ArenaSkill, ArenaState, ArenaTeams } from '../src';
 
 const PLAYER = 9;
 
@@ -34,20 +34,26 @@ describe('the Arena 6v6 packets (custom, owner 2026-12-17)', () => {
     expect(PacketType.ARENA_ACCEPT).toBe(0x8fff020a);
     expect(PacketType.ARENA_LOADED).toBe(0x8fff020b);
     expect(PacketType.ARENA_VOTE).toBe(0x8fff020e);
+    expect(PacketType.ARENA_RANK).toBe(0x8fff020f);
+    expect(PacketType.ARENA_VOICE).toBe(0x8fff0215);
+    expect(PacketType.ARENA_SKILL).toBe(0x8fff0216);
+    expect(PacketType.ARENA_BUY).toBe(0x8fff0217);
     expect(ArenaMessageType).toEqual({
       ARENA_MOVING: 0x9a30, ARENA_STATE: 0x9a31, ARENA_VOTE: 0x9a32, ARENA_LOCK: 0x9a33,
       ARENA_PROMPT: 0x9a34, ARENA_QUEUE: 0x9a35, ARENA_RESULT: 0x9a36, ARENA_CHAT: 0x9a37,
-      ARENA_TEAMS: 0x9a38,
+      ARENA_TEAMS: 0x9a38, ARENA_ROSTER: 0x9a39, ARENA_VOICE: 0x9a3a, ARENA_SKILL: 0x9a3b, ARENA_PINGS: 0x9a3c, ARENA_LADDER: 0x9a3d,
     });
   });
 
-  it('join, leave and loaded are bare; accept and vote carry one byte', () => {
+  it('join, leave, loaded and rank are bare; accept and vote carry one byte', () => {
     const join = encodeArenaJoin();
     expect(join.length).toBe(4 + 4);
     expect([...join.slice(4, 8)]).toEqual([0x08, 0x02, 0xff, 0x8f]);
     expect(decodeWorldPacket(join)).toEqual({ type: 'arenaJoin' });
     expect(decodeWorldPacket(encodeArenaLeave())).toEqual({ type: 'arenaLeave' });
     expect(decodeWorldPacket(encodeArenaLoaded())).toEqual({ type: 'arenaLoaded' });
+    expect(encodeArenaRank().length).toBe(4 + 4);
+    expect(decodeWorldPacket(encodeArenaRank())).toEqual({ type: 'arenaRank' });
 
     const accept = encodeArenaAccept(true);
     expect([...accept.slice(8)]).toEqual([1]);
@@ -118,5 +124,63 @@ describe('the Arena 6v6 packets (custom, owner 2026-12-17)', () => {
     expect([...fields.slice(0, 6)]).toEqual([2, 0x71, 0x11, 0x01, 0x00, 0]);
     expect(one(writeArenaTeams(PLAYER, t))).toEqual({ type: 'arenaTeams', ...t });
     expect(one(writeArenaTeams(PLAYER, { teams: [] }))).toEqual({ type: 'arenaTeams', teams: [] });
+  });
+
+  it('roster (owner 2026-12-23): BYTE count, then u32 player, BYTE status, int hp, int max, WORD kills, WORD deaths, the name', () => {
+    const roster: ArenaRoster = { members: [
+      { playerId: 70001, status: 'here', hp: 8123, hpMax: 90_000, kills: 4, deaths: 300, name: 'Blouflash' },
+      { playerId: 70002, status: 'dead', hp: 0, hpMax: 12_000, kills: 0, deaths: 1, name: 'Ally' },
+      { playerId: 70003, status: 'away', hp: 0, hpMax: 0, kills: 0, deaths: 0, name: 'Far' },
+      { playerId: 70004, status: 'left', hp: 0, hpMax: 0, kills: 0, deaths: 0, name: 'Gone' },
+    ] };
+    const fields = writeArenaRoster(PLAYER, { members: [roster.members[0]!] }).fields;
+    expect([...fields.slice(0, 18)]).toEqual([1, 0x71, 0x11, 1, 0, 0, 0xbb, 0x1f, 0, 0, 0x90, 0x5f, 1, 0, 4, 0, 0x2c, 1]);
+    expect(one(writeArenaRoster(PLAYER, roster))).toEqual({ type: 'arenaRoster', ...roster });
+  });
+
+  it('voice (owner 2026-12-23): WORD size and the sound up; the teammate, WORD size and the sound down', () => {
+    const sound = Uint8Array.from([1, 2, 250]);
+    const packet = encodeArenaVoice(sound);
+    expect([...packet.slice(4)]).toEqual([0x15, 0x02, 0xff, 0x8f, 3, 0, 1, 2, 250]);
+    expect(decodeWorldPacket(packet)).toEqual({ type: 'arenaVoice', sound });
+    const down = writeArenaVoice(PLAYER, { playerId: 70002, sound });
+    expect([...down.fields]).toEqual([0x72, 0x11, 1, 0, 3, 0, 1, 2, 250]);
+    expect(one(down)).toEqual({ type: 'arenaVoice', playerId: 70002, sound });
+  });
+
+  it('skills (owner 2026-12-23): BYTE skill up; its cooldown and its user, and the enemies on the map, down', () => {
+    const packet = encodeArenaSkill(1);
+    expect([...packet.slice(4)]).toEqual([0x16, 0x02, 0xff, 0x8f, 1]);
+    expect(decodeWorldPacket(packet)).toEqual({ type: 'arenaSkill', skill: 1 });
+    expect([ArenaMessageType.ARENA_SKILL, ArenaMessageType.ARENA_PINGS]).toEqual([0x9a3b, 0x9a3c]);
+    const used: ArenaSkill = { skill: 1, leftMs: 180_000, coolMs: 180_000, by: 'Ally' };
+    expect([...writeArenaSkill(PLAYER, used).fields.slice(0, 9)]).toEqual([1, 0x20, 0xbf, 2, 0, 0x20, 0xbf, 2, 0]);
+    expect(one(writeArenaSkill(PLAYER, used))).toEqual({ type: 'arenaSkill', ...used });
+    const pings: ArenaPings = { leftMs: 3_000, enemies: [{ playerId: 70002, x: 566.5, z: 1040.25 }, { playerId: 70003, x: -1, z: 0 }] };
+    const fields = writeArenaPings(PLAYER, pings).fields;
+    expect(fields.length).toBe(4 + 1 + 2 * 12);
+    expect([...fields.slice(0, 9)]).toEqual([0xb8, 0x0b, 0, 0, 2, 0x72, 0x11, 1, 0]);
+    expect(one(writeArenaPings(PLAYER, pings))).toEqual({ type: 'arenaPings', ...pings });
+    expect(one(writeArenaPings(PLAYER, { leftMs: 1, enemies: [] }))).toEqual({ type: 'arenaPings', leftMs: 1, enemies: [] });
+  });
+
+  it('ladder (owner 2026-12-23): DWORD item and int price up; the points, the week and the offers down', () => {
+    const packet = encodeArenaBuy(26970, 150);
+    expect([...packet.slice(4)]).toEqual([0x17, 0x02, 0xff, 0x8f, 0x5a, 0x69, 0, 0, 150, 0, 0, 0]);
+    expect(decodeWorldPacket(packet)).toEqual({ type: 'arenaBuy', item: 26970, price: 150 });
+    const ladder: ArenaLadder = {
+      news: 'paid', gain: { match: 30, firstWin: 80, tier: 60 }, item: 0, open: true, points: 470, weekPoints: 480, weekCap: 1500,
+      weekMatches: 10, bonusMatches: 10, tierBonus: 0, firstWin: 0,
+      offers: [{ item: 26970, num: 1, price: 150, limit: 1, bought: 1 }, { item: 2029, num: 3, price: 100, limit: 1, bought: 0 }],
+    };
+    const fields = writeArenaLadder(PLAYER, ladder).fields;
+    expect(fields.length).toBe(1 + 3 * 4 + 4 + 1 + 7 * 4 + 1 + 2 * 20);
+    expect([...fields.slice(0, 13)]).toEqual([1, 30, 0, 0, 0, 80, 0, 0, 0, 60, 0, 0, 0]);
+    expect([...fields.slice(17, 22)]).toEqual([1, 0xd6, 1, 0, 0]);
+    expect(one(writeArenaLadder(PLAYER, ladder))).toEqual({ type: 'arenaLadder', ...ladder });
+    const closed: ArenaLadder = { ...ladder, news: 'failed', item: 2029, open: false, offers: [] };
+    expect(one(writeArenaLadder(PLAYER, closed))).toEqual({ type: 'arenaLadder', ...closed });
+    for (const news of ['now', 'bought', 'limit', 'short'] as const)
+      expect(one(writeArenaLadder(PLAYER, { ...ladder, news }))).toEqual({ type: 'arenaLadder', ...ladder, news });
   });
 });

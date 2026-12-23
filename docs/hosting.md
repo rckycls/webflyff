@@ -420,7 +420,7 @@ Paste this, with your own site address and your own `FlyffWeb` path. In a Caddyf
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"
-		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Permissions-Policy "camera=(), microphone=(self), geolocation=()"
 		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' wss://{host}; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 	}
 }
@@ -503,7 +503,7 @@ What it does:
 - Everything else is read from `FlyffWeb\apps\client\dist`: the home page, `/sign-up/`, the game at `/play/`, and their files under `/client/`. `/play` and `/sign-up` without the slash find their page too (`try_files {path} {path}/index.html`). A path with no page or file behind it gets the "Page not found" page, `404.html`, with the status 404 (`handle_errors 404`; it needs Caddy 2.8 or newer). Old bookmarks of the game at `/` now land on the home page, whose **Play** button leads to `/play/`.
 - `(site-headers)` is the set of security headers every answer gets, error pages included (`import site-headers`). They are the same as `apps/client/siteHeaders.ts`, which the automated tests run the game under; a test checks this guide carries them word for word:
   - `Strict-Transport-Security`: browsers use only HTTPS for the site for a year (Caddy already sends `http://` to `https://`).
-  - `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`: no guessing of file types, no full addresses sent to other sites, no camera, microphone or location.
+  - `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`: no guessing of file types, no full addresses sent to other sites, no camera or location, and the microphone only for this site (the Arena's open mic; the browser still asks the player).
   - `Content-Security-Policy`: the pages may run only the site's own scripts (no inline script), connect only to the site and its gateway (`wss://{host}`, which Caddy fills in with the site's name), and cannot be shown inside another site's frame. Two sources the game needs: `'wasm-unsafe-eval'` for the texture decoder, which is WebAssembly, and `'unsafe-eval'` because that decoder's glue code builds functions from strings in its worker; without it no world loads. `'unsafe-inline'` in `style-src` is for the inline styles the pages and the game set.
 
 Save it as **`Caddyfile` with no `.txt` at the end**: `dir C:\caddy` must list `Caddyfile`, not `Caddyfile.txt`.

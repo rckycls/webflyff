@@ -66,6 +66,8 @@ export const OPEN_WINDOW_MARKS: readonly OpenWindowMark[] = [
   { name: 'item-dir', selector: '.hud-item-dir:not([hidden])' },
   // custom (owner 2026-12-02): the daily dungeon's goal list shown (the phone's quest tracker makes way for it)
   { name: 'dungeon-goals', selector: '.hud-dungeon-goals:not([hidden])' },
+  // custom (owner 2026-12-23): the Arena's team, in the same place
+  { name: 'arena-team', selector: '.hud-arena-team:not([hidden])' },
   // custom (owner 2026-12-15): the grade's screen: a phone's Jump and quick slots, under its icons, stand aside
   { name: 'dungeon-grade', selector: '.hud-dungeon-grade:not([hidden])' },
 ];

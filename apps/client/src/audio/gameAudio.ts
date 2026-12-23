@@ -189,6 +189,11 @@ export class GameAudio {
     this.player.dispose();
   }
 
+  /** custom (owner 2026-12-23): where the Arena's voices are played (world/arena/arenaVoice.ts); null before the first tap. */
+  get output(): AudioContext | null {
+    return this.context;
+  }
+
   private unlock(): void {
     if (this.context === null && !this.unlocked) {
       try {

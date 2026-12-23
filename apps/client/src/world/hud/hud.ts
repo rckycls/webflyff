@@ -57,6 +57,11 @@ export class Hud {
    * TID_GAME_DEATH (`CDPClient::OnMoverDeath`, `Neuz/DPClient.cpp:2045-2052`, `__JEFF_11_4`).
    */
   inArena: () => boolean = () => false;
+  /**
+   * custom (owner 2026-12-23): in an Arena 6v6 match a death has no line here: nobody goes back to Lodestar, the match
+   * brings its players back and says so (`Arena6v6Hud.ownDeath`).
+   */
+  inMatch: () => boolean = () => false;
 
   constructor(
     private readonly doc: Document,
@@ -109,7 +114,7 @@ export class Hud {
           if (event.chatLine) this.line('TID_GAME_RECCURENCE');
           break;
         case 'died':
-          this.line(this.inArena() ? 'TID_GAME_DEATH_ARENA' : 'TID_GAME_DEATH');
+          if (!this.inMatch()) this.line(this.inArena() ? 'TID_GAME_DEATH_ARENA' : 'TID_GAME_DEATH');
           break;
         case 'pet': // pets R1: the own pet named (OnSetPetName, DPClient.cpp:18465)
           if (event.change.kind === 'named') this.line('TID_GAME_NAME_PET_S00');

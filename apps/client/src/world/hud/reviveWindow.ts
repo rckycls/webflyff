@@ -62,6 +62,11 @@ export class ReviveWindow {
    * `m_nGuildCombatState == 1` (`OnMoverDeath`, DPClient.cpp:2043-2045).
    */
   instantRevive: () => boolean = () => false;
+  /**
+   * custom (owner 2026-12-22): Arena 6v6: in a match the World brings its players back itself (5 s, in the own base) and
+   * refuses every other way, so no window comes, from the death or from Escape.
+   */
+  matchRespawns: () => boolean = () => false;
   readonly frame: WindowFrame;
   readonly modal: ModalBackdrop;
 
@@ -111,7 +116,7 @@ export class ReviveWindow {
    * :12247-12251), unless it is open (`m_pWndRevival == NULL`, DPClient.cpp:2062, WndManager.cpp:3313).
    */
   open(): void {
-    if (this.isOpen) return;
+    if (this.isOpen || this.matchRespawns()) return;
     const width = this.modal.layerWidth;
     this.modal.show();
     this.frame.open({ x: Math.trunc((width - WIDTH) / 2), y: TOP });
@@ -120,13 +125,17 @@ export class ReviveWindow {
   /**
    * What the own events open: the own death (`OnMoverDeath`, DPClient.cpp:2060-2072). 2026-12-02 (resurrection-confirm):
    * and close: the own rising from a Resurrection (`OnResurrection`, DPClient.cpp:3339-3342: `m_pWndRevival->Destroy()`).
+   * custom (owner 2026-12-22): and from any other revival: the World may bring a player back with no button pressed
+   * (Arena 6v6), and the open window would hold the controls. In the order they came: a death after it opens it again.
    */
   play(events: readonly OwnEvent[]): void {
-    if (events.some((event) => event.kind === 'died')) {
-      if (this.instantRevive()) this.onLodestar();
-      else this.open();
+    for (const event of events) {
+      if (event.kind === 'revived') this.close();
+      else if (event.kind === 'died') {
+        if (this.instantRevive()) this.onLodestar();
+        else this.open();
+      }
     }
-    if (events.some((event) => event.kind === 'revived' && event.resurrection === true)) this.close();
   }
 
   /** 2026-12-02 (resurrection-confirm): closes it with nothing sent (`Destroy()`), if it is open. */

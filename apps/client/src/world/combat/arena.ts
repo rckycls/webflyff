@@ -9,7 +9,7 @@
 //
 // EVE_18 comes from the `18` line of `Program/WorldServer.ini` (`WorldServer.cpp:540-544`) in SNAPSHOTTYPE_FLYFF_EVENT
 // (`CDPClient::OnFlyffEvent`, `Neuz/DPClient.cpp:6183-6190`), which the browser does not read: the owner's ini has the
-// line, so it is taken as on. `EVE_PK` (`//PK`) is off there: no PK anywhere.
+// line, so it is taken as on. `EVE_PK` (`PK`) is on in the PK channel's World only (combat/pk.ts).
 //
 // research: docs/superpowers/specs/2026-11-10-arena-tower-research.md §3.
 

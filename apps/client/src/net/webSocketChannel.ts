@@ -28,6 +28,7 @@ export function openWebSocketChannel(gatewayUrl: string): OpenChannel {
       send(body) {
         if (socket.readyState === WebSocket.OPEN) socket.send(body.slice());
       },
+      waiting: () => socket.bufferedAmount,
       close() {
         inUse.delete(number);
         socket.close();

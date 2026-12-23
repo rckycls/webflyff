@@ -37,6 +37,9 @@ it('loads the item list from the converted data, without nameless items, with th
     ...Array.from({ length: 24 }, (_, i) => 20530 + i),
     // and the 13 Iced Vampire weapons
     ...Array.from({ length: 13 }, (_, i) => 20554 + i),
+    // custom (owner 2026-12-23): and the 12 Aurora accessories
+    ...Array.from({ length: 12 }, (_, i) => 20600 + i),
+    20612, 20613, 20614, // and their pieces
     // and the eight jobs' Aurora sets, ten ids each
     ...Array.from({ length: 80 }, (_, i) => 20650 + i),
     // and the White Christmas Rudolf set, ten ids

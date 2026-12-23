@@ -652,6 +652,21 @@ describe('custom (owner 2026-11-19): the Craft Card among the item NPC windows',
   });
 });
 
+describe('custom (owner 2026-12-23): Craft Accessory among the item NPC windows', () => {
+  it('opens for Bozman without the bag, leaves the bag presses alone, sends through the host, and closes with the others', () => {
+    const r = rig(true); // a phone
+    r.own.inventory!.set(20, { objectId: 20, itemId: 20280, count: 10 });
+    r.own.inventory!.set(21, { objectId: 21, itemId: 20612, count: 10 });
+    expect(r.windows.craftAccessory.openAt(0x3001)).toBe(true);
+    expect(r.bagOpened()).toBe(false);
+    expect(r.windows.take(12)).toBe('pass'); // a potion is used as ever
+    r.layer.querySelector<HTMLButtonElement>('.hud-craft-accessory [data-craft="craft"]')!.click();
+    expect(r.sent).toEqual([{ type: 'craftAccessory', npcId: 0x3001, kind: 0 }]);
+    r.windows.dismiss(); // the player moved
+    expect(r.windows.isOpen).toBe(false);
+  });
+});
+
 describe('the Hero skill level-up (CWndHeroSkillUp, 2026-11-30)', () => {
   /** The rig's Ruby (10, two) and Topaz (11), and a Diamond (14), an Emerald (15) and a Sapphire (16). */
   function heroRig(mobile = false) {

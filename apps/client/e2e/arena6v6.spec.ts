@@ -62,7 +62,7 @@ test('Arena 6v6: the window, Join Queue, the match found, Accept, the lock and t
   await press(win.locator('[data-arena="join"]'));
   await expect.poll(() => sentOf(gateway, PacketType.ARENA_JOIN).length, ON_FRAMES).toBe(1);
   gateway.pushCache(script.later([writeArenaQueue(SELF_ID, { state: 'searching', seconds: 0, rank: 120, wins: 14, losses: 9 })]));
-  await expect(win).toContainText('Your rank: 120', ON_FRAMES);
+  await expect(win).toContainText('Bronze · rank 120 (280 to Silver)', ON_FRAMES);
   await expect(win).toContainText(/Queue: searching\.\.\. 0:0\d/);
   await expect(win.locator('[data-arena="join"]')).toBeDisabled();
   await shot('2-searching');
@@ -91,11 +91,11 @@ test('Arena 6v6: the window, Join Queue, the match found, Accept, the lock and t
     writeArenaState(SELF_ID, { phase: 'live', myTeam: 0, score: [3, 2], swapped: false, sincePhaseMs: 0, sinceLiveMs: 272_000 }),
   ]));
   await expect(board.locator('.hud-arena-score')).toBeVisible(ON_FRAMES);
-  await expect(board.locator('[data-side="0"]')).toHaveText('TEAM A  3');
-  await expect(board.locator('[data-side="1"]')).toHaveText('2  TEAM B');
+  await expect(board.locator('.arena-side-name')).toHaveText(['TEAM A', 'TEAM B']);
+  await expect(board.locator('.arena-side-kills')).toHaveText(['3', '2']);
   await expect(board.locator('.hud-arena-clock')).toHaveText(/^04:3\d$/);
-  await expect(board.locator('.hud-arena-sub')).toHaveText('first to 30 kills · limit 15:00');
-  await expect(board.locator('[data-side="0"]')).toHaveClass(/is-own/);
+  await expect(board.locator('.hud-arena-sub')).toBeHidden();
+  await expect(board.locator('.hud-arena-side[data-side="0"]')).toHaveClass(/is-own/);
   await expectOnScreen(page, board);
   const box = (await board.boundingBox())!;
   const middle = page.viewportSize()!.width / 2;

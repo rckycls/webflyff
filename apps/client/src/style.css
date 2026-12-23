@@ -4063,6 +4063,46 @@ html[data-turned] .hud-on-top[popover] {
 .hud-craft-card .craft-card-result-row { display: flex; align-items: center; gap: 6px; }
 .hud-craft-card .craft-card-result-icon { position: relative; flex: none; width: 32px; height: 32px; }
 .hud-craft-card .craft-card-result-icon .hud-res-slot { position: absolute; left: 0; top: 0; }
+/* custom (owner 2026-12-23): Bozman's Craft Accessory (items/craftAccessoryWindow.ts), in the Craft Card's look: the two materials with
+   how many the bag has, the chance, and at the right the 12 accessories, the one just made in a gold frame */
+.hud-craft-accessory [data-control="WIDC_KINDS"] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.hud-craft-accessory .craft-accessory-kind {
+  box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; height: 66px; margin: 0;
+  padding: 2px 0; border: 1px solid #b9b0a4; border-radius: 5px; background: #ffffffb0; color: #000000; font: bold 11px/13px Verdana, Tahoma, sans-serif;
+  white-space: nowrap; cursor: pointer;
+}
+.hud-craft-accessory .craft-accessory-kind[aria-checked='true'] { border-color: #e0a020; background: #fff3c4; box-shadow: 0 0 0 1px #e0a020; }
+.hud-craft-accessory .craft-accessory-kind-icon { position: relative; width: 32px; height: 32px; }
+.hud-craft-accessory .craft-accessory-kind-icon .hud-res-slot { position: absolute; left: 0; top: 0; }
+.hud-craft-accessory :is([data-control="WIDC_ST_STONE"], [data-control="WIDC_INFO"]) {
+  display: flex; flex-direction: column; justify-content: center; gap: 2px; color: #000000; font: 12px/15px Verdana, Tahoma, sans-serif;
+}
+.hud-craft-accessory .craft-accessory-count { font-weight: bold; color: #b02a2a; }
+.hud-craft-accessory .craft-accessory-count[data-enough='true'] { color: #1d7d1d; }
+.hud-craft-accessory .craft-card-chance { color: #2e70a9; font-weight: bold; }
+.hud-craft-accessory [data-control="WIDC_ACTIONS"] { display: flex; align-items: center; }
+.hud-craft-accessory .auto-word {
+  box-sizing: border-box; min-width: 72px; height: 22px; padding: 0 6px; border: 1px solid #a3a3a3; border-radius: 5px;
+  background: linear-gradient(#ffffff, #f6f6f6 45%, #e1e1e1 55%, #f3f3f3); box-shadow: inset 0 1px 0 #ffffff, 0 1px 1px #00000033;
+  color: #ffffff; font: bold 11px/20px Verdana, Tahoma, sans-serif; white-space: nowrap; cursor: pointer;
+  text-shadow: 1px 0 #7d7d7d, -1px 0 #7d7d7d, 0 1px #7d7d7d, 0 -1px #7d7d7d, 1px 1px #7d7d7d;
+}
+.hud-craft-accessory .auto-word:active:not(:disabled) { background: linear-gradient(#e9e9e9, #dadada); }
+.hud-craft-accessory .auto-word:disabled { opacity: 0.5; cursor: default; }
+.hud-craft-accessory .craft-card-result {
+  position: absolute; inset: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 3px; padding: 5px 4px; text-align: center;
+  color: #000000; font: 12px/14px Verdana, Tahoma, sans-serif;
+}
+.hud-craft-accessory .craft-card-result-title { color: #2e70a9; font-weight: bold; }
+.hud-craft-accessory .craft-card-result-head { font-weight: bold; color: #b02a2a; }
+.hud-craft-accessory .craft-card-result-head[data-success='true'] { color: #1d7d1d; }
+.hud-craft-accessory .craft-accessory-made { font-size: 11px; }
+.hud-craft-accessory .craft-accessory-grid { display: grid; grid-template-columns: repeat(2, 56px); gap: 4px 6px; justify-content: center; padding: 2px 0; }
+.hud-craft-accessory .craft-accessory-cell { display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.hud-craft-accessory .craft-accessory-set { font: bold 11px/13px Verdana, Tahoma, sans-serif; }
+.hud-craft-accessory .craft-card-result-icon { position: relative; width: 32px; height: 32px; }
+.hud-craft-accessory .craft-card-result-icon .hud-res-slot { position: absolute; left: 0; top: 0; }
+.hud-craft-accessory .craft-card-result-icon[data-made] { outline: 2px solid #e0a020; outline-offset: -1px; border-radius: 3px; background: #fff3c4; }
 
 /* 2026-11-10: the guild (guild/guildHud.ts, hud/guild/*.ts; docs/superpowers/specs/2026-11-10-guild-research.md §3).
    CWndGuild's five tabs are their resdata.inc entries in the tab control; the member list (CWndGuildTabMember::OnDraw,
@@ -5121,6 +5161,23 @@ html[data-turned] .hud-on-top[popover] {
   .hud-craft-card .craft-card-bulk { width: 36px; }
   .hud-craft-card .auto-check { min-height: 30px; }
 
+  /* custom (owner 2026-12-23): Craft Accessory: the materials, the chance and the buttons, the 12 accessories at the right */
+  .hud-craft-accessory { --panel-width: 372px; }
+  .hud-craft-accessory > .hud-window-body {
+    display: grid; grid-template-columns: 40px minmax(0, 1fr) 116px; gap: 6px; align-items: center; /* it fits beside an open bag */
+    grid-template-areas: 'ki ki re' 'ss sl re' 'in in re' 'ac ac ca';
+  }
+  .hud-craft-accessory [data-control="WIDC_KINDS"] { grid-area: ki; width: auto !important; height: auto !important; gap: 4px; }
+  .hud-craft-accessory .craft-accessory-kind { min-height: 0; font-size: 10px; }
+  .hud-craft-accessory .craft-accessory-grid { grid-template-columns: repeat(2, 50px); gap: 4px; }
+  .hud-craft-accessory [data-control="WIDC_SLOT_STONE"] { grid-area: ss; }
+  .hud-craft-accessory [data-control="WIDC_ST_STONE"] { grid-area: sl; width: auto !important; height: auto !important; }
+  .hud-craft-accessory [data-control="WIDC_INFO"] { grid-area: in; width: auto !important; height: auto !important; }
+  .hud-craft-accessory [data-control="WIDC_ACTIONS"] { grid-area: ac; width: auto !important; height: auto !important; }
+  .hud-craft-accessory [data-control="WIDC_CANCEL"] { grid-area: ca; }
+  .hud-craft-accessory [data-control="WIDC_RESULT"] { grid-area: re; width: auto !important; height: 172px !important; overflow: hidden; }
+  .hud-craft-accessory .auto-word { min-width: 80px; height: 30px; font-size: 12px; line-height: 28px; }
+
   /* Jewel Setting: the weapon on Window01 with its sockets beside it, the words at the right, START under them */
   .hud-jewel-setting { --panel-width: 380px; }
   .hud-jewel-setting > .hud-window-body {
@@ -6095,64 +6152,165 @@ html[data-turned] .hud-on-top[popover] {
   .world[data-has-dungeon-goals] .hud-quest-tracker { display: none; }
 }
 
-/* custom (owner 2026-12-17): Arena 6v6's scoreboard at the top centre (arena/arena6v6Hud.ts): TEAM A n � the clock �
-   n TEAM B on a dark plate, the own side underlined in green; the target line under it; the padlock LOCKED beside it; a +1
-   that rises over the side that scored. The result line in the middle of the screen. No presses on any of it. */
+/* custom (owner 2026-12-17; redesigned 2026-12-23, then "smaller and more discreet"): Arena 6v6's scoreboard at the top centre
+   (arena/arena6v6Hud.ts): one thin line on the team window's see-through ground. TEAM A and its kills, the clock, the kills
+   and TEAM B; the own side green, the other red, as the names over the heads; the hairline under each side runs from the
+   outside to the clock as its kills near the target. The padlock by the clock; before the match it stands alone with LOCKED.
+   A line under it in the preparation and while there is no kill. A small +1 over the kills of the side that scored. The
+   result line above the middle of the screen. No presses on any of it.
+   custom (owner 2026-12-23): all of it clear of the shortcuts at the top right, the status window and the buffs: the plate
+   steps left of the shortcuts where the centre would meet them (their rows of six and the Navigator's room; 111 px is half
+   the plate), the line above the buffs (33.3vh) and on the phone under the full screen button's row. */
 .hud-arena-board {
-  position: absolute; left: 50%; top: 46px; transform: translateX(-50%); pointer-events: none; text-align: center;
-  font: bold 15px/1 Verdana, Geneva, Tahoma, sans-serif; color: #ffffff; z-index: 2;
-  text-shadow: 1px 1px 1px #000, -1px -1px 1px #000, 1px -1px 1px #000, -1px 1px 1px #000;
+  --arena-side: 78px; --arena-middle: 66px;
+  position: absolute; top: 44px;
+  left: max(330px, min(50%, calc(100% - 150px - 6 * var(--desktop-cell, 42px) - 8px - 111px))); transform: translateX(-50%); pointer-events: none;
+  font: 10px/1 Verdana, Geneva, Tahoma, sans-serif; color: #e6e8f0; z-index: 2; text-shadow: 1px 1px 1px #000;
 }
 .hud-arena-board[hidden], .hud-arena-board [hidden], .hud-arena-result[hidden] { display: none; }
-.hud-arena-score {
-  display: inline-flex; align-items: center; gap: 14px; padding: 6px 14px; border-radius: 6px;
-  background: linear-gradient(180deg, rgba(20, 24, 40, 0.86), rgba(6, 8, 16, 0.86)); border: 1px solid rgba(255, 215, 120, 0.55);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+.hud-arena-plate { overflow: hidden; border-radius: 5px; background: rgba(10, 13, 24, 0.7); }
+.hud-arena-score { display: flex; height: 22px; }
+.hud-arena-side {
+  position: relative; display: flex; align-items: center; justify-content: space-between; width: var(--arena-side); padding: 0 4px 0 8px;
+  box-sizing: border-box; color: #ff9c90; white-space: nowrap;
 }
-.hud-arena-side { min-width: 92px; white-space: pre; letter-spacing: 0.5px; }
-.hud-arena-side[data-side="0"] { color: #8ec8ff; text-align: right; }
-.hud-arena-side[data-side="1"] { color: #ff9a8e; text-align: left; }
-.hud-arena-side.is-own { text-decoration: underline 2px #40e040; text-underline-offset: 4px; }
-.hud-arena-clock {
-  min-width: 70px; padding: 2px 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.08);
-  font-size: 14px; color: #ffe680; white-space: nowrap;
-}
-.hud-arena-clock.is-warn { color: #ff5050; }
-.hud-arena-sub { margin-top: 3px; font: 11px/1.2 Verdana, Geneva, Tahoma, sans-serif; color: #e0e0e0; }
-.hud-arena-lock {
-  position: absolute; left: calc(100% + 8px); top: 6px; display: flex; align-items: center; gap: 4px; padding: 3px 6px;
-  border-radius: 4px; background: rgba(120, 0, 0, 0.75); color: #ffd24a; font: bold 11px/1 Verdana, Geneva, Tahoma, sans-serif;
-  white-space: nowrap;
-}
-/* the badge alone (locked from Accept, before the match): where the plate would be */
-.hud-arena-score[hidden] ~ .hud-arena-lock { position: static; display: inline-flex; }
-.hud-arena-pop {
-  position: absolute; top: 0; font-size: 18px; color: #ffff60; opacity: 0;
-}
-.hud-arena-pop[data-side="0"] { left: 18%; }
-.hud-arena-pop[data-side="1"] { right: 18%; }
+.hud-arena-side.is-own { color: #7fe07a; }
+.hud-arena-side[data-side="1"] { flex-direction: row-reverse; padding: 0 8px 0 4px; }
+.arena-side-kills { font-size: 14px; font-weight: bold; font-variant-numeric: tabular-nums; }
+.arena-side-race { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; }
+.arena-side-race i { display: block; height: 100%; background: currentColor; opacity: 0.75; transition: width 0.3s ease-out; }
+.hud-arena-side[data-side="1"] .arena-side-race i { margin-left: auto; }
+.hud-arena-middle { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: var(--arena-middle); }
+.hud-arena-clock { font-size: 12px; font-variant-numeric: tabular-nums; }
+.hud-arena-clock.is-warn { color: #ff7a6a; }
+.hud-arena-lock { display: flex; align-items: center; gap: 4px; color: #d8b860; }
+.hud-arena-sub { padding: 1px 6px 5px; line-height: 13px; text-align: center; white-space: pre; color: #c8ccd8; }
+.hud-arena-pop { position: absolute; bottom: calc(100% - 3px); font-size: 12px; font-weight: bold; color: #ffe680; opacity: 0; }
+.hud-arena-pop[data-side="0"] { right: calc(50% + var(--arena-middle) / 2 + 4px); }
+.hud-arena-pop[data-side="1"] { left: calc(50% + var(--arena-middle) / 2 + 4px); }
 .hud-arena-pop.is-on { animation: hud-arena-pop 0.9s ease-out; }
 @keyframes hud-arena-pop {
-  0% { opacity: 0; transform: translateY(6px) scale(0.8); }
-  20% { opacity: 1; transform: translateY(0) scale(1.2); }
-  100% { opacity: 0; transform: translateY(-22px) scale(1); }
+  0% { opacity: 0; transform: translateY(4px); }
+  20% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-8px); }
 }
 .hud-arena-result {
-  position: absolute; left: 0; right: 0; top: 32%; text-align: center; pointer-events: none;
+  position: absolute; left: 220px; right: 220px; top: 23%; text-align: center; pointer-events: none; /* 220: the team's column */
   font: bold 26px/1.2 Verdana, Geneva, Tahoma, sans-serif; color: #ffe680;
   text-shadow: 2px 2px 2px #000, -1px -1px 2px #000, 1px -1px 2px #000, -1px 1px 2px #000;
 }
+@media (max-width: 1100px) { .hud-arena-result { font-size: 22px; } }
 .hud-arena-window .hud-res-text-body, .hud-arena-prompt .hud-res-text-body { font-family: Verdana, Tahoma, sans-serif; font-size: 12px; }
+/* custom (owner 2026-12-23): the window's two tabs, the tier's gem by the rank, and the ladder shop (arena/arenaShop.ts). */
+.arena-tabs { position: absolute; z-index: 1; }
+/* the boxes of one line: room for the letters' tails, which the box's 6 px inset cuts */
+.hud-arena-window [data-control]:not([data-control="WIDC_TEXT1"]) > .hud-res-text-body, .hud-arena-prompt [data-control="WIDC_TEXT2"] > .hud-res-text-body {
+  top: 4px !important; height: 16px !important; line-height: 16px;
+}
+.arena-tier { display: inline-block; margin-right: 5px; vertical-align: -2px; color: #9aa0ac; }
+.arena-tier svg { display: block; }
+.arena-tier[data-tier="bronze"] { color: #b06a32; }
+.arena-tier[data-tier="silver"] { color: #8796ab; }
+.arena-tier[data-tier="gold"] { color: #d99a12; }
+.arena-tier[data-tier="platinum"] { color: #22a59b; }
+.arena-tier[data-tier="diamond"] { color: #3d7ff0; }
+.hud-arena-shop { position: absolute; left: 12px; top: 8px; width: 262px; font: 11px/15px Verdana, Tahoma, sans-serif; color: #000000; }
+.hud-arena-shop p { margin: 0; }
+.arena-points b { font-size: 15px; }
+.arena-points { margin-bottom: 2px !important; line-height: 18px; }
+.arena-offers { display: flex; justify-content: space-between; gap: 6px; margin: 8px 0 6px; }
+.arena-offer { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; line-height: 12px; font-size: 10px; }
+.arena-offer-icon { position: relative; width: 32px; height: 32px; }
+.arena-offer-icon img { display: block; }
+.arena-offer-count { position: absolute; right: 0; bottom: 0; font-size: 10px; line-height: 10px; color: #ffffff; text-shadow: 1px 1px 0 #000, -1px 0 0 #000, 0 -1px 0 #000; }
+.arena-offer-name { min-height: 24px; margin-top: 2px; }
+.arena-offer-left { color: #505866; }
+.arena-offer .hud-picture-button { position: relative; flex: none; margin-top: 3px; }
+.hud-arena-shop .arena-shop-note { font-size: 10px; line-height: 12px; color: #505866; }
+/* custom (owner 2026-12-23): Arena 6v6's team (arena/arenaTeam.ts), under the windows open at the left over it
+   (--arena-team-top, as the dungeon's goals): the title that folds it, the open mic, a row each. Only the buttons take a
+   press. */
+.hud-arena-team {
+  position: absolute; left: calc(var(--game-safe-left, 0px) + 6px); top: calc(var(--arena-team-top, 106px) + 6px); width: 208px; box-sizing: border-box;
+  border-radius: 5px; background: rgba(10, 13, 24, 0.62); color: #ffffff; pointer-events: none; user-select: none; -webkit-user-select: none;
+  font: 12px/16px Verdana, Geneva, Tahoma, sans-serif; text-shadow: 1px 1px 1px #000;
+}
+.hud-arena-team[hidden], .hud-arena-team [hidden] { display: none; }
+/* :where: no weight, so that each button's own rule wins */
+.hud-arena-team :where(button) {
+  display: flex; align-items: center; gap: 5px; margin: 0; padding: 0 7px; border: 0; background: none; color: inherit; font: inherit;
+  text-shadow: inherit; white-space: nowrap; cursor: pointer; pointer-events: auto; touch-action: manipulation;
+}
+.arena-team-head { display: flex; justify-content: space-between; height: 24px; }
+.arena-team-fold { font-weight: bold; }
+.arena-team-fold[aria-expanded='false'] svg { transform: rotate(-90deg); }
+.arena-team-mic { color: #c8ccd8; }
+.arena-team-mic[data-mic='on'] { color: #6cf06c; }
+.arena-team-mic[data-mic='asking'] { color: #ffe680; }
+/* the stroke through a mic that is off, a teammate who is muted */
+.arena-team-off { display: none; }
+.arena-team-mic[data-mic='off'] .arena-team-off, .arena-team-speaker[aria-pressed='true'] .arena-team-off { display: inline; }
+.arena-team-speaker[aria-pressed='true'] .arena-team-waves { display: none; }
+.arena-team-list { padding: 0 7px 5px 0; }
+.arena-team-columns, .arena-team-row { display: grid; grid-template-columns: 26px minmax(0, 1fr) 24px 24px; align-items: center; }
+.arena-team-columns { font-size: 10px; line-height: 12px; color: #b8bccc; text-align: right; }
+.arena-team-columns span:first-child { grid-column: 3; }
+.arena-team-row { grid-template-rows: 16px 5px; row-gap: 1px; padding-top: 3px; }
+.arena-team-row > button, .arena-team-self { grid-row: 1 / 3; align-self: stretch; }
+.arena-team-self { display: flex; align-items: center; padding-left: 8px; visibility: hidden; }
+.arena-team-speaker { color: #8c92a4; }
+.arena-team-speaker[aria-pressed='true'] { color: #ff7a6a; }
+.arena-team-row[data-talking] .arena-team-self { visibility: visible; color: #6cf06c; }
+.arena-team-row[data-talking] .arena-team-speaker { color: #6cf06c; }
+.arena-team-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arena-team-kills, .arena-team-deaths { text-align: right; font-variant-numeric: tabular-nums; }
+.arena-team-deaths { color: #ffb0a6; }
+.arena-team-hp { position: relative; grid-column: 2 / 5; height: 5px; border-radius: 2px; background: rgba(0, 0, 0, 0.6); }
+.arena-team-hp i { display: block; height: 100%; border-radius: 2px; background: #4fd04f; transition: width 0.25s linear; }
+.arena-team-hp i[data-low='half'] { background: #e8c440; }
+.arena-team-hp i[data-low='low'] { background: #e85a48; }
+/* dead, away, left: the word where the bar was */
+.arena-team-hp span { display: none; }
+.arena-team-row:not([data-status='here']) .arena-team-name { color: #9a9eac; }
+.arena-team-row:not([data-status='here']) .arena-team-hp { background: none; }
+.arena-team-row:not([data-status='here']) .arena-team-hp i { display: none; }
+.arena-team-row:not([data-status='here']) .arena-team-hp span { display: block; margin-top: -3px; font-size: 9px; line-height: 9px; color: #9a9eac; }
+/* the phone: under the status window (68 px), as wide; a row is a finger's half, its speaker reaches into the margin */
+@media (max-width: 1600px) and (pointer: coarse) {
+  .hud-arena-team {
+    top: calc(var(--arena-team-top, calc(env(safe-area-inset-top, 0px) + 71px)) + 4px); left: calc(var(--game-safe-left, 0px) + 2px); width: 150px;
+    font-size: 10px; line-height: 12px;
+  }
+  .hud-arena-team :where(button) { padding: 0 5px; }
+  .arena-team-list { padding: 0 5px 3px 0; }
+  .arena-team-columns { font-size: 8px; line-height: 9px; }
+  .arena-team-columns, .arena-team-row { grid-template-columns: 24px minmax(0, 1fr) 18px 18px; }
+  .arena-team-row { grid-template-rows: 12px 4px; padding-top: 2px; }
+  .arena-team-hp { height: 4px; }
+  .arena-team-self { padding-left: 6px; }
+  .world[data-has-arena-team] .hud-quest-tracker { display: none; }
+}
+
 /* the phone: under the target bar (.7, 39 px), clear of the top icons at the sides; smaller */
 @media (max-width: 1600px) and (pointer: coarse) {
-  .hud-arena-board { top: calc(env(safe-area-inset-top, 0px) + 40px); font-size: 12px; }
-  .hud-arena-score { gap: 8px; padding: 3px 8px; }
-  .hud-arena-side { min-width: 64px; }
-  .hud-arena-clock { min-width: 54px; font-size: 11px; }
-  .hud-arena-sub { font-size: 9px; }
-  .hud-arena-lock { top: 3px; font-size: 9px; }
-  .hud-arena-result { font-size: 18px; top: 28%; }
+  .hud-arena-board {
+    --arena-side: 60px; --arena-middle: 48px;
+    top: calc(env(safe-area-inset-top, 0px) + 40px); font-size: 8px;
+    /* half the plate (84 px) left of the shortcuts: a small phone has 172 px between them and the team window */
+    left: min(50%, calc(100% - var(--game-safe-right, 0px) - 100px - 6 * (var(--hud-mobile-icon, 32px) + 4px) - 86.5px));
+  }
+  .hud-arena-score { height: 18px; }
+  .hud-arena-side { padding: 0 3px 0 6px; }
+  .hud-arena-side[data-side="1"] { padding: 0 6px 0 3px; }
+  .arena-side-kills { font-size: 11px; }
+  .hud-arena-middle { gap: 3px; }
+  .hud-arena-clock { font-size: 9px; }
+  .hud-arena-lock svg { width: 6px; height: 7px; }
+  .hud-arena-sub { padding: 1px 4px 4px; line-height: 10px; }
+  .hud-arena-pop { font-size: 10px; }
+  .hud-arena-result { font-size: 18px; left: 156px; right: 156px; top: calc(env(safe-area-inset-top, 0px) + 3 * (var(--hud-mobile-icon, 32px) + 4px) + 8px); }
 }
+@media (max-width: 760px) and (pointer: coarse) { .hud-arena-result { font-size: 15px; } }
 
 /* custom (owner 2026-12-02, "show the navigation inside dungeon", "design a better minimap ... for it"; world/dungeon/
    dungeonMap.ts): inside a run the Navigator shows the run's own map on a dark ground (no NavDunFog): the route drawn on
@@ -6446,6 +6604,54 @@ html[data-turned] .hud-on-top[popover] {
 }
 /* a phone window over the world hides the AUTO button as it hides Attack */
 .world[data-has-quests-inventory-auto-play-mobile] .hud-auto-button { visibility: hidden; }
+
+/* custom (owner 2026-12-23): Arena 6v6's own skills (arena/arenaSkills.ts), a match only: round pictures at the AUTO button's
+   left, on a phone at Jump's left (Turbo's place in flight; nobody flies in a match), the picture's frame cut off as in the phone's quick slots; the time left over the sweep while the team waits */
+.hud-arena-skills {
+  position: absolute; right: 64px; bottom: calc(var(--hud-taskbar-height, 48px) + 12px); z-index: 30; display: flex; gap: 8px; pointer-events: none;
+}
+.hud-arena-skills[hidden] { display: none; }
+.arena-skill {
+  position: relative; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; pointer-events: auto;
+  filter: drop-shadow(0 1px 2px #0009); -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; user-select: none;
+}
+.arena-skill-picture { position: absolute; inset: 0; border-radius: 50%; background: no-repeat center / 138% 138%; }
+.arena-skill:not([data-state='ready']) { cursor: default; }
+.arena-skill[data-state='waiting'] .arena-skill-picture { filter: grayscale(.7) brightness(.7); }
+.arena-skill[data-state='ready']:active .arena-skill-picture { filter: brightness(1.25); }
+.arena-skill[data-cooling]::after { border-radius: 50%; background: conic-gradient(transparent 0 var(--cool-done, 0%), rgba(0, 0, 0, .55) var(--cool-done, 0%) 100%); }
+.arena-skill-left {
+  position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; color: #fff;
+  font: bold 12px/1 Verdana, Geneva, Tahoma, sans-serif; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 2px #000;
+}
+.arena-skill-key {
+  position: absolute; right: 0; bottom: -2px; z-index: 3; color: #fff; font: bold 10px/1 Verdana, Geneva, Tahoma, sans-serif;
+  text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 1px #000;
+}
+@media (max-width: 1600px) and (pointer: coarse) {
+  .hud-arena-skills {
+    right: calc(var(--attack-right) + (var(--attack-size) + var(--jump-size)) / 2 + var(--jump-out) + 10px);
+    bottom: calc(var(--attack-bottom) + var(--attack-size) / 2 - 22px + var(--jump-out));
+  }
+  .arena-skill { width: 44px; height: 44px; touch-action: none; }
+  .arena-skill-key { display: none; }
+}
+.world[data-has-quests-inventory-auto-play-mobile] .arena-skill { visibility: hidden; }
+/* Scout's enemies on the Navigator (hud/minimap.ts setPings): a red dot with a ring going out; past the map's edge an arrow */
+.navigator-ping { position: absolute; width: 0; height: 0; z-index: 2; pointer-events: none; }
+.navigator-ping::before { content: ''; position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: #ff3b3b; box-shadow: 0 0 0 1px #3a0000; }
+.navigator-ping::after {
+  content: ''; position: absolute; left: -12px; top: -12px; width: 24px; height: 24px; box-sizing: border-box; border: 2px solid #ff3b3b;
+  border-radius: 50%; animation: navigator-ping 1s ease-out infinite;
+}
+.navigator-ping[data-off]::before {
+  left: -5px; top: -6px; width: 10px; height: 12px; border-radius: 0; box-shadow: none; clip-path: polygon(50% 0, 100% 100%, 50% 74%, 0 100%); transform: rotate(var(--turn));
+  animation: navigator-ping-off 1s ease-in-out infinite;
+}
+.navigator-ping[data-off]::after { content: none; }
+@keyframes navigator-ping { from { transform: scale(.3); opacity: 1; } to { transform: scale(1); opacity: 0; } }
+@keyframes navigator-ping-off { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .navigator-ping::before, .navigator-ping::after { animation: none !important; } .navigator-ping::after { opacity: .6; } }
 
 /* custom (owner 2026-11-15): Auto Play's battery saver (hud/autoPlay/saverScreen.ts): black, dim text, the world not drawn */
 .hud-auto-saver {

@@ -120,7 +120,8 @@ export const OWN_ICON_FILES = {
 /**
  * 2026-11-29 (owner, "change the icons for wing cards and also the wing capes add a distinction for inventory icons"): the
  * own item icons' URLs (src/icons/items/: the wing cards', the wing capes' cape-marked ones), as `ui/ownitem/<file>`
- * (items/wingCards.ts names them).
+ * (items/wingCards.ts names them). custom (owner 2026-12-23): and the 12 Aurora accessories' and their three pieces'
+ * (items/craftAccessoryRules.ts). Vitest's module cache does not see a picture added here: `--no-fsModuleCache` once.
  */
 const OWN_ITEM_ICONS = Object.entries(import.meta.glob<string>('../../icons/items/*.png', { eager: true, import: 'default' }))
   .map(([file, url]): [string, string] => [`ui/ownitem/${file.slice(file.lastIndexOf('/') + 1)}`, url]);

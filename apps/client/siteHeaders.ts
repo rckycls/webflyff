@@ -10,6 +10,8 @@
 // - style-src 'unsafe-inline': the pages and the game set inline styles (positions, sizes, theme pictures);
 // - img-src / media-src data: blob:: textures and pictures made in the page, decoded sounds;
 // - worker-src blob:: the transcoder's workers are made from blobs;
+// - Permissions-Policy: no camera, no location; the microphone for the site itself only, and the browser still asks the
+//   player (owner 2026-12-23: the Arena's open mic);
 // - connect-src: the site itself, and the gateway's WebSocket (`extraConnect`: `wss://{host}` in the Caddyfile).
 
 export function siteHeaders(extraConnect: string): Record<string, string> {
@@ -30,7 +32,7 @@ export function siteHeaders(extraConnect: string): Record<string, string> {
     'Strict-Transport-Security': 'max-age=31536000',
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
-    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+    'Permissions-Policy': 'camera=(), microphone=(self), geolocation=()',
     'Content-Security-Policy': csp,
   };
 }

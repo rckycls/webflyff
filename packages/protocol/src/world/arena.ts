@@ -3,8 +3,12 @@
 // Not in V15: the outer repo's patches/2026-12-17-arena.patch adds it (WORLDSERVER/ArenaMng.h, CORESERVER/ArenaQueue.h).
 //
 //   packets   web client -> World (CDPSrvr::OnArena*): ARENA_JOIN 0x8FFF0208, ARENA_LEAVE 0x8FFF0209 (the queue or the
-//             match), ARENA_LOADED 0x8FFF020B (the map is loaded: the ready wait) carry nothing; ARENA_ACCEPT 0x8FFF020A
-//             BYTE accept; ARENA_VOTE 0x8FFF020E BYTE forfeit
+//             match), ARENA_LOADED 0x8FFF020B (the map is loaded: the ready wait), ARENA_RANK 0x8FFF020F (the window
+//             opened: the World answers with an ARENA_QUEUE) carry nothing; ARENA_ACCEPT 0x8FFF020A BYTE accept;
+//             ARENA_VOTE 0x8FFF020E BYTE forfeit; ARENA_VOICE 0x8FFF0215 WORD size, the sound (owner 2026-12-23: the open
+//             mic, 60 ms of speech; the World passes it to the own team and drops what is over 512 bytes or 20 a second);
+//             ARENA_SKILL 0x8FFF0216 BYTE skill (owner 2026-12-23: the Arena skills, ArenaRules.h ARENA_SKILL; 1 Scout);
+//             ARENA_BUY 0x8FFF0217 DWORD item, int price as the window showed it (owner 2026-12-23: the ladder shop)
 //   snapshots World -> web client (CUser::AddArena*), under the player's own id:
 //             ARENA_MOVING 0x9A30  BYTE kind (0 to the arena, 1 home), u32 channel (multi id): log in again there now
 //             ARENA_STATE  0x9A31  BYTE phase (0 loading, 1 prep, 2 live, 3 ended, 255 none), BYTE my team, i32 score A,
@@ -13,11 +17,26 @@
 //             ARENA_LOCK   0x9A33  BYTE locked (equipment, skills and pets)
 //             ARENA_PROMPT 0x9A34  BYTE kind (0 accept, 1 return-or-leave, 255 close), BYTE seconds
 //             ARENA_QUEUE  0x9A35  BYTE state (0 out, 1 searching, 2 barred), u32 seconds, i32 rank, i32 wins, i32 losses
-//             ARENA_RESULT 0x9A36  BYTE end (1 win, 2 draw, 3 forfeit, 4 cancel), char winner team (-1 none),
+//             ARENA_RESULT 0x9A36  BYTE end (0 this player left the match, 1 win, 2 draw, 3 forfeit, 4 cancel), char winner team (-1 none),
 //                                  i32 rank change, i32 new rank
 //             ARENA_CHAT   0x9A37  BYTE all (/all), BYTE same team as me, string name, string text
 //             ARENA_TEAMS  0x9A38  BYTE count, count x (u32 player id, BYTE team): with every state in a match, for the
 //                                  name colours
+//             ARENA_ROSTER 0x9A39  owner 2026-12-23, every second, the own team only: BYTE count, count x (u32 player id,
+//                                  BYTE status (0 here, 1 dead, 2 away, 3 left), i32 hp, i32 max hp, WORD kills, WORD
+//                                  deaths, string name): the team window
+//             ARENA_VOICE  0x9A3A  owner 2026-12-23: u32 player id (the teammate who talks), WORD size, the sound
+//             ARENA_SKILL  0x9A3B  owner 2026-12-23, with every state in a match and to the whole team at a use: BYTE skill,
+//                                  u32 ms left of the team's cooldown, u32 the whole cooldown, string who used it now ('')
+//             ARENA_PINGS  0x9A3C  owner 2026-12-23, Scout, to the own team at the use and every second it lasts: u32 ms
+//                                  left, BYTE count, count x (u32 player id, f32 x, f32 z): where the enemies are
+//             ARENA_LADDER 0x9A3D  owner 2026-12-23, after the window opens, a match and a purchase: BYTE news (0 none, 1 a match
+//                                  paid, 2 bought, 3 this week's limit, 4 not enough points, 5 failed), i32 for the match,
+//                                  i32 first win, i32 tier bonus, u32 the item bought or refused, BYTE open (0: no numbers,
+//                                  the shop is closed), i32 points, i32 this week's points, i32 the week's most, i32 this
+//                                  week's matches, i32 the match with the tier bonus, i32 that bonus (0: had it), i32 what a
+//                                  first win now adds (0: had it), BYTE count, count x (u32 item, i32 how many, i32 price,
+//                                  i32 a week, i32 bought this week)
 //
 // The World decides everything (the queue, the lock, kills, bases, the clock); the client shows it. The clock is the
 // server's: the client counts from (when the state came) - sincePhaseMs.
@@ -29,6 +48,7 @@ import { clientPacket } from './packet';
 export const ArenaMessageType = {
   ARENA_MOVING: 0x9a30, ARENA_STATE: 0x9a31, ARENA_VOTE: 0x9a32, ARENA_LOCK: 0x9a33,
   ARENA_PROMPT: 0x9a34, ARENA_QUEUE: 0x9a35, ARENA_RESULT: 0x9a36, ARENA_CHAT: 0x9a37, ARENA_TEAMS: 0x9a38,
+  ARENA_ROSTER: 0x9a39, ARENA_VOICE: 0x9a3a, ARENA_SKILL: 0x9a3b, ARENA_PINGS: 0x9a3c, ARENA_LADDER: 0x9a3d,
 } as const;
 
 /** 'none': not in a match (the state that ends the scoreboard). */
@@ -52,12 +72,54 @@ export interface ArenaLock { locked: boolean }
 /** accept: the 15 s accept popup; return: back in the base after a reconnect (Return / Leave); close: shut any popup. */
 export interface ArenaPrompt { kind: 'accept' | 'return' | 'close'; seconds: number }
 export interface ArenaQueue { state: 'out' | 'searching' | 'barred'; seconds: number; rank: number; wins: number; losses: number }
+/** `end` 'none': this player left, and the match goes on without them. */
 export interface ArenaResult { end: 'none' | 'win' | 'draw' | 'forfeit' | 'cancel'; winner: -1 | 0 | 1; delta: number; newRank: number }
 /** Log in again on this channel now (the kept login): kind arena at the start, home at the end. */
 export interface ArenaMoving { kind: 'arena' | 'home'; channel: number }
 export interface ArenaChat { all: boolean; sameTeam: boolean; name: string; text: string }
 /** Every member's team (0 Team A, 1 Team B), by player id. */
 export interface ArenaTeams { teams: Array<{ playerId: number; team: 0 | 1 }> }
+
+/** custom (owner 2026-12-23): a line of the team window. hp and hpMax are 0 while `away` (logged out) or `left`. */
+export interface ArenaMember {
+  playerId: number;
+  status: 'here' | 'dead' | 'away' | 'left';
+  hp: number;
+  hpMax: number;
+  kills: number;
+  deaths: number;
+  name: string;
+}
+/** The own team, the own player too. */
+export interface ArenaRoster { members: ArenaMember[] }
+/** A teammate's 60 ms of speech (the client's arena/voiceCodec.ts). */
+export interface ArenaVoice { playerId: number; sound: Uint8Array }
+/** custom (owner 2026-12-23): an Arena skill's cooldown, the whole team's; `by`: who used it just now, '' for nobody. */
+export interface ArenaSkill { skill: number; leftMs: number; coolMs: number; by: string }
+/** custom (owner 2026-12-23): Scout: every enemy's place, to show for `leftMs`. */
+export interface ArenaPings { leftMs: number; enemies: Array<{ playerId: number; x: number; z: number }> }
+
+/** custom (owner 2026-12-23): the ladder shop: `limit` purchases an account may make in a week, `bought` it has made. */
+export interface ArenaOffer { item: number; num: number; price: number; limit: number; bought: number }
+/** The account's Arena Points and the shop. `open` false: the World has no numbers, and the rest is empty. */
+export interface ArenaLadder {
+  news: 'now' | 'paid' | 'bought' | 'limit' | 'short' | 'failed';
+  /** What the match just paid. */
+  gain: { match: number; firstWin: number; tier: number };
+  /** The item just bought or refused. */
+  item: number;
+  open: boolean;
+  points: number;
+  weekPoints: number;
+  weekCap: number;
+  weekMatches: number;
+  bonusMatches: number;
+  /** What the week's bonus match will add; 0 once it has. */
+  tierBonus: number;
+  /** What a win now adds as the day's first; 0 once it has. */
+  firstWin: number;
+  offers: ArenaOffer[];
+}
 
 export type ArenaMessage =
   | ({ type: 'arenaState' } & ArenaState)
@@ -68,12 +130,18 @@ export type ArenaMessage =
   | ({ type: 'arenaResult' } & ArenaResult)
   | ({ type: 'arenaMoving' } & ArenaMoving)
   | ({ type: 'arenaChat' } & ArenaChat)
-  | ({ type: 'arenaTeams' } & ArenaTeams);
+  | ({ type: 'arenaTeams' } & ArenaTeams)
+  | ({ type: 'arenaRoster' } & ArenaRoster)
+  | ({ type: 'arenaVoice' } & ArenaVoice)
+  | ({ type: 'arenaSkill' } & ArenaSkill)
+  | ({ type: 'arenaPings' } & ArenaPings)
+  | ({ type: 'arenaLadder' } & ArenaLadder);
 
 /** The packets as the pretend servers read them (`decodeWorldPacket`). */
 export type ArenaPacket =
-  | { type: 'arenaJoin' } | { type: 'arenaLeave' } | { type: 'arenaLoaded' }
-  | { type: 'arenaAccept'; ok: boolean } | { type: 'arenaVote'; forfeit: boolean };
+  | { type: 'arenaJoin' } | { type: 'arenaLeave' } | { type: 'arenaLoaded' } | { type: 'arenaRank' }
+  | { type: 'arenaAccept'; ok: boolean } | { type: 'arenaVote'; forfeit: boolean } | { type: 'arenaVoice'; sound: Uint8Array }
+  | { type: 'arenaSkill'; skill: number } | { type: 'arenaBuy'; item: number; price: number };
 
 export function encodeArenaJoin(): Uint8Array {
   return clientPacket(PacketType.ARENA_JOIN).toBytes();
@@ -87,12 +155,32 @@ export function encodeArenaLoaded(): Uint8Array {
   return clientPacket(PacketType.ARENA_LOADED).toBytes();
 }
 
+/** The Arena window opened: the rank and record, please (an ARENA_QUEUE comes back). */
+export function encodeArenaRank(): Uint8Array {
+  return clientPacket(PacketType.ARENA_RANK).toBytes();
+}
+
 export function encodeArenaAccept(ok: boolean): Uint8Array {
   return clientPacket(PacketType.ARENA_ACCEPT).u8(ok ? 1 : 0).toBytes();
 }
 
 export function encodeArenaVote(forfeit: boolean): Uint8Array {
   return clientPacket(PacketType.ARENA_VOTE).u8(forfeit ? 1 : 0).toBytes();
+}
+
+/** custom (owner 2026-12-23): the open mic's sound for the own team. */
+export function encodeArenaVoice(sound: Uint8Array): Uint8Array {
+  return clientPacket(PacketType.ARENA_VOICE).u16(sound.byteLength).bytes(sound).toBytes();
+}
+
+/** custom (owner 2026-12-23): uses an Arena skill for the whole team. */
+export function encodeArenaSkill(skill: number): Uint8Array {
+  return clientPacket(PacketType.ARENA_SKILL).u8(skill).toBytes();
+}
+
+/** custom (owner 2026-12-23): one purchase in the ladder shop; the World refuses it when the price has changed. */
+export function encodeArenaBuy(item: number, price: number): Uint8Array {
+  return clientPacket(PacketType.ARENA_BUY).u32(item).i32(price).toBytes();
 }
 
 /** The packet's body, after the type (`decodeWorldPacket`). */
@@ -102,6 +190,10 @@ export function readArenaPacket(packetType: number, r: ArReader): ArenaPacket {
     case PacketType.ARENA_JOIN: p = { type: 'arenaJoin' }; break;
     case PacketType.ARENA_LEAVE: p = { type: 'arenaLeave' }; break;
     case PacketType.ARENA_LOADED: p = { type: 'arenaLoaded' }; break;
+    case PacketType.ARENA_RANK: p = { type: 'arenaRank' }; break;
+    case PacketType.ARENA_VOICE: p = { type: 'arenaVoice', sound: r.bytes(r.u16()) }; break;
+    case PacketType.ARENA_SKILL: p = { type: 'arenaSkill', skill: r.u8() }; break;
+    case PacketType.ARENA_BUY: p = { type: 'arenaBuy', item: r.u32(), price: r.i32() }; break;
     case PacketType.ARENA_ACCEPT: p = { type: 'arenaAccept', ok: r.u8() !== 0 }; break;
     default: p = { type: 'arenaVote', forfeit: r.u8() !== 0 }; break;
   }
@@ -132,6 +224,38 @@ function readTeams(r: ArReader): ArenaMessage {
   return { type: 'arenaTeams', teams };
 }
 
+const STATUS: ReadonlyArray<ArenaMember['status']> = ['here', 'dead', 'away', 'left'];
+
+function readRoster(r: ArReader): ArenaMessage {
+  const members: ArenaMember[] = [];
+  for (let n = r.u8(); n > 0; n--) {
+    members.push({
+      playerId: r.u32(), status: STATUS[r.u8()] ?? 'away', hp: r.i32(), hpMax: r.i32(), kills: r.u16(), deaths: r.u16(), name: r.string(64),
+    });
+  }
+  return { type: 'arenaRoster', members };
+}
+
+function readPings(r: ArReader): ArenaMessage {
+  const leftMs = r.u32();
+  const enemies: ArenaPings['enemies'] = [];
+  for (let n = r.u8(); n > 0; n--) enemies.push({ playerId: r.u32(), x: r.f32(), z: r.f32() });
+  return { type: 'arenaPings', leftMs, enemies };
+}
+
+const NEWS: ReadonlyArray<ArenaLadder['news']> = ['now', 'paid', 'bought', 'limit', 'short', 'failed'];
+
+function readLadder(r: ArReader): ArenaMessage {
+  const news = NEWS[r.u8()] ?? 'now';
+  const gain = { match: r.i32(), firstWin: r.i32(), tier: r.i32() };
+  const item = r.u32(), open = r.u8() !== 0;
+  const points = r.i32(), weekPoints = r.i32(), weekCap = r.i32(), weekMatches = r.i32(), bonusMatches = r.i32();
+  const tierBonus = r.i32(), firstWin = r.i32();
+  const offers: ArenaOffer[] = [];
+  for (let n = r.u8(); n > 0; n--) offers.push({ item: r.u32(), num: r.i32(), price: r.i32(), limit: r.i32(), bought: r.i32() });
+  return { type: 'arenaLadder', news, gain, item, open, points, weekPoints, weekCap, weekMatches, bonusMatches, tierBonus, firstWin, offers };
+}
+
 function readResult(r: ArReader): ArenaMessage {
   const end = ENDS[r.u8()] ?? 'none';
   const w = r.u8();
@@ -150,5 +274,10 @@ export const ARENA_READERS: ReadonlyArray<[number, (r: ArReader) => ArenaMessage
   })],
   [ArenaMessageType.ARENA_RESULT, readResult],
   [ArenaMessageType.ARENA_TEAMS, readTeams],
+  [ArenaMessageType.ARENA_ROSTER, readRoster],
+  [ArenaMessageType.ARENA_VOICE, (r) => ({ type: 'arenaVoice', playerId: r.u32(), sound: r.bytes(r.u16()) })],
+  [ArenaMessageType.ARENA_SKILL, (r) => ({ type: 'arenaSkill', skill: r.u8(), leftMs: r.u32(), coolMs: r.u32(), by: r.string(64) })],
+  [ArenaMessageType.ARENA_PINGS, readPings],
+  [ArenaMessageType.ARENA_LADDER, readLadder],
   [ArenaMessageType.ARENA_CHAT, (r) => ({ type: 'arenaChat', all: r.u8() !== 0, sameTeam: r.u8() !== 0, name: r.string(64), text: r.string(1024) })],
 ];

@@ -61,15 +61,17 @@ describe('loadGameData: the combat catalogs', () => {
     for (const key of NEW_KEYS) expect(store.asked, key).toContain(key);
   });
 
-  it('without worldNoFly every world allows flight (Piece 7 M5), but the daily dungeon run 245 (2026-12-01)', async () => {
+  // custom: the daily dungeon's run 245 (2026-12-01), the weekly dungeons 247 and 248 (2026-12-15), Arena 6v6 249 (2026-12-23)
+  const CUSTOM_NO_FLY = [245, 247, 248, 249];
+  it('without worldNoFly every world allows flight (Piece 7 M5), but the custom dungeons and the arena', async () => {
     const store = storeOf(catalogFiles());
-    expect([...(await loadGameData(store)).noFlyWorlds]).toEqual([245]);
+    expect([...(await loadGameData(store)).noFlyWorlds].sort((a, b) => a - b)).toEqual(CUSTOM_NO_FLY);
     expect(store.asked).not.toContain(WORLD_NO_FLY_KEY);
   });
 
   it('worldNoFly names the worlds without flight (Piece 7 M5)', async () => {
     const data = await loadGameData(storeOf(catalogFiles({ [WORLD_NO_FLY_KEY]: [203, 41] })));
-    expect([...data.noFlyWorlds].sort((a, b) => a - b)).toEqual([41, 203, 245]); // 245: custom (owner 2026-12-01), the daily dungeon's run
+    expect([...data.noFlyWorlds].sort((a, b) => a - b)).toEqual([41, 203, ...CUSTOM_NO_FLY]);
   });
 
   // custom (owner 2026-12-10): the inventory's rarity light; optional, so an older bundle marks nothing Rare
@@ -95,6 +97,7 @@ describe('loadGameData: the combat catalogs', () => {
       QUIZ_GACHA_BOX, ...HIDE_SEEK_BOXES, TRIPLE_AWAKEN, GREATER_SMELT, UNLINK, TRANSFER_PIERCE, TRANSFER_AWAKEN, ...CBT_BOX_PROPS.map((box) => box.id),
       ...CF_CAPES.map((cape) => cape.item), // custom (owner 2026-12-14): cFlyFF's capes
       ...XMAS_ITEM_PROPS.map((prop) => prop.id),
+      20612, 20613, 20614, // custom (owner 2026-12-23): the Aurora Ring, Earring and Necklace Pieces
       ...STALL_KEEPERS, // custom (owner 2026-12-16, vendor-stall)
       ...AUTOPLAY_CAPSULE_PROPS.map((prop) => prop.id), // custom (owner 2026-12-21): the Auto Play Time Capsules
     ]);
@@ -128,7 +131,8 @@ describe('loadGameData: the combat catalogs', () => {
     // the 2 vote scrolls (2026-11-27), the OSF Premium Gacha Box (2026-11-30), Hide and Seek's 4 boxes (2026-12-07) and
     // the Triple Awakening and Greater Smelting scrolls (2026-12-07) and the 8 CBT carry-over boxes (2026-12-09)
     // 2026-12-14: every mount item and cape; and the Christmas exchange's 3 kinds (2026-12-12/13)
-    expect(data.itemProps.size).toBe(22 + WING_CARDS.length + MOUNT_ITEMS.length + CF_CAPES.length + STALL_KEEPERS.length + 1 + AUTOPLAY_CAPSULE_PROPS.length + 2); // + 1: the Scroll of Unlink (custom, owner 2026-12-17); + the 3 Auto Play Time Capsules (2026-12-21); + 2: the two transfer scrolls (2026-12-21)
+    // 2026-12-23: the 3 Aurora pieces
+    expect(data.itemProps.size).toBe(25 + WING_CARDS.length + MOUNT_ITEMS.length + CF_CAPES.length + STALL_KEEPERS.length + 1 + AUTOPLAY_CAPSULE_PROPS.length + 2); // + 1: the Scroll of Unlink (custom, owner 2026-12-17); + the 3 Auto Play Time Capsules (2026-12-21); + 2: the two transfer scrolls (2026-12-21)
     expect(data.itemProps.get(21)!.name).toBe('Later');
   });
 

@@ -34,6 +34,10 @@ export const SERVER_ONLY_ITEMS: readonly CatalogItem[] = [
   { id: 20998, name: 'Transfer Stone (Piercing)', packMax: 9999, upgradable: false },
   { id: 20999, name: 'Transfer Stone (Awakening, Same Kind)', packMax: 9999, upgradable: false },
   { id: 26970, name: 'Obsidian Stone', packMax: 9999, upgradable: false }, // custom (owner 2026-12-20): Extreme Armor
+  // custom (owner 2026-12-23): Craft Accessory's three pieces
+  { id: 20612, name: 'Aurora Ring Piece', packMax: 9999, upgradable: false },
+  { id: 20613, name: 'Aurora Earring Piece', packMax: 9999, upgradable: false },
+  { id: 20614, name: 'Aurora Necklace Piece', packMax: 9999, upgradable: false },
   // custom (owner 2026-12-21): the Auto Play Time Capsules (client items/autoPlayCapsules.ts)
   { id: 20992, name: 'APT Capsule (1h)', packMax: 9999, upgradable: false },
   { id: 20993, name: 'APT Capsule (2h)', packMax: 9999, upgradable: false },
@@ -122,6 +126,19 @@ export const SERVER_ONLY_ITEMS: readonly CatalogItem[] = [
   { id: 20564, name: 'Iced Vampire Staff', packMax: 1, upgradable: true },
   { id: 20565, name: 'Iced Vampire Bow', packMax: 1, upgradable: true },
   { id: 20566, name: 'Iced Vampire Yo-Yo', packMax: 1, upgradable: true },
+  // custom (owner 2026-12-23): the four Aurora accessory sets, level 129 (Resource only, through the gear sync)
+  { id: 20600, name: 'Aurora Valor Ring', packMax: 1, upgradable: false },
+  { id: 20601, name: 'Aurora Valor Earring', packMax: 1, upgradable: false },
+  { id: 20602, name: 'Aurora Valor Necklace', packMax: 1, upgradable: false },
+  { id: 20603, name: 'Aurora Aegis Ring', packMax: 1, upgradable: false },
+  { id: 20604, name: 'Aurora Aegis Earring', packMax: 1, upgradable: false },
+  { id: 20605, name: 'Aurora Aegis Necklace', packMax: 1, upgradable: false },
+  { id: 20606, name: 'Aurora Arcane Ring', packMax: 1, upgradable: false },
+  { id: 20607, name: 'Aurora Arcane Earring', packMax: 1, upgradable: false },
+  { id: 20608, name: 'Aurora Arcane Necklace', packMax: 1, upgradable: false },
+  { id: 20609, name: 'Aurora Gale Ring', packMax: 1, upgradable: false },
+  { id: 20610, name: 'Aurora Gale Earring', packMax: 1, upgradable: false },
+  { id: 20611, name: 'Aurora Gale Necklace', packMax: 1, upgradable: false },
   // custom (owner 2026-12-15): the Aurora sets, level 129, eight jobs (client items/auroraSets.ts)
   { id: 20650, name: 'Valkaris Helmet', packMax: 1, upgradable: true },
   { id: 20651, name: 'Valkaris Suit', packMax: 1, upgradable: true },

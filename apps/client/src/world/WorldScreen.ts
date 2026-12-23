@@ -176,7 +176,9 @@ import type { QuestWindowState } from './hud/quests/questWindow';
 import { loadQuests } from './quests/questCatalog';
 import { pageAssets, pageGameData } from '../pageAssets';
 import { WorldPrefetch } from '../lobby/worldPrefetch'; // custom (owner 2026-12-17): Arena 6v6's preload
-import { ARENA_6V6_MIDDLE, ARENA_6V6_WORLD, Arena6v6Hud, isArena6v6Message } from './arena/arena6v6Hud'; // custom (owner 2026-12-17)
+import { ARENA_6V6_MIDDLE, Arena6v6Hud, NO_PINGS, isArena6v6Message } from './arena/arena6v6Hud'; // custom (owner 2026-12-17)
+import { openMic } from './arena/micInput'; // custom (owner 2026-12-23)
+import { ARENA_6V6_WORLD, arenaPingSpots } from './arena/arenaModel';
 import type { ArenaMessage } from '@flyffweb/protocol'; // custom (owner 2026-12-17): Arena 6v6
 import { lowPriorityFetch } from '../lobby/worldPrefetch';
 import { LoadingScreen } from './loading/loadingScreen';
@@ -1780,6 +1782,7 @@ export class WorldScreen {
       if (value.type === 'legendSkillUpResult') { this.itemNpc?.heroSkillUp.onResult(value.result); continue; }
       // custom (owner 2026-11-19): Bozman's Craft Card's answer (SNAPSHOTTYPE_CRAFT_CARD, the World's patch)
       if (value.type === 'craftCard') { if (objectId === self?.objectId) this.itemNpc?.craftCard.onResult(value); continue; }
+      if (value.type === 'craftAccessory') { if (objectId === self?.objectId) this.itemNpc?.craftAccessory.onResult(value); continue; } // custom (owner 2026-12-23)
       // custom (owner 2026-12-03, pet-filter-save): the account's saved Pet Filter, once after log-in
       if (value.type === 'petFilterSaved') { if (self === undefined || objectId === self.objectId) this.onPetFilterSaved(value); continue; }
       // custom (owner 2026-12-01): the daily dungeon's list, ready check, chest and run (the own player's only)
@@ -2345,6 +2348,7 @@ export class WorldScreen {
     this.hud = new Hud(this.element.ownerDocument, art, this.data!);
     this.pointerDrag?.dispose();
     this.pointerDrag = new PointerDrag(this.element.ownerDocument, { root: this.element });
+    this.hud.inMatch = () => this.arena6v6?.inMatch === true; // custom (owner 2026-12-23): Arena 6v6
     this.hud.inArena = () => isArena(this.worldId); // 2026-11-10: TID_GAME_DEATH_ARENA (DPClient.cpp:2045-2052)
     // 2026-11-15 (B5): WdGuildWar_Mask over world 202's map (WndField.cpp:9214-9246); nothing when it is not converted
     this.minimap = new Minimap(art, this.stage!.manifest, folder, key => services.store.url(key), this.element.ownerDocument, minimapMaskKey(this.worldId));
@@ -2533,6 +2537,10 @@ export class WorldScreen {
     };
     // 2026-11-15 (B5): and the Guild Siege's in 202, from the book (IsGuildCombatTarget, combat/siege.ts)
     attackLoop.siege = () => siegeSideOf(this.worldId, this.world?.self(), this.guildCombatBook);
+    // custom (owner 2026-12-22): and Arena 6v6's in 249: the other team of the live match
+    attackLoop.arenaEnemy = (target) => this.arena6v6?.isEnemy(target.added.player?.playerId ?? -1) === true;
+    // 2026-12-22: and the PK channel's, by its World's word (EVE_PK, combat/pk.ts)
+    attackLoop.pkOn = () => (this.localEvents.get(EVE_PK) ?? 0) !== 0;
     this.world!.onUseSkill = (casterId, message, started) => {
       skillUse.onUseSkill(casterId, message, started);
       // 2026-12-02: the own skill's cool-down runs from the server's word (USESKILL, sent only for a skill it began)
@@ -3035,6 +3043,7 @@ export class WorldScreen {
     reviveWindow.onStand = () => this.itemUse!.revive();
     // 2026-11-15: a fighter of the siege goes to Lodestar at once, with no window (OnMoverDeath, DPClient.cpp:2043-2045)
     reviveWindow.instantRevive = () => this.guildCombatBook.combatStateOf(this.world?.self()?.objectId ?? NULL_ID) === MoverGcState.FIGHTING;
+    reviveWindow.matchRespawns = () => this.arena6v6?.inMatch === true; // custom (owner 2026-12-22): Arena 6v6
     // 2026-12-02 (resurrection-confirm): an Assist's Resurrection asks; Yes is RESURRECTION_OK, No RESURRECTION_CANCEL
     const resurrectionConfirm = new ResurrectionConfirm(this.hudArt!, (yes) => {
       if (yes) this.session.sendResurrectionOk();
@@ -4159,7 +4168,7 @@ export class WorldScreen {
         // flier, Decision 5), so that a second tap opens the menu and its Follow; the PC has the right click (OnRButtonUp)
         } else if (pressed?.kind === 'player' && !pressed.isSelf && press.touch && this.world?.self()?.act.isFlying() === true) {
           this.focus?.select(press.mover);
-        } else attackLoop.onMoverPressed(press.mover, press.time, press.double);
+        } else attackLoop.onMoverPressed(press.mover, press.time, press.double, press.ctrl === true);
       },
       (mover) => {
         const pressed = this.world?.movers.get(mover);
@@ -4886,6 +4895,7 @@ export class WorldScreen {
     // the own death opens the revive window after its chat line (`OnMoverDeath`, DPClient.cpp:2040-2072); one before the
     // windows are up (the world still loading) leaves it to Escape
     this.reviveWindow?.play(changes.own);
+    if (changes.own.some((event) => event.kind === 'died')) this.arena6v6?.ownDeath(); // custom (owner 2026-12-22)
     // 2026-12-02 (resurrection-confirm): an Assist's Resurrection asks (OnResurrectionMessage, DPClient.cpp:3346-3353); the
     // own revival, of any kind, closes the box (OnRevival*, :3496-3544)
     this.resurrectionConfirm?.play(changes.own);
@@ -5754,6 +5764,7 @@ this.follow(world, stage);
   private updateMinimap(world: WorldState, self: Mover | undefined, now: number): void {
     const minimap = this.minimap;
     if (self === undefined || minimap === undefined) return;
+    minimap.setPings(arenaPingSpots(this.arena6v6?.pings ?? NO_PINGS, world.movers.values())); // custom (owner 2026-12-23): Scout
     if (!minimap.frame.isOpen) {
       this.minimapMarkers = null;
       return;
@@ -5798,6 +5809,8 @@ this.follow(world, stage);
     // tracker makes way for the list: `data-has-dungeon-goals`, hud/openWindows.ts)
     this.dungeonHud?.frame(this.worldId);
     if (this.dungeonHud?.goal.shown === true) this.dungeonHud.goal.placeUnder(this.leftColumnBottom(this.dungeonHud.goal.panel));
+    // custom (owner 2026-12-23): the Arena's team in the same place
+    if (this.arena6v6?.team.shown === true) this.arena6v6.team.placeUnder(this.leftColumnBottom(this.arena6v6.team.element));
     // 2026-12-12 (lag batch 1): what reads the buff lists is made about ten times a second (each frame made new lists and
     // looks, garbage a phone then stops to collect); the target's at once when the target changes
     const slow = now - this.slowHudAt >= SLOW_HUD_MS;
@@ -5850,6 +5863,7 @@ this.follow(world, stage);
     this.petWindows?.frame(); // 2026-11-09 (pets R2): the pet's status window, drawn as OnDraw draws it each frame
     this.xmas?.frame(); // custom (owner 2026-12-12/13): the bag's counts and the times left
     this.cases?.frame(); // custom (owner 2026-12-19): the reel and the Perins held
+    this.itemNpc?.craftAccessory.refresh(); // custom (owner 2026-12-23): the pieces and the Craft Stones held
     this.syncLivePortraits(now); // custom (owner 2026-12-02): the face's and the bag's animated models
     this.buffPet?.frame(); // 2026-11-09 (pets B1): the buff pet's window, its Process and OnDraw
     this.inventoryWindow?.drawCooldowns((objectId) => this.itemUse?.cooldownDone(objectId) ?? null); // 2026-11-05
@@ -6546,11 +6560,30 @@ this.follow(world, stage);
         this.chatWindow?.append('system', '', text);
         this.hud?.messages.add(text, 0xffffff00);
       },
-      move: (kind, channel) => this.arenaMove(kind, channel),
+      move: (kind, channel, note) => this.arenaMove(kind, channel, note),
+      rank: () => session.sendArenaRank(),
       preload: () => {
         this.arenaPrefetch ??= new WorldPrefetch(pageAssets, async (worldId) => (await pageGameData()).worlds.get(worldId));
         void this.arenaPrefetch.start(ARENA_6V6_WORLD, ARENA_6V6_MIDDLE);
       },
+      // custom (owner 2026-12-23): the team window and the open mic
+      me: () => this.entry.character.playerId,
+      voice: (sound) => session.sendArenaVoice(sound),
+      skill: (skill) => session.sendArenaSkill(skill), // custom (owner 2026-12-23): the Arena skills
+      // custom (owner 2026-12-23): the ladder shop
+      buy: (item, price) => session.sendArenaBuy(item, price),
+      item: (id) => {
+        const prop = this.data?.itemProps.get(id);
+        return prop === undefined ? undefined : { name: prop.name, icon: prop.icon ?? '' };
+      },
+      showItem: (item, anchor) => {
+        const phone = this.element.ownerDocument.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true;
+        if (phone) this.showItemCard(item, anchor, []);
+        else this.showBankTooltip(item, anchor, this.arena6v6?.window.window.frame.element ?? null);
+      },
+      carrying: () => this.taskBar?.carrying === true,
+      speaker: () => this.audio?.output ?? null,
+      openMic,
     }, () => performance.now(), this.element.ownerDocument);
     return this.arena6v6;
   }
@@ -6571,10 +6604,11 @@ this.follow(world, stage);
    * custom (owner 2026-12-17): ARENA_MOVING: off to the arena's channel or back to the player's own. The session ends as a
    * drop whose reconnect logs in on `channel` at once (lobby/reconnect.ts; "still in the game" is retried).
    */
-  private arenaMove(kind: 'arena' | 'home', channel: number): void {
+  private arenaMove(kind: 'arena' | 'home', channel: number, note: string): void {
     if (this.onDrop === undefined) return;
     this.arenaPrefetch?.stop();
-    this.drop(kind === 'arena' ? 'Going to the Arena&' : 'Going back to your channel&', channel);
+    const line = kind === 'arena' ? 'Going to the Arena…' : 'Going back to your channel…';
+    this.drop(note === '' ? line : `${note} ${line}`, channel);
   }
 
   private assist(): AdvanceAssist {
@@ -8402,6 +8436,9 @@ this.follow(world, stage);
     } else if (entry === MMI.CRAFT_CARD) {
       // custom (owner 2026-11-19): Bozman's Craft Card; as Piercing, nothing while a shop or a beauty window is open
       if (this.shopWindow?.frame.isOpen !== true && this.beautyShop?.isOpen !== true) this.itemNpc?.craftCard.openAt(id);
+    } else if (entry === MMI.CRAFT_ACCESSORY) {
+      // custom (owner 2026-12-23): Bozman's Craft Accessory, as his Craft Card
+      if (this.shopWindow?.frame.isOpen !== true && this.beautyShop?.isOpen !== true) this.itemNpc?.craftAccessory.openAt(id);
     } else if (entry === MMI.EXARMOR) {
       this.upgradeNpc?.safety.open('extreme'); // custom (owner 2026-12-20): Create Extreme Armor
     } else if (entry === MMI.SMELT_MIXJEWEL) {

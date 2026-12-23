@@ -5,6 +5,7 @@
 //   vote     the forfeit vote at 0-0 (ARENA_VOTE): Forfeit / Stay, 15 s. No answer is Stay.
 //   return   back in the base after a reconnect (ARENA_PROMPT kind 1): Return / Leave. Return just closes it.
 //   leave    the window's Leave Match: Yes leaves (a loss and the queue bar) / No.
+//   buy      custom (owner 2026-12-23): the ladder shop's Buy: Buy / Cancel, with the item and its price (`open`'s question).
 //
 // The time running out closes the popup without an answer (the World's own timer decides). A popup the game closes
 // (ARENA_PROMPT kind 255, a match that ended) answers nothing. Not modal: the player keeps moving.
@@ -14,7 +15,7 @@ import { wordButton } from '../hud/button';
 import { ResWindow } from '../hud/resWindow';
 import type { ResLayout } from '../hud/resWindow';
 
-export type ArenaPromptKind = 'accept' | 'vote' | 'return' | 'leave';
+export type ArenaPromptKind = 'accept' | 'vote' | 'return' | 'leave' | 'buy';
 
 const EDIT = 'WndEditTile00.tga';
 const WIDTH = 288;
@@ -44,6 +45,7 @@ const WORDS: Record<ArenaPromptKind, { title: string; question: string; yes: str
     title: 'Leave the match', yes: 'Leave', no: 'Stay',
     question: 'Leave the Arena match? It counts as a loss and bars you from the queue for 5 minutes.',
   },
+  buy: { title: 'Arena shop', yes: 'Buy', no: 'Cancel', question: '' },
 };
 
 export class ArenaPrompt {
@@ -92,13 +94,13 @@ export class ArenaPrompt {
   }
 
   /** Shows `kind` with `seconds` to answer (0: no timer); an open popup is replaced without an answer. */
-  open(kind: ArenaPromptKind, seconds: number): void {
+  open(kind: ArenaPromptKind, seconds: number, question = WORDS[kind].question): void {
     if (this.window.isOpen && this.open_ !== kind) this.close();
     this.stop();
     const words = WORDS[kind];
     this.open_ = kind;
     this.window.frame.setTitle(words.title);
-    this.window.setText('WIDC_TEXT1', words.question);
+    this.window.setText('WIDC_TEXT1', question);
     this.setWord(this.yes, words.yes);
     this.setWord(this.no, words.no);
     this.seconds = seconds;
@@ -135,6 +137,7 @@ export class ArenaPrompt {
   }
 
   private draw(): void {
+    this.window.control('WIDC_TEXT2').parentElement!.hidden = this.seconds <= 0; // no empty box where no time runs
     this.window.setText('WIDC_TEXT2', this.seconds > 0 ? `${this.seconds} s` : '');
   }
 

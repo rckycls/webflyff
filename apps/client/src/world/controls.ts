@@ -253,6 +253,8 @@ export interface WorldPress {
   double: boolean;
   /** Piece 7 M4: the Alt key was held as it went down (`GetAsyncKeyState( VK_MENU )`: a player's menu, :7065-7086). */
   alt: boolean;
+  /** 2026-12-22: Ctrl was held (present only then): a player so pressed is attacked on the PK channel (combat/pk.ts). */
+  ctrl?: true;
   /** Piece 7 M4: a finger's press (a phone has no right button: a tap on the selected player opens its menu, plan Decisions 5). */
   touch: boolean;
   /** 2026-11-05: where on the ground or an object it went down, when not on a mover (the monster summon's place). */
@@ -428,7 +430,8 @@ export class TapToWalk {
     if (mover !== null) this.canvas.setPointerCapture?.(pointerId);
     // 2026-11-05: a press `onPress` takes for itself (true: the monster summon's place) walks nowhere
     const point = hit !== null && 'point' in hit ? { point: hit.point } : {};
-    if (!deferred && this.onPress?.({ mover, time, double, alt, touch: false, ndc, groundOnly, ...point }) === true) this.press.tap = false;
+    const ctrl = event.ctrlKey === true ? { ctrl: true as const } : {}; // 2026-12-22
+    if (!deferred && this.onPress?.({ mover, time, double, alt, ...ctrl, touch: false, ndc, groundOnly, ...point }) === true) this.press.tap = false;
     else if (!deferred && hit !== null && 'point' in hit) {
       // 2026-11-20: a mouse's press on the ground walks as it goes down (m_bFreeMove, WndWorldControlPlayer.cpp:300-338)
       this.dest = hit.point;

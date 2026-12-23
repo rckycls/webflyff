@@ -52,6 +52,8 @@ export const PacketType = {
    * patches/2026-11-19-craft-card.patch (`PACKETTYPE_CRAFT_CARD`, `CDPSrvr::OnCraftCard`).
    */
   CRAFT_CARD: 0x8fff0110,
+  /** custom (owner 2026-12-23): Bozman's Craft Accessory (world/craftAccessory.ts; outer repo patch 2026-12-23-craft-accessory). */
+  CRAFT_ACCESSORY: 0x8fff0111,
   /**
    * custom (owner 2026-11-19): the Awaken window's press (world/upgrade.ts `encodeAwakenWindow`). Not in V15: added by the
    * outer repo's patches/2026-11-19-awaken-window.patch (`PACKETTYPE_AWAKEN_WINDOW`, `CDPSrvr::OnAwakenWindow`).
@@ -142,6 +144,10 @@ export const PacketType = {
   ARENA_ACCEPT: 0x8fff020a,
   ARENA_LOADED: 0x8fff020b,
   ARENA_VOTE: 0x8fff020e,
+  ARENA_RANK: 0x8fff020f, // owner 2026-12-22 (patches/2026-12-22-arena-fixes.patch)
+  ARENA_VOICE: 0x8fff0215, // owner 2026-12-23 (patches/2026-12-23-arena-team-voice.patch)
+  ARENA_SKILL: 0x8fff0216, // owner 2026-12-23 (patches/2026-12-23-arena-skills.patch)
+  ARENA_BUY: 0x8fff0217, // owner 2026-12-23 (patches/2026-12-23-arena-ladder.patch)
   /**
    * custom (owner 2026-12-15): the guild buffs (world/guildBuff.ts). Not in V15: the outer repo's
    * patches/2026-12-15-guild-buffs.patch (`PACKETTYPE_GUILD_BUFF_ASK`, `PACKETTYPE_GUILD_BUFF_BUY`).

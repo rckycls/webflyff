@@ -34,6 +34,7 @@ import { withGuildBanners } from './items/guildBanners'; // custom (owner 2026-1
 import { withRebirthIcons } from './pets/rebirthIcons'; // custom (owner 2026-12-17)
 import { withGroundMount } from './mount/groundMount';
 import { withCraftStone } from './items/craftCardRules';
+import { withAuroraPieces } from './items/craftAccessoryRules'; // custom (owner 2026-12-23): the Aurora Accessory Piece
 import { withSCardStats, withSCards } from './items/sCards';
 import { withWingCardStats, withWingCards } from './items/wingCards';
 import { withVoteScrolls } from './items/voteScrolls';
@@ -54,6 +55,7 @@ import { withGiantPets } from './pets/giantPets'; // custom (owner 2026-12-17): 
 import { withRunDungeonMovers, withRunDungeonWorlds } from './dungeon/dungeonData'; // custom (owner 2026-12-01): the daily dungeon's run
 import { withExFloor } from './dungeon/exFloorData'; // custom (owner 2026-12-12): Forsaken Tower EX Floor 1
 import { withFrozenKebaras } from './dungeon/frozenKebarasData'; // custom (owner 2026-12-15): Frozen Kebaras
+import { withArenaWorld } from './arena/arenaWorldData'; // custom (owner 2026-12-23): Arena 6v6
 import { withSaintCircus } from './dungeon/saintCircusData'; // custom (owner 2026-12-15): Saint Morning Circus
 
 /** NULL_ID, written `=` in `propItem.txt`: the `exclusive` and `baseIgnore` of an item that takes off and hides nothing. */
@@ -213,8 +215,9 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
   // custom (owner 2026-12-01): and the daily dungeon's run world and monsters (dungeon/dungeonData.ts)
   // custom (owner 2026-12-12): and EX Floor 1's (dungeon/exFloorData.ts)
   // custom (owner 2026-12-15): and Frozen Kebaras' (dungeon/frozenKebarasData.ts) and Saint Morning Circus' (dungeon/saintCircusData.ts)
+  // custom (owner 2026-12-23): and Arena 6v6's world (arena/arenaWorldData.ts)
   const hasAsset = (key: string): boolean => store.url(key) !== null;
-  return withGiantPets(withMocoPet(withSaintCircus(withFrozenKebaras(withExFloor(withRunDungeonMovers(withRunDungeonWorlds({
+  return withGiantPets(withMocoPet(withArenaWorld(withSaintCircus(withFrozenKebaras(withExFloor(withRunDungeonMovers(withRunDungeonWorlds({
     movers: new Map(movers.map((mover) => [mover.index, withLaterColumns(mover)])),
     // custom (owner 2026-12-14): with the worn parts of cFlyFF's capes (`items/cfCapes.ts`)
     items: withJetBlackParts(withBlackFashionParts(withSnowyRudolfParts(withAuroraSetParts(withSoccerSetParts(withDodgersSetParts(withCfCapeParts(new Map(items.map((item) => [item.id, withHides(item)]))))))))),
@@ -234,8 +237,8 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
     // characters' Blinkwings (`items/starterBlinkwings.ts`) and the cFlyFF capes (`withCfCapes`); custom (owner
     // 2026-12-12/13) and Ornaments, Holly and Mistletoe (`xmas/xmasData.ts`); custom (owner 2026-12-15, guild-buffs) and
     // the guild buffs' three banners (`items/guildBanners.ts`); custom (owner 2026-12-19) and the jet black fashion (`items/blackFashion.ts`), sets and wing capes (`items/jetBlackSets.ts`)
-    itemProps: withSCards(withAutoPlayCapsules(withObsidian(withRebirthIcons(withStallKeepers(withJetBlackSets(withBlackFashion(withSnowyRudolf(withAuroraSets(withGuildBanners(withSoccerSets(withDodgersSet(withXmasItems(withCfCapes(withStarterBlinkwings(withCbtBoxes(withNewScrolls(withHideSeekBoxes(withQuizGacha(withVoteScrolls(withWingCards(withCraftStone(
-      withGroundMount(new Map(itemProps.map((prop) => [prop.id, withPackMax(prop)]))))))))))))))))))))))))),
+    itemProps: withSCards(withAutoPlayCapsules(withObsidian(withRebirthIcons(withStallKeepers(withJetBlackSets(withBlackFashion(withSnowyRudolf(withAuroraSets(withGuildBanners(withSoccerSets(withDodgersSet(withAuroraPieces(withXmasItems(withCfCapes(withStarterBlinkwings(withCbtBoxes(withNewScrolls(withHideSeekBoxes(withQuizGacha(withVoteScrolls(withWingCards(withCraftStone(
+      withGroundMount(new Map(itemProps.map((prop) => [prop.id, withPackMax(prop)])))))))))))))))))))))))))),
     jobs: jobs.map(withTitle),
     exp: exp.map((row) => ({
       exp1: BigInt(row.exp1), exp2: BigInt(row.exp2), lpPoint: row.lpPoint, limitExp: BigInt(row.limitExp),
@@ -252,5 +255,5 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
     ...(ultimate !== undefined ? { ultimate } : {}),
     ...(shopSold !== undefined ? { shopSold } : {}),
     ...(pets !== undefined ? { pets } : {}),
-  }), hasAsset), hasAsset), hasAsset), hasAsset))); // custom (owner 2026-12-06): Dark Ivillis's dark models, when converted
+  }), hasAsset), hasAsset), hasAsset), hasAsset), hasAsset))); // custom (owner 2026-12-06): Dark Ivillis's dark models, when converted
 }

@@ -3,6 +3,7 @@
 // presses go to the open one, and the moves, the bag's close and the answers to each.
 
 import type { WebPiercingAvail } from '@flyffweb/formats';
+import { CraftAccessoryWindow } from './craftAccessoryWindow';
 import { CraftCardWindow } from './craftCardWindow';
 import type { CraftCardHost } from './craftCardWindow';
 import { HeroSkillUpWindow } from './heroSkillUpWindow';
@@ -26,6 +27,8 @@ export class ItemNpcWindows {
   readonly resistItem: ResistItemWindow;
   /** custom (owner 2026-11-19): Bozman's Craft Card (craftCardWindow.ts). */
   readonly craftCard: CraftCardWindow;
+  /** custom (owner 2026-12-23): Bozman's Craft Accessory (craftAccessoryWindow.ts). */
+  readonly craftAccessory: CraftAccessoryWindow;
   /** 2026-11-30: the Mysterious Robed Girl's Hero skill level-up (heroSkillUpWindow.ts). */
   readonly heroSkillUp: HeroSkillUpWindow;
 
@@ -43,13 +46,14 @@ export class ItemNpcWindows {
     this.repair = new RepairWindow(host, extra.repairBusy);
     this.resistItem = new ResistItemWindow(host);
     this.craftCard = new CraftCardWindow({ ...host, ...extra.craft });
+    this.craftAccessory = new CraftAccessoryWindow({ ...host, ...extra.craft });
     this.heroSkillUp = new HeroSkillUpWindow(host);
   }
 
   get all(): NpcWindow[] {
     return [
       ...this.jewels.all, this.removeAttribute, this.removePiercing,
-      this.removeLevelDown, this.removeBlessing, this.repair, this.resistItem, this.craftCard, this.heroSkillUp,
+      this.removeLevelDown, this.removeBlessing, this.repair, this.resistItem, this.craftCard, this.craftAccessory, this.heroSkillUp,
     ];
   }
 

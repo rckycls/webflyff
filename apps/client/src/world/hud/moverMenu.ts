@@ -64,6 +64,8 @@ export const MMI = {
    * his key. A number no MMI uses.
    */
   CRAFT_CARD: 9201,
+  /** custom (owner 2026-12-23): Bozman's "Craft Accessory", under his Craft Card (items/craftAccessoryWindow.ts), added the same way. */
+  CRAFT_ACCESSORY: 9205,
   /** custom (owner 2026-12-20): Create Extreme Armor, under the Upgrade Specialist's weapon entries. */
   EXARMOR: 9204,
   /**
@@ -155,8 +157,10 @@ export function menuLabel(id: number, texts: Texts, fallback: string): string {
  */
 export function npcMenuEntries(npc: WebNpc | undefined, texts: Texts, ownIsBaseJob: boolean, guildBank = false): MenuEntry[] {
   const entries = v15MenuEntries(npc, texts, ownIsBaseJob, guildBank);
-  // custom (owner 2026-11-19): Bozman's Craft Card, last
-  if (npc?.key.toLowerCase() === CRAFT_CARD_NPC) entries.push({ id: MMI.CRAFT_CARD, label: 'Craft Card', enabled: true });
+  // custom (owner 2026-11-19): Bozman's Craft Card, last; custom (owner 2026-12-23): and Craft Accessory under it
+  if (npc?.key.toLowerCase() === CRAFT_CARD_NPC) {
+    entries.push({ id: MMI.CRAFT_CARD, label: 'Craft Card', enabled: true }, { id: MMI.CRAFT_ACCESSORY, label: 'Craft Accessory', enabled: true });
+  }
   // custom (owner 2026-12-20): Create Extreme Armor, at whoever makes Ultimate weapons
   if (npc?.menus?.includes(MMI.SMELT_CHANGEUWEAPON)) entries.push({ id: MMI.EXARMOR, label: 'Create Extreme Armor', enabled: true });
   // custom (owner 2026-12-07): Hide and Seek's Openg, whose only entry it is

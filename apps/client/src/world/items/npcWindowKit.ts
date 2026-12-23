@@ -30,7 +30,9 @@ export type NpcWindowPacket =
   | { type: 'repair'; objectIds: number[] }
   | { type: 'chat'; text: string }
   /** custom (owner 2026-11-19): Bozman's Craft Card (craftCardWindow.ts). */
-  | ({ type: 'craftCard' } & CraftCardRequest);
+  | ({ type: 'craftCard' } & CraftCardRequest)
+  /** custom (owner 2026-12-23): Bozman's Craft Accessory (craftAccessoryWindow.ts). */
+  | { type: 'craftAccessory'; npcId: number; kind: number };
 
 /**
  * 2026-11-15 (consistency scan): an item slot's tooltip host: the item's own tooltip (`createItemDetails`, as the bank's,
@@ -183,7 +185,7 @@ export abstract class NpcWindow {
     this.opening(window);
     this.draw();
     const bagWasOpen = this.host.bagOpen();
-    if ((this.opensBag() || this.host.mobile()) && !bagWasOpen) {
+    if ((this.opensBag() || (this.host.mobile() && this.takesItems())) && !bagWasOpen) {
       this.host.openBag();
       this.openedBag = this.host.mobile();
     }
@@ -224,6 +226,8 @@ export abstract class NpcWindow {
   protected overlapTid(): string { return 'TID_GAME_WND_OVERLAPED'; }
   /** Neuz opens the bag with it (`CreateApplet( APP_INVENTORY )`). */
   protected opensBag(): boolean { return false; }
+  /** Its slots take items from the bag, so a phone needs the bag beside it. */
+  protected takesItems(): boolean { return true; }
   protected closesWithBag(): boolean { return true; }
   /** Where it opens: centred (`MoveParentCenter`) unless it stands beside the bag. */
   protected placement(_window: ResWindow): { x: number; y: number } | 'center' { return 'center'; }

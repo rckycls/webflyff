@@ -26,6 +26,7 @@ import {
   encodeUltimateTransWeapon,
 } from '@flyffweb/protocol';
 import { encodeCraftCard } from '@flyffweb/protocol'; // custom (owner 2026-11-19): Bozman's Craft Card
+import { encodeCraftAccessory } from '@flyffweb/protocol'; // custom (owner 2026-12-23): Bozman's Craft Accessory
 import { encodeTeleportWindow } from '@flyffweb/protocol'; // custom (owner 2026-11-19): the Teleport window
 import { encodeQuickJobChange } from '@flyffweb/protocol'; // custom (owner 2026-11-20): the Quick Job Change window
 // custom (owner 2026-11-30): public parties and the Party Finder
@@ -33,7 +34,7 @@ import { encodePartyFinder, encodePartyFinderJoin, encodePartyPublic } from '@fl
 import { encodeAssistBind, encodeAssistSummon, encodeAssistUnbind } from '@flyffweb/protocol'; // custom (owner 2026-12-02)
 import type { AssistRole } from '@flyffweb/protocol';
 import { encodeHideSeekFound } from '@flyffweb/protocol'; // custom (owner 2026-12-07)
-import { encodeArenaAccept, encodeArenaJoin, encodeArenaLeave, encodeArenaLoaded, encodeArenaVote } from '@flyffweb/protocol'; // custom (owner 2026-12-17)
+import { encodeArenaAccept, encodeArenaBuy, encodeArenaJoin, encodeArenaLeave, encodeArenaLoaded, encodeArenaRank, encodeArenaSkill, encodeArenaVoice, encodeArenaVote } from '@flyffweb/protocol'; // custom (owner 2026-12-17)
 import { encodeXmas } from '@flyffweb/protocol'; // custom (owner 2026-12-12/13)
 import type { XmasPacket } from '@flyffweb/protocol';
 import { encodeCase } from '@flyffweb/protocol'; // custom (owner 2026-12-19)
@@ -112,6 +113,8 @@ export const JOIN_CLOSED_TEXT =
   'The game closed the connection. If this character was still in the game from an earlier session, wait a moment and try again.';
 const MAX_TRANSITION_MESSAGES = 4096;
 const BAD_DATA_TEXT = closeText(CloseCode.BAD_SERVER_DATA);
+/** custom (owner 2026-12-23): with more than this unsent (a second of voice), the open mic's sound is dropped. */
+const VOICE_WAITING_MAX = 8192;
 
 /**
  * The gateway's close codes that name their cause; they keep the lobby's text. The others (the server ending the
@@ -201,6 +204,7 @@ export class WorldSession {
       case 'removeItemLevelDown': cache.send(encodeRemoveItemLevelDown(packet.itemId)); return; // 2026-12-14
       case 'blessednessCancel': cache.send(encodeBlessednessCancel(packet.itemId)); return;
       case 'repair': cache.send(encodeRepairItem(packet.objectIds)); return;
+      case 'craftAccessory': cache.send(encodeCraftAccessory(packet.npcId, packet.kind)); return; // custom (owner 2026-12-23): Bozman's Craft Accessory
       // custom (owner 2026-11-19): Bozman's Craft Card (CRAFT_CARD 0x8fff0110)
       case 'craftCard': {
         const { npcId, stoneId, cardIds, tries, stopOnSuccess } = packet;
@@ -378,12 +382,20 @@ export class WorldSession {
   sendDungeonChestPeek(slot: number): void { this.playingCache()?.send(encodeDungeonChestPeek(slot)); } // custom (owner 2026-12-16, chest peek)
   /** custom (owner 2026-12-07): Hide and Seek's "Found You!" on Openg (HIDESEEK_FOUND); the World decides the point. */
   sendHideSeekFound(objectId: number): void { this.playingCache()?.send(encodeHideSeekFound(objectId)); }
-  /** custom (owner 2026-12-17): Arena 6v6's five packets (world/arena/arena6v6Hud.ts); the World and Core decide. */
+  /** custom (owner 2026-12-17): Arena 6v6's six packets (world/arena/arena6v6Hud.ts); the World and Core decide. */
   sendArenaJoin(): void { this.playingCache()?.send(encodeArenaJoin()); }
   sendArenaLeave(): void { this.playingCache()?.send(encodeArenaLeave()); }
   sendArenaAccept(ok: boolean): void { this.playingCache()?.send(encodeArenaAccept(ok)); }
   sendArenaVote(forfeit: boolean): void { this.playingCache()?.send(encodeArenaVote(forfeit)); }
   sendArenaLoaded(): void { this.playingCache()?.send(encodeArenaLoaded()); }
+  sendArenaRank(): void { this.playingCache()?.send(encodeArenaRank()); }
+  sendArenaSkill(skill: number): void { this.playingCache()?.send(encodeArenaSkill(skill)); } // custom (owner 2026-12-23)
+  sendArenaBuy(item: number, price: number): void { this.playingCache()?.send(encodeArenaBuy(item, price)); } // custom (owner 2026-12-23)
+  /** custom (owner 2026-12-23): the open mic; on a stalled network a voice is dropped, so that the game's own packets are not held up. */
+  sendArenaVoice(sound: Uint8Array): void {
+    const cache = this.playingCache();
+    if ((cache?.waiting?.() ?? 0) <= VOICE_WAITING_MAX) cache?.send(encodeArenaVoice(sound));
+  }
   /** custom (owner 2026-12-12/13): the Christmas exchange's five packets (world/xmas.ts); the World decides. */
   sendXmas(packet: XmasPacket): void { this.playingCache()?.send(encodeXmas(packet)); }
   /** custom (owner 2026-12-19): case opening's three packets (world/cases.ts); the World decides. */

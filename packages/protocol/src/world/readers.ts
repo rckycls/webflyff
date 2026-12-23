@@ -9,6 +9,7 @@ import { HP_LAYER_READERS } from './hpLayer';
 import { RUN_SPEED_READERS } from './runSpeed';
 import { PET_FILTER_SAVED_READERS } from './petFilterSaved'; // custom (owner 2026-12-03)
 import { CRAFT_CARD_READERS } from './craftCard'; // custom (owner 2026-11-19)
+import { CRAFT_ACCESSORY_READERS } from './craftAccessory'; // custom (owner 2026-12-23)
 import { PARTY_FINDER_READERS } from './partyFinder'; // custom (owner 2026-11-30)
 import { GUILD_FINDER_READERS } from './guildFinder'; // custom (owner 2026-11-30)
 import { GUILD_BUFF_READERS } from './guildBuff'; // custom (owner 2026-12-15)
@@ -292,6 +293,7 @@ export const WORLD_READERS: ReadonlyMap<number, MessageReader<WorldMessage>> =
     ...PET_FILTER_SAVED_READERS,
     // custom (owner 2026-11-19): Bozman's Craft Card's answer (world/craftCard.ts)
     ...CRAFT_CARD_READERS,
+    ...CRAFT_ACCESSORY_READERS, // custom (owner 2026-12-23): Bozman's Craft Accessory's answer (world/craftAccessory.ts)
     // custom (owner 2026-11-30): the own party's Public flag and the Party Finder's list (world/partyFinder.ts)
     ...PARTY_FINDER_READERS,
     // custom (owner 2026-11-30): the Guild Finder's list (world/guildFinder.ts)

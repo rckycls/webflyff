@@ -32,7 +32,7 @@ export function withObsidian(props: Map<number, WebItemProp>): Map<number, WebIt
   if (from !== undefined && !props.has(OBSIDIAN)) {
     props.set(OBSIDIAN, {
       ...from, id: OBSIDIAN, name: 'Obsidian Stone', icon: 'ui/ownitem/itm_genmatobsidian.png',
-      description: 'The stone of Extreme Armor for level 129 sets. Only monsters drop it.',
+      description: 'The stone of Extreme Armor for level 129 sets.',
     });
   }
   return props;

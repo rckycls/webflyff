@@ -14,6 +14,7 @@ import type { ScriptMessage } from '@flyffweb/testkit';
 import type { WorldEntry } from '../src/lobby/LoginFlow';
 import type { OpenChannel } from '../src/net/PacketChannel';
 import { ServerClock } from '../src/net/serverClock';
+import { encodeArenaVoice } from '@flyffweb/protocol';
 import { petMoverId } from '../src/world/pets/raisedPet';
 import { WorldSession } from '../src/world/WorldSession';
 import type { WorldEvent } from '../src/world/WorldSession';
@@ -465,6 +466,19 @@ describe('WorldSession, sending while playing', () => {
     ];
     for (const [send] of sends) send(session);
     expect(cache.sent.slice(1).map(hex)).toEqual(sends.map(([, bytes]) => hex(bytes)));
+  });
+
+  it('custom (owner 2026-12-23): the open mic goes to the cache server; on a stalled network its sound is dropped, nothing else', async () => {
+    const { session, cache } = await playing();
+    const sound = new Uint8Array(483).fill(7);
+    session.sendArenaVoice(sound); // a channel that does not tell
+    let waiting = 8192;
+    cache.waiting = () => waiting;
+    session.sendArenaVoice(sound);
+    waiting = 8193;
+    session.sendArenaVoice(sound);
+    session.sendDestObj(77, 0);
+    expect(cache.sent.slice(1).map(hex)).toEqual([encodeArenaVoice(sound), encodeArenaVoice(sound), encodePlayerSetDestObj(77, 0)].map(hex));
   });
 
   it('sends USESKILL, DOUSESKILLPOINT, the task-bar edits and ENDSKILLQUEUE to the cache server', async () => {

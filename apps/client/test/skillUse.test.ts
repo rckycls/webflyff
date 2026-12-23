@@ -158,14 +158,16 @@ function rig(options: RigOptions = {}) {
   let now = 0;
   const sent: Sent[] = [];
   const sentAt: number[] = [];
+  const controls: boolean[] = []; // 2026-12-22: USESKILL's bControl
   const session = {
     sendDestObj: (targetId: number, range: number) => void sent.push(['destObj', targetId, range]),
     sendMeleeAttack: (message: number, targetId: number) => void sent.push(['melee', message, targetId]),
     sendGetDestObj: () => void sent.push(['getDestObj']),
     sendBehavior: (_m: MoveReport) => void sent.push(['behavior']),
     sendSetTarget: () => {},
-    sendUseSkill: (index: number, targetId: number, useType: number) => {
+    sendUseSkill: (index: number, targetId: number, useType: number, control = false) => {
       sent.push(['useSkill', index, targetId, useType]);
+      controls.push(control);
       sentAt.push(now);
     },
     sendEndSkillQueue: () => void sent.push(['endSkillQueue']),
@@ -233,7 +235,7 @@ function rig(options: RigOptions = {}) {
   const kinds = (): string[] => sent.map((s) => s.join(' '));
   const skillHits = (): CombatEvent[] => combat.filter((e) => e.kind === 'skillHit');
   return {
-    world, own, numbers, skills, loop, focus, sent, sentAt, texts, combat, ownEvents, step, steps, until, apply, useSkill,
+    world, own, numbers, skills, loop, focus, sent, sentAt, controls, texts, combat, ownEvents, step, steps, until, apply, useSkill,
     tap, kinds, skillHits, refused, marks, monster: world.movers.get(MONSTER_ID)!, player: world.movers.get(PLAYER_ID)!, now: () => now,
     setNow: (t: number) => {
       now = t;
@@ -256,6 +258,18 @@ describe('SkillUse: in the air (Piece 7 M5, MoverMsg.cpp:176)', () => {
 });
 
 describe('SkillUse: a bar slot (UseSkillShortCut, CMD_SetUseSkill, ProcessMoveArrival)', () => {
+  it('carries bControl for a target chosen to be attacked on the PK channel, and only there (2026-12-22)', () => {
+    for (const pk of [true, false]) {
+      const r = rig();
+      r.loop.pkOn = () => pk;
+      r.loop.onMoverPressed(MONSTER_ID, 0, false, true);
+      r.loop.onReleased();
+      r.skills.useSlot(0);
+      r.until(() => r.controls.length > 0);
+      expect(r.controls).toEqual([pk]);
+    }
+  });
+
   it('walks to an Aibatt 5 m away with PLAYERSETDESTOBJ( target, 2.0 ), sends USESKILL( 0, target, SUT_NORMAL ) on arrival, and plays nothing before the server\'s word', () => {
     const r = rig();
     r.tap(MONSTER_ID);

@@ -1,22 +1,37 @@
 // custom (owner 2026-12-17): Arena 6v6 on the screen. The World's ARENA_* snapshots (the protocol's world/arena.ts) come
 // in through `handle`; this keeps the match's state and draws:
 //
-//   the scoreboard   top centre: TEAM A n · the clock · n TEAM B, the target line under it, the own side marked, a +1
-//                    on a kill; the padlock LOCKED badge beside it from Accept to the end (ARENA_LOCK)
-//   the window       Start > Events > Arena 6v6 (arenaWindow.ts)
-//   the popups       accept, the forfeit vote, Return / Leave, the Leave question (arenaPrompt.ts)
+//   the scoreboard   top centre, one thin see-through line: TEAM A and its kills · the clock · the kills and TEAM B, the own
+//                    side green and the other red as the names over the heads, a hairline each on the way to the target;
+//                    a line under it only in the preparation and while there is no kill; a +1 on a kill. The padlock by the
+//                    clock, from Accept to the end (ARENA_LOCK); before the match it stands alone, with the word LOCKED.
+//                    Redesigned 2026-12-23 (owner), then "smaller and more discreet"
+//   the window       Start > Events > Arena 6v6 (arenaWindow.ts), with the ladder shop (arenaShop.ts, owner 2026-12-23)
+//   the popups       accept, the forfeit vote, Return / Leave, the Leave and the Buy question (arenaPrompt.ts)
+//   the team         custom (owner 2026-12-23): the own team at the left, names, HP, kills and deaths (arenaTeam.ts), with the
+//                    open mic's button (arenaVoice.ts)
+//   the skills       custom (owner 2026-12-23): the Arena's own skills, by the AUTO button (arenaSkills.ts): Scout, whose
+//                    enemies (`pings`) WorldScreen puts on the Navigator
 //   the result       a line in the middle of the screen for a few seconds, and in the chat
 //
 // and hands the rest to the host (WorldScreen): the answers to send, the match chat lines, the channel move, the
 // preload of the arena map when a search starts. It also answers the name colours (`nameColor`) and the speed cap
 // (`speedCapPct`) the world asks for.
 
-import type { ArenaMessage, ArenaQueue, ArenaState } from '@flyffweb/protocol';
+import type { ArenaMember, ArenaMessage, ArenaOffer, ArenaPings, ArenaQueue, ArenaState } from '@flyffweb/protocol';
 import type { UiArt } from '../hud/art';
+import { bindsGear } from '../items/soulStones';
 import { ArenaPrompt } from './arenaPrompt';
 import type { ArenaPromptKind } from './arenaPrompt';
+import { ArenaSkills } from './arenaSkills';
+import { ArenaTeam } from './arenaTeam';
+import { ArenaVoice } from './arenaVoice';
+import type { VoiceDeps } from './arenaVoice';
+import type { ArenaShopHost } from './arenaShop';
 import { ArenaWindow } from './arenaWindow';
-import { ARENA_GREEN, ARENA_RED, ARENA_SPEED_CAP_PCT, arenaNameColor, resultText, scoreboardModel } from './arenaModel';
+import {
+  ARENA_GREEN, ARENA_RED, ARENA_RESPAWN_SEC, ARENA_SPEED_CAP_PCT, arenaNameColor, ladderLine, resultText, scoreboardModel,
+} from './arenaModel';
 
 export interface ArenaHost {
   join(): void;
@@ -27,14 +42,33 @@ export interface ArenaHost {
   chat(sender: string, text: string, color: number): void;
   /** A line in the chat's system colour. */
   system(text: string): void;
-  /** Go to the arena's channel, or back to the player's own. */
-  move(kind: 'arena' | 'home', channel: number): void;
+  /** Go to the arena's channel, or back to the player's own. `note`: a line to show on the way ('' for none). */
+  move(kind: 'arena' | 'home', channel: number, note: string): void;
+  /** The window opened: ask the World for the rank and record (it answers with an arenaQueue). */
+  rank(): void;
   /** Start loading the arena map (a search started). */
   preload(): void;
+  /** custom (owner 2026-12-23): the own player's id. */
+  me(): number;
+  /** 60 ms of the open mic, for the own team. */
+  voice(sound: Uint8Array): void;
+  /** custom (owner 2026-12-23): use an Arena skill (arenaSkills.ts). */
+  skill(skill: number): void;
+  /** custom (owner 2026-12-23): buys in the ladder shop, at the price shown. */
+  buy(item: number, price: number): void;
+  item: ArenaShopHost['item'];
+  showItem: ArenaShopHost['showItem'];
+  /** The task bar carries a shortcut. */
+  carrying(): boolean;
+  /** Where a teammate's voice is played; null before the page's first tap. */
+  speaker: VoiceDeps['speaker'];
+  /** The browser's microphone (micInput.ts). */
+  openMic: VoiceDeps['openMic'];
 }
 
 const ARENA_6V6_TYPES: ReadonlySet<string> = new Set<ArenaMessage['type']>([
   'arenaState', 'arenaVote', 'arenaLock', 'arenaPrompt', 'arenaQueue', 'arenaResult', 'arenaMoving', 'arenaChat', 'arenaTeams',
+  'arenaRoster', 'arenaVoice', 'arenaSkill', 'arenaPings', 'arenaLadder',
 ]);
 
 /** One of Arena 6v6's snapshots (not the Guild Siege's own arenaEnter / arenaExit). */
@@ -42,26 +76,42 @@ export function isArena6v6Message<T extends { type: string }>(m: T): m is T & Ar
   return ARENA_6V6_TYPES.has(m.type);
 }
 
-/** The arena's world (WI_WORLD_ARENA6V6) and a place in its battle zone's middle (Resource/ArenaMap1.txt) to preload. */
-export const ARENA_6V6_WORLD = 249;
+/** A place in the middle of the arena's battle zone (Resource/ArenaMap1.txt) to preload. */
 export const ARENA_6V6_MIDDLE: [number, number, number] = [814, 0, 536];
 
+export const NO_PINGS: ArenaPings['enemies'] = [];
 const RESULT_MS = 6_000;
 const POP_MS = 900;
 
-const PADLOCK = '<svg viewBox="0 0 12 14" width="12" height="14" aria-hidden="true"><path d="M3 6V4a3 3 0 0 1 6 0v2" '
+const PADLOCK = '<svg viewBox="0 0 12 14" width="8" height="9" aria-hidden="true"><path d="M3 6V4a3 3 0 0 1 6 0v2" '
   + 'fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="1" y="6" width="10" height="8" rx="1.5" fill="currentColor"/></svg>';
+
+/** Writes a text only when it changed: the board is drawn every frame. */
+function put(element: HTMLElement, text: string): void {
+  if (element.textContent !== text) element.textContent = text;
+}
+
+/** A team's half of the scoreboard. */
+interface BoardSide {
+  element: HTMLElement;
+  name: HTMLElement;
+  kills: HTMLElement;
+  bar: HTMLElement;
+}
 
 export class Arena6v6Hud {
   readonly board: HTMLElement;
   readonly result: HTMLElement;
   readonly window: ArenaWindow;
   readonly prompt: ArenaPrompt;
-  private readonly score: HTMLElement;
-  private readonly sides: [HTMLElement, HTMLElement];
+  readonly team: ArenaTeam;
+  readonly voice: ArenaVoice;
+  readonly skills: ArenaSkills;
+  private readonly sides: [BoardSide, BoardSide];
   private readonly clock: HTMLElement;
   private readonly sub: HTMLElement;
   private readonly lock: HTMLElement;
+  private readonly lockWord: HTMLElement;
   private readonly pop: HTMLElement;
   private state: ArenaState | null = null;
   private stateAt = 0;
@@ -69,7 +119,14 @@ export class Arena6v6Hud {
   private teams = new Map<number, 0 | 1>();
   private locked_ = false;
   private searching = false;
-  private leaving = false;
+  /** The own line in the team window: alive or not, for the skills. */
+  private ownStatus: ArenaMember['status'] = 'here';
+  private enemies = NO_PINGS;
+  private enemiesUntil = 0;
+  /** What the Buy question asks about. */
+  private asked: ArenaOffer | null = null;
+  /** The loss line of a match just left, for the way home. */
+  private leftLine = '';
   private resultTimer: number | undefined;
   private popTimer: number | undefined;
 
@@ -82,22 +139,32 @@ export class Arena6v6Hud {
     };
     this.board = el('div', 'hud-arena-board');
     this.board.hidden = true;
-    this.score = el('div', 'hud-arena-score');
-    const a = el('span', 'hud-arena-side');
-    a.dataset.side = '0';
-    const b = el('span', 'hud-arena-side');
-    b.dataset.side = '1';
-    this.sides = [a, b];
+    const side = (n: 0 | 1): BoardSide => {
+      const element = el('div', 'hud-arena-side');
+      element.dataset.side = String(n);
+      const race = el('div', 'arena-side-race');
+      const parts = { name: el('span', 'arena-side-name'), kills: el('span', 'arena-side-kills'), bar: el('i', '') };
+      race.append(parts.bar);
+      element.append(parts.name, parts.kills, race);
+      return { element, ...parts };
+    };
+    this.sides = [side(0), side(1)];
     this.clock = el('span', 'hud-arena-clock');
-    this.score.append(a, this.clock, b);
     this.sub = el('div', 'hud-arena-sub');
-    this.lock = el('div', 'hud-arena-lock');
-    this.lock.innerHTML = `${PADLOCK}<span>LOCKED</span>`;
+    this.lock = el('span', 'hud-arena-lock');
+    this.lock.innerHTML = PADLOCK;
+    this.lockWord = el('span', '');
+    this.lockWord.textContent = 'LOCKED';
+    this.lock.append(this.lockWord);
     this.lock.title = 'Equipment and skills are locked during an Arena match.';
     this.lock.hidden = true;
     this.pop = el('span', 'hud-arena-pop');
     this.pop.hidden = true;
-    this.board.append(this.score, this.sub, this.lock, this.pop);
+    const plate = el('div', 'hud-arena-plate'), score = el('div', 'hud-arena-score'), middle = el('div', 'hud-arena-middle');
+    middle.append(this.lock, this.clock);
+    score.append(this.sides[0].element, middle, this.sides[1].element);
+    plate.append(score, this.sub);
+    this.board.append(plate, this.pop);
     this.result = el('div', 'hud-arena-result');
     this.result.hidden = true;
     this.result.setAttribute('role', 'status');
@@ -106,12 +173,28 @@ export class Arena6v6Hud {
     this.window = new ArenaWindow(art, () => this.host.join(), (inMatch) => {
       if (inMatch) this.prompt.open('leave', 0);
       else this.host.leave();
+    }, {
+      ask: (offer) => this.askBuy(offer), item: (id) => this.host.item(id), showItem: (item, anchor) => this.host.showItem(item, anchor),
     }, now, doc);
+    this.window.onOpen = () => this.host.rank();
+
+    const voice = this.voice = new ArenaVoice({
+      openMic: (frame, ended) => this.host.openMic(frame, ended), speaker: () => this.host.speaker(),
+      send: (sound) => this.host.voice(sound), say: (line) => this.host.system(line),
+    });
+    let storage: Storage | null = null;
+    try { storage = doc.defaultView?.localStorage ?? null; } catch { /* storage shut off */ }
+    this.team = new ArenaTeam({
+      me: () => this.host.me(), mic: () => voice.mic, toggleMic: () => void voice.toggleMic(),
+      talking: (id) => (id === this.host.me() ? voice.speaking : voice.talking(id)),
+      muted: (id) => voice.muted(id), setMuted: (id, on) => voice.setMuted(id, on),
+    }, storage, doc);
+    this.skills = new ArenaSkills(art, { use: (skill) => this.host.skill(skill), carrying: () => this.host.carrying() }, doc);
   }
 
-  /** The scoreboard and the result line, for the HUD's layer under the windows. */
+  /** The scoreboard, the team, the skills and the result line, for the HUD's layer under the windows. */
   get boardElements(): HTMLElement[] {
-    return [this.board, this.result];
+    return [this.board, this.team.element, this.skills.element, this.result];
   }
 
   /** The window and the popups. */
@@ -134,6 +217,11 @@ export class Arena6v6Hud {
     return this.locked_;
   }
 
+  /** custom (owner 2026-12-23): the enemies Scout shows now ([]: none, always the same list). */
+  get pings(): ArenaPings['enemies'] {
+    return this.phase === 'live' && this.now() < this.enemiesUntil ? this.enemies : NO_PINGS;
+  }
+
   /** The walk's cap in percent while in a match, null otherwise. */
   get speedCapPct(): number | null {
     return this.inMatch ? ARENA_SPEED_CAP_PCT : null;
@@ -142,6 +230,24 @@ export class Arena6v6Hud {
   /** A player's name colour: green for the own team, red for the other, null out of a match or for a stranger. */
   nameColor(playerId: number): number | null {
     return this.inMatch ? arenaNameColor(this.myTeam, this.teams, playerId) : null;
+  }
+
+  /**
+   * A player to attack: on the other team while the match is live (owner 2026-12-22). The World has the last word: it
+   * also spares a player still in the own base.
+   */
+  isEnemy(playerId: number): boolean {
+    const team = this.teams.get(playerId);
+    return this.phase === 'live' && team !== undefined && team !== this.myTeam;
+  }
+
+  /** The own death: in a match no Revive window comes (the match respawns its players), so say when. */
+  ownDeath(): void {
+    if (!this.inMatch) return;
+    this.ownStatus = 'dead';
+    const line = `You died: back in your base in ${ARENA_RESPAWN_SEC} seconds.`;
+    this.host.system(line);
+    this.showResult(line, ARENA_RESPAWN_SEC * 1000);
   }
 
   handle(m: ArenaMessage): void {
@@ -153,6 +259,30 @@ export class Arena6v6Hud {
       }
       case 'arenaTeams':
         this.teams = new Map(m.teams.map((t) => [t.playerId, t.team]));
+        return;
+      case 'arenaRoster':
+        if (!this.inMatch) return;
+        this.team.show(m.members, this.myTeam);
+        this.ownStatus = m.members.find((member) => member.playerId === this.host.me())?.status ?? 'here';
+        return;
+      case 'arenaSkill': {
+        this.skills.set(m.skill, m.leftMs, m.coolMs, this.now());
+        const said = this.skills.line(m.skill);
+        if (m.by !== '' && said !== null) this.host.system(`${m.by} ${said}`);
+        return;
+      }
+      case 'arenaPings':
+        this.enemies = m.enemies;
+        this.enemiesUntil = this.now() + m.leftMs;
+        return;
+      case 'arenaLadder': {
+        this.window.setLadder(m);
+        const line = ladderLine(m, (id) => this.itemName(id));
+        if (line !== null) this.host.system(line);
+        return;
+      }
+      case 'arenaVoice':
+        if (this.inMatch) this.voice.hear(m.playerId, m.sound);
         return;
       case 'arenaLock':
         this.locked_ = m.locked;
@@ -174,15 +304,15 @@ export class Arena6v6Hud {
         return;
       }
       case 'arenaResult': {
-        const line = resultText(m, this.myTeam, this.leaving);
-        this.leaving = false;
-        if (line === '') return;
+        const line = resultText(m, this.myTeam);
+        this.leftLine = m.end === 'none' ? line : '';
         this.host.system(line);
         this.showResult(line);
         return;
       }
       case 'arenaMoving':
-        this.host.move(m.kind, m.channel);
+        this.voice.stop();
+        this.host.move(m.kind, m.channel, m.kind === 'home' ? this.leftLine : '');
         return;
       case 'arenaChat': {
         const color = m.sameTeam ? ARENA_GREEN : ARENA_RED;
@@ -196,12 +326,17 @@ export class Arena6v6Hud {
   frame(): void {
     if (!this.board.hidden) this.draw();
     if (this.window.isOpen) this.window.draw();
+    if (this.team.shown) this.team.frame();
+    this.skills.frame(this.now(), this.inMatch, this.phase === 'live' && this.ownStatus === 'here');
   }
 
   dispose(): void {
     const view = this.doc.defaultView ?? window;
     if (this.resultTimer !== undefined) view.clearTimeout(this.resultTimer);
     if (this.popTimer !== undefined) view.clearTimeout(this.popTimer);
+    this.voice.stop();
+    this.team.element.remove();
+    this.skills.dispose();
     this.prompt.dispose();
     this.window.dispose();
     this.board.remove();
@@ -214,7 +349,13 @@ export class Arena6v6Hud {
     if (state.phase === 'none') {
       this.state = null;
       this.teams.clear();
+      this.team.hide();
+      this.voice.stop();
+      this.skills.reset();
+      this.enemies = NO_PINGS;
+      this.ownStatus = 'here';
     } else {
+      if (!wasIn) this.leftLine = ''; // a new match
       this.state = state;
       this.myTeam = state.myTeam;
     }
@@ -236,32 +377,47 @@ export class Arena6v6Hud {
     this.window.setQueue(queue);
   }
 
+  /** Buy: asked first, never over the match's own popup. */
+  private askBuy(offer: ArenaOffer): void {
+    if (this.prompt.isOpen && this.prompt.kind !== 'buy') return;
+    this.asked = offer;
+    const what = `${this.itemName(offer.item)}${offer.num > 1 ? ` x${offer.num}` : ''}`;
+    this.prompt.open('buy', 0, `Buy ${what} for ${offer.price} Arena Points? It is soul-linked${
+      bindsGear(offer.item) ? ', and gear you use it on becomes soul-linked too.' : '.'}`);
+  }
+
+  private itemName(id: number): string {
+    return this.host.item(id)?.name ?? `Item ${id}`;
+  }
+
   private answer(kind: ArenaPromptKind, yes: boolean): void {
     if (kind === 'accept') this.host.accept(yes);
     else if (kind === 'vote') this.host.vote(yes);
-    else if (kind === 'return' && !yes) this.leaveMatch();
-    else if (kind === 'leave' && yes) this.leaveMatch();
-  }
-
-  private leaveMatch(): void {
-    this.leaving = true;
-    this.host.leave();
+    else if (kind === 'buy') {
+      if (yes && this.asked !== null) this.host.buy(this.asked.item, this.asked.price);
+    }
+    else if (yes === (kind === 'leave')) this.host.leave(); // Return / Leave: No leaves; the Leave question: Yes does
   }
 
   private draw(): void {
     const model = this.state === null ? null : scoreboardModel(this.state, this.now() - this.stateAt);
     this.board.hidden = model === null && !this.locked_;
     this.lock.hidden = !this.locked_;
-    this.score.hidden = model === null;
-    this.sub.hidden = model === null;
+    this.lockWord.hidden = model !== null;
+    this.clock.hidden = model === null;
+    for (const side of this.sides) side.element.hidden = model === null;
+    this.sub.hidden = model === null || model.sub === '';
     if (model === null) return;
-    this.sides[0].textContent = model.left;
-    this.sides[1].textContent = model.right;
-    this.sides[0].classList.toggle('is-own', this.myTeam === 0);
-    this.sides[1].classList.toggle('is-own', this.myTeam === 1);
-    this.clock.textContent = model.clock;
+    model.sides.forEach((side, i) => {
+      const drawn = this.sides[i]!;
+      drawn.element.classList.toggle('is-own', side.own);
+      put(drawn.name, side.name);
+      put(drawn.kills, String(side.kills));
+      drawn.bar.style.width = `${Math.round(side.part * 100)}%`;
+    });
+    put(this.clock, model.clock);
     this.clock.classList.toggle('is-warn', model.warn);
-    this.sub.textContent = model.sub;
+    put(this.sub, model.sub);
   }
 
   private popOn(side: 0 | 1): void {
@@ -281,7 +437,7 @@ export class Arena6v6Hud {
     }, POP_MS);
   }
 
-  private showResult(line: string): void {
+  private showResult(line: string, ms = RESULT_MS): void {
     const view = this.doc.defaultView ?? window;
     this.result.textContent = line;
     this.result.hidden = false;
@@ -289,6 +445,6 @@ export class Arena6v6Hud {
     this.resultTimer = view.setTimeout(() => {
       this.resultTimer = undefined;
       this.result.hidden = true;
-    }, RESULT_MS);
+    }, ms);
   }
 }

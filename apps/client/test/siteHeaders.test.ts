@@ -9,7 +9,7 @@ it('has the five headers, framing refused', () => {
   expect(h['Strict-Transport-Security']).toBe('max-age=31536000');
   expect(h['X-Content-Type-Options']).toBe('nosniff');
   expect(h['Referrer-Policy']).toBe('strict-origin-when-cross-origin');
-  expect(h['Permissions-Policy']).toBe('camera=(), microphone=(), geolocation=()');
+  expect(h['Permissions-Policy']).toBe('camera=(), microphone=(self), geolocation=()'); // the Arena's open mic (owner 2026-12-23)
 });
 
 // spec §3.7's policy, plus 'unsafe-eval', which the game showed it needs (e2e/securityHeaders.spec.ts): the Basis texture

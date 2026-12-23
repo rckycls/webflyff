@@ -1509,6 +1509,99 @@ describe('AttackLoop: another player in the Arena (2026-11-10; IsAttackAble, Mov
   });
 });
 
+describe('AttackLoop: another player in Arena 6v6, world 249 (custom, owner 2026-12-22; IsArenaTarget, MoverAttack.cpp)', () => {
+  it('an enemy of the match is attacked, by the presses and by the attack button', () => {
+    const r = rig({ worldId: 249 });
+    r.loop.arenaEnemy = (target) => target.objectId === PLAYER_ID;
+    r.tap(PLAYER_ID);
+    expect(r.loop.canAttackFocus).toBe(true);
+    r.loop.attackButton();
+    r.until(() => r.melee().length > 0);
+    expect(r.melee()[0]![1]).toBe(PLAYER_ID);
+  });
+
+  it('a teammate is not, nor a dead enemy, nor anyone on another map', () => {
+    const mate = rig({ worldId: 249 });
+    mate.loop.arenaEnemy = () => false;
+    mate.tap(PLAYER_ID);
+    expect(mate.loop.canAttackFocus).toBe(false);
+    const field = rig({ worldId: 1 });
+    field.loop.arenaEnemy = () => true;
+    field.tap(PLAYER_ID);
+    expect(field.loop.canAttackFocus).toBe(false);
+    const dead = rig({ worldId: 249 });
+    dead.loop.arenaEnemy = () => true;
+    dead.tap(PLAYER_ID);
+    dead.world.movers.get(PLAYER_ID)!.act.sendActMsg(ActMsg.DIE, ActMsg.DAMAGE, OWN_ID);
+    expect(dead.loop.canAttackFocus).toBe(false);
+  });
+});
+
+describe('AttackLoop: another player on the PK channel (owner 2026-12-22; IsPKInspection, Mover.cpp; GetHitType, MoverAttack.cpp)', () => {
+  /** The rig in the field with PK on (EVE_PK), both players past the limit (level 20) and the base job. */
+  const pkRig = (options: { on?: boolean; level?: number; town?: boolean; propensity?: number } = {}) => {
+    const r = rig({ worldId: 1, ...(options.town === true ? { shift: [6900, 0, 3150] as Vec3 } : {}) });
+    r.loop.pkOn = () => options.on !== false;
+    for (const [mover, level] of [[r.own, 60], [r.world.movers.get(PLAYER_ID)!, options.level ?? 60]] as const) {
+      Object.assign(mover.added.player!, { level, job: 1 });
+    }
+    r.world.movers.get(PLAYER_ID)!.added.player!.pkPropensity = options.propensity ?? 0;
+    return r;
+  };
+
+  it('a Ctrl press on the player and the next attack them; a plain press never does', () => {
+    const r = pkRig();
+    r.tap(PLAYER_ID);
+    r.tap(PLAYER_ID);
+    r.steps(30);
+    expect([r.loop.autoAttack, r.sent, r.loop.forcedAttack]).toEqual([false, [], false]);
+    r.loop.onMoverPressed(PLAYER_ID, 20_000, false, true);
+    r.loop.onReleased();
+    expect(r.loop.forcedAttack).toBe(true);
+    r.until(() => r.melee().length > 0);
+    expect(r.melee()[0]![1]).toBe(PLAYER_ID);
+  });
+
+  it('the phone\'s Attack button is enough of a decision', () => {
+    const r = pkRig();
+    r.tap(PLAYER_ID);
+    expect(r.loop.canAttackFocus).toBe(true);
+    r.loop.attackButton();
+    r.until(() => r.melee().length > 0);
+    expect(r.melee()[0]![1]).toBe(PLAYER_ID);
+  });
+
+  it('it is for that player alone: another target ends it', () => {
+    const r = pkRig();
+    r.loop.onMoverPressed(PLAYER_ID, 20_000, false, true);
+    r.loop.onReleased();
+    r.loop.stop('ground');
+    r.tap(MONSTER_ID);
+    expect(r.loop.forcedAttack).toBe(false);
+    r.loop.stop('ground');
+    r.tap(PLAYER_ID);
+    expect(r.loop.isAttackAble(r.world.movers.get(PLAYER_ID)!)).toBe(false);
+  });
+
+  it('a red name needs no Ctrl', () => {
+    const r = pkRig({ propensity: 500 });
+    r.tap(PLAYER_ID);
+    expect(r.loop.isAttackAble(r.world.movers.get(PLAYER_ID)!)).toBe(true);
+  });
+
+  it('nobody with PK off, up to level 20, or in a town', () => {
+    for (const r of [pkRig({ on: false }), pkRig({ level: 20 }), pkRig({ town: true })]) {
+      r.loop.onMoverPressed(PLAYER_ID, 20_000, false, true);
+      r.loop.onReleased();
+      r.loop.attackButton();
+      expect(r.loop.canAttackFocus).toBe(false);
+      expect(r.loop.isAttackAble(r.world.movers.get(PLAYER_ID)!)).toBe(false);
+      r.steps(60);
+      expect(r.sent).toEqual([]);
+    }
+  });
+});
+
 describe('AttackLoop: the phone Attack button\'s nearest monster (custom, owner 2026-11-20)', () => {
   it('tap then the button: selected as a finger would (SETTARGET, the mark), then attacked as the button does', () => {
     const r = rig();

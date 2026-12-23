@@ -723,6 +723,14 @@ describe('TapToWalk', () => {
     expect(presses[0]!.ndc).toEqual([0, 0]);
   });
 
+  it('a press with Ctrl held says so (2026-12-22)', () => {
+    const { canvas, presses } = tapToWalk(() => ({ mover: 7 }));
+    canvas.fire('pointerdown', 100, 50, 1000, { ctrlKey: true });
+    canvas.fire('pointerup', 100, 50, 1050);
+    canvas.fire('pointerdown', 100, 50, 3000);
+    expect(presses.map((p) => p.ctrl)).toEqual([true, undefined]);
+  });
+
   it('a press with Alt held says so (Piece 7 M4)', () => {
     const { canvas, presses } = tapToWalk(() => ({ mover: 7 }));
     canvas.fire('pointerdown', 100, 50, 1000, { altKey: true });

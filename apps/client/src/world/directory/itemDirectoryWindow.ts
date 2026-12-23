@@ -26,6 +26,7 @@ import type { ResLayout } from '../hud/resWindow';
 import { itemTooltip } from '../items/itemTooltip';
 import type { TooltipLine, TooltipViewer } from '../items/itemTooltip';
 import { isCraftResult } from '../items/craftCardRules';
+import { AURORA_ACCESSORIES, AURORA_PIECES, CRAFT_ACCESSORY_KINDS } from '../items/craftAccessoryRules';
 import { S_CARDS } from '../items/sCards';
 import {
   buildSearchIndex, formatChance, formatRaw, kindLine, monsterRows, otherSources, placeLines, searchItems,
@@ -629,6 +630,22 @@ export class ItemDirectoryWindow {
       sub.textContent = S_CARDS.some((c) => c.id === itemId)
         ? 'Combine A cards and a Craft Stone: up to 45% success, then one of the 5 S cards at random'
         : 'Combine lower cards and a Craft Stone: up to 90% success, then one of the 5 top cards of that kind at random';
+      el.append(head, sub);
+      list.append(el);
+      count++;
+    }
+    // custom (owner 2026-12-23): Bozman's Craft Accessory makes the 12 Aurora accessories; its pieces come from the last boss's chests
+    // (and from EX Floor 2's monsters: those are in the directory's own drop lists)
+    const piece = AURORA_PIECES.includes(itemId);
+    if (piece || AURORA_ACCESSORIES.includes(itemId)) {
+      const kind = CRAFT_ACCESSORY_KINDS[AURORA_ACCESSORIES.indexOf(itemId) % 3] ?? '';
+      const el = this.doc.createElement('div');
+      el.className = 'item-dir-src';
+      el.setAttribute('role', 'listitem');
+      el.dataset.kind = 'craft';
+      const head = this.line(piece ? 'Weekly dungeons, Hard' : 'Craft Accessory (Bozman)', 'item-dir-src-head');
+      const sub = this.line(piece ? "The final boss's chest: 4 to 6 pieces in the aurora chest, 2 to 5 in the others, each a ring, earring or necklace piece at random"
+        : `10 Aurora ${kind} Pieces and 10 Craft Stones: 50% success (up to 65% for VIPs), then one of the 4 Aurora ${kind.toLowerCase()}s at random`, 'item-dir-src-info');
       el.append(head, sub);
       list.append(el);
       count++;

@@ -74,6 +74,8 @@ export interface SkillAttack {
   startAutoAttack(): void;
   /** `CMover::IsAttackAble( pTarget )` on the client, with what it does besides (the focus, the auto-attack). */
   isAttackAble(target: Mover): boolean;
+  /** 2026-12-22: the target is a player attacked by choice on the PK channel (USESKILL's `bControl`). */
+  readonly forcedAttack?: boolean;
 }
 
 /** What the skill use reads of the world besides the movers a step gives it. */
@@ -484,7 +486,8 @@ export class SkillUse implements OwnSkills {
   /** USESKILL for the command `cmd`; false, said in the console, where the encoder refused it. */
   private sendUseSkill(cmd: SkillCmd): boolean {
     try {
-      this.session.sendUseSkill(cmd.index, cmd.targetId, cmd.useType);
+      if (this.attack.forcedAttack === true) this.session.sendUseSkill(cmd.index, cmd.targetId, cmd.useType, true);
+      else this.session.sendUseSkill(cmd.index, cmd.targetId, cmd.useType);
       return true;
     } catch (error) {
       console.error('could not send USESKILL:', error instanceof Error ? error.message : String(error));
