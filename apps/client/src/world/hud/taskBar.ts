@@ -65,7 +65,7 @@ export type TaskBarWindow = 'character' | 'status' | 'skills' | 'inventory' | 'c
   | 'quests' | 'party' | 'messenger' | 'vendor' | 'guild' | 'lordSkill' | 'motion' | 'housing' | 'guildFurniture' | 'couple'
   | 'siegeRanking' | 'autoPlay' | 'bagEx' | 'petFilter' | 'awaken' | 'teleport' | 'redeemCode' | 'quickJob' | 'itemDirectory' | 'vote'
   | 'quiz' | 'partyFinder' | 'guildFinder' | 'dungeons' | 'advanceAssist' | 'quickSell' | 'itemTime' | 'myStall' | 'cases'
-  | 'arena6v6';
+  | 'arena6v6' | 'gmPanel' | 'vipDrops';
 /**
  * 2026-11-15 (owner, Guild Siege C2): the Siege Ranking window's own id: it is no applet of Neuz's (no hotkey); its Start menu
  * line and the icons open it. 2026-11-17 (owner): it, Auto Play and the Pet Filter have FlyffWeb's own icons (`APPLETS`).
@@ -142,6 +142,8 @@ const WINDOWS: ReadonlyMap<number, TaskBarWindow> = new Map([
   [AppId.CASES, 'cases'], // custom (owner 2026-12-19)
   [AppId.ADVANCE_ASSIST, 'advanceAssist'], // custom (owner 2026-12-02)
   [AppId.QUICK_SELL, 'quickSell'], // custom (owner 2026-12-08)
+  [AppId.GM_PANEL, 'gmPanel'], // custom (owner 2026-12-23)
+  [AppId.VIP_DROPS, 'vipDrops'], // custom (owner 2026-12-23)
 ]);
 
 /**
@@ -197,6 +199,7 @@ export const MENU: ReadonlyArray<{ id: number; text: string } | { folder: string
     // OFF for now (owner 2026-12-20): { id: AppId.ARENA_6V6, text: 'Arena 6v6' }, after Dungeons
     { id: AppId.DUNGEONS, text: 'Dungeons' }, { id: AppId.CASES, text: 'Cases' }, { id: AppId.QUIZ, text: 'Quiz Event' },
     { id: APP_SIEGE_RANKING, text: 'Siege Ranking' }, { id: AppId.VOTE, text: 'Vote' },
+    { id: AppId.VIP_DROPS, text: 'VIP Drops' }, // custom (owner 2026-12-23)
     { id: AppId.REDEEM_CODE, text: 'Redeem Code' },
   ] },
   // custom (owner 2026-12-08): the tools in one Systems folder (the Extras folder of 2026-11-19 without the Teleport and the
@@ -215,6 +218,8 @@ export const MENU: ReadonlyArray<{ id: number; text: string } | { folder: string
     { id: AppId.COMM_ITEM, text: 'Duration' }, { id: AppId.AWAKEN, text: 'Awaken' }, { id: AppId.QUICK_JOB_CHANGE, text: 'Job Change' },
     { id: APP_VENDOR_REVISION, text: 'Private Shop' }, { id: AppId.MY_STALL, text: 'My Stall' }, { id: 811, text: 'Housing' },
     { id: AppId.QUICK_SELL, text: 'Quick Sell' },
+    // custom (owner 2026-12-23): game masters and Event GMs only (`TaskMenu.setShown`, WorldScreen)
+    { id: AppId.GM_PANEL, text: 'GM Panel' },
   ] },
   // CWndTaskMenu's APP_OPTIONEX line, 'Option' (TID_APP_OPTION), just before Log out (WndTaskBar.cpp:2638)
   { id: AppId.OPTIONEX, text: 'Option' },

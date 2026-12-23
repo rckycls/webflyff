@@ -95,11 +95,11 @@ describe('the client halves of FuncTextCmd.cpp (2026-11-10)', () => {
     expect(lineAction('/ci 2800', 'F'.charCodeAt(0), CHAT_COMMANDS, EMOTICONS)).toEqual({ kind: 'drop' });
   });
 
-  it('2026-12-10: an Event GM (K) has its eleven commands and no other GM command', () => {
+  it('2026-12-10: an Event GM (K) has its twelve commands and no other GM command', () => {
     const K = 'K'.charCodeAt(0);
     const names = CHAT_COMMANDS.filter((c) => c.auth > 'K'.charCodeAt(0)).map((c) => c.names[0]!);
     for (const name of EVENT_GM_COMMANDS) expect(CHAT_COMMANDS.some((c) => c.names[0] === name)).toBe(true);
-    expect(EVENT_GM_COMMANDS.size).toBe(11);
+    expect(EVENT_GM_COMMANDS.size).toBe(12); // 2026-12-23: and gmstat, the GM Panel's
     expect(names.filter((name) => lineAction(`/${name} 1`, K, CHAT_COMMANDS, EMOTICONS).kind !== 'drop').sort())
       .toEqual([...EVENT_GM_COMMANDS].filter((name) => name !== 'system').sort());
     // /ci and /sro are TCM_BOTH: /ci runs its client half, which sends the line as typed

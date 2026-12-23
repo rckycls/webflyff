@@ -89,6 +89,10 @@ export const AppId = {
   /** custom (owner 2026-12-19): the Cases window (world/cases/casesWindow.ts), the client's own id. */
   CASES: 9025,
   ARENA_6V6: 9026, // custom (owner 2026-12-17): the Arena 6v6 window
+  /** custom (owner 2026-12-23): the GM Panel (world/gm/gmPanelWindow.ts), the client's own id. */
+  GM_PANEL: 9027,
+  /** custom (owner 2026-12-23): the VIP Drops window (world/vipDrops/vipDropsWindow.ts), the client's own id. */
+  VIP_DROPS: 9028,
 } as const;
 
 /**
@@ -191,6 +195,10 @@ export const APPLETS: ReadonlyMap<number, Applet> = new Map([
   [AppId.DUNGEONS, applet('APP_DUNGEONS', OWN_ICON_FILES.dungeons, 'Dungeons')],
   // custom (owner 2026-12-19): the Cases window (case opening), in the Start menu's Events folder after Dungeons, no hotkey
   [AppId.CASES, applet('APP_CASES', OWN_ICON_FILES.cases, 'Cases')],
+  // custom (owner 2026-12-23): the VIP Drops window, in the Start menu's Events folder after Vote, no hotkey
+  [AppId.VIP_DROPS, applet('APP_VIP_DROPS', OWN_ICON_FILES.vipDrops, 'VIP Drops')],
+  // custom (owner 2026-12-23): the GM Panel, last in the Start menu's Systems folder, for game masters and Event GMs only
+  [AppId.GM_PANEL, applet('APP_GM_PANEL', OWN_ICON_FILES.gmPanel, 'GM Panel')],
   // custom (owner 2026-12-02): the Advance Assist window, in the Start menu's Extras folder after Dungeons, no hotkey; the
   // party's own icon (Icon_Troupe.dds), as the Party Finder's; custom (owner 2026-12-08, "New icon for Advance Assist
   // System"): Advance Assist 3: its own (hud/ownIcons.ts)

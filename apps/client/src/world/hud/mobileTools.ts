@@ -108,6 +108,7 @@ const EXTRA_SHORTCUTS: ReadonlyArray<{ label: string; applet: number; window: Ta
   // OFF for now (owner 2026-12-20): Arena 6v6
   // { label: 'Arena 6v6', applet: AppId.ARENA_6V6, window: 'arena6v6' }, // custom (owner 2026-12-17)
   { label: 'Vote', applet: AppId.VOTE, window: 'vote' },
+  { label: 'VIP Drops', applet: AppId.VIP_DROPS, window: 'vipDrops' }, // custom (owner 2026-12-23)
   { label: 'Auto Play', applet: AppId.AUTO_PLAY, window: 'autoPlay' },
   { label: 'Advance Assist', applet: AppId.ADVANCE_ASSIST, window: 'advanceAssist' },
   { label: 'Awaken', applet: AppId.AWAKEN, window: 'awaken' },

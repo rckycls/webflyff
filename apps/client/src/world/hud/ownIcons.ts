@@ -92,6 +92,10 @@ import dungeons from '../../icons/icon_dungeons.png';
 import dungeonsBare from '../../icons/bare/icon_dungeons.png';
 import cases from '../../icons/icon_cases.png';
 import casesBare from '../../icons/bare/icon_cases.png';
+import gmPanel from '../../icons/icon_gmpanel.png';
+import gmPanelBare from '../../icons/bare/icon_gmpanel.png';
+import vipDrops from '../../icons/icon_vipdrops.png';
+import vipDropsBare from '../../icons/bare/icon_vipdrops.png';
 
 /** The applets' icon names in `APPLETS` (applets.ts) of the own icons. */
 export const OWN_ICON_FILES = {
@@ -103,6 +107,8 @@ export const OWN_ICON_FILES = {
   quiz: 'Icon_Quiz.png', // custom (owner 2026-12-08): the Quiz Event window
   dungeons: 'Icon_Dungeons.png', // custom (owner 2026-12-08): the Dungeons window
   cases: 'Icon_Cases.png', // custom (owner 2026-12-19): the Cases window
+  gmPanel: 'Icon_GmPanel.png', // custom (owner 2026-12-23): the GM Panel
+  vipDrops: 'Icon_VipDrops.png', // custom (owner 2026-12-23): the VIP Drops window
   jobChange: 'Icon_JobChange.png',
   redeemCode: 'Icon_RedeemCode.png',
   itemDirectory: 'Icon_ItemDirectory.png',
@@ -190,6 +196,10 @@ export const OWN_ICONS: ReadonlyMap<string, string> = new Map([
   ['ui/bare/icon_dungeons.png', dungeonsBare],
   ['ui/icon_cases.png', cases], // custom (owner 2026-12-19): the Cases window's
   ['ui/bare/icon_cases.png', casesBare],
+  ['ui/icon_gmpanel.png', gmPanel], // custom (owner 2026-12-23): the GM Panel's
+  ['ui/bare/icon_gmpanel.png', gmPanelBare],
+  ['ui/icon_vipdrops.png', vipDrops], // custom (owner 2026-12-23): the VIP Drops window's, and its gift on the screen
+  ['ui/bare/icon_vipdrops.png', vipDropsBare],
   ['ui/icon_jobchange.png', jobChange],
   ['ui/bare/icon_jobchange.png', jobChangeBare],
   ['ui/icon_redeemcode.png', redeemCode],

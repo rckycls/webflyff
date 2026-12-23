@@ -321,6 +321,39 @@ const PICTURES: Record<string, string> = {
 <path d="${starPath(15.5, 21.6, 3.3, 1.4)}" fill="#ffd84a" stroke="#7a4a06" stroke-width=".6" stroke-linejoin="round"/>
 <path d="M8 18 V25" stroke="#c8e6ff" stroke-width=".7" opacity=".7"/>`,
 
+  // custom (owner 2026-12-23): the GM Panel: a steel gear with a gold star in its middle
+  icon_gmpanel: `
+<defs>
+  <linearGradient id="gmGear" x1="7" y1="6" x2="24" y2="26" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#f4f8ff"/><stop offset=".45" stop-color="#9fb2cc"/><stop offset="1" stop-color="#4c5f80"/>
+  </linearGradient>
+  <radialGradient id="gmHub" cx="14.4" cy="14.6" r="8" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#5a7cf0"/><stop offset="1" stop-color="#16246a"/>
+  </radialGradient>
+</defs>
+<path d="${gearPath(16, 16.4, 8.8, 11.4, 8)}" fill="url(#gmGear)" stroke="#1c2840" stroke-width="1" stroke-linejoin="round"/>
+<circle cx="16" cy="16.4" r="6.8" fill="url(#gmHub)" stroke="#1c2840" stroke-width=".9"/>
+<path d="${starPath(16, 16.7, 5.4, 2.4)}" fill="#ffd84a" stroke="#7a4a06" stroke-width=".7" stroke-linejoin="round"/>
+<path d="M9.2 11.4 A8.6 8.6 0 0 1 14 8.2" fill="none" stroke="#ffffff" stroke-width=".9" stroke-linecap="round" opacity=".9"/>`,
+
+  // custom (owner 2026-12-23): the VIP Drops window: a violet gift box with a gold ribbon, a gold star over it
+  icon_vipdrops: `
+<defs>
+  <linearGradient id="giftBox" x1="7" y1="15" x2="24" y2="27" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#b98cff"/><stop offset=".55" stop-color="#7a3fd8"/><stop offset="1" stop-color="#451a94"/>
+  </linearGradient>
+  <linearGradient id="giftGold" x1="0" y1="7" x2="0" y2="27" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#fff0a0"/><stop offset=".5" stop-color="#ffc832"/><stop offset="1" stop-color="#c47a08"/>
+  </linearGradient>
+</defs>
+<rect x="7.6" y="17" width="16.8" height="9.6" rx=".8" fill="url(#giftBox)" stroke="#2a0c5c" stroke-width="1"/>
+<rect x="6.4" y="13.4" width="19.2" height="4.4" rx=".8" fill="url(#giftBox)" stroke="#2a0c5c" stroke-width="1"/>
+<rect x="14.2" y="13.6" width="3.6" height="12.8" fill="url(#giftGold)" stroke="#7a4a06" stroke-width=".6"/>
+<path d="M16 13.2 C12 12.8 9.4 11 10.4 9 C11.6 7 15 9.4 16 13.2 Z M16 13.2 C20 12.8 22.6 11 21.6 9 C20.4 7 17 9.4 16 13.2 Z"
+  fill="url(#giftGold)" stroke="#7a4a06" stroke-width=".8" stroke-linejoin="round"/>
+<path d="${starPath(23.4, 8.2, 3.6, 1.5)}" fill="#ffe26a" stroke="#7a4a06" stroke-width=".6" stroke-linejoin="round"/>
+<path d="M8.6 14.6 H13" stroke="#e6d4ff" stroke-width=".8" stroke-linecap="round" opacity=".9"/>`,
+
   // custom (owner 2026-12-08): the Quick Sell window: a brown penya pouch tied at the neck, a gold coin in front of it and
   // a yellow lightning bolt beside it (quick)
   icon_quicksell: `

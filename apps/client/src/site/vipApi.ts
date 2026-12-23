@@ -103,16 +103,36 @@ export type QuizAnswerResult =
 export type QuizError = 'closed' | 'started' | 'answered' | 'position' | 'not_active' | 'not_running';
 const QUIZ_ERRORS: readonly QuizError[] = ['closed', 'started', 'answered', 'position', 'not_active', 'not_running'];
 
+// custom (owner 2026-12-23, VIP Drops): the web service's vipdrops/siteDrops.ts
+/** `rarity` 1 common, 2 uncommon, 3 rare; 0 (a drop's only): a GM sent it. */
+export interface DropItemView { itemId: number; count: number; rarity: number }
+export interface DropView extends DropItemView { id: number; claimed: boolean; leftSec: number }
+/** `vip` the live VIP level (0 none); `random` whether random drops are on; `nextSec` to the next one (null: no time yet). */
+export interface DropsStateView { vip: number; perDay: number; random: boolean; nextSec: number | null; drops: DropView[]; pool: DropItemView[] }
+export interface DropClaimView { repeat: boolean }
+/** `target` 0 every VIP, 1-4 that level, 9 the player `name`. */
+export interface DropSendView { target: number; name: string | null; itemId: number; count: number; sentTo: number; claimed: number; at: string }
+/** The GM Panel's tab: `vips` the live VIPs of level 1 to 4; `sentTo` how many the send just made went to. */
+export interface DropGmView { perDay: number; vips: number[]; pool: DropItemView[]; sends: DropSendView[]; sentTo: number | null }
+export type DropGmOp =
+  | { op: 'list' } | { op: 'perDay'; perDay: number } | { op: 'add'; itemId: number; count: number; rarity: number } | { op: 'remove'; itemId: number }
+  | { op: 'send'; target: number; name?: string; itemId: number; count: number; requestId: string };
+/** The refusals: a claim's `gone` and `no_vip`, the GM Panel's four. */
+export type DropError = 'gone' | 'no_vip' | 'not_gm' | 'full' | 'no_player' | 'nobody';
+const DROP_ERRORS: readonly DropError[] = ['gone', 'no_vip', 'not_gm', 'full', 'no_player', 'nobody'];
+const rows = (value: unknown): Array<Record<string, unknown>> => (Array.isArray(value) ? value as Array<Record<string, unknown>> : []);
+const readDropItem = (r: Record<string, unknown>): DropItemView => ({ itemId: Number(r.itemId), count: Number(r.count), rarity: Number(r.rarity ?? 0) });
+
 export type VipError =
   | 'off' | 'wrong' | 'banned' | 'too_many' | 'session' | 'forbidden' | 'invalid' | 'size' | 'reference' | 'repeat' | 'slow_down'
-  | 'server' | 'unreachable' | CodeError | VoteError | QuizError;
+  | 'server' | 'unreachable' | CodeError | VoteError | QuizError | DropError;
 /**
  * A refusal keeps the code's `offer` and the account's live `vip` when the answer has them (a code refusal), and the
  * vote's `waitSec` (2026-11-26).
  */
 export type Answer<T> = { ok: true; value: T } | { ok: false; error: VipError; field?: string; max?: number; offer?: CodeOfferView | null; vip?: VipLive | null; waitSec?: number };
 
-const NAMED: readonly VipError[] = ['off', 'wrong', 'banned', 'too_many', 'session', 'forbidden', 'invalid', 'size', 'reference', 'repeat', 'slow_down', 'server', ...CODE_ERRORS, 'not_verified', 'cooldown', ...QUIZ_ERRORS];
+const NAMED: readonly VipError[] = ['off', 'wrong', 'banned', 'too_many', 'session', 'forbidden', 'invalid', 'size', 'reference', 'repeat', 'slow_down', 'server', ...CODE_ERRORS, 'not_verified', 'cooldown', ...QUIZ_ERRORS, ...DROP_ERRORS];
 
 async function bodyOf(response: Response): Promise<Record<string, unknown>> {
   try {
@@ -361,6 +381,32 @@ export class VipApi {
   voteClaim(character: number, requestId: string): Promise<Answer<VoteClaimView>> {
     return this.post('/api/vote/claim', { character, requestId }, (b) => ({
       claimId: Number(b.claimId ?? 0), repeat: b.repeat === true, nextAt: String(b.nextAt ?? ''), waitSec: Math.max(0, Number(b.waitSec ?? 0) || 0),
+    }));
+  }
+
+  /** custom (owner 2026-12-23, VIP Drops): the session account's drops. */
+  dropsState(): Promise<Answer<DropsStateView>> {
+    return this.post('/api/vipdrops/state', {}, (b) => ({
+      vip: Number(b.vip ?? 0), perDay: Number(b.perDay ?? 0), random: b.random === true, nextSec: typeof b.nextSec === 'number' ? b.nextSec : null,
+      drops: rows(b.drops).map((r) => ({ ...readDropItem(r), id: Number(r.id), claimed: r.claimed === true, leftSec: Number(r.leftSec ?? 0) })),
+      pool: rows(b.pool).map(readDropItem),
+    }));
+  }
+
+  /** custom (owner 2026-12-23, VIP Drops): claims a drop for `character` (the playing character's id). */
+  dropClaim(drop: number, character: number, requestId: string): Promise<Answer<DropClaimView>> {
+    return this.post('/api/vipdrops/claim', { drop, character, requestId }, (b) => ({ repeat: b.repeat === true }));
+  }
+
+  /** custom (owner 2026-12-23, VIP Drops): the GM Panel's tab; the website checks that `character` plays as an administrator. */
+  dropsGm(character: number, op: DropGmOp): Promise<Answer<DropGmView>> {
+    return this.post('/api/vipdrops/gm', { character, ...op }, (b) => ({
+      perDay: Number(b.perDay ?? 0), vips: (Array.isArray(b.vips) ? b.vips : []).map(Number), pool: rows(b.pool).map(readDropItem),
+      sends: rows(b.sends).map((r) => ({
+        target: Number(r.target), name: r.name === null || r.name === undefined ? null : String(r.name), itemId: Number(r.itemId), count: Number(r.count),
+        sentTo: Number(r.sentTo ?? 0), claimed: Number(r.claimed ?? 0), at: String(r.at ?? ''),
+      })),
+      sentTo: typeof b.sentTo === 'number' ? b.sentTo : null,
     }));
   }
 

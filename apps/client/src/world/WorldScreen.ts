@@ -65,7 +65,7 @@ import { sightBlocked } from './combat/lineOfSight';
 import { bagIsFull } from './autoplay/bag';
 import { autoPlayLimit } from './autoplay/usageLimit';
 import { VipApi } from '../site/vipApi'; // custom (owner 2026-11-20): the Redeem Code window's site API
-import { CodeMailTaker, QUIZ_MAILS, VOTE_MAILS } from './codes/codeMailTaker';
+import { CodeMailTaker, QUIZ_MAILS, DROP_MAILS, VOTE_MAILS } from './codes/codeMailTaker';
 import { freeBagSlots } from './codes/codeRedeemer';
 import { RedeemCodeWindow } from './codes/redeemCodeWindow';
 import { openVotePage } from './vote/votePage'; // custom (owner 2026-11-26): the GTOP100 daily vote
@@ -76,6 +76,11 @@ import { HideSeekIcon } from './hideSeek/hideSeekIcon'; // custom (owner 2026-12
 import { hideSeekBadgeText, hideSeekRulesTitle } from './hideSeek/hideSeekBadge';
 import { XmasWindow } from './xmas/xmasWindow'; // custom (owner 2026-12-12/13): the Christmas exchange
 import { CasesWindow } from './cases/casesWindow'; // custom (owner 2026-12-19): case opening
+import { GmPanelWindow } from './gm/gmPanelWindow'; // custom (owner 2026-12-23): the GM Panel
+import { isMonsterAi, seesGmPanel } from './gm/gmPanelRules';
+import { VipDropsWindow } from './vipDrops/vipDropsWindow'; // custom (owner 2026-12-23): VIP Drops
+import { VipDropsIcon } from './vipDrops/vipDropsIcon';
+import { GameSession } from '../site/gameSession';
 import { QuizWatch } from './quiz/quizWatch';
 import { QuizWindow } from './quiz/quizWindow';
 
@@ -1158,6 +1163,10 @@ export class WorldScreen {
   /** custom (owner 2026-11-26): the GTOP100 Vote window (Start -> Extras), and the taker of its reward mails. */
   private voteWindow: VoteWindow | undefined;
   private voteMailTaker: CodeMailTaker | undefined;
+  /** custom (owner 2026-12-23): the VIP Drops window, its gift on the screen, and its mails into the bag. */
+  private vipDrops: VipDropsWindow | undefined;
+  private vipDropsIcon: VipDropsIcon | undefined;
+  private dropMailTaker: CodeMailTaker | undefined;
   /**
    * custom (owner 2026-11-26, "Vote should pop up on login if not voted yet"): the log-in's vote check was made (once per
    * log-in: never again on a change of world, nor in the world a reconnect enters).
@@ -1184,6 +1193,8 @@ export class WorldScreen {
   private xmas: XmasWindow | undefined;
   /** custom (owner 2026-12-19): the Cases window (cases/casesWindow.ts). */
   private cases: CasesWindow | undefined;
+  /** custom (owner 2026-12-23): the GM Panel (gm/gmPanelWindow.ts). */
+  private gmPanel: GmPanelWindow | undefined;
   private quizWindow: QuizWindow | undefined;
   private quizMailTaker: CodeMailTaker | undefined;
   /** custom (owner 2026-11-20): the site session kept alive while in the world (60 minutes idle), for the codes. */
@@ -1750,6 +1761,7 @@ export class WorldScreen {
           this.codeMailTaker?.handle(value, performance.now()); // custom (owner 2026-11-20): code mails into the bag
           this.voteMailTaker?.handle(value, performance.now()); // custom (owner 2026-11-26): vote reward mails too
           this.quizMailTaker?.handle(value, performance.now()); // custom (owner 2026-11-28): and quiz reward mails
+          this.dropMailTaker?.handle(value, performance.now()); // custom (owner 2026-12-23): and VIP Drops
         }
         continue;
       }
@@ -2794,6 +2806,43 @@ export class WorldScreen {
       now: () => performance.now(),
       ui: { art: this.hudArt!, doc, layer: () => this.hud?.element ?? null },
     });
+    // custom (owner 2026-12-23): the GM Panel (gm/gmPanelWindow.ts): its lines go as typed chat, which the World checks
+    const gmApi = new VipApi((...args) => globalThis.fetch(...args), newRequestId);
+    const gmSession = new GameSession(gmApi, () => this.entry.account);
+    this.gmPanel = new GmPanelWindow({
+      data: () => this.data,
+      authorization: () => this.world?.self()?.added.player?.authorization ?? 0,
+      mode: () => this.world?.self()?.added.player?.mode ?? 0,
+      bag: () => {
+        const own = this.own;
+        if (own === undefined || own.inventory === null) return [];
+        const worn = new Set(own.equipmentObjectIds);
+        const place = new Map(own.inventorySlots.map((id, slot) => [id, slot]));
+        return [...own.inventory.values()].filter(({ objectId }) => !worn.has(objectId))
+          .sort((a, b) => (place.get(a.objectId) ?? 0) - (place.get(b.objectId) ?? 0));
+      },
+      target: () => {
+        const id = this.focus?.targetId ?? null;
+        const mover = id === null ? undefined : this.world?.movers.get(id);
+        if (mover === undefined) return null;
+        const isPlayer = mover.kind === 'player';
+        return { objectId: mover.objectId, name: mover.name, isPlayer, isMonster: !isPlayer && isMonsterAi(this.data?.movers.get(mover.added.index)?.ai) };
+      },
+      send: (line) => { try { this.session.sendChat('nearby', line, ''); } catch { /* a character the game's code page lacks */ } },
+      confirm: (text, ok) => { if (this.messageBox?.isOpen !== true) this.messageBox?.open(text, 'okCancel', ok); },
+      // the VIP Drops tab: the website's own answers, on the game account's session; the GM's own drops are looked at after a send
+      drops: {
+        newRequestId,
+        run: async (op) => {
+          const answer = await gmSession.call(() => gmApi.dropsGm(this.entry.character.playerId, op));
+          if (answer.ok && op.op === 'send') void this.vipDrops?.flow.check();
+          return answer;
+        },
+      },
+      tooltip: (item, anchor, within) => this.showBankTooltip(item, anchor, within),
+      mobile: () => doc.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true,
+      ui: { art: this.hudArt!, doc, layer: () => this.hud?.element ?? null },
+    });
     // custom (owner 2026-12-19): the Cases window (cases/casesWindow.ts)
     this.cases = new CasesWindow({
       own: () => this.own, props: this.data!.itemProps,
@@ -2930,6 +2979,7 @@ export class WorldScreen {
       runApplet: (id) => { const quick = assistQuickOf(id); if (quick !== null) this.assist().quick(quick); },
     }, doc);
     this.taskBar = taskBar;
+    taskBar.menu.setShown(AppId.GM_PANEL, false); // custom (owner 2026-12-23): until the own letter is known
     // custom (owner 2026-11-30): F1-F9 or 1-9 use its slots, as the Option window's Controls page keeps it
     taskBar.setSlotKeys(this.gameOptions.slotKeys);
     // custom (owner 2026-12-01): the Nearby items list shown or hidden, and a phone's on the left or the right, as kept
@@ -3538,6 +3588,34 @@ export class WorldScreen {
       this.chatWindow?.append('system', '', hideSeekRulesTitle(this.hideSeekState?.state.minPoints ?? 3));
     }, doc);
     this.hud!.element.append(this.hideSeekIcon.element);
+    // custom (owner 2026-12-23): VIP Drops, on the same site session: the window, the gift under the Navigator
+    // (placeDropsIcon) while something waits, and the claimed items' mails with a taker of their own (`VIP drop #<id>`)
+    this.dropMailTaker = new CodeMailTaker({
+      send: (bytes) => this.session.sendBankMail(bytes),
+      freeSlots: () => (this.own === undefined ? 0 : freeBagSlots(this.own)),
+      say: (text) => this.chatWindow?.append('system', '', text, undefined, this.data?.texts.get('TID_MAIL_RECEIVE')?.color),
+    }, DROP_MAILS);
+    this.dropMailTaker.resume(performance.now());
+    const dropsIcon = new VipDropsIcon(this.hudArt!, () => this.openWindow('vipDrops'), doc);
+    this.vipDropsIcon = dropsIcon;
+    this.hud!.element.append(dropsIcon.element);
+    this.vipDrops = new VipDropsWindow({
+      api: codeApi,
+      account: () => this.entry.account,
+      playerId: () => this.entry.character.playerId,
+      freeSlots: () => (this.own === undefined ? 0 : freeBagSlots(this.own)),
+      expectMails: (dropId) => this.dropMailTaker?.expect(dropId, performance.now()),
+      newRequestId,
+      now: () => performance.now(),
+      say: (text) => this.chatWindow?.append('system', '', text, undefined, this.data?.texts.get('TID_MAIL_RECEIVE')?.color),
+      item: (itemId) => {
+        const prop = this.data?.itemProps.get(itemId);
+        return { name: prop?.name || `Item ${itemId}`, iconUrl: prop?.icon ? this.hudArt!.url(prop.icon) : null };
+      },
+      seeVip: () => { view.open('/vip/', '_blank', 'noopener'); },
+      onWaiting: (count) => dropsIcon.set(count),
+    }, this.hudArt!, doc);
+    this.vipDrops.flow.start();
     quizWatch.start();
     if (this.siteKeepAlive !== undefined) clearInterval(this.siteKeepAlive);
     this.siteKeepAlive = setInterval(() => { void codeApi.session(); }, SITE_KEEP_ALIVE_MS);
@@ -4037,6 +4115,7 @@ export class WorldScreen {
       this.quickJobWindow.element, // custom (owner 2026-11-20)
       this.itemDirectoryWindow.element, // custom (owner 2026-11-24)
       this.voteWindow.element, // custom (owner 2026-11-26)
+      this.vipDrops.element, // custom (owner 2026-12-23)
       this.quizWindow.element, // custom (owner 2026-11-28)
       // 2026-11-12: the phone's quick slots around Attack (bar 8's first slots; style.css shows them on a phone only)
       taskBar.element, this.barFold!.element, // custom (owner 2026-11-30): the fold tab, stacked with the bar
@@ -5850,6 +5929,11 @@ this.follow(world, stage);
     this.petWindows?.frame(); // 2026-11-09 (pets R2): the pet's status window, drawn as OnDraw draws it each frame
     this.xmas?.frame(); // custom (owner 2026-12-12/13): the bag's counts and the times left
     this.cases?.frame(); // custom (owner 2026-12-19): the reel and the Perins held
+    // custom (owner 2026-12-23): the GM Panel's line for game masters and Event GMs only, and the open panel kept as things are
+    if (slow) {
+      this.taskBar?.menu.setShown(AppId.GM_PANEL, seesGmPanel(self?.added.player?.authorization ?? 0));
+      this.gmPanel?.refresh();
+    }
     this.syncLivePortraits(now); // custom (owner 2026-12-02): the face's and the bag's animated models
     this.buffPet?.frame(); // 2026-11-09 (pets B1): the buff pet's window, its Process and OnDraw
     this.inventoryWindow?.drawCooldowns((objectId) => this.itemUse?.cooldownDone(objectId) ?? null); // 2026-11-05
@@ -5923,6 +6007,7 @@ this.follow(world, stage);
     this.codeMailTaker?.update(performance.now()); // custom (owner 2026-11-20): asks the mailbox after a redeem
     this.voteMailTaker?.update(performance.now()); // custom (owner 2026-11-26): and after a vote reward claim
     this.quizMailTaker?.update(performance.now()); // custom (owner 2026-11-28): and after a quiz win
+    this.dropMailTaker?.update(performance.now()); // custom (owner 2026-12-23): and after a VIP Drop's claim
     // the new-mail notice follows the own MODE_MAILBOX (ADD_OBJ, MODIFYMODE)
     const mailOn = ((self?.added.player?.mode ?? 0) & Mode.MAILBOX) !== 0;
     if (this.mailNotice !== undefined && this.mailNotice.shown !== mailOn) this.mailNotice.set(mailOn);
@@ -5930,6 +6015,7 @@ this.follow(world, stage);
     this.codeMailTaker?.mailMode(mailOn, performance.now());
     this.voteMailTaker?.mailMode(mailOn, performance.now());
     this.quizMailTaker?.mailMode(mailOn, performance.now());
+    this.dropMailTaker?.mailMode(mailOn, performance.now());
     if (this.questTracker !== undefined || this.questWindow !== undefined) {
       const questState = this.questState();
       this.questTracker?.update(questState);
@@ -5973,6 +6059,7 @@ this.follow(world, stage);
     const hideSeekText = hideSeekBadgeText(hideSeek?.state, hideSeek?.receivedAt ?? 0, performance.now());
     this.hideSeekIcon?.refresh(hideSeekText, hideSeekText === null ? '' : hideSeekRulesTitle(hideSeek!.state.minPoints));
     this.placeHideSeekIcon();
+    this.placeDropsIcon(); // custom (owner 2026-12-23)
     this.quizWindow?.update();
     // custom (owner 2026-12-17): Arena 6v6's clocks, and the walk's cap while in a match
     this.arena6v6?.frame();
@@ -6036,6 +6123,27 @@ this.follow(world, stage);
   }
 
   /**
+   * custom (owner 2026-12-23): the VIP Drops' gift, centred under the Navigator (at the top right while it is closed), below
+   * the Quiz and Hide and Seek badges while those show (`--drops-lines`, style.css). Written only on a change.
+   */
+  private placeDropsIcon(): void {
+    const icon = this.vipDropsIcon?.element;
+    if (icon === undefined || icon.hidden) return;
+    const spot = this.navigatorSpot();
+    const quiz = this.quizIcon !== undefined && !this.quizIcon.element.hidden, seek = this.hideSeekIcon !== undefined && !this.hideSeekIcon.element.hidden;
+    const key = `${spot}|${quiz ? 1 : 0}${seek ? 1 : 0}`;
+    if (icon.dataset.spot === key) return;
+    icon.dataset.spot = key;
+    icon.classList.toggle('is-below-quiz', quiz);
+    icon.classList.toggle('is-below-seek', seek);
+    icon.classList.toggle('is-under-navigator', spot !== '');
+    const [left, top, width] = spot === '' ? [] : spot.split(' ').map(Number) as [number, number, number];
+    icon.style.left = left === undefined ? '' : `${left + width! / 2}px`;
+    icon.style.top = top === undefined ? '' : `${top}px`;
+    icon.style.setProperty('--nav-half', `${(width ?? 0) / 2}px`);
+  }
+
+  /**
    * A window of Piece 4 the task bar opens or closes (`ObjectExecutor` on its applet: the Start menu, a slot, its hotkey):
    * the status window, with own numbers to show (as T does); the Character window (`openCharacter`); the skill tree window,
    * with own numbers (`SkillWindow.toggle`, which asks first when points were placed).
@@ -6076,6 +6184,7 @@ this.follow(world, stage);
     if (window === 'quickJob') { this.quickJobWindow?.toggle(); return; } // custom (owner 2026-11-20): the Quick Job Change window
     if (window === 'itemDirectory') { this.itemDirectoryWindow?.toggle(); return; } // custom (owner 2026-11-24): the Item Directory
     if (window === 'vote') { this.voteWindow?.toggle(); return; } // custom (owner 2026-11-26): the GTOP100 Vote window
+    if (window === 'vipDrops') { this.vipDrops?.toggle(); return; } // custom (owner 2026-12-23): the VIP Drops window
     if (window === 'dungeons') { this.dungeonHud?.toggle(); return; } // custom (owner 2026-12-01): the Dungeons window
     if (window === 'arena6v6') { this.arenaSix().window.toggle(); return; } // custom (owner 2026-12-17): the Arena 6v6 window
     if (window === 'quickSell') { this.shopWindow?.toggleQuick(); return; } // custom (owner 2026-12-08): the Quick Sell window
@@ -6084,6 +6193,7 @@ this.follow(world, stage);
     if (window === 'advanceAssist') { this.advanceAssistWindow?.toggle(); return; }
     if (window === 'quiz') { this.quizWindow?.toggle(); return; } // custom (owner 2026-11-28): the Quiz Event window
     if (window === 'cases') { this.cases?.toggle(); return; } // custom (owner 2026-12-19): the Cases window
+    if (window === 'gmPanel') { this.gmPanel?.toggle(); return; } // custom (owner 2026-12-23): the GM Panel; it opens for no player
     if (window === 'partyFinder') { this.partyHud?.finder.toggle(); return; } // custom (owner 2026-11-30): the Party Finder
     if (window === 'guildFinder') { this.guildHud?.finder.toggle(); return; } // custom (owner 2026-11-30): the Guild Finder
     if (window === 'couple') { this.social?.coupleWindow.toggle(); return; } // 2026-11-15 (social)
@@ -8030,6 +8140,7 @@ this.follow(world, stage);
       this.codeMailTaker?.mailNotice(now);
       this.voteMailTaker?.mailNotice(now);
       this.quizMailTaker?.mailNotice(now);
+      this.dropMailTaker?.mailNotice(now);
     }
   }
 
@@ -8827,6 +8938,10 @@ this.follow(world, stage);
     this.siteKeepAlive = undefined;
     this.redeemCodeWindow?.dispose();
     this.voteWindow?.dispose(); // custom (owner 2026-11-26): its checks and countdown stop with the world
+    this.vipDrops?.dispose(); // custom (owner 2026-12-23): its asking stops, and the gift goes
+    this.vipDrops = undefined;
+    this.vipDropsIcon?.element.remove();
+    this.vipDropsIcon = undefined;
     // custom (owner 2026-12-01): the dungeon windows' timers stop with the world; `dungeonRun` stays for the next world
     this.dungeonHud?.dispose();
     this.clearBanner?.dispose(); // custom (owner 2026-12-17)
@@ -8992,6 +9107,8 @@ this.follow(world, stage);
     this.xmas = undefined;
     this.badgeWindow?.close(); // custom (owner 2026-12-21)
     this.badgeWindow = undefined;
+    this.gmPanel?.dispose(); // custom (owner 2026-12-23)
+    this.gmPanel = undefined;
     this.cases?.close(); // custom (owner 2026-12-19)
     this.cases = undefined;
     this.craftTries?.close();

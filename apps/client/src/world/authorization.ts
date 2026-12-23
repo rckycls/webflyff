@@ -53,6 +53,7 @@ export function isEventGm(authorization: number): boolean {
 export const EVENT_GM_COMMANDS: ReadonlySet<string> = new Set([
   'teleport', 'summon', 'invisible', 'noinvisible', 'undying', 'noundying',
   'createitem', 'createitem2', 'SetRandomOption', 'createnpc', 'system',
+  'gmstat', // custom (owner 2026-12-23): the GM Panel's /sro, on any bag item
 ]);
 
 /** Whether an account may use a chat command: `IsAuthHigher` of its letter, or it is one of an Event GM's. */
