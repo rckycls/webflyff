@@ -18,7 +18,7 @@ const ALLY = 9001;
 /** The sounds the page sent so far. */
 const voicesOf = (gateway: Parameters<typeof sentOf>[0]) => sentOf(gateway, PacketType.ARENA_VOICE)
   .map((s) => (decodeWorldPacket(s.body) as { sound: Uint8Array }).sound);
-const LIVE = { phase: 'live', myTeam: 0, score: [0, 0], swapped: false, sincePhaseMs: 0, sinceLiveMs: 0 } as const;
+const LIVE = { phase: 'live' as const, myTeam: 0 as const, score: [0, 0] as [number, number], swapped: false, sincePhaseMs: 0, sinceLiveMs: 0 };
 
 test('the open mic: from a press to the team and back, muted, and let go at the end', async ({ page }, info) => {
   const script = createWorldScript({

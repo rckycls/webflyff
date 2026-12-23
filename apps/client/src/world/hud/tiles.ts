@@ -49,6 +49,24 @@ export function editTiles(doc: Document, art: UiArt, columns: number, rows: numb
 }
 
 /**
+ * custom (owner 2026-12-23, the GM Panel): the nine pieces of WndEditTile00 to 08 round a box laid out by the style sheet, whose
+ * size is not known here: the corners as they are, the edges and the middle repeated to its sides. It fills its box.
+ */
+export function stretchedEditTiles(doc: Document, art: UiArt): HTMLElement {
+  const element = doc.createElement('div');
+  element.className = 'hud-edit-tiles is-stretched';
+  const columns = [`left:0;width:${EDIT}px`, `left:${EDIT}px;right:${EDIT}px`, `right:0;width:${EDIT}px`];
+  const rows = [`top:0;height:${EDIT}px`, `top:${EDIT}px;bottom:${EDIT_TILE_HEIGHT}px`, `bottom:0;height:${EDIT_TILE_HEIGHT}px`];
+  rows.forEach((row, y) => columns.forEach((column, x) => {
+    const piece = doc.createElement('div');
+    piece.style.cssText = `${column};${row}`;
+    piece.style.backgroundImage = themeUrl(art, `WndEditTile0${y * 3 + x}.tga`);
+    element.append(piece);
+  }));
+  return element;
+}
+
+/**
  * The tiles of the strip of tabs, from the left, as `CWndTabCtrl::AdditionalSkinTexture` lays them (:4396-4436): a strip
  * `columns` tiles of 8 px long for `tabs` tabs, each tab `columns / tabs` tiles. The first tab starts with tile 0 and the
  * others with tile 4; a tab's last two tiles are 2 and 3, or 2 and 5 at the end of the strip; the rest are 1.

@@ -30,6 +30,7 @@ import type { SessionBook } from '../admin/sessions';
 import type { CodeRoutes } from '../codes/siteCodes';
 import type { VoteRoutes } from '../vote/siteVote';
 import type { QuizRoutes } from '../quiz/siteQuiz';
+import type { DropRoutes } from '../vipdrops/siteDrops';
 import type { WebConfig } from '../config';
 import type { HourlyLimit } from '../hourlyLimit';
 import type { Logger } from '../log';
@@ -68,6 +69,8 @@ export interface SiteVipDeps {
   vote?: VoteRoutes;
   /** 2026-11-28 (Quiz Event): `/api/quiz/me|join|answer` on the session (quiz/siteQuiz.ts); absent: 503 off. */
   quiz?: QuizRoutes;
+  /** custom (owner 2026-12-23, VIP Drops): `/api/vipdrops/state|claim|gm` on the session (vipdrops/siteDrops.ts); absent: 503 off. */
+  drops?: DropRoutes;
   /** 2026-12-21 (VIP alerts): told after each new request is saved (the owner's Discord and mail alert); never awaited, never throws into the route. */
   onRequest?: (request: { id: number; account: string; level: number; currency: VipCurrency; reference: string }) => void;
 }
@@ -371,6 +374,16 @@ export function siteVipRoutes(deps: SiteVipDeps): (req: IncomingMessage, res: Se
       const session = postSession(req, res);
       if (session === undefined) return true;
       return deps.vote(req, res, path, address, session.user);
+    }
+    if (path.startsWith('/api/vipdrops/')) {
+      // custom (owner 2026-12-23, VIP Drops): off without them; else on the session, checked from the headers first
+      if (deps.drops === undefined) {
+        refuseUnread(req, res, 503, { error: 'off' });
+        return true;
+      }
+      const session = postSession(req, res);
+      if (session === undefined) return true;
+      return deps.drops(req, res, path, address, session.user);
     }
     if (path === '/api/quiz/me' || path === '/api/quiz/join' || path === '/api/quiz/answer') {
       // 2026-11-28 (Quiz Event): off without the quiz; else on the session, checked from the headers first

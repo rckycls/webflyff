@@ -125,6 +125,9 @@ const ROWS: readonly Row[] = [
   ['GenRandomOption', 'gro', 'P', 'B', '', 'An awakening on bag slot 1'],
   ['InitializeRandomOption', 'iro', 'P', 'B', '', 'Clear the awakening on bag slot 1'],
   ['SetRandomOption', 'sro', 'P', 'B', '<dst> <adj> ...', 'Set the awakening on bag slot 1'],
+  // custom (owner 2026-12-23): the GM Panel's own two (gm/gmPanelRules.ts)
+  ['gmedit', 'gmedit', 'P', 'S', '<item> <upgrade> <element> <level> <sockets> ...', 'GM Panel: set a bag item'],
+  ['gmstat', 'gmstat', 'P', 'S', '<item> <dst> <adj> ...', 'GM Panel: set the stats of a bag item'],
   ['SetPetName', 'setpetname', 'P', 'S', '<name>', 'Name the pet'],
   ['ClearPetName', 'cpn', 'P', 'C', '', "Clear the pet's name"],
   ['Propose', 'propose', 'P', 'S', '<name>', 'Propose'],

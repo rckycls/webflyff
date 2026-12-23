@@ -44,6 +44,13 @@ export const QUIZ_MAILS: MailKind = {
   waitingText: 'Your bag is full: your quiz reward waits in your mailbox (Post). Make room and it comes in.',
   arrivedText: 'Your quiz reward is in your bag.',
 };
+/** custom (owner 2026-12-23, VIP Drops): the drops claimed while this page is open (`VIP drop #<drop id>`). */
+export const expectedVipDrops = new Set<number>();
+export const DROP_MAILS: MailKind = {
+  title: /^VIP drop #(\d+)$/, expected: expectedVipDrops,
+  waitingText: 'Your bag is full: your VIP Drop waits in your mailbox (Post). Make room and it comes in.',
+  arrivedText: 'Your VIP Drop is in your bag.',
+};
 /** The first ask after a redeem (the website writes the mails as it answers; the Database reads them each second). */
 const FIRST_ASK_MS = 1_000;
 /** Then this often for FAST_FOR_MS, then every ASK_EVERY_MS until ASK_FOR_MS (a Database server without the patch). */

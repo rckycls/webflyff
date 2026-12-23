@@ -180,7 +180,8 @@ export function createWebServer(deps: WebServerDeps): Server {
       return;
     }
     if (path.startsWith('/api/account/') || path === '/api/vip' || path.startsWith('/api/vip/') || path === '/api/autoplay' || path.startsWith('/api/autoplay/')
-      || path.startsWith('/api/codes/') || path.startsWith('/api/vote/') || path.startsWith('/api/quiz/')) {
+      || path.startsWith('/api/codes/') || path.startsWith('/api/vote/') || path.startsWith('/api/quiz/')
+      || path.startsWith('/api/vipdrops/')) {
       if (deps.vip === undefined) {
         send(res, 503, { error: 'off' });
         return;

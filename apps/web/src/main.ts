@@ -90,7 +90,7 @@ const vipAlertsMail = new SmtpSetting(envPath, consoleLogger);
 vipAlertsWebhook.current(); // their state in the log from the start
 vipAlertsMail.current();
 const vipAlerts = new VipAlerts(webhookPoster(() => vipAlertsWebhook.current(), fetch), () => vipAlertsMail.current(), sendMail, consoleLogger, clock);
-const vip = startVip(config, consoleLogger, clock, undefined, { settings: () => voteSetting.current() }, {}, vipAlerts); // 2026-11-28: the Quiz Event (quiz/), on with the admin section
+const vip = startVip(config, consoleLogger, clock, undefined, { settings: () => voteSetting.current() }, {}, vipAlerts, {}); // 2026-11-28: the Quiz Event (quiz/), on with the admin section
 // The home page's Discord button (discord.ts): off without web.config.json's discord section, never stops the site
 if (config.discordProblem !== undefined) consoleLogger.warn(`discord: off: ${config.discordProblem}`);
 const discordConfig = config.discord;

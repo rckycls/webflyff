@@ -46,6 +46,11 @@ import type { QuizAdminStore, QuizMailStore, QuizStore } from '../quiz/quizStore
 import { QUIZ_ANSWERS_PER_HOUR, QUIZ_JOINS_PER_HOUR, QUIZ_ME_PER_HOUR, quizRoutes } from '../quiz/siteQuiz';
 import type { QuizRoutes } from '../quiz/siteQuiz';
 import { sqlQuizAdminStore, sqlQuizMailStore, sqlQuizStore } from '../quiz/sqlQuizStore';
+import { deliverDrop, DropJob } from '../vipdrops/dropJob';
+import type { DropAdminStore, DropSiteStore } from '../vipdrops/dropStore';
+import { DROP_CLAIMS_PER_HOUR, DROP_GM_PER_HOUR, DROP_STATES_PER_HOUR, dropRoutes } from '../vipdrops/siteDrops';
+import type { DropRoutes } from '../vipdrops/siteDrops';
+import { sqlDropAdminStore, sqlDropSiteStore } from '../vipdrops/sqlDropStore';
 
 /** A player's site session: 60 minutes without a request, 12 hours at most. */
 export const PLAYER_SESSION_IDLE_MS = 60 * 60_000;
@@ -84,6 +89,14 @@ export interface QuizSetup {
   jobMs?: { first: number; every: number };
   tickMs?: number;
   random?: () => number;
+}
+
+/** custom (owner 2026-12-23, VIP Drops): the stores (the SQL ones when not given); only with the admin section, whose login rolls and mails. */
+export interface DropSetup {
+  site?(): Closable<DropSiteStore>;
+  admin?(login: AdminConfig['sql']): Closable<DropAdminStore>;
+  /** The job's first run and period (tests). */
+  jobMs?: { first: number; every: number };
 }
 
 export interface StartedVip {
@@ -132,7 +145,7 @@ export async function forgetOldReceipts(vip: VipConfig, store: VipAdminStore, fi
 export function startVip(config: WebConfig, log: Logger, now: () => number, stores: VipStores = {
   site: () => sqlVipSiteStore(config.sql),
   admin: (login) => sqlVipAdminStore(config.sql, login),
-}, voteSetup?: VoteSetup, quizSetup?: QuizSetup, alerts?: VipAlerts): StartedVip {
+}, voteSetup?: VoteSetup, quizSetup?: QuizSetup, alerts?: VipAlerts, dropSetup?: DropSetup): StartedVip {
   const off: StartedVip = { routes: undefined, admin: undefined, close: async () => undefined };
   if (config.vipProblem !== undefined) {
     log.warn(`vip: off: ${config.vipProblem}`);
@@ -222,10 +235,31 @@ export function startVip(config: WebConfig, log: Logger, now: () => number, stor
     engine.start(quizSetup.tickMs);
     job.start(quizSetup.jobMs?.first, quizSetup.jobMs?.every);
   }
+  // custom (owner 2026-12-23, VIP Drops): only with the admin section too, whose login rolls, sends and writes the mails
+  let dropSite: Closable<DropSiteStore> | undefined;
+  let dropAdmin: Closable<DropAdminStore> | undefined;
+  let dropJob: DropJob | undefined;
+  let drops: DropRoutes | undefined;
+  if (dropSetup !== undefined && admin !== undefined && config.admin !== undefined) {
+    const login = config.admin.sql;
+    const dropStore = dropSetup.admin?.(login) ?? sqlDropAdminStore(config.sql, login);
+    dropSite = dropSetup.site?.() ?? sqlDropSiteStore(config.sql);
+    dropAdmin = dropStore;
+    drops = dropRoutes({
+      site: dropSite, admin: dropStore, log,
+      statesByAccount: new HourlyLimit(DROP_STATES_PER_HOUR, now),
+      claimsByAccount: new HourlyLimit(DROP_CLAIMS_PER_HOUR, now),
+      gmByAccount: new HourlyLimit(DROP_GM_PER_HOUR, now),
+      deliver: (dropId) => deliverDrop(dropStore, log, dropId),
+    });
+    dropJob = new DropJob(dropStore, log);
+    dropJob.start(dropSetup.jobMs?.first, dropSetup.jobMs?.every);
+  }
   const routes = siteVipRoutes({
     codes,
     vote,
     quiz,
+    drops,
     config, vip, store: site, files, log,
     sessions: new SessionBook(now, PLAYER_SESSION_IDLE_MS, PLAYER_SESSION_MAX_MS),
     loginFailsByAddress: new HourlyLimit(LOGIN_FAILS_PER_HOUR, now),
@@ -277,7 +311,8 @@ export function startVip(config: WebConfig, log: Logger, now: () => number, stor
       voteJob?.stop();
       quizEngine?.stop();
       quizJob?.stop();
-      await Promise.all([quizStore?.close(), quizAdminStore?.close(), quizMail?.close(),
+      dropJob?.stop();
+      await Promise.all([dropSite?.close(), dropAdmin?.close(), quizStore?.close(), quizAdminStore?.close(), quizMail?.close(),
 site.close(), admin?.close(), characters?.close(), codeSite?.close(), codeAdmin?.close(), codeMail?.close(),
         voteSite?.close(), voteAdmin?.close(), voteMail?.close()]);
     },
