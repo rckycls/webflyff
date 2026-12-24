@@ -172,6 +172,7 @@ config.admin === undefined ? undefined : botsClient(config.admin.bots, () => bot
   maintenance: () => prereg.rule().maintenance,
   alerts: adminAlerts,
   watch: watcher,
+  ...(vip.inviteAdmin === undefined ? {} : { invites: vip.inviteAdmin }), // 2026-12-25 (Invite Friends): the Invites tab
   ...(backupDir === undefined ? {} : { backups: () => readBackups(backupDir) }),
   ...(config.admin?.gameDir === undefined ? {} : (() => {
     const gameDir = config.admin.gameDir;

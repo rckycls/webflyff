@@ -35,6 +35,7 @@ import { MAX_IMAGE_BODY_BYTES } from '../vip/images';
 import type { QuizAdminStore } from '../quiz/quizStore';
 import type { VipFiles } from '../vip/vipFiles';
 import type { CodeAdminStore } from '../codes/codeStore';
+import type { InviteAdminStore } from '../invite/inviteStore';
 import type { CodePoster } from '../codes/discordCodes';
 import type { VipAdminStore } from '../vip/vipStore';
 import type { OnlinePeaks } from '../onlinePeak';
@@ -71,6 +72,8 @@ export interface AdminDeps {
   discordCodes?: CodePoster;
   /** 2026-12-03: the online peaks (onlinePeak.ts), for the Status tab; the service always gives them. */
   peaks?: OnlinePeaks;
+  /** 2026-12-25 (Invite Friends): the Invites tab's list; undefined while Invite Friends cannot run. */
+  invites?: Pick<InviteAdminStore, 'top'>;
   /** 2026-12-09 (bot service): the Bots tab's way to the bot service; the tab is off while undefined. */
   bots?: BotsClient;
   /** 2026-12-25: the Status tab's server buttons (serverControl.ts); off while undefined (no admin.gameDir). */
@@ -120,6 +123,8 @@ const READ_ACTIONS = [
   'bots.status',
   // 2026-12-10: the Event GM tab (it has no writes)
   'eventgm.list', 'eventgm.log',
+  // 2026-12-25 (Invite Friends): the Invites tab
+  'invites.top',
   // 2026-12-25: the server buttons' state and the error view
   'servers.state', 'servers.errors', 'servers.backups', 'accounts.history', 'sends.manyPreview', 'watch.read',
 ];
