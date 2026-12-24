@@ -8,7 +8,7 @@ const ACTION_GROUPS = {
   Logins: ['login', 'login_failed'],
   Accounts: ['accounts.create', 'accounts.password', 'accounts.email', 'accounts.authority', 'accounts.charactersAuthority', 'accounts.wipe', 'accounts.ban', 'accounts.unban'],
   Characters: ['characters.authority', 'characters.rename', 'characters.gold', 'characters.move', 'characters.delete', 'characters.undelete'],
-  Sends: ['sends.item', 'sends.penya', 'sends.cancel'],
+  Sends: ['sends.item', 'sends.penya', 'sends.cancel', 'sends.many'],
   VIP: ['vip.approve', 'vip.reject', 'vip.give', 'vip.end', 'vip.giftItem', 'vip.qrAdd', 'vip.qrSave', 'vip.qrDelete', 'vip.tierSave'],
   Codes: ['codes.add', 'codes.save', 'codes.post'],
   Quiz: ['quiz.save', 'quiz.saveCategory', 'quiz.saveQuestion', 'quiz.deleteQuestion', 'quiz.retryRewards'],

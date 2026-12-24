@@ -32,7 +32,7 @@ export function probeState(host: string, port: number, timeoutMs = LOCK_PROBE_TI
 
 export interface ServerState { name: ServerName; ports: number[]; up: 'up' | 'down' | 'partial' | 'unknown' }
 
-export async function readServers(deps: AdminDeps): Promise<ServerState[]> {
+export async function readServers(deps: { config: { admin: { servers: AdminDeps['config']['admin']['servers'] } }; probe: AdminDeps['probe'] }): Promise<ServerState[]> {
   return Promise.all(deps.config.admin.servers.map(async (server) => {
     const states = await Promise.all(server.ports.map((port) => deps.probe(server.host, port)));
     let up: ServerState['up'] = 'partial';

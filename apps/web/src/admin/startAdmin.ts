@@ -31,7 +31,7 @@ export async function startAdmin(
   peaks?: AdminDeps['peaks'],
   bots?: AdminDeps['bots'],
   /** 2026-12-25: the server buttons, the error view and the maintenance flag. */
-  more: Pick<AdminDeps, 'control' | 'errorLogs' | 'maintenance'> = {},
+  more: Pick<AdminDeps, 'control' | 'errorLogs' | 'maintenance' | 'backups' | 'alerts'> = {},
 ): Promise<Server | undefined> {
   const off = (reason: string): undefined => {
     log.warn(`admin: panel off: ${reason}`);

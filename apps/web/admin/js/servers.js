@@ -109,3 +109,32 @@ export function errorView() {
   }
   return { node, load, get newest() { return newest; } };
 }
+
+const BACKUP_OLD_MS = 26 * 3_600_000;
+
+function sizeText(bytes) {
+  return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(2)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`;
+}
+
+/** The database backups' folders (2026-12-25). `warning` is the "Needs you" line: none, or the newest is over 26 hours old. */
+export function backupsView() {
+  const node = el('div', { class: 'backups' });
+  let warning = null;
+  async function load(background = false) {
+    try {
+      const { on, rows } = await api('servers.backups', {}, { background });
+      warning = null;
+      if (!on) { fill(node, el('p', { class: 'small', text: 'Off: add "backupDir" (like C:\\\\flyff-backups) to the admin section of web.config.json.' })); return; }
+      if (rows.length === 0) { warning = 'There is no database backup yet.'; fill(node, el('p', { class: 'small', text: 'No backups found.' })); return; }
+      const age = Date.now() - Date.parse(rows[0].at);
+      if (age > BACKUP_OLD_MS) warning = `The newest database backup is ${Math.floor(age / 3_600_000)} hours old: the daily backup may have stopped.`;
+      fill(node, el('table', { class: 'plain' }, el('tbody', {}, rows.slice(0, 8).map((r, i) => el('tr', {},
+        el('td', {}, el('strong', { text: r.name }), i === 0 ? tag(age > BACKUP_OLD_MS ? 'old' : 'newest', age > BACKUP_OLD_MS ? 'down' : 'up') : null),
+        el('td', { text: timeText(r.at) }), el('td', { text: `${r.files} file${r.files === 1 ? '' : 's'}` }), el('td', { text: sizeText(r.bytes) }))))),
+        rows.length > 8 ? el('p', { class: 'small', text: `and ${rows.length - 8} older` }) : null);
+    } catch (error) {
+      fill(node, el('p', { class: 'message problem', text: error.message }));
+    }
+  }
+  return { node, load, get warning() { return warning; } };
+}

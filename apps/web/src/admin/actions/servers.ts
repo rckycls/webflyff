@@ -28,8 +28,14 @@ const errors: ActionHandler = async (_body, _ctx, deps) => {
   return reply(200, { on: true, logs: await deps.errorLogs().catch(() => []) });
 };
 
+const backups: ActionHandler = async (_body, _ctx, deps) => {
+  if (deps.backups === undefined) return reply(200, { on: false, rows: [] });
+  return reply(200, { on: true, rows: await deps.backups().catch(() => []) });
+};
+
 /** The job's end, in the Log. A database error only warns. */
 async function logDone(deps: AdminDeps, address: string, record: JobRecord): Promise<void> {
+  if (record.code !== 0) void deps.alerts?.jobFailed(record.job, record.code ?? null);
   try {
     const id = await deps.store.logBegin({ admin: record.by, address, action: 'servers.done', before: details({ job: record.job }) });
     await deps.store.logEnd(id, record.code === 0 ? 'ok' : 'failed', details({ job: record.job, code: record.code ?? null, tail: record.lines.slice(-6) }));
@@ -65,6 +71,6 @@ const run: ActionHandler = async (body, ctx, deps) => {
   });
 };
 
-export const SERVER_ACTIONS: Record<'servers.state' | 'servers.errors' | 'servers.run', ActionHandler> = {
-  'servers.state': state, 'servers.errors': errors, 'servers.run': run,
+export const SERVER_ACTIONS: Record<'servers.state' | 'servers.errors' | 'servers.backups' | 'servers.run', ActionHandler> = {
+  'servers.state': state, 'servers.errors': errors, 'servers.backups': backups, 'servers.run': run,
 };

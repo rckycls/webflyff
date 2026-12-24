@@ -2,6 +2,7 @@
 // Sends go into the game's own delivery table and arrive when the character next enters the game. Below: the sends
 // not yet delivered; the panel's own can be cancelled.
 
+import { sendManyCard } from './sendMany.js';
 import { api, busy, el, fill, messageLine, numberText, table, timeText } from './ui.js';
 
 const SEARCH_DELAY_MS = 250;
@@ -43,7 +44,8 @@ export function sendTab() {
       el('div', { class: 'row' }, field('Amount', penya), sendPenya),
       el('p', { class: 'small', text: 'It arrives the next time the character enters the game.' }),
       message.node),
-    el('div', { class: 'card' }, el('h3', { text: 'Sends not yet delivered' }), pending));
+    el('div', { class: 'card' }, el('h3', { text: 'Sends not yet delivered' }), pending),
+    sendManyCard());
 
   function ready() {
     sendItem.disabled = character === null || item === null;

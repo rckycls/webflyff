@@ -105,6 +105,8 @@ export interface PendingSend {
   byPanel: boolean;
 }
 
+import type { DayCount, Economy, ItemHolderRaw, LoginHistory, LoginStats } from './insights';
+
 export interface EventGmCharacter { idPlayer: string; name: string; account: string }
 
 export interface AdminStore {
@@ -160,5 +162,14 @@ export interface AdminStore {
   /** What an Event GM did from `from` until just before `to`, newest first: at most 500 commands and 500 trades.
    *  `tradesOnly`: no commands (the Discord posts, which ask every minute). */
   eventGmLog(idPlayer: string, from: Date, to: Date, tradesOnly?: boolean): Promise<EventGmLogRow[]>;
+  // 2026-12-25 (Economy and Reports tabs, an account's history; insights.ts)
+  /** Writes today's penya rows once a day; the rows written. */
+  goldSnapshot(): Promise<number>;
+  economy(): Promise<Economy>;
+  /** Every saved item text that names the item, and the mails that carry it. */
+  itemHolders(itemId: number): Promise<ItemHolderRaw[]>;
+  loginHistory(account: string): Promise<LoginHistory>;
+  loginStats(days: number): Promise<LoginStats>;
+  newAccountsByDay(days: number): Promise<DayCount[]>;
   sqlAlive(): Promise<boolean>;
 }

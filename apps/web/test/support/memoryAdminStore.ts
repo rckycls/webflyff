@@ -4,6 +4,7 @@
 import type {
   AccountRow, AccountShow, AdminStore, Authority, CharacterDetail, CharacterShow, CharacterRow, EventGmCharacter, LogEntry, LogFilter, LogResult, LogRow, Page, PendingSend,
 } from '../../src/admin/adminStore';
+import type { DayCount, Economy, ItemHolderRaw, LoginHistory, LoginStats } from '../../src/admin/insights';
 import { localDay } from '../../src/admin/actions/fields';
 import { EVENT_GM_MAX, EVENT_GM_TAG, eventGmRows } from '../../src/admin/eventGmLog';
 import type { EventGmItem, EventGmLogRow, EventGmTradeRow } from '../../src/admin/eventGmLog';
@@ -319,6 +320,55 @@ export class MemoryAdminStore implements AdminStore {
       items.length === 0 ? [{ ...trade, ...none }] : items.map((item) => ({ ...trade, ...item }))));
     return eventGmRows(tradesOnly ? [] : newest(this.gmLines.filter((l) => l.idPlayer === idPlayer && l.words.startsWith(EVENT_GM_TAG))), tradeRows, (id) => this.character(id)?.name);
   }
+
+  // 2026-12-25: the Economy and Reports tabs, an account's history
+  /** Day -> character -> penya, as usp_AdminGoldSnapshot keeps them. */
+  readonly goldDays = new Map<string, Map<string, number>>();
+  /** What itemHolders gives (the tests and the demo fill it). */
+  holders: ItemHolderRaw[] = [];
+  histories = new Map<string, LoginHistory>();
+  stats: LoginStats = { days: [], hours: [] };
+  newAccounts: DayCount[] = [];
+  private total(c: MemoryCharacter): number { return c.gold + (c.bankPenya ?? 0); }
+
+  async goldSnapshot(): Promise<number> {
+    this.call('goldSnapshot');
+    const day = localDay(this.now());
+    if (this.goldDays.has(day)) return 0;
+    const rows = new Map(this.characters.filter((c) => !c.deleted && this.total(c) >= 1_000_000).map((c) => [c.idPlayer, this.total(c)]));
+    this.goldDays.set(day, rows);
+    return rows.size;
+  }
+
+  async economy(): Promise<Economy> {
+    this.call('economy');
+    const live = this.characters.filter((c) => !c.deleted);
+    const today = localDay(this.now());
+    const days = [...this.goldDays.keys()].sort();
+    const comparedDay = days.filter((d) => d < today).pop() ?? days.pop() ?? null;
+    const base = comparedDay === null ? undefined : this.goldDays.get(comparedDay);
+    const who = (c: MemoryCharacter) => ({ idPlayer: c.idPlayer, name: c.name, account: c.account, level: c.level, authority: c.authority });
+    return {
+      bagGold: live.reduce((sum, c) => sum + c.gold, 0), bankGold: live.reduce((sum, c) => sum + (c.bankPenya ?? 0), 0), guildGold: 0,
+      characters: live.length, comparedDay,
+      richest: [...live].sort((a, b) => this.total(b) - this.total(a)).slice(0, 20).map((c) => ({ ...who(c), gold: c.gold, bank: c.bankPenya ?? 0 })),
+      gains: base === undefined ? [] : live.map((c) => ({ ...who(c), now: this.total(c), before: base.get(c.idPlayer) ?? 0 }))
+        .filter((g) => g.now >= 1_000_000 && g.now > g.before).sort((a, b) => (b.now - b.before) - (a.now - a.before)).slice(0, 20),
+    };
+  }
+
+  async itemHolders(itemId: number): Promise<ItemHolderRaw[]> {
+    this.call('itemHolders');
+    return this.holders.filter((h) => h.items === null ? h.num > 0 : h.items.includes(`,${itemId},`));
+  }
+
+  async loginHistory(account: string): Promise<LoginHistory> {
+    this.call('loginHistory');
+    return this.histories.get(account.toLowerCase()) ?? { sessions: [], addresses: [], sameAddress: [] };
+  }
+
+  async loginStats(): Promise<LoginStats> { this.call('loginStats'); return this.stats; }
+  async newAccountsByDay(): Promise<DayCount[]> { this.call('newAccountsByDay'); return this.newAccounts; }
 
   async sqlAlive(): Promise<boolean> {
     this.call('sqlAlive');

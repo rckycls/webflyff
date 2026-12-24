@@ -449,3 +449,19 @@ td.empty { color: var(--muted); }
 }
 .error-file { margin-top: 8px; }
 .error-file > summary { cursor: pointer; }
+
+/* ---- 2026-12-25: Economy, Reports, Send to many, History, Backups ------------------------------------------------ */
+.grid-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; align-items: start; }
+.grid-two > .card { margin: 0; min-width: 0; }
+.row.spread { justify-content: space-between; align-items: center; }
+.chart-top { margin: 0 0 6px; font-size: 12px; color: var(--muted); }
+.bars { display: block; width: 100%; height: auto; }
+.bars-bar { fill: #a855f7; }
+.bars-bar:hover { fill: #e879f9; }
+.bars-axis { stroke: var(--line-2); stroke-width: 1; }
+.chart-labels { display: flex; justify-content: space-between; margin-top: 4px; font-size: 11px; color: var(--muted); }
+table.plain { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 13px; }
+table.plain td { padding: 6px 8px; border-top: 1px solid var(--line); }
+.many-names { max-height: 140px; overflow: auto; overflow-wrap: anywhere; }
+.drawer h4, .card h4 { margin: 14px 0 6px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.backups .tag { margin-left: 8px; }

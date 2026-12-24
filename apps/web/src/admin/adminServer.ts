@@ -40,6 +40,8 @@ import type { VipAdminStore } from '../vip/vipStore';
 import type { OnlinePeaks } from '../onlinePeak';
 import type { BotsClient } from './botsApi';
 import type { ErrorLog, ServerControl } from './serverControl';
+import type { AdminAlerts } from './adminAlerts';
+import type { BackupRow } from './insights';
 
 export interface AdminContext { session: AdminSession; address: string }
 
@@ -74,6 +76,10 @@ export interface AdminDeps {
   control?: ServerControl;
   /** 2026-12-25: the game servers' newest error files; off while undefined. */
   errorLogs?: () => Promise<ErrorLog[]>;
+  /** 2026-12-25: the database backups' folders, newest first; off while undefined (no admin.backupDir). */
+  backups?: () => Promise<BackupRow[]>;
+  /** 2026-12-25: the owner's Discord alerts (adminAlerts.ts). */
+  alerts?: AdminAlerts;
   /** 2026-12-25: whether the --env file has MAINTENANCE on. */
   maintenance?: () => boolean;
   /** The last authenticator step used (a login, or a server button): a code works once. Made on first use. */
@@ -112,11 +118,11 @@ const READ_ACTIONS = [
   // 2026-12-10: the Event GM tab (it has no writes)
   'eventgm.list', 'eventgm.log',
   // 2026-12-25: the server buttons' state and the error view
-  'servers.state', 'servers.errors',
+  'servers.state', 'servers.errors', 'servers.backups', 'accounts.history', 'sends.manyPreview',
 ];
 /** The one action that carries a picture: a bigger body, read only with a live session. */
 const UPLOAD_ACTION = 'vip.qrAdd';
-const READ_PREFIXES = ['items.', 'log.'];
+const READ_PREFIXES = ['items.', 'log.', 'economy.', 'reports.'];
 
 export function isReadAction(name: string): boolean {
   return READ_ACTIONS.includes(name) || READ_PREFIXES.some((prefix) => name.startsWith(prefix));
@@ -212,6 +218,7 @@ export function createAdminServer(deps: AdminDeps): Server {
       deps.guard.fail(address);
       deps.log.info(`admin: login ${address} failed`);
       await logOnce(deps, { admin: '-', address, action: 'login_failed', before: JSON.stringify({ nameOk, passwordOk, codeOk }) }, 'refused', '');
+      void deps.alerts?.loginFailed(address);
       send(res, 400, { error: 'wrong' });
       return;
     }

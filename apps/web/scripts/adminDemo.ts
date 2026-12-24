@@ -134,6 +134,27 @@ for (const [players, site] of [[18, 41], [25, 52], [61, 88], [33, 60], [29, 55],
 peakShift = 0;
 // 2026-12-25: made-up server buttons (a job takes 6 seconds and runs nothing) and a made-up error file
 const control = new FakeControl(now, 6000);
+// 2026-12-25: made-up numbers for the Economy and Reports tabs and an account's history
+{
+  const day = (back: number) => { const d = new Date(now() - back * 86_400_000); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`; };
+  store.characters.forEach((c, i) => { c.gold = 400_000 + ((i * 7919) % 23) * 9_000_000; c.bankPenya = ((i * 31) % 5) * 20_000_000; });
+  store.goldDays.set(day(1), new Map(store.characters.map((c, i) => [c.idPlayer, Math.max(0, c.gold + (c.bankPenya ?? 0) - (i % 4 === 0 ? 150_000_000 : i % 3 === 0 ? 4_000_000 : 0))])));
+  store.holders = [
+    { place: 'bag', owner: '0000001', name: 'Hero', account: 'Poreotix', items: '0,500,0,0,,3,0,0,0,0,0,0,0,0,0,0,0/4,500,0,0,,40,0,0,0,0,0,0,0,0,0,0,0/$', num: 0 },
+    { place: 'bank', owner: '0000003', name: 'Busy', account: 'tester2', items: '2,500,0,0,,12,0,0,0,0,0,0,0,0,0,0,0/$', num: 0 },
+    { place: 'mail', owner: '0000002', name: 'Alt', account: 'tester1', items: null, num: 5 },
+  ];
+  store.stats = {
+    days: Array.from({ length: 30 }, (_, i) => ({ day: day(29 - i), accounts: 20 + ((i * 13) % 17) + i })),
+    hours: Array.from({ length: 24 }, (_, h) => ({ hour: h, sessions: Math.round(30 + 60 * Math.sin(((h - 6) / 24) * Math.PI) ** 2 + (h * 7) % 11) })),
+  };
+  store.newAccounts = Array.from({ length: 30 }, (_, i) => ({ day: day(29 - i), made: 2 + ((i * 5) % 9) }));
+  store.histories.set('tester1', {
+    sessions: [{ startTime: `${day(0)}013000`, endTime: `${day(0)}021500`, ip: '203.0.113.9', idPlayer: '0000002', level: 15, seconds: 2700 }],
+    addresses: [{ ip: '203.0.113.9', times: 14, last: `${day(0)}013000` }],
+    sameAddress: [{ account: 'tester2', ip: '203.0.113.9', times: 6, last: `${day(1)}220000` }],
+  });
+}
 const server = createAdminServer({
   config,
   credentials: { user: DEMO_USER, passwordHash: hashAdminPassword(DEMO_PASSWORD), totpSecret: DEMO_SECRET },
@@ -157,6 +178,10 @@ const server = createAdminServer({
   },
   peaks,
   control,
+  backups: async () => [
+    { name: 'made-up-today', at: new Date(now() - 5 * 3_600_000).toISOString(), bytes: 812_000_000, files: 4 },
+    { name: 'made-up-yesterday', at: new Date(now() - 29 * 3_600_000).toISOString(), bytes: 806_000_000, files: 4 },
+  ],
   maintenance: () => control.maintenance,
   errorLogs: async () => [{
     file: 'error_20261225.txt', modifiedAt: new Date(now() - 20 * 60_000).toISOString(),

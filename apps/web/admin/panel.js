@@ -7,6 +7,8 @@ import { accountsTab } from './js/accounts.js';
 import { botsTab } from './js/bots.js';
 import { charactersTab } from './js/characters.js';
 import { codesTab } from './js/codes.js';
+import { economyTab } from './js/economy.js';
+import { reportsTab } from './js/reports.js';
 import { eventGmTab } from './js/eventgm.js';
 import { icon, placeIcons } from './js/icons.js';
 import { logTab } from './js/log.js';
@@ -55,7 +57,7 @@ const slugOf = (name) => name.toLowerCase().replace(/\s+/g, '-');
 const GROUPS = [
   { title: 'Overview', tabs: [['Status', 'status', statusTab], ['Bots', 'bot', botsTab]] },
   { title: 'Manage', tabs: [['Accounts', 'user', accountsTab], ['Characters', 'characters', charactersTab], ['Send', 'send', sendTab], ['VIP', 'vip', vipTab], ['Codes', 'ticket', codesTab], ['Quiz', 'quiz', quizTab]] },
-  { title: 'Records', tabs: [['Log', 'log', logTab], ['Event GM', 'eventgm', eventGmTab]] },
+  { title: 'Records', tabs: [['Economy', 'coins', economyTab], ['Reports', 'chart', reportsTab], ['Log', 'log', logTab], ['Event GM', 'eventgm', eventGmTab]] },
 ];
 
 /** @type {Record<string, any>} */

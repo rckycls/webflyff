@@ -8,6 +8,7 @@ import { CODE_ACTIONS } from './codes';
 import { EVENT_GM_ACTIONS } from './eventGm';
 import { LOG_ACTIONS } from './log';
 import { QUIZ_ACTIONS } from './quiz';
+import { INSIGHT_ACTIONS } from './insights';
 import { SEND_ACTIONS } from './sends';
 import { SERVER_ACTIONS } from './servers';
 import { STATUS_ACTIONS } from './status';
@@ -22,6 +23,7 @@ export const ADMIN_ACTIONS: Record<string, ActionHandler> = {
   ...LOG_ACTIONS,
   ...QUIZ_ACTIONS,
   ...SEND_ACTIONS,
+  ...INSIGHT_ACTIONS,
   ...SERVER_ACTIONS,
   ...STATUS_ACTIONS,
   ...VIP_ACTIONS,

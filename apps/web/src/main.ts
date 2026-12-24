@@ -11,6 +11,9 @@ import { GM_TRADES_EVERY_MS, GM_TRADES_KEY, GmTradesPoster, gmTradesPath, loadTi
 import { probeState } from './admin/serverState';
 import { startAdmin } from './admin/startAdmin';
 import { readErrorLogs, scriptControl } from './admin/serverControl';
+import { ADMIN_ALERTS_KEY, AdminAlerts } from './admin/adminAlerts';
+import { readBackups } from './admin/insights';
+import { readServers } from './admin/serverState';
 import { publicCodesView } from './codes/publicCodes';
 import { CodesWebhookSetting, WebhookSetting, webhookPoster } from './codes/discordCodes';
 import { BotsSecretSetting, botsClient } from './admin/botsApi';
@@ -143,6 +146,11 @@ if (config.admin !== undefined) codesWebhook.current(); // its state in the log 
 // 2026-12-09 (bot service): the Bots tab reaches the bot service with TOWNBOTS_CONTROL_SECRET from the --env file
 const botsSecret = new BotsSecretSetting(envPath, consoleLogger);
 if (config.admin !== undefined) botsSecret.current();
+// 2026-12-25: the owner's Discord alerts (admin/adminAlerts.ts), while the --env file has DISCORD_ADMIN_ALERTS_WEBHOOK_URL
+const adminAlertsWebhook = new WebhookSetting(envPath, consoleLogger, ADMIN_ALERTS_KEY, 'admin alerts discord');
+if (config.admin !== undefined) adminAlertsWebhook.current();
+const adminAlerts = new AdminAlerts(webhookPoster(() => adminAlertsWebhook.current(), fetch), consoleLogger);
+const backupDir = config.admin?.backupDir;
 void startAdmin(config, consoleLogger, () => {
   adminStore = sqlAdminStore(config.sql, config.admin!.sql);
   return adminStore;
@@ -152,6 +160,8 @@ config.admin === undefined ? undefined : botsClient(config.admin.bots, () => bot
 // 2026-12-25: the Status tab's server buttons and error view, while web.config.json has admin.gameDir
 {
   maintenance: () => prereg.rule().maintenance,
+  alerts: adminAlerts,
+  ...(backupDir === undefined ? {} : { backups: () => readBackups(backupDir) }),
   ...(config.admin?.gameDir === undefined ? {} : (() => {
     const gameDir = config.admin.gameDir;
     return { control: scriptControl(gameDir, consoleLogger, () => Date.now()), errorLogs: () => readErrorLogs(gameDir) };
@@ -174,6 +184,23 @@ const peakTimer = setInterval(() => {
 }, PEAK_EVERY_MS);
 peakTimer.unref();
 
+// 2026-12-25: every minute the alerts look at the servers (the World down while the Database server runs) and, with
+// admin.backupDir, at the newest backup; every hour the day's penya rows are written once (the Economy tab's gains).
+let watchTicks = 0;
+const watchTimer = setInterval(() => {
+  const admin = config.admin;
+  if (admin === undefined || adminServer === undefined) return;
+  const tick = watchTicks++;
+  void (async () => {
+    if (adminAlertsWebhook.current() !== null) {
+      await adminAlerts.servers(await readServers({ config: { admin }, probe: probeState }));
+      if (backupDir !== undefined) await adminAlerts.backups((await readBackups(backupDir))[0]?.at ?? null);
+    }
+    if (tick % 60 === 0) await adminStore?.goldSnapshot();
+  })().catch(() => { /* the next minute tries again */ });
+}, 60_000);
+watchTimer.unref();
+
 // 2026-12-10: every Event GM (letter K) trade posted to Discord #gm-trades while the --env file has
 // DISCORD_GMTRADES_WEBHOOK_URL (admin/gmTradesDiscord.ts). The trades come from the panel's store, so only with the panel.
 let gmTradesTimer: NodeJS.Timeout | undefined;
@@ -189,6 +216,7 @@ if (config.admin !== undefined) {
 
 const stop = (): void => {
   clearInterval(peakTimer);
+  clearInterval(watchTimer);
   clearInterval(gmTradesTimer);
   server.close();
   server.closeAllConnections();
