@@ -16,6 +16,11 @@ function namer(deps: AdminDeps): (idPlayer: string | null) => Promise<string | n
   };
 }
 
+/** The item log is the slow read (the game's biggest table): when it fails the trades still show. */
+function warnLog(deps: AdminDeps, error: unknown): void {
+  deps.log.warn(`admin: trail: the item log could not be read: ${String((error as Error)?.message ?? error).replace(/[\r\n]+/g, ' ')}`);
+}
+
 const itemNamer = (deps: AdminDeps) => (id: number) => deps.catalog.find((i) => i.id === id)?.name ?? null;
 
 const character: ActionHandler = async (body, _ctx, deps) => {
@@ -23,7 +28,9 @@ const character: ActionHandler = async (body, _ctx, deps) => {
   if (idPlayer === undefined) return invalid('idPlayer');
   const found = await deps.store.getCharacter(idPlayer);
   if (found === undefined) return reply(404, { error: 'not_found' });
-  const [trades, log] = await Promise.all([deps.store.characterTrades(idPlayer), deps.store.itemLog({ name: found.name })]);
+  let logFailed = false;
+  const noLog = (error: unknown) => { logFailed = true; warnLog(deps, error); return []; };
+  const [trades, log] = await Promise.all([deps.store.characterTrades(idPlayer), deps.store.itemLog({ name: found.name }).catch(noLog)]);
   const nameOf = namer(deps), itemName = itemNamer(deps);
   const named = [];
   for (const t of trades) {
@@ -35,17 +42,20 @@ const character: ActionHandler = async (body, _ctx, deps) => {
   return reply(200, {
     idPlayer, name: found.name, account: found.account, trades: named,
     log: log.map((l) => ({ ...l, itemName: /^\d+$/.test(l.item) ? itemName(Number(l.item)) : null })),
+    ...(logFailed ? { logFailed: true } : {}),
   });
 };
 
 const item: ActionHandler = async (body, _ctx, deps) => {
   const itemId = intField(body, 'itemId', 1, 2_147_483_647);
   if (itemId === undefined) return invalid('itemId', 'Pick an item from the list.');
-  const [trades, log] = await Promise.all([deps.store.itemTrades(itemId), deps.store.itemLog({ itemId })]);
+  let logFailed = false;
+  const noLog = (error: unknown) => { logFailed = true; warnLog(deps, error); return []; };
+  const [trades, log] = await Promise.all([deps.store.itemTrades(itemId), deps.store.itemLog({ itemId }).catch(noLog)]);
   const nameOf = namer(deps);
   const named = [];
   for (const t of trades) named.push({ ...t, giverName: await nameOf(t.giverId), otherName: await nameOf(t.otherId) });
-  return reply(200, { itemId, name: itemNamer(deps)(itemId), trades: named, log });
+  return reply(200, { itemId, name: itemNamer(deps)(itemId), trades: named, log, ...(logFailed ? { logFailed: true } : {}) });
 };
 
 const off = () => reply(409, { error: 'refused', message: 'The watch is off.' });

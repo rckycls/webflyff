@@ -115,3 +115,30 @@ it('serves the watch and the trail through the panel, and counts the findings on
   expect(isReadAction('trail.item') && isReadAction('trail.character') && isReadAction('watch.read')).toBe(true);
   expect(isReadAction('watch.save') || isReadAction('watch.seen') || isReadAction('watch.now')).toBe(false);
 });
+
+// review 2026-12-25 ------------------------------------------------------------------------------------------------
+it('shows a character\'s trades when the item log cannot be read', async () => {
+  const { store, clock } = world();
+  store.tradesOf.set('0000001', [{ tradeId: 5, at: new Date(clock()).toISOString(), ip: '1.1.1.1', otherId: '0000002', otherIp: '1.1.1.1', gavePenya: 1, gotPenya: 0, gave: [], got: [] }]);
+  store.itemTradeRows = [{ itemId: 500, tradeId: 5, at: new Date(clock()).toISOString(), giverId: '0000001', otherId: '0000002', count: 1, upgrade: 0, gotPenya: 0 }];
+  store.itemLog = async () => { throw new Error('Timeout: Request failed to complete in 10000ms'); };
+  const deps = testDeps({ store, catalog: [{ id: 500, name: 'Vagrant Cap', packMax: 1, upgradable: true }] });
+  const ctx = testContext(deps);
+  const mine = await TRAIL_ACTIONS['trail.character']({ idPlayer: '0000001' }, ctx, deps);
+  expect(mine.status).toBe(200);
+  expect(mine.body).toMatchObject({ trades: [{ tradeId: 5 }], log: [], logFailed: true });
+  const item = await TRAIL_ACTIONS['trail.item']({ itemId: 500 }, ctx, deps);
+  expect(item.body).toMatchObject({ trades: [{ tradeId: 5 }], log: [], logFailed: true });
+});
+
+it('does not call an item jump when a place gave its full 300 rows (the count is cut short)', async () => {
+  const { store, clock, forward } = world();
+  const watch = new Watcher(undefined, () => store, () => 'Vagrant Cap', quiet, undefined, clock);
+  watch.saveRules({ ...DEFAULT_RULES, gainPenya: 0, accountsPerAddress: 0, tradePenya: 0, items: [{ id: 500, jump: 5 }] });
+  store.holders = [{ place: 'bag', owner: '0000001', name: 'Jump', account: 'a', items: record(500, 10), num: 0 }];
+  await watch.check();
+  forward(2 * 3_600_000);
+  store.holders = Array.from({ length: 300 }, (_, i) => ({ place: 'bag' as const, owner: String(i).padStart(7, '0'), name: `P${i}`, account: 'a', items: record(500, 10), num: 0 }));
+  await watch.check();
+  expect(watch.findings().filter((f) => f.kind === 'item')).toHaveLength(0);
+});

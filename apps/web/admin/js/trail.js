@@ -56,7 +56,7 @@ export function trailTab(nav) {
             el('span', {}, oneSided(r) ? tag('one-sided', 'partial') : null, r.ip !== '' && r.ip === r.otherIp ? tag('same address', 'down') : null)]),
           (i) => { if (t.trades[i].otherId) showCharacter(t.trades[i].otherId).catch((error) => message.problem(error.message)); })),
       el('div', { class: 'card' }, el('h3', { text: `${t.name}: item log` }),
-        el('p', { class: 'sub', text: 'The last 200 lines with this name (the server\'s clock).' }), logTable(t.log, true)));
+        el('p', { class: 'sub', text: t.logFailed ? 'The item log could not be read just now (it is the game\'s biggest table). The trades above are complete; try again later.' : 'The last 200 lines with this name in the last 30 days (the server\'s clock).' }), logTable(t.log, true)));
   }
 
   async function showItem(itemId) {
@@ -72,7 +72,7 @@ export function trailTab(nav) {
             r.gotPenya > 0 ? `${numberText(r.gotPenya)} penya` : el('span', { class: 'small', text: 'no penya' })]),
           (i) => showCharacter(t.trades[i].giverId).catch((error) => message.problem(error.message)))),
       el('div', { class: 'card' }, el('h3', { text: `${title}: item log` }),
-        el('p', { class: 'sub', text: 'The last 200 lines for this item (the server\'s clock).' }), logTable(t.log, false)));
+        el('p', { class: 'sub', text: t.logFailed ? 'The item log could not be read just now (it is the game\'s biggest table). The trades above are complete; try again later.' : 'The last 200 lines for this item in the last 30 days (the server\'s clock).' }), logTable(t.log, false)));
   }
 
   whoForm.addEventListener('submit', (event) => {

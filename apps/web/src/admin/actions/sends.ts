@@ -178,6 +178,7 @@ const many: ActionHandler = async (body, ctx, deps) => {
     before: { target: body.target, ...(body.target === 'vip' ? { vipLevel: body.vipLevel } : {}), item: gift.label, count: gift.count, upgrade: gift.upgrade, characters: who.rows.length },
   }, async (auditId) => {
     let sent = 0;
+    const sentTo: string[] = [];
     const skipped: string[] = [];
     try {
       for (const r of who.rows) {
@@ -188,13 +189,15 @@ const many: ActionHandler = async (body, ctx, deps) => {
         }
         await deps.store.sendItem(r.idPlayer, gift.item, gift.count, gift.upgrade, `ADMIN${auditId}`);
         sent += 1;
+        sentTo.push(r.name);
       }
     } catch (error) {
       // stopped half way: say how far it got, so the admin does not send the whole list twice
       deps.log.warn(`admin: sends.many stopped after ${sent} of ${who.rows.length}: ${String((error as Error)?.message ?? error).replace(/[\r\n]+/g, ' ')}`);
       return {
-        answer: reply(500, { error: 'server', message: `It stopped after ${sent} of ${who.rows.length}: ${sent} were sent. Check the Log before sending again.` }),
-        result: 'failed', after: { sent, of: who.rows.length },
+        answer: reply(500, { error: 'server', message: `It stopped after ${sent} of ${who.rows.length}: ${sent} were sent.${sent > 0 ? ` The last one sent to: ${sentTo[sentTo.length - 1]}.` : ''} The Log lists who has it; send only to the others.` }),
+        // who has it already, as many names as the Log row holds
+        result: 'failed', after: { sent, of: who.rows.length, sentTo: sentTo.slice(0, 120) },
       };
     }
     return { answer: okReply({ sent, skipped }), result: 'ok', after: { sent, skipped: skipped.slice(0, 20), firstNames: who.rows.slice(0, 20).map((r) => r.name) } };

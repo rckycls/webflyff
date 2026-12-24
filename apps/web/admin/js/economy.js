@@ -60,7 +60,7 @@ export function economyTab(nav) {
     if (item === null) return undefined;
     const found = await api('economy.holders', { itemId: item.id });
     fill(holders,
-      el('p', { class: 'chosen', text: `${numberText(found.total)} × ${item.name} in the game, with ${found.rows.length} holder${found.rows.length === 1 ? '' : 's'}${found.rows.length >= 300 ? ' (the first 300)' : ''}.` }),
+      el('p', { class: 'chosen', text: `${numberText(found.total)} × ${item.name} in the game, with ${found.rows.length} holder${found.rows.length === 1 ? '' : 's'}${found.cutShort ? ' (more than 300 have it in one place: the total is too low)' : found.rows.length >= 300 ? ' (the first 300)' : ''}.` }),
       found.rows.length === 0 ? null : table(['Holder', 'Account', 'Where', 'Count', 'Stacks'],
         found.rows.map((r) => [r.name, r.account ?? '(guild)', r.place, numberText(r.count), String(r.stacks)]),
         (i) => { if (found.rows[i].place !== 'guild bank') nav.openCharacter(found.rows[i].owner); }));

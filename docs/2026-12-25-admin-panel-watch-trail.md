@@ -40,10 +40,10 @@ A finding is a reason to look, not proof: a big gain can be an honest sale. "Ope
 
 ## To check on the server (not checked here)
 
-- Which side a trade's penya is filed under. Read from the code: `tblTradeDetailLog.TradeGold` is what that player
-  GAVE (`DbManagerLog.cpp`: his penya before = what he has left + that number). One test trade settles it: give 1,000
-  penya from A to B and see which side the Trail shows it on. If it is the other way round, "Gave" and "Got" penya
-  swap in one place (`usp_AdminCharacterTrades`, `usp_AdminWatchTrades`).
+- Which side a trade's penya is filed under. Corrected in the 2026-12-25 review: `tblTradeDetailLog.TradeGold` is what
+  that player RECEIVED (World `MoverItem.cpp` TradeLastConfirm writes the trader's penya under the owner; the Event GM
+  log already read it so). The three procedures now read it that way. One test trade still settles it: give 1,000 penya
+  from A to B; the Trail must show A "gave" 1,000.
 - The item log's "What" column names the codes read from this server's code (trade, NPC sale, bank, guild bank,
   player shop, pocket bag, upgrade, piercing); any other shows as "code X".
 - Names in the item log are the names of that time: a renamed character's older lines are under the old name.

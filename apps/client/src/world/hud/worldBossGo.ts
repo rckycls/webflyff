@@ -93,6 +93,12 @@ export class WorldBossGoWindow {
     this.frame.open({ x: 100_000, y: win.matchMedia?.(PHONE_QUERY).matches === true ? PHONE_TOP : TOP });
   }
 
+  /** What is known now: a boss out near a place, or none (also for a line that came before this window was made). */
+  follow(arrival: BossArrival | null): void {
+    if (arrival !== null) this.show(arrival);
+    else this.hide();
+  }
+
   /** The boss is dead or gone. */
   hide(): void {
     this.frame.close();

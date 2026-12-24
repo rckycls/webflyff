@@ -2,7 +2,7 @@
 // who has an item), an account's history, and the Reports tab's numbers. All of them only read.
 
 import type { ActionHandler } from '../adminServer';
-import { itemHolders } from '../insights';
+import { holdersCutShort, itemHolders } from '../insights';
 import { intField, invalid, reply, textField } from './fields';
 
 const REPORT_DAYS = 30;
@@ -16,10 +16,11 @@ const economy: ActionHandler = async (_body, _ctx, deps) => {
 const holders: ActionHandler = async (body, _ctx, deps) => {
   const itemId = intField(body, 'itemId', 1, 2_147_483_647);
   if (itemId === undefined) return invalid('itemId', 'Pick an item from the list.');
-  const rows = itemHolders(await deps.store.itemHolders(itemId), itemId);
+  const raw = await deps.store.itemHolders(itemId);
+  const rows = itemHolders(raw, itemId);
   return reply(200, {
     itemId, name: deps.catalog.find((i) => i.id === itemId)?.name ?? null,
-    total: rows.reduce((sum, r) => sum + r.count, 0), rows: rows.slice(0, 300),
+    total: rows.reduce((sum, r) => sum + r.count, 0), rows: rows.slice(0, 300), cutShort: holdersCutShort(raw),
   });
 };
 

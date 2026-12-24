@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { BOSS_GO_REST_MS, WorldBossGoWindow, isBossGoLine, parseBossArrived } from '../src/world/hud/worldBossGo';
 import type { UiArt } from '../src/world/hud/art';
@@ -59,5 +60,26 @@ describe('WorldBossGoWindow', () => {
     expect(go).toHaveBeenCalledTimes(2);
     w.dispose();
     vi.useRealTimers();
+  });
+});
+
+// review 2026-12-25: a player who logs in while a boss is out got the line before the window was made, and no button
+describe('a boss that was out before the window was made', () => {
+  it('follows what is known: opens for a boss, closes for none', () => {
+    const w = new WorldBossGoWindow(art, () => {});
+    document.body.append(w.element);
+    w.follow({ x: 7140, z: 3615, place: 'Madren Town, Flaris' });
+    expect(w.isShown).toBe(true);
+    expect(w.element.textContent).toContain('near Madren Town, Flaris');
+    w.follow(null);
+    expect(w.isShown).toBe(false);
+    w.dispose();
+  });
+  it('is told of the boss it missed, once the game\'s windows are made', () => {
+    const source = readFileSync('apps/client/src/world/WorldScreen.ts', 'utf8');
+    const made = source.indexOf('this.bossGo = new WorldBossGoWindow(');
+    const told = source.indexOf('this.bossGo.follow(this.bossArrival)', made);
+    expect(made).toBeGreaterThan(0);
+    expect(told).toBeGreaterThan(made);
   });
 });

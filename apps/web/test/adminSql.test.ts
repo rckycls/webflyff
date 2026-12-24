@@ -168,3 +168,30 @@ it('2026-12-02 (owner): the Send tab\'s items are ordinary, m_bCharged 1 (the Da
   expect(values).toHaveLength(columns.length);
   expect(values[columns.indexOf('m_bCharged')]).toBe('1');
 });
+
+// review 2026-12-25 ------------------------------------------------------------------------------------------------
+it('reads a trade\'s penya the way the game writes it: TradeGold is what that row\'s player RECEIVED', () => {
+  const mine = procedure('usp_AdminCharacterTrades').replace(/\s+/g, ' ');
+  expect(mine).toContain('ISNULL(o.TradeGold, 0) AS gavePenya');
+  expect(mine).toContain('me.TradeGold AS gotPenya');
+  const item = procedure('usp_AdminItemTrades').replace(/\s+/g, ' ');
+  expect(item).toContain('g.idPlayer = i.idPlayer'); // the giver's own row: the penya he got for the item
+  expect(item).toContain('ISNULL(g.TradeGold, 0) AS gotPenya');
+  const watch = procedure('usp_AdminWatchTrades').replace(/\s+/g, ' ');
+  expect(watch).toContain('o.idPlayer AS giverId'); // d received @minGold or more, so the other side gave it
+  expect(watch).toContain('d.idPlayer AS otherId');
+  expect(watch).toContain('o.TradeGold AS penyaBack');
+  expect(watch).toContain('i.idPlayer = d.idPlayer) AS itemsBack');
+  expect(watch).not.toContain('LEFT JOIN');
+});
+
+it('reads only the last 30 days of the item log, by an index on its date', () => {
+  const text = procedure('usp_AdminItemLog').replace(/\s+/g, ' ');
+  expect(text.match(/AND s_date >= @from/g)).toHaveLength(2);
+  expect(text).toContain('DATEADD(day, -30, GETDATE())');
+  expect(sql).toContain('CREATE INDEX IX_LOG_ITEM_TBL_date ON dbo.LOG_ITEM_TBL (s_date)');
+});
+
+it('counts an item in the mail only while it is still there', () => {
+  expect(procedure('usp_AdminItemHolders').replace(/\s+/g, ' ')).toContain('m.ItemFlag = 0 AND ISNULL(m.byRead, 0) <> 90');
+});

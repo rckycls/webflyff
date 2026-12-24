@@ -47,6 +47,16 @@ export function countItem(items: string, itemId: number): { count: number; stack
 }
 
 /** The holders of an item, most first: one row per owner and place. */
+/** usp_AdminItemHolders gives this many rows a place at most. */
+export const HOLDERS_PER_PLACE = 300;
+
+/** True when a place gave its full page: there may be more holders, so a total is too low. */
+export function holdersCutShort(raw: ItemHolderRaw[]): boolean {
+  const perPlace = new Map<string, number>();
+  for (const r of raw) perPlace.set(r.place, (perPlace.get(r.place) ?? 0) + 1);
+  return [...perPlace.values()].some((n) => n >= HOLDERS_PER_PLACE);
+}
+
 export function itemHolders(raw: ItemHolderRaw[], itemId: number): ItemHolder[] {
   const byKey = new Map<string, ItemHolder>();
   for (const r of raw) {

@@ -140,3 +140,20 @@ it('posts an alert once per kind in 10 minutes, the World down only when the Dat
   const broken = new AdminAlerts({ on: () => true, post: async () => { throw new Error('no network'); } }, { info() {}, warn() {} }, () => now);
   expect(await broken.say('x', 'y')).toBe(false);
 });
+
+// review 2026-12-25: a send to many that stops half way says in the Log who already has it
+it('logs who was sent to when a send to many stops half way', async () => {
+  const store = new MemoryAdminStore({ characters: [
+    memoryCharacter('0000001', 'One', 'a', { online: true }), memoryCharacter('0000002', 'Two', 'b', { online: true }), memoryCharacter('0000003', 'Three', 'c', { online: true }),
+  ] });
+  const deps = testDeps({ store, catalog: [{ id: 21, name: 'Wooden Sword', packMax: 1, upgradable: true }] });
+  const real = store.sendItem.bind(store);
+  let n = 0;
+  store.sendItem = async (...args) => { if (++n === 3) throw new Error('connection lost'); return real(...args); };
+  const answer = await SEND_ACTIONS['sends.many']({ target: 'online', kind: 'item', itemId: 21, count: 1, upgrade: 0, expect: 3 }, testContext(deps), deps);
+  expect(answer.status).toBe(500);
+  const row = store.log.filter((r) => r.action === 'sends.many').at(-1)!;
+  expect(row.result).toBe('failed');
+  expect(typeof row.after === 'string' ? row.after : JSON.stringify(row.after)).toContain('"sentTo":["' + store.sends.map((s) => store.characters.find((c) => c.idPlayer === s.idPlayer)!.name).join('","') + '"]');
+  expect(String((answer.body as { message: string }).message)).toContain('The last one sent to:');
+});

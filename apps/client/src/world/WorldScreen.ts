@@ -1991,8 +1991,7 @@ export class WorldScreen {
         // custom (owner 2026-12-21): the World Boss's data lines (stats, gifts and prizes) are the window's and the chat's own design, never a green line
         if (isBossGoLine(value.text)) { // custom (owner 2026-12-25): a boss is out, or dead or gone: the Teleport window
           this.bossArrival = parseBossArrived(value.text);
-          if (this.bossArrival !== null) this.bossGo?.show(this.bossArrival);
-          else this.bossGo?.hide();
+          this.bossGo?.follow(this.bossArrival);
           continue;
         }
         if (isBossDataLine(value.text)) {
@@ -4189,6 +4188,8 @@ export class WorldScreen {
       ...(this.personalShop?.elements.slice(1) ?? []),
       ...(this.stallShop?.elements ?? []), // custom (owner 2026-12-16, vendor-stall)
     );
+    // custom (review 2026-12-25): a boss that was out before the player logged in: its line came during loading, before this window
+    this.bossGo.follow(this.bossArrival);
     // 2026-12-09 (white-screen): Reload when the world has gone undrawn too long (pictureWatch.ts), over every window
     const pictureLostBox = new PictureLostBox(this.hudArt!, PICTURE_LOST_TEXT, doc);
     // 2026-12-12: the browser's "leave the page?" question is not asked for the box's own Reload, which logs back in

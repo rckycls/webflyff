@@ -8,7 +8,7 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import type { Logger } from '../log';
 import type { AdminAlerts } from './adminAlerts';
 import type { AdminStore } from './adminStore';
-import { itemHolders } from './insights';
+import { holdersCutShort, itemHolders } from './insights';
 
 export const WATCH_FILE = 'admin-watch.json';
 export const WATCH_EVERY_MS = 10 * 60_000;
@@ -161,7 +161,10 @@ export class Watcher {
       });
       if (rules.items.length > 0 && this.now() - this.book.itemsAt >= ITEMS_EVERY_MS) await rule('item counts', async () => {
         for (const item of rules.items) {
-          const count = itemHolders(await store.itemHolders(item.id), item.id).reduce((sum, h) => sum + h.count, 0);
+          const raw = await store.itemHolders(item.id);
+          // a place cut short at its 300 rows: the count is too low and changes by itself, so no jump is called from it
+          if (holdersCutShort(raw)) { delete this.book.itemCounts[item.id]; continue; }
+          const count = itemHolders(raw, item.id).reduce((sum, h) => sum + h.count, 0);
           const before = this.book.itemCounts[item.id];
           this.book.itemCounts[item.id] = count;
           if (before === undefined || count - before < item.jump) continue;
