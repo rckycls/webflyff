@@ -51,6 +51,13 @@ export const DROP_MAILS: MailKind = {
   waitingText: 'Your bag is full: your VIP Drop waits in your mailbox (Post). Make room and it comes in.',
   arrivedText: 'Your VIP Drop is in your bag.',
 };
+/** 2026-12-25 (Invite Friends): the invite rewards claimed while this page is open (`Invite reward #<claim id>`). */
+export const expectedInviteClaims = new Set<number>();
+export const INVITE_MAILS: MailKind = {
+  title: /^Invite reward #(\d+)$/, expected: expectedInviteClaims,
+  waitingText: 'Your bag is full: your invite reward waits in your mailbox (Post). Make room and it comes in.',
+  arrivedText: 'Your invite reward is in your bag.',
+};
 /** The first ask after a redeem (the website writes the mails as it answers; the Database reads them each second). */
 const FIRST_ASK_MS = 1_000;
 /** Then this often for FAST_FOR_MS, then every ASK_EVERY_MS until ASK_FOR_MS (a Database server without the patch). */

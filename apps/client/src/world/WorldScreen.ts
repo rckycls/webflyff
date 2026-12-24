@@ -65,7 +65,9 @@ import { sightBlocked } from './combat/lineOfSight';
 import { bagIsFull } from './autoplay/bag';
 import { autoPlayLimit } from './autoplay/usageLimit';
 import { VipApi } from '../site/vipApi'; // custom (owner 2026-11-20): the Redeem Code window's site API
-import { CodeMailTaker, QUIZ_MAILS, DROP_MAILS, VOTE_MAILS } from './codes/codeMailTaker';
+import { CodeMailTaker, QUIZ_MAILS, DROP_MAILS, INVITE_MAILS, VOTE_MAILS } from './codes/codeMailTaker';
+import { InviteWindow } from './invite/inviteWindow'; // 2026-12-25: Invite Friends
+import { openSharePage } from '../invite/inviteShare';
 import { freeBagSlots } from './codes/codeRedeemer';
 import { RedeemCodeWindow } from './codes/redeemCodeWindow';
 import { openVotePage } from './vote/votePage'; // custom (owner 2026-11-26): the GTOP100 daily vote
@@ -1170,6 +1172,9 @@ export class WorldScreen {
   private vipDrops: VipDropsWindow | undefined;
   private vipDropsIcon: VipDropsIcon | undefined;
   private dropMailTaker: CodeMailTaker | undefined;
+  // 2026-12-25 (Invite Friends): its window, and the taker of its reward mails
+  private inviteWindow: InviteWindow | undefined;
+  private inviteMailTaker: CodeMailTaker | undefined;
   /**
    * custom (owner 2026-11-26, "Vote should pop up on login if not voted yet"): the log-in's vote check was made (once per
    * log-in: never again on a change of world, nor in the world a reconnect enters).
@@ -1765,6 +1770,7 @@ export class WorldScreen {
           this.voteMailTaker?.handle(value, performance.now()); // custom (owner 2026-11-26): vote reward mails too
           this.quizMailTaker?.handle(value, performance.now()); // custom (owner 2026-11-28): and quiz reward mails
           this.dropMailTaker?.handle(value, performance.now()); // custom (owner 2026-12-23): and VIP Drops
+          this.inviteMailTaker?.handle(value, performance.now()); // 2026-12-25: and Invite Friends
         }
         continue;
       }
@@ -3626,6 +3632,31 @@ export class WorldScreen {
       onWaiting: (count) => dropsIcon.set(count),
     }, this.hudArt!, doc);
     this.vipDrops.flow.start();
+    // 2026-12-25 (Invite Friends): its window, on the same site session; a reward comes by mail too, with a taker of its
+    // own (`Invite reward #<claim id>`)
+    this.inviteMailTaker = new CodeMailTaker({
+      send: (bytes) => this.session.sendBankMail(bytes),
+      freeSlots: () => (this.own === undefined ? 0 : freeBagSlots(this.own)),
+      say: (text) => this.chatWindow?.append('system', '', text, undefined, this.data?.texts.get('TID_MAIL_RECEIVE')?.color),
+    }, INVITE_MAILS);
+    this.inviteMailTaker.resume(performance.now());
+    this.inviteWindow = new InviteWindow({
+      api: codeApi,
+      account: () => this.entry.account,
+      playerId: () => this.entry.character.playerId,
+      origin: () => view.location.origin,
+      newRequestId,
+      openPage: (url) => openSharePage(view, url),
+      copy: async (text) => {
+        try {
+          await view.navigator.clipboard.writeText(text);
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      expectMails: (claimId) => this.inviteMailTaker?.expect(claimId, performance.now()),
+    }, this.hudArt!, doc);
     quizWatch.start();
     if (this.siteKeepAlive !== undefined) clearInterval(this.siteKeepAlive);
     this.siteKeepAlive = setInterval(() => { void codeApi.session(); }, SITE_KEEP_ALIVE_MS);
@@ -4126,6 +4157,7 @@ export class WorldScreen {
       this.itemDirectoryWindow.element, // custom (owner 2026-11-24)
       this.voteWindow.element, // custom (owner 2026-11-26)
       this.vipDrops.element, // custom (owner 2026-12-23)
+      this.inviteWindow.element, // 2026-12-25 (Invite Friends)
       this.quizWindow.element, // custom (owner 2026-11-28)
       // 2026-11-12: the phone's quick slots around Attack (bar 8's first slots; style.css shows them on a phone only)
       taskBar.element, this.barFold!.element, // custom (owner 2026-11-30): the fold tab, stacked with the bar
@@ -6024,6 +6056,7 @@ this.follow(world, stage);
     this.voteMailTaker?.update(performance.now()); // custom (owner 2026-11-26): and after a vote reward claim
     this.quizMailTaker?.update(performance.now()); // custom (owner 2026-11-28): and after a quiz win
     this.dropMailTaker?.update(performance.now()); // custom (owner 2026-12-23): and after a VIP Drop's claim
+    this.inviteMailTaker?.update(performance.now()); // 2026-12-25: and after an invite reward's claim
     // the new-mail notice follows the own MODE_MAILBOX (ADD_OBJ, MODIFYMODE)
     const mailOn = ((self?.added.player?.mode ?? 0) & Mode.MAILBOX) !== 0;
     if (this.mailNotice !== undefined && this.mailNotice.shown !== mailOn) this.mailNotice.set(mailOn);
@@ -6032,6 +6065,7 @@ this.follow(world, stage);
     this.voteMailTaker?.mailMode(mailOn, performance.now());
     this.quizMailTaker?.mailMode(mailOn, performance.now());
     this.dropMailTaker?.mailMode(mailOn, performance.now());
+    this.inviteMailTaker?.mailMode(mailOn, performance.now());
     if (this.questTracker !== undefined || this.questWindow !== undefined) {
       const questState = this.questState();
       this.questTracker?.update(questState);
@@ -6201,6 +6235,7 @@ this.follow(world, stage);
     if (window === 'itemDirectory') { this.itemDirectoryWindow?.toggle(); return; } // custom (owner 2026-11-24): the Item Directory
     if (window === 'vote') { this.voteWindow?.toggle(); return; } // custom (owner 2026-11-26): the GTOP100 Vote window
     if (window === 'vipDrops') { this.vipDrops?.toggle(); return; } // custom (owner 2026-12-23): the VIP Drops window
+    if (window === 'invite') { this.inviteWindow?.toggle(); return; } // 2026-12-25: the Invite Friends window
     if (window === 'dungeons') { this.dungeonHud?.toggle(); return; } // custom (owner 2026-12-01): the Dungeons window
     if (window === 'arena6v6') { this.arenaSix().window.toggle(); return; } // custom (owner 2026-12-17): the Arena 6v6 window
     if (window === 'quickSell') { this.shopWindow?.toggleQuick(); return; } // custom (owner 2026-12-08): the Quick Sell window
@@ -8177,6 +8212,7 @@ this.follow(world, stage);
       this.voteMailTaker?.mailNotice(now);
       this.quizMailTaker?.mailNotice(now);
       this.dropMailTaker?.mailNotice(now);
+      this.inviteMailTaker?.mailNotice(now);
     }
   }
 
@@ -8983,6 +9019,8 @@ this.follow(world, stage);
     this.vipDrops = undefined;
     this.vipDropsIcon?.element.remove();
     this.vipDropsIcon = undefined;
+    this.inviteWindow?.dispose(); // 2026-12-25 (Invite Friends)
+    this.inviteWindow = undefined;
     // custom (owner 2026-12-01): the dungeon windows' timers stop with the world; `dungeonRun` stays for the next world
     this.dungeonHud?.dispose();
     this.clearBanner?.dispose(); // custom (owner 2026-12-17)

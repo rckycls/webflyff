@@ -28,3 +28,22 @@ export function shareUrl(network: ShareNetwork, link: string): string | null {
 export function copyText(link: string, withCaption: boolean): string {
   return withCaption ? `${SHARE_CAPTION} ${link}` : link;
 }
+
+/**
+ * Opens a share page in a new tab; false when the browser opened nothing (a pop-up blocker). Must run inside the press
+ * itself. The tab is opened empty, its `opener` cut, and only then sent to the network, so that page can never move the
+ * game's or the site's own tab; `noopener` in window.open's features would do the same but always answers null, so a
+ * blocked tab could not be told from an opened one.
+ */
+export function openSharePage(win: Pick<Window, 'open'>, url: string): boolean {
+  if (!/^https:\/\//.test(url)) return false;
+  try {
+    const tab = win.open('', '_blank');
+    if (tab === null || tab === undefined) return false;
+    tab.opener = null;
+    tab.location.replace(url);
+    return true;
+  } catch {
+    return false;
+  }
+}

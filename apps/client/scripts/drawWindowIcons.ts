@@ -354,6 +354,27 @@ const PICTURES: Record<string, string> = {
 <path d="${starPath(23.4, 8.2, 3.6, 1.5)}" fill="#ffe26a" stroke="#7a4a06" stroke-width=".6" stroke-linejoin="round"/>
 <path d="M8.6 14.6 H13" stroke="#e6d4ff" stroke-width=".8" stroke-linecap="round" opacity=".9"/>`,
 
+  // 2026-12-25 (Invite Friends): the Invite Friends window: two players side by side (a blue one in front, a green one
+  // behind) and a gold plus over them
+  icon_invite: `
+<defs>
+  <linearGradient id="invBlue" x1="0" y1="9" x2="0" y2="27" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#9fd0ff"/><stop offset=".5" stop-color="#3f8fe8"/><stop offset="1" stop-color="#1b4fa8"/>
+  </linearGradient>
+  <linearGradient id="invGreen" x1="0" y1="8" x2="0" y2="26" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#c4f29a"/><stop offset=".5" stop-color="#5fbf3a"/><stop offset="1" stop-color="#2c7a1c"/>
+  </linearGradient>
+  <linearGradient id="invGold" x1="0" y1="4" x2="0" y2="14" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#fff0a0"/><stop offset=".5" stop-color="#ffc832"/><stop offset="1" stop-color="#c47a08"/>
+  </linearGradient>
+</defs>
+<circle cx="19.6" cy="12.6" r="3.5" fill="url(#invGreen)" stroke="#17480e" stroke-width=".9"/>
+<path d="M13.6 25.6 C13.6 19.6 16 17 19.6 17 C23.2 17 25.6 19.6 25.6 25.6 Z" fill="url(#invGreen)" stroke="#17480e" stroke-width=".9" stroke-linejoin="round"/>
+<circle cx="12.2" cy="14" r="4" fill="url(#invBlue)" stroke="#0f2f6a" stroke-width=".9"/>
+<path d="M5.4 27 C5.4 21 8.2 18.8 12.2 18.8 C16.2 18.8 19 21 19 27 Z" fill="url(#invBlue)" stroke="#0f2f6a" stroke-width=".9" stroke-linejoin="round"/>
+<path d="M22.4 4.6 H25 V7.2 H27.6 V9.8 H25 V12.4 H22.4 V9.8 H19.8 V7.2 H22.4 Z" fill="url(#invGold)" stroke="#7a4a06" stroke-width=".7" stroke-linejoin="round"/>
+<path d="M10 11.8 A3 3 0 0 1 12.4 11" fill="none" stroke="#ffffff" stroke-width=".8" stroke-linecap="round" opacity=".9"/>`,
+
   // custom (owner 2026-12-08): the Quick Sell window: a brown penya pouch tied at the neck, a gold coin in front of it and
   // a yellow lightning bolt beside it (quick)
   icon_quicksell: `
