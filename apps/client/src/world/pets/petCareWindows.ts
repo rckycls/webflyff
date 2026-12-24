@@ -180,8 +180,9 @@ export class PetCareWindows {
     }
     switch (kind) {
       case 'rebirth':
-        this.host.box('Rebirth this pet? It goes back to Lv. D and keeps every stat it has. A pet that dies at Lv. D or C cannot '
-          + 'be revived. This cannot be undone.',
+        // custom (owner 2026-12-25): D and C pets have their own Scrolls of Pet Revival now (pets/revivalScrolls.ts)
+        this.host.box('Rebirth this pet? It goes back to Lv. D and keeps every stat it has. If it dies at Lv. D or C, a Scroll of '
+          + 'Pet Revival (D Class) or (C Class) from Dior revives it. This cannot be undone.',
           () => this.host.use(objectId, 'confirmed', target));
         return true;
       case 'miracle':
