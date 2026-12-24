@@ -7,6 +7,8 @@
 
 import { footer, pageHead, topBar } from './chrome';
 import { FREE_PERKS } from './facts';
+import { openSharePage } from '../invite/inviteShare';
+import { invitePanel } from './invitePanel';
 import { el, showLobbyArt, siteRoot } from './page';
 import { ReceiptError, receiptBase64 } from './receiptPicture';
 import { countryCurrency, priceText, tierPrice, VipApi } from './vipApi';
@@ -98,12 +100,16 @@ const doneLine = el('p', { class: 'vip-done', role: 'status' });
 const requestsPanel = el('section', { class: 'site-panel', 'aria-labelledby': 'vip-mine' }, el('h2', { id: 'vip-mine' }, 'Your requests'), doneLine, requestsBox);
 requestsPanel.hidden = true;
 
+// 2026-12-25 (Invite Friends): the logged-in account's invite panel (invitePanel.ts), made once per account
+const inviteSlot = el('div', { class: 'invite-slot' });
+let inviteFor: string | undefined;
+
 const pageAlert = el('p', { class: 'site-alert', role: 'alert' });
 
 root.replaceChildren(
   topBar('vip'),
   pageHead('Free to Play & VIP', 'Play everything for free. VIP is an optional monthly extra that supports the server.'),
-  freePanel, intro, pageAlert, tiersPanel, payPanel, sendPanel, requestsPanel,
+  freePanel, intro, inviteSlot, pageAlert, tiersPanel, payPanel, sendPanel, requestsPanel,
   footer(),
   zoom,
 );
@@ -411,7 +417,28 @@ function renderMe(): void {
   if (me === undefined) {
     account.replaceChildren();
     requestsPanel.hidden = true;
+    inviteSlot.replaceChildren();
+    inviteFor = undefined;
     return;
+  }
+  if (inviteFor !== me.account) {
+    inviteFor = me.account;
+    inviteSlot.replaceChildren(invitePanel({
+      api,
+      playerId: () => null, // the reward's mail chooses the character
+      account: () => null,
+      origin: () => location.origin,
+      newRequestId: () => crypto.randomUUID(),
+      openPage: (url) => openSharePage(window, url),
+      copy: async (text) => {
+        try {
+          await navigator.clipboard.writeText(text);
+          return true;
+        } catch {
+          return false;
+        }
+      },
+    }));
   }
   const logout = el('button', { type: 'button', class: 'vip-link' }, 'Log out');
   logout.addEventListener('click', () => { void api.logout().then(load); });

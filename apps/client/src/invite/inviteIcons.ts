@@ -1,8 +1,8 @@
 // Invite Friends (2026-12-25): the four share buttons' pictures, drawn here (no picture files): a plain mark for each
-// network in its colour, 28 x 28. The window's own Start-menu icon is a PNG as the other own icons are
+// network in its colour, 28 x 28, for the game's window and the site's panel (so no game code here). The window's own Start-menu icon is a PNG as the other own icons are
 // (scripts/drawWindowIcons.ts `icon_invite`).
 
-import type { ShareNetwork } from '../../invite/inviteShare';
+import type { ShareNetwork } from './inviteShare';
 
 const SVG = 'http://www.w3.org/2000/svg';
 

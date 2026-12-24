@@ -21,7 +21,7 @@ import type { UiArt } from '../hud/art';
 import { textButton } from '../hud/numpad';
 import { ResWindow } from '../hud/resWindow';
 import type { ResLayout } from '../hud/resWindow';
-import { shareIcon } from './inviteIcons';
+import { shareIcon } from '../../invite/inviteIcons';
 
 const EDIT = 'WndEditTile00.tga';
 
