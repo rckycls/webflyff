@@ -25,8 +25,8 @@ export interface InviteSiteStore {
    * the address and the browser id as the inviter's last seen (an empty browser id keeps the last one).
    */
   state(q: { account: string; newCode: string; address: string; browser: string; week: string; perWeek: number }): Promise<InviteState | 'code_taken'>;
-  /** Invited accounts not yet stamped as reached, same-origin ones left out, oldest first. */
-  waiting(account: string, max: number): Promise<string[]>;
+  /** Invited accounts not yet stamped as reached, same-origin ones left out, oldest first: `max` of them after the first `skip`. */
+  waiting(account: string, max: number, skip?: number): Promise<string[]>;
   /** The highest level of the account's living characters on server 01 (a Master or Hero: 120 at least); null when it has none. */
   level(account: string): Promise<number | null>;
   reached(inviter: string, friend: string): Promise<void>;

@@ -327,3 +327,18 @@ it('passes the sign-up form\'s invite code and the browser\'s invite cookie on',
   expect(made.status).toBe(201);
   expect(s.joined).toEqual([{ newAccount: 'newhero1', code: 'K7M2QX', address: '127.0.0.1', browser: 'AAAAAAAAAAAAAAAAAAAAAA' }]);
 });
+
+// review 2026-12-25: more waiting friends than one look checks
+it('reaches the friends past the first 50 who never level, a page per look', async () => {
+  const s = await start();
+  const session = await logIn(s.port);
+  await withFriends(s, 55, 99);
+  for (let i = 51; i <= 55; i++) s.store.addCharacter(`friend${i}`, `00009${i}`, `Late${i}`, 100);
+  expect((await status(s.port, session)).body).toMatchObject({ invited: 55, reached: 0 });
+  s.advance(FRIEND_CHECK_EVERY_MS);
+  expect((await status(s.port, session)).body).toMatchObject({ reached: 5, claimable: 5 });
+  // and the next look starts from the oldest again
+  s.store.addCharacter('friend1', '0000991', 'Friend1c', 100);
+  s.advance(FRIEND_CHECK_EVERY_MS);
+  expect((await status(s.port, session)).body).toMatchObject({ reached: 6 });
+});

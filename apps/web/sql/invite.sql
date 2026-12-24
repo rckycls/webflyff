@@ -114,16 +114,17 @@ SELECT 1 AS result, @code AS code,
 	CASE WHEN @unpaid < @left THEN @unpaid ELSE @left END AS claimable
 GO
 
--- The inviter's friends the website has not seen at the level yet, oldest first (never the same-origin ones).
+-- The inviter's friends the website has not seen at the level yet, oldest first (never the same-origin ones), @max of
+-- them after the first @skip: the website looks at a page each time, so friends who never level do not hide later ones.
 IF OBJECT_ID(N'dbo.usp_WebInviteWaiting', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_WebInviteWaiting
 GO
 CREATE PROCEDURE dbo.usp_WebInviteWaiting
-	@account varchar(32), @max int
+	@account varchar(32), @max int, @skip int = 0
 AS
 SET NOCOUNT ON
-SELECT TOP (@max) newAccount FROM dbo.WEB_INVITE_JOIN
+SELECT newAccount FROM dbo.WEB_INVITE_JOIN
 WHERE inviter = @account AND sameOrigin = 0 AND reachedAt IS NULL
-ORDER BY joinedAt, newAccount
+ORDER BY joinedAt, newAccount OFFSET @skip ROWS FETCH NEXT @max ROWS ONLY
 GO
 
 -- The website saw @friend at the level (usp_WebInviteLevel): stamped once, and only for @inviter's own friend.
@@ -141,7 +142,7 @@ GO
 -- A new account made through an invite link (the website calls it right after usp_CreateNewAccount made the account):
 -- 1 linked, 2 linked as same origin (the sign-up came from the inviter's last address, or from its browser), 0 ignored (no
 -- such code, the account's own code, or the account has an inviter already). Two empty browser ids are never the same
--- browser.
+-- browser, and an address the website could not read ('unknown': every IPv6 visitor, or '') is nobody's address.
 IF OBJECT_ID(N'dbo.usp_WebInviteJoin', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_WebInviteJoin
 GO
 CREATE PROCEDURE dbo.usp_WebInviteJoin
@@ -163,7 +164,7 @@ BEGIN
 	SELECT 0 AS result
 	RETURN
 END
-SET @same = CASE WHEN @ip = @lastIp THEN 1 WHEN @browser <> '' AND @browser = @lastBrowser THEN 1 ELSE 0 END
+SET @same = CASE WHEN @ip <> '' AND @ip <> 'unknown' AND @ip = @lastIp THEN 1 WHEN @browser <> '' AND @browser = @lastBrowser THEN 1 ELSE 0 END
 INSERT dbo.WEB_INVITE_JOIN (newAccount, inviter, joinedAt, sameOrigin) VALUES (@newAccount, @inviter, SYSUTCDATETIME(), @same)
 COMMIT
 SELECT CASE WHEN @same = 1 THEN 2 ELSE 1 END AS result

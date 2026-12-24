@@ -86,6 +86,11 @@ describe('invite.sql', () => {
     expect(code).not.toMatch(/(INSERT|UPDATE|DELETE)\s+(dbo\.)?(CHARACTER_TBL|INVENTORY_TBL|MAIL_TBL|ACCOUNT_TBL)/i);
   });
 
+  it('never calls two unread addresses the same connection, and pages the waiting friends', () => {
+    expect(body('usp_WebInviteJoin')).toContain('@ip <> \'\' AND @ip <> \'unknown\' AND @ip = @lastIp');
+    expect(body('usp_WebInviteWaiting')).toContain('OFFSET @skip ROWS FETCH NEXT @max ROWS ONLY');
+  });
+
   it('never calls two empty browser ids the same browser', () => {
     expect(body('usp_WebInviteJoin')).toContain('@browser <> \'\' AND @browser = @lastBrowser');
   });
@@ -158,7 +163,7 @@ async function runAll(answers = ANSWERS): Promise<{ calls: Call[]; got: Record<s
   const mail = inviteMailStoreOn(characters);
   const got: Record<string, unknown> = {};
   got.state = await site.state({ account: 'hero', newCode: 'K7M2QX', address: '1.1.1.1', browser: 'b1', week: '2026-12-21', perWeek: 5 });
-  got.waiting = await site.waiting('hero', 50);
+  got.waiting = await site.waiting('hero', 50, 100);
   got.level = await site.level('friend1');
   await site.reached('hero', 'friend1');
   got.join = await site.join({ newAccount: 'friend3', code: 'K7M2QX', address: '2.2.2.2', browser: '' });

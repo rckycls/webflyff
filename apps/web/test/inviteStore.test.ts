@@ -130,3 +130,13 @@ it('gives the highest level of the living characters, or null with none', async 
   expect(await store.character('hero', '0000002')).toBe('Hero2');
   expect(await store.character('other', '0000002')).toBeUndefined();
 });
+
+// review 2026-12-25: an address the website could not read ('unknown', every IPv6 visitor) is nobody's address
+it('never calls two unknown addresses the same connection', async () => {
+  const { store, open } = setup();
+  await open('hero', 'AAAAAA', 'unknown', 'browser-one');
+  expect(await store.join({ newAccount: 'real', code: 'AAAAAA', address: 'unknown', browser: 'other' })).toBe(1);
+  expect(await store.join({ newAccount: 'alt', code: 'AAAAAA', address: 'unknown', browser: 'browser-one' })).toBe(2);
+  await open('blank', 'CCCCCC', '', 'b');
+  expect(await store.join({ newAccount: 'guest', code: 'CCCCCC', address: '', browser: 'c' })).toBe(1);
+});

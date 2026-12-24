@@ -119,3 +119,19 @@ it('reads the file again every 5 seconds, logs each change once, and is off with
   expect(none.current()).toBe(false);
   expect(lines.at(-1)).toBe('invite: off (no --env file given)');
 });
+
+// review 2026-12-25: before invite.sql is run the procedures do not exist; a job that is off must not ask every 5 minutes
+it('does not read the claims while the feature is off, and mails them once it is on', async () => {
+  const s = await setup();
+  s.store.addCharacter('hero', '0000001', 'Hero', 1);
+  await s.claim('hero', 'S', '0000001');
+  let on = false;
+  let reads = 0;
+  const admin = { top: (max: number) => s.store.top(max), pending: async (max: number, afterId: number) => { reads++; return s.store.pending(max, afterId); }, pendingOne: (id: number) => s.store.pendingOne(id), markDelivered: (id: number, idPlayer: string, name: string) => s.store.markDelivered(id, idPlayer, name) };
+  const job = new InviteMailJob({ admin, mail: s.store }, s.log, () => on);
+  expect(await job.run()).toBeUndefined();
+  expect(reads).toBe(0);
+  expect(s.store.sentMails).toHaveLength(0);
+  on = true;
+  expect(await job.run()).toEqual({ sent: 1, waiting: 0 });
+});

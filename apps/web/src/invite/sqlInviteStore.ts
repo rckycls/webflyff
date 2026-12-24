@@ -55,8 +55,8 @@ export function inviteSiteStoreOn(runAccounts: InviteRun, runCharacters: InviteR
       };
       return state;
     },
-    async waiting(account, max) {
-      return rows(await runAccounts('usp_WebInviteWaiting', (r) => r.input('account', sql.VarChar(32), account).input('max', sql.Int, max)))
+    async waiting(account, max, skip = 0) {
+      return rows(await runAccounts('usp_WebInviteWaiting', (r) => r.input('account', sql.VarChar(32), account).input('max', sql.Int, max).input('skip', sql.Int, skip)))
         .map((r) => text(r.newAccount));
     },
     async level(account) {

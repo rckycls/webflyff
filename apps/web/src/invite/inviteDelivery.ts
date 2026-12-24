@@ -71,15 +71,16 @@ export async function deliverInviteClaim(stores: InviteDeliveryStores, log: Logg
   }
 }
 
-/** The job with its timer: a run asked for while one still goes is skipped. */
+/** The job with its timer: a run asked for while one still goes is skipped, and so is one while the feature is off (the
+ * claims wait; before invite.sql is run there is nothing to ask). */
 export class InviteMailJob {
   private running = false;
   private timers: NodeJS.Timeout[] = [];
 
-  constructor(private readonly stores: InviteDeliveryStores, private readonly log: Logger) {}
+  constructor(private readonly stores: InviteDeliveryStores, private readonly log: Logger, private readonly on: () => boolean = () => true) {}
 
   async run(): Promise<InviteDeliveryReport | undefined> {
-    if (this.running) return undefined;
+    if (this.running || !this.on()) return undefined;
     this.running = true;
     try {
       return await deliverInviteClaims(this.stores, this.log);

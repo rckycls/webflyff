@@ -80,10 +80,10 @@ export class MemoryInviteStore implements InviteSiteStore, InviteAdminStore, Inv
     };
   }
 
-  async waiting(account: string, max: number): Promise<string[]> {
+  async waiting(account: string, max: number, skip = 0): Promise<string[]> {
     this.step('waiting');
     return this.friendsOf(account).filter((j) => j.reachedAt === null)
-      .sort((a, b) => a.joinedAt - b.joinedAt || a.newAccount.localeCompare(b.newAccount)).slice(0, max).map((j) => j.newAccount);
+      .sort((a, b) => a.joinedAt - b.joinedAt || a.newAccount.localeCompare(b.newAccount)).slice(skip, skip + max).map((j) => j.newAccount);
   }
 
   async level(account: string): Promise<number | null> {
@@ -103,7 +103,7 @@ export class MemoryInviteStore implements InviteSiteStore, InviteAdminStore, Inv
     const inviter = this.codes.find((c) => c.code === q.code);
     if (inviter === undefined || this.same(inviter.account, q.newAccount)) return 0;
     if (this.joins.some((j) => this.same(j.newAccount, q.newAccount))) return 0;
-    const sameOrigin = q.address === inviter.lastIp || (q.browser !== '' && q.browser === inviter.lastBrowser);
+    const sameOrigin = (q.address !== '' && q.address !== 'unknown' && q.address === inviter.lastIp) || (q.browser !== '' && q.browser === inviter.lastBrowser);
     this.joins.push({ newAccount: q.newAccount, inviter: inviter.account, joinedAt: this.clock() + this.joins.length, sameOrigin, reachedAt: null });
     return sameOrigin ? 2 : 1;
   }

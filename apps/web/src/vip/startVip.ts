@@ -300,7 +300,7 @@ export function startVip(config: WebConfig, log: Logger, now: () => number, stor
       const result = await inviteStore.join(join);
       log.info(`invite ${join.address} ${logWord(join.newAccount)} ${result === 1 ? 'joined' : result === 2 ? 'same_origin' : 'ignored'}`);
     };
-    inviteJob = new InviteMailJob(delivery, log);
+    inviteJob = new InviteMailJob(delivery, log, () => inviteSetup.on());
     inviteJob.start(inviteSetup.jobMs?.first, inviteSetup.jobMs?.every);
   }
   const routes = siteVipRoutes({

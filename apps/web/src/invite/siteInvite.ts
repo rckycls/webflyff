@@ -61,6 +61,8 @@ export function inviteRoutes(deps: InviteRouteDeps): InviteRoutes {
   const { store, log } = deps;
   const makeCode = deps.newCode ?? randomCode;
   const lastLook = new Map<string, number>();
+  /** Where an account's next look starts among its waiting friends: a page a look, so friends who never level do not hide the later ones. */
+  const nextSkip = new Map<string, number>();
 
   /** True when the account's friends are due a look; the look is counted now, so two calls at once make one. */
   const due = (account: string, now: number): boolean => {
@@ -122,15 +124,24 @@ export function inviteRoutes(deps: InviteRouteDeps): InviteRoutes {
       }
       let state = await readState(account, address, browser, week);
       if (due(account, now)) {
-        let stamped = false;
-        for (const friend of await store.waiting(account, FRIENDS_CHECKED_PER_OPEN)) {
+        const key = account.toLowerCase();
+        const skip = nextSkip.get(key) ?? 0;
+        const friends = await store.waiting(account, FRIENDS_CHECKED_PER_OPEN, skip);
+        let stamped = 0;
+        for (const friend of friends) {
           const level = await store.level(friend);
           if (level !== null && level >= INVITE_LEVEL) {
             await store.reached(account, friend);
-            stamped = true;
+            stamped++;
           }
         }
-        if (stamped) state = await readState(account, address, browser, week);
+        // a stamped friend leaves the list, so the next page starts after the ones still waiting; a short page was the last
+        if (friends.length < FRIENDS_CHECKED_PER_OPEN) nextSkip.delete(key);
+        else {
+          if (nextSkip.size >= MAX_REMEMBERED) nextSkip.clear();
+          nextSkip.set(key, skip + friends.length - stamped);
+        }
+        if (stamped > 0) state = await readState(account, address, browser, week);
       }
       const hasCharacter = (await store.level(account)) !== null;
       send(res, 200, { on: true, ...state, perWeek: INVITE_FRIENDS_PER_WEEK, level: INVITE_LEVEL, hasCharacter }, headers);
