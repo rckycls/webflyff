@@ -38,11 +38,14 @@ export interface AdminConfig {
   assetsDir: string;
   /** 2026-12-09: the bot service's control API (apps/townbots), for the Bots tab. */
   bots: HostPort;
+  /** 2026-12-25: the game's folder on the server (C:\FlyFF): its deploy scripts run from the Status tab's server
+   *  buttons, and its error*.txt files show there. Not set: both are off. */
+  gameDir?: string;
 }
 
 const KEYS = [
   'listen', 'origin', 'sql', 'credentialsFile', 'sessionIdleMinutes', 'sessionMaxHours', 'serverHost', 'ports', 'gateway',
-  'assetsDir', 'bots',
+  'assetsDir', 'bots', 'gameDir',
 ] as const;
 
 /**
@@ -99,5 +102,6 @@ export function parseAdminConfig(value: unknown): AdminConfig {
     gateway: root.gateway === undefined ? { host: '127.0.0.1', port: 8090 } : hostPort(root.gateway, 'admin.gateway'),
     assetsDir: root.assetsDir === undefined ? 'dist/assets' : text(root.assetsDir, 'admin.assetsDir'),
     bots: root.bots === undefined ? { host: '127.0.0.1', port: 8094 } : hostPort(root.bots, 'admin.bots'),
+    ...(root.gameDir === undefined ? {} : { gameDir: text(root.gameDir, 'admin.gameDir') }),
   };
 }

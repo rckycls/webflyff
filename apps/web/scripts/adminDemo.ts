@@ -41,6 +41,7 @@ import { siteVipRoutes } from '../src/vip/siteVip';
 import { LOGIN_FAILS_PER_HOUR, LOGINS_PER_HOUR, PLAYER_SESSION_IDLE_MS, PLAYER_SESSION_MAX_MS, REQUESTS_PER_HOUR } from '../src/vip/startVip';
 import { VipFiles } from '../src/vip/vipFiles';
 import { testConfig } from '../test/support/adminDeps';
+import { FakeControl } from '../test/support/fakeControl';
 import { MemoryAdminStore, memoryAccount, memoryCharacter } from '../test/support/memoryAdminStore';
 import { MemoryCodeStore } from '../test/support/memoryCodeStore';
 import { MemoryVipStore, siteView } from '../test/support/memoryVipStore';
@@ -131,6 +132,8 @@ for (const [players, site] of [[18, 41], [25, 52], [61, 88], [33, 60], [29, 55],
   peakShift += 86_400_000;
 }
 peakShift = 0;
+// 2026-12-25: made-up server buttons (a job takes 6 seconds and runs nothing) and a made-up error file
+const control = new FakeControl(now, 6000);
 const server = createAdminServer({
   config,
   credentials: { user: DEMO_USER, passwordHash: hashAdminPassword(DEMO_PASSWORD), totpSecret: DEMO_SECRET },
@@ -153,6 +156,12 @@ const server = createAdminServer({
     },
   },
   peaks,
+  control,
+  maintenance: () => control.maintenance,
+  errorLogs: async () => [{
+    file: 'error_20261225.txt', modifiedAt: new Date(now() - 20 * 60_000).toISOString(),
+    lines: ['2026/12/25 01:52:10 (made up) query failed: CHARACTER_STR U1', '2026/12/25 01:52:11 (made up) <b>markup stays text</b>'],
+  }],
 });
 
 server.listen(port, '127.0.0.1', () => {

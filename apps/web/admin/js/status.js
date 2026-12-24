@@ -4,6 +4,7 @@
 
 import { icon } from './icons.js';
 import { recentLogins } from './log.js';
+import { errorView, serverControls } from './servers.js';
 import { api, el, fill, jobName, messageLine, setBadge, table } from './ui.js';
 
 const REFRESH_MS = 30_000;
@@ -79,6 +80,11 @@ export function statusTab(nav) {
   const checked = el('p', { class: 'small' });
   const message = messageLine();
   const refresh = el('button', { type: 'button', class: 'quiet' }, icon('refresh'), ' Refresh');
+  // 2026-12-25: the server buttons (a job's end reads the servers again) and the game servers' error files
+  const controls = serverControls(() => { void load(true); });
+  const errorFiles = errorView();
+  const errorCard = el('div', { class: 'card' }, el('h3', { text: 'Server error files' }),
+    el('p', { class: 'sub', text: 'The last lines the game servers wrote to their newest error files.' }), errorFiles.node);
   const node = el('section', { 'aria-label': 'Status' },
     el('h2', { text: 'Status' }),
     hero,
@@ -87,12 +93,14 @@ export function statusTab(nav) {
     el('div', { class: 'grid-2' },
       el('div', { class: 'card' },
         el('div', { class: 'card-head' }, el('div', {}, el('h3', { text: 'Servers' }), el('p', { class: 'sub', text: 'Each port is knocked on; nothing is sent.' })), refresh),
-        lock, servers, checked, message.node),
+        lock, servers, checked, message.node,
+        el('h3', { class: 'control-title', text: 'Server controls' }), controls.node),
       el('div', {},
         el('div', { class: 'card' }, el('h3', { text: 'Online peak' }),
           el('p', { class: 'sub', text: 'Highest number of real players online (no bots), checked every minute.' }), peaks),
         el('div', { class: 'card' }, el('h3', { text: 'Online now' }), el('p', { class: 'sub', text: 'Characters in the game' }), online),
-        el('div', { class: 'card' }, el('h3', { text: 'Recent panel logins' }), el('p', { class: 'sub', text: 'Spot a login that was not you' }), logins))));
+        el('div', { class: 'card' }, el('h3', { text: 'Recent panel logins' }), el('p', { class: 'sub', text: 'Spot a login that was not you' }), logins))),
+    errorCard);
 
   let timer = 0;
 
@@ -140,7 +148,12 @@ export function statusTab(nav) {
       const dayAgo = Date.now() - 86_400_000;
       const failed = recent.rows.filter((r) => r.action !== 'login' && new Date(r.at).getTime() > dayAgo).length;
       const down = s.servers.filter((x) => x.up !== 'up').map((x) => x.name);
+      await Promise.all([controls.load(background), errorFiles.load(background)]);
+      const upOf = (name) => s.servers.find((x) => x.name === name)?.up === 'up';
       const rows = [];
+      // the World down while the Database server still runs: nobody stopped the servers, so it likely crashed
+      if (!upOf('World') && upOf('Database')) rows.push(needRow('problem', 'The World server is down while the others run: it may have crashed. Nobody can play.', 'See error files', () => errorCard.scrollIntoView({ behavior: 'smooth', block: 'start' })));
+      if (s.pendingSends > 0) rows.push(needRow('info', `${s.pendingSends} send${s.pendingSends === 1 ? '' : 's'} not yet delivered (each arrives when its character next enters the game)`, 'Open Send', () => nav.openTab('Send')));
       if (waiting > 0) rows.push(needRow('warn', `${waiting} VIP request${waiting === 1 ? '' : 's'} waiting for you to check the payment`, 'Open VIP', () => nav.openTab('VIP')));
       if (failed > 0) rows.push(needRow('problem', `${failed} failed panel login${failed === 1 ? '' : 's'} in the last 24 hours`, 'Open Log', () => nav.openTab('Log')));
       if (down.length > 0 && down.length < s.servers.length) rows.push(needRow('problem', `Not up: ${down.join(', ')}`, 'See servers', () => servers.scrollIntoView({ behavior: 'smooth', block: 'center' })));
@@ -159,6 +172,6 @@ export function statusTab(nav) {
       void load();
       timer = window.setInterval(() => { void load(true); }, REFRESH_MS);
     },
-    hide() { window.clearInterval(timer); },
+    hide() { window.clearInterval(timer); controls.stop(); },
   };
 }

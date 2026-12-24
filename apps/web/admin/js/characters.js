@@ -5,7 +5,7 @@
 
 import { pagedList } from './pages.js';
 import { lockLine } from './status.js';
-import { api, authorityName, busy, confirmBox, drawer, el, hint, isPlayerLevel, jobName, levelSelect, messageLine, numberText, onStale, rankTag, stateTag, table, timeText } from './ui.js';
+import { api, authorityName, busy, chips, confirmBox, drawer, el, hint, isPlayerLevel, jobName, levelSelect, messageLine, numberText, onStale, rankTag, stateTag, table, timeText } from './ui.js';
 
 function field(label, input) {
   return el('label', {}, label, input);
@@ -23,6 +23,8 @@ export function charactersTab(nav) {
   const findButton = el('button', { type: 'submit', text: 'Find' });
   const allButton = el('button', { type: 'button', class: 'quiet', text: 'Show all' });
   const findMessage = messageLine();
+  // 2026-12-25: quick filters
+  const show = chips([['', 'All'], ['online', 'Online'], ['staff', 'Staff'], ['deleted', 'Deleted']], () => { find().catch((error) => findMessage.problem(error.message)); });
   // 2026-12-25: the character opens in a panel beside the list (it was below it, off the screen)
   const view = drawer('Character', () => nav.detail('Characters', ''));
   const searchForm = el('form', { class: 'row' }, field('Find', query), field('By', by), findButton, allButton);
@@ -38,13 +40,13 @@ export function charactersTab(nav) {
   onStale((stale) => list.stale(stale));
 
   const node = el('section', { 'aria-label': 'Characters' }, el('h2', { text: 'Characters' }),
-    el('div', { class: 'card' }, searchForm, findMessage.node, list.node), view.node);
+    el('div', { class: 'card' }, searchForm, show.node, findMessage.node, list.node), view.node);
 
   /** The filter typed: nothing typed shows every character. */
   async function find() {
     findMessage.clear();
     const text = query.value.trim();
-    await list.find(text === '' ? {} : { [by.value]: text });
+    await list.find({ ...(text === '' ? {} : { [by.value]: text }), ...(show.value === '' ? {} : { show: show.value }) });
   }
 
   searchForm.addEventListener('submit', (event) => {

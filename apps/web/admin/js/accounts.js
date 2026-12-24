@@ -4,7 +4,7 @@
 
 import { pagedList } from './pages.js';
 import {
-  api, authorityName, banTag, banText, busy, confirmBox, dayLabel, drawer, el, hint, levelSelect, messageLine, onStale, rankTag, stateTag, table, timeText, todayText,
+  api, authorityName, banTag, banText, busy, chips, confirmBox, dayLabel, drawer, el, hint, levelSelect, messageLine, onStale, rankTag, stateTag, table, timeText, todayText,
 } from './ui.js';
 
 function field(label, input) {
@@ -17,6 +17,8 @@ export function accountsTab(nav) {
   const findButton = el('button', { type: 'submit', text: 'Find' });
   const allButton = el('button', { type: 'button', class: 'quiet', text: 'Show all' });
   const findMessage = messageLine();
+  // 2026-12-25: quick filters
+  const show = chips([['', 'All'], ['banned', 'Banned'], ['staff', 'Staff'], ['vip', 'VIP']], () => { find().catch((error) => findMessage.problem(error.message)); });
   // 2026-12-25: the account opens in a panel beside the list (it was below it, off the screen)
   const view = drawer('Account', () => nav.detail('Accounts', ''));
   const searchForm = el('form', { class: 'row' }, field('Find', query), field('By', by), findButton, allButton);
@@ -44,7 +46,7 @@ export function accountsTab(nav) {
   }));
 
   const node = el('section', { 'aria-label': 'Accounts' }, el('h2', { text: 'Accounts' }),
-    el('div', { class: 'card' }, searchForm, findMessage.node, list.node),
+    el('div', { class: 'card' }, searchForm, show.node, findMessage.node, list.node),
     view.node,
     el('details', { class: 'card' }, el('summary', { text: 'New account' }),
       el('div', { class: 'row' }, field('Account', newName), field('Password', newPassword), field('Email', newEmail), createButton), createMessage.node));
@@ -53,7 +55,8 @@ export function accountsTab(nav) {
   async function find() {
     findMessage.clear();
     const text = query.value.trim();
-    await list.find(text === '' ? {} : { [by.value]: text });
+    if (show.value !== '' && text !== '' && by.value === 'characterName') throw new Error('Search by account or email with Banned, Staff or VIP picked, or pick All.');
+    await list.find({ ...(text === '' ? {} : { [by.value]: text }), ...(show.value === '' ? {} : { show: show.value }) });
   }
 
   searchForm.addEventListener('submit', (event) => {

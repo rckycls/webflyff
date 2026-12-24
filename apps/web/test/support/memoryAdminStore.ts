@@ -2,10 +2,14 @@
 // case-insensitively (as SQL Server's collation does), and records each call's name in `calls`.
 
 import type {
-  AccountRow, AdminStore, Authority, CharacterDetail, CharacterRow, EventGmCharacter, LogEntry, LogFilter, LogResult, LogRow, Page, PendingSend,
+  AccountRow, AccountShow, AdminStore, Authority, CharacterDetail, CharacterShow, CharacterRow, EventGmCharacter, LogEntry, LogFilter, LogResult, LogRow, Page, PendingSend,
 } from '../../src/admin/adminStore';
+import { localDay } from '../../src/admin/actions/fields';
 import { EVENT_GM_MAX, EVENT_GM_TAG, eventGmRows } from '../../src/admin/eventGmLog';
 import type { EventGmItem, EventGmLogRow, EventGmTradeRow } from '../../src/admin/eventGmLog';
+
+/** A player's letter, or a VIP's: not staff. */
+const PLAYER_LETTERS = 'FABCE';
 
 export interface MemoryAccount extends AccountRow { passwordHash: string }
 /** A character, and what it holds besides its penya (for the Event GM wipe, 2026-12-10). */
@@ -108,7 +112,8 @@ export class MemoryAdminStore implements AdminStore {
     return [...this.log].reverse().filter((r) => (filter.beforeId === undefined || r.id < filter.beforeId)
       && (filter.account === undefined || (r.account !== null && same(r.account, filter.account)))
       && (filter.characterName === undefined || (r.characterName !== null && same(r.characterName, filter.characterName)))
-      && (filter.action === undefined || r.action === filter.action)).slice(0, 50);
+      && (filter.action === undefined || r.action === filter.action)
+      && (filter.from === undefined || r.at >= filter.from) && (filter.to === undefined || r.at < filter.to)).slice(0, 50);
   }
 
   async recentLogins(): Promise<LogRow[]> {
@@ -122,10 +127,14 @@ export class MemoryAdminStore implements AdminStore {
       && (q.email === undefined || (a.email !== null && same(a.email, q.email)))).slice(0, 50).map(MemoryAdminStore.row);
   }
 
-  async accountPage(q: { account?: string; email?: string }, offset: number, count: number): Promise<Page<AccountRow>> {
+  async accountPage(q: { account?: string; email?: string; show?: AccountShow }, offset: number, count: number): Promise<Page<AccountRow>> {
     this.call('accountPage');
+    const today = localDay(this.now());
     const all = this.accounts.filter((a) => (q.account === undefined || a.account.toLowerCase().startsWith(q.account.toLowerCase()))
-      && (q.email === undefined || (a.email !== null && same(a.email, q.email)))).sort((x, y) => byText(x.account, y.account));
+      && (q.email === undefined || (a.email !== null && same(a.email, q.email)))
+      && (q.show !== 'banned' || (a.blockTime !== null && a.blockTime >= today))
+      && (q.show !== 'staff' || !PLAYER_LETTERS.includes(a.authority))
+      && (q.show !== 'vip' || 'ABCE'.includes(a.authority))).sort((x, y) => byText(x.account, y.account));
     return { rows: all.slice(offset, offset + count).map(MemoryAdminStore.row), total: all.length };
   }
 
@@ -200,10 +209,12 @@ export class MemoryAdminStore implements AdminStore {
       && (q.account === undefined || same(c.account, q.account))).slice(0, 50).map(MemoryAdminStore.characterRow);
   }
 
-  async characterPage(q: { name?: string; account?: string }, offset: number, count: number): Promise<Page<CharacterRow>> {
+  async characterPage(q: { name?: string; account?: string; show?: CharacterShow }, offset: number, count: number): Promise<Page<CharacterRow>> {
     this.call('characterPage');
     const all = this.characters.filter((c) => (q.name === undefined || c.name.toLowerCase().startsWith(q.name.toLowerCase()))
-      && (q.account === undefined || same(c.account, q.account)))
+      && (q.account === undefined || same(c.account, q.account))
+      && (q.show !== 'online' || c.online) && (q.show !== 'deleted' || c.deleted)
+      && (q.show !== 'staff' || !PLAYER_LETTERS.includes(c.authority)))
       .sort((x, y) => byText(x.name, y.name) || x.idPlayer.localeCompare(y.idPlayer));
     return { rows: all.slice(offset, offset + count).map(MemoryAdminStore.characterRow), total: all.length };
   }
@@ -278,6 +289,11 @@ export class MemoryAdminStore implements AdminStore {
     this.call('pendingSends');
     return this.sends.filter((s) => s.idPlayer === idPlayer && !s.delivered)
       .map(({ no, item, count, upgrade, received, byPanel }) => ({ no, item, count, upgrade, received, byPanel }));
+  }
+
+  async pendingSendCount(): Promise<number> {
+    this.call('pendingSendCount');
+    return this.sends.filter((s) => !s.delivered).length;
   }
 
   async cancelSend(idPlayer: string, no: number): Promise<boolean> {

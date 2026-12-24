@@ -10,6 +10,7 @@ import { VipAlerts } from './notify/vipAlerts';
 import { GM_TRADES_EVERY_MS, GM_TRADES_KEY, GmTradesPoster, gmTradesPath, loadTidTexts } from './admin/gmTradesDiscord';
 import { probeState } from './admin/serverState';
 import { startAdmin } from './admin/startAdmin';
+import { readErrorLogs, scriptControl } from './admin/serverControl';
 import { publicCodesView } from './codes/publicCodes';
 import { CodesWebhookSetting, WebhookSetting, webhookPoster } from './codes/discordCodes';
 import { BotsSecretSetting, botsClient } from './admin/botsApi';
@@ -147,7 +148,15 @@ void startAdmin(config, consoleLogger, () => {
   return adminStore;
 }, itemCatalog, ADMIN_ACTIONS, vip.admin, vip.quizAdmin,
 webhookPoster(() => codesWebhook.current(), fetch), peaks,
-config.admin === undefined ? undefined : botsClient(config.admin.bots, () => botsSecret.current()))
+config.admin === undefined ? undefined : botsClient(config.admin.bots, () => botsSecret.current()),
+// 2026-12-25: the Status tab's server buttons and error view, while web.config.json has admin.gameDir
+{
+  maintenance: () => prereg.rule().maintenance,
+  ...(config.admin?.gameDir === undefined ? {} : (() => {
+    const gameDir = config.admin.gameDir;
+    return { control: scriptControl(gameDir, consoleLogger, () => Date.now()), errorLogs: () => readErrorLogs(gameDir) };
+  })()),
+})
   .then((started) => { adminServer = started; });
 
 // 2026-12-03: the counts for the peaks every minute, also while nobody looks at the home page or the panel. The players

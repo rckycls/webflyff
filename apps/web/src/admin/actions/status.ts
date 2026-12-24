@@ -21,8 +21,10 @@ const status: ActionHandler = async (_body, _ctx, deps) => {
   // the accounts in WEB_NOT_COUNTED are not players here (the website's count, usp_WebOnlineCount, has everyone)
   const players = online === null ? null : online.filter((c) => c.counted !== false).length;
   if (players !== null) deps.peaks?.note('players', players);
+  // 2026-12-25: the sends not yet delivered, of everyone (null: no answer, or a database without the newer admin-login.sql)
+  const pendingSends = sql ? await deps.store.pendingSendCount().catch(() => null) : null;
   return reply(200, {
-    servers, gateway: gateway === 'open', sql, stale, online,
+    servers, gateway: gateway === 'open', sql, stale, online, pendingSends,
     players,
     bots: online === null ? null : online.filter((c) => c.counted === false).length,
     charactersOpen: lock.open, lockSeen: lock.seen,

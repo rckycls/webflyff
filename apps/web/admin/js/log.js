@@ -13,6 +13,7 @@ const ACTION_GROUPS = {
   Codes: ['codes.add', 'codes.save', 'codes.post'],
   Quiz: ['quiz.save', 'quiz.saveCategory', 'quiz.saveQuestion', 'quiz.deleteQuestion', 'quiz.retryRewards'],
   Bots: ['bots.command'],
+  Servers: ['servers.run', 'servers.done'],
 };
 
 const resultCell = (result) => el('span', { class: result === 'ok' ? 'up' : result === 'started' ? 'partial' : 'down', text: result === 'started' ? 'started (not finished)' : result });
@@ -32,13 +33,17 @@ export function logTab() {
   const character = el('input', { placeholder: 'Character' });
   const action = el('select', {}, el('option', { value: '', text: 'Any action' }),
     Object.entries(ACTION_GROUPS).map(([group, names]) => el('optgroup', { label: group }, names.map((a) => el('option', { value: a, text: a })))));
+  // 2026-12-25: a range of days (this browser's days)
+  const from = el('input', { type: 'date' });
+  const to = el('input', { type: 'date' });
   const load = el('button', { type: 'submit', text: 'Show' });
   const older = el('button', { type: 'button', class: 'quiet', text: 'Older', hidden: true });
   const message = messageLine();
   const list = el('div');
   /** @type {any[]} */
   let rows = [];
-  const filters = el('form', { class: 'row' }, el('label', {}, 'Account', account), el('label', {}, 'Character', character), el('label', {}, 'Action', action), load);
+  const filters = el('form', { class: 'row' }, el('label', {}, 'Account', account), el('label', {}, 'Character', character), el('label', {}, 'Action', action),
+    el('label', {}, 'From', from), el('label', {}, 'To', to), load);
   const node = el('section', { 'aria-label': 'Log' }, el('h2', { text: 'Log' }),
     el('div', { class: 'card' }, filters, message.node), list, el('p', {}, older));
 
@@ -54,6 +59,13 @@ export function logTab() {
     if (character.value.trim() !== '') body.characterName = character.value.trim();
     if (action.value !== '') body.action = action.value;
     if (beforeId !== undefined) body.beforeId = beforeId;
+    // the start of the From day, and the start of the day after the To day
+    if (from.value !== '') body.from = new Date(`${from.value}T00:00:00`).toISOString();
+    if (to.value !== '') {
+      const end = new Date(`${to.value}T00:00:00`);
+      end.setDate(end.getDate() + 1);
+      body.to = end.toISOString();
+    }
     try {
       const answer = await api('log.read', body);
       rows = beforeId === undefined ? answer.rows : [...rows, ...answer.rows];

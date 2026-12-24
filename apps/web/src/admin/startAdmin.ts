@@ -30,6 +30,8 @@ export async function startAdmin(
   discordCodes?: AdminDeps['discordCodes'],
   peaks?: AdminDeps['peaks'],
   bots?: AdminDeps['bots'],
+  /** 2026-12-25: the server buttons, the error view and the maintenance flag. */
+  more: Pick<AdminDeps, 'control' | 'errorLogs' | 'maintenance'> = {},
 ): Promise<Server | undefined> {
   const off = (reason: string): undefined => {
     log.warn(`admin: panel off: ${reason}`);
@@ -64,6 +66,7 @@ export async function startAdmin(
     discordCodes,
     peaks,
     bots,
+    ...more,
   });
   const listened = await new Promise<boolean>((resolve) => {
     server.once('error', (error: Error) => {

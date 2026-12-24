@@ -83,6 +83,24 @@ export function drawer(label, onClose) {
   };
 }
 
+/**
+ * The lists' quick filters (2026-12-25): a row of buttons, one pressed. `choices` is [value, label] pairs, '' for all;
+ * `onPick(value)` runs when another is picked.
+ */
+export function chips(choices, onPick) {
+  let picked = '';
+  const buttons = choices.map(([value, label]) => el('button', {
+    type: 'button', class: 'quiet chip-button', text: label, 'aria-pressed': String(value === picked),
+    onclick: () => {
+      if (value === picked) return;
+      picked = value;
+      for (const [i, b] of buttons.entries()) b.setAttribute('aria-pressed', String(choices[i][0] === picked));
+      onPick(value);
+    },
+  }));
+  return { node: el('div', { class: 'row chips', role: 'group', 'aria-label': 'Show' }, buttons), get value() { return picked; } };
+}
+
 /** The count badges on the menu's buttons (2026-12-25): panel.js gives the place, the tabs the numbers. */
 /** @type {Map<string, HTMLElement>} */
 const badges = new Map();

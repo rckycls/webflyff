@@ -106,12 +106,15 @@ export function sqlAdminStore(settings: WebConfig['sql'], login: AdminConfig['sq
         .execute('dbo.usp_AdminLogEnd');
     },
     async logRead(filter: LogFilter) {
-      const result = await (await onAccounts())
+      const request = (await onAccounts())
         .input('beforeId', sql.Int, filter.beforeId ?? null)
         .input('account', sql.VarChar(32), filter.account ?? null)
         .input('characterName', sql.VarChar(32), filter.characterName ?? null)
-        .input('action', sql.VarChar(32), filter.action ?? null)
-        .execute('dbo.usp_AdminLogRead');
+        .input('action', sql.VarChar(32), filter.action ?? null);
+      // 2026-12-25: the new parameters go only when set, so a database without the newer admin-login.sql still answers the rest
+      if (filter.from !== undefined) request.input('from', sql.DateTime2, new Date(filter.from));
+      if (filter.to !== undefined) request.input('to', sql.DateTime2, new Date(filter.to));
+      const result = await request.execute('dbo.usp_AdminLogRead');
       return rows(result).map(logRow);
     },
     async recentLogins() {
@@ -124,11 +127,12 @@ export function sqlAdminStore(settings: WebConfig['sql'], login: AdminConfig['sq
       return rows(result).map(accountRow);
     },
     async accountPage(q, offset, count) {
-      return page(await (await onAccounts())
+      const request = (await onAccounts())
         .input('offset', sql.Int, offset).input('count', sql.Int, count)
         .input('account', sql.VarChar(32), q.account ?? null).input('email', sql.VarChar(100), q.email ?? null)
-        .output('total', sql.Int)
-        .execute('dbo.usp_AdminAccountPage'), accountRow);
+        .output('total', sql.Int);
+      if (q.show !== undefined) request.input('show', sql.VarChar(8), q.show);
+      return page(await request.execute('dbo.usp_AdminAccountPage'), accountRow);
     },
     async getAccount(account) {
       const result = await (await onAccounts()).input('account', sql.VarChar(32), account).execute('dbo.usp_AdminAccountGet');
@@ -187,11 +191,12 @@ export function sqlAdminStore(settings: WebConfig['sql'], login: AdminConfig['sq
       return rows(result).map(characterRow);
     },
     async characterPage(q, offset, count) {
-      return page(await (await onCharacters())
+      const request = (await onCharacters())
         .input('offset', sql.Int, offset).input('count', sql.Int, count)
         .input('name', sql.VarChar(32), q.name ?? null).input('account', sql.VarChar(32), q.account ?? null)
-        .output('total', sql.Int)
-        .execute('dbo.usp_AdminCharacterPage'), characterRow);
+        .output('total', sql.Int);
+      if (q.show !== undefined) request.input('show', sql.VarChar(8), q.show);
+      return page(await request.execute('dbo.usp_AdminCharacterPage'), characterRow);
     },
     async getCharacter(idPlayer) {
       const result = await (await onCharacters()).input('idPlayer', sql.Char(7), idPlayer).execute('dbo.usp_AdminCharacterGet');
@@ -240,6 +245,9 @@ export function sqlAdminStore(settings: WebConfig['sql'], login: AdminConfig['sq
     async pendingSends(idPlayer) {
       const result = await (await onCharacters()).input('idPlayer', sql.Char(7), idPlayer).execute('dbo.usp_AdminItemSendList');
       return rows(result).map(pendingSend);
+    },
+    async pendingSendCount() {
+      return Number(firstValue(await (await onCharacters()).execute('dbo.usp_AdminItemSendCount')) ?? 0);
     },
     async cancelSend(idPlayer, no) {
       return changed(await (await onCharacters())

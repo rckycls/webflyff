@@ -7,6 +7,7 @@ import { checkSignUp, checkSignUpEmail, checkSignUpPassword, hashPassword, norma
 import type { HttpAnswer } from '../../signUpHandler';
 import type { ActionHandler, AdminContext, AdminDeps } from '../adminServer';
 import { AUTHORITIES } from '../adminStore';
+import { ACCOUNT_SHOWS } from '../adminStore';
 import type { AccountRow, Authority, Page } from '../adminStore';
 import { runAudited } from '../audit';
 import { PAGE_SIZE, withStale } from '../pageCache';
@@ -52,6 +53,13 @@ const page: ActionHandler = async (body, _ctx, deps) => {
   if (number === undefined) return invalid('page');
   const filter: AccountFilter = { account: textField(body, 'account', 32), email: textField(body, 'email', 100), characterName: textField(body, 'characterName', 32) };
   if (filter.characterName !== undefined) { filter.account = undefined; filter.email = undefined; }
+  // 2026-12-25: a quick filter (banned, staff, VIP): read each time, never kept
+  if (body.show !== undefined && body.show !== '') {
+    const show = ACCOUNT_SHOWS.find((s) => s === body.show);
+    if (show === undefined || filter.characterName !== undefined) return invalid('show');
+    const result = await deps.store.accountPage({ account: filter.account, email: filter.email, show }, (number - 1) * PAGE_SIZE, PAGE_SIZE);
+    return reply(200, { ...result, loadedAt: new Date(deps.now()).toISOString(), page: number, pageSize: PAGE_SIZE, kept: false });
+  }
   if (body.fresh === true) deps.pages.clear('accounts');
   const kept = deps.pages.get('accounts', filter, number);
   if (kept !== undefined) return reply(200, { ...kept, page: number, pageSize: PAGE_SIZE, kept: true });

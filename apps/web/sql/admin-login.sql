@@ -69,8 +69,10 @@ GO
 
 IF OBJECT_ID(N'dbo.usp_AdminLogRead', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminLogRead
 GO
+-- 2026-12-25: @from / @to (UTC), the rows from @from until just before @to
 CREATE PROCEDURE dbo.usp_AdminLogRead
-	@beforeId int = NULL, @account varchar(32) = NULL, @characterName varchar(32) = NULL, @action varchar(32) = NULL
+	@beforeId int = NULL, @account varchar(32) = NULL, @characterName varchar(32) = NULL, @action varchar(32) = NULL,
+	@from datetime2 = NULL, @to datetime2 = NULL
 AS
 SET NOCOUNT ON
 SELECT TOP 50 id, at, admin, address, action, account, characterName, result, before, after
@@ -79,6 +81,8 @@ WHERE (@beforeId IS NULL OR id < @beforeId)
 	AND (@account IS NULL OR account = @account)
 	AND (@characterName IS NULL OR characterName = @characterName)
 	AND (@action IS NULL OR action = @action)
+	AND (@from IS NULL OR at >= @from)
+	AND (@to IS NULL OR at < @to)
 ORDER BY id DESC
 GO
 
@@ -115,8 +119,10 @@ GO
 -- @count rows (1 to 50) from row @offset, and @total, how many match in all.
 IF OBJECT_ID(N'dbo.usp_AdminAccountPage', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminAccountPage
 GO
+-- 2026-12-25: @show, a quick filter: 'banned' (a ban that still runs), 'staff' (any letter but a player's or a VIP's),
+-- 'vip' (a VIP letter). Anything else: no filter.
 CREATE PROCEDURE dbo.usp_AdminAccountPage
-	@offset int, @count int, @account varchar(32) = NULL, @email varchar(100) = NULL, @total int OUTPUT
+	@offset int, @count int, @account varchar(32) = NULL, @email varchar(100) = NULL, @total int OUTPUT, @show varchar(8) = NULL
 AS
 SET NOCOUNT ON
 IF @offset IS NULL OR @offset < 0 SET @offset = 0
@@ -127,10 +133,18 @@ SELECT @total = COUNT(*)
 FROM dbo.ACCOUNT_TBL a INNER JOIN dbo.ACCOUNT_TBL_DETAIL d ON d.account = a.account
 WHERE (@account IS NULL OR a.account LIKE @pattern)
 	AND (@email IS NULL OR d.email = @email)
+	AND (@show IS NULL OR @show NOT IN ('banned', 'staff', 'vip')
+		OR (@show = 'banned' AND d.BlockTime >= CONVERT(char(8), GETDATE(), 112))
+		OR (@show = 'staff' AND d.m_chLoginAuthority NOT IN ('F', 'A', 'B', 'C', 'E'))
+		OR (@show = 'vip' AND d.m_chLoginAuthority IN ('A', 'B', 'C', 'E')))
 SELECT a.account, d.email, d.m_chLoginAuthority AS authority, d.BlockTime AS blockTime, d.regdate AS created
 FROM dbo.ACCOUNT_TBL a INNER JOIN dbo.ACCOUNT_TBL_DETAIL d ON d.account = a.account
 WHERE (@account IS NULL OR a.account LIKE @pattern)
 	AND (@email IS NULL OR d.email = @email)
+	AND (@show IS NULL OR @show NOT IN ('banned', 'staff', 'vip')
+		OR (@show = 'banned' AND d.BlockTime >= CONVERT(char(8), GETDATE(), 112))
+		OR (@show = 'staff' AND d.m_chLoginAuthority NOT IN ('F', 'A', 'B', 'C', 'E'))
+		OR (@show = 'vip' AND d.m_chLoginAuthority IN ('A', 'B', 'C', 'E')))
 ORDER BY a.account
 OFFSET @offset ROWS FETCH NEXT @count ROWS ONLY
 GO
@@ -345,8 +359,10 @@ GO
 -- account, by name; @count rows (1 to 50) from row @offset, and @total, how many match in all.
 IF OBJECT_ID(N'dbo.usp_AdminCharacterPage', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminCharacterPage
 GO
+-- 2026-12-25: @show, a quick filter: 'online', 'staff' (the character's own letter is not a player's or a VIP's),
+-- 'deleted'. Anything else: no filter.
 CREATE PROCEDURE dbo.usp_AdminCharacterPage
-	@offset int, @count int, @name varchar(32) = NULL, @account varchar(32) = NULL, @total int OUTPUT
+	@offset int, @count int, @name varchar(32) = NULL, @account varchar(32) = NULL, @total int OUTPUT, @show varchar(8) = NULL
 AS
 SET NOCOUNT ON
 IF @offset IS NULL OR @offset < 0 SET @offset = 0
@@ -358,6 +374,10 @@ FROM dbo.CHARACTER_TBL
 WHERE serverindex = '01'
 	AND (@name IS NULL OR m_szName LIKE @pattern)
 	AND (@account IS NULL OR account = @account)
+	AND (@show IS NULL OR @show NOT IN ('online', 'staff', 'deleted')
+		OR (@show = 'online' AND MultiServer > 0)
+		OR (@show = 'staff' AND m_chAuthority NOT IN ('F', 'A', 'B', 'C', 'E'))
+		OR (@show = 'deleted' AND isblock = 'D'))
 SELECT m_idPlayer AS idPlayer, m_szName AS name, account, m_nLevel AS level, m_nJob AS job, playerslot AS slot,
 	CAST(CASE WHEN isblock = 'D' THEN 1 ELSE 0 END AS bit) AS deleted,
 	CAST(CASE WHEN MultiServer > 0 THEN 1 ELSE 0 END AS bit) AS online, dwWorldID AS worldId, m_chAuthority AS authority
@@ -365,6 +385,10 @@ FROM dbo.CHARACTER_TBL
 WHERE serverindex = '01'
 	AND (@name IS NULL OR m_szName LIKE @pattern)
 	AND (@account IS NULL OR account = @account)
+	AND (@show IS NULL OR @show NOT IN ('online', 'staff', 'deleted')
+		OR (@show = 'online' AND MultiServer > 0)
+		OR (@show = 'staff' AND m_chAuthority NOT IN ('F', 'A', 'B', 'C', 'E'))
+		OR (@show = 'deleted' AND isblock = 'D'))
 ORDER BY m_szName, m_idPlayer
 OFFSET @offset ROWS FETCH NEXT @count ROWS ONLY
 GO
@@ -572,6 +596,15 @@ WHERE m_idPlayer = @idPlayer AND serverindex = '01' AND ItemFlag = 0
 ORDER BY m_nNo
 GO
 
+-- 2026-12-25: how many sends are not yet delivered, of every character (the Status tab's "Needs you" card)
+IF OBJECT_ID(N'dbo.usp_AdminItemSendCount', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminItemSendCount
+GO
+CREATE PROCEDURE dbo.usp_AdminItemSendCount
+AS
+SET NOCOUNT ON
+SELECT COUNT(*) AS waiting FROM dbo.ITEM_SEND_TBL WHERE serverindex = '01' AND ItemFlag = 0
+GO
+
 IF OBJECT_ID(N'dbo.usp_AdminItemSendCancel', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminItemSendCancel
 GO
 CREATE PROCEDURE dbo.usp_AdminItemSendCancel
@@ -593,6 +626,7 @@ GRANT EXECUTE ON OBJECT::dbo.usp_AdminCharacterSearch TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminCharacterPage TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminCharacterGet TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminOnlineList TO [flyffweb_admin]
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminItemSendCount TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminCharacterRename TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminCharacterSetGold TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminCharacterMove TO [flyffweb_admin]

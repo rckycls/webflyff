@@ -428,3 +428,24 @@ td.empty { color: var(--muted); }
   .finder { flex: 1 1 160px; }
   .drawer { top: 78px; width: 100%; border-left: 0; }
 }
+
+/* ---- 2026-12-25: server controls, error files, quick filters ---------------------------------------------------- */
+.chips { margin: 2px 0 10px; gap: 6px; }
+.chip-button { min-height: 0; padding: 5px 14px; border-radius: 999px; font-size: 13px; }
+.chip-button[aria-pressed="true"] { background: var(--gradient); color: #fff; border-color: transparent; }
+.need.info { background: var(--info-bg); color: var(--info); }
+.control-title { margin-top: 18px !important; padding-top: 14px; border-top: 1px solid var(--line); }
+.control-buttons { margin-top: 10px; align-items: center; }
+.control-ask { margin: 4px 0 10px; padding: 12px 14px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line-2); }
+.control-ask .row { margin: 0; }
+.control-question { margin: 0 0 10px; font-weight: 600; }
+.control-head { margin: 8px 0 6px; font-weight: 600; }
+.control-last > summary { cursor: pointer; list-style: none; }
+.control-last > summary::-webkit-details-marker { display: none; }
+.control-last > summary .control-head { display: inline-block; }
+.control-lines {
+  margin: 6px 0 0; padding: 10px 12px; max-height: 320px; overflow: auto; border-radius: 10px; background: #0c0a17; border: 1px solid var(--line);
+  color: #cfc9e6; font: 12px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.error-file { margin-top: 8px; }
+.error-file > summary { cursor: pointer; }
