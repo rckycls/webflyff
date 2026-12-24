@@ -28,6 +28,7 @@ import { OffsetSetting, StatusOffset } from './statusOffset';
 import { OnlinePeaks, PEAK_EVERY_MS, peakPath } from './onlinePeak';
 import { TicketBook } from './ticket';
 import { startVip } from './vip/startVip';
+import { InviteSetting } from './invite/inviteSetting';
 import { VoteSetting } from './vote/voteSettings';
 
 const USAGE = [
@@ -90,7 +91,10 @@ const vipAlertsMail = new SmtpSetting(envPath, consoleLogger);
 vipAlertsWebhook.current(); // their state in the log from the start
 vipAlertsMail.current();
 const vipAlerts = new VipAlerts(webhookPoster(() => vipAlertsWebhook.current(), fetch), () => vipAlertsMail.current(), sendMail, consoleLogger, clock);
-const vip = startVip(config, consoleLogger, clock, undefined, { settings: () => voteSetting.current() }, {}, vipAlerts, {}); // 2026-11-28: the Quiz Event (quiz/), on with the admin section
+// 2026-12-25: Invite Friends rides on it too (invite/), on while the --env file has INVITE_FRIENDS=on
+const inviteSetting = new InviteSetting(envPath, consoleLogger);
+inviteSetting.current(); // its state in the log from the start
+const vip = startVip(config, consoleLogger, clock, undefined, { settings: () => voteSetting.current() }, {}, vipAlerts, {}, { on: () => inviteSetting.current() }); // 2026-11-28: the Quiz Event (quiz/), on with the admin section
 // The home page's Discord button (discord.ts): off without web.config.json's discord section, never stops the site
 if (config.discordProblem !== undefined) consoleLogger.warn(`discord: off: ${config.discordProblem}`);
 const discordConfig = config.discord;
@@ -120,6 +124,7 @@ const server = createWebServer({
   siege: new SiegeCache(store, clock),
   vip: vip.routes,
   ...(vip.votePingback === undefined ? {} : { votePingback: vip.votePingback }),
+  ...(vip.inviteJoin === undefined ? {} : { invite: vip.inviteJoin }), // 2026-12-25 (Invite Friends)
   ...(vip.quizPublic === undefined ? {} : { quizPublic: vip.quizPublic }),
   discord,
   ...(vip.codeList === undefined ? {} : { codesPublic: publicCodesView(vip.codeList, (id) => itemNames.get(id), clock) }), // 2026-12-22 (Codes page)
