@@ -30,6 +30,9 @@ export const SERVER_ONLY_ITEMS: readonly CatalogItem[] = [
   { id: 20288, name: 'Scroll of Triple Awakening', packMax: 9999, upgradable: false },
   { id: 20289, name: 'Scroll of Greater Smelting', packMax: 9999, upgradable: false },
   { id: 20800, name: 'Scroll of Unlink', packMax: 9999, upgradable: false }, // custom (owner 2026-12-17)
+  // custom (owner 2026-12-25): pet revival for D and C Class pets (client pets/revivalScrolls.ts)
+  { id: 20783, name: 'Scroll of Pet Revival (D Class)', packMax: 9999, upgradable: false },
+  { id: 20784, name: 'Scroll of Pet Revival (C Class)', packMax: 9999, upgradable: false },
   // custom (owner 2026-12-21): the transfer scrolls (client items/newScrolls.ts)
   { id: 20998, name: 'Transfer Stone (Piercing)', packMax: 9999, upgradable: false },
   { id: 20999, name: 'Transfer Stone (Awakening, Same Kind)', packMax: 9999, upgradable: false },

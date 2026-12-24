@@ -175,11 +175,11 @@ test('2026-11-17: sets a character\'s own level and an account\'s level, each in
   await characters.getByPlaceholder('Character name or account').fill('Walker05');
   await characters.getByRole('button', { name: 'Find', exact: true }).click();
   await characters.getByRole('cell', { name: 'Walker05', exact: true }).click();
-  const own = characters.locator('label', { hasText: 'Own level' }).locator('select');
+  const own = characters.locator('label', { hasText: 'Rank' }).locator('select');
   await expect(own.locator('option', { hasText: 'Helper (J)' })).toHaveCount(1);
   await expect(own.locator('option', { hasText: /VIP \d \(/ })).toHaveCount(0);
   await own.selectOption('J');
-  await characters.getByRole('button', { name: 'Set character level', exact: true }).click();
+  await characters.getByRole('button', { name: 'Set character rank', exact: true }).click();
   await expect(characters.locator('dd.level')).toHaveText('Helper (J)');
   // player05 is a Player, so the character's own level is the one the game uses
   await expect(characters.locator('dd.plays-as')).toHaveText('Helper (J)');
@@ -189,17 +189,17 @@ test('2026-11-17: sets a character\'s own level and an account\'s level, each in
   await characters.getByRole('link', { name: 'player05', exact: true }).click();
   const accounts = section(page, 'Accounts');
   await expect(accounts.getByRole('heading', { name: 'player05', exact: true })).toBeVisible();
-  const accountLevel = accounts.locator('label', { hasText: 'Account level' }).locator('select');
+  const accountLevel = accounts.locator('label', { hasText: 'Account rank' }).locator('select');
   await expect(accountLevel.locator('option', { hasText: /VIP \d \(/ })).toHaveCount(0);
   await expect(accountLevel.locator('option', { hasText: 'Event GM (K)' })).toHaveCount(1); // 2026-12-10
   await accountLevel.selectOption('L');
   await accounts.getByLabel('Also its characters').uncheck();
-  await accounts.getByRole('button', { name: 'Set account level', exact: true }).click();
+  await accounts.getByRole('button', { name: 'Set account rank', exact: true }).click();
   await expect(accounts.locator('dd.level')).toHaveText('GM 1 (L)');
   await expect(accounts.getByRole('row').filter({ hasText: 'Walker05' })).toContainText('Helper (J)');
   // back to Player, so the next project's run (and the other tests) find player05 as it was
-  await accounts.locator('label', { hasText: 'Account level' }).locator('select').selectOption('F');
-  await accounts.getByRole('button', { name: 'Set account level', exact: true }).click();
+  await accounts.locator('label', { hasText: 'Account rank' }).locator('select').selectOption('F');
+  await accounts.getByRole('button', { name: 'Set account rank', exact: true }).click();
   await expect(accounts.locator('dd.level')).toHaveText('Player (F)');
 
   await openTab(page, 'Log');

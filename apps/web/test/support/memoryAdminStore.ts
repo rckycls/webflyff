@@ -2,10 +2,16 @@
 // case-insensitively (as SQL Server's collation does), and records each call's name in `calls`.
 
 import type {
-  AccountRow, AdminStore, Authority, CharacterDetail, CharacterRow, EventGmCharacter, LogEntry, LogFilter, LogResult, LogRow, Page, PendingSend,
+  AccountRow, AccountShow, AdminStore, Authority, CharacterDetail, CharacterShow, CharacterRow, EventGmCharacter, LogEntry, LogFilter, LogResult, LogRow, Page, PendingSend,
 } from '../../src/admin/adminStore';
+import type { BigTrade, CharacterTrade, ItemLogLine, ItemTrade, SharedAddress } from '../../src/admin/trail';
+import type { DayCount, Economy, ItemHolderRaw, LoginHistory, LoginStats } from '../../src/admin/insights';
+import { localDay } from '../../src/admin/actions/fields';
 import { EVENT_GM_MAX, EVENT_GM_TAG, eventGmRows } from '../../src/admin/eventGmLog';
 import type { EventGmItem, EventGmLogRow, EventGmTradeRow } from '../../src/admin/eventGmLog';
+
+/** A player's letter, or a VIP's: not staff. */
+const PLAYER_LETTERS = 'FABCE';
 
 export interface MemoryAccount extends AccountRow { passwordHash: string }
 /** A character, and what it holds besides its penya (for the Event GM wipe, 2026-12-10). */
@@ -108,7 +114,8 @@ export class MemoryAdminStore implements AdminStore {
     return [...this.log].reverse().filter((r) => (filter.beforeId === undefined || r.id < filter.beforeId)
       && (filter.account === undefined || (r.account !== null && same(r.account, filter.account)))
       && (filter.characterName === undefined || (r.characterName !== null && same(r.characterName, filter.characterName)))
-      && (filter.action === undefined || r.action === filter.action)).slice(0, 50);
+      && (filter.action === undefined || r.action === filter.action)
+      && (filter.from === undefined || r.at >= filter.from) && (filter.to === undefined || r.at < filter.to)).slice(0, 50);
   }
 
   async recentLogins(): Promise<LogRow[]> {
@@ -122,10 +129,14 @@ export class MemoryAdminStore implements AdminStore {
       && (q.email === undefined || (a.email !== null && same(a.email, q.email)))).slice(0, 50).map(MemoryAdminStore.row);
   }
 
-  async accountPage(q: { account?: string; email?: string }, offset: number, count: number): Promise<Page<AccountRow>> {
+  async accountPage(q: { account?: string; email?: string; show?: AccountShow }, offset: number, count: number): Promise<Page<AccountRow>> {
     this.call('accountPage');
+    const today = localDay(this.now());
     const all = this.accounts.filter((a) => (q.account === undefined || a.account.toLowerCase().startsWith(q.account.toLowerCase()))
-      && (q.email === undefined || (a.email !== null && same(a.email, q.email)))).sort((x, y) => byText(x.account, y.account));
+      && (q.email === undefined || (a.email !== null && same(a.email, q.email)))
+      && (q.show !== 'banned' || (a.blockTime !== null && a.blockTime >= today))
+      && (q.show !== 'staff' || !PLAYER_LETTERS.includes(a.authority))
+      && (q.show !== 'vip' || 'ABCE'.includes(a.authority))).sort((x, y) => byText(x.account, y.account));
     return { rows: all.slice(offset, offset + count).map(MemoryAdminStore.row), total: all.length };
   }
 
@@ -200,10 +211,12 @@ export class MemoryAdminStore implements AdminStore {
       && (q.account === undefined || same(c.account, q.account))).slice(0, 50).map(MemoryAdminStore.characterRow);
   }
 
-  async characterPage(q: { name?: string; account?: string }, offset: number, count: number): Promise<Page<CharacterRow>> {
+  async characterPage(q: { name?: string; account?: string; show?: CharacterShow }, offset: number, count: number): Promise<Page<CharacterRow>> {
     this.call('characterPage');
     const all = this.characters.filter((c) => (q.name === undefined || c.name.toLowerCase().startsWith(q.name.toLowerCase()))
-      && (q.account === undefined || same(c.account, q.account)))
+      && (q.account === undefined || same(c.account, q.account))
+      && (q.show !== 'online' || c.online) && (q.show !== 'deleted' || c.deleted)
+      && (q.show !== 'staff' || !PLAYER_LETTERS.includes(c.authority)))
       .sort((x, y) => byText(x.name, y.name) || x.idPlayer.localeCompare(y.idPlayer));
     return { rows: all.slice(offset, offset + count).map(MemoryAdminStore.characterRow), total: all.length };
   }
@@ -280,6 +293,11 @@ export class MemoryAdminStore implements AdminStore {
       .map(({ no, item, count, upgrade, received, byPanel }) => ({ no, item, count, upgrade, received, byPanel }));
   }
 
+  async pendingSendCount(): Promise<number> {
+    this.call('pendingSendCount');
+    return this.sends.filter((s) => !s.delivered).length;
+  }
+
   async cancelSend(idPlayer: string, no: number): Promise<boolean> {
     this.call('cancelSend');
     const i = this.sends.findIndex((s) => s.idPlayer === idPlayer && s.no === no && !s.delivered && (s.billingNo ?? '').startsWith('ADMIN'));
@@ -303,6 +321,70 @@ export class MemoryAdminStore implements AdminStore {
       items.length === 0 ? [{ ...trade, ...none }] : items.map((item) => ({ ...trade, ...item }))));
     return eventGmRows(tradesOnly ? [] : newest(this.gmLines.filter((l) => l.idPlayer === idPlayer && l.words.startsWith(EVENT_GM_TAG))), tradeRows, (id) => this.character(id)?.name);
   }
+
+  // 2026-12-25: the Economy and Reports tabs, an account's history
+  /** Day -> character -> penya, as usp_AdminGoldSnapshot keeps them. */
+  readonly goldDays = new Map<string, Map<string, number>>();
+  /** What itemHolders gives (the tests and the demo fill it). */
+  holders: ItemHolderRaw[] = [];
+  histories = new Map<string, LoginHistory>();
+  stats: LoginStats = { days: [], hours: [] };
+  newAccounts: DayCount[] = [];
+  private total(c: MemoryCharacter): number { return c.gold + (c.bankPenya ?? 0); }
+
+  async goldSnapshot(): Promise<number> {
+    this.call('goldSnapshot');
+    const day = localDay(this.now());
+    if (this.goldDays.has(day)) return 0;
+    const rows = new Map(this.characters.filter((c) => !c.deleted && this.total(c) >= 1_000_000).map((c) => [c.idPlayer, this.total(c)]));
+    this.goldDays.set(day, rows);
+    return rows.size;
+  }
+
+  async economy(): Promise<Economy> {
+    this.call('economy');
+    const live = this.characters.filter((c) => !c.deleted);
+    const today = localDay(this.now());
+    const days = [...this.goldDays.keys()].sort();
+    const comparedDay = days.filter((d) => d < today).pop() ?? days.pop() ?? null;
+    const base = comparedDay === null ? undefined : this.goldDays.get(comparedDay);
+    const who = (c: MemoryCharacter) => ({ idPlayer: c.idPlayer, name: c.name, account: c.account, level: c.level, authority: c.authority });
+    return {
+      bagGold: live.reduce((sum, c) => sum + c.gold, 0), bankGold: live.reduce((sum, c) => sum + (c.bankPenya ?? 0), 0), guildGold: 0,
+      characters: live.length, comparedDay,
+      richest: [...live].sort((a, b) => this.total(b) - this.total(a)).slice(0, 20).map((c) => ({ ...who(c), gold: c.gold, bank: c.bankPenya ?? 0 })),
+      gains: base === undefined ? [] : live.map((c) => ({ ...who(c), now: this.total(c), before: base.get(c.idPlayer) ?? 0 }))
+        .filter((g) => g.now >= 1_000_000 && g.now > g.before).sort((a, b) => (b.now - b.before) - (a.now - a.before)).slice(0, 20),
+    };
+  }
+
+  async itemHolders(itemId: number): Promise<ItemHolderRaw[]> {
+    this.call('itemHolders');
+    return this.holders.filter((h) => h.items === null ? h.num > 0 : h.items.includes(`,${itemId},`));
+  }
+
+  async loginHistory(account: string): Promise<LoginHistory> {
+    this.call('loginHistory');
+    return this.histories.get(account.toLowerCase()) ?? { sessions: [], addresses: [], sameAddress: [] };
+  }
+
+  async loginStats(): Promise<LoginStats> { this.call('loginStats'); return this.stats; }
+  async newAccountsByDay(): Promise<DayCount[]> { this.call('newAccountsByDay'); return this.newAccounts; }
+
+  // 2026-12-25: the Trail and Watch tabs (the tests and the demo fill these)
+  tradesOf = new Map<string, CharacterTrade[]>();
+  itemTradeRows: (ItemTrade & { itemId: number })[] = [];
+  itemLogLines: ItemLogLine[] = [];
+  sharedAddresses: SharedAddress[] = [];
+  bigTrades: BigTrade[] = [];
+  async characterTrades(idPlayer: string): Promise<CharacterTrade[]> { this.call('characterTrades'); return this.tradesOf.get(idPlayer) ?? []; }
+  async itemTrades(itemId: number): Promise<ItemTrade[]> { this.call('itemTrades'); return this.itemTradeRows.filter((t) => t.itemId === itemId); }
+  async itemLog(q: { name?: string; itemId?: number }): Promise<ItemLogLine[]> {
+    this.call('itemLog');
+    return this.itemLogLines.filter((l) => (q.name !== undefined ? same(l.name, q.name) || same(l.other, q.name) : l.item === String(q.itemId)));
+  }
+  async watchAddresses(_hours: number, min: number): Promise<SharedAddress[]> { this.call('watchAddresses'); return this.sharedAddresses.filter((a) => a.accounts.length >= min); }
+  async watchTrades(_hours: number, minGold: number): Promise<BigTrade[]> { this.call('watchTrades'); return this.bigTrades.filter((t) => t.penya >= minGold); }
 
   async sqlAlive(): Promise<boolean> {
     this.call('sqlAlive');

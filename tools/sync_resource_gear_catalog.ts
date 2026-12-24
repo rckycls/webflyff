@@ -97,7 +97,7 @@ for (const row of [...byId.values()].sort((x, y) => x.id - y.id)) {
   added.push(`${row.id} ${row.name}`);
 }
 // 2026-12-16 (owner, Pet Rebirth): its scrolls (Resource only), added whole as the beads are
-const PET_REBIRTH_SCROLLS = [20780, 20781, 20782];
+const PET_REBIRTH_SCROLLS = [20780, 20781, 20782, 20783, 20784]; // 2026-12-25 (owner): and the D and C Class Scrolls of Pet Revival
 for (const id of PET_REBIRTH_SCROLLS) {
   const row = byId.get(id);
   if (!row || known.has(id)) continue;

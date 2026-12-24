@@ -17,6 +17,13 @@ const read: ActionHandler = async (body, _ctx, deps) => {
     if (value === undefined) return invalid(key);
     filter[key] = value;
   }
+  // 2026-12-25: a time range (ISO times: the page sends its own days' starts)
+  for (const key of ['from', 'to'] as const) {
+    if (body[key] === undefined || body[key] === '') continue;
+    const ms = typeof body[key] === 'string' ? Date.parse(body[key]) : Number.NaN;
+    if (!Number.isFinite(ms)) return invalid(key);
+    filter[key] = new Date(ms).toISOString();
+  }
   return reply(200, { rows: await deps.store.logRead(filter) });
 };
 

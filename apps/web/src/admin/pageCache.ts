@@ -4,15 +4,16 @@
 
 import type { HttpAnswer } from '../signUpHandler';
 import type { AdminDeps } from './adminServer';
-import type { AccountRow, CharacterRow, Page } from './adminStore';
+import type { AccountRow, AccountShow, CharacterRow, CharacterShow, Page } from './adminStore';
 
 export const PAGE_SIZE = 10;
 /** How long a page is kept: long enough for paging back and forth, short enough that a player's new account shows soon. */
 export const PAGE_TTL_MS = 30_000;
 const MAX_PAGES = 300;
 
-export interface AccountFilter { account?: string; email?: string; characterName?: string }
-export interface CharacterFilter { name?: string; account?: string }
+/** `show` (2026-12-25): a quick filter. Its pages are never kept: an edit (a ban, a level) changes who is in them. */
+export interface AccountFilter { account?: string; email?: string; characterName?: string; show?: AccountShow }
+export interface CharacterFilter { name?: string; account?: string; show?: CharacterShow }
 
 /** What an edit changed in the lists: only those pages are dropped. */
 export interface Stale {

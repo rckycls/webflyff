@@ -429,8 +429,8 @@ describe('the rebirth scrolls (pets/petCare.ts, petCareWindows.ts)', () => {
     const p = withScrolls(sPet);
     expect(p.use(40)).toBe(true);
     expect(p.boxes.map((b) => b.text))
-      .toEqual(['Rebirth this pet? It goes back to Lv. D and keeps every stat it has. A pet that dies at Lv. D or C cannot '
-        + 'be revived. This cannot be undone.']);
+      .toEqual(['Rebirth this pet? It goes back to Lv. D and keeps every stat it has. If it dies at Lv. D or C, a Scroll of '
+        + 'Pet Revival (D Class) or (C Class) from Dior revives it. This cannot be undone.']);
     expect(p.used).toEqual([]);
     p.boxes[0]!.ok();
     expect(p.used).toEqual([[40, -1, -1, 77]]);

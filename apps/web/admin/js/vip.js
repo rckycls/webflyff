@@ -4,8 +4,7 @@
 // prices (US$ for everyone, pesos for players in the Philippines). Every change goes in the Log tab. No pop-up boxes:
 // each risky button asks again in place.
 
-import { codesView } from './codes.js';
-import { api, busy, el, fill, messageLine, timeText } from './ui.js';
+import { api, busy, el, fill, hint, messageLine, setBadge, timeText } from './ui.js';
 
 const STATUS_NAMES = { P: 'Processing', A: 'Approved', R: 'Rejected' };
 const MAX_PICTURE_BYTES = 5 * 1024 * 1024;
@@ -102,6 +101,7 @@ function requestsView() {
     for (const [i, code] of Object.keys(STATUS_NAMES).entries()) filters[i].setAttribute('aria-pressed', String(code === status));
     try {
       const { rows } = await api('vip.requests', { status });
+      if (status === 'P') setBadge('VIP', rows.length);
       fill(list, rows.length === 0
         ? el('p', { class: 'card small', text: status === 'P' ? 'No requests waiting.' : 'None yet.' })
         : rows.map(card));
@@ -113,8 +113,7 @@ function requestsView() {
 
   const node = el('div', { class: 'vip-view' },
     el('div', { class: 'card' },
-      el('p', { class: 'small', text: 'Check that the payment came in (the amount in the currency shown, and the reference number) before you approve. Approve gives one month of VIP: the same tier while it runs adds a month to its end; another tier starts now and the old one ends. Rejected requests lose their receipt picture after 30 days (web.config.json vip.deleteRejectedAfterDays).' }),
-      el('div', { class: 'row vip-filter' }, filters, refresh), message.node),
+      el('div', { class: 'row vip-filter' }, filters, refresh, hint('Check that the payment came in (the amount in the currency shown, and the reference number) before you approve. Approve gives one month of VIP: the same tier while it runs adds a month to its end; another tier starts now and the old one ends. Rejected requests lose their receipt picture after 30 days (web.config.json vip.deleteRejectedAfterDays).')), message.node),
     list);
   return { node, show: load };
 }
@@ -343,7 +342,7 @@ function giftsView() {
 }
 
 export function vipTab() {
-  const views = { Requests: requestsView(), 'Payment QRs': qrsView(), Tiers: tiersView(), 'Give VIP': giveView(), 'Gift box': giftBoxView(), Gifts: giftsView(), Codes: codesView() };
+  const views = { Requests: requestsView(), 'Payment QRs': qrsView(), Tiers: tiersView(), 'Give VIP': giveView(), 'Gift box': giftBoxView(), Gifts: giftsView() };
   let current = 'Requests';
   const buttons = Object.keys(views).map((name) => el('button', { type: 'button', class: 'quiet', text: name, 'aria-pressed': String(name === current), onclick: () => pick(name) }));
   const box = el('div');

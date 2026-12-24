@@ -10,6 +10,8 @@ import type {
   AccountRow, AdminStore, CharacterDetail, CharacterRow, LogFilter, LogRow, Page, PendingSend,
 } from './adminStore';
 import { eventGmRows } from './eventGmLog';
+import type { GainRow, HolderPlace, RichRow } from './insights';
+import type { CharacterTrade, ItemLogLine, SharedAddress } from './trail';
 import type { EventGmTradeRow } from './eventGmLog';
 
 type Row = Record<string, unknown>;
@@ -106,12 +108,15 @@ export function sqlAdminStore(settings: WebConfig['sql'], login: AdminConfig['sq
         .execute('dbo.usp_AdminLogEnd');
     },
     async logRead(filter: LogFilter) {
-      const result = await (await onAccounts())
+      const request = (await onAccounts())
         .input('beforeId', sql.Int, filter.beforeId ?? null)
         .input('account', sql.VarChar(32), filter.account ?? null)
         .input('characterName', sql.VarChar(32), filter.characterName ?? null)
-        .input('action', sql.VarChar(32), filter.action ?? null)
-        .execute('dbo.usp_AdminLogRead');
+        .input('action', sql.VarChar(32), filter.action ?? null);
+      // 2026-12-25: the new parameters go only when set, so a database without the newer admin-login.sql still answers the rest
+      if (filter.from !== undefined) request.input('from', sql.DateTime2, new Date(filter.from));
+      if (filter.to !== undefined) request.input('to', sql.DateTime2, new Date(filter.to));
+      const result = await request.execute('dbo.usp_AdminLogRead');
       return rows(result).map(logRow);
     },
     async recentLogins() {
@@ -124,11 +129,12 @@ export function sqlAdminStore(settings: WebConfig['sql'], login: AdminConfig['sq
       return rows(result).map(accountRow);
     },
     async accountPage(q, offset, count) {
-      return page(await (await onAccounts())
+      const request = (await onAccounts())
         .input('offset', sql.Int, offset).input('count', sql.Int, count)
         .input('account', sql.VarChar(32), q.account ?? null).input('email', sql.VarChar(100), q.email ?? null)
-        .output('total', sql.Int)
-        .execute('dbo.usp_AdminAccountPage'), accountRow);
+        .output('total', sql.Int);
+      if (q.show !== undefined) request.input('show', sql.VarChar(8), q.show);
+      return page(await request.execute('dbo.usp_AdminAccountPage'), accountRow);
     },
     async getAccount(account) {
       const result = await (await onAccounts()).input('account', sql.VarChar(32), account).execute('dbo.usp_AdminAccountGet');
@@ -187,11 +193,12 @@ export function sqlAdminStore(settings: WebConfig['sql'], login: AdminConfig['sq
       return rows(result).map(characterRow);
     },
     async characterPage(q, offset, count) {
-      return page(await (await onCharacters())
+      const request = (await onCharacters())
         .input('offset', sql.Int, offset).input('count', sql.Int, count)
         .input('name', sql.VarChar(32), q.name ?? null).input('account', sql.VarChar(32), q.account ?? null)
-        .output('total', sql.Int)
-        .execute('dbo.usp_AdminCharacterPage'), characterRow);
+        .output('total', sql.Int);
+      if (q.show !== undefined) request.input('show', sql.VarChar(8), q.show);
+      return page(await request.execute('dbo.usp_AdminCharacterPage'), characterRow);
     },
     async getCharacter(idPlayer) {
       const result = await (await onCharacters()).input('idPlayer', sql.Char(7), idPlayer).execute('dbo.usp_AdminCharacterGet');
@@ -241,6 +248,9 @@ export function sqlAdminStore(settings: WebConfig['sql'], login: AdminConfig['sq
       const result = await (await onCharacters()).input('idPlayer', sql.Char(7), idPlayer).execute('dbo.usp_AdminItemSendList');
       return rows(result).map(pendingSend);
     },
+    async pendingSendCount() {
+      return Number(firstValue(await (await onCharacters()).execute('dbo.usp_AdminItemSendCount')) ?? 0);
+    },
     async cancelSend(idPlayer, no) {
       return changed(await (await onCharacters())
         .input('idPlayer', sql.Char(7), idPlayer).input('no', sql.Int, no)
@@ -265,6 +275,102 @@ export function sqlAdminStore(settings: WebConfig['sql'], login: AdminConfig['sq
         if (row !== undefined) names.set(id, trimmed(row.name));
       }
       return eventGmRows(lines.map((r) => ({ at: iso(r.at), words: String(r.words ?? '') })), tradeRows, (id) => names.get(id));
+    },
+    async goldSnapshot() {
+      return Number(firstValue(await (await onCharacters()).execute('dbo.usp_AdminGoldSnapshot')) ?? 0);
+    },
+    async economy() {
+      const sets = (await (await onCharacters()).execute('dbo.usp_AdminEconomy')).recordsets as unknown as Row[][];
+      const t = sets[0]?.[0] ?? {};
+      const who = (r: Row) => ({ idPlayer: trimmed(r.idPlayer), name: trimmed(r.name), account: trimmed(r.account), level: num(r.level), authority: trimmed(r.authority) });
+      return {
+        bagGold: num(t.bagGold), bankGold: num(t.bankGold), guildGold: num(t.guildGold), characters: num(t.characters),
+        comparedDay: textOrNull(t.comparedDay),
+        richest: (sets[1] ?? []).map((r): RichRow => ({ ...who(r), gold: num(r.gold), bank: num(r.bank) })),
+        gains: (sets[2] ?? []).map((r): GainRow => ({ ...who(r), now: num(r.now), before: num(r.before) })),
+      };
+    },
+    async itemHolders(itemId) {
+      const request = (await onCharacters()).input('itemId', sql.Int, itemId);
+      return rows(await request.execute('dbo.usp_AdminItemHolders')).map((r) => ({
+        place: trimmed(r.place) as HolderPlace, owner: trimmed(r.owner), name: trimmed(r.name), account: textOrNull(r.account),
+        items: r.items === null || r.items === undefined ? null : String(r.items), num: num(r.num),
+      }));
+    },
+    async loginHistory(account) {
+      const sets = (await (await logs.get()).request().input('account', sql.VarChar(32), account)
+        .execute('dbo.usp_AdminLoginHistory')).recordsets as unknown as Row[][];
+      return {
+        sessions: (sets[0] ?? []).map((r) => ({
+          startTime: trimmed(r.startTime), endTime: trimmed(r.endTime), ip: trimmed(r.ip), idPlayer: trimmed(r.idPlayer), level: num(r.level), seconds: num(r.seconds),
+        })),
+        addresses: (sets[1] ?? []).map((r) => ({ ip: trimmed(r.ip), times: num(r.times), last: trimmed(r.last) })),
+        sameAddress: (sets[2] ?? []).map((r) => ({ account: trimmed(r.account), ip: trimmed(r.ip), times: num(r.times), last: trimmed(r.last) })),
+      };
+    },
+    async loginStats(days) {
+      const sets = (await (await logs.get()).request().input('days', sql.Int, days)
+        .execute('dbo.usp_AdminLoginStats')).recordsets as unknown as Row[][];
+      return {
+        days: (sets[0] ?? []).map((r) => ({ day: trimmed(r.day), accounts: num(r.accounts) })),
+        hours: (sets[1] ?? []).map((r) => ({ hour: num(r.hour), sessions: num(r.sessions) })),
+      };
+    },
+    async newAccountsByDay(days) {
+      return rows(await (await onAccounts()).input('days', sql.Int, days).execute('dbo.usp_AdminNewAccountsByDay'))
+        .map((r) => ({ day: trimmed(r.day), made: num(r.made) }));
+    },
+    async characterTrades(idPlayer) {
+      const sets = (await (await logs.get()).request().input('idPlayer', sql.Char(7), idPlayer)
+        .execute('dbo.usp_AdminCharacterTrades')).recordsets as unknown as Row[][];
+      const trades = new Map<number, CharacterTrade>();
+      for (const r of sets[0] ?? []) {
+        const tradeId = num(r.tradeId);
+        if (trades.has(tradeId)) continue; // a trade has two players: one row
+        trades.set(tradeId, {
+          tradeId, at: iso(r.at), ip: trimmed(r.ip), otherId: textOrNull(r.otherId), otherIp: trimmed(r.otherIp),
+          gavePenya: num(r.gavePenya), gotPenya: num(r.gotPenya), gave: [], got: [],
+        });
+      }
+      for (const r of sets[1] ?? []) {
+        const trade = trades.get(num(r.tradeId));
+        if (trade === undefined) continue;
+        (trimmed(r.giverId) === idPlayer ? trade.gave : trade.got).push({ itemId: num(r.itemId), count: num(r.count), upgrade: num(r.upgrade) });
+      }
+      return [...trades.values()];
+    },
+    async itemTrades(itemId) {
+      return rows(await (await logs.get()).request().input('itemId', sql.Int, itemId).execute('dbo.usp_AdminItemTrades')).map((r) => ({
+        tradeId: num(r.tradeId), at: iso(r.at), giverId: trimmed(r.giverId), otherId: textOrNull(r.otherId), count: num(r.count),
+        upgrade: num(r.upgrade), gotPenya: num(r.gotPenya),
+      }));
+    },
+    async itemLog(q) {
+      const request = (await logs.get()).request();
+      if (q.name !== undefined) request.input('name', sql.VarChar(32), q.name);
+      else request.input('itemId', sql.Int, q.itemId ?? 0);
+      return rows(await request.execute('dbo.usp_AdminItemLog')).map((r): ItemLogLine => ({
+        at: trimmed(r.at), state: trimmed(r.state), name: trimmed(r.name), other: trimmed(r.other), item: trimmed(r.item),
+        count: num(r.count), upgrade: num(r.upgrade), gold: num(r.gold), goldAfter: num(r.goldAfter),
+      }));
+    },
+    async watchAddresses(hours, min) {
+      const found = new Map<string, SharedAddress>();
+      const request = (await logs.get()).request().input('hours', sql.Int, hours).input('min', sql.Int, min);
+      for (const r of rows(await request.execute('dbo.usp_AdminWatchAddresses'))) {
+        const ip = trimmed(r.ip);
+        const entry = found.get(ip) ?? { ip, accounts: [] };
+        entry.accounts.push(trimmed(r.account));
+        found.set(ip, entry);
+      }
+      return [...found.values()];
+    },
+    async watchTrades(hours, minGold) {
+      const request = (await logs.get()).request().input('hours', sql.Int, hours).input('minGold', sql.BigInt, minGold);
+      return rows(await request.execute('dbo.usp_AdminWatchTrades')).map((r) => ({
+        tradeId: num(r.tradeId), at: iso(r.at), giverId: trimmed(r.giverId), otherId: textOrNull(r.otherId), penya: num(r.penya),
+        penyaBack: num(r.penyaBack), itemsBack: num(r.itemsBack),
+      }));
     },
     async sqlAlive() {
       try {

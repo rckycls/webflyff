@@ -39,6 +39,10 @@ import type { CodePoster } from '../codes/discordCodes';
 import type { VipAdminStore } from '../vip/vipStore';
 import type { OnlinePeaks } from '../onlinePeak';
 import type { BotsClient } from './botsApi';
+import type { ErrorLog, ServerControl } from './serverControl';
+import type { AdminAlerts } from './adminAlerts';
+import type { BackupRow } from './insights';
+import type { Watcher } from './watch';
 
 export interface AdminContext { session: AdminSession; address: string }
 
@@ -69,6 +73,26 @@ export interface AdminDeps {
   peaks?: OnlinePeaks;
   /** 2026-12-09 (bot service): the Bots tab's way to the bot service; the tab is off while undefined. */
   bots?: BotsClient;
+  /** 2026-12-25: the Status tab's server buttons (serverControl.ts); off while undefined (no admin.gameDir). */
+  control?: ServerControl;
+  /** 2026-12-25: the game servers' newest error files; off while undefined. */
+  errorLogs?: () => Promise<ErrorLog[]>;
+  /** 2026-12-25: the database backups' folders, newest first; off while undefined (no admin.backupDir). */
+  backups?: () => Promise<BackupRow[]>;
+  /** 2026-12-25: what the panel looks for by itself (watch.ts); off while undefined. */
+  watch?: Watcher;
+  /** 2026-12-25: the owner's Discord alerts (adminAlerts.ts). */
+  alerts?: AdminAlerts;
+  /** 2026-12-25: whether the --env file has MAINTENANCE on. */
+  maintenance?: () => boolean;
+  /** The last authenticator step used (a login, or a server button): a code works once. Made on first use. */
+  totp?: { lastStep: number };
+}
+
+/** The used authenticator step, shared by the login and the server buttons. */
+export function usedTotp(deps: AdminDeps): { lastStep: number } {
+  deps.totp ??= { lastStep: -1 };
+  return deps.totp;
 }
 
 export const ADMIN_BODY_LIMIT = 16 * 1024;
@@ -96,10 +120,12 @@ const READ_ACTIONS = [
   'bots.status',
   // 2026-12-10: the Event GM tab (it has no writes)
   'eventgm.list', 'eventgm.log',
+  // 2026-12-25: the server buttons' state and the error view
+  'servers.state', 'servers.errors', 'servers.backups', 'accounts.history', 'sends.manyPreview', 'watch.read',
 ];
 /** The one action that carries a picture: a bigger body, read only with a live session. */
 const UPLOAD_ACTION = 'vip.qrAdd';
-const READ_PREFIXES = ['items.', 'log.'];
+const READ_PREFIXES = ['items.', 'log.', 'economy.', 'reports.', 'trail.'];
 
 export function isReadAction(name: string): boolean {
   return READ_ACTIONS.includes(name) || READ_PREFIXES.some((prefix) => name.startsWith(prefix));
@@ -173,8 +199,8 @@ async function logOnce(deps: AdminDeps, entry: LogEntry, result: LogResult, afte
 export function createAdminServer(deps: AdminDeps): Server {
   const { config } = deps;
   const page = readPageFiles();
-  /** The last authenticator step a login used: a code works once. */
-  let lastStep = -1;
+  /** The last authenticator step used: a code works once. */
+  const used = usedTotp(deps);
 
   const login = async (body: Record<string, unknown>, address: string, res: ServerResponse): Promise<void> => {
     const verdict = deps.guard.check(address);
@@ -190,15 +216,16 @@ export function createAdminServer(deps: AdminDeps): Server {
     const nameOk = sameText(user.toLowerCase(), deps.credentials.user.toLowerCase());
     const passwordOk = verifyAdminPassword(password, deps.credentials.passwordHash);
     const step = matchTotp(deps.credentials.totpSecret, code, deps.now());
-    const codeOk = step !== undefined && step > lastStep;
+    const codeOk = step !== undefined && step > used.lastStep;
     if (!(nameOk && passwordOk && codeOk)) {
       deps.guard.fail(address);
       deps.log.info(`admin: login ${address} failed`);
       await logOnce(deps, { admin: '-', address, action: 'login_failed', before: JSON.stringify({ nameOk, passwordOk, codeOk }) }, 'refused', '');
+      void deps.alerts?.loginFailed(address);
       send(res, 400, { error: 'wrong' });
       return;
     }
-    lastStep = step;
+    used.lastStep = step;
     deps.guard.succeed(address);
     const session = deps.sessions.create(deps.credentials.user);
     deps.log.info(`admin: login ${address} ok`);

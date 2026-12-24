@@ -44,6 +44,86 @@ export function table(headers, rows, onRow) {
         cells.map((c) => el('td', {}, c)))))));
 }
 
+/** A small coloured tag: 'up' (green), 'down' (red), 'partial' (amber), 'info' (blue), 'staff' (purple) or 'plain' (grey). */
+export function tag(text, kind = 'plain') {
+  return el('span', { class: `tag ${kind}`, text });
+}
+
+/** Help text behind a small "?" (2026-12-25): closed until it is pressed, so the buttons come first. */
+export function hint(text) {
+  return el('details', { class: 'hint' }, el('summary', { title: 'What is this?', 'aria-label': 'Help' }, '?'), el('p', { class: 'small', text }));
+}
+
+/**
+ * A panel that slides in from the right, beside the list (2026-12-25): an account or a character opens in it instead
+ * of below the list. Esc and the X close it; `onClose` runs when the admin closes it.
+ */
+export function drawer(label, onClose) {
+  const body = el('div', { class: 'drawer-body' });
+  const close = el('button', { type: 'button', class: 'quiet drawer-close', title: 'Close', 'aria-label': 'Close' }, '✕');
+  const node = el('aside', { class: 'drawer', 'aria-label': label, hidden: true }, close, body);
+  const shut = (told = true) => {
+    if (node.hidden) return;
+    node.hidden = true;
+    if (told) onClose?.();
+  };
+  close.addEventListener('click', () => shut());
+  node.addEventListener('keydown', (event) => { if (event.key === 'Escape') shut(); });
+  return {
+    node,
+    open(...children) {
+      const top = node.hidden ? 0 : node.scrollTop;
+      fill(body, ...children);
+      node.hidden = false;
+      node.scrollTop = top;
+    },
+    /** Closes it without telling `onClose` (the address already changed). */
+    close() { shut(false); },
+    get isOpen() { return !node.hidden; },
+  };
+}
+
+/**
+ * The lists' quick filters (2026-12-25): a row of buttons, one pressed. `choices` is [value, label] pairs, '' for all;
+ * `onPick(value)` runs when another is picked.
+ */
+export function chips(choices, onPick) {
+  let picked = '';
+  const buttons = choices.map(([value, label]) => el('button', {
+    type: 'button', class: 'quiet chip-button', text: label, 'aria-pressed': String(value === picked),
+    onclick: () => {
+      if (value === picked) return;
+      picked = value;
+      for (const [i, b] of buttons.entries()) b.setAttribute('aria-pressed', String(choices[i][0] === picked));
+      onPick(value);
+    },
+  }));
+  return { node: el('div', { class: 'row chips', role: 'group', 'aria-label': 'Show' }, buttons), get value() { return picked; } };
+}
+
+/** The count badges on the menu's buttons (2026-12-25): panel.js gives the place, the tabs the numbers. */
+/** @type {Map<string, HTMLElement>} */
+const badges = new Map();
+export function badgePlace(name, node) { badges.set(name, node); }
+export function setBadge(name, count) {
+  const node = badges.get(name);
+  if (node === undefined) return;
+  node.textContent = count > 99 ? '99+' : String(count);
+  node.hidden = !(count > 0);
+}
+
+/** The game's job numbers (V15) as names. */
+const JOBS = [
+  'Vagrant', 'Mercenary', 'Acrobat', 'Assist', 'Magician', 'Puppeteer', 'Knight', 'Blade', 'Jester', 'Ranger', 'Ringmaster', 'Billposter',
+  'Psykeeper', 'Elementor', 'Gatekeeper', 'Doppler',
+];
+const SECOND_JOBS = JOBS.slice(6, 14);
+export function jobName(job) {
+  if (job >= 16 && job <= 23) return `${SECOND_JOBS[job - 16]} Master`;
+  if (job >= 24 && job <= 31) return `${SECOND_JOBS[job - 24]} Hero`;
+  return JOBS[job] ?? `Job ${job}`;
+}
+
 let csrf = '';
 /** @type {() => void} */
 let showLogin = () => {};
@@ -183,6 +263,22 @@ export const VIP_NAMES = { A: 'VIP 1', B: 'VIP 2', C: 'VIP 3', E: 'VIP 4' };
 export function authorityName(letter) {
   const name = AUTHORITY_NAMES[letter] ?? VIP_NAMES[letter];
   return name ? `${name} (${letter})` : `Other (${letter})`;
+}
+
+/** A rank as a tag: staff purple, VIP gold, a player plain. */
+export function rankTag(letter) {
+  return tag(authorityName(letter), VIP_NAMES[letter] ? 'partial' : letter === 'F' ? 'plain' : 'staff');
+}
+
+/** A ban as a tag: red while it runs, plain otherwise. */
+export function banTag(blockTime) {
+  const text = banText(blockTime);
+  return tag(text, text === 'Not banned' ? 'plain' : 'down');
+}
+
+/** A character's state as a tag. */
+export function stateTag(c) {
+  return c.deleted ? tag('deleted', 'down') : c.online ? tag('online', 'up') : tag('offline', 'plain');
 }
 
 /** A Player or VIP letter: an account with one lets each character's own level count. */
