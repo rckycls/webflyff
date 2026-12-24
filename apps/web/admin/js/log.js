@@ -3,25 +3,35 @@
 
 import { api, el, fill, messageLine, table, timeText } from './ui.js';
 
-const ACTIONS = [
-  '', 'login', 'login_failed', 'accounts.create', 'accounts.password', 'accounts.email', 'accounts.authority',
-  'accounts.charactersAuthority', 'accounts.wipe', 'accounts.ban', 'accounts.unban', 'characters.authority', 'characters.rename', 'characters.gold',
-  'characters.move', 'characters.delete', 'characters.undelete',
-  'sends.item', 'sends.penya', 'sends.cancel', 'vip.approve', 'vip.reject', 'vip.qrAdd', 'vip.qrSave', 'vip.qrDelete', 'vip.tierSave',
-];
+// 2026-12-25: every action the panel records, in groups (codes, Give / End VIP, the gift box, quiz and bots were missing)
+const ACTION_GROUPS = {
+  Logins: ['login', 'login_failed'],
+  Accounts: ['accounts.create', 'accounts.password', 'accounts.email', 'accounts.authority', 'accounts.charactersAuthority', 'accounts.wipe', 'accounts.ban', 'accounts.unban'],
+  Characters: ['characters.authority', 'characters.rename', 'characters.gold', 'characters.move', 'characters.delete', 'characters.undelete'],
+  Sends: ['sends.item', 'sends.penya', 'sends.cancel'],
+  VIP: ['vip.approve', 'vip.reject', 'vip.give', 'vip.end', 'vip.giftItem', 'vip.qrAdd', 'vip.qrSave', 'vip.qrDelete', 'vip.tierSave'],
+  Codes: ['codes.add', 'codes.save', 'codes.post'],
+  Quiz: ['quiz.save', 'quiz.saveCategory', 'quiz.saveQuestion', 'quiz.deleteQuestion', 'quiz.retryRewards'],
+  Bots: ['bots.command'],
+};
 
 const resultCell = (result) => el('span', { class: result === 'ok' ? 'up' : result === 'started' ? 'partial' : 'down', text: result === 'started' ? 'started (not finished)' : result });
 
-/** The front page's last 10 logins. */
+/** The front page's last 10 logins, as a table and as rows (the "Needs you" card counts the failed ones). */
 export async function recentLogins(background = false) {
   const { rows } = await api('log.logins', {}, { background });
+  return { rows, node: loginsTable(rows) };
+}
+
+function loginsTable(rows) {
   return table(['When', 'IP', 'Result'], rows.map((r) => [timeText(r.at), r.address, r.action === 'login' ? resultCell('ok') : resultCell('failed')]));
 }
 
 export function logTab() {
   const account = el('input', { placeholder: 'Account' });
   const character = el('input', { placeholder: 'Character' });
-  const action = el('select', {}, ACTIONS.map((a) => el('option', { value: a, text: a === '' ? 'Any action' : a })));
+  const action = el('select', {}, el('option', { value: '', text: 'Any action' }),
+    Object.entries(ACTION_GROUPS).map(([group, names]) => el('optgroup', { label: group }, names.map((a) => el('option', { value: a, text: a })))));
   const load = el('button', { type: 'submit', text: 'Show' });
   const older = el('button', { type: 'button', class: 'quiet', text: 'Older', hidden: true });
   const message = messageLine();

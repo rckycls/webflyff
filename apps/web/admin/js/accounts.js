@@ -4,7 +4,7 @@
 
 import { pagedList } from './pages.js';
 import {
-  api, authorityName, banText, busy, confirmBox, dayLabel, el, fill, levelSelect, messageLine, onStale, table, timeText, todayText,
+  api, authorityName, banTag, banText, busy, confirmBox, dayLabel, drawer, el, hint, levelSelect, messageLine, onStale, rankTag, stateTag, table, timeText, todayText,
 } from './ui.js';
 
 function field(label, input) {
@@ -17,14 +17,15 @@ export function accountsTab(nav) {
   const findButton = el('button', { type: 'submit', text: 'Find' });
   const allButton = el('button', { type: 'button', class: 'quiet', text: 'Show all' });
   const findMessage = messageLine();
-  const view = el('div');
+  // 2026-12-25: the account opens in a panel beside the list (it was below it, off the screen)
+  const view = drawer('Account', () => nav.detail('Accounts', ''));
   const searchForm = el('form', { class: 'row' }, field('Find', query), field('By', by), findButton, allButton);
 
   const list = pagedList({
     kind: 'accounts',
     action: 'accounts.page',
-    columns: ['Account', 'Email', 'Level', 'Ban', 'Made'],
-    cells: (a) => [a.account, a.email ?? '', authorityName(a.authority), banText(a.blockTime), timeText(a.created)],
+    columns: ['Account', 'Email', 'Rank', 'Ban', 'Made'],
+    cells: (a) => [a.account, a.email ?? '', rankTag(a.authority), banTag(a.blockTime), timeText(a.created)],
     onRow: (a) => { open(a.account).catch((error) => findMessage.problem(error.message)); },
     onError: (error) => findMessage.problem(error.message),
   });
@@ -44,7 +45,7 @@ export function accountsTab(nav) {
 
   const node = el('section', { 'aria-label': 'Accounts' }, el('h2', { text: 'Accounts' }),
     el('div', { class: 'card' }, searchForm, findMessage.node, list.node),
-    view,
+    view.node,
     el('details', { class: 'card' }, el('summary', { text: 'New account' }),
       el('div', { class: 'row' }, field('Account', newName), field('Password', newPassword), field('Email', newEmail), createButton), createMessage.node));
 
@@ -94,7 +95,7 @@ export function accountsTab(nav) {
     };
     level.addEventListener('change', showWhole);
     showWhole();
-    const setLevel = el('button', { type: 'button', text: 'Set account level' });
+    const setLevel = el('button', { type: 'button', text: 'Set account rank' });
     setLevel.addEventListener('click', busy(setLevel, message, async () => {
       const also = alsoCharacters.checked && characters.length > 0;
       const what = also ? `${a.account} and its ${characters.length} character(s)` : `the account ${a.account} (not its characters)`;
@@ -123,23 +124,24 @@ export function accountsTab(nav) {
       return undefined;
     }));
 
-    fill(view, el('div', { class: 'card' },
+    nav.detail('Accounts', a.account);
+    view.open(el('div', { class: 'card' },
       el('h3', { text: a.account }),
       el('dl', { class: 'facts' },
         el('dt', { text: 'Email' }), el('dd', { text: a.email ?? '(none)' }),
-        el('dt', { text: 'Account level' }), el('dd', { class: 'level', text: authorityName(a.authority) }),
+        el('dt', { text: 'Account rank' }), el('dd', { class: 'level', text: authorityName(a.authority) }),
         el('dt', { text: 'Ban' }), el('dd', { class: 'ban', text: banText(a.blockTime) }),
         el('dt', { text: 'Made' }), el('dd', { text: timeText(a.created) })),
       el('h3', { text: 'Characters' }),
-      table(['Name', 'Level', 'Own level', 'Slot', 'State'], characters.map((c) => [c.name, String(c.level), authorityName(c.authority), String(c.slot), c.deleted ? 'deleted' : c.online ? 'online' : 'offline']),
+      table(['Name', 'Lv', 'Rank', 'State'], characters.map((c) => [c.name, String(c.level), rankTag(c.authority), stateTag(c)]),
         (i) => nav.openCharacter(characters[i].idPlayer)),
       el('h3', { text: 'Change' }),
       el('div', { class: 'row' }, field('Password', password), setPassword),
       el('div', { class: 'row' }, field('Email', email), setEmail),
-      el('div', { class: 'row' }, field('Account level', level), el('label', { class: 'inline' }, alsoCharacters, 'Also its characters'), setLevel),
-      el('p', { class: 'small', text: 'In the game the account\'s level counts for all its characters, unless it is Player or VIP: then each character\'s own level counts (set it on the character). VIP 1-4 are titles only: VIP players play exactly as players do. It takes effect at the next login. Event GM always goes on the whole account; taking it away empties every character, and needs the servers stopped.' }),
-      el('div', { class: 'row' }, field('Ban until', until), el('label', {}, 'Forever', forever), field('Reason', reason), banButton, unbanButton),
-      el('p', { class: 'small', text: 'A ban stops the next login. A player who is online keeps playing until they log out.' }),
+      el('div', { class: 'row' }, field('Account rank', level), el('label', { class: 'inline' }, alsoCharacters, 'Also its characters'), setLevel,
+        hint('In the game the account\'s level counts for all its characters, unless it is Player or VIP: then each character\'s own level counts (set it on the character). VIP 1-4 are titles only: VIP players play exactly as players do. It takes effect at the next login. Event GM always goes on the whole account; taking it away empties every character, and needs the servers stopped.')),
+      el('div', { class: 'row' }, field('Ban until', until), el('label', {}, 'Forever', forever), field('Reason', reason), banButton, unbanButton,
+        hint('A ban stops the next login. A player who is online keeps playing until they log out.')),
       message.node));
   }
 
@@ -152,11 +154,11 @@ export function accountsTab(nav) {
       list.closed();
     },
     openAccount(account) {
-      query.value = account;
-      by.value = 'account';
-      find().catch((error) => findMessage.problem(error.message));
       open(account).catch((error) => findMessage.problem(error.message));
     },
+    /** The address changed (Back, a link): the account it names, or none. */
+    openDetail(account) { open(account).catch((error) => findMessage.problem(error.message)); },
+    closeDetail() { view.close(); },
     open,
   };
 }
