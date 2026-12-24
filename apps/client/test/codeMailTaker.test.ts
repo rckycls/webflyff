@@ -193,3 +193,18 @@ it('goes on asking for uses still expected when a world starts', () => {
   quiet.taker.update(5_000);
   expect(quiet.asks()).toBe(0);
 });
+
+// 2026-12-25 (Invite Friends): a claimed invite reward's mail (`Invite reward #<claim id>`), with a taker of its own
+it('takes an expected invite reward\'s mail, and leaves the other kinds alone', async () => {
+  const { INVITE_MAILS, expectedInviteClaims } = await import('../src/world/codes/codeMailTaker');
+  expectedInviteClaims.clear();
+  const sent: Uint8Array[] = [];
+  const said: string[] = [];
+  const taker = new CodeMailTaker({ send: (bytes) => { sent.push(bytes); }, freeSlots: () => 10, say: (text) => { said.push(text); } }, INVITE_MAILS);
+  taker.expect(12, 0);
+  taker.handle({ type: 'mailBox', receiverId: 1, mails: [mail(51, 'Invite reward #12'), mail(52, 'Vote reward #12'), mail(53, 'Invite reward #13'), mail(54, 'Invite reward #12', 55)] }, 1000);
+  expect(sent.filter((b) => !same(b, encodeQueryMailBox()))).toEqual([encodeQueryGetMailItem(51)]);
+  expect(INVITE_MAILS.waitingText).toBe('Your bag is full: your invite reward waits in your mailbox (Post). Make room and it comes in.');
+  expect(INVITE_MAILS.arrivedText).toBe('Your invite reward is in your bag.');
+  expectedInviteClaims.clear();
+});

@@ -23,7 +23,7 @@ import { HourlyLimit } from '../hourlyLimit';
 import type { Logger } from '../log';
 import type { VipRoutes } from '../server';
 import { AutoPlayUsage } from './autoPlayUsage';
-import { siteVipRoutes } from './siteVip';
+import { logWord, siteVipRoutes } from './siteVip';
 import { sqlVipCharacterStore } from './sqlVipCharacterStore';
 import { sqlVipAdminStore, sqlVipSiteStore } from './sqlVipStore';
 import { VipFiles } from './vipFiles';
@@ -31,6 +31,12 @@ import { VipPerksJob } from './vipPerksJob';
 import type { VipAdminStore, VipCharacterStore, VipSiteStore } from './vipStore';
 import { DEFAULT_CAPSULE_FILE } from './vipConfig';
 import type { VipConfig } from './vipConfig';
+import { deliverInviteClaim, InviteMailJob } from '../invite/inviteDelivery';
+import type { InviteAdminStore, InviteMailStore, InviteSiteStore } from '../invite/inviteStore';
+import { INVITE_CLAIMS_PER_HOUR, INVITE_STATUS_PER_HOUR, inviteRoutes } from '../invite/siteInvite';
+import type { InviteRoutes } from '../invite/siteInvite';
+import { sqlInviteAdminStore, sqlInviteMailStore, sqlInviteSiteStore } from '../invite/sqlInviteStore';
+import type { SignUpDeps } from '../signUpHandler';
 import { handlePingback, PINGBACK_BAD_KEYS_PER_HOUR } from '../vote/pingback';
 import { VOTE_CLAIMS_PER_HOUR, VOTE_STATUS_PER_HOUR, voteRoutes } from '../vote/siteVote';
 import type { VoteRoutes } from '../vote/siteVote';
@@ -99,6 +105,15 @@ export interface DropSetup {
   jobMs?: { first: number; every: number };
 }
 
+/** 2026-12-25 (Invite Friends): its switch from the --env file, and the stores (the SQL ones when not given). */
+export interface InviteSetup {
+  on(): boolean;
+  site?(): Closable<InviteSiteStore>;
+  admin?(login: AdminConfig['sql']): Closable<InviteAdminStore>;
+  mail?(login: AdminConfig['sql']): Closable<InviteMailStore>;
+  jobMs?: { first: number; every: number };
+}
+
 export interface StartedVip {
   routes: VipRoutes | undefined;
   /** 2026-11-28 (Quiz Event): GET /api/quiz/public; none while the quiz cannot run here. */
@@ -109,6 +124,10 @@ export interface StartedVip {
   quizAdmin?: { store: QuizAdminStore; runRewards: () => Promise<number | undefined> };
   /** 2026-11-26: GTOP100's pingback; none while the vote cannot run (no vip or admin section, or no VoteSetup). */
   votePingback?: VotePingback;
+  /** 2026-12-25 (Invite Friends): links a new account to its inviter (the sign-up's `invite`); none while it cannot run. */
+  inviteJoin?: NonNullable<SignUpDeps['invite']>;
+  /** 2026-12-25 (Invite Friends): the panel's Invites list. */
+  inviteAdmin?: InviteAdminStore;
   /** `codes` (2026-11-20): the panel's Codes view. */
   admin: { store: VipAdminStore; files: VipFiles; codes?: CodeAdminStore } | undefined;
   close(): Promise<void>;
@@ -145,7 +164,7 @@ export async function forgetOldReceipts(vip: VipConfig, store: VipAdminStore, fi
 export function startVip(config: WebConfig, log: Logger, now: () => number, stores: VipStores = {
   site: () => sqlVipSiteStore(config.sql),
   admin: (login) => sqlVipAdminStore(config.sql, login),
-}, voteSetup?: VoteSetup, quizSetup?: QuizSetup, alerts?: VipAlerts, dropSetup?: DropSetup): StartedVip {
+}, voteSetup?: VoteSetup, quizSetup?: QuizSetup, alerts?: VipAlerts, dropSetup?: DropSetup, inviteSetup?: InviteSetup): StartedVip {
   const off: StartedVip = { routes: undefined, admin: undefined, close: async () => undefined };
   if (config.vipProblem !== undefined) {
     log.warn(`vip: off: ${config.vipProblem}`);
@@ -255,9 +274,39 @@ export function startVip(config: WebConfig, log: Logger, now: () => number, stor
     dropJob = new DropJob(dropStore, log);
     dropJob.start(dropSetup.jobMs?.first, dropSetup.jobMs?.every);
   }
+  // 2026-12-25 (Invite Friends): only with the admin section too, whose login writes the reward mails
+  let inviteSite: Closable<InviteSiteStore> | undefined;
+  let inviteAdmin: Closable<InviteAdminStore> | undefined;
+  let inviteMail: Closable<InviteMailStore> | undefined;
+  let invite: InviteRoutes | undefined;
+  let inviteJoin: NonNullable<SignUpDeps['invite']> | undefined;
+  let inviteJob: InviteMailJob | undefined;
+  if (inviteSetup !== undefined && admin !== undefined && config.admin !== undefined) {
+    const login = config.admin.sql;
+    const inviteStore = inviteSetup.site?.() ?? sqlInviteSiteStore(config.sql);
+    inviteSite = inviteStore;
+    inviteAdmin = inviteSetup.admin?.(login) ?? sqlInviteAdminStore(config.sql, login);
+    inviteMail = inviteSetup.mail?.(login) ?? sqlInviteMailStore(config.sql, login);
+    const delivery = { admin: inviteAdmin, mail: inviteMail };
+    invite = inviteRoutes({
+      store: inviteStore, on: () => inviteSetup.on(), secure: config.siteOrigin.startsWith('https:'), log, now,
+      statusByAccount: new HourlyLimit(INVITE_STATUS_PER_HOUR, now),
+      claimsByAccount: new HourlyLimit(INVITE_CLAIMS_PER_HOUR, now),
+      deliver: (claimId) => deliverInviteClaim(delivery, log, claimId),
+    });
+    // the sign-up's link to the inviter: nothing while the feature is off
+    inviteJoin = async (join) => {
+      if (!inviteSetup.on()) return;
+      const result = await inviteStore.join(join);
+      log.info(`invite ${join.address} ${logWord(join.newAccount)} ${result === 1 ? 'joined' : result === 2 ? 'same_origin' : 'ignored'}`);
+    };
+    inviteJob = new InviteMailJob(delivery, log, () => inviteSetup.on());
+    inviteJob.start(inviteSetup.jobMs?.first, inviteSetup.jobMs?.every);
+  }
   const routes = siteVipRoutes({
     codes,
     vote,
+    invite,
     quiz,
     drops,
     config, vip, store: site, files, log,
@@ -301,6 +350,8 @@ export function startVip(config: WebConfig, log: Logger, now: () => number, stor
   return {
     routes,
     ...(votePingback === undefined ? {} : { votePingback }),
+    ...(inviteJoin === undefined ? {} : { inviteJoin }),
+    ...(inviteAdmin === undefined ? {} : { inviteAdmin }),
     ...(quizEngine === undefined ? {} : { quizPublic: () => quizEngine.publicView() }),
     ...(codeSite === undefined ? {} : { codeList: codeSite }),
     ...(quizAdminStore === undefined || quizJob === undefined ? {} : { quizAdmin: { store: quizAdminStore, runRewards: () => quizJob.run() } }),
@@ -309,12 +360,13 @@ export function startVip(config: WebConfig, log: Logger, now: () => number, stor
       for (const timer of timers) clearTimeout(timer);
       job?.stop();
       voteJob?.stop();
+      inviteJob?.stop();
       quizEngine?.stop();
       quizJob?.stop();
       dropJob?.stop();
       await Promise.all([dropSite?.close(), dropAdmin?.close(), quizStore?.close(), quizAdminStore?.close(), quizMail?.close(),
 site.close(), admin?.close(), characters?.close(), codeSite?.close(), codeAdmin?.close(), codeMail?.close(),
-        voteSite?.close(), voteAdmin?.close(), voteMail?.close()]);
+        voteSite?.close(), voteAdmin?.close(), voteMail?.close(), inviteSite?.close(), inviteAdmin?.close(), inviteMail?.close()]);
     },
   };
 }

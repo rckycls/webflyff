@@ -198,6 +198,11 @@ const server = createAdminServer({
   peaks,
   control,
   watch,
+  // 2026-12-25 (Invite Friends): made-up rows for the Invites tab
+  invites: { top: async () => [
+    { inviter: 'player3', friends: 6, sameOrigin: 0, reached: 3, paid: 2 },
+    { inviter: 'player9', friends: 1, sameOrigin: 4, reached: 0, paid: 0 },
+  ] },
   backups: async () => [
     { name: 'made-up-today', at: new Date(now() - 5 * 3_600_000).toISOString(), bytes: 812_000_000, files: 4 },
     { name: 'made-up-yesterday', at: new Date(now() - 29 * 3_600_000).toISOString(), bytes: 806_000_000, files: 4 },

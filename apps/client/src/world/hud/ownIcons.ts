@@ -96,6 +96,8 @@ import gmPanel from '../../icons/icon_gmpanel.png';
 import gmPanelBare from '../../icons/bare/icon_gmpanel.png';
 import vipDrops from '../../icons/icon_vipdrops.png';
 import vipDropsBare from '../../icons/bare/icon_vipdrops.png';
+import invite from '../../icons/icon_invite.png';
+import inviteBare from '../../icons/bare/icon_invite.png';
 
 /** The applets' icon names in `APPLETS` (applets.ts) of the own icons. */
 export const OWN_ICON_FILES = {
@@ -109,6 +111,7 @@ export const OWN_ICON_FILES = {
   cases: 'Icon_Cases.png', // custom (owner 2026-12-19): the Cases window
   gmPanel: 'Icon_GmPanel.png', // custom (owner 2026-12-23): the GM Panel
   vipDrops: 'Icon_VipDrops.png', // custom (owner 2026-12-23): the VIP Drops window
+  invite: 'Icon_Invite.png', // 2026-12-25: the Invite Friends window
   jobChange: 'Icon_JobChange.png',
   redeemCode: 'Icon_RedeemCode.png',
   itemDirectory: 'Icon_ItemDirectory.png',
@@ -201,6 +204,8 @@ export const OWN_ICONS: ReadonlyMap<string, string> = new Map([
   ['ui/bare/icon_gmpanel.png', gmPanelBare],
   ['ui/icon_vipdrops.png', vipDrops], // custom (owner 2026-12-23): the VIP Drops window's, and its gift on the screen
   ['ui/bare/icon_vipdrops.png', vipDropsBare],
+  ['ui/icon_invite.png', invite], // 2026-12-25: the Invite Friends window's
+  ['ui/bare/icon_invite.png', inviteBare],
   ['ui/icon_jobchange.png', jobChange],
   ['ui/bare/icon_jobchange.png', jobChangeBare],
   ['ui/icon_redeemcode.png', redeemCode],

@@ -103,3 +103,35 @@ it('reads whether a code\'s items come bound (owner 2026-11-20)', async () => {
   const plain = await loose.codeCheck('LOOSE123');
   expect(plain.ok && plain.value.offer.bound).toBe(false);
 });
+
+// 2026-12-25 (Invite Friends): the panel's two calls
+it('reads the invite status, and an off answer as a view with nothing in it', async () => {
+  const body = { on: true, code: 'K7M2QX', shareClaimed: true, welcome: 'open', invited: 4, reached: 2, paidThisWeek: 1, claimable: 1, perWeek: 5, level: 100, hasCharacter: true };
+  const fetchFn = vi.fn(async (_url: string, _init?: RequestInit) => json(200, body));
+  const api = new VipApi(fetchFn as unknown as typeof fetch);
+  await expect(api.inviteStatus()).resolves.toEqual({ ok: true, value: body });
+  expect(fetchFn.mock.calls[0]![0]).toBe('/api/invite/status');
+  expect(fetchFn.mock.calls[0]![1]?.method).toBe('POST');
+  const off = new VipApi((async () => json(200, { on: false })) as unknown as typeof fetch);
+  await expect(off.inviteStatus()).resolves.toEqual({ ok: true, value: {
+    on: false, code: '', shareClaimed: false, welcome: 'none', invited: 0, reached: 0, paidThisWeek: 0, claimable: 0, perWeek: 0, level: 0, hasCharacter: false,
+  } });
+  // a code that is not one, or a state the page does not know: never shown
+  const odd = new VipApi((async () => json(200, { ...body, code: '<b>', welcome: 'maybe' })) as unknown as typeof fetch);
+  await expect(odd.inviteStatus()).resolves.toMatchObject({ ok: true, value: { on: false, code: '', welcome: 'none' } });
+});
+
+it('claims an invite reward with the character (none from the site) and the press id', async () => {
+  const fetchFn = vi.fn(async (_url: string, _init?: RequestInit) => json(200, { ok: true, claimId: 71, repeat: false }));
+  const api = new VipApi(fetchFn as unknown as typeof fetch);
+  await expect(api.inviteClaim('share', 42, 'r1')).resolves.toEqual({ ok: true, value: { claimId: 71, repeat: false } });
+  expect(fetchFn.mock.calls[0]![0]).toBe('/api/invite/claim');
+  expect(JSON.parse(String(fetchFn.mock.calls[0]![1]?.body))).toEqual({ kind: 'share', character: 42, requestId: 'r1' });
+  await api.inviteClaim('welcome', null, 'r2');
+  expect(JSON.parse(String(fetchFn.mock.calls[1]![1]?.body))).toEqual({ kind: 'welcome', requestId: 'r2' });
+});
+
+it.each(['nothing', 'limit', 'no_character', 'character', 'too_many', 'off'] as const)('names the invite refusal %s', async (error) => {
+  const api = new VipApi((async () => json(409, { error })) as unknown as typeof fetch);
+  await expect(api.inviteClaim('friend', 42, 'r1')).resolves.toEqual({ ok: false, error });
+});

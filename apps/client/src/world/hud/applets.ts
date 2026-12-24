@@ -93,6 +93,8 @@ export const AppId = {
   GM_PANEL: 9027,
   /** custom (owner 2026-12-23): the VIP Drops window (world/vipDrops/vipDropsWindow.ts), the client's own id. */
   VIP_DROPS: 9028,
+  /** 2026-12-25: the Invite Friends window (world/invite/inviteWindow.ts), the client's own id. */
+  INVITE: 9029,
 } as const;
 
 /**
@@ -197,6 +199,7 @@ export const APPLETS: ReadonlyMap<number, Applet> = new Map([
   [AppId.CASES, applet('APP_CASES', OWN_ICON_FILES.cases, 'Cases')],
   // custom (owner 2026-12-23): the VIP Drops window, in the Start menu's Events folder after Vote, no hotkey
   [AppId.VIP_DROPS, applet('APP_VIP_DROPS', OWN_ICON_FILES.vipDrops, 'VIP Drops')],
+  [AppId.INVITE, applet('APP_INVITE', OWN_ICON_FILES.invite, 'Invite Friends')], // 2026-12-25
   // custom (owner 2026-12-23): the GM Panel, last in the Start menu's Systems folder, for game masters and Event GMs only
   [AppId.GM_PANEL, applet('APP_GM_PANEL', OWN_ICON_FILES.gmPanel, 'GM Panel')],
   // custom (owner 2026-12-02): the Advance Assist window, in the Start menu's Extras folder after Dungeons, no hotkey; the

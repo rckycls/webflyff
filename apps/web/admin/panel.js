@@ -12,6 +12,7 @@ import { reportsTab } from './js/reports.js';
 import { trailTab } from './js/trail.js';
 import { watchTab } from './js/watch.js';
 import { eventGmTab } from './js/eventgm.js';
+import { invitesTab } from './js/invites.js';
 import { icon, placeIcons } from './js/icons.js';
 import { logTab } from './js/log.js';
 import { sendTab } from './js/send.js';
@@ -61,7 +62,7 @@ const slugOf = (name) => name.toLowerCase().replace(/\s+/g, '-');
 const GROUPS = [
   { title: 'Overview', tabs: [['Status', 'status', statusTab], ['Watch', 'eye', watchTab], ['Bots', 'bot', botsTab]] },
   { title: 'Manage', tabs: [['Accounts', 'user', accountsTab], ['Characters', 'characters', charactersTab], ['Send', 'send', sendTab], ['VIP', 'vip', vipTab], ['Codes', 'ticket', codesTab], ['Quiz', 'quiz', quizTab]] },
-  { title: 'Records', tabs: [['Economy', 'coins', economyTab], ['Reports', 'chart', reportsTab], ['Trail', 'trail', trailTab], ['Log', 'log', logTab], ['Event GM', 'eventgm', eventGmTab]] },
+  { title: 'Records', tabs: [['Economy', 'coins', economyTab], ['Reports', 'chart', reportsTab], ['Trail', 'trail', trailTab], ['Log', 'log', logTab], ['Event GM', 'eventgm', eventGmTab], ['Invites', 'user', invitesTab]] },
 ];
 
 /** @type {Record<string, any>} */

@@ -65,7 +65,7 @@ export type TaskBarWindow = 'character' | 'status' | 'skills' | 'inventory' | 'c
   | 'quests' | 'party' | 'messenger' | 'vendor' | 'guild' | 'lordSkill' | 'motion' | 'housing' | 'guildFurniture' | 'couple'
   | 'siegeRanking' | 'autoPlay' | 'bagEx' | 'petFilter' | 'awaken' | 'teleport' | 'redeemCode' | 'quickJob' | 'itemDirectory' | 'vote'
   | 'quiz' | 'partyFinder' | 'guildFinder' | 'dungeons' | 'advanceAssist' | 'quickSell' | 'itemTime' | 'myStall' | 'cases'
-  | 'arena6v6' | 'gmPanel' | 'vipDrops';
+  | 'arena6v6' | 'gmPanel' | 'vipDrops' | 'invite';
 /**
  * 2026-11-15 (owner, Guild Siege C2): the Siege Ranking window's own id: it is no applet of Neuz's (no hotkey); its Start menu
  * line and the icons open it. 2026-11-17 (owner): it, Auto Play and the Pet Filter have FlyffWeb's own icons (`APPLETS`).
@@ -144,6 +144,7 @@ const WINDOWS: ReadonlyMap<number, TaskBarWindow> = new Map([
   [AppId.QUICK_SELL, 'quickSell'], // custom (owner 2026-12-08)
   [AppId.GM_PANEL, 'gmPanel'], // custom (owner 2026-12-23)
   [AppId.VIP_DROPS, 'vipDrops'], // custom (owner 2026-12-23)
+  [AppId.INVITE, 'invite'], // 2026-12-25 (Invite Friends)
 ]);
 
 /**
@@ -200,6 +201,7 @@ export const MENU: ReadonlyArray<{ id: number; text: string } | { folder: string
     { id: AppId.DUNGEONS, text: 'Dungeons' }, { id: AppId.CASES, text: 'Cases' }, { id: AppId.QUIZ, text: 'Quiz Event' },
     { id: APP_SIEGE_RANKING, text: 'Siege Ranking' }, { id: AppId.VOTE, text: 'Vote' },
     { id: AppId.VIP_DROPS, text: 'VIP Drops' }, // custom (owner 2026-12-23)
+    { id: AppId.INVITE, text: 'Invite Friends' }, // 2026-12-25
     { id: AppId.REDEEM_CODE, text: 'Redeem Code' },
   ] },
   // custom (owner 2026-12-08): the tools in one Systems folder (the Extras folder of 2026-11-19 without the Teleport and the

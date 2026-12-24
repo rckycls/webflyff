@@ -105,3 +105,16 @@ test('the Trail follows an item from hand to hand', async ({ page }) => {
   await expect(row).toContainText('Busy');
   await expect(row).toContainText('2,000,000 penya');
 });
+
+// 2026-12-25 (Invite Friends): the Invites tab
+test('the Invites tab lists the top inviters, with the same-origin sign-ups marked', async ({ page }, info) => {
+  await openTab(page, 'Invites');
+  const invites = section(page, 'Invites');
+  await expect(invites.getByText('Those never pay.')).toBeVisible();
+  await expect(invites.getByRole('columnheader')).toHaveText(['Inviter', 'Friends', 'Same origin', 'Reached 100', 'Rewards paid']);
+  const rows = invites.locator('tbody tr');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0).getByRole('cell')).toHaveText(['player3', '6', '0', '3', '2']);
+  await expect(rows.nth(1).locator('strong')).toHaveText('4');
+  await page.screenshot({ path: info.outputPath('invites.png') });
+});

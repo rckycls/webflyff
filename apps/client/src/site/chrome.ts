@@ -4,6 +4,7 @@
 // scrolled away. Phone first; no game code (`npm run check:public-build`).
 
 import { el } from './page';
+import { refStorage, rememberRef } from './inviteRef';
 
 export const BRAND = 'OldSkool';
 
@@ -30,6 +31,8 @@ function links(current: PageKey): HTMLElement[] {
 }
 
 export function topBar(current: PageKey): HTMLElement {
+  // 2026-12-25 (Invite Friends): every site page keeps the invite code it was opened with (inviteRef.ts)
+  rememberRef(location.search, refStorage(), Date.now());
   const nav = el('nav', { class: 'top-nav', id: 'top-nav', 'aria-label': 'Pages' },
     ...links(current),
     el('a', { class: 'top-signup', href: '/sign-up/' }, 'Create account'));

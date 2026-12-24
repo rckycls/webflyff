@@ -1065,8 +1065,8 @@ describe('TaskBar (CWndTaskBar, WndTaskBar.cpp)', () => {
     expect(events.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage).toContain('/assets/ui/icon_folder.png');
     events.click();
     const eventsItems = [...eventsMenu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-    expect(eventsItems.map((item) => item.getAttribute('aria-label'))).toEqual(['Dungeons', 'Cases', 'Quiz Event', 'Siege Ranking', 'Vote', 'VIP Drops', 'Redeem Code']);
-    expect(eventsItems.map((item) => item.querySelector('.hud-menu-hotkey')!.textContent)).toEqual(['', '', '', '', '', '', '']); // Arena 6v6 is off for now (2026-12-20)
+    expect(eventsItems.map((item) => item.getAttribute('aria-label'))).toEqual(['Dungeons', 'Cases', 'Quiz Event', 'Siege Ranking', 'Vote', 'VIP Drops', 'Invite Friends', 'Redeem Code']);
+    expect(eventsItems.map((item) => item.querySelector('.hud-menu-hotkey')!.textContent)).toEqual(['', '', '', '', '', '', '', '']); // Arena 6v6 is off for now (2026-12-20)
     const eventIcons = eventsItems.map((item) => item.querySelector<HTMLElement>('.hud-menu-icon')!.style.backgroundImage);
     expect(eventIcons[0]).toContain('/assets/ui/icon_dungeons.png');
     expect(eventIcons[1]).toContain('/assets/ui/icon_cases.png');
@@ -1074,7 +1074,8 @@ describe('TaskBar (CWndTaskBar, WndTaskBar.cpp)', () => {
     expect(eventIcons[3]).toContain('/assets/ui/icon_siegeranking.png');
     expect(eventIcons[4]).toContain('/assets/ui/icon_vote.png');
     expect(eventIcons[5]).toContain('/assets/ui/icon_vipdrops.png'); // custom (owner 2026-12-23)
-    expect(eventIcons[6]).toContain('/assets/ui/icon_redeemcode.png');
+    expect(eventIcons[6]).toContain('/assets/ui/icon_invite.png'); // 2026-12-25 (Invite Friends)
+    expect(eventIcons[7]).toContain('/assets/ui/icon_redeemcode.png');
     eventsItems[0]!.click();
     expect(calls).toEqual(['open dungeons']);
     calls.length = 0;
@@ -1090,8 +1091,13 @@ describe('TaskBar (CWndTaskBar, WndTaskBar.cpp)', () => {
     calls.length = 0;
     start.click();
     events.click();
-    eventsItems[6]!.click();
+    eventsItems[7]!.click();
     expect(calls).toEqual(['open redeemCode']);
+    calls.length = 0;
+    start.click();
+    events.click();
+    eventsItems[6]!.click(); // 2026-12-25 (Invite Friends)
+    expect(calls).toEqual(['open invite']);
     calls.length = 0;
     // custom (owner 2026-12-08): the Systems folder: Auto Play, Advance Assist, the Pet Filter (U), the Item Directory, the
     // Awaken and Job Change windows, V15's Private Shop and Housing (Y), then Quick Sell (custom 2026-12-08); 2026-12-08
@@ -1138,8 +1144,8 @@ describe('TaskBar (CWndTaskBar, WndTaskBar.cpp)', () => {
     document.body.dispatchEvent(pointer('pointerdown', 400, 100));
     expect(bar.menuOpen).toBe(false);
     // its owner hears each opening and closing (the world screen hides the joystick meanwhile; 2026-11-18: Messenger's too;
-    // 2026-12-08: Teleport, Dungeons, Quiz Event, Redeem Code and Job Change; and Duration; 2026-12-23: VIP Drops)
-    expect(changes).toEqual(Array.from({ length: 24 }, (_, i) => i % 2 === 0));
+    // 2026-12-08: Teleport, Dungeons, Quiz Event, Redeem Code and Job Change; and Duration; 2026-12-23: VIP Drops; 2026-12-25: Invite Friends)
+    expect(changes).toEqual(Array.from({ length: 26 }, (_, i) => i % 2 === 0));
   });
 
   it('a press on an applet with a window in Piece 4 opens it; the other applets do nothing; a non-applet goes to the owner', () => {
@@ -1348,7 +1354,8 @@ describe('APPLETS (CWndMgr::AddAllApplet, FuncApplet.cpp:178-301)', () => {
     // (scripts/drawPostButtons.ts)
     expect(OWN_ICONS.get('ui/buttreadall.png')).toMatch(/buttreadall\.png$/);
     expect(OWN_ICONS.get('ui/buttdeleteread.png')).toMatch(/buttdeleteread\.png$/);
-    expect(OWN_ICONS.size).toBe(16 + 2 + 24 + 2 + 6 + 13 + 1 + 4 + 5 + 2 + 1 + 2 + 8 + 2 + 4 + 4 + 3 + 1 + 4 + 3 + 1 + 3 + 1 + 35 + 1 + 2 + 2 + 12 + 6 + 5 + 29 + 15 + 2 + 2 + 1 + 2); // custom (owner 2026-12-25): + 2 the D and C Class Scrolls of Pet Revival; custom (owner 2026-12-23): + 1 the EX Protection Scroll's; + 15: the 12 Aurora accessories' and their three pieces'; + 29: older ones this count had missed (20 VIP guild logos, the Time Capsules', the Transfer Stones' and others); custom (owner 2026-12-22): + 5 the S weapon cards; + 6: the World Boss wing cards; custom (owner 2026-12-20): + 12: the phone item card's button icons; + 2: the Obsidian Stone's bag icon and the EX tag; custom (owner 2026-12-19): the Cases window's, framed and bare; + 1: the Scroll of Unlink bag icon (2026-12-17); // custom (owner 2026-12-17): the reborn pets' icons, 7 pets in 5 ranks; the three Pet Rebirth scrolls' item icons; 2026-12-15: Saint Morning Circus's dungeon picture; 2026-12-15: Frozen Kebaras, its dungeon picture; 2026-12-15 (guild-buffs): and the guild buffs' three banners; 2026-12-15: and the four golden wing cards'; 2026-12-15: a custom pet's item icon; 2026-12-14: the Christmas exchange's three item icons; the two Finders', framed and not; 2026-12-08: Quiz Event, Dungeons, framed and not; Quick Sell, framed and not, and Advance Assist 3's four, framed and not; custom (owner 2026-12-07): the new scrolls' two item icons; 2026-12-06: the Dungeons window's Ivillis picture; 2026-12-02: Read All, Delete Read; 2026-12-01: the chest window's five chest pictures; the Dungeons window's four word buttons; 2026-11-28: Redeem Code, Item Directory, Vote, framed and not; 2026-11-30: Join; GM Panel branch: + 2: VIP Drops', framed and not; + 2: the GM Panel's, framed and not; + 29 that merges added uncounted (20 of them the VIP logos);  custom (owner 2026-12-22): + 5 the S weapon cards; + 6: the World Boss wing cards; custom (owner 2026-12-20): + 12: the phone item card's button icons; + 2: the Obsidian Stone's bag icon and the EX tag; custom (owner 2026-12-19): the Cases window's, framed and bare; + 1: the Scroll of Unlink bag icon (2026-12-17); // custom (owner 2026-12-17): the reborn pets' icons, 7 pets in 5 ranks; the three Pet Rebirth scrolls' item icons; 2026-12-15: Saint Morning Circus's dungeon picture; 2026-12-15: Frozen Kebaras, its dungeon picture; 2026-12-15 (guild-buffs): and the guild buffs' three banners; 2026-12-15: and the four golden wing cards'; 2026-12-15: a custom pet's item icon; 2026-12-14: the Christmas exchange's three item icons; the two Finders', framed and not; 2026-12-08: Quiz Event, Dungeons, framed and not; Quick Sell, framed and not, and Advance Assist 3's four, framed and not; custom (owner 2026-12-07): the new scrolls' two item icons; 2026-12-06: the Dungeons window's Ivillis picture; 2026-12-02: Read All, Delete Read; 2026-12-01: the chest window's five chest pictures; the Dungeons window's four word buttons; 2026-11-28: Redeem Code, Item Directory, Vote, framed and not; 2026-11-30: Join
+
+    expect(OWN_ICONS.size).toBe(16 + 2 + 24 + 2 + 6 + 13 + 1 + 4 + 5 + 2 + 1 + 2 + 8 + 2 + 4 + 4 + 3 + 1 + 4 + 3 + 1 + 3 + 1 + 35 + 1 + 2 + 2 + 12 + 6 + 5 + 29 + 15 + 2 + 2 + 1 + 2 + 2); // 2026-12-25: + 2 Invite Friends'; custom (owner 2026-12-25): + 2 the D and C Class Scrolls of Pet Revival; custom (owner 2026-12-23): + 1 the EX Protection Scroll's; + 15: the 12 Aurora accessories' and their three pieces'; + 29: older ones this count had missed (20 VIP guild logos, the Time Capsules', the Transfer Stones' and others); custom (owner 2026-12-22): + 5 the S weapon cards; + 6: the World Boss wing cards; custom (owner 2026-12-20): + 12: the phone item card's button icons; + 2: the Obsidian Stone's bag icon and the EX tag; custom (owner 2026-12-19): the Cases window's, framed and bare; + 1: the Scroll of Unlink bag icon (2026-12-17); // custom (owner 2026-12-17): the reborn pets' icons, 7 pets in 5 ranks; the three Pet Rebirth scrolls' item icons; 2026-12-15: Saint Morning Circus's dungeon picture; 2026-12-15: Frozen Kebaras, its dungeon picture; 2026-12-15 (guild-buffs): and the guild buffs' three banners; 2026-12-15: and the four golden wing cards'; 2026-12-15: a custom pet's item icon; 2026-12-14: the Christmas exchange's three item icons; the two Finders', framed and not; 2026-12-08: Quiz Event, Dungeons, framed and not; Quick Sell, framed and not, and Advance Assist 3's four, framed and not; custom (owner 2026-12-07): the new scrolls' two item icons; 2026-12-06: the Dungeons window's Ivillis picture; 2026-12-02: Read All, Delete Read; 2026-12-01: the chest window's five chest pictures; the Dungeons window's four word buttons; 2026-11-28: Redeem Code, Item Directory, Vote, framed and not; 2026-11-30: Join; GM Panel branch: + 2: VIP Drops', framed and not; + 2: the GM Panel's, framed and not; + 29 that merges added uncounted (20 of them the VIP logos);  custom (owner 2026-12-22): + 5 the S weapon cards; + 6: the World Boss wing cards; custom (owner 2026-12-20): + 12: the phone item card's button icons; + 2: the Obsidian Stone's bag icon and the EX tag; custom (owner 2026-12-19): the Cases window's, framed and bare; + 1: the Scroll of Unlink bag icon (2026-12-17); // custom (owner 2026-12-17): the reborn pets' icons, 7 pets in 5 ranks; the three Pet Rebirth scrolls' item icons; 2026-12-15: Saint Morning Circus's dungeon picture; 2026-12-15: Frozen Kebaras, its dungeon picture; 2026-12-15 (guild-buffs): and the guild buffs' three banners; 2026-12-15: and the four golden wing cards'; 2026-12-15: a custom pet's item icon; 2026-12-14: the Christmas exchange's three item icons; the two Finders', framed and not; 2026-12-08: Quiz Event, Dungeons, framed and not; Quick Sell, framed and not, and Advance Assist 3's four, framed and not; custom (owner 2026-12-07): the new scrolls' two item icons; 2026-12-06: the Dungeons window's Ivillis picture; 2026-12-02: Read All, Delete Read; 2026-12-01: the chest window's five chest pictures; the Dungeons window's four word buttons; 2026-11-28: Redeem Code, Item Directory, Vote, framed and not; 2026-11-30: Join
     // 2026-11-29 (owner): the own item icons, the four wing cards' and the nine wing capes' (items/wingCards.ts)
     for (const card of ['str', 'dex', 'int', 'sta']) expect(OWN_ICONS.get(`ui/ownitem/wingcard_${card}.png`)).toMatch(/items\/wingcard_/);
     expect(OWN_ICONS.get('ui/ownitem/cape_itm_ridridwinfeather01.png')).toMatch(/items\/cape_itm_ridridwinfeather01\.png$/);

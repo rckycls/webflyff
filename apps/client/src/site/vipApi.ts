@@ -123,16 +123,43 @@ const DROP_ERRORS: readonly DropError[] = ['gone', 'no_vip', 'not_gm', 'full', '
 const rows = (value: unknown): Array<Record<string, unknown>> => (Array.isArray(value) ? value as Array<Record<string, unknown>> : []);
 const readDropItem = (r: Record<string, unknown>): DropItemView => ({ itemId: Number(r.itemId), count: Number(r.count), rarity: Number(r.rarity ?? 0) });
 
+// 2026-12-25 (Invite Friends): the panel's state and a claim's answer (apps/web/src/invite/siteInvite.ts)
+export interface InviteStatusView {
+  on: boolean; code: string; shareClaimed: boolean; welcome: 'none' | 'open' | 'claimed';
+  invited: number; reached: number; paidThisWeek: number; claimable: number;
+  perWeek: number; level: number; hasCharacter: boolean;
+}
+export type InviteClaimKind = 'share' | 'welcome' | 'friend';
+export interface InviteClaimView { claimId: number; repeat: boolean }
+/** A claim's refusals (`character` is the codes' too). */
+export type InviteError = 'nothing' | 'limit' | 'no_character';
+const INVITE_ERRORS: readonly InviteError[] = ['nothing', 'limit', 'no_character'];
+const INVITE_CODE = /^[A-HJKMNP-Z2-9]{6}$/;
+const count = (value: unknown): number => Math.max(0, Math.floor(Number(value ?? 0)) || 0);
+
+/** The status answer; off, or a code that is not one: a view that is off with nothing in it. */
+function readInviteStatus(b: Record<string, unknown>): InviteStatusView {
+  const code = typeof b.code === 'string' && INVITE_CODE.test(b.code) ? b.code : '';
+  if (b.on !== true || code === '') {
+    return { on: false, code: '', shareClaimed: false, welcome: 'none', invited: 0, reached: 0, paidThisWeek: 0, claimable: 0, perWeek: 0, level: 0, hasCharacter: false };
+  }
+  return {
+    on: true, code, shareClaimed: b.shareClaimed === true, welcome: b.welcome === 'open' || b.welcome === 'claimed' ? b.welcome : 'none',
+    invited: count(b.invited), reached: count(b.reached), paidThisWeek: count(b.paidThisWeek), claimable: count(b.claimable),
+    perWeek: count(b.perWeek), level: count(b.level), hasCharacter: b.hasCharacter === true,
+  };
+}
+
 export type VipError =
   | 'off' | 'wrong' | 'banned' | 'too_many' | 'session' | 'forbidden' | 'invalid' | 'size' | 'reference' | 'repeat' | 'slow_down'
-  | 'server' | 'unreachable' | CodeError | VoteError | QuizError | DropError;
+  | 'server' | 'unreachable' | CodeError | VoteError | QuizError | DropError | InviteError;
 /**
  * A refusal keeps the code's `offer` and the account's live `vip` when the answer has them (a code refusal), and the
  * vote's `waitSec` (2026-11-26).
  */
 export type Answer<T> = { ok: true; value: T } | { ok: false; error: VipError; field?: string; max?: number; offer?: CodeOfferView | null; vip?: VipLive | null; waitSec?: number };
 
-const NAMED: readonly VipError[] = ['off', 'wrong', 'banned', 'too_many', 'session', 'forbidden', 'invalid', 'size', 'reference', 'repeat', 'slow_down', 'server', ...CODE_ERRORS, 'not_verified', 'cooldown', ...QUIZ_ERRORS, ...DROP_ERRORS];
+const NAMED: readonly VipError[] = ['off', 'wrong', 'banned', 'too_many', 'session', 'forbidden', 'invalid', 'size', 'reference', 'repeat', 'slow_down', 'server', ...CODE_ERRORS, 'not_verified', 'cooldown', ...QUIZ_ERRORS, ...DROP_ERRORS, ...INVITE_ERRORS];
 
 async function bodyOf(response: Response): Promise<Record<string, unknown>> {
   try {
@@ -381,6 +408,18 @@ export class VipApi {
   voteClaim(character: number, requestId: string): Promise<Answer<VoteClaimView>> {
     return this.post('/api/vote/claim', { character, requestId }, (b) => ({
       claimId: Number(b.claimId ?? 0), repeat: b.repeat === true, nextAt: String(b.nextAt ?? ''), waitSec: Math.max(0, Number(b.waitSec ?? 0) || 0),
+    }));
+  }
+
+  /** 2026-12-25 (Invite Friends): the session account's invite link, counts and open rewards. */
+  inviteStatus(): Promise<Answer<InviteStatusView>> {
+    return this.post('/api/invite/status', {}, readInviteStatus);
+  }
+
+  /** 2026-12-25 (Invite Friends): claims a reward for `character` (the playing character's id; null on the site: the mail chooses). */
+  inviteClaim(kind: InviteClaimKind, character: number | null, requestId: string): Promise<Answer<InviteClaimView>> {
+    return this.post('/api/invite/claim', { kind, ...(character === null ? {} : { character }), requestId }, (b) => ({
+      claimId: Number(b.claimId ?? 0), repeat: b.repeat === true,
     }));
   }
 

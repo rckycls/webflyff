@@ -2,7 +2,7 @@
 //
 // 1. the request: JSON (415), at most 1 KB (413), from the site's own Origin (403), an object whose fields are strings
 //    (400 invalid). Only account, password, email, website and ticket are read: `cash` or `authority` never reach the
-//    database;
+//    database. 2026-12-25 (Invite Friends): and an optional `ref`, an invite code; one that is not a code is as none;
 // 2. the address's attempts: 20 an hour (429 too_many);
 // 3. the ticket: signed, 3 s to 30 min old, used once (400 ticket);
 // 4. the trap field: filled, answer 201 as if made, make nothing (logged as a bot);
@@ -22,6 +22,7 @@ import type { PreregRule } from '@flyffweb/protocol';
 import type { AccountStore } from './accountStore';
 import type { WebConfig } from './config';
 import type { HourlyLimit } from './hourlyLimit';
+import { readCode } from './invite/inviteRules';
 import type { Logger } from './log';
 import type { RefusalLog } from './refusalLog';
 import type { SignUpBook } from './signUpBook';
@@ -36,6 +37,8 @@ export interface SignUpRequest {
   address: string; origin: string | undefined; contentType: string | undefined; body: Buffer;
   /** The browser's `fw_id` cookie, empty when it sent none. */
   browser: string;
+  /** 2026-12-25 (Invite Friends): the browser's `fw_inv` cookie (invite/inviteCookie.ts), empty when it sent none. */
+  inviteBrowser: string;
 }
 export interface SignUpDeps {
   config: WebConfig;
@@ -51,10 +54,15 @@ export interface SignUpDeps {
   signUps: SignUpBook;
   /** The pre-registration settings now (the `.env` file). */
   prereg: () => PreregRule;
+  /**
+   * 2026-12-25 (Invite Friends): links a new account to the inviter whose code the form's `ref` holds. Absent (the
+   * feature is not set up) or throwing, the sign-up's answer is the same.
+   */
+  invite?: (join: { newAccount: string; code: string; address: string; browser: string }) => Promise<void>;
 }
 
 const FIELDS = ['account', 'password', 'email', 'website', 'ticket'] as const;
-type Form = Record<(typeof FIELDS)[number], string>;
+type Form = Record<(typeof FIELDS)[number], string> & { /** The invite code (`ref`), when the form has one that looks like a code. */ ref?: string };
 
 /** A name as a log line can hold it: one word of printable ASCII, at most 32 characters, `-` for none. */
 function logName(account: string | undefined): string {
@@ -77,6 +85,9 @@ function readForm(body: Buffer): Form | undefined {
     if (typeof value !== 'string') return undefined;
     form[name] = value;
   }
+  // 2026-12-25 (Invite Friends): optional, and never a reason to refuse the form, whatever it holds
+  const ref = readCode((json as Record<string, unknown>).ref);
+  if (ref !== undefined) form.ref = ref;
   return form;
 }
 
@@ -146,6 +157,16 @@ export async function handleSignUp(req: SignUpRequest, deps: SignUpDeps): Promis
   if (made === 1) {
     const account = normalizeAccount(form.account);
     deps.signUps.keep({ time: new Date().toISOString(), account, ip: address, browser, prereg: prereg.on });
+    if (form.ref !== undefined && deps.invite !== undefined) {
+      // the account is made whatever comes of its invite link
+      try {
+        await deps.invite({ newAccount: account, code: form.ref, address, browser: req.inviteBrowser });
+      } catch (error) {
+        let message = String((error as Error)?.message ?? error).replace(/[\r\n]+/g, ' ');
+        for (const secret of [form.password, email, form.ticket]) if (secret !== '') message = message.split(secret).join('***');
+        deps.log.warn(`signup invite link failed for ${name}: ${message}`);
+      }
+    }
     return answer(201, { ok: true }, 'created');
   }
   giveBack();

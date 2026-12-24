@@ -8313,3 +8313,26 @@ button.hud-card-action:active:not(:disabled) > img { transform: scale(0.88); }
 .hud-badges .badge-label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
 .hud-badges .badge-foot { margin-top: 6px; color: #b9ac91; font: 500 10px Verdana, Geneva, Tahoma, sans-serif; }
 .hud-char-badges { position: absolute; padding: 2px 8px; color: #f3e7cc; background: linear-gradient(180deg, #5b3a14, #2a1806); border: 1px solid rgba(255, 200, 80, .55); border-radius: 4px; cursor: pointer; font: 700 11px Verdana, Geneva, Tahoma, sans-serif; }
+
+/* Invite Friends (2026-12-25): the Invite Friends window (world/invite/inviteWindow.ts), 400 x 338 in the Vote window's
+   V15 frame, with its silver word buttons and text colours (`.hud-vote`, above; the window carries both classes). */
+.hud-invite [data-control="WIDC_COPY"] { display: flex; align-items: center; }
+.hud-invite [data-control="WIDC_COPY"] .auto-word { width: 100%; }
+.hud-invite [data-control="WIDC_LINK"] input { font: 11px/14px Verdana, Tahoma, sans-serif; }
+.hud-invite .invite-share { display: flex; justify-content: space-around; align-items: flex-start; }
+.hud-invite .invite-share-button {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; width: 72px; padding: 2px 0 0; border: 0; background: none; cursor: pointer;
+}
+.hud-invite .invite-share-button svg { display: block; filter: drop-shadow(0 1px 1px #00000055); }
+.hud-invite .invite-share-button:active:not(:disabled) svg { transform: translateY(1px); }
+.hud-invite .invite-share-button:disabled { opacity: 0.45; cursor: default; }
+.hud-invite .invite-share-name { font: bold 10px/12px Verdana, Tahoma, sans-serif; color: #000000; }
+.hud-invite .invite-line { font: 12px/15px Verdana, Tahoma, sans-serif; color: #005d00; text-align: center; white-space: nowrap; overflow: hidden; }
+.hud-invite .invite-line[data-state="done"] { color: #5a5a5a; }
+.hud-invite .invite-row { display: flex; align-items: center; gap: 6px; }
+.hud-invite .invite-row-text { flex: 1; min-width: 0; font: 12px/15px Verdana, Tahoma, sans-serif; color: #000000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud-invite .invite-row .auto-word { min-width: 60px; }
+.hud-invite .invite-counts { font: 12px/15px Verdana, Tahoma, sans-serif; color: #000000; }
+.hud-invite .invite-note { overflow: hidden; font: 12px/15px Verdana, Tahoma, sans-serif; color: #2e70a9; text-align: center; }
+.hud-invite .invite-note:is([data-step="unreachable"], [data-step="session"]) { color: #c00000; }
+.hud-invite .invite-note:is([data-step="loading"], [data-step="off"]) { color: #5a5a5a; }
