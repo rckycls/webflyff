@@ -8,6 +8,8 @@ import { BadgeWindow } from './hud/badgeWindow'; // custom (owner 2026-12-21): t
 import { BadgeFeed, shownBadge } from './hud/worldBossMarksFeed';
 import type { TagBadge } from './hud/worldBossMarksFeed';
 import { BOSS_TIER_COLORS, BossStatsFeed, WorldBossStatsWindow, bossGiftText, bossNoticeText, isBossDataLine, parseBossCue, parseBossGift, parseBossNotice } from './hud/worldBossStats'; // custom (owner 2026-12-21): the World Boss
+import { BOSS_GO_COMMAND, WorldBossGoWindow, isBossGoLine, parseBossArrived } from './hud/worldBossGo'; // custom (owner 2026-12-25): the World Boss's Teleport button
+import type { BossArrival } from './hud/worldBossGo';
 import { BankHud } from './bank/bankHud';
 import { GuildBankHud } from './guildBank/guildBankHud';
 import { HousingHud } from './housing/housingHud'; // 2026-11-15 (housing)
@@ -1115,6 +1117,9 @@ export class WorldScreen {
   private clearBanner: ClearBanner | undefined;
   /** custom (owner 2026-12-21): the World Boss's Damage Stats window and the lines it is built from. */
   private bossStats: WorldBossStatsWindow | undefined;
+  private bossGo: WorldBossGoWindow | undefined; // custom (owner 2026-12-25)
+  /** The boss that is out (the World's line may come before the HUD is built). */
+  private bossArrival: BossArrival | null = null;
   private readonly bossStatsFeed = new BossStatsFeed();
   /** custom (owner 2026-12-21): the World Boss badges' website answer, and the Badges window that picks the one shown. */
   private readonly badgeFeed: BadgeFeed = new BadgeFeed({ onChange: () => { this.recolorTags(); this.badgeWindow?.refresh(); } });
@@ -1978,6 +1983,12 @@ export class WorldScreen {
       // addr" in blue; OnSystem (:12144-12158): TID_ADMIN_ANNOUNCE in the chat and as a caption
       if (value.type === 'serverText') {
         // custom (owner 2026-12-21): the World Boss's data lines (stats, gifts and prizes) are the window's and the chat's own design, never a green line
+        if (isBossGoLine(value.text)) { // custom (owner 2026-12-25): a boss is out, or dead or gone: the Teleport window
+          this.bossArrival = parseBossArrived(value.text);
+          if (this.bossArrival !== null) this.bossGo?.show(this.bossArrival);
+          else this.bossGo?.hide();
+          continue;
+        }
         if (isBossDataLine(value.text)) {
           const cue = parseBossCue(value.text);
           if (cue !== null) { this.views?.cue(cue); continue; }
@@ -4118,6 +4129,7 @@ export class WorldScreen {
       ...this.dungeonHud.elements, // custom (owner 2026-12-01)
       (this.clearBanner = new ClearBanner()).element, // custom (owner 2026-12-17)
       (this.bossStats = new WorldBossStatsWindow(this.hudArt!, () => this.entry.character.name)).element, // custom (owner 2026-12-21): the World Boss's stats
+      (this.bossGo = new WorldBossGoWindow(this.hudArt!, () => { try { this.session.sendChat('nearby', BOSS_GO_COMMAND, ''); } catch { /* never: plain letters */ } })).element, // custom (owner 2026-12-25)
       ...this.arenaSix().windowElements, // custom (owner 2026-12-17): the Arena 6v6 window and popups
       this.advanceAssistWindow.frame.element, // custom (owner 2026-12-02)
       this.assistCostConfirm.element, // custom (owner 2026-12-08): over the Assist window
@@ -8989,6 +9001,8 @@ this.follow(world, stage);
     this.clearBanner = undefined;
     this.bossStats?.dispose(); // custom (owner 2026-12-21)
     this.bossStats = undefined;
+    this.bossGo?.dispose(); // custom (owner 2026-12-25)
+    this.bossGo = undefined;
     this.dungeonHud = undefined;
     // custom (owner 2026-12-02): the Advance Assist window goes with the world (the next one makes it again); the Assist stays
     this.advanceAssistWindow?.dispose();

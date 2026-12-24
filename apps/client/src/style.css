@@ -8289,6 +8289,12 @@ button.hud-card-action:active:not(:disabled) > img { transform: scale(0.88); }
 .hud-wb-name { overflow: hidden; text-overflow: ellipsis; }
 .hud-wb-stats[data-collapsed] :is(.hud-wb-cols, .hud-wb-list, .hud-wb-mine) { display: none; }
 .hud-wb-mine { height: 16px; padding: 2px 9px 0; color: #0000ff; font-weight: bold; white-space: nowrap; }
+/* custom (owner 2026-12-25): the World Boss's Teleport window (hud/worldBossGo.ts) */
+.hud-wb-go .hud-window-body { color: #000; font: 11px/13px Verdana, Tahoma, sans-serif; }
+.hud-wb-go-title, .hud-wb-go-where { position: absolute; left: 4px; right: 4px; height: 13px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud-wb-go-title { top: 4px; font-weight: bold; color: #000080; }
+.hud-wb-go-where { top: 18px; }
+.hud-wb-go .hud-word-button { position: absolute; }
 
 /* custom (owner 2026-12-21): the Badges window (hud/badgeWindow.ts) */
 .hud-badges .badge-list { display: flex; flex-direction: column; gap: 4px; }
