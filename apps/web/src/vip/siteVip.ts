@@ -28,6 +28,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { hashPassword, normalizeAccount } from '@flyffweb/protocol';
 import type { SessionBook } from '../admin/sessions';
 import type { CodeRoutes } from '../codes/siteCodes';
+import type { InviteRoutes } from '../invite/siteInvite';
 import type { VoteRoutes } from '../vote/siteVote';
 import type { QuizRoutes } from '../quiz/siteQuiz';
 import type { DropRoutes } from '../vipdrops/siteDrops';
@@ -67,6 +68,8 @@ export interface SiteVipDeps {
   codes?: CodeRoutes;
   /** 2026-11-26 (GTOP100 daily vote): `/api/vote/status|claim` on the session (vote/siteVote.ts); absent: 503 off. */
   vote?: VoteRoutes;
+  /** 2026-12-25 (Invite Friends): `/api/invite/status|claim` on the session (invite/siteInvite.ts); absent: 503 off. */
+  invite?: InviteRoutes;
   /** 2026-11-28 (Quiz Event): `/api/quiz/me|join|answer` on the session (quiz/siteQuiz.ts); absent: 503 off. */
   quiz?: QuizRoutes;
   /** custom (owner 2026-12-23, VIP Drops): `/api/vipdrops/state|claim|gm` on the session (vipdrops/siteDrops.ts); absent: 503 off. */
@@ -374,6 +377,16 @@ export function siteVipRoutes(deps: SiteVipDeps): (req: IncomingMessage, res: Se
       const session = postSession(req, res);
       if (session === undefined) return true;
       return deps.vote(req, res, path, address, session.user);
+    }
+    if (path === '/api/invite/status' || path === '/api/invite/claim') {
+      // 2026-12-25 (Invite Friends): off without it; else on the session, checked from the headers first
+      if (deps.invite === undefined) {
+        refuseUnread(req, res, 503, { error: 'off' });
+        return true;
+      }
+      const session = postSession(req, res);
+      if (session === undefined) return true;
+      return deps.invite(req, res, path, address, session.user);
     }
     if (path.startsWith('/api/vipdrops/')) {
       // custom (owner 2026-12-23, VIP Drops): off without them; else on the session, checked from the headers first

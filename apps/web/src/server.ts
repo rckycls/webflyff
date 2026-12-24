@@ -12,6 +12,7 @@
 // - `/api/codes/*` (2026-11-20, redeem codes): through Support / VIP's routes, on the player's session (codes/siteCodes.ts);
 // - `POST /api/vote/gtop100` (2026-11-26, GTOP100 daily vote): GTOP100's pingback, no session (vote/pingback.ts), or
 //   `503 {error:'off'}` without it; `/api/vote/status|claim` through Support / VIP's routes (vote/siteVote.ts);
+// - `/api/invite/status|claim` (2026-12-25, Invite Friends): through Support / VIP's routes (invite/siteInvite.ts);
 // - anything else: `404 {error:'not_found'}`.
 //
 // Every answer is JSON with `Cache-Control: no-store`, and no CORS headers: only the site's own pages may call it.
@@ -181,7 +182,7 @@ export function createWebServer(deps: WebServerDeps): Server {
     }
     if (path.startsWith('/api/account/') || path === '/api/vip' || path.startsWith('/api/vip/') || path === '/api/autoplay' || path.startsWith('/api/autoplay/')
       || path.startsWith('/api/codes/') || path.startsWith('/api/vote/') || path.startsWith('/api/quiz/')
-      || path.startsWith('/api/vipdrops/')) {
+      || path.startsWith('/api/vipdrops/') || path.startsWith('/api/invite/')) {
       if (deps.vip === undefined) {
         send(res, 503, { error: 'off' });
         return;
