@@ -7,7 +7,8 @@ export type SignUpError =
 /** `max`: with `prereg_limit`, the accounts one connection or browser may make during pre-registration. */
 export type SignUpAnswer = { ok: true } | { ok: false; error: SignUpError; field?: SignUpField; max?: number };
 
-export interface SignUpRequestBody { account: string; password: string; email: string; website: string; ticket: string }
+/** `ref` (2026-12-25, Invite Friends): the invite code this browser kept from an invite link (inviteRef.ts), when it has one. */
+export interface SignUpRequestBody { account: string; password: string; email: string; website: string; ticket: string; ref?: string }
 
 /** The errors the service names in its body; any other answer is `server`. */
 const NAMED: readonly SignUpError[] = ['invalid', 'taken', 'too_many', 'paused', 'prereg_limit', 'ticket', 'forbidden', 'server'];

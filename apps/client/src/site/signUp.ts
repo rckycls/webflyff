@@ -6,6 +6,7 @@ import type { SignUpField, SignUpProblem } from '@flyffweb/protocol';
 import { pageSessionStorage, putSignUpAccount } from './handoff';
 import { footer, pageHead, topBar } from './chrome';
 import { el, showLobbyArt, siteRoot } from './page';
+import { refStorage, storedRef } from './inviteRef';
 import { preregLimitText, SignUpApi } from './signUpApi';
 import type { SignUpAnswer } from './signUpApi';
 import './site.css';
@@ -166,7 +167,9 @@ form.addEventListener('submit', (event) => {
       progress.textContent = 'Sending…';
       await sleep(wait);
     }
-    return api.send({ account, password: values.password, email: values.email, website: website.value, ticket: held.value });
+    // 2026-12-25 (Invite Friends): the invite code of the link this browser came by, if any (inviteRef.ts)
+    const ref = storedRef(refStorage(), Date.now());
+    return api.send({ account, password: values.password, email: values.email, website: website.value, ticket: held.value, ...(ref === '' ? {} : { ref }) });
   };
   void (async () => {
     try {

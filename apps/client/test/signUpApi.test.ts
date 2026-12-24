@@ -55,3 +55,13 @@ it('words the pre-registration cap with its number, or without one', () => {
   expect(preregLimitText(1)).toBe('This internet connection or browser already has 1 account, the most allowed during pre-registration.');
   expect(preregLimitText(undefined)).toBe('This internet connection or browser already has the most accounts allowed during pre-registration.');
 });
+
+// 2026-12-25 (Invite Friends): the form's optional invite code
+it('sends the invite code with the form, and no ref key without one', async () => {
+  const withRef = answering(201, { ok: true });
+  await new SignUpApi(withRef as unknown as typeof fetch).send({ ...form, ref: 'K7M2QX' });
+  expect(JSON.parse(String(withRef.mock.calls[0]![1]?.body))).toEqual({ ...form, ref: 'K7M2QX' });
+  const without = answering(201, { ok: true });
+  await new SignUpApi(without as unknown as typeof fetch).send(form);
+  expect('ref' in JSON.parse(String(without.mock.calls[0]![1]?.body))).toBe(false);
+});
