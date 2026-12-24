@@ -3,7 +3,7 @@
 // ItemBillingNo 'ADMIN<audit id>'; only those can be cancelled, and not while the character is in the game.
 
 import type { HttpAnswer } from '../../signUpHandler';
-import type { ActionHandler } from '../adminServer';
+import type { ActionHandler, AdminDeps } from '../adminServer';
 import { runAudited } from '../audit';
 import { searchItems } from '../itemCatalog';
 import { characterEditsOpen } from '../serverState';
@@ -89,7 +89,121 @@ const cancel: ActionHandler = async (body, ctx, deps) => {
   });
 };
 
+// 2026-12-25: one item or penya to many characters at once (an event prize, an apology) ---------------------------
+export const MANY_MAX = 500;
+const VIP_LETTERS = ['A', 'B', 'C', 'E'];
+interface Recipient { idPlayer: string; name: string; account: string }
+type Body = Record<string, unknown>;
+
+/**
+ * Who a send to many goes to. `names`: the characters named (one a line or comma); `online`: every player in the game
+ * now (no bots); `vip`: the highest-level character of each VIP account (`vipLevel` 1-4, or 0 for every VIP).
+ */
+async function recipients(deps: AdminDeps, body: Body): Promise<{ rows: Recipient[]; missing: string[] } | { problem: string }> {
+  const pick = (c: { idPlayer: string; name: string; account: string }): Recipient => ({ idPlayer: c.idPlayer, name: c.name, account: c.account });
+  if (body.target === 'online') {
+    const online = await deps.store.onlineCharacters();
+    return { rows: online.filter((c) => c.counted !== false && !c.deleted).map(pick), missing: [] };
+  }
+  if (body.target === 'vip') {
+    if (deps.vip === undefined) return { problem: 'Support / VIP is off.' };
+    const level = intField(body, 'vipLevel', 0, VIP_LETTERS.length);
+    if (level === undefined) return { problem: 'Pick a VIP tier.' };
+    const accounts = (await deps.vip.store.letterAccounts()).filter((a) => level === 0 || VIP_LETTERS.indexOf(a.letter) + 1 === level);
+    if (accounts.length > MANY_MAX) return { problem: `That is ${accounts.length} accounts: ${MANY_MAX} at most in one send.` };
+    const rows: Recipient[] = [], missing: string[] = [];
+    for (const a of accounts) {
+      const best = (await deps.store.searchCharacters({ account: a.account })).filter((c) => !c.deleted).sort((x, y) => y.level - x.level)[0];
+      if (best === undefined) missing.push(a.account);
+      else rows.push(pick(best));
+    }
+    return { rows, missing };
+  }
+  if (body.target === 'names') {
+    const names = [...new Set((typeof body.names === 'string' ? body.names : '').split(/[\r\n,;]+/).map((n) => n.trim()).filter((n) => n !== ''))];
+    if (names.length === 0) return { problem: 'Enter at least one character name.' };
+    if (names.length > MANY_MAX || names.some((n) => n.length > 32)) return { problem: `Enter ${MANY_MAX} names at most.` };
+    const rows: Recipient[] = [], missing: string[] = [];
+    for (const name of names) {
+      const found = (await deps.store.searchCharacters({ name })).find((c) => !c.deleted && c.name.toLowerCase() === name.toLowerCase());
+      if (found === undefined) missing.push(name);
+      else if (!rows.some((r) => r.idPlayer === found.idPlayer)) rows.push(pick(found));
+    }
+    return { rows, missing };
+  }
+  return { problem: 'Pick who it goes to.' };
+}
+
+/** What a send to many sends: an item of the list with its count and upgrade, or penya. */
+function manyGift(deps: AdminDeps, body: Body): { item: string; label: string; count: number; upgrade: number } | { field: string; message: string } {
+  if (body.kind === 'penya') {
+    const amount = intField(body, 'amount', 1, MAX_PANEL_GOLD);
+    if (amount === undefined) return { field: 'amount', message: `Send 1 to ${MAX_PANEL_GOLD.toLocaleString('en-US')} penya.` };
+    return { item: 'penya', label: 'penya', count: amount, upgrade: 0 };
+  }
+  const itemId = intField(body, 'itemId', 1, 2_147_483_647);
+  const found = itemId === undefined ? undefined : deps.catalog.find((i) => i.id === itemId);
+  if (found === undefined) return { field: 'itemId', message: 'Pick an item from the list.' };
+  const count = intField(body, 'count', 1, found.packMax);
+  if (count === undefined) return { field: 'count', message: `The count must be 1 to ${found.packMax} for ${found.name}.` };
+  const upgrade = intField(body, 'upgrade', 0, found.upgradable ? MAX_UPGRADE : 0);
+  if (upgrade === undefined) return { field: 'upgrade', message: found.upgradable ? `The upgrade must be +0 to +${MAX_UPGRADE}.` : `${found.name} cannot be upgraded.` };
+  return { item: String(found.id), label: found.name, count, upgrade };
+}
+
+/** Who a send to many would reach: nothing is sent. */
+const manyPreview: ActionHandler = async (body, _ctx, deps) => {
+  const who = await recipients(deps, body);
+  if ('problem' in who) return invalid('target', who.problem);
+  return reply(200, { count: who.rows.length, rows: who.rows.slice(0, MANY_MAX), missing: who.missing, tooMany: who.rows.length > MANY_MAX });
+};
+
+/**
+ * Sends it to each of them: one Log row for the whole send, every delivery marked with that row's number (so each can
+ * be cancelled from its character's Send list). `expect` is the count the admin saw in the preview: a different count
+ * now sends nothing. Penya skips a character it would lift over the panel's ceiling.
+ */
+const many: ActionHandler = async (body, ctx, deps) => {
+  const gift = manyGift(deps, body);
+  if ('field' in gift) return invalid(gift.field, gift.message);
+  const who = await recipients(deps, body);
+  if ('problem' in who) return invalid('target', who.problem);
+  if (who.rows.length === 0) return invalid('target', 'Nobody to send to.');
+  if (who.rows.length > MANY_MAX) return invalid('target', `That is ${who.rows.length} characters: ${MANY_MAX} at most in one send.`);
+  if (intField(body, 'expect', 1, MANY_MAX) !== who.rows.length) {
+    return reply(409, { error: 'refused', message: `The list changed: it is ${who.rows.length} characters now. Look at the list again, then send.` });
+  }
+  return runAudited(deps, ctx, {
+    action: 'sends.many',
+    before: { target: body.target, ...(body.target === 'vip' ? { vipLevel: body.vipLevel } : {}), item: gift.label, count: gift.count, upgrade: gift.upgrade, characters: who.rows.length },
+  }, async (auditId) => {
+    let sent = 0;
+    const skipped: string[] = [];
+    try {
+      for (const r of who.rows) {
+        if (gift.item === 'penya') {
+          const character = await deps.store.getCharacter(r.idPlayer);
+          const pending = (await deps.store.pendingSends(r.idPlayer)).filter((s) => s.item.toLowerCase() === 'penya').reduce((sum, s) => sum + s.count, 0);
+          if (character === undefined || character.gold + pending + gift.count > MAX_PANEL_GOLD) { skipped.push(r.name); continue; }
+        }
+        await deps.store.sendItem(r.idPlayer, gift.item, gift.count, gift.upgrade, `ADMIN${auditId}`);
+        sent += 1;
+      }
+    } catch (error) {
+      // stopped half way: say how far it got, so the admin does not send the whole list twice
+      deps.log.warn(`admin: sends.many stopped after ${sent} of ${who.rows.length}: ${String((error as Error)?.message ?? error).replace(/[\r\n]+/g, ' ')}`);
+      return {
+        answer: reply(500, { error: 'server', message: `It stopped after ${sent} of ${who.rows.length}: ${sent} were sent. Check the Log before sending again.` }),
+        result: 'failed', after: { sent, of: who.rows.length },
+      };
+    }
+    return { answer: okReply({ sent, skipped }), result: 'ok', after: { sent, skipped: skipped.slice(0, 20), firstNames: who.rows.slice(0, 20).map((r) => r.name) } };
+  });
+};
+
 export const SEND_ACTIONS = {
+  'sends.manyPreview': manyPreview,
+  'sends.many': many,
   'items.search': itemsSearch,
   'sends.list': list,
   'sends.item': item,

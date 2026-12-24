@@ -1,9 +1,16 @@
 // The admin panel page: the login box, the sidebar of tabs, and the links between tabs. Each tab is its own module in
 // js/. On a phone (below 1000 px) the sidebar slides in from the menu button and closes when a tab is picked.
+// 2026-12-25: each tab has its own address (#accounts, #characters/0000003), so a reload stays where it was and the
+// browser's Back works; the top bar's search box jumps to an account or a character from any tab.
 
 import { accountsTab } from './js/accounts.js';
 import { botsTab } from './js/bots.js';
 import { charactersTab } from './js/characters.js';
+import { codesTab } from './js/codes.js';
+import { economyTab } from './js/economy.js';
+import { reportsTab } from './js/reports.js';
+import { trailTab } from './js/trail.js';
+import { watchTab } from './js/watch.js';
 import { eventGmTab } from './js/eventgm.js';
 import { icon, placeIcons } from './js/icons.js';
 import { logTab } from './js/log.js';
@@ -11,7 +18,8 @@ import { sendTab } from './js/send.js';
 import { statusTab } from './js/status.js';
 import { quizTab } from './js/quiz.js';
 import { vipTab } from './js/vip.js';
-import { api, el, onSessionLost, setSession } from './js/ui.js';
+import { finder } from './js/finder.js';
+import { api, badgePlace, el, onSessionLost, setSession } from './js/ui.js';
 
 const sidebar = /** @type {HTMLElement} */ (document.querySelector('.sidebar'));
 const page = /** @type {HTMLElement} */ (document.querySelector('.page'));
@@ -28,7 +36,7 @@ const loginMessage = /** @type {HTMLElement} */ (form.querySelector('.message'))
 
 placeIcons();
 
-/** @type {{ name: string, tab: { node: HTMLElement, show(): void, hide?(): void }, button: HTMLButtonElement }[]} */
+/** @type {{ name: string, slug: string, tab: { node: HTMLElement, show(): void, hide?(): void, openDetail?(id: string): void, closeDetail?(): void }, button: HTMLButtonElement }[]} */
 const tabs = [];
 let current = -1;
 
@@ -37,13 +45,23 @@ const nav = {
   openAccount: (account) => { select('Accounts'); byName('Accounts').openAccount(account); },
   openCharacter: (idPlayer) => { select('Characters'); byName('Characters').openCharacter(idPlayer); },
   sendTo: (character) => { select('Send'); byName('Send').pick(character); },
+  openTab: (name) => select(name),
+  /** 2026-12-25: the Trail tab on a character (`{ idPlayer }`) or an item (`{ itemId }`). */
+  openTrail: (what) => { select('Trail'); byName('Trail').follow(what); },
+  /** A tab says what it shows (an account, a character, or '' for none): the address follows. */
+  detail: (name, id) => {
+    const hash = `#${slugOf(name)}${id === '' ? '' : `/${encodeURIComponent(id)}`}`;
+    if (tabs[current]?.name === name && location.hash !== hash) history.pushState(null, '', hash);
+  },
 };
+
+const slugOf = (name) => name.toLowerCase().replace(/\s+/g, '-');
 
 /** The tabs, in the sidebar's groups, with their icons. */
 const GROUPS = [
-  { title: 'Overview', tabs: [['Status', 'status', statusTab], ['Bots', 'bot', botsTab]] },
-  { title: 'Manage', tabs: [['Accounts', 'user', accountsTab], ['Characters', 'characters', charactersTab], ['Send', 'send', sendTab], ['VIP', 'vip', vipTab], ['Quiz', 'quiz', quizTab]] },
-  { title: 'Records', tabs: [['Log', 'log', logTab], ['Event GM', 'eventgm', eventGmTab]] },
+  { title: 'Overview', tabs: [['Status', 'status', statusTab], ['Watch', 'eye', watchTab], ['Bots', 'bot', botsTab]] },
+  { title: 'Manage', tabs: [['Accounts', 'user', accountsTab], ['Characters', 'characters', charactersTab], ['Send', 'send', sendTab], ['VIP', 'vip', vipTab], ['Codes', 'ticket', codesTab], ['Quiz', 'quiz', quizTab]] },
+  { title: 'Records', tabs: [['Economy', 'coins', economyTab], ['Reports', 'chart', reportsTab], ['Trail', 'trail', trailTab], ['Log', 'log', logTab], ['Event GM', 'eventgm', eventGmTab]] },
 ];
 
 /** @type {Record<string, any>} */
@@ -57,10 +75,11 @@ function setMenu(open) {
   menuButton.setAttribute('aria-expanded', String(open));
 }
 
-function select(name) {
+function select(name, push = true) {
   setMenu(false);
   const index = tabs.findIndex((t) => t.name === name);
   if (index === current) return;
+  if (push && location.hash.slice(1).split('/')[0] !== tabs[index].slug) history.pushState(null, '', `#${tabs[index].slug}`);
   if (current >= 0) {
     tabs[current].tab.node.hidden = true;
     tabs[current].button.removeAttribute('aria-current');
@@ -79,13 +98,28 @@ for (const group of GROUPS) {
   for (const [name, iconName, make] of group.tabs) {
     const tab = make(nav);
     built[name] = tab;
-    const button = /** @type {HTMLButtonElement} */ (el('button', { type: 'button', onclick: () => select(name) }, icon(iconName), el('span', { text: name })));
+    // the badge is a count of what waits in the tab; it is not part of the button's name
+    const badge = el('span', { class: 'badge', hidden: true, 'aria-hidden': 'true' });
+    badgePlace(name, badge);
+    const button = /** @type {HTMLButtonElement} */ (el('button', { type: 'button', onclick: () => { tab.closeDetail?.(); select(name); nav.detail(name, ''); } }, icon(iconName), el('span', { text: name }), badge));
     tabsNav.append(button);
     tab.node.hidden = true;
     sections.append(tab.node);
-    tabs.push({ name, tab, button });
+    tabs.push({ name, slug: slugOf(name), tab, button });
   }
 }
+
+/** Shows what the address names: a tab, and the account or character open in it. */
+function route() {
+  const [slug, id] = location.hash.slice(1).split('/');
+  const entry = tabs.find((t) => t.slug === slug) ?? tabs[0];
+  select(entry.name, false);
+  if (id) entry.tab.openDetail?.(decodeURIComponent(id));
+  else entry.tab.closeDetail?.();
+}
+window.addEventListener('popstate', () => { if (started) route(); });
+
+finder(nav);
 
 menuButton.addEventListener('click', () => setMenu(!document.body.classList.contains('menu-open')));
 backdrop.addEventListener('click', () => setMenu(false));
@@ -102,7 +136,7 @@ function loggedIn(user, csrf) {
   form.reset();
   if (!started) {
     started = true;
-    select('Status');
+    route();
   }
 }
 

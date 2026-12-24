@@ -4,7 +4,7 @@
 // Code). The list shows each code, what it gives, its uses and its state; turn a code off or on, change its name or
 // end time, copy or download its codes, and see who used it. What a code gives never changes after it is made.
 
-import { api, busy, el, fill, messageLine, timeText } from './ui.js';
+import { api, busy, el, fill, hint, messageLine, timeText } from './ui.js';
 
 const KIND_NAMES = { E: 'Everyone', L: 'Only these accounts', K: 'One-use codes' };
 const STATE_NAMES = { on: 'On', off: 'Off', expired: 'Expired', used_up: 'Used up' };
@@ -90,6 +90,15 @@ function makeForm(onMade) {
   const vipLevel = el('select', { 'aria-label': 'VIP level' }, el('option', { value: '0', text: 'No VIP' }), [1, 2, 3, 4].map((n) => el('option', { value: String(n), text: `VIP ${n}` })));
   const vipDays = el('input', { type: 'number', min: '1', max: '366', value: '7', 'aria-label': 'VIP days' });
   const items = [1, 2, 3, 4, 5, 6].map((n) => itemRow(n, message));
+  // 2026-12-25: one item row to start with; "Add an item" shows the next (6 at most), so the form is short
+  let shown = 1;
+  const addItem = el('button', { type: 'button', class: 'quiet', text: 'Add an item' });
+  const showItems = () => {
+    for (const [i, item] of items.entries()) item.node.hidden = i >= shown;
+    addItem.hidden = shown >= items.length;
+  };
+  addItem.addEventListener('click', () => { shown = Math.min(items.length, shown + 1); showItems(); });
+  showItems();
   const kind = el('select', { 'aria-label': 'Who can use it' }, Object.entries(KIND_NAMES).map(([value, text]) => el('option', { value, text })));
   const maxUses = el('input', { type: 'number', min: '1', max: '100000', placeholder: 'no cap', 'aria-label': 'Most uses' });
   const word = el('input', { maxlength: '40', autocomplete: 'off', placeholder: 'random', 'aria-label': 'Your own word' });
@@ -129,12 +138,13 @@ function makeForm(onMade) {
   showKind();
   const go = el('button', { type: 'submit', text: 'Make' });
   const form = el('form', { class: 'card' },
-    el('h3', { text: 'Make a code' }),
-    el('p', { class: 'small', text: 'Players type it in the game: Start → Events → Redeem Code. Items arrive by in-game mail and go into the bag. A code never takes days from a higher VIP: it is refused until that VIP ends. One use per account.' }),
+    el('div', { class: 'row' }, el('h3', { text: 'Make a code' }),
+      hint('Players type it in the game: Start → Events → Redeem Code. Items arrive by in-game mail and go into the bag. A code never takes days from a higher VIP: it is refused until that VIP ends. One use per account.')),
     el('label', {}, 'Name ', label),
     el('div', { class: 'row' }, el('label', {}, 'VIP ', vipLevel), daysRow),
     el('div', { class: 'table-box' }, el('table', {}, el('thead', {}, el('tr', {}, ['', 'Item (optional)', 'Count'].map((h) => el('th', { text: h })))),
       el('tbody', {}, items.map((i) => i.node)))),
+    el('p', {}, addItem),
     el('label', {}, bound, ' Bound (can\'t trade): the items can\'t be traded, dropped, mailed, sold in a private shop or put in the guild bank'),
     el('div', { class: 'row' }, el('label', {}, 'Who ', kind), ' ', capRow, wordRow, countRow),
     accountsRow,
@@ -253,6 +263,12 @@ function codeCard(code, reload, discordOn) {
     el('p', { class: 'small', text: `${KIND_NAMES[code.kind]}${code.firstKey ? ` · ${code.firstKey}` : ''} · ${givesText(code)} · ${usesText(code)} · ends ${timeText(code.expiresAt)} · made by ${code.createdBy}` }),
     el('div', { class: 'row' }, el('label', {}, 'Name ', label), el('label', {}, ' Ends ', expiresAt), ' ', save, ' ', toggle, ' ', keys, ' ', uses, post ? ' ' : null, post),
     message.node, more);
+}
+
+/** 2026-12-25: Codes is its own tab in the menu (it was the 7th view inside VIP). */
+export function codesTab() {
+  const view = codesView();
+  return { node: el('section', { 'aria-label': 'Codes' }, el('h2', { text: 'Codes' }), view.node), show() { void view.show(); } };
 }
 
 export function codesView() {

@@ -5,7 +5,7 @@
 
 import { pagedList } from './pages.js';
 import { lockLine } from './status.js';
-import { api, authorityName, busy, confirmBox, el, fill, isPlayerLevel, levelSelect, messageLine, numberText, onStale, table, timeText } from './ui.js';
+import { api, authorityName, busy, chips, confirmBox, drawer, el, hint, isPlayerLevel, jobName, levelSelect, messageLine, numberText, onStale, rankTag, stateTag, table, timeText } from './ui.js';
 
 function field(label, input) {
   return el('label', {}, label, input);
@@ -23,27 +23,30 @@ export function charactersTab(nav) {
   const findButton = el('button', { type: 'submit', text: 'Find' });
   const allButton = el('button', { type: 'button', class: 'quiet', text: 'Show all' });
   const findMessage = messageLine();
-  const view = el('div');
+  // 2026-12-25: quick filters
+  const show = chips([['', 'All'], ['online', 'Online'], ['staff', 'Staff'], ['deleted', 'Deleted']], () => { find().catch((error) => findMessage.problem(error.message)); });
+  // 2026-12-25: the character opens in a panel beside the list (it was below it, off the screen)
+  const view = drawer('Character', () => nav.detail('Characters', ''));
   const searchForm = el('form', { class: 'row' }, field('Find', query), field('By', by), findButton, allButton);
 
   const list = pagedList({
     kind: 'characters',
     action: 'characters.page',
-    columns: ['Name', 'Account', 'Level', 'Own level', 'Slot', 'State'],
-    cells: (c) => [c.name, c.account, String(c.level), authorityName(c.authority), String(c.slot), c.deleted ? 'deleted' : c.online ? 'online' : 'offline'],
+    columns: ['Name', 'Account', 'Lv', 'Job', 'Rank', 'State'],
+    cells: (c) => [c.name, c.account, String(c.level), jobName(c.job), rankTag(c.authority), stateTag(c)],
     onRow: (c) => { open(c.idPlayer).catch((error) => findMessage.problem(error.message)); },
     onError: (error) => findMessage.problem(error.message),
   });
   onStale((stale) => list.stale(stale));
 
   const node = el('section', { 'aria-label': 'Characters' }, el('h2', { text: 'Characters' }),
-    el('div', { class: 'card' }, searchForm, findMessage.node, list.node), view);
+    el('div', { class: 'card' }, searchForm, show.node, findMessage.node, list.node), view.node);
 
   /** The filter typed: nothing typed shows every character. */
   async function find() {
     findMessage.clear();
     const text = query.value.trim();
-    await list.find(text === '' ? {} : { [by.value]: text });
+    await list.find({ ...(text === '' ? {} : { [by.value]: text }), ...(show.value === '' ? {} : { show: show.value }) });
   }
 
   searchForm.addEventListener('submit', (event) => {
@@ -80,14 +83,16 @@ export function charactersTab(nav) {
 
     const pendingRows = pending.map((p) => [p.name ?? `item ${p.item}`, numberText(p.count), p.upgrade > 0 ? `+${p.upgrade}` : '', timeText(p.received), p.byPanel ? 'panel' : 'game']);
 
-    fill(view, el('div', { class: 'card' },
+    nav.detail('Characters', idPlayer);
+    view.open(el('div', { class: 'card' },
       el('h3', { text: `${c.name} (${c.idPlayer})` }),
+      el('div', { class: 'row' }, el('button', { type: 'button', class: 'quiet', text: 'Trades and item log', onclick: () => nav.openTrail({ idPlayer: c.idPlayer }) })),
       lockLine(editsOpen, status.lockSeen),
       el('dl', { class: 'facts' },
         el('dt', { text: 'Account' }), el('dd', {}, el('a', { href: '#', text: c.account, onclick: (e) => { e.preventDefault(); nav.openAccount(c.account); } })),
-        el('dt', { text: 'Level' }), el('dd', { text: String(c.level) }),
-        el('dt', { text: 'Job' }), el('dd', { text: String(c.job) }),
-        el('dt', { text: 'Own level' }), el('dd', { class: 'level', text: authorityName(c.authority) }),
+        el('dt', { text: 'Game level' }), el('dd', { text: String(c.level) }),
+        el('dt', { text: 'Job' }), el('dd', { text: jobName(c.job) }),
+        el('dt', { text: 'Rank' }), el('dd', { class: 'level', text: authorityName(c.authority) }),
         el('dt', { text: 'Plays as' }), el('dd', { class: 'plays-as', text: accountCounts ? `${authorityName(gameAuthority)}, the account's level` : authorityName(gameAuthority) }),
         el('dt', { text: 'Penya' }), el('dd', { text: numberText(c.gold) }),
         el('dt', { text: 'Where' }), el('dd', { text: `world ${c.worldId} at ${Math.round(c.x)}, ${Math.round(c.y)}, ${Math.round(c.z)}` }),
@@ -97,13 +102,13 @@ export function charactersTab(nav) {
         el('dt', { text: 'State' }), el('dd', { text: c.deleted ? 'deleted' : c.online ? (status.stale ? 'online flag set (stale while the World is down)' : 'online') : 'offline' }),
         el('dt', { text: 'Guild' }), el('dd', { text: c.inGuild ? 'in a guild' : 'none' })),
       el('h3', { text: 'Change' }),
-      el('div', { class: 'row' }, field('Own level', level), edit('Set character level', async () => {
+      el('div', { class: 'row' }, field('Rank', level), edit('Set character rank', async () => {
         if (!confirmBox(`Make ${c.name} ${authorityName(level.value)}? It takes effect the next time ${c.name} enters the game.`)) return false;
         return api('characters.authority', { idPlayer, authority: level.value }, { write: true });
-      }, undefined, true)),
-      el('p', { class: 'small', text: accountCounts
+      }, undefined, true),
+      hint(accountCounts
         ? `The account is ${authorityName(accountAuthority)}: its level counts in the game, and the game copies it onto this character at each login. Set the account's level to change it.`
-        : 'This level counts in the game while the account is Player or VIP. The servers can keep running.' }),
+        : 'This rank counts in the game while the account is Player or VIP. The servers can keep running.')),
       el('div', { class: 'row' }, field('Name', name), edit('Rename', () => api('characters.rename', { idPlayer, name: name.value }, { write: true }))),
       el('div', { class: 'row' }, field('Penya', gold), edit('Set penya', () => api('characters.gold', { idPlayer, gold: Number(gold.value) }, { write: true }))),
       el('div', { class: 'row' },
@@ -131,5 +136,7 @@ export function charactersTab(nav) {
     openCharacter(idPlayer) {
       open(idPlayer).catch((error) => findMessage.problem(error.message));
     },
+    openDetail(idPlayer) { open(idPlayer).catch((error) => findMessage.problem(error.message)); },
+    closeDetail() { view.close(); },
   };
 }

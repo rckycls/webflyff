@@ -40,7 +40,14 @@ export interface LogRow {
   after: string;
 }
 
-export interface LogFilter { beforeId?: number; account?: string; characterName?: string; action?: string }
+/** `from` / `to` (2026-12-25): ISO times, the rows from `from` until just before `to`. */
+export interface LogFilter { beforeId?: number; account?: string; characterName?: string; action?: string; from?: string; to?: string }
+
+/** The lists' quick filters (2026-12-25). */
+export type AccountShow = 'banned' | 'staff' | 'vip';
+export type CharacterShow = 'online' | 'staff' | 'deleted';
+export const ACCOUNT_SHOWS: readonly AccountShow[] = ['banned', 'staff', 'vip'];
+export const CHARACTER_SHOWS: readonly CharacterShow[] = ['online', 'staff', 'deleted'];
 
 export interface AccountRow {
   /** As stored (the login lower-cases what players type; old accounts can hold capitals). */
@@ -98,6 +105,9 @@ export interface PendingSend {
   byPanel: boolean;
 }
 
+import type { BigTrade, CharacterTrade, ItemLogLine, ItemTrade, SharedAddress } from './trail';
+import type { DayCount, Economy, ItemHolderRaw, LoginHistory, LoginStats } from './insights';
+
 export interface EventGmCharacter { idPlayer: string; name: string; account: string }
 
 export interface AdminStore {
@@ -110,7 +120,7 @@ export interface AdminStore {
   /** Account name prefix, or an exact email; 50 rows. */
   searchAccounts(q: { account?: string; email?: string }): Promise<AccountRow[]>;
   /** Every account, or those of a name prefix or an exact email, by name: `count` rows from `offset`, and how many in all. */
-  accountPage(q: { account?: string; email?: string }, offset: number, count: number): Promise<Page<AccountRow>>;
+  accountPage(q: { account?: string; email?: string; show?: AccountShow }, offset: number, count: number): Promise<Page<AccountRow>>;
   /** Case-insensitive; returns the name as stored. */
   getAccount(account: string): Promise<AccountRow | undefined>;
   /** usp_CreateNewAccount: 1 made, 0 taken, -1 error. */
@@ -132,7 +142,7 @@ export interface AdminStore {
   /** Name prefix, or an exact account; 50 rows. */
   searchCharacters(q: { name?: string; account?: string }): Promise<CharacterRow[]>;
   /** Every character (deleted ones too), or those of a name prefix or an exact account, by name: a page, and the total. */
-  characterPage(q: { name?: string; account?: string }, offset: number, count: number): Promise<Page<CharacterRow>>;
+  characterPage(q: { name?: string; account?: string; show?: CharacterShow }, offset: number, count: number): Promise<Page<CharacterRow>>;
   getCharacter(idPlayer: string): Promise<CharacterDetail | undefined>;
   onlineCharacters(): Promise<CharacterRow[]>;
   renameCharacter(idPlayer: string, name: string): Promise<'ok' | 'taken' | 'missing'>;
@@ -144,6 +154,8 @@ export interface AdminStore {
   sendItem(idPlayer: string, item: string, count: number, upgrade: number, billingNo: string): Promise<number>;
   /** Rows with ItemFlag 0. */
   pendingSends(idPlayer: string): Promise<PendingSend[]>;
+  /** 2026-12-25: how many sends are not yet delivered, of every character. */
+  pendingSendCount(): Promise<number>;
   /** Deletes only an ItemFlag 0 row whose ItemBillingNo starts with 'ADMIN'. */
   cancelSend(idPlayer: string, no: number): Promise<boolean>;
   /** 2026-12-10 (custom): every character with the letter K, by name. */
@@ -151,5 +163,25 @@ export interface AdminStore {
   /** What an Event GM did from `from` until just before `to`, newest first: at most 500 commands and 500 trades.
    *  `tradesOnly`: no commands (the Discord posts, which ask every minute). */
   eventGmLog(idPlayer: string, from: Date, to: Date, tradesOnly?: boolean): Promise<EventGmLogRow[]>;
+  // 2026-12-25 (Economy and Reports tabs, an account's history; insights.ts)
+  /** Writes today's penya rows once a day; the rows written. */
+  goldSnapshot(): Promise<number>;
+  economy(): Promise<Economy>;
+  /** Every saved item text that names the item, and the mails that carry it. */
+  itemHolders(itemId: number): Promise<ItemHolderRaw[]>;
+  loginHistory(account: string): Promise<LoginHistory>;
+  loginStats(days: number): Promise<LoginStats>;
+  newAccountsByDay(days: number): Promise<DayCount[]>;
+  // 2026-12-25 (Trail and Watch tabs; trail.ts)
+  /** A character's last 100 trades. */
+  characterTrades(idPlayer: string): Promise<CharacterTrade[]>;
+  /** The last 100 trades that moved an item. */
+  itemTrades(itemId: number): Promise<ItemTrade[]>;
+  /** The game's item log, newest first, 200 lines: a character's (by name) or an item's. */
+  itemLog(q: { name?: string; itemId?: number }): Promise<ItemLogLine[]>;
+  /** The addresses `min` or more accounts played from in the last `hours` hours. */
+  watchAddresses(hours: number, min: number): Promise<SharedAddress[]>;
+  /** The trades of the last `hours` hours in which one player gave `minGold` penya or more. */
+  watchTrades(hours: number, minGold: number): Promise<BigTrade[]>;
   sqlAlive(): Promise<boolean>;
 }

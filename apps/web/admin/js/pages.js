@@ -127,10 +127,12 @@ export function pagedList({ kind, action, columns, cells, onRow, onError }) {
     const mine = ++latest;
     const asked = filter;
     if (fresh) book.clear();
-    let data = fresh ? undefined : book.get(asked, page);
+    // 2026-12-25: a quick filter's pages (`show`: banned, online...) are read each time: an edit changes who is in them
+    const kept = asked.show === undefined;
+    let data = fresh || !kept ? undefined : book.get(asked, page);
     if (data === undefined) {
       data = await api(action, { ...asked, page, ...(fresh ? { fresh: true } : {}) });
-      book.set(asked, page, data);
+      if (kept) book.set(asked, page, data);
     }
     if (mine !== latest) return data;
     // the rows went away (deleted or renamed): the last page there is
@@ -160,15 +162,16 @@ export function pagedList({ kind, action, columns, cells, onRow, onError }) {
     /** The tab is shown: the first time, the first page; after an edit dropped the page on screen, that page again. */
     async opened() {
       visible = true;
-      if (!loaded || dirty || book.get(filter, current) === undefined) await show(loaded ? current : 1);
+      if (!loaded || dirty || filter.show !== undefined || book.get(filter, current) === undefined) await show(loaded ? current : 1);
     },
     closed() {
       visible = false;
     },
     /** An edit's answer said some pages are old: drop them, and show the page on screen again if it was one. */
     stale(stale) {
-      if (!book.drop(stale) || !loaded) return;
-      if (book.get(filter, current) !== undefined) return;
+      const dropped = book.drop(stale);
+      if (!loaded || (!dropped && filter.show === undefined)) return;
+      if (filter.show === undefined && book.get(filter, current) !== undefined) return;
       if (visible) show(current).catch((error) => { dirty = true; onError(error); });
       else dirty = true;
     },

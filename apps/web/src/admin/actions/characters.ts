@@ -7,7 +7,7 @@
 import { gameAuthority, validateCharacterName } from '@flyffweb/protocol';
 import type { HttpAnswer } from '../../signUpHandler';
 import type { ActionHandler, AdminContext, AdminDeps } from '../adminServer';
-import { AUTHORITIES } from '../adminStore';
+import { AUTHORITIES, CHARACTER_SHOWS } from '../adminStore';
 import type { Authority, CharacterDetail } from '../adminStore';
 import type { AuditOutcome } from '../audit';
 import { runAudited } from '../audit';
@@ -38,6 +38,13 @@ const page: ActionHandler = async (body, _ctx, deps) => {
   const number = pageField(body);
   if (number === undefined) return invalid('page');
   const filter: CharacterFilter = { name: textField(body, 'name', 32), account: textField(body, 'account', 32) };
+  // 2026-12-25: a quick filter (online, staff, deleted): read each time, never kept
+  if (body.show !== undefined && body.show !== '') {
+    const show = CHARACTER_SHOWS.find((s) => s === body.show);
+    if (show === undefined) return invalid('show');
+    const result = await deps.store.characterPage({ ...filter, show }, (number - 1) * PAGE_SIZE, PAGE_SIZE);
+    return reply(200, { ...result, loadedAt: new Date(deps.now()).toISOString(), page: number, pageSize: PAGE_SIZE, kept: false });
+  }
   if (body.fresh === true) deps.pages.clear('characters');
   const kept = deps.pages.get('characters', filter, number);
   if (kept !== undefined) return reply(200, { ...kept, page: number, pageSize: PAGE_SIZE, kept: true });

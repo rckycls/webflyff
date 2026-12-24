@@ -132,9 +132,9 @@ test('changes a tier\'s dollar and peso prices that players then see, and puts t
 });
 
 test('2026-11-20: makes an everyone code with a word, lists it, and turns it off', async ({ page }, info) => {
-  await openTab(page, 'VIP');
-  await section(page).getByRole('button', { name: 'Codes', exact: true }).click();
-  const view = section(page).locator('.vip-view:not([hidden])');
+  // 2026-12-25: Codes is its own tab in the menu
+  await openTab(page, 'Codes');
+  const view = page.locator('section[aria-label="Codes"] .vip-view');
   const word = `E2E${info.project.name.replace(/\W/g, '').toUpperCase().slice(0, 6)}${Date.now() % 100000}`;
   await view.getByLabel('Code name').fill(`E2E ${word}`);
   await view.getByLabel('VIP level').selectOption('1');
@@ -149,9 +149,9 @@ test('2026-11-20: makes an everyone code with a word, lists it, and turns it off
 });
 
 test('2026-12-01: posts a new code to Discord #codes when ticked, and an older one from the list', async ({ page }, info) => {
-  await openTab(page, 'VIP');
-  await section(page).getByRole('button', { name: 'Codes', exact: true }).click();
-  const view = section(page).locator('.vip-view:not([hidden])');
+  // 2026-12-25: Codes is its own tab in the menu
+  await openTab(page, 'Codes');
+  const view = page.locator('section[aria-label="Codes"] .vip-view');
   const word = `DC${info.project.name.replace(/\W/g, '').toUpperCase().slice(0, 6)}${Date.now() % 100000}`;
   const post = view.getByLabel('Post to Discord #codes');
   const ping = view.getByLabel('Ping @everyone', { exact: true });

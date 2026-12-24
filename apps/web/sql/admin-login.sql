@@ -69,8 +69,10 @@ GO
 
 IF OBJECT_ID(N'dbo.usp_AdminLogRead', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminLogRead
 GO
+-- 2026-12-25: @from / @to (UTC), the rows from @from until just before @to
 CREATE PROCEDURE dbo.usp_AdminLogRead
-	@beforeId int = NULL, @account varchar(32) = NULL, @characterName varchar(32) = NULL, @action varchar(32) = NULL
+	@beforeId int = NULL, @account varchar(32) = NULL, @characterName varchar(32) = NULL, @action varchar(32) = NULL,
+	@from datetime2 = NULL, @to datetime2 = NULL
 AS
 SET NOCOUNT ON
 SELECT TOP 50 id, at, admin, address, action, account, characterName, result, before, after
@@ -79,6 +81,8 @@ WHERE (@beforeId IS NULL OR id < @beforeId)
 	AND (@account IS NULL OR account = @account)
 	AND (@characterName IS NULL OR characterName = @characterName)
 	AND (@action IS NULL OR action = @action)
+	AND (@from IS NULL OR at >= @from)
+	AND (@to IS NULL OR at < @to)
 ORDER BY id DESC
 GO
 
@@ -115,8 +119,10 @@ GO
 -- @count rows (1 to 50) from row @offset, and @total, how many match in all.
 IF OBJECT_ID(N'dbo.usp_AdminAccountPage', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminAccountPage
 GO
+-- 2026-12-25: @show, a quick filter: 'banned' (a ban that still runs), 'staff' (any letter but a player's or a VIP's),
+-- 'vip' (a VIP letter). Anything else: no filter.
 CREATE PROCEDURE dbo.usp_AdminAccountPage
-	@offset int, @count int, @account varchar(32) = NULL, @email varchar(100) = NULL, @total int OUTPUT
+	@offset int, @count int, @account varchar(32) = NULL, @email varchar(100) = NULL, @total int OUTPUT, @show varchar(8) = NULL
 AS
 SET NOCOUNT ON
 IF @offset IS NULL OR @offset < 0 SET @offset = 0
@@ -127,10 +133,18 @@ SELECT @total = COUNT(*)
 FROM dbo.ACCOUNT_TBL a INNER JOIN dbo.ACCOUNT_TBL_DETAIL d ON d.account = a.account
 WHERE (@account IS NULL OR a.account LIKE @pattern)
 	AND (@email IS NULL OR d.email = @email)
+	AND (@show IS NULL OR @show NOT IN ('banned', 'staff', 'vip')
+		OR (@show = 'banned' AND d.BlockTime >= CONVERT(char(8), GETDATE(), 112))
+		OR (@show = 'staff' AND d.m_chLoginAuthority NOT IN ('F', 'A', 'B', 'C', 'E'))
+		OR (@show = 'vip' AND d.m_chLoginAuthority IN ('A', 'B', 'C', 'E')))
 SELECT a.account, d.email, d.m_chLoginAuthority AS authority, d.BlockTime AS blockTime, d.regdate AS created
 FROM dbo.ACCOUNT_TBL a INNER JOIN dbo.ACCOUNT_TBL_DETAIL d ON d.account = a.account
 WHERE (@account IS NULL OR a.account LIKE @pattern)
 	AND (@email IS NULL OR d.email = @email)
+	AND (@show IS NULL OR @show NOT IN ('banned', 'staff', 'vip')
+		OR (@show = 'banned' AND d.BlockTime >= CONVERT(char(8), GETDATE(), 112))
+		OR (@show = 'staff' AND d.m_chLoginAuthority NOT IN ('F', 'A', 'B', 'C', 'E'))
+		OR (@show = 'vip' AND d.m_chLoginAuthority IN ('A', 'B', 'C', 'E')))
 ORDER BY a.account
 OFFSET @offset ROWS FETCH NEXT @count ROWS ONLY
 GO
@@ -209,6 +223,21 @@ UPDATE dbo.ACCOUNT_TBL_DETAIL SET BlockTime = @blockTime WHERE account = @accoun
 SELECT @@ROWCOUNT AS changed
 GO
 
+-- 2026-12-25 (Reports tab): the accounts made on each of the last @days days
+IF OBJECT_ID(N'dbo.usp_AdminNewAccountsByDay', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminNewAccountsByDay
+GO
+CREATE PROCEDURE dbo.usp_AdminNewAccountsByDay
+	@days int = 30
+AS
+SET NOCOUNT ON
+IF @days IS NULL OR @days < 1 OR @days > 90 SET @days = 30
+SELECT CONVERT(char(8), regdate, 112) AS day, COUNT(*) AS made
+FROM dbo.ACCOUNT_TBL_DETAIL
+WHERE regdate >= DATEADD(day, 1 - @days, CONVERT(date, GETDATE()))
+GROUP BY CONVERT(char(8), regdate, 112)
+ORDER BY day
+GO
+
 -- ---------------------------------------------------------------------------------------------------------------
 -- The login, and its rights in ACCOUNT_DBF
 -- ---------------------------------------------------------------------------------------------------------------
@@ -236,6 +265,7 @@ GRANT EXECUTE ON OBJECT::dbo.usp_AdminAccountGet TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminSetPassword TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminSetEmail TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminSetBlockTime TO [flyffweb_admin]
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminNewAccountsByDay TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_CreateNewAccount TO [flyffweb_admin]
 GO
 -- EventGM begin
@@ -345,8 +375,10 @@ GO
 -- account, by name; @count rows (1 to 50) from row @offset, and @total, how many match in all.
 IF OBJECT_ID(N'dbo.usp_AdminCharacterPage', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminCharacterPage
 GO
+-- 2026-12-25: @show, a quick filter: 'online', 'staff' (the character's own letter is not a player's or a VIP's),
+-- 'deleted'. Anything else: no filter.
 CREATE PROCEDURE dbo.usp_AdminCharacterPage
-	@offset int, @count int, @name varchar(32) = NULL, @account varchar(32) = NULL, @total int OUTPUT
+	@offset int, @count int, @name varchar(32) = NULL, @account varchar(32) = NULL, @total int OUTPUT, @show varchar(8) = NULL
 AS
 SET NOCOUNT ON
 IF @offset IS NULL OR @offset < 0 SET @offset = 0
@@ -358,6 +390,10 @@ FROM dbo.CHARACTER_TBL
 WHERE serverindex = '01'
 	AND (@name IS NULL OR m_szName LIKE @pattern)
 	AND (@account IS NULL OR account = @account)
+	AND (@show IS NULL OR @show NOT IN ('online', 'staff', 'deleted')
+		OR (@show = 'online' AND MultiServer > 0)
+		OR (@show = 'staff' AND m_chAuthority NOT IN ('F', 'A', 'B', 'C', 'E'))
+		OR (@show = 'deleted' AND isblock = 'D'))
 SELECT m_idPlayer AS idPlayer, m_szName AS name, account, m_nLevel AS level, m_nJob AS job, playerslot AS slot,
 	CAST(CASE WHEN isblock = 'D' THEN 1 ELSE 0 END AS bit) AS deleted,
 	CAST(CASE WHEN MultiServer > 0 THEN 1 ELSE 0 END AS bit) AS online, dwWorldID AS worldId, m_chAuthority AS authority
@@ -365,6 +401,10 @@ FROM dbo.CHARACTER_TBL
 WHERE serverindex = '01'
 	AND (@name IS NULL OR m_szName LIKE @pattern)
 	AND (@account IS NULL OR account = @account)
+	AND (@show IS NULL OR @show NOT IN ('online', 'staff', 'deleted')
+		OR (@show = 'online' AND MultiServer > 0)
+		OR (@show = 'staff' AND m_chAuthority NOT IN ('F', 'A', 'B', 'C', 'E'))
+		OR (@show = 'deleted' AND isblock = 'D'))
 ORDER BY m_szName, m_idPlayer
 OFFSET @offset ROWS FETCH NEXT @count ROWS ONLY
 GO
@@ -572,6 +612,15 @@ WHERE m_idPlayer = @idPlayer AND serverindex = '01' AND ItemFlag = 0
 ORDER BY m_nNo
 GO
 
+-- 2026-12-25: how many sends are not yet delivered, of every character (the Status tab's "Needs you" card)
+IF OBJECT_ID(N'dbo.usp_AdminItemSendCount', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminItemSendCount
+GO
+CREATE PROCEDURE dbo.usp_AdminItemSendCount
+AS
+SET NOCOUNT ON
+SELECT COUNT(*) AS waiting FROM dbo.ITEM_SEND_TBL WHERE serverindex = '01' AND ItemFlag = 0
+GO
+
 IF OBJECT_ID(N'dbo.usp_AdminItemSendCancel', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminItemSendCancel
 GO
 CREATE PROCEDURE dbo.usp_AdminItemSendCancel
@@ -581,6 +630,113 @@ SET NOCOUNT ON
 DELETE dbo.ITEM_SEND_TBL
 WHERE m_nNo = @no AND m_idPlayer = @idPlayer AND serverindex = '01' AND ItemFlag = 0 AND ItemBillingNo LIKE 'ADMIN%'
 SELECT @@ROWCOUNT AS changed
+GO
+
+-- 2026-12-25 (Economy tab) ------------------------------------------------------------------------------------------
+-- One row per day and character with 1,000,000 penya or more (bag + bank), kept 30 days: the Economy tab compares
+-- today with the day before to show who gained the most.
+IF OBJECT_ID(N'dbo.ADMIN_GOLD_DAY_TBL', N'U') IS NULL
+	CREATE TABLE dbo.ADMIN_GOLD_DAY_TBL (
+		day char(8) NOT NULL, m_idPlayer char(7) NOT NULL, gold bigint NOT NULL,
+		CONSTRAINT PK_ADMIN_GOLD_DAY_TBL PRIMARY KEY CLUSTERED (day, m_idPlayer)
+	)
+GO
+IF OBJECT_ID(N'dbo.usp_AdminGoldSnapshot', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminGoldSnapshot
+GO
+-- Writes today's rows once (the first call of the day), and drops rows older than 30 days. Returns the rows written.
+CREATE PROCEDURE dbo.usp_AdminGoldSnapshot
+AS
+SET NOCOUNT ON
+DECLARE @day char(8), @written int
+SET @day = CONVERT(char(8), GETDATE(), 112)
+SET @written = 0
+IF NOT EXISTS (SELECT 1 FROM dbo.ADMIN_GOLD_DAY_TBL WHERE day = @day)
+BEGIN
+	INSERT dbo.ADMIN_GOLD_DAY_TBL (day, m_idPlayer, gold)
+	SELECT @day, c.m_idPlayer, CAST(c.m_dwGold AS bigint) + ISNULL(b.m_dwGoldBank, 0)
+	FROM dbo.CHARACTER_TBL c
+	LEFT JOIN dbo.BANK_TBL b ON b.m_idPlayer = c.m_idPlayer AND b.serverindex = c.serverindex
+	WHERE c.serverindex = '01' AND c.isblock <> 'D' AND CAST(c.m_dwGold AS bigint) + ISNULL(b.m_dwGoldBank, 0) >= 1000000
+	SET @written = @@ROWCOUNT
+	DELETE dbo.ADMIN_GOLD_DAY_TBL WHERE day < CONVERT(char(8), DATEADD(day, -30, GETDATE()), 112)
+END
+SELECT @written AS written
+GO
+
+IF OBJECT_ID(N'dbo.usp_AdminEconomy', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminEconomy
+GO
+-- Three results: the totals; the 20 richest characters (bag + bank); the 20 who gained the most since the compared
+-- day (the newest day before today, else today's own rows).
+CREATE PROCEDURE dbo.usp_AdminEconomy
+AS
+SET NOCOUNT ON
+DECLARE @today char(8), @base char(8)
+SET @today = CONVERT(char(8), GETDATE(), 112)
+SELECT @base = MAX(day) FROM dbo.ADMIN_GOLD_DAY_TBL WHERE day < @today
+IF @base IS NULL SELECT @base = MAX(day) FROM dbo.ADMIN_GOLD_DAY_TBL
+
+SELECT
+	(SELECT ISNULL(SUM(CAST(m_dwGold AS bigint)), 0) FROM dbo.CHARACTER_TBL WHERE serverindex = '01' AND isblock <> 'D') AS bagGold,
+	(SELECT ISNULL(SUM(CAST(b.m_dwGoldBank AS bigint)), 0) FROM dbo.BANK_TBL b
+		JOIN dbo.CHARACTER_TBL c ON c.m_idPlayer = b.m_idPlayer AND c.serverindex = b.serverindex
+		WHERE b.serverindex = '01' AND c.isblock <> 'D') AS bankGold,
+	(SELECT ISNULL(SUM(CAST(m_nGuildGold AS bigint)), 0) FROM dbo.GUILD_TBL WHERE serverindex = '01') AS guildGold,
+	(SELECT COUNT(*) FROM dbo.CHARACTER_TBL WHERE serverindex = '01' AND isblock <> 'D') AS characters,
+	@base AS comparedDay
+
+SELECT TOP (20) c.m_idPlayer AS idPlayer, c.m_szName AS name, c.account, c.m_nLevel AS level, c.m_chAuthority AS authority,
+	CAST(c.m_dwGold AS bigint) AS gold, CAST(ISNULL(b.m_dwGoldBank, 0) AS bigint) AS bank
+FROM dbo.CHARACTER_TBL c
+LEFT JOIN dbo.BANK_TBL b ON b.m_idPlayer = c.m_idPlayer AND b.serverindex = c.serverindex
+WHERE c.serverindex = '01' AND c.isblock <> 'D'
+ORDER BY CAST(c.m_dwGold AS bigint) + ISNULL(b.m_dwGoldBank, 0) DESC, c.m_idPlayer
+
+SELECT TOP (20) c.m_idPlayer AS idPlayer, c.m_szName AS name, c.account, c.m_nLevel AS level, c.m_chAuthority AS authority,
+	CAST(c.m_dwGold AS bigint) + ISNULL(b.m_dwGoldBank, 0) AS now, ISNULL(d.gold, 0) AS before
+FROM dbo.CHARACTER_TBL c
+LEFT JOIN dbo.BANK_TBL b ON b.m_idPlayer = c.m_idPlayer AND b.serverindex = c.serverindex
+LEFT JOIN dbo.ADMIN_GOLD_DAY_TBL d ON d.day = @base AND d.m_idPlayer = c.m_idPlayer
+WHERE @base IS NOT NULL AND c.serverindex = '01' AND c.isblock <> 'D'
+	AND CAST(c.m_dwGold AS bigint) + ISNULL(b.m_dwGoldBank, 0) >= 1000000
+	AND CAST(c.m_dwGold AS bigint) + ISNULL(b.m_dwGoldBank, 0) > ISNULL(d.gold, 0)
+ORDER BY CAST(c.m_dwGold AS bigint) + ISNULL(b.m_dwGoldBank, 0) - ISNULL(d.gold, 0) DESC, c.m_idPlayer
+GO
+
+IF OBJECT_ID(N'dbo.usp_AdminItemHolders', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminItemHolders
+GO
+-- Who has an item: every bag (worn items too), bank, pocket bag and guild bank whose saved text names the item id as
+-- a field, with that text (the panel reads the records and counts), and the mails that carry it. 300 rows at most a
+-- place. Reads only. While the servers run a bag is as it was last saved.
+CREATE PROCEDURE dbo.usp_AdminItemHolders
+	@itemId int
+AS
+SET NOCOUNT ON
+DECLARE @itemLike varchar(32)
+SET @itemLike = '%,' + CAST(@itemId AS varchar(12)) + ',%'
+SELECT TOP (300) 'bag' AS place, i.m_idPlayer AS owner, c.m_szName AS name, c.account, CAST(i.m_Inventory AS varchar(max)) AS items, 0 AS num
+FROM dbo.INVENTORY_TBL i
+JOIN dbo.CHARACTER_TBL c ON c.m_idPlayer = i.m_idPlayer AND c.serverindex = i.serverindex
+WHERE i.serverindex = '01' AND c.isblock <> 'D' AND i.m_Inventory LIKE @itemLike
+UNION ALL
+SELECT TOP (300) 'bank', b.m_idPlayer, c.m_szName, c.account, CAST(b.m_Bank AS varchar(max)), 0
+FROM dbo.BANK_TBL b
+JOIN dbo.CHARACTER_TBL c ON c.m_idPlayer = b.m_idPlayer AND c.serverindex = b.serverindex
+WHERE b.serverindex = '01' AND c.isblock <> 'D' AND b.m_Bank LIKE @itemLike
+UNION ALL
+SELECT TOP (300) 'pocket', p.idPlayer, c.m_szName, c.account, CAST(p.szItem AS varchar(max)), 0
+FROM dbo.tblPocket p
+JOIN dbo.CHARACTER_TBL c ON c.m_idPlayer = p.idPlayer AND c.serverindex = p.serverindex
+WHERE p.serverindex = '01' AND c.isblock <> 'D' AND p.szItem LIKE @itemLike
+UNION ALL
+SELECT TOP (300) 'guild bank', CAST(g.m_idGuild AS char(7)), t.m_szGuild, NULL, CAST(g.m_GuildBank AS varchar(max)), 0
+FROM dbo.GUILD_BANK_TBL g
+JOIN dbo.GUILD_TBL t ON t.m_idGuild = g.m_idGuild AND t.serverindex = g.serverindex
+WHERE g.serverindex = '01' AND g.m_GuildBank LIKE @itemLike
+UNION ALL
+SELECT TOP (300) 'mail', m.idReceiver, c.m_szName, c.account, NULL, m.nItemNum
+FROM dbo.MAIL_TBL m
+JOIN dbo.CHARACTER_TBL c ON c.m_idPlayer = m.idReceiver AND c.serverindex = m.serverindex
+WHERE m.serverindex = '01' AND m.dwItemId = @itemId AND m.nItemNum > 0
 GO
 
 -- ---------------------------------------------------------------------------------------------------------------
@@ -593,6 +749,10 @@ GRANT EXECUTE ON OBJECT::dbo.usp_AdminCharacterSearch TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminCharacterPage TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminCharacterGet TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminOnlineList TO [flyffweb_admin]
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminItemSendCount TO [flyffweb_admin]
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminGoldSnapshot TO [flyffweb_admin]
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminEconomy TO [flyffweb_admin]
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminItemHolders TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminCharacterRename TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminCharacterSetGold TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminCharacterMove TO [flyffweb_admin]
@@ -690,3 +850,174 @@ GO
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminEventGmLog TO [flyffweb_admin]
 GO
 -- EventGM end
+-- 2026-12-25 (an account's history; the Reports tab) ---------------------------------------------------------------
+IF OBJECT_ID(N'dbo.usp_AdminLoginHistory', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminLoginHistory
+GO
+-- Three results from the game's own login log: the account's last 30 game sessions; the addresses it played from;
+-- the other accounts seen on those addresses (30 at most). Times are the server's own clock, yyyymmddhhmmss.
+CREATE PROCEDURE dbo.usp_AdminLoginHistory
+	@account varchar(32)
+AS
+SET NOCOUNT ON
+SELECT TOP (30) Start_Time AS startTime, End_Time AS endTime, RTRIM(ISNULL(remoteIP, '')) AS ip, m_idPlayer AS idPlayer,
+	ISNULL(CharLevel, 0) AS level, ISNULL(TotalPlayTime, 0) AS seconds
+FROM dbo.LOG_LOGIN_TBL
+WHERE account = @account AND serverindex = '01'
+ORDER BY SEQ DESC
+
+SELECT TOP (30) RTRIM(remoteIP) AS ip, COUNT(*) AS times, MAX(Start_Time) AS last
+FROM dbo.LOG_LOGIN_TBL
+WHERE account = @account AND serverindex = '01' AND remoteIP IS NOT NULL AND remoteIP <> ''
+GROUP BY RTRIM(remoteIP)
+ORDER BY MAX(Start_Time) DESC
+
+SELECT TOP (30) o.account, RTRIM(o.remoteIP) AS ip, COUNT(*) AS times, MAX(o.Start_Time) AS last
+FROM dbo.LOG_LOGIN_TBL o
+WHERE o.serverindex = '01' AND o.account <> @account AND o.account IS NOT NULL
+	AND o.remoteIP IN (SELECT DISTINCT remoteIP FROM dbo.LOG_LOGIN_TBL
+		WHERE account = @account AND serverindex = '01' AND remoteIP IS NOT NULL AND remoteIP <> '')
+GROUP BY o.account, RTRIM(o.remoteIP)
+ORDER BY MAX(o.Start_Time) DESC
+GO
+IF OBJECT_ID(N'dbo.usp_AdminLoginStats', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminLoginStats
+GO
+-- Two results: the accounts that played on each of the last @days days; the game sessions started in each hour of the
+-- day over the last 7 days. The server's own clock.
+CREATE PROCEDURE dbo.usp_AdminLoginStats
+	@days int = 30
+AS
+SET NOCOUNT ON
+IF @days IS NULL OR @days < 1 OR @days > 90 SET @days = 30
+SELECT LEFT(Start_Time, 8) AS day, COUNT(DISTINCT account) AS accounts
+FROM dbo.LOG_LOGIN_TBL
+WHERE serverindex = '01' AND Start_Time >= CONVERT(char(8), DATEADD(day, 1 - @days, GETDATE()), 112)
+GROUP BY LEFT(Start_Time, 8)
+ORDER BY day
+
+SELECT CAST(SUBSTRING(Start_Time, 9, 2) AS int) AS hour, COUNT(*) AS sessions
+FROM dbo.LOG_LOGIN_TBL
+WHERE serverindex = '01' AND Start_Time >= CONVERT(char(8), DATEADD(day, -6, GETDATE()), 112) AND LEN(RTRIM(Start_Time)) = 14
+GROUP BY CAST(SUBSTRING(Start_Time, 9, 2) AS int)
+ORDER BY hour
+GO
+-- 2026-12-25 (Trail tab, Watch tab) -----------------------------------------------------------------------------------
+-- The game writes every finished trade to tblTradeLog (one row), tblTradeDetailLog (a row per player: the penya that
+-- player gave, his address) and tblTradeItemLog (a row per item, under the player who gave it), and every item move
+-- to LOG_ITEM_TBL (_Database/DbManagerLog.cpp). These only read them. Times are turned into UTC.
+IF OBJECT_ID(N'dbo.usp_AdminCharacterTrades', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminCharacterTrades
+GO
+-- Two results: a character's last 100 trades (his penya, the other player and his penya), and those trades' items.
+CREATE PROCEDURE dbo.usp_AdminCharacterTrades
+	@idPlayer char(7)
+AS
+SET NOCOUNT ON
+DECLARE @shift int
+SET @shift = DATEDIFF(minute, GETUTCDATE(), GETDATE())
+DECLARE @trades TABLE (TradeID int PRIMARY KEY, TradeDt datetime)
+INSERT @trades (TradeID, TradeDt)
+SELECT TOP (100) l.TradeID, l.TradeDt
+FROM dbo.tblTradeLog l
+JOIN dbo.tblTradeDetailLog d ON d.TradeID = l.TradeID AND d.serverindex = l.serverindex AND d.idPlayer = @idPlayer
+WHERE l.serverindex = '01'
+ORDER BY l.TradeDt DESC, l.TradeID DESC
+
+SELECT t.TradeID AS tradeId, DATEADD(minute, -@shift, t.TradeDt) AS at, me.TradeGold AS gavePenya, RTRIM(ISNULL(me.PlayerIP, '')) AS ip,
+	o.idPlayer AS otherId, ISNULL(o.TradeGold, 0) AS gotPenya, RTRIM(ISNULL(o.PlayerIP, '')) AS otherIp
+FROM @trades t
+JOIN dbo.tblTradeDetailLog me ON me.TradeID = t.TradeID AND me.serverindex = '01' AND me.idPlayer = @idPlayer
+LEFT JOIN dbo.tblTradeDetailLog o ON o.TradeID = t.TradeID AND o.serverindex = '01' AND o.idPlayer <> @idPlayer
+ORDER BY t.TradeDt DESC, t.TradeID DESC
+
+SELECT i.TradeID AS tradeId, i.idPlayer AS giverId, i.ItemIndex AS itemId, i.ItemCnt AS count, i.AbilityOpt AS upgrade
+FROM @trades t
+JOIN dbo.tblTradeItemLog i ON i.TradeID = t.TradeID AND i.serverindex = '01'
+ORDER BY i.TradeID DESC, i.ItemIndex
+GO
+IF OBJECT_ID(N'dbo.usp_AdminItemTrades', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminItemTrades
+GO
+-- The last 100 trades that moved an item: who gave it, to whom.
+CREATE PROCEDURE dbo.usp_AdminItemTrades
+	@itemId int
+AS
+SET NOCOUNT ON
+DECLARE @shift int
+SET @shift = DATEDIFF(minute, GETUTCDATE(), GETDATE())
+SELECT TOP (100) i.TradeID AS tradeId, DATEADD(minute, -@shift, l.TradeDt) AS at, i.idPlayer AS giverId, o.idPlayer AS otherId,
+	i.ItemCnt AS count, i.AbilityOpt AS upgrade, ISNULL(o.TradeGold, 0) AS gotPenya
+FROM dbo.tblTradeItemLog i
+JOIN dbo.tblTradeLog l ON l.TradeID = i.TradeID AND l.serverindex = i.serverindex
+LEFT JOIN dbo.tblTradeDetailLog o ON o.TradeID = i.TradeID AND o.serverindex = i.serverindex AND o.idPlayer <> i.idPlayer
+WHERE i.serverindex = '01' AND i.ItemIndex = @itemId
+ORDER BY l.TradeDt DESC, i.TradeID DESC
+GO
+IF OBJECT_ID(N'dbo.usp_AdminItemLog', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminItemLog
+GO
+-- The game's item log, newest first, 200 rows: a character's lines (by the name he had then), or an item's lines
+-- (Item_Name holds the item id as text). State is the game's own one-letter code of what happened.
+CREATE PROCEDURE dbo.usp_AdminItemLog
+	@name varchar(32) = NULL, @itemId int = NULL
+AS
+SET NOCOUNT ON
+IF @name IS NOT NULL
+	SELECT TOP (200) s_date AS at, State AS state, RTRIM(m_szName) AS name, RTRIM(m_GetszName) AS other, RTRIM(Item_Name) AS item,
+		Item_count AS count, m_nAbilityOption AS upgrade, m_dwGold AS gold, m_nRemainGold AS goldAfter
+	FROM dbo.LOG_ITEM_TBL
+	WHERE serverindex = '01' AND (m_szName = @name OR m_GetszName = @name)
+	ORDER BY SEQ DESC
+ELSE
+	SELECT TOP (200) s_date AS at, State AS state, RTRIM(m_szName) AS name, RTRIM(m_GetszName) AS other, RTRIM(Item_Name) AS item,
+		Item_count AS count, m_nAbilityOption AS upgrade, m_dwGold AS gold, m_nRemainGold AS goldAfter
+	FROM dbo.LOG_ITEM_TBL
+	WHERE serverindex = '01' AND Item_Name = CAST(@itemId AS varchar(12))
+	ORDER BY SEQ DESC
+GO
+IF OBJECT_ID(N'dbo.usp_AdminWatchAddresses', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminWatchAddresses
+GO
+-- The addresses that @min or more different accounts played from in the last @hours hours, with those accounts.
+CREATE PROCEDURE dbo.usp_AdminWatchAddresses
+	@hours int, @min int
+AS
+SET NOCOUNT ON
+DECLARE @from char(14), @at datetime
+SET @at = DATEADD(hour, -@hours, GETDATE())
+SET @from = CONVERT(char(8), @at, 112) + REPLACE(CONVERT(char(8), @at, 108), ':', '')
+SELECT TOP (300) RTRIM(g.remoteIP) AS ip, g.account
+FROM (
+	SELECT DISTINCT remoteIP, account
+	FROM dbo.LOG_LOGIN_TBL
+	WHERE serverindex = '01' AND Start_Time >= @from AND remoteIP IS NOT NULL AND remoteIP <> '' AND account IS NOT NULL
+) g
+WHERE g.remoteIP IN (
+	SELECT remoteIP FROM dbo.LOG_LOGIN_TBL
+	WHERE serverindex = '01' AND Start_Time >= @from AND remoteIP IS NOT NULL AND remoteIP <> '' AND account IS NOT NULL
+	GROUP BY remoteIP HAVING COUNT(DISTINCT account) >= @min
+)
+ORDER BY g.remoteIP, g.account
+GO
+IF OBJECT_ID(N'dbo.usp_AdminWatchTrades', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminWatchTrades
+GO
+-- The trades of the last @hours hours in which one player gave @minGold penya or more: who, to whom, and what came
+-- back (penya, and how many item rows).
+CREATE PROCEDURE dbo.usp_AdminWatchTrades
+	@hours int, @minGold bigint
+AS
+SET NOCOUNT ON
+DECLARE @shift int
+SET @shift = DATEDIFF(minute, GETUTCDATE(), GETDATE())
+SELECT TOP (50) l.TradeID AS tradeId, DATEADD(minute, -@shift, l.TradeDt) AS at, d.idPlayer AS giverId, d.TradeGold AS penya,
+	o.idPlayer AS otherId, ISNULL(o.TradeGold, 0) AS penyaBack,
+	(SELECT COUNT(*) FROM dbo.tblTradeItemLog i WHERE i.TradeID = l.TradeID AND i.serverindex = l.serverindex AND i.idPlayer = o.idPlayer) AS itemsBack
+FROM dbo.tblTradeLog l
+JOIN dbo.tblTradeDetailLog d ON d.TradeID = l.TradeID AND d.serverindex = l.serverindex
+LEFT JOIN dbo.tblTradeDetailLog o ON o.TradeID = l.TradeID AND o.serverindex = l.serverindex AND o.idPlayer <> d.idPlayer
+WHERE l.serverindex = '01' AND l.TradeDt >= DATEADD(hour, -@hours, GETDATE()) AND d.TradeGold >= @minGold
+ORDER BY l.TradeDt DESC, l.TradeID DESC
+GO
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminCharacterTrades TO [flyffweb_admin]
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminItemTrades TO [flyffweb_admin]
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminItemLog TO [flyffweb_admin]
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminWatchAddresses TO [flyffweb_admin]
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminWatchTrades TO [flyffweb_admin]
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminLoginHistory TO [flyffweb_admin]
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminLoginStats TO [flyffweb_admin]
+GO

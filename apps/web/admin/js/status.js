@@ -4,7 +4,8 @@
 
 import { icon } from './icons.js';
 import { recentLogins } from './log.js';
-import { api, el, fill, messageLine, table } from './ui.js';
+import { backupsView, errorView, serverControls } from './servers.js';
+import { api, el, fill, jobName, messageLine, setBadge, table } from './ui.js';
 
 const REFRESH_MS = 30_000;
 
@@ -61,8 +62,15 @@ function statCard(iconName, colour, value, label) {
   return el('div', { class: 'card stat' }, el('div', { class: `stat-icon ${colour}` }, icon(iconName)), el('strong', { text: value }), el('span', { text: label }));
 }
 
+/** One line of the "Needs you" card: what waits, and a button that goes there. */
+function needRow(kind, text, label, go) {
+  return el('div', { class: `need ${kind}` }, el('span', { class: 'need-text', text }), el('button', { type: 'button', class: 'quiet', text: label, onclick: go }));
+}
+
 export function statusTab(nav) {
   const hero = el('div');
+  // 2026-12-25: what waits for the admin, first on the page
+  const needs = el('div', { class: 'card needs' });
   const stats = el('div', { class: 'stats' });
   const servers = el('div');
   const lock = el('div');
@@ -72,19 +80,30 @@ export function statusTab(nav) {
   const checked = el('p', { class: 'small' });
   const message = messageLine();
   const refresh = el('button', { type: 'button', class: 'quiet' }, icon('refresh'), ' Refresh');
+  // 2026-12-25: the server buttons (a job's end reads the servers again) and the game servers' error files
+  const controls = serverControls(() => { void load(true); });
+  const errorFiles = errorView();
+  const backupFiles = backupsView();
+  const backupCard = el('div', { class: 'card' }, el('h3', { text: 'Database backups' }),
+    el('p', { class: 'sub', text: 'What the daily backup and "Back up now" made, newest first.' }), backupFiles.node);
+  const errorCard = el('div', { class: 'card' }, el('h3', { text: 'Server error files' }),
+    el('p', { class: 'sub', text: 'The last lines the game servers wrote to their newest error files.' }), errorFiles.node);
   const node = el('section', { 'aria-label': 'Status' },
     el('h2', { text: 'Status' }),
     hero,
+    needs,
     stats,
     el('div', { class: 'grid-2' },
       el('div', { class: 'card' },
         el('div', { class: 'card-head' }, el('div', {}, el('h3', { text: 'Servers' }), el('p', { class: 'sub', text: 'Each port is knocked on; nothing is sent.' })), refresh),
-        lock, servers, checked, message.node),
+        lock, servers, checked, message.node,
+        el('h3', { class: 'control-title', text: 'Server controls' }), controls.node),
       el('div', {},
         el('div', { class: 'card' }, el('h3', { text: 'Online peak' }),
           el('p', { class: 'sub', text: 'Highest number of real players online (no bots), checked every minute.' }), peaks),
         el('div', { class: 'card' }, el('h3', { text: 'Online now' }), el('p', { class: 'sub', text: 'Characters in the game' }), online),
-        el('div', { class: 'card' }, el('h3', { text: 'Recent panel logins' }), el('p', { class: 'sub', text: 'Spot a login that was not you' }), logins))));
+        el('div', { class: 'card' }, el('h3', { text: 'Recent panel logins' }), el('p', { class: 'sub', text: 'Spot a login that was not you' }), logins))),
+    backupCard, errorCard);
 
   let timer = 0;
 
@@ -120,11 +139,32 @@ export function statusTab(nav) {
         fill(online, el('p', { class: 'small', text: s.stale ? 'The World server is not up: the online flags are stale until it starts.' : 'SQL Server did not answer.' }));
       } else {
         // the players first, then the accounts left out of the counts (bots), marked (the list comes in that order)
-        fill(online, table(['Name', 'Level', 'Account'],
-          s.online.map((c) => [c.counted === false ? `${c.name} (bot)` : c.name, String(c.level), c.account]), (i) => nav.openCharacter(s.online[i].idPlayer)));
+        fill(online, table(['Name', 'Lv', 'Account'],
+          s.online.map((c) => [c.counted === false ? `${c.name} (bot)` : c.name, c.job === undefined ? String(c.level) : `${c.level} ${jobName(c.job)}`, c.account]), (i) => nav.openCharacter(s.online[i].idPlayer)));
       }
       checked.textContent = `Checked ${new Date().toLocaleTimeString()}.`;
-      fill(logins, await recentLogins(background));
+      const recent = await recentLogins(background);
+      fill(logins, recent.node);
+      // the VIP requests waiting (none when Support / VIP is off)
+      const waiting = await api('vip.requests', { status: 'P' }, { background }).then((a) => a.rows.length, () => 0);
+      setBadge('VIP', waiting);
+      const dayAgo = Date.now() - 86_400_000;
+      const failed = recent.rows.filter((r) => r.action !== 'login' && new Date(r.at).getTime() > dayAgo).length;
+      const down = s.servers.filter((x) => x.up !== 'up').map((x) => x.name);
+      await Promise.all([controls.load(background), errorFiles.load(background), backupFiles.load(background)]);
+      const upOf = (name) => s.servers.find((x) => x.name === name)?.up === 'up';
+      const rows = [];
+      // the World down while the Database server still runs: nobody stopped the servers, so it likely crashed
+      if (!upOf('World') && upOf('Database')) rows.push(needRow('problem', 'The World server is down while the others run: it may have crashed. Nobody can play.', 'See error files', () => errorCard.scrollIntoView({ behavior: 'smooth', block: 'start' })));
+      setBadge('Watch', s.watchNew ?? 0);
+      if (s.watchNew > 0) rows.push(needRow('problem', `${s.watchNew} thing${s.watchNew === 1 ? '' : 's'} the watch found, not looked at yet`, 'Open Watch', () => nav.openTab('Watch')));
+      if (backupFiles.warning !== null) rows.push(needRow('problem', backupFiles.warning, 'See backups', () => backupCard.scrollIntoView({ behavior: 'smooth', block: 'start' })));
+      if (s.pendingSends > 0) rows.push(needRow('info', `${s.pendingSends} send${s.pendingSends === 1 ? '' : 's'} not yet delivered (each arrives when its character next enters the game)`, 'Open Send', () => nav.openTab('Send')));
+      if (waiting > 0) rows.push(needRow('warn', `${waiting} VIP request${waiting === 1 ? '' : 's'} waiting for you to check the payment`, 'Open VIP', () => nav.openTab('VIP')));
+      if (failed > 0) rows.push(needRow('problem', `${failed} failed panel login${failed === 1 ? '' : 's'} in the last 24 hours`, 'Open Log', () => nav.openTab('Log')));
+      if (down.length > 0 && down.length < s.servers.length) rows.push(needRow('problem', `Not up: ${down.join(', ')}`, 'See servers', () => servers.scrollIntoView({ behavior: 'smooth', block: 'center' })));
+      if (upCount === s.servers.length && !s.gateway) rows.push(needRow('problem', 'The gateway is down: players cannot connect from the website', 'See servers', () => servers.scrollIntoView({ behavior: 'smooth', block: 'center' })));
+      fill(needs, el('h3', { text: 'Needs you' }), rows.length === 0 ? el('p', { class: 'small', text: 'Nothing is waiting for you.' }) : rows);
     } catch (error) {
       message.problem(error.message);
     }
@@ -138,6 +178,6 @@ export function statusTab(nav) {
       void load();
       timer = window.setInterval(() => { void load(true); }, REFRESH_MS);
     },
-    hide() { window.clearInterval(timer); },
+    hide() { window.clearInterval(timer); controls.stop(); },
   };
 }
