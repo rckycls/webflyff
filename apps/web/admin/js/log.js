@@ -14,6 +14,7 @@ const ACTION_GROUPS = {
   Quiz: ['quiz.save', 'quiz.saveCategory', 'quiz.saveQuestion', 'quiz.deleteQuestion', 'quiz.retryRewards'],
   Bots: ['bots.command'],
   Servers: ['servers.run', 'servers.done'],
+  Watch: ['watch.save'],
 };
 
 const resultCell = (result) => el('span', { class: result === 'ok' ? 'up' : result === 'started' ? 'partial' : 'down', text: result === 'started' ? 'started (not finished)' : result });

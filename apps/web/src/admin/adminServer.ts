@@ -42,6 +42,7 @@ import type { BotsClient } from './botsApi';
 import type { ErrorLog, ServerControl } from './serverControl';
 import type { AdminAlerts } from './adminAlerts';
 import type { BackupRow } from './insights';
+import type { Watcher } from './watch';
 
 export interface AdminContext { session: AdminSession; address: string }
 
@@ -78,6 +79,8 @@ export interface AdminDeps {
   errorLogs?: () => Promise<ErrorLog[]>;
   /** 2026-12-25: the database backups' folders, newest first; off while undefined (no admin.backupDir). */
   backups?: () => Promise<BackupRow[]>;
+  /** 2026-12-25: what the panel looks for by itself (watch.ts); off while undefined. */
+  watch?: Watcher;
   /** 2026-12-25: the owner's Discord alerts (adminAlerts.ts). */
   alerts?: AdminAlerts;
   /** 2026-12-25: whether the --env file has MAINTENANCE on. */
@@ -118,11 +121,11 @@ const READ_ACTIONS = [
   // 2026-12-10: the Event GM tab (it has no writes)
   'eventgm.list', 'eventgm.log',
   // 2026-12-25: the server buttons' state and the error view
-  'servers.state', 'servers.errors', 'servers.backups', 'accounts.history', 'sends.manyPreview',
+  'servers.state', 'servers.errors', 'servers.backups', 'accounts.history', 'sends.manyPreview', 'watch.read',
 ];
 /** The one action that carries a picture: a bigger body, read only with a live session. */
 const UPLOAD_ACTION = 'vip.qrAdd';
-const READ_PREFIXES = ['items.', 'log.', 'economy.', 'reports.'];
+const READ_PREFIXES = ['items.', 'log.', 'economy.', 'reports.', 'trail.'];
 
 export function isReadAction(name: string): boolean {
   return READ_ACTIONS.includes(name) || READ_PREFIXES.some((prefix) => name.startsWith(prefix));

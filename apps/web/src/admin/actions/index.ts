@@ -10,6 +10,7 @@ import { LOG_ACTIONS } from './log';
 import { QUIZ_ACTIONS } from './quiz';
 import { INSIGHT_ACTIONS } from './insights';
 import { SEND_ACTIONS } from './sends';
+import { TRAIL_ACTIONS } from './trail';
 import { SERVER_ACTIONS } from './servers';
 import { STATUS_ACTIONS } from './status';
 import { VIP_ACTIONS } from './vip';
@@ -24,6 +25,7 @@ export const ADMIN_ACTIONS: Record<string, ActionHandler> = {
   ...QUIZ_ACTIONS,
   ...SEND_ACTIONS,
   ...INSIGHT_ACTIONS,
+  ...TRAIL_ACTIONS,
   ...SERVER_ACTIONS,
   ...STATUS_ACTIONS,
   ...VIP_ACTIONS,

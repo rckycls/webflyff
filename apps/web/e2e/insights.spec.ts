@@ -79,3 +79,29 @@ test('a send to many shows who gets it first, asks once more, then sends to each
   await openTab(page, 'Log');
   await expect(section(page, 'Log').getByRole('cell', { name: 'sends.many', exact: true }).first()).toBeVisible();
 });
+
+test('the Watch tab shows what was found, and a finding opens the Trail with the trade', async ({ page }) => {
+  await openTab(page, 'Watch');
+  const watch = section(page, 'Watch');
+  const trade = watch.locator('.finding', { hasText: 'Hero gave 1,500,000,000 penya to Alt in one trade and got nothing back.' });
+  await expect(trade).toBeVisible();
+  await expect(watch.locator('.finding', { hasText: '5 accounts played from the address 203.0.113.9' })).toBeVisible();
+  await trade.getByRole('button', { name: 'Open trail' }).click();
+  const trail = section(page, 'Trail');
+  await expect(trail).toBeVisible();
+  const row = trail.getByRole('row').filter({ hasText: '1,500,000,000 penya' });
+  await expect(row).toContainText('one-sided');
+  await expect(row).toContainText('same address');
+  await expect(trail.getByRole('row').filter({ hasText: 'Sold to an NPC' })).toBeVisible();
+});
+
+test('the Trail follows an item from hand to hand', async ({ page }) => {
+  await openTab(page, 'Trail');
+  const trail = section(page, 'Trail');
+  await trail.getByPlaceholder('Name or id to follow').fill('cap');
+  await trail.getByRole('button', { name: 'Vagrant Cap (id 500)' }).click();
+  await trail.getByRole('button', { name: 'Follow this item' }).click();
+  const row = trail.locator('.card', { hasText: 'Vagrant Cap: trades' }).getByRole('row').filter({ hasText: 'Hero' });
+  await expect(row).toContainText('Busy');
+  await expect(row).toContainText('2,000,000 penya');
+});

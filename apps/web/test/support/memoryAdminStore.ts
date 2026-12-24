@@ -4,6 +4,7 @@
 import type {
   AccountRow, AccountShow, AdminStore, Authority, CharacterDetail, CharacterShow, CharacterRow, EventGmCharacter, LogEntry, LogFilter, LogResult, LogRow, Page, PendingSend,
 } from '../../src/admin/adminStore';
+import type { BigTrade, CharacterTrade, ItemLogLine, ItemTrade, SharedAddress } from '../../src/admin/trail';
 import type { DayCount, Economy, ItemHolderRaw, LoginHistory, LoginStats } from '../../src/admin/insights';
 import { localDay } from '../../src/admin/actions/fields';
 import { EVENT_GM_MAX, EVENT_GM_TAG, eventGmRows } from '../../src/admin/eventGmLog';
@@ -369,6 +370,21 @@ export class MemoryAdminStore implements AdminStore {
 
   async loginStats(): Promise<LoginStats> { this.call('loginStats'); return this.stats; }
   async newAccountsByDay(): Promise<DayCount[]> { this.call('newAccountsByDay'); return this.newAccounts; }
+
+  // 2026-12-25: the Trail and Watch tabs (the tests and the demo fill these)
+  tradesOf = new Map<string, CharacterTrade[]>();
+  itemTradeRows: (ItemTrade & { itemId: number })[] = [];
+  itemLogLines: ItemLogLine[] = [];
+  sharedAddresses: SharedAddress[] = [];
+  bigTrades: BigTrade[] = [];
+  async characterTrades(idPlayer: string): Promise<CharacterTrade[]> { this.call('characterTrades'); return this.tradesOf.get(idPlayer) ?? []; }
+  async itemTrades(itemId: number): Promise<ItemTrade[]> { this.call('itemTrades'); return this.itemTradeRows.filter((t) => t.itemId === itemId); }
+  async itemLog(q: { name?: string; itemId?: number }): Promise<ItemLogLine[]> {
+    this.call('itemLog');
+    return this.itemLogLines.filter((l) => (q.name !== undefined ? same(l.name, q.name) || same(l.other, q.name) : l.item === String(q.itemId)));
+  }
+  async watchAddresses(_hours: number, min: number): Promise<SharedAddress[]> { this.call('watchAddresses'); return this.sharedAddresses.filter((a) => a.accounts.length >= min); }
+  async watchTrades(_hours: number, minGold: number): Promise<BigTrade[]> { this.call('watchTrades'); return this.bigTrades.filter((t) => t.penya >= minGold); }
 
   async sqlAlive(): Promise<boolean> {
     this.call('sqlAlive');

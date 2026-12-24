@@ -42,6 +42,7 @@ import { LOGIN_FAILS_PER_HOUR, LOGINS_PER_HOUR, PLAYER_SESSION_IDLE_MS, PLAYER_S
 import { VipFiles } from '../src/vip/vipFiles';
 import { testConfig } from '../test/support/adminDeps';
 import { FakeControl } from '../test/support/fakeControl';
+import { Watcher } from '../src/admin/watch';
 import { MemoryAdminStore, memoryAccount, memoryCharacter } from '../test/support/memoryAdminStore';
 import { MemoryCodeStore } from '../test/support/memoryCodeStore';
 import { MemoryVipStore, siteView } from '../test/support/memoryVipStore';
@@ -155,6 +156,24 @@ const control = new FakeControl(now, 6000);
     sameAddress: [{ account: 'tester2', ip: '203.0.113.9', times: 6, last: `${day(1)}220000` }],
   });
 }
+// 2026-12-25: made-up trades, item log lines and shared addresses for the Trail and Watch tabs; the watch looks once at the start
+{
+  const ago = (minutes: number) => new Date(now() - minutes * 60_000).toISOString();
+  store.tradesOf.set('0000001', [
+    { tradeId: 9002, at: ago(40), ip: '203.0.113.9', otherId: '0000002', otherIp: '203.0.113.9', gavePenya: 1_500_000_000, gotPenya: 0, gave: [], got: [] },
+    { tradeId: 9001, at: ago(300), ip: '203.0.113.9', otherId: '0000003', otherIp: '198.51.100.20', gavePenya: 0, gotPenya: 2_000_000, gave: [{ itemId: 500, count: 1, upgrade: 3 }], got: [] },
+  ]);
+  store.tradesOf.set('0000002', [{ tradeId: 9002, at: ago(40), ip: '203.0.113.9', otherId: '0000001', otherIp: '203.0.113.9', gavePenya: 0, gotPenya: 1_500_000_000, gave: [], got: [] }]);
+  store.itemTradeRows = [{ itemId: 500, tradeId: 9001, at: ago(300), giverId: '0000001', otherId: '0000003', count: 1, upgrade: 3, gotPenya: 2_000_000 }];
+  store.itemLogLines = [
+    { at: '20261225011000', state: 'T', name: 'Hero', other: 'Busy', item: '500', count: 1, upgrade: 3, gold: 1_000_000, goldAfter: 3_000_000 },
+    { at: '20261224230000', state: 'S', name: 'Hero', other: '', item: '500', count: 2, upgrade: 0, gold: 990_000, goldAfter: 1_000_000 },
+  ];
+  store.sharedAddresses = [{ ip: '203.0.113.9', accounts: ['player01', 'player02', 'player03', 'tester1', 'tester2'] }];
+  store.bigTrades = [{ tradeId: 9002, at: ago(40), giverId: '0000001', otherId: '0000002', penya: 1_500_000_000, penyaBack: 0, itemsBack: 0 }];
+}
+const watch = new Watcher(undefined, () => store, (id) => `item ${id}`, { info: () => {}, warn: (line) => console.warn(line) }, undefined, now);
+void watch.check();
 const server = createAdminServer({
   config,
   credentials: { user: DEMO_USER, passwordHash: hashAdminPassword(DEMO_PASSWORD), totpSecret: DEMO_SECRET },
@@ -178,6 +197,7 @@ const server = createAdminServer({
   },
   peaks,
   control,
+  watch,
   backups: async () => [
     { name: 'made-up-today', at: new Date(now() - 5 * 3_600_000).toISOString(), bytes: 812_000_000, files: 4 },
     { name: 'made-up-yesterday', at: new Date(now() - 29 * 3_600_000).toISOString(), bytes: 806_000_000, files: 4 },

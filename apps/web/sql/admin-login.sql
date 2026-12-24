@@ -900,6 +900,124 @@ WHERE serverindex = '01' AND Start_Time >= CONVERT(char(8), DATEADD(day, -6, GET
 GROUP BY CAST(SUBSTRING(Start_Time, 9, 2) AS int)
 ORDER BY hour
 GO
+-- 2026-12-25 (Trail tab, Watch tab) -----------------------------------------------------------------------------------
+-- The game writes every finished trade to tblTradeLog (one row), tblTradeDetailLog (a row per player: the penya that
+-- player gave, his address) and tblTradeItemLog (a row per item, under the player who gave it), and every item move
+-- to LOG_ITEM_TBL (_Database/DbManagerLog.cpp). These only read them. Times are turned into UTC.
+IF OBJECT_ID(N'dbo.usp_AdminCharacterTrades', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminCharacterTrades
+GO
+-- Two results: a character's last 100 trades (his penya, the other player and his penya), and those trades' items.
+CREATE PROCEDURE dbo.usp_AdminCharacterTrades
+	@idPlayer char(7)
+AS
+SET NOCOUNT ON
+DECLARE @shift int
+SET @shift = DATEDIFF(minute, GETUTCDATE(), GETDATE())
+DECLARE @trades TABLE (TradeID int PRIMARY KEY, TradeDt datetime)
+INSERT @trades (TradeID, TradeDt)
+SELECT TOP (100) l.TradeID, l.TradeDt
+FROM dbo.tblTradeLog l
+JOIN dbo.tblTradeDetailLog d ON d.TradeID = l.TradeID AND d.serverindex = l.serverindex AND d.idPlayer = @idPlayer
+WHERE l.serverindex = '01'
+ORDER BY l.TradeDt DESC, l.TradeID DESC
+
+SELECT t.TradeID AS tradeId, DATEADD(minute, -@shift, t.TradeDt) AS at, me.TradeGold AS gavePenya, RTRIM(ISNULL(me.PlayerIP, '')) AS ip,
+	o.idPlayer AS otherId, ISNULL(o.TradeGold, 0) AS gotPenya, RTRIM(ISNULL(o.PlayerIP, '')) AS otherIp
+FROM @trades t
+JOIN dbo.tblTradeDetailLog me ON me.TradeID = t.TradeID AND me.serverindex = '01' AND me.idPlayer = @idPlayer
+LEFT JOIN dbo.tblTradeDetailLog o ON o.TradeID = t.TradeID AND o.serverindex = '01' AND o.idPlayer <> @idPlayer
+ORDER BY t.TradeDt DESC, t.TradeID DESC
+
+SELECT i.TradeID AS tradeId, i.idPlayer AS giverId, i.ItemIndex AS itemId, i.ItemCnt AS count, i.AbilityOpt AS upgrade
+FROM @trades t
+JOIN dbo.tblTradeItemLog i ON i.TradeID = t.TradeID AND i.serverindex = '01'
+ORDER BY i.TradeID DESC, i.ItemIndex
+GO
+IF OBJECT_ID(N'dbo.usp_AdminItemTrades', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminItemTrades
+GO
+-- The last 100 trades that moved an item: who gave it, to whom.
+CREATE PROCEDURE dbo.usp_AdminItemTrades
+	@itemId int
+AS
+SET NOCOUNT ON
+DECLARE @shift int
+SET @shift = DATEDIFF(minute, GETUTCDATE(), GETDATE())
+SELECT TOP (100) i.TradeID AS tradeId, DATEADD(minute, -@shift, l.TradeDt) AS at, i.idPlayer AS giverId, o.idPlayer AS otherId,
+	i.ItemCnt AS count, i.AbilityOpt AS upgrade, ISNULL(o.TradeGold, 0) AS gotPenya
+FROM dbo.tblTradeItemLog i
+JOIN dbo.tblTradeLog l ON l.TradeID = i.TradeID AND l.serverindex = i.serverindex
+LEFT JOIN dbo.tblTradeDetailLog o ON o.TradeID = i.TradeID AND o.serverindex = i.serverindex AND o.idPlayer <> i.idPlayer
+WHERE i.serverindex = '01' AND i.ItemIndex = @itemId
+ORDER BY l.TradeDt DESC, i.TradeID DESC
+GO
+IF OBJECT_ID(N'dbo.usp_AdminItemLog', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminItemLog
+GO
+-- The game's item log, newest first, 200 rows: a character's lines (by the name he had then), or an item's lines
+-- (Item_Name holds the item id as text). State is the game's own one-letter code of what happened.
+CREATE PROCEDURE dbo.usp_AdminItemLog
+	@name varchar(32) = NULL, @itemId int = NULL
+AS
+SET NOCOUNT ON
+IF @name IS NOT NULL
+	SELECT TOP (200) s_date AS at, State AS state, RTRIM(m_szName) AS name, RTRIM(m_GetszName) AS other, RTRIM(Item_Name) AS item,
+		Item_count AS count, m_nAbilityOption AS upgrade, m_dwGold AS gold, m_nRemainGold AS goldAfter
+	FROM dbo.LOG_ITEM_TBL
+	WHERE serverindex = '01' AND (m_szName = @name OR m_GetszName = @name)
+	ORDER BY SEQ DESC
+ELSE
+	SELECT TOP (200) s_date AS at, State AS state, RTRIM(m_szName) AS name, RTRIM(m_GetszName) AS other, RTRIM(Item_Name) AS item,
+		Item_count AS count, m_nAbilityOption AS upgrade, m_dwGold AS gold, m_nRemainGold AS goldAfter
+	FROM dbo.LOG_ITEM_TBL
+	WHERE serverindex = '01' AND Item_Name = CAST(@itemId AS varchar(12))
+	ORDER BY SEQ DESC
+GO
+IF OBJECT_ID(N'dbo.usp_AdminWatchAddresses', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminWatchAddresses
+GO
+-- The addresses that @min or more different accounts played from in the last @hours hours, with those accounts.
+CREATE PROCEDURE dbo.usp_AdminWatchAddresses
+	@hours int, @min int
+AS
+SET NOCOUNT ON
+DECLARE @from char(14), @at datetime
+SET @at = DATEADD(hour, -@hours, GETDATE())
+SET @from = CONVERT(char(8), @at, 112) + REPLACE(CONVERT(char(8), @at, 108), ':', '')
+SELECT TOP (300) RTRIM(g.remoteIP) AS ip, g.account
+FROM (
+	SELECT DISTINCT remoteIP, account
+	FROM dbo.LOG_LOGIN_TBL
+	WHERE serverindex = '01' AND Start_Time >= @from AND remoteIP IS NOT NULL AND remoteIP <> '' AND account IS NOT NULL
+) g
+WHERE g.remoteIP IN (
+	SELECT remoteIP FROM dbo.LOG_LOGIN_TBL
+	WHERE serverindex = '01' AND Start_Time >= @from AND remoteIP IS NOT NULL AND remoteIP <> '' AND account IS NOT NULL
+	GROUP BY remoteIP HAVING COUNT(DISTINCT account) >= @min
+)
+ORDER BY g.remoteIP, g.account
+GO
+IF OBJECT_ID(N'dbo.usp_AdminWatchTrades', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminWatchTrades
+GO
+-- The trades of the last @hours hours in which one player gave @minGold penya or more: who, to whom, and what came
+-- back (penya, and how many item rows).
+CREATE PROCEDURE dbo.usp_AdminWatchTrades
+	@hours int, @minGold bigint
+AS
+SET NOCOUNT ON
+DECLARE @shift int
+SET @shift = DATEDIFF(minute, GETUTCDATE(), GETDATE())
+SELECT TOP (50) l.TradeID AS tradeId, DATEADD(minute, -@shift, l.TradeDt) AS at, d.idPlayer AS giverId, d.TradeGold AS penya,
+	o.idPlayer AS otherId, ISNULL(o.TradeGold, 0) AS penyaBack,
+	(SELECT COUNT(*) FROM dbo.tblTradeItemLog i WHERE i.TradeID = l.TradeID AND i.serverindex = l.serverindex AND i.idPlayer = o.idPlayer) AS itemsBack
+FROM dbo.tblTradeLog l
+JOIN dbo.tblTradeDetailLog d ON d.TradeID = l.TradeID AND d.serverindex = l.serverindex
+LEFT JOIN dbo.tblTradeDetailLog o ON o.TradeID = l.TradeID AND o.serverindex = l.serverindex AND o.idPlayer <> d.idPlayer
+WHERE l.serverindex = '01' AND l.TradeDt >= DATEADD(hour, -@hours, GETDATE()) AND d.TradeGold >= @minGold
+ORDER BY l.TradeDt DESC, l.TradeID DESC
+GO
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminCharacterTrades TO [flyffweb_admin]
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminItemTrades TO [flyffweb_admin]
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminItemLog TO [flyffweb_admin]
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminWatchAddresses TO [flyffweb_admin]
+GRANT EXECUTE ON OBJECT::dbo.usp_AdminWatchTrades TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminLoginHistory TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminLoginStats TO [flyffweb_admin]
 GO

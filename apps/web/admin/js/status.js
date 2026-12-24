@@ -156,6 +156,8 @@ export function statusTab(nav) {
       const rows = [];
       // the World down while the Database server still runs: nobody stopped the servers, so it likely crashed
       if (!upOf('World') && upOf('Database')) rows.push(needRow('problem', 'The World server is down while the others run: it may have crashed. Nobody can play.', 'See error files', () => errorCard.scrollIntoView({ behavior: 'smooth', block: 'start' })));
+      setBadge('Watch', s.watchNew ?? 0);
+      if (s.watchNew > 0) rows.push(needRow('problem', `${s.watchNew} thing${s.watchNew === 1 ? '' : 's'} the watch found, not looked at yet`, 'Open Watch', () => nav.openTab('Watch')));
       if (backupFiles.warning !== null) rows.push(needRow('problem', backupFiles.warning, 'See backups', () => backupCard.scrollIntoView({ behavior: 'smooth', block: 'start' })));
       if (s.pendingSends > 0) rows.push(needRow('info', `${s.pendingSends} send${s.pendingSends === 1 ? '' : 's'} not yet delivered (each arrives when its character next enters the game)`, 'Open Send', () => nav.openTab('Send')));
       if (waiting > 0) rows.push(needRow('warn', `${waiting} VIP request${waiting === 1 ? '' : 's'} waiting for you to check the payment`, 'Open VIP', () => nav.openTab('VIP')));

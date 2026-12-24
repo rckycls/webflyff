@@ -24,7 +24,7 @@ const status: ActionHandler = async (_body, _ctx, deps) => {
   // 2026-12-25: the sends not yet delivered, of everyone (null: no answer, or a database without the newer admin-login.sql)
   const pendingSends = sql ? await deps.store.pendingSendCount().catch(() => null) : null;
   return reply(200, {
-    servers, gateway: gateway === 'open', sql, stale, online, pendingSends,
+    servers, gateway: gateway === 'open', sql, stale, online, pendingSends, watchNew: deps.watch?.unseen() ?? 0,
     players,
     bots: online === null ? null : online.filter((c) => c.counted === false).length,
     charactersOpen: lock.open, lockSeen: lock.seen,

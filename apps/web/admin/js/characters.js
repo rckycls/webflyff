@@ -86,6 +86,7 @@ export function charactersTab(nav) {
     nav.detail('Characters', idPlayer);
     view.open(el('div', { class: 'card' },
       el('h3', { text: `${c.name} (${c.idPlayer})` }),
+      el('div', { class: 'row' }, el('button', { type: 'button', class: 'quiet', text: 'Trades and item log', onclick: () => nav.openTrail({ idPlayer: c.idPlayer }) })),
       lockLine(editsOpen, status.lockSeen),
       el('dl', { class: 'facts' },
         el('dt', { text: 'Account' }), el('dd', {}, el('a', { href: '#', text: c.account, onclick: (e) => { e.preventDefault(); nav.openAccount(c.account); } })),

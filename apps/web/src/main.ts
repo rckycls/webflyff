@@ -13,6 +13,8 @@ import { startAdmin } from './admin/startAdmin';
 import { readErrorLogs, scriptControl } from './admin/serverControl';
 import { ADMIN_ALERTS_KEY, AdminAlerts } from './admin/adminAlerts';
 import { readBackups } from './admin/insights';
+import { WATCH_EVERY_MS, WATCH_FILE, Watcher } from './admin/watch';
+import { dirname, join } from 'node:path';
 import { readServers } from './admin/serverState';
 import { publicCodesView } from './codes/publicCodes';
 import { CodesWebhookSetting, WebhookSetting, webhookPoster } from './codes/discordCodes';
@@ -151,6 +153,9 @@ const adminAlertsWebhook = new WebhookSetting(envPath, consoleLogger, ADMIN_ALER
 if (config.admin !== undefined) adminAlertsWebhook.current();
 const adminAlerts = new AdminAlerts(webhookPoster(() => adminAlertsWebhook.current(), fetch), consoleLogger);
 const backupDir = config.admin?.backupDir;
+// 2026-12-25: the Watch tab's rules and findings, in a file next to the sign-up log (admin/watch.ts)
+const watcher = new Watcher(signUpsPath === undefined ? undefined : join(dirname(signUpsPath), WATCH_FILE),
+  () => (adminServer === undefined ? undefined : adminStore), (id) => itemNames.get(id) ?? `item ${id}`, consoleLogger, adminAlerts);
 void startAdmin(config, consoleLogger, () => {
   adminStore = sqlAdminStore(config.sql, config.admin!.sql);
   return adminStore;
@@ -161,6 +166,7 @@ config.admin === undefined ? undefined : botsClient(config.admin.bots, () => bot
 {
   maintenance: () => prereg.rule().maintenance,
   alerts: adminAlerts,
+  watch: watcher,
   ...(backupDir === undefined ? {} : { backups: () => readBackups(backupDir) }),
   ...(config.admin?.gameDir === undefined ? {} : (() => {
     const gameDir = config.admin.gameDir;
@@ -197,6 +203,7 @@ const watchTimer = setInterval(() => {
       if (backupDir !== undefined) await adminAlerts.backups((await readBackups(backupDir))[0]?.at ?? null);
     }
     if (tick % 60 === 0) await adminStore?.goldSnapshot();
+    if (tick % Math.round(WATCH_EVERY_MS / 60_000) === 1) await watcher.check();
   })().catch(() => { /* the next minute tries again */ });
 }, 60_000);
 watchTimer.unref();

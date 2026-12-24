@@ -105,6 +105,7 @@ export interface PendingSend {
   byPanel: boolean;
 }
 
+import type { BigTrade, CharacterTrade, ItemLogLine, ItemTrade, SharedAddress } from './trail';
 import type { DayCount, Economy, ItemHolderRaw, LoginHistory, LoginStats } from './insights';
 
 export interface EventGmCharacter { idPlayer: string; name: string; account: string }
@@ -171,5 +172,16 @@ export interface AdminStore {
   loginHistory(account: string): Promise<LoginHistory>;
   loginStats(days: number): Promise<LoginStats>;
   newAccountsByDay(days: number): Promise<DayCount[]>;
+  // 2026-12-25 (Trail and Watch tabs; trail.ts)
+  /** A character's last 100 trades. */
+  characterTrades(idPlayer: string): Promise<CharacterTrade[]>;
+  /** The last 100 trades that moved an item. */
+  itemTrades(itemId: number): Promise<ItemTrade[]>;
+  /** The game's item log, newest first, 200 lines: a character's (by name) or an item's. */
+  itemLog(q: { name?: string; itemId?: number }): Promise<ItemLogLine[]>;
+  /** The addresses `min` or more accounts played from in the last `hours` hours. */
+  watchAddresses(hours: number, min: number): Promise<SharedAddress[]>;
+  /** The trades of the last `hours` hours in which one player gave `minGold` penya or more. */
+  watchTrades(hours: number, minGold: number): Promise<BigTrade[]>;
   sqlAlive(): Promise<boolean>;
 }

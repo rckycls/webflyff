@@ -9,6 +9,8 @@ import { charactersTab } from './js/characters.js';
 import { codesTab } from './js/codes.js';
 import { economyTab } from './js/economy.js';
 import { reportsTab } from './js/reports.js';
+import { trailTab } from './js/trail.js';
+import { watchTab } from './js/watch.js';
 import { eventGmTab } from './js/eventgm.js';
 import { icon, placeIcons } from './js/icons.js';
 import { logTab } from './js/log.js';
@@ -44,6 +46,8 @@ const nav = {
   openCharacter: (idPlayer) => { select('Characters'); byName('Characters').openCharacter(idPlayer); },
   sendTo: (character) => { select('Send'); byName('Send').pick(character); },
   openTab: (name) => select(name),
+  /** 2026-12-25: the Trail tab on a character (`{ idPlayer }`) or an item (`{ itemId }`). */
+  openTrail: (what) => { select('Trail'); byName('Trail').follow(what); },
   /** A tab says what it shows (an account, a character, or '' for none): the address follows. */
   detail: (name, id) => {
     const hash = `#${slugOf(name)}${id === '' ? '' : `/${encodeURIComponent(id)}`}`;
@@ -55,9 +59,9 @@ const slugOf = (name) => name.toLowerCase().replace(/\s+/g, '-');
 
 /** The tabs, in the sidebar's groups, with their icons. */
 const GROUPS = [
-  { title: 'Overview', tabs: [['Status', 'status', statusTab], ['Bots', 'bot', botsTab]] },
+  { title: 'Overview', tabs: [['Status', 'status', statusTab], ['Watch', 'eye', watchTab], ['Bots', 'bot', botsTab]] },
   { title: 'Manage', tabs: [['Accounts', 'user', accountsTab], ['Characters', 'characters', charactersTab], ['Send', 'send', sendTab], ['VIP', 'vip', vipTab], ['Codes', 'ticket', codesTab], ['Quiz', 'quiz', quizTab]] },
-  { title: 'Records', tabs: [['Economy', 'coins', economyTab], ['Reports', 'chart', reportsTab], ['Log', 'log', logTab], ['Event GM', 'eventgm', eventGmTab]] },
+  { title: 'Records', tabs: [['Economy', 'coins', economyTab], ['Reports', 'chart', reportsTab], ['Trail', 'trail', trailTab], ['Log', 'log', logTab], ['Event GM', 'eventgm', eventGmTab]] },
 ];
 
 /** @type {Record<string, any>} */

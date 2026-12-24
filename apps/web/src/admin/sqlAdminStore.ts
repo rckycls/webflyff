@@ -11,6 +11,7 @@ import type {
 } from './adminStore';
 import { eventGmRows } from './eventGmLog';
 import type { GainRow, HolderPlace, RichRow } from './insights';
+import type { CharacterTrade, ItemLogLine, SharedAddress } from './trail';
 import type { EventGmTradeRow } from './eventGmLog';
 
 type Row = Record<string, unknown>;
@@ -318,6 +319,58 @@ export function sqlAdminStore(settings: WebConfig['sql'], login: AdminConfig['sq
     async newAccountsByDay(days) {
       return rows(await (await onAccounts()).input('days', sql.Int, days).execute('dbo.usp_AdminNewAccountsByDay'))
         .map((r) => ({ day: trimmed(r.day), made: num(r.made) }));
+    },
+    async characterTrades(idPlayer) {
+      const sets = (await (await logs.get()).request().input('idPlayer', sql.Char(7), idPlayer)
+        .execute('dbo.usp_AdminCharacterTrades')).recordsets as unknown as Row[][];
+      const trades = new Map<number, CharacterTrade>();
+      for (const r of sets[0] ?? []) {
+        const tradeId = num(r.tradeId);
+        if (trades.has(tradeId)) continue; // a trade has two players: one row
+        trades.set(tradeId, {
+          tradeId, at: iso(r.at), ip: trimmed(r.ip), otherId: textOrNull(r.otherId), otherIp: trimmed(r.otherIp),
+          gavePenya: num(r.gavePenya), gotPenya: num(r.gotPenya), gave: [], got: [],
+        });
+      }
+      for (const r of sets[1] ?? []) {
+        const trade = trades.get(num(r.tradeId));
+        if (trade === undefined) continue;
+        (trimmed(r.giverId) === idPlayer ? trade.gave : trade.got).push({ itemId: num(r.itemId), count: num(r.count), upgrade: num(r.upgrade) });
+      }
+      return [...trades.values()];
+    },
+    async itemTrades(itemId) {
+      return rows(await (await logs.get()).request().input('itemId', sql.Int, itemId).execute('dbo.usp_AdminItemTrades')).map((r) => ({
+        tradeId: num(r.tradeId), at: iso(r.at), giverId: trimmed(r.giverId), otherId: textOrNull(r.otherId), count: num(r.count),
+        upgrade: num(r.upgrade), gotPenya: num(r.gotPenya),
+      }));
+    },
+    async itemLog(q) {
+      const request = (await logs.get()).request();
+      if (q.name !== undefined) request.input('name', sql.VarChar(32), q.name);
+      else request.input('itemId', sql.Int, q.itemId ?? 0);
+      return rows(await request.execute('dbo.usp_AdminItemLog')).map((r): ItemLogLine => ({
+        at: trimmed(r.at), state: trimmed(r.state), name: trimmed(r.name), other: trimmed(r.other), item: trimmed(r.item),
+        count: num(r.count), upgrade: num(r.upgrade), gold: num(r.gold), goldAfter: num(r.goldAfter),
+      }));
+    },
+    async watchAddresses(hours, min) {
+      const found = new Map<string, SharedAddress>();
+      const request = (await logs.get()).request().input('hours', sql.Int, hours).input('min', sql.Int, min);
+      for (const r of rows(await request.execute('dbo.usp_AdminWatchAddresses'))) {
+        const ip = trimmed(r.ip);
+        const entry = found.get(ip) ?? { ip, accounts: [] };
+        entry.accounts.push(trimmed(r.account));
+        found.set(ip, entry);
+      }
+      return [...found.values()];
+    },
+    async watchTrades(hours, minGold) {
+      const request = (await logs.get()).request().input('hours', sql.Int, hours).input('minGold', sql.BigInt, minGold);
+      return rows(await request.execute('dbo.usp_AdminWatchTrades')).map((r) => ({
+        tradeId: num(r.tradeId), at: iso(r.at), giverId: trimmed(r.giverId), otherId: textOrNull(r.otherId), penya: num(r.penya),
+        penyaBack: num(r.penyaBack), itemsBack: num(r.itemsBack),
+      }));
     },
     async sqlAlive() {
       try {
