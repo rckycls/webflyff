@@ -70,7 +70,7 @@ function goodTicket(): string {
 
 function post(body: unknown, overrides: Partial<SignUpRequest> = {}): SignUpRequest {
   return {
-    address: '203.0.113.7', origin: config.siteOrigin, contentType: 'application/json', browser: '',
+    address: '203.0.113.7', origin: config.siteOrigin, contentType: 'application/json', browser: '', inviteBrowser: '',
     body: Buffer.from(typeof body === 'string' ? body : JSON.stringify(body)), ...overrides,
   };
 }
@@ -388,5 +388,55 @@ describe('PreregSettings', () => {
 
   it('is off with no --env file', () => {
     expect(new PreregSettings(undefined, { info: () => {}, warn: () => {} }).rule().on).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Invite Friends (2026-12-25): the form's optional `ref`, an invite code. It never changes the sign-up's answer.
+// ---------------------------------------------------------------------------------------------------------------------
+
+describe('the invite code', () => {
+  let joins: Array<{ newAccount: string; code: string; address: string; browser: string }>;
+  beforeEach(() => {
+    joins = [];
+    deps.invite = async (join) => { joins.push(join); };
+  });
+
+  it('links a made account to its inviter, the code in any case and with spaces', async () => {
+    const answer = await handleSignUp(post(form({ ref: ' k7m2qx ' }), { inviteBrowser: 'inv-browser' }), deps);
+    expect(answer).toEqual({ status: 201, body: { ok: true } });
+    expect(joins).toEqual([{ newAccount: 'hero_01', code: 'K7M2QX', address: '203.0.113.7', browser: 'inv-browser' }]);
+  });
+
+  it.each([[''], ['K7M2Q0'], ['K7M2Q'], ['x'.repeat(500)], [7], [null], [{ code: 'K7M2QX' }], [undefined]])(
+    'makes the account and links nothing for ref %j', async (ref) => {
+      const answer = await handleSignUp(post(form(ref === undefined ? {} : { ref })), deps);
+      expect(answer).toEqual({ status: 201, body: { ok: true } });
+      expect(store.calls).toHaveLength(1);
+      expect(joins).toEqual([]);
+    });
+
+  it('answers the same when the link fails, and logs it without the form\'s secrets', async () => {
+    deps.invite = async () => { throw new Error('database down for abc12345'); };
+    const answer = await handleSignUp(post(form({ ref: 'K7M2QX', email: 'hero@example.com' })), deps);
+    expect(answer).toEqual({ status: 201, body: { ok: true } });
+    const warn = lines.find((line) => line.startsWith('signup invite link failed'));
+    expect(warn).toBeDefined();
+    expect(lines.join('\n')).not.toContain('abc12345');
+    expect(lines.join('\n')).not.toContain('hero@example.com');
+  });
+
+  it('links nothing when no account was made', async () => {
+    store.answer = 0;
+    expect((await handleSignUp(post(form({ ref: 'K7M2QX' })), deps)).status).toBe(409);
+    store.answer = 1;
+    expect(await handleSignUp(post(form({ ref: 'K7M2QX', website: 'http://spam' })), deps)).toEqual({ status: 201, body: { ok: true } });
+    expect((await handleSignUp(post({ ...form({ ref: 'K7M2QX' }), ticket: 'bad' }), deps)).status).toBe(400);
+    expect(joins).toEqual([]);
+  });
+
+  it('makes the account as before without the feature', async () => {
+    delete deps.invite;
+    expect(await handleSignUp(post(form({ ref: 'K7M2QX' })), deps)).toEqual({ status: 201, body: { ok: true } });
   });
 });

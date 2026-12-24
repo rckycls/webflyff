@@ -55,6 +55,7 @@ async function start(options: { invite?: boolean } = {}) {
   const store = new MemoryInviteStore(clock);
   let on = true;
   const delivered: number[] = [];
+  const joined: Array<{ newAccount: string; code: string; address: string; browser: string }> = [];
   const dir = mkdtempSync(path.join(os.tmpdir(), 'invite-site-'));
   dirs.push(dir);
   const routes = siteVipRoutes({
@@ -77,12 +78,13 @@ async function start(options: { invite?: boolean } = {}) {
     status: new StatusCache(async () => ({ online: true, players: 0, checkedAt: '2026-12-25T00:00:00.000Z' }), clock),
     signUps: new SignUpBook(undefined, log), prereg: () => PREREG_OFF,
     vip: routes,
+    invite: async (join) => { joined.push(join); },
   });
   servers.push(server);
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   return {
-    port: (server.address() as AddressInfo).port, store, lines, delivered,
+    port: (server.address() as AddressInfo).port, store, lines, delivered, joined,
     advance: (ms: number) => { now += ms; },
     setNow: (ms: number) => { now = ms; },
     turn: (value: boolean) => { on = value; },
@@ -308,4 +310,20 @@ it('answers off without the routes, and refuses without a session as the vote do
   }
   const bad = await post(s.port, '/api/invite/status', {}, { ...(await logIn(s.port)), Origin: 'https://evil.example' });
   expect(bad.status).toBe(403);
+});
+
+it('passes the sign-up form\'s invite code and the browser\'s invite cookie on', async () => {
+  const s = await start();
+  const ticket = await new Promise<string>((resolve, reject) => {
+    httpRequest({ host: '127.0.0.1', port: s.port, method: 'GET', path: '/api/sign-up/ticket' }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk: Buffer) => chunks.push(chunk));
+      res.on('end', () => resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')).ticket));
+    }).on('error', reject).end();
+  });
+  s.advance(5000);
+  const made = await post(s.port, '/api/sign-up', { account: 'newhero1', password: 'abc12345', email: '', website: '', ticket, ref: 'k7m2qx' },
+    { Cookie: 'fw_inv=AAAAAAAAAAAAAAAAAAAAAA' });
+  expect(made.status).toBe(201);
+  expect(s.joined).toEqual([{ newAccount: 'newhero1', code: 'K7M2QX', address: '127.0.0.1', browser: 'AAAAAAAAAAAAAAAAAAAAAA' }]);
 });

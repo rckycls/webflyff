@@ -24,6 +24,7 @@ import { resolveClientAddress } from '@flyffweb/protocol';
 import type { DiscordCache } from './discord';
 import type { BadgeFiles } from './worldBoss';
 import type { HourlyLimit } from './hourlyLimit';
+import { inviteBrowserOf } from './invite/inviteCookie';
 import { BROWSER_COOKIE, BROWSER_ID } from './signUpBook';
 import { handleSignUp, MAX_BODY_BYTES } from './signUpHandler';
 import type { SignUpDeps } from './signUpHandler';
@@ -130,6 +131,7 @@ export function createWebServer(deps: WebServerDeps): Server {
       const { body, whole } = await readBody(req, MAX_BODY_BYTES);
       const answer = await handleSignUp({
         address, origin: req.headers.origin, contentType: req.headers['content-type'], body, browser: browserIdOf(req.headers.cookie),
+        inviteBrowser: inviteBrowserOf(req.headers.cookie),
       }, deps);
       // a body left unread: the connection closes after the answer, so its rest is never taken
       send(res, answer.status, answer.body, !whole);
