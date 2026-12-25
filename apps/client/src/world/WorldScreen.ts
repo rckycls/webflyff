@@ -7715,9 +7715,9 @@ this.follow(world, stage);
     return null;
   }
 
-  /** custom (owner 2026-12-25, Photo Mode): the windows open now (`.hud-window-frame`, frame.ts), for `photoWindows`. */
+  /** custom (owner 2026-12-25, Photo Mode): the windows open now (`.hud-window`, the part frame.ts hides), for `photoWindows`. */
   private openWindowCount(): number {
-    return this.element.querySelectorAll('.hud-window-frame:not([hidden])').length;
+    return this.element.querySelectorAll('.hud-window:not([hidden])').length;
   }
 
   /**

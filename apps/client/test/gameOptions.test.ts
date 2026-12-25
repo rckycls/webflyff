@@ -178,6 +178,7 @@ describe('the game options (HwOption.cpp)', () => {
   it('2026-12-15: nor in Saint Morning Circus (248, our own world): the town\'s music goes on during fights', () => {
     expect(combatMusicOf(true, 248, false, 6968, 3328)).toBeNull();
     expect(combatMusicOf(true, 248, false, 7600, 2000)).toBeNull();
+    expect(combatMusicOf(true, 250, false, 6968, 3328)).toBeNull(); // Coral Isle
     expect(combatMusicOf(true, 249, false, 6968, 3328)).toBe(15);
   });
 

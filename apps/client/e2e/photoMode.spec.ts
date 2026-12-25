@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { CDPSession, Download, Page } from '@playwright/test';
 import { AttackFlag } from '@flyffweb/protocol';
-import { createWorldScript, writeAddMonster, writeAddPlayer, writeAddSelf, writeDamage } from '@flyffweb/testkit';
+import { createWorldScript, writeAddMonster, writePartyRequest, writeAddPlayer, writeAddSelf, writeDamage } from '@flyffweb/testkit';
 import {
   CROWD_PLAYERS, MADRIGAL, MONSTER_ID, SELF_ID, SQUARE, aibatt, destPosOf, distanceXZ, enterFlaris, movesOf, ownAt, playGateway, self,
 } from './worldHarness';
@@ -149,7 +149,7 @@ test('Photo Mode: the screen hides, the views swing the camera, one clean pictur
   await steps(page, 40);
   const before = await photo(page);
   const stood = await ownAt(page);
-  const framesBefore = await page.locator('.hud-window-frame:not([hidden])').count();
+  const framesBefore = await page.locator('.hud-window:not([hidden])').count();
   expect(before.on).toBe(false);
   await page.screenshot({ path: info.outputPath(`${device}-0-before.png`) });
 
@@ -258,7 +258,7 @@ test('Photo Mode: the screen hides, the views swing the camera, one clean pictur
   await steps(page, 30);
   expect(distanceXZ(await ownAt(page), stood)).toBeLessThan(.01);
   expect(movesOf(gateway).length + destPosOf(gateway).length).toBe(sentBefore);
-  expect(await page.locator('.hud-window-frame:not([hidden])').count()).toBe(framesBefore); // the windows as before
+  expect(await page.locator('.hud-window:not([hidden])').count()).toBe(framesBefore); // the windows as before
   expect(await seen(page)).toEqual([]);
 
   // Capture, pressed again and again: one picture, the canvas' size, not blank, the watermark in its corner
@@ -355,6 +355,10 @@ test('Photo Mode: the screen hides, the views swing the camera, one clean pictur
   await steps(page, 5);
   await expect.poll(async () => { await steps(page, 2); return (await photo(page)).on; }).toBe(false);
   await expect(page.locator('.hud-inventory')).toBeVisible({ visible: !isMobile });
+  // a window the server opens ends it: a popup hidden under Photo Mode would run out unanswered
+  await reopen();
+  gateway.pushCache(world.later([writePartyRequest(SELF_ID, { id: 9001, level: 75, job: 0, sex: 0 }, { id: SELF_ID, level: 15, job: 0, sex: 0 }, 'Lead')]));
+  await expect.poll(async () => { await steps(page, 16); return (await photo(page)).on; }).toBe(false);
   await session?.detach();
 });
 

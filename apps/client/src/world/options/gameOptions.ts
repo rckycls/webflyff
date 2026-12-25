@@ -423,10 +423,10 @@ export function combatMusicOf(on: boolean, worldId: number, indoor: boolean, x: 
 const WI_WORLD_GUILDWAR = 202;
 const DUNGEONS: ReadonlySet<number> = new Set([210, 220, 230]);
 /**
- * custom (owner 2026-12-15): Frozen Kebaras (247) and Saint Morning Circus (248), our own additions (not in V15): no battle
+ * custom (owner 2026-12-15): Frozen Kebaras (247), Saint Morning Circus (248) and Coral Isle (250), our own additions (not in V15): no battle
  * track, their own music goes on.
  */
-const NO_BATTLE_TRACK: ReadonlySet<number> = new Set([247, 248]);
+const NO_BATTLE_TRACK: ReadonlySet<number> = new Set([247, 248, 250]);
 /** `Resource/defineSound.h`: the battle tracks. */
 const BGM_BA_FLARIS = 15;
 const BGM_BA_CRISIS = 16;
