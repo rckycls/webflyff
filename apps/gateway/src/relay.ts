@@ -87,6 +87,17 @@ export interface RelayResult {
  */
 /** How many packet types a rate cut's `types` names. */
 const RUN_TYPES_SHOWN = 4;
+/**
+ * Different packet types counted a run (2026-12-25 review). The game's own are a fixed handful; a made-up client's endless
+ * new types are not kept, so a connection that never pauses cannot grow the gateway's memory. Their packets still count
+ * against the budget.
+ */
+export const MAX_RUN_TYPES = 32;
+
+/** Counts one packet of `type` in a run's `counts`; a new type past `MAX_RUN_TYPES` is not kept. */
+export function countRunType(counts: Map<number, number>, type: number): void {
+  if (counts.size < MAX_RUN_TYPES || counts.has(type)) counts.set(type, (counts.get(type) ?? 0) + 1);
+}
 
 /**
  * 2026-12-25 (diagnostics): the packet types of a budget run, most sent first, as `<type in hex>:<count>` joined by
@@ -349,7 +360,7 @@ export function startRelay(ws: WebSocket, opts: RelayOptions): { done: Promise<R
     if (budget.run.packets === 1) typesOfRun.clear();
     if (isBinary) {
       const type = packetTypeOf(data as Buffer, route.role);
-      typesOfRun.set(type, (typesOfRun.get(type) ?? 0) + 1);
+      countRunType(typesOfRun, type);
     }
     if (!allowed) {
       const run = budget.run;

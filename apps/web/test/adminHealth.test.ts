@@ -63,6 +63,23 @@ it('adds the reports up: pages, endings, drops, returns, frame rate and errors',
   ]);
 });
 
+// 2026-12-25 (review): anyone can post a report, so one that the game could not have made is left out of the sums
+it('leaves out fps reports no game page could send, and counts the play before a drop', () => {
+  const good = report('fps', 'aaaaaaaa', { sec: 300, frames: 15_000, hist: [15_000], step: 2 });
+  const health = healthOf([
+    report('start', 'aaaaaaaa', {}),
+    good,
+    report('fps', 'bbbbbbbb', { sec: 1e12, frames: 1, step: 2 }),
+    report('fps', 'bbbbbbbb', { sec: 300, frames: 1e9, step: 2 }),
+    report('fps', 'bbbbbbbb', { sec: 300, frames: 15_000, hist: [15_000], step: 123.5 }),
+    report('drop', 'aaaaaaaa', { text: 'lost', part: 60 }),
+    report('drop', 'bbbbbbbb', { text: 'lost', part: 1e12 }),
+  ], 24);
+  expect(health.playHours).toBe(0.2); // 660 s: the two good windows and the 60 s before the drop
+  expect(health.dropsPerPlayHour).toBeCloseTo(2 / (660 / 3600), 1);
+  expect(health.fps.map((row) => row.step).sort()).toEqual(['Balanced', 'own settings'].sort());
+});
+
 it('says nothing happened for no reports', () => {
   expect(healthOf([], 24)).toMatchObject({ reports: 0, pages: 0, drops: [], fps: [], dropsPerPlayHour: null, back: { count: 0, medianSeconds: null } });
 });

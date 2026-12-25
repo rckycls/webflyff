@@ -37,7 +37,8 @@ close 1.2.3.4 172.31.238.55:5400 code=4004 up=... why=rate run=901 runMs=5495 pa
 - `page`: the start of the page's random id. The same id is on the game's own reports, so a line here and a row in the
   reports file can be matched.
 - `dev`: system and browser, as one word from a fixed list. The browser's full text is never written.
-- `account`: on the login connection, the account that logged in.
+- `account`: on the login connection, the account name of the last login attempt it passed on. It says who tried, not
+  that the password was right.
 - `types`: on a rate cut (4004), which packet types were sent too fast and how many. This is what was missing to find
   the sender behind the 19 rate cuts in the 12-19 log.
 
@@ -105,3 +106,19 @@ are not in this number.
 - "Ended on screen with no goodbye" cannot tell a crash from a browser the player force-closed. It is a count to
   compare between devices and over time, not a verdict on one player.
 - Two game tabs in one browser share the run mark and can blur each other's ending.
+
+## How to read the numbers (from the 12-25 review)
+
+- **Frame rate by graphics step:** Fastest is capped at 30 frames on every device, and Fast at 30 on phones. A low number
+  in those rows is the cap, not a slow game. Compare the slow-frame and freeze columns instead.
+- **Drops per hour played** counts play up to each drop. Play before a normal log-out that was shorter than the next
+  report is not counted, so the real rate is a little lower than shown.
+- **A reconnect that fails is one drop, not many:** "came back" is counted when the world draws again.
+  An Arena move to the PK Channel and back is not counted as a drop.
+- **3 and 7 days:** the reports file keeps about 40 MB. With many players that is less than 7 days, and the longer
+  ranges then show only what is kept.
+- **Gateway log report:** players behind one shared address (a cafe, a phone network) are told apart by address only,
+  so another player's log-in can be read as the dropped player's return.
+- **Errors:** one error can show as two rows (the browser's text and the game's own).
+- Anyone can post a report to the website, so a number here is a hint to look, not proof. Reports that no game page could
+  have made are left out.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseGatewayLog, reportOf, reportText } from '../src/logReport';
+import { countRunType, MAX_RUN_TYPES, runTypes } from '../src/relay';
 
 const WORLD = '172.31.238.55:5400';
 const LOGIN = '172.31.238.55:28000';
@@ -59,5 +60,18 @@ describe('gateway log report', () => {
     expect(report.byCause).toEqual([['rate cut', 1]]);
     expect(report.byDevice).toEqual([['android-chrome', { ends: 1, drops: 1 }]]);
     expect(reportText(report)).toContain('run=900 runMs=5000 pause=700 types=ff00a1:800');
+  });
+});
+
+// 2026-12-25 (review): a client that never pauses and makes up a new type each packet cannot grow the gateway's memory
+describe('a run\'s packet types', () => {
+  it('keeps the first MAX_RUN_TYPES types and goes on counting those', () => {
+    const counts = new Map<number, number>();
+    for (let type = 0; type < 100_000; type++) countRunType(counts, type);
+    for (let n = 0; n < 5; n++) countRunType(counts, 7);
+    expect(counts.size).toBe(MAX_RUN_TYPES);
+    expect(counts.get(7)).toBe(6);
+    expect(counts.has(MAX_RUN_TYPES)).toBe(false);
+    expect(runTypes(counts).startsWith('7:6,')).toBe(true);
   });
 });

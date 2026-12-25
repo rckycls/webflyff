@@ -15,6 +15,12 @@ import type { ReportValue, StoredReport } from './clientReports';
 export const FRAME_EDGES_MS = [17, 22, 34, 50, 100, 250, 1000] as const;
 /** The first bucket of `hist` that counts as a slow frame: over 50 ms (under 20 frames a second). */
 const SLOW_FROM = 4;
+/**
+ * What one report can hold at most (2026-12-25 review): the game sends windows of 60 and 300 seconds. A report outside
+ * these was not made by the game and is left out, so a made-up one cannot bend the sums.
+ */
+const MAX_WINDOW_S = 900;
+const MAX_FPS = 500;
 /** The graphics steps' names, as the game's Video page shows them (gameOptions.ts `STEPS`). */
 export const STEP_NAMES = ['Fastest', 'Fast', 'Balanced', 'Good', 'Best Looking'] as const;
 
@@ -139,6 +145,9 @@ export function healthOf(reports: readonly StoredReport[], hours: number): Healt
           break;
         }
         dropCount++;
+        // the play since the last fps report counts as play too: without it, who drops often looks worse than they are
+        const part = num(d.part) ?? 0;
+        if (part > 0 && part <= MAX_WINDOW_S) playSeconds += part;
         deviceOf(page.dev).drops++;
         gpuOf(page.gpu).drops++;
         let entry = drops.get(text);
@@ -157,13 +166,14 @@ export function healthOf(reports: readonly StoredReport[], hours: number): Healt
         const page = pageOf(report);
         const seconds = num(d.sec) ?? 0;
         const frames = num(d.frames) ?? 0;
-        if (seconds <= 0 || frames <= 0) break;
+        if (seconds <= 0 || seconds > MAX_WINDOW_S || frames <= 0 || frames > seconds * MAX_FPS) break;
         playSeconds += seconds;
         if (d.first === true) break; // the minutes the world loaded in are not the game's frame rate
         const hist = Array.isArray(d.hist) ? d.hist : [];
-        const slow = hist.slice(SLOW_FROM).reduce((sum, count) => sum + count, 0);
-        const freezes = num(d.freezes) ?? 0;
-        const stepIndex = num(d.step);
+        const slow = Math.min(frames, hist.slice(SLOW_FROM).reduce((sum, count) => sum + Math.max(0, count), 0));
+        const freezes = Math.min(frames, Math.max(0, num(d.freezes) ?? 0));
+        const sentStep = num(d.step);
+        const stepIndex = sentStep !== undefined && Number.isInteger(sentStep) && sentStep >= 0 && sentStep < STEP_NAMES.length ? sentStep : undefined;
         const step = STEP_NAMES[stepIndex ?? -1] ?? 'own settings';
         const kind = page.touch ? 'phone' : 'pc';
         const key = `${stepIndex ?? 9}|${kind}`;

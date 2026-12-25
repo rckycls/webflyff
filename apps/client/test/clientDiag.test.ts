@@ -138,13 +138,47 @@ describe('ClientDiag', () => {
     t.diag.dropped('The connection to the server was lost.');
     expect(t.sent[0]).toMatchObject({ k: 'drop', a: 'Webby' });
     // hidden: it was hidden 5 s before, within the grace
-    expect(t.sent[0]!.d).toEqual({ text: 'The connection to the server was lost.', hidden: true, online: false, sec: 35, fps: 50, heap: 80 });
+    expect(t.sent[0]!.d).toEqual({ text: 'The connection to the server was lost.', hidden: true, online: false, sec: 35, part: 30, fps: 50, heap: 80 });
     t.diag.dropped('again'); // not in a world any more
     play(t, 100); // the frozen picture behind the box is no play
     t.page.now += 4_000;
+    // 2026-12-25 (review): an entry that fails before the world draws is the same drop going on: no report, no new drop
     t.diag.worldOpening('Webby', true);
+    t.diag.dropped('The world server did not answer.');
+    t.diag.worldOpening('Webby', true);
+    t.diag.worldEnded('The world server did not answer.');
+    expect(t.sent).toHaveLength(1);
+    // "back" is said when the world draws again, with the time since the one drop
+    t.diag.worldOpening('Webby', true);
+    expect(t.sent).toHaveLength(1);
+    t.overlay.onFrame!(0.02);
+    t.overlay.onFrame!(0.02);
     expect(t.sent).toHaveLength(2);
     expect(t.sent[1]).toMatchObject({ k: 'back', d: { ms: 104_000, n: 1 } });
+    t.overlay.onFrame!(0.02);
+    expect(t.sent).toHaveLength(2);
+    // a drop after that is a new one
+    t.diag.dropped('The connection to the server was lost.');
+    expect(t.sent[2]).toMatchObject({ k: 'drop' });
+    t.diag.worldOpening('Webby', true);
+    t.overlay.onFrame!(0.02);
+    t.overlay.onFrame!(0.02);
+    expect(t.sent[3]).toMatchObject({ k: 'back', d: { n: 2 } });
+  });
+
+  it('counts a drop noticed just after a long-hidden page is shown again as hidden (a phone unlocked)', () => {
+    const t = setup();
+    t.diag.worldOpening('Webby', false);
+    t.overlay.onFrame!(0.02);
+    play(t, 30);
+    t.page.hidden = true;
+    t.diag.visibilityChanged();
+    t.page.now += 600_000;
+    t.page.hidden = false;
+    t.diag.visibilityChanged();
+    t.page.now += 1_000;
+    t.diag.dropped('The connection to the server was lost.');
+    expect(t.sent[0]!.d).toMatchObject({ hidden: true });
   });
 
   it('marks a world that never came on screen as early, and reports nothing when the player leaves', () => {

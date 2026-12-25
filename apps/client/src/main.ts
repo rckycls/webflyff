@@ -87,7 +87,7 @@ app = new LobbyApp(root, flow, (entry, done, onDrop, reconnected) => {
     diag.worldEnded(message);
     done(message);
   }, audio, (drop) => {
-    diag.dropped(drop.message);
+    if (drop.channelMove !== true) diag.dropped(drop.message); // an Arena channel move is no drop (2026-12-25 review)
     onDrop(drop);
   }, reconnected);
 }, () => void landscape.requestLock(), audio, systemClock, takeSignUpAccount(pageSessionStorage()),

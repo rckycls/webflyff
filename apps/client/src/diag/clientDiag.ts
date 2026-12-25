@@ -76,8 +76,11 @@ export class ClientDiag {
   private skip = true;
   private worldAt = 0;
   private droppedAt: number | null = null;
+  /** A reconnect's world is opening: it is "back" at its first counted frame, and no new drop when it ends before that. */
+  private backPending = false;
   private drops = 0;
   private hiddenAt = -Infinity;
+  private shownAt = -Infinity;
   private readonly errors = new Set<string>();
   private numbers: (() => WorldNumbers) | null = null;
 
@@ -98,8 +101,10 @@ export class ClientDiag {
   /** A world is being entered; `reconnected` when an automatic reconnect got this far. */
   worldOpening(account: string, reconnected: boolean): void {
     this.account = account;
-    if (reconnected && this.droppedAt !== null) this.send('back', { ms: Math.round(this.env.now() - this.droppedAt), n: this.drops });
-    this.droppedAt = null;
+    // 2026-12-25 (review): "back" is said when the world draws, not when its entry starts: an entry that fails is the same
+    // drop going on, so a server that is down does not read as dozens of drops that each came back
+    this.backPending = reconnected && this.droppedAt !== null;
+    if (!this.backPending) this.droppedAt = null;
     this.inWorld = true;
     this.firstWindow = true;
     this.skip = true;
@@ -111,6 +116,7 @@ export class ClientDiag {
   /** The world ended by itself after it was shown, with `text` on the reconnect box. */
   dropped(text: string): void {
     if (!this.inWorld) return;
+    if (this.retryEnded()) return;
     this.endWorld(text, false);
     this.droppedAt = this.env.now();
     this.drops++;
@@ -121,8 +127,10 @@ export class ClientDiag {
     if (!this.inWorld) return;
     if (text === undefined) {
       this.inWorld = false;
+      this.backPending = false;
+      this.droppedAt = null;
       this.stats.take();
-    } else {
+    } else if (!this.retryEnded()) {
       this.endWorld(text, true);
     }
   }
@@ -134,6 +142,11 @@ export class ClientDiag {
       this.skip = false;
       return;
     }
+    if (this.backPending && this.droppedAt !== null) {
+      this.send('back', { ms: Math.round(this.env.now() - this.droppedAt), n: this.drops });
+      this.backPending = false;
+      this.droppedAt = null;
+    }
     this.stats.add(seconds * 1000);
     if (this.stats.ms >= (this.firstWindow ? FIRST_WINDOW_S : WINDOW_S) * 1000) this.reportFrames();
   }
@@ -142,6 +155,7 @@ export class ClientDiag {
   visibilityChanged(): void {
     this.skip = true;
     if (this.env.hidden()) this.hiddenAt = this.env.now();
+    else this.shownAt = this.env.now();
   }
 
   /** An error the page caught; each different text once, the first `MAX_ERRORS` of them. */
@@ -152,6 +166,15 @@ export class ClientDiag {
     this.send('error', { text: key, world: this.inWorld });
   }
 
+  /** A reconnect's world ended before it drew a frame: the drop it came from goes on; nothing is reported. */
+  private retryEnded(): boolean {
+    if (!this.backPending) return false;
+    this.backPending = false;
+    this.inWorld = false;
+    this.stats.take();
+    return true;
+  }
+
   private endWorld(text: string, early: boolean): void {
     const now = this.env.now();
     const w = this.stats.take();
@@ -159,9 +182,11 @@ export class ClientDiag {
     this.send('drop', {
       text: text.slice(0, MAX_TEXT),
       ...(early ? { early: true } : {}),
-      hidden: this.env.hidden() || now - this.hiddenAt < HIDDEN_GRACE_MS,
+      // hidden now, hidden moments ago, or shown again moments ago (a locked phone notices its drop when it is unlocked)
+      hidden: this.env.hidden() || now - this.hiddenAt < HIDDEN_GRACE_MS || now - this.shownAt < HIDDEN_GRACE_MS,
       online: this.env.online(),
       sec: Math.round((now - this.worldAt) / 1000),
+      part: Math.round(w.ms / 1000), // the play since the last fps report
       fps: w.ms >= 1000 ? round1(w.frames / (w.ms / 1000)) : undefined,
       heap: mb(this.numbers?.().jsHeapBytes ?? null),
     });
