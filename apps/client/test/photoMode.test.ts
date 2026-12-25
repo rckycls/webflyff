@@ -26,7 +26,8 @@ class FakeHistory implements PhotoHistory {
 }
 
 function rig(over: Partial<PhotoHost> = {}) {
-  const camera: PhotoCamera & { wheel: ReturnType<typeof vi.fn> } = { heading: 1, rotY: -12, zoom: 6, wheel: vi.fn() };
+  const wheel = vi.fn<(notches: number) => void>();
+  const camera: PhotoCamera = { heading: 1, rotY: -12, zoom: 6, wheel };
   const history = new FakeHistory();
   const waits: Array<() => void> = [];
   const pictures: Array<{ resolve: (line: string) => void; reject: (error: Error) => void }> = [];
@@ -49,12 +50,11 @@ function rig(over: Partial<PhotoHost> = {}) {
       return () => { history.listeners.delete(handler); };
     },
     wait: (_ms: number) => new Promise<void>((resolve) => { waits.push(resolve); }),
-    ...over,
   } satisfies PhotoHost;
-  const mode = new PhotoMode(host);
+  const mode = new PhotoMode({ ...host, ...over });
   const steps = (count: number): void => { for (let i = 0; i < count; i++) mode.step(); };
   const settle = async (): Promise<void> => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
-  return { mode, host, camera, history, waits, pictures, said, steps, settle };
+  return { mode, host, camera, wheel, history, waits, pictures, said, steps, settle };
 }
 
 describe('PhotoMode', () => {
@@ -123,16 +123,16 @@ describe('PhotoMode', () => {
   });
 
   it('zooms by the wheel, inside its limits, and ends a swing', () => {
-    const { mode, camera, steps } = rig();
+    const { mode, camera, wheel, steps } = rig();
     mode.zoom(1);
-    expect(camera.wheel).not.toHaveBeenCalled(); // not open
+    expect(wheel).not.toHaveBeenCalled(); // not open
     mode.enter();
     mode.view('front');
     steps(3);
     const at = camera.heading;
     mode.zoom(1);
     mode.zoom(-1);
-    expect(camera.wheel.mock.calls).toEqual([[2], [-2]]);
+    expect(wheel.mock.calls).toEqual([[2], [-2]]);
     steps(SWING_STEPS);
     expect(camera.heading).toBe(at);
   });

@@ -83,6 +83,7 @@ const PINCH_PIXELS = 25;
 const BUTTON_BIT = [1, 4, 2] as const;
 const RIGHT = 2;
 const MIDDLE = 1;
+const LEFT = 0;
 
 export class CameraControls {
   private press: { id: number; x: number; y: number; dragging: boolean; touch: boolean } | null = null;
@@ -91,6 +92,8 @@ export class CameraControls {
   /** 2026-11-20: the mouse buttons held on the canvas (right, middle), and where the mouse last was. */
   private right = false;
   private middle = false;
+  /** custom (owner 2026-12-25, Photo Mode): the left button held on the world while it turns the camera (`leftTurns`). */
+  private left = false;
   private mouseAt: { x: number; y: number } | null = null;
   private lastRight: { x: number; y: number; time: number } | null = null;
   /** 2026-11-20: `m_nMouseMode == 1`, the flier steered by the mouse alone. */
@@ -115,6 +118,11 @@ export class CameraControls {
    * 2026-11-21 (desktop-camera-invert): the mouse's camera drag reads them too. The arrows and the flier's steering do not.
    */
   invert: (() => CameraInvert) | null = null;
+  /**
+   * custom (owner 2026-12-25, Photo Mode): while true, a left mouse drag on the world turns the camera as the right one
+   * does on the ground. In play the left button is the walk's and the attack's; in Photo Mode it has nothing else to do.
+   */
+  leftTurns: (() => boolean) | null = null;
 
   constructor(
     private readonly canvas: HTMLElement,
@@ -169,7 +177,7 @@ export class CameraControls {
     this.press = null;
     this.arrows.clear();
     this.pages.clear();
-    this.right = this.middle = false;
+    this.right = this.middle = this.left = false;
     this.mouseAt = null;
     this.touches.clear();
     this.pinch = null;
@@ -271,7 +279,8 @@ export class CameraControls {
     if (event.defaultPrevented) return;
     this.mouseAt = { x: event.clientX, y: event.clientY };
     this.mouseDown(event, event.button);
-    if (event.button === RIGHT || event.button === MIDDLE) {
+    if (event.button === LEFT && this.leftTurns?.() === true) this.left = true;
+    if (event.button === RIGHT || event.button === MIDDLE || (event.button === LEFT && this.left)) {
       this.press ??= { id: event.pointerId, x: event.clientX, y: event.clientY, dragging: true, touch: false };
       // 2026-11-30 (fly-follow): with the pointer locked (the air's right press, granted at once) the capture is refused
       // (InvalidStateError), and not needed: the lock brings every move here
@@ -291,6 +300,7 @@ export class CameraControls {
       const held = (event.buttons & BUTTON_BIT[event.button as 0 | 1 | 2]) !== 0;
       if (held) this.mouseDown(event, event.button);
       else this.mouseUp(event.button);
+      if (event.button === LEFT) this.left = held && this.leftTurns?.() === true;
       if (held && (event.button === RIGHT || event.button === MIDDLE)) {
         this.press ??= { id: event.pointerId, x: event.clientX, y: event.clientY, dragging: true, touch: false };
       }
@@ -304,7 +314,7 @@ export class CameraControls {
     const flying = this.flying?.() === true;
     // the air: the right drag (or the steering without a button) steers the flier, the middle drag turns the camera
     if ((this.right || this.steering) && this.steer !== null && this.steer(dx, dy)) event.preventDefault();
-    else if (this.right && !flying) this.turnBy(dx, dy, event);
+    else if ((this.right || this.left) && !flying) this.turnBy(dx, dy, event);
     if (this.middle && flying) this.turnBy(dx, dy, event);
   };
 
@@ -368,7 +378,9 @@ export class CameraControls {
     }
     // the last button let go: `pointerup` names it; any other still marked held went with it
     this.mouseUp(event.button);
+    if (event.button === LEFT) this.left = false;
     if ((event.buttons ?? 0) === 0) {
+      this.left = false;
       if (this.right) this.mouseUp(RIGHT);
       if (this.middle) this.mouseUp(MIDDLE);
       if (event.pointerId === this.press?.id) this.press = null;
@@ -382,6 +394,7 @@ export class CameraControls {
     } else {
       if (this.right) this.mouseUp(RIGHT);
       if (this.middle) this.mouseUp(MIDDLE);
+      this.left = false;
     }
     if (event.pointerId === this.press?.id) this.press = null;
   };

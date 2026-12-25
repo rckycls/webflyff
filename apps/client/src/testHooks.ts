@@ -138,6 +138,14 @@ export interface ClientHooks {
    * (the rules' `body.speed`).
    */
   mounts?(): Array<{ objectId: number; drawn: boolean; speed: number }>;
+  /**
+   * custom (owner 2026-12-25, Photo Mode): whether it is open, whether a Capture is being made or saved, its switches, and
+   * the camera's pose (`BackCamera`: the web heading in radians, `m_fRoty`, `m_fZoom`).
+   */
+  photo?(): {
+    on: boolean; busy: boolean; options: { players: boolean; names: boolean; watermark: boolean };
+    heading: number | null; rotY: number; zoom: number;
+  };
   /** 2026-11-19 (water): the water and cloud meshes in the scene, by name (`water 13_6 list 0`, `cloud 13_6`). */
   water?(): string[];
   /**

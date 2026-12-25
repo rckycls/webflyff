@@ -161,6 +161,12 @@ import { DropBox } from './hud/dropBox';
 import { PictureLostBox } from './hud/pictureLostBox';
 import { PICTURE_LOST_MS, PICTURE_LOST_TEXT, PICTURE_RECOVERING_TEXT, PictureWatch } from './pictureWatch';
 import type { WorldDraw } from './pictureWatch';
+import { PhotoBar } from './photo/photoBar'; // custom (owner 2026-12-25): Photo Mode
+import { PhotoButton } from './photo/photoButton';
+import { PHOTO_LINE, WATERMARK, composePhoto, photoBlob, photoName, savePhoto } from './photo/photoCapture';
+import { PhotoMode } from './photo/photoMode';
+import type { PhotoOption } from './photo/photoMode';
+import { browserShareEnv } from './dungeon/gradeShare';
 import { retryModeFor } from '../lobby/reconnect';
 import type { BoxState, KeptLogin, RetryMode } from '../lobby/reconnect';
 import { browserSignals } from '../net/pageSignals';
@@ -458,6 +464,8 @@ import { Chs } from './sim/chrState';
 const GROUND_FOV = 45;
 /** 2026-11-20 (mouse-drag): the camera lock's keys: chUp (W), 'S', chLeft (A), 'D' (`WndWorld.cpp:8012`). */
 const CAMERA_LOCK_KEYS = ['KeyW', 'KeyS', 'KeyA', 'KeyD'] as const;
+/** custom (owner 2026-12-25, Photo Mode): the camera's own keys, the only ones Photo Mode lets through (cameraControls.ts). */
+const PHOTO_PASSED_KEYS: ReadonlySet<string> = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown']);
 /** 2026-11-05: the buff wings (`II_CHR_MAG_TRI_ANGELWING`, `II_SYS_SYS_EVE_WINGS`), their effect and its 1.1 s look. */
 const BUFF_WINGS: ReadonlySet<number> = new Set([10223, 6319]);
 const XI_NAT_WINGANGEL01 = 1095;
@@ -664,6 +672,38 @@ export class WorldScreen {
   private mobileTools: MobileTools | undefined;
   /** custom (owner 2026-11-27): the full screen button, with the shortcuts. */
   private fullscreenButton: FullscreenButton | undefined;
+  /**
+   * custom (owner 2026-12-25, Photo Mode, docs/superpowers/specs/2026-12-25-photo-mode-design.md): the mode (one for the
+   * screen's life: its switches stay), its button with the shortcuts, its toolbar, and the picture the next drawn frame
+   * owes (`photoFrame`).
+   */
+  private readonly photo: PhotoMode = new PhotoMode({
+    camera: () => this.backCamera,
+    zoomMax: () => (this.gameOptions.zoomLimit ? 7 : 15),
+    ownAngle: () => this.world?.self()?.act.body.angle ?? 0,
+    refusal: () => this.photoRefusal(),
+    refuse: (line) => this.hud?.messages.add(line, this.data?.texts.get('TID_GAME_LACKSPACE')?.color ?? 0xffffffff),
+    shown: (on) => this.photoShown(on),
+    takePicture: (watermark) => this.takePhoto(watermark),
+    busy: (on) => this.photoBar?.setBusy(on),
+    flash: () => this.photoBar?.flash(),
+    say: (line) => this.photoBar?.say(line),
+    optionChanged: (option, on) => this.photoOptionChanged(option, on),
+    get history() {
+      try { return globalThis.history ?? null; } catch { return null; }
+    },
+    onBack: (handler) => {
+      const view = this.element.ownerDocument.defaultView ?? window;
+      view.addEventListener('popstate', handler);
+      return () => view.removeEventListener('popstate', handler);
+    },
+    wait: (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }),
+  });
+  private photoButton: PhotoButton | undefined;
+  private photoBar: PhotoBar | undefined;
+  private photoWanted: { watermark: boolean; resolve: (line: string) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> } | null = null;
+  /** The windows open as Photo Mode opened: one more (a window the server opened) ends it. */
+  private photoWindows = 0;
   /** 2026-11-20 (owner): stops making clicks of second fingers' taps (secondFingerTaps.ts). */
   private stopSecondFingerTaps: (() => void) | undefined;
   private turboGauge: TurboGauge | undefined;
@@ -1420,7 +1460,7 @@ export class WorldScreen {
       drawnHeight: (objectId) => this.views?.drawnHeight(objectId) ?? null, // custom (owner 2026-12-15): Frozen Kebaras
       tags: () => [...(this.world?.movers.values() ?? [])].map((m) => ({
         objectId: m.objectId, text: this.tags?.textOf(m.objectId) ?? null,
-        alpha: bodyAlpha(m, this.world?.self()?.added.player?.authorization ?? 0),
+        alpha: this.photoHides(m) ? 0 : bodyAlpha(m, this.world?.self()?.added.player?.authorization ?? 0), // (Photo Mode's Players switch, 2026-12-25)
         // 2026-11-10 (guild): the guild line ("name|colour|logo key", '' for none)
         guild: this.tags?.guildOf(m.objectId) ?? null,
       })),
@@ -1444,6 +1484,8 @@ export class WorldScreen {
         objectId: m.objectId, drawn: this.views?.mounted().includes(m.objectId) === true, speed: m.act.body.speed,
       }] : [])),
       water: () => this.stage?.waterMeshes() ?? [], // 2026-11-19 (water)
+      // custom (owner 2026-12-25, Photo Mode)
+      photo: () => ({ on: this.photo.on, busy: this.photo.busy, options: { ...this.photo.options }, heading: this.backCamera.heading, rotY: this.backCamera.rotY, zoom: this.backCamera.zoom }),
       // 2026-11-27 (display-options)
       display: () => (this.services === undefined ? null : {
         pixelRatio: this.services.renderer.getPixelRatio(), drawnLimit: this.drawnLimit(), culled: this.views?.culledCount() ?? 0,
@@ -1553,6 +1595,7 @@ export class WorldScreen {
     if (this.over) return;
     if (event.type === 'ended') {
       this.autoPlay?.onEvent({ kind: 'disconnect' }); // custom (owner 2026-11-15)
+      this.photo.exit(true); // custom (owner 2026-12-25, Photo Mode): the box that follows must show
       if (this.endingsAreDrops && this.onDrop !== undefined) this.drop(event.message);
       else this.end(event.message);
     }
@@ -2240,7 +2283,9 @@ export class WorldScreen {
         // 2026-11-10: an invisible player: the own body faint, another seen faint by a game master only, and never clicked
         // (MoverRender.cpp:517-531, WndWorld.cpp:6372)
         // 2026-11-15 (B5): and in the siege's arena a player its line-ups hide: not drawn, not clicked (Mover.cpp:3321-3368)
-        alphaOf: (mover) => (this.siegeHidden(mover) ? 0 : bodyAlpha(mover, this.world?.self()?.added.player?.authorization ?? 0)),
+        // custom (owner 2026-12-25, Photo Mode): and the other players while its Players switch is off
+        alphaOf: (mover) => (this.siegeHidden(mover) || this.photoHides(mover) ? 0
+          : bodyAlpha(mover, this.world?.self()?.added.player?.authorization ?? 0)),
         unpickable: (mover) => isInvisible(mover) || this.siegeHidden(mover),
         // 2026-11-18 (ground mount): a mounted player's wolf, with its rider seated on it
         mountedOf: (mover) => (isGroundMounted(mover) ? mountItemOf(mover.buffs) : null),
@@ -2463,6 +2508,17 @@ export class WorldScreen {
     setPhoneWindowSize(this.gameOptions.windowSize);
     this.hudArt!.sheets = sheets;
     this.element.replaceChildren(holder, ...this.screenLayers(doc, sheets), this.hud!.element);
+    // custom (owner 2026-12-25, Photo Mode): its toolbar and flash, the world's own (the HUD's layer hides in Photo Mode)
+    this.photoBar?.dispose();
+    this.photoBar = new PhotoBar(doc, {
+      capture: () => { void this.photo.capture(); },
+      view: (to) => this.photo.view(to),
+      zoom: (direction) => this.photo.zoom(direction),
+      reset: () => this.photo.reset(),
+      toggle: (option) => this.photo.toggle(option),
+      exit: () => this.photo.exit(),
+    }, this.photo.options);
+    this.element.append(this.photoBar.element, this.photoBar.flashElement);
     // 2026-11-20: the loading screen stays over it all until the world has been drawn, then fades (LoadingScreen)
     if (this.loading !== undefined && !this.loading.isDisposed) {
       this.element.append(this.loading.element);
@@ -2530,7 +2586,8 @@ export class WorldScreen {
     this.joystick = new Joystick(this.element, {
       floating: true, onClaim: () => this.tap?.reset(),
       // 2026-11-27 (display-options): a pinch keeps both its fingers, the one on the stick's side too (cameraControls.ts)
-      mayClaim: () => this.cameraControls?.pinching !== true,
+      // custom (owner 2026-12-25, Photo Mode): nor any finger in Photo Mode (every finger is the camera's)
+      mayClaim: () => this.cameraControls?.pinching !== true && !this.photo.on,
     });
     this.focus = new Focus(this.session, (objectId) => this.isLive(objectId));
     // Piece 7 M3: the own item cast; a skill or an attack during it sends its cancel and is refused
@@ -3086,6 +3143,10 @@ export class WorldScreen {
       homeScreenHint: (text) => this.messageBox?.open(text, 'ok', () => {}),
     });
     mobileTools.element.append(this.fullscreenButton.element);
+    // custom (owner 2026-12-25, Photo Mode): its button, beside the full screen button
+    this.photoButton?.dispose();
+    this.photoButton = new PhotoButton(this.hudArt!, doc, () => { this.photo.enter(); });
+    mobileTools.element.append(this.photoButton.element);
     this.applyShortcuts(); // custom (owner 2026-12-14): the player's own choice of icons and order
     // 2026-11-20 (owner, "allow opening a window while walking on mobile"): a second finger's tap on a button, a tab, a
     // window's close button... while the first walks clicks it (the phone's browser makes no click of it)
@@ -4240,8 +4301,11 @@ export class WorldScreen {
     // on the canvas: the joystick is an element of its own over it, and its touches never reach it; each press goes to
     // the attack loop as it goes down (OnLButtonDown, OnLButtonDblClk): on a mover, or on the ground, which stops it
     this.tap = new TapToWalk(
-      renderer.domElement, (x, y, groundOnly) => this.pick(x, y, groundOnly), (error) => this.reportOnce(`tap: ${messageOf(error)}`, error),
+      renderer.domElement,
+      // custom (owner 2026-12-25, Photo Mode): nothing of the world is pressed: no walk, no target, no menu
+      (x, y, groundOnly) => (this.photo.on ? null : this.pick(x, y, groundOnly)), (error) => this.reportOnce(`tap: ${messageOf(error)}`, error),
       (press) => {
+        if (this.photo.on) return true;
         // 2026-11-15 (social): any press in the world ends the follow (m_objidTracking = NULL_ID, OnLButtonDown, WndWorld.cpp:6723)
         this.tracking.stop();
         // 2026-11-24 (shop-chat-fixes): and the walk to a seller's shop (a press on a seller starts it again below)
@@ -4312,13 +4376,17 @@ export class WorldScreen {
     renderer.domElement.addEventListener('pointerdown', this.onWorldButtonDown);
     view.addEventListener('pointerup', this.onWorldButtonUp);
     view.addEventListener('pointercancel', this.onWorldButtonUp);
-    this.cameraControls = new CameraControls(renderer.domElement, (dx, dy) => this.backCamera.rotate(dx, dy));
+    this.cameraControls = new CameraControls(renderer.domElement, (dx, dy) => {
+      this.photo.manual(); // custom (owner 2026-12-25, Photo Mode): the player's own turn ends a view's swing
+      this.backCamera.rotate(dx, dy);
+    });
+    this.cameraControls.leftTurns = () => this.photo.on;
     // 2026-11-20 (mouse-drag): the mouse's camera in V15's degrees, the wheel's zoom, the right double click's turn behind
     // the character, and the air's Unlock; no zoom while a piece of furniture is placed (OnMouseWheel, WndWorld.cpp:7348)
     this.cameraControls.view = {
-      turn: (yaw, up) => this.backCamera.turn(yaw, up),
-      wheel: (notches) => this.backCamera.wheel(notches),
-      page: (direction) => this.backCamera.page(direction),
+      turn: (yaw, up) => { this.photo.manual(); this.backCamera.turn(yaw, up); },
+      wheel: (notches) => { this.photo.manual(); this.backCamera.wheel(notches); },
+      page: (direction) => { this.photo.manual(); this.backCamera.page(direction); },
       behind: () => {
         const own = this.world?.self();
         if (own !== undefined) this.backCamera.behind(own.act.body.angle);
@@ -5024,6 +5092,12 @@ export class WorldScreen {
     }
     // the own death opens the revive window after its chat line (`OnMoverDeath`, DPClient.cpp:2040-2072); one before the
     // windows are up (the world still loading) leaves it to Escape
+    // custom (owner 2026-12-25, Photo Mode): a hit taken or the own death ends Photo Mode, before the revive window opens
+    if (this.photo.on) {
+      const selfId = this.world?.self()?.objectId;
+      if (changes.own.some((event) => event.kind === 'died')
+        || changes.combat.some((event) => event.kind === 'hit' && event.victimId === selfId && event.attackerId !== selfId)) this.photo.exit();
+    }
     this.reviveWindow?.play(changes.own);
     if (changes.own.some((event) => event.kind === 'died')) this.arena6v6?.ownDeath(); // custom (owner 2026-12-22)
     // 2026-12-02 (resurrection-confirm): an Assist's Resurrection asks (OnResurrectionMessage, DPClient.cpp:3346-3353); the
@@ -5400,8 +5474,10 @@ export class WorldScreen {
       this.indicators!.sync(world.movers, this.markerOf, now,
         // 2026-12-03 (skill-states): the stun mark (CHS_STUN), 2026-12-15: over monsters too
         (mover) => stunMarked(mover) && !this.siegeHidden(mover));
-      this.indicators!.update(stage.camera, renderer.getSize(drawingSize).y, (objectId) => views.placeOf(objectId), now);
-      this.speechBubbles?.update(stage.camera, drawingSize.y, (objectId) => views.placeOf(objectId));
+      // custom (owner 2026-12-25, Photo Mode): no mark or balloon over a head in Photo Mode (they are the screen's, as the chat)
+      const photoOn = this.photo.on;
+      this.indicators!.update(stage.camera, renderer.getSize(drawingSize).y, (objectId) => (photoOn ? null : views.placeOf(objectId)), now);
+      this.speechBubbles?.update(stage.camera, drawingSize.y, (objectId) => (photoOn ? null : views.placeOf(objectId)));
       // 2026-11-10: the sellers' balloons (CDialogMsg::Render's vendor part, DialogMsg.cpp:630-716)
       if (this.personalShop !== undefined && this.hud !== undefined) {
         this.personalShop.frame(stage.camera, renderer.domElement.getBoundingClientRect(), this.hud.element.getBoundingClientRect(),
@@ -5455,6 +5531,7 @@ export class WorldScreen {
       overlay.setCounts({ tiles, models: models + views.count(), textures: this.services!.textures.size() });
       overlay.setMessageCounts(this.session.stats);
       const draw = this.renderStage(stage);
+      this.photoFrame(draw, renderer); // custom (owner 2026-12-25, Photo Mode): the picture a Capture asked for
       // 2026-12-09 (white-screen): once the world was on screen, a world gone undrawn too long brings up Reload
       if (this.stageDrawn && !this.page!.released) this.pictureWatch?.frame(now, draw);
       // the world's own draw: the screen layers and a portrait after it render too, and three.js counts each render anew
@@ -5577,6 +5654,8 @@ export class WorldScreen {
   private step(world: WorldState, stage: WorldStage, views: MoverViews, now: number): void {
     this.stepsRun++;
     this.cameraControls?.step();
+    this.photo.step(); // custom (owner 2026-12-25, Photo Mode): a view's swing
+    if (this.photo.on && this.stepsRun % 15 === 0 && this.openWindowCount() > this.photoWindows) this.photo.exit();
     this.quakeOffset = this.quake.next(Math.random); // custom (owner 2026-12-15): Frozen Kebaras
     const own = world.self();
     // CMover::Process (Mover.cpp:3977-3978): a living own player's action points rise with the clock (ProcessActionPoint)
@@ -5616,7 +5695,8 @@ export class WorldScreen {
     // 2026-11-10: a frozen player (/freeze) neither moves nor attacks (ControlPlayer, WndWorldControlPlayer.cpp:21-22;
     // UseFocusObj, WndWorld.cpp:6205)
     // 2026-11-10: and a seller with an item up does not move (ControlPlayer, WndWorldControlPlayer.cpp:30)
-    if (own !== undefined && (isFrozen(own) || this.personalShop?.blocksActions === true)) this.jumpRequested = false;
+    // custom (owner 2026-12-25, Photo Mode): nor in Photo Mode
+    if (own !== undefined && (isFrozen(own) || this.personalShop?.blocksActions === true || this.photo.on)) this.jumpRequested = false;
     else if (own !== undefined) {
       own.act.lButtonDown = this.isWorldButtonDown; // 2026-11-14: a held motion ends at the own player's click
       // 2026-11-11: the auto-run's stops (autoRun.ts), then its lock: W held (bUp = TRUE, WndWorldControlPlayer.cpp:192-193)
@@ -7508,6 +7588,7 @@ this.follow(world, stage);
       this.assistCostConfirm?.modal.isShown === true; // custom (owner 2026-12-08): Advance Assist 3
     this.element.classList.toggle('world-modal', open);
     if (!open) return;
+    this.photo.exit(); // custom (owner 2026-12-25, Photo Mode): the box must be seen
     this.worldMap?.close();
     this.releaseControls();
   }
@@ -7624,6 +7705,100 @@ this.follow(world, stage);
     };
   }
 
+  /** custom (owner 2026-12-25, Photo Mode): why it cannot open now, or null. */
+  private photoRefusal(): string | null {
+    const own = this.world?.self();
+    if (own === undefined || !this.stageDrawn) return 'Photo Mode is not ready yet.';
+    if (isDie(own)) return 'Photo Mode cannot be used while dead.';
+    if (own.act.isFlying()) return 'Land first to use Photo Mode.';
+    if (this.autoPlay?.farm === 'running') return 'Stop Auto Play first to use Photo Mode.';
+    return null;
+  }
+
+  /** custom (owner 2026-12-25, Photo Mode): the windows open now (`.hud-window-frame`, frame.ts), for `photoWindows`. */
+  private openWindowCount(): number {
+    return this.element.querySelectorAll('.hud-window-frame:not([hidden])').length;
+  }
+
+  /**
+   * custom (owner 2026-12-25, Photo Mode): Photo Mode went on or off. On: the character stops and lets go of its attack,
+   * the keys and fingers held let go, the typing ends, and the screen hides but for the world and the toolbar
+   * (`.world-photo`, style.css): nothing is closed, so all of it is there again, as it was, when Photo Mode ends.
+   */
+  private photoShown(on: boolean): void {
+    if (on) {
+      this.stopOwnMover();
+      this.attackLoop?.stop('move');
+      this.tracking.stop();
+      this.taskBar?.closeMenu();
+      const active = this.element.ownerDocument.activeElement;
+      if (active instanceof HTMLElement && active !== this.element.ownerDocument.body) active.blur();
+      this.photoWindows = this.openWindowCount();
+    } else {
+      this.cameraControls?.reset();
+      this.endPhotoWanted(new Error('Photo Mode was closed'));
+    }
+    this.element.classList.toggle('world-photo', on);
+    this.photoBar?.show(on);
+    this.recolorTags();
+  }
+
+  /** custom (owner 2026-12-25, Photo Mode): a switch was turned: its button's look, and the name tags made or dropped. */
+  private photoOptionChanged(option: PhotoOption, on: boolean): void {
+    this.photoBar?.setOption(option, on);
+    if (option !== 'watermark') this.recolorTags();
+  }
+
+  /** custom (owner 2026-12-25, Photo Mode): another player, not drawn while its Players switch is off. */
+  private photoHides(mover: Pick<Mover, 'kind' | 'isSelf'> | undefined): boolean {
+    return this.photo.hidesPlayers && mover?.kind === 'player' && !mover.isSelf;
+  }
+
+  /**
+   * custom (owner 2026-12-25, Photo Mode): asks the next drawn frame for its picture (`photoFrame`) and resolves with the
+   * line to say once it is saved. A frame that never comes (the page hidden) gives up after 3 seconds.
+   */
+  private takePhoto(watermark: boolean): Promise<string> {
+    this.endPhotoWanted(new Error('another picture was asked for'));
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => this.endPhotoWanted(new Error('no frame was drawn')), 3000);
+      this.photoWanted = { watermark, resolve, reject, timer };
+    });
+  }
+
+  private endPhotoWanted(error: Error): void {
+    const wanted = this.photoWanted;
+    if (wanted === null) return;
+    this.photoWanted = null;
+    clearTimeout(wanted.timer);
+    wanted.reject(error);
+  }
+
+  /**
+   * custom (owner 2026-12-25, Photo Mode): right after the world's draw, in the same task (the canvas still holds the
+   * frame): the canvas alone is copied, the watermark drawn on the copy, and the PNG saved (photoCapture.ts). Nothing of
+   * the page over the canvas is in it.
+   */
+  private photoFrame(draw: WorldDraw, renderer: WebGLRenderer): void {
+    if (this.photo.on && draw === 'lost') this.photo.exit(); // the box that says so must show
+    const wanted = this.photoWanted;
+    if (wanted === null || draw !== 'drawn') return;
+    this.photoWanted = null;
+    clearTimeout(wanted.timer);
+    try {
+      const doc = this.element.ownerDocument;
+      const copy = composePhoto(renderer.domElement, doc, wanted.watermark ? WATERMARK : null);
+      void photoBlob(copy)
+        .then((picture) => savePhoto(picture, photoName(new Date()), browserShareEnv(doc.defaultView ?? window)))
+        .then(wanted.resolve, (error: unknown) => {
+          console.warn('Photo Mode:', error);
+          wanted.resolve(PHOTO_LINE.failed);
+        });
+    } catch (error) {
+      wanted.reject(error instanceof Error ? error : new Error(String(error)));
+    }
+  }
+
   /**
    * Escape in Neuz's order (`escapeStep`, `CWndMgr::Process`, `WndManager.cpp:3295-3427`): dead, the revive window
    * (`openRevive`); the Start menu open, nothing; a target, cleared (`AttackLoop.escape`); a window Escape closes
@@ -7635,6 +7810,17 @@ this.follow(world, stage);
    * (`if( CWndBase::m_GlobalShortcut.IsEmpty() )`, `WndManager.cpp:3383`).
    */
   private readonly onEscape = (event: KeyboardEvent): void => {
+    // custom (owner 2026-12-25, Photo Mode): every key is Photo Mode's while it is open. Escape leaves; the camera's own
+    // keys (the arrows, PageUp, PageDown) pass; no other key reaches the game (no window opens, no skill, no walk)
+    if (this.photo.on) {
+      if (PHOTO_PASSED_KEYS.has(event.code)) return;
+      event.stopImmediatePropagation();
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (!event.repeat) this.photo.exit();
+      } else if (!event.ctrlKey && !event.metaKey && !event.altKey && !/^F\d+$/.test(event.key)) event.preventDefault();
+      return;
+    }
     // 2026-11-15 (housing): Escape ends the placing first (Neuz.cpp:1343-1352)
     if (event.key === 'Escape' && this.placement?.active === true) {
       event.preventDefault();
@@ -8251,6 +8437,8 @@ this.follow(world, stage);
   private readonly tagOf = (mover: Mover): NameTag | null => {
     const world = this.world, data = this.data;
     if (world === undefined || data === undefined || !nameShown(mover, this.isPet(mover), this.gameOptions)) return null;
+    // custom (owner 2026-12-25, Photo Mode): none with its Names switch off, nor a hidden player's
+    if (this.photo.hidesNames || this.photoHides(mover)) return null;
     return nameTagOf(mover, world.self(), data.nameColors, data.honorTitles, this.inParty, data.jobs, this.guildTagOf, this.trophyTagOf, this.siegeColorOf, this.badgeTagOf);
   };
 
@@ -9029,6 +9217,11 @@ this.follow(world, stage);
 
   /** Dispose world-owned resources while leaving the cache session and page renderer available. */
   private disposeWorld(): void {
+    // custom (owner 2026-12-25, Photo Mode): out at once, and its toolbar goes with the world's layers
+    this.photo.exit(true);
+    this.endPhotoWanted(new Error('the world is going away'));
+    this.photoBar?.dispose();
+    this.photoBar = undefined;
     // custom (owner 2026-11-20): the site session's keep-alive and the Redeem Code window end with the world
     if (this.siteKeepAlive !== undefined) clearInterval(this.siteKeepAlive);
     this.siteKeepAlive = undefined;
@@ -9175,6 +9368,8 @@ this.follow(world, stage);
     this.stopSecondFingerTaps = undefined;
     this.fullscreenButton?.dispose();
     this.fullscreenButton = undefined;
+    this.photoButton?.dispose(); // custom (owner 2026-12-25, Photo Mode)
+    this.photoButton = undefined;
     this.mobileTools?.dispose();
     this.mobileTools = undefined;
     this.endPhoneFlight();
