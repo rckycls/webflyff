@@ -7,7 +7,8 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { CDPSession, Download, Page } from '@playwright/test';
-import { AttackFlag, createWorldScript, writeAddMonster, writeAddPlayer, writeAddSelf, writeDamage } from '@flyffweb/testkit';
+import { AttackFlag } from '@flyffweb/protocol';
+import { createWorldScript, writeAddMonster, writeAddPlayer, writeAddSelf, writeDamage } from '@flyffweb/testkit';
 import {
   CROWD_PLAYERS, MADRIGAL, MONSTER_ID, SELF_ID, SQUARE, aibatt, destPosOf, distanceXZ, enterFlaris, movesOf, ownAt, playGateway, self,
 } from './worldHarness';
@@ -28,6 +29,7 @@ const seen = (page: Page): Promise<string[]> => page.evaluate(() => {
     if (kept.some((keep) => keep === element || keep.contains(element) || element.contains(keep))) continue;
     const box = element.getBoundingClientRect();
     if (box.width < 1 || box.height < 1) continue;
+    if (element.closest('#app > header, #app > .status, #app > .notice')) continue; // the lobby's, under the world screen
     if (!element.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
     const style = getComputedStyle(element);
     // an empty layer shows nothing: only what paints (a picture, a colour, a border, its own text)
@@ -138,9 +140,11 @@ test('Photo Mode: the screen hides, the views swing the camera, one clean pictur
   // a window open before: it must be there after
   const shortcuts = page.getByRole('toolbar', { name: 'Window shortcuts' });
   const bag = shortcuts.getByRole('button', { name: 'Bag', exact: true });
-  if (isMobile) await bag.tap();
-  else await bag.click();
-  await expect(page.locator('.hud-inventory')).toBeVisible();
+  // a phone's Bag covers the shortcuts, the Photo Mode button with them: the window kept is a PC's check
+  if (!isMobile) {
+    await bag.click();
+    await expect(page.locator('.hud-inventory')).toBeVisible();
+  }
   await page.evaluate(() => window.__client!.pause());
   await steps(page, 40);
   const before = await photo(page);
@@ -319,7 +323,7 @@ test('Photo Mode: the screen hides, the views swing the camera, one clean pictur
   await press('Exit');
   await expect.poll(async () => (await photo(page)).on).toBe(false);
   await expect(page.locator('.photo-bar')).toBeHidden();
-  await expect(page.locator('.hud-inventory')).toBeVisible();
+  await expect(page.locator('.hud-inventory')).toBeVisible({ visible: !isMobile });
   await expect(page.getByRole('button', { name: 'Start' })).toBeVisible();
   await steps(page, 50);
   at = await photo(page);
@@ -343,14 +347,14 @@ test('Photo Mode: the screen hides, the views swing the camera, one clean pictur
   await reopen();
   await page.goBack();
   await expect.poll(async () => (await photo(page)).on).toBe(false);
-  await expect(page.locator('.hud-inventory')).toBeVisible();
+  await expect(page.locator('.hud-inventory')).toBeVisible({ visible: !isMobile });
 
   // a hit taken ends it
   await reopen();
   gateway.pushCache(world.later([writeDamage(SELF_ID, MONSTER_ID, 3, AttackFlag.GENERIC)]));
   await steps(page, 5);
   await expect.poll(async () => { await steps(page, 2); return (await photo(page)).on; }).toBe(false);
-  await expect(page.locator('.hud-inventory')).toBeVisible();
+  await expect(page.locator('.hud-inventory')).toBeVisible({ visible: !isMobile });
   await session?.detach();
 });
 

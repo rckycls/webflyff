@@ -38,7 +38,7 @@ describe('the phone layout reaches tablets (2026-11-29)', () => {
     const wrong = widths.filter(({ width }) => width >= 1000 && width !== 1600);
     expect(wrong).toEqual([]);
     // the narrow phones' (599, 730) are steps inside the phone's layout, not cut-offs of their own
-    expect(widths.filter(({ width }) => width < 1000).map(({ width }) => width).sort()).toEqual([599, 730]);
+    expect(widths.filter(({ width }) => width < 1000).map(({ width }) => width).sort()).toEqual([599, 730, 760]) /* 760: the arena result line (2026-12-23) */;
   });
 
   it("the computer's chat width answers the same cut-off", () => {

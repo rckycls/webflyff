@@ -212,6 +212,12 @@ export function createClientHooks(): ClientHooks {
     dollGlows: () => current().dollGlows?.() ?? [], // 2026-12-21
     mounts: () => current().mounts?.() ?? [], // 2026-11-18
     water: () => current().water?.() ?? [], // 2026-11-19
+    // custom (owner 2026-12-25, Photo Mode)
+    photo: () => {
+      const photo = current().photo?.();
+      if (photo === undefined) throw new Error('no stage');
+      return photo;
+    },
     display: () => current().display?.() ?? null, // 2026-11-27
     // custom (owner 2026-12-02, char-anim-mail)
     livePortraits: () => current().livePortraits?.() ?? { face: { shown: false, pictures: 0 }, body: { shown: false, pictures: 0 } },
