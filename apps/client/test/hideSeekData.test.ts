@@ -47,13 +47,13 @@ describe('the prize boxes', () => {
       name: 'OSF Premium Gacha Box (Bound)', icon: 'ui/item/itm_evebalpbox.png', packMax: 9999,
     });
     expect(props.get(20284)?.description).toBe('A Hide and Seek prize for 5 points. Open it for 6 Scroll of Amplification ES (2h), '
-      + '6 Scroll of Acquisition Low (2h), 3 OSF Premium Gacha Box (Bound) and 1 Scroll of Awakening. Everything inside is bound '
-      + 'to your character. Needs 4 free bag slots.');
+      + '6 Scroll of Acquisition Low (2h), 3 OSF Premium Gacha Box (Bound), 1 Scroll of Awakening and 1 APT Capsule (1h). Everything inside is bound '
+      + 'to your character. Needs 5 free bag slots.');
     expect(props.get(20285)?.description).toBe('A Hide and Seek prize for 4 points. Open it for 4 Scroll of Amplification ES (2h), '
-      + '4 Scroll of Acquisition Low (2h) and 1 OSF Premium Gacha Box (Bound). Everything inside is bound to your character. '
-      + 'Needs 3 free bag slots.');
-    expect(props.get(20286)?.description).toBe('A Hide and Seek prize for 3 points. Open it for 2 Scroll of Amplification ES (2h) '
-      + 'and 2 Scroll of Acquisition Low (2h). Everything inside is bound to your character. Needs 2 free bag slots.');
+      + '4 Scroll of Acquisition Low (2h), 1 OSF Premium Gacha Box (Bound) and 1 APT Capsule (1h). Everything inside is bound to your character. '
+      + 'Needs 4 free bag slots.');
+    expect(props.get(20286)?.description).toBe('A Hide and Seek prize for 3 points. Open it for 2 Scroll of Amplification ES (2h), '
+      + '2 Scroll of Acquisition Low (2h) and 1 APT Capsule (1h). Everything inside is bound to your character. Needs 3 free bag slots.');
     expect(props.get(20287)?.description).toMatch(/^A Quiz Event prize\. .* Everything inside is bound to your character\.$/);
     expect(HIDE_SEEK_BOX_PROPS.map((p) => p.id)).toEqual(HIDE_SEEK_BOXES);
   });

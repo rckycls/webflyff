@@ -50,13 +50,15 @@ const TIER_ICON = 'ui/item/itm_syssysscrbxluck.png';
 /** The four boxes, as propItem.txt and propItem.txt.txt (IDS_PROPITEM_TXT_012334-012341) have them. */
 export const HIDE_SEEK_BOX_PROPS: readonly WebItemProp[] = [
   boxProp(HIDE_SEEK_BOX_1, 'Hide and Seek Box (Tier 1)', 'A Hide and Seek prize for 5 points. Open it for 6 Scroll of '
-    + 'Amplification ES (2h), 6 Scroll of Acquisition Low (2h), 3 OSF Premium Gacha Box (Bound) and 1 Scroll of Awakening.'
-    + BOUND + ' Needs 4 free bag slots.', TIER_ICON),
+    + 'Amplification ES (2h), 6 Scroll of Acquisition Low (2h), 3 OSF Premium Gacha Box (Bound), 1 Scroll of Awakening and 1 APT '
+    + 'Capsule (1h).'
+    + BOUND + ' Needs 5 free bag slots.', TIER_ICON),
   boxProp(HIDE_SEEK_BOX_2, 'Hide and Seek Box (Tier 2)', 'A Hide and Seek prize for 4 points. Open it for 4 Scroll of '
-    + 'Amplification ES (2h), 4 Scroll of Acquisition Low (2h) and 1 OSF Premium Gacha Box (Bound).' + BOUND
-    + ' Needs 3 free bag slots.', TIER_ICON),
+    + 'Amplification ES (2h), 4 Scroll of Acquisition Low (2h), 1 OSF Premium Gacha Box (Bound) and 1 '
+    + 'APT Capsule (1h).' + BOUND
+    + ' Needs 4 free bag slots.', TIER_ICON),
   boxProp(HIDE_SEEK_BOX_3, 'Hide and Seek Box (Tier 3)', 'A Hide and Seek prize for 3 points. Open it for 2 Scroll of '
-    + 'Amplification ES (2h) and 2 Scroll of Acquisition Low (2h).' + BOUND + ' Needs 2 free bag slots.', TIER_ICON),
+    + 'Amplification ES (2h), 2 Scroll of Acquisition Low (2h) and 1 APT Capsule (1h).' + BOUND + ' Needs 3 free bag slots.', TIER_ICON),
   boxProp(QUIZ_GACHA_BOUND, 'OSF Premium Gacha Box (Bound)', 'A Quiz Event prize. Open it for 1 of 25 items, each with the '
     + 'same chance (4%): Refresher Hold, Vital Drink X, Bull Hamstern, Grilled Eel, Re-Stat, Full Shout, Activition, Common '
     + 'Bank, Party Skill and Party EXP scrolls, Extra Bag, name change and Guild House scrolls, Azria and Coral Island '
