@@ -102,4 +102,43 @@ describe('ArenaPrompt (custom, owner 2026-12-17)', () => {
     expect(answers).toEqual([]);
     expect(prompt.kind).toBe('vote');
   });
+
+  it('owner 2026-12-25: opened on a layer with no size yet (right after a re-login), it is centred once the layer has one', () => {
+    const { prompt, answers } = make();
+    const box = prompt.window.element;
+    prompt.open('return', 0);
+    prompt.frame(); // no width yet: it waits
+    Object.defineProperty(document.body, 'clientWidth', { configurable: true, value: 1280 });
+    try {
+      prompt.frame();
+      expect(box.style.left).toBe('496px'); // (1280 - 288) / 2
+      // once: where the player then drags it is kept
+      box.style.left = '10px';
+      prompt.frame();
+      expect(box.style.left).toBe('10px');
+      // and one opened on a laid-out layer is put there at once, with nothing left for the frames
+      prompt.close();
+      prompt.open('leave', 0);
+      expect(box.style.left).toBe('496px');
+      box.style.left = '10px';
+      prompt.frame();
+      expect(box.style.left).toBe('10px');
+    } finally {
+      Reflect.deleteProperty(document.body, 'clientWidth');
+    }
+    expect([prompt.kind, answers]).toEqual(['leave', []]);
+  });
+
+  it('owner 2026-12-25: a popup closed before its layer had a size is not opened again by a later frame', () => {
+    const { prompt } = make();
+    prompt.open('return', 0);
+    prompt.close();
+    Object.defineProperty(document.body, 'clientWidth', { configurable: true, value: 1280 });
+    try {
+      prompt.frame();
+      expect(prompt.isOpen).toBe(false);
+    } finally {
+      Reflect.deleteProperty(document.body, 'clientWidth');
+    }
+  });
 });

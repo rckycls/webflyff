@@ -198,12 +198,34 @@ describe('Arena Points and the ladder shop (custom, owner 2026-12-23)', () => {
     expect(hud.prompt.window.element.querySelector<HTMLElement>('[data-control="WIDC_TEXT2"]')!.hidden).toBe(false);
   });
 
+  it('owner 2026-12-25: a match state that closes the match\'s popups leaves the Buy question open', () => {
+    const { hud, calls, send, buys } = shop({ points: 900 });
+    buys()[0]!.click();
+    send({ type: 'arenaState', ...LIVE, phase: 'none' });
+    expect([hud.prompt.isOpen, hud.prompt.kind]).toEqual([true, 'buy']);
+    press(hud.prompt.window.element, '[data-arena="yes"]');
+    expect(calls).toEqual(['buy 26970 150']);
+  });
+
   it('shut, or not told yet: a word instead of the offers', () => {
     const { hud, root, offers, send } = shop({ open: false, offers: [] });
     expect(offers()).toEqual([]);
     expect(text(root.querySelector('.arena-shop-word')!)).toBe('The Arena shop is closed right now.');
     send({ type: 'arenaLadder', ...LADDER });
     expect(offers()).toHaveLength(2);
+    hud.window.close();
+  });
+
+  it('switched off (owner 2026-12-25): nothing to buy, the points and the week still show, and it opens again with offers', () => {
+    const { hud, root, offers, buys, send } = shop({ offers: [] });
+    expect(offers()).toEqual([]);
+    expect(buys()).toEqual([]);
+    expect(text(root.querySelector('.arena-points')!)).toBe('120 Arena Points');
+    expect(text(root.querySelector('.arena-shop-off')!)).toBe('The Arena shop is closed for now. Your Arena Points are kept.');
+    expect([...root.querySelectorAll('.hud-arena-shop > p')].map(text)).toContain('This week: 480 of 1,500');
+    send({ type: 'arenaLadder', ...LADDER });
+    expect(offers()).toHaveLength(2);
+    expect(root.querySelector('.arena-shop-off')).toBeNull();
     hud.window.close();
   });
 
@@ -570,5 +592,60 @@ describe('Arena6v6Hud (custom, owner 2026-12-17)', () => {
     expect(calls).toEqual(['chat [All] Foe: gg', 'chat [Team] Ally: push', 'system Victory! Rank +18 (now 138, Bronze)', 'move home 1']);
     expect(hud.result.hidden).toBe(false);
     expect(text(hud.result)).toContain('Victory!');
+  });
+
+  it.each(['ended', 'none'] as const)('owner 2026-12-25: the match\'s own popups go with it (%s), unanswered, and a late press sends nothing', (phase) => {
+    const openers: Array<(m: ReturnType<typeof make>) => void> = [
+      (m) => m.send({ type: 'arenaVote', seconds: 15 }),
+      (m) => m.send({ type: 'arenaPrompt', kind: 'return', seconds: 0 }),
+      (m) => { m.hud.window.open(); press(m.hud.window.window.element, '[data-arena="leave"]'); },
+    ];
+    for (const open of openers) {
+      const m = make();
+      m.send({ type: 'arenaState', ...LIVE });
+      open(m);
+      expect(m.hud.prompt.isOpen).toBe(true);
+      m.calls.length = 0;
+      m.send({ type: 'arenaState', ...LIVE, phase });
+      expect([m.hud.prompt.isOpen, m.hud.prompt.kind]).toEqual([false, null]);
+      press(m.hud.prompt.window.element, '[data-arena="no"]'); // the Return / Leave box's Leave
+      press(m.hud.prompt.window.element, '[data-arena="yes"]');
+      expect(m.calls).toEqual([]);
+    }
+  });
+
+  it('owner 2026-12-25: the accept popup is not the match\'s: a state out of a match, or an ended one, leaves it open', () => {
+    const { hud, calls, send } = make();
+    send({ type: 'arenaPrompt', kind: 'accept', seconds: 15 });
+    send({ type: 'arenaState', ...LIVE, phase: 'none' });
+    send({ type: 'arenaState', ...LIVE, phase: 'ended' });
+    expect([hud.prompt.isOpen, hud.prompt.kind]).toEqual([true, 'accept']);
+    expect(calls).toEqual([]);
+  });
+
+  it('owner 2026-12-25: the base swap is said once, when it happens; not when the first state has it already', () => {
+    const { calls, send } = make();
+    send({ type: 'arenaState', ...LIVE, swapped: true }); // a reconnect's first state
+    send({ type: 'arenaState', ...LIVE, score: [4, 2], swapped: true });
+    expect(calls).toEqual([]);
+    send({ type: 'arenaState', ...LIVE, phase: 'none' });
+    send({ type: 'arenaState', ...LIVE, score: [14, 9] });
+    send({ type: 'arenaState', ...LIVE, score: [15, 9], swapped: true });
+    send({ type: 'arenaState', ...LIVE, score: [16, 9], swapped: true });
+    expect(calls).toEqual(['system The bases have swapped. You now respawn in the other base.']);
+  });
+
+  it('owner 2026-12-25: a popup opened before the HUD has a size is centred by the first frame that has one', () => {
+    const { hud, send, tick } = make();
+    send({ type: 'arenaState', ...LIVE });
+    send({ type: 'arenaPrompt', kind: 'return', seconds: 0 });
+    tick(0); // jsdom lays nothing out: no width yet
+    Object.defineProperty(document.body, 'clientWidth', { configurable: true, value: 1280 });
+    try {
+      tick(0);
+      expect(hud.prompt.window.element.style.left).toBe('496px');
+    } finally {
+      Reflect.deleteProperty(document.body, 'clientWidth');
+    }
   });
 });

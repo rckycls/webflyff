@@ -151,4 +151,18 @@ describe('the open mic', () => {
     m.voice.hear(7, sound);
     expect(m.starts.length).toBe(played + 1);
   });
+
+  it('owner 2026-12-25: a browser that cannot play a piece (Safari before 14.1) drops it without a throw, and tries no more', () => {
+    const m = make();
+    const sound = new VoiceEncoder().encode(tone(0));
+    let tries = 0;
+    m.context.createBuffer = () => {
+      tries++;
+      throw new Error('NotSupportedError');
+    };
+    expect(() => m.voice.hear(7, sound)).not.toThrow();
+    m.voice.hear(7, sound);
+    m.voice.hear(8, sound);
+    expect([tries, m.starts.length, m.voice.talking(7), m.voice.talking(8)]).toEqual([1, 0, false, false]);
+  });
 });

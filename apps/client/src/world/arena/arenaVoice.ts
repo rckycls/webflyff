@@ -38,6 +38,11 @@ export class ArenaVoice {
   /** When each teammate's sound so far is over, on the output's clock. */
   private readonly until = new Map<number, number>();
   private readonly mutes = new Set<number>();
+  /**
+   * custom (owner 2026-12-25): this browser could not play a teammate's piece (Safari before 14.1 has no 16 kHz buffer and
+   * no copyToChannel): no more are tried here, or each of the 17 a second would throw again.
+   */
+  private cannotPlay = false;
 
   constructor(private readonly deps: VoiceDeps) {}
 
@@ -90,7 +95,7 @@ export class ArenaVoice {
 
   /** A teammate's piece. */
   hear(playerId: number, sound: Uint8Array): void {
-    if (this.mutes.has(playerId)) return;
+    if (this.cannotPlay || this.mutes.has(playerId)) return;
     const speaker = this.deps.speaker();
     const samples = speaker === null ? null : decodeVoice(sound);
     if (speaker === null || samples === null) return;
@@ -98,13 +103,19 @@ export class ArenaVoice {
     const before = this.until.get(playerId) ?? 0;
     const at = before > now ? before : now + WAIT_SEC;
     if (at - now > LATE_SEC) return;
-    const buffer = speaker.createBuffer(1, samples.length, VOICE_RATE);
-    buffer.copyToChannel(samples, 0);
-    const source = speaker.createBufferSource();
-    source.buffer = buffer;
-    source.connect(speaker.destination);
-    source.start(at);
-    this.until.set(playerId, at + buffer.duration);
+    // custom (owner 2026-12-25): a throw here would leave the World's packet handler and take the rest of its bundle with
+    // it: the piece is dropped instead, and nobody is marked as talking for it (`until` is written last)
+    try {
+      const buffer = speaker.createBuffer(1, samples.length, VOICE_RATE);
+      buffer.copyToChannel(samples, 0);
+      const source = speaker.createBufferSource();
+      source.buffer = buffer;
+      source.connect(speaker.destination);
+      source.start(at);
+      this.until.set(playerId, at + buffer.duration);
+    } catch {
+      this.cannotPlay = true;
+    }
   }
 
   talking(playerId: number): boolean {

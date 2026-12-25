@@ -604,6 +604,11 @@ export interface DroppedWorld {
   message: string;
   /** 2026-12-12 (lag batch 1): how the reconnect tries by itself (`retryModeFor`); 'now' without it. */
   retry?: RetryMode;
+  /**
+   * custom (owner 2026-12-25): the drop is a channel move the game asked for (Arena 6v6's `arenaMove`), not a lost
+   * connection: the lobby does not count it among the quick drops that turn the automatic reconnect off.
+   */
+  channelMove?: boolean;
   /** The kept login, until the lobby takes it (and blanks this): the reconnect alone holds it then, for its 5 minutes. */
   kept: KeptLogin | undefined;
   box(state: BoxState): void;
@@ -6715,7 +6720,8 @@ this.follow(world, stage);
       accept: (ok) => session.sendArenaAccept(ok),
       vote: (forfeit) => session.sendArenaVote(forfeit),
       // the match chat in the general tab, tagged [All] or [Team] (the World routes it: arena/arenaGuard)
-      chat: (sender, text) => this.chatWindow?.append('nearby', sender, text),
+      // custom (owner 2026-12-25): in the HUD's colour, green for a teammate and red for an enemy (it was dropped here)
+      chat: (sender, text, color) => this.chatWindow?.append('nearby', sender, text, undefined, color),
       system: (text) => {
         this.chatWindow?.append('system', '', text);
         this.hud?.messages.add(text, 0xffffff00);
@@ -9396,6 +9402,7 @@ this.follow(world, stage);
     this.guildCombatHud?.close();
     this.worldMap?.close();
     this.audio?.stopWorld();
+    this.arena6v6?.voice.stop(); // custom (owner 2026-12-25): the open mic is let go with the connection, not left on behind the box
     this.stopAsking(); // nothing is left to lose by closing the page
     this.loading?.stop(); // 2026-11-20: the loading screen stays as it is, under the box
     const doc = this.element.ownerDocument;
@@ -9413,6 +9420,7 @@ this.follow(world, stage);
     const dropped: DroppedWorld = {
       message: shown,
       retry: channelId !== undefined ? 'now' : retryModeFor(message, this.session.closeCode),
+      channelMove: channelId !== undefined,
       kept,
       box: (state) => {
         box.show(state, layer.clientWidth);

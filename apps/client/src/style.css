@@ -6270,6 +6270,7 @@ html[data-turned] .hud-on-top[popover] {
 .arena-offer-left { color: #505866; }
 .arena-offer .hud-picture-button { position: relative; flex: none; margin-top: 3px; }
 .hud-arena-shop .arena-shop-note { font-size: 10px; line-height: 12px; color: #505866; }
+.hud-arena-shop .arena-shop-off { margin-top: 10px; font-weight: bold; }
 /* custom (owner 2026-12-23): Arena 6v6's team (arena/arenaTeam.ts), under the windows open at the left over it
    (--arena-team-top, as the dungeon's goals): the title that folds it, the open mic, a row each. Only the buttons take a
    press. */

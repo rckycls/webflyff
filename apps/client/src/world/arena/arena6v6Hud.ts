@@ -326,6 +326,7 @@ export class Arena6v6Hud {
   frame(): void {
     if (!this.board.hidden) this.draw();
     if (this.window.isOpen) this.window.draw();
+    this.prompt.frame(); // custom (owner 2026-12-25): a popup opened before the HUD had a size is centred now
     if (this.team.shown) this.team.frame();
     this.skills.frame(this.now(), this.inMatch, this.phase === 'live' && this.ownStatus === 'here');
   }
@@ -364,6 +365,16 @@ export class Arena6v6Hud {
       for (const side of [0, 1] as const) {
         if (this.state.score[side] > before.score[side]) this.popOn(side);
       }
+      // custom (owner 2026-12-25): the bases swapped in this match: said once (a first state that has them swapped
+      // already, as a reconnect's, says nothing)
+      if (!before.swapped && this.state.swapped) this.host.system('The bases have swapped. You now respawn in the other base.');
+    }
+    // custom (owner 2026-12-25): the match is over: its own popups (the forfeit vote, Return / Leave, the Leave question) go
+    // with it. Left open, a late press on one sent a Leave that took the player out of the next queue. The accept popup
+    // and the shop's Buy question are not the match's, and stay.
+    if (state.phase === 'ended' || state.phase === 'none') {
+      const kind = this.prompt.kind;
+      if (kind === 'vote' || kind === 'return' || kind === 'leave') this.prompt.close();
     }
     this.window.setInMatch(this.inMatch);
     if (!wasIn && this.inMatch) this.window.close();

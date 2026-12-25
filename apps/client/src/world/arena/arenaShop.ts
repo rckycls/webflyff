@@ -60,6 +60,15 @@ export class ArenaShop {
     }
     const points = this.el('p', 'arena-points');
     points.append(this.el('b', '', l.points.toLocaleString('en-US')), ' Arena Points');
+    // custom (owner 2026-12-25): the shop is switched off (Resource/Arena.lua tArenaShop sells nothing): the points and
+    // the week still show, with a word that they are kept
+    if (l.offers.length === 0) {
+      this.element.replaceChildren(
+        points, ...shopLines(l, this.rank).map((line) => this.el('p', '', line)),
+        this.el('p', 'arena-shop-word arena-shop-off', 'The Arena shop is closed for now. Your Arena Points are kept.'),
+      );
+      return;
+    }
     const offers = this.el('div', 'arena-offers');
     offers.append(...l.offers.map((offer) => this.drawOffer(offer, l.points)));
     this.element.replaceChildren(

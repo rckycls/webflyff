@@ -55,6 +55,8 @@ export class ArenaPrompt {
   private timer: number | undefined;
   /** The next close answers nothing (a press already answered, the game closed it, the time ran out, a new popup). */
   private quiet = false;
+  /** custom (owner 2026-12-25): opened while its layer had no width: still to be centred (`frame`). */
+  private unplaced = false;
   private readonly yes: HTMLButtonElement;
   private readonly no: HTMLButtonElement;
 
@@ -106,10 +108,24 @@ export class ArenaPrompt {
     this.seconds = seconds;
     this.draw();
     if (!this.window.isOpen) {
-      const layer = this.window.frame.element.parentElement;
-      this.window.open({ x: Math.trunc(((layer?.clientWidth ?? 0) - WIDTH) / 2), y: 70 });
+      const width = this.layerWidth();
+      this.unplaced = width <= 0;
+      this.window.open({ x: Math.trunc((width - WIDTH) / 2), y: 70 });
     }
     if (seconds > 0) this.schedule();
+  }
+
+  /**
+   * custom (owner 2026-12-25): each frame (Arena6v6Hud's `frame`). A popup opened on a layer with no size yet (the Return /
+   * Leave box right after a re-login, before the HUD is laid out) could not be centred, and the first resize then put it
+   * against the left edge: it is centred here, once, as soon as the layer has a width.
+   */
+  frame(): void {
+    if (!this.unplaced) return;
+    const width = this.layerWidth();
+    if (this.window.isOpen && width <= 0) return; // not laid out yet
+    this.unplaced = false;
+    if (this.window.isOpen) this.window.open({ x: Math.trunc((width - WIDTH) / 2), y: 70 });
   }
 
   /** Closed by the game: no answer. */
@@ -122,6 +138,10 @@ export class ArenaPrompt {
   dispose(): void {
     this.stop();
     this.window.dispose();
+  }
+
+  private layerWidth(): number {
+    return this.window.frame.element.parentElement?.clientWidth ?? 0;
   }
 
   private setWord(button: HTMLButtonElement, word: string): void {

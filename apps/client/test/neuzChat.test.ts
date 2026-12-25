@@ -335,6 +335,15 @@ describe('NeuzChat: the messages', () => {
     expect(shout.style.color).toBe('rgb(255, 153, 204)');
   });
 
+  it('owner 2026-12-25: a line said nearby that comes with a colour keeps it (Arena 6v6\'s match chat); without one it is white', () => {
+    const { chat } = make();
+    chat.append('nearby', '[Team] Ally', 'push', undefined, 0xff40e040);
+    chat.append('nearby', 'Rocky', 'hi');
+    expect(lines(chat)).toEqual(['[Team] Ally : push', 'Rocky : hi']);
+    const [team, plain] = [...chat.element.querySelectorAll<HTMLElement>('[role="log"] .neuz-chat-line')];
+    expect([team!.style.color, plain!.style.color]).toEqual(['rgb(64, 224, 64)', 'rgb(255, 255, 255)']);
+  });
+
   it('a tab shows its filter; the System window gets what it hides, but never a shout', () => {
     const { chat } = make();
     tab(chat, 'whisper').click();

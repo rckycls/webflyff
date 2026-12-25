@@ -163,10 +163,11 @@ export class LobbyApp {
 
   /**
    * Where a reconnect leads. `leave` closes what it was shown on (the frozen world, or the resume screen); `record` is
-   * what a world it enters is remembered with.
+   * what a world it enters is remembered with (custom, owner 2026-12-25: nothing for an Arena channel move, which leaves
+   * what was remembered as it is).
    */
   private reconnectOut(
-    box: ReconnectOut['box'], leave: () => void, record: () => { step: number; quick: number },
+    box: ReconnectOut['box'], leave: () => void, record: () => { step: number; quick: number } | undefined,
   ): ReconnectOut {
     const back = (show: () => void): void => {
       this.keeper.forget();
@@ -180,7 +181,8 @@ export class LobbyApp {
       enter: (character) => {
         leave();
         this.characters = [character];
-        this.lastReconnect = { at: this.clock.now(), ...record() };
+        const entered = record();
+        if (entered !== undefined) this.lastReconnect = { at: this.clock.now(), ...entered };
         this.enter(character, true);
       },
       toLogin: (message) => back(() => this.showLogin(message)),
@@ -438,11 +440,15 @@ export class LobbyApp {
     const kept = drop.kept!;
     drop.kept = undefined;
     // a world that drops soon after a reconnect entered it keeps the longer waits; after a few in a row only the button
+    // custom (owner 2026-12-25): a channel move the game asked for (Arena 6v6) is no trouble: it is not one of them, starts
+    // at the first wait, and the world it enters is not remembered, so the next real drop counts as if it never happened
+    // (a few cancelled matches in a row had turned the automatic reconnect off, and the next match's load wait was missed)
+    const moved = drop.channelMove === true;
     const last = this.lastReconnect;
-    const quick = last !== undefined && this.clock.now() - last.at < QUICK_DROP_MS ? last.quick + 1 : 0;
+    const quick = !moved && last !== undefined && this.clock.now() - last.at < QUICK_DROP_MS ? last.quick + 1 : 0;
     const mode: RetryMode = quick >= MAX_QUICK_DROPS ? 'never' : drop.retry ?? 'now';
     const reconnect: Reconnect = new Reconnect(this.flow, kept, this.clock,
-      this.reconnectOut((state) => drop.box(state), leave, () => ({ step: reconnect.step, quick })),
+      this.reconnectOut((state) => drop.box(state), leave, () => (moved ? undefined : { step: reconnect.step, quick })),
       drop.message, { mode, step: quick > 0 ? last!.step : 0, page: this.page });
     this.reconnect = reconnect;
     drop.onReconnect = () => {

@@ -33,10 +33,11 @@ function setup() {
   } as unknown as LoginFlow;
   const entered: Array<(drop: DroppedWorld) => void> = [];
   const reconnected: boolean[] = [];
+  const clock = fakeClock(0);
   const app = new LobbyApp(root, flow, (_entry, _done, onDrop, again) => {
     entered.push(onDrop);
     reconnected.push(again);
-  }, () => {}, null, fakeClock(0));
+  }, () => {}, null, clock);
   const event = (e: LobbyEvent) => app.handle(e);
   // in the world with Webby, as the lobby puts the player there
   event({ type: 'serverList', servers: SERVERS });
@@ -52,7 +53,7 @@ function setup() {
     onBack: () => {},
     close: () => { closed++; },
   };
-  return { root, calls, entered, reconnected, event, boxes, drop, closedCount: () => closed };
+  return { root, calls, entered, reconnected, event, boxes, drop, closedCount: () => closed, clock };
 }
 
 describe('LobbyApp: the one-tap reconnect (Piece 6 M3)', () => {
@@ -123,6 +124,63 @@ describe('LobbyApp: the kept login, after the final review', () => {
     s.event({ type: 'serverList', servers: SERVERS });
     s.event({ type: 'characters', characters: [WEBBY] });
     expect(s.reconnected).toEqual([false, true]);
+  });
+});
+
+// 2026-12-12 (lag batch 1): a world that drops soon after a reconnect entered it; custom (owner 2026-12-25): but for an
+// Arena 6v6 channel move, which is a drop and a reconnect the game asked for
+describe('LobbyApp: drops soon after a reconnect', () => {
+  /** The world last entered drops (`move`: for a channel move), and what the reconnect does by itself in the next `ms`. */
+  function dropAndWait(s: ReturnType<typeof setup>, ms: number, move = false): number {
+    const before = s.calls.filter((c) => c.startsWith('relogin')).length;
+    s.entered.at(-1)!({ ...s.drop, kept: { ...KEPT }, ...(move ? { retry: 'now' as const, channelMove: true } : {}) });
+    s.clock.advance(ms);
+    return s.calls.filter((c) => c.startsWith('relogin')).length - before;
+  }
+  /** The attempt running finds the character: the next world is entered. */
+  function enterAgain(s: ReturnType<typeof setup>): void {
+    s.event({ type: 'serverList', servers: SERVERS });
+    s.event({ type: 'characters', characters: [WEBBY] });
+  }
+  const KEPT = { account: 'webtester', passwordHash: '0123456789abcdef0123456789abcdef', serverId: 1, channelId: 2, playerId: 500 };
+
+  it('real drops in a row wait longer each time, and after four only the button reconnects', () => {
+    const s = setup();
+    expect(dropAndWait(s, 0)).toBe(1);
+    for (const wait of [3_000, 5_000, 10_000]) {
+      enterAgain(s);
+      expect(dropAndWait(s, wait - 1)).toBe(0);
+      s.clock.advance(1);
+      expect(s.calls.at(-1)).toBe('relogin webtester');
+    }
+    enterAgain(s);
+    expect(dropAndWait(s, 60_000)).toBe(0);
+    expect(s.entered).toHaveLength(5);
+  });
+
+  it('owner 2026-12-25: Arena channel moves in a row are not counted, each reconnects at once, and neither is the next real drop held back', () => {
+    const s = setup();
+    for (let move = 0; move < 6; move++) {
+      expect(dropAndWait(s, 0, true)).toBe(1);
+      enterAgain(s);
+      s.clock.advance(10_000);
+    }
+    expect(s.entered).toHaveLength(7);
+    expect(dropAndWait(s, 0)).toBe(1); // a real drop right after them: the first one, tried at once
+  });
+
+  it('owner 2026-12-25: a channel move between two real drops changes nothing for them', () => {
+    const s = setup();
+    expect(dropAndWait(s, 0)).toBe(1);
+    enterAgain(s);
+    s.clock.advance(20_000);
+    expect(dropAndWait(s, 0, true)).toBe(1);
+    enterAgain(s);
+    s.clock.advance(20_000);
+    // 40 s after the real reconnect: the second drop of the same trouble, as without the move
+    expect(dropAndWait(s, 2_999)).toBe(0);
+    s.clock.advance(1);
+    expect(s.calls.at(-1)).toBe('relogin webtester');
   });
 });
 

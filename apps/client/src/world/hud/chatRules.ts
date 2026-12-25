@@ -61,7 +61,7 @@ export const DEFAULT_FILTERS: readonly number[] = [
 
 /** What a line is, as the web gets it. */
 export type ChatSource =
-  | { kind: 'general'; sender: string; text: string }
+  | { kind: 'general'; sender: string; text: string; color?: number }
   | { kind: 'whisper'; sender: string; recipient: string; text: string }
   | { kind: 'shout'; sender: string; text: string; color?: number }
   | { kind: 'party' | 'guild'; sender: string; text: string }
@@ -107,7 +107,8 @@ const HIGHLIGHT_COLORS: Record<ChatTone, number> = {
 export function chatLine(source: ChatSource, own: string): ChatLine {
   switch (source.kind) {
     case 'general':
-      return { text: `${source.sender} : ${source.text}`, color: WHITE, style: CHATSTY.GENERAL, said: true };
+      // custom (owner 2026-12-25): its own colour when it has one (Arena 6v6's match chat: green for the team, red for the enemy)
+      return { text: `${source.sender} : ${source.text}`, color: source.color ?? WHITE, style: CHATSTY.GENERAL, said: true };
     case 'whisper':
       return {
         text: source.sender === own ? `-> [${source.recipient}] ${source.text}` : `<- [${source.sender}] ${source.text}`,

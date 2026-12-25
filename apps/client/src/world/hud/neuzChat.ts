@@ -652,7 +652,7 @@ export class NeuzChat {
    */
   append(channel: ChatChannel | 'system' | 'announcement' | 'highlight', sender: string, text: string, recipient?: string, color?: number, style?: number): void {
     switch (channel) {
-      case 'nearby': this.put({ kind: 'general', sender, text }); break;
+      case 'nearby': this.put({ kind: 'general', sender, text, color }); break; // custom (owner 2026-12-25): with its colour (Arena 6v6's match chat)
       case 'whisper': this.put({ kind: 'whisper', sender, recipient: recipient ?? '', text }); break;
       case 'shout': this.put({ kind: 'shout', sender, text, color }); break;
       case 'party': case 'guild': this.put({ kind: channel, sender, text }); break;
