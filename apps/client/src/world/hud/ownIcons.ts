@@ -30,6 +30,7 @@ import jobChange from '../../icons/icon_jobchange.png';
 import jobChangeBare from '../../icons/bare/icon_jobchange.png';
 import fullscreenBare from '../../icons/bare/icon_fullscreen.png';
 import fullscreenExitBare from '../../icons/bare/icon_fullscreenexit.png';
+import photoBare from '../../icons/bare/icon_photo.png'; // custom (owner 2026-12-25): Photo Mode's button
 import itemDirectory from '../../icons/icon_itemdirectory.png';
 import itemDirectoryBare from '../../icons/bare/icon_itemdirectory.png';
 import petFilter from '../../icons/icon_petfilter.png';
@@ -223,6 +224,7 @@ export const OWN_ICONS: ReadonlyMap<string, string> = new Map([
   // custom (owner 2026-11-27): the full screen button's two icons (hud/fullscreenButton.ts), frameless only
   ['ui/bare/icon_fullscreen.png', fullscreenBare],
   ['ui/bare/icon_fullscreenexit.png', fullscreenExitBare],
+  ['ui/bare/icon_photo.png', photoBare], // custom (owner 2026-12-25): Photo Mode's button (photo/photoButton.ts), frameless only
   // custom (owner 2026-12-08): Advance Assist 3: its own icon (Start menu, window, card, task bar 9014), Rebuff All, Follow, Stay
   ['ui/icon_advanceassist.png', advanceAssist],
   ['ui/bare/icon_advanceassist.png', advanceAssistBare],
