@@ -1290,6 +1290,15 @@ describe('AutoPlay controller: the phone Attack button\'s nearest monster (custo
     expect(play.nearestMonster(true)?.objectId).toBe(20);
   });
 
+  it('the World Boss is everyone\'s: another player\'s hit does not keep us off it (owner 2026-12-25)', () => {
+    const { state, hooks } = world();
+    state.mobs = [mob(20, 3, 0), mob(21, 8, 0)];
+    state.kinds.set(20, 1348);
+    const play = new AutoPlay(hooks, defaultSettings());
+    play.onEvent({ kind: 'hit', attackerId: 950, victimId: 20 });
+    expect(play.nearestMonster(true)?.objectId).toBe(20);
+  });
+
   it('the obstacle check only with lineCheck (the press), not for the enabled state', () => {
     const { state, hooks } = world();
     state.mobs = [mob(20, 3, 0), mob(21, 8, 0)];
@@ -1375,6 +1384,22 @@ describe('AutoPlay controller: the target kept on the way (owner bug, 2026-11-30
     play2.onEvent({ kind: 'hit', attackerId: 32, victimId: US });
     run(play2, near.state, 60);
     expect(new Set(near.state.engaged)).toEqual(new Set([31]));
+  });
+
+  it('on the way to the World Boss another player\'s hit does not turn the bot away (owner 2026-12-25)', () => {
+    const { state, hooks } = world();
+    const boss = mob(21, 30, 0), other = mob(22, -10, 0);
+    state.mobs = [boss, other];
+    state.kinds.set(21, 1348);
+    state.blockedIds.add(22);
+    const play = new AutoPlay(hooks, farRadius());
+    play.start();
+    run(play, state, 1);
+    chase(play, state, boss, 60);
+    play.onEvent({ kind: 'hit', attackerId: 950, victimId: 21 });
+    run(play, state, 1);
+    expect(state.engaged).toEqual([21]);
+    expect(state.disengages).toBe(0);
   });
 
   it('on the way, a target another player claims, or one that strays out of the radius, is let go', () => {

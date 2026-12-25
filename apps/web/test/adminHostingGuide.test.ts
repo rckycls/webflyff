@@ -40,3 +40,10 @@ it('Support / VIP: the receipt route and the QR upload get 8 MB, and the rest ke
   expect(guide).toContain('Install-Vip.ps1');
   expect(guide).toContain('"vip": { "uploadsDir": "C:\\\\flyff-web\\\\vip-uploads" }');
 });
+
+// 2026-12-25: on the live server the item log index ran past SqlCommand's default 30 seconds and the script gave up.
+it('Install-AdminLogin.ps1 waits for a slow statement, such as an index on a big log', () => {
+  const script = readFileSync(fileURLToPath(new URL('../sql/Install-AdminLogin.ps1', import.meta.url)), 'utf8');
+  const loop = /foreach \(\$batch in \$batches\) \{([\s\S]*?)ExecuteNonQuery/.exec(script)?.[1] ?? '';
+  expect(loop).toContain('$command.CommandTimeout = 0');
+});

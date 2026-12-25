@@ -74,7 +74,7 @@ export class ArenaShop {
     this.element.replaceChildren(
       points, ...shopLines(l, this.rank).map((line) => this.el('p', '', line)), offers,
       this.el('p', 'arena-shop-note', this.inMatch ? 'You can buy after the match.'
-        : 'All soul-linked, and gear you use a stone on becomes soul-linked too.'),
+        : 'All soul-linked: they cannot be traded or sold.'),
     );
   }
 

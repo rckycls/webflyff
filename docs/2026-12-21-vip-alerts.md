@@ -20,16 +20,22 @@ At most 60 alerts an hour (a flood of requests cannot flood the owner's phone). 
 
 ## Turn it on (on the VPS, `C:\flyff-web\.env`)
 
+Values only: nothing after them on the line, a comment there is read as part of the value (the mail then stays off).
+
 ```
-DISCORD_VIPALERTS_WEBHOOK_URL=https://discord.com/api/webhooks/...      # a PRIVATE channel: Edit Channel > Integrations > Webhooks
+DISCORD_VIPALERTS_WEBHOOK_URL=https://discord.com/api/webhooks/...
 
 VIP_ALERT_SMTP_HOST=smtp.gmail.com
-VIP_ALERT_SMTP_PORT=587                   # 465 = TLS from the start; default 587 (STARTTLS)
+VIP_ALERT_SMTP_PORT=587
 VIP_ALERT_SMTP_USER=you@gmail.com
-VIP_ALERT_SMTP_PASS=abcdefghijklmnop      # Gmail: an app password (Google account > Security > 2-Step Verification > App passwords)
+VIP_ALERT_SMTP_PASS=abcdefghijklmnop
 VIP_ALERT_EMAIL_TO=you@gmail.com, 09171234567@sms.your-carrier.example
-# optional: VIP_ALERT_EMAIL_FROM=Server <you@gmail.com> (default: the user), VIP_ALERT_SMTP_SECURE=tls|starttls|none
 ```
+
+- Discord: a PRIVATE channel, Edit Channel > Integrations > Webhooks.
+- Port 465 = TLS from the start; default 587 (STARTTLS).
+- Gmail: the password is an app password (Google account > Security > 2-Step Verification > App passwords), without its spaces.
+- Optional: VIP_ALERT_EMAIL_FROM=Server <you@gmail.com> (default: the user), VIP_ALERT_SMTP_SECURE=tls, starttls or none.
 
 Then `nssm restart flyffweb-site`. web.log says `vip alerts email: on (smtp.gmail.com:587, 2 recipients)` and
 `vip alerts discord: on (the webhook is set)`. Support / VIP must be on (web.config.json's `vip` section), as before.
@@ -43,7 +49,7 @@ Tests: `apps/web/test/vipAlerts.test.ts` (settings, a fake mail server, the aler
 
 ## Not done / not checked
 
-- Never sent through a real mailbox or a real Discord webhook, and STARTTLS/TLS were not run against a real server (the test mail
-  server is plain, on localhost): send yourself a first request and look at web.log.
+- Never sent through a real mailbox or a real Discord webhook, and no real login was tried (2026-12-24: ports 587 and 465
+  reach smtp.gmail.com over TLS and it offers AUTH PLAIN): send yourself a first request and look at web.log.
 - Only Support / VIP requests are alerted. The FlyffWebShop credits (Laravel app) are a different system and were not touched.
 - Gmail may refuse the app password if 2-step verification is off; some carriers have dropped email-to-text.

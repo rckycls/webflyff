@@ -161,13 +161,16 @@ describe('Arena Points and the ladder shop (custom, owner 2026-12-23)', () => {
     expect(root.querySelector('.arena-page[data-page="1"]')!.hasAttribute('hidden')).toBe(true);
   });
 
-  it('Buy asks first, with the price and what the bond does, and only Buy again sends it at the price shown', () => {
-    const { hud, calls, buys } = shop({ points: 400 });
+  it('Buy asks first, with the price and that it is soul-linked, and only Buy again sends it at the price shown', () => {
+    const { hud, calls, buys, root } = shop({ points: 400 });
     buys()[0]!.click();
     expect(hud.prompt.kind).toBe('buy');
     const box = hud.prompt.window.element;
     expect(text(box)).toContain('Buy Obsidian Stone for 150 Arena Points?');
-    expect(text(box)).toContain('gear you use it on');
+    // owner 2026-12-25: no stone soul-links the gear it is used on, so the question does not say so
+    expect(text(box)).toContain('It is soul-linked.');
+    expect(text(box)).not.toMatch(/gear/i);
+    expect(text(root.querySelector('.arena-shop-note')!)).toBe('All soul-linked: they cannot be traded or sold.');
     // no time runs: no empty box where the seconds stand
     expect(box.querySelector<HTMLElement>('[data-control="WIDC_TEXT2"]')!.hidden).toBe(true);
     press(box, '[data-arena="no"]');

@@ -18,6 +18,7 @@ import type { AutoPlayEvent } from './stopRules';
 import { OthersFighting, SkipList, StuckWatch, groundDistance, pickTarget } from './targets';
 import type { TargetMover } from './targets';
 import { pickNearest } from '../combat/attackNearest';
+import { WORLD_BOSS } from '../worldBossData';
 import { farmBlocked, potsBlocked } from './zones';
 import { healWaiting, partyOnlySlots, pickSupportAction, skillReach, supportBlocked } from './support';
 import type { SupportInput } from './support';
@@ -305,7 +306,7 @@ export class AutoPlay {
     const now = h.now(), party = h.partyIds();
     return pickNearest({
       self, movers: h.movers(), rankOf: (m) => h.rankOf(m), attackable: (m) => h.attackable(m),
-      busy: (m) => this.fighting.busy(m, now, self.objectId, party, (id) => h.isPlayer(id)), now,
+      busy: (m) => this.othersFight(m, now, self.objectId, party), now,
       ...(lineCheck ? { blocked: (m: TargetMover) => h.lineBlocked(m) } : {}),
     });
   }
@@ -763,7 +764,7 @@ export class AutoPlay {
     const next = pickTarget({
       self, anchor: this.anchor, radius: this.settings.farm.radius, movers: h.movers(), rankOf: (m) => h.rankOf(m),
       hittingUs: new Set(this.hittingUs.keys()), attackable: (m) => h.attackable(m),
-      busy: (m) => this.fighting.busy(m, now, self.objectId, party, (id) => h.isPlayer(id)), skip: this.skip, now,
+      busy: (m) => this.othersFight(m, now, self.objectId, party), skip: this.skip, now,
       avoidGiants: this.settings.farm.avoidGiants, only: new Set(this.settings.farm.only), indexOf: (m) => h.indexOf(m),
       blocked: (m) => h.lineBlocked(m),
     });
@@ -934,6 +935,11 @@ export class AutoPlay {
     return true;
   }
 
+  /** Whether another player's fight keeps us off `m`; never the World Boss, which is everyone's (owner 2026-12-25). */
+  private othersFight(m: TargetMover, now: number, us: number, party: ReadonlySet<number>): boolean {
+    return this.hooks.indexOf(m) !== WORLD_BOSS && this.fighting.busy(m, now, us, party, (id) => this.hooks.isPlayer(id));
+  }
+
   /**
    * 2026-11-30 (autoplay-target, owner bug "autoplay will change target while you are on the way to that enemy"): on the
    * way (no attack of ours on the target yet) it is let go, with no skip, only when another player claims it, it strays
@@ -942,7 +948,7 @@ export class AutoPlay {
    */
   private leaveOnTheWay(self: TargetMover, target: TargetMover, now: number): boolean {
     const h = this.hooks;
-    if (this.fighting.busy(target, now, self.objectId, h.partyIds(), (id) => h.isPlayer(id))) return true;
+    if (this.othersFight(target, now, self.objectId, h.partyIds())) return true;
     if (groundDistance(this.anchor, target.act.body.pos) > this.settings.farm.radius + LEASH_EXTRA) return true;
     if (this.hittingUs.size === 0 || this.hittingUs.has(target.objectId)) return false;
     for (const m of h.movers()) {

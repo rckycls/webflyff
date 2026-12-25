@@ -20,7 +20,6 @@
 
 import type { ArenaMember, ArenaMessage, ArenaOffer, ArenaPings, ArenaQueue, ArenaState } from '@flyffweb/protocol';
 import type { UiArt } from '../hud/art';
-import { bindsGear } from '../items/soulStones';
 import { ArenaPrompt } from './arenaPrompt';
 import type { ArenaPromptKind } from './arenaPrompt';
 import { ArenaSkills } from './arenaSkills';
@@ -393,8 +392,7 @@ export class Arena6v6Hud {
     if (this.prompt.isOpen && this.prompt.kind !== 'buy') return;
     this.asked = offer;
     const what = `${this.itemName(offer.item)}${offer.num > 1 ? ` x${offer.num}` : ''}`;
-    this.prompt.open('buy', 0, `Buy ${what} for ${offer.price} Arena Points? It is soul-linked${
-      bindsGear(offer.item) ? ', and gear you use it on becomes soul-linked too.' : '.'}`);
+    this.prompt.open('buy', 0, `Buy ${what} for ${offer.price} Arena Points? It is soul-linked.`);
   }
 
   private itemName(id: number): string {

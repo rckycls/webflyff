@@ -64,6 +64,9 @@ try {
 	foreach ($batch in $batches) {
 		$command = $connection.CreateCommand()
 		$command.CommandText = $batch
+		# no time limit: an index on a big game log takes minutes (the default 30 seconds gave up on the live server)
+		$command.CommandTimeout = 0
+		if ($batch -match 'CREATE INDEX (\S+) ON dbo\.(\S+)') { Write-Host "Index $($Matches[1]) on $($Matches[2]): made if missing. On a big log this takes several minutes." }
 		[void]$command.ExecuteNonQuery()
 	}
 	$command = $connection.CreateCommand()

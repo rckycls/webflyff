@@ -87,15 +87,17 @@ for (const { name, phone, size } of SIZES) {
     await shot('2-shop');
     expect.soft(await untidy(page)).toEqual([]);
 
-    // the item as it comes: soul-linked, with what that does
+    // the item as it comes: soul-linked (owner 2026-12-25: and no word of gear, no stone soul-links gear)
     const picture = win.locator(`.arena-offer[data-item="${OBSIDIAN}"] .arena-offer-icon`);
     if (phone) await picture.tap();
     else await picture.hover();
-    await expect(page.getByText('Gear you use this on becomes soul-linked.')).toBeVisible(ON_FRAMES);
+    const tip = page.locator('.hud-item-tooltip-text').filter({ hasText: 'Obsidian Stone' });
+    await expect(tip).toBeVisible(ON_FRAMES);
+    await expect(tip).not.toContainText('Gear you use');
     await shot('3-item');
     if (phone) await win.locator('.arena-points').tap();
     else await win.locator('.arena-points').hover();
-    await expect(page.getByText('Gear you use this on becomes soul-linked.')).toBeHidden(ON_FRAMES);
+    await expect(tip).toBeHidden(ON_FRAMES);
 
     // Buy asks, and Buy again sends the item and the price shown
     await press(buy(OBSIDIAN));
