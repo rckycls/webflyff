@@ -38,6 +38,22 @@ test('the Economy tab shows the penya, who gained the most, and who has an item'
   await expect(economy.getByRole('row').filter({ hasText: 'Hero' }).filter({ hasText: 'bag' })).toContainText('43');
 });
 
+test('2026-12-25 (diagnostics): the Health tab shows why players dropped, the frame rate and the bad endings', async ({ page }) => {
+  await openTab(page, 'Health');
+  const health = section(page, 'Health');
+  await expect(health.getByText(/^8 reports from 2 game pages, 2 accounts/)).toBeVisible();
+  const drops = health.locator('.card', { hasText: 'Why players dropped' });
+  await expect(drops.getByRole('row').filter({ hasText: 'The connection to the game was lost.' })).toContainText('1');
+  await expect(drops).toContainText('1 came back by themselves, in about 4.2 s.');
+  await expect(drops.getByRole('row').filter({ hasText: 'The world server did not answer.' })).toHaveCount(1);
+  await expect(health.locator('.card', { hasText: 'Frame rate by graphics step' }).getByRole('row').filter({ hasText: 'Balanced' })).toContainText('30');
+  await expect(health.locator('.card', { hasText: 'By graphics chip' }).getByRole('row').filter({ hasText: 'Mali-G52' })).toBeVisible();
+  // a report's text is shown as text, never as markup
+  await expect(health.locator('.card', { hasText: 'Errors' })).toContainText('<b>markup stays text</b>');
+  await health.getByLabel('Time range').selectOption('168');
+  await expect(health.getByText(/^8 reports from 2 game pages/)).toBeVisible();
+});
+
 test('the Reports tab draws its charts', async ({ page }) => {
   await openTab(page, 'Reports');
   const reports = section(page, 'Reports');

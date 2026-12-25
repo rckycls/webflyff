@@ -59,9 +59,15 @@ export interface RelayResult {
   /**
    * Numbers that go with `why` in the log: for `rate` the run that went over the budget (`run` packets in `runMs`,
    * after a quiet spell of `pause` ms; `PacketBudget`), for `too-big` the packet's `bytes`, for `slow-link` the
-   * `unsent` bytes.
+   * `unsent` bytes. 2026-12-25 (diagnostics): `rate` also has `types`, the run's most sent packet types with their counts
+   * (`runTypes`), so that the log says what was sent too fast.
    */
-  detail?: Readonly<Record<string, number>>;
+  detail?: Readonly<Record<string, number | string>>;
+  /**
+   * 2026-12-25 (diagnostics): the account of the last CERTIFY (or CLOSE_EXISTING_CONNECTION) passed on to the certifier:
+   * the close line names it, so a player's drops and returns can be followed across addresses and page loads.
+   */
+  account?: string;
   /** Packet body bytes passed from the browser to the server. Not counted: frame headers, the client address. */
   bytesUp: number;
   /** Packet body bytes passed from the server to the browser. Not counted: frame headers, the protocol ID. */
@@ -79,6 +85,28 @@ export interface RelayResult {
  * packets start with the type; login-server packets start with `DPID_UNKNOWN` and then the type, so both
  * positions are looked at, on every route.
  */
+/** How many packet types a rate cut's `types` names. */
+const RUN_TYPES_SHOWN = 4;
+
+/**
+ * 2026-12-25 (diagnostics): the packet types of a budget run, most sent first, as `<type in hex>:<count>` joined by
+ * commas (`ff00a1:612,ff0014:203`). Only the type's number is ever written, never what a packet holds.
+ */
+export function runTypes(counts: ReadonlyMap<number, number>): string {
+  return [...counts].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, RUN_TYPES_SHOWN)
+    .map(([type, count]) => `${type.toString(16)}:${count}`).join(',');
+}
+
+/**
+ * The type of a browser body: its first `u32` on a certifier route, the one after the sender ID on a login or cache
+ * route (`clientAddrPacket`); 0 for a body too short to have one.
+ */
+function packetTypeOf(body: Uint8Array, role: RouteTarget['role']): number {
+  const offset = role === 'certifier' ? 0 : 4;
+  if (body.byteLength < offset + 4) return 0;
+  return new DataView(body.buffer, body.byteOffset, body.byteLength).getUint32(offset, true);
+}
+
 function isClientAddrPacket(body: Uint8Array): boolean {
   const view = new DataView(body.buffer, body.byteOffset, body.byteLength);
   const typeAt = (offset: number): boolean =>
@@ -159,7 +187,10 @@ export function startRelay(ws: WebSocket, opts: RelayOptions): { done: Promise<R
   let finished = false;
   let closeCode: number = CloseCode.SERVER_CLOSED;
   let why: CloseReason = 'server-closed';
-  let detail: Readonly<Record<string, number>> | undefined;
+  let detail: Readonly<Record<string, number | string>> | undefined;
+  /** The packet types of the budget's current run, with their counts (`runTypes`). */
+  const typesOfRun = new Map<number, number>();
+  let account: string | undefined;
   let bytesUp = 0;
   let bytesDown = 0;
   let refused: CertifierRefusal | undefined;
@@ -191,7 +222,7 @@ export function startRelay(ws: WebSocket, opts: RelayOptions): { done: Promise<R
    * is destroyed, and the WebSocket is closed with `code` unless the browser's side is the one that already ended.
    * Only the first call has any effect.
    */
-  const finish = (code: number, reason: CloseReason, closeWebSocket = true, numbers?: Record<string, number>): void => {
+  const finish = (code: number, reason: CloseReason, closeWebSocket = true, numbers?: Record<string, number | string>): void => {
     if (finished) return;
     finished = true;
     closeCode = code;
@@ -232,6 +263,11 @@ export function startRelay(ws: WebSocket, opts: RelayOptions): { done: Promise<R
     return 'prereg';
   };
   let lockRefusal: 'prereg' | 'maintenance' | undefined;
+
+  /** 2026-12-25 (diagnostics): keeps the account a certifier body names, once the allow-list and the lock let it pass. */
+  const noteAccount = (body: Uint8Array): void => {
+    if (route.role === 'certifier') account = certifierAccount(body) ?? account;
+  };
 
   /** Passes a browser body to the server. Only once the protocol ID is known. */
   const forward = (body: Uint8Array): void => {
@@ -299,6 +335,7 @@ export function startRelay(ws: WebSocket, opts: RelayOptions): { done: Promise<R
     resolveDone({
       closeCode, why, bytesUp, bytesDown,
       ...(detail !== undefined ? { detail } : {}),
+      ...(account !== undefined ? { account } : {}),
       ...(refused !== undefined ? { refused } : {}),
       ...(preregRefused !== undefined ? { preregRefused } : {}),
       ...(maintenanceRefused !== undefined ? { maintenanceRefused } : {}),
@@ -307,9 +344,16 @@ export function startRelay(ws: WebSocket, opts: RelayOptions): { done: Promise<R
 
   ws.on('message', (data, isBinary) => {
     if (finished) return;
-    if (!budget.allow()) {
+    const allowed = budget.allow();
+    // 2026-12-25 (diagnostics): the run's packet types, counted with the budget's own run (a new run starts at 1)
+    if (budget.run.packets === 1) typesOfRun.clear();
+    if (isBinary) {
+      const type = packetTypeOf(data as Buffer, route.role);
+      typesOfRun.set(type, (typesOfRun.get(type) ?? 0) + 1);
+    }
+    if (!allowed) {
       const run = budget.run;
-      finish(CloseCode.LIMIT, 'rate', true, { run: run.packets, runMs: run.ms, pause: run.pauseMs });
+      finish(CloseCode.LIMIT, 'rate', true, { run: run.packets, runMs: run.ms, pause: run.pauseMs, types: runTypes(typesOfRun) });
       return;
     }
     if (!isBinary) {
@@ -331,8 +375,10 @@ export function startRelay(ws: WebSocket, opts: RelayOptions): { done: Promise<R
       if (ws.readyState === ws.OPEN) ws.send(encodeErrorString(closed ? MAINTENANCE_TEXT : PREREG_ONLY_TEXT), { binary: true });
       finish(closed ? CloseCode.MAINTENANCE : CloseCode.PREREG_ONLY, lockRefusal);
     } else if (protocolId !== undefined) {
+      noteAccount(body);
       forward(body);
     } else if (held.length < limits.maxHeldPackets) {
+      noteAccount(body);
       held.push(new Uint8Array(body)); // a copy, so nothing else keeps the whole network chunk alive
     } else {
       finish(CloseCode.LIMIT, 'too-early');

@@ -105,7 +105,8 @@ function refusedWith(url: string, options: ClientOptions = {}): Promise<number> 
 }
 
 const keepAlive = new Uint8Array([0x18, 0, 0, 0]);
-const closeLines = (logs: string[]) => logs.filter((line) => line.startsWith('close '));
+/** The close lines, without how long each connection was open (2026-12-25: every close line has ` ms=<n>`). */
+const closeLines = (logs: string[]) => logs.filter((line) => line.startsWith('close ')).map((line) => line.replace(/ ms=\d+/, ''));
 /** A browser behind the trusted proxy 127.0.0.1, at `address`. */
 const from = (address: string): ClientOptions => ({ headers: { 'X-Forwarded-For': address } });
 
@@ -294,7 +295,7 @@ it('closes with 4004 on the packet that goes over the packet budget, and logs th
   for (let n = 1; n <= 6; n++) browser.ws.send(new Uint8Array([0xfc, n, 0, 0]));
   await expect(browser.closed).resolves.toBe(4004);
   await expect.poll(() => closeLines(t.logs)[0])
-    .toMatch(/^close 127\.0\.0\.1 172\.31\.238\.55:28000 code=4004 up=\d+ down=0 why=rate run=6 runMs=\d+ pause=\d+$/);
+    .toMatch(/^close 127\.0\.0\.1 172\.31\.238\.55:28000 code=4004 up=\d+ down=0 why=rate run=6 runMs=\d+ pause=\d+ types=[0-9a-f]+:6$/);
   expect(t.fake.received.length).toBeLessThanOrEqual(5); // the sixth never went through
 });
 
@@ -368,7 +369,10 @@ it('logs one line when a connection opens and one when it closes, and never what
   browser.ws.close(1000);
   await expect.poll(() => t.logs.length).toBe(2);
 
-  expect(t.logs).toEqual([`open 127.0.0.1 ${LOGIN}`, `close 127.0.0.1 ${LOGIN} code=1000 up=14 down=14 why=browser`]);
+  // 2026-12-25 (diagnostics): the close line also says how long the connection was open
+  expect(t.logs[0]).toBe(`open 127.0.0.1 ${LOGIN}`);
+  expect(t.logs[1]).toMatch(/ code=1000 up=14 down=14 why=browser ms=\d+$/);
+  expect(closeLines(t.logs)).toEqual([`close 127.0.0.1 ${LOGIN} code=1000 up=14 down=14 why=browser`]);
   const hex = bytesToHex(Buffer.from('SECRETHASH'));
   for (const line of t.logs) {
     expect(line).not.toContain('SECRETHASH');
@@ -509,5 +513,43 @@ describe('connections of one page', () => {
     expect(pageConnection(`${base}?s=short&n=1&k=`)).toBeUndefined();
     expect(pageConnection(`${base}?s=${PAGE}&n=1&k=1,2`)).toBeUndefined();
     expect(pageConnection(`${base}?s=${PAGE}&n=7&k=2.5`)).toEqual({ page: PAGE, number: 7, inUse: new Set([2, 5]) });
+  });
+});
+
+// 2026-12-25 (diagnostics): what the lines say of the page, the device and the account.
+describe('diagnostics on the open and close lines', () => {
+  const PAGE = '0123456789abcdef'.repeat(2);
+  const ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
+
+  it('names the page by its first 8 characters and the device by a word, never by the header', async () => {
+    const t = await setup();
+    const browser = await t.browser(`${LOGIN}?s=${PAGE}&n=1&k=`, { headers: { 'User-Agent': ANDROID } });
+    browser.ws.close(1000);
+    await expect.poll(() => t.logs.length).toBe(2);
+    expect(t.logs[0]).toBe(`open 127.0.0.1 ${LOGIN} page=01234567 dev=android-chrome`);
+    expect(t.logs[1]).toMatch(/ why=browser ms=\d+ page=01234567 dev=android-chrome$/);
+    for (const line of t.logs) {
+      expect(line).not.toContain(PAGE);
+      expect(line).not.toContain('Mozilla');
+    }
+  });
+
+  it('a header that tries to break the line leaves one word', async () => {
+    const t = await setup();
+    const browser = await t.browser(LOGIN, { headers: { 'User-Agent': 'x close 9.9.9.9 y' } });
+    browser.ws.close(1000);
+    await expect.poll(() => t.logs.length).toBe(2);
+    expect(t.logs[0]).toBe(`open 127.0.0.1 ${LOGIN} dev=other-other`);
+  });
+
+  it('names the account of a login the certifier took, on its close line', async () => {
+    const t = await setup();
+    const browser = await t.browser(CERTIFIER);
+    browser.ws.send(encodeCertify('Webby', hashPassword('abc12345')));
+    await t.fake.waitForBodies(1);
+    browser.ws.close(1000);
+    await expect.poll(() => closeLines(t.logs)).toHaveLength(1);
+    expect(closeLines(t.logs)[0]).toMatch(/ why=browser account=Webby$/);
+    expect(t.logs.join(' ')).not.toContain(hashPassword('abc12345'));
   });
 });

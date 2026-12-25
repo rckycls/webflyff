@@ -20,6 +20,7 @@
     "frozen:kebaras": "tsx tools/convert/src/frost/frostCli.ts",
     "saint:circus": "tsx tools/convert/src/circus/circusCli.ts",
     "capture": "tsx tools/capture/src/cli.ts",
+    "gateway:log-report": "tsx apps/gateway/scripts/logReport.ts",
     "gateway": "tsx apps/gateway/src/main.ts --config apps/gateway/gateway.config.json --env apps/gateway/.env",
     "townbots": "tsx apps/townbots/src/main.ts",
     "web": "tsx apps/web/src/main.ts --config apps/web/web.config.json --env apps/gateway/.env --signups apps/web/signups.jsonl",

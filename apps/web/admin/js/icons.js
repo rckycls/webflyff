@@ -31,6 +31,7 @@ const SHAPES = {
   // 2026-12-25: coins (Economy) and bars (Reports)
   coins: [['circle', { cx: '9', cy: '9', r: '6' }], ['path', { d: 'M15.5 9.5a6 6 0 1 1-6 9' }]],
   chart: [['path', { d: 'M4 20V10M10 20V4M16 20v-7M22 20H2' }]],
+  pulse: [['path', { d: 'M2 12h4l3-8 5 16 3-8h5' }]],
   // 2026-12-25: a ticket (redeem codes)
   ticket: [['path', { d: 'M3 9V6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v3a3 3 0 0 0 0 6v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a3 3 0 0 0 0-6z' }], ['path', { d: 'M14 5v2M14 11v2M14 17v2' }]],
   // 2026-12-10: a flag (the Event GM log)

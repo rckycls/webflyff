@@ -43,6 +43,7 @@ import { VipFiles } from '../src/vip/vipFiles';
 import { testConfig } from '../test/support/adminDeps';
 import { FakeControl } from '../test/support/fakeControl';
 import { Watcher } from '../src/admin/watch';
+import type { StoredReport } from '../src/diag/clientReports';
 import { MemoryAdminStore, memoryAccount, memoryCharacter } from '../test/support/memoryAdminStore';
 import { MemoryCodeStore } from '../test/support/memoryCodeStore';
 import { MemoryVipStore, siteView } from '../test/support/memoryVipStore';
@@ -207,6 +208,21 @@ const server = createAdminServer({
     { name: 'made-up-today', at: new Date(now() - 5 * 3_600_000).toISOString(), bytes: 812_000_000, files: 4 },
     { name: 'made-up-yesterday', at: new Date(now() - 29 * 3_600_000).toISOString(), bytes: 806_000_000, files: 4 },
   ],
+  // 2026-12-25 (diagnostics): made-up game reports for the Health tab: a phone that drops and once ended badly, and a PC
+  clientReports: () => {
+    const row = (k: StoredReport['k'], p: string, dev: string, d: StoredReport['d']): StoredReport =>
+      ({ at: new Date(now() - 3_600_000).toISOString(), ip: '10.0.0.1', dev, k, p, a: p === 'aaaaaaaa' ? 'player3' : 'player9', n: 0, t: 0, d });
+    return [
+      row('start', 'aaaaaaaa', 'android-chrome', { gpu: 'ANGLE (ARM, Mali-G52, OpenGL ES 3.2)', touch: true, step: 2, last: 'shown', lastWorld: true }),
+      row('start', 'bbbbbbbb', 'windows-chrome', { gpu: 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)', touch: false, step: 4, last: 'clean' }),
+      row('fps', 'aaaaaaaa', 'android-chrome', { sec: 300, frames: 9000, hist: [0, 0, 8100, 450, 400, 40, 8, 2], freezes: 2, step: 2 }),
+      row('fps', 'bbbbbbbb', 'windows-chrome', { sec: 300, frames: 18000, hist: [18000, 0, 0, 0, 0, 0, 0, 0], freezes: 0, step: 4 }),
+      row('drop', 'aaaaaaaa', 'android-chrome', { text: 'The connection to the game was lost.', hidden: true, online: true, sec: 400 }),
+      row('drop', 'aaaaaaaa', 'android-chrome', { text: 'The world server did not answer.', early: true, hidden: false, online: true, sec: 8 }),
+      row('back', 'aaaaaaaa', 'android-chrome', { ms: 4200 }),
+      row('error', 'aaaaaaaa', 'android-chrome', { text: '(made up) <b>markup stays text</b>' }),
+    ];
+  },
   maintenance: () => control.maintenance,
   errorLogs: async () => [{
     file: 'error_20261225.txt', modifiedAt: new Date(now() - 20 * 60_000).toISOString(),

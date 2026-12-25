@@ -2,7 +2,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { CloseCode } from '@flyffweb/protocol';
+import { CloseCode, deviceClass } from '@flyffweb/protocol';
 import { resolveClientAddress, shownAddress } from './clientAddress';
 import type { GatewayConfig } from './config';
 import { AddressCounter, AddressRate } from './limits';
@@ -69,9 +69,18 @@ function refuse(socket: Duplex, status: 400 | 403 | 404): void {
   socket.end(`HTTP/1.1 ${status} ${http.STATUS_CODES[status]}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
 }
 
-const closeLine = (address: string, routeKey: string, result: RelayResult): string =>
+/**
+ * 2026-12-25 (diagnostics): what a connection's lines say besides its address and route: the first 8 characters of its
+ * page's random id (`pageConnection`; enough to tell a page's connections, too few to end another page's) and the
+ * browser's kind (`deviceClass`, a word from fixed lists, never the header). Each is left out when the browser sent none.
+ */
+const tagsOf = (from: PageConnection | undefined, device: string | undefined): string =>
+  (from === undefined ? '' : ` page=${from.page.slice(0, 8)}`) + (device === undefined ? '' : ` dev=${device}`);
+
+const closeLine = (address: string, routeKey: string, result: RelayResult, ms: number, tags: string): string =>
   `close ${address} ${routeKey} code=${result.closeCode} up=${result.bytesUp} down=${result.bytesDown} why=${result.why}` +
-  Object.entries(result.detail ?? {}).map(([name, value]) => ` ${name}=${value}`).join('');
+  Object.entries(result.detail ?? {}).map(([name, value]) => ` ${name}=${value}`).join('') +
+  ` ms=${ms}${tags}${result.account === undefined ? '' : ` account=${result.account}`}`;
 
 /**
  * Starts the gateway: an HTTP server whose WebSocket upgrades are relayed to FlyFF servers (spec section 4.2).
@@ -91,10 +100,14 @@ const closeLine = (address: string, routeKey: string, result: RelayResult): stri
  * Writes to `log` one line when a relay starts, `open <address> <routeKey>`, and one when it ends,
  * `close <address> <routeKey> code=<code> up=<bytes> down=<bytes> why=<reason>`, the reason (`CloseReason`) followed
  * by its numbers when it has some: `why=rate run=<packets> runMs=<ms> pause=<ms>`, `why=too-big bytes=<bytes>`, `why=slow-link unsent=<bytes>`
- * (2026-12-10). Every refusal goes to a `RefusalLog`, which
+ * (2026-12-10). 2026-12-25 (diagnostics): the open line ends with ` page=<8 characters> dev=<system>-<browser>` when the
+ * browser sent them (`tagsOf`); the close line with ` ms=<how long it was open>`, the same two, and on a certifier route
+ * ` account=<name>` of the login passed on; a rate cut also says ` types=<type>:<count>,...`, the packet types of its run.
+ * Every refusal goes to a `RefusalLog`, which
  * writes `refused <address> <reason>` once per address and reason a minute and sums the rest. Nothing a packet
  * holds is ever logged, because the password hash is in those, and nothing else a browser sent either: not its
- * origin, path or route. The one exception is the account the pre-registration lock refuses (`allowAccount`):
+ * origin, path or route (the page id and the device word above are checked or made here). The exceptions are an account
+ * the certifier takes (above) and the account the pre-registration lock refuses (`allowAccount`):
  * `prereg-refused <address> account=<name>` (`maintenance-refused` while the game is closed for maintenance), one line
  * for every attempt. The certifier allow-list has checked the name before (1 to 32 printable characters, no space),
  * so it cannot break the line.
@@ -122,7 +135,7 @@ export async function startGateway(
     response.writeHead(404, { Connection: 'close', 'Content-Length': 0 }).end();
   });
 
-  const onConnection = (ws: WebSocket, routeKey: string, address: string, from: PageConnection | undefined): void => {
+  const onConnection = (ws: WebSocket, routeKey: string, address: string, from: PageConnection | undefined, device: string | undefined): void => {
     ws.on('error', () => {}); // `ws` closes the connection after an error by itself; this keeps it from throwing
     const refuseWith = (code: number, reason: RefusalReason): void => {
       refusals.refused(address, reason);
@@ -162,7 +175,9 @@ export async function startGateway(
       ws.close(1011); // internal error
       return;
     }
-    log.info(`open ${address} ${routeKey}`);
+    const tags = tagsOf(from, device);
+    const openedAt = Date.now();
+    log.info(`open ${address} ${routeKey}${tags}`);
     if (from !== undefined) {
       const mine = pages.get(from.page) ?? new Map<number, () => void>();
       pages.set(from.page, mine.set(from.number, relay.replace));
@@ -176,7 +191,7 @@ export async function startGateway(
       if (result.refused !== undefined) log.info(`forbidden ${address} ${routeKey} ${result.refused}`);
       if (result.preregRefused !== undefined) log.info(`prereg-refused ${address} account=${result.preregRefused}`);
       if (result.maintenanceRefused !== undefined) log.info(`maintenance-refused ${address} account=${result.maintenanceRefused}`);
-      log.info(closeLine(address, routeKey, result));
+      log.info(closeLine(address, routeKey, result, Date.now() - openedAt, tags));
       relays.delete(life);
     });
     relays.add(life);
@@ -194,7 +209,8 @@ export async function startGateway(
     const routeKey = requestedRoute(request.url);
     if (routeKey === undefined) return refuseUpgrade(404, 'path');
     if (address === undefined) return refuseUpgrade(400, 'address');
-    wss.handleUpgrade(request, socket, head, (ws) => onConnection(ws, routeKey, address, pageConnection(request.url)));
+    const device = deviceClass(request.headers['user-agent']);
+    wss.handleUpgrade(request, socket, head, (ws) => onConnection(ws, routeKey, address, pageConnection(request.url), device));
   });
 
   try {

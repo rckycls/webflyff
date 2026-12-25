@@ -8,6 +8,8 @@ export interface Hardware {
   weak: boolean;
   /** `devicePixelRatio`: dense screens need no anti-aliasing. */
   pixelRatio: number;
+  /** 2026-12-25 (diagnostics): the GPU's name as the browser tells it, '' where it does not; only reported, never judged here. */
+  gpu?: string;
 }
 
 /**
@@ -45,6 +47,7 @@ export function pageHardware(doc: Document | undefined): Hardware {
   const view = doc?.defaultView;
   if (doc === undefined || view === null || view === undefined) return { weak: false, pixelRatio: 1 };
   const nav = view.navigator as Navigator & { deviceMemory?: number };
-  known = { weak: isWeakPc(rendererName(doc), nav.hardwareConcurrency, nav.deviceMemory), pixelRatio: view.devicePixelRatio || 1 };
+  const gpu = rendererName(doc);
+  known = { weak: isWeakPc(gpu, nav.hardwareConcurrency, nav.deviceMemory), pixelRatio: view.devicePixelRatio || 1, gpu };
   return known;
 }

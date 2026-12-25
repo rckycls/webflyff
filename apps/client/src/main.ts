@@ -8,7 +8,8 @@ import type { TurnedFrame } from './turn/turnedFrame';
 import { autoPlayLimit } from './world/autoplay/usageLimit';
 import { LobbyApp } from './lobby/LobbyApp';
 import { LoginFlow, systemClock } from './lobby/LoginFlow';
-import { openWebSocketChannel } from './net/webSocketChannel';
+import { newPageId, openWebSocketChannel } from './net/webSocketChannel';
+import { installDiagnostics } from './diag/pageDiag';
 import { browserSignals } from './net/pageSignals';
 import { loginKeeper, pageWasReloaded } from './lobby/storedLogin';
 import { installTestHooks } from './testHooks';
@@ -68,7 +69,11 @@ void lobbyAssets().then(async (store) => {
 }).catch(() => {});
 
 // One gateway for the lobby and the world: the world screen opens the cache-server connection through it.
-const openChannel = openWebSocketChannel(clientConfig.gatewayUrl);
+// 2026-12-25 (diagnostics): the page's reports to the website (diag/clientDiag.ts) carry the start of the same page id
+// as its gateway connections, so the two can be read side by side.
+const pageId = newPageId();
+const diag = installDiagnostics(window, document, pageId);
+const openChannel = openWebSocketChannel(clientConfig.gatewayUrl, pageId);
 
 // The flow reports to the page and the page drives the flow, so each is made before the other can be asked for.
 let app: LobbyApp | undefined;
@@ -76,7 +81,15 @@ const flow = new LoginFlow(openChannel, clientConfig.certifierAddress, (event) =
 // Entering opens the world screen over the page; when the world is over, `done` brings the login form back with its message.
 // The name just made at /sign-up fills the login form once (website spec §3.3).
 app = new LobbyApp(root, flow, (entry, done, onDrop, reconnected) => {
-  WorldScreen.open(root, entry, openChannel, done, audio, onDrop, reconnected);
+  // 2026-12-25 (diagnostics): the world's entering, its drop and its end are reported; nothing of them is changed
+  diag.worldOpening(entry.account, reconnected);
+  WorldScreen.open(root, entry, openChannel, (message) => {
+    diag.worldEnded(message);
+    done(message);
+  }, audio, (drop) => {
+    diag.dropped(drop.message);
+    onDrop(drop);
+  }, reconnected);
 }, () => void landscape.requestLock(), audio, systemClock, takeSignUpAccount(pageSessionStorage()),
   // custom (owner 2026-11-17): Auto Play's weekly hours: the site session with the login the game accepted
   (account, password) => void autoPlayLimit.signIn(account, password),

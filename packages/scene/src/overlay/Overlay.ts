@@ -82,6 +82,13 @@ export class Overlay {
   private messageCounts: MessageCounts | null = null;
   private gpuBytes = 0;
   private errors: string[] = [];
+  /**
+   * 2026-12-25 (diagnostics): told each error as it comes (a frame that threw, a lost WebGL context, a shader, whatever
+   * nothing caught): the game client sends them on in its reports. Whatever it throws is its own.
+   */
+  onError: ((message: string) => void) | null = null;
+  /** 2026-12-25 (diagnostics): told every drawn frame's time, in seconds (`frame`), for the game's frame-rate reports. */
+  onFrame: ((seconds: number) => void) | null = null;
   private device = deviceLabel();
   private readonly text: HTMLElement;
   private readonly deviceButton: HTMLButtonElement;
@@ -142,6 +149,7 @@ export class Overlay {
   /** Call once per rendered frame with the time since the previous one, in seconds. Zero, negative or NaN is ignored. */
   frame(dt: number): void {
     if (!(dt > 0) || !Number.isFinite(dt)) return;
+    if (this.onFrame !== null) try { this.onFrame(dt); } catch { /* the listener's own trouble */ }
     this.frameTimes[this.nextFrame] = dt;
     this.nextFrame = (this.nextFrame + 1) % FRAME_WINDOW;
     this.frameCount = Math.min(this.frameCount + 1, FRAME_WINDOW);
@@ -182,6 +190,7 @@ export class Overlay {
 
   error(msg: string): void {
     this.errors.push(msg);
+    try { this.onError?.(msg); } catch { /* the listener's own trouble */ }
     if (this.errors.length > MAX_ERRORS) this.errors.splice(0, this.errors.length - MAX_ERRORS);
     this.redraw();
   }
