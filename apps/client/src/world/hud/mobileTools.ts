@@ -105,8 +105,7 @@ const EXTRA_SHORTCUTS: ReadonlyArray<{ label: string; applet: number; window: Ta
   { label: 'Guild Finder', applet: AppId.GUILD_FINDER, window: 'guildFinder' },
   { label: 'Cases', applet: AppId.CASES, window: 'cases' }, // custom (owner 2026-12-19)
   { label: 'Quiz Event', applet: AppId.QUIZ, window: 'quiz' },
-  // OFF for now (owner 2026-12-20): Arena 6v6
-  // { label: 'Arena 6v6', applet: AppId.ARENA_6V6, window: 'arena6v6' }, // custom (owner 2026-12-17)
+  { label: 'Arena 6v6', applet: AppId.ARENA_6V6, window: 'arena6v6' }, // custom (owner 2026-12-17; off 2026-12-20 to 2026-12-25)
   { label: 'Vote', applet: AppId.VOTE, window: 'vote' },
   { label: 'VIP Drops', applet: AppId.VIP_DROPS, window: 'vipDrops' }, // custom (owner 2026-12-23)
   { label: 'Invite Friends', applet: AppId.INVITE, window: 'invite' }, // 2026-12-25

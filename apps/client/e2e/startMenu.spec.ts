@@ -62,7 +62,7 @@ for (const size of [...DESKTOPS, ...PHONES]) {
     // each folder's lines (Advance Assist is open to everyone again, 2026-12-08; Quick Sell last; 2026-12-08 (owner): the
     // Item Time window's Duration after the Item Directory), on the screen
     const FOLDERS: [folder: string, lines: string[]][] = [
-      ['Events', ['Dungeons', 'Cases', 'Quiz Event', 'Siege Ranking', 'Vote', 'Redeem Code']],
+      ['Events', ['Dungeons', 'Arena 6v6', 'Cases', 'Quiz Event', 'Siege Ranking', 'Vote', 'VIP Drops', 'Invite Friends', 'Redeem Code']],
       ['Systems', ['Auto Play', 'Advance Assist', 'Pet Filter', 'Item Directory', 'Duration', 'Awaken', 'Job Change', 'Private Shop', 'My Stall', 'Housing', 'Quick Sell']],
       ['Social', ['Chatting', 'Messenger', 'Couple', 'Party', 'Party Finder', 'Guild', 'Guild Finder']],
     ];

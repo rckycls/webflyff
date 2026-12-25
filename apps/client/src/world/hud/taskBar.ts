@@ -197,8 +197,8 @@ export const MENU: ReadonlyArray<{ id: number; text: string } | { folder: string
   // it also opens from its HUD icon), the Siege Ranking (Guild Siege C2, 2026-11-15), the GTOP100 Vote window
   // (world/vote/voteWindow.ts, custom 2026-11-26) and the Redeem Code window (world/codes/redeemCodeWindow.ts, custom 2026-11-20)
   { folder: 'Events', items: [
-    // OFF for now (owner 2026-12-20): { id: AppId.ARENA_6V6, text: 'Arena 6v6' }, after Dungeons
-    { id: AppId.DUNGEONS, text: 'Dungeons' }, { id: AppId.CASES, text: 'Cases' }, { id: AppId.QUIZ, text: 'Quiz Event' },
+    // Arena 6v6: custom (owner 2026-12-17; off 2026-12-20 to 2026-12-25)
+    { id: AppId.DUNGEONS, text: 'Dungeons' }, { id: AppId.ARENA_6V6, text: 'Arena 6v6' }, { id: AppId.CASES, text: 'Cases' }, { id: AppId.QUIZ, text: 'Quiz Event' },
     { id: APP_SIEGE_RANKING, text: 'Siege Ranking' }, { id: AppId.VOTE, text: 'Vote' },
     { id: AppId.VIP_DROPS, text: 'VIP Drops' }, // custom (owner 2026-12-23)
     { id: AppId.INVITE, text: 'Invite Friends' }, // 2026-12-25

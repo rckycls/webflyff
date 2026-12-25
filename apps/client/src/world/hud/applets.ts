@@ -224,8 +224,8 @@ export const APPLETS: ReadonlyMap<number, Applet> = new Map([
   // custom (owner 2026-12-16, vendor-stall): My Stall, after Private Shop in the Systems folder, with its icon
   [AppId.MY_STALL, applet('APP_MY_STALL', 'Icon_Applet.dds', 'My Stall')],
   // custom (owner 2026-12-17): Arena 6v6, in the Start menu's Events folder after Dungeons
-  // OFF for now (owner 2026-12-20): Arena 6v6
-  // [AppId.ARENA_6V6, applet('APP_ARENA_6V6', 'Icon_Applet.dds', 'Arena 6v6')],
+  // (off 2026-12-20 to 2026-12-25; on again on the owner's word, the ladder shop still closed)
+  [AppId.ARENA_6V6, applet('APP_ARENA_6V6', 'Icon_Applet.dds', 'Arena 6v6')],
 ]);
 
 /** The text `text` names: the catalog's for a TID (`texts`, '' for one it lacks), the C++'s own otherwise. */
