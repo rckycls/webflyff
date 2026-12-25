@@ -19,6 +19,7 @@
     "ex2:floor": "tsx tools/convert/src/ex/exFloor2Cli.ts",
     "frozen:kebaras": "tsx tools/convert/src/frost/frostCli.ts",
     "saint:circus": "tsx tools/convert/src/circus/circusCli.ts",
+    "coral:isle": "tsx tools/convert/src/circus/circusCli.ts --world WdCoralIsle",
     "capture": "tsx tools/capture/src/cli.ts",
     "gateway:log-report": "tsx apps/gateway/scripts/logReport.ts",
     "gateway": "tsx apps/gateway/src/main.ts --config apps/gateway/gateway.config.json --env apps/gateway/.env",

@@ -59,6 +59,7 @@ import { withFrozenKebaras } from './dungeon/frozenKebarasData'; // custom (owne
 import { withWorldBoss } from './worldBossData'; // custom (owner 2026-12-23): the World Boss and its minions
 import { withArenaWorld } from './arena/arenaWorldData'; // custom (owner 2026-12-23): Arena 6v6
 import { withSaintCircus } from './dungeon/saintCircusData'; // custom (owner 2026-12-15): Saint Morning Circus
+import { withCoralIsle } from './dungeon/coralIsleData'; // custom (owner 2026-12-20): Coral Isle
 
 /** NULL_ID, written `=` in `propItem.txt`: the `exclusive` and `baseIgnore` of an item that takes off and hides nothing. */
 export const NO_PART = -1;
@@ -219,7 +220,7 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
   // custom (owner 2026-12-15): and Frozen Kebaras' (dungeon/frozenKebarasData.ts) and Saint Morning Circus' (dungeon/saintCircusData.ts)
   // custom (owner 2026-12-23): and Arena 6v6's world (arena/arenaWorldData.ts)
   const hasAsset = (key: string): boolean => store.url(key) !== null;
-  return withWorldBoss(withGiantPets(withMocoPet(withArenaWorld(withSaintCircus(withFrozenKebaras(withExFloor(withRunDungeonMovers(withRunDungeonWorlds({
+  return withWorldBoss(withGiantPets(withMocoPet(withArenaWorld(withCoralIsle(withSaintCircus(withFrozenKebaras(withExFloor(withRunDungeonMovers(withRunDungeonWorlds({
     movers: new Map(movers.map((mover) => [mover.index, withLaterColumns(mover)])),
     // custom (owner 2026-12-14): with the worn parts of cFlyFF's capes (`items/cfCapes.ts`)
     items: withJetBlackParts(withBlackFashionParts(withSnowyRudolfParts(withAuroraSetParts(withSoccerSetParts(withDodgersSetParts(withCfCapeParts(new Map(items.map((item) => [item.id, withHides(item)]))))))))),
@@ -257,5 +258,5 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
     ...(ultimate !== undefined ? { ultimate } : {}),
     ...(shopSold !== undefined ? { shopSold } : {}),
     ...(pets !== undefined ? { pets } : {}),
-  }), hasAsset), hasAsset), hasAsset), hasAsset), hasAsset)))); // custom (owner 2026-12-06): Dark Ivillis's dark models, when converted
+  }), hasAsset), hasAsset), hasAsset), hasAsset), hasAsset), hasAsset)))); // custom (owner 2026-12-06): Dark Ivillis's dark models, when converted
 }

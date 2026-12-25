@@ -62,8 +62,8 @@ describe('loadGameData: the combat catalogs', () => {
     for (const key of NEW_KEYS) expect(store.asked, key).toContain(key);
   });
 
-  // custom: the daily dungeon's run 245 (2026-12-01), the weekly dungeons 247 and 248 (2026-12-15), Arena 6v6 249 (2026-12-23)
-  const CUSTOM_NO_FLY = [245, 247, 248, 249];
+  // custom: the daily dungeon's run 245 (2026-12-01), the weekly dungeons 247 and 248 (2026-12-15) and 250 (2026-12-20), Arena 6v6 249 (2026-12-23)
+  const CUSTOM_NO_FLY = [245, 247, 248, 249, 250];
   it('without worldNoFly every world allows flight (Piece 7 M5), but the custom dungeons and the arena', async () => {
     const store = storeOf(catalogFiles());
     expect([...(await loadGameData(store)).noFlyWorlds].sort((a, b) => a - b)).toEqual(CUSTOM_NO_FLY);

@@ -3,6 +3,9 @@
 //   npm run saint:circus -- --client <client folder> --map <Resource/World/WdSaintCircus> --out <work folder>
 //   npm run convert -- --client <work folder> --out dist/assets --only "<the list the run prints at its end>"
 //
+// custom (owner 2026-12-20): `--world WdCoralIsle` does the same for another such map (`npm run coral:isle`): Coral Isle's,
+// which also has only the original models and textures; its sea is the .lnd files' water, drawn with the converted water.
+//
 // --map is the folder the server repo's map script writes. The map uses only models and textures of the original client, so
 // nothing is painted. Into <work folder> go: the map folder as it is (World/WdSaintCircus); every model the map places
 // (Model/<name>.o3d, found by mdlObj.inc and mdlDyna.inc) with every texture variant it uses (Model/TextureMid); the map's
@@ -23,9 +26,11 @@ import { onlyList, placedIds, placedModels, stemOf } from './circusAssets';
 const bytesOf = (file: string): Uint8Array => new Uint8Array(fs.readFileSync(file));
 
 async function main(): Promise<void> {
-  const { values } = parseArgs({ options: { client: { type: 'string' }, map: { type: 'string' }, out: { type: 'string' } } });
+  const { values } = parseArgs({
+    options: { client: { type: 'string' }, map: { type: 'string' }, out: { type: 'string' }, world: { type: 'string', default: 'WdSaintCircus' } },
+  });
   if (values.client === undefined || values.map === undefined || values.out === undefined) {
-    throw new Error('usage: --client <client folder> --map <WdSaintCircus folder> --out <work folder>');
+    throw new Error(`usage: --client <client folder> --map <${values.world} folder> --out <work folder>`);
   }
   const client = path.resolve(values.client), map = path.resolve(values.map), out = path.resolve(values.out);
   const inside = path.relative(client, out);
@@ -37,7 +42,7 @@ async function main(): Promise<void> {
   const modelDir = path.join(client, 'Model'), textureDir = path.join(modelDir, 'TextureMid');
   const outModels = path.join(out, 'Model'), outTextures = path.join(outModels, 'TextureMid');
   const outWorldTextures = path.join(out, 'World', 'TextureMid');
-  const outMap = path.join(out, 'World', 'WdSaintCircus');
+  const outMap = path.join(out, 'World', values.world);
   for (const dir of [outTextures, outWorldTextures, outMap]) fs.mkdirSync(dir, { recursive: true });
   for (const pack of PACKS) fs.copyFileSync(findFile(client, pack), path.join(out, pack));
   for (const name of fs.readdirSync(map)) fs.copyFileSync(path.join(map, name), path.join(outMap, name));
@@ -79,7 +84,7 @@ async function main(): Promise<void> {
     only.push(stemOf(texture.file));
   }
   console.log(`${sorted.models.length} models (${textures} textures) and ${layers.size} terrain layers copied unchanged -> ${out}`);
-  console.log(`convert with: npm run convert -- --client <work folder> --out <assets folder> --only "${onlyList(only)}"`);
+  console.log(`convert with: npm run convert -- --client <work folder> --out <assets folder> --only "${onlyList(only, values.world.toLowerCase())}"`);
 }
 
 main().catch((error: unknown) => {

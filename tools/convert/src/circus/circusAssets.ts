@@ -54,6 +54,6 @@ export function placedModels(
 export const stemOf = (file: string): string => file.replace(/\.[^.]*$/, '').toLowerCase();
 
 /** The `--only` list of the narrow convert: the world folder (and its files) and every model and texture stem, once, sorted. */
-export function onlyList(stems: Iterable<string>): string {
-  return [`${CIRCUS_FOLDER}*`, ...[...new Set(stems)].sort()].join(',');
+export function onlyList(stems: Iterable<string>, folder: string = CIRCUS_FOLDER): string {
+  return [`${folder}*`, ...[...new Set(stems)].sort()].join(',');
 }

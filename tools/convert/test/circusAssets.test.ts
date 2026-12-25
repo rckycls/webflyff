@@ -34,5 +34,7 @@ describe('the convert line', () => {
     expect(stemOf('Obj_MaSaHouse01.o3d')).toBe('obj_masahouse01');
     expect(stemOf('Grass-ET01.DDS')).toBe('grass-et01');
     expect(onlyList(['obj_b', 'a', 'obj_b', 'c'])).toBe('wdsaintcircus*,a,c,obj_b');
+    // custom (owner 2026-12-20): Coral Isle's run of the same command (`--world WdCoralIsle`)
+    expect(onlyList(['a'], 'wdcoralisle')).toBe('wdcoralisle*,a');
   });
 });
