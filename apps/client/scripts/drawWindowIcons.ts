@@ -417,6 +417,24 @@ ${corners([[6, 11.6, 6, 6.8, 10.8, 6.8], [20.2, 6.8, 25, 6.8, 25, 11.6], [25, 20
 <defs>${CORNER_GRADIENT}</defs>
 ${corners([[6.6, 12.4, 11.4, 12.4, 11.4, 7.6], [19.6, 7.6, 19.6, 12.4, 24.4, 12.4], [24.4, 20, 19.6, 20, 19.6, 24.8], [11.4, 24.8, 11.4, 20, 6.6, 20]])}`,
 
+  // custom (owner 2026-12-25, Photo Mode): the Photo Mode button (photo/photoButton.ts): a camera in the full screen
+  // button's blues, its lens a dark glass with a white glint, a small yellow flash lamp at its top right
+  icon_photo: `
+<defs>
+  <linearGradient id="phBody" x1="0" y1="10.6" x2="0" y2="23.6" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#c8ecff"/><stop offset="1" stop-color="#5aa4ea"/>
+  </linearGradient>
+  <radialGradient id="phLens" cx="14.6" cy="15.8" r="5.4" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#9ad8ff"/><stop offset=".45" stop-color="#2a5ad0"/><stop offset="1" stop-color="#14205e"/>
+  </radialGradient>
+</defs>
+<path d="M11.6 10.8 L12.8 8.2 H18.6 L19.8 10.8 Z" fill="#8ad0ff" stroke="#1c2a7a" stroke-width=".9" stroke-linejoin="round"/>
+<rect x="5.6" y="10.6" width="20.2" height="13" rx="2.2" fill="url(#phBody)" stroke="#1c2a7a" stroke-width=".9"/>
+<circle cx="15.7" cy="17.1" r="4.9" fill="#f4fbff" stroke="#1c2a7a" stroke-width=".9"/>
+<circle cx="15.7" cy="17.1" r="3.4" fill="url(#phLens)" stroke="#14205e" stroke-width=".6"/>
+<circle cx="14.5" cy="15.9" r="1" fill="#ffffff"/>
+<rect x="21.6" y="12.3" width="2.6" height="1.8" rx=".5" fill="#ffe36a" stroke="#8a6a08" stroke-width=".5"/>`,
+
   // custom (owner 2026-12-08, "New icon for Advance Assist System"): Advance Assist 3: a Ringmaster's staff (wood, gold
   // bands, a gold ring holding a sky-blue gem) rising to the right, a glowing pink heart with a white plus at its top left
   // and a small silver chain link (the main and the Assist) at its bottom right
