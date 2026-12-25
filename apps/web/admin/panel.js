@@ -9,6 +9,7 @@ import { charactersTab } from './js/characters.js';
 import { codesTab } from './js/codes.js';
 import { economyTab } from './js/economy.js';
 import { reportsTab } from './js/reports.js';
+import { healthTab } from './js/health.js';
 import { trailTab } from './js/trail.js';
 import { watchTab } from './js/watch.js';
 import { eventGmTab } from './js/eventgm.js';
@@ -60,7 +61,7 @@ const slugOf = (name) => name.toLowerCase().replace(/\s+/g, '-');
 
 /** The tabs, in the sidebar's groups, with their icons. */
 const GROUPS = [
-  { title: 'Overview', tabs: [['Status', 'status', statusTab], ['Watch', 'eye', watchTab], ['Bots', 'bot', botsTab]] },
+  { title: 'Overview', tabs: [['Status', 'status', statusTab], ['Watch', 'eye', watchTab], ['Health', 'pulse', healthTab], ['Bots', 'bot', botsTab]] },
   { title: 'Manage', tabs: [['Accounts', 'user', accountsTab], ['Characters', 'characters', charactersTab], ['Send', 'send', sendTab], ['VIP', 'vip', vipTab], ['Codes', 'ticket', codesTab], ['Quiz', 'quiz', quizTab]] },
   { title: 'Records', tabs: [['Economy', 'coins', economyTab], ['Reports', 'chart', reportsTab], ['Trail', 'trail', trailTab], ['Log', 'log', logTab], ['Event GM', 'eventgm', eventGmTab], ['Invites', 'user', invitesTab]] },
 ];

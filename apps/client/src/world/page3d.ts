@@ -13,6 +13,7 @@ import { pageAssets, pageGameData } from '../pageAssets';
 import type { GameData } from './gameData';
 import { isTouchScreen, loadGameOptions } from './options/gameOptions';
 import { pageHardware } from './options/hardware';
+import { pageDiag } from '../diag/pageDiag';
 import type { Hardware } from './options/hardware';
 
 /** The page's renderer and overlay. */
@@ -123,6 +124,8 @@ export function page3d(doc: Document): Page3d {
     }
     // whatever nothing catches still ends up on the overlay, as in the viewer
     installGlobalErrorHandlers(window, overlay);
+    // 2026-12-25 (diagnostics): the errors and the frame times also go to the page's reporter, when it has one
+    pageDiag()?.attach(overlay, renderer.domElement);
     const recovery = new ContextRecovery(renderer.domElement, overlay);
     page = { holder, overlay, renderer, antialias, released: false, recovery };
     releaseOnPageHide(window, releasePage3d);

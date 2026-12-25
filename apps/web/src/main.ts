@@ -20,6 +20,7 @@ import { publicCodesView } from './codes/publicCodes';
 import { CodesWebhookSetting, WebhookSetting, webhookPoster } from './codes/discordCodes';
 import { BotsSecretSetting, botsClient } from './admin/botsApi';
 import { parseWebConfig, type WebConfig } from './config';
+import { ClientReports, REPORTS_PER_HOUR } from './diag/clientReports';
 import { DiscordCache, loadDiscord } from './discord';
 import { BadgeFiles } from './worldBoss';
 import { HourlyLimit } from './hourlyLimit';
@@ -112,6 +113,8 @@ const status = new StatusCache(async () => peaks.withSitePeak(
   withMaintenance(statusOffset.apply(await loadStatus(config, store)), prereg.rule().maintenance)), clock);
 const itemCatalog = config.admin === undefined ? [] : loadItemCatalog(config.admin.assetsDir, (line) => consoleLogger.warn(line));
 const itemNames = new Map(itemCatalog.map((item) => [item.id, item.name]));
+// 2026-12-25 (diagnostics): the game client's reports, beside the sign-ups file
+const clientReports = ClientReports.beside(signUpsPath, consoleLogger, clock);
 const server = createWebServer({
   config,
   store,
@@ -135,6 +138,7 @@ const server = createWebServer({
   discord,
   ...(vip.codeList === undefined ? {} : { codesPublic: publicCodesView(vip.codeList, (id) => itemNames.get(id), clock) }), // 2026-12-22 (Codes page)
   badges: new BadgeFiles(clock), // 2026-12-21 (World Boss): the Slayer / Hunter marks and the badge choices
+  diag: { reports: clientReports, byAddress: new HourlyLimit(REPORTS_PER_HOUR, clock) },
 });
 
 server.once('error', (error: Error) => fail(`web: cannot listen on ${config.listen.host}:${config.listen.port}: ${error.message}`, 1));
@@ -172,6 +176,7 @@ config.admin === undefined ? undefined : botsClient(config.admin.bots, () => bot
   maintenance: () => prereg.rule().maintenance,
   alerts: adminAlerts,
   watch: watcher,
+  clientReports: (since) => clientReports.read(since), // 2026-12-25 (diagnostics): the Health tab
   ...(vip.inviteAdmin === undefined ? {} : { invites: vip.inviteAdmin }), // 2026-12-25 (Invite Friends): the Invites tab
   ...(backupDir === undefined ? {} : { backups: () => readBackups(backupDir) }),
   ...(config.admin?.gameDir === undefined ? {} : (() => {

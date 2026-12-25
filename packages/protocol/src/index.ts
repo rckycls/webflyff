@@ -13,6 +13,7 @@ export {
   CERTIFY_BLOCK_BYTES, CERTIFY_KEY_TEXT, PASSWORD_SALT, deleteKey, encryptCertifyPassword, hashPassword,
 } from './crypto/password';
 export { normalizeIPv4, resolveClientAddress } from './net/clientAddress';
+export { DEVICE_BROWSERS, DEVICE_SYSTEMS, deviceClass } from './net/deviceClass';
 export { checkSignUp, checkSignUpEmail, checkSignUpPassword, DEFAULT_RESERVED_NAMES, normalizeAccount } from './web/signUp';
 export { validateCharacterName } from './web/characterName';
 export { DEFAULT_PREREG_MAX_ACCOUNTS, PREREG_OFF, parsePreregEnv } from './web/prereg';

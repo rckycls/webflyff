@@ -13,6 +13,8 @@
 // - `POST /api/vote/gtop100` (2026-11-26, GTOP100 daily vote): GTOP100's pingback, no session (vote/pingback.ts), or
 //   `503 {error:'off'}` without it; `/api/vote/status|claim` through Support / VIP's routes (vote/siteVote.ts);
 // - `/api/invite/status|claim` (2026-12-25, Invite Friends): through Support / VIP's routes (invite/siteInvite.ts);
+// - `POST /api/diag` (2026-12-25, diagnostics): a game client's report, kept by `ClientReports` (diag/clientReports.ts);
+//   answers 204 with no body, or 400, 403, 413, 429;
 // - anything else: `404 {error:'not_found'}`.
 //
 // Every answer is JSON with `Cache-Control: no-store`, and no CORS headers: only the site's own pages may call it.
@@ -21,6 +23,8 @@ import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { resolveClientAddress } from '@flyffweb/protocol';
+import { MAX_REPORT_BYTES } from './diag/clientReports';
+import type { ClientReports } from './diag/clientReports';
 import type { DiscordCache } from './discord';
 import type { BadgeFiles } from './worldBoss';
 import type { HourlyLimit } from './hourlyLimit';
@@ -47,6 +51,8 @@ export type WebServerDeps = SignUpDeps & {
   discord?: DiscordCache;
   /** 2026-12-21 (World Boss): GET /api/badges (worldBoss.ts); none: the lists are empty. */
   badges?: BadgeFiles;
+  /** 2026-12-25 (diagnostics): POST /api/diag, the game client's reports, and how many an address may send an hour; none: 404. */
+  diag?: { reports: ClientReports; byAddress: HourlyLimit };
 };
 
 /** Slow clients get this long to send a request (Caddy sends it at once). */
@@ -160,6 +166,18 @@ export function createWebServer(deps: WebServerDeps): Server {
     }
     if (path === '/api/badges' && req.method === 'GET') {
       send(res, 200, deps.badges?.get() ?? { slayers: [], hunters: [], prefs: [] });
+      return;
+    }
+    if (path === '/api/diag' && req.method === 'POST' && deps.diag !== undefined) {
+      // no JSON answer: the page sends it as it goes (`sendBeacon`) and reads nothing back
+      const { body, whole } = await readBody(req, MAX_REPORT_BYTES);
+      let status: number = 429;
+      if (deps.diag.byAddress.allows(address)) {
+        deps.diag.byAddress.add(address);
+        status = deps.diag.reports.take({ address, origin: req.headers.origin, userAgent: req.headers['user-agent'], body, whole }, config.siteOrigin);
+      }
+      res.writeHead(status, { 'Content-Length': 0, 'Cache-Control': 'no-store', ...(whole ? {} : { Connection: 'close' }) }).end();
+      if (!whole) res.once('finish', () => req.socket.destroy());
       return;
     }
     if (path === '/api/siege/weekly' && req.method === 'GET') {

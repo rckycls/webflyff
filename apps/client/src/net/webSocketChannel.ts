@@ -11,10 +11,14 @@ export const CONNECT_TIMEOUT_MS = 15_000;
  * gateway ends at once what this page left behind on a dead network (the gateway's `pageConnection`); an older gateway
  * ignores it.
  */
-export function openWebSocketChannel(gatewayUrl: string): OpenChannel {
+/** A page's random id (32 hex characters): its gateway connections carry it, and its reports its first 8 (diag/). */
+export function newPageId(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export function openWebSocketChannel(gatewayUrl: string, page = newPageId()): OpenChannel {
   const base = gatewayUrl.replace(/\/+$/, '');
-  // Not kept for the next load: a copied tab would have the same id, and the two would end each other's connections.
-  const page = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  // `page` is not kept for the next load: a copied tab would have the same id, and the two would end each other's connections.
   let opens = 0;
   const inUse = new Set<number>();
   return (target) => new Promise<PacketChannel>((resolve, reject) => {

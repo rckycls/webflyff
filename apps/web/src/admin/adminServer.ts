@@ -44,6 +44,7 @@ import type { ErrorLog, ServerControl } from './serverControl';
 import type { AdminAlerts } from './adminAlerts';
 import type { BackupRow } from './insights';
 import type { Watcher } from './watch';
+import type { StoredReport } from '../diag/clientReports';
 
 export interface AdminContext { session: AdminSession; address: string }
 
@@ -82,6 +83,8 @@ export interface AdminDeps {
   errorLogs?: () => Promise<ErrorLog[]>;
   /** 2026-12-25: the database backups' folders, newest first; off while undefined (no admin.backupDir). */
   backups?: () => Promise<BackupRow[]>;
+  /** 2026-12-25 (diagnostics): the game clients' reports from a time on (diag/clientReports.ts), for the Health tab; off while undefined. */
+  clientReports?: (since: number) => StoredReport[];
   /** 2026-12-25: what the panel looks for by itself (watch.ts); off while undefined. */
   watch?: Watcher;
   /** 2026-12-25: the owner's Discord alerts (adminAlerts.ts). */
@@ -130,7 +133,7 @@ const READ_ACTIONS = [
 ];
 /** The one action that carries a picture: a bigger body, read only with a live session. */
 const UPLOAD_ACTION = 'vip.qrAdd';
-const READ_PREFIXES = ['items.', 'log.', 'economy.', 'reports.', 'trail.'];
+const READ_PREFIXES = ['items.', 'log.', 'economy.', 'reports.', 'trail.', 'health.'];
 
 export function isReadAction(name: string): boolean {
   return READ_ACTIONS.includes(name) || READ_PREFIXES.some((prefix) => name.startsWith(prefix));
