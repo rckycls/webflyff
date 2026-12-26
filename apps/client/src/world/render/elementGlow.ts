@@ -2,8 +2,8 @@
 // (who, how strong) are render/elementGlowRules.ts; this file draws them. Not V15's: the web client's own, made with
 // three.js as the wing cape wisps (wingGlow.ts) and the black skins' smoke (weaponSmoke.ts) are.
 //
-//   the sheen    a see-through copy of each of the weapon's meshes in the element's colour, brightest at its edges, added
-//                over the weapon. It is the glow's own object in the scene, placed where the mesh is every frame: nothing
+//   the sheen    a see-through copy of each of the weapon's meshes in the element's colour: a light tint over the weapon
+//                and a light at its edges. It is the glow's own object in the scene, placed where the mesh is every frame: nothing
 //                goes under the weapon and no material a model shares is changed. Its strength is `ElementLook.sheen`.
 //   the effects  along the weapon's glow line (the model's sword-trail points, `userData.forces`, as weaponGlow.ts):
 //                  all          soft puffs along the line (the halo)
@@ -20,7 +20,7 @@
 
 import type { BufferAttribute as BufferAttributeType, Camera, Object3D, Texture } from 'three';
 import {
-  AddEquation, AdditiveBlending, BufferAttribute, BufferGeometry, CustomBlending, DoubleSide, Group, Mesh, MeshBasicMaterial,
+  AddEquation, BufferAttribute, BufferGeometry, CustomBlending, DoubleSide, Group, Mesh, MeshBasicMaterial,
   OneFactor, OneMinusSrcAlphaFactor, Points, ShaderMaterial, Vector2, Vector3,
 } from 'three';
 import type { Vec3 } from '@flyffweb/formats';
@@ -55,13 +55,21 @@ const MIST = [3, 5, 7, 9], MIST_LIFE = 1;
 const DROPS = [2, 4, 7, 10], DROP_LIFE = 0.8;
 const DUST = [2, 4, 6, 8], DUST_LIFE = 0.9;
 // What stays on the weapon, by step.
-const ARCS = [1, 2, 3, 5], ARC_ON = [0.1, 0.18], ARC_OFF = [0.9, 0.6, 0.35, 0.2];
-const STREAKS = [1, 2, 3, 4], STREAK_TIME = 1.1, STREAK_TAIL = 0.35;
+const ARCS = [1, 2, 3, 5], ARC_ON = [0.14, 0.32], ARC_OFF = [0.8, 0.5, 0.3, 0.12], ARC_AGAIN = 0.06;
+/** The glows along an arc that is on. */
+const ARC_GLOWS = 3;
+const STREAKS = [1, 2, 3, 4], STREAK_TIME = 1.1, STREAK_TAIL = 0.55;
 const STONES = [2, 4, 6, 8];
 
 const FLAME = 0, EMBER = 1, MIST_KIND = 2, DROP = 3, DUST_KIND = 4;
-/** The points' shapes (the fragment shader's): a soft glow that adds, a stone that covers, a falling drop that adds. */
-const SOFT = 0, STONE = 1, STREAK = 2;
+/** The points' shapes (the fragment shader's): a soft glow, a stone (it covers; the others add), a falling drop, a flame, the halo (a soft glow). */
+const SOFT = 0, STONE = 1, STREAK = 2, TONGUE = 3, HALO = 4;
+/**
+ * How far (m) a glow, a drop and a flame are brought towards the eye for the depth test alone: they show over the weapon
+ * they are on (a yoyo's or a knuckle's glow line is inside its body), and stay behind what is further in front. The halo
+ * and the stones are tested where they are: the halo shows round the weapon, a stone goes behind it.
+ */
+const DEPTH_PULL = 0.25;
 
 /** Something left in the world. Speeds in m/s; `size` the diameter in m. */
 interface Mote {
@@ -81,6 +89,8 @@ interface Arc {
   line: number;
   on: boolean;
   until: number;
+  /** When its path is struck again while it is on. */
+  again: number;
   path: Float32Array;
 }
 
@@ -158,7 +168,9 @@ void main() {
   if (uCut > 0.0 && texture2D(uMap, vUv).a < uCut) discard;
   float facing = abs(dot(normalize(vNormal), normalize(vView)));
   float rim = mix(pow(1.0 - facing, 2.0), 0.35, uFlat);
-  gl_FragColor = vec4(uColor * uStrength * (0.16 + 0.9 * rim), 1.0);
+  float tint = 0.3 * uStrength;
+  float edge = rim * uStrength;
+  gl_FragColor = vec4(uColor * (tint + 0.95 * edge), min(1.0, tint + 0.6 * edge));
 }`;
 
 const POINT_VERTEX = `
@@ -167,6 +179,7 @@ attribute float alpha;
 attribute float size;
 attribute float shape;
 uniform float uScale;
+uniform float uPull;
 varying vec3 vColor;
 varying float vAlpha;
 varying float vShape;
@@ -177,9 +190,14 @@ void main() {
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   gl_PointSize = size * uScale * projectionMatrix[1][1] / max(-mv.z, 0.05);
   gl_Position = projectionMatrix * mv;
+  if (shape < 0.5 || (shape > 1.5 && shape < 3.5)) {
+    vec4 near = projectionMatrix * vec4(mv.xyz * max(0.0, 1.0 - uPull / max(length(mv.xyz), 0.001)), 1.0);
+    gl_Position.z = near.z / near.w * gl_Position.w;
+  }
 }`;
 
-// premultiplied: a glow gives its colour and no cover (it adds), a stone its colour and its cover
+// premultiplied: a stone gives its colour and its whole cover; a glow its colour and a share of cover, so that on a bright
+// background (the town by day) it stays its element's colour, where a glow that only adds turns white
 const POINT_FRAGMENT = `
 varying vec3 vColor;
 varying float vAlpha;
@@ -187,19 +205,29 @@ varying float vShape;
 void main() {
   vec2 q = gl_PointCoord * 2.0 - 1.0;
   float r = length(q);
-  if (vShape < 0.5) {
+  if (vShape < 0.5 || vShape > 3.5) {
     float g = max(0.0, 1.0 - r);
-    gl_FragColor = vec4(vColor * vAlpha * g * g, 0.0);
+    float k = min(1.0, vAlpha * g * g);
+    gl_FragColor = vec4(vColor * k, k * (vShape > 3.5 ? 0.9 : 0.45));
   } else if (vShape < 1.5) {
     float edge = 0.78 + 0.12 * cos(atan(q.y, q.x) * 5.0 + 1.3);
     float cover = vAlpha * smoothstep(edge, edge - 0.14, r);
     if (cover < 0.02) discard;
     float lit = mix(1.15, 0.55, smoothstep(-0.5, 0.6, q.y));
     gl_FragColor = vec4(vColor * lit * cover, cover);
-  } else {
+  } else if (vShape < 2.5) {
     float d = length(vec2(q.x * 2.6, q.y));
     float g = max(0.0, 1.0 - d);
-    gl_FragColor = vec4(vColor * vAlpha * (g * g + 0.6 * pow(g, 6.0)), 0.0);
+    float k = min(1.0, vAlpha * (g * g + 0.6 * pow(g, 6.0)));
+    gl_FragColor = vec4(vColor * k, k * 0.45);
+  } else {
+    // a flame
+    float up = 0.5 - 0.5 * q.y;
+    float wide = mix(0.62, 0.04, pow(up, 0.8));
+    float g = max(0.0, 1.0 - abs(q.x) / wide) * smoothstep(0.0, 0.22, up) * (1.0 - smoothstep(0.75, 1.0, up));
+    vec3 core = mix(vColor, vec3(1.0, 0.95, 0.75), g * g * (1.0 - up));
+    float k = min(1.0, vAlpha * pow(g, 1.3));
+    gl_FragColor = vec4(core * k, k * 0.7);
   }
 }`;
 
@@ -252,7 +280,7 @@ export class ElementGlows {
       geometry.setAttribute(name, new BufferAttribute(new Float32Array(POINTS_MAX * items), items));
     }
     const material = new ShaderMaterial({
-      uniforms: { uScale: { value: 400 } },
+      uniforms: { uScale: { value: 400 }, uPull: { value: DEPTH_PULL } },
       vertexShader: POINT_VERTEX, fragmentShader: POINT_FRAGMENT,
       transparent: true, depthWrite: false, blending: CustomBlending, blendEquation: AddEquation,
       blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
@@ -278,7 +306,7 @@ export class ElementGlows {
       }
     }
     strips.setIndex(index);
-    this.ribbons = new Mesh(strips, new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending }));
+    this.ribbons = new Mesh(strips, new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide }));
     this.ribbons.name = 'element glow ribbons';
     this.ribbons.frustumCulled = false;
     this.ribbons.visible = false;
@@ -353,7 +381,8 @@ export class ElementGlows {
           uFlat: { value: mesh.geometry.getAttribute('normal') === undefined ? 1 : 0 },
         },
         vertexShader: SHEEN_VERTEX, fragmentShader: SHEEN_FRAGMENT,
-        transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide,
+        transparent: true, depthWrite: false, side: DoubleSide,
+        blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
         polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
       });
       const shell = new Mesh(mesh.geometry, material);
@@ -376,7 +405,7 @@ export class ElementGlows {
     held.stones = [];
     if (lines === 0) return;
     if (look.element === ELEC) {
-      for (let i = 0; i < ARCS[s]!; i++) held.arcs.push({ line: i % lines, on: false, until: this.time + rand(0, ARC_OFF[s]!), path: new Float32Array((SEG + 1) * 3) });
+      for (let i = 0; i < ARCS[s]!; i++) held.arcs.push({ line: i % lines, on: false, until: this.time + rand(0, ARC_OFF[s]!), again: 0, path: new Float32Array((SEG + 1) * 3) });
     }
     if (look.element === WIND) {
       for (let i = 0; i < STREAKS[s]!; i++) held.streaks.push({ line: i % lines, born: this.time - (i / STREAKS[s]!) * STREAK_TIME * (1 + STREAK_TAIL), turn: rand(0, 6.28) });
@@ -386,7 +415,7 @@ export class ElementGlows {
       for (let i = 0; i < count; i++) {
         held.stones.push({
           line: i % lines, along: (i + Math.random()) / count, turn: rand(0, 6.28), way: Math.random() < 0.5 ? -1 : 1,
-          reach: rand(0.08, 0.13), size: rand(0.045, 0.075), shade: rand(0.75, 1.1),
+          reach: rand(0.08, 0.13), size: rand(0.06, 0.1), shade: rand(0.75, 1.1),
         });
       }
     }
@@ -395,7 +424,7 @@ export class ElementGlows {
   /** The points that stay on the weapon now. */
   private attached(held: Held): number {
     if (held.lines.length === 0) return 0;
-    return PUFFS + held.stones.length + held.arcs.filter((arc) => arc.on).length;
+    return PUFFS + held.stones.length + held.arcs.filter((arc) => arc.on).length * (1 + ARC_GLOWS) + held.streaks.length;
   }
 
   /** Takes a weapon's sheen and what stays on it away; what it left in the world stays. */
@@ -455,10 +484,15 @@ export class ElementGlows {
     if (element === WATER) { make(0, MIST[s]!, MIST_KIND); make(1, DROPS[s]!, DROP); }
     if (element === EARTH) make(0, DUST[s]!, DUST_KIND);
     for (const arc of held.arcs) {
-      if (this.time < arc.until) continue;
-      arc.on = !arc.on;
-      arc.until = this.time + (arc.on ? rand(ARC_ON[0]!, ARC_ON[1]!) : rand(0.04, ARC_OFF[s]!));
-      if (arc.on) this.strike(arc, arc === held.arcs[0]);
+      if (this.time >= arc.until) {
+        arc.on = !arc.on;
+        arc.until = this.time + (arc.on ? rand(ARC_ON[0]!, ARC_ON[1]!) : rand(0.04, ARC_OFF[s]!));
+        arc.again = 0;
+      }
+      if (arc.on && this.time >= arc.again) {
+        this.strike(arc, arc === held.arcs[0]);
+        arc.again = this.time + ARC_AGAIN;
+      }
     }
     for (const streak of held.streaks) {
       if (this.time - streak.born > STREAK_TIME * (1 + STREAK_TAIL)) { streak.born = this.time; streak.turn = rand(0, 6.28); }
@@ -471,7 +505,7 @@ export class ElementGlows {
     if (main) {
       for (let k = 0; k <= SEG; k++) {
         const ends = k === 0 || k === SEG ? 0 : 1;
-        path.set([0.04 + 0.96 * (k / SEG), ends * rand(-0.06, 0.06), ends * rand(-0.06, 0.06)], k * 3);
+        path.set([0.04 + 0.96 * (k / SEG), ends * rand(-0.075, 0.075), ends * rand(-0.075, 0.075)], k * 3);
       }
       return;
     }
@@ -490,24 +524,24 @@ export class ElementGlows {
     let speed: Vector3, life: number, size: number, fall = 0;
     if (kind === FLAME) {
       jitter(0.025);
-      speed = new Vector3(rand(-0.06, 0.06) * L, rand(0.28, 0.62) * L, rand(-0.06, 0.06) * L);
-      life = FLAME_LIFE * rand(0.75, 1.2); size = rand(0.12, 0.2) * L;
+      speed = new Vector3(rand(-0.05, 0.05) * L, rand(0.2, 0.42) * L, rand(-0.05, 0.05) * L);
+      life = FLAME_LIFE * rand(0.75, 1.2); size = rand(0.24, 0.4) * L;
     } else if (kind === EMBER) {
       jitter(0.03);
       speed = new Vector3(rand(-0.12, 0.12) * L, rand(0.3, 0.6) * L, rand(-0.12, 0.12) * L);
-      life = EMBER_LIFE * rand(0.7, 1); size = rand(0.022, 0.04) * L;
+      life = EMBER_LIFE * rand(0.7, 1); size = rand(0.035, 0.06) * L;
     } else if (kind === MIST_KIND) {
       jitter(0.03);
       speed = new Vector3(rand(-0.03, 0.03) * L, rand(0.03, 0.09) * L, rand(-0.03, 0.03) * L);
-      life = MIST_LIFE * rand(0.8, 1.1); size = rand(0.22, 0.34) * L;
+      life = MIST_LIFE * rand(0.8, 1.1); size = rand(0.3, 0.46) * L;
     } else if (kind === DROP) {
       jitter(0.05);
       speed = new Vector3(0, -rand(0.1, 0.25) * L, 0);
-      life = DROP_LIFE * rand(0.8, 1.1); size = rand(0.07, 0.1) * L; fall = 1.8 * L;
+      life = DROP_LIFE * rand(0.8, 1.1); size = rand(0.16, 0.23) * L; fall = 1.8 * L;
     } else {
       jitter(0.07);
       speed = new Vector3(rand(-0.04, 0.04) * L, -rand(0.1, 0.22) * L, rand(-0.04, 0.04) * L);
-      life = DUST_LIFE * rand(0.8, 1.1); size = rand(0.06, 0.1) * L;
+      life = DUST_LIFE * rand(0.8, 1.1); size = rand(0.09, 0.15) * L;
     }
     this.motes.push({ owner, kind, at: where, speed, age: 0, life, size, fall });
     this.left.set(owner, (this.left.get(owner) ?? 0) + 1);
@@ -544,11 +578,11 @@ export class ElementGlows {
 
     for (const mote of this.motes) {
       const f = mote.age / mote.life, c = ELEMENT_COLOURS[mote.kind === FLAME || mote.kind === EMBER ? FIRE : mote.kind === DUST_KIND ? EARTH : WATER]!;
-      if (mote.kind === FLAME) point(mote.at, 1, 0.88 - 0.63 * f, 0.35 - 0.27 * f, 0.5 * (1 - f), mote.size * (1 - 0.6 * f), SOFT);
-      else if (mote.kind === EMBER) point(mote.at, 1, 0.82, 0.5, 0.9 * (1 - f), mote.size, SOFT);
-      else if (mote.kind === MIST_KIND) point(mote.at, c[0], c[1], c[2], 0.22 * Math.sin(Math.PI * f), mote.size * (0.8 + 0.4 * f), SOFT);
-      else if (mote.kind === DROP) point(mote.at, 0.78, 0.9, 1, 0.95 * (1 - 0.7 * f), mote.size, STREAK);
-      else point(mote.at, c[0], c[1], c[2], 0.4 * (1 - f), mote.size, SOFT);
+      if (mote.kind === FLAME) point(mote.at, 1, 0.62 - 0.4 * f, 0.16 - 0.1 * f, Math.min(1, 6 * f) * (1 - f) * 1.15, mote.size * (1 - 0.35 * f), TONGUE);
+      else if (mote.kind === EMBER) point(mote.at, 1, 0.82, 0.5, 1 - f, mote.size, SOFT);
+      else if (mote.kind === MIST_KIND) point(mote.at, c[0], c[1], c[2], 0.5 * Math.sin(Math.PI * f), mote.size * (0.8 + 0.4 * f), SOFT);
+      else if (mote.kind === DROP) point(mote.at, 0.78, 0.9, 1, 1 - 0.6 * f, mote.size, STREAK);
+      else point(mote.at, c[0], c[1], c[2], 0.65 * (1 - f), mote.size, SOFT);
     }
 
     const strips = this.ribbons.geometry;
@@ -585,7 +619,8 @@ export class ElementGlows {
         const placed = this.placed[first + (i % held.lines.length)]!;
         const u = (i + 0.5) / PUFFS, band = 0.75 + 0.5 * Math.sin(Math.PI * u);
         this.on(placed, u, 0, 0, at);
-        point(at, c[0], c[1], c[2], (0.1 + 0.16 * sheen) * (0.85 + 0.15 * Math.sin(this.time * 3 + i * 1.7)), 0.42 * band * placed.size, SOFT);
+        at.addScaledVector(view.subVectors(at, eye).normalize(), 0.08 * placed.size); // behind the weapon: the halo shows round it
+        point(at, c[0], c[1], c[2], (0.05 + 0.6 * sheen) * (0.85 + 0.15 * Math.sin(this.time * 3 + i * 1.7)), 0.56 * band * placed.size, HALO);
       }
       for (const stone of held.stones) {
         const placed = this.placed[first + stone.line]!;
@@ -596,22 +631,31 @@ export class ElementGlows {
       for (const arc of held.arcs) {
         if (!arc.on) continue;
         const placed = this.placed[first + arc.line]!, L = placed.size, path = arc.path;
-        const where = (k: number, to: Vector3): void => { this.on(placed, path[k * 3]!, path[k * 3 + 1]! * L, path[k * 3 + 2]! * L, to); };
-        ribbon(where, 0.6 + 0.4 * c[0], 0.6 + 0.4 * c[1], 0.45 + 0.4 * c[2], () => [0.011 * L, 0.95]);
+        const where = (k: number, to: Vector3): void => {
+          this.on(placed, path[k * 3]!, path[k * 3 + 1]! * L, path[k * 3 + 2]! * L, to);
+          to.addScaledVector(view.subVectors(eye, to).normalize(), 0.06 * L); // over the weapon: the line itself is inside it
+        };
+        ribbon(where, 0.7 + 0.3 * c[0], 0.7 + 0.3 * c[1], 0.55 + 0.3 * c[2], (k) => [(k === 0 || k === SEG ? 0.004 : 0.012) * L, 1]);
         where(SEG, at);
-        point(at, c[0], c[1], c[2], 0.8, 0.11 * L, SOFT);
+        point(at, c[0], c[1], c[2], 0.9, 0.16 * L, SOFT);
+        for (let g = 1; g <= ARC_GLOWS; g++) {
+          where(Math.round((g * SEG) / (ARC_GLOWS + 1)), at);
+          point(at, c[0], c[1], c[2], 0.45, 0.24 * L, SOFT);
+        }
       }
       for (const streak of held.streaks) {
         const placed = this.placed[first + streak.line]!, L = placed.size;
         const lead = (this.time - streak.born) / STREAK_TIME;
         const where = (k: number, to: Vector3): void => {
-          const u = Math.min(1, Math.max(0, lead - (k / SEG) * STREAK_TAIL)), turn = u * 15 + streak.turn, reach = 0.085 * L;
+          const u = Math.min(1, Math.max(0, lead - (k / SEG) * STREAK_TAIL)), turn = u * 13 + streak.turn, reach = 0.1 * L;
           this.on(placed, u, Math.cos(turn) * reach, Math.sin(turn) * reach, to);
         };
-        ribbon(where, 0.72 + 0.28 * c[0], 0.72 + 0.28 * c[1], 0.72 + 0.28 * c[2], (k) => {
+        ribbon(where, 0.3 + 0.7 * c[0], 0.3 + 0.7 * c[1], 0.3 + 0.7 * c[2], (k) => {
           const u = lead - (k / SEG) * STREAK_TAIL, tail = 1 - k / SEG;
-          return [(0.004 + 0.016 * tail) * L, u < 0 || u > 1 ? 0 : 0.85 * tail];
+          return [(0.002 + 0.007 * tail) * L, u < 0 || u > 1 ? 0 : 0.9 * tail];
         });
+        where(0, at);
+        if (lead >= 0 && lead <= 1) point(at, c[0], c[1], c[2], 0.7, 0.13 * L, SOFT);
       }
     }
 
