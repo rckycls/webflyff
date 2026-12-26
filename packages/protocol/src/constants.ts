@@ -148,6 +148,9 @@ export const PacketType = {
   ARENA_VOICE: 0x8fff0215, // owner 2026-12-23 (patches/2026-12-23-arena-team-voice.patch)
   ARENA_SKILL: 0x8fff0216, // owner 2026-12-23 (patches/2026-12-23-arena-skills.patch)
   ARENA_BUY: 0x8fff0217, // owner 2026-12-23 (patches/2026-12-23-arena-ladder.patch)
+  // custom (owner 2026-12-26): the unranked lobbies and the match history (world/arena.ts)
+  ARENA_LOBBY: 0x8fff021a,
+  ARENA_HISTORY: 0x8fff021c,
   /**
    * custom (owner 2026-12-15): the guild buffs (world/guildBuff.ts). Not in V15: the outer repo's
    * patches/2026-12-15-guild-buffs.patch (`PACKETTYPE_GUILD_BUFF_ASK`, `PACKETTYPE_GUILD_BUFF_BUY`).

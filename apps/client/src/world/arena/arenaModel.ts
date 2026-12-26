@@ -189,8 +189,19 @@ export function ladderLine(l: ArenaLadder, name: (id: number) => string): string
   }
 }
 
-/** The result box's line. An `end` of 'none': this player left the match (charged the loss; none in a GM's test). */
+/**
+ * The result box's line. An `end` of 'none': this player left the match (charged the loss; none in a GM's test).
+ * custom (owner 2026-12-26): only a ranked match speaks of the rank. A GM's test and an unranked lobby's match change none,
+ * and the World sends 0 for both numbers there.
+ */
 export function resultText(r: ArenaResult, myTeam: 0 | 1): string {
+  if (r.kind !== 'ranked') {
+    if (r.end === 'none') return 'You left the match.';
+    if (r.end === 'draw') return 'Draw.';
+    if (r.end === 'forfeit') return 'The match was forfeited.';
+    if (r.end === 'cancel') return 'The match was cancelled.';
+    return r.winner === myTeam ? 'Victory!' : 'Defeat.';
+  }
   const tier = arenaTier(r.newRank).name;
   const rank = `Rank ${r.delta >= 0 ? '+' : ''}${r.delta} (now ${r.newRank}${tier === 'Unranked' ? '' : `, ${tier}`})`;
   if (r.end === 'none') return r.delta === 0 ? 'You left the match.' : `You left the match: ${rank}`;

@@ -6243,7 +6243,7 @@ html[data-turned] .hud-on-top[popover] {
   text-shadow: 2px 2px 2px #000, -1px -1px 2px #000, 1px -1px 2px #000, -1px 1px 2px #000;
 }
 @media (max-width: 1100px) { .hud-arena-result { font-size: 22px; } }
-.hud-arena-window .hud-res-text-body, .hud-arena-prompt .hud-res-text-body { font-family: Verdana, Tahoma, sans-serif; font-size: 12px; }
+.hud-arena-window .hud-res-text-body, .hud-arena-prompt .hud-res-text-body, .hud-arena-invite .hud-res-text-body { font-family: Verdana, Tahoma, sans-serif; font-size: 12px; }
 /* custom (owner 2026-12-23): the window's two tabs, the tier's gem by the rank, and the ladder shop (arena/arenaShop.ts). */
 .arena-tabs { position: absolute; z-index: 1; }
 /* the boxes of one line: room for the letters' tails, which the box's 6 px inset cuts */
@@ -6257,12 +6257,12 @@ html[data-turned] .hud-on-top[popover] {
 .arena-tier[data-tier="gold"] { color: #d99a12; }
 .arena-tier[data-tier="platinum"] { color: #22a59b; }
 .arena-tier[data-tier="diamond"] { color: #3d7ff0; }
-.hud-arena-shop { position: absolute; left: 12px; top: 8px; width: 262px; font: 11px/15px Verdana, Tahoma, sans-serif; color: #000000; }
+.hud-arena-shop { position: absolute; left: 12px; top: 8px; width: 604px; font: 11px/15px Verdana, Tahoma, sans-serif; color: #000000; }
 .hud-arena-shop p { margin: 0; }
 .arena-points b { font-size: 15px; }
 .arena-points { margin-bottom: 2px !important; line-height: 18px; }
-.arena-offers { display: flex; justify-content: space-between; gap: 6px; margin: 8px 0 6px; }
-.arena-offer { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; line-height: 12px; font-size: 10px; }
+.arena-offers { display: flex; justify-content: center; gap: 28px; margin: 8px 0 6px; }
+.arena-offer { flex: 0 1 130px; min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; line-height: 12px; font-size: 10px; }
 .arena-offer-icon { position: relative; width: 32px; height: 32px; }
 .arena-offer-icon img { display: block; }
 .arena-offer-count { position: absolute; right: 0; bottom: 0; font-size: 10px; line-height: 10px; color: #ffffff; text-shadow: 1px 1px 0 #000, -1px 0 0 #000, 0 -1px 0 #000; }
@@ -6271,6 +6271,110 @@ html[data-turned] .hud-on-top[popover] {
 .arena-offer .hud-picture-button { position: relative; flex: none; margin-top: 3px; }
 .hud-arena-shop .arena-shop-note { font-size: 10px; line-height: 12px; color: #505866; }
 .hud-arena-shop .arena-shop-off { margin-top: 10px; font-weight: bold; }
+/* custom (owner 2026-12-26): the bigger window (640 x 400, as the Cases window and the GM Panel) and its Lobbies and History
+   tabs (arena/arenaLobbies.ts, arena/arenaHistory.ts), in V15's look: the lists and the teams on WndEditTile, the labels a
+   static's blue, START's picture for the buttons, ButtRadio for the filter. A line's words never wrap: the columns are wide
+   enough for the longest (a lobby name of 24 letters, a character name of 16), and anything longer ends in dots. */
+.hud-arena-window .arena-ranked-hint {
+  position: absolute; left: 10px; top: 182px; width: 608px; margin: 0; color: rgb(46, 112, 169); font: bold 11px/16px Verdana, Tahoma, sans-serif; text-align: center;
+}
+.hud-arena-window .hud-edit-tiles.is-stretched { right: 0; bottom: 0; pointer-events: none; }
+.arena-lobbies, .arena-history {
+  position: absolute; left: 10px; top: 8px; width: 608px; height: 326px; display: flex; flex-direction: column; gap: 6px;
+  color: #000000; font: 11px/16px Tahoma, Verdana, sans-serif;
+}
+:is(.arena-lobbies, .arena-history) [hidden] { display: none !important; }
+:is(.arena-lobbies, .arena-history) p { margin: 0; }
+.arena-lobby-browser, .arena-lobby-mine, .arena-lobby-list, .arena-history-list, .arena-history-detail { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 4px; }
+.arena-word { position: relative; flex: none; }
+.arena-box { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; }
+.arena-box > :last-child, .arena-lobby-head, .arena-history-head {
+  box-sizing: border-box; margin: 0 3px; padding: 0 2px; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: #c98d74 transparent; scrollbar-gutter: stable;
+}
+.arena-box > :last-child { position: relative; flex: 1; min-width: 0; margin: 3px; padding: 2px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+/* the titles over a list keep the list's scroll bar's room, so each stands over its column */
+.arena-lobby-head, .arena-history-head { flex: none; height: 16px; overflow-y: hidden; color: rgb(46, 112, 169); text-shadow: 1px 0 0 currentColor; }
+.arena-lobby-columns { display: grid; grid-template-columns: 14px minmax(0, 3fr) minmax(0, 2fr) 40px 44px 46px; gap: 0 6px; align-items: center; }
+.arena-history-columns { display: grid; grid-template-columns: 62px 50px 82px 60px 44px minmax(0, 1fr) 40px; gap: 0 10px; align-items: center; }
+:is(.arena-lobby-columns, .arena-history-columns) > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arena-lobby-head.arena-lobby-columns, .arena-history-head.arena-history-columns { padding: 0 5px; }
+.arena-lobby-row, .arena-history-row { height: 22px; padding: 0 3px; border-radius: 2px; cursor: pointer; }
+@media (hover: hover) { :is(.arena-lobby-row, .arena-history-row):hover { color: rgb(255, 128, 0); } }
+.arena-lobby-row[aria-selected='true'] { background-color: rgba(240, 0, 0, 0.235); }
+.arena-lobby-row:not([data-joinable]) > :not(.arena-lobby-status) { color: rgb(128, 128, 128); }
+.arena-lobby-lock { display: flex; align-items: center; height: 14px; }
+.arena-lobby-padlock { display: inline-flex; flex: none; color: #a8781a; }
+.arena-lobby-padlock svg { display: block; }
+.arena-lobby-status { font-weight: bold; color: #1c7c1c; }
+[data-status='playing'] > .arena-lobby-status { color: #c80000; }
+[data-status='starting'] > .arena-lobby-status { color: #b06a00; }
+.arena-lobby-empty, .arena-history-empty { padding: 14px 10px; color: rgb(64, 64, 64); text-align: center; }
+.arena-lobby-bar { display: flex; flex: none; align-items: center; gap: 8px; height: 22px; }
+.arena-lobby-gap { flex: 1; }
+.arena-lobby-note { flex: none; min-height: 16px; max-height: 32px; overflow: hidden; color: rgb(46, 112, 169); font-weight: bold; }
+/* the forms: a new lobby, a private lobby's PIN */
+.arena-lobby-form { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 8px; padding: 4px 8px; }
+.arena-lobby-form-title { color: rgb(46, 112, 169); font-size: 12px; }
+.arena-lobby-form label, .arena-lobby-invite { display: flex; flex: none; align-items: center; gap: 8px; }
+.arena-lobby-form label > span:first-child { flex: none; width: 76px; color: rgb(46, 112, 169); text-shadow: 1px 0 0 currentColor; }
+.arena-lobby-invite > span:first-child { flex: none; color: rgb(46, 112, 169); text-shadow: 1px 0 0 currentColor; }
+.arena-lobby-form small { color: rgb(110, 110, 110); font-size: 11px; }
+.arena-lobby-problem { min-height: 16px; color: #c80000; }
+.arena-lobby-form-buttons { display: flex; gap: 8px; }
+.arena-frame { position: relative; display: block; flex: none; height: 22px; }
+.arena-frame.is-name { width: 304px; }
+.arena-frame.is-pin { width: 76px; }
+.hud-arena-window .arena-frame > .arena-field {
+  position: absolute; inset: 0; box-sizing: border-box; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0 5px; border: 0; border-radius: 0;
+  outline: none; background: transparent; color: #000000; font: 12px/22px Verdana, Tahoma, sans-serif; user-select: text; -webkit-user-select: text;
+}
+.hud-arena-window .arena-frame:focus-within > .arena-field { box-shadow: inset 0 -1px 0 #2e70a9; }
+.hud-arena-window .arena-frame > .arena-field:disabled { color: rgb(128, 128, 128); }
+/* a finger's: letters Safari does not zoom to */
+@media (pointer: coarse) { .hud-arena-window .arena-frame > .arena-field { font-size: 16px; } }
+/* the own lobby: its name and status, the two teams, six places each */
+.arena-lobby-title { display: flex; flex: none; align-items: center; gap: 6px; height: 20px; font-size: 12px; }
+.arena-lobby-title > .arena-lobby-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arena-lobby-teams, .arena-history-teams { display: flex; flex: none; gap: 8px; }
+.arena-lobby-team, .arena-history-team { position: relative; flex: 1 1 0; min-width: 0; padding: 4px 6px 6px; }
+:is(.arena-lobby-team, .arena-history-team) > :not(.hud-edit-tiles) { position: relative; }
+.arena-lobby-team-title, .arena-history-team-title { display: flex; justify-content: space-between; height: 18px; padding: 0 3px; color: rgb(46, 112, 169); }
+:is(.arena-lobby-team-title, .arena-history-team-title) > b { text-shadow: 1px 0 0 currentColor; font-weight: normal; }
+.arena-lobby-place { display: flex; align-items: center; gap: 4px; height: 26px; padding: 0 3px; border-radius: 2px; }
+.arena-lobby-place[data-own] { background-color: rgba(255, 196, 60, 0.4); }
+.arena-lobby-place.is-empty { padding-left: 41px; color: rgb(168, 168, 168); }
+.arena-job { display: inline-flex; flex: none; align-items: center; justify-content: flex-end; gap: 1px; width: 34px; }
+.arena-job > i { display: block; flex: none; background-repeat: no-repeat; }
+.arena-lobby-level { flex: none; width: 38px; }
+.arena-lobby-member { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arena-lobby-mark { flex: none; padding: 0 3px; color: #b06a00; font: bold 10px/16px Verdana, Tahoma, sans-serif; }
+.arena-lobby-invite { height: 22px; }
+/* the history: the filter, a line a match, and one match's two teams */
+.arena-history-filter { display: flex; flex: none; align-items: center; gap: 14px; height: 20px; }
+.arena-history-filter > span { color: rgb(46, 112, 169); text-shadow: 1px 0 0 currentColor; }
+.arena-history .hud-six-frame { position: relative; flex: none; color: #000000; font: 11px/20px Tahoma, Verdana, sans-serif; }
+.arena-history-row[data-result='win'] > .arena-history-result { color: #1c7c1c; }
+.arena-history-row[data-result='loss'] > .arena-history-result, .arena-history-row[data-result='left'] > .arena-history-result { color: #c80000; }
+.arena-history-rank { font-weight: bold; text-align: right; }
+.arena-history-row[data-rank='up'] > .arena-history-rank { color: #1c7c1c; }
+.arena-history-row[data-rank='down'] > .arena-history-rank { color: #c80000; }
+.arena-history-more { display: flex; justify-content: center; padding: 6px 0 2px; }
+.arena-history-top { display: flex; flex: none; align-items: center; gap: 10px; height: 22px; }
+.arena-history-summary { flex: 1; min-width: 0; overflow: hidden; font-weight: bold; text-overflow: ellipsis; white-space: nowrap; }
+.arena-history-player {
+  display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; grid-template-rows: 16px 14px; gap: 0 6px; align-items: center; height: 40px; padding: 0 3px;
+  align-content: center;
+}
+.arena-history-player > .arena-job { grid-row: 1 / 3; }
+.arena-history-player > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arena-history-player > .arena-history-kda { text-align: right; }
+.arena-history-level { color: rgb(96, 96, 96); font-size: 10px; line-height: 14px; }
+.arena-history-left { color: #c80000; font: bold 10px/14px Verdana, Tahoma, sans-serif; text-align: right; }
+.arena-history-player[data-left] > .arena-history-name { color: rgb(128, 128, 128); }
+.hud-arena-invite .hud-res-static-text { white-space: nowrap; }
+/* the invitation mostly opens over the Arena window: the pale backing a phone's popups have, on a desktop too, so the
+   lobby's lines do not show through its words */
+.hud-arena-invite::before { content: ''; position: absolute; inset: 3px 5px 7px 3px; border-radius: 4px; background: rgba(250, 238, 230, 0.92); pointer-events: none; }
 /* custom (owner 2026-12-23): Arena 6v6's team (arena/arenaTeam.ts), under the windows open at the left over it
    (--arena-team-top, as the dungeon's goals): the title that folds it, the open mic, a row each. Only the buttons take a
    press. */

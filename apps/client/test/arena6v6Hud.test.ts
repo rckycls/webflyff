@@ -33,6 +33,9 @@ function make() {
     skill: (skill) => calls.push(`skill ${skill}`),
     carrying: () => false,
     buy: (item, price) => calls.push(`buy ${item} ${price}`),
+    lobby: (action) => calls.push(`lobby ${JSON.stringify(action)}`),
+    history: (ask) => calls.push(`history ${JSON.stringify(ask)}`),
+    jobName: (job) => `Job ${job}`,
     item: (id) => ({ 26970: { name: 'Obsidian Stone', icon: 'obsidian.png' }, 2029: { name: 'Diamond', icon: 'diamond.png' } })[id],
     showItem: (item, anchor) => calls.push(item === null ? 'hide' : `show ${item.itemId} x${item.count} ${item.flag} ${anchor !== null}`),
     speaker: () => null,
@@ -43,7 +46,7 @@ function make() {
   };
   const hud = new Arena6v6Hud(art, host, () => now);
   huds.push(hud);
-  document.body.append(hud.board, hud.team.element, hud.skills.element, hud.window.window.element, hud.prompt.window.element, hud.result);
+  document.body.append(hud.board, hud.team.element, hud.skills.element, ...hud.windowElements, hud.result);
   const send = (m: ArenaMessage) => hud.handle(m);
   return { hud, calls, send, speak: () => heard(new Float32Array(960).fill(0.2)), tick: (ms: number) => { now += ms; hud.frame(); } };
 }
@@ -135,12 +138,12 @@ describe('Arena Points and the ladder shop (custom, owner 2026-12-23)', () => {
     weekMatches: 7, bonusMatches: 10, tierBonus: 60, firstWin: 80,
     offers: [{ item: 26970, num: 1, price: 150, limit: 1, bought: 0 }, { item: 2029, num: 3, price: 100, limit: 2, bought: 1 }],
   };
-  /** The window open on its Shop tab. */
+  /** The window open on its Shop tab (the last of four since 2026-12-26: Ranked, Lobbies, History, Shop). */
   function shop(ladder: Partial<ArenaLadder> = {}) {
     const made = make();
     const root = made.hud.window.window.element;
     made.hud.window.open();
-    press(root, '.hud-tab-title[data-tab="1"]');
+    press(root, '.hud-tab-title[data-tab="3"]');
     made.send({ type: 'arenaLadder', ...LADDER, ...ladder });
     made.calls.length = 0;
     const offers = () => [...root.querySelectorAll<HTMLElement>('.arena-offer')];
@@ -157,8 +160,9 @@ describe('Arena Points and the ladder shop (custom, owner 2026-12-23)', () => {
       ['Obsidian Stone', '150 points', '1 left'], ['Diamond', '100 points', '1 left'],
     ]);
     expect(offers().map((o) => text(o.querySelector('.arena-offer-count')!))).toEqual(['', '3']);
+    expect([...root.querySelectorAll('.hud-tab-title')].map(text)).toEqual(['Ranked', 'Lobbies', 'History', 'Shop']);
     press(root, '.hud-tab-title[data-tab="0"]');
-    expect(root.querySelector('.arena-page[data-page="1"]')!.hasAttribute('hidden')).toBe(true);
+    expect(root.querySelector('.arena-page[data-page="3"]')!.hasAttribute('hidden')).toBe(true);
   });
 
   it('Buy asks first, with the price and that it is soul-linked, and only Buy again sends it at the price shown', () => {
@@ -443,6 +447,28 @@ describe('Arena6v6Hud (custom, owner 2026-12-17)', () => {
     expect(calls).toEqual(['vote true', 'leave']);
   });
 
+  it('owner 2026-12-26: in a lobby the popups speak of an unranked match: no loss, no queue bar', () => {
+    const { hud, send } = make();
+    const words = () => hud.prompt.window.element.textContent ?? '';
+    send({ type: 'arenaPrompt', kind: 'return', seconds: 0 });
+    expect(words()).toContain('counts as a loss'); // ranked, as before
+    send({ type: 'arenaPrompt', kind: 'close', seconds: 0 });
+    send({
+      type: 'arenaLobby', lobbyId: 7, reason: 'none', name: 'Fun', locked: false, hostId: 1, status: 'playing',
+      members: [{ playerId: 1, name: 'Me', team: 0, level: 100, job: 1 }],
+    } as ArenaMessage);
+    send({ type: 'arenaPrompt', kind: 'return', seconds: 0 });
+    expect(words()).toContain('unranked');
+    expect(words()).not.toContain('loss');
+    send({ type: 'arenaPrompt', kind: 'close', seconds: 0 });
+    send({ type: 'arenaVote', seconds: 15 });
+    expect(words()).toContain('More than half');
+    expect(words()).not.toContain('7 of 12');
+    send({ type: 'arenaPrompt', kind: 'close', seconds: 0 });
+    send({ type: 'arenaPrompt', kind: 'accept', seconds: 15 });
+    expect(words()).toContain('lobby');
+  });
+
   it('the queue: the window line, the preload once per search', () => {
     const { hud, calls, send, tick } = make();
     send({ type: 'arenaQueue', state: 'searching', seconds: 0, rank: 120, wins: 14, losses: 9 });
@@ -521,7 +547,7 @@ describe('Arena6v6Hud (custom, owner 2026-12-17)', () => {
     hud.window.open();
     press(hud.window.window.element, '[data-arena="leave"]');
     press(hud.prompt.window.element, '[data-arena="yes"]');
-    send({ type: 'arenaResult', end: 'none', winner: -1, delta: -20, newRank: 0 });
+    send({ type: 'arenaResult', end: 'none', winner: -1, delta: -20, newRank: 0, kind: 'ranked' });
     send({ type: 'arenaMoving', kind: 'home', channel: 1 });
     const line = 'You left the match: Rank -20 (now 0)';
     expect(calls).toEqual(['rank', 'leave', `system ${line}`, `move home 1 (${line})`]);
@@ -533,7 +559,7 @@ describe('Arena6v6Hud (custom, owner 2026-12-17)', () => {
     hud.window.open();
     press(hud.window.window.element, '[data-arena="leave"]');
     press(hud.prompt.window.element, '[data-arena="yes"]');
-    send({ type: 'arenaResult', end: 'win', winner: 0, delta: 18, newRank: 138 });
+    send({ type: 'arenaResult', end: 'win', winner: 0, delta: 18, newRank: 138, kind: 'ranked' });
     expect(calls).toEqual(['rank', 'leave', 'system Victory! Rank +18 (now 138, Bronze)']);
   });
 
@@ -590,7 +616,7 @@ describe('Arena6v6Hud (custom, owner 2026-12-17)', () => {
     send({ type: 'arenaState', ...LIVE });
     send({ type: 'arenaChat', all: true, sameTeam: false, name: 'Foe', text: 'gg' });
     send({ type: 'arenaChat', all: false, sameTeam: true, name: 'Ally', text: 'push' });
-    send({ type: 'arenaResult', end: 'win', winner: 0, delta: 18, newRank: 138 });
+    send({ type: 'arenaResult', end: 'win', winner: 0, delta: 18, newRank: 138, kind: 'ranked' });
     send({ type: 'arenaMoving', kind: 'home', channel: 1 });
     expect(calls).toEqual(['chat [All] Foe: gg', 'chat [Team] Ally: push', 'system Victory! Rank +18 (now 138, Bronze)', 'move home 1']);
     expect(hud.result.hidden).toBe(false);

@@ -98,7 +98,7 @@ export { writeAssistState } from './assist'; // custom (owner 2026-12-02)
 export { writeHideSeekState } from './hideSeek'; // custom (owner 2026-12-07)
 export { writeXmasState } from './xmas'; // custom (owner 2026-12-12/13)
 export { writeCaseList, writeCaseState } from './cases'; // custom (owner 2026-12-19): case opening
-export { writeArenaChat, writeArenaLadder, writeArenaLock, writeArenaMoving, writeArenaPings, writeArenaPrompt, writeArenaQueue, writeArenaResult, writeArenaRoster, writeArenaSkill, writeArenaState, writeArenaTeams, writeArenaVoice, writeArenaVote } from './arena'; // custom (owner 2026-12-17): Arena 6v6
+export { writeArenaChat, writeArenaHistory, writeArenaHistoryMatch, writeArenaInvite, writeArenaLadder, writeArenaLobbies, writeArenaLobby, writeArenaLobbyResult, writeArenaLock, writeArenaMoving, writeArenaPings, writeArenaPrompt, writeArenaQueue, writeArenaResult, writeArenaRoster, writeArenaSkill, writeArenaState, writeArenaTeams, writeArenaVoice, writeArenaVote } from './arena'; // custom (owner 2026-12-17): Arena 6v6
 export { writeDungeonChestOffer, writeDungeonChestPeek, writeDungeonChestResult, writeDungeonGoal, writeDungeonList, writeDungeonReady, writeDungeonRun } from './dungeon'; // custom (owner 2026-12-01)
 export { DARK_IVILLIS_DIFFICULTIES, writeDungeonBoss } from './dungeon'; // custom (owner 2026-12-06): Dark Ivillis
 export { writeDungeonLoot } from './dungeon'; // custom (owner 2026-12-08): the chest loot line

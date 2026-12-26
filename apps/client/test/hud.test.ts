@@ -2259,6 +2259,7 @@ describe('CharacterWindow (CWndCharInfo, WndField.cpp:3012-4110; CWndStateConfir
     expect(labels).toEqual([
       'Base', 'Name', 'Job', 'Level', 'Server', 'Channel', 'Detail', 'ATK', 'Critical', 'DEF', 'A.Speed', 'STR', 'STA', 'DEX',
       'INT', 'Stat Points', 'Combat', 'Crit. Damage', 'Casting Speed', 'Hit Rate', 'Evasion', 'Block Melee', 'Block Range',
+      'Move Speed',
     ]);
     // the starter Vagrant (Wooden Sword, the cotton suit, gauntlet and boots): ATK (20 + 22) / 2, DEF 0 + 19 / 4,
     // DEX / 10, A 77 shown as 42 % (plan-header reference numbers)
@@ -2278,6 +2279,19 @@ describe('CharacterWindow (CWndCharInfo, WndField.cpp:3012-4110; CWndStateConfir
     expect([...element.querySelectorAll('[data-tab]')].map((e) => [e.textContent, (e as HTMLElement).style.color])).toEqual([
       ['Character', 'rgb(0, 0, 0)'], ['Fame/Master', 'rgb(255, 255, 255)'],
     ]);
+  });
+
+  it('2026-12-26: Move Speed shows the run as a percent of the plain run', () => {
+    const { character } = windowOn();
+    const own = newVagrant();
+    character.update(own, ENTRY, 0, { speed: Math.fround(0.1), base: Math.fround(0.1) });
+    expect(shown(character, 'moveSpeed')).toBe('100%');
+    character.update(own, ENTRY, 0, { speed: Math.fround(0.4), base: Math.fround(0.1) });
+    expect(shown(character, 'moveSpeed')).toBe('400%');
+    character.update(own, ENTRY, 0, { speed: Math.fround(0.155), base: Math.fround(0.1) });
+    expect(shown(character, 'moveSpeed')).toBe('155%');
+    character.update(own, ENTRY); // no mover yet
+    expect(shown(character, 'moveSpeed')).toBe('-');
   });
 
   it('2026-12-03: the combat rows under the stats show V15\'s numbers of GetParam, and preview the evasion with the DEX placed', () => {

@@ -48,6 +48,17 @@ const WORDS: Record<ArenaPromptKind, { title: string; question: string; yes: str
   buy: { title: 'Arena shop', yes: 'Buy', no: 'Cancel', question: '' },
 };
 
+/**
+ * custom (owner 2026-12-26): the questions of an unranked match (from a lobby): nothing is lost by leaving it, the
+ * forfeit vote needs more than half of those who play, and the ready check is the lobby's own.
+ */
+export const UNRANKED_QUESTIONS: Readonly<Partial<Record<ArenaPromptKind, string>>> = {
+  accept: 'Your lobby\'s match is ready. Accepting locks your equipment, skills and pets until the match ends.',
+  vote: 'No kills yet. Forfeit the match? More than half of the players must vote for it. It is unranked: nothing changes.',
+  return: 'You are back in your base. Return to the match, or leave it? It is unranked: leaving costs nothing.',
+  leave: 'Leave the match? It is unranked: leaving costs nothing, but you can\'t come back to it.',
+};
+
 export class ArenaPrompt {
   readonly window: ResWindow;
   private open_: ArenaPromptKind | null = null;

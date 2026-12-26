@@ -35,6 +35,8 @@ import { encodeAssistBind, encodeAssistSummon, encodeAssistUnbind } from '@flyff
 import type { AssistRole } from '@flyffweb/protocol';
 import { encodeHideSeekFound } from '@flyffweb/protocol'; // custom (owner 2026-12-07)
 import { encodeArenaAccept, encodeArenaBuy, encodeArenaJoin, encodeArenaLeave, encodeArenaLoaded, encodeArenaRank, encodeArenaSkill, encodeArenaVoice, encodeArenaVote } from '@flyffweb/protocol'; // custom (owner 2026-12-17)
+import { encodeArenaHistory, encodeArenaLobby } from '@flyffweb/protocol'; // custom (owner 2026-12-26): the unranked lobbies and the match history
+import type { ArenaHistoryAsk, ArenaLobbyAction } from '@flyffweb/protocol';
 import { encodeXmas } from '@flyffweb/protocol'; // custom (owner 2026-12-12/13)
 import type { XmasPacket } from '@flyffweb/protocol';
 import { encodeCase } from '@flyffweb/protocol'; // custom (owner 2026-12-19)
@@ -392,6 +394,9 @@ export class WorldSession {
   sendArenaRank(): void { this.playingCache()?.send(encodeArenaRank()); }
   sendArenaSkill(skill: number): void { this.playingCache()?.send(encodeArenaSkill(skill)); } // custom (owner 2026-12-23)
   sendArenaBuy(item: number, price: number): void { this.playingCache()?.send(encodeArenaBuy(item, price)); } // custom (owner 2026-12-23)
+  /** custom (owner 2026-12-26): an action with the unranked lobbies, and a page (or one match) of the own history. */
+  sendArenaLobby(action: ArenaLobbyAction): void { this.playingCache()?.send(encodeArenaLobby(action)); }
+  sendArenaHistory(ask: ArenaHistoryAsk): void { this.playingCache()?.send(encodeArenaHistory(ask)); }
   /** custom (owner 2026-12-23): the open mic; on a stalled network a voice is dropped, so that the game's own packets are not held up. */
   sendArenaVoice(sound: Uint8Array): void {
     const cache = this.playingCache();

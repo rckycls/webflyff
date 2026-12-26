@@ -6189,7 +6189,7 @@ this.follow(world, stage);
       (ownMover.act.state & (ObjSta.JUMP_ALL | ObjSta.DMG_ALL)) === 0 &&
       ((ownMover.act.state & ObjSta.ATK_ALL) === 0 || loop.autoAttack));
     this.actionSlotButton!.update(ownMover !== undefined && !ownMover.act.isDie());
-    if (this.own !== undefined && this.characterWindow?.frame.isOpen === true) this.characterWindow.update(this.own, this.entry, now);
+    if (this.own !== undefined && this.characterWindow?.frame.isOpen === true) this.characterWindow.update(this.own, this.entry, now, this.ownRun());
     if (this.own !== undefined && this.skillWindow?.isOpen === true) this.skillWindow.update(this.own);
     if (this.motionWindow?.isOpen === true) this.motionWindow.refresh(); // 2026-11-14: the phone's pick marks
     if (this.autoPlayWindow?.isOpen === true) this.autoPlayWindow.refresh(); // custom (owner 2026-11-15)
@@ -6818,6 +6818,10 @@ this.follow(world, stage);
       skill: (skill) => session.sendArenaSkill(skill), // custom (owner 2026-12-23): the Arena skills
       // custom (owner 2026-12-23): the ladder shop
       buy: (item, price) => session.sendArenaBuy(item, price),
+      // custom (owner 2026-12-26): the unranked lobbies and the match history
+      lobby: (action) => session.sendArenaLobby(action),
+      history: (ask) => session.sendArenaHistory(ask),
+      jobName: (job) => this.data?.jobs[job]?.title ?? '',
       item: (id) => {
         const prop = this.data?.itemProps.get(id);
         return prop === undefined ? undefined : { name: prop.name, icon: prop.icon ?? '' };
@@ -7522,6 +7526,12 @@ this.follow(world, stage);
     this.logOutBox?.open(this.hud?.element.clientWidth ?? 0);
   }
 
+  /** custom (owner 2026-12-26): the own mover's run and its plain run, for the Character window's Move Speed. */
+  private ownRun(): { speed: number; base: number } | undefined {
+    const mover = this.world?.self();
+    return mover === undefined ? undefined : { speed: mover.act.body.speed, base: mover.baseSpeed };
+  }
+
   /**
    * Opens or closes the Character window (`APP_CHARACTER3`, H: `ObjectExecutor` creates the applet or destroys it,
    * `WndManager.cpp:2650-2700`), with own numbers to show (as T does for the status window); drawn at once, then each
@@ -7531,7 +7541,7 @@ this.follow(world, stage);
     const { own, characterWindow } = this;
     if (own === undefined || characterWindow === undefined) return;
     characterWindow.toggle();
-    if (characterWindow.frame.isOpen) characterWindow.update(own, this.entry, performance.now());
+    if (characterWindow.frame.isOpen) characterWindow.update(own, this.entry, performance.now(), this.ownRun());
     // 2026-11-11: the Fame/Master page's list, made as the window is (CWndHonor::OnInitialUpdate, WndField.cpp:4088-4095)
     this.refreshHonor();
   }
@@ -9598,6 +9608,7 @@ this.follow(world, stage);
     this.worldMap?.close();
     this.audio?.stopWorld();
     this.arena6v6?.voice.stop(); // custom (owner 2026-12-25): the open mic is let go with the connection, not left on behind the box
+    this.arena6v6?.sessionEnded(); // custom (owner 2026-12-26): the lobby, the lobby list and an open invitation go with it
     this.stopAsking(); // nothing is left to lose by closing the page
     this.loading?.stop(); // 2026-11-20: the loading screen stays as it is, under the box
     const doc = this.element.ownerDocument;

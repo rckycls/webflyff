@@ -97,15 +97,28 @@ describe('the window lines', () => {
   });
 
   it('the result line, from my side', () => {
-    const win: ArenaResult = { end: 'win', winner: 0, delta: 18, newRank: 138 };
+    const win: ArenaResult = { end: 'win', winner: 0, delta: 18, newRank: 138, kind: 'ranked' };
     expect(resultText(win, 0)).toBe('Victory! Rank +18 (now 138, Bronze)');
-    expect(resultText({ end: 'win', winner: 1, delta: -18, newRank: 102 }, 0)).toBe('Defeat. Rank -18 (now 102, Bronze)');
-    expect(resultText({ end: 'draw', winner: -1, delta: 0, newRank: 120 }, 0)).toBe('Draw: no rank change.');
-    expect(resultText({ end: 'forfeit', winner: -1, delta: 0, newRank: 120 }, 1)).toBe('The match was forfeited: no rank change.');
-    expect(resultText({ end: 'cancel', winner: -1, delta: 0, newRank: 120 }, 1)).toBe('The match was cancelled: no rank change.');
+    expect(resultText({ ...win, winner: 1, delta: -18, newRank: 102 }, 0)).toBe('Defeat. Rank -18 (now 102, Bronze)');
+    expect(resultText({ ...win, end: 'draw', winner: -1, delta: 0, newRank: 120 }, 0)).toBe('Draw: no rank change.');
+    expect(resultText({ ...win, end: 'forfeit', winner: -1, delta: 0, newRank: 120 }, 1)).toBe('The match was forfeited: no rank change.');
+    expect(resultText({ ...win, end: 'cancel', winner: -1, delta: 0, newRank: 120 }, 1)).toBe('The match was cancelled: no rank change.');
     // the World's result with no end yet: this player left, the match goes on
-    expect(resultText({ end: 'none', winner: -1, delta: -20, newRank: 0 }, 0)).toBe('You left the match: Rank -20 (now 0)');
-    expect(resultText({ end: 'none', winner: -1, delta: 0, newRank: 0 }, 0)).toBe('You left the match.'); // a GM test match
+    expect(resultText({ ...win, end: 'none', winner: -1, delta: -20, newRank: 0 }, 0)).toBe('You left the match: Rank -20 (now 0)');
+    expect(resultText({ ...win, end: 'none', winner: -1, delta: 0, newRank: 0 }, 0)).toBe('You left the match.');
+  });
+
+  it.each(['test', 'unranked'] as const)('owner 2026-12-26: a %s match changes no rank, and its result line never speaks of one', (kind) => {
+    const none: ArenaResult = { end: 'win', winner: 0, delta: 0, newRank: 0, kind };
+    expect(resultText(none, 0)).toBe('Victory!');
+    expect(resultText(none, 1)).toBe('Defeat.');
+    expect(resultText({ ...none, end: 'draw', winner: -1 }, 0)).toBe('Draw.');
+    expect(resultText({ ...none, end: 'forfeit', winner: -1 }, 0)).toBe('The match was forfeited.');
+    expect(resultText({ ...none, end: 'cancel', winner: -1 }, 0)).toBe('The match was cancelled.');
+    expect(resultText({ ...none, end: 'none', winner: -1 }, 0)).toBe('You left the match.');
+    // whatever numbers came with it
+    for (const end of ['none', 'win', 'draw', 'forfeit', 'cancel'] as const)
+      expect(resultText({ ...none, end, delta: -20, newRank: 480 }, 0)).not.toMatch(/rank/i);
   });
 });
 

@@ -780,6 +780,7 @@ function decodeClientPacket(r: ArReader): WorldPacket {
       return readCasePacket(packetType, r);
     case PacketType.ARENA_JOIN: case PacketType.ARENA_LEAVE: case PacketType.ARENA_ACCEPT: case PacketType.ARENA_LOADED:
     case PacketType.ARENA_VOTE: case PacketType.ARENA_RANK: case PacketType.ARENA_VOICE: case PacketType.ARENA_SKILL: case PacketType.ARENA_BUY: // custom (owner 2026-12-17)
+    case PacketType.ARENA_LOBBY: case PacketType.ARENA_HISTORY: // custom (owner 2026-12-26)
       return readArenaPacket(packetType, r);
     case PacketType.CRAFT_CARD: // custom (owner 2026-11-19)
       return readCraftCardPacket(r);

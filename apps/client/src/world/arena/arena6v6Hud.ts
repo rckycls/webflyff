@@ -6,8 +6,10 @@
 //                    a line under it only in the preparation and while there is no kill; a +1 on a kill. The padlock by the
 //                    clock, from Accept to the end (ARENA_LOCK); before the match it stands alone, with the word LOCKED.
 //                    Redesigned 2026-12-23 (owner), then "smaller and more discreet"
-//   the window       Start > Events > Arena 6v6 (arenaWindow.ts), with the ladder shop (arenaShop.ts, owner 2026-12-23)
-//   the popups       accept, the forfeit vote, Return / Leave, the Leave and the Buy question (arenaPrompt.ts)
+//   the window       Start > Events > Arena 6v6 (arenaWindow.ts), with the ladder shop (arenaShop.ts, owner 2026-12-23), the
+//                    unranked lobbies and the match history (arenaLobbies.ts, arenaHistory.ts, owner 2026-12-26)
+//   the popups       accept, the forfeit vote, Return / Leave, the Leave and the Buy question (arenaPrompt.ts); beside them
+//                    the invitation to a lobby (arenaInvite.ts, owner 2026-12-26), which never takes their place
 //   the team         custom (owner 2026-12-23): the own team at the left, names, HP, kills and deaths (arenaTeam.ts), with the
 //                    open mic's button (arenaVoice.ts)
 //   the skills       custom (owner 2026-12-23): the Arena's own skills, by the AUTO button (arenaSkills.ts): Scout, whose
@@ -18,9 +20,12 @@
 // preload of the arena map when a search starts. It also answers the name colours (`nameColor`) and the speed cap
 // (`speedCapPct`) the world asks for.
 
-import type { ArenaMember, ArenaMessage, ArenaOffer, ArenaPings, ArenaQueue, ArenaState } from '@flyffweb/protocol';
+import type {
+  ArenaHistoryAsk, ArenaLobbyAction, ArenaMember, ArenaMessage, ArenaOffer, ArenaPings, ArenaQueue, ArenaState,
+} from '@flyffweb/protocol';
 import type { UiArt } from '../hud/art';
-import { ArenaPrompt } from './arenaPrompt';
+import { ArenaInvitePopup } from './arenaInvite';
+import { UNRANKED_QUESTIONS, ArenaPrompt } from './arenaPrompt';
 import type { ArenaPromptKind } from './arenaPrompt';
 import { ArenaSkills } from './arenaSkills';
 import { ArenaTeam } from './arenaTeam';
@@ -55,6 +60,12 @@ export interface ArenaHost {
   skill(skill: number): void;
   /** custom (owner 2026-12-23): buys in the ladder shop, at the price shown. */
   buy(item: number, price: number): void;
+  /** custom (owner 2026-12-26): an action with the unranked lobbies (create, join, team, kick, invite, start, list ...). */
+  lobby(action: ArenaLobbyAction): void;
+  /** custom (owner 2026-12-26): asks for a page of the own match history, or for one match. */
+  history(ask: ArenaHistoryAsk): void;
+  /** A job's name, by the class icons of a lobby and of a past match. */
+  jobName(job: number): string;
   item: ArenaShopHost['item'];
   showItem: ArenaShopHost['showItem'];
   /** The task bar carries a shortcut. */
@@ -68,6 +79,7 @@ export interface ArenaHost {
 const ARENA_6V6_TYPES: ReadonlySet<string> = new Set<ArenaMessage['type']>([
   'arenaState', 'arenaVote', 'arenaLock', 'arenaPrompt', 'arenaQueue', 'arenaResult', 'arenaMoving', 'arenaChat', 'arenaTeams',
   'arenaRoster', 'arenaVoice', 'arenaSkill', 'arenaPings', 'arenaLadder',
+  'arenaLobby', 'arenaLobbies', 'arenaInvite', 'arenaLobbyResult', 'arenaHistory', 'arenaHistoryMatch', // custom (owner 2026-12-26)
 ]);
 
 /** One of Arena 6v6's snapshots (not the Guild Siege's own arenaEnter / arenaExit). */
@@ -103,6 +115,8 @@ export class Arena6v6Hud {
   readonly result: HTMLElement;
   readonly window: ArenaWindow;
   readonly prompt: ArenaPrompt;
+  /** custom (owner 2026-12-26): the invitation to a lobby, its own popup beside `prompt`. */
+  readonly invite: ArenaInvitePopup;
   readonly team: ArenaTeam;
   readonly voice: ArenaVoice;
   readonly skills: ArenaSkills;
@@ -170,12 +184,16 @@ export class Arena6v6Hud {
 
     this.prompt = new ArenaPrompt(art, (kind, yes) => this.answer(kind, yes), doc);
     this.window = new ArenaWindow(art, () => this.host.join(), (inMatch) => {
-      if (inMatch) this.prompt.open('leave', 0);
+      if (inMatch) this.openPrompt('leave', 0);
       else this.host.leave();
     }, {
       ask: (offer) => this.askBuy(offer), item: (id) => this.host.item(id), showItem: (item, anchor) => this.host.showItem(item, anchor),
-    }, now, doc);
+    }, { send: (action) => this.host.lobby(action), me: () => this.host.me(), jobName: (job) => this.host.jobName(job) },
+    { ask: (ask) => this.host.history(ask), jobName: (job) => this.host.jobName(job) }, now, doc);
     this.window.onOpen = () => this.host.rank();
+    this.invite = new ArenaInvitePopup(art, (lobbyId, accept) => this.host.lobby({ op: 'inviteAnswer', lobbyId, accept }), doc);
+    // a phone puts every popup at the same spot: the invitation goes under an open accept popup there, not over it
+    this.invite.window.frame.phoneAt = () => this.inviteSpot();
 
     const voice = this.voice = new ArenaVoice({
       openMic: (frame, ended) => this.host.openMic(frame, ended), speaker: () => this.host.speaker(),
@@ -196,9 +214,9 @@ export class Arena6v6Hud {
     return [this.board, this.team.element, this.skills.element, this.result];
   }
 
-  /** The window and the popups. */
+  /** The window and the popups; the invitation before the match's own popup, which so lies over it where they meet. */
   get windowElements(): HTMLElement[] {
-    return [this.window.window.element, this.prompt.window.element];
+    return [this.window.window.element, this.invite.window.element, this.prompt.window.element];
   }
 
   /** The match's phase, 'none' out of one. */
@@ -288,15 +306,53 @@ export class Arena6v6Hud {
         this.draw();
         return;
       case 'arenaVote':
-        this.prompt.open('vote', m.seconds);
+        this.openPrompt('vote', m.seconds);
         return;
       case 'arenaPrompt':
-        if (m.kind === 'close') this.prompt.close();
+        if (m.kind === 'close') {
+          this.prompt.close();
+          if (this.invite.isOpen) this.invite.window.frame.refit(); // back to the phone's usual spot
+        }
         else {
-          if (m.kind === 'accept') this.window.close();
-          this.prompt.open(m.kind, m.seconds);
+          // custom (owner 2026-12-26): a lobby's ready check leaves the window open: when someone declines, the lobby is
+          // still there to look at. A ranked match found closes it as before.
+          if (m.kind === 'accept' && !this.window.lobbies.inLobby) this.window.close();
+          this.openPrompt(m.kind, m.seconds);
+          if (this.invite.isOpen) this.invite.window.frame.refit(); // a phone: the invitation makes room (`inviteSpot`)
         }
         return;
+      // custom (owner 2026-12-26): the unranked lobbies and the match history
+      case 'arenaLobby': {
+        const { type: _type, ...lobby } = m;
+        this.window.lobbies.setLobby(lobby);
+        this.window.draw(); // Join Queue is grey in a lobby
+        return;
+      }
+      case 'arenaLobbies':
+        this.window.lobbies.setList(m.lobbies);
+        return;
+      case 'arenaLobbyResult':
+        this.window.lobbies.result(m);
+        if (m.text !== '') this.host.system(m.text);
+        return;
+      case 'arenaInvite':
+        if (m.lobbyId === 0) this.invite.close();
+        else {
+          const { type: _type, ...invite } = m;
+          this.invite.open(invite);
+          this.prompt.window.frame.raise(); // an open accept popup stays on top (nothing when it is closed)
+        }
+        return;
+      case 'arenaHistory': {
+        const { type: _type, ...page } = m;
+        this.window.history.page(page);
+        return;
+      }
+      case 'arenaHistoryMatch': {
+        const { type: _type, ...match } = m;
+        this.window.history.match(match);
+        return;
+      }
       case 'arenaQueue': {
         const { type: _type, ...queue } = m;
         this.setQueue(queue);
@@ -330,11 +386,24 @@ export class Arena6v6Hud {
     this.skills.frame(this.now(), this.inMatch, this.phase === 'live' && this.ownStatus === 'here');
   }
 
+  /**
+   * custom (owner 2026-12-26): the connection is gone (a drop, a channel move). The World takes a player who logs out of a
+   * waiting lobby, so the lobby, the list, the history shown and an open invitation are forgotten: the next login starts
+   * with no lobby until an ARENA_LOBBY says otherwise.
+   */
+  sessionEnded(): void {
+    this.invite.close();
+    this.window.lobbies.forget();
+    this.window.history.forget();
+    this.window.draw();
+  }
+
   dispose(): void {
     const view = this.doc.defaultView ?? window;
     if (this.resultTimer !== undefined) view.clearTimeout(this.resultTimer);
     if (this.popTimer !== undefined) view.clearTimeout(this.popTimer);
     this.voice.stop();
+    this.invite.dispose();
     this.team.element.remove();
     this.skills.dispose();
     this.prompt.dispose();
@@ -395,8 +464,38 @@ export class Arena6v6Hud {
     this.prompt.open('buy', 0, `Buy ${what} for ${offer.price} Arena Points? It is soul-linked.`);
   }
 
+  /**
+   * Where a phone puts the invitation while the accept popup is open: under it when the screen is high enough, else
+   * beside it (a phone on its side), on the side with more room. Undefined (the phone's usual spot) when the accept
+   * popup is closed.
+   */
+  private inviteSpot(): { x: number; y: number } | undefined {
+    if (!this.prompt.isOpen) return undefined;
+    const element = this.invite.window.frame.element, layer = element.parentElement;
+    if (layer === null) return undefined;
+    const own = element.getBoundingClientRect(), room = layer.getBoundingClientRect();
+    const over = this.prompt.window.frame.element.getBoundingClientRect();
+    const gap = 8;
+    if (over.bottom + gap + own.height <= room.bottom) {
+      return { x: Math.max(0, Math.round((room.width - own.width) / 2)), y: Math.round(over.bottom - room.top + gap) };
+    }
+    const right = room.right - over.right, left = over.left - room.left;
+    const x = right >= left ? Math.min(over.right - room.left + gap, room.width - own.width) : Math.max(0, over.left - room.left - gap - own.width);
+    return { x: Math.round(x), y: Math.round(over.top - room.top) };
+  }
+
   private itemName(id: number): string {
     return this.host.item(id)?.name ?? `Item ${id}`;
+  }
+
+  /**
+   * custom (owner 2026-12-26): a popup with the words of the match it is about. In a lobby (the World says so again after
+   * every channel move, until the match ends or the player leaves it) the match is unranked: no loss, no queue bar.
+   */
+  private openPrompt(kind: ArenaPromptKind, seconds: number): void {
+    const unranked = this.window.lobbies.inLobby ? UNRANKED_QUESTIONS[kind] : undefined;
+    if (unranked !== undefined) this.prompt.open(kind, seconds, unranked);
+    else this.prompt.open(kind, seconds);
   }
 
   private answer(kind: ArenaPromptKind, yes: boolean): void {

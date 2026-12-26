@@ -186,7 +186,7 @@ const MINUS_SIGN = '-';
 const COMBAT_HEADER = { text: 'Combat', name: 'combat', x: 60, y: 278 } as const;
 const COMBAT_TOP = 300;
 const COMBAT_VALUE_X = 105;
-const COMBAT_ROWS: ReadonlyArray<{ name: keyof CombatStats; text: string; title: string }> = [
+const COMBAT_ROWS: ReadonlyArray<{ name: keyof CombatStats | 'moveSpeed'; text: string; title: string }> = [
   {
     name: 'criticalDamage', text: 'Crit. Damage',
     title: 'Extra damage of your critical hits (DST_CRITICAL_BONUS). A critical hit does 1.1 to 1.4 times the damage '
@@ -214,6 +214,12 @@ const COMBAT_ROWS: ReadonlyArray<{ name: keyof CombatStats; text: string; title:
     name: 'blockRange', text: 'Block Range',
     title: 'Chance to block a ranged hit whole (DEX / 8 times your job\'s blocking, plus DST_BLOCK_RANGE), shown against an '
       + 'attacker of your own level and DEX: a stronger one lowers it. Another 6.25% of hits are always cut to a tenth.',
+  },
+  {
+    // custom (owner 2026-12-26): "Add speed on stats window"
+    name: 'moveSpeed', text: 'Move Speed',
+    title: 'How fast you run, compared with a character with no speed bonus (100%). Gear, buffs, pets and mounts count. '
+      + 'A player can have 400% at most.',
   },
 ];
 /** The phone's third column for it, right of the stats: rules, header and rows as the other two columns have them. */
@@ -592,7 +598,7 @@ export class CharacterWindow {
    * `own`'s numbers and the lobby's `entry`. The stats are `GetStr()` and the others (`OwnState.effective()`, the
    * equipment's `adj` in), and the formulas are given the equipment's `adj` (`OwnState.adj`, `equipAdjust`) themselves.
    */
-  update(own: OwnState, entry: CharacterEntry, nowMs = 0): void {
+  update(own: OwnState, entry: CharacterEntry, nowMs = 0, run?: { speed: number; base: number }): void {
     this.own = own;
     this.process();
     const red = (Math.trunc(nowMs / BLINK_MS) & 1) === 1;
@@ -663,6 +669,8 @@ export class CharacterWindow {
     previewed('evasion', String);
     previewed('blockMelee', blockPercent);
     previewed('blockRange', blockPercent);
+    // custom (owner 2026-12-26): the run the player has now (the World's number, with its cap) over the plain run
+    this.show('moveSpeed', run !== undefined && run.base > 0 ? `${Math.round((run.speed / run.base) * 100)}%` : '-');
 
     // the stats (:3244-3286): GetStr() and the others, black as the base, blue above it, red below it
     let color = BLACK;

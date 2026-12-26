@@ -1,4 +1,4 @@
-// custom (owner 2026-12-23): the Arena 6v6 window with its ladder: the rank's tier on the Match tab, the Arena Points and the
+// custom (owner 2026-12-23): the Arena 6v6 window with its ladder: the rank's tier on the Ranked tab (the Match tab until 2026-12-26), the Arena Points and the
 // offers on the Shop tab, an offer's tooltip, and Buy, which asks first. The Start menu has no Arena entry for now, so the
 // window opens from a shortcut on the task bar. Each step leaves a picture in the test's output folder.
 import { expect, test } from '@playwright/test';
@@ -67,7 +67,7 @@ for (const { name, phone, size } of SIZES) {
     const shot = (step: string) => page.screenshot({ path: info.outputPath(`${name}-${step}.png`) });
     const win = page.locator('.hud-arena-window');
 
-    // the Match tab: the tier by the rank
+    // the Ranked tab: the tier by the rank
     await page.keyboard.press('F1');
     await expect(win).toBeVisible(ON_FRAMES);
     await expect.poll(() => sentOf(gateway, PacketType.ARENA_RANK).length, ON_FRAMES).toBe(1);
@@ -76,8 +76,8 @@ for (const { name, phone, size } of SIZES) {
     await shot('1-match');
     expect.soft(await untidy(page)).toEqual([]);
 
-    // the Shop tab: what is bought out or too dear has no Buy
-    await press(win.locator('.hud-tab-title[data-tab="1"]'));
+    // the Shop tab (the last of four since 2026-12-26): what is bought out or too dear has no Buy
+    await press(win.locator('.hud-tab-title[data-tab="3"]'));
     await expect(win.locator('.arena-points')).toHaveText('470 Arena Points');
     await expect(win.locator('.arena-offer img')).toHaveCount(3);
     await expect.poll(() => win.locator('.arena-offer img').evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0)), ON_FRAMES).toBe(true);
