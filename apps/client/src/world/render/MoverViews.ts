@@ -1151,11 +1151,17 @@ export class MoverViews {
    * of a mover the frame does not draw (`cull`), nor of another farther than `within` metres from the camera's focus:
    * a +10 weapon keeps up to 44 effects going, each its own draw, and the town bots' best hold two.
    */
-  heldWeapons(objectId: number, within = Infinity): Array<{ hand: 'right' | 'left'; object: Object3D }> {
+  heldWeapons(objectId: number, within = Infinity): Array<{ hand: 'right' | 'left'; object: Object3D; twin?: true }> {
     const view = this.views.get(objectId);
     if (view === undefined || view.model === null || view.culled) return [];
     if (!view.mover.isSelf && view.rank > within * within) return [];
-    return view.held.flatMap((held) => (held.hand && held.item.parent !== null ? [{ hand: held.hand, object: held.item }] : []));
+    // custom (owner 2026-12-26, element glow revamp): a yoyo's copy too, as the right-hand item it is (`twin`): only its
+    // element glow is for it, the upgrade glow stays on the right yoyo alone as before
+    return view.held.flatMap((held): Array<{ hand: 'right' | 'left'; object: Object3D; twin?: true }> => {
+      if (held.item.parent === null) return [];
+      if (held.hand) return [{ hand: held.hand, object: held.item }];
+      return held.twin ? [{ hand: 'right', object: held.item, twin: true }] : [];
+    });
   }
 
   /**

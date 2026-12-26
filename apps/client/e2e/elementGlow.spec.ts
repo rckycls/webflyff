@@ -57,6 +57,24 @@ test('Others\' Items off: the same sword shows no glow', async ({ page }) => {
   expect((await display(page)).glows).toBe(0);
 });
 
+test('a yoyo with an element glows in both hands', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('flyffweb.gameOptions', JSON.stringify({ graphics: 'custom', resolution: 0, crowd: 0, objectRange: 1 }));
+  });
+  /** II_WEA_YOY_ANGEL (22056), two-handed, +0 with wind at level 4. */
+  const juggler: AddedMover = {
+    ...lead, player: { ...lead.player!, worn: [...FEMALE_VAGRANT, { part: 10, itemId: 22056, flag: 0, option: (4 << 16) | (4 << 24) }] },
+  };
+  const script = createWorldScript({
+    playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE,
+    self: writeAddSelf(SELF_ID, { ...self, player: { ...SELF_PLAYER, own: newVagrantOwn(), equipmentObjectIds: Array(31).fill(NULL_ID) } }),
+    others: [writeAddPlayer(LEAD_ID, juggler)],
+  });
+  await playGateway(page, script);
+  await enterFlaris(page);
+  await expect.poll(async () => (await display(page)).glows, ON_FRAMES).toBe(2);
+});
+
 // the owner's picture (2026-12-26): five players in a row, each a +10 sword with one element at level 10, from close.
 // Run with GLOW_PICTURE=1; it checks nothing the tests above do not.
 test('picture: the five elements side by side', async ({ page }) => {

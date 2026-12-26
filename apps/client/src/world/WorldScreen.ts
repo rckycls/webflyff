@@ -4831,7 +4831,7 @@ export class WorldScreen {
       if (held.length === 0) continue;
       const glowing: GlowingWeapon[] = [];
       const element: ElementWeapon[] = [];
-      for (const { hand, object } of held) {
+      for (const { hand, object, twin } of held) {
         const part = hand === 'right' ? PARTS_RWEAPON : PARTS_LWEAPON;
         // 2026-12-16 (weapon fashion, custom): a fashion shown over the weapon glows in its place
         const over = hand === 'right' ? FASHION_MAIN : FASHION_OFF;
@@ -4853,6 +4853,7 @@ export class WorldScreen {
         // effects (render/elementGlow.ts) in the old glow's place; one without keeps the glow below
         const look = handElementLook(prop, option, shownOver);
         if (look !== null) { element.push({ object, look }); continue; }
+        if (twin) continue; // a yoyo's copy: the upgrade glow is on the right yoyo alone, as before
         const glow = handGlow(prop, option, shownOver);
         if (glow !== null) glowing.push({ object, glow });
       }

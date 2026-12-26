@@ -70,6 +70,10 @@ const SOFT = 0, STONE = 1, STREAK = 2, TONGUE = 3, HALO = 4;
  * and the stones are tested where they are: the halo shows round the weapon, a stone goes behind it.
  */
 const DEPTH_PULL = 0.25;
+/** After the water and the cloud sea (0.25, packages/scene/src/world/water.ts), as the old glow's effects (0.45). */
+const RENDER_ORDER = 0.45;
+/** The most sheen materials kept for the next weapons. */
+const SPARE_MAX = 48;
 
 /** Something left in the world. Speeds in m/s; `size` the diameter in m. */
 interface Mote {
@@ -192,7 +196,7 @@ void main() {
   gl_Position = projectionMatrix * mv;
   if (shape < 0.5 || (shape > 1.5 && shape < 3.5)) {
     vec4 near = projectionMatrix * vec4(mv.xyz * max(0.0, 1.0 - uPull / max(length(mv.xyz), 0.001)), 1.0);
-    gl_Position.z = near.z / near.w * gl_Position.w;
+    if (near.w > 0.0) gl_Position.z = max(near.z / near.w, -0.999) * gl_Position.w; // not past the near plane
   }
 }`;
 
@@ -211,7 +215,7 @@ void main() {
     gl_FragColor = vec4(vColor * k, k * (vShape > 3.5 ? 0.9 : 0.45));
   } else if (vShape < 1.5) {
     float edge = 0.78 + 0.12 * cos(atan(q.y, q.x) * 5.0 + 1.3);
-    float cover = vAlpha * smoothstep(edge, edge - 0.14, r);
+    float cover = vAlpha * (1.0 - smoothstep(edge - 0.14, edge, r));
     if (cover < 0.02) discard;
     float lit = mix(1.15, 0.55, smoothstep(-0.5, 0.6, q.y));
     gl_FragColor = vec4(vColor * lit * cover, cover);
@@ -235,10 +239,25 @@ const a = new Vector3(), at = new Vector3(), head = new Vector3(), next = new Ve
 const tangent = new Vector3(), side = new Vector3(), view = new Vector3(), eye = new Vector3(), drawSize = new Vector2();
 const rand = (from: number, to: number): number => from + (to - from) * Math.random();
 
-/** Whether an object and everything above it is shown. */
-function shown(object: Object3D): boolean {
-  for (let o: Object3D | null = object; o !== null; o = o.parent) if (!o.visible) return false;
-  return true;
+/**
+ * Whether an object is drawn: it and everything above it shown, and in the scene `top` is the top of. A held weapon
+ * keeps its parent (the hand) when its player is taken out of the scene for the frame (`MoverViews.cull`) or its
+ * model is swapped, so its own parent says nothing.
+ */
+function shown(object: Object3D, top: Object3D): boolean {
+  let o = object;
+  for (;;) {
+    if (!o.visible) return false;
+    if (o.parent === null) return o === top;
+    o = o.parent;
+  }
+}
+
+/** The top of the tree an object is in. */
+function topOf(object: Object3D): Object3D {
+  let o = object;
+  while (o.parent !== null) o = o.parent;
+  return o;
 }
 
 /** The weapon's glow lines in its own space (`forces`: the tip then the hilt, and a second pair for a two-ended weapon). */
@@ -267,6 +286,10 @@ export class ElementGlows {
   /** How many motes each weapon has left in the world. */
   private readonly left = new Map<Object3D, number>();
   private readonly root = new Group();
+  /** The scene the glow is in, as of the last `update`. */
+  private top: Object3D = this.root;
+  /** The sheen materials of weapons gone, for the next: with none left in use the shader would be built again. */
+  private readonly spare: ShaderMaterial[] = [];
   private readonly points: Points<BufferGeometry, ShaderMaterial>;
   private readonly ribbons: Mesh<BufferGeometry, MeshBasicMaterial>;
   private pointCount = 0;
@@ -288,6 +311,7 @@ export class ElementGlows {
     this.points = new Points(geometry, material);
     this.points.name = 'element glow points';
     this.points.frustumCulled = false;
+    this.points.renderOrder = RENDER_ORDER;
     this.points.visible = false;
     this.points.onBeforeRender = (renderer) => {
       renderer.getDrawingBufferSize(drawSize);
@@ -309,6 +333,7 @@ export class ElementGlows {
     this.ribbons = new Mesh(strips, new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide }));
     this.ribbons.name = 'element glow ribbons';
     this.ribbons.frustumCulled = false;
+    this.ribbons.renderOrder = RENDER_ORDER;
     this.ribbons.visible = false;
     this.root.add(this.points, this.ribbons);
     scene.add(this.root);
@@ -347,9 +372,10 @@ export class ElementGlows {
     const step = Math.min(Math.max(dt, 0), FRAME_MAX);
     this.time += step;
     const seen = new Set<Object3D>();
+    const top = this.top = topOf(this.root);
     this.placed.length = 0;
     for (const { object, look } of weapons) {
-      if (object.parent === null || !shown(object) || seen.has(object)) continue;
+      if (!shown(object, top) || seen.has(object)) continue;
       seen.add(object);
       let held = this.held.get(object);
       if (held !== undefined && held.look.element !== look.element) { this.drop(held); held = undefined; }
@@ -374,19 +400,21 @@ export class ElementGlows {
       if (!mesh.isMesh || mesh.isSkinnedMesh === true || mesh.geometry.getAttribute('position') === undefined) return;
       const source = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as { map?: Texture | null; alphaTest?: number } | undefined;
       const map = source?.map ?? null;
-      const material = new ShaderMaterial({
-        uniforms: {
-          uColor: { value: new Vector3(colour[0], colour[1], colour[2]) }, uStrength: { value: 0 }, uMap: { value: map },
-          uCut: { value: map === null ? 0 : source?.alphaTest ?? 0 },
-          uFlat: { value: mesh.geometry.getAttribute('normal') === undefined ? 1 : 0 },
-        },
+      const material = this.spare.pop() ?? new ShaderMaterial({
+        uniforms: { uColor: { value: new Vector3() }, uStrength: { value: 0 }, uMap: { value: null }, uCut: { value: 0 }, uFlat: { value: 0 } },
         vertexShader: SHEEN_VERTEX, fragmentShader: SHEEN_FRAGMENT,
         transparent: true, depthWrite: false, side: DoubleSide,
         blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
         polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
       });
+      (material.uniforms.uColor!.value as Vector3).set(colour[0], colour[1], colour[2]);
+      material.uniforms.uStrength!.value = 0;
+      material.uniforms.uMap!.value = map;
+      material.uniforms.uCut!.value = map === null ? 0 : source?.alphaTest ?? 0;
+      material.uniforms.uFlat!.value = mesh.geometry.getAttribute('normal') === undefined ? 1 : 0;
       const shell = new Mesh(mesh.geometry, material);
       shell.name = 'element sheen';
+      shell.renderOrder = RENDER_ORDER;
       shell.matrixAutoUpdate = false;
       shell.matrixWorldAutoUpdate = false;
       shell.frustumCulled = false;
@@ -430,8 +458,10 @@ export class ElementGlows {
   /** Takes a weapon's sheen and what stays on it away; what it left in the world stays. */
   private drop(held: Held): void {
     for (const { shell } of held.shells) {
-      shell.removeFromParent();
-      shell.material.dispose(); // the geometry is the weapon's own
+      shell.removeFromParent(); // the geometry is the weapon's own
+      shell.material.uniforms.uMap!.value = null; // the weapon's texture is not held on to
+      if (this.spare.length < SPARE_MAX) this.spare.push(shell.material);
+      else shell.material.dispose();
     }
     this.held.delete(held.object);
   }
@@ -440,7 +470,7 @@ export class ElementGlows {
   private sheen(held: Held): void {
     const strength = held.look.sheen * (held.look.pulse ? 0.85 + 0.15 * Math.sin(this.time * 2.2) : 1);
     for (const { of, shell } of held.shells) {
-      shell.visible = shown(of);
+      shell.visible = shown(of, this.top);
       shell.matrixWorld.copy(of.matrixWorld);
       shell.material.uniforms.uStrength!.value = strength;
     }
@@ -683,6 +713,8 @@ export class ElementGlows {
     this.motes = [];
     this.left.clear();
     this.root.removeFromParent();
+    for (const material of this.spare) material.dispose();
+    this.spare.length = 0;
     this.points.geometry.dispose();
     this.points.material.dispose();
     this.ribbons.geometry.dispose();

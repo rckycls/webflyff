@@ -267,6 +267,8 @@ export interface HeldModel {
   slot: HeldSlot;
   /** 2026-11-09: the weapon part it is (PARTS_RWEAPON or _LWEAPON, for its glow); null for a shield or a yoyo's copy. */
   hand?: 'right' | 'left' | null;
+  /** custom (owner 2026-12-26, element glow revamp): a yoyo's copy in the left hand: it shows the right-hand item's element glow. */
+  twin?: true;
   /** 2026-12-18 (weapon fashion, custom): a black skin shown, which gives off smoke strands (`isSmokeSkin`). */
   smoke?: true;
 }
@@ -293,7 +295,7 @@ export function heldModels(held: MoverLook['held'], data: GameData): HeldModel[]
     const s = smoke(held.rightModel);
     if (right.kind3 === Ik3.KNUCKLEHAMMER) out.push({ model, slot: 'knuckle', hand: 'right', ...s });
     else if (right.kind3 === Ik3.BOW) out.push({ model, slot: 'left', hand: 'right', ...s });
-    else if (right.kind3 === Ik3.YOYO) out.push({ model, slot: 'right', hand: 'right', ...s }, { model, slot: 'left', hand: null, ...s });
+    else if (right.kind3 === Ik3.YOYO) out.push({ model, slot: 'right', hand: 'right', ...s }, { model, slot: 'left', hand: null, twin: true, ...s });
     else out.push({ model, slot: 'right', hand: 'right', ...s });
   }
   const left = held.left === null ? undefined : data.itemProps.get(held.left);

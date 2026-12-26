@@ -116,6 +116,37 @@ describe('ElementGlows', () => {
     expect(glows.sheens).toBe(0);
   });
 
+  it('a weapon whose player the frame took out of the scene (culled) is not drawn', () => {
+    const { scene, camera, glows } = stage();
+    const { object } = weapon(scene);
+    const holder = new Group();
+    scene.add(holder);
+    holder.add(object);
+    run(glows, camera, [{ object, look: look(5) }], 1);
+    expect(glows.sheens).toBe(1);
+    holder.removeFromParent(); // the weapon keeps its parent, and nothing is hidden
+    glows.update([{ object, look: look(5) }], FRAME, camera);
+    expect(glows.glowing).toBe(0);
+    expect(glows.sheens).toBe(0);
+  });
+
+  it('a sheen\'s material is kept for the next weapon: no new shader each time one comes back', () => {
+    const { scene, camera, glows } = stage();
+    const { object } = weapon(scene);
+    const shellOf = (): Mesh | undefined => {
+      let found: Mesh | undefined;
+      scene.traverse((o) => { if (o.name === 'element sheen') found = o as Mesh; });
+      return found;
+    };
+    glows.update([{ object, look: look(1) }], FRAME, camera);
+    const first = shellOf()!.material;
+    glows.update([], FRAME, camera);
+    expect(shellOf()).toBeUndefined();
+    glows.update([{ object, look: look(2) }], FRAME, camera);
+    expect(shellOf()!.material).toBe(first);
+    expect(shellOf()!.renderOrder).toBeGreaterThan(0.25); // after the water (0.25), as the old glow
+  });
+
   it('a new element on the same object: nothing of the old one\'s attached effects', () => {
     const { scene, camera, glows } = stage();
     const { object } = weapon(scene);

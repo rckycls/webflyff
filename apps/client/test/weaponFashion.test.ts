@@ -72,7 +72,7 @@ describe('what is drawn', () => {
   });
   it('a yoyo fashion is in both hands, a shield fashion on the forearm, a second sword\'s in the left hand', () => {
     expect(heldModels(look([R, YOYO], [MAIN, FAS_YOY]).held, data)).toEqual([
-      { model: `models/fashion${FAS_YOY}.glb`, slot: 'right', hand: 'right' }, { model: `models/fashion${FAS_YOY}.glb`, slot: 'left', hand: null },
+      { model: `models/fashion${FAS_YOY}.glb`, slot: 'right', hand: 'right' }, { model: `models/fashion${FAS_YOY}.glb`, slot: 'left', hand: null, twin: true },
     ]);
     expect(heldModels(look([R, SWORD], [SH, SHIELD], [OFF, FAS_SHI]).held, data)).toEqual([
       { model: 'models/sword.glb', slot: 'right', hand: 'right' }, { model: `models/fashion${FAS_SHI}.glb`, slot: 'shield', hand: null },
