@@ -106,6 +106,16 @@ describe('ElementGlows', () => {
     expect(glows.ribbonsOf(object)).toBe(0);
   });
 
+  it('a hidden weapon (a player the frame does not draw) is not drawn', () => {
+    const { scene, camera, glows } = stage();
+    const { object } = weapon(scene);
+    run(glows, camera, [{ object, look: look(5) }], 1);
+    object.visible = false;
+    glows.update([{ object, look: look(5) }], FRAME, camera);
+    expect(glows.glowing).toBe(0);
+    expect(glows.sheens).toBe(0);
+  });
+
   it('a new element on the same object: nothing of the old one\'s attached effects', () => {
     const { scene, camera, glows } = stage();
     const { object } = weapon(scene);

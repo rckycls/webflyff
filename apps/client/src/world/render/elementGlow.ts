@@ -312,6 +312,7 @@ export class ElementGlows {
 
   /**
    * Once a drawn frame, `dt` seconds after the last: the element weapons held and drawn now. A weapon out of the scene, or
+   * hidden, or
    * not among them any more, loses its sheen and what stays on it at once; what it left in the world fades on its own.
    */
   update(weapons: Iterable<ElementWeapon>, dt: number, camera: Camera): void {
@@ -320,7 +321,7 @@ export class ElementGlows {
     const seen = new Set<Object3D>();
     this.placed.length = 0;
     for (const { object, look } of weapons) {
-      if (object.parent === null || seen.has(object)) continue;
+      if (object.parent === null || !shown(object) || seen.has(object)) continue;
       seen.add(object);
       let held = this.held.get(object);
       if (held !== undefined && held.look.element !== look.element) { this.drop(held); held = undefined; }
