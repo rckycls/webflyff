@@ -60,10 +60,23 @@ describe('handElementLook', () => {
     expect(handElementLook(sword, fire, undefined)).toEqual({ element: 1, step: 4, sheen: 0.3, pulse: true });
   });
 
-  it('a skin shown over the weapon gives its fixed look, and the weapon\'s own option nothing', () => {
-    expect(handElementLook(sword, fire, skin)).toEqual({ element: 2, step: 3, sheen: 1, pulse: false });
-    // a skin with no fixed glow hides the weapon's element
-    expect(handElementLook(sword, fire, { ...skin, referTarget2: 0 })).toBeNull();
+  // owner 2026-12-26: the weapon's glow goes over to the skin worn on it
+  it('a skin with no glow of its own shows the weapon\'s element look', () => {
+    expect(handElementLook(sword, fire, { ...skin, referTarget2: 0 })).toEqual({ element: 1, step: 4, sheen: 0.3, pulse: true });
+  });
+
+  it('a skin with a fixed glow: the weapon\'s element wins, the higher upgrade of the two sets the sheen', () => {
+    // fire 10 at +3 under a water 7, +10 skin: fire 10, at the skin's +10
+    expect(handElementLook(sword, fire, skin)).toEqual({ element: 1, step: 4, sheen: 1, pulse: true });
+    // an Ultimate-style skin (100010): the sheen at its fullest
+    expect(handElementLook(sword, fire, { ...skin, referTarget2: 100010 })).toEqual({ element: 1, step: 4, sheen: 1, pulse: true });
+    // an Ultimate weapon under a plain skin stays at its fullest
+    expect(handElementLook({ ...sword, referStat1: 2 }, fire, { ...skin, referTarget2: 0 })!.sheen).toBe(1);
+  });
+
+  it('a weapon with no element under a skin with a fixed element: the skin\'s element', () => {
+    expect(handElementLook(sword, { upgrade: 3, element: 0, elementLevel: 0 }, skin)).toEqual({ element: 2, step: 3, sheen: 1, pulse: false });
+    expect(handElementLook(sword, { upgrade: 3, element: 0, elementLevel: 0 }, { ...skin, referTarget2: 0 })).toBeNull();
   });
 
   it('a skin for another weapon type is not shown: the weapon\'s own look', () => {

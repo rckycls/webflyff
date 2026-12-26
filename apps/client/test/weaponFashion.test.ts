@@ -153,9 +153,13 @@ describe('the boxes', () => {
 describe('the glow of a hand', () => {
   const plus10 = { upgrade: 10, element: 0, elementLevel: 0 }, plain = { upgrade: 0, element: 0, elementLevel: 0 };
   const glowing = fashion(FAS_SWO, 2, MAIN, { referTarget2: 100010 });
-  it('is the fashion\'s: none over a +10 sword when it has none, the Ultimate +10 over a plain one when it has that', () => {
-    expect(handGlow(prop(SWORD), plus10, prop(FAS_SWO))).toBeNull();
+  // owner 2026-12-26: the weapon's glow goes over to the fashion worn on it; the fashion's own glow never makes it less
+  it('goes over to the fashion: a +10 sword\'s under one with none, the Ultimate +10 of one that has it over a plain sword', () => {
+    expect(handGlow(prop(SWORD), plus10, prop(FAS_SWO))).toEqual(glowOf(prop(SWORD), plus10));
+    expect(handGlow(prop(SWORD), plain, prop(FAS_SWO))).toBeNull();
     expect(handGlow(prop(SWORD), plain, glowing)).toEqual(glowOf({ referStat1: 2 }, plus10));
+    // a +7 sword under the Ultimate +10 fashion keeps the fashion's stronger glow
+    expect(handGlow(prop(SWORD), { upgrade: 7, element: 0, elementLevel: 0 }, glowing)).toEqual(glowOf({ referStat1: 2 }, plus10));
   });
   it('is not an expired fashion\'s, which is not drawn either', () => {
     const props = new Map([[FAS_SWO, glowing]]);

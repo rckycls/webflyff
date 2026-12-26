@@ -4833,7 +4833,8 @@ export class WorldScreen {
       const element: ElementWeapon[] = [];
       for (const { hand, object, twin } of held) {
         const part = hand === 'right' ? PARTS_RWEAPON : PARTS_LWEAPON;
-        // 2026-12-16 (weapon fashion, custom): a fashion shown over the weapon glows in its place
+        // 2026-12-16 (weapon fashion, custom): a fashion shown over the weapon glows in its place; owner 2026-12-26: with
+        // the weapon's own glow, which goes over to the fashion (`handGlow`, `handElementLook`)
         const over = hand === 'right' ? FASHION_MAIN : FASHION_OFF;
         let itemId: number | undefined, fashion: { itemId: number; flag?: number } | undefined, option: WeaponOption;
         if (mover.isSelf) {

@@ -56,25 +56,46 @@ export function fashionIn(worn: { itemId: number; flag?: number } | undefined, p
   return worn === undefined || ((worn.flag ?? 0) & 0x01) !== 0 ? undefined : props.get(worn.itemId);
 }
 
-/** The glow of the weapon in a hand: its own, or that of the fashion shown over it and nothing else. */
+/**
+ * custom (owner 2026-12-26: "the glow effects transfer to the weapon skin"): what a weapon glows by with the fashion
+ * `shown` over it. Until then the glow was the fashion's fixed one and nothing else. Now the weapon's own goes over to
+ * the fashion, and the fashion's fixed glow never makes it less:
+ * - the element and its level are the weapon's; the fashion's fixed ones only for a weapon with no element;
+ * - the upgrade is the higher of the two;
+ * - the Ultimate style is on when the weapon is an Ultimate one or the fashion has it.
+ */
+function glowUnder(real: WebItemProp, option: WeaponOption, shown: WebItemProp): { prop: Pick<WebItemProp, 'referStat1'>; option: WeaponOption } {
+  const fixed = fashionGlow(shown);
+  const own = option.element >= 1 && option.element <= 5 && option.elementLevel >= 1;
+  return {
+    prop: { referStat1: fixed.referStat1 === 2 ? 2 : real.referStat1 },
+    option: {
+      upgrade: Math.max(option.upgrade, fixed.option.upgrade),
+      element: own ? option.element : fixed.option.element,
+      elementLevel: own ? option.elementLevel : fixed.option.elementLevel,
+    },
+  };
+}
+
+/** The glow of the weapon in a hand: its own, which a fashion shown over it takes over (`glowUnder`). */
 export function handGlow(real: WebItemProp | undefined, option: WeaponOption, fashion: WebItemProp | undefined): Glow | null {
   if (real === undefined) return null;
   const shown = shownFashion(real, fashion);
   if (shown === undefined) return glowOf(real, option);
-  const fixed = fashionGlow(shown);
-  return glowOf({ referStat1: fixed.referStat1 }, fixed.option);
+  const under = glowUnder(real, option, shown);
+  return glowOf(under.prop, under.option);
 }
 
 /**
  * custom (owner 2026-12-26, element glow revamp): the element look of the weapon in a hand, by the rule of `handGlow`: its
- * own, or that of the fashion shown over it and nothing else. A hand with a look shows it in place of its `handGlow`.
+ * own, which a fashion shown over it takes over (`glowUnder`). A hand with a look shows it in place of its `handGlow`.
  */
 export function handElementLook(real: WebItemProp | undefined, option: WeaponOption, fashion: WebItemProp | undefined): ElementLook | null {
   if (real === undefined) return null;
   const shown = shownFashion(real, fashion);
   if (shown === undefined) return elementLook(real, option);
-  const fixed = fashionGlow(shown);
-  return elementLook({ referStat1: fixed.referStat1 }, fixed.option);
+  const under = glowUnder(real, option, shown);
+  return elementLook(under.prop, under.option);
 }
 
 /** The boxes of both equipment windows: in the lower corners of the character's picture, the only free room there. */

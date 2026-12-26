@@ -57,6 +57,24 @@ test('Others\' Items off: the same sword shows no glow', async ({ page }) => {
   expect((await display(page)).glows).toBe(0);
 });
 
+test('owner 2026-12-26: a fire sword under a weapon skin with no glow of its own glows on the skin', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('flyffweb.gameOptions', JSON.stringify({ graphics: 'custom', resolution: 0, crowd: 0, objectRange: 1 }));
+  });
+  /** Weapon Fashion: Black Sword (20766) in the main fashion place (17) over the fire sword. */
+  const skinned: AddedMover = {
+    ...lead, player: { ...lead.player!, worn: [...lead.player!.worn, { part: 17, itemId: 20766, flag: 0 }] },
+  };
+  const script = createWorldScript({
+    playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE,
+    self: writeAddSelf(SELF_ID, { ...self, player: { ...SELF_PLAYER, own: newVagrantOwn(), equipmentObjectIds: Array(31).fill(NULL_ID) } }),
+    others: [writeAddPlayer(LEAD_ID, skinned)],
+  });
+  await playGateway(page, script);
+  await enterFlaris(page);
+  await expect.poll(async () => (await display(page)).glows, ON_FRAMES).toBe(1);
+});
+
 test('a yoyo with an element glows in both hands', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('flyffweb.gameOptions', JSON.stringify({ graphics: 'custom', resolution: 0, crowd: 0, objectRange: 1 }));
@@ -87,7 +105,10 @@ test('picture: the five elements side by side', async ({ page }) => {
     ...lead, objectId: LEAD_ID + element, pos: [6968 + ROW_X[i]!, groundAt(6968 + ROW_X[i]!, 3325.8), 3325.8], angle: 180,
     player: {
       ...lead.player!, name: ['Fire', 'Water', 'Electricity', 'Wind', 'Earth'][i]!, playerId: 70010 + element,
-      worn: [...FEMALE_VAGRANT, { part: 10, itemId: Number(process.env.GLOW_ITEM ?? SWORD), flag: 0, option: 10 | (element << 16) | (10 << 24) }],
+      worn: [
+        ...FEMALE_VAGRANT, { part: 10, itemId: Number(process.env.GLOW_ITEM ?? SWORD), flag: 0, option: 10 | (element << 16) | (10 << 24) },
+        ...(process.env.GLOW_SKIN === undefined ? [] : [{ part: 17, itemId: Number(process.env.GLOW_SKIN), flag: 0 }]), // a skin over each
+      ],
     },
   }));
   const script = createWorldScript({
