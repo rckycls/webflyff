@@ -5,6 +5,8 @@
 import type { WebItemProp } from '@flyffweb/formats';
 import type { Glow, WeaponOption } from '../render/weaponGlow';
 import { glowOf } from '../render/weaponGlow';
+import type { ElementLook } from '../render/elementGlowRules';
+import { elementLook } from '../render/elementGlowRules';
 
 /** The body places: `PARTS_HAND2` over the right hand's weapon, `PARTS_FOOT2` over the left one or the shield. */
 export const FASHION_MAIN = 17;
@@ -61,6 +63,18 @@ export function handGlow(real: WebItemProp | undefined, option: WeaponOption, fa
   if (shown === undefined) return glowOf(real, option);
   const fixed = fashionGlow(shown);
   return glowOf({ referStat1: fixed.referStat1 }, fixed.option);
+}
+
+/**
+ * custom (owner 2026-12-26, element glow revamp): the element look of the weapon in a hand, by the rule of `handGlow`: its
+ * own, or that of the fashion shown over it and nothing else. A hand with a look shows it in place of its `handGlow`.
+ */
+export function handElementLook(real: WebItemProp | undefined, option: WeaponOption, fashion: WebItemProp | undefined): ElementLook | null {
+  if (real === undefined) return null;
+  const shown = shownFashion(real, fashion);
+  if (shown === undefined) return elementLook(real, option);
+  const fixed = fashionGlow(shown);
+  return elementLook({ referStat1: fixed.referStat1 }, fixed.option);
 }
 
 /** The boxes of both equipment windows: in the lower corners of the character's picture, the only free room there. */
