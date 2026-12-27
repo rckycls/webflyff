@@ -331,6 +331,8 @@ function readUsage(b: Record<string, unknown>): { usedMin: number; limitMin: num
 
 export class VipApi {
   private csrf = '';
+  /** 2026-12-27 (owner bug): the `play` of the last login or session answer: the Auto Play token of that account ('' from an older web service). */
+  private play = '';
 
   constructor(private readonly fetchFn: typeof fetch, private readonly newId: () => string = () => crypto.randomUUID()) {}
 
@@ -345,17 +347,18 @@ export class VipApi {
     return { ok: true, value: read(await bodyOf(response)) };
   }
 
-  private post<T>(url: string, body: unknown, read: (body: Record<string, unknown>) => T): Promise<Answer<T>> {
+  private post<T>(url: string, body: unknown, read: (body: Record<string, unknown>) => T, headers: Record<string, string> = {}): Promise<Answer<T>> {
     return this.call(url, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Site-Token': this.csrf }, body: JSON.stringify(body),
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Site-Token': this.csrf, ...headers }, body: JSON.stringify(body),
     }, read);
   }
 
   /** The logged-in account, or `undefined` (also keeps the session's token for the POSTs). */
   async session(): Promise<string | undefined> {
-    const answer = await this.call('/api/account/session', {}, (b) => ({ account: String(b.account ?? ''), csrf: String(b.csrf ?? '') }));
+    const answer = await this.call('/api/account/session', {}, (b) => ({ account: String(b.account ?? ''), csrf: String(b.csrf ?? ''), play: String(b.play ?? '') }));
     if (!answer.ok) return undefined;
     this.csrf = answer.value.csrf;
+    this.play = answer.value.play;
     return answer.value.account;
   }
 
@@ -364,21 +367,34 @@ export class VipApi {
   }
 
   async login(account: string, password: string): Promise<Answer<string>> {
-    const answer = await this.post('/api/account/login', { account, password }, (b) => ({ account: String(b.account ?? ''), csrf: String(b.csrf ?? '') }));
+    const answer = await this.post('/api/account/login', { account, password }, (b) => ({ account: String(b.account ?? ''), csrf: String(b.csrf ?? ''), play: String(b.play ?? '') }));
     if (!answer.ok) return answer;
     this.csrf = answer.value.csrf;
+    this.play = answer.value.play;
     return { ok: true, value: answer.value.account };
   }
 
-  /** custom (owner 2026-11-17): Auto Play's weekly hours of the session's account, or null (no session, off, unreachable). */
-  async autoPlayStatus(): Promise<{ usedMin: number; limitMin: number | null; resetsAt: string; bonusMin: number } | null> {
-    const answer = await this.call('/api/autoplay', {}, readUsage);
+  /**
+   * 2026-12-27 (owner bug, "APT Capsule not reflecting to autoplay window"): the Auto Play token of the account the last
+   * login or session answer was for; '' before one, or from an older web service. The game keeps it for its tab
+   * (world/autoplay/usageLimit.ts): the cookie is the whole browser's, and may be another tab's account or gone.
+   */
+  playToken(): string {
+    return this.play;
+  }
+
+  /**
+   * custom (owner 2026-11-17): Auto Play's weekly hours, or null (no session, off, unreachable). 2026-12-27: of `token`'s
+   * account (a tab's own play token); without one, of the cookie's session, as an older web service knows it.
+   */
+  async autoPlayStatus(token = ''): Promise<{ usedMin: number; limitMin: number | null; resetsAt: string; bonusMin: number } | null> {
+    const answer = await this.call('/api/autoplay', token === '' ? {} : { headers: { 'X-Play-Token': token } }, readUsage);
     return answer.ok ? answer.value : null;
   }
 
   /** custom (owner 2026-11-17): one running minute of Auto Play; the new count, or null. */
-  async autoPlayTick(ms: number): Promise<{ usedMin: number; limitMin: number | null; resetsAt: string; bonusMin: number } | null> {
-    const answer = await this.post('/api/autoplay/tick', { ms: Math.round(ms) }, readUsage);
+  async autoPlayTick(ms: number, token = ''): Promise<{ usedMin: number; limitMin: number | null; resetsAt: string; bonusMin: number } | null> {
+    const answer = await this.post('/api/autoplay/tick', { ms: Math.round(ms) }, readUsage, token === '' ? {} : { 'X-Play-Token': token });
     return answer.ok ? answer.value : null;
   }
 

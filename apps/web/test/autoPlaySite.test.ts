@@ -19,6 +19,7 @@ import { SignUpBook } from '../src/signUpBook';
 import { StatusCache } from '../src/status';
 import { TicketBook } from '../src/ticket';
 import { AutoPlayUsage } from '../src/vip/autoPlayUsage';
+import { PlayTokens } from '../src/vip/playToken';
 import { siteVipRoutes } from '../src/vip/siteVip';
 import { VipFiles } from '../src/vip/vipFiles';
 import { testConfig } from './support/adminDeps';
@@ -44,6 +45,7 @@ async function start(options: { autoPlay?: boolean } = {}) {
   const memory = new MemoryVipStore([
     { account: 'tester1', passwordHash: hashPassword('password-one') },
     { account: 'tester2', passwordHash: hashPassword('password-two') },
+    { account: 'tester3', passwordHash: hashPassword('password-three') },
   ], clock);
   const view = siteView(memory);
   // tester2 is VIP4 (no limit); everyone else normal
@@ -57,6 +59,7 @@ async function start(options: { autoPlay?: boolean } = {}) {
     sessions: new SessionBook(clock, 60 * 60_000, 12 * 3_600_000),
     loginFailsByAddress: new HourlyLimit(10, clock), loginFailsByAccount: new HourlyLimit(10, clock), loginsByAccount: new HourlyLimit(20, clock), requestsByAccount: new HourlyLimit(6, clock),
     ...(options.autoPlay === false ? {} : { autoPlay: new AutoPlayUsage(path.join(dir, 'autoplay-usage.json'), clock) }),
+    playTokens: new PlayTokens(testConfig.ticketSecret, clock),
   });
   const server = createWebServer({
     config: testConfig, store: accountStore, log, refusals: new RefusalLog(log),
@@ -94,17 +97,19 @@ function call(port: number, method: string, url: string, headers: Record<string,
 const post = (port: number, url: string, body: unknown, headers: Record<string, string> = {}) =>
   call(port, 'POST', url, { 'Content-Type': 'application/json', Origin: ORIGIN, ...headers }, JSON.stringify(body));
 
-/** Logs in and returns the headers a POST needs (the cookie and the CSRF token). */
-async function session(port: number, account = 'tester1', password = 'password-one'): Promise<Record<string, string>> {
+/** Logs in and returns the headers a POST needs (the cookie and the CSRF token), and `play`, the tab's own Auto Play token. */
+async function session(port: number, account = 'tester1', password = 'password-one'): Promise<Record<string, string> & { play: string }> {
   return new Promise((resolve, reject) => {
     const req = httpRequest({ host: '127.0.0.1', port, method: 'POST', path: '/api/account/login',
       headers: { 'Content-Type': 'application/json', Origin: ORIGIN } }, (res) => {
       const chunks: Buffer[] = [];
       res.on('data', (chunk: Buffer) => chunks.push(chunk));
       res.on('end', () => {
-        const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { csrf: string };
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { csrf: string; play?: string };
         const cookie = String(res.headers['set-cookie']).split(';')[0]!;
-        resolve({ Cookie: cookie, 'X-Site-Token': body.csrf });
+        const headers = { Cookie: cookie, 'X-Site-Token': body.csrf };
+        // `play` is no header: it is not sent by spreading this
+        resolve(Object.defineProperty(headers, 'play', { value: body.play ?? '', enumerable: false }) as unknown as Record<string, string> & { play: string });
       });
     });
     req.on('error', reject);
@@ -153,4 +158,45 @@ it('a tick carries the running time: two 30 s parts make one minute (owner bug 2
   expect((await post(port, '/api/autoplay/tick', { ms: 30_000 }, headers)).body.usedMin).toBe(0);
   later(30_000);
   expect((await post(port, '/api/autoplay/tick', { ms: 30_000 }, headers)).body.usedMin).toBe(1);
+});
+
+// owner bug 2026-12-27 ("APT Capsule not reflecting to autoplay window"): the site's cookie is one for the whole browser,
+// so with two accounts in two tabs a tab was shown the other account's hours, and its own ticks were refused
+it('two accounts in one browser: each tab\'s own token answers its own account, whatever the cookie says', async () => {
+  const { port, later } = await start();
+  const first = await session(port);
+  expect(first.play).not.toBe('');
+  expect((await post(port, '/api/autoplay/tick', {}, { 'X-Play-Token': first.play })).body.usedMin).toBe(1);
+  const third = await session(port, 'tester3', 'password-three'); // the other tab logs in: the browser's cookie is now its
+  later(60_000);
+  // the first tab: the other account's cookie, its own token, and no CSRF token of that session
+  expect((await call(port, 'GET', '/api/autoplay', { Cookie: third.Cookie!, 'X-Play-Token': first.play })).body.usedMin).toBe(1);
+  expect((await post(port, '/api/autoplay/tick', {}, { Cookie: third.Cookie!, 'X-Play-Token': first.play })).body.usedMin).toBe(2);
+  expect((await call(port, 'GET', '/api/autoplay', { Cookie: third.Cookie!, 'X-Play-Token': third.play })).body.usedMin).toBe(0);
+});
+
+it('the token outlives the site session (12 hours at most): the hours still answer and count', async () => {
+  const { port, later } = await start();
+  const headers = await session(port);
+  later(13 * 3_600_000);
+  expect((await call(port, 'GET', '/api/autoplay', { Cookie: headers.Cookie! })).status).toBe(401);
+  expect((await call(port, 'GET', '/api/autoplay', { 'X-Play-Token': headers.play })).body).toMatchObject({ usedMin: 0, limitMin: 840 });
+  expect((await post(port, '/api/autoplay/tick', {}, { 'X-Play-Token': headers.play })).body.usedMin).toBe(1);
+});
+
+it('a token that is not good: 401, never the cookie\'s account; a token tick still needs the site\'s Origin and JSON', async () => {
+  const { port } = await start();
+  const headers = await session(port);
+  expect((await call(port, 'GET', '/api/autoplay', { Cookie: headers.Cookie!, 'X-Play-Token': 'nope' })).status).toBe(401);
+  expect((await post(port, '/api/autoplay/tick', {}, { ...headers, 'X-Play-Token': `${headers.play}x` })).status).toBe(401);
+  expect((await post(port, '/api/autoplay/tick', {}, { 'X-Play-Token': headers.play, Origin: 'https://elsewhere.example' })).status).toBe(403);
+  expect((await call(port, 'POST', '/api/autoplay/tick', { 'X-Play-Token': headers.play, Origin: ORIGIN, 'Content-Type': 'text/plain' }, '{}')).status).toBe(415);
+});
+
+it('the session answer carries a token of the session\'s account too (a reloaded game tab)', async () => {
+  const { port } = await start();
+  const headers = await session(port);
+  const answer = await call(port, 'GET', '/api/account/session', { Cookie: headers.Cookie! });
+  expect(answer.body.account).toBe('tester1');
+  expect((await post(port, '/api/autoplay/tick', {}, { 'X-Play-Token': answer.body.play })).body.usedMin).toBe(1);
 });

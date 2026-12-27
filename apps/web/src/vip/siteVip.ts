@@ -11,7 +11,9 @@
 // - `GET /api/vip/receipt/<id>`: the receipt of one of the player's own requests.
 // - custom (owner 2026-11-17): `GET /api/autoplay` and `POST /api/autoplay/tick`: Auto Play's weekly hours of the
 //   session's account, `{usedMin, limitMin, resetsAt}` (limitMin null: no limit), by its live VIP level
-//   (vip/autoPlayUsage.ts); `{error: 'off'}` (404) without the usage book.
+//   (vip/autoPlayUsage.ts); `{error: 'off'}` (404) without the usage book. 2026-12-27 (owner bug): with an
+//   `X-Play-Token` header (vip/playToken.ts; the login and the session answer hand it out as `play`) they are that
+//   token's account's, whatever the cookie says: a game tab's hours are its own account's.
 // - 2026-11-26 (GTOP100 daily vote): `POST /api/vote/status` and `POST /api/vote/claim` on the session (vote/siteVote.ts).
 //
 // Every POST: Origin = siteOrigin (403), JSON (415), a size limit (413). Every POST but login: a live session from the
@@ -38,6 +40,8 @@ import type { Logger } from '../log';
 import { readBody } from '../server';
 import { limitMinutes } from './autoPlayUsage';
 import type { AutoPlayUsage, UsageStatus } from './autoPlayUsage';
+import { PLAY_TOKEN_HEADER } from './playToken';
+import type { PlayTokens } from './playToken';
 import { MAX_IMAGE_BODY_BYTES, readImageField } from './images';
 import type { VipConfig } from './vipConfig';
 import type { VipFiles } from './vipFiles';
@@ -64,6 +68,8 @@ export interface SiteVipDeps {
   log: Logger;
   /** custom (owner 2026-11-17): Auto Play's weekly hours; absent: the routes answer off. */
   autoPlay?: AutoPlayUsage;
+  /** 2026-12-27 (owner bug): the game tabs' own tokens for the Auto Play routes (vip/playToken.ts); absent: only the cookie's session. */
+  playTokens?: PlayTokens;
   /** 2026-11-20 (redeem codes): `/api/codes/*` on the session (codes/siteCodes.ts); absent: they answer 503 off. */
   codes?: CodeRoutes;
   /** 2026-11-26 (GTOP100 daily vote): `/api/vote/status|claim` on the session (vote/siteVote.ts); absent: 503 off. */
@@ -181,6 +187,13 @@ export function siteVipRoutes(deps: SiteVipDeps): (req: IncomingMessage, res: Se
     resetsAt: new Date(status.resetsAt).toISOString(),
   });
   const limitOf = async (account: string): Promise<number | null> => limitMinutes(await vipLevelOf(account));
+  // 2026-12-27 (owner bug): `play`, the game tab's own token for the Auto Play routes, in the login's and the session's answer
+  const withPlay = (account: string): { play?: string } => (deps.playTokens === undefined ? {} : { play: deps.playTokens.issue(account) });
+  /** The token an Auto Play call came with, or `undefined` for a call on the cookie's session (an older game). */
+  const playTokenOf = (req: IncomingMessage): string | undefined => {
+    const token = req.headers[PLAY_TOKEN_HEADER];
+    return typeof token === 'string' && token !== '' ? token : undefined;
+  };
 
   const login = async (req: IncomingMessage, res: ServerResponse, address: string): Promise<void> => {
     if (req.headers.origin !== config.siteOrigin) return refuseUnread(req, res, 403, { error: 'forbidden' });
@@ -215,7 +228,7 @@ export function siteVipRoutes(deps: SiteVipDeps): (req: IncomingMessage, res: Se
     deps.loginsByAccount.add(account);
     const session = sessions.create(found.account);
     log.info(`vip ${address} ${logWord(found.account)} login ok`);
-    send(res, 200, { account: session.user, csrf: session.csrf }, {
+    send(res, 200, { account: session.user, csrf: session.csrf, ...withPlay(session.user) }, {
       'Set-Cookie': `${SITE_COOKIE}=${session.id}; Secure; HttpOnly; SameSite=Strict; Path=/`,
     });
   };
@@ -288,7 +301,7 @@ export function siteVipRoutes(deps: SiteVipDeps): (req: IncomingMessage, res: Se
       if (path === '/api/account/session') {
         const session = sessionOf(req);
         if (session === undefined) send(res, 401, { error: 'session' });
-        else send(res, 200, { account: session.user, csrf: session.csrf });
+        else send(res, 200, { account: session.user, csrf: session.csrf, ...withPlay(session.user) });
         return true;
       }
       if (path === '/api/vip') {
@@ -321,10 +334,12 @@ export function siteVipRoutes(deps: SiteVipDeps): (req: IncomingMessage, res: Se
         return true;
       }
       if (path === '/api/autoplay') {
-        const session = sessionOf(req);
+        // 2026-12-27: a token's account, never the cookie's when a token came (a bad one is no session)
+        const token = playTokenOf(req);
+        const account = token === undefined ? sessionOf(req)?.user : deps.playTokens?.read(token);
         if (deps.autoPlay === undefined) send(res, 404, { error: 'off' });
-        else if (session === undefined) send(res, 401, { error: 'session' });
-        else send(res, 200, usageAnswer(deps.autoPlay.status(session.user), await limitOf(session.user)));
+        else if (account === undefined) send(res, 401, { error: 'session' });
+        else send(res, 200, usageAnswer(deps.autoPlay.status(account), await limitOf(account)));
         return true;
       }
       if (path.startsWith('/api/vip/receipt/')) {
@@ -409,8 +424,15 @@ export function siteVipRoutes(deps: SiteVipDeps): (req: IncomingMessage, res: Se
       return deps.quiz(req, res, path, address, session.user);
     }
     if (path === '/api/autoplay/tick') {
-      const session = postSession(req, res);
-      if (session === undefined) return true;
+      // 2026-12-27: with a token the tick is its account's (the site's Origin and JSON as for every POST; the token
+      // stands for the cookie and its CSRF token: another site cannot send the header); else the cookie's session
+      const token = playTokenOf(req);
+      let account: string | undefined;
+      if (token === undefined) account = postSession(req, res)?.user;
+      else if (req.headers.origin !== config.siteOrigin) refuseUnread(req, res, 403, { error: 'forbidden' });
+      else if (req.headers['content-type']?.toLowerCase().startsWith('application/json') !== true) refuseUnread(req, res, 415, { error: 'type' });
+      else if ((account = deps.playTokens?.read(token)) === undefined) refuseUnread(req, res, 401, { error: 'session' });
+      if (account === undefined) return true;
       if (deps.autoPlay === undefined) {
         send(res, 404, { error: 'off' });
         return true;
@@ -418,8 +440,8 @@ export function siteVipRoutes(deps: SiteVipDeps): (req: IncomingMessage, res: Se
       // 2026-11-18: `{ms}`, the running time the game measured since its last tick
       const { body: raw, whole } = await readBody(req, TICK_BODY_LIMIT);
       const ms = whole ? parseObject(raw)?.ms : undefined;
-      const limitMin = await limitOf(session.user);
-      send(res, 200, usageAnswer(deps.autoPlay.tick(session.user, typeof ms === 'number' ? ms : undefined, limitMin === null ? null : limitMin * 60_000), limitMin));
+      const limitMin = await limitOf(account);
+      send(res, 200, usageAnswer(deps.autoPlay.tick(account, typeof ms === 'number' ? ms : undefined, limitMin === null ? null : limitMin * 60_000), limitMin));
       return true;
     }
     return false;

@@ -135,3 +135,30 @@ it.each(['nothing', 'limit', 'no_character', 'character', 'too_many', 'off'] as 
   const api = new VipApi((async () => json(409, { error })) as unknown as typeof fetch);
   await expect(api.inviteClaim('friend', 42, 'r1')).resolves.toEqual({ ok: false, error });
 });
+
+// owner bug 2026-12-27: Auto Play's hours on the tab's own token (the login's and the session's `play`), not the cookie
+it('keeps the play token of the login and of the session answer, and sends it with the Auto Play calls', async () => {
+  const usage = { usedMin: 3, limitMin: 840, bonusMin: 120, resetsAt: 'r' };
+  const fetchFn = vi.fn(async (url: string, _init?: RequestInit) => (
+    url === '/api/account/login' ? json(200, { account: 'tester1', csrf: 'tok', play: 'play-1' })
+      : url === '/api/account/session' ? json(200, { account: 'tester1', csrf: 'tok', play: 'play-2' })
+        : json(200, usage)));
+  const api = new VipApi(fetchFn as unknown as typeof fetch);
+  expect(api.playToken()).toBe('');
+  await api.login('tester1', 'pw');
+  expect(api.playToken()).toBe('play-1');
+  await expect(api.autoPlayStatus('play-1')).resolves.toEqual(usage);
+  expect(fetchFn.mock.calls[1]![0]).toBe('/api/autoplay');
+  expect((fetchFn.mock.calls[1]![1]?.headers as Record<string, string>)['X-Play-Token']).toBe('play-1');
+  await expect(api.autoPlayTick(60_000, 'play-1')).resolves.toEqual(usage);
+  expect((fetchFn.mock.calls[2]![1]?.headers as Record<string, string>)['X-Play-Token']).toBe('play-1');
+  expect(JSON.parse(String(fetchFn.mock.calls[2]![1]?.body))).toEqual({ ms: 60_000 });
+  await api.session();
+  expect(api.playToken()).toBe('play-2');
+  // no token (an older web service): no header, the cookie's session as before
+  await api.autoPlayStatus();
+  await api.autoPlayTick(1000);
+  expect((fetchFn.mock.calls[4]![1]?.headers as Record<string, string> | undefined)?.['X-Play-Token']).toBeUndefined();
+  expect((fetchFn.mock.calls[5]![1]?.headers as Record<string, string>)['X-Play-Token']).toBeUndefined();
+  expect((fetchFn.mock.calls[5]![1]?.headers as Record<string, string>)['X-Site-Token']).toBe('tok');
+});

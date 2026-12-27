@@ -12,15 +12,22 @@ import { fakeClock } from './helpers/fakeChannel';
 afterEach(() => document.body.replaceChildren());
 Element.prototype.scrollIntoView ??= function scrollIntoView() {};
 
-function api(state: UsageState | null, loginOk = true) {
+/** `token`: what the login hands out as the tab's own pass ('' as an older web service does). */
+function api(state: UsageState | null, loginOk = true, token = 'tok-webby') {
   const calls: string[] = [];
   const fake: UsageApi = {
-    login: async (account, password) => { calls.push(`login ${account} ${password}`); return loginOk; },
-    session: async () => { calls.push('session'); return loginOk ? 'webby' : undefined; },
-    status: async () => { calls.push('status'); return state; },
-    tick: async () => { calls.push('tick'); if (state !== null) state = { ...state, usedMin: state.usedMin + 1 }; return state; },
+    login: async (account, password) => { calls.push(`login ${account} ${password}`); return loginOk ? token : undefined; },
+    session: async () => { calls.push('session'); return loginOk ? { account: 'webby', token } : undefined; },
+    status: async (given) => { calls.push(`status ${given}`); return state; },
+    tick: async (_ms, given) => { calls.push(`tick ${given}`); if (state !== null) state = { ...state, usedMin: state.usedMin + 1 }; return state; },
   };
   return { fake, calls };
+}
+
+/** A tab's sessionStorage. */
+function tabStorage(): Pick<Storage, 'getItem' | 'setItem'> & { map: Map<string, string> } {
+  const map = new Map<string, string>();
+  return { map, getItem: (key) => map.get(key) ?? null, setItem: (key, value) => { map.set(key, value); } };
 }
 
 describe('AutoPlayLimit (owner 2026-11-17)', () => {
@@ -29,7 +36,7 @@ describe('AutoPlayLimit (owner 2026-11-17)', () => {
     const limit = new AutoPlayLimit(fake);
     expect(limit.leftMin()).toBeNull();
     await limit.signIn('webby', 'pw');
-    expect(calls).toEqual(['login webby pw', 'status']);
+    expect(calls).toEqual(['login webby pw', 'status tok-webby']);
     expect(limit.leftMin()).toBe(240);
     expect(limit.state).toEqual({ usedMin: 600, limitMin: 840, resetsAt: '2026-11-23T00:00:00.000Z' });
   });
@@ -61,7 +68,7 @@ describe('AutoPlayLimit (owner 2026-11-17)', () => {
     const limit = new AutoPlayLimit(fake);
     await limit.signIn('webby', 'pw');
     expect(limit.leftMin()).toBe(0);
-    fake.status = async () => { calls.push('status'); return { usedMin: 840, limitMin: 840, bonusMin: 720, resetsAt: '' }; };
+    fake.status = async (given) => { calls.push(`status ${given}`); return { usedMin: 840, limitMin: 840, bonusMin: 720, resetsAt: '' }; };
     await limit.refresh();
     expect(limit.leftMin()).toBe(720);
     fake.status = async () => null; // the service does not answer: the old count stays
@@ -76,6 +83,93 @@ describe('AutoPlayLimit (owner 2026-11-17)', () => {
     const limit = new AutoPlayLimit(api({ usedMin: 900, limitMin: 840, resetsAt: '' }).fake);
     await limit.signIn('webby', 'pw');
     expect(limit.leftMin()).toBe(0);
+  });
+
+  // owner bug 2026-12-27 ("APT Capsule not reflecting to autoplay window"): the hours were asked for on the site's cookie,
+  // one for the whole browser: another tab's account, or none after 12 hours. Now on the tab's own token.
+  it('every count is asked for with the token of this tab\'s login', async () => {
+    const { fake, calls } = api({ usedMin: 10, limitMin: 840, resetsAt: '' });
+    const limit = new AutoPlayLimit(fake);
+    await limit.signIn('webby', 'pw');
+    await limit.tick(60_000);
+    await limit.refresh();
+    expect(calls).toEqual(['login webby pw', 'status tok-webby', 'tick tok-webby', 'status tok-webby']);
+  });
+
+  it('before a sign-in nothing is asked: the cookie\'s session may be another account\'s', async () => {
+    const { fake, calls } = api({ usedMin: 840, limitMin: 840, resetsAt: '' }, false);
+    const limit = new AutoPlayLimit(fake);
+    await limit.signIn('webby', 'pw'); // refused
+    await limit.refresh();
+    await limit.tick(60_000);
+    expect(calls).toEqual(['login webby pw']);
+    expect(limit.state).toBeNull();
+  });
+
+  it('a new sign-in forgets the count of the login before it', async () => {
+    const first = api({ usedMin: 840, limitMin: 840, resetsAt: '' });
+    const limit = new AutoPlayLimit(first.fake);
+    await limit.signIn('webby', 'pw');
+    expect(limit.leftMin()).toBe(0);
+    first.fake.login = async () => undefined; // the next login (another account) is refused by the site
+    await limit.signIn('other', 'pw');
+    expect(limit.state).toBeNull();
+  });
+
+  it('a reload: the tab\'s kept token, not the cookie\'s session (another tab may have logged another account in)', async () => {
+    const storage = tabStorage();
+    const before = new AutoPlayLimit(api({ usedMin: 5, limitMin: 840, resetsAt: '' }).fake, storage);
+    await before.signIn('Webby', 'pw');
+    // the reloaded page: the cookie is now another account's
+    const { fake, calls } = api({ usedMin: 5, limitMin: 840, bonusMin: 120, resetsAt: '' });
+    fake.session = async () => { calls.push('session'); return { account: 'other', token: 'tok-other' }; };
+    const limit = new AutoPlayLimit(fake, storage);
+    await limit.resume('webby');
+    expect(calls).toEqual(['status tok-webby']);
+    expect(limit.leftMin()).toBe(835 + 120);
+    await limit.tick(60_000);
+    expect(calls).toEqual(['status tok-webby', 'tick tok-webby']);
+  });
+
+  it('a reload with nothing kept: the cookie\'s session when it is this account\'s, else nothing (never another account\'s hours)', async () => {
+    const own = api({ usedMin: 5, limitMin: 840, resetsAt: '' });
+    const limit = new AutoPlayLimit(own.fake, tabStorage());
+    await limit.resume('WEBBY');
+    expect(own.calls).toEqual(['session', 'status tok-webby']);
+    expect(limit.leftMin()).toBe(835);
+    const foreign = api({ usedMin: 840, limitMin: 840, resetsAt: '' });
+    const other = new AutoPlayLimit(foreign.fake, tabStorage());
+    await other.resume('someone');
+    await other.refresh();
+    expect(foreign.calls).toEqual(['session']);
+    expect(other.state).toBeNull();
+  });
+
+  it('a kept token of another account, or one the service no longer takes, is not used', async () => {
+    const storage = tabStorage();
+    await new AutoPlayLimit(api({ usedMin: 5, limitMin: 840, resetsAt: '' }, true, 'tok-old').fake, storage).signIn('webby', 'pw');
+    // another account's reload in this tab: the cookie's session, which is not its either
+    const foreign = api({ usedMin: 5, limitMin: 840, resetsAt: '' });
+    await new AutoPlayLimit(foreign.fake, storage).resume('someone');
+    expect(foreign.calls).toEqual(['session']);
+    // the service refuses the kept token (it ran out): the cookie's session, with its new token
+    const { fake, calls } = api({ usedMin: 5, limitMin: 840, resetsAt: '' });
+    fake.status = async (given) => { calls.push(`status ${given}`); return given === 'tok-old' ? null : { usedMin: 7, limitMin: 840, resetsAt: '' }; };
+    const limit = new AutoPlayLimit(fake, storage);
+    await limit.resume('webby');
+    expect(calls).toEqual(['status tok-old', 'session', 'status tok-webby']);
+    expect(limit.leftMin()).toBe(833);
+  });
+
+  it('an older web service hands out no token: the cookie\'s session as before, and nothing is kept', async () => {
+    const storage = tabStorage();
+    const { fake, calls } = api({ usedMin: 10, limitMin: 840, resetsAt: '' }, true, '');
+    const limit = new AutoPlayLimit(fake, storage);
+    await limit.signIn('webby', 'pw');
+    await limit.tick(60_000);
+    expect(calls).toEqual(['login webby pw', 'status ', 'tick ']);
+    expect(limit.leftMin()).toBe(829);
+    expect(storage.map.size).toBe(0);
   });
 });
 

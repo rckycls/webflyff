@@ -23,6 +23,7 @@ import { HourlyLimit } from '../hourlyLimit';
 import type { Logger } from '../log';
 import type { VipRoutes } from '../server';
 import { AutoPlayUsage } from './autoPlayUsage';
+import { PlayTokens } from './playToken';
 import { logWord, siteVipRoutes } from './siteVip';
 import { sqlVipCharacterStore } from './sqlVipCharacterStore';
 import { sqlVipAdminStore, sqlVipSiteStore } from './sqlVipStore';
@@ -331,6 +332,8 @@ export function startVip(config: WebConfig, log: Logger, now: () => number, stor
     // (C:\flyff-web\vip-uploads\autoplay-usage.json on the VPS)
     // 2026-12-21 (Auto Play Time Capsules): and the file the World server writes a line to for each capsule used
     autoPlay: new AutoPlayUsage(path.join(vip.uploadsDir, 'autoplay-usage.json'), now, vip.capsuleFile ?? DEFAULT_CAPSULE_FILE),
+    // 2026-12-27 (owner bug): the game tabs' own tokens for those hours (vip/playToken.ts)
+    playTokens: new PlayTokens(config.ticketSecret, now),
   });
   log.info(`vip: on, pictures in ${vip.uploadsDir}${admin === undefined ? ' (no admin section: nobody can approve)' : ''}`);
   const timers: NodeJS.Timeout[] = [];
