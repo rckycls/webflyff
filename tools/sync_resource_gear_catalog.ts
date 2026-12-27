@@ -107,7 +107,7 @@ for (const id of PET_REBIRTH_SCROLLS) {
 }
 // 2026-12-27 (owner, the looks from Sakura 2.0: sakura_items.ts): the set boxes and the mounts among them, which are not
 // gear, and the worn models of their set parts and cloaks (data/items.json, as the converter's data stage makes them)
-const SAKURA_FIRST = 21200, SAKURA_LAST = 21405;
+const SAKURA_FIRST = 21200, SAKURA_LAST = 21459; // 21410 on: the five sets of 2026-12-28
 const isSakura = (id: number): boolean => id >= SAKURA_FIRST && id <= SAKURA_LAST;
 const convertedModel = (modelKey: string): string | null => (index.files[modelKey] === undefined ? null : modelKey);
 for (const row of byId.values()) {

@@ -1,5 +1,5 @@
 // custom (owner 2026-12-27): the looks from Sakura 2.0 (tools/sakura_items.ts), worn by players in a row in front of
-// Webby: the 14 fashion sets on both bodies, the 29 weapon and shield skins over a plain weapon of their kind, the 15 wing
+// Webby: the 19 fashion sets on both bodies, the 29 weapon and shield skins over a plain weapon of their kind, the 15 wing
 // capes seen from behind, and the six mounts, standing and running. Every model has to be asked for and none may fail;
 // each test leaves pictures to look at. The items are Resource-only: without the gear sync the tests are skipped.
 
@@ -17,7 +17,7 @@ test.setTimeout(150_000);
 test.use({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 2 });
 
 const catalogue = <T>(key: string): T => readAsset<T>(readAsset<AssetIndex>('index.json').files[key]!);
-const props = catalogue<WebItemProp[]>('data/itemProps.json').filter((p) => p.id >= 21200 && p.id <= 21405);
+const props = catalogue<WebItemProp[]>('data/itemProps.json').filter((p) => p.id >= 21200 && p.id <= 21459);
 const worn = new Map(catalogue<WebItemModel[]>('data/items.json').map((item) => [item.id, item]));
 const [CLOAK, LEFT, RIGHT, SHIELD, MAIN_SKIN, OFF_SKIN] = [8, 9, 10, 11, 17, 18];
 /** A plain weapon of each kind a skin goes over (`referTarget1`). */
@@ -86,13 +86,13 @@ test.beforeEach(() => {
 });
 
 /* ---- the fashion sets ---- */
-const boxes = props.filter((p) => p.kind3 === 50 && p.id < 21380);
+const boxes = props.filter((p) => p.kind3 === 50 && (p.id < 21380 || p.id >= 21410)); // the mounts are of that kind too
 const outfits = boxes.map((box, i): Worn => ({
   name: box.name, female: box.name.endsWith('(F)'),
   worn: [
     // a set without shoes (the Mizu Yukata) is worn over the Vagrant's
     ...clothes(box.name.endsWith('(F)')),
-    ...props.filter((p) => p.id < box.id && p.id > (boxes[i - 1]?.id ?? 21239)).map((p) => part(p.part, p.id)),
+    ...props.filter((p) => p.id < box.id && p.id >= box.id - 4 && p.id > (boxes[i - 1]?.id ?? 21239)).map((p) => part(p.part, p.id)),
   ],
 }));
 for (const [n, people] of chunks(outfits, 7).entries()) {
@@ -147,7 +147,7 @@ for (const [n, people] of chunks(caped, 6).entries()) {
 const BUFF_ITEM = 0;
 /** The Grey Wolf Mount rides along in each picture: the rider's seat was made for it. */
 const WOLF = { id: 20270, name: 'Grey Wolf Mount' };
-const mounts = props.filter((p) => p.id >= 21400);
+const mounts = props.filter((p) => p.id >= 21400 && p.id <= 21405);
 for (const [n, two] of chunks(mounts, 2).entries()) {
   const list = [WOLF, ...two];
   test(`mounts ${n + 1}: ${two.map((p) => p.name).join(', ')}`, async ({ page }) => {

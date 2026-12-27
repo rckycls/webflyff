@@ -4,10 +4,11 @@
 // the list for the outer repo's tools/sakura_items_data.cjs, which makes the server's rows. The web client's item data is
 // then made from those rows (`tools/sync_resource_gear_catalog.ts`); it only has code for how the wings sit
 // (render/wingCapes.ts), the capes' cards (items/wingCards.ts) and the mounts (mount/creatureMounts.ts).
+// 2026-12-28 (owner): five more fashion sets, ids 21410 on (`SETS_2`), with the Lucifer's Doombringer set's stats.
 //
 //   - a skin is a weapon fashion: a look over a held weapon or shield, no stats;
 //   - a set part gives all stats +5 and speed +3%, as the jet black sets'; the Lucifer's Doombringer set's (SLAYER,
-//     Sakura's Primordial Mana Infused Slayer) gives twice that (owner 2026-12-27);
+//     Sakura's Primordial Mana Infused Slayer) and `SETS_2` give twice that (owner 2026-12-27, 2026-12-28);
 //   - a cape gives all stats +10 and speed +10%, as the first wing capes' (the two Lucifer's Doombringer Wings +15
 //     and +15%, owner 2026-12-27), and takes wing cards; it is a
 //     wing with motions of its own (`wing`) or a cloak part on the wearer's skeleton;
@@ -50,6 +51,8 @@ export interface SakuraItem {
   part?: number;
   /** A hat worn over the hair, which it does not hide. */
   overHair?: boolean;
+  /** A set part with twice the other sets' stats: all stats +10, speed +6%. */
+  twice?: boolean;
   /** A cape that is a wing with its own skeleton and motions. */
   wing?: boolean;
   /** A box's four (or three) items. */
@@ -112,6 +115,7 @@ interface SetRow {
   /** The Sakura items, in the order of `PLACES`. */
   source: readonly [PartNames, PartNames];
   overHair?: boolean;
+  twice?: boolean;
 }
 
 const sources = (man: string, woman: string, hat: string | null, suit: string, gloves: string, shoes: string | null): SetRow['source'] => {
@@ -122,7 +126,7 @@ const both = (name: string): readonly [string, string] => [name, name];
 
 const SETS: readonly SetRow[] = [
   { code: 'SLAYER', set: both("Lucifer's Doombringer"), names: ['Helmet', 'Armor', 'Gauntlets', 'Boots'],
-    stem: ['mClorarewarrior_', 'fCloRareAssassin_'],
+    stem: ['mClorarewarrior_', 'fCloRareAssassin_'], twice: true,
     source: sources('II_ARM_M_STORMB_', 'II_ARM_F_STORMB_', 'HELMET_SET_FC', 'SUIT_SET_FC', 'GAUNTLET_SET_FC', 'BOOTS_SET_FC') },
   { code: 'DEMON', set: ['Demon', 'Enchantress'], names: PLAIN, stem: ['mCloDevil01', 'fCloDevil01'],
     source: sources('II_ARM_M_CHR_DEVIL01', 'II_ARM_F_CHR_DEVIL01', 'HAT', 'SUIT', 'GLOVES', 'SHOES') },
@@ -156,6 +160,21 @@ const SETS: readonly SetRow[] = [
   { code: 'AIBATT', set: both('Garb of the Aibatt'), names: [null, 'Garb of the Aibatt', 'Gloves of the Aibatt', 'Boots of the Aibatt'],
     stem: ['mRusCost01_', 'fRusCost01_'],
     source: sources('II_ARM_M_RUSCOST01_', 'II_ARM_F_RUSCOST01_', null, 'CLOTH', 'GLOVE', 'SHOES') },
+];
+
+const OF_THE: PartNames = ['Crown of the %', 'Suit of the %', 'Gloves of the %', 'Boots of the %'];
+/** The owner's second list (2026-12-28). Sakura's Almighty, Fierce and Wise Dragon King are one look. */
+const SETS_2: readonly SetRow[] = [
+  { code: 'VAMP2015', set: both('Vampire 2015'), names: PLAIN, stem: ['mCloVamzF01', 'fCloVamzF01'], twice: true,
+    source: sources('II_ARM_M_CHR_VAMPIRE01', 'II_ARM_F_CHR_VAMPIRE01', 'HAT_2015', 'SUIT_2015', 'GLOVES_2015', 'SHOES_2015') },
+  { code: 'DRAGONKING', set: both('Dragon King'), names: OF_THE, stem: ['mSeakinglook_', 'fSeakinglook_'], twice: true,
+    source: sources('II_ARM_M_MSEAKINGLOOK', 'II_ARM_F_FSEAKINGLOOK', 'CAP', 'UPPER', 'HAND', 'FOOT') },
+  { code: 'ALMMETEO', set: both('Almighty Meteonyker'), names: OF_THE, stem: ['mCloMeteonyker_', 'fCloMeteonyker_'], twice: true,
+    source: sources('II_ARM_M_METEONIKER_', 'II_ARM_F_METEONIKER_', 'CAP_01', 'UPPER_01', 'HAND_01', 'FOOT_01') },
+  { code: 'ALTVEGA', set: ['Altair', 'Vega'], names: ['Hat', 'Suit', 'Pants', 'Shoes'], stem: ['mCloTaiwan_', 'fCloTaiwan_'], overHair: true, twice: true,
+    source: sources('II_ARM_M_ALTAIR_', 'II_ARM_F_VEGA_', 'HAT', 'SUIT', 'GLOVE', 'SHOES') },
+  { code: 'SHINOBI', set: both('Shadow Shinobi'), names: ['Head', 'Suit', 'Gloves', 'Shoes'], stem: ['mCloShinobi_', 'fCloShinobi_'], twice: true,
+    source: sources('II_ARM_M_CHR_SHINOBI_', 'II_ARM_F_CHR_SHINOBI_', 'HAT', 'SUIT', 'GLOVES', 'SHOES') },
 ];
 
 /* ---- the capes and the mounts ---- */
@@ -193,12 +212,13 @@ export const SAKURA_SKIN_FIRST = 21200;
 export const SAKURA_SET_FIRST = 21240;
 export const SAKURA_CAPE_FIRST = 21380;
 export const SAKURA_MOUNT_FIRST = 21400;
+export const SAKURA_SET_2_FIRST = 21410;
 /** `DST_SPEED` of a mount: a golden mount's (GOLDEN_MOUNT_SPEED; owner 2026-12-27). */
 const MOUNT_SPEED = 107;
 
-function setItems(): SakuraItem[] {
+function setItems(rows: readonly SetRow[], first: number): SakuraItem[] {
   const out: SakuraItem[] = [];
-  for (const row of SETS) {
+  for (const row of rows) {
     for (const [at, sex] of (['M', 'F'] as const).entries()) {
       const set = row.set[at]!, people = sex === 'M' ? 'male' : 'female';
       const parts: SakuraItem[] = [];
@@ -206,11 +226,12 @@ function setItems(): SakuraItem[] {
         const word = row.names[i];
         if (word == null) continue;
         const name = word.includes('of the') ? word.replace('%', set) : `${set} ${word}`;
-        parts.push({ item: SAKURA_SET_FIRST + out.length + parts.length, define: `II_ARM_${sex}_SK_${row.code}_${key}`,
+        parts.push({ item: first + out.length + parts.length, define: `II_ARM_${sex}_SK_${row.code}_${key}`,
           source: row.source[at]![i]!, name: `${name} (${sex})`, description: `${name} for ${people} characters.`, kind: 'part',
-          model: `Part_${row.stem[at]}${file}`, sex, part, ...(row.overHair && part === 26 ? { overHair: true } : {}) });
+          model: `Part_${row.stem[at]}${file}`, sex, part, ...(row.overHair && part === 26 ? { overHair: true } : {}),
+          ...(row.twice ? { twice: true } : {}) });
       }
-      out.push(...parts, { item: SAKURA_SET_FIRST + out.length + parts.length, define: `II_SYS_SYS_SCR_BX${sex}SK_${row.code}`,
+      out.push(...parts, { item: first + out.length + parts.length, define: `II_SYS_SYS_SCR_BX${sex}SK_${row.code}`,
         source: null, name: `${set} Set (${sex})`, description: `The ${set} costume for ${people} characters, the whole set in one box.`,
         kind: 'box', model: null, sex, holds: parts.map((p) => p.item) });
     }
@@ -223,7 +244,7 @@ export const SAKURA_ITEMS: readonly SakuraItem[] = [
     item: SAKURA_SKIN_FIRST + i, define: `II_WEA_SKN_SK_${code}`, source, name, kind: 'skin', model, type,
     description: `Changes the look and glow of ${OVER[type]}. It has no stats. You can wear it only while you hold ${OVER[type]}.`,
   })),
-  ...setItems(),
+  ...setItems(SETS, SAKURA_SET_FIRST),
   ...CAPES.map(([code, source, name, model], i): SakuraItem => {
     const own = { item: SAKURA_CAPE_FIRST + i, define: `II_ARM_S_CLO_WING_SK_${code}`, source, name, kind: 'cape' as const };
     if (typeof model === 'string') {
@@ -238,4 +259,5 @@ export const SAKURA_ITEMS: readonly SakuraItem[] = [
     description: `Use it to ride the ${name} on the ground, ${MOUNT_SPEED}% faster than on foot. Use it again to get off. `
       + 'Attacking or using a skill throws you off. Only where flying is allowed.',
   })),
+  ...setItems(SETS_2, SAKURA_SET_2_FIRST),
 ];
