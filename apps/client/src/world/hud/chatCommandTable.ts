@@ -128,6 +128,7 @@ const ROWS: readonly Row[] = [
   // custom (owner 2026-12-23): the GM Panel's own two (gm/gmPanelRules.ts)
   ['gmedit', 'gmedit', 'P', 'S', '<item> <upgrade> <element> <level> <sockets> ...', 'GM Panel: set a bag item'],
   ['gmstat', 'gmstat', 'P', 'S', '<item> <dst> <adj> ...', 'GM Panel: set the stats of a bag item'],
+  ['gmmake', 'gmmake', 'P', 'S', '<item>', 'GM Panel: make a bag item Extreme Armor or an Ultimate weapon'], // owner 2026-12-26
   ['SetPetName', 'setpetname', 'P', 'S', '<name>', 'Name the pet'],
   ['ClearPetName', 'cpn', 'P', 'C', '', "Clear the pet's name"],
   ['Propose', 'propose', 'P', 'S', '<name>', 'Propose'],

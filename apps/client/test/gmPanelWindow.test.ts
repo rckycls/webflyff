@@ -345,3 +345,102 @@ test('VIP Drops: the drops a day, and a refusal said in words', async () => {
   expect(r.status()).toBe('The website does not take this character for a full game master.');
   expect(r.layer.querySelector('.gm-status')!.classList.contains('is-bad')).toBe(true);
 });
+
+// ---- owner 2026-12-26: Make Extreme / Make Ultimate, and the jewels picked by stat ----
+
+/** The shared data with more items and the sets, for one test. */
+function withData(more: WebItemProp[], sets: number[], ultimate: unknown, run: () => void): void {
+  const kept = { etc: data.itemEtc, ultimate: data.ultimate, texts: data.texts };
+  for (const prop of more) data.itemProps.set(prop.id, prop);
+  (data as { itemEtc: unknown }).itemEtc = { accessories: new Map(), setOf: new Map(sets.map((id) => [id, {}])) };
+  if (ultimate !== null) (data as { ultimate: unknown }).ultimate = ultimate;
+  try { run(); } finally {
+    for (const prop of more) data.itemProps.delete(prop.id);
+    Object.assign(data, { itemEtc: kept.etc, ultimate: kept.ultimate, texts: kept.texts });
+  }
+}
+
+test('Make Extreme: a level 120 set piece is sent to the World, then goes on to +15 with two jewels', () => {
+  const suit = itemProp({ id: 30000, name: 'Aurora Suit', kind1: 2, kind2: 7, kind3: 18, part: 2, limitLevel: 120 });
+  withData([suit], [30000], null, () => {
+    const r = rig('P', [{ objectId: 9, itemId: 30000, count: 1, abilityOption: 3 }]);
+    r.panel.toggle();
+    r.at('tab-edit').click();
+    r.at('bag-9').click();
+    expect(r.at<HTMLSelectElement>('option').options).toHaveLength(11); // +0 to +10 while it is a plain piece
+    expect(r.at('make').textContent).toBe('Make Extreme');
+    r.at('make').click();
+    expect(r.sent).toEqual(['/gmmake 9']);
+    expect(r.layer.querySelector('.gm-status')!.textContent).toBe('Applying...');
+    // the World made it: +10 with its jewel slot
+    r.game.bag = [{ objectId: 9, itemId: 30000, count: 1, abilityOption: 10, ultimate: [0] }];
+    r.panel.refresh();
+    expect(r.layer.querySelector('.gm-status')!.textContent).toBe('Applied.');
+    expect(r.has('make')).toBe(false);
+    expect([...r.at<HTMLSelectElement>('option').options].map((o) => o.textContent)).toEqual(['+10', '+11', '+12', '+13', '+14', '+15']);
+    r.pick('option', 15);
+    r.at('jewels-0').click();
+    r.at('choose-2062').click();
+    r.at('fill').click();
+    r.at('done').click();
+    r.at('apply').click();
+    expect(r.sent[1]).toBe('/gmedit 9 15 -1 0 -1 2 2062 2062');
+  });
+});
+
+test('Make Ultimate: the weapon comes back as its Ultimate form, and the pick follows it', () => {
+  const unique = itemProp({ id: 30010, name: 'Bloody Sword', kind1: 1, kind2: 2, kind3: 2, part: 10, referStat1: 1, referTarget1: 22372 });
+  const plain = itemProp({ id: 30011, name: 'Wooden Sword', kind1: 1, kind2: 2, kind3: 2, part: 10 });
+  withData([unique, plain], [], null, () => {
+    const r = rig('P', [{ objectId: 4, itemId: 30010, count: 1, abilityOption: 10 }, { objectId: 6, itemId: 30011, count: 1 }]);
+    r.panel.toggle();
+    r.at('tab-edit').click();
+    r.at('bag-6').click();
+    expect(r.has('make')).toBe(false); // no Ultimate form
+    r.at('bag-4').click();
+    expect(r.at('make').textContent).toBe('Make Ultimate');
+    r.at('make').click();
+    expect(r.sent).toEqual(['/gmmake 4']);
+    // the old one taken out, the new one not in yet: the panel waits
+    r.game.bag = [{ objectId: 6, itemId: 30011, count: 1 }];
+    r.panel.refresh();
+    expect(r.layer.querySelector('.gm-status')?.textContent ?? '').not.toBe('Applied.');
+    // the Ultimate one, in another place of the bag
+    r.game.bag = [{ objectId: 6, itemId: 30011, count: 1 }, { objectId: 12, itemId: 22372, count: 1, abilityOption: 10, ultimate: [0, 0, 0, 0, 0] }];
+    r.panel.refresh();
+    expect(r.at('bag-12').getAttribute('aria-pressed')).toBe('true');
+    expect(r.layer.querySelector('.gm-status')!.textContent).toBe('Applied.');
+    expect(r.has('make')).toBe(false);
+    expect(r.has('jewels-4')).toBe(true);
+  });
+});
+
+test('the jewels are picked by stat: one gem at a time, each cell a stat, and a set jewel says its stat', () => {
+  const ultimate = {
+    abilities: [
+      { dst: 1, jewels: [{ jewel: 2033, ability: 2066, values: [15] }, { jewel: 2029, ability: 2062, values: [65] }] },
+      { dst: 2, jewels: [{ jewel: 2033, ability: 2067, values: [15] }, { jewel: 2029, ability: 2063, values: [65] }] },
+    ], levelGems: [], descriptions: {},
+  };
+  const topaz = itemProp({ id: 2033, name: 'Topaz', kind1: 3, kind2: 16, kind3: 34, part: -1 });
+  withData([topaz], [], ultimate, () => {
+    data.texts = new Map([['TID_TOOLTIP_STR', { text: 'STR', color: 0 }], ['TID_TOOLTIP_DEX', { text: 'DEX', color: 0 }]]) as unknown as typeof data.texts;
+    const r = rig('P', [{ ...SWORD, abilityOption: 7 }]);
+    r.panel.toggle();
+    r.at('tab-edit').click();
+    r.at('bag-4').click();
+    r.at('jewels-0').click();
+    const cells = (): string[] => [...r.layer.querySelectorAll('.gm-chooser .gm-cell > b')].map((b) => b.textContent ?? '');
+    expect(cells()).toEqual(['STR +65', 'DEX +65']); // the Diamond's, the best gem
+    expect([...r.at<HTMLSelectElement>('gem').options].map((o) => o.textContent)).toEqual(['Diamond', 'Topaz']);
+    r.pick('gem', 2033);
+    expect(cells()).toEqual(['STR +15', 'DEX +15']);
+    r.at('choose-2067').click();
+    r.pick('gem', 2029);
+    r.at('choose-2062').click();
+    r.at('done').click();
+    expect([...r.layer.querySelectorAll('.gm-jewel > small')].map((small) => small.textContent)).toEqual(['DEX', 'STR']);
+    r.at('apply').click();
+    expect(r.sent).toEqual(['/gmedit 4 -1 -1 0 -1 2 2067 2062']);
+  });
+});

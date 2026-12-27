@@ -5637,6 +5637,12 @@ export class WorldScreen {
         const animated = this.takeAnimationOwed();
         views.update(world.movers, animated);
         this.angelLayer?.update(this.angelsShown(world), animated); // 2026-11-10
+        // custom (owner 2026-12-26, "Upgrading is stopping when alt tab or changed window"): the timed runs a drawn frame
+        // turns (`drawHud`) go on from the pulse while no frame is drawn (a window covered whole, another tab, a minimised
+        // window): the upgrade cursor's wait, Safe Upgrade / Piercing / Create Extreme Armor's rows, Jewel Setting's turn
+        this.upgrade?.step();
+        this.upgradeNpc?.safety.step();
+        this.jewels?.setting.step(performance.now());
       }
       this.tickGlows(steps); // 2026-11-09: the held weapons' upgrade and element glow
       stage.focus(this.ownAt());

@@ -4,8 +4,8 @@ import { expect, test } from 'vitest';
 import type { WebItemProp, WebMover, WebUltimate } from '@flyffweb/formats';
 import type { InventoryItem } from '@flyffweb/protocol';
 import {
-  announceLine, canCreate, cardsOf, clampAmount, createLine, editLines, editOf, editRules, editable, gmJobs, gmTabs, heldEdit, jewelsOf,
-  isMonsterAi, mayUse, monsterIndex, penyaLine, playerName, searchMonsters, seesGmPanel, spawnLine,
+  announceLine, canCreate, cardsOf, clampAmount, createLine, editLines, editOf, editRules, editable, gemsOf, gmJobs, gmTabs, heldEdit, jewelsOf,
+  isMonsterAi, makeLine, makeOf, mayUse, monsterIndex, penyaLine, playerName, searchMonsters, seesGmPanel, spawnLine,
 } from '../src/world/gm/gmPanelRules';
 
 const letter = (c: string): number => c.charCodeAt(0);
@@ -133,4 +133,32 @@ test('GM tools: the level lines, Penya, names and the announcement', () => {
   for (const bad of ['', 'two words', '"x"', '/x']) expect(playerName(bad), bad).toBeNull();
   expect(announceLine('  Event at \n 8 PM ')).toBe('/system Event at 8 PM');
   expect(announceLine('  ')).toBeNull();
+});
+
+test('Make: a level 120+ set piece becomes Extreme, a weapon its Ultimate form (owner 2026-12-26)', () => {
+  const suit = prop({ id: 50, kind1: 2, kind2: 7, kind3: 18, part: 2, limitLevel: 120 });
+  const general = prop({ id: 60, referStat1: 0, referTarget1: 61 }), unique = prop({ id: 61, referStat1: 1, referTarget1: 62 });
+  const ultimate = prop({ id: 62, referStat1: 2, referTarget1: 61 }), lone = prop({ id: 63, referStat1: 1, referTarget1: -1 });
+  const lost = prop({ id: 64, referStat1: 1, referTarget1: 999 }), toUnique = prop({ id: 65, referStat1: 0, referTarget1: 63 });
+  const props = new Map([suit, general, unique, ultimate, lone, lost, toUnique].map((p) => [p.id, p]));
+  expect(makeOf(suit, item(), true, props)).toEqual({ kind: 'extreme' });
+  expect(makeOf(suit, item({ abilityOption: 10, ultimate: [0] }), true, props)).toBeNull(); // already Extreme
+  expect(makeOf(suit, item(), false, props)).toBeNull(); // not of a set
+  expect(makeOf({ ...suit, limitLevel: 105 }, item(), true, props)).toBeNull();
+  expect(makeOf(general, item(), false, props)).toEqual({ kind: 'ultimate', itemId: 62 });
+  expect(makeOf(unique, item(), false, props)).toEqual({ kind: 'ultimate', itemId: 62 });
+  for (const none of [ultimate, lone, lost, toUnique, prop({ id: 66 })]) expect(makeOf(none, item(), false, props), String(none.id)).toBeNull();
+  // an armor names no weapon: its dwReferTarget1 is something else
+  expect(makeOf(prop({ id: 67, kind1: 2, kind2: 7, kind3: 18, referTarget1: 61 }), item(), false, props)).toBeNull();
+  expect(makeLine(7)).toBe('/gmmake 7');
+  expect(mayUse(letter('P'), 'gmmake')).toBe(true);
+  expect(mayUse(letter('K'), 'gmmake')).toBe(false);
+});
+
+test('the jewels are picked a gem at a time, the best first', () => {
+  const block = (dst: number, first: number) => ({ dst, jewels: [{ jewel: 2033, ability: first + 4, values: [15] }, { jewel: 2029, ability: first, values: [65] }] });
+  const ultimate = { abilities: [block(35, 2062), block(83, 2072)], levelGems: [], descriptions: {} } as unknown as WebUltimate;
+  expect(gemsOf(jewelsOf(ultimate, false))).toEqual([2029, 2033]);
+  expect(gemsOf(jewelsOf(ultimate, true))).toEqual([2029]);
+  expect(gemsOf([])).toEqual([]);
 });

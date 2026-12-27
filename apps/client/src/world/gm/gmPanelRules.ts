@@ -5,13 +5,14 @@
 //   /gmedit <item> <upgrade> <element> <element level> <sockets> <a card a socket> <jewels> <the jewels>
 //           -1 for the upgrade, the element, the sockets or the jewels leaves that part as it is
 //   /gmstat <item> [<stat> <amount>] x 0 to 3
+//   /gmmake <item>   (owner 2026-12-26) a level 120+ set piece made Extreme Armor, a weapon made its Ultimate form
 
 import type { WebItemProp, WebMover, WebUltimate } from '@flyffweb/formats';
 import { awakeningOption, awakeningOptionCount } from '@flyffweb/protocol';
 import type { InventoryItem } from '@flyffweb/protocol';
 import { commandAllowed, isEventGm, isGameMaster } from '../authorization';
 import { CHAT_COMMANDS } from '../hud/chatCommandTable';
-import { DIAMOND, EX_MAX_OPTION, EX_PLAIN_MAX, isExArmor } from '../items/exArmorRules';
+import { DIAMOND, EX_MAX_OPTION, EX_PLAIN_MAX, isExArmor, isExPiece } from '../items/exArmorRules';
 import { isUltimate } from '../items/ultimateRules';
 import { IK3_WINGCARD, MAX_PIERCING_WING_CAPE, isWingCapeId } from '../items/wingCards';
 
@@ -105,6 +106,29 @@ export function editRules(prop: WebItemProp, item: InventoryItem, accessory: boo
     stats: STAT_PARTS.has(prop.part) || prop.kind3 === IK3_PET,
   };
 }
+
+/**
+ * Custom (owner 2026-12-26, "Admin Panel ingame should be able to make ex armors and ultimate weapons"): what /gmmake turns an
+ * item into, or null for nothing. A set piece of level 120+ not yet Extreme becomes Extreme Armor (the World puts it at +10 if
+ * it is under it and opens its jewel slot, so the upgrade then goes on to +15). A general or unique weapon becomes its
+ * Ultimate form: the item `dwReferTarget1` names, at most two steps on (general, unique, Ultimate; the World's `CGmEdit::Make`).
+ */
+export type GmMake = { kind: 'extreme' } | { kind: 'ultimate'; itemId: number };
+const IK1_WEAPON = 1, MAKE_STEPS = 2;
+
+export function makeOf(prop: WebItemProp, item: InventoryItem, inSet: boolean, props: ReadonlyMap<number, WebItemProp>): GmMake | null {
+  if (isExPiece(prop, inSet)) return isExArmor(item, prop) ? null : { kind: 'extreme' };
+  let form: WebItemProp | undefined = prop;
+  for (let i = 0; i < MAKE_STEPS && form !== undefined && form.kind1 === IK1_WEAPON && !isUltimate(form); i++) {
+    const next: number = form.referTarget1 ?? 0;
+    // no next item named: NULL_ID, which the data keeps as -1, 0xffffffff or nothing
+    if (next <= 0 || next === 0xffffffff) return null;
+    form = props.get(next);
+  }
+  return form !== undefined && form !== prop && form.kind1 === IK1_WEAPON && isUltimate(form) ? { kind: 'ultimate', itemId: form.id } : null;
+}
+
+export const makeLine = (objectId: number): string => `/gmmake ${objectId}`;
 
 /** Whether the account can set anything on the item. */
 export function editable(rules: EditRules, canEdit: boolean, canStat: boolean): boolean {
@@ -210,6 +234,9 @@ export function cardsOf(itemProps: ReadonlyMap<number, WebItemProp>, kind: numbe
 
 /** A jewel that can be set: its item, its gem, its stat and what one of it gives. */
 export interface GmJewel { ability: number; gem: number; dst: number; value: number }
+
+/** The gems the jewels are of, the best first (owner 2026-12-26: the chooser shows one gem's jewels, a cell a stat). */
+export const gemsOf = (jewels: readonly GmJewel[]): number[] => [...new Set(jewels.map(({ gem }) => gem))].sort((a, b) => a - b);
 
 /** The jewels, the best gem first in each stat. */
 export function jewelsOf(ultimate: WebUltimate | undefined, diamondOnly: boolean): GmJewel[] {

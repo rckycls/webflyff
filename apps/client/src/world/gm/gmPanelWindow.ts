@@ -4,7 +4,8 @@
 // every one of them again.
 //
 //   Create     items found by name or ID, a press picks one; the amount; Create
-//   Edit item  the bag's unworn items at the left; the picked one's upgrade, element, sockets, cards, jewels and stats; one Apply
+//   Edit item  the bag's unworn items at the left; the picked one's upgrade, element, sockets, cards, jewels and stats; one Apply;
+//              2026-12-26: Make Extreme / Make Ultimate on a piece or weapon that has that form, and the jewels picked by stat
 //   Monsters   found by name, level or ID; how many, aggressive or not; Spawn; the targeted one removed
 //   GM tools   the modes, the level and job, Penya, a player gone to or brought here, an announcement
 //   VIP Drops  full administrators: the random list and the items sent to VIPs, on the website (gmDrops.ts)
@@ -34,10 +35,11 @@ import { GmDropsTab } from './gmDrops';
 import type { GmDropsHost, GmParts } from './gmDrops';
 import {
   ELEMENTS, GM_STATS, MAX_CREATE, MAX_ELEMENT, MAX_PENYA, MAX_SPAWN, MAX_STAT, MAX_STATS, announceLine, canCreate, cardsOf, clampAmount,
-  createLine, editLines, editOf, editRules, editable, gmJobs, gmTabs, heldEdit, jewelsOf, mayUse, monsterIndex, penyaLine, playerName,
+  createLine, editLines, editOf, editRules, editable, gemsOf, gmJobs, gmTabs, heldEdit, jewelsOf, makeLine, makeOf, mayUse, monsterIndex, penyaLine,
+  playerName,
   removeLine, searchMonsters, spawnLine, summonLine, teleportLine,
 } from './gmPanelRules';
-import type { EditRules, GmTab, ItemEdit, MonsterEntry } from './gmPanelRules';
+import type { EditRules, GmJewel, GmMake, GmTab, ItemEdit, MonsterEntry } from './gmPanelRules';
 
 const TAB_NAMES: Readonly<Record<GmTab, string>> = { create: 'Create', edit: 'Edit item', monsters: 'Monsters', tools: 'GM tools', drops: 'VIP Drops' };
 /** The body's width (`WIDC_BODY`), which the tabs share out. */
@@ -101,6 +103,11 @@ export class GmPanelWindow implements GmParts {
   /** The picked item as `edit` was read from it: a change of it from the World reads it again. */
   private readFrom = '';
   private choosing: 'cards' | 'jewels' | null = null;
+  /** The gem whose jewels the chooser shows (owner 2026-12-26); 0: the best one the item takes. */
+  private gem = 0;
+  /** A weapon being made Ultimate: the item it becomes, and the bag's items before. The World takes the old one out and puts
+   * the new one in, so the pick follows it. */
+  private making: { itemId: number; had: ReadonlySet<number> } | null = null;
   private note = '';
   private appliedAt = 0;
 
@@ -144,7 +151,7 @@ export class GmPanelWindow implements GmParts {
     if (!this.isOpen) return;
     const tabs = gmTabs(this.host.authorization());
     if (tabs.length === 0) { this.close(); return; }
-    if (this.note === APPLYING && Date.now() - this.appliedAt >= ANSWER_MS) { this.note = 'Not changed. See the chat.'; this.drawn = ''; }
+    if (this.note === APPLYING && Date.now() - this.appliedAt >= ANSWER_MS) { this.note = 'Not changed. See the chat.'; this.making = null; this.drawn = ''; }
     if (this.signature() === this.drawn) return;
     if (this.tab === 'edit') this.reread();
     // a field being typed in keeps its words and its cursor: the tab is drawn again once it is left
@@ -304,7 +311,15 @@ export class GmPanelWindow implements GmParts {
 
   /** The picked item read again when it changed or left the bag; what was being set stays while it is the same. */
   private reread(): void {
-    const item = this.pickedItem();
+    let item = this.pickedItem();
+    if (this.making !== null) {
+      // the weapon made Ultimate comes back as a new item, in the old one's place or another
+      const { itemId, had } = this.making;
+      if (item?.itemId !== itemId) item = this.bagItems().find((each) => each.itemId === itemId && !had.has(each.objectId));
+      if (item === undefined) return; // not here yet: `refresh` gives up after `ANSWER_MS`
+      this.making = null;
+      this.bagPick = item.objectId;
+    }
     if (item === undefined) {
       if (this.bagPick !== null) { this.bagPick = null; this.edit = null; this.choosing = null; this.readFrom = ''; this.note = ''; }
       return;
@@ -318,6 +333,7 @@ export class GmPanelWindow implements GmParts {
 
   private pickBag(id: number): void {
     this.bagPick = id;
+    this.making = null;
     this.edit = null;
     this.readFrom = '';
     this.choosing = null;
@@ -357,6 +373,21 @@ export class GmPanelWindow implements GmParts {
       this.draw();
     };
     const head = this.picked(item.itemId, `${this.nameOf(item.itemId)}${item.abilityOption ? ` +${item.abilityOption}` : ''}`);
+    const top = this.el('div', 'gm-row gm-make', head);
+    const make = mayUse(this.host.authorization(), 'gmmake') ? this.makeOf(item) : null;
+    if (make !== null) {
+      const button = this.button(make.kind === 'extreme' ? 'Make Extreme' : 'Make Ultimate', 'make', this.note !== APPLYING, () => {
+        this.choosing = null;
+        this.note = APPLYING;
+        this.appliedAt = Date.now();
+        this.making = make.kind === 'ultimate' ? { itemId: make.itemId, had: new Set(this.host.bag().map(({ objectId }) => objectId)) } : null;
+        this.host.send(makeLine(item.objectId));
+        this.draw();
+      });
+      button.title = make.kind === 'extreme' ? 'Makes it Extreme Armor: +10 at least, then up to +15, with its jewel slots'
+        : `Makes it ${this.nameOf(make.itemId)}, keeping its upgrade, element, cards and stats`;
+      top.append(button);
+    }
     const rows: HTMLElement[] = [];
     if (this.choosing !== null) rows.push(this.drawChooser(rules, edit, set));
     else {
@@ -396,7 +427,14 @@ export class GmPanelWindow implements GmParts {
     const reset = this.button('Undo', 'undo', lines().length > 0, () => { this.edit = editOf(item); this.choosing = null; this.note = ''; this.draw(); });
     const note = this.el('span', 'gm-status', this.note);
     note.setAttribute('role', 'status');
-    return this.el('div', 'gm-maker', head, this.el('div', 'gm-parts', ...rows), this.el('div', 'gm-foot', note, reset, apply));
+    return this.el('div', 'gm-maker', top, this.el('div', 'gm-parts', ...rows), this.el('div', 'gm-foot', note, reset, apply));
+  }
+
+  /** What Make turns the item into (`makeOf`), or null. */
+  private makeOf(item: InventoryItem): GmMake | null {
+    const data = this.host.data();
+    const prop = data?.itemProps.get(item.itemId);
+    return data === undefined || prop === undefined ? null : makeOf(prop, item, data.itemEtc?.setOf.has(prop.id) === true, data.itemProps);
   }
 
   /** A row of sockets or jewel slots: a filled one is taken out by a press, "+" opens the choice. */
@@ -414,22 +452,32 @@ export class GmPanelWindow implements GmParts {
       cell.addEventListener('click', () => {
         if (id === undefined) { this.choosing = part; this.draw(); } else set({ [part]: ids.filter((_, k) => k !== i) });
       });
-      row.append(cell);
+      // a set jewel says its stat under it (owner 2026-12-26)
+      row.append(part === 'jewels' && id !== undefined ? this.el('span', 'gm-jewel', cell, this.el('small', '', this.jewelStat(id))) : cell);
     }
     if (slots === 0) row.append(this.el('span', 'gm-hint', none));
     return row;
   }
 
-  /** The cards or jewels to put in: a press adds one, "Fill" puts the last one in every place left. */
+  /**
+   * The cards or jewels to put in: a press adds one, "Fill" puts the last one in every place left. The jewels (owner 2026-12-26,
+   * "choose what jewel setting stat we want"): one gem's at a time, a cell a stat with what one jewel of it gives; the gem is
+   * the best the item takes unless another is picked from the list (an Extreme piece takes the Diamond's only).
+   */
   private drawChooser(rules: EditRules, edit: ItemEdit, set: (part: Partial<ItemEdit>) => void): HTMLElement {
     const part = this.choosing!;
     const data = this.host.data()!;
     const ids = edit[part], slots = part === 'cards' ? edit.sockets : rules.jewelSlots(edit.option);
     const last = ids[ids.length - 1];
     const list = this.el('div', 'gm-cells');
-    const choices = part === 'cards' ? cardsOf(data.itemProps, rules.cardKind).map(({ id }) => id) : jewelsOf(data.ultimate, rules.diamondOnly).map(({ ability }) => ability);
-    for (const id of choices) {
-      const cell = this.cell(id, `choose-${id}`, false, () => set({ [part]: [...ids, id] }), part === 'jewels' ? this.wordsOf(part, id) : undefined);
+    const jewels = part === 'jewels' ? jewelsOf(data.ultimate, rules.diamondOnly) : [];
+    const gems = gemsOf(jewels);
+    if (!gems.includes(this.gem)) this.gem = gems[0] ?? 0;
+    const choices: Array<[id: number, words: string | undefined]> = part === 'cards'
+      ? cardsOf(data.itemProps, rules.cardKind).map(({ id }) => [id, undefined])
+      : jewels.filter(({ gem }) => gem === this.gem).map((jewel) => [jewel.ability, this.statWords(jewel)]);
+    for (const [id, words] of choices) {
+      const cell = this.cell(id, `choose-${id}`, false, () => set({ [part]: [...ids, id] }), words);
       cell.title = this.wordsOf(part, id);
       cell.disabled = ids.length >= slots;
       list.append(cell);
@@ -437,7 +485,8 @@ export class GmPanelWindow implements GmParts {
     if (choices.length === 0) list.append(this.el('p', 'gm-note', 'Nothing fits this item.'));
     return this.el('div', 'gm-chooser',
       this.el('div', 'gm-row',
-        this.el('b', '', `${part === 'cards' ? 'Cards' : 'Jewels'} ${ids.length} / ${slots}`),
+        this.el('b', '', `${part === 'cards' ? 'Cards' : 'Pick a stat. Jewels'} ${ids.length} / ${slots}`),
+        ...(gems.length > 1 ? [this.select('gem', gems.map((gem) => [gem, this.nameOf(gem)]), this.gem, (gem) => { this.gem = gem; this.draw(); })] : []),
         this.button('Fill all', 'fill', last !== undefined && ids.length < slots, () => set({ [part]: [...ids, ...Array<number>(slots - ids.length).fill(last!)] })),
         this.button('Empty', 'empty', ids.length > 0, () => set({ [part]: [] })),
         this.button('Done', 'done', true, () => { this.choosing = null; this.draw(); })),
@@ -475,14 +524,32 @@ export class GmPanelWindow implements GmParts {
 
   /** A card's or jewel's words: its name, and what it gives. */
   private wordsOf(part: 'cards' | 'jewels', id: number): string {
-    const data = this.host.data();
-    const text = (dst: number): string => data?.texts.get(dstTid(dst) ?? '')?.text ?? `Stat ${dst}`;
     if (part === 'jewels') {
       // the ability jewels' own names are wrong in V15 ("Diamond for Exp." gives HP): the gem and its stat instead
-      const jewel = jewelsOf(data?.ultimate, false).find(({ ability }) => ability === id);
-      return jewel === undefined ? this.nameOf(id) : `${this.nameOf(jewel.gem)}: ${text(jewel.dst)} +${jewel.value}`;
+      const jewel = this.jewelOf(id);
+      return jewel === undefined ? this.nameOf(id) : `${this.nameOf(jewel.gem)}: ${this.statWords(jewel)}`;
     }
     return this.nameOf(id);
+  }
+
+  private jewelOf(ability: number): GmJewel | undefined {
+    return jewelsOf(this.host.data()?.ultimate, false).find((jewel) => jewel.ability === ability);
+  }
+
+  private statName(dst: number): string {
+    return this.host.data()?.texts.get(dstTid(dst) ?? '')?.text ?? `Stat ${dst}`;
+  }
+
+  /** What one jewel gives: its stat and the amount ("Max HP +5690"), a percentage with its sign. */
+  private statWords({ dst, value }: GmJewel): string {
+    const text = (tid: string): string => this.host.data()?.texts.get(tid)?.text ?? `Stat ${dst}`;
+    return awakeningLine({ dst, adj: value }, text).trim();
+  }
+
+  /** A set jewel's stat, for the words under it. */
+  private jewelStat(ability: number): string {
+    const jewel = this.jewelOf(ability);
+    return jewel === undefined ? '' : this.statName(jewel.dst);
   }
 
   // ---- Monsters --------------------------------------------------------------------------------------------------------
