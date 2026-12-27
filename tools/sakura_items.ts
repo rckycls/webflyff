@@ -177,14 +177,14 @@ const CAPES: readonly CapeRow[] = [
   ['KANKARU', 'II_CHR_S_CLO_LUCIOUSCLOAK', "Kankaru's Cloak", ['mCloakTSM903', 'fCloakTSM903']],
   ['LIGHTSWORM', 'II_ARM_CLO_LUCIOUSWINGS29', 'Lightsworm Wings', 'Item_LightswornWings'],
   ['SINBAD', 'II_ARM_CLO_LUCIOUSWINGS34', 'Sinbad Wings', 'Item_SindbadWings'],
-  ['LOTR', 'II_CLO_WNG_JUNE9', 'LOTR Wing Mask', 'Item_RidRidCashDarkWings'],
+  ['LOTR', 'II_CLO_WNG_JUNE9', 'Blade Wings', 'Item_RidRidCashDarkWings'],
 ];
 
 const MOUNTS: readonly (readonly [string, string, string])[] = [
   ['II_SYS_MOUNT_26', 'Ghost Tiger', 'Item_Mount034'],
   ['II_SYS_MOUNT_25', 'Ice Wolf', 'Item_Mount033'],
-  ['II_SYS_MOUNT_29', 'Ghost Lava Horse', 'Item_Mount037'],
-  ['II_SYS_MOUNT_28', 'Vicious Velociraptor', 'Item_Mount036'],
+  ['II_SYS_MOUNT_29', "Lucifer's Horse", 'Item_Mount037'],
+  ['II_SYS_MOUNT_28', "Lucifer's Pet", 'Item_Mount036'],
   ['II_SYS_MOUNT_27', 'Mountain Elephant', 'Item_Mount035'],
   ['II_SYS_MOUNT_52', 'Ice Cerberus', 'Item_JustMount006'],
 ];
