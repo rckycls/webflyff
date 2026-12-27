@@ -10,7 +10,7 @@ import type {
   AccountRow, AdminStore, CharacterDetail, CharacterRow, LogFilter, LogRow, Page, PendingSend,
 } from './adminStore';
 import { eventGmRows } from './eventGmLog';
-import type { GainRow, HolderPlace, RichRow } from './insights';
+import type { ChipRow, GainRow, HolderPlace, RichRow } from './insights';
 import type { CharacterTrade, ItemLogLine, SharedAddress } from './trail';
 import type { EventGmTradeRow } from './eventGmLog';
 
@@ -283,11 +283,16 @@ export function sqlAdminStore(settings: WebConfig['sql'], login: AdminConfig['sq
       const sets = (await (await onCharacters()).execute('dbo.usp_AdminEconomy')).recordsets as unknown as Row[][];
       const t = sets[0]?.[0] ?? {};
       const who = (r: Row) => ({ idPlayer: trimmed(r.idPlayer), name: trimmed(r.name), account: trimmed(r.account), level: num(r.level), authority: trimmed(r.authority) });
+      // 2026-12-28: Perins and Red Chips. A database whose admin-login.sql is older gives none of these: they read as 0.
+      const chipRow = (r: Row): ChipRow => ({ ...who(r), now: num(r.now), before: r.before === null || r.before === undefined ? null : num(r.before) });
       return {
         bagGold: num(t.bagGold), bankGold: num(t.bankGold), guildGold: num(t.guildGold), characters: num(t.characters),
-        comparedDay: textOrNull(t.comparedDay),
-        richest: (sets[1] ?? []).map((r): RichRow => ({ ...who(r), gold: num(r.gold), bank: num(r.bank) })),
-        gains: (sets[2] ?? []).map((r): GainRow => ({ ...who(r), now: num(r.now), before: num(r.before) })),
+        perins: num(t.perins), chips: num(t.chips),
+        comparedDay: textOrNull(t.comparedDay), currenciesCompared: t.currenciesCompared === true || t.currenciesCompared === 1,
+        richest: (sets[1] ?? []).map((r): RichRow => ({ ...who(r), gold: num(r.gold), bank: num(r.bank), perins: num(r.perins), chips: num(r.chips) })),
+        gains: (sets[2] ?? []).map((r): GainRow => ({ ...who(r), now: num(r.now), before: num(r.before), perins: num(r.perins), perinsBefore: num(r.perinsBefore) })),
+        chipHolders: (sets[3] ?? []).map(chipRow),
+        chipGains: (sets[4] ?? []).map(chipRow),
       };
     },
     async itemHolders(itemId) {
@@ -365,11 +370,24 @@ export function sqlAdminStore(settings: WebConfig['sql'], login: AdminConfig['sq
       }
       return [...found.values()];
     },
-    async watchTrades(hours, minGold) {
-      const request = (await logs.get()).request().input('hours', sql.Int, hours).input('minGold', sql.BigInt, minGold);
-      return rows(await request.execute('dbo.usp_AdminWatchTrades')).map((r) => ({
+    async watchTrades(hours, minGold, minChips) {
+      const ask = async (withChips: boolean) => {
+        const request = (await logs.get()).request().input('hours', sql.Int, hours).input('minGold', sql.BigInt, minGold);
+        if (withChips) request.input('minChips', sql.BigInt, minChips);
+        return rows(await request.execute('dbo.usp_AdminWatchTrades'));
+      };
+      let found: Row[];
+      try {
+        found = await ask(true);
+      } catch (error) {
+        // a database whose admin-login.sql is older than 2026-12-28 has no @minChips: the penya rule goes on as before
+        if (minGold <= 0 || !/minChips|too many arguments/i.test(String((error as Error)?.message))) throw error;
+        found = await ask(false);
+      }
+      return found.map((r) => ({
         tradeId: num(r.tradeId), at: iso(r.at), giverId: trimmed(r.giverId), otherId: textOrNull(r.otherId), penya: num(r.penya),
         penyaBack: num(r.penyaBack), itemsBack: num(r.itemsBack),
+        perins: num(r.perins), chips: num(r.chips), perinsBack: num(r.perinsBack), chipsBack: num(r.chipsBack),
       }));
     },
     async sqlAlive() {

@@ -11,4 +11,8 @@ export interface ItemTrade { tradeId: number; at: string; giverId: string; other
 /** A line of the game's item log: `at` is the server's clock, `yyyymmddhhmmss`; `state` the game's one-letter code. */
 export interface ItemLogLine { at: string; state: string; name: string; other: string; item: string; count: number; upgrade: number; gold: number; goldAfter: number }
 export interface SharedAddress { ip: string; accounts: string[] }
-export interface BigTrade { tradeId: number; at: string; giverId: string; otherId: string | null; penya: number; penyaBack: number; itemsBack: number }
+/** What `giverId` gave and got back in one trade. 2026-12-28: Perins and Red Chips are their own numbers; `itemsBack` counts the other items. */
+export interface BigTrade {
+  tradeId: number; at: string; giverId: string; otherId: string | null; penya: number; penyaBack: number; itemsBack: number;
+  perins: number; chips: number; perinsBack: number; chipsBack: number;
+}

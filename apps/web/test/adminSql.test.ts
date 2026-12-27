@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
+import { PERIN_ID, RED_CHIP_ID, countItem } from '../src/admin/insights';
 
 const sql = readFileSync(fileURLToPath(new URL('../sql/admin-login.sql', import.meta.url)), 'utf8');
 // the text the server runs: comments taken out, so a word in a comment cannot pass or fail a check
@@ -183,6 +184,48 @@ it('reads a trade\'s penya the way the game writes it: TradeGold is what that ro
   expect(watch).toContain('o.TradeGold AS penyaBack');
   expect(watch).toContain('i.idPlayer = d.idPlayer) AS itemsBack');
   expect(watch).not.toContain('LEFT JOIN');
+  // 2026-12-28: the giver's Perins and Red Chips are o's item rows, what came back is d's; a limit of 0 is off
+  expect(watch).toContain('i.ItemIndex = 26456 AND i.idPlayer = o.idPlayer) AS perins,');
+  expect(watch).toContain('i.ItemIndex = 26460 AND i.idPlayer = o.idPlayer) AS chips,');
+  expect(watch).toContain('i.ItemIndex = 26456 AND i.idPlayer = d.idPlayer) AS perinsBack,');
+  expect(watch).toContain('i.ItemIndex = 26460 AND i.idPlayer = d.idPlayer) AS chipsBack,');
+  expect(watch).toContain('i.ItemIndex NOT IN (26456, 26460) AND i.idPlayer = d.idPlayer) AS itemsBack');
+  expect(watch).toContain('@minChips bigint = 0'); // the panel before 2026-12-28 does not send it
+  expect(watch).toContain('WHERE (@minGold > 0 AND CAST(t.penya AS bigint) + t.perins * 100000000 >= @minGold) OR (@minChips > 0 AND t.chips >= @minChips)');
+});
+
+// 2026-12-28 (owner: "include the Perins and Redchip in Watch log and Economy") ---------------------------------------
+it('counts Perins and Red Chips with one function, checked where it is installed, before the procedures that use it are replaced', () => {
+  expect(PERIN_ID).toBe(26456);
+  expect(RED_CHIP_ID).toBe(26460);
+  const at = (text: string) => { const i = code.indexOf(text); expect(i, text).toBeGreaterThanOrEqual(0); return i; };
+  const check = at('RAISERROR(\'fn_AdminItemCount counts wrong');
+  expect(at('CREATE FUNCTION dbo.fn_AdminItemCount')).toBeLessThan(check);
+  for (const name of ['usp_AdminGoldSnapshot', 'usp_AdminEconomy']) expect(check).toBeLessThan(at(`DROP PROCEDURE dbo.${name}`));
+  // the check's texts, counted the way the panel counts: the SQL must give the same numbers
+  const tried = [...code.matchAll(/dbo\.fn_AdminItemCount\('([^']*)', (\d+)\) <> (\d+)/g)];
+  expect(tried).toHaveLength(4);
+  for (const [, items, id, want] of tried) expect(countItem(items!, Number(id)).count, items).toBe(Number(want));
+  expect(tried.some(([, , , want]) => want === '8')).toBe(true);
+});
+
+it('keeps a day\'s Perins and Red Chips beside its penya, and compares penya only with a day written before that', () => {
+  expect(code).toContain('ALTER TABLE dbo.ADMIN_GOLD_DAY_TBL ADD perin bigint NULL, chip bigint NULL');
+  const snapshot = procedure('usp_AdminGoldSnapshot').replace(/\s+/g, ' ');
+  expect(snapshot).toContain('INSERT dbo.ADMIN_GOLD_DAY_TBL (day, m_idPlayer, gold, perin, chip)');
+  expect(snapshot).toContain('>= 1000000 OR k.m_idPlayer IS NOT NULL)');
+  const economy = procedure('usp_AdminEconomy').replace(/\s+/g, ' ');
+  expect(economy).toContain('WHERE day = @base AND perin IS NOT NULL) SET @counted = 1');
+  expect(economy).toContain('CASE WHEN @counted = 1 THEN ISNULL(k.perin, 0) * 100000000 ELSE 0 END');
+  expect(economy).toContain('ORDER BY w.gold + w.bank + w.perin * 100000000 DESC');
+  expect(economy).toContain('WHERE @counted = 1 AND w.chip > w.chipBefore');
+  // the totals also count guild banks and the mail still there
+  expect(economy).toContain('+ @guildPerin + @mailPerin AS perins');
+  expect(economy).toContain('m.dwItemId IN (26456, 26460) AND m.nItemNum > 0 AND m.ItemFlag = 0 AND ISNULL(m.byRead, 0) <> 90');
+  // a character's own: bag, bank and pocket bags, deleted characters left out
+  const own = code.slice(code.indexOf('CREATE FUNCTION dbo.fn_AdminCurrencies'), code.indexOf('IF OBJECT_ID(N\'dbo.usp_AdminGoldSnapshot\''));
+  for (const table of ['dbo.INVENTORY_TBL i', 'dbo.BANK_TBL b', 'dbo.tblPocket p']) expect(own).toContain(`FROM ${table}`);
+  expect(own.match(/c\.isblock <> 'D'/g)).toHaveLength(3);
 });
 
 it('reads only the last 30 days of the item log, by an index on its date', () => {

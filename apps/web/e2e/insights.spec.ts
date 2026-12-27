@@ -29,13 +29,35 @@ test('the Economy tab shows the penya, who gained the most, and who has an item'
   await openTab(page, 'Economy');
   const economy = section(page, 'Economy');
   await expect(economy.locator('.stat').first()).toContainText('All penya');
-  await expect(economy.getByText(/^Since /)).toBeVisible();
+  await expect(economy.getByText(/^Since /).first()).toBeVisible();   // 2026-12-28: the Red Chips card has its own
   await expect(economy.locator('.card', { hasText: 'Gained the most' }).getByRole('row')).not.toHaveCount(0);
   await economy.getByPlaceholder('Name or id of an item').fill('cap');
   await economy.getByRole('button', { name: 'Vagrant Cap (id 500)' }).click();
   await economy.getByRole('button', { name: 'Find who has it' }).click();
   await expect(economy.locator('.chosen').last()).toHaveText(/^60 × Vagrant Cap in the game, with 3 holders/);
   await expect(economy.getByRole('row').filter({ hasText: 'Hero' }).filter({ hasText: 'bag' })).toContainText('43');
+});
+
+// 2026-12-28 (owner: "include the Perins and Redchip in Watch log and Economy")
+test('the Economy tab counts Perins and Red Chips, and the Watch finds them in a gain and in a trade', async ({ page }) => {
+  await openTab(page, 'Economy');
+  const economy = section(page, 'Economy');
+  await expect(economy.locator('.stat', { hasText: 'Perins' }).first().locator('strong')).toHaveAttribute('title', /^[\d,]+ Perins, worth [\d,]+ penya$/);
+  await expect(economy.locator('.stat', { hasText: 'Red Chips' }).locator('strong')).toHaveAttribute('title', /^[\d,]+ Red Chips$/);
+  await expect(economy.locator('.stat', { hasText: 'Penya and Perins' })).toBeVisible();
+  const richest = economy.locator('.card', { hasText: 'Richest characters' });
+  await expect(richest.getByRole('columnheader')).toHaveText(['Name', 'Account', 'Lv', 'Rank', 'Penya', 'Perins', 'Together', 'Red Chips']);
+  await expect(economy.locator('.card', { hasText: 'Gained the most' }).first().locator('.sub')).toContainText('Perins counted as 100,000,000 penya each');
+  const chips = economy.locator('.card').filter({ has: page.getByRole('heading', { name: 'Red Chips', exact: true }) });
+  await expect(chips.getByRole('cell', { name: '+1,200' }).first()).toBeVisible();
+
+  await openTab(page, 'Watch');
+  const watch = section(page, 'Watch');
+  await expect(watch.locator('.finding', { hasText: 'gave 200,000,000 penya, 12 Perins (1,200,000,000 penya) and 2,500 Red Chips to Hero in one trade and got back 1 kind of item.' })).toBeVisible();
+  await expect(watch.locator('.finding', { hasText: /gained 1,200 Red Chips since the day before/ }).first()).toBeVisible();
+  await expect(watch.locator('.finding', { hasText: /That counts his Perins as 100,000,000 penya each/ }).first()).toBeVisible();
+  await expect(watch.getByLabel('A character gains this many Red Chips in a day')).toHaveValue('1000');
+  await expect(watch.getByLabel('Red Chips given in one trade')).toHaveValue('1000');
 });
 
 test('2026-12-25 (diagnostics): the Health tab shows why players dropped, the frame rate and the bad endings', async ({ page }) => {

@@ -3,12 +3,15 @@
 // from, a trade that moved a lot of penya, and a watched item whose count in the game jumped. A new finding also goes
 // to the owner's Discord (adminAlerts.ts). The rules (a limit of 0 turns one off) and the findings live in one file
 // next to the sign-up log; without a path (the tests, the demo) only in memory.
+// 2026-12-28 (owner: "include the Perins and Redchip in Watch log and Economy"): a Perin counts as 100,000,000 penya
+// in the gain and in a trade, and Red Chips have their own two limits (gained in a day, given in one trade). In a
+// trade, what came back in the same currency is taken off first: Perins sold for penya move no wealth.
 
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import type { Logger } from '../log';
 import type { AdminAlerts } from './adminAlerts';
 import type { AdminStore } from './adminStore';
-import { holdersCutShort, itemHolders } from './insights';
+import { PERIN_PENYA, holdersCutShort, itemHolders, worth } from './insights';
 
 export const WATCH_FILE = 'admin-watch.json';
 export const WATCH_EVERY_MS = 10 * 60_000;
@@ -17,18 +20,22 @@ const FINDINGS_KEPT = 200;
 const MAX_ITEMS = 20;
 
 export interface WatchRules {
-  /** A character whose bag + bank grew by this much since the day before. */
+  /** A character whose bag + bank penya, with his Perins as penya, grew by this much since the day before. */
   gainPenya: number;
   /** This many different accounts played from one address in a day. */
   accountsPerAddress: number;
-  /** One player gave this much penya in one trade. */
+  /** One player gave this much more penya (Perins as penya) than he got back, in one trade. */
   tradePenya: number;
+  /** A character has this many more Red Chips than the day before. */
+  gainChips: number;
+  /** One player gave this many more Red Chips than he got back, in one trade. */
+  tradeChips: number;
   /** Items to count every hour; `jump`: how many more than the hour before raises a finding. */
   items: { id: number; jump: number }[];
 }
-export const DEFAULT_RULES: WatchRules = { gainPenya: 500_000_000, accountsPerAddress: 5, tradePenya: 1_000_000_000, items: [] };
+export const DEFAULT_RULES: WatchRules = { gainPenya: 500_000_000, accountsPerAddress: 5, tradePenya: 1_000_000_000, gainChips: 1000, tradeChips: 1000, items: [] };
 
-export type FindingKind = 'gain' | 'address' | 'trade' | 'item';
+export type FindingKind = 'gain' | 'chips' | 'address' | 'trade' | 'item';
 export interface Finding {
   key: string; kind: FindingKind; at: string; text: string;
   /** What a click opens. */
@@ -45,7 +52,10 @@ export function parseRules(value: unknown): WatchRules | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
   const v = value as Record<string, unknown>;
   const gainPenya = whole(v.gainPenya, 1e13), accountsPerAddress = whole(v.accountsPerAddress, 1000), tradePenya = whole(v.tradePenya, 1e13);
-  if (gainPenya === undefined || accountsPerAddress === undefined || tradePenya === undefined || !Array.isArray(v.items) || v.items.length > MAX_ITEMS) return undefined;
+  // rules saved before 2026-12-28 have no Red Chip limits: they get the usual ones
+  const gainChips = whole(v.gainChips ?? DEFAULT_RULES.gainChips, 1e9), tradeChips = whole(v.tradeChips ?? DEFAULT_RULES.tradeChips, 1e9);
+  if (gainPenya === undefined || accountsPerAddress === undefined || tradePenya === undefined || gainChips === undefined || tradeChips === undefined
+    || !Array.isArray(v.items) || v.items.length > MAX_ITEMS) return undefined;
   const items: WatchRules['items'] = [];
   for (const entry of v.items as unknown[]) {
     const e = (typeof entry === 'object' && entry !== null ? entry : {}) as Record<string, unknown>;
@@ -53,10 +63,21 @@ export function parseRules(value: unknown): WatchRules | undefined {
     if (id === undefined || id === 0 || jump === undefined || jump === 0 || items.some((i) => i.id === id)) return undefined;
     items.push({ id, jump });
   }
-  return { gainPenya, accountsPerAddress: accountsPerAddress === 1 ? 2 : accountsPerAddress, tradePenya, items };
+  return { gainPenya, accountsPerAddress: accountsPerAddress === 1 ? 2 : accountsPerAddress, tradePenya, gainChips, tradeChips, items };
 }
 
 const penya = (n: number) => n.toLocaleString('en-US');
+/** "a", "a and b", "a, b and c". */
+const list = (parts: string[]) => (parts.length <= 1 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`);
+/** One side of a trade in words; nothing given is an empty list. */
+function tradeParts(gold: number, perins: number, chips: number, items = 0): string[] {
+  return [
+    ...(gold > 0 ? [`${penya(gold)} penya`] : []),
+    ...(perins > 0 ? [`${penya(perins)} Perin${perins === 1 ? '' : 's'} (${penya(perins * PERIN_PENYA)} penya)`] : []),
+    ...(chips > 0 ? [`${penya(chips)} Red Chip${chips === 1 ? '' : 's'}`] : []),
+    ...(items > 0 ? [`${items} kind${items === 1 ? '' : 's'} of item`] : []),
+  ];
+}
 const oneLine = (error: unknown) => String((error as Error)?.message ?? error).replace(/[\r\n]+/g, ' ');
 
 export class Watcher {
@@ -130,14 +151,22 @@ export class Watcher {
       return names.get(idPlayer)!;
     };
     try {
-      if (rules.gainPenya > 0) await rule('penya gains', async () => {
+      if (rules.gainPenya > 0 || rules.gainChips > 0) await rule('gains', async () => {
         await store.goldSnapshot();
         const economy = await store.economy();
-        for (const g of economy.gains) {
+        if (rules.gainPenya > 0) for (const g of economy.gains) {
           if (g.now - g.before < rules.gainPenya) continue;
+          const perins = g.perins > 0 || g.perinsBefore > 0 ? ` That counts his Perins as ${penya(PERIN_PENYA)} penya each: ${penya(g.perinsBefore)} then, ${penya(g.perins)} now.` : '';
           this.add({
             key: `gain|${g.idPlayer}|${day}`, kind: 'gain', idPlayer: g.idPlayer, account: g.account,
-            text: `${g.name} (account ${g.account}) gained ${penya(g.now - g.before)} penya since the day before: ${penya(g.before)} then, ${penya(g.now)} now.`,
+            text: `${g.name} (account ${g.account}) gained ${penya(g.now - g.before)} penya since the day before: ${penya(g.before)} then, ${penya(g.now)} now.${perins}`,
+          }, fresh);
+        }
+        if (rules.gainChips > 0) for (const g of economy.chipGains) {
+          if (g.before === null || g.now - g.before < rules.gainChips) continue;
+          this.add({
+            key: `chips|${g.idPlayer}|${day}`, kind: 'chips', idPlayer: g.idPlayer, account: g.account,
+            text: `${g.name} (account ${g.account}) gained ${penya(g.now - g.before)} Red Chips since the day before: ${penya(g.before)} then, ${penya(g.now)} now.`,
           }, fresh);
         }
       });
@@ -149,13 +178,17 @@ export class Watcher {
           }, fresh);
         }
       });
-      if (rules.tradePenya > 0) await rule('big trades', async () => {
-        for (const t of await store.watchTrades(24, rules.tradePenya)) {
-          const back = t.penyaBack === 0 && t.itemsBack === 0 ? 'and got nothing back'
-            : `and got back ${t.penyaBack > 0 ? `${penya(t.penyaBack)} penya` : ''}${t.penyaBack > 0 && t.itemsBack > 0 ? ' and ' : ''}${t.itemsBack > 0 ? `${t.itemsBack} kind${t.itemsBack === 1 ? '' : 's'} of item` : ''}`;
+      if (rules.tradePenya > 0 || rules.tradeChips > 0) await rule('big trades', async () => {
+        for (const t of await store.watchTrades(24, rules.tradePenya, rules.tradeChips)) {
+          const bigPenya = rules.tradePenya > 0 && worth(t.penya, t.perins) - worth(t.penyaBack, t.perinsBack) >= rules.tradePenya;
+          const bigChips = rules.tradeChips > 0 && t.chips - t.chipsBack >= rules.tradeChips;
+          if (!bigPenya && !bigChips) continue;
+          // before 2026-12-28 a trade's key was its id alone: one found then is not found again
+          if (this.book.findings.some((f) => f.key === `trade|${t.tradeId}`)) continue;
+          const back = tradeParts(t.penyaBack, t.perinsBack, t.chipsBack, t.itemsBack);
           this.add({
-            key: `trade|${t.tradeId}`, kind: 'trade', idPlayer: t.giverId,
-            text: `${await nameOf(t.giverId)} gave ${penya(t.penya)} penya to ${await nameOf(t.otherId)} in one trade ${back}.`,
+            key: `trade|${t.tradeId}|${t.giverId}`, kind: 'trade', idPlayer: t.giverId,
+            text: `${await nameOf(t.giverId)} gave ${list(tradeParts(t.penya, t.perins, t.chips))} to ${await nameOf(t.otherId)} in one trade ${back.length === 0 ? 'and got nothing back' : `and got back ${list(back)}`}.`,
           }, fresh);
         }
       });

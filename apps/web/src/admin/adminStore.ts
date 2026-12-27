@@ -181,7 +181,8 @@ export interface AdminStore {
   itemLog(q: { name?: string; itemId?: number }): Promise<ItemLogLine[]>;
   /** The addresses `min` or more accounts played from in the last `hours` hours. */
   watchAddresses(hours: number, min: number): Promise<SharedAddress[]>;
-  /** The trades of the last `hours` hours in which one player gave `minGold` penya or more. */
-  watchTrades(hours: number, minGold: number): Promise<BigTrade[]>;
+  /** The trades of the last `hours` hours in which one player gave `minGold` penya or more (a Perin counts as
+   *  100,000,000), or `minChips` Red Chips or more; a limit of 0 is off. */
+  watchTrades(hours: number, minGold: number, minChips: number): Promise<BigTrade[]>;
   sqlAlive(): Promise<boolean>;
 }

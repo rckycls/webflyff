@@ -637,26 +637,123 @@ GO
 -- today with the day before to show who gained the most.
 IF OBJECT_ID(N'dbo.ADMIN_GOLD_DAY_TBL', N'U') IS NULL
 	CREATE TABLE dbo.ADMIN_GOLD_DAY_TBL (
-		day char(8) NOT NULL, m_idPlayer char(7) NOT NULL, gold bigint NOT NULL,
+		day char(8) NOT NULL, m_idPlayer char(7) NOT NULL, gold bigint NOT NULL, perin bigint NULL, chip bigint NULL,
 		CONSTRAINT PK_ADMIN_GOLD_DAY_TBL PRIMARY KEY CLUSTERED (day, m_idPlayer)
 	)
+GO
+-- 2026-12-28 (owner: "include the Perins and Redchip in Watch log and Economy"): a day's rows also keep the
+-- character's Perins and Red Chips. NULL: a row written before this (that day's rows compare penya only). Today's
+-- rows are written again, with the counts, so tomorrow's gains already count them.
+IF COL_LENGTH(N'dbo.ADMIN_GOLD_DAY_TBL', N'perin') IS NULL
+BEGIN
+	ALTER TABLE dbo.ADMIN_GOLD_DAY_TBL ADD perin bigint NULL, chip bigint NULL
+	DELETE dbo.ADMIN_GOLD_DAY_TBL WHERE day = CONVERT(char(8), GETDATE(), 112)
+END
+GO
+IF OBJECT_ID(N'dbo.fn_AdminCurrencies', N'TF') IS NOT NULL DROP FUNCTION dbo.fn_AdminCurrencies
+GO
+IF OBJECT_ID(N'dbo.fn_AdminItemCount', N'FN') IS NOT NULL DROP FUNCTION dbo.fn_AdminItemCount
+GO
+-- How many of an item one saved item text holds, read as the panel reads it (insights.ts countItem): records end
+-- with '/', the text with '$'; a record's comma fields are 0 its place, 1 the item id, 5 how many. The id is looked
+-- for as ',id,' and counted only where it is field 1 (no comma between the record's start and it) of a record with
+-- a whole number above 0 as field 5.
+CREATE FUNCTION dbo.fn_AdminItemCount (@items varchar(max), @itemId int)
+RETURNS bigint
+AS
+BEGIN
+	DECLARE @total bigint, @needle varchar(16), @at int, @head varchar(16), @slash int, @next int, @recordEnd int, @c int, @fieldEnd int, @num varchar(32)
+	SET @total = 0
+	IF @items IS NULL RETURN 0
+	SET @needle = ',' + CAST(@itemId AS varchar(12)) + ','
+	SET @at = CHARINDEX(@needle, @items)
+	WHILE @at > 0
+	BEGIN
+		-- field 0 of this record: from after the last '/' before @at (or the text's start) up to @at. It is a place
+		-- number, so the 16 characters before @at are enough to see it whole.
+		SET @head = CASE WHEN @at > 16 THEN SUBSTRING(@items, @at - 16, 16) ELSE LEFT(@items, @at - 1) END
+		SET @slash = CHARINDEX('/', REVERSE(@head))
+		IF @slash > 0 SET @head = RIGHT(@head, @slash - 1)
+		IF CHARINDEX(',', @head) = 0
+		BEGIN
+			SET @next = @at + LEN(@needle)                       -- where field 2 starts
+			SET @recordEnd = CHARINDEX('/', @items, @next)
+			IF @recordEnd = 0 SET @recordEnd = LEN(@items) + 1
+			SET @c = CHARINDEX(',', @items, @next)               -- the comma after field 2
+			IF @c > 0 SET @c = CHARINDEX(',', @items, @c + 1)    -- after field 3
+			IF @c > 0 SET @c = CHARINDEX(',', @items, @c + 1)    -- after field 4: field 5 starts at @c + 1
+			IF @c > 0 AND @c < @recordEnd
+			BEGIN
+				SET @fieldEnd = CHARINDEX(',', @items, @c + 1)
+				IF @fieldEnd = 0 OR @fieldEnd > @recordEnd SET @fieldEnd = @recordEnd
+				SET @num = LTRIM(RTRIM(REPLACE(SUBSTRING(@items, @c + 1, @fieldEnd - @c - 1), '$', '')))
+				IF LEN(@num) BETWEEN 1 AND 9 AND PATINDEX('%[^0-9]%', @num) = 0 SET @total = @total + CAST(@num AS int)
+			END
+		END
+		SET @at = CHARINDEX(@needle, @items, @at + 1)
+	END
+	RETURN @total
+END
+GO
+-- The function is checked where it is installed: a wrong count stops the script here, before anything reads it.
+-- 8 = 5 + 3: the 26456 that is another item's count (field 5 of the Wooden Sword) and the record cut short count nothing.
+IF dbo.fn_AdminItemCount('0,26456,0,0,,5,0,0,0/1,21,0,0,,26456,0,0,0/7,26456,0,0,,3,0,0,0/9,26456,0/$', 26456) <> 8
+	OR dbo.fn_AdminItemCount('3,26460,0,0,,120,0,0,0/$', 26460) <> 120
+	OR dbo.fn_AdminItemCount('3,26460,0,0,,120,0,0,0/$', 26456) <> 0
+	OR dbo.fn_AdminItemCount('$', 26456) <> 0
+	RAISERROR('fn_AdminItemCount counts wrong: the Economy and Watch tabs would show wrong Perins and Red Chips. Stop and report this.', 16, 1)
+GO
+-- Each character's Perins (26456) and Red Chips (26460): bag (worn items too), bank and pocket bags together. Only
+-- characters that have one; deleted characters are left out.
+CREATE FUNCTION dbo.fn_AdminCurrencies ()
+RETURNS @own TABLE (m_idPlayer char(7) NOT NULL, perin bigint NOT NULL, chip bigint NOT NULL)
+AS
+BEGIN
+	DECLARE @perinLike varchar(16), @chipLike varchar(16)
+	SET @perinLike = '%,26456,%'
+	SET @chipLike = '%,26460,%'
+	DECLARE @found TABLE (m_idPlayer char(7) NOT NULL, perin bigint NOT NULL, chip bigint NOT NULL)
+	INSERT @found (m_idPlayer, perin, chip)
+	SELECT i.m_idPlayer, dbo.fn_AdminItemCount(CAST(i.m_Inventory AS varchar(max)), 26456), dbo.fn_AdminItemCount(CAST(i.m_Inventory AS varchar(max)), 26460)
+	FROM dbo.INVENTORY_TBL i
+	JOIN dbo.CHARACTER_TBL c ON c.m_idPlayer = i.m_idPlayer AND c.serverindex = i.serverindex
+	WHERE i.serverindex = '01' AND c.isblock <> 'D' AND (i.m_Inventory LIKE @perinLike OR i.m_Inventory LIKE @chipLike)
+	INSERT @found (m_idPlayer, perin, chip)
+	SELECT b.m_idPlayer, dbo.fn_AdminItemCount(CAST(b.m_Bank AS varchar(max)), 26456), dbo.fn_AdminItemCount(CAST(b.m_Bank AS varchar(max)), 26460)
+	FROM dbo.BANK_TBL b
+	JOIN dbo.CHARACTER_TBL c ON c.m_idPlayer = b.m_idPlayer AND c.serverindex = b.serverindex
+	WHERE b.serverindex = '01' AND c.isblock <> 'D' AND (b.m_Bank LIKE @perinLike OR b.m_Bank LIKE @chipLike)
+	INSERT @found (m_idPlayer, perin, chip)
+	SELECT p.idPlayer, dbo.fn_AdminItemCount(CAST(p.szItem AS varchar(max)), 26456), dbo.fn_AdminItemCount(CAST(p.szItem AS varchar(max)), 26460)
+	FROM dbo.tblPocket p
+	JOIN dbo.CHARACTER_TBL c ON c.m_idPlayer = p.idPlayer AND c.serverindex = p.serverindex
+	WHERE p.serverindex = '01' AND c.isblock <> 'D' AND (p.szItem LIKE @perinLike OR p.szItem LIKE @chipLike)
+	INSERT @own (m_idPlayer, perin, chip)
+	SELECT m_idPlayer, SUM(perin), SUM(chip) FROM @found GROUP BY m_idPlayer HAVING SUM(perin) > 0 OR SUM(chip) > 0
+	RETURN
+END
 GO
 IF OBJECT_ID(N'dbo.usp_AdminGoldSnapshot', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminGoldSnapshot
 GO
 -- Writes today's rows once (the first call of the day), and drops rows older than 30 days. Returns the rows written.
+-- A row: a character with 1,000,000 penya or more (bag + bank), or with a Perin or a Red Chip.
 CREATE PROCEDURE dbo.usp_AdminGoldSnapshot
 AS
 SET NOCOUNT ON
 DECLARE @day char(8), @written int
+DECLARE @cur TABLE (m_idPlayer char(7) NOT NULL, perin bigint NOT NULL, chip bigint NOT NULL)
 SET @day = CONVERT(char(8), GETDATE(), 112)
 SET @written = 0
 IF NOT EXISTS (SELECT 1 FROM dbo.ADMIN_GOLD_DAY_TBL WHERE day = @day)
 BEGIN
-	INSERT dbo.ADMIN_GOLD_DAY_TBL (day, m_idPlayer, gold)
-	SELECT @day, c.m_idPlayer, CAST(c.m_dwGold AS bigint) + ISNULL(b.m_dwGoldBank, 0)
+	INSERT @cur (m_idPlayer, perin, chip) SELECT m_idPlayer, perin, chip FROM dbo.fn_AdminCurrencies()
+	INSERT dbo.ADMIN_GOLD_DAY_TBL (day, m_idPlayer, gold, perin, chip)
+	SELECT @day, c.m_idPlayer, CAST(c.m_dwGold AS bigint) + ISNULL(b.m_dwGoldBank, 0), ISNULL(k.perin, 0), ISNULL(k.chip, 0)
 	FROM dbo.CHARACTER_TBL c
 	LEFT JOIN dbo.BANK_TBL b ON b.m_idPlayer = c.m_idPlayer AND b.serverindex = c.serverindex
-	WHERE c.serverindex = '01' AND c.isblock <> 'D' AND CAST(c.m_dwGold AS bigint) + ISNULL(b.m_dwGoldBank, 0) >= 1000000
+	LEFT JOIN @cur k ON k.m_idPlayer = c.m_idPlayer COLLATE DATABASE_DEFAULT
+	WHERE c.serverindex = '01' AND c.isblock <> 'D'
+		AND (CAST(c.m_dwGold AS bigint) + ISNULL(b.m_dwGoldBank, 0) >= 1000000 OR k.m_idPlayer IS NOT NULL)
 	SET @written = @@ROWCOUNT
 	DELETE dbo.ADMIN_GOLD_DAY_TBL WHERE day < CONVERT(char(8), DATEADD(day, -30, GETDATE()), 112)
 END
@@ -665,41 +762,85 @@ GO
 
 IF OBJECT_ID(N'dbo.usp_AdminEconomy', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminEconomy
 GO
--- Three results: the totals; the 20 richest characters (bag + bank); the 20 who gained the most since the compared
--- day (the newest day before today, else today's own rows).
+-- Five results: the totals; the 20 richest characters; the 20 who gained the most since the compared day (the
+-- newest day before today, else today's own rows); the 20 with the most Red Chips; the 20 who gained the most Red
+-- Chips. 2026-12-28: a Perin counts as 100,000,000 penya in "richest" and in the gains. While the compared day's
+-- rows were written before Perins were counted (currenciesCompared 0) the gains compare penya only, and nobody
+-- gained a Red Chip. The Perin and Red Chip totals also count guild banks and the mail (not taken, not deleted).
 CREATE PROCEDURE dbo.usp_AdminEconomy
 AS
 SET NOCOUNT ON
-DECLARE @today char(8), @base char(8)
+DECLARE @today char(8), @base char(8), @counted bit, @perinLike varchar(16), @chipLike varchar(16)
+DECLARE @guildPerin bigint, @guildChip bigint, @mailPerin bigint, @mailChip bigint
 SET @today = CONVERT(char(8), GETDATE(), 112)
+SET @perinLike = '%,26456,%'
+SET @chipLike = '%,26460,%'
 SELECT @base = MAX(day) FROM dbo.ADMIN_GOLD_DAY_TBL WHERE day < @today
 IF @base IS NULL SELECT @base = MAX(day) FROM dbo.ADMIN_GOLD_DAY_TBL
+SET @counted = 0
+IF EXISTS (SELECT 1 FROM dbo.ADMIN_GOLD_DAY_TBL WHERE day = @base AND perin IS NOT NULL) SET @counted = 1
+
+DECLARE @cur TABLE (m_idPlayer char(7) NOT NULL, perin bigint NOT NULL, chip bigint NOT NULL)
+INSERT @cur (m_idPlayer, perin, chip) SELECT m_idPlayer, perin, chip FROM dbo.fn_AdminCurrencies()
+
+-- every character that is not deleted: what he has now, and what the compared day's row says
+DECLARE @w TABLE (m_idPlayer char(7) NOT NULL, gold bigint NOT NULL, bank bigint NOT NULL, perin bigint NOT NULL, chip bigint NOT NULL,
+	worth bigint NOT NULL, worthBefore bigint NOT NULL, perinBefore bigint NOT NULL, chipBefore bigint NOT NULL)
+INSERT @w (m_idPlayer, gold, bank, perin, chip, worth, worthBefore, perinBefore, chipBefore)
+SELECT c.m_idPlayer, CAST(c.m_dwGold AS bigint), CAST(ISNULL(b.m_dwGoldBank, 0) AS bigint), ISNULL(k.perin, 0), ISNULL(k.chip, 0),
+	CAST(c.m_dwGold AS bigint) + ISNULL(b.m_dwGoldBank, 0) + CASE WHEN @counted = 1 THEN ISNULL(k.perin, 0) * 100000000 ELSE 0 END,
+	ISNULL(d.gold, 0) + ISNULL(d.perin, 0) * 100000000, ISNULL(d.perin, 0), ISNULL(d.chip, 0)
+FROM dbo.CHARACTER_TBL c
+LEFT JOIN dbo.BANK_TBL b ON b.m_idPlayer = c.m_idPlayer AND b.serverindex = c.serverindex
+LEFT JOIN @cur k ON k.m_idPlayer = c.m_idPlayer COLLATE DATABASE_DEFAULT
+LEFT JOIN dbo.ADMIN_GOLD_DAY_TBL d ON d.day = @base AND d.m_idPlayer = c.m_idPlayer
+WHERE c.serverindex = '01' AND c.isblock <> 'D'
+
+SELECT @guildPerin = ISNULL(SUM(dbo.fn_AdminItemCount(CAST(g.m_GuildBank AS varchar(max)), 26456)), 0),
+	@guildChip = ISNULL(SUM(dbo.fn_AdminItemCount(CAST(g.m_GuildBank AS varchar(max)), 26460)), 0)
+FROM dbo.GUILD_BANK_TBL g
+WHERE g.serverindex = '01' AND (g.m_GuildBank LIKE @perinLike OR g.m_GuildBank LIKE @chipLike)
+SELECT @mailPerin = ISNULL(SUM(CASE WHEN m.dwItemId = 26456 THEN CAST(m.nItemNum AS bigint) ELSE 0 END), 0),
+	@mailChip = ISNULL(SUM(CASE WHEN m.dwItemId = 26460 THEN CAST(m.nItemNum AS bigint) ELSE 0 END), 0)
+FROM dbo.MAIL_TBL m
+WHERE m.serverindex = '01' AND m.dwItemId IN (26456, 26460) AND m.nItemNum > 0 AND m.ItemFlag = 0 AND ISNULL(m.byRead, 0) <> 90
 
 SELECT
-	(SELECT ISNULL(SUM(CAST(m_dwGold AS bigint)), 0) FROM dbo.CHARACTER_TBL WHERE serverindex = '01' AND isblock <> 'D') AS bagGold,
-	(SELECT ISNULL(SUM(CAST(b.m_dwGoldBank AS bigint)), 0) FROM dbo.BANK_TBL b
-		JOIN dbo.CHARACTER_TBL c ON c.m_idPlayer = b.m_idPlayer AND c.serverindex = b.serverindex
-		WHERE b.serverindex = '01' AND c.isblock <> 'D') AS bankGold,
+	(SELECT ISNULL(SUM(gold), 0) FROM @w) AS bagGold,
+	(SELECT ISNULL(SUM(bank), 0) FROM @w) AS bankGold,
 	(SELECT ISNULL(SUM(CAST(m_nGuildGold AS bigint)), 0) FROM dbo.GUILD_TBL WHERE serverindex = '01') AS guildGold,
-	(SELECT COUNT(*) FROM dbo.CHARACTER_TBL WHERE serverindex = '01' AND isblock <> 'D') AS characters,
-	@base AS comparedDay
+	(SELECT COUNT(*) FROM @w) AS characters,
+	(SELECT ISNULL(SUM(perin), 0) FROM @w) + @guildPerin + @mailPerin AS perins,
+	(SELECT ISNULL(SUM(chip), 0) FROM @w) + @guildChip + @mailChip AS chips,
+	@base AS comparedDay, @counted AS currenciesCompared
 
 SELECT TOP (20) c.m_idPlayer AS idPlayer, c.m_szName AS name, c.account, c.m_nLevel AS level, c.m_chAuthority AS authority,
-	CAST(c.m_dwGold AS bigint) AS gold, CAST(ISNULL(b.m_dwGoldBank, 0) AS bigint) AS bank
-FROM dbo.CHARACTER_TBL c
-LEFT JOIN dbo.BANK_TBL b ON b.m_idPlayer = c.m_idPlayer AND b.serverindex = c.serverindex
-WHERE c.serverindex = '01' AND c.isblock <> 'D'
-ORDER BY CAST(c.m_dwGold AS bigint) + ISNULL(b.m_dwGoldBank, 0) DESC, c.m_idPlayer
+	w.gold, w.bank, w.perin AS perins, w.chip AS chips
+FROM @w w
+JOIN dbo.CHARACTER_TBL c ON c.m_idPlayer = w.m_idPlayer COLLATE DATABASE_DEFAULT AND c.serverindex = '01'
+ORDER BY w.gold + w.bank + w.perin * 100000000 DESC, w.m_idPlayer
 
 SELECT TOP (20) c.m_idPlayer AS idPlayer, c.m_szName AS name, c.account, c.m_nLevel AS level, c.m_chAuthority AS authority,
-	CAST(c.m_dwGold AS bigint) + ISNULL(b.m_dwGoldBank, 0) AS now, ISNULL(d.gold, 0) AS before
-FROM dbo.CHARACTER_TBL c
-LEFT JOIN dbo.BANK_TBL b ON b.m_idPlayer = c.m_idPlayer AND b.serverindex = c.serverindex
-LEFT JOIN dbo.ADMIN_GOLD_DAY_TBL d ON d.day = @base AND d.m_idPlayer = c.m_idPlayer
-WHERE @base IS NOT NULL AND c.serverindex = '01' AND c.isblock <> 'D'
-	AND CAST(c.m_dwGold AS bigint) + ISNULL(b.m_dwGoldBank, 0) >= 1000000
-	AND CAST(c.m_dwGold AS bigint) + ISNULL(b.m_dwGoldBank, 0) > ISNULL(d.gold, 0)
-ORDER BY CAST(c.m_dwGold AS bigint) + ISNULL(b.m_dwGoldBank, 0) - ISNULL(d.gold, 0) DESC, c.m_idPlayer
+	w.worth AS now, w.worthBefore AS before,
+	CASE WHEN @counted = 1 THEN w.perin ELSE 0 END AS perins, w.perinBefore AS perinsBefore
+FROM @w w
+JOIN dbo.CHARACTER_TBL c ON c.m_idPlayer = w.m_idPlayer COLLATE DATABASE_DEFAULT AND c.serverindex = '01'
+WHERE @base IS NOT NULL AND w.worth >= 1000000 AND w.worth > w.worthBefore
+ORDER BY w.worth - w.worthBefore DESC, w.m_idPlayer
+
+SELECT TOP (20) c.m_idPlayer AS idPlayer, c.m_szName AS name, c.account, c.m_nLevel AS level, c.m_chAuthority AS authority,
+	w.chip AS now, CASE WHEN @counted = 1 THEN w.chipBefore END AS before
+FROM @w w
+JOIN dbo.CHARACTER_TBL c ON c.m_idPlayer = w.m_idPlayer COLLATE DATABASE_DEFAULT AND c.serverindex = '01'
+WHERE w.chip > 0
+ORDER BY w.chip DESC, w.m_idPlayer
+
+SELECT TOP (20) c.m_idPlayer AS idPlayer, c.m_szName AS name, c.account, c.m_nLevel AS level, c.m_chAuthority AS authority,
+	w.chip AS now, w.chipBefore AS before
+FROM @w w
+JOIN dbo.CHARACTER_TBL c ON c.m_idPlayer = w.m_idPlayer COLLATE DATABASE_DEFAULT AND c.serverindex = '01'
+WHERE @counted = 1 AND w.chip > w.chipBefore
+ORDER BY w.chip - w.chipBefore DESC, w.m_idPlayer
 GO
 
 IF OBJECT_ID(N'dbo.usp_AdminItemHolders', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminItemHolders
@@ -1004,23 +1145,34 @@ ORDER BY g.remoteIP, g.account
 GO
 IF OBJECT_ID(N'dbo.usp_AdminWatchTrades', N'P') IS NOT NULL DROP PROCEDURE dbo.usp_AdminWatchTrades
 GO
--- The trades of the last @hours hours in which one player gave @minGold penya or more: who, to whom, and what came
--- back (penya, and how many item rows). d is the row of the player who RECEIVED the penya (TradeGold), so the giver is
--- the other row, o.
+-- The trades of the last @hours hours in which one player gave @minGold penya or more, or @minChips Red Chips or
+-- more (a limit of 0 is off): who, to whom, and what came back. d is the row of the player who RECEIVED the penya
+-- (TradeGold), so the giver is the other row, o. 2026-12-28: a Perin (item 26456) the giver put in counts as
+-- 100,000,000 penya; Perins and Red Chips (26460) are given as their own numbers, each way, and itemsBack counts
+-- the other item rows.
 CREATE PROCEDURE dbo.usp_AdminWatchTrades
-	@hours int, @minGold bigint
+	@hours int, @minGold bigint, @minChips bigint = 0
 AS
 SET NOCOUNT ON
 DECLARE @shift int
 SET @shift = DATEDIFF(minute, GETUTCDATE(), GETDATE())
-SELECT TOP (50) l.TradeID AS tradeId, DATEADD(minute, -@shift, l.TradeDt) AS at, o.idPlayer AS giverId, d.TradeGold AS penya,
-	d.idPlayer AS otherId, o.TradeGold AS penyaBack,
-	(SELECT COUNT(*) FROM dbo.tblTradeItemLog i WHERE i.TradeID = l.TradeID AND i.serverindex = l.serverindex AND i.idPlayer = d.idPlayer) AS itemsBack
-FROM dbo.tblTradeLog l
-JOIN dbo.tblTradeDetailLog d ON d.TradeID = l.TradeID AND d.serverindex = l.serverindex
-JOIN dbo.tblTradeDetailLog o ON o.TradeID = l.TradeID AND o.serverindex = l.serverindex AND o.idPlayer <> d.idPlayer
-WHERE l.serverindex = '01' AND l.TradeDt >= DATEADD(hour, -@hours, GETDATE()) AND d.TradeGold >= @minGold
-ORDER BY l.TradeDt DESC, l.TradeID DESC
+SELECT TOP (50) t.tradeId, DATEADD(minute, -@shift, t.TradeDt) AS at, t.giverId, t.penya, t.otherId, t.penyaBack,
+	t.perins, t.chips, t.perinsBack, t.chipsBack, t.itemsBack
+FROM (
+	SELECT l.TradeID AS tradeId, l.TradeDt, o.idPlayer AS giverId, d.TradeGold AS penya,
+		d.idPlayer AS otherId, o.TradeGold AS penyaBack,
+		(SELECT ISNULL(SUM(CAST(i.ItemCnt AS bigint)), 0) FROM dbo.tblTradeItemLog i WHERE i.TradeID = l.TradeID AND i.serverindex = l.serverindex AND i.ItemIndex = 26456 AND i.idPlayer = o.idPlayer) AS perins,
+		(SELECT ISNULL(SUM(CAST(i.ItemCnt AS bigint)), 0) FROM dbo.tblTradeItemLog i WHERE i.TradeID = l.TradeID AND i.serverindex = l.serverindex AND i.ItemIndex = 26460 AND i.idPlayer = o.idPlayer) AS chips,
+		(SELECT ISNULL(SUM(CAST(i.ItemCnt AS bigint)), 0) FROM dbo.tblTradeItemLog i WHERE i.TradeID = l.TradeID AND i.serverindex = l.serverindex AND i.ItemIndex = 26456 AND i.idPlayer = d.idPlayer) AS perinsBack,
+		(SELECT ISNULL(SUM(CAST(i.ItemCnt AS bigint)), 0) FROM dbo.tblTradeItemLog i WHERE i.TradeID = l.TradeID AND i.serverindex = l.serverindex AND i.ItemIndex = 26460 AND i.idPlayer = d.idPlayer) AS chipsBack,
+		(SELECT COUNT(*) FROM dbo.tblTradeItemLog i WHERE i.TradeID = l.TradeID AND i.serverindex = l.serverindex AND i.ItemIndex NOT IN (26456, 26460) AND i.idPlayer = d.idPlayer) AS itemsBack
+	FROM dbo.tblTradeLog l
+	JOIN dbo.tblTradeDetailLog d ON d.TradeID = l.TradeID AND d.serverindex = l.serverindex
+	JOIN dbo.tblTradeDetailLog o ON o.TradeID = l.TradeID AND o.serverindex = l.serverindex AND o.idPlayer <> d.idPlayer
+	WHERE l.serverindex = '01' AND l.TradeDt >= DATEADD(hour, -@hours, GETDATE())
+) t
+WHERE (@minGold > 0 AND CAST(t.penya AS bigint) + t.perins * 100000000 >= @minGold) OR (@minChips > 0 AND t.chips >= @minChips)
+ORDER BY t.TradeDt DESC, t.tradeId DESC
 GO
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminCharacterTrades TO [flyffweb_admin]
 GRANT EXECUTE ON OBJECT::dbo.usp_AdminItemTrades TO [flyffweb_admin]

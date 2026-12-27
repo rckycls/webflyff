@@ -4,14 +4,33 @@
 import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 
-export interface RichRow { idPlayer: string; name: string; account: string; level: number; authority: string; gold: number; bank: number }
-export interface GainRow { idPlayer: string; name: string; account: string; level: number; authority: string; now: number; before: number }
+// 2026-12-28 (owner: "include the Perins and Redchip in Watch log and Economy"): the game's two other currencies.
+// A Perin is 100,000,000 penya in one item; a Red Chip has no price in penya, so it is always counted by itself.
+export const PERIN_ID = 26456;
+export const RED_CHIP_ID = 26460;
+export const PERIN_PENYA = 100_000_000;
+/** Penya and Perins as one number of penya. */
+export const worth = (penya: number, perins: number): number => penya + perins * PERIN_PENYA;
+
+interface Who { idPlayer: string; name: string; account: string; level: number; authority: string }
+/** `perins`, `chips`: in the character's bag (worn items too), bank and pocket bags. */
+export interface RichRow extends Who { gold: number; bank: number; perins: number; chips: number }
+/** `now`, `before`: bag + bank penya, with the Perins as penya when the compared day counted them (else both without). */
+export interface GainRow extends Who { now: number; before: number; perins: number; perinsBefore: number }
+/** Red Chips; `before` null: the compared day did not count them. */
+export interface ChipRow extends Who { now: number; before: number | null }
 export interface Economy {
   bagGold: number; bankGold: number; guildGold: number; characters: number;
+  /** Every Perin and Red Chip in the game: bags, banks, pocket bags, guild banks and mail. */
+  perins: number; chips: number;
   /** `yyyymmdd`: the day the gains compare with; null before the first day's rows exist. */
   comparedDay: string | null;
+  /** False while the compared day's rows were written before Perins and Red Chips were counted: the gains are penya only. */
+  currenciesCompared: boolean;
   richest: RichRow[];
   gains: GainRow[];
+  chipHolders: ChipRow[];
+  chipGains: ChipRow[];
 }
 
 export type HolderPlace = 'bag' | 'bank' | 'pocket' | 'guild bank' | 'mail';

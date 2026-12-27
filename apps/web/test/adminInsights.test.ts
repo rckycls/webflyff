@@ -12,7 +12,7 @@ import { AdminAlerts } from '../src/admin/adminAlerts';
 import { isReadAction } from '../src/admin/adminServer';
 import { countItem, itemHolders, readBackups } from '../src/admin/insights';
 import { testContext, testDeps } from './support/adminDeps';
-import { MemoryAdminStore, memoryAccount, memoryCharacter } from './support/memoryAdminStore';
+import { MemoryAdminStore, dayText, memoryAccount, memoryCharacter } from './support/memoryAdminStore';
 
 const record = (place: number, id: number, num: number) => `${place},${id},0,0,,${num},0,0,0,0,0,0,0,0,0,0,0`;
 
@@ -51,6 +51,44 @@ it('shows the penya totals, the richest, and who gained the most since the day b
   await INSIGHT_ACTIONS['economy.read']({}, ctx, deps);
   expect(store.goldDays.size).toBe(2);
   expect(isReadAction('economy.read') && isReadAction('economy.holders') && isReadAction('reports.read') && isReadAction('accounts.history')).toBe(true);
+});
+
+// 2026-12-28 (owner: "include the Perins and Redchip in Watch log and Economy")
+it('counts Perins and Red Chips: the totals, the richest by penya and Perins together, and who gained Red Chips', async () => {
+  const store = new MemoryAdminStore({ characters: [
+    memoryCharacter('0000001', 'Penya', 'a', { gold: 900_000_000, bankPenya: 100_000_000 }),
+    memoryCharacter('0000002', 'Perin', 'b', { gold: 5_000_000, perins: 30, chips: 700 }),
+    memoryCharacter('0000003', 'Chips', 'c', { gold: 1000, chips: 2500 }),
+    memoryCharacter('0000004', 'Gone', 'd', { perins: 99, chips: 99, deleted: true }),
+  ] });
+  store.loosePerins = 4;
+  store.looseChips = 50;
+  const deps = testDeps({ store });
+  const ctx = testContext(deps);
+  type Body = {
+    perins: number; chips: number; currenciesCompared: boolean; richest: { name: string; perins: number; chips: number }[];
+    gains: { name: string; now: number; before: number; perins: number; perinsBefore: number }[];
+    chipHolders: { name: string; now: number; before: number | null }[]; chipGains: { name: string; now: number; before: number }[];
+  };
+  const yesterday = dayText(deps.now(), -1);
+  // yesterday's rows were written before Perins were counted: the gains are penya only, and nobody gained a Red Chip
+  store.goldDays.set(yesterday, new Map([['0000001', 1_000_000_000], ['0000002', 1_000_000]]));
+  let body = (await INSIGHT_ACTIONS['economy.read']({}, ctx, deps)).body as Body;
+  expect(body).toMatchObject({ perins: 34, chips: 3250, currenciesCompared: false, chipGains: [] });
+  expect(body.richest.map((r) => r.name)).toEqual(['Perin', 'Penya', 'Chips']);   // 30 Perins are 3,000,000,000 penya
+  expect(body.richest[0]).toMatchObject({ perins: 30, chips: 700 });
+  expect(body.gains).toMatchObject([{ name: 'Perin', now: 5_000_000, before: 1_000_000, perins: 0, perinsBefore: 0 }]);
+  expect(body.chipHolders).toMatchObject([{ name: 'Chips', now: 2500, before: null }, { name: 'Perin', now: 700, before: null }]);
+  // with yesterday's Perins and Red Chips known
+  store.currencyDays.set(yesterday, new Map([['0000002', { perins: 10, chips: 700 }], ['0000003', { perins: 0, chips: 500 }]]));
+  body = (await INSIGHT_ACTIONS['economy.read']({}, ctx, deps)).body as Body;
+  expect(body.currenciesCompared).toBe(true);
+  expect(body.gains).toMatchObject([{ name: 'Perin', now: 3_005_000_000, before: 1_001_000_000, perins: 30, perinsBefore: 10 }]);
+  expect(body.chipGains).toMatchObject([{ name: 'Chips', now: 2500, before: 500 }]);
+  expect(body.chipHolders[1]).toMatchObject({ name: 'Perin', before: 700 });
+  // today's rows keep a character with a Red Chip and no penya to speak of
+  const today = [...store.currencyDays.keys()].find((d) => d !== yesterday)!;
+  expect(store.currencyDays.get(today)!.get('0000003')).toEqual({ perins: 0, chips: 2500 });
 });
 
 it('finds who has an item, gives an account\'s history, and the Reports numbers', async () => {

@@ -1,6 +1,8 @@
 // The Economy tab (2026-12-25): the penya in the game, the 20 richest characters, the 20 who gained the most since
 // the day before (a dupe or a mistake shows here first), and "Who has an item": every bag, bank, pocket bag, guild
 // bank and mail that holds an item. It only reads; a click on a character opens it.
+// 2026-12-28 (owner: "include the Perins and Redchip in Watch log and Economy"): the Perins and Red Chips in the
+// game, Perins as 100,000,000 penya each in "richest" and in the gains, and who has and who gained Red Chips.
 
 import { itemPick } from './itemPick.js';
 import { icon } from './icons.js';
@@ -13,8 +15,10 @@ function short(n) {
   return String(n);
 }
 
-function stat(label, value) {
-  return el('div', { class: 'stat' }, el('strong', { text: short(value), title: `${numberText(value)} penya` }), el('span', { text: label }));
+const PERIN_PENYA = 100_000_000;
+
+function stat(label, value, unit = 'penya') {
+  return el('div', { class: 'stat' }, el('strong', { text: short(value), title: `${numberText(value)} ${unit}` }), el('span', { text: label }));
 }
 
 export function economyTab(nav) {
@@ -23,6 +27,9 @@ export function economyTab(nav) {
   const richest = el('div');
   const gains = el('div');
   const gainsSub = el('p', { class: 'sub' });
+  const chipGains = el('div');
+  const chipGainsSub = el('p', { class: 'sub' });
+  const chipHolders = el('div');
   const message = messageLine();
   const refresh = el('button', { type: 'button', class: 'quiet' }, icon('refresh'), ' Refresh');
 
@@ -32,9 +39,12 @@ export function economyTab(nav) {
   const picker = itemPick(() => { find.disabled = false; fill(holders); }, 'Find item', 'Name or id of an item');
 
   const node = el('section', { 'aria-label': 'Economy' }, el('h2', { text: 'Economy' }),
-    el('div', { class: 'card' }, el('div', { class: 'row spread' }, el('h3', { text: 'Penya in the game' }), refresh), totals, read, message.node),
+    el('div', { class: 'card' }, el('div', { class: 'row spread' }, el('h3', { text: 'Penya, Perins and Red Chips in the game' }), refresh), totals, read, message.node),
     el('div', { class: 'card' }, el('h3', { text: 'Gained the most' }), gainsSub, gains),
-    el('div', { class: 'card' }, el('h3', { text: 'Richest characters' }), el('p', { class: 'sub', text: 'Bag and bank together' }), richest),
+    el('div', { class: 'card' }, el('h3', { text: 'Richest characters' }),
+      el('p', { class: 'sub', text: 'Penya in bag and bank, and Perins in bag, bank and pocket bags at 100,000,000 penya each' }), richest),
+    el('div', { class: 'card' }, el('h3', { text: 'Red Chips' }),
+      el('h4', { text: 'Gained the most' }), chipGainsSub, chipGains, el('h4', { text: 'Have the most' }), chipHolders),
     el('div', { class: 'card' }, el('h3', { text: 'Who has an item' }),
       hint('Looks in every bag (worn items too), bank, pocket bag, guild bank and mail. While the servers run, a bag is as the game last saved it, so the last minutes can be missing. Deliveries from the Send tab that were not picked up yet are not counted.'),
       picker.node, el('div', { class: 'row' }, find), holdersMessage.node, holders));
@@ -43,15 +53,31 @@ export function economyTab(nav) {
 
   async function load() {
     const e = await api('economy.read', {});
-    fill(totals, stat('All penya', e.bagGold + e.bankGold + e.guildGold), stat('In bags', e.bagGold), stat('In banks', e.bankGold), stat('In guild banks', e.guildGold));
-    read.textContent = `${numberText(e.characters)} characters · read ${timeText(e.readAt)}`;
-    fill(richest, table(['Name', 'Account', 'Lv', 'Rank', 'Penya'], e.richest.map((r) => [...who(r), el('span', { title: `bag ${numberText(r.gold)}, bank ${numberText(r.bank)}`, text: numberText(r.gold + r.bank) })]),
+    const penya = e.bagGold + e.bankGold + e.guildGold;
+    fill(totals, stat('All penya', penya), stat('In bags', e.bagGold), stat('In banks', e.bankGold), stat('In guild banks', e.guildGold),
+      stat('Perins', e.perins, `Perins, worth ${numberText(e.perins * PERIN_PENYA)} penya`), stat('Red Chips', e.chips, 'Red Chips'),
+      stat('Penya and Perins', penya + e.perins * PERIN_PENYA));
+    read.textContent = `${numberText(e.characters)} characters · read ${timeText(e.readAt)} · Perins and Red Chips are counted in bags, banks, pocket bags, guild banks and mail`;
+    const worth = (r) => r.gold + r.bank + r.perins * PERIN_PENYA;
+    fill(richest, table(['Name', 'Account', 'Lv', 'Rank', 'Penya', 'Perins', 'Together', 'Red Chips'],
+      e.richest.map((r) => [...who(r), el('span', { title: `bag ${numberText(r.gold)}, bank ${numberText(r.bank)}`, text: numberText(r.gold + r.bank) }),
+        numberText(r.perins), el('strong', { text: numberText(worth(r)) }), numberText(r.chips)]),
       (i) => nav.openCharacter(e.richest[i].idPlayer)));
-    gainsSub.textContent = e.comparedDay === null ? 'Starts tomorrow: today is the first day the panel wrote the numbers down.'
-      : `Since ${dayLabel(e.comparedDay)} (characters with 1,000,000 penya or more)`;
+    const since = e.comparedDay === null ? '' : `Since ${dayLabel(e.comparedDay)}`;
+    const firstDay = 'Starts tomorrow: today is the first day the panel wrote the numbers down.';
+    gainsSub.textContent = e.comparedDay === null ? firstDay
+      : `${since} (characters with 1,000,000 penya or more)${e.currenciesCompared ? ', Perins counted as 100,000,000 penya each' : ', penya only: Perins are counted from tomorrow'}`;
     fill(gains, e.gains.length === 0 ? el('p', { class: 'small', text: e.comparedDay === null ? '' : 'Nobody gained since then.' })
-      : table(['Name', 'Account', 'Lv', 'Rank', 'Gained', 'Now'], e.gains.map((r) => [...who(r), el('strong', { text: `+${numberText(r.now - r.before)}` }), numberText(r.now)]),
+      : table(['Name', 'Account', 'Lv', 'Rank', 'Gained', 'Now'], e.gains.map((r) => [...who(r), el('strong', { text: `+${numberText(r.now - r.before)}` }),
+        el('span', { title: r.perins > 0 || r.perinsBefore > 0 ? `Perins: ${numberText(r.perinsBefore)} then, ${numberText(r.perins)} now` : '', text: numberText(r.now) })]),
         (i) => nav.openCharacter(e.gains[i].idPlayer)));
+    chipGainsSub.textContent = e.comparedDay === null ? firstDay : e.currenciesCompared ? since : 'Starts tomorrow: today is the first day the panel wrote the Red Chips down.';
+    fill(chipGains, e.chipGains.length === 0 ? el('p', { class: 'small', text: e.currenciesCompared ? 'Nobody gained since then.' : '' })
+      : table(['Name', 'Account', 'Lv', 'Rank', 'Gained', 'Now'], e.chipGains.map((r) => [...who(r), el('strong', { text: `+${numberText(r.now - r.before)}` }), numberText(r.now)]),
+        (i) => nav.openCharacter(e.chipGains[i].idPlayer)));
+    fill(chipHolders, e.chipHolders.length === 0 ? el('p', { class: 'small', text: 'Nobody has a Red Chip.' })
+      : table(['Name', 'Account', 'Lv', 'Rank', 'Red Chips'], e.chipHolders.map((r) => [...who(r), numberText(r.now)]),
+        (i) => nav.openCharacter(e.chipHolders[i].idPlayer)));
   }
 
   refresh.addEventListener('click', busy(refresh, message, async () => { await load(); return undefined; }));

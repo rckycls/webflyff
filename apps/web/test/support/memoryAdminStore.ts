@@ -6,6 +6,7 @@ import type {
 } from '../../src/admin/adminStore';
 import type { BigTrade, CharacterTrade, ItemLogLine, ItemTrade, SharedAddress } from '../../src/admin/trail';
 import type { DayCount, Economy, ItemHolderRaw, LoginHistory, LoginStats } from '../../src/admin/insights';
+import { worth } from '../../src/admin/insights';
 import { localDay } from '../../src/admin/actions/fields';
 import { EVENT_GM_MAX, EVENT_GM_TAG, eventGmRows } from '../../src/admin/eventGmLog';
 import type { EventGmItem, EventGmLogRow, EventGmTradeRow } from '../../src/admin/eventGmLog';
@@ -15,7 +16,7 @@ const PLAYER_LETTERS = 'FABCE';
 
 export interface MemoryAccount extends AccountRow { passwordHash: string }
 /** A character, and what it holds besides its penya (for the Event GM wipe, 2026-12-10). */
-export interface MemoryCharacter extends CharacterDetail { bagItems?: string[]; bankItems?: string[]; bankPenya?: number; mailItems?: string[] }
+export interface MemoryCharacter extends CharacterDetail { bagItems?: string[]; bankItems?: string[]; bankPenya?: number; mailItems?: string[]; /** 2026-12-28: his Perins and Red Chips (bag, bank and pocket bags together). */ perins?: number; chips?: number }
 
 /** SQL Server's order for these names (a case-insensitive collation). */
 const byText = (a: string, b: string) => a.toLowerCase().localeCompare(b.toLowerCase());
@@ -330,15 +331,21 @@ export class MemoryAdminStore implements AdminStore {
   histories = new Map<string, LoginHistory>();
   stats: LoginStats = { days: [], hours: [] };
   newAccounts: DayCount[] = [];
+  /** 2026-12-28: day -> character -> his Perins and Red Chips. A day without an entry was written before they were counted. */
+  readonly currencyDays = new Map<string, Map<string, { perins: number; chips: number }>>();
+  /** Perins and Red Chips in guild banks and the mail: in the totals only. */
+  loosePerins = 0;
+  looseChips = 0;
   private total(c: MemoryCharacter): number { return c.gold + (c.bankPenya ?? 0); }
 
   async goldSnapshot(): Promise<number> {
     this.call('goldSnapshot');
     const day = localDay(this.now());
     if (this.goldDays.has(day)) return 0;
-    const rows = new Map(this.characters.filter((c) => !c.deleted && this.total(c) >= 1_000_000).map((c) => [c.idPlayer, this.total(c)]));
-    this.goldDays.set(day, rows);
-    return rows.size;
+    const kept = this.characters.filter((c) => !c.deleted && (this.total(c) >= 1_000_000 || (c.perins ?? 0) > 0 || (c.chips ?? 0) > 0));
+    this.goldDays.set(day, new Map(kept.map((c) => [c.idPlayer, this.total(c)])));
+    this.currencyDays.set(day, new Map(kept.map((c) => [c.idPlayer, { perins: c.perins ?? 0, chips: c.chips ?? 0 }])));
+    return kept.length;
   }
 
   async economy(): Promise<Economy> {
@@ -349,12 +356,24 @@ export class MemoryAdminStore implements AdminStore {
     const comparedDay = days.filter((d) => d < today).pop() ?? days.pop() ?? null;
     const base = comparedDay === null ? undefined : this.goldDays.get(comparedDay);
     const who = (c: MemoryCharacter) => ({ idPlayer: c.idPlayer, name: c.name, account: c.account, level: c.level, authority: c.authority });
+    // as usp_AdminEconomy: the Perins join the gains only when the compared day counted them
+    const then = comparedDay === null ? undefined : this.currencyDays.get(comparedDay);
+    const counted = then !== undefined;
+    const perins = (c: MemoryCharacter) => c.perins ?? 0, chips = (c: MemoryCharacter) => c.chips ?? 0;
+    const chipRow = (c: MemoryCharacter) => ({ ...who(c), now: chips(c), before: counted ? then.get(c.idPlayer)?.chips ?? 0 : null });
     return {
       bagGold: live.reduce((sum, c) => sum + c.gold, 0), bankGold: live.reduce((sum, c) => sum + (c.bankPenya ?? 0), 0), guildGold: 0,
-      characters: live.length, comparedDay,
-      richest: [...live].sort((a, b) => this.total(b) - this.total(a)).slice(0, 20).map((c) => ({ ...who(c), gold: c.gold, bank: c.bankPenya ?? 0 })),
-      gains: base === undefined ? [] : live.map((c) => ({ ...who(c), now: this.total(c), before: base.get(c.idPlayer) ?? 0 }))
-        .filter((g) => g.now >= 1_000_000 && g.now > g.before).sort((a, b) => (b.now - b.before) - (a.now - a.before)).slice(0, 20),
+      characters: live.length,
+      perins: live.reduce((sum, c) => sum + perins(c), this.loosePerins), chips: live.reduce((sum, c) => sum + chips(c), this.looseChips),
+      comparedDay, currenciesCompared: counted,
+      richest: [...live].sort((a, b) => worth(this.total(b), perins(b)) - worth(this.total(a), perins(a))).slice(0, 20)
+        .map((c) => ({ ...who(c), gold: c.gold, bank: c.bankPenya ?? 0, perins: perins(c), chips: chips(c) })),
+      gains: base === undefined ? [] : live.map((c) => {
+        const before = counted ? then.get(c.idPlayer)?.perins ?? 0 : 0;
+        return { ...who(c), now: worth(this.total(c), counted ? perins(c) : 0), before: worth(base.get(c.idPlayer) ?? 0, before), perins: counted ? perins(c) : 0, perinsBefore: before };
+      }).filter((g) => g.now >= 1_000_000 && g.now > g.before).sort((a, b) => (b.now - b.before) - (a.now - a.before)).slice(0, 20),
+      chipHolders: live.filter((c) => chips(c) > 0).sort((a, b) => chips(b) - chips(a)).slice(0, 20).map(chipRow),
+      chipGains: !counted ? [] : live.map(chipRow).filter((g) => g.now > (g.before ?? 0)).sort((a, b) => (b.now - (b.before ?? 0)) - (a.now - (a.before ?? 0))).slice(0, 20),
     };
   }
 
@@ -384,7 +403,10 @@ export class MemoryAdminStore implements AdminStore {
     return this.itemLogLines.filter((l) => (q.name !== undefined ? same(l.name, q.name) || same(l.other, q.name) : l.item === String(q.itemId)));
   }
   async watchAddresses(_hours: number, min: number): Promise<SharedAddress[]> { this.call('watchAddresses'); return this.sharedAddresses.filter((a) => a.accounts.length >= min); }
-  async watchTrades(_hours: number, minGold: number): Promise<BigTrade[]> { this.call('watchTrades'); return this.bigTrades.filter((t) => t.penya >= minGold); }
+  async watchTrades(_hours: number, minGold: number, minChips: number): Promise<BigTrade[]> {
+    this.call('watchTrades');
+    return this.bigTrades.filter((t) => (minGold > 0 && worth(t.penya, t.perins) >= minGold) || (minChips > 0 && t.chips >= minChips));
+  }
 
   async sqlAlive(): Promise<boolean> {
     this.call('sqlAlive');

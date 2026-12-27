@@ -141,6 +141,11 @@ const control = new FakeControl(now, 6000);
   const day = (back: number) => { const d = new Date(now() - back * 86_400_000); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`; };
   store.characters.forEach((c, i) => { c.gold = 400_000 + ((i * 7919) % 23) * 9_000_000; c.bankPenya = ((i * 31) % 5) * 20_000_000; });
   store.goldDays.set(day(1), new Map(store.characters.map((c, i) => [c.idPlayer, Math.max(0, c.gold + (c.bankPenya ?? 0) - (i % 4 === 0 ? 150_000_000 : i % 3 === 0 ? 4_000_000 : 0))])));
+  // 2026-12-28: made-up Perins and Red Chips; since yesterday every fifth character got 6 Perins and every third 1,200 Red Chips
+  store.characters.forEach((c, i) => { c.perins = (i * 5) % 9; c.chips = ((i * 37) % 11) * 150; });
+  store.currencyDays.set(day(1), new Map(store.characters.map((c, i) => [c.idPlayer, { perins: Math.max(0, (c.perins ?? 0) - (i % 5 === 0 ? 6 : 0)), chips: Math.max(0, (c.chips ?? 0) - (i % 3 === 0 ? 1200 : 0)) }])));
+  store.loosePerins = 14;
+  store.looseChips = 900;
   store.holders = [
     { place: 'bag', owner: '0000001', name: 'Hero', account: 'Poreotix', items: '0,500,0,0,,3,0,0,0,0,0,0,0,0,0,0,0/4,500,0,0,,40,0,0,0,0,0,0,0,0,0,0,0/$', num: 0 },
     { place: 'bank', owner: '0000003', name: 'Busy', account: 'tester2', items: '2,500,0,0,,12,0,0,0,0,0,0,0,0,0,0,0/$', num: 0 },
@@ -171,7 +176,11 @@ const control = new FakeControl(now, 6000);
     { at: '20261224230000', state: 'S', name: 'Hero', other: '', item: '500', count: 2, upgrade: 0, gold: 990_000, goldAfter: 1_000_000 },
   ];
   store.sharedAddresses = [{ ip: '203.0.113.9', accounts: ['player01', 'player02', 'player03', 'tester1', 'tester2'] }];
-  store.bigTrades = [{ tradeId: 9002, at: ago(40), giverId: '0000001', otherId: '0000002', penya: 1_500_000_000, penyaBack: 0, itemsBack: 0 }];
+  store.bigTrades = [
+    { tradeId: 9002, at: ago(40), giverId: '0000001', otherId: '0000002', penya: 1_500_000_000, penyaBack: 0, itemsBack: 0, perins: 0, chips: 0, perinsBack: 0, chipsBack: 0 },
+    // 2026-12-28: Perins and Red Chips given for one item
+    { tradeId: 9003, at: ago(25), giverId: '0000003', otherId: '0000001', penya: 200_000_000, penyaBack: 0, itemsBack: 1, perins: 12, chips: 2500, perinsBack: 0, chipsBack: 0 },
+  ];
 }
 const watch = new Watcher(undefined, () => store, (id) => `item ${id}`, { info: () => {}, warn: (line) => console.warn(line) }, undefined, now);
 void watch.check();

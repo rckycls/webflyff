@@ -1,6 +1,6 @@
 // 2026-12-25: the Watch tab's rules and findings (watch.ts) and the Trail tab's reads.
 
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, it } from 'vitest';
@@ -10,10 +10,12 @@ import { AdminAlerts } from '../src/admin/adminAlerts';
 import { isReadAction } from '../src/admin/adminServer';
 import { DEFAULT_RULES, Watcher, parseRules } from '../src/admin/watch';
 import { testContext, testDeps } from './support/adminDeps';
-import { MemoryAdminStore, memoryCharacter } from './support/memoryAdminStore';
+import { MemoryAdminStore, dayText, memoryCharacter } from './support/memoryAdminStore';
 
 const quiet = { info() {}, warn() {} };
 const record = (id: number, num: number) => `0,${id},0,0,,${num},0,0,0,0,0,0,0,0,0,0,0/$`;
+/** A trade without Perins or Red Chips. */
+const PENYA_ONLY = { perins: 0, chips: 0, perinsBack: 0, chipsBack: 0 };
 
 function world() {
   const store = new MemoryAdminStore({ characters: [
@@ -42,7 +44,7 @@ it('finds a big gain, a shared address, a big trade and an item jump, each once,
   store.goldDays.set(`${day.getFullYear()}${String(day.getMonth() + 1).padStart(2, '0')}${String(day.getDate()).padStart(2, '0')}`,
     new Map([['0000001', 100_000_000], ['0000002', 4_000_000]]));
   store.sharedAddresses = [{ ip: '203.0.113.9', accounts: ['a', 'b', 'c', 'd', 'e'] }, { ip: '203.0.113.10', accounts: ['x', 'y'] }];
-  store.bigTrades = [{ tradeId: 77, at: new Date(clock()).toISOString(), giverId: '0000001', otherId: '0000002', penya: 2_000_000_000, penyaBack: 0, itemsBack: 0 }];
+  store.bigTrades = [{ tradeId: 77, at: new Date(clock()).toISOString(), giverId: '0000001', otherId: '0000002', penya: 2_000_000_000, penyaBack: 0, itemsBack: 0, ...PENYA_ONLY }];
   store.holders = [{ place: 'bag', owner: '0000001', name: 'Jump', account: 'a', items: record(500, 10), num: 0 }];
   const posts: string[] = [];
   const alerts = new AdminAlerts({ on: () => true, post: async (m) => { posts.push(m.content); return { posted: true }; } }, quiet, clock);
@@ -79,7 +81,7 @@ it('finds a big gain, a shared address, a big trade and an item jump, each once,
 
 it('keeps looking at the other rules when one fails, and a limit of 0 turns a rule off', async () => {
   const { store, clock } = world();
-  store.bigTrades = [{ tradeId: 5, at: new Date(clock()).toISOString(), giverId: '0000001', otherId: null, penya: 3_000_000_000, penyaBack: 5, itemsBack: 2 }];
+  store.bigTrades = [{ tradeId: 5, at: new Date(clock()).toISOString(), giverId: '0000001', otherId: null, penya: 3_000_000_000, penyaBack: 5, itemsBack: 2, ...PENYA_ONLY }];
   store.sharedAddresses = [{ ip: '203.0.113.9', accounts: ['a', 'b', 'c', 'd', 'e'] }];
   store.failing.add('economy');
   const watch = new Watcher(undefined, () => store, () => 'x', quiet, undefined, clock);
@@ -91,7 +93,7 @@ it('keeps looking at the other rules when one fails, and a limit of 0 turns a ru
 
 it('serves the watch and the trail through the panel, and counts the findings on Status', async () => {
   const { store, clock } = world();
-  store.bigTrades = [{ tradeId: 5, at: new Date(clock()).toISOString(), giverId: '0000001', otherId: '0000002', penya: 3_000_000_000, penyaBack: 0, itemsBack: 0 }];
+  store.bigTrades = [{ tradeId: 5, at: new Date(clock()).toISOString(), giverId: '0000001', otherId: '0000002', penya: 3_000_000_000, penyaBack: 0, itemsBack: 0, ...PENYA_ONLY }];
   store.tradesOf.set('0000001', [{ tradeId: 5, at: new Date(clock()).toISOString(), ip: '1.1.1.1', otherId: '0000002', otherIp: '1.1.1.1', gavePenya: 3_000_000_000, gotPenya: 0, gave: [{ itemId: 500, count: 1, upgrade: 0 }], got: [] }]);
   store.itemTradeRows = [{ itemId: 500, tradeId: 5, at: new Date(clock()).toISOString(), giverId: '0000001', otherId: '0000002', count: 1, upgrade: 0, gotPenya: 0 }];
   store.itemLogLines = [{ at: '20261225010000', state: 'T', name: 'Jump', other: 'Calm', item: '500', count: 1, upgrade: 0, gold: 1, goldAfter: 2 }];
@@ -141,4 +143,66 @@ it('does not call an item jump when a place gave its full 300 rows (the count is
   store.holders = Array.from({ length: 300 }, (_, i) => ({ place: 'bag' as const, owner: String(i).padStart(7, '0'), name: `P${i}`, account: 'a', items: record(500, 10), num: 0 }));
   await watch.check();
   expect(watch.findings().filter((f) => f.kind === 'item')).toHaveLength(0);
+});
+
+// 2026-12-28 (owner: "include the Perins and Redchip in Watch log and Economy") ---------------------------------------
+it('counts a Perin as 100,000,000 penya in the gain, and finds a gain of Red Chips', async () => {
+  const { store, clock } = world();
+  const [jump, calm] = store.characters;
+  Object.assign(jump!, { gold: 10_000_000, perins: 9, chips: 40 });
+  Object.assign(calm!, { perins: 0, chips: 1500 });
+  const day = dayText(clock(), -1);
+  store.goldDays.set(day, new Map([['0000001', 10_000_000], ['0000002', 5_000_000]]));
+  store.currencyDays.set(day, new Map([['0000001', { perins: 2, chips: 40 }], ['0000002', { perins: 0, chips: 100 }]]));
+  const watch = new Watcher(undefined, () => store, () => 'x', quiet, undefined, clock);
+  const found = await watch.check();
+  expect(found.map((f) => f.kind).sort()).toEqual(['chips', 'gain']);
+  expect(found.find((f) => f.kind === 'gain')!.text).toBe('Jump (account a) gained 700,000,000 penya since the day before: 210,000,000 then, 910,000,000 now. That counts his Perins as 100,000,000 penya each: 2 then, 9 now.');
+  expect(found.find((f) => f.kind === 'chips')).toMatchObject({ idPlayer: '0000002', text: 'Calm (account b) gained 1,400 Red Chips since the day before: 100 then, 1,500 now.' });
+  // a limit of 0 turns the Red Chip rule off by itself
+  const off = new Watcher(undefined, () => store, () => 'x', quiet, undefined, clock);
+  off.saveRules({ ...DEFAULT_RULES, gainChips: 0 });
+  expect((await off.check()).map((f) => f.kind)).toEqual(['gain']);
+});
+
+it('compares penya only while the day before was written without Perins, and finds no Red Chip gain from it', async () => {
+  const { store, clock } = world();
+  Object.assign(store.characters[0]!, { gold: 10_000_000, perins: 50, chips: 9000 });
+  store.goldDays.set(dayText(clock(), -1), new Map([['0000001', 10_000_000]]));
+  const watch = new Watcher(undefined, () => store, () => 'x', quiet, undefined, clock);
+  expect(await watch.check()).toEqual([]);
+});
+
+it('finds Perins and Red Chips given in a trade, and takes off what came back in the same currency', async () => {
+  const { store, clock } = world();
+  const at = new Date(clock()).toISOString();
+  store.bigTrades = [
+    // 12 Perins and 2,500 Red Chips for one item
+    { tradeId: 1, at, giverId: '0000001', otherId: '0000002', penya: 200_000_000, penyaBack: 0, itemsBack: 1, perins: 12, chips: 2500, perinsBack: 0, chipsBack: 0 },
+    // 20 Perins sold for 2,000,000,000 penya, seen from each side: no wealth moved
+    { tradeId: 2, at, giverId: '0000001', otherId: '0000002', penya: 0, penyaBack: 2_000_000_000, itemsBack: 0, perins: 20, chips: 0, perinsBack: 0, chipsBack: 0 },
+    { tradeId: 2, at, giverId: '0000002', otherId: '0000001', penya: 2_000_000_000, penyaBack: 0, itemsBack: 0, perins: 0, chips: 0, perinsBack: 20, chipsBack: 0 },
+    // Red Chips alone, under the penya limit
+    { tradeId: 3, at, giverId: '0000002', otherId: '0000001', penya: 0, penyaBack: 0, itemsBack: 0, perins: 0, chips: 1000, perinsBack: 0, chipsBack: 0 },
+    // found before 2026-12-28 under the trade's id alone
+    { tradeId: 4, at, giverId: '0000001', otherId: '0000002', penya: 3_000_000_000, penyaBack: 0, itemsBack: 0, ...PENYA_ONLY },
+  ];
+  const file = path.join(mkdtempSync(path.join(os.tmpdir(), 'flyffweb-watch-')), 'admin-watch.json');
+  // a file from before: no Red Chip limits, and trade 4 already found
+  writeFileSync(file, JSON.stringify({
+    rules: { gainPenya: 0, accountsPerAddress: 0, tradePenya: 1_000_000_000, items: [] },
+    findings: [{ key: 'trade|4', kind: 'trade', at, text: 'old', seen: true }],
+  }));
+  const watch = new Watcher(file, () => store, () => 'x', quiet, undefined, clock);
+  expect(watch.rules()).toMatchObject({ tradePenya: 1_000_000_000, gainChips: DEFAULT_RULES.gainChips, tradeChips: DEFAULT_RULES.tradeChips });
+  const found = await watch.check();
+  expect(found.map((f) => f.text)).toEqual([
+    'Jump gave 200,000,000 penya, 12 Perins (1,200,000,000 penya) and 2,500 Red Chips to Calm in one trade and got back 1 kind of item.',
+    'Calm gave 1,000 Red Chips to Jump in one trade and got nothing back.',
+  ]);
+  expect(await watch.check()).toEqual([]);
+  // the Red Chip limit off: the first trade is still found for its penya and Perins, the third is not
+  const penyaOnly = new Watcher(undefined, () => store, () => 'x', quiet, undefined, clock);
+  penyaOnly.saveRules({ ...DEFAULT_RULES, gainPenya: 0, accountsPerAddress: 0, tradeChips: 0 });
+  expect((await penyaOnly.check()).map((f) => f.key)).toEqual(['trade|1|0000001', 'trade|4|0000001']);
 });
