@@ -1,7 +1,8 @@
 // 2026-12-16 (weapon fashion slots, custom): a fashion's model and its own fixed glow are drawn in place of the weapon's,
 // on the own character and on another, and both equipment windows have a box for each of the two places (17 main, 18 off).
 // Webby holds two plain Wooden Swords, each under the Ultimate Ancient fashion (a +10 glow); Lead a +10 axe under the
-// Bloody Axe fashion, which has no glow.
+// Bloody Axe fashion, which has no glow of its own. Owner 2026-12-26: the weapon's glow goes over to its fashion, so the
+// axe's +10 glow shows on the Bloody Axe.
 
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
@@ -90,13 +91,13 @@ test('a weapon fashion: its model and glow are drawn, and both windows have its 
   const gateway = await playGateway(page, script);
   await enterFlaris(page);
 
-  // Webby's two plain swords glow as the fashion does; Lead's +10 axe does not
+  // Webby's two plain swords glow as the fashion does; Lead's +10 axe glows on its fashion (owner 2026-12-26)
   const glows = () => page.evaluate(() => window.__client!.display!()!.glows);
-  await expect.poll(glows, ON_FRAMES).toBe(2);
+  await expect.poll(glows, ON_FRAMES).toBe(3);
   await page.waitForTimeout(500);
-  expect(await glows()).toBe(2);
+  expect(await glows()).toBe(3);
   await expect.poll(() => [...models], ON_FRAMES).toEqual(expect.arrayContaining(['item_weaswoancient', 'item_weaaxebloody']));
-  expect(await glows()).toBe(2);
+  expect(await glows()).toBe(3);
   expect((await page.evaluate(() => window.__client!.perf())).errors).toEqual([]);
   await shot(page, 'fashion-world');
 

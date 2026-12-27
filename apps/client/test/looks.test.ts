@@ -321,7 +321,7 @@ describe('heldModels', () => {
     expect(heldModels({ right: 431, left: null }, data)).toEqual([{ model: 'models/item_weabowwoode.glb', slot: 'left', hand: 'right' }]);
     expect(heldModels({ right: 381, left: null }, data)).toEqual([
       { model: 'models/item_weayoyiron.glb', slot: 'right', hand: 'right' },
-      { model: 'models/item_weayoyiron.glb', slot: 'left', hand: null },
+      { model: 'models/item_weayoyiron.glb', slot: 'left', hand: null, twin: true },
     ]);
   });
 

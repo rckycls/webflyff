@@ -314,6 +314,8 @@ import { EX_FLOOR_WORLDS } from './dungeon/exFloorData'; // custom (owner 2026-1
 import type { DungeonGoalState } from './dungeon/dungeonGoal';
 import { DungeonBarriers } from './dungeon/dungeonBarriers';
 import { WeaponSmoke } from './render/weaponSmoke';
+import { ElementGlows } from './render/elementGlow';
+import type { ElementWeapon } from './render/elementGlow';
 import { AdvanceAssist } from './assist/advanceAssist'; // custom (owner 2026-12-02): Advance Assist
 import type { AssistHost } from './assist/advanceAssist';
 import { assistUses } from './assist/assistDriver';
@@ -432,7 +434,7 @@ import { DamageNumbers, screenProjector } from './render/DamageNumbers';
 import { MoverViews } from './render/MoverViews';
 import { NameTagLayer } from './render/NameTagLayer';
 import { WorldIndicatorLayer, stunMarked } from './render/WorldIndicatorLayer';
-import { FASHION_MAIN, FASHION_OFF, fashionIn, handGlow } from './items/weaponFashion';
+import { FASHION_MAIN, FASHION_OFF, fashionIn, handElementLook, handGlow } from './items/weaponFashion';
 import { beautyLook, drawnHair, lookOf, ownWorn, sexChangeLook } from './render/looks';
 import type { MoverLook } from './render/looks';
 import { fashionShown, setFashionShown } from './render/fashionView';
@@ -1191,6 +1193,10 @@ export class WorldScreen {
   private dungeonBarriers: DungeonBarriers | undefined;
   /** 2026-12-18 (weapon fashion, custom): the black skins' smoke strands, in this stage's scene. */
   private weaponSmoke: WeaponSmoke | undefined;
+  /** custom (owner 2026-12-26, element glow revamp): the held element weapons' sheen and effects (render/elementGlow.ts). */
+  private elementGlows: ElementGlows | undefined;
+  /** The element weapons `tickGlows` last found within the glow limits, for `elementGlows`' next frame. */
+  private elementWeapons: ElementWeapon[] = [];
   /**
    * custom (owner 2026-12-02): Advance Assist (assist/advanceAssist.ts): the page's Assist, which outlives this screen (a
    * drop suspends it, the reconnected main's screen attaches it again), and this world's window for it (Start -> Extras).
@@ -1490,7 +1496,7 @@ export class WorldScreen {
       // 2026-11-27 (display-options)
       display: () => (this.services === undefined ? null : {
         pixelRatio: this.services.renderer.getPixelRatio(), drawnLimit: this.drawnLimit(), culled: this.views?.culledCount() ?? 0,
-        zoom: this.backCamera.zoom, glows: this.weaponGlows.glowing, setGlows: this.setGlows.glowing,
+        zoom: this.backCamera.zoom, glows: this.weaponGlows.glowing + (this.elementGlows?.glowing ?? 0), setGlows: this.setGlows.glowing,
       }),
       // custom (owner 2026-12-02, char-anim-mail): the animated face and body
       livePortraits: () => ({
@@ -2320,6 +2326,7 @@ export class WorldScreen {
     this.dungeonBarriers = new DungeonBarriers(stage.scene);
     this.syncDungeonWalls();
     this.weaponSmoke = new WeaponSmoke(stage.scene); // 2026-12-18 (weapon fashion, custom)
+    this.elementGlows = new ElementGlows(stage.scene); // custom (owner 2026-12-26, element glow revamp)
     // 2026-12-02 (owner: "forsaken tower cant see the exit circle"): the world's effect objects, the dungeon gates' and
     // tower exits' swirl (CObj::Render of a CSfxModel, Obj.cpp:316-325)
     for (const request of worldEffectRequests(stage.manifest.effects ?? [],
@@ -4808,6 +4815,7 @@ export class WorldScreen {
     const mine = this.gameOptions.myItemGlow, others = this.gameOptions.othersItemGlow;
     if (!mine && !others) {
       if (this.glowsShown) { this.weaponGlows.tick([]); this.setGlows.tick([]); }
+      this.elementWeapons = [];
       this.glowsShown = false;
       return;
     }
@@ -4815,7 +4823,7 @@ export class WorldScreen {
     if (steps <= 0) return;
     // 2026-11-27 (weapon glow): the weapons that glow, worked out once for the frame's steps (the movers do not change
     // between them); another player's only for the nearest `GLOW_LIMITS` holding a glowing weapon, the own always
-    const found: Array<[id: number, weapons: GlowingWeapon[], rank: number]> = [];
+    const found: Array<[id: number, weapons: GlowingWeapon[], rank: number, element: ElementWeapon[]]> = [];
     for (const [id, mover] of world.movers) {
       const player = mover.added.player;
       if (player === undefined || isInvisible(mover)) continue; // 2026-12-03 (skill-states): Dark Illusion too
@@ -4823,9 +4831,11 @@ export class WorldScreen {
       const held = views.heldWeapons(id, WEAPON_GLOW_RANGE); // 2026-11-27: drawn, and near
       if (held.length === 0) continue;
       const glowing: GlowingWeapon[] = [];
-      for (const { hand, object } of held) {
+      const element: ElementWeapon[] = [];
+      for (const { hand, object, twin } of held) {
         const part = hand === 'right' ? PARTS_RWEAPON : PARTS_LWEAPON;
-        // 2026-12-16 (weapon fashion, custom): a fashion shown over the weapon glows in its place
+        // 2026-12-16 (weapon fashion, custom): a fashion shown over the weapon glows in its place; owner 2026-12-26: with
+        // the weapon's own glow, which goes over to the fashion (`handGlow`, `handElementLook`)
         const over = hand === 'right' ? FASHION_MAIN : FASHION_OFF;
         let itemId: number | undefined, fashion: { itemId: number; flag?: number } | undefined, option: WeaponOption;
         if (mover.isSelf) {
@@ -4840,14 +4850,22 @@ export class WorldScreen {
           option = weaponOption(worn?.option ?? 0);
         }
         const prop = itemId === undefined ? undefined : data.itemProps.get(itemId);
-        const glow = handGlow(prop, option, fashionIn(fashion, data.itemProps));
+        const shownOver = fashionIn(fashion, data.itemProps);
+        // custom (owner 2026-12-26, element glow revamp): a weapon with an element shows its sheen and its element's
+        // effects (render/elementGlow.ts) in the old glow's place; one without keeps the glow below
+        const look = handElementLook(prop, option, shownOver);
+        if (look !== null) { element.push({ object, look }); continue; }
+        if (twin) continue; // a yoyo's copy: the upgrade glow is on the right yoyo alone, as before
+        const glow = handGlow(prop, option, shownOver);
         if (glow !== null) glowing.push({ object, glow });
       }
-      if (glowing.length > 0) found.push([id, glowing, mover.isSelf ? -1 : views.rankOf(id)]);
+      if (glowing.length > 0 || element.length > 0) found.push([id, glowing, mover.isSelf ? -1 : views.rankOf(id), element]);
     }
     const limit = GLOW_LIMITS[this.pointerKind()][this.gameOptions.crowd] + (found.some(([, , rank]) => rank < 0) ? 1 : 0);
     if (found.length > limit) found.sort((a, b) => a[2] - b[2]);
-    const weapons = found.slice(0, limit).map(([id, glowing]): [number, GlowingWeapon[]] => [id, glowing]);
+    const kept = found.slice(0, limit);
+    this.elementWeapons = kept.flatMap(([, , , element]) => element);
+    const weapons = kept.filter(([, glowing]) => glowing.length > 0).map(([id, glowing]): [number, GlowingWeapon[]] => [id, glowing]);
     for (let i = 0; i < Math.min(steps, 4); i++) this.weaponGlows.tick(weapons);
     this.tickSetGlows(mine, others);
   }
@@ -5452,6 +5470,7 @@ export class WorldScreen {
       views.cull(stage.camera, this.ownAt(), this.drawnLimit(), (objectId) => kept.has(objectId), this.gameOptions.detail);
       views.update(world.movers, animated);
       this.tickSmoke(world, views, dt, stage.camera); // 2026-12-18 (weapon fashion, custom): the black skins' smoke
+      this.elementGlows?.update(this.elementWeapons, dt, stage.camera); // custom (owner 2026-12-26): the element weapons' glow
       this.angelLayer?.update(this.angelsShown(world), animated); // 2026-11-10
       // custom (owner 2026-12-11): a common drop is drawn near the own character only
       this.groundItems?.update(world.groundItems, stage.camera, this.stepsRun, this.ownAt());
@@ -9345,6 +9364,9 @@ this.follow(world, stage);
     this.dungeonBarriers = undefined;
     this.weaponSmoke?.dispose();
     this.weaponSmoke = undefined;
+    this.elementGlows?.dispose();
+    this.elementGlows = undefined;
+    this.elementWeapons = [];
     this.effectRenderer?.dispose();
     this.effectTextures?.dispose();
     // 2026-12-02 (asset-cache): the effect models stay for the next world (the renderer never disposes their geometry,
