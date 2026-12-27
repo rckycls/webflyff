@@ -35,12 +35,13 @@ import type { MoverLook } from './looks';
 import type { DetailLevel } from '../options/gameOptions';
 import type { HeldItem, MountModel, RideModel } from './moverModels';
 import {
-  MOUNT_FEEL, MOUNT_FITS, WOLF_IDLE_AFTER_SECONDS, angleDelta, bankFor, ease, easeAngle, gallop, gallopStrength, isMoving,
+  MOUNT_FEEL, MOUNT_FITS, WOLF_IDLE_AFTER_SECONDS, angleDelta, bankFor, ease, easeAngle, gallop, gallopStrength, isMoving, isRunning,
   leanFor, riderMotion, riseCurve, wolfTimeScale,
 } from '../mount/groundMount';
 import type { MountFit, WolfMotion } from '../mount/groundMount';
 import { HOVER, boardMountOf } from '../mount/boardMounts';
 import type { BoardMount } from '../mount/boardMounts';
+import { creatureMountOf } from '../mount/creatureMounts'; // custom (owner 2026-12-27)
 import { findMountBones, holdWolf, saddleOf, seatRider, straddle, unstraddle } from '../mount/mountRig';
 import type { MountBones } from '../mount/mountRig';
 import { detailLevelOf } from './moverDetail';
@@ -922,11 +923,11 @@ export class MoverViews {
       this.seatBoard(view, mount, model, board, dt); // 2026-12-14
       return;
     }
-    const fit = fitOf(view);
+    const fit = creatureMountOf(mount.item)?.fit ?? fitOf(view);
     const act = view.mover.act;
     const moving = isMoving(act.state);
     mount.still = moving ? 0 : mount.still + dt;
-    let want: WolfMotion = moving ? 'walk' : 'stand';
+    let want: WolfMotion = !moving ? 'stand' : model.motions.run !== null && isRunning(act.state, act.stateFlag) ? 'run' : 'walk';
     const idle = model.motions.idle === null ? null : model.mixer.clipAction(model.motions.idle);
     if (!moving && idle !== null) {
       if (mount.playing === 'idle' && idle.isRunning()) want = 'idle';
@@ -954,6 +955,10 @@ export class MoverViews {
       const speed = view.mover.profileSpeed?.() ?? act.body.speed;
       model.mixer.clipAction(model.motions.walk).timeScale = moving
         ? wolfTimeScale(speed, act.state, act.stateFlag, fit.wolfScale) : 1;
+      if (model.motions.run !== null) {
+        model.mixer.clipAction(model.motions.run).timeScale = moving
+          ? wolfTimeScale(speed, act.state, act.stateFlag, fit.wolfScale, fit.runSpeed) : 1;
+      }
     }
     model.mixer.update(dt);
     this.seatMount(view, mount, model, fit, dt);
@@ -998,7 +1003,7 @@ export class MoverViews {
     const rider = view.model;
     if (rider === null) return;
     if (mount.bones === null || mount.bones.rider !== rider.root || mount.bones.wolf !== model.object) {
-      mount.bones = findMountBones(model.object, rider.root);
+      mount.bones = findMountBones(model.object, rider.root, fit.bones);
     }
     // the gallop, at the walk's stride
     const walk = model.motions.walk === null ? null : model.mixer.clipAction(model.motions.walk);

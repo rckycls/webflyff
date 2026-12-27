@@ -247,7 +247,7 @@ describe('MoverViews', () => {
       mountedOf: () => mounted,
       loadMount: async () => {
         const object = new Group();
-        return { object, mixer: new AnimationMixer(object), motions: { stand: null, idle: null, walk: null }, release: () => {} };
+        return { object, mixer: new AnimationMixer(object), motions: { stand: null, idle: null, walk: null, run: null }, release: () => {} };
       },
     });
     const player = moverFrom(addedPlayer(7, {}, { pos: [6968, 100, 3328] }));

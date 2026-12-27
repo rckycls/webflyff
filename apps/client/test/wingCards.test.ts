@@ -61,6 +61,10 @@ describe('the wing cards (wingCards.ts)', () => {
     expect([20249, 20250, 20255, 20260, 20261].map(isWingCapeId)).toEqual([false, true, true, true, false]);
   });
 
+  it('the 15 capes from Sakura 2.0 (21380-21394) take cards too (owner 2026-12-27)', () => {
+    expect([21379, 21380, 21394, 21395].map(isWingCapeId)).toEqual([false, true, true, false]);
+  });
+
   it('the 3 jet black wing capes (20989-20991) take cards too (owner 2026-12-21)', () => {
     expect([20988, 20989, 20990, 20991, 20992].map(isWingCapeId)).toEqual([false, true, true, true, false]);
   });

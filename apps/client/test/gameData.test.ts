@@ -3,6 +3,7 @@ import { GAME_DATA_KEYS, SHOP_SOLD_KEY, WORLD_NO_FLY_KEY } from '@flyffweb/forma
 import type { WebExpRow, WebItemProp, WebJob, WebMover, WebSkill } from '@flyffweb/formats';
 import { GameDataMissingError, loadGameData } from '../src/world/gameData';
 import { CF_CAPES } from '../src/world/items/cfCapes';
+import { creatureMountOf } from '../src/world/mount/creatureMounts';
 import { MOUNT_ITEMS } from '../src/world/mount/groundMount';
 import { CRAFT_STONE } from '../src/world/items/craftCardRules';
 import { WING_CARDS } from '../src/world/items/wingCards';
@@ -17,6 +18,9 @@ import { CBT_BOX_PROPS } from '../src/world/items/cbtBoxes';
 import { OPENG_KEY, OPENG_NPC } from '../src/world/hideSeek/hideSeekData';
 import { catalogFiles, storeOf } from './helpers/gameDataFiles';
 import { XMAS_ITEM_PROPS } from '../src/world/xmas/xmasData';
+
+/** custom (owner 2026-12-27): the mounts the game data adds; the six animals come with the converted data (the gear sync). */
+const ADDED_MOUNTS = MOUNT_ITEMS.filter((id) => creatureMountOf(id) === undefined);
 
 /** The Wooden Sword as the converter writes it. */
 const WOODEN_SWORD: WebItemProp = {
@@ -94,7 +98,7 @@ describe('loadGameData: the combat catalogs', () => {
     // 20308-20315 (custom, owner 2026-12-09), then the Christmas exchange's Ornaments, Holly and Mistletoe (custom, owner
     // 2026-12-12/13)
     expect([...data.itemProps.keys()]).toEqual([
-      21, 22, ...MOUNT_ITEMS, CRAFT_STONE, ...WING_CARDS.map((card) => card.id), AMPLIFICATION_ES_2H, ACQUISITION_LOW_2H,
+      21, 22, ...ADDED_MOUNTS, CRAFT_STONE, ...WING_CARDS.map((card) => card.id), AMPLIFICATION_ES_2H, ACQUISITION_LOW_2H,
       QUIZ_GACHA_BOX, ...HIDE_SEEK_BOXES, TRIPLE_AWAKEN, GREATER_SMELT, UNLINK, TRANSFER_PIERCE, TRANSFER_AWAKEN, EX_PROTECT, ...CBT_BOX_PROPS.map((box) => box.id),
       ...CF_CAPES.map((cape) => cape.item), // custom (owner 2026-12-14): cFlyFF's capes
       ...XMAS_ITEM_PROPS.map((prop) => prop.id),
@@ -134,7 +138,7 @@ describe('loadGameData: the combat catalogs', () => {
     // the Triple Awakening and Greater Smelting scrolls (2026-12-07) and the 8 CBT carry-over boxes (2026-12-09)
     // 2026-12-14: every mount item and cape; and the Christmas exchange's 3 kinds (2026-12-12/13)
     // 2026-12-23: the 3 Aurora pieces
-    expect(data.itemProps.size).toBe(25 + WING_CARDS.length + MOUNT_ITEMS.length + CF_CAPES.length + STALL_KEEPERS.length + 1 + AUTOPLAY_CAPSULE_PROPS.length + 3 + 2); // + 2: the D and C Class Scrolls of Pet Revival (custom, owner 2026-12-25); + 1: the EX Protection Scroll (custom, owner 2026-12-23); + 1: the Scroll of Unlink (custom, owner 2026-12-17); + the 3 Auto Play Time Capsules (2026-12-21); + 2: the two transfer scrolls (2026-12-21)
+    expect(data.itemProps.size).toBe(25 + WING_CARDS.length + ADDED_MOUNTS.length + CF_CAPES.length + STALL_KEEPERS.length + 1 + AUTOPLAY_CAPSULE_PROPS.length + 3 + 2); // + 2: the D and C Class Scrolls of Pet Revival (custom, owner 2026-12-25); + 1: the EX Protection Scroll (custom, owner 2026-12-23); + 1: the Scroll of Unlink (custom, owner 2026-12-17); + the 3 Auto Play Time Capsules (2026-12-21); + 2: the two transfer scrolls (2026-12-21)
     expect(data.itemProps.get(21)!.name).toBe('Later');
   });
 

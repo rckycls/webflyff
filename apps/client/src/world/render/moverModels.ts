@@ -27,6 +27,8 @@ import type { AnimationClip, Material, Object3D, Texture } from 'three';
 import { AnimationMixer, Color, Group, Mesh, MeshBasicMaterial, SRGBColorSpace, SkinnedMesh } from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { BoardMount } from '../mount/boardMounts';
+import type { CreatureMount } from '../mount/creatureMounts';
+import type { WolfMotion } from '../mount/groundMount';
 import type { GameData } from '../gameData';
 import { heldModels } from './looks';
 import type { MoverLook } from './looks';
@@ -297,8 +299,9 @@ async function wingCape(
  * is then drawn).
  */
 export function loadMountModel(
-  services: Pick<SceneServices, 'store' | 'loaders' | 'textures' | 'models' | 'motions'>, name = 'mvr_lawolf',
+  services: Pick<SceneServices, 'store' | 'loaders' | 'textures' | 'models' | 'motions'>, own?: Pick<CreatureMount, 'model'>,
 ): () => Promise<MountModel> {
+  const name = own?.model ?? 'mvr_lawolf';
   const load = loadMoverModel(services);
   const clip = async (motion: string): Promise<AnimationClip | null> => {
     try {
@@ -313,8 +316,9 @@ export function loadMountModel(
       skeleton: `skeletons/${name}.glb`, parts: [`models/${name}.glb`], motion: () => null, hairColor: null,
       held: { right: null, left: null },
     }, () => {});
-    const [stand, idle, walk] = await Promise.all([clip('stand'), clip('idle1'), clip('walk')]);
-    return { object: character.root, mixer: character.mixer, motions: { stand, idle, walk }, release: () => character.release() };
+    // 2026-12-27 (`mount/creatureMounts.ts`): and the run of an animal that has one of its own
+    const [stand, idle, walk, run] = await Promise.all([clip('stand'), clip('idle1'), clip('walk'), own ? clip('run') : null]);
+    return { object: character.root, mixer: character.mixer, motions: { stand, idle, walk, run }, release: () => character.release() };
   };
 }
 
@@ -333,7 +337,7 @@ export function loadBoardMountModel(
     const gltf = await loadGltf(services.store, services.loaders.gltf, key);
     for (const clip of gltf.animations) mixer.clipAction(loopMotion(clip).clip).play();
     return {
-      object: copy.scene, mixer, motions: { stand: null, idle: null, walk: null },
+      object: copy.scene, mixer, motions: { stand: null, idle: null, walk: null, run: null },
       release: alsoGiveBack(releaser(copy.scene, keys, services.textures), copy),
     };
   };
@@ -343,7 +347,7 @@ export function loadBoardMountModel(
 export interface MountModel {
   object: Object3D;
   mixer: AnimationMixer;
-  motions: { stand: AnimationClip | null; idle: AnimationClip | null; walk: AnimationClip | null };
+  motions: Record<WolfMotion, AnimationClip | null>;
   release: () => void;
 }
 

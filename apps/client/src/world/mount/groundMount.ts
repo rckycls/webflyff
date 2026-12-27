@@ -19,7 +19,8 @@
 import type { WebItemProp } from '@flyffweb/formats';
 import { buffedSpeed } from '../sim/moverRules';
 import { Mta, ObjSta, ObjStaF } from '../sim/constants';
-import { BOARD_MOUNTS, boardMountOf } from './boardMounts';
+import { BOARD_MOUNTS, GOLDEN_MOUNT_SPEED, boardMountOf } from './boardMounts';
+import { CREATURE_MOUNTS, creatureMountOf } from './creatureMounts'; // custom (owner 2026-12-27)
 
 /** `II_SYS_SYS_SCR_GROUNDMOUNT01` (outer repo `Resource/defineItem.h`, after `II_PET_LAWOLF1`). */
 export const GROUND_MOUNT_ITEM = 20270;
@@ -89,8 +90,10 @@ export function withGroundMount(props: Map<number, WebItemProp>): Map<number, We
   return props;
 }
 
-/** Every item that is a ground mount: the Grey Wolf's and the board models'. */
-export const MOUNT_ITEMS: readonly number[] = [GROUND_MOUNT_ITEM, ...BOARD_MOUNTS.map((m) => m.item)];
+/** Every item that is a ground mount: the Grey Wolf's, the board models' and (2026-12-27) the other animals'. */
+export const MOUNT_ITEMS: readonly number[] = [
+  GROUND_MOUNT_ITEM, ...BOARD_MOUNTS.map((m) => m.item), ...CREATURE_MOUNTS.map((m) => m.item),
+];
 
 /** The mount item whose buff the mover has, or null. */
 export function mountItemOf(buffs: MountedMover['buffs']): number | null {
@@ -119,7 +122,10 @@ export function isGroundMounted(mover: MountedMover): boolean {
 
 /** Another player's run: the table's, with the mount's DST_SPEED while mounted (`CMover::GetSpeed`). */
 export function mountedSpeed(baseSpeed: number, mount: number | null): number {
-  return mount === null ? baseSpeed : buffedSpeed(baseSpeed, boardMountOf(mount)?.speed ?? GROUND_MOUNT_SPEED);
+  if (mount === null) return baseSpeed;
+  // 2026-12-27 (owner): the six animals are as fast as the golden mounts
+  const own = creatureMountOf(mount) === undefined ? boardMountOf(mount)?.speed : GOLDEN_MOUNT_SPEED;
+  return buffedSpeed(baseSpeed, own ?? GROUND_MOUNT_SPEED);
 }
 
 /** The mover's feet go forward or back (`OBJSTA_FMOVE`, `OBJSTA_BMOVE`). */
@@ -137,8 +143,8 @@ export function riderMotion(state: number): number {
   return isMoving(state) ? RIDE_POSE + Mta.FRUNNING1 : RIDE_POSE + Mta.FSTAND1;
 }
 
-/** The wolf's motions (`mvr_lawolf_*`). */
-export type WolfMotion = 'stand' | 'idle' | 'walk';
+/** The wolf's motions (`mvr_lawolf_*`); 2026-12-27: and the run of an animal that has one (`creatureMounts.ts`). */
+export type WolfMotion = 'stand' | 'idle' | 'walk' | 'run';
 
 /** After this long standing still, the wolf plays its idle once (then stands again). */
 export const WOLF_IDLE_AFTER_SECONDS = 8;
@@ -163,6 +169,10 @@ export interface MountFit {
   forward: number;
   hip: number;
   legs: { drop: number; spread: number; splay: number; knee: number };
+  /** custom (owner 2026-12-27, `creatureMounts.ts`): the back's bones of an animal other than the wolf. */
+  bones?: { hips: string; back: string; shoulders: string };
+  /** And the speed a step its own run motion fits at scale 1; without it, it runs as the wolf does, a faster walk. */
+  runSpeed?: number;
 }
 
 const FIT: MountFit = {
@@ -251,6 +261,10 @@ export function bankFor(degreesPerSecond: number): number {
   return Math.min(MOUNT_FEEL.bankMax, Math.max(-MOUNT_FEEL.bankMax, bank));
 }
 
+/** custom (owner 2026-12-27): the feet run: forward, not the slow walk (`OBJSTAF_WALK`). */
+export const isRunning = (state: number, stateFlag: number): boolean =>
+  (state & ObjSta.MOVE_ALL) === ObjSta.FMOVE && (stateFlag & ObjStaF.WALK) === 0;
+
 /** The rider's forward lean for the feet's state, degrees: running, walking (`OBJSTAF_WALK`), stepping back or still. */
 export function leanFor(state: number, stateFlag: number): number {
   const move = state & ObjSta.MOVE_ALL;
@@ -271,10 +285,11 @@ const WOLF_WALK_SPEED = 0.075;
 /**
  * How fast the wolf's walk plays for a run of `speed` a step (the mover's run; the slow walk is a quarter of it and a
  * step back a fifth, `moveSpeed`): the stride grows with the scale, so the feet keep to the ground. Between 0.6 and 2.5.
+ * 2026-12-27: `own` is the speed the motion fits, the wolf's walk's unless given.
  */
-export function wolfTimeScale(speed: number, state: number, stateFlag: number, wolfScale: number): number {
+export function wolfTimeScale(speed: number, state: number, stateFlag: number, wolfScale: number, own = WOLF_WALK_SPEED): number {
   const back = (state & ObjSta.MOVE_ALL) === ObjSta.BMOVE;
   const step = back ? speed / 5 : stateFlag & ObjStaF.WALK ? speed / 4 : speed;
-  const scale = step / (WOLF_WALK_SPEED * wolfScale);
+  const scale = step / (own * wolfScale);
   return Math.min(2.5, Math.max(0.6, scale));
 }

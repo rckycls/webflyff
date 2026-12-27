@@ -22,11 +22,12 @@ import {
   GAME_DATA_KEYS, ITEM_ETC_KEY, PETS_KEY, STRING_FILES, ULTIMATE_KEY, decodeScript, parseDefines, readAccessories,
   readCharacterInc, readModelIndex, readPetInc, readPropItem, readPropItemEtc, readStringTable, readTextClient,
 } from '@flyffweb/formats';
-import type { ModelElem, WebItemProp, WebNpc, WebUltimate } from '@flyffweb/formats';
-import { webItemPropOf } from './convert/src/data/gameDataStage';
+import type { ModelElem, WebItemModel, WebItemProp, WebNpc, WebUltimate } from '@flyffweb/formats';
+import { makePartsName, webItemPropOf } from './convert/src/data/gameDataStage';
 import { readGemAbility } from './convert/src/data/ultimateCatalog';
 import { applyResourcePackMax } from './convert/src/data/resourcePackMax';
 import { AssetWriter } from './convert/src/output/AssetWriter';
+import { modelKeyOf } from './convert/src/output/keys';
 
 const resource = process.env.FLYFF_RESOURCE ? path.resolve(process.env.FLYFF_RESOURCE) : path.resolve('../Resource');
 const root = path.dirname(resource);
@@ -104,6 +105,33 @@ for (const id of PET_REBIRTH_SCROLLS) {
   catalog.push(webItemPropOf(row, models, () => null).item);
   added.push(`${id} ${row.name}`);
 }
+// 2026-12-27 (owner, the looks from Sakura 2.0: sakura_items.ts): the set boxes and the mounts among them, which are not
+// gear, and the worn models of their set parts and cloaks (data/items.json, as the converter's data stage makes them)
+const SAKURA_FIRST = 21200, SAKURA_LAST = 21405;
+const isSakura = (id: number): boolean => id >= SAKURA_FIRST && id <= SAKURA_LAST;
+const convertedModel = (modelKey: string): string | null => (index.files[modelKey] === undefined ? null : modelKey);
+for (const row of byId.values()) {
+  if (!isSakura(row.id) || known.has(row.id) || gearIds.has(row.id)) continue;
+  catalog.push(webItemPropOf(row, models, convertedModel).item);
+  added.push(`${row.id} ${row.name}`);
+}
+const wornKey = GAME_DATA_KEYS.items;
+const wornPath = index.files[wornKey];
+if (!wornPath) throw new Error('Existing worn item catalog is missing');
+const wornBytes = await fs.readFile(path.join(out, wornPath));
+const wornBefore = JSON.parse(wornBytes.toString('utf8')) as WebItemModel[];
+const worn = wornBefore.filter((item) => !isSakura(item.id));
+for (const elem of models.values()) {
+  const row = byId.get(elem.id);
+  if (!isSakura(elem.id) || elem.part === '' || !row) continue;
+  const part = (sex: 'male' | 'female'): string => {
+    const file = modelKeyOf(makePartsName('part', elem.part, sex));
+    if (convertedModel(file) === null) throw new Error(`${row.id} "${row.name}": worn model ${file} is not converted: nothing was written`);
+    return file;
+  };
+  worn.push({ id: row.id, part: row.parts, exclusive: row.exclusive, baseIgnore: row.baseIgnore, male: part('male'), female: part('female') });
+}
+worn.sort((a, b) => a.id - b.id);
 catalog.sort((a, b) => a.id - b.id);
 
 // 2026-12-01 (pot stacks): the World stacks by Resource's dwPackMax, and the Database server makes a bigger stack one piece
@@ -195,7 +223,7 @@ await fs.mkdir(backup, { recursive: true });
 for (const [name, bytes] of [
   ['index.json', indexBytes], ['itemProps.json', currentBytes], ['npcs.json', npcBytes],
   ['itemEtc.json', etcBefore.bytes], ['ultimate.json', ultimateBefore.bytes], ['pets.json', petsBefore.bytes],
-  ['texts.json', textsBefore.bytes],
+  ['texts.json', textsBefore.bytes], ['items.json', wornBytes],
 ] as const) {
   try { await fs.writeFile(path.join(backup, name), bytes, { flag: 'wx' }); }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; }
@@ -210,6 +238,7 @@ const tables: Array<[string, unknown, unknown, string]> = [
   [ULTIMATE_KEY, ultimate, ultimateBefore.json, 'Resource/Ultimate_GemAbility.txt'],
   [PETS_KEY, pets, petsBefore.json, 'Resource/pet.inc'],
   [textsKey, texts, textsBefore.json, 'Resource/textClient.inc'],
+  [wornKey, worn, wornBefore, 'Resource/mdlDyna.inc'],
 ];
 const tablesChanged: string[] = [];
 for (const [dataKey, table, before, source] of tables) {

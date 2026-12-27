@@ -65,7 +65,8 @@ export interface MountBones {
 
 const posedBone = (bone: Object3D): PosedBone => ({ bone, animated: bone.quaternion.clone(), posed: new Quaternion(NaN, NaN, NaN, NaN) });
 
-export function findMountBones(wolf: Object3D, rider: Object3D): MountBones {
+/** `own` (2026-12-27): the bones of an animal other than the wolf; its motions keep it in its place, so it has no `root` to hold. */
+export function findMountBones(wolf: Object3D, rider: Object3D, own?: MountFit['bones']): MountBones {
   const legs: MountBones['legs'] = [];
   for (const leg of LEGS) {
     const thigh = rider.getObjectByName(leg.thigh);
@@ -73,6 +74,9 @@ export function findMountBones(wolf: Object3D, rider: Object3D): MountBones {
     if (thigh) legs.push({ thigh: posedBone(thigh), calf: calf ? posedBone(calf) : null, side: leg.side });
   }
   const bone = (name: string): Object3D | null => wolf.getObjectByName(name) ?? null;
+  if (own !== undefined) {
+    return { wolf, rider, root: null, hips: bone(own.hips), back: bone(own.back), shoulders: bone(own.shoulders), legs };
+  }
   return {
     wolf, rider, root: bone(WOLF_ROOT), hips: bone(WOLF_HIPS), back: bone(WOLF_BACK), shoulders: bone(WOLF_SHOULDERS), legs,
   };

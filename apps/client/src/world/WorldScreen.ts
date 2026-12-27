@@ -440,6 +440,7 @@ import { MoveMark } from './render/moveMark';
 import { firstMotion, loadBoardMountModel, loadHeldItems, loadMountModel, loadMoverModel, loadRideModel } from './render/moverModels';
 import { isGroundMounted, mountItemOf } from './mount/groundMount';
 import { boardMountOf } from './mount/boardMounts';
+import { creatureMountOf } from './mount/creatureMounts'; // custom (owner 2026-12-27)
 import { guildLine, nameShown, nameTagOf } from './render/nameTags';
 import { GuildCombatBook } from './guildCombat/guildCombatBook';
 import { GuildCombatHud } from './guildCombat/guildCombatHud';
@@ -2291,7 +2292,7 @@ export class WorldScreen {
         mountedOf: (mover) => (isGroundMounted(mover) ? mountItemOf(mover.buffs) : null),
         loadMount: (item) => {
           const board = boardMountOf(item);
-          return board ? loadBoardMountModel(services, board)() : loadMountModel(services)();
+          return board ? loadBoardMountModel(services, board)() : loadMountModel(services, creatureMountOf(item))();
         },
         wingGlowOf: (mover) => this.wingGlowOfMover(mover), // 2026-11-26 (wing cape cards)
         dollGlowOf: (mover) => this.wingGlowOfMover(mover, isBearDollId), // 2026-12-21: the Bear Dolls' charm

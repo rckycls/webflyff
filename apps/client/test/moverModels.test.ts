@@ -210,15 +210,25 @@ describe('mover models: shared through the page (2026-12-02, asset-cache)', () =
   });
 
   it("a mount's motions come from the page's motions, loaded once", async () => {
-    const { services: page, motionLoad } = shared({ 'skeletons/mvr_test.glb': skeletonScene, 'models/mvr_test.glb': partScene });
-    const mount = loadMountModel(page, 'mvr_test');
+    const { services: page, motionLoad } = shared({ 'skeletons/mvr_lawolf.glb': skeletonScene, 'models/mvr_lawolf.glb': partScene });
+    const mount = loadMountModel(page);
     const first = await mount();
     const second = await mount();
     expect(first.motions.walk).not.toBeNull();
     expect(motionLoad.mock.calls.map(([key]) => key).sort()).toEqual([
-      'motions/mvr_test/mvr_test_idle1.glb', 'motions/mvr_test/mvr_test_stand.glb', 'motions/mvr_test/mvr_test_walk.glb',
+      'motions/mvr_lawolf/mvr_lawolf_idle1.glb', 'motions/mvr_lawolf/mvr_lawolf_stand.glb', 'motions/mvr_lawolf/mvr_lawolf_walk.glb',
     ]);
+    expect(first.motions.run).toBeNull(); // the wolf has none
     first.release();
     second.release();
+  });
+
+  it('2026-12-27 (CUSTOM): another animal is its own model, with its own run', async () => {
+    const { services: page, motionLoad } = shared({ 'skeletons/item_cat.glb': skeletonScene, 'models/item_cat.glb': partScene });
+    const mount = await loadMountModel(page, { model: 'item_cat' })();
+    expect(mount.motions.run).not.toBeNull();
+    expect(motionLoad.mock.calls.map(([key]) => key).sort()).toEqual(
+      ['idle1', 'run', 'stand', 'walk'].map((motion) => `motions/item_cat/item_cat_${motion}.glb`));
+    mount.release();
   });
 });
