@@ -3,11 +3,12 @@
 // protocol) and asks to open it.
 //
 //   top      the cases: picture, name, price
-//   middle   the picked case's picture, or the reel while it spins; its five chances
+//   middle   the picked case's picture, or the reel while it spins; the five tiers' names in their colours (the chances
+//            are not shown: owner 2026-12-27)
 //   list     every prize, Common to Legendary, in its tier's colour
 //   bottom   the Perins held, "Skip animation" (kept in the browser), Open and Skip
 //
-// The World gives the prize at once; the window tells it, and shows the new chances, when the reel stops. One layout for the
+// The World gives the prize at once; the window tells it when the reel stops. One layout for the
 // desktop and the phone (held on its side): the phone shows the window fitted whole.
 
 import { CASE_TIERS, CaseResult } from '@flyffweb/protocol';
@@ -51,11 +52,6 @@ export interface CasesHost {
   /** 0 to 1, as `Math.random`. */
   rnd(): number;
   ui: { art: UiArt; doc: Document; layer(): HTMLElement | null };
-}
-
-/** 0.01% units as "12.34%", with no empty decimals. */
-export function percent(weight: number): string {
-  return `${(weight / 100).toFixed(2).replace(/\.?0+$/, '')}%`;
 }
 
 const REFUSALS: Readonly<Record<number, string>> = {
@@ -210,7 +206,7 @@ export class CasesWindow {
     this.draw();
   }
 
-  /** The prize in the stage and the chances after it, when its case is still the picked one. */
+  /** The prize in the stage, when its case is still the picked one. */
   private land(won: CasePrize, after: CaseDetail): void {
     if (after.id !== this.selected) return;
     this.detail = after;
@@ -287,7 +283,7 @@ export class CasesWindow {
       tabs,
       stage,
       this.el('div', 'cases-odds', ...CASE_TIER_NAMES.map((name, tier) => {
-        const chance = this.el('span', 'cases-tier', `${name} ${percent(detail.weights[tier] ?? 0)}`);
+        const chance = this.el('span', 'cases-tier', name);
         chance.dataset.tier = String(tier);
         return chance;
       })),

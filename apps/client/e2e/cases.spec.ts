@@ -49,7 +49,7 @@ test('Cases: the Black Case, an open, the reel and the prize', async ({ page }, 
 
   const cases = page.locator('.hud-cases');
   await expect(cases.locator('.cases-prize')).toHaveCount(BLACK.prizes.length, ON_FRAMES);
-  await expect(cases.locator('.cases-odds [data-tier]')).toHaveText(['Common 60%', 'Uncommon 25%', 'Rare 10%', 'Mythical 4%', 'Legendary 1%']);
+  await expect(cases.locator('.cases-odds [data-tier]')).toHaveText(['Common', 'Uncommon', 'Rare', 'Mythical', 'Legendary']);
   await expect(cases.locator('.cases-held')).toHaveText('Perins: 5');
   await expect(cases.locator('.cases-prize img').last()).toHaveJSProperty('complete', true);
   await page.screenshot({ path: info.outputPath('1-case.png') });
@@ -85,7 +85,7 @@ test('Cases: the Black Case, an open, the reel and the prize', async ({ page }, 
 
   await expect(cases.locator('.cases-reel')).toHaveCount(0, ON_FRAMES);
   await expect(page.getByText('You got').first()).toBeVisible(ON_FRAMES);
-  await expect(cases.locator('.cases-odds [data-tier="4"]')).toHaveText('Legendary 1.5%');
+  await expect(cases.locator('.cases-odds [data-tier="4"]')).toHaveText('Legendary');
   await expect(cases.locator('[data-cases="open"]')).toBeEnabled();
   // the winner's own message of a Legendary: highlighted on the screen and in the chat
   await expect(page.locator('.hud-messages [data-tone="legendary"]')).toHaveText('You got Black Sword (Legendary).', ON_FRAMES);

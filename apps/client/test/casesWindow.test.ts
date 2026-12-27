@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { WebItemProp } from '@flyffweb/formats';
 import { CaseResult } from '@flyffweb/protocol';
 import type { CaseDetail, CasePacket, CasePrize } from '@flyffweb/protocol';
-import { CasesWindow, percent } from '../src/world/cases/casesWindow';
+import { CasesWindow } from '../src/world/cases/casesWindow';
 import { REEL_AT, REEL_LENGTH, REEL_MS, reelStrip } from '../src/world/cases/reel';
 import { itemProp, newVagrant } from './helpers/ownState';
 
@@ -71,15 +71,15 @@ describe('the Cases window', () => {
     expect(r.window.isOpen).toBe(false);
   });
 
-  it('shows the chances, the prizes from Common up, and the Perins held', () => {
+  it('shows the tiers without their chances, the prizes from Common up, and the Perins held', () => {
     const r = rig(5);
     r.shown();
     expect(r.all('.cases-odds [data-tier]').map((e) => e.textContent)).toEqual(
-      ['Common 25%', 'Uncommon 25%', 'Rare 30%', 'Mythical 14%', 'Legendary 6%']);
+      ['Common', 'Uncommon', 'Rare', 'Mythical', 'Legendary']);
+    expect(r.all('.cases-odds')[0]!.parentElement!.textContent).not.toContain('%');
     expect(r.all('.cases-prize').map((e) => e.dataset.tier)).toEqual(['0', '4']);
     expect(r.all('.cases-held')[0]!.textContent).toContain('5');
     expect(r.button('open').textContent).toBe('Open (1 Perin)');
-    expect([percent(10000), percent(50), percent(1234), percent(0)]).toEqual(['100%', '0.5%', '12.34%', '0%']);
   });
 
   it('an upgraded prize: its levels in the list, the one drawn in the chat and the stage', () => {
@@ -116,11 +116,8 @@ describe('the Cases window', () => {
     expect(r.all('.cases-reel')).toHaveLength(1);
     expect(r.said).toEqual([]);
     expect(r.button('open').disabled).toBe(true);
-    // the old chances stay while it spins: the new ones would tell the tier
-    expect(r.all('.cases-odds [data-tier="4"]')[0]!.textContent).toBe('Legendary 6%');
     r.pass(REEL_MS);
     expect(r.said).toEqual(['You got Golden Bike (Legendary).']);
-    expect(r.all('.cases-odds [data-tier="4"]')[0]!.textContent).toBe('Legendary 1%');
     // and the stage shows what was won
     expect([r.all('.cases-stage')[0]!.textContent, r.all('.cases-stage')[0]!.dataset.tier]).toEqual(['Golden Bike', '4']);
     r.pass(1100); // a second after the prize
@@ -179,7 +176,6 @@ describe('the Cases window', () => {
     expect(r.all('.cases-reel')).toHaveLength(0);
     expect(r.said).toEqual(['You got Re-Stat x3 (Common).']);
     expect(r.all('.cases-stage')[0]!.textContent).toBe('Re-Stat x3');
-    expect(r.all('.cases-odds [data-tier="4"]')[0]!.textContent).toBe('Legendary 1%');
     r.pass(1100); // a second after the prize
     expect(r.button('open').disabled).toBe(false);
     // another case: its own picture again, not the last prize
