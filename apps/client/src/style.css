@@ -2191,6 +2191,29 @@ button.hud-drops-icon:hover { filter: brightness(1.2); }
   height: 48px;
 }
 .hud-attack:focus-visible, .hud-jump:focus-visible, .hud-action-trigger:focus-visible { outline: 2px solid #c2e9ff; outline-offset: 3px; }
+/* custom (owner 2026-12-28): the small Walk / Run button at Jump's left (WorldScreen.gaitButton), its picture the gait the
+   character has with its name small under it (Jump's is a running figure too); walking, it stands dimmed, as a switch that
+   is off. It answers a finger 8 px round it. */
+.hud-gait {
+  position: absolute; box-sizing: border-box; padding: 0; min-width: 0; min-height: 0;
+  display: flex; align-items: flex-end; justify-content: center;
+  color: #ffffff; font: bold 9px/10px Verdana, Tahoma, sans-serif;
+  text-shadow: 1px 0 #3a2114, -1px 0 #3a2114, 0 1px #3a2114, 0 -1px #3a2114, 1px 1px #3a2114, -1px 1px #3a2114;
+  right: calc(var(--game-safe-right, 0px) + 92px);
+  bottom: calc(var(--hud-taskbar-height, 48px) + 114px);
+  width: 40px; height: 40px; isolation: isolate;
+  border: 2px solid #dba98c; border-radius: 50%;
+  background: radial-gradient(circle at 35% 25%, #fffaf4, #fbe9dc 40%, #efcdb6 75%, #e2b394);
+  box-shadow: 0 0 0 1px #795431, inset 0 1px 2px #fff, inset 0 -3px 6px #b07a5666, 0 3px 8px #0007;
+  pointer-events: auto; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent;
+}
+.hud-gait[hidden] { display: none !important; }
+.hud-gait::before { content: ''; position: absolute; inset: 1px 4px 7px; z-index: -1; background: url('./icons/run.svg') no-repeat center / contain; pointer-events: none; }
+.hud-gait::after { content: ''; position: absolute; inset: -8px; border-radius: 50%; }
+.hud-gait[data-gait='walk'] { background: radial-gradient(circle at 35% 25%, #efe6dc, #d9c7b6 45%, #bfa58f); }
+.hud-gait[data-gait='walk']::before { background-image: url('./icons/walk.svg'); }
+.hud-gait:active:not(:disabled) { transform: scale(.95); filter: brightness(.92); }
+.hud-gait:focus-visible { outline: 2px solid #c2e9ff; outline-offset: 3px; }
 
 /* Short landscape screens need both actions below Navigator and above the composer.
    Like the bar/composer, their anchors cancel the HUD's home-indicator inset. */
@@ -2507,7 +2530,7 @@ html[data-turned] .hud-on-top[popover] {
   /* 2026-11-11 (owner): on a phone the two windows keep V15's layout at the frame's 0.7, as the Messenger does: the list in
      the middle above the task bar and, with a detail, the two centred together (QuestWindow.openDetail). The text is 14 px,
      the trees and texts scroll by finger, the rows are 26 px, and the buttons' press areas are larger than their pictures. */
-  .world[data-has-quests] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots, .hud-quest-tracker) { visibility: hidden; }
+  .world[data-has-quests] :is(.joystick, .hud-jump, .hud-gait, .hud-action-trigger, .hud-attack, .hud-quick-slots, .hud-quest-tracker) { visibility: hidden; }
   :is(.hud-quests, .hud-quest-detail),
   :is(.hud-quests, .hud-quest-detail) > .hud-window-title,
   :is(.hud-quests, .hud-quest-detail) :is(.hud-res-static-text, .hud-res-text-body, .quest-filter-field, .hud-res-combo-rows > [role='option'], .hud-tab-title) { font-size: 14px; }
@@ -2556,6 +2579,7 @@ html[data-turned] .hud-on-top[popover] {
   .hud-pickup { min-height: 40px; }
   .world[data-has-inventory-mobile] .joystick,
   .world[data-has-inventory-mobile] .hud-jump,
+  .world[data-has-inventory-mobile] .hud-gait,
   .world[data-has-inventory-mobile] .hud-attack,
   .world[data-has-inventory-mobile] .hud-quick-slots,
   .world[data-has-inventory-mobile] .hud-action-trigger { visibility: hidden; }
@@ -2854,11 +2878,11 @@ html[data-turned] .hud-on-top[popover] {
 /* Landscape mobile windows follow the classic wide Character and Skill Tree layouts. */
 .hud-character-landscape,
 .hud-skills-landscape { background: #f4ece3; border-radius: 6px; }
-.world[data-has-landscape-panels] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
+.world[data-has-landscape-panels] :is(.joystick, .hud-jump, .hud-gait, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
 /* the party window, fitted whole to a phone: the window's buttons off it, and its 12 px text in the columns laid out for it
    (2026-11-05: the phone's 14 px cut "Distribute Item"); the fit scales it up */
 @media (max-width: 1600px) and (pointer: coarse) {
-  .world[data-has-party] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
+  .world[data-has-party] :is(.joystick, .hud-jump, .hud-gait, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   .hud-party[data-mobile-window] { font-size: 12px; }
   /* 2026-11-30 (party-window): V15's 10 px buttons and 20 px tab titles as drawn, a finger's reach round them unseen */
   :is(.hud-party-quick, .hud-party-quick-detail)::after { content: ''; position: absolute; inset: -12px; }
@@ -2974,7 +2998,7 @@ html[data-turned] .hud-on-top[popover] {
 }
 .hud-village-radio-icon { flex: none; width: 14px; height: 14px; background-repeat: no-repeat; }
 @media (max-width: 1600px) and (pointer: coarse) {
-  .world[data-has-select-village] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
+  .world[data-has-select-village] :is(.joystick, .hud-jump, .hud-gait, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   .hud-village-radio::before { content: ''; position: absolute; inset: -4px 0; }
   /* the window stays at its own size on a phone (mobileScale 1): its words at the phones' 14 px */
   .hud-select-village :is(.hud-select-village-prompt, .hud-village-radio) { font-size: 14px; white-space: nowrap; }
@@ -2985,7 +3009,7 @@ html[data-turned] .hud-on-top[popover] {
 .teleporter-map button { position: absolute; width: 20px; height: 20px; min-height: 0; padding: 0; border: 0; background: center / 16px 16px no-repeat; transform: translate(-50%, -50%); cursor: pointer; }
 .teleporter-map button:hover, .teleporter-map button:focus-visible { background-size: 20px 20px; outline: 1px solid #fff8; }
 @media (max-width: 1600px) and (pointer: coarse) {
-  .world[data-has-teleporter] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
+  .world[data-has-teleporter] :is(.joystick, .hud-jump, .hud-gait, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   .teleporter-map button::before { content: ''; position: absolute; inset: -12px; }
 }
 
@@ -3088,7 +3112,7 @@ html[data-turned] .hud-on-top[popover] {
   -webkit-tap-highlight-color: transparent;
 }
 .hud-worldmap-close span { width: 15px; height: 14px; background: transparent no-repeat -15px 0; }
-.world[data-has-worldmap] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
+.world[data-has-worldmap] :is(.joystick, .hud-jump, .hud-gait, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
 
 /* The Option window's Sound Option group (Piece 6 M2, hud/optionWindow.ts): Neuz's controls at their own spacing */
 .hud-option-label { position: absolute; height: 18px; line-height: 18px; color: #000; font-size: 12px; white-space: nowrap; }
@@ -3462,7 +3486,7 @@ html[data-turned] .hud-on-top[popover] {
   bottom: calc(var(--hud-taskbar-height, 48px) + 30px);
   width: 52px; height: 52px;
 }
-.world[data-has-flight] :is(.hud-jump, .hud-action-trigger) { visibility: hidden; }
+.world[data-has-flight] :is(.hud-jump, .hud-gait, .hud-action-trigger) { visibility: hidden; }
 /* a phone window over the world hides the flight buttons as it hides Jump and Attack */
 .world[data-has-quests-inventory-mobile] .hud-flight,
 .world[data-has-landscape-panels-or-travel] .hud-flight { visibility: hidden; }
@@ -3483,6 +3507,7 @@ html[data-turned] .hud-on-top[popover] {
     --quick-radius: 118px;
     --jump-size: 56px;
     --jump-out: 138px;
+    --gait-size: 40px;
     /* the Action Slot button's centre from Attack's, to the left and up: at Jump's top right, over the second circle */
     --trigger-x: 66px;
     --trigger-y: 164px;
@@ -3496,6 +3521,12 @@ html[data-turned] .hud-on-top[popover] {
     width: var(--jump-size); height: var(--jump-size);
     right: calc(var(--attack-right) + (var(--attack-size) - var(--jump-size)) / 2 + var(--jump-out));
     bottom: calc(var(--attack-bottom) + (var(--attack-size) - var(--jump-size)) / 2 + var(--jump-out));
+  }
+  /* custom (owner 2026-12-28): Walk / Run, 10 px left of Jump, on its line */
+  .hud-gait {
+    width: var(--gait-size); height: var(--gait-size);
+    right: calc(var(--attack-right) + (var(--attack-size) + var(--jump-size)) / 2 + var(--jump-out) + 10px);
+    bottom: calc(var(--attack-bottom) + (var(--attack-size) - var(--gait-size)) / 2 + var(--jump-out));
   }
   /* 2026-11-13 (owner): the Action Slot button at Jump's top right ("move it on the right top of Jump"), as big, over the
      second circle and clear of it, of Jump and of the top circle; under the window shortcuts on a 320 px high phone */
@@ -3626,6 +3657,7 @@ html[data-turned] .hud-on-top[popover] {
     --quick-size: 44px;
     --quick-radius: 98px;
     --jump-size: 44px;
+    --gait-size: 36px;
     --jump-out: 106px; /* under the Navigator on a 320 px high phone */
     --trigger-x: 55px;
     --trigger-y: 136px;
@@ -3915,7 +3947,7 @@ html[data-turned] .hud-on-top[popover] {
 .hud-instant-text { position: absolute; padding: 2px 4px; box-sizing: border-box; overflow: hidden; line-height: 14px; white-space: pre-wrap; cursor: pointer; }
 .hud-instant-from { color: #0000ff; }
 @media (max-width: 1600px) and (pointer: coarse) {
-  .world[data-has-messenger] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
+  .world[data-has-messenger] :is(.joystick, .hud-jump, .hud-gait, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   :is(.hud-messenger, .hud-add-friend, .hud-friend-confirm, .hud-message, .hud-instant-message),
   :is(.hud-messenger, .hud-add-friend, .hud-friend-confirm, .hud-message, .hud-instant-message) :is(input, textarea),
   .hud-messenger .hud-messenger-tab { font-size: 14px; }
@@ -3949,7 +3981,7 @@ html[data-turned] .hud-on-top[popover] {
    theme"). The request, the final box and the penya's box open over it as Neuz's: their own sizes, their buttons' pictures,
    in the middle. */
 @media (max-width: 1600px) and (pointer: coarse) {
-  .world[data-has-trade] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
+  .world[data-has-trade] :is(.joystick, .hud-jump, .hud-gait, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   .hud-trade { left: 8px !important; top: 8px !important; transform: none !important; z-index: 60 !important; }
   .hud-trade .hud-picture-button::before { content: ''; position: absolute; inset: -8px -4px; }
   :is(.hud-trade-request, .hud-trade-confirm, .hud-trade-gold) { top: 48px !important; transform: none !important; z-index: 70 !important; }
@@ -4219,7 +4251,7 @@ html[data-turned] .hud-on-top[popover] {
    words a finger can read (as the trade's and the shop's), the text fields 16 px (no zoom on focus); a tap on a member
    opens its menu (no right click). The joystick and the shortcuts hide while the guild window is open. */
 @media (max-width: 1600px) and (pointer: coarse) {
-  .world[data-has-guild] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
+  .world[data-has-guild] :is(.joystick, .hud-jump, .hud-gait, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   .hud-guild, .hud-guild-dialog, .hud-guild-menu,
   :is(.hud-guild, .hud-guild-dialog) :is(.hud-res-static-text, .hud-res-text-body, .hud-guild-member-text, .hud-window-title) { font-size: 14px; }
   /* 2026-11-30: the tab titles in Arial; custom (owner 2026-12-15, guild-buffs): 12 px, so "Information" fits the six tabs */
@@ -4249,7 +4281,7 @@ html[data-turned] .hud-on-top[popover] {
    description on its edit (whole up to 64 px, then scrolled), the seven floors on theirs, each 26 px high for a finger
    (Neuz's 15), 12 px; a tap is the click. */
 @media (max-width: 1600px) and (pointer: coarse) {
-  .world[data-has-heaven-tower] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
+  .world[data-has-heaven-tower] :is(.joystick, .hud-jump, .hud-gait, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   .hud-heaven-tower:not([hidden]) {
     left: calc(50% - min(192px, 50% - 8px)) !important; top: 8px !important; transform: none !important;
     width: min(384px, calc(100% - 16px)) !important; height: auto !important;
@@ -4508,7 +4540,7 @@ html[data-turned] .hud-on-top[popover] {
    Window Size's scale (was 252 x 282): 30 px cells (28 px pictures) a px apart, 18 px tabs and penya line, less padding.
    The words stay Neuz's 12 px; the frame keeps the phone's one size rule (frame.ts `fit`, Window Size S/M/L). */
 @media (max-width: 1600px) and (pointer: coarse) {
-  .world[data-has-bank] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
+  .world[data-has-bank] :is(.joystick, .hud-jump, .hud-gait, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   .hud-bank-pin { z-index: 70 !important; }
   .hud-bank:not([hidden]) {
     left: 8px !important; top: 8px !important; transform: none !important; z-index: 60 !important; min-width: 0 !important;
@@ -4595,7 +4627,7 @@ html[data-turned] .hud-on-top[popover] {
    the phone's other windows; the bag beside it shows its items alone, as beside the bank.
    2026-12-07 (ui-fixes-1207): as tight as the bank's (212 px wide, 30 px cells, an 18 px penya line, 26 px buttons). */
 @media (max-width: 1600px) and (pointer: coarse) {
-  .world[data-has-guild-bank] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
+  .world[data-has-guild-bank] :is(.joystick, .hud-jump, .hud-gait, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   :is(.hud-guild-merit, .hud-guild-bank-log) { z-index: 70 !important; }
   .hud-guild-bank:not([hidden]) {
     left: 8px !important; top: 8px !important; transform: none !important; z-index: 60 !important; min-width: 0 !important;
@@ -4712,7 +4744,7 @@ html[data-turned] .hud-on-top[popover] {
    34 px slots at the left with Reset, Cancel and Start (their pictures) under them; the words, the three angels' rates and
    the white angel's lines at the right; Neuz's 12 px. */
 @media (max-width: 1600px) and (pointer: coarse) {
-  .world[data-has-summon-angel] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
+  .world[data-has-summon-angel] :is(.joystick, .hud-jump, .hud-gait, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   .hud-summon-angel:not([hidden]) {
     left: 8px !important; top: 8px !important; transform: none !important; z-index: 60 !important; min-width: 0 !important;
     width: min(480px, calc(100% - var(--bag-window-width, 60%) - 28px)) !important; height: auto !important;
@@ -4827,7 +4859,7 @@ html[data-turned] .hud-on-top[popover] {
    (owner): in the V15 look, compact: the frame, Neuz's 12 px words, the edit tiles behind the boxes, the lists and the edits,
    rows of 26 px, the buttons their own pictures a quarter bigger. */
 @media (max-width: 1600px) and (pointer: coarse) {
-  .world[data-has-lord] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
+  .world[data-has-lord] :is(.joystick, .hud-jump, .hud-gait, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   /* the event icons under the phone's rows of top icons */
   .hud-lord-events { top: 56px; }
   .hud-lord:not([hidden]) {
@@ -5058,7 +5090,7 @@ html[data-turned] .hud-on-top[popover] {
   /* the panels at the left beside the bag; the controls hidden while one is open (the bag hides them too). (2026-11-14, round
      two: Trade, Bank, the Forsaken Tower, the Angel window and the Lord's windows have their own blocks.) */
   .world[data-has-item-windows]
-    :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
+    :is(.joystick, .hud-jump, .hud-gait, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   :is(.hud-jewel:not(.hud-resist-item), .hud-smelt-safety, .hud-post, .hud-post-read, .hud-vendor) {
     --panel-room: calc(100% - var(--bag-window-width, 60%) - 28px);
     left: 8px !important; top: 8px !important; transform: none !important; z-index: 60 !important; min-width: 0 !important;
@@ -5713,7 +5745,7 @@ html[data-turned] .hud-on-top[popover] {
    the silver word buttons; the House List and the House box keep their size, with word buttons. While a piece is placed
    the bar at the top turns it 45 degrees either way, places it (OK) or drops it (Cancel); a finger drag moves it. */
 @media (max-width: 1600px) and (pointer: coarse) {
-  .world[data-has-housing] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
+  .world[data-has-housing] :is(.joystick, .hud-jump, .hud-gait, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   :is(.hud-housing, .hud-room-list, .hud-quit-room)::before {
     content: ''; position: absolute; inset: 3px 5px 7px 3px; border-radius: 4px; background: rgba(250, 238, 230, 0.92); pointer-events: none;
   }
@@ -5807,7 +5839,7 @@ html[data-turned] .hud-on-top[popover] {
    448 px frame, its 40 px rows a finger's size; the fee's buttons as words; the placing bar below the "Installed" strip. */
 @media (max-width: 1600px) and (pointer: coarse) {
   .hud-guild-house:not([hidden]) { left: 4px !important; top: 86px !important; transform: none !important; }
-  .world[data-has-gh-storage] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
+  .world[data-has-gh-storage] :is(.joystick, .hud-jump, .hud-gait, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   :is(.hud-gh-storage, .hud-gh-upkeep, .hud-guild-house, .hud-gh-showone)::before {
     content: ''; position: absolute; inset: 3px 5px 7px 3px; border-radius: 4px; background: rgba(250, 238, 230, 0.92); pointer-events: none;
   }
@@ -5918,7 +5950,7 @@ html[data-turned] .hud-on-top[popover] {
    at the left, the styles (or the two rows of faces) and the colour bars at the right. Every box keeps its size and its
    piece of the window's picture (beautyWindows.ts, crop), so the models, styles, faces and bars are Neuz's own. */
 @media (max-width: 1600px) and (pointer: coarse) {
-  .world[data-has-beauty] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
+  .world[data-has-beauty] :is(.joystick, .hud-jump, .hud-gait, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   :is(.hud-beauty, .hud-beauty-confirm) { background: none !important; box-shadow: none !important; border-radius: 0 !important; }
   :is(.hud-beauty, .hud-beauty-confirm) > .hud-window-frame {
     display: grid !important; grid-template-columns: 16px minmax(0, 1fr) 16px; grid-template-rows: 16px 16px minmax(0, 1fr) 16px;
@@ -6033,7 +6065,7 @@ html[data-turned] .hud-on-top[popover] {
    480 high), its controls in a column that scrolls, Neuz's 12 px words, the picture buttons as silver pills with their words
    (the pictures are 72 x 20: too small for a finger). */
 @media (max-width: 1600px) and (pointer: coarse) {
-  .world[data-has-gc] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
+  .world[data-has-gc] :is(.joystick, .hud-jump, .hud-gait, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   .hud-gc:not([hidden]) {
     left: calc(50% - min(230px, 50% - 8px)) !important; top: 8px !important; transform: none !important; z-index: 60 !important;
     width: min(460px, calc(100% - 16px)) !important; height: auto !important;
@@ -7140,7 +7172,7 @@ html[data-turned] .hud-on-top[popover] {
    with an Extra Bag; counts on the number pad. The bank's compact V15 panel: the frame, 22 px tabs, the cells on Neuz's slot
    picture, six 34 px cells to a row, 12 px words. */
 @media (max-width: 1600px) and (pointer: coarse) {
-  .world[data-has-bagex] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
+  .world[data-has-bagex] :is(.joystick, .hud-jump, .hud-gait, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
   .hud-bagex:not([hidden]) {
     transform: none !important; min-width: 0 !important;
     width: min(252px, calc(100% - var(--bag-window-width, 60%) - 28px)) !important;
@@ -7510,7 +7542,7 @@ html[data-turned] .hud-on-top[popover] {
   }
   .hud-item-dir .hud-picture-button[data-word]::after { content: attr(data-word); }
   .hud-item-dir .hud-picture-button[data-word]:active { background: linear-gradient(#e9e9e9, #dadada) !important; }
-  .world[data-has-item-dir] :is(.joystick, .hud-jump, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
+  .world[data-has-item-dir] :is(.joystick, .hud-jump, .hud-gait, .hud-action-trigger, .hud-attack, .hud-quick-slots) { visibility: hidden; }
 }
 
 /* custom (owner 2026-12-01): the Dungeons window (world/dungeon/dungeonWindow.ts): V15's list box under a group box's bar,
@@ -7775,7 +7807,7 @@ html[data-turned] .hud-on-top[popover] {
     font-size: 13px;
   }
   .hud-dungeon-grade:not([data-choosing]) { z-index: 50; }
-  .world[data-has-dungeon-grade] :is(.hud-jump, .hud-action-trigger, .hud-quick-slots) { visibility: hidden; }
+  .world[data-has-dungeon-grade] :is(.hud-jump, .hud-gait, .hud-action-trigger, .hud-quick-slots) { visibility: hidden; }
   .hud-dungeon-grade-scrim { background: radial-gradient(ellipse 70% 90% at 50% 50%, rgba(8, 4, 20, 0.78), rgba(8, 4, 20, 0.62) 60%, rgba(8, 4, 20, 0.2) 100%); }
   :is(.hud-dungeon-grade-run, .hud-dungeon-grade-rest) { flex: 0 1 50%; min-width: 0; }
   .hud-dungeon-grade-chests { margin-top: 0; gap: clamp(10px, 2vw, 22px); }

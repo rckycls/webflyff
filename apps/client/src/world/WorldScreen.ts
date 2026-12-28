@@ -816,6 +816,9 @@ export class WorldScreen {
   private attackButton: AttackButton | undefined;
   private cameraControls: CameraControls | undefined;
   private jumpButton: AttackButton | undefined;
+  /** custom (owner 2026-12-28): the phone's Walk / Run button, and whether the gait at the entry was seen to (`step`). */
+  private gaitButton: AttackButton | undefined;
+  private enteredGait = false;
   /** 2026-11-13 (owner): the phone's fixed Action Slot button beside Jump (the action slot's run). */
   private actionSlotButton: AttackButton | undefined;
   private jumpRequested = false;
@@ -2596,6 +2599,12 @@ export class WorldScreen {
       // 2026-11-27 (display-options): a pinch keeps both its fingers, the one on the stick's side too (cameraControls.ts)
       // custom (owner 2026-12-25, Photo Mode): nor any finger in Photo Mode (every finger is the camera's)
       mayClaim: () => this.cameraControls?.pinching !== true && !this.photo.on,
+      // custom (owner 2026-12-28): the run lock is the auto-run, with its stops (autoRun.ts); on the ground only
+      lock: {
+        on: () => this.autoRun?.on === true,
+        set: (on) => { if (on) this.autoRun?.lock(); else this.autoRun?.stop(); },
+        available: () => this.world?.self()?.act.isFlying() !== true,
+      },
     });
     this.focus = new Focus(this.session, (objectId) => this.isLive(objectId));
     // Piece 7 M3: the own item cast; a skill or an attack during it sends its cancel and is refused
@@ -3116,6 +3125,8 @@ export class WorldScreen {
       },
     });
     this.jumpButton = new AttackButton(() => { this.jumpRequested = true; }, doc, { label: 'Jump', className: 'hud-jump' });
+    // custom (owner 2026-12-28): the stick no longer walks on a part push; this button is the phone's walk key (X)
+    this.gaitButton = new AttackButton(() => this.walkKey?.press(), doc, { label: 'Walk / Run', className: 'hud-gait' });
     // 2026-11-13 (owner): a fixed Action Slot button at Jump's top right: the action slot's run, as the bar's action button
     // and C; with nothing in it, the Action Slot window to set it up. Its picture is the bar's action button's, the S
     this.actionSlotButton = new AttackButton(() => {
@@ -4248,7 +4259,7 @@ export class WorldScreen {
       // 2026-11-12: the phone's quick slots around Attack (bar 8's first slots; style.css shows them on a phone only)
       taskBar.element, this.barFold!.element, // custom (owner 2026-11-30): the fold tab, stacked with the bar
       taskBar.quickSlots, taskBar.actionSlotWindow.frame.element, this.attackButton.element, this.jumpButton.element,
-      this.actionSlotButton.element, this.flightButtons.element,
+      this.gaitButton.element, this.actionSlotButton.element, this.flightButtons.element,
       mobileTools.element, logOutBox.element, messageBox.element,
       selectVillage.element, characterWindow.frame.element,
       characterWindow.confirm.frame.element, skillWindow.frame.element, skillWindow.warning.element, reviveWindow.element,
@@ -5703,6 +5714,12 @@ export class WorldScreen {
     const tap = this.tap!.take();
     // 2026-11-20 (mouse-drag): both mouse buttons pressed together jump, on the ground (WndWorldControlPlayer.cpp:499-506)
     const chordJump = this.tap!.takeChordJump();
+    // custom (owner 2026-12-28): the server keeps a character's walk mode, and a phone's stick walked on its part pushes: on a
+    // touch screen a character saved walking enters running, once
+    if (own !== undefined && !this.enteredGait) {
+      this.enteredGait = true;
+      if (this.gaitButton?.element.hidden === false && (own.act.stateFlag & ObjStaF.WALK) !== 0) this.walkKey!.press();
+    }
     const walkKey = this.walkKey!.held();
     this.autoPlay?.step(); // custom (owner 2026-11-15): Auto Play, before the loop and the controls read their commands
     this.advanceAssist?.step(); // custom (owner 2026-12-02): the Assist's own world and its brain, after Auto Play
@@ -6212,6 +6229,12 @@ this.follow(world, stage);
     this.attackButton!.update(loop.canAttackFocus ||
       (!this.attackButton!.element.hidden && this.nearestForButton(false) !== null));
     const ownMover = this.world?.self();
+    const gait = ownMover !== undefined && (ownMover.act.stateFlag & ObjStaF.WALK) !== 0 ? 'walk' : 'run';
+    if (this.gaitButton!.element.dataset.gait !== gait) {
+      this.gaitButton!.element.dataset.gait = gait;
+      this.gaitButton!.element.textContent = gait.toUpperCase();
+    }
+    this.gaitButton!.update(ownMover !== undefined && !ownMover.act.isDie());
     this.jumpButton!.update(ownMover !== undefined && !ownMover.act.isDie() &&
       (ownMover.act.state & (ObjSta.JUMP_ALL | ObjSta.DMG_ALL)) === 0 &&
       ((ownMover.act.state & ObjSta.ATK_ALL) === 0 || loop.autoAttack));
@@ -8990,7 +9013,8 @@ this.follow(world, stage);
    * a walk to a clicked point and a flight go on (`goesOnUnfocused`, as Neuz keeps `m_bAutoRun` and the destination while it
    * is not the active window, `WndWorldControlPlayer.cpp:142-150`): only what is held lets go, since its let-go may never
    * come, and the rules' next step stops a turn the keys were making. Anything else stops at once (`stopOwnMover`), so the
-   * server's copy of a walk with W held does not run on.
+   * server's copy of a walk with W held does not run on. 2026-12-28: and so does the phone's run lock: a phone freezes a page
+   * put away, and the server's copy would run on alone.
    */
   private unfocused(): void {
     // 2026-11-28: a Climb or Dive held as the page loses the focus lets go (its pointer's let-go may never come); the
@@ -8999,7 +9023,7 @@ this.follow(world, stage);
     this.flightDive = false;
     const own = this.world?.self();
     const goesOn = own !== undefined && goesOnUnfocused({
-      autoRun: this.autoRun?.on === true, walkingToDest: !isEmptyDest(own), flying: own.act.isFlying(),
+      autoRun: this.autoRun?.on === true && this.joystick?.locked !== true, walkingToDest: !isEmptyDest(own), flying: own.act.isFlying(),
     });
     if (!goesOn) {
       this.stopOwnMover();
@@ -9338,6 +9362,7 @@ this.follow(world, stage);
     this.taskBar?.dispose();
     this.attackButton?.dispose();
     this.jumpButton?.dispose();
+    this.gaitButton?.dispose();
     this.actionSlotButton?.dispose();
     this.cameraControls?.dispose();
     // 2026-11-15 (housing): the placing, its input and the papers go with the world
@@ -9561,7 +9586,7 @@ this.follow(world, stage);
     if (this.own !== undefined) this.ownLeft = this.own;
     for (const key of ['world', 'own', 'stage', 'views', 'tags', 'indicators', 'speechBubbles', 'keyboard', 'walkKey', 'autoRun', 'joystick', 'tap',
       'focus', 'attackLoop', 'skillUse', 'mark', 'effects', 'effectRenderer', 'effectTextures', 'numbers', 'marks',
-      'hud', 'hudArt', 'taskBar', 'attackButton', 'cameraControls', 'jumpButton', 'actionSlotButton', 'logOutBox', 'reviveWindow',
+      'hud', 'hudArt', 'taskBar', 'attackButton', 'cameraControls', 'jumpButton', 'gaitButton', 'actionSlotButton', 'logOutBox', 'reviveWindow',
       'resurrectionConfirm', 'characterWindow', 'skillWindow', 'inventoryWindow', 'moverMenu', 'dialog', 'shopWindow', 'itemUse',
       'itemActions', 'groundItems', 'nearbyItems', 'ownMover', 'simulationClock', 'loadClock', 'minimap', 'teleporter', 'worldMap',
       'questWindow', 'questTracker', 'itemCast', 'castGauge', 'messageBox', 'selectVillage', 'returnScroll', 'partyHud'] as const) this[key] = undefined;

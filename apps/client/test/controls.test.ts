@@ -519,17 +519,33 @@ describe('the gait (spec §1): X toggles walking and running, the keys move at t
     expect(desiredFrom(keys(-1, 1, true), restingIn(ownMover(false))).walk).toBe(false);
   });
 
-  it('the joystick is unchanged: a part push walks, a full push runs, whatever X made the gait', () => {
-    const r = driven(true);
-    r.control(controlIntent(NO_INTENT, joystickIntent(0, -60)));
-    expect(r.types()).toEqual(['moved', 'behavior']);
-    expect(walkFlag(r.own.act)).toBe(false);
-    r.control(controlIntent(NO_INTENT, joystickIntent(0, -30)));
-    expect(walkFlag(r.own.act)).toBe(true);
-    // the keys and the joystick together: the joystick's push sets the gait
-    expect(controlIntent({ forward: 1, turn: 0, run: false }, joystickIntent(0, -60)))
-      .toEqual({ forward: 1, turn: 0, run: true });
+  it('2026-12-28 (owner): the joystick has no walk of its own: any push goes at the gait the mover has', () => {
+    for (const walking of [false, true]) {
+      for (const angle of [undefined, 90]) {
+        const r = driven(walking);
+        for (const dy of [-10, -30, -60, -30]) r.control(controlIntent(NO_INTENT, joystickIntent(0, dy), angle));
+        expect(r.types()).toEqual(['moved']); // no MODE_WALK or MODE_RUN, however far it is pushed
+        expect(walkFlag(r.own.act)).toBe(walking);
+      }
+    }
+    expect(controlIntent({ forward: 1, turn: 0, run: false }, joystickIntent(0, -60))).toEqual({ forward: 1, turn: 0 });
     expect(controlIntent({ forward: 1, turn: 0, run: true }, NO_INTENT)).toEqual({ forward: 1, turn: 0 });
+  });
+
+  it('2026-12-28 (owner): the phone\'s Walk / Run button is one press of X, a held stick keeping its way', () => {
+    const target = new EventTarget();
+    const walkKey = new WalkKey(target as unknown as Window);
+    const r = driven(false);
+    const ahead = controlIntent(NO_INTENT, joystickIntent(0, -60), 90);
+    r.control(ahead, walkKey.held());
+    walkKey.press();
+    for (let i = 0; i < 5; i++) r.control(ahead, walkKey.held());
+    expect(r.types()).toEqual(['moved', 'behavior']);
+    expect(walkFlag(r.own.act)).toBe(true);
+    walkKey.press();
+    for (let i = 0; i < 5; i++) r.control(ahead, walkKey.held());
+    expect(walkFlag(r.own.act)).toBe(false);
+    walkKey.dispose();
   });
 
   it('movesOrTurns: a key or a push of the joystick, which stop the auto-attack (WndWorldControlPlayer.cpp:383-403)', () => {

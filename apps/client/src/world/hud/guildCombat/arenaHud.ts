@@ -358,11 +358,11 @@ const READY_HEIGHT = 36;
 /** The gap the phone's boards keep from each other and from the controls. */
 const GAP = 4;
 /**
- * What the phone's column keeps clear of, by standing left of it: the controls of the right side (Attack, Jump, the Action
- * Slot button, the quick slots). The Navigator is above the column; the task bar and the chat (bottom left) are below it,
+ * What the phone's column keeps clear of, by standing left of it: the controls of the right side (Attack, Jump, Walk / Run,
+ * the Action Slot button, the quick slots). The Navigator is above the column; the task bar and the chat (bottom left) are below it,
  * the column's 5 rows ending above them on a 320 px high screen.
  */
-const OBSTACLES = '.hud-attack, .hud-jump, .hud-action-trigger, .hud-quick-slot';
+const OBSTACLES = '.hud-attack, .hud-jump, .hud-gait, .hud-action-trigger, .hud-quick-slot';
 /** How often the boards and the list are drawn again (their packets come seconds apart; the HP bars move) and placed. */
 const REDRAW_MS = 250;
 const LAYOUT_MS = 300;

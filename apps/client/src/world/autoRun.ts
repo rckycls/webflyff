@@ -9,6 +9,7 @@
 // `WndManager.cpp:2142`). The browser adds the stops below (`autoRunStops`, and the world screen's `stopOwnMover` for an
 // NPC's or a player's menu and a world change): Neuz goes on
 // walking through them, a click on the ground walking there and on, and an attack cleared at each frame (`ClearCmd`, :382).
+// custom (owner 2026-12-28): the phone's stick locks it too (its run lock, packages/scene `Joystick`), with the same stops.
 
 /** `m_timerAutoRun`, `m_timerAutoRunPush` and `m_timerAutoRunBlock`, each `Set( 200 )` (`WndWorld.cpp:624-626`). */
 export const AUTO_RUN_MS = 200;
@@ -41,6 +42,12 @@ export class AutoRun {
   forwardUp(time: number): void {
     this.lastUp = time;
     if (this.locked && time - this.lockedAt >= AUTO_RUN_MS) this.locked = false;
+  }
+
+  /** custom (owner 2026-12-28): the phone's stick lifted on its lock; a later press of W ends it, as the double W's. */
+  lock(): void {
+    this.locked = true;
+    this.lockedAt = Number.NEGATIVE_INFINITY;
   }
 
   /** S goes down (`bDown`, :157-160). */
@@ -124,6 +131,11 @@ export class AutoRunKeys {
 
   get on(): boolean {
     return this.rule.on;
+  }
+
+  /** custom (owner 2026-12-28): the phone's run lock (`Joystick`'s `lock`). */
+  lock(): void {
+    this.rule.lock();
   }
 
   stop(): void {

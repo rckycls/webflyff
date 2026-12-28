@@ -19,8 +19,8 @@ export const BAR_FOLD_KEY = 'flyffweb.phoneBarFolded';
 export const FOLD_TAB_WIDTH = 24;
 /** Room kept between the tab and a touch control beside it. */
 export const FOLD_TAB_GAP = 4;
-/** The touch controls the tab must never cover: the quick slots round Attack, Attack, Jump, the S button, AUTO, flight's. */
-export const FOLD_OBSTACLES = '.hud-quick-slot, .hud-attack, .hud-jump, .hud-action-trigger, .hud-auto-button, .hud-flight-button';
+/** The touch controls the tab must never cover: the quick slots round Attack, Attack, Jump, Walk / Run, the S button, AUTO, flight's. */
+export const FOLD_OBSTACLES = '.hud-quick-slot, .hud-attack, .hud-jump, .hud-gait, .hud-action-trigger, .hud-auto-button, .hud-flight-button';
 
 /** The phone's task bar in its layer (CSS px): its left, its top, its width and height (`TaskBar.phoneDock`). */
 export interface FoldDock { readonly left: number; readonly top: number; readonly width: number; readonly height: number }

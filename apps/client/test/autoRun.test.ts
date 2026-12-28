@@ -20,6 +20,16 @@ describe('AutoRun (CWndWorld::ControlGround, WndWorldControlPlayer.cpp:157-193)'
     expect(rule.on).toBe(true);
   });
 
+  it('2026-12-28: the phone\'s stick locks it at once; a stop, S or a press of W ends it as they end the double W\'s', () => {
+    for (const end of [(r: AutoRun) => r.stop(), (r: AutoRun) => r.backDown(), (r: AutoRun) => r.forwardDown(5000)]) {
+      const rule = new AutoRun();
+      rule.lock();
+      expect(rule.on).toBe(true);
+      end(rule);
+      expect(rule.on).toBe(false);
+    }
+  });
+
   it('the first press may be held as long as it likes; only the gap counts', () => {
     const rule = new AutoRun();
     tap(rule, 1000, 3000);

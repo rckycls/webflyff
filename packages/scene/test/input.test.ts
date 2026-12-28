@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { JOYSTICK_RADIUS, Joystick, joystickIntent } from '../src/input/joystick';
+import { JOYSTICK_LOCK_AT, JOYSTICK_RADIUS, Joystick, joystickIntent } from '../src/input/joystick';
 import { KeyboardInput, NO_INTENT, combineIntents } from '../src/input/keyboard';
 
 function key(type: 'keydown' | 'keyup', code: string): Event {
@@ -256,6 +256,141 @@ describe('Joystick', () => {
     // a new touch works as before
     finger('pointerdown', 0, -30, 2);
     expect(joystick.intent().forward).toBeCloseTo(0.5);
+  });
+});
+
+/**
+ * custom (owner 2026-12-28): the game's floating stick with its run lock, on a fake 800 x 360 page: `finger` touches the
+ * page at a point, and `lock` is the page's own lock (the auto-run), which the page may end by itself.
+ */
+function lockStick(options: { available?: boolean } = {}) {
+  const doc = new FakeDocument();
+  const container = new FakeElement(doc);
+  Object.assign(container, {
+    classList: { contains: () => false },
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 360 }),
+  });
+  const lock = { locked: false, on: () => lock.locked, set: (on: boolean) => { lock.locked = on; }, available: () => options.available ?? true };
+  const joystick = new Joystick(container as unknown as HTMLElement, { floating: true, lock });
+  const [base, knob, mark] = doc.created as [FakeElement, FakeElement, FakeElement];
+  Object.assign(base, {
+    getBoundingClientRect: () => ({ left: parseFloat(base.style.left!), top: parseFloat(base.style.top!), width: 120, height: 120 }),
+  });
+  /** Sends a touch to the page; true when the world under it never sees it. */
+  const finger = (type: string, x: number, y: number, pointerId = 1): boolean => {
+    let stopped = false;
+    container.listeners.get(type)!({
+      type, pointerId, pointerType: 'touch', clientX: x, clientY: y, target: { tagName: 'CANVAS' },
+      preventDefault() {}, stopPropagation() { stopped = true; },
+    });
+    return stopped;
+  };
+  /** The thumb down at (120, 220), pushed up onto the lock and lifted there. */
+  const lockIt = (): void => {
+    finger('pointerdown', 120, 220);
+    finger('pointermove', 120, 170);
+    finger('pointermove', 122, 220 - JOYSTICK_LOCK_AT);
+    finger('pointerup', 122, 220 - JOYSTICK_LOCK_AT);
+  };
+  return { joystick, base, knob, mark, lock, finger, lockIt };
+}
+
+describe('Joystick: the run lock (custom, owner 2026-12-28)', () => {
+  it('a push lifted on the lock goes on running straight ahead, the stick staying on the screen', () => {
+    const { joystick, base, lock, lockIt } = lockStick();
+    lockIt();
+    expect(lock.locked).toBe(true);
+    expect(joystick.locked).toBe(true);
+    expect(joystick.intent()).toEqual({ forward: 1, turn: 0, run: true });
+    expect(base.style.display).toBe('block');
+  });
+
+  it('a push lifted anywhere else stops, a full push up included', () => {
+    for (const [x, y] of [[120, 160], [120, 145], [190, 220 - JOYSTICK_LOCK_AT], [120, 330]] as const) {
+      const { joystick, base, lock, finger } = lockStick();
+      finger('pointerdown', 120, 220);
+      finger('pointermove', x, y);
+      finger('pointerup', x, y);
+      expect(lock.locked, `lifted at ${x}, ${y}`).toBe(false);
+      expect(joystick.intent()).toEqual(NO_INTENT);
+      expect(base.style.display).toBe('none');
+    }
+  });
+
+  it('a finger the browser takes away on the lock does not lock', () => {
+    const { joystick, lock, finger } = lockStick();
+    finger('pointerdown', 120, 220);
+    finger('pointermove', 120, 220 - JOYSTICK_LOCK_AT);
+    finger('pointercancel', 120, 220 - JOYSTICK_LOCK_AT);
+    expect(lock.locked).toBe(false);
+    expect(joystick.intent()).toEqual(NO_INTENT);
+  });
+
+  it('a touch on the locked stick stops the run, and the world under it never sees the tap', () => {
+    const { joystick, base, lock, finger, lockIt } = lockStick();
+    lockIt();
+    expect(finger('pointerdown', 130, 230, 2)).toBe(true);
+    expect(lock.locked).toBe(false);
+    expect(joystick.intent()).toEqual(NO_INTENT);
+    finger('pointerup', 130, 230, 2);
+    expect(joystick.intent()).toEqual(NO_INTENT);
+    expect(base.style.display).toBe('none');
+  });
+
+  it('a touch elsewhere on the stick\'s side stops the run too, and is the world\'s to see; dragged on, it steers', () => {
+    const { joystick, lock, finger, lockIt } = lockStick();
+    lockIt();
+    expect(finger('pointerdown', 260, 120, 2)).toBe(false);
+    expect(lock.locked).toBe(false);
+    finger('pointermove', 320, 120, 2);
+    expect(joystick.intent()).toEqual({ forward: 0, turn: 1, run: true });
+  });
+
+  it('a touch on the camera\'s side leaves the run alone', () => {
+    const { joystick, lock, finger, lockIt } = lockStick();
+    lockIt();
+    finger('pointerdown', 600, 150, 2);
+    expect(lock.locked).toBe(true);
+    expect(joystick.intent().forward).toBe(1);
+  });
+
+  it('the page ending the lock (a tap on the ground, an attack, a death) puts the stick away', () => {
+    const { joystick, base, lock, lockIt } = lockStick();
+    lockIt();
+    lock.locked = false;
+    expect(joystick.intent()).toEqual(NO_INTENT);
+    expect(joystick.locked).toBe(false);
+    expect(base.style.display).toBe('none');
+  });
+
+  it('reset lets go of a finger, not of the lock', () => {
+    const { joystick, base, lock, lockIt } = lockStick();
+    lockIt();
+    joystick.reset();
+    expect(joystick.intent().forward).toBe(1);
+    expect(base.style.display).toBe('block');
+    lock.locked = false;
+    joystick.reset();
+    expect(base.style.display).toBe('none');
+  });
+
+  it('shows no lock where it cannot be reached or used: too near the top, or while flying', () => {
+    const { mark, lock, finger } = lockStick();
+    finger('pointerdown', 120, 100);
+    finger('pointermove', 120, 60);
+    expect(mark.style.display).toBe('none');
+    finger('pointermove', 120, 0);
+    finger('pointerup', 120, 0);
+    expect(lock.locked).toBe(false);
+    const flying = lockStick({ available: false });
+    flying.lockIt();
+    expect(flying.mark.style.display).toBe('none');
+    expect(flying.lock.locked).toBe(false);
+    const ground = lockStick();
+    ground.finger('pointerdown', 120, 220);
+    expect(ground.mark.style.display).toBe('none'); // a tap shows none
+    ground.finger('pointermove', 120, 200);
+    expect(ground.mark.style.display).toBe('block');
   });
 });
 

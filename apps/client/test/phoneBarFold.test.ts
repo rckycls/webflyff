@@ -194,8 +194,8 @@ describe('PhoneBarFold: the tab', () => {
 });
 
 describe('foldObstacles: the controls round Attack, in the layer', () => {
-  it('reads the quick slots, Attack, Jump, the S button, AUTO and the flight buttons; a hidden one is an empty box', () => {
-    expect(FOLD_OBSTACLES).toBe('.hud-quick-slot, .hud-attack, .hud-jump, .hud-action-trigger, .hud-auto-button, .hud-flight-button');
+  it('reads the quick slots, Attack, Jump, Walk / Run, the S button, AUTO and the flight buttons; a hidden one is an empty box', () => {
+    expect(FOLD_OBSTACLES).toBe('.hud-quick-slot, .hud-attack, .hud-jump, .hud-gait, .hud-action-trigger, .hud-auto-button, .hud-flight-button');
     const layer = document.createElement('div');
     const slots = document.createElement('div');
     const slot = document.createElement('button');

@@ -10,33 +10,31 @@ export interface Desired {
   move: 'stand' | 'forward' | 'back';
   turn: 'none' | 'left' | 'right';
   /**
-   * Walk mode asked for. The keys move in the mode the mover has, which the walk key (X) toggles as Neuz's does
-   * (`OwnMover.control`); the joystick asks for one while it is pushed (a part push walks, a full push runs); and with
-   * nothing pushed the mode stays as it was (`desiredFrom`), so a walk to a tapped point goes in the mode the last move had.
+   * Walk mode asked for. The keys and the joystick move in the mode the mover has, which the walk key (X, the phone's
+   * Walk / Run button) toggles as Neuz's does (`OwnMover.control`), and so does a walk to a tapped point.
    */
   walk: boolean;
 }
 
 /**
- * What the keys and the joystick ask for this frame (spec §1): the move and the turn of both, and the gait the joystick's
- * push asks for (`run`: a full push runs, a part push walks), none (`undefined`) while it is not pushed: the keys ask for
- * no gait, they move at the one the mover has. A `MoveIntent` is one, with its gait.
+ * What the keys and the joystick ask for this frame (spec §1): the move and the turn of both. Neither asks for a gait
+ * (`run` undefined): they move at the one the mover has. A `MoveIntent` is one, with its gait.
  */
 export type ControlIntent = Omit<MoveIntent, 'run'> & { run?: boolean; angle?: number };
 
 /**
- * The keys' and the joystick's intents as one (`combineIntents`), with the joystick's gait while it is pushed. Shift, the
- * keys' `run`, no longer changes the gait: Neuz's walk key is a toggle (X, `NeuzMsgProc.cpp:181`,
- * `WndWorldControlPlayer.cpp:524-545`), and W moves at the gait it toggled (Piece 3's Ruling 25, walk unless Shift, is
- * replaced). With a camera angle, the floating stick supplies an absolute facing and forward movement instead of tank turns.
+ * The keys' and the joystick's intents as one (`combineIntents`). Shift, the keys' `run`, no longer changes the gait:
+ * Neuz's walk key is a toggle (X, `NeuzMsgProc.cpp:181`, `WndWorldControlPlayer.cpp:524-545`), and W moves at the gait it
+ * toggled (Piece 3's Ruling 25, walk unless Shift, is replaced). 2026-12-28 (owner): so does the joystick, whose part push
+ * walked before; the phone's Walk / Run button is its walk key. With a camera angle, the floating stick supplies an absolute facing and forward movement instead of tank turns.
  */
 export function controlIntent(keys: MoveIntent, stick: MoveIntent, cameraAngle?: number): ControlIntent {
   if (cameraAngle !== undefined && (stick.forward !== 0 || stick.turn !== 0)) {
     const angle = cameraAngle - Math.atan2(stick.turn, stick.forward) * 180 / Math.PI;
-    return { forward: 1, turn: 0, run: stick.run, angle: ((Math.round(angle) % 360) + 360) % 360 };
+    return { forward: 1, turn: 0, angle: ((Math.round(angle) % 360) + 360) % 360 };
   }
-  const { forward, turn } = combineIntents({ ...keys, run: false }, stick);
-  return stick.forward !== 0 || stick.turn !== 0 ? { forward, turn, run: stick.run } : { forward, turn };
+  const { forward, turn } = combineIntents(keys, stick);
+  return { forward, turn };
 }
 
 /**
@@ -147,8 +145,8 @@ export function flightStick(stick: MoveIntent, previous: Readonly<FlightStick> =
  * edge (`AXIS_OFF`), so a thumb resting on the edge does not send a PLAYERMOVED every frame. The keys give -1, 0 or 1
  * on each axis, all or nothing, so they turn on and off exactly as before.
  *
- * The mode: while a move or a turn is asked for with a gait (`intent.run`, the joystick's push), walking unless it
- * runs; otherwise `previous`'s. So the keys move in the mode the mover has (`restingIn`, and the walk key's toggle), and
+ * The mode: while a move or a turn is asked for with a gait (`intent.run`), walking unless it runs; otherwise
+ * `previous`'s. So the keys and the joystick move in the mode the mover has (`restingIn`, and the walk key's toggle), and
  * letting go changes no mode (no MODE_WALK or MODE_RUN): a walk to a tapped point keeps the mode the last move had and
  * nothing cancels it (Ruling 40).
  */
@@ -176,7 +174,7 @@ export function desiredFrom(intent: ControlIntent, previous: Readonly<Desired> =
  *
  * Left out: tracking, the cast cancel and the chat line that announces walking or running
  * (`TID_GAME_WALK`, `TID_GAME_RUN`: no chat window yet). The auto-attack the movement keys stop (:383-403) is the
- * attack loop's (`AttackLoop.stop`). The walk key's toggle (:526-545) and the joystick's gait become `desired.walk`,
+ * attack loop's (`AttackLoop.stop`). The walk key's toggle (:526-545) becomes `desired.walk`,
  * which sends MODE_WALK or MODE_RUN only where the mover's walk flag differs (`OwnMover.control` flips it as X goes down).
  */
 export function driveOwnMover(act: ActionMover, desired: Desired, emptyDest: boolean, jump = false): { moved: boolean; behavior: boolean } {
@@ -563,6 +561,11 @@ export class WalkKey {
     const held = this.down || this.pressed;
     this.pressed = false;
     return held;
+  }
+
+  /** custom (owner 2026-12-28): one press of the key by the phone's Walk / Run button. */
+  press(): void {
+    this.pressed = true;
   }
 
   /** Lets go of the key, as losing the focus does. */
