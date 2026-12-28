@@ -10,7 +10,9 @@ import {
   createWorldScript, newVagrantOwn, writeAddNpc, writeAddSelf, writeDoApplySkill, writeSetSkillState, writeSmMode, writeTaskBar,
   writeUpdateItem,
 } from '@flyffweb/testkit';
-import { MADRIGAL, NPC_ID, ON_FRAMES, SELF_ID, SELF_PLAYER, SQUARE, enterFlaris, julia, playGateway, self, sentOf, tapMover } from './worldHarness';
+import {
+  MADRIGAL, NPC_ID, ON_FRAMES, SELF_ID, SELF_PLAYER, SQUARE, enterFlaris, julia, playGateway, self, sentOf, startEntering, tapMover,
+} from './worldHarness';
 
 test.setTimeout(150_000);
 
@@ -113,7 +115,7 @@ test('the buff display is dragged by an icon, and is half size on a phone', asyn
   const icon = page.locator('.hud-buffs .hud-buff').first();
   await expect(icon).toBeVisible(ON_FRAMES);
   const before = (await icon.boundingBox())!;
-  expect(Math.round(before.width * 10) / 10).toBe(isTouch() ? 19.2 : 38.4);
+  expect(Math.round(before.width * 10) / 10).toBe(isTouch() ? 17 : 34);
   // the press on the icon picks the display up; it follows the pointer and stays where it is let go
   await page.mouse.move(before.x + 5, before.y + 5);
   await page.mouse.down();
@@ -127,6 +129,89 @@ test('the buff display is dragged by an icon, and is half size on a phone', asyn
   await expect(page.locator('.hud-buffs .hud-buff')).toHaveCount(2, ON_FRAMES);
   const first = (await page.locator('.hud-buffs .hud-buff').first().boundingBox())!;
   expect(Math.round(first.x)).toBe(Math.round(after.x));
+  expect(await errorsOf(page)).toEqual([]);
+});
+
+// custom (owner 2026-12-28): "Make Buff Section collapsible", − and + like one more icon at the buffs' end (hud/buffStatus.ts, style.css `.hud-buff-fold`)
+test('the button after the last buff folds the icons away and back, kept through a reload', async ({ page }, info) => {
+  const own = newVagrantOwn();
+  own.buffs = [20, 46, 49, 50].map((id) => ({ buffType: 1, id, level: 1, timeLeft: 3_000_000 }));
+  // a fresh world for each entry (the reload enters again); the latest kept for the buff pushed
+  const script = () => createWorldScript({
+    playerObjectId: SELF_ID, worldId: MADRIGAL, pos: SQUARE,
+    self: writeAddSelf(SELF_ID, { ...self, player: { ...SELF_PLAYER, own } }), others: [],
+  });
+  let current = script();
+  const gateway = await playGateway(page, () => (current = script()));
+  await enterFlaris(page);
+  const icons = page.locator('.hud-buffs .hud-buff');
+  const button = page.locator('.hud-buff-fold');
+  const press = (): Promise<void> => (isTouch() ? button.tap() : button.click());
+  const boxes = (): Promise<number[][]> => icons.evaluateAll((all) => all.map((icon) => {
+    const { x, y, width, height } = icon.getBoundingClientRect();
+    return [x, y, width, height].map((n) => Math.round(n * 10) / 10);
+  }));
+  /** Whether a press at a point is the button's, an icon's, or goes by both to the world. */
+  const lands = (x: number, y: number): Promise<string> => page.evaluate(([px, py]) =>
+    document.elementFromPoint(px!, py!)?.closest('.hud-buff-fold, .hud-buff')?.classList[0] ?? 'world', [x, y]);
+
+  // out: the icons in one line, 1 px apart, and the button in the fifth slot, as big as they are
+  await expect(icons).toHaveCount(4, ON_FRAMES);
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+  const before = await boxes();
+  const [first, last] = [before[0]!, before[3]!];
+  const size = isTouch() ? 17 : 34;
+  expect(before).toEqual([0, 1, 2, 3].map((i) => [first[0]! + i * (size + 1), first[1]!, size, size]));
+  // the times (the widest, two figures and the unit) keep clear of one another
+  const times = await page.locator('.hud-buff-seconds').evaluateAll((all) => all.map((time) => {
+    const range = document.createRange();
+    range.selectNodeContents(time);
+    const { left, right } = range.getBoundingClientRect();
+    return { left, right, text: time.textContent };
+  }));
+  expect(times.map((time) => time.text)).toEqual(['49m', '49m', '49m', '49m']);
+  for (let i = 1; i < 4; i++) expect(times[i]!.left - times[i - 1]!.right).toBeGreaterThan(1);
+  const near = (box: { x: number; y: number; width: number; height: number }, x: number, y: number): boolean =>
+    [box.x - x, box.y - y, box.width - size, box.height - size].every((off) => Math.abs(off) < 0.2);
+  const open = (await button.boundingBox())!;
+  expect(near(open, last[0]! + size + 1, last[1]!)).toBe(true);
+  for (const [x, y, width, height] of before) expect(await lands(x! + width! / 2, y! + height! / 2)).toBe('hud-buff');
+  // a finger has more than the small button: 30 px from its left and top edges, where no icon is
+  if (isTouch()) expect(await lands(open.x + 30, open.y + 30)).toBe('hud-buff-fold');
+  await page.screenshot({ path: info.outputPath('buffs-out.png') });
+
+  // folded: the button alone in the first icon's slot; a press where the last one was goes to the world
+  await press();
+  await expect(button).toHaveAttribute('aria-expanded', 'false');
+  await expect(icons.first()).toBeHidden();
+  expect(near((await button.boundingBox())!, first[0]!, first[1]!)).toBe(true);
+  expect(await lands(last[0]! + last[2]! / 2, last[1]! + last[3]! / 2)).toBe('world');
+  await page.screenshot({ path: info.outputPath('buffs-folded.png') });
+
+  // a buff that comes meanwhile stays folded away with them, its time going on
+  gateway.pushCache(current.later([writeSetSkillState(SELF_ID, SELF_ID, 1, 52, 1, 3_600_000)]));
+  await expect(icons).toHaveCount(5, ON_FRAMES);
+  await expect(icons.last()).toBeHidden();
+  await expect.poll(() => icons.last().getAttribute('title'), ON_FRAMES).toMatch(/\n59:\d\d$/);
+
+  // back again: the icons where they were, the new one beside them
+  await press();
+  await expect(icons.last()).toBeVisible();
+  expect((await boxes()).slice(0, 4)).toEqual(before);
+
+  // folded, then a reload: still folded; the next press brings them out
+  await press();
+  await expect(icons.first()).toBeHidden();
+  await page.reload();
+  await startEntering(page);
+  await page.evaluate(() => window.__client!.ready());
+  await expect(icons).toHaveCount(4, ON_FRAMES);
+  await expect(button).toBeVisible();
+  await expect(button).toHaveAttribute('aria-expanded', 'false');
+  await expect(icons.first()).toBeHidden();
+  await press();
+  await expect(icons.first()).toBeVisible();
+  expect(await boxes()).toEqual(before);
   expect(await errorsOf(page)).toEqual([]);
 });
 

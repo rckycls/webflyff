@@ -2561,6 +2561,12 @@ export class WorldScreen {
         this.gameOptions.buffsVertical = vertical;
         saveGameOptions(autoPlayStorage(), this.gameOptions);
       },
+      // custom (owner 2026-12-28): the button after the icons folds them away (− and +), kept over a reload too
+      folded: this.gameOptions.buffsFolded,
+      onFold: (folded) => {
+        this.gameOptions.buffsFolded = folded;
+        saveGameOptions(autoPlayStorage(), this.gameOptions);
+      },
       onPartySummon: () => this.itemWindows?.partySummonBuff(),
       // 2026-11-10: the angel's icon: its percent, its blink at 100, and a press on a PK server (WndWorld.cpp:6769-6794)
       angelPercent: (itemId) => (isAngelBuff(this.data?.itemProps.get(itemId)) ? this.ownAngelPercent(itemId) : null),

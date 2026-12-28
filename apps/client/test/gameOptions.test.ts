@@ -29,6 +29,8 @@ describe('the game options (HwOption.cpp)', () => {
       statusAnimation: true, inventoryAnimation: true,
       // 2026-12-02: the buffs across (m_BuffStatusMode 0, HwOption.cpp:257)
       buffsVertical: false,
+      // custom (owner 2026-12-28): the buffs shown, not folded away
+      buffsFolded: false,
       // custom (owner 2026-12-02, "make B default"): a phone's windows Medium
       windowSize: 1,
       // custom (owner 2026-12-14): the first choice of top shortcuts
@@ -75,6 +77,16 @@ describe('the game options (HwOption.cpp)', () => {
     expect(loadGameOptions(storage, false)).toEqual({ ...DEFAULT_GAME_OPTIONS, buffsVertical: true });
     storage.setItem('flyffweb.gameOptions', '{"graphics":4,"buffsVertical":1}');
     expect(loadGameOptions(storage, false).buffsVertical).toBe(false);
+  });
+
+  it('custom (owner 2026-12-28): the buffs folded away are kept so; before it, or bad, shown', () => {
+    const storage = memory();
+    saveGameOptions(storage, { ...DEFAULT_GAME_OPTIONS, buffsFolded: true });
+    expect(loadGameOptions(storage, false)).toEqual({ ...DEFAULT_GAME_OPTIONS, buffsFolded: true });
+    storage.setItem('flyffweb.gameOptions', '{"trade":false,"graphics":4}');
+    expect(loadGameOptions(storage, false).buffsFolded).toBe(false);
+    storage.setItem('flyffweb.gameOptions', '{"graphics":4,"buffsFolded":1}');
+    expect(loadGameOptions(storage, false).buffsFolded).toBe(false);
   });
 
   it('2026-11-27 (display-options): the Video page\'s levels are kept as 0, 1 or 2, anything else read as the default', () => {

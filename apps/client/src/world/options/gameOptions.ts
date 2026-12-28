@@ -94,6 +94,11 @@
 //                                                            (m_BuffIconViewOpt 1), flipped by a double-click on an icon
 //                                                            (hud/buffStatus.ts); false rows of 7 across (the default)
 //
+// Custom (owner 2026-12-28, "Make Buff Section collapsible"):
+//
+//   buffsFolded     true: the own buffs' icons folded away behind their + button (hud/buffStatus.ts); false shown
+//                   (the default)
+//
 // Custom (owner 2026-12-02, "add these 3 as options and make B default"): the Video page's Window Size, a phone's or
 // tablet's only (a PC keeps Neuz's sizes), applied at once (hud/phoneWindows.ts):
 //
@@ -171,6 +176,8 @@ export interface GameOptions {
   weather: WeatherChoice;
   /** 2026-12-02: `m_BuffStatusMode` 1: the own buffs' icons in columns down, flipped by a double-click on one. */
   buffsVertical: boolean;
+  /** Custom (owner 2026-12-28): the own buffs' icons folded away behind their + button. */
+  buffsFolded: boolean;
   /** Custom (owner 2026-12-02): a phone's windows Small, Medium or Large (hud/phoneWindows.ts). */
   windowSize: WindowSize;
   /** Custom (owner 2026-12-14): the top shortcuts shown, in order (hud/shortcutOrder.ts); null, the first choice. */
@@ -272,7 +279,7 @@ export const LAST_WEEK_VIDEO_DEFAULTS: Readonly<Pick<GameOptions, 'resolution' |
 export const DEFAULT_GAME_OPTIONS: Readonly<GameOptions> = {
   trade: true, party: true, autoAttack: true, translucent: false, battleMusic: false, cameraLock: true, zoomLimit: true,
   invertCameraUp: false, invertCameraTurn: false, slotKeys: DEFAULT_SLOT_KEYS, nearbyItems: true, nearbyItemsSide: 'left', autoSaver: true,
-  buffsVertical: false, windowSize: 1, shortcuts: null,
+  buffsVertical: false, buffsFolded: false, windowSize: 1, shortcuts: null,
   showMyName: true, showOthersName: true, showMonsterName: true, showPetName: true,
   statusAnimation: true, inventoryAnimation: true, // custom (owner 2026-12-02)
   ...presetValues(4, false), graphics: 4,

@@ -35,6 +35,19 @@
 // 2026-11-09 (pets B1): the buff pet's `BUFF_EQUIP` (4, `SetPetVisDST`, `MoverSkill.cpp:4122`), last of the item buffs, with
 // the pet item's icon (`RenderBuffIcon`, `WndWorld.cpp:9209-9218`; its texture, :3594-3596), no time under it (:9323-9325),
 // and the tooltip of its name and the buff pet's vis (`PutVisPetInfo` of `GetVisPetItem` of that item, :9392-9401).
+//
+// custom (owner 2026-12-28, "Make Buff Section collapsible"; "plus/minus icon and prettier", "the size of the icons and in the
+// end of other buffs"): a button like one more icon, in the slot after the last buff: − folds the icons away and + stays
+// alone in the first one's slot; another press brings them back (no such button in Neuz). It only hides them: the buffs,
+// their times and what else reads them go on. It is part of the extent kept on the layer, as an icon is, so it never leaves
+// the screen. The choice is `buffsFolded` of the game options (`onFold`), kept over a reload.
+//
+// custom (owner 2026-12-28, "line it up perfectly. remove spacing on buffs for mobile or add 1px vertical and horizontal
+// margin for all of them"): every buff and the button has the same square cell, 34 px (17 on a phone), 1 px from the next
+// across and down, on whole pixels; before, Neuz's 34 px pitch of 38.4 px pictures, and 22 px across by 17 down on a phone. A
+// skill's picture shows only its frame (28 of its 32 px, off the middle), an item's all 32: each is fitted to the cell
+// (`fit`), so that the two kinds line up. A phone's times are small enough to end within their cell (style.css), so that
+// they still do not run together (2026-11-14).
 
 import type { PetData } from '@flyffweb/protocol';
 import type { WebItemProp, WebSkill } from '@flyffweb/formats';
@@ -132,9 +145,22 @@ interface Look {
   press?: () => void;
 }
 const PER_ROW = 7;
-const PITCH = 34;
-/** The icon of 32 px at 1.2 times (`vScale( 1.2f, 1.2f )`). */
-const ICON_PX = 38.4;
+/** custom (owner 2026-12-28): a buff's square cell (CSS px at full size), and the room between two, on every screen. */
+const CELL = 34;
+const GAP = 1;
+/** From one cell to the next, across and down, at `scale`. */
+const pitchAt = (scale: number): number => CELL * scale + GAP;
+/** What shows of a skill's picture of 32 px: its frame of 28 px, from (0, 2); the rest is clear, or a stray pixel. */
+const PICTURE = 32;
+const FRAME = 28;
+const FRAME_TOP = 2;
+const FRAME_CLIP = `inset(${100 * FRAME_TOP / PICTURE}% ${100 * (PICTURE - FRAME) / PICTURE}% ${100 * (PICTURE - FRAME - FRAME_TOP) / PICTURE}% 0)`;
+/** A picture's place and size in a cell of `cell` px: a skill's frame fills it, an item's whole picture does. */
+function fit(icon: string | null, cell: number): Partial<CSSStyleDeclaration> {
+  if (icon === null || !/(^|\/)skill_/.test(icon)) return { left: '0px', top: '0px', width: `${cell}px`, height: `${cell}px` };
+  const size = cell * PICTURE / FRAME;
+  return { left: '0px', top: `${-cell * FRAME_TOP / FRAME}px`, width: `${size}px`, height: `${size}px`, clipPath: FRAME_CLIP };
+}
 /** How many rows the CSS box holds. */
 const ROWS = 4;
 /** The alphas of an icon: 192, and between 64 and 192 under 20 s left, 6 a frame. */
@@ -146,17 +172,12 @@ const BLINK_MS = 20000;
 const CLING = 10;
 /** The owner's phone size: half (2026-11-05). */
 const PHONE_SCALE = 0.5;
-/**
- * 2026-11-14: on a phone the icons go 22 CSS px apart across, not half the pitch (17): the widest one-unit time ("53m",
- * 18 px at the phone's 8 px Verdana) then ends clear of the next icon's (an iPhone showed "53m53m53m..." as one string).
- * Down, half the pitch, as before.
- */
-const PHONE_PITCH_X = 22;
-/** The icons' pitch across in CSS px at `scale`. */
-const pitchAcross = (scale: number): number => (scale === 1 ? PITCH : PHONE_PITCH_X);
 /** The time on an icon: one unit (2026-11-14), so two side by side never read as one; the tooltips keep their clocks. */
 const iconTime = (ms: number): string => formatDuration(ms, 'ms', 1);
 const PHONE_QUERY = '(max-width: 1600px) and (pointer: coarse)';
+/** custom (owner 2026-12-28): the fold button's − and, with the upright bar, its + (the style sheet shows the bar while folded). */
+const FOLD_SIGN = '<svg viewBox="0 0 28 28" aria-hidden="true"><rect x="6" y="11.5" width="16" height="5" rx="2.5"/>' +
+  '<rect class="hud-buff-fold-bar" x="11.5" y="6" width="5" height="16" rx="2.5"/></svg>';
 /** Plain names of the first jobs' buffs' parameters (`DST_*`); the catalog's tooltip texts are not converted. */
 const PARAM_NAMES: Readonly<Record<number, string>> = {
   1: 'STR', 2: 'DEX', 3: 'INT', 4: 'STA', 8: 'Ranged block', 11: 'Speed', 14: 'Melee block', 24: 'Attack speed',
@@ -248,6 +269,10 @@ export interface BuffStatusOptions {
   vertical?: boolean;
   /** 2026-12-02: hears a double-click flip the layout (true: columns down), to keep it. */
   onLayout?: (vertical: boolean) => void;
+  /** custom (owner 2026-12-28): the icons were left folded away. */
+  folded?: boolean;
+  /** custom (owner 2026-12-28): hears a press on the fold button fold them away (true) or bring them back, to keep it. */
+  onFold?: (folded: boolean) => void;
 }
 
 export class BuffStatus {
@@ -262,6 +287,11 @@ export class BuffStatus {
   private vertical: boolean;
   /** 2026-12-02: when the layout last flipped: a phone's double tap and the dblclick it may also make are one flip. */
   private flippedAt = -Infinity;
+  /** The icons, in the order they are shown. */
+  private icons: HTMLElement[] = [];
+  /** custom (owner 2026-12-28): the button that folds the icons away (− and +), and whether they are. */
+  private readonly foldButton: HTMLButtonElement;
+  private folded: boolean;
 
   constructor(
     private readonly art: UiArt,
@@ -273,6 +303,22 @@ export class BuffStatus {
     this.element.hidden = true;
     this.placed = options.place ?? null;
     this.vertical = options.vertical === true;
+    this.folded = options.folded === true;
+    const button = this.foldButton = doc.createElement('button');
+    button.type = 'button';
+    button.className = 'hud-buff-fold';
+    button.innerHTML = FOLD_SIGN;
+    // blurred: the space bar jumps, it does not press the button again
+    button.addEventListener('click', () => { this.fold(!this.folded); button.blur(); });
+    // no browser menu on a long press
+    button.addEventListener('contextmenu', (event) => event.preventDefault());
+    this.element.append(button);
+    this.drawFold();
+  }
+
+  /** custom (owner 2026-12-28): whether the icons are folded away. */
+  get isFolded(): boolean {
+    return this.folded;
   }
 
   /** 2026-12-02: whether the icons are in columns down (`m_BuffIconViewOpt` 1). */
@@ -304,15 +350,21 @@ export class BuffStatus {
       this.element.toggleAttribute('data-vertical', this.vertical);
       // SetBuffIconInfo's window: 7 across and 4 down, or (2026-12-02) 4 across and 7 down
       const [across, down] = this.vertical ? [ROWS, PER_ROW] : [PER_ROW, ROWS];
-      Object.assign(this.element.style, { width: `${across * pitchAcross(scale)}px`, height: `${down * PITCH * scale}px` });
-      this.element.replaceChildren(...looks.map((look, i) => this.icon(look, i)));
-      const n = looks.length, line = Math.min(n, PER_ROW), lines = Math.ceil(n / PER_ROW);
+      const pitch = pitchAt(scale), cell = CELL * scale;
+      Object.assign(this.element.style, { width: `${across * pitch}px`, height: `${down * pitch}px` });
+      // the fold button stays the same element, so that a press on it survives a buff that comes or goes
+      for (const icon of this.icons) icon.remove();
+      this.icons = looks.map((look, i) => this.icon(look, i));
+      this.foldButton.before(...this.icons);
+      // custom (owner 2026-12-28): the fold button's slot after them included
+      const n = looks.length === 0 ? 0 : looks.length + 1, line = Math.min(n, PER_ROW), lines = Math.ceil(n / PER_ROW);
       const [cols, rows] = this.vertical ? [lines, line] : [line, lines];
       this.extent = n === 0 ? { w: 0, h: 0 }
-        : { w: (cols - 1) * pitchAcross(scale) + ICON_PX * scale, h: ((rows - 1) * PITCH + ICON_PX) * scale };
+        : { w: (cols - 1) * pitch + cell, h: (rows - 1) * pitch + cell };
       this.refit();
+      this.drawFold();
     }
-    looks.forEach((look, i) => this.refresh(this.element.children[i] as HTMLElement, look));
+    looks.forEach((look, i) => this.refresh(this.icons[i]!, look));
   }
 
   /** Keeps a placed display on its layer after the screen changed size (as `WindowFrame.refit`). */
@@ -327,6 +379,35 @@ export class BuffStatus {
 
   /** What the icons were last made for. */
   private listed = '';
+
+  /** custom (owner 2026-12-28): folds the icons away or brings them back, and tells it. */
+  private fold(folded: boolean): void {
+    this.folded = folded;
+    this.drawFold();
+    this.options.onFold?.(folded);
+  }
+
+  /**
+   * custom (owner 2026-12-28): the fold button in the slot after the last icon, or folded in the first one's; its name, and
+   * the mark the style sheet hides the icons and shows + by.
+   */
+  private drawFold(): void {
+    const { foldButton: button, folded, scale } = this;
+    const { x, y } = this.slot(folded ? 0 : this.icons.length), cell = `${CELL * scale}px`;
+    this.element.toggleAttribute('data-folded', folded);
+    Object.assign(button.style, { left: `${x}px`, top: `${y}px`, width: cell, height: cell });
+    button.setAttribute('aria-expanded', String(!folded));
+    button.title = folded ? 'Show buffs' : 'Hide buffs';
+    button.setAttribute('aria-label', button.title);
+  }
+
+  /** `SetBuffIconInfo`: a new row every 7 across, or (m_BuffIconViewOpt 1) a new column every 7 down. */
+  private slot(i: number): { x: number; y: number } {
+    const along = i % PER_ROW, line = Math.trunc(i / PER_ROW);
+    const [col, row] = this.vertical ? [line, along] : [along, line];
+    const pitch = pitchAt(this.scale);
+    return { x: col * pitch, y: row * pitch };
+  }
 
   private phone(): boolean {
     if (this.options.phone !== undefined) return this.options.phone();
@@ -450,15 +531,13 @@ export class BuffStatus {
   }
 
   private icon(look: Look, i: number): HTMLElement {
-    const s = this.scale;
+    const cell = CELL * this.scale;
     const icon = this.doc.createElement('div');
     icon.className = 'hud-buff';
-    // `SetBuffIconInfo`: x on 34 a step and a new row every 7, or (m_BuffIconViewOpt 1) y on 34 and a new column every 7
-    const along = i % PER_ROW, line = Math.trunc(i / PER_ROW);
-    const [col, row] = this.vertical ? [line, along] : [along, line];
+    const { x, y } = this.slot(i);
     Object.assign(icon.style, {
-      position: 'absolute', left: `${col * pitchAcross(s)}px`, top: `${row * PITCH * s}px`,
-      width: `${ICON_PX * s}px`, height: `${ICON_PX * s}px`,
+      position: 'absolute', left: `${x}px`, top: `${y}px`,
+      width: `${cell}px`, height: `${cell}px`,
     });
     if (look.harmful) icon.dataset.harmful = '';
     const picture = (alt: string): HTMLImageElement => {
@@ -469,15 +548,15 @@ export class BuffStatus {
       return img;
     };
     const img = picture(look.name);
-    Object.assign(img.style, { width: '100%', height: '100%' });
+    Object.assign(img.style, { position: 'absolute', ...fit(look.icon, cell) });
     icon.append(img);
-    // the second at (5, 30) and the third at (22, 30) of a 32 px icon, at half size, here at 1.2 times
+    // the second at (5, 30) and the third at (22, 30) of a 32 px icon, at half size
     for (let j = 1; j <= look.copies; j++) {
       const copy = picture('');
       copy.className = 'hud-buff-copy';
       Object.assign(copy.style, {
-        position: 'absolute', left: `${(j === 1 ? 5 : 22) * 1.2 * s}px`, top: `${30 * 1.2 * s}px`,
-        width: `${(ICON_PX / 2) * s}px`, height: `${(ICON_PX / 2) * s}px`,
+        position: 'absolute', left: `${(j === 1 ? 5 : 22) * cell / PICTURE}px`, top: `${30 * cell / PICTURE}px`,
+        width: `${cell / 2}px`, height: `${cell / 2}px`,
       });
       icon.append(copy);
     }

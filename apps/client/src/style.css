@@ -3172,15 +3172,34 @@ html[data-turned] .hud-on-top[popover] {
 .hud-dropbox-button:focus-visible { outline: 1px solid #fff; }
 
 /* Piece 7 M2: the own buffs (CWndBuffStatus: no frame, first at a third of the screen) and the target's under its bar */
-.hud-buffs { position: absolute; left: 33.3vw; top: 33.3vh; width: 238px; height: 136px; pointer-events: none; }
+.hud-buffs { position: absolute; left: 33.3vw; left: round(33.3vw, 1px); top: 33.3vh; top: round(33.3vh, 1px); width: 245px; height: 140px; pointer-events: none; }
 /* 2026-11-05: an icon is dragged by a finger too (the display moves, hud/buffStatus.ts), so the page does not pan under it */
 .hud-buff { position: absolute; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
 .hud-buff[data-harmful] img { filter: sepia(1) hue-rotate(250deg) saturate(3); }
-.hud-buff-seconds { position: absolute; left: 2px; top: 22px; color: #fff; font-size: 12px; text-shadow: 1px 1px 0 #000; pointer-events: none; }
+.hud-buff-seconds { position: absolute; left: 2px; top: 19px; color: #fff; font-size: 12px; text-shadow: 1px 1px 0 #000; pointer-events: none; }
 /* 2026-11-14: an icon's time over the icons of the row below (their top hid its last pixels), on one line; the box is its
    own stack, so the times never show over a window */
 .hud-buffs { isolation: isolate; }
 .hud-buff-seconds, .hud-buff-time { z-index: 1; white-space: nowrap; }
+/* custom (owner 2026-12-28, "Make Buff Section collapsible"; "plus/minus icon and prettier", "the size of the icons"): the
+   button after the last buff (buffStatus.ts), a tile as big as an icon in the colours of the round buttons (.hud-jump): −
+   while the icons are out, + once they are folded away */
+.hud-buff-fold {
+  position: absolute; box-sizing: border-box; margin: 0; padding: 0; border: 1px solid #795431; border-radius: 4px;
+  background: radial-gradient(circle at 35% 25%, #fffaf4, #fbe9dc 40%, #efcdb6 75%, #e2b394);
+  box-shadow: inset 0 0 0 1px #dba98c, inset 0 2px 1px #fff; opacity: .9;
+  pointer-events: auto; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.hud-buff-fold:is(:hover, :active) { opacity: 1; }
+.hud-buff-fold:active { filter: brightness(.92); }
+.hud-buff-fold svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: #d0562b; filter: drop-shadow(0 1px 0 #fff); }
+.hud-buff-fold-bar { transform: scaleY(0); transform-origin: center; transform-box: fill-box; transition: transform .15s ease-out; }
+.hud-buffs[data-folded] .hud-buff-fold-bar { transform: none; }
+.hud-buffs[data-folded] > .hud-buff { display: none; }
+/* on a phone it is as small as the icons: a finger has about 36 x 36 px, to its right and under it, where no icon is */
+.hud-buffs[data-phone] > .hud-buff-fold { border-radius: 3px; }
+.hud-buffs[data-phone] > .hud-buff-fold::before { content: ''; position: absolute; inset: -1px -20px -20px -1px; }
+@media (prefers-reduced-motion: reduce) { .hud-buff-fold-bar { transition: none; } }
 /* 2026-11-05: an item's cool-down over its task bar slot and bag cell (RenderRadar, WndManager.cpp:143-180, hud/cooldown.ts):
    a white wash of ARGB(120, 255, 255, 255) over the part of the sweep still to come, from 12 o'clock clockwise */
 [data-cooling]::after {
@@ -3221,14 +3240,14 @@ html[data-turned] .hud-on-top[popover] {
 .inventory-cell[data-upgrade-wait] { outline: 2px solid #ffd76a; animation: inventory-upgrade-wait 0.6s ease-in-out infinite; }
 @keyframes inventory-upgrade-wait { 50% { filter: brightness(1.9); } }
 /* 2026-11-05: an item buff's or premium timer's time, yellow (RenderOptBuffTime's ARGB 240, 240, 0) */
-.hud-buff-time { position: absolute; left: 2px; top: 22px; color: #f0f000; font-size: 11px; white-space: nowrap; text-shadow: 1px 1px 0 #000; pointer-events: none; }
+.hud-buff-time { position: absolute; left: 2px; top: 19px; color: #f0f000; font-size: 11px; white-space: nowrap; text-shadow: 1px 1px 0 #000; pointer-events: none; }
 .hud-target-buffs { position: absolute; inset: 0; pointer-events: none; }
 /* on a phone the window sits beside the status window (220 px at 0.63, Piece 7 M4: the party's quick view goes under it,
-   M4 plan Decisions 10); 2026-11-05, the owner: the icons are half size (19.2 px, set in buffStatus.ts), their numbers as
-   small as stays readable */
+   M4 plan Decisions 10); 2026-11-05, the owner: the icons are half size (set in buffStatus.ts); custom (owner 2026-12-28):
+   their times in the middle of the icon's foot, 7 px, so that "53m" (16 px) ends within its 17 px cell */
 @media (max-width: 1600px) and (pointer: coarse) {
   .hud-buffs { left: 147px; top: 8px; }
-  .hud-buffs[data-phone] .hud-buff-seconds, .hud-buffs[data-phone] .hud-buff-time { left: 1px; top: 10px; font-size: 8px; }
+  .hud-buffs[data-phone] .hud-buff-seconds, .hud-buffs[data-phone] .hud-buff-time { left: 0; right: 0; top: auto; bottom: 0; text-align: center; font-size: 7px; line-height: 7px; }
 }
 
 /* 2026-11-05: the monster summon armed: a crosshair over the world (Neuz's CSfxCursor, XI_CHR_CURSOR1) */

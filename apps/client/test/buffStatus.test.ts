@@ -32,14 +32,14 @@ describe('BuffStatus (CWndBuffStatus)', () => {
     status.dispose();
   });
 
-  it('7 a row on a 34 px pitch, icons 38.4 px, in ascending skill id', () => {
+  it('7 a row, icons 34 px and 1 px apart both ways (owner 2026-12-28), in ascending skill id', () => {
     const status = new BuffStatus(art, document);
     const ids = [20, 49, 61, 20, 49, 61, 20, 49];
     status.update(ids.map((id) => buff(id, 50000)), SKILLS, 0);
     const icons = [...status.element.querySelectorAll<HTMLElement>('.hud-buff')];
     expect(icons).toHaveLength(8);
-    expect([icons[6]!.style.left, icons[6]!.style.top, icons[7]!.style.left, icons[7]!.style.top]).toEqual(['204px', '0px', '0px', '34px']);
-    expect(icons[0]!.style.width).toBe('38.4px');
+    expect([icons[6]!.style.left, icons[6]!.style.top, icons[7]!.style.left, icons[7]!.style.top]).toEqual(['210px', '0px', '0px', '35px']);
+    expect([icons[0]!.style.width, icons[0]!.style.height]).toEqual(['34px', '34px']);
     expect(icons[0]!.querySelector('img')!.getAttribute('src')).toBe('/assets/ui/icon/skill_20.png');
     status.dispose();
   });
@@ -179,9 +179,10 @@ describe('moving the display (2026-11-05: CWndBuffStatus is dragged by its icons
     press(icon, 'pointerdown', 100, 100);
     press(window as unknown as Element, 'pointermove', 5, 7); // within 10 px of the top left: against it
     expect([status.element.style.left, status.element.style.top]).toEqual(['0px', '0px']);
-    // the icons' extent is two on a row: 34 + 38.4 wide, 38.4 high; the room ends 48 px above the layer's bottom
+    // the extent is two icons and the fold button on a row (2026-12-28): 2 x 35 + 34 wide, 34 high; the room ends 48 px
+    // above the layer's bottom
     press(window as unknown as Element, 'pointermove', 2000, 2000);
-    expect([status.element.style.left, status.element.style.top]).toEqual([`${Math.round(800 - 72.4)}px`, `${Math.round(552 - 38.4)}px`]);
+    expect([status.element.style.left, status.element.style.top]).toEqual(['696px', '518px']);
     press(window as unknown as Element, 'pointerup', 2000, 2000);
     status.dispose();
   });
@@ -204,7 +205,7 @@ describe('moving the display (2026-11-05: CWndBuffStatus is dragged by its icons
     Object.defineProperty(layer, 'clientWidth', { value: 400 });
     Object.defineProperty(layer, 'clientHeight', { value: 300 });
     status.refit();
-    expect([status.element.style.left, status.element.style.top]).toEqual([`${Math.round(400 - 38.4)}px`, `${Math.round(300 - 38.4)}px`]);
+    expect([status.element.style.left, status.element.style.top]).toEqual(['331px', '266px']);
     status.dispose();
   });
 });
@@ -219,19 +220,19 @@ describe('the vertical layout (2026-12-02: m_BuffIconViewOpt, WndField.cpp:18511
     const layouts: boolean[] = [];
     const status = new BuffStatus(art, document, { now: () => now, onLayout: (vertical) => layouts.push(vertical) });
     status.update(ids.map((id) => buff(id, 50000)), SKILLS, 0);
-    expect(places(status)[7]).toEqual(['0px', '34px']);
+    expect(places(status)[7]).toEqual(['0px', '35px']);
     status.element.querySelector('.hud-buff')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     status.update(ids.map((id) => buff(id, 49000)), SKILLS, 1);
     expect(status.isVertical).toBe(true);
-    expect(places(status)[6]).toEqual(['0px', '204px']);
-    expect(places(status)[7]).toEqual(['34px', '0px']);
-    // SetBuffIconInfo's window, 136 x 238
-    expect([status.element.style.width, status.element.style.height]).toEqual(['136px', '238px']);
+    expect(places(status)[6]).toEqual(['0px', '210px']);
+    expect(places(status)[7]).toEqual(['35px', '0px']);
+    // SetBuffIconInfo's window, 4 by 7
+    expect([status.element.style.width, status.element.style.height]).toEqual(['140px', '245px']);
     expect(status.element.hasAttribute('data-vertical')).toBe(true);
     now += 2000;
     status.element.querySelector('.hud-buff')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     status.update(ids.map((id) => buff(id, 48000)), SKILLS, 2);
-    expect(places(status)[7]).toEqual(['0px', '34px']);
+    expect(places(status)[7]).toEqual(['0px', '35px']);
     expect(layouts).toEqual([true, false]);
     status.dispose();
   });
@@ -240,7 +241,7 @@ describe('the vertical layout (2026-12-02: m_BuffIconViewOpt, WndField.cpp:18511
     let now = 1000;
     const status = new BuffStatus(art, document, { now: () => now, vertical: true });
     status.update(ids.map((id) => buff(id, 50000)), SKILLS, 0);
-    expect(places(status)[1]).toEqual(['0px', '34px']);
+    expect(places(status)[1]).toEqual(['0px', '35px']);
     const icon = status.element.querySelector('.hud-buff')!;
     const tap = (): void => void icon.dispatchEvent(Object.assign(new Event('pointerup', { bubbles: true }), { pointerType: 'touch' }));
     tap();
@@ -249,7 +250,7 @@ describe('the vertical layout (2026-12-02: m_BuffIconViewOpt, WndField.cpp:18511
     icon.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); // the browser's own, of the same double tap
     status.update(ids.map((id) => buff(id, 49000)), SKILLS, 1);
     expect(status.isVertical).toBe(false);
-    expect(places(status)[1]).toEqual(['34px', '0px']);
+    expect(places(status)[1]).toEqual(['35px', '0px']);
     status.dispose();
   });
 
@@ -263,22 +264,22 @@ describe('the vertical layout (2026-12-02: m_BuffIconViewOpt, WndField.cpp:18511
     status.dispose();
   });
 
-  it('on a phone the columns are 22 px apart and the icons 17 px down', () => {
+  it('on a phone the icons are 18 px apart both ways', () => {
     const status = new BuffStatus(art, document, { phone: () => true, vertical: true });
     status.update(ids.map((id) => buff(id, 50000)), SKILLS, 0);
-    expect(places(status)[1]).toEqual(['0px', '17px']);
-    expect(places(status)[7]).toEqual(['22px', '0px']);
+    expect(places(status)[1]).toEqual(['0px', '18px']);
+    expect(places(status)[7]).toEqual(['18px', '0px']);
     status.dispose();
   });
 });
 
 describe('on a phone (2026-11-05, the owner: half size)', () => {
-  it('icons 19.2 px, 22 px apart across (room for a one-unit time, 2026-11-14) and 17 px down, 7 a row', () => {
+  it('icons 17 px and 1 px apart both ways (owner 2026-12-28), 7 a row', () => {
     const status = new BuffStatus(art, document, { phone: () => true });
     status.update([20, 49, 61, 20, 49, 61, 20, 49].map((id) => buff(id, 50000)), SKILLS, 0);
     const icons = [...status.element.querySelectorAll<HTMLElement>('.hud-buff')];
-    expect([icons[1]!.style.left, icons[7]!.style.top, icons[0]!.style.width]).toEqual(['22px', '17px', '19.2px']);
-    expect(status.element.style.width).toBe('154px');
+    expect([icons[1]!.style.left, icons[7]!.style.top, icons[0]!.style.width]).toEqual(['18px', '18px', '17px']);
+    expect(status.element.style.width).toBe('126px');
     expect(status.element.dataset.phone).toBe('');
     status.dispose();
   });
@@ -289,8 +290,24 @@ describe('on a phone (2026-11-05, the owner: half size)', () => {
     status.update([buff(49, 50000)], SKILLS, 0);
     phone = false;
     status.update([buff(49, 49000)], SKILLS, 1);
-    expect(status.element.querySelector<HTMLElement>('.hud-buff')!.style.width).toBe('38.4px');
+    expect(status.element.querySelector<HTMLElement>('.hud-buff')!.style.width).toBe('34px');
     expect(status.element.dataset.phone).toBeUndefined();
+    status.dispose();
+  });
+});
+
+describe('the pictures in their cells (custom, owner 2026-12-28: "line it up perfectly")', () => {
+  it("a skill's frame, 28 of its 32 px from (0, 2), and an item's whole picture fill the same cell", () => {
+    const items = new Map([[10270, { name: 'Grilled Eel', icon: 'ui/item/itm_eel.png' }]]);
+    const status = new BuffStatus(art, document, { items });
+    status.update([buff(49, 50000), { buffType: 0, id: 10270, level: 0, leftMs: 60_000, totalMs: 60_000 }], SKILLS, 0);
+    const [skillIcon, itemIcon] = [...status.element.querySelectorAll<HTMLElement>('.hud-buff')];
+    expect([skillIcon!, itemIcon!].map((icon) => [icon.style.width, icon.style.height])).toEqual([['34px', '34px'], ['34px', '34px']]);
+    const picture = skillIcon!.querySelector('img')!.style, scale = parseFloat(picture.width) / 32;
+    // the frame's left, top, width and height in the cell
+    expect([parseFloat(picture.left), parseFloat(picture.top) + 2 * scale, 28 * scale].map((n) => Math.round(n * 1000) / 1000)).toEqual([0, 0, 34]);
+    const whole = itemIcon!.querySelector('img')!.style;
+    expect([whole.left, whole.top, whole.width, whole.height]).toEqual(['0px', '0px', '34px', '34px']);
     status.dispose();
   });
 });
@@ -310,7 +327,7 @@ describe('the item buffs and the Scroll of Return (CWndWorld::RenderBuffIcon, Wn
       .toEqual(['/assets/ui/icon/skill_49.png', '/assets/ui/item/itm_eel.png']);
     expect(icons[1]!.title).toContain('Grilled Eel');
     // the second, on the next place of the row
-    expect(icons[1]!.style.left).toBe('34px');
+    expect(icons[1]!.style.left).toBe('35px');
   });
 
   it("the Scroll of Return's icon blinks, with hours left", () => {
@@ -406,8 +423,8 @@ describe('the ES scrolls (CWndWorld::RenderExpBuffIcon, WndWorld.cpp:10236-10517
     expect(icons).toHaveLength(1);
     const imgs = [...icons[0]!.querySelectorAll('img')];
     expect(imgs.map((img) => img.getAttribute('src'))).toEqual(Array(3).fill('/assets/ui/item/itm_sysscrampesa.png'));
-    expect([imgs[1]!.style.left, imgs[1]!.style.top, imgs[1]!.style.width]).toEqual(['6px', '36px', '19.2px']);
-    expect(imgs[2]!.style.left).toBe('26.4px');
+    expect([imgs[1]!.style.left, imgs[1]!.style.top, imgs[1]!.style.width]).toEqual(['5.3125px', '31.875px', '17px']);
+    expect(imgs[2]!.style.left).toBe('23.375px');
     expect(icons[0]!.title.split('\n')).toEqual([
       'Scroll of Amplification ES20', 'Acquired EXP 150% Increases', 'The time left', '  First: 50:00 ', '  Second: 25:00 ',
       '  Third: 01:05 ',
@@ -517,5 +534,111 @@ describe('the angel\'s buff icon (2026-11-10, Summon Angel; CWndWorld::RenderBuf
     icon.click();
     expect(presses).toBe(1);
     status.dispose();
+  });
+});
+
+describe('the fold button (custom, owner 2026-12-28: "Make Buff Section collapsible", − and + like one more icon at their end)', () => {
+  const ids = [20, 49, 61, 20, 49, 61, 20, 49];
+  const some = (n: number, leftMs = 50000): BuffShown[] => ids.slice(0, n).map((id) => buff(id, leftMs));
+  const buttonOf = (status: BuffStatus): HTMLButtonElement => status.element.querySelector<HTMLButtonElement>('.hud-buff-fold')!;
+  /** Its box: left, top, width and height, as the numbers of its style. */
+  const boxOf = (status: BuffStatus): number[] => {
+    const { left, top, width, height } = buttonOf(status).style;
+    return [left, top, width, height].map((px) => Math.round(parseFloat(px) * 10) / 10);
+  };
+  const places = (status: BuffStatus): string[][] =>
+    [...status.element.querySelectorAll<HTMLElement>('.hud-buff')].map((icon) => [icon.style.left, icon.style.top]);
+
+  it('stands in the slot after the last icon, as big as an icon; the icons keep theirs', () => {
+    const status = new BuffStatus(art, document);
+    status.update(some(2), SKILLS, 0);
+    const button = buttonOf(status);
+    expect([button.getAttribute('aria-expanded'), button.title]).toEqual(['true', 'Hide buffs']);
+    expect(boxOf(status)).toEqual([70, 0, 34, 34]);
+    expect(places(status)).toEqual([['0px', '0px'], ['35px', '0px']]);
+    expect(status.element.hasAttribute('data-folded')).toBe(false);
+    // a full row: the next one's first slot, as an eighth buff would; then after the eighth
+    status.update(some(7), SKILLS, 1);
+    expect(boxOf(status)).toEqual([0, 35, 34, 34]);
+    status.update(some(8), SKILLS, 2);
+    expect(boxOf(status)).toEqual([35, 35, 34, 34]);
+    // the same element throughout: a press on it survives a buff that comes
+    expect(buttonOf(status)).toBe(button);
+    status.dispose();
+  });
+
+  it("a press folds the icons away at once, the button alone in the first one's slot; another brings them back; each is told", () => {
+    const folds: boolean[] = [];
+    const status = new BuffStatus(art, document, { onFold: (folded) => folds.push(folded) });
+    status.update(some(2), SKILLS, 0);
+    const button = buttonOf(status);
+    button.click();
+    expect([status.isFolded, status.element.hasAttribute('data-folded')]).toEqual([true, true]);
+    expect(boxOf(status)).toEqual([0, 0, 34, 34]);
+    expect([button.getAttribute('aria-expanded'), button.title]).toEqual(['false', 'Show buffs']);
+    button.click();
+    expect([status.isFolded, status.element.hasAttribute('data-folded')]).toEqual([false, false]);
+    expect(boxOf(status)).toEqual([70, 0, 34, 34]);
+    expect(folds).toEqual([true, false]);
+    status.dispose();
+  });
+
+  it('starts as it was left (folded), and only hides: the times go on, a new buff joins, nothing is told', () => {
+    const folds: boolean[] = [];
+    const status = new BuffStatus(art, document, { folded: true, onFold: (folded) => folds.push(folded) });
+    status.update(some(1, 45500), SKILLS, 0);
+    expect(status.element.hidden).toBe(false);
+    expect(status.element.hasAttribute('data-folded')).toBe(true);
+    expect(status.element.querySelector('.hud-buff-seconds')!.textContent).toBe('45s');
+    status.update(some(2, 30000), SKILLS, 1);
+    expect([...status.element.querySelectorAll('.hud-buff-seconds')].map((label) => label.textContent)).toEqual(['30s', '30s']);
+    expect(status.element.hasAttribute('data-folded')).toBe(true);
+    expect(boxOf(status)).toEqual([0, 0, 34, 34]);
+    expect(folds).toEqual([]);
+    status.dispose();
+  });
+
+  it('with no buff there is no button either, folded or not', () => {
+    const status = new BuffStatus(art, document, { folded: true });
+    status.update(some(1), SKILLS, 0);
+    status.update([], SKILLS, 1);
+    expect(status.element.hidden).toBe(true);
+    status.dispose();
+  });
+
+  it('a press on it neither moves the display nor flips its layout', () => {
+    const layouts: boolean[] = [];
+    const status = new BuffStatus(art, document, { place: { x: 100, y: 100 }, onLayout: (vertical) => layouts.push(vertical) });
+    document.body.append(status.element);
+    status.update(some(2), SKILLS, 0);
+    const button = buttonOf(status);
+    const press = (target: EventTarget, type: string, x: number): void => {
+      target.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, clientX: x, clientY: 110, button: 0 }), { pointerId: 1 }));
+    };
+    press(button, 'pointerdown', 180);
+    press(window, 'pointermove', 300);
+    press(window, 'pointerup', 300);
+    button.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(status.element.style.left).toBe('100px');
+    expect([status.isVertical, layouts]).toEqual([false, []]);
+    status.dispose();
+  });
+
+  it('under the last icon of the vertical layout, and as small as the icons on a phone', () => {
+    const status = new BuffStatus(art, document, { phone: () => true, vertical: true });
+    status.update(some(8), SKILLS, 0);
+    // the second column's second slot
+    expect(boxOf(status)).toEqual([18, 18, 17, 17]);
+    status.dispose();
+  });
+
+  it("the style sheet hides the folded icons, shows + then, and gives a finger more than the phone's small button", async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const css = readFileSync(resolve('apps/client/src/style.css'), 'utf8');
+    expect(css).toMatch(/\.hud-buffs\[data-folded\] > \.hud-buff \{ display: none; \}/);
+    expect(css).toMatch(/\.hud-buff-fold-bar \{ transform: scaleY\(0\);/);
+    expect(css).toMatch(/\.hud-buffs\[data-folded\] \.hud-buff-fold-bar \{ transform: none; \}/);
+    expect(css).toMatch(/\.hud-buffs\[data-phone\] > \.hud-buff-fold::before \{[^}]*inset: -1px -20px -20px -1px;/);
   });
 });
