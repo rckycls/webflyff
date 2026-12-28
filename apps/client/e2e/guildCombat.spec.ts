@@ -82,7 +82,8 @@ test('Frankie: Apply, Status, walking away and the boards', async ({ page }, inf
   // the Perins for the minimum bid: a bid over the bag's Perins is refused before the confirm box (final review, Important 1;
   // 2026-12-28, owner: a bid is paid in Perins, II_SYS_SYS_SCR_PERIN 26456, and no more in penya)
   const own = newVagrantOwn();
-  own.inventory = [...(own.inventory ?? []), { objectId: 3, itemId: 26456, count: 2 }];
+  const bag = own.inventory ?? [];
+  own.inventory = [...bag, { objectId: Math.max(2, ...bag.map((item) => item.objectId)) + 1, itemId: 26456, count: 2 }]; // the bag lists its slots in rising order
   const script = worldWith('MaFl_GuildWar', { ...self, player: { ...SELF_PLAYER, own } });
   const gateway = await playGateway(page, script);
   await enterFlaris(page);
