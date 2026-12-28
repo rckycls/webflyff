@@ -44,8 +44,17 @@ export interface CasterParts {
   now(): number;
 }
 
-/** The `nReqMp` of Cursed Mind and Stone Feet: they go at full MP and FP only (`CMover::DoUseSkill`, MoverSkill.cpp:793-808). */
+/** The `nReqMp` of the Hero skills: they go at full MP and FP only (`CMover::DoUseSkill`, MoverSkill.cpp:731-745, :796-810). */
 const ALL_POINTS = 9_999_999;
+
+/**
+ * Whether the own MP and FP pay for a skill of this cost. 2026-12-28 (owner, "Ranger hero skills not working"): asked for
+ * every class; only the casters' own check knew `ALL_POINTS`, so a Hero skill in the buff list (Eye of the Hawk) never went.
+ */
+export function paysFor(own: Pick<OwnState, 'mp' | 'fp' | 'maxMp' | 'maxFp'>, cost: { reqMp: number; reqFp: number }): boolean {
+  if (cost.reqMp === ALL_POINTS) return own.mp >= own.maxMp() && own.fp >= own.maxFp();
+  return own.mp >= cost.reqMp && own.fp >= cost.reqFp;
+}
 
 export function casterHooks(parts: CasterParts): CasterHooks {
   const casting = (): boolean => {
@@ -67,9 +76,7 @@ export function casterHooks(parts: CasterParts): CasterHooks {
     },
     skillPayable: (skillIndex) => {
       const own = parts.own(), cost = parts.cost(skillIndex);
-      if (own === undefined || cost === undefined) return false;
-      if (cost.reqMp === ALL_POINTS) return own.mp >= own.maxMp() && own.fp >= own.maxFp();
-      return own.mp >= cost.reqMp && own.fp >= cost.reqFp;
+      return own !== undefined && cost !== undefined && paysFor(own, cost);
     },
     normalAttack: (on) => {
       const loop = parts.loop(), id = parts.focusId();

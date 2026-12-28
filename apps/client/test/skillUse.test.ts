@@ -954,6 +954,37 @@ describe('SkillUse: a bow skill needs arrows (CMD_SetUseSkill, IsBullet; Piece 7
   });
 });
 
+describe('SkillUse: Eye of the Hawk (SI_RAG_HERO_HAWKEYE; 2026-12-28, owner: "Ranger hero skills not working")', () => {
+  // data/skills.json's row 240: on oneself (WUI_NOW, EXT_SELFCHGPARAMET), no range, no weapon asked for
+  const HAWKEYE = {
+    ...vagrantSkills().get(1)!, id: 240, name: 'Eye of the Hawk', jobType: 6, job: 27, handed: -1, attackRange: -1,
+    exeTarget: 1, useChance: 1, evildoing: 1, maxLevel: 5,
+  } as WebSkill;
+  /** A bow skill's range (AR_WAND, 15 m), without the arrows it needs. */
+  const SHOT = { ...vagrantSkills().get(1)!, id: 199, name: 'Aimed Shot', job: 2, exeTarget: 14, attackRange: 5 } as WebSkill;
+  const hawkRig = () => rig({
+    catalog: [HAWKEYE, SHOT], skills: [{ skill: SHOT.id, level: 1 }, { skill: HAWKEYE.id, level: 1 }, ...skillsAt(1, 1).slice(2)],
+    monsterAt: [119, 0, 100],
+  });
+
+  it('is sent at once, on oneself', () => {
+    const r = hawkRig();
+    r.skills.useSlot(1);
+    r.steps(3);
+    expect(r.sent.filter((s) => s[0] === 'useSkill')).toEqual([['useSkill', 1, OWN_ID, 0]]);
+  });
+
+  it('a skill\'s 15 m is 19.5 m while it is on: a monster 19 m away is shot from where the player stands', () => {
+    const r = hawkRig();
+    r.tap(MONSTER_ID);
+    r.numbers.apply({ type: 'setDestParam', dst: 90, adj: 30, chg: 0x7fffffff }, OWN_ID);
+    r.skills.useSlot(0);
+    r.steps(3);
+    expect(r.sent).toEqual([['destObj', MONSTER_ID, 19.5], ['useSkill', 0, MONSTER_ID, 0]]);
+    expect(distance(r.own.act.body.pos, OWN_AT)).toBeLessThan(0.3);
+  });
+});
+
 describe('SkillUse: the from-behind rule (MoverMove.cpp:128-153; Piece 7 M2)', () => {
   // SI_ACR_YOYO_SNITCH: AS_BACK (dwAtkStyle 8), a yoyo's melee skill
   const SNITCH = { ...vagrantSkills().get(1)!, id: 203, name: 'Snitch', job: 2, atkStyle: 8 } as WebSkill;

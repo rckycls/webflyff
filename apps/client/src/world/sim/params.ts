@@ -69,6 +69,8 @@ export const Dst = {
   YOYOMASTER_DMG: 87,
   BOWMASTER_DMG: 88,
   KNUCKLEMASTER_DMG: 89,
+  /** 2026-12-28: `DST_HAWKEYE_RATE` (`Resource/defineAttribute.h:341`): Eye of the Hawk's percent on every attack range. */
+  HAWKEYE_RATE: 90,
   /** `DST_STAT_ALLUP`: +n to STR, DEX, INT and STA (`SetDestParam`, `MoverParam.cpp:2300-2305`). */
   STAT_ALLUP: 10003,
   /** `DST_HPDMG_UP`: `DST_HP_MAX` and `DST_CHR_DMG` (:2306-2309). */

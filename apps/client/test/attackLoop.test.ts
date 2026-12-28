@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { MoveReport, Vec3 } from '@flyffweb/protocol';
 import { NULL_ID } from '@flyffweb/protocol';
 import { ServerClock } from '../src/net/serverClock';
-import { APPROACH_REPORT_STEPS, AttackLoop, attackAble, chargeLevel, objRadius, setOwnDestObj } from '../src/world/combat/attackLoop';
+import { APPROACH_REPORT_STEPS, AttackLoop, attackAble, attackRangeOf, chargeLevel, objRadius, setOwnDestObj } from '../src/world/combat/attackLoop';
 import { Focus } from '../src/world/combat/focus';
 import type { OwnState } from '../src/world/OwnState';
 import { petMoverId } from '../src/world/pets/raisedPet';
@@ -1217,6 +1217,32 @@ describe('AttackLoop: the bow (CMD_SetRangeAttack, IsBullet, DoAttackRange; Piec
     expect(r.sent.filter((s) => s[0] === 'destObj')).toEqual([['destObj', MONSTER_ID, 15]]);
     expect(shots(r.sent)).toEqual([['range', MONSTER_ID, 3, 0]]);
     expect(r.own.act.state & ObjSta.ATK_ALL).toBe(ObjSta.ATK_RANGE1);
+  });
+
+  // 2026-12-28 (owner, "Ranger hero skills not working"): the World put the buff on, and the walk never read it
+  it('Eye of the Hawk (DST_HAWKEYE_RATE 30) lengthens the bow\'s 15 m to 19.5 m while it is on (GetAttackRange, MoverMsg.cpp:156-162)', () => {
+    const own = holding(WOODNESS_BOW, 10);
+    const walkedTo = (): Sent[] => {
+      const r = rig({ own });
+      r.tap(MONSTER_ID);
+      r.steps(40);
+      r.tap(MONSTER_ID);
+      r.steps(3);
+      return r.sent.filter((s) => s[0] === 'destObj');
+    };
+    own.apply({ type: 'setDestParam', dst: 90, adj: 30, chg: 0x7fffffff }, OWN_ID);
+    expect(walkedTo()[0]).toEqual(['destObj', MONSTER_ID, 19.5]);
+    own.apply({ type: 'resetDestParam', dst: 90, adj: 30 }, OWN_ID);
+    expect(walkedTo()[0]).toEqual(['destObj', MONSTER_ID, 15]);
+  });
+
+  it('every AR_* range takes the rate, in floats; a rate of 0 or less changes none', () => {
+    const rate = (n: number): Map<number, number> => new Map([[90, n]]);
+    expect([1, 2, 3, 4, 5, 6, 7].map((ar) => attackRangeOf(ar, rate(30))))
+      .toEqual([2.6, 3.9, 5.2, 13, 19.5, 7.8, 23.4].map(f32));
+    expect(attackRangeOf(5, rate(-30))).toBe(15);
+    expect(attackRangeOf(5)).toBe(15);
+    expect(attackRangeOf(-1, rate(30))).toBe(0);
   });
 
   it('a bow\'s charged shot waits for a motion the browser can play too, before RANGE_ATTACK', () => {

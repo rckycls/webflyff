@@ -19,7 +19,7 @@
 
 import { MAX_SKILL_JOB, NULL_ID, ShortcutKind } from '@flyffweb/protocol';
 import type { Shortcut, SkillSlot, Vec3, WorldMessage } from '@flyffweb/protocol';
-import { attackAble, setOwnDestObj, tellUntoldWalk } from '../combat/attackLoop';
+import { attackAble, attackRangeOf, setOwnDestObj, tellUntoldWalk } from '../combat/attackLoop';
 import type { OwnSkills } from '../combat/attackLoop';
 import type { Focus } from '../combat/focus';
 import { objLineBlocked, sightBlocked } from '../combat/lineOfSight';
@@ -101,12 +101,6 @@ const REQUEST_TIMEOUT_MS = 2000;
 const SKILL_TIMER_MS = 1000;
 /** A skill shortcut's `m_dwType` of a party (troupe) skill (`ObjectExecutor`, `WndManager.cpp:2782`). */
 const PARTY_SKILL = 2;
-/**
- * `CMover::GetAttackRange( dwAttackRange )` (`MoverMsg.cpp:140-169`): how near a skill walks to its target, by its `AR_*`
- * (`AR_SHORT` 1 to `AR_HWAND` 7, `Resource/defineAttribute.h:85-91`); anything else, 0. `DST_HAWKEYE_RATE` (a buff) would
- * lengthen it: no buffs here.
- */
-const ATTACK_RANGES: ReadonlyMap<number, number> = new Map([[1, 2], [2, 3], [3, 4], [4, 10], [5, 15], [6, 6], [7, 18]]);
 
 /** `m_oaCmd == OBJACT_USESKILL` and its `m_nCParam`s (`SetCmd`, `MoverMsg.cpp:419`): the skill's slot, its target, how. */
 interface SkillCmd {
@@ -665,7 +659,7 @@ export class SkillUse implements OwnSkills {
         if (targetId === NULL_ID) return false;
         break;
     }
-    const range = ATTACK_RANGES.get(skill.attackRange) ?? 0;
+    const range = attackRangeOf(skill.attackRange, this.own()?.adj);
     const walking = setOwnDestObj(this.session, this.world.tick ?? (() => 0n), find, own, targetId, range);
     act.skillAct = null;
     this.cmd = walking ? { index, targetId, useType } : { index, targetId, useType, heldRange: range };

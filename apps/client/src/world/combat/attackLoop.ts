@@ -18,7 +18,8 @@ import { getDegreeX } from '../sim/flightCollision';
 import { ActMsg, Belli, Ik3, Mti, ObjSta, ObjStaF } from '../sim/constants';
 import { clearDestObj, setDestObj } from '../sim/moverRules';
 import type { SimMover } from '../sim/moverRules';
-import { attackSpeed } from '../sim/params';
+import { Dst, NO_ADJUST, attackSpeed, getParam } from '../sim/params';
+import type { ParamAdjust } from '../sim/params';
 import type { WorldSession } from '../WorldSession';
 import { isDie } from '../WorldState';
 import type { Mover, WorldState } from '../WorldState';
@@ -50,13 +51,16 @@ const AR_WAND = 5;
 const MAX_ACTION_POINT = 100;
 
 /**
- * `CMover::GetAttackRange( dwAttackRange )` (`MoverMsg.cpp:140-169`): how near an attack walks to its target, by its `AR_*`
- * (`AR_SHORT` 1 to `AR_HWAND` 7, `Resource/defineAttribute.h:85-91`); anything else, 0. `DST_HAWKEYE_RATE` (a buff) would
- * lengthen it: no buffs here.
+ * `CMover::GetAttackRange( dwAttackRange )` (`MoverMsg.cpp:140-169`): how near an attack or a skill walks to its target, by
+ * its `AR_*` (`AR_SHORT` 1 to `AR_HWAND` 7, `Resource/defineAttribute.h:85-91`); anything else, 0. 2026-12-28 (owner,
+ * "Ranger hero skills not working"): `adj`, the own parameters, for `DST_HAWKEYE_RATE` (Eye of the Hawk, 30): over 0, it
+ * lengthens the range by that percent. It was left out, so the buff was on and changed nothing.
  */
 const ATTACK_RANGES: ReadonlyMap<number, number> = new Map([[1, 2], [2, 3], [3, 4], [4, 10], [5, 15], [6, 6], [7, 18]]);
-export function attackRangeOf(ar: number): number {
-  return ATTACK_RANGES.get(ar) ?? 0;
+export function attackRangeOf(ar: number, adj: ParamAdjust = NO_ADJUST): number {
+  const range = ATTACK_RANGES.get(ar) ?? 0;
+  const rate = getParam(adj, Dst.HAWKEYE_RATE, 0);
+  return rate > 0 ? f32(f32(range * (rate + 100)) / 100) : range;
 }
 
 /**
@@ -1038,7 +1042,7 @@ export class AttackLoop {
     if (this.interruptCast()) return; // Piece 7 M3
     // Combat approaches the target at run speed, even if the player was walking.
     if (own.act.sendActMsg(ActMsg.MODE_RUN)) this.session.sendBehavior(own.act.report(this.clock.tick()));
-    this.setDestObj(own, targetId, hand?.kind3 === Ik3.YOYO ? attackRangeOf(hand.attackRange) : 0);
+    this.setDestObj(own, targetId, hand?.kind3 === Ik3.YOYO ? attackRangeOf(hand.attackRange, state.adj) : 0);
     this.cmd = { kind: 'melee', targetId, power: 0 };
   }
 
@@ -1052,7 +1056,7 @@ export class AttackLoop {
     if (this.ownIsDead()) return;
     if (this.handKind3() !== Ik3.WAND) return;
     if (this.interruptCast()) return; // Piece 7 M3
-    this.setDestObj(own, targetId, attackRangeOf(AR_WAND));
+    this.setDestObj(own, targetId, attackRangeOf(AR_WAND, this.own()?.adj));
     this.cmd = { kind: 'magic', targetId, power };
   }
 
@@ -1064,10 +1068,11 @@ export class AttackLoop {
   private cmdSetRangeAttack(own: Mover, targetId: number, power: number): void {
     if (own.act.state & ObjSta.ATK_ALL) return;
     if (this.ownIsDead()) return;
-    const bow = this.own()?.equipped.weapon;
+    const state = this.own();
+    const bow = state?.equipped.weapon;
     if (bow?.kind3 !== Ik3.BOW || !this.isBullet(bow)) return;
     if (this.interruptCast()) return; // Piece 7 M3
-    this.setDestObj(own, targetId, attackRangeOf(bow.attackRange));
+    this.setDestObj(own, targetId, attackRangeOf(bow.attackRange, state?.adj));
     this.cmd = { kind: 'range', targetId, power };
   }
 

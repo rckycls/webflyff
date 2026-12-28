@@ -95,7 +95,7 @@ let requestCount = 0;
 const newRequestId = (): string => globalThis.crypto?.randomUUID?.() ?? `r${Date.now().toString(36)}${(++requestCount).toString(36)}`;
 import { AutoPlay } from './autoplay/controller';
 import type { AutoPlayHooks } from './autoplay/controller';
-import { casterHooks } from './autoplay/casterHooks';
+import { casterHooks, paysFor } from './autoplay/casterHooks';
 import { loadSettings, saveSettings } from './autoplay/settings';
 import { countOf, isPotionProp } from './autoplay/potions';
 import { farmBlocked } from './autoplay/zones';
@@ -7134,7 +7134,7 @@ this.follow(world, stage);
       },
       skillCostOk: (skillIndex) => {
         const own = this.own, level = this.autoPlaySkillLevel(skillIndex);
-        return own !== undefined && level !== undefined && own.mp >= level.reqMp && own.fp >= level.reqFp;
+        return own !== undefined && level !== undefined && paysFor(own, level);
       },
       skillCooldownMs: (skillIndex) => this.autoPlaySkillLevel(skillIndex)?.cooldown ?? 0,
       buffs: () => this.world?.self()?.buffs.list(this.world.nowMs()) ?? [],
