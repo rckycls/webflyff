@@ -46,6 +46,8 @@ it('loads the item list from the converted data, without nameless items, with th
     ...Array.from({ length: 10 }, (_, i) => 20730 + i),
     // custom (owner 2026-12-25): and the D and C Class Scrolls of Pet Revival
     20783, 20784,
+    // custom (owner 2026-12-28): and the Scroll of Max Skills
+    20786,
     // custom (owner 2026-12-17): and the Scroll of Unlink
     20800,
     // custom (owner 2026-12-19): and the jet black Vader set, hair and Neko mask
