@@ -644,8 +644,8 @@ export class ItemDirectoryWindow {
       el.className = 'item-dir-src';
       el.setAttribute('role', 'listitem');
       el.dataset.kind = 'craft';
-      const head = this.line(piece ? 'Weekly dungeons, Hard' : 'Craft Accessory (Bozman)', 'item-dir-src-head');
-      const sub = this.line(piece ? "The final boss's chest: 4 to 6 pieces in the aurora chest, 2 to 5 in the others, each a ring, earring or necklace piece at random"
+      const head = this.line(piece ? 'Dungeons, Hard' : 'Craft Accessory (Bozman)', 'item-dir-src-head');
+      const sub = this.line(piece ? "The final boss's chest. Frozen Kebaras and Saint Morning Circus: 4 to 6 pieces in the aurora chest, 2 to 5 in the others. Coral Isle: 1 piece. Each is a ring, earring or necklace piece at random"
         : `10 Aurora ${kind} Pieces and 10 Craft Stones: 50% success (up to 65% for VIPs), then one of the 4 Aurora ${kind.toLowerCase()}s at random`, 'item-dir-src-info');
       el.append(head, sub);
       list.append(el);

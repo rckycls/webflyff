@@ -4,7 +4,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { SUIT_PIERCING, UPGRADE_CHANCES, WEAPON_PIERCING } from '../src/site/facts';
+import { VIP_CORAL_ISLE_RUNS, VIP_DAILY_DUNGEON_RUNS, VIP_WEEKLY_DUNGEON_RUNS } from '@flyffweb/protocol';
+import { FEATURES, SUIT_PIERCING, UPGRADE_CHANCES, WEAPON_PIERCING } from '../src/site/facts';
 import { postIds } from '../src/site/chrome';
 
 const lua = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../Resource/ItemUpgrade.lua');
@@ -25,6 +26,32 @@ describe.skipIf(!existsSync(lua))('the odds the site says', () => {
   it('are the piercing tables\'', () => {
     expect(WEAPON_PIERCING).toEqual(table('tWeaponProb').map((n) => n / 100));
     expect(SUIT_PIERCING).toEqual(table('tSuitProb').map((n) => n / 100));
+  });
+});
+
+// custom (owner 2026-12-28, Coral Isle opens): the site's dungeons and runs are the server's (Resource/RunDungeon.lua)
+const dungeonLua = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../Resource/RunDungeon.lua');
+
+describe.skipIf(!existsSync(dungeonLua))('the dungeons the site says', () => {
+  const blocks = existsSync(dungeonLua)
+    ? readFileSync(dungeonLua, 'latin1').replace(/--(?![{}])[^\n]*/g, '').split(/^(?=AddRunDungeon\()/m).filter((block) => block.startsWith('AddRunDungeon('))
+    : [];
+  const name = (block: string): string => /SetName\(\s*"([^"]+)"/.exec(block)![1]!;
+  const clears = (dungeon: string): number[] =>
+    /SetVipClears\(([^)]*)\)/.exec(blocks.find((block) => name(block) === dungeon)!)![1]!.split(',').map((n) => Number(n.trim()));
+
+  it('are all those players can enter', () => {
+    const open = blocks.filter((block) => !/SetClosed\(\s*true/.test(block)).map(name);
+    expect(open).toContain('Coral Isle');
+    const points = FEATURES[0]!.points.join(' | ');
+    for (const dungeon of open) expect(points).toContain(dungeon);
+  });
+
+  it('have the runs the VIP page gives each level', () => {
+    expect(clears('Dark Ivillis')).toEqual([...VIP_DAILY_DUNGEON_RUNS]);
+    expect(clears('Coral Isle')).toEqual([...VIP_CORAL_ISLE_RUNS]);
+    expect(clears('Frozen Kebaras')).toEqual([...VIP_WEEKLY_DUNGEON_RUNS]);
+    expect(clears('Saint Morning Circus')).toEqual([...VIP_WEEKLY_DUNGEON_RUNS]);
   });
 });
 

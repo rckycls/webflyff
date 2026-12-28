@@ -101,6 +101,8 @@ export function vipAssistMinuteCost(vipLevel: number): number {
  */
 export const VIP_DAILY_DUNGEON_RUNS = Object.freeze([2, 3, 3, 4, 4] as const);
 export const VIP_WEEKLY_DUNGEON_RUNS = Object.freeze([1, 2, 2, 2, 3] as const);
+/** custom (owner 2026-12-28): the runs of Coral Isle, the second daily dungeon, a day, VIP 0 to 4 (its own SetVipClears). */
+export const VIP_CORAL_ISLE_RUNS = Object.freeze([1, 1, 2, 2, 2] as const);
 
 /** custom (owner 2026-12-16, chest peek): closed dungeon chests to look into before the pick (RunDungeon.lua's SetVipChestPeeks). */
 export const VIP_CHEST_PEEKS = Object.freeze([0, 1, 1, 1, 2] as const);

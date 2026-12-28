@@ -20,7 +20,8 @@ const drops = section('drops', 'Drops', 'Where the good things fall', 'One kill 
     card('Giants', 'Every giant can drop a mini copy of itself as a looter pet: 1 in 300 a kill, 84 to collect. Craft Stones and upgrade scrolls drop more from giants too.'),
     card('Azria', 'Tough monsters with 5 times the HP and valuables only, with Sacred Beads in every colour, among them Arcane, Gale, Titan, Assassin, Phantom and Hunter.'),
     card('Bosses', 'Bosses drop the same whatever your level. Razgul and Kheldor drop up to 30 items a kill.'),
-    card('Dark Ivillis', 'The daily dungeon ends with a chest where every item comes already upgraded.'),
+    card('Dark Ivillis', 'This daily dungeon ends with a chest where every item comes already upgraded.'),
+    card('Coral Isle', 'A daily dungeon from level 100: Gold chests can hold level 129 set parts or an Obsidian Stone; Platinum (grade A or better) an Iced Vampire weapon or a raised pet and, on Hard, a Transfer Stone.'),
     card('Weekly dungeons', 'Frozen Kebaras and Saint Morning Circus: Gold chests give level 129 set parts; Platinum (grade A or better) an Iced Vampire weapon or a raised pet.'),
     card('Monsters everywhere', 'Craft Stones, Scrolls of Triple Awakening and Scrolls of Greater Smelting drop from monsters.')));
 

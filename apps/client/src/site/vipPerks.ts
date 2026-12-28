@@ -3,7 +3,8 @@
 // (packages/protocol vipPerks.ts, the World server's VipPerks.h); the Auto Play hours come with the tiers from the site.
 
 import {
-  VIP_CHEST_PEEKS, VIP_CHEST_SHOW_FROM, VIP_DAILY_DUNGEON_RUNS, VIP_SHOP_PERCENT, VIP_STALL_HOURS, VIP_STALL_SLOTS, VIP_WEEKLY_DUNGEON_RUNS,
+  VIP_CHEST_PEEKS, VIP_CHEST_SHOW_FROM, VIP_CORAL_ISLE_RUNS, VIP_DAILY_DUNGEON_RUNS, VIP_SHOP_PERCENT, VIP_STALL_HOURS, VIP_STALL_SLOTS,
+  VIP_WEEKLY_DUNGEON_RUNS,
   vipAssistMinuteCost, vipBagDailyUses, vipDeathExpFactor, vipPetFeedEnergy, vipPetFreeFeedBag, vipPetHungerSlow, vipTeleportCost,
 } from '@flyffweb/protocol';
 
@@ -41,7 +42,7 @@ export function tierPerks(level: number, autoPlayHours: number | null): string[]
 function extraLines(level: 1 | 2 | 3 | 4): string[] {
   const peeks = VIP_CHEST_PEEKS[level], slots = VIP_STALL_SLOTS[level], hours = VIP_STALL_HOURS[level];
   return [
-    `Dark Ivillis ${VIP_DAILY_DUNGEON_RUNS[level]} runs a day, Frozen Kebaras and Saint Morning Circus ${VIP_WEEKLY_DUNGEON_RUNS[level]} runs a week each`,
+    `Dark Ivillis ${VIP_DAILY_DUNGEON_RUNS[level]} runs a day, Coral Isle ${VIP_CORAL_ISLE_RUNS[level]} a day, Frozen Kebaras and Saint Morning Circus ${VIP_WEEKLY_DUNGEON_RUNS[level]} runs a week each`,
     `Look into ${peeks} closed dungeon chest${peeks === 1 ? '' : 's'} before you pick${level >= VIP_CHEST_SHOW_FROM ? ', and see the other chests after' : ''}`,
     `Vendor Stall with ${slots} items, ${hours === 0 ? 'open until you close it' : `open ${hours} h a day`}`,
     'Mounts with no cast time',

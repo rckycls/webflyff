@@ -215,10 +215,10 @@ describe('the window', () => {
     vi.useRealTimers();
   });
 
-  function opened(directory: WebItemDirectory | null | 'fail') {
+  function opened(directory: WebItemDirectory | null | 'fail', items: Map<number, WebItemProp> = ITEMS) {
     vi.useFakeTimers();
     const window = new ItemDirectoryWindow({
-      data: () => data, viewer: () => null,
+      data: () => ({ ...data, itemProps: items }) as GameData, viewer: () => null,
       load: () => (directory === 'fail' ? Promise.reject(new Error('x')) : Promise.resolve(directory)),
     }, art);
     document.body.append(window.element);
@@ -253,6 +253,15 @@ describe('the window', () => {
     expect(el.querySelector('[data-control="WIDC_STATIC1"]')!.textContent).toBe('Gift Box');
     expect(el.querySelectorAll('.item-dir-mon')).toHaveLength(2);
     expect(el.querySelector('.item-dir-page:not([hidden]) .item-dir-note.item-dir-rule')!.textContent).toContain('x10');
+  });
+
+  it('2026-12-28: an Aurora piece names the dungeons whose final boss gives it, Coral Isle with its one piece', async () => {
+    const { el, type, rows } = opened(DIRECTORY, new Map([[20612, prop(20612, 'Aurora Ring Piece')]]));
+    await vi.advanceTimersByTimeAsync(0);
+    await type('aurora');
+    rows()[0]!.click();
+    expect(el.querySelector('.item-dir-src[data-kind="craft"]')!.textContent).toBe('Dungeons, Hard'
+      + "The final boss's chest. Frozen Kebaras and Saint Morning Circus: 4 to 6 pieces in the aurora chest, 2 to 5 in the others. Coral Isle: 1 piece. Each is a ring, earring or necklace piece at random");
   });
 
   it('no match says so; Enter picks the first match', async () => {

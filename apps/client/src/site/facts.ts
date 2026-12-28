@@ -13,7 +13,7 @@ export const RATES: ReadonlyArray<{ value: string; label: string }> = [
 
 /** What a player has without paying (the home page's and the VIP page's lists). */
 export const FREE_PERKS: readonly string[] = [
-  'All jobs up to Master and Hero', 'Every dungeon, including 2 Dark Ivillis runs a day', '14 hours of Auto Play a week',
+  'All jobs up to Master and Hero', 'Every dungeon, including 2 Dark Ivillis runs and 1 Coral Isle run a day', '14 hours of Auto Play a week',
   'Advance Assist, Teleport and Awaken for penya', 'Pets, guilds, housing and trade', 'A reward for voting every day',
 ];
 
@@ -22,9 +22,10 @@ export interface Feature { icon: IconName; title: string; text: string; points: 
 export const FEATURES: readonly Feature[] = [
   {
     icon: 'dungeon', title: 'Dungeons worth running',
-    text: 'A daily dungeon and two weekly ones, every clear graded C to SSS.',
+    text: 'Two daily dungeons and two weekly ones, every clear graded C to SSS.',
     points: [
       'Dark Ivillis every day: Easy (60+), Medium (80+) and Hard (120+)',
+      'Coral Isle every day: Easy (100+), Medium and Hard (120+)',
       'Frozen Kebaras and Saint Morning Circus every week',
       'Chests where the gear comes already upgraded',
       'Rankings of the best 10 grades and times, and a picture of your run to share',
