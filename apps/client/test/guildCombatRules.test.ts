@@ -1,38 +1,62 @@
 // 2026-11-15 (Guild Siege, B3): the rules of Frankie's and Donaris's windows (guildCombat/guildCombatRules.ts).
 import { describe, expect, it } from 'vitest';
 import {
-  GcTid, SIEGE, bidRefusal, defenderRefusal, joinRefusal, lineupAddRefusal, lineupBand, lineupFinishRefusal, ownRank, parseBid, penyaNotice,
-  statusRankRed,
+  BID_MAX, GcTid, SIEGE, bidRefusal, defenderRefusal, joinRefusal, lineupAddRefusal, lineupBand, lineupFinishRefusal, ownRank, parseBid, penyaNotice,
+  perinsText, statusRankRed,
 } from '../src/world/guildCombat/guildCombatRules';
 
+/** More Perins in the bag than any bid takes. */
 const RICH = 2_147_483_647;
 
 describe('bidRefusal (WndGuildCombat1to1.cpp:670-718)', () => {
   it('a guild that has bid must bid more than it has', () => {
-    expect(bidRefusal(200, 200, 100, RICH)).toBe(GcTid.MORE_CURRENT_REQUEST);
-    expect(bidRefusal(150, 200, 100, RICH)).toBe(GcTid.MORE_CURRENT_REQUEST);
-    expect(bidRefusal(201, 200, 100, RICH)).toBeNull();
+    expect(bidRefusal(10, 10, 1, RICH)).toBe(GcTid.MORE_CURRENT_REQUEST);
+    expect(bidRefusal(8, 10, 1, RICH)).toBe(GcTid.MORE_CURRENT_REQUEST);
+    expect(bidRefusal(11, 10, 1, RICH)).toBeNull();
   });
 
   it('a first bid must reach the minimum', () => {
-    expect(bidRefusal(99, 0, 100, RICH)).toBe(GcTid.LIMIT_MIN);
-    expect(bidRefusal(100, 0, 100, RICH)).toBeNull();
-    expect(bidRefusal(0, 0, 100, RICH)).toBe(GcTid.LIMIT_MIN);
+    expect(bidRefusal(4, 0, 5, RICH)).toBe(GcTid.LIMIT_MIN);
+    expect(bidRefusal(5, 0, 5, RICH)).toBeNull();
+    expect(bidRefusal(0, 0, 5, RICH)).toBe(GcTid.LIMIT_MIN);
   });
 
-  // final review, Important 1: the u32 on the wire would wrap a bid over 2^32, and the server drops one over INT_MAX
-  it('a bid over INT_MAX is refused with the siege\'s not-enough-penya text (eveschool.cpp:853-881)', () => {
-    expect(bidRefusal(5_000_000_000, 0, 100_000_000, RICH)).toBe(GcTid.REQUEST_NOTPENYA);
-    expect(bidRefusal(2_147_483_648, 0, 100_000_000, RICH)).toBe(GcTid.REQUEST_NOTPENYA);
-    expect(bidRefusal(4_000_000_000, 2_000_000_000, 100_000_000, 2_000_000_000)).toBe(GcTid.REQUEST_NOTPENYA);
+  // 2026-12-28 (owner): a bid is a count of Perins, 1 at least, with no limit but the bag's Perins
+  it('the minimum is 1 Perin', () => {
+    expect(SIEGE.minBid).toBe(1);
+    expect(bidRefusal(0, 0, SIEGE.minBid, RICH)).toBe(GcTid.LIMIT_MIN);
+    expect(bidRefusal(1, 0, SIEGE.minBid, 1)).toBeNull();
   });
 
-  it('a bid over the own penya and the own current bid is refused; INT_MAX itself is fine when affordable', () => {
-    expect(bidRefusal(300, 100, 50, 199)).toBe(GcTid.REQUEST_NOTPENYA);
-    expect(bidRefusal(299, 100, 50, 199)).toBeNull();
-    expect(bidRefusal(150_000_000, 0, 100_000_000, 149_999_999)).toBe(GcTid.REQUEST_NOTPENYA);
-    expect(bidRefusal(2_147_483_647, 0, 100_000_000, 2_147_483_647)).toBeNull();
-    expect(bidRefusal(2_147_483_647, 1_000_000_000, 100_000_000, 1_147_483_647)).toBeNull();
+  it('there is no bid limit: 22 or 5,000 Perins pass when the bag holds them; only a number the server cannot read is refused', () => {
+    expect(BID_MAX).toBe(2_147_483_647);
+    expect(bidRefusal(22, 0, 1, RICH)).toBeNull();
+    expect(bidRefusal(22, 20, 1, 2)).toBeNull();
+    expect(bidRefusal(5_000, 0, 1, 5_000)).toBeNull();
+    expect(bidRefusal(5_000, 0, 1, 4_999)).toBe(GcTid.REQUEST_NOTPENYA);
+    expect(bidRefusal(5_000_000_000, 0, 1, RICH)).toBe(GcTid.REQUEST_NOTPENYA);
+  });
+
+  it('a bid that needs more Perins than the bag holds is refused', () => {
+    expect(bidRefusal(3, 0, 1, 2)).toBe(GcTid.REQUEST_NOTPENYA);
+    expect(bidRefusal(3, 0, 1, 3)).toBeNull();
+    expect(bidRefusal(1, 0, 1, 0)).toBe(GcTid.REQUEST_NOTPENYA);
+  });
+
+  it('raising a bid needs only the difference in Perins', () => {
+    expect(bidRefusal(10, 7, 1, 3)).toBeNull();
+    expect(bidRefusal(10, 7, 1, 2)).toBe(GcTid.REQUEST_NOTPENYA);
+    expect(bidRefusal(21, 20, 1, 1)).toBeNull();
+    expect(bidRefusal(21, 20, 1, 0)).toBe(GcTid.REQUEST_NOTPENYA);
+  });
+});
+
+describe('perinsText (2026-12-28, the bid as the windows write it)', () => {
+  it('says Perin for one and Perins for the rest', () => {
+    expect(perinsText(1)).toBe('1 Perin');
+    expect(perinsText(3)).toBe('3 Perins');
+    expect(perinsText(21)).toBe('21 Perins');
+    expect(perinsText(0)).toBe('0 Perins');
   });
 });
 

@@ -6,14 +6,14 @@
 //   WIDC_STATIC2           the count-down to the next siege (the owner's short duration, formatDuration: "1h2m"), redrawn every frame (:16540-16560, :16577-16587)
 //   WIDC_LISTBOX1          one row per applying guild, "No.%.2d\t\t%s" in bid order (:16531-16538)
 //   WIDC_STATIC5           the own place, red past the guilds that fight (:16562-16575)
-//   WIDC_STATIC6           the own bid
+//   WIDC_STATIC6           the own bid; 2026-12-28 (owner): in Perins, "3 Perins"
 //   WIDC_BUTTON1           closes and asks for the offer window; WIDC_BUTTON2 asks for the status again (:16503-16526)
 
 import type { UiArt } from '../art';
 import { ResWindow } from '../resWindow';
 import type { ResLayout } from '../resWindow';
 import { formatDuration } from '../duration';
-import { ownRank, statusRankRed } from '../../guildCombat/guildCombatRules';
+import { ownRank, perinsText, statusRankRed } from '../../guildCombat/guildCombatRules';
 
 const EDIT = 'WndEditTile00.tga';
 
@@ -92,7 +92,7 @@ export class StatusWindow {
     const place = this.window.control('WIDC_STATIC5');
     place.textContent = rank === 0 ? '' : String(rank);
     place.style.color = statusRankRed(rank) ? '#ff0000' : '';
-    this.window.setText('WIDC_STATIC6', data.ownBid === 0 ? '' : data.ownBid.toLocaleString('en-US'));
+    this.window.setText('WIDC_STATIC6', data.ownBid === 0 ? '' : perinsText(data.ownBid));
     this.tick(now);
     if (!this.window.isOpen) this.window.open();
   }

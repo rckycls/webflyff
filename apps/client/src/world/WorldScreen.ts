@@ -79,7 +79,7 @@ import { QuizIcon } from './quiz/quizIcon'; // custom (owner 2026-11-28): the Qu
 import { HideSeekIcon } from './hideSeek/hideSeekIcon'; // custom (owner 2026-12-07): Hide and Seek's badge
 import { hideSeekBadgeText, hideSeekRulesTitle } from './hideSeek/hideSeekBadge';
 import { XmasWindow } from './xmas/xmasWindow'; // custom (owner 2026-12-12/13): the Christmas exchange
-import { CasesWindow } from './cases/casesWindow'; // custom (owner 2026-12-19): case opening
+import { CasesWindow, PERIN_ITEM } from './cases/casesWindow'; // custom (owner 2026-12-19): case opening
 import { GmPanelWindow } from './gm/gmPanelWindow'; // custom (owner 2026-12-23): the GM Panel
 import { isMonsterAi, seesGmPanel } from './gm/gmPanelRules';
 import { VipDropsWindow } from './vipDrops/vipDropsWindow'; // custom (owner 2026-12-23): VIP Drops
@@ -3870,6 +3870,7 @@ export class WorldScreen {
       jobs: () => this.data?.jobs ?? {},
       save: (filename, text) => saveTextFile(doc, filename, text),
       ownGold: () => this.own?.gold ?? 0,
+      ownPerins: () => countOf(this.own?.inventory ?? null, PERIN_ITEM), // 2026-12-28 (owner): a siege bid is paid in Perins
       now: () => performance.now(),
     }, this.guildCombatBook, this.hudArt!, doc);
     // 2026-11-15 (B5): the arena's HUD, drawn from the book and the session's arena state (hud/guildCombat/arenaHud.ts)

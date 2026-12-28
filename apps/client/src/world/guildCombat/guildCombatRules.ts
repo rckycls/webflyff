@@ -16,10 +16,10 @@ export const GcState = {
 /** `m_nGuildCombatState` of a mover: 1 fighting (`DPClient.cpp:2043`), 2 waiting or entered as an observer. */
 export const MoverGcState = { NONE: 0, FIGHTING: 1, WAITING: 2 } as const;
 
-/** The siege's rules as the owner set them (plan, Global Constraints). */
+/** The siege's rules as the owner set them (plan, Global Constraints). 2026-12-28 (owner): a bid is in Perins, 1 at least. */
 export const SIEGE = {
   maxGuilds: 12, minGuilds: 3, maxJoinMembers: 10, maxWarPlayers: 5, lives: 6, guildLevel: 50, fighterLevel: 30,
-  minBid: 100_000_000, openTimes: ['06:52', '18:52'], worldId: 202,
+  minBid: 1, openTimes: ['06:52', '18:52'], worldId: 202,
 } as const;
 
 export type Trophy = 'winner' | 'best';
@@ -51,7 +51,8 @@ export const GcTid = {
   REQUESTEND: 2967,
   /**
    * TID_GAME_GUILDCOMBAT_REQUEST_NOTPENYA "You can apply to the guild siege if you have the required Penya.": the world
-   * server's answer to a bid the master cannot pay (`GuildCombatRequest`, eveschool.cpp:877-882).
+   * server's answer to a bid the master cannot pay (`GuildCombatRequest`, eveschool.cpp:877-882). 2026-12-28 (owner): a
+   * bid is in Perins; this text and the two above say Penya for as long as the text table (data/texts.json) does.
    */
   REQUEST_NOTPENYA: 2972,
   JACKPOT: 2943, JACKPOT_CANCEL: 2944, JACKPOT_LIMIT1: 2941, JACKPOT_LIMIT2: 2942, WINNER_NOT_GUILD: 2962,
@@ -62,21 +63,47 @@ export const GcTid = {
   OFFER_INFO: 3013, SELECTION_MAX: 3014,
 } as const;
 
-/** The highest bid the world server takes (`if( dwPenya > INT_MAX ) return;`, eveschool.cpp:853-855). */
-const BID_MAX = 2_147_483_647;
+/**
+ * The highest number the world server reads as a bid (`if( dwPenya > INT_MAX ) return;`). 2026-12-28 (owner): a bid is a
+ * count of Perins (II_SYS_SYS_SCR_PERIN) with no limit of its own: the bag's Perins are the limit.
+ */
+export const BID_MAX = 2_147_483_647;
 
 /**
  * The refusal of an offer (`CWndGuildCombat1to1Offer::OnChildNotify`, `WndGuildCombat1to1.cpp:670-718`): a guild that has
  * bid must bid more than it has; one that has not must bid the minimum. null: the bid is fine (the confirm box follows).
  * 2026-11-15 (final review): then the server's own checks, which Neuz leaves to it, so that the box never asks about a bid
- * the wire's u32 would wrap or the server would drop: over INT_MAX, or more than the own penya adds to the own bid
- * (eveschool.cpp:853-882), the server's not-enough-penya text.
+ * the server would drop: over the highest bid, or more than the bag's Perins add to the own bid (the server takes
+ * `bid - ownBid` Perins from the bag), the server's cannot-pay text. 2026-12-28 (owner): every number is in Perins.
  */
-export function bidRefusal(bid: number, ownBid: number, minBid: number, ownGold: number): number | null {
+export function bidRefusal(bid: number, ownBid: number, minBid: number, ownPerins: number): number | null {
   if (ownBid !== 0 && bid <= ownBid) return GcTid.MORE_CURRENT_REQUEST;
   if (ownBid === 0 && bid < minBid) return GcTid.LIMIT_MIN;
-  if (bid > BID_MAX || bid - ownBid > ownGold) return GcTid.REQUEST_NOTPENYA;
+  if (bid > BID_MAX || bid - ownBid > ownPerins) return GcTid.REQUEST_NOTPENYA;
   return null;
+}
+
+/**
+ * 2026-12-28 (owner): why a bid is refused, in the siege's own words (the text table's texts for these say Penya), or
+ * null. The words follow the world server's (textClient 1238-1240).
+ */
+export function bidRefusalText(bid: number, ownBid: number, minBid: number, ownPerins: number): string | null {
+  switch (bidRefusal(bid, ownBid, minBid, ownPerins)) {
+    case null: return null;
+    case GcTid.MORE_CURRENT_REQUEST: return `Bid more than your current ${perinsText(ownBid)}.`;
+    case GcTid.LIMIT_MIN: return `A siege bid is at least ${perinsText(minBid)}.`;
+    default: return 'You do not have enough Perins in your bag for this bid.';
+  }
+}
+
+/** 2026-12-28 (owner): the question before a bid is sent: a first bid, or what a raise adds (the server takes the difference). */
+export function bidQuestion(bid: number, ownBid: number): string {
+  return ownBid === 0 ? `Bid ${perinsText(bid)} for the Guild Siege?` : `Your bid is ${perinsText(ownBid)}. Add ${perinsText(bid - ownBid)}?`;
+}
+
+/** 2026-12-28 (owner): a bid as the windows write it, "1 Perin", "3 Perins". */
+export function perinsText(count: number): string {
+  return `${count.toLocaleString('en-US')} ${count === 1 ? 'Perin' : 'Perins'}`;
 }
 
 /** The offer's field as a number: its digits, commas and any other marks skipped ("1,000,000" is 1000000); none is 0. */

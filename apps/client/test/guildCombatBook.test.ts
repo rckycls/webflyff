@@ -82,7 +82,7 @@ describe('SIEGE', () => {
   it('holds the plan\'s values', () => {
     expect(SIEGE).toEqual({
       maxGuilds: 12, minGuilds: 3, maxJoinMembers: 10, maxWarPlayers: 5, lives: 6, guildLevel: 50, fighterLevel: 30,
-      minBid: 100_000_000, openTimes: ['06:52', '18:52'], worldId: 202,
+      minBid: 1, openTimes: ['06:52', '18:52'], worldId: 202,
     });
   });
 });

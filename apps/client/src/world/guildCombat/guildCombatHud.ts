@@ -34,7 +34,7 @@ import { SiegeRankingCache } from './siegeWebApi';
 import { StatusWindow } from '../hud/guildCombat/statusWindow';
 import type { GuildCombatBook, GuildCombatEvent } from './guildCombatBook';
 import { BOARD_OF_ENTRY } from './boardTexts';
-import { GcState, GcTid, bidRefusal, joinRefusal, penyaNotice } from './guildCombatRules';
+import { BID_MAX, GcState, GcTid, bidQuestion, bidRefusalText, joinRefusal, penyaNotice } from './guildCombatRules';
 
 /** What the siege HUD needs of the screen. */
 export interface GuildCombatHost {
@@ -55,6 +55,8 @@ export interface GuildCombatHost {
   guildMembers(): LineupPerson[];
   /** The own penya (`GetGold`). */
   ownGold(): number;
+  /** 2026-12-28 (owner): the Perins in the own bag, over every stack (II_SYS_SYS_SCR_PERIN): what a bid is paid in. */
+  ownPerins(): number;
   /** A player's name, '' while unknown (the player data asks for it once, `SendQueryPlayerData`). */
   nameOf(playerId: number): string;
   /** The own character's name (the own mover's, else the character list's): known from the start, unlike `nameOf`'s. */
@@ -105,8 +107,9 @@ export class GuildCombatHud {
     const title = (tid: string, fallback: string): string => host.text(tid) || fallback;
     this.apply = new ApplyWindow(title('TID_GAME_GUILDCOMBAT_OFFER', TITLES.offer), art, doc);
     this.apply.onAccept = (fee) => this.accept(fee);
-    // 2026-11-16 (owner): the phone's number pad, as the bank's and the mail's amounts (`padField`): the own bid and the own penya at most (`bidRefusal`)
-    this.apply.maxFee = () => Math.min(0x7fffffff, this.offer.ownBid + this.host.ownGold());
+    // 2026-11-16 (owner): the phone's number pad, as the bank's and the mail's amounts (`padField`): the own bid and the
+    // bag's Perins at most, and the highest bid (`bidRefusal`; 2026-12-28: a bid is in Perins)
+    this.apply.maxFee = () => Math.min(BID_MAX, this.offer.ownBid + this.host.ownPerins());
     this.status = new StatusWindow(title('TID_GAME_GUILDCOMBAT_OFFERSTATE', TITLES.state), art, doc);
     this.status.onApply = () => this.send(encodeGcWindow());
     this.status.onRefresh = () => this.send(encodeGcStatus());
@@ -279,13 +282,12 @@ export class GuildCombatHud {
     return false;
   }
 
-  /** The offer's Accept (`WndGuildCombat1to1.cpp:670-718`, and the server's INT_MAX and penya checks: `bidRefusal`). */
+  /** The offer's Accept (`WndGuildCombat1to1.cpp:670-718`, and the server's highest-bid and Perin checks: `bidRefusal`). */
   private accept(fee: number): void {
-    const refusal = bidRefusal(fee, this.offer.ownBid, this.offer.minBid, this.host.ownGold());
-    if (refusal !== null) { this.host.box(this.host.textById(refusal)); return; }
-    const old = this.offer.ownBid;
-    const question = formatText(this.host.textById(GcTid.MORE_REQUEST), old === 0 ? [0, fee] : [old, fee - old]);
-    this.host.box(question, () => {
+    // 2026-12-28 (owner): the siege's own words, in Perins (the text table's say Penya)
+    const refusal = bidRefusalText(fee, this.offer.ownBid, this.offer.minBid, this.host.ownPerins());
+    if (refusal !== null) { this.host.box(refusal); return; }
+    this.host.box(bidQuestion(fee, this.offer.ownBid), () => {
       this.send(encodeGcApply(fee));
       this.apply.close();
     });

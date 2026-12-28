@@ -79,8 +79,11 @@ async function phoneChecks(page: Page, window: Locator): Promise<void> {
 }
 
 test('Frankie: Apply, Status, walking away and the boards', async ({ page }, info) => {
-  // the penya for the minimum bid: a bid over the own penya is refused before the confirm box (final review, Important 1)
-  const script = worldWith('MaFl_GuildWar', { ...self, player: { ...SELF_PLAYER, own: { ...newVagrantOwn(), gold: 150_000_000 } } });
+  // the Perins for the minimum bid: a bid over the bag's Perins is refused before the confirm box (final review, Important 1;
+  // 2026-12-28, owner: a bid is paid in Perins, II_SYS_SYS_SCR_PERIN 26456, and no more in penya)
+  const own = newVagrantOwn();
+  own.inventory = [...(own.inventory ?? []), { objectId: 3, itemId: 26456, count: 2 }];
+  const script = worldWith('MaFl_GuildWar', { ...self, player: { ...SELF_PLAYER, own } });
   const gateway = await playGateway(page, script);
   await enterFlaris(page);
   const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
@@ -89,11 +92,11 @@ test('Frankie: Apply, Status, walking away and the boards', async ({ page }, inf
   await chooseEntry(page, gateway, 26);
   await expect.poll(() => sentOf(gateway, GuildCombatPacketType.IN).length).toBe(1);
   expect(sentOf(gateway, GuildCombatPacketType.IN)[0]!.body.readUInt8(8)).toBe(1);
-  answer(gateway, script, { sub: 'inWindow', totalPrize: 0, ownBid: 0, minBid: 100_000_000 });
+  answer(gateway, script, { sub: 'inWindow', totalPrize: 0, ownBid: 0, minBid: 1 });
   const apply = page.locator('.hud-gc-apply');
   await expect(apply).toBeVisible(ON_FRAMES);
   await expect(apply.locator('.hud-window-title')).toHaveText('Guild Siege - Apply');
-  await expect(apply.getByLabel('Current application fee')).toHaveValue('100000000');
+  await expect(apply.getByLabel('Current application fee in Perins')).toHaveValue('1');
   if (!isPhone()) {
     const at = (await apply.boundingBox())!;
     expect([Math.round(at.width), Math.round(at.height)]).toEqual([304, 272]);
@@ -102,11 +105,11 @@ test('Frankie: Apply, Status, walking away and the boards', async ({ page }, inf
   await phoneChecks(page, apply);
   await shot('apply');
   await press(apply.getByRole('button', { name: 'Accept' }));
-  await expect(box(page)).toContainText('Do you wish to add 100000000 Penya?');
+  await expect(box(page)).toContainText('Bid 1 Perin for the Guild Siege?'); // 2026-12-28 (owner): the siege's own words
   await press(page.locator('.hud-message:visible [data-button="ok"]'));
   await expect.poll(() => sentOf(gateway, GuildCombatPacketType.IN).length).toBe(2);
   const app = sentOf(gateway, GuildCombatPacketType.IN)[1]!.body;
-  expect([app.readUInt8(8), app.readUInt32LE(9)]).toEqual([2, 100_000_000]);
+  expect([app.readUInt8(8), app.readUInt32LE(9)]).toEqual([2, 1]);
   await expect(apply).toBeHidden();
 
   // Status: GC_REQUEST_STATUS; the list, the count-down that runs

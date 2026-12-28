@@ -26,16 +26,16 @@ const BY_ID: Record<number, string> = {
   [GcTid.REQUEST_NOTPENYA]: 'You can apply to the guild siege if you have the required Penya.',
 };
 
-interface Made { hud: GuildCombatHud; book: GuildCombatBook; sent: Uint8Array[]; boxes: Array<{ text: string; ok?: () => void }>; host: GuildCombatHost; state: { master: boolean; vagrant: boolean; now: number; gold: number } }
+interface Made { hud: GuildCombatHud; book: GuildCombatBook; sent: Uint8Array[]; boxes: Array<{ text: string; ok?: () => void }>; host: GuildCombatHost; state: { master: boolean; vagrant: boolean; now: number; gold: number; perins: number } }
 
 function make(extra: Partial<GuildCombatHost> = {}): Made {
   const sent: Uint8Array[] = [];
   const boxes: Made['boxes'] = [];
-  const state = { master: true, vagrant: false, now: 1000, gold: 2_000_000_000 };
+  const state = { master: true, vagrant: false, now: 1000, gold: 2_000_000_000, perins: 100 };
   const host: GuildCombatHost = {
     send: (bytes) => sent.push(bytes), text: (tid) => TEXTS[tid] ?? '', textById: (id) => BY_ID[id] ?? '',
     box: (text, ok) => boxes.push({ text, ok }), ownIsVagrant: () => state.vagrant, ownGuildName: () => 'Bravo',
-    ownIsGuildMaster: () => state.master, guildMembers: () => [], ownGold: () => state.gold, now: () => state.now,
+    ownIsGuildMaster: () => state.master, guildMembers: () => [], ownGold: () => state.gold, ownPerins: () => state.perins, now: () => state.now,
     nameOf: () => '', ownName: () => 'Rocky', guildName: () => '', guildMasterId: () => 0, ownPlayerId: () => 1, ownGuildId: () => 0, jobs: () => ({}),
     save: () => {}, ...extra,
   };
@@ -92,19 +92,21 @@ describe('the menu entries', () => {
 });
 
 describe('Apply (GC_IN_WINDOW)', () => {
+  // 2026-12-28 (owner): a bid is a count of Perins, with no limit but the bag's; the bid boxes are the siege's own words (the text table's say Penya)
   const open = (ownBid: number, minBid: number): void => feed(h, message({ sub: 'inWindow', totalPrize: 0, ownBid, minBid }));
 
   it('opens the 304x272 window with the minimum bid filled', () => {
-    open(0, 100_000_000);
+    open(0, 1);
     expect(h.hud.apply.isOpen).toBe(true);
     expect((h.hud.apply.element as HTMLElement).style.width).toBe('304px');
     expect((h.hud.apply.element as HTMLElement).style.height).toBe('272px');
-    expect((h.hud.apply.window.input('WIDC_EDIT1')).value).toBe('100000000');
+    expect((h.hud.apply.window.input('WIDC_EDIT1')).value).toBe('1');
+    expect(h.hud.apply.element.querySelector('[data-control="WIDC_STATIC2"]')!.textContent).toBe('Fee in Perins.');
   });
 
   it('a guild that has bid sees its own bid', () => {
-    open(250_000_000, 100_000_000);
-    expect(h.hud.apply.window.input('WIDC_EDIT1').value).toBe('250000000');
+    open(5, 1);
+    expect(h.hud.apply.window.input('WIDC_EDIT1').value).toBe('5');
   });
 
   it('while the siege is not closed it says so and opens nothing', () => {
@@ -115,65 +117,90 @@ describe('Apply (GC_IN_WINDOW)', () => {
   });
 
   it('OK in the confirm box sends GC_IN_APP and closes the window', () => {
-    open(0, 100_000_000);
+    open(0, 1);
     click(h.hud.apply.element, 'WIDC_ACCEPT');
-    expect(h.boxes.at(-1)!.text).toBe('You have applied with 0 Penya. Do you wish to add 100000000 Penya?');
+    expect(h.boxes.at(-1)!.text).toBe('Bid 1 Perin for the Guild Siege?');
     expect(h.sent).toHaveLength(0);
     h.boxes.at(-1)!.ok!();
-    expect(h.sent).toEqual([encodeGcApply(100_000_000)]);
+    expect(h.sent).toEqual([encodeGcApply(1)]);
     expect(h.hud.apply.isOpen).toBe(false);
   });
 
   it('refuses a bid under the minimum, and a raise that is not more (no packet)', () => {
-    open(0, 100_000_000);
-    h.hud.apply.window.input('WIDC_EDIT1').value = '5';
+    open(0, 1);
+    h.hud.apply.window.input('WIDC_EDIT1').value = '0';
     click(h.hud.apply.element, 'WIDC_ACCEPT');
-    expect(h.boxes.at(-1)).toEqual({ text: 'Apply with the minimum Application Fee or higher.', ok: undefined });
+    expect(h.boxes.at(-1)).toEqual({ text: 'A siege bid is at least 1 Perin.', ok: undefined });
     h.hud.apply.close();
-    open(300_000_000, 100_000_000);
-    h.hud.apply.window.input('WIDC_EDIT1').value = '300000000';
+    open(7, 1);
+    h.hud.apply.window.input('WIDC_EDIT1').value = '7';
     click(h.hud.apply.element, 'WIDC_ACCEPT');
-    expect(h.boxes.at(-1)!.text).toBe('You require more Penya to apply.');
-    h.hud.apply.window.input('WIDC_EDIT1').value = '350000000';
+    expect(h.boxes.at(-1)!.text).toBe('Bid more than your current 7 Perins.');
+    h.hud.apply.window.input('WIDC_EDIT1').value = '9';
     click(h.hud.apply.element, 'WIDC_ACCEPT');
-    expect(h.boxes.at(-1)!.text).toBe('You have applied with 300000000 Penya. Do you wish to add 50000000 Penya?');
+    expect(h.boxes.at(-1)!.text).toBe('Your bid is 7 Perins. Add 2 Perins?');
     expect(h.sent).toHaveLength(0);
   });
 
-  // final review, Important 1: what the box asks is what is sent; a bid the u32 would wrap, or the master cannot pay, is refused
+  // final review, Important 1: what the box asks is what is sent; a bid over the highest, or one the master cannot pay, is refused
   const type = (value: string): void => { h.hud.apply.window.input('WIDC_EDIT1').value = value; click(h.hud.apply.element, 'WIDC_ACCEPT'); };
-  const NOT_PENYA = { text: 'You can apply to the guild siege if you have the required Penya.', ok: undefined };
+  const NO_PERINS = { text: 'You do not have enough Perins in your bag for this bid.', ok: undefined };
 
   it('reads a bid typed with commas as the whole number', () => {
-    open(0, 100_000_000);
-    type('150,000,000');
-    expect(h.boxes.at(-1)!.text).toBe('You have applied with 0 Penya. Do you wish to add 150000000 Penya?');
+    open(0, 1);
+    type('1,2');
+    expect(h.boxes.at(-1)!.text).toBe('Bid 12 Perins for the Guild Siege?');
     h.boxes.at(-1)!.ok!();
-    expect(h.sent).toEqual([encodeGcApply(150_000_000)]);
+    expect(h.sent).toEqual([encodeGcApply(12)]);
   });
 
-  it('refuses 5,000,000,000 (over INT_MAX) and a bid over the own penya and bid: the box, no confirm, no packet', () => {
-    open(0, 100_000_000);
+  it('refuses a bid over the bag\'s Perins and the own bid: the box, no confirm, no packet', () => {
+    open(0, 1);
+    type('101');
+    expect(h.boxes.at(-1)).toEqual(NO_PERINS);
     type('5,000,000,000');
-    expect(h.boxes.at(-1)).toEqual(NOT_PENYA);
-    type('5000000000');
-    expect(h.boxes.at(-1)).toEqual(NOT_PENYA);
+    expect(h.boxes.at(-1)).toEqual(NO_PERINS);
     h.hud.apply.close();
-    h.state.gold = 49_999_999;
-    open(300_000_000, 100_000_000);
-    type('350000000');
-    expect(h.boxes.at(-1)).toEqual(NOT_PENYA);
-    type('349999999');
-    expect(h.boxes.at(-1)!.text).toBe('You have applied with 300000000 Penya. Do you wish to add 49999999 Penya?');
+    h.state.perins = 2;
+    open(7, 1);
+    type('10');
+    expect(h.boxes.at(-1)).toEqual(NO_PERINS);
+    type('9');
+    expect(h.boxes.at(-1)!.text).toBe('Your bid is 7 Perins. Add 2 Perins?');
     expect(h.sent).toHaveLength(0);
   });
 
-  it('INT_MAX itself is asked and sent when the master has it', () => {
-    h.state.gold = 2_147_483_647;
-    open(0, 100_000_000);
-    type('2147483647');
+  it('there is no bid limit: 5,000 Perins are asked and sent when the master has them', () => {
+    h.state.perins = 5000;
+    open(0, 1);
+    type('5000');
+    expect(h.boxes.at(-1)!.text).toBe('Bid 5,000 Perins for the Guild Siege?');
     h.boxes.at(-1)!.ok!();
-    expect(h.sent).toEqual([encodeGcApply(2_147_483_647)]);
+    expect(h.sent).toEqual([encodeGcApply(5000)]);
+  });
+
+  it('is paid from the bag\'s Perins, not the penya: no Perin refuses 1, no penya does not', () => {
+    h.state.perins = 0;
+    open(0, 1);
+    type('1');
+    expect(h.boxes.at(-1)).toEqual(NO_PERINS);
+    h.state.perins = 5;
+    h.state.gold = 0;
+    type('5');
+    expect(h.boxes.at(-1)!.text).toBe('Bid 5 Perins for the Guild Siege?');
+    expect(h.sent).toHaveLength(0);
+  });
+
+  it('the number pad takes the own bid and the bag\'s Perins at most', () => {
+    open(0, 1);
+    expect(h.hud.apply.maxFee()).toBe(100);
+    h.state.perins = 3;
+    expect(h.hud.apply.maxFee()).toBe(3);
+    h.hud.apply.close();
+    open(7, 1);
+    expect(h.hud.apply.maxFee()).toBe(10);
+    h.state.perins = 0;
+    expect(h.hud.apply.maxFee()).toBe(7);
   });
 });
 
@@ -221,13 +248,13 @@ describe('the Siege Ranking window (final review, Minors 1, 3 and 5)', () => {
 
 describe('Status (GC_REQUEST_STATUS)', () => {
   it('lists the guilds in bid order, the own place and the count-down', () => {
-    feed(h, message({ sub: 'requestStatus', secondsToNext: 3725, prize: 0, guildNames: ['Alpha', 'Bravo', 'Charlie'], ownBid: 150_000_000 }));
+    feed(h, message({ sub: 'requestStatus', secondsToNext: 3725, prize: 0, guildNames: ['Alpha', 'Bravo', 'Charlie'], ownBid: 3 }));
     const win = h.hud.status.element;
     expect(h.hud.status.isOpen).toBe(true);
     const rows = [...win.querySelectorAll('[role="option"]')].map((row) => row.textContent);
     expect(rows).toEqual(['No.01Alpha', 'No.02Bravo', 'No.03Charlie']);
     expect(win.querySelector('[data-control="WIDC_STATIC5"]')!.textContent).toBe('2');
-    expect(win.querySelector('[data-control="WIDC_STATIC6"]')!.textContent).toBe('150,000,000');
+    expect(win.querySelector('[data-control="WIDC_STATIC6"]')!.textContent).toBe('3 Perins'); // 2026-12-28 (owner): the bid in Perins
     expect(win.querySelector('[data-control="WIDC_STATIC2"]')!.textContent).toBe('1h2m');
     h.state.now += 125_000;
     h.hud.step(h.state.now);
@@ -237,6 +264,7 @@ describe('Status (GC_REQUEST_STATUS)', () => {
   it('the own place is red past the 12th', () => {
     const names = Array.from({ length: 12 }, (_, i) => `G${i}`);
     feed(h, message({ sub: 'requestStatus', secondsToNext: 10, prize: 0, guildNames: [...names, 'Bravo'], ownBid: 1 }));
+    expect(h.hud.status.element.querySelector('[data-control="WIDC_STATIC6"]')!.textContent).toBe('1 Perin');
     expect(h.hud.status.element.querySelector<HTMLElement>('[data-control="WIDC_STATIC5"] .hud-res-static-text')!.style.color).toBe('rgb(255, 0, 0)');
   });
 
