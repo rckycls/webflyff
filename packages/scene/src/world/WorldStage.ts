@@ -11,6 +11,9 @@
 // Intensity pi undoes three's 1 / pi Lambert factor, so a light of level 1 gives the texture as it is, as in D3D.
 // custom (owner 2026-12-08): `lightScale` dims that light and the sky and fog colour together (`dimLight`), for a world
 // the game draws darker than its map (Dark Ivillis).
+// custom (owner 2026-12-30): `setDayNight` changes the light, the sky and the fog colour of an open stage to a time of
+// day (`hourLight`, `hourTint`), and back to what the stage opened with. The stage does not pick the worlds that get
+// it; the game client does.
 //
 // The sky and the fog are the manifest's `bgColor`, a D3DCOLOR (0xAARRGGBB), and the fog is linear from `fog.start` to
 // `fog.end`; nothing past the fog's end can be seen, so the camera's far plane is there.
@@ -37,7 +40,9 @@ import { TerrainLighting } from './TerrainTile';
 import { CollisionShapes } from './collision';
 import { tileLand } from './ground';
 import type { Ground } from './ground';
-import { d3dColor, dimLight, lightFactor, stageLight } from './lighting';
+import type { DayTime } from './dayNight';
+import { d3dColor, dimLight, hourLight, hourTint, lightFactor, stageLight } from './lighting';
+import type { WorldLightRgb } from './lighting';
 import { ObjectPool } from './objects';
 import { TileStreamer } from './tileStreamer';
 import { WaterSurfaces } from './water';
@@ -115,8 +120,13 @@ export class WorldStage {
   readonly scene = new Scene();
   readonly camera: PerspectiveCamera;
   private readonly renderer: WebGLRenderer;
+  /** The terrain's light, shared by every tile of the stage. */
+  readonly lighting = new TerrainLighting();
   private readonly ambient: AmbientLight;
   private readonly sun: DirectionalLight;
+  /** Custom (owner 2026-12-30): the light and the sky colour (red, green, blue as D3D stores them) the stage opened with. */
+  private readonly openLight: WorldLightRgb;
+  private readonly openSky: readonly [number, number, number];
   private readonly pool: ObjectPool;
   private readonly shapes: CollisionShapes;
   private readonly streamer: TileStreamer;
@@ -170,12 +180,14 @@ export class WorldStage {
     this.camera.updateProjectionMatrix();
 
     const [skyRed, skyGreen, skyBlue] = d3dColor(manifest.bgColor);
-    const sky = new Color().setRGB(skyRed * lightScale, skyGreen * lightScale, skyBlue * lightScale, SRGBColorSpace);
+    this.openSky = [skyRed * lightScale, skyGreen * lightScale, skyBlue * lightScale];
+    const sky = new Color().setRGB(...this.openSky, SRGBColorSpace);
     this.scene.background = sky;
     this.scene.fog = new Fog(sky, manifest.fog.start, manifest.fog.end);
 
     const light = dimLight(stageLight(manifest, indoorLight), lightScale);
-    const lighting = new TerrainLighting();
+    this.openLight = light;
+    const lighting = this.lighting;
     lighting.ambient.set(...light.ambient);
     lighting.sunColor.set(...light.sunColor);
     lighting.sunDirection.set(...light.sunDirection);
@@ -309,6 +321,25 @@ export class WorldStage {
    */
   restore(): Promise<void> {
     return this.streamer.restore();
+  }
+
+  /**
+   * Custom (owner 2026-12-30): the stage at `time` of day: the light of that hour (`hourLight`) on the terrain and the
+   * models, and the sky and fog colour the stage opened with times that hour's share (`hourTint`). `null` puts back what
+   * the stage opened with. Each call sets everything from the opening values, so the last one wins whatever came before.
+   * The sun's direction never changes. For an outdoor stage in the plain noon light; the caller picks the worlds.
+   */
+  setDayNight(time: DayTime | null): void {
+    const light = time === null ? this.openLight : hourLight(time);
+    const tint = time === null ? [1, 1, 1] as const : hourTint(time);
+    this.lighting.ambient.set(...light.ambient);
+    this.lighting.sunColor.set(...light.sunColor);
+    this.ambient.color.setRGB(...light.ambient, SRGBColorSpace);
+    this.sun.color.setRGB(...light.sunColor, SRGBColorSpace);
+    const [red, green, blue] = this.openSky;
+    const sky = this.scene.background as Color;
+    sky.setRGB(red * tint[0], green * tint[1], blue * tint[2], SRGBColorSpace);
+    (this.scene.fog as Fog).color.copy(sky);
   }
 
   /** Custom (owner 2026-12-14): the decorations of a winter stage, once. */

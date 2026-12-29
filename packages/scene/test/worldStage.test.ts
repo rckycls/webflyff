@@ -7,6 +7,7 @@ import {
 import type { Object3D, PerspectiveCamera, Scene } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import type { SceneServices } from '../src/boot';
+import { hourLight } from '../src/world/lighting';
 import { WorldStage, uploadTextures } from '../src/world/WorldStage';
 
 describe('uploadTextures (Piece 6 M5, part B: a ring tile, never drawn, still lets go of its CPU copies)', () => {
@@ -199,5 +200,56 @@ describe('WorldStage tiles', () => {
 
     expect(stage.loadedTiles()).toEqual([]);
     expect(stage.scene.children.some((child) => child.name.startsWith('placeholder'))).toBe(false);
+  });
+});
+
+// custom (owner 2026-12-30): day and night
+describe('WorldStage.setDayNight', () => {
+  const lightsOf = (stage: WorldStage) => ({
+    ambient: stage.scene.children.find((c: Object3D) => c instanceof AmbientLight) as AmbientLight,
+    sun: stage.scene.children.find((c: Object3D) => c instanceof DirectionalLight) as DirectionalLight,
+  });
+  const srgb = (rgb: readonly [number, number, number]) => new Color().setRGB(rgb[0], rgb[1], rgb[2], SRGBColorSpace);
+
+  it('night dims the lights, the terrain, the background and the fog; null puts the opening ones back', async () => {
+    const { stage } = await openStage();
+    const { ambient, sun } = lightsOf(stage);
+    const before = {
+      ambient: ambient.color.clone(), sun: sun.color.clone(), sky: (stage.scene.background as Color).clone(),
+      terrain: stage.lighting.ambient.clone(), terrainSun: stage.lighting.sunColor.clone(),
+    };
+
+    stage.setDayNight({ hour: 3, minute: 0 });
+    const night = hourLight({ hour: 3, minute: 0 });
+    expect(ambient.color.equals(srgb(night.ambient))).toBe(true);
+    expect(sun.color.equals(srgb(night.sunColor))).toBe(true);
+    expect(stage.lighting.ambient.toArray()).toEqual(night.ambient);
+    expect(stage.lighting.sunColor.toArray()).toEqual(night.sunColor);
+    const sky = stage.scene.background as Color;
+    expect(sky.equals(srgb([(0x33 / 255) * 0.4, (0x66 / 255) * 0.4, (0x99 / 255) * 0.5]))).toBe(true);
+    expect((stage.scene.fog as Fog).color.equals(sky)).toBe(true);
+
+    stage.setDayNight({ hour: 21, minute: 0 }); // a second time: the second state, not a mix
+    expect(sun.color.equals(srgb(hourLight({ hour: 21, minute: 0 }).sunColor))).toBe(true);
+
+    stage.setDayNight(null);
+    expect(ambient.color.equals(before.ambient)).toBe(true);
+    expect(sun.color.equals(before.sun)).toBe(true);
+    expect((stage.scene.background as Color).equals(before.sky)).toBe(true);
+    expect((stage.scene.fog as Fog).color.equals(before.sky)).toBe(true);
+    expect(stage.lighting.ambient.equals(before.terrain)).toBe(true);
+    expect(stage.lighting.sunColor.equals(before.terrainSun)).toBe(true);
+  });
+
+  it('12:00 changes nothing', async () => {
+    const { stage } = await openStage();
+    const { ambient, sun } = lightsOf(stage);
+    const before = { ambient: ambient.color.clone(), sun: sun.color.clone(), sky: (stage.scene.background as Color).clone() };
+
+    stage.setDayNight({ hour: 12, minute: 0 });
+
+    expect(ambient.color.equals(before.ambient)).toBe(true);
+    expect(sun.color.equals(before.sun)).toBe(true);
+    expect((stage.scene.background as Color).equals(before.sky)).toBe(true);
   });
 });
