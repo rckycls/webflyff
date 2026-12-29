@@ -11,11 +11,18 @@
 // stack closes it. The World server's patch (outer repo, combine-stone, `CDPSrvr::OnCombineBlessing`) checks it all again,
 // uses the stone, removes the second piece and gives the main piece both lines. A World server without the patch ignores the
 // press: Combine works again after two seconds and nothing changed.
+//
+// custom (owner 2026-12-29, "add instructions on how it works like a button for info beside x button"): the title bar has the
+// "?" of Neuz's windows (ButtWndHelp.tga, WTBID_HELP) left of its X, 16 px apart as CWndTitleBar::Replace puts them. A press
+// shows the How it works box (`HELP`: the steps, the rules, where the stone drops), a second press or its Close hides it, and
+// it goes with the Combine window. It only reads: nothing in the slots changes. A PC shows the box beside the window (right
+// of it, else left, else in the middle), so the button stays in reach; a phone where its windows go, over the panel and the bag.
 
 import type { WebItemProp } from '@flyffweb/formats';
 import { textButton } from '../hud/numpad';
+import { themeUrl } from '../hud/art';
 import { ResWindow } from '../hud/resWindow';
-import { COMBINE_CONFIRM, combineLayout } from './itemWindowLayouts';
+import { COMBINE_CONFIRM, COMBINE_HELP, combineLayout } from './itemWindowLayouts';
 import { awakeningLines } from './itemTooltip';
 import { slotTooltip } from './npcWindowKit';
 import { drawIcon, takeDrops } from './upgradeNpcWindows';
@@ -33,10 +40,38 @@ const LOCK_MS = 2000;
 const SLOT_IDS = ['WIDC_STATIC5', 'WIDC_STATIC6', 'WIDC_STATIC7'] as const;
 const MAIN = 0, SECOND = 1, STONE = 2;
 const NONE = 'No blessing';
+/** The gap between the Combine window and its How it works box (the Awakening Info window's). */
+const HELP_GAP = 4;
+/** The title bar's buttons: 16 px apart (`CWndTitleBar::Replace`), ButtWndHelp.tga's states 15 x 14 as the X's. */
+const TITLE_BUTTON_STEP = 16;
+/** What the info button shows: how to use the stone, its rules (the World's, combineRules.ts) and where it drops. */
+export const HELP = [
+  'Joins the blessings of two fashion pieces into one.',
+  '',
+  'How to use it',
+  '1. Put the piece to keep in Main.',
+  '2. Put the piece to use up in Second.',
+  '3. Press Combine, then Yes.',
+  '',
+  'Main keeps its look and gets both blessings. Second and 1 Combine Stone are used up. It always works.',
+  '',
+  'Rules',
+  '- Same kind only: suit with suit, hat with hat.',
+  '- Each piece must hold exactly one blessing.',
+  '- A combined piece cannot be combined again.',
+  '- Pieces must be in your bag: not worn, not expired.',
+  '- A locked piece cannot go in Second.',
+  '- Everything on Second is lost with it, its cards too.',
+  '- A combined piece takes no Scroll of Blessing. Remove its blessings at the NPC first (Remove Premium Item Blessing).',
+  '',
+  'Drops: World Boss, Coral Isle (Hard). No shop sells it.',
+].join('\n');
 
 export class CombineWindow {
   private window: ResWindow | null = null;
   private confirm: ResWindow | null = null;
+  /** The How it works box of the info button. */
+  private help: ResWindow | null = null;
   /** Main, Second and the stone (bag object ids). */
   private readonly slots: Array<number | null> = [null, null, null];
   /** A phone's bag this window opened, closed again with it (as the transfer windows'). */
@@ -205,9 +240,28 @@ export class CombineWindow {
     this.secondBox = panel('WIDC_SECOND', 'Second holds');
     this.afterBox = panel('WIDC_AFTER', 'After');
     window.button('WIDC_CANCEL').onclick = () => window.close();
+    // the info button: left of the X, on its line
+    const close = window.frame.element.querySelector<HTMLElement>(':scope > .hud-window-close');
+    if (close !== null) {
+      const info = doc.createElement('button');
+      info.type = 'button';
+      info.className = 'hud-window-help';
+      info.setAttribute('aria-label', 'How it works');
+      info.title = 'How it works';
+      info.style.left = `${parseInt(close.style.left, 10) - TITLE_BUTTON_STEP}px`;
+      info.style.top = close.style.top;
+      info.style.width = close.style.width;
+      info.style.height = close.style.height;
+      info.style.backgroundImage = themeUrl(this.host.ui.art, 'ButtWndHelp.tga');
+      info.addEventListener('click', () => this.toggleHelp());
+      // as the X: no part of the title bar's moving space
+      info.addEventListener('pointerdown', (event) => event.stopPropagation());
+      close.before(info);
+    }
     window.onClose = () => {
       for (let i = 0; i < 3; i++) this.set(i, null);
       this.confirm?.close();
+      this.help?.close();
       this.lock = null;
       this.drawn = '';
       if (this.openedBag) {
@@ -237,6 +291,36 @@ export class CombineWindow {
     this.confirm = box;
     this.attach(box.element);
     return box;
+  }
+
+  /** The info button pressed: the How it works box shown, or hidden when it is open. */
+  private toggleHelp(): void {
+    if (this.help?.isOpen === true) {
+      this.help.close();
+      return;
+    }
+    if (this.help === null) {
+      const box = new ResWindow(COMBINE_HELP, this.host.ui.art, this.host.ui.doc);
+      box.frame.element.classList.add('hud-combine-help');
+      box.frame.overBag = true; // a phone: above the Combine panel and the open bag
+      box.setText('WIDC_TEXT1', HELP);
+      box.button('WIDC_CLOSE').onclick = () => box.close();
+      this.help = box;
+    }
+    this.attach(this.help.element);
+    this.help.open(this.besideWindow(this.help));
+  }
+
+  /** Right of the Combine window, else left of it, else centred (a phone puts the box in its own spot whatever this says). */
+  private besideWindow(box: ResWindow): { x: number; y: number } | 'center' {
+    const frame = this.window?.frame;
+    if (frame === undefined) return 'center';
+    const room = box.element.parentElement?.clientWidth ?? 0;
+    const { x, y } = frame.position;
+    const right = x + frame.scaledSize.width + HELP_GAP;
+    if (room <= 0 || right + COMBINE_HELP.width <= room) return { x: right, y };
+    if (x - HELP_GAP - COMBINE_HELP.width >= 0) return { x: x - HELP_GAP - COMBINE_HELP.width, y };
+    return 'center';
   }
 
   private attach(element: HTMLElement): void {

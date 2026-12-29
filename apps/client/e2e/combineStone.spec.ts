@@ -94,6 +94,36 @@ test('Combine: the stone opens its window; two blessed suits go in, a hat and a 
   await expect(page.locator('.hud-inventory')).toBeVisible();
   await expect(win.locator('[data-control="WIDC_AFTER"] .hud-combine-line')).toHaveText(['No blessing']);
 
+  // the info button: left of the X on its line, apart from it; a press shows How it works, a second press hides it
+  const infoButton = win.locator(':scope > .hud-window-help');
+  const helpBox = page.locator('.hud-combine-help');
+  const infoAt = (await infoButton.boundingBox())!, closeAt = (await win.locator(':scope > .hud-window-close').boundingBox())!;
+  expect(infoAt.x + infoAt.width).toBeLessThanOrEqual(closeAt.x + 0.5);
+  expect(closeAt.x - (infoAt.x + infoAt.width)).toBeLessThan(24);
+  expect(Math.abs(infoAt.y - closeAt.y)).toBeLessThan(1);
+  expect(await infoButton.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('buttwndhelp');
+  await infoButton.click();
+  await expect(helpBox).toBeVisible();
+  await expect(helpBox.locator('.hud-window-title')).toHaveText('How it works');
+  await expect(helpBox.locator('[data-control="WIDC_TEXT1"]')).toContainText('Put the piece to keep in Main.');
+  await expectOnScreen(page, helpBox);
+  await expect(win).toBeVisible();
+  // nothing lies over the box: its middle is its own (a phone shows it over the Combine panel and the bag)
+  expect(await helpBox.evaluate((el) => {
+    const at = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2));
+  })).toBe(true);
+  await page.screenshot({ path: info.outputPath('combine-help.png') });
+  if (info.project.name === 'phone') await helpBox.locator('[data-control="WIDC_CLOSE"]').click();
+  else {
+    // a PC shows it beside the Combine window, clear of it: the info button is still in reach and hides it again
+    const boxAt = (await helpBox.boundingBox())!, winAt = (await win.boundingBox())!;
+    expect(boxAt.x >= winAt.x + winAt.width || boxAt.x + boxAt.width <= winAt.x).toBe(true);
+    await infoButton.click();
+  }
+  await expect(helpBox).toBeHidden();
+  await expect(win).toBeVisible();
+
   await putIn(page, 6); // a suit with no blessing: refused, in a line on the screen
   await expect(page.locator('.hud-messages')).toContainText('This piece has no blessing.', ON_FRAMES);
   await expect(filled).toHaveCount(1);

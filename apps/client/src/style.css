@@ -5407,6 +5407,10 @@ html[data-turned] .hud-on-top[popover] {
      Main's and Second's boxes of words side by side and After's over the whole width (each with its heading as its first
      line: the group bars and the plus signs are hidden), Combine and Cancel */
   .hud-combine { --panel-width: 300px; }
+  /* the info button: a finger's gap left of the X (the panel's X is 7 px from the right edge) */
+  .hud-combine > .hud-window-help { left: auto !important; right: 36px !important; }
+  .hud-combine > .hud-window-help::before { inset: -8px -6px -10px -12px; }
+  .hud-combine-help .hud-res-text-body { font-size: 12px; line-height: 15px; }
   .hud-combine > .hud-window-body { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px 6px; align-items: center; }
   .hud-combine :is([data-control="WIDC_STATIC10"], [data-control="WIDC_STATIC11"], [data-control="WIDC_STATIC12"], [data-control="WIDC_PLUS1"], [data-control="WIDC_PLUS2"]) { display: none; }
   .hud-combine :is([data-control="WIDC_STATIC1"], [data-control="WIDC_STATIC2"], [data-control="WIDC_STATIC3"]) { justify-self: center; width: auto !important; height: auto !important; }
@@ -6963,6 +6967,16 @@ html[data-turned] .hud-on-top[popover] {
   font: 12px/16px Verdana, Tahoma, sans-serif; color: #0000ff;
 }
 .hud-combine-line.is-empty { color: #6b6b6b; }
+/* custom (owner 2026-12-29, "a button for info beside x button"): the Combine window's info button, the "?" of Neuz's title
+   bars (ButtWndHelp.tga: four states of 15 x 14 as ButtWndExit's), drawn and pressed as the X right of it. It lies over the
+   X's finger area, which reaches 12 px to the left. Its box of words (How it works) is the chat's Fast Help's, in black. */
+.hud-window-help {
+  position: absolute; z-index: 1; padding: 0; border: 0; background: transparent no-repeat -15px 0; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.hud-window-help:active { background-position: -30px 0; }
+.hud-window-help::before { content: ''; position: absolute; inset: -12px 0 -12px -12px; }
+.hud-combine-help .hud-res-text-body { font: 11px/14px Verdana, Tahoma, sans-serif; color: #000000; }
 .hud-awaken-confirm [data-control="WIDC_CHECK"] { display: flex; align-items: center; font: 12px Verdana, Tahoma, sans-serif; }
 /* custom (owner 2026-12-08): the Awaken window's Info (on its Awakening bar) and the Awakening Info window (items/
    awakenInfoWindow.ts): the lines on top, then each stat in the tooltip's blue with its chance a line right after its name,

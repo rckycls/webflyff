@@ -20,6 +20,10 @@ is in the outer repo's `combine-stone` branch (`docs/2026-12-29-combine-stone-de
   blessing blue, "No blessing" in grey for an empty slot. Then Combine and Cancel.
 - A combined piece takes no Scroll of Blessing: the World refuses it with a chat line and keeps the scroll (the scroll would
   wipe both lines and roll one). The blessing-removal NPC clears both lines to start over. This is a World rule (outer repo).
+- **Info button** (owner 2026-12-29, "add instructions on how it works like a button for info beside x button"): the title
+  bar has the game's own "?" button left of the X. A press shows the **How it works** box: the three steps, what is kept and
+  used up, the rules, and where the stone drops. A second press, its Close or its X hides it; it closes with the Combine
+  window. On a PC it opens beside the Combine window; on a phone over the panel and the bag. It changes nothing in the slots.
 - Combine asks Yes/No (no "don't ask again"): "The second piece and 1 Combine Stone are used up. The main piece gets both
   blessings. Combine?"
 - From the task bar, the Combine window and the transfer windows close each other (one stone window at a time).
@@ -59,6 +63,12 @@ second piece removed, the stone's count), which the window redraws from. A World
 - Icon `apps/client/src/icons/items/itm_syssysscrcombinebless.png`, drawn by `apps/client/scripts/drawWindowIcons.ts`
   (`COMBINE_STONE_ART`; `--only itm_syssysscrcombinebless`, with `FLYFFWEB_DIST` set to a checkout that has `dist`).
 - Admin item list: `20787` in `apps/web/src/admin/itemCatalog.ts`. Rates page: `apps/client/src/site/rates.ts`.
+
+## Info button checks (2026-12-29, later)
+- `combineWindow.test.ts`: 15 cases (the new one failed first: no button), then 9 related files: 259 passed, 4 skipped.
+- `npm run typecheck`: exit 0.
+- Playwright, chromium + phone: `combineStone` 3 passed, 1 skipped; `transferScrolls` 4 passed. The box was looked at on
+  both: beside the Combine window on a PC, over the panel and the bag on a phone, all its words in view without a scroll.
 
 ## Checks run (2026-12-29)
 

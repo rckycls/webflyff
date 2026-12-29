@@ -311,6 +311,19 @@ export const COMBINE_CONFIRM: ResLayout = {
   ],
 };
 
+/**
+ * custom (owner 2026-12-29, "add instructions on how it works like a button for info beside x button"): the box the Combine
+ * window's info button shows: the chat's Fast Help look (APP_HELP_INSTANT: a box of words with its scroll, Close under it).
+ */
+export const COMBINE_HELP: ResLayout = {
+  // under 400 px high, so a landscape phone keeps its Window Size (phoneWindows.ts); wide enough for its words without a scroll
+  title: 'How it works', width: 400, height: 396,
+  controls: [
+    { kind: 'text', id: 'WIDC_TEXT1', rect: [10, 10, 382, 328], tile: EDIT, scroll: true },
+    { kind: 'button', id: 'WIDC_CLOSE', rect: [160, 338, 232, 358], picture: 'ButtClose.tga', label: 'Close', quarter: 72 },
+  ],
+};
+
 /** custom (owner 2026-12-21): the transfer windows' Yes/No box (the Awaken box's look, without "Don't ask again"). */
 export const TRANSFER_CONFIRM: ResLayout = {
   title: 'Transfer', width: 336, height: 176, modal: true,

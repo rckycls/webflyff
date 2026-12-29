@@ -289,4 +289,47 @@ describe('CombineWindow (custom 2026-12-29)', () => {
     expect(r.window.isOpen).toBe(false);
     expect(r.reserved.size).toBe(0);
   });
+
+  it('an info button left of the X shows how it works; a second press, the Close of the box and the window closing hide it', () => {
+    const r = rig();
+    r.window.open(10);
+    const help = (): HTMLElement | null => {
+      const found = r.layer.querySelector<HTMLElement>('.hud-combine-help');
+      return found !== null && !found.hidden ? found : null;
+    };
+    const info = r.win().querySelector<HTMLButtonElement>(':scope > .hud-window-help')!;
+    const close = r.win().querySelector<HTMLElement>(':scope > .hud-window-close')!;
+    expect(info.getAttribute('aria-label')).toBe('How it works');
+    expect(info.style.backgroundImage).toContain('buttwndhelp');
+    // CWndTitleBar::Replace: the buttons of the title bar are 16 px apart, on one line
+    expect(parseInt(close.style.left, 10) - parseInt(info.style.left, 10)).toBe(16);
+    expect(info.style.top).toBe(close.style.top);
+    expect(help()).toBeNull();
+
+    info.click();
+    expect(help()!.querySelector('.hud-window-title')!.textContent).toBe('How it works');
+    const words = help()!.querySelector('[data-control="WIDC_TEXT1"]')!.textContent!;
+    for (const part of [
+      'Main', 'Second', 'Combine Stone', 'used up', 'always works', 'Same kind', 'one blessing', 'cannot be combined again',
+      'not worn', 'locked', 'Scroll of Blessing', 'cards', 'World Boss', 'Coral Isle', 'No shop sells it',
+    ]) expect(words).toContain(part);
+    // beside the Combine window (4 px right of it), not over it: its info button stays in reach
+    const left = (el: HTMLElement): number => parseFloat(el.style.left) || 0;
+    expect(left(help()!)).toBe(left(r.win()) + parseInt(r.win().style.width, 10) + 4);
+    expect(help()!.style.top).toBe(r.win().style.top);
+    expect(r.window.isOpen).toBe(true); // the Combine window stays as it is
+    expect(r.slots()).toEqual([null, null, 'Combine Stone']);
+
+    info.click();
+    expect(help()).toBeNull();
+    info.click();
+    help()!.querySelector<HTMLElement>('[data-control="WIDC_CLOSE"]')!.click();
+    expect(help()).toBeNull();
+    expect(r.window.isOpen).toBe(true);
+
+    info.click();
+    r.window.close();
+    expect(help()).toBeNull();
+    expect(r.reserved.size).toBe(0);
+  });
 });
