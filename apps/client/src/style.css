@@ -4176,9 +4176,10 @@ html[data-turned] .hud-on-top[popover] {
 .hud-craft-accessory .craft-card-result-head { font-weight: bold; color: #b02a2a; }
 .hud-craft-accessory .craft-card-result-head[data-success='true'] { color: #1d7d1d; }
 .hud-craft-accessory .craft-accessory-made { font-size: 11px; }
-.hud-craft-accessory .craft-accessory-grid { display: grid; grid-template-columns: repeat(2, 56px); gap: 4px 6px; justify-content: center; padding: 2px 0; }
+/* custom (owner 2026-12-29): 8 results a kind (was 4): four across on the desktop, the names a size smaller to fit the longest */
+.hud-craft-accessory .craft-accessory-grid { display: grid; grid-template-columns: repeat(4, 70px); gap: 4px 3px; justify-content: center; padding: 2px 0; }
 .hud-craft-accessory .craft-accessory-cell { display: flex; flex-direction: column; align-items: center; gap: 1px; }
-.hud-craft-accessory .craft-accessory-set { font: bold 11px/13px Verdana, Tahoma, sans-serif; }
+.hud-craft-accessory .craft-accessory-set { font: bold 10px/12px Verdana, Tahoma, sans-serif; white-space: nowrap; }
 .hud-craft-accessory .craft-card-result-icon { position: relative; width: 32px; height: 32px; }
 .hud-craft-accessory .craft-card-result-icon .hud-res-slot { position: absolute; left: 0; top: 0; }
 /* custom (owner 2026-12-23): Create EX Protection Scroll: the four scrolls, what they make, Create Shining Oricalkum's count row */
@@ -5255,21 +5256,25 @@ html[data-turned] .hud-on-top[popover] {
   .hud-craft-card .craft-card-bulk { width: 36px; }
   .hud-craft-card .auto-check { min-height: 30px; }
 
-  /* custom (owner 2026-12-23): Craft Accessory: the materials, the chance and the buttons, the 12 accessories at the right */
+  /* custom (owner 2026-12-23): Craft Accessory: the materials, the chance and the buttons, the kind's accessories at the right
+     (2026-12-29: 8 of them, two across and four down: the right part is 4px wider and taller, and still fits a 375px-high phone) */
   .hud-craft-accessory { --panel-width: 372px; }
   .hud-craft-accessory > .hud-window-body {
-    display: grid; grid-template-columns: 40px minmax(0, 1fr) 116px; gap: 6px; align-items: center; /* it fits beside an open bag */
+    display: grid; grid-template-columns: 40px minmax(0, 1fr) 120px; gap: 6px; align-items: center; /* it fits beside an open bag */
     grid-template-areas: 'ki ki re' 'ss sl re' 'in in re' 'ac ac ca';
   }
   .hud-craft-accessory [data-control="WIDC_KINDS"] { grid-area: ki; width: auto !important; height: auto !important; gap: 4px; }
   .hud-craft-accessory .craft-accessory-kind { min-height: 0; font-size: 10px; }
-  .hud-craft-accessory .craft-accessory-grid { grid-template-columns: repeat(2, 50px); gap: 4px; }
+  .hud-craft-accessory .craft-card-result { gap: 2px; padding: 4px; }
+  .hud-craft-accessory .craft-accessory-grid { grid-template-columns: repeat(2, 54px); gap: 2px 4px; padding: 0; }
+  .hud-craft-accessory .craft-accessory-cell { gap: 0; }
+  .hud-craft-accessory .craft-accessory-set { font: bold 9px/11px Arial, sans-serif; }
   .hud-craft-accessory [data-control="WIDC_SLOT_STONE"] { grid-area: ss; }
   .hud-craft-accessory [data-control="WIDC_ST_STONE"] { grid-area: sl; width: auto !important; height: auto !important; }
   .hud-craft-accessory [data-control="WIDC_INFO"] { grid-area: in; width: auto !important; height: auto !important; }
   .hud-craft-accessory [data-control="WIDC_ACTIONS"] { grid-area: ac; width: auto !important; height: auto !important; }
   .hud-craft-accessory [data-control="WIDC_CANCEL"] { grid-area: ca; }
-  .hud-craft-accessory [data-control="WIDC_RESULT"] { grid-area: re; width: auto !important; height: 172px !important; overflow: hidden; }
+  .hud-craft-accessory [data-control="WIDC_RESULT"] { grid-area: re; width: auto !important; height: 242px !important; overflow: hidden; }
   .hud-craft-accessory .auto-word { min-width: 80px; height: 30px; font-size: 12px; line-height: 28px; }
 
   /* Jewel Setting: the weapon on Window01 with its sockets beside it, the words at the right, START under them */

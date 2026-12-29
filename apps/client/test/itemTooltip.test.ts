@@ -32,6 +32,11 @@ const TEXTS: Record<string, string> = {
   TID_TOOLTIP_DEFENCE: 'DEF', TID_TOOLTIP_SPEED: 'Speed', TID_TOOLTIP_ATKPOWER: 'Increased Attack', TID_GAME_TOOLTIPALLSTAT: 'All Stat',
   TID_TOOLTIP_HITRATE: 'Hit', TID_GAME_TOOLTIPBLOCKRATE: 'Block', TID_TOOLTIP_DST_HP_MAX_RATE: 'Increased HP',
   TID_GAME_TOOLTIPCONDITIONRATE: 'Add Magical Power', TID_TOOLTIP_DST_MELEE_STEALHP: 'Steal HP',
+  // custom (owner 2026-12-29): the job gear's lines
+  TID_TOOLTIP_DST_TWOHANDMASTER_DMG: 'Two-hand Damage', TID_TOOLTIP_DST_BOW_DMG: 'Increased Attack Power (Bow)',
+  TID_TOOLTIP_DST_YOY_DMG: 'Increased Attack Power (Yo-Yo)', TID_TOOLTIP_DST_MASTRY_EARTH: 'Mastery: Earth',
+  TID_TOOLTIP_DST_MASTRY_FIRE: 'Mastery: Fire', TID_TOOLTIP_DST_MASTRY_WATER: 'Mastery: Water',
+  TID_TOOLTIP_DST_MASTRY_ELECTRICITY: 'Mastery: Electricity', TID_TOOLTIP_DST_MASTRY_WIND: 'Mastery: Wind',
 };
 const texts = new Map<string, ClientText>(Object.entries(TEXTS).map(([id, text]) => [id, { id, text, color: 0xffffffff }]));
 
@@ -147,6 +152,21 @@ describe('the item tooltip: the lines before the awakening', () => {
     // an expired item: the multiplier is 0, so only the refine's bonus shows, in grey
     const expired = itemTooltip(item({ itemId: 21, abilityOption: 3, flag: 1 }), sword, DATA, OTHER);
     expect(lineOf(expired, 'Attack: 5 ~ 5')[1]).toEqual({ text: ' 5 ~ 5', color: 0x808080 });
+  });
+
+  // custom (owner 2026-12-29): the job gear's lines, as the game data has them (these pin what the items rely on; no code changed for them)
+  it('the job gear: two-hand damage is a plain number, and a set with the five masteries prints each in percent', () => {
+    const cardLike = { ...SUIT, endurance: 100, destParams: [86, 5, 6], adjParams: [1500, 190, 50] };
+    expect(textOf(itemTooltip(item(), cardLike, DATA, OTHER))).toEqual(expect.arrayContaining([
+      'Two-hand Damage+1500', 'Increased Attack Power (Yo-Yo)+190', 'Increased Attack Power (Bow)+50']));
+    const set = { id: 230, name: 'Aethelune Set', elems: [{ itemId: 1001, part: 6 }],
+      avail: [17, 18, 19, 20, 15].map((dst) => ({ dst, adj: 43, count: 1 })) };
+    const etc: ItemEtc = { ...ETC, setOf: new Map([[1001, set]]) };
+    const lines = itemTooltip(item({ itemId: 1001 }), PROPS.get(1001)!, { ...DATA, itemEtc: etc }, {
+      flag: 'other', viewer: null, worn: (part) => (part === 6 ? item({ itemId: 1001 }) : undefined), setTiers: true });
+    expect(textOf(lines).filter((line) => line.startsWith('Set Effect (1/1)'))).toEqual([
+      'Set Effect (1/1): Mastery: Fire+43%', 'Set Effect (1/1): Mastery: Water+43%', 'Set Effect (1/1): Mastery: Electricity+43%',
+      'Set Effect (1/1): Mastery: Wind+43%', 'Set Effect (1/1): Mastery: Earth+43%']);
   });
 
   it('gear: element, base resistances, stats with no space before the number, STAT_ALLUP as four lines', () => {
@@ -303,6 +323,24 @@ describe('the item tooltip: an Ultimate weapon\'s set jewels (2026-11-10, jewels
     // in rising DST order (the C++ map): HP 35, steal HP 81, ATK 83
     expect(textOf(lines).slice(-3)).toEqual(['Max. HP+455', 'Steal HP+10%', 'Attack+50']);
     expect(lineOf(lines, 'Attack+50')).toEqual([{ text: 'Attack+50', color: 0xff0000 }]);
+  });
+
+  // custom (owner 2026-12-29): the jewels' four job options (Resource/Ultimate_GemAbility.txt), plain numbers
+  it('the job options print too: two-hand, bow, yo-yo and magic damage', () => {
+    const jobs = {
+      ...ULTIMATE,
+      abilities: [...ULTIMATE.abilities,
+        { dst: 86, jewels: [{ jewel: 2032, ability: 21600, values: [100, 200, 300, 400, 600] }] },
+        { dst: 6, jewels: [{ jewel: 2033, ability: 21606, values: [20, 40, 60, 80, 120] }] },
+        { dst: 5, jewels: [{ jewel: 2034, ability: 21612, values: [75, 150, 225, 300, 450] }] },
+        { dst: 62, jewels: [{ jewel: 2035, ability: 21618, values: [240, 480, 720, 960, 1440] }] },
+      ],
+    };
+    const lines = itemTooltip(item({ ultimate: [21600, 21606, 21612, 21618, 21600] }), sword, { ...DATA, ultimate: jobs }, OTHER);
+    // rising DST order: yo-yo 5, bow 6, magic 62, two-hand 86 (two jewels: the second step)
+    expect(textOf(lines).slice(-4)).toEqual([
+      'Increased Attack Power (Yo-Yo)+75', 'Increased Attack Power (Bow)+20', 'Add Magical Power+240', 'Two-hand Damage+200']);
+    expect(lineOf(lines, 'Two-hand Damage+200')).toEqual([{ text: 'Two-hand Damage+200', color: 0xff0000 }]);
   });
 
   it('a weapon not Ultimate has neither; nor has an Ultimate one without the catalog', () => {

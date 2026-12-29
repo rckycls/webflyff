@@ -982,8 +982,32 @@ const GOLDEN_CARD_SIGNS: Record<string, readonly [light: string, middle: string,
   wingcard_def: ['#e8f0ff', '#7a9aff', '#1c2c8a', 'M0 -7.8 L6.4 -5.4 C6.4 1 4.2 5.2 0 7.8 C-4.2 5.2 -6.4 1 -6.4 -5.4 Z'],
   wingcard_cast: ['#f4e8ff', '#c05aff', '#4a0c8a', 'M0 -8 L1.9 -1.9 L8 0 L1.9 1.9 L0 8 L-1.9 1.9 L-8 0 L-1.9 -1.9 Z'],
   wingcard_pve: ['#f0ffe8', '#5ad84a', '#145c12', 'M0 -0.4 C3.4 -0.4 6.2 3 5 5.8 C3.9 8.2 1.7 5.8 0 5.8 C-1.7 5.8 -3.9 8.2 -5 5.8 C-6.2 3 -3.4 -0.4 0 -0.4 Z M-8 -2.6 a1.7 2.1 0 1 0 3.4 0 a1.7 2.1 0 1 0 -3.4 0 Z M-4.2 -5.8 a1.7 2.1 0 1 0 3.4 0 a1.7 2.1 0 1 0 -3.4 0 Z M0.8 -5.8 a1.7 2.1 0 1 0 3.4 0 a1.7 2.1 0 1 0 -3.4 0 Z M4.6 -2.6 a1.7 2.1 0 1 0 3.4 0 a1.7 2.1 0 1 0 -3.4 0 Z'],
+  // custom (owner 2026-12-29): the job cards: a double axe (two-hand), a drawn bow, a yo-yo on its string, a six-point star (magic)
+  wingcard_twohand: ['#ffe9e0', '#ff5a3a', '#7a1408', 'M-0.9 -8 H0.9 V8 H-0.9 Z M-1 -6.2 C-4.6 -7.4 -7.6 -5 -7.4 -1.6 C-7.2 1 -4.4 2.4 -1 1.2 Z M1 -6.2 C4.6 -7.4 7.6 -5 7.4 -1.6 C7.2 1 4.4 2.4 1 1.2 Z'],
+  wingcard_bow: ['#f0ffe0', '#8ae04a', '#2a6a10', 'M-3 -7.8 C5 -5.6 5 5.6 -3 7.8 L-3.8 6.2 C2.4 4 2.4 -4 -3.8 -6.2 Z M-7.8 -0.8 H3.4 V-2.8 L8 0 L3.4 2.8 V0.8 H-7.8 Z'],
+  wingcard_yoyo: ['#ffe8fb', '#ff5ad0', '#7a0c5c', 'M-0.6 -8 H0.6 V-1.6 H-0.6 Z M-4.8 2.8 a4.8 4.8 0 1 0 9.6 0 a4.8 4.8 0 1 0 -9.6 0 Z M-1.9 2.8 a1.9 1.9 0 1 1 3.8 0 a1.9 1.9 0 1 1 -3.8 0 Z'],
+  wingcard_magic: ['#e0fbff', '#3ad8ff', '#0a5c8a', 'M0 -8 L2 -3.5 L6.9 -4 L4 0 L6.9 4 L2 3.5 L0 8 L-2 3.5 L-6.9 4 L-4 0 L-6.9 -4 L-2 -3.5 Z'],
 };
 const GOLD_CARD = ['#fff3b8', '#ffc644', '#8a5206'] as const;
+
+/**
+ * custom (owner 2026-12-29): the eight job cards (items/jobGear.ts, items 21570-21577): the Fire Card (S)'s picture for the four
+ * weapon cards and the 7% suit card's for the four suit cards, each tinted its job's colour, with the job's sign from the golden
+ * wing cards in the top-left corner; a weapon card keeps the small gold S.
+ */
+const JOB_CARD_ICONS: readonly (readonly [name: string, parent: string, tint: readonly [number, number, number], sign: string, s: boolean])[] = [
+  ['jobcard_juggernaut', 'itm_genmatelecandle', [1.5, 0.55, 0.45], 'wingcard_twohand', true],
+  ['jobcard_falcon', 'itm_genmatelecandle', [0.7, 1.45, 0.4], 'wingcard_bow', true],
+  ['jobcard_viper', 'itm_genmatelecandle', [1.45, 0.55, 1.3], 'wingcard_yoyo', true],
+  ['jobcard_glyph', 'itm_genmatelecandle', [0.4, 1.2, 1.6], 'wingcard_magic', true],
+  ['jobcard_vanguard', 'itm_genmatelegenerator', [1.5, 0.55, 0.45], 'wingcard_twohand', false],
+  ['jobcard_huntsman', 'itm_genmatelegenerator', [0.7, 1.45, 0.4], 'wingcard_bow', false],
+  ['jobcard_harlequin', 'itm_genmatelegenerator', [1.45, 0.55, 1.3], 'wingcard_yoyo', false],
+  ['jobcard_archmage', 'itm_genmatelegenerator', [0.4, 1.2, 1.6], 'wingcard_magic', false],
+];
+/** The small gold S of an S weapon card, in the bottom-right corner: a dark outline under a gold stroke so it reads on any card. */
+const S_MARK = '<path d="M29 21.6 C27.6 20.2 24 20.4 24 22.6 C24 24.8 29 24 29 26.4 C29 28.6 25.2 28.8 23.8 27.4" fill="none" stroke="#000" stroke-width="4" stroke-linecap="round"/>'
+  + '<path d="M29 21.6 C27.6 20.2 24 20.4 24 22.6 C24 24.8 29 24 29 26.4 C29 28.6 25.2 28.8 23.8 27.4" fill="none" stroke="#ffd23c" stroke-width="2" stroke-linecap="round"/>';
 
 /** A golden card's picture: the wing card in gold, and its sign. */
 function goldenCard([light, middle, dark, sign]: readonly [string, string, string, string]): string {
@@ -1309,10 +1333,16 @@ try {
   for (const [name, parent] of [['scard_fire', 'candle'], ['scard_water', 'rainatk'], ['scard_wind', 'breezeatk'], ['scard_electric', 'sparkatk'], ['scard_land', 'sandatk']] as const) {
     if (ONLY && !ONLY.has(name)) continue;
     const picture = `data:image/png;base64,${(await convertedItemIcon(`itm_genmatele${parent}`)).toString('base64')}`;
-    await item(name, `<image href="${picture}" x="0" y="0" width="32" height="32" style="image-rendering:pixelated"/>`
-      // a small S in the bottom-right corner: a dark outline under a gold stroke so it reads on any card
-      + '<path d="M29 21.6 C27.6 20.2 24 20.4 24 22.6 C24 24.8 29 24 29 26.4 C29 28.6 25.2 28.8 23.8 27.4" fill="none" stroke="#000" stroke-width="4" stroke-linecap="round"/>'
-      + '<path d="M29 21.6 C27.6 20.2 24 20.4 24 22.6 C24 24.8 29 24 29 26.4 C29 28.6 25.2 28.8 23.8 27.4" fill="none" stroke="#ffd23c" stroke-width="2" stroke-linecap="round"/>');
+    await item(name, `<image href="${picture}" x="0" y="0" width="32" height="32" style="image-rendering:pixelated"/>${S_MARK}`);
+  }
+  // custom (owner 2026-12-29): the eight job cards (JOB_CARD_ICONS), with --only too
+  for (const [name, parent, tint, signOf, sGrade] of JOB_CARD_ICONS) {
+    if (ONLY && !ONLY.has(name)) continue;
+    const picture = `data:image/png;base64,${(await convertedItemIcon(parent)).toString('base64')}`;
+    const [light, middle, , sign] = GOLDEN_CARD_SIGNS[signOf]!;
+    await item(name, `${tintFilter(tint)}<image href="${picture}" x="0" y="0" width="32" height="32" style="image-rendering:pixelated" filter="url(#tint)"/>`
+      + `<g transform="translate(9.5 9.5) scale(.82)"><path d="${sign}" fill="none" stroke="#12080c" stroke-width="3" stroke-linejoin="round"/>`
+      + `<path d="${sign}" fill="${middle}" stroke="${light}" stroke-width=".6" stroke-linejoin="round"/></g>${sGrade ? S_MARK : ''}`);
   }
   // custom (owner 2026-12-21): the transfer scrolls' icons (TRANSFER_STONE_ART), with --only too
   for (const [name, inner] of Object.entries(TRANSFER_STONE_ART)) if (!ONLY || ONLY.has(name)) await item(name, inner);

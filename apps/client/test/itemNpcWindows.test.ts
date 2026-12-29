@@ -431,6 +431,26 @@ describe('Remove Jewel (CWndRemoveJewel)', () => {
   });
 });
 
+describe('Remove Jewel: the job options (custom, owner 2026-12-29)', () => {
+  it("labels a jewel past the nine families by its ability's stat", () => {
+    ULTIMATE.abilities.push({ dst: 86, jewels: [{ jewel: 2032, ability: 21600, values: [1] }] });
+    TEXTS.TID_TOOLTIP_DST_TWOHANDMASTER_DMG = 'Two-hand Damage';
+    try {
+      const r = rig();
+      r.own.inventory!.get(5)!.ultimate = [21600, 2040, 0];
+      r.windows.jewels.removeJewel.open();
+      r.windows.take(9);
+      r.windows.take(5);
+      const stats = [...r.layer.querySelectorAll<HTMLElement>('.hud-remove-jewel .hud-remove-jewel-stat')];
+      expect(stats.map((s) => s.textContent).slice(0, 3)).toEqual(['Two-hand Damage', 'TID_TOOLTIP_MAXHP', '']);
+      expect(stats[0]!.style.color).not.toBe('');
+    } finally {
+      ULTIMATE.abilities.pop();
+      delete TEXTS.TID_TOOLTIP_DST_TWOHANDMASTER_DMG;
+    }
+  });
+});
+
 describe('Remove Element upgrading (CWndRemoveAttribute)', () => {
   it('an item with an element upgrade; START asks; YES sends; TRUE says so and closes both', () => {
     const r = rig();

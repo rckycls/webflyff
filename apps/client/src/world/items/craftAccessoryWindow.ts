@@ -27,7 +27,7 @@ const LOCK_MS = 3000;
 const SLOT_PICTURE = 'WndChgElemItem.bmp';
 
 export const CRAFT_ACCESSORY: ResLayout = {
-  title: 'Craft Accessory', width: 448, height: 248,
+  title: 'Craft Accessory', width: 598, height: 248, // 2026-12-29: 150 wider, for 8 results four across
   controls: [
     { kind: 'custom', id: 'WIDC_KINDS', rect: [16, 26, 266, 92] },
     { kind: 'static', id: 'WIDC_SLOT_STONE', rect: [16, 99, 48, 131], picture: SLOT_PICTURE },
@@ -35,7 +35,7 @@ export const CRAFT_ACCESSORY: ResLayout = {
     { kind: 'custom', id: 'WIDC_INFO', rect: [16, 137, 266, 169] },
     { kind: 'custom', id: 'WIDC_ACTIONS', rect: [16, 175, 186, 205] },
     { kind: 'button', id: 'WIDC_CANCEL', rect: [194, 180, 266, 200], picture: 'ButtCancel.tga', label: 'Cancel', quarter: 72 },
-    { kind: 'custom', id: 'WIDC_RESULT', rect: [280, 26, 428, 205], tile: 'WndEditTile00.tga' },
+    { kind: 'custom', id: 'WIDC_RESULT', rect: [280, 26, 578, 205], tile: 'WndEditTile00.tga' },
   ],
 };
 
@@ -184,7 +184,7 @@ export class CraftAccessoryWindow extends NpcWindow {
     line.dataset.enough = String(has >= need);
   }
 
-  /** The right part: the kind's 4 accessories, the one just made in a gold frame; under them how the last try went. */
+  /** The right part: the kind's 8 accessories, the one just made in a gold frame; under them how the last try went. */
   private resultNodes(): HTMLElement[] {
     const made = this.result?.made ?? 0;
     const grid = this.line('craft-accessory-grid', '');
@@ -193,7 +193,7 @@ export class CraftAccessoryWindow extends NpcWindow {
       cell.append(this.cell(itemId, made), this.line('craft-accessory-set', AURORA_SETS[set]!));
       grid.append(cell);
     });
-    const title = this.line('craft-card-result-title', 'One of these 4');
+    const title = this.line('craft-card-result-title', `One of these ${accessoriesOf(this.kind).length}`);
     if (this.result === null) return [title, grid];
     const head = this.line('craft-card-result-head', made !== 0 ? 'Success!' : 'Failed');
     head.dataset.success = String(made !== 0);

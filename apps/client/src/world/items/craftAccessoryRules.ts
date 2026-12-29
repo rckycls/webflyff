@@ -13,10 +13,13 @@ export const AURORA_PIECES: readonly number[] = [20612, 20613, 20614];
 /** What one try takes. */
 export const CRAFT_ACCESSORY_PIECES = 10;
 export const CRAFT_ACCESSORY_STONES = 10;
-/** II_GEN_JEW_*_AUR*: ring, earring, necklace of Valor, Aegis, Arcane and Gale. */
-export const AURORA_ACCESSORIES: readonly number[] = Array.from({ length: 12 }, (_, i) => 20600 + i);
-export const AURORA_SETS = ['Valor', 'Aegis', 'Arcane', 'Gale'] as const;
-/** `CraftAccessoryResult`: what a kind's pieces can become, in the order of `AURORA_SETS`. */
+/** II_GEN_JEW_*_AUR*: ring, earring, necklace of Valor, Aegis, Arcane and Gale (20600-20611), and (custom, owner 2026-12-29) of the
+ * job sets Colossus, Falcon, Masquerade and Oracle (21580-21591, II_AURORA_ACCESSORY2_FIRST). */
+export const AURORA_ACCESSORIES: readonly number[] = [20600, 21580].flatMap((first) => Array.from({ length: 12 }, (_, i) => first + i));
+export const AURORA_SETS = ['Valor', 'Aegis', 'Arcane', 'Gale', 'Colossus', 'Falcon', 'Masquerade', 'Oracle'] as const;
+/** The set whose pictures each set wears: its own, and for a job set the one it is made from. */
+const ICON_SETS = ['Valor', 'Aegis', 'Arcane', 'Gale', 'Gale', 'Gale', 'Valor', 'Arcane'] as const;
+/** `CraftAccessoryResult`: what a kind's pieces can become (8), in the order of `AURORA_SETS`. */
 export const accessoriesOf = (kind: number): readonly number[] => AURORA_ACCESSORIES.filter((_, i) => i % CRAFT_ACCESSORY_KINDS.length === kind);
 
 /** `CraftAccessoryChance`: whole percent for no VIP and VIP1 to VIP4 (owner: "VIP1 gets 52% VIP2 gets 55% VIP3 gets 59% VIP4 gets 65%"). */
@@ -37,7 +40,7 @@ export const AURORA_PIECE_PROPS: readonly WebItemProp[] = CRAFT_ACCESSORY_KINDS.
 
 /** Each accessory's own bag icon (scripts/drawAuroraAccessoryIcons.ts), in place of the older sets' that Resource/propItem.txt names. */
 const accessoryIcon = (index: number): string =>
-  `ui/ownitem/itm_aur${AURORA_SETS[Math.floor(index / CRAFT_ACCESSORY_KINDS.length)]!}${CRAFT_ACCESSORY_KINDS[index % CRAFT_ACCESSORY_KINDS.length]!}.png`.toLowerCase();
+  `ui/ownitem/itm_aur${ICON_SETS[Math.floor(index / CRAFT_ACCESSORY_KINDS.length)]!}${CRAFT_ACCESSORY_KINDS[index % CRAFT_ACCESSORY_KINDS.length]!}.png`.toLowerCase();
 
 /** The catalog with the pieces, each added when the converted catalog lacks it, and the accessories' own icons (one it lacks is not added). */
 export function withAuroraPieces(props: Map<number, WebItemProp>): Map<number, WebItemProp> {

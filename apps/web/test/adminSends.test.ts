@@ -58,10 +58,20 @@ it('loads the item list from the converted data, without nameless items, with th
     20992, 20993, 20994, 20995,
     // custom (owner 2026-12-21): and the Scrolls of Transfer Piercing and Transfer Awakening
     20998, 20999,
+    // custom (owner 2026-12-29): and the job gear: 18 weapons, the five jobs' 40 set parts, 8 cards, 12 accessories, 4 wing cards
+    ...Array.from({ length: 18 }, (_, i) => 21500 + i),
+    ...Array.from({ length: 50 }, (_, i) => 21520 + i).filter((id) => id % 5 !== 4),
+    ...Array.from({ length: 8 }, (_, i) => 21570 + i),
+    ...Array.from({ length: 16 }, (_, i) => 21580 + i),
     // custom (owner 2026-12-20): and Extreme Armor's Obsidian Stone
     26970,
     // custom (owner 2026-12-23): and the EX Protection Scroll
     26971]);
+  const jobGear = catalog.filter((i) => i.id >= 21500 && i.id <= 21599);
+  expect(jobGear).toHaveLength(82);
+  expect(jobGear.filter((i) => i.upgradable).length).toBe(18 + 40); // weapons and armor; an accessory is not upgraded from the panel, as the 12 before
+  expect([21500, 21528, 21570, 21591, 21595].map((id) => catalog.find((i) => i.id === id)!.name)).toEqual([
+    'Ancient Ravager Axe', 'Drakmira Boots', 'Juggernaut Card (S)', 'Aurora Oracle Necklace', 'Wing Card of the Sorcerer']);
   expect(catalog.filter((i) => i.id >= 20308 && i.id <= 20315).map((i) => i.name)).toEqual([
     'CBT Special Box (M)', 'CBT Special Box (F)', 'Wing Cape Gacha Box', 'Looter Pet Gacha Box', 'Mask & Glasses Gacha Box',
     'Starter Fashion Gacha Box (M)', 'Starter Fashion Gacha Box (F)', 'CBT Scroll Pack']);

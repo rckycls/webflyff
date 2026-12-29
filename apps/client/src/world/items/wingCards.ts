@@ -11,6 +11,9 @@
 // Owner 2026-12-22: six more golden ones from the World Boss (20320-20325): crit chance, crit damage, attack speed, DEF,
 // casting speed and monster damage, each with its own percent.
 //
+// Owner 2026-12-29: four more golden ones for the job gear (21592-21595): two-hand, bow, yo-yo and magic damage, plain
+// numbers, not percent.
+//
 // The server's side is the outer repo's Source/_Common/WingCapeCards.h (patch 2026-11-26-wing-cape-cards): the same ids,
 // and the cards carried to other players in the cape's equip option, bits 8-15, as a mix code counted in the same
 // order (`wingGlowFromOption`). The cards live only in the server's Resource (propItem.txt, propItemEtc.inc), so the game data
@@ -54,11 +57,13 @@ export interface WingCard {
   /**
    * DST_STR 1, DST_DEX 2, DST_INT 3, DST_STA 4; DST_SPEED 11, DST_HP_MAX_RATE 52, DST_MP_MAX_RATE 53, DST_ATKPOWER_RATE 66;
    * DST_CHR_CHANCECRITICAL 9, DST_ATTACKSPEED_RATE 51, DST_ADJDEF_RATE 72, DST_SPELL_RATE 75, DST_CRITICAL_BONUS 77,
-   * DST_MONSTER_DMG 79.
+   * DST_MONSTER_DMG 79; DST_YOY_DMG 5, DST_BOW_DMG 6, DST_ADDMAGIC 62, DST_TWOHANDMASTER_DMG 86.
    */
   dst: number;
   /** What it adds (propItemEtc.inc): points, or percent for the golden ones. */
   adj: number;
+  /** A golden card that adds plain points, not percent (the job cards, 2026-12-29). */
+  flat: boolean;
   /** The colour of this kind's wisps. */
   colour: number;
   /** Its icon: 2026-11-29 (owner, "change the icons for wing cards") FlyffWeb's own (OWN_ITEM_ICON); was an element card's. */
@@ -75,13 +80,13 @@ const OWN_ITEM_ICON = 'ui/ownitem/';
 const GOLD = 0xffd36b;
 
 const stat = (id: number, kind: WingCardKind, name: string, word: string, colour: number): WingCard =>
-  ({ id, kind, stat: name, word, dst: kind, adj: WING_CARD_BONUS, colour, icon: `${OWN_ITEM_ICON}wingcard_${name.toLowerCase()}.png` });
-const golden = (id: number, name: string, word: string, dst: number, icon: string, adj = GOLDEN_CARD_BONUS): WingCard =>
-  ({ id, kind: 5, stat: name, word, dst, adj, colour: GOLD, icon: `${OWN_ITEM_ICON}wingcard_${icon}.png` });
+  ({ id, kind, stat: name, word, dst: kind, adj: WING_CARD_BONUS, flat: true, colour, icon: `${OWN_ITEM_ICON}wingcard_${name.toLowerCase()}.png` });
+const golden = (id: number, name: string, word: string, dst: number, icon: string, adj = GOLDEN_CARD_BONUS, flat = false): WingCard =>
+  ({ id, kind: 5, stat: name, word, dst, adj, flat, colour: GOLD, icon: `${OWN_ITEM_ICON}wingcard_${icon}.png` });
 
 /**
  * II_GEN_MAT_WINGCARD_STR, _DEX, _INT, _STA, _SPEED, _ATTACK, _HP, _MP (Resource/defineItem.h 20290-20297), and
- * _CRIT, _CRITDMG, _ASPD, _DEF, _CAST, _PVE (20320-20325).
+ * _CRIT, _CRITDMG, _ASPD, _DEF, _CAST, _PVE (20320-20325), and _WARBRINGER, _SHARPSHOOTER, _TRICKSTER, _SORCERER (21592-21595).
  */
 export const WING_CARDS: readonly WingCard[] = [
   stat(20290, 1, 'STR', 'Strength', 0xff5a3c),
@@ -100,6 +105,11 @@ export const WING_CARDS: readonly WingCard[] = [
   golden(20323, 'DEF', 'Guarding', 72, 'def', 15),
   golden(20324, 'casting speed', 'Focus', 75, 'cast', 10),
   golden(20325, 'damage to monsters', 'the Hunter', 79, 'pve', 10),
+  // custom (owner 2026-12-29): the job ones, from the World Boss too: plain damage
+  golden(21592, 'two-hand damage', 'the Warbringer', 86, 'twohand', 2400, true),
+  golden(21593, 'bow damage', 'the Sharpshooter', 6, 'bow', 1750, true),
+  golden(21594, 'yo-yo damage', 'the Trickster', 5, 'yoyo', 2300, true),
+  golden(21595, 'magic damage', 'the Sorcerer', 62, 'magic', 16000, true),
 ];
 
 const BY_ID: ReadonlyMap<number, WingCard> = new Map(WING_CARDS.map((card) => [card.id, card]));
@@ -174,7 +184,7 @@ function cardProp(card: WingCard): WebItemProp {
     id: card.id,
     name: `Wing Card of ${card.word}`,
     description: card.kind === 5
-      ? `+${card.adj}% ${card.stat} when placed in a wing cape. Each card adds golden wisps round the wings.`
+      ? `+${card.flat ? card.adj.toLocaleString('en-US') : `${card.adj}%`} ${card.stat} when placed in a wing cape. Each card adds golden wisps round the wings.`
       : `+${card.adj} ${card.stat} when placed in a wing cape. Each card adds glowing wisps in its colour round the wings.`,
     cost: 20000,
     packMax: 9999,

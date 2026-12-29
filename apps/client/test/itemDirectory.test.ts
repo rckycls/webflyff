@@ -264,6 +264,15 @@ describe('the window', () => {
       + "The final boss's chest. Frozen Kebaras and Saint Morning Circus: 4 to 6 pieces in the aurora chest, 2 to 5 in the others. Coral Isle: 1 piece. Each is a ring, earring or necklace piece at random");
   });
 
+  it('2026-12-29: an Aurora accessory is one of the 8 of its kind at Craft Accessory, a job set\'s too', async () => {
+    const { el, type, rows } = opened(DIRECTORY, new Map([[21587, prop(21587, 'Aurora Masquerade Earring')]]));
+    await vi.advanceTimersByTimeAsync(0);
+    await type('masquerade');
+    rows()[0]!.click();
+    expect(el.querySelector('.item-dir-src[data-kind="craft"]')!.textContent).toBe('Craft Accessory (Bozman)'
+      + '10 Aurora Earring Pieces and 10 Craft Stones: 50% success (up to 65% for VIPs), then one of the 8 Aurora earrings at random');
+  });
+
   it('no match says so; Enter picks the first match', async () => {
     const { el, type, window } = opened(DIRECTORY);
     await type('nothing like it');

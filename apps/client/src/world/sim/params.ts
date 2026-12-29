@@ -345,8 +345,13 @@ function statAtk(stat: number, minus: number, factor: number, level: number, per
 /**
  * `CMover::GetPlusWeaponATK` (`MoverAttack.cpp:287-333`): the damage parameters of the weapon type, then the master
  * parameters of a single weapon (`__VER >= 10`, :308-330; `IsDualWeapon()` is false here).
+ * custom (owner 2026-12-29): two-hand damage counts only with a two-hand sword or axe in hand (`IsTwoHandMelee`, outer repo
+ * Source/_Common/TwoHandRule.h); before, with any single sword or axe.
  */
-function plusWeaponAtk(weaponType: number, adj: ParamAdjust): number {
+/** `HD_TWO` (`dwHanded`). */
+const HD_TWO = 2;
+
+function plusWeaponAtk(weaponType: number, handed: number, adj: ParamAdjust): number {
   let atk = 0;
   switch (weaponType) {
     case WeaponType.MELEE_SWD: atk = getParam(adj, Dst.SWD_DMG, 0); break;
@@ -360,13 +365,13 @@ function plusWeaponAtk(weaponType: number, adj: ParamAdjust): number {
     case WeaponType.MELEE_YOYO: atk += getParam(adj, Dst.YOYOMASTER_DMG, 0); break;
     case WeaponType.RANGE_BOW: atk += getParam(adj, Dst.BOWMASTER_DMG, 0); break;
     case WeaponType.MELEE_SWD:
-    case WeaponType.MELEE_AXE: atk += getParam(adj, Dst.TWOHANDMASTER_DMG, 0); break;
+    case WeaponType.MELEE_AXE: if (handed === HD_TWO) atk += getParam(adj, Dst.TWOHANDMASTER_DMG, 0); break;
   }
   return atk;
 }
 
 /** `CMover::GetWeaponATK` (`MoverAttack.cpp:374-411`) for a player: the part of the weapon's damage that the stats and level give. */
-function weaponAtk(job: JobProp, level: number, s: Stats, weaponType: number, adj: ParamAdjust): number {
+function weaponAtk(job: JobProp, level: number, s: Stats, weaponType: number, handed: number, adj: ParamAdjust): number {
   let atk = 0;
   switch (weaponType) {
     case WeaponType.MELEE_SWD: atk = statAtk(s.str, 12, job.meleeSWD, level, 1.1); break;
@@ -383,7 +388,7 @@ function weaponAtk(job: JobProp, level: number, s: Stats, weaponType: number, ad
       break;
     }
   }
-  return atk + plusWeaponAtk(weaponType, adj);
+  return atk + plusWeaponAtk(weaponType, handed, adj);
 }
 
 /**
@@ -401,7 +406,7 @@ export function attackShown(job: JobProp, level: number, s: Stats, eq: Equipped,
   let min = getParam(adj, Dst.ABILITY_MIN, held.abilityMin * 2 * (eq.weapon ? GEAR_MULTIPLIER : 1));
   let max = getParam(adj, Dst.ABILITY_MAX, held.abilityMax * 2 * (eq.weapon ? GEAR_MULTIPLIER : 1));
 
-  const plus = weaponAtk(job, level, s, held.weaponType, adj) + getParam(adj, Dst.CHR_DMG, 0);
+  const plus = weaponAtk(job, level, s, held.weaponType, eq.weapon?.handed ?? -1, adj) + getParam(adj, Dst.CHR_DMG, 0);
   min += plus;
   max += plus;
 

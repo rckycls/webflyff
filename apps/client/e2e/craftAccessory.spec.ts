@@ -66,8 +66,16 @@ test('Craft Accessory at Bozman: the counts, the VIP chance, Craft, the answer',
   await expect(kinds.nth(0)).toHaveAttribute('aria-checked', 'true');
   await expect(craft.locator('[data-control="WIDC_ST_STONE"]')).toContainText('25 / 10');
   await expect(craft.locator('[data-control="WIDC_INFO"]')).toContainText('Chance: 59%');
-  // every picture is there: the three pieces, the Craft Stone and the kind's 4 accessories
-  await expect.poll(() => craft.locator('.hud-res-slot img').evaluateAll((all) => all.filter((i) => (i as HTMLImageElement).naturalWidth === 32).length)).toBe(8);
+  // every picture is there: the three pieces, the Craft Stone and the kind's 8 accessories (4 before 2026-12-29)
+  await expect.poll(() => craft.locator('.hud-res-slot img').evaluateAll((all) => all.filter((i) => (i as HTMLImageElement).naturalWidth === 32).length)).toBe(12);
+  await expect(craft.locator('.craft-accessory-set')).toHaveText(['Valor', 'Aegis', 'Arcane', 'Gale', 'Colossus', 'Falcon', 'Masquerade', 'Oracle']);
+  // no set name runs past its cell, nor a cell past the result box
+  const cramped = await craft.locator('.craft-accessory-cell').evaluateAll((all) => all.filter((cell) => {
+    const box = cell.getBoundingClientRect(), name = document.createRange(), result = cell.closest('[data-control="WIDC_RESULT"]')!.getBoundingClientRect();
+    name.selectNodeContents(cell.querySelector('.craft-accessory-set')!);
+    return name.getBoundingClientRect().width > box.width + 0.5 || box.left < result.left || box.right > result.right || box.bottom > result.bottom;
+  }).map((cell) => cell.textContent));
+  expect(cramped).toEqual([]);
   // nothing runs out of the window
   const outside = await craft.evaluate((el) => {
     const w = el.getBoundingClientRect();

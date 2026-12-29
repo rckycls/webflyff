@@ -654,6 +654,8 @@ const JEWEL_FAMILIES: ReadonlyArray<{ tid: string; color: string }> = [
   { tid: 'TID_TOOLTIP_INT', color: 'rgb(147, 112, 219)' },
 ];
 const FIRST_ABILITY_JEWEL = 2037;
+/** custom (owner 2026-12-29): a jewel past those families (the job options, 21600 on) is named by its ability's DST, in this colour. */
+const JOB_OPTION_COLOR = 'rgb(255, 215, 0)';
 
 /** CWndRemoveJewel: an Ultimate weapon and a Moonstone; START removes the last jewel set, and the window closes. */
 export class RemoveJewelWindow extends NpcWindow {
@@ -746,8 +748,9 @@ export class RemoveJewelWindow extends NpcWindow {
       drawSlotIcon(this.host, box, jewel === 0 ? undefined : this.host.props.get(jewel));
       const info = window.control(`WIDC_JEWEL_SLOT_INFO${i + 1}`);
       const family = jewel === 0 ? undefined : JEWEL_FAMILIES[Math.trunc((jewel - FIRST_ABILITY_JEWEL) / 5)];
-      info.textContent = family === undefined ? '' : this.statName(jewel, family.tid);
-      info.style.color = family?.color ?? '';
+      const byAbility = jewel === 0 || family !== undefined ? '' : this.abilityName(jewel);
+      info.textContent = family === undefined ? byAbility : this.statName(jewel, family.tid);
+      info.style.color = family?.color ?? (byAbility === '' ? '' : JOB_OPTION_COLOR);
       info.classList.add('hud-remove-jewel-stat');
     }
     window.button('WIDC_START').disabled = this.weapon === null || this.moonstone === null;
@@ -757,9 +760,14 @@ export class RemoveJewelWindow extends NpcWindow {
   private statName(jewel: number, tid: string): string {
     const text = this.host.text(tid);
     if (text !== '' && text !== '#NAME?') return text;
+    return this.abilityName(jewel) || text;
+  }
+
+  /** The name of the DST the ability `jewel` gives (the catalog's `abilities`); '' when no block has it. */
+  private abilityName(jewel: number): string {
     const dst = this.host.ultimate()?.abilities.find((block) => block.jewels.some((row) => row.ability === jewel))?.dst;
     const byDst = dst === undefined ? undefined : dstTid(dst);
-    return byDst === undefined ? text : this.host.text(byDst);
+    return byDst === undefined ? '' : this.host.text(byDst);
   }
 
   /** custom (owner 2026-12-20): an Extreme armor, whose jewel a Moonstone takes out too. */

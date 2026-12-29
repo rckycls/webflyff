@@ -124,6 +124,14 @@ describe('loadGameData: the combat catalogs', () => {
     expect(data.items.get(20899)?.male).toBe('models/part_mclomartialartbkcap.glb');
   });
 
+  // custom (owner 2026-12-29): the job gear's set parts are worn as their Aurora originals, which are made at load time too
+  it('gives a job set part the worn model of its Aurora original', async () => {
+    const cruentusHelmet = { id: 22418, male: 'models/part_mkinset05cap.glb', female: null };
+    const data = await loadGameData(storeOf(catalogFiles({ [GAME_DATA_KEYS.items]: [cruentusHelmet] })));
+    expect(data.items.get(20650)?.male).toBe('models/part_mkinarcap.glb');
+    expect(data.items.get(21520)).toEqual({ ...data.items.get(20650), id: 21520 });
+  });
+
   it('an itemProps.json from before the converter kept dwPackMax reads it as 1: one to a slot, nothing counted', async () => {
     const { packMax: _dropped, ...older } = WOODEN_SWORD;
     const data = await loadGameData(storeOf(catalogFiles({ [GAME_DATA_KEYS.itemProps]: [older] })));

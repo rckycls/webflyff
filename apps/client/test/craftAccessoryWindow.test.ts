@@ -61,16 +61,21 @@ describe('the rules (Source/WORLDSERVER/CraftAccessory.h)', () => {
     const props = withAuroraPieces(new Map([[EARRING, own]]));
     expect([props.get(RING), props.get(EARRING), props.get(NECKLACE)]).toEqual([AURORA_PIECE_PROPS[0], own, AURORA_PIECE_PROPS[2]]);
   });
-  it("the 12 accessories wear their own icons, in place of the older sets' (owner 2026-12-23), and all 15 pictures are there", () => {
+  it("the 24 accessories wear their own icons, in place of the older sets' (owner 2026-12-23), the four job sets their parent's (2026-12-29), and all pictures are there", () => {
     const props = withAuroraPieces(new Map(AURORA_ACCESSORIES.map((id) => [id, itemProp({ id, name: `Aurora ${id}`, icon: 'ui/item/itm_genjewrinnorrin01.png' })])));
-    expect(AURORA_ACCESSORIES.map((id) => props.get(id)!.icon)).toEqual(['valor', 'aegis', 'arcane', 'gale'].flatMap((set) =>
+    expect(AURORA_ACCESSORIES).toEqual([...Array.from({ length: 12 }, (_, i) => 20600 + i), ...Array.from({ length: 12 }, (_, i) => 21580 + i)]);
+    // Colossus and Falcon are made from Gale, Masquerade from Valor, Oracle from Arcane
+    expect(AURORA_ACCESSORIES.map((id) => props.get(id)!.icon)).toEqual(['valor', 'aegis', 'arcane', 'gale', 'gale', 'gale', 'valor', 'arcane'].flatMap((set) =>
       ['ring', 'earring', 'necklace'].map((kind) => `ui/ownitem/itm_aur${set}${kind}.png`)));
     expect(props.get(20600)!.name).toBe('Aurora 20600'); // only the icon
     expect([...props.values()].filter((p) => !OWN_ICONS.has(p.icon!)).map((p) => p.icon)).toEqual([]);
     expect(withAuroraPieces(new Map()).has(20600)).toBe(false); // one the catalog lacks is not added
   });
-  it("a kind's pieces become that kind's four", () => {
-    expect([0, 1, 2].map(accessoriesOf)).toEqual([[20600, 20603, 20606, 20609], [20601, 20604, 20607, 20610], [20602, 20605, 20608, 20611]]);
+  it("a kind's pieces become that kind's eight, in the World's order (CraftAccessoryResult)", () => {
+    expect([0, 1, 2].map(accessoriesOf)).toEqual([
+      [20600, 20603, 20606, 20609, 21580, 21583, 21586, 21589],
+      [20601, 20604, 20607, 20610, 21581, 21584, 21587, 21590],
+      [20602, 20605, 20608, 20611, 21582, 21585, 21588, 21591]]);
   });
 });
 
@@ -84,7 +89,10 @@ describe('Craft Accessory (custom, owner 2026-12-23)', () => {
     expect([0, 1, 2].map((k) => r.kind(k).getAttribute('aria-checked'))).toEqual(['false', 'false', 'true']);
     expect(r.text('WIDC_ST_STONE')).toBe('Craft Stone1,200 / 10');
     expect(r.text('WIDC_INFO')).toBe('Chance: 55%Makes: one random Aurora necklace');
-    expect(r.results()).toEqual([20602, 20605, 20608, 20611]);
+    expect(r.results()).toEqual([20602, 20605, 20608, 20611, 21582, 21585, 21588, 21591]);
+    expect(r.text('WIDC_RESULT')).toContain('One of these 8');
+    expect([...r.layer.querySelectorAll('.craft-accessory-set')].map((n) => n.textContent)).toEqual([
+      'Valor', 'Aegis', 'Arcane', 'Gale', 'Colossus', 'Falcon', 'Masquerade', 'Oracle']);
     expect(r.button().disabled).toBe(false);
     expect(r.window.take()).toBe('pass'); // a bag press keeps its own use
   });
@@ -95,7 +103,7 @@ describe('Craft Accessory (custom, owner 2026-12-23)', () => {
     expect(r.window.state.kind).toBe(0);
     r.window.onResult({ type: 'craftAccessory', code: 0, made: 20603 });
     r.kind(1).click();
-    expect(r.results()).toEqual([20601, 20604, 20607, 20610]);
+    expect(r.results()).toEqual([20601, 20604, 20607, 20610, 21581, 21584, 21587, 21590]);
     expect(r.text('WIDC_RESULT')).not.toContain('Success!'); // the ring's answer goes with the ring
     expect(r.button().disabled).toBe(true); // 20 ring pieces do not help an earring
     expect(r.kind(1).querySelector<HTMLElement>('.craft-accessory-count')!.dataset.enough).toBe('false');

@@ -25,6 +25,7 @@ import { itemEtcOf } from './items/itemTooltip';
 import type { ItemEtc } from './items/itemTooltip';
 import { withCfCapeParts, withCfCapes } from './items/cfCapes';
 import { withAuroraSetParts, withAuroraSets } from './items/auroraSets'; // custom (owner 2026-12-15)
+import { withJobCardIcons, withJobGearSetParts } from './items/jobGear'; // custom (owner 2026-12-29)
 import { withDodgersSet, withDodgersSetParts } from './items/dodgersSet'; // custom (owner 2026-12-15)
 import { withSnowyRudolf, withSnowyRudolfParts } from './items/snowyRudolf'; // custom (owner 2026-12-16)
 import { withBlackFashion, withBlackFashionParts } from './items/blackFashion'; // custom (owner 2026-12-19)
@@ -224,7 +225,7 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
   return withWorldBoss(withGiantPets(withMocoPet(withArenaWorld(withCoralIsle(withSaintCircus(withFrozenKebaras(withExFloor(withRunDungeonMovers(withRunDungeonWorlds({
     movers: new Map(movers.map((mover) => [mover.index, withLaterColumns(mover)])),
     // custom (owner 2026-12-14): with the worn parts of cFlyFF's capes (`items/cfCapes.ts`)
-    items: withJetBlackParts(withBlackFashionParts(withSnowyRudolfParts(withAuroraSetParts(withSoccerSetParts(withDodgersSetParts(withCfCapeParts(new Map(items.map((item) => [item.id, withHides(item)]))))))))),
+    items: withJetBlackParts(withBlackFashionParts(withSnowyRudolfParts(withJobGearSetParts(withAuroraSetParts(withSoccerSetParts(withDodgersSetParts(withCfCapeParts(new Map(items.map((item) => [item.id, withHides(item)])))))))))),
     // custom (owner 2026-12-07): with Hide and Seek's Openg, an NPC only the server's Resource has (`hideSeek/hideSeekData.ts`);
     // custom (owner 2026-12-12/13) and the Christmas exchange's Santa (`xmas/xmasData.ts`)
     npcs: withXmasSanta(withHideSeekNpc(new Map(npcs.map((npc) => [npc.key.toLowerCase(), npc])))),
@@ -241,8 +242,9 @@ export async function loadGameData(store: Pick<AssetStore, 'json' | 'url'>): Pro
     // characters' Blinkwings (`items/starterBlinkwings.ts`) and the cFlyFF capes (`withCfCapes`); custom (owner
     // 2026-12-12/13) and Ornaments, Holly and Mistletoe (`xmas/xmasData.ts`); custom (owner 2026-12-15, guild-buffs) and
     // the guild buffs' three banners (`items/guildBanners.ts`); custom (owner 2026-12-19) and the jet black fashion (`items/blackFashion.ts`), sets and wing capes (`items/jetBlackSets.ts`)
-    itemProps: withMaxSkillsScroll(withRevivalScrolls(withSCards(withAutoPlayCapsules(withObsidian(withRebirthIcons(withStallKeepers(withJetBlackSets(withBlackFashion(withSnowyRudolf(withAuroraSets(withGuildBanners(withSoccerSets(withDodgersSet(withAuroraPieces(withXmasItems(withCfCapes(withStarterBlinkwings(withCbtBoxes(withNewScrolls(withHideSeekBoxes(withQuizGacha(withVoteScrolls(withWingCards(withCraftStone(
-      withGroundMount(new Map(itemProps.map((prop) => [prop.id, withPackMax(prop)])))))))))))))))))))))))))))),
+    // custom (owner 2026-12-29): and the job cards' own icons (`items/jobGear.ts`)
+    itemProps: withJobCardIcons(withMaxSkillsScroll(withRevivalScrolls(withSCards(withAutoPlayCapsules(withObsidian(withRebirthIcons(withStallKeepers(withJetBlackSets(withBlackFashion(withSnowyRudolf(withAuroraSets(withGuildBanners(withSoccerSets(withDodgersSet(withAuroraPieces(withXmasItems(withCfCapes(withStarterBlinkwings(withCbtBoxes(withNewScrolls(withHideSeekBoxes(withQuizGacha(withVoteScrolls(withWingCards(withCraftStone(
+      withGroundMount(new Map(itemProps.map((prop) => [prop.id, withPackMax(prop)]))))))))))))))))))))))))))))),
     jobs: jobs.map(withTitle),
     exp: exp.map((row) => ({
       exp1: BigInt(row.exp1), exp2: BigInt(row.exp2), lpPoint: row.lpPoint, limitExp: BigInt(row.limitExp),

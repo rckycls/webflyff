@@ -366,8 +366,14 @@ describe('attackShown: destination parameters (GetParam in GetHitMinMax and Rend
   it('DST_CHR_DMG and the sword and two-hand damage add to the stat part', () => {
     // nPlus = 14 + 3: min 23, max 25: 24
     expect(attackShown(VAGRANT, 1, S15, STARTER, adjOf([Dst.CHR_DMG, 3]))).toBe(24);
-    // nPlus = 14 + DST_SWD_DMG 3 + DST_TWOHANDMASTER_DMG 2 = 19: min 25, max 27: 26
-    expect(attackShown(VAGRANT, 1, S15, STARTER, adjOf([Dst.SWD_DMG, 3], [Dst.TWOHANDMASTER_DMG, 2]))).toBe(26);
+    // custom (owner 2026-12-29, IsTwoHandMelee in Source/_Common/TwoHandRule.h): two-hand damage counts only with a two-hand
+    // sword or axe in hand. The Wooden Sword is one-handed: nPlus = 14 + DST_SWD_DMG 3 = 17: min 23, max 25: 24
+    expect(attackShown(VAGRANT, 1, S15, STARTER, adjOf([Dst.SWD_DMG, 3], [Dst.TWOHANDMASTER_DMG, 2]))).toBe(24);
+    // the same sword two-handed: nPlus = 14 + 3 + DST_TWOHANDMASTER_DMG 2 = 19: min 25, max 27: 26
+    const twoHand: Equipped = { ...STARTER, weapon: { ...WOODEN_SWORD, handed: 2 } };
+    expect(attackShown(VAGRANT, 1, S15, twoHand, adjOf([Dst.SWD_DMG, 3], [Dst.TWOHANDMASTER_DMG, 2]))).toBe(26);
+    // a one-hand sword with a shield: none
+    expect(attackShown(VAGRANT, 1, S15, STARTER, adjOf([Dst.TWOHANDMASTER_DMG, 500]))).toBe(21);
     // an axe-only parameter does not count for a sword
     expect(attackShown(VAGRANT, 1, S15, STARTER, adjOf([Dst.AXE_DMG, 9]))).toBe(21);
   });

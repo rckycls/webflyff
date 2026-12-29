@@ -635,7 +635,7 @@ export class ItemDirectoryWindow {
       list.append(el);
       count++;
     }
-    // custom (owner 2026-12-23): Bozman's Craft Accessory makes the 12 Aurora accessories; its pieces come from the last boss's chests
+    // custom (owner 2026-12-23): Bozman's Craft Accessory makes the Aurora accessories (24 since 2026-12-29, 8 a kind); its pieces come from the last boss's chests
     // (and from EX Floor 2's monsters: those are in the directory's own drop lists)
     const piece = AURORA_PIECES.includes(itemId);
     if (piece || AURORA_ACCESSORIES.includes(itemId)) {
@@ -646,7 +646,7 @@ export class ItemDirectoryWindow {
       el.dataset.kind = 'craft';
       const head = this.line(piece ? 'Dungeons, Hard' : 'Craft Accessory (Bozman)', 'item-dir-src-head');
       const sub = this.line(piece ? "The final boss's chest. Frozen Kebaras and Saint Morning Circus: 4 to 6 pieces in the aurora chest, 2 to 5 in the others. Coral Isle: 1 piece. Each is a ring, earring or necklace piece at random"
-        : `10 Aurora ${kind} Pieces and 10 Craft Stones: 50% success (up to 65% for VIPs), then one of the 4 Aurora ${kind.toLowerCase()}s at random`, 'item-dir-src-info');
+        : `10 Aurora ${kind} Pieces and 10 Craft Stones: 50% success (up to 65% for VIPs), then one of the 8 Aurora ${kind.toLowerCase()}s at random`, 'item-dir-src-info');
       el.append(head, sub);
       list.append(el);
       count++;

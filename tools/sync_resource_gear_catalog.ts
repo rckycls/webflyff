@@ -105,6 +105,15 @@ for (const id of PET_REBIRTH_SCROLLS) {
   catalog.push(webItemPropOf(row, models, () => null).item);
   added.push(`${id} ${row.name}`);
 }
+// 2026-12-29 (owner, the job gear): its eight cards (21570-21577) and the jewels' twenty job-option rows (21600-21619), which are not
+// gear either: added whole, as the scrolls are. The four wing cards (21592-21595) are the client's own (items/wingCards.ts).
+const JOB_GEAR_EXTRAS = [...Array.from({ length: 8 }, (_, i) => 21570 + i), ...Array.from({ length: 20 }, (_, i) => 21600 + i)];
+for (const id of JOB_GEAR_EXTRAS) {
+  const row = byId.get(id);
+  if (!row || known.has(id)) continue;
+  catalog.push(webItemPropOf(row, models, () => null).item);
+  added.push(`${id} ${row.name}`);
+}
 // 2026-12-27 (owner, the looks from Sakura 2.0: sakura_items.ts): the set boxes and the mounts among them, which are not
 // gear, and the worn models of their set parts and cloaks (data/items.json, as the converter's data stage makes them)
 const SAKURA_FIRST = 21200, SAKURA_LAST = 21459; // 21410 on: the five sets of 2026-12-28

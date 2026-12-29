@@ -176,8 +176,11 @@ const RESIST_SM = 0x009e00;
 const RESIST_SM1 = 0xff0000;
 /** 2026-11-10: dwAddedOpt7 (:581), PutAddedOpt's lines (`__EXT_PIERCING`, :5276-5277). */
 const ADDED_OPT = 0xff0000;
-/** PutAddedOpt's DSTs, `nAddedOptDST` (:5205-5213): HP, ATK, DEF, steal HP, PvP damage, STR, STA, DEX, INT; the 4th and 5th in %. */
-const ADDED_OPT_DSTS: readonly number[] = [35, 83, 26, 81, 80, 1, 4, 2, 3];
+/**
+ * PutAddedOpt's DSTs, `nAddedOptDST` (:5205-5213): HP, ATK, DEF, steal HP, PvP damage, STR, STA, DEX, INT; the 4th and 5th in %.
+ * custom (owner 2026-12-29): and the job options of Resource/Ultimate_GemAbility.txt: two-hand 86, bow 6, yo-yo 5 and magic 62 damage.
+ */
+const ADDED_OPT_DSTS: readonly number[] = [35, 83, 26, 81, 80, 1, 4, 2, 3, 86, 6, 5, 62];
 const ADDED_OPT_RATES: ReadonlySet<number> = new Set([81, 80]);
 /** The spaces before an Ultimate item's name, room for Icon_Ultimate.dds (PutItemName, :4597-4600). */
 export const ULTIMATE_NAME_ROOM = '             ';
