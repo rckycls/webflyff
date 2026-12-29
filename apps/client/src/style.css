@@ -4143,7 +4143,7 @@ html[data-turned] .hud-on-top[popover] {
 .hud-craft-card .craft-card-result-icon { position: relative; flex: none; width: 32px; height: 32px; }
 .hud-craft-card .craft-card-result-icon .hud-res-slot { position: absolute; left: 0; top: 0; }
 /* custom (owner 2026-12-23): Bozman's Craft Accessory (items/craftAccessoryWindow.ts), in the Craft Card's look: the two materials with
-   how many the bag has, the chance, and at the right the 12 accessories, the one just made in a gold frame */
+   how many the bag has, the chance, and at the right the kind's 8 accessories, the one just made in a gold frame */
 .hud-craft-accessory [data-control="WIDC_KINDS"] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
 .hud-craft-accessory .craft-accessory-kind {
   box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; height: 66px; margin: 0;

@@ -1,7 +1,7 @@
 // custom (owner 2026-12-23): Bozman's Craft Accessory window, under his Craft Card. V15 has none. 10 Aurora pieces of one
 // kind and 10 Craft Stones roll for one random Aurora accessory of that kind; a fail loses them. The left part has the three pieces to
 // choose from (a broken ring, earring, necklace), how many of each and of Craft Stones the bag has, and the player's own chance (their VIP
-// level's); the right part the kind's 4 accessories, and after a try what came out.
+// level's); the right part the kind's 8 accessories (4 until 2026-12-29), and after a try what came out.
 //
 // Nothing is put in by hand: the World takes the materials from the bag (outer repo patches/2026-12-23-craft-accessory.patch,
 // `CDPSrvr::OnCraftAccessory`) and decides everything; this window only shows the numbers (craftAccessoryRules.ts, a copy), sends
