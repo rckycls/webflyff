@@ -319,8 +319,9 @@ export const COMBINE_HELP: ResLayout = {
   // under 400 px high, so a landscape phone keeps its Window Size (phoneWindows.ts); wide enough for its words without a scroll
   title: 'How it works', width: 400, height: 396,
   controls: [
-    { kind: 'text', id: 'WIDC_TEXT1', rect: [10, 10, 382, 328], tile: EDIT, scroll: true },
-    { kind: 'button', id: 'WIDC_CLOSE', rect: [160, 338, 232, 358], picture: 'ButtClose.tga', label: 'Close', quarter: 72 },
+    // 22 lines of 14 px inside the box's 6 px edges
+    { kind: 'text', id: 'WIDC_TEXT1', rect: [10, 10, 382, 334], tile: EDIT, scroll: true },
+    { kind: 'button', id: 'WIDC_CLOSE', rect: [160, 342, 232, 362], picture: 'ButtClose.tga', label: 'Close', quarter: 72 },
   ],
 };
 

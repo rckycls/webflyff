@@ -5410,7 +5410,6 @@ html[data-turned] .hud-on-top[popover] {
   /* the info button: a finger's gap left of the X (the panel's X is 7 px from the right edge) */
   .hud-combine > .hud-window-help { left: auto !important; right: 36px !important; }
   .hud-combine > .hud-window-help::before { inset: -8px -6px -10px -12px; }
-  .hud-combine-help .hud-res-text-body { font-size: 12px; line-height: 15px; }
   .hud-combine > .hud-window-body { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px 6px; align-items: center; }
   .hud-combine :is([data-control="WIDC_STATIC10"], [data-control="WIDC_STATIC11"], [data-control="WIDC_STATIC12"], [data-control="WIDC_PLUS1"], [data-control="WIDC_PLUS2"]) { display: none; }
   .hud-combine :is([data-control="WIDC_STATIC1"], [data-control="WIDC_STATIC2"], [data-control="WIDC_STATIC3"]) { justify-self: center; width: auto !important; height: auto !important; }

@@ -310,7 +310,7 @@ describe('CombineWindow (custom 2026-12-29)', () => {
     expect(help()!.querySelector('.hud-window-title')!.textContent).toBe('How it works');
     const words = help()!.querySelector('[data-control="WIDC_TEXT1"]')!.textContent!;
     for (const part of [
-      'Main', 'Second', 'Combine Stone', 'used up', 'always works', 'Same kind', 'one blessing', 'cannot be combined again',
+      'Main', 'Second', 'Combine Stone', 'used up', 'always works', 'its own stats', 'Put the better piece in Main.', 'Same kind', 'one blessing', 'cannot be combined again',
       'not worn', 'locked', 'Scroll of Blessing', 'cards', 'World Boss', 'Coral Isle', 'No shop sells it',
     ]) expect(words).toContain(part);
     // beside the Combine window (4 px right of it), not over it: its info button stays in reach

@@ -106,6 +106,9 @@ test('Combine: the stone opens its window; two blessed suits go in, a hat and a 
   await expect(helpBox).toBeVisible();
   await expect(helpBox.locator('.hud-window-title')).toHaveText('How it works');
   await expect(helpBox.locator('[data-control="WIDC_TEXT1"]')).toContainText('Put the piece to keep in Main.');
+  await expect(helpBox.locator('[data-control="WIDC_TEXT1"]')).toContainText('Main keeps its look and its own stats');
+  // all its words are in view: the box of words needs no scroll
+  expect(await helpBox.locator('.hud-res-text-body').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
   await expectOnScreen(page, helpBox);
   await expect(win).toBeVisible();
   // nothing lies over the box: its middle is its own (a phone shows it over the Combine panel and the bag)

@@ -70,6 +70,11 @@ second piece removed, the stone's count), which the window redraws from. A World
 - Playwright, chromium + phone: `combineStone` 3 passed, 1 skipped; `transferScrolls` 4 passed. The box was looked at on
   both: beside the Combine window on a PC, over the panel and the bag on a phone, all its words in view without a scroll.
 
+- Later the same day (owner: "which stats will it keep if the stats of the second one is better", "Add the line"): the box
+  also says "Main keeps its look and its own stats ... Put the better piece in Main." The browser test now checks that the
+  box of words needs no scroll (it failed by 2 px with the new line; the box got 6 px taller). `combineStone` 3 passed,
+  1 skipped on chromium + phone.
+
 ## Checks run (2026-12-29)
 
 - `npm run typecheck`: exit 0.
