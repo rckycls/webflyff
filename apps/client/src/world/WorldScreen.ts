@@ -44,7 +44,7 @@ import type { Vec3, WebEffect, WebUiSheet, WebUiSheets, WebWorldMap } from '@fly
 import type { AddedCtrl, AddedMover, BundleMessage, InventoryItem, NpcAction, Shortcut, WorldMessage } from '@flyffweb/protocol';
 import {
   EffectRenderer, Joystick, KeyboardInput, WorldStage, effectTextureProvider, loadGltf, loopMotion, neuzRandom, attachHeld,
-  rendererCounts, setRenderScale,
+  hourLight, rendererCounts, setRenderScale,
 } from '@flyffweb/scene';
 import type { AssembledCharacter, CollisionObject, EffectTextureProvider, Ground, LoopedMotion, SceneServices } from '@flyffweb/scene';
 import type { Camera, Object3D, WebGLRenderer } from 'three';
@@ -442,7 +442,9 @@ import { beautyLook, drawnHair, lookOf, ownWorn, sexChangeLook } from './render/
 import type { MoverLook } from './render/looks';
 import { fashionShown, setFashionShown } from './render/fashionView';
 import { MoveMark } from './render/moveMark';
-import { firstMotion, loadBoardMountModel, loadHeldItems, loadMountModel, loadMoverModel, loadRideModel } from './render/moverModels';
+import {
+  firstMotion, hairLight, loadBoardMountModel, loadHeldItems, loadMountModel, loadMoverModel, loadRideModel, shadeHair,
+} from './render/moverModels';
 import { isGroundMounted, mountItemOf } from './mount/groundMount';
 import { boardMountOf } from './mount/boardMounts';
 import { creatureMountOf } from './mount/creatureMounts'; // custom (owner 2026-12-27)
@@ -2269,7 +2271,27 @@ export class WorldScreen {
   private applyDayNight(): void {
     const now = Date.now();
     this.dayNightMinute = minuteOf(now);
-    this.stage?.setDayNight(dayNightTime(this.gameOptions.dayNight, this.worldId, now));
+    const time = dayNightTime(this.gameOptions.dayNight, this.worldId, now);
+    this.stage?.setDayNight(time);
+    // final review: the hair is unlit, so it is dimmed here as Neuz dims it (`shadeHair`); noon's for the worlds without
+    this.worldHairLight = time === null ? hairLight() : hairLight(hourLight(time).sunColor);
+    if (this.stage !== undefined) shadeHair(this.stage.scene, this.worldHairLight);
+  }
+
+  /** Custom (owner 2026-12-30): how bright the world's hair is now (`hairLight`): noon's, or the hour's at night. */
+  private worldHairLight = hairLight();
+
+  /**
+   * Custom (owner 2026-12-30): the loader of the models that stand in the world (the movers, the stall figures): their
+   * hair comes at the hour's light, not noon's until the next minute. The windows' portraits keep `loadMoverModel`.
+   */
+  private loadWorldModel(services: SceneServices): ReturnType<typeof loadMoverModel> {
+    const load = loadMoverModel(services);
+    return async (look, report) => {
+      const model = await load(look, report);
+      shadeHair(model.root, this.worldHairLight);
+      return model;
+    };
   }
 
   private async openStage(folder: string, services: SceneServices, generation: number): Promise<void> {
@@ -2304,7 +2326,7 @@ export class WorldScreen {
     // each player's weapon set of its motions in combat, from the item catalog
     const equipment = this.entry.character.equipment;
     this.views = new MoverViews(
-      stage.scene, loadMoverModel(services), overlay, (mover) => lookOf(mover, data,
+      stage.scene, this.loadWorldModel(services), overlay, (mover) => lookOf(mover, data,
         this.own?.inventory ? this.own.equipmentObjectIds.map((id) => this.own!.inventory!.get(id)?.itemId ?? 0) : equipment),
       (key) => loadMotion(services, key), loadHeldItems(services, data), data.itemProps, {
         moverProps: data.movers,
@@ -8240,7 +8262,7 @@ this.follow(world, stage);
     return new StallLayer({
       data, scene: this.stage!.scene, signs, overlay: this.page!.overlay,
       phone: doc.defaultView?.matchMedia?.('(max-width: 1600px) and (pointer: coarse)').matches === true,
-      loadModel: loadMoverModel(services), loadMotion: (key) => loadMotion(services, key),
+      loadModel: this.loadWorldModel(services), loadMotion: (key) => loadMotion(services, key),
       loadHeld: loadHeldItems(services, data),
     });
   }

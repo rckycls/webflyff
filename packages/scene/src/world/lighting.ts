@@ -180,10 +180,13 @@ const HOUR_LIGHT: ReadonlyArray<readonly [number, number, number, number, number
 
 /**
  * The table's six numbers at `time`, as SetLight works them out (World3D.cpp:1907-1920): the row is the hour minus one,
- * and the colours move from the row before it to that row by the minute.
+ * and the colours move from the row before it to that row by the minute. Neuz's hour runs 1 to 24 (`m_nHour++; // 1
+ * based`, timer.cpp:199), so the clock's hour 0 is its 24: row 23, coming from row 22 (final review: read as hour 0 it
+ * was row 0 coming from row 23, and the ambient jumped at midnight).
  */
 function tableAt(time: DayTime): number[] {
-  const row = Math.min(Math.max(Math.floor(time.hour) - 1, 0), 23);
+  const hour = Math.floor(time.hour);
+  const row = Math.min(Math.max((hour <= 0 ? 24 : hour) - 1, 0), 23);
   const before = HOUR_LIGHT[row === 0 ? 23 : row - 1]!, now = HOUR_LIGHT[row]!;
   const part = Math.min(Math.max(time.minute, 0), 60) / 60;
   return before.map((from, i) => from + (now[i]! - from) * part);

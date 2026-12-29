@@ -2,10 +2,10 @@
 
 import { AnimationClip, Bone, BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Skeleton, SkinnedMesh, Texture } from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { ModelCache, MotionCache } from '@flyffweb/scene';
+import { ModelCache, MotionCache, hourLight, noonLight } from '@flyffweb/scene';
 import { loadDropModel } from '../src/world/items/groundModels';
 import { COMMON_DROP_GLSL } from '../src/world/items/commonDrops';
-import { loadMountModel, loadMoverModel, loadRideModel } from '../src/world/render/moverModels';
+import { hairLight, loadMountModel, loadMoverModel, loadRideModel, shadeHair } from '../src/world/render/moverModels';
 import type { MoverLook } from '../src/world/render/looks';
 
 const NAMES = ['Bip01', 'Bip01_Pelvis'];
@@ -69,6 +69,60 @@ describe('mover models: the lighter levels', () => {
       expect(material.color.g).toBe(0);
       expect(material.color.r).toBeGreaterThan(0);
     }
+  });
+});
+
+// final review of day and night (2026-12-30): the hair is unlit, so the stage's light does not dim it; it is dimmed as
+// Neuz dims it, by the hour's diffuse (`fblack`, ModelObject.cpp:1158-1167)
+describe('mover models: the hair by the hour', () => {
+  const red = async () => {
+    const load = loadMoverModel(services({ 'skeletons/mvr_male.glb': skeletonScene, 'models/part_mhair01.glb': partScene }));
+    const look = { skeleton: 'skeletons/mvr_male.glb', parts: ['models/part_mhair01.glb'], hairColor: 0xffff8040, motion: () => null } as unknown as MoverLook;
+    const model = await load(look, () => {});
+    const hair: MeshBasicMaterial[] = [];
+    model.root.traverse((o) => { if (o instanceof SkinnedMesh) hair.push(o.material as MeshBasicMaterial); });
+    return { model, hair };
+  };
+  /** A material's colour as the numbers the screen gets (sRGB). */
+  const stored = (material: MeshBasicMaterial): number[] => {
+    const { r, g, b } = material.color.getRGB({ r: 0, g: 0, b: 0 }, 'srgb');
+    return [r, g, b];
+  };
+
+  it('hairLight: 0.99 at noon as before, the hour\'s mean diffuse x 0.9 at night, never under 0.3', () => {
+    const S = noonLight().sunColor;
+    expect(hairLight()).toBeCloseTo(0.99, 6);
+    expect(hairLight(hourLight({ hour: 12, minute: 0 }).sunColor)).toBe(hairLight());
+    expect(hairLight(hourLight({ hour: 3, minute: 0 }).sunColor)).toBeCloseTo(((S * 0.4 * 2 + S * 0.5) / 3) * 0.9, 6);
+    expect(hairLight([0, 0, 0])).toBe(0.3);
+  });
+
+  it('shadeHair dims every level of the hair to the light given, and back; a model made is noon\'s', async () => {
+    const { model, hair } = await red();
+    expect(hair).toHaveLength(3);
+    const noon = hair.map(stored);
+    expect(noon[0]![0]).toBeCloseTo(0.99, 3);
+    expect(noon[0]![1]).toBeCloseTo((0x80 / 255) * 0.99, 3);
+    shadeHair(model.root, 0.43);
+    for (const material of hair) {
+      expect(stored(material)[0]).toBeCloseTo(0.43, 3);
+      expect(stored(material)[1]).toBeCloseTo((0x80 / 255) * 0.43, 3);
+      expect(stored(material)[2]).toBeCloseTo((0x40 / 255) * 0.43, 3);
+    }
+    shadeHair(model.root, 2); // never past the colour's own white
+    expect(stored(hair[0]!)[0]).toBeCloseTo(1, 9);
+    shadeHair(model.root, hairLight());
+    hair.map(stored).forEach((rgb, i) => rgb.forEach((c, j) => expect(c).toBeCloseTo(noon[i]![j]!, 9)));
+  });
+
+  it('shadeHair leaves every other material alone', () => {
+    const root = new Group();
+    const lit = new MeshStandardMaterial({ color: 0x336699 });
+    const flat = new MeshBasicMaterial({ color: 0x336699 });
+    root.add(new Mesh(new BufferGeometry(), lit), new Mesh(new BufferGeometry(), [flat]));
+    shadeHair(root, 0.3);
+    expect(lit.color.getHex()).toBe(0x336699);
+    expect(flat.color.getHex()).toBe(0x336699);
   });
 });
 

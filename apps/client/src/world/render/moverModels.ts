@@ -41,11 +41,35 @@ const messageOf = (error: unknown): string => (error instanceof Error ? error.me
 /**
  * How bright the hair is lit: `fblack` of `CModelObject::Render` (`ModelObject.cpp:1158-1167`), the mean of the light's
  * diffuse colour times `g_fHairLight` (1.5, `ModelGlobal.cpp:41`) times 0.6, and at least 0.3 (`__BS_FIX_HAIR_AMBIENT`).
- * The light is the world's at noon (`noonLight`): 0.99.
+ * With no colour given the light is the world's at noon (`noonLight`): 0.99, what a model is made with. Custom (owner
+ * 2026-12-30, day and night): `sunColor` is the stage's sun colour of the hour (`hourLight`), as Neuz reads its light.
  */
-function hairLight(): number {
-  const diffuse = noonLight().sunColor;
-  return Math.max(0.3, ((diffuse * 1.5 * 3) / 3) * 0.6);
+export function hairLight(sunColor?: readonly [number, number, number]): number {
+  if (sunColor === undefined) {
+    const diffuse = noonLight().sunColor;
+    return Math.max(0.3, ((diffuse * 1.5 * 3) / 3) * 0.6);
+  }
+  return Math.max(0.3, (((sunColor[0] + sunColor[1] + sunColor[2]) * 1.5) / 3) * 0.6);
+}
+
+/** A hair material's colour: the hair colour (`d3dColor`) times the light, at most 1, as stored numbers. */
+function setHairColor(color: Color, hair: readonly number[], light: number): void {
+  color.setRGB(Math.min(hair[0]! * light, 1), Math.min(hair[1]! * light, 1), Math.min(hair[2]! * light, 1), SRGBColorSpace);
+}
+
+/**
+ * Custom (owner 2026-12-30, day and night; final review): the hair is unlit, so the stage's light does not dim it at
+ * night as it dims the body. This sets every hair material under `root` (those `tintHair` made, which keep their hair
+ * colour in `userData.hairColor`) to `light` (`hairLight`). Nothing else is touched.
+ */
+export function shadeHair(root: Object3D, light: number): void {
+  root.traverse((object) => {
+    if (!(object instanceof Mesh)) return;
+    for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+      const hair = (material as Material).userData.hairColor as readonly number[] | undefined;
+      if (Array.isArray(hair) && material instanceof MeshBasicMaterial) setHairColor(material.color, hair, light);
+    }
+  });
 }
 
 /**
@@ -54,9 +78,9 @@ function hairLight(): number {
  * `m_fAmbient`, `MoverRender.cpp:348-360`). So its materials become unlit ones of that colour over the same texture.
  */
 function tintHair(lod: Object3D, hairColor: number): void {
-  const light = hairLight();
-  const [r, g, b] = d3dColor(hairColor).map((c) => Math.min(c * light, 1)) as [number, number, number];
-  const color = new Color().setRGB(r, g, b, SRGBColorSpace);
+  const hair = d3dColor(hairColor);
+  const color = new Color();
+  setHairColor(color, hair, hairLight());
   lod.traverse((object) => {
     if (!(object instanceof Mesh)) return;
     const tint = (old: Material): Material => {
@@ -66,6 +90,7 @@ function tintHair(lod: Object3D, hairColor: number): void {
         // one draw, as the glb's own material (loadGltf, Piece 6 M5 part B)
         side: old.side, depthWrite: old.depthWrite, forceSinglePass: true,
       });
+      unlit.userData.hairColor = [...hair]; // for `shadeHair`
       old.dispose(); // its texture is the cache's: the assembled character gives it back
       return unlit;
     };

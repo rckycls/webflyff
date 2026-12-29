@@ -76,8 +76,35 @@ describe('hourLight (today\'s noon as the anchor, the colours of gs_kLight)', ()
     expect(hourTint({ hour: 12, minute: 0 })).toEqual([1, 1, 1]);
   });
 
-  it('night is dim and blue: 3:00, 0:00 and 6:30 are the night rows', () => {
-    for (const time of [{ hour: 3, minute: 0 }, { hour: 0, minute: 0 }, { hour: 6, minute: 30 }]) {
+  // final review: Neuz's hour is 1 to 24 (timer.cpp:199, "1 based"), so the hour after 23 is 24, not 0: row 23, coming
+  // from row 22. Read as hour 0 (row 0, coming from row 23) the ambient blue jumped from 0.3 to 0.4 of the table at midnight.
+  it('midnight is the table\'s hour 24: 0:00 is where 23:59 ends, and 0:59 where 1:00 starts', () => {
+    const at = hourLight({ hour: 0, minute: 0 });
+    expect(hourTint({ hour: 0, minute: 0 })).toEqual([0.41, 0.41, 0.5]);
+    expect(at.ambient[0]).toBeCloseTo(A * (0.31 / 0.5), 6);
+    expect(at.ambient[2]).toBeCloseTo(A * (0.3 / 0.5), 6);
+    const half = hourTint({ hour: 0, minute: 30 });
+    expect(half[0]).toBeCloseTo(0.405, 6);
+    expect(hourLight({ hour: 0, minute: 30 }).ambient[2]).toBeCloseTo(A * (0.35 / 0.5), 6);
+  });
+
+  it('no minute of the day jumps: the light, the fog tint and the hair move a little at a time, midnight included', () => {
+    const minutes = Array.from({ length: 24 * 60 }, (_, i) => ({ hour: Math.floor(i / 60), minute: i % 60 }));
+    minutes.forEach((time, i) => {
+      const next = minutes[(i + 1) % minutes.length]!;
+      const a = hourLight(time), b = hourLight(next), ta = hourTint(time), tb = hourTint(next);
+      for (const c of [0, 1, 2]) {
+        const label = `${time.hour}:${time.minute} channel ${c}`;
+        // the table's biggest step in an hour is 0.7 (blue at sunset): 0.0117 a minute
+        expect(Math.abs(tb[c]! - ta[c]!), label).toBeLessThan(0.012);
+        expect(Math.abs(b.sunColor[c]! - a.sunColor[c]!), label).toBeLessThan(S * 0.012);
+        expect(Math.abs(b.ambient[c]! - a.ambient[c]!), label).toBeLessThan(A * 0.005);
+      }
+    });
+  });
+
+  it('night is dim and blue: 3:00, 1:00 and 6:30 are the night rows', () => {
+    for (const time of [{ hour: 3, minute: 0 }, { hour: 1, minute: 0 }, { hour: 6, minute: 30 }]) {
       const light = hourLight(time);
       expect(light.ambient[0]).toBeCloseTo(A * 0.6, 6);
       expect(light.ambient[2]).toBeCloseTo(A * 0.8, 6);
