@@ -8,6 +8,7 @@ import type { Object3D, PerspectiveCamera, Scene } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import type { SceneServices } from '../src/boot';
 import { hourLight } from '../src/world/lighting';
+import { SKY_KEYS } from '../src/world/sky';
 import { WorldStage, uploadTextures } from '../src/world/WorldStage';
 
 describe('uploadTextures (Piece 6 M5, part B: a ring tile, never drawn, still lets go of its CPU copies)', () => {
@@ -54,7 +55,8 @@ function middleOf(x: number, y: number): Vec3 {
 }
 
 /** Services that can be had without a GPU: a renderer that only knows its size, a store with a world and no tiles. */
-function fakeServices(manifest: () => Promise<WorldManifest>) {
+/** `known`: the keys the package has (2026-12-30, day and night: the sky's pictures); none by default. */
+function fakeServices(manifest: () => Promise<WorldManifest>, known: readonly string[] = []) {
   const canvas = { x: 1280, y: 720 };
   const drawn: { aspect: number; scene: Scene; camera: PerspectiveCamera }[] = [];
   const renderer = {
@@ -62,15 +64,20 @@ function fakeServices(manifest: () => Promise<WorldManifest>) {
     render: (scene: Scene, camera: PerspectiveCamera) => drawn.push({ aspect: camera.aspect, scene, camera }),
   };
   const overlay = { error: vi.fn(), addGpuBytes: vi.fn() };
-  const store = { manifest: vi.fn(manifest), tile: vi.fn(async () => null), bytes: vi.fn() };
-  const textures = { acquire: vi.fn(), release: vi.fn() };
+  const store = {
+    manifest: vi.fn(manifest),
+    tile: vi.fn(async () => null),
+    bytes: vi.fn(),
+    url: (key: string): string | null => (known.includes(key) ? `/assets/${key}` : null),
+  };
+  const textures = { acquire: vi.fn(async () => new Texture()), release: vi.fn() };
   const loaders = { gltf: { parseAsync: vi.fn() }, ktx2: {} };
   const services = { renderer, store, loaders, textures, overlay } as unknown as SceneServices;
-  return { services, canvas, drawn, overlay, store };
+  return { services, canvas, drawn, overlay, store, textures };
 }
 
-async function openStage(manifest = makeManifest(), radius = 1) {
-  const fake = fakeServices(async () => manifest);
+async function openStage(manifest = makeManifest(), radius = 1, known: readonly string[] = []) {
+  const fake = fakeServices(async () => manifest, known);
   const stage = await WorldStage.open('wdtest', fake.services, radius);
   return { stage, ...fake };
 }
@@ -251,5 +258,38 @@ describe('WorldStage.setDayNight', () => {
     expect(ambient.color.equals(before.ambient)).toBe(true);
     expect(sun.color.equals(before.sun)).toBe(true);
     expect((stage.scene.background as Color).equals(before.sky)).toBe(true);
+  });
+
+  it('with the sky\'s pictures in the package: a time puts the sky in the scene, null takes it out again', async () => {
+    const { stage, textures } = await openStage(makeManifest(), 1, SKY_KEYS);
+    expect(stage.scene.getObjectByName('sky side')).toBeUndefined();
+    expect(textures.acquire).not.toHaveBeenCalled(); // a stage that never gets a time never asks for them
+
+    stage.setDayNight({ hour: 21, minute: 0 });
+    stage.setDayNight({ hour: 21, minute: 1 }); // the next minute: the same sky, not a second one
+    expect(stage.scene.getObjectByName('sky side')).toBeDefined();
+    expect(textures.acquire).toHaveBeenCalledTimes(SKY_KEYS.length);
+    // inside the far plane
+    const root = stage.scene.getObjectByName('sky')!;
+    expect(root.scale.x * Math.hypot(110, 150)).toBeLessThan(stage.camera.far);
+
+    stage.setDayNight(null);
+    expect(stage.scene.getObjectByName('sky')).toBeUndefined();
+    expect(textures.release).toHaveBeenCalledTimes(SKY_KEYS.length);
+
+    stage.setDayNight({ hour: 22, minute: 0 }); // Madrigal again after a dungeon
+    expect(stage.scene.getObjectByName('sky side')).toBeDefined();
+    stage.dispose();
+    expect(textures.release).toHaveBeenCalledTimes(SKY_KEYS.length * 2);
+  });
+
+  it('without them: no sky and no picture asked for, and the light still follows the hour', async () => {
+    const { stage, textures } = await openStage();
+
+    stage.setDayNight({ hour: 21, minute: 0 });
+
+    expect(stage.scene.getObjectByName('sky')).toBeUndefined();
+    expect(textures.acquire).not.toHaveBeenCalled();
+    expect(stage.lighting.sunColor.toArray()).toEqual(hourLight({ hour: 21, minute: 0 }).sunColor);
   });
 });

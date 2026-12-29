@@ -12,8 +12,9 @@
 // custom (owner 2026-12-08): `lightScale` dims that light and the sky and fog colour together (`dimLight`), for a world
 // the game draws darker than its map (Dark Ivillis).
 // custom (owner 2026-12-30): `setDayNight` changes the light, the sky and the fog colour of an open stage to a time of
-// day (`hourLight`, `hourTint`), and back to what the stage opened with. The stage does not pick the worlds that get
-// it; the game client does.
+// day (`hourLight`, `hourTint`), and back to what the stage opened with, and puts Neuz's sky behind the world while it
+// has a time (sky.ts; a package without the sky's pictures keeps the flat colour). The stage does not pick the worlds
+// that get it; the game client does.
 //
 // The sky and the fog are the manifest's `bgColor`, a D3DCOLOR (0xAARRGGBB), and the fog is linear from `fog.start` to
 // `fog.end`; nothing past the fog's end can be seen, so the camera's far plane is there.
@@ -49,6 +50,8 @@ import { WaterSurfaces } from './water';
 import { ObjectModels } from './objectModels';
 import { createDecorations } from './decorations';
 import type { Decoration } from './decorations';
+import { createSky } from './sky';
+import type { Sky } from './sky';
 import { createSnowfall } from './snowfall';
 import { winterTexture } from './winter';
 import type { StageExtra } from './winter';
@@ -138,6 +141,9 @@ export class WorldStage {
   private decorated = false;
   private snowfall: StageExtra | null = null;
   private flakes = 0;
+  /** Custom (owner 2026-12-30): the day and night's sky while the stage has a time of day, and how to make it. */
+  private sky: Sky | null = null;
+  private readonly makeSky: () => Sky | null;
   /** What `ground` gives, once asked for. */
   private world: Ground | undefined;
 
@@ -175,6 +181,7 @@ export class WorldStage {
   ) {
     const { renderer, store, loaders, textures, overlay } = services;
     this.renderer = renderer;
+    this.makeSky = () => createSky(this.scene, textures, (key) => store.url(key) !== null, this.camera.far);
     this.camera = new PerspectiveCamera(FOV_DEGREES, aspectOf(renderer), NEAR, FAR);
     if (manifest.fog.end > NEAR) this.camera.far = manifest.fog.end;
     this.camera.updateProjectionMatrix();
@@ -328,6 +335,8 @@ export class WorldStage {
    * models, and the sky and fog colour the stage opened with times that hour's share (`hourTint`). `null` puts back what
    * the stage opened with. Each call sets everything from the opening values, so the last one wins whatever came before.
    * The sun's direction never changes. For an outdoor stage in the plain noon light; the caller picks the worlds.
+   * With a time the sky is there too, made at the first one (its pictures are asked for then, never before); `null`
+   * takes it away.
    */
   setDayNight(time: DayTime | null): void {
     const light = time === null ? this.openLight : hourLight(time);
@@ -340,6 +349,19 @@ export class WorldStage {
     const sky = this.scene.background as Color;
     sky.setRGB(red * tint[0], green * tint[1], blue * tint[2], SRGBColorSpace);
     (this.scene.fog as Fog).color.copy(sky);
+
+    if (time === null) {
+      if (this.sky === null) return;
+      this.extras.splice(this.extras.indexOf(this.sky), 1);
+      this.sky.dispose();
+      this.sky = null;
+      return;
+    }
+    if (this.sky === null) {
+      this.sky = this.makeSky();
+      if (this.sky !== null) this.extras.push(this.sky);
+    }
+    this.sky?.setTime(time);
   }
 
   /** Custom (owner 2026-12-14): the decorations of a winter stage, once. */
@@ -365,6 +387,7 @@ export class WorldStage {
   /** Gives back the tiles, the objects' models and their textures. Whatever was added to `scene` is the caller's to remove. */
   dispose(): void {
     for (const extra of this.extras.splice(0)) extra.dispose();
+    this.sky = null;
     this.streamer.dispose();
     this.water.dispose();
     this.shapes.dispose();

@@ -34,6 +34,7 @@ export * from './world/ground';
 export * from './world/heightSampler';
 export * from './world/dayNight';
 export * from './world/lighting';
+export * from './world/sky';
 export * from './world/objects';
 export * from './world/objectModels';
 export * from './world/player';
