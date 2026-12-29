@@ -41,6 +41,8 @@ const DROPS: ReadonlyArray<[name: string, item: PetFilterItem, box: PetFilterBox
   ['Land Card (C)', item(26611, 3, 17, 63), 'cardC'],
   ['Wind Card (B)', item(26604, 3, 17, 63), 'cardB'],
   ['Electric Card (A)', item(26609, 3, 17, 63), 'cardA'],
+  ['Viper Card (B)', item(21622, 3, 17, 63), 'cardB'], // custom (owner 2026-12-29): the job weapon cards' B and A grades
+  ['Glyph Card (A)', item(21627, 3, 17, 63), 'cardA'],
   ['Wing Card STR', item(20290, 3, 17, 149), 'wingCard'],
   ['Sunstone', item(2035, 3, 17, 119), 'sunstone'],
   ['Sunstone Piece', item(26481, 5, 19, 50), 'sunstone'],

@@ -25,10 +25,9 @@ import { ResWindow } from '../hud/resWindow';
 import type { ResLayout } from '../hud/resWindow';
 import { itemTooltip } from '../items/itemTooltip';
 import type { TooltipLine, TooltipViewer } from '../items/itemTooltip';
-import { isCraftResult } from '../items/craftCardRules';
+import { craftKindOf } from '../items/craftCardRules';
 import { AURORA_ACCESSORIES, AURORA_PIECES, CRAFT_ACCESSORY_KINDS } from '../items/craftAccessoryRules';
 import { EX_PROTECT } from '../items/newScrolls';
-import { S_CARDS } from '../items/sCards';
 import {
   buildSearchIndex, formatChance, formatRaw, kindLine, monsterRows, otherSources, placeLines, searchItems,
 } from './directoryData';
@@ -618,7 +617,8 @@ export class ItemDirectoryWindow {
       count++;
     }
     // custom (owner 2026-11-19): Bozman's Craft Card makes the top cards (items/craftCardRules.ts mirrors the World's rules)
-    if (isCraftResult(itemId)) {
+    const craftKind = craftKindOf(itemId);
+    if (craftKind !== null) {
       const el = this.doc.createElement('div');
       el.className = 'item-dir-src';
       el.setAttribute('role', 'listitem');
@@ -628,8 +628,10 @@ export class ItemDirectoryWindow {
       head.textContent = 'Craft Card (Bozman)';
       const sub = this.doc.createElement('div');
       sub.className = 'item-dir-src-info';
-      sub.textContent = S_CARDS.some((c) => c.id === itemId)
-        ? 'Combine A cards and a Craft Stone: up to 45% success, then one of the 5 S cards at random'
+      // custom (owner 2026-12-29): the job weapon cards have a line of their own, four cards a grade
+      sub.textContent = craftKind === 'jobA' ? 'Combine job A cards and a Craft Stone: up to 45% success, then one of the 4 job S cards at random'
+        : craftKind === 'job' ? 'Combine job B cards and a Craft Stone: up to 90% success, then one of the 4 job A cards at random'
+        : craftKind === 'weaponA' ? 'Combine A cards and a Craft Stone: up to 45% success, then one of the 5 S cards at random'
         : 'Combine lower cards and a Craft Stone: up to 90% success, then one of the 5 top cards of that kind at random';
       el.append(head, sub);
       list.append(el);

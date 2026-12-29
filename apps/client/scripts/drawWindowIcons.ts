@@ -991,19 +991,73 @@ const GOLDEN_CARD_SIGNS: Record<string, readonly [light: string, middle: string,
 const GOLD_CARD = ['#fff3b8', '#ffc644', '#8a5206'] as const;
 
 /**
- * custom (owner 2026-12-29): the eight job cards (items/jobGear.ts, items 21570-21577): the Fire Card (S)'s picture for the four
- * weapon cards and the 7% suit card's for the four suit cards, each tinted its job's colour, with the job's sign from the golden
- * wing cards in the top-left corner; a weapon card keeps the small gold S.
+ * custom (owner 2026-12-29, "make the icons as close as the original weapon cards and do it as well for the suit cards"): the job
+ * cards (items/jobGear.ts: 21570-21577 and the weapon cards' B and A grades, 21620-21627) are the original cards' own pictures,
+ * pixel for pixel, with two things changed (scripts/jobCardPixels.js): the frame's gold becomes the job's colour, and the
+ * picture inside becomes the job's sign as pixel art on a dark ground, lying along the leaning card as the candle and the
+ * spark do: a double axe (two-hand), a bow and its arrow, a yo-yo on its string, a rune (magic). The weapon cards are made
+ * from the Electric Card's picture and the suit cards from the Lightning Card's. An S card has the small gold S of the S
+ * weapon cards; a B and an A card share one picture, as the original B and A cards do.
  */
-const JOB_CARD_ICONS: readonly (readonly [name: string, parent: string, tint: readonly [number, number, number], sign: string, s: boolean])[] = [
-  ['jobcard_juggernaut', 'itm_genmatelecandle', [1.5, 0.55, 0.45], 'wingcard_twohand', true],
-  ['jobcard_falcon', 'itm_genmatelecandle', [0.7, 1.45, 0.4], 'wingcard_bow', true],
-  ['jobcard_viper', 'itm_genmatelecandle', [1.45, 0.55, 1.3], 'wingcard_yoyo', true],
-  ['jobcard_glyph', 'itm_genmatelecandle', [0.4, 1.2, 1.6], 'wingcard_magic', true],
-  ['jobcard_vanguard', 'itm_genmatelegenerator', [1.5, 0.55, 0.45], 'wingcard_twohand', false],
-  ['jobcard_huntsman', 'itm_genmatelegenerator', [0.7, 1.45, 0.4], 'wingcard_bow', false],
-  ['jobcard_harlequin', 'itm_genmatelegenerator', [1.45, 0.55, 1.3], 'wingcard_yoyo', false],
-  ['jobcard_archmage', 'itm_genmatelegenerator', [0.4, 1.2, 1.6], 'wingcard_magic', false],
+interface JobCardLook {
+  /** The frame: the job's hue in degrees, and what the gold's saturation and brightness are multiplied by. */
+  readonly frame: readonly [number, number, number];
+  /** The picture's ground: dark, middle, glow. */
+  readonly ground: readonly [string, string, string];
+  /** The dark edge around the sign. */
+  readonly edge: string;
+  /** The sign's parts, each a path in a box of 16 (-8 to 8, its top up the card) and its light, middle and dark shade. */
+  readonly parts: readonly { readonly d: string; readonly ink: readonly [string, string, string] }[];
+  /** The sign on a weapon card and on a suit card's smaller picture: degrees turned, then pixels for each of its units across and along. */
+  readonly weapon: readonly [number, number, number];
+  readonly suit: readonly [number, number, number];
+}
+const SILVER = ['#ffffff', '#cfd8ea', '#8a96b6'] as const, GOLD_WOOD = ['#ffe9a0', '#e0a03c', '#93601a'] as const;
+const JOB_CARD_LOOKS = {
+  // a gold handle up the card, a silver blade on each side of its upper half
+  twohand: {
+    frame: [352, 0.95, 0.74], ground: ['#141c34', '#22305a', '#3a4c86'], edge: '#0c0c16', weapon: [-45, 0.74, 1.0], suit: [-45, 0.58, 0.72],
+    parts: [
+      { d: 'M-1.3 -8 H1.3 V8 H-1.3 Z', ink: GOLD_WOOD },
+      { d: 'M-1.3 -4.6 C-3.2 -4.8 -5.6 -5.8 -7 -7.4 C-8.6 -4.4 -8.6 -0.4 -7 2.4 C-5.6 0.8 -3.2 -0.2 -1.3 -0.4 Z M1.3 -4.6 C3.2 -4.8 5.6 -5.8 7 -7.4 C8.6 -4.4 8.6 -0.4 7 2.4 C5.6 0.8 3.2 -0.2 1.3 -0.4 Z', ink: SILVER },
+    ],
+  },
+  // a wooden bow along the card with its string, a white arrow across it (pointing up and right)
+  bow: {
+    frame: [100, 0.82, 0.88], ground: ['#10240f', '#1c3d18', '#2f6426'], edge: '#0a1408', weapon: [-45, 0.74, 0.98], suit: [-45, 0.66, 0.72],
+    parts: [
+      { d: 'M-3.2 -7.4 H-1.8 V7.4 H-3.2 Z', ink: ['#ffffff', '#e4f0dc', '#b4c8aa'] },
+      { d: 'M-3.4 -8.4 C3.6 -7 6.4 -2.8 6.4 0 C6.4 2.8 3.6 7 -3.4 8.4 L-3.8 5.8 C1.4 4.8 3.6 2.2 3.6 0 C3.6 -2.2 1.4 -4.8 -3.8 -5.8 Z', ink: GOLD_WOOD },
+      { d: 'M-6 -1 H4.6 V1 H-6 Z M8.4 0 L4 -3 V3 Z', ink: ['#ffffff', '#ffffff', '#cfe0c8'] },
+    ],
+  },
+  // a pink yo-yo with its ring and white hub, hanging down the card on its string
+  yoyo: {
+    frame: [312, 0.78, 1], ground: ['#22103a', '#3a1c62', '#5c2e96'], edge: '#1c0820', weapon: [-45, 0.9, 1.0], suit: [-45, 0.64, 0.72],
+    parts: [
+      { d: 'M-1 -8.4 H1 V-1 H-1 Z', ink: ['#ffffff', '#f0e4ff', '#b8a4d8'] },
+      { d: 'M-5.6 2.6 a5.6 5.6 0 1 0 11.2 0 a5.6 5.6 0 1 0 -11.2 0 Z', ink: ['#ffc4f0', '#f070c8', '#b03c92'] },
+      { d: 'M-3.6 2.6 a3.6 3.6 0 1 0 7.2 0 a3.6 3.6 0 1 0 -7.2 0 Z', ink: ['#c04aa0', '#a03088', '#7a1e6a'] },
+      { d: 'M-2.1 2.6 a2.1 2.1 0 1 0 4.2 0 a2.1 2.1 0 1 0 -4.2 0 Z', ink: ['#ffffff', '#ffffff', '#ffd8f4'] },
+    ],
+  },
+  // a rune: a cyan diamond ring around a white four-point star
+  magic: {
+    frame: [192, 0.8, 1], ground: ['#0e1440', '#1a2470', '#2a3cae'], edge: '#060e2a', weapon: [-45, 0.82, 1.0], suit: [-45, 0.84, 0.78],
+    parts: [
+      { d: 'M0 -8.6 L6.6 0 L0 8.6 L-6.6 0 Z M0 -5.6 L-4.3 0 L0 5.6 L4.3 0 Z', ink: ['#7ae4ff', '#4cc8f2', '#2a9ad8'] },
+      { d: 'M0 -3.8 L1 -1 L3.8 0 L1 1 L0 3.8 L-1 1 L-3.8 0 L-1 -1 Z', ink: ['#ffffff', '#ffffff', '#d8f8ff'] },
+    ],
+  },
+} as const satisfies Record<string, JobCardLook>;
+const WEAPON_CARD = 'itm_genmatelesparkatk', SUIT_CARD = 'itm_genmatelegenerator';
+const JOB_CARD_ICONS: readonly (readonly [name: string, template: string, look: keyof typeof JOB_CARD_LOOKS, s: boolean])[] = [
+  ...([['juggernaut', 'twohand'], ['falcon', 'bow'], ['viper', 'yoyo'], ['glyph', 'magic']] as const).flatMap(([word, look]) => [
+    [`jobcard_${word}`, WEAPON_CARD, look, true], [`jobcard_${word}_plain`, WEAPON_CARD, look, false]] as const),
+  ['jobcard_vanguard', SUIT_CARD, 'twohand', false],
+  ['jobcard_huntsman', SUIT_CARD, 'bow', false],
+  ['jobcard_harlequin', SUIT_CARD, 'yoyo', false],
+  ['jobcard_archmage', SUIT_CARD, 'magic', false],
 ];
 /** The small gold S of an S weapon card, in the bottom-right corner: a dark outline under a gold stroke so it reads on any card. */
 const S_MARK = '<path d="M29 21.6 C27.6 20.2 24 20.4 24 22.6 C24 24.8 29 24 29 26.4 C29 28.6 25.2 28.8 23.8 27.4" fill="none" stroke="#000" stroke-width="4" stroke-linecap="round"/>'
@@ -1335,14 +1389,20 @@ try {
     const picture = `data:image/png;base64,${(await convertedItemIcon(`itm_genmatele${parent}`)).toString('base64')}`;
     await item(name, `<image href="${picture}" x="0" y="0" width="32" height="32" style="image-rendering:pixelated"/>${S_MARK}`);
   }
-  // custom (owner 2026-12-29): the eight job cards (JOB_CARD_ICONS), with --only too
-  for (const [name, parent, tint, signOf, sGrade] of JOB_CARD_ICONS) {
+  // custom (owner 2026-12-29): the job cards (JOB_CARD_ICONS), with --only too: the page paints each from an original card
+  const jobCardPixels = await readFile(path.resolve(icons, '../../scripts/jobCardPixels.js'), 'utf8');
+  for (const [name, template, lookOf, sGrade] of JOB_CARD_ICONS) {
     if (ONLY && !ONLY.has(name)) continue;
-    const picture = `data:image/png;base64,${(await convertedItemIcon(parent)).toString('base64')}`;
-    const [light, middle, , sign] = GOLDEN_CARD_SIGNS[signOf]!;
-    await item(name, `${tintFilter(tint)}<image href="${picture}" x="0" y="0" width="32" height="32" style="image-rendering:pixelated" filter="url(#tint)"/>`
-      + `<g transform="translate(9.5 9.5) scale(.82)"><path d="${sign}" fill="none" stroke="#12080c" stroke-width="3" stroke-linejoin="round"/>`
-      + `<path d="${sign}" fill="${middle}" stroke="${light}" stroke-width=".6" stroke-linejoin="round"/></g>${sGrade ? S_MARK : ''}`);
+    const look = JOB_CARD_LOOKS[lookOf];
+    const [turn, across, along] = template === SUIT_CARD ? look.suit : look.weapon;
+    const options = {
+      template: `data:image/png;base64,${(await convertedItemIcon(template)).toString('base64')}`,
+      frame: look.frame, ground: look.ground, edge: look.edge, parts: look.parts, turn, scale: [across, along],
+    };
+    await page.setContent('<html><body></body></html>');
+    await page.addScriptTag({ content: jobCardPixels });
+    const picture = await page.evaluate(`drawJobCard(${JSON.stringify(options)})`) as string;
+    await item(name, `<image href="${picture}" x="0" y="0" width="32" height="32" style="image-rendering:pixelated"/>${sGrade ? S_MARK : ''}`);
   }
   // custom (owner 2026-12-21): the transfer scrolls' icons (TRANSFER_STONE_ART), with --only too
   for (const [name, inner] of Object.entries(TRANSFER_STONE_ART)) if (!ONLY || ONLY.has(name)) await item(name, inner);

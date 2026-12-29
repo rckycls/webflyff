@@ -26,12 +26,17 @@ describe('the job gear variations (custom, owner 2026-12-29)', () => {
     expect(items.size).toBe(4);
   });
 
-  it('the 8 job cards wear their own icons, and the pictures are there', () => {
+  it('the 16 job cards wear their own icons, and the pictures are there', () => {
     expect(JOB_CARDS.map((c) => [c.id, c.icon])).toEqual([
       [21570, 'ui/ownitem/jobcard_juggernaut.png'], [21571, 'ui/ownitem/jobcard_falcon.png'],
       [21572, 'ui/ownitem/jobcard_viper.png'], [21573, 'ui/ownitem/jobcard_glyph.png'],
       [21574, 'ui/ownitem/jobcard_vanguard.png'], [21575, 'ui/ownitem/jobcard_huntsman.png'],
       [21576, 'ui/ownitem/jobcard_harlequin.png'], [21577, 'ui/ownitem/jobcard_archmage.png'],
+      // the weapon cards' B and A grades (owner 2026-12-29): one picture for both, as the original B and A cards have; no gold S
+      [21620, 'ui/ownitem/jobcard_juggernaut_plain.png'], [21621, 'ui/ownitem/jobcard_falcon_plain.png'],
+      [21622, 'ui/ownitem/jobcard_viper_plain.png'], [21623, 'ui/ownitem/jobcard_glyph_plain.png'],
+      [21624, 'ui/ownitem/jobcard_juggernaut_plain.png'], [21625, 'ui/ownitem/jobcard_falcon_plain.png'],
+      [21626, 'ui/ownitem/jobcard_viper_plain.png'], [21627, 'ui/ownitem/jobcard_glyph_plain.png'],
     ]);
     expect(JOB_CARDS.filter((c) => !OWN_ICONS.has(c.icon)).map((c) => c.icon)).toEqual([]);
     const card = { id: 21570, name: 'Juggernaut Card (S)', icon: 'ui/item/itm_genmatelecandle.png' } as WebItemProp;

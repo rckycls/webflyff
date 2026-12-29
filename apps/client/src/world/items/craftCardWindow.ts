@@ -62,7 +62,11 @@ export const CRAFT_CARD: ResLayout = {
   ],
 };
 
-const KIND_MAKES: Record<CardKind, string> = { suit: 'one random 14% suit card', weapon: 'one random A weapon card', weaponA: 'one random S weapon card' };
+const KIND_MAKES: Record<CardKind, string> = {
+  suit: 'one random 14% suit card', weapon: 'one random A weapon card', weaponA: 'one random S weapon card',
+  job: 'one random job A card', jobA: 'one random job S card', // custom (owner 2026-12-29): Juggernaut, Falcon, Viper, Glyph
+};
+const isJob = (kind: CardKind): boolean => kind === 'job' || kind === 'jobA';
 
 export class CraftCardWindow extends NpcWindow {
   private npcId = 0;
@@ -129,7 +133,8 @@ export class CraftCardWindow extends NpcWindow {
       if (input === null) { this.host.sayText('Only 4%, 6% and 8% suit cards or D, C, B and A weapon cards go there.'); return; }
       const kind = this.kind();
       if (kind !== null && input.kind !== kind && this.filledCards() > (this.cards[slotIndex - 1] === null ? 0 : 1)) {
-        this.host.sayText(input.kind === 'weaponA' || kind === 'weaponA' ? 'A cards only mix with other A cards.' : 'Suit and weapon cards cannot be mixed.');
+        this.host.sayText(isJob(input.kind) || isJob(kind) ? 'Job cards only mix with job cards of the same grade.'
+          : input.kind === 'weaponA' || kind === 'weaponA' ? 'A cards only mix with other A cards.' : 'Suit and weapon cards cannot be mixed.');
         return;
       }
     }

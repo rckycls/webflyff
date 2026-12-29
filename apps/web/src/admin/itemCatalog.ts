@@ -428,6 +428,14 @@ export const SERVER_ONLY_ITEMS: readonly CatalogItem[] = [
   { id: 21593, name: 'Wing Card of the Sharpshooter', packMax: 9999, upgradable: false },
   { id: 21594, name: 'Wing Card of the Trickster', packMax: 9999, upgradable: false },
   { id: 21595, name: 'Wing Card of the Sorcerer', packMax: 9999, upgradable: false },
+  { id: 21620, name: 'Juggernaut Card (B)', packMax: 9999, upgradable: false },
+  { id: 21621, name: 'Falcon Card (B)', packMax: 9999, upgradable: false },
+  { id: 21622, name: 'Viper Card (B)', packMax: 9999, upgradable: false },
+  { id: 21623, name: 'Glyph Card (B)', packMax: 9999, upgradable: false },
+  { id: 21624, name: 'Juggernaut Card (A)', packMax: 9999, upgradable: false },
+  { id: 21625, name: 'Falcon Card (A)', packMax: 9999, upgradable: false },
+  { id: 21626, name: 'Viper Card (A)', packMax: 9999, upgradable: false },
+  { id: 21627, name: 'Glyph Card (A)', packMax: 9999, upgradable: false },
 ];
 
 /** One file of FlyffWeb's converted data by its key (`data/itemProps.json`), and the fingerprinted name it has. Throws. */

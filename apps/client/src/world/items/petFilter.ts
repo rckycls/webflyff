@@ -45,8 +45,8 @@ export const PET_FILTER_TIPS: Readonly<Record<PetFilterBox, string>> = {
   eleCard: 'Weapon element cards: Torch, Flame, Lake, River, Voltage, Generator, Stone, Desert, Gale, Cyclone',
   card2: 'Armour element cards (4%)', card3: 'Armour element cards (6%)', card4: 'Armour element cards (8%)',
   card7: 'Armour element cards (14%)', cardD: 'Fire, Water, Wind, Electric and Land Card (D)',
-  cardC: 'Fire, Water, Wind, Electric and Land Card (C)', cardB: 'Fire, Water, Wind, Electric and Land Card (B)',
-  cardA: 'Fire, Water, Wind, Electric and Land Card (A)', wingCard: 'The wing cape cards',
+  cardC: 'Fire, Water, Wind, Electric and Land Card (C)', cardB: 'Fire, Water, Wind, Electric and Land Card (B), and the job cards (B)',
+  cardA: 'Fire, Water, Wind, Electric and Land Card (A), and the job cards (A)', wingCard: 'The wing cape cards',
   sunstone: 'Sunstones and Sunstone Pieces', moonstone: 'Moonstones and Moonstone Pieces',
   gems: 'Diamond, Emerald, Sapphire, Ruby, Topaz and their pieces', craftStone: "Bozman's Craft Stone",
   quest: 'Monster parts and quest drops', scroll: 'Protect, Awakening, Reversion and other scrolls',
@@ -80,8 +80,9 @@ const CARDS: ReadonlyArray<[PetFilterBox, ReadonlySet<number>]> = [
   ['card7', ids(3208, 3213, 3218, 3223, 3228)],
   ['cardD', ids(26594, 26598, 26602, 26606, 26610)],
   ['cardC', ids(26595, 26599, 26603, 26607, 26611)],
-  ['cardB', ids(26596, 26600, 26604, 26608, 26612)],
-  ['cardA', ids(26597, 26601, 26605, 26609, 26613)],
+  // custom (owner 2026-12-29): and the job weapon cards' B (21620-21623, they drop as the B cards do) and A (21624-21627) grades
+  ['cardB', ids(26596, 26600, 26604, 26608, 26612, 21620, 21621, 21622, 21623)],
+  ['cardA', ids(26597, 26601, 26605, 26609, 26613, 21624, 21625, 21626, 21627)],
 ];
 /** II_GEN_MAT_ORICHALCUM01, 02, 01_1 and the Sunstone Piece; II_GEN_MAT_MOONSTONE, _1 and the Moonstone Piece. */
 const SUNSTONES = ids(2034, 2035, 2082, 26481);

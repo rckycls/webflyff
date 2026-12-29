@@ -5,10 +5,13 @@
 //   points: suit 4% / weapon D = 5, 6% / C = 10, 8% / B = 20; +5 for each card after the first; never past 90
 //   results: a random 14% suit card or a random A weapon card (5 families each, equal odds)
 //   A cards (owner 2026-12-22, never mixed with others) = 5, for a random S weapon card: 5/15/25/35/45%
+//   job weapon cards (owner 2026-12-29: Juggernaut, Falcon, Viper, Glyph), a line of their own, never mixed with the element
+//   cards: job B cards = 20 for a random job A card, job A cards = 5 for a random job S card (4 each, equal odds)
 //   tries: VIP1 'A' 5, VIP2 'B' 10, VIP3 'C' 15, VIP4 'E' 20, a game master ('L' and up) 20, anyone else 1
 
 import type { WebItemProp } from '@flyffweb/formats';
 import { AUTH_GAMEMASTER } from '../authorization';
+import { JOB_WEAPON_CARDS_A, JOB_WEAPON_CARDS_B, JOB_WEAPON_CARDS_S } from './jobGear';
 import { S_CARDS } from './sCards';
 
 /** `II_GEN_MAT_CRAFTSTONE` (outer repo `Resource/defineItem.h`): the crafting material. */
@@ -17,7 +20,8 @@ export const CRAFT_STONE = 20280;
 export const CRAFT_CARD_MAX_CARDS = 5;
 const MAX_CHANCE = 90;
 
-export type CardKind = 'suit' | 'weapon' | 'weaponA';
+/** `job`: job B cards going in, a job A card out; `jobA`: job A cards in, a job S card out. */
+export type CardKind = 'suit' | 'weapon' | 'weaponA' | 'job' | 'jobA';
 
 /** Suit 4%, 6%, 8% (II_GEN_MAT_ELE_*: Volcano, Ocean, Lightning, Earthquake, Vacuum). */
 const SUIT_2 = [3204, 3209, 3214, 3219, 3224];
@@ -36,12 +40,23 @@ const INPUTS: ReadonlyMap<number, CardInput> = new Map([
   ...WEAPON_D.map((id) => id + 1).map(input('weapon', 10)),
   ...WEAPON_D.map((id) => id + 2).map(input('weapon', 20)),
   ...WEAPON_D.map((id) => id + 3).map(input('weaponA', 5)),
+  ...JOB_WEAPON_CARDS_B.map(input('job', 20)),
+  ...JOB_WEAPON_CARDS_A.map(input('jobA', 5)),
 ]);
 
-/** The cards nothing is crafted from: the 14% suit cards and the S weapon cards. */
-const TOP_CARDS: ReadonlySet<number> = new Set([3208, 3213, 3218, 3223, 3228, ...S_CARDS.map((c) => c.id)]);
-/** Everything the window can make: those and the A weapon cards. */
-const RESULTS: ReadonlySet<number> = new Set([...TOP_CARDS, ...WEAPON_D.map((id) => id + 3)]);
+/** What each kind's cards roll among (`CraftCardResult`), each as likely. */
+const RESULTS_OF: Readonly<Record<CardKind, readonly number[]>> = {
+  suit: [3208, 3213, 3218, 3223, 3228],
+  weapon: WEAPON_D.map((id) => id + 3),
+  weaponA: S_CARDS.map((c) => c.id),
+  job: JOB_WEAPON_CARDS_A,
+  jobA: JOB_WEAPON_CARDS_S,
+};
+/** The cards nothing is crafted from: the 14% suit cards and the S weapon cards, the job ones too. */
+const TOP_CARDS: ReadonlySet<number> = new Set([...RESULTS_OF.suit, ...RESULTS_OF.weaponA, ...RESULTS_OF.jobA]);
+/** Everything the window can make, and the kind of card that makes it. */
+const KIND_OF_RESULT: ReadonlyMap<number, CardKind> = new Map(
+  (Object.keys(RESULTS_OF) as CardKind[]).flatMap((kind) => RESULTS_OF[kind].map((id): [number, CardKind] => [id, kind])));
 
 /** A card the window takes, its kind and points; null for anything else. */
 export function cardInput(itemId: number): CardInput | null {
@@ -53,7 +68,12 @@ export function isTopCard(itemId: number): boolean {
 }
 
 export function isCraftResult(itemId: number): boolean {
-  return RESULTS.has(itemId);
+  return KIND_OF_RESULT.has(itemId);
+}
+
+/** The kind of card that makes `itemId` at Bozman; null for an item the window does not make. */
+export function craftKindOf(itemId: number): CardKind | null {
+  return KIND_OF_RESULT.get(itemId) ?? null;
 }
 
 /** In whole percent, as the World works it out (`CraftCardChance`). Not an input counts as nothing. */

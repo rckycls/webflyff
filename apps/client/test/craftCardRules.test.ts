@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { WebItemProp } from '@flyffweb/formats';
 import {
-  CRAFT_STONE, CRAFT_STONE_PROP, affordableTries, cardInput, craftChance, isCraftResult, isTopCard, maxTries, withCraftStone,
+  CRAFT_STONE, CRAFT_STONE_PROP, affordableTries, cardInput, craftChance, craftKindOf, isCraftResult, isTopCard, maxTries, withCraftStone,
 } from '../src/world/items/craftCardRules';
 
 const letter = (c: string): number => c.charCodeAt(0);
@@ -42,6 +42,32 @@ describe('S cards from A cards (owner 2026-12-22)', () => {
   it('names A and S cards as craft results', () => {
     for (const id of [3208, 26597, 20261]) expect(isCraftResult(id)).toBe(true);
     expect(isCraftResult(26596)).toBe(false);
+  });
+});
+
+// custom (owner 2026-12-29: "create B and A cards of the S cards so they can be crafted as well"): Juggernaut, Falcon, Viper, Glyph
+describe('job weapon cards (owner 2026-12-29)', () => {
+  const B = [21620, 21621, 21622, 21623], A = [21624, 21625, 21626, 21627], S = [21570, 21571, 21572, 21573];
+  it('have a line of their own: B cards as a B card, A cards as an A card', () => {
+    for (const id of B) expect(cardInput(id)).toEqual({ kind: 'job', points: 20 });
+    for (const id of A) expect(cardInput(id)).toEqual({ kind: 'jobA', points: 5 });
+    expect([1, 2, 3, 4, 5].map((n) => craftChance(Array(n).fill(21620)))).toEqual([20, 45, 70, 90, 90]);
+    expect([1, 2, 3, 4, 5].map((n) => craftChance(Array(n).fill(21627)))).toEqual([5, 15, 25, 35, 45]);
+    expect(craftChance([21620, 21623])).toBe(45);
+  });
+  it('the S cards are top cards, the A and S cards craft results, the B cards and the job suit cards neither', () => {
+    for (const id of S) { expect(cardInput(id)).toBeNull(); expect(isTopCard(id)).toBe(true); expect(isCraftResult(id)).toBe(true); }
+    for (const id of A) { expect(isTopCard(id)).toBe(false); expect(isCraftResult(id)).toBe(true); }
+    for (const id of B) { expect(isTopCard(id)).toBe(false); expect(isCraftResult(id)).toBe(false); }
+    for (const id of [21574, 21575, 21576, 21577]) { expect(cardInput(id)).toBeNull(); expect(isTopCard(id)).toBe(false); expect(isCraftResult(id)).toBe(false); }
+  });
+  it('craftKindOf names the cards that make a result', () => {
+    for (const id of A) expect(craftKindOf(id)).toBe('job');
+    for (const id of S) expect(craftKindOf(id)).toBe('jobA');
+    expect(craftKindOf(20261)).toBe('weaponA');
+    expect(craftKindOf(26597)).toBe('weapon');
+    expect(craftKindOf(3208)).toBe('suit');
+    for (const id of [26596, 21620, 3207, 20280]) expect(craftKindOf(id)).toBeNull();
   });
 });
 

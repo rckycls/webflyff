@@ -17,6 +17,10 @@ const PROPS = new Map<number, WebItemProp>([
   [3208, itemProp({ id: 3208, kind2: 17, kind3: 62, name: 'Volcano Card(14%)', icon: 'items/v7.png' })],
   [3218, itemProp({ id: 3218, kind2: 17, kind3: 62, name: 'Lightning Card(14%)', icon: 'items/l7.png' })],
   [26596, itemProp({ id: 26596, kind2: 17, kind3: 63, name: 'Fire Card (B)', icon: 'items/fb.png' })],
+  [21620, itemProp({ id: 21620, kind2: 17, kind3: 63, name: 'Juggernaut Card (B)', icon: 'items/jb.png' })],
+  [21621, itemProp({ id: 21621, kind2: 17, kind3: 63, name: 'Falcon Card (B)', icon: 'items/fab.png' })],
+  [21624, itemProp({ id: 21624, kind2: 17, kind3: 63, name: 'Juggernaut Card (A)', icon: 'items/ja.png' })],
+  [21570, itemProp({ id: 21570, kind2: 17, kind3: 63, name: 'Juggernaut Card (S)', icon: 'items/js.png' })],
   [2800, itemProp({ id: 2800, kind1: 4, kind2: 14, kind3: 0, name: 'Potion', icon: 'items/potion.png' })],
 ]);
 const letter = (c: string): number => c.charCodeAt(0);
@@ -98,6 +102,34 @@ describe('Craft Card window', () => {
     expect(r.window.take(5, false)).toBe('taken');
     expect(r.texts).toEqual(['Suit and weapon cards cannot be mixed.']);
     expect(r.window.state.cards).toEqual([2, null, null, null, null]);
+  });
+
+  it('job cards (owner 2026-12-29): B cards make a job A card, A cards a job S card, and neither mixes with other cards', () => {
+    const r = rig();
+    // 8: 5 Juggernaut B, 9: a Falcon B, 10: 2 Juggernaut A, 11: a Juggernaut S
+    for (const [objectId, itemId, count] of [[8, 21620, 5], [9, 21621, 1], [10, 21624, 2], [11, 21570, 1]]) r.own.inventory!.set(objectId, { objectId, itemId, count });
+    r.window.openAt(BOZMAN);
+    r.window.take(1, false);
+    expect(r.window.take(8, false)).toBe('taken');
+    expect(info(r)).toContain('Chance: 20%');
+    expect(info(r)).toContain('Makes: one random job A card');
+    r.window.take(9, false); // another job's B card: the same kind
+    expect(r.window.state.cards).toEqual([8, 9, null, null, null]);
+    expect(info(r)).toContain('Chance: 45%');
+    r.window.take(5, false); // a Fire Card (B)
+    r.window.take(2, false); // an 8% suit card
+    r.window.take(10, false); // a job A card
+    expect(r.texts).toEqual(Array(3).fill('Job cards only mix with job cards of the same grade.'));
+    expect(r.window.state.cards).toEqual([8, 9, null, null, null]);
+    expect(r.window.take(11, false)).toBe('taken');
+    expect(r.texts.at(-1)).toBe('14% and S cards cannot be crafted.');
+    r.window.close();
+    r.window.openAt(BOZMAN);
+    r.window.take(10, false);
+    expect(info(r)).toContain('Chance: 5%');
+    expect(info(r)).toContain('Makes: one random job S card');
+    r.window.take(5, false); // a Fire Card (B) after a job A card
+    expect(r.texts.at(-1)).toBe('Job cards only mix with job cards of the same grade.');
   });
 
   it('a 14% card is refused with "14% and S cards cannot be crafted."; anything else is refused', () => {
