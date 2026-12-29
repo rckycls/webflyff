@@ -1155,6 +1155,54 @@ const TRANSFER_STONE_ART: Readonly<Record<string, string>> = {
 <path d="${starPath(28, 18, 1.6, .5, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".3" stroke-linejoin="round"/>`,
 };
 
+/**
+ * custom (owner 2026-12-29): the Combine Stone's icon (items/newScrolls.ts, item 20787), one of the family of the Transfer Stones:
+ * the same rock base and stone texture, in bronze, with two crystals (a blue one and a rose one, the two blessings) grown into
+ * each other and a gold star where they join. Drawn on a 64 x 64 grid and shown at 32 x 32.
+ */
+const COMBINE_LEFT = 'M22 5 L35 14 L34 34 L21 45 L9 33 L10 15 Z';
+const COMBINE_RIGHT = 'M42 5 L54 15 L55 33 L43 45 L30 34 L29 14 Z';
+
+const COMBINE_STONE_ART: Readonly<Record<string, string>> = {
+  itm_syssysscrcombinebless: `<defs><radialGradient id="csAura" cx="16" cy="15" r="15" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff2b0" stop-opacity="0"/><stop offset=".62" stop-color="#ffc864" stop-opacity=".42"/><stop offset="1" stop-color="#ff9a3c" stop-opacity="0"/></radialGradient></defs><circle cx="16" cy="15" r="15" fill="url(#csAura)"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32"><defs>
+  ${stoneFilters('cs', 37, 0.6)}
+  <radialGradient id="csGlow" cx="32" cy="25" r="14" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffffff" stop-opacity=".98"/><stop offset=".45" stop-color="#ffe98a" stop-opacity=".75"/><stop offset="1" stop-color="#ffb050" stop-opacity="0"/></radialGradient>
+  <linearGradient id="csBase" x1="0" y1="40" x2="0" y2="62" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#b08a5a"/><stop offset=".5" stop-color="#7a5630"/><stop offset="1" stop-color="#3a2410"/></linearGradient>
+</defs><g stroke-linejoin="round" stroke-linecap="round">
+  <path d="${AWAKEN_BASE}" fill="url(#csBase)" stroke="#1e1206" stroke-width="2"/>
+  <path d="M6 47 L14 41 L24 44 L32 40 L42 44 L51 40 L58 48 L50 50 L32 47 L14 50 Z" fill="#fff" opacity=".22"/>
+  <path d="M14 50 L12 58 M32 47 L33 56 M50 50 L52 57 M24 44 L22 52" fill="none" stroke="#1e1206" stroke-width="1.2" opacity=".6"/>
+  ${stoneTexture('cs', AWAKEN_BASE)}
+  <path d="M11 45 L17 42.6 M44 43 L50 41.6" stroke="#ffe8c0" stroke-width="1.6" opacity=".8"/>
+  <path d="M13 54 q3 -1 5 1 M40 57 q3 -1.4 6 0" fill="none" stroke="#ffc878" stroke-width="1" opacity=".7"/>
+  <path d="${COMBINE_LEFT}" fill="#2a78d8" stroke="#06204a" stroke-width="2"/>
+  <path d="M22 5 L35 14 L22 19 L10 15 Z" fill="#d8f0ff"/>
+  <path d="M10 15 L22 19 L9 33 Z" fill="#7ab8f8"/>
+  <path d="M9 33 L22 19 L21 45 Z" fill="#3a88e0"/>
+  <path d="M22 19 L35 14 L34 34 L21 45 Z" fill="#1c5cb8"/>
+  <path d="M22 5 L22 19 M10 15 L22 19 L35 14 M9 33 L22 19 L21 45" fill="none" stroke="#06204a" stroke-width="1" opacity=".45"/>
+  <path d="${COMBINE_RIGHT}" fill="#e04a78" stroke="#4a0a22" stroke-width="2"/>
+  <path d="M42 5 L54 15 L42 19 L29 14 Z" fill="#ffe0ea"/>
+  <path d="M54 15 L42 19 L55 33 Z" fill="#c8346a"/>
+  <path d="M55 33 L42 19 L43 45 Z" fill="#a8245a"/>
+  <path d="M42 19 L29 14 L30 34 L43 45 Z" fill="#f06a94"/>
+  <path d="M42 5 L42 19 M29 14 L42 19 L54 15 M55 33 L42 19 L43 45" fill="none" stroke="#4a0a22" stroke-width="1" opacity=".45"/>
+  <path d="M13 16 L21 8.4 M12 19 L11.4 30" stroke="#ffffff" stroke-width="2.2" opacity=".9"/>
+  <path d="M46 9 L51.6 14.6" stroke="#ffffff" stroke-width="1.8" opacity=".8"/>
+  <path d="${COMBINE_LEFT}" fill="#000" filter="url(#csDark)" opacity=".35"/>
+  <path d="${COMBINE_RIGHT}" fill="#fff" filter="url(#csPale)" opacity=".4"/>
+  <path d="M30 34 L32 40 L34 34 L32 14 Z" fill="#fff6b8" opacity=".85"/>
+  <circle cx="32" cy="25" r="14" fill="url(#csGlow)"/>
+  <path d="${starPath(32, 25, 12, 3.2, 4)}" fill="none" stroke="#5a2a00" stroke-width="3.4" stroke-linejoin="round"/>
+  <path d="${starPath(32, 25, 12, 3.2, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width="1.1" stroke-linejoin="round"/>
+  <path d="${starPath(32, 25, 5.6, 1.9, 4)}" fill="#fff" transform="rotate(45 32 25)"/>
+</g></svg>
+<path d="${starPath(4, 4.6, 2.4, .7, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".35" stroke-linejoin="round"/>
+<path d="${starPath(28.4, 3.4, 1.8, .5, 4)}" fill="#fff" stroke="#c06a20" stroke-width=".3" stroke-linejoin="round"/>
+<path d="${starPath(27.6, 19, 1.5, .5, 4)}" fill="#fff6b8" stroke="#7a3a00" stroke-width=".3" stroke-linejoin="round"/>`,
+};
+
 /** An SVG filter `#tint` that turns a picture into `tint` times each pixel's brightness (Rec. 709 weights). */
 function tintFilter([r, g, b]: readonly [number, number, number]): string {
   const row = (k: number): string => `${0.2126 * k} ${0.7152 * k} ${0.0722 * k} 0 0`;
@@ -1316,6 +1364,8 @@ try {
   }
   // custom (owner 2026-12-21): the transfer scrolls' icons (TRANSFER_STONE_ART), with --only too
   for (const [name, inner] of Object.entries(TRANSFER_STONE_ART)) if (!ONLY || ONLY.has(name)) await item(name, inner);
+  // custom (owner 2026-12-29): the Combine Stone's icon (COMBINE_STONE_ART), with --only too
+  for (const [name, inner] of Object.entries(COMBINE_STONE_ART)) if (!ONLY || ONLY.has(name)) await item(name, inner);
   if (!ONLY) {
     for (const tier of [1, 2, 3, 4]) {
       const n = MEDAL_SIZE;

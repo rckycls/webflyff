@@ -48,6 +48,8 @@ it('loads the item list from the converted data, without nameless items, with th
     20783, 20784,
     // custom (owner 2026-12-28): and the Scroll of Max Skills
     20786,
+    // custom (owner 2026-12-29): and the Combine Stone
+    20787,
     // custom (owner 2026-12-17): and the Scroll of Unlink
     20800,
     // custom (owner 2026-12-19): and the jet black Vader set, hair and Neko mask

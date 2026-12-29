@@ -26,6 +26,9 @@ export const UNLINK = 20800;
  * below 21000: V15's 21000 and 21001 are the Baby Lawolf and Baby Aibatt pets, which the converted catalog already holds. */
 export const TRANSFER_PIERCE = 20998;
 export const TRANSFER_AWAKEN = 20999;
+/** custom (owner 2026-12-29): the Combine Stone, `II_SYS_SYS_SCR_COMBINE_BLESS`: joins the blessings of two fashion pieces
+ * (items/combineWindow.ts). From the World Boss and Coral Isle on Hard, as rare as one Transfer Stone; sold in no shop. */
+export const COMBINE_STONE = 20787;
 /** II_SYS_SYS_SCR_EXPROT (Resource/defineItem.h): custom (owner 2026-12-23), what an EX armor upgrade takes in place of SProtect;
  * made from the four protection scrolls (exProtectWindow.ts). */
 export const EX_PROTECT = 26971;
@@ -128,6 +131,18 @@ export const TRANSFER_AWAKEN_PROP: WebItemProp = {
   sfxHit: -1,
 };
 
+/** The Combine Stone: opens a window as the Transfer Stones do, stacks to 9999, trades, is sold nowhere; its own icon (two
+ * crystals grown into one on a rock). */
+export const COMBINE_STONE_PROP: WebItemProp = {
+  ...GREATER_SMELT_PROP,
+  id: COMBINE_STONE,
+  name: 'Combine Stone',
+  description: 'Double-click to open the Combine window. Joins the blessings of two fashion pieces of the same kind (suit with '
+    + 'suit, hat with hat) on the first piece. The second piece and one stone are used up.',
+  icon: 'ui/ownitem/itm_syssysscrcombinebless.png',
+  sfxHit: -1,
+};
+
 /** The EX Protection Scroll: a scroll for one slot of Safe Upgrade, so no use of its own; its icon has the four scrolls' colours
  * (scripts/drawExProtectIcon.ts). */
 export const EX_PROTECT_PROP: WebItemProp = {
@@ -147,6 +162,7 @@ export function withNewScrolls(props: Map<number, WebItemProp>): Map<number, Web
   if (!props.has(UNLINK)) props.set(UNLINK, UNLINK_PROP);
   if (!props.has(TRANSFER_PIERCE)) props.set(TRANSFER_PIERCE, TRANSFER_PIERCE_PROP);
   if (!props.has(TRANSFER_AWAKEN)) props.set(TRANSFER_AWAKEN, TRANSFER_AWAKEN_PROP);
+  if (!props.has(COMBINE_STONE)) props.set(COMBINE_STONE, COMBINE_STONE_PROP);
   if (!props.has(EX_PROTECT)) props.set(EX_PROTECT, EX_PROTECT_PROP);
   return props;
 }

@@ -235,6 +235,18 @@ export function encodeTransferWindow(scrollId: number, fromId: number, toId: num
   return clientPacket(PacketType.TRANSFER_WINDOW).u32(scrollId).u32(fromId).u32(toId).toBytes();
 }
 
+/**
+ * custom (owner 2026-12-29): the Combine window's press: the Combine Stone, the piece that is kept (it gets both blessings) and
+ * the piece that is used up (bag object ids). The World server's patch (outer repo, combine-stone) checks them all, uses one
+ * stone and removes the second piece; a World server without the patch ignores it.
+ */
+export function encodeCombineBlessing(stoneId: number, mainId: number, secondId: number): Uint8Array {
+  checkId(stoneId);
+  checkId(mainId);
+  checkId(secondId);
+  return clientPacket(PacketType.COMBINE_BLESSING).u32(stoneId).u32(mainId).u32(secondId).toBytes();
+}
+
 /** 2026-11-11: REMOVE_ATTRIBUTE (`CDPClient::OnRemoveAttributeResult`, DPClient.cpp:6415-6423): its BOOL. */
 export function readRemoveAttribute(r: ArReader): MessageOf<'removeAttribute'> {
   return { type: 'removeAttribute', success: r.i32() !== 0 };
