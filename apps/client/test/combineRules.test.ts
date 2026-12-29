@@ -4,7 +4,7 @@ import type { WebItemProp } from '@flyffweb/formats';
 import type { InventoryItem } from '@flyffweb/protocol';
 import { AWAKE_SAFE_FLAG, ITEM_LOCKED } from '@flyffweb/protocol';
 import { COMBINE_STONE } from '../src/world/items/newScrolls';
-import { combinePairRefusal, combineRefusal, combineSlotRefusal, isCombineStone } from '../src/world/items/combineRules';
+import { combinePairRefusal, combineRefusal, combineSecondRefusal, combineSlotRefusal, isCombineStone } from '../src/world/items/combineRules';
 import type { CombinePiece } from '../src/world/items/combineRules';
 import { isBlessable } from '../src/world/items/itemTooltip';
 import { itemProp } from './helpers/ownState';
@@ -96,6 +96,14 @@ describe('combineSlotRefusal: one piece on its own', () => {
 
   it('a piece whose value has the protection flag', () => {
     expect(combineSlotRefusal(blessed(suitM, STR_35 | AWAKE_SAFE_FLAG))).toEqual({ text: 'This piece cannot be combined.' });
+  });
+});
+
+describe('combineSecondRefusal: the piece that is used up, on its own', () => {
+  it('a locked piece is refused; one that is not locked is fine', () => {
+    expect(combineSecondRefusal(blessed(suitF, DEX_7, { flag: ITEM_LOCKED }))).toEqual({ text: 'That item is locked.' });
+    expect(combineSecondRefusal(blessed(suitF, DEX_7))).toBeNull();
+    expect(combineSecondRefusal(blessed(suitF, DEX_7, { flag: 0x02 }))).toBeNull(); // soul-linked, not locked
   });
 });
 

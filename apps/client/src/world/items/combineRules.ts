@@ -40,12 +40,16 @@ export function combineSlotRefusal(piece: CombinePiece): CombineRefusal | null {
   return null;
 }
 
+/** Why `second` cannot be the piece that is used up, whatever Main holds: it is locked (Lock Item). */
+export function combineSecondRefusal(second: CombinePiece): CombineRefusal | null {
+  return ((second.item.flag ?? 0) & ITEM_LOCKED) !== 0 ? { text: 'That item is locked.' } : null;
+}
+
 /** Why `second` cannot go in with `main` (both already pass `combineSlotRefusal`): the same item, another part, or locked. */
 export function combinePairRefusal(main: CombinePiece, second: CombinePiece): CombineRefusal | null {
   if (main.objectId === second.objectId) return { text: 'Put in two different pieces.' };
   if (main.prop.part !== second.prop.part) return { text: 'Both pieces must be of the same kind: suit with suit, hat with hat, and so on.' };
-  if (((second.item.flag ?? 0) & ITEM_LOCKED) !== 0) return { text: 'That item is locked.' };
-  return null;
+  return combineSecondRefusal(second);
 }
 
 /** The press's checks, in order: both pieces, each one's own rules, then the pair. Null to go on. */

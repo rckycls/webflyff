@@ -273,6 +273,44 @@ export const transferLayout = (title: string, heading: string): ResLayout => ({
   ],
 });
 
+/**
+ * custom (owner 2026-12-29): the Combine window (items/combineWindow.ts), one of the family of the transfer windows: three
+ * slots in a row with a plus between them, Main, Second and the stone, each with its name small and bold under it; then three
+ * boxes of words over the whole width: what Main holds, what Second holds, and what Main holds after. A phone lays the
+ * controls out in a grid (style.css `.hud-combine`).
+ */
+export const combineLayout: ResLayout = {
+  title: 'Combine', width: 352, height: 332,
+  controls: [
+    { kind: 'static', id: 'WIDC_STATIC5', rect: [72, 10, 104, 42], picture: 'WndElemItemBlank.tga' },
+    { kind: 'static', id: 'WIDC_PLUS1', rect: [124, 16, 140, 36], text: '+' },
+    { kind: 'static', id: 'WIDC_STATIC6', rect: [160, 10, 192, 42], picture: 'WndElemItemBlank.tga' },
+    { kind: 'static', id: 'WIDC_PLUS2', rect: [212, 16, 228, 36], text: '+' },
+    { kind: 'static', id: 'WIDC_STATIC7', rect: [248, 10, 280, 42], picture: 'WndElemItemBlank.tga' },
+    { kind: 'static', id: 'WIDC_STATIC1', rect: [52, 46, 124, 60], text: 'Main' },
+    { kind: 'static', id: 'WIDC_STATIC2', rect: [140, 46, 212, 60], text: 'Second' },
+    { kind: 'static', id: 'WIDC_STATIC3', rect: [228, 46, 300, 60], text: 'Stone' },
+    { kind: 'static', id: 'WIDC_STATIC10', rect: [8, 68, 336, 90], group: GROUP, text: 'Main holds' },
+    { kind: 'custom', id: 'WIDC_MAIN', rect: [8, 94, 336, 122], tile: EDIT },
+    { kind: 'static', id: 'WIDC_STATIC11', rect: [8, 128, 336, 150], group: GROUP, text: 'Second holds' },
+    { kind: 'custom', id: 'WIDC_SECOND', rect: [8, 154, 336, 182], tile: EDIT },
+    { kind: 'static', id: 'WIDC_STATIC12', rect: [8, 188, 336, 210], group: GROUP, text: 'After' },
+    { kind: 'custom', id: 'WIDC_AFTER', rect: [8, 214, 336, 258], tile: EDIT },
+    { kind: 'custom', id: 'WIDC_COMBINE', rect: [92, 268, 164, 288] },
+    cancel('WIDC_CANCEL', [180, 268, 252, 288]),
+  ],
+};
+
+/** custom (owner 2026-12-29): the Combine window's Yes/No box (the transfer windows' box). */
+export const COMBINE_CONFIRM: ResLayout = {
+  title: 'Combine', width: 336, height: 176, modal: true,
+  controls: [
+    { kind: 'text', id: 'WIDC_TEXT1', rect: [10, 10, 318, 108], tile: EDIT },
+    yes('WIDC_YES', [74, 118, 146, 138]),
+    no('WIDC_NO', [182, 118, 254, 138]),
+  ],
+};
+
 /** custom (owner 2026-12-21): the transfer windows' Yes/No box (the Awaken box's look, without "Don't ask again"). */
 export const TRANSFER_CONFIRM: ResLayout = {
   title: 'Transfer', width: 336, height: 176, modal: true,

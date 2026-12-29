@@ -15,7 +15,7 @@
 
 import type { WebItemProp } from '@flyffweb/formats';
 import type { InventoryItem } from '@flyffweb/protocol';
-import { TRANSFER_AWAKEN, TRANSFER_PIERCE } from './newScrolls';
+import { COMBINE_STONE, TRANSFER_AWAKEN, TRANSFER_PIERCE } from './newScrolls';
 
 /** The item windows the browser has. */
 export type ItemWindow = 'rename' | 'partySummon' | 'ticket' | 'sexChange' | 'attribute' | 'transy' | 'createMonster' | 'guildName'
@@ -24,7 +24,9 @@ export type ItemWindow = 'rename' | 'partySummon' | 'ticket' | 'sexChange' | 'at
   // 2026-11-15: the hair and face coupons ask, then open the beauty shop's window (DPClient.cpp:10440-10458)
   | 'hairCoupon' | 'faceCoupon'
   // custom (owner 2026-12-21): the Scrolls of Transfer Piercing and Transfer Awakening open their window (items/transferWindow.ts)
-  | 'transfer';
+  | 'transfer'
+  // custom (owner 2026-12-29): the Combine Stone opens its window (items/combineWindow.ts)
+  | 'combine';
 
 /** `IK3_TICKET` 122 and `IK3_CREATE_MONSTER` 85. */
 const IK3_TICKET = 122;
@@ -39,6 +41,7 @@ const ITEM_WINDOWS: ReadonlyMap<number, ItemWindow> = new Map([
   [26410, 'hairCoupon'], [26411, 'faceCoupon'],
   // custom (owner 2026-12-21): the transfer scrolls (newScrolls.ts)
   [TRANSFER_PIERCE, 'transfer'], [TRANSFER_AWAKEN, 'transfer'],
+  [COMBINE_STONE, 'combine'], // custom (owner 2026-12-29)
 ]);
 
 /** The window `prop`'s use opens, or null. */
