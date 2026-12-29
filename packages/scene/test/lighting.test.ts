@@ -1,6 +1,6 @@
 // 2026-11-15 (post-merge): an indoor world's own light (CWorld::SetLight's indoor branch, World3D.cpp:1837-1893).
 import { describe, expect, it } from 'vitest';
-import { dimLight, indoorLight, lightFactor, noonLight, rgbLight, stageLight } from '../src/world/lighting';
+import { dimLight, hourLight, hourTint, indoorLight, lightFactor, noonLight, rgbLight, stageLight } from '../src/world/lighting';
 
 const f32 = Math.fround;
 
@@ -63,5 +63,45 @@ describe('dimLight (custom 2026-12-08: Dark Ivillis)', () => {
     expect(lightFactor(undefined)).toBe(1);
     expect(lightFactor(Number.POSITIVE_INFINITY)).toBe(1);
     expect(lightFactor(0.7)).toBe(0.7);
+  });
+});
+
+// custom (owner 2026-12-30): day and night
+describe('hourLight (today\'s noon as the anchor, the colours of gs_kLight)', () => {
+  const noon = noonLight();
+  const A = noon.ambient, S = noon.sunColor;
+
+  it('12:00 is exactly today\'s light', () => {
+    expect(hourLight({ hour: 12, minute: 0 })).toEqual(rgbLight(noon));
+    expect(hourTint({ hour: 12, minute: 0 })).toEqual([1, 1, 1]);
+  });
+
+  it('night is dim and blue: 3:00, 0:00 and 6:30 are the night rows', () => {
+    for (const time of [{ hour: 3, minute: 0 }, { hour: 0, minute: 0 }, { hour: 6, minute: 30 }]) {
+      const light = hourLight(time);
+      expect(light.ambient[0]).toBeCloseTo(A * 0.6, 6);
+      expect(light.ambient[2]).toBeCloseTo(A * 0.8, 6);
+      expect(light.sunColor[0]).toBeCloseTo(S * 0.4, 6);
+      expect(light.sunColor[2]).toBeCloseTo(S * 0.5, 6);
+      expect(light.sunDirection).toEqual(noon.sunDirection);
+      expect(hourTint(time)[0]).toBeCloseTo(0.4, 6);
+      expect(hourTint(time)[2]).toBeCloseTo(0.5, 6);
+    }
+  });
+
+  it('sunset turns orange: 18:00 is row 16, 18:30 half way to row 17', () => {
+    expect(hourTint({ hour: 18, minute: 0 }).map((c) => +c.toFixed(6))).toEqual([0.9, 0.9, 0.9]);
+    expect(hourTint({ hour: 18, minute: 30 }).map((c) => +c.toFixed(6))).toEqual([0.9, 0.75, 0.55]);
+    expect(hourLight({ hour: 18, minute: 30 }).ambient[2]).toBeCloseTo(A * 0.9, 6);
+  });
+
+  it('21:00 is row 19', () => {
+    const light = hourLight({ hour: 21, minute: 0 });
+    expect(light.sunColor.map((c) => +c.toFixed(6))).toEqual([+(S * 0.5).toFixed(6), +(S * 0.5).toFixed(6), +(S * 0.4).toFixed(6)]);
+    expect(light.ambient[0]).toBeCloseTo(A * 0.8, 6);
+  });
+
+  it('the early afternoon\'s brighter ambient is capped at 1', () => {
+    expect(hourLight({ hour: 13, minute: 0 }).ambient).toEqual([1, 1, 1]);
   });
 });

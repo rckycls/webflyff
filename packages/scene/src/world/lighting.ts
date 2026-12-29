@@ -1,4 +1,5 @@
-// The world's light, fixed at noon (Piece 1 has no day and night). Copies the outdoor branch of CWorld::SetLight
+// The world's light. Noon is what Piece 1 drew, and what every screen but the game world still draws. Copies the
+// outdoor branch of CWorld::SetLight
 // (Source/_Common/World3D.cpp:1778-2010), which is the one Madrigal takes: its .wld says `indoor 0`, and none of the
 // continents around the start (WdMadrigal.wld.cnt) has `C_useEnvir 1`, so the __BS_CHANGING_ENVIR branch (:1793-1834)
 // is skipped. The .wld's own `ambient`, `diffuse` and `lightDir` are read only by the indoor branch (:1837-1893).
@@ -19,8 +20,17 @@
 // 114/255 + 0.45 and their sun 1.1. (The skinning shader of animated models uses ambient + 0.4 instead,
 // World3D.cpp:779 and the IDR_DATA1 vertex shader: 0.85, which the viewer does not tell apart.) At noon the sun is
 // below the horizon for the lighting (L points down), so flat ground gets the ambient alone, as in the client.
+//
+// custom (owner 2026-12-30): day and night. The light is no longer always noon: `hourLight` gives it for any time of
+// day, for the worlds the game client picks (dayNight.ts has the hours). It takes the COLOURS of the 24-hour table and
+// nothing else. The sun's direction stays noon's at every hour, on purpose: Neuz's own cannot be copied as it stands.
+// With the formula above (SkyBox.cpp:590-591) the light shines up from the ground at night, so flat ground at 3:00
+// would be brighter (about 0.96) than at noon (0.90). And CSkyBox::Render writes `m_fSunAngle` again whenever it draws
+// the sun or the moon (SkyBox.cpp:633 and :684) before SetLight reads it, which lights noon's flat ground fully (1.0):
+// not the day this client has shown since Piece 1. So noon is the anchor and the table only tints and dims it.
 
 import type { Vec3, WorldManifest } from '@flyffweb/formats';
+import type { DayTime } from './dayNight';
 
 export interface WorldLight {
   /** The light every surface gets whatever its normal, a grey level as D3D stores it (0 to 1, no colour management). */
@@ -135,4 +145,73 @@ export function dimLight(light: WorldLightRgb, scale: number): WorldLightRgb {
   if (factor === 1) return light;
   const dim = (rgb: [number, number, number]): [number, number, number] => [rgb[0] * factor, rgb[1] * factor, rgb[2] * factor];
   return { ambient: dim(light.ambient), sunColor: dim(light.sunColor), sunDirection: light.sunDirection };
+}
+
+/**
+ * custom (owner 2026-12-30): `gs_kLight` (WorldEnvironment.cpp:17-43), Neuz's light by the hour: a row's diffuse red,
+ * green and blue, then its ambient ones. CWorld::SetLight reads row `hour - 1` (World3D.cpp:1907).
+ */
+const HOUR_LIGHT: ReadonlyArray<readonly [number, number, number, number, number, number]> = [
+  [0.4, 0.4, 0.5, 0.3, 0.3, 0.4], // 0
+  [0.4, 0.4, 0.5, 0.3, 0.3, 0.4],
+  [0.4, 0.4, 0.5, 0.3, 0.3, 0.4],
+  [0.4, 0.4, 0.5, 0.3, 0.3, 0.4],
+  [0.4, 0.4, 0.5, 0.3, 0.3, 0.4],
+  [0.4, 0.4, 0.5, 0.3, 0.3, 0.4],
+  [0.5, 0.5, 0.6, 0.4, 0.4, 0.4], // 6
+  [0.7, 0.7, 0.7, 0.5, 0.5, 0.5],
+  [0.8, 0.8, 0.8, 0.5, 0.5, 0.5],
+  [0.9, 0.9, 0.9, 0.5, 0.5, 0.5],
+  [1.0, 1.0, 1.0, 0.5, 0.5, 0.5], // 10: what SetLight reads at 12:00
+  [1.0, 1.0, 1.0, 0.6, 0.6, 0.6],
+  [1.0, 1.0, 1.0, 0.6, 0.6, 0.6], // 12
+  [1.0, 1.0, 1.0, 0.6, 0.6, 0.6],
+  [1.0, 1.0, 1.0, 0.6, 0.6, 0.6],
+  [1.0, 1.0, 1.0, 0.5, 0.5, 0.5],
+  [0.9, 0.9, 0.9, 0.5, 0.5, 0.5],
+  [0.9, 0.6, 0.2, 0.5, 0.5, 0.4], // 17
+  [0.6, 0.6, 0.4, 0.4, 0.4, 0.4],
+  [0.5, 0.5, 0.4, 0.4, 0.4, 0.4],
+  [0.45, 0.45, 0.4, 0.35, 0.35, 0.35],
+  [0.43, 0.43, 0.5, 0.33, 0.33, 0.3],
+  [0.41, 0.41, 0.5, 0.31, 0.31, 0.3],
+  [0.4, 0.4, 0.5, 0.3, 0.3, 0.4], // 23
+];
+
+/**
+ * The table's six numbers at `time`, as SetLight works them out (World3D.cpp:1907-1920): the row is the hour minus one,
+ * and the colours move from the row before it to that row by the minute.
+ */
+function tableAt(time: DayTime): number[] {
+  const row = Math.min(Math.max(Math.floor(time.hour) - 1, 0), 23);
+  const before = HOUR_LIGHT[row === 0 ? 23 : row - 1]!, now = HOUR_LIGHT[row]!;
+  const part = Math.min(Math.max(time.minute, 0), 60) / 60;
+  return before.map((from, i) => from + (now[i]! - from) * part);
+}
+
+/**
+ * custom (owner 2026-12-30): how much of noon's sun colour there is at `time`, by channel: the table's diffuse over
+ * noon's (1.0). The fog and the flat sky colour are multiplied by it too (Neuz's fog takes the light's diffuse colour,
+ * World3D.cpp:2263-2274), so at 12:00 they are the map's own.
+ */
+export function hourTint(time: DayTime): [number, number, number] {
+  const table = tableAt(time);
+  return [table[0]! / NOON_DIFFUSE, table[1]! / NOON_DIFFUSE, table[2]! / NOON_DIFFUSE];
+}
+
+/**
+ * custom (owner 2026-12-30): the outdoor light at `time`: noon's, its sun colour times the table's diffuse share and its
+ * ambient times the table's ambient share (over noon's 0.5), a channel of the ambient never past 1 (D3D's clamp, as in
+ * `indoorLight`). The direction is noon's (see the top). At 12:00 it is `rgbLight(noonLight())` to the last bit.
+ */
+export function hourLight(time: DayTime): WorldLightRgb {
+  const noon = noonLight();
+  const table = tableAt(time);
+  const tint = hourTint(time);
+  const ambient = (i: number): number => Math.min(noon.ambient * (table[3 + i]! / NOON_AMBIENT), 1);
+  return {
+    ambient: [ambient(0), ambient(1), ambient(2)],
+    sunColor: [noon.sunColor * tint[0], noon.sunColor * tint[1], noon.sunColor * tint[2]],
+    sunDirection: noon.sunDirection,
+  };
 }
