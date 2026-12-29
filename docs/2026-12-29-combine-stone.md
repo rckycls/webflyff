@@ -18,6 +18,8 @@ is in the outer repo's `combine-stone` branch (`docs/2026-12-29-combine-stone-de
   replace Second; a drop on a slot goes to that slot; a right click or a tap on a slot takes the piece out). Under them three
   boxes: **Main holds**, **Second holds** and **After** (the main piece's line, then the second's), in the tooltip's
   blessing blue, "No blessing" in grey for an empty slot. Then Combine and Cancel.
+- A combined piece takes no Scroll of Blessing: the World refuses it with a chat line and keeps the scroll (the scroll would
+  wipe both lines and roll one). The blessing-removal NPC clears both lines to start over. This is a World rule (outer repo).
 - Combine asks Yes/No (no "don't ask again"): "The second piece and 1 Combine Stone are used up. The main piece gets both
   blessings. Combine?"
 - From the task bar, the Combine window and the transfer windows close each other (one stone window at a time).
