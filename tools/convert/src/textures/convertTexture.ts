@@ -45,7 +45,8 @@ const TEXTURE_FOLDERS = [
 ] as const;
 
 /** `sfx` is the effects stage's: SFX/Texture, converted per effect and not by the textures stage. */
-export type TextureKind = (typeof TEXTURE_FOLDERS)[number]['kind'] | 'sfx';
+// custom (owner 2026-12-30): `sky` is the sky stage's: the day and night's pictures of Client/Weather.
+export type TextureKind = (typeof TEXTURE_FOLDERS)[number]['kind'] | 'sfx' | 'sky';
 
 /** Where uastc-overrides.json sits: FlyffWeb/tools/convert/, two levels above this file. */
 const DEFAULT_OVERRIDES_FILE = fileURLToPath(new URL('../../uastc-overrides.json', import.meta.url));
@@ -57,7 +58,7 @@ const MIP_LEVELS_FILE = fileURLToPath(new URL('../../mip-levels.json', import.me
  * textures. `fileName` is a bare name such as the one a material, a terrain script or an effect part gives.
  */
 export function textureKey(kind: TextureKind, fileName: string): string {
-  const folder = kind === 'terrain' ? 'terrain/' : kind === 'sfx' ? 'sfx/' : '';
+  const folder = kind === 'model' ? '' : `${kind}/`; // `textures/sky/` for the sky's (2026-12-30)
   return `textures/${folder}${webName(fileName)}.ktx2`;
 }
 

@@ -11,7 +11,11 @@
 //                                A positive height means the bottom row comes first; a negative one, the top row.
 //
 // Pixels are B, G, R (and one unused byte for a bitCount of 32, so the image is opaque). Only uncompressed
-// (BI_RGB) 24 and 32-bit bitmaps with the 40-byte header are read.
+// (BI_RGB) 8, 24 and 32-bit bitmaps with the 40-byte header are read.
+//
+// 2026-12-30 (day and night; Weather/sundisk.bmp is one): an 8-bit bitmap's pixel is one byte, the number of a colour
+// in the colour table that follows the info header: `colorsUsed` entries (256 when it is 0) of B, G, R and one unused
+// byte. The table has to end at or before the pixel array, and a pixel that names a colour past it is a FormatError.
 //
 // The pixel array has to end with the file, with one exception that the shipped files need. All 16 bitmaps of
 // Model/TextureMid (24-bit, rows already a multiple of 4 bytes) end with exactly two zero bytes after their last row,
@@ -59,15 +63,26 @@ export function readBmp(bytes: Uint8Array, file: string): RgbaImage {
   const bitCount = r.u16();
   const compression = r.u32();
   const sizeImage = r.u32();
-  r.skip(16); // pixels per meter, colour counts
+  r.skip(8); // pixels per meter
+  const colorsUsed = r.u32();
+  r.skip(4); // colorsImportant
 
   if (width <= 0) failAt(18, `width is ${width}`);
   if (signedHeight === 0) failAt(22, 'height is 0');
-  if (bitCount !== 24 && bitCount !== 32) failAt(28, `${bitCount}-bit bitmaps are not supported (24 or 32 expected)`);
+  if (bitCount !== 8 && bitCount !== 24 && bitCount !== 32) {
+    failAt(28, `${bitCount}-bit bitmaps are not supported (8, 24 or 32 expected)`);
+  }
   if (compression !== BI_RGB) failAt(30, `unsupported compression ${compression} (only uncompressed BI_RGB, 0)`);
 
   if (pixelArrayOffset < FILE_HEADER_SIZE + INFO_HEADER_SIZE) {
     failAt(10, `the pixel array starts at ${pixelArrayOffset}, inside the headers`);
+  }
+  // an 8-bit bitmap's colour table, right after the info header
+  const tableStart = r.offset;
+  const colours = bitCount === 8 ? colorsUsed || 256 : 0;
+  if (colours > 256) failAt(46, `an 8-bit bitmap with ${colours} colours (256 at most)`);
+  if (tableStart + colours * 4 > pixelArrayOffset) {
+    failAt(10, `the colour table of ${colours} colours ends at ${tableStart + colours * 4}, past the start of the pixel array (${pixelArrayOffset})`);
   }
   r.skip(pixelArrayOffset - r.offset);
 
@@ -101,6 +116,16 @@ export function readBmp(bytes: Uint8Array, file: string): RgbaImage {
     let from = start + row * rowBytes;
     let to = (bottomUp ? height - 1 - row : row) * width * 4;
     for (let x = 0; x < width; x++, from += bytesPerPixel, to += 4) {
+      if (bitCount === 8) {
+        const colour = bytes[from]!;
+        if (colour >= colours) failAt(from, `the pixel names colour ${colour}, but the colour table has ${colours}`);
+        const entry = tableStart + colour * 4;
+        data[to] = bytes[entry + 2]!;
+        data[to + 1] = bytes[entry + 1]!;
+        data[to + 2] = bytes[entry]!;
+        data[to + 3] = 255;
+        continue;
+      }
       data[to] = bytes[from + 2];
       data[to + 1] = bytes[from + 1];
       data[to + 2] = bytes[from];

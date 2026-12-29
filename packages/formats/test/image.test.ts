@@ -746,6 +746,10 @@ interface BmpSpec {
   headerSize?: number;
   /** Bytes between the info header and the pixel array. */
   gap?: number;
+  /** An 8-bit bitmap's colour table (B, G, R, 0 for each colour), in place of `gap`. */
+  table?: number[];
+  /** BITMAPINFOHEADER.biClrUsed; 0 by default. */
+  colorsUsed?: number;
   /** BITMAPFILEHEADER.bfSize; the real file length by default. */
   fileSize?: number;
   /** BITMAPINFOHEADER.biSizeImage; the length of `pixels` by default. */
@@ -754,7 +758,7 @@ interface BmpSpec {
 }
 
 function bmpBytes(s: BmpSpec): Uint8Array {
-  const gap = s.gap ?? 0;
+  const gap = s.table?.length ?? s.gap ?? 0;
   const pixels = Uint8Array.from(s.pixels);
   const offBits = 14 + 40 + gap;
   return new Bytes()
@@ -772,9 +776,9 @@ function bmpBytes(s: BmpSpec): Uint8Array {
     .u32(s.sizeImage ?? pixels.length)
     .i32(0)
     .i32(0)
+    .u32(s.colorsUsed ?? 0)
     .u32(0)
-    .u32(0)
-    .zeros(gap)
+    .raw(Uint8Array.from(s.table ?? new Array<number>(gap).fill(0)))
     .raw(pixels)
     .build();
 }
@@ -805,6 +809,20 @@ describe('readBmp', () => {
   it('reads 32-bit pixels as B, G, R plus an unused byte, so alpha is opaque', () => {
     const image = readBmp(bmpBytes({ width: 2, height: 1, bitCount: 32, pixels: [3, 2, 1, 0, 6, 5, 4, 77] }), 'a.bmp');
     expect(allPixels(image.data)).toEqual([[1, 2, 3, 255], [4, 5, 6, 255]]);
+  });
+
+  // 2026-12-30 (day and night): Weather/sundisk.bmp is 8-bit
+  it('reads an 8-bit bitmap through its colour table (B, G, R, unused), rows padded to 4 bytes', () => {
+    const table = [...BGR_RED, 0, ...BGR_GREEN, 9, ...BGR_BLUE, 0];
+    // 2x2, bottom row first; a row is 2 bytes padded to 4
+    const image = readBmp(bmpBytes({ width: 2, height: 2, bitCount: 8, colorsUsed: 3, table, pixels: [2, 0, 0, 0, 0, 1, 0, 0] }), 'a.bmp');
+    expect(allPixels(image.data)).toEqual([RED, GREEN, BLUE, RED]);
+  });
+
+  it('an 8-bit bitmap that does not say how many colours it has has 256', () => {
+    const table = Array.from({ length: 256 }, (_, i) => [i, 0, 255 - i, 0]).flat();
+    const image = readBmp(bmpBytes({ width: 2, height: 1, bitCount: 8, table, pixels: [255, 7, 0, 0] }), 'a.bmp');
+    expect(allPixels(image.data)).toEqual([[0, 0, 255, 255], [248, 0, 7, 255]]);
   });
 
   it('starts the pixel array at the offset in the file header', () => {
@@ -870,8 +888,23 @@ describe('readBmp', () => {
     });
 
     it('names an unsupported bit depth', () => {
-      const error = thrown(() => readBmp(bmpBytes({ width: 1, height: 1, bitCount: 8, pixels: [0, 0, 0, 0] }), 'a.bmp'));
-      expect(error.message).toMatch(/8-bit/);
+      const error = thrown(() => readBmp(bmpBytes({ width: 1, height: 1, bitCount: 16, pixels: [0, 0, 0, 0] }), 'a.bmp'));
+      expect(error.message).toMatch(/16-bit/);
+    });
+
+    // 2026-12-30 (day and night): 8-bit bitmaps
+    it('rejects an 8-bit pixel that names a colour past the table', () => {
+      const table = [...BGR_RED, 0, ...BGR_GREEN, 0];
+      const error = thrown(() => readBmp(bmpBytes({ width: 2, height: 1, bitCount: 8, colorsUsed: 2, table, pixels: [1, 2, 0, 0] }), 'a.bmp'));
+      expect(error.message).toMatch(/colour 2/);
+      expect(error.offset).toBe(54 + 8 + 1);
+    });
+
+    it('rejects an 8-bit colour table that runs into the pixel array, or has more than 256 colours', () => {
+      const short = thrown(() => readBmp(bmpBytes({ width: 1, height: 1, bitCount: 8, colorsUsed: 3, table: [...BGR_RED, 0], pixels: [0, 0, 0, 0] }), 'a.bmp'));
+      expect(short.message).toMatch(/colour table/);
+      const many = thrown(() => readBmp(bmpBytes({ width: 1, height: 1, bitCount: 8, colorsUsed: 257, gap: 257 * 4, pixels: [0, 0, 0, 0] }), 'a.bmp'));
+      expect(many.message).toMatch(/257 colours/);
     });
 
     it('names an unsupported compression', () => {

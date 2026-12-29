@@ -11,6 +11,7 @@ import { effectsStage } from './effects/effectsStage';
 import { modelsStage } from './models/modelsStage';
 import { AssetWriter } from './output/AssetWriter';
 import { Report } from './output/Report';
+import { skyStage } from './sky/skyStage';
 import { texturesStage } from './textures/convertTexture';
 import { uiStage } from './ui/uiStage';
 import { UserError } from './util';
@@ -60,6 +61,8 @@ export const DEFAULT_STAGES: readonly Stage[] = [
   directoryStage,
   // custom (owner 2026-12-08): the awakening table, from the server's Resource folder (`--only awakening`)
   awakeningStage,
+  // custom (owner 2026-12-30): the day and night's sky pictures (`--only sky`); it names no other stage's file
+  skyStage,
 ];
 
 export interface RunOptions {
