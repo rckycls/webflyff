@@ -54,6 +54,8 @@ export interface ItemWindowHost {
   useCoupon?(kind: 'hair' | 'face'): void;
   /** custom (owner 2026-12-21): a Transfer Stone (Piercing) or Transfer Awakening's use opens its window (transferWindow.ts). */
   openTransfer?(objectId: number): void;
+  /** custom (owner 2026-12-29): a Combine Stone's use opens its window (combineWindow.ts). */
+  openCombine?(objectId: number): void;
   /** The set pieces' item ids (propItemEtc.inc), which the transmute's twin must match. */
   setItems: ReadonlySet<number>;
   worldId(): number;
@@ -158,6 +160,9 @@ export class ItemWindowFlows {
         return true;
       case 'transfer':
         this.host.openTransfer?.(objectId);
+        return true;
+      case 'combine':
+        this.host.openCombine?.(objectId);
         return true;
       case 'ticket': {
         const use = ticketUse(prop, item, this.host.worldId());

@@ -14,6 +14,7 @@ const prop = (over: Partial<WebItemProp>): WebItemProp => ({
 
 describe('windowOf', () => {
   it('the items whose use is a window', () => {
+    expect(windowOf(prop({ id: 20787 }))).toBe('combine'); // custom (owner 2026-12-29): the Combine Stone
     expect(windowOf(prop({ id: 10424 }))).toBe('rename');
     expect(windowOf(prop({ id: 26202 }))).toBe('partySummon');
     expect(windowOf(prop({ id: 26529, kind3: 122 }))).toBe('ticket');

@@ -8,7 +8,7 @@ import {
   encodeEnchant, encodePiercing, encodePiercingSize, encodeRandomScroll, encodeSmeltSafety, encodeUltimateEnchantWeapon, readBundle,
   encodeUltimateMakeGem, encodeUltimateSetGem, UltimateResult, UltimateState,
   encodeRepairItem, encodeUltimateMakeItem, encodeUltimateRemoveGem, encodeUltimateTransWeapon,
-  encodeBlessednessCancel, encodeRemoveItemLevelDown, encodePiercingRemove, encodeRemoveAttribute, encodeAwakenWindow, encodeTransferWindow, encodeLegendSkillUp,
+  encodeBlessednessCancel, encodeRemoveItemLevelDown, encodePiercingRemove, encodeRemoveAttribute, encodeAwakenWindow, encodeTransferWindow, encodeCombineBlessing, encodeLegendSkillUp,
   encodeExArmorCreate, encodeExProtectCreate,
 } from '../src';
 
@@ -135,6 +135,14 @@ describe('the Upgrade Specialist\'s packets (2026-11-05)', () => {
     expect(() => encodeTransferWindow(NULL_ID, 3, 4)).toThrow();
     expect(() => encodeTransferWindow(7, NULL_ID, 4)).toThrow();
     expect(() => encodeTransferWindow(7, 3, NULL_ID)).toThrow();
+  });
+
+  it('COMBINE_BLESSING: the stone, the main piece and the second piece (custom 2026-12-29)', () => {
+    expect(PacketType.COMBINE_BLESSING).toBe(0x8fff0272);
+    expect(words(encodeCombineBlessing(6, 3, 4))).toEqual([NULL_ID, 0x8fff0272, 6, 3, 4]);
+    expect(() => encodeCombineBlessing(NULL_ID, 3, 4)).toThrow();
+    expect(() => encodeCombineBlessing(6, NULL_ID, 4)).toThrow();
+    expect(() => encodeCombineBlessing(6, 3, NULL_ID)).toThrow();
   });
 
   it('SMELT_SAFETY 0x9900 is read (a byte), so a bundle goes on after it', () => {

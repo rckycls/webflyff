@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { WebItemProp } from '@flyffweb/formats';
 import {
-  EX_PROTECT, EX_PROTECT_PROP, GREATER_SMELT, GREATER_SMELT_PROP, TRANSFER_AWAKEN, TRANSFER_AWAKEN_PROP, TRANSFER_PIERCE, TRANSFER_PIERCE_PROP, TRIPLE_AWAKEN,
+  COMBINE_STONE, COMBINE_STONE_PROP, EX_PROTECT, EX_PROTECT_PROP, GREATER_SMELT, GREATER_SMELT_PROP, TRANSFER_AWAKEN, TRANSFER_AWAKEN_PROP, TRANSFER_PIERCE, TRANSFER_PIERCE_PROP, TRIPLE_AWAKEN,
   TRIPLE_AWAKEN_PROP, UNLINK, UNLINK_PROP, withNewScrolls,
 } from '../src/world/items/newScrolls';
 import { upgradeKindOf, upgradeRefusal } from '../src/world/items/upgradeItems';
@@ -81,6 +81,25 @@ describe('Scroll of Unlink', () => {
 });
 
 // custom (owner 2026-12-21): the Transfer Stone (Piercing) and the Transfer Stone (Awakening, Same Kind)
+describe('Combine Stone (owner 2026-12-29)', () => {
+  it('is added, 20787, stacking to 9999, with its own icon and its words', () => {
+    const props = withNewScrolls(new Map<number, WebItemProp>());
+    expect(props.get(COMBINE_STONE)).toMatchObject({
+      id: 20787, name: 'Combine Stone', packMax: 9999, icon: 'ui/ownitem/itm_syssysscrcombinebless.png',
+    });
+    expect(COMBINE_STONE_PROP.description).toBe(
+      'Double-click to open the Combine window. Joins the blessings of two fashion pieces of the same kind (suit with suit, hat with hat) on the first piece. The second piece and one stone are used up.',
+    );
+    expect(COMBINE_STONE_PROP.icon).not.toBe(TRANSFER_PIERCE_PROP.icon);
+    expect(COMBINE_STONE_PROP.icon).not.toBe(TRANSFER_AWAKEN_PROP.icon);
+  });
+
+  it('keeps a catalog row the converted data already has', () => {
+    const own = { ...COMBINE_STONE_PROP, name: 'Own' };
+    expect(withNewScrolls(new Map([[COMBINE_STONE, own]])).get(COMBINE_STONE)?.name).toBe('Own');
+  });
+});
+
 describe('transfer scrolls', () => {
   it('are added, 20998 and 20999, stacking to 9999, each with its own icon and its words', () => {
     const props = withNewScrolls(new Map<number, WebItemProp>());

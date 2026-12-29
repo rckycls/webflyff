@@ -5408,6 +5408,32 @@ html[data-turned] .hud-on-top[popover] {
   .hud-transfer [data-control="WIDC_TRANSFER"] .auto-word { width: 90px; height: 25px; font-size: 12px; line-height: 23px; }
   .hud-transfer [data-control="WIDC_CANCEL"] { grid-area: 4 / 4 / 5 / 7; }
 
+  /* custom (owner 2026-12-29): the Combine window as the transfer windows': the three slots in a row, each name under its slot,
+     Main's and Second's boxes of words side by side and After's over the whole width (each with its heading as its first
+     line: the group bars and the plus signs are hidden), Combine and Cancel */
+  .hud-combine { --panel-width: 300px; }
+  /* the info button: a finger's gap left of the X (the panel's X is 7 px from the right edge) */
+  .hud-combine > .hud-window-help { left: auto !important; right: 36px !important; }
+  .hud-combine > .hud-window-help::before { inset: -8px -6px -10px -12px; }
+  .hud-combine > .hud-window-body { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px 6px; align-items: center; }
+  .hud-combine :is([data-control="WIDC_STATIC10"], [data-control="WIDC_STATIC11"], [data-control="WIDC_STATIC12"], [data-control="WIDC_PLUS1"], [data-control="WIDC_PLUS2"]) { display: none; }
+  .hud-combine :is([data-control="WIDC_STATIC1"], [data-control="WIDC_STATIC2"], [data-control="WIDC_STATIC3"]) { justify-self: center; width: auto !important; height: auto !important; }
+  .hud-combine [data-control="WIDC_STATIC5"] { grid-area: 1 / 1 / 2 / 3; }
+  .hud-combine [data-control="WIDC_STATIC6"] { grid-area: 1 / 3 / 2 / 5; }
+  .hud-combine [data-control="WIDC_STATIC7"] { grid-area: 1 / 5 / 2 / 7; }
+  .hud-combine [data-control="WIDC_STATIC1"] { grid-area: 2 / 1 / 3 / 3; }
+  .hud-combine [data-control="WIDC_STATIC2"] { grid-area: 2 / 3 / 3 / 5; }
+  .hud-combine [data-control="WIDC_STATIC3"] { grid-area: 2 / 5 / 3 / 7; }
+  .hud-combine :is([data-control="WIDC_MAIN"], [data-control="WIDC_SECOND"], [data-control="WIDC_AFTER"]) { width: auto !important; height: auto !important; min-height: 34px; align-self: stretch; }
+  .hud-combine [data-control="WIDC_MAIN"] { grid-area: 3 / 1 / 4 / 4; }
+  .hud-combine [data-control="WIDC_SECOND"] { grid-area: 3 / 4 / 4 / 7; }
+  .hud-combine [data-control="WIDC_AFTER"] { grid-area: 4 / 1 / 5 / 7; }
+  .hud-combine .hud-combine-lines { position: relative; inset: auto; box-sizing: border-box; max-height: 66px; padding: 4px 7px; line-height: 15px; }
+  .hud-combine .hud-combine-lines::before { content: attr(data-heading); display: block; margin-bottom: 1px; color: #3c5f8c; font-weight: bold; }
+  .hud-combine [data-control="WIDC_COMBINE"] { grid-area: 5 / 1 / 6 / 4; width: auto !important; height: auto !important; display: flex; justify-content: center; }
+  .hud-combine [data-control="WIDC_COMBINE"] .auto-word { width: 90px; height: 25px; font-size: 12px; line-height: 23px; }
+  .hud-combine [data-control="WIDC_CANCEL"] { grid-area: 5 / 4 / 6 / 7; }
+
   /* Repair: the 25 cells in five columns on the edit's white, the cost, OK and Cancel */
   .hud-repair { --panel-width: 250px; }
   .hud-repair > .hud-window-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; align-items: center; }
@@ -6896,14 +6922,14 @@ html[data-turned] .hud-on-top[popover] {
 :is(.hud-auto-play, .hud-awaken-confirm, .hud-advance-assist) .auto-v15-check[data-frame='3'] { background-position: -42px 0; }
 :is(.hud-auto-play, .hud-awaken-confirm, .hud-advance-assist) .auto-check:hover .auto-v15-check[data-frame='1'] { background-position: 0 0; }
 :is(.hud-auto-play, .hud-awaken-confirm, .hud-advance-assist) .auto-check:hover .auto-v15-check[data-frame='3'] { background-position: -28px 0; }
-:is(.hud-auto-play, .hud-awaken, .hud-transfer, .hud-redeem, .hud-quick-job, .hud-vote, .hud-quiz, .hud-pet-filter, .hud-advance-assist, .hud-xmas) .auto-word {
+:is(.hud-auto-play, .hud-awaken, .hud-transfer, .hud-combine, .hud-redeem, .hud-quick-job, .hud-vote, .hud-quiz, .hud-pet-filter, .hud-advance-assist, .hud-xmas) .auto-word {
   box-sizing: border-box; min-width: 22px; height: 22px; padding: 0 6px; border: 1px solid #a3a3a3; border-radius: 5px;
   background: linear-gradient(#ffffff, #f6f6f6 45%, #e1e1e1 55%, #f3f3f3); box-shadow: inset 0 1px 0 #ffffff, 0 1px 1px #00000033;
   color: #ffffff; font: bold 11px/20px Verdana, Tahoma, sans-serif; white-space: nowrap; cursor: pointer;
   text-shadow: 1px 0 #7d7d7d, -1px 0 #7d7d7d, 0 1px #7d7d7d, 0 -1px #7d7d7d, 1px 1px #7d7d7d;
 }
-:is(.hud-auto-play, .hud-awaken, .hud-transfer, .hud-redeem, .hud-quick-job, .hud-vote, .hud-quiz, .hud-pet-filter, .hud-advance-assist, .hud-xmas) .auto-word:active:not(:disabled) { background: linear-gradient(#e9e9e9, #dadada); }
-:is(.hud-auto-play, .hud-awaken, .hud-transfer, .hud-redeem, .hud-quick-job, .hud-vote, .hud-quiz, .hud-pet-filter, .hud-advance-assist, .hud-xmas) .auto-word:disabled { opacity: 0.5; cursor: default; }
+:is(.hud-auto-play, .hud-awaken, .hud-transfer, .hud-combine, .hud-redeem, .hud-quick-job, .hud-vote, .hud-quiz, .hud-pet-filter, .hud-advance-assist, .hud-xmas) .auto-word:active:not(:disabled) { background: linear-gradient(#e9e9e9, #dadada); }
+:is(.hud-auto-play, .hud-awaken, .hud-transfer, .hud-combine, .hud-redeem, .hud-quick-job, .hud-vote, .hud-quiz, .hud-pet-filter, .hud-advance-assist, .hud-xmas) .auto-word:disabled { opacity: 0.5; cursor: default; }
 /* custom (owner 2026-11-19): the Awaken window (items/awakenWindow.ts): Awaken as wide as Cancel's picture, the awakening's
    lines in the tooltip's blue on the box of words, "Not awakened" in black, the box's check box in its words' font */
 .hud-awaken [data-control="WIDC_AWAKEN"] .auto-word {
@@ -6927,6 +6953,34 @@ html[data-turned] .hud-on-top[popover] {
 }
 .hud-transfer-awaken .hud-transfer-line:not(.is-empty) { color: #0000ff; }
 .hud-transfer-line.is-empty { color: #6b6b6b; }
+/* custom (owner 2026-12-29): the Combine window (items/combineWindow.ts), one of the family of the transfer windows: each slot's
+   name small and bold under it, a plus between the slots, Combine as wide as Cancel's picture, the three boxes of words: a
+   blessing's line in the tooltip's blue, "No blessing" in grey */
+.hud-combine :is([data-control="WIDC_STATIC1"], [data-control="WIDC_STATIC2"], [data-control="WIDC_STATIC3"]) .hud-res-static-text {
+  display: block; text-align: center; font: bold 10px/14px Verdana, Tahoma, sans-serif;
+}
+.hud-combine :is([data-control="WIDC_PLUS1"], [data-control="WIDC_PLUS2"]) .hud-res-static-text {
+  display: block; text-align: center; font: bold 16px/20px Verdana, Tahoma, sans-serif; color: #3c5f8c;
+}
+.hud-combine [data-control="WIDC_COMBINE"] .auto-word {
+  width: 72px; height: 20px; border-color: #8c8c8c; background: linear-gradient(#fafafa, #e4e4e4 45%, #c8c8c8 55%, #dcdcdc);
+  font-size: 12px; line-height: 18px; text-shadow: 1px 0 #5c5c5c, -1px 0 #5c5c5c, 0 1px #5c5c5c, 0 -1px #5c5c5c, 1px 1px #5c5c5c;
+}
+.hud-combine-lines {
+  position: absolute; inset: 6px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  font: 12px/16px Verdana, Tahoma, sans-serif; color: #0000ff;
+}
+.hud-combine-line.is-empty { color: #6b6b6b; }
+/* custom (owner 2026-12-29, "a button for info beside x button"): the Combine window's info button, the "?" of Neuz's title
+   bars (ButtWndHelp.tga: four states of 15 x 14 as ButtWndExit's), drawn and pressed as the X right of it. It lies over the
+   X's finger area, which reaches 12 px to the left. Its box of words (How it works) is the chat's Fast Help's, in black. */
+.hud-window-help {
+  position: absolute; z-index: 1; padding: 0; border: 0; background: transparent no-repeat -15px 0; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.hud-window-help:active { background-position: -30px 0; }
+.hud-window-help::before { content: ''; position: absolute; inset: -12px 0 -12px -12px; }
+.hud-combine-help .hud-res-text-body { font: 11px/14px Verdana, Tahoma, sans-serif; color: #000000; }
 .hud-awaken-confirm [data-control="WIDC_CHECK"] { display: flex; align-items: center; font: 12px Verdana, Tahoma, sans-serif; }
 /* custom (owner 2026-12-08): the Awaken window's Info (on its Awakening bar) and the Awakening Info window (items/
    awakenInfoWindow.ts): the lines on top, then each stat in the tooltip's blue with its chance a line right after its name,

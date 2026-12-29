@@ -58,3 +58,9 @@ describe.skipIf(!existsSync(dungeonLua))('the dungeons the site says', () => {
 it('gives each news post its own anchor', () => {
   expect(postIds([{ date: '2026-12-09' }, { date: '2026-12-09' }, { date: '2026-12-04' }])).toEqual(['2026-12-09', '2026-12-09-2', '2026-12-04']);
 });
+
+// custom (owner 2026-12-29): the Combine Stone drops where the Transfer Stones do; the Rates page says so on the Coral Isle card
+it('names both stones a Coral Isle Hard Platinum reward can hold', () => {
+  const rates = readFileSync(fileURLToPath(new URL('../src/site/rates.ts', import.meta.url)), 'utf8');
+  expect(rates).toContain('an Iced Vampire weapon or a raised pet and, on Hard, a Transfer Stone or a Combine Stone.');
+});

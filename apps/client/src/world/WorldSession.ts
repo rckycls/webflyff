@@ -15,7 +15,7 @@ import {
   encodeUsePetFeed, encodeMakePetFeed, encodePetTamerMistake, encodePetTamerMiracle, encodeFeedPocketInactive, encodeClearPetName,
   encodeRemoveVis, encodeSwapVis, encodeQuePetResurrection, encodeTransformItem, encodePickupPetAwakeningCancel, encodePetFilter,
   encodeVipSortInventory, encodeVipPerinConvert, encodeItemLock,
-  encodeAwakenWindow, encodeTransferWindow,
+  encodeAwakenWindow, encodeTransferWindow, encodeCombineBlessing,
 } from '@flyffweb/protocol';
 import { encodeMagicAttack, encodeRangeAttack, encodeSfxClear, encodeSfxHit, encodeSfxId } from '@flyffweb/protocol';
 import { encodeCheering, encodeDoEscape, encodeMotion, encodePropose } from '@flyffweb/protocol'; // 2026-11-14: the Motion window
@@ -296,6 +296,10 @@ export class WorldSession {
   /** custom (owner 2026-12-21): the Transfer Piercing / Awakening window's press (a patched World server; others ignore it). */
   sendTransfer(scrollId: number, fromId: number, toId: number): void {
     this.playingCache()?.send(encodeTransferWindow(scrollId, fromId, toId));
+  }
+  /** custom (owner 2026-12-29): the Combine window's press (a patched World server; others ignore it). */
+  sendCombine(stoneId: number, mainId: number, secondId: number): void {
+    this.playingCache()?.send(encodeCombineBlessing(stoneId, mainId, secondId));
   }
   /**
    * 2026-11-17 (view-equip-options): the player menu's View equipment (`SendQueryEquip`), and the Option window's two

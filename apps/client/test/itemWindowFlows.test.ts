@@ -18,6 +18,7 @@ const PROPS = new Map<number, WebItemProp>([
   [30500, itemProp({ id: 30500, kind2: 19, kind3: 85, part: -1, name: 'Monster Summon' })],
   [20998, itemProp({ id: 20998, kind2: 19, kind3: 50, part: -1, name: 'Transfer Stone (Piercing)' })],
   [20999, itemProp({ id: 20999, kind2: 19, kind3: 50, part: -1, name: 'Transfer Stone (Awakening, Same Kind)' })],
+  [20787, itemProp({ id: 20787, kind2: 19, kind3: 50, part: -1, name: 'Combine Stone' })],
   [500, itemProp({ id: 500, kind1: 1, kind2: 2, kind3: 3, part: 10, name: 'Sword', icon: 'items/sword.png' })],
   [600, itemProp({ id: 600, kind2: 7, kind3: 18, part: 2, sex: 0, abilityMin: 10, abilityMax: 12, limitLevel: 30, name: 'Suit M', icon: 'items/m.png' })],
   [601, itemProp({ id: 601, kind2: 7, kind3: 18, part: 2, sex: 1, abilityMin: 10, abilityMax: 12, limitLevel: 30, name: 'Suit F', icon: 'items/f.png' })],
@@ -146,6 +147,17 @@ describe('ItemWindowFlows', () => {
     expect(r.flows.open(15, 'bag')).toBe(true);
     expect(r.flows.open(16, 'bar')).toBe(true);
     expect(opened).toEqual([15, 16]);
+    expect(r.sent).toEqual([]);
+  });
+
+  // custom (owner 2026-12-29): the Combine Stone's use is its window (items/combineWindow.ts), never a plain DOUSEITEM
+  it('the Combine Stone: a use asks the host for its window and sends nothing', () => {
+    const opened: number[] = [];
+    const r = rig({ openCombine: (objectId) => void opened.push(objectId) });
+    r.own.inventory!.set(17, { objectId: 17, itemId: 20787, count: 2 });
+    expect(r.flows.open(17, 'bag')).toBe(true);
+    expect(r.flows.open(17, 'bar')).toBe(true);
+    expect(opened).toEqual([17, 17]);
     expect(r.sent).toEqual([]);
   });
 

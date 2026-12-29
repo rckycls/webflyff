@@ -34,6 +34,7 @@ export const SERVER_ONLY_ITEMS: readonly CatalogItem[] = [
   { id: 20783, name: 'Scroll of Pet Revival (D Class)', packMax: 9999, upgradable: false },
   { id: 20784, name: 'Scroll of Pet Revival (C Class)', packMax: 9999, upgradable: false },
   { id: 20786, name: 'Scroll of Max Skills', packMax: 9999, upgradable: false }, // custom (owner 2026-12-28): client items/maxSkillsScroll.ts
+  { id: 20787, name: 'Combine Stone', packMax: 9999, upgradable: false }, // custom (owner 2026-12-29): client items/newScrolls.ts
   // custom (owner 2026-12-21): the transfer scrolls (client items/newScrolls.ts)
   { id: 20998, name: 'Transfer Stone (Piercing)', packMax: 9999, upgradable: false },
   { id: 20999, name: 'Transfer Stone (Awakening, Same Kind)', packMax: 9999, upgradable: false },

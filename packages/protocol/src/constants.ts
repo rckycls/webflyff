@@ -167,6 +167,12 @@ export const PacketType = {
    * `CDPSrvr::OnTransferWindow`); the scroll's item id says which transfer.
    */
   TRANSFER_WINDOW: 0x8fff0270,
+  /**
+   * custom (owner 2026-12-29): the Combine window's press (world/upgrade.ts `encodeCombineBlessing`): the Combine Stone joins
+   * the blessings of two fashion pieces. Not in V15: the outer repo's combine-stone patch (`PACKETTYPE_COMBINE_BLESSING`,
+   * `CDPSrvr::OnCombineBlessing`).
+   */
+  COMBINE_BLESSING: 0x8fff0272,
   /** custom (owner 2026-12-16): the vendor stall (world/stall.ts, `PACKETTYPE_STALL`). */
   STALL: 0x8fff01d0,
   /** 2026-11-05: the upgrade cursor's packets (`MsgHdr.h`; world/upgrade.ts). */

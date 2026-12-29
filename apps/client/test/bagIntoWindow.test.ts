@@ -129,6 +129,24 @@ describe('takeIntoItemWindow: a bag item goes in as before', () => {
     expect(transfer.take).toHaveBeenCalledTimes(2);
   });
 
+  // custom (owner 2026-12-29): the Combine window takes a press as the transfer windows do
+  it('the Combine window takes a double-click or a tap, after the transfer windows, and counts as an open window', () => {
+    const own = ownWithSwords(), say = vi.fn();
+    const combine = { isOpen: true, take: vi.fn() };
+    expect(itemWindowOpen({ combine })).toBe(true);
+    expect(itemWindowOpen({ combine: { isOpen: false, take: vi.fn() } })).toBe(false);
+    expect(takeIntoItemWindow({ combine }, own, 4, { shift: false, tap: false }, say)).toBe(true);
+    expect(takeIntoItemWindow({ combine }, own, 4, { shift: false, tap: true }, say)).toBe(true);
+    expect(combine.take.mock.calls).toEqual([[4], [4]]);
+    // a worn item goes to none
+    expect(takeIntoItemWindow({ combine }, own, 5, { shift: false, tap: false }, say)).toBe(false);
+    const transfer = { isOpen: true, take: vi.fn() };
+    expect(takeIntoItemWindow({ transfer, combine }, own, 4, { shift: false, tap: false }, say)).toBe(true);
+    expect(transfer.take).toHaveBeenCalledWith(4);
+    expect(combine.take).toHaveBeenCalledTimes(2);
+    expect(say).not.toHaveBeenCalled();
+  });
+
   it("the refusals: a jewel window's false and an item NPC window's 'refused' say TID_SBEVE_NOTUSEITEM; 'pass' lets the bag use it", () => {
     const own = ownWithSwords(), say = vi.fn();
     expect(takeIntoItemWindow(fakes(['jewels'], { jewels: false }), own, 4, { shift: false, tap: false }, say)).toBe(true);
