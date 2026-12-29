@@ -322,6 +322,9 @@ export const awakeningLines = (raw: bigint | undefined, texts: TooltipData['text
 /** custom (owner 2026-11-19): `GetRandomOptionKind( item ) == eAwakening`: a suit, weapon, shield, gloves, boots or helmet. */
 export const isAwakenable = (prop: Pick<WebItemProp, 'part'>): boolean => AWAKENING_PARTS.has(prop.part);
 
+/** custom (owner 2026-12-29, the Combine Stone): `GetRandomOptionKind( item ) == eBlessing`: a fashion suit, hat, gloves, shoes or cloak. */
+export const isBlessable = (prop: Pick<WebItemProp, 'part'>): boolean => BLESSING_PARTS.has(prop.part);
+
 /** custom (owner 2026-11-19): the item has awakening options, or the Awakening Protection flag (the server counts both). */
 export const isAwakened = (raw: bigint | undefined): boolean =>
   raw !== undefined && (awakeningOptionCount(raw) > 0 || (unsigned(raw) & AWAKE_SAFE_FLAG) !== 0n);
