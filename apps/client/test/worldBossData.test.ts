@@ -14,7 +14,7 @@ const data = (...movers: WebMover[]): GameData => ({ movers: new Map(movers.map(
 describe('withWorldBoss', () => {
   it('adds the boss and the minion as Giant Syliaca with propMover.txt\'s own name, level, rank and HP and mdlDyna.inc\'s size', () => {
     const { movers } = withWorldBoss(data(syliaca));
-    expect(movers.get(WORLD_BOSS)).toEqual({ ...syliaca, index: 1348, name: 'World Boss', level: 135, rank: 4, addHp: 500_000_000, expValue: 0, modelScale: 10 });
+    expect(movers.get(WORLD_BOSS)).toEqual({ ...syliaca, index: 1348, name: 'World Boss', level: 135, rank: 4, addHp: 1_000_000_000, expValue: 0, modelScale: 10 });
     expect(movers.get(WORLD_BOSS_MINION)).toEqual({
       ...syliaca, index: 1349, name: 'World Boss Minion', level: 120, rank: 1, addHp: 10_000_000, expValue: 0, modelScale: Math.fround(1.2),
     });

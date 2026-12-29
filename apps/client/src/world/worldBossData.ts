@@ -10,7 +10,7 @@ const GIANT_SYLIACA = 571;
 
 /** What propMover.txt and mdlDyna.inc give them of their own. `hp` is one bar's: the World sends how many (HP_LAYER). */
 const WORLD_BOSS_MOVERS = [
-  { index: WORLD_BOSS, name: 'World Boss', level: 135, rank: 4, addHp: 500_000_000, expValue: 0, modelScale: 10 },
+  { index: WORLD_BOSS, name: 'World Boss', level: 135, rank: 4, addHp: 1_000_000_000, expValue: 0, modelScale: 10 },
   { index: WORLD_BOSS_MINION, name: 'World Boss Minion', level: 120, rank: 1, addHp: 10_000_000, expValue: 0, modelScale: Math.fround(1.2) },
 ] as const;
 
