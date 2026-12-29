@@ -268,7 +268,7 @@ const BARS: Readonly<Record<Volume, readonly [number, number]>> = { music: [348,
 
 /** 2026-11-27 (display-options): the Video page's checks, named as the options they set ('zoomExpand' is `!zoomLimit`). */
 type VideoCheck = 'zoomExpand' | 'cameraLock' | 'showMyName' | 'showOthersName' | 'showMonsterName' | 'showPetName'
-  | 'myItemGlow' | 'othersItemGlow' | 'antiAliasing' | 'statusAnimation' | 'inventoryAnimation';
+  | 'myItemGlow' | 'othersItemGlow' | 'antiAliasing' | 'statusAnimation' | 'inventoryAnimation' | 'dayNight';
 
 /** The radios of a level group: `IDS_RESDATA_INC_001232`... "High", "Middle", "Low". */
 const LEVEL_LABELS = ['High', 'Middle', 'Low'] as const;
@@ -385,6 +385,11 @@ const VIDEO_CHECKS: ReadonlyArray<{ id: VideoCheck; label: string; rect: Rect; t
   // custom (owner 2026-12-02): the status window's face (T) and the inventory's body play their standing motion
   { id: 'statusAnimation', label: 'Status (T)', rect: [104, 306, 230, 322], tip: 'Your character moves in the status window (T).' },
   { id: 'inventoryAnimation', label: 'Inventory', rect: [230, 306, 356, 322], tip: 'Your character moves in the inventory.' },
+  // custom (owner 2026-12-30): in Weather's row, to the right of its radios (the page has no row left under it)
+  {
+    id: 'dayNight', label: 'Day and night', rect: [316, 328, 486, 344],
+    tip: 'The light and the sky follow the time in the Philippines. Off: always noon.',
+  },
 ];
 
 interface VideoPlacement {
@@ -427,7 +432,7 @@ function phoneVideoPlacement(at: { x: number; y: number }): VideoPlacement {
   ];
   const groupChecks: Record<Exclude<PhoneGroup, LevelOption>, VideoCheck[]> = {
     itemEffect: ['myItemGlow', 'othersItemGlow'], videoNames: ['showMyName', 'showOthersName', 'showMonsterName', 'showPetName'],
-    videoCamera: ['zoomExpand', 'cameraLock'], videoPicture: ['antiAliasing'],
+    videoCamera: ['zoomExpand', 'cameraLock'], videoPicture: ['dayNight', 'antiAliasing'], // custom (owner 2026-12-30): Day and night, above Anti-Aliasing and its reload line
     animation: ['statusAnimation', 'inventoryAnimation'], // custom (owner 2026-12-02), under the names
   };
   // the slider's row: Graphics, Fastest, the bar, Best Looking, then the step's name

@@ -182,6 +182,11 @@ export interface GameOptions {
   windowSize: WindowSize;
   /** Custom (owner 2026-12-14): the top shortcuts shown, in order (hud/shortcutOrder.ts); null, the first choice. */
   shortcuts: readonly string[] | null;
+  /**
+   * Custom (owner 2026-12-30): Madrigal's and Azria's light and sky follow the time in the Philippines
+   * (dayNight/dayNightRules.ts); false, always noon as before. Not the Graphics slider's: it costs nothing to draw.
+   */
+  dayNight: boolean;
 }
 
 /** Custom (owner 2026-12-02): Window Size's choice: 0 Small, 1 Medium, 2 Large. */
@@ -280,6 +285,7 @@ export const DEFAULT_GAME_OPTIONS: Readonly<GameOptions> = {
   trade: true, party: true, autoAttack: true, translucent: false, battleMusic: false, cameraLock: true, zoomLimit: true,
   invertCameraUp: false, invertCameraTurn: false, slotKeys: DEFAULT_SLOT_KEYS, nearbyItems: true, nearbyItemsSide: 'left', autoSaver: true,
   buffsVertical: false, buffsFolded: false, windowSize: 1, shortcuts: null,
+  dayNight: true, // custom (owner 2026-12-30)
   showMyName: true, showOthersName: true, showMonsterName: true, showPetName: true,
   statusAnimation: true, inventoryAnimation: true, // custom (owner 2026-12-02)
   ...presetValues(4, false), graphics: 4,

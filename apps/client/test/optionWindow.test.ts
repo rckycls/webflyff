@@ -814,3 +814,74 @@ describe('OptionWindow: custom (owner 2026-12-14): the Top Icons page', () => {
     } finally { window.matchMedia = original; }
   });
 });
+
+// custom (owner 2026-12-30): the Video page's Day and night check
+describe('OptionWindow: Day and night', () => {
+  const box = (element: HTMLElement) => {
+    const left = parseFloat(element.style.left), top = parseFloat(element.style.top);
+    return { left, top, right: left + parseFloat(element.style.width), bottom: top + parseFloat(element.style.height) };
+  };
+  /** The Video page's other controls and labels that `element` lies over. */
+  const overlapped = (w: OptionWindow, element: HTMLElement): string[] => {
+    const mine = box(element);
+    const page = w.frame.element.querySelector<HTMLElement>('[data-page="video"]')!;
+    expect(page.contains(element)).toBe(true);
+    return [...page.querySelectorAll<HTMLElement>('.hud-radio, .hud-six-frame, [data-static], [data-option="graphics"]')]
+      .filter((other) => other !== element && !other.contains(element))
+      .filter((other) => {
+        const b = box(other);
+        return mine.left < b.right && b.left < mine.right && mine.top < b.bottom && b.top < mine.bottom;
+      })
+      .map((other) => other.dataset.static ?? `${other.dataset.option} ${other.dataset.value ?? ''}`);
+  };
+  const onPhone = (run: () => void): void => {
+    const original = window.matchMedia;
+    window.matchMedia = vi.fn().mockReturnValue({ matches: true });
+    try { run(); } finally { window.matchMedia = original; }
+  };
+
+  it('a check on the Video page, on by default; a press sets, keeps and applies it, as Anti-Aliasing\'s does; not the Graphics slider\'s', () => {
+    const { w, host, calls, check } = make();
+    expect(check('dayNight').textContent).toContain('Day and night');
+    expect(check('dayNight').getAttribute('role')).toBe('checkbox');
+    expect(check('dayNight').getAttribute('aria-checked')).toBe('true');
+    expect(check('dayNight').title).toBe('The light and the sky follow the time in the Philippines. Off: always noon.');
+    calls.length = 0;
+    check('dayNight').click();
+    expect(host.game.dayNight).toBe(false);
+    expect(host.game.graphics).toBe(4);
+    expect(calls).toEqual(['saveGame', 'display dayNight']);
+    expect(check('dayNight').getAttribute('aria-checked')).toBe('false');
+    check('dayNight').click();
+    expect(host.game.dayNight).toBe(true);
+    // kept Off: shown Off when the window opens
+    expect(make(undefined, 0, { dayNight: false }).check('dayNight').getAttribute('aria-checked')).toBe('false');
+    // the page: in Weather's row, to its right, over nothing
+    expect(box(check('dayNight')).top).toBe(box(w.frame.element.querySelector<HTMLElement>('.hud-radio[data-option="weather"]')!).top);
+    expect(overlapped(w, check('dayNight'))).toEqual([]);
+  });
+
+  it('the phone: in Picture, above Anti-Aliasing (whose reload line stays right under it), over nothing, within the window', () => {
+    onPhone(() => {
+      const { w, check } = make();
+      const note = w.frame.element.querySelector<HTMLElement>('[data-static="reloadNote"]')!;
+      const size = w.frame.element.querySelector<HTMLElement>('[data-static="windowSize"]')!;
+      const strip = w.frame.element.querySelector<HTMLElement>('.hud-option-tabs')!;
+      expect(check('dayNight').style.left).toBe(check('antiAliasing').style.left);
+      const picture = w.frame.element.querySelector<HTMLElement>('[data-static="videoPicture"]')!;
+      const row = box(check('antiAliasing')).bottom - box(check('antiAliasing')).top;
+      expect(box(check('dayNight')).top).toBeGreaterThanOrEqual(box(picture).bottom);
+      expect(box(check('antiAliasing')).top).toBeGreaterThanOrEqual(box(check('dayNight')).bottom);
+      // no empty row between Anti-Aliasing and its line, as before
+      expect(box(note).top).toBeGreaterThanOrEqual(box(check('antiAliasing')).bottom);
+      expect(box(note).top - box(check('antiAliasing')).bottom).toBeLessThan(row);
+      expect(box(size).top).toBeGreaterThanOrEqual(box(note).bottom);
+      expect(overlapped(w, check('dayNight'))).toEqual([]);
+      expect(box(check('dayNight')).bottom).toBeLessThanOrEqual(parseFloat(strip.style.top));
+      for (const control of w.frame.element.querySelectorAll<HTMLElement>('[data-page="video"] .hud-radio, [data-page="video"] .hud-six-frame')) {
+        expect(box(control).bottom).toBeLessThanOrEqual(parseFloat(strip.style.top));
+      }
+    });
+  });
+});
+

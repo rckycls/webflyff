@@ -412,6 +412,7 @@ import { PlacementControls } from './furniture/placementBar';
 import { RoomPapering } from './furniture/roomPapering';
 import { isPhone } from './hud/numpad';
 import { CHRISTMAS_DECORATIONS, christmasTracks, isChristmas, isManilaNight, isWinter, snowflakes } from './winter/christmas';
+import { dayNightTime, minuteOf } from './dayNight/dayNightRules'; // custom (owner 2026-12-30)
 import { CameraQuake } from './fx/cameraQuake'; // custom (owner 2026-12-15): Frozen Kebaras
 import type { HousingEvent } from './housing/housingBook';
 import { NearbyItems } from './items/nearbyItems';
@@ -2257,6 +2258,20 @@ export class WorldScreen {
     this.stage?.setSnowfall(snowflakes(this.gameOptions.weather, isTouchScreen(globalThis)));
   }
 
+  /** Custom (owner 2026-12-30): the wall clock's minute the stage's day and night was last set at (`minuteOf`). */
+  private dayNightMinute = -1;
+
+  /**
+   * Custom (owner 2026-12-30): the stage's light and sky at the Philippine time of now, for the worlds that have a day
+   * and night (dayNight/dayNightRules.ts); the light it opened with for every other world and with the Video page's
+   * Day and night off. At a world's opening, at the option's change, and from the frame when the clock's minute changes.
+   */
+  private applyDayNight(): void {
+    const now = Date.now();
+    this.dayNightMinute = minuteOf(now);
+    this.stage?.setDayNight(dayNightTime(this.gameOptions.dayNight, this.worldId, now));
+  }
+
   private async openStage(folder: string, services: SceneServices, generation: number): Promise<void> {
     // 2026-11-15 (post-merge): a room or a guild house in its own indoor light (World3D.cpp:1837-1893), once its world is
     // converted with it; the other indoor worlds keep the noon light for now
@@ -2276,6 +2291,7 @@ export class WorldScreen {
     stage.setObjectRange(this.gameOptions.objectRange);
     if (isChristmas(this.season, this.worldId)) stage.decorate(CHRISTMAS_DECORATIONS); // custom (owner 2026-12-14): Madrigal only
     this.applySnow();
+    this.applyDayNight(); // custom (owner 2026-12-30)
     setRenderScale(services.renderer, fixedResolutionScale(this.gameOptions.resolution));
     this.resetAutoResolution(); // 2026-11-28 (graphics-presets): Resolution Auto starts again at High
     // Piece 7 M5: the world's size for the flight collision's edge (ClipX, ClipZ)
@@ -5462,6 +5478,8 @@ export class WorldScreen {
     this.lastTime = now;
     const { overlay, renderer } = this.page!;
     overlay.frame(elapsed);
+    // custom (owner 2026-12-30): the day and night moves on with the wall clock's minute (a tab back from sleep: at once)
+    if (minuteOf(Date.now()) !== this.dayNightMinute) this.applyDayNight();
     // 2026-11-28 (graphics-presets): Resolution Auto reads the time between drawn frames, once the world is on screen
     const auto = this.stageDrawn && !this.paused ? this.autoResolution : null;
     const scale = auto?.sample(elapsed * 1000, now) ?? null;
@@ -8560,6 +8578,7 @@ this.follow(world, stage);
    */
   private applyDisplay(option: keyof GameOptions): void {
     this.applySnow(); // custom (owner 2026-12-14): Weather, its own radios or the Graphics slider's
+    if (option === 'dayNight') this.applyDayNight(); // custom (owner 2026-12-30): the Video page's Day and night
     switch (option) {
       case 'showMyName': case 'showOthersName': case 'showMonsterName': case 'showPetName':
         this.recolorTags();

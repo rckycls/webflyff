@@ -35,6 +35,8 @@ describe('the game options (HwOption.cpp)', () => {
       windowSize: 1,
       // custom (owner 2026-12-14): the first choice of top shortcuts
       shortcuts: null,
+      // custom (owner 2026-12-30): day and night on
+      dayNight: true,
     });
     expect(loadGameOptions(null, false)).toEqual(DEFAULT_GAME_OPTIONS);
   });
@@ -53,6 +55,29 @@ describe('the game options (HwOption.cpp)', () => {
     const options = { ...DEFAULT_GAME_OPTIONS, statusAnimation: false };
     applyPreset(options, 0, true);
     expect([options.statusAnimation, options.inventoryAnimation]).toEqual([false, true]);
+  });
+
+  it('custom (owner 2026-12-30): Day and night is on for a new player, phone or PC; a kept Off stays; bad, on; not the Graphics slider\'s', () => {
+    expect([loadGameOptions(null, false).dayNight, loadGameOptions(null, true).dayNight]).toEqual([true, true]);
+    const storage = memory();
+    expect([loadGameOptions(storage, false).dayNight, loadGameOptions(storage, true).dayNight]).toEqual([true, true]);
+    saveGameOptions(storage, { ...DEFAULT_GAME_OPTIONS, dayNight: false });
+    expect([loadGameOptions(storage, false).dayNight, loadGameOptions(storage, true).dayNight]).toEqual([false, false]);
+    // a browser that kept its options before it, and a value that is not on or off
+    storage.setItem('flyffweb.gameOptions', '{"trade":false,"graphics":4}');
+    expect(loadGameOptions(storage, false).dayNight).toBe(true);
+    storage.setItem('flyffweb.gameOptions', '{"graphics":4,"dayNight":"off"}');
+    expect(loadGameOptions(storage, false).dayNight).toBe(true);
+    storage.setItem('flyffweb.gameOptions', '{"dayNight":false}'); // a first visit to the slider with it kept
+    expect(loadGameOptions(storage, true).dayNight).toBe(false);
+    // every slider step leaves it as it is
+    for (const touch of [false, true]) {
+      for (const step of [0, 1, 2, 3, 4] as const) {
+        const options = { ...DEFAULT_GAME_OPTIONS, dayNight: false };
+        expect(applyPreset(options, step, touch)).not.toContain('dayNight');
+        expect(options.dayNight).toBe(false);
+      }
+    }
   });
 
   it('custom (owner 2026-12-02): Window Size is kept as 0, 1 or 2; before it, or bad, Medium; not the Graphics slider\'s', () => {
