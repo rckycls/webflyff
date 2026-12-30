@@ -1,6 +1,7 @@
 // Custom (owner 2026-12-30): the New Year's fireworks over Flaris, on the Philippine clock (the page's clock is moved,
 // as dayNight.spec.ts does). They start by themselves at 11:55 PM on December 31, are there at midnight, and are gone
-// after 12:05 AM. Each leaves a picture of the sky; the lit pixels of the sky are counted in the page.
+// after 12:05 AM. Each leaves a picture of the sky; the lit pixels of the sky are counted in the page. Their sound
+// (owner 2026-12-30: "on 11:58 to 00:05") is not heard at 11:55 PM, starts by itself at 11:58 PM and is there at midnight.
 import { type Page, type TestInfo, expect, test } from '@playwright/test';
 import { NULL_ID } from '@flyffweb/protocol';
 import { createWorldScript, newVagrantOwn, writeAddSelf } from '@flyffweb/testkit';
@@ -89,7 +90,20 @@ test('the fireworks start by themselves at 11:55 PM on December 31 in the Philip
 
   console.log(`${info.project.name}: lit pixels before ${before}, at 11:55 PM ${after}`);
   if (info.project.name === 'chromium') expect(after).toBeGreaterThan(before + 1500);
-  // heard too: Neuz's own firework sound
+  // silent for now: their sound starts at 11:58 PM
+  await page.waitForTimeout(5000);
+  expect(await soundsPlayed(page)).not.toContain(FIREWORKS_SOUND);
+  expect(await errorsOf(page)).toEqual([]);
+});
+
+test('their sound starts by itself at 11:58 PM: Neuz\'s own firework sound', async ({ page }) => {
+  await enterAt(page, manila('2026-12-31T23:57:20'));
+  expect(await page.evaluate(() => Date.now())).toBeLessThan(manila('2026-12-31T23:57:52')); // still before
+  await page.waitForTimeout(5000);
+  expect(await soundsPlayed(page)).not.toContain(FIREWORKS_SOUND);
+
+  await waitForClock(page, manila('2026-12-31T23:58:01'));
+
   await expect.poll(() => soundsPlayed(page), { timeout: 8000 }).toContain(FIREWORKS_SOUND);
   expect(await errorsOf(page)).toEqual([]);
 });
@@ -102,6 +116,7 @@ test('at midnight every shell goes up', async ({ page }, info) => {
   const midnight = await mostLit(page, info, 'sky-midnight');
 
   console.log(`${info.project.name}: lit pixels at midnight ${midnight}`);
+  await expect.poll(() => soundsPlayed(page), { timeout: 8000 }).toContain(FIREWORKS_SOUND);
   expect(await errorsOf(page)).toEqual([]);
 });
 

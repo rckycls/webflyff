@@ -413,7 +413,7 @@ import { RoomPapering } from './furniture/roomPapering';
 import { isPhone } from './hud/numpad';
 import { CHRISTMAS_DECORATIONS, christmasTracks, isChristmas, isManilaNight, isWinter, snowflakes } from './winter/christmas';
 import { dayNightTime, minuteOf } from './dayNight/dayNightRules'; // custom (owner 2026-12-30)
-import { FIREWORKS_SOUND, bangGapMs, newYearFireworks } from './dayNight/newYear'; // custom (owner 2026-12-30)
+import { FIREWORKS_SOUND, bangGapMs, newYearFireworks, newYearSound } from './dayNight/newYear'; // custom (owner 2026-12-30)
 import { CameraQuake } from './fx/cameraQuake'; // custom (owner 2026-12-15): Frozen Kebaras
 import type { HousingEvent } from './housing/housingBook';
 import { NearbyItems } from './items/nearbyItems';
@@ -2278,12 +2278,12 @@ export class WorldScreen {
     this.worldHairLight = time === null ? hairLight() : hairLight(hourLight(time).sunColor);
     if (this.stage !== undefined) shadeHair(this.stage.scene, this.worldHairLight);
     // the New Year's fireworks start and stop on a minute too, and do not ask the option (dayNight/newYear.ts)
-    this.fireworksShare = newYearFireworks(this.worldId, now);
-    this.stage?.setFireworks(this.fireworksShare);
+    this.stage?.setFireworks(newYearFireworks(this.worldId, now));
+    this.fireworksHeard = newYearSound(this.worldId, now);
   }
 
-  /** Custom (owner 2026-12-30): how many of the New Year's fireworks go up now (0: none), and the frame time of the next bang. */
-  private fireworksShare = 0;
+  /** Custom (owner 2026-12-30): whether the New Year's fireworks are heard now (from 11:58 PM), and the frame time of the next bang. */
+  private fireworksHeard = false;
   private fireworksBangAt = 0;
 
   /** Custom (owner 2026-12-30): how bright the world's hair is now (`hairLight`): noon's, or the hour's at night. */
@@ -5510,8 +5510,8 @@ export class WorldScreen {
     overlay.frame(elapsed);
     // custom (owner 2026-12-30): the day and night moves on with the wall clock's minute (a tab back from sleep: at once)
     if (minuteOf(Date.now()) !== this.dayNightMinute) this.applyDayNight();
-    // custom (owner 2026-12-30): the New Year's fireworks are heard too: Neuz's own firework sound, every few seconds
-    if (this.fireworksShare > 0 && this.stageDrawn && !this.paused && now >= this.fireworksBangAt) {
+    // custom (owner 2026-12-30): the New Year's fireworks are heard from 11:58 PM: Neuz's own firework sound, every few seconds
+    if (this.fireworksHeard && this.stageDrawn && !this.paused && now >= this.fireworksBangAt) {
       this.fireworksBangAt = now + bangGapMs(Math.random());
       this.sounds?.serverSound(FIREWORKS_SOUND);
     }

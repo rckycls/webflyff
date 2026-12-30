@@ -1,6 +1,6 @@
 // custom (owner 2026-12-30): the New Year's fireworks: when, and in which worlds (world/dayNight/newYear.ts).
 import { describe, expect, it } from 'vitest';
-import { bangGapMs, newYearFireworks } from '../src/world/dayNight/newYear';
+import { bangGapMs, newYearFireworks, newYearSound } from '../src/world/dayNight/newYear';
 
 /** Philippine time is UTC+8: 23:55 on December 31 is 15:55 UTC that day. */
 const at = (utc: string): number => Date.parse(`${utc}Z`);
@@ -46,6 +46,31 @@ describe('newYearFireworks', () => {
     }
     expect(newYearFireworks(1, NaN)).toBe(0);
     expect(newYearFireworks(1, Infinity)).toBe(0);
+  });
+});
+
+// owner 2026-12-30: "add fireworks sound effects on 11:58 to 00:05"
+describe('newYearSound', () => {
+  it('quiet for the first three minutes of the fireworks', () => {
+    expect(newYearSound(1, at('2026-12-31T15:54:59.999'))).toBe(false);
+    expect(newYearSound(1, at('2026-12-31T15:55:00'))).toBe(false);
+    expect(newYearSound(1, at('2026-12-31T15:57:59.999'))).toBe(false);
+  });
+
+  it('heard from 11:58 PM to 12:05 AM, in Madrigal and Azria', () => {
+    for (const world of [1, 2]) {
+      expect(newYearSound(world, at('2026-12-31T15:58:00')), `world ${world}`).toBe(true);
+      expect(newYearSound(world, at('2026-12-31T16:00:00')), `world ${world}`).toBe(true);
+      expect(newYearSound(world, at('2026-12-31T16:04:59.999')), `world ${world}`).toBe(true);
+    }
+    expect(newYearSound(1, at('2026-12-31T16:05:00'))).toBe(false);
+  });
+
+  it('every New Year; never without the fireworks', () => {
+    expect(newYearSound(1, at('2027-12-31T15:59:00'))).toBe(true);
+    expect(newYearSound(1, at('2027-01-01T15:59:00'))).toBe(false); // 11:59 PM on January 1
+    for (const world of [3, 202, 250, 0, NaN]) expect(newYearSound(world, at('2026-12-31T16:00:00')), `world ${world}`).toBe(false);
+    expect(newYearSound(1, NaN)).toBe(false);
   });
 });
 
