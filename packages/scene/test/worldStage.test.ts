@@ -7,6 +7,7 @@ import {
 import type { Object3D, PerspectiveCamera, Scene } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import type { SceneServices } from '../src/boot';
+import { FIREWORK_SHELLS } from '../src/world/fireworks';
 import { hourLight } from '../src/world/lighting';
 import { SKY_KEYS } from '../src/world/sky';
 import { WorldStage, uploadTextures } from '../src/world/WorldStage';
@@ -291,5 +292,47 @@ describe('WorldStage.setDayNight', () => {
     expect(stage.scene.getObjectByName('sky')).toBeUndefined();
     expect(textures.acquire).not.toHaveBeenCalled();
     expect(stage.lighting.sunColor.toArray()).toEqual(hourLight({ hour: 21, minute: 0 }).sunColor);
+  });
+});
+
+// custom (owner 2026-12-30): the New Year's fireworks
+describe('WorldStage.setFireworks', () => {
+  const shells = (stage: WorldStage): number =>
+    ((stage.scene.getObjectByName('fireworks') as Mesh).material as ShaderMaterial).uniforms.uShells!.value as number;
+
+  it('a share puts the fireworks in the scene once, inside the far plane; another share changes how many go up', async () => {
+    const { stage } = await openStage();
+    expect(stage.scene.getObjectByName('fireworks')).toBeUndefined();
+
+    stage.setFireworks(0.6);
+    stage.setFireworks(1);
+
+    expect(stage.scene.children.filter((c: Object3D) => c.name === 'fireworks')).toHaveLength(1);
+    expect(shells(stage)).toBe(FIREWORK_SHELLS);
+    const material = (stage.scene.getObjectByName('fireworks') as Mesh).material as ShaderMaterial;
+    expect((material.uniforms.uRadius!.value as number) * 1.25).toBeLessThan(stage.camera.far);
+  });
+
+  it('0 takes them away, and they come back at the next share', async () => {
+    const { stage } = await openStage();
+    stage.setFireworks(1);
+
+    stage.setFireworks(0);
+    expect(stage.scene.getObjectByName('fireworks')).toBeUndefined();
+    stage.setFireworks(0); // already gone
+    expect(stage.scene.getObjectByName('fireworks')).toBeUndefined();
+
+    stage.setFireworks(0.6);
+    expect(shells(stage)).toBe(Math.round(FIREWORK_SHELLS * 0.6));
+  });
+
+  it('a closed stage has none, and makes none', async () => {
+    const { stage } = await openStage();
+    stage.setFireworks(1);
+
+    stage.dispose();
+    expect(stage.scene.getObjectByName('fireworks')).toBeUndefined();
+    stage.setFireworks(1);
+    expect(stage.scene.getObjectByName('fireworks')).toBeUndefined();
   });
 });

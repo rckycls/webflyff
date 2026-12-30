@@ -50,6 +50,8 @@ import { WaterSurfaces } from './water';
 import { ObjectModels } from './objectModels';
 import { createDecorations } from './decorations';
 import type { Decoration } from './decorations';
+import { createFireworks } from './fireworks';
+import type { Fireworks } from './fireworks';
 import { createSky } from './sky';
 import type { Sky } from './sky';
 import { createSnowfall } from './snowfall';
@@ -144,6 +146,9 @@ export class WorldStage {
   /** Custom (owner 2026-12-30): the day and night's sky while the stage has a time of day, and how to make it. */
   private sky: Sky | null = null;
   private readonly makeSky: () => Sky | null;
+  /** Custom (owner 2026-12-30): the New Year's fireworks while they go up (fireworks.ts), and whether the stage is closed. */
+  private fireworks: Fireworks | null = null;
+  private closed = false;
   /** What `ground` gives, once asked for. */
   private world: Ground | undefined;
 
@@ -364,6 +369,23 @@ export class WorldStage {
     this.sky?.setTime(time);
   }
 
+  /**
+   * Custom (owner 2026-12-30): the New Year's fireworks in the sky: `share` of the shells go up (1: all of them); 0
+   * takes them away. The caller picks the worlds and the time.
+   */
+  setFireworks(share: number): void {
+    if (!(share > 0)) {
+      if (this.fireworks === null) return;
+      this.extras.splice(this.extras.indexOf(this.fireworks), 1);
+      this.fireworks.dispose();
+      this.fireworks = null;
+      return;
+    }
+    if (this.closed) return;
+    if (this.fireworks === null) this.extras.push((this.fireworks = createFireworks(this.scene, this.camera.far)));
+    this.fireworks.setShare(share);
+  }
+
   /** Custom (owner 2026-12-14): the decorations of a winter stage, once. */
   decorate(list: readonly Decoration[]): void {
     if (this.winterModels === null || this.decorated) return;
@@ -388,6 +410,8 @@ export class WorldStage {
   dispose(): void {
     for (const extra of this.extras.splice(0)) extra.dispose();
     this.sky = null;
+    this.fireworks = null;
+    this.closed = true;
     this.streamer.dispose();
     this.water.dispose();
     this.shapes.dispose();
