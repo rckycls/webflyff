@@ -6,7 +6,7 @@
 // the ten minutes around midnight between December 31 and January 1, every year. Nothing comes from the server, so a
 // player whose device clock is wrong sees them at the wrong moment, and only they do.
 //
-// They are heard from 11:58 PM (the owner's second request, the same day): the client's own booms and crackles
+// They are heard from 11:58 PM (the owner's second request, the same day): the client's own cartoon pops and sparkles
 // (fireworkSounds.ts), one every third of a second to a second and a third, closer together while every shell goes up
 // (`newYearSound`, `bangGapMs`).
 //

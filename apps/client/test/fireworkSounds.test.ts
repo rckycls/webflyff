@@ -49,11 +49,13 @@ function setup(fail: string | null = null) {
 }
 
 describe('the fireworks\' sound files', () => {
-  it('six of the client\'s own: booms, crackles and a whistle', () => {
+  // owner 2026-12-30: "Make sound effects animated or cartoonized"
+  it('six of the client\'s own, cartoon ones: pops, sparkles, a slide whistle and a fizz', () => {
     expect(BANG_FILES).toHaveLength(6);
-    for (const name of ['boom-deep', 'boom-crack', 'boom-crackle', 'boom-double', 'crackle', 'whistle-boom']) {
-      expect(BANG_FILES.some((url) => url.includes(`${name}.mp3`)), name).toBe(true);
+    for (const name of ['pop', 'pop-sparkle', 'double-pop', 'sparkle', 'whistle-pop', 'fizz-pop']) {
+      expect(BANG_FILES.some((url) => url.endsWith(`/${name}.mp3`)), name).toBe(true);
     }
+    expect(BANG_FILES.some((url) => url.includes('boom'))).toBe(false); // the realistic booms are gone
   });
 });
 

@@ -5520,7 +5520,7 @@ export class WorldScreen {
     overlay.frame(elapsed);
     // custom (owner 2026-12-30): the day and night moves on with the wall clock's minute (a tab back from sleep: at once)
     if (minuteOf(Date.now()) !== this.dayNightMinute) this.applyDayNight();
-    // custom (owner 2026-12-30): the New Year's fireworks are heard from 11:58 PM: the client's own booms and crackles
+    // custom (owner 2026-12-30): the New Year's fireworks are heard from 11:58 PM: the client's own cartoon pops and sparkles
     if (this.fireworksHeard && this.stageDrawn && !this.paused && now >= this.fireworksBangAt) {
       this.fireworksBangAt = now + bangGapMs(this.fireworksShare, Math.random());
       this.audio?.playOwn(NEW_YEAR_BANG, (context, gain) => this.fireworkSounds.play(context, gain, nextBang(Math.random)));

@@ -1,8 +1,10 @@
-// custom (owner 2026-12-30, "sound is effect is bad"): the New Year's fireworks' own sounds. Neuz's firework item sound
-// (`ItemFireshower.wav`), which they had first, was not good enough for a sky full of them, so the client has six
-// of its own: booms near and far, one with a crackle after it, a double one, a crackle alone and a rocket's whistle
-// with its boom. They are made by tools/fireworks-sound/make.mjs from arithmetic alone (nobody's recording), and
-// they are the client's files, not the game package's: they come with the page.
+// custom (owner 2026-12-30, "sound is effect is bad", then "Make sound effects animated or cartoonized"): the New
+// Year's fireworks' own sounds. Neuz's firework item sound (`ItemFireshower.wav`), which they had first, was not good
+// enough for a sky full of them, and realistic booms and crackles were not wanted either, so the client has six
+// cartoon sounds of its own: a pop, a pop with glitter falling after it, a double pop, the glitter alone, a slide
+// whistle that ends in a pop, and a fizzing fuse that ends in a big one. They are made by
+// tools/fireworks-sound/make.mjs from arithmetic alone (nobody's recording), and they are the client's files, not
+// the game package's: they come with the page.
 //
 // Every bang is one of the six, picked at random, at its own volume (most of them far off, so quiet), a little
 // higher or lower, and a little to the left or right, so no two in a row sound the same. `GameAudio.playOwn` says
@@ -15,12 +17,12 @@
 export const NEW_YEAR_BANG = 900_001;
 
 export const BANG_FILES: readonly string[] = [
-  new URL('./sounds/boom-deep.mp3', import.meta.url).href,
-  new URL('./sounds/boom-crack.mp3', import.meta.url).href,
-  new URL('./sounds/boom-crackle.mp3', import.meta.url).href,
-  new URL('./sounds/boom-double.mp3', import.meta.url).href,
-  new URL('./sounds/crackle.mp3', import.meta.url).href,
-  new URL('./sounds/whistle-boom.mp3', import.meta.url).href,
+  new URL('./sounds/pop.mp3', import.meta.url).href,
+  new URL('./sounds/pop-sparkle.mp3', import.meta.url).href,
+  new URL('./sounds/double-pop.mp3', import.meta.url).href,
+  new URL('./sounds/sparkle.mp3', import.meta.url).href,
+  new URL('./sounds/whistle-pop.mp3', import.meta.url).href,
+  new URL('./sounds/fizz-pop.mp3', import.meta.url).href,
 ];
 
 /** Every bang's volume times this: several ring at once, and together they must not drown the game. */
