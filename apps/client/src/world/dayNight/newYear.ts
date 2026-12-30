@@ -6,8 +6,9 @@
 // the ten minutes around midnight between December 31 and January 1, every year. Nothing comes from the server, so a
 // player whose device clock is wrong sees them at the wrong moment, and only they do.
 //
-// They are heard from 11:58 PM (the owner's second request, the same day): Neuz's own firework sound, every few
-// seconds (`newYearSound`, `bangGapMs`).
+// They are heard from 11:58 PM (the owner's second request, the same day): the client's own booms and crackles
+// (fireworkSounds.ts), one every third of a second to a second and a third, closer together while every shell goes up
+// (`newYearSound`, `bangGapMs`).
 //
 // The worlds are the day and night's: the two open maps players live on. The fireworks do not ask the Video page's
 // Day and night: with it off they go up over the noon sky.
@@ -18,9 +19,6 @@ const HOUR_MS = 3_600_000;
 const MINUTE_MS = 60_000;
 /** UTC+8, no daylight saving. */
 const MANILA_OFFSET_MS = 8 * HOUR_MS;
-
-/** SND_ITEM_FIRESHOWER (defineSound.h), the sound of Neuz's own firework items (`ItemFireshower.wav`). */
-export const FIREWORKS_SOUND = 37;
 
 /**
  * Which minute of the fireworks it is in `worldId` at `nowMs` (`Date.now()`): 0 from 11:55 PM on December 31 in the
@@ -55,7 +53,10 @@ export function newYearSound(worldId: number, nowMs: number): boolean {
   return minute !== null && minute >= 3;
 }
 
-/** The wait until the next bang, in milliseconds, from a `random` of 0 to 1: a second and a half to three and a half. */
-export function bangGapMs(random: number): number {
-  return 1500 + random * 2000;
+/**
+ * The wait until the next bang, in milliseconds, from a `random` of 0 to 1: 350 to 1300, and 200 to 800 while every
+ * shell goes up (`share` 1, the two minutes from midnight).
+ */
+export function bangGapMs(share: number, random: number): number {
+  return share >= 1 ? 200 + random * 600 : 350 + random * 950;
 }

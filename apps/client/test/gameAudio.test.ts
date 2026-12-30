@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { WebAudio } from '@flyffweb/formats';
 import { GameAudio } from '../src/audio/gameAudio';
+import { effectsGain } from '../src/world/sound/soundRules';
 
 /** An AudioParam's value. */
 class Param { value = 1; setValueAtTime(v: number) { this.value = v; } }
@@ -373,5 +374,46 @@ describe('GameAudio: the final review\'s fixes', () => {
     audio.play(1);
     await settle();
     expect(context.sources.filter((s) => s.started)).toHaveLength(1);
+  });
+});
+
+// custom (owner 2026-12-30): a sound the page plays itself, outside the catalog (the New Year's fireworks)
+describe('GameAudio.playOwn', () => {
+  it('nothing before the first tap', () => {
+    const { audio } = keep(setup());
+    let started = 0;
+
+    expect(audio.playOwn(900_001, () => { started++; })).toBe(false);
+
+    expect(started).toBe(0);
+    expect(audio.played.sounds).toEqual([]);
+  });
+
+  it('after it: the context and the Sound Effect volume, and the id noted for the tests', async () => {
+    const { audio, context, tap, settle } = keep(setup());
+    tap();
+    await settle();
+    const got: Array<[unknown, number]> = [];
+
+    expect(audio.playOwn(900_001, (out, gain) => got.push([out, gain]))).toBe(true);
+
+    expect(got).toEqual([[context, effectsGain(audio.settings.effects)]]);
+    expect(audio.played.sounds).toEqual([900_001]);
+  });
+
+  it('nothing at the Sound Effect step 0, and nothing in a hidden tab', async () => {
+    const { audio, tap, settle } = keep(setup());
+    tap();
+    await settle();
+    let started = 0;
+
+    audio.setEffects(0);
+    expect(audio.playOwn(900_001, () => { started++; })).toBe(false);
+    audio.setEffects(5);
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(audio.playOwn(900_001, () => { started++; })).toBe(false);
+
+    expect(started).toBe(0);
   });
 });

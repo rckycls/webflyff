@@ -74,10 +74,17 @@ describe('newYearSound', () => {
   });
 });
 
+// owner 2026-12-30 ("sound is effect is bad"): the client's own booms, closer together
 describe('bangGapMs', () => {
-  it('a bang every second and a half to three and a half seconds', () => {
-    expect(bangGapMs(0)).toBe(1500);
-    expect(bangGapMs(0.5)).toBe(2500);
-    expect(bangGapMs(1)).toBe(3500);
+  it('a bang every third of a second to a second and a third', () => {
+    expect(bangGapMs(0.6, 0)).toBe(350);
+    expect(bangGapMs(0.6, 0.5)).toBe(825);
+    expect(bangGapMs(0.6, 1)).toBe(1300);
+  });
+
+  it('closer together while every shell goes up: a fifth of a second to four fifths', () => {
+    expect(bangGapMs(1, 0)).toBe(200);
+    expect(bangGapMs(1, 0.5)).toBe(500);
+    expect(bangGapMs(1, 1)).toBe(800);
   });
 });

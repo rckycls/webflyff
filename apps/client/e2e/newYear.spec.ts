@@ -1,7 +1,8 @@
 // Custom (owner 2026-12-30): the New Year's fireworks over Flaris, on the Philippine clock (the page's clock is moved,
 // as dayNight.spec.ts does). They start by themselves at 11:55 PM on December 31, are there at midnight, and are gone
 // after 12:05 AM. Each leaves a picture of the sky; the lit pixels of the sky are counted in the page. Their sound
-// (owner 2026-12-30: "on 11:58 to 00:05") is not heard at 11:55 PM, starts by itself at 11:58 PM and is there at midnight.
+// (owner 2026-12-30: "on 11:58 to 00:05") is not heard at 11:55 PM, starts by itself at 11:58 PM and is there at midnight: the client's own booms and
+// crackles ("sound is effect is bad", the same day), several within a few seconds.
 import { type Page, type TestInfo, expect, test } from '@playwright/test';
 import { NULL_ID } from '@flyffweb/protocol';
 import { createWorldScript, newVagrantOwn, writeAddSelf } from '@flyffweb/testkit';
@@ -9,8 +10,8 @@ import { MADRIGAL, SELF_ID, SELF_PLAYER, SQUARE, enterFlaris, playGateway, self 
 
 test.setTimeout(300_000);
 
-/** SND_ITEM_FIRESHOWER. */
-const FIREWORKS_SOUND = 37;
+/** NEW_YEAR_BANG (world/dayNight/fireworkSounds.ts): what the page notes for one of its own booms. */
+const FIREWORKS_SOUND = 900_001;
 /** Philippine time is UTC+8. */
 const manila = (text: string): number => Date.parse(`${text}+08:00`);
 
@@ -96,7 +97,7 @@ test('the fireworks start by themselves at 11:55 PM on December 31 in the Philip
   expect(await errorsOf(page)).toEqual([]);
 });
 
-test('their sound starts by itself at 11:58 PM: Neuz\'s own firework sound', async ({ page }) => {
+test('their sound starts by itself at 11:58 PM: the client\'s own booms', async ({ page }) => {
   await enterAt(page, manila('2026-12-31T23:57:20'));
   expect(await page.evaluate(() => Date.now())).toBeLessThan(manila('2026-12-31T23:57:52')); // still before
   await page.waitForTimeout(5000);
@@ -105,6 +106,9 @@ test('their sound starts by itself at 11:58 PM: Neuz\'s own firework sound', asy
   await waitForClock(page, manila('2026-12-31T23:58:01'));
 
   await expect.poll(() => soundsPlayed(page), { timeout: 8000 }).toContain(FIREWORKS_SOUND);
+  // one every third of a second to a second and a third: several within six seconds, and their files all came
+  await page.waitForTimeout(6000);
+  expect((await soundsPlayed(page)).filter((id) => id === FIREWORKS_SOUND).length).toBeGreaterThanOrEqual(4);
   expect(await errorsOf(page)).toEqual([]);
 });
 

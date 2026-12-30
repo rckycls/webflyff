@@ -413,7 +413,8 @@ import { RoomPapering } from './furniture/roomPapering';
 import { isPhone } from './hud/numpad';
 import { CHRISTMAS_DECORATIONS, christmasTracks, isChristmas, isManilaNight, isWinter, snowflakes } from './winter/christmas';
 import { dayNightTime, minuteOf } from './dayNight/dayNightRules'; // custom (owner 2026-12-30)
-import { FIREWORKS_SOUND, bangGapMs, newYearFireworks, newYearSound } from './dayNight/newYear'; // custom (owner 2026-12-30)
+import { FireworkSounds, NEW_YEAR_BANG, nextBang } from './dayNight/fireworkSounds'; // custom (owner 2026-12-30)
+import { bangGapMs, newYearFireworks, newYearSound } from './dayNight/newYear'; // custom (owner 2026-12-30)
 import { CameraQuake } from './fx/cameraQuake'; // custom (owner 2026-12-15): Frozen Kebaras
 import type { HousingEvent } from './housing/housingBook';
 import { NearbyItems } from './items/nearbyItems';
@@ -2278,13 +2279,22 @@ export class WorldScreen {
     this.worldHairLight = time === null ? hairLight() : hairLight(hourLight(time).sunColor);
     if (this.stage !== undefined) shadeHair(this.stage.scene, this.worldHairLight);
     // the New Year's fireworks start and stop on a minute too, and do not ask the option (dayNight/newYear.ts)
-    this.stage?.setFireworks(newYearFireworks(this.worldId, now));
+    this.fireworksShare = newYearFireworks(this.worldId, now);
+    this.stage?.setFireworks(this.fireworksShare);
     this.fireworksHeard = newYearSound(this.worldId, now);
+    // their sounds are asked for when they start, three minutes before the first is heard (no context before the first tap)
+    const out = this.fireworksShare > 0 ? this.audio?.output ?? null : null;
+    if (out !== null) this.fireworkSounds.prepare(out);
   }
 
-  /** Custom (owner 2026-12-30): whether the New Year's fireworks are heard now (from 11:58 PM), and the frame time of the next bang. */
+  /**
+   * Custom (owner 2026-12-30): how many of the New Year's fireworks go up now (0: none), whether they are heard now
+   * (from 11:58 PM), the frame time of the next bang, and their sounds (dayNight/fireworkSounds.ts).
+   */
+  private fireworksShare = 0;
   private fireworksHeard = false;
   private fireworksBangAt = 0;
+  private readonly fireworkSounds = new FireworkSounds({ report: (error) => { if (!this.over) this.reportOnce(error.message, error); } });
 
   /** Custom (owner 2026-12-30): how bright the world's hair is now (`hairLight`): noon's, or the hour's at night. */
   private worldHairLight = hairLight();
@@ -5510,10 +5520,10 @@ export class WorldScreen {
     overlay.frame(elapsed);
     // custom (owner 2026-12-30): the day and night moves on with the wall clock's minute (a tab back from sleep: at once)
     if (minuteOf(Date.now()) !== this.dayNightMinute) this.applyDayNight();
-    // custom (owner 2026-12-30): the New Year's fireworks are heard from 11:58 PM: Neuz's own firework sound, every few seconds
+    // custom (owner 2026-12-30): the New Year's fireworks are heard from 11:58 PM: the client's own booms and crackles
     if (this.fireworksHeard && this.stageDrawn && !this.paused && now >= this.fireworksBangAt) {
-      this.fireworksBangAt = now + bangGapMs(Math.random());
-      this.sounds?.serverSound(FIREWORKS_SOUND);
+      this.fireworksBangAt = now + bangGapMs(this.fireworksShare, Math.random());
+      this.audio?.playOwn(NEW_YEAR_BANG, (context, gain) => this.fireworkSounds.play(context, gain, nextBang(Math.random)));
     }
     // 2026-11-28 (graphics-presets): Resolution Auto reads the time between drawn frames, once the world is on screen
     const auto = this.stageDrawn && !this.paused ? this.autoResolution : null;
@@ -9411,6 +9421,7 @@ this.follow(world, stage);
     this.autoPlay?.dispose();
     if (this.pointerKind() !== 'touch') this.screenAwake?.release(); // a phone's stays on while the next world loads
     this.audio?.stopWorld(); // travel and leaving stop the world's sounds (Piece 6 design §3.3)
+    this.fireworkSounds.stop(); // custom (owner 2026-12-30): the New Year's bangs that still ring
     this.optionWindow?.dispose();
     this.optionWindow = undefined;
     this.queryEquipWindow?.dispose(); // 2026-11-17 (view-equip-options)
@@ -9752,6 +9763,7 @@ this.follow(world, stage);
     this.guildCombatHud?.close();
     this.worldMap?.close();
     this.audio?.stopWorld();
+    this.fireworkSounds.stop(); // custom (owner 2026-12-30)
     this.arena6v6?.voice.stop(); // custom (owner 2026-12-25): the open mic is let go with the connection, not left on behind the box
     this.arena6v6?.sessionEnded(); // custom (owner 2026-12-26): the lobby, the lobby list and an open invitation go with it
     this.stopAsking(); // nothing is left to lose by closing the page

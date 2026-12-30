@@ -146,6 +146,20 @@ export class GameAudio {
     return true;
   }
 
+  /**
+   * custom (owner 2026-12-30): a sound the page plays itself, outside the catalog (the New Year's fireworks,
+   * world/dayNight/fireworkSounds.ts). `start` is called with the context and the Sound Effect volume only when an
+   * effect would play now, by `playKey`'s own rules; `id` is noted in `played.sounds` as a catalog sound's is.
+   */
+  playOwn(id: number, start: (context: AudioContext, gain: number) => void): boolean {
+    const gain = effectsGain(this.current.effects);
+    if (gain === 0 || !this.unlocked || this.hidden || this.held || this.context === null || this.context.state !== 'running') return false;
+    start(this.context, gain);
+    this.played.sounds.push(id);
+    if (this.played.sounds.length > PLAYED_SOUNDS_KEPT) this.played.sounds.splice(0, this.played.sounds.length - PLAYED_SOUNDS_KEPT / 2);
+    return true;
+  }
+
   /** `SetListener( pos, angle )` (WndWorld.cpp:8498): the own player's FlyFF position and the listener's angle. */
   setListener(pos: Vec, angleDeg: number): void {
     this.listener = { x: pos.x, y: pos.y, z: pos.z };
